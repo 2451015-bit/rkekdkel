@@ -16,6 +16,7 @@ import {
   BACKDROP_WAR_MAP,
   COMBO_SKILLS,
   ELEMENT_INFO,
+  ENEMY_TEMPLATES,
   FORMATIONS,
   HERO_TEMPLATES,
   TERRAIN_INFO,
@@ -33,7 +34,12 @@ import {
   MissionDef,
   WeatherType,
 } from '../types/game';
-import { calculateHeroCoreAndDerived, getSquadSynergySummary } from '../utils/combatMath';
+import {
+  calculateHeroCoreAndDerived,
+  evaluateCollections,
+  getSquadSynergySummary,
+  gradeToTier,
+} from '../utils/combatMath';
 import { HeroPortrait } from './HeroPortrait';
 
 interface ExpeditionViewProps {
@@ -98,6 +104,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
 
   const recruitedList = useMemo(() => Object.values(roster), [roster]);
   const deployedIds = useMemo(() => formationSlots.map((s) => s.heroId), [formationSlots]);
+  const colEval = useMemo(() => evaluateCollections(roster, inventory), [roster, inventory]);
 
   const squadSynergies = useMemo(() => {
     const activeBonds: BondState[] = [];
@@ -148,7 +155,6 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
       return;
     }
 
-    // Find open recommended row first, then fallback to any open slot
     const hero = roster[heroId];
     const prefRow = hero ? TROOP_CLASSES[hero.troopClass].recommendedRow : 'FRONT';
     const altRow = prefRow === 'FRONT' ? 'BACK' : 'FRONT';
@@ -174,7 +180,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
             <div>
               <h2 className="text-lg font-bold text-[#F3EFE8]">출정 전장 선택</h2>
               <p className="text-xs text-[#9EA4B0] mt-0.5">
-                아군 성장 수준에 맞춘 자유 전장 · 언제든 탐색 갱신 가능
+                아군 모집 장수와 분리된 삼국·고대 명장 적군 전장
               </p>
             </div>
             <button
@@ -284,35 +290,48 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
             </div>
           </div>
 
-          {/* Enemy Force Recon */}
+          {/* Enemy Force Recon (using ENEMY_TEMPLATES only) */}
           <div className="p-6 flex-1 flex flex-col justify-between space-y-5">
             <div>
               <div className="flex items-center justify-between mb-3">
-                <h4 className="text-sm font-semibold text-[#EAE6DF]">적군 정찰 정보 ({selectedMission.enemies.length}부대)</h4>
-                <span className="text-xs text-[#9EA4B0]">병종 상성과 전술 진법으로 적을 제압하세요</span>
+                <h4 className="text-sm font-semibold text-[#EAE6DF]">
+                  적군 정찰 정보 ({selectedMission.enemies.length}부대)
+                </h4>
+                <span className="text-xs text-[#9EA4B0]">모집 가능 아군 영웅은 적군으로 등장하지 않습니다</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {selectedMission.enemies.map((e, i) => {
-                  const tpl = HERO_TEMPLATES[e.templateHeroId];
+                  const tpl = ENEMY_TEMPLATES[e.enemyTemplateId] ?? Object.values(ENEMY_TEMPLATES)[0];
                   const elem = ELEMENT_INFO[e.element];
                   const cls = TROOP_CLASSES[e.troopClass];
+                  const isAncient = (e.era ?? tpl.era) === 'ANCIENT_LEGEND';
+
                   return (
                     <div
-                      key={`${e.templateHeroId}_${i}`}
+                      key={`${e.enemyTemplateId}_${i}`}
                       className="flex items-center gap-3 p-2.5 rounded-lg bg-[#16191E] border border-[#282E39]"
                     >
                       <HeroPortrait src={tpl.portraitUrl} name={e.name} element={e.element} size="xs" />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-[#F3EFE8] truncate">{e.name}</span>
+                          <span className="text-xs font-semibold text-[#F3EFE8] truncate">
+                            {e.name}
+                            {e.isBoss && e.title ? ` (${e.title})` : ''}
+                          </span>
                           <span className="text-xs font-mono-num text-[#D4A853] shrink-0">Lv.{e.level}</span>
                         </div>
-                        <div className="text-[11px] text-[#9EA4B0] mt-0.5 flex items-center gap-1.5">
+                        <div className="text-[11px] text-[#9EA4B0] mt-0.5 flex items-center gap-1.5 truncate">
                           <span>{cls.name}</span>
                           <span aria-hidden="true">·</span>
                           <span style={{ color: elem.color }}>
                             {elem.name}({elem.hanja})
                           </span>
+                          {isAncient && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="text-[#D4A853] font-medium">고대 명장</span>
+                            </>
+                          )}
                           {e.isBoss && (
                             <>
                               <span aria-hidden="true">·</span>
@@ -334,7 +353,8 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                   <Sparkles className="w-3.5 h-3.5" /> 출정 진형 세력·인연·합동기 시너지
                 </span>
                 <span className="text-xs text-[#8E96A4] font-mono-num">
-                  세력 {squadSynergies.teamSynergies.length} · 인연 {squadSynergies.activeBonds.length}쌍 · 합동기 {squadSynergies.availableCombos.length}개
+                  세력 {squadSynergies.teamSynergies.length} · 인연 {squadSynergies.activeBonds.length}쌍 · 합동기{' '}
+                  {squadSynergies.availableCombos.length}개
                 </span>
               </div>
               {squadSynergies.teamSynergies.length === 0 &&
@@ -362,7 +382,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                   {squadSynergies.activeBonds.slice(0, 3).map((b) => (
                     <div key={b.pairKey} className="text-[#9EA4B0]">
                       <span className="text-[#4CA97E] font-medium">
-                        {HERO_TEMPLATES[b.heroes[0]].name}·{HERO_TEMPLATES[b.heroes[1]].name} ({b.title})
+                        {HERO_TEMPLATES[b.heroes[0]]?.name}·{HERO_TEMPLATES[b.heroes[1]]?.name} ({b.title})
                       </span>
                       <span className="mx-1.5">·</span>
                       <span>{b.bonusLabel}</span>
@@ -381,7 +401,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
           <div>
             <h3 className="text-base font-bold text-[#F3EFE8]">팔진(8인) 진형 편성 및 진법 운용</h3>
             <p className="text-xs text-[#9EA4B0] mt-0.5">
-              최대 8명의 장수를 전열(4석)·후열(4석)에 배치하세요. 빈 자리를 선택한 뒤 아래 장수를 누르면 해당 위치에 배정됩니다.
+              최대 8명의 장수를 전열(4석)·후열(4석)에 배치하세요. 치명타 확률은 기본 상한 40%이며 언월진·특수 조건으로 돌파합니다.
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -398,27 +418,34 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
           </div>
         </div>
 
-        {/* 4 Stance Formations */}
+        {/* 4 Stance Formations with detailed descriptions & crit rules */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {(Object.values(FORMATIONS)).map((f) => {
+          {Object.values(FORMATIONS).map((f) => {
             const active = f.id === formationId;
             return (
               <button
                 key={f.id}
                 onClick={() => onChangeFormation(f.id)}
-                className={`text-left p-3.5 rounded-lg border transition-colors cursor-pointer ${
+                className={`text-left p-4 rounded-lg border transition-colors flex flex-col justify-between cursor-pointer ${
                   active
                     ? 'bg-[#252A34] border-[#D4A853]'
                     : 'bg-[#16191E] border-[#282E39] hover:border-[#3D4657]'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-bold text-[#F3EFE8]">{f.name}</span>
-                  {active && <Check className="w-4 h-4 text-[#D4A853] shrink-0" />}
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-[#F3EFE8]">{f.name}</span>
+                    {active && <Check className="w-4 h-4 text-[#D4A853] shrink-0" />}
+                  </div>
+                  <div className="text-[11px] text-[#D4A853] mt-0.5">{f.subtitle}</div>
+                  <p className="text-[11px] text-[#9EA4B0] mt-2 leading-relaxed">{f.detailedDescription}</p>
                 </div>
-                <div className="text-[11px] text-[#D4A853] mt-0.5">{f.subtitle}</div>
-                <div className="text-[11px] text-[#4CA97E] mt-2">{f.frontBonusLabel}</div>
-                <div className="text-[11px] text-[#4F94D4] mt-0.5">{f.backBonusLabel}</div>
+
+                <div className="mt-3 pt-2.5 border-t border-[#262C36] space-y-1">
+                  <div className="text-[11px] text-[#4CA97E]">{f.frontBonusLabel}</div>
+                  <div className="text-[11px] text-[#4F94D4]">{f.backBonusLabel}</div>
+                  <div className="text-[10px] text-[#D4A853] pt-0.5">{f.critRuleNote}</div>
+                </div>
               </button>
             );
           })}
@@ -455,7 +482,13 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                     {hero && tpl && cls ? (
                       <>
                         <div className="flex items-center gap-3 min-w-0">
-                          <HeroPortrait src={tpl.portraitUrl} name={tpl.name} element={tpl.element} size="xs" />
+                          <HeroPortrait
+                            src={tpl.portraitUrl}
+                            name={tpl.name}
+                            element={tpl.element}
+                            promotionTier={hero.promotionTier ?? gradeToTier(tpl.baseGrade)}
+                            size="xs"
+                          />
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
                               <span className="text-sm font-bold text-[#F3EFE8]">{tpl.name}</span>
@@ -485,7 +518,9 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                       </>
                     ) : (
                       <div className="text-xs text-[#6E7685] w-full flex items-center justify-between">
-                        <span>후열 {lane + 1}번 자리 — {isTargeted ? '아래에서 장수를 선택하세요' : '비어 있음 (클릭하여 배정)'}</span>
+                        <span>
+                          후열 {lane + 1}번 자리 — {isTargeted ? '아래에서 장수를 선택하세요' : '비어 있음 (클릭하여 배정)'}
+                        </span>
                         <span className="font-mono-num text-[11px]">궁병·책사 권장</span>
                       </div>
                     )}
@@ -524,7 +559,13 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                     {hero && tpl && cls ? (
                       <>
                         <div className="flex items-center gap-3 min-w-0">
-                          <HeroPortrait src={tpl.portraitUrl} name={tpl.name} element={tpl.element} size="xs" />
+                          <HeroPortrait
+                            src={tpl.portraitUrl}
+                            name={tpl.name}
+                            element={tpl.element}
+                            promotionTier={hero.promotionTier ?? gradeToTier(tpl.baseGrade)}
+                            size="xs"
+                          />
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
                               <span className="text-sm font-bold text-[#F3EFE8]">{tpl.name}</span>
@@ -554,7 +595,9 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                       </>
                     ) : (
                       <div className="text-xs text-[#6E7685] w-full flex items-center justify-between">
-                        <span>전열 {lane + 1}번 자리 — {isTargeted ? '아래에서 장수를 선택하세요' : '비어 있음 (클릭하여 배정)'}</span>
+                        <span>
+                          전열 {lane + 1}번 자리 — {isTargeted ? '아래에서 장수를 선택하세요' : '비어 있음 (클릭하여 배정)'}
+                        </span>
                         <span className="font-mono-num text-[11px]">창병·기병·무장 권장</span>
                       </div>
                     )}
@@ -568,9 +611,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
         {/* Recruited Hero Pool */}
         <div>
           <div className="flex items-center justify-between mb-3">
-            <h4 className="text-sm font-bold text-[#EAE6DF]">
-              보유 명장 대기 목록 ({recruitedList.length}명)
-            </h4>
+            <h4 className="text-sm font-bold text-[#EAE6DF]">보유 명장 대기 목록 ({recruitedList.length}명)</h4>
             {targetSlot && (
               <button
                 onClick={() => setTargetSlot(null)}
@@ -586,8 +627,12 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
               const tpl = HERO_TEMPLATES[hero.id];
               const cls = TROOP_CLASSES[hero.troopClass];
               const elem = ELEMENT_INFO[tpl.element];
-              const { derived } = calculateHeroCoreAndDerived(hero, inventory, buildings);
               const assignedSlot = formationSlots.find((s) => s.heroId === hero.id);
+              const { derived } = calculateHeroCoreAndDerived(hero, inventory, buildings, {
+                formationId,
+                row: assignedSlot?.row ?? cls.recommendedRow,
+                collectionBonuses: colEval.bonuses,
+              });
 
               return (
                 <button
@@ -600,7 +645,13 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                   }`}
                 >
                   <div className="flex items-center gap-3">
-                    <HeroPortrait src={tpl.portraitUrl} name={tpl.name} element={tpl.element} size="sm" />
+                    <HeroPortrait
+                      src={tpl.portraitUrl}
+                      name={tpl.name}
+                      element={tpl.element}
+                      promotionTier={hero.promotionTier ?? gradeToTier(tpl.baseGrade)}
+                      size="sm"
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-1">
                         <span className="text-sm font-bold text-[#F3EFE8] truncate">{tpl.name}</span>
@@ -622,7 +673,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                     </div>
                   </div>
                   <div className="mt-2.5 text-[11px] text-[#4CA97E] truncate">
-                    {cls.recommendedRow === 'FRONT' ? '전열' : '후열'} · {cls.tacticalRole}
+                    치명타 {derived.critRate}% (상한 {derived.critCap}%)
                   </div>
                   <div className="mt-2 pt-2 border-t border-[#262C36] grid grid-cols-3 gap-1 text-[11px] font-mono-num text-[#9EA4B0]">
                     <div>병력 {derived.maxHp}</div>

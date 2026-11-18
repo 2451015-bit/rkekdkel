@@ -11,6 +11,7 @@ import {
   Trees,
   Pickaxe,
   Mountain,
+  Ticket,
 } from 'lucide-react';
 import {
   CASTLE_BUILDINGS,
@@ -35,9 +36,13 @@ import {
   TroopClassId,
 } from './types/game';
 import {
+  MAX_VARIANT_LEVEL,
   getBuildingUpgradeCost,
   getCastleGlobalBuffs,
+  getNextPromotionCost,
   getRequiredExpForNextLevel,
+  getVariantTrainCost,
+  gradeToTier,
 } from './utils/combatMath';
 import { playSfx, setSoundMuted } from './utils/sound';
 import { CitadelView } from './components/CitadelView';
@@ -47,7 +52,7 @@ import { InteractionView } from './components/InteractionView';
 import { ArmoryShopView } from './components/ArmoryShopView';
 import { CodexView } from './components/CodexView';
 import { BattleView } from './components/BattleView';
-import { RecruitModal, StarterCampModal } from './components/RecruitModal';
+import { GachaPullResult, RecruitModal, StarterCampModal } from './components/RecruitModal';
 
 type NavTab = 'CITADEL' | 'EXPEDITION' | 'ROSTER' | 'INTERACTION' | 'ARMORY';
 
@@ -62,6 +67,39 @@ const DEFAULT_BUILDINGS: Record<BuildingId, number> = {
   grand_citadel: 0,
 };
 
+function getTodayDateKey(date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function parseDateKeyMs(dateKey: string): number {
+  const parts = dateKey.split('-').map((n) => Number(n));
+  if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return Date.now();
+  return new Date(parts[0], parts[1] - 1, parts[2]).getTime();
+}
+
+function diffCalendarDays(fromKey: string, toKey: string): number {
+  const diffMs = parseDateKeyMs(toKey) - parseDateKeyMs(fromKey);
+  return Math.max(0, Math.round(diffMs / 86400000));
+}
+
+function syncDailySupplyState(state: GameSaveState): GameSaveState {
+  const today = getTodayDateKey();
+  const lastCheck = state.lastSupplyCheckDate || today;
+  if (lastCheck === today) return state;
+  const elapsedDays = diffCalendarDays(lastCheck, today);
+  if (elapsedDays <= 0) {
+    return { ...state, lastSupplyCheckDate: today };
+  }
+  return {
+    ...state,
+    lastSupplyCheckDate: today,
+    accumulatedSupplyDays: Math.min(30, (state.accumulatedSupplyDays ?? 0) + elapsedDays),
+  };
+}
+
 function createHeroInstance(heroId: string): HeroInstance {
   const tpl = HERO_TEMPLATES[heroId];
   return {
@@ -70,8 +108,10 @@ function createHeroInstance(heroId: string): HeroInstance {
     exp: 0,
     unspentPoints: 2,
     allocatedStats: { str: 0, int: 0, ldr: 0, agi: 0 },
+    promotionTier: gradeToTier(tpl.baseGrade),
     troopClass: tpl.defaultClass,
     unlockedClasses: [tpl.defaultClass],
+    classVariantLevels: { [tpl.defaultClass]: 1 },
     equippedItems: {},
     equippedSkillIds: [...tpl.startingSkills],
     learnedSkillIds: [...tpl.startingSkills],
@@ -135,6 +175,7 @@ function buildAutoFormationSlots(roster: Record<string, HeroInstance>, priorityI
 }
 
 function createEmptySave(): GameSaveState {
+  const today = getTodayDateKey();
   return {
     started: false,
     day: 1,
@@ -146,6 +187,11 @@ function createEmptySave(): GameSaveState {
     refinementStones: 5,
     classManuals: 2,
     giftWine: 3,
+    recruitTickets: 5,
+    lastSupplyCheckDate: today,
+    lastSupplyClaimDate: null,
+    accumulatedSupplyDays: 1,
+    heroMaterials: {},
     buildings: { ...DEFAULT_BUILDINGS },
     roster: {},
     deployedIds: [],
@@ -171,23 +217,45 @@ function loadSave(): GameSaveState {
     const parsed = JSON.parse(raw) as Partial<GameSaveState>;
     if (!parsed || typeof parsed !== 'object' || !parsed.bonds) return createEmptySave();
     const base = createEmptySave();
-    const roster = parsed.roster ?? {};
+
+    const rawRoster = parsed.roster ?? {};
+    const hydratedRoster: Record<string, HeroInstance> = {};
+    for (const [hid, h] of Object.entries(rawRoster)) {
+      const tpl = HERO_TEMPLATES[hid];
+      if (!tpl || !h) continue;
+      hydratedRoster[hid] = {
+        ...h,
+        promotionTier: h.promotionTier ?? gradeToTier(tpl.baseGrade),
+        classVariantLevels: h.classVariantLevels ?? { [h.troopClass]: 1 },
+      };
+    }
+
     const formationSlots =
       Array.isArray(parsed.formationSlots) && parsed.formationSlots.length > 0
-        ? parsed.formationSlots.filter((s) => Boolean(roster[s.heroId]))
-        : buildAutoFormationSlots(roster, parsed.deployedIds);
+        ? parsed.formationSlots.filter((s) => Boolean(hydratedRoster[s.heroId]))
+        : buildAutoFormationSlots(hydratedRoster, parsed.deployedIds);
 
-    return {
+    const merged: GameSaveState = {
       ...base,
       ...parsed,
       wood: typeof parsed.wood === 'number' ? parsed.wood : base.wood,
       iron: typeof parsed.iron === 'number' ? parsed.iron : base.iron,
       stone: typeof parsed.stone === 'number' ? parsed.stone : base.stone,
+      recruitTickets: typeof parsed.recruitTickets === 'number' ? parsed.recruitTickets : base.recruitTickets,
+      lastSupplyCheckDate: parsed.lastSupplyCheckDate ?? base.lastSupplyCheckDate,
+      lastSupplyClaimDate: parsed.lastSupplyClaimDate ?? null,
+      accumulatedSupplyDays:
+        typeof parsed.accumulatedSupplyDays === 'number' ? parsed.accumulatedSupplyDays : base.accumulatedSupplyDays,
+      heroMaterials: { ...(parsed.heroMaterials ?? {}) },
       buildings: { ...DEFAULT_BUILDINGS, ...(parsed.buildings ?? {}) },
+      roster: hydratedRoster,
+      bonds: { ...createInitialBonds(), ...parsed.bonds },
       formationId: parsed.formationId ?? 'CRANE',
       formationSlots,
       deployedIds: formationSlots.map((s) => s.heroId),
     };
+
+    return syncDailySupplyState(merged);
   } catch {
     return createEmptySave();
   }
@@ -208,6 +276,14 @@ export default function App() {
       // ignore storage quota errors
     }
   }, [save]);
+
+  // Periodically check calendar day rollover for Citadel daily supply accumulation
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      setSave((prev) => syncDailySupplyState(prev));
+    }, 30000);
+    return () => window.clearInterval(interval);
+  }, []);
 
   const avgPartyLevel = useMemo(() => {
     const list = Object.values(save.roster);
@@ -268,6 +344,113 @@ export default function App() {
     });
   };
 
+  // Gacha Pull Handler (1x or 10x with Gold or Tickets)
+  const handleGachaPull = (count: 1 | 10, currency: 'GOLD' | 'TICKET'): GachaPullResult[] => {
+    const ticketCost = count === 10 ? 10 : 1;
+    const goldCost = count === 10 ? 2250 : 250;
+
+    if (currency === 'TICKET' && save.recruitTickets < ticketCost) return [];
+    if (currency === 'GOLD' && save.gold < goldCost) return [];
+
+    const allHeroes = Object.values(HERO_TEMPLATES);
+    const poolS = allHeroes.filter((h) => h.baseGrade === 'S');
+    const poolA = allHeroes.filter((h) => h.baseGrade === 'A');
+    const poolB = allHeroes.filter((h) => h.baseGrade === 'B');
+
+    const results: GachaPullResult[] = [];
+    const nextRoster = { ...save.roster };
+    const nextMaterials = { ...save.heroMaterials };
+    let nextSlots = [...save.formationSlots];
+
+    let hadHighInTen = false;
+
+    for (let i = 0; i < count; i++) {
+      const roll = Math.random() * 100;
+      let grade: 'S' | 'A' | 'B' = roll < 18 ? 'S' : roll < 60 ? 'A' : 'B';
+      if (count === 10 && i === 9 && !hadHighInTen && grade === 'B') {
+        grade = Math.random() < 0.35 ? 'S' : 'A';
+      }
+      if (grade === 'S' || grade === 'A') hadHighInTen = true;
+
+      const candidatePool =
+        grade === 'S'
+          ? poolS
+          : grade === 'A'
+          ? poolA
+          : poolB.length > 0
+          ? poolB
+          : poolA;
+      const picked = candidatePool[Math.floor(Math.random() * candidatePool.length)];
+      const alreadyOwned = Boolean(nextRoster[picked.id]);
+
+      if (!alreadyOwned) {
+        nextRoster[picked.id] = createHeroInstance(picked.id);
+        if (nextSlots.length < 8) {
+          nextSlots = buildAutoFormationSlots(nextRoster, [...nextSlots.map((s) => s.heroId), picked.id]);
+        }
+        results.push({
+          heroId: picked.id,
+          isNew: true,
+          materialGain: 0,
+          baseGrade: picked.baseGrade,
+        });
+      } else {
+        nextMaterials[picked.id] = (nextMaterials[picked.id] ?? 0) + 1;
+        results.push({
+          heroId: picked.id,
+          isNew: false,
+          materialGain: 1,
+          baseGrade: picked.baseGrade,
+        });
+      }
+    }
+
+    playSfx(results.some((r) => r.baseGrade === 'S' || r.isNew) ? 'levelup' : 'skill');
+
+    setSave((prev) => ({
+      ...prev,
+      gold: currency === 'GOLD' ? prev.gold - goldCost : prev.gold,
+      recruitTickets: currency === 'TICKET' ? prev.recruitTickets - ticketCost : prev.recruitTickets,
+      roster: nextRoster,
+      heroMaterials: nextMaterials,
+      formationSlots: nextSlots,
+      deployedIds: nextSlots.map((s) => s.heroId),
+    }));
+
+    return results;
+  };
+
+  // Promote hero grade: B -> A -> S -> S★ -> S★★
+  const handlePromoteHeroGrade = (heroId: string) => {
+    setSave((prev) => {
+      const h = prev.roster[heroId];
+      const tpl = HERO_TEMPLATES[heroId];
+      if (!h || !tpl) return prev;
+      const currentTier = h.promotionTier ?? gradeToTier(tpl.baseGrade);
+      const cost = getNextPromotionCost(currentTier);
+      if (!cost) return prev;
+      const mats = prev.heroMaterials[heroId] ?? 0;
+      if (mats < cost.materialCost || prev.gold < cost.goldCost) return prev;
+
+      playSfx('combo');
+      return {
+        ...prev,
+        gold: prev.gold - cost.goldCost,
+        heroMaterials: {
+          ...prev.heroMaterials,
+          [heroId]: mats - cost.materialCost,
+        },
+        roster: {
+          ...prev.roster,
+          [heroId]: {
+            ...h,
+            promotionTier: cost.nextTier,
+          },
+        },
+      };
+    });
+  };
+
   const handleUpgradeBuilding = (id: BuildingId) => {
     setSave((prev) => {
       const lv = prev.buildings[id] ?? 0;
@@ -294,18 +477,25 @@ export default function App() {
     });
   };
 
+  // Daily supply claimable 1x/real calendar day; accumulates unclaimed days automatically
   const handleCollectDailySupply = () => {
-    playSfx('heal');
     setSave((prev) => {
-      const buffs = getCastleGlobalBuffs(prev.buildings);
+      const synced = syncDailySupplyState(prev);
+      const daysToClaim = synced.accumulatedSupplyDays;
+      if (daysToClaim <= 0) return synced;
+      playSfx('heal');
+      const buffs = getCastleGlobalBuffs(synced.buildings);
+      const today = getTodayDateKey();
       return {
-        ...prev,
-        day: prev.day + 1,
-        wood: prev.wood + buffs.dailyWood,
-        iron: prev.iron + buffs.dailyIron,
-        stone: prev.stone + buffs.dailyStone,
-        gold: prev.gold + buffs.dailyGold,
-        missionsSeed: prev.missionsSeed + 1,
+        ...synced,
+        wood: synced.wood + buffs.dailyWood * daysToClaim,
+        iron: synced.iron + buffs.dailyIron * daysToClaim,
+        stone: synced.stone + buffs.dailyStone * daysToClaim,
+        gold: synced.gold + buffs.dailyGold * daysToClaim,
+        recruitTickets: synced.recruitTickets + daysToClaim,
+        lastSupplyClaimDate: today,
+        lastSupplyCheckDate: today,
+        accumulatedSupplyDays: 0,
       };
     });
   };
@@ -434,6 +624,7 @@ export default function App() {
         }
       }
       playSfx('levelup');
+      const curVarLv = h.classVariantLevels?.[classId] ?? 1;
       return {
         ...prev,
         gold: already ? prev.gold : prev.gold - cls.goldCost,
@@ -444,6 +635,40 @@ export default function App() {
             ...h,
             troopClass: classId,
             unlockedClasses: already ? h.unlockedClasses : [...h.unlockedClasses, classId],
+            classVariantLevels: {
+              ...h.classVariantLevels,
+              [classId]: curVarLv,
+            },
+          },
+        },
+      };
+    });
+  };
+
+  const handleTrainVariantClass = (heroId: string, classId: TroopClassId) => {
+    const cls = TROOP_CLASSES[classId];
+    if (!cls) return;
+    setSave((prev) => {
+      const h = prev.roster[heroId];
+      if (!h || !h.unlockedClasses.includes(classId)) return prev;
+      const curLv = h.classVariantLevels?.[classId] ?? 1;
+      if (curLv >= MAX_VARIANT_LEVEL) return prev;
+      const cost = getVariantTrainCost(curLv);
+      if (!cost || prev.gold < cost.gold || prev.classManuals < cost.manual) return prev;
+
+      playSfx('levelup');
+      return {
+        ...prev,
+        gold: prev.gold - cost.gold,
+        classManuals: prev.classManuals - cost.manual,
+        roster: {
+          ...prev.roster,
+          [heroId]: {
+            ...h,
+            classVariantLevels: {
+              ...h.classVariantLevels,
+              [classId]: curLv + 1,
+            },
           },
         },
       };
@@ -765,18 +990,16 @@ export default function App() {
         }
       });
 
-      // Battle advances 1 day and delivers Castle daily production automatically
-      const buffs = getCastleGlobalBuffs(prev.buildings);
-
       return {
         ...prev,
         day: prev.day + 1,
-        gold: prev.gold + result.goldEarned + buffs.dailyGold,
+        gold: prev.gold + result.goldEarned,
         fame: prev.fame + result.fameEarned,
-        wood: prev.wood + result.woodEarned + buffs.dailyWood,
-        iron: prev.iron + result.ironEarned + buffs.dailyIron,
-        stone: prev.stone + result.stoneMatEarned + buffs.dailyStone,
+        wood: prev.wood + result.woodEarned,
+        iron: prev.iron + result.ironEarned,
+        stone: prev.stone + result.stoneMatEarned,
         refinementStones: prev.refinementStones + result.stonesEarned,
+        recruitTickets: prev.recruitTickets + (result.ticketsEarned ?? 0),
         roster: nextRoster,
         bonds: nextBonds,
         inventory: [...prev.inventory, ...result.droppedItems],
@@ -798,7 +1021,7 @@ export default function App() {
     { id: 'EXPEDITION', label: '출정 작전' },
     { id: 'ROSTER', label: '장수 육성' },
     { id: 'INTERACTION', label: '인연 교류' },
-    { id: 'ARMORY', label: '무기고·상점' },
+    { id: 'ARMORY', label: '장비 · 무기고' },
   ];
 
   return (
@@ -834,6 +1057,11 @@ export default function App() {
                   }`}
                 >
                   {item.label}
+                  {item.id === 'CITADEL' && save.accumulatedSupplyDays > 0 && (
+                    <span className="ml-1.5 text-[11px] font-mono-num text-[#4CA97E]">
+                      ({save.accumulatedSupplyDays})
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -886,6 +1114,10 @@ export default function App() {
               은화 <strong className="text-[#D4A853]">{save.gold.toLocaleString()}</strong>
             </span>
             <span className="inline-flex items-center gap-1.5">
+              <Ticket className="w-3.5 h-3.5 text-[#4F94D4]" />
+              등용패 <strong className="text-[#4F94D4]">{save.recruitTickets}</strong>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
               <Award className="w-3.5 h-3.5 text-[#4CA97E]" />
               위명 <strong className="text-[#4CA97E]">{save.fame.toLocaleString()}</strong>
             </span>
@@ -909,7 +1141,7 @@ export default function App() {
               className="inline-flex items-center gap-1.5 text-xs text-[#C6CBD4] hover:text-[#D4A853] transition-colors cursor-pointer"
             >
               <BookOpen className="w-3.5 h-3.5" />
-              <span>상성·도감</span>
+              <span>컬렉션 · 도감</span>
             </button>
 
             <button
@@ -961,6 +1193,8 @@ export default function App() {
                 stone={save.stone}
                 buildings={save.buildings}
                 heroCount={Object.keys(save.roster).length}
+                accumulatedSupplyDays={save.accumulatedSupplyDays}
+                lastSupplyClaimDate={save.lastSupplyClaimDate}
                 onUpgradeBuilding={handleUpgradeBuilding}
                 onCollectDailySupply={handleCollectDailySupply}
                 onExchangeMaterial={handleExchangeMaterial}
@@ -997,10 +1231,14 @@ export default function App() {
                 inventory={save.inventory}
                 buildings={save.buildings}
                 bonds={save.bonds}
+                formationId={save.formationId}
                 gold={save.gold}
                 classManuals={save.classManuals}
+                heroMaterials={save.heroMaterials}
                 onAllocateStat={handleAllocateStat}
                 onChangeOrPromoteClass={handleChangeOrPromoteClass}
+                onTrainVariantClass={handleTrainVariantClass}
+                onPromoteHero={handlePromoteHeroGrade}
                 onEquipItem={handleEquipItem}
                 onToggleSkill={handleToggleSkill}
                 onUpgradeSkill={handleUpgradeSkill}
@@ -1026,6 +1264,7 @@ export default function App() {
                 gold={save.gold}
                 stones={save.refinementStones}
                 unlockedSkillBooks={save.unlockedSkillBooks}
+                onEquipItem={handleEquipItem}
                 onUpgradeItem={handleUpgradeItem}
                 onSalvageItem={handleSalvageItem}
                 onBuyItem={handleBuyItem}
@@ -1042,7 +1281,11 @@ export default function App() {
           roster={save.roster}
           gold={save.gold}
           fame={save.fame}
+          recruitTickets={save.recruitTickets}
+          heroMaterials={save.heroMaterials}
           onRecruit={handleRecruit}
+          onGachaPull={handleGachaPull}
+          onPromoteHero={handlePromoteHeroGrade}
           onClose={() => setShowRecruit(false)}
         />
       )}
@@ -1052,8 +1295,10 @@ export default function App() {
           <div className="w-full max-w-6xl max-h-[88vh] flex flex-col rounded-xl bg-[#13161C] border border-[#2C333F] shadow-2xl">
             <div className="flex items-center justify-between px-6 py-4 border-b border-[#232833]">
               <div>
-                <h2 className="text-xl font-bold text-[#F3EFE8]">병종 · 오행 · 특징 · 합동기 도감</h2>
-                <p className="text-xs text-[#9EA4B0] mt-0.5">전투 전 상성과 시너지 조건을 확인하세요.</p>
+                <h2 className="text-xl font-bold text-[#F3EFE8]">컬렉션 · 진형 · 병종 · 오행 도감</h2>
+                <p className="text-xs text-[#9EA4B0] mt-0.5">
+                  컬렉션 전집 달성 현황, 여포 광역딜 해금 조건, 치명타 상한 규칙 및 상성을 확인하세요.
+                </p>
               </div>
               <button
                 onClick={() => setShowCodex(false)}
@@ -1064,7 +1309,7 @@ export default function App() {
               </button>
             </div>
             <div className="p-6 overflow-y-auto">
-              <CodexView />
+              <CodexView roster={save.roster} inventory={save.inventory} />
             </div>
           </div>
         </div>

@@ -54,6 +54,11 @@ const CODEX_SQUAD_SYNERGIES = [
     members: ['zhouyu', 'sunshangxiang'],
     effect: '전 아군 책략 +8% · 치명타 +6% · 개전 기력 +5',
   },
+  {
+    name: '봉의정 연환지계',
+    members: ['lubu', 'diaochan', 'wangyun'],
+    effect: '여포·초선과 왕윤/동탁 동시 출정 — 전 아군 공격 +8% · 치명 +5% · 기력 +8',
+  },
 ];
 
 export const InteractionView: React.FC<InteractionViewProps> = ({
@@ -515,7 +520,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                   onChange={(e) => setCodexHeroFilter(e.target.value)}
                   className="bg-[#16191E] border border-[#2F3642] rounded-md px-3 py-1.5 text-xs text-[#F3EFE8]"
                 >
-                  <option value="ALL">전체 영웅 (10명)</option>
+                  <option value="ALL">전체 영웅 ({Object.keys(HERO_TEMPLATES).length}명)</option>
                   {Object.values(HERO_TEMPLATES).map((h) => (
                     <option key={h.id} value={h.id}>
                       {h.name} ({roster[h.id] ? '보유' : '미등용'})

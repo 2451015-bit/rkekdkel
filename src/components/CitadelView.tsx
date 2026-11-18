@@ -1,5 +1,15 @@
-import React from 'react';
-import { Trees, Pickaxe, Mountain, Hammer, BookOpen, Castle, ArrowUpRight, PackageCheck } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import {
+  Trees,
+  Pickaxe,
+  Mountain,
+  Hammer,
+  BookOpen,
+  Castle,
+  ArrowUpRight,
+  PackageCheck,
+  Clock,
+} from 'lucide-react';
 import { BACKDROP_CITADEL, CASTLE_BUILDINGS } from '../data/gameData';
 import { BuildingId } from '../types/game';
 import { getBuildingUpgradeCost, getCastleGlobalBuffs } from '../utils/combatMath';
@@ -12,6 +22,8 @@ interface CitadelViewProps {
   stone: number;
   buildings: Record<BuildingId, number>;
   heroCount: number;
+  accumulatedSupplyDays: number;
+  lastSupplyClaimDate: string | null;
   onUpgradeBuilding: (id: BuildingId) => void;
   onCollectDailySupply: () => void;
   onExchangeMaterial: (kind: 'CRAFT_STONE' | 'CRAFT_MANUAL' | 'SELL_BUNDLE') => void;
@@ -26,6 +38,17 @@ const BUILDING_ICONS: Record<BuildingId, React.ReactNode> = {
   grand_citadel: <Castle className="w-4 h-4 text-[#D4A853]" />,
 };
 
+function getTimeUntilMidnightText(): string {
+  const now = new Date();
+  const next = new Date(now);
+  next.setHours(24, 0, 0, 0);
+  const diffSec = Math.max(0, Math.floor((next.getTime() - now.getTime()) / 1000));
+  const h = String(Math.floor(diffSec / 3600)).padStart(2, '0');
+  const m = String(Math.floor((diffSec % 3600) / 60)).padStart(2, '0');
+  const s = String(diffSec % 60).padStart(2, '0');
+  return `${h}:${m}:${s}`;
+}
+
 export const CitadelView: React.FC<CitadelViewProps> = ({
   day,
   gold,
@@ -34,13 +57,31 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   stone,
   buildings,
   heroCount,
+  accumulatedSupplyDays,
+  lastSupplyClaimDate,
   onUpgradeBuilding,
   onCollectDailySupply,
   onExchangeMaterial,
 }) => {
+  const [countdown, setCountdown] = useState(getTimeUntilMidnightText);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setCountdown(getTimeUntilMidnightText());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const buffs = getCastleGlobalBuffs(buildings);
   const supplyBuildings = Object.values(CASTLE_BUILDINGS).filter((b) => b.category === 'SUPPLY');
   const militaryBuildings = Object.values(CASTLE_BUILDINGS).filter((b) => b.category === 'MILITARY');
+
+  const canClaimSupply = accumulatedSupplyDays > 0;
+  const totalClaimWood = buffs.dailyWood * Math.max(1, accumulatedSupplyDays);
+  const totalClaimIron = buffs.dailyIron * Math.max(1, accumulatedSupplyDays);
+  const totalClaimStone = buffs.dailyStone * Math.max(1, accumulatedSupplyDays);
+  const totalClaimGold = buffs.dailyGold * Math.max(1, accumulatedSupplyDays);
+  const totalClaimTickets = Math.max(1, accumulatedSupplyDays);
 
   const renderBuildingCard = (def: (typeof CASTLE_BUILDINGS)[BuildingId]) => {
     const lv = buildings[def.id] ?? 0;
@@ -129,29 +170,55 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
           className="absolute inset-0 bg-cover bg-center opacity-45 pointer-events-none"
           style={{ backgroundImage: `url(${BACKDROP_CITADEL})` }}
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#0E1014]/95 via-[#0E1014]/82 to-[#0E1014]/60 pointer-events-none" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#0E1014]/95 via-[#0E1014]/84 to-[#0E1014]/65 pointer-events-none" />
 
         <div className="relative z-10 p-6 md:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-2 max-w-2xl">
             <div className="text-xs text-[#D4A853] font-medium">
-              제 {day}일차 · 휘하 장수 {heroCount}명 적용 중
+              제 {day}일차 출정 기록 · 휘하 장수 {heroCount}명 적용 중 · 1일 1회 보급(미수령 시 최대 30일 축적)
             </div>
             <h1 className="text-2xl md:text-3xl font-bold text-[#F3EFE8]">본영 성채 및 내정 보급</h1>
             <p className="text-sm text-[#C6CBD4] leading-relaxed">
-              생산 시설을 증축해 목재·철광·석재를 안정적으로 조달하고, 군사 시설을 개량하여 소속된 모든 영웅의 능력치를 영구적으로 끌어올리세요.
+              내정 보급은 하루에 한 번(매일 자정 갱신) 수령할 수 있으며, 받지 않고 넘어간 날의 물자와 등용패는 성채 창고에 자동으로 축적되어 한꺼번에 받을 수 있습니다.
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-3 shrink-0">
+          <div className="flex flex-col items-stretch lg:items-end gap-2.5 shrink-0 min-w-[270px]">
+            <div className="flex items-center justify-between lg:justify-end gap-2 text-xs font-mono-num">
+              {canClaimSupply ? (
+                <span className="text-[#4CA97E] font-bold">
+                  수령 가능: {accumulatedSupplyDays}일분 축적됨
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 text-[#9EA4B0]">
+                  <Clock className="w-3.5 h-3.5 text-[#D4A853]" />
+                  금일 수령 완료 · 다음 보급까지 <strong className="text-[#F3EFE8]">{countdown}</strong>
+                </span>
+              )}
+            </div>
+
             <button
+              disabled={!canClaimSupply}
               onClick={onCollectDailySupply}
-              className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg bg-[#2E8B6E] hover:bg-[#38A381] text-white text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer"
+              className={`inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap ${
+                canClaimSupply
+                  ? 'bg-[#2E8B6E] hover:bg-[#38A381] text-white cursor-pointer'
+                  : 'bg-[#222731] text-[#6B7280] cursor-not-allowed'
+              }`}
             >
               <PackageCheck className="w-4 h-4" />
-              일과 진행 · 물자 보급 수령
+              {canClaimSupply
+                ? `축적 보급 수령 (${accumulatedSupplyDays}일치)`
+                : '오늘 보급 수령 완료'}
             </button>
-            <div className="text-xs font-mono-num text-[#C6CBD4] text-left sm:text-right">
-              1일 보급: 목재 +{buffs.dailyWood} · 철광 +{buffs.dailyIron} · 석재 +{buffs.dailyStone} · 은화 +{buffs.dailyGold}
+
+            <div className="text-[11px] font-mono-num text-[#C6CBD4] text-left lg:text-right space-y-0.5">
+              <div>
+                {canClaimSupply ? `${accumulatedSupplyDays}일 합산` : '1일 기준'}: 목재 +{totalClaimWood} · 철광 +{totalClaimIron} · 석재 +{totalClaimStone} · 은화 +{totalClaimGold} · 등용패 +{totalClaimTickets}
+              </div>
+              {lastSupplyClaimDate && (
+                <div className="text-[#8E96A4]">최근 수령일: {lastSupplyClaimDate}</div>
+              )}
             </div>
           </div>
         </div>
@@ -195,7 +262,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
           <div>
             <h2 className="text-lg font-bold text-[#F3EFE8]">물자 보급 시설</h2>
             <p className="text-xs text-[#8E96A4] mt-0.5">
-              출정 승리 및 일과 진행마다 목재·철광·석재와 은화 세수를 자동으로 보급합니다.
+              매일 자정에 갱신되는 일일 보급량을 증가시키며, 미수령분도 누적되어 수령 시 모두 반영됩니다.
             </p>
           </div>
         </div>

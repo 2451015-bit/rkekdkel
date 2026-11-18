@@ -12,7 +12,14 @@ export type TroopClassId =
   | 'strategist'
   | 'crouching_sage'
   | 'guardian'
-  | 'peerless_blade';
+  | 'peerless_blade'
+  // New 6 Variant / Elite Troop Classes
+  | 'geuksalgeuk'
+  | 'baekui_changbyeong'
+  | 'cheongnyong_gisa'
+  | 'shin_guno'
+  | 'cheonsa_bokryong'
+  | 'seondeung_sa';
 
 export type WeatherType = 'CLEAR' | 'WIND' | 'RAIN' | 'FOG';
 
@@ -23,6 +30,16 @@ export type ItemSlot = 'WEAPON' | 'ARMOR' | 'RELIC' | 'MOUNT';
 export type Rarity = 'COMMON' | 'RARE' | 'EPIC' | 'LEGENDARY';
 
 export type Faction = 'SHU' | 'WEI' | 'WU' | 'WARLORD';
+
+/**
+ * Hero Grade & Star Awakening Tier:
+ * 0 = B등급
+ * 1 = A등급
+ * 2 = S등급
+ * 3 = S ★ (1별)
+ * 4 = S ★★ (2별 최대)
+ */
+export type HeroPromotionTier = 0 | 1 | 2 | 3 | 4;
 
 export interface CoreStats {
   str: number; // 무력: 물리 공격 및 치명타 피해
@@ -39,6 +56,9 @@ export interface DerivedStats {
   def: number;
   spd: number;
   critRate: number;
+  rawCritRate: number;
+  critCap: number;
+  critRuleName: string;
   evadeRate: number;
   moveRange: number;
   attackRange: number;
@@ -51,8 +71,12 @@ export interface FormationDef {
   name: string;
   subtitle: string;
   description: string;
+  detailedDescription: string;
   frontBonusLabel: string;
   backBonusLabel: string;
+  critBonusFront: number;
+  critBonusBack: number;
+  critRuleNote: string;
 }
 
 export interface FormationSlot {
@@ -66,6 +90,7 @@ export interface TroopClassDef {
   name: string;
   family: TroopFamily;
   tier: 1 | 2;
+  isVariant?: boolean;
   promotedFrom?: TroopClassId;
   requiredLevel: number;
   manualCost: number;
@@ -77,6 +102,7 @@ export interface TroopClassDef {
     atkMult?: number;
     magMult?: number;
     defMult?: number;
+    critBonus?: number;
   };
   strongAgainst: TroopFamily[];
   weakAgainst: TroopFamily[];
@@ -108,6 +134,7 @@ export interface SkillDef {
   statusEffect?: 'BURN' | 'STUN' | 'SLOW' | 'ATK_UP' | 'DEF_UP' | 'SHIELD';
   statusDuration?: number;
   description: string;
+  scalingDetail: string;
   learnableFamilies: TroopFamily[] | 'ALL';
 }
 
@@ -157,6 +184,7 @@ export interface HeroTemplate {
   courtesyName: string;
   title: string;
   faction: Faction;
+  baseGrade: 'B' | 'A' | 'S';
   portraitUrl: string;
   element: ElementType;
   defaultClass: TroopClassId;
@@ -173,14 +201,33 @@ export interface HeroTemplate {
   bio: string;
 }
 
+export interface EnemyTemplate {
+  id: string;
+  name: string;
+  courtesyName: string;
+  title: string;
+  era: 'THREE_KINGDOMS' | 'ANCIENT_LEGEND';
+  factionLabel: string;
+  portraitUrl: string;
+  element: ElementType;
+  defaultClass: TroopClassId;
+  baseStats: CoreStats;
+  growthPerLevel: CoreStats;
+  innateTraits: string[];
+  signatureSkillId: string;
+  quote: string;
+}
+
 export interface HeroInstance {
   id: string;
   level: number;
   exp: number;
   unspentPoints: number;
   allocatedStats: CoreStats;
+  promotionTier: HeroPromotionTier;
   troopClass: TroopClassId;
   unlockedClasses: TroopClassId[];
+  classVariantLevels: Partial<Record<TroopClassId, number>>; // 1 to 10 (만랩 10)
   equippedItems: Partial<Record<ItemSlot, string>>; // instanceId
   equippedSkillIds: string[]; // up to 2 tactical skills (besides signature)
   learnedSkillIds: string[];
@@ -267,8 +314,10 @@ export interface MissionDef {
     lootTier: Rarity;
   };
   enemies: {
-    templateHeroId: string;
+    enemyTemplateId: string;
     name: string;
+    title?: string;
+    era?: 'THREE_KINGDOMS' | 'ANCIENT_LEGEND';
     troopClass: TroopClassId;
     element: ElementType;
     level: number;
@@ -283,11 +332,17 @@ export interface BattleUnit {
   uid: string;
   heroId: string;
   name: string;
+  title?: string;
+  era?: 'THREE_KINGDOMS' | 'ANCIENT_LEGEND';
   portraitUrl: string;
   team: 'ALLY' | 'ENEMY';
   row: 'FRONT' | 'BACK';
   isBoss?: boolean;
   level: number;
+  promotionTier?: HeroPromotionTier;
+  classVariantLevel?: number;
+  hasLubuCollectionAoe?: boolean;
+  equippedItemNames?: string[];
   troopClass: TroopClassId;
   element: ElementType;
   traits: string[];
@@ -327,6 +382,7 @@ export interface BattleResultSummary {
   woodEarned: number;
   ironEarned: number;
   stoneMatEarned: number;
+  ticketsEarned: number;
   heroExpGains: {
     heroId: string;
     expGained: number;
@@ -344,6 +400,25 @@ export interface BattleResultSummary {
   droppedBookSkillId?: string;
 }
 
+export interface CollectionDef {
+  id: string;
+  title: string;
+  category: 'HERO_SET' | 'RELIC_SET' | 'LUBU_MASTER' | 'TROOP_MASTERY';
+  description: string;
+  rewardLabel: string;
+  requiredHeroIds?: string[];
+  requiredItemIds?: string[];
+  requiredVariantCount?: number;
+  bonuses: {
+    atkPct?: number;
+    magPct?: number;
+    defPct?: number;
+    hpPct?: number;
+    critBonus?: number;
+    startSp?: number;
+  };
+}
+
 export interface GameSaveState {
   started: boolean;
   day: number;
@@ -355,6 +430,11 @@ export interface GameSaveState {
   refinementStones: number;
   classManuals: number;
   giftWine: number;
+  recruitTickets: number;
+  lastSupplyCheckDate: string; // YYYY-MM-DD
+  lastSupplyClaimDate: string | null;
+  accumulatedSupplyDays: number;
+  heroMaterials: Record<string, number>; // duplicate hero materials for B->A->S->S★->S★★
   buildings: Record<BuildingId, number>;
   roster: Record<string, HeroInstance>;
   deployedIds: string[];

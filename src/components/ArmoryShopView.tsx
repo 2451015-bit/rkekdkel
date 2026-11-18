@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
-import { Hammer, ShoppingBag, Trash2 } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Hammer, ShoppingBag, Trash2, Shield, Swords, BookOpen, Compass, Check } from 'lucide-react';
 import { HERO_TEMPLATES, ITEM_TEMPLATES, SKILLS, SUPPLY_ART } from '../data/gameData';
 import { HeroInstance, InventoryItem, ItemSlot } from '../types/game';
-import { getItemStatsWithUpgrade } from '../utils/combatMath';
+import { getItemStatsWithUpgrade, getPromotionLabel, gradeToTier } from '../utils/combatMath';
+import { HeroPortrait } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
 
 interface ArmoryShopViewProps {
@@ -11,6 +12,7 @@ interface ArmoryShopViewProps {
   gold: number;
   stones: number;
   unlockedSkillBooks: string[];
+  onEquipItem: (heroId: string, slot: ItemSlot, instanceId: string | undefined) => void;
   onUpgradeItem: (instanceId: string) => void;
   onSalvageItem: (instanceId: string) => void;
   onBuyItem: (templateId: string) => void;
@@ -35,8 +37,15 @@ const RARITY_KO: Record<string, string> = {
 const SLOT_KO: Record<ItemSlot, string> = {
   WEAPON: '무기',
   ARMOR: '갑옷',
-  RELIC: '보물',
-  MOUNT: '명마',
+  RELIC: '서적 · 보물',
+  MOUNT: '말 (명마)',
+};
+
+const SLOT_SHORT: Record<ItemSlot, string> = {
+  WEAPON: '무기',
+  ARMOR: '갑옷',
+  RELIC: '서적',
+  MOUNT: '말',
 };
 
 export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
@@ -44,21 +53,31 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   roster,
   gold,
   stones,
+  onEquipItem,
   onUpgradeItem,
   onSalvageItem,
   onBuyItem,
   onBuySupply,
   onBuySkillBook,
 }) => {
-  const [subTab, setSubTab] = useState<'FORGE' | 'SHOP'>('FORGE');
-  const [slotFilter, setSlotFilter] = useState<ItemSlot | 'ALL'>('ALL');
-  const [bookTargetHeroId, setBookTargetHeroId] = useState<string>(Object.keys(roster)[0] ?? '');
+  const heroList = useMemo(() => Object.values(roster), [roster]);
+  const [subTab, setSubTab] = useState<'EQUIP' | 'FORGE' | 'SHOP'>('EQUIP');
+  const [selectedHeroId, setSelectedHeroId] = useState<string>(heroList[0]?.id ?? '');
+  const [slotFilter, setSlotFilter] = useState<ItemSlot | 'ALL'>('WEAPON');
+  const [shopSlotFilter, setShopSlotFilter] = useState<ItemSlot | 'ALL'>('ALL');
+  const [bookTargetHeroId, setBookTargetHeroId] = useState<string>(heroList[0]?.id ?? '');
+
+  const activeHero = roster[selectedHeroId] ?? heroList[0];
 
   // Track who equips what
-  const ownerMap = new Map<string, string>();
-  for (const h of Object.values(roster)) {
+  const ownerIdMap = new Map<string, string>();
+  const ownerNameMap = new Map<string, string>();
+  for (const h of heroList) {
     for (const id of Object.values(h.equippedItems)) {
-      if (id) ownerMap.set(id, HERO_TEMPLATES[h.id].name);
+      if (id) {
+        ownerIdMap.set(id, h.id);
+        ownerNameMap.set(id, HERO_TEMPLATES[h.id].name);
+      }
     }
   }
 
@@ -66,35 +85,50 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
     (item) => slotFilter === 'ALL' || ITEM_TEMPLATES[item.templateId]?.slot === slotFilter
   );
 
-  const shopItems = Object.values(ITEM_TEMPLATES).filter((t) => t.rarity !== 'LEGENDARY');
+  const shopItems = Object.values(ITEM_TEMPLATES).filter(
+    (t) => shopSlotFilter === 'ALL' || t.slot === shopSlotFilter
+  );
   const tacticalBooks = Object.values(SKILLS).filter((s) => s.id.startsWith('tac_'));
 
   return (
     <div className="space-y-6">
       {/* Sub-Header Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl bg-[#1C2026] border border-[#2A303B] p-4">
-        <div className="flex items-center gap-1 p-1 bg-[#14171C] rounded-lg w-fit">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-[#14171C] rounded-lg w-fit">
+          <button
+            onClick={() => setSubTab('EQUIP')}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              subTab === 'EQUIP' ? 'bg-[#D4A853] text-[#111317]' : 'text-[#8E96A4] hover:text-[#EAE6DF]'
+            }`}
+          >
+            <Swords className="w-3.5 h-3.5" />
+            장비 편성 (무기·갑옷·서적·말)
+          </button>
           <button
             onClick={() => setSubTab('FORGE')}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
               subTab === 'FORGE' ? 'bg-[#282F3B] text-[#F3EFE8]' : 'text-[#8E96A4] hover:text-[#EAE6DF]'
             }`}
           >
             <Hammer className="w-3.5 h-3.5" />
-            무기고 · 대장간 제련
+            대장간 일괄 제련 · 분해
           </button>
           <button
             onClick={() => setSubTab('SHOP')}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
               subTab === 'SHOP' ? 'bg-[#282F3B] text-[#F3EFE8]' : 'text-[#8E96A4] hover:text-[#EAE6DF]'
             }`}
           >
             <ShoppingBag className="w-3.5 h-3.5" />
-            군수 상점 · 비서 구입
+            군수 상점 · 서적 · 명마
           </button>
         </div>
 
         <div className="flex items-center gap-4 text-xs font-mono-num text-[#9EA4B0]">
+          <span>
+            보유 장비 <strong className="text-[#EAE6DF]">{inventory.length}개</strong>
+          </span>
+          <span aria-hidden="true">·</span>
           <span>
             은화 <strong className="text-[#D4A853]">{gold.toLocaleString()}</strong>
           </span>
@@ -105,13 +139,286 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
         </div>
       </div>
 
+      {/* Dedicated 4-Slot Equipment Management UI */}
+      {subTab === 'EQUIP' && activeHero && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left: Hero Equipment Sheet (Weapon / Armor / Book-Relic / Mount) */}
+          <div className="lg:col-span-5 rounded-xl bg-[#1C2026] border border-[#2A303B] p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-[#2A303B] pb-3">
+              <h2 className="text-base font-bold text-[#F3EFE8]">장수별 무구 편성</h2>
+              <span className="text-xs text-[#9EA4B0]">장수를 골라 4대 장비를 장착하세요</span>
+            </div>
+
+            {/* Hero Pills */}
+            <div className="flex flex-wrap gap-2">
+              {heroList.map((h) => {
+                const tpl = HERO_TEMPLATES[h.id];
+                const active = h.id === activeHero.id;
+                const tier = h.promotionTier ?? gradeToTier(tpl.baseGrade);
+                return (
+                  <button
+                    key={h.id}
+                    onClick={() => setSelectedHeroId(h.id)}
+                    className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#252B36] border-[#D4A853] text-[#F3EFE8]'
+                        : 'bg-[#15181E] border-[#262C37] text-[#9EA4B0] hover:border-[#3E4758]'
+                    }`}
+                  >
+                    <HeroPortrait
+                      src={tpl.portraitUrl}
+                      name={tpl.name}
+                      element={tpl.element}
+                      promotionTier={tier}
+                      size="xs"
+                      className="!w-6 !h-6"
+                    />
+                    <span className="font-semibold">{tpl.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* 4 Equipment Slots for Selected Hero */}
+            <div className="space-y-3 pt-1">
+              {(
+                [
+                  { slot: 'WEAPON', icon: <Swords className="w-3.5 h-3.5 text-[#E05A47]" /> },
+                  { slot: 'ARMOR', icon: <Shield className="w-3.5 h-3.5 text-[#4F94D4]" /> },
+                  { slot: 'RELIC', icon: <BookOpen className="w-3.5 h-3.5 text-[#D4A853]" /> },
+                  { slot: 'MOUNT', icon: <Compass className="w-3.5 h-3.5 text-[#4CA97E]" /> },
+                ] as { slot: ItemSlot; icon: React.ReactNode }[]
+              ).map(({ slot, icon }) => {
+                const instId = activeHero.equippedItems[slot];
+                const item = inventory.find((i) => i.instanceId === instId);
+                const tpl = item ? ITEM_TEMPLATES[item.templateId] : null;
+                const st = item ? getItemStatsWithUpgrade(item.templateId, item.upgradeLevel) : null;
+                const isFilteringThis = slotFilter === slot;
+
+                return (
+                  <div
+                    key={slot}
+                    onClick={() => setSlotFilter(slot)}
+                    className={`p-3.5 rounded-lg border transition-colors cursor-pointer ${
+                      isFilteringThis
+                        ? 'bg-[#222833] border-[#D4A853]'
+                        : 'bg-[#16191E] border-[#282E39] hover:border-[#3A4354]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#EAE6DF]">
+                        {icon}
+                        {SLOT_KO[slot]}
+                      </span>
+                      {item && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onEquipItem(activeHero.id, slot, undefined);
+                          }}
+                          className="text-[11px] text-[#9EA4B0] hover:text-[#E05A47] cursor-pointer"
+                        >
+                          장착 해제
+                        </button>
+                      )}
+                    </div>
+
+                    {item && tpl && st ? (
+                      <div className="flex items-start gap-3">
+                        <ItemArt src={tpl.imageUrl} name={tpl.name} rarity={tpl.rarity} size="sm" />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className="text-sm font-bold truncate"
+                              style={{ color: RARITY_COLORS[tpl.rarity] }}
+                            >
+                              {tpl.name}
+                              {item.upgradeLevel > 0 ? ` +${item.upgradeLevel}` : ''}
+                            </span>
+                            <span className="text-[11px] text-[#8E96A4] shrink-0">{RARITY_KO[tpl.rarity]}</span>
+                          </div>
+                          <div className="text-[11px] font-mono-num text-[#D4A853] mt-0.5 flex flex-wrap gap-2">
+                            {Object.entries(st).map(([k, v]) => (
+                              <span key={k}>
+                                {k.toUpperCase()} +{v}
+                              </span>
+                            ))}
+                          </div>
+                          {tpl.specialEffect && (
+                            <div className="text-[11px] text-[#4CA97E] mt-0.5">{tpl.specialEffect}</div>
+                          )}
+                          <p className="text-[11px] text-[#9EA4B0] mt-1 leading-relaxed">{tpl.description}</p>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="py-2 text-xs text-[#6E7685]">
+                        장착된 {SLOT_KO[slot]} 없음 — 오른쪽 목록에서 선택해 장착하세요
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Right: Filtered Armory Vault with Equip / Refine / Salvage */}
+          <div className="lg:col-span-7 rounded-xl bg-[#1C2026] border border-[#2A303B] p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#2A303B] pb-4">
+              <div>
+                <h2 className="text-base font-bold text-[#F3EFE8]">
+                  보유 무구함 · {HERO_TEMPLATES[activeHero.id].name} (
+                  {getPromotionLabel(activeHero.promotionTier ?? gradeToTier(HERO_TEMPLATES[activeHero.id].baseGrade))}) 장착 대기
+                </h2>
+                <p className="text-xs text-[#9EA4B0] mt-0.5">
+                  무기·갑옷·서적·말 부위별로 장비를 비교하고 즉시 장착하거나 +5강까지 제련하세요.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-1 p-1 bg-[#14171C] rounded-lg w-fit">
+                {(['ALL', 'WEAPON', 'ARMOR', 'RELIC', 'MOUNT'] as const).map((f) => (
+                  <button
+                    key={f}
+                    onClick={() => setSlotFilter(f)}
+                    className={`px-3 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      slotFilter === f ? 'bg-[#D4A853] text-[#111317] font-bold' : 'text-[#8E96A4] hover:text-[#EAE6DF]'
+                    }`}
+                  >
+                    {f === 'ALL' ? '전체' : SLOT_SHORT[f]}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filteredInventory.length === 0 ? (
+              <div className="py-10 text-center text-xs text-[#8E96A4]">
+                해당 부위에 보유 중인 장비가 없습니다. 군수 상점 탭에서 무기·갑옷·서적·말을 구매하세요.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 max-h-[680px] overflow-y-auto pr-1">
+                {filteredInventory.map((item) => {
+                  const tpl = ITEM_TEMPLATES[item.templateId];
+                  const stats = getItemStatsWithUpgrade(item.templateId, item.upgradeLevel);
+                  const ownerId = ownerIdMap.get(item.instanceId);
+                  const ownerName = ownerNameMap.get(item.instanceId);
+                  const isEquippedByActive = ownerId === activeHero.id;
+                  const upgradeGold = (item.upgradeLevel + 1) * 110;
+                  const upgradeStones = item.upgradeLevel + 1;
+                  const canUpgrade =
+                    item.upgradeLevel < 5 && gold >= upgradeGold && stones >= upgradeStones;
+
+                  return (
+                    <div
+                      key={item.instanceId}
+                      className={`flex flex-col justify-between p-4 rounded-lg border ${
+                        isEquippedByActive
+                          ? 'bg-[#212732] border-[#D4A853]'
+                          : 'bg-[#16191E] border-[#282E39]'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3">
+                        <ItemArt src={tpl.imageUrl} name={tpl.name} rarity={tpl.rarity} size="sm" />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className="text-sm font-bold truncate"
+                              style={{ color: RARITY_COLORS[tpl.rarity] }}
+                            >
+                              {tpl.name}
+                              {item.upgradeLevel > 0 ? ` +${item.upgradeLevel}` : ''}
+                            </span>
+                            <span className="text-[11px] text-[#8E96A4] shrink-0">
+                              {SLOT_SHORT[tpl.slot]} · {RARITY_KO[tpl.rarity]}
+                            </span>
+                          </div>
+
+                          <div className="text-xs font-mono-num text-[#EAE6DF] mt-1 flex flex-wrap gap-x-2.5 gap-y-0.5">
+                            {Object.entries(stats).map(([k, v]) => (
+                              <span key={k}>
+                                {k.toUpperCase()} +{v}
+                              </span>
+                            ))}
+                          </div>
+                          {tpl.specialEffect && (
+                            <div className="text-[11px] text-[#4CA97E] mt-1">{tpl.specialEffect}</div>
+                          )}
+                          <p className="text-xs text-[#9EA4B0] mt-1 leading-relaxed">{tpl.description}</p>
+                          {ownerName && (
+                            <div className="text-[11px] text-[#D4A853] mt-1 font-medium">
+                              {isEquippedByActive
+                                ? `${HERO_TEMPLATES[activeHero.id].name} 장착 중`
+                                : `${ownerName} 착용 중`}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="mt-3 pt-2.5 border-t border-[#262C36] flex flex-wrap items-center justify-between gap-2">
+                        <button
+                          onClick={() =>
+                            onEquipItem(
+                              activeHero.id,
+                              tpl.slot,
+                              isEquippedByActive ? undefined : item.instanceId
+                            )
+                          }
+                          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded text-xs font-semibold cursor-pointer ${
+                            isEquippedByActive
+                              ? 'bg-[#2E8B6E] text-white hover:bg-[#C93B3B]'
+                              : 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317]'
+                          }`}
+                        >
+                          {isEquippedByActive ? (
+                            <>
+                              <Check className="w-3.5 h-3.5" />
+                              해제
+                            </>
+                          ) : (
+                            `${HERO_TEMPLATES[activeHero.id].name} 장착`
+                          )}
+                        </button>
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            disabled={!canUpgrade}
+                            onClick={() => onUpgradeItem(item.instanceId)}
+                            className={`px-2.5 py-1.5 rounded text-[11px] font-semibold ${
+                              item.upgradeLevel >= 5
+                                ? 'bg-[#222730] text-[#D4A853] cursor-default'
+                                : canUpgrade
+                                ? 'bg-[#2C3545] hover:bg-[#3A455A] text-[#F3EFE8] cursor-pointer'
+                                : 'bg-[#20242C] text-[#5C6473] cursor-not-allowed'
+                            }`}
+                          >
+                            {item.upgradeLevel >= 5 ? '+5 MAX' : `제련 (${upgradeGold}/${upgradeStones}석)`}
+                          </button>
+
+                          {!ownerId && (
+                            <button
+                              onClick={() => onSalvageItem(item.instanceId)}
+                              className="p-1.5 rounded bg-[#232832] hover:bg-[#3A2428] text-[#C6CBD4] hover:text-[#E05A47] cursor-pointer"
+                              title="분해하여 제련석과 은화 회수"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {subTab === 'FORGE' && (
         <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-5 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#2A303B] pb-4">
             <div>
-              <h2 className="text-lg font-bold text-[#F3EFE8]">보유 장비 제련 및 분해</h2>
+              <h2 className="text-lg font-bold text-[#F3EFE8]">보유 장비 일괄 제련 및 분해</h2>
               <p className="text-xs text-[#9EA4B0] mt-0.5">
-                장비를 최대 +5강까지 제련하여 능력치를 증폭하거나, 여분 장비를 분해해 제련석을 확보하세요.
+                장비를 최대 +5강까지 제련하여 능력치와 치명타 확률(+1%/강화)을 높이고, 여분 장비를 분해해 제련석을 확보하세요.
               </p>
             </div>
 
@@ -124,7 +431,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                     slotFilter === f ? 'bg-[#282F3B] text-[#F3EFE8]' : 'text-[#8E96A4] hover:text-[#EAE6DF]'
                   }`}
                 >
-                  {f === 'ALL' ? '전체' : SLOT_KO[f]}
+                  {f === 'ALL' ? '전체' : SLOT_SHORT[f]}
                 </button>
               ))}
             </div>
@@ -134,10 +441,11 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
             {filteredInventory.map((item) => {
               const tpl = ITEM_TEMPLATES[item.templateId];
               const stats = getItemStatsWithUpgrade(item.templateId, item.upgradeLevel);
-              const owner = ownerMap.get(item.instanceId);
+              const owner = ownerNameMap.get(item.instanceId);
               const upgradeGold = (item.upgradeLevel + 1) * 110;
               const upgradeStones = item.upgradeLevel + 1;
-              const canUpgrade = item.upgradeLevel < 5 && gold >= upgradeGold && stones >= upgradeStones;
+              const canUpgrade =
+                item.upgradeLevel < 5 && gold >= upgradeGold && stones >= upgradeStones;
 
               return (
                 <div
@@ -148,12 +456,15 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                     <ItemArt src={tpl.imageUrl} name={tpl.name} rarity={tpl.rarity} size="sm" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-bold truncate" style={{ color: RARITY_COLORS[tpl.rarity] }}>
+                        <span
+                          className="text-sm font-bold truncate"
+                          style={{ color: RARITY_COLORS[tpl.rarity] }}
+                        >
                           {tpl.name}
                           {item.upgradeLevel > 0 ? ` +${item.upgradeLevel}` : ''}
                         </span>
                         <span className="text-[11px] text-[#8E96A4] shrink-0">
-                          {SLOT_KO[tpl.slot]} · {RARITY_KO[tpl.rarity]}
+                          {SLOT_SHORT[tpl.slot]} · {RARITY_KO[tpl.rarity]}
                         </span>
                       </div>
 
@@ -164,7 +475,10 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                           </span>
                         ))}
                       </div>
-                      <p className="text-xs text-[#9EA4B0] mt-1.5">{tpl.description}</p>
+                      {tpl.specialEffect && (
+                        <div className="text-[11px] text-[#4CA97E] mt-1">{tpl.specialEffect}</div>
+                      )}
+                      <p className="text-xs text-[#9EA4B0] mt-1">{tpl.description}</p>
                       {owner && (
                         <div className="text-[11px] text-[#4CA97E] mt-1.5 font-medium">{owner} 장착 중</div>
                       )}
@@ -218,7 +532,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                   <div>
                     <div className="text-sm font-bold text-[#F3EFE8]">병종 훈련 교본 (1권)</div>
                     <p className="text-xs text-[#9EA4B0] mt-1">
-                      장수의 병종을 변경하거나 상급 정예 병종으로 승급할 때 사용합니다.
+                      장수의 전직·변종 병종 개방 및 Lv.5~Lv.10 변종 수련에 사용합니다.
                     </p>
                   </div>
                 </div>
@@ -264,7 +578,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                   <div>
                     <div className="text-sm font-bold text-[#F3EFE8]">백련 제련석 (3개 묶음)</div>
                     <p className="text-xs text-[#9EA4B0] mt-1">
-                      무기·갑옷·보물 강화에 필요한 정제된 제련석입니다.
+                      무기·갑옷·서적·말 강화에 필요한 정제된 제련석입니다.
                     </p>
                   </div>
                 </div>
@@ -289,7 +603,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
               <div>
                 <h3 className="text-base font-bold text-[#F3EFE8]">전술 스킬 비서 전수</h3>
                 <p className="text-xs text-[#9EA4B0] mt-0.5">
-                  원하는 장수에게 새로운 전술 스킬을 가르쳐 다양한 속성·병법 조합을 구성하세요.
+                  원하는 장수에게 새로운 전술 스킬을 가르쳐 다양한 속성·치명타 조합을 구성하세요.
                 </p>
               </div>
               <div className="flex items-center gap-2 text-xs">
@@ -299,7 +613,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                   onChange={(e) => setBookTargetHeroId(e.target.value)}
                   className="bg-[#16191E] border border-[#2F3642] rounded-md px-3 py-1.5 text-xs text-[#F3EFE8]"
                 >
-                  {Object.values(roster).map((h) => (
+                  {heroList.map((h) => (
                     <option key={h.id} value={h.id}>
                       {HERO_TEMPLATES[h.id].name} (Lv.{h.level})
                     </option>
@@ -308,7 +622,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
               {tacticalBooks.map((sk) => {
                 const targetHero = roster[bookTargetHeroId];
                 const alreadyLearned = targetHero?.learnedSkillIds.includes(sk.id);
@@ -324,6 +638,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                       <div>
                         <div className="text-sm font-bold text-[#F3EFE8]">{sk.name}</div>
                         <p className="text-xs text-[#9EA4B0] mt-1 leading-relaxed">{sk.description}</p>
+                        <div className="text-[11px] text-[#4CA97E] mt-1">{sk.scalingDetail}</div>
                       </div>
                     </div>
                     <button
@@ -345,9 +660,30 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
             </div>
           </div>
 
-          {/* Equipment Shop */}
+          {/* Equipment Shop (Weapon / Armor / Relic-Book / Mount) */}
           <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-5 space-y-4">
-            <h3 className="text-base font-bold text-[#F3EFE8]">장비 상점</h3>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#2A303B] pb-3">
+              <div>
+                <h3 className="text-base font-bold text-[#F3EFE8]">무기 · 갑옷 · 서적 · 명마 상점</h3>
+                <p className="text-xs text-[#9EA4B0] mt-0.5">
+                  치명타 확률을 높이는 보구·무기와 전설급 방천화극·적토마까지 모두 구입하여 컬렉션을 완성할 수 있습니다.
+                </p>
+              </div>
+              <div className="flex items-center gap-1 p-1 bg-[#14171C] rounded-lg w-fit">
+                {(['ALL', 'WEAPON', 'ARMOR', 'RELIC', 'MOUNT'] as const).map((f) => (
+                  <button
+                    key={f}
+                    onClick={() => setShopSlotFilter(f)}
+                    className={`px-3 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      shopSlotFilter === f ? 'bg-[#282F3B] text-[#F3EFE8]' : 'text-[#8E96A4] hover:text-[#EAE6DF]'
+                    }`}
+                  >
+                    {f === 'ALL' ? '전체' : SLOT_SHORT[f]}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {shopItems.map((it) => {
                 const canBuy = gold >= it.price;
@@ -360,11 +696,14 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                       <ItemArt src={it.imageUrl} name={it.name} rarity={it.rarity} size="sm" />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-bold truncate" style={{ color: RARITY_COLORS[it.rarity] }}>
+                          <span
+                            className="text-sm font-bold truncate"
+                            style={{ color: RARITY_COLORS[it.rarity] }}
+                          >
                             {it.name}
                           </span>
                           <span className="text-[11px] text-[#8E96A4] shrink-0">
-                            {SLOT_KO[it.slot]} · {RARITY_KO[it.rarity]}
+                            {SLOT_SHORT[it.slot]} · {RARITY_KO[it.rarity]}
                           </span>
                         </div>
                         <div className="text-xs font-mono-num text-[#C6CBD4] mt-1 flex flex-wrap gap-2">
@@ -374,7 +713,10 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                             </span>
                           ))}
                         </div>
-                        <p className="text-xs text-[#9EA4B0] mt-1">{it.description}</p>
+                        {it.specialEffect && (
+                          <div className="text-[11px] text-[#4CA97E] mt-1">{it.specialEffect}</div>
+                        )}
+                        <p className="text-xs text-[#9EA4B0] mt-1 leading-relaxed">{it.description}</p>
                       </div>
                     </div>
                     <button
@@ -386,7 +728,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                           : 'bg-[#232832] text-[#666F7E] cursor-not-allowed'
                       }`}
                     >
-                      구입 (은화 {it.price})
+                      구입 (은화 {it.price.toLocaleString()})
                     </button>
                   </div>
                 );
