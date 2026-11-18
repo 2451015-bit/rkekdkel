@@ -1,0 +1,6 @@
+{
+  "name": "군웅전 — 삼국지 전략 육성 RPG",
+  "description": "시나리오에 얽매이지 않고 영웅 한 명 한 명을 육성하며 병종·속성·스킬·특징·아이템과 장수 간 상호작용으로 승부하는 삼국지 전략 RPG 시뮬레이션",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
