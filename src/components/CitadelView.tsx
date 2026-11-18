@@ -9,6 +9,7 @@ import {
   ArrowUpRight,
   PackageCheck,
   Clock,
+  SunMedium,
 } from 'lucide-react';
 import { BACKDROP_CITADEL, CASTLE_BUILDINGS } from '../data/gameData';
 import { BuildingId } from '../types/game';
@@ -16,6 +17,7 @@ import { getBuildingUpgradeCost, getCastleGlobalBuffs } from '../utils/combatMat
 
 interface CitadelViewProps {
   day: number;
+  canAdvanceDay: boolean;
   gold: number;
   wood: number;
   iron: number;
@@ -26,6 +28,7 @@ interface CitadelViewProps {
   lastSupplyClaimDate: string | null;
   onUpgradeBuilding: (id: BuildingId) => void;
   onCollectDailySupply: () => void;
+  onAdvanceDay: () => void;
   onExchangeMaterial: (kind: 'CRAFT_STONE' | 'CRAFT_MANUAL' | 'SELL_BUNDLE') => void;
 }
 
@@ -51,6 +54,7 @@ function getTimeUntilMidnightText(): string {
 
 export const CitadelView: React.FC<CitadelViewProps> = ({
   day,
+  canAdvanceDay,
   gold,
   wood,
   iron,
@@ -61,6 +65,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   lastSupplyClaimDate,
   onUpgradeBuilding,
   onCollectDailySupply,
+  onAdvanceDay,
   onExchangeMaterial,
 }) => {
   const [countdown, setCountdown] = useState(getTimeUntilMidnightText);
@@ -175,24 +180,40 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
         <div className="relative z-10 p-6 md:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-2 max-w-2xl">
             <div className="text-xs text-[#D4A853] font-medium">
-              제 {day}일차 출정 기록 · 휘하 장수 {heroCount}명 적용 중 · 1일 1회 보급(미수령 시 최대 30일 축적)
+              제 {day}일차 출정 기록 · 휘하 장수 {heroCount}명 적용 중 · 전투 1회 완료마다 하루 보내기 가능
             </div>
             <h1 className="text-2xl md:text-3xl font-bold text-[#F3EFE8]">본영 성채 및 내정 보급</h1>
             <p className="text-sm text-[#C6CBD4] leading-relaxed">
-              내정 보급은 하루에 한 번(매일 자정 갱신) 수령할 수 있으며, 받지 않고 넘어간 날의 물자와 등용패는 성채 창고에 자동으로 축적되어 한꺼번에 받을 수 있습니다.
+              전투를 한 번 끝낼 때마다 <strong className="text-[#EAE6DF]">「하루 보내기」</strong>로 다음 날로 넘어가 일일 보급, 등용패 +1, 공훈인장 +2, 전 장수 휴식 경험치(+20)를 획득하고 출정 전장을 갱신할 수 있습니다.
             </p>
           </div>
 
-          <div className="flex flex-col items-stretch lg:items-end gap-2.5 shrink-0 min-w-[270px]">
+          <div className="flex flex-col items-stretch lg:items-end gap-2.5 shrink-0 min-w-[290px]">
+            {/* Post-Battle Advance Day Button */}
+            <button
+              disabled={!canAdvanceDay}
+              onClick={onAdvanceDay}
+              className={`inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-sm font-bold transition-colors whitespace-nowrap ${
+                canAdvanceDay
+                  ? 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
+                  : 'bg-[#1D222B] text-[#6B7280] border border-[#2A303B] cursor-not-allowed'
+              }`}
+            >
+              <SunMedium className="w-4 h-4" />
+              {canAdvanceDay
+                ? `하루 보내기 (제 ${day + 1}일차 · 공훈인장 +2)`
+                : '하루 보내기 (전투 1회 완료 시 활성)'}
+            </button>
+
             <div className="flex items-center justify-between lg:justify-end gap-2 text-xs font-mono-num">
               {canClaimSupply ? (
                 <span className="text-[#4CA97E] font-bold">
-                  수령 가능: {accumulatedSupplyDays}일분 축적됨
+                  달력 보급 가능: {accumulatedSupplyDays}일분 축적됨
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1.5 text-[#9EA4B0]">
                   <Clock className="w-3.5 h-3.5 text-[#D4A853]" />
-                  금일 수령 완료 · 다음 보급까지 <strong className="text-[#F3EFE8]">{countdown}</strong>
+                  금일 달력 보급 완료 · 다음 갱신 <strong className="text-[#F3EFE8]">{countdown}</strong>
                 </span>
               )}
             </div>
@@ -200,7 +221,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             <button
               disabled={!canClaimSupply}
               onClick={onCollectDailySupply}
-              className={`inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap ${
+              className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                 canClaimSupply
                   ? 'bg-[#2E8B6E] hover:bg-[#38A381] text-white cursor-pointer'
                   : 'bg-[#222731] text-[#6B7280] cursor-not-allowed'
@@ -208,16 +229,16 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             >
               <PackageCheck className="w-4 h-4" />
               {canClaimSupply
-                ? `축적 보급 수령 (${accumulatedSupplyDays}일치)`
-                : '오늘 보급 수령 완료'}
+                ? `일일 달력 보급 수령 (${accumulatedSupplyDays}일치)`
+                : '오늘 달력 보급 수령 완료'}
             </button>
 
             <div className="text-[11px] font-mono-num text-[#C6CBD4] text-left lg:text-right space-y-0.5">
               <div>
-                {canClaimSupply ? `${accumulatedSupplyDays}일 합산` : '1일 기준'}: 목재 +{totalClaimWood} · 철광 +{totalClaimIron} · 석재 +{totalClaimStone} · 은화 +{totalClaimGold} · 등용패 +{totalClaimTickets}
+                1일 보급 기준: 목재 +{totalClaimWood} · 철광 +{totalClaimIron} · 석재 +{totalClaimStone} · 은화 +{totalClaimGold} · 등용패 +{totalClaimTickets}
               </div>
               {lastSupplyClaimDate && (
-                <div className="text-[#8E96A4]">최근 수령일: {lastSupplyClaimDate}</div>
+                <div className="text-[#8E96A4]">최근 달력 수령일: {lastSupplyClaimDate}</div>
               )}
             </div>
           </div>

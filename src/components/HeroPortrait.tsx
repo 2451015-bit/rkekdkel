@@ -8,6 +8,7 @@ interface HeroPortraitProps {
   name: string;
   element?: ElementType;
   promotionTier?: HeroPromotionTier;
+  awakened?: boolean;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   className?: string;
 }
@@ -21,11 +22,12 @@ const SIZE_CLASSES: Record<NonNullable<HeroPortraitProps['size']>, string> = {
 };
 
 const TIER_SHORT_LABEL: Record<HeroPromotionTier, { text: string; color: string }> = {
-  0: { text: 'B', color: '#9EA4B0' },
-  1: { text: 'A', color: '#4F94D4' },
-  2: { text: 'S', color: '#D4A853' },
-  3: { text: 'S★', color: '#F5B041' },
-  4: { text: 'S★★', color: '#FF6B4A' },
+  0: { text: 'C', color: '#9EA4B0' },
+  1: { text: 'B', color: '#63B3ED' },
+  2: { text: 'A', color: '#A78BFA' },
+  3: { text: 'S', color: '#D4A853' },
+  4: { text: 'S★', color: '#F5B041' },
+  5: { text: 'S★★', color: '#FF6B4A' },
 };
 
 export const HeroPortrait: React.FC<HeroPortraitProps> = ({
@@ -33,6 +35,7 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = ({
   name,
   element,
   promotionTier,
+  awakened = false,
   size = 'md',
   className = '',
 }) => {
@@ -40,9 +43,13 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = ({
   const elemColor = element ? ELEMENT_INFO[element].color : '#D4A853';
   const tierMeta = promotionTier !== undefined ? TIER_SHORT_LABEL[promotionTier] : null;
 
+  const frameClass = awakened
+    ? 'border-2 border-[#F5B041] ring-2 ring-[#E05A47]/80 shadow-[0_0_16px_rgba(245,176,65,0.55)]'
+    : 'border border-[#2F3642]';
+
   return (
     <div
-      className={`relative shrink-0 overflow-hidden rounded-lg bg-[#181C22] border border-[#2F3642] ${SIZE_CLASSES[size]} ${className}`}
+      className={`relative shrink-0 overflow-hidden rounded-lg bg-[#181C22] ${frameClass} ${SIZE_CLASSES[size]} ${className}`}
     >
       {!failed && src ? (
         <img
@@ -61,6 +68,21 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = ({
         >
           <Shield className="w-5 h-5" style={{ color: elemColor }} />
           <span className="text-[11px] font-semibold text-[#EAE6DF]">{name.slice(0, 2)}</span>
+        </div>
+      )}
+
+      {awakened && (
+        <div
+          className="pointer-events-none absolute inset-0 rounded-lg"
+          style={{
+            boxShadow: 'inset 0 0 12px rgba(224, 90, 71, 0.45), inset 0 0 4px rgba(245, 176, 65, 0.75)',
+          }}
+        />
+      )}
+
+      {awakened && size !== 'xs' && (
+        <div className="absolute top-0 left-0 px-1 py-0.5 bg-gradient-to-r from-[#C93B3B] to-[#D4A853] rounded-br text-[8.5px] font-black text-[#FFF7E6] tracking-tight leading-none shadow">
+          각성
         </div>
       )}
 

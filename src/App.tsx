@@ -12,12 +12,19 @@ import {
   Pickaxe,
   Mountain,
   Ticket,
+  Medal,
+  SunMedium,
 } from 'lucide-react';
 import {
   CASTLE_BUILDINGS,
+  FORMATIONS,
   HERO_TEMPLATES,
+  ITEM_TEMPLATES,
+  MILITARY_BOOKS,
   SKILLS,
+  SPECIAL_TROOPS,
   TROOP_CLASSES,
+  TROOP_ITEM_BY_CLASS,
   createInitialBonds,
   generateSandboxMissions,
   makePairKey,
@@ -36,13 +43,22 @@ import {
   TroopClassId,
 } from './types/game';
 import {
+  AFFECTION_MAX,
+  MAX_ELEMENT_LEVEL,
+  MAX_FORMATION_LEVEL,
+  MAX_SKILL_LEVEL,
   MAX_VARIANT_LEVEL,
+  STARTING_PROMOTION_TIER,
   getBuildingUpgradeCost,
   getCastleGlobalBuffs,
+  getElementTrainCost,
+  getFormationUpgradeCost,
+  getMilitaryBookCost,
   getNextPromotionCost,
   getRequiredExpForNextLevel,
+  getSkillPromoteCost,
+  getSpecialTroopCost,
   getVariantTrainCost,
-  gradeToTier,
 } from './utils/combatMath';
 import { playSfx, setSoundMuted } from './utils/sound';
 import { CitadelView } from './components/CitadelView';
@@ -100,7 +116,14 @@ function syncDailySupplyState(state: GameSaveState): GameSaveState {
   };
 }
 
-function createHeroInstance(heroId: string): HeroInstance {
+const DEFAULT_FORMATION_LEVELS: Record<FormationId, number> = {
+  CRANE: 1,
+  FISH: 1,
+  SQUARE: 1,
+  CRESCENT: 1,
+};
+
+function createHeroInstance(heroId: string, troopItemInstanceId?: string): HeroInstance {
   const tpl = HERO_TEMPLATES[heroId];
   return {
     id: heroId,
@@ -108,11 +131,18 @@ function createHeroInstance(heroId: string): HeroInstance {
     exp: 0,
     unspentPoints: 2,
     allocatedStats: { str: 0, int: 0, ldr: 0, agi: 0 },
-    promotionTier: gradeToTier(tpl.baseGrade),
+    promotionTier: STARTING_PROMOTION_TIER,
+    elementLevel: 1,
+    affection: 0,
+    legendAwakened: false,
     troopClass: tpl.defaultClass,
     unlockedClasses: [tpl.defaultClass],
     classVariantLevels: { [tpl.defaultClass]: 1 },
-    equippedItems: {},
+    equippedSpecialTroopId: undefined,
+    specialTroopLevels: {},
+    equippedBookIds: [],
+    bookLevels: {},
+    equippedItems: troopItemInstanceId ? { TROOP: troopItemInstanceId } : {},
     equippedSkillIds: [...tpl.startingSkills],
     learnedSkillIds: [...tpl.startingSkills],
     skillLevels: {
@@ -123,6 +153,15 @@ function createHeroInstance(heroId: string): HeroInstance {
     awakenedTraitUnlocked: false,
     battlesWon: 0,
     kills: 0,
+  };
+}
+
+function createTroopItemForClass(troopClass: TroopClassId, upgradeLevel = 0, tag = 'init'): InventoryItem {
+  const templateId = TROOP_ITEM_BY_CLASS[troopClass] ?? 'trp_guardian';
+  return {
+    instanceId: `trp_${tag}_${troopClass}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    templateId,
+    upgradeLevel: Math.max(0, Math.min(9, upgradeLevel)),
   };
 }
 
@@ -179,20 +218,23 @@ function createEmptySave(): GameSaveState {
   return {
     started: false,
     day: 1,
+    canAdvanceDay: false,
     gold: 750,
     fame: 60,
     wood: 85,
     iron: 65,
     stone: 75,
-    refinementStones: 5,
+    refinementStones: 6,
     classManuals: 2,
     giftWine: 3,
     recruitTickets: 5,
+    promotionSeals: 4,
     lastSupplyCheckDate: today,
     lastSupplyClaimDate: null,
     accumulatedSupplyDays: 1,
     heroMaterials: {},
     buildings: { ...DEFAULT_BUILDINGS },
+    formationLevels: { ...DEFAULT_FORMATION_LEVELS },
     roster: {},
     deployedIds: [],
     formationId: 'CRANE',
@@ -218,14 +260,34 @@ function loadSave(): GameSaveState {
     if (!parsed || typeof parsed !== 'object' || !parsed.bonds) return createEmptySave();
     const base = createEmptySave();
 
+    const nextInventory = Array.isArray(parsed.inventory) ? [...parsed.inventory] : [...base.inventory];
     const rawRoster = parsed.roster ?? {};
     const hydratedRoster: Record<string, HeroInstance> = {};
     for (const [hid, h] of Object.entries(rawRoster)) {
       const tpl = HERO_TEMPLATES[hid];
       if (!tpl || !h) continue;
+      const eq = { ...(h.equippedItems ?? {}) };
+      if (!eq.TROOP) {
+        const curCls = h.troopClass || tpl.defaultClass;
+        const upg = Math.max(0, Math.min(9, (h.classVariantLevels?.[curCls] ?? 1) - 1));
+        const troopItem = createTroopItemForClass(curCls, upg, hid);
+        nextInventory.push(troopItem);
+        eq.TROOP = troopItem.instanceId;
+      }
+      const rawTier = typeof h.promotionTier === 'number' ? h.promotionTier : 0;
+      const safeTier = Math.max(0, Math.min(5, rawTier)) as HeroInstance['promotionTier'];
       hydratedRoster[hid] = {
         ...h,
-        promotionTier: h.promotionTier ?? gradeToTier(tpl.baseGrade),
+        promotionTier: safeTier,
+        elementLevel: typeof h.elementLevel === 'number' ? Math.max(1, Math.min(5, h.elementLevel)) : 1,
+        affection:
+          typeof h.affection === 'number' ? Math.max(0, Math.min(AFFECTION_MAX, h.affection)) : 0,
+        legendAwakened: Boolean(h.legendAwakened),
+        equippedSpecialTroopId: h.equippedSpecialTroopId,
+        specialTroopLevels: h.specialTroopLevels ?? {},
+        equippedBookIds: Array.isArray(h.equippedBookIds) ? h.equippedBookIds : [],
+        bookLevels: h.bookLevels ?? {},
+        equippedItems: eq,
         classVariantLevels: h.classVariantLevels ?? { [h.troopClass]: 1 },
       };
     }
@@ -238,16 +300,20 @@ function loadSave(): GameSaveState {
     const merged: GameSaveState = {
       ...base,
       ...parsed,
+      canAdvanceDay: Boolean(parsed.canAdvanceDay),
       wood: typeof parsed.wood === 'number' ? parsed.wood : base.wood,
       iron: typeof parsed.iron === 'number' ? parsed.iron : base.iron,
       stone: typeof parsed.stone === 'number' ? parsed.stone : base.stone,
       recruitTickets: typeof parsed.recruitTickets === 'number' ? parsed.recruitTickets : base.recruitTickets,
+      promotionSeals: typeof parsed.promotionSeals === 'number' ? parsed.promotionSeals : base.promotionSeals,
       lastSupplyCheckDate: parsed.lastSupplyCheckDate ?? base.lastSupplyCheckDate,
       lastSupplyClaimDate: parsed.lastSupplyClaimDate ?? null,
       accumulatedSupplyDays:
         typeof parsed.accumulatedSupplyDays === 'number' ? parsed.accumulatedSupplyDays : base.accumulatedSupplyDays,
       heroMaterials: { ...(parsed.heroMaterials ?? {}) },
       buildings: { ...DEFAULT_BUILDINGS, ...(parsed.buildings ?? {}) },
+      formationLevels: { ...DEFAULT_FORMATION_LEVELS, ...(parsed.formationLevels ?? {}) },
+      inventory: nextInventory,
       roster: hydratedRoster,
       bonds: { ...createInitialBonds(), ...parsed.bonds },
       formationId: parsed.formationId ?? 'CRANE',
@@ -296,12 +362,16 @@ export default function App() {
     [avgPartyLevel, save.missionsSeed]
   );
 
-  // Choose initial 3-hero starter camp
+  // Choose initial 3-hero starter camp (All allies start at C등급 + default TROOP item equipped)
   const handleSelectStarter = (heroIds: string[]) => {
     playSfx('levelup');
     const roster: Record<string, HeroInstance> = {};
+    const troopItems: InventoryItem[] = [];
     heroIds.forEach((id) => {
-      roster[id] = createHeroInstance(id);
+      const tpl = HERO_TEMPLATES[id];
+      const trpItem = createTroopItemForClass(tpl.defaultClass, 0, id);
+      troopItems.push(trpItem);
+      roster[id] = createHeroInstance(id, trpItem.instanceId);
     });
     const extraStarter: InventoryItem = heroIds.includes('zhouyu')
       ? { instanceId: 'starter_fan', templateId: 'wpn_feather_fan', upgradeLevel: 1 }
@@ -315,7 +385,7 @@ export default function App() {
       roster,
       formationSlots: slots,
       deployedIds: slots.map((s) => s.heroId),
-      inventory: [...prev.inventory, extraStarter],
+      inventory: [...prev.inventory, ...troopItems, extraStarter],
     }));
   };
 
@@ -327,7 +397,8 @@ export default function App() {
     if (!useInstantGold && save.fame < tpl.recruitRequiredFame) return;
 
     playSfx('levelup');
-    const newHero = createHeroInstance(heroId);
+    const trpItem = createTroopItemForClass(tpl.defaultClass, 0, heroId);
+    const newHero = createHeroInstance(heroId, trpItem.instanceId);
     setSave((prev) => {
       const nextRoster = { ...prev.roster, [heroId]: newHero };
       let nextSlots = [...prev.formationSlots];
@@ -338,13 +409,14 @@ export default function App() {
         ...prev,
         gold: prev.gold - costGold,
         roster: nextRoster,
+        inventory: [...prev.inventory, trpItem],
         formationSlots: nextSlots,
         deployedIds: nextSlots.map((s) => s.heroId),
       };
     });
   };
 
-  // Gacha Pull Handler (1x or 10x with Gold or Tickets)
+  // Gacha Pull Handler (1x or 10x with Gold or Tickets — every newly pulled ally starts at C등급)
   const handleGachaPull = (count: 1 | 10, currency: 'GOLD' | 'TICKET'): GachaPullResult[] => {
     const ticketCost = count === 10 ? 10 : 1;
     const goldCost = count === 10 ? 2250 : 250;
@@ -360,6 +432,8 @@ export default function App() {
     const results: GachaPullResult[] = [];
     const nextRoster = { ...save.roster };
     const nextMaterials = { ...save.heroMaterials };
+    const addedTroopItems: InventoryItem[] = [];
+    let bonusSeals = 0;
     let nextSlots = [...save.formationSlots];
 
     let hadHighInTen = false;
@@ -384,7 +458,11 @@ export default function App() {
       const alreadyOwned = Boolean(nextRoster[picked.id]);
 
       if (!alreadyOwned) {
-        nextRoster[picked.id] = createHeroInstance(picked.id);
+        const trpItem = createTroopItemForClass(picked.defaultClass, 0, `${picked.id}_${i}`);
+        addedTroopItems.push(trpItem);
+        nextRoster[picked.id] = createHeroInstance(picked.id, trpItem.instanceId);
+        const sealGift = picked.baseGrade === 'S' ? 2 : picked.baseGrade === 'A' ? 1 : 0;
+        bonusSeals += sealGift;
         if (nextSlots.length < 8) {
           nextSlots = buildAutoFormationSlots(nextRoster, [...nextSlots.map((s) => s.heroId), picked.id]);
         }
@@ -396,6 +474,7 @@ export default function App() {
         });
       } else {
         nextMaterials[picked.id] = (nextMaterials[picked.id] ?? 0) + 1;
+        bonusSeals += 1;
         results.push({
           heroId: picked.id,
           isNew: false,
@@ -411,8 +490,10 @@ export default function App() {
       ...prev,
       gold: currency === 'GOLD' ? prev.gold - goldCost : prev.gold,
       recruitTickets: currency === 'TICKET' ? prev.recruitTickets - ticketCost : prev.recruitTickets,
+      promotionSeals: prev.promotionSeals + bonusSeals,
       roster: nextRoster,
       heroMaterials: nextMaterials,
+      inventory: [...prev.inventory, ...addedTroopItems],
       formationSlots: nextSlots,
       deployedIds: nextSlots.map((s) => s.heroId),
     }));
@@ -420,26 +501,36 @@ export default function App() {
     return results;
   };
 
-  // Promote hero grade: B -> A -> S -> S★ -> S★★
-  const handlePromoteHeroGrade = (heroId: string) => {
+  // Promote hero grade: C -> B -> A -> S -> S★ -> S★★ (using Hero Material OR Promotion Seals)
+  const handlePromoteHeroGrade = (heroId: string, useSeals = false) => {
     setSave((prev) => {
       const h = prev.roster[heroId];
       const tpl = HERO_TEMPLATES[heroId];
       if (!h || !tpl) return prev;
-      const currentTier = h.promotionTier ?? gradeToTier(tpl.baseGrade);
+      const currentTier = h.promotionTier ?? 0;
       const cost = getNextPromotionCost(currentTier);
-      if (!cost) return prev;
+      if (!cost || prev.gold < cost.goldCost) return prev;
+
       const mats = prev.heroMaterials[heroId] ?? 0;
-      if (mats < cost.materialCost || prev.gold < cost.goldCost) return prev;
+      const canUseMat = mats >= cost.materialCost;
+      const canUseSeal = prev.promotionSeals >= cost.sealCost;
+
+      if (useSeals && !canUseSeal) return prev;
+      if (!useSeals && !canUseMat && !canUseSeal) return prev;
+
+      const payWithSeals = useSeals || !canUseMat;
 
       playSfx('combo');
       return {
         ...prev,
         gold: prev.gold - cost.goldCost,
-        heroMaterials: {
-          ...prev.heroMaterials,
-          [heroId]: mats - cost.materialCost,
-        },
+        promotionSeals: payWithSeals ? prev.promotionSeals - cost.sealCost : prev.promotionSeals,
+        heroMaterials: payWithSeals
+          ? prev.heroMaterials
+          : {
+              ...prev.heroMaterials,
+              [heroId]: mats - cost.materialCost,
+            },
         roster: {
           ...prev.roster,
           [heroId]: {
@@ -539,6 +630,50 @@ export default function App() {
     setSave((prev) => ({ ...prev, formationId: id }));
   };
 
+  const handleUpgradeFormationDoctrine = (formationId: FormationId) => {
+    setSave((prev) => {
+      const curLv = prev.formationLevels?.[formationId] ?? 1;
+      if (curLv >= MAX_FORMATION_LEVEL) return prev;
+      const cost = getFormationUpgradeCost(curLv);
+      if (!cost || prev.gold < cost.gold || prev.wood < cost.wood || prev.stone < cost.stone) return prev;
+      playSfx('levelup');
+      return {
+        ...prev,
+        gold: prev.gold - cost.gold,
+        wood: prev.wood - cost.wood,
+        stone: prev.stone - cost.stone,
+        formationLevels: {
+          ...prev.formationLevels,
+          [formationId]: curLv + 1,
+        },
+      };
+    });
+  };
+
+  const handleTrainElement = (heroId: string) => {
+    setSave((prev) => {
+      const h = prev.roster[heroId];
+      if (!h) return prev;
+      const curLv = h.elementLevel ?? 1;
+      if (curLv >= MAX_ELEMENT_LEVEL) return prev;
+      const cost = getElementTrainCost(curLv);
+      if (!cost || prev.gold < cost.gold || prev.refinementStones < cost.stones) return prev;
+      playSfx('levelup');
+      return {
+        ...prev,
+        gold: prev.gold - cost.gold,
+        refinementStones: prev.refinementStones - cost.stones,
+        roster: {
+          ...prev.roster,
+          [heroId]: {
+            ...h,
+            elementLevel: curLv + 1,
+          },
+        },
+      };
+    });
+  };
+
   const handleAssignSlot = (heroId: string, row: 'FRONT' | 'BACK', lane: number) => {
     playSfx('select');
     setSave((prev) => {
@@ -625,22 +760,42 @@ export default function App() {
       }
       playSfx('levelup');
       const curVarLv = h.classVariantLevels?.[classId] ?? 1;
+      const trpTemplateId = TROOP_ITEM_BY_CLASS[classId];
+      let nextInv = [...prev.inventory];
+      let targetInst = nextInv.find((it) => it.templateId === trpTemplateId);
+      if (!targetInst) {
+        targetInst = createTroopItemForClass(classId, curVarLv - 1, heroId);
+        nextInv = [...nextInv, targetInst];
+      }
+      const nextRoster = { ...prev.roster };
+      // Unequip if someone else holds targetInst
+      for (const [ohid, oh] of Object.entries(nextRoster)) {
+        if (oh.equippedItems?.TROOP === targetInst.instanceId && ohid !== heroId) {
+          const copyEq = { ...oh.equippedItems };
+          delete copyEq.TROOP;
+          nextRoster[ohid] = {
+            ...oh,
+            equippedItems: copyEq,
+            troopClass: HERO_TEMPLATES[ohid].defaultClass,
+          };
+        }
+      }
+      nextRoster[heroId] = {
+        ...h,
+        troopClass: classId,
+        equippedItems: { ...h.equippedItems, TROOP: targetInst.instanceId },
+        unlockedClasses: already ? h.unlockedClasses : [...h.unlockedClasses, classId],
+        classVariantLevels: {
+          ...h.classVariantLevels,
+          [classId]: curVarLv,
+        },
+      };
       return {
         ...prev,
         gold: already ? prev.gold : prev.gold - cls.goldCost,
         classManuals: already ? prev.classManuals : prev.classManuals - cls.manualCost,
-        roster: {
-          ...prev.roster,
-          [heroId]: {
-            ...h,
-            troopClass: classId,
-            unlockedClasses: already ? h.unlockedClasses : [...h.unlockedClasses, classId],
-            classVariantLevels: {
-              ...h.classVariantLevels,
-              [classId]: curVarLv,
-            },
-          },
-        },
+        inventory: nextInv,
+        roster: nextRoster,
       };
     });
   };
@@ -650,24 +805,31 @@ export default function App() {
     if (!cls) return;
     setSave((prev) => {
       const h = prev.roster[heroId];
-      if (!h || !h.unlockedClasses.includes(classId)) return prev;
+      if (!h) return prev;
       const curLv = h.classVariantLevels?.[classId] ?? 1;
       if (curLv >= MAX_VARIANT_LEVEL) return prev;
       const cost = getVariantTrainCost(curLv);
       if (!cost || prev.gold < cost.gold || prev.classManuals < cost.manual) return prev;
 
       playSfx('levelup');
+      const nextLv = curLv + 1;
+      const nextInv = prev.inventory.map((it) =>
+        it.instanceId === h.equippedItems?.TROOP
+          ? { ...it, upgradeLevel: Math.max(it.upgradeLevel, nextLv - 1) }
+          : it
+      );
       return {
         ...prev,
         gold: prev.gold - cost.gold,
         classManuals: prev.classManuals - cost.manual,
+        inventory: nextInv,
         roster: {
           ...prev.roster,
           [heroId]: {
             ...h,
             classVariantLevels: {
               ...h.classVariantLevels,
-              [classId]: curLv + 1,
+              [classId]: nextLv,
             },
           },
         },
@@ -684,16 +846,51 @@ export default function App() {
           if (h.equippedItems[slot] === instanceId) {
             const copy = { ...h.equippedItems };
             delete copy[slot];
-            nextRoster[hid] = { ...h, equippedItems: copy };
+            nextRoster[hid] = {
+              ...h,
+              equippedItems: copy,
+              troopClass: slot === 'TROOP' ? HERO_TEMPLATES[hid].defaultClass : h.troopClass,
+            };
           }
         }
       }
       const target = nextRoster[heroId];
       if (!target) return prev;
       const nextEq = { ...target.equippedItems };
-      if (instanceId) nextEq[slot] = instanceId;
-      else delete nextEq[slot];
-      nextRoster[heroId] = { ...target, equippedItems: nextEq };
+      let nextTroopClass = target.troopClass;
+      let nextUnlocked = target.unlockedClasses;
+      let nextVarLevels = target.classVariantLevels;
+
+      if (instanceId) {
+        nextEq[slot] = instanceId;
+        if (slot === 'TROOP') {
+          const item = prev.inventory.find((i) => i.instanceId === instanceId);
+          const tpl = item ? ITEM_TEMPLATES[item.templateId] : undefined;
+          if (tpl?.grantsTroopClass) {
+            nextTroopClass = tpl.grantsTroopClass;
+            if (!nextUnlocked.includes(nextTroopClass)) {
+              nextUnlocked = [...nextUnlocked, nextTroopClass];
+            }
+            nextVarLevels = {
+              ...nextVarLevels,
+              [nextTroopClass]: Math.min(MAX_VARIANT_LEVEL, (item?.upgradeLevel ?? 0) + 1),
+            };
+          }
+        }
+      } else {
+        delete nextEq[slot];
+        if (slot === 'TROOP') {
+          nextTroopClass = HERO_TEMPLATES[heroId].defaultClass;
+        }
+      }
+
+      nextRoster[heroId] = {
+        ...target,
+        equippedItems: nextEq,
+        troopClass: nextTroopClass,
+        unlockedClasses: nextUnlocked,
+        classVariantLevels: nextVarLevels,
+      };
       return { ...prev, roster: nextRoster };
     });
   };
@@ -726,13 +923,13 @@ export default function App() {
       const h = prev.roster[heroId];
       if (!h) return prev;
       const lv = h.skillLevels[skillId] ?? 1;
-      const isSig = HERO_TEMPLATES[heroId].signatureSkillId === skillId;
-      const cost = lv * (isSig ? 180 : 140);
-      if (lv >= 5 || prev.gold < cost) return prev;
+      const cost = getSkillPromoteCost(lv);
+      if (lv >= MAX_SKILL_LEVEL || !cost || prev.gold < cost.gold || prev.refinementStones < cost.books) return prev;
       playSfx('levelup');
       return {
         ...prev,
-        gold: prev.gold - cost,
+        gold: prev.gold - cost.gold,
+        refinementStones: prev.refinementStones - cost.books,
         roster: {
           ...prev.roster,
           [heroId]: {
@@ -782,6 +979,204 @@ export default function App() {
     };
   };
 
+  const handleUnlockOrUpgradeSpecialTroop = (heroId: string, specialTroopId: string) => {
+    const def = SPECIAL_TROOPS[specialTroopId];
+    if (!def) return;
+    setSave((prev) => {
+      const h = prev.roster[heroId];
+      if (!h) return prev;
+      const curLv = h.specialTroopLevels?.[specialTroopId] ?? 0;
+      const cost = getSpecialTroopCost(specialTroopId, curLv);
+      if (!cost || prev.gold < cost.gold || prev.classManuals < cost.manuals) return prev;
+      playSfx('levelup');
+      const nextLv = curLv + 1;
+      return {
+        ...prev,
+        gold: prev.gold - cost.gold,
+        classManuals: prev.classManuals - cost.manuals,
+        roster: {
+          ...prev.roster,
+          [heroId]: {
+            ...h,
+            equippedSpecialTroopId:
+              curLv === 0 || !h.equippedSpecialTroopId ? specialTroopId : h.equippedSpecialTroopId,
+            specialTroopLevels: {
+              ...(h.specialTroopLevels ?? {}),
+              [specialTroopId]: nextLv,
+            },
+          },
+        },
+      };
+    });
+  };
+
+  const handleEquipSpecialTroop = (heroId: string, specialTroopId: string | undefined) => {
+    playSfx('select');
+    setSave((prev) => {
+      const h = prev.roster[heroId];
+      if (!h) return prev;
+      if (specialTroopId && (h.specialTroopLevels?.[specialTroopId] ?? 0) <= 0) return prev;
+      return {
+        ...prev,
+        roster: {
+          ...prev.roster,
+          [heroId]: {
+            ...h,
+            equippedSpecialTroopId: specialTroopId,
+          },
+        },
+      };
+    });
+  };
+
+  const handleUnlockOrUpgradeBook = (heroId: string, bookId: string) => {
+    const def = MILITARY_BOOKS[bookId];
+    if (!def) return;
+    setSave((prev) => {
+      const h = prev.roster[heroId];
+      if (!h) return prev;
+      const curLv = h.bookLevels?.[bookId] ?? 0;
+      const cost = getMilitaryBookCost(bookId, curLv);
+      if (!cost || prev.gold < cost.gold || prev.refinementStones < cost.stones) return prev;
+      playSfx('levelup');
+      const nextLv = curLv + 1;
+      const prevEquipped = h.equippedBookIds ?? [];
+      const nextEquipped =
+        curLv === 0 && prevEquipped.length < 2 && !prevEquipped.includes(bookId)
+          ? [...prevEquipped, bookId]
+          : prevEquipped;
+      return {
+        ...prev,
+        gold: prev.gold - cost.gold,
+        refinementStones: prev.refinementStones - cost.stones,
+        roster: {
+          ...prev.roster,
+          [heroId]: {
+            ...h,
+            equippedBookIds: nextEquipped,
+            bookLevels: {
+              ...(h.bookLevels ?? {}),
+              [bookId]: nextLv,
+            },
+          },
+        },
+      };
+    });
+  };
+
+  const handleToggleBook = (heroId: string, bookId: string) => {
+    playSfx('select');
+    setSave((prev) => {
+      const h = prev.roster[heroId];
+      if (!h || (h.bookLevels?.[bookId] ?? 0) <= 0) return prev;
+      const cur = h.equippedBookIds ?? [];
+      let next: string[];
+      if (cur.includes(bookId)) {
+        next = cur.filter((id) => id !== bookId);
+      } else if (cur.length >= 2) {
+        next = [cur[1], bookId];
+      } else {
+        next = [...cur, bookId];
+      }
+      return {
+        ...prev,
+        roster: {
+          ...prev.roster,
+          [heroId]: {
+            ...h,
+            equippedBookIds: next,
+          },
+        },
+      };
+    });
+  };
+
+  const handleTalkOrGiftHero = (heroId: string, kind: 'TALK' | 'GIFT'): string => {
+    const h = save.roster[heroId];
+    const tpl = HERO_TEMPLATES[heroId];
+    if (!h || !tpl) return '장수를 찾을 수 없습니다.';
+
+    if (kind === 'TALK') {
+      if (save.gold < 100) return '은화가 부족합니다. (은화 100 필요)';
+      playSfx('select');
+      setSave((prev) => {
+        const target = prev.roster[heroId];
+        if (!target) return prev;
+        const gained = grantExpToHero(target, 30);
+        return {
+          ...prev,
+          gold: prev.gold - 100,
+          roster: {
+            ...prev.roster,
+            [heroId]: {
+              ...gained,
+              affection: Math.min(AFFECTION_MAX, (target.affection ?? 0) + 18),
+            },
+          },
+        };
+      });
+      return `${tpl.name}와(과) 천하 대세와 군략을 논하며 깊은 신뢰를 쌓았습니다. (호감도 +18 · EXP +30)`;
+    }
+
+    if (save.giftWine < 1) return '두강주(선물)가 부족합니다.';
+    playSfx('heal');
+    setSave((prev) => {
+      const target = prev.roster[heroId];
+      if (!target) return prev;
+      const gained = grantExpToHero(target, 40);
+      return {
+        ...prev,
+        giftWine: prev.giftWine - 1,
+        roster: {
+          ...prev.roster,
+          [heroId]: {
+            ...gained,
+            affection: Math.min(AFFECTION_MAX, (target.affection ?? 0) + 35),
+          },
+        },
+      };
+    });
+    return `${tpl.name}에게 귀한 두강주를 올렸습니다! 진심 어린 충의를 다짐합니다. (호감도 +35 · EXP +40)`;
+  };
+
+  const handleAwakenLegendHero = (heroId: string): string => {
+    const h = save.roster[heroId];
+    const tpl = HERO_TEMPLATES[heroId];
+    if (!h || !tpl) return '장수를 찾을 수 없습니다.';
+    if (h.legendAwakened) return `${tpl.name}은(는) 이미 명장 각성을 완료했습니다.`;
+
+    const hasMaxBond = Object.values(save.bonds).some(
+      (b) => (b.heroes[0] === heroId || b.heroes[1] === heroId) && b.level >= 3
+    );
+    if ((h.affection ?? 0) < AFFECTION_MAX && !hasMaxBond) {
+      return '호감도 최대치(100/100) 또는 인연 Lv.3 달성 시 명장 각성이 가능합니다.';
+    }
+
+    playSfx('combo');
+    const awkSkill = SKILLS[tpl.awakenedSkillId];
+    setSave((prev) => {
+      const target = prev.roster[heroId];
+      if (!target || target.legendAwakened) return prev;
+      return {
+        ...prev,
+        roster: {
+          ...prev.roster,
+          [heroId]: {
+            ...target,
+            affection: AFFECTION_MAX,
+            legendAwakened: true,
+            unspentPoints: target.unspentPoints + 2,
+            skillLevels: {
+              ...target.skillLevels,
+              [tpl.awakenedSkillId]: 5,
+            },
+          },
+        },
+      };
+    });
+    return `${tpl.name} [명장 각성] 완료! 전 스탯 +15% 상승 및 각성 궁극기 [${awkSkill?.name ?? '궁극기'}] 해금!`;
+  };
+
   const handlePerformInteraction = (
     heroA: string,
     heroB: string,
@@ -798,18 +1193,20 @@ export default function App() {
         const b = prev.bonds[key];
         const nextAff = Math.min(300, b.affinity + 20);
         const nextLv = (nextAff >= 220 ? 3 : nextAff >= 120 ? 2 : nextAff >= 60 ? 1 : 0) as 0 | 1 | 2 | 3;
+        const hA = grantExpToHero(prev.roster[heroA], 45);
+        const hB = grantExpToHero(prev.roster[heroB], 45);
         return {
           ...prev,
           gold: prev.gold - 120,
           roster: {
             ...prev.roster,
-            [heroA]: grantExpToHero(prev.roster[heroA], 45),
-            [heroB]: grantExpToHero(prev.roster[heroB], 45),
+            [heroA]: { ...hA, affection: Math.min(AFFECTION_MAX, (hA.affection ?? 0) + 15) },
+            [heroB]: { ...hB, affection: Math.min(AFFECTION_MAX, (hB.affection ?? 0) + 15) },
           },
           bonds: { ...prev.bonds, [key]: { ...b, affinity: nextAff, level: nextLv } },
         };
       });
-      return `${nameA}와(과) ${nameB}이(가) 연무장에서 땀을 흘리며 비무 대련을 펼쳤습니다! (두 장수 EXP +45, 인연도 +20)`;
+      return `${nameA}와(과) ${nameB}이(가) 연무장에서 비무 대련을 펼쳤습니다! (두 장수 EXP +45 · 인연 +20 · 호감도 +15)`;
     }
 
     if (action === 'DEBATE') {
@@ -819,18 +1216,20 @@ export default function App() {
         const b = prev.bonds[key];
         const nextAff = Math.min(300, b.affinity + 20);
         const nextLv = (nextAff >= 220 ? 3 : nextAff >= 120 ? 2 : nextAff >= 60 ? 1 : 0) as 0 | 1 | 2 | 3;
+        const hA = grantExpToHero(prev.roster[heroA], 45);
+        const hB = grantExpToHero(prev.roster[heroB], 45);
         return {
           ...prev,
           gold: prev.gold - 120,
           roster: {
             ...prev.roster,
-            [heroA]: grantExpToHero(prev.roster[heroA], 45),
-            [heroB]: grantExpToHero(prev.roster[heroB], 45),
+            [heroA]: { ...hA, affection: Math.min(AFFECTION_MAX, (hA.affection ?? 0) + 15) },
+            [heroB]: { ...hB, affection: Math.min(AFFECTION_MAX, (hB.affection ?? 0) + 15) },
           },
           bonds: { ...prev.bonds, [key]: { ...b, affinity: nextAff, level: nextLv } },
         };
       });
-      return `${nameA}와(과) ${nameB}이(가) 촛불 아래 병법과 오행의 이치를 토론했습니다! (두 장수 EXP +45, 인연도 +20)`;
+      return `${nameA}와(과) ${nameB}이(가) 병법과 오행의 이치를 토론했습니다! (두 장수 EXP +45 · 인연 +20 · 호감도 +15)`;
     }
 
     if (action === 'BANQUET') {
@@ -840,13 +1239,20 @@ export default function App() {
         const b = prev.bonds[key];
         const nextAff = Math.min(300, b.affinity + 45);
         const nextLv = (nextAff >= 220 ? 3 : nextAff >= 120 ? 2 : nextAff >= 60 ? 1 : 0) as 0 | 1 | 2 | 3;
+        const hA = prev.roster[heroA];
+        const hB = prev.roster[heroB];
         return {
           ...prev,
           giftWine: prev.giftWine - 1,
+          roster: {
+            ...prev.roster,
+            [heroA]: { ...hA, affection: Math.min(AFFECTION_MAX, (hA.affection ?? 0) + 28) },
+            [heroB]: { ...hB, affection: Math.min(AFFECTION_MAX, (hB.affection ?? 0) + 28) },
+          },
           bonds: { ...prev.bonds, [key]: { ...b, affinity: nextAff, level: nextLv } },
         };
       });
-      return `${nameA}와(과) ${nameB}이(가) 두강주를 나누며 난세의 회포를 풀었습니다! (인연도 +45)`;
+      return `${nameA}와(과) ${nameB}이(가) 두강주를 나누며 난세의 회포를 풀었습니다! (인연 +45 · 호감도 +28)`;
     }
 
     playSfx('combo');
@@ -858,8 +1264,8 @@ export default function App() {
         ...prev,
         roster: {
           ...prev.roster,
-          [heroA]: { ...hA, unspentPoints: hA.unspentPoints + 3 },
-          [heroB]: { ...hB, unspentPoints: hB.unspentPoints + 3 },
+          [heroA]: { ...hA, unspentPoints: hA.unspentPoints + 3, affection: AFFECTION_MAX },
+          [heroB]: { ...hB, unspentPoints: hB.unspentPoints + 3, affection: AFFECTION_MAX },
         },
         bonds: {
           ...prev.bonds,
@@ -867,7 +1273,7 @@ export default function App() {
         },
       };
     });
-    return `${nameA}와(과) ${nameB}이(가) 생사를 함께하는 결의를 맺었습니다! (인연 Lv.3 달성 · 두 장수 육성 포인트 +3)`;
+    return `${nameA}와(과) ${nameB}이(가) 생사를 함께하는 결의를 맺었습니다! (인연 Lv.3 · 호감도 MAX 달성 · 명장 각성 해금!)`;
   };
 
   const handleUpgradeItem = (instanceId: string) => {
@@ -875,17 +1281,40 @@ export default function App() {
       const idx = prev.inventory.findIndex((i) => i.instanceId === instanceId);
       if (idx === -1) return prev;
       const item = prev.inventory[idx];
-      const goldCost = (item.upgradeLevel + 1) * 110;
-      const stoneCost = item.upgradeLevel + 1;
-      if (item.upgradeLevel >= 5 || prev.gold < goldCost || prev.refinementStones < stoneCost) return prev;
+      const tpl = ITEM_TEMPLATES[item.templateId];
+      const maxUp = tpl?.slot === 'TROOP' ? 9 : 5;
+      const goldCost = (item.upgradeLevel + 1) * 105;
+      const stoneCost = Math.min(4, item.upgradeLevel + 1);
+      if (item.upgradeLevel >= maxUp || prev.gold < goldCost || prev.refinementStones < stoneCost) return prev;
       playSfx('levelup');
+      const nextUp = item.upgradeLevel + 1;
       const nextInv = [...prev.inventory];
-      nextInv[idx] = { ...item, upgradeLevel: item.upgradeLevel + 1 };
+      nextInv[idx] = { ...item, upgradeLevel: nextUp };
+
+      // Sync variant level for any hero equipping this TROOP item
+      let nextRoster = prev.roster;
+      if (tpl?.slot === 'TROOP' && tpl.grantsTroopClass) {
+        const clsId = tpl.grantsTroopClass;
+        nextRoster = { ...prev.roster };
+        for (const [hid, h] of Object.entries(nextRoster)) {
+          if (h.equippedItems?.TROOP === instanceId) {
+            nextRoster[hid] = {
+              ...h,
+              classVariantLevels: {
+                ...h.classVariantLevels,
+                [clsId]: nextUp + 1,
+              },
+            };
+          }
+        }
+      }
+
       return {
         ...prev,
         gold: prev.gold - goldCost,
         refinementStones: prev.refinementStones - stoneCost,
         inventory: nextInv,
+        roster: nextRoster,
       };
     });
   };
@@ -895,33 +1324,50 @@ export default function App() {
     setSave((prev) => {
       const item = prev.inventory.find((i) => i.instanceId === instanceId);
       if (!item) return prev;
+      const nextRoster = { ...prev.roster };
+      for (const [hid, h] of Object.entries(nextRoster)) {
+        const eq = { ...h.equippedItems };
+        let changed = false;
+        (Object.keys(eq) as ItemSlot[]).forEach((sl) => {
+          if (eq[sl] === instanceId) {
+            delete eq[sl];
+            changed = true;
+          }
+        });
+        if (changed) {
+          nextRoster[hid] = {
+            ...h,
+            equippedItems: eq,
+            troopClass: eq.TROOP ? h.troopClass : HERO_TEMPLATES[hid].defaultClass,
+          };
+        }
+      }
       return {
         ...prev,
         gold: prev.gold + 80 + item.upgradeLevel * 60,
         refinementStones: prev.refinementStones + 1 + item.upgradeLevel,
         inventory: prev.inventory.filter((i) => i.instanceId !== instanceId),
+        roster: nextRoster,
       };
     });
   };
 
   const handleBuyItem = (templateId: string) => {
-    import('./data/gameData').then(({ ITEM_TEMPLATES }) => {
-      const tpl = ITEM_TEMPLATES[templateId];
-      if (!tpl) return;
-      setSave((prev) => {
-        if (prev.gold < tpl.price) return prev;
-        playSfx('select');
-        const newItem: InventoryItem = {
-          instanceId: `shop_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          templateId,
-          upgradeLevel: 0,
-        };
-        return {
-          ...prev,
-          gold: prev.gold - tpl.price,
-          inventory: [...prev.inventory, newItem],
-        };
-      });
+    const tpl = ITEM_TEMPLATES[templateId];
+    if (!tpl) return;
+    setSave((prev) => {
+      if (prev.gold < tpl.price) return prev;
+      playSfx('select');
+      const newItem: InventoryItem = {
+        instanceId: `shop_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        templateId,
+        upgradeLevel: 0,
+      };
+      return {
+        ...prev,
+        gold: prev.gold - tpl.price,
+        inventory: [...prev.inventory, newItem],
+      };
     });
   };
 
@@ -965,18 +1411,51 @@ export default function App() {
     });
   };
 
-  const handleFinishBattle = (result: BattleResultSummary) => {
+  const applyAdvanceDayState = (prev: GameSaveState): GameSaveState => {
+    const buffs = getCastleGlobalBuffs(prev.buildings);
+    const nextRoster: Record<string, HeroInstance> = {};
+    for (const [hid, h] of Object.entries(prev.roster)) {
+      nextRoster[hid] = grantExpToHero(h, 20, 0, 0);
+    }
+    return {
+      ...prev,
+      day: prev.day + 1,
+      canAdvanceDay: false,
+      gold: prev.gold + buffs.dailyGold,
+      wood: prev.wood + buffs.dailyWood,
+      iron: prev.iron + buffs.dailyIron,
+      stone: prev.stone + buffs.dailyStone,
+      recruitTickets: prev.recruitTickets + 1,
+      promotionSeals: prev.promotionSeals + 2,
+      roster: nextRoster,
+      missionsSeed: prev.missionsSeed + 1,
+    };
+  };
+
+  const handleAdvanceDay = () => {
+    playSfx('heal');
+    setSave((prev) => {
+      if (!prev.canAdvanceDay) return prev;
+      return applyAdvanceDayState(prev);
+    });
+  };
+
+  const handleFinishBattle = (result: BattleResultSummary, advanceDayNow = false) => {
     setSave((prev) => {
       const nextRoster = { ...prev.roster };
       result.heroExpGains.forEach((g) => {
         const h = nextRoster[g.heroId];
         if (h) {
-          nextRoster[g.heroId] = grantExpToHero(
+          const gained = grantExpToHero(
             h,
             g.expGained,
             g.kills,
             result.victory ? 1 : 0
           );
+          nextRoster[g.heroId] = {
+            ...gained,
+            affection: Math.min(AFFECTION_MAX, (h.affection ?? 0) + (result.victory ? 8 : 3)),
+          };
         }
       });
 
@@ -990,9 +1469,9 @@ export default function App() {
         }
       });
 
-      return {
+      const afterBattle: GameSaveState = {
         ...prev,
-        day: prev.day + 1,
+        canAdvanceDay: true,
         gold: prev.gold + result.goldEarned,
         fame: prev.fame + result.fameEarned,
         wood: prev.wood + result.woodEarned,
@@ -1000,11 +1479,14 @@ export default function App() {
         stone: prev.stone + result.stoneMatEarned,
         refinementStones: prev.refinementStones + result.stonesEarned,
         recruitTickets: prev.recruitTickets + (result.ticketsEarned ?? 0),
+        promotionSeals: prev.promotionSeals + (result.sealsEarned ?? 0),
         roster: nextRoster,
         bonds: nextBonds,
         inventory: [...prev.inventory, ...result.droppedItems],
         missionsSeed: prev.missionsSeed + 1,
       };
+
+      return advanceDayNow ? applyAdvanceDayState(afterBattle) : afterBattle;
     });
     setActiveBattle(null);
   };
@@ -1104,41 +1586,56 @@ export default function App() {
 
       {/* Clean Economy & Utility Sub-bar */}
       <div className="border-b border-[#1D222B] bg-[#13161C]">
-        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 font-mono-num text-[#9EA4B0]">
+        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono-num text-[#9EA4B0]">
             <span>
-              제 <strong className="text-[#F3EFE8]">{save.day}</strong>일차
+              제 <strong className="text-[#F3EFE8]">{save.day}</strong>일차 ·{' '}
+              <span className="text-[#D4A853]">{FORMATIONS[save.formationId].name}</span>
             </span>
-            <span className="inline-flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1">
               <Coins className="w-3.5 h-3.5 text-[#D4A853]" />
               은화 <strong className="text-[#D4A853]">{save.gold.toLocaleString()}</strong>
             </span>
-            <span className="inline-flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1">
               <Ticket className="w-3.5 h-3.5 text-[#4F94D4]" />
               등용패 <strong className="text-[#4F94D4]">{save.recruitTickets}</strong>
             </span>
-            <span className="inline-flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1">
+              <Medal className="w-3.5 h-3.5 text-[#F5B041]" />
+              공훈인장 <strong className="text-[#F5B041]">{save.promotionSeals}</strong>
+            </span>
+            <span className="inline-flex items-center gap-1">
               <Award className="w-3.5 h-3.5 text-[#4CA97E]" />
               위명 <strong className="text-[#4CA97E]">{save.fame.toLocaleString()}</strong>
             </span>
-            <span className="inline-flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1">
               <Trees className="w-3.5 h-3.5 text-[#58B385]" />
-              목재 <strong className="text-[#EAE6DF]">{save.wood.toLocaleString()}</strong>
+              <strong className="text-[#EAE6DF]">{save.wood.toLocaleString()}</strong>
             </span>
-            <span className="inline-flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1">
               <Pickaxe className="w-3.5 h-3.5 text-[#8DA2FB]" />
-              철광 <strong className="text-[#EAE6DF]">{save.iron.toLocaleString()}</strong>
+              <strong className="text-[#EAE6DF]">{save.iron.toLocaleString()}</strong>
             </span>
-            <span className="inline-flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1">
               <Mountain className="w-3.5 h-3.5 text-[#C6A278]" />
-              석재 <strong className="text-[#EAE6DF]">{save.stone.toLocaleString()}</strong>
+              <strong className="text-[#EAE6DF]">{save.stone.toLocaleString()}</strong>
             </span>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
+            {save.canAdvanceDay && !activeBattle && (
+              <button
+                onClick={handleAdvanceDay}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[#4CA97E]/20 border border-[#4CA97E] text-[#7BE3B0] hover:bg-[#4CA97E]/30 font-semibold text-xs whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <SunMedium className="w-3.5 h-3.5" />
+                <span>하루 보내기 (+보급·인장)</span>
+              </button>
+            )}
+
             <button
               onClick={() => setShowCodex(true)}
-              className="inline-flex items-center gap-1.5 text-xs text-[#C6CBD4] hover:text-[#D4A853] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs text-[#C6CBD4] hover:text-[#D4A853] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <BookOpen className="w-3.5 h-3.5" />
               <span>컬렉션 · 도감</span>
@@ -1146,7 +1643,7 @@ export default function App() {
 
             <button
               onClick={() => setSave((p) => ({ ...p, soundMuted: !p.soundMuted }))}
-              className="inline-flex items-center gap-1 text-xs text-[#9EA4B0] hover:text-[#EAE6DF] cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs text-[#9EA4B0] hover:text-[#EAE6DF] whitespace-nowrap shrink-0 cursor-pointer"
             >
               {save.soundMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
               <span>{save.soundMuted ? '음소거' : '효과음'}</span>
@@ -1155,7 +1652,7 @@ export default function App() {
             {!activeBattle && (
               <button
                 onClick={handleResetGame}
-                className="inline-flex items-center gap-1 text-xs text-[#8E96A4] hover:text-[#E05A47] cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs text-[#8E96A4] hover:text-[#E05A47] whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>새로 시작</span>
@@ -1166,13 +1663,18 @@ export default function App() {
       </div>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-[1320px] w-full mx-auto px-4 sm:px-6 py-7">
+      <main
+        className={`flex-1 w-full mx-auto px-4 sm:px-6 ${
+          activeBattle ? 'max-w-[1440px] py-2.5' : 'max-w-[1320px] py-6'
+        }`}
+      >
         {!save.started ? (
           <StarterCampModal onSelectStarter={handleSelectStarter} />
         ) : activeBattle ? (
           <BattleView
             mission={activeBattle}
             formationId={save.formationId}
+            formationLevel={save.formationLevels?.[save.formationId] ?? 1}
             formationSlots={save.formationSlots}
             deployedIds={save.deployedIds}
             roster={save.roster}
@@ -1187,6 +1689,7 @@ export default function App() {
             {activeTab === 'CITADEL' && (
               <CitadelView
                 day={save.day}
+                canAdvanceDay={save.canAdvanceDay}
                 gold={save.gold}
                 wood={save.wood}
                 iron={save.iron}
@@ -1197,6 +1700,7 @@ export default function App() {
                 lastSupplyClaimDate={save.lastSupplyClaimDate}
                 onUpgradeBuilding={handleUpgradeBuilding}
                 onCollectDailySupply={handleCollectDailySupply}
+                onAdvanceDay={handleAdvanceDay}
                 onExchangeMaterial={handleExchangeMaterial}
               />
             )}
@@ -1206,6 +1710,7 @@ export default function App() {
                 missions={missions}
                 roster={save.roster}
                 formationId={save.formationId}
+                formationLevel={save.formationLevels?.[save.formationId] ?? 1}
                 formationSlots={save.formationSlots}
                 inventory={save.inventory}
                 buildings={save.buildings}
@@ -1232,17 +1737,35 @@ export default function App() {
                 buildings={save.buildings}
                 bonds={save.bonds}
                 formationId={save.formationId}
+                formationSlots={save.formationSlots}
+                formationLevels={save.formationLevels}
                 gold={save.gold}
+                wood={save.wood}
+                stone={save.stone}
+                stones={save.refinementStones}
                 classManuals={save.classManuals}
+                promotionSeals={save.promotionSeals}
                 heroMaterials={save.heroMaterials}
                 onAllocateStat={handleAllocateStat}
                 onChangeOrPromoteClass={handleChangeOrPromoteClass}
                 onTrainVariantClass={handleTrainVariantClass}
                 onPromoteHero={handlePromoteHeroGrade}
                 onEquipItem={handleEquipItem}
+                onUpgradeItem={handleUpgradeItem}
+                onTrainElement={handleTrainElement}
                 onToggleSkill={handleToggleSkill}
                 onUpgradeSkill={handleUpgradeSkill}
                 onAwakenTrait={handleAwakenTrait}
+                onChangeFormation={handleChangeFormation}
+                onAssignSlot={handleAssignSlot}
+                onRemoveFromFormation={handleRemoveFromFormation}
+                onAutoFillFormation={handleAutoFillFormation}
+                onUpgradeFormationDoctrine={handleUpgradeFormationDoctrine}
+                onUnlockOrUpgradeSpecialTroop={handleUnlockOrUpgradeSpecialTroop}
+                onEquipSpecialTroop={handleEquipSpecialTroop}
+                onUnlockOrUpgradeBook={handleUnlockOrUpgradeBook}
+                onToggleBook={handleToggleBook}
+                onAwakenLegendHero={handleAwakenLegendHero}
               />
             )}
 
@@ -1253,6 +1776,8 @@ export default function App() {
                 gold={save.gold}
                 giftWine={save.giftWine}
                 onPerformInteraction={handlePerformInteraction}
+                onTalkOrGiftHero={handleTalkOrGiftHero}
+                onAwakenLegendHero={handleAwakenLegendHero}
                 onOpenRecruit={() => setShowRecruit(true)}
               />
             )}
@@ -1282,6 +1807,7 @@ export default function App() {
           gold={save.gold}
           fame={save.fame}
           recruitTickets={save.recruitTickets}
+          promotionSeals={save.promotionSeals}
           heroMaterials={save.heroMaterials}
           onRecruit={handleRecruit}
           onGachaPull={handleGachaPull}

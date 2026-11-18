@@ -19,6 +19,8 @@ import {
   ENEMY_TEMPLATES,
   FORMATIONS,
   HERO_TEMPLATES,
+  SKILLS,
+  SPECIAL_TROOPS,
   TERRAIN_INFO,
   TROOP_CLASSES,
   WEATHER_INFO,
@@ -37,8 +39,11 @@ import {
 import {
   calculateHeroCoreAndDerived,
   evaluateCollections,
+  getFormationMatchup,
+  getHeroActiveTroopClass,
+  getSkillGrade,
+  getSkillGradeColor,
   getSquadSynergySummary,
-  gradeToTier,
 } from '../utils/combatMath';
 import { HeroPortrait } from './HeroPortrait';
 
@@ -46,6 +51,7 @@ interface ExpeditionViewProps {
   missions: MissionDef[];
   roster: Record<string, HeroInstance>;
   formationId: FormationId;
+  formationLevel?: number;
   formationSlots: FormationSlot[];
   inventory: InventoryItem[];
   buildings: Record<BuildingId, number>;
@@ -83,6 +89,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
   missions,
   roster,
   formationId,
+  formationLevel = 1,
   formationSlots,
   inventory,
   buildings,
@@ -141,6 +148,9 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
   const terrainInfo = TERRAIN_INFO[selectedMission.terrainFocus];
   const diffMeta = DIFFICULTY_LABELS[selectedMission.difficulty];
   const currentFormation = FORMATIONS[formationId];
+  const enemyFormationId: FormationId = selectedMission.enemyFormationId ?? 'SQUARE';
+  const enemyFormation = FORMATIONS[enemyFormationId];
+  const formationMatchup = getFormationMatchup(formationId, enemyFormationId);
 
   const handleHeroPoolClick = (heroId: string) => {
     const existing = formationSlots.find((s) => s.heroId === heroId);
@@ -156,7 +166,8 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
     }
 
     const hero = roster[heroId];
-    const prefRow = hero ? TROOP_CLASSES[hero.troopClass].recommendedRow : 'FRONT';
+    const activeClsId = hero ? getHeroActiveTroopClass(hero, inventory) : 'spearman';
+    const prefRow = hero ? TROOP_CLASSES[activeClsId].recommendedRow : 'FRONT';
     const altRow = prefRow === 'FRONT' ? 'BACK' : 'FRONT';
 
     for (const row of [prefRow, altRow] as const) {
@@ -271,8 +282,8 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
               </button>
             </div>
 
-            {/* Weather & Terrain Environmental Briefing */}
-            <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 gap-3 mt-5 pt-4 border-t border-[#2E3542]/80">
+            {/* Weather, Terrain & Formation Matchup Briefing */}
+            <div className="relative z-10 grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5 pt-4 border-t border-[#2E3542]/80">
               <div className="flex items-start gap-2.5 text-xs">
                 <div className="mt-0.5">{WEATHER_ICONS[selectedMission.weather]}</div>
                 <div>
@@ -287,6 +298,28 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                   <div className="text-[#9EA4B0] mt-0.5">{terrainInfo.desc}</div>
                 </div>
               </div>
+              <div className="flex items-start gap-2.5 text-xs">
+                <Swords className="w-3.5 h-3.5 text-[#4CA97E] mt-0.5 shrink-0" />
+                <div>
+                  <div className="font-semibold text-[#EAE6DF] flex items-center gap-1.5">
+                    <span>적 진형: {enemyFormation.name}</span>
+                    <span
+                      className={`text-[11px] font-mono-num ${
+                        formationMatchup.relation === 'ADVANTAGE'
+                          ? 'text-[#4CA97E]'
+                          : formationMatchup.relation === 'DISADVANTAGE'
+                          ? 'text-[#E05A47]'
+                          : 'text-[#9EA4B0]'
+                      }`}
+                    >
+                      ({formationMatchup.label})
+                    </span>
+                  </div>
+                  <div className="text-[#9EA4B0] mt-0.5">
+                    아군 {currentFormation.name}({currentFormation.roleTag}) vs {enemyFormation.roleTag}
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -297,7 +330,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                 <h4 className="text-sm font-semibold text-[#EAE6DF]">
                   적군 정찰 정보 ({selectedMission.enemies.length}부대)
                 </h4>
-                <span className="text-xs text-[#9EA4B0]">모집 가능 아군 영웅은 적군으로 등장하지 않습니다</span>
+                <span className="text-xs text-[#9EA4B0]">적 영웅 보유 스킬 등급 표기 · 전장에서 즉시 시전</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {selectedMission.enemies.map((e, i) => {
@@ -305,41 +338,70 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                   const elem = ELEMENT_INFO[e.element];
                   const cls = TROOP_CLASSES[e.troopClass];
                   const isAncient = (e.era ?? tpl.era) === 'ANCIENT_LEGEND';
+                  const skLv = e.skillGradeLevel ?? (e.isBoss ? 3 : 2);
+                  const skGrade = getSkillGrade(skLv);
+                  const skColor = getSkillGradeColor(skGrade);
+                  const enemySkills = [
+                    tpl.signatureSkillId,
+                    ...(e.equippedSkillIds ?? tpl.equippedSkillIds ?? []),
+                  ]
+                    .map((sid) => SKILLS[sid])
+                    .filter(Boolean);
 
                   return (
                     <div
                       key={`${e.enemyTemplateId}_${i}`}
-                      className="flex items-center gap-3 p-2.5 rounded-lg bg-[#16191E] border border-[#282E39]"
+                      className="flex flex-col gap-1.5 p-2.5 rounded-lg bg-[#16191E] border border-[#282E39]"
                     >
-                      <HeroPortrait src={tpl.portraitUrl} name={e.name} element={e.element} size="xs" />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-[#F3EFE8] truncate">
-                            {e.name}
-                            {e.isBoss && e.title ? ` (${e.title})` : ''}
-                          </span>
-                          <span className="text-xs font-mono-num text-[#D4A853] shrink-0">Lv.{e.level}</span>
-                        </div>
-                        <div className="text-[11px] text-[#9EA4B0] mt-0.5 flex items-center gap-1.5 truncate">
-                          <span>{cls.name}</span>
-                          <span aria-hidden="true">·</span>
-                          <span style={{ color: elem.color }}>
-                            {elem.name}({elem.hanja})
-                          </span>
-                          {isAncient && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span className="text-[#D4A853] font-medium">고대 명장</span>
-                            </>
-                          )}
-                          {e.isBoss && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span className="text-[#E05A47] font-medium">주장</span>
-                            </>
-                          )}
+                      <div className="flex items-center gap-3">
+                        <HeroPortrait src={tpl.portraitUrl} name={e.name} element={e.element} size="xs" />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-[#F3EFE8] truncate">
+                              {e.name}
+                              {e.isBoss && e.title ? ` (${e.title})` : ''}
+                            </span>
+                            <span className="text-xs font-mono-num text-[#D4A853] shrink-0">Lv.{e.level}</span>
+                          </div>
+                          <div className="text-[11px] text-[#9EA4B0] mt-0.5 flex items-center gap-1.5 truncate">
+                            <span>{cls.name}</span>
+                            {e.specialTroopId && SPECIAL_TROOPS[e.specialTroopId] && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="text-[#4F94D4]">{SPECIAL_TROOPS[e.specialTroopId].name}</span>
+                              </>
+                            )}
+                            <span aria-hidden="true">·</span>
+                            <span style={{ color: elem.color }}>
+                              {elem.name}({elem.hanja})
+                            </span>
+                            {isAncient && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="text-[#D4A853] font-medium">고대 명장</span>
+                              </>
+                            )}
+                            {e.isBoss && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="text-[#E05A47] font-medium">주장</span>
+                              </>
+                            )}
+                          </div>
                         </div>
                       </div>
+                      {enemySkills.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-[#222732] text-[10px] font-mono-num">
+                          {enemySkills.map((sk) => (
+                            <span
+                              key={sk.id}
+                              className="px-1.5 py-0.5 rounded bg-[#12151B] border border-[#272D38] text-[#C6CBD4]"
+                            >
+                              {sk.name} <strong style={{ color: skColor }}>{skGrade}</strong>
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -399,9 +461,11 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
       <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-5 space-y-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-[#2A303B] pb-4">
           <div>
-            <h3 className="text-base font-bold text-[#F3EFE8]">팔진(8인) 진형 편성 및 진법 운용</h3>
+            <h3 className="text-base font-bold text-[#F3EFE8]">
+              팔진(8인) 진형 편성 및 진법 운용 · {currentFormation.name} Lv.{formationLevel}
+            </h3>
             <p className="text-xs text-[#9EA4B0] mt-0.5">
-              최대 8명의 장수를 전열(4석)·후열(4석)에 배치하세요. 치명타 확률은 기본 상한 40%이며 언월진·특수 조건으로 돌파합니다.
+              최대 8명의 장수를 전열(4석)·후열(4석)에 배치하세요. 진법 Lv.{formationLevel} 강화 효과가 전투에 반영됩니다.
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -435,9 +499,15 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-bold text-[#F3EFE8]">{f.name}</span>
-                    {active && <Check className="w-4 h-4 text-[#D4A853] shrink-0" />}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-[10px] font-mono-num text-[#9EA4B0]">{f.roleTag}</span>
+                      {active && <Check className="w-4 h-4 text-[#D4A853]" />}
+                    </div>
                   </div>
-                  <div className="text-[11px] text-[#D4A853] mt-0.5">{f.subtitle}</div>
+                  <div className="text-[11px] text-[#D4A853] mt-0.5">
+                    {f.subtitle}
+                    {f.beats ? ` · ${FORMATIONS[f.beats].name} 상성 우위` : ' · 상성 중립'}
+                  </div>
                   <p className="text-[11px] text-[#9EA4B0] mt-2 leading-relaxed">{f.detailedDescription}</p>
                 </div>
 
@@ -464,7 +534,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                 const slot = formationSlots.find((s) => s.row === 'BACK' && s.lane === lane);
                 const hero = slot ? roster[slot.heroId] : null;
                 const tpl = hero ? HERO_TEMPLATES[hero.id] : null;
-                const cls = hero ? TROOP_CLASSES[hero.troopClass] : null;
+                const cls = hero ? TROOP_CLASSES[getHeroActiveTroopClass(hero, inventory)] : null;
                 const isTargeted = targetSlot?.row === 'BACK' && targetSlot.lane === lane;
 
                 return (
@@ -486,7 +556,8 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                             src={tpl.portraitUrl}
                             name={tpl.name}
                             element={tpl.element}
-                            promotionTier={hero.promotionTier ?? gradeToTier(tpl.baseGrade)}
+                            promotionTier={hero.promotionTier ?? 0}
+                            awakened={Boolean(hero.legendAwakened)}
                             size="xs"
                           />
                           <div className="min-w-0">
@@ -541,7 +612,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                 const slot = formationSlots.find((s) => s.row === 'FRONT' && s.lane === lane);
                 const hero = slot ? roster[slot.heroId] : null;
                 const tpl = hero ? HERO_TEMPLATES[hero.id] : null;
-                const cls = hero ? TROOP_CLASSES[hero.troopClass] : null;
+                const cls = hero ? TROOP_CLASSES[getHeroActiveTroopClass(hero, inventory)] : null;
                 const isTargeted = targetSlot?.row === 'FRONT' && targetSlot.lane === lane;
 
                 return (
@@ -563,7 +634,8 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                             src={tpl.portraitUrl}
                             name={tpl.name}
                             element={tpl.element}
-                            promotionTier={hero.promotionTier ?? gradeToTier(tpl.baseGrade)}
+                            promotionTier={hero.promotionTier ?? 0}
+                            awakened={Boolean(hero.legendAwakened)}
                             size="xs"
                           />
                           <div className="min-w-0">
@@ -625,11 +697,12 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-3">
             {recruitedList.map((hero) => {
               const tpl = HERO_TEMPLATES[hero.id];
-              const cls = TROOP_CLASSES[hero.troopClass];
+              const cls = TROOP_CLASSES[getHeroActiveTroopClass(hero, inventory)];
               const elem = ELEMENT_INFO[tpl.element];
               const assignedSlot = formationSlots.find((s) => s.heroId === hero.id);
               const { derived } = calculateHeroCoreAndDerived(hero, inventory, buildings, {
                 formationId,
+                formationLevel,
                 row: assignedSlot?.row ?? cls.recommendedRow,
                 collectionBonuses: colEval.bonuses,
               });
@@ -649,7 +722,8 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                       src={tpl.portraitUrl}
                       name={tpl.name}
                       element={tpl.element}
-                      promotionTier={hero.promotionTier ?? gradeToTier(tpl.baseGrade)}
+                      promotionTier={hero.promotionTier ?? 0}
+                      awakened={Boolean(hero.legendAwakened)}
                       size="sm"
                     />
                     <div className="min-w-0 flex-1">

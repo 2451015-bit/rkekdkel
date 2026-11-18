@@ -6,6 +6,8 @@ import {
   FORMATIONS,
   HERO_TEMPLATES,
   ITEM_TEMPLATES,
+  MILITARY_BOOKS,
+  SPECIAL_TROOPS,
   TERRAIN_INFO,
   TROOP_CLASSES,
   WEATHER_INFO,
@@ -25,13 +27,23 @@ import {
   HeroPromotionTier,
   InventoryItem,
   SkillDef,
+  SkillGrade,
   TerrainType,
   TroopClassId,
   WeatherType,
 } from '../types/game';
 
 export const MAX_VARIANT_LEVEL = 10;
+export const MAX_ELEMENT_LEVEL = 5;
+export const MAX_FORMATION_LEVEL = 5;
+export const MAX_SKILL_LEVEL = 5;
+export const MAX_SPECIAL_TROOP_LEVEL = 5;
+export const MAX_BOOK_LEVEL = 5;
+export const AFFECTION_MAX = 100;
 export const BASE_CRIT_CAP = 40;
+export const STARTING_PROMOTION_TIER: HeroPromotionTier = 0; // 무조건 C등급부터 시작
+
+export const SKILL_GRADES: SkillGrade[] = ['C', 'B', 'A', 'S', 'SS'];
 
 export const VARIANT_CLASS_IDS: TroopClassId[] = [
   'geuksalgeuk',
@@ -42,26 +54,27 @@ export const VARIANT_CLASS_IDS: TroopClassId[] = [
   'seondeung_sa',
 ];
 
-export function gradeToTier(grade: 'B' | 'A' | 'S'): HeroPromotionTier {
-  if (grade === 'S') return 2;
-  if (grade === 'A') return 1;
+export function gradeToTier(_grade?: 'B' | 'A' | 'S'): HeroPromotionTier {
+  // 모든 아군 영웅은 무조건 C등급(0)부터 시작하여 성장합니다.
   return 0;
 }
 
 export function getPromotionLabel(tier: HeroPromotionTier): string {
   switch (tier) {
     case 0:
-      return 'B등급';
+      return 'C등급';
     case 1:
-      return 'A등급';
+      return 'B등급';
     case 2:
-      return 'S등급';
+      return 'A등급';
     case 3:
-      return 'S ★';
+      return 'S등급';
     case 4:
+      return 'S ★';
+    case 5:
       return 'S ★★';
     default:
-      return 'B등급';
+      return 'C등급';
   }
 }
 
@@ -74,35 +87,101 @@ export function getPromotionStatMult(tier: HeroPromotionTier): number {
     case 2:
       return 1.18;
     case 3:
-      return 1.3;
+      return 1.29;
     case 4:
-      return 1.44;
+      return 1.41;
+    case 5:
+      return 1.55;
     default:
       return 1.0;
   }
 }
 
 export function getPromotionCritBonus(tier: HeroPromotionTier): number {
-  if (tier === 3) return 3;
-  if (tier === 4) return 6;
+  if (tier === 3) return 2;
+  if (tier === 4) return 5;
+  if (tier === 5) return 8;
   return 0;
 }
 
 export function getNextPromotionCost(
   currentTier: HeroPromotionTier
-): { nextTier: HeroPromotionTier; materialCost: number; goldCost: number } | null {
+): { nextTier: HeroPromotionTier; materialCost: number; sealCost: number; goldCost: number } | null {
   switch (currentTier) {
     case 0:
-      return { nextTier: 1, materialCost: 1, goldCost: 200 };
+      return { nextTier: 1, materialCost: 1, sealCost: 2, goldCost: 180 };
     case 1:
-      return { nextTier: 2, materialCost: 1, goldCost: 400 };
+      return { nextTier: 2, materialCost: 1, sealCost: 3, goldCost: 340 };
     case 2:
-      return { nextTier: 3, materialCost: 2, goldCost: 650 };
+      return { nextTier: 3, materialCost: 2, sealCost: 5, goldCost: 560 };
     case 3:
-      return { nextTier: 4, materialCost: 3, goldCost: 1000 };
+      return { nextTier: 4, materialCost: 2, sealCost: 7, goldCost: 820 };
+    case 4:
+      return { nextTier: 5, materialCost: 3, sealCost: 10, goldCost: 1200 };
     default:
       return null;
   }
+}
+
+export function getSkillGrade(level: number): SkillGrade {
+  const idx = Math.max(0, Math.min(SKILL_GRADES.length - 1, Math.round(level) - 1));
+  return SKILL_GRADES[idx];
+}
+
+export function getSkillGradeColor(grade: SkillGrade): string {
+  switch (grade) {
+    case 'SS':
+      return '#FF6B4A';
+    case 'S':
+      return '#F5B041';
+    case 'A':
+      return '#9B72CF';
+    case 'B':
+      return '#4F94D4';
+    default:
+      return '#9EA4B0';
+  }
+}
+
+export function getSkillPowerMultiplier(level: number): number {
+  const clamped = Math.max(1, Math.min(MAX_SKILL_LEVEL, level));
+  return 1 + (clamped - 1) * 0.15;
+}
+
+export function getSkillEffectiveSpCost(skill: SkillDef, level: number): number {
+  const reduction = level >= 5 ? 6 : level >= 4 ? 3 : 0;
+  return Math.max(10, skill.spCost - reduction);
+}
+
+export function getSkillPromoteCost(currentLevel: number): { gold: number; books: number } | null {
+  if (currentLevel >= MAX_SKILL_LEVEL) return null;
+  return {
+    gold: 140 + currentLevel * 130,
+    books: currentLevel >= 3 ? 1 : 0,
+  };
+}
+
+export function getElementTrainCost(currentLevel: number): { gold: number; stones: number } | null {
+  if (currentLevel >= MAX_ELEMENT_LEVEL) return null;
+  return {
+    gold: 180 + currentLevel * 120,
+    stones: currentLevel,
+  };
+}
+
+export function getElementMasteryBonusPct(elementLevel: number): number {
+  return Math.max(0, Math.min(MAX_ELEMENT_LEVEL - 1, (elementLevel || 1) - 1)) * 3;
+}
+
+export function getFormationUpgradeCost(
+  currentLevel: number
+): { gold: number; wood: number; stone: number } | null {
+  if (currentLevel >= MAX_FORMATION_LEVEL) return null;
+  return {
+    gold: 200 + currentLevel * 160,
+    wood: 18 + currentLevel * 16,
+    stone: 16 + currentLevel * 14,
+  };
 }
 
 export function getVariantTrainCost(currentLevel: number): { gold: number; manual: number } | null {
@@ -119,6 +198,140 @@ export function getVariantLevelBonuses(variantLevel: number): { statMult: number
     statMult: 1 + (clamped - 1) * 0.03, // Lv.10 = +27% 병종 위력 보정
     critBonus: Math.floor((clamped - 1) * 0.7), // Lv.10 = +6% 치명
   };
+}
+
+export function getAffectionLevel(affection: number): {
+  level: 1 | 2 | 3 | 4 | 5;
+  label: string;
+  isMax: boolean;
+} {
+  const val = Math.max(0, Math.min(AFFECTION_MAX, affection || 0));
+  if (val >= AFFECTION_MAX) return { level: 5, label: '지극한 충의 (MAX)', isMax: true };
+  if (val >= 70) return { level: 4, label: '신뢰의 심복', isMax: false };
+  if (val >= 45) return { level: 3, label: '전장의 교감', isMax: false };
+  if (val >= 20) return { level: 2, label: '신뢰 형성', isMax: false };
+  return { level: 1, label: '초면', isMax: false };
+}
+
+export function getSpecialTroopCost(
+  specialTroopId: string,
+  currentLevel: number
+): { gold: number; manuals: number } | null {
+  const def = SPECIAL_TROOPS[specialTroopId];
+  if (!def) return null;
+  if (currentLevel <= 0) {
+    return { gold: def.unlockGold, manuals: def.unlockManuals };
+  }
+  if (currentLevel >= def.maxLevel) return null;
+  return {
+    gold: 200 + currentLevel * 140,
+    manuals: currentLevel >= 3 ? 2 : 1,
+  };
+}
+
+export function getMilitaryBookCost(
+  bookId: string,
+  currentLevel: number
+): { gold: number; stones: number } | null {
+  const def = MILITARY_BOOKS[bookId];
+  if (!def) return null;
+  if (currentLevel <= 0) {
+    return { gold: def.unlockGold, stones: def.unlockStones };
+  }
+  if (currentLevel >= def.maxLevel) return null;
+  return {
+    gold: 180 + currentLevel * 130,
+    stones: Math.max(1, currentLevel),
+  };
+}
+
+export function getHeroSpecialTroopTotals(
+  specialTroopId?: string,
+  level = 1
+): {
+  atkPct: number;
+  magPct: number;
+  defPct: number;
+  hpFlat: number;
+  critBonus: number;
+  evadeBonus: number;
+} {
+  if (!specialTroopId) {
+    return { atkPct: 0, magPct: 0, defPct: 0, hpFlat: 0, critBonus: 0, evadeBonus: 0 };
+  }
+  const def = SPECIAL_TROOPS[specialTroopId];
+  if (!def) {
+    return { atkPct: 0, magPct: 0, defPct: 0, hpFlat: 0, critBonus: 0, evadeBonus: 0 };
+  }
+  const lv = Math.max(1, Math.min(def.maxLevel, level));
+  return {
+    atkPct: def.statPerLevel.atkPct * lv,
+    magPct: def.statPerLevel.magPct * lv,
+    defPct: def.statPerLevel.defPct * lv,
+    hpFlat: def.statPerLevel.hpFlat * lv,
+    critBonus: def.statPerLevel.critBonus * lv,
+    evadeBonus: (def.statPerLevel.evadeBonus ?? 0) * lv,
+  };
+}
+
+export function getHeroMilitaryBookTotals(
+  equippedBookIds: string[] = [],
+  bookLevels: Record<string, number> = {}
+): {
+  atkPct: number;
+  magPct: number;
+  defPct: number;
+  hpPct: number;
+  critBonus: number;
+  evadeBonus: number;
+  spPerTurn: number;
+  statusDamagePct: number;
+} {
+  const res = {
+    atkPct: 0,
+    magPct: 0,
+    defPct: 0,
+    hpPct: 0,
+    critBonus: 0,
+    evadeBonus: 0,
+    spPerTurn: 0,
+    statusDamagePct: 0,
+  };
+  for (const bid of equippedBookIds.slice(0, 2)) {
+    const def = MILITARY_BOOKS[bid];
+    if (!def) continue;
+    const lv = Math.max(1, Math.min(def.maxLevel, bookLevels[bid] ?? 1));
+    res.atkPct += (def.bonusesPerLevel.atkPct ?? 0) * lv;
+    res.magPct += (def.bonusesPerLevel.magPct ?? 0) * lv;
+    res.defPct += (def.bonusesPerLevel.defPct ?? 0) * lv;
+    res.hpPct += (def.bonusesPerLevel.hpPct ?? 0) * lv;
+    res.critBonus += (def.bonusesPerLevel.critBonus ?? 0) * lv;
+    res.evadeBonus += (def.bonusesPerLevel.evadeBonus ?? 0) * lv;
+    res.spPerTurn += (def.bonusesPerLevel.spPerTurn ?? 0) * lv;
+    res.statusDamagePct += (def.bonusesPerLevel.statusDamagePct ?? 0) * lv;
+  }
+  return res;
+}
+
+export function getFormationMatchup(
+  attackerForm?: FormationId,
+  defenderForm?: FormationId
+): {
+  mult: number;
+  relation: 'ADVANTAGE' | 'DISADVANTAGE' | 'NEUTRAL';
+  label: string;
+} {
+  if (!attackerForm || !defenderForm || attackerForm === defenderForm) {
+    return { mult: 1.0, relation: 'NEUTRAL', label: '대등' };
+  }
+  const atkDef = FORMATIONS[attackerForm];
+  if (atkDef?.beats === defenderForm) {
+    return { mult: 1.14, relation: 'ADVANTAGE', label: '진형 우위(+14%)' };
+  }
+  if (atkDef?.weakTo === defenderForm) {
+    return { mult: 0.86, relation: 'DISADVANTAGE', label: '진형 불리(-14%)' };
+  }
+  return { mult: 1.0, relation: 'NEUTRAL', label: '대등' };
 }
 
 export interface CollectionProgress {
@@ -155,6 +368,12 @@ export function evaluateCollections(
       if (VARIANT_CLASS_IDS.includes(cid)) {
         unlockedVariants.add(cid);
       }
+    }
+  }
+  for (const item of inventory) {
+    const tpl = ITEM_TEMPLATES[item.templateId];
+    if (tpl?.isVariantTroop && tpl.grantsTroopClass) {
+      unlockedVariants.add(tpl.grantsTroopClass);
     }
   }
 
@@ -235,28 +454,34 @@ export function evaluateCollections(
   };
 }
 
-export function getSkillScalingTable(skill: SkillDef): { level: number; multiplierText: string; summary: string }[] {
+export function getSkillScalingTable(
+  skill: SkillDef
+): { level: number; grade: SkillGrade; multiplierText: string; summary: string }[] {
   return [1, 2, 3, 4, 5].map((lv) => {
+    const grade = getSkillGrade(lv);
+    const spCost = getSkillEffectiveSpCost(skill, lv);
     if (skill.type === 'SUPPORT') {
       const bonusSp =
         skill.id === 'sig_hegemon_command'
-          ? (lv - 1) * 5
+          ? (lv - 1) * 6
           : skill.id === 'sig_minister_scheme'
           ? (lv - 1) * 6
           : skill.id === 'tac_spear_wall'
-          ? (lv - 1) * 4
-          : (lv - 1) * 3;
+          ? (lv - 1) * 5
+          : (lv - 1) * 4;
       return {
         level: lv,
-        multiplierText: `지속 ${skill.statusDuration ?? 2}턴`,
-        summary: bonusSp > 0 ? `버프 적용 + 아군 기력 +${bonusSp} 추가` : '기본 전술 버프 적용',
+        grade,
+        multiplierText: `지속 ${skill.statusDuration ?? 2}턴 · SP ${spCost}`,
+        summary: bonusSp > 0 ? `전술 버프 + 아군 기력 +${bonusSp}` : '기본 전술 버프 적용',
       };
     }
-    const mult = skill.powerRatio * (1 + (lv - 1) * 0.12);
+    const mult = skill.powerRatio * getSkillPowerMultiplier(lv);
     const pct = Math.round(mult * 100);
     return {
       level: lv,
-      multiplierText: `${pct}%`,
+      grade,
+      multiplierText: `${pct}% · SP ${spCost}`,
       summary:
         skill.type === 'HEAL'
           ? `책략 ${pct}% × 0.9 + 45 회복`
@@ -279,7 +504,8 @@ export interface FormationRowBonus {
 
 export function getFormationRowBonus(
   formationId: FormationId | undefined,
-  row: 'FRONT' | 'BACK'
+  row: 'FRONT' | 'BACK',
+  doctrineLevel = 1
 ): FormationRowBonus {
   const base: FormationRowBonus = {
     atkMult: 1,
@@ -293,40 +519,46 @@ export function getFormationRowBonus(
     skillMult: 1,
   };
 
+  const docLv = Math.max(1, Math.min(MAX_FORMATION_LEVEL, doctrineLevel || 1));
+  const docScale = 1 + (docLv - 1) * 0.035;
+
   const form = formationId ? FORMATIONS[formationId] : undefined;
   if (form) {
-    base.critBonus = row === 'FRONT' ? form.critBonusFront : form.critBonusBack;
+    base.critBonus = (row === 'FRONT' ? form.critBonusFront : form.critBonusBack) + (docLv - 1);
   }
 
   switch (formationId) {
     case 'CRANE':
       if (row === 'FRONT') {
-        base.defMult = 1.08;
+        base.defMult = 1.08 * docScale;
       } else {
-        base.atkMult = 1.14;
-        base.magMult = 1.14;
+        base.atkMult = 1.14 * docScale;
+        base.magMult = 1.14 * docScale;
       }
       break;
     case 'FISH':
       if (row === 'FRONT') {
-        base.atkMult = 1.14;
+        base.atkMult = 1.14 * docScale;
+      } else {
+        base.atkMult = docScale;
+        base.magMult = docScale;
       }
       break;
     case 'SQUARE':
       if (row === 'FRONT') {
-        base.defMult = 1.16;
-        base.hpMult = 1.08;
+        base.defMult = 1.16 * docScale;
+        base.hpMult = 1.08 * (1 + (docLv - 1) * 0.02);
       } else {
-        base.dmgTakenMult = 0.88;
-        base.spPerTurn = 4;
+        base.dmgTakenMult = Math.max(0.75, 0.88 - (docLv - 1) * 0.02);
+        base.spPerTurn = 4 + (docLv - 1);
       }
       break;
     case 'CRESCENT':
       if (row === 'FRONT') {
         base.moveBonus = 1;
-        base.atkMult = 1.08;
+        base.atkMult = 1.08 * docScale;
       } else {
-        base.skillMult = 1.12;
+        base.skillMult = 1.12 * docScale;
       }
       break;
     default:
@@ -485,7 +717,8 @@ export function getCastleGlobalBuffs(buildings?: Record<BuildingId, number>): Gl
 export function getItemStatsWithUpgrade(templateId: string, upgradeLevel: number) {
   const tpl = ITEM_TEMPLATES[templateId];
   if (!tpl) return {};
-  const mult = 1 + upgradeLevel * 0.16;
+  const perStep = tpl.slot === 'TROOP' ? 0.14 : 0.16;
+  const mult = 1 + upgradeLevel * perStep;
   const result: Record<string, number> = {};
   for (const [k, v] of Object.entries(tpl.baseStats)) {
     if (typeof v === 'number') {
@@ -499,6 +732,35 @@ export function getItemStatsWithUpgrade(templateId: string, upgradeLevel: number
     }
   }
   return result;
+}
+
+export function getHeroActiveTroopClass(hero: HeroInstance, inventory: InventoryItem[]): TroopClassId {
+  const troopInstId = hero.equippedItems?.TROOP;
+  if (troopInstId) {
+    const item = inventory.find((i) => i.instanceId === troopInstId);
+    const tpl = item ? ITEM_TEMPLATES[item.templateId] : undefined;
+    if (tpl?.grantsTroopClass) {
+      return tpl.grantsTroopClass;
+    }
+  }
+  return hero.troopClass;
+}
+
+export function getHeroTroopVariantLevel(
+  hero: HeroInstance,
+  inventory: InventoryItem[],
+  troopClass?: TroopClassId
+): number {
+  const activeCls = troopClass ?? getHeroActiveTroopClass(hero, inventory);
+  const troopInstId = hero.equippedItems?.TROOP;
+  if (troopInstId) {
+    const item = inventory.find((i) => i.instanceId === troopInstId);
+    const tpl = item ? ITEM_TEMPLATES[item.templateId] : undefined;
+    if (item && tpl?.grantsTroopClass === activeCls) {
+      return Math.min(MAX_VARIANT_LEVEL, (item.upgradeLevel ?? 0) + 1);
+    }
+  }
+  return hero.classVariantLevels?.[activeCls] ?? 1;
 }
 
 /**
@@ -536,8 +798,8 @@ export function resolveHeroCritProfile(params: {
   let critRuleName = '기본 치명타 상한 (40%)';
   let effectiveRaw = rawCritRate;
 
-  // 2. 언월진 + S★ 이상 또는 변종 Lv.5+ -> 「파죽지세 · 월영쇄」 상한 55%
-  if (formationId === 'CRESCENT' && (promotionTier >= 3 || (cls.isVariant && variantLevel >= 5))) {
+  // 2. 언월진 + S★(tier>=4) 이상 또는 변종 Lv.5+ -> 「파죽지세 · 월영쇄」 상한 55%
+  if (formationId === 'CRESCENT' && (promotionTier >= 4 || (cls.isVariant && variantLevel >= 5))) {
     critCap = 55;
     critRuleName = '파죽지세 · 월영쇄 (상한 55%)';
   }
@@ -571,6 +833,7 @@ export function calculateHeroCoreAndDerived(
   buildings?: Record<BuildingId, number>,
   options?: {
     formationId?: FormationId;
+    formationLevel?: number;
     row?: 'FRONT' | 'BACK';
     collectionBonuses?: CollectionEvaluation['bonuses'];
     squadCritBonus?: number;
@@ -581,48 +844,70 @@ export function calculateHeroCoreAndDerived(
   }
 ): { core: CoreStats; derived: DerivedStats; castleBuffs: GlobalCastleBuffs } {
   const tpl = HERO_TEMPLATES[hero.id];
-  const cls = TROOP_CLASSES[hero.troopClass];
+  const activeTroopClass = getHeroActiveTroopClass(hero, inventory);
+  const cls = TROOP_CLASSES[activeTroopClass];
   const castleBuffs = getCastleGlobalBuffs(buildings);
 
-  const promotionTier = hero.promotionTier ?? gradeToTier(tpl.baseGrade);
+  const promotionTier = hero.promotionTier ?? 0;
   const promoMult = getPromotionStatMult(promotionTier);
   const promoCrit = getPromotionCritBonus(promotionTier);
 
-  const variantLv = hero.classVariantLevels?.[hero.troopClass] ?? 1;
+  const variantLv = getHeroTroopVariantLevel(hero, inventory, activeTroopClass);
   const variantBonus = getVariantLevelBonuses(variantLv);
+  const elemBonusPct = getElementMasteryBonusPct(hero.elementLevel ?? 1);
+  const awakenedMult = hero.legendAwakened ? 1.15 : 1.0;
+
+  const spTroopTotals = hero.equippedSpecialTroopId
+    ? getHeroSpecialTroopTotals(
+        hero.equippedSpecialTroopId,
+        hero.specialTroopLevels?.[hero.equippedSpecialTroopId] ?? 1
+      )
+    : { atkPct: 0, magPct: 0, defPct: 0, hpFlat: 0, critBonus: 0, evadeBonus: 0 };
+
+  const bookTotals = getHeroMilitaryBookTotals(hero.equippedBookIds ?? [], hero.bookLevels ?? {});
 
   const core: CoreStats = {
     str: Math.round(
-      (tpl.baseStats.str + (hero.level - 1) * tpl.growthPerLevel.str) * promoMult +
+      ((tpl.baseStats.str + (hero.level - 1) * tpl.growthPerLevel.str) * promoMult +
         hero.allocatedStats.str +
         (cls.statBonuses.str ?? 0) +
-        castleBuffs.str
+        castleBuffs.str) *
+        awakenedMult
     ),
     int: Math.round(
-      (tpl.baseStats.int + (hero.level - 1) * tpl.growthPerLevel.int) * promoMult +
+      ((tpl.baseStats.int + (hero.level - 1) * tpl.growthPerLevel.int) * promoMult +
         hero.allocatedStats.int +
         (cls.statBonuses.int ?? 0) +
-        castleBuffs.int
+        castleBuffs.int) *
+        awakenedMult
     ),
     ldr: Math.round(
-      (tpl.baseStats.ldr + (hero.level - 1) * tpl.growthPerLevel.ldr) * promoMult +
+      ((tpl.baseStats.ldr + (hero.level - 1) * tpl.growthPerLevel.ldr) * promoMult +
         hero.allocatedStats.ldr +
         (cls.statBonuses.ldr ?? 0) +
-        castleBuffs.ldr
+        castleBuffs.ldr) *
+        awakenedMult
     ),
     agi: Math.round(
-      (tpl.baseStats.agi + (hero.level - 1) * tpl.growthPerLevel.agi) * promoMult +
+      ((tpl.baseStats.agi + (hero.level - 1) * tpl.growthPerLevel.agi) * promoMult +
         hero.allocatedStats.agi +
         (cls.statBonuses.agi ?? 0) +
-        castleBuffs.agi
+        castleBuffs.agi) *
+        awakenedMult
     ),
   };
 
   let bonusAtk = 0;
   let bonusMag = 0;
   let bonusDef = 0;
-  let bonusHp = (cls.statBonuses.hpBonus ?? 0) + castleBuffs.hpFlat;
-  let bonusCrit = (cls.statBonuses.critBonus ?? 0) + variantBonus.critBonus + promoCrit;
+  let bonusHp = (cls.statBonuses.hpBonus ?? 0) + castleBuffs.hpFlat + spTroopTotals.hpFlat;
+  let bonusCrit =
+    (cls.statBonuses.critBonus ?? 0) +
+    variantBonus.critBonus +
+    promoCrit +
+    spTroopTotals.critBonus +
+    bookTotals.critBonus +
+    (hero.legendAwakened ? 4 : 0);
   let bonusMove = 0;
 
   // Apply aptitude bonus (+2 core class synergy if S)
@@ -652,27 +937,48 @@ export function calculateHeroCoreAndDerived(
 
   const colBonuses = options?.collectionBonuses;
   const fBonus = options?.formationId
-    ? getFormationRowBonus(options.formationId, options.row ?? cls.recommendedRow)
+    ? getFormationRowBonus(options.formationId, options.row ?? cls.recommendedRow, options.formationLevel ?? 1)
     : null;
 
   const atkMult =
     (cls.statBonuses.atkMult ?? 1) *
     variantBonus.statMult *
-    (1 + (castleBuffs.atkPct + (colBonuses?.atkPct ?? 0) + (options?.squadAtkPct ?? 0)) / 100) *
+    (1 +
+      (castleBuffs.atkPct +
+        elemBonusPct +
+        spTroopTotals.atkPct +
+        bookTotals.atkPct +
+        (colBonuses?.atkPct ?? 0) +
+        (options?.squadAtkPct ?? 0)) /
+        100) *
     (fBonus?.atkMult ?? 1);
   const magMult =
     (cls.statBonuses.magMult ?? 1) *
     variantBonus.statMult *
-    (1 + (castleBuffs.magPct + (colBonuses?.magPct ?? 0) + (options?.squadMagPct ?? 0)) / 100) *
+    (1 +
+      (castleBuffs.magPct +
+        elemBonusPct +
+        spTroopTotals.magPct +
+        bookTotals.magPct +
+        (colBonuses?.magPct ?? 0) +
+        (options?.squadMagPct ?? 0)) /
+        100) *
     (fBonus?.magMult ?? 1);
   const defMult =
     (cls.statBonuses.defMult ?? 1) *
     (1 + (variantLv - 1) * 0.02) *
-    (1 + (castleBuffs.defPct + (colBonuses?.defPct ?? 0) + (options?.squadDefPct ?? 0)) / 100) *
+    (1 +
+      (castleBuffs.defPct +
+        elemBonusPct +
+        spTroopTotals.defPct +
+        bookTotals.defPct +
+        (colBonuses?.defPct ?? 0) +
+        (options?.squadDefPct ?? 0)) /
+        100) *
     (fBonus?.defMult ?? 1);
   const hpMult =
     (fBonus?.hpMult ?? 1) *
-    (1 + ((colBonuses?.hpPct ?? 0) + (options?.squadHpPct ?? 0)) / 100) *
+    (1 + ((colBonuses?.hpPct ?? 0) + bookTotals.hpPct + (options?.squadHpPct ?? 0)) / 100) *
     (1 + (variantLv - 1) * 0.02);
 
   const rawCrit =
@@ -686,7 +992,7 @@ export function calculateHeroCoreAndDerived(
 
   const critProfile = resolveHeroCritProfile({
     heroId: hero.id,
-    troopClass: hero.troopClass,
+    troopClass: activeTroopClass,
     variantLevel: variantLv,
     promotionTier,
     traits: hero.activeTraits,
@@ -696,7 +1002,7 @@ export function calculateHeroCoreAndDerived(
 
   const derived: DerivedStats = {
     maxHp: Math.round((150 + core.ldr * 11 + hero.level * 18 + bonusHp) * hpMult),
-    maxSp: 80 + Math.round(core.int * 1.4) + castleBuffs.spFlat,
+    maxSp: 80 + Math.round(core.int * 1.4) + castleBuffs.spFlat + (hero.legendAwakened ? 15 : 0),
     atk: Math.round((core.str * 3.1 + bonusAtk) * atkMult),
     mag: Math.round((core.int * 3.2 + bonusMag) * magMult),
     def: Math.round((core.ldr * 1.85 + core.str * 0.35 + bonusDef) * defMult),
@@ -705,7 +1011,7 @@ export function calculateHeroCoreAndDerived(
     rawCritRate: critProfile.rawCritRate,
     critCap: critProfile.critCap,
     critRuleName: critProfile.critRuleName,
-    evadeRate: Math.min(45, Math.round(4 + core.agi * 0.4)),
+    evadeRate: Math.min(48, Math.round(4 + core.agi * 0.4 + spTroopTotals.evadeBonus + bookTotals.evadeBonus)),
     moveRange: cls.moveRange + bonusMove + (fBonus?.moveBonus ?? 0),
     attackRange: cls.attackRange,
   };
@@ -748,7 +1054,7 @@ export function calculateEnemyDerived(
 
 export function getEffectiveAttackRange(unit: BattleUnit, terrain: TerrainType): number {
   const fam = TROOP_CLASSES[unit.troopClass].family;
-  if (fam === 'ARCHER' && (terrain === 'FOREST' || terrain === 'FORTRESS')) {
+  if (fam === 'ARCHER' && (terrain === 'FOREST' || terrain === 'FORTRESS' || terrain === 'MOUNTAIN')) {
     return unit.stats.attackRange + 1;
   }
   return unit.stats.attackRange;
@@ -816,7 +1122,7 @@ export function getAdjacentBondedAllies(
   const results: { ally: BattleUnit; bond: BondState }[] = [];
   for (const unit of allUnits) {
     if (unit.team !== attacker.team || unit.uid === attacker.uid || unit.hp <= 0) continue;
-    if (unit.statuses.some((s) => s.type === 'STUN')) continue;
+    if (unit.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) continue;
     const distToTarget = manhattanDist(unit.x, unit.y, target.x, target.y);
     if (distToTarget <= unit.stats.attackRange) {
       const key = makePairKey(attacker.heroId, unit.heroId);
@@ -837,7 +1143,7 @@ export function getSupportingArchers(
 ): BattleUnit[] {
   return allUnits.filter((unit) => {
     if (unit.team !== attacker.team || unit.uid === attacker.uid || unit.hp <= 0) return false;
-    if (unit.statuses.some((s) => s.type === 'STUN')) return false;
+    if (unit.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) return false;
     if (TROOP_CLASSES[unit.troopClass].family !== 'ARCHER') return false;
     const effRange = getEffectiveAttackRange(unit, tiles[unit.y][unit.x]);
     return manhattanDist(unit.x, unit.y, target.x, target.y) <= effRange;
@@ -847,7 +1153,7 @@ export function getSupportingArchers(
 export function getCoveringSpearman(defender: BattleUnit, allUnits: BattleUnit[]): BattleUnit | null {
   const candidates = allUnits.filter((u) => {
     if (u.team !== defender.team || u.uid === defender.uid || u.hp <= 0) return false;
-    if (u.statuses.some((s) => s.type === 'STUN')) return false;
+    if (u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) return false;
     if (TROOP_CLASSES[u.troopClass].family !== 'SPEAR') return false;
     return manhattanDist(u.x, u.y, defender.x, defender.y) <= 1;
   });
@@ -905,8 +1211,12 @@ export function previewAttackDamage(params: {
   bonds: Record<string, BondState>;
   weather: WeatherType;
   targetTerrain: TerrainType;
+  attackerTerrain?: TerrainType;
   skill?: SkillDef;
   formationId?: FormationId;
+  formationLevel?: number;
+  attackerFormationId?: FormationId;
+  defenderFormationId?: FormationId;
 }): {
   estimatedDamage: number;
   estimatedCritRate: number;
@@ -914,12 +1224,26 @@ export function previewAttackDamage(params: {
   critRuleName: string;
   troopRelation: 'ADVANTAGE' | 'DISADVANTAGE' | 'NEUTRAL';
   elementRelation: 'ADVANTAGE' | 'DISADVANTAGE' | 'NEUTRAL';
+  formationRelation: 'ADVANTAGE' | 'DISADVANTAGE' | 'NEUTRAL';
   assistAllyNames: string[];
   hasRivalryBonus: boolean;
   momentumPct: number;
   cavalryIntercepted: boolean;
 } {
-  const { attacker, defender, allUnits, bonds, weather, targetTerrain, skill, formationId } = params;
+  const {
+    attacker,
+    defender,
+    allUnits,
+    bonds,
+    weather,
+    targetTerrain,
+    attackerTerrain = 'PLAIN',
+    skill,
+    formationId,
+    formationLevel,
+    attackerFormationId,
+    defenderFormationId,
+  } = params;
 
   const atkCls = TROOP_CLASSES[attacker.troopClass];
   const defCls = TROOP_CLASSES[defender.troopClass];
@@ -929,15 +1253,30 @@ export function previewAttackDamage(params: {
   const basePower = isMagic ? attacker.stats.mag : attacker.stats.atk;
 
   const skillLv = skill ? attacker.skillLevels[skill.id] ?? 1 : 1;
-  const skillScale = skill ? skill.powerRatio * (1 + (skillLv - 1) * 0.12) : 1.0;
+  const skillScale = skill ? skill.powerRatio * getSkillPowerMultiplier(skillLv) : 1.0;
 
   let atkBonusMult = 1.0;
   if (attacker.statuses.some((s) => s.type === 'ATK_UP')) atkBonusMult += 0.22;
 
   // Formation bonuses (ally only)
-  if (attacker.team === 'ALLY' && formationId) {
-    const fAtk = getFormationRowBonus(formationId, attacker.row);
+  const resolvedAtkForm = attackerFormationId ?? (attacker.team === 'ALLY' ? formationId : undefined);
+  const resolvedDefForm = defenderFormationId ?? (defender.team === 'ALLY' ? formationId : undefined);
+
+  if (attacker.team === 'ALLY' && (resolvedAtkForm ?? formationId)) {
+    const fAtk = getFormationRowBonus(resolvedAtkForm ?? formationId, attacker.row, formationLevel ?? 1);
     if (skill) atkBonusMult *= fAtk.skillMult;
+  }
+
+  // Terrain & Weather troop synergy
+  if (atkCls.family === 'CAVALRY') {
+    if (attackerTerrain === 'PLAIN') atkBonusMult += 0.1;
+    else if (attackerTerrain === 'MOUNTAIN') atkBonusMult -= 0.15;
+    else if (attackerTerrain === 'FOREST') atkBonusMult -= 0.12;
+  } else if (atkCls.family === 'ARCHER') {
+    if (attackerTerrain === 'MOUNTAIN') atkBonusMult += 0.12;
+    if (weather === 'WIND') atkBonusMult += 0.1;
+  } else if (atkCls.family === 'SPEAR') {
+    if (attackerTerrain === 'MOUNTAIN') atkBonusMult += 0.12;
   }
 
   // Cavalry Momentum Charge (intercepted if target is SPEAR)
@@ -951,7 +1290,8 @@ export function previewAttackDamage(params: {
         attacker.troopClass === 'cheongnyong_gisa' ? 9 : attacker.troopClass === 'tiger_cavalry' ? 8 : 7;
       const cap =
         attacker.troopClass === 'cheongnyong_gisa' ? 36 : attacker.troopClass === 'tiger_cavalry' ? 32 : 28;
-      momentumPct = Math.min(cap, attacker.movedDistThisTurn * perTile);
+      const mountainPenalty = attackerTerrain === 'MOUNTAIN' ? 0.8 : 1.0;
+      momentumPct = Math.round(Math.min(cap, attacker.movedDistThisTurn * perTile) * mountainPenalty);
       atkBonusMult += momentumPct / 100;
     }
   }
@@ -959,6 +1299,29 @@ export function previewAttackDamage(params: {
   // 선등 결사대: 성루/방어 태세 적 대상 피해 +20%
   if (attacker.troopClass === 'seondeung_sa' && (targetTerrain === 'FORTRESS' || defender.isGuarding)) {
     atkBonusMult += 0.2;
+  }
+
+  // Attacker Special Troop combat bonuses
+  if (attacker.specialTroopId === 'sp_white_horse' && (attackerTerrain === 'PLAIN' || weather === 'WIND')) {
+    atkBonusMult += 0.15;
+  } else if (attacker.specialTroopId === 'sp_hamjin' && (defCls.family === 'CAVALRY' || targetTerrain === 'FORTRESS')) {
+    atkBonusMult += 0.18;
+  } else if (
+    attacker.specialTroopId === 'sp_qingzhou' &&
+    (defender.statuses.some((s) => s.type === 'ROUT') || defender.hp <= defender.stats.maxHp * 0.7)
+  ) {
+    atkBonusMult += 0.15;
+  } else if (attacker.specialTroopId === 'sp_xiliang_iron' && attackerTerrain === 'PLAIN') {
+    atkBonusMult += 0.16;
+  }
+
+  // Attacker Military Books status-afflicted bonus damage
+  const atkBooks = getHeroMilitaryBookTotals(attacker.equippedBookIds ?? [], attacker.bookLevels ?? {});
+  const defenderHasDebuff = defender.statuses.some(
+    (s) => s.type === 'BURN' || s.type === 'CONFUSION' || s.type === 'ROUT'
+  );
+  if (defenderHasDebuff && atkBooks.statusDamagePct > 0) {
+    atkBonusMult += atkBooks.statusDamagePct / 100;
   }
 
   // Trait effects
@@ -996,6 +1359,7 @@ export function previewAttackDamage(params: {
 
   const troopCheck = getTroopMultiplier(attacker.troopClass, defender.troopClass);
   const elemCheck = getElementMultiplier(attackElement, defender.element, weather, targetTerrain);
+  const formMatchup = getFormationMatchup(resolvedAtkForm, resolvedDefForm);
 
   // Strategist amplifies elemental advantage slightly
   let elemMult = elemCheck.mult;
@@ -1003,22 +1367,29 @@ export function previewAttackDamage(params: {
     elemMult +=
       attacker.troopClass === 'cheonsa_bokryong' ? 0.12 : attacker.troopClass === 'crouching_sage' ? 0.1 : 0.06;
   }
+  if (attackElement === 'FIRE' && targetTerrain === 'FOREST') {
+    elemMult *= 1.1; // 숲 지형 추가 화공 증폭 (총 ~+25%)
+  }
 
   const terrainDef = TERRAIN_INFO[targetTerrain].defBonus;
   let defReduction = defender.stats.def * (1 + terrainDef / 100);
   if (defender.statuses.some((s) => s.type === 'DEF_UP')) defReduction *= 1.25;
+  if (defender.statuses.some((s) => s.type === 'ROUT')) defReduction *= 0.6; // 궤주: 방어력 -40%
   if (defender.isGuarding) defReduction *= 1.35;
 
-  // 연환 신노수: 적 방어력 22% 관통
+  // 연환 신노수 / 서량 철기 방어 관통
   if (attacker.troopClass === 'shin_guno') {
     defReduction *= 0.78;
   }
+  if (attacker.specialTroopId === 'sp_xiliang_iron') {
+    defReduction *= 0.85;
+  }
 
   let raw = Math.max(12, basePower * skillScale * atkBonusMult - defReduction * (isMagic ? 0.42 : 0.62));
-  raw *= troopCheck.mult * elemMult;
+  raw *= troopCheck.mult * elemMult * formMatchup.mult;
 
-  if (defender.team === 'ALLY' && formationId) {
-    raw *= getFormationRowBonus(formationId, defender.row).dmgTakenMult;
+  if (defender.team === 'ALLY' && (resolvedDefForm ?? formationId)) {
+    raw *= getFormationRowBonus(resolvedDefForm ?? formationId, defender.row, formationLevel ?? 1).dmgTakenMult;
   }
   if (defCls.family === 'SPEAR' && atkCls.family === 'CAVALRY') {
     raw *= 0.85;
@@ -1032,11 +1403,23 @@ export function previewAttackDamage(params: {
   if (defender.statuses.some((s) => s.type === 'SHIELD')) {
     raw *= 0.75;
   }
+  if (defender.statuses.some((s) => s.type === 'ROUT')) {
+    raw *= 1.25; // 궤주: 받는 피해 +25%
+  }
+
+  // 등갑군 특수 메커니즘: 물리/화살 피해 -22%, 화(火) 공격 피격 시 +30% (단, 비 날씨 시 무효)
+  if (defender.specialTroopId === 'sp_rattan_armor') {
+    if (attackElement === 'FIRE') {
+      if (weather !== 'RAIN') raw *= 1.3;
+    } else if (!isMagic) {
+      raw *= 0.78;
+    }
+  }
 
   const assists = !skill ? getAdjacentBondedAllies(attacker, defender, allUnits, bonds) : [];
   const assistNames = assists.map((a) => a.ally.name);
 
-  const liveCrit = getUnitLiveCritProfile(attacker, formationId, skill);
+  const liveCrit = getUnitLiveCritProfile(attacker, resolvedAtkForm ?? formationId, skill);
 
   return {
     estimatedDamage: Math.max(10, Math.round(raw)),
@@ -1045,6 +1428,7 @@ export function previewAttackDamage(params: {
     critRuleName: liveCrit.critRuleName,
     troopRelation: troopCheck.relation,
     elementRelation: elemCheck.relation,
+    formationRelation: formMatchup.relation,
     assistAllyNames: assistNames,
     hasRivalryBonus,
     momentumPct,

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, UserPlus, Check, Sparkles, Star, Ticket, Coins, ArrowUpCircle } from 'lucide-react';
+import { X, UserPlus, Check, Sparkles, Star, Ticket, Coins, ArrowUpCircle, Medal } from 'lucide-react';
 import {
   ELEMENT_INFO,
   HERO_TEMPLATES,
@@ -13,7 +13,6 @@ import {
   getNextPromotionCost,
   getPromotionLabel,
   getPromotionStatMult,
-  gradeToTier,
 } from '../utils/combatMath';
 import { HeroPortrait } from './HeroPortrait';
 
@@ -56,8 +55,8 @@ export const StarterCampModal: React.FC<StarterModalProps> = ({ onSelectStarter 
           <p className="text-xs text-[#D4A853] font-medium mb-1">난세 영웅 육성 샌드박스</p>
           <h2 className="text-2xl md:text-3xl font-bold text-[#F3EFE8]">초기 출정 진영 선택</h2>
           <p className="text-sm text-[#9EA4B0] mt-2 max-w-2xl leading-relaxed">
-            고정된 시나리오 대신 원하는 전장에 출정하여 영웅을 한 명씩 성장시킵니다. 출발할 핵심 장수 3인을 선택하세요.
-            나머지 명장들도 명장 등용소 뽑기 및 직영입으로 언제든 합류시켜 최대 8인 진형으로 편성할 수 있습니다.
+            모든 아군 장수는 <strong className="text-[#EAE6DF]">C등급부터 시작해 C → B → A → S → S★ → S★★</strong>로 직접 성장시킵니다.
+            출발할 핵심 장수 3인을 선택하세요.
           </p>
         </div>
 
@@ -87,12 +86,13 @@ export const StarterCampModal: React.FC<StarterModalProps> = ({ onSelectStarter 
                           src={h.portraitUrl}
                           name={h.name}
                           element={h.element}
-                          promotionTier={gradeToTier(h.baseGrade)}
+                          promotionTier={0}
                           size="xs"
                         />
                         <div className="min-w-0">
                           <div className="text-sm font-semibold text-[#EAE6DF] flex items-center gap-1.5">
                             <span>{h.name}</span>
+                            <span className="text-[11px] font-mono-num text-[#9EA4B0]">C등급 시작</span>
                             <span className="text-[11px] text-[#8E96A4] font-normal">{h.title}</span>
                           </div>
                           <div className="text-[11px] text-[#9EA4B0] flex items-center gap-1.5">
@@ -115,7 +115,7 @@ export const StarterCampModal: React.FC<StarterModalProps> = ({ onSelectStarter 
                 onClick={() => onSelectStarter(camp.heroes, camp.title)}
                 className="w-full py-2.5 px-4 rounded-lg bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer"
               >
-                이 진영으로 시작
+                이 진영으로 시작 (C등급 출정)
               </button>
             </div>
           ))}
@@ -137,19 +137,21 @@ interface RecruitModalProps {
   gold: number;
   fame: number;
   recruitTickets: number;
+  promotionSeals: number;
   heroMaterials: Record<string, number>;
   onRecruit: (heroId: string, useInstantGold?: boolean) => void;
   onGachaPull: (count: 1 | 10, currency: 'GOLD' | 'TICKET') => GachaPullResult[];
-  onPromoteHero: (heroId: string) => void;
+  onPromoteHero: (heroId: string, useSeals?: boolean) => void;
   onClose: () => void;
 }
 
 const TIER_COLORS: Record<HeroPromotionTier, string> = {
   0: '#9EA4B0',
-  1: '#4F94D4',
-  2: '#D4A853',
-  3: '#F5B041',
-  4: '#FF6B4A',
+  1: '#63B3ED',
+  2: '#A78BFA',
+  3: '#D4A853',
+  4: '#F5B041',
+  5: '#FF6B4A',
 };
 
 export const RecruitModal: React.FC<RecruitModalProps> = ({
@@ -157,6 +159,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
   gold,
   fame,
   recruitTickets,
+  promotionSeals,
   heroMaterials,
   onRecruit,
   onGachaPull,
@@ -210,6 +213,11 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                 등용패 <strong className="text-[#4F94D4]">{recruitTickets}장</strong>
               </span>
               <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1">
+                <Medal className="w-3.5 h-3.5 text-[#F5B041]" />
+                공훈인장 <strong className="text-[#F5B041]">{promotionSeals}개</strong>
+              </span>
+              <span aria-hidden="true">·</span>
               <span>
                 위명 <strong className="text-[#4CA97E]">{fame.toLocaleString()}</strong>
               </span>
@@ -236,7 +244,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                     : 'text-[#9EA4B0] hover:text-[#EAE6DF]'
                 }`}
               >
-                등급 승급 · 명부 직영입
+                C→S★★ 승급 · 명부 직영입
               </button>
             </div>
             <button
@@ -258,19 +266,21 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                   <div className="space-y-1.5">
                     <div className="text-xs font-semibold text-[#D4A853]">
-                      전 영웅 등용 & 동일 재료 승급 시스템 (B → A → S → S★ → S★★)
+                      전 아군 영웅 무조건 C등급 시작 · 성장 돌파 시스템 (C → B → A → S → S★ → S★★)
                     </div>
-                    <h3 className="text-lg font-bold text-[#F3EFE8]">영웅 모집 및 돌파 재료 획득</h3>
+                    <h3 className="text-lg font-bold text-[#F3EFE8]">영웅 모집 및 승급 재화 획득</h3>
                     <p className="text-xs text-[#9EA4B0] leading-relaxed max-w-2xl">
-                      이미 휘하에 있는 장수가 등장하면 <strong className="text-[#EAE6DF]">동일 장수 승급 재료(+1개)</strong>로 자동 전환됩니다.
-                      재료를 모아 등급을 <strong className="text-[#D4A853]">S등급 → S ★ → S ★★ (최대 2별)</strong>까지 승급시키면 능력치 배율 최대 1.44배와 언월진 치명타 상한 확장 자격을 얻습니다.
+                      모든 신규 합류 아군은 <strong className="text-[#EAE6DF]">C등급</strong>으로 출발하며, 중복 획득 시{' '}
+                      <strong className="text-[#D4A853]">동일 재료(+1) + 공훈인장(+1)</strong>을 얻습니다.
+                      승급은 동일 재료 또는 전투·보급으로 얻는 공훈인장 중 선택해{' '}
+                      <strong className="text-[#FF6B4A]">S★★(능력치 1.55배)</strong>까지 성장시킬 수 있습니다.
                     </p>
                   </div>
                   <div className="text-xs font-mono-num bg-[#14171D] border border-[#272D38] rounded-lg px-4 py-3 space-y-1 shrink-0">
-                    <div className="text-[#EAE6DF] font-semibold">등용 확률표 (10연차 A등급 이상 확정)</div>
-                    <div className="text-[#D4A853]">S등급 명장: 18% (여포·관우·제갈량·조조 등)</div>
-                    <div className="text-[#4F94D4]">A등급 명장: 42% (장비·조운·초선·동탁·손상향)</div>
-                    <div className="text-[#9EA4B0]">B등급 명장: 40% (유비·왕윤 등 성장형)</div>
+                    <div className="text-[#EAE6DF] font-semibold">영웅 잠재군 출현율 (합류는 C등급 시작)</div>
+                    <div className="text-[#D4A853]">전설 잠재(S군): 18% (여포·관우·제갈량·조조 등)</div>
+                    <div className="text-[#4F94D4]">명장 잠재(A군): 42% (장비·조운·초선·동탁·손상향)</div>
+                    <div className="text-[#9EA4B0]">정예 잠재(B군): 40% (유비·왕윤 등 성장형)</div>
                   </div>
                 </div>
 
@@ -305,7 +315,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                       <Ticket className="w-4 h-4" />
                       10연차 뽑기
                     </span>
-                    <span className="font-mono-num">등용패 10장 (A등급 이상 확정)</span>
+                    <span className="font-mono-num">등용패 10장 (S군 확률 보정)</span>
                   </button>
 
                   <button
@@ -337,7 +347,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                       <Sparkles className="w-4 h-4" />
                       은화 10연차 (10% 할인)
                     </span>
-                    <span className="font-mono-num">은화 2,250 · A+ 확정</span>
+                    <span className="font-mono-num">은화 2,250 · 명장 확정</span>
                   </button>
                 </div>
               </div>
@@ -348,13 +358,13 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                   <div className="flex items-center justify-between">
                     <h4 className="text-sm font-bold text-[#D4A853]">최근 등용 결과 ({pullResults.length}회)</h4>
                     <span className="text-xs text-[#9EA4B0]">
-                      명부 승급 탭에서 모은 동일 재료로 S★ / S★★ 승급을 진행하세요
+                      모든 신규 합류 장수는 C등급부터 승급관·장수 육성 탭에서 성장시킬 수 있습니다
                     </span>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
                     {pullResults.map((res, idx) => {
                       const tpl = HERO_TEMPLATES[res.heroId];
-                      const tier = gradeToTier(res.baseGrade);
+                      const currentTier = roster[res.heroId]?.promotionTier ?? 0;
                       return (
                         <div
                           key={`${res.heroId}_${idx}`}
@@ -370,23 +380,20 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                             src={tpl.portraitUrl}
                             name={tpl.name}
                             element={tpl.element}
-                            promotionTier={tier}
+                            promotionTier={currentTier}
                             size="sm"
                           />
                           <div>
                             <div className="text-sm font-bold text-[#F3EFE8]">{tpl.name}</div>
-                            <div
-                              className="text-[11px] font-mono-num font-bold"
-                              style={{ color: TIER_COLORS[tier] }}
-                            >
-                              태생 {res.baseGrade}등급
+                            <div className="text-[11px] font-mono-num text-[#9EA4B0]">
+                              {res.isNew ? 'C등급 합류' : `현재 ${getPromotionLabel(currentTier)}`}
                             </div>
                           </div>
                           {res.isNew ? (
-                            <span className="text-[11px] font-bold text-[#4CA97E]">신규 합류!</span>
+                            <span className="text-[11px] font-bold text-[#4CA97E]">신규 합류! (C등급)</span>
                           ) : (
                             <span className="text-[11px] font-mono-num text-[#D4A853]">
-                              승급 재료 +{res.materialGain} (보유 {heroMaterials[res.heroId] ?? 0})
+                              재료 +{res.materialGain} · 인장 +1
                             </span>
                           )}
                         </div>
@@ -396,10 +403,12 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                 </div>
               )}
 
-              {/* Quick Material Promotion Bar */}
+              {/* Quick Material & Seal Promotion Bar */}
               <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-5 space-y-3">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-sm font-bold text-[#F3EFE8]">보유 영웅 승급 현황 (S★ → S★★ 최대 2별)</h4>
+                  <h4 className="text-sm font-bold text-[#F3EFE8]">
+                    보유 영웅 승급 현황 (C → B → A → S → S★ → S★★)
+                  </h4>
                   <button
                     onClick={() => setModalTab('ROSTER')}
                     className="text-xs text-[#D4A853] hover:underline cursor-pointer"
@@ -411,15 +420,17 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                   {Object.values(roster).map((h) => {
                     const tpl = HERO_TEMPLATES[h.id];
                     const mats = heroMaterials[h.id] ?? 0;
-                    const tier = h.promotionTier ?? gradeToTier(tpl.baseGrade);
+                    const tier: HeroPromotionTier = h.promotionTier ?? 0;
                     const nextCost = getNextPromotionCost(tier);
-                    const canPromote =
+                    const canMat =
                       nextCost !== null && mats >= nextCost.materialCost && gold >= nextCost.goldCost;
+                    const canSeal =
+                      nextCost !== null && promotionSeals >= nextCost.sealCost && gold >= nextCost.goldCost;
 
                     return (
                       <div
                         key={h.id}
-                        className="flex items-center justify-between gap-2 p-3 rounded-lg bg-[#16191E] border border-[#282E39]"
+                        className="flex flex-col justify-between gap-2 p-3 rounded-lg bg-[#16191E] border border-[#282E39]"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <HeroPortrait
@@ -429,7 +440,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                             promotionTier={tier}
                             size="xs"
                           />
-                          <div className="min-w-0">
+                          <div className="min-w-0 flex-1">
                             <div className="text-xs font-bold text-[#F3EFE8] flex items-center gap-1.5">
                               <span>{tpl.name}</span>
                               <span className="font-mono-num" style={{ color: TIER_COLORS[tier] }}>
@@ -437,25 +448,38 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                               </span>
                             </div>
                             <div className="text-[11px] font-mono-num text-[#9EA4B0]">
-                              동일 재료: <strong className="text-[#D4A853]">{mats}개</strong>
+                              재료 <strong className="text-[#D4A853]">{mats}</strong> · 인장{' '}
+                              <strong className="text-[#F5B041]">{promotionSeals}</strong>
                             </div>
                           </div>
                         </div>
                         {nextCost ? (
-                          <button
-                            disabled={!canPromote}
-                            onClick={() => onPromoteHero(h.id)}
-                            className={`px-2.5 py-1.5 rounded text-[11px] font-semibold shrink-0 whitespace-nowrap ${
-                              canPromote
-                                ? 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
-                                : 'bg-[#222730] text-[#666F7E] cursor-not-allowed'
-                            }`}
-                            title={`재료 ${nextCost.materialCost}개 + 은화 ${nextCost.goldCost}`}
-                          >
-                            {getPromotionLabel(nextCost.nextTier)} ({nextCost.materialCost}개)
-                          </button>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <button
+                              disabled={!canMat}
+                              onClick={() => onPromoteHero(h.id, false)}
+                              className={`px-2 py-1 rounded text-[11px] font-semibold whitespace-nowrap ${
+                                canMat
+                                  ? 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
+                                  : 'bg-[#222730] text-[#666F7E] cursor-not-allowed'
+                              }`}
+                            >
+                              {getPromotionLabel(nextCost.nextTier)} (재{nextCost.materialCost}·{nextCost.goldCost})
+                            </button>
+                            <button
+                              disabled={!canSeal}
+                              onClick={() => onPromoteHero(h.id, true)}
+                              className={`px-2 py-1 rounded text-[11px] font-semibold whitespace-nowrap ${
+                                canSeal
+                                  ? 'bg-[#2E8B6E] hover:bg-[#38A381] text-white cursor-pointer'
+                                  : 'bg-[#222730] text-[#666F7E] cursor-not-allowed'
+                              }`}
+                            >
+                              인장{nextCost.sealCost}·{nextCost.goldCost}
+                            </button>
+                          </div>
                         ) : (
-                          <span className="text-[11px] font-bold text-[#FF6B4A] shrink-0">최고 별 달성</span>
+                          <span className="text-[11px] font-bold text-[#FF6B4A]">최고 등급 S ★★ 달성</span>
                         )}
                       </div>
                     );
@@ -469,7 +493,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs text-[#9EA4B0]">
-                  위명 조건이 부족하면 특별 초빙(은화 1.5배)으로 즉시 모집 가능하며, 보유 장수는 동일 재료로 최대 S★★(2별)까지 승급할 수 있습니다.
+                  신규 영입 시 모두 C등급부터 시작합니다. 보유 장수는 동일 재료 또는 공훈 인장으로 최대 S★★까지 승급할 수 있습니다.
                 </p>
                 <div className="flex items-center gap-1 p-1 bg-[#111318] rounded-lg">
                   {(['ALL', 'SHU', 'WEI', 'WU', 'WARLORD'] as const).map((f) => (
@@ -492,19 +516,19 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                 {filteredHeroes.map((h) => {
                   const inst = roster[h.id];
                   const recruited = Boolean(inst);
-                  const tier: HeroPromotionTier = inst
-                    ? inst.promotionTier ?? gradeToTier(h.baseGrade)
-                    : gradeToTier(h.baseGrade);
+                  const tier: HeroPromotionTier = inst ? inst.promotionTier ?? 0 : 0;
                   const mats = heroMaterials[h.id] ?? 0;
                   const nextCost = recruited ? getNextPromotionCost(tier) : null;
-                  const canPromote =
+                  const canMat =
                     nextCost !== null && mats >= nextCost.materialCost && gold >= nextCost.goldCost;
+                  const canSeal =
+                    nextCost !== null && promotionSeals >= nextCost.sealCost && gold >= nextCost.goldCost;
 
                   const canAffordStandard = gold >= h.recruitCostGold && fame >= h.recruitRequiredFame;
                   const instantGoldCost = Math.round(h.recruitCostGold * 1.5);
                   const canAffordInstant = gold >= instantGoldCost;
                   const elem = ELEMENT_INFO[h.element];
-                  const cls = TROOP_CLASSES[h.defaultClass];
+                  const cls = TROOP_CLASSES[inst?.troopClass ?? h.defaultClass];
                   const sig = SKILLS[h.signatureSkillId];
 
                   const partnerNames = Object.entries(HISTORICAL_BONDS)
@@ -580,22 +604,36 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                                 <span className="mx-1.5 text-[#5C6473]">·</span>
                                 <span className="text-[#9EA4B0]">
                                   배율 {Math.round(getPromotionStatMult(tier) * 100)}% · 재료{' '}
-                                  <strong className="text-[#D4A853]">{mats}개</strong>
+                                  <strong className="text-[#D4A853]">{mats}</strong>
                                 </span>
                               </div>
                               {nextCost ? (
-                                <button
-                                  disabled={!canPromote}
-                                  onClick={() => onPromoteHero(h.id)}
-                                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
-                                    canPromote
-                                      ? 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
-                                      : 'bg-[#262B34] text-[#6E7685] cursor-not-allowed'
-                                  }`}
-                                >
-                                  <ArrowUpCircle className="w-3.5 h-3.5" />
-                                  {getPromotionLabel(nextCost.nextTier)} 승급 (재료 {nextCost.materialCost} · 은화 {nextCost.goldCost})
-                                </button>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <button
+                                    disabled={!canMat}
+                                    onClick={() => onPromoteHero(h.id, false)}
+                                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                                      canMat
+                                        ? 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
+                                        : 'bg-[#262B34] text-[#6E7685] cursor-not-allowed'
+                                    }`}
+                                  >
+                                    <ArrowUpCircle className="w-3 h-3" />
+                                    {getPromotionLabel(nextCost.nextTier)} (재{nextCost.materialCost}·{nextCost.goldCost})
+                                  </button>
+                                  <button
+                                    disabled={!canSeal}
+                                    onClick={() => onPromoteHero(h.id, true)}
+                                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                                      canSeal
+                                        ? 'bg-[#2E8B6E] hover:bg-[#38A381] text-white cursor-pointer'
+                                        : 'bg-[#262B34] text-[#6E7685] cursor-not-allowed'
+                                    }`}
+                                  >
+                                    <Medal className="w-3 h-3" />
+                                    인장{nextCost.sealCost}·{nextCost.goldCost}
+                                  </button>
+                                </div>
                               ) : (
                                 <span className="inline-flex items-center gap-1 text-xs font-bold text-[#FF6B4A]">
                                   <Star className="w-3.5 h-3.5 fill-current" />
@@ -627,7 +665,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                                   }`}
                                 >
                                   <UserPlus className="w-3.5 h-3.5" />
-                                  등용
+                                  등용 (C등급)
                                 </button>
                                 {!canAffordStandard && (
                                   <button
@@ -660,3 +698,4 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
     </div>
   );
 };
+

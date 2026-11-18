@@ -5,6 +5,9 @@ import {
   ELEMENT_INFO,
   FORMATIONS,
   HERO_TEMPLATES,
+  MILITARY_BOOKS,
+  SPECIAL_TROOPS,
+  TERRAIN_INFO,
   TRAITS,
   TROOP_CLASSES,
   WEATHER_INFO,
@@ -31,8 +34,8 @@ export const CodexView: React.FC<CodexViewProps> = ({ roster = {}, inventory = [
           {(
             [
               { id: 'COLLECTION', label: `컬렉션 전집 (${colEval.completedCount}/${colEval.totalCount})` },
-              { id: 'TACTICS', label: '진형 · 치명타 · 오행' },
-              { id: 'TROOPS', label: '병종 · 신규 변종 6종' },
+              { id: 'TACTICS', label: '진형 · 지형 · 오행' },
+              { id: 'TROOPS', label: '병종 · 특수병종 · 병서' },
               { id: 'BONDS', label: '합동기 · 특징 도감' },
             ] as const
           ).map((t) => (
@@ -163,6 +166,15 @@ export const CodexView: React.FC<CodexViewProps> = ({ roster = {}, inventory = [
 
           <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-6 space-y-4">
             <div>
+              <h2 className="text-lg font-bold text-[#F3EFE8]">장수 육성 · 병종 아이템화 · 스킬 등급제 · 하루 보내기</h2>
+              <p className="text-xs text-[#9EA4B0] mt-1 leading-relaxed">
+                모든 아군 영웅은 영입 시 <strong className="text-[#EAE6DF]">무조건 C등급</strong>부터 출발하여{' '}
+                <strong className="text-[#D4A853]">C → B → A → S → S★ → S★★</strong>까지 직접 승급시키며,
+                모든 병종·변종 6종은 <strong className="text-[#4CA97E]">장비 슬롯(병종·변종 인장)</strong>에 장착하고 +9강(Lv.10 만랩)까지 제련합니다.
+                전술·필살 스킬은 <strong className="text-[#F5B041]">C → B → A → S → SS 등급제</strong>로 승급하며, 전투 1회 완료 시마다 <strong className="text-[#4CA97E]">「하루 보내기」</strong>로 보급·인장·전원 EXP를 획득할 수 있습니다.
+              </p>
+            </div>
+            <div>
               <h2 className="text-lg font-bold text-[#F3EFE8]">팔진 4대 진법 및 전·후열 효과</h2>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -212,7 +224,17 @@ export const CodexView: React.FC<CodexViewProps> = ({ roster = {}, inventory = [
             </div>
 
             <div className="border-t border-[#2A303B] pt-4">
-              <h3 className="text-sm font-bold text-[#F3EFE8] mb-2">전장 기상 효과</h3>
+              <h3 className="text-sm font-bold text-[#F3EFE8] mb-2">전장 지형 및 기상 효과</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs mb-3">
+                {Object.entries(TERRAIN_INFO).map(([k, t]) => (
+                  <div key={k} className="p-3 rounded-lg bg-[#16191E] border border-[#282E39]">
+                    <div className="font-semibold text-[#4CA97E]">
+                      {t.name} (이동소모 {t.moveCost} · 회피 +{t.evadeBonus}% · 방어 +{t.defBonus}%)
+                    </div>
+                    <div className="text-[#9EA4B0] mt-0.5">{t.desc}</div>
+                  </div>
+                ))}
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
                 {Object.entries(WEATHER_INFO).map(([k, w]) => (
                   <div key={k} className="p-3 rounded-lg bg-[#16191E] border border-[#282E39]">
@@ -226,41 +248,76 @@ export const CodexView: React.FC<CodexViewProps> = ({ roster = {}, inventory = [
         </div>
       )}
 
-      {/* Section 3: Troop Classes & 6 New Variants */}
+      {/* Section 3: Troop Classes, Special Regiments & Military Books */}
       {sectionTab === 'TROOPS' && (
-        <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-6 space-y-4">
-          <div>
-            <h2 className="text-lg font-bold text-[#F3EFE8]">
-              전 병종 체계 및 신규 변종 6종 (변종 만랩 Lv.{MAX_VARIANT_LEVEL})
-            </h2>
-            <p className="text-xs text-[#9EA4B0] mt-0.5">
-              각 병종은 장수 육성 화면에서 Lv.{MAX_VARIANT_LEVEL} 만랩까지 수련할 수 있으며, 신규 변종 6종은 고유한 특수 기믹과 치명타 보정을 보유합니다.
-            </p>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {Object.values(TROOP_CLASSES).map((c) => (
-              <div
-                key={c.id}
-                className={`p-3.5 rounded-lg border space-y-1.5 ${
-                  c.isVariant ? 'bg-[#1D1B16] border-[#D4A853]/45' : 'bg-[#16191E] border-[#282E39]'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-4">
-                  <div className="text-sm font-bold text-[#F3EFE8]">
-                    {c.name}{' '}
-                    <span className="text-xs font-normal text-[#8E96A4]">
-                      ({c.isVariant ? '신규 변종' : c.tier === 2 ? '상급 정예' : '기본'} ·{' '}
-                      {c.recommendedRow === 'FRONT' ? '전열' : '후열'})
-                    </span>
+        <div className="space-y-6">
+          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-6 space-y-4">
+            <div>
+              <h2 className="text-lg font-bold text-[#F3EFE8]">특수 병종 정예군 6종 및 병서(패시브 특성) 6종</h2>
+              <p className="text-xs text-[#9EA4B0] mt-0.5">
+                각 장수 상세 육성에서 특수 병종 1종과 병서 최대 2종을 배속·강화하여 전술 특화를 구성합니다.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {Object.values(SPECIAL_TROOPS).map((sp) => (
+                <div key={sp.id} className="p-3.5 rounded-lg bg-[#16191E] border border-[#2E3645] space-y-1">
+                  <div className="flex items-center justify-between text-sm font-bold text-[#4F94D4]">
+                    <span>특수병종 · {sp.name}</span>
+                    <span className="text-[11px] font-mono-num text-[#D4A853]">해금 {sp.unlockGold} 은화</span>
                   </div>
-                  <div className="text-xs font-mono-num text-[#D4A853] shrink-0">
-                    이동 {c.moveRange} · 사거리 {c.attackRange} · 치명 +{c.statBonuses.critBonus ?? 0}%
+                  <div className="text-xs text-[#4CA97E]">
+                    {sp.strongMatchupLabel} · <span className="text-[#E05A47]">{sp.weaknessLabel}</span>
                   </div>
+                  <div className="text-[11px] text-[#9EA4B0]">{sp.tacticalMechanic}</div>
                 </div>
-                <div className="text-xs text-[#4CA97E]">{c.uniqueMechanic}</div>
-                <p className="text-[11px] text-[#9EA4B0]">{c.description}</p>
-              </div>
-            ))}
+              ))}
+              {Object.values(MILITARY_BOOKS).map((bk) => (
+                <div key={bk.id} className="p-3.5 rounded-lg bg-[#16191E] border border-[#D4A853]/35 space-y-1">
+                  <div className="flex items-center justify-between text-sm font-bold text-[#D4A853]">
+                    <span>병서 · {bk.name}</span>
+                    <span className="text-[11px] font-mono-num text-[#9EA4B0]">해금 {bk.unlockGold} 은화</span>
+                  </div>
+                  <div className="text-xs text-[#4CA97E]">{bk.summary}</div>
+                  <div className="text-[11px] text-[#9EA4B0]">{bk.description}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-6 space-y-4">
+            <div>
+              <h2 className="text-lg font-bold text-[#F3EFE8]">
+                전 병종 인장 아이템 체계 및 신규 변종 6종 (만랩 Lv.{MAX_VARIANT_LEVEL})
+              </h2>
+              <p className="text-xs text-[#9EA4B0] mt-0.5">
+                16종 모든 병종이 장비 슬롯(병종·변종 인장) 아이템으로 제공되며, +9강(Lv.{MAX_VARIANT_LEVEL}) 제련 및 수련 시 공격·방어·특수 기믹이 극대화됩니다.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {Object.values(TROOP_CLASSES).map((c) => (
+                <div
+                  key={c.id}
+                  className={`p-3.5 rounded-lg border space-y-1.5 ${
+                    c.isVariant ? 'bg-[#1D1B16] border-[#D4A853]/45' : 'bg-[#16191E] border-[#282E39]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="text-sm font-bold text-[#F3EFE8]">
+                      {c.name}{' '}
+                      <span className="text-xs font-normal text-[#8E96A4]">
+                        ({c.isVariant ? '신규 변종 인장' : c.tier === 2 ? '상급 정예 인장' : '기본 인장'} ·{' '}
+                        {c.recommendedRow === 'FRONT' ? '전열' : '후열'})
+                      </span>
+                    </div>
+                    <div className="text-xs font-mono-num text-[#D4A853] shrink-0">
+                      이동 {c.moveRange} · 사거리 {c.attackRange} · 치명 +{c.statBonuses.critBonus ?? 0}%
+                    </div>
+                  </div>
+                  <div className="text-xs text-[#4CA97E]">{c.uniqueMechanic}</div>
+                  <p className="text-[11px] text-[#9EA4B0]">{c.description}</p>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}

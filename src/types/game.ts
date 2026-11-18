@@ -23,23 +23,36 @@ export type TroopClassId =
 
 export type WeatherType = 'CLEAR' | 'WIND' | 'RAIN' | 'FOG';
 
-export type TerrainType = 'PLAIN' | 'FOREST' | 'RIVER' | 'FORTRESS' | 'SCORCHED';
+export type TerrainType = 'PLAIN' | 'FOREST' | 'MOUNTAIN' | 'RIVER' | 'FORTRESS' | 'SCORCHED';
 
-export type ItemSlot = 'WEAPON' | 'ARMOR' | 'RELIC' | 'MOUNT';
+export type StatusEffectType =
+  | 'BURN'
+  | 'CONFUSION'
+  | 'ROUT'
+  | 'STUN'
+  | 'SLOW'
+  | 'ATK_UP'
+  | 'DEF_UP'
+  | 'SHIELD';
+
+export type ItemSlot = 'WEAPON' | 'ARMOR' | 'RELIC' | 'MOUNT' | 'TROOP';
 
 export type Rarity = 'COMMON' | 'RARE' | 'EPIC' | 'LEGENDARY';
 
 export type Faction = 'SHU' | 'WEI' | 'WU' | 'WARLORD';
 
+export type SkillGrade = 'C' | 'B' | 'A' | 'S' | 'SS';
+
 /**
- * Hero Grade & Star Awakening Tier:
- * 0 = B등급
- * 1 = A등급
- * 2 = S등급
- * 3 = S ★ (1별)
- * 4 = S ★★ (2별 최대)
+ * Hero Grade & Star Awakening Tier (All ally heroes start at C-grade = 0):
+ * 0 = C등급 (모든 아군 영웅 초기 시작 등급)
+ * 1 = B등급
+ * 2 = A등급
+ * 3 = S등급
+ * 4 = S ★ (1별)
+ * 5 = S ★★ (2별 최대)
  */
-export type HeroPromotionTier = 0 | 1 | 2 | 3 | 4;
+export type HeroPromotionTier = 0 | 1 | 2 | 3 | 4 | 5;
 
 export interface CoreStats {
   str: number; // 무력: 물리 공격 및 치명타 피해
@@ -70,6 +83,9 @@ export interface FormationDef {
   id: FormationId;
   name: string;
   subtitle: string;
+  roleTag: '공격형' | '돌파형' | '방어형' | '기습형';
+  beats?: FormationId;
+  weakTo?: FormationId;
   description: string;
   detailedDescription: string;
   frontBonusLabel: string;
@@ -113,6 +129,49 @@ export interface TroopClassDef {
   passiveNote: string;
 }
 
+export interface SpecialTroopDef {
+  id: string;
+  name: string;
+  subtitle: string;
+  affinityFamily: TroopFamily | 'ALL';
+  unlockGold: number;
+  unlockManuals: number;
+  maxLevel: number;
+  statPerLevel: {
+    atkPct: number;
+    magPct: number;
+    defPct: number;
+    hpFlat: number;
+    critBonus: number;
+    evadeBonus?: number;
+  };
+  strongMatchupLabel: string;
+  weaknessLabel: string;
+  tacticalMechanic: string;
+  description: string;
+}
+
+export interface MilitaryBookDef {
+  id: string;
+  name: string;
+  category: 'OFFENSE' | 'STRATAGEM' | 'DEFENSE' | 'AGILITY' | 'HYBRID';
+  unlockGold: number;
+  unlockStones: number;
+  maxLevel: number;
+  bonusesPerLevel: {
+    atkPct?: number;
+    magPct?: number;
+    defPct?: number;
+    hpPct?: number;
+    critBonus?: number;
+    evadeBonus?: number;
+    spPerTurn?: number;
+    statusDamagePct?: number;
+  };
+  summary: string;
+  description: string;
+}
+
 export interface TraitDef {
   id: string;
   name: string;
@@ -124,6 +183,8 @@ export interface TraitDef {
 export interface SkillDef {
   id: string;
   name: string;
+  baseGrade: SkillGrade;
+  isAwakenedUltimate?: boolean;
   type: 'PHYSICAL' | 'STRATAGEM' | 'SUPPORT' | 'HEAL';
   element: ElementType;
   spCost: number;
@@ -131,7 +192,7 @@ export interface SkillDef {
   range: number;
   aoeRadius: number; // 0 = single target, 1 = cross/diamond 1 tile
   powerRatio: number; // multiplier on ATK or MAG
-  statusEffect?: 'BURN' | 'STUN' | 'SLOW' | 'ATK_UP' | 'DEF_UP' | 'SHIELD';
+  statusEffect?: StatusEffectType;
   statusDuration?: number;
   description: string;
   scalingDetail: string;
@@ -159,6 +220,8 @@ export interface ItemTemplate {
   rarity: Rarity;
   imageUrl: string;
   elementAffinity?: ElementType;
+  grantsTroopClass?: TroopClassId;
+  isVariantTroop?: boolean;
   baseStats: Partial<CoreStats> & {
     atk?: number;
     mag?: number;
@@ -175,7 +238,7 @@ export interface ItemTemplate {
 export interface InventoryItem {
   instanceId: string;
   templateId: string;
-  upgradeLevel: number; // 0 to 5
+  upgradeLevel: number; // 0 to 5 for gear, 0 to 9 (Lv.1~10) for TROOP items
 }
 
 export interface HeroTemplate {
@@ -194,6 +257,7 @@ export interface HeroTemplate {
   innateTraits: string[];
   awakenableTraits: string[];
   signatureSkillId: string;
+  awakenedSkillId: string;
   startingSkills: string[];
   recruitCostGold: number;
   recruitRequiredFame: number;
@@ -215,6 +279,7 @@ export interface EnemyTemplate {
   growthPerLevel: CoreStats;
   innateTraits: string[];
   signatureSkillId: string;
+  equippedSkillIds: string[];
   quote: string;
 }
 
@@ -225,13 +290,20 @@ export interface HeroInstance {
   unspentPoints: number;
   allocatedStats: CoreStats;
   promotionTier: HeroPromotionTier;
+  elementLevel: number; // 1 to 5 (오행 속성 단련)
+  affection: number; // 0 to 100 (호감도 Lv.1~Lv.5 MAX)
+  legendAwakened: boolean; // 호감도 최대 달성 시 명장 각성 완료
   troopClass: TroopClassId;
   unlockedClasses: TroopClassId[];
   classVariantLevels: Partial<Record<TroopClassId, number>>; // 1 to 10 (만랩 10)
+  equippedSpecialTroopId?: string; // 특수 병종 배속 (예: 백마의종·함진영·등갑군·청주병·책략사단)
+  specialTroopLevels: Record<string, number>; // specialTroopId -> 1..5
+  equippedBookIds: string[]; // 병서(패시브 특성) 최대 2개 장착
+  bookLevels: Record<string, number>; // bookId -> 1..5
   equippedItems: Partial<Record<ItemSlot, string>>; // instanceId
-  equippedSkillIds: string[]; // up to 2 tactical skills (besides signature)
+  equippedSkillIds: string[]; // up to 2 tactical skills (besides signature & awakened)
   learnedSkillIds: string[];
-  skillLevels: Record<string, number>; // skillId -> 1..5
+  skillLevels: Record<string, number>; // skillId -> 1..5 (C, B, A, S, SS)
   activeTraits: string[];
   awakenedTraitUnlocked: boolean;
   battlesWon: number;
@@ -302,6 +374,7 @@ export interface MissionDef {
   recommendedLevel: number;
   weather: WeatherType;
   terrainFocus: TerrainType;
+  enemyFormationId?: FormationId;
   description: string;
   rewardsPreview: {
     gold: number;
@@ -319,9 +392,12 @@ export interface MissionDef {
     title?: string;
     era?: 'THREE_KINGDOMS' | 'ANCIENT_LEGEND';
     troopClass: TroopClassId;
+    specialTroopId?: string;
     element: ElementType;
     level: number;
     isBoss?: boolean;
+    equippedSkillIds?: string[];
+    skillGradeLevel?: number;
     x: number;
     y: number;
   }[];
@@ -340,7 +416,12 @@ export interface BattleUnit {
   isBoss?: boolean;
   level: number;
   promotionTier?: HeroPromotionTier;
+  legendAwakened?: boolean;
   classVariantLevel?: number;
+  specialTroopId?: string;
+  specialTroopLevel?: number;
+  equippedBookIds?: string[];
+  bookLevels?: Record<string, number>;
   hasLubuCollectionAoe?: boolean;
   equippedItemNames?: string[];
   troopClass: TroopClassId;
@@ -357,11 +438,12 @@ export interface BattleUnit {
   isGuarding: boolean;
   cooldowns: Record<string, number>;
   statuses: {
-    type: 'BURN' | 'STUN' | 'SLOW' | 'ATK_UP' | 'DEF_UP' | 'SHIELD';
+    type: StatusEffectType;
     turns: number;
   }[];
   equippedSkillIds: string[];
   signatureSkillId: string;
+  awakenedSkillId?: string;
   skillLevels: Record<string, number>;
 }
 
@@ -383,6 +465,7 @@ export interface BattleResultSummary {
   ironEarned: number;
   stoneMatEarned: number;
   ticketsEarned: number;
+  sealsEarned: number;
   heroExpGains: {
     heroId: string;
     expGained: number;
@@ -422,6 +505,7 @@ export interface CollectionDef {
 export interface GameSaveState {
   started: boolean;
   day: number;
+  canAdvanceDay: boolean;
   gold: number;
   fame: number;
   wood: number;
@@ -431,11 +515,13 @@ export interface GameSaveState {
   classManuals: number;
   giftWine: number;
   recruitTickets: number;
+  promotionSeals: number;
   lastSupplyCheckDate: string; // YYYY-MM-DD
   lastSupplyClaimDate: string | null;
   accumulatedSupplyDays: number;
-  heroMaterials: Record<string, number>; // duplicate hero materials for B->A->S->S★->S★★
+  heroMaterials: Record<string, number>; // duplicate hero materials for C->B->A->S->S★->S★★
   buildings: Record<BuildingId, number>;
+  formationLevels: Record<FormationId, number>;
   roster: Record<string, HeroInstance>;
   deployedIds: string[];
   formationId: FormationId;
