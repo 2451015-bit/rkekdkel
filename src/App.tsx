@@ -153,6 +153,7 @@ function createHeroInstance(heroId: string, troopItemInstanceId?: string): HeroI
     awakenedTraitUnlocked: false,
     battlesWon: 0,
     kills: 0,
+    formationId: 'CRANE',
   };
 }
 
@@ -289,6 +290,7 @@ function loadSave(): GameSaveState {
         bookLevels: h.bookLevels ?? {},
         equippedItems: eq,
         classVariantLevels: h.classVariantLevels ?? { [h.troopClass]: 1 },
+        formationId: h.formationId ?? parsed.formationId ?? 'CRANE',
       };
     }
 
@@ -627,7 +629,28 @@ export default function App() {
 
   const handleChangeFormation = (id: FormationId) => {
     playSfx('select');
-    setSave((prev) => ({ ...prev, formationId: id }));
+    setSave((prev) => {
+      const nextRoster: Record<string, HeroInstance> = {};
+      for (const [hid, h] of Object.entries(prev.roster)) {
+        nextRoster[hid] = { ...h, formationId: id };
+      }
+      return { ...prev, formationId: id, roster: nextRoster };
+    });
+  };
+
+  const handleChangeHeroFormation = (heroId: string, id: FormationId) => {
+    playSfx('select');
+    setSave((prev) => {
+      const h = prev.roster[heroId];
+      if (!h) return prev;
+      return {
+        ...prev,
+        roster: {
+          ...prev.roster,
+          [heroId]: { ...h, formationId: id },
+        },
+      };
+    });
   };
 
   const handleUpgradeFormationDoctrine = (formationId: FormationId) => {
@@ -1590,7 +1613,23 @@ export default function App() {
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono-num text-[#9EA4B0]">
             <span>
               제 <strong className="text-[#F3EFE8]">{save.day}</strong>일차 ·{' '}
-              <span className="text-[#D4A853]">{FORMATIONS[save.formationId].name}</span>
+              <span className="text-[#D4A853]">
+                {(() => {
+                  const usedForms = new Set(
+                    save.formationSlots
+                      .map((s) => save.roster[s.heroId]?.formationId ?? save.formationId)
+                      .filter(Boolean)
+                  );
+                  if (usedForms.size === 1) {
+                    const onlyId = Array.from(usedForms)[0];
+                    return FORMATIONS[onlyId].name;
+                  }
+                  if (usedForms.size > 1) {
+                    return `개별 진형 (${usedForms.size}종 운용)`;
+                  }
+                  return FORMATIONS[save.formationId].name;
+                })()}
+              </span>
             </span>
             <span className="inline-flex items-center gap-1">
               <Coins className="w-3.5 h-3.5 text-[#D4A853]" />
@@ -1675,6 +1714,7 @@ export default function App() {
             mission={activeBattle}
             formationId={save.formationId}
             formationLevel={save.formationLevels?.[save.formationId] ?? 1}
+            formationLevels={save.formationLevels}
             formationSlots={save.formationSlots}
             deployedIds={save.deployedIds}
             roster={save.roster}
@@ -1711,11 +1751,13 @@ export default function App() {
                 roster={save.roster}
                 formationId={save.formationId}
                 formationLevel={save.formationLevels?.[save.formationId] ?? 1}
+                formationLevels={save.formationLevels}
                 formationSlots={save.formationSlots}
                 inventory={save.inventory}
                 buildings={save.buildings}
                 bonds={save.bonds}
                 onChangeFormation={handleChangeFormation}
+                onChangeHeroFormation={handleChangeHeroFormation}
                 onAssignSlot={handleAssignSlot}
                 onRemoveFromFormation={handleRemoveFromFormation}
                 onAutoFillFormation={handleAutoFillFormation}
@@ -1757,6 +1799,7 @@ export default function App() {
                 onUpgradeSkill={handleUpgradeSkill}
                 onAwakenTrait={handleAwakenTrait}
                 onChangeFormation={handleChangeFormation}
+                onChangeHeroFormation={handleChangeHeroFormation}
                 onAssignSlot={handleAssignSlot}
                 onRemoveFromFormation={handleRemoveFromFormation}
                 onAutoFillFormation={handleAutoFillFormation}

@@ -88,6 +88,7 @@ interface BattleViewProps {
   mission: MissionDef;
   formationId: FormationId;
   formationLevel?: number;
+  formationLevels?: Record<FormationId, number>;
   formationSlots: FormationSlot[];
   deployedIds: string[];
   roster: Record<string, HeroInstance>;
@@ -162,6 +163,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   mission,
   formationId,
   formationLevel = 1,
+  formationLevels,
   formationSlots,
   deployedIds,
   roster,
@@ -172,9 +174,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
   onRetreat,
 }) => {
   const [tiles, setTiles] = useState<TerrainType[][]>(() => mission.tiles.map((row) => [...row]));
-  const [activeFormationId, setActiveFormationId] = useState<FormationId>(formationId);
-  const [formationSwitchedTurn, setFormationSwitchedTurn] = useState<number>(0);
+  const [unitSwitchedTurn, setUnitSwitchedTurn] = useState<Record<string, number>>({});
   const enemyFormationId: FormationId = mission.enemyFormationId ?? 'SQUARE';
+  const getDocLv = (fid: FormationId) => formationLevels?.[fid] ?? formationLevel;
 
   const activeHeroIds = useMemo(() => {
     if (formationSlots.length > 0) return formationSlots.map((s) => s.heroId);
@@ -182,6 +184,17 @@ export const BattleView: React.FC<BattleViewProps> = ({
   }, [formationSlots, deployedIds]);
 
   const squadSynergies = useMemo(() => getSquadSynergySummary(activeHeroIds), [activeHeroIds]);
+  const squadSynergyTotals = useMemo(
+    () => ({
+      atkPct: squadSynergies.reduce((acc, s) => acc + s.atkPct, 0),
+      magPct: squadSynergies.reduce((acc, s) => acc + s.magPct, 0),
+      defPct: squadSynergies.reduce((acc, s) => acc + s.defPct, 0),
+      hpPct: squadSynergies.reduce((acc, s) => acc + s.hpPct, 0),
+      startSp: squadSynergies.reduce((acc, s) => acc + s.startSp, 0),
+      crit: squadSynergies.reduce((acc, s) => acc + s.critBonus, 0),
+    }),
+    [squadSynergies]
+  );
   const colEval = useMemo(() => evaluateCollections(roster, inventory), [roster, inventory]);
 
   // Initialize battle units
@@ -195,12 +208,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
             lane: idx % 4,
           }));
 
-    const synAtkPct = squadSynergies.reduce((acc, s) => acc + s.atkPct, 0);
-    const synMagPct = squadSynergies.reduce((acc, s) => acc + s.magPct, 0);
-    const synDefPct = squadSynergies.reduce((acc, s) => acc + s.defPct, 0);
-    const synHpPct = squadSynergies.reduce((acc, s) => acc + s.hpPct, 0);
-    const synStartSp = squadSynergies.reduce((acc, s) => acc + s.startSp, 0);
-    const synCrit = squadSynergies.reduce((acc, s) => acc + s.critBonus, 0);
+    const {
+      atkPct: synAtkPct,
+      magPct: synMagPct,
+      defPct: synDefPct,
+      hpPct: synHpPct,
+      startSp: synStartSp,
+      crit: synCrit,
+    } = squadSynergyTotals;
 
     const hasAuraTeam = slotsToSpawn.some((s) =>
       roster[s.heroId]?.activeTraits.includes('benevolent_aura')
@@ -213,10 +228,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const tpl = HERO_TEMPLATES[slot.heroId];
         const activeTroopClass = getHeroActiveTroopClass(hero, inventory);
         const variantLv = getHeroTroopVariantLevel(hero, inventory, activeTroopClass);
+        const unitFormId: FormationId = hero.formationId ?? formationId;
+        const unitDocLv = getDocLv(unitFormId);
 
         const { derived } = calculateHeroCoreAndDerived(hero, inventory, buildings, {
-          formationId,
-          formationLevel,
+          formationId: unitFormId,
+          formationLevel: unitDocLv,
           row: slot.row,
           collectionBonuses: colEval.bonuses,
           squadCritBonus: synCrit,
@@ -256,6 +273,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           portraitUrl: tpl.portraitUrl,
           team: 'ALLY',
           row: slot.row,
+          formationId: hero.formationId ?? formationId,
           level: hero.level,
           promotionTier: hero.promotionTier ?? 0,
           legendAwakened: Boolean(hero.legendAwakened),
@@ -310,6 +328,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         portraitUrl: tpl.portraitUrl,
         team: 'ENEMY',
         row: e.x <= 6 ? 'FRONT' : 'BACK',
+        formationId: enemyFormationId,
         isBoss: e.isBoss,
         level: e.level,
         specialTroopId: e.specialTroopId,
@@ -361,14 +380,23 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const [killTracker, setKillTracker] = useState<Record<string, number>>({});
   const [summary, setSummary] = useState<BattleResultSummary | null>(null);
 
-  const [logs, setLogs] = useState<CombatLogEntry[]>([
-    {
-      id: 'init',
-      turn: 1,
-      text: `${mission.title} 개전! 진법 ${FORMATIONS[formationId].name} Lv.${formationLevel} · ${WEATHER_INFO[mission.weather].name}.`,
-      tone: 'INFO',
-    },
-  ]);
+  const [logs, setLogs] = useState<CombatLogEntry[]>(() => {
+    const deployedFormSet = Array.from(
+      new Set(activeHeroIds.map((hid) => roster[hid]?.formationId ?? formationId))
+    );
+    const formSummary =
+      deployedFormSet.length === 1
+        ? `${FORMATIONS[deployedFormSet[0]].name} Lv.${getDocLv(deployedFormSet[0])}`
+        : `개별 진형(${deployedFormSet.length}종)`;
+    return [
+      {
+        id: 'init',
+        turn: 1,
+        text: `${mission.title} 개전! 아군 진법 ${formSummary} · ${WEATHER_INFO[mission.weather].name}.`,
+        tone: 'INFO',
+      },
+    ];
+  });
 
   const timersRef = useRef<number[]>([]);
   const continuousAutoRef = useRef(continuousAuto);
@@ -631,6 +659,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
     const target = units.find((u) => u.uid === hoveredTargetUid && u.hp > 0);
     if (!target) return null;
 
+    const atkForm: FormationId = selectedUnit.formationId ?? formationId;
+    const defForm: FormationId =
+      target.team === 'ENEMY' ? enemyFormationId : target.formationId ?? formationId;
+
     if (actionMode.kind === 'MOVE_OR_ATTACK' && target.team === 'ENEMY') {
       const effRange = getEffectiveAttackRange(selectedUnit, tiles[selectedUnit.y][selectedUnit.x]);
       const dist = manhattanDist(selectedUnit.x, selectedUnit.y, target.x, target.y);
@@ -643,10 +675,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
         weather: mission.weather,
         targetTerrain: tiles[target.y][target.x],
         attackerTerrain: tiles[selectedUnit.y][selectedUnit.x],
-        formationId: activeFormationId,
-        attackerFormationId: activeFormationId,
-        defenderFormationId: enemyFormationId,
-        formationLevel,
+        formationId: atkForm,
+        attackerFormationId: atkForm,
+        defenderFormationId: defForm,
+        formationLevel: getDocLv(atkForm),
+        formationLevels,
       });
     }
 
@@ -666,10 +699,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
         targetTerrain: tiles[target.y][target.x],
         attackerTerrain: tiles[selectedUnit.y][selectedUnit.x],
         skill: actionMode.skill,
-        formationId: activeFormationId,
-        attackerFormationId: activeFormationId,
-        defenderFormationId: enemyFormationId,
-        formationLevel,
+        formationId: atkForm,
+        attackerFormationId: atkForm,
+        defenderFormationId: defForm,
+        formationLevel: getDocLv(atkForm),
+        formationLevels,
       });
     }
     return null;
@@ -681,9 +715,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
     bonds,
     mission.weather,
     tiles,
-    activeFormationId,
+    formationId,
     enemyFormationId,
     formationLevel,
+    formationLevels,
   ]);
 
   // Handle Ally Move (normal or Canto)
@@ -795,8 +830,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
     setUndoMove(null);
     const targetTerrain = tiles[defender.y][defender.x];
     const attackerTerrain = tiles[attacker.y][attacker.x];
-    const attFormation = attacker.team === 'ALLY' ? activeFormationId : enemyFormationId;
-    const defFormation = defender.team === 'ALLY' ? activeFormationId : enemyFormationId;
+    const attFormation: FormationId = attacker.team === 'ALLY' ? (attacker.formationId ?? formationId) : enemyFormationId;
+    const defFormation: FormationId = defender.team === 'ALLY' ? (defender.formationId ?? formationId) : enemyFormationId;
     const preview = previewAttackDamage({
       attacker,
       defender,
@@ -805,10 +840,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
       weather: mission.weather,
       targetTerrain,
       attackerTerrain,
-      formationId: activeFormationId,
+      formationId: attFormation,
       attackerFormationId: attFormation,
       defenderFormationId: defFormation,
-      formationLevel,
+      formationLevel: getDocLv(attFormation),
+      formationLevels,
     });
 
     const evadeChance =
@@ -821,7 +857,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     let dmg = preview.estimatedDamage;
     let isCrit = false;
 
-    const liveCrit = getUnitLiveCritProfile(attacker, attacker.team === 'ALLY' ? activeFormationId : undefined);
+    const liveCrit = getUnitLiveCritProfile(attacker, attacker.team === 'ALLY' ? attFormation : undefined);
 
     if (hitRoll < Math.max(0, Math.min(45, evadeChance - 12))) {
       dmg = Math.round(dmg * 0.45);
@@ -963,10 +999,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
         weather: mission.weather,
         targetTerrain: tiles[attRef.y][attRef.x],
         attackerTerrain: tiles[defRef.y][defRef.x],
-        formationId: activeFormationId,
+        formationId: defFormation,
         attackerFormationId: defFormation,
         defenderFormationId: attFormation,
-        formationLevel,
+        formationLevel: getDocLv(defFormation),
+        formationLevels,
       });
       const defIsSpearVsCav =
         TROOP_CLASSES[defRef.troopClass].family === 'SPEAR' && atkFamily === 'CAVALRY';
@@ -1145,10 +1182,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
     playSfx('skill');
     const enemies = affected.filter((u) => u.team !== casterRef.team);
     const nextKills = { ...snapshotKills };
-    const liveCrit = getUnitLiveCritProfile(casterRef, casterRef.team === 'ALLY' ? activeFormationId : undefined, skill);
+    const castFormation: FormationId = casterRef.team === 'ALLY' ? (casterRef.formationId ?? formationId) : enemyFormationId;
+    const liveCrit = getUnitLiveCritProfile(casterRef, casterRef.team === 'ALLY' ? castFormation : undefined, skill);
     const casterTerrain = nextTiles[casterRef.y][casterRef.x];
-    const castFormation = casterRef.team === 'ALLY' ? activeFormationId : enemyFormationId;
-    const defFormation = casterRef.team === 'ALLY' ? enemyFormationId : activeFormationId;
 
     let maxPrimaryDmg = 0;
     let totalSkillDmg = 0;
@@ -1156,6 +1192,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
     enemies.forEach((enemy) => {
       hitUids.add(enemy.uid);
+      const defFormation: FormationId = enemy.team === 'ALLY' ? (enemy.formationId ?? formationId) : enemyFormationId;
       const preview = previewAttackDamage({
         attacker: casterRef,
         defender: enemy,
@@ -1165,10 +1202,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
         targetTerrain: nextTiles[enemy.y][enemy.x],
         attackerTerrain: casterTerrain,
         skill,
-        formationId: activeFormationId,
+        formationId: castFormation,
         attackerFormationId: castFormation,
         defenderFormationId: defFormation,
-        formationLevel,
+        formationLevel: getDocLv(castFormation),
+        formationLevels,
       });
 
       let dmg = preview.estimatedDamage;
@@ -1278,7 +1316,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
       (u) => u.team === 'ENEMY' && u.hp > 0 && manhattanDist(u.x, u.y, tx, ty) <= combo.aoeRadius
     );
 
-    const fBonus = getFormationRowBonus(activeFormationId, casterRef.row, formationLevel);
+    const castForm: FormationId = casterRef.formationId ?? formationId;
+    const fBonus = getFormationRowBonus(castForm, casterRef.row, getDocLv(castForm));
     const combinedPower =
       (Math.max(casterRef.stats.atk, casterRef.stats.mag) +
         Math.max(partnerRef.stats.atk, partnerRef.stats.mag) * 0.48) *
@@ -1387,7 +1426,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
             .filter((s) => s.turns > 0);
 
           const baseRegen = TROOP_CLASSES[u.troopClass].family === 'STRATEGIST' ? 18 : 12;
-          const formRegen = u.team === 'ALLY' ? getFormationRowBonus(activeFormationId, u.row, formationLevel).spPerTurn : 0;
+          const uForm: FormationId = u.formationId ?? formationId;
+          const formRegen = u.team === 'ALLY' ? getFormationRowBonus(uForm, u.row, getDocLv(uForm)).spPerTurn : 0;
           const bookSpRegen =
             u.team === 'ALLY'
               ? getHeroMilitaryBookTotals(u.equippedBookIds ?? [], u.bookLevels ?? {}).spPerTurn +
@@ -1567,6 +1607,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         workingUnits = res.nextUnits;
         workingKills = res.nextKills;
       } else if (newDist <= getEffectiveAttackRange(enemy, tiles[enemy.y][enemy.x])) {
+        const bestAllyForm: FormationId = bestAlly.formationId ?? formationId;
         const forecast = previewAttackDamage({
           attacker: enemy,
           defender: bestAlly,
@@ -1575,10 +1616,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
           weather: mission.weather,
           targetTerrain: tiles[bestAlly.y][bestAlly.x],
           attackerTerrain: tiles[enemy.y][enemy.x],
-          formationId: activeFormationId,
+          formationId: enemyFormationId,
           attackerFormationId: enemyFormationId,
-          defenderFormationId: activeFormationId,
-          formationLevel,
+          defenderFormationId: bestAllyForm,
+          formationLevel: getDocLv(bestAllyForm),
+          formationLevels,
         });
         const dmg = forecast.estimatedDamage;
         playSfx('hit');
@@ -1607,10 +1649,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
             weather: mission.weather,
             targetTerrain: tiles[enemy.y][enemy.x],
             attackerTerrain: tiles[bestAlly.y][bestAlly.x],
-            formationId: activeFormationId,
-            attackerFormationId: activeFormationId,
+            formationId: bestAllyForm,
+            attackerFormationId: bestAllyForm,
             defenderFormationId: enemyFormationId,
-            formationLevel,
+            formationLevel: getDocLv(bestAllyForm),
+            formationLevels,
           });
           const isSpearVsCav =
             TROOP_CLASSES[bestAlly.troopClass].family === 'SPEAR' &&
@@ -1910,25 +1953,71 @@ export const BattleView: React.FC<BattleViewProps> = ({
     return [...new Set(ids)].map((id) => SKILLS[id]).filter(Boolean);
   }, [selectedUnit]);
 
+  const allyUnits = useMemo(() => units.filter((u) => u.team === 'ALLY' && u.hp > 0), [units]);
+  const enemyUnits = useMemo(() => units.filter((u) => u.team === 'ENEMY' && u.hp > 0), [units]);
+
+  const hudUnit = useMemo(() => {
+    if (selectedUnit?.team === 'ALLY') return selectedUnit;
+    if (inspectedUnit?.team === 'ALLY') return inspectedUnit;
+    return allyUnits[0] ?? null;
+  }, [selectedUnit, inspectedUnit, allyUnits]);
+
+  const hudFormId: FormationId = hudUnit?.formationId ?? formationId;
+
   const activeFormationMatchup = useMemo(
-    () => getFormationMatchup(activeFormationId, enemyFormationId),
-    [activeFormationId, enemyFormationId]
+    () => getFormationMatchup(hudFormId, enemyFormationId),
+    [hudFormId, enemyFormationId]
   );
 
   const handleSwitchBattleFormation = (nextId: FormationId) => {
-    if (phase !== 'ALLY' || autoRunning || nextId === activeFormationId || formationSwitchedTurn === turn) return;
+    if (
+      phase !== 'ALLY' ||
+      autoRunning ||
+      !hudUnit ||
+      nextId === hudFormId ||
+      unitSwitchedTurn[hudUnit.uid] === turn
+    ) {
+      return;
+    }
     playSfx('select');
-    setActiveFormationId(nextId);
-    setFormationSwitchedTurn(turn);
+    const targetUid = hudUnit.uid;
+    const heroData = roster[hudUnit.heroId];
+    const nextDocLv = getDocLv(nextId);
+
+    setUnits((prev) =>
+      prev.map((u) => {
+        if (u.uid !== targetUid) return u;
+        if (!heroData) return { ...u, formationId: nextId };
+        const { derived: newDerived } = calculateHeroCoreAndDerived(heroData, inventory, buildings, {
+          formationId: nextId,
+          formationLevel: nextDocLv,
+          row: u.row,
+          collectionBonuses: colEval.bonuses,
+          squadCritBonus: squadSynergyTotals.crit,
+          squadAtkPct: squadSynergyTotals.atkPct,
+          squadMagPct: squadSynergyTotals.magPct,
+          squadDefPct: squadSynergyTotals.defPct,
+          squadHpPct: squadSynergyTotals.hpPct,
+        });
+        const hpRatio = u.hp / Math.max(1, u.stats.maxHp);
+        const scaledHp = Math.max(1, Math.min(newDerived.maxHp, Math.round(newDerived.maxHp * hpRatio)));
+        return {
+          ...u,
+          formationId: nextId,
+          stats: newDerived,
+          hp: scaledHp,
+          sp: Math.min(newDerived.maxSp, u.sp),
+        };
+      })
+    );
+
+    setUnitSwitchedTurn((prev) => ({ ...prev, [targetUid]: turn }));
     const matchup = getFormationMatchup(nextId, enemyFormationId);
     addLog(
-      `[진형 전환] ${FORMATIONS[nextId].name}(${FORMATIONS[nextId].roleTag}) 진법으로 재배열! (${matchup.label})`,
+      `[진형 전환] ${hudUnit.name}: ${FORMATIONS[nextId].name}(${FORMATIONS[nextId].roleTag}) 진법으로 재배열! (${matchup.label})`,
       'SYNERGY'
     );
   };
-
-  const allyUnits = useMemo(() => units.filter((u) => u.team === 'ALLY' && u.hp > 0), [units]);
-  const enemyUnits = useMemo(() => units.filter((u) => u.team === 'ENEMY' && u.hp > 0), [units]);
 
   const canUndoSelectedMove = Boolean(
     phase === 'ALLY' &&
@@ -1981,23 +2070,32 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     : 'text-[#9EA4B0]'
                 }`}
               >
-                적 {FORMATIONS[enemyFormationId].name} ({activeFormationMatchup.label})
+                {hudUnit ? `${hudUnit.name} ${FORMATIONS[hudFormId].name} vs ` : ''}적 {FORMATIONS[enemyFormationId].name} ({activeFormationMatchup.label})
               </span>
             </div>
           </div>
 
-          {/* Mid-battle Formation Stance Switcher (1x per turn) */}
+          {/* Mid-battle Per-Hero Formation Stance Switcher (1x per turn per unit) */}
           <div className="flex items-center gap-1 p-0.5 rounded-lg bg-[#12151B] border border-[#272D38]">
+            {hudUnit && (
+              <span className="px-1.5 text-[10px] font-bold text-[#D4A853] whitespace-nowrap">
+                {hudUnit.name}
+              </span>
+            )}
             {(Object.keys(FORMATIONS) as FormationId[]).map((fid) => {
               const f = FORMATIONS[fid];
-              const isAct = fid === activeFormationId;
-              const disabled = phase !== 'ALLY' || autoRunning || (!isAct && formationSwitchedTurn === turn);
+              const isAct = fid === hudFormId;
+              const disabled =
+                phase !== 'ALLY' ||
+                autoRunning ||
+                !hudUnit ||
+                (!isAct && unitSwitchedTurn[hudUnit.uid] === turn);
               return (
                 <button
                   key={fid}
                   disabled={disabled}
                   onClick={() => handleSwitchBattleFormation(fid)}
-                  title={`${f.name} (${f.roleTag}) — 진형 전환`}
+                  title={`${hudUnit ? `${hudUnit.name} · ` : ''}${f.name} (${f.roleTag}) — 개별 진형 전환`}
                   className={`px-2 py-1 rounded text-[10px] font-semibold transition-colors whitespace-nowrap ${
                     isAct
                       ? 'bg-[#D4A853] text-[#111317] font-bold'
@@ -2199,6 +2297,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
                                 <span style={{ color: ELEMENT_INFO[unit.element].color }}>
                                   {ELEMENT_INFO[unit.element].hanja}
                                 </span>
+                                {unit.team === 'ALLY' && (
+                                  <span className="text-[#D4A853]">
+                                    {' '}
+                                    · {FORMATIONS[unit.formationId ?? formationId].name.replace('진', '')}
+                                  </span>
+                                )}
                               </div>
                             </div>
                           </div>
@@ -2318,7 +2422,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 </div>
               ) : (
                 <span className="text-[#8E96A4] truncate">
-                  아군 선택 후 초록 칸으로 기동하거나 하단 스킬·적 부대를 클릭하세요. (상단 진형 버튼으로 턴당 1회 진형 전환 가능)
+                  아군 선택 후 초록 칸으로 기동하거나 하단 스킬·적 부대를 클릭하세요. (상단 진형 버튼으로 선택 부대마다 턴당 1회 개별 진형 전환 가능)
                 </span>
               )}
             </div>
@@ -2546,6 +2650,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
                       <span style={{ color: ELEMENT_INFO[inspectedUnit.element].color }}>
                         {ELEMENT_INFO[inspectedUnit.element].name}({ELEMENT_INFO[inspectedUnit.element].hanja})
                       </span>
+                      {inspectedUnit.team === 'ALLY' && (
+                        <>
+                          <span>·</span>
+                          <span className="text-[#D4A853] font-semibold">
+                            {FORMATIONS[inspectedUnit.formationId ?? formationId].name}
+                          </span>
+                        </>
+                      )}
                       <span>·</span>
                       <span>{TERRAIN_INFO[tiles[inspectedUnit.y][inspectedUnit.x]].name}</span>
                     </div>
@@ -2578,7 +2690,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   {(() => {
                     const liveCrit = getUnitLiveCritProfile(
                       inspectedUnit,
-                      inspectedUnit.team === 'ALLY' ? activeFormationId : undefined
+                      inspectedUnit.team === 'ALLY'
+                        ? inspectedUnit.formationId ?? formationId
+                        : undefined
                     );
                     return (
                       <div className="pt-1.5 border-t border-[#232833] text-[10px] flex items-center justify-between gap-1 font-mono-num">
@@ -2764,29 +2878,79 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
             {sidebarTab === 'TACTICS' && (
               <div className="space-y-3 text-xs">
-                <div className="rounded-lg bg-[#16191E] border border-[#D4A853]/45 p-3 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-[#F3EFE8]">
-                      아군 {FORMATIONS[activeFormationId].name}({FORMATIONS[activeFormationId].roleTag}) Lv.{formationLevel}
-                    </span>
-                    <span
-                      className={`text-[11px] font-bold ${
-                        activeFormationMatchup.relation === 'ADVANTAGE'
-                          ? 'text-[#4CA97E]'
-                          : activeFormationMatchup.relation === 'DISADVANTAGE'
-                          ? 'text-[#E05A47]'
-                          : 'text-[#9EA4B0]'
-                      }`}
-                    >
-                      vs 적 {FORMATIONS[enemyFormationId].name} ({activeFormationMatchup.label})
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-[#4CA97E]">{FORMATIONS[activeFormationId].frontBonusLabel}</div>
-                  <div className="text-[11px] text-[#4F94D4]">{FORMATIONS[activeFormationId].backBonusLabel}</div>
-                  <div className="text-[10px] text-[#D4A853] pt-0.5">
-                    상성: 학익진(공격) → 방원진(방어) → 어린진(돌파) → 학익진 (±14%) · 언월진 중립
-                  </div>
-                </div>
+                {(() => {
+                  const tacticUnit =
+                    inspectedUnit?.team === 'ALLY' ? inspectedUnit : hudUnit;
+                  const tacticFormId: FormationId = tacticUnit?.formationId ?? hudFormId;
+                  const tacticForm = FORMATIONS[tacticFormId];
+                  const tacticMatchup = getFormationMatchup(tacticFormId, enemyFormationId);
+                  return (
+                    <div className="rounded-lg bg-[#16191E] border border-[#D4A853]/45 p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-[#F3EFE8]">
+                          {tacticUnit ? `${tacticUnit.name} · ` : '아군 '}
+                          {tacticForm.name}({tacticForm.roleTag}) Lv.{getDocLv(tacticFormId)}
+                        </span>
+                        <span
+                          className={`text-[11px] font-bold ${
+                            tacticMatchup.relation === 'ADVANTAGE'
+                              ? 'text-[#4CA97E]'
+                              : tacticMatchup.relation === 'DISADVANTAGE'
+                              ? 'text-[#E05A47]'
+                              : 'text-[#9EA4B0]'
+                          }`}
+                        >
+                          vs 적 {FORMATIONS[enemyFormationId].name} ({tacticMatchup.label})
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[#4CA97E]">{tacticForm.frontBonusLabel}</div>
+                      <div className="text-[11px] text-[#4F94D4]">{tacticForm.backBonusLabel}</div>
+                      <div className="text-[10px] text-[#D4A853] pt-0.5">
+                        상성: 학익진(공격) → 방원진(방어) → 어린진(돌파) → 학익진 (±14%) · 언월진 중립
+                      </div>
+
+                      {allyUnits.length > 0 && (
+                        <div className="pt-2 border-t border-[#262C37] space-y-1">
+                          <div className="text-[10px] font-semibold text-[#9EA4B0]">부대별 운용 진형 현황</div>
+                          <div className="grid grid-cols-2 gap-1">
+                            {allyUnits.map((au) => {
+                              const uFid = au.formationId ?? formationId;
+                              const uMatch = getFormationMatchup(uFid, enemyFormationId);
+                              return (
+                                <button
+                                  key={au.uid}
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedUid(au.uid);
+                                    setInspectUid(au.uid);
+                                  }}
+                                  className={`flex items-center justify-between gap-1 px-2 py-1 rounded border text-[10px] cursor-pointer ${
+                                    tacticUnit?.uid === au.uid
+                                      ? 'bg-[#282216] border-[#D4A853] text-[#F5E6C8]'
+                                      : 'bg-[#12151B] border-[#252B36] text-[#C6CBD4] hover:border-[#3A4354]'
+                                  }`}
+                                >
+                                  <span className="font-bold truncate">{au.name}</span>
+                                  <span
+                                    className={`shrink-0 ${
+                                      uMatch.relation === 'ADVANTAGE'
+                                        ? 'text-[#4CA97E]'
+                                        : uMatch.relation === 'DISADVANTAGE'
+                                        ? 'text-[#E05A47]'
+                                        : 'text-[#9EA4B0]'
+                                    }`}
+                                  >
+                                    {FORMATIONS[uFid].name}({uMatch.relation === 'ADVANTAGE' ? '우위' : uMatch.relation === 'DISADVANTAGE' ? '불리' : '대등'})
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 <div className="rounded-lg bg-[#16191E] border border-[#282E39] p-3 space-y-1">
                   <div className="font-bold text-[#EAE6DF]">전술 상태이상</div>

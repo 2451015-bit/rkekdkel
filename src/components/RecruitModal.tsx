@@ -278,7 +278,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                   </div>
                   <div className="text-xs font-mono-num bg-[#14171D] border border-[#272D38] rounded-lg px-4 py-3 space-y-1 shrink-0">
                     <div className="text-[#EAE6DF] font-semibold">영웅 잠재군 출현율 (합류는 C등급 시작)</div>
-                    <div className="text-[#D4A853]">전설 잠재(S군): 18% (여포·관우·제갈량·조조 등)</div>
+                    <div className="text-[#D4A853]">전설 잠재(S군): 18% (여포·관우·제갈량·조조·공손찬 등)</div>
                     <div className="text-[#4F94D4]">명장 잠재(A군): 42% (장비·조운·초선·동탁·손상향)</div>
                     <div className="text-[#9EA4B0]">정예 잠재(B군): 40% (유비·왕윤 등 성장형)</div>
                   </div>

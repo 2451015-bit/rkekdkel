@@ -655,6 +655,20 @@ export function getSquadSynergySummary(heroIds: string[]): SquadSynergyBonus[] {
     });
   }
 
+  if (set.has('gongsunzan') && set.has('zhaoyun')) {
+    active.push({
+      id: 'syn_white_horse_corps',
+      name: '유주 백마의종단',
+      desc: '공손찬·조운 동시 출정 — 전 아군 물리공격 +7% · 치명타 +7% · 개전 기력 +6',
+      atkPct: 7,
+      magPct: 0,
+      defPct: 0,
+      hpPct: 0,
+      startSp: 6,
+      critBonus: 7,
+    });
+  }
+
   if (heroIds.length >= 6) {
     active.push({
       id: 'syn_grand_army',
@@ -1215,6 +1229,7 @@ export function previewAttackDamage(params: {
   skill?: SkillDef;
   formationId?: FormationId;
   formationLevel?: number;
+  formationLevels?: Record<FormationId, number>;
   attackerFormationId?: FormationId;
   defenderFormationId?: FormationId;
 }): {
@@ -1241,6 +1256,7 @@ export function previewAttackDamage(params: {
     skill,
     formationId,
     formationLevel,
+    formationLevels,
     attackerFormationId,
     defenderFormationId,
   } = params;
@@ -1258,12 +1274,14 @@ export function previewAttackDamage(params: {
   let atkBonusMult = 1.0;
   if (attacker.statuses.some((s) => s.type === 'ATK_UP')) atkBonusMult += 0.22;
 
-  // Formation bonuses (ally only)
-  const resolvedAtkForm = attackerFormationId ?? (attacker.team === 'ALLY' ? formationId : undefined);
-  const resolvedDefForm = defenderFormationId ?? (defender.team === 'ALLY' ? formationId : undefined);
+  // Formation bonuses (ally only — supports individual per-unit formation & doctrine level)
+  const resolvedAtkForm = attackerFormationId ?? (attacker.team === 'ALLY' ? attacker.formationId ?? formationId : undefined);
+  const resolvedDefForm = defenderFormationId ?? (defender.team === 'ALLY' ? defender.formationId ?? formationId : undefined);
+  const atkDocLv = resolvedAtkForm ? (formationLevels?.[resolvedAtkForm] ?? formationLevel ?? 1) : (formationLevel ?? 1);
+  const defDocLv = resolvedDefForm ? (formationLevels?.[resolvedDefForm] ?? formationLevel ?? 1) : (formationLevel ?? 1);
 
-  if (attacker.team === 'ALLY' && (resolvedAtkForm ?? formationId)) {
-    const fAtk = getFormationRowBonus(resolvedAtkForm ?? formationId, attacker.row, formationLevel ?? 1);
+  if (attacker.team === 'ALLY' && resolvedAtkForm) {
+    const fAtk = getFormationRowBonus(resolvedAtkForm, attacker.row, atkDocLv);
     if (skill) atkBonusMult *= fAtk.skillMult;
   }
 
@@ -1388,8 +1406,8 @@ export function previewAttackDamage(params: {
   let raw = Math.max(12, basePower * skillScale * atkBonusMult - defReduction * (isMagic ? 0.42 : 0.62));
   raw *= troopCheck.mult * elemMult * formMatchup.mult;
 
-  if (defender.team === 'ALLY' && (resolvedDefForm ?? formationId)) {
-    raw *= getFormationRowBonus(resolvedDefForm ?? formationId, defender.row, formationLevel ?? 1).dmgTakenMult;
+  if (defender.team === 'ALLY' && resolvedDefForm) {
+    raw *= getFormationRowBonus(resolvedDefForm, defender.row, defDocLv).dmgTakenMult;
   }
   if (defCls.family === 'SPEAR' && atkCls.family === 'CAVALRY') {
     raw *= 0.85;

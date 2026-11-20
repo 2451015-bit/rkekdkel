@@ -30,6 +30,14 @@ const TIER_SHORT_LABEL: Record<HeroPromotionTier, { text: string; color: string 
   5: { text: 'S★★', color: '#FF6B4A' },
 };
 
+const PORTRAIT_FOCUS_MAP: Record<string, React.CSSProperties> = {
+  '/assets/aistudio/IMG_8460_df406245.png': {
+    objectPosition: '1.2% 50%',
+    transform: 'scale(1.95)',
+    transformOrigin: '50% 41%',
+  },
+};
+
 export const HeroPortrait: React.FC<HeroPortraitProps> = ({
   src,
   name,
@@ -42,6 +50,7 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = ({
   const [failed, setFailed] = useState(false);
   const elemColor = element ? ELEMENT_INFO[element].color : '#D4A853';
   const tierMeta = promotionTier !== undefined ? TIER_SHORT_LABEL[promotionTier] : null;
+  const customImgStyle = PORTRAIT_FOCUS_MAP[src];
 
   const frameClass = awakened
     ? 'border-2 border-[#F5B041] ring-2 ring-[#E05A47]/80 shadow-[0_0_16px_rgba(245,176,65,0.55)]'
@@ -57,7 +66,8 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = ({
           alt={name}
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
-          className="w-full h-full object-cover object-top"
+          style={customImgStyle}
+          className={`w-full h-full object-cover ${customImgStyle ? '' : 'object-top'}`}
         />
       ) : (
         <div

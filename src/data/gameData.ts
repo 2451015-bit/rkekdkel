@@ -34,6 +34,7 @@ export const PORTRAIT_DONGZHUO = '/src/assets/images/portrait_dongzhuo_179498166
 export const PORTRAIT_WANGYUN = '/src/assets/images/portrait_wangyun_1794981668882.jpg';
 export const PORTRAIT_ANCIENT_HEGEMON = '/src/assets/images/portrait_ancient_hegemon_1794981670384.jpg';
 export const PORTRAIT_ENEMY_COMMANDER = '/src/assets/images/portrait_enemy_commander_1794981668882.jpg';
+export const PORTRAIT_GONGSUNZAN = '/assets/aistudio/IMG_8460_df406245.png';
 
 export const SUPPLY_ART = {
   guandao: '/src/assets/images/item_guandao_1794961299265.jpg',
@@ -1535,6 +1536,41 @@ export const SKILLS: Record<string, SkillDef> = {
     scalingDetail: '광역 지휘(반경 2칸) · 아군 공·방↑ + 보호막 + 병력 15% 회복',
     learnableFamilies: 'ALL',
   },
+  sig_white_horse_raid: {
+    id: 'sig_white_horse_raid',
+    name: '백마의종 일제사',
+    baseGrade: 'S',
+    type: 'PHYSICAL',
+    element: 'METAL',
+    spCost: 34,
+    cooldown: 2,
+    range: 3,
+    aoeRadius: 1,
+    powerRatio: 1.62,
+    statusEffect: 'ROUT',
+    statusDuration: 2,
+    description: '백마의종 궁기병의 정예 일제사로 사거리 3 십자 범위를 관통해 2턴간 [궤주]를 부여합니다.',
+    scalingDetail: '광역 궁술 = 물리 공격력(ATK) × 배율(기본 1.62배) · 적군 2턴 궤주 부여',
+    learnableFamilies: ['ARCHER', 'CAVALRY'],
+  },
+  awk_white_horse_storm: {
+    id: 'awk_white_horse_storm',
+    name: '각성 · 유주 백마천군',
+    baseGrade: 'SS',
+    isAwakenedUltimate: true,
+    type: 'PHYSICAL',
+    element: 'METAL',
+    spCost: 36,
+    cooldown: 2,
+    range: 4,
+    aoeRadius: 1,
+    powerRatio: 2.35,
+    statusEffect: 'ROUT',
+    statusDuration: 2,
+    description: '명장 각성 궁극기! 사거리 4에서 백마의종 만 발의 금(金) 속성 화살 폭풍을 내려 적 진형을 붕괴([궤주] 2턴)시킵니다.',
+    scalingDetail: '초장거리 광역 궁기 = ATK × 2.35 · 치명타 적용 · 적군 2턴 궤주 부여',
+    learnableFamilies: 'ALL',
+  },
 };
 
 export const COMBO_SKILLS: ComboSkillDef[] = [
@@ -1667,6 +1703,19 @@ export const COMBO_SKILLS: ComboSkillDef[] = [
     powerRatio: 2.2,
     description: '왕윤의 첩보와 초선의 연환계가 결합해 적 군단의 중심을 와해시키는 수(水) 속성 책략 합동기입니다.',
     battleCry: '사도 어르신, 모든 연환의 고리가 맞물렸습니다!',
+  },
+  {
+    id: 'combo_white_horse_dragons',
+    name: '백마·백룡 쌍절사',
+    heroPair: ['gongsunzan', 'zhaoyun'],
+    requiredBondLevel: 2,
+    element: 'METAL',
+    spCost: 32,
+    range: 3,
+    aoeRadius: 1,
+    powerRatio: 2.35,
+    description: '공손찬의 백마의종 일제사와 조운의 은창 돌격이 교차해 금(金) 속성 치명 폭발을 일으킵니다.',
+    battleCry: '자룡! 유주의 백마와 백룡이 함께 전장을 가른다!',
   },
 ];
 
@@ -2495,6 +2544,29 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     quote: '한나라 사직을 위해서라면 내 한 몸 아끼지 않으리라.',
     bio: '치밀한 연환계로 군벌들의 틈을 갈라놓았던 충정의 대신입니다. 아군 지휘 버프와 여포 컬렉션 완성에 핵심적인 역할을 합니다.',
   },
+  gongsunzan: {
+    id: 'gongsunzan',
+    name: '공손찬',
+    courtesyName: '백규',
+    title: '유주의 백마장군',
+    faction: 'WARLORD',
+    baseGrade: 'S',
+    portraitUrl: PORTRAIT_GONGSUNZAN,
+    element: 'METAL',
+    defaultClass: 'archer',
+    aptitude: { ARCHER: 'S', CAVALRY: 'S', SPEAR: 'A', GUARDIAN: 'A', STRATEGIST: 'B' },
+    baseStats: { str: 19, int: 12, ldr: 18, agi: 18 },
+    growthPerLevel: { str: 4, int: 2, ldr: 3, agi: 3 },
+    innateTraits: ['sharp_eye', 'swift_raid'],
+    awakenableTraits: ['unstoppable_might', 'phantom_step'],
+    signatureSkillId: 'sig_white_horse_raid',
+    awakenedSkillId: 'awk_white_horse_storm',
+    startingSkills: ['tac_rain_arrows', 'tac_crit_focus'],
+    recruitCostGold: 470,
+    recruitRequiredFame: 65,
+    quote: '백마의종이 달리는 곳에 오랑캐와 역적의 그림자도 남지 않는다!',
+    bio: '정예 궁기병 「백마의종」을 이끌고 북방을 평정했던 유주의 맹장입니다. 사거리 3 광역 일제사와 기동전, 조운·유비와의 인연 시너지에 특화되어 있습니다.',
+  },
 };
 
 /**
@@ -3085,6 +3157,33 @@ export const HISTORICAL_BONDS: Record<
     title: '사도의 거사',
     initialAffinity: 100,
     bonusLabel: '인접 시 기력 순환 +8 · 연환계 완성 축',
+  },
+  // 공손찬 인연
+  [makePairKey('gongsunzan', 'zhaoyun')]: {
+    category: 'COMRADE',
+    title: '유주의 백마와 상산백룡',
+    initialAffinity: 135,
+    bonusLabel: '합동기 "백마·백룡 쌍절사" 해금 · 동시 출정 시 치명타 +10%',
+  },
+  [makePairKey('gongsunzan', 'liubei')]: {
+    category: 'TRUST',
+    title: '노식 문하 동문',
+    initialAffinity: 125,
+    bonusLabel: '동시 편성 시 통솔 시너지 · 인접 협공 시 공·방 +8%',
+  },
+  [makePairKey('gongsunzan', 'lubu')]: {
+    category: 'RIVAL',
+    title: '북방 패권의 호적수',
+    initialAffinity: 85,
+    bonusLabel: '동시 편성 시 공격력 +12% · 돌격 기세 증폭',
+    isRival: true,
+  },
+  [makePairKey('gongsunzan', 'dongzhuo')]: {
+    category: 'RIVAL',
+    title: '관동·서량 변방 숙적',
+    initialAffinity: 80,
+    bonusLabel: '변방 백마군과 서량 철기의 격돌 · 무력 +10%',
+    isRival: true,
   },
 };
 

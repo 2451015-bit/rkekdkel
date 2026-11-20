@@ -52,11 +52,13 @@ interface ExpeditionViewProps {
   roster: Record<string, HeroInstance>;
   formationId: FormationId;
   formationLevel?: number;
+  formationLevels?: Record<FormationId, number>;
   formationSlots: FormationSlot[];
   inventory: InventoryItem[];
   buildings: Record<BuildingId, number>;
   bonds: Record<string, BondState>;
   onChangeFormation: (id: FormationId) => void;
+  onChangeHeroFormation: (heroId: string, id: FormationId) => void;
   onAssignSlot: (heroId: string, row: 'FRONT' | 'BACK', lane: number) => void;
   onRemoveFromFormation: (heroId: string) => void;
   onAutoFillFormation: () => void;
@@ -90,11 +92,13 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
   roster,
   formationId,
   formationLevel = 1,
+  formationLevels,
   formationSlots,
   inventory,
   buildings,
   bonds,
   onChangeFormation,
+  onChangeHeroFormation,
   onAssignSlot,
   onRemoveFromFormation,
   onAutoFillFormation,
@@ -103,6 +107,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
 }) => {
   const [selectedMissionId, setSelectedMissionId] = useState<string>(missions[0]?.id ?? '');
   const [targetSlot, setTargetSlot] = useState<{ row: 'FRONT' | 'BACK'; lane: number } | null>(null);
+  const [focusedHeroId, setFocusedHeroId] = useState<string>('');
 
   const selectedMission = useMemo(
     () => missions.find((m) => m.id === selectedMissionId) ?? missions[0],
@@ -147,10 +152,33 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
   const weatherInfo = WEATHER_INFO[selectedMission.weather];
   const terrainInfo = TERRAIN_INFO[selectedMission.terrainFocus];
   const diffMeta = DIFFICULTY_LABELS[selectedMission.difficulty];
-  const currentFormation = FORMATIONS[formationId];
   const enemyFormationId: FormationId = selectedMission.enemyFormationId ?? 'SQUARE';
   const enemyFormation = FORMATIONS[enemyFormationId];
-  const formationMatchup = getFormationMatchup(formationId, enemyFormationId);
+
+  const resolvedFocusedHeroId =
+    roster[focusedHeroId]
+      ? focusedHeroId
+      : formationSlots[0]?.heroId ?? recruitedList[0]?.id ?? '';
+  const focusedHero = resolvedFocusedHeroId ? roster[resolvedFocusedHeroId] : undefined;
+  const focusedHeroTpl = resolvedFocusedHeroId ? HERO_TEMPLATES[resolvedFocusedHeroId] : undefined;
+  const focusedFormationId: FormationId = focusedHero?.formationId ?? formationId;
+  const focusedFormation = FORMATIONS[focusedFormationId];
+  const focusedDocLv = formationLevels?.[focusedFormationId] ?? formationLevel;
+
+  const deployedMatchupSummary = formationSlots.reduce(
+    (acc, s) => {
+      const hf = roster[s.heroId]?.formationId ?? formationId;
+      const m = getFormationMatchup(hf, enemyFormationId);
+      if (m.relation === 'ADVANTAGE') acc.adv += 1;
+      else if (m.relation === 'DISADVANTAGE') acc.dis += 1;
+      else acc.neu += 1;
+      return acc;
+    },
+    { adv: 0, neu: 0, dis: 0 }
+  );
+  const formationMatchup = getFormationMatchup(focusedFormationId, enemyFormationId);
+  const formationOrder: FormationId[] = ['CRANE', 'FISH', 'SQUARE', 'CRESCENT'];
+  const shortFormName = (fid: FormationId) => FORMATIONS[fid].name.replace(/ \(.*\)/, '').replace('진', '');
 
   const handleHeroPoolClick = (heroId: string) => {
     const existing = formationSlots.find((s) => s.heroId === heroId);
@@ -305,18 +333,18 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                     <span>적 진형: {enemyFormation.name}</span>
                     <span
                       className={`text-[11px] font-mono-num ${
-                        formationMatchup.relation === 'ADVANTAGE'
+                        deployedMatchupSummary.adv > deployedMatchupSummary.dis
                           ? 'text-[#4CA97E]'
-                          : formationMatchup.relation === 'DISADVANTAGE'
+                          : deployedMatchupSummary.dis > deployedMatchupSummary.adv
                           ? 'text-[#E05A47]'
                           : 'text-[#9EA4B0]'
                       }`}
                     >
-                      ({formationMatchup.label})
+                      (우위 {deployedMatchupSummary.adv} · 대등 {deployedMatchupSummary.neu} · 불리 {deployedMatchupSummary.dis})
                     </span>
                   </div>
                   <div className="text-[#9EA4B0] mt-0.5">
-                    아군 {currentFormation.name}({currentFormation.roleTag}) vs {enemyFormation.roleTag}
+                    장수별 개별 진형 운용 중 · {focusedHeroTpl ? `${focusedHeroTpl.name}: ${focusedFormation.name}` : focusedFormation.name} ({formationMatchup.label})
                   </div>
                 </div>
               </div>
@@ -457,20 +485,46 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
         </div>
       </div>
 
-      {/* 8-Hero Tactical Formation & Battle Stance Section */}
+      {/* 8-Hero Tactical Formation & Per-Hero Battle Stance Section */}
       <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-5 space-y-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-[#2A303B] pb-4">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 border-b border-[#2A303B] pb-4">
           <div>
             <h3 className="text-base font-bold text-[#F3EFE8]">
-              팔진(8인) 진형 편성 및 진법 운용 · {currentFormation.name} Lv.{formationLevel}
+              팔진(8인) 진형 편성 및 장수별 개별 진법 선택
             </h3>
             <p className="text-xs text-[#9EA4B0] mt-0.5">
-              최대 8명의 장수를 전열(4석)·후열(4석)에 배치하세요. 진법 Lv.{formationLevel} 강화 효과가 전투에 반영됩니다.
+              각 장수마다 학익진·어린진·방원진·언월진 중 원하는 진법을 자유롭게 개별 설정할 수 있습니다.
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {focusedHeroTpl && (
+              <div className="flex items-center gap-2 bg-[#14171D] border border-[#2C333F] rounded-lg px-2.5 py-1 text-xs">
+                <span className="text-[#9EA4B0]">편집 대상:</span>
+                <select
+                  value={resolvedFocusedHeroId}
+                  onChange={(e) => setFocusedHeroId(e.target.value)}
+                  className="bg-transparent text-[#F5E6C8] font-bold focus:outline-none cursor-pointer"
+                >
+                  {recruitedList.map((rh) => (
+                    <option key={rh.id} value={rh.id} className="bg-[#16191E] text-[#EAE6DF]">
+                      {HERO_TEMPLATES[rh.id].name} ({FORMATIONS[rh.formationId ?? formationId].name.replace(/ \(.*\)/, '')})
+                    </option>
+                  ))}
+                </select>
+                <span className="text-[11px] font-mono-num text-[#D4A853]">
+                  Lv.{focusedDocLv}
+                </span>
+              </div>
+            )}
+            <button
+              onClick={() => onChangeFormation(focusedFormationId)}
+              className="px-2.5 py-1.5 rounded-lg bg-[#232933] hover:bg-[#313846] border border-[#343D4D] text-[11px] font-medium text-[#C6CBD4] transition-colors cursor-pointer whitespace-nowrap"
+              title="현재 선택한 진법을 전 장수에게 일괄 적용"
+            >
+              {focusedFormation.name.replace(/ \(.*\)/, '')} 전원 일괄 적용
+            </button>
             <span className="text-xs font-mono-num text-[#D4A853]">
-              배치 인원: {formationSlots.length} / 8명
+              배치: {formationSlots.length}/8
             </span>
             <button
               onClick={onAutoFillFormation}
@@ -482,26 +536,40 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
           </div>
         </div>
 
-        {/* 4 Stance Formations with detailed descriptions & crit rules */}
+        {/* 4 Stance Formations with detailed descriptions & crit rules (applies to focused hero) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {Object.values(FORMATIONS).map((f) => {
-            const active = f.id === formationId;
+            const activeForFocused = f.id === focusedFormationId;
+            const fLv = formationLevels?.[f.id] ?? 1;
+            const usingCount = formationSlots.filter(
+              (s) => (roster[s.heroId]?.formationId ?? formationId) === f.id
+            ).length;
             return (
               <button
                 key={f.id}
-                onClick={() => onChangeFormation(f.id)}
+                onClick={() => {
+                  if (resolvedFocusedHeroId) {
+                    onChangeHeroFormation(resolvedFocusedHeroId, f.id);
+                  } else {
+                    onChangeFormation(f.id);
+                  }
+                }}
                 className={`text-left p-4 rounded-lg border transition-colors flex flex-col justify-between cursor-pointer ${
-                  active
+                  activeForFocused
                     ? 'bg-[#252A34] border-[#D4A853]'
                     : 'bg-[#16191E] border-[#282E39] hover:border-[#3D4657]'
                 }`}
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-bold text-[#F3EFE8]">{f.name}</span>
+                    <span className="text-sm font-bold text-[#F3EFE8]">
+                      {f.name} <span className="text-[11px] font-mono-num text-[#D4A853]">Lv.{fLv}</span>
+                    </span>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-[10px] font-mono-num text-[#9EA4B0]">{f.roleTag}</span>
-                      {active && <Check className="w-4 h-4 text-[#D4A853]" />}
+                      <span className="text-[10px] font-mono-num text-[#9EA4B0]">
+                        출정 {usingCount}명
+                      </span>
+                      {activeForFocused && <Check className="w-4 h-4 text-[#D4A853]" />}
                     </div>
                   </div>
                   <div className="text-[11px] text-[#D4A853] mt-0.5">
@@ -527,7 +595,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
           <div className="space-y-2.5">
             <div className="flex items-center justify-between px-1">
               <span className="text-xs font-bold text-[#4F94D4]">후열 진형 (1열 · x=1 스폰)</span>
-              <span className="text-[11px] text-[#9EA4B0]">{currentFormation.backBonusLabel}</span>
+              <span className="text-[11px] text-[#9EA4B0]">각 장수 카드에서 진법 개별 변경 가능</span>
             </div>
             <div className="space-y-2">
               {[0, 1, 2, 3].map((lane) => {
@@ -535,13 +603,17 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                 const hero = slot ? roster[slot.heroId] : null;
                 const tpl = hero ? HERO_TEMPLATES[hero.id] : null;
                 const cls = hero ? TROOP_CLASSES[getHeroActiveTroopClass(hero, inventory)] : null;
+                const heroFormId: FormationId = hero?.formationId ?? formationId;
                 const isTargeted = targetSlot?.row === 'BACK' && targetSlot.lane === lane;
 
                 return (
                   <div
                     key={`BACK_${lane}`}
-                    onClick={() => setTargetSlot({ row: 'BACK', lane })}
-                    className={`flex items-center justify-between gap-3 p-3 rounded-lg border transition-colors cursor-pointer min-h-[68px] ${
+                    onClick={() => {
+                      setTargetSlot({ row: 'BACK', lane });
+                      if (hero) setFocusedHeroId(hero.id);
+                    }}
+                    className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-lg border transition-colors cursor-pointer min-h-[72px] ${
                       isTargeted
                         ? 'bg-[#1E2733] border-[#4F94D4]'
                         : hero
@@ -566,26 +638,53 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                               <span className="text-[11px] font-mono-num text-[#D4A853]">Lv.{hero.level}</span>
                               <span className="text-[11px] text-[#9EA4B0]">{cls.name}</span>
                             </div>
-                            <div className="text-[11px] text-[#8E96A4] mt-0.5">
+                            <div className="text-[11px] text-[#8E96A4] mt-0.5 truncate">
                               {cls.recommendedRow === 'BACK' ? (
                                 <span className="text-[#4CA97E]">후열 적정</span>
                               ) : (
-                                <span className="text-[#D4A853]">전열 병종 (교차 배치)</span>
+                                <span className="text-[#D4A853]">전열 병종</span>
                               )}{' '}
-                              · {cls.tacticalRole}
+                              · {FORMATIONS[heroFormId].backBonusLabel.replace('후열: ', '')}
                             </div>
                           </div>
                         </div>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onRemoveFromFormation(hero.id);
-                          }}
-                          className="p-1.5 rounded text-[#8E96A4] hover:text-[#E05A47] hover:bg-[#252A33] cursor-pointer"
-                          aria-label={`${tpl.name} 진형 제외`}
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                          <div className="flex items-center gap-0.5 p-0.5 rounded-md bg-[#12151B] border border-[#282E39]">
+                            {formationOrder.map((fid) => {
+                              const isSel = heroFormId === fid;
+                              return (
+                                <button
+                                  key={fid}
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setFocusedHeroId(hero.id);
+                                    onChangeHeroFormation(hero.id, fid);
+                                  }}
+                                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
+                                    isSel
+                                      ? 'bg-[#D4A853] text-[#111317] font-bold'
+                                      : 'text-[#8E96A4] hover:text-[#EAE6DF]'
+                                  }`}
+                                  title={`${tpl.name} 진법: ${FORMATIONS[fid].name}`}
+                                >
+                                  {shortFormName(fid)}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onRemoveFromFormation(hero.id);
+                            }}
+                            className="p-1.5 rounded text-[#8E96A4] hover:text-[#E05A47] hover:bg-[#252A33] cursor-pointer"
+                            aria-label={`${tpl.name} 진형 제외`}
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
                       </>
                     ) : (
                       <div className="text-xs text-[#6E7685] w-full flex items-center justify-between">
@@ -605,7 +704,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
           <div className="space-y-2.5">
             <div className="flex items-center justify-between px-1">
               <span className="text-xs font-bold text-[#E05A47]">전열 진형 (2열 · x=2 선봉)</span>
-              <span className="text-[11px] text-[#9EA4B0]">{currentFormation.frontBonusLabel}</span>
+              <span className="text-[11px] text-[#9EA4B0]">장수별 개별 진형 적용</span>
             </div>
             <div className="space-y-2">
               {[0, 1, 2, 3].map((lane) => {
@@ -613,13 +712,17 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                 const hero = slot ? roster[slot.heroId] : null;
                 const tpl = hero ? HERO_TEMPLATES[hero.id] : null;
                 const cls = hero ? TROOP_CLASSES[getHeroActiveTroopClass(hero, inventory)] : null;
+                const heroFormId: FormationId = hero?.formationId ?? formationId;
                 const isTargeted = targetSlot?.row === 'FRONT' && targetSlot.lane === lane;
 
                 return (
                   <div
                     key={`FRONT_${lane}`}
-                    onClick={() => setTargetSlot({ row: 'FRONT', lane })}
-                    className={`flex items-center justify-between gap-3 p-3 rounded-lg border transition-colors cursor-pointer min-h-[68px] ${
+                    onClick={() => {
+                      setTargetSlot({ row: 'FRONT', lane });
+                      if (hero) setFocusedHeroId(hero.id);
+                    }}
+                    className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-lg border transition-colors cursor-pointer min-h-[72px] ${
                       isTargeted
                         ? 'bg-[#2C2020] border-[#E05A47]'
                         : hero
@@ -644,26 +747,53 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                               <span className="text-[11px] font-mono-num text-[#D4A853]">Lv.{hero.level}</span>
                               <span className="text-[11px] text-[#9EA4B0]">{cls.name}</span>
                             </div>
-                            <div className="text-[11px] text-[#8E96A4] mt-0.5">
+                            <div className="text-[11px] text-[#8E96A4] mt-0.5 truncate">
                               {cls.recommendedRow === 'FRONT' ? (
                                 <span className="text-[#4CA97E]">전열 적정</span>
                               ) : (
-                                <span className="text-[#D4A853]">후열 병종 (전진 배치)</span>
+                                <span className="text-[#D4A853]">후열 병종</span>
                               )}{' '}
-                              · {cls.tacticalRole}
+                              · {FORMATIONS[heroFormId].frontBonusLabel.replace('전열: ', '')}
                             </div>
                           </div>
                         </div>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onRemoveFromFormation(hero.id);
-                          }}
-                          className="p-1.5 rounded text-[#8E96A4] hover:text-[#E05A47] hover:bg-[#252A33] cursor-pointer"
-                          aria-label={`${tpl.name} 진형 제외`}
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                          <div className="flex items-center gap-0.5 p-0.5 rounded-md bg-[#12151B] border border-[#282E39]">
+                            {formationOrder.map((fid) => {
+                              const isSel = heroFormId === fid;
+                              return (
+                                <button
+                                  key={fid}
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setFocusedHeroId(hero.id);
+                                    onChangeHeroFormation(hero.id, fid);
+                                  }}
+                                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
+                                    isSel
+                                      ? 'bg-[#D4A853] text-[#111317] font-bold'
+                                      : 'text-[#8E96A4] hover:text-[#EAE6DF]'
+                                  }`}
+                                  title={`${tpl.name} 진법: ${FORMATIONS[fid].name}`}
+                                >
+                                  {shortFormName(fid)}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onRemoveFromFormation(hero.id);
+                            }}
+                            className="p-1.5 rounded text-[#8E96A4] hover:text-[#E05A47] hover:bg-[#252A33] cursor-pointer"
+                            aria-label={`${tpl.name} 진형 제외`}
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
                       </>
                     ) : (
                       <div className="text-xs text-[#6E7685] w-full flex items-center justify-between">
@@ -700,61 +830,102 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
               const cls = TROOP_CLASSES[getHeroActiveTroopClass(hero, inventory)];
               const elem = ELEMENT_INFO[tpl.element];
               const assignedSlot = formationSlots.find((s) => s.heroId === hero.id);
+              const heroFormId: FormationId = hero.formationId ?? formationId;
+              const heroDocLv = formationLevels?.[heroFormId] ?? formationLevel;
               const { derived } = calculateHeroCoreAndDerived(hero, inventory, buildings, {
-                formationId,
-                formationLevel,
+                formationId: heroFormId,
+                formationLevel: heroDocLv,
                 row: assignedSlot?.row ?? cls.recommendedRow,
                 collectionBonuses: colEval.bonuses,
               });
 
               return (
-                <button
+                <div
                   key={hero.id}
-                  onClick={() => handleHeroPoolClick(hero.id)}
-                  className={`text-left p-3.5 rounded-lg border transition-colors cursor-pointer ${
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    setFocusedHeroId(hero.id);
+                    handleHeroPoolClick(hero.id);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setFocusedHeroId(hero.id);
+                      handleHeroPoolClick(hero.id);
+                    }
+                  }}
+                  className={`text-left p-3.5 rounded-lg border transition-colors cursor-pointer flex flex-col justify-between gap-2 ${
                     assignedSlot
                       ? 'bg-[#232933] border-[#D4A853]'
                       : 'bg-[#16191E] border-[#282E39] hover:border-[#3D4657]'
                   }`}
                 >
-                  <div className="flex items-center gap-3">
-                    <HeroPortrait
-                      src={tpl.portraitUrl}
-                      name={tpl.name}
-                      element={tpl.element}
-                      promotionTier={hero.promotionTier ?? 0}
-                      awakened={Boolean(hero.legendAwakened)}
-                      size="sm"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-sm font-bold text-[#F3EFE8] truncate">{tpl.name}</span>
-                        {assignedSlot ? (
-                          <span className="text-[11px] font-mono-num text-[#D4A853] shrink-0">
-                            {assignedSlot.row === 'FRONT' ? '전열' : '후열'} {assignedSlot.lane + 1}
-                          </span>
-                        ) : (
-                          <span className="text-xs font-mono-num text-[#8E96A4]">대기</span>
-                        )}
-                      </div>
-                      <div className="text-xs text-[#9EA4B0] mt-0.5 flex items-center gap-1 truncate">
-                        <span>Lv.{hero.level}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{cls.name}</span>
-                        <span aria-hidden="true">·</span>
-                        <span style={{ color: elem.color }}>{elem.hanja}</span>
+                  <div>
+                    <div className="flex items-center gap-3">
+                      <HeroPortrait
+                        src={tpl.portraitUrl}
+                        name={tpl.name}
+                        element={tpl.element}
+                        promotionTier={hero.promotionTier ?? 0}
+                        awakened={Boolean(hero.legendAwakened)}
+                        size="sm"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-sm font-bold text-[#F3EFE8] truncate">{tpl.name}</span>
+                          {assignedSlot ? (
+                            <span className="text-[11px] font-mono-num text-[#D4A853] shrink-0">
+                              {assignedSlot.row === 'FRONT' ? '전열' : '후열'} {assignedSlot.lane + 1}
+                            </span>
+                          ) : (
+                            <span className="text-xs font-mono-num text-[#8E96A4]">대기</span>
+                          )}
+                        </div>
+                        <div className="text-xs text-[#9EA4B0] mt-0.5 flex items-center gap-1 truncate">
+                          <span>Lv.{hero.level}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{cls.name}</span>
+                          <span aria-hidden="true">·</span>
+                          <span style={{ color: elem.color }}>{elem.hanja}</span>
+                        </div>
                       </div>
                     </div>
+                    <div className="mt-2 text-[11px] text-[#4CA97E] truncate">
+                      치명 {derived.critRate}%/{derived.critCap}% · {FORMATIONS[heroFormId].name.replace(/ \(.*\)/, '')}
+                    </div>
+                    <div className="mt-1.5 pt-1.5 border-t border-[#262C36] grid grid-cols-3 gap-1 text-[11px] font-mono-num text-[#9EA4B0]">
+                      <div>병력 {derived.maxHp}</div>
+                      <div>공/책 {Math.max(derived.atk, derived.mag)}</div>
+                      <div>방어 {derived.def}</div>
+                    </div>
                   </div>
-                  <div className="mt-2.5 text-[11px] text-[#4CA97E] truncate">
-                    치명타 {derived.critRate}% (상한 {derived.critCap}%)
+
+                  {/* Per-hero individual formation selector */}
+                  <div className="grid grid-cols-4 gap-1 pt-1.5 border-t border-[#262C36]">
+                    {formationOrder.map((fid) => {
+                      const isSel = heroFormId === fid;
+                      return (
+                        <button
+                          key={fid}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setFocusedHeroId(hero.id);
+                            onChangeHeroFormation(hero.id, fid);
+                          }}
+                          className={`py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
+                            isSel
+                              ? 'bg-[#D4A853] text-[#111317] font-bold'
+                              : 'bg-[#12151B] border border-[#282E39] text-[#9EA4B0] hover:text-[#EAE6DF]'
+                          }`}
+                        >
+                          {shortFormName(fid)}
+                        </button>
+                      );
+                    })}
                   </div>
-                  <div className="mt-2 pt-2 border-t border-[#262C36] grid grid-cols-3 gap-1 text-[11px] font-mono-num text-[#9EA4B0]">
-                    <div>병력 {derived.maxHp}</div>
-                    <div>공/책 {Math.max(derived.atk, derived.mag)}</div>
-                    <div>방어 {derived.def}</div>
-                  </div>
-                </button>
+                </div>
               );
             })}
           </div>

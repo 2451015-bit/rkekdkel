@@ -308,6 +308,7 @@ export interface HeroInstance {
   awakenedTraitUnlocked: boolean;
   battlesWon: number;
   kills: number;
+  formationId?: FormationId;
 }
 
 export type BondCategory = 'OATH' | 'TRUST' | 'MENTOR' | 'RIVAL' | 'COMRADE';
@@ -413,6 +414,7 @@ export interface BattleUnit {
   portraitUrl: string;
   team: 'ALLY' | 'ENEMY';
   row: 'FRONT' | 'BACK';
+  formationId?: FormationId;
   isBoss?: boolean;
   level: number;
   promotionTier?: HeroPromotionTier;

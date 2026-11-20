@@ -63,6 +63,11 @@ const CODEX_SQUAD_SYNERGIES = [
     members: ['lubu', 'diaochan', 'wangyun'],
     effect: '여포·초선과 왕윤/동탁 동시 출정 — 전 아군 공격 +8% · 치명 +5% · 기력 +8',
   },
+  {
+    name: '유주 백마의종단',
+    members: ['gongsunzan', 'zhaoyun'],
+    effect: '공손찬·조운 동시 출정 — 전 아군 물리공격 +7% · 치명타 +7% · 개전 기력 +6',
+  },
 ];
 
 export const InteractionView: React.FC<InteractionViewProps> = ({
