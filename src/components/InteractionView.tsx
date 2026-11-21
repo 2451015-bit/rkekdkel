@@ -3,6 +3,7 @@ import { Swords, BookOpen, Wine, Handshake, Sparkles, Library, UserPlus, Message
 import {
   COMBO_SKILLS,
   ELEMENT_INFO,
+  HERO_PRIMARY_RIVAL,
   HERO_TEMPLATES,
   HISTORICAL_BONDS,
   SKILLS,
@@ -483,7 +484,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                       <p className="text-[#AEB5C0] leading-relaxed">{bond.bonusLabel}</p>
                       {bond.isHistoricalRival && (
                         <p className="text-[#E05A47]">
-                          숙적 관계: 동시 출정 시 경쟁심으로 공격력이 상승하며, 적군으로 조우 시 격돌 버프가 발생합니다.
+                          숙적 상시 시너지: 둘 다 보유만 해도 전장에 미출정 시에도 능력치(핵심 +2~4 · 공/책 +8% · 방 +5% · 치명 +4%)가 상시 상승하며, 동시 출정 시 추가 경쟁 보너스가 붙습니다.
                         </p>
                       )}
                     </div>
@@ -651,6 +652,45 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                       })}
                     </div>
                     <p className="text-xs text-[#D4A853]">{syn.effect}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Designated Primary Rivals (Off-field Permanent Synergy) Directory */}
+          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#2A303B] pb-3">
+              <div>
+                <h2 className="text-lg font-bold text-[#F3EFE8]">무장별 숙적 상시 시너지 (미출정 자동 발동)</h2>
+                <p className="text-xs text-[#9EA4B0] mt-0.5">
+                  각 무장에게 지정된 숙적을 막사에 보유하기만 하면, 숙적이 전장에 출정하지 않아도 핵심 스탯(+2~4)과 전투력(공/책 +8% · 방 +5% · 치명 +4%)이 상시 상승합니다.
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {Object.values(HERO_TEMPLATES).map((h) => {
+                const pr = HERO_PRIMARY_RIVAL[h.id];
+                const rivalTpl = pr ? HERO_TEMPLATES[pr.rivalId] : undefined;
+                if (!pr || !rivalTpl) return null;
+                const active = Boolean(roster[h.id] && roster[rivalTpl.id]);
+                return (
+                  <div
+                    key={h.id}
+                    className={`p-3.5 rounded-lg border space-y-1.5 ${
+                      active ? 'bg-[#211818] border-[#E05A47]/70' : 'bg-[#16191E] border-[#282E39]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-bold text-[#F3EFE8]">
+                        {h.name} ↔ {rivalTpl.name}
+                      </span>
+                      <span className={`font-semibold ${active ? 'text-[#4CA97E]' : 'text-[#8E96A4]'}`}>
+                        {active ? '미출정 상시 발동 중' : roster[h.id] ? `${rivalTpl.name} 미보유` : '미등용'}
+                      </span>
+                    </div>
+                    <div className="text-[11px] font-semibold text-[#D4A853]">{pr.title}</div>
+                    <p className="text-[11px] text-[#9EA4B0] leading-snug">{pr.offFieldFlavor}</p>
                   </div>
                 );
               })}

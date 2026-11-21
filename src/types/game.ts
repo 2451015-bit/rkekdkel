@@ -77,15 +77,25 @@ export interface DerivedStats {
   attackRange: number;
 }
 
-export type FormationId = 'CRANE' | 'FISH' | 'SQUARE' | 'CRESCENT';
+export type FormationId =
+  | 'CRANE'
+  | 'FISH'
+  | 'SQUARE'
+  | 'CRESCENT'
+  | 'ARROW'
+  | 'SNAKE'
+  | 'ANHANG'
+  | 'PURSUIT';
 
 export interface FormationDef {
   id: FormationId;
   name: string;
   subtitle: string;
-  roleTag: '공격형' | '돌파형' | '방어형' | '기습형';
+  roleTag: '공격형' | '돌파형' | '방어형' | '기습형' | '돌격형' | '기동형' | '견제형' | '추격형';
   beats?: FormationId;
   weakTo?: FormationId;
+  beatsList: FormationId[];
+  weakToList: FormationId[];
   description: string;
   detailedDescription: string;
   frontBonusLabel: string;

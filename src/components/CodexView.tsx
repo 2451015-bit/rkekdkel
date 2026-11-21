@@ -166,27 +166,37 @@ export const CodexView: React.FC<CodexViewProps> = ({ roster = {}, inventory = [
 
           <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-6 space-y-4">
             <div>
-              <h2 className="text-lg font-bold text-[#F3EFE8]">장수 육성 · 병종 아이템화 · 스킬 등급제 · 하루 보내기</h2>
+              <h2 className="text-lg font-bold text-[#F3EFE8]">장수 육성 · 숙적 상시 시너지 · 병종 인장 · 스킬 등급제</h2>
               <p className="text-xs text-[#9EA4B0] mt-1 leading-relaxed">
-                모든 아군 영웅은 영입 시 <strong className="text-[#EAE6DF]">무조건 C등급</strong>부터 출발하여{' '}
+                모든 아군 영웅은 <strong className="text-[#EAE6DF]">무조건 C등급</strong>부터 출발하여{' '}
                 <strong className="text-[#D4A853]">C → B → A → S → S★ → S★★</strong>까지 직접 승급시키며,
-                모든 병종·변종 6종은 <strong className="text-[#4CA97E]">장비 슬롯(병종·변종 인장)</strong>에 장착하고 +9강(Lv.10 만랩)까지 제련합니다.
-                전술·필살 스킬은 <strong className="text-[#F5B041]">C → B → A → S → SS 등급제</strong>로 승급하며, 전투 1회 완료 시마다 <strong className="text-[#4CA97E]">「하루 보내기」</strong>로 보급·인장·전원 EXP를 획득할 수 있습니다.
+                모든 영웅에는 전장에 출정하지 않아도 <strong className="text-[#E05A47]">진영에 보유하기만 하면 상시 발동하는 숙적 1인 시너지</strong>(핵심 스탯 +2~4 · 공/책 +8% · 방 +5% · 치명 +4%)가 부여됩니다.
               </p>
             </div>
             <div>
-              <h2 className="text-lg font-bold text-[#F3EFE8]">팔진 4대 진법 및 전·후열 효과</h2>
+              <h2 className="text-lg font-bold text-[#F3EFE8]">팔진 8대 진법 및 상호 상성 체계 (우위 +24%·치명 +8%·방어관통 10% / 불리 -20%·치명 -5%)</h2>
+              <p className="text-xs text-[#9EA4B0] mt-0.5">
+                각 장수별로 8대 진법을 자유롭게 선택할 수 있으며, 모든 진법은 각각 3종 진법에 우위, 3종 진법에 열세를 갖는 대칭 상성망을 이룹니다.
+              </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
               {Object.values(FORMATIONS).map((f) => (
                 <div key={f.id} className="p-4 rounded-lg bg-[#16191E] border border-[#282E39] space-y-2">
-                  <div className="text-sm font-bold text-[#F3EFE8]">{f.name}</div>
-                  <div className="text-xs text-[#D4A853]">{f.subtitle}</div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-[#F3EFE8]">{f.name}</span>
+                    <span className="text-[11px] font-semibold text-[#D4A853]">{f.roleTag}</span>
+                  </div>
+                  <div className="text-xs text-[#C8B89A]">{f.subtitle}</div>
                   <p className="text-xs text-[#9EA4B0] leading-relaxed">{f.detailedDescription}</p>
                   <div className="pt-2 border-t border-[#262C36] space-y-1 text-[11px]">
                     <div className="text-[#4CA97E]">{f.frontBonusLabel}</div>
                     <div className="text-[#4F94D4]">{f.backBonusLabel}</div>
-                    <div className="text-[#D4A853]">{f.critRuleNote}</div>
+                    <div className="text-[#7BE38D]">
+                      유리: {f.beatsList.map((id) => FORMATIONS[id].name).join(' · ')}
+                    </div>
+                    <div className="text-[#E05A47]">
+                      불리: {f.weakToList.map((id) => FORMATIONS[id].name).join(' · ')}
+                    </div>
                   </div>
                 </div>
               ))}

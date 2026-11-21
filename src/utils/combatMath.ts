@@ -4,7 +4,9 @@ import {
   ELEMENT_INFO,
   ENEMY_TEMPLATES,
   FORMATIONS,
+  HERO_PRIMARY_RIVAL,
   HERO_TEMPLATES,
+  HISTORICAL_BONDS,
   ITEM_TEMPLATES,
   MILITARY_BOOKS,
   SPECIAL_TROOPS,
@@ -318,20 +320,37 @@ export function getFormationMatchup(
   defenderForm?: FormationId
 ): {
   mult: number;
+  critMod: number;
+  pierceFactor: number;
   relation: 'ADVANTAGE' | 'DISADVANTAGE' | 'NEUTRAL';
   label: string;
 } {
   if (!attackerForm || !defenderForm || attackerForm === defenderForm) {
-    return { mult: 1.0, relation: 'NEUTRAL', label: '대등' };
+    return { mult: 1.0, critMod: 0, pierceFactor: 1.0, relation: 'NEUTRAL', label: '대등' };
   }
   const atkDef = FORMATIONS[attackerForm];
-  if (atkDef?.beats === defenderForm) {
-    return { mult: 1.14, relation: 'ADVANTAGE', label: '진형 우위(+14%)' };
+  const beats = atkDef?.beatsList ?? (atkDef?.beats ? [atkDef.beats] : []);
+  const weakTo = atkDef?.weakToList ?? (atkDef?.weakTo ? [atkDef.weakTo] : []);
+
+  if (beats.includes(defenderForm)) {
+    return {
+      mult: 1.24,
+      critMod: 8,
+      pierceFactor: 0.9,
+      relation: 'ADVANTAGE',
+      label: '진형 우위(+24%·치명+8%)',
+    };
   }
-  if (atkDef?.weakTo === defenderForm) {
-    return { mult: 0.86, relation: 'DISADVANTAGE', label: '진형 불리(-14%)' };
+  if (weakTo.includes(defenderForm)) {
+    return {
+      mult: 0.8,
+      critMod: -5,
+      pierceFactor: 1.0,
+      relation: 'DISADVANTAGE',
+      label: '진형 불리(-20%·치명-5%)',
+    };
   }
-  return { mult: 1.0, relation: 'NEUTRAL', label: '대등' };
+  return { mult: 1.0, critMod: 0, pierceFactor: 1.0, relation: 'NEUTRAL', label: '대등' };
 }
 
 export interface CollectionProgress {
@@ -561,11 +580,166 @@ export function getFormationRowBonus(
         base.skillMult = 1.12 * docScale;
       }
       break;
+    case 'ARROW':
+      if (row === 'FRONT') {
+        base.atkMult = 1.18 * docScale;
+        base.defMult = 0.94;
+      } else {
+        base.skillMult = 1.1 * docScale;
+      }
+      break;
+    case 'SNAKE':
+      if (row === 'FRONT') {
+        base.moveBonus = 1;
+        base.defMult = 1.1 * docScale;
+      } else {
+        base.magMult = 1.12 * docScale;
+      }
+      break;
+    case 'ANHANG':
+      if (row === 'FRONT') {
+        base.defMult = 1.1 * docScale;
+        base.atkMult = 1.08 * docScale;
+      } else {
+        base.atkMult = 1.16 * docScale;
+        base.magMult = 1.16 * docScale;
+        base.spPerTurn = 4 + (docLv - 1);
+      }
+      break;
+    case 'PURSUIT':
+      if (row === 'FRONT') {
+        base.moveBonus = 1;
+        base.atkMult = 1.12 * docScale;
+      } else {
+        base.skillMult = 1.12 * docScale;
+      }
+      break;
     default:
       break;
   }
 
   return base;
+}
+
+export interface RivalLinkInfo {
+  rivalId: string;
+  rivalName: string;
+  title: string;
+  offFieldFlavor: string;
+  isPrimary: boolean;
+  ownedInRoster: boolean;
+  deployedInBattle: boolean;
+  rivalLevel: number;
+  rivalTier: HeroPromotionTier;
+  bonusCore: number;
+  atkPct: number;
+  magPct: number;
+  defPct: number;
+  critBonus: number;
+}
+
+export interface HeroRivalSynergyResult {
+  primaryRival: RivalLinkInfo | null;
+  allRivals: RivalLinkInfo[];
+  activeOwnedCount: number;
+  offFieldActiveCount: number;
+  coreBonus: number;
+  atkPct: number;
+  magPct: number;
+  defPct: number;
+  critBonus: number;
+}
+
+export function getHeroRivalSynergies(
+  heroId: string,
+  roster?: Record<string, HeroInstance>,
+  bonds?: Record<string, BondState>,
+  deployedIds?: string[]
+): HeroRivalSynergyResult {
+  const primaryMeta = HERO_PRIMARY_RIVAL[heroId];
+  const candidateIds: string[] = [];
+  if (primaryMeta?.rivalId && HERO_TEMPLATES[primaryMeta.rivalId]) {
+    candidateIds.push(primaryMeta.rivalId);
+  }
+  for (const [pairKey, meta] of Object.entries(HISTORICAL_BONDS)) {
+    if (!meta.isRival) continue;
+    const [a, b] = pairKey.split('::');
+    if (a === heroId && b && HERO_TEMPLATES[b] && !candidateIds.includes(b)) {
+      candidateIds.push(b);
+    } else if (b === heroId && a && HERO_TEMPLATES[a] && !candidateIds.includes(a)) {
+      candidateIds.push(a);
+    }
+  }
+
+  let extraOwnedIdx = 0;
+  const allRivals: RivalLinkInfo[] = candidateIds.map((rivalId) => {
+    const isPrimary = primaryMeta?.rivalId === rivalId;
+    const rTpl = HERO_TEMPLATES[rivalId];
+    const rInst = roster?.[rivalId];
+    const ownedInRoster = Boolean(rInst);
+    const deployedInBattle = Boolean(ownedInRoster && deployedIds?.includes(rivalId));
+    const pairKey = makePairKey(heroId, rivalId);
+    const bondTitle = HISTORICAL_BONDS[pairKey]?.title ?? primaryMeta?.title ?? '숙적';
+    const bondLv = bonds?.[pairKey]?.level ?? 1;
+
+    let bonusCore = 0;
+    let atkPct = 0;
+    let magPct = 0;
+    let defPct = 0;
+    let critBonus = 0;
+
+    if (ownedInRoster && rInst) {
+      const tierBonus = (rInst.promotionTier ?? 0) >= 2 ? 1 : 0;
+      const coDeployAtk = deployedInBattle ? 4 : 0;
+      if (isPrimary) {
+        bonusCore = 2 + tierBonus + (bondLv >= 3 ? 1 : 0);
+        atkPct = 8 + coDeployAtk;
+        magPct = 8 + coDeployAtk;
+        defPct = 5;
+        critBonus = 4;
+      } else if (extraOwnedIdx < 2) {
+        extraOwnedIdx += 1;
+        bonusCore = 1;
+        atkPct = 3 + (deployedInBattle ? 2 : 0);
+        magPct = 3 + (deployedInBattle ? 2 : 0);
+        defPct = 2;
+        critBonus = 2;
+      }
+    }
+
+    return {
+      rivalId,
+      rivalName: rTpl?.name ?? rivalId,
+      title: bondTitle,
+      offFieldFlavor:
+        isPrimary && primaryMeta
+          ? primaryMeta.offFieldFlavor
+          : `${rTpl?.name ?? rivalId}과의 경쟁심이 전장 밖에서도 실력을 끌어올립니다.`,
+      isPrimary,
+      ownedInRoster,
+      deployedInBattle,
+      rivalLevel: rInst?.level ?? 0,
+      rivalTier: rInst?.promotionTier ?? 0,
+      bonusCore,
+      atkPct,
+      magPct,
+      defPct,
+      critBonus,
+    };
+  });
+
+  const ownedRivals = allRivals.filter((r) => r.ownedInRoster);
+  return {
+    primaryRival: allRivals.find((r) => r.isPrimary) ?? allRivals[0] ?? null,
+    allRivals,
+    activeOwnedCount: ownedRivals.length,
+    offFieldActiveCount: ownedRivals.filter((r) => !r.deployedInBattle).length,
+    coreBonus: ownedRivals.reduce((s, r) => s + r.bonusCore, 0),
+    atkPct: ownedRivals.reduce((s, r) => s + r.atkPct, 0),
+    magPct: ownedRivals.reduce((s, r) => s + r.magPct, 0),
+    defPct: ownedRivals.reduce((s, r) => s + r.defPct, 0),
+    critBonus: ownedRivals.reduce((s, r) => s + r.critBonus, 0),
+  };
 }
 
 export interface SquadSynergyBonus {
@@ -855,12 +1029,21 @@ export function calculateHeroCoreAndDerived(
     squadMagPct?: number;
     squadDefPct?: number;
     squadHpPct?: number;
+    roster?: Record<string, HeroInstance>;
+    bonds?: Record<string, BondState>;
+    deployedIds?: string[];
   }
-): { core: CoreStats; derived: DerivedStats; castleBuffs: GlobalCastleBuffs } {
+): {
+  core: CoreStats;
+  derived: DerivedStats;
+  castleBuffs: GlobalCastleBuffs;
+  rivalSynergy: HeroRivalSynergyResult;
+} {
   const tpl = HERO_TEMPLATES[hero.id];
   const activeTroopClass = getHeroActiveTroopClass(hero, inventory);
   const cls = TROOP_CLASSES[activeTroopClass];
   const castleBuffs = getCastleGlobalBuffs(buildings);
+  const rivalSynergy = getHeroRivalSynergies(hero.id, options?.roster, options?.bonds, options?.deployedIds);
 
   const promotionTier = hero.promotionTier ?? 0;
   const promoMult = getPromotionStatMult(promotionTier);
@@ -885,28 +1068,32 @@ export function calculateHeroCoreAndDerived(
       ((tpl.baseStats.str + (hero.level - 1) * tpl.growthPerLevel.str) * promoMult +
         hero.allocatedStats.str +
         (cls.statBonuses.str ?? 0) +
-        castleBuffs.str) *
+        castleBuffs.str +
+        rivalSynergy.coreBonus) *
         awakenedMult
     ),
     int: Math.round(
       ((tpl.baseStats.int + (hero.level - 1) * tpl.growthPerLevel.int) * promoMult +
         hero.allocatedStats.int +
         (cls.statBonuses.int ?? 0) +
-        castleBuffs.int) *
+        castleBuffs.int +
+        rivalSynergy.coreBonus) *
         awakenedMult
     ),
     ldr: Math.round(
       ((tpl.baseStats.ldr + (hero.level - 1) * tpl.growthPerLevel.ldr) * promoMult +
         hero.allocatedStats.ldr +
         (cls.statBonuses.ldr ?? 0) +
-        castleBuffs.ldr) *
+        castleBuffs.ldr +
+        rivalSynergy.coreBonus) *
         awakenedMult
     ),
     agi: Math.round(
       ((tpl.baseStats.agi + (hero.level - 1) * tpl.growthPerLevel.agi) * promoMult +
         hero.allocatedStats.agi +
         (cls.statBonuses.agi ?? 0) +
-        castleBuffs.agi) *
+        castleBuffs.agi +
+        rivalSynergy.coreBonus) *
         awakenedMult
     ),
   };
@@ -921,6 +1108,7 @@ export function calculateHeroCoreAndDerived(
     promoCrit +
     spTroopTotals.critBonus +
     bookTotals.critBonus +
+    rivalSynergy.critBonus +
     (hero.legendAwakened ? 4 : 0);
   let bonusMove = 0;
 
@@ -962,6 +1150,7 @@ export function calculateHeroCoreAndDerived(
         elemBonusPct +
         spTroopTotals.atkPct +
         bookTotals.atkPct +
+        rivalSynergy.atkPct +
         (colBonuses?.atkPct ?? 0) +
         (options?.squadAtkPct ?? 0)) /
         100) *
@@ -974,6 +1163,7 @@ export function calculateHeroCoreAndDerived(
         elemBonusPct +
         spTroopTotals.magPct +
         bookTotals.magPct +
+        rivalSynergy.magPct +
         (colBonuses?.magPct ?? 0) +
         (options?.squadMagPct ?? 0)) /
         100) *
@@ -986,6 +1176,7 @@ export function calculateHeroCoreAndDerived(
         elemBonusPct +
         spTroopTotals.defPct +
         bookTotals.defPct +
+        rivalSynergy.defPct +
         (colBonuses?.defPct ?? 0) +
         (options?.squadDefPct ?? 0)) /
         100) *
@@ -1030,7 +1221,7 @@ export function calculateHeroCoreAndDerived(
     attackRange: cls.attackRange,
   };
 
-  return { core, derived, castleBuffs };
+  return { core, derived, castleBuffs, rivalSynergy };
 }
 
 export function calculateEnemyDerived(
@@ -1395,13 +1586,14 @@ export function previewAttackDamage(params: {
   if (defender.statuses.some((s) => s.type === 'ROUT')) defReduction *= 0.6; // 궤주: 방어력 -40%
   if (defender.isGuarding) defReduction *= 1.35;
 
-  // 연환 신노수 / 서량 철기 방어 관통
+  // 연환 신노수 / 서량 철기 / 진법 상성 방어 관통
   if (attacker.troopClass === 'shin_guno') {
     defReduction *= 0.78;
   }
   if (attacker.specialTroopId === 'sp_xiliang_iron') {
     defReduction *= 0.85;
   }
+  defReduction *= formMatchup.pierceFactor;
 
   let raw = Math.max(12, basePower * skillScale * atkBonusMult - defReduction * (isMagic ? 0.42 : 0.62));
   raw *= troopCheck.mult * elemMult * formMatchup.mult;
@@ -1438,10 +1630,14 @@ export function previewAttackDamage(params: {
   const assistNames = assists.map((a) => a.ally.name);
 
   const liveCrit = getUnitLiveCritProfile(attacker, resolvedAtkForm ?? formationId, skill);
+  const adjustedCritRate =
+    liveCrit.critRate === 80 || liveCrit.critRate === 0
+      ? liveCrit.critRate
+      : Math.max(0, Math.min(liveCrit.critCap, liveCrit.critRate + formMatchup.critMod));
 
   return {
     estimatedDamage: Math.max(10, Math.round(raw)),
-    estimatedCritRate: liveCrit.critRate,
+    estimatedCritRate: adjustedCritRate,
     critCap: liveCrit.critCap,
     critRuleName: liveCrit.critRuleName,
     troopRelation: troopCheck.relation,

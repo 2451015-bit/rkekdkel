@@ -177,7 +177,16 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
     { adv: 0, neu: 0, dis: 0 }
   );
   const formationMatchup = getFormationMatchup(focusedFormationId, enemyFormationId);
-  const formationOrder: FormationId[] = ['CRANE', 'FISH', 'SQUARE', 'CRESCENT'];
+  const formationOrder: FormationId[] = [
+    'CRANE',
+    'FISH',
+    'SQUARE',
+    'ARROW',
+    'SNAKE',
+    'ANHANG',
+    'PURSUIT',
+    'CRESCENT',
+  ];
   const shortFormName = (fid: FormationId) => FORMATIONS[fid].name.replace(/ \(.*\)/, '').replace('진', '');
 
   const handleHeroPoolClick = (heroId: string) => {
@@ -478,6 +487,28 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                       <span>{b.bonusLabel}</span>
                     </div>
                   ))}
+                  {(() => {
+                    const activeRivalCount = formationSlots.filter((s) => {
+                      const res = calculateHeroCoreAndDerived(roster[s.heroId], inventory, buildings, {
+                        roster,
+                        bonds,
+                        deployedIds: formationSlots.map((x) => x.heroId),
+                      });
+                      return res.rivalSynergy.activeOwnedCount > 0;
+                    }).length;
+                    if (activeRivalCount <= 0) return null;
+                    return (
+                      <div className="text-[#EAE6DF]">
+                        <span className="text-[#E05A47] font-semibold">
+                          숙적 상시 시너지 (미출정 포함)
+                        </span>
+                        <span className="text-[#8E96A4] mx-1.5">·</span>
+                        <span className="text-[#C6CBD4]">
+                          출정 {activeRivalCount}명의 장수가 영입된 숙적의 자극으로 공·책 +8%+ / 방 +5% / 치명 +4%+ 상시 적용 중
+                        </span>
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
             </div>
@@ -490,10 +521,10 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 border-b border-[#2A303B] pb-4">
           <div>
             <h3 className="text-base font-bold text-[#F3EFE8]">
-              팔진(8인) 진형 편성 및 장수별 개별 진법 선택
+              팔진(8인) 진형 편성 및 장수별 8대 진법 선택
             </h3>
             <p className="text-xs text-[#9EA4B0] mt-0.5">
-              각 장수마다 학익진·어린진·방원진·언월진 중 원하는 진법을 자유롭게 개별 설정할 수 있습니다.
+              각 장수마다 8종 진법 중 자유롭게 선택하며, 적 진형({enemyFormation.name})과 상성 우위 시 피해 +24% · 치명 +8%가 적용됩니다.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
@@ -536,14 +567,16 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
           </div>
         </div>
 
-        {/* 4 Stance Formations with detailed descriptions & crit rules (applies to focused hero) */}
+        {/* 8 Stance Formations with detailed descriptions & live enemy matchup (applies to focused hero) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {Object.values(FORMATIONS).map((f) => {
+          {formationOrder.map((fid) => {
+            const f = FORMATIONS[fid];
             const activeForFocused = f.id === focusedFormationId;
             const fLv = formationLevels?.[f.id] ?? 1;
             const usingCount = formationSlots.filter(
               (s) => (roster[s.heroId]?.formationId ?? formationId) === f.id
             ).length;
+            const vsEnemy = getFormationMatchup(f.id, enemyFormationId);
             return (
               <button
                 key={f.id}
@@ -554,7 +587,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                     onChangeFormation(f.id);
                   }
                 }}
-                className={`text-left p-4 rounded-lg border transition-colors flex flex-col justify-between cursor-pointer ${
+                className={`text-left p-3.5 rounded-lg border transition-colors flex flex-col justify-between cursor-pointer ${
                   activeForFocused
                     ? 'bg-[#252A34] border-[#D4A853]'
                     : 'bg-[#16191E] border-[#282E39] hover:border-[#3D4657]'
@@ -566,20 +599,31 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                       {f.name} <span className="text-[11px] font-mono-num text-[#D4A853]">Lv.{fLv}</span>
                     </span>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-[10px] font-mono-num text-[#9EA4B0]">
-                        출정 {usingCount}명
+                      <span
+                        className={`text-[10px] font-bold ${
+                          vsEnemy.relation === 'ADVANTAGE'
+                            ? 'text-[#4CA97E]'
+                            : vsEnemy.relation === 'DISADVANTAGE'
+                            ? 'text-[#E05A47]'
+                            : 'text-[#8E96A4]'
+                        }`}
+                      >
+                        {vsEnemy.relation === 'ADVANTAGE'
+                          ? '상성 우위'
+                          : vsEnemy.relation === 'DISADVANTAGE'
+                          ? '상성 불리'
+                          : '대등'}
                       </span>
                       {activeForFocused && <Check className="w-4 h-4 text-[#D4A853]" />}
                     </div>
                   </div>
                   <div className="text-[11px] text-[#D4A853] mt-0.5">
-                    {f.subtitle}
-                    {f.beats ? ` · ${FORMATIONS[f.beats].name} 상성 우위` : ' · 상성 중립'}
+                    {f.subtitle} · 출정 {usingCount}명
                   </div>
-                  <p className="text-[11px] text-[#9EA4B0] mt-2 leading-relaxed">{f.detailedDescription}</p>
+                  <p className="text-[11px] text-[#9EA4B0] mt-1.5 leading-relaxed">{f.description}</p>
                 </div>
 
-                <div className="mt-3 pt-2.5 border-t border-[#262C36] space-y-1">
+                <div className="mt-2.5 pt-2 border-t border-[#262C36] space-y-0.5">
                   <div className="text-[11px] text-[#4CA97E]">{f.frontBonusLabel}</div>
                   <div className="text-[11px] text-[#4F94D4]">{f.backBonusLabel}</div>
                   <div className="text-[10px] text-[#D4A853] pt-0.5">{f.critRuleNote}</div>
@@ -649,30 +693,27 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                           </div>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
-                          <div className="flex items-center gap-0.5 p-0.5 rounded-md bg-[#12151B] border border-[#282E39]">
+                          <select
+                            aria-label={`${tpl.name} 진법 선택`}
+                            value={heroFormId}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) => {
+                              e.stopPropagation();
+                              setFocusedHeroId(hero.id);
+                              onChangeHeroFormation(hero.id, e.target.value as FormationId);
+                            }}
+                            className="px-2 py-1 rounded-md bg-[#12151B] border border-[#343D4D] text-[11px] font-semibold text-[#D4A853] cursor-pointer focus:outline-none"
+                          >
                             {formationOrder.map((fid) => {
-                              const isSel = heroFormId === fid;
+                              const vs = getFormationMatchup(fid, enemyFormationId);
+                              const tag = vs.relation === 'ADVANTAGE' ? '▲우위' : vs.relation === 'DISADVANTAGE' ? '▼불리' : '·대등';
                               return (
-                                <button
-                                  key={fid}
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setFocusedHeroId(hero.id);
-                                    onChangeHeroFormation(hero.id, fid);
-                                  }}
-                                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
-                                    isSel
-                                      ? 'bg-[#D4A853] text-[#111317] font-bold'
-                                      : 'text-[#8E96A4] hover:text-[#EAE6DF]'
-                                  }`}
-                                  title={`${tpl.name} 진법: ${FORMATIONS[fid].name}`}
-                                >
-                                  {shortFormName(fid)}
-                                </button>
+                                <option key={fid} value={fid} className="bg-[#16191E] text-[#EAE6DF]">
+                                  {shortFormName(fid)}진 ({tag})
+                                </option>
                               );
                             })}
-                          </div>
+                          </select>
                           <button
                             type="button"
                             onClick={(e) => {
@@ -758,30 +799,27 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                           </div>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
-                          <div className="flex items-center gap-0.5 p-0.5 rounded-md bg-[#12151B] border border-[#282E39]">
+                          <select
+                            aria-label={`${tpl.name} 진법 선택`}
+                            value={heroFormId}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) => {
+                              e.stopPropagation();
+                              setFocusedHeroId(hero.id);
+                              onChangeHeroFormation(hero.id, e.target.value as FormationId);
+                            }}
+                            className="px-2 py-1 rounded-md bg-[#12151B] border border-[#343D4D] text-[11px] font-semibold text-[#D4A853] cursor-pointer focus:outline-none"
+                          >
                             {formationOrder.map((fid) => {
-                              const isSel = heroFormId === fid;
+                              const vs = getFormationMatchup(fid, enemyFormationId);
+                              const tag = vs.relation === 'ADVANTAGE' ? '▲우위' : vs.relation === 'DISADVANTAGE' ? '▼불리' : '·대등';
                               return (
-                                <button
-                                  key={fid}
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setFocusedHeroId(hero.id);
-                                    onChangeHeroFormation(hero.id, fid);
-                                  }}
-                                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
-                                    isSel
-                                      ? 'bg-[#D4A853] text-[#111317] font-bold'
-                                      : 'text-[#8E96A4] hover:text-[#EAE6DF]'
-                                  }`}
-                                  title={`${tpl.name} 진법: ${FORMATIONS[fid].name}`}
-                                >
-                                  {shortFormName(fid)}
-                                </button>
+                                <option key={fid} value={fid} className="bg-[#16191E] text-[#EAE6DF]">
+                                  {shortFormName(fid)}진 ({tag})
+                                </option>
                               );
                             })}
-                          </div>
+                          </select>
                           <button
                             type="button"
                             onClick={(e) => {
@@ -832,11 +870,14 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
               const assignedSlot = formationSlots.find((s) => s.heroId === hero.id);
               const heroFormId: FormationId = hero.formationId ?? formationId;
               const heroDocLv = formationLevels?.[heroFormId] ?? formationLevel;
-              const { derived } = calculateHeroCoreAndDerived(hero, inventory, buildings, {
+              const { derived, rivalSynergy } = calculateHeroCoreAndDerived(hero, inventory, buildings, {
                 formationId: heroFormId,
                 formationLevel: heroDocLv,
                 row: assignedSlot?.row ?? cls.recommendedRow,
                 collectionBonuses: colEval.bonuses,
+                roster,
+                bonds,
+                deployedIds: formationSlots.map((s) => s.heroId),
               });
 
               return (
@@ -891,8 +932,13 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                         </div>
                       </div>
                     </div>
-                    <div className="mt-2 text-[11px] text-[#4CA97E] truncate">
-                      치명 {derived.critRate}%/{derived.critCap}% · {FORMATIONS[heroFormId].name.replace(/ \(.*\)/, '')}
+                    <div className="mt-2 text-[11px] text-[#4CA97E] flex items-center justify-between gap-1 truncate">
+                      <span>치명 {derived.critRate}%/{derived.critCap}% · {shortFormName(heroFormId)}진</span>
+                      {rivalSynergy.activeOwnedCount > 0 && (
+                        <span className="text-[#E05A47] font-semibold shrink-0">
+                          숙적+{rivalSynergy.atkPct}%
+                        </span>
+                      )}
                     </div>
                     <div className="mt-1.5 pt-1.5 border-t border-[#262C36] grid grid-cols-3 gap-1 text-[11px] font-mono-num text-[#9EA4B0]">
                       <div>병력 {derived.maxHp}</div>

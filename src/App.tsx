@@ -19,6 +19,7 @@ import {
   CASTLE_BUILDINGS,
   FORMATIONS,
   HERO_TEMPLATES,
+  HISTORICAL_BONDS,
   ITEM_TEMPLATES,
   MILITARY_BOOKS,
   SKILLS,
@@ -121,6 +122,10 @@ const DEFAULT_FORMATION_LEVELS: Record<FormationId, number> = {
   FISH: 1,
   SQUARE: 1,
   CRESCENT: 1,
+  ARROW: 1,
+  SNAKE: 1,
+  ANHANG: 1,
+  PURSUIT: 1,
 };
 
 function createHeroInstance(heroId: string, troopItemInstanceId?: string): HeroInstance {
@@ -299,6 +304,20 @@ function loadSave(): GameSaveState {
         ? parsed.formationSlots.filter((s) => Boolean(hydratedRoster[s.heroId]))
         : buildAutoFormationSlots(hydratedRoster, parsed.deployedIds);
 
+    const mergedBonds = { ...createInitialBonds(), ...parsed.bonds };
+    for (const [pk, canonical] of Object.entries(HISTORICAL_BONDS)) {
+      const existing = mergedBonds[pk];
+      if (existing) {
+        mergedBonds[pk] = {
+          ...existing,
+          category: canonical.category,
+          title: canonical.title,
+          bonusLabel: canonical.bonusLabel,
+          isHistoricalRival: canonical.isRival,
+        };
+      }
+    }
+
     const merged: GameSaveState = {
       ...base,
       ...parsed,
@@ -317,7 +336,7 @@ function loadSave(): GameSaveState {
       formationLevels: { ...DEFAULT_FORMATION_LEVELS, ...(parsed.formationLevels ?? {}) },
       inventory: nextInventory,
       roster: hydratedRoster,
-      bonds: { ...createInitialBonds(), ...parsed.bonds },
+      bonds: mergedBonds,
       formationId: parsed.formationId ?? 'CRANE',
       formationSlots,
       deployedIds: formationSlots.map((s) => s.heroId),
