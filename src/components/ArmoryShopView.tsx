@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Hammer, ShoppingBag, Trash2, Shield, Swords, BookOpen, Compass, Check, Flag } from 'lucide-react';
+import { Hammer, ShoppingBag, Trash2, Shield, Swords, BookOpen, Compass, Check } from 'lucide-react';
 import { HERO_TEMPLATES, ITEM_TEMPLATES, SKILLS, SUPPLY_ART, TROOP_CLASSES } from '../data/gameData';
 import { HeroInstance, InventoryItem, ItemSlot } from '../types/game';
 import {
@@ -39,16 +39,14 @@ const RARITY_KO: Record<string, string> = {
   LEGENDARY: '전설',
 };
 
-const SLOT_KO: Record<ItemSlot, string> = {
-  TROOP: '병종 · 변종 인장',
+const SLOT_KO: Record<Exclude<ItemSlot, 'TROOP'>, string> = {
   WEAPON: '무기',
   ARMOR: '갑옷',
   RELIC: '서적 · 보물',
   MOUNT: '말 (명마)',
 };
 
-const SLOT_SHORT: Record<ItemSlot, string> = {
-  TROOP: '병종·변종',
+const SLOT_SHORT: Record<Exclude<ItemSlot, 'TROOP'>, string> = {
   WEAPON: '무기',
   ARMOR: '갑옷',
   RELIC: '서적',
@@ -67,11 +65,13 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   onBuySupply,
   onBuySkillBook,
 }) => {
+type GearSlot = Exclude<ItemSlot, 'TROOP'>;
+
   const heroList = useMemo(() => Object.values(roster), [roster]);
   const [subTab, setSubTab] = useState<'EQUIP' | 'FORGE' | 'SHOP'>('EQUIP');
   const [selectedHeroId, setSelectedHeroId] = useState<string>(heroList[0]?.id ?? '');
-  const [slotFilter, setSlotFilter] = useState<ItemSlot | 'ALL'>('TROOP');
-  const [shopSlotFilter, setShopSlotFilter] = useState<ItemSlot | 'ALL'>('ALL');
+  const [slotFilter, setSlotFilter] = useState<GearSlot | 'ALL'>('WEAPON');
+  const [shopSlotFilter, setShopSlotFilter] = useState<GearSlot | 'ALL'>('ALL');
   const [bookTargetHeroId, setBookTargetHeroId] = useState<string>(heroList[0]?.id ?? '');
 
   const activeHero = roster[selectedHeroId] ?? heroList[0];
@@ -88,19 +88,23 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
     }
   }
 
-  const filteredInventory = inventory.filter(
+  const gearInventory = inventory.filter(
+    (item) => ITEM_TEMPLATES[item.templateId]?.slot && ITEM_TEMPLATES[item.templateId].slot !== 'TROOP'
+  );
+
+  const filteredInventory = gearInventory.filter(
     (item) => slotFilter === 'ALL' || ITEM_TEMPLATES[item.templateId]?.slot === slotFilter
   );
 
   const shopItems = Object.values(ITEM_TEMPLATES).filter(
-    (t) => shopSlotFilter === 'ALL' || t.slot === shopSlotFilter
+    (t) => t.slot !== 'TROOP' && (shopSlotFilter === 'ALL' || t.slot === shopSlotFilter)
   );
   const tacticalBooks = Object.values(SKILLS).filter((s) => s.id.startsWith('tac_'));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @3xl:space-y-6">
       {/* Sub-Header Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl bg-[#1C2026] border border-[#2A303B] p-4">
+      <div className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-3 @2xl:gap-4 rounded-xl bg-[#1C2026] border border-[#2A303B] p-3 @2xl:p-4">
         <div className="flex flex-wrap items-center gap-1 p-1 bg-[#14171C] rounded-lg w-fit">
           <button
             onClick={() => setSubTab('EQUIP')}
@@ -109,7 +113,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
             }`}
           >
             <Swords className="w-3.5 h-3.5" />
-            5부위 장비 편성 (병종·무구)
+            4부위 장비 편성 (무구·서적·명마)
           </button>
           <button
             onClick={() => setSubTab('FORGE')}
@@ -127,13 +131,13 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
             }`}
           >
             <ShoppingBag className="w-3.5 h-3.5" />
-            군수 상점 · 병종인장 · 서적
+            군수 상점 · 무구 · 서적
           </button>
         </div>
 
         <div className="flex items-center gap-4 text-xs font-mono-num text-[#9EA4B0]">
           <span>
-            보유 장비 <strong className="text-[#EAE6DF]">{inventory.length}개</strong>
+            보유 장비 <strong className="text-[#EAE6DF]">{gearInventory.length}개</strong>
           </span>
           <span aria-hidden="true">·</span>
           <span>
@@ -148,12 +152,12 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
 
       {/* Dedicated 5-Slot Equipment Management UI */}
       {subTab === 'EQUIP' && activeHero && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="grid grid-cols-12 gap-3 @2xl:gap-6 items-start">
           {/* Left: Hero Equipment Sheet */}
-          <div className="lg:col-span-5 rounded-xl bg-[#1C2026] border border-[#2A303B] p-5 space-y-4">
+          <div className="col-span-5 rounded-xl bg-[#1C2026] border border-[#2A303B] p-3 @2xl:p-5 space-y-3 @2xl:space-y-4">
             <div className="flex items-center justify-between border-b border-[#2A303B] pb-3">
-              <h2 className="text-base font-bold text-[#F3EFE8]">장수별 무구 · 병종 편성</h2>
-              <span className="text-xs text-[#9EA4B0]">병종 인장과 4대 장비를 장착하세요</span>
+              <h2 className="text-base font-bold text-[#F3EFE8]">장수별 4대 무구 편성</h2>
+              <span className="text-xs text-[#9EA4B0]">무기·갑옷·서적·명마를 장착하세요</span>
             </div>
 
             {/* Hero Pills */}
@@ -188,16 +192,15 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
               })}
             </div>
 
-            {/* 5 Equipment Slots for Selected Hero */}
+            {/* 4 Equipment Slots for Selected Hero */}
             <div className="space-y-3 pt-1">
               {(
                 [
-                  { slot: 'TROOP', icon: <Flag className="w-3.5 h-3.5 text-[#F5B041]" /> },
                   { slot: 'WEAPON', icon: <Swords className="w-3.5 h-3.5 text-[#E05A47]" /> },
                   { slot: 'ARMOR', icon: <Shield className="w-3.5 h-3.5 text-[#4F94D4]" /> },
                   { slot: 'RELIC', icon: <BookOpen className="w-3.5 h-3.5 text-[#D4A853]" /> },
                   { slot: 'MOUNT', icon: <Compass className="w-3.5 h-3.5 text-[#4CA97E]" /> },
-                ] as { slot: ItemSlot; icon: React.ReactNode }[]
+                ] as { slot: GearSlot; icon: React.ReactNode }[]
               ).map(({ slot, icon }) => {
                 const instId = activeHero.equippedItems[slot];
                 const item = inventory.find((i) => i.instanceId === instId);
@@ -273,20 +276,20 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
           </div>
 
           {/* Right: Filtered Armory Vault with Equip / Refine / Salvage */}
-          <div className="lg:col-span-7 rounded-xl bg-[#1C2026] border border-[#2A303B] p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#2A303B] pb-4">
+          <div className="col-span-7 rounded-xl bg-[#1C2026] border border-[#2A303B] p-3 @2xl:p-5 space-y-3 @2xl:space-y-4">
+            <div className="flex flex-col @lg:flex-row @lg:items-center justify-between gap-2.5 @2xl:gap-3 border-b border-[#2A303B] pb-3 @2xl:pb-4">
               <div>
                 <h2 className="text-base font-bold text-[#F3EFE8]">
                   보유 무구함 · {HERO_TEMPLATES[activeHero.id].name} (
                   {getPromotionLabel(activeHero.promotionTier ?? 0)}) 장착 대기
                 </h2>
                 <p className="text-xs text-[#9EA4B0] mt-0.5">
-                  병종·변종 인장은 +9강(Lv.10 만랩)까지, 무구는 +5강까지 제련하여 즉시 전력에 반영합니다.
+                  무기·갑옷·서적·명마를 +5강까지 제련하여 즉시 전력에 반영합니다. (병종·변종은 상단 [병종 · 변종] 탭에서 관리)
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-1 p-1 bg-[#14171C] rounded-lg w-fit">
-                {(['ALL', 'TROOP', 'WEAPON', 'ARMOR', 'RELIC', 'MOUNT'] as const).map((f) => (
+                {(['ALL', 'WEAPON', 'ARMOR', 'RELIC', 'MOUNT'] as const).map((f) => (
                   <button
                     key={f}
                     onClick={() => setSlotFilter(f)}
@@ -302,12 +305,13 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
 
             {filteredInventory.length === 0 ? (
               <div className="py-10 text-center text-xs text-[#8E96A4]">
-                해당 부위에 보유 중인 장비가 없습니다. 군수 상점 탭에서 병종 인장·무기·갑옷·서적·말을 구매하세요.
+                해당 부위에 보유 중인 장비가 없습니다. 군수 상점 탭에서 무기·갑옷·서적·말을 구매하세요.
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 max-h-[680px] overflow-y-auto pr-1">
+              <div className="grid grid-cols-1 @xl:grid-cols-2 gap-3 @2xl:gap-3.5 @4xl:max-h-[680px] @4xl:overflow-y-auto pr-1">
                 {filteredInventory.map((item) => {
                   const tpl = ITEM_TEMPLATES[item.templateId];
+                  const itemSlot = tpl.slot as GearSlot;
                   const stats = getItemStatsWithUpgrade(item.templateId, item.upgradeLevel);
                   const ownerId = ownerIdMap.get(item.instanceId);
                   const ownerName = ownerNameMap.get(item.instanceId);
@@ -339,7 +343,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                               {item.upgradeLevel > 0 ? ` +${item.upgradeLevel}` : ''}
                             </span>
                             <span className="text-[11px] text-[#8E96A4] shrink-0">
-                              {SLOT_SHORT[tpl.slot]} · {RARITY_KO[tpl.rarity]}
+                              {SLOT_SHORT[itemSlot]} · {RARITY_KO[tpl.rarity]}
                             </span>
                           </div>
 
@@ -432,17 +436,17 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
       )}
 
       {subTab === 'FORGE' && (
-        <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-5 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#2A303B] pb-4">
+        <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-3.5 @2xl:p-5 space-y-4 @2xl:space-y-5">
+          <div className="flex flex-col @lg:flex-row @lg:items-center justify-between gap-3 border-b border-[#2A303B] pb-3 @2xl:pb-4">
             <div>
-              <h2 className="text-lg font-bold text-[#F3EFE8]">보유 장비 · 병종 인장 일괄 제련 및 분해</h2>
+              <h2 className="text-lg font-bold text-[#F3EFE8]">보유 무구 일괄 제련 및 분해</h2>
               <p className="text-xs text-[#9EA4B0] mt-0.5">
-                무구는 +5강, 병종·변종 인장은 +9강(Lv.10 만랩)까지 제련하고 여분 장비는 분해해 제련석을 확보하세요.
+                무기·갑옷·서적·명마를 +5강까지 제련하고 여분 장비는 분해해 제련석을 확보하세요.
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-1 p-1 bg-[#14171C] rounded-lg">
-              {(['ALL', 'TROOP', 'WEAPON', 'ARMOR', 'RELIC', 'MOUNT'] as const).map((f) => (
+              {(['ALL', 'WEAPON', 'ARMOR', 'RELIC', 'MOUNT'] as const).map((f) => (
                 <button
                   key={f}
                   onClick={() => setSlotFilter(f)}
@@ -456,9 +460,10 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-2 @3xl:grid-cols-3 gap-3 @2xl:gap-4">
             {filteredInventory.map((item) => {
               const tpl = ITEM_TEMPLATES[item.templateId];
+              const itemSlot = tpl.slot as GearSlot;
               const stats = getItemStatsWithUpgrade(item.templateId, item.upgradeLevel);
               const owner = ownerNameMap.get(item.instanceId);
               const maxUp = tpl.slot === 'TROOP' ? 9 : 5;
@@ -484,7 +489,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                           {item.upgradeLevel > 0 ? ` +${item.upgradeLevel}` : ''}
                         </span>
                         <span className="text-[11px] text-[#8E96A4] shrink-0">
-                          {SLOT_SHORT[tpl.slot]} · {RARITY_KO[tpl.rarity]}
+                          {SLOT_SHORT[itemSlot]} · {RARITY_KO[tpl.rarity]}
                         </span>
                       </div>
 
@@ -548,9 +553,9 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
       {subTab === 'SHOP' && (
         <div className="space-y-6">
           {/* Strategic Supplies */}
-          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-5">
+          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-3.5 @2xl:p-5">
             <h3 className="text-base font-bold text-[#F3EFE8] mb-3">전술 보급품 구매</h3>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            <div className="grid grid-cols-3 gap-2.5 @2xl:gap-3.5">
               <div className="p-4 rounded-lg bg-[#16191E] border border-[#282E39] flex flex-col justify-between gap-3">
                 <div className="flex items-start gap-3">
                   <ItemArt src={SUPPLY_ART.scroll} name="병종 훈련 교본" rarity="RARE" size="sm" />
@@ -623,8 +628,8 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
           </div>
 
           {/* Skill Books */}
-          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#2A303B] pb-3">
+          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-3.5 @2xl:p-5 space-y-3 @2xl:space-y-4">
+            <div className="flex flex-col @lg:flex-row @lg:items-center justify-between gap-3 border-b border-[#2A303B] pb-3">
               <div>
                 <h3 className="text-base font-bold text-[#F3EFE8]">전술 스킬 비서 전수 (등급제 C→SS 육성)</h3>
                 <p className="text-xs text-[#9EA4B0] mt-0.5">
@@ -647,7 +652,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 @3xl:grid-cols-3 gap-2.5 @2xl:gap-3">
               {tacticalBooks.map((sk) => {
                 const targetHero = roster[bookTargetHeroId];
                 const alreadyLearned = targetHero?.learnedSkillIds.includes(sk.id);
@@ -692,16 +697,16 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
           </div>
 
           {/* Equipment Shop (Troop Seals / Weapon / Armor / Relic / Mount) */}
-          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#2A303B] pb-3">
+          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-3.5 @2xl:p-5 space-y-3 @2xl:space-y-4">
+            <div className="flex flex-col @lg:flex-row @lg:items-center justify-between gap-3 border-b border-[#2A303B] pb-3">
               <div>
-                <h3 className="text-base font-bold text-[#F3EFE8]">병종·변종 인장 · 무기 · 갑옷 · 서적 · 명마 상점</h3>
+                <h3 className="text-base font-bold text-[#F3EFE8]">무기 · 갑옷 · 서적 · 명마 상점</h3>
                 <p className="text-xs text-[#9EA4B0] mt-0.5">
-                  모든 병종·변종 6종을 인장 장비로 구매해 자유롭게 장착·제련하고, 방천화극·적토마로 컬렉션을 완성하세요.
+                  장수별 무구와 명마를 구입해 방천화극·적토마 등 컬렉션을 완성하세요. (병종·변종은 상단 [병종 · 변종] 탭에서 구매)
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-1 p-1 bg-[#14171C] rounded-lg w-fit">
-                {(['ALL', 'TROOP', 'WEAPON', 'ARMOR', 'RELIC', 'MOUNT'] as const).map((f) => (
+                {(['ALL', 'WEAPON', 'ARMOR', 'RELIC', 'MOUNT'] as const).map((f) => (
                   <button
                     key={f}
                     onClick={() => setShopSlotFilter(f)}
@@ -715,9 +720,10 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            <div className="grid grid-cols-2 @3xl:grid-cols-3 gap-2.5 @2xl:gap-3.5">
               {shopItems.map((it) => {
                 const canBuy = gold >= it.price;
+                const itSlot = it.slot as GearSlot;
                 return (
                   <div
                     key={it.id}
@@ -734,7 +740,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                             {it.name}
                           </span>
                           <span className="text-[11px] text-[#8E96A4] shrink-0">
-                            {SLOT_SHORT[it.slot]} · {RARITY_KO[it.rarity]}
+                            {SLOT_SHORT[itSlot]} · {RARITY_KO[it.rarity]}
                           </span>
                         </div>
                         <div className="text-xs font-mono-num text-[#C6CBD4] mt-1 flex flex-wrap gap-2">

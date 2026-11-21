@@ -66,12 +66,13 @@ import { CitadelView } from './components/CitadelView';
 import { ExpeditionView } from './components/ExpeditionView';
 import { HeroRosterView } from './components/HeroRosterView';
 import { InteractionView } from './components/InteractionView';
+import { TroopHallView } from './components/TroopHallView';
 import { ArmoryShopView } from './components/ArmoryShopView';
 import { CodexView } from './components/CodexView';
 import { BattleView } from './components/BattleView';
 import { GachaPullResult, RecruitModal, StarterCampModal } from './components/RecruitModal';
 
-type NavTab = 'CITADEL' | 'EXPEDITION' | 'ROSTER' | 'INTERACTION' | 'ARMORY';
+type NavTab = 'CITADEL' | 'EXPEDITION' | 'ROSTER' | 'INTERACTION' | 'TROOP_HALL' | 'ARMORY';
 
 const STORAGE_KEY = 'gunwoongjeon_save_v1';
 
@@ -354,6 +355,34 @@ export default function App() {
   const [activeBattle, setActiveBattle] = useState<MissionDef | null>(null);
   const [showRecruit, setShowRecruit] = useState(false);
   const [showCodex, setShowCodex] = useState(false);
+  const [viewportSize, setViewportSize] = useState(() => ({
+    w: typeof window !== 'undefined' ? Math.round(window.visualViewport?.width ?? window.innerWidth) : 1280,
+    h: typeof window !== 'undefined' ? Math.round(window.visualViewport?.height ?? window.innerHeight) : 720,
+  }));
+
+  useEffect(() => {
+    const updateSize = () => {
+      const nextW = Math.round(window.visualViewport?.width ?? window.innerWidth);
+      const nextH = Math.round(window.visualViewport?.height ?? window.innerHeight);
+      setViewportSize((prev) => (prev.w === nextW && prev.h === nextH ? prev : { w: nextW, h: nextH }));
+    };
+    window.addEventListener('resize', updateSize);
+    window.addEventListener('orientationchange', updateSize);
+    window.visualViewport?.addEventListener('resize', updateSize);
+    window.visualViewport?.addEventListener('scroll', updateSize);
+    return () => {
+      window.removeEventListener('resize', updateSize);
+      window.removeEventListener('orientationchange', updateSize);
+      window.visualViewport?.removeEventListener('resize', updateSize);
+      window.visualViewport?.removeEventListener('scroll', updateSize);
+    };
+  }, []);
+
+  const isPortraitMobile = viewportSize.h > viewportSize.w && viewportSize.w < 900;
+  const effectiveWidth = isPortraitMobile ? viewportSize.h : viewportSize.w;
+  const effectiveHeight = isPortraitMobile ? viewportSize.w : viewportSize.h;
+  const isPhoneViewport = effectiveWidth < 960 || effectiveHeight < 520;
+  const isCompactLandscape = effectiveHeight < 520;
 
   useEffect(() => {
     setSoundMuted(save.soundMuted);
@@ -783,6 +812,31 @@ export default function App() {
             ...h,
             unspentPoints: h.unspentPoints - 1,
             allocatedStats: { ...h.allocatedStats, [stat]: h.allocatedStats[stat] + 1 },
+          },
+        },
+      };
+    });
+  };
+
+  const handleResetHeroStats = (heroId: string) => {
+    playSfx('select');
+    setSave((prev) => {
+      const h = prev.roster[heroId];
+      if (!h) return prev;
+      const spent =
+        h.allocatedStats.str +
+        h.allocatedStats.int +
+        h.allocatedStats.ldr +
+        h.allocatedStats.agi;
+      if (spent <= 0) return prev;
+      return {
+        ...prev,
+        roster: {
+          ...prev.roster,
+          [heroId]: {
+            ...h,
+            unspentPoints: h.unspentPoints + spent,
+            allocatedStats: { str: 0, int: 0, ldr: 0, agi: 0 },
           },
         },
       };
@@ -1540,31 +1594,77 @@ export default function App() {
     setActiveTab('EXPEDITION');
   };
 
-  const NAV_ITEMS: { id: NavTab; label: string }[] = [
-    { id: 'CITADEL', label: '성채 경영' },
-    { id: 'EXPEDITION', label: '출정 작전' },
-    { id: 'ROSTER', label: '장수 육성' },
-    { id: 'INTERACTION', label: '인연 교류' },
-    { id: 'ARMORY', label: '장비 · 무기고' },
+  const NAV_ITEMS: { id: NavTab; label: string; compactLabel: string }[] = [
+    { id: 'CITADEL', label: '성채 경영', compactLabel: '성채 경영' },
+    { id: 'EXPEDITION', label: '출정 작전', compactLabel: '출정 작전' },
+    { id: 'ROSTER', label: '장수 육성', compactLabel: '장수 육성' },
+    { id: 'INTERACTION', label: '인연 교류', compactLabel: '인연 교류' },
+    { id: 'TROOP_HALL', label: '병종 · 변종', compactLabel: '병종·변종' },
+    { id: 'ARMORY', label: '장비 · 무기고', compactLabel: '장비·무기고' },
   ];
 
+  const rotatedStageStyle: React.CSSProperties = isPortraitMobile
+    ? {
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        width: `${viewportSize.h}px`,
+        height: `${viewportSize.w}px`,
+        transform: 'rotate(90deg) translateY(-100%)',
+        transformOrigin: 'top left',
+      }
+    : {
+        width: '100%',
+        height: `${viewportSize.h}px`,
+      };
+
+  const formationSummaryLabel = (() => {
+    const usedForms = new Set(
+      save.formationSlots
+        .map((s) => save.roster[s.heroId]?.formationId ?? save.formationId)
+        .filter(Boolean)
+    );
+    const rawName =
+      usedForms.size === 1
+        ? FORMATIONS[Array.from(usedForms)[0]].name
+        : usedForms.size > 1
+        ? `개별진형(${usedForms.size}종)`
+        : FORMATIONS[save.formationId].name;
+    return isPhoneViewport ? rawName.replace(/\s*\(.*?\)/, '') : rawName;
+  })();
+
+  const isFixedViewportContent = Boolean(activeBattle || (save.started && activeTab === 'ROSTER'));
+
   return (
-    <div className="min-h-screen bg-[#0E1014] text-[#EAE6DF] flex flex-col">
-      {/* 3-Zone Top Bar Contract */}
-      <header className="border-b border-[#232833] bg-[#12151B]/95 backdrop-blur sticky top-0 z-30">
-        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-8">
+    <div
+      style={rotatedStageStyle}
+      className="@container overflow-hidden bg-[#0E1014] text-[#EAE6DF] flex flex-col"
+    >
+      {/* Single-Row Landscape Top Bar (Always 3-Zone Horizontal) */}
+      <header className="border-b border-[#232833] bg-[#12151B]/95 backdrop-blur shrink-0 z-30">
+        <div
+          className={`max-w-[1360px] mx-auto flex items-center justify-between ${
+            isPhoneViewport ? 'px-2.5 py-1 gap-2' : 'px-6 py-2.5 gap-6'
+          }`}
+        >
           {/* Zone 1: Single-line Brand Wordmark */}
           <button
             onClick={() => {
               if (!activeBattle) setActiveTab('CITADEL');
             }}
-            className="text-xl font-bold tracking-tight text-[#F3EFE8] font-display whitespace-nowrap shrink-0 cursor-pointer"
+            className={`${
+              isPhoneViewport ? 'text-sm' : 'text-xl'
+            } font-bold tracking-tight text-[#F3EFE8] font-display whitespace-nowrap shrink-0 cursor-pointer`}
           >
             군웅전
           </button>
 
-          {/* Zone 2: 5 concise single-line nav links */}
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium">
+          {/* Zone 2: Horizontal Scroll-Safe Single-Line Nav Links */}
+          <nav
+            className={`flex items-center font-medium overflow-x-auto no-scrollbar min-w-0 py-0.5 ${
+              isPhoneViewport ? 'gap-2.5 text-[11px]' : 'gap-6 text-sm'
+            }`}
+          >
             {NAV_ITEMS.map((item) => {
               const active = !activeBattle && activeTab === item.id;
               return (
@@ -1580,9 +1680,9 @@ export default function App() {
                       : 'border-transparent text-[#9EA4B0] hover:text-[#EAE6DF] cursor-pointer'
                   }`}
                 >
-                  {item.label}
+                  {isPhoneViewport ? item.compactLabel : item.label}
                   {item.id === 'CITADEL' && save.accumulatedSupplyDays > 0 && (
-                    <span className="ml-1.5 text-[11px] font-mono-num text-[#4CA97E]">
+                    <span className="ml-0.5 text-[10px] font-mono-num text-[#4CA97E]">
                       ({save.accumulatedSupplyDays})
                     </span>
                   )}
@@ -1596,269 +1696,293 @@ export default function App() {
             <button
               disabled={Boolean(activeBattle)}
               onClick={() => setShowRecruit(true)}
-              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center rounded-lg font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                isPhoneViewport ? 'gap-1 px-2 py-1 text-[11px]' : 'gap-1.5 px-4 py-1.5 text-xs'
+              } ${
                 activeBattle
                   ? 'bg-[#252A33] text-[#5C6473] cursor-not-allowed'
                   : 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
               }`}
             >
-              <UserPlus className="w-3.5 h-3.5" />
+              <UserPlus className={isPhoneViewport ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
               명장 등용
             </button>
           </div>
         </div>
-
-        {/* Mobile Nav Strip */}
-        {!activeBattle && (
-          <div className="md:hidden border-t border-[#20252E] px-4 py-2 flex items-center gap-2 overflow-x-auto">
-            {NAV_ITEMS.map((item) => (
-              <button
-                key={item.id}
-                onClick={() => setActiveTab(item.id)}
-                className={`text-xs font-medium px-3 py-1 rounded whitespace-nowrap shrink-0 ${
-                  activeTab === item.id ? 'bg-[#232833] text-[#D4A853]' : 'text-[#9EA4B0]'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        )}
       </header>
 
-      {/* Clean Economy & Utility Sub-bar */}
-      <div className="border-b border-[#1D222B] bg-[#13161C]">
-        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono-num text-[#9EA4B0]">
-            <span>
-              제 <strong className="text-[#F3EFE8]">{save.day}</strong>일차 ·{' '}
-              <span className="text-[#D4A853]">
-                {(() => {
-                  const usedForms = new Set(
-                    save.formationSlots
-                      .map((s) => save.roster[s.heroId]?.formationId ?? save.formationId)
-                      .filter(Boolean)
-                  );
-                  if (usedForms.size === 1) {
-                    const onlyId = Array.from(usedForms)[0];
-                    return FORMATIONS[onlyId].name;
-                  }
-                  if (usedForms.size > 1) {
-                    return `개별 진형 (${usedForms.size}종 운용)`;
-                  }
-                  return FORMATIONS[save.formationId].name;
-                })()}
+      {/* Clean Economy & Utility Sub-bar (Hidden during active battle to preserve full-screen battlefield) */}
+      {!activeBattle && (
+        <div className="border-b border-[#1D222B] bg-[#13161C] shrink-0">
+          <div
+            className={`max-w-[1360px] mx-auto flex items-center justify-between overflow-x-auto no-scrollbar ${
+              isPhoneViewport
+                ? 'px-2.5 py-0.5 gap-2 text-[10.5px]'
+                : isCompactLandscape
+                ? 'px-4 py-1 gap-3 text-[11px]'
+                : 'px-6 py-1.5 gap-3 text-xs'
+            }`}
+          >
+            <div
+              className={`flex items-center font-mono-num text-[#9EA4B0] whitespace-nowrap shrink-0 ${
+                isPhoneViewport ? 'gap-x-2' : 'gap-x-3.5'
+              }`}
+            >
+              <span>
+                {isPhoneViewport ? '' : '제 '}
+                <strong className="text-[#F3EFE8]">{save.day}</strong>일차 ·{' '}
+                <span className="text-[#D4A853]">{formationSummaryLabel}</span>
               </span>
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Coins className="w-3.5 h-3.5 text-[#D4A853]" />
-              은화 <strong className="text-[#D4A853]">{save.gold.toLocaleString()}</strong>
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Ticket className="w-3.5 h-3.5 text-[#4F94D4]" />
-              등용패 <strong className="text-[#4F94D4]">{save.recruitTickets}</strong>
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Medal className="w-3.5 h-3.5 text-[#F5B041]" />
-              공훈인장 <strong className="text-[#F5B041]">{save.promotionSeals}</strong>
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Award className="w-3.5 h-3.5 text-[#4CA97E]" />
-              위명 <strong className="text-[#4CA97E]">{save.fame.toLocaleString()}</strong>
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Trees className="w-3.5 h-3.5 text-[#58B385]" />
-              <strong className="text-[#EAE6DF]">{save.wood.toLocaleString()}</strong>
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Pickaxe className="w-3.5 h-3.5 text-[#8DA2FB]" />
-              <strong className="text-[#EAE6DF]">{save.iron.toLocaleString()}</strong>
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Mountain className="w-3.5 h-3.5 text-[#C6A278]" />
-              <strong className="text-[#EAE6DF]">{save.stone.toLocaleString()}</strong>
-            </span>
-          </div>
+              <span className="inline-flex items-center gap-0.5">
+                <Coins className={isPhoneViewport ? 'w-3 h-3 text-[#D4A853]' : 'w-3.5 h-3.5 text-[#D4A853]'} />
+                <strong className="text-[#D4A853]">{save.gold.toLocaleString()}</strong>
+              </span>
+              <span className="inline-flex items-center gap-0.5">
+                <Ticket className={isPhoneViewport ? 'w-3 h-3 text-[#4F94D4]' : 'w-3.5 h-3.5 text-[#4F94D4]'} />
+                <strong className="text-[#4F94D4]">{save.recruitTickets}</strong>
+              </span>
+              <span className="inline-flex items-center gap-0.5">
+                <Medal className={isPhoneViewport ? 'w-3 h-3 text-[#F5B041]' : 'w-3.5 h-3.5 text-[#F5B041]'} />
+                <strong className="text-[#F5B041]">{save.promotionSeals}</strong>
+              </span>
+              <span className="inline-flex items-center gap-0.5">
+                <Award className={isPhoneViewport ? 'w-3 h-3 text-[#4CA97E]' : 'w-3.5 h-3.5 text-[#4CA97E]'} />
+                <strong className="text-[#4CA97E]">{save.fame.toLocaleString()}</strong>
+              </span>
+              <span className="inline-flex items-center gap-0.5">
+                <Trees className={isPhoneViewport ? 'w-3 h-3 text-[#58B385]' : 'w-3.5 h-3.5 text-[#58B385]'} />
+                <strong className="text-[#EAE6DF]">{save.wood.toLocaleString()}</strong>
+              </span>
+              <span className="inline-flex items-center gap-0.5">
+                <Pickaxe className={isPhoneViewport ? 'w-3 h-3 text-[#8DA2FB]' : 'w-3.5 h-3.5 text-[#8DA2FB]'} />
+                <strong className="text-[#EAE6DF]">{save.iron.toLocaleString()}</strong>
+              </span>
+              <span className="inline-flex items-center gap-0.5">
+                <Mountain className={isPhoneViewport ? 'w-3 h-3 text-[#C6A278]' : 'w-3.5 h-3.5 text-[#C6A278]'} />
+                <strong className="text-[#EAE6DF]">{save.stone.toLocaleString()}</strong>
+              </span>
+            </div>
 
-          <div className="flex items-center gap-3">
-            {save.canAdvanceDay && !activeBattle && (
+            <div className={`flex items-center shrink-0 ${isPhoneViewport ? 'gap-2' : 'gap-3'}`}>
+              {save.canAdvanceDay && (
+                <button
+                  onClick={handleAdvanceDay}
+                  className={`inline-flex items-center gap-1 rounded-md bg-[#4CA97E]/20 border border-[#4CA97E] text-[#7BE3B0] hover:bg-[#4CA97E]/30 font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
+                    isPhoneViewport ? 'px-1.5 py-0.5 text-[10px]' : 'px-2.5 py-1 text-[11px]'
+                  }`}
+                >
+                  <SunMedium className="w-3 h-3" />
+                  <span>{isPhoneViewport ? '하루' : '하루 보내기'}</span>
+                </button>
+              )}
+
               <button
-                onClick={handleAdvanceDay}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[#4CA97E]/20 border border-[#4CA97E] text-[#7BE3B0] hover:bg-[#4CA97E]/30 font-semibold text-xs whitespace-nowrap shrink-0 cursor-pointer"
+                onClick={() => setShowCodex(true)}
+                className="inline-flex items-center gap-1 text-[#C6CBD4] hover:text-[#D4A853] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <SunMedium className="w-3.5 h-3.5" />
-                <span>하루 보내기 (+보급·인장)</span>
+                <BookOpen className={isPhoneViewport ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                <span>{isPhoneViewport ? '도감' : '컬렉션·도감'}</span>
               </button>
-            )}
 
-            <button
-              onClick={() => setShowCodex(true)}
-              className="inline-flex items-center gap-1.5 text-xs text-[#C6CBD4] hover:text-[#D4A853] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <BookOpen className="w-3.5 h-3.5" />
-              <span>컬렉션 · 도감</span>
-            </button>
+              <button
+                onClick={() => setSave((p) => ({ ...p, soundMuted: !p.soundMuted }))}
+                className="inline-flex items-center gap-1 text-[#9EA4B0] hover:text-[#EAE6DF] whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {save.soundMuted ? (
+                  <VolumeX className={isPhoneViewport ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                ) : (
+                  <Volume2 className={isPhoneViewport ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                )}
+                <span>{save.soundMuted ? '음소거' : '효과음'}</span>
+              </button>
 
-            <button
-              onClick={() => setSave((p) => ({ ...p, soundMuted: !p.soundMuted }))}
-              className="inline-flex items-center gap-1 text-xs text-[#9EA4B0] hover:text-[#EAE6DF] whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              {save.soundMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-              <span>{save.soundMuted ? '음소거' : '효과음'}</span>
-            </button>
-
-            {!activeBattle && (
               <button
                 onClick={handleResetGame}
-                className="inline-flex items-center gap-1 text-xs text-[#8E96A4] hover:text-[#E05A47] whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1 text-[#8E96A4] hover:text-[#E05A47] whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>새로 시작</span>
+                <RotateCcw className={isPhoneViewport ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                <span>{isPhoneViewport ? '새로시작' : '새로 시작'}</span>
               </button>
-            )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
-      {/* Main Content */}
+      {/* Main Content: Fixed full-bleed for Battle/Roster, internally scrollable for other tabs */}
       <main
-        className={`flex-1 w-full mx-auto px-4 sm:px-6 ${
-          activeBattle ? 'max-w-[1440px] py-2.5' : 'max-w-[1320px] py-6'
+        className={`flex-1 min-h-0 w-full ${
+          isFixedViewportContent
+            ? 'flex flex-col overflow-hidden'
+            : 'overflow-y-auto overflow-x-hidden overscroll-contain'
         }`}
       >
-        {!save.started ? (
-          <StarterCampModal onSelectStarter={handleSelectStarter} />
-        ) : activeBattle ? (
-          <BattleView
-            mission={activeBattle}
-            formationId={save.formationId}
-            formationLevel={save.formationLevels?.[save.formationId] ?? 1}
-            formationLevels={save.formationLevels}
-            formationSlots={save.formationSlots}
-            deployedIds={save.deployedIds}
-            roster={save.roster}
-            inventory={save.inventory}
-            buildings={save.buildings}
-            bonds={save.bonds}
-            onFinishBattle={handleFinishBattle}
-            onRetreat={() => setActiveBattle(null)}
-          />
-        ) : (
-          <>
-            {activeTab === 'CITADEL' && (
-              <CitadelView
-                day={save.day}
-                canAdvanceDay={save.canAdvanceDay}
-                gold={save.gold}
-                wood={save.wood}
-                iron={save.iron}
-                stone={save.stone}
-                buildings={save.buildings}
-                heroCount={Object.keys(save.roster).length}
-                accumulatedSupplyDays={save.accumulatedSupplyDays}
-                lastSupplyClaimDate={save.lastSupplyClaimDate}
-                onUpgradeBuilding={handleUpgradeBuilding}
-                onCollectDailySupply={handleCollectDailySupply}
-                onAdvanceDay={handleAdvanceDay}
-                onExchangeMaterial={handleExchangeMaterial}
-              />
-            )}
+        <div
+          className={
+            activeBattle
+              ? `flex-1 min-h-0 w-full flex flex-col ${isPhoneViewport ? 'px-1.5 py-1' : 'px-2 py-1.5'}`
+              : save.started && activeTab === 'ROSTER'
+              ? `flex-1 min-h-0 w-full max-w-[1360px] mx-auto flex flex-col ${
+                  isPhoneViewport ? 'px-1.5 py-1' : 'px-4 @3xl:px-6 py-3 @3xl:py-4'
+                }`
+              : `w-full max-w-[1360px] mx-auto ${
+                  isPhoneViewport ? 'px-2.5 py-2' : 'px-4 @3xl:px-6 py-4 @3xl:py-5'
+                }`
+          }
+        >
+          {!save.started ? (
+            <StarterCampModal onSelectStarter={handleSelectStarter} compact={isPhoneViewport} />
+          ) : activeBattle ? (
+            <BattleView
+              mission={activeBattle}
+              formationId={save.formationId}
+              formationLevel={save.formationLevels?.[save.formationId] ?? 1}
+              formationLevels={save.formationLevels}
+              formationSlots={save.formationSlots}
+              deployedIds={save.deployedIds}
+              roster={save.roster}
+              inventory={save.inventory}
+              buildings={save.buildings}
+              bonds={save.bonds}
+              compact={isPhoneViewport}
+              onFinishBattle={handleFinishBattle}
+              onRetreat={() => setActiveBattle(null)}
+            />
+          ) : (
+            <>
+              {activeTab === 'CITADEL' && (
+                <CitadelView
+                  day={save.day}
+                  canAdvanceDay={save.canAdvanceDay}
+                  gold={save.gold}
+                  wood={save.wood}
+                  iron={save.iron}
+                  stone={save.stone}
+                  buildings={save.buildings}
+                  heroCount={Object.keys(save.roster).length}
+                  accumulatedSupplyDays={save.accumulatedSupplyDays}
+                  lastSupplyClaimDate={save.lastSupplyClaimDate}
+                  onUpgradeBuilding={handleUpgradeBuilding}
+                  onCollectDailySupply={handleCollectDailySupply}
+                  onAdvanceDay={handleAdvanceDay}
+                  onExchangeMaterial={handleExchangeMaterial}
+                />
+              )}
 
-            {activeTab === 'EXPEDITION' && (
-              <ExpeditionView
-                missions={missions}
-                roster={save.roster}
-                formationId={save.formationId}
-                formationLevel={save.formationLevels?.[save.formationId] ?? 1}
-                formationLevels={save.formationLevels}
-                formationSlots={save.formationSlots}
-                inventory={save.inventory}
-                buildings={save.buildings}
-                bonds={save.bonds}
-                onAssignSlot={handleAssignSlot}
-                onRemoveFromFormation={handleRemoveFromFormation}
-                onAutoFillFormation={handleAutoFillFormation}
-                onRefreshMissions={() => {
-                  playSfx('select');
-                  setSave((p) => ({ ...p, missionsSeed: p.missionsSeed + 1 }));
-                }}
-                onStartBattle={(m) => {
-                  playSfx('skill');
-                  setActiveBattle(m);
-                }}
-              />
-            )}
+              {activeTab === 'EXPEDITION' && (
+                <ExpeditionView
+                  missions={missions}
+                  roster={save.roster}
+                  formationId={save.formationId}
+                  formationLevel={save.formationLevels?.[save.formationId] ?? 1}
+                  formationLevels={save.formationLevels}
+                  formationSlots={save.formationSlots}
+                  inventory={save.inventory}
+                  buildings={save.buildings}
+                  bonds={save.bonds}
+                  compact={isPhoneViewport}
+                  onAssignSlot={handleAssignSlot}
+                  onRemoveFromFormation={handleRemoveFromFormation}
+                  onAutoFillFormation={handleAutoFillFormation}
+                  onRefreshMissions={() => {
+                    playSfx('select');
+                    setSave((p) => ({ ...p, missionsSeed: p.missionsSeed + 1 }));
+                  }}
+                  onStartBattle={(m) => {
+                    playSfx('skill');
+                    setActiveBattle(m);
+                  }}
+                />
+              )}
 
-            {activeTab === 'ROSTER' && (
-              <HeroRosterView
-                roster={save.roster}
-                inventory={save.inventory}
-                buildings={save.buildings}
-                bonds={save.bonds}
-                formationId={save.formationId}
-                formationSlots={save.formationSlots}
-                formationLevels={save.formationLevels}
-                gold={save.gold}
-                wood={save.wood}
-                stone={save.stone}
-                stones={save.refinementStones}
-                classManuals={save.classManuals}
-                promotionSeals={save.promotionSeals}
-                heroMaterials={save.heroMaterials}
-                onAllocateStat={handleAllocateStat}
-                onChangeOrPromoteClass={handleChangeOrPromoteClass}
-                onTrainVariantClass={handleTrainVariantClass}
-                onPromoteHero={handlePromoteHeroGrade}
-                onEquipItem={handleEquipItem}
-                onUpgradeItem={handleUpgradeItem}
-                onTrainElement={handleTrainElement}
-                onToggleSkill={handleToggleSkill}
-                onUpgradeSkill={handleUpgradeSkill}
-                onAwakenTrait={handleAwakenTrait}
-                onChangeFormation={handleChangeFormation}
-                onChangeHeroFormation={handleChangeHeroFormation}
-                onAssignSlot={handleAssignSlot}
-                onRemoveFromFormation={handleRemoveFromFormation}
-                onAutoFillFormation={handleAutoFillFormation}
-                onUpgradeFormationDoctrine={handleUpgradeFormationDoctrine}
-                onUnlockOrUpgradeSpecialTroop={handleUnlockOrUpgradeSpecialTroop}
-                onEquipSpecialTroop={handleEquipSpecialTroop}
-                onUnlockOrUpgradeBook={handleUnlockOrUpgradeBook}
-                onToggleBook={handleToggleBook}
-                onAwakenLegendHero={handleAwakenLegendHero}
-              />
-            )}
+              {activeTab === 'ROSTER' && (
+                <HeroRosterView
+                  roster={save.roster}
+                  inventory={save.inventory}
+                  buildings={save.buildings}
+                  bonds={save.bonds}
+                  formationId={save.formationId}
+                  formationSlots={save.formationSlots}
+                  formationLevels={save.formationLevels}
+                  gold={save.gold}
+                  wood={save.wood}
+                  stone={save.stone}
+                  stones={save.refinementStones}
+                  classManuals={save.classManuals}
+                  promotionSeals={save.promotionSeals}
+                  heroMaterials={save.heroMaterials}
+                  compact={isPhoneViewport}
+                  onAllocateStat={handleAllocateStat}
+                  onResetStats={handleResetHeroStats}
+                  onChangeOrPromoteClass={handleChangeOrPromoteClass}
+                  onTrainVariantClass={handleTrainVariantClass}
+                  onPromoteHero={handlePromoteHeroGrade}
+                  onEquipItem={handleEquipItem}
+                  onUpgradeItem={handleUpgradeItem}
+                  onTrainElement={handleTrainElement}
+                  onToggleSkill={handleToggleSkill}
+                  onUpgradeSkill={handleUpgradeSkill}
+                  onAwakenTrait={handleAwakenTrait}
+                  onChangeFormation={handleChangeFormation}
+                  onChangeHeroFormation={handleChangeHeroFormation}
+                  onAssignSlot={handleAssignSlot}
+                  onRemoveFromFormation={handleRemoveFromFormation}
+                  onAutoFillFormation={handleAutoFillFormation}
+                  onUpgradeFormationDoctrine={handleUpgradeFormationDoctrine}
+                  onUnlockOrUpgradeSpecialTroop={handleUnlockOrUpgradeSpecialTroop}
+                  onEquipSpecialTroop={handleEquipSpecialTroop}
+                  onUnlockOrUpgradeBook={handleUnlockOrUpgradeBook}
+                  onToggleBook={handleToggleBook}
+                  onAwakenLegendHero={handleAwakenLegendHero}
+                />
+              )}
 
-            {activeTab === 'INTERACTION' && (
-              <InteractionView
-                roster={save.roster}
-                bonds={save.bonds}
-                gold={save.gold}
-                giftWine={save.giftWine}
-                onPerformInteraction={handlePerformInteraction}
-                onTalkOrGiftHero={handleTalkOrGiftHero}
-                onAwakenLegendHero={handleAwakenLegendHero}
-                onOpenRecruit={() => setShowRecruit(true)}
-              />
-            )}
+              {activeTab === 'INTERACTION' && (
+                <InteractionView
+                  roster={save.roster}
+                  bonds={save.bonds}
+                  gold={save.gold}
+                  giftWine={save.giftWine}
+                  onPerformInteraction={handlePerformInteraction}
+                  onTalkOrGiftHero={handleTalkOrGiftHero}
+                  onAwakenLegendHero={handleAwakenLegendHero}
+                  onOpenRecruit={() => setShowRecruit(true)}
+                />
+              )}
 
-            {activeTab === 'ARMORY' && (
-              <ArmoryShopView
-                inventory={save.inventory}
-                roster={save.roster}
-                gold={save.gold}
-                stones={save.refinementStones}
-                unlockedSkillBooks={save.unlockedSkillBooks}
-                onEquipItem={handleEquipItem}
-                onUpgradeItem={handleUpgradeItem}
-                onSalvageItem={handleSalvageItem}
-                onBuyItem={handleBuyItem}
-                onBuySupply={handleBuySupply}
-                onBuySkillBook={handleBuySkillBook}
-              />
-            )}
-          </>
-        )}
+              {activeTab === 'TROOP_HALL' && (
+                <TroopHallView
+                  inventory={save.inventory}
+                  roster={save.roster}
+                  gold={save.gold}
+                  stones={save.refinementStones}
+                  classManuals={save.classManuals}
+                  onEquipItem={handleEquipItem}
+                  onUpgradeItem={handleUpgradeItem}
+                  onSalvageItem={handleSalvageItem}
+                  onBuyItem={handleBuyItem}
+                  onUnlockOrUpgradeSpecialTroop={handleUnlockOrUpgradeSpecialTroop}
+                  onEquipSpecialTroop={handleEquipSpecialTroop}
+                />
+              )}
+
+              {activeTab === 'ARMORY' && (
+                <ArmoryShopView
+                  inventory={save.inventory}
+                  roster={save.roster}
+                  gold={save.gold}
+                  stones={save.refinementStones}
+                  unlockedSkillBooks={save.unlockedSkillBooks}
+                  onEquipItem={handleEquipItem}
+                  onUpgradeItem={handleUpgradeItem}
+                  onSalvageItem={handleSalvageItem}
+                  onBuyItem={handleBuyItem}
+                  onBuySupply={handleBuySupply}
+                  onBuySkillBook={handleBuySkillBook}
+                />
+              )}
+            </>
+          )}
+        </div>
       </main>
 
       {showRecruit && (
@@ -1877,24 +2001,28 @@ export default function App() {
       )}
 
       {showCodex && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
-          <div className="w-full max-w-6xl max-h-[88vh] flex flex-col rounded-xl bg-[#13161C] border border-[#2C333F] shadow-2xl">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-[#232833]">
-              <div>
-                <h2 className="text-xl font-bold text-[#F3EFE8]">컬렉션 · 진형 · 병종 · 오행 도감</h2>
-                <p className="text-xs text-[#9EA4B0] mt-0.5">
-                  컬렉션 전집 달성 현황, 여포 광역딜 해금 조건, 치명타 상한 규칙 및 상성을 확인하세요.
-                </p>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 @xl:p-4">
+          <div className="w-full max-w-6xl max-h-[92%] flex flex-col rounded-xl bg-[#13161C] border border-[#2C333F] shadow-2xl">
+            <div className="flex items-center justify-between px-4 @xl:px-5 py-2.5 @xl:py-3 border-b border-[#232833] shrink-0">
+              <div className="min-w-0">
+                <h2 className="text-base @xl:text-xl font-bold text-[#F3EFE8] truncate">
+                  컬렉션 · 진형 · 병종 · 오행 도감
+                </h2>
+                {!isPhoneViewport && (
+                  <p className="text-xs text-[#9EA4B0] mt-0.5">
+                    컬렉션 전집 달성 현황, 여포 광역딜 해금 조건, 치명타 상한 규칙 및 상성을 확인하세요.
+                  </p>
+                )}
               </div>
               <button
                 onClick={() => setShowCodex(false)}
-                className="p-2 rounded-lg text-[#9EA4B0] hover:text-white hover:bg-[#222731] transition-colors cursor-pointer"
+                className="p-1.5 @xl:p-2 rounded-lg text-[#9EA4B0] hover:text-white hover:bg-[#222731] transition-colors cursor-pointer shrink-0"
                 aria-label="닫기"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="p-6 overflow-y-auto">
+            <div className="p-3 @xl:p-6 overflow-y-auto overscroll-contain">
               <CodexView roster={save.roster} inventory={save.inventory} />
             </div>
           </div>

@@ -10,16 +10,15 @@ import {
   SkipForward,
   LogOut,
   Zap,
-  Eye,
-  Compass,
-  ScrollText,
   Bot,
   Undo2,
   Gauge,
   SunMedium,
-  HeartPulse,
-  ShieldPlus,
   Mountain,
+  Info,
+  X,
+  BookOpen,
+  Star,
 } from 'lucide-react';
 import {
   BACKDROP_WAR_MAP,
@@ -43,9 +42,8 @@ import {
   BattleUnit,
   BondState,
   BuildingId,
-  CombatLogEntry,
   ComboSkillDef,
-  ElementType,
+  Faction,
   FormationId,
   FormationSlot,
   HeroInstance,
@@ -63,12 +61,12 @@ import {
   getCoveringSpearman,
   getEffectiveAttackRange,
   getElementMultiplier,
-  getFormationMatchup,
   getFormationRowBonus,
   getHeroActiveTroopClass,
   getHeroMilitaryBookTotals,
   getHeroTroopVariantLevel,
   getPromotionLabel,
+  getRequiredExpForNextLevel,
   getSkillEffectiveSpCost,
   getSkillGrade,
   getSkillGradeColor,
@@ -95,6 +93,7 @@ interface BattleViewProps {
   inventory: InventoryItem[];
   buildings: Record<BuildingId, number>;
   bonds: Record<string, BondState>;
+  compact?: boolean;
   onFinishBattle: (result: BattleResultSummary, advanceDayNow?: boolean) => void;
   onRetreat: () => void;
 }
@@ -108,7 +107,7 @@ type ActionMode =
   | { kind: 'SKILL'; skill: SkillDef }
   | { kind: 'COMBO'; combo: ComboSkillDef; partner: BattleUnit };
 
-type SidebarTab = 'COMMAND' | 'TACTICS' | 'LOG';
+type InfoModalTab = 'ABILITY' | 'TREASURE' | 'MASTER' | 'BOOK';
 
 interface FloatingPopup {
   id: string;
@@ -145,18 +144,12 @@ const STATUS_SHORT: Record<string, string> = {
   SHIELD: '보호막',
 };
 
-const SKILL_TYPE_SHORT: Record<SkillDef['type'], string> = {
-  PHYSICAL: '물리',
-  STRATAGEM: '책략',
-  HEAL: '치유',
-  SUPPORT: '지원',
-};
-
-const SkillTypeIcon: React.FC<{ type: SkillDef['type']; color: string }> = ({ type, color }) => {
-  if (type === 'PHYSICAL') return <Swords className="w-3 h-3 shrink-0" style={{ color }} />;
-  if (type === 'STRATAGEM') return <Flame className="w-3 h-3 shrink-0" style={{ color }} />;
-  if (type === 'HEAL') return <HeartPulse className="w-3 h-3 shrink-0" style={{ color }} />;
-  return <ShieldPlus className="w-3 h-3 shrink-0" style={{ color }} />;
+const FACTION_BADGE: Record<Faction | 'ENEMY', { label: string; bg: string; border: string; text: string }> = {
+  SHU: { label: '촉', bg: '#1F4F37', border: '#55B985', text: '#DFFFEA' },
+  WEI: { label: '위', bg: '#1D3E69', border: '#5D9CEC', text: '#E4F1FF' },
+  WU: { label: '오', bg: '#6E2222', border: '#E06B6B', text: '#FFE8E8' },
+  WARLORD: { label: '군', bg: '#5C451C', border: '#E4B85B', text: '#FFF4D6' },
+  ENEMY: { label: '적', bg: '#5C1B1B', border: '#E05A47', text: '#FFE4E0' },
 };
 
 export const BattleView: React.FC<BattleViewProps> = ({
@@ -170,6 +163,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   inventory,
   buildings,
   bonds,
+  compact = false,
   onFinishBattle,
   onRetreat,
 }) => {
@@ -363,10 +357,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const [selectedUid, setSelectedUid] = useState<string | null>(() =>
     activeHeroIds[0] ? `ally_${activeHeroIds[0]}` : null
   );
-  const [inspectUid, setInspectUid] = useState<string | null>(() =>
-    activeHeroIds[0] ? `ally_${activeHeroIds[0]}` : null
-  );
-  const [sidebarTab, setSidebarTab] = useState<SidebarTab>('COMMAND');
+  const [ringUnitUid, setRingUnitUid] = useState<string | null>(null);
+  const [showRingSkills, setShowRingSkills] = useState(false);
+  const [infoModalUid, setInfoModalUid] = useState<string | null>(null);
+  const [infoModalTab, setInfoModalTab] = useState<InfoModalTab>('ABILITY');
+  const [selectedInfoSkillId, setSelectedInfoSkillId] = useState<string | null>(null);
+  const [showInfoBio, setShowInfoBio] = useState(false);
+
   const [battleSpeed, setBattleSpeed] = useState<1 | 2>(1);
   const [continuousAuto, setContinuousAuto] = useState(false);
   const [autoRunning, setAutoRunning] = useState(false);
@@ -375,30 +372,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const [cantoUnitUid, setCantoUnitUid] = useState<string | null>(null);
   const [undoMove, setUndoMove] = useState<UndoMoveSnapshot | null>(null);
   const [hoveredCell, setHoveredCell] = useState<{ x: number; y: number } | null>(null);
-  const [hoveredTargetUid, setHoveredTargetUid] = useState<string | null>(null);
   const [battleCry, setBattleCry] = useState<string | null>(null);
   const [floatingPopups, setFloatingPopups] = useState<FloatingPopup[]>([]);
   const [flashingUids, setFlashingUids] = useState<Record<string, boolean>>({});
   const [killTracker, setKillTracker] = useState<Record<string, number>>({});
   const [summary, setSummary] = useState<BattleResultSummary | null>(null);
-
-  const [logs, setLogs] = useState<CombatLogEntry[]>(() => {
-    const deployedFormSet = Array.from(
-      new Set(activeHeroIds.map((hid) => roster[hid]?.formationId ?? formationId))
-    );
-    const formSummary =
-      deployedFormSet.length === 1
-        ? `${FORMATIONS[deployedFormSet[0]].name} Lv.${getDocLv(deployedFormSet[0])}`
-        : `개별 진형(${deployedFormSet.length}종)`;
-    return [
-      {
-        id: 'init',
-        turn: 1,
-        text: `${mission.title} 개전! 아군 진법 ${formSummary} · ${WEATHER_INFO[mission.weather].name}.`,
-        tone: 'INFO',
-      },
-    ];
-  });
 
   const timersRef = useRef<number[]>([]);
   const continuousAutoRef = useRef(continuousAuto);
@@ -412,8 +390,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
     };
   }, []);
 
-  const addLog = (text: string, tone: CombatLogEntry['tone'] = 'INFO', t = turn) => {
-    setLogs((prev) => [{ id: `${Date.now()}_${Math.random()}`, turn: t, text, tone }, ...prev.slice(0, 60)]);
+  const addLog = (_text: string, _tone?: string, _t?: number) => {
+    // Minimal battlefield HUD mode (Screenshot 4) suppresses verbose log drawer
   };
 
   const spawnPopup = (x: number, y: number, text: string, tone: FloatingPopup['tone']) => {
@@ -448,9 +426,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
     [units, selectedUid]
   );
 
-  const inspectedUnit = useMemo(
-    () => units.find((u) => u.uid === inspectUid && u.hp > 0) ?? selectedUnit ?? units.find((u) => u.hp > 0) ?? null,
-    [units, inspectUid, selectedUnit]
+  const ringUnit = useMemo(
+    () => units.find((u) => u.uid === ringUnitUid && u.hp > 0) ?? null,
+    [units, ringUnitUid]
+  );
+
+  const infoUnit = useMemo(
+    () => units.find((u) => u.uid === infoModalUid && u.hp > 0) ?? null,
+    [units, infoModalUid]
   );
 
   const isSelectedCantoActive = Boolean(
@@ -543,7 +526,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
     if (nextReady) {
       const tId = window.setTimeout(() => {
         setSelectedUid(nextReady.uid);
-        setInspectUid(nextReady.uid);
       }, 220);
       timersRef.current.push(tId);
     }
@@ -655,74 +637,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
     return false;
   };
 
-  // Hover Tactical Forecast
-  const tacticalForecast = useMemo(() => {
-    if (!selectedUnit || selectedUnit.team !== 'ALLY' || selectedUnit.hasActed || !hoveredTargetUid) return null;
-    const target = units.find((u) => u.uid === hoveredTargetUid && u.hp > 0);
-    if (!target) return null;
-
-    const atkForm: FormationId = selectedUnit.formationId ?? formationId;
-    const defForm: FormationId =
-      target.team === 'ENEMY' ? enemyFormationId : target.formationId ?? formationId;
-
-    if (actionMode.kind === 'MOVE_OR_ATTACK' && target.team === 'ENEMY') {
-      const effRange = getEffectiveAttackRange(selectedUnit, tiles[selectedUnit.y][selectedUnit.x]);
-      const dist = manhattanDist(selectedUnit.x, selectedUnit.y, target.x, target.y);
-      if (dist > effRange) return null;
-      return previewAttackDamage({
-        attacker: selectedUnit,
-        defender: target,
-        allUnits: units,
-        bonds,
-        weather: mission.weather,
-        targetTerrain: tiles[target.y][target.x],
-        attackerTerrain: tiles[selectedUnit.y][selectedUnit.x],
-        formationId: atkForm,
-        attackerFormationId: atkForm,
-        defenderFormationId: defForm,
-        formationLevel: getDocLv(atkForm),
-        formationLevels,
-      });
-    }
-
-    if (
-      actionMode.kind === 'SKILL' &&
-      target.team === 'ENEMY' &&
-      (actionMode.skill.type === 'PHYSICAL' || actionMode.skill.type === 'STRATAGEM')
-    ) {
-      const dist = manhattanDist(selectedUnit.x, selectedUnit.y, target.x, target.y);
-      if (dist > actionMode.skill.range) return null;
-      return previewAttackDamage({
-        attacker: selectedUnit,
-        defender: target,
-        allUnits: units,
-        bonds,
-        weather: mission.weather,
-        targetTerrain: tiles[target.y][target.x],
-        attackerTerrain: tiles[selectedUnit.y][selectedUnit.x],
-        skill: actionMode.skill,
-        formationId: atkForm,
-        attackerFormationId: atkForm,
-        defenderFormationId: defForm,
-        formationLevel: getDocLv(atkForm),
-        formationLevels,
-      });
-    }
-    return null;
-  }, [
-    selectedUnit,
-    hoveredTargetUid,
-    units,
-    actionMode,
-    bonds,
-    mission.weather,
-    tiles,
-    formationId,
-    enemyFormationId,
-    formationLevel,
-    formationLevels,
-  ]);
-
   // Handle Ally Move (normal or Canto)
   const moveSelectedUnitTo = (tx: number, ty: number) => {
     if (!selectedUnit || !reachableTiles.has(`${tx},${ty}`)) return;
@@ -756,7 +670,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
     );
     if (wasCanto) {
       setCantoUnitUid(null);
-      addLog(`${selectedUnit.name} 기병 재이동 완료.`, 'INFO');
+      setRingUnitUid(null);
+    } else {
+      setRingUnitUid(selectedUnit.uid);
+      setShowRingSkills(false);
     }
   };
 
@@ -782,7 +699,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
       )
     );
     setSelectedUid(undoMove.uid);
-    setInspectUid(undoMove.uid);
+    setRingUnitUid(undoMove.uid);
+    setShowRingSkills(false);
     setActionMode({ kind: 'MOVE_OR_ATTACK' });
     setUndoMove(null);
   };
@@ -794,7 +712,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     allUnits: BattleUnit[],
     isMelee: boolean,
     logPrefix: string,
-    tone: CombatLogEntry['tone']
+    tone: string
   ) => {
     triggerHitFlash(targetRef.uid);
     if (isMelee && targetRef.team === 'ALLY') {
@@ -1476,7 +1394,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
           ) ?? workingUnits.find((u) => u.team === 'ALLY' && u.hp > 0);
           if (firstReady) {
             setSelectedUid(firstReady.uid);
-            setInspectUid(firstReady.uid);
           }
           addLog(
             `제 ${nextTurn}턴 아군 차례.${conduitHits > 0 ? ` [책사 기력 순환 ${conduitHits}부대]` : ''}`,
@@ -1754,7 +1671,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
       }
 
       setSelectedUid(ally.uid);
-      setInspectUid(ally.uid);
 
       const allyAllSkillIds = [
         ...(ally.legendAwakened && ally.awakenedSkillId ? [ally.awakenedSkillId] : []),
@@ -1893,24 +1809,32 @@ export const BattleView: React.FC<BattleViewProps> = ({
     if (actionMode.kind === 'COMBO' && selectedUnit) {
       const dist = manhattanDist(selectedUnit.x, selectedUnit.y, x, y);
       if (dist <= actionMode.combo.range) {
+        setRingUnitUid(null);
+        setShowRingSkills(false);
         executeComboSkill(selectedUnit, actionMode.partner, actionMode.combo, x, y);
+        return;
       }
+      setActionMode({ kind: 'MOVE_OR_ATTACK' });
       return;
     }
 
     if (actionMode.kind === 'SKILL' && selectedUnit) {
       const dist = manhattanDist(selectedUnit.x, selectedUnit.y, x, y);
       if (dist <= actionMode.skill.range) {
+        setRingUnitUid(null);
+        setShowRingSkills(false);
         executeSkill(selectedUnit, actionMode.skill, x, y);
+        return;
       }
+      setActionMode({ kind: 'MOVE_OR_ATTACK' });
       return;
     }
 
     if (unitHere && unitHere.team === 'ALLY') {
       playSfx('select');
       setSelectedUid(unitHere.uid);
-      setInspectUid(unitHere.uid);
-      setSidebarTab('COMMAND');
+      setRingUnitUid((prev) => (prev === unitHere.uid ? null : unitHere.uid));
+      setShowRingSkills(false);
       setActionMode({ kind: 'MOVE_OR_ATTACK' });
       return;
     }
@@ -1920,56 +1844,49 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const effRange = getEffectiveAttackRange(selectedUnit, tiles[selectedUnit.y][selectedUnit.x]);
         const dist = manhattanDist(selectedUnit.x, selectedUnit.y, unitHere.x, unitHere.y);
         if (dist <= effRange) {
+          setRingUnitUid(null);
+          setShowRingSkills(false);
           executeBasicAttack(selectedUnit, unitHere);
           return;
         }
       }
       playSfx('select');
-      setInspectUid(unitHere.uid);
-      setSidebarTab('COMMAND');
+      setRingUnitUid((prev) => (prev === unitHere.uid ? null : unitHere.uid));
+      setShowRingSkills(false);
       return;
     }
 
     if (!unitHere && selectedUnit && reachableTiles.has(`${x},${y}`)) {
       moveSelectedUnitTo(x, y);
+      return;
     }
+
+    setRingUnitUid(null);
+    setShowRingSkills(false);
   };
 
-  const inspectedUnitSkills: SkillDef[] = useMemo(() => {
-    if (!inspectedUnit) return [];
+  const ringUnitSkills: SkillDef[] = useMemo(() => {
+    if (!ringUnit) return [];
     const ids = [
-      ...(inspectedUnit.legendAwakened && inspectedUnit.awakenedSkillId ? [inspectedUnit.awakenedSkillId] : []),
-      inspectedUnit.signatureSkillId,
-      ...inspectedUnit.equippedSkillIds,
+      ...(ringUnit.legendAwakened && ringUnit.awakenedSkillId ? [ringUnit.awakenedSkillId] : []),
+      ringUnit.signatureSkillId,
+      ...ringUnit.equippedSkillIds,
     ];
     return [...new Set(ids)].map((id) => SKILLS[id]).filter(Boolean);
-  }, [inspectedUnit]);
+  }, [ringUnit]);
 
-  const selectedUnitSkills: SkillDef[] = useMemo(() => {
-    if (!selectedUnit) return [];
+  const infoUnitSkills: SkillDef[] = useMemo(() => {
+    if (!infoUnit) return [];
     const ids = [
-      ...(selectedUnit.legendAwakened && selectedUnit.awakenedSkillId ? [selectedUnit.awakenedSkillId] : []),
-      selectedUnit.signatureSkillId,
-      ...selectedUnit.equippedSkillIds,
+      ...(infoUnit.legendAwakened && infoUnit.awakenedSkillId ? [infoUnit.awakenedSkillId] : []),
+      infoUnit.signatureSkillId,
+      ...infoUnit.equippedSkillIds,
     ];
     return [...new Set(ids)].map((id) => SKILLS[id]).filter(Boolean);
-  }, [selectedUnit]);
+  }, [infoUnit]);
 
   const allyUnits = useMemo(() => units.filter((u) => u.team === 'ALLY' && u.hp > 0), [units]);
   const enemyUnits = useMemo(() => units.filter((u) => u.team === 'ENEMY' && u.hp > 0), [units]);
-
-  const hudUnit = useMemo(() => {
-    if (selectedUnit?.team === 'ALLY') return selectedUnit;
-    if (inspectedUnit?.team === 'ALLY') return inspectedUnit;
-    return allyUnits[0] ?? null;
-  }, [selectedUnit, inspectedUnit, allyUnits]);
-
-  const hudFormId: FormationId = hudUnit?.formationId ?? formationId;
-
-  const activeFormationMatchup = useMemo(
-    () => getFormationMatchup(hudFormId, enemyFormationId),
-    [hudFormId, enemyFormationId]
-  );
 
   const canUndoSelectedMove = Boolean(
     phase === 'ALLY' &&
@@ -2000,955 +1917,1041 @@ export const BattleView: React.FC<BattleViewProps> = ({
       manhattanDist(selectedUnit.x, selectedUnit.y, hoveredCell.x, hoveredCell.y) <= activeCastRange
   );
 
+  // Derived metadata for Screenshot 6 Modal (무장 정보)
+  const infoUnitCore = useMemo(() => {
+    if (!infoUnit) return null;
+    if (infoUnit.team === 'ALLY' && roster[infoUnit.heroId]) {
+      const hero = roster[infoUnit.heroId];
+      const slotRow = formationSlots.find((s) => s.heroId === hero.id)?.row ?? infoUnit.row;
+      const uForm: FormationId = hero.formationId ?? formationId;
+      return {
+        hero,
+        tpl: HERO_TEMPLATES[hero.id],
+        calc: calculateHeroCoreAndDerived(hero, inventory, buildings, {
+          formationId: uForm,
+          formationLevel: getDocLv(uForm),
+          row: slotRow,
+          collectionBonuses: colEval.bonuses,
+          roster,
+          bonds,
+          deployedIds: activeHeroIds,
+        }),
+      };
+    }
+    return null;
+  }, [infoUnit, roster, formationSlots, formationId, inventory, buildings, colEval.bonuses, bonds, activeHeroIds]);
+
+  const infoUnitAvgAffinity = useMemo(() => {
+    if (!infoUnit) return 0;
+    if (infoUnit.team !== 'ALLY') return 0;
+    const related = Object.values(bonds).filter((b) => b.heroes.includes(infoUnit.heroId));
+    if (related.length === 0) return roster[infoUnit.heroId]?.affection ?? 0;
+    const maxAff = Math.max(...related.map((b) => Math.round((b.affinity / 300) * 100)));
+    return Math.max(maxAff, roster[infoUnit.heroId]?.affection ?? 0);
+  }, [infoUnit, bonds, roster]);
+
+  // Radial ring percentage coordinates clamped within grid
+  const ringPos = ringUnit
+    ? {
+        leftPct: Math.min(82, Math.max(18, ((ringUnit.x + 0.5) / COLS) * 100)),
+        topPct: Math.min(76, Math.max(24, ((ringUnit.y + 0.5) / ROWS) * 100)),
+        openLeft: ringUnit.x >= 5,
+      }
+    : null;
+
   return (
-    <div className="lg:h-[calc(100vh-116px)] lg:min-h-[630px] lg:max-h-[900px] flex flex-col gap-2.5 lg:overflow-hidden">
-      {/* Compact Top Battle HUD Bar */}
-      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2.5 rounded-xl bg-[#1C2026] border border-[#2A303B] px-3.5 py-2">
-        <div className="flex flex-wrap items-center gap-3 min-w-0">
-          <div className="min-w-0">
-            <div className="text-[11px] text-[#9EA4B0] flex flex-wrap items-center gap-x-2">
-              <span className="font-bold text-[#F3EFE8] text-sm">{mission.title}</span>
-              <span aria-hidden="true">·</span>
-              <span>{mission.region}</span>
-              <span aria-hidden="true">·</span>
-              <span className="text-[#D4A853] font-semibold">{WEATHER_INFO[mission.weather].name}</span>
-              <span aria-hidden="true">·</span>
-              <span
-                className={`font-semibold ${
-                  activeFormationMatchup.relation === 'ADVANTAGE'
-                    ? 'text-[#4CA97E]'
-                    : activeFormationMatchup.relation === 'DISADVANTAGE'
-                    ? 'text-[#E05A47]'
-                    : 'text-[#9EA4B0]'
-                }`}
-              >
-                {hudUnit ? `${hudUnit.name} ${FORMATIONS[hudFormId].name} vs ` : ''}적 {FORMATIONS[enemyFormationId].name} ({activeFormationMatchup.label})
-              </span>
+    <div className="flex-1 min-h-0 h-full flex flex-col relative overflow-hidden">
+      {/* FULL-SCREEN 8x5 TACTICAL BATTLEFIELD */}
+      <div
+        className={`flex-1 min-h-0 rounded-xl bg-[#181B20] border border-[#2A303B] ${
+          compact ? 'p-1' : 'p-1.5 @2xl:p-2'
+        } relative flex flex-col overflow-hidden`}
+      >
+        <div
+          className="absolute inset-0 opacity-25 bg-cover bg-center pointer-events-none"
+          style={{ backgroundImage: `url(${BACKDROP_WAR_MAP})` }}
+        />
+
+        {/* Dedicated Slim Battle HUD Strip (non-overlapping above the 8x5 grid) */}
+        <div
+          className={`relative z-30 shrink-0 flex items-center justify-between gap-2 ${
+            compact ? 'pb-1 min-h-[24px]' : 'pb-1.5 min-h-[28px]'
+          }`}
+        >
+          {/* Left: Mission Title / Skill Aim Banner / Battle Cry */}
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            {(actionMode.kind === 'SKILL' || actionMode.kind === 'COMBO') ? (
+              <div className="flex items-center gap-1.5 rounded-md bg-[#231911]/95 border border-[#D4A853] px-2 py-0.5 shadow">
+                <Sparkles className="w-3 h-3 text-[#F5B041] shrink-0" />
+                <span className="text-[10.5px] font-bold text-[#F5E6C8] truncate">
+                  {actionMode.kind === 'SKILL' ? actionMode.skill.name : actionMode.combo.name} · 대상 선택
+                </span>
+                <button
+                  onClick={() => {
+                    setActionMode({ kind: 'MOVE_OR_ATTACK' });
+                    setShowRingSkills(false);
+                  }}
+                  className="px-1.5 py-0.5 rounded bg-[#9E2B22] hover:bg-[#B8352B] border border-[#E7C673] text-[10px] font-bold text-[#FFF4D6] cursor-pointer shrink-0"
+                >
+                  스킬 종료
+                </button>
+              </div>
+            ) : battleCry ? (
+              <div className="px-2 py-0.5 rounded-md bg-[#221D15]/95 border border-[#D4A853] text-[10.5px] font-bold text-[#F5E6C8] truncate shadow">
+                {battleCry}
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5 text-[10.5px] text-[#9EA4B0] truncate">
+                <span className="font-bold text-[#EAE6DF] truncate">{mission.title}</span>
+                <span className="hidden @lg:inline text-[#6E7685]">·</span>
+                <span className="hidden @lg:inline text-[#D4A853] shrink-0">
+                  {WEATHER_INFO[mission.weather].name}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Right: Turn Counter, Speed, Auto, End Turn, Retreat */}
+          <div
+            className={`shrink-0 flex items-center ${
+              compact ? 'gap-1 px-1.5 py-0.5' : 'gap-1.5 px-2 py-0.5'
+            } rounded-md bg-[#12151B]/90 border border-[#2E3644] shadow`}
+          >
+            <div className={`flex items-center gap-1 font-mono-num ${compact ? 'text-[10px] pr-1' : 'text-[11px] pr-1.5'} border-r border-[#2A303B]`}>
+              <span className="text-[#D4A853] font-bold">T{turn}</span>
+              <span className="text-[#4CA97E]">{allyUnits.length}</span>
+              <span className="text-[#6E7685]">/</span>
+              <span className="text-[#E05A47]">{enemyUnits.length}</span>
             </div>
+
+            <button
+              onClick={() => setBattleSpeed((s) => (s === 1 ? 2 : 1))}
+              className={`inline-flex items-center gap-0.5 ${
+                compact ? 'px-1 py-0.5 text-[10px]' : 'px-1.5 py-0.5 text-[11px]'
+              } rounded font-mono-num font-bold cursor-pointer ${
+                battleSpeed === 2 ? 'bg-[#362916] text-[#F5B041]' : 'bg-[#20252E] text-[#C6CBD4]'
+              }`}
+              title="전투 배속"
+            >
+              <Gauge className="w-3 h-3" />
+              {battleSpeed}x
+            </button>
+
+            <button
+              onClick={() => setContinuousAuto((v) => !v)}
+              className={`inline-flex items-center gap-1 ${
+                compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-0.5 text-[11px]'
+              } rounded font-semibold cursor-pointer ${
+                continuousAuto ? 'bg-[#2E8B6E] text-white' : 'bg-[#20252E] text-[#4CA97E] hover:bg-[#27303D]'
+              }`}
+            >
+              <Bot className="w-3 h-3" />
+              {continuousAuto ? '자동ON' : '자동'}
+            </button>
+
+            <button
+              disabled={phase !== 'ALLY' || autoRunning}
+              onClick={() => {
+                setRingUnitUid(null);
+                setShowRingSkills(false);
+                handleEndAllyPhase();
+              }}
+              className={`inline-flex items-center gap-1 ${
+                compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-0.5 text-[11px]'
+              } rounded font-bold ${
+                phase === 'ALLY' && !autoRunning
+                  ? 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
+                  : 'bg-[#252A33] text-[#666F7E] cursor-not-allowed'
+              }`}
+            >
+              <SkipForward className="w-3 h-3" />
+              턴 종료
+            </button>
+
+            <button
+              onClick={onRetreat}
+              className={`inline-flex items-center gap-1 ${
+                compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-0.5 text-[11px]'
+              } rounded bg-[#232832] hover:bg-[#313846] font-medium text-[#C6CBD4] cursor-pointer`}
+            >
+              <LogOut className="w-3 h-3" />
+              퇴각
+            </button>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-2 font-mono-num text-xs mr-1">
-            <span className="text-[#EAE6DF] font-bold">T{turn}</span>
-            <span className="text-[#4CA97E]">아군 {allyUnits.length}</span>
-            <span className="text-[#6E7685]">/</span>
-            <span className="text-[#E05A47]">적군 {enemyUnits.length}</span>
-            <span
-              className={`ml-1 font-bold ${
-                autoRunning
-                  ? 'text-[#F5B041]'
-                  : phase === 'ALLY'
-                  ? 'text-[#4CA97E]'
-                  : 'text-[#E05A47]'
-              }`}
-            >
-              {autoRunning ? '자동 진행' : phase === 'ALLY' ? '아군 차례' : phase === 'ENEMY' ? '적군 행동' : '종료'}
-            </span>
-          </div>
+        {/* 8x5 Tactical Grid */}
+        <div className={`relative z-10 grid grid-cols-8 grid-rows-5 ${compact ? 'gap-0.5' : 'gap-1 @2xl:gap-1.5'} flex-1 min-h-0`}>
+          {Array.from({ length: ROWS }, (_, y) =>
+            Array.from({ length: COLS }, (_, x) => {
+              const terrain = tiles[y][x];
+              const tInfo = TERRAIN_INFO[terrain];
+              const unit = units.find((u) => u.hp > 0 && u.x === x && u.y === y);
+              const isSelected = unit && unit.uid === selectedUid;
+              const isReachable = !unit && reachableTiles.has(`${x},${y}`);
 
-          {battleCry && (
-            <div className="hidden xl:block px-2.5 py-1 rounded bg-[#221D15] border border-[#D4A853] text-[11px] font-medium text-[#F5E6C8] truncate max-w-[240px]">
-              {battleCry}
-            </div>
+              const selectedEffRange = selectedUnit
+                ? getEffectiveAttackRange(selectedUnit, tiles[selectedUnit.y][selectedUnit.x])
+                : 1;
+
+              const isAttackable =
+                actionMode.kind === 'MOVE_OR_ATTACK' &&
+                selectedUnit &&
+                !selectedUnit.hasActed &&
+                unit &&
+                unit.team === 'ENEMY' &&
+                manhattanDist(selectedUnit.x, selectedUnit.y, x, y) <= selectedEffRange;
+
+              const isSkillRange =
+                (actionMode.kind === 'SKILL' || actionMode.kind === 'COMBO') &&
+                selectedUnit &&
+                manhattanDist(selectedUnit.x, selectedUnit.y, x, y) <= activeCastRange;
+
+              const isAoePreview =
+                isHoverCellValidTarget &&
+                hoveredCell &&
+                manhattanDist(hoveredCell.x, hoveredCell.y, x, y) <= activeAoeRadius;
+
+              const isFlashing = Boolean(unit && flashingUids[unit.uid]);
+              const cellPopups = floatingPopups.filter((p) => p.x === x && p.y === y);
+
+              let borderClass = 'border-[#2D3440]';
+              if (isSelected) borderClass = 'border-[#D4A853] ring-1 ring-[#D4A853]';
+              else if (isAoePreview) borderClass = 'border-[#F5B041] ring-1 ring-[#F5B041] bg-[#D4A853]/25';
+              else if (isAttackable) borderClass = 'border-[#E05A47] ring-1 ring-[#E05A47]/80';
+              else if (isSkillRange) borderClass = 'border-[#D4A853]/80 bg-[#D4A853]/10';
+              else if (isReachable) borderClass = 'border-[#4CA97E]';
+
+              return (
+                <button
+                  key={`${x}-${y}`}
+                  onClick={() => handleCellClick(x, y)}
+                  onMouseEnter={() => setHoveredCell({ x, y })}
+                  onMouseLeave={() => setHoveredCell(null)}
+                  style={{
+                    backgroundColor: isAoePreview
+                      ? 'rgba(212, 168, 83, 0.24)'
+                      : isReachable
+                      ? 'rgba(46, 139, 110, 0.24)'
+                      : tInfo.tileBg,
+                  }}
+                  className={`relative border flex flex-col justify-between text-left transition-all duration-150 cursor-pointer min-h-0 overflow-hidden ${
+                    compact ? 'rounded-md p-0.5' : 'rounded-lg p-1'
+                  } ${borderClass} ${
+                    isFlashing ? 'brightness-150 scale-[1.03]' : ''
+                  }`}
+                >
+                  {/* Top tile terrain & icon */}
+                  <div
+                    className={`flex items-center justify-between w-full text-[#9EA4B0] leading-none shrink-0 ${
+                      compact ? 'text-[7.5px]' : 'text-[9px]'
+                    }`}
+                  >
+                    <span className="truncate">{tInfo.name}</span>
+                    {TERRAIN_ICONS[terrain]}
+                  </div>
+
+                  {unit ? (
+                    <div className="w-full space-y-0.5 min-w-0">
+                      <div className="flex items-center gap-1 min-w-0">
+                        <HeroPortrait
+                          src={unit.portraitUrl}
+                          name={unit.name}
+                          element={unit.element}
+                          promotionTier={unit.promotionTier}
+                          awakened={Boolean(unit.legendAwakened)}
+                          size="xs"
+                          className={`${compact ? '!w-4 !h-4' : '!w-5 !h-5 @2xl:!w-6 @2xl:!h-6'} ${
+                            unit.team === 'ENEMY' ? 'border-[#E05A47]/80' : 'border-[#4CA97E]/80'
+                          }`}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div
+                            className={`${compact ? 'text-[8.5px]' : 'text-[9.5px] @2xl:text-[10px]'} font-bold truncate leading-tight ${
+                              unit.team === 'ALLY'
+                                ? 'text-[#F3EFE8]'
+                                : unit.era === 'ANCIENT_LEGEND'
+                                ? 'text-[#F5B041]'
+                                : 'text-[#F5B7B1]'
+                            }`}
+                          >
+                            {unit.isBoss ? '★' : ''}
+                            {unit.name}
+                          </div>
+                          {!compact && (
+                            <div className="text-[8px] text-[#9EA4B0] truncate leading-tight">
+                              {TROOP_CLASSES[unit.troopClass].name} ·{' '}
+                              <span style={{ color: ELEMENT_INFO[unit.element].color }}>
+                                {ELEMENT_INFO[unit.element].hanja}
+                              </span>
+                              {unit.team === 'ALLY' && (
+                                <span className="text-[#D4A853]">
+                                  {' '}
+                                  · {FORMATIONS[unit.formationId ?? formationId].name.replace('진', '')}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* HP & SP micro-bars */}
+                      <div className="space-y-0.5">
+                        <div
+                          className={`flex justify-between font-mono-num text-[#EAE6DF] leading-none ${
+                            compact ? 'text-[7.5px]' : 'text-[8px]'
+                          }`}
+                        >
+                          <span className="truncate">
+                            {compact ? unit.hp : `${unit.hp}/${unit.stats.maxHp}`}
+                          </span>
+                          {unit.team === 'ALLY' && cantoUnitUid === unit.uid ? (
+                            <span className="text-[#4CA97E] font-bold shrink-0">재이동</span>
+                          ) : unit.team === 'ALLY' && unit.hasActed ? (
+                            <span className="text-[#6E7685] shrink-0">완료</span>
+                          ) : (
+                            <span className="text-[#4F94D4] shrink-0">SP{unit.sp}</span>
+                          )}
+                        </div>
+                        <div className="h-1 w-full rounded-full bg-[#101318] overflow-hidden">
+                          <div
+                            className={`h-full transition-all duration-200 ${
+                              unit.team === 'ALLY' ? 'bg-[#2E8B6E]' : 'bg-[#C93B3B]'
+                            }`}
+                            style={{ width: `${Math.round((unit.hp / unit.stats.maxHp) * 100)}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className={`${compact ? 'text-[8px]' : 'text-[9px]'} text-[#666F7E] self-end font-mono-num leading-none`}>
+                      {isReachable ? (isSelectedCantoActive ? '재이동' : '이동') : `${x + 1},${y + 1}`}
+                    </div>
+                  )}
+
+                  {/* Floating Damage / Heal / Crit Popups */}
+                  {cellPopups.length > 0 && (
+                    <div className="pointer-events-none absolute inset-x-0 -top-2 flex flex-col items-center z-30">
+                      {cellPopups.slice(-2).map((p) => (
+                        <span
+                          key={p.id}
+                          className={`text-[11px] font-mono-num font-black drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] animate-bounce whitespace-nowrap ${
+                            p.tone === 'CRIT'
+                              ? 'text-[#F5B041]'
+                              : p.tone === 'HEAL'
+                              ? 'text-[#4CA97E]'
+                              : p.tone === 'DAMAGE'
+                              ? 'text-[#FF6B5B]'
+                              : 'text-[#93C5FD]'
+                          }`}
+                        >
+                          {p.text}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </button>
+              );
+            })
           )}
 
-          <button
-            onClick={() => setBattleSpeed((s) => (s === 1 ? 2 : 1))}
-            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-mono-num font-bold cursor-pointer ${
-              battleSpeed === 2
-                ? 'bg-[#282216] border-[#D4A853] text-[#F5B041]'
-                : 'bg-[#222730] border-[#2E3542] text-[#C6CBD4]'
-            }`}
-            title="전투 배속 전환"
-          >
-            <Gauge className="w-3.5 h-3.5" />
-            {battleSpeed}x
-          </button>
+          {/* RADIAL COMMAND RING AROUND CLICKED UNIT */}
+          {ringUnit && ringPos && phase === 'ALLY' && !autoRunning && (
+            <div
+              className="absolute z-40 pointer-events-none"
+              style={{
+                left: `${ringPos.leftPct}%`,
+                top: `${ringPos.topPct}%`,
+              }}
+            >
+              <div
+                className={`relative -translate-x-1/2 -translate-y-1/2 ${
+                  compact ? 'w-[124px] h-[124px]' : 'w-[156px] h-[156px] @2xl:w-[176px] @2xl:h-[176px]'
+                }`}
+              >
+                {/* Glowing cyan/gold outer aura circle */}
+                <div className="absolute inset-2.5 @2xl:inset-3 rounded-full border-2 border-[#64D2C8]/65 shadow-[0_0_24px_rgba(100,210,200,0.35),inset_0_0_18px_rgba(231,198,115,0.2)] bg-[#0E1318]/25 pointer-events-none" />
 
-          <button
-            onClick={() => setContinuousAuto((v) => !v)}
-            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-              continuousAuto
-                ? 'bg-[#2E8B6E] border-[#4CA97E] text-white'
-                : 'bg-[#232A36] border-[#4CA97E]/50 hover:border-[#4CA97E] text-[#4CA97E]'
-            }`}
-          >
-            <Bot className="w-3.5 h-3.5" />
-            {continuousAuto ? '자동전투 ON' : '자동전투'}
-          </button>
+                {ringUnit.team === 'ALLY' ? (
+                  <>
+                    {/* TOP: 일반 (Move / Attack) */}
+                    {(!ringUnit.hasActed || cantoUnitUid === ringUnit.uid) && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActionMode({ kind: 'MOVE_OR_ATTACK' });
+                          setShowRingSkills(false);
+                          setRingUnitUid(null);
+                        }}
+                        className={`pointer-events-auto absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1 ${
+                          compact ? 'w-10 h-10' : 'w-12 h-12'
+                        } rounded-full bg-gradient-to-b from-[#6B2318] to-[#3B110B] border-2 border-[#E7C673] shadow-[0_0_12px_rgba(231,198,115,0.6)] flex flex-col items-center justify-center text-[#FFF3D1] hover:scale-105 transition-transform cursor-pointer`}
+                      >
+                        <Swords className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-[#F5B041]`} />
+                        <span className={`${compact ? 'text-[9px]' : 'text-[10px]'} font-bold leading-tight mt-0.5`}>
+                          {cantoUnitUid === ringUnit.uid ? '재이동' : '일반'}
+                        </span>
+                      </button>
+                    )}
 
-          <button
-            disabled={phase !== 'ALLY' || autoRunning}
-            onClick={handleEndAllyPhase}
-            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-              phase === 'ALLY' && !autoRunning
-                ? 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
-                : 'bg-[#252A33] text-[#666F7E] cursor-not-allowed'
-            }`}
-          >
-            <SkipForward className="w-3.5 h-3.5" />
-            턴 종료
-          </button>
+                    {/* LEFT: 스킬 (Opens skill selector + 스킬 종료) */}
+                    {!ringUnit.hasActed && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          playSfx('select');
+                          setShowRingSkills((prev) => !prev);
+                        }}
+                        className={`pointer-events-auto absolute left-0 top-1/2 -translate-x-1 -translate-y-1/2 ${
+                          compact ? 'w-10 h-10' : 'w-12 h-12'
+                        } rounded-full bg-gradient-to-b border-2 shadow-[0_0_12px_rgba(231,198,115,0.6)] flex flex-col items-center justify-center hover:scale-105 transition-transform cursor-pointer ${
+                          showRingSkills
+                            ? 'from-[#A55A18] to-[#5E2E0A] border-[#FFF1B8] text-[#FFF8E1]'
+                            : 'from-[#6B2318] to-[#3B110B] border-[#E7C673] text-[#FFF3D1]'
+                        }`}
+                      >
+                        <Star className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-[#F5B041] fill-[#F5B041]`} />
+                        <span className={`${compact ? 'text-[9px]' : 'text-[10px]'} font-bold leading-tight mt-0.5`}>스킬</span>
+                      </button>
+                    )}
 
-          <button
-            onClick={onRetreat}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#232832] hover:bg-[#313846] text-xs font-medium text-[#C6CBD4] transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            퇴각
-          </button>
+                    {/* BOTTOM-LEFT: 방어 */}
+                    {!ringUnit.hasActed && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShowRingSkills(false);
+                          setRingUnitUid(null);
+                          executeGuard(ringUnit);
+                        }}
+                        className={`pointer-events-auto absolute bottom-0 ${
+                          compact ? 'left-2 w-10 h-10' : 'left-3 w-12 h-12'
+                        } rounded-full bg-gradient-to-b from-[#6B2318] to-[#3B110B] border-2 border-[#E7C673] shadow-[0_0_12px_rgba(231,198,115,0.55)] flex flex-col items-center justify-center text-[#FFF3D1] hover:scale-105 transition-transform cursor-pointer`}
+                      >
+                        <Shield className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-[#93C5FD]`} />
+                        <span className={`${compact ? 'text-[9px]' : 'text-[10px]'} font-bold leading-tight mt-0.5`}>방어</span>
+                      </button>
+                    )}
+
+                    {/* BOTTOM-RIGHT: 이동취소 (when moved this turn) */}
+                    {canUndoSelectedMove && undoMove?.uid === ringUnit.uid && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleUndoMove();
+                        }}
+                        className={`pointer-events-auto absolute bottom-0 ${
+                          compact ? 'right-2 w-10 h-10' : 'right-3 w-12 h-12'
+                        } rounded-full bg-gradient-to-b from-[#1D405F] to-[#112438] border-2 border-[#7CC3F7] shadow-[0_0_12px_rgba(124,195,247,0.5)] flex flex-col items-center justify-center text-[#E6F4FF] hover:scale-105 transition-transform cursor-pointer`}
+                      >
+                        <Undo2 className={compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                        <span className={`${compact ? 'text-[8.5px]' : 'text-[9.5px]'} font-bold leading-tight mt-0.5`}>이동취소</span>
+                      </button>
+                    )}
+
+                    {/* RIGHT: 정보 */}
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        playSfx('select');
+                        setInfoModalUid(ringUnit.uid);
+                        setInfoModalTab('ABILITY');
+                        setSelectedInfoSkillId(null);
+                        setShowInfoBio(false);
+                        setRingUnitUid(null);
+                        setShowRingSkills(false);
+                      }}
+                      className={`pointer-events-auto absolute right-0 top-1/2 translate-x-1 -translate-y-1/2 ${
+                        compact ? 'w-10 h-10' : 'w-12 h-12'
+                      } rounded-full bg-gradient-to-b from-[#6B2318] to-[#3B110B] border-2 border-[#E7C673] shadow-[0_0_12px_rgba(231,198,115,0.6)] flex flex-col items-center justify-center text-[#FFF3D1] hover:scale-105 transition-transform cursor-pointer`}
+                    >
+                      <Info className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-[#F5E6C8]`} />
+                      <span className={`${compact ? 'text-[9px]' : 'text-[10px]'} font-bold leading-tight mt-0.5`}>정보</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    {/* ENEMY UNIT RADIAL: 정보 + 닫기 */}
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        playSfx('select');
+                        setInfoModalUid(ringUnit.uid);
+                        setInfoModalTab('ABILITY');
+                        setSelectedInfoSkillId(null);
+                        setShowInfoBio(false);
+                        setRingUnitUid(null);
+                        setShowRingSkills(false);
+                      }}
+                      className={`pointer-events-auto absolute right-0 top-1/2 translate-x-1 -translate-y-1/2 ${
+                        compact ? 'w-10 h-10' : 'w-12 h-12'
+                      } rounded-full bg-gradient-to-b from-[#6B2318] to-[#3B110B] border-2 border-[#E7C673] shadow-[0_0_12px_rgba(231,198,115,0.6)] flex flex-col items-center justify-center text-[#FFF3D1] hover:scale-105 transition-transform cursor-pointer`}
+                    >
+                      <Info className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-[#F5E6C8]`} />
+                      <span className={`${compact ? 'text-[9px]' : 'text-[10px]'} font-bold leading-tight mt-0.5`}>정보</span>
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setRingUnitUid(null);
+                      }}
+                      className={`pointer-events-auto absolute left-0 top-1/2 -translate-x-1 -translate-y-1/2 ${
+                        compact ? 'w-9 h-9' : 'w-11 h-11'
+                      } rounded-full bg-[#241B15]/95 border border-[#8E734B] flex flex-col items-center justify-center text-[#E8DCC4] cursor-pointer`}
+                    >
+                      <X className={compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                      <span className={`${compact ? 'text-[8.5px]' : 'text-[9.5px]'} font-bold`}>닫기</span>
+                    </button>
+                  </>
+                )}
+
+                {/* SKILL SUB-SELECTOR PANEL (Triggered by clicking "스킬" medallion) */}
+                {showRingSkills && ringUnit.team === 'ALLY' && (
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className={`pointer-events-auto absolute top-1/2 -translate-y-1/2 z-50 ${
+                      compact ? 'w-[180px] p-2' : 'w-[210px] p-2.5'
+                    } rounded-xl bg-[#1E1610]/96 border-2 border-[#D4A853] shadow-2xl space-y-1.5 ${
+                      ringPos.openLeft ? 'right-[104%]' : 'left-[104%]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between border-b border-[#4A3826] pb-1">
+                      <span className="text-[11px] font-bold text-[#F5E6C8] flex items-center gap-1">
+                        <Zap className="w-3 h-3 text-[#F5B041]" />
+                        {ringUnit.name} 스킬 선택
+                      </span>
+                      <span className="text-[10px] font-mono-num text-[#7CC3F7]">SP {ringUnit.sp}</span>
+                    </div>
+
+                    <div className={`${compact ? 'max-h-[110px]' : 'max-h-[155px]'} overflow-y-auto space-y-1 pr-0.5`}>
+                      {ringUnitSkills.map((sk) => {
+                        const lv = ringUnit.skillLevels[sk.id] ?? 1;
+                        const grade = getSkillGrade(lv);
+                        const gColor = getSkillGradeColor(grade);
+                        const effSp = getSkillEffectiveSpCost(sk, lv);
+                        const cd = ringUnit.cooldowns[sk.id] ?? 0;
+                        const canCast = cd === 0 && ringUnit.sp >= effSp;
+                        return (
+                          <button
+                            key={sk.id}
+                            disabled={!canCast}
+                            onClick={() => {
+                              setActionMode({ kind: 'SKILL', skill: sk });
+                              setRingUnitUid(null);
+                              setShowRingSkills(false);
+                            }}
+                            className={`w-full flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg border text-left text-[11px] transition-colors ${
+                              canCast
+                                ? 'bg-[#362619] hover:bg-[#4B3421] border-[#8E6A38] text-[#FFF3D1] cursor-pointer'
+                                : 'bg-[#191410] border-[#2E251C] text-[#706455] cursor-not-allowed'
+                            }`}
+                          >
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span
+                                className="w-2 h-2 rounded-full shrink-0"
+                                style={{ backgroundColor: ELEMENT_INFO[sk.element].color }}
+                              />
+                              <span className="font-bold truncate">{sk.name}</span>
+                              <span className="text-[10px] font-mono-num font-bold" style={{ color: gColor }}>
+                                {grade}
+                              </span>
+                            </div>
+                            <span className="text-[10px] font-mono-num shrink-0 text-[#D7C4A3]">
+                              {cd > 0 ? `쿨${cd}` : `SP${effSp}`}
+                            </span>
+                          </button>
+                        );
+                      })}
+
+                      {availableCombosForSelected.map(({ combo, partner }) => (
+                        <button
+                          key={combo.id}
+                          onClick={() => {
+                            setActionMode({ kind: 'COMBO', combo, partner });
+                            setRingUnitUid(null);
+                            setShowRingSkills(false);
+                          }}
+                          className="w-full flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg border bg-[#3D2C14] hover:bg-[#523A18] border-[#D4A853] text-[11px] font-bold text-[#FFF1D6] cursor-pointer"
+                        >
+                          <span className="truncate flex items-center gap-1">
+                            <Sparkles className="w-3 h-3 text-[#F5B041]" />
+                            {combo.name}
+                          </span>
+                          <span className="text-[10px] font-mono-num">SP{combo.spCost}</span>
+                        </button>
+                      ))}
+                    </div>
+
+                    <button
+                      onClick={() => {
+                        setShowRingSkills(false);
+                        setActionMode({ kind: 'MOVE_OR_ATTACK' });
+                      }}
+                      className="w-full py-1 rounded-md bg-[#7D221B] hover:bg-[#9C2B22] border border-[#E7C673] text-[11px] font-bold text-[#FFF3D1] cursor-pointer"
+                    >
+                      스킬 종료
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Main Single-Screen Workspace (Left: 8x5 Grid + Bottom Skill Dock | Right: Inspector & Squad) */}
-      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3">
-        {/* LEFT 8 COLS: 8x5 Tactical Map + Live Forecast + Bottom Action Dock */}
-        <div className="lg:col-span-8 flex flex-col min-h-0 gap-2">
-          {/* 8x5 Tactical Grid Board */}
-          <div className="flex-1 min-h-[370px] rounded-xl bg-[#181B20] border border-[#2A303B] p-2.5 relative flex flex-col justify-between overflow-hidden">
+      {/* "무장 정보" MODAL */}
+      {infoUnit && (
+        <div
+          onClick={() => setInfoModalUid(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-1.5 @2xl:p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[680px] max-h-[94%] flex flex-col rounded-xl bg-[#2A1F15] border-2 border-[#8D6C3E] shadow-[0_18px_50px_rgba(0,0,0,0.85)] overflow-hidden"
+          >
+            {/* Bronze Modal Header */}
             <div
-              className="absolute inset-0 opacity-25 bg-cover bg-center pointer-events-none"
-              style={{ backgroundImage: `url(${BACKDROP_WAR_MAP})` }}
-            />
-
-            <div className="relative z-10 grid grid-cols-8 grid-rows-5 gap-1.5 flex-1 min-h-0 overflow-x-auto">
-              {Array.from({ length: ROWS }, (_, y) =>
-                Array.from({ length: COLS }, (_, x) => {
-                  const terrain = tiles[y][x];
-                  const tInfo = TERRAIN_INFO[terrain];
-                  const unit = units.find((u) => u.hp > 0 && u.x === x && u.y === y);
-                  const isSelected = unit && unit.uid === selectedUid;
-                  const isInspected = unit && unit.uid === inspectUid && unit.uid !== selectedUid;
-                  const isReachable = !unit && reachableTiles.has(`${x},${y}`);
-
-                  const selectedEffRange = selectedUnit
-                    ? getEffectiveAttackRange(selectedUnit, tiles[selectedUnit.y][selectedUnit.x])
-                    : 1;
-
-                  const isAttackable =
-                    actionMode.kind === 'MOVE_OR_ATTACK' &&
-                    selectedUnit &&
-                    !selectedUnit.hasActed &&
-                    unit &&
-                    unit.team === 'ENEMY' &&
-                    manhattanDist(selectedUnit.x, selectedUnit.y, x, y) <= selectedEffRange;
-
-                  const isSkillRange =
-                    (actionMode.kind === 'SKILL' || actionMode.kind === 'COMBO') &&
-                    selectedUnit &&
-                    manhattanDist(selectedUnit.x, selectedUnit.y, x, y) <= activeCastRange;
-
-                  const isAoePreview =
-                    isHoverCellValidTarget &&
-                    hoveredCell &&
-                    manhattanDist(hoveredCell.x, hoveredCell.y, x, y) <= activeAoeRadius;
-
-                  const isFlashing = Boolean(unit && flashingUids[unit.uid]);
-                  const cellPopups = floatingPopups.filter((p) => p.x === x && p.y === y);
-
-                  let borderClass = 'border-[#2D3440]';
-                  if (isSelected) borderClass = 'border-[#D4A853] ring-1 ring-[#D4A853]';
-                  else if (isAoePreview) borderClass = 'border-[#F5B041] ring-1 ring-[#F5B041] bg-[#D4A853]/25';
-                  else if (isInspected) borderClass = 'border-[#4F94D4] ring-1 ring-[#4F94D4]';
-                  else if (isAttackable) borderClass = 'border-[#E05A47] ring-1 ring-[#E05A47]/70';
-                  else if (isSkillRange) borderClass = 'border-[#D4A853]/80 bg-[#D4A853]/10';
-                  else if (isReachable) borderClass = 'border-[#4CA97E]';
-
-                  return (
-                    <button
-                      key={`${x}-${y}`}
-                      onClick={() => handleCellClick(x, y)}
-                      onMouseEnter={() => {
-                        setHoveredCell({ x, y });
-                        if (unit) setHoveredTargetUid(unit.uid);
-                      }}
-                      onMouseLeave={() => {
-                        setHoveredCell(null);
-                        setHoveredTargetUid(null);
-                      }}
-                      style={{
-                        backgroundColor: isAoePreview
-                          ? 'rgba(212, 168, 83, 0.24)'
-                          : isReachable
-                          ? 'rgba(46, 139, 110, 0.24)'
-                          : tInfo.tileBg,
-                      }}
-                      className={`relative rounded-lg border p-1 flex flex-col justify-between text-left transition-all duration-150 cursor-pointer min-h-[64px] ${borderClass} ${
-                        isFlashing ? 'brightness-150 scale-[1.03]' : ''
-                      }`}
-                    >
-                      {/* Top tile terrain & coordinates */}
-                      <div className="flex items-center justify-between w-full text-[9px] text-[#9EA4B0] leading-none">
-                        <span className="truncate">{tInfo.name}</span>
-                        {TERRAIN_ICONS[terrain]}
-                      </div>
-
-                      {unit ? (
-                        <div className="w-full space-y-0.5">
-                          <div className="flex items-center gap-1">
-                            <HeroPortrait
-                              src={unit.portraitUrl}
-                              name={unit.name}
-                              element={unit.element}
-                              promotionTier={unit.promotionTier}
-                              awakened={Boolean(unit.legendAwakened)}
-                              size="xs"
-                              className={`!w-6 !h-6 ${unit.team === 'ENEMY' ? 'border-[#E05A47]/80' : 'border-[#4CA97E]/80'}`}
-                            />
-                            <div className="min-w-0 flex-1">
-                              <div
-                                className={`text-[10px] font-bold truncate leading-tight ${
-                                  unit.team === 'ALLY'
-                                    ? 'text-[#F3EFE8]'
-                                    : unit.era === 'ANCIENT_LEGEND'
-                                    ? 'text-[#F5B041]'
-                                    : 'text-[#F5B7B1]'
-                                }`}
-                              >
-                                {unit.isBoss ? '★' : ''}
-                                {unit.name}
-                              </div>
-                              <div className="text-[8.5px] text-[#9EA4B0] truncate leading-tight">
-                                {TROOP_CLASSES[unit.troopClass].name} ·{' '}
-                                <span style={{ color: ELEMENT_INFO[unit.element].color }}>
-                                  {ELEMENT_INFO[unit.element].hanja}
-                                </span>
-                                {unit.team === 'ALLY' && (
-                                  <span className="text-[#D4A853]">
-                                    {' '}
-                                    · {FORMATIONS[unit.formationId ?? formationId].name.replace('진', '')}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* HP & SP micro-bars */}
-                          <div className="space-y-0.5">
-                            <div className="flex justify-between text-[8.5px] font-mono-num text-[#EAE6DF] leading-none">
-                              <span>
-                                {unit.hp}/{unit.stats.maxHp}
-                              </span>
-                              {unit.team === 'ALLY' && cantoUnitUid === unit.uid ? (
-                                <span className="text-[#4CA97E] font-bold">재이동</span>
-                              ) : unit.team === 'ALLY' && unit.hasActed ? (
-                                <span className="text-[#6E7685]">완료</span>
-                              ) : (
-                                <span className="text-[#4F94D4]">SP{unit.sp}</span>
-                              )}
-                            </div>
-                            <div className="h-1 w-full rounded-full bg-[#101318] overflow-hidden">
-                              <div
-                                className={`h-full transition-all duration-200 ${
-                                  unit.team === 'ALLY' ? 'bg-[#2E8B6E]' : 'bg-[#C93B3B]'
-                                }`}
-                                style={{ width: `${Math.round((unit.hp / unit.stats.maxHp) * 100)}%` }}
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="text-[9px] text-[#666F7E] self-end font-mono-num leading-none">
-                          {isReachable ? (isSelectedCantoActive ? '재이동' : '이동') : `${x + 1},${y + 1}`}
-                        </div>
-                      )}
-
-                      {/* Floating Damage / Heal / Crit Popups */}
-                      {cellPopups.length > 0 && (
-                        <div className="pointer-events-none absolute inset-x-0 -top-2 flex flex-col items-center z-30">
-                          {cellPopups.slice(-2).map((p) => (
-                            <span
-                              key={p.id}
-                              className={`text-[11px] font-mono-num font-black drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] animate-bounce whitespace-nowrap ${
-                                p.tone === 'CRIT'
-                                  ? 'text-[#F5B041]'
-                                  : p.tone === 'HEAL'
-                                  ? 'text-[#4CA97E]'
-                                  : p.tone === 'DAMAGE'
-                                  ? 'text-[#FF6B5B]'
-                                  : 'text-[#93C5FD]'
-                              }`}
-                            >
-                              {p.text}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </button>
-                  );
-                })
-              )}
-            </div>
-
-            {/* Live Tactical Forecast Micro-Strip */}
-            <div className="relative z-10 shrink-0 mt-1.5 pt-1.5 border-t border-[#2A303B] min-h-[24px] flex items-center justify-between text-[11px]">
-              {tacticalForecast ? (
-                <div className="flex flex-wrap items-center gap-x-2 text-[#EAE6DF]">
-                  <span className="font-bold text-[#D4A853]">
-                    예상 피해 <span className="font-mono-num">{tacticalForecast.estimatedDamage}</span>
-                  </span>
-                  <span>·</span>
-                  <span className="font-mono-num text-[#F5B041]">
-                    치명 {tacticalForecast.estimatedCritRate}%
-                  </span>
-                  <span>·</span>
-                  <span
-                    className={
-                      tacticalForecast.troopRelation === 'ADVANTAGE'
-                        ? 'text-[#4CA97E]'
-                        : tacticalForecast.troopRelation === 'DISADVANTAGE'
-                        ? 'text-[#E05A47]'
-                        : 'text-[#9EA4B0]'
-                    }
-                  >
-                    병종 {tacticalForecast.troopRelation === 'ADVANTAGE' ? '유리' : tacticalForecast.troopRelation === 'DISADVANTAGE' ? '불리' : '대등'}
-                  </span>
-                  <span>·</span>
-                  <span
-                    className={
-                      tacticalForecast.elementRelation === 'ADVANTAGE'
-                        ? 'text-[#4CA97E]'
-                        : tacticalForecast.elementRelation === 'DISADVANTAGE'
-                        ? 'text-[#E05A47]'
-                        : 'text-[#9EA4B0]'
-                    }
-                  >
-                    오행 {tacticalForecast.elementRelation === 'ADVANTAGE' ? '우위' : tacticalForecast.elementRelation === 'DISADVANTAGE' ? '열세' : '보통'}
-                  </span>
-                  {tacticalForecast.formationRelation !== 'NEUTRAL' && (
-                    <span
-                      className={`font-semibold ${
-                        tacticalForecast.formationRelation === 'ADVANTAGE'
-                          ? 'text-[#4CA97E]'
-                          : 'text-[#E05A47]'
-                      }`}
-                    >
-                      · 진형 {tacticalForecast.formationRelation === 'ADVANTAGE' ? '우위(+14%)' : '불리(-14%)'}
-                    </span>
-                  )}
-                  {tacticalForecast.momentumPct > 0 && (
-                    <span className="text-[#D4A853] font-semibold">· 돌격 +{tacticalForecast.momentumPct}%</span>
-                  )}
-                  {tacticalForecast.cavalryIntercepted && (
-                    <span className="text-[#E05A47] font-semibold">· 창진 저지</span>
-                  )}
-                  {tacticalForecast.assistAllyNames.length > 0 && (
-                    <span className="text-[#4CA97E] font-semibold">· 협공 {tacticalForecast.assistAllyNames[0]}</span>
-                  )}
-                </div>
-              ) : (
-                <span className="text-[#8E96A4] truncate">
-                  아군 선택 후 초록 칸으로 기동하거나 하단 스킬·적 부대를 클릭하세요. (개별 장수 진법은 [장수 육성]에서 설정 · 상단 HUD에서 상성 확인)
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* BOTTOM COMMAND & DESCRIPTION-FREE SKILL DOCK */}
-          <div className="shrink-0 rounded-xl bg-[#181B20] border border-[#2A303B] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-            {selectedUnit && selectedUnit.team === 'ALLY' ? (
-              <>
-                {/* Selected Unit Mini Badge + Core Commands */}
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex items-center gap-2 pr-2 border-r border-[#2A303B]">
-                    <HeroPortrait
-                      src={selectedUnit.portraitUrl}
-                      name={selectedUnit.name}
-                      element={selectedUnit.element}
-                      promotionTier={selectedUnit.promotionTier}
-                      awakened={Boolean(selectedUnit.legendAwakened)}
-                      size="xs"
-                      className="!w-7 !h-7"
-                    />
-                    <div className="leading-tight">
-                      <div className="text-xs font-bold text-[#F3EFE8] flex items-center gap-1">
-                        <span>{selectedUnit.name}</span>
-                        <span className="text-[10px] font-mono-num text-[#D4A853]">
-                          {getPromotionLabel(selectedUnit.promotionTier ?? 0)}
-                        </span>
-                      </div>
-                      <div className="text-[10px] font-mono-num text-[#9EA4B0]">
-                        HP {selectedUnit.hp}/{selectedUnit.stats.maxHp} · SP {selectedUnit.sp}/{selectedUnit.stats.maxSp}
-                      </div>
-                    </div>
-                  </div>
-
-                  <button
-                    disabled={(selectedUnit.hasActed && cantoUnitUid !== selectedUnit.uid) || autoRunning || phase !== 'ALLY'}
-                    onClick={() => setActionMode({ kind: 'MOVE_OR_ATTACK' })}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                      actionMode.kind === 'MOVE_OR_ATTACK'
-                        ? 'bg-[#C93B3B] text-white'
-                        : 'bg-[#252A33] text-[#EAE6DF] hover:bg-[#313845]'
-                    } ${
-                      (selectedUnit.hasActed && cantoUnitUid !== selectedUnit.uid) || phase !== 'ALLY'
-                        ? 'opacity-40 cursor-not-allowed'
-                        : 'cursor-pointer'
-                    }`}
-                  >
-                    <Swords className="w-3.5 h-3.5" />
-                    {cantoUnitUid === selectedUnit.uid ? '재이동(2칸)' : '이동·공격'}
-                  </button>
-
-                  {canUndoSelectedMove && (
-                    <button
-                      onClick={handleUndoMove}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#232A36] border border-[#4F94D4]/60 hover:border-[#4F94D4] text-xs font-semibold text-[#68A8E8] whitespace-nowrap cursor-pointer"
-                    >
-                      <Undo2 className="w-3.5 h-3.5" />
-                      이동취소
-                    </button>
-                  )}
-
-                  <button
-                    disabled={selectedUnit.hasActed || autoRunning || phase !== 'ALLY'}
-                    onClick={() => executeGuard(selectedUnit)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#252A33] hover:bg-[#313845] text-[#EAE6DF] transition-colors whitespace-nowrap ${
-                      selectedUnit.hasActed || phase !== 'ALLY' ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
-                    }`}
-                  >
-                    <Shield className="w-3.5 h-3.5" />
-                    방어(+20SP)
-                  </button>
-                </div>
-
-                {/* Description-free Skill Buttons (Name + Grade + SP + Range + CD only) */}
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {selectedUnitSkills.map((sk) => {
-                    const lv = selectedUnit.skillLevels[sk.id] ?? 1;
-                    const grade = getSkillGrade(lv);
-                    const gColor = getSkillGradeColor(grade);
-                    const effSp = getSkillEffectiveSpCost(sk, lv);
-                    const cd = selectedUnit.cooldowns[sk.id] ?? 0;
-                    const canCast =
-                      phase === 'ALLY' &&
-                      !autoRunning &&
-                      !selectedUnit.hasActed &&
-                      cd === 0 &&
-                      selectedUnit.sp >= effSp;
-                    const active = actionMode.kind === 'SKILL' && actionMode.skill.id === sk.id;
-
-                    return (
-                      <button
-                        key={sk.id}
-                        disabled={!canCast}
-                        onClick={() =>
-                          setActionMode(active ? { kind: 'MOVE_OR_ATTACK' } : { kind: 'SKILL', skill: sk })
-                        }
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs transition-colors whitespace-nowrap ${
-                          active
-                            ? 'bg-[#362916] border-[#D4A853] text-[#F5E6C8]'
-                            : canCast
-                            ? 'bg-[#16191E] border-[#2E3644] hover:border-[#D4A853] text-[#EAE6DF] cursor-pointer'
-                            : 'bg-[#14171C] border-[#222730] text-[#606877] cursor-not-allowed'
-                        }`}
-                      >
-                        <SkillTypeIcon type={sk.type} color={ELEMENT_INFO[sk.element].color} />
-                        <span className="font-semibold">{sk.name}</span>
-                        <span className="font-mono-num text-[10px] font-bold" style={{ color: gColor }}>
-                          {grade}
-                        </span>
-                        <span className="font-mono-num text-[10px] text-[#9EA4B0]">
-                          {cd > 0
-                            ? `쿨${cd}`
-                            : `SP${effSp}·사${sk.range}${sk.aoeRadius > 0 ? `·범${sk.aoeRadius}` : ''}`}
-                        </span>
-                      </button>
-                    );
-                  })}
-
-                  {availableCombosForSelected.map(({ combo, partner }) => {
-                    const active = actionMode.kind === 'COMBO' && actionMode.combo.id === combo.id;
-                    return (
-                      <button
-                        key={combo.id}
-                        disabled={phase !== 'ALLY' || autoRunning}
-                        onClick={() =>
-                          setActionMode(
-                            active ? { kind: 'MOVE_OR_ATTACK' } : { kind: 'COMBO', combo, partner }
-                          )
-                        }
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
-                          active
-                            ? 'bg-[#3D2C14] border-[#F5B041] text-[#FFF1D6]'
-                            : 'bg-[#221D15] border-[#D4A853]/70 hover:border-[#D4A853] text-[#D4A853]'
-                        }`}
-                      >
-                        <Sparkles className="w-3 h-3" />
-                        <span>{combo.name}</span>
-                        <span className="font-mono-num text-[10px] text-[#F5E6C8]">SP{combo.spCost}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </>
-            ) : (
-              <div className="text-xs text-[#9EA4B0]">행동 가능한 아군 부대를 선택하세요.</div>
-            )}
-          </div>
-        </div>
-
-        {/* RIGHT 4 COLS: Single-Screen Unit Inspector + Skill Chips (NO Descriptions) + Squad Strip + Log */}
-        <div className="lg:col-span-4 flex flex-col min-h-0 rounded-xl bg-[#1C2026] border border-[#2A303B] overflow-hidden">
-          {/* 3-Tab Switcher */}
-          <div className="shrink-0 grid grid-cols-3 border-b border-[#2A303B] bg-[#14171D]">
-            {(
-              [
-                { id: 'COMMAND', label: '부대·스킬', icon: <Eye className="w-3.5 h-3.5" /> },
-                { id: 'TACTICS', label: '진형·상성', icon: <Compass className="w-3.5 h-3.5" /> },
-                { id: 'LOG', label: `전장록(${logs.length})`, icon: <ScrollText className="w-3.5 h-3.5" /> },
-              ] as const
-            ).map((t) => (
+              className={`shrink-0 relative flex items-center justify-center ${
+                compact ? 'py-1.5 px-3' : 'py-2 px-4'
+              } bg-gradient-to-r from-[#3D2B1B] via-[#594028] to-[#3D2B1B] border-b border-[#8D6C3E]`}
+            >
+              <h2 className="text-sm @2xl:text-base font-bold text-[#F7E5BF] tracking-wider">무장 정보</h2>
               <button
-                key={t.id}
-                onClick={() => setSidebarTab(t.id)}
-                className={`py-2 px-2 text-xs font-semibold flex items-center justify-center gap-1 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
-                  sidebarTab === t.id
-                    ? 'border-[#D4A853] text-[#F5E6C8] bg-[#1C2026]'
-                    : 'border-transparent text-[#8E96A4] hover:text-[#EAE6DF]'
-                }`}
+                onClick={() => setInfoModalUid(null)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded text-[#E4C27D] hover:text-white hover:bg-black/25 cursor-pointer"
+                aria-label="닫기"
               >
-                {t.icon}
-                <span>{t.label}</span>
+                <X className="w-4 h-4" />
               </button>
-            ))}
-          </div>
+            </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2.5">
-            {sidebarTab === 'COMMAND' && inspectedUnit && (
-              <>
-                {/* Unit Identity Header */}
-                <div className="flex items-start gap-2.5 pb-2.5 border-b border-[#2A303B]">
-                  <HeroPortrait
-                    src={inspectedUnit.portraitUrl}
-                    name={inspectedUnit.name}
-                    element={inspectedUnit.element}
-                    promotionTier={inspectedUnit.promotionTier}
-                    awakened={Boolean(inspectedUnit.legendAwakened)}
-                    size="sm"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span
-                        className={`text-sm font-bold truncate ${
-                          inspectedUnit.team === 'ALLY' ? 'text-[#F3EFE8]' : 'text-[#F5B7B1]'
-                        }`}
-                      >
-                        {inspectedUnit.name}
-                      </span>
-                      <span className="text-[11px] font-mono-num text-[#D4A853] shrink-0">
-                        Lv.{inspectedUnit.level} ·{' '}
-                        {inspectedUnit.team === 'ALLY'
-                          ? `${getPromotionLabel(inspectedUnit.promotionTier ?? 0)} ${inspectedUnit.row === 'FRONT' ? '전열' : '후열'}`
-                          : inspectedUnit.era === 'ANCIENT_LEGEND'
-                          ? '고대전설'
-                          : inspectedUnit.isBoss
-                          ? '적 주장'
-                          : '적 부대'}
-                      </span>
-                    </div>
-
-                    <div className="text-[11px] text-[#9EA4B0] mt-0.5 flex flex-wrap items-center gap-x-1.5">
-                      <span className="text-[#EAE6DF] font-medium">
-                        {TROOP_CLASSES[inspectedUnit.troopClass].name}
-                        {inspectedUnit.classVariantLevel ? ` Lv.${inspectedUnit.classVariantLevel}` : ''}
-                      </span>
-                      {inspectedUnit.specialTroopId && SPECIAL_TROOPS[inspectedUnit.specialTroopId] && (
-                        <>
-                          <span>·</span>
-                          <span className="text-[#4F94D4]">
-                            {SPECIAL_TROOPS[inspectedUnit.specialTroopId].name}
-                            {inspectedUnit.specialTroopLevel ? ` Lv.${inspectedUnit.specialTroopLevel}` : ''}
+            {/* Two-Column Body */}
+            <div
+              className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${
+                compact ? 'p-2.5 gap-2' : 'p-3 @2xl:p-4 gap-3'
+              } grid grid-cols-12 text-[#EFE3CC]`}
+            >
+              {/* LEFT COLUMN: Portrait + Faction + Vertical Troop + 5 Core Stats + 전기 */}
+              <div className={`col-span-4 flex flex-col justify-between gap-1.5 border-r border-[#493725] ${compact ? 'pr-2' : 'pr-3'}`}>
+                <div className="space-y-1.5">
+                  {/* Portrait + Vertical Troop Tag */}
+                  <div className="flex items-start justify-center gap-1.5">
+                    <div
+                      className={`relative rounded-lg border-2 border-[#A67C46] bg-[#1A130D] overflow-hidden shadow-md ${
+                        compact ? 'w-[68px]' : 'w-[84px] @2xl:w-[96px]'
+                      }`}
+                    >
+                      {(() => {
+                        const fKey: Faction | 'ENEMY' =
+                          infoUnit.team === 'ALLY'
+                            ? HERO_TEMPLATES[infoUnit.heroId]?.faction ?? 'WARLORD'
+                            : 'ENEMY';
+                        const fb = FACTION_BADGE[fKey];
+                        return (
+                          <span
+                            className="absolute top-1 left-1 z-10 px-1 py-0.5 rounded text-[9.5px] font-black leading-none border"
+                            style={{ backgroundColor: fb.bg, borderColor: fb.border, color: fb.text }}
+                          >
+                            {fb.label}
                           </span>
-                        </>
-                      )}
-                      <span>·</span>
-                      <span style={{ color: ELEMENT_INFO[inspectedUnit.element].color }}>
-                        {ELEMENT_INFO[inspectedUnit.element].name}({ELEMENT_INFO[inspectedUnit.element].hanja})
-                      </span>
-                      {inspectedUnit.team === 'ALLY' && (
-                        <>
-                          <span>·</span>
-                          <span className="text-[#D4A853] font-semibold">
-                            {FORMATIONS[inspectedUnit.formationId ?? formationId].name}
-                          </span>
-                        </>
-                      )}
-                      <span>·</span>
-                      <span>{TERRAIN_INFO[tiles[inspectedUnit.y][inspectedUnit.x]].name}</span>
-                    </div>
-                  </div>
-                </div>
+                        );
+                      })()}
 
-                {/* Compact Combat Stats + Crit Rule */}
-                <div className="rounded-lg bg-[#15181E] border border-[#252B36] p-2.5 space-y-1.5">
-                  <div className="grid grid-cols-3 gap-1.5 text-[11px] font-mono-num text-[#C6CBD4]">
-                    <div>
-                      병력 <strong className="text-[#4CA97E]">{inspectedUnit.hp}/{inspectedUnit.stats.maxHp}</strong>
-                    </div>
-                    <div>
-                      기력 <strong className="text-[#4F94D4]">{inspectedUnit.sp}/{inspectedUnit.stats.maxSp}</strong>
-                    </div>
-                    <div>
-                      방어 <strong>{inspectedUnit.stats.def}</strong>
-                    </div>
-                    <div>
-                      공격 <strong className="text-[#EAE6DF]">{inspectedUnit.stats.atk}</strong>
-                    </div>
-                    <div>
-                      책략 <strong className="text-[#8DA2FB]">{inspectedUnit.stats.mag}</strong>
-                    </div>
-                    <div>
-                      이동/사 <strong>{inspectedUnit.stats.moveRange}/{getEffectiveAttackRange(inspectedUnit, tiles[inspectedUnit.y][inspectedUnit.x])}</strong>
-                    </div>
-                  </div>
+                      <img
+                        src={infoUnit.portraitUrl}
+                        alt={infoUnit.name}
+                        referrerPolicy="no-referrer"
+                        className={`w-full ${compact ? 'h-[70px]' : 'h-[88px] @2xl:h-[98px]'} object-cover`}
+                      />
 
-                  {(() => {
-                    const liveCrit = getUnitLiveCritProfile(
-                      inspectedUnit,
-                      inspectedUnit.team === 'ALLY'
-                        ? inspectedUnit.formationId ?? formationId
-                        : undefined
-                    );
-                    return (
-                      <div className="pt-1.5 border-t border-[#232833] text-[10px] flex items-center justify-between gap-1 font-mono-num">
-                        <span className="text-[#9EA4B0] truncate">{liveCrit.critRuleName}</span>
-                        <span className="font-bold text-[#D4A853] shrink-0">
-                          치명 {liveCrit.critRate}% / {liveCrit.critCap}%
+                      {/* Star Rating Overlay */}
+                      <div className="absolute bottom-[20px] inset-x-0 flex justify-center gap-0.5 pointer-events-none">
+                        {Array.from({
+                          length: Math.max(1, Math.min(3, (infoUnit.promotionTier ?? 0) >= 4 ? 3 : (infoUnit.promotionTier ?? 0) >= 2 ? 2 : 1)),
+                        }).map((_, idx) => (
+                          <Star key={idx} className="w-2.5 h-2.5 text-[#FACC15] fill-[#FACC15] drop-shadow" />
+                        ))}
+                      </div>
+
+                      {/* Nameplate */}
+                      <div className="bg-gradient-to-r from-[#8E3519] via-[#B44A24] to-[#8E3519] py-0.5 px-1 text-center border-t border-[#D69E56]">
+                        <span className="text-[11px] font-bold text-[#FFF5DC] truncate block">
+                          {infoUnit.name}
                         </span>
+                      </div>
+                    </div>
+
+                    {/* Vertical Troop Tag */}
+                    <div className="rounded-lg bg-gradient-to-b from-[#694E2C] to-[#46331B] border border-[#B3894E] px-1 py-1.5 flex flex-col items-center justify-center shadow">
+                      <span className="text-[9.5px] @2xl:text-[11px] font-bold text-[#F8E7C0] [writing-mode:vertical-rl] tracking-widest leading-none">
+                        {TROOP_CLASSES[infoUnit.troopClass].name}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* 5 Stat Rows (통솔/무력/지력/민첩/친화) */}
+                  {(() => {
+                    const tpl = HERO_TEMPLATES[infoUnit.heroId];
+                    const baseCore = tpl
+                      ? {
+                          ldr: tpl.baseStats.ldr + (infoUnit.level - 1) * tpl.growthPerLevel.ldr,
+                          str: tpl.baseStats.str + (infoUnit.level - 1) * tpl.growthPerLevel.str,
+                          int: tpl.baseStats.int + (infoUnit.level - 1) * tpl.growthPerLevel.int,
+                          agi: tpl.baseStats.agi + (infoUnit.level - 1) * tpl.growthPerLevel.agi,
+                        }
+                      : null;
+                    const finalCore = infoUnitCore?.calc.core;
+                    const rows = [
+                      {
+                        label: '통솔',
+                        val: finalCore?.ldr ?? Math.round(infoUnit.stats.def * 0.9),
+                        bonus: finalCore && baseCore ? Math.max(0, finalCore.ldr - baseCore.ldr) : 0,
+                      },
+                      {
+                        label: '무력',
+                        val: finalCore?.str ?? Math.round(infoUnit.stats.atk * 0.85),
+                        bonus: finalCore && baseCore ? Math.max(0, finalCore.str - baseCore.str) : 0,
+                      },
+                      {
+                        label: '지력',
+                        val: finalCore?.int ?? Math.round(infoUnit.stats.mag * 0.85),
+                        bonus: finalCore && baseCore ? Math.max(0, finalCore.int - baseCore.int) : 0,
+                      },
+                      {
+                        label: '민첩',
+                        val: finalCore?.agi ?? Math.round(infoUnit.stats.spd * 1.4),
+                        bonus: finalCore && baseCore ? Math.max(0, finalCore.agi - baseCore.agi) : 0,
+                      },
+                      {
+                        label: '친화',
+                        val: infoUnitAvgAffinity,
+                        bonus: 0,
+                      },
+                    ];
+                    return (
+                      <div className={`${compact ? 'space-y-0.5 px-0.5 text-[11px]' : 'space-y-1 px-1 text-xs'}`}>
+                        {rows.map((r) => (
+                          <div key={r.label} className="flex items-center justify-between border-b border-[#3A2B1D] pb-0.5">
+                            <span className="text-[#C7B390]">{r.label}</span>
+                            <div className="font-mono-num font-bold flex items-center gap-1.5">
+                              <span className="text-[#FAF0DC]">{r.val}</span>
+                              {r.bonus > 0 && <span className="text-[11px] text-[#5CE07E]">+{r.bonus}</span>}
+                            </div>
+                          </div>
+                        ))}
                       </div>
                     );
                   })()}
                 </div>
 
-                {/* Compact Traits, Military Books & Statuses */}
-                {(inspectedUnit.traits.length > 0 ||
-                  (inspectedUnit.equippedBookIds && inspectedUnit.equippedBookIds.length > 0) ||
-                  inspectedUnit.statuses.length > 0) && (
-                  <div className="text-[10px] text-[#9EA4B0] bg-[#16191E] border border-[#252B36] rounded-lg px-2.5 py-1.5 space-y-0.5">
-                    {inspectedUnit.traits.length > 0 && (
-                      <div className="truncate">
-                        <span className="text-[#EAE6DF] font-semibold">특징: </span>
-                        {inspectedUnit.traits.map((t) => TRAITS[t]?.name).filter(Boolean).join(' · ')}
+                {/* Bottom-Left 전기 Button */}
+                <div className="pt-1 flex items-center justify-between">
+                  <button
+                    onClick={() => setShowInfoBio((v) => !v)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-bold cursor-pointer transition-colors ${
+                      showInfoBio
+                        ? 'bg-[#6A4A23] border-[#E7C673] text-[#FFF4D6]'
+                        : 'bg-[#392A1C] border-[#785B36] text-[#DFCCA8] hover:border-[#C8A165]'
+                    }`}
+                  >
+                    <BookOpen className="w-3.5 h-3.5 text-[#E7C673]" />
+                    전기
+                  </button>
+                  <span className="text-[10px] font-mono-num text-[#B59D79]">
+                    {ELEMENT_INFO[infoUnit.element].name}({ELEMENT_INFO[infoUnit.element].hanja})
+                  </span>
+                </div>
+              </div>
+
+              {/* RIGHT COLUMN: Tab Content + Bottom 4-Tab Bar */}
+              <div className="col-span-8 flex flex-col justify-between gap-2.5 min-w-0">
+                {showInfoBio ? (
+                  <div className="flex-1 rounded-lg bg-[#20170F] border border-[#543F29] p-3 space-y-2 text-xs leading-relaxed text-[#E9DBC0]">
+                    <div className="flex items-center justify-between border-b border-[#463422] pb-1.5">
+                      <span className="font-bold text-[#F5D68E]">
+                        {infoUnit.name} · {infoUnit.title ?? HERO_TEMPLATES[infoUnit.heroId]?.title ?? '무장'}
+                      </span>
+                      <button
+                        onClick={() => setShowInfoBio(false)}
+                        className="text-[11px] text-[#D4A853] underline cursor-pointer"
+                      >
+                        돌아가기
+                      </button>
+                    </div>
+                    <p>
+                      {HERO_TEMPLATES[infoUnit.heroId]?.bio ??
+                        ENEMY_TEMPLATES[infoUnit.heroId]?.quote ??
+                        '전장을 누비는 맹장입니다.'}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="flex-1 space-y-2.5 min-w-0">
+                    {infoModalTab === 'ABILITY' && (
+                      <>
+                        {/* Top 2x3 Combat Metrics */}
+                        <div className="grid grid-cols-3 gap-x-3 gap-y-1.5 rounded-lg bg-[#211810] border border-[#493624] px-3 py-2 text-xs">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[#BEA884]">병력</span>
+                            <span className="font-mono-num font-bold text-[#FAF0DC]">
+                              {infoUnit.hp}/{infoUnit.stats.maxHp}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-[#BEA884]">방어</span>
+                            <span className="font-mono-num font-bold text-[#FAF0DC]">{infoUnit.stats.def}</span>
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-[#BEA884]">기력</span>
+                            <span className="font-mono-num font-bold text-[#FAF0DC]">
+                              {infoUnit.sp}/{infoUnit.stats.maxSp}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-[#BEA884]">공격</span>
+                            <span className="font-mono-num font-bold text-[#FAF0DC]">{infoUnit.stats.atk}</span>
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-[#BEA884]">책략</span>
+                            <span className="font-mono-num font-bold text-[#FAF0DC]">{infoUnit.stats.mag}</span>
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-[#BEA884]">상태</span>
+                            <span
+                              className={`font-bold ${
+                                infoUnit.statuses.length > 0 ? 'text-[#F5B041]' : 'text-[#73D998]'
+                              }`}
+                            >
+                              {infoUnit.statuses.length > 0
+                                ? STATUS_SHORT[infoUnit.statuses[0].type] ?? '이상'
+                                : '건강'}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* 진형 Section */}
+                        <div className="space-y-1">
+                          <div className="text-[11px] font-bold text-[#D7C29D]">진형</div>
+                          <div className="grid grid-cols-4 gap-1">
+                            {(Object.keys(FORMATIONS) as FormationId[]).map((fid) => {
+                              const active = (infoUnit.formationId ?? formationId) === fid;
+                              return (
+                                <div
+                                  key={fid}
+                                  className={`px-2 py-1 rounded border text-[11px] font-bold text-center truncate ${
+                                    active
+                                      ? 'bg-gradient-to-b from-[#1A73A8] to-[#0E4A73] border-[#78D7FF] text-white shadow'
+                                      : 'bg-[#222B35] border-[#384656] text-[#8E9EB2]'
+                                  }`}
+                                >
+                                  {FORMATIONS[fid].name.replace('진', '')}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* 스킬 Section */}
+                        <div className="space-y-1">
+                          <div className="text-[11px] font-bold text-[#D7C29D]">스킬</div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {infoUnitSkills.map((sk) => {
+                              const lv = infoUnit.skillLevels[sk.id] ?? 1;
+                              const grade = getSkillGrade(lv);
+                              const isSelectedSk = selectedInfoSkillId === sk.id;
+                              const btnTone =
+                                sk.type === 'PHYSICAL'
+                                  ? 'from-[#A84A24] to-[#742F13] border-[#D9824C]'
+                                  : sk.type === 'STRATAGEM'
+                                  ? 'from-[#22714C] to-[#14472F] border-[#5AC18E]'
+                                  : 'from-[#1F608E] to-[#123D5D] border-[#64B3EB]';
+                              return (
+                                <button
+                                  key={sk.id}
+                                  onClick={() => setSelectedInfoSkillId(isSelectedSk ? null : sk.id)}
+                                  className={`px-2.5 py-1 rounded border bg-gradient-to-b text-[11px] font-bold text-[#FFF6E5] cursor-pointer transition-transform ${btnTone} ${
+                                    isSelectedSk ? 'ring-2 ring-[#FACC15] scale-[1.03]' : ''
+                                  }`}
+                                >
+                                  {sk.name} ({grade})
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {selectedInfoSkillId && SKILLS[selectedInfoSkillId] && (
+                            <div className="rounded bg-[#1D150E] border border-[#56402A] px-2.5 py-1.5 text-[11px] text-[#E6D6B8]">
+                              <strong className="text-[#F5D68E] mr-1.5">
+                                {SKILLS[selectedInfoSkillId].name}:
+                              </strong>
+                              {SKILLS[selectedInfoSkillId].description} (SP{' '}
+                              {getSkillEffectiveSpCost(
+                                SKILLS[selectedInfoSkillId],
+                                infoUnit.skillLevels[selectedInfoSkillId] ?? 1
+                              )}
+                              ·사거리 {SKILLS[selectedInfoSkillId].range})
+                            </div>
+                          )}
+                        </div>
+
+                        {/* 등급 & 경험 Progress Bars */}
+                        {(() => {
+                          const tier = infoUnit.promotionTier ?? 0;
+                          const tierPct = Math.round(((tier + 1) / 6) * 100);
+                          const heroExp = infoUnit.team === 'ALLY' ? roster[infoUnit.heroId]?.exp ?? 0 : 0;
+                          const reqExp = getRequiredExpForNextLevel(infoUnit.level);
+                          const expPct =
+                            infoUnit.team === 'ALLY' ? Math.min(100, Math.round((heroExp / Math.max(1, reqExp)) * 100)) : 50;
+                          return (
+                            <div className="space-y-1.5 pt-1 border-t border-[#463422] text-[11px]">
+                              <div className="flex items-center gap-2">
+                                <span className="w-8 text-[#C7B390]">등급</span>
+                                <span className="w-12 font-mono-num font-bold text-[#F5D68E]">
+                                  {getPromotionLabel(tier)}
+                                </span>
+                                <div className="flex-1 h-2 rounded-full bg-[#19120C] border border-[#493725] overflow-hidden">
+                                  <div className="h-full bg-[#D4A853]" style={{ width: `${tierPct}%` }} />
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <span className="w-8 text-[#C7B390]">경험</span>
+                                <span className="w-12 font-mono-num font-bold text-[#FAF0DC]">
+                                  LV{infoUnit.level}
+                                </span>
+                                <div className="flex-1 h-2 rounded-full bg-[#19120C] border border-[#493725] overflow-hidden">
+                                  <div className="h-full bg-[#6BB84D]" style={{ width: `${expPct}%` }} />
+                                </div>
+                                <span className="font-mono-num text-[10px] text-[#B59D79]">
+                                  {infoUnit.team === 'ALLY' ? `${heroExp}/${reqExp}` : '적군'}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })()}
+                      </>
+                    )}
+
+                    {infoModalTab === 'TREASURE' && (
+                      <div className="rounded-lg bg-[#211810] border border-[#493624] p-3 space-y-2 text-xs">
+                        <div className="font-bold text-[#F5D68E]">장착 보물 · 특수 병종</div>
+                        {infoUnit.equippedItemNames && infoUnit.equippedItemNames.length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5">
+                            {infoUnit.equippedItemNames.map((nm, idx) => (
+                              <span
+                                key={idx}
+                                className="px-2 py-1 rounded bg-[#362619] border border-[#8E6A38] text-[#FAF0DC]"
+                              >
+                                {nm}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="text-[#9E8B6C]">장착한 보물 장비가 없습니다.</div>
+                        )}
+                        {infoUnit.specialTroopId && SPECIAL_TROOPS[infoUnit.specialTroopId] && (
+                          <div className="pt-2 border-t border-[#423120]">
+                            <div className="font-bold text-[#73D998]">
+                              배속 특수병종: {SPECIAL_TROOPS[infoUnit.specialTroopId].name} Lv.
+                              {infoUnit.specialTroopLevel ?? 1}
+                            </div>
+                            <p className="text-[11px] text-[#CBB897] mt-0.5">
+                              {SPECIAL_TROOPS[infoUnit.specialTroopId].tacticalMechanic}
+                            </p>
+                          </div>
+                        )}
                       </div>
                     )}
-                    {inspectedUnit.equippedBookIds && inspectedUnit.equippedBookIds.length > 0 && (
-                      <div className="truncate text-[#D4A853]">
-                        <span className="font-semibold">병서: </span>
-                        {inspectedUnit.equippedBookIds
-                          .map((bid) =>
-                            MILITARY_BOOKS[bid]
-                              ? `${MILITARY_BOOKS[bid].name} Lv.${inspectedUnit.bookLevels?.[bid] ?? 1}`
-                              : ''
-                          )
-                          .filter(Boolean)
-                          .join(' · ')}
+
+                    {infoModalTab === 'MASTER' && (
+                      <div className="rounded-lg bg-[#211810] border border-[#493624] p-3 space-y-2 text-xs">
+                        <div className="font-bold text-[#F5D68E]">보유 특성 · 오행</div>
+                        <div className="space-y-1.5">
+                          {infoUnit.traits.map((tid) => {
+                            const tr = TRAITS[tid];
+                            if (!tr) return null;
+                            return (
+                              <div key={tid} className="rounded bg-[#2C2015] border border-[#56402A] px-2.5 py-1.5">
+                                <div className="font-bold text-[#FAF0DC]">{tr.name}</div>
+                                <div className="text-[11px] text-[#CBB897]">{tr.combatEffectLabel}</div>
+                              </div>
+                            );
+                          })}
+                        </div>
                       </div>
                     )}
-                    {inspectedUnit.statuses.length > 0 && (
-                      <div className="text-[#4F94D4]">
-                        상태: {inspectedUnit.statuses.map((s) => `${STATUS_SHORT[s.type] ?? s.type}(${s.turns}T)`).join(' · ')}
+
+                    {infoModalTab === 'BOOK' && (
+                      <div className="rounded-lg bg-[#211810] border border-[#493624] p-3 space-y-2 text-xs">
+                        <div className="font-bold text-[#F5D68E]">장착 병서</div>
+                        {infoUnit.equippedBookIds && infoUnit.equippedBookIds.length > 0 ? (
+                          <div className="space-y-1.5">
+                            {infoUnit.equippedBookIds.map((bid) => {
+                              const bk = MILITARY_BOOKS[bid];
+                              if (!bk) return null;
+                              const lv = infoUnit.bookLevels?.[bid] ?? 1;
+                              return (
+                                <div key={bid} className="rounded bg-[#2C2015] border border-[#56402A] px-2.5 py-1.5">
+                                  <div className="font-bold text-[#FAF0DC]">
+                                    {bk.name} Lv.{lv}
+                                  </div>
+                                  <div className="text-[11px] text-[#CBB897]">{bk.summary}</div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="text-[#9E8B6C]">장착한 병서가 없습니다.</div>
+                        )}
                       </div>
                     )}
                   </div>
                 )}
 
-                {/* DESCRIPTION-FREE SKILL LIST FOR BOTH ALLY & ENEMY */}
-                <div className="space-y-1.5 pt-1 border-t border-[#2A303B]">
-                  <div className="flex items-center justify-between text-[11px] font-semibold text-[#9EA4B0]">
-                    <span>
-                      {inspectedUnit.team === 'ALLY' ? '아군 보유 스킬' : '적군 보유 스킬'} ({inspectedUnitSkills.length})
-                    </span>
-                    <span className="text-[10px] text-[#6E7685]">등급 · 기력 · 사거리</span>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-1.5">
-                    {inspectedUnitSkills.map((sk) => {
-                      const lv = inspectedUnit.skillLevels[sk.id] ?? 1;
-                      const grade = getSkillGrade(lv);
-                      const gradeColor = getSkillGradeColor(grade);
-                      const effSp = getSkillEffectiveSpCost(sk, lv);
-                      const cd = inspectedUnit.cooldowns[sk.id] ?? 0;
-                      const elem = ELEMENT_INFO[sk.element];
-                      const canCast =
-                        inspectedUnit.team === 'ALLY' &&
-                        phase === 'ALLY' &&
-                        !autoRunning &&
-                        !inspectedUnit.hasActed &&
-                        cd === 0 &&
-                        inspectedUnit.sp >= effSp;
-                      const active =
-                        selectedUid === inspectedUnit.uid &&
-                        actionMode.kind === 'SKILL' &&
-                        actionMode.skill.id === sk.id;
-
-                      return (
-                        <button
-                          key={sk.id}
-                          type="button"
-                          disabled={!canCast}
-                          onClick={() => {
-                            if (!canCast) return;
-                            setSelectedUid(inspectedUnit.uid);
-                            setActionMode(active ? { kind: 'MOVE_OR_ATTACK' } : { kind: 'SKILL', skill: sk });
-                          }}
-                          className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs transition-colors ${
-                            active
-                              ? 'bg-[#2C2418] border-[#D4A853] text-[#F5E6C8]'
-                              : canCast
-                              ? 'bg-[#16191E] border-[#2C333F] hover:border-[#D4A853] text-[#EAE6DF] cursor-pointer'
-                              : 'bg-[#14171C] border-[#222730] text-[#AEB5C0] cursor-default'
-                          }`}
-                        >
-                          <span className="flex items-center gap-1.5 min-w-0">
-                            <SkillTypeIcon type={sk.type} color={elem.color} />
-                            <span className="font-semibold truncate">{sk.name}</span>
-                            <span
-                              className="text-[10px] font-mono-num font-bold shrink-0"
-                              style={{ color: gradeColor }}
-                            >
-                              {grade}등급
-                            </span>
-                          </span>
-                          <span className="text-[10px] font-mono-num text-[#9EA4B0] shrink-0">
-                            {SKILL_TYPE_SHORT[sk.type]} ·{' '}
-                            <span style={{ color: elem.color }}>{elem.hanja}</span> ·{' '}
-                            {cd > 0 ? `쿨 ${cd}T` : `SP ${effSp}`} · 사{sk.range}
-                            {sk.aoeRadius > 0 ? `·범${sk.aoeRadius}` : ''}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Quick Squad Roster Switcher */}
-                <div className="pt-2 border-t border-[#2A303B] space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-1">
-                    <span className="text-[10px] font-bold text-[#4CA97E] mr-1">아군</span>
-                    {allyUnits.map((u) => {
-                      const isSel = selectedUid === u.uid;
-                      const isIns = inspectUid === u.uid;
-                      return (
-                        <button
-                          key={u.uid}
-                          onClick={() => {
-                            setSelectedUid(u.uid);
-                            setInspectUid(u.uid);
-                            setActionMode({ kind: 'MOVE_OR_ATTACK' });
-                          }}
-                          className={`px-2 py-0.5 rounded text-[10px] font-medium border cursor-pointer whitespace-nowrap ${
-                            isSel
-                              ? 'bg-[#282216] border-[#D4A853] text-[#F5E6C8]'
-                              : isIns
-                              ? 'bg-[#1D2532] border-[#4F94D4] text-[#EAE6DF]'
-                              : u.hasActed
-                              ? 'bg-[#14171C] border-[#232833] text-[#6E7685]'
-                              : 'bg-[#16191E] border-[#2A303B] text-[#EAE6DF]'
-                          }`}
-                        >
-                          {u.name} {Math.round((u.hp / u.stats.maxHp) * 100)}%
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1">
-                    <span className="text-[10px] font-bold text-[#E05A47] mr-1">적군</span>
-                    {enemyUnits.map((u) => (
+                {/* Bottom 4-Tab Bar (능력 | 보물 | 명장 | 병서) */}
+                <div className="shrink-0 grid grid-cols-4 gap-1.5 pt-1">
+                  {(
+                    [
+                      { id: 'ABILITY', label: '능력' },
+                      { id: 'TREASURE', label: '보물' },
+                      { id: 'MASTER', label: '명장' },
+                      { id: 'BOOK', label: '병서' },
+                    ] as const
+                  ).map((t) => {
+                    const active = !showInfoBio && infoModalTab === t.id;
+                    return (
                       <button
-                        key={u.uid}
-                        onClick={() => setInspectUid(u.uid)}
-                        className={`px-2 py-0.5 rounded text-[10px] font-medium border cursor-pointer whitespace-nowrap ${
-                          inspectUid === u.uid
-                            ? 'bg-[#2C1A1D] border-[#E05A47] text-[#F5B7B1]'
-                            : 'bg-[#16191E] border-[#282E39] text-[#C6CBD4]'
+                        key={t.id}
+                        onClick={() => {
+                          setShowInfoBio(false);
+                          setInfoModalTab(t.id);
+                        }}
+                        className={`py-1.5 rounded border text-xs font-bold cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-gradient-to-b from-[#B38642] to-[#785525] border-[#F0CE84] text-[#FFF4D6] shadow'
+                            : 'bg-[#382A1D] border-[#664D32] text-[#C8B89A] hover:text-[#FAF0DC]'
                         }`}
                       >
-                        {u.isBoss ? '★' : ''}
-                        {u.name} {Math.round((u.hp / u.stats.maxHp) * 100)}%
+                        {t.label}
                       </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Mini Chronicle Feed */}
-                <div className="pt-2 border-t border-[#262C37] space-y-1">
-                  <div className="flex items-center justify-between text-[10px]">
-                    <span className="font-semibold text-[#9EA4B0]">최근 교전</span>
-                    <button
-                      onClick={() => setSidebarTab('LOG')}
-                      className="text-[#D4A853] hover:underline cursor-pointer"
-                    >
-                      전체 보기
-                    </button>
-                  </div>
-                  {logs.slice(0, 3).map((log) => (
-                    <div key={log.id} className="text-[11px] text-[#AEB5C0] truncate">
-                      <span className="font-mono-num text-[#6E7685] mr-1">T{log.turn}</span>
-                      {log.text}
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-
-            {sidebarTab === 'TACTICS' && (
-              <div className="space-y-3 text-xs">
-                {(() => {
-                  const tacticUnit =
-                    inspectedUnit?.team === 'ALLY' ? inspectedUnit : hudUnit;
-                  const tacticFormId: FormationId = tacticUnit?.formationId ?? hudFormId;
-                  const tacticForm = FORMATIONS[tacticFormId];
-                  const tacticMatchup = getFormationMatchup(tacticFormId, enemyFormationId);
-                  return (
-                    <div className="rounded-lg bg-[#16191E] border border-[#D4A853]/45 p-3 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-[#F3EFE8]">
-                          {tacticUnit ? `${tacticUnit.name} · ` : '아군 '}
-                          {tacticForm.name}({tacticForm.roleTag}) Lv.{getDocLv(tacticFormId)}
-                        </span>
-                        <span
-                          className={`text-[11px] font-bold ${
-                            tacticMatchup.relation === 'ADVANTAGE'
-                              ? 'text-[#4CA97E]'
-                              : tacticMatchup.relation === 'DISADVANTAGE'
-                              ? 'text-[#E05A47]'
-                              : 'text-[#9EA4B0]'
-                          }`}
-                        >
-                          vs 적 {FORMATIONS[enemyFormationId].name} ({tacticMatchup.label})
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-[#4CA97E]">{tacticForm.frontBonusLabel}</div>
-                      <div className="text-[11px] text-[#4F94D4]">{tacticForm.backBonusLabel}</div>
-                      <div className="text-[10px] text-[#D4A853] pt-0.5 leading-relaxed">
-                        8진 상성: 각 진법은 3종에 우위(+24%·치명+8%·관통10%), 3종에 불리(-20%·치명-5%)
-                      </div>
-
-                      {allyUnits.length > 0 && (
-                        <div className="pt-2 border-t border-[#262C37] space-y-1">
-                          <div className="text-[10px] font-semibold text-[#9EA4B0]">부대별 운용 진형 현황</div>
-                          <div className="grid grid-cols-2 gap-1">
-                            {allyUnits.map((au) => {
-                              const uFid = au.formationId ?? formationId;
-                              const uMatch = getFormationMatchup(uFid, enemyFormationId);
-                              return (
-                                <button
-                                  key={au.uid}
-                                  type="button"
-                                  onClick={() => {
-                                    setSelectedUid(au.uid);
-                                    setInspectUid(au.uid);
-                                  }}
-                                  className={`flex items-center justify-between gap-1 px-2 py-1 rounded border text-[10px] cursor-pointer ${
-                                    tacticUnit?.uid === au.uid
-                                      ? 'bg-[#282216] border-[#D4A853] text-[#F5E6C8]'
-                                      : 'bg-[#12151B] border-[#252B36] text-[#C6CBD4] hover:border-[#3A4354]'
-                                  }`}
-                                >
-                                  <span className="font-bold truncate">{au.name}</span>
-                                  <span
-                                    className={`shrink-0 ${
-                                      uMatch.relation === 'ADVANTAGE'
-                                        ? 'text-[#4CA97E]'
-                                        : uMatch.relation === 'DISADVANTAGE'
-                                        ? 'text-[#E05A47]'
-                                        : 'text-[#9EA4B0]'
-                                    }`}
-                                  >
-                                    {FORMATIONS[uFid].name}({uMatch.relation === 'ADVANTAGE' ? '우위' : uMatch.relation === 'DISADVANTAGE' ? '불리' : '대등'})
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
-
-                <div className="rounded-lg bg-[#16191E] border border-[#282E39] p-3 space-y-1">
-                  <div className="font-bold text-[#EAE6DF]">전술 상태이상</div>
-                  <div className="text-[11px] text-[#E05A47]">· 화상: 매 턴 8% 화염 피해 (강풍/등갑군 추가, 비 약화)</div>
-                  <div className="text-[11px] text-[#F5B041]">· 혼란: 이동 · 공격 · 반격 불가</div>
-                  <div className="text-[11px] text-[#9EA4B0]">· 궤주: 방어 -40%, 피해 +25%, 매 턴 병력 8% 붕괴</div>
-                </div>
-
-                <div className="rounded-lg bg-[#16191E] border border-[#282E39] p-3 space-y-1">
-                  <div className="font-bold text-[#EAE6DF]">치명타 상한 규칙</div>
-                  <div className="text-[11px] text-[#F5B041]">· 천하무쌍(80% 고정): 여포 + 극살극 Lv.8+ + 언월진</div>
-                  <div className="text-[11px] text-[#D4A853]">· 극살의 예기(65%): 극살극 Lv.8+</div>
-                  <div className="text-[11px] text-[#E05A47]">· 배수진(60%): 불굴의 투지(HP≤50%)</div>
-                  <div className="text-[11px] text-[#4CA97E]">· 월영쇄(55%): 언월진 + S★ / 변종 Lv.5+</div>
-                </div>
-
-                <div className="rounded-lg bg-[#16191E] border border-[#282E39] p-3 space-y-1">
-                  <div className="font-bold text-[#EAE6DF]">오행 상극 (+30% / -20%)</div>
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                    {(['FIRE', 'METAL', 'WOOD', 'EARTH', 'WATER'] as ElementType[]).map((el, i) => (
-                      <React.Fragment key={el}>
-                        <span className="font-bold" style={{ color: ELEMENT_INFO[el].color }}>
-                          {ELEMENT_INFO[el].name}({ELEMENT_INFO[el].hanja})
-                        </span>
-                        {i < 4 && <span className="text-[#6E7685]">→</span>}
-                      </React.Fragment>
-                    ))}
-                    <span className="text-[#6E7685]">→ 화(火)</span>
-                  </div>
-                </div>
-
-                <div className="rounded-lg bg-[#16191E] border border-[#282E39] p-3 space-y-1">
-                  <div className="font-bold text-[#EAE6DF]">기상 ({WEATHER_INFO[mission.weather].name}) · 지형 효과</div>
-                  <div className="text-[11px] text-[#D4A853] pb-1">{WEATHER_INFO[mission.weather].effectDesc}</div>
-                  {Object.entries(TERRAIN_INFO).map(([key, info]) => (
-                    <div key={key} className="text-[11px] text-[#AEB5C0]">
-                      <strong className="text-[#EAE6DF]">{info.name}:</strong> {info.desc}
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
-            )}
-
-            {sidebarTab === 'LOG' && (
-              <div className="space-y-1.5">
-                {logs.map((log) => {
-                  const toneColor =
-                    log.tone === 'CRIT'
-                      ? 'text-[#D4A853]'
-                      : log.tone === 'SYNERGY' || log.tone === 'HEAL'
-                      ? 'text-[#4CA97E]'
-                      : log.tone === 'WARN'
-                      ? 'text-[#E05A47]'
-                      : log.tone === 'VICTORY'
-                      ? 'text-[#D4A853] font-semibold'
-                      : 'text-[#AEB5C0]';
-                  return (
-                    <div key={log.id} className={`text-xs leading-relaxed ${toneColor}`}>
-                      <span className="font-mono-num text-[#6E7685] mr-1.5">T{log.turn}</span>
-                      {log.text}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Post-Battle RPG Result Summary Modal (with Advance Day option) */}
       {summary && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 overflow-y-auto">
-          <div className="w-full max-w-2xl rounded-xl bg-[#16191E] border border-[#2F3642] p-6 space-y-5 shadow-2xl">
-            <div className="border-b border-[#2A303B] pb-4 flex items-center justify-between gap-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 @xl:p-4">
+          <div className="w-full max-w-2xl max-h-[94%] overflow-y-auto overscroll-contain rounded-xl bg-[#16191E] border border-[#2F3642] p-3.5 @xl:p-6 space-y-3.5 @xl:space-y-5 shadow-2xl">
+            <div className="border-b border-[#2A303B] pb-3 flex items-center justify-between gap-3">
               <div>
                 <p className={`text-xs font-semibold ${summary.victory ? 'text-[#4CA97E]' : 'text-[#E05A47]'}`}>
                   {summary.victory ? '전투 승리' : '전술 후퇴'} · {summary.turnsTaken}턴 소요
                 </p>
-                <h2 className="text-2xl font-bold text-[#F3EFE8] mt-0.5">{summary.mission.title} 결과</h2>
+                <h2 className="text-lg @xl:text-2xl font-bold text-[#F3EFE8] mt-0.5">{summary.mission.title} 결과</h2>
               </div>
-              <div className="text-right font-mono-num text-xs text-[#C6CBD4] space-y-0.5">
+              <div className="text-right font-mono-num text-[11px] @xl:text-xs text-[#C6CBD4] space-y-0.5">
                 <div>
                   은화 +{summary.goldEarned} · 위명 +{summary.fameEarned} · 제련석 +{summary.stonesEarned} · 공훈인장{' '}
                   <strong className="text-[#F5B041]">+{summary.sealsEarned}</strong>
@@ -2961,16 +2964,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
             </div>
 
             {/* Individual Hero EXP & Level Up */}
-            <div className="space-y-2.5">
-              <h3 className="text-sm font-bold text-[#EAE6DF]">참전 영웅 성장 기록</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="space-y-2">
+              <h3 className="text-xs @xl:text-sm font-bold text-[#EAE6DF]">참전 영웅 성장 기록</h3>
+              <div className="grid grid-cols-2 gap-2">
                 {summary.heroExpGains.map((g) => {
                   const tpl = HERO_TEMPLATES[g.heroId];
                   const heroRef = roster[g.heroId];
                   return (
                     <div
                       key={g.heroId}
-                      className="flex items-center gap-3 p-3 rounded-lg bg-[#1C2026] border border-[#282E39]"
+                      className="flex items-center gap-2.5 p-2.5 rounded-lg bg-[#1C2026] border border-[#282E39]"
                     >
                       <HeroPortrait
                         src={tpl.portraitUrl}
@@ -3001,7 +3004,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
             {/* Bond Gains & Loot */}
             {(summary.bondGains.length > 0 || summary.droppedItems.length > 0) && (
-              <div className="border-t border-[#2A303B] pt-4 space-y-2.5 text-xs">
+              <div className="border-t border-[#2A303B] pt-3 space-y-2 text-xs">
                 {summary.bondGains.slice(0, 6).map((bg) => (
                   <div key={bg.pairKey} className="text-[#4CA97E]">
                     인연 상승: {HERO_TEMPLATES[bg.heroes[0]].name} · {HERO_TEMPLATES[bg.heroes[1]].name} (+{bg.delta})
@@ -3029,17 +3032,17 @@ export const BattleView: React.FC<BattleViewProps> = ({
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <div className="grid grid-cols-1 @xl:grid-cols-2 gap-2.5 pt-1">
               <button
                 onClick={() => onFinishBattle(summary, true)}
-                className="inline-flex items-center justify-center gap-1.5 py-3 px-4 rounded-lg bg-[#2E8B6E] hover:bg-[#38A381] text-white text-sm font-bold transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg bg-[#2E8B6E] hover:bg-[#38A381] text-white text-xs @xl:text-sm font-bold transition-colors cursor-pointer"
               >
                 <SunMedium className="w-4 h-4" />
                 전투 종료 & 하루 보내기 (+1일·보급)
               </button>
               <button
                 onClick={() => onFinishBattle(summary, false)}
-                className="py-3 px-4 rounded-lg bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] text-sm font-bold transition-colors cursor-pointer"
+                className="py-2.5 px-3 rounded-lg bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] text-xs @xl:text-sm font-bold transition-colors cursor-pointer"
               >
                 보상 수령 후 본영 복귀 (상단에서 하루 가능)
               </button>

@@ -17,6 +17,7 @@ import {
 import { HeroPortrait } from './HeroPortrait';
 
 interface StarterModalProps {
+  compact?: boolean;
   onSelectStarter: (heroIds: string[], factionLabel: string) => void;
 }
 
@@ -47,62 +48,78 @@ const STARTER_CAMPS = [
   },
 ];
 
-export const StarterCampModal: React.FC<StarterModalProps> = ({ onSelectStarter }) => {
+export const StarterCampModal: React.FC<StarterModalProps> = ({ compact = false, onSelectStarter }) => {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 overflow-y-auto">
-      <div className="w-full max-w-4xl rounded-xl bg-[#16191E] border border-[#2F3642] p-6 md:p-8 shadow-2xl">
-        <div className="border-b border-[#2A303B] pb-5 mb-6">
-          <p className="text-xs text-[#D4A853] font-medium mb-1">난세 영웅 육성 샌드박스</p>
-          <h2 className="text-2xl md:text-3xl font-bold text-[#F3EFE8]">초기 출정 진영 선택</h2>
-          <p className="text-sm text-[#9EA4B0] mt-2 max-w-2xl leading-relaxed">
-            모든 아군 장수는 <strong className="text-[#EAE6DF]">C등급부터 시작해 C → B → A → S → S★ → S★★</strong>로 직접 성장시킵니다.
-            출발할 핵심 장수 3인을 선택하세요.
+    <div className="fixed inset-0 z-50 flex justify-center bg-black/85 p-2 @xl:p-4 overflow-y-auto">
+      <div
+        className={`my-auto w-full max-w-4xl rounded-xl bg-[#16191E] border border-[#2F3642] shadow-2xl ${
+          compact ? 'p-2.5' : 'p-4 @xl:p-7'
+        }`}
+      >
+        <div className={`border-b border-[#2A303B] ${compact ? 'pb-2 mb-2.5 flex items-baseline justify-between gap-2' : 'pb-4 mb-5'}`}>
+          <div>
+            {!compact && <p className="text-xs text-[#D4A853] font-medium mb-0.5">난세 영웅 육성 샌드박스</p>}
+            <h2 className={`${compact ? 'text-base' : 'text-xl @xl:text-2xl'} font-bold text-[#F3EFE8]`}>
+              초기 출정 진영 선택
+            </h2>
+          </div>
+          <p className={`${compact ? 'text-[10.5px]' : 'text-xs @xl:text-sm mt-1.5 max-w-2xl'} text-[#9EA4B0] leading-snug`}>
+            모든 아군은 <strong className="text-[#EAE6DF]">C등급부터 시작해 S★★</strong>까지 직접 육성합니다. 3인을 선택하세요.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div className={`grid grid-cols-3 ${compact ? 'gap-2' : 'gap-3 @xl:gap-5'}`}>
           {STARTER_CAMPS.map((camp) => (
             <div
               key={camp.id}
-              className="flex flex-col justify-between rounded-lg bg-[#1C2026] border border-[#2C333F] p-5 hover:border-[#D4A853]/60 transition-colors"
+              className={`flex flex-col justify-between rounded-lg bg-[#1C2026] border border-[#2C333F] hover:border-[#D4A853]/60 transition-colors min-w-0 ${
+                compact ? 'p-2' : 'p-3.5 @xl:p-5'
+              }`}
             >
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <h3 className="text-lg font-bold text-[#F3EFE8]">{camp.title}</h3>
-                </div>
-                <p className="text-xs font-medium mb-3" style={{ color: camp.accent }}>
+              <div className="min-w-0">
+                <h3 className={`${compact ? 'text-xs' : 'text-base @xl:text-lg'} font-bold text-[#F3EFE8] truncate`}>
+                  {camp.title}
+                </h3>
+                <p
+                  className={`${compact ? 'text-[10px] mb-1' : 'text-xs mb-2.5'} font-medium truncate`}
+                  style={{ color: camp.accent }}
+                >
                   {camp.subtitle}
                 </p>
-                <p className="text-xs text-[#9EA4B0] leading-relaxed mb-4">{camp.desc}</p>
+                <p
+                  className={`${
+                    compact ? 'text-[10px] leading-tight mb-1.5 line-clamp-2' : 'text-xs leading-relaxed mb-3.5'
+                  } text-[#9EA4B0]`}
+                >
+                  {camp.desc}
+                </p>
 
-                <div className="space-y-2.5 border-t border-[#2A303B] pt-3.5 mb-5">
+                <div className={`border-t border-[#2A303B] ${compact ? 'pt-1.5 mb-2 space-y-1' : 'pt-3 mb-4 space-y-2'}`}>
                   {camp.heroes.map((hid) => {
                     const h = HERO_TEMPLATES[hid];
                     const elem = ELEMENT_INFO[h.element];
                     const cls = TROOP_CLASSES[h.defaultClass];
                     return (
-                      <div key={hid} className="flex items-center gap-3">
+                      <div key={hid} className={`flex items-center ${compact ? 'gap-1.5' : 'gap-2.5'}`}>
                         <HeroPortrait
                           src={h.portraitUrl}
                           name={h.name}
                           element={h.element}
                           promotionTier={0}
                           size="xs"
+                          className={compact ? '!w-6 !h-6' : ''}
                         />
-                        <div className="min-w-0">
-                          <div className="text-sm font-semibold text-[#EAE6DF] flex items-center gap-1.5">
-                            <span>{h.name}</span>
-                            <span className="text-[11px] font-mono-num text-[#9EA4B0]">C등급 시작</span>
-                            <span className="text-[11px] text-[#8E96A4] font-normal">{h.title}</span>
+                        <div className="min-w-0 flex-1">
+                          <div className={`${compact ? 'text-[11px]' : 'text-xs @xl:text-sm'} font-semibold text-[#EAE6DF] flex items-center gap-1 truncate`}>
+                            <span className="truncate">{h.name}</span>
+                            {!compact && <span className="text-[10.5px] font-mono-num text-[#9EA4B0] shrink-0">C등급</span>}
                           </div>
-                          <div className="text-[11px] text-[#9EA4B0] flex items-center gap-1.5">
-                            <span>{cls.name}</span>
+                          <div className={`${compact ? 'text-[9.5px]' : 'text-[11px]'} text-[#9EA4B0] flex items-center gap-1 truncate`}>
+                            <span className="truncate">{cls.name}</span>
                             <span aria-hidden="true">·</span>
-                            <span style={{ color: elem.color }}>
+                            <span style={{ color: elem.color }} className="shrink-0">
                               {elem.name}({elem.hanja})
                             </span>
-                            <span aria-hidden="true">·</span>
-                            <span>{TRAITS[h.innateTraits[0]].name}</span>
                           </div>
                         </div>
                       </div>
@@ -112,10 +129,13 @@ export const StarterCampModal: React.FC<StarterModalProps> = ({ onSelectStarter 
               </div>
 
               <button
+                type="button"
                 onClick={() => onSelectStarter(camp.heroes, camp.title)}
-                className="w-full py-2.5 px-4 rounded-lg bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                className={`w-full rounded-lg bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                  compact ? 'py-1.5 px-2 text-[11px]' : 'py-2.5 px-3 text-xs @xl:text-sm'
+                }`}
               >
-                이 진영으로 시작 (C등급 출정)
+                {compact ? '이 진영 선택' : '이 진영으로 시작 (C등급)'}
               </button>
             </div>
           ))}
@@ -193,18 +213,18 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-      <div className="w-full max-w-5xl max-h-[90vh] flex flex-col rounded-xl bg-[#16191E] border border-[#2F3642] shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 @xl:p-4">
+      <div className="w-full max-w-5xl max-h-[94%] flex flex-col rounded-xl bg-[#16191E] border border-[#2F3642] shadow-2xl">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-6 py-4 border-b border-[#2A303B]">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 @xl:px-6 py-2.5 @xl:py-4 border-b border-[#2A303B]">
           <div>
-            <div className="flex items-center gap-3">
-              <h2 className="text-xl font-bold text-[#F3EFE8]">천하 명장 등용소 · 승급관</h2>
+            <div className="flex items-center gap-2.5">
+              <h2 className="text-base @xl:text-xl font-bold text-[#F3EFE8]">천하 명장 등용소 · 승급관</h2>
               <span className="text-xs font-mono-num text-[#4CA97E]">
-                등용 {recruitedCount} / {allHeroes.length}명
+                등용 {recruitedCount}/{allHeroes.length}명
               </span>
             </div>
-            <div className="text-xs text-[#9EA4B0] mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono-num">
+            <div className="text-[11px] @xl:text-xs text-[#9EA4B0] mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono-num">
               <span>
                 은화 <strong className="text-[#D4A853]">{gold.toLocaleString()}</strong>
               </span>
@@ -214,8 +234,8 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
               </span>
               <span aria-hidden="true">·</span>
               <span className="inline-flex items-center gap-1">
-                <Medal className="w-3.5 h-3.5 text-[#F5B041]" />
-                공훈인장 <strong className="text-[#F5B041]">{promotionSeals}개</strong>
+                <Medal className="w-3 h-3 @xl:w-3.5 @xl:h-3.5 text-[#F5B041]" />
+                인장 <strong className="text-[#F5B041]">{promotionSeals}개</strong>
               </span>
               <span aria-hidden="true">·</span>
               <span>
@@ -228,28 +248,28 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
             <div className="flex items-center gap-1 p-1 bg-[#111318] rounded-lg">
               <button
                 onClick={() => setModalTab('GACHA')}
-                className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                className={`px-2.5 @xl:px-3 py-1 @xl:py-1.5 rounded text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   modalTab === 'GACHA'
                     ? 'bg-[#D4A853] text-[#111317]'
                     : 'text-[#9EA4B0] hover:text-[#EAE6DF]'
                 }`}
               >
-                천하 명장 뽑기
+                명장 뽑기
               </button>
               <button
                 onClick={() => setModalTab('ROSTER')}
-                className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                className={`px-2.5 @xl:px-3 py-1 @xl:py-1.5 rounded text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   modalTab === 'ROSTER'
                     ? 'bg-[#282F3B] text-[#F3EFE8]'
                     : 'text-[#9EA4B0] hover:text-[#EAE6DF]'
                 }`}
               >
-                C→S★★ 승급 · 명부 직영입
+                승급 · 직영입
               </button>
             </div>
             <button
               onClick={onClose}
-              className="p-2 rounded-lg text-[#9EA4B0] hover:text-white hover:bg-[#232832] transition-colors cursor-pointer"
+              className="p-1.5 @xl:p-2 rounded-lg text-[#9EA4B0] hover:text-white hover:bg-[#232832] transition-colors cursor-pointer"
               aria-label="닫기"
             >
               <X className="w-5 h-5" />
@@ -258,34 +278,32 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="p-6 overflow-y-auto space-y-6">
+        <div className="p-3 @xl:p-6 overflow-y-auto space-y-4 @xl:space-y-6">
           {modalTab === 'GACHA' && (
-            <div className="space-y-6">
+            <div className="space-y-4 @xl:space-y-6">
               {/* Gacha Banner & Rules */}
-              <div className="rounded-xl bg-[#1C2026] border border-[#2C333F] p-5 space-y-4">
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                  <div className="space-y-1.5">
-                    <div className="text-xs font-semibold text-[#D4A853]">
-                      전 아군 영웅 무조건 C등급 시작 · 성장 돌파 시스템 (C → B → A → S → S★ → S★★)
+              <div className="rounded-xl bg-[#1C2026] border border-[#2C333F] p-3.5 @xl:p-5 space-y-3">
+                <div className="flex flex-col @2xl:flex-row @2xl:items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="text-[11px] @xl:text-xs font-semibold text-[#D4A853]">
+                      전 아군 영웅 C등급 시작 · 성장 돌파 (C → B → A → S → S★ → S★★)
                     </div>
-                    <h3 className="text-lg font-bold text-[#F3EFE8]">영웅 모집 및 승급 재화 획득</h3>
-                    <p className="text-xs text-[#9EA4B0] leading-relaxed max-w-2xl">
-                      모든 신규 합류 아군은 <strong className="text-[#EAE6DF]">C등급</strong>으로 출발하며, 중복 획득 시{' '}
-                      <strong className="text-[#D4A853]">동일 재료(+1) + 공훈인장(+1)</strong>을 얻습니다.
-                      승급은 동일 재료 또는 전투·보급으로 얻는 공훈인장 중 선택해{' '}
-                      <strong className="text-[#FF6B4A]">S★★(능력치 1.55배)</strong>까지 성장시킬 수 있습니다.
+                    <h3 className="text-sm @xl:text-lg font-bold text-[#F3EFE8]">영웅 모집 및 승급 재화 획득</h3>
+                    <p className="text-[11px] @xl:text-xs text-[#9EA4B0] leading-relaxed max-w-2xl">
+                      중복 획득 시 <strong className="text-[#D4A853]">동일 재료(+1) + 공훈인장(+1)</strong>을 얻으며,
+                      최대 <strong className="text-[#FF6B4A]">S★★(1.55배)</strong>까지 성장시킬 수 있습니다.
                     </p>
                   </div>
-                  <div className="text-xs font-mono-num bg-[#14171D] border border-[#272D38] rounded-lg px-4 py-3 space-y-1 shrink-0">
-                    <div className="text-[#EAE6DF] font-semibold">영웅 잠재군 출현율 (합류는 C등급 시작)</div>
-                    <div className="text-[#D4A853]">전설 잠재(S군): 18% (여포·관우·마초·손권·장료 등)</div>
-                    <div className="text-[#4F94D4]">명장 잠재(A군): 42% (장비·조운·장합·장성채·관은병 등)</div>
-                    <div className="text-[#9EA4B0]">정예 잠재(B군): 40% (유비·왕윤 등 성장형)</div>
+                  <div className="text-[11px] @xl:text-xs font-mono-num bg-[#14171D] border border-[#272D38] rounded-lg px-3 py-2 space-y-0.5 shrink-0">
+                    <div className="text-[#EAE6DF] font-semibold">잠재군 출현율</div>
+                    <div className="text-[#D4A853]">전설 잠재(S군): 18%</div>
+                    <div className="text-[#4F94D4]">명장 잠재(A군): 42%</div>
+                    <div className="text-[#9EA4B0]">정예 잠재(B군): 40%</div>
                   </div>
                 </div>
 
                 {/* Pull Action Buttons */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-[#2A303B]">
+                <div className="grid grid-cols-2 @xl:grid-cols-4 gap-2 @xl:gap-3 pt-2 border-t border-[#2A303B]">
                   <button
                     disabled={recruitTickets < 1}
                     onClick={() => triggerPull(1, 'TICKET')}
@@ -361,7 +379,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                       모든 신규 합류 장수는 C등급부터 승급관·장수 육성 탭에서 성장시킬 수 있습니다
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+                  <div className="grid grid-cols-2 @md:grid-cols-3 @2xl:grid-cols-5 gap-2.5">
                     {pullResults.map((res, idx) => {
                       const tpl = HERO_TEMPLATES[res.heroId];
                       const currentTier = roster[res.heroId]?.promotionTier ?? 0;
@@ -404,9 +422,9 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
               )}
 
               {/* Quick Material & Seal Promotion Bar */}
-              <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-5 space-y-3">
+              <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-3.5 @xl:p-5 space-y-3">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-sm font-bold text-[#F3EFE8]">
+                  <h4 className="text-xs @xl:text-sm font-bold text-[#F3EFE8]">
                     보유 영웅 승급 현황 (C → B → A → S → S★ → S★★)
                   </h4>
                   <button
@@ -416,7 +434,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                     전체 명부 보기 →
                   </button>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-2 @2xl:grid-cols-3 gap-2.5">
                   {Object.values(roster).map((h) => {
                     const tpl = HERO_TEMPLATES[h.id];
                     const mats = heroMaterials[h.id] ?? 0;
@@ -512,7 +530,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 @xl:grid-cols-2 gap-3 @xl:gap-4">
                 {filteredHeroes.map((h) => {
                   const inst = roster[h.id];
                   const recruited = Boolean(inst);

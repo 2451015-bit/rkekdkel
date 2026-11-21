@@ -60,12 +60,12 @@ export const CodexView: React.FC<CodexViewProps> = ({ roster = {}, inventory = [
       {/* Section 1: Collections Audit & Lu Bu AoE Unlock */}
       {sectionTab === 'COLLECTION' && (
         <div className="space-y-5">
-          <div className="rounded-xl bg-[#181C24] border border-[#D4A853]/45 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="rounded-xl bg-[#181C24] border border-[#D4A853]/45 p-3.5 @2xl:p-5 flex flex-col @lg:flex-row @lg:items-center justify-between gap-3 @2xl:gap-4">
             <div className="space-y-1">
               <div className="text-xs font-bold text-[#D4A853] flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5" /> 여포 무쌍 전집 특별 효과 (모든 여포 컬렉션 달성 보상)
               </div>
-              <div className="text-base font-bold text-[#F3EFE8]">
+              <div className="text-sm @2xl:text-base font-bold text-[#F3EFE8]">
                 여포 공격 시 주변 광역딜(여파 35% 피해) 영구 해금
               </div>
               <p className="text-xs text-[#9EA4B0]">
@@ -83,7 +83,7 @@ export const CodexView: React.FC<CodexViewProps> = ({ roster = {}, inventory = [
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-3 @2xl:gap-4">
             {colEval.entries.map(({ def, completed, currentStep, targetStep, missingLabels }) => {
               const pct = targetStep > 0 ? Math.min(100, Math.round((currentStep / targetStep) * 100)) : 0;
               return (
@@ -134,15 +134,15 @@ export const CodexView: React.FC<CodexViewProps> = ({ roster = {}, inventory = [
       {/* Section 2: Formations + Crit Cap Rules + Five Elements */}
       {sectionTab === 'TACTICS' && (
         <div className="space-y-6">
-          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-6 space-y-4">
+          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-6 space-y-4">
             <div>
-              <h2 className="text-lg font-bold text-[#F3EFE8]">치명타 확률 기본 상한(40%) 및 특수 돌파 규칙</h2>
+              <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">치명타 확률 기본 상한(40%) 및 특수 돌파 규칙</h2>
               <p className="text-xs text-[#9EA4B0] mt-1 leading-relaxed">
                 치명타 확률은 <strong className="text-[#EAE6DF]">민첩 · 아이템 · 병종 · 언월진</strong>으로 높일 수 있으며 기본적으로{' '}
                 <strong className="text-[#D4A853]">최대 40%</strong>까지만 적용됩니다. 단, 아래의 특수 조건을 달성하면 고유 명칭 효과와 함께 상한을 돌파합니다.
               </p>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <div className="grid grid-cols-2 @3xl:grid-cols-4 gap-3 text-xs">
               <div className="p-3.5 rounded-lg bg-[#16191E] border border-[#282E39] space-y-1">
                 <div className="font-bold text-[#9EA4B0]">기본 치명타 상한 (40%)</div>
                 <div className="text-[#C6CBD4]">일반 조건에서의 치명타 발동 확률 최대치 40% 제한.</div>
@@ -164,9 +164,9 @@ export const CodexView: React.FC<CodexViewProps> = ({ roster = {}, inventory = [
             </div>
           </div>
 
-          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-6 space-y-4">
+          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-6 space-y-4">
             <div>
-              <h2 className="text-lg font-bold text-[#F3EFE8]">장수 육성 · 숙적 상시 시너지 · 병종 인장 · 스킬 등급제</h2>
+              <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">장수 육성 · 숙적 상시 시너지 · 병종 인장 · 스킬 등급제</h2>
               <p className="text-xs text-[#9EA4B0] mt-1 leading-relaxed">
                 모든 아군 영웅은 <strong className="text-[#EAE6DF]">무조건 C등급</strong>부터 출발하여{' '}
                 <strong className="text-[#D4A853]">C → B → A → S → S★ → S★★</strong>까지 직접 승급시키며,
@@ -174,12 +174,12 @@ export const CodexView: React.FC<CodexViewProps> = ({ roster = {}, inventory = [
               </p>
             </div>
             <div>
-              <h2 className="text-lg font-bold text-[#F3EFE8]">팔진 8대 진법 및 상호 상성 체계 (우위 +24%·치명 +8%·방어관통 10% / 불리 -20%·치명 -5%)</h2>
+              <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">팔진 8대 진법 및 상호 상성 체계 (우위 +24%·치명 +8%·방어관통 10% / 불리 -20%·치명 -5%)</h2>
               <p className="text-xs text-[#9EA4B0] mt-0.5">
                 각 장수별로 8대 진법을 자유롭게 선택할 수 있으며, 모든 진법은 각각 3종 진법에 우위, 3종 진법에 열세를 갖는 대칭 상성망을 이룹니다.
               </p>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className="grid grid-cols-2 @3xl:grid-cols-4 gap-3.5">
               {Object.values(FORMATIONS).map((f) => (
                 <div key={f.id} className="p-4 rounded-lg bg-[#16191E] border border-[#282E39] space-y-2">
                   <div className="flex items-center justify-between gap-2">
@@ -203,14 +203,14 @@ export const CodexView: React.FC<CodexViewProps> = ({ roster = {}, inventory = [
             </div>
           </div>
 
-          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-6 space-y-4">
+          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-6 space-y-4">
             <div>
-              <h2 className="text-lg font-bold text-[#F3EFE8]">오행 속성 상극 및 기상 시너지</h2>
+              <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">오행 속성 상극 및 기상 시너지</h2>
               <p className="text-xs text-[#9EA4B0] mt-0.5">
                 상극 우위 공격 시 피해 +30%, 열세 시 -20% 적용됩니다. (화 → 금 → 목 → 토 → 수 → 화)
               </p>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3">
               {elementOrder.map((el) => {
                 const info = ELEMENT_INFO[el];
                 const beats = ELEMENT_INFO[info.beats];
@@ -235,7 +235,7 @@ export const CodexView: React.FC<CodexViewProps> = ({ roster = {}, inventory = [
 
             <div className="border-t border-[#2A303B] pt-4">
               <h3 className="text-sm font-bold text-[#F3EFE8] mb-2">전장 지형 및 기상 효과</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs mb-3">
+              <div className="grid grid-cols-2 @3xl:grid-cols-3 gap-2.5 text-xs mb-3">
                 {Object.entries(TERRAIN_INFO).map(([k, t]) => (
                   <div key={k} className="p-3 rounded-lg bg-[#16191E] border border-[#282E39]">
                     <div className="font-semibold text-[#4CA97E]">
@@ -245,7 +245,7 @@ export const CodexView: React.FC<CodexViewProps> = ({ roster = {}, inventory = [
                   </div>
                 ))}
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+              <div className="grid grid-cols-2 @3xl:grid-cols-4 gap-2.5 text-xs">
                 {Object.entries(WEATHER_INFO).map(([k, w]) => (
                   <div key={k} className="p-3 rounded-lg bg-[#16191E] border border-[#282E39]">
                     <div className="font-semibold text-[#D4A853]">{w.name}</div>
@@ -261,14 +261,14 @@ export const CodexView: React.FC<CodexViewProps> = ({ roster = {}, inventory = [
       {/* Section 3: Troop Classes, Special Regiments & Military Books */}
       {sectionTab === 'TROOPS' && (
         <div className="space-y-6">
-          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-6 space-y-4">
+          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-6 space-y-4">
             <div>
-              <h2 className="text-lg font-bold text-[#F3EFE8]">특수 병종 정예군 6종 및 병서(패시브 특성) 6종</h2>
+              <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">특수 병종 정예군 6종 및 병서(패시브 특성) 6종</h2>
               <p className="text-xs text-[#9EA4B0] mt-0.5">
                 각 장수 상세 육성에서 특수 병종 1종과 병서 최대 2종을 배속·강화하여 전술 특화를 구성합니다.
               </p>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3">
               {Object.values(SPECIAL_TROOPS).map((sp) => (
                 <div key={sp.id} className="p-3.5 rounded-lg bg-[#16191E] border border-[#2E3645] space-y-1">
                   <div className="flex items-center justify-between text-sm font-bold text-[#4F94D4]">
@@ -294,16 +294,16 @@ export const CodexView: React.FC<CodexViewProps> = ({ roster = {}, inventory = [
             </div>
           </div>
 
-          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-6 space-y-4">
+          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-6 space-y-4">
             <div>
-              <h2 className="text-lg font-bold text-[#F3EFE8]">
+              <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">
                 전 병종 인장 아이템 체계 및 신규 변종 6종 (만랩 Lv.{MAX_VARIANT_LEVEL})
               </h2>
               <p className="text-xs text-[#9EA4B0] mt-0.5">
                 16종 모든 병종이 장비 슬롯(병종·변종 인장) 아이템으로 제공되며, +9강(Lv.{MAX_VARIANT_LEVEL}) 제련 및 수련 시 공격·방어·특수 기믹이 극대화됩니다.
               </p>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3">
               {Object.values(TROOP_CLASSES).map((c) => (
                 <div
                   key={c.id}
@@ -334,9 +334,9 @@ export const CodexView: React.FC<CodexViewProps> = ({ roster = {}, inventory = [
 
       {/* Section 4: Combo Ultimates & Traits */}
       {sectionTab === 'BONDS' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-6 space-y-3">
-            <h2 className="text-lg font-bold text-[#F3EFE8]">장수 인연 합동기 목록</h2>
+        <div className="grid grid-cols-1 @3xl:grid-cols-2 gap-4 @2xl:gap-6">
+          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-6 space-y-3">
+            <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">장수 인연 합동기 목록</h2>
             <p className="text-xs text-[#9EA4B0]">
               해당 두 장수가 인연 Lv.2 이상이고 전장에서 2칸 이내에 인접해 있을 때 발동할 수 있습니다.
             </p>
@@ -355,9 +355,9 @@ export const CodexView: React.FC<CodexViewProps> = ({ roster = {}, inventory = [
             </div>
           </div>
 
-          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-6 space-y-3">
-            <h2 className="text-lg font-bold text-[#F3EFE8]">장수 고유 특징 도감</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-6 space-y-3">
+            <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">장수 고유 특징 도감</h2>
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
               {Object.values(TRAITS).map((tr) => (
                 <div key={tr.id} className="p-3 rounded-lg bg-[#16191E] border border-[#282E39]">
                   <div className="text-xs font-bold text-[#F3EFE8]">{tr.name}</div>

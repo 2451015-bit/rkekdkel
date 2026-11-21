@@ -58,6 +58,7 @@ interface ExpeditionViewProps {
   inventory: InventoryItem[];
   buildings: Record<BuildingId, number>;
   bonds: Record<string, BondState>;
+  compact?: boolean;
   onAssignSlot: (heroId: string, row: 'FRONT' | 'BACK', lane: number) => void;
   onRemoveFromFormation: (heroId: string) => void;
   onAutoFillFormation: () => void;
@@ -99,6 +100,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
   inventory,
   buildings,
   bonds,
+  compact = false,
   onAssignSlot,
   onRemoveFromFormation,
   onAutoFillFormation,
@@ -179,59 +181,40 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
     { adv: 0, neu: 0, dis: 0 }
   );
 
-  const handleHeroPoolClick = (heroId: string) => {
-    const existing = formationSlots.find((s) => s.heroId === heroId);
-    if (targetSlot) {
-      onAssignSlot(heroId, targetSlot.row, targetSlot.lane);
-      setTargetSlot(null);
-      return;
-    }
-
-    if (existing) {
-      onRemoveFromFormation(heroId);
-      return;
-    }
-
-    const hero = roster[heroId];
-    const activeClsId = hero ? getHeroActiveTroopClass(hero, inventory) : 'spearman';
-    const prefRow = hero ? TROOP_CLASSES[activeClsId].recommendedRow : 'FRONT';
-    const altRow = prefRow === 'FRONT' ? 'BACK' : 'FRONT';
-
-    for (const row of [prefRow, altRow] as const) {
-      for (let lane = 0; lane < 4; lane++) {
-        const taken = formationSlots.some((s) => s.row === row && s.lane === lane);
-        if (!taken) {
-          onAssignSlot(heroId, row, lane);
-          return;
-        }
-      }
-    }
-  };
-
   return (
-    <div className="space-y-5">
+    <div className={compact ? 'space-y-3' : 'space-y-5'}>
       {/* Unified Expedition Hub: Mission Select + Launch CTA + Enemy Force Recon in ONE Frame */}
       <section
         data-testid="unified-expedition-hub"
         className="rounded-xl bg-[#1C2026] border border-[#2A303B] overflow-hidden shadow-lg"
       >
         {/* Top Bar: Title + Refresh + Prominent Primary Launch CTA */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-4 bg-[#171A20] border-b border-[#2A303B]">
-          <div>
-            <div className="flex items-center gap-2">
-              <Compass className="w-4 h-4 text-[#D4A853]" />
-              <h2 className="text-lg font-bold text-[#F3EFE8]">출정 전장 선택 · 적군 정찰 · 출정 개시</h2>
+        <div
+          className={`flex flex-row items-center justify-between gap-2.5 bg-[#171A20] border-b border-[#2A303B] ${
+            compact ? 'px-3 py-2' : 'px-5 py-3.5'
+          }`}
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <Compass className="w-4 h-4 text-[#D4A853] shrink-0" />
+              <h2 className={`${compact ? 'text-sm' : 'text-lg'} font-bold text-[#F3EFE8] truncate`}>
+                출정 전장 선택 · 적군 정찰 · 출정 개시
+              </h2>
             </div>
-            <p className="text-xs text-[#9EA4B0] mt-0.5">
-              전장을 선택하면 적군 정찰 정보와 상성이 즉시 갱신되며, 바로 출정을 개시할 수 있습니다.
-            </p>
+            {!compact && (
+              <p className="text-xs text-[#9EA4B0] mt-0.5">
+                전장을 선택하면 적군 정찰 정보와 상성이 즉시 갱신되며, 바로 출정을 개시할 수 있습니다.
+              </p>
+            )}
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={onRefreshMissions}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-[#252A33] hover:bg-[#2F3642] border border-[#343C4A] text-xs font-semibold text-[#EAE6DF] transition-colors whitespace-nowrap cursor-pointer"
+              className={`inline-flex items-center gap-1.5 rounded-lg bg-[#252A33] hover:bg-[#2F3642] border border-[#343C4A] text-xs font-semibold text-[#EAE6DF] transition-colors whitespace-nowrap cursor-pointer ${
+                compact ? 'px-2.5 py-1.5 text-[11px]' : 'px-3.5 py-2.5'
+              }`}
             >
               <RefreshCw className="w-3.5 h-3.5 text-[#D4A853]" />
               전장 탐색
@@ -240,7 +223,9 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
               type="button"
               disabled={formationSlots.length === 0}
               onClick={() => onStartBattle(selectedMission)}
-              className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-sm font-bold transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg font-bold transition-colors whitespace-nowrap shrink-0 ${
+                compact ? 'px-3.5 py-1.5 text-xs' : 'px-5 py-2.5 text-sm'
+              } ${
                 formationSlots.length > 0
                   ? 'bg-[#C93B3B] hover:bg-[#DC4848] text-white shadow cursor-pointer'
                   : 'bg-[#282E38] text-[#6B7280] cursor-not-allowed'
@@ -252,9 +237,9 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
           </div>
         </div>
 
-        {/* Mission Selector Strip (4 Horizontal Cards) */}
-        <div className="p-4 bg-[#15181E] border-b border-[#2A303B]">
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
+        {/* Mission Selector Strip (2x2 on Phone Landscape, 4x1 on Wide Desktop) */}
+        <div className={`${compact ? 'p-2.5' : 'p-4'} bg-[#15181E] border-b border-[#2A303B]`}>
+          <div className="grid grid-cols-2 @3xl:grid-cols-4 gap-2 @3xl:gap-2.5">
             {missions.map((m) => {
               const active = m.id === selectedMission.id;
               const d = DIFFICULTY_LABELS[m.difficulty];
@@ -265,7 +250,9 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                   type="button"
                   onClick={() => setSelectedMissionId(m.id)}
                   aria-pressed={active}
-                  className={`text-left p-3.5 rounded-lg border transition-colors cursor-pointer flex flex-col justify-between gap-2 ${
+                  className={`text-left ${
+                    compact ? 'p-2.5 gap-1.5' : 'p-3.5 gap-2'
+                  } rounded-lg border transition-colors cursor-pointer flex flex-col justify-between ${
                     active
                       ? 'bg-[#242A34] border-[#D4A853] ring-1 ring-[#D4A853]/30'
                       : 'bg-[#191D24] border-[#282E39] hover:border-[#3D4657]'
@@ -273,12 +260,14 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-bold text-[#F3EFE8] truncate">{m.title}</span>
-                      <span className="text-[11px] font-semibold shrink-0" style={{ color: d.color }}>
+                      <span className={`${compact ? 'text-xs' : 'text-sm'} font-bold text-[#F3EFE8] truncate`}>
+                        {m.title}
+                      </span>
+                      <span className="text-[10.5px] font-semibold shrink-0" style={{ color: d.color }}>
                         {d.label}
                       </span>
                     </div>
-                    <div className="text-[11px] text-[#9EA4B0] mt-1 flex flex-wrap items-center gap-x-1.5">
+                    <div className="text-[10.5px] text-[#9EA4B0] mt-1 flex flex-wrap items-center gap-x-1">
                       <span>{m.region}</span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono-num">Lv.{m.recommendedLevel}</span>
@@ -288,7 +277,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                       <span>{WEATHER_INFO[m.weather].name}</span>
                     </div>
                   </div>
-                  <div className="text-[11px] text-[#8E96A4] font-mono-num flex items-center justify-between gap-2 pt-1.5 border-t border-[#262C36]">
+                  <div className="text-[10.5px] text-[#8E96A4] font-mono-num flex items-center justify-between gap-1.5 pt-1 border-t border-[#262C36]">
                     <span className="truncate">적 진형: {shortFormName(enemyForm.id)}진</span>
                     <span className="text-[#D4A853] shrink-0">
                       은화+{m.rewardsPreview.gold} · {RARITY_KO[m.rewardsPreview.lootTier]}
@@ -301,15 +290,15 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
         </div>
 
         {/* Selected Mission Tactical Briefing Banner */}
-        <div className="relative p-5 border-b border-[#2A303B]">
+        <div className={`relative ${compact ? 'p-3' : 'p-5'} border-b border-[#2A303B]`}>
           <div
             className="absolute inset-0 opacity-15 bg-cover bg-center pointer-events-none"
             style={{ backgroundImage: `url(${BACKDROP_WAR_MAP})` }}
           />
-          <div className="relative z-10 space-y-4">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-              <div>
-                <div className="flex flex-wrap items-center gap-2 text-xs text-[#9EA4B0] mb-1">
+          <div className={`relative z-10 ${compact ? 'space-y-2.5' : 'space-y-4'}`}>
+            <div className="flex flex-col @2xl:flex-row @2xl:items-center justify-between gap-2.5">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#9EA4B0] mb-0.5">
                   <span style={{ color: diffMeta.color }} className="font-semibold">
                     {diffMeta.label}
                   </span>
@@ -322,18 +311,20 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                     {RARITY_KO[selectedMission.rewardsPreview.lootTier]} 전리품 기대
                   </span>
                 </div>
-                <h3 className="text-xl font-bold text-[#F3EFE8]">{selectedMission.title}</h3>
-                <p className="text-xs sm:text-sm text-[#C6CBD4] mt-1 leading-relaxed">
+                <h3 className={`${compact ? 'text-base' : 'text-xl'} font-bold text-[#F3EFE8]`}>
+                  {selectedMission.title}
+                </h3>
+                <p className="text-xs @xl:text-sm text-[#C6CBD4] mt-0.5 leading-relaxed">
                   {selectedMission.description}
                 </p>
               </div>
 
-              <div className="shrink-0 rounded-lg bg-[#14171D]/90 border border-[#2C333F] px-3.5 py-2.5 text-xs font-mono-num space-y-1">
+              <div className="shrink-0 rounded-lg bg-[#14171D]/90 border border-[#2C333F] px-3 py-2 text-[11px] font-mono-num space-y-0.5">
                 <div className="flex items-center gap-1.5 text-[#D4A853] font-semibold">
                   <Coins className="w-3.5 h-3.5" />
                   <span>승리 예상 전리품</span>
                 </div>
-                <div className="text-[#EAE6DF] flex flex-wrap items-center gap-x-2.5">
+                <div className="text-[#EAE6DF] flex flex-wrap items-center gap-x-2">
                   <span>은화 +{selectedMission.rewardsPreview.gold}</span>
                   <span>목 +{selectedMission.rewardsPreview.wood}</span>
                   <span>철 +{selectedMission.rewardsPreview.iron}</span>
@@ -342,29 +333,29 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
               </div>
             </div>
 
-            {/* Weather, Terrain & Formation Matchup Summary (Read-Only) */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-3 border-t border-[#2E3542]/80">
-              <div className="flex items-start gap-2.5 text-xs bg-[#14171D]/70 rounded-lg p-2.5 border border-[#252B36]">
+            {/* Weather, Terrain & Formation Matchup Summary (Always 3-Col Landscape Strip) */}
+            <div className={`grid grid-cols-3 ${compact ? 'gap-2 pt-2' : 'gap-3 pt-3'} border-t border-[#2E3542]/80`}>
+              <div className={`flex items-start gap-2 text-[11px] bg-[#14171D]/70 rounded-lg ${compact ? 'p-2' : 'p-2.5'} border border-[#252B36]`}>
                 <div className="mt-0.5 shrink-0">{WEATHER_ICONS[selectedMission.weather]}</div>
-                <div>
-                  <div className="font-semibold text-[#EAE6DF]">기상: {weatherInfo.name}</div>
-                  <div className="text-[#9EA4B0] mt-0.5">{weatherInfo.effectDesc}</div>
+                <div className="min-w-0">
+                  <div className="font-semibold text-[#EAE6DF] truncate">기상: {weatherInfo.name}</div>
+                  <div className="text-[#9EA4B0] mt-0.5 leading-snug">{weatherInfo.effectDesc}</div>
                 </div>
               </div>
-              <div className="flex items-start gap-2.5 text-xs bg-[#14171D]/70 rounded-lg p-2.5 border border-[#252B36]">
+              <div className={`flex items-start gap-2 text-[11px] bg-[#14171D]/70 rounded-lg ${compact ? 'p-2' : 'p-2.5'} border border-[#252B36]`}>
                 <ShieldAlert className="w-3.5 h-3.5 text-[#D4A853] mt-0.5 shrink-0" />
-                <div>
-                  <div className="font-semibold text-[#EAE6DF]">주요 지형: {terrainInfo.name}</div>
-                  <div className="text-[#9EA4B0] mt-0.5">{terrainInfo.desc}</div>
+                <div className="min-w-0">
+                  <div className="font-semibold text-[#EAE6DF] truncate">지형: {terrainInfo.name}</div>
+                  <div className="text-[#9EA4B0] mt-0.5 leading-snug">{terrainInfo.desc}</div>
                 </div>
               </div>
-              <div className="flex items-start gap-2.5 text-xs bg-[#14171D]/70 rounded-lg p-2.5 border border-[#252B36]">
+              <div className={`flex items-start gap-2 text-[11px] bg-[#14171D]/70 rounded-lg ${compact ? 'p-2' : 'p-2.5'} border border-[#252B36]`}>
                 <Swords className="w-3.5 h-3.5 text-[#4CA97E] mt-0.5 shrink-0" />
                 <div className="min-w-0">
-                  <div className="font-semibold text-[#EAE6DF] flex flex-wrap items-center gap-1.5">
-                    <span>적 진형: {enemyFormation.name}</span>
+                  <div className="font-semibold text-[#EAE6DF] flex flex-wrap items-center gap-1">
+                    <span className="truncate">적 진형: {shortFormName(enemyFormation.id)}진</span>
                     <span
-                      className={`text-[11px] font-mono-num ${
+                      className={`text-[10px] font-mono-num ${
                         deployedMatchupSummary.adv > deployedMatchupSummary.dis
                           ? 'text-[#4CA97E]'
                           : deployedMatchupSummary.dis > deployedMatchupSummary.adv
@@ -372,12 +363,11 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                           : 'text-[#9EA4B0]'
                       }`}
                     >
-                      (우위 {deployedMatchupSummary.adv} · 대등 {deployedMatchupSummary.neu} · 불리{' '}
-                      {deployedMatchupSummary.dis})
+                      (우{deployedMatchupSummary.adv}·대{deployedMatchupSummary.neu}·불{deployedMatchupSummary.dis})
                     </span>
                   </div>
-                  <div className="text-[#9EA4B0] mt-0.5">
-                    개별 진형 변경은 <span className="text-[#D4A853]">[장수 육성 → 능력]</span> 탭에서 설정
+                  <div className="text-[#9EA4B0] mt-0.5 leading-snug">
+                    진형 변경: <span className="text-[#D4A853]">장수 육성 → 능력</span>
                   </div>
                 </div>
               </div>
@@ -386,17 +376,17 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
         </div>
 
         {/* Enemy Force Recon + Active Squad Synergy inside the SAME unified card */}
-        <div className="p-5 space-y-4">
+        <div className={`${compact ? 'p-3 space-y-2.5' : 'p-5 space-y-4'}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="text-sm font-bold text-[#EAE6DF]">
+            <h4 className="text-xs @xl:text-sm font-bold text-[#EAE6DF]">
               적군 정찰 정보 ({selectedMission.enemies.length}부대)
             </h4>
-            <span className="text-xs text-[#9EA4B0]">
+            <span className="text-[11px] text-[#9EA4B0]">
               적 장수 보유 스킬·등급·병종 확인 (전장에서 즉시 시전)
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-2 @3xl:grid-cols-3 gap-2 @3xl:gap-2.5">
             {selectedMission.enemies.map((e, i) => {
               const tpl = ENEMY_TEMPLATES[e.enemyTemplateId] ?? Object.values(ENEMY_TEMPLATES)[0];
               const elem = ELEMENT_INFO[e.element];
@@ -490,7 +480,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                 아직 활성화된 진영 시너지가 없습니다. 8인 배치에 명장을 추가하거나 인연 교류를 진행하세요.
               </p>
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-1.5 text-xs">
+              <div className="grid grid-cols-1 @xl:grid-cols-2 gap-1.5 text-xs">
                 {squadSynergies.teamSynergies.map((syn) => (
                   <div key={syn.id} className="text-[#EAE6DF] bg-[#16191E] border border-[#262C36] rounded px-2.5 py-1.5">
                     <span className="text-[#4F94D4] font-semibold">세력 [{syn.name}]</span>
@@ -530,11 +520,13 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
       </section>
 
       {/* 8-Hero Slot Assignment Only (No Formation Picker — Managed in 장수 육성) */}
-      <section className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-5 space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#2A303B] pb-3.5">
+      <section className={`rounded-xl bg-[#1C2026] border border-[#2A303B] ${compact ? 'p-3 space-y-3' : 'p-5 space-y-5'}`}>
+        <div className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-2.5 border-b border-[#2A303B] pb-2.5">
           <div>
-            <h3 className="text-base font-bold text-[#F3EFE8]">팔진(8인) 전열·후열 출정 배치</h3>
-            <p className="text-xs text-[#9EA4B0] mt-0.5">
+            <h3 className={`${compact ? 'text-sm' : 'text-base'} font-bold text-[#F3EFE8]`}>
+              팔진(8인) 전열·후열 출정 배치
+            </h3>
+            <p className="text-[11px] text-[#9EA4B0] mt-0.5">
               각 장수의 전열/후열 위치만 편성합니다. 장수별 진법 변경은{' '}
               <span className="text-[#D4A853]">장수 육성 → 능력</span> 탭에서 진행할 수 있습니다.
             </p>
@@ -555,14 +547,14 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
         </div>
 
         {/* 2-Column x 4-Lane Tactical Placement Grid (BACK on left, FRONT on right) */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 bg-[#14171D] border border-[#262C36] rounded-xl p-4">
+        <div className={`grid grid-cols-2 ${compact ? 'gap-2 p-2.5' : 'gap-3 @xl:gap-4 p-3 @xl:p-4'} bg-[#14171D] border border-[#262C36] rounded-xl`}>
           {/* Back Row (Left) */}
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             <div className="flex items-center justify-between px-1">
-              <span className="text-xs font-bold text-[#4F94D4]">후열 배치 (1열 · x=1 스폰)</span>
-              <span className="text-[11px] text-[#9EA4B0]">궁병·책사 권장</span>
+              <span className="text-[11px] @xl:text-xs font-bold text-[#4F94D4]">후열 배치 (1열)</span>
+              <span className="text-[10px] @xl:text-[11px] text-[#9EA4B0]">궁병·책사 권장</span>
             </div>
-            <div className="space-y-2">
+            <div className="space-y-1.5 @xl:space-y-2">
               {[0, 1, 2, 3].map((lane) => {
                 const slot = formationSlots.find((s) => s.row === 'BACK' && s.lane === lane);
                 const hero = slot ? roster[slot.heroId] : null;
@@ -575,7 +567,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                 return (
                   <div
                     key={`BACK_${lane}`}
-                    className={`flex items-center justify-between gap-2 p-2.5 rounded-lg border transition-colors min-h-[64px] ${
+                    className={`flex items-center justify-between gap-1.5 ${compact ? 'p-2 min-h-[50px]' : 'p-2.5 min-h-[64px]'} rounded-lg border transition-colors ${
                       isTargeted
                         ? 'bg-[#1E2733] border-[#4F94D4]'
                         : hero
@@ -586,7 +578,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setTargetSlot({ row: 'BACK', lane })}
-                      className="flex-1 flex items-center gap-3 text-left min-w-0 cursor-pointer"
+                      className="flex-1 flex items-center gap-2 text-left min-w-0 cursor-pointer"
                     >
                       {hero && tpl && cls ? (
                         <>
@@ -599,14 +591,14 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                             size="xs"
                           />
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2">
-                              <span className="text-sm font-bold text-[#F3EFE8] truncate">{tpl.name}</span>
-                              <span className="text-[11px] font-mono-num text-[#D4A853] shrink-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs @xl:text-sm font-bold text-[#F3EFE8] truncate">{tpl.name}</span>
+                              <span className="text-[10.5px] font-mono-num text-[#D4A853] shrink-0">
                                 Lv.{hero.level}
                               </span>
-                              <span className="text-[11px] text-[#9EA4B0] truncate">{cls.name}</span>
+                              <span className="text-[10.5px] text-[#9EA4B0] truncate">{cls.name}</span>
                             </div>
-                            <div className="text-[11px] text-[#8E96A4] mt-0.5 truncate">
+                            <div className="text-[10px] text-[#8E96A4] mt-0.5 truncate">
                               {cls.recommendedRow === 'BACK' ? (
                                 <span className="text-[#4CA97E]">후열 적정</span>
                               ) : (
@@ -617,19 +609,16 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                           </div>
                         </>
                       ) : (
-                        <div className="text-xs text-[#6E7685] w-full flex items-center justify-between">
-                          <span>
-                            후열 {lane + 1}번 자리 —{' '}
-                            {isTargeted ? '아래에서 장수를 선택하세요' : '비어 있음 (클릭하여 배정)'}
-                          </span>
+                        <div className="text-[11px] text-[#6E7685] w-full flex items-center justify-between">
+                          <span>후열 {lane + 1}번 자리 — 배정</span>
                         </div>
                       )}
                     </button>
 
                     {hero && tpl && (
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1 shrink-0">
                         <span
-                          className={`px-2 py-0.5 rounded bg-[#12151B] border border-[#2C3442] text-[11px] font-semibold whitespace-nowrap ${
+                          className={`px-1.5 py-0.5 rounded bg-[#12151B] border border-[#2C3442] text-[10px] font-semibold whitespace-nowrap ${
                             vs.relation === 'ADVANTAGE'
                               ? 'text-[#4CA97E]'
                               : vs.relation === 'DISADVANTAGE'
@@ -637,20 +626,20 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                               : 'text-[#D4A853]'
                           }`}
                         >
-                          {shortFormName(heroFormId)}진 ·{' '}
+                          {shortFormName(heroFormId)} ·{' '}
                           {vs.relation === 'ADVANTAGE'
-                            ? '▲우위'
+                            ? '▲우'
                             : vs.relation === 'DISADVANTAGE'
-                            ? '▼불리'
+                            ? '▼불'
                             : '대등'}
                         </span>
                         <button
                           type="button"
                           onClick={() => onRemoveFromFormation(hero.id)}
-                          className="p-1.5 rounded text-[#8E96A4] hover:text-[#E05A47] hover:bg-[#252A33] cursor-pointer"
+                          className="p-1 rounded text-[#8E96A4] hover:text-[#E05A47] hover:bg-[#252A33] cursor-pointer"
                           aria-label={`${tpl.name} 진형 제외`}
                         >
-                          <X className="w-4 h-4" />
+                          <X className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     )}
@@ -661,12 +650,12 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
           </div>
 
           {/* Front Row (Right) */}
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             <div className="flex items-center justify-between px-1">
-              <span className="text-xs font-bold text-[#E05A47]">전열 배치 (2열 · x=2 선봉)</span>
-              <span className="text-[11px] text-[#9EA4B0]">창병·기병·무장 권장</span>
+              <span className="text-[11px] @xl:text-xs font-bold text-[#E05A47]">전열 배치 (2열)</span>
+              <span className="text-[10px] @xl:text-[11px] text-[#9EA4B0]">창병·기병·무장 권장</span>
             </div>
-            <div className="space-y-2">
+            <div className="space-y-1.5 @xl:space-y-2">
               {[0, 1, 2, 3].map((lane) => {
                 const slot = formationSlots.find((s) => s.row === 'FRONT' && s.lane === lane);
                 const hero = slot ? roster[slot.heroId] : null;
@@ -679,7 +668,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                 return (
                   <div
                     key={`FRONT_${lane}`}
-                    className={`flex items-center justify-between gap-2 p-2.5 rounded-lg border transition-colors min-h-[64px] ${
+                    className={`flex items-center justify-between gap-1.5 ${compact ? 'p-2 min-h-[50px]' : 'p-2.5 min-h-[64px]'} rounded-lg border transition-colors ${
                       isTargeted
                         ? 'bg-[#2C2020] border-[#E05A47]'
                         : hero
@@ -690,7 +679,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setTargetSlot({ row: 'FRONT', lane })}
-                      className="flex-1 flex items-center gap-3 text-left min-w-0 cursor-pointer"
+                      className="flex-1 flex items-center gap-2 text-left min-w-0 cursor-pointer"
                     >
                       {hero && tpl && cls ? (
                         <>
@@ -703,14 +692,14 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                             size="xs"
                           />
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2">
-                              <span className="text-sm font-bold text-[#F3EFE8] truncate">{tpl.name}</span>
-                              <span className="text-[11px] font-mono-num text-[#D4A853] shrink-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs @xl:text-sm font-bold text-[#F3EFE8] truncate">{tpl.name}</span>
+                              <span className="text-[10.5px] font-mono-num text-[#D4A853] shrink-0">
                                 Lv.{hero.level}
                               </span>
-                              <span className="text-[11px] text-[#9EA4B0] truncate">{cls.name}</span>
+                              <span className="text-[10.5px] text-[#9EA4B0] truncate">{cls.name}</span>
                             </div>
-                            <div className="text-[11px] text-[#8E96A4] mt-0.5 truncate">
+                            <div className="text-[10px] text-[#8E96A4] mt-0.5 truncate">
                               {cls.recommendedRow === 'FRONT' ? (
                                 <span className="text-[#4CA97E]">전열 적정</span>
                               ) : (
@@ -721,19 +710,16 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                           </div>
                         </>
                       ) : (
-                        <div className="text-xs text-[#6E7685] w-full flex items-center justify-between">
-                          <span>
-                            전열 {lane + 1}번 자리 —{' '}
-                            {isTargeted ? '아래에서 장수를 선택하세요' : '비어 있음 (클릭하여 배정)'}
-                          </span>
+                        <div className="text-[11px] text-[#6E7685] w-full flex items-center justify-between">
+                          <span>전열 {lane + 1}번 자리 — 배정</span>
                         </div>
                       )}
                     </button>
 
                     {hero && tpl && (
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1 shrink-0">
                         <span
-                          className={`px-2 py-0.5 rounded bg-[#12151B] border border-[#2C3442] text-[11px] font-semibold whitespace-nowrap ${
+                          className={`px-1.5 py-0.5 rounded bg-[#12151B] border border-[#2C3442] text-[10px] font-semibold whitespace-nowrap ${
                             vs.relation === 'ADVANTAGE'
                               ? 'text-[#4CA97E]'
                               : vs.relation === 'DISADVANTAGE'
@@ -741,20 +727,20 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                               : 'text-[#D4A853]'
                           }`}
                         >
-                          {shortFormName(heroFormId)}진 ·{' '}
+                          {shortFormName(heroFormId)} ·{' '}
                           {vs.relation === 'ADVANTAGE'
-                            ? '▲우위'
+                            ? '▲우'
                             : vs.relation === 'DISADVANTAGE'
-                            ? '▼불리'
+                            ? '▼불'
                             : '대등'}
                         </span>
                         <button
                           type="button"
                           onClick={() => onRemoveFromFormation(hero.id)}
-                          className="p-1.5 rounded text-[#8E96A4] hover:text-[#E05A47] hover:bg-[#252A33] cursor-pointer"
+                          className="p-1 rounded text-[#8E96A4] hover:text-[#E05A47] hover:bg-[#252A33] cursor-pointer"
                           aria-label={`${tpl.name} 진형 제외`}
                         >
-                          <X className="w-4 h-4" />
+                          <X className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     )}
@@ -765,116 +751,68 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
           </div>
         </div>
 
-        {/* Recruited Hero Pool */}
-        <div>
-          <div className="flex items-center justify-between mb-3">
-            <h4 className="text-sm font-bold text-[#EAE6DF]">보유 명장 대기 목록 ({recruitedList.length}명)</h4>
-            {targetSlot && (
-              <button
-                type="button"
-                onClick={() => setTargetSlot(null)}
-                className="text-xs text-[#D4A853] hover:underline cursor-pointer"
-              >
-                선택한 슬롯({targetSlot.row === 'FRONT' ? '전열' : '후열'} {targetSlot.lane + 1}번) 취소
-              </button>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-3">
-            {recruitedList.map((hero) => {
-              const tpl = HERO_TEMPLATES[hero.id];
-              const cls = TROOP_CLASSES[getHeroActiveTroopClass(hero, inventory)];
-              const elem = ELEMENT_INFO[tpl.element];
-              const assignedSlot = formationSlots.find((s) => s.heroId === hero.id);
-              const heroFormId: FormationId = hero.formationId ?? formationId;
-              const heroDocLv = formationLevels?.[heroFormId] ?? formationLevel;
-              const vs = getFormationMatchup(heroFormId, enemyFormationId);
-              const { derived, rivalSynergy } = calculateHeroCoreAndDerived(hero, inventory, buildings, {
-                formationId: heroFormId,
-                formationLevel: heroDocLv,
-                row: assignedSlot?.row ?? cls.recommendedRow,
-                collectionBonuses: colEval.bonuses,
-                roster,
-                bonds,
-                deployedIds,
-              });
-
-              return (
+        {/* Inline Slot Assignment Picker Modal (Triggered by clicking a slot) */}
+        {targetSlot && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 @xl:p-4">
+            <div className="w-full max-w-2xl max-h-[92%] flex flex-col rounded-xl bg-[#1C2026] border border-[#D4A853]/70 p-3 @xl:p-4 gap-2.5 shadow-2xl">
+              <div className="shrink-0 flex items-center justify-between border-b border-[#2A303B] pb-2">
+                <h4 className="text-sm font-bold text-[#F3EFE8]">
+                  {targetSlot.row === 'FRONT' ? '전열' : '후열'} {targetSlot.lane + 1}번 자리 장수 배정
+                </h4>
                 <button
-                  key={hero.id}
                   type="button"
-                  onClick={() => handleHeroPoolClick(hero.id)}
-                  className={`text-left p-3.5 rounded-lg border transition-colors cursor-pointer flex flex-col justify-between gap-2 ${
-                    assignedSlot
-                      ? 'bg-[#232933] border-[#D4A853]'
-                      : 'bg-[#16191E] border-[#282E39] hover:border-[#3D4657]'
-                  }`}
+                  onClick={() => setTargetSlot(null)}
+                  className="p-1 rounded text-[#9EA4B0] hover:text-white cursor-pointer"
+                  aria-label="닫기"
                 >
-                  <div className="w-full">
-                    <div className="flex items-center gap-3">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex-1 min-h-0 grid grid-cols-2 @xl:grid-cols-3 gap-2 overflow-y-auto pr-1 overscroll-contain">
+                {recruitedList.map((hero) => {
+                  const tpl = HERO_TEMPLATES[hero.id];
+                  const cls = TROOP_CLASSES[getHeroActiveTroopClass(hero, inventory)];
+                  const assignedSlot = formationSlots.find((s) => s.heroId === hero.id);
+                  return (
+                    <button
+                      key={hero.id}
+                      type="button"
+                      onClick={() => {
+                        onAssignSlot(hero.id, targetSlot.row, targetSlot.lane);
+                        setTargetSlot(null);
+                      }}
+                      className={`text-left p-2.5 rounded-lg border flex items-center gap-2.5 transition-colors cursor-pointer ${
+                        assignedSlot
+                          ? 'bg-[#232933] border-[#D4A853]/70'
+                          : 'bg-[#15181E] border-[#282E39] hover:border-[#D4A853]'
+                      }`}
+                    >
                       <HeroPortrait
                         src={tpl.portraitUrl}
                         name={tpl.name}
                         element={tpl.element}
                         promotionTier={hero.promotionTier ?? 0}
                         awakened={Boolean(hero.legendAwakened)}
-                        size="sm"
+                        size="xs"
                       />
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="text-sm font-bold text-[#F3EFE8] truncate">{tpl.name}</span>
-                          {assignedSlot ? (
-                            <span className="text-[11px] font-mono-num text-[#D4A853] shrink-0">
-                              {assignedSlot.row === 'FRONT' ? '전열' : '후열'} {assignedSlot.lane + 1}
-                            </span>
-                          ) : (
-                            <span className="text-xs font-mono-num text-[#8E96A4]">대기</span>
-                          )}
+                        <div className="text-xs font-bold text-[#F3EFE8] truncate">{tpl.name}</div>
+                        <div className="text-[10px] text-[#9EA4B0] truncate">
+                          Lv.{hero.level} · {cls.name}
                         </div>
-                        <div className="text-xs text-[#9EA4B0] mt-0.5 flex items-center gap-1 truncate">
-                          <span>Lv.{hero.level}</span>
-                          <span aria-hidden="true">·</span>
-                          <span>{cls.name}</span>
-                          <span aria-hidden="true">·</span>
-                          <span style={{ color: elem.color }}>{elem.hanja}</span>
+                        <div className="text-[10px] text-[#D4A853]">
+                          {assignedSlot
+                            ? `${assignedSlot.row === 'FRONT' ? '전열' : '후열'} ${assignedSlot.lane + 1}번 (교체)`
+                            : '대기 중'}
                         </div>
                       </div>
-                    </div>
-                    <div className="mt-2 text-[11px] flex items-center justify-between gap-1 truncate">
-                      <span
-                        className={
-                          vs.relation === 'ADVANTAGE'
-                            ? 'text-[#4CA97E]'
-                            : vs.relation === 'DISADVANTAGE'
-                            ? 'text-[#E05A47]'
-                            : 'text-[#C6CBD4]'
-                        }
-                      >
-                        {shortFormName(heroFormId)}진 (
-                        {vs.relation === 'ADVANTAGE'
-                          ? '▲우위'
-                          : vs.relation === 'DISADVANTAGE'
-                          ? '▼불리'
-                          : '대등'}
-                        ) · 치명 {derived.critRate}%
-                      </span>
-                      {rivalSynergy.activeOwnedCount > 0 && (
-                        <span className="text-[#E05A47] font-semibold shrink-0">
-                          숙적+{rivalSynergy.atkPct}%
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-1.5 pt-1.5 border-t border-[#262C36] grid grid-cols-3 gap-1 text-[11px] font-mono-num text-[#9EA4B0]">
-                      <div>병력 {derived.maxHp}</div>
-                      <div>공/책 {Math.max(derived.atk, derived.mag)}</div>
-                      <div>방어 {derived.def}</div>
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
-        </div>
+        )}
       </section>
     </div>
   );
