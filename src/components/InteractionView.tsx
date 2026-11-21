@@ -46,8 +46,8 @@ const CODEX_SQUAD_SYNERGIES = [
   },
   {
     name: '오호대장군의 기개',
-    members: ['guanyu', 'zhangfei', 'zhaoyun'],
-    effect: '2인 이상 출정 시 전 아군 공격 +8% · 치명타 +5%',
+    members: ['guanyu', 'zhangfei', 'zhaoyun', 'machao'],
+    effect: '관우·장비·조운·마초 중 2인 이상 출정 시 전 아군 공격 +8% · 치명타 +5%',
   },
   {
     name: '위나라 패업군',
@@ -68,6 +68,26 @@ const CODEX_SQUAD_SYNERGIES = [
     name: '유주 백마의종단',
     members: ['gongsunzan', 'zhaoyun'],
     effect: '공손찬·조운 동시 출정 — 전 아군 물리공격 +7% · 치명타 +7% · 개전 기력 +6',
+  },
+  {
+    name: '명장의 혈통 · 부녀 동반출정',
+    members: ['guanyu', 'guanyinping', 'zhangfei', 'zhangxingcai'],
+    effect: '관우·관은병 또는 장비·장성채 동시 출정 — 전 아군 공 +6% · 방 +6% · 치명 +4%',
+  },
+  {
+    name: '동오 제왕의 수호',
+    members: ['sunquan', 'zhouyu', 'sunshangxiang'],
+    effect: '손권과 주유/손상향 동시 출정 — 전 아군 공 +5% · 책 +8% · 기력 +6 · 치명 +4%',
+  },
+  {
+    name: '위 오자양장 철기창진',
+    members: ['zhangliao', 'zhanghe'],
+    effect: '장료·장합 동시 출정 — 전 아군 물리공격 +8% · 방어 +6% · 치명 +6%',
+  },
+  {
+    name: '삼국 정립의 패자들',
+    members: ['liubei', 'caocao', 'sunquan'],
+    effect: '유비·조조·손권 동시 출정 — 전 아군 병력 +10% · 공/책/방 +7% · 기력 +10',
   },
 ];
 

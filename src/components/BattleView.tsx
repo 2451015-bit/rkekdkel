@@ -20,7 +20,6 @@ import {
   HeartPulse,
   ShieldPlus,
   Mountain,
-  ChevronDown,
 } from 'lucide-react';
 import {
   BACKDROP_WAR_MAP,
@@ -175,7 +174,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
   onRetreat,
 }) => {
   const [tiles, setTiles] = useState<TerrainType[][]>(() => mission.tiles.map((row) => [...row]));
-  const [unitSwitchedTurn, setUnitSwitchedTurn] = useState<Record<string, number>>({});
   const enemyFormationId: FormationId = mission.enemyFormationId ?? 'SQUARE';
   const getDocLv = (fid: FormationId) => formationLevels?.[fid] ?? formationLevel;
 
@@ -372,7 +370,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const [battleSpeed, setBattleSpeed] = useState<1 | 2>(1);
   const [continuousAuto, setContinuousAuto] = useState(false);
   const [autoRunning, setAutoRunning] = useState(false);
-  const [showFormationPopover, setShowFormationPopover] = useState(false);
 
   const [actionMode, setActionMode] = useState<ActionMode>({ kind: 'MOVE_OR_ATTACK' });
   const [cantoUnitUid, setCantoUnitUid] = useState<string | null>(null);
@@ -1974,59 +1971,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
     [hudFormId, enemyFormationId]
   );
 
-  const handleSwitchBattleFormation = (nextId: FormationId) => {
-    if (
-      phase !== 'ALLY' ||
-      autoRunning ||
-      !hudUnit ||
-      nextId === hudFormId ||
-      unitSwitchedTurn[hudUnit.uid] === turn
-    ) {
-      return;
-    }
-    playSfx('select');
-    const targetUid = hudUnit.uid;
-    const heroData = roster[hudUnit.heroId];
-    const nextDocLv = getDocLv(nextId);
-
-    setUnits((prev) =>
-      prev.map((u) => {
-        if (u.uid !== targetUid) return u;
-        if (!heroData) return { ...u, formationId: nextId };
-        const { derived: newDerived } = calculateHeroCoreAndDerived(heroData, inventory, buildings, {
-          formationId: nextId,
-          formationLevel: nextDocLv,
-          row: u.row,
-          collectionBonuses: colEval.bonuses,
-          squadCritBonus: squadSynergyTotals.crit,
-          squadAtkPct: squadSynergyTotals.atkPct,
-          squadMagPct: squadSynergyTotals.magPct,
-          squadDefPct: squadSynergyTotals.defPct,
-          squadHpPct: squadSynergyTotals.hpPct,
-          roster,
-          bonds,
-          deployedIds: activeHeroIds,
-        });
-        const hpRatio = u.hp / Math.max(1, u.stats.maxHp);
-        const scaledHp = Math.max(1, Math.min(newDerived.maxHp, Math.round(newDerived.maxHp * hpRatio)));
-        return {
-          ...u,
-          formationId: nextId,
-          stats: newDerived,
-          hp: scaledHp,
-          sp: Math.min(newDerived.maxSp, u.sp),
-        };
-      })
-    );
-
-    setUnitSwitchedTurn((prev) => ({ ...prev, [targetUid]: turn }));
-    const matchup = getFormationMatchup(nextId, enemyFormationId);
-    addLog(
-      `[진형 전환] ${hudUnit.name}: ${FORMATIONS[nextId].name}(${FORMATIONS[nextId].roleTag}) 진법으로 재배열! (${matchup.label})`,
-      'SYNERGY'
-    );
-  };
-
   const canUndoSelectedMove = Boolean(
     phase === 'ALLY' &&
       !autoRunning &&
@@ -2081,103 +2025,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 {hudUnit ? `${hudUnit.name} ${FORMATIONS[hudFormId].name} vs ` : ''}적 {FORMATIONS[enemyFormationId].name} ({activeFormationMatchup.label})
               </span>
             </div>
-          </div>
-
-          {/* Mid-battle Per-Hero 8-Formation Stance Switcher Popover (1x per turn per unit) */}
-          <div className="relative">
-            <button
-              type="button"
-              disabled={phase !== 'ALLY' || autoRunning || !hudUnit}
-              onClick={() => setShowFormationPopover((v) => !v)}
-              aria-expanded={showFormationPopover}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                phase !== 'ALLY' || autoRunning || !hudUnit
-                  ? 'bg-[#12151B] border-[#252B36] text-[#5A6270] cursor-not-allowed'
-                  : 'bg-[#12151B] border-[#384254] hover:border-[#D4A853] text-[#EAE6DF] cursor-pointer'
-              }`}
-            >
-              <span className="text-[#D4A853] font-bold">{hudUnit ? hudUnit.name : '부대'}</span>
-              <span>·</span>
-              <span>{FORMATIONS[hudFormId].name}</span>
-              <span
-                className={
-                  activeFormationMatchup.relation === 'ADVANTAGE'
-                    ? 'text-[#4CA97E]'
-                    : activeFormationMatchup.relation === 'DISADVANTAGE'
-                    ? 'text-[#E05A47]'
-                    : 'text-[#9EA4B0]'
-                }
-              >
-                ({activeFormationMatchup.relation === 'ADVANTAGE' ? '우위' : activeFormationMatchup.relation === 'DISADVANTAGE' ? '불리' : '대등'})
-              </span>
-              <ChevronDown className="w-3.5 h-3.5 text-[#9EA4B0]" />
-            </button>
-
-            {showFormationPopover && hudUnit && (
-              <div className="absolute left-0 top-full mt-1.5 z-40 w-[348px] rounded-xl bg-[#161920] border border-[#D4A853]/70 shadow-2xl p-2.5 space-y-2">
-                <div className="flex items-center justify-between text-[11px] border-b border-[#272D38] pb-1.5">
-                  <span className="font-bold text-[#F3EFE8]">
-                    {hudUnit.name} 진법 전환 (턴당 1회)
-                  </span>
-                  <span className="text-[#9EA4B0]">vs 적 {FORMATIONS[enemyFormationId].name}</span>
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {(Object.keys(FORMATIONS) as FormationId[]).map((fid) => {
-                    const f = FORMATIONS[fid];
-                    const isAct = fid === hudFormId;
-                    const m = getFormationMatchup(fid, enemyFormationId);
-                    const disabled =
-                      phase !== 'ALLY' ||
-                      autoRunning ||
-                      (!isAct && unitSwitchedTurn[hudUnit.uid] === turn);
-                    return (
-                      <button
-                        key={fid}
-                        type="button"
-                        disabled={disabled}
-                        onClick={() => {
-                          handleSwitchBattleFormation(fid);
-                          setShowFormationPopover(false);
-                        }}
-                        className={`px-2 py-1.5 rounded-lg border text-left transition-colors whitespace-nowrap ${
-                          isAct
-                            ? 'bg-[#D4A853] border-[#F0C869] text-[#111317] font-bold'
-                            : disabled
-                            ? 'bg-[#12151A] border-[#222731] text-[#5A6270] cursor-not-allowed'
-                            : m.relation === 'ADVANTAGE'
-                            ? 'bg-[#15221C] border-[#4CA97E]/60 hover:border-[#4CA97E] text-[#EAE6DF] cursor-pointer'
-                            : m.relation === 'DISADVANTAGE'
-                            ? 'bg-[#221616] border-[#E05A47]/50 hover:border-[#E05A47] text-[#EAE6DF] cursor-pointer'
-                            : 'bg-[#13171E] border-[#2C3340] hover:border-[#5D6A82] text-[#EAE6DF] cursor-pointer'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between text-[11px] font-bold">
-                          <span>{f.name}</span>
-                          <span className="text-[10px] opacity-80">{f.roleTag.replace('형', '')}</span>
-                        </div>
-                        <div
-                          className={`text-[10px] font-mono-num ${
-                            isAct
-                              ? 'text-[#1E232B]'
-                              : m.relation === 'ADVANTAGE'
-                              ? 'text-[#4CA97E]'
-                              : m.relation === 'DISADVANTAGE'
-                              ? 'text-[#E05A47]'
-                              : 'text-[#8E96A4]'
-                          }`}
-                        >
-                          {m.relation === 'ADVANTAGE'
-                            ? '▲우위 +24%·치+8%'
-                            : m.relation === 'DISADVANTAGE'
-                            ? '▼불리 -20%·치-5%'
-                            : '·대등 (중립)'}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
           </div>
         </div>
 
@@ -2492,7 +2339,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 </div>
               ) : (
                 <span className="text-[#8E96A4] truncate">
-                  아군 선택 후 초록 칸으로 기동하거나 하단 스킬·적 부대를 클릭하세요. (상단 진형 버튼으로 선택 부대마다 턴당 1회 개별 진형 전환 가능)
+                  아군 선택 후 초록 칸으로 기동하거나 하단 스킬·적 부대를 클릭하세요. (개별 장수 진법은 [장수 육성]에서 설정 · 상단 HUD에서 상성 확인)
                 </span>
               )}
             </div>

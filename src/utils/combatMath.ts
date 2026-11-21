@@ -772,12 +772,12 @@ export function getSquadSynergySummary(heroIds: string[]): SquadSynergyBonus[] {
     });
   }
 
-  const shuVanguardCount = ['guanyu', 'zhangfei', 'zhaoyun'].filter((id) => set.has(id)).length;
+  const shuVanguardCount = ['guanyu', 'zhangfei', 'zhaoyun', 'machao'].filter((id) => set.has(id)).length;
   if (shuVanguardCount >= 2) {
     active.push({
       id: 'syn_five_tigers',
       name: '오호대장군의 기개',
-      desc: '관우·장비·조운 중 2인 이상 편성 — 전 아군 공격 +8% · 치명타 +5%',
+      desc: '관우·장비·조운·마초 중 2인 이상 편성 — 전 아군 공격 +8% · 치명타 +5%',
       atkPct: 8,
       magPct: 0,
       defPct: 0,
@@ -840,6 +840,62 @@ export function getSquadSynergySummary(heroIds: string[]): SquadSynergyBonus[] {
       hpPct: 0,
       startSp: 6,
       critBonus: 7,
+    });
+  }
+
+  if ((set.has('guanyu') && set.has('guanyinping')) || (set.has('zhangfei') && set.has('zhangxingcai'))) {
+    active.push({
+      id: 'syn_father_daughter',
+      name: '명장의 혈통 · 부녀 동반출정',
+      desc: '관우·관은병 또는 장비·장성채 동시 출정 — 전 아군 공 +6% · 방 +6% · 치명 +4%',
+      atkPct: 6,
+      magPct: 0,
+      defPct: 6,
+      hpPct: 0,
+      startSp: 0,
+      critBonus: 4,
+    });
+  }
+
+  if ((set.has('sunquan') && set.has('zhouyu')) || (set.has('sunquan') && set.has('sunshangxiang'))) {
+    active.push({
+      id: 'syn_wu_sovereignty',
+      name: '동오 제왕의 수호',
+      desc: '손권과 주유/손상향 동시 출정 — 전 아군 공 +5% · 책 +8% · 개전 기력 +6 · 치명 +4%',
+      atkPct: 5,
+      magPct: 8,
+      defPct: 0,
+      hpPct: 0,
+      startSp: 6,
+      critBonus: 4,
+    });
+  }
+
+  if (set.has('zhangliao') && set.has('zhanghe')) {
+    active.push({
+      id: 'syn_wei_vanguard',
+      name: '위 오자양장 철기창진',
+      desc: '장료·장합 동시 출정 — 전 아군 물리공격 +8% · 방어 +6% · 치명 +6%',
+      atkPct: 8,
+      magPct: 0,
+      defPct: 6,
+      hpPct: 0,
+      startSp: 0,
+      critBonus: 6,
+    });
+  }
+
+  if (set.has('liubei') && set.has('caocao') && set.has('sunquan')) {
+    active.push({
+      id: 'syn_three_lords',
+      name: '삼국 정립의 패자들',
+      desc: '유비·조조·손권 삼국 군주 동시 출정 — 전 아군 병력 +10% · 공/책/방 +7% · 기력 +10',
+      atkPct: 7,
+      magPct: 7,
+      defPct: 7,
+      hpPct: 10,
+      startSp: 10,
+      critBonus: 0,
     });
   }
 

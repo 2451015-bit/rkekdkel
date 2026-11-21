@@ -1775,8 +1775,6 @@ export default function App() {
                 inventory={save.inventory}
                 buildings={save.buildings}
                 bonds={save.bonds}
-                onChangeFormation={handleChangeFormation}
-                onChangeHeroFormation={handleChangeHeroFormation}
                 onAssignSlot={handleAssignSlot}
                 onRemoveFromFormation={handleRemoveFromFormation}
                 onAutoFillFormation={handleAutoFillFormation}

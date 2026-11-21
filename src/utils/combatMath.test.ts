@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FORMATIONS, HERO_PRIMARY_RIVAL, HERO_TEMPLATES, makePairKey } from '../data/gameData';
+import { ENEMY_TEMPLATES, FORMATIONS, HERO_PRIMARY_RIVAL, HERO_TEMPLATES, makePairKey } from '../data/gameData';
 import {
   BattleUnit,
   BondState,
@@ -13,6 +13,7 @@ import {
   getFormationMatchup,
   getFormationRowBonus,
   getHeroRivalSynergies,
+  getSquadSynergySummary,
   previewAttackDamage,
 } from './combatMath';
 
@@ -225,9 +226,20 @@ test('previewAttackDamage reflects 8-formation counter advantage vs disadvantage
   assert.equal(prevAdv.estimatedCritRate - prevDis.estimatedCritRate, 13, 'Advantage(+8) vs Disadvantage(-5) differs by +13% crit');
 });
 
-test('every hero in HERO_TEMPLATES has 1 designated primary rival and activates passive stats even when off-field', () => {
+test('every hero in 20-hero HERO_TEMPLATES has 1 designated primary rival and activates passive stats even when off-field', () => {
   const heroIds = Object.keys(HERO_TEMPLATES);
-  assert.equal(heroIds.length, 14);
+  assert.equal(heroIds.length, 20);
+
+  // Confirm all 6 newly requested generals exist
+  for (const reqId of ['machao', 'zhanghe', 'zhangxingcai', 'guanyinping', 'sunquan', 'zhangliao']) {
+    assert.ok(HERO_TEMPLATES[reqId], `Expected new hero ${reqId} in HERO_TEMPLATES`);
+  }
+
+  // Confirm recruitable heroes do not appear as enemy templates
+  const heroNames = new Set(Object.values(HERO_TEMPLATES).map((h) => h.name));
+  for (const enemy of Object.values(ENEMY_TEMPLATES)) {
+    assert.equal(heroNames.has(enemy.name), false, `Enemy ${enemy.name} must not duplicate a recruitable hero`);
+  }
 
   for (const hid of heroIds) {
     const primaryMeta = HERO_PRIMARY_RIVAL[hid];
@@ -287,4 +299,24 @@ test('every hero in HERO_TEMPLATES has 1 designated primary rival and activates 
     assert.ok(offFieldCalc.derived.def > soloCalc.derived.def, `${hid} off-field rival must increase def`);
     assert.ok(offFieldCalc.derived.rawCritRate > soloCalc.derived.rawCritRate, `${hid} off-field rival must increase rawCritRate`);
   }
+});
+
+test('getSquadSynergySummary activates synergies for Ma Chao, Wu Sovereignty, Wei Vanguard, Father-Daughter, and Three Lords', () => {
+  const fiveTigers = getSquadSynergySummary(['machao', 'zhaoyun']).map((s) => s.id);
+  assert.ok(fiveTigers.includes('syn_five_tigers'));
+
+  const fatherDaughter = getSquadSynergySummary(['guanyu', 'guanyinping']).map((s) => s.id);
+  assert.ok(fatherDaughter.includes('syn_father_daughter'));
+
+  const fatherDaughter2 = getSquadSynergySummary(['zhangfei', 'zhangxingcai']).map((s) => s.id);
+  assert.ok(fatherDaughter2.includes('syn_father_daughter'));
+
+  const wu = getSquadSynergySummary(['sunquan', 'zhouyu']).map((s) => s.id);
+  assert.ok(wu.includes('syn_wu_sovereignty'));
+
+  const wei = getSquadSynergySummary(['zhangliao', 'zhanghe']).map((s) => s.id);
+  assert.ok(wei.includes('syn_wei_vanguard'));
+
+  const threeLords = getSquadSynergySummary(['liubei', 'caocao', 'sunquan']).map((s) => s.id);
+  assert.ok(threeLords.includes('syn_three_lords'));
 });
