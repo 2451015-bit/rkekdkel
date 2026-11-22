@@ -8,6 +8,7 @@ import {
   getItemStatsWithUpgrade,
   getPromotionLabel,
   getSpecialTroopCost,
+  isZhaoyunAwakened,
 } from '../utils/combatMath';
 import { HeroPortrait } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
@@ -174,6 +175,8 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                     name={tpl.name}
                     element={tpl.element}
                     promotionTier={h.promotionTier ?? 0}
+                    awakened={isZhaoyunAwakened(h)}
+                    zhaoyunMasterGrade={h.zhaoyunMasterGrade}
                     size="xs"
                     className="!w-6 !h-6"
                   />
@@ -387,6 +390,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                             onClick={() => onSalvageItem(item.instanceId)}
                             className="p-1.5 rounded bg-[#232832] hover:bg-[#3A2428] text-[#C6CBD4] hover:text-[#E05A47] cursor-pointer"
                             title="분해하여 제련석과 은화 회수"
+                            aria-label={`${tpl.name} 분해`}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>

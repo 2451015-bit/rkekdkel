@@ -1877,3 +1877,71 @@ export function previewAttackDamage(params: {
 export function getFormationName(id: FormationId): string {
   return FORMATIONS[id]?.name ?? '학익진';
 }
+
+export function isZhaoyunAwakened(
+  hero?: { id?: string; heroId?: string; zhaoyunMasterGrade?: number; legendAwakened?: boolean } | null
+): boolean {
+  if (!hero) return false;
+  const isZy = hero.id === 'zhaoyun' || hero.heroId === 'zhaoyun';
+  if (!isZy) return false;
+  return (hero.zhaoyunMasterGrade ?? 0) >= ZHAOYUN_MASTER_MAX_GRADE || Boolean(hero.legendAwakened);
+}
+
+export function getReachableTiles(params: {
+  unit: Pick<BattleUnit, 'team' | 'troopClass' | 'x' | 'y' | 'stats' | 'statuses'>;
+  units: Pick<BattleUnit, 'team' | 'hp' | 'x' | 'y'>[];
+  tiles: TerrainType[][];
+  cols: number;
+  rows: number;
+  budgetOverride?: number;
+}): Set<string> {
+  const { unit, units, tiles, cols, rows, budgetOverride } = params;
+  const set = new Set<string>();
+  if (unit.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) return set;
+
+  const slowPenalty = unit.statuses.some((s) => s.type === 'SLOW') ? 1 : 0;
+  const budget =
+    typeof budgetOverride === 'number'
+      ? Math.max(0, budgetOverride)
+      : Math.max(1, unit.stats.moveRange - slowPenalty);
+
+  if (budget <= 0) return set;
+
+  const distMap = new Map<string, number>();
+  const queue: { x: number; y: number; cost: number }[] = [{ x: unit.x, y: unit.y, cost: 0 }];
+  distMap.set(`${unit.x},${unit.y}`, 0);
+
+  const dirs = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ];
+
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    for (const [dx, dy] of dirs) {
+      const nx = cur.x + dx;
+      const ny = cur.y + dy;
+      if (nx < 0 || nx >= cols || ny < 0 || ny >= rows) continue;
+
+      const occupant = units.find((u) => u.hp > 0 && u.x === nx && u.y === ny);
+      if (occupant && occupant.team !== unit.team) continue;
+
+      const terrain = tiles[ny]?.[nx] ?? 'PLAIN';
+      const stepCost = unit.troopClass === 'seondeung_sa' ? 1 : TERRAIN_INFO[terrain].moveCost;
+      const newCost = cur.cost + stepCost;
+      if (newCost <= budget) {
+        const key = `${nx},${ny}`;
+        if (!distMap.has(key) || distMap.get(key)! > newCost) {
+          distMap.set(key, newCost);
+          queue.push({ x: nx, y: ny, cost: newCost });
+          if (!occupant) set.add(key);
+        }
+      }
+    }
+  }
+
+  return set;
+}
+

@@ -211,25 +211,26 @@ type GearSlot = Exclude<ItemSlot, 'TROOP'>;
                 return (
                   <div
                     key={slot}
-                    onClick={() => setSlotFilter(slot)}
-                    className={`p-3.5 rounded-lg border transition-colors cursor-pointer ${
+                    className={`p-3.5 rounded-lg border transition-colors ${
                       isFilteringThis
                         ? 'bg-[#222833] border-[#D4A853]'
                         : 'bg-[#16191E] border-[#282E39] hover:border-[#3A4354]'
                     }`}
                   >
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#EAE6DF]">
+                    <div className="flex items-center justify-between mb-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSlotFilter(slot)}
+                        className="inline-flex items-center gap-1.5 text-xs font-bold text-[#EAE6DF] hover:text-[#D4A853] cursor-pointer text-left flex-1"
+                      >
                         {icon}
                         {SLOT_KO[slot]}
-                      </span>
+                      </button>
                       {item && (
                         <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onEquipItem(activeHero.id, slot, undefined);
-                          }}
-                          className="text-[11px] text-[#9EA4B0] hover:text-[#E05A47] cursor-pointer"
+                          type="button"
+                          onClick={() => onEquipItem(activeHero.id, slot, undefined)}
+                          className="text-[11px] text-[#9EA4B0] hover:text-[#E05A47] cursor-pointer shrink-0"
                         >
                           장착 해제
                         </button>

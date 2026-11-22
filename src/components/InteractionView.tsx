@@ -11,7 +11,7 @@ import {
   makePairKey,
 } from '../data/gameData';
 import { BondState, HeroInstance } from '../types/game';
-import { AFFECTION_MAX, getAffectionLevel } from '../utils/combatMath';
+import { AFFECTION_MAX, getAffectionLevel, isZhaoyunAwakened } from '../utils/combatMath';
 import { HeroPortrait } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
 
@@ -256,7 +256,8 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                             name={t.name}
                             element={t.element}
                             promotionTier={roster[id]?.promotionTier ?? 0}
-                            awakened={id === 'zhaoyun' && Boolean(roster[id]?.legendAwakened)}
+                            awakened={isZhaoyunAwakened(roster[id])}
+                            zhaoyunMasterGrade={roster[id]?.zhaoyunMasterGrade}
                             size="xs"
                           />
                           <div className="min-w-0">
@@ -300,7 +301,8 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                               name={t.name}
                               element={t.element}
                               promotionTier={roster[id]?.promotionTier ?? 0}
-                              awakened={id === 'zhaoyun' && Boolean(roster[id]?.legendAwakened)}
+                              awakened={isZhaoyunAwakened(roster[id])}
+                              zhaoyunMasterGrade={roster[id]?.zhaoyunMasterGrade}
                               size="xs"
                             />
                             <div className="min-w-0 flex-1">
@@ -325,7 +327,8 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                       name={tplA.name}
                       element={tplA.element}
                       promotionTier={roster[validA].promotionTier ?? 0}
-                      awakened={validA === 'zhaoyun' && Boolean(roster[validA].legendAwakened)}
+                      awakened={isZhaoyunAwakened(roster[validA])}
+                      zhaoyunMasterGrade={roster[validA]?.zhaoyunMasterGrade}
                       size="md"
                     />
                     <div>
@@ -361,7 +364,8 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                       name={tplB.name}
                       element={tplB.element}
                       promotionTier={roster[validB].promotionTier ?? 0}
-                      awakened={validB === 'zhaoyun' && Boolean(roster[validB].legendAwakened)}
+                      awakened={isZhaoyunAwakened(roster[validB])}
+                      zhaoyunMasterGrade={roster[validB]?.zhaoyunMasterGrade}
                       size="md"
                     />
                   </div>

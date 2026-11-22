@@ -66,6 +66,7 @@ import {
   getHeroMilitaryBookTotals,
   getHeroTroopVariantLevel,
   getPromotionLabel,
+  getReachableTiles,
   getRequiredExpForNextLevel,
   getSkillEffectiveSpCost,
   getSkillGrade,
@@ -77,11 +78,12 @@ import {
   getUnitLiveCritProfile,
   getYeonjuArrowCount,
   getZhaoyunMasterTierDef,
+  isZhaoyunAwakened,
   manhattanDist,
   previewAttackDamage,
 } from '../utils/combatMath';
 import { playSfx } from '../utils/sound';
-import { HeroPortrait } from './HeroPortrait';
+import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
 
 interface BattleViewProps {
@@ -277,7 +279,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const zhaoyunGrade = isZhaoyun
           ? (hero.zhaoyunMasterGrade ?? (hero.legendAwakened ? 5 : 0))
           : undefined;
-        const isZyAwakened = isZhaoyun && Boolean(hero.legendAwakened);
+        const isZyAwakened = isZhaoyunAwakened(hero);
         const awakenedSkillId = isZyAwakened ? tpl.awakenedSkillId : undefined;
         const heroSkillLevels = { ...hero.skillLevels };
         if (isZyAwakened && awakenedSkillId) {
@@ -408,12 +410,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const [summary, setSummary] = useState<BattleResultSummary | null>(null);
 
   const timersRef = useRef<number[]>([]);
+  const endedRef = useRef(false);
   const continuousAutoRef = useRef(continuousAuto);
   continuousAutoRef.current = continuousAuto;
   const battleSpeedRef = useRef(battleSpeed);
   battleSpeedRef.current = battleSpeed;
   const yeonjuAssistCountRef = useRef(0);
   const assistSkillUsedUidsRef = useRef<Set<string>>(new Set());
+  const latestAutoTurnRef = useRef<() => void>(() => {});
+  const [failedInfoSrc, setFailedInfoSrc] = useState<string | null>(null);
 
   useEffect(() => {
     return () => {
@@ -505,52 +510,22 @@ export const BattleView: React.FC<BattleViewProps> = ({
     selectedUnit && cantoUnitUid === selectedUnit.uid && phase === 'ALLY'
   );
 
-  // Reachable tiles via BFS
+  // Reachable tiles via shared BFS
   const reachableTiles = useMemo(() => {
-    const set = new Set<string>();
-    if (!selectedUnit || selectedUnit.team !== 'ALLY' || phase !== 'ALLY') return set;
-    if (selectedUnit.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) return set;
-    if (actionMode.kind !== 'MOVE_OR_ATTACK') return set;
+    if (!selectedUnit || selectedUnit.team !== 'ALLY' || phase !== 'ALLY') return new Set<string>();
+    if (actionMode.kind !== 'MOVE_OR_ATTACK') return new Set<string>();
 
     const cantoMode = cantoUnitUid === selectedUnit.uid;
-    if (!cantoMode && (selectedUnit.hasMoved || selectedUnit.hasActed)) return set;
+    if (!cantoMode && (selectedUnit.hasMoved || selectedUnit.hasActed)) return new Set<string>();
 
-    const slowPenalty = selectedUnit.statuses.some((s) => s.type === 'SLOW') ? 1 : 0;
-    const budget = cantoMode ? 2 : Math.max(1, selectedUnit.stats.moveRange - slowPenalty);
-
-    const distMap = new Map<string, number>();
-    const queue: { x: number; y: number; cost: number }[] = [{ x: selectedUnit.x, y: selectedUnit.y, cost: 0 }];
-    distMap.set(`${selectedUnit.x},${selectedUnit.y}`, 0);
-
-    while (queue.length > 0) {
-      const cur = queue.shift()!;
-      const dirs = [
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-      ];
-      for (const [dx, dy] of dirs) {
-        const nx = cur.x + dx;
-        const ny = cur.y + dy;
-        if (nx < 0 || nx >= COLS || ny < 0 || ny >= ROWS) continue;
-        const occupant = units.find((u) => u.hp > 0 && u.x === nx && u.y === ny);
-        if (occupant && occupant.team !== selectedUnit.team) continue;
-
-        const stepCost =
-          selectedUnit.troopClass === 'seondeung_sa' ? 1 : TERRAIN_INFO[tiles[ny][nx]].moveCost;
-        const newCost = cur.cost + stepCost;
-        if (newCost <= budget) {
-          const key = `${nx},${ny}`;
-          if (!distMap.has(key) || distMap.get(key)! > newCost) {
-            distMap.set(key, newCost);
-            queue.push({ x: nx, y: ny, cost: newCost });
-            if (!occupant) set.add(key);
-          }
-        }
-      }
-    }
-    return set;
+    return getReachableTiles({
+      unit: selectedUnit,
+      units,
+      tiles,
+      cols: COLS,
+      rows: ROWS,
+      budgetOverride: cantoMode ? 2 : undefined,
+    });
   }, [selectedUnit, phase, actionMode, units, tiles, cantoUnitUid]);
 
   // Available Combo Skills for currently selected unit
@@ -598,11 +573,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
   // Check Victory or Defeat
   const checkBattleEnd = (nextUnits: BattleUnit[], nextKills: Record<string, number>, currentTurn: number) => {
-    if (phase === 'ENDED') return false;
+    if (endedRef.current || phase === 'ENDED') return false;
     const alliesAlive = nextUnits.some((u) => u.team === 'ALLY' && u.hp > 0);
     const enemiesAlive = nextUnits.some((u) => u.team === 'ENEMY' && u.hp > 0);
 
     if (!enemiesAlive || !alliesAlive) {
+      endedRef.current = true;
       const victory = !enemiesAlive;
       setPhase('ENDED');
       setAutoRunning(false);
@@ -629,8 +605,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
           const expGained = baseExp + kills * 18;
           let simLv = hero.level;
           let simExp = hero.exp + expGained;
-          while (simExp >= 100 + (simLv - 1) * 55) {
-            simExp -= 100 + (simLv - 1) * 55;
+          while (simExp >= getRequiredExpForNextLevel(simLv) && simLv < 50) {
+            simExp -= getRequiredExpForNextLevel(simLv);
             simLv++;
           }
           return {
@@ -1374,7 +1350,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       totalSkillDmg += dmg;
 
       enemy.hp = Math.max(0, enemy.hp - dmg);
-      triggerHitFlash(enemy.uid);
+      triggerHitFlash(enemy.uid, isCrit);
       spawnPopup(enemy.x, enemy.y, isCrit ? `치명 -${dmg}!` : `-${dmg}`, isCrit ? 'CRIT' : 'DAMAGE');
 
       if (enemy.hp > 0 && skill.statusEffect) {
@@ -1740,20 +1716,22 @@ export const BattleView: React.FC<BattleViewProps> = ({
         let bestPos = { x: enemy.x, y: enemy.y };
         let minD = curDist;
 
-        for (let y = 0; y < ROWS; y++) {
-          for (let x = 0; x < COLS; x++) {
-            const moveDist = manhattanDist(enemy.x, enemy.y, x, y);
-            if (moveDist === 0 || moveDist > enemy.stats.moveRange) continue;
-            const occupied = workingUnits.some((u) => u.hp > 0 && u.x === x && u.y === y);
-            if (occupied) continue;
-            const dToTarget = manhattanDist(x, y, bestAlly.x, bestAlly.y);
-            if (dToTarget >= enemyEffRange && dToTarget < minD) {
-              minD = dToTarget;
-              bestPos = { x, y };
-            } else if (dToTarget === enemyEffRange && minD > enemyEffRange) {
-              minD = dToTarget;
-              bestPos = { x, y };
-            }
+        const enemyReach = getReachableTiles({
+          unit: enemy,
+          units: workingUnits,
+          tiles,
+          cols: COLS,
+          rows: ROWS,
+        });
+        for (const key of enemyReach) {
+          const [x, y] = key.split(',').map(Number);
+          const dToTarget = manhattanDist(x, y, bestAlly.x, bestAlly.y);
+          if (dToTarget >= enemyEffRange && dToTarget < minD) {
+            minD = dToTarget;
+            bestPos = { x, y };
+          } else if (dToTarget === enemyEffRange && minD > enemyEffRange) {
+            minD = dToTarget;
+            bestPos = { x, y };
           }
         }
         if (bestPos.x !== enemy.x || bestPos.y !== enemy.y) {
@@ -1851,7 +1829,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           }
 
           enemy.hp = Math.max(0, enemy.hp - cDmg);
-          triggerHitFlash(enemy.uid);
+          triggerHitFlash(enemy.uid, counterCrit);
           spawnPopup(enemy.x, enemy.y, counterCrit ? `반격 치명 -${cDmg}!` : `반격 -${cDmg}`, counterCrit ? 'CRIT' : 'DAMAGE');
           addLog(
             `${bestAlly.name}의 ${isSpearVsCav ? '기병 저지 ' : ''}${counterCrit ? '치명 ' : ''}반격! 적 ${enemy.name}에게 ${cDmg} 피해.`,
@@ -1973,25 +1951,28 @@ export const BattleView: React.FC<BattleViewProps> = ({
         }
       }
 
-      // Move closer if needed
+      // Move closer if needed using real terrain & blocking BFS
       const curEffRange = getEffectiveAttackRange(ally, tiles[ally.y][ally.x]);
       const curDist = manhattanDist(ally.x, ally.y, bestTarget.x, bestTarget.y);
       if (curDist > curEffRange && !ally.hasMoved) {
         let bestPos = { x: ally.x, y: ally.y };
         let bestD = curDist;
-        for (let y = 0; y < ROWS; y++) {
-          for (let x = 0; x < COLS; x++) {
-            const md = manhattanDist(ally.x, ally.y, x, y);
-            if (md === 0 || md > ally.stats.moveRange) continue;
-            if (simUnits.some((u) => u.hp > 0 && u.x === x && u.y === y)) continue;
-            const dToEnemy = manhattanDist(x, y, bestTarget.x, bestTarget.y);
-            if (dToEnemy >= curEffRange && dToEnemy < bestD) {
-              bestD = dToEnemy;
-              bestPos = { x, y };
-            } else if (dToEnemy === curEffRange && bestD > curEffRange) {
-              bestD = dToEnemy;
-              bestPos = { x, y };
-            }
+        const allyReach = getReachableTiles({
+          unit: ally,
+          units: simUnits,
+          tiles,
+          cols: COLS,
+          rows: ROWS,
+        });
+        for (const key of allyReach) {
+          const [x, y] = key.split(',').map(Number);
+          const dToEnemy = manhattanDist(x, y, bestTarget.x, bestTarget.y);
+          if (dToEnemy >= curEffRange && dToEnemy < bestD) {
+            bestD = dToEnemy;
+            bestPos = { x, y };
+          } else if (dToEnemy === curEffRange && bestD > curEffRange) {
+            bestD = dToEnemy;
+            bestPos = { x, y };
           }
         }
         if (bestPos.x !== ally.x || bestPos.y !== ally.y) {
@@ -2046,15 +2027,17 @@ export const BattleView: React.FC<BattleViewProps> = ({
     timersRef.current.push(startTimer);
   };
 
+  latestAutoTurnRef.current = handleAutoAllyTurn;
+
   // Continuous auto-battle driver across turns
   useEffect(() => {
     if (continuousAuto && phase === 'ALLY' && !autoRunning && !summary) {
       const tId = window.setTimeout(() => {
-        handleAutoAllyTurn();
+        latestAutoTurnRef.current();
       }, 220);
       return () => window.clearTimeout(tId);
     }
-  });
+  }, [continuousAuto, phase, autoRunning, summary]);
 
   // Click handler on Grid Cell
   const handleCellClick = (x: number, y: number) => {
@@ -2124,7 +2107,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const ringUnitSkills: SkillDef[] = useMemo(() => {
     if (!ringUnit) return [];
     const ids = [
-      ...(ringUnit.heroId === 'zhaoyun' && ringUnit.legendAwakened && ringUnit.awakenedSkillId
+      ...(isZhaoyunAwakened(ringUnit) && ringUnit.awakenedSkillId
         ? [ringUnit.awakenedSkillId]
         : []),
       ringUnit.signatureSkillId,
@@ -2138,7 +2121,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const infoUnitSkills: SkillDef[] = useMemo(() => {
     if (!infoUnit) return [];
     const ids = [
-      ...(infoUnit.heroId === 'zhaoyun' && infoUnit.legendAwakened && infoUnit.awakenedSkillId
+      ...(isZhaoyunAwakened(infoUnit) && infoUnit.awakenedSkillId
         ? [infoUnit.awakenedSkillId]
         : []),
       infoUnit.signatureSkillId,
@@ -2436,7 +2419,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           name={unit.name}
                           element={unit.element}
                           promotionTier={unit.promotionTier}
-                          awakened={unit.heroId === 'zhaoyun' && Boolean(unit.legendAwakened)}
+                          awakened={isZhaoyunAwakened(unit)}
+                          zhaoyunMasterGrade={unit.zhaoyunMasterGrade}
                           size="xs"
                           className={`${compact ? '!w-4 !h-4' : '!w-5 !h-5 @2xl:!w-6 @2xl:!h-6'} ${
                             unit.team === 'ENEMY' ? 'border-[#E05A47]/80' : 'border-[#4CA97E]/80'
@@ -2864,12 +2848,22 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         );
                       })()}
 
-                      <img
-                        src={infoUnit.portraitUrl}
-                        alt={infoUnit.name}
-                        referrerPolicy="no-referrer"
-                        className={`w-full ${compact ? 'h-[70px]' : 'h-[88px] @2xl:h-[98px]'} object-cover`}
-                      />
+                      {infoUnit.portraitUrl && failedInfoSrc !== infoUnit.portraitUrl ? (
+                        <img
+                          src={infoUnit.portraitUrl}
+                          alt={infoUnit.name}
+                          referrerPolicy="no-referrer"
+                          onError={() => setFailedInfoSrc(infoUnit.portraitUrl)}
+                          style={getPortraitImgStyle(infoUnit.portraitUrl, 'square')}
+                          className={`w-full ${compact ? 'h-[70px]' : 'h-[88px] @2xl:h-[98px]'} object-cover ${
+                            getPortraitImgStyle(infoUnit.portraitUrl, 'square') ? '' : 'object-top'
+                          }`}
+                        />
+                      ) : (
+                        <div className={`w-full ${compact ? 'h-[70px]' : 'h-[88px] @2xl:h-[98px]'} flex items-center justify-center bg-[#18120C] text-xs font-bold text-[#E8D5B3]`}>
+                          {infoUnit.name.slice(0, 2)}
+                        </div>
+                      )}
 
                       {/* Star Rating Overlay */}
                       <div className="absolute bottom-[20px] inset-x-0 flex justify-center gap-0.5 pointer-events-none">
@@ -3316,7 +3310,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         name={tpl.name}
                         element={tpl.element}
                         promotionTier={heroRef?.promotionTier ?? 0}
-                        awakened={g.heroId === 'zhaoyun' && Boolean(heroRef?.legendAwakened)}
+                        awakened={isZhaoyunAwakened(heroRef)}
+                        zhaoyunMasterGrade={heroRef?.zhaoyunMasterGrade}
                         size="xs"
                       />
                       <div className="flex-1 min-w-0">

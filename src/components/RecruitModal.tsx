@@ -13,6 +13,7 @@ import {
   getNextPromotionCost,
   getPromotionLabel,
   getPromotionStatMult,
+  isZhaoyunAwakened,
 } from '../utils/combatMath';
 import { HeroPortrait } from './HeroPortrait';
 
@@ -399,6 +400,8 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                             name={tpl.name}
                             element={tpl.element}
                             promotionTier={currentTier}
+                            awakened={isZhaoyunAwakened(roster[res.heroId])}
+                            zhaoyunMasterGrade={roster[res.heroId]?.zhaoyunMasterGrade}
                             size="sm"
                           />
                           <div>
@@ -456,6 +459,8 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                             name={tpl.name}
                             element={tpl.element}
                             promotionTier={tier}
+                            awakened={isZhaoyunAwakened(h)}
+                            zhaoyunMasterGrade={h.zhaoyunMasterGrade}
                             size="xs"
                           />
                           <div className="min-w-0 flex-1">
@@ -572,6 +577,8 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                         name={h.name}
                         element={h.element}
                         promotionTier={tier}
+                        awakened={isZhaoyunAwakened(inst)}
+                        zhaoyunMasterGrade={inst?.zhaoyunMasterGrade}
                         size="md"
                       />
                       <div className="flex-1 min-w-0">

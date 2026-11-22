@@ -25,9 +25,11 @@ import {
   getFormationRowBonus,
   getHeroRivalSynergies,
   getNextZhaoyunMasterTier,
+  getReachableTiles,
   getSquadSynergySummary,
   getYeonjuArrowCount,
   getZhaoyunMasterTierDef,
+  isZhaoyunAwakened,
   previewAttackDamage,
 } from './combatMath';
 
@@ -406,5 +408,65 @@ test('Zhao Yun exclusive 명장등급 system scales only zhaoyun and ignores gen
   const zyFlaggedCalc = calculateHeroCoreAndDerived(zhouyuFlagged, [], DEFAULT_BUILDINGS);
   assert.deepEqual(zyFlaggedCalc.core, zyNormalCalc.core);
   assert.deepEqual(zyFlaggedCalc.derived, zyNormalCalc.derived);
+
+  // Consistent awakening detection helper across HeroInstance & BattleUnit shapes
+  assert.equal(isZhaoyunAwakened({ id: 'zhaoyun', zhaoyunMasterGrade: 5, legendAwakened: false }), true);
+  assert.equal(isZhaoyunAwakened({ heroId: 'zhaoyun', legendAwakened: true }), true);
+  assert.equal(isZhaoyunAwakened({ id: 'zhaoyun', zhaoyunMasterGrade: 4, legendAwakened: false }), false);
+  assert.equal(isZhaoyunAwakened({ id: 'zhouyu', zhaoyunMasterGrade: 5, legendAwakened: true }), false);
 });
+
+test('getReachableTiles respects terrain cost, SLOW penalty, seondeung_sa bypass, enemy blocking, and ally pass-through', () => {
+  const tiles: ('PLAIN' | 'MOUNTAIN' | 'RIVER')[][] = [
+    ['PLAIN', 'MOUNTAIN', 'PLAIN', 'PLAIN'],
+    ['PLAIN', 'RIVER', 'PLAIN', 'PLAIN'],
+    ['PLAIN', 'PLAIN', 'PLAIN', 'PLAIN'],
+    ['PLAIN', 'PLAIN', 'PLAIN', 'PLAIN'],
+  ];
+
+  const mover = {
+    ...makeBattleUnitFixture('caocao', 'CRANE', 'ALLY', 0, 0),
+    stats: { ...makeBattleUnitFixture('caocao', 'CRANE', 'ALLY', 0, 0).stats, moveRange: 2 },
+  };
+  const ally = makeBattleUnitFixture('guanyu', 'CRANE', 'ALLY', 0, 1);
+  const enemy = makeBattleUnitFixture('lubu', 'CRANE', 'ENEMY', 1, 2);
+
+  const reach = getReachableTiles({
+    unit: mover,
+    units: [mover, ally, enemy],
+    tiles,
+    cols: 4,
+    rows: 4,
+  });
+
+  // (1,0) is MOUNTAIN (cost 2) -> reachable, cannot stop on ally (0,1), can pass through (0,1) to (0,2)
+  assert.equal(reach.has('1,0'), true);
+  assert.equal(reach.has('2,0'), false, 'MOUNTAIN costs 2 so cannot continue to (2,0) with moveRange 2');
+  assert.equal(reach.has('0,1'), false, 'Cannot stop on an occupied ally tile');
+  assert.equal(reach.has('0,2'), true, 'Can pass through ally at (0,1) to reach (0,2)');
+  assert.equal(reach.has('1,2'), false, 'Enemy tile is impassable');
+
+  // SLOW reduces budget from 2 -> 1, so MOUNTAIN at (1,0) cost 2 becomes unreachable
+  const slowedMover = { ...mover, statuses: [{ type: 'SLOW' as const, turns: 1 }] };
+  const slowReach = getReachableTiles({
+    unit: slowedMover,
+    units: [slowedMover, ally, enemy],
+    tiles,
+    cols: 4,
+    rows: 4,
+  });
+  assert.equal(slowReach.has('1,0'), false, 'SLOW -1 move blocks cost-2 MOUNTAIN');
+
+  // seondeung_sa treats all terrain moveCost as 1
+  const climber = { ...mover, troopClass: 'seondeung_sa' as const };
+  const climberReach = getReachableTiles({
+    unit: climber,
+    units: [climber, ally, enemy],
+    tiles,
+    cols: 4,
+    rows: 4,
+  });
+  assert.equal(climberReach.has('2,0'), true, 'seondeung_sa ignores MOUNTAIN cost penalty');
+});
+
 

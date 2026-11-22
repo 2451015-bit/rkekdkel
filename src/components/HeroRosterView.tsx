@@ -81,8 +81,9 @@ import {
   getSpecialTroopCost,
   getSquadSynergySummary,
   getZhaoyunMasterTierDef,
+  isZhaoyunAwakened,
 } from '../utils/combatMath';
-import { HeroPortrait } from './HeroPortrait';
+import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
 
 interface HeroRosterViewProps {
@@ -254,6 +255,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   const [showBioModal, setShowBioModal] = useState(false);
   const [showExpInfo, setShowExpInfo] = useState(false);
   const [masterFeedback, setMasterFeedback] = useState<string | null>(null);
+  const [failedPortraitSrc, setFailedPortraitSrc] = useState<string | null>(null);
 
   const hero = roster[selectedHeroId] ?? heroes[0];
   const colEval = useMemo(() => evaluateCollections(roster, inventory), [roster, inventory]);
@@ -328,6 +330,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   const affVal = hero.affection ?? 0;
   const isZhaoyun = hero.id === 'zhaoyun';
   const zhaoyunGrade = isZhaoyun ? (hero.zhaoyunMasterGrade ?? (hero.legendAwakened ? 5 : 0)) : 0;
+  const zyAwakened = isZhaoyunAwakened(hero);
   const zhaoyunTierDef = getZhaoyunMasterTierDef(zhaoyunGrade);
   const nextZhaoyunTier = getNextZhaoyunMasterTier(zhaoyunGrade);
 
@@ -512,196 +515,372 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   };
 
   return (
-    <div
-      className={`grid grid-cols-12 items-stretch flex-1 min-h-0 h-full max-h-[750px] ${
-        compact ? 'gap-1.5' : 'gap-2.5 @2xl:gap-4'
-      }`}
-    >
-      {/* Left Rail: 휘하 무장 (Always Horizontal Side-by-Side) */}
-      <div
-        className={`col-span-3 rounded-lg bg-[#221912] border border-[#6E5333] flex flex-col shadow-xl min-h-0 h-full ${
-          compact ? 'p-1.5 gap-1' : 'p-2 @2xl:p-3 gap-2'
-        }`}
-      >
-        <div className={`shrink-0 flex items-center justify-between px-1 ${compact ? 'pb-1' : 'pb-1.5'} border-b border-[#4A3829]`}>
-          <h2 className={`${compact ? 'text-[11px]' : 'text-xs @2xl:text-sm'} font-bold text-[#EBD39D] tracking-wide truncate`}>
-            휘하 무장
-          </h2>
-          <span className="text-[10.5px] font-mono-num text-[#B7A68F] shrink-0">{heroes.length}명</span>
-        </div>
-
-        <div className="flex-1 min-h-0 overflow-y-auto space-y-1 pr-0.5 overscroll-contain">
-          {heroes.map((h) => {
-            const ht = HERO_TEMPLATES[h.id];
-            const hCls = TROOP_CLASSES[getHeroActiveTroopClass(h, inventory)];
-            const he = ELEMENT_INFO[ht.element];
-            const hTier = h.promotionTier ?? 0;
-            const active = h.id === hero.id;
-            const hForm = FORMATIONS[h.formationId ?? formationId];
-
-            return (
-              <button
-                key={h.id}
-                type="button"
-                onClick={() => handleSelectHero(h.id)}
-                className={`w-full flex items-center ${compact ? 'gap-1.5 p-1' : 'gap-2 p-1.5 @2xl:p-2'} rounded border text-left transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-gradient-to-r from-[#463322] to-[#322419] border-[#D4A853]'
-                    : 'bg-[#19120D] border-[#3B2D21] hover:border-[#7B5F3C]'
-                }`}
-              >
-                <HeroPortrait
-                  src={ht.portraitUrl}
-                  name={ht.name}
-                  element={ht.element}
-                  promotionTier={hTier}
-                  awakened={h.id === 'zhaoyun' && Boolean(h.legendAwakened)}
-                  size="xs"
-                  className={compact ? '!w-6 !h-6' : ''}
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className={`${compact ? 'text-[10.5px]' : 'text-[11px] @2xl:text-xs'} font-bold text-[#F3E9D4] truncate`}>
-                      {ht.name}
-                    </span>
-                    <span
-                      className="text-[9.5px] font-mono-num font-bold shrink-0"
-                      style={{ color: TIER_COLORS[hTier] }}
-                    >
-                      {getPromotionLabel(hTier)}
-                    </span>
-                  </div>
-                  <div className="text-[9.5px] text-[#B7A68F] flex items-center gap-1 mt-0.5 truncate">
-                    <span className="font-mono-num text-[#D4A853]">Lv.{h.level}</span>
-                    <span>·</span>
-                    <span className="truncate">{hCls.name}</span>
-                    <span>·</span>
-                    <span style={{ color: he.color }}>{he.hanja}</span>
-                  </div>
-                  {!compact ? (
-                    <div className="text-[9.5px] text-[#C9A86A] flex items-center justify-between gap-1 mt-0.5">
-                      <span className="truncate">{hForm.name}</span>
-                      {h.unspentPoints > 0 && (
-                        <span className="font-mono-num font-bold text-[#65D16E] shrink-0">
-                          +{h.unspentPoints}Pt
-                        </span>
-                      )}
-                    </div>
-                  ) : (
-                    h.unspentPoints > 0 && (
-                      <div className="text-[9px] font-mono-num font-bold text-[#65D16E] mt-0.5">
-                        +{h.unspentPoints}Pt
-                      </div>
-                    )
-                  )}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Main Framed "무장 정보" Window (Screenshot 3 Layout) */}
-      <div className="col-span-9 rounded-lg bg-gradient-to-b from-[#33261C] via-[#281E16] to-[#1F1711] border-2 border-[#8F7043] shadow-2xl overflow-hidden flex flex-col min-h-0 h-full">
-        {/* Clean Top Header Bar matching Screenshot 3 (Title only) */}
+    <div className="w-full flex-1 min-h-0 h-full max-h-[750px] flex flex-col">
+      {/* Unified Framed "무장 정보" Window (휘하 무장 목록 통합 + 큰 공백 없는 초상화 + 우측 육성 작업창) */}
+      <div className="flex-1 min-h-0 h-full rounded-lg bg-gradient-to-b from-[#33261C] via-[#281E16] to-[#1F1711] border-2 border-[#8F7043] shadow-2xl overflow-hidden flex flex-col">
+        {/* Top Window Header Bar */}
         <div
-          className={`shrink-0 bg-gradient-to-r from-[#241A13] via-[#3E2E20] to-[#241A13] border-b border-[#8F7043]/80 flex items-center justify-center ${
+          className={`shrink-0 bg-gradient-to-r from-[#241A13] via-[#3E2E20] to-[#241A13] border-b border-[#8F7043]/80 flex items-center justify-between ${
             compact ? 'px-3 py-0.5' : 'px-4 py-1.5 @2xl:py-2'
           }`}
         >
+          <span className={`${compact ? 'text-[10px]' : 'text-[11px]'} font-mono-num text-[#B7A68F]`}>
+            휘하 {heroes.length}명
+          </span>
           <h1 className={`${compact ? 'text-xs' : 'text-sm @2xl:text-base'} font-bold text-[#F3DFB1] tracking-[0.18em]`}>
             무장 정보
           </h1>
+          <span className={`${compact ? 'text-[10px]' : 'text-[11px]'} font-mono-num text-[#DFB658]`}>
+            {currentIndex + 1} / {heroes.length}
+          </span>
         </div>
 
-        {/* 2-Column Body: Always Landscape Side-by-Side */}
-        <div className="flex-1 min-h-0 grid grid-cols-12 overflow-hidden">
-          {/* LEFT COLUMN: Portrait Showcase */}
-          <div
-            className={`${
-              compact ? 'col-span-4 p-1.5' : 'col-span-5 p-2.5 @2xl:p-4'
-            } flex flex-col items-center justify-between border-r border-[#4B392A] bg-gradient-to-b from-[#2E2218] via-[#251B14] to-[#1D150F] min-h-0 relative overflow-hidden`}
+        {/* 3-Zone Unified Interior: [휘하 무장 목록] | [큰 공백없는 초상화] | [능력/보물/명장/병서] */}
+        <div className="flex-1 min-h-0 flex overflow-hidden">
+          {/* INNER LIST: 휘하 무장 목록 (Inside 무장 정보) */}
+          <aside
+            data-testid="integrated-hero-list"
+            className={`shrink-0 ${
+              compact ? 'w-[122px]' : 'w-[164px] @2xl:w-[196px]'
+            } border-r border-[#4B392A] bg-[#19120D] flex flex-col min-h-0`}
           >
-            {/* Subtle radial vignette glow behind portrait */}
-            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_46%,rgba(229,188,102,0.16),transparent_65%)]" />
-
-            {/* Top Faction Badge + Hero Name Plaque */}
-            <div className="relative z-10 w-full flex items-center justify-center pt-0.5 shrink-0">
-              <div
-                className={`inline-flex items-center rounded border border-[#A6844E]/75 bg-gradient-to-r from-[#241911]/85 via-[#493221]/95 to-[#241911]/85 shadow ${
-                  compact ? 'gap-1.5 px-2.5 py-0.5' : 'gap-2 px-4 @2xl:px-6 py-1'
-                }`}
-              >
-                <span
-                  className={`${
-                    compact ? 'w-4 h-4 text-[10px]' : 'w-5 h-5 @2xl:w-6 @2xl:h-6 text-[11px] @2xl:text-xs'
-                  } rounded-full border flex items-center justify-center font-extrabold shadow`}
-                  style={{
-                    backgroundColor: factionMeta.bg,
-                    borderColor: factionMeta.border,
-                    color: factionMeta.text,
-                  }}
-                >
-                  {factionMeta.label}
-                </span>
-                <span className={`${compact ? 'text-xs' : 'text-sm @2xl:text-base'} font-bold text-[#F9E7C4] tracking-wider`}>
-                  {tpl.name}
-                </span>
-              </div>
+            <div
+              className={`shrink-0 flex items-center justify-between border-b border-[#3D2E21] bg-[#221912] ${
+                compact ? 'px-2 py-1' : 'px-2.5 py-1.5'
+              }`}
+            >
+              <span className={`${compact ? 'text-[10px]' : 'text-[11px] @2xl:text-xs'} font-bold text-[#EBD39D] tracking-wide`}>
+                휘하 무장 목록
+              </span>
+              <span className="text-[10px] font-mono-num text-[#A89680]">{heroes.length}</span>
             </div>
 
-            {/* Center Large Portrait + Left/Right Cycle Arrows matching Screenshot 3 */}
-            <div className={`relative z-10 w-full flex items-center justify-center my-auto ${compact ? 'gap-1 py-0.5' : 'gap-1.5 @2xl:gap-3 py-1'}`}>
-              <button
-                type="button"
-                onClick={() => handleCycleHero(-1)}
-                disabled={heroes.length <= 1}
-                className={`${
-                  compact ? 'w-6 h-7' : 'w-7 h-9 @2xl:w-8 @2xl:h-11'
-                } flex items-center justify-center rounded border border-[#8D6E42]/80 bg-[#241A12]/80 hover:bg-[#3A2A1C] text-[#E8C987] disabled:opacity-35 cursor-pointer transition-colors shrink-0`}
-                aria-label="이전 무장"
-              >
-                <ChevronLeft className={compact ? 'w-4 h-4' : 'w-5 h-5'} />
-              </button>
+            <div className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${compact ? 'p-1 space-y-1' : 'p-1.5 space-y-1'}`}>
+              {heroes.map((h) => {
+                const ht = HERO_TEMPLATES[h.id];
+                const hCls = TROOP_CLASSES[getHeroActiveTroopClass(h, inventory)];
+                const hTier = h.promotionTier ?? 0;
+                const active = h.id === hero.id;
+                const hZyGrade = h.id === 'zhaoyun' ? (h.zhaoyunMasterGrade ?? (h.legendAwakened ? 5 : 0)) : undefined;
 
-              <div className="relative flex items-center justify-center">
-                <div className="relative rounded-full p-0.5 @2xl:p-1 bg-gradient-to-b from-[#DFB658]/60 via-[#8F6E3C]/35 to-[#3B2A1A]/40 shadow-[0_0_28px_rgba(212,168,83,0.22)]">
-                  <div
-                    className={`rounded-full overflow-hidden border-2 border-[#C89F54]/80 bg-[#17110C] ${
-                      compact ? 'w-16 h-16' : 'w-28 h-28 @lg:w-44 @lg:h-44 @2xl:w-52 @2xl:h-52'
+                return (
+                  <button
+                    key={h.id}
+                    type="button"
+                    onClick={() => handleSelectHero(h.id)}
+                    aria-pressed={active}
+                    className={`w-full flex items-center ${compact ? 'gap-1 p-1' : 'gap-2 p-1.5'} rounded border text-left transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-gradient-to-r from-[#4B3623] to-[#312317] border-[#D4A853] shadow-sm'
+                        : 'bg-[#1F1711] border-[#35281D] hover:border-[#7B5F3C]'
                     }`}
                   >
+                    <HeroPortrait
+                      src={ht.portraitUrl}
+                      name={ht.name}
+                      element={ht.element}
+                      promotionTier={hTier}
+                      awakened={isZhaoyunAwakened(h)}
+                      zhaoyunMasterGrade={hZyGrade}
+                      size="xs"
+                      className={compact ? '!w-6 !h-6' : '!w-8 !h-8'}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1 leading-tight">
+                        <span className={`${compact ? 'text-[10px]' : 'text-xs'} font-bold text-[#F5ECD9] truncate`}>
+                          {ht.name}
+                        </span>
+                        <span
+                          className="text-[9.5px] font-mono-num font-bold shrink-0"
+                          style={{ color: TIER_COLORS[hTier] }}
+                        >
+                          {getPromotionLabel(hTier)}
+                        </span>
+                      </div>
+                      <div className="text-[9.5px] text-[#B7A68F] flex items-center justify-between gap-1 mt-0.5 leading-tight">
+                        <span className="truncate">
+                          <span className="font-mono-num text-[#D4A853]">Lv.{h.level}</span> · {hCls.name}
+                        </span>
+                        {h.unspentPoints > 0 && (
+                          <span className="font-mono-num font-bold text-[#65D16E] shrink-0">
+                            +{h.unspentPoints}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </aside>
+
+          {/* CENTER COLUMN: Large Edge-to-Edge Portrait Showcase (No Dead Whitespace + Game-Like Zhao Yun Master Frame) */}
+          <div
+            data-testid="hero-portrait-showcase"
+            className={`${
+              compact
+                ? 'w-[34%] min-w-[180px] p-1 gap-1'
+                : 'w-[37%] min-w-[250px] max-w-[400px] p-2 @2xl:p-2.5 gap-1.5'
+            } shrink-0 flex flex-col justify-between border-r border-[#4B392A] bg-gradient-to-b from-[#2B2017] via-[#211811] to-[#17110C] min-h-0 relative overflow-hidden`}
+          >
+            {/* Full-Height Portrait Frame (Zero dead vertical padding!) */}
+            {(() => {
+              const zyBorder = !isZhaoyun
+                ? 'border-[#8F7043]'
+                : zhaoyunGrade >= 5
+                ? 'border-[#F5B041] ring-1 ring-[#E05A47]/80 shadow-[0_0_24px_rgba(245,176,65,0.45)]'
+                : zhaoyunGrade >= 3
+                ? 'border-[#E5BC66] shadow-[0_0_18px_rgba(229,188,102,0.3)]'
+                : zhaoyunGrade >= 1
+                ? 'border-[#7CC4FA] shadow-[0_0_14px_rgba(124,196,250,0.28)]'
+                : 'border-[#8F7043]';
+              const customTallStyle = getPortraitImgStyle(tpl.portraitUrl, 'tall');
+              const romanList = ['Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ'];
+
+              return (
+                <div
+                  data-testid={isZhaoyun ? 'zhaoyun-master-portrait-card' : 'hero-portrait-card'}
+                  className={`relative flex-1 min-h-0 w-full rounded-md border-2 bg-[#120D09] overflow-hidden ${zyBorder}`}
+                >
+                  {/* Portrait Image filling the entire showcase card */}
+                  {tpl.portraitUrl && failedPortraitSrc !== tpl.portraitUrl ? (
                     <img
                       src={tpl.portraitUrl}
                       alt={tpl.name}
                       referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover object-top"
+                      onError={() => setFailedPortraitSrc(tpl.portraitUrl)}
+                      style={customTallStyle}
+                      className={`w-full h-full object-cover ${customTallStyle ? '' : 'object-top'} transition-transform duration-300`}
                     />
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-[#16110D]">
+                      <Shield className="w-10 h-10 text-[#D4A853]" />
+                      <span className="text-sm font-bold text-[#F5ECD9]">{tpl.name}</span>
+                    </div>
+                  )}
+
+                  {/* Top/Bottom Readability Vignettes */}
+                  <div className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-black/75 via-black/30 to-transparent" />
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/90 via-black/45 to-transparent" />
+
+                  {/* Game-Like Zhao Yun Master Aura, Metallic Inner Bevel & Ornate Corner Filigree */}
+                  {isZhaoyun && (
+                    <>
+                      {zhaoyunGrade >= 1 ? (
+                        <div
+                          className="pointer-events-none absolute inset-0"
+                          style={{
+                            background:
+                              zhaoyunGrade >= 5
+                                ? 'radial-gradient(circle at 50% 35%, rgba(245,176,65,0.22), transparent 60%), linear-gradient(135deg, rgba(224,90,71,0.22) 0%, transparent 45%, rgba(245,176,65,0.25) 100%)'
+                                : zhaoyunGrade >= 3
+                                ? 'radial-gradient(circle at 50% 35%, rgba(229,188,102,0.18), transparent 62%), linear-gradient(155deg, rgba(229,188,102,0.12) 0%, transparent 50%)'
+                                : 'radial-gradient(circle at 50% 35%, rgba(124,196,250,0.18), transparent 62%), linear-gradient(155deg, rgba(124,196,250,0.12) 0%, transparent 50%)',
+                            boxShadow:
+                              zhaoyunGrade >= 5
+                                ? 'inset 0 0 24px rgba(245,176,65,0.46), inset 0 0 8px rgba(224,90,71,0.72)'
+                                : zhaoyunGrade >= 3
+                                ? 'inset 0 0 16px rgba(229,188,102,0.34)'
+                                : 'inset 0 0 14px rgba(124,196,250,0.3)',
+                          }}
+                        />
+                      ) : (
+                        <div
+                          className="pointer-events-none absolute inset-0"
+                          style={{
+                            background:
+                              'radial-gradient(circle at 50% 30%, rgba(212,168,83,0.09), transparent 60%)',
+                            boxShadow: 'inset 0 0 14px rgba(0,0,0,0.55)',
+                          }}
+                        />
+                      )}
+
+                      {/* Inner Metallic Double-Bevel Frame */}
+                      <div
+                        className={`pointer-events-none absolute inset-[3px] rounded border ${
+                          zhaoyunGrade >= 5
+                            ? 'border-[#FFE08A]/75'
+                            : zhaoyunGrade >= 3
+                            ? 'border-[#E8C16A]/60'
+                            : zhaoyunGrade >= 1
+                            ? 'border-[#8AD0FF]/55'
+                            : 'border-[#C89F54]/40'
+                        }`}
+                      />
+
+                      {/* Corner Ornamental Spear / Filigree SVG */}
+                      <svg
+                        viewBox="0 0 100 100"
+                        preserveAspectRatio="none"
+                        className="pointer-events-none absolute inset-0 w-full h-full opacity-90"
+                      >
+                        <path
+                          d="M2.5,14 L2.5,2.5 L14,2.5 M97.5,14 L97.5,2.5 L86,2.5 M2.5,86 L2.5,97.5 L14,97.5 M97.5,86 L97.5,97.5 L86,97.5"
+                          fill="none"
+                          stroke={zhaoyunGrade >= 5 ? '#FFE08A' : zhaoyunGrade >= 3 ? '#F5D07B' : zhaoyunGrade >= 1 ? '#87CEFA' : '#C89F54'}
+                          strokeWidth="1.4"
+                        />
+                        <path
+                          d="M5,8 L8,5 M95,8 L92,5 M5,92 L8,95 M95,92 L92,95"
+                          fill="none"
+                          stroke={zhaoyunGrade >= 5 ? '#F06A59' : '#D4A853'}
+                          strokeWidth="0.9"
+                        />
+                      </svg>
+                    </>
+                  )}
+
+                  {/* Top Overlaid Faction + Hero Name + Promotion Badge */}
+                  <div className="absolute top-2 inset-x-2 z-10 flex items-center justify-between gap-1">
+                    <div
+                      className={`inline-flex items-center rounded border border-[#B58E4E]/90 bg-gradient-to-r from-[#1A120C]/95 via-[#3B281A]/90 to-[#1A120C]/95 shadow-md ${
+                        compact ? 'gap-1 px-1.5 py-0.5' : 'gap-1.5 px-2.5 py-1'
+                      }`}
+                    >
+                      <span
+                        className={`${
+                          compact ? 'w-3.5 h-3.5 text-[9px]' : 'w-4 h-4 @2xl:w-5 @2xl:h-5 text-[10px]'
+                        } rounded-full border flex items-center justify-center font-extrabold shrink-0`}
+                        style={{
+                          backgroundColor: factionMeta.bg,
+                          borderColor: factionMeta.border,
+                          color: factionMeta.text,
+                        }}
+                      >
+                        {factionMeta.label}
+                      </span>
+                      <span className={`${compact ? 'text-[11px]' : 'text-xs @2xl:text-sm'} font-bold text-[#FFF1D6] tracking-wide truncate`}>
+                        {tpl.name}
+                      </span>
+                    </div>
+
+                    {isZhaoyun ? (
+                      <div
+                        className={`px-2 py-0.5 rounded border text-[10px] @2xl:text-[11px] font-black tracking-wide shadow-md flex items-center gap-1 ${
+                          zhaoyunGrade >= 5
+                            ? 'bg-gradient-to-r from-[#A92B2B] via-[#C94B38] to-[#D4A853] border-[#FFE099] text-[#FFF9EB]'
+                            : zhaoyunGrade >= 3
+                            ? 'bg-gradient-to-r from-[#6E4812] to-[#C89B45] border-[#F5D689] text-[#FFF6DE]'
+                            : zhaoyunGrade >= 1
+                            ? 'bg-gradient-to-r from-[#143557] to-[#3675B5] border-[#8AD0FF] text-[#EFF8FF]'
+                            : 'bg-gradient-to-r from-[#241A12]/95 to-[#3A2B1D]/95 border-[#9E7C48] text-[#F0D9AA]'
+                        }`}
+                      >
+                        <Crown className="w-3 h-3 shrink-0" />
+                        <span>
+                          {zhaoyunGrade === 0
+                            ? '백룡 · 각성 대기'
+                            : zhaoyunGrade === 5
+                            ? '명장 Ⅴ · 무쌍'
+                            : `명장 ${romanList[zhaoyunGrade - 1]}`}
+                        </span>
+                      </div>
+                    ) : (
+                      <span
+                        className="px-1.5 py-0.5 rounded border border-[#5B4532] bg-[#16100B]/90 text-[10px] font-mono-num font-bold shadow"
+                        style={{ color: TIER_COLORS[promoTier] }}
+                      >
+                        {getPromotionLabel(promoTier)}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Left & Right Cycle Buttons overlaid neatly at portrait side edges */}
+                  <button
+                    type="button"
+                    onClick={() => handleCycleHero(-1)}
+                    disabled={heroes.length <= 1}
+                    className={`absolute left-1.5 top-1/2 -translate-y-1/2 z-10 ${
+                      compact ? 'w-5 h-7' : 'w-6 h-9'
+                    } flex items-center justify-center rounded border border-[#8D6E42]/80 bg-black/55 hover:bg-[#3A2A1C]/90 text-[#F2D492] disabled:opacity-30 cursor-pointer transition-colors backdrop-blur-sm`}
+                    aria-label="이전 무장"
+                  >
+                    <ChevronLeft className={compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCycleHero(1)}
+                    disabled={heroes.length <= 1}
+                    className={`absolute right-1.5 top-1/2 -translate-y-1/2 z-10 ${
+                      compact ? 'w-5 h-7' : 'w-6 h-9'
+                    } flex items-center justify-center rounded border border-[#8D6E42]/80 bg-black/55 hover:bg-[#3A2A1C]/90 text-[#F2D492] disabled:opacity-30 cursor-pointer transition-colors backdrop-blur-sm`}
+                    aria-label="다음 무장"
+                  >
+                    <ChevronRight className={compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
+                  </button>
+
+                  {/* Bottom Game-Card Plaque Overlay */}
+                  <div className={`absolute bottom-2 inset-x-2 z-10 flex flex-col items-center ${compact ? 'gap-0.5' : 'gap-1'}`}>
+                    {isZhaoyun ? (
+                      <div
+                        className={`w-full max-w-[92%] rounded border px-2 ${
+                          compact ? 'py-1' : 'py-1.5'
+                        } backdrop-blur-sm shadow-lg flex flex-col items-center gap-1 ${
+                          zhaoyunGrade >= 5
+                            ? 'border-[#FFE08A]/85 bg-gradient-to-r from-[#2D110E]/92 via-[#4A2613]/92 to-[#2D110E]/92'
+                            : zhaoyunGrade >= 3
+                            ? 'border-[#E5BC66]/80 bg-gradient-to-r from-[#20160B]/92 via-[#3C2915]/92 to-[#20160B]/92'
+                            : zhaoyunGrade >= 1
+                            ? 'border-[#7CC4FA]/75 bg-gradient-to-r from-[#0F1B29]/92 via-[#1A334F]/92 to-[#0F1B29]/92'
+                            : 'border-[#A6844E]/75 bg-gradient-to-r from-[#16100B]/90 via-[#2D2014]/90 to-[#16100B]/90'
+                        }`}
+                      >
+                        {/* 5-Seal Rank Gem Crest */}
+                        <div className="flex items-center gap-1.5">
+                          <span className="h-[1px] w-4 bg-gradient-to-r from-transparent to-[#D4A853]/80" />
+                          <div className="flex items-center gap-1">
+                            {romanList.map((rm, idx) => {
+                              const lit = zhaoyunGrade >= idx + 1;
+                              return (
+                                <span
+                                  key={rm}
+                                  className={`px-1.5 py-[1px] rounded border text-[9px] font-black leading-none transition-colors ${
+                                    lit
+                                      ? idx === 4
+                                        ? 'bg-gradient-to-r from-[#D4A853] to-[#E05A47] border-[#FFE8A8] text-white shadow-[0_0_8px_rgba(245,176,65,0.85)]'
+                                        : 'bg-[#D4A853] border-[#F8DF9C] text-[#1A120A]'
+                                      : 'bg-[#130E0A]/80 border-[#4A3828] text-[#7D6C58]'
+                                  }`}
+                                >
+                                  {rm}
+                                </span>
+                              );
+                            })}
+                          </div>
+                          <span className="h-[1px] w-4 bg-gradient-to-l from-transparent to-[#D4A853]/80" />
+                        </div>
+
+                        {/* Heroic Epithet Nameplate */}
+                        <div className="flex items-center justify-center gap-1.5 leading-tight">
+                          <span className="text-[9px] text-[#D4A853]" aria-hidden="true">◆</span>
+                          <span className={`${compact ? 'text-[10px]' : 'text-[11px] @2xl:text-xs'} font-bold text-[#FBE7B2] tracking-wider`}>
+                            {zhaoyunGrade === 0 ? '상산 조자룡 · 명장 각성' : zhaoyunTierDef.title}
+                          </span>
+                          <span className="text-[9px] text-[#D4A853]" aria-hidden="true">◆</span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="w-full flex items-center justify-between px-1.5 text-[10px] text-[#E6D6B8]">
+                        <span className="font-semibold truncate">{cls.name}</span>
+                        <span className="font-semibold shrink-0" style={{ color: elem.color }}>
+                          {elem.name}({elem.hanja})
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
-              </div>
+              );
+            })()}
 
-              <button
-                type="button"
-                onClick={() => handleCycleHero(1)}
-                disabled={heroes.length <= 1}
-                className={`${
-                  compact ? 'w-6 h-7' : 'w-7 h-9 @2xl:w-8 @2xl:h-11'
-                } flex items-center justify-center rounded border border-[#8D6E42]/80 bg-[#241A12]/80 hover:bg-[#3A2A1C] text-[#E8C987] disabled:opacity-35 cursor-pointer transition-colors shrink-0`}
-                aria-label="다음 무장"
-              >
-                <ChevronRight className={compact ? 'w-4 h-4' : 'w-5 h-5'} />
-              </button>
-            </div>
-
-            {/* Bottom Controls: '전기' + Zhao Yun Exclusive '명장 정보 로 이동 >' & '무장 레벨' Bar */}
-            <div className={`relative z-10 w-full shrink-0 ${compact ? 'space-y-1' : 'space-y-1.5'}`}>
-              <div className="flex items-center justify-between gap-1 px-0.5">
+            {/* Flush Bottom Bar: '전기' + '명장 X/5 이동' + '무장 레벨' */}
+            <div className="relative z-10 w-full shrink-0 space-y-1">
+              <div className="flex items-center justify-between gap-1">
                 <button
                   type="button"
                   onClick={() => setShowBioModal(true)}
-                  className={`inline-flex items-center gap-1 rounded border border-[#6E5333] bg-[#241A13]/90 hover:bg-[#34261B] hover:border-[#C9A462] font-semibold text-[#E8D5B3] transition-colors cursor-pointer whitespace-nowrap ${
-                    compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px] @2xl:text-xs'
+                  className={`inline-flex items-center gap-1 rounded border border-[#6E5333] bg-[#241A13]/95 hover:bg-[#34261B] hover:border-[#C9A462] font-semibold text-[#E8D5B3] transition-colors cursor-pointer whitespace-nowrap ${
+                    compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-0.5 text-[11px]'
                   }`}
                 >
                   <Scroll className={compact ? 'w-3 h-3 text-[#D4A853]' : 'w-3.5 h-3.5 text-[#D4A853]'} />
@@ -712,28 +891,30 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSwitchMainTab('MASTER')}
-                    className={`inline-flex items-center gap-0.5 rounded border border-[#7E613B] bg-[#261C14]/90 hover:bg-[#38291D] font-bold text-[#E6CE9E] transition-colors cursor-pointer whitespace-nowrap ${
-                      compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px] @2xl:text-xs'
+                    className={`inline-flex items-center gap-0.5 rounded border border-[#8F7043] bg-gradient-to-r from-[#281C13] to-[#3B291B] hover:brightness-110 font-bold text-[#F3DFB1] transition-colors cursor-pointer whitespace-nowrap ${
+                      compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-0.5 text-[11px]'
                     }`}
                   >
-                    <span className="text-[#87D674]">명장 {zhaoyunGrade}/{ZHAOYUN_MASTER_MAX_GRADE}</span>
-                    {!compact && <span>이동</span>}
+                    <span className="text-[#87D674]">
+                      명장 {zhaoyunGrade}/{ZHAOYUN_MASTER_MAX_GRADE}
+                    </span>
+                    {!compact && <span>승격</span>}
                     <ChevronRight className="w-3 h-3 text-[#D4A853]" />
                   </button>
                 )}
               </div>
 
-              {/* Screenshot 3 Bottom Level & EXP Progress Plate */}
+              {/* Level & EXP Progress Bar */}
               <div
                 className={`rounded border border-[#6E5333] bg-gradient-to-r from-[#241A12] via-[#34261B] to-[#241A12] flex items-center gap-1.5 ${
-                  compact ? 'px-2 py-0.5' : 'px-2.5 py-1.5'
+                  compact ? 'px-1.5 py-0.5' : 'px-2 py-1'
                 }`}
               >
-                <span className={`${compact ? 'text-[10px]' : 'text-[11px] @2xl:text-xs'} font-bold text-[#F3DFB1] whitespace-nowrap shrink-0`}>
+                <span className={`${compact ? 'text-[10px]' : 'text-[11px]'} font-bold text-[#F3DFB1] whitespace-nowrap shrink-0`}>
                   {compact ? 'Lv.' : '무장 레벨 '}
                   <span className="font-mono-num text-[#E5BC66]">{hero.level}</span>
                 </span>
-                <div className="flex-1 h-1.5 @2xl:h-2 rounded-sm bg-[#120D09] border border-[#54402C] overflow-hidden">
+                <div className="flex-1 h-1.5 rounded-sm bg-[#120D09] border border-[#54402C] overflow-hidden">
                   <div
                     className="h-full bg-gradient-to-r from-[#A67832] to-[#E9C162] transition-all duration-200"
                     style={{ width: `${Math.max(4, expPct)}%` }}
@@ -742,9 +923,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowExpInfo((v) => !v)}
-                  className={`${
-                    compact ? 'w-4 h-4' : 'w-5 h-5'
-                  } rounded-full border border-[#8D6E42] bg-[#2B2017] hover:bg-[#3C2D21] flex items-center justify-center text-[#E5BC66] cursor-pointer shrink-0`}
+                  className="w-4 h-4 rounded-full border border-[#8D6E42] bg-[#2B2017] hover:bg-[#3C2D21] flex items-center justify-center text-[#E5BC66] cursor-pointer shrink-0"
                   title={`경험치 ${hero.exp}/${nextExp}`}
                   aria-label="경험치 상세"
                 >
@@ -761,8 +940,8 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
 
           {/* RIGHT COLUMN: Workspace + Pinned Bottom 4-Tab Bar */}
           <div
-            className={`${
-              compact ? 'col-span-8 p-1.5 gap-1' : 'col-span-7 p-2.5 @2xl:p-4 gap-2.5'
+            className={`flex-1 min-w-0 ${
+              compact ? 'p-1.5 gap-1' : 'p-2.5 @2xl:p-3.5 gap-2'
             } flex flex-col justify-between min-h-0 overflow-hidden bg-[#231A13]/65`}
           >
             {/* TAB 1: 능력 (Exact Screenshot 3 Structure) */}
@@ -885,10 +1064,10 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           if (!sk) return null;
                           const isSignature = sid === tpl.signatureSkillId;
                           const isAwakened = isZhaoyun && sid === tpl.awakenedSkillId;
-                          const lockedAwaken = isAwakened && !hero.legendAwakened;
+                          const lockedAwaken = isAwakened && !zyAwakened;
                           const isEquipped =
                             isSignature ||
-                            (isAwakened && hero.legendAwakened) ||
+                            (isAwakened && zyAwakened) ||
                             hero.equippedSkillIds.includes(sid);
 
                           return (
@@ -1459,9 +1638,9 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
 
                 {masterSubView === 'PROMO' && (
                   <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto pr-1">
-                    {/* Zhao Yun Master Header Status + Promotion CTA */}
+                    {/* Zhao Yun Master Header Status + 5-Seal Rank Strip + Promotion CTA */}
                     <div className="p-2.5 rounded border border-[#E2B75B]/75 bg-gradient-to-r from-[#2D2115] via-[#3A2918] to-[#231910] flex flex-wrap items-center justify-between gap-2">
-                      <div className="min-w-0 space-y-0.5">
+                      <div className="min-w-0 space-y-1">
                         <div className="flex items-center gap-1.5 text-xs">
                           <Crown className="w-4 h-4 text-[#F5D689] shrink-0" />
                           <span className="font-bold text-[#F5D689]">
@@ -1469,6 +1648,26 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           </span>
                         </div>
                         <p className="text-[11px] text-[#DFD1BC]">{zhaoyunTierDef.summary}</p>
+                        <div className="flex items-center gap-1 pt-0.5">
+                          {['Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ'].map((rm, idx) => {
+                            const rankNum = idx + 1;
+                            const unlocked = zhaoyunGrade >= rankNum;
+                            return (
+                              <span
+                                key={rm}
+                                className={`px-1.5 py-0.5 rounded border text-[10px] font-black leading-none ${
+                                  unlocked
+                                    ? rankNum === 5
+                                      ? 'bg-gradient-to-r from-[#C93B3B] to-[#D4A853] border-[#FFE099] text-white'
+                                      : 'bg-[#D4A853] border-[#F5D689] text-[#1A120A]'
+                                    : 'bg-[#1D150F] border-[#4B392A] text-[#7D6C58]'
+                                }`}
+                              >
+                                {rm}
+                              </span>
+                            );
+                          })}
+                        </div>
                       </div>
 
                       {nextZhaoyunTier ? (
@@ -1948,7 +2147,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       )}
 
                       {isAwk ? (
-                        hero.legendAwakened ? (
+                        zyAwakened ? (
                           <span className="text-xs font-bold text-[#F5B041]">조운 명장 5등급 해금됨</span>
                         ) : (
                           <button
@@ -2043,8 +2242,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         return (
                           <div
                             key={`${row}-${lane}`}
-                            onClick={() => setPickingSlotCoord(isPicking ? null : { row, lane })}
-                            className={`p-2 rounded border text-xs cursor-pointer transition-colors ${
+                            className={`rounded border text-xs transition-colors flex items-center justify-between gap-1 ${
                               isPicking
                                 ? 'bg-[#36281C] border-[#D4A853]'
                                 : slotHero
@@ -2052,30 +2250,33 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                 : 'bg-[#17110C] border-dashed border-[#443427] hover:border-[#7B5F3F]'
                             }`}
                           >
-                            {slotHero && slotTpl ? (
-                              <div className="flex items-center justify-between gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setPickingSlotCoord(isPicking ? null : { row, lane })}
+                              className="flex-1 min-w-0 p-2 text-left cursor-pointer"
+                            >
+                              {slotHero && slotTpl ? (
                                 <div className="min-w-0">
                                   <div className="font-bold text-[#F3E9D4] truncate">{slotTpl.name}</div>
                                   <div className="text-[10px] text-[#C8A86C] truncate">
                                     {FORMATIONS[slotHero.formationId ?? formationId].name}
                                   </div>
                                 </div>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onRemoveFromFormation(slotHero.id);
-                                  }}
-                                  className="p-0.5 text-[#9C8B76] hover:text-[#E86B5A] cursor-pointer"
-                                  aria-label="제외"
-                                >
-                                  <X className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            ) : (
-                              <div className="text-center text-[11px] text-[#7D6C58] py-1">
-                                {row === 'FRONT' ? '전열' : '후열'} {lane + 1}
-                              </div>
+                              ) : (
+                                <div className="text-center text-[11px] text-[#7D6C58] py-1">
+                                  {row === 'FRONT' ? '전열' : '후열'} {lane + 1}
+                                </div>
+                              )}
+                            </button>
+                            {slotHero && slotTpl && (
+                              <button
+                                type="button"
+                                onClick={() => onRemoveFromFormation(slotHero.id)}
+                                className="p-1.5 mr-1 text-[#9C8B76] hover:text-[#E86B5A] cursor-pointer shrink-0"
+                                aria-label={`${slotTpl.name} 제외`}
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
                             )}
                           </div>
                         );

@@ -1663,7 +1663,9 @@ export default function App() {
     return isPhoneViewport ? rawName.replace(/\s*\(.*?\)/, '') : rawName;
   })();
 
-  const isFixedViewportContent = Boolean(activeBattle || (save.started && activeTab === 'ROSTER'));
+  const isFixedViewportContent = Boolean(
+    activeBattle || (save.started && (activeTab === 'ROSTER' || activeTab === 'EXPEDITION'))
+  );
 
   return (
     <div
@@ -1850,7 +1852,7 @@ export default function App() {
           className={
             activeBattle
               ? `flex-1 min-h-0 w-full flex flex-col ${isPhoneViewport ? 'px-1.5 py-1' : 'px-2 py-1.5'}`
-              : save.started && activeTab === 'ROSTER'
+              : save.started && (activeTab === 'ROSTER' || activeTab === 'EXPEDITION')
               ? `flex-1 min-h-0 w-full max-w-[1360px] mx-auto flex flex-col ${
                   isPhoneViewport ? 'px-1.5 py-1' : 'px-4 @3xl:px-6 py-3 @3xl:py-4'
                 }`
