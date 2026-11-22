@@ -1388,6 +1388,23 @@ export const SKILLS: Record<string, SkillDef> = {
     scalingDetail: '광역 물리 = 물리 공격력(ATK) × 배율(1.52배) + 2턴 궤주 부여',
     learnableFamilies: ['CAVALRY', 'GUARDIAN', 'SPEAR'],
   },
+  tac_assist: {
+    id: 'tac_assist',
+    name: '도움',
+    baseGrade: 'A',
+    gradeLabel: '영웅등급',
+    isPassive: true,
+    type: 'PHYSICAL',
+    element: 'METAL',
+    spCost: 0,
+    cooldown: 0,
+    range: 3,
+    aoeRadius: 0,
+    powerRatio: 0.72,
+    description: '영웅등급 지원 스킬! 아군의 공격에 반응하여 턴당 1회 화살 지원 공격으로 아군을 돕습니다. (치명타가 발생하지 않는 일반 공격 적용)',
+    scalingDetail: '지원 패시브 · 아군 공격 시 1회 화살 공격 도움 (일반 공격 판정 · 치명타 미적용)',
+    learnableFamilies: 'ALL',
+  },
 
   // === 호감도 최대 달성 [명장 각성] 전용 궁극기 (13종) ===
   awk_peach_sanctuary: {
@@ -2143,6 +2160,18 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     price: 460,
     specialEffect: '화(火) 친화 · 치명타 +10% · 원거리 급소 관통',
     description: '탄력이 뛰어나 먼 거리에서도 갑옷 틈을 정확히 꿰뚫는 명궁입니다. 치명타 상승폭이 뛰어납니다.',
+  },
+  wpn_yeonju: {
+    id: 'wpn_yeonju',
+    name: '연주',
+    slot: 'WEAPON',
+    rarity: 'EPIC',
+    imageUrl: SUPPLY_ART.bow,
+    elementAffinity: 'FIRE',
+    baseStats: { str: 6, agi: 8, atk: 28, crit: 8 },
+    price: 860,
+    specialEffect: '무력 비례 연속 화살 사격 · 기본 3발 (무력 60/70/80/90/100 구간마다 +1발)',
+    description: '착용자의 무력에 따라 연속 사격 화살 수가 늘어나는 특제 연노궁입니다. 무력 60 이전 3연사, 이후 10 단위마다 최대 8연사까지 발사합니다.',
   },
   wpn_crescent_dagger: {
     id: 'wpn_crescent_dagger',
@@ -3966,6 +3995,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
   const baseLv = Math.max(1, Math.round(avgPartyLevel));
 
   const configs: {
+    category: 'STANDARD' | 'HERO_PATH' | 'PEOPLES_REBELLION';
     type: MissionType;
     diff: 1 | 2 | 3 | 4;
     title: string;
@@ -3976,47 +4006,145 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
     enemyCount: number;
     preferAncient?: boolean;
   }[] = [
+    // 1. 일반 전장 (STANDARD)
     {
+      category: 'STANDARD',
       type: 'SKIRMISH',
       diff: 1,
       title: '난세 군벌 선봉 토벌',
       weather: ['CLEAR', 'WIND', 'FOG'][seed % 3] as WeatherType,
       terrainFocus: 'FOREST',
-      desc: '황건군 및 군벌 선봉 부대와 교전하여 실전 감각과 기초 자재를 확보합니다.',
+      desc: '군벌 선봉 부대와 교전하여 실전 감각과 기초 자재를 확보합니다.',
       lvOffset: 0,
       enemyCount: 4,
     },
     {
+      category: 'STANDARD',
       type: 'CONVOY',
       diff: 2,
       title: '삼국 정예 보급대 기습',
       weather: ['RAIN', 'WIND', 'CLEAR'][(seed + 1) % 3] as WeatherType,
       terrainFocus: 'RIVER',
-      desc: '제련석과 병서·장비를 실은 군벌 호송 부대를 여울목에서 차단하여 전리품을 노립니다.',
+      desc: '제련석과 병서·장비를 실은 군벌 호송 부대를 여울목에서 차단합니다.',
       lvOffset: 1,
       enemyCount: 5,
     },
     {
+      category: 'STANDARD',
       type: 'DUEL',
       diff: 3,
-      title: '역사 명장 시련전',
+      title: '중원 정예군 정면 격돌',
       weather: ['CLEAR', 'FOG', 'WIND'][(seed + 2) % 3] as WeatherType,
       terrainFocus: 'PLAIN',
-      desc: '조인·태사자·방덕 등 삼국 명장 또는 고대 전설 영웅(한신·곽거병·백기 등)이 이끄는 정예 부대와 격돌합니다.',
+      desc: '정예 적장이 지휘하는 혼성 군단과 평원에서 승부를 가릅니다.',
       lvOffset: 2,
       enemyCount: 6,
-      preferAncient: seed % 2 === 0,
     },
     {
+      category: 'STANDARD',
       type: 'SIEGE',
       diff: 4,
-      title: '패왕 성루 · 전설 명장 공략',
+      title: '패왕 성루 공성전',
       weather: ['WIND', 'RAIN', 'FOG'][seed % 3] as WeatherType,
       terrainFocus: 'FORTRESS',
-      desc: '초패왕 항우·손무·장각 등 전설적 적장이 지휘하는 철옹성을 공략해 전설급 장비와 높은 위명을 쟁취합니다.',
+      desc: '전설 적장이 지휘하는 철옹성을 공략해 최고급 전리품을 쟁취합니다.',
       lvOffset: 3,
       enemyCount: 7,
       preferAncient: true,
+    },
+
+    // 2. 영웅의 길 (HERO_PATH)
+    {
+      category: 'HERO_PATH',
+      type: 'DUEL',
+      diff: 1,
+      title: '영웅의 길 · 초입의 검',
+      weather: ['CLEAR', 'WIND', 'FOG'][(seed + 1) % 3] as WeatherType,
+      terrainFocus: 'PLAIN',
+      desc: '명장의 자질을 시험하는 첫 시련전입니다. 경험치와 위명 보상이 높습니다.',
+      lvOffset: 0,
+      enemyCount: 4,
+    },
+    {
+      category: 'HERO_PATH',
+      type: 'DUEL',
+      diff: 2,
+      title: '영웅의 길 · 명장 연무전',
+      weather: ['WIND', 'CLEAR', 'RAIN'][(seed + 2) % 3] as WeatherType,
+      terrainFocus: 'MOUNTAIN',
+      desc: '삼국 정예 무장들의 협공을 뚫고 명장의 공훈을 세우는 시련입니다.',
+      lvOffset: 1,
+      enemyCount: 5,
+    },
+    {
+      category: 'HERO_PATH',
+      type: 'DUEL',
+      diff: 3,
+      title: '영웅의 길 · 칠진칠출 시련',
+      weather: ['FOG', 'CLEAR', 'WIND'][seed % 3] as WeatherType,
+      terrainFocus: 'PLAIN',
+      desc: '고대 전설 영웅과 강적들이 포진한 정예 전장으로, 공훈 인장과 경험치가 대폭 증가합니다.',
+      lvOffset: 3,
+      enemyCount: 6,
+      preferAncient: true,
+    },
+    {
+      category: 'HERO_PATH',
+      type: 'SIEGE',
+      diff: 4,
+      title: '영웅의 길 · 패왕 무쌍전',
+      weather: ['WIND', 'FOG', 'RAIN'][(seed + 1) % 3] as WeatherType,
+      terrainFocus: 'FORTRESS',
+      desc: '초패왕 항우·백기·한신 등 최강 적장이 버티는 극한의 영웅 시련전입니다.',
+      lvOffset: 4,
+      enemyCount: 7,
+      preferAncient: true,
+    },
+
+    // 3. 백성들의 난 (PEOPLES_REBELLION)
+    {
+      category: 'PEOPLES_REBELLION',
+      type: 'SKIRMISH',
+      diff: 1,
+      title: '백성들의 난 · 황건 잔당 진압',
+      weather: ['CLEAR', 'FOG', 'RAIN'][(seed + 2) % 3] as WeatherType,
+      terrainFocus: 'FOREST',
+      desc: '마을을 위협하는 봉기군 선봉을 막아내고 성채 자재와 은화를 회수합니다.',
+      lvOffset: 0,
+      enemyCount: 4,
+    },
+    {
+      category: 'PEOPLES_REBELLION',
+      type: 'CONVOY',
+      diff: 2,
+      title: '백성들의 난 · 유민 약탈대 차단',
+      weather: ['RAIN', 'CLEAR', 'WIND'][seed % 3] as WeatherType,
+      terrainFocus: 'RIVER',
+      desc: '민가의 식량과 철광을 노리는 난적 약탈 부대를 여울목에서 저지합니다.',
+      lvOffset: 1,
+      enemyCount: 5,
+    },
+    {
+      category: 'PEOPLES_REBELLION',
+      type: 'SKIRMISH',
+      diff: 3,
+      title: '백성들의 난 · 태평도 봉기 본진',
+      weather: ['WIND', 'RAIN', 'FOG'][(seed + 1) % 3] as WeatherType,
+      terrainFocus: 'MOUNTAIN',
+      desc: '산악 요새에 웅거한 대규모 봉기군 본진을 토벌해 군수 물자를 확보합니다.',
+      lvOffset: 2,
+      enemyCount: 6,
+    },
+    {
+      category: 'PEOPLES_REBELLION',
+      type: 'SIEGE',
+      diff: 4,
+      title: '백성들의 난 · 천공장군 성채 수복',
+      weather: ['FOG', 'WIND', 'RAIN'][(seed + 2) % 3] as WeatherType,
+      terrainFocus: 'FORTRESS',
+      desc: '대현량사 장각과 정예 황건·군벌 연합군이 점거한 거점을 탈환합니다.',
+      lvOffset: 3,
+      enemyCount: 7,
     },
   ];
 
@@ -4125,10 +4253,16 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
     const lootTier: Rarity =
       cfg.diff === 4 ? 'LEGENDARY' : cfg.diff === 3 ? 'EPIC' : cfg.diff === 2 ? 'RARE' : 'COMMON';
 
+    const goldMult = cfg.category === 'PEOPLES_REBELLION' ? 1.2 : 1.0;
+    const expMult = cfg.category === 'HERO_PATH' ? 1.35 : 1.0;
+    const fameMult = cfg.category === 'HERO_PATH' ? 1.3 : 1.0;
+    const matMult = cfg.category === 'PEOPLES_REBELLION' ? 1.35 : 1.0;
+
     return {
-      id: `mission_${seed}_${idx}`,
+      id: `mission_${cfg.category}_${seed}_${idx}`,
       title: cfg.title,
       region,
+      category: cfg.category,
       type: cfg.type,
       difficulty: cfg.diff,
       recommendedLevel: targetLv,
@@ -4137,13 +4271,13 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       enemyFormationId,
       description: cfg.desc,
       rewardsPreview: {
-        gold: 200 + cfg.diff * 150 + targetLv * 25,
-        fame: 25 + cfg.diff * 22,
+        gold: Math.round((200 + cfg.diff * 150 + targetLv * 25) * goldMult),
+        fame: Math.round((25 + cfg.diff * 22) * fameMult),
         stones: cfg.diff + (cfg.type === 'CONVOY' ? 3 : 0),
-        wood: 22 + cfg.diff * 16 + (cfg.terrainFocus === 'FOREST' ? 14 : 0),
-        iron: 18 + cfg.diff * 14 + (cfg.type === 'CONVOY' ? 14 : 0),
-        stoneMat: 18 + cfg.diff * 14 + (cfg.type === 'SIEGE' ? 18 : 0),
-        exp: 80 + cfg.diff * 45 + targetLv * 15,
+        wood: Math.round((22 + cfg.diff * 16 + (cfg.terrainFocus === 'FOREST' ? 14 : 0)) * matMult),
+        iron: Math.round((18 + cfg.diff * 14 + (cfg.type === 'CONVOY' ? 14 : 0)) * matMult),
+        stoneMat: Math.round((18 + cfg.diff * 14 + (cfg.type === 'SIEGE' ? 18 : 0)) * matMult),
+        exp: Math.round((80 + cfg.diff * 45 + targetLv * 15) * expMult),
         lootTier,
       },
       enemies,

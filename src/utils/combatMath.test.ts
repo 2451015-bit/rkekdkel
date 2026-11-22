@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ENEMY_TEMPLATES, FORMATIONS, HERO_PRIMARY_RIVAL, HERO_TEMPLATES, makePairKey } from '../data/gameData';
+import {
+  ENEMY_TEMPLATES,
+  FORMATIONS,
+  HERO_PRIMARY_RIVAL,
+  HERO_TEMPLATES,
+  ITEM_TEMPLATES,
+  SKILLS,
+  generateSandboxMissions,
+  makePairKey,
+} from '../data/gameData';
 import {
   BattleUnit,
   BondState,
@@ -9,11 +18,16 @@ import {
   HeroInstance,
 } from '../types/game';
 import {
+  ZHAOYUN_MASTER_MAX_GRADE,
+  ZHAOYUN_MASTER_TIERS,
   calculateHeroCoreAndDerived,
   getFormationMatchup,
   getFormationRowBonus,
   getHeroRivalSynergies,
+  getNextZhaoyunMasterTier,
   getSquadSynergySummary,
+  getYeonjuArrowCount,
+  getZhaoyunMasterTierDef,
   previewAttackDamage,
 } from './combatMath';
 
@@ -320,3 +334,77 @@ test('getSquadSynergySummary activates synergies for Ma Chao, Wu Sovereignty, We
   const threeLords = getSquadSynergySummary(['liubei', 'caocao', 'sunquan']).map((s) => s.id);
   assert.ok(threeLords.includes('syn_three_lords'));
 });
+
+test('getYeonjuArrowCount scales arrows from 3 (<60 STR) up to 8 (100+ STR) at 10-STR thresholds', () => {
+  assert.equal(getYeonjuArrowCount(15), 3);
+  assert.equal(getYeonjuArrowCount(50), 3);
+  assert.equal(getYeonjuArrowCount(59), 3);
+  assert.equal(getYeonjuArrowCount(60), 4);
+  assert.equal(getYeonjuArrowCount(69), 4);
+  assert.equal(getYeonjuArrowCount(70), 5);
+  assert.equal(getYeonjuArrowCount(79), 5);
+  assert.equal(getYeonjuArrowCount(80), 6);
+  assert.equal(getYeonjuArrowCount(89), 6);
+  assert.equal(getYeonjuArrowCount(90), 7);
+  assert.equal(getYeonjuArrowCount(99), 7);
+  assert.equal(getYeonjuArrowCount(100), 8);
+  assert.equal(getYeonjuArrowCount(145), 8);
+});
+
+test('wpn_yeonju and tac_assist data definitions match specifications without leaking hidden synergy copy', () => {
+  const yeonju = ITEM_TEMPLATES.wpn_yeonju;
+  assert.ok(yeonju, 'wpn_yeonju must exist in ITEM_TEMPLATES');
+  assert.equal(yeonju.slot, 'WEAPON');
+  const combinedText = `${yeonju.name} ${yeonju.description} ${yeonju.specialEffect ?? ''}`;
+  assert.equal(combinedText.includes('손상향'), false, 'wpn_yeonju copy must NOT reveal Sun Shangxiang synergy');
+  assert.equal(combinedText.includes('치명타'), false, 'wpn_yeonju copy must NOT reveal guaranteed crit');
+  assert.equal(combinedText.includes('3회'), false, 'wpn_yeonju copy must NOT reveal 3-assist cap');
+
+  const assist = SKILLS.tac_assist;
+  assert.ok(assist, 'tac_assist must exist in SKILLS');
+  assert.equal(assist.name, '도움');
+  assert.equal(assist.gradeLabel, '영웅등급');
+  assert.equal(assist.isPassive, true);
+});
+
+test('generateSandboxMissions outputs 12 missions across 3 separated battlefield categories', () => {
+  const missions = generateSandboxMissions(3, 1);
+  assert.equal(missions.length, 12);
+
+  for (const cat of ['STANDARD', 'HERO_PATH', 'PEOPLES_REBELLION'] as const) {
+    const byCat = missions.filter((m) => m.category === cat);
+    assert.equal(byCat.length, 4, `${cat} must contain 4 difficulty tiers`);
+    assert.deepEqual(
+      byCat.map((m) => m.difficulty),
+      [1, 2, 3, 4]
+    );
+  }
+});
+
+test('Zhao Yun exclusive 명장등급 system scales only zhaoyun and ignores generic legendAwakened for all others', () => {
+  assert.equal(ZHAOYUN_MASTER_MAX_GRADE, 5);
+  assert.equal(ZHAOYUN_MASTER_TIERS.length, 6);
+  assert.equal(getZhaoyunMasterTierDef(0).grade, 0);
+  assert.equal(getNextZhaoyunMasterTier(0)?.grade, 1);
+  assert.equal(getNextZhaoyunMasterTier(5), null);
+
+  const zhaoyunBase = makeHeroFixture('zhaoyun', 0);
+  const zhaoyunMaster = { ...makeHeroFixture('zhaoyun', 0), zhaoyunMasterGrade: 5 };
+  const baseCalc = calculateHeroCoreAndDerived(zhaoyunBase, [], DEFAULT_BUILDINGS);
+  const masterCalc = calculateHeroCoreAndDerived(zhaoyunMaster, [], DEFAULT_BUILDINGS);
+
+  assert.ok(masterCalc.core.str > baseCalc.core.str);
+  assert.ok(masterCalc.derived.atk > baseCalc.derived.atk);
+  assert.ok(masterCalc.derived.maxHp > baseCalc.derived.maxHp);
+  assert.ok(masterCalc.derived.critCap > baseCalc.derived.critCap);
+  assert.ok(masterCalc.derived.moveRange > baseCalc.derived.moveRange);
+
+  // Non-Zhao Yun generals must NOT receive any generic legendAwakened stat boosts
+  const zhouyuNormal = makeHeroFixture('zhouyu', 0);
+  const zhouyuFlagged = { ...makeHeroFixture('zhouyu', 0), legendAwakened: true };
+  const zyNormalCalc = calculateHeroCoreAndDerived(zhouyuNormal, [], DEFAULT_BUILDINGS);
+  const zyFlaggedCalc = calculateHeroCoreAndDerived(zhouyuFlagged, [], DEFAULT_BUILDINGS);
+  assert.deepEqual(zyFlaggedCalc.core, zyNormalCalc.core);
+  assert.deepEqual(zyFlaggedCalc.derived, zyNormalCalc.derived);
+});
+

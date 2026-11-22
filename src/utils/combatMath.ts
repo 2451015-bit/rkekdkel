@@ -44,6 +44,146 @@ export const MAX_BOOK_LEVEL = 5;
 export const AFFECTION_MAX = 100;
 export const BASE_CRIT_CAP = 40;
 export const STARTING_PROMOTION_TIER: HeroPromotionTier = 0; // 무조건 C등급부터 시작
+export const ZHAOYUN_MASTER_MAX_GRADE = 5;
+
+export interface ZhaoyunMasterTierDef {
+  grade: number;
+  title: string;
+  requiredLevel: number;
+  goldCost: number;
+  sealCost: number;
+  coreBonus: number;
+  atkPct: number;
+  defPct: number;
+  hpPct: number;
+  critBonus: number;
+  critCapBonus: number;
+  spPerTurn: number;
+  moveBonus: number;
+  defPiercePct: number;
+  summary: string;
+}
+
+export const ZHAOYUN_MASTER_TIERS: ZhaoyunMasterTierDef[] = [
+  {
+    grade: 0,
+    title: '미달성',
+    requiredLevel: 1,
+    goldCost: 0,
+    sealCost: 0,
+    coreBonus: 0,
+    atkPct: 0,
+    defPct: 0,
+    hpPct: 0,
+    critBonus: 0,
+    critCapBonus: 0,
+    spPerTurn: 0,
+    moveBonus: 0,
+    defPiercePct: 0,
+    summary: '조운 전용 명장 체계를 개방하기 전 단계입니다.',
+  },
+  {
+    grade: 1,
+    title: '명장 Ⅰ · 상산 백마',
+    requiredLevel: 1,
+    goldCost: 300,
+    sealCost: 2,
+    coreBonus: 2,
+    atkPct: 6,
+    defPct: 4,
+    hpPct: 0,
+    critBonus: 3,
+    critCapBonus: 0,
+    spPerTurn: 0,
+    moveBonus: 0,
+    defPiercePct: 0,
+    summary: '전 능력치 +2 · 공격 +6% · 방어 +4% · 치명 +3%',
+  },
+  {
+    grade: 2,
+    title: '명장 Ⅱ · 장판파 호위',
+    requiredLevel: 3,
+    goldCost: 480,
+    sealCost: 3,
+    coreBonus: 4,
+    atkPct: 12,
+    defPct: 8,
+    hpPct: 4,
+    critBonus: 5,
+    critCapBonus: 0,
+    spPerTurn: 4,
+    moveBonus: 0,
+    defPiercePct: 0,
+    summary: '전 능력치 +4 · 공 +12% · 방 +8% · 병력 +4% · 치명 +5% · 기력 +4/턴',
+  },
+  {
+    grade: 3,
+    title: '명장 Ⅲ · 단기구주',
+    requiredLevel: 6,
+    goldCost: 700,
+    sealCost: 5,
+    coreBonus: 7,
+    atkPct: 18,
+    defPct: 12,
+    hpPct: 10,
+    critBonus: 8,
+    critCapBonus: 10,
+    spPerTurn: 6,
+    moveBonus: 0,
+    defPiercePct: 0,
+    summary: '전 능력치 +7 · 공 +18% · 방 +12% · 병력 +10% · 치명 +8%(상한+10%) · 기력 +6/턴',
+  },
+  {
+    grade: 4,
+    title: '명장 Ⅳ · 오호상장군',
+    requiredLevel: 9,
+    goldCost: 980,
+    sealCost: 7,
+    coreBonus: 10,
+    atkPct: 26,
+    defPct: 18,
+    hpPct: 16,
+    critBonus: 12,
+    critCapBonus: 15,
+    spPerTurn: 8,
+    moveBonus: 1,
+    defPiercePct: 15,
+    summary: '전 능력치 +10 · 공 +26% · 방 +18% · 병력 +16% · 기동 +1 · 방어관통 15% · 치명상한 +15%',
+  },
+  {
+    grade: 5,
+    title: '명장 Ⅴ · 천하무쌍 백룡',
+    requiredLevel: 12,
+    goldCost: 1350,
+    sealCost: 10,
+    coreBonus: 15,
+    atkPct: 36,
+    defPct: 24,
+    hpPct: 24,
+    critBonus: 16,
+    critCapBonus: 20,
+    spPerTurn: 10,
+    moveBonus: 1,
+    defPiercePct: 25,
+    summary: '전 능력치 +15 · 공 +36% · 방 +24% · 병력 +24% · 기동 +1 · 방어관통 25% · [상산 칠성신창] 해금',
+  },
+];
+
+export function getZhaoyunMasterTierDef(grade = 0): ZhaoyunMasterTierDef {
+  const idx = Math.max(0, Math.min(ZHAOYUN_MASTER_MAX_GRADE, Math.floor(grade)));
+  return ZHAOYUN_MASTER_TIERS[idx];
+}
+
+export function getNextZhaoyunMasterTier(currentGrade = 0): ZhaoyunMasterTierDef | null {
+  const next = Math.floor(currentGrade) + 1;
+  if (next > ZHAOYUN_MASTER_MAX_GRADE) return null;
+  return ZHAOYUN_MASTER_TIERS[next];
+}
+
+export function getYeonjuArrowCount(str: number): number {
+  if (str < 60) return 3;
+  return Math.min(8, 3 + Math.floor((str - 50) / 10));
+}
 
 export const SKILL_GRADES: SkillGrade[] = ['C', 'B', 'A', 'S', 'SS'];
 
@@ -1019,13 +1159,15 @@ export function resolveHeroCritProfile(params: {
   rawCritRate: number;
   formationId?: FormationId;
   hpRatio?: number;
+  zhaoyunMasterGrade?: number;
 }): {
   critRate: number;
   rawCritRate: number;
   critCap: number;
   critRuleName: string;
 } {
-  const { heroId, troopClass, variantLevel, promotionTier, traits, rawCritRate, formationId, hpRatio } = params;
+  const { heroId, troopClass, variantLevel, promotionTier, traits, rawCritRate, formationId, hpRatio, zhaoyunMasterGrade } =
+    params;
   const cls = TROOP_CLASSES[troopClass];
 
   // 1. 여포 + 극살극(변종 8레벨 이상) + 언월진 사용 시: 치명타 발생 확률 80% 고정!
@@ -1061,6 +1203,15 @@ export function resolveHeroCritProfile(params: {
   if (troopClass === 'geuksalgeuk' && variantLevel >= 8) {
     critCap = 65;
     critRuleName = '극살의 예기 (상한 65%)';
+  }
+
+  // 5. 조운 전용 명장등급 치명타 상한 확장
+  if (heroId === 'zhaoyun' && zhaoyunMasterGrade && zhaoyunMasterGrade > 0) {
+    const zyTier = getZhaoyunMasterTierDef(zhaoyunMasterGrade);
+    if (zyTier.critCapBonus > 0) {
+      critCap = Math.max(critCap, BASE_CRIT_CAP + zyTier.critCapBonus);
+      critRuleName = `${zyTier.title} (상한 ${critCap}%)`;
+    }
   }
 
   return {
@@ -1108,7 +1259,10 @@ export function calculateHeroCoreAndDerived(
   const variantLv = getHeroTroopVariantLevel(hero, inventory, activeTroopClass);
   const variantBonus = getVariantLevelBonuses(variantLv);
   const elemBonusPct = getElementMasteryBonusPct(hero.elementLevel ?? 1);
-  const awakenedMult = hero.legendAwakened ? 1.15 : 1.0;
+  const zhaoyunGrade =
+    hero.id === 'zhaoyun' ? (hero.zhaoyunMasterGrade ?? (hero.legendAwakened ? 5 : 0)) : 0;
+  const zhaoyunTier = hero.id === 'zhaoyun' ? getZhaoyunMasterTierDef(zhaoyunGrade) : undefined;
+  const zyCoreBonus = zhaoyunTier?.coreBonus ?? 0;
 
   const spTroopTotals = hero.equippedSpecialTroopId
     ? getHeroSpecialTroopTotals(
@@ -1121,36 +1275,36 @@ export function calculateHeroCoreAndDerived(
 
   const core: CoreStats = {
     str: Math.round(
-      ((tpl.baseStats.str + (hero.level - 1) * tpl.growthPerLevel.str) * promoMult +
+      (tpl.baseStats.str + (hero.level - 1) * tpl.growthPerLevel.str) * promoMult +
         hero.allocatedStats.str +
         (cls.statBonuses.str ?? 0) +
         castleBuffs.str +
-        rivalSynergy.coreBonus) *
-        awakenedMult
+        rivalSynergy.coreBonus +
+        zyCoreBonus
     ),
     int: Math.round(
-      ((tpl.baseStats.int + (hero.level - 1) * tpl.growthPerLevel.int) * promoMult +
+      (tpl.baseStats.int + (hero.level - 1) * tpl.growthPerLevel.int) * promoMult +
         hero.allocatedStats.int +
         (cls.statBonuses.int ?? 0) +
         castleBuffs.int +
-        rivalSynergy.coreBonus) *
-        awakenedMult
+        rivalSynergy.coreBonus +
+        zyCoreBonus
     ),
     ldr: Math.round(
-      ((tpl.baseStats.ldr + (hero.level - 1) * tpl.growthPerLevel.ldr) * promoMult +
+      (tpl.baseStats.ldr + (hero.level - 1) * tpl.growthPerLevel.ldr) * promoMult +
         hero.allocatedStats.ldr +
         (cls.statBonuses.ldr ?? 0) +
         castleBuffs.ldr +
-        rivalSynergy.coreBonus) *
-        awakenedMult
+        rivalSynergy.coreBonus +
+        zyCoreBonus
     ),
     agi: Math.round(
-      ((tpl.baseStats.agi + (hero.level - 1) * tpl.growthPerLevel.agi) * promoMult +
+      (tpl.baseStats.agi + (hero.level - 1) * tpl.growthPerLevel.agi) * promoMult +
         hero.allocatedStats.agi +
         (cls.statBonuses.agi ?? 0) +
         castleBuffs.agi +
-        rivalSynergy.coreBonus) *
-        awakenedMult
+        rivalSynergy.coreBonus +
+        zyCoreBonus
     ),
   };
 
@@ -1165,8 +1319,8 @@ export function calculateHeroCoreAndDerived(
     spTroopTotals.critBonus +
     bookTotals.critBonus +
     rivalSynergy.critBonus +
-    (hero.legendAwakened ? 4 : 0);
-  let bonusMove = 0;
+    (zhaoyunTier?.critBonus ?? 0);
+  let bonusMove = zhaoyunTier?.moveBonus ?? 0;
 
   // Apply aptitude bonus (+2 core class synergy if S)
   const apt = tpl.aptitude[cls.family];
@@ -1207,6 +1361,7 @@ export function calculateHeroCoreAndDerived(
         spTroopTotals.atkPct +
         bookTotals.atkPct +
         rivalSynergy.atkPct +
+        (zhaoyunTier?.atkPct ?? 0) +
         (colBonuses?.atkPct ?? 0) +
         (options?.squadAtkPct ?? 0)) /
         100) *
@@ -1220,6 +1375,7 @@ export function calculateHeroCoreAndDerived(
         spTroopTotals.magPct +
         bookTotals.magPct +
         rivalSynergy.magPct +
+        (zhaoyunTier?.atkPct ?? 0) * 0.5 +
         (colBonuses?.magPct ?? 0) +
         (options?.squadMagPct ?? 0)) /
         100) *
@@ -1233,13 +1389,14 @@ export function calculateHeroCoreAndDerived(
         spTroopTotals.defPct +
         bookTotals.defPct +
         rivalSynergy.defPct +
+        (zhaoyunTier?.defPct ?? 0) +
         (colBonuses?.defPct ?? 0) +
         (options?.squadDefPct ?? 0)) /
         100) *
     (fBonus?.defMult ?? 1);
   const hpMult =
     (fBonus?.hpMult ?? 1) *
-    (1 + ((colBonuses?.hpPct ?? 0) + bookTotals.hpPct + (options?.squadHpPct ?? 0)) / 100) *
+    (1 + ((colBonuses?.hpPct ?? 0) + bookTotals.hpPct + (zhaoyunTier?.hpPct ?? 0) + (options?.squadHpPct ?? 0)) / 100) *
     (1 + (variantLv - 1) * 0.02);
 
   const rawCrit =
@@ -1259,11 +1416,12 @@ export function calculateHeroCoreAndDerived(
     traits: hero.activeTraits,
     rawCritRate: rawCrit,
     formationId: options?.formationId,
+    zhaoyunMasterGrade: hero.id === 'zhaoyun' ? zhaoyunGrade : undefined,
   });
 
   const derived: DerivedStats = {
     maxHp: Math.round((150 + core.ldr * 11 + hero.level * 18 + bonusHp) * hpMult),
-    maxSp: 80 + Math.round(core.int * 1.4) + castleBuffs.spFlat + (hero.legendAwakened ? 15 : 0),
+    maxSp: 80 + Math.round(core.int * 1.4) + castleBuffs.spFlat + (zhaoyunGrade >= 3 ? 15 : 0),
     atk: Math.round((core.str * 3.1 + bonusAtk) * atkMult),
     mag: Math.round((core.int * 3.2 + bonusMag) * magMult),
     def: Math.round((core.ldr * 1.85 + core.str * 0.35 + bonusDef) * defMult),
@@ -1451,6 +1609,10 @@ export function getUnitLiveCritProfile(unit: BattleUnit, formationId?: Formation
     rawCritRate: raw,
     formationId: unit.team === 'ALLY' ? formationId : undefined,
     hpRatio: unit.hp / Math.max(1, unit.stats.maxHp),
+    zhaoyunMasterGrade:
+      unit.team === 'ALLY' && unit.heroId === 'zhaoyun'
+        ? (unit.zhaoyunMasterGrade ?? (unit.legendAwakened ? 5 : 0))
+        : undefined,
   });
 
   // Strategist non-crit unless 음양 귀모사 or 월아 필살참
@@ -1642,12 +1804,18 @@ export function previewAttackDamage(params: {
   if (defender.statuses.some((s) => s.type === 'ROUT')) defReduction *= 0.6; // 궤주: 방어력 -40%
   if (defender.isGuarding) defReduction *= 1.35;
 
-  // 연환 신노수 / 서량 철기 / 진법 상성 방어 관통
+  // 연환 신노수 / 서량 철기 / 조운 명장등급 / 진법 상성 방어 관통
   if (attacker.troopClass === 'shin_guno') {
     defReduction *= 0.78;
   }
   if (attacker.specialTroopId === 'sp_xiliang_iron') {
     defReduction *= 0.85;
+  }
+  if (attacker.team === 'ALLY' && attacker.heroId === 'zhaoyun') {
+    const zyTier = getZhaoyunMasterTierDef(attacker.zhaoyunMasterGrade ?? (attacker.legendAwakened ? 5 : 0));
+    if (zyTier.defPiercePct > 0) {
+      defReduction *= 1 - zyTier.defPiercePct / 100;
+    }
   }
   defReduction *= formMatchup.pierceFactor;
 

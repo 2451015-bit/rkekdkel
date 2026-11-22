@@ -75,6 +75,8 @@ import {
   getSupportingArchers,
   getTroopMultiplier,
   getUnitLiveCritProfile,
+  getYeonjuArrowCount,
+  getZhaoyunMasterTierDef,
   manhattanDist,
   previewAttackDamage,
 } from '../utils/combatMath';
@@ -122,6 +124,18 @@ interface UndoMoveSnapshot {
   x: number;
   y: number;
   movedDistThisTurn: number;
+}
+
+type ActingAnimKind = 'LUNGE_R' | 'LUNGE_L' | 'CAST';
+type HitAnimKind = 'HIT' | 'CRIT';
+type CellVfxKind = 'BURST' | 'ARROW' | 'HEAL';
+
+interface CellVfx {
+  id: string;
+  x: number;
+  y: number;
+  kind: CellVfxKind;
+  color: string;
 }
 
 const TERRAIN_ICONS: Record<TerrainType, React.ReactNode> = {
@@ -224,7 +238,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const unitFormId: FormationId = hero.formationId ?? formationId;
         const unitDocLv = getDocLv(unitFormId);
 
-        const { derived } = calculateHeroCoreAndDerived(hero, inventory, buildings, {
+        const { core, derived } = calculateHeroCoreAndDerived(hero, inventory, buildings, {
           formationId: unitFormId,
           formationLevel: unitDocLv,
           row: slot.row,
@@ -255,9 +269,18 @@ export const BattleView: React.FC<BattleViewProps> = ({
           })
           .filter((v): v is string => Boolean(v));
 
-        const awakenedSkillId = hero.legendAwakened ? tpl.awakenedSkillId : undefined;
+        const weaponInstId = hero.equippedItems?.WEAPON;
+        const weaponInv = weaponInstId ? inventory.find((i) => i.instanceId === weaponInstId) : undefined;
+        const equippedWeaponTemplateId = weaponInv?.templateId;
+
+        const isZhaoyun = slot.heroId === 'zhaoyun';
+        const zhaoyunGrade = isZhaoyun
+          ? (hero.zhaoyunMasterGrade ?? (hero.legendAwakened ? 5 : 0))
+          : undefined;
+        const isZyAwakened = isZhaoyun && Boolean(hero.legendAwakened);
+        const awakenedSkillId = isZyAwakened ? tpl.awakenedSkillId : undefined;
         const heroSkillLevels = { ...hero.skillLevels };
-        if (hero.legendAwakened && awakenedSkillId) {
+        if (isZyAwakened && awakenedSkillId) {
           heroSkillLevels[awakenedSkillId] = 5;
         }
 
@@ -272,7 +295,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
           formationId: hero.formationId ?? formationId,
           level: hero.level,
           promotionTier: hero.promotionTier ?? 0,
-          legendAwakened: Boolean(hero.legendAwakened),
+          zhaoyunMasterGrade: zhaoyunGrade,
+          legendAwakened: isZyAwakened,
           classVariantLevel: variantLv,
           specialTroopId: hero.equippedSpecialTroopId,
           specialTroopLevel: hero.equippedSpecialTroopId
@@ -282,6 +306,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
           bookLevels: hero.bookLevels ?? {},
           hasLubuCollectionAoe: slot.heroId === 'lubu' && colEval.hasLubuMasterAoe,
           equippedItemNames,
+          equippedWeaponTemplateId,
+          str: core.str,
           troopClass: activeTroopClass,
           element: tpl.element,
           traits: [...hero.activeTraits],
@@ -375,6 +401,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const [battleCry, setBattleCry] = useState<string | null>(null);
   const [floatingPopups, setFloatingPopups] = useState<FloatingPopup[]>([]);
   const [flashingUids, setFlashingUids] = useState<Record<string, boolean>>({});
+  const [actingAnims, setActingAnims] = useState<Record<string, ActingAnimKind>>({});
+  const [hitAnims, setHitAnims] = useState<Record<string, HitAnimKind>>({});
+  const [cellVfx, setCellVfx] = useState<CellVfx[]>([]);
   const [killTracker, setKillTracker] = useState<Record<string, number>>({});
   const [summary, setSummary] = useState<BattleResultSummary | null>(null);
 
@@ -383,6 +412,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
   continuousAutoRef.current = continuousAuto;
   const battleSpeedRef = useRef(battleSpeed);
   battleSpeedRef.current = battleSpeed;
+  const yeonjuAssistCountRef = useRef(0);
+  const assistSkillUsedUidsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     return () => {
@@ -403,7 +434,41 @@ export const BattleView: React.FC<BattleViewProps> = ({
     timersRef.current.push(tId);
   };
 
-  const triggerHitFlash = (uid: string) => {
+  const triggerActingAnim = (uid: string, kind: ActingAnimKind) => {
+    setActingAnims((prev) => ({ ...prev, [uid]: kind }));
+    const tId = window.setTimeout(() => {
+      setActingAnims((prev) => {
+        const next = { ...prev };
+        delete next[uid];
+        return next;
+      });
+    }, 420);
+    timersRef.current.push(tId);
+  };
+
+  const triggerHitAnim = (uid: string, kind: HitAnimKind) => {
+    setHitAnims((prev) => ({ ...prev, [uid]: kind }));
+    const tId = window.setTimeout(() => {
+      setHitAnims((prev) => {
+        const next = { ...prev };
+        delete next[uid];
+        return next;
+      });
+    }, 430);
+    timersRef.current.push(tId);
+  };
+
+  const triggerCellVfx = (x: number, y: number, kind: CellVfxKind, color: string) => {
+    const id = `vfx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    setCellVfx((prev) => [...prev.slice(-14), { id, x, y, kind, color }]);
+    const tId = window.setTimeout(() => {
+      setCellVfx((prev) => prev.filter((v) => v.id !== id));
+    }, 430);
+    timersRef.current.push(tId);
+  };
+
+  const triggerHitFlash = (uid: string, isCrit = false) => {
+    triggerHitAnim(uid, isCrit ? 'CRIT' : 'HIT');
     setFlashingUids((prev) => ({ ...prev, [uid]: true }));
     const tId = window.setTimeout(() => {
       setFlashingUids((prev) => {
@@ -740,6 +805,124 @@ export const BattleView: React.FC<BattleViewProps> = ({
     addLog(`${logPrefix} ${rawDamage} 피해.`, tone);
   };
 
+  // Shared Ally Arrow Assists:
+  // 1) Hidden Sun Shangxiang + 연주 (wpn_yeonju): reacts to every ally attack (max 3x/turn) with guaranteed CRIT
+  // 2) Hero-grade skill 도움 (tac_assist): reacts 1x/turn per ally having it with NO-CRIT normal arrow attack
+  const triggerAllyAssists = (
+    actorRef: BattleUnit,
+    candidateTargets: BattleUnit[],
+    nextUnits: BattleUnit[],
+    nextKills: Record<string, number>
+  ) => {
+    if (actorRef.team !== 'ALLY') return;
+
+    const pickTarget = (): BattleUnit | undefined => {
+      const aliveCandidate = candidateTargets.find((c) => c.hp > 0);
+      if (aliveCandidate) return aliveCandidate;
+      return nextUnits
+        .filter((u) => u.team === 'ENEMY' && u.hp > 0)
+        .sort(
+          (a, b) =>
+            manhattanDist(actorRef.x, actorRef.y, a.x, a.y) -
+            manhattanDist(actorRef.x, actorRef.y, b.x, b.y)
+        )[0];
+    };
+
+    // A. Sun Shangxiang + 연주 hidden guaranteed-crit assist (up to 3 times per ally turn)
+    if (yeonjuAssistCountRef.current < 3) {
+      const ssx = nextUnits.find(
+        (u) =>
+          u.team === 'ALLY' &&
+          u.hp > 0 &&
+          u.uid !== actorRef.uid &&
+          u.heroId === 'sunshangxiang' &&
+          u.equippedWeaponTemplateId === 'wpn_yeonju' &&
+          !u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')
+      );
+      if (ssx) {
+        const target = pickTarget();
+        if (target) {
+          const ssxForm: FormationId = ssx.formationId ?? formationId;
+          const targetForm: FormationId = target.formationId ?? enemyFormationId;
+          const forecast = previewAttackDamage({
+            attacker: ssx,
+            defender: target,
+            allUnits: nextUnits,
+            bonds,
+            weather: mission.weather,
+            targetTerrain: tiles[target.y][target.x],
+            attackerTerrain: tiles[ssx.y][ssx.x],
+            formationId: ssxForm,
+            attackerFormationId: ssxForm,
+            defenderFormationId: targetForm,
+            formationLevel: getDocLv(ssxForm),
+            formationLevels,
+          });
+          const assistDmg = Math.max(18, Math.round(forecast.estimatedDamage * 0.85 * 1.55));
+          yeonjuAssistCountRef.current += 1;
+          target.hp = Math.max(0, target.hp - assistDmg);
+          triggerActingAnim(ssx.uid, 'LUNGE_R');
+          triggerCellVfx(target.x, target.y, 'ARROW', '#F5B041');
+          triggerHitFlash(target.uid, true);
+          playSfx('crit');
+          spawnPopup(
+            target.x,
+            target.y,
+            `연주 지원 치명 -${assistDmg} (${yeonjuAssistCountRef.current}/3)`,
+            'CRIT'
+          );
+          if (target.hp === 0) {
+            nextKills[ssx.heroId] = (nextKills[ssx.heroId] ?? 0) + 1;
+          }
+        }
+      }
+    }
+
+    // B. Hero-grade skill '도움' (tac_assist): 1x per ally turn per unit, strictly NO crit normal attack
+    const assistHelpers = nextUnits.filter(
+      (u) =>
+        u.team === 'ALLY' &&
+        u.hp > 0 &&
+        u.uid !== actorRef.uid &&
+        !assistSkillUsedUidsRef.current.has(u.uid) &&
+        !u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION') &&
+        (u.equippedSkillIds.includes('tac_assist') || u.signatureSkillId === 'tac_assist')
+    );
+
+    for (const helper of assistHelpers) {
+      const target = pickTarget();
+      if (!target) break;
+      const helperForm: FormationId = helper.formationId ?? formationId;
+      const targetForm: FormationId = target.formationId ?? enemyFormationId;
+      const forecast = previewAttackDamage({
+        attacker: helper,
+        defender: target,
+        allUnits: nextUnits,
+        bonds,
+        weather: mission.weather,
+        targetTerrain: tiles[target.y][target.x],
+        attackerTerrain: tiles[helper.y][helper.x],
+        formationId: helperForm,
+        attackerFormationId: helperForm,
+        defenderFormationId: targetForm,
+        formationLevel: getDocLv(helperForm),
+        formationLevels,
+      });
+      // Strictly non-crit normal arrow assist (powerRatio 0.72)
+      const assistDmg = Math.max(12, Math.round(forecast.estimatedDamage * 0.72));
+      assistSkillUsedUidsRef.current.add(helper.uid);
+      target.hp = Math.max(0, target.hp - assistDmg);
+      triggerActingAnim(helper.uid, 'LUNGE_R');
+      triggerCellVfx(target.x, target.y, 'ARROW', '#BA85E8');
+      triggerHitFlash(target.uid, false);
+      playSfx('hit');
+      spawnPopup(target.x, target.y, `도움 지원 -${assistDmg}`, 'DAMAGE');
+      if (target.hp === 0) {
+        nextKills[helper.heroId] = (nextKills[helper.heroId] ?? 0) + 1;
+      }
+    }
+  };
+
   // Handle Ally Basic Attack
   const executeBasicAttack = (
     attacker: BattleUnit,
@@ -773,26 +956,71 @@ export const BattleView: React.FC<BattleViewProps> = ({
       (mission.weather === 'FOG' ? 10 : 0) +
       (defender.traits.includes('phantom_step') && targetTerrain === 'FOREST' ? 15 : 0);
 
-    const hitRoll = Math.random() * 100;
-    let dmg = preview.estimatedDamage;
-    let isCrit = false;
-
     const liveCrit = getUnitLiveCritProfile(attacker, attacker.team === 'ALLY' ? attFormation : undefined);
+    const isYeonju = attacker.equippedWeaponTemplateId === 'wpn_yeonju';
+    const arrowCount = isYeonju
+      ? getYeonjuArrowCount(attacker.str ?? Math.round(attacker.stats.atk * 0.75))
+      : 1;
 
-    if (hitRoll < Math.max(0, Math.min(45, evadeChance - 12))) {
-      dmg = Math.round(dmg * 0.45);
-      addLog(`${attacker.name}의 공격을 ${defender.name}이(가) 회피 자세로 흘렸습니다 (${dmg})`, 'WARN');
+    let dmg = 0;
+    let isCrit = false;
+    let critCount = 0;
+
+    if (isYeonju) {
+      const perArrowBase = Math.max(8, Math.round(preview.estimatedDamage * 0.32));
+      for (let i = 0; i < arrowCount; i++) {
+        const hitRoll = Math.random() * 100;
+        let arrowDmg = perArrowBase;
+        if (hitRoll < Math.max(0, Math.min(45, evadeChance - 12))) {
+          arrowDmg = Math.round(arrowDmg * 0.45);
+        } else if (Math.random() * 100 < preview.estimatedCritRate) {
+          critCount += 1;
+          arrowDmg = Math.round(arrowDmg * 1.55);
+        }
+        dmg += arrowDmg;
+      }
+      isCrit = critCount > 0;
     } else {
-      const critRoll = Math.random() * 100;
-      if (critRoll < preview.estimatedCritRate) {
-        isCrit = true;
-        dmg = Math.round(dmg * 1.55);
+      const hitRoll = Math.random() * 100;
+      dmg = preview.estimatedDamage;
+      if (hitRoll < Math.max(0, Math.min(45, evadeChance - 12))) {
+        dmg = Math.round(dmg * 0.45);
+        addLog(`${attacker.name}의 공격을 ${defender.name}이(가) 회피 자세로 흘렸습니다 (${dmg})`, 'WARN');
+      } else {
+        const critRoll = Math.random() * 100;
+        if (critRoll < preview.estimatedCritRate) {
+          isCrit = true;
+          dmg = Math.round(dmg * 1.55);
+        }
       }
     }
 
+    const isRangedShot = isYeonju || TROOP_CLASSES[attacker.troopClass].family === 'ARCHER';
+    triggerActingAnim(attacker.uid, attacker.team === 'ALLY' ? 'LUNGE_R' : 'LUNGE_L');
+    if (isYeonju) {
+      const burstVisuals = Math.min(3, arrowCount);
+      for (let i = 0; i < burstVisuals; i++) {
+        const tId = window.setTimeout(() => {
+          triggerCellVfx(defender.x, defender.y, 'ARROW', isCrit ? '#F5B041' : '#E8D5B3');
+        }, i * 85);
+        timersRef.current.push(tId);
+      }
+    } else {
+      triggerCellVfx(defender.x, defender.y, isRangedShot ? 'ARROW' : 'BURST', isCrit ? '#F5B041' : '#E05A47');
+    }
+
     playSfx(isCrit ? 'crit' : 'hit');
-    triggerHitFlash(defender.uid);
-    spawnPopup(defender.x, defender.y, isCrit ? `치명 -${dmg}!` : `-${dmg}`, isCrit ? 'CRIT' : 'DAMAGE');
+    triggerHitFlash(defender.uid, isCrit);
+    spawnPopup(
+      defender.x,
+      defender.y,
+      isYeonju
+        ? `연주 ${arrowCount}연사 -${dmg}${critCount > 0 ? ` (치명${critCount})` : ''}`
+        : isCrit
+        ? `치명 -${dmg}!`
+        : `-${dmg}`,
+      isCrit ? 'CRIT' : 'DAMAGE'
+    );
 
     const nextUnits = snapshotUnits.map((u) => ({ ...u }));
     const attRef = nextUnits.find((u) => u.uid === attacker.uid)!;
@@ -903,6 +1131,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
       }
     }
 
+    // 3-B. 연주(손상향 3회 치명 지원) + 영웅등급 스킬 [도움] 반응
+    triggerAllyAssists(attRef, [defRef], nextUnits, nextKills);
+
     // 4. Enemy Counterattack
     const defEffRange = getEffectiveAttackRange(defRef, tiles[defRef.y][defRef.x]);
     if (
@@ -935,6 +1166,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         ? 0.65
         : 0.5;
       const counterDmg = Math.max(8, Math.round(counterPreview.estimatedDamage * counterMult));
+      triggerActingAnim(defRef.uid, 'LUNGE_L');
       applyDamageWithSpearCover(
         attRef,
         counterDmg,
@@ -1003,6 +1235,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
     casterRef.hasActed = true;
     casterRef.hasMoved = true;
     setCantoUnitUid(null);
+    triggerActingAnim(casterRef.uid, 'CAST');
+    triggerCellVfx(tx, ty, skill.type === 'HEAL' ? 'HEAL' : 'BURST', ELEMENT_INFO[skill.element].color);
 
     const affected = nextUnits.filter(
       (u) => u.hp > 0 && manhattanDist(u.x, u.y, tx, ty) <= skill.aoeRadius
@@ -1199,6 +1433,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
       }
     }
 
+    // Trigger ally arrow assists on offensive ally skill cast
+    triggerAllyAssists(casterRef, enemies, nextUnits, nextKills);
+
     setTiles(nextTiles);
     setKillTracker(nextKills);
     setUnits(nextUnits);
@@ -1231,6 +1468,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
     casterRef.hasActed = true;
     casterRef.hasMoved = true;
     partnerRef.sp = Math.max(0, partnerRef.sp - 15);
+    triggerActingAnim(casterRef.uid, 'CAST');
+    triggerActingAnim(partnerRef.uid, 'CAST');
+    triggerCellVfx(tx, ty, 'BURST', '#F5B041');
 
     const enemies = nextUnits.filter(
       (u) => u.team === 'ENEMY' && u.hp > 0 && manhattanDist(u.x, u.y, tx, ty) <= combo.aoeRadius
@@ -1248,7 +1488,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       const elemMult = getElementMultiplier(combo.element, enemy.element, mission.weather, tiles[enemy.y][enemy.x]).mult;
       const dmg = Math.max(40, Math.round((combinedPower * combo.powerRatio * 0.72 - enemy.stats.def * 0.45) * elemMult));
       enemy.hp = Math.max(0, enemy.hp - dmg);
-      triggerHitFlash(enemy.uid);
+      triggerHitFlash(enemy.uid, true);
       spawnPopup(enemy.x, enemy.y, `합동 -${dmg}!`, 'CRIT');
       addLog(`[합동기 · ${combo.name}] → ${enemy.name}에게 ${dmg} 폭발 피해!`, 'CRIT');
       if (enemy.hp === 0) {
@@ -1256,6 +1496,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
         addLog(`${enemy.name} 격파!`, 'VICTORY');
       }
     });
+
+    // Trigger ally arrow assists on combo cast
+    triggerAllyAssists(casterRef, enemies, nextUnits, nextKills);
 
     setKillTracker(nextKills);
     setUnits(nextUnits);
@@ -1348,6 +1591,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
           const baseRegen = TROOP_CLASSES[u.troopClass].family === 'STRATEGIST' ? 18 : 12;
           const uForm: FormationId = u.formationId ?? formationId;
           const formRegen = u.team === 'ALLY' ? getFormationRowBonus(uForm, u.row, getDocLv(uForm)).spPerTurn : 0;
+          const zyRegen =
+            u.team === 'ALLY' && u.heroId === 'zhaoyun'
+              ? getZhaoyunMasterTierDef(u.zhaoyunMasterGrade ?? (u.legendAwakened ? 5 : 0)).spPerTurn
+              : 0;
           const bookSpRegen =
             u.team === 'ALLY'
               ? getHeroMilitaryBookTotals(u.equippedBookIds ?? [], u.bookLevels ?? {}).spPerTurn +
@@ -1373,7 +1620,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           return {
             ...u,
             hp,
-            sp: Math.min(u.stats.maxSp, u.sp + baseRegen + formRegen + bookSpRegen + conduitRegen),
+            sp: Math.min(u.stats.maxSp, u.sp + baseRegen + formRegen + zyRegen + bookSpRegen + conduitRegen),
             movedDistThisTurn: 0,
             hasMoved: false,
             hasActed: false,
@@ -1387,6 +1634,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
         setTurn(nextTurn);
 
         if (!checkBattleEnd(workingUnits, workingKills, nextTurn)) {
+          yeonjuAssistCountRef.current = 0;
+          assistSkillUsedUidsRef.current.clear();
           setPhase('ALLY');
           setAutoRunning(false);
           const firstReady = workingUnits.find(
@@ -1423,7 +1672,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       const readyEnemySkills = [enemy.signatureSkillId, ...enemy.equippedSkillIds]
         .map((sid) => SKILLS[sid])
         .filter((sk): sk is SkillDef => {
-          if (!sk) return false;
+          if (!sk || sk.isPassive) return false;
           const lv = enemy.skillLevels[sk.id] ?? 1;
           const effCost = getSkillEffectiveSpCost(sk, lv);
           return (enemy.cooldowns[sk.id] ?? 0) === 0 && enemy.sp >= effCost;
@@ -1543,6 +1792,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
         });
         const dmg = forecast.estimatedDamage;
         playSfx('hit');
+        triggerActingAnim(enemy.uid, 'LUNGE_L');
+        triggerCellVfx(
+          bestAlly.x,
+          bestAlly.y,
+          TROOP_CLASSES[enemy.troopClass].family === 'ARCHER' ? 'ARROW' : 'BURST',
+          '#E05A47'
+        );
         const isEnemyMelee = TROOP_CLASSES[enemy.troopClass].attackRange === 1;
         applyDamageWithSpearCover(
           bestAlly,
@@ -1682,7 +1938,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       const healSk = allyAllSkillIds
         .map((sid) => SKILLS[sid])
         .find((sk): sk is SkillDef => {
-          if (!sk || sk.type !== 'HEAL') return false;
+          if (!sk || sk.isPassive || sk.type !== 'HEAL') return false;
           const lv = ally.skillLevels[sk.id] ?? 1;
           return (ally.cooldowns[sk.id] ?? 0) === 0 && ally.sp >= getSkillEffectiveSpCost(sk, lv);
         });
@@ -1751,7 +2007,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       const allySkills = allyAllSkillIds
         .map((sid) => SKILLS[sid])
         .filter((sk): sk is SkillDef => {
-          if (!sk || (sk.type !== 'PHYSICAL' && sk.type !== 'STRATAGEM')) return false;
+          if (!sk || sk.isPassive || (sk.type !== 'PHYSICAL' && sk.type !== 'STRATAGEM')) return false;
           const lv = ally.skillLevels[sk.id] ?? 1;
           return (
             (ally.cooldowns[sk.id] ?? 0) === 0 &&
@@ -1868,17 +2124,23 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const ringUnitSkills: SkillDef[] = useMemo(() => {
     if (!ringUnit) return [];
     const ids = [
-      ...(ringUnit.legendAwakened && ringUnit.awakenedSkillId ? [ringUnit.awakenedSkillId] : []),
+      ...(ringUnit.heroId === 'zhaoyun' && ringUnit.legendAwakened && ringUnit.awakenedSkillId
+        ? [ringUnit.awakenedSkillId]
+        : []),
       ringUnit.signatureSkillId,
       ...ringUnit.equippedSkillIds,
     ];
-    return [...new Set(ids)].map((id) => SKILLS[id]).filter(Boolean);
+    return [...new Set(ids)]
+      .map((id) => SKILLS[id])
+      .filter((sk): sk is SkillDef => Boolean(sk) && !sk.isPassive);
   }, [ringUnit]);
 
   const infoUnitSkills: SkillDef[] = useMemo(() => {
     if (!infoUnit) return [];
     const ids = [
-      ...(infoUnit.legendAwakened && infoUnit.awakenedSkillId ? [infoUnit.awakenedSkillId] : []),
+      ...(infoUnit.heroId === 'zhaoyun' && infoUnit.legendAwakened && infoUnit.awakenedSkillId
+        ? [infoUnit.awakenedSkillId]
+        : []),
       infoUnit.signatureSkillId,
       ...infoUnit.equippedSkillIds,
     ];
@@ -2113,6 +2375,21 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 manhattanDist(hoveredCell.x, hoveredCell.y, x, y) <= activeAoeRadius;
 
               const isFlashing = Boolean(unit && flashingUids[unit.uid]);
+              const actingKind = unit ? actingAnims[unit.uid] : undefined;
+              const hitKind = unit ? hitAnims[unit.uid] : undefined;
+              const unitAnimClass =
+                actingKind === 'LUNGE_R'
+                  ? 'anim-battle-lunge-r'
+                  : actingKind === 'LUNGE_L'
+                  ? 'anim-battle-lunge-l'
+                  : actingKind === 'CAST'
+                  ? 'anim-battle-cast'
+                  : hitKind === 'CRIT'
+                  ? 'anim-battle-crit-hit'
+                  : hitKind === 'HIT'
+                  ? 'anim-battle-hit'
+                  : '';
+              const cellVfxList = cellVfx.filter((v) => v.x === x && v.y === y);
               const cellPopups = floatingPopups.filter((p) => p.x === x && p.y === y);
 
               let borderClass = 'border-[#2D3440]';
@@ -2152,14 +2429,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   </div>
 
                   {unit ? (
-                    <div className="w-full space-y-0.5 min-w-0">
+                    <div className={`w-full space-y-0.5 min-w-0 ${unitAnimClass}`}>
                       <div className="flex items-center gap-1 min-w-0">
                         <HeroPortrait
                           src={unit.portraitUrl}
                           name={unit.name}
                           element={unit.element}
                           promotionTier={unit.promotionTier}
-                          awakened={Boolean(unit.legendAwakened)}
+                          awakened={unit.heroId === 'zhaoyun' && Boolean(unit.legendAwakened)}
                           size="xs"
                           className={`${compact ? '!w-4 !h-4' : '!w-5 !h-5 @2xl:!w-6 @2xl:!h-6'} ${
                             unit.team === 'ENEMY' ? 'border-[#E05A47]/80' : 'border-[#4CA97E]/80'
@@ -2229,13 +2506,43 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     </div>
                   )}
 
+                  {/* Skill / Arrow / Burst Cell VFX Overlays */}
+                  {cellVfxList.length > 0 && (
+                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-20 overflow-hidden">
+                      {cellVfxList.map((v) =>
+                        v.kind === 'ARROW' ? (
+                          <div
+                            key={v.id}
+                            className="anim-battle-arrow flex items-center"
+                            style={{ filter: `drop-shadow(0 0 6px ${v.color})` }}
+                          >
+                            <div className="w-8 h-0.5 rounded-full" style={{ backgroundColor: v.color }} />
+                            <div
+                              className="w-0 h-0 border-y-[4px] border-y-transparent border-l-[7px]"
+                              style={{ borderLeftColor: v.color }}
+                            />
+                          </div>
+                        ) : (
+                          <div
+                            key={v.id}
+                            className="anim-battle-burst w-11 h-11 rounded-full border-2"
+                            style={{
+                              borderColor: v.color,
+                              background: `radial-gradient(circle, ${v.color}55 0%, transparent 70%)`,
+                            }}
+                          />
+                        )
+                      )}
+                    </div>
+                  )}
+
                   {/* Floating Damage / Heal / Crit Popups */}
                   {cellPopups.length > 0 && (
-                    <div className="pointer-events-none absolute inset-x-0 -top-2 flex flex-col items-center z-30">
+                    <div className="pointer-events-none absolute inset-x-0 -top-1 flex flex-col items-center z-30">
                       {cellPopups.slice(-2).map((p) => (
                         <span
                           key={p.id}
-                          className={`text-[11px] font-mono-num font-black drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] animate-bounce whitespace-nowrap ${
+                          className={`text-[11px] font-mono-num font-black drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] anim-battle-float whitespace-nowrap ${
                             p.tone === 'CRIT'
                               ? 'text-[#F5B041]'
                               : p.tone === 'HEAL'
@@ -2757,13 +3064,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
                             {infoUnitSkills.map((sk) => {
                               const lv = infoUnit.skillLevels[sk.id] ?? 1;
                               const grade = getSkillGrade(lv);
+                              const gradeBadge = sk.gradeLabel ?? grade;
                               const isSelectedSk = selectedInfoSkillId === sk.id;
-                              const btnTone =
-                                sk.type === 'PHYSICAL'
-                                  ? 'from-[#A84A24] to-[#742F13] border-[#D9824C]'
-                                  : sk.type === 'STRATAGEM'
-                                  ? 'from-[#22714C] to-[#14472F] border-[#5AC18E]'
-                                  : 'from-[#1F608E] to-[#123D5D] border-[#64B3EB]';
+                              const btnTone = sk.isPassive
+                                ? 'from-[#6A3F8E] to-[#44235E] border-[#BA85E8]'
+                                : sk.type === 'PHYSICAL'
+                                ? 'from-[#A84A24] to-[#742F13] border-[#D9824C]'
+                                : sk.type === 'STRATAGEM'
+                                ? 'from-[#22714C] to-[#14472F] border-[#5AC18E]'
+                                : 'from-[#1F608E] to-[#123D5D] border-[#64B3EB]';
                               return (
                                 <button
                                   key={sk.id}
@@ -2772,7 +3081,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                                     isSelectedSk ? 'ring-2 ring-[#FACC15] scale-[1.03]' : ''
                                   }`}
                                 >
-                                  {sk.name} ({grade})
+                                  {sk.name} ({gradeBadge})
                                 </button>
                               );
                             })}
@@ -2782,12 +3091,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
                               <strong className="text-[#F5D68E] mr-1.5">
                                 {SKILLS[selectedInfoSkillId].name}:
                               </strong>
-                              {SKILLS[selectedInfoSkillId].description} (SP{' '}
-                              {getSkillEffectiveSpCost(
-                                SKILLS[selectedInfoSkillId],
-                                infoUnit.skillLevels[selectedInfoSkillId] ?? 1
-                              )}
-                              ·사거리 {SKILLS[selectedInfoSkillId].range})
+                              {SKILLS[selectedInfoSkillId].description}{' '}
+                              {SKILLS[selectedInfoSkillId].isPassive
+                                ? '(영웅등급 패시브)'
+                                : `(SP ${getSkillEffectiveSpCost(
+                                    SKILLS[selectedInfoSkillId],
+                                    infoUnit.skillLevels[selectedInfoSkillId] ?? 1
+                                  )}·사거리 ${SKILLS[selectedInfoSkillId].range})`}
                             </div>
                           )}
                         </div>
@@ -2860,9 +3170,25 @@ export const BattleView: React.FC<BattleViewProps> = ({
                       </div>
                     )}
 
-                    {infoModalTab === 'MASTER' && (
+                    {infoModalTab === 'MASTER' && infoUnit.heroId === 'zhaoyun' && (
                       <div className="rounded-lg bg-[#211810] border border-[#493624] p-3 space-y-2 text-xs">
-                        <div className="font-bold text-[#F5D68E]">보유 특성 · 오행</div>
+                        {(() => {
+                          const zyGrade = infoUnit.zhaoyunMasterGrade ?? (infoUnit.legendAwakened ? 5 : 0);
+                          const zyDef = getZhaoyunMasterTierDef(zyGrade);
+                          return (
+                            <>
+                              <div className="flex items-center justify-between">
+                                <span className="font-bold text-[#F5D68E]">
+                                  조운 전용 명장 {zyGrade}/5 · {zyDef.title}
+                                </span>
+                              </div>
+                              <div className="rounded bg-[#2C2015] border border-[#8E6A38] px-2.5 py-1.5 text-[11px] text-[#E9DBC0]">
+                                {zyDef.summary}
+                              </div>
+                            </>
+                          );
+                        })()}
+                        <div className="font-bold text-[#F5D68E] pt-1">보유 특성 · 오행</div>
                         <div className="space-y-1.5">
                           {infoUnit.traits.map((tid) => {
                             const tr = TRAITS[tid];
@@ -2905,35 +3231,45 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   </div>
                 )}
 
-                {/* Bottom 4-Tab Bar (능력 | 보물 | 명장 | 병서) */}
-                <div className="shrink-0 grid grid-cols-4 gap-1.5 pt-1">
-                  {(
-                    [
-                      { id: 'ABILITY', label: '능력' },
-                      { id: 'TREASURE', label: '보물' },
-                      { id: 'MASTER', label: '명장' },
-                      { id: 'BOOK', label: '병서' },
-                    ] as const
-                  ).map((t) => {
-                    const active = !showInfoBio && infoModalTab === t.id;
-                    return (
-                      <button
-                        key={t.id}
-                        onClick={() => {
-                          setShowInfoBio(false);
-                          setInfoModalTab(t.id);
-                        }}
-                        className={`py-1.5 rounded border text-xs font-bold cursor-pointer transition-colors ${
-                          active
-                            ? 'bg-gradient-to-b from-[#B38642] to-[#785525] border-[#F0CE84] text-[#FFF4D6] shadow'
-                            : 'bg-[#382A1D] border-[#664D32] text-[#C8B89A] hover:text-[#FAF0DC]'
-                        }`}
-                      >
-                        {t.label}
-                      </button>
-                    );
-                  })}
-                </div>
+                {/* Bottom Tab Bar (조운만 '명장' 포함 4탭, 나머지 무장 3탭) */}
+                {(() => {
+                  const infoTabs: { id: InfoModalTab; label: string }[] =
+                    infoUnit.heroId === 'zhaoyun'
+                      ? [
+                          { id: 'ABILITY', label: '능력' },
+                          { id: 'TREASURE', label: '보물' },
+                          { id: 'MASTER', label: '명장' },
+                          { id: 'BOOK', label: '병서' },
+                        ]
+                      : [
+                          { id: 'ABILITY', label: '능력' },
+                          { id: 'TREASURE', label: '보물' },
+                          { id: 'BOOK', label: '병서' },
+                        ];
+                  return (
+                    <div className={`shrink-0 grid ${infoTabs.length === 4 ? 'grid-cols-4' : 'grid-cols-3'} gap-1.5 pt-1`}>
+                      {infoTabs.map((t) => {
+                        const active = !showInfoBio && infoModalTab === t.id;
+                        return (
+                          <button
+                            key={t.id}
+                            onClick={() => {
+                              setShowInfoBio(false);
+                              setInfoModalTab(t.id);
+                            }}
+                            className={`py-1.5 rounded border text-xs font-bold cursor-pointer transition-colors ${
+                              active
+                                ? 'bg-gradient-to-b from-[#B38642] to-[#785525] border-[#F0CE84] text-[#FFF4D6] shadow'
+                                : 'bg-[#382A1D] border-[#664D32] text-[#C8B89A] hover:text-[#FAF0DC]'
+                            }`}
+                          >
+                            {t.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           </div>
@@ -2980,7 +3316,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         name={tpl.name}
                         element={tpl.element}
                         promotionTier={heroRef?.promotionTier ?? 0}
-                        awakened={Boolean(heroRef?.legendAwakened)}
+                        awakened={g.heroId === 'zhaoyun' && Boolean(heroRef?.legendAwakened)}
                         size="xs"
                       />
                       <div className="flex-1 min-w-0">

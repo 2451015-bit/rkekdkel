@@ -1,12 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { Swords, BookOpen, Wine, Handshake, Sparkles, Library, UserPlus, MessageCircle, Gift, Crown } from 'lucide-react';
+import { Swords, BookOpen, Wine, Handshake, Sparkles, Library, UserPlus, MessageCircle, Gift } from 'lucide-react';
 import {
   COMBO_SKILLS,
   ELEMENT_INFO,
   HERO_PRIMARY_RIVAL,
   HERO_TEMPLATES,
   HISTORICAL_BONDS,
-  SKILLS,
   SUPPLY_ART,
   TROOP_CLASSES,
   makePairKey,
@@ -27,7 +26,6 @@ interface InteractionViewProps {
     action: 'SPAR' | 'DEBATE' | 'BANQUET' | 'OATH'
   ) => string;
   onTalkOrGiftHero: (heroId: string, kind: 'TALK' | 'GIFT') => string;
-  onAwakenLegendHero: (heroId: string) => string;
   onOpenRecruit: () => void;
 }
 
@@ -98,7 +96,6 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
   giftWine,
   onPerformInteraction,
   onTalkOrGiftHero,
-  onAwakenLegendHero,
   onOpenRecruit,
 }) => {
   const recruitedIds = useMemo(() => Object.keys(roster), [roster]);
@@ -177,15 +174,6 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
 
   const bondTier = bond ? BOND_LEVEL_NAMES[bond.level] : BOND_LEVEL_NAMES[0];
   const affinityPct = bond ? Math.min(100, Math.round((bond.affinity / 300) * 100)) : 0;
-
-  const canAwakenHero = (hid: string): boolean => {
-    const h = roster[hid];
-    if (!h || h.legendAwakened) return false;
-    if ((h.affection ?? 0) >= AFFECTION_MAX) return true;
-    return Object.values(bonds).some(
-      (b) => (b.heroes[0] === hid || b.heroes[1] === hid) && b.level >= 3
-    );
-  };
 
   return (
     <div className="space-y-4 @3xl:space-y-6">
@@ -268,15 +256,12 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                             name={t.name}
                             element={t.element}
                             promotionTier={roster[id]?.promotionTier ?? 0}
-                            awakened={Boolean(roster[id]?.legendAwakened)}
+                            awakened={id === 'zhaoyun' && Boolean(roster[id]?.legendAwakened)}
                             size="xs"
                           />
                           <div className="min-w-0">
                             <div className="text-xs font-bold text-[#F3EFE8] truncate">
                               {t.name}
-                              {roster[id]?.legendAwakened && (
-                                <span className="ml-1 text-[10px] text-[#F5B041]">[각성]</span>
-                              )}
                             </div>
                             <div className="text-[10px] font-mono-num text-[#8E96A4] truncate">
                               Lv.{roster[id].level} · 호감 {roster[id].affection ?? 0}/{AFFECTION_MAX}
@@ -315,7 +300,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                               name={t.name}
                               element={t.element}
                               promotionTier={roster[id]?.promotionTier ?? 0}
-                              awakened={Boolean(roster[id]?.legendAwakened)}
+                              awakened={id === 'zhaoyun' && Boolean(roster[id]?.legendAwakened)}
                               size="xs"
                             />
                             <div className="min-w-0 flex-1">
@@ -340,7 +325,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                       name={tplA.name}
                       element={tplA.element}
                       promotionTier={roster[validA].promotionTier ?? 0}
-                      awakened={Boolean(roster[validA].legendAwakened)}
+                      awakened={validA === 'zhaoyun' && Boolean(roster[validA].legendAwakened)}
                       size="md"
                     />
                     <div>
@@ -376,36 +361,26 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                       name={tplB.name}
                       element={tplB.element}
                       promotionTier={roster[validB].promotionTier ?? 0}
-                      awakened={Boolean(roster[validB].legendAwakened)}
+                      awakened={validB === 'zhaoyun' && Boolean(roster[validB].legendAwakened)}
                       size="md"
                     />
                   </div>
                 </div>
 
-                {/* Individual Affection & Legend Awakening Section */}
+                {/* Individual Affection Interaction Strip (No generic 명장 각성) */}
                 {(() => {
                   const hA = roster[validA];
                   const affA = hA.affection ?? 0;
                   const affMeta = getAffectionLevel(affA);
-                  const awkSkill = SKILLS[tplA.awakenedSkillId];
-                  const readyAwaken = canAwakenHero(validA);
                   const pctA = Math.min(100, Math.round((affA / AFFECTION_MAX) * 100));
 
                   return (
-                    <div
-                      className={`p-4 rounded-xl border space-y-3 ${
-                        hA.legendAwakened
-                          ? 'bg-[#201A14] border-[#F5B041]/70'
-                          : readyAwaken
-                          ? 'bg-[#221A18] border-[#E05A47]/80'
-                          : 'bg-[#16191E] border-[#2C333F]'
-                      }`}
-                    >
+                    <div className="p-4 rounded-xl border bg-[#16191E] border-[#2C333F] space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                          <Crown className={`w-4 h-4 ${hA.legendAwakened ? 'text-[#F5B041]' : 'text-[#D4A853]'}`} />
+                          <Sparkles className="w-4 h-4 text-[#D4A853]" />
                           <span className="text-sm font-bold text-[#F3EFE8]">
-                            {tplA.name} 호감도 · 명장 각성
+                            {tplA.name} 장수 호감도 교감
                           </span>
                           <span className="text-xs font-mono-num text-[#D4A853]">
                             Lv.{affMeta.level} ({affMeta.label})
@@ -418,16 +393,9 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
 
                       <div className="h-2 w-full rounded-full bg-[#111419] overflow-hidden">
                         <div
-                          className="h-full bg-gradient-to-r from-[#D4A853] to-[#E05A47] transition-all duration-300"
+                          className="h-full bg-gradient-to-r from-[#D4A853] to-[#4CA97E] transition-all duration-300"
                           style={{ width: `${pctA}%` }}
                         />
-                      </div>
-
-                      <div className="text-xs text-[#AEB5C0] flex flex-wrap items-center justify-between gap-2">
-                        <span>
-                          각성 효과: <strong className="text-[#F5B041]">전 스탯 +15%</strong> · 금·홍 오라 초상화 · 궁극기{' '}
-                          <strong className="text-[#EAE6DF]">[{awkSkill?.name ?? '궁극기'}]</strong> 해금
-                        </span>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -456,26 +424,6 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                           <Gift className="w-3.5 h-3.5 text-[#4CA97E]" />
                           두강주 선물 (1병 · +35)
                         </button>
-
-                        {hA.legendAwakened ? (
-                          <span className="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#2A2013] border border-[#F5B041]/60 text-xs font-bold text-[#F5B041] whitespace-nowrap shrink-0">
-                            <Sparkles className="w-3.5 h-3.5" />
-                            명장 각성 완료
-                          </span>
-                        ) : (
-                          <button
-                            disabled={!readyAwaken}
-                            onClick={() => setLastDialogue(onAwakenLegendHero(validA))}
-                            className={`ml-auto inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
-                              readyAwaken
-                                ? 'bg-gradient-to-r from-[#C93B3B] to-[#D4A853] hover:brightness-110 text-white shadow cursor-pointer'
-                                : 'bg-[#222731] text-[#666F7E] cursor-not-allowed'
-                            }`}
-                          >
-                            <Crown className="w-3.5 h-3.5" />
-                            {readyAwaken ? '명장 각성 발동!' : '호감도 MAX 시 각성'}
-                          </button>
-                        )}
                       </div>
                     </div>
                   );

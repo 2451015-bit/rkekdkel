@@ -657,7 +657,7 @@ type GearSlot = Exclude<ItemSlot, 'TROOP'>;
                 const targetHero = roster[bookTargetHeroId];
                 const alreadyLearned = targetHero?.learnedSkillIds.includes(sk.id);
                 const cost = 260;
-                const gradeColor = getSkillGradeColor(sk.baseGrade);
+                const gradeColor = sk.gradeLabel ? '#BA85E8' : getSkillGradeColor(sk.baseGrade);
 
                 return (
                   <div
@@ -665,12 +665,17 @@ type GearSlot = Exclude<ItemSlot, 'TROOP'>;
                     className="p-3.5 rounded-lg bg-[#16191E] border border-[#282E39] flex flex-col justify-between gap-3"
                   >
                     <div className="flex items-start gap-2.5">
-                      <ItemArt src={SUPPLY_ART.scroll} name={sk.name} rarity="RARE" size="xs" />
+                      <ItemArt src={SUPPLY_ART.scroll} name={sk.name} rarity={sk.gradeLabel ? 'EPIC' : 'RARE'} size="xs" />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-bold text-[#F3EFE8] truncate">{sk.name}</span>
+                          <span className="text-sm font-bold text-[#F3EFE8] truncate">
+                            {sk.name}
+                            {sk.isPassive && (
+                              <span className="ml-1.5 text-[10px] font-semibold text-[#5CA8E6]">[지원 패시브]</span>
+                            )}
+                          </span>
                           <span className="text-[11px] font-mono-num font-bold shrink-0" style={{ color: gradeColor }}>
-                            기본 {sk.baseGrade}등급
+                            {sk.gradeLabel ? sk.gradeLabel : `기본 ${sk.baseGrade}등급`}
                           </span>
                         </div>
                         <p className="text-xs text-[#9EA4B0] mt-1 leading-relaxed">{sk.description}</p>

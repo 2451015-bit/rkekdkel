@@ -194,6 +194,8 @@ export interface SkillDef {
   id: string;
   name: string;
   baseGrade: SkillGrade;
+  gradeLabel?: string;
+  isPassive?: boolean;
   isAwakenedUltimate?: boolean;
   type: 'PHYSICAL' | 'STRATAGEM' | 'SUPPORT' | 'HEAL';
   element: ElementType;
@@ -300,6 +302,7 @@ export interface HeroInstance {
   unspentPoints: number;
   allocatedStats: CoreStats;
   promotionTier: HeroPromotionTier;
+  zhaoyunMasterGrade?: number; // 조운 전용 명장등급 (0~5)
   elementLevel: number; // 1 to 5 (오행 속성 단련)
   affection: number; // 0 to 100 (호감도 Lv.1~Lv.5 MAX)
   legendAwakened: boolean; // 호감도 최대 달성 시 명장 각성 완료
@@ -335,6 +338,8 @@ export interface BondState {
 }
 
 export type MissionType = 'SKIRMISH' | 'CONVOY' | 'DUEL' | 'SIEGE';
+
+export type MissionCategory = 'STANDARD' | 'HERO_PATH' | 'PEOPLES_REBELLION';
 
 export type BuildingId =
   | 'lumber_mill'
@@ -380,6 +385,7 @@ export interface MissionDef {
   id: string;
   title: string;
   region: string;
+  category: MissionCategory;
   type: MissionType;
   difficulty: 1 | 2 | 3 | 4;
   recommendedLevel: number;
@@ -428,6 +434,7 @@ export interface BattleUnit {
   isBoss?: boolean;
   level: number;
   promotionTier?: HeroPromotionTier;
+  zhaoyunMasterGrade?: number;
   legendAwakened?: boolean;
   classVariantLevel?: number;
   specialTroopId?: string;
@@ -436,6 +443,8 @@ export interface BattleUnit {
   bookLevels?: Record<string, number>;
   hasLubuCollectionAoe?: boolean;
   equippedItemNames?: string[];
+  equippedWeaponTemplateId?: string;
+  str?: number;
   troopClass: TroopClassId;
   element: ElementType;
   traits: string[];

@@ -56,10 +56,12 @@ import {
   getFormationUpgradeCost,
   getMilitaryBookCost,
   getNextPromotionCost,
+  getNextZhaoyunMasterTier,
   getRequiredExpForNextLevel,
   getSkillPromoteCost,
   getSpecialTroopCost,
   getVariantTrainCost,
+  getZhaoyunMasterTierDef,
 } from './utils/combatMath';
 import { playSfx, setSoundMuted } from './utils/sound';
 import { CitadelView } from './components/CitadelView';
@@ -138,6 +140,7 @@ function createHeroInstance(heroId: string, troopItemInstanceId?: string): HeroI
     unspentPoints: 2,
     allocatedStats: { str: 0, int: 0, ldr: 0, agi: 0 },
     promotionTier: STARTING_PROMOTION_TIER,
+    zhaoyunMasterGrade: heroId === 'zhaoyun' ? 0 : undefined,
     elementLevel: 1,
     affection: 0,
     legendAwakened: false,
@@ -283,13 +286,22 @@ function loadSave(): GameSaveState {
       }
       const rawTier = typeof h.promotionTier === 'number' ? h.promotionTier : 0;
       const safeTier = Math.max(0, Math.min(5, rawTier)) as HeroInstance['promotionTier'];
+      const zyGrade =
+        hid === 'zhaoyun'
+          ? typeof h.zhaoyunMasterGrade === 'number'
+            ? Math.max(0, Math.min(5, Math.floor(h.zhaoyunMasterGrade)))
+            : h.legendAwakened
+            ? 5
+            : 0
+          : undefined;
       hydratedRoster[hid] = {
         ...h,
         promotionTier: safeTier,
+        zhaoyunMasterGrade: zyGrade,
         elementLevel: typeof h.elementLevel === 'number' ? Math.max(1, Math.min(5, h.elementLevel)) : 1,
         affection:
           typeof h.affection === 'number' ? Math.max(0, Math.min(AFFECTION_MAX, h.affection)) : 0,
-        legendAwakened: Boolean(h.legendAwakened),
+        legendAwakened: hid === 'zhaoyun' ? (zyGrade ?? 0) >= 5 || Boolean(h.legendAwakened) : false,
         equippedSpecialTroopId: h.equippedSpecialTroopId,
         specialTroopLevels: h.specialTroopLevels ?? {},
         equippedBookIds: Array.isArray(h.equippedBookIds) ? h.equippedBookIds : [],
@@ -1235,42 +1247,58 @@ export default function App() {
     return `${tpl.name}에게 귀한 두강주를 올렸습니다! 진심 어린 충의를 다짐합니다. (호감도 +35 · EXP +40)`;
   };
 
-  const handleAwakenLegendHero = (heroId: string): string => {
+  const handlePromoteZhaoyunMaster = (heroId: string): string => {
+    if (heroId !== 'zhaoyun') return '명장등급 체계는 조운 전용입니다.';
     const h = save.roster[heroId];
     const tpl = HERO_TEMPLATES[heroId];
-    if (!h || !tpl) return '장수를 찾을 수 없습니다.';
-    if (h.legendAwakened) return `${tpl.name}은(는) 이미 명장 각성을 완료했습니다.`;
+    if (!h || !tpl) return '조운을 아직 등용하지 않았습니다.';
 
-    const hasMaxBond = Object.values(save.bonds).some(
-      (b) => (b.heroes[0] === heroId || b.heroes[1] === heroId) && b.level >= 3
-    );
-    if ((h.affection ?? 0) < AFFECTION_MAX && !hasMaxBond) {
-      return '호감도 최대치(100/100) 또는 인연 Lv.3 달성 시 명장 각성이 가능합니다.';
+    const currentGrade = h.zhaoyunMasterGrade ?? (h.legendAwakened ? 5 : 0);
+    const nextTier = getNextZhaoyunMasterTier(currentGrade);
+    if (!nextTier) return '조운 명장 Ⅴ등급(최고 단계)을 이미 달성했습니다.';
+    if (h.level < nextTier.requiredLevel) {
+      return `${nextTier.title} 승격에는 무장 Lv.${nextTier.requiredLevel} 이상이 필요합니다.`;
+    }
+    if (save.gold < nextTier.goldCost || save.promotionSeals < nextTier.sealCost) {
+      return `은화 ${nextTier.goldCost} · 공훈 인장 ${nextTier.sealCost}개가 필요합니다.`;
     }
 
     playSfx('combo');
-    const awkSkill = SKILLS[tpl.awakenedSkillId];
     setSave((prev) => {
-      const target = prev.roster[heroId];
-      if (!target || target.legendAwakened) return prev;
+      const target = prev.roster.zhaoyun;
+      if (!target) return prev;
+      const curG = target.zhaoyunMasterGrade ?? (target.legendAwakened ? 5 : 0);
+      const next = getNextZhaoyunMasterTier(curG);
+      if (
+        !next ||
+        target.level < next.requiredLevel ||
+        prev.gold < next.goldCost ||
+        prev.promotionSeals < next.sealCost
+      ) {
+        return prev;
+      }
+      const reachedMax = next.grade >= 5;
       return {
         ...prev,
+        gold: prev.gold - next.goldCost,
+        promotionSeals: prev.promotionSeals - next.sealCost,
         roster: {
           ...prev.roster,
-          [heroId]: {
+          zhaoyun: {
             ...target,
-            affection: AFFECTION_MAX,
-            legendAwakened: true,
-            unspentPoints: target.unspentPoints + 2,
-            skillLevels: {
-              ...target.skillLevels,
-              [tpl.awakenedSkillId]: 5,
-            },
+            zhaoyunMasterGrade: next.grade,
+            legendAwakened: reachedMax,
+            unspentPoints: target.unspentPoints + (reachedMax ? 2 : 1),
+            skillLevels: reachedMax
+              ? { ...target.skillLevels, [tpl.awakenedSkillId]: 5 }
+              : target.skillLevels,
           },
         },
       };
     });
-    return `${tpl.name} [명장 각성] 완료! 전 스탯 +15% 상승 및 각성 궁극기 [${awkSkill?.name ?? '궁극기'}] 해금!`;
+
+    const tierInfo = getZhaoyunMasterTierDef(nextTier.grade);
+    return `조운 [${tierInfo.title}] 달성! (${tierInfo.summary})`;
   };
 
   const handlePerformInteraction = (
@@ -1369,7 +1397,7 @@ export default function App() {
         },
       };
     });
-    return `${nameA}와(과) ${nameB}이(가) 생사를 함께하는 결의를 맺었습니다! (인연 Lv.3 · 호감도 MAX 달성 · 명장 각성 해금!)`;
+    return `${nameA}와(과) ${nameB}이(가) 생사를 함께하는 결의를 맺었습니다! (인연 Lv.3 · 호감도 MAX 달성!)`;
   };
 
   const handleUpgradeItem = (instanceId: string) => {
@@ -1492,6 +1520,7 @@ export default function App() {
       const h = prev.roster[targetHeroId];
       if (!h || prev.gold < 260 || h.learnedSkillIds.includes(skillId)) return prev;
       playSfx('levelup');
+      const shouldAutoEquip = h.equippedSkillIds.length < 2 && !sk.isAwakenedUltimate;
       return {
         ...prev,
         gold: prev.gold - 260,
@@ -1500,7 +1529,8 @@ export default function App() {
           [targetHeroId]: {
             ...h,
             learnedSkillIds: [...h.learnedSkillIds, skillId],
-            skillLevels: { ...h.skillLevels, [skillId]: 1 },
+            equippedSkillIds: shouldAutoEquip ? [...h.equippedSkillIds, skillId] : h.equippedSkillIds,
+            skillLevels: { ...h.skillLevels, [skillId]: sk.isPassive ? 3 : 1 },
           },
         },
       };
@@ -1871,18 +1901,8 @@ export default function App() {
               {activeTab === 'EXPEDITION' && (
                 <ExpeditionView
                   missions={missions}
-                  roster={save.roster}
-                  formationId={save.formationId}
-                  formationLevel={save.formationLevels?.[save.formationId] ?? 1}
-                  formationLevels={save.formationLevels}
                   formationSlots={save.formationSlots}
-                  inventory={save.inventory}
-                  buildings={save.buildings}
-                  bonds={save.bonds}
                   compact={isPhoneViewport}
-                  onAssignSlot={handleAssignSlot}
-                  onRemoveFromFormation={handleRemoveFromFormation}
-                  onAutoFillFormation={handleAutoFillFormation}
                   onRefreshMissions={() => {
                     playSfx('select');
                     setSave((p) => ({ ...p, missionsSeed: p.missionsSeed + 1 }));
@@ -1932,7 +1952,7 @@ export default function App() {
                   onEquipSpecialTroop={handleEquipSpecialTroop}
                   onUnlockOrUpgradeBook={handleUnlockOrUpgradeBook}
                   onToggleBook={handleToggleBook}
-                  onAwakenLegendHero={handleAwakenLegendHero}
+                  onPromoteZhaoyunMaster={handlePromoteZhaoyunMaster}
                 />
               )}
 
@@ -1944,7 +1964,6 @@ export default function App() {
                   giftWine={save.giftWine}
                   onPerformInteraction={handlePerformInteraction}
                   onTalkOrGiftHero={handleTalkOrGiftHero}
-                  onAwakenLegendHero={handleAwakenLegendHero}
                   onOpenRecruit={() => setShowRecruit(true)}
                 />
               )}
