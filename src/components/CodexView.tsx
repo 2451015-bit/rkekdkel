@@ -1,30 +1,103 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Sparkles } from 'lucide-react';
+import { Check, Compass, Search, ShieldAlert, Sparkles, Zap } from 'lucide-react';
 import {
   COMBO_SKILLS,
   ELEMENT_INFO,
   FORMATIONS,
   HERO_TEMPLATES,
+  MILITARY_BOOK_DROPS,
   MILITARY_BOOKS,
+  SKILLS,
   SPECIAL_TROOPS,
   TERRAIN_INFO,
   TRAITS,
   TROOP_CLASSES,
   WEATHER_INFO,
 } from '../data/gameData';
-import { ElementType, HeroInstance, InventoryItem } from '../types/game';
-import { MAX_VARIANT_LEVEL, evaluateCollections } from '../utils/combatMath';
+import { ElementType, HeroInstance, InventoryItem, MilitaryBookGrade, SkillDef } from '../types/game';
+import {
+  BOOK_EXP_PER_GAIN,
+  MAX_VARIANT_LEVEL,
+  evaluateCollections,
+  getSkillGradeColor,
+} from '../utils/combatMath';
+
+export type CodexSectionTab = 'COLLECTION' | 'SKILLS' | 'WEAKNESS' | 'TACTICS' | 'TROOPS' | 'BONDS';
 
 interface CodexViewProps {
   roster?: Record<string, HeroInstance>;
   inventory?: InventoryItem[];
+  initialTab?: CodexSectionTab;
 }
 
-export const CodexView: React.FC<CodexViewProps> = ({ roster = {}, inventory = [] }) => {
+type SkillCategoryFilter = 'ALL' | 'NEW' | 'TACTICAL' | 'SIGNATURE' | 'AWAKENED' | 'COMBO';
+
+const SKILL_TYPE_LABEL: Record<SkillDef['type'], string> = {
+  PHYSICAL: '물리 필살',
+  STRATAGEM: '오행 책략',
+  HEAL: '치유 · 회복',
+  SUPPORT: '전술 지원',
+};
+
+const FAMILY_KO: Record<string, string> = {
+  SPEAR: '창병',
+  CAVALRY: '기병',
+  ARCHER: '궁병',
+  STRATEGIST: '책사',
+  GUARDIAN: '무장',
+};
+
+export const CodexView: React.FC<CodexViewProps> = ({
+  roster = {},
+  inventory = [],
+  initialTab = 'COLLECTION',
+}) => {
   const elementOrder: ElementType[] = ['FIRE', 'METAL', 'WOOD', 'EARTH', 'WATER'];
-  const [sectionTab, setSectionTab] = useState<'COLLECTION' | 'TACTICS' | 'TROOPS' | 'BONDS'>('COLLECTION');
+  const [sectionTab, setSectionTab] = useState<CodexSectionTab>(initialTab);
+  const [skillCategory, setSkillCategory] = useState<SkillCategoryFilter>('ALL');
+  const [skillElementFilter, setSkillElementFilter] = useState<ElementType | 'ALL'>('ALL');
+  const [skillQuery, setSkillQuery] = useState('');
 
   const colEval = useMemo(() => evaluateCollections(roster, inventory), [roster, inventory]);
+
+  const allSkillsList = useMemo(() => Object.values(SKILLS), []);
+  const newSkillCount = useMemo(
+    () => allSkillsList.filter((s) => s.isNewSkill).length,
+    [allSkillsList]
+  );
+
+  const filteredSkills = useMemo(() => {
+    const q = skillQuery.trim().toLowerCase();
+    return allSkillsList.filter((sk) => {
+      if (skillCategory === 'NEW' && !sk.isNewSkill) return false;
+      if (skillCategory === 'TACTICAL' && !sk.id.startsWith('tac_')) return false;
+      if (skillCategory === 'SIGNATURE' && !sk.id.startsWith('sig_')) return false;
+      if (skillCategory === 'AWAKENED' && !sk.id.startsWith('awk_') && !sk.isAwakenedUltimate)
+        return false;
+      if (skillCategory === 'COMBO') return false;
+      if (skillElementFilter !== 'ALL' && sk.element !== skillElementFilter) return false;
+      if (q) {
+        const hay = `${sk.name} ${sk.description} ${sk.scalingDetail}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [allSkillsList, skillCategory, skillElementFilter, skillQuery]);
+
+  const filteredCombos = useMemo(() => {
+    if (skillCategory !== 'ALL' && skillCategory !== 'COMBO') return [];
+    const q = skillQuery.trim().toLowerCase();
+    return COMBO_SKILLS.filter((c) => {
+      if (skillElementFilter !== 'ALL' && c.element !== skillElementFilter) return false;
+      if (q) {
+        const h0 = HERO_TEMPLATES[c.heroPair[0]]?.name ?? '';
+        const h1 = HERO_TEMPLATES[c.heroPair[1]]?.name ?? '';
+        const hay = `${c.name} ${c.description} ${h0} ${h1}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [skillCategory, skillElementFilter, skillQuery]);
 
   return (
     <div className="space-y-6">
@@ -34,15 +107,17 @@ export const CodexView: React.FC<CodexViewProps> = ({ roster = {}, inventory = [
           {(
             [
               { id: 'COLLECTION', label: `컬렉션 전집 (${colEval.completedCount}/${colEval.totalCount})` },
-              { id: 'TACTICS', label: '진형 · 지형 · 오행' },
-              { id: 'TROOPS', label: '병종 · 특수병종 · 병서' },
+              { id: 'SKILLS', label: `전체 스킬 (${allSkillsList.length + COMBO_SKILLS.length})` },
+              { id: 'WEAKNESS', label: '약점 · 지형 · 특징 설명' },
+              { id: 'TACTICS', label: '진형 · 오행 · 치명' },
+              { id: 'TROOPS', label: '병종 · 병서' },
               { id: 'BONDS', label: '합동기 · 특징 도감' },
             ] as const
           ).map((t) => (
             <button
               key={t.id}
               onClick={() => setSectionTab(t.id)}
-              className={`px-3.5 py-1.5 rounded text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                 sectionTab === t.id ? 'bg-[#D4A853] text-[#111317]' : 'text-[#9EA4B0] hover:text-[#EAE6DF]'
               }`}
             >
@@ -127,6 +202,358 @@ export const CodexView: React.FC<CodexViewProps> = ({ roster = {}, inventory = [
                 </div>
               );
             })}
+          </div>
+        </div>
+      )}
+
+      {/* Section 2: Comprehensive Skill Directory */}
+      {sectionTab === 'SKILLS' && (
+        <div className="space-y-4">
+          <div className="rounded-xl bg-[#181C24] border border-[#2F3746] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8] flex items-center gap-2">
+                  <Zap className="w-4 h-4 text-[#F5B041]" />
+                  전체 스킬 도감 ({allSkillsList.length + COMBO_SKILLS.length}종)
+                </h2>
+                <p className="text-xs text-[#9EA4B0] mt-0.5">
+                  신규 전술 스킬(난사·협동·심공)과 모든 전술·고유기·각성기·합동기를 한눈에 비교하고 검색할 수 있습니다.
+                </p>
+              </div>
+              <div className="relative w-full @lg:w-64">
+                <Search className="w-3.5 h-3.5 text-[#8E96A4] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={skillQuery}
+                  onChange={(e) => setSkillQuery(e.target.value)}
+                  placeholder="스킬명, 효과 검색..."
+                  className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#11141A] border border-[#2C3340] text-xs text-[#F3EFE8] placeholder:text-[#6E7685] focus:outline-none focus:border-[#D4A853]"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#11141A]">
+                {(
+                  [
+                    { id: 'ALL', label: `전체 (${allSkillsList.length + COMBO_SKILLS.length})` },
+                    { id: 'NEW', label: `신규 (${newSkillCount})` },
+                    {
+                      id: 'TACTICAL',
+                      label: `전술·지원 (${allSkillsList.filter((s) => s.id.startsWith('tac_')).length})`,
+                    },
+                    {
+                      id: 'SIGNATURE',
+                      label: `장수 고유기 (${allSkillsList.filter((s) => s.id.startsWith('sig_')).length})`,
+                    },
+                    {
+                      id: 'AWAKENED',
+                      label: `명장 각성기 (${allSkillsList.filter((s) => s.id.startsWith('awk_') || s.isAwakenedUltimate).length})`,
+                    },
+                    { id: 'COMBO', label: `인연 합동기 (${COMBO_SKILLS.length})` },
+                  ] as const
+                ).map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setSkillCategory(cat.id)}
+                    className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                      skillCategory === cat.id
+                        ? 'bg-[#D4A853] text-[#111317] font-bold'
+                        : 'text-[#9EA4B0] hover:text-[#EAE6DF]'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#11141A]">
+                <button
+                  type="button"
+                  onClick={() => setSkillElementFilter('ALL')}
+                  className={`px-2 py-1 rounded text-[11px] font-semibold cursor-pointer ${
+                    skillElementFilter === 'ALL' ? 'bg-[#2C3442] text-[#F3EFE8]' : 'text-[#8E96A4]'
+                  }`}
+                >
+                  전속성
+                </button>
+                {elementOrder.map((el) => (
+                  <button
+                    key={el}
+                    type="button"
+                    onClick={() => setSkillElementFilter(el)}
+                    className={`px-2 py-1 rounded text-[11px] font-bold cursor-pointer ${
+                      skillElementFilter === el ? 'bg-[#2C3442]' : 'opacity-70 hover:opacity-100'
+                    }`}
+                    style={{ color: ELEMENT_INFO[el].color }}
+                  >
+                    {ELEMENT_INFO[el].name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {filteredSkills.length > 0 && (
+            <div className="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 gap-3">
+              {filteredSkills.map((sk) => {
+                const elem = ELEMENT_INFO[sk.element];
+                const gradeColor = sk.gradeLabel ? '#BA85E8' : getSkillGradeColor(sk.baseGrade);
+                const ownerHeroes = Object.values(HERO_TEMPLATES)
+                  .filter(
+                    (h) =>
+                      h.signatureSkillId === sk.id ||
+                      h.awakenedSkillId === sk.id ||
+                      h.startingSkills.includes(sk.id)
+                  )
+                  .map((h) => h.name);
+                const learnScope =
+                  sk.learnableFamilies === 'ALL'
+                    ? '전 병종'
+                    : sk.learnableFamilies.map((f) => FAMILY_KO[f] ?? f).join('·');
+
+                return (
+                  <div
+                    key={sk.id}
+                    className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 ${
+                      sk.isNewSkill
+                        ? 'bg-gradient-to-b from-[#251E14] to-[#17191F] border-[#D4A853]/80'
+                        : sk.isAwakenedUltimate
+                        ? 'bg-gradient-to-b from-[#23192D] to-[#16181E] border-[#B277E0]/60'
+                        : 'bg-[#181B22] border-[#2A303B]'
+                    }`}
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: elem.color }}
+                          />
+                          <span className="text-sm font-bold text-[#F5EFE4]">{sk.name}</span>
+                          {sk.isNewSkill && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#D4A853] text-[#14100A] text-[9.5px] font-black">
+                              NEW
+                            </span>
+                          )}
+                          {sk.isPassive && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#1E3B56] text-[#8AC4FA] text-[9.5px] font-bold">
+                              패시브
+                            </span>
+                          )}
+                          {sk.isAwakenedUltimate && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#4A2569] text-[#E6BFFF] text-[9.5px] font-bold">
+                              각성
+                            </span>
+                          )}
+                        </div>
+                        <span
+                          className="text-xs font-mono-num font-bold shrink-0"
+                          style={{ color: gradeColor }}
+                        >
+                          {sk.gradeLabel ? sk.gradeLabel : `${sk.baseGrade}등급`}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono-num">
+                        <span
+                          className="px-1.5 py-0.5 rounded bg-black/35 font-semibold"
+                          style={{ color: elem.color }}
+                        >
+                          {elem.name}({elem.hanja})
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-black/35 text-[#D8CFC2]">
+                          {SKILL_TYPE_LABEL[sk.type]}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-black/35 text-[#7CC3F7]">
+                          {sk.consumesAllSp ? `SP 전체 소모(최소${sk.spCost})` : `SP ${sk.spCost}`}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-black/35 text-[#C6CBD4]">
+                          쿨 {sk.cooldown}턴 · 사거리 {sk.range}
+                          {sk.aoeRadius > 0 ? ` · 범위 ${sk.aoeRadius}` : ' · 단일'}
+                        </span>
+                      </div>
+
+                      <p className="text-xs text-[#C6CBD4] leading-relaxed">{sk.description}</p>
+                      <div className="text-[11px] text-[#6AD19E] leading-snug">{sk.scalingDetail}</div>
+                    </div>
+
+                    <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[#9EA4B0]">
+                      <span>습득: {learnScope}</span>
+                      {ownerHeroes.length > 0 && (
+                        <span className="text-[#D4A853] truncate max-w-[180px]" title={ownerHeroes.join(', ')}>
+                          보유: {ownerHeroes.join('·')}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {filteredCombos.length > 0 && (
+            <div className="space-y-2.5 pt-2">
+              <h3 className="text-sm font-bold text-[#F5D68E]">인연 합동 궁극기 ({filteredCombos.length}종)</h3>
+              <div className="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 gap-3">
+                {filteredCombos.map((c) => {
+                  const elem = ELEMENT_INFO[c.element];
+                  return (
+                    <div
+                      key={c.id}
+                      className="p-3.5 rounded-xl bg-gradient-to-b from-[#2A2013] to-[#17191F] border border-[#D4A853]/65 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-bold text-[#F5D68E]">{c.name}</span>
+                        <span className="text-[11px] font-bold text-[#4CA97E]">
+                          {HERO_TEMPLATES[c.heroPair[0]]?.name} + {HERO_TEMPLATES[c.heroPair[1]]?.name}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5 text-[10.5px] font-mono-num">
+                        <span className="px-1.5 py-0.5 rounded bg-black/35" style={{ color: elem.color }}>
+                          {elem.name}({elem.hanja})
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-black/35 text-[#7CC3F7]">
+                          SP {c.spCost} · 인연 Lv.{c.requiredBondLevel}+
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-black/35 text-[#C6CBD4]">
+                          배율 ×{c.powerRatio} · 범위 {c.aoeRadius}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#C6CBD4] leading-relaxed">{c.description}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {filteredSkills.length === 0 && filteredCombos.length === 0 && (
+            <div className="py-12 text-center text-xs text-[#8E96A4] rounded-xl bg-[#16191E] border border-[#282E39]">
+              조건에 일치하는 스킬이 없습니다.
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Section 2B: Comprehensive Tactical Guide (Weakness, Counterplay, Terrain, Traits & Book EXP) */}
+      {sectionTab === 'WEAKNESS' && (
+        <div className="space-y-6">
+          {/* 1. Weakness Management & Counterplay Matrix */}
+          <div className="rounded-xl bg-[#1C2026] border border-[#E05A47]/45 p-4 @2xl:p-6 space-y-4">
+            <div>
+              <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8] flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 text-[#E87664]" />
+                약점 관리와 전장 대응법
+              </h2>
+              <p className="text-xs text-[#9EA4B0] mt-1">
+                병종 상성, 특수병종 약점, 기상 역전, 진법 열세, 장수 개별 능력치 편차(예: 여포의 낮은 지력·친화 한계)를 보완하는 실전 지침입니다.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 @lg:grid-cols-2 gap-3 text-xs">
+              <div className="p-4 rounded-lg bg-[#16191E] border border-[#2C333F] space-y-1.5">
+                <div className="font-bold text-[#F5B041]">1. 등갑군 화공 약점(+30%) & 우천 대응</div>
+                <p className="text-[#C6CBD4] leading-relaxed">
+                  「등갑군」은 물리 방어가 높지만 화공(火) 피해가 +30% 증가합니다. 적에 주유·육손·제갈량 등 화계 책사가 있을 때는{' '}
+                  <strong className="text-[#7CC4FA]">우천(비) 기상</strong> 출정이나 수계 아군 엄호,{' '}
+                  <strong className="text-[#65D16E]">방원진</strong> 후열 배치로 화공 피해를 상쇄하세요.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-lg bg-[#16191E] border border-[#2C333F] space-y-1.5">
+                <div className="font-bold text-[#F5B041]">2. 백마 철현인장 단일 보스전 약점 & 난사 오사 제어</div>
+                <p className="text-[#C6CBD4] leading-relaxed">
+                  「백마 철현인장」은 적이 많을수록 위력과 SP 회복이 폭증하지만{' '}
+                  <strong className="text-[#E87664]">단일 적 상대 시 피해가 감소</strong>합니다. 보스전에서는{' '}
+                  <strong className="text-[#65D16E]">협동(포위 공격)</strong>이나 단일 필살 장수를 동반하세요.{' '}
+                  또한 일반 장수의 「난사」는 아군도 타격하므로{' '}
+                  <strong className="text-[#D4A853]">공손찬 전용 배속</strong> 또는 아군 산개 진형으로 오사를 차단하세요.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-lg bg-[#16191E] border border-[#2C333F] space-y-1.5">
+                <div className="font-bold text-[#F5B041]">3. 무력 특화 맹장(여포 등)의 지력·책략 약점 보완</div>
+                <p className="text-[#C6CBD4] leading-relaxed">
+                  여포처럼 <strong className="text-[#E87664]">초기 지력(4)·지력 성장(0)·친화 한계(45)</strong>가 낮은 맹장은 적 책략과 기절에 취약합니다.{' '}
+                  <strong className="text-[#7CC4FA]">명장 UI 병서 수련</strong>으로 지력/통솔 상한을 채우고,{' '}
+                  <strong className="text-[#65D16E]">초선·여준·여린</strong> 가족 시너지 및 책사(제갈량/심공) 회복으로 보완하세요.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-lg bg-[#16191E] border border-[#2C333F] space-y-1.5">
+                <div className="font-bold text-[#F5B041]">4. 팔진 8대 진법 & 오행 상극 열세 역전</div>
+                <p className="text-[#C6CBD4] leading-relaxed">
+                  적 장수의 진법(우위 +24% vs 불리 -20%)과 오행(우위 +30% vs 불리 -20%)을 전투 전 출정 브리핑에서 확인하고, 장수별 개별 진형을 변경해 역상성을 맞히세요.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* 2. Terrain & Weather Features */}
+          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-6 space-y-4">
+            <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8] flex items-center gap-2">
+              <Compass className="w-4 h-4 text-[#4CA97E]" />
+              지형 · 기상 특징 및 병종 활용법
+            </h2>
+            <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-3 gap-3 text-xs">
+              {Object.entries(TERRAIN_INFO).map(([k, t]) => (
+                <div key={k} className="p-3.5 rounded-lg bg-[#16191E] border border-[#282E39] space-y-1">
+                  <div className="flex items-center justify-between font-bold">
+                    <span className="text-[#4CA97E]">{t.name}</span>
+                    <span className="font-mono-num text-[#D4A853]">
+                      이동 {t.moveCost} · 회피+{t.evadeBonus}% · 방+{t.defBonus}%
+                    </span>
+                  </div>
+                  <p className="text-[#C6CBD4] leading-relaxed">{t.desc}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-4 gap-3 text-xs pt-2 border-t border-[#262C37]">
+              {Object.entries(WEATHER_INFO).map(([k, w]) => (
+                <div key={k} className="p-3.5 rounded-lg bg-[#16191E] border border-[#282E39] space-y-1">
+                  <div className="font-bold text-[#D4A853]">{w.name}</div>
+                  <p className="text-[#C6CBD4] leading-relaxed">{w.effectDesc}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* 3. Book EXP Training & Attribute Caps + Traits Summary */}
+          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-6 space-y-4">
+            <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">
+              명장 병서 수련({BOOK_EXP_PER_GAIN.toLocaleString()} EXP) · 속성 상한 · 친화력 · 각종 특징 정리
+            </h2>
+            <div className="grid grid-cols-2 @xl:grid-cols-4 gap-2.5 text-xs">
+              {(['LOW', 'MID', 'HIGH', 'LEGEND'] as MilitaryBookGrade[]).map((g) => {
+                const b = MILITARY_BOOK_DROPS[g];
+                return (
+                  <div key={g} className="p-3 rounded-lg bg-[#16191E] border border-[#2C333F] space-y-1">
+                    <div className="font-bold" style={{ color: b.color }}>
+                      {b.name}
+                    </div>
+                    <div className="font-mono-num text-[#65D16E]">+{b.expGain.toLocaleString()} EXP</div>
+                    <div className="text-[11px] text-[#9EA4B0]">{b.description}</div>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="text-xs text-[#C6CBD4] leading-relaxed">
+              • <strong className="text-[#D4A853]">병서 경험치 수련</strong>: 전투 난이도별로 병서가 드랍되며,{' '}
+              <strong>장수 육성 → 명장 UI</strong>에서 사용해 <strong>10,000 EXP</strong>를 채울 때마다 상한에 도달하지 않은 속성(통솔·무력·지력·민첩) 중 1종이 랜덤으로 <strong>+1~2 상승</strong>합니다.
+              <br />• <strong className="text-[#4CA97E]">직업·등급별 속성 최고치</strong>: 병종 계열(무장/기병/창병/궁병/책사)과 승급 등급(C→S★★)에 따라 최대 속성치가 정해지며, 승급할수록 상한이 +8씩 열립니다.
+              <br />• <strong className="text-[#7CC4FA]">친화력 & 심공 연동</strong>: 장수마다 고유 친화력 상한이 존재하며(예: 여포 45), 친화력이 높을수록 「심공」의 적 부상병 흡수 치유량이 증가합니다.
+            </p>
+            <div className="grid grid-cols-2 @3xl:grid-cols-3 gap-2.5 text-xs pt-2 border-t border-[#262C37]">
+              {Object.values(TRAITS).map((tr) => (
+                <div key={tr.id} className="p-3 rounded-lg bg-[#16191E] border border-[#282E39]">
+                  <div className="font-bold text-[#F3EFE8]">{tr.name}</div>
+                  <div className="text-[11px] text-[#4CA97E] mt-0.5">{tr.combatEffectLabel}</div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}

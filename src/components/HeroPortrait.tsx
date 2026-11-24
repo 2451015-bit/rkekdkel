@@ -9,6 +9,7 @@ interface HeroPortraitProps {
   element?: ElementType;
   promotionTier?: HeroPromotionTier;
   awakened?: boolean;
+  masterGrade?: number;
   zhaoyunMasterGrade?: number;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   className?: string;
@@ -64,6 +65,7 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = ({
   element,
   promotionTier,
   awakened = false,
+  masterGrade,
   zhaoyunMasterGrade,
   size = 'md',
   className = '',
@@ -73,13 +75,13 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = ({
   const elemColor = element ? ELEMENT_INFO[element].color : '#D4A853';
   const tierMeta = promotionTier !== undefined ? TIER_SHORT_LABEL[promotionTier] : null;
   const customImgStyle = getPortraitImgStyle(src, 'square');
-  const zyGrade = Math.max(0, Math.min(5, zhaoyunMasterGrade ?? (awakened ? 5 : 0)));
+  const mGrade = Math.max(0, Math.min(5, masterGrade ?? zhaoyunMasterGrade ?? (awakened ? 5 : 0)));
 
-  const frameClass = awakened || zyGrade >= 5
+  const frameClass = awakened || mGrade >= 5
     ? 'border-2 border-[#F5B041] ring-2 ring-[#E05A47]/80 shadow-[0_0_16px_rgba(245,176,65,0.55)]'
-    : zyGrade >= 3
+    : mGrade >= 3
     ? 'border-2 border-[#D4A853] ring-1 ring-[#F5D689]/55 shadow-[0_0_12px_rgba(212,168,83,0.4)]'
-    : zyGrade >= 1
+    : mGrade >= 1
     ? 'border-2 border-[#7CC4FA] shadow-[0_0_8px_rgba(124,196,250,0.3)]'
     : 'border border-[#2F3642]';
 
@@ -108,29 +110,29 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = ({
         </div>
       )}
 
-      {(awakened || zyGrade >= 3) && (
+      {(awakened || mGrade >= 3) && (
         <div
           className="pointer-events-none absolute inset-0 rounded-lg"
           style={{
             boxShadow:
-              awakened || zyGrade >= 5
+              awakened || mGrade >= 5
                 ? 'inset 0 0 12px rgba(224, 90, 71, 0.45), inset 0 0 4px rgba(245, 176, 65, 0.75)'
                 : 'inset 0 0 8px rgba(212, 168, 83, 0.35)',
           }}
         />
       )}
 
-      {(awakened || zyGrade >= 1) && size !== 'xs' && (
+      {(awakened || mGrade >= 1) && size !== 'xs' && (
         <div
           className={`absolute top-0 left-0 px-1 py-0.5 rounded-br text-[8.5px] font-black tracking-tight leading-none shadow ${
-            awakened || zyGrade >= 5
+            awakened || mGrade >= 5
               ? 'bg-gradient-to-r from-[#C93B3B] to-[#D4A853] text-[#FFF7E6]'
-              : zyGrade >= 3
+              : mGrade >= 3
               ? 'bg-gradient-to-r from-[#8C5E1A] to-[#D4A853] text-[#FFF7E6]'
               : 'bg-gradient-to-r from-[#1D4E7A] to-[#4A90D9] text-[#EBF6FF]'
           }`}
         >
-          {awakened || zyGrade >= 5 ? '무쌍' : `명장${ROMAN_GRADES[zyGrade]}`}
+          {awakened || mGrade >= 5 ? '무쌍' : `명장${ROMAN_GRADES[mGrade]}`}
         </div>
       )}
 

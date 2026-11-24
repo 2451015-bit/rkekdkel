@@ -7,6 +7,7 @@ import {
   FORMATIONS,
   TROOP_CLASSES,
   WEATHER_INFO,
+  scaleMissionToDifficulty,
 } from '../data/gameData';
 import { FormationSlot, MissionCategory, MissionDef } from '../types/game';
 import { HeroPortrait } from './HeroPortrait';
@@ -18,6 +19,8 @@ interface ExpeditionViewProps {
   onRefreshMissions: () => void;
   onStartBattle: (mission: MissionDef) => void;
 }
+
+const DIFFICULTY_LEVELS: (1 | 2 | 3 | 4 | 5)[] = [1, 2, 3, 4, 5];
 
 const DIFFICULTY_META: Record<
   number,
@@ -51,6 +54,13 @@ const DIFFICULTY_META: Record<
     pinBg: 'from-[#421B18] to-[#27100E]',
     ringColor: 'rgba(240, 106, 89, 0.6)',
   },
+  5: {
+    roman: 'Ⅴ',
+    label: '폐업',
+    color: '#E879F9',
+    pinBg: 'from-[#3D1236] to-[#210A1E]',
+    ringColor: 'rgba(232, 121, 249, 0.6)',
+  },
 };
 
 const RARITY_META: Record<string, { label: string; color: string }> = {
@@ -78,10 +88,11 @@ const THEATERS: {
     tabActive: 'border-[#5ED098] bg-[#192B23] text-[#E6FFF2]',
     routeStroke: '#5ED098',
     coords: [
-      { x: 18, y: 66 },
-      { x: 40, y: 40 },
-      { x: 64, y: 56 },
-      { x: 83, y: 27 },
+      { x: 14, y: 66 },
+      { x: 32, y: 36 },
+      { x: 52, y: 62 },
+      { x: 70, y: 31 },
+      { x: 87, y: 54 },
     ],
     icon: <Shield className="w-4 h-4" />,
   },
@@ -93,10 +104,11 @@ const THEATERS: {
     tabActive: 'border-[#F2C15A] bg-[#2D2212] text-[#FFF4DC]',
     routeStroke: '#F2C15A',
     coords: [
-      { x: 20, y: 31 },
-      { x: 42, y: 62 },
-      { x: 65, y: 33 },
-      { x: 84, y: 60 },
+      { x: 15, y: 33 },
+      { x: 34, y: 65 },
+      { x: 52, y: 32 },
+      { x: 71, y: 64 },
+      { x: 87, y: 34 },
     ],
     icon: <Flame className="w-4 h-4" />,
   },
@@ -108,10 +120,11 @@ const THEATERS: {
     tabActive: 'border-[#6BB5F5] bg-[#162538] text-[#E8F4FF]',
     routeStroke: '#6BB5F5',
     coords: [
-      { x: 17, y: 48 },
-      { x: 39, y: 26 },
-      { x: 60, y: 68 },
-      { x: 83, y: 42 },
+      { x: 14, y: 50 },
+      { x: 32, y: 26 },
+      { x: 51, y: 67 },
+      { x: 70, y: 35 },
+      { x: 87, y: 58 },
     ],
     icon: <Users className="w-4 h-4" />,
   },
@@ -126,6 +139,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<MissionCategory>('STANDARD');
   const [selectedMissionId, setSelectedMissionId] = useState<string>(missions[0]?.id ?? '');
+  const [difficultyOverride, setDifficultyOverride] = useState<Record<string, 1 | 2 | 3 | 4 | 5>>({});
 
   const groupedMissions = useMemo(() => {
     const map: Record<MissionCategory, MissionDef[]> = {
@@ -145,7 +159,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
 
   const theaterList = groupedMissions[selectedCategory];
 
-  const selectedMission = useMemo(() => {
+  const baseMission = useMemo(() => {
     return (
       theaterList.find((m) => m.id === selectedMissionId) ??
       theaterList[0] ??
@@ -154,12 +168,21 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
   }, [theaterList, selectedMissionId, missions]);
 
   useEffect(() => {
-    if (selectedMission && selectedMission.id !== selectedMissionId) {
-      setSelectedMissionId(selectedMission.id);
+    if (baseMission && baseMission.id !== selectedMissionId) {
+      setSelectedMissionId(baseMission.id);
     }
-  }, [selectedMission, selectedMissionId]);
+  }, [baseMission, selectedMissionId]);
 
-  if (!selectedMission) return null;
+  const chosenDifficulty = (baseMission
+    ? difficultyOverride[baseMission.id] ?? baseMission.difficulty
+    : 1) as 1 | 2 | 3 | 4 | 5;
+
+  const selectedMission = useMemo(() => {
+    if (!baseMission) return null;
+    return scaleMissionToDifficulty(baseMission, chosenDifficulty);
+  }, [baseMission, chosenDifficulty]);
+
+  if (!baseMission || !selectedMission) return null;
 
   const activeTheater =
     THEATERS.find((t) => t.id === selectedCategory) ?? THEATERS[0];
@@ -248,6 +271,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
           <img
             src={BACKDROP_WAR_MAP}
             alt="삼국 전략 전장 지도"
+            referrerPolicy="no-referrer"
             className="absolute inset-0 w-full h-full object-cover opacity-80"
           />
           <div
@@ -260,11 +284,8 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
 
           {/* Top-left Map Theater Plaque */}
           <div className={`relative z-10 flex items-center justify-between ${compact ? 'p-2' : 'p-3.5'}`}>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded border border-[#7A5E3B]/85 bg-[#17120D]/90 backdrop-blur-sm shadow">
-              <span
-                className="w-2 h-2 rounded-full"
-                style={{ backgroundColor: activeTheater.accent }}
-              />
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded border border-[#7A5E3B]/85 bg-[#17120D]/90 backdrop-blur-sm shadow">
+              <MapPin className="w-3.5 h-3.5 shrink-0" style={{ color: activeTheater.accent }} />
               <span className={`${compact ? 'text-[11px]' : 'text-xs'} font-bold text-[#F3E6CC]`}>
                 {activeTheater.title}
               </span>
@@ -274,7 +295,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
             </div>
           </div>
 
-          {/* Campaign Route SVG Lines connecting 4 nodes */}
+          {/* Campaign Route SVG Lines connecting 5 nodes */}
           <svg
             viewBox="0 0 100 100"
             preserveAspectRatio="none"
@@ -286,7 +307,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
               strokeWidth="1.2"
               points={theaterList
                 .map((_, i) => {
-                  const pt = activeTheater.coords[i] ?? { x: 20 + i * 20, y: 50 };
+                  const pt = activeTheater.coords[i] ?? { x: 14 + i * 18, y: 50 };
                   return `${pt.x},${pt.y}`;
                 })
                 .join(' ')}
@@ -299,18 +320,20 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
               strokeDasharray="1.8 1.5"
               points={theaterList
                 .map((_, i) => {
-                  const pt = activeTheater.coords[i] ?? { x: 20 + i * 20, y: 50 };
+                  const pt = activeTheater.coords[i] ?? { x: 14 + i * 18, y: 50 };
                   return `${pt.x},${pt.y}`;
                 })
                 .join(' ')}
             />
           </svg>
 
-          {/* 4 Selectable Stage Pins on Map */}
+          {/* 5 Selectable Stage Pins on Map (Including 5th 폐업 Battlefield) */}
           {theaterList.map((m, idx) => {
-            const pt = activeTheater.coords[idx] ?? { x: 20 + idx * 20, y: 50 };
-            const active = m.id === selectedMission.id;
-            const dMeta = DIFFICULTY_META[m.difficulty] ?? DIFFICULTY_META[1];
+            const pt = activeTheater.coords[idx] ?? { x: 14 + idx * 18, y: 50 };
+            const active = m.id === baseMission.id;
+            const nodeDiff = (difficultyOverride[m.id] ?? m.difficulty) as 1 | 2 | 3 | 4 | 5;
+            const dMeta = DIFFICULTY_META[nodeDiff] ?? DIFFICULTY_META[1];
+            const displayNodeMission = nodeDiff === m.difficulty ? m : scaleMissionToDifficulty(m, nodeDiff);
             const nodeEnemy = m.enemies.find((e) => e.isBoss) ?? m.enemies[0];
             const nodeBossTpl = nodeEnemy
               ? ENEMY_TEMPLATES[nodeEnemy.enemyTemplateId]
@@ -371,7 +394,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                       {dMeta.label}
                     </span>
                     <span className="text-[9.5px] font-mono-num text-[#DFCAA2]">
-                      Lv.{m.recommendedLevel}
+                      Lv.{displayNodeMission.recommendedLevel}
                     </span>
                   </div>
                   <div
@@ -429,6 +452,54 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                   <CloudSun className="w-3 h-3 text-[#6BB5F5]" />
                   기상 {WEATHER_INFO[selectedMission.weather].name}
                 </span>
+              </div>
+
+              {/* Per-Battlefield 5-Tier Difficulty Selector (초급~폐업) */}
+              <div className={`${compact ? 'pt-1' : 'pt-1.5'} space-y-1`}>
+                <div className="flex items-center justify-between text-[10px] text-[#C8B89A]">
+                  <span className="font-bold">전장 난이도 선택</span>
+                  {selectedMission.difficulty === 5 && (
+                    <span className="font-bold text-[#E879F9]">최고 난이도 보상 배율 적용</span>
+                  )}
+                </div>
+                <div
+                  data-testid="battlefield-difficulty-selector"
+                  className="grid grid-cols-5 gap-1 rounded-lg bg-[#120E0A] p-0.5 border border-[#493725]"
+                >
+                  {DIFFICULTY_LEVELS.map((d) => {
+                    const meta = DIFFICULTY_META[d];
+                    const isSel = chosenDifficulty === d;
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() =>
+                          setDifficultyOverride((prev) => ({
+                            ...prev,
+                            [baseMission.id]: d,
+                          }))
+                        }
+                        className={`rounded font-bold transition-all cursor-pointer whitespace-nowrap text-center ${
+                          compact ? 'py-0.5 px-1 text-[9.5px]' : 'py-1 px-1.5 text-[10.5px]'
+                        } ${
+                          isSel
+                            ? 'bg-[#2C2014] border shadow-sm'
+                            : 'border border-transparent text-[#8F806C] hover:text-[#EAE0D0]'
+                        }`}
+                        style={
+                          isSel
+                            ? {
+                                color: meta.color,
+                                borderColor: meta.color,
+                              }
+                            : undefined
+                        }
+                      >
+                        {meta.roman} {meta.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 

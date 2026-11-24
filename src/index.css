@@ -163,3 +163,106 @@
   animation: battle-damage-float 1020ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes battle-lunge-up {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  35% { transform: translate3d(0, -10px, 0) scale(1.07); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes battle-lunge-down {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  35% { transform: translate3d(0, 10px, 0) scale(1.07); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes battle-board-shake {
+  0% { transform: translate3d(0, 0, 0); }
+  15% { transform: translate3d(-5px, 3px, 0); }
+  30% { transform: translate3d(5px, -3px, 0); }
+  45% { transform: translate3d(-4px, -2px, 0); }
+  65% { transform: translate3d(3px, 2px, 0); }
+  85% { transform: translate3d(-2px, 1px, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes battle-barrage-rain {
+  0% {
+    transform: translate3d(-35px, -50px, 0) rotate(28deg) scaleY(0.8);
+    opacity: 0;
+  }
+  18% { opacity: 1; }
+  80% { opacity: 1; }
+  100% {
+    transform: translate3d(95px, 185px, 0) rotate(28deg) scaleY(1.15);
+    opacity: 0;
+  }
+}
+
+@keyframes battle-coop-slash {
+  0% { transform: scale(0.35) rotate(-32deg); opacity: 0; }
+  30% { transform: scale(1.15) rotate(6deg); opacity: 1; }
+  100% { transform: scale(1.38) rotate(24deg); opacity: 0; }
+}
+
+@keyframes battle-crit-ring {
+  0% { transform: scale(0.25) rotate(0deg); opacity: 1; }
+  50% { transform: scale(1.22) rotate(45deg); opacity: 0.92; }
+  100% { transform: scale(1.6) rotate(90deg); opacity: 0; }
+}
+
+@keyframes battle-elem-pulse {
+  0% { transform: scale(0.3); opacity: 0.95; filter: brightness(1.4); }
+  55% { transform: scale(1.25); opacity: 0.85; filter: brightness(1.2); }
+  100% { transform: scale(1.65); opacity: 0; filter: brightness(1); }
+}
+
+@keyframes battle-drain-siphon {
+  0% { transform: scale(1.45); opacity: 0.2; }
+  45% { transform: scale(0.9); opacity: 0.95; }
+  100% { transform: scale(0.25); opacity: 0; }
+}
+
+@keyframes battle-banner-pop {
+  0% { transform: translate3d(-50%, 10px, 0) scale(0.88); opacity: 0; }
+  16% { transform: translate3d(-50%, 0, 0) scale(1.03); opacity: 1; }
+  80% { transform: translate3d(-50%, -2px, 0) scale(1); opacity: 1; }
+  100% { transform: translate3d(-50%, -10px, 0) scale(0.95); opacity: 0; }
+}
+
+.anim-battle-lunge-u {
+  animation: battle-lunge-up 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.anim-battle-lunge-d {
+  animation: battle-lunge-down 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.anim-battle-board-shake {
+  animation: battle-board-shake 360ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+.anim-battle-barrage-rain {
+  animation: battle-barrage-rain 560ms cubic-bezier(0.18, 0.72, 0.35, 1) forwards;
+}
+
+.anim-battle-coop-slash {
+  animation: battle-coop-slash 460ms ease-out forwards;
+}
+
+.anim-battle-crit-ring {
+  animation: battle-crit-ring 480ms ease-out forwards;
+}
+
+.anim-battle-fx-elem {
+  animation: battle-elem-pulse 520ms ease-out forwards;
+}
+
+.anim-battle-fx-drain {
+  animation: battle-drain-siphon 560ms ease-in forwards;
+}
+
+.anim-battle-banner-pop {
+  animation: battle-banner-pop 1250ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+

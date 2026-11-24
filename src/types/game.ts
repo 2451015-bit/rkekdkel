@@ -182,6 +182,55 @@ export interface MilitaryBookDef {
   description: string;
 }
 
+export type MilitaryBookGrade = 'LOW' | 'MID' | 'HIGH' | 'LEGEND';
+
+export interface MilitaryBookDropDef {
+  grade: MilitaryBookGrade;
+  name: string;
+  rarity: Rarity;
+  expGain: number;
+  difficulty: 1 | 2 | 3 | 4 | 5;
+  color: string;
+  description: string;
+}
+
+export interface MasterFeatureDef {
+  id: string;
+  order: number; // 1..20
+  name: string;
+  category: 'OFFENSE' | 'STRATAGEM' | 'DEFENSE' | 'AGILITY' | 'SUPREME';
+  tierBand: 'BASE' | 'MASTER'; // BASE: 1..10 (기본 10슬롯 한도 내), MASTER: 11..20 (최종 승급·명장 만랩 시 개방)
+  requiredPromotionTier: HeroPromotionTier;
+  requiredMasterGrade: number;
+  goldCost: number;
+  sealCost: number;
+  bonuses: {
+    allStats?: number;
+    atkPct?: number;
+    magPct?: number;
+    defPct?: number;
+    hpPct?: number;
+    critBonus?: number;
+    critCapBonus?: number;
+    evadeBonus?: number;
+    spPerTurn?: number;
+    startSp?: number;
+    defPiercePct?: number;
+    moveBonus?: number;
+  };
+  summary: string;
+}
+
+export interface SkillGachaPullResult {
+  skillId: string;
+  skillName: string;
+  baseGrade: SkillGrade;
+  outcome: 'NEW' | 'LEVEL_UP' | 'CONVERTED';
+  newLevel: number;
+  bonusStones: number;
+  bonusGold: number;
+}
+
 export interface TraitDef {
   id: string;
   name: string;
@@ -197,6 +246,8 @@ export interface SkillDef {
   gradeLabel?: string;
   isPassive?: boolean;
   isAwakenedUltimate?: boolean;
+  isNewSkill?: boolean;
+  consumesAllSp?: boolean;
   type: 'PHYSICAL' | 'STRATAGEM' | 'SUPPORT' | 'HEAL';
   element: ElementType;
   spCost: number;
@@ -266,6 +317,8 @@ export interface HeroTemplate {
   aptitude: Record<TroopFamily, 'S' | 'A' | 'B'>;
   baseStats: CoreStats;
   growthPerLevel: CoreStats;
+  affectionCap?: number;
+  statCapBonus?: Partial<CoreStats>;
   innateTraits: string[];
   awakenableTraits: string[];
   signatureSkillId: string;
@@ -302,10 +355,12 @@ export interface HeroInstance {
   unspentPoints: number;
   allocatedStats: CoreStats;
   promotionTier: HeroPromotionTier;
-  zhaoyunMasterGrade?: number; // 조운 전용 명장등급 (0~5)
+  masterGrade?: number; // 전체 장수 공용 명장등급 (0~5)
+  zhaoyunMasterGrade?: number; // 조운 명장등급 호환 필드 (0~5)
+  unlockedMasterFeatureIds?: string[]; // 개방된 명장 기능 ID (기본 최대 10개 -> 최고등급+명장5 달성 시 20개)
   elementLevel: number; // 1 to 5 (오행 속성 단련)
   affection: number; // 0 to 100 (호감도 Lv.1~Lv.5 MAX)
-  legendAwakened: boolean; // 호감도 최대 달성 시 명장 각성 완료
+  legendAwakened: boolean; // 호감도/명장 각성 완료 여부
   troopClass: TroopClassId;
   unlockedClasses: TroopClassId[];
   classVariantLevels: Partial<Record<TroopClassId, number>>; // 1 to 10 (만랩 10)
@@ -322,6 +377,8 @@ export interface HeroInstance {
   battlesWon: number;
   kills: number;
   formationId?: FormationId;
+  bookExp?: number; // 0~9999 (10,000 도달 시 랜덤 속성 +1~2 상승)
+  bookBonusStats?: CoreStats; // 병서 경험치 10,000 달성으로 얻은 영구 속성
 }
 
 export type BondCategory = 'OATH' | 'TRUST' | 'MENTOR' | 'RIVAL' | 'COMRADE';
@@ -387,7 +444,7 @@ export interface MissionDef {
   region: string;
   category: MissionCategory;
   type: MissionType;
-  difficulty: 1 | 2 | 3 | 4;
+  difficulty: 1 | 2 | 3 | 4 | 5;
   recommendedLevel: number;
   weather: WeatherType;
   terrainFocus: TerrainType;
@@ -434,7 +491,9 @@ export interface BattleUnit {
   isBoss?: boolean;
   level: number;
   promotionTier?: HeroPromotionTier;
+  masterGrade?: number;
   zhaoyunMasterGrade?: number;
+  unlockedMasterFeatureIds?: string[];
   legendAwakened?: boolean;
   classVariantLevel?: number;
   specialTroopId?: string;
@@ -444,6 +503,8 @@ export interface BattleUnit {
   hasLubuCollectionAoe?: boolean;
   equippedItemNames?: string[];
   equippedWeaponTemplateId?: string;
+  equippedTroopTemplateId?: string;
+  affection?: number;
   str?: number;
   troopClass: TroopClassId;
   element: ElementType;
@@ -502,6 +563,8 @@ export interface BattleResultSummary {
   }[];
   droppedItems: InventoryItem[];
   droppedBookSkillId?: string;
+  droppedBookGrade?: MilitaryBookGrade;
+  droppedBookCount?: number;
 }
 
 export interface CollectionDef {
@@ -550,6 +613,7 @@ export interface GameSaveState {
   inventory: InventoryItem[];
   bonds: Record<string, BondState>;
   unlockedSkillBooks: string[];
+  droppedMilitaryBooks?: Record<MilitaryBookGrade, number>;
   soundMuted: boolean;
   missionsSeed: number;
 }

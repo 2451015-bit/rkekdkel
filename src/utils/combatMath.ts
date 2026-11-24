@@ -8,7 +8,9 @@ import {
   HERO_TEMPLATES,
   HISTORICAL_BONDS,
   ITEM_TEMPLATES,
+  MASTER_FEATURES,
   MILITARY_BOOKS,
+  SKILLS,
   SPECIAL_TROOPS,
   TERRAIN_INFO,
   TROOP_CLASSES,
@@ -28,10 +30,14 @@ import {
   HeroInstance,
   HeroPromotionTier,
   InventoryItem,
+  MasterFeatureDef,
+  MilitaryBookGrade,
   SkillDef,
+  SkillGachaPullResult,
   SkillGrade,
   TerrainType,
   TroopClassId,
+  TroopFamily,
   WeatherType,
 } from '../types/game';
 
@@ -42,9 +48,20 @@ export const MAX_SKILL_LEVEL = 5;
 export const MAX_SPECIAL_TROOP_LEVEL = 5;
 export const MAX_BOOK_LEVEL = 5;
 export const AFFECTION_MAX = 100;
+export const BOOK_EXP_PER_GAIN = 10000;
+export const MILITARY_BOOK_GRADE_BY_DIFFICULTY: Record<1 | 2 | 3 | 4 | 5, MilitaryBookGrade> = {
+  1: 'LOW',
+  2: 'MID',
+  3: 'HIGH',
+  4: 'LEGEND',
+  5: 'LEGEND',
+};
 export const BASE_CRIT_CAP = 40;
 export const STARTING_PROMOTION_TIER: HeroPromotionTier = 0; // 무조건 C등급부터 시작
 export const ZHAOYUN_MASTER_MAX_GRADE = 5;
+export const MASTER_MAX_GRADE = 5;
+export const BASE_MASTER_FEATURE_CAP = 10;
+export const MAX_MASTER_FEATURE_CAP = 20;
 
 export interface ZhaoyunMasterTierDef {
   grade: number;
@@ -178,6 +195,340 @@ export function getNextZhaoyunMasterTier(currentGrade = 0): ZhaoyunMasterTierDef
   const next = Math.floor(currentGrade) + 1;
   if (next > ZHAOYUN_MASTER_MAX_GRADE) return null;
   return ZHAOYUN_MASTER_TIERS[next];
+}
+
+// === 전 장수 공용 명장 5단계 체계 & 20기능 시스템 ===
+export const UNIVERSAL_MASTER_TIERS: ZhaoyunMasterTierDef[] = [
+  {
+    grade: 0,
+    title: '수련 대기',
+    requiredLevel: 1,
+    goldCost: 0,
+    sealCost: 0,
+    coreBonus: 0,
+    atkPct: 0,
+    defPct: 0,
+    hpPct: 0,
+    critBonus: 0,
+    critCapBonus: 0,
+    spPerTurn: 0,
+    moveBonus: 0,
+    defPiercePct: 0,
+    summary: '명장 I등급 승격으로 공용 명장 등급과 20기능 슬롯을 개방하세요.',
+  },
+  {
+    grade: 1,
+    title: '명장 Ⅰ · 초야의 영웅',
+    requiredLevel: 1,
+    goldCost: 260,
+    sealCost: 2,
+    coreBonus: 2,
+    atkPct: 5,
+    defPct: 4,
+    hpPct: 3,
+    critBonus: 2,
+    critCapBonus: 0,
+    spPerTurn: 0,
+    moveBonus: 0,
+    defPiercePct: 0,
+    summary: '전 능력치 +2 · 공/책 +5% · 방 +4% · 병력 +3% · 치명 +2% · 기능 슬롯 확장',
+  },
+  {
+    grade: 2,
+    title: '명장 Ⅱ · 일기당천',
+    requiredLevel: 3,
+    goldCost: 420,
+    sealCost: 3,
+    coreBonus: 4,
+    atkPct: 10,
+    defPct: 8,
+    hpPct: 6,
+    critBonus: 4,
+    critCapBonus: 0,
+    spPerTurn: 3,
+    moveBonus: 0,
+    defPiercePct: 0,
+    summary: '전 능력치 +4 · 공/책 +10% · 방 +8% · 병력 +6% · 기력 +3/턴',
+  },
+  {
+    grade: 3,
+    title: '명장 Ⅲ · 진영의 기둥',
+    requiredLevel: 6,
+    goldCost: 640,
+    sealCost: 5,
+    coreBonus: 6,
+    atkPct: 16,
+    defPct: 12,
+    hpPct: 10,
+    critBonus: 7,
+    critCapBonus: 8,
+    spPerTurn: 5,
+    moveBonus: 0,
+    defPiercePct: 0,
+    summary: '전 능력치 +6 · 공/책 +16% · 방 +12% · 병력 +10% · 치명상한 +8% · 기력 +5/턴',
+  },
+  {
+    grade: 4,
+    title: '명장 Ⅳ · 천하 명장',
+    requiredLevel: 9,
+    goldCost: 900,
+    sealCost: 7,
+    coreBonus: 9,
+    atkPct: 22,
+    defPct: 16,
+    hpPct: 15,
+    critBonus: 10,
+    critCapBonus: 12,
+    spPerTurn: 7,
+    moveBonus: 1,
+    defPiercePct: 12,
+    summary: '전 능력치 +9 · 공/책 +22% · 방 +16% · 기동 +1 · 관통 12% · 치명상한 +12%',
+  },
+  {
+    grade: 5,
+    title: '명장 Ⅴ · 천하무쌍 풀만랩',
+    requiredLevel: 12,
+    goldCost: 1250,
+    sealCost: 10,
+    coreBonus: 13,
+    atkPct: 30,
+    defPct: 22,
+    hpPct: 20,
+    critBonus: 14,
+    critCapBonus: 18,
+    spPerTurn: 9,
+    moveBonus: 1,
+    defPiercePct: 20,
+    summary: '전 능력치 +13 · 공/책 +30% · 방 +22% · 병력 +20% · 관통 20% · S★★ 등급과 결합 시 20기능 전체 개방!',
+  },
+];
+
+export function getHeroMasterGrade(hero?: {
+  id?: string;
+  heroId?: string;
+  masterGrade?: number;
+  zhaoyunMasterGrade?: number;
+  legendAwakened?: boolean;
+} | null): number {
+  if (!hero) return 0;
+  const isZy = hero.id === 'zhaoyun' || hero.heroId === 'zhaoyun';
+  if (typeof hero.masterGrade === 'number') {
+    return Math.max(0, Math.min(MASTER_MAX_GRADE, Math.floor(hero.masterGrade)));
+  }
+  if (typeof hero.zhaoyunMasterGrade === 'number') {
+    return Math.max(0, Math.min(MASTER_MAX_GRADE, Math.floor(hero.zhaoyunMasterGrade)));
+  }
+  if (isZy && hero.legendAwakened) return MASTER_MAX_GRADE;
+  return 0;
+}
+
+export function getHeroMasterTierDef(heroId: string, grade = 0): ZhaoyunMasterTierDef {
+  const idx = Math.max(0, Math.min(MASTER_MAX_GRADE, Math.floor(grade)));
+  return heroId === 'zhaoyun' ? ZHAOYUN_MASTER_TIERS[idx] : UNIVERSAL_MASTER_TIERS[idx];
+}
+
+export function getNextHeroMasterTier(heroId: string, currentGrade = 0): ZhaoyunMasterTierDef | null {
+  const next = Math.floor(currentGrade) + 1;
+  if (next > MASTER_MAX_GRADE) return null;
+  return heroId === 'zhaoyun' ? ZHAOYUN_MASTER_TIERS[next] : UNIVERSAL_MASTER_TIERS[next];
+}
+
+/**
+ * 명장 기능 개방 가능 최대치:
+ * - 기본/성장 구간에서는 최대 10개로 한정 (2 + 승급등급 + 명장등급, 상한 10)
+ * - 최고 승급 등급(S★★ = 5) AND 명장 풀만랩(명장 V = 5) 동시 달성 시 최종 20개 기능 전부 오픈 가능!
+ */
+export function getHeroMasterFeatureCap(promotionTier: HeroPromotionTier, masterGrade: number): number {
+  const safeTier = Math.max(0, Math.min(5, Math.floor(promotionTier || 0)));
+  const safeMaster = Math.max(0, Math.min(MASTER_MAX_GRADE, Math.floor(masterGrade || 0)));
+  if (safeTier >= 5 && safeMaster >= MASTER_MAX_GRADE) {
+    return MAX_MASTER_FEATURE_CAP;
+  }
+  return Math.min(BASE_MASTER_FEATURE_CAP, 2 + safeTier + safeMaster);
+}
+
+export interface AggregatedMasterFeatureBonuses {
+  allStats: number;
+  atkPct: number;
+  magPct: number;
+  defPct: number;
+  hpPct: number;
+  critBonus: number;
+  critCapBonus: number;
+  evadeBonus: number;
+  spPerTurn: number;
+  startSp: number;
+  defPiercePct: number;
+  moveBonus: number;
+}
+
+export function getHeroMasterFeatureTotals(unlockedIds: string[] = []): AggregatedMasterFeatureBonuses {
+  const acc: AggregatedMasterFeatureBonuses = {
+    allStats: 0,
+    atkPct: 0,
+    magPct: 0,
+    defPct: 0,
+    hpPct: 0,
+    critBonus: 0,
+    critCapBonus: 0,
+    evadeBonus: 0,
+    spPerTurn: 0,
+    startSp: 0,
+    defPiercePct: 0,
+    moveBonus: 0,
+  };
+  if (!unlockedIds || unlockedIds.length === 0) return acc;
+  const idSet = new Set(unlockedIds);
+  for (const feat of MASTER_FEATURES) {
+    if (!idSet.has(feat.id)) continue;
+    acc.allStats += feat.bonuses.allStats ?? 0;
+    acc.atkPct += feat.bonuses.atkPct ?? 0;
+    acc.magPct += feat.bonuses.magPct ?? 0;
+    acc.defPct += feat.bonuses.defPct ?? 0;
+    acc.hpPct += feat.bonuses.hpPct ?? 0;
+    acc.critBonus += feat.bonuses.critBonus ?? 0;
+    acc.critCapBonus += feat.bonuses.critCapBonus ?? 0;
+    acc.evadeBonus += feat.bonuses.evadeBonus ?? 0;
+    acc.spPerTurn += feat.bonuses.spPerTurn ?? 0;
+    acc.startSp += feat.bonuses.startSp ?? 0;
+    acc.defPiercePct += feat.bonuses.defPiercePct ?? 0;
+    acc.moveBonus += feat.bonuses.moveBonus ?? 0;
+  }
+  return acc;
+}
+
+export function canUnlockMasterFeature(
+  hero: Pick<HeroInstance, 'promotionTier' | 'masterGrade' | 'zhaoyunMasterGrade' | 'legendAwakened' | 'unlockedMasterFeatureIds'>,
+  feature: MasterFeatureDef
+): { ok: boolean; reason?: string } {
+  const unlocked = hero.unlockedMasterFeatureIds ?? [];
+  if (unlocked.includes(feature.id)) {
+    return { ok: false, reason: '이미 개방됨' };
+  }
+  const tier = (hero.promotionTier ?? 0) as HeroPromotionTier;
+  const masterGrade = getHeroMasterGrade(hero);
+  const cap = getHeroMasterFeatureCap(tier, masterGrade);
+  if (tier < feature.requiredPromotionTier) {
+    return { ok: false, reason: `${getPromotionLabel(feature.requiredPromotionTier)} 필요` };
+  }
+  if (masterGrade < feature.requiredMasterGrade) {
+    return { ok: false, reason: `명장 ${feature.requiredMasterGrade}등급 필요` };
+  }
+  if (unlocked.length >= cap) {
+    return {
+      ok: false,
+      reason:
+        cap < MAX_MASTER_FEATURE_CAP
+          ? `현재 한도(${cap}개) 도달 — 등급·명장 승격으로 확장 (최종 S★★+명장Ⅴ 시 20개)`
+          : '모든 기능 개방 완료',
+    };
+  }
+  return { ok: true };
+}
+
+export function rollSkillGachaPulls(params: {
+  count: 1 | 10;
+  hero: HeroInstance;
+  rng?: () => number;
+}): {
+  results: SkillGachaPullResult[];
+  nextHero: HeroInstance;
+  totalBonusStones: number;
+  totalBonusGold: number;
+} {
+  const { count, hero, rng = Math.random } = params;
+  const tacticalPool = Object.values(SKILLS).filter((s) => s.id.startsWith('tac_'));
+  const poolByGrade: Record<'S' | 'A' | 'B' | 'C', SkillDef[]> = {
+    S: tacticalPool.filter((s) => s.baseGrade === 'S'),
+    A: tacticalPool.filter((s) => s.baseGrade === 'A'),
+    B: tacticalPool.filter((s) => s.baseGrade === 'B'),
+    C: tacticalPool.filter((s) => s.baseGrade === 'C'),
+  };
+
+  let nextLearned = [...hero.learnedSkillIds];
+  let nextEquipped = [...hero.equippedSkillIds];
+  const nextLevels = { ...hero.skillLevels };
+  let totalBonusStones = 0;
+  let totalBonusGold = 0;
+  const results: SkillGachaPullResult[] = [];
+  let hadHigh = false;
+
+  for (let i = 0; i < count; i++) {
+    const r = rng() * 100;
+    let grade: 'S' | 'A' | 'B' | 'C' = r < 15 ? 'S' : r < 45 ? 'A' : r < 70 ? 'B' : 'C';
+    if (count === 10 && i === 9 && !hadHigh && (grade === 'B' || grade === 'C')) {
+      grade = rng() < 0.35 ? 'S' : 'A';
+    }
+    if (grade === 'S' || grade === 'A') hadHigh = true;
+
+    const candidates =
+      poolByGrade[grade].length > 0
+        ? poolByGrade[grade]
+        : poolByGrade.A.length > 0
+        ? poolByGrade.A
+        : tacticalPool;
+    const picked = candidates[Math.floor(rng() * candidates.length)] ?? tacticalPool[0];
+    const alreadyLearned = nextLearned.includes(picked.id);
+
+    if (!alreadyLearned) {
+      const initLv = picked.isPassive ? 3 : 1;
+      nextLearned.push(picked.id);
+      nextLevels[picked.id] = initLv;
+      if (nextEquipped.length < 2 && !picked.isAwakenedUltimate) {
+        nextEquipped.push(picked.id);
+      }
+      results.push({
+        skillId: picked.id,
+        skillName: picked.name,
+        baseGrade: picked.baseGrade,
+        outcome: 'NEW',
+        newLevel: initLv,
+        bonusStones: 0,
+        bonusGold: 0,
+      });
+    } else {
+      const curLv = nextLevels[picked.id] ?? 1;
+      if (!picked.isPassive && curLv < MAX_SKILL_LEVEL) {
+        const upLv = curLv + 1;
+        nextLevels[picked.id] = upLv;
+        results.push({
+          skillId: picked.id,
+          skillName: picked.name,
+          baseGrade: picked.baseGrade,
+          outcome: 'LEVEL_UP',
+          newLevel: upLv,
+          bonusStones: 0,
+          bonusGold: 0,
+        });
+      } else {
+        const bonusStones = picked.baseGrade === 'S' ? 2 : 1;
+        const bonusGold = picked.baseGrade === 'S' ? 120 : 80;
+        totalBonusStones += bonusStones;
+        totalBonusGold += bonusGold;
+        results.push({
+          skillId: picked.id,
+          skillName: picked.name,
+          baseGrade: picked.baseGrade,
+          outcome: 'CONVERTED',
+          newLevel: curLv,
+          bonusStones,
+          bonusGold,
+        });
+      }
+    }
+  }
+
+  return {
+    results,
+    nextHero: {
+      ...hero,
+      learnedSkillIds: nextLearned,
+      equippedSkillIds: nextEquipped,
+      skillLevels: nextLevels,
+    },
+    totalBonusStones,
+    totalBonusGold,
+  };
 }
 
 export function getYeonjuArrowCount(str: number): number {
@@ -342,17 +693,188 @@ export function getVariantLevelBonuses(variantLevel: number): { statMult: number
   };
 }
 
-export function getAffectionLevel(affection: number): {
+const FAMILY_BASE_ATTRIBUTE_CAPS: Record<TroopFamily, CoreStats> = {
+  SPEAR: { str: 76, int: 56, ldr: 82, agi: 68 },
+  CAVALRY: { str: 84, int: 54, ldr: 75, agi: 82 },
+  ARCHER: { str: 74, int: 60, ldr: 68, agi: 86 },
+  STRATEGIST: { str: 48, int: 88, ldr: 76, agi: 70 },
+  GUARDIAN: { str: 82, int: 62, ldr: 84, agi: 66 },
+};
+
+export function getHeroAffectionCap(heroId?: string): number {
+  if (!heroId) return AFFECTION_MAX;
+  return HERO_TEMPLATES[heroId]?.affectionCap ?? AFFECTION_MAX;
+}
+
+export function getHeroAttributeCaps(
+  heroId: string,
+  troopClass: TroopClassId,
+  promotionTier: HeroPromotionTier
+): CoreStats {
+  const cls = TROOP_CLASSES[troopClass];
+  const tpl = HERO_TEMPLATES[heroId];
+  const famCap = FAMILY_BASE_ATTRIBUTE_CAPS[cls?.family ?? 'GUARDIAN'];
+  const tierBoost = Math.max(0, promotionTier) * 8;
+  const classCapBonus = cls?.isVariant ? 7 : cls?.tier === 2 ? 4 : 0;
+  const heroMod = tpl?.statCapBonus ?? {};
+
+  return {
+    str: Math.max(
+      tpl?.baseStats.str ?? 12,
+      Math.max(12, famCap.str + tierBoost + classCapBonus + (heroMod.str ?? 0))
+    ),
+    int: Math.max(
+      tpl?.baseStats.int ?? 12,
+      Math.max(12, famCap.int + tierBoost + classCapBonus + (heroMod.int ?? 0))
+    ),
+    ldr: Math.max(
+      tpl?.baseStats.ldr ?? 12,
+      Math.max(12, famCap.ldr + tierBoost + classCapBonus + (heroMod.ldr ?? 0))
+    ),
+    agi: Math.max(
+      tpl?.baseStats.agi ?? 12,
+      Math.max(12, famCap.agi + tierBoost + classCapBonus + (heroMod.agi ?? 0))
+    ),
+  };
+}
+
+export function getHeroBaseTrainedStats(
+  hero: HeroInstance,
+  activeTroopClass?: TroopClassId
+): {
+  raw: CoreStats;
+  capped: CoreStats;
+  caps: CoreStats;
+  cappedFlags: Record<keyof CoreStats, boolean>;
+} {
+  const tpl = HERO_TEMPLATES[hero.id];
+  const clsId = activeTroopClass ?? hero.troopClass ?? tpl.defaultClass;
+  const promoTier = (hero.promotionTier ?? 0) as HeroPromotionTier;
+  const promoMult = getPromotionStatMult(promoTier);
+  const caps = getHeroAttributeCaps(hero.id, clsId, promoTier);
+  const bookStats: CoreStats = hero.bookBonusStats ?? { str: 0, int: 0, ldr: 0, agi: 0 };
+
+  const raw: CoreStats = {
+    str: Math.round(
+      (tpl.baseStats.str + (hero.level - 1) * tpl.growthPerLevel.str) * promoMult +
+        (hero.allocatedStats?.str ?? 0) +
+        (bookStats.str ?? 0)
+    ),
+    int: Math.round(
+      (tpl.baseStats.int + (hero.level - 1) * tpl.growthPerLevel.int) * promoMult +
+        (hero.allocatedStats?.int ?? 0) +
+        (bookStats.int ?? 0)
+    ),
+    ldr: Math.round(
+      (tpl.baseStats.ldr + (hero.level - 1) * tpl.growthPerLevel.ldr) * promoMult +
+        (hero.allocatedStats?.ldr ?? 0) +
+        (bookStats.ldr ?? 0)
+    ),
+    agi: Math.round(
+      (tpl.baseStats.agi + (hero.level - 1) * tpl.growthPerLevel.agi) * promoMult +
+        (hero.allocatedStats?.agi ?? 0) +
+        (bookStats.agi ?? 0)
+    ),
+  };
+
+  const capped: CoreStats = {
+    str: Math.min(caps.str, raw.str),
+    int: Math.min(caps.int, raw.int),
+    ldr: Math.min(caps.ldr, raw.ldr),
+    agi: Math.min(caps.agi, raw.agi),
+  };
+
+  return {
+    raw,
+    capped,
+    caps,
+    cappedFlags: {
+      str: capped.str >= caps.str,
+      int: capped.int >= caps.int,
+      ldr: capped.ldr >= caps.ldr,
+      agi: capped.agi >= caps.agi,
+    },
+  };
+}
+
+export function applyBookExpGain(
+  hero: HeroInstance,
+  expGain: number,
+  activeTroopClass: TroopClassId,
+  rng: () => number = Math.random
+): {
+  nextHero: HeroInstance;
+  gains: Array<{ stat: keyof CoreStats; amount: number }>;
+  allCapped: boolean;
+} {
+  let bookExp = (hero.bookExp ?? 0) + Math.max(0, expGain);
+  const bookBonusStats: CoreStats = {
+    str: hero.bookBonusStats?.str ?? 0,
+    int: hero.bookBonusStats?.int ?? 0,
+    ldr: hero.bookBonusStats?.ldr ?? 0,
+    agi: hero.bookBonusStats?.agi ?? 0,
+  };
+  let workingHero: HeroInstance = { ...hero, bookExp, bookBonusStats };
+  const gains: Array<{ stat: keyof CoreStats; amount: number }> = [];
+  let allCapped = false;
+
+  const statKeys: (keyof CoreStats)[] = ['str', 'int', 'ldr', 'agi'];
+  while (bookExp >= BOOK_EXP_PER_GAIN) {
+    const trained = getHeroBaseTrainedStats(workingHero, activeTroopClass);
+    const uncappedKeys = statKeys.filter((k) => trained.capped[k] < trained.caps[k]);
+    if (uncappedKeys.length === 0) {
+      allCapped = true;
+      break;
+    }
+    bookExp -= BOOK_EXP_PER_GAIN;
+    const chosen = uncappedKeys[Math.floor(rng() * uncappedKeys.length)] ?? uncappedKeys[0];
+    const roll = rng() < 0.45 ? 2 : 1;
+    const headroom = Math.max(1, trained.caps[chosen] - trained.capped[chosen]);
+    const actualGain = Math.min(roll, headroom);
+    bookBonusStats[chosen] = (bookBonusStats[chosen] ?? 0) + actualGain;
+    gains.push({ stat: chosen, amount: actualGain });
+    workingHero = { ...workingHero, bookExp, bookBonusStats: { ...bookBonusStats } };
+  }
+
+  if (!allCapped) {
+    const finalTrained = getHeroBaseTrainedStats(workingHero, activeTroopClass);
+    allCapped = statKeys.every((k) => finalTrained.capped[k] >= finalTrained.caps[k]);
+  }
+
+  return {
+    nextHero: {
+      ...workingHero,
+      bookExp,
+      bookBonusStats,
+    },
+    gains,
+    allCapped,
+  };
+}
+
+export function getAffectionLevel(
+  affection: number,
+  heroId?: string
+): {
   level: 1 | 2 | 3 | 4 | 5;
   label: string;
   isMax: boolean;
+  cap: number;
 } {
-  const val = Math.max(0, Math.min(AFFECTION_MAX, affection || 0));
-  if (val >= AFFECTION_MAX) return { level: 5, label: '지극한 충의 (MAX)', isMax: true };
-  if (val >= 70) return { level: 4, label: '신뢰의 심복', isMax: false };
-  if (val >= 45) return { level: 3, label: '전장의 교감', isMax: false };
-  if (val >= 20) return { level: 2, label: '신뢰 형성', isMax: false };
-  return { level: 1, label: '초면', isMax: false };
+  const cap = getHeroAffectionCap(heroId);
+  const val = Math.max(0, Math.min(cap, affection || 0));
+  if (val >= cap) {
+    return {
+      level: cap >= 85 ? 5 : cap >= 65 ? 4 : 3,
+      label: cap < AFFECTION_MAX ? `성정 한계 (MAX ${cap})` : '지극한 충의 (MAX)',
+      isMax: true,
+      cap,
+    };
+  }
+  if (val >= 70) return { level: 4, label: '신뢰의 심복', isMax: false, cap };
+  if (val >= 45) return { level: 3, label: '전장의 교감', isMax: false, cap };
+  if (val >= 20) return { level: 2, label: '신뢰 형성', isMax: false, cap };
+  return { level: 1, label: '초면', isMax: false, cap };
 }
 
 export function getSpecialTroopCost(
@@ -1039,6 +1561,34 @@ export function getSquadSynergySummary(heroIds: string[]): SquadSynergyBonus[] {
     });
   }
 
+  if (set.has('lubu') && set.has('diaochan') && (set.has('lyujun') || set.has('lyulin'))) {
+    active.push({
+      id: 'syn_peaceful_lubu_family',
+      name: '여포 가문의 평화',
+      desc: '여포·초선과 두 아들(여준/여린) 동시 출정 — 전 아군 공 +8% · 책 +6% · 방 +6% · 병력 +8% · 치명 +6%',
+      atkPct: 8,
+      magPct: 6,
+      defPct: 6,
+      hpPct: 8,
+      startSp: 8,
+      critBonus: 6,
+    });
+  }
+
+  if ((set.has('lyujun') && set.has('zhugeliang')) || (set.has('lyulin') && set.has('sunquan'))) {
+    active.push({
+      id: 'syn_sage_sovereign_disciples',
+      name: '와룡·강동의 사제지교',
+      desc: '여준·제갈량 또는 여린·손권 스승과 제자 동시 출정 — 전 아군 공 +6% · 책 +10% · 방 +5% · 치명 +5%',
+      atkPct: 6,
+      magPct: 10,
+      defPct: 5,
+      hpPct: 0,
+      startSp: 8,
+      critBonus: 5,
+    });
+  }
+
   if (heroIds.length >= 6) {
     active.push({
       id: 'syn_grand_army',
@@ -1160,14 +1710,27 @@ export function resolveHeroCritProfile(params: {
   formationId?: FormationId;
   hpRatio?: number;
   zhaoyunMasterGrade?: number;
+  masterGrade?: number;
+  featureCritCapBonus?: number;
 }): {
   critRate: number;
   rawCritRate: number;
   critCap: number;
   critRuleName: string;
 } {
-  const { heroId, troopClass, variantLevel, promotionTier, traits, rawCritRate, formationId, hpRatio, zhaoyunMasterGrade } =
-    params;
+  const {
+    heroId,
+    troopClass,
+    variantLevel,
+    promotionTier,
+    traits,
+    rawCritRate,
+    formationId,
+    hpRatio,
+    zhaoyunMasterGrade,
+    masterGrade,
+    featureCritCapBonus = 0,
+  } = params;
   const cls = TROOP_CLASSES[troopClass];
 
   // 1. 여포 + 극살극(변종 8레벨 이상) + 언월진 사용 시: 치명타 발생 확률 80% 고정!
@@ -1205,13 +1768,18 @@ export function resolveHeroCritProfile(params: {
     critRuleName = '극살의 예기 (상한 65%)';
   }
 
-  // 5. 조운 전용 명장등급 치명타 상한 확장
-  if (heroId === 'zhaoyun' && zhaoyunMasterGrade && zhaoyunMasterGrade > 0) {
-    const zyTier = getZhaoyunMasterTierDef(zhaoyunMasterGrade);
-    if (zyTier.critCapBonus > 0) {
-      critCap = Math.max(critCap, BASE_CRIT_CAP + zyTier.critCapBonus);
-      critRuleName = `${zyTier.title} (상한 ${critCap}%)`;
+  // 5. 전 장수 공용 명장등급 & 명장 20기능 치명타 상한 확장
+  const resolvedMasterGrade = masterGrade ?? zhaoyunMasterGrade ?? 0;
+  if (resolvedMasterGrade > 0) {
+    const mTier = getHeroMasterTierDef(heroId, resolvedMasterGrade);
+    if (mTier.critCapBonus > 0) {
+      critCap = Math.max(critCap, BASE_CRIT_CAP + mTier.critCapBonus);
+      critRuleName = `${mTier.title} (상한 ${critCap}%)`;
     }
+  }
+  if (featureCritCapBonus > 0) {
+    critCap += featureCritCapBonus;
+    critRuleName = `명장 극의 확장 (상한 ${critCap}%)`;
   }
 
   return {
@@ -1253,16 +1821,16 @@ export function calculateHeroCoreAndDerived(
   const rivalSynergy = getHeroRivalSynergies(hero.id, options?.roster, options?.bonds, options?.deployedIds);
 
   const promotionTier = hero.promotionTier ?? 0;
-  const promoMult = getPromotionStatMult(promotionTier);
   const promoCrit = getPromotionCritBonus(promotionTier);
+  const { capped: trainedCore } = getHeroBaseTrainedStats(hero, activeTroopClass);
 
   const variantLv = getHeroTroopVariantLevel(hero, inventory, activeTroopClass);
   const variantBonus = getVariantLevelBonuses(variantLv);
   const elemBonusPct = getElementMasteryBonusPct(hero.elementLevel ?? 1);
-  const zhaoyunGrade =
-    hero.id === 'zhaoyun' ? (hero.zhaoyunMasterGrade ?? (hero.legendAwakened ? 5 : 0)) : 0;
-  const zhaoyunTier = hero.id === 'zhaoyun' ? getZhaoyunMasterTierDef(zhaoyunGrade) : undefined;
-  const zyCoreBonus = zhaoyunTier?.coreBonus ?? 0;
+  const masterGrade = getHeroMasterGrade(hero);
+  const masterTier = getHeroMasterTierDef(hero.id, masterGrade);
+  const featureTotals = getHeroMasterFeatureTotals(hero.unlockedMasterFeatureIds ?? []);
+  const masterCoreBonus = masterTier.coreBonus + featureTotals.allStats;
 
   const spTroopTotals = hero.equippedSpecialTroopId
     ? getHeroSpecialTroopTotals(
@@ -1274,38 +1842,10 @@ export function calculateHeroCoreAndDerived(
   const bookTotals = getHeroMilitaryBookTotals(hero.equippedBookIds ?? [], hero.bookLevels ?? {});
 
   const core: CoreStats = {
-    str: Math.round(
-      (tpl.baseStats.str + (hero.level - 1) * tpl.growthPerLevel.str) * promoMult +
-        hero.allocatedStats.str +
-        (cls.statBonuses.str ?? 0) +
-        castleBuffs.str +
-        rivalSynergy.coreBonus +
-        zyCoreBonus
-    ),
-    int: Math.round(
-      (tpl.baseStats.int + (hero.level - 1) * tpl.growthPerLevel.int) * promoMult +
-        hero.allocatedStats.int +
-        (cls.statBonuses.int ?? 0) +
-        castleBuffs.int +
-        rivalSynergy.coreBonus +
-        zyCoreBonus
-    ),
-    ldr: Math.round(
-      (tpl.baseStats.ldr + (hero.level - 1) * tpl.growthPerLevel.ldr) * promoMult +
-        hero.allocatedStats.ldr +
-        (cls.statBonuses.ldr ?? 0) +
-        castleBuffs.ldr +
-        rivalSynergy.coreBonus +
-        zyCoreBonus
-    ),
-    agi: Math.round(
-      (tpl.baseStats.agi + (hero.level - 1) * tpl.growthPerLevel.agi) * promoMult +
-        hero.allocatedStats.agi +
-        (cls.statBonuses.agi ?? 0) +
-        castleBuffs.agi +
-        rivalSynergy.coreBonus +
-        zyCoreBonus
-    ),
+    str: trainedCore.str + (cls.statBonuses.str ?? 0) + castleBuffs.str + rivalSynergy.coreBonus + masterCoreBonus,
+    int: trainedCore.int + (cls.statBonuses.int ?? 0) + castleBuffs.int + rivalSynergy.coreBonus + masterCoreBonus,
+    ldr: trainedCore.ldr + (cls.statBonuses.ldr ?? 0) + castleBuffs.ldr + rivalSynergy.coreBonus + masterCoreBonus,
+    agi: trainedCore.agi + (cls.statBonuses.agi ?? 0) + castleBuffs.agi + rivalSynergy.coreBonus + masterCoreBonus,
   };
 
   let bonusAtk = 0;
@@ -1319,8 +1859,9 @@ export function calculateHeroCoreAndDerived(
     spTroopTotals.critBonus +
     bookTotals.critBonus +
     rivalSynergy.critBonus +
-    (zhaoyunTier?.critBonus ?? 0);
-  let bonusMove = zhaoyunTier?.moveBonus ?? 0;
+    masterTier.critBonus +
+    featureTotals.critBonus;
+  let bonusMove = masterTier.moveBonus + featureTotals.moveBonus;
 
   // Apply aptitude bonus (+2 core class synergy if S)
   const apt = tpl.aptitude[cls.family];
@@ -1352,6 +1893,8 @@ export function calculateHeroCoreAndDerived(
     ? getFormationRowBonus(options.formationId, options.row ?? cls.recommendedRow, options.formationLevel ?? 1)
     : null;
 
+  const masterMagPct = hero.id === 'zhaoyun' ? masterTier.atkPct * 0.5 : masterTier.atkPct;
+
   const atkMult =
     (cls.statBonuses.atkMult ?? 1) *
     variantBonus.statMult *
@@ -1361,7 +1904,8 @@ export function calculateHeroCoreAndDerived(
         spTroopTotals.atkPct +
         bookTotals.atkPct +
         rivalSynergy.atkPct +
-        (zhaoyunTier?.atkPct ?? 0) +
+        masterTier.atkPct +
+        featureTotals.atkPct +
         (colBonuses?.atkPct ?? 0) +
         (options?.squadAtkPct ?? 0)) /
         100) *
@@ -1375,7 +1919,8 @@ export function calculateHeroCoreAndDerived(
         spTroopTotals.magPct +
         bookTotals.magPct +
         rivalSynergy.magPct +
-        (zhaoyunTier?.atkPct ?? 0) * 0.5 +
+        masterMagPct +
+        featureTotals.magPct +
         (colBonuses?.magPct ?? 0) +
         (options?.squadMagPct ?? 0)) /
         100) *
@@ -1389,14 +1934,21 @@ export function calculateHeroCoreAndDerived(
         spTroopTotals.defPct +
         bookTotals.defPct +
         rivalSynergy.defPct +
-        (zhaoyunTier?.defPct ?? 0) +
+        masterTier.defPct +
+        featureTotals.defPct +
         (colBonuses?.defPct ?? 0) +
         (options?.squadDefPct ?? 0)) /
         100) *
     (fBonus?.defMult ?? 1);
   const hpMult =
     (fBonus?.hpMult ?? 1) *
-    (1 + ((colBonuses?.hpPct ?? 0) + bookTotals.hpPct + (zhaoyunTier?.hpPct ?? 0) + (options?.squadHpPct ?? 0)) / 100) *
+    (1 +
+      ((colBonuses?.hpPct ?? 0) +
+        bookTotals.hpPct +
+        masterTier.hpPct +
+        featureTotals.hpPct +
+        (options?.squadHpPct ?? 0)) /
+        100) *
     (1 + (variantLv - 1) * 0.02);
 
   const rawCrit =
@@ -1416,12 +1968,14 @@ export function calculateHeroCoreAndDerived(
     traits: hero.activeTraits,
     rawCritRate: rawCrit,
     formationId: options?.formationId,
-    zhaoyunMasterGrade: hero.id === 'zhaoyun' ? zhaoyunGrade : undefined,
+    masterGrade,
+    zhaoyunMasterGrade: hero.id === 'zhaoyun' ? masterGrade : undefined,
+    featureCritCapBonus: featureTotals.critCapBonus,
   });
 
   const derived: DerivedStats = {
     maxHp: Math.round((150 + core.ldr * 11 + hero.level * 18 + bonusHp) * hpMult),
-    maxSp: 80 + Math.round(core.int * 1.4) + castleBuffs.spFlat + (zhaoyunGrade >= 3 ? 15 : 0),
+    maxSp: 80 + Math.round(core.int * 1.4) + castleBuffs.spFlat + (masterGrade >= 3 ? 15 : 0),
     atk: Math.round((core.str * 3.1 + bonusAtk) * atkMult),
     mag: Math.round((core.int * 3.2 + bonusMag) * magMult),
     def: Math.round((core.ldr * 1.85 + core.str * 0.35 + bonusDef) * defMult),
@@ -1430,7 +1984,10 @@ export function calculateHeroCoreAndDerived(
     rawCritRate: critProfile.rawCritRate,
     critCap: critProfile.critCap,
     critRuleName: critProfile.critRuleName,
-    evadeRate: Math.min(48, Math.round(4 + core.agi * 0.4 + spTroopTotals.evadeBonus + bookTotals.evadeBonus)),
+    evadeRate: Math.min(
+      55,
+      Math.round(4 + core.agi * 0.4 + spTroopTotals.evadeBonus + bookTotals.evadeBonus + featureTotals.evadeBonus)
+    ),
     moveRange: cls.moveRange + bonusMove + (fBonus?.moveBonus ?? 0),
     attackRange: cls.attackRange,
   };
@@ -1600,6 +2157,9 @@ export function getUnitLiveCritProfile(unit: BattleUnit, formationId?: Formation
     raw += 15;
   }
 
+  const featureTotals = unit.team === 'ALLY' ? getHeroMasterFeatureTotals(unit.unlockedMasterFeatureIds ?? []) : null;
+  const masterGrade = unit.team === 'ALLY' ? getHeroMasterGrade(unit) : 0;
+
   const profile = resolveHeroCritProfile({
     heroId: unit.heroId,
     troopClass: unit.troopClass,
@@ -1609,10 +2169,10 @@ export function getUnitLiveCritProfile(unit: BattleUnit, formationId?: Formation
     rawCritRate: raw,
     formationId: unit.team === 'ALLY' ? formationId : undefined,
     hpRatio: unit.hp / Math.max(1, unit.stats.maxHp),
+    masterGrade: unit.team === 'ALLY' ? masterGrade : undefined,
     zhaoyunMasterGrade:
-      unit.team === 'ALLY' && unit.heroId === 'zhaoyun'
-        ? (unit.zhaoyunMasterGrade ?? (unit.legendAwakened ? 5 : 0))
-        : undefined,
+      unit.team === 'ALLY' && unit.heroId === 'zhaoyun' ? masterGrade : undefined,
+    featureCritCapBonus: featureTotals?.critCapBonus ?? 0,
   });
 
   // Strategist non-crit unless 음양 귀모사 or 월아 필살참
@@ -1804,17 +2364,20 @@ export function previewAttackDamage(params: {
   if (defender.statuses.some((s) => s.type === 'ROUT')) defReduction *= 0.6; // 궤주: 방어력 -40%
   if (defender.isGuarding) defReduction *= 1.35;
 
-  // 연환 신노수 / 서량 철기 / 조운 명장등급 / 진법 상성 방어 관통
+  // 연환 신노수 / 서량 철기 / 전 장수 명장등급·20기능 / 진법 상성 방어 관통
   if (attacker.troopClass === 'shin_guno') {
     defReduction *= 0.78;
   }
   if (attacker.specialTroopId === 'sp_xiliang_iron') {
     defReduction *= 0.85;
   }
-  if (attacker.team === 'ALLY' && attacker.heroId === 'zhaoyun') {
-    const zyTier = getZhaoyunMasterTierDef(attacker.zhaoyunMasterGrade ?? (attacker.legendAwakened ? 5 : 0));
-    if (zyTier.defPiercePct > 0) {
-      defReduction *= 1 - zyTier.defPiercePct / 100;
+  if (attacker.team === 'ALLY') {
+    const mGrade = getHeroMasterGrade(attacker);
+    const mTier = getHeroMasterTierDef(attacker.heroId, mGrade);
+    const fTotals = getHeroMasterFeatureTotals(attacker.unlockedMasterFeatureIds ?? []);
+    const totalPierce = Math.min(75, mTier.defPiercePct + fTotals.defPiercePct);
+    if (totalPierce > 0) {
+      defReduction *= 1 - totalPierce / 100;
     }
   }
   defReduction *= formMatchup.pierceFactor;
@@ -1944,4 +2507,124 @@ export function getReachableTiles(params: {
 
   return set;
 }
+
+export function isWhiteHorseSealUnit(
+  unit: Pick<BattleUnit, 'troopClass' | 'equippedTroopTemplateId'>
+): boolean {
+  return unit.equippedTroopTemplateId === 'trp_white_horse' || unit.troopClass === 'white_horse';
+}
+
+export function computeWhiteHorseEnemyScale(
+  enemyCount: number,
+  variantLevel = 1
+): { damageMult: number; spGain: number; isSingleTargetPenalty: boolean } {
+  const count = Math.max(0, enemyCount);
+  if (count <= 1) {
+    return {
+      damageMult: 0.82,
+      spGain: 4,
+      isSingleTargetPenalty: true,
+    };
+  }
+  const lvBonus = Math.max(0, variantLevel - 1) * 0.015;
+  return {
+    damageMult: Number(Math.min(1.52, 0.9 + count * 0.12 + lvBonus).toFixed(3)),
+    spGain: Math.min(48, 8 + count * 6 + Math.floor(variantLevel * 0.8)),
+    isSingleTargetPenalty: false,
+  };
+}
+
+export function computeWhiteHorseChainThrustCount(killedCount: number, variantLevel = 1): number {
+  if (killedCount <= 0) return 0;
+  return killedCount + (variantLevel >= 5 ? 1 : 0);
+}
+
+export function computeBarrageProfile(params: {
+  caster: Pick<BattleUnit, 'heroId' | 'sp' | 'hp' | 'stats' | 'traits' | 'troopClass' | 'equippedTroopTemplateId' | 'classVariantLevel'>;
+  variantLevel?: number;
+}): {
+  consumedSp: number;
+  spScaleMult: number;
+  volleyCount: number;
+  perVolleyRatio: number;
+  hitsAllies: boolean;
+  appliesWhiteHorseCharge: boolean;
+  blocksCounter: boolean;
+  deadSoldierHeal: number;
+} {
+  const { caster } = params;
+  const variantLevel = Math.max(1, params.variantLevel ?? caster.classVariantLevel ?? 1);
+  const consumedSp = Math.max(0, caster.sp);
+  const hasWhiteHorse = isWhiteHorseSealUnit(caster);
+  const isGongsunzan = caster.heroId === 'gongsunzan';
+  const isMaxVariant = hasWhiteHorse && variantLevel >= MAX_VARIANT_LEVEL;
+
+  const volleyCount = isGongsunzan && hasWhiteHorse ? 1 + Math.floor(variantLevel / 2) : 1;
+  const spRatio = consumedSp / Math.max(40, caster.stats.maxSp);
+  const spScaleMult = Number((0.95 + spRatio * 0.95).toFixed(3));
+  // Multi-hit Gongsunzan barrage spreads/amplifies smoothly with variant level
+  const perVolleyRatio =
+    volleyCount > 1 ? Number((0.48 + volleyCount * 0.12).toFixed(3)) : 1.0;
+
+  const deadSoldiers = Math.max(0, caster.stats.maxHp - caster.hp);
+  const deadSoldierHeal = isMaxVariant ? Math.max(25, Math.round(deadSoldiers * 0.45)) : 0;
+
+  return {
+    consumedSp,
+    spScaleMult,
+    volleyCount,
+    perVolleyRatio,
+    hitsAllies: !(isGongsunzan && hasWhiteHorse),
+    appliesWhiteHorseCharge: isGongsunzan && hasWhiteHorse,
+    blocksCounter: isMaxVariant || caster.traits.includes('phantom_step'),
+    deadSoldierHeal,
+  };
+}
+
+export function getCoopSurroundingAllies<
+  T extends Pick<BattleUnit, 'uid' | 'team' | 'hp' | 'x' | 'y' | 'statuses'>
+>(target: T, allUnits: T[], attackerTeam: 'ALLY' | 'ENEMY' = target.team === 'ENEMY' ? 'ALLY' : 'ENEMY'): T[] {
+  return allUnits.filter(
+    (u) =>
+      u.team === attackerTeam &&
+      u.hp > 0 &&
+      manhattanDist(u.x, u.y, target.x, target.y) === 1 &&
+      !u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')
+  );
+}
+
+export function computeMindAbsorbOutcome(params: {
+  casterMag: number;
+  skillLv: number;
+  targetHp: number;
+  casterMaxHp: number;
+  casterHp: number;
+  affection?: number;
+}): {
+  drainDamage: number;
+  absorbedWounded: number;
+  fixedMinHeal: number;
+  totalHeal: number;
+  actualHeal: number;
+} {
+  const { casterMag, skillLv, targetHp, casterMaxHp, casterHp } = params;
+  const affection = Math.max(0, Math.min(100, params.affection ?? 0));
+  const fixedMinHeal = 45 + skillLv * 14;
+  const basePool = Math.max(18, casterMag * 0.42 + skillLv * 10);
+  const rawWoundedPull = Math.round(basePool * (1 + affection / 85));
+  const absorbedWounded = Math.max(0, Math.min(Math.max(0, targetHp), rawWoundedPull));
+  const absorbEfficiency = 0.25 + (affection / 100) * 0.65;
+  const totalHeal = fixedMinHeal + Math.round(absorbedWounded * absorbEfficiency);
+  const drainDamage = Math.max(25, Math.round(casterMag * (1.18 + skillLv * 0.14) + absorbedWounded * 0.38));
+  const missingHp = Math.max(0, casterMaxHp - casterHp);
+
+  return {
+    drainDamage,
+    absorbedWounded,
+    fixedMinHeal,
+    totalHeal,
+    actualHeal: Math.min(totalHeal, missingHp),
+  };
+}
+
 

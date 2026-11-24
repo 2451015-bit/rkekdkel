@@ -14,6 +14,8 @@ import {
   Ticket,
   Medal,
   SunMedium,
+  Zap,
+  ShieldAlert,
 } from 'lucide-react';
 import {
   CASTLE_BUILDINGS,
@@ -21,6 +23,8 @@ import {
   HERO_TEMPLATES,
   HISTORICAL_BONDS,
   ITEM_TEMPLATES,
+  MASTER_FEATURES,
+  MILITARY_BOOK_DROPS,
   MILITARY_BOOKS,
   SKILLS,
   SPECIAL_TROOPS,
@@ -40,28 +44,37 @@ import {
   HeroInstance,
   InventoryItem,
   ItemSlot,
+  MilitaryBookGrade,
   MissionDef,
+  SkillGachaPullResult,
   TroopClassId,
 } from './types/game';
 import {
-  AFFECTION_MAX,
   MAX_ELEMENT_LEVEL,
   MAX_FORMATION_LEVEL,
   MAX_SKILL_LEVEL,
   MAX_VARIANT_LEVEL,
   STARTING_PROMOTION_TIER,
+  applyBookExpGain,
+  canUnlockMasterFeature,
   getBuildingUpgradeCost,
   getCastleGlobalBuffs,
   getElementTrainCost,
   getFormationUpgradeCost,
+  getHeroActiveTroopClass,
+  getHeroAffectionCap,
+  getHeroBaseTrainedStats,
+  getHeroMasterFeatureCap,
+  getHeroMasterGrade,
+  getHeroMasterTierDef,
   getMilitaryBookCost,
+  getNextHeroMasterTier,
   getNextPromotionCost,
-  getNextZhaoyunMasterTier,
   getRequiredExpForNextLevel,
   getSkillPromoteCost,
   getSpecialTroopCost,
   getVariantTrainCost,
-  getZhaoyunMasterTierDef,
+  rollSkillGachaPulls,
 } from './utils/combatMath';
 import { playSfx, setSoundMuted } from './utils/sound';
 import { CitadelView } from './components/CitadelView';
@@ -70,7 +83,7 @@ import { HeroRosterView } from './components/HeroRosterView';
 import { InteractionView } from './components/InteractionView';
 import { TroopHallView } from './components/TroopHallView';
 import { ArmoryShopView } from './components/ArmoryShopView';
-import { CodexView } from './components/CodexView';
+import { CodexSectionTab, CodexView } from './components/CodexView';
 import { BattleView } from './components/BattleView';
 import { GachaPullResult, RecruitModal, StarterCampModal } from './components/RecruitModal';
 
@@ -140,7 +153,9 @@ function createHeroInstance(heroId: string, troopItemInstanceId?: string): HeroI
     unspentPoints: 2,
     allocatedStats: { str: 0, int: 0, ldr: 0, agi: 0 },
     promotionTier: STARTING_PROMOTION_TIER,
+    masterGrade: 0,
     zhaoyunMasterGrade: heroId === 'zhaoyun' ? 0 : undefined,
+    unlockedMasterFeatureIds: [],
     elementLevel: 1,
     affection: 0,
     legendAwakened: false,
@@ -257,6 +272,7 @@ function createEmptySave(): GameSaveState {
     ],
     bonds: createInitialBonds(),
     unlockedSkillBooks: [],
+    droppedMilitaryBooks: { LOW: 1, MID: 0, HIGH: 0, LEGEND: 0 },
     soundMuted: false,
     missionsSeed: 1,
   };
@@ -286,22 +302,47 @@ function loadSave(): GameSaveState {
       }
       const rawTier = typeof h.promotionTier === 'number' ? h.promotionTier : 0;
       const safeTier = Math.max(0, Math.min(5, rawTier)) as HeroInstance['promotionTier'];
-      const zyGrade =
-        hid === 'zhaoyun'
-          ? typeof h.zhaoyunMasterGrade === 'number'
-            ? Math.max(0, Math.min(5, Math.floor(h.zhaoyunMasterGrade)))
-            : h.legendAwakened
-            ? 5
-            : 0
-          : undefined;
+      const masterGrade = getHeroMasterGrade({
+        id: hid,
+        masterGrade: h.masterGrade,
+        zhaoyunMasterGrade: h.zhaoyunMasterGrade,
+        legendAwakened: h.legendAwakened,
+      });
+      const zyGrade = hid === 'zhaoyun' ? masterGrade : undefined;
+      const unlockedMasterFeatureIds = Array.isArray(h.unlockedMasterFeatureIds)
+        ? h.unlockedMasterFeatureIds
+        : [];
+      const nextLearned =
+        hid === 'gongsunzan' && !h.learnedSkillIds.includes('tac_barrage')
+          ? [...h.learnedSkillIds, 'tac_barrage']
+          : h.learnedSkillIds;
+      const nextEquipped =
+        hid === 'gongsunzan' &&
+        !h.equippedSkillIds.includes('tac_barrage') &&
+        h.equippedSkillIds.length < 4
+          ? [...h.equippedSkillIds, 'tac_barrage']
+          : h.equippedSkillIds;
       hydratedRoster[hid] = {
         ...h,
+        learnedSkillIds: nextLearned,
+        equippedSkillIds: nextEquipped,
         promotionTier: safeTier,
+        masterGrade,
         zhaoyunMasterGrade: zyGrade,
+        unlockedMasterFeatureIds,
         elementLevel: typeof h.elementLevel === 'number' ? Math.max(1, Math.min(5, h.elementLevel)) : 1,
         affection:
-          typeof h.affection === 'number' ? Math.max(0, Math.min(AFFECTION_MAX, h.affection)) : 0,
-        legendAwakened: hid === 'zhaoyun' ? (zyGrade ?? 0) >= 5 || Boolean(h.legendAwakened) : false,
+          typeof h.affection === 'number'
+            ? Math.max(0, Math.min(getHeroAffectionCap(hid), h.affection))
+            : 0,
+        bookExp: typeof h.bookExp === 'number' ? Math.max(0, h.bookExp) : 0,
+        bookBonusStats: {
+          str: h.bookBonusStats?.str ?? 0,
+          int: h.bookBonusStats?.int ?? 0,
+          ldr: h.bookBonusStats?.ldr ?? 0,
+          agi: h.bookBonusStats?.agi ?? 0,
+        },
+        legendAwakened: hid === 'zhaoyun' ? masterGrade >= 5 || Boolean(h.legendAwakened) : false,
         equippedSpecialTroopId: h.equippedSpecialTroopId,
         specialTroopLevels: h.specialTroopLevels ?? {},
         equippedBookIds: Array.isArray(h.equippedBookIds) ? h.equippedBookIds : [],
@@ -347,6 +388,13 @@ function loadSave(): GameSaveState {
       heroMaterials: { ...(parsed.heroMaterials ?? {}) },
       buildings: { ...DEFAULT_BUILDINGS, ...(parsed.buildings ?? {}) },
       formationLevels: { ...DEFAULT_FORMATION_LEVELS, ...(parsed.formationLevels ?? {}) },
+      droppedMilitaryBooks: {
+        LOW: 0,
+        MID: 0,
+        HIGH: 0,
+        LEGEND: 0,
+        ...(parsed.droppedMilitaryBooks ?? {}),
+      },
       inventory: nextInventory,
       roster: hydratedRoster,
       bonds: mergedBonds,
@@ -366,7 +414,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('EXPEDITION');
   const [activeBattle, setActiveBattle] = useState<MissionDef | null>(null);
   const [showRecruit, setShowRecruit] = useState(false);
-  const [showCodex, setShowCodex] = useState(false);
+  const [codexTab, setCodexTab] = useState<CodexSectionTab | null>(null);
   const [viewportSize, setViewportSize] = useState(() => ({
     w: typeof window !== 'undefined' ? Math.round(window.visualViewport?.width ?? window.innerWidth) : 1280,
     h: typeof window !== 'undefined' ? Math.round(window.visualViewport?.height ?? window.innerHeight) : 720,
@@ -812,10 +860,13 @@ export default function App() {
   };
 
   const handleAllocateStat = (heroId: string, stat: keyof CoreStats) => {
-    playSfx('select');
     setSave((prev) => {
       const h = prev.roster[heroId];
       if (!h || h.unspentPoints <= 0) return prev;
+      const activeCls = getHeroActiveTroopClass(h, prev.inventory);
+      const trained = getHeroBaseTrainedStats(h, activeCls);
+      if (trained.cappedFlags[stat]) return prev;
+      playSfx('select');
       return {
         ...prev,
         roster: {
@@ -1203,6 +1254,7 @@ export default function App() {
     const h = save.roster[heroId];
     const tpl = HERO_TEMPLATES[heroId];
     if (!h || !tpl) return '장수를 찾을 수 없습니다.';
+    const cap = getHeroAffectionCap(heroId);
 
     if (kind === 'TALK') {
       if (save.gold < 100) return '은화가 부족합니다. (은화 100 필요)';
@@ -1218,12 +1270,12 @@ export default function App() {
             ...prev.roster,
             [heroId]: {
               ...gained,
-              affection: Math.min(AFFECTION_MAX, (target.affection ?? 0) + 18),
+              affection: Math.min(cap, (target.affection ?? 0) + 18),
             },
           },
         };
       });
-      return `${tpl.name}와(과) 천하 대세와 군략을 논하며 깊은 신뢰를 쌓았습니다. (호감도 +18 · EXP +30)`;
+      return `${tpl.name}와(과) 천하 대세와 군략을 논하며 깊은 신뢰를 쌓았습니다. (친화 +18 · 최대 ${cap} · EXP +30)`;
     }
 
     if (save.giftWine < 1) return '두강주(선물)가 부족합니다.';
@@ -1239,23 +1291,70 @@ export default function App() {
           ...prev.roster,
           [heroId]: {
             ...gained,
-            affection: Math.min(AFFECTION_MAX, (target.affection ?? 0) + 35),
+            affection: Math.min(cap, (target.affection ?? 0) + 35),
           },
         },
       };
     });
-    return `${tpl.name}에게 귀한 두강주를 올렸습니다! 진심 어린 충의를 다짐합니다. (호감도 +35 · EXP +40)`;
+    return `${tpl.name}에게 귀한 두강주를 올렸습니다! 진심 어린 충의를 다짐합니다. (친화 +35 · 최대 ${cap} · EXP +40)`;
   };
 
-  const handlePromoteZhaoyunMaster = (heroId: string): string => {
-    if (heroId !== 'zhaoyun') return '명장등급 체계는 조운 전용입니다.';
+  const handleConsumeMilitaryBook = (heroId: string, grade: MilitaryBookGrade): string => {
     const h = save.roster[heroId];
     const tpl = HERO_TEMPLATES[heroId];
-    if (!h || !tpl) return '조운을 아직 등용하지 않았습니다.';
+    const def = MILITARY_BOOK_DROPS[grade];
+    if (!h || !tpl || !def) return '대상을 찾을 수 없습니다.';
+    const owned = save.droppedMilitaryBooks?.[grade] ?? 0;
+    if (owned <= 0) return `${def.name}가 부족합니다. 전장 승리를 통해 획득하세요.`;
 
-    const currentGrade = h.zhaoyunMasterGrade ?? (h.legendAwakened ? 5 : 0);
-    const nextTier = getNextZhaoyunMasterTier(currentGrade);
-    if (!nextTier) return '조운 명장 Ⅴ등급(최고 단계)을 이미 달성했습니다.';
+    const activeCls = getHeroActiveTroopClass(h, save.inventory);
+    const outcome = applyBookExpGain(h, def.expGain, activeCls);
+    const STAT_KO: Record<keyof CoreStats, string> = {
+      str: '무력',
+      int: '지력',
+      ldr: '통솔',
+      agi: '민첩',
+    };
+
+    playSfx(outcome.gains.length > 0 ? 'levelup' : 'select');
+    setSave((prev) => {
+      const curCount = prev.droppedMilitaryBooks?.[grade] ?? 0;
+      const target = prev.roster[heroId];
+      if (curCount <= 0 || !target) return prev;
+      return {
+        ...prev,
+        droppedMilitaryBooks: {
+          LOW: prev.droppedMilitaryBooks?.LOW ?? 0,
+          MID: prev.droppedMilitaryBooks?.MID ?? 0,
+          HIGH: prev.droppedMilitaryBooks?.HIGH ?? 0,
+          LEGEND: prev.droppedMilitaryBooks?.LEGEND ?? 0,
+          [grade]: curCount - 1,
+        },
+        roster: {
+          ...prev.roster,
+          [heroId]: outcome.nextHero,
+        },
+      };
+    });
+
+    if (outcome.gains.length > 0) {
+      const gainText = outcome.gains.map((g) => `${STAT_KO[g.stat]} +${g.amount}`).join(', ');
+      return `${tpl.name}에게 [${def.name}] 수련 적용! (+${def.expGain.toLocaleString()} EXP) → 10,000 EXP 돌파로 [${gainText}] 상승!`;
+    }
+    if (outcome.allCapped) {
+      return `${tpl.name}의 현재 병종·등급 속성 상한에 모두 도달했습니다. 장수 승급이나 상위 병종으로 상한을 열어주세요!`;
+    }
+    return `${tpl.name}에게 [${def.name}] 수련 적용! (병서 EXP +${def.expGain.toLocaleString()} · 현재 ${(outcome.nextHero.bookExp ?? 0).toLocaleString()}/10,000)`;
+  };
+
+  const handlePromoteHeroMaster = (heroId: string): string => {
+    const h = save.roster[heroId];
+    const tpl = HERO_TEMPLATES[heroId];
+    if (!h || !tpl) return '장수를 아직 등용하지 않았습니다.';
+
+    const currentGrade = getHeroMasterGrade(h);
+    const nextTier = getNextHeroMasterTier(heroId, currentGrade);
+    if (!nextTier) return `${tpl.name} 명장 Ⅴ등급(풀만랩)을 이미 달성했습니다.`;
     if (h.level < nextTier.requiredLevel) {
       return `${nextTier.title} 승격에는 무장 Lv.${nextTier.requiredLevel} 이상이 필요합니다.`;
     }
@@ -1265,10 +1364,10 @@ export default function App() {
 
     playSfx('combo');
     setSave((prev) => {
-      const target = prev.roster.zhaoyun;
+      const target = prev.roster[heroId];
       if (!target) return prev;
-      const curG = target.zhaoyunMasterGrade ?? (target.legendAwakened ? 5 : 0);
-      const next = getNextZhaoyunMasterTier(curG);
+      const curG = getHeroMasterGrade(target);
+      const next = getNextHeroMasterTier(heroId, curG);
       if (
         !next ||
         target.level < next.requiredLevel ||
@@ -1278,27 +1377,72 @@ export default function App() {
         return prev;
       }
       const reachedMax = next.grade >= 5;
+      const isZy = heroId === 'zhaoyun';
       return {
         ...prev,
         gold: prev.gold - next.goldCost,
         promotionSeals: prev.promotionSeals - next.sealCost,
         roster: {
           ...prev.roster,
-          zhaoyun: {
+          [heroId]: {
             ...target,
-            zhaoyunMasterGrade: next.grade,
-            legendAwakened: reachedMax,
+            masterGrade: next.grade,
+            zhaoyunMasterGrade: isZy ? next.grade : target.zhaoyunMasterGrade,
+            legendAwakened: isZy ? reachedMax : target.legendAwakened,
             unspentPoints: target.unspentPoints + (reachedMax ? 2 : 1),
-            skillLevels: reachedMax
-              ? { ...target.skillLevels, [tpl.awakenedSkillId]: 5 }
-              : target.skillLevels,
+            skillLevels:
+              isZy && reachedMax && tpl.awakenedSkillId
+                ? { ...target.skillLevels, [tpl.awakenedSkillId]: 5 }
+                : target.skillLevels,
           },
         },
       };
     });
 
-    const tierInfo = getZhaoyunMasterTierDef(nextTier.grade);
-    return `조운 [${tierInfo.title}] 달성! (${tierInfo.summary})`;
+    const tierInfo = getHeroMasterTierDef(heroId, nextTier.grade);
+    const nextCap = getHeroMasterFeatureCap(h.promotionTier ?? 0, nextTier.grade);
+    return `${tpl.name} [${tierInfo.title}] 달성! (${tierInfo.summary} · 명장 기능 한도 ${nextCap}개)`;
+  };
+
+  const handleUnlockMasterFeature = (heroId: string, featureId: string): string => {
+    const h = save.roster[heroId];
+    const tpl = HERO_TEMPLATES[heroId];
+    const feat = MASTER_FEATURES.find((f) => f.id === featureId);
+    if (!h || !tpl || !feat) return '명장 기능 정보를 찾을 수 없습니다.';
+
+    const check = canUnlockMasterFeature(h, feat);
+    if (!check.ok) return check.reason ?? '개방 조건을 충족하지 못했습니다.';
+    if (save.gold < feat.goldCost || save.promotionSeals < feat.sealCost) {
+      return `은화 ${feat.goldCost} · 공훈 인장 ${feat.sealCost}개가 필요합니다.`;
+    }
+
+    playSfx('levelup');
+    const curUnlocked = h.unlockedMasterFeatureIds ?? [];
+    const cap = getHeroMasterFeatureCap(h.promotionTier ?? 0, getHeroMasterGrade(h));
+
+    setSave((prev) => {
+      const target = prev.roster[heroId];
+      if (!target) return prev;
+      const recheck = canUnlockMasterFeature(target, feat);
+      if (!recheck.ok || prev.gold < feat.goldCost || prev.promotionSeals < feat.sealCost) {
+        return prev;
+      }
+      const prevUnlocked = target.unlockedMasterFeatureIds ?? [];
+      return {
+        ...prev,
+        gold: prev.gold - feat.goldCost,
+        promotionSeals: prev.promotionSeals - feat.sealCost,
+        roster: {
+          ...prev.roster,
+          [heroId]: {
+            ...target,
+            unlockedMasterFeatureIds: [...prevUnlocked, feat.id],
+          },
+        },
+      };
+    });
+
+    return `${tpl.name} 명장 기능 [${feat.name}] 개방 완료! (${curUnlocked.length + 1}/${cap} · ${feat.summary})`;
   };
 
   const handlePerformInteraction = (
@@ -1324,13 +1468,13 @@ export default function App() {
           gold: prev.gold - 120,
           roster: {
             ...prev.roster,
-            [heroA]: { ...hA, affection: Math.min(AFFECTION_MAX, (hA.affection ?? 0) + 15) },
-            [heroB]: { ...hB, affection: Math.min(AFFECTION_MAX, (hB.affection ?? 0) + 15) },
+            [heroA]: { ...hA, affection: Math.min(getHeroAffectionCap(heroA), (hA.affection ?? 0) + 15) },
+            [heroB]: { ...hB, affection: Math.min(getHeroAffectionCap(heroB), (hB.affection ?? 0) + 15) },
           },
           bonds: { ...prev.bonds, [key]: { ...b, affinity: nextAff, level: nextLv } },
         };
       });
-      return `${nameA}와(과) ${nameB}이(가) 연무장에서 비무 대련을 펼쳤습니다! (두 장수 EXP +45 · 인연 +20 · 호감도 +15)`;
+      return `${nameA}와(과) ${nameB}이(가) 연무장에서 비무 대련을 펼쳤습니다! (두 장수 EXP +45 · 인연 +20 · 친화 +15)`;
     }
 
     if (action === 'DEBATE') {
@@ -1347,13 +1491,13 @@ export default function App() {
           gold: prev.gold - 120,
           roster: {
             ...prev.roster,
-            [heroA]: { ...hA, affection: Math.min(AFFECTION_MAX, (hA.affection ?? 0) + 15) },
-            [heroB]: { ...hB, affection: Math.min(AFFECTION_MAX, (hB.affection ?? 0) + 15) },
+            [heroA]: { ...hA, affection: Math.min(getHeroAffectionCap(heroA), (hA.affection ?? 0) + 15) },
+            [heroB]: { ...hB, affection: Math.min(getHeroAffectionCap(heroB), (hB.affection ?? 0) + 15) },
           },
           bonds: { ...prev.bonds, [key]: { ...b, affinity: nextAff, level: nextLv } },
         };
       });
-      return `${nameA}와(과) ${nameB}이(가) 병법과 오행의 이치를 토론했습니다! (두 장수 EXP +45 · 인연 +20 · 호감도 +15)`;
+      return `${nameA}와(과) ${nameB}이(가) 병법과 오행의 이치를 토론했습니다! (두 장수 EXP +45 · 인연 +20 · 친화 +15)`;
     }
 
     if (action === 'BANQUET') {
@@ -1370,13 +1514,13 @@ export default function App() {
           giftWine: prev.giftWine - 1,
           roster: {
             ...prev.roster,
-            [heroA]: { ...hA, affection: Math.min(AFFECTION_MAX, (hA.affection ?? 0) + 28) },
-            [heroB]: { ...hB, affection: Math.min(AFFECTION_MAX, (hB.affection ?? 0) + 28) },
+            [heroA]: { ...hA, affection: Math.min(getHeroAffectionCap(heroA), (hA.affection ?? 0) + 28) },
+            [heroB]: { ...hB, affection: Math.min(getHeroAffectionCap(heroB), (hB.affection ?? 0) + 28) },
           },
           bonds: { ...prev.bonds, [key]: { ...b, affinity: nextAff, level: nextLv } },
         };
       });
-      return `${nameA}와(과) ${nameB}이(가) 두강주를 나누며 난세의 회포를 풀었습니다! (인연 +45 · 호감도 +28)`;
+      return `${nameA}와(과) ${nameB}이(가) 두강주를 나누며 난세의 회포를 풀었습니다! (인연 +45 · 친화 +28)`;
     }
 
     playSfx('combo');
@@ -1388,8 +1532,8 @@ export default function App() {
         ...prev,
         roster: {
           ...prev.roster,
-          [heroA]: { ...hA, unspentPoints: hA.unspentPoints + 3, affection: AFFECTION_MAX },
-          [heroB]: { ...hB, unspentPoints: hB.unspentPoints + 3, affection: AFFECTION_MAX },
+          [heroA]: { ...hA, unspentPoints: hA.unspentPoints + 3, affection: getHeroAffectionCap(heroA) },
+          [heroB]: { ...hB, unspentPoints: hB.unspentPoints + 3, affection: getHeroAffectionCap(heroB) },
         },
         bonds: {
           ...prev.bonds,
@@ -1397,7 +1541,7 @@ export default function App() {
         },
       };
     });
-    return `${nameA}와(과) ${nameB}이(가) 생사를 함께하는 결의를 맺었습니다! (인연 Lv.3 · 호감도 MAX 달성!)`;
+    return `${nameA}와(과) ${nameB}이(가) 생사를 함께하는 결의를 맺었습니다! (인연 Lv.3 · 친화 MAX 달성!)`;
   };
 
   const handleUpgradeItem = (instanceId: string) => {
@@ -1537,6 +1681,29 @@ export default function App() {
     });
   };
 
+  const handlePullSkillGacha = (count: 1 | 10, targetHeroId: string): SkillGachaPullResult[] => {
+    const goldCost = count === 10 ? 1600 : 180;
+    const targetHero = save.roster[targetHeroId];
+    if (!targetHero || save.gold < goldCost) return [];
+
+    const outcome = rollSkillGachaPulls({ count, hero: targetHero });
+    playSfx(
+      outcome.results.some((r) => r.baseGrade === 'S' || r.outcome === 'NEW') ? 'levelup' : 'skill'
+    );
+
+    setSave((prev) => ({
+      ...prev,
+      gold: prev.gold - goldCost + outcome.totalBonusGold,
+      refinementStones: prev.refinementStones + outcome.totalBonusStones,
+      roster: {
+        ...prev.roster,
+        [targetHeroId]: outcome.nextHero,
+      },
+    }));
+
+    return outcome.results;
+  };
+
   const applyAdvanceDayState = (prev: GameSaveState): GameSaveState => {
     const buffs = getCastleGlobalBuffs(prev.buildings);
     const nextRoster: Record<string, HeroInstance> = {};
@@ -1580,7 +1747,10 @@ export default function App() {
           );
           nextRoster[g.heroId] = {
             ...gained,
-            affection: Math.min(AFFECTION_MAX, (h.affection ?? 0) + (result.victory ? 8 : 3)),
+            affection: Math.min(
+              getHeroAffectionCap(g.heroId),
+              (h.affection ?? 0) + (result.victory ? 8 : 3)
+            ),
           };
         }
       });
@@ -1595,6 +1765,17 @@ export default function App() {
         }
       });
 
+      const nextDroppedBooks = {
+        LOW: prev.droppedMilitaryBooks?.LOW ?? 0,
+        MID: prev.droppedMilitaryBooks?.MID ?? 0,
+        HIGH: prev.droppedMilitaryBooks?.HIGH ?? 0,
+        LEGEND: prev.droppedMilitaryBooks?.LEGEND ?? 0,
+      };
+      if (result.droppedBookGrade && (result.droppedBookCount ?? 0) > 0) {
+        nextDroppedBooks[result.droppedBookGrade] =
+          (nextDroppedBooks[result.droppedBookGrade] ?? 0) + (result.droppedBookCount ?? 0);
+      }
+
       const afterBattle: GameSaveState = {
         ...prev,
         canAdvanceDay: true,
@@ -1606,6 +1787,7 @@ export default function App() {
         refinementStones: prev.refinementStones + result.stonesEarned,
         recruitTickets: prev.recruitTickets + (result.ticketsEarned ?? 0),
         promotionSeals: prev.promotionSeals + (result.sealsEarned ?? 0),
+        droppedMilitaryBooks: nextDroppedBooks,
         roster: nextRoster,
         bonds: nextBonds,
         inventory: [...prev.inventory, ...result.droppedItems],
@@ -1629,7 +1811,7 @@ export default function App() {
     { id: 'EXPEDITION', label: '출정 작전', compactLabel: '출정 작전' },
     { id: 'ROSTER', label: '장수 육성', compactLabel: '장수 육성' },
     { id: 'INTERACTION', label: '인연 교류', compactLabel: '인연 교류' },
-    { id: 'TROOP_HALL', label: '병종 · 변종', compactLabel: '병종·변종' },
+    { id: 'TROOP_HALL', label: '병종', compactLabel: '병종' },
     { id: 'ARMORY', label: '장비 · 무기고', compactLabel: '장비·무기고' },
   ];
 
@@ -1809,7 +1991,23 @@ export default function App() {
               )}
 
               <button
-                onClick={() => setShowCodex(true)}
+                onClick={() => setCodexTab('WEAKNESS')}
+                className="inline-flex items-center gap-1 text-[#7BE3B0] hover:text-[#B9F6D6] transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold"
+              >
+                <ShieldAlert className={isPhoneViewport ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                <span>{isPhoneViewport ? '설명' : '약점·전술 설명'}</span>
+              </button>
+
+              <button
+                onClick={() => setCodexTab('SKILLS')}
+                className="inline-flex items-center gap-1 text-[#F5B041] hover:text-[#FFE094] transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold"
+              >
+                <Zap className={isPhoneViewport ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                <span>{isPhoneViewport ? '스킬' : '스킬 도감'}</span>
+              </button>
+
+              <button
+                onClick={() => setCodexTab('COLLECTION')}
                 className="inline-flex items-center gap-1 text-[#C6CBD4] hover:text-[#D4A853] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <BookOpen className={isPhoneViewport ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
@@ -1932,6 +2130,7 @@ export default function App() {
                   classManuals={save.classManuals}
                   promotionSeals={save.promotionSeals}
                   heroMaterials={save.heroMaterials}
+                  droppedMilitaryBooks={save.droppedMilitaryBooks}
                   compact={isPhoneViewport}
                   onAllocateStat={handleAllocateStat}
                   onResetStats={handleResetHeroStats}
@@ -1954,7 +2153,11 @@ export default function App() {
                   onEquipSpecialTroop={handleEquipSpecialTroop}
                   onUnlockOrUpgradeBook={handleUnlockOrUpgradeBook}
                   onToggleBook={handleToggleBook}
-                  onPromoteZhaoyunMaster={handlePromoteZhaoyunMaster}
+                  onPromoteHeroMaster={handlePromoteHeroMaster}
+                  onPromoteZhaoyunMaster={handlePromoteHeroMaster}
+                  onUnlockMasterFeature={handleUnlockMasterFeature}
+                  onConsumeMilitaryBook={handleConsumeMilitaryBook}
+                  onOpenSkillCodex={() => setCodexTab('SKILLS')}
                 />
               )}
 
@@ -1981,8 +2184,6 @@ export default function App() {
                   onUpgradeItem={handleUpgradeItem}
                   onSalvageItem={handleSalvageItem}
                   onBuyItem={handleBuyItem}
-                  onUnlockOrUpgradeSpecialTroop={handleUnlockOrUpgradeSpecialTroop}
-                  onEquipSpecialTroop={handleEquipSpecialTroop}
                 />
               )}
 
@@ -1999,6 +2200,7 @@ export default function App() {
                   onBuyItem={handleBuyItem}
                   onBuySupply={handleBuySupply}
                   onBuySkillBook={handleBuySkillBook}
+                  onPullSkillGacha={handlePullSkillGacha}
                 />
               )}
             </>
@@ -2021,22 +2223,22 @@ export default function App() {
         />
       )}
 
-      {showCodex && (
+      {codexTab && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 @xl:p-4">
           <div className="w-full max-w-6xl max-h-[92%] flex flex-col rounded-xl bg-[#13161C] border border-[#2C333F] shadow-2xl">
             <div className="flex items-center justify-between px-4 @xl:px-5 py-2.5 @xl:py-3 border-b border-[#232833] shrink-0">
               <div className="min-w-0">
                 <h2 className="text-base @xl:text-xl font-bold text-[#F3EFE8] truncate">
-                  컬렉션 · 진형 · 병종 · 오행 도감
+                  컬렉션 · 전체 스킬 · 진형 · 병종 · 오행 도감
                 </h2>
                 {!isPhoneViewport && (
                   <p className="text-xs text-[#9EA4B0] mt-0.5">
-                    컬렉션 전집 달성 현황, 여포 광역딜 해금 조건, 치명타 상한 규칙 및 상성을 확인하세요.
+                    전체 스킬(신규 난사·협동·심공 포함), 컬렉션 전집 달성 현황, 치명타 상한 규칙 및 상성을 확인하세요.
                   </p>
                 )}
               </div>
               <button
-                onClick={() => setShowCodex(false)}
+                onClick={() => setCodexTab(null)}
                 className="p-1.5 @xl:p-2 rounded-lg text-[#9EA4B0] hover:text-white hover:bg-[#222731] transition-colors cursor-pointer shrink-0"
                 aria-label="닫기"
               >
@@ -2044,7 +2246,7 @@ export default function App() {
               </button>
             </div>
             <div className="p-3 @xl:p-6 overflow-y-auto overscroll-contain">
-              <CodexView roster={save.roster} inventory={save.inventory} />
+              <CodexView key={codexTab} roster={save.roster} inventory={save.inventory} initialTab={codexTab} />
             </div>
           </div>
         </div>

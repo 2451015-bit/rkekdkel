@@ -11,7 +11,10 @@ import {
   FormationId,
   HeroTemplate,
   ItemTemplate,
+  MasterFeatureDef,
   MilitaryBookDef,
+  MilitaryBookDropDef,
+  MilitaryBookGrade,
   MissionDef,
   MissionType,
   Rarity,
@@ -38,9 +41,38 @@ export const PORTRAIT_GONGSUNZAN = '/assets/aistudio/IMG_8460_df406245.png';
 export const PORTRAIT_MACHAO = '/src/assets/images/portrait_machao_1795238685748.jpg';
 export const PORTRAIT_ZHANGHE = '/src/assets/images/portrait_zhanghe_1795238685426.jpg';
 export const PORTRAIT_ZHANGXINGCAI = '/src/assets/images/portrait_zhangxingcai_1795238685004.jpg';
-export const PORTRAIT_GUANYINPING = '/src/assets/images/portrait_guanyinping_1795238685146.jpg';
+export const PORTRAIT_GUANYINPING = '/assets/images/portrait_guanyinping_1795238685146.jpg';
 export const PORTRAIT_SUNQUAN = '/src/assets/images/portrait_sunquan_1795238684862.jpg';
 export const PORTRAIT_ZHANGLIAO = '/src/assets/images/portrait_zhangliao_1795238684615.jpg';
+
+// 신규 가상 영웅 (여포 & 초선의 두 아들) + 25종 적군 개별 초상화
+export const PORTRAIT_LYUJUN = '/src/assets/images/lyujun_portrait_1795521054529.jpg';
+export const PORTRAIT_LYULIN = '/src/assets/images/lyulin_portrait_1795521055312.jpg';
+export const PORTRAIT_EN_ZHANGJIAO = '/src/assets/images/zhangjiao_portrait_1795521056925.jpg';
+export const PORTRAIT_EN_HUAXIONG = '/src/assets/images/huaxiong_portrait_1795521056494.jpg';
+export const PORTRAIT_EN_YANLIANG = '/src/assets/images/yanliang_portrait_1795521057946.jpg';
+export const PORTRAIT_EN_WENCHOU = '/src/assets/images/wenchou_portrait_1795521057581.jpg';
+export const PORTRAIT_EN_YUANSHAO = '/src/assets/images/yuanshao_portrait_1795521057014.jpg';
+export const PORTRAIT_EN_CAOREN = '/src/assets/images/caoren_portrait_1795521059556.jpg';
+export const PORTRAIT_EN_XIAHOUDUN = '/src/assets/images/xiahoudun_portrait_1795521059562.jpg';
+export const PORTRAIT_EN_XUCHU = '/src/assets/images/xuchu_portrait_1795521059747.jpg';
+export const PORTRAIT_EN_DIANWEI = '/src/assets/images/dianwei_portrait_1795521063072.jpg';
+export const PORTRAIT_EN_TAISHICI = '/src/assets/images/taishici_portrait_1795521063988.jpg';
+export const PORTRAIT_EN_GANNING = '/src/assets/images/ganning_portrait_1795521067698.jpg';
+export const PORTRAIT_EN_PANGDE = '/src/assets/images/pangde_portrait_1795521147774.jpg';
+export const PORTRAIT_EN_HUANGZHONG = '/src/assets/images/huangzhong_portrait_1795521061425.jpg';
+export const PORTRAIT_EN_JIANGWEI = '/src/assets/images/jiangwei_portrait_1795521061635.jpg';
+export const PORTRAIT_EN_GUOJIA = '/src/assets/images/guojia_portrait_1795521062018.jpg';
+export const PORTRAIT_EN_PANGTONG = '/src/assets/images/pangtong_portrait_1795521149437.jpg';
+export const PORTRAIT_EN_GAOSHUN = '/src/assets/images/gaoshun_portrait_1795521147727.jpg';
+export const PORTRAIT_EN_MENGHUO = '/src/assets/images/menghuo_portrait_1795521062700.jpg';
+export const PORTRAIT_EN_XIANGYU = '/src/assets/images/xiangyu_portrait_1795521149290.jpg';
+export const PORTRAIT_EN_HANXIN = '/src/assets/images/hanxin_portrait_1795521149883.jpg';
+export const PORTRAIT_EN_BAIQI = '/src/assets/images/baiqi_portrait_1795521149331.jpg';
+export const PORTRAIT_EN_LIMU = '/src/assets/images/limu_portrait_1795521149286.jpg';
+export const PORTRAIT_EN_SUNWU = '/src/assets/images/sunwu_portrait_1795521149252.jpg';
+export const PORTRAIT_EN_HUOQUBING = '/src/assets/images/huoqubing_portrait_1795521150280.jpg';
+export const PORTRAIT_EN_LIANPO = '/src/assets/images/lianpo_portrait_1795521128977.jpg';
 
 export const SUPPLY_ART = {
   guandao: '/src/assets/images/item_guandao_1794961299265.jpg',
@@ -54,6 +86,311 @@ export const SUPPLY_ART = {
   mount: '/src/assets/images/item_mount_redhare_1794961301780.jpg',
   supply: '/src/assets/images/item_supply_wine_1794961302982.jpg',
 };
+
+export const MILITARY_BOOK_DROPS: Record<MilitaryBookGrade, MilitaryBookDropDef> = {
+  LOW: {
+    grade: 'LOW',
+    name: '초급 병서 (난이도 Ⅰ)',
+    rarity: 'COMMON',
+    expGain: 1000,
+    difficulty: 1,
+    color: '#9EA4B0',
+    description: '전초전 승리 시 드랍되는 기초 병법서. 장수에게 수련하면 병서 경험치 +1,000을 얻습니다.',
+  },
+  MID: {
+    grade: 'MID',
+    name: '중급 병서 (난이도 Ⅱ)',
+    rarity: 'RARE',
+    expGain: 2500,
+    difficulty: 2,
+    color: '#4F94D4',
+    description: '보급 기습 및 중급 전장 드랍 병서. 수련 시 병서 경험치 +2,500을 부여합니다.',
+  },
+  HIGH: {
+    grade: 'HIGH',
+    name: '상급 병서 (난이도 Ⅲ)',
+    rarity: 'EPIC',
+    expGain: 5000,
+    difficulty: 3,
+    color: '#9B72CF',
+    description: '정예 전장 승리 보상 상급 병서. 수련 시 병서 경험치 +5,000을 축적합니다.',
+  },
+  LEGEND: {
+    grade: 'LEGEND',
+    name: '전설 병서 (난이도 Ⅳ~Ⅴ)',
+    rarity: 'LEGENDARY',
+    expGain: 10000,
+    difficulty: 4,
+    color: '#F5B041',
+    description: '패왕·폐업 난이도 공성·고대 명장전 드랍 비전서! 1권만으로 즉시 10,000 경험치를 채워 무작위 속성 +1~2 상승!',
+  },
+};
+
+// === 전 장수 공용 명장 20기능 체계 (기본 최대 10개 한정 → S★★ 등급 + 명장 V 풀만랩 달성 시 최종 20개 전체 개방) ===
+export const MASTER_FEATURES: MasterFeatureDef[] = [
+  // 기본 1~10번 기능 (초기/중반 최대 10개 한도)
+  {
+    id: 'mf_01',
+    order: 1,
+    name: '선봉의 결의',
+    category: 'OFFENSE',
+    tierBand: 'BASE',
+    requiredPromotionTier: 0,
+    requiredMasterGrade: 0,
+    goldCost: 120,
+    sealCost: 0,
+    bonuses: { atkPct: 4, allStats: 1 },
+    summary: '전 능력치 +1 · 물리 공격 +4%',
+  },
+  {
+    id: 'mf_02',
+    order: 2,
+    name: '견고한 방패진',
+    category: 'DEFENSE',
+    tierBand: 'BASE',
+    requiredPromotionTier: 0,
+    requiredMasterGrade: 0,
+    goldCost: 120,
+    sealCost: 0,
+    bonuses: { defPct: 4, hpPct: 4 },
+    summary: '방어력 +4% · 최대 병력 +4%',
+  },
+  {
+    id: 'mf_03',
+    order: 3,
+    name: '기민한 전술안',
+    category: 'STRATAGEM',
+    tierBand: 'BASE',
+    requiredPromotionTier: 0,
+    requiredMasterGrade: 1,
+    goldCost: 150,
+    sealCost: 1,
+    bonuses: { magPct: 5, startSp: 6 },
+    summary: '책략 피해 +5% · 개전 기력 +6',
+  },
+  {
+    id: 'mf_04',
+    order: 4,
+    name: '예리한 일격',
+    category: 'OFFENSE',
+    tierBand: 'BASE',
+    requiredPromotionTier: 0,
+    requiredMasterGrade: 1,
+    goldCost: 160,
+    sealCost: 1,
+    bonuses: { critBonus: 3, atkPct: 3 },
+    summary: '치명타 +3% · 물리 공격 +3%',
+  },
+  {
+    id: 'mf_05',
+    order: 5,
+    name: '질풍의 행군',
+    category: 'AGILITY',
+    tierBand: 'BASE',
+    requiredPromotionTier: 1,
+    requiredMasterGrade: 1,
+    goldCost: 190,
+    sealCost: 1,
+    bonuses: { evadeBonus: 3, allStats: 1 },
+    summary: '회피율 +3% · 전 능력치 +1',
+  },
+  {
+    id: 'mf_06',
+    order: 6,
+    name: '군령의 위엄',
+    category: 'DEFENSE',
+    tierBand: 'BASE',
+    requiredPromotionTier: 1,
+    requiredMasterGrade: 1,
+    goldCost: 200,
+    sealCost: 1,
+    bonuses: { hpPct: 6, spPerTurn: 2 },
+    summary: '최대 병력 +6% · 매 턴 기력 +2',
+  },
+  {
+    id: 'mf_07',
+    order: 7,
+    name: '오행 응집',
+    category: 'STRATAGEM',
+    tierBand: 'BASE',
+    requiredPromotionTier: 1,
+    requiredMasterGrade: 2,
+    goldCost: 230,
+    sealCost: 2,
+    bonuses: { magPct: 6, defPct: 3 },
+    summary: '책략 피해 +6% · 방어력 +3%',
+  },
+  {
+    id: 'mf_08',
+    order: 8,
+    name: '파갑의 창끝',
+    category: 'OFFENSE',
+    tierBand: 'BASE',
+    requiredPromotionTier: 2,
+    requiredMasterGrade: 2,
+    goldCost: 260,
+    sealCost: 2,
+    bonuses: { defPiercePct: 6, atkPct: 4 },
+    summary: '방어 관통 +6% · 물리 공격 +4%',
+  },
+  {
+    id: 'mf_09',
+    order: 9,
+    name: '전장의 호흡',
+    category: 'AGILITY',
+    tierBand: 'BASE',
+    requiredPromotionTier: 2,
+    requiredMasterGrade: 2,
+    goldCost: 280,
+    sealCost: 2,
+    bonuses: { spPerTurn: 3, startSp: 8, evadeBonus: 2 },
+    summary: '개전 기력 +8 · 매 턴 기력 +3 · 회피 +2%',
+  },
+  {
+    id: 'mf_10',
+    order: 10,
+    name: '백전노장의 혼',
+    category: 'SUPREME',
+    tierBand: 'BASE',
+    requiredPromotionTier: 2,
+    requiredMasterGrade: 2,
+    goldCost: 320,
+    sealCost: 2,
+    bonuses: { allStats: 2, hpPct: 5, critBonus: 3 },
+    summary: '전 능력치 +2 · 최대 병력 +5% · 치명 +3% (기본 10슬롯 한도)',
+  },
+  // 심화·극의 11~20번 기능 (S등급 이상 + 명장 3~5등급 승급으로 10개 제한 돌파 → S★★ + 명장 V 시 최종 20개 완성)
+  {
+    id: 'mf_11',
+    order: 11,
+    name: 'S급 패기 각성',
+    category: 'OFFENSE',
+    tierBand: 'MASTER',
+    requiredPromotionTier: 3,
+    requiredMasterGrade: 3,
+    goldCost: 380,
+    sealCost: 3,
+    bonuses: { atkPct: 6, magPct: 6 },
+    summary: '물리·책략 공격 +6%',
+  },
+  {
+    id: 'mf_12',
+    order: 12,
+    name: '철벽의 호위령',
+    category: 'DEFENSE',
+    tierBand: 'MASTER',
+    requiredPromotionTier: 3,
+    requiredMasterGrade: 3,
+    goldCost: 380,
+    sealCost: 3,
+    bonuses: { defPct: 7, hpPct: 6 },
+    summary: '방어력 +7% · 최대 병력 +6%',
+  },
+  {
+    id: 'mf_13',
+    order: 13,
+    name: '급소 간파',
+    category: 'AGILITY',
+    tierBand: 'MASTER',
+    requiredPromotionTier: 3,
+    requiredMasterGrade: 3,
+    goldCost: 420,
+    sealCost: 3,
+    bonuses: { critBonus: 5, critCapBonus: 5 },
+    summary: '치명타 확률 +5% · 치명타 상한 +5%',
+  },
+  {
+    id: 'mf_14',
+    order: 14,
+    name: '신속 기동진',
+    category: 'AGILITY',
+    tierBand: 'MASTER',
+    requiredPromotionTier: 4,
+    requiredMasterGrade: 3,
+    goldCost: 460,
+    sealCost: 4,
+    bonuses: { evadeBonus: 5, allStats: 2 },
+    summary: '회피율 +5% · 전 능력치 +2',
+  },
+  {
+    id: 'mf_15',
+    order: 15,
+    name: '파성 관통격',
+    category: 'OFFENSE',
+    tierBand: 'MASTER',
+    requiredPromotionTier: 4,
+    requiredMasterGrade: 4,
+    goldCost: 520,
+    sealCost: 4,
+    bonuses: { defPiercePct: 9, atkPct: 5 },
+    summary: '방어 관통 +9% · 물리 공격 +5%',
+  },
+  {
+    id: 'mf_16',
+    order: 16,
+    name: '태산의 불굴',
+    category: 'DEFENSE',
+    tierBand: 'MASTER',
+    requiredPromotionTier: 4,
+    requiredMasterGrade: 4,
+    goldCost: 520,
+    sealCost: 4,
+    bonuses: { hpPct: 8, defPct: 6, spPerTurn: 3 },
+    summary: '최대 병력 +8% · 방어 +6% · 매 턴 기력 +3',
+  },
+  {
+    id: 'mf_17',
+    order: 17,
+    name: '귀모의 비책',
+    category: 'STRATAGEM',
+    tierBand: 'MASTER',
+    requiredPromotionTier: 5,
+    requiredMasterGrade: 5,
+    goldCost: 620,
+    sealCost: 5,
+    bonuses: { magPct: 10, startSp: 12, spPerTurn: 4 },
+    summary: '[풀만랩 개방] 책략 피해 +10% · 개전 기력 +12 · 턴당 +4',
+  },
+  {
+    id: 'mf_18',
+    order: 18,
+    name: '천하무적 기세',
+    category: 'SUPREME',
+    tierBand: 'MASTER',
+    requiredPromotionTier: 5,
+    requiredMasterGrade: 5,
+    goldCost: 660,
+    sealCost: 5,
+    bonuses: { allStats: 4, critBonus: 6, critCapBonus: 8 },
+    summary: '[풀만랩 개방] 전 능력치 +4 · 치명 +6% · 치명 상한 +8%',
+  },
+  {
+    id: 'mf_19',
+    order: 19,
+    name: '만군 돌파의 진격',
+    category: 'AGILITY',
+    tierBand: 'MASTER',
+    requiredPromotionTier: 5,
+    requiredMasterGrade: 5,
+    goldCost: 700,
+    sealCost: 6,
+    bonuses: { moveBonus: 1, atkPct: 6, evadeBonus: 4 },
+    summary: '[풀만랩 개방] 기동력 +1칸 · 물리 공격 +6% · 회피 +4%',
+  },
+  {
+    id: 'mf_20',
+    order: 20,
+    name: '명장 극의 · 천하일통',
+    category: 'SUPREME',
+    tierBand: 'MASTER',
+    requiredPromotionTier: 5,
+    requiredMasterGrade: 5,
+    goldCost: 850,
+    sealCost: 8,
+    bonuses: { allStats: 5, atkPct: 8, magPct: 8, defPct: 8, hpPct: 10, defPiercePct: 10 },
+    summary: '[최종 20기능 완성] 전 능력치 +5 · 공/책/방 +8% · 병력 +10% · 관통 +10%',
+  },
+];
 
 export const FORMATIONS: Record<FormationId, FormationDef> = {
   CRANE: {
@@ -525,10 +862,12 @@ export const TROOP_CLASSES: Record<TroopClassId, TroopClassDef> = {
     strongAgainst: ['SPEAR', 'GUARDIAN'],
     weakAgainst: ['CAVALRY'],
     recommendedRow: 'BACK',
-    tacticalRole: '초장거리 저격 · 기동 지원 사격',
-    uniqueMechanic: '사거리 3(숲/성루 4) · 아군 공격 시 지원 사격 35% 자동 발사',
-    description: '백마를 타고 질주하며 먼 거리에서 화살 비와 지원 사격을 퍼붓는 궁기병대입니다.',
-    passiveNote: '사거리 3 · 지원 사격 35% · 치명타 +9%',
+    tacticalRole: '백마 돌격 · 다수 제압 · 연쇄 창격',
+    uniqueMechanic:
+      '적 처치 시마다 공격 횟수가 늘어나 창으로 찌르듯 연쇄 격파! 적 수가 많을수록 피해·기력(SP) 회복 증가(단일 적은 약화). 공손찬 착용 시 [난사] 아군 오사 면제·변종 Lv 비례 연사·만랩(Lv.10) 반격 면제+손실 병력 회복',
+    description:
+      '백마를 타고 질주하며 화살과 기병창을 동시에 다루는 철현 부대입니다. 다수의 적을 상대로 압도적 연쇄 격파와 기력 순환을 발휘합니다.',
+    passiveNote: '적 처치 시 연쇄 창격 · 다수전 피해/SP↑ · 단일전 약세',
   },
   strategist: {
     id: 'strategist',
@@ -1405,6 +1744,63 @@ export const SKILLS: Record<string, SkillDef> = {
     scalingDetail: '지원 패시브 · 아군 공격 시 1회 화살 공격 도움 (일반 공격 판정 · 치명타 미적용)',
     learnableFamilies: 'ALL',
   },
+  tac_barrage: {
+    id: 'tac_barrage',
+    name: '난사',
+    baseGrade: 'S',
+    isNewSkill: true,
+    consumesAllSp: true,
+    type: 'PHYSICAL',
+    element: 'METAL',
+    spCost: 30,
+    cooldown: 2,
+    range: 1,
+    aoeRadius: 1,
+    powerRatio: 1.75,
+    description:
+      '보유한 모든 기력(SP)을 전부 소모해 사방 8방향의 모든 개체(아군·적군 포함)에게 화살을 난사하며 피격 적의 반격도 감수하는 최후의 일격입니다. (공손찬+백마 철현인장 착용 시 아군 피해 없음·변종 레벨 비례 횟수 증가·만랩 시 반격 면역 및 손실 병력 회복)',
+    scalingDetail:
+      '전체 SP 소모 사방 일제사 = ATK × (1.35 + 소모SP%×1.2) · 아군/적군 동시 피격 · 반격 허용 (공손찬+백마 철현인장 특수 시너지)',
+    learnableFamilies: 'ALL',
+  },
+  tac_coop_strike: {
+    id: 'tac_coop_strike',
+    name: '협동',
+    baseGrade: 'A',
+    isNewSkill: true,
+    type: 'PHYSICAL',
+    element: 'WOOD',
+    spCost: 24,
+    cooldown: 2,
+    range: 2,
+    aoeRadius: 0,
+    powerRatio: 1.25,
+    description:
+      '아군 2명 이상이 근접 포위(인접 1칸)한 적을 포위 중인 근접 아군들과 함께 동시에 일제 공격합니다.',
+    scalingDetail:
+      '조건: 대상 적군 인접 아군 2기 이상 · 포위 근접 아군 전원 동시 타격(각 아군 ATK/MAG × 배율 합산)',
+    learnableFamilies: 'ALL',
+  },
+  tac_mind_absorb: {
+    id: 'tac_mind_absorb',
+    name: '심공',
+    baseGrade: 'A',
+    isNewSkill: true,
+    type: 'STRATAGEM',
+    element: 'WATER',
+    spCost: 24,
+    cooldown: 2,
+    range: 3,
+    aoeRadius: 0,
+    powerRatio: 1.32,
+    statusEffect: 'DEF_UP',
+    statusDuration: 2,
+    description:
+      '적군의 기세를 꺾고 부상병을 흡수해 자신의 병력과 회복력을 높입니다. 적군 병력이 적어도 고정 기본 회복량이 보장되며, 장수의 친화력(호감도)이 높을수록 더 많은 부상병을 흡수합니다.',
+    scalingDetail:
+      '책략 흡수 + 고정 최소 회복 보장(45+Lv×14) + 친화력(0~100) 비례 부상병 추가 흡수 · 방어/회복 태세 2턴',
+    learnableFamilies: 'ALL',
+  },
 
   // === 호감도 최대 달성 [명장 각성] 전용 궁극기 (13종) ===
   awk_peach_sanctuary: {
@@ -1887,6 +2283,81 @@ export const SKILLS: Record<string, SkillDef> = {
     scalingDetail: '최강 선봉 광역 = ATK × 2.50 · 적군 1턴 기절 부여',
     learnableFamilies: 'ALL',
   },
+  // === 가상 영웅 2인 (여포·초선의 두 아들, 제갈량·손권의 제자) 고유기 & 각성기 ===
+  sig_dragon_phoenix_spear: {
+    id: 'sig_dragon_phoenix_spear',
+    name: '비장·폐월 쌍극참',
+    baseGrade: 'S',
+    isNewSkill: true,
+    type: 'PHYSICAL',
+    element: 'FIRE',
+    spCost: 32,
+    cooldown: 2,
+    range: 2,
+    aoeRadius: 1,
+    powerRatio: 1.78,
+    statusEffect: 'BURN',
+    statusDuration: 2,
+    description: '여포의 방천화극 무예와 초선의 유려한 몸놀림에 제갈량의 화공 진법을 더한 광역 창격입니다.',
+    scalingDetail: '광역 물리 = ATK × 1.78 · 적군 2턴 화상 부여',
+    learnableFamilies: ['SPEAR', 'CAVALRY', 'GUARDIAN'],
+  },
+  awk_peaceful_hegemon: {
+    id: 'awk_peaceful_hegemon',
+    name: '각성 · 팔진 화극천무',
+    baseGrade: 'SS',
+    isAwakenedUltimate: true,
+    isNewSkill: true,
+    type: 'PHYSICAL',
+    element: 'FIRE',
+    spCost: 36,
+    cooldown: 2,
+    range: 2,
+    aoeRadius: 2,
+    powerRatio: 2.42,
+    statusEffect: 'ROUT',
+    statusDuration: 2,
+    description: '스승 제갈량의 팔진법으로 적을 가둔 뒤 부모의 화극 무쌍으로 반경 2칸을 일소하여 2턴 [궤주]를 부여합니다.',
+    scalingDetail: '초광역 물리(반경 2칸) = ATK × 2.42 · 적군 2턴 궤주 부여',
+    learnableFamilies: 'ALL',
+  },
+  sig_jiangdong_phoenix_bow: {
+    id: 'sig_jiangdong_phoenix_bow',
+    name: '강동 월영 연노사',
+    baseGrade: 'S',
+    isNewSkill: true,
+    type: 'PHYSICAL',
+    element: 'WATER',
+    spCost: 30,
+    cooldown: 2,
+    range: 4,
+    aoeRadius: 1,
+    powerRatio: 1.66,
+    statusEffect: 'CONFUSION',
+    statusDuration: 1,
+    description: '사거리 4에서 수(水) 기운을 머금은 연노를 쏘아 범위 적에게 피해와 1턴 [혼란]을 안깁니다.',
+    scalingDetail: '원거리 광역 궁술 = ATK × 1.66 · 적군 1턴 혼란 부여',
+    learnableFamilies: ['ARCHER', 'STRATEGIST'],
+  },
+  awk_sage_sovereign_array: {
+    id: 'awk_sage_sovereign_array',
+    name: '각성 · 대제·와룡 수화합벽',
+    baseGrade: 'SS',
+    isAwakenedUltimate: true,
+    isNewSkill: true,
+    type: 'STRATAGEM',
+    element: 'WATER',
+    spCost: 36,
+    cooldown: 2,
+    range: 3,
+    aoeRadius: 2,
+    powerRatio: 2.32,
+    statusEffect: 'CONFUSION',
+    statusDuration: 2,
+    description: '스승 손권의 제왕학과 부모의 기략을 융합해 반경 2칸 적군을 수화 교란으로 무너뜨립니다.',
+    scalingDetail: '초광역 책략(반경 2칸) = MAG × 2.32 · 적군 2턴 혼란 부여',
+    learnableFamilies: 'ALL',
+  },
 };
 
 export const COMBO_SKILLS: ComboSkillDef[] = [
@@ -2110,6 +2581,58 @@ export const COMBO_SKILLS: ComboSkillDef[] = [
     powerRatio: 2.25,
     description: '장비의 딸 장성채와 관우의 딸 관은병이 호흡을 맞춰 선대의 무위를 잇는 눈부신 합공을 펼칩니다.',
     battleCry: '은병 언니(성채야), 우리 아버지들 못지않은 실력을 보여주자!',
+  },
+  {
+    id: 'combo_lyu_brothers',
+    name: '여가 쌍룡 패월진',
+    heroPair: ['lyujun', 'lyulin'],
+    requiredBondLevel: 2,
+    element: 'FIRE',
+    spCost: 32,
+    range: 3,
+    aoeRadius: 1,
+    powerRatio: 2.42,
+    description: '평화로운 여가 가문의 형제 여준과 여린이 화극과 수연노를 교차해 폭발적인 연환 합동을 펼칩니다.',
+    battleCry: '아우야(형님)! 아버지와 어머니의 이름, 그리고 두 스승님의 가르침을 보이자!',
+  },
+  {
+    id: 'combo_zhuge_lyujun',
+    name: '와룡·백봉 팔진화극',
+    heroPair: ['zhugeliang', 'lyujun'],
+    requiredBondLevel: 2,
+    element: 'METAL',
+    spCost: 34,
+    range: 3,
+    aoeRadius: 1,
+    powerRatio: 2.38,
+    description: '스승 제갈량의 팔진 지휘에 맞춰 애제자 여준이 방천창극으로 급소를 꿰뚫는 사제 필살 합동기입니다.',
+    battleCry: '백봉, 진문(陣門)이 열렸다! 망설이지 말고 찔러 들어가거라!',
+  },
+  {
+    id: 'combo_sunquan_lyulin',
+    name: '대제·운월 강동수화진',
+    heroPair: ['sunquan', 'lyulin'],
+    requiredBondLevel: 2,
+    element: 'WATER',
+    spCost: 32,
+    range: 3,
+    aoeRadius: 1,
+    powerRatio: 2.35,
+    description: '스승 손권의 강동 제왕 진두지휘와 제자 여린의 신궁 책략이 어우러져 전장을 압도합니다.',
+    battleCry: '운월, 네 활과 계략으로 강동의 천명을 증명해보아라!',
+  },
+  {
+    id: 'combo_lubu_lyujun',
+    name: '평화의 가문 · 화극부자격',
+    heroPair: ['lubu', 'lyujun'],
+    requiredBondLevel: 2,
+    element: 'FIRE',
+    spCost: 34,
+    range: 2,
+    aoeRadius: 1,
+    powerRatio: 2.5,
+    description: '가정을 지키는 아버지 여포와 장남 여준이 나란히 화극을 휘둘러 상식을 벗어난 파괴력을 발휘합니다.',
+    battleCry: '내 가족을 건드리는 자는 천하 누구든 용서치 않는다! 가자, 아들아!',
   },
 ];
 
@@ -2504,16 +3027,19 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
   },
   trp_white_horse: {
     id: 'trp_white_horse',
-    name: '백마의종 정예군부',
+    name: '백마 철현인장',
     slot: 'TROOP',
-    rarity: 'RARE',
+    rarity: 'EPIC',
     imageUrl: SUPPLY_ART.bow,
-    elementAffinity: 'WOOD',
+    elementAffinity: 'METAL',
     grantsTroopClass: 'white_horse',
-    baseStats: { str: 3, agi: 6, atk: 18, crit: 6 },
-    price: 580,
-    specialEffect: '착용 시 [백마의종] 전환 · 사거리 3 · 지원 사격 35%',
-    description: '백마를 타고 질주하며 초장거리 사격을 가하는 백마의종 군부입니다.',
+    isVariantTroop: true,
+    baseStats: { str: 5, agi: 8, atk: 24, hp: 55, crit: 8 },
+    price: 760,
+    specialEffect:
+      '백마 돌격·적 처치 시 창 연쇄 추가격! 다수 적일수록 피해·기력↑(단일 약세) · 공손찬 [난사] 아군무피해+Lv비례연사+만랩 반격면제·병력회복',
+    description:
+      '말을 타고 돌진하며 적을 꿰뚫는 백마 철현 변종 군기입니다. 상대를 처치할 때마다 창격 횟수가 늘어나며 다수의 적 앞에서 폭발적인 위력과 기력 순환을 발휘합니다.',
   },
   trp_crouching_sage: {
     id: 'trp_crouching_sage',
@@ -2660,8 +3186,10 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     element: 'WOOD',
     defaultClass: 'guardian',
     aptitude: { GUARDIAN: 'S', SPEAR: 'A', STRATEGIST: 'A', CAVALRY: 'B', ARCHER: 'B' },
-    baseStats: { str: 14, int: 15, ldr: 18, agi: 13 },
-    growthPerLevel: { str: 2, int: 2, ldr: 3, agi: 2 },
+    baseStats: { str: 13, int: 18, ldr: 25, agi: 14 },
+    growthPerLevel: { str: 2, int: 2, ldr: 4, agi: 2 },
+    affectionCap: 100,
+    statCapBonus: { ldr: 18, int: 6 },
     innateTraits: ['benevolent_aura', 'loyal_guardian'],
     awakenableTraits: ['iron_bulwark', 'divine_stratagem'],
     signatureSkillId: 'sig_benevolence',
@@ -2670,7 +3198,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     recruitCostGold: 360,
     recruitRequiredFame: 40,
     quote: '사람을 얻는 자가 천하를 얻는다. 백성과 의리를 저버릴 수 없소.',
-    bio: '뛰어난 친화력과 통솔력으로 천하의 호걸들을 하나로 묶는 인덕의 군주. 아군 치유와 인연 시너지의 핵심입니다.',
+    bio: '뛰어난 친화력(상한 100)과 최상위 통솔력으로 천하의 호걸들을 하나로 묶는 인덕의 군주. 아군 치유와 인연 시너지의 핵심입니다.',
   },
   guanyu: {
     id: 'guanyu',
@@ -2683,8 +3211,10 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     element: 'WOOD',
     defaultClass: 'cavalry',
     aptitude: { CAVALRY: 'S', GUARDIAN: 'S', SPEAR: 'A', ARCHER: 'B', STRATEGIST: 'B' },
-    baseStats: { str: 20, int: 13, ldr: 17, agi: 15 },
-    growthPerLevel: { str: 4, int: 1, ldr: 3, agi: 2 },
+    baseStats: { str: 25, int: 16, ldr: 21, agi: 16 },
+    growthPerLevel: { str: 4, int: 2, ldr: 3, agi: 2 },
+    affectionCap: 95,
+    statCapBonus: { str: 15, ldr: 8 },
     innateTraits: ['unstoppable_might', 'loyal_guardian'],
     awakenableTraits: ['one_vs_thousand', 'fighting_spirit'],
     signatureSkillId: 'sig_green_dragon',
@@ -2693,7 +3223,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     recruitCostGold: 450,
     recruitRequiredFame: 60,
     quote: '청룡의 칼날 아래 의가 아니면 베지 않으리라.',
-    bio: '단일 적을 일격에 양단하는 폭발적 무력과 의리를 겸비한 무신. 도원결의 협공에서 압도적인 위력을 발휘합니다.',
+    bio: '단일 적을 일격에 양단하는 폭발적 무력과 춘추를 읽은 지략, 의리를 겸비한 무신입니다.',
   },
   zhangfei: {
     id: 'zhangfei',
@@ -2706,8 +3236,10 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     element: 'EARTH',
     defaultClass: 'spearman',
     aptitude: { SPEAR: 'S', GUARDIAN: 'S', CAVALRY: 'A', ARCHER: 'B', STRATEGIST: 'B' },
-    baseStats: { str: 20, int: 9, ldr: 16, agi: 14 },
-    growthPerLevel: { str: 4, int: 1, ldr: 3, agi: 2 },
+    baseStats: { str: 26, int: 6, ldr: 16, agi: 15 },
+    growthPerLevel: { str: 4, int: 1, ldr: 2, agi: 2 },
+    affectionCap: 85,
+    statCapBonus: { str: 16, int: -24 },
     innateTraits: ['one_vs_thousand', 'fighting_spirit'],
     awakenableTraits: ['iron_bulwark', 'unstoppable_might'],
     signatureSkillId: 'sig_roar_bridge',
@@ -2716,7 +3248,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     recruitCostGold: 420,
     recruitRequiredFame: 55,
     quote: '연인 장비가 여기 있다! 덤빌 자 있으면 목숨을 걸어라!',
-    bio: '장팔사모와 우렁찬 고함으로 적의 진형을 부수고 기절·혼란시키는 최전방 돌파형 맹장입니다.',
+    bio: '장팔사모와 우렁찬 고함으로 적진을 부수는 최전방 맹장. 지력은 낮지만 순수 무력 파괴력이 최상위권입니다.',
   },
   zhugeliang: {
     id: 'zhugeliang',
@@ -2729,8 +3261,10 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     element: 'METAL',
     defaultClass: 'strategist',
     aptitude: { STRATEGIST: 'S', ARCHER: 'A', SPEAR: 'B', GUARDIAN: 'B', CAVALRY: 'B' },
-    baseStats: { str: 8, int: 22, ldr: 17, agi: 14 },
-    growthPerLevel: { str: 1, int: 4, ldr: 3, agi: 2 },
+    baseStats: { str: 5, int: 28, ldr: 20, agi: 15 },
+    growthPerLevel: { str: 0, int: 5, ldr: 3, agi: 2 },
+    affectionCap: 100,
+    statCapBonus: { str: -22, int: 22, ldr: 8 },
     innateTraits: ['divine_stratagem', 'benevolent_aura'],
     awakenableTraits: ['fire_master', 'cold_calculation'],
     signatureSkillId: 'sig_eight_trigrams',
@@ -2739,7 +3273,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     recruitCostGold: 520,
     recruitRequiredFame: 90,
     quote: '천시와 지리, 그리고 인화가 맞물리면 백만 대군도 두렵지 않소.',
-    bio: '전장의 오행과 기상을 꿰뚫어 광역 책략과 아군 지원으로 전황을 뒤집는 천하 제일의 군사입니다.',
+    bio: '천하 제일의 지력과 신묘한 팔진병법으로 전황을 뒤집는 명재상. 여포·초선 가문의 장남 여준의 스승이기도 합니다.',
   },
   zhaoyun: {
     id: 'zhaoyun',
@@ -2752,8 +3286,10 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     element: 'METAL',
     defaultClass: 'cavalry',
     aptitude: { CAVALRY: 'S', SPEAR: 'S', GUARDIAN: 'A', ARCHER: 'A', STRATEGIST: 'B' },
-    baseStats: { str: 18, int: 14, ldr: 16, agi: 19 },
-    growthPerLevel: { str: 3, int: 2, ldr: 2, agi: 4 },
+    baseStats: { str: 23, int: 16, ldr: 19, agi: 24 },
+    growthPerLevel: { str: 4, int: 2, ldr: 3, agi: 4 },
+    affectionCap: 100,
+    statCapBonus: { str: 12, agi: 14 },
     innateTraits: ['phantom_step', 'loyal_guardian'],
     awakenableTraits: ['swift_raid', 'unstoppable_might'],
     signatureSkillId: 'sig_seven_dragons',
@@ -2762,7 +3298,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     recruitCostGold: 460,
     recruitRequiredFame: 70,
     quote: '일곱 번 들어가고 일곱 번 나와도 내 창끝은 흔들리지 않는다!',
-    bio: '반격을 무시하는 신출귀몰한 기동력과 높은 회피율을 바탕으로 적진을 종횡무진하는 만능 무장입니다.',
+    bio: '무력·민첩·충절이 모두 최정상급인 상산의 백룡. 전용 명장 Ⅴ단계 각성으로 전장의 판도를 바꿉니다.',
   },
   caocao: {
     id: 'caocao',
@@ -2775,8 +3311,10 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     element: 'WATER',
     defaultClass: 'guardian',
     aptitude: { GUARDIAN: 'S', CAVALRY: 'S', STRATEGIST: 'A', SPEAR: 'A', ARCHER: 'B' },
-    baseStats: { str: 15, int: 18, ldr: 19, agi: 15 },
-    growthPerLevel: { str: 2, int: 3, ldr: 3, agi: 2 },
+    baseStats: { str: 17, int: 22, ldr: 24, agi: 16 },
+    growthPerLevel: { str: 2, int: 3, ldr: 4, agi: 2 },
+    affectionCap: 85,
+    statCapBonus: { int: 10, ldr: 16 },
     innateTraits: ['cold_calculation', 'benevolent_aura'],
     awakenableTraits: ['swift_raid', 'divine_stratagem'],
     signatureSkillId: 'sig_hegemon_command',
@@ -2785,7 +3323,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     recruitCostGold: 500,
     recruitRequiredFame: 80,
     quote: '천하의 인재는 모두 나의 손안에 있노라. 대업을 이룰 자 누구인가!',
-    bio: '무력과 지략, 통솔력을 모두 겸비한 패왕형 지휘관. 부상 입은 적을 무자비하게 마무리하고 아군을 강화합니다.',
+    bio: '지략과 통솔이 모두 최정상급인 패왕형 군주. 부상 입은 적을 무자비하게 마무리하고 아군을 강화합니다.',
   },
   lubu: {
     id: 'lubu',
@@ -2798,8 +3336,10 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     element: 'FIRE',
     defaultClass: 'cavalry',
     aptitude: { CAVALRY: 'S', GUARDIAN: 'S', ARCHER: 'A', SPEAR: 'A', STRATEGIST: 'B' },
-    baseStats: { str: 23, int: 7, ldr: 15, agi: 18 },
-    growthPerLevel: { str: 5, int: 1, ldr: 2, agi: 3 },
+    baseStats: { str: 28, int: 4, ldr: 14, agi: 21 },
+    growthPerLevel: { str: 5, int: 0, ldr: 2, agi: 4 },
+    affectionCap: 45,
+    statCapBonus: { str: 24, int: -34, agi: 10 },
     innateTraits: ['one_vs_thousand', 'unstoppable_might'],
     awakenableTraits: ['swift_raid', 'fighting_spirit'],
     signatureSkillId: 'sig_sky_piercer',
@@ -2808,7 +3348,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     recruitCostGold: 620,
     recruitRequiredFame: 110,
     quote: '사람 중에 여포, 말 중에 적토! 누가 감히 내 앞을 가로막느냐!',
-    bio: '순수 파괴력과 무력 성장치가 압도적인 최강의 무인. 극살극(변종 Lv.8+) + 언월진 시 치명타 80% 고정, 여포 컬렉션 완성 시 주변 광역 여파가 발동합니다.',
+    bio: '압도적 무력과 민첩을 타고난 천하제일의 무인. 단, 독선적 성정으로 지력 성장과 친화력 상한(최대 45)이 매우 낮아 책략 공격에 취약합니다.',
   },
   zhouyu: {
     id: 'zhouyu',
@@ -2821,8 +3361,10 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     element: 'FIRE',
     defaultClass: 'strategist',
     aptitude: { STRATEGIST: 'S', ARCHER: 'S', GUARDIAN: 'A', CAVALRY: 'B', SPEAR: 'B' },
-    baseStats: { str: 13, int: 20, ldr: 18, agi: 16 },
-    growthPerLevel: { str: 2, int: 4, ldr: 3, agi: 2 },
+    baseStats: { str: 14, int: 25, ldr: 21, agi: 18 },
+    growthPerLevel: { str: 2, int: 4, ldr: 3, agi: 3 },
+    affectionCap: 95,
+    statCapBonus: { int: 14, ldr: 8 },
     innateTraits: ['fire_master', 'divine_stratagem'],
     awakenableTraits: ['sharp_eye', 'swift_raid'],
     signatureSkillId: 'sig_red_cliff_fire',
@@ -2831,7 +3373,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     recruitCostGold: 480,
     recruitRequiredFame: 75,
     quote: '동풍이 부는 한, 적의 선단은 잿더미가 될 뿐이다!',
-    bio: '적벽의 불꽃을 다스리는 화공 특화 대도독. 강풍 및 숲 지형과 결합하면 전장을 불태웁니다.',
+    bio: '적벽의 불꽃을 다스리는 화공 특화 대도독. 뛰어난 지력과 통솔로 전장을 불태웁니다.',
   },
   sunshangxiang: {
     id: 'sunshangxiang',
@@ -2844,8 +3386,10 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     element: 'FIRE',
     defaultClass: 'archer',
     aptitude: { ARCHER: 'S', CAVALRY: 'A', GUARDIAN: 'A', SPEAR: 'B', STRATEGIST: 'B' },
-    baseStats: { str: 16, int: 13, ldr: 13, agi: 20 },
+    baseStats: { str: 17, int: 13, ldr: 13, agi: 23 },
     growthPerLevel: { str: 3, int: 2, ldr: 2, agi: 4 },
+    affectionCap: 100,
+    statCapBonus: { agi: 14 },
     innateTraits: ['sharp_eye', 'phantom_step'],
     awakenableTraits: ['fire_master', 'swift_raid'],
     signatureSkillId: 'sig_phoenix_volley',
@@ -2867,8 +3411,10 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     element: 'WATER',
     defaultClass: 'strategist',
     aptitude: { STRATEGIST: 'S', SPEAR: 'A', GUARDIAN: 'A', ARCHER: 'B', CAVALRY: 'B' },
-    baseStats: { str: 11, int: 21, ldr: 17, agi: 15 },
-    growthPerLevel: { str: 1, int: 4, ldr: 3, agi: 2 },
+    baseStats: { str: 8, int: 27, ldr: 21, agi: 16 },
+    growthPerLevel: { str: 1, int: 5, ldr: 3, agi: 2 },
+    affectionCap: 75,
+    statCapBonus: { str: -18, int: 20, ldr: 8 },
     innateTraits: ['cold_calculation', 'iron_bulwark'],
     awakenableTraits: ['divine_stratagem', 'fighting_spirit'],
     signatureSkillId: 'sig_dark_ambush',
@@ -2877,10 +3423,10 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     recruitCostGold: 510,
     recruitRequiredFame: 85,
     quote: '최후에 웃는 자가 곧 천하의 주인이 되는 법이지.',
-    bio: '인내와 냉철한 계산으로 적의 약점을 파고드는 수계 책략가. 높은 생존력과 혼란 제어 능력을 자랑합니다.',
+    bio: '와룡과 자웅을 겨룬 위나라 최고의 책사. 의심이 깊어 친화력 상한은 다소 낮지만 지략과 인내심이 극에 달했습니다.',
   },
 
-  // === 신규 영웅 3인: 초선, 동탁, 왕윤 ===
+  // === 초선, 동탁, 왕윤 ===
   diaochan: {
     id: 'diaochan',
     name: '초선',
@@ -2892,8 +3438,10 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     element: 'WATER',
     defaultClass: 'strategist',
     aptitude: { STRATEGIST: 'S', ARCHER: 'A', GUARDIAN: 'B', CAVALRY: 'B', SPEAR: 'B' },
-    baseStats: { str: 9, int: 19, ldr: 14, agi: 19 },
+    baseStats: { str: 7, int: 21, ldr: 14, agi: 22 },
     growthPerLevel: { str: 1, int: 3, ldr: 2, agi: 4 },
+    affectionCap: 100,
+    statCapBonus: { str: -22, agi: 14, int: 8 },
     innateTraits: ['phantom_step', 'divine_stratagem'],
     awakenableTraits: ['benevolent_aura', 'cold_calculation'],
     signatureSkillId: 'sig_chain_beauty',
@@ -2902,7 +3450,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     recruitCostGold: 420,
     recruitRequiredFame: 55,
     quote: '달빛 아래 춤 한 자락으로 난세의 폭정을 무너뜨리겠어요.',
-    bio: '눈부신 지략과 신출귀몰한 기민함으로 적을 혼란에 빠뜨리는 연환계의 주역입니다. 여포·왕윤과 함께 출정 시 강력한 인연 합동기를 펼칩니다.',
+    bio: '눈부신 지략과 신출귀몰한 기민함, 높은 친화력을 지닌 절세의 여인. 여포와 평화로운 가정을 이룬 뒤 두 아들을 훌륭히 길러냈습니다.',
   },
   dongzhuo: {
     id: 'dongzhuo',
@@ -2915,8 +3463,10 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     element: 'EARTH',
     defaultClass: 'guardian',
     aptitude: { GUARDIAN: 'S', CAVALRY: 'S', SPEAR: 'A', ARCHER: 'B', STRATEGIST: 'B' },
-    baseStats: { str: 19, int: 10, ldr: 20, agi: 11 },
+    baseStats: { str: 22, int: 8, ldr: 22, agi: 10 },
     growthPerLevel: { str: 3, int: 1, ldr: 4, agi: 1 },
+    affectionCap: 45,
+    statCapBonus: { int: -22, ldr: 10 },
     innateTraits: ['iron_bulwark', 'one_vs_thousand'],
     awakenableTraits: ['fighting_spirit', 'unstoppable_might'],
     signatureSkillId: 'sig_tyrant_smash',
@@ -2925,7 +3475,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     recruitCostGold: 400,
     recruitRequiredFame: 50,
     quote: '서량의 철기가 움직이면 천하의 모든 성문이 열릴 것이다!',
-    bio: '막대한 병력과 철벽 같은 체력을 앞세워 전열을 짓누르는 서량 군벌의 패자입니다.',
+    bio: '막대한 병력과 철벽 같은 체력을 앞세워 전열을 짓누르지만, 폭압적인 성정으로 지력과 친화력 상한이 낮습니다.',
   },
   wangyun: {
     id: 'wangyun',
@@ -2938,8 +3488,10 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     element: 'METAL',
     defaultClass: 'strategist',
     aptitude: { STRATEGIST: 'S', SPEAR: 'A', GUARDIAN: 'A', ARCHER: 'B', CAVALRY: 'B' },
-    baseStats: { str: 9, int: 18, ldr: 16, agi: 13 },
+    baseStats: { str: 8, int: 21, ldr: 17, agi: 13 },
     growthPerLevel: { str: 1, int: 3, ldr: 3, agi: 2 },
+    affectionCap: 90,
+    statCapBonus: { str: -16, int: 8 },
     innateTraits: ['benevolent_aura', 'loyal_guardian'],
     awakenableTraits: ['divine_stratagem', 'iron_bulwark'],
     signatureSkillId: 'sig_minister_scheme',
@@ -2948,7 +3500,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     recruitCostGold: 320,
     recruitRequiredFame: 30,
     quote: '한나라 사직을 위해서라면 내 한 몸 아끼지 않으리라.',
-    bio: '치밀한 연환계로 군벌들의 틈을 갈라놓았던 충정의 대신입니다. 아군 지휘 버프와 여포 컬렉션 완성에 핵심적인 역할을 합니다.',
+    bio: '치밀한 연환계로 군벌들의 틈을 갈라놓았던 충정의 대신입니다.',
   },
   gongsunzan: {
     id: 'gongsunzan',
@@ -2961,19 +3513,21 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     element: 'METAL',
     defaultClass: 'archer',
     aptitude: { ARCHER: 'S', CAVALRY: 'S', SPEAR: 'A', GUARDIAN: 'A', STRATEGIST: 'B' },
-    baseStats: { str: 19, int: 12, ldr: 18, agi: 18 },
-    growthPerLevel: { str: 4, int: 2, ldr: 3, agi: 3 },
+    baseStats: { str: 20, int: 12, ldr: 19, agi: 20 },
+    growthPerLevel: { str: 4, int: 1, ldr: 3, agi: 3 },
+    affectionCap: 85,
+    statCapBonus: { agi: 8, str: 6 },
     innateTraits: ['sharp_eye', 'swift_raid'],
     awakenableTraits: ['unstoppable_might', 'phantom_step'],
     signatureSkillId: 'sig_white_horse_raid',
     awakenedSkillId: 'awk_white_horse_storm',
-    startingSkills: ['tac_rain_arrows', 'tac_crit_focus'],
+    startingSkills: ['tac_barrage', 'tac_rain_arrows', 'tac_crit_focus'],
     recruitCostGold: 470,
     recruitRequiredFame: 65,
     quote: '백마의종이 달리는 곳에 오랑캐와 역적의 그림자도 남지 않는다!',
-    bio: '정예 궁기병 「백마의종」을 이끌고 북방을 평정했던 유주의 맹장입니다. 사거리 3 광역 일제사와 기동전, 조운·유비와의 인연 시너지에 특화되어 있습니다.',
+    bio: '정예 궁기병 「백마의종」을 이끄는 유주의 맹장. 난사와 백마 철현인장을 결합할 때 진가를 발휘합니다.',
   },
-  // === 신규 영웅 6인 (총 20명): 마초, 장합, 장성채, 관은병, 손권, 장료 ===
+  // === 신규 영웅 6인 (마초, 장합, 장성채, 관은병, 손권, 장료) ===
   machao: {
     id: 'machao',
     name: '마초',
@@ -2985,8 +3539,10 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     element: 'METAL',
     defaultClass: 'cavalry',
     aptitude: { CAVALRY: 'S', SPEAR: 'S', GUARDIAN: 'A', ARCHER: 'B', STRATEGIST: 'B' },
-    baseStats: { str: 21, int: 11, ldr: 17, agi: 19 },
-    growthPerLevel: { str: 4, int: 1, ldr: 3, agi: 3 },
+    baseStats: { str: 25, int: 9, ldr: 18, agi: 22 },
+    growthPerLevel: { str: 4, int: 1, ldr: 3, agi: 4 },
+    affectionCap: 85,
+    statCapBonus: { str: 16, int: -16, agi: 10 },
     innateTraits: ['unstoppable_might', 'swift_raid'],
     awakenableTraits: ['one_vs_thousand', 'phantom_step'],
     signatureSkillId: 'sig_xiliang_tempest',
@@ -2995,7 +3551,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     recruitCostGold: 520,
     recruitRequiredFame: 85,
     quote: '서량 철기가 질주하는 곳에 감히 머리를 들 자 누구냐!',
-    bio: '조조를 궁지에 몰아넣었던 서량의 금마초이자 촉한 오호대장군의 일각. 압도적인 기병 돌파력과 치명타로 적진을 갈라버립니다.',
+    bio: '조조를 궁지에 몰아넣었던 서량의 금마초. 압도적인 기병 돌파력과 무력·민첩으로 적진을 갈라버립니다.',
   },
   zhanghe: {
     id: 'zhanghe',
@@ -3008,8 +3564,10 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     element: 'EARTH',
     defaultClass: 'spearman',
     aptitude: { SPEAR: 'S', ARCHER: 'S', CAVALRY: 'A', GUARDIAN: 'A', STRATEGIST: 'B' },
-    baseStats: { str: 17, int: 16, ldr: 18, agi: 17 },
+    baseStats: { str: 18, int: 17, ldr: 20, agi: 19 },
     growthPerLevel: { str: 3, int: 2, ldr: 3, agi: 3 },
+    affectionCap: 90,
+    statCapBonus: { agi: 6, ldr: 6 },
     innateTraits: ['iron_bulwark', 'cold_calculation'],
     awakenableTraits: ['sharp_eye', 'loyal_guardian'],
     signatureSkillId: 'sig_changing_tactics',
@@ -3018,7 +3576,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     recruitCostGold: 430,
     recruitRequiredFame: 60,
     quote: '진형은 고정된 것이 아니라, 지형과 적세에 맞춰 흐르는 법이오.',
-    bio: '가정에서 마속을 격파하며 제갈량마저 두려워했던 위의 명장. 견고한 창병 방어와 영리한 전술 제어에 능통합니다.',
+    bio: '제갈량마저 꺼렸던 위나라의 지용겸비 명장. 지형 활용과 변진 전술에 능통합니다.',
   },
   zhangxingcai: {
     id: 'zhangxingcai',
@@ -3031,8 +3589,10 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     element: 'EARTH',
     defaultClass: 'spearman',
     aptitude: { SPEAR: 'S', GUARDIAN: 'S', CAVALRY: 'A', ARCHER: 'B', STRATEGIST: 'B' },
-    baseStats: { str: 17, int: 14, ldr: 19, agi: 15 },
+    baseStats: { str: 18, int: 15, ldr: 20, agi: 16 },
     growthPerLevel: { str: 3, int: 2, ldr: 4, agi: 2 },
+    affectionCap: 100,
+    statCapBonus: { ldr: 8 },
     innateTraits: ['loyal_guardian', 'iron_bulwark'],
     awakenableTraits: ['fighting_spirit', 'benevolent_aura'],
     signatureSkillId: 'sig_serpent_bulwark',
@@ -3041,7 +3601,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     recruitCostGold: 390,
     recruitRequiredFame: 50,
     quote: '아버지의 장팔사모와 촉한의 미래는 제가 끝까지 지켜내겠어요.',
-    bio: '맹장 장비의 딸이자 훗날 촉한 황후에 오른 여걸. 흔들리지 않는 전열 수비력과 아군 엄호, 부녀 합공에 특화되어 있습니다.',
+    bio: '장비의 딸이자 훗날 촉한 황후에 오른 여걸. 부친보다 침착한 지략과 견고한 수비력을 지녔습니다.',
   },
   guanyinping: {
     id: 'guanyinping',
@@ -3054,8 +3614,10 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     element: 'WOOD',
     defaultClass: 'guardian',
     aptitude: { GUARDIAN: 'S', CAVALRY: 'A', SPEAR: 'A', ARCHER: 'B', STRATEGIST: 'B' },
-    baseStats: { str: 19, int: 12, ldr: 16, agi: 17 },
+    baseStats: { str: 21, int: 11, ldr: 16, agi: 18 },
     growthPerLevel: { str: 4, int: 1, ldr: 3, agi: 3 },
+    affectionCap: 100,
+    statCapBonus: { str: 10, agi: 6 },
     innateTraits: ['unstoppable_might', 'loyal_guardian'],
     awakenableTraits: ['one_vs_thousand', 'swift_raid'],
     signatureSkillId: 'sig_jade_crescent_spin',
@@ -3064,7 +3626,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     recruitCostGold: 410,
     recruitRequiredFame: 55,
     quote: '아버지의 청룡언월도에 부끄럽지 않게 적진을 단숨에 가르겠어요!',
-    bio: '무신 관우의 딸로 타고난 괴력과 경쾌한 무예를 지닌 소녀 장수. 부친 관우와 나란히 서면 압도적인 청룡 부녀 합공을 펼칩니다.',
+    bio: '무신 관우의 딸로 타고난 괴력과 경쾌한 무예를 지닌 소녀 장수입니다.',
   },
   sunquan: {
     id: 'sunquan',
@@ -3077,8 +3639,10 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     element: 'FIRE',
     defaultClass: 'guardian',
     aptitude: { GUARDIAN: 'S', ARCHER: 'A', STRATEGIST: 'A', CAVALRY: 'A', SPEAR: 'A' },
-    baseStats: { str: 16, int: 18, ldr: 20, agi: 16 },
+    baseStats: { str: 16, int: 20, ldr: 24, agi: 17 },
     growthPerLevel: { str: 2, int: 3, ldr: 4, agi: 2 },
+    affectionCap: 95,
+    statCapBonus: { ldr: 14, int: 8 },
     innateTraits: ['benevolent_aura', 'fighting_spirit'],
     awakenableTraits: ['fire_master', 'loyal_guardian'],
     signatureSkillId: 'sig_wu_sovereign_banner',
@@ -3087,7 +3651,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     recruitCostGold: 510,
     recruitRequiredFame: 85,
     quote: '부친과 형님이 닦아놓은 강동의 터전, 천하가 감히 넘보지 못할 것이다!',
-    bio: '유비·조조와 함께 천하 삼국 정립을 완성한 동오의 군주. 전 병종 높은 적성과 아군 전체를 고취하는 제왕 지휘 스킬이 핵심입니다.',
+    bio: '동오를 세운 벽안의 대제. 뛰어난 통솔력과 용인술을 지녔으며, 여포·초선 가문의 차남 여린의 스승으로 제왕학을 전수했습니다.',
   },
   zhangliao: {
     id: 'zhangliao',
@@ -3100,8 +3664,10 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     element: 'METAL',
     defaultClass: 'cavalry',
     aptitude: { CAVALRY: 'S', GUARDIAN: 'S', SPEAR: 'A', ARCHER: 'B', STRATEGIST: 'A' },
-    baseStats: { str: 20, int: 15, ldr: 19, agi: 19 },
+    baseStats: { str: 23, int: 16, ldr: 22, agi: 21 },
     growthPerLevel: { str: 4, int: 2, ldr: 3, agi: 3 },
+    affectionCap: 95,
+    statCapBonus: { str: 12, ldr: 10, agi: 6 },
     innateTraits: ['swift_raid', 'phantom_step'],
     awakenableTraits: ['one_vs_thousand', 'unstoppable_might'],
     signatureSkillId: 'sig_hefei_nightmare',
@@ -3110,7 +3676,58 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     recruitCostGold: 530,
     recruitRequiredFame: 90,
     quote: '팔백 기병으로 십만 대군을 부순다! 살아 돌아갈 생각 마라!',
-    bio: '소요진에서 손권의 10만 대군을 공포로 궤주시킨 위나라 최강의 선봉장. 반격 무시와 궤주 제어, 치명 기동전의 정점입니다.',
+    bio: '소요진의 위명을 떨친 위나라 오자양장의 필두. 문무를 고루 갖춘 완벽한 전장 지휘관입니다.',
+  },
+  // === 추가 가상인물 2인: 여포·초선의 두 아들 (제갈량·손권의 제자) ===
+  lyujun: {
+    id: 'lyujun',
+    name: '여준',
+    courtesyName: '백봉',
+    title: '여가 장남 · 와룡 문하의 화극창',
+    faction: 'WARLORD',
+    baseGrade: 'S',
+    portraitUrl: PORTRAIT_LYUJUN,
+    element: 'FIRE',
+    defaultClass: 'spearman',
+    aptitude: { CAVALRY: 'S', SPEAR: 'S', STRATEGIST: 'A', GUARDIAN: 'A', ARCHER: 'A' },
+    baseStats: { str: 22, int: 19, ldr: 18, agi: 21 },
+    growthPerLevel: { str: 4, int: 3, ldr: 3, agi: 3 },
+    affectionCap: 100,
+    statCapBonus: { str: 14, int: 10, agi: 8 },
+    innateTraits: ['unstoppable_might', 'divine_stratagem'],
+    awakenableTraits: ['phantom_step', 'benevolent_aura'],
+    signatureSkillId: 'sig_dragon_phoenix_spear',
+    awakenedSkillId: 'awk_peaceful_hegemon',
+    startingSkills: ['tac_spear_wall', 'tac_fire_ploy'],
+    recruitCostGold: 540,
+    recruitRequiredFame: 85,
+    quote: '아버지의 무예에 어머니의 슬기, 그리고 제갈 스승님의 팔진을 얹어 가문을 지키겠습니다!',
+    bio: '비극을 피해 평화로운 가정을 이룬 여포와 초선의 맏아들. 두 사람의 뛰어난 유전자를 이어받은 데다 스승 제갈량에게 병법과 천문을 사사해 부친의 지력 약점마저 극복한 차세대 영웅입니다.',
+  },
+  lyulin: {
+    id: 'lyulin',
+    name: '여린',
+    courtesyName: '운월',
+    title: '여가 차남 · 강동 대제 문하의 월영신궁',
+    faction: 'WU',
+    baseGrade: 'S',
+    portraitUrl: PORTRAIT_LYULIN,
+    element: 'WATER',
+    defaultClass: 'archer',
+    aptitude: { ARCHER: 'S', STRATEGIST: 'S', GUARDIAN: 'A', CAVALRY: 'A', SPEAR: 'B' },
+    baseStats: { str: 18, int: 21, ldr: 19, agi: 22 },
+    growthPerLevel: { str: 3, int: 3, ldr: 3, agi: 4 },
+    affectionCap: 100,
+    statCapBonus: { int: 12, agi: 14, ldr: 8 },
+    innateTraits: ['sharp_eye', 'benevolent_aura'],
+    awakenableTraits: ['cold_calculation', 'phantom_step'],
+    signatureSkillId: 'sig_jiangdong_phoenix_bow',
+    awakenedSkillId: 'awk_sage_sovereign_array',
+    startingSkills: ['tac_rain_arrows', 'tac_confusion_ploy'],
+    recruitCostGold: 540,
+    recruitRequiredFame: 85,
+    quote: '화살은 한 치의 오차도 없이, 마음은 강동의 바다처럼 넓게 — 스승 손권 폐하의 가르침입니다.',
+    bio: '여포와 초선 부부가 평화 속에 길러낸 둘째 아들. 아버지의 신궁 자질과 어머니의 온화한 지혜를 물려받았으며, 스승 손권 아래서 강동 제왕학과 수화 연계 전술을 익혔습니다.',
   },
 };
 
@@ -3119,7 +3736,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
  * (모집 가능한 HERO_TEMPLATES 영웅은 절대로 적군으로 등장하지 않습니다!)
  */
 export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
-  // 삼국지 인물들 (적군 전용)
+  // 삼국지 인물들 (적군 전용 — 개별 초상화)
   en_zhangjiao: {
     id: 'en_zhangjiao',
     name: '장각',
@@ -3127,7 +3744,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     title: '황건적 대현량사',
     era: 'THREE_KINGDOMS',
     factionLabel: '황건군',
-    portraitUrl: PORTRAIT_ENEMY_COMMANDER,
+    portraitUrl: PORTRAIT_EN_ZHANGJIAO,
     element: 'FIRE',
     defaultClass: 'cheonsa_bokryong',
     baseStats: { str: 10, int: 20, ldr: 15, agi: 13 },
@@ -3144,7 +3761,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     title: '사수관의 수문장',
     era: 'THREE_KINGDOMS',
     factionLabel: '서량군',
-    portraitUrl: PORTRAIT_ENEMY_COMMANDER,
+    portraitUrl: PORTRAIT_EN_HUAXIONG,
     element: 'EARTH',
     defaultClass: 'peerless_blade',
     baseStats: { str: 19, int: 8, ldr: 16, agi: 13 },
@@ -3161,7 +3778,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     title: '하북 제일의 맹장',
     era: 'THREE_KINGDOMS',
     factionLabel: '원소군',
-    portraitUrl: PORTRAIT_ENEMY_COMMANDER,
+    portraitUrl: PORTRAIT_EN_YANLIANG,
     element: 'METAL',
     defaultClass: 'cheongnyong_gisa',
     baseStats: { str: 20, int: 8, ldr: 15, agi: 15 },
@@ -3178,7 +3795,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     title: '하북의 쌍벽',
     era: 'THREE_KINGDOMS',
     factionLabel: '원소군',
-    portraitUrl: PORTRAIT_ENEMY_COMMANDER,
+    portraitUrl: PORTRAIT_EN_WENCHOU,
     element: 'WOOD',
     defaultClass: 'tiger_cavalry',
     baseStats: { str: 19, int: 9, ldr: 15, agi: 16 },
@@ -3195,7 +3812,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     title: '사세삼공의 맹주',
     era: 'THREE_KINGDOMS',
     factionLabel: '원소군',
-    portraitUrl: PORTRAIT_ENEMY_COMMANDER,
+    portraitUrl: PORTRAIT_EN_YUANSHAO,
     element: 'METAL',
     defaultClass: 'guardian',
     baseStats: { str: 14, int: 15, ldr: 19, agi: 12 },
@@ -3212,7 +3829,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     title: '번성의 철벽 대사마',
     era: 'THREE_KINGDOMS',
     factionLabel: '위나라 정예',
-    portraitUrl: PORTRAIT_ENEMY_COMMANDER,
+    portraitUrl: PORTRAIT_EN_CAOREN,
     element: 'EARTH',
     defaultClass: 'hamjin',
     baseStats: { str: 18, int: 15, ldr: 20, agi: 14 },
@@ -3229,7 +3846,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     title: '맹안의 독안룡',
     era: 'THREE_KINGDOMS',
     factionLabel: '위나라 정예',
-    portraitUrl: PORTRAIT_ENEMY_COMMANDER,
+    portraitUrl: PORTRAIT_EN_XIAHOUDUN,
     element: 'FIRE',
     defaultClass: 'peerless_blade',
     baseStats: { str: 19, int: 12, ldr: 17, agi: 15 },
@@ -3246,7 +3863,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     title: '호치의 괴력',
     era: 'THREE_KINGDOMS',
     factionLabel: '위나라 정예',
-    portraitUrl: PORTRAIT_ENEMY_COMMANDER,
+    portraitUrl: PORTRAIT_EN_XUCHU,
     element: 'EARTH',
     defaultClass: 'hamjin',
     baseStats: { str: 21, int: 7, ldr: 18, agi: 12 },
@@ -3263,7 +3880,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     title: '고대의 악래',
     era: 'THREE_KINGDOMS',
     factionLabel: '위나라 정예',
-    portraitUrl: PORTRAIT_ENEMY_COMMANDER,
+    portraitUrl: PORTRAIT_EN_DIANWEI,
     element: 'EARTH',
     defaultClass: 'baekui_changbyeong',
     baseStats: { str: 21, int: 7, ldr: 17, agi: 14 },
@@ -3280,7 +3897,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     title: '동래의 신궁',
     era: 'THREE_KINGDOMS',
     factionLabel: '강동 정예',
-    portraitUrl: PORTRAIT_ENEMY_COMMANDER,
+    portraitUrl: PORTRAIT_EN_TAISHICI,
     element: 'WOOD',
     defaultClass: 'shin_guno',
     baseStats: { str: 18, int: 13, ldr: 16, agi: 18 },
@@ -3297,7 +3914,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     title: '금범적의 영웅',
     era: 'THREE_KINGDOMS',
     factionLabel: '강동 정예',
-    portraitUrl: PORTRAIT_ENEMY_COMMANDER,
+    portraitUrl: PORTRAIT_EN_GANNING,
     element: 'WATER',
     defaultClass: 'seondeung_sa',
     baseStats: { str: 19, int: 12, ldr: 15, agi: 19 },
@@ -3314,7 +3931,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     title: '백마장의 서량 맹장',
     era: 'THREE_KINGDOMS',
     factionLabel: '위나라 정예',
-    portraitUrl: PORTRAIT_ENEMY_COMMANDER,
+    portraitUrl: PORTRAIT_EN_PANGDE,
     element: 'METAL',
     defaultClass: 'cheongnyong_gisa',
     baseStats: { str: 20, int: 11, ldr: 16, agi: 17 },
@@ -3331,7 +3948,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     title: '백발의 신궁',
     era: 'THREE_KINGDOMS',
     factionLabel: '형주 수비대',
-    portraitUrl: PORTRAIT_ENEMY_COMMANDER,
+    portraitUrl: PORTRAIT_EN_HUANGZHONG,
     element: 'FIRE',
     defaultClass: 'shin_guno',
     baseStats: { str: 18, int: 12, ldr: 16, agi: 18 },
@@ -3348,7 +3965,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     title: '기린아의 지략',
     era: 'THREE_KINGDOMS',
     factionLabel: '서촉 정예',
-    portraitUrl: PORTRAIT_ENEMY_COMMANDER,
+    portraitUrl: PORTRAIT_EN_JIANGWEI,
     element: 'WOOD',
     defaultClass: 'crouching_sage',
     baseStats: { str: 16, int: 19, ldr: 17, agi: 16 },
@@ -3365,7 +3982,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     title: '귀재 모사',
     era: 'THREE_KINGDOMS',
     factionLabel: '위나라 모사단',
-    portraitUrl: PORTRAIT_ENEMY_COMMANDER,
+    portraitUrl: PORTRAIT_EN_GUOJIA,
     element: 'WATER',
     defaultClass: 'cheonsa_bokryong',
     baseStats: { str: 8, int: 21, ldr: 15, agi: 16 },
@@ -3382,7 +3999,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     title: '봉추 선생',
     era: 'THREE_KINGDOMS',
     factionLabel: '형주 모사단',
-    portraitUrl: PORTRAIT_ENEMY_COMMANDER,
+    portraitUrl: PORTRAIT_EN_PANGTONG,
     element: 'FIRE',
     defaultClass: 'cheonsa_bokryong',
     baseStats: { str: 9, int: 21, ldr: 16, agi: 15 },
@@ -3399,7 +4016,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     title: '함진영 통수',
     era: 'THREE_KINGDOMS',
     factionLabel: '함진영 본대',
-    portraitUrl: PORTRAIT_ENEMY_COMMANDER,
+    portraitUrl: PORTRAIT_EN_GAOSHUN,
     element: 'EARTH',
     defaultClass: 'hamjin',
     baseStats: { str: 18, int: 13, ldr: 19, agi: 14 },
@@ -3416,7 +4033,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     title: '남만의 야성 군주',
     era: 'THREE_KINGDOMS',
     factionLabel: '남만 군단',
-    portraitUrl: PORTRAIT_ENEMY_COMMANDER,
+    portraitUrl: PORTRAIT_EN_MENGHUO,
     element: 'WOOD',
     defaultClass: 'guardian',
     baseStats: { str: 19, int: 9, ldr: 18, agi: 13 },
@@ -3427,7 +4044,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     quote: '일곱 번 잡혀도 남만의 기세는 꺾이지 않는다!',
   },
 
-  // === 유명한 과거 역사 영웅들 (고대 명장 시련) ===
+  // === 유명한 과거 역사 영웅들 (고대 명장 시련 — 개별 초상화) ===
   en_xiangyu: {
     id: 'en_xiangyu',
     name: '항우',
@@ -3435,7 +4052,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     title: '역발산기개세 · 고대 패왕',
     era: 'ANCIENT_LEGEND',
     factionLabel: '서초 패왕군',
-    portraitUrl: PORTRAIT_ANCIENT_HEGEMON,
+    portraitUrl: PORTRAIT_EN_XIANGYU,
     element: 'FIRE',
     defaultClass: 'geuksalgeuk',
     baseStats: { str: 24, int: 11, ldr: 18, agi: 18 },
@@ -3452,7 +4069,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     title: '다다익선의 병선',
     era: 'ANCIENT_LEGEND',
     factionLabel: '고대 전설군',
-    portraitUrl: PORTRAIT_ANCIENT_HEGEMON,
+    portraitUrl: PORTRAIT_EN_HANXIN,
     element: 'METAL',
     defaultClass: 'cheonsa_bokryong',
     baseStats: { str: 14, int: 23, ldr: 20, agi: 17 },
@@ -3469,7 +4086,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     title: '전국시대 무안군 · 살신',
     era: 'ANCIENT_LEGEND',
     factionLabel: '진나라 무안군',
-    portraitUrl: PORTRAIT_ANCIENT_HEGEMON,
+    portraitUrl: PORTRAIT_EN_BAIQI,
     element: 'METAL',
     defaultClass: 'baekui_changbyeong',
     baseStats: { str: 20, int: 18, ldr: 19, agi: 16 },
@@ -3486,7 +4103,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     title: '북방을 수호한 명장',
     era: 'ANCIENT_LEGEND',
     factionLabel: '조나라 명장군',
-    portraitUrl: PORTRAIT_ANCIENT_HEGEMON,
+    portraitUrl: PORTRAIT_EN_LIMU,
     element: 'EARTH',
     defaultClass: 'seondeung_sa',
     baseStats: { str: 17, int: 19, ldr: 20, agi: 16 },
@@ -3503,7 +4120,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     title: '병법의 시조 · 손자',
     era: 'ANCIENT_LEGEND',
     factionLabel: '춘추 병성군',
-    portraitUrl: PORTRAIT_ANCIENT_HEGEMON,
+    portraitUrl: PORTRAIT_EN_SUNWU,
     element: 'WATER',
     defaultClass: 'crouching_sage',
     baseStats: { str: 12, int: 24, ldr: 19, agi: 16 },
@@ -3520,7 +4137,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     title: '기병 전설 · 봉랑거서',
     era: 'ANCIENT_LEGEND',
     factionLabel: '한나라 표기군',
-    portraitUrl: PORTRAIT_ANCIENT_HEGEMON,
+    portraitUrl: PORTRAIT_EN_HUOQUBING,
     element: 'FIRE',
     defaultClass: 'cheongnyong_gisa',
     baseStats: { str: 20, int: 14, ldr: 17, agi: 21 },
@@ -3537,7 +4154,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     title: '전국시대 백전노장',
     era: 'ANCIENT_LEGEND',
     factionLabel: '조나라 철벽군',
-    portraitUrl: PORTRAIT_ANCIENT_HEGEMON,
+    portraitUrl: PORTRAIT_EN_LIANPO,
     element: 'EARTH',
     defaultClass: 'hamjin',
     baseStats: { str: 19, int: 14, ldr: 21, agi: 13 },
@@ -3867,6 +4484,75 @@ export const HISTORICAL_BONDS: Record<
     bonusLabel: '진영 보유 시 미출정 상시 시너지 발동 · 선봉 철벽 호승부',
     isRival: true,
   },
+  // === 여포 · 초선 평화 가문 & 제갈량·손권 사제 인연 ===
+  [makePairKey('lubu', 'lyujun')]: {
+    category: 'OATH',
+    title: '평화의 화극 부자 (여포·여준)',
+    initialAffinity: 175,
+    bonusLabel: '합동기 "평화의 가문 · 화극부자격" 해금 · 인접 시 공격·치명 +12%',
+  },
+  [makePairKey('lubu', 'lyulin')]: {
+    category: 'OATH',
+    title: '평화의 비장 부자 (여포·여린)',
+    initialAffinity: 170,
+    bonusLabel: '가족 결속 · 동시 출정 시 공격·민첩 +10%',
+  },
+  [makePairKey('diaochan', 'lyujun')]: {
+    category: 'OATH',
+    title: '폐월의 모정 · 장남 여준',
+    initialAffinity: 175,
+    bonusLabel: '인접 시 책략·치명 +10% · 상태이상 저항 강화',
+  },
+  [makePairKey('diaochan', 'lyulin')]: {
+    category: 'OATH',
+    title: '폐월의 모정 · 차남 여린',
+    initialAffinity: 180,
+    bonusLabel: '동시 출정 시 책략·기력 순환 강화 · 회피 +8%',
+  },
+  [makePairKey('lyujun', 'lyulin')]: {
+    category: 'OATH',
+    title: '여가 쌍룡 형제',
+    initialAffinity: 185,
+    bonusLabel: '합동기 "여가 쌍룡 패월진" 해금 · 인접 시 공·책·방 +10%',
+  },
+  [makePairKey('zhugeliang', 'lyujun')]: {
+    category: 'MENTOR',
+    title: '와룡 스승과 장남 제자',
+    initialAffinity: 160,
+    bonusLabel: '합동기 "와룡·백봉 팔진화극" 해금 · 팔진 책략·무예 시너지',
+  },
+  [makePairKey('zhugeliang', 'lyulin')]: {
+    category: 'MENTOR',
+    title: '와룡 문하 병법 수련',
+    initialAffinity: 135,
+    bonusLabel: '동시 출정 시 지력·개전 기력 상승',
+  },
+  [makePairKey('sunquan', 'lyulin')]: {
+    category: 'MENTOR',
+    title: '강동 대제 스승과 차남 제자',
+    initialAffinity: 160,
+    bonusLabel: '합동기 "대제·운월 강동수화진" 해금 · 강동 제왕학 시너지',
+  },
+  [makePairKey('sunquan', 'lyujun')]: {
+    category: 'MENTOR',
+    title: '강동 문하의 교감',
+    initialAffinity: 130,
+    bonusLabel: '동시 출정 시 통솔·기력 +8',
+  },
+  [makePairKey('lyujun', 'zhaoyun')]: {
+    category: 'RIVAL',
+    title: '신세대 창극과 백룡의 비무 (호적수)',
+    initialAffinity: 95,
+    bonusLabel: '상산 백룡에 맞서는 젊은 화극의 패기 · 미출정 시에도 상시 시너지 발동',
+    isRival: true,
+  },
+  [makePairKey('lyulin', 'zhangliao')]: {
+    category: 'RIVAL',
+    title: '강동 제자의 합비 설욕전 (호적수)',
+    initialAffinity: 90,
+    bonusLabel: '스승 손권을 위해 장료의 급습을 파훼하려는 호승부 · 상시 시너지 발동',
+    isRival: true,
+  },
 };
 
 export const HERO_PRIMARY_RIVAL: Record<
@@ -3893,6 +4579,8 @@ export const HERO_PRIMARY_RIVAL: Record<
   guanyinping: { rivalId: 'sunquan', title: '형주 회안의 원한', offFieldFlavor: '강동 대제 손권을 향한 투지가 청룡 계승자의 무력을 한층 끌어올립니다.' },
   sunquan: { rivalId: 'zhangliao', title: '합비 소요진의 악연', offFieldFlavor: '장료의 기습을 경계하며 강동 수군과 군주의 지휘력을 상시 연마합니다.' },
   zhangliao: { rivalId: 'sunquan', title: '합비 소요진의 악연', offFieldFlavor: '강동 손권을 압도했던 합비의 전율이 8백 기병의 예기를 상시 깨웁니다.' },
+  lyujun: { rivalId: 'zhaoyun', title: '신세대 창극과 백룡의 비무', offFieldFlavor: '불패의 명장 조운을 목표로 삼아 제갈량 스승의 팔진창술을 갈고닦습니다.' },
+  lyulin: { rivalId: 'zhangliao', title: '강동 제자의 합비 설욕전', offFieldFlavor: '스승 손권의 숙적 장료를 파훼하기 위해 궁술과 수화 책략을 끊임없이 연마합니다.' },
 };
 
 export const COLLECTIONS: CollectionDef[] = [
@@ -3922,6 +4610,15 @@ export const COLLECTIONS: CollectionDef[] = [
     rewardLabel: '전 아군 공·책·방 +6% · 치명타 +4% · 개전 기력 +6',
     requiredHeroIds: ['sunquan', 'zhangliao', 'machao', 'zhanghe', 'zhangxingcai', 'guanyinping'],
     bonuses: { atkPct: 6, magPct: 6, defPct: 6, critBonus: 4, startSp: 6 },
+  },
+  {
+    id: 'col_peaceful_lubu_household',
+    title: '여포·초선 평화 가문과 두 스승 전집',
+    category: 'HERO_SET',
+    description: '비극을 피해 평화로운 가정을 이룬 여포·초선·여준·여린과 두 아들의 스승 제갈량·손권을 모두 등용합니다.',
+    rewardLabel: '전 아군 공·책 +7% · 최대병력 +6% · 치명타 +4% · 개전 기력 +8',
+    requiredHeroIds: ['lubu', 'diaochan', 'lyujun', 'lyulin', 'zhugeliang', 'sunquan'],
+    bonuses: { atkPct: 7, magPct: 7, hpPct: 6, critBonus: 4, startSp: 8 },
   },
   {
     id: 'col_chain_scheme',
@@ -3997,7 +4694,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
   const configs: {
     category: 'STANDARD' | 'HERO_PATH' | 'PEOPLES_REBELLION';
     type: MissionType;
-    diff: 1 | 2 | 3 | 4;
+    diff: 1 | 2 | 3 | 4 | 5;
     title: string;
     weather: WeatherType;
     terrainFocus: TerrainType;
@@ -4052,6 +4749,18 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       enemyCount: 7,
       preferAncient: true,
     },
+    {
+      category: 'STANDARD',
+      type: 'SIEGE',
+      diff: 5,
+      title: '폐업 · 천하패권 최후결전',
+      weather: ['RAIN', 'WIND', 'FOG'][(seed + 1) % 3] as WeatherType,
+      terrainFocus: 'FORTRESS',
+      desc: '극한의 폐업 난이도 전장! 고대 무신·패왕 연합 본영을 격파하고 전설 병서와 막대한 공훈을 쟁취합니다.',
+      lvOffset: 5,
+      enemyCount: 7,
+      preferAncient: true,
+    },
 
     // 2. 영웅의 길 (HERO_PATH)
     {
@@ -4100,6 +4809,18 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       enemyCount: 7,
       preferAncient: true,
     },
+    {
+      category: 'HERO_PATH',
+      type: 'SIEGE',
+      diff: 5,
+      title: '영웅의 길 · 폐업 무신극한전',
+      weather: ['FOG', 'RAIN', 'WIND'][(seed + 2) % 3] as WeatherType,
+      terrainFocus: 'MOUNTAIN',
+      desc: '폐업 난이도의 최정상 명장 시련! 한계 돌파한 초패왕과 백전노장들을 쓰러뜨려 명장 20기능의 길을 엽니다.',
+      lvOffset: 6,
+      enemyCount: 7,
+      preferAncient: true,
+    },
 
     // 3. 백성들의 난 (PEOPLES_REBELLION)
     {
@@ -4145,6 +4866,18 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       desc: '대현량사 장각과 정예 황건·군벌 연합군이 점거한 거점을 탈환합니다.',
       lvOffset: 3,
       enemyCount: 7,
+    },
+    {
+      category: 'PEOPLES_REBELLION',
+      type: 'SIEGE',
+      diff: 5,
+      title: '백성들의 난 · 폐업 천하대란 진압',
+      weather: ['RAIN', 'FOG', 'WIND'][seed % 3] as WeatherType,
+      terrainFocus: 'FORTRESS',
+      desc: '폐업 난이도의 총력 공성전! 대현량사와 정예 반란군 총본영을 무너뜨리고 막대한 전리품을 확보합니다.',
+      lvOffset: 5,
+      enemyCount: 7,
+      preferAncient: true,
     },
   ];
 
@@ -4229,7 +4962,21 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       const clsFamily = TROOP_CLASSES[cls].family;
       const troopSkills = isBoss ? picked.equippedSkillIds : classDefaultSkills[clsFamily];
       const skillGradeLevel =
-        cfg.diff === 4 ? (isBoss ? 4 : 3) : cfg.diff === 3 ? (isBoss ? 3 : 2) : cfg.diff === 2 ? (isBoss ? 2 : 1) : 1;
+        cfg.diff >= 5
+          ? 5
+          : cfg.diff === 4
+          ? isBoss
+            ? 4
+            : 3
+          : cfg.diff === 3
+          ? isBoss
+            ? 3
+            : 2
+          : cfg.diff === 2
+          ? isBoss
+            ? 2
+            : 1
+          : 1;
       const specialTroopId =
         isBoss || cfg.diff >= 3 ? specialTroopPool[(seed + idx + eIdx) % specialTroopPool.length] : undefined;
 
@@ -4241,7 +4988,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
         troopClass: cls,
         specialTroopId,
         element: isBoss ? picked.element : elements[(seed + eIdx + idx) % elements.length],
-        level: isBoss ? targetLv + 1 : targetLv,
+        level: isBoss ? targetLv + (cfg.diff >= 5 ? 2 : 1) : targetLv,
         isBoss,
         equippedSkillIds: troopSkills,
         skillGradeLevel,
@@ -4251,12 +4998,13 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
     });
 
     const lootTier: Rarity =
-      cfg.diff === 4 ? 'LEGENDARY' : cfg.diff === 3 ? 'EPIC' : cfg.diff === 2 ? 'RARE' : 'COMMON';
+      cfg.diff >= 4 ? 'LEGENDARY' : cfg.diff === 3 ? 'EPIC' : cfg.diff === 2 ? 'RARE' : 'COMMON';
 
     const goldMult = cfg.category === 'PEOPLES_REBELLION' ? 1.2 : 1.0;
     const expMult = cfg.category === 'HERO_PATH' ? 1.35 : 1.0;
     const fameMult = cfg.category === 'HERO_PATH' ? 1.3 : 1.0;
     const matMult = cfg.category === 'PEOPLES_REBELLION' ? 1.35 : 1.0;
+    const apocalypseBonus = cfg.diff >= 5 ? 1.35 : 1.0;
 
     return {
       id: `mission_${cfg.category}_${seed}_${idx}`,
@@ -4271,17 +5019,84 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       enemyFormationId,
       description: cfg.desc,
       rewardsPreview: {
-        gold: Math.round((200 + cfg.diff * 150 + targetLv * 25) * goldMult),
-        fame: Math.round((25 + cfg.diff * 22) * fameMult),
-        stones: cfg.diff + (cfg.type === 'CONVOY' ? 3 : 0),
-        wood: Math.round((22 + cfg.diff * 16 + (cfg.terrainFocus === 'FOREST' ? 14 : 0)) * matMult),
-        iron: Math.round((18 + cfg.diff * 14 + (cfg.type === 'CONVOY' ? 14 : 0)) * matMult),
-        stoneMat: Math.round((18 + cfg.diff * 14 + (cfg.type === 'SIEGE' ? 18 : 0)) * matMult),
-        exp: Math.round((80 + cfg.diff * 45 + targetLv * 15) * expMult),
+        gold: Math.round((200 + cfg.diff * 165 + targetLv * 25) * goldMult * apocalypseBonus),
+        fame: Math.round((25 + cfg.diff * 24) * fameMult * apocalypseBonus),
+        stones: cfg.diff + (cfg.diff >= 5 ? 3 : 0) + (cfg.type === 'CONVOY' ? 3 : 0),
+        wood: Math.round((22 + cfg.diff * 16 + (cfg.terrainFocus === 'FOREST' ? 14 : 0)) * matMult * apocalypseBonus),
+        iron: Math.round((18 + cfg.diff * 14 + (cfg.type === 'CONVOY' ? 14 : 0)) * matMult * apocalypseBonus),
+        stoneMat: Math.round((18 + cfg.diff * 14 + (cfg.type === 'SIEGE' ? 18 : 0)) * matMult * apocalypseBonus),
+        exp: Math.round((80 + cfg.diff * 50 + targetLv * 15) * expMult * apocalypseBonus),
         lootTier,
       },
       enemies,
       tiles,
     };
   });
+}
+
+/**
+ * 선택한 전장의 난이도(1:초급 ~ 5:폐업)를 실시간 조정해 적 레벨·스킬등급·보상을 재계산합니다.
+ */
+export function scaleMissionToDifficulty(
+  mission: MissionDef,
+  targetDifficulty: 1 | 2 | 3 | 4 | 5
+): MissionDef {
+  if (mission.difficulty === targetDifficulty) return mission;
+  const diffDelta = targetDifficulty - mission.difficulty;
+  const newRecommendedLv = Math.max(1, mission.recommendedLevel + diffDelta * 2);
+  const goldMult = mission.category === 'PEOPLES_REBELLION' ? 1.2 : 1.0;
+  const expMult = mission.category === 'HERO_PATH' ? 1.35 : 1.0;
+  const fameMult = mission.category === 'HERO_PATH' ? 1.3 : 1.0;
+  const matMult = mission.category === 'PEOPLES_REBELLION' ? 1.35 : 1.0;
+  const apocalypseBonus = targetDifficulty >= 5 ? 1.35 : 1.0;
+
+  const lootTier: Rarity =
+    targetDifficulty >= 4 ? 'LEGENDARY' : targetDifficulty === 3 ? 'EPIC' : targetDifficulty === 2 ? 'RARE' : 'COMMON';
+
+  const scaledEnemies = mission.enemies.map((e) => {
+    const skLv =
+      targetDifficulty >= 5
+        ? 5
+        : targetDifficulty === 4
+        ? e.isBoss
+          ? 4
+          : 3
+        : targetDifficulty === 3
+        ? e.isBoss
+          ? 3
+          : 2
+        : targetDifficulty === 2
+        ? e.isBoss
+          ? 2
+          : 1
+        : 1;
+    return {
+      ...e,
+      level: Math.max(1, e.level + diffDelta * 2 + (targetDifficulty >= 5 && e.isBoss ? 1 : 0)),
+      skillGradeLevel: skLv,
+    };
+  });
+
+  return {
+    ...mission,
+    difficulty: targetDifficulty,
+    recommendedLevel: newRecommendedLv,
+    enemies: scaledEnemies,
+    rewardsPreview: {
+      gold: Math.round((200 + targetDifficulty * 165 + newRecommendedLv * 25) * goldMult * apocalypseBonus),
+      fame: Math.round((25 + targetDifficulty * 24) * fameMult * apocalypseBonus),
+      stones: targetDifficulty + (targetDifficulty >= 5 ? 3 : 0) + (mission.type === 'CONVOY' ? 3 : 0),
+      wood: Math.round(
+        (22 + targetDifficulty * 16 + (mission.terrainFocus === 'FOREST' ? 14 : 0)) * matMult * apocalypseBonus
+      ),
+      iron: Math.round(
+        (18 + targetDifficulty * 14 + (mission.type === 'CONVOY' ? 14 : 0)) * matMult * apocalypseBonus
+      ),
+      stoneMat: Math.round(
+        (18 + targetDifficulty * 14 + (mission.type === 'SIEGE' ? 18 : 0)) * matMult * apocalypseBonus
+      ),
+      exp: Math.round((80 + targetDifficulty * 50 + newRecommendedLv * 15) * expMult * apocalypseBonus),
+      lootTier,
+    },
+  };
 }
