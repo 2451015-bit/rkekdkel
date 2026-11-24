@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Hammer,
   ShoppingBag,
@@ -17,6 +17,7 @@ import {
 import { HERO_TEMPLATES, ITEM_TEMPLATES, SKILLS, SUPPLY_ART, TROOP_CLASSES } from '../data/gameData';
 import { HeroInstance, InventoryItem, ItemSlot, Rarity, SkillGachaPullResult } from '../types/game';
 import {
+  MAX_EQUIPPED_SKILLS,
   getHeroActiveTroopClass,
   getHeroMasterGrade,
   getItemStatsWithUpgrade,
@@ -33,6 +34,7 @@ interface ArmoryShopViewProps {
   gold: number;
   stones: number;
   unlockedSkillBooks: string[];
+  openSkillGachaNonce?: number;
   onEquipItem: (heroId: string, slot: ItemSlot, instanceId: string | undefined) => void;
   onUpgradeItem: (instanceId: string) => void;
   onSalvageItem: (instanceId: string) => void;
@@ -86,6 +88,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   roster,
   gold,
   stones,
+  openSkillGachaNonce = 0,
   onEquipItem,
   onUpgradeItem,
   onSalvageItem,
@@ -94,13 +97,24 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   onPullSkillGacha,
 }) => {
   const heroList = useMemo(() => Object.values(roster), [roster]);
-  const [subTab, setSubTab] = useState<'EQUIP' | 'FORGE' | 'SHOP'>('EQUIP');
-  const [shopPortal, setShopPortal] = useState<ShopPortalId>('HUB');
+  const [subTab, setSubTab] = useState<'EQUIP' | 'FORGE' | 'SHOP'>(() =>
+    openSkillGachaNonce > 0 ? 'SHOP' : 'EQUIP'
+  );
+  const [shopPortal, setShopPortal] = useState<ShopPortalId>(() =>
+    openSkillGachaNonce > 0 ? 'SKILL_GACHA' : 'HUB'
+  );
   const [selectedHeroId, setSelectedHeroId] = useState<string>(heroList[0]?.id ?? '');
   const [slotFilter, setSlotFilter] = useState<GearSlot | 'ALL'>('WEAPON');
   const [rarityFilter, setRarityFilter] = useState<RarityFilter>('ALL');
   const [gachaTargetHeroId, setGachaTargetHeroId] = useState<string>(heroList[0]?.id ?? '');
   const [gachaResults, setGachaResults] = useState<SkillGachaPullResult[]>([]);
+
+  useEffect(() => {
+    if (openSkillGachaNonce > 0) {
+      setSubTab('SHOP');
+      setShopPortal('SKILL_GACHA');
+    }
+  }, [openSkillGachaNonce]);
 
   const activeHero = roster[selectedHeroId] ?? heroList[0];
   const gachaHero = roster[gachaTargetHeroId] ?? heroList[0];
@@ -983,10 +997,10 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                   <div>
                     <h3 className="text-base font-bold text-[#F5E8CE] flex items-center gap-1.5">
                       <Dices className="w-4 h-4 text-[#F5B041]" />
-                      전술 스킬 비서 뽑기 (등급제 C→SS 육성)
+                      전술 스킬 비서 뽑기 (최대 {MAX_EQUIPPED_SKILLS}슬롯 · 등급제 C→SS)
                     </h3>
                     <p className="text-xs text-[#B7A68F]">
-                      미습득 스킬은 즉시 전수되며, 중복 획득 시 스킬 등급 +1 상승 (최대 Lv.5 시 제련석·은화 환급)
+                      미습득 스킬은 즉시 전수(최대 {MAX_EQUIPPED_SKILLS}개 장착)되며, 중복 획득 시 스킬 등급 +1 상승 (만랩 시 제련석·은화 환급)
                     </p>
                   </div>
                 </div>
@@ -1011,7 +1025,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                         {HERO_TEMPLATES[gachaHero.id].name} ({getPromotionLabel(gachaHero.promotionTier ?? 0)})
                       </div>
                       <div className="text-[11px] font-mono-num text-[#6AD19E]">
-                        보유 전술 스킬 {gachaHero.learnedSkillIds.length}종
+                        습득 전술 스킬 {gachaHero.learnedSkillIds.length}종 · 장착 {gachaHero.equippedSkillIds.length}/{MAX_EQUIPPED_SKILLS}
                       </div>
                     </div>
                   </div>

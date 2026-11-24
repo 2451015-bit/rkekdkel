@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, UserPlus, Check, Sparkles, Star, Ticket, Coins, ArrowUpCircle, Medal } from 'lucide-react';
 import {
+  BACKDROP_WAR_MAP,
   ELEMENT_INFO,
   HERO_TEMPLATES,
   HISTORICAL_BONDS,
@@ -25,47 +26,68 @@ interface StarterModalProps {
 const STARTER_CAMPS = [
   {
     id: 'shu_oath',
+    hanja: '蜀漢',
     title: '도원결의 결사대',
     subtitle: '유비 · 관우 · 장비',
     desc: '강력한 도원결의 합동기와 치유·돌파 밸런스로 안정적인 초반 육성이 가능한 진영입니다.',
     heroes: ['liubei', 'guanyu', 'zhangfei'],
-    accent: '#2E8B6E',
+    accent: '#4CA97E',
+    sealBg: 'from-[#225E3A] to-[#133822]',
   },
   {
     id: 'wei_dominion',
+    hanja: '曹魏',
     title: '패업의 모사단',
     subtitle: '조조 · 사마의 · 조운',
     desc: '지략과 기동력을 바탕으로 적의 약점을 찌르고 화력을 집중하는 전략형 출발입니다.',
     heroes: ['caocao', 'simayi', 'zhaoyun'],
-    accent: '#4F94D4',
+    accent: '#6BB5F5',
+    sealBg: 'from-[#1F4B82] to-[#122D4F]',
   },
   {
     id: 'wu_crimson',
+    hanja: '孫吳',
     title: '강동 적벽 화공단',
     subtitle: '주유 · 손상향 · 조운',
     desc: '화(火) 속성 광역 화공과 장거리 저격, 신출귀몰한 기동타격이 돋보이는 진영입니다.',
     heroes: ['zhouyu', 'sunshangxiang', 'zhaoyun'],
-    accent: '#C93B3B',
+    accent: '#E05A47',
+    sealBg: 'from-[#8D2522] to-[#541412]',
   },
 ];
 
 export const StarterCampModal: React.FC<StarterModalProps> = ({ compact = false, onSelectStarter }) => {
   return (
-    <div className="fixed inset-0 z-50 flex justify-center bg-black/85 p-2 @xl:p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex justify-center bg-[#0B0907]/95 p-2 @xl:p-4 overflow-y-auto">
       <div
-        className={`my-auto w-full max-w-4xl rounded-xl bg-[#16191E] border border-[#2F3642] shadow-2xl ${
+        className="pointer-events-none fixed inset-0 opacity-30 bg-cover bg-center"
+        style={{ backgroundImage: `url(${BACKDROP_WAR_MAP})` }}
+      />
+      <div
+        className="pointer-events-none fixed inset-0"
+        style={{
+          background:
+            'radial-gradient(circle at 50% 45%, rgba(18,14,10,0.45) 0%, rgba(10,8,6,0.92) 100%)',
+        }}
+      />
+      <div
+        className={`relative z-10 my-auto w-full max-w-4xl rounded-xl bg-gradient-to-b from-[#211811] via-[#19130D] to-[#130E0A] border-2 border-[#7E603A] shadow-[0_24px_64px_rgba(0,0,0,0.9)] ${
           compact ? 'p-2.5' : 'p-4 @xl:p-7'
         }`}
       >
-        <div className={`border-b border-[#2A303B] ${compact ? 'pb-2 mb-2.5 flex items-baseline justify-between gap-2' : 'pb-4 mb-5'}`}>
+        <div className={`border-b border-[#4A3826] ${compact ? 'pb-2 mb-2.5 flex items-baseline justify-between gap-2' : 'pb-4 mb-5'}`}>
           <div>
-            {!compact && <p className="text-xs text-[#D4A853] font-medium mb-0.5">난세 영웅 육성 샌드박스</p>}
-            <h2 className={`${compact ? 'text-base' : 'text-xl @xl:text-2xl'} font-bold text-[#F3EFE8]`}>
-              초기 출정 진영 선택
+            {!compact && (
+              <p className="text-xs text-[#D4A853] font-medium mb-1 tracking-wide">
+                후한 말 건안 원년 · &ldquo;한실이 기울고 천하에 영웅이 일어설 때로다&rdquo;
+              </p>
+            )}
+            <h2 className={`${compact ? 'text-base' : 'text-xl @xl:text-2xl'} font-bold text-[#FAF0DC]`}>
+              거병 진영 및 선봉 삼장 선택
             </h2>
           </div>
-          <p className={`${compact ? 'text-[10.5px]' : 'text-xs @xl:text-sm mt-1.5 max-w-2xl'} text-[#9EA4B0] leading-snug`}>
-            모든 아군은 <strong className="text-[#EAE6DF]">C등급부터 시작해 S★★</strong>까지 직접 육성합니다. 3인을 선택하세요.
+          <p className={`${compact ? 'text-[10.5px]' : 'text-xs @xl:text-sm mt-1.5 max-w-2xl'} text-[#B7A68E] leading-snug`}>
+            모든 아군은 <strong className="text-[#F5E6C8]">C등급부터 시작해 S★★</strong>까지 직접 육성합니다. 거병을 함께할 3인을 선택하세요.
           </p>
         </div>
 
@@ -73,14 +95,23 @@ export const StarterCampModal: React.FC<StarterModalProps> = ({ compact = false,
           {STARTER_CAMPS.map((camp) => (
             <div
               key={camp.id}
-              className={`flex flex-col justify-between rounded-lg bg-[#1C2026] border border-[#2C333F] hover:border-[#D4A853]/60 transition-colors min-w-0 ${
+              className={`flex flex-col justify-between rounded-lg bg-[#16110D]/95 border border-[#4E3B28] hover:border-[#D4A853] transition-colors min-w-0 ${
                 compact ? 'p-2' : 'p-3.5 @xl:p-5'
               }`}
             >
               <div className="min-w-0">
-                <h3 className={`${compact ? 'text-xs' : 'text-base @xl:text-lg'} font-bold text-[#F3EFE8] truncate`}>
-                  {camp.title}
-                </h3>
+                <div className="flex items-center justify-between gap-1.5 mb-1">
+                  <h3 className={`${compact ? 'text-xs' : 'text-base @xl:text-lg'} font-bold text-[#FAF0DC] truncate`}>
+                    {camp.title}
+                  </h3>
+                  <span
+                    className={`shrink-0 rounded border border-[#E5BC66]/50 bg-gradient-to-b ${camp.sealBg} font-display font-black text-[#FFF3D6] ${
+                      compact ? 'px-1 py-0 text-[9px]' : 'px-1.5 py-0.5 text-[11px]'
+                    }`}
+                  >
+                    {camp.hanja}
+                  </span>
+                </div>
                 <p
                   className={`${compact ? 'text-[10px] mb-1' : 'text-xs mb-2.5'} font-medium truncate`}
                   style={{ color: camp.accent }}
@@ -90,12 +121,12 @@ export const StarterCampModal: React.FC<StarterModalProps> = ({ compact = false,
                 <p
                   className={`${
                     compact ? 'text-[10px] leading-tight mb-1.5 line-clamp-2' : 'text-xs leading-relaxed mb-3.5'
-                  } text-[#9EA4B0]`}
+                  } text-[#B7A68E]`}
                 >
                   {camp.desc}
                 </p>
 
-                <div className={`border-t border-[#2A303B] ${compact ? 'pt-1.5 mb-2 space-y-1' : 'pt-3 mb-4 space-y-2'}`}>
+                <div className={`border-t border-[#3B2D1F] ${compact ? 'pt-1.5 mb-2 space-y-1' : 'pt-3 mb-4 space-y-2'}`}>
                   {camp.heroes.map((hid) => {
                     const h = HERO_TEMPLATES[hid];
                     const elem = ELEMENT_INFO[h.element];
@@ -111,11 +142,11 @@ export const StarterCampModal: React.FC<StarterModalProps> = ({ compact = false,
                           className={compact ? '!w-6 !h-6' : ''}
                         />
                         <div className="min-w-0 flex-1">
-                          <div className={`${compact ? 'text-[11px]' : 'text-xs @xl:text-sm'} font-semibold text-[#EAE6DF] flex items-center gap-1 truncate`}>
+                          <div className={`${compact ? 'text-[11px]' : 'text-xs @xl:text-sm'} font-semibold text-[#F5ECD9] flex items-center gap-1 truncate`}>
                             <span className="truncate">{h.name}</span>
-                            {!compact && <span className="text-[10.5px] font-mono-num text-[#9EA4B0] shrink-0">C등급</span>}
+                            {!compact && <span className="text-[10.5px] font-mono-num text-[#B7A68E] shrink-0">C등급</span>}
                           </div>
-                          <div className={`${compact ? 'text-[9.5px]' : 'text-[11px]'} text-[#9EA4B0] flex items-center gap-1 truncate`}>
+                          <div className={`${compact ? 'text-[9.5px]' : 'text-[11px]'} text-[#A89780] flex items-center gap-1 truncate`}>
                             <span className="truncate">{cls.name}</span>
                             <span aria-hidden="true">·</span>
                             <span style={{ color: elem.color }} className="shrink-0">
@@ -132,11 +163,11 @@ export const StarterCampModal: React.FC<StarterModalProps> = ({ compact = false,
               <button
                 type="button"
                 onClick={() => onSelectStarter(camp.heroes, camp.title)}
-                className={`w-full rounded-lg bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                className={`w-full rounded-lg bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] hover:brightness-110 text-[#17110A] border border-[#F5D68E]/60 font-bold transition-all whitespace-nowrap cursor-pointer ${
                   compact ? 'py-1.5 px-2 text-[11px]' : 'py-2.5 px-3 text-xs @xl:text-sm'
                 }`}
               >
-                {compact ? '이 진영 선택' : '이 진영으로 시작 (C등급)'}
+                {compact ? '출사표 올리기' : '이 진영으로 거병 (C등급)'}
               </button>
             </div>
           ))}
@@ -199,11 +230,11 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
   const recruitedCount = Object.keys(roster).length;
 
   const factionLabels: Record<Faction | 'ALL', string> = {
-    ALL: `전체 (${allHeroes.length}명)`,
-    SHU: '촉한',
-    WEI: '조위',
-    WU: '손오',
-    WARLORD: '군웅',
+    ALL: `천하 전체 (${allHeroes.length}명)`,
+    SHU: '촉한(蜀)',
+    WEI: '조위(魏)',
+    WU: '손오(吳)',
+    WARLORD: '군웅(群)',
   };
 
   const triggerPull = (count: 1 | 10, currency: 'GOLD' | 'TICKET') => {
@@ -214,10 +245,10 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 @xl:p-4">
-      <div className="w-full max-w-5xl max-h-[94%] flex flex-col rounded-xl bg-[#16191E] border border-[#2F3642] shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 @xl:p-4">
+      <div className="w-full max-w-5xl max-h-[94%] flex flex-col rounded-xl bg-[#19140F] border-2 border-[#7A5E39] shadow-2xl overflow-hidden">
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3 @xl:px-6 py-2.5 @xl:py-4 border-b border-[#2A303B]">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 @xl:px-6 py-2.5 @xl:py-4 border-b border-[#4A3826] bg-gradient-to-r from-[#241A12] via-[#302216] to-[#241A12]">
           <div>
             <div className="flex items-center gap-2.5">
               <h2 className="text-base @xl:text-xl font-bold text-[#F3EFE8]">천하 명장 등용소 · 승급관</h2>

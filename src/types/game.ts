@@ -31,6 +31,7 @@ export type StatusEffectType =
   | 'ROUT'
   | 'STUN'
   | 'SLOW'
+  | 'MORALE_DOWN'
   | 'ATK_UP'
   | 'DEF_UP'
   | 'SHIELD';
@@ -189,7 +190,7 @@ export interface MilitaryBookDropDef {
   name: string;
   rarity: Rarity;
   expGain: number;
-  difficulty: 1 | 2 | 3 | 4 | 5;
+  difficulty: number;
   color: string;
   description: string;
 }
@@ -366,10 +367,10 @@ export interface HeroInstance {
   classVariantLevels: Partial<Record<TroopClassId, number>>; // 1 to 10 (만랩 10)
   equippedSpecialTroopId?: string; // 특수 병종 배속 (예: 백마의종·함진영·등갑군·청주병·책략사단)
   specialTroopLevels: Record<string, number>; // specialTroopId -> 1..5
-  equippedBookIds: string[]; // 병서(패시브 특성) 최대 2개 장착
-  bookLevels: Record<string, number>; // bookId -> 1..5
+  equippedBookIds?: string[]; // deprecated legacy field (save compat)
+  bookLevels?: Record<string, number>; // deprecated legacy field (save compat)
   equippedItems: Partial<Record<ItemSlot, string>>; // instanceId
-  equippedSkillIds: string[]; // up to 2 tactical skills (besides signature & awakened)
+  equippedSkillIds: string[]; // up to 6 tactical skills (besides signature & awakened)
   learnedSkillIds: string[];
   skillLevels: Record<string, number>; // skillId -> 1..5 (C, B, A, S, SS)
   activeTraits: string[];
@@ -396,7 +397,9 @@ export interface BondState {
 
 export type MissionType = 'SKIRMISH' | 'CONVOY' | 'DUEL' | 'SIEGE';
 
-export type MissionCategory = 'STANDARD' | 'HERO_PATH' | 'PEOPLES_REBELLION';
+export type MissionCategory = 'STANDARD' | 'HERO_PATH' | 'PEOPLES_REBELLION' | 'HUNTING_GROUND';
+
+export type MissionDifficulty = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
 export type BuildingId =
   | 'lumber_mill'
@@ -404,7 +407,19 @@ export type BuildingId =
   | 'stone_quarry'
   | 'imperial_forge'
   | 'war_academy'
-  | 'grand_citadel';
+  | 'grand_citadel'
+  | 'book_hall'
+  | 'war_shrine';
+
+export type CitadelEdictId = 'WAR_FURY' | 'IRON_GUARD' | 'SPOILS_HUNTER' | 'SWIFT_MARCH';
+
+export interface CitadelEdictDef {
+  id: CitadelEdictId;
+  name: string;
+  goldCost: number;
+  summary: string;
+  effectLabel: string;
+}
 
 export interface CastleBuildingDef {
   id: BuildingId;
@@ -432,10 +447,14 @@ export interface GlobalCastleBuffs {
   atkPct: number;
   magPct: number;
   defPct: number;
+  critBonus: number;
+  skillDmgPct: number;
+  lootBonusPct: number;
   dailyWood: number;
   dailyIron: number;
   dailyStone: number;
   dailyGold: number;
+  dailyBooks: number;
 }
 
 export interface MissionDef {
@@ -444,11 +463,14 @@ export interface MissionDef {
   region: string;
   category: MissionCategory;
   type: MissionType;
-  difficulty: 1 | 2 | 3 | 4 | 5;
+  difficulty: MissionDifficulty;
   recommendedLevel: number;
   weather: WeatherType;
   terrainFocus: TerrainType;
   enemyFormationId?: FormationId;
+  tacticalDoctrine?: string;
+  tacticalDoctrineDesc?: string;
+  bonusDropHint?: string;
   description: string;
   rewardsPreview: {
     gold: number;
@@ -467,6 +489,7 @@ export interface MissionDef {
     era?: 'THREE_KINGDOMS' | 'ANCIENT_LEGEND';
     troopClass: TroopClassId;
     specialTroopId?: string;
+    roleTag?: '선봉' | '돌격' | '궁수' | '책사' | '총수';
     element: ElementType;
     level: number;
     isBoss?: boolean;
@@ -503,7 +526,9 @@ export interface BattleUnit {
   hasLubuCollectionAoe?: boolean;
   equippedItemNames?: string[];
   equippedWeaponTemplateId?: string;
+  equippedRelicTemplateId?: string;
   equippedTroopTemplateId?: string;
+  equippedTemplateIds?: string[];
   affection?: number;
   str?: number;
   troopClass: TroopClassId;
@@ -605,6 +630,7 @@ export interface GameSaveState {
   accumulatedSupplyDays: number;
   heroMaterials: Record<string, number>; // duplicate hero materials for C->B->A->S->S★->S★★
   buildings: Record<BuildingId, number>;
+  activeCitadelEdicts?: CitadelEdictId[];
   formationLevels: Record<FormationId, number>;
   roster: Record<string, HeroInstance>;
   deployedIds: string[];

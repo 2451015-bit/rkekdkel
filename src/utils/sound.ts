@@ -26,7 +26,21 @@ function getContext(): AudioContext | null {
 }
 
 export function playSfx(
-  kind: 'select' | 'move' | 'hit' | 'crit' | 'skill' | 'combo' | 'heal' | 'levelup' | 'victory' | 'defeat'
+  kind:
+    | 'select'
+    | 'move'
+    | 'hit'
+    | 'crit'
+    | 'skill'
+    | 'combo'
+    | 'heal'
+    | 'levelup'
+    | 'victory'
+    | 'defeat'
+    | 'war_drum'
+    | 'horn'
+    | 'clash'
+    | 'explosion'
 ) {
   const ctx = getContext();
   if (!ctx) return;
@@ -57,6 +71,32 @@ export function playSfx(
     osc.stop(now + delay + duration + 0.02);
   };
 
+  const noiseBurst = (duration: number, gainVal = 0.06, filterFreq = 900, delay = 0) => {
+    const sampleRate = ctx.sampleRate;
+    const frameCount = Math.max(1, Math.floor(sampleRate * duration));
+    const buffer = ctx.createBuffer(1, frameCount, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < frameCount; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (frameCount * 0.35));
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(filterFreq, now + delay);
+    filter.Q.setValueAtTime(1.1, now + delay);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(gainVal, now + delay);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + delay + duration);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(now + delay);
+  };
+
   switch (kind) {
     case 'select':
       tone(520, 640, 0.07, 'sine', 0.05);
@@ -67,10 +107,34 @@ export function playSfx(
     case 'hit':
       tone(210, 75, 0.14, 'sawtooth', 0.08);
       tone(140, 60, 0.12, 'square', 0.05, 0.02);
+      noiseBurst(0.08, 0.05, 1100, 0);
+      break;
+    case 'clash':
+      tone(780, 320, 0.14, 'triangle', 0.08, 0);
+      tone(1180, 480, 0.12, 'sawtooth', 0.05, 0.015);
+      noiseBurst(0.11, 0.08, 2200, 0);
       break;
     case 'crit':
-      tone(340, 90, 0.2, 'sawtooth', 0.11);
-      tone(660, 220, 0.16, 'triangle', 0.08, 0.03);
+      tone(340, 90, 0.22, 'sawtooth', 0.11);
+      tone(720, 220, 0.18, 'triangle', 0.09, 0.025);
+      noiseBurst(0.14, 0.09, 1700, 0.01);
+      break;
+    case 'explosion':
+      tone(125, 34, 0.36, 'sawtooth', 0.13, 0);
+      tone(88, 28, 0.42, 'sine', 0.14, 0.02);
+      noiseBurst(0.32, 0.12, 420, 0);
+      break;
+    case 'war_drum':
+      tone(108, 46, 0.24, 'sine', 0.13, 0);
+      tone(82, 40, 0.2, 'triangle', 0.08, 0);
+      tone(112, 44, 0.28, 'sine', 0.14, 0.14);
+      noiseBurst(0.07, 0.05, 320, 0);
+      noiseBurst(0.09, 0.06, 320, 0.14);
+      break;
+    case 'horn':
+      tone(196, 202, 0.48, 'sawtooth', 0.07, 0);
+      tone(293.66, 296, 0.56, 'sawtooth', 0.06, 0.08);
+      tone(98, 98, 0.52, 'triangle', 0.07, 0);
       break;
     case 'skill':
       tone(320, 580, 0.2, 'sine', 0.08);

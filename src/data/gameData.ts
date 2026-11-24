@@ -3,6 +3,7 @@ import {
   BondState,
   BuildingId,
   CastleBuildingDef,
+  CitadelEdictDef,
   CollectionDef,
   ComboSkillDef,
   ElementType,
@@ -12,10 +13,11 @@ import {
   HeroTemplate,
   ItemTemplate,
   MasterFeatureDef,
-  MilitaryBookDef,
   MilitaryBookDropDef,
   MilitaryBookGrade,
+  MissionCategory,
   MissionDef,
+  MissionDifficulty,
   MissionType,
   Rarity,
   SkillDef,
@@ -85,6 +87,7 @@ export const SUPPLY_ART = {
   jadeSeal: '/src/assets/images/item_jade_seal_1794961302600.jpg',
   mount: '/src/assets/images/item_mount_redhare_1794961301780.jpg',
   supply: '/src/assets/images/item_supply_wine_1794961302982.jpg',
+  geukdaecheon: '/src/assets/images/item_geukdaecheon_1795531242043.jpg',
 };
 
 export const MILITARY_BOOK_DROPS: Record<MilitaryBookGrade, MilitaryBookDropDef> = {
@@ -126,7 +129,27 @@ export const MILITARY_BOOK_DROPS: Record<MilitaryBookGrade, MilitaryBookDropDef>
   },
 };
 
-// === 전 장수 공용 명장 20기능 체계 (기본 최대 10개 한정 → S★★ 등급 + 명장 V 풀만랩 달성 시 최종 20개 전체 개방) ===
+export const MASTER_ELIGIBLE_HERO_IDS = ['zhaoyun', 'lubu', 'gongsunzan'] as const;
+
+export function isMasterEligibleHero(heroId: string): boolean {
+  return (MASTER_ELIGIBLE_HERO_IDS as readonly string[]).includes(heroId);
+}
+
+export const FORMATION_GRADE_DEFS: {
+  level: number;
+  grade: 'C' | 'B' | 'A' | 'S' | 'SS';
+  label: string;
+  color: string;
+  bonusDesc: string;
+}[] = [
+  { level: 1, grade: 'C', label: 'C등급 (기본 진법)', color: '#9EA4B0', bonusDesc: '기본 진형 효과 100% 적용' },
+  { level: 2, grade: 'B', label: 'B등급 (숙련 진법)', color: '#4CA97E', bonusDesc: '진형 전·후열 효과 +25% · 상성 우위 강화' },
+  { level: 3, grade: 'A', label: 'A등급 (정예 진법)', color: '#4F94D4', bonusDesc: '진형 전·후열 효과 +50% · 치명/기력 보정 확대' },
+  { level: 4, grade: 'S', label: 'S등급 (비전 진법)', color: '#9B72CF', bonusDesc: '진형 전·후열 효과 +75% · 상성 제압력 극대화' },
+  { level: 5, grade: 'SS', label: 'SS등급 (천하무쌍 진법)', color: '#F5B041', bonusDesc: '진형 전·후열 효과 200% 완성 · 전장 지배' },
+];
+
+// === 조운 · 여포 · 공손찬 전용 명장 20기능 체계 (기본 최대 10개 한정 → S★★ 등급 + 명장 V 풀만랩 달성 시 최종 20개 전체 개방) ===
 export const MASTER_FEATURES: MasterFeatureDef[] = [
   // 기본 1~10번 기능 (초기/중반 최대 10개 한도)
   {
@@ -600,7 +623,58 @@ export const CASTLE_BUILDINGS: Record<BuildingId, CastleBuildingDef> = {
     summary: '웅장한 성루와 대연무장을 증축해 전 장수의 통솔·민첩·병력·방어를 상시 향상시킵니다.',
     effectPerLevel: '레벨당 전체 통솔 +1 · 민첩 +1 · 최대 병력 +28 · 방어 +3%',
   },
+  book_hall: {
+    id: 'book_hall',
+    name: '병서 수련각',
+    category: 'MILITARY',
+    maxLevel: 10,
+    baseCost: { gold: 240, wood: 45, iron: 20, stone: 35 },
+    costScale: 1.5,
+    summary: '고금 병법서를 집대성해 전 장수의 치명타와 전술 스킬 위력을 끌어올리고 일일 병서를 보급합니다.',
+    effectPerLevel: '레벨당 전체 치명타 +1% · 스킬 위력 +3% · 3레벨당 일일 초급병서 +1권',
+  },
+  war_shrine: {
+    id: 'war_shrine',
+    name: '수성 · 전리사당',
+    category: 'SUPPLY',
+    maxLevel: 10,
+    baseCost: { gold: 210, wood: 30, iron: 25, stone: 40 },
+    costScale: 1.48,
+    summary: '출정 전 승전을 기원해 전군 병력과 일일 군자금, 전장 전리품·병서 보너스 수급량을 늘립니다.',
+    effectPerLevel: '레벨당 전체 병력 +18 · 전장 보상 +5% · 일일 은화 +35',
+  },
 };
+
+export const CITADEL_EDICTS: CitadelEdictDef[] = [
+  {
+    id: 'WAR_FURY',
+    name: '선봉 격노령',
+    goldCost: 220,
+    summary: '출정 전 전군 무기와 사기를 벼려 공격·책략 화력과 치명타를 끌어올립니다.',
+    effectLabel: '전군 공·책 +15% · 치명타 +6%',
+  },
+  {
+    id: 'IRON_GUARD',
+    name: '철옹성 수성령',
+    goldCost: 220,
+    summary: '중갑과 방패진을 보강해 폐업·악몽 전장의 강적 공세를 버텨냅니다.',
+    effectLabel: '전군 방어 +18% · 최대병력 +12%',
+  },
+  {
+    id: 'SWIFT_MARCH',
+    name: '질풍 강행군령',
+    goldCost: 240,
+    summary: '선제 기동과 초반 기력 순환을 확보해 선공권을 장악합니다.',
+    effectLabel: '전군 이동력 +1 · 개전 기력 +25',
+  },
+  {
+    id: 'SPOILS_HUNTER',
+    name: '사냥 약탈령',
+    goldCost: 260,
+    summary: '보급대와 정찰대를 편성해 승전 시 전리품·자재·병서 수확을 극대화합니다.',
+    effectLabel: '승전 은화·자재 +40% · 추가 병서 +1권',
+  },
+];
 
 export const ELEMENT_INFO: Record<
   ElementType,
@@ -1167,76 +1241,6 @@ export const SPECIAL_TROOPS: Record<string, SpecialTroopDef> = {
   },
 };
 
-// === 병서(전용 패시브 특성) 장착 & 강화 시스템 (최대 2슬롯, Lv.1~5) ===
-export const MILITARY_BOOKS: Record<string, MilitaryBookDef> = {
-  book_god_of_war: {
-    id: 'book_god_of_war',
-    name: '군신 (軍神)',
-    category: 'OFFENSE',
-    unlockGold: 220,
-    unlockStones: 1,
-    maxLevel: 5,
-    bonusesPerLevel: { atkPct: 5, critBonus: 3 },
-    summary: '레벨당 물리 공격 +5% · 치명타 확률 +3%',
-    description: '무신의 기백을 담아 치명타 발동률과 물리 일격의 파괴력을 극대화하는 공격 병서입니다.',
-  },
-  book_divine_calc: {
-    id: 'book_divine_calc',
-    name: '신산 (神算)',
-    category: 'STRATAGEM',
-    unlockGold: 220,
-    unlockStones: 1,
-    maxLevel: 5,
-    bonusesPerLevel: { magPct: 6, spPerTurn: 2, statusDamagePct: 5 },
-    summary: '레벨당 책략 피해 +6% · 기력 회복 +2/턴 · 화상/계략 +5%',
-    description: '귀신 같은 계책 계산으로 책략 화력과 기력 회전율, 상태이상 피해를 끌어올립니다.',
-  },
-  book_iron_wall: {
-    id: 'book_iron_wall',
-    name: '철벽 (鐵壁)',
-    category: 'DEFENSE',
-    unlockGold: 200,
-    unlockStones: 1,
-    maxLevel: 5,
-    bonusesPerLevel: { defPct: 6, hpPct: 5 },
-    summary: '레벨당 방어력 +6% · 최대 병력 +5%',
-    description: '난공불락의 수비 진형을 터득하여 전열의 생존력과 버티기 능력을 크게 높입니다.',
-  },
-  book_fierce_assault: {
-    id: 'book_fierce_assault',
-    name: '맹공 (猛攻)',
-    category: 'OFFENSE',
-    unlockGold: 240,
-    unlockStones: 1,
-    maxLevel: 5,
-    bonusesPerLevel: { atkPct: 6, statusDamagePct: 6 },
-    summary: '레벨당 공격력 +6% · 상태이상 대상(화상/혼란/궤주) 피해 +6%',
-    description: '상태이상에 빠진 적을 집중 공략하여 순식간에 전선을 붕괴시키는 맹공 병서입니다.',
-  },
-  book_ambush: {
-    id: 'book_ambush',
-    name: '기습 (奇襲)',
-    category: 'AGILITY',
-    unlockGold: 230,
-    unlockStones: 1,
-    maxLevel: 5,
-    bonusesPerLevel: { critBonus: 3, evadeBonus: 3, atkPct: 3 },
-    summary: '레벨당 치명타 +3% · 회피 +3% · 공격 +3%',
-    description: '예상치 못한 측면 기습으로 치명타와 회피 기동을 동시에 챙기는 교란 병서입니다.',
-  },
-  book_tactics_master: {
-    id: 'book_tactics_master',
-    name: '육도삼략 (六韜三略)',
-    category: 'HYBRID',
-    unlockGold: 280,
-    unlockStones: 2,
-    maxLevel: 5,
-    bonusesPerLevel: { atkPct: 3, magPct: 3, defPct: 3, hpPct: 3, spPerTurn: 1 },
-    summary: '레벨당 공·책·방·병력 모두 +3% · 매 턴 기력 +1',
-    description: '태공망의 병법을 집대성하여 공격·책략·방어 모든 영역을 빈틈없이 강화하는 만능 병서입니다.',
-  },
-};
-
 export const TRAITS: Record<string, TraitDef> = {
   one_vs_thousand: {
     id: 'one_vs_thousand',
@@ -1799,6 +1803,101 @@ export const SKILLS: Record<string, SkillDef> = {
       '적군의 기세를 꺾고 부상병을 흡수해 자신의 병력과 회복력을 높입니다. 적군 병력이 적어도 고정 기본 회복량이 보장되며, 장수의 친화력(호감도)이 높을수록 더 많은 부상병을 흡수합니다.',
     scalingDetail:
       '책략 흡수 + 고정 최소 회복 보장(45+Lv×14) + 친화력(0~100) 비례 부상병 추가 흡수 · 방어/회복 태세 2턴',
+    learnableFamilies: 'ALL',
+  },
+  tac_fame: {
+    id: 'tac_fame',
+    name: '명성',
+    baseGrade: 'S',
+    isNewSkill: true,
+    type: 'PHYSICAL',
+    element: 'METAL',
+    spCost: 22,
+    cooldown: 1,
+    range: 1,
+    aoeRadius: 0,
+    powerRatio: 1.48,
+    statusEffect: 'MORALE_DOWN',
+    statusDuration: 3,
+    description:
+      '천하에 울려 퍼진 무용의 위명으로 공격하는 대상의 사기를 강제로 떨어뜨려(사기 저하 3턴) 공격력과 방어력을 모두 저하시킵니다. (일반 공격·극대천 일격에도 상시 발동)',
+    scalingDetail:
+      '단일 물리 = ATK × 1.48 + 패시브 [사기 저하] 상시 부여 (대상 공·방 -20% 저하 · 3턴)',
+    learnableFamilies: 'ALL',
+  },
+  tac_insight: {
+    id: 'tac_insight',
+    name: '통찰',
+    baseGrade: 'S',
+    isPassive: true,
+    isNewSkill: true,
+    type: 'SUPPORT',
+    element: 'WATER',
+    spCost: 0,
+    cooldown: 0,
+    range: 0,
+    aoeRadius: 0,
+    powerRatio: 0,
+    description:
+      '전장의 허와 실을 꿰뚫어 화(火) 속성 계략을 제외한 모든 지력 기반 책략 스킬과 모든 상태이상(화상·혼란·궤주·기절·둔화·사기저하)에 완전 면역을 얻습니다.',
+    scalingDetail:
+      '패시브 · 화 속성 제외 지력(책략) 스킬 전면 면역 + 모든 상태이상 완전 면역 (극대천 착용 시 +1 추가 일격)',
+    learnableFamilies: 'ALL',
+  },
+  tac_diamond: {
+    id: 'tac_diamond',
+    name: '금강',
+    baseGrade: 'A',
+    isPassive: true,
+    isNewSkill: true,
+    type: 'SUPPORT',
+    element: 'EARTH',
+    spCost: 0,
+    cooldown: 0,
+    range: 0,
+    aoeRadius: 0,
+    powerRatio: 0,
+    description:
+      '금강불괴의 수비 자세로 방어력이 상승하고 적의 치명타 공격을 확률적으로 막아냅니다. 단, 상태이상에 걸려 있는 동안에는 모든 금강 효과가 무효화됩니다.',
+    scalingDetail:
+      '패시브 · 방어력 +20%(등급 비례 최대 +36%) · 치명타 방어 확률 40%~80% (상태이상 피격 중 무효)',
+    learnableFamilies: 'ALL',
+  },
+  tac_barrier: {
+    id: 'tac_barrier',
+    name: '방어벽',
+    baseGrade: 'A',
+    isPassive: true,
+    isNewSkill: true,
+    type: 'SUPPORT',
+    element: 'EARTH',
+    spCost: 0,
+    cooldown: 0,
+    range: 0,
+    aoeRadius: 0,
+    powerRatio: 0,
+    description:
+      '방패와 엄폐 장벽을 전개해 궁병 사격·원거리 스킬 등 모든 원거리 공격에 대한 방어력과 피해 경감을 크게 끌어올립니다.',
+    scalingDetail:
+      '패시브 · 원거리 공격(사거리 2 이상·궁수 지원·난사·화살비) 방어력 +35% 및 피해 -24%~36% 경감',
+    learnableFamilies: 'ALL',
+  },
+  tac_healing: {
+    id: 'tac_healing',
+    name: '치유',
+    baseGrade: 'A',
+    isNewSkill: true,
+    type: 'HEAL',
+    element: 'WOOD',
+    spCost: 20,
+    cooldown: 1,
+    range: 2,
+    aoeRadius: 0,
+    powerRatio: 1.25,
+    description:
+      '장수의 친화 속성에 비례해 줄어든 부상병을 즉시 회복시키며, 매 턴 개시 시에도 친화력에 따라 손실 병력을 복구해 풀체력을 유지할 수 있게 합니다.',
+    scalingDetail:
+      '액티브 치유 + 매 턴 부상병 자동 회복 · 친화(0~100) 비례 손실 병력 최대 100%까지 복구 (풀체력 유지 가능)',
     learnableFamilies: 'ALL',
   },
 
@@ -2876,6 +2975,20 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     specialEffect: '전설 서적/신물 · 전 능력치 대폭 상승 · 치명타 +8%',
     description: '하늘의 명을 기록한 제왕의 비록과 옥새입니다. 모든 전투 능력치를 균형 있게 격상시킵니다.',
   },
+  rel_geukdaecheon: {
+    id: 'rel_geukdaecheon',
+    name: '극대천',
+    slot: 'RELIC',
+    rarity: 'LEGENDARY',
+    imageUrl: SUPPLY_ART.geukdaecheon,
+    elementAffinity: 'METAL',
+    baseStats: { str: 12, agi: 12, ldr: 8, atk: 32, hp: 110, crit: 12 },
+    price: 1850,
+    specialEffect:
+      '전설 신물 · [명성] 스킬 부여 & 적 사기 저하 일격 · [통찰] 보유 시 +1 추가 일격 · 아군 근접마다 인접 적 추가 일격 · 조운 병종 만랩(Lv.10) 시 3연격 추가(총 5회 공격) · 조운/특정조건 시 아군 원거리 공격 60% 반응 일격',
+    description:
+      '모든 과거를 잊고 천하를 떠돌던 조운이 훗날 「조자룡」이라는 이름을 세상에 각인시켰던 전설의 비기이자 신물입니다. 전장의 흐름을 읽어 아군의 공세에 호응하는 연쇄 일격을 가하며, 병종을 극한까지 단련한 조운의 손에 들릴 때 다섯 번을 찌르는 백룡의 환상을 재현합니다.',
+  },
 
   // === 말 · 명마 (MOUNT) ===
   mnt_warhorse: {
@@ -3029,7 +3142,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     id: 'trp_white_horse',
     name: '백마 철현인장',
     slot: 'TROOP',
-    rarity: 'EPIC',
+    rarity: 'LEGENDARY',
     imageUrl: SUPPLY_ART.bow,
     elementAffinity: 'METAL',
     grantsTroopClass: 'white_horse',
@@ -4692,18 +4805,19 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
   const baseLv = Math.max(1, Math.round(avgPartyLevel));
 
   const configs: {
-    category: 'STANDARD' | 'HERO_PATH' | 'PEOPLES_REBELLION';
+    category: MissionCategory;
     type: MissionType;
-    diff: 1 | 2 | 3 | 4 | 5;
+    diff: MissionDifficulty;
     title: string;
     weather: WeatherType;
     terrainFocus: TerrainType;
+    bonusDropHint?: string;
     desc: string;
     lvOffset: number;
     enemyCount: number;
     preferAncient?: boolean;
   }[] = [
-    // 1. 일반 전장 (STANDARD)
+    // 1. 일반 전장 (STANDARD - 6거점)
     {
       category: 'STANDARD',
       type: 'SKIRMISH',
@@ -4711,6 +4825,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       title: '난세 군벌 선봉 토벌',
       weather: ['CLEAR', 'WIND', 'FOG'][seed % 3] as WeatherType,
       terrainFocus: 'FOREST',
+      bonusDropHint: '초급 병서 · 기초 자재',
       desc: '군벌 선봉 부대와 교전하여 실전 감각과 기초 자재를 확보합니다.',
       lvOffset: 0,
       enemyCount: 4,
@@ -4722,6 +4837,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       title: '삼국 정예 보급대 기습',
       weather: ['RAIN', 'WIND', 'CLEAR'][(seed + 1) % 3] as WeatherType,
       terrainFocus: 'RIVER',
+      bonusDropHint: '중급 병서 · 제련석',
       desc: '제련석과 병서·장비를 실은 군벌 호송 부대를 여울목에서 차단합니다.',
       lvOffset: 1,
       enemyCount: 5,
@@ -4733,8 +4849,9 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       title: '중원 정예군 정면 격돌',
       weather: ['CLEAR', 'FOG', 'WIND'][(seed + 2) % 3] as WeatherType,
       terrainFocus: 'PLAIN',
+      bonusDropHint: '상급 병서 · 영웅 장비',
       desc: '정예 적장이 지휘하는 혼성 군단과 평원에서 승부를 가릅니다.',
-      lvOffset: 2,
+      lvOffset: 3,
       enemyCount: 6,
     },
     {
@@ -4744,8 +4861,9 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       title: '패왕 성루 공성전',
       weather: ['WIND', 'RAIN', 'FOG'][seed % 3] as WeatherType,
       terrainFocus: 'FORTRESS',
+      bonusDropHint: '전설 병서 · 전설 장비',
       desc: '전설 적장이 지휘하는 철옹성을 공략해 최고급 전리품을 쟁취합니다.',
-      lvOffset: 3,
+      lvOffset: 4,
       enemyCount: 7,
       preferAncient: true,
     },
@@ -4756,13 +4874,27 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       title: '폐업 · 천하패권 최후결전',
       weather: ['RAIN', 'WIND', 'FOG'][(seed + 1) % 3] as WeatherType,
       terrainFocus: 'FORTRESS',
+      bonusDropHint: '전설 병서 ×3 · 공훈인장',
       desc: '극한의 폐업 난이도 전장! 고대 무신·패왕 연합 본영을 격파하고 전설 병서와 막대한 공훈을 쟁취합니다.',
-      lvOffset: 5,
+      lvOffset: 6,
       enemyCount: 7,
       preferAncient: true,
     },
+    {
+      category: 'STANDARD',
+      type: 'SIEGE',
+      diff: 6,
+      title: '악몽Ⅰ · 혈전 호뢰관',
+      weather: ['WIND', 'FOG', 'RAIN'][(seed + 2) % 3] as WeatherType,
+      terrainFocus: 'FORTRESS',
+      bonusDropHint: '악몽 전설 병서 · 고강화 장비',
+      desc: '악몽 1단계 전장! 강인한 특성·진형·방어 스킬로 무장한 8부대 적 정예군이 버티고 있습니다.',
+      lvOffset: 8,
+      enemyCount: 8,
+      preferAncient: true,
+    },
 
-    // 2. 영웅의 길 (HERO_PATH)
+    // 2. 영웅의 길 (HERO_PATH - 6거점)
     {
       category: 'HERO_PATH',
       type: 'DUEL',
@@ -4770,7 +4902,8 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       title: '영웅의 길 · 초입의 검',
       weather: ['CLEAR', 'WIND', 'FOG'][(seed + 1) % 3] as WeatherType,
       terrainFocus: 'PLAIN',
-      desc: '명장의 자질을 시험하는 첫 시련전입니다. 경험치와 위명 보상이 높습니다.',
+      bonusDropHint: '위명 · 초급 병서',
+      desc: '명장의 자질을 시험하는 첫 시련전입니다. 위명과 초기 보상이 안정적입니다.',
       lvOffset: 0,
       enemyCount: 4,
     },
@@ -4781,6 +4914,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       title: '영웅의 길 · 명장 연무전',
       weather: ['WIND', 'CLEAR', 'RAIN'][(seed + 2) % 3] as WeatherType,
       terrainFocus: 'MOUNTAIN',
+      bonusDropHint: '공훈인장 · 중급 병서',
       desc: '삼국 정예 무장들의 협공을 뚫고 명장의 공훈을 세우는 시련입니다.',
       lvOffset: 1,
       enemyCount: 5,
@@ -4792,7 +4926,8 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       title: '영웅의 길 · 칠진칠출 시련',
       weather: ['FOG', 'CLEAR', 'WIND'][seed % 3] as WeatherType,
       terrainFocus: 'PLAIN',
-      desc: '고대 전설 영웅과 강적들이 포진한 정예 전장으로, 공훈 인장과 경험치가 대폭 증가합니다.',
+      bonusDropHint: '공훈인장 · 상급 병서',
+      desc: '고대 전설 영웅과 강적들이 포진한 정예 전장으로, 공훈 인장 보상이 대폭 증가합니다.',
       lvOffset: 3,
       enemyCount: 6,
       preferAncient: true,
@@ -4804,8 +4939,9 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       title: '영웅의 길 · 패왕 무쌍전',
       weather: ['WIND', 'FOG', 'RAIN'][(seed + 1) % 3] as WeatherType,
       terrainFocus: 'FORTRESS',
+      bonusDropHint: '전설 병서 · 공훈인장 대량',
       desc: '초패왕 항우·백기·한신 등 최강 적장이 버티는 극한의 영웅 시련전입니다.',
-      lvOffset: 4,
+      lvOffset: 5,
       enemyCount: 7,
       preferAncient: true,
     },
@@ -4816,13 +4952,27 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       title: '영웅의 길 · 폐업 무신극한전',
       weather: ['FOG', 'RAIN', 'WIND'][(seed + 2) % 3] as WeatherType,
       terrainFocus: 'MOUNTAIN',
-      desc: '폐업 난이도의 최정상 명장 시련! 한계 돌파한 초패왕과 백전노장들을 쓰러뜨려 명장 20기능의 길을 엽니다.',
-      lvOffset: 6,
+      bonusDropHint: '전설 병서 ×3 · 등용패',
+      desc: '폐업 난이도의 최정상 명장 시련! 한계 돌파한 초패왕과 백전노장들을 쓰러뜨립니다.',
+      lvOffset: 7,
       enemyCount: 7,
       preferAncient: true,
     },
+    {
+      category: 'HERO_PATH',
+      type: 'SIEGE',
+      diff: 8,
+      title: '영웅의 길 · 악몽Ⅲ 천하 패자전',
+      weather: ['WIND', 'RAIN', 'FOG'][seed % 3] as WeatherType,
+      terrainFocus: 'MOUNTAIN',
+      bonusDropHint: '전설 병서 ×4 · +2 전설장비',
+      desc: '악몽 3단계 극한 시련! 금강·명성·통찰을 두른 고대 신장들과 정면 대결합니다.',
+      lvOffset: 10,
+      enemyCount: 8,
+      preferAncient: true,
+    },
 
-    // 3. 백성들의 난 (PEOPLES_REBELLION)
+    // 3. 백성들의 난 (PEOPLES_REBELLION - 6거점)
     {
       category: 'PEOPLES_REBELLION',
       type: 'SKIRMISH',
@@ -4830,6 +4980,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       title: '백성들의 난 · 황건 잔당 진압',
       weather: ['CLEAR', 'FOG', 'RAIN'][(seed + 2) % 3] as WeatherType,
       terrainFocus: 'FOREST',
+      bonusDropHint: '성채 자재 · 은화',
       desc: '마을을 위협하는 봉기군 선봉을 막아내고 성채 자재와 은화를 회수합니다.',
       lvOffset: 0,
       enemyCount: 4,
@@ -4841,6 +4992,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       title: '백성들의 난 · 유민 약탈대 차단',
       weather: ['RAIN', 'CLEAR', 'WIND'][seed % 3] as WeatherType,
       terrainFocus: 'RIVER',
+      bonusDropHint: '철광·목재 · 제련석',
       desc: '민가의 식량과 철광을 노리는 난적 약탈 부대를 여울목에서 저지합니다.',
       lvOffset: 1,
       enemyCount: 5,
@@ -4852,8 +5004,9 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       title: '백성들의 난 · 태평도 봉기 본진',
       weather: ['WIND', 'RAIN', 'FOG'][(seed + 1) % 3] as WeatherType,
       terrainFocus: 'MOUNTAIN',
+      bonusDropHint: '성채 자재 대량 · 상급 병서',
       desc: '산악 요새에 웅거한 대규모 봉기군 본진을 토벌해 군수 물자를 확보합니다.',
-      lvOffset: 2,
+      lvOffset: 3,
       enemyCount: 6,
     },
     {
@@ -4863,8 +5016,9 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       title: '백성들의 난 · 천공장군 성채 수복',
       weather: ['FOG', 'WIND', 'RAIN'][(seed + 2) % 3] as WeatherType,
       terrainFocus: 'FORTRESS',
+      bonusDropHint: '전설 병서 · 목재/철광/석재',
       desc: '대현량사 장각과 정예 황건·군벌 연합군이 점거한 거점을 탈환합니다.',
-      lvOffset: 3,
+      lvOffset: 4,
       enemyCount: 7,
     },
     {
@@ -4874,9 +5028,100 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       title: '백성들의 난 · 폐업 천하대란 진압',
       weather: ['RAIN', 'FOG', 'WIND'][seed % 3] as WeatherType,
       terrainFocus: 'FORTRESS',
+      bonusDropHint: '전설 병서 ×3 · 대량 자재',
       desc: '폐업 난이도의 총력 공성전! 대현량사와 정예 반란군 총본영을 무너뜨리고 막대한 전리품을 확보합니다.',
-      lvOffset: 5,
+      lvOffset: 6,
       enemyCount: 7,
+      preferAncient: true,
+    },
+    {
+      category: 'PEOPLES_REBELLION',
+      type: 'SIEGE',
+      diff: 7,
+      title: '백성들의 난 · 악몽Ⅱ 적미 대봉기',
+      weather: ['FOG', 'RAIN', 'WIND'][(seed + 1) % 3] as WeatherType,
+      terrainFocus: 'FORTRESS',
+      bonusDropHint: '악몽 전설 병서 · 자재 폭증',
+      desc: '악몽 2단계 내란! 치유와 방어벽으로 무장한 광신 반란군 본영을 격파합니다.',
+      lvOffset: 9,
+      enemyCount: 8,
+      preferAncient: true,
+    },
+
+    // 4. 사냥터 · 비경 (HUNTING_GROUND - 6거점: 자재·은화·병서·공훈 집중 파밍)
+    {
+      category: 'HUNTING_GROUND',
+      type: 'CONVOY',
+      diff: 1,
+      title: '사냥터 · 황금 모래수송로',
+      weather: ['CLEAR', 'WIND', 'CLEAR'][seed % 3] as WeatherType,
+      terrainFocus: 'PLAIN',
+      bonusDropHint: '은화 +55% · 초급 병서',
+      desc: '군벌 밀수 마차대를 추격해 대량의 은화와 성채 목재·석재를 노획하는 입문 사냥터입니다.',
+      lvOffset: 0,
+      enemyCount: 5,
+    },
+    {
+      category: 'HUNTING_GROUND',
+      type: 'CONVOY',
+      diff: 2,
+      title: '사냥터 · 적토 철광협곡',
+      weather: ['WIND', 'CLEAR', 'RAIN'][(seed + 1) % 3] as WeatherType,
+      terrainFocus: 'MOUNTAIN',
+      bonusDropHint: '제련석 대량 · 중급 병서',
+      desc: '서량 제련소 호위대를 격파하고 제련석과 철광을 집중 파밍하는 사냥터입니다.',
+      lvOffset: 2,
+      enemyCount: 5,
+    },
+    {
+      category: 'HUNTING_GROUND',
+      type: 'SKIRMISH',
+      diff: 3,
+      title: '사냥터 · 태학 고서비경',
+      weather: ['FOG', 'CLEAR', 'WIND'][(seed + 2) % 3] as WeatherType,
+      terrainFocus: 'FOREST',
+      bonusDropHint: '상급 병서 +1권 · 책략 전리품',
+      desc: '산림에 숨겨진 병법서 수송대를 습격해 장수 속성 수련용 병서를 대량 확보합니다.',
+      lvOffset: 3,
+      enemyCount: 6,
+    },
+    {
+      category: 'HUNTING_GROUND',
+      type: 'DUEL',
+      diff: 5,
+      title: '사냥터 · 폐업 백전투기장',
+      weather: ['WIND', 'RAIN', 'FOG'][seed % 3] as WeatherType,
+      terrainFocus: 'FORTRESS',
+      bonusDropHint: '폐업 전설 병서 · 공훈인장 +등용패',
+      desc: '폐업 난이도 정예 사냥터! 각지 용장들을 꺾고 공훈 인장과 등용패, 전설 병서를 수확합니다.',
+      lvOffset: 6,
+      enemyCount: 7,
+      preferAncient: true,
+    },
+    {
+      category: 'HUNTING_GROUND',
+      type: 'SIEGE',
+      diff: 9,
+      title: '사냥터 · 악몽Ⅳ 무간 신병고',
+      weather: ['RAIN', 'WIND', 'FOG'][(seed + 1) % 3] as WeatherType,
+      terrainFocus: 'FORTRESS',
+      bonusDropHint: '전설 병서 ×4 · +3 전설장비',
+      desc: '악몽 4단계 비경 사냥터! 고강화 장비와 다수의 전설 병서가 걸린 고위험 고보상 무기고입니다.',
+      lvOffset: 11,
+      enemyCount: 8,
+      preferAncient: true,
+    },
+    {
+      category: 'HUNTING_GROUND',
+      type: 'SIEGE',
+      diff: 10,
+      title: '사냥터 · 악몽Ⅴ 종말 신수전',
+      weather: ['FOG', 'WIND', 'RAIN'][(seed + 2) % 3] as WeatherType,
+      terrainFocus: 'MOUNTAIN',
+      bonusDropHint: '전설 병서 ×5 · 최고급 전리품',
+      desc: '악몽 최종 5단계 종말 사냥터! 사기 저하·치명 방어·궁극기로 무장한 최악의 적진을 정복하세요.',
+      lvOffset: 13,
+      enemyCount: 8,
       preferAncient: true,
     },
   ];
@@ -4885,37 +5130,179 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
   const ancientEnemies = Object.values(ENEMY_TEMPLATES).filter((e) => e.era === 'ANCIENT_LEGEND');
   const allEnemies = Object.values(ENEMY_TEMPLATES);
 
-  const basicClasses: TroopClassId[] = ['spearman', 'cavalry', 'archer', 'strategist', 'guardian'];
-  const advAndVariantClasses: TroopClassId[] = [
-    'hamjin',
-    'tiger_cavalry',
-    'white_horse',
-    'crouching_sage',
-    'peerless_blade',
-    'baekui_changbyeong',
-    'cheongnyong_gisa',
-    'shin_guno',
-    'cheonsa_bokryong',
-    'seondeung_sa',
-  ];
   const elements: ElementType[] = ['FIRE', 'WATER', 'WOOD', 'METAL', 'EARTH'];
 
-  const enemyFormations: FormationId[] = [
-    'CRANE',
-    'FISH',
-    'SQUARE',
-    'CRESCENT',
-    'ARROW',
-    'SNAKE',
-    'ANHANG',
-    'PURSUIT',
+  interface TacticalDoctrineSpec {
+    id: string;
+    name: string;
+    desc: string;
+    formationId: FormationId;
+    frontClasses: TroopClassId[];
+    flankClasses: TroopClassId[];
+    backClasses: TroopClassId[];
+    preferredBossIds: string[];
+    preferredElementBias?: ElementType[];
+  }
+
+  const DOCTRINES: TacticalDoctrineSpec[] = [
+    {
+      id: 'IRON_PHALANX',
+      name: '철옹성 방진',
+      desc: '선봉 창병·중갑의 철벽 방어 뒤에 책사·치유가 버티는 장기 지구전 편제',
+      formationId: 'SQUARE',
+      frontClasses: ['hamjin', 'baekui_changbyeong', 'guardian'],
+      flankClasses: ['seondeung_sa', 'hamjin', 'peerless_blade'],
+      backClasses: ['crouching_sage', 'shin_guno', 'cheonsa_bokryong'],
+      preferredBossIds: ['en_caoren', 'en_gaoshun', 'en_lianpo', 'en_xuchu', 'en_dianwei'],
+      preferredElementBias: ['EARTH', 'METAL'],
+    },
+    {
+      id: 'BLITZ_WEDGE',
+      name: '질풍 기병 돌파',
+      desc: '고속 기병과 무쌍 맹장이 양익에서 돌격하며 사기 저하·추격을 거는 속전 편제',
+      formationId: 'ARROW',
+      frontClasses: ['cheongnyong_gisa', 'tiger_cavalry', 'peerless_blade'],
+      flankClasses: ['cheongnyong_gisa', 'geuksalgeuk', 'tiger_cavalry'],
+      backClasses: ['white_horse', 'shin_guno', 'crouching_sage'],
+      preferredBossIds: ['en_huoqubing', 'en_xiangyu', 'en_yanliang', 'en_wenchou', 'en_pangde'],
+      preferredElementBias: ['METAL', 'FIRE'],
+    },
+    {
+      id: 'INFERNO_STRATAGEM',
+      name: '업화 연환 책략진',
+      desc: '창진 호위 아래 화공·혼란·통찰 책사가 연쇄 책략을 퍼붓는 지략 편제',
+      formationId: 'ANHANG',
+      frontClasses: ['baekui_changbyeong', 'hamjin', 'guardian'],
+      flankClasses: ['seondeung_sa', 'peerless_blade', 'cheongnyong_gisa'],
+      backClasses: ['cheonsa_bokryong', 'crouching_sage', 'shin_guno'],
+      preferredBossIds: ['en_zhangjiao', 'en_pangtong', 'en_sunwu', 'en_hanxin'],
+      preferredElementBias: ['FIRE', 'WOOD'],
+    },
+    {
+      id: 'SKY_VOLLEY',
+      name: '백마 강궁 유격진',
+      desc: '전위 창진이 기병을 저지하고 후방 연환 신노수·백마의종이 일제 사격하는 화망 편제',
+      formationId: 'CRANE',
+      frontClasses: ['hamjin', 'baekui_changbyeong', 'seondeung_sa'],
+      flankClasses: ['white_horse', 'tiger_cavalry', 'peerless_blade'],
+      backClasses: ['shin_guno', 'white_horse', 'crouching_sage'],
+      preferredBossIds: ['en_huangzhong', 'en_taishici', 'en_limu', 'en_yuanshao'],
+      preferredElementBias: ['WOOD', 'METAL'],
+    },
+    {
+      id: 'PINCER_AMBUSH',
+      name: '수공 기습 포위진',
+      desc: '선등결사대와 기습 정예가 측면 포위·수공·협공을 노리는 난전 특화 편제',
+      formationId: 'SNAKE',
+      frontClasses: ['seondeung_sa', 'geuksalgeuk', 'baekui_changbyeong'],
+      flankClasses: ['cheongnyong_gisa', 'seondeung_sa', 'tiger_cavalry'],
+      backClasses: ['cheonsa_bokryong', 'shin_guno', 'crouching_sage'],
+      preferredBossIds: ['en_ganning', 'en_guojia', 'en_baiqi', 'en_jiangwei'],
+      preferredElementBias: ['WATER', 'METAL'],
+    },
   ];
-  const specialTroopPool = Object.keys(SPECIAL_TROOPS);
+
+  const getSpecialTroopForClass = (cls: TroopClassId, diff: number, idxSeed: number): string | undefined => {
+    if (diff < 3) return undefined;
+    const fam = TROOP_CLASSES[cls].family;
+    if (fam === 'SPEAR') return 'sp_hamjin';
+    if (fam === 'CAVALRY') return idxSeed % 2 === 0 ? 'sp_xiliang_iron' : 'sp_white_horse';
+    if (fam === 'GUARDIAN') return idxSeed % 2 === 0 ? 'sp_rattan_armor' : 'sp_qingzhou';
+    if (fam === 'STRATEGIST') return 'sp_stratagem_corps';
+    if (fam === 'ARCHER') return idxSeed % 2 === 0 ? 'sp_white_horse' : 'sp_qingzhou';
+    return 'sp_qingzhou';
+  };
+
+  const getRoleSkillsForUnit = (
+    cls: TroopClassId,
+    isBoss: boolean,
+    diff: MissionDifficulty,
+    basePool: string[],
+    roleSlot: 'FRONT' | 'FLANK' | 'BACK'
+  ): string[] => {
+    const fam = TROOP_CLASSES[cls].family;
+    const skills = new Set<string>(basePool);
+    if (fam === 'SPEAR') skills.add('tac_spear_wall');
+    if (fam === 'CAVALRY') skills.add('tac_cavalry_charge');
+    if (fam === 'ARCHER') skills.add('tac_rain_arrows');
+    if (fam === 'STRATEGIST') skills.add(roleSlot === 'BACK' ? 'tac_battle_medic' : 'tac_fire_ploy');
+    if (fam === 'GUARDIAN') skills.add('tac_iron_breaker');
+
+    if (diff >= 3) {
+      if (roleSlot === 'FRONT') skills.add('tac_barrier');
+      if (roleSlot === 'FLANK' && diff >= 4) skills.add('tac_coop_strike');
+      if (roleSlot === 'BACK' && fam === 'STRATEGIST') skills.add('tac_confusion_ploy');
+    }
+    if (diff >= 4 && isBoss) {
+      skills.add('tac_fame');
+      if (fam === 'GUARDIAN' || fam === 'SPEAR') skills.add('tac_diamond');
+      else skills.add('tac_war_drum');
+    }
+    if (diff >= 5) {
+      if (isBoss) {
+        skills.add('tac_diamond');
+        skills.add('tac_fame');
+        if (diff >= 7) skills.add('tac_insight');
+      } else if (roleSlot === 'FRONT') {
+        skills.add('tac_diamond');
+        skills.add('tac_barrier');
+      } else if (roleSlot === 'BACK') {
+        skills.add(fam === 'STRATEGIST' ? 'tac_healing' : 'tac_barrier');
+        if (diff >= 7 && fam === 'STRATEGIST') skills.add('tac_insight');
+      } else {
+        skills.add('tac_fame');
+        if (diff >= 6) skills.add('tac_rout_charge');
+      }
+    }
+    return Array.from(skills).slice(0, 6);
+  };
+
+  const frontCoords = [
+    { x: 6, y: 2 },
+    { x: 6, y: 1 },
+    { x: 6, y: 3 },
+  ];
+  const flankCoords = [
+    { x: 5, y: 0 },
+    { x: 5, y: 4 },
+  ];
+  const backCoords = [
+    { x: 7, y: 2 },
+    { x: 7, y: 0 },
+    { x: 7, y: 4 },
+  ];
 
   return configs.map((cfg, idx) => {
     const targetLv = Math.max(1, baseLv + cfg.lvOffset);
     const region = REGIONS[(seed + idx) % REGIONS.length];
-    const enemyFormationId = enemyFormations[(seed + idx) % enemyFormations.length];
+
+    // Pick strategic doctrine suited to stage terrain/type and seed
+    let doctrine = DOCTRINES[(seed + idx) % DOCTRINES.length];
+    if (cfg.terrainFocus === 'FORTRESS') {
+      doctrine = (seed + idx) % 2 === 0 ? DOCTRINES[0] : DOCTRINES[2];
+    } else if (cfg.terrainFocus === 'RIVER') {
+      doctrine = DOCTRINES[4];
+    } else if (cfg.type === 'DUEL' && cfg.diff >= 3) {
+      doctrine = (seed + idx) % 2 === 0 ? DOCTRINES[1] : DOCTRINES[3];
+    }
+
+    const enemyFormationId: FormationId =
+      cfg.diff <= 1 ? 'CRANE' : cfg.diff === 2 && idx % 2 === 0 ? 'FISH' : doctrine.formationId;
+
+    const tacticalDoctrine =
+      cfg.diff === 1
+        ? '초입 정찰 전열'
+        : cfg.diff === 2
+        ? '정규 공방 전열'
+        : cfg.diff >= 6
+        ? `악몽 · ${doctrine.name}`
+        : doctrine.name;
+    const tacticalDoctrineDesc =
+      cfg.diff === 1
+        ? '선봉 보병과 후방 궁병이 기본 진열을 갖춘 입문 편제'
+        : cfg.diff === 2
+        ? '전위 방패와 후위 사격·책략이 균형을 맞춘 정규 편제'
+        : doctrine.desc;
 
     const tiles: TerrainType[][] = Array.from({ length: 5 }, (_, y) =>
       Array.from({ length: 8 }, (_, x) => {
@@ -4931,36 +5318,88 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       })
     );
 
-    const spawnCoords = [
-      { x: 6, y: 2 },
-      { x: 6, y: 1 },
-      { x: 6, y: 3 },
-      { x: 7, y: 0 },
-      { x: 7, y: 4 },
-      { x: 7, y: 2 },
-      { x: 5, y: 0 },
-    ];
+    // Choose Boss first from doctrine-preferred commanders (or ancient legends on endgame/nightmare)
+    const preferredPool = doctrine.preferredBossIds
+      .map((id) => ENEMY_TEMPLATES[id])
+      .filter((t): t is EnemyTemplate => Boolean(t));
+    const bossCandidates = cfg.preferAncient
+      ? preferredPool.filter((t) => t.era === 'ANCIENT_LEGEND').length > 0
+        ? preferredPool.filter((t) => t.era === 'ANCIENT_LEGEND')
+        : ancientEnemies
+      : preferredPool.length > 0
+      ? preferredPool
+      : tkEnemies;
+    const bossTpl = bossCandidates[(seed * 3 + idx * 5) % bossCandidates.length];
+    const bossFamily = TROOP_CLASSES[bossTpl.defaultClass].family;
+    const bossIsBackliner = bossFamily === 'ARCHER' || bossFamily === 'STRATEGIST';
 
-    const classDefaultSkills: Record<TroopFamily, string[]> = {
-      SPEAR: ['tac_spear_wall', 'tac_rout_charge'],
-      CAVALRY: ['tac_cavalry_charge', 'tac_rout_charge'],
-      ARCHER: ['tac_rain_arrows', 'tac_war_drum'],
-      STRATEGIST: ['tac_fire_ploy', 'tac_confusion_ploy'],
-      GUARDIAN: ['tac_iron_breaker', 'tac_war_drum'],
+    // Build role-ordered slots up to cfg.enemyCount
+    type SlotRole = { role: 'FRONT' | 'FLANK' | 'BACK'; coord: { x: number; y: number }; isBossSlot: boolean };
+    const slotPlan: SlotRole[] = [];
+    if (bossIsBackliner) {
+      slotPlan.push({ role: 'BACK', coord: backCoords[0], isBossSlot: true });
+      slotPlan.push({ role: 'FRONT', coord: frontCoords[0], isBossSlot: false });
+      slotPlan.push({ role: 'FRONT', coord: frontCoords[1], isBossSlot: false });
+      slotPlan.push({ role: 'FRONT', coord: frontCoords[2], isBossSlot: false });
+      slotPlan.push({ role: 'BACK', coord: backCoords[1], isBossSlot: false });
+      slotPlan.push({ role: 'FLANK', coord: flankCoords[0], isBossSlot: false });
+      slotPlan.push({ role: 'FLANK', coord: flankCoords[1], isBossSlot: false });
+      slotPlan.push({ role: 'BACK', coord: backCoords[2], isBossSlot: false });
+    } else {
+      slotPlan.push({ role: 'FRONT', coord: frontCoords[0], isBossSlot: true });
+      slotPlan.push({ role: 'FRONT', coord: frontCoords[1], isBossSlot: false });
+      slotPlan.push({ role: 'FRONT', coord: frontCoords[2], isBossSlot: false });
+      slotPlan.push({ role: 'BACK', coord: backCoords[0], isBossSlot: false });
+      slotPlan.push({ role: 'BACK', coord: backCoords[1], isBossSlot: false });
+      slotPlan.push({ role: 'FLANK', coord: flankCoords[0], isBossSlot: false });
+      slotPlan.push({ role: 'FLANK', coord: flankCoords[1], isBossSlot: false });
+      slotPlan.push({ role: 'BACK', coord: backCoords[2], isBossSlot: false });
+    }
+
+    const activePlan = slotPlan.slice(0, cfg.enemyCount);
+
+    const basicByRole: Record<'FRONT' | 'FLANK' | 'BACK', TroopClassId[]> = {
+      FRONT: ['spearman', 'guardian'],
+      FLANK: ['cavalry', 'spearman'],
+      BACK: ['archer', 'strategist'],
     };
 
-    const enemies = Array.from({ length: cfg.enemyCount }, (_, eIdx) => {
-      const isBoss = eIdx === 0;
-      const pool = isBoss && cfg.preferAncient ? ancientEnemies : isBoss ? tkEnemies : allEnemies;
-      const picked = pool[(seed * 3 + idx * 5 + eIdx * 7) % pool.length];
-      const useAdv = targetLv >= 4 && (isBoss || cfg.diff >= 3);
+    const enemies = activePlan.map((slot, eIdx) => {
+      const isBoss = slot.isBossSlot;
+      const picked = isBoss ? bossTpl : allEnemies[(seed * 3 + idx * 5 + eIdx * 7) % allEnemies.length];
+      const useAdv = cfg.diff >= 2 && (isBoss || cfg.diff >= 3 || targetLv >= 4);
+
+      const doctrinePool =
+        slot.role === 'FRONT'
+          ? doctrine.frontClasses
+          : slot.role === 'FLANK'
+          ? doctrine.flankClasses
+          : doctrine.backClasses;
+
       const cls = isBoss
         ? picked.defaultClass
         : useAdv
-        ? advAndVariantClasses[(seed + eIdx + idx) % advAndVariantClasses.length]
-        : basicClasses[(seed + eIdx + idx) % basicClasses.length];
-      const clsFamily = TROOP_CLASSES[cls].family;
-      const troopSkills = isBoss ? picked.equippedSkillIds : classDefaultSkills[clsFamily];
+        ? doctrinePool[(seed + eIdx + idx) % doctrinePool.length]
+        : basicByRole[slot.role][(seed + eIdx + idx) % basicByRole[slot.role].length];
+
+      const roleTag: '선봉' | '돌격' | '궁수' | '책사' | '총수' = isBoss
+        ? '총수'
+        : TROOP_CLASSES[cls].family === 'ARCHER'
+        ? '궁수'
+        : TROOP_CLASSES[cls].family === 'STRATEGIST'
+        ? '책사'
+        : slot.role === 'FLANK' || TROOP_CLASSES[cls].family === 'CAVALRY'
+        ? '돌격'
+        : '선봉';
+
+      const baseSkills = getRoleSkillsForUnit(
+        cls,
+        isBoss,
+        cfg.diff,
+        isBoss ? picked.equippedSkillIds : [],
+        slot.role
+      );
+
       const skillGradeLevel =
         cfg.diff >= 5
           ? 5
@@ -4977,8 +5416,17 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
             ? 2
             : 1
           : 1;
-      const specialTroopId =
-        isBoss || cfg.diff >= 3 ? specialTroopPool[(seed + idx + eIdx) % specialTroopPool.length] : undefined;
+
+      const specialTroopId = isBoss
+        ? getSpecialTroopForClass(cls, Math.max(3, cfg.diff), seed + eIdx)
+        : getSpecialTroopForClass(cls, cfg.diff, seed + eIdx);
+
+      const biasedElements = doctrine.preferredElementBias ?? elements;
+      const chosenElement = isBoss
+        ? picked.element
+        : cfg.diff >= 3 && eIdx % 2 === 1
+        ? biasedElements[(seed + eIdx) % biasedElements.length]
+        : elements[(seed + eIdx + idx) % elements.length];
 
       return {
         enemyTemplateId: picked.id,
@@ -4987,24 +5435,24 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
         era: picked.era,
         troopClass: cls,
         specialTroopId,
-        element: isBoss ? picked.element : elements[(seed + eIdx + idx) % elements.length],
-        level: isBoss ? targetLv + (cfg.diff >= 5 ? 2 : 1) : targetLv,
+        roleTag,
+        element: chosenElement,
+        level: isBoss ? targetLv + (cfg.diff >= 6 ? 3 : cfg.diff >= 5 ? 2 : 1) : targetLv,
         isBoss,
-        equippedSkillIds: troopSkills,
+        equippedSkillIds: baseSkills,
         skillGradeLevel,
-        x: spawnCoords[eIdx].x,
-        y: spawnCoords[eIdx].y,
+        x: slot.coord.x,
+        y: slot.coord.y,
       };
     });
 
-    const lootTier: Rarity =
-      cfg.diff >= 4 ? 'LEGENDARY' : cfg.diff === 3 ? 'EPIC' : cfg.diff === 2 ? 'RARE' : 'COMMON';
-
-    const goldMult = cfg.category === 'PEOPLES_REBELLION' ? 1.2 : 1.0;
-    const expMult = cfg.category === 'HERO_PATH' ? 1.35 : 1.0;
-    const fameMult = cfg.category === 'HERO_PATH' ? 1.3 : 1.0;
-    const matMult = cfg.category === 'PEOPLES_REBELLION' ? 1.35 : 1.0;
-    const apocalypseBonus = cfg.diff >= 5 ? 1.35 : 1.0;
+    const preview = computeScaledRewardsPreview({
+      difficulty: cfg.diff,
+      recommendedLevel: targetLv,
+      category: cfg.category,
+      type: cfg.type,
+      terrainFocus: cfg.terrainFocus,
+    });
 
     return {
       id: `mission_${cfg.category}_${seed}_${idx}`,
@@ -5017,43 +5465,126 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       weather: cfg.weather,
       terrainFocus: cfg.terrainFocus,
       enemyFormationId,
+      tacticalDoctrine,
+      tacticalDoctrineDesc,
+      bonusDropHint: cfg.bonusDropHint,
       description: cfg.desc,
-      rewardsPreview: {
-        gold: Math.round((200 + cfg.diff * 165 + targetLv * 25) * goldMult * apocalypseBonus),
-        fame: Math.round((25 + cfg.diff * 24) * fameMult * apocalypseBonus),
-        stones: cfg.diff + (cfg.diff >= 5 ? 3 : 0) + (cfg.type === 'CONVOY' ? 3 : 0),
-        wood: Math.round((22 + cfg.diff * 16 + (cfg.terrainFocus === 'FOREST' ? 14 : 0)) * matMult * apocalypseBonus),
-        iron: Math.round((18 + cfg.diff * 14 + (cfg.type === 'CONVOY' ? 14 : 0)) * matMult * apocalypseBonus),
-        stoneMat: Math.round((18 + cfg.diff * 14 + (cfg.type === 'SIEGE' ? 18 : 0)) * matMult * apocalypseBonus),
-        exp: Math.round((80 + cfg.diff * 50 + targetLv * 15) * expMult * apocalypseBonus),
-        lootTier,
-      },
+      rewardsPreview: preview,
       enemies,
       tiles,
     };
   });
 }
 
+function computeScaledRewardsPreview(params: {
+  difficulty: MissionDifficulty;
+  recommendedLevel: number;
+  category: MissionCategory;
+  type: MissionType;
+  terrainFocus: TerrainType;
+}): MissionDef['rewardsPreview'] {
+  const { difficulty, recommendedLevel, category, type, terrainFocus } = params;
+  const isHunt = category === 'HUNTING_GROUND';
+  const goldMult = category === 'PEOPLES_REBELLION' ? 1.2 : isHunt ? 1.55 : 1.0;
+  const fameMult = category === 'HERO_PATH' ? 1.35 : isHunt ? 1.1 : 1.0;
+  const matMult = category === 'PEOPLES_REBELLION' ? 1.4 : isHunt ? 1.5 : 1.0;
+  const nightmareMult =
+    difficulty >= 6
+      ? 1.55 + (difficulty - 6) * 0.28
+      : difficulty === 5
+      ? 1.35
+      : 1.0;
+
+  const lootTier: Rarity =
+    difficulty >= 4 ? 'LEGENDARY' : difficulty === 3 ? 'EPIC' : difficulty === 2 ? 'RARE' : 'COMMON';
+
+  return {
+    gold: Math.round((200 + difficulty * 175 + recommendedLevel * 28) * goldMult * nightmareMult),
+    fame: Math.round((25 + difficulty * 26) * fameMult * nightmareMult),
+    stones:
+      difficulty +
+      (difficulty >= 5 ? 3 : 0) +
+      (difficulty >= 6 ? (difficulty - 5) * 2 : 0) +
+      (type === 'CONVOY' ? 3 : 0) +
+      (isHunt ? 3 : 0),
+    wood: Math.round(
+      (22 + difficulty * 16 + (terrainFocus === 'FOREST' ? 14 : 0)) * matMult * nightmareMult
+    ),
+    iron: Math.round(
+      (18 + difficulty * 15 + (type === 'CONVOY' ? 14 : 0)) * matMult * nightmareMult
+    ),
+    stoneMat: Math.round(
+      (18 + difficulty * 15 + (type === 'SIEGE' ? 18 : 0)) * matMult * nightmareMult
+    ),
+    exp: 0,
+    lootTier,
+  };
+}
+
 /**
- * 선택한 전장의 난이도(1:초급 ~ 5:폐업)를 실시간 조정해 적 레벨·스킬등급·보상을 재계산합니다.
+ * 선택한 전장의 난이도(1:초급 ~ 5:폐업 · 6~10:악몽Ⅰ~Ⅴ)를 실시간 조정해 적 부대·레벨·스킬등급·전술편제·보상을 재계산합니다.
  */
 export function scaleMissionToDifficulty(
   mission: MissionDef,
-  targetDifficulty: 1 | 2 | 3 | 4 | 5
+  targetDifficulty: MissionDifficulty
 ): MissionDef {
   if (mission.difficulty === targetDifficulty) return mission;
   const diffDelta = targetDifficulty - mission.difficulty;
   const newRecommendedLv = Math.max(1, mission.recommendedLevel + diffDelta * 2);
-  const goldMult = mission.category === 'PEOPLES_REBELLION' ? 1.2 : 1.0;
-  const expMult = mission.category === 'HERO_PATH' ? 1.35 : 1.0;
-  const fameMult = mission.category === 'HERO_PATH' ? 1.3 : 1.0;
-  const matMult = mission.category === 'PEOPLES_REBELLION' ? 1.35 : 1.0;
-  const apocalypseBonus = targetDifficulty >= 5 ? 1.35 : 1.0;
 
-  const lootTier: Rarity =
-    targetDifficulty >= 4 ? 'LEGENDARY' : targetDifficulty === 3 ? 'EPIC' : targetDifficulty === 2 ? 'RARE' : 'COMMON';
+  const extraSlots: { x: number; y: number; role: 'FRONT' | 'FLANK' | 'BACK'; cls: TroopClassId }[] = [
+    { x: 6, y: 2, role: 'FRONT', cls: 'hamjin' },
+    { x: 6, y: 1, role: 'FRONT', cls: 'baekui_changbyeong' },
+    { x: 6, y: 3, role: 'FRONT', cls: 'seondeung_sa' },
+    { x: 7, y: 2, role: 'BACK', cls: 'cheonsa_bokryong' },
+    { x: 7, y: 0, role: 'BACK', cls: 'shin_guno' },
+    { x: 5, y: 0, role: 'FLANK', cls: 'cheongnyong_gisa' },
+    { x: 5, y: 4, role: 'FLANK', cls: 'tiger_cavalry' },
+    { x: 7, y: 4, role: 'BACK', cls: 'crouching_sage' },
+  ];
+  const desiredCount =
+    targetDifficulty >= 6
+      ? 8
+      : targetDifficulty >= 4
+      ? Math.max(mission.enemies.length, 7)
+      : mission.enemies.length;
 
-  const scaledEnemies = mission.enemies.map((e) => {
+  const baseEnemies = [...mission.enemies];
+  if (desiredCount > baseEnemies.length && baseEnemies.length > 0) {
+    const allEnemies = Object.values(ENEMY_TEMPLATES);
+    const usedCoords = new Set(baseEnemies.map((e) => `${e.x},${e.y}`));
+    for (let i = baseEnemies.length; i < desiredCount; i++) {
+      const tpl = allEnemies[(i * 5 + targetDifficulty) % allEnemies.length];
+      const freeSlot = extraSlots.find((s) => !usedCoords.has(`${s.x},${s.y}`)) ?? extraSlots[i % extraSlots.length];
+      usedCoords.add(`${freeSlot.x},${freeSlot.y}`);
+      const fam = TROOP_CLASSES[freeSlot.cls].family;
+      baseEnemies.push({
+        enemyTemplateId: tpl.id,
+        name: `${tpl.factionLabel} 정예 ${TROOP_CLASSES[freeSlot.cls].name}`,
+        title: tpl.title,
+        era: tpl.era,
+        troopClass: freeSlot.cls,
+        specialTroopId:
+          fam === 'SPEAR'
+            ? 'sp_hamjin'
+            : fam === 'CAVALRY'
+            ? 'sp_xiliang_iron'
+            : fam === 'STRATEGIST'
+            ? 'sp_stratagem_corps'
+            : 'sp_qingzhou',
+        roleTag: freeSlot.role === 'FLANK' ? '돌격' : freeSlot.role === 'BACK' ? (fam === 'ARCHER' ? '궁수' : '책사') : '선봉',
+        element: tpl.element,
+        level: baseEnemies[0].level,
+        isBoss: false,
+        equippedSkillIds: [...tpl.equippedSkillIds],
+        skillGradeLevel: 5,
+        x: freeSlot.x,
+        y: freeSlot.y,
+      });
+    }
+  }
+
+  const scaledEnemies = baseEnemies.map((e, eIdx) => {
     const skLv =
       targetDifficulty >= 5
         ? 5
@@ -5070,33 +5601,79 @@ export function scaleMissionToDifficulty(
           ? 2
           : 1
         : 1;
+    const fam = TROOP_CLASSES[e.troopClass].family;
+    const nextSkills = [...(e.equippedSkillIds ?? [])];
+    const addSkill = (sid: string) => {
+      if (!nextSkills.includes(sid)) nextSkills.push(sid);
+    };
+    if (targetDifficulty >= 3 && e.x <= 6 && (fam === 'SPEAR' || fam === 'GUARDIAN')) {
+      addSkill('tac_barrier');
+    }
+    if (targetDifficulty >= 4 && e.isBoss) {
+      addSkill('tac_fame');
+      addSkill('tac_diamond');
+    }
+    if (targetDifficulty >= 5) {
+      if (e.isBoss) {
+        addSkill('tac_diamond');
+        addSkill('tac_fame');
+        if (targetDifficulty >= 7) addSkill('tac_insight');
+      } else if (e.x >= 7 || fam === 'STRATEGIST') {
+        addSkill(fam === 'STRATEGIST' ? 'tac_healing' : 'tac_barrier');
+        if (targetDifficulty >= 7 && fam === 'STRATEGIST') addSkill('tac_insight');
+      } else if (eIdx <= 3) {
+        addSkill('tac_diamond');
+        addSkill('tac_fame');
+      }
+    }
+    const specialTroopId =
+      e.specialTroopId ??
+      (targetDifficulty >= 3
+        ? fam === 'SPEAR'
+          ? 'sp_hamjin'
+          : fam === 'CAVALRY'
+          ? 'sp_xiliang_iron'
+          : fam === 'STRATEGIST'
+          ? 'sp_stratagem_corps'
+          : 'sp_qingzhou'
+        : undefined);
+
     return {
       ...e,
-      level: Math.max(1, e.level + diffDelta * 2 + (targetDifficulty >= 5 && e.isBoss ? 1 : 0)),
+      specialTroopId,
+      level: Math.max(
+        1,
+        e.level +
+          diffDelta * 2 +
+          (targetDifficulty >= 6 && e.isBoss ? 2 : targetDifficulty >= 5 && e.isBoss ? 1 : 0)
+      ),
+      equippedSkillIds: nextSkills.slice(0, 6),
       skillGradeLevel: skLv,
     };
   });
+
+  const baseDocName = (mission.tacticalDoctrine ?? '정규 공방 전열').replace(/^악몽 · /, '');
+  const updatedDoctrine =
+    targetDifficulty >= 6
+      ? `악몽 · ${baseDocName}`
+      : targetDifficulty <= 1
+      ? '초입 정찰 전열'
+      : targetDifficulty === 2
+      ? '정규 공방 전열'
+      : baseDocName;
 
   return {
     ...mission,
     difficulty: targetDifficulty,
     recommendedLevel: newRecommendedLv,
+    tacticalDoctrine: updatedDoctrine,
     enemies: scaledEnemies,
-    rewardsPreview: {
-      gold: Math.round((200 + targetDifficulty * 165 + newRecommendedLv * 25) * goldMult * apocalypseBonus),
-      fame: Math.round((25 + targetDifficulty * 24) * fameMult * apocalypseBonus),
-      stones: targetDifficulty + (targetDifficulty >= 5 ? 3 : 0) + (mission.type === 'CONVOY' ? 3 : 0),
-      wood: Math.round(
-        (22 + targetDifficulty * 16 + (mission.terrainFocus === 'FOREST' ? 14 : 0)) * matMult * apocalypseBonus
-      ),
-      iron: Math.round(
-        (18 + targetDifficulty * 14 + (mission.type === 'CONVOY' ? 14 : 0)) * matMult * apocalypseBonus
-      ),
-      stoneMat: Math.round(
-        (18 + targetDifficulty * 14 + (mission.type === 'SIEGE' ? 18 : 0)) * matMult * apocalypseBonus
-      ),
-      exp: Math.round((80 + targetDifficulty * 50 + newRecommendedLv * 15) * expMult * apocalypseBonus),
-      lootTier,
-    },
+    rewardsPreview: computeScaledRewardsPreview({
+      difficulty: targetDifficulty,
+      recommendedLevel: newRecommendedLv,
+      category: mission.category,
+      type: mission.type,
+      terrainFocus: mission.terrainFocus,
+    }),
   };
 }

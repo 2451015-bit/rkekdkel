@@ -548,7 +548,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                       <div>
                         <div className="text-sm font-bold text-[#FFF3D6]">비무 대련 (은화 120)</div>
                         <div className="text-xs text-[#CBBAA0] mt-0.5">
-                          두 장수 EXP +45 · 인연도 +20 · 무력/민첩 실전 호흡 향상
+                          두 장수 인연도 +20 · 무력/민첩 실전 호흡 향상
                         </div>
                       </div>
                     </button>
@@ -566,7 +566,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                       <div>
                         <div className="text-sm font-bold text-[#FFF3D6]">병법 토론 (은화 120)</div>
                         <div className="text-xs text-[#CBBAA0] mt-0.5">
-                          두 장수 EXP +45 · 인연도 +20 · 지력/통솔 오행 통찰 공유
+                          두 장수 인연도 +20 · 지력/통솔 오행 통찰 공유
                         </div>
                       </div>
                     </button>

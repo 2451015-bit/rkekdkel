@@ -6,9 +6,11 @@ import {
   HERO_PRIMARY_RIVAL,
   HERO_TEMPLATES,
   ITEM_TEMPLATES,
+  MASTER_ELIGIBLE_HERO_IDS,
   MASTER_FEATURES,
   SKILLS,
   generateSandboxMissions,
+  isMasterEligibleHero,
   makePairKey,
   scaleMissionToDifficulty,
 } from '../data/gameData';
@@ -18,37 +20,56 @@ import {
   BuildingId,
   FormationId,
   HeroInstance,
+  HeroPromotionTier,
 } from '../types/game';
 import {
   BASE_MASTER_FEATURE_CAP,
   BOOK_EXP_PER_GAIN,
   MASTER_MAX_GRADE,
+  MAX_EQUIPPED_SKILLS,
   MAX_MASTER_FEATURE_CAP,
   MAX_VARIANT_LEVEL,
   MILITARY_BOOK_GRADE_BY_DIFFICULTY,
   ZHAOYUN_MASTER_MAX_GRADE,
   ZHAOYUN_MASTER_TIERS,
   applyBookExpGain,
+  calculateEnemyDerived,
   calculateHeroCoreAndDerived,
+  canPromoteHeroMasterTier,
   canUnlockMasterFeature,
   computeBarrageProfile,
+  computeGeukdaecheonDirectStrikes,
+  computeHealingSkillAmount,
   computeMindAbsorbOutcome,
   computeWhiteHorseChainThrustCount,
   computeWhiteHorseEnemyScale,
+  getBarrierRangedDefense,
+  getCastleGlobalBuffs,
   getCoopSurroundingAllies,
+  getDiamondDefenseProfile,
+  getEnemyRoleCalibration,
+  getFormationGradeDef,
   getFormationMatchup,
   getFormationRowBonus,
+  getGeukdaecheonMaxReactionRange,
+  getGeukdaecheonReactionSpec,
   getHeroAffectionCap,
   getHeroAttributeCaps,
   getHeroMasterFeatureCap,
   getHeroMasterGrade,
   getHeroMasterTierDef,
   getHeroRivalSynergies,
+  getMilitaryBookDropCount,
+  getNextHeroMasterTier,
   getNextZhaoyunMasterTier,
   getReachableTiles,
   getSquadSynergySummary,
   getYeonjuArrowCount,
   getZhaoyunMasterTierDef,
+  isEnemyAdjacentToTroopAlly,
+  isInsightStratagemImmune,
+  isRangedIncomingAttack,
+  isStatusImmune,
   isWhiteHorseSealUnit,
   isZhaoyunAwakened,
   previewAttackDamage,
@@ -73,9 +94,11 @@ const DEFAULT_BUILDINGS: Record<BuildingId, number> = {
   imperial_forge: 0,
   war_academy: 0,
   grand_citadel: 0,
+  book_hall: 0,
+  war_shrine: 0,
 };
 
-function makeHeroFixture(id: string, tier: 0 | 1 | 2 | 3 = 0): HeroInstance {
+function makeHeroFixture(id: string, tier: HeroPromotionTier = 0): HeroInstance {
   const tpl = HERO_TEMPLATES[id];
   return {
     id,
@@ -405,19 +428,17 @@ test('wpn_yeonju and tac_assist data definitions match specifications without le
   assert.equal(assist.isPassive, true);
 });
 
-test('generateSandboxMissions outputs 15 missions across 3 separated battlefield categories including 5th 폐업 tier', () => {
+test('generateSandboxMissions outputs 24 missions across 4 battlefield categories including Hunting Grounds, 폐업, and 악몽', () => {
   const missions = generateSandboxMissions(3, 1);
-  assert.equal(missions.length, 15);
+  assert.equal(missions.length, 24);
 
-  for (const cat of ['STANDARD', 'HERO_PATH', 'PEOPLES_REBELLION'] as const) {
+  for (const cat of ['STANDARD', 'HERO_PATH', 'PEOPLES_REBELLION', 'HUNTING_GROUND'] as const) {
     const byCat = missions.filter((m) => m.category === cat);
-    assert.equal(byCat.length, 5, `${cat} must contain 5 difficulty tiers`);
-    assert.deepEqual(
-      byCat.map((m) => m.difficulty),
-      [1, 2, 3, 4, 5]
-    );
+    assert.equal(byCat.length, 6, `${cat} must contain 6 difficulty tiers`);
     const tier5 = byCat.find((m) => m.difficulty === 5);
     assert.ok(tier5?.title.includes('폐업'), `${cat} difficulty 5 must include 폐업 battlefield`);
+    const nightmare = byCat.find((m) => m.difficulty >= 6);
+    assert.ok(nightmare?.title.includes('악몽'), `${cat} must include an 악몽 battlefield`);
   }
 });
 
@@ -662,7 +683,14 @@ test('historical attribute rebalance, class/tier stat caps, and 10,000-EXP book 
   assert.ok(tutorSyn.includes('syn_sage_sovereign_disciples'));
 });
 
-test('universal 명장등급 and 20-feature cap (<=10 base cap, 20 unlocked only at S★★ + 명장 V) work for all heroes', () => {
+test('명장등급 and 20-feature cap apply strictly to 조운, 여포, and 공손찬 while excluding others', () => {
+  assert.deepEqual([...MASTER_ELIGIBLE_HERO_IDS], ['zhaoyun', 'lubu', 'gongsunzan']);
+  assert.equal(isMasterEligibleHero('zhaoyun'), true);
+  assert.equal(isMasterEligibleHero('lubu'), true);
+  assert.equal(isMasterEligibleHero('gongsunzan'), true);
+  assert.equal(isMasterEligibleHero('caocao'), false);
+  assert.equal(isMasterEligibleHero('guanyu'), false);
+
   assert.equal(MASTER_FEATURES.length, 20);
   assert.equal(MASTER_MAX_GRADE, 5);
   assert.equal(BASE_MASTER_FEATURE_CAP, 10);
@@ -675,7 +703,7 @@ test('universal 명장등급 and 20-feature cap (<=10 base cap, 20 unlocked only
   assert.equal(getHeroMasterFeatureCap(5, 4), 10);
   assert.equal(getHeroMasterFeatureCap(5, 5), 20);
 
-  // Any hero (e.g. caocao) benefits from masterGrade & unlockedMasterFeatureIds
+  // Non-eligible hero (e.g. caocao) does NOT receive masterGrade boosts or unlock features
   const caocaoBase = makeHeroFixture('caocao', 0);
   const caocaoUpgraded: HeroInstance = {
     ...caocaoBase,
@@ -683,18 +711,35 @@ test('universal 명장등급 and 20-feature cap (<=10 base cap, 20 unlocked only
     masterGrade: 5,
     unlockedMasterFeatureIds: MASTER_FEATURES.slice(0, 12).map((f) => f.id),
   };
-  assert.equal(getHeroMasterGrade(caocaoUpgraded), 5);
-  assert.ok(getHeroMasterTierDef('caocao', 5).title.includes('명장 Ⅴ'));
+  assert.equal(getHeroMasterGrade(caocaoUpgraded), 0);
+  assert.equal(canUnlockMasterFeature(caocaoUpgraded, MASTER_FEATURES[0]).ok, false);
 
-  const baseRes = calculateHeroCoreAndDerived(caocaoBase, [], DEFAULT_BUILDINGS);
-  const upgRes = calculateHeroCoreAndDerived(caocaoUpgraded, [], DEFAULT_BUILDINGS);
-  assert.ok(upgRes.core.str > baseRes.core.str);
-  assert.ok(upgRes.derived.atk > baseRes.derived.atk);
-  assert.ok(upgRes.derived.critCap > baseRes.derived.critCap);
+  const caocaoBaseMaxTier = { ...caocaoBase, promotionTier: 5 as const };
+  const caocaoMaxBaseRes = calculateHeroCoreAndDerived(caocaoBaseMaxTier, [], DEFAULT_BUILDINGS);
+  const caocaoMaxFlaggedRes = calculateHeroCoreAndDerived(caocaoUpgraded, [], DEFAULT_BUILDINGS);
+  assert.deepEqual(caocaoMaxFlaggedRes.core, caocaoMaxBaseRes.core);
+  assert.deepEqual(caocaoMaxFlaggedRes.derived, caocaoMaxBaseRes.derived);
+
+  // Eligible hero (lubu / gongsunzan) benefits from masterGrade & unlockedMasterFeatureIds
+  for (const eligibleId of ['lubu', 'gongsunzan'] as const) {
+    const base = makeHeroFixture(eligibleId, 5);
+    const upgraded: HeroInstance = {
+      ...base,
+      masterGrade: 5,
+      unlockedMasterFeatureIds: MASTER_FEATURES.slice(0, 12).map((f) => f.id),
+    };
+    assert.equal(getHeroMasterGrade(upgraded), 5);
+    assert.ok(getHeroMasterTierDef(eligibleId, 5).title.includes('명장 Ⅴ'));
+    const baseRes = calculateHeroCoreAndDerived(base, [], DEFAULT_BUILDINGS);
+    const upgRes = calculateHeroCoreAndDerived(upgraded, [], DEFAULT_BUILDINGS);
+    assert.ok(upgRes.core.str > baseRes.core.str);
+    assert.ok(upgRes.derived.atk > baseRes.derived.atk);
+    assert.ok(upgRes.derived.critCap > baseRes.derived.critCap);
+  }
 
   // Feature cap enforcement prevents unlocking an 11th feature without S★★ + 명장Ⅴ
   const almostMaxed: HeroInstance = {
-    ...makeHeroFixture('guanyu', 0),
+    ...makeHeroFixture('lubu', 0),
     promotionTier: 4,
     masterGrade: 5,
     unlockedMasterFeatureIds: MASTER_FEATURES.slice(0, 10).map((f) => f.id),
@@ -710,7 +755,7 @@ test('universal 명장등급 and 20-feature cap (<=10 base cap, 20 unlocked only
   assert.equal(canUnlockMasterFeature(trueMaxed, eleventhFeature).ok, true);
 });
 
-test('scaleMissionToDifficulty scales rewards/enemies across difficulties 1..5 including 폐업', () => {
+test('scaleMissionToDifficulty scales rewards/enemies across difficulties 1..5 while keeping battle EXP at 0', () => {
   const missions = generateSandboxMissions(3, 1);
   const baseMission = missions.find((m) => m.difficulty === 1)!;
   const scaled1 = scaleMissionToDifficulty(baseMission, 1);
@@ -719,12 +764,14 @@ test('scaleMissionToDifficulty scales rewards/enemies across difficulties 1..5 i
   assert.equal(scaled1.difficulty, 1);
   assert.equal(scaled5.difficulty, 5);
   assert.ok(scaled5.rewardsPreview.gold > scaled1.rewardsPreview.gold);
-  assert.ok(scaled5.rewardsPreview.exp > scaled1.rewardsPreview.exp);
+  assert.equal(scaled1.rewardsPreview.exp, 0);
+  assert.equal(scaled5.rewardsPreview.exp, 0);
   assert.ok(scaled5.enemies[0].level > scaled1.enemies[0].level);
   assert.equal(MILITARY_BOOK_GRADE_BY_DIFFICULTY[5], 'LEGEND');
 });
 
-test('rollSkillGachaPulls learns new skills, levels duplicates up to Lv.5, and converts maxed duplicates', () => {
+test('rollSkillGachaPulls learns new skills up to 6-slot loadout, levels duplicates up to Lv.5, and converts maxed duplicates', () => {
+  assert.equal(MAX_EQUIPPED_SKILLS, 6);
   const hero = makeHeroFixture('sunquan', 0);
   const single = rollSkillGachaPulls({ count: 1, hero, rng: () => 0.1 });
   assert.equal(single.results.length, 1);
@@ -734,6 +781,7 @@ test('rollSkillGachaPulls learns new skills, levels duplicates up to Lv.5, and c
   // Deterministic 10-pull awards 10 results and respects pity/high grade
   const ten = rollSkillGachaPulls({ count: 10, hero: single.nextHero, rng: () => 0.25 });
   assert.equal(ten.results.length, 10);
+  assert.ok(ten.nextHero.equippedSkillIds.length <= MAX_EQUIPPED_SKILLS);
 
   // Repeated pulls eventually convert maxed active skills into stones/gold
   let progHero = ten.nextHero;
@@ -750,6 +798,315 @@ test('rollSkillGachaPulls learns new skills, levels duplicates up to Lv.5, and c
   assert.equal(sawConverted, true);
 });
 
+test('formation grade system maps levels 1..5 to grades C -> B -> A -> S -> SS', () => {
+  assert.deepEqual(
+    [1, 2, 3, 4, 5].map((lv) => getFormationGradeDef(lv).grade),
+    ['C', 'B', 'A', 'S', 'SS']
+  );
+  assert.ok(getFormationRowBonus('CRANE', 'FRONT', 5).defMult > getFormationRowBonus('CRANE', 'FRONT', 1).defMult);
+  assert.ok(getFormationRowBonus('CRANE', 'BACK', 5).atkMult > getFormationRowBonus('CRANE', 'BACK', 1).atkMult);
+});
 
+test('백마 철현인장 is LEGENDARY and 극대천 scales strikes and ally melee/ranged reactions properly', () => {
+  assert.equal(ITEM_TEMPLATES.trp_white_horse?.rarity, 'LEGENDARY');
+  assert.equal(ITEM_TEMPLATES.rel_geukdaecheon?.rarity, 'LEGENDARY');
+  assert.equal(ITEM_TEMPLATES.rel_geukdaecheon?.slot, 'RELIC');
+
+  const normalWearer: BattleUnit = {
+    ...makeBattleUnitFixture('caocao', 'CRANE', 'ALLY', 2, 3),
+    equippedRelicTemplateId: 'rel_geukdaecheon',
+    equippedTemplateIds: ['rel_geukdaecheon'],
+    classVariantLevel: 10,
+  };
+  assert.equal(computeGeukdaecheonDirectStrikes(normalWearer).totalStrikes, 2);
+
+  const insightWearer: BattleUnit = {
+    ...normalWearer,
+    equippedSkillIds: ['tac_insight'],
+  };
+  assert.equal(computeGeukdaecheonDirectStrikes(insightWearer).totalStrikes, 3);
+
+  const zhaoyunLv9: BattleUnit = {
+    ...makeBattleUnitFixture('zhaoyun', 'CRANE', 'ALLY', 2, 3),
+    equippedRelicTemplateId: 'rel_geukdaecheon',
+    equippedTemplateIds: ['rel_geukdaecheon'],
+    classVariantLevel: 9,
+  };
+  assert.equal(computeGeukdaecheonDirectStrikes(zhaoyunLv9).totalStrikes, 2);
+
+  const zhaoyunLv10: BattleUnit = {
+    ...zhaoyunLv9,
+    classVariantLevel: 10,
+  };
+  const zyMaxRes = computeGeukdaecheonDirectStrikes(zhaoyunLv10);
+  assert.equal(zyMaxRes.zhaoyunTroopMaxBonus, true);
+  assert.equal(zyMaxRes.totalStrikes, 5);
+
+  // Ally melee/ranged reaction strikes only trigger when enemy is adjacent to a troop-equipped ally AND wearer is within reaction range
+  const actorMelee = makeBattleUnitFixture('guanyu', 'CRANE', 'ALLY', 3, 2);
+  const actorArcher: BattleUnit = {
+    ...makeBattleUnitFixture('sunshangxiang', 'CRANE', 'ALLY', 0, 0),
+    troopClass: 'archer',
+  };
+  const enemyAdj = makeBattleUnitFixture('lubu', 'CRANE', 'ENEMY', 3, 3);
+  const enemyFar = makeBattleUnitFixture('dongzhuo', 'CRANE', 'ENEMY', 6, 6);
+
+  assert.equal(isEnemyAdjacentToTroopAlly(enemyAdj, [actorMelee, actorArcher, zhaoyunLv10, enemyAdj]), true);
+  assert.equal(isEnemyAdjacentToTroopAlly(enemyFar, [actorMelee, actorArcher, zhaoyunLv10, enemyFar]), false);
+
+  const meleeReact = getGeukdaecheonReactionSpec({
+    wearer: normalWearer,
+    actor: actorMelee,
+    target: enemyAdj,
+    allUnits: [normalWearer, actorMelee, enemyAdj],
+    isRangedAllyAttack: false,
+  });
+  assert.equal(meleeReact.canTrigger, true);
+  assert.equal(meleeReact.triggerChance, 1);
+  assert.equal(meleeReact.strikeCount, 1);
+
+  // Range bug fix: melee wearer >= 2 tiles away (or zhaoyun with white_horse >= 3 tiles away) MUST NOT react across 4+ tiles
+  const farMeleeWearer: BattleUnit = { ...normalWearer, x: 0, y: 0 };
+  assert.equal(getGeukdaecheonMaxReactionRange(farMeleeWearer), 1);
+  assert.equal(
+    getGeukdaecheonReactionSpec({
+      wearer: farMeleeWearer,
+      actor: actorMelee,
+      target: enemyAdj,
+      allUnits: [farMeleeWearer, actorMelee, enemyAdj],
+      isRangedAllyAttack: false,
+    }).canTrigger,
+    false
+  );
+
+  const zhaoyunWhiteHorseFar: BattleUnit = {
+    ...zhaoyunLv10,
+    troopClass: 'white_horse',
+    x: 0,
+    y: 2, // Manhattan dist to (3,3) = 4 tiles
+  };
+  assert.equal(getGeukdaecheonMaxReactionRange(zhaoyunWhiteHorseFar), 2);
+  assert.equal(
+    getGeukdaecheonReactionSpec({
+      wearer: zhaoyunWhiteHorseFar,
+      actor: actorMelee,
+      target: enemyAdj,
+      allUnits: [zhaoyunWhiteHorseFar, actorMelee, enemyAdj],
+      isRangedAllyAttack: false,
+    }).canTrigger,
+    false
+  );
+
+  const rangedBlockedNormal = getGeukdaecheonReactionSpec({
+    wearer: { ...normalWearer, classVariantLevel: 5 },
+    actor: actorArcher,
+    target: enemyAdj,
+    allUnits: [normalWearer, actorMelee, actorArcher, enemyAdj],
+    isRangedAllyAttack: true,
+  });
+  assert.equal(rangedBlockedNormal.canTrigger, false);
+
+  const rangedZhaoyun = getGeukdaecheonReactionSpec({
+    wearer: zhaoyunLv9,
+    actor: actorArcher,
+    target: enemyAdj,
+    allUnits: [zhaoyunLv9, actorMelee, actorArcher, enemyAdj],
+    isRangedAllyAttack: true,
+  });
+  assert.equal(rangedZhaoyun.canTrigger, true);
+  assert.equal(rangedZhaoyun.triggerChance, 0.6);
+
+  const rangedSpecialInsightMax = getGeukdaecheonReactionSpec({
+    wearer: insightWearer,
+    actor: actorArcher,
+    target: enemyAdj,
+    allUnits: [insightWearer, actorMelee, actorArcher, enemyAdj],
+    isRangedAllyAttack: true,
+  });
+  assert.equal(rangedSpecialInsightMax.canTrigger, true);
+  assert.equal(rangedSpecialInsightMax.triggerChance, 0.6);
+  assert.equal(rangedSpecialInsightMax.strikeCount, 2);
+
+  const rangedNoAdjAlly = getGeukdaecheonReactionSpec({
+    wearer: zhaoyunLv10,
+    actor: actorArcher,
+    target: enemyFar,
+    allUnits: [zhaoyunLv10, actorArcher, enemyFar],
+    isRangedAllyAttack: true,
+  });
+  assert.equal(rangedNoAdjAlly.canTrigger, false);
+});
+
+test('new 5 tactical skills (명성, 통찰, 금강, 방어벽, 치유) resolve rules accurately', () => {
+  for (const sid of ['tac_fame', 'tac_insight', 'tac_diamond', 'tac_barrier', 'tac_healing']) {
+    assert.ok(SKILLS[sid], `Expected skill ${sid} in SKILLS`);
+  }
+
+  // 통찰: immune to negative statuses and non-FIRE stratagems, vulnerable to FIRE stratagems
+  const insightUnit: BattleUnit = {
+    ...makeBattleUnitFixture('zhugeliang', 'CRANE', 'ALLY', 2, 2),
+    equippedSkillIds: ['tac_insight'],
+  };
+  assert.equal(isStatusImmune(insightUnit, 'STUN'), true);
+  assert.equal(isStatusImmune(insightUnit, 'MORALE_DOWN'), true);
+  assert.equal(isInsightStratagemImmune(insightUnit, { type: 'STRATAGEM', element: 'WATER' }), true);
+  assert.equal(isInsightStratagemImmune(insightUnit, { type: 'STRATAGEM', element: 'FIRE' }), false);
+  assert.equal(isInsightStratagemImmune(insightUnit, { type: 'PHYSICAL', element: 'METAL' }), false);
+
+  // 금강: boosts DEF and crit-block rate when healthy, nullified when afflicted by negative status
+  const diamondClean: BattleUnit = {
+    ...makeBattleUnitFixture('zhangfei', 'SQUARE', 'ALLY', 2, 2),
+    equippedSkillIds: ['tac_diamond'],
+    skillLevels: { tac_diamond: 3 },
+  };
+  const diamondProfile = getDiamondDefenseProfile(diamondClean);
+  assert.equal(diamondProfile.active, true);
+  assert.ok(diamondProfile.defBonusRatio > 0);
+  assert.ok(diamondProfile.critBlockRate >= 50);
+
+  const diamondDebuffed: BattleUnit = {
+    ...diamondClean,
+    statuses: [{ type: 'MORALE_DOWN', turns: 2 }],
+  };
+  const diamondNullified = getDiamondDefenseProfile(diamondDebuffed);
+  assert.equal(diamondNullified.active, false);
+  assert.equal(diamondNullified.nullifiedByStatus, true);
+  assert.equal(diamondNullified.critBlockRate, 0);
+
+  // 방어벽: boosts ranged defense vs ranged attacks only
+  const archerAttacker: BattleUnit = {
+    ...makeBattleUnitFixture('sunshangxiang', 'CRANE', 'ENEMY', 0, 2),
+    troopClass: 'archer',
+  };
+  const barrierTarget: BattleUnit = {
+    ...makeBattleUnitFixture('zhangfei', 'SQUARE', 'ALLY', 2, 2),
+    equippedSkillIds: ['tac_barrier'],
+    skillLevels: { tac_barrier: 3 },
+  };
+  const isRanged = isRangedIncomingAttack(archerAttacker, barrierTarget);
+  assert.equal(isRanged, true);
+  const barrierRes = getBarrierRangedDefense(barrierTarget, isRanged);
+  assert.equal(barrierRes.active, true);
+  assert.ok(barrierRes.defMult > 1.2);
+  assert.ok(barrierRes.dmgTakenMult < 0.8);
+  assert.equal(getBarrierRangedDefense(barrierTarget, false).active, false);
+
+  // 치유: scales wounded soldier recovery with affection and can restore up to full HP
+  const healerLowAff: BattleUnit = {
+    ...makeBattleUnitFixture('liubei', 'CRANE', 'ALLY', 2, 2),
+    affection: 10,
+    skillLevels: { tac_healing: 3 },
+  };
+  const healerHighAff: BattleUnit = {
+    ...healerLowAff,
+    affection: 100,
+  };
+  const woundedAlly: BattleUnit = {
+    ...makeBattleUnitFixture('guanyu', 'CRANE', 'ALLY', 2, 3),
+    hp: 200,
+  };
+  const healLow = computeHealingSkillAmount({ caster: healerLowAff, target: woundedAlly });
+  const healHigh = computeHealingSkillAmount({ caster: healerHighAff, target: woundedAlly });
+  assert.ok(healHigh > healLow);
+  assert.ok(woundedAlly.hp + healHigh <= woundedAlly.stats.maxHp);
+});
+
+test('Nightmare difficulties 6..10, Hunting Grounds, Citadel buildings/edicts, and promotionTier master gating scale cleanly', () => {
+  const enemyD1 = calculateEnemyDerived('lubu_boss', 'cavalry', 5, true, 1);
+  const enemyD5 = calculateEnemyDerived('lubu_boss', 'cavalry', 14, true, 5);
+  const enemyD6 = calculateEnemyDerived('lubu_boss', 'cavalry', 18, true, 6);
+  const enemyD10 = calculateEnemyDerived('lubu_boss', 'cavalry', 30, true, 10);
+
+  assert.ok(enemyD5.maxHp > enemyD1.maxHp * 2.5);
+  assert.ok(enemyD6.maxHp > enemyD5.maxHp);
+  assert.ok(enemyD10.maxHp > enemyD6.maxHp * 1.5);
+  assert.ok(enemyD10.atk > enemyD5.atk * 1.5);
+  assert.ok(enemyD10.def > enemyD5.def * 1.5);
+
+  const missions = generateSandboxMissions(5, 1);
+  const hunt = missions.find((m) => m.category === 'HUNTING_GROUND')!;
+  const huntNightmare5 = missions.find((m) => m.category === 'HUNTING_GROUND' && m.difficulty === 10)!;
+  assert.ok(huntNightmare5.title.includes('악몽Ⅴ'));
+  const scaled10 = scaleMissionToDifficulty(hunt, 10);
+  assert.equal(scaled10.difficulty, 10);
+  assert.equal(scaled10.enemies.length, 8);
+  assert.ok(scaled10.rewardsPreview.gold > hunt.rewardsPreview.gold * 3);
+  assert.equal(MILITARY_BOOK_GRADE_BY_DIFFICULTY[10], 'LEGEND');
+  assert.ok(getMilitaryBookDropCount(10, 'HUNTING_GROUND', 20) >= 6);
+
+  // Citadel new buildings grant crit, skillDmgPct, lootBonusPct, and dailyBooks
+  const buffs = getCastleGlobalBuffs({
+    ...DEFAULT_BUILDINGS,
+    book_hall: 4,
+    war_shrine: 3,
+  });
+  assert.equal(buffs.dailyBooks, 1);
+  assert.equal(buffs.critBonus, 4);
+  assert.equal(buffs.skillDmgPct, 12);
+  assert.equal(buffs.lootBonusPct, 15);
+
+  // Citadel War Edict (WAR_FURY) boosts hero ATK & crit
+  const zhaoyun = makeHeroFixture('zhaoyun', 2);
+  const plainCalc = calculateHeroCoreAndDerived(zhaoyun, [], DEFAULT_BUILDINGS);
+  const edictCalc = calculateHeroCoreAndDerived(zhaoyun, [], DEFAULT_BUILDINGS, {
+    activeCitadelEdicts: ['WAR_FURY'],
+  });
+  assert.ok(edictCalc.derived.atk > plainCalc.derived.atk);
+  assert.ok(edictCalc.derived.critRate > plainCalc.derived.critRate);
+
+  // Master tier promotion works at level 1 when promotionTier meets C/B/A/S/S★ gate
+  const lv1Hero: HeroInstance = { ...makeHeroFixture('zhaoyun', 3), level: 1 };
+  const tier4 = getNextHeroMasterTier('zhaoyun', 3)!;
+  assert.equal(canPromoteHeroMasterTier(lv1Hero, tier4), true);
+});
+
+test('granular enemy calibration differentiates Tank, Shock, Ranged, Strategist roles and stage doctrines place frontline/backline strategically', () => {
+  const tankCal = getEnemyRoleCalibration('en_caoren', 'hamjin', false, 5);
+  const shockCal = getEnemyRoleCalibration('en_yanliang', 'cheongnyong_gisa', false, 5);
+  const rangedCal = getEnemyRoleCalibration('en_taishici', 'shin_guno', false, 5);
+  const stratCal = getEnemyRoleCalibration('en_guojia', 'cheonsa_bokryong', false, 5);
+
+  assert.equal(tankCal.archetype, 'TANK');
+  assert.equal(shockCal.archetype, 'SHOCK');
+  assert.equal(rangedCal.archetype, 'RANGED');
+  assert.equal(stratCal.archetype, 'STRATEGIST');
+
+  assert.ok(tankCal.hpRoleMult > rangedCal.hpRoleMult);
+  assert.ok(tankCal.defRoleMult > shockCal.defRoleMult);
+  assert.ok(shockCal.offRoleMult > tankCal.offRoleMult);
+  assert.ok(stratCal.spBonus > tankCal.spBonus);
+
+  const tankStats = calculateEnemyDerived('en_caoren', 'hamjin', 15, false, 5);
+  const rangedStats = calculateEnemyDerived('en_taishici', 'shin_guno', 15, false, 5);
+  const ancientBoss = calculateEnemyDerived('en_xiangyu', 'geuksalgeuk', 20, true, 8);
+  const tkBoss = calculateEnemyDerived('en_huaxiong', 'peerless_blade', 20, true, 8);
+  assert.ok(tankStats.def > rangedStats.def);
+  assert.ok(tankStats.maxHp > rangedStats.maxHp);
+  assert.ok(rangedStats.critRate > tankStats.critRate);
+  assert.ok(ancientBoss.maxHp > tkBoss.maxHp);
+
+  // Stage doctrines & strategic frontline/backline placement
+  const missions = generateSandboxMissions(8, 2);
+  for (const m of missions) {
+    assert.ok(m.tacticalDoctrine && m.tacticalDoctrine.length > 0);
+    assert.ok(m.tacticalDoctrineDesc && m.tacticalDoctrineDesc.length > 0);
+    const boss = m.enemies.find((e) => e.isBoss);
+    assert.ok(boss);
+    // Backline-archetype bosses (e.g. strategist/archer) stay in x=7 behind frontline wall
+    const bossIsBackline = boss.troopClass === 'archer' || boss.troopClass === 'white_horse' || boss.troopClass === 'shin_guno' || boss.troopClass === 'strategist' || boss.troopClass === 'crouching_sage' || boss.troopClass === 'cheonsa_bokryong';
+    if (bossIsBackline) {
+      assert.equal(boss.x, 7, `${m.title} backline boss ${boss.name} should deploy at x=7`);
+    } else {
+      assert.ok(boss.x <= 6, `${m.title} frontline boss ${boss.name} should deploy at x<=6`);
+    }
+  }
+
+  const nightmareScaled = scaleMissionToDifficulty(missions[0], 9);
+  assert.ok(nightmareScaled.tacticalDoctrine?.startsWith('악몽 ·'));
+  assert.equal(nightmareScaled.enemies.length, 8);
+  const nBoss = nightmareScaled.enemies.find((e) => e.isBoss)!;
+  assert.ok(nBoss.equippedSkillIds?.includes('tac_diamond'));
+  assert.ok(nBoss.equippedSkillIds?.includes('tac_insight'));
+});
 
 

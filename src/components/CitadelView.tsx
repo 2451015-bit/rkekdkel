@@ -10,9 +10,13 @@ import {
   PackageCheck,
   Clock,
   SunMedium,
+  ScrollText,
+  Flame,
+  Swords,
+  Sparkles,
 } from 'lucide-react';
-import { BACKDROP_CITADEL, CASTLE_BUILDINGS } from '../data/gameData';
-import { BuildingId } from '../types/game';
+import { BACKDROP_CITADEL, CASTLE_BUILDINGS, CITADEL_EDICTS, MILITARY_BOOK_DROPS } from '../data/gameData';
+import { BuildingId, CitadelEdictId, MilitaryBookGrade } from '../types/game';
 import { getBuildingUpgradeCost, getCastleGlobalBuffs } from '../utils/combatMath';
 
 interface CitadelViewProps {
@@ -26,10 +30,16 @@ interface CitadelViewProps {
   heroCount: number;
   accumulatedSupplyDays: number;
   lastSupplyClaimDate: string | null;
+  droppedMilitaryBooks?: Record<MilitaryBookGrade, number>;
+  activeCitadelEdicts?: CitadelEdictId[];
   onUpgradeBuilding: (id: BuildingId) => void;
   onCollectDailySupply: () => void;
   onAdvanceDay: () => void;
-  onExchangeMaterial: (kind: 'CRAFT_STONE' | 'CRAFT_MANUAL' | 'SELL_BUNDLE') => void;
+  onExchangeMaterial: (
+    kind: 'CRAFT_STONE' | 'CRAFT_MANUAL' | 'SELL_BUNDLE' | 'CRAFT_BOOK_LOW' | 'CRAFT_SEALS'
+  ) => void;
+  onSynthesizeMilitaryBook?: (fromGrade: 'LOW' | 'MID' | 'HIGH') => void;
+  onToggleCitadelEdict?: (edictId: CitadelEdictId) => void;
 }
 
 const BUILDING_ICONS: Record<BuildingId, React.ReactNode> = {
@@ -39,7 +49,18 @@ const BUILDING_ICONS: Record<BuildingId, React.ReactNode> = {
   imperial_forge: <Hammer className="w-4 h-4 text-[#E05A47]" />,
   war_academy: <BookOpen className="w-4 h-4 text-[#4F94D4]" />,
   grand_citadel: <Castle className="w-4 h-4 text-[#D4A853]" />,
+  book_hall: <ScrollText className="w-4 h-4 text-[#BA85E8]" />,
+  war_shrine: <Flame className="w-4 h-4 text-[#F59E0B]" />,
 };
+
+function formatJianAnLabel(day: number): string {
+  const safeDay = Math.max(1, day);
+  const year = Math.floor((safeDay - 1) / 48) + 1;
+  const seasonIdx = Math.floor(((safeDay - 1) % 48) / 12);
+  const seasons = ['춘(春)', '하(夏)', '추(秋)', '동(冬)'];
+  const month = (Math.floor((safeDay - 1) / 4) % 12) + 1;
+  return `건안 ${year}년 ${month}월 ${seasons[seasonIdx]}`;
+}
 
 function getTimeUntilMidnightText(): string {
   const now = new Date();
@@ -63,10 +84,14 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   heroCount,
   accumulatedSupplyDays,
   lastSupplyClaimDate,
+  droppedMilitaryBooks = { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 },
+  activeCitadelEdicts = [],
   onUpgradeBuilding,
   onCollectDailySupply,
   onAdvanceDay,
   onExchangeMaterial,
+  onSynthesizeMilitaryBook,
+  onToggleCitadelEdict,
 }) => {
   const [countdown, setCountdown] = useState(getTimeUntilMidnightText);
 
@@ -86,7 +111,13 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   const totalClaimIron = buffs.dailyIron * Math.max(1, accumulatedSupplyDays);
   const totalClaimStone = buffs.dailyStone * Math.max(1, accumulatedSupplyDays);
   const totalClaimGold = buffs.dailyGold * Math.max(1, accumulatedSupplyDays);
+  const totalClaimBooks = buffs.dailyBooks * Math.max(1, accumulatedSupplyDays);
   const totalClaimTickets = Math.max(1, accumulatedSupplyDays);
+
+  const lowCount = droppedMilitaryBooks.LOW ?? 0;
+  const midCount = droppedMilitaryBooks.MID ?? 0;
+  const highCount = droppedMilitaryBooks.HIGH ?? 0;
+  const legendCount = droppedMilitaryBooks.LEGEND ?? 0;
 
   const renderBuildingCard = (def: (typeof CASTLE_BUILDINGS)[BuildingId]) => {
     const lv = buildings[def.id] ?? 0;
@@ -102,13 +133,13 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
     return (
       <div
         key={def.id}
-        className="flex flex-col justify-between rounded-xl bg-[#161920] border border-[#262C37] p-3.5 @2xl:p-5 hover:border-[#3A4354] transition-colors"
+        className="flex flex-col justify-between rounded-xl bg-gradient-to-b from-[#1D1610] to-[#15110C] border border-[#493726] p-3.5 @2xl:p-5 hover:border-[#8C6D44] transition-colors"
       >
         <div>
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#232833]">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#3A2C1E]">
             <div className="flex items-center gap-2.5">
               {BUILDING_ICONS[def.id]}
-              <h3 className="text-base font-bold text-[#F3EFE8]">{def.name}</h3>
+              <h3 className="text-base font-bold text-[#FAF0DC]">{def.name}</h3>
             </div>
             <span className="text-xs font-mono-num font-semibold text-[#D4A853]">
               Lv.{lv} / {def.maxLevel}
@@ -170,21 +201,21 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   return (
     <div className="space-y-4 @3xl:space-y-7">
       {/* Citadel Overview Hero Banner */}
-      <div className="relative rounded-xl border border-[#2C333F] overflow-hidden bg-[#15181F]">
+      <div className="relative rounded-xl border-2 border-[#6B5133] overflow-hidden bg-[#17120D] shadow-xl">
         <div
-          className="absolute inset-0 bg-cover bg-center opacity-45 pointer-events-none"
+          className="absolute inset-0 bg-cover bg-center opacity-50 pointer-events-none"
           style={{ backgroundImage: `url(${BACKDROP_CITADEL})` }}
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#0E1014]/95 via-[#0E1014]/84 to-[#0E1014]/65 pointer-events-none" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#110D09]/95 via-[#140F0B]/84 to-[#120E0A]/65 pointer-events-none" />
 
         <div className="relative z-10 p-4 @2xl:p-6 @4xl:p-7 flex flex-col @xl:flex-row @xl:items-center justify-between gap-4 @2xl:gap-6">
           <div className="space-y-1.5 @2xl:space-y-2 max-w-2xl">
             <div className="text-[11px] @2xl:text-xs text-[#D4A853] font-medium">
-              제 {day}일차 출정 기록 · 휘하 장수 {heroCount}명 적용 중 · 전투 1회 완료마다 하루 보내기 가능
+              {formatJianAnLabel(day)} · 제 {day}일차 군정 기록 · 휘하 장수 {heroCount}명 적용 중
             </div>
-            <h1 className="text-lg @2xl:text-2xl @4xl:text-3xl font-bold text-[#F3EFE8]">본영 성채 및 내정 보급</h1>
-            <p className="text-xs @2xl:text-sm text-[#C6CBD4] leading-relaxed">
-              전투를 한 번 끝낼 때마다 <strong className="text-[#EAE6DF]">「하루 보내기」</strong>로 다음 날로 넘어가 일일 보급, 등용패 +1, 공훈인장 +2, 전 장수 휴식 경험치(+20)를 획득하고 출정 전장을 갱신할 수 있습니다.
+            <h1 className="text-lg @2xl:text-2xl @4xl:text-3xl font-bold text-[#FAF0DC]">본영 성채 및 군령 병참</h1>
+            <p className="text-xs @2xl:text-sm text-[#D1C2AA] leading-relaxed">
+              전투를 한 번 끝낼 때마다 <strong className="text-[#FAF0DC]">「하루 보내기」</strong>로 일일 보급·등용패 +1·공훈인장 +2{buffs.dailyBooks > 0 ? `·초급 병서 +${buffs.dailyBooks}권` : ''}를 수령하고, 성채 내 <strong className="text-[#D4A853]">출정 군령</strong>과 <strong className="text-[#BA85E8]">병서 합성</strong>으로 악몽 전장에 대비할 수 있습니다.
             </p>
           </div>
 
@@ -235,7 +266,8 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
 
             <div className="text-[11px] font-mono-num text-[#C6CBD4] text-left @xl:text-right space-y-0.5">
               <div>
-                1일 보급 기준: 목재 +{totalClaimWood} · 철광 +{totalClaimIron} · 석재 +{totalClaimStone} · 은화 +{totalClaimGold} · 등용패 +{totalClaimTickets}
+                보급 기준: 목재 +{totalClaimWood} · 철광 +{totalClaimIron} · 석재 +{totalClaimStone} · 은화 +{totalClaimGold} · 등용패 +{totalClaimTickets}
+                {totalClaimBooks > 0 ? ` · 초급병서 +${totalClaimBooks}` : ''}
               </div>
               {lastSupplyClaimDate && (
                 <div className="text-[#8E96A4]">최근 달력 수령일: {lastSupplyClaimDate}</div>
@@ -245,7 +277,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
         </div>
 
         {/* Global Hero Buff Summary Strip */}
-        <div className="relative z-10 border-t border-[#2A303B]/90 bg-[#111419]/85 px-4 @2xl:px-6 py-2.5 @2xl:py-3.5 grid grid-cols-3 @lg:grid-cols-5 gap-3 @2xl:gap-4 text-xs font-mono-num">
+        <div className="relative z-10 border-t border-[#2A303B]/90 bg-[#111419]/85 px-4 @2xl:px-6 py-2.5 @2xl:py-3.5 grid grid-cols-2 @lg:grid-cols-6 gap-3 @2xl:gap-4 text-xs font-mono-num">
           <div>
             <span className="text-[#8E96A4]">전군 무력 · 물리공격</span>
             <div className="text-sm font-bold text-[#F3EFE8] mt-0.5">
@@ -265,17 +297,92 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             </div>
           </div>
           <div>
-            <span className="text-[#8E96A4]">전군 최대병력 · 방어</span>
+            <span className="text-[#8E96A4]">전군 병력 · 방어</span>
             <div className="text-sm font-bold text-[#F3EFE8] mt-0.5">
               +{buffs.hpFlat} / +{buffs.defPct}%
             </div>
           </div>
           <div>
-            <span className="text-[#8E96A4]">전군 최대 기력(SP)</span>
-            <div className="text-sm font-bold text-[#D4A853] mt-0.5">+{buffs.spFlat}</div>
+            <span className="text-[#8E96A4]">치명 · 스킬위력</span>
+            <div className="text-sm font-bold text-[#BA85E8] mt-0.5">
+              +{buffs.critBonus}% / +{buffs.skillDmgPct}%
+            </div>
+          </div>
+          <div>
+            <span className="text-[#8E96A4]">최대 기력 · 전리품</span>
+            <div className="text-sm font-bold text-[#D4A853] mt-0.5">
+              +{buffs.spFlat} / +{buffs.lootBonusPct}%
+            </div>
           </div>
         </div>
       </div>
+
+      {/* Section 0: Citadel War Edicts (성채 출정 군령 — Max 2 active for next sortie) */}
+      {onToggleCitadelEdict && (
+        <section className="rounded-xl bg-[#19140E] border-2 border-[#5D472B] p-3.5 @2xl:p-5 space-y-3">
+          <div className="flex flex-col @lg:flex-row @lg:items-center justify-between gap-2 pb-2.5 border-b border-[#3D2E1E]">
+            <div>
+              <h2 className="text-base @2xl:text-lg font-bold text-[#F5D689] flex items-center gap-2">
+                <Swords className="w-4 h-4 text-[#D4A853]" />
+                성채 출정 군령 (최대 2종 발동 · 다음 전투 1회 적용)
+              </h2>
+              <p className="text-xs text-[#9EA4B0] mt-0.5">
+                폐업 및 악몽 Ⅰ~Ⅴ 정벌 전 본영에서 군령을 선포하면 참전 아군 전체에 강력한 전술 버프나 전리품 보너스가 부여됩니다.
+              </p>
+            </div>
+            <span className="text-xs font-mono-num font-bold text-[#D4A853] shrink-0">
+              발동 중: {activeCitadelEdicts.length} / 2
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-4 gap-3">
+            {CITADEL_EDICTS.map((edict) => {
+              const isActive = activeCitadelEdicts.includes(edict.id);
+              const atCap = !isActive && activeCitadelEdicts.length >= 2;
+              const canAfford = isActive || (!atCap && gold >= edict.goldCost);
+              return (
+                <div
+                  key={edict.id}
+                  className={`flex flex-col justify-between gap-3 p-3.5 rounded-lg border transition-colors ${
+                    isActive
+                      ? 'bg-[#261D12] border-[#D4A853]'
+                      : 'bg-[#11141A] border-[#262C37]'
+                  }`}
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-[#F3EFE8]">{edict.name}</span>
+                      <span
+                        className={`text-[10.5px] font-mono-num font-bold ${
+                          isActive ? 'text-[#5ED098]' : 'text-[#D4A853]'
+                        }`}
+                      >
+                        {isActive ? '발동 중' : `은화 ${edict.goldCost}`}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#9EA4B0] leading-relaxed">{edict.summary}</p>
+                    <div className="text-[11px] font-semibold text-[#F2C15A] pt-0.5">{edict.effectLabel}</div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!canAfford}
+                    onClick={() => onToggleCitadelEdict(edict.id)}
+                    className={`w-full py-2 px-3 rounded-lg text-xs font-bold transition-colors ${
+                      isActive
+                        ? 'bg-[#362818] hover:bg-[#493620] text-[#F5D689] border border-[#D4A853]/70 cursor-pointer'
+                        : canAfford
+                        ? 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
+                        : 'bg-[#1D2129] text-[#5B6372] cursor-not-allowed'
+                    }`}
+                  >
+                    {isActive ? '군령 해제' : atCap ? '군령 슬롯 가득참 (2/2)' : `군령 선포 (${edict.goldCost}은)`}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Section 1: Supply Resource Buildings */}
       <section className="space-y-3.5">
@@ -296,9 +403,9 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
       <section className="space-y-3">
         <div className="flex items-baseline justify-between border-b border-[#232833] pb-2">
           <div>
-            <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">전군 영웅 강화 시설</h2>
+            <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">전군 영웅 · 수성 강화 시설</h2>
             <p className="text-xs text-[#8E96A4] mt-0.5">
-              건설 및 증축 즉시 현재 휘하의 모든 영웅과 앞으로 등용할 영웅의 능력치가 영구 상승합니다.
+              건설 및 증축 즉시 현재 휘하의 모든 영웅과 앞으로 등용할 영웅의 능력치·치명타·전리품 보상이 영구 상승합니다.
             </p>
           </div>
         </div>
@@ -307,19 +414,36 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
         </div>
       </section>
 
-      {/* Section 3: Material Processing & Supply Exchange */}
-      <section className="rounded-xl bg-[#161920] border border-[#262C37] p-3.5 @2xl:p-5">
-        <div className="flex flex-col @lg:flex-row @lg:items-center justify-between gap-2 pb-3 @2xl:pb-4 border-b border-[#232833] mb-3 @2xl:mb-4">
+      {/* Section 3: Material Processing, Book Synthesis & Supply Exchange */}
+      <section className="rounded-xl bg-[#19140E] border border-[#493726] p-3.5 @2xl:p-5 space-y-4">
+        <div className="flex flex-col @lg:flex-row @lg:items-center justify-between gap-2 pb-3 border-b border-[#3A2C1E]">
           <div>
-            <h3 className="text-sm @2xl:text-base font-bold text-[#F3EFE8]">군수 물자 가공 및 교역소</h3>
+            <h3 className="text-sm @2xl:text-base font-bold text-[#FAF0DC] flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[#BA85E8]" />
+              군수 물자 가공 · 병서 편찬 및 승급 합성소
+            </h3>
             <p className="text-xs text-[#8E96A4] mt-0.5">
-              남는 목재·철광·석재를 제련석이나 병종 교본, 군자금으로 전환할 수 있습니다.
+              목재·철광·석재로 제련석·병종 교본·공훈인장·초급 병서를 제작하고, 하위 병서 3권을 상위 병서 1권으로 합성할 수 있습니다.
             </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono-num shrink-0">
+            <span className="px-2 py-0.5 rounded bg-[#11141A] border border-[#2C3340] text-[#9EE0BC]">
+              초급 {lowCount}
+            </span>
+            <span className="px-2 py-0.5 rounded bg-[#11141A] border border-[#2C3340] text-[#7CC4FA]">
+              중급 {midCount}
+            </span>
+            <span className="px-2 py-0.5 rounded bg-[#11141A] border border-[#2C3340] text-[#BA85E8]">
+              상급 {highCount}
+            </span>
+            <span className="px-2 py-0.5 rounded bg-[#11141A] border border-[#5B4524] text-[#F5B041]">
+              전설 {legendCount}
+            </span>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 @3xl:grid-cols-3 gap-3 @2xl:gap-4">
-          <div className="flex items-center justify-between gap-4 p-4 rounded-lg bg-[#11141A] border border-[#232833]">
+        <div className="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-4 gap-3">
+          <div className="flex items-center justify-between gap-3 p-3.5 rounded-lg bg-[#11141A] border border-[#232833]">
             <div>
               <div className="text-sm font-semibold text-[#F3EFE8]">제련석 주조 (+2개)</div>
               <div className="text-xs font-mono-num text-[#8E96A4] mt-0.5">철광 25 · 석재 20</div>
@@ -327,7 +451,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             <button
               disabled={iron < 25 || stone < 20}
               onClick={() => onExchangeMaterial('CRAFT_STONE')}
-              className={`px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap ${
+              className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap ${
                 iron >= 25 && stone >= 20
                   ? 'bg-[#2A3240] hover:bg-[#384254] text-[#F3EFE8] cursor-pointer'
                   : 'bg-[#1D2129] text-[#5B6372] cursor-not-allowed'
@@ -337,7 +461,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             </button>
           </div>
 
-          <div className="flex items-center justify-between gap-4 p-4 rounded-lg bg-[#11141A] border border-[#232833]">
+          <div className="flex items-center justify-between gap-3 p-3.5 rounded-lg bg-[#11141A] border border-[#232833]">
             <div>
               <div className="text-sm font-semibold text-[#F3EFE8]">병종 교본 편찬 (+1권)</div>
               <div className="text-xs font-mono-num text-[#8E96A4] mt-0.5">목재 35 · 은화 80</div>
@@ -345,7 +469,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             <button
               disabled={wood < 35 || gold < 80}
               onClick={() => onExchangeMaterial('CRAFT_MANUAL')}
-              className={`px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap ${
+              className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap ${
                 wood >= 35 && gold >= 80
                   ? 'bg-[#2A3240] hover:bg-[#384254] text-[#F3EFE8] cursor-pointer'
                   : 'bg-[#1D2129] text-[#5B6372] cursor-not-allowed'
@@ -355,7 +479,116 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             </button>
           </div>
 
-          <div className="flex items-center justify-between gap-4 p-4 rounded-lg bg-[#11141A] border border-[#232833]">
+          <div className="flex items-center justify-between gap-3 p-3.5 rounded-lg bg-[#11141A] border border-[#232833]">
+            <div>
+              <div className="text-sm font-semibold text-[#F5B041]">공훈 인장 주조 (+2개)</div>
+              <div className="text-xs font-mono-num text-[#8E96A4] mt-0.5">철광 30 · 석재 30 · 은화 140</div>
+            </div>
+            <button
+              disabled={iron < 30 || stone < 30 || gold < 140}
+              onClick={() => onExchangeMaterial('CRAFT_SEALS')}
+              className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap ${
+                iron >= 30 && stone >= 30 && gold >= 140
+                  ? 'bg-[#2E2516] hover:bg-[#3F321E] text-[#F5D689] border border-[#7A5E35] cursor-pointer'
+                  : 'bg-[#1D2129] text-[#5B6372] cursor-not-allowed'
+              }`}
+            >
+              주조하기
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 p-3.5 rounded-lg bg-[#11141A] border border-[#232833]">
+            <div>
+              <div className="text-sm font-semibold text-[#9EE0BC]">초급 병서 편찬 (+1권)</div>
+              <div className="text-xs font-mono-num text-[#8E96A4] mt-0.5">목재 40 · 은화 120</div>
+            </div>
+            <button
+              disabled={wood < 40 || gold < 120}
+              onClick={() => onExchangeMaterial('CRAFT_BOOK_LOW')}
+              className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap ${
+                wood >= 40 && gold >= 120
+                  ? 'bg-[#1A2F26] hover:bg-[#234135] text-[#9EE0BC] border border-[#3B6E58] cursor-pointer'
+                  : 'bg-[#1D2129] text-[#5B6372] cursor-not-allowed'
+              }`}
+            >
+              편찬하기
+            </button>
+          </div>
+        </div>
+
+        {/* Military Book Tier Synthesis + Bundle Sale */}
+        <div className="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-4 gap-3 pt-1">
+          {onSynthesizeMilitaryBook && (
+            <>
+              <div className="flex items-center justify-between gap-3 p-3.5 rounded-lg bg-[#11141A] border border-[#232833]">
+                <div>
+                  <div className="text-sm font-semibold" style={{ color: MILITARY_BOOK_DROPS.MID.color }}>
+                    중급 병서 합성 (+1권)
+                  </div>
+                  <div className="text-xs font-mono-num text-[#8E96A4] mt-0.5">
+                    초급 병서 3권 · 은화 120
+                  </div>
+                </div>
+                <button
+                  disabled={lowCount < 3 || gold < 120}
+                  onClick={() => onSynthesizeMilitaryBook('LOW')}
+                  className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap ${
+                    lowCount >= 3 && gold >= 120
+                      ? 'bg-[#1B2D42] hover:bg-[#243C58] text-[#7CC4FA] border border-[#3B6491] cursor-pointer'
+                      : 'bg-[#1D2129] text-[#5B6372] cursor-not-allowed'
+                  }`}
+                >
+                  합성
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 p-3.5 rounded-lg bg-[#11141A] border border-[#232833]">
+                <div>
+                  <div className="text-sm font-semibold" style={{ color: MILITARY_BOOK_DROPS.HIGH.color }}>
+                    상급 병서 합성 (+1권)
+                  </div>
+                  <div className="text-xs font-mono-num text-[#8E96A4] mt-0.5">
+                    중급 병서 3권 · 은화 240
+                  </div>
+                </div>
+                <button
+                  disabled={midCount < 3 || gold < 240}
+                  onClick={() => onSynthesizeMilitaryBook('MID')}
+                  className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap ${
+                    midCount >= 3 && gold >= 240
+                      ? 'bg-[#2C1F3D] hover:bg-[#3A2952] text-[#D7B3FA] border border-[#6E499E] cursor-pointer'
+                      : 'bg-[#1D2129] text-[#5B6372] cursor-not-allowed'
+                  }`}
+                >
+                  합성
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 p-3.5 rounded-lg bg-[#11141A] border border-[#232833]">
+                <div>
+                  <div className="text-sm font-semibold" style={{ color: MILITARY_BOOK_DROPS.LEGEND.color }}>
+                    전설 병서 합성 (+1권)
+                  </div>
+                  <div className="text-xs font-mono-num text-[#8E96A4] mt-0.5">
+                    상급 병서 3권 · 은화 480
+                  </div>
+                </div>
+                <button
+                  disabled={highCount < 3 || gold < 480}
+                  onClick={() => onSynthesizeMilitaryBook('HIGH')}
+                  className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap ${
+                    highCount >= 3 && gold >= 480
+                      ? 'bg-[#362611] hover:bg-[#493418] text-[#FFD97D] border border-[#9E7533] cursor-pointer'
+                      : 'bg-[#1D2129] text-[#5B6372] cursor-not-allowed'
+                  }`}
+                >
+                  합성
+                </button>
+              </div>
+            </>
+          )}
+
+          <div className="flex items-center justify-between gap-3 p-3.5 rounded-lg bg-[#11141A] border border-[#232833]">
             <div>
               <div className="text-sm font-semibold text-[#F3EFE8]">잉여 자재 매각 (은화 +180)</div>
               <div className="text-xs font-mono-num text-[#8E96A4] mt-0.5">목재 20 · 철광 15 · 석재 15</div>
@@ -363,7 +596,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             <button
               disabled={wood < 20 || iron < 15 || stone < 15}
               onClick={() => onExchangeMaterial('SELL_BUNDLE')}
-              className={`px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap ${
+              className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap ${
                 wood >= 20 && iron >= 15 && stone >= 15
                   ? 'bg-[#2A3240] hover:bg-[#384254] text-[#D4A853] cursor-pointer'
                   : 'bg-[#1D2129] text-[#5B6372] cursor-not-allowed'
@@ -377,3 +610,4 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
     </div>
   );
 };
+

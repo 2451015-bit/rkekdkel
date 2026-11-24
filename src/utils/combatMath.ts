@@ -9,18 +9,20 @@ import {
   HISTORICAL_BONDS,
   ITEM_TEMPLATES,
   MASTER_FEATURES,
-  MILITARY_BOOKS,
   SKILLS,
   SPECIAL_TROOPS,
   TERRAIN_INFO,
   TROOP_CLASSES,
   WEATHER_INFO,
+  FORMATION_GRADE_DEFS,
+  isMasterEligibleHero,
   makePairKey,
 } from '../data/gameData';
 import {
   BattleUnit,
   BondState,
   BuildingId,
+  CitadelEdictId,
   CollectionDef,
   CoreStats,
   DerivedStats,
@@ -32,9 +34,12 @@ import {
   InventoryItem,
   MasterFeatureDef,
   MilitaryBookGrade,
+  MissionCategory,
+  MissionDifficulty,
   SkillDef,
   SkillGachaPullResult,
   SkillGrade,
+  StatusEffectType,
   TerrainType,
   TroopClassId,
   TroopFamily,
@@ -45,17 +50,43 @@ export const MAX_VARIANT_LEVEL = 10;
 export const MAX_ELEMENT_LEVEL = 5;
 export const MAX_FORMATION_LEVEL = 5;
 export const MAX_SKILL_LEVEL = 5;
+export const MAX_EQUIPPED_SKILLS = 6;
 export const MAX_SPECIAL_TROOP_LEVEL = 5;
-export const MAX_BOOK_LEVEL = 5;
 export const AFFECTION_MAX = 100;
 export const BOOK_EXP_PER_GAIN = 10000;
-export const MILITARY_BOOK_GRADE_BY_DIFFICULTY: Record<1 | 2 | 3 | 4 | 5, MilitaryBookGrade> = {
+export const MILITARY_BOOK_GRADE_BY_DIFFICULTY: Record<MissionDifficulty, MilitaryBookGrade> = {
   1: 'LOW',
   2: 'MID',
   3: 'HIGH',
   4: 'LEGEND',
   5: 'LEGEND',
+  6: 'LEGEND',
+  7: 'LEGEND',
+  8: 'LEGEND',
+  9: 'LEGEND',
+  10: 'LEGEND',
 };
+
+export function getMilitaryBookDropCount(
+  difficulty: number,
+  category?: MissionCategory,
+  lootBonusPct = 0
+): number {
+  let base =
+    difficulty >= 9
+      ? 5
+      : difficulty >= 7
+      ? 4
+      : difficulty >= 5
+      ? 3
+      : difficulty >= 3
+      ? 2
+      : 1;
+  if (category === 'HUNTING_GROUND') base += 1;
+  if (lootBonusPct >= 30) base += 1;
+  return base;
+}
+
 export const BASE_CRIT_CAP = 40;
 export const STARTING_PROMOTION_TIER: HeroPromotionTier = 0; // 무조건 C등급부터 시작
 export const ZHAOYUN_MASTER_MAX_GRADE = 5;
@@ -311,7 +342,9 @@ export function getHeroMasterGrade(hero?: {
   legendAwakened?: boolean;
 } | null): number {
   if (!hero) return 0;
-  const isZy = hero.id === 'zhaoyun' || hero.heroId === 'zhaoyun';
+  const heroId = hero.id ?? hero.heroId ?? '';
+  if (!isMasterEligibleHero(heroId)) return 0;
+  const isZy = heroId === 'zhaoyun';
   if (typeof hero.masterGrade === 'number') {
     return Math.max(0, Math.min(MASTER_MAX_GRADE, Math.floor(hero.masterGrade)));
   }
@@ -323,22 +356,41 @@ export function getHeroMasterGrade(hero?: {
 }
 
 export function getHeroMasterTierDef(heroId: string, grade = 0): ZhaoyunMasterTierDef {
+  if (!isMasterEligibleHero(heroId)) return UNIVERSAL_MASTER_TIERS[0];
   const idx = Math.max(0, Math.min(MASTER_MAX_GRADE, Math.floor(grade)));
   return heroId === 'zhaoyun' ? ZHAOYUN_MASTER_TIERS[idx] : UNIVERSAL_MASTER_TIERS[idx];
 }
 
 export function getNextHeroMasterTier(heroId: string, currentGrade = 0): ZhaoyunMasterTierDef | null {
+  if (!isMasterEligibleHero(heroId)) return null;
   const next = Math.floor(currentGrade) + 1;
   if (next > MASTER_MAX_GRADE) return null;
   return heroId === 'zhaoyun' ? ZHAOYUN_MASTER_TIERS[next] : UNIVERSAL_MASTER_TIERS[next];
 }
 
+export function getMasterTierRequiredPromotionTier(grade: number): HeroPromotionTier {
+  return Math.max(0, Math.min(4, Math.floor(grade) - 1)) as HeroPromotionTier;
+}
+
+export function canPromoteHeroMasterTier(
+  hero: Pick<HeroInstance, 'level' | 'promotionTier'>,
+  nextTier: ZhaoyunMasterTierDef
+): boolean {
+  const reqPromo = getMasterTierRequiredPromotionTier(nextTier.grade);
+  return (hero.promotionTier ?? 0) >= reqPromo || hero.level >= nextTier.requiredLevel;
+}
+
 /**
- * 명장 기능 개방 가능 최대치:
+ * 명장 기능 개방 가능 최대치 (조운·여포·공손찬 전용):
  * - 기본/성장 구간에서는 최대 10개로 한정 (2 + 승급등급 + 명장등급, 상한 10)
  * - 최고 승급 등급(S★★ = 5) AND 명장 풀만랩(명장 V = 5) 동시 달성 시 최종 20개 기능 전부 오픈 가능!
  */
-export function getHeroMasterFeatureCap(promotionTier: HeroPromotionTier, masterGrade: number): number {
+export function getHeroMasterFeatureCap(
+  promotionTier: HeroPromotionTier,
+  masterGrade: number,
+  heroId?: string
+): number {
+  if (heroId && !isMasterEligibleHero(heroId)) return 0;
   const safeTier = Math.max(0, Math.min(5, Math.floor(promotionTier || 0)));
   const safeMaster = Math.max(0, Math.min(MASTER_MAX_GRADE, Math.floor(masterGrade || 0)));
   if (safeTier >= 5 && safeMaster >= MASTER_MAX_GRADE) {
@@ -398,16 +450,23 @@ export function getHeroMasterFeatureTotals(unlockedIds: string[] = []): Aggregat
 }
 
 export function canUnlockMasterFeature(
-  hero: Pick<HeroInstance, 'promotionTier' | 'masterGrade' | 'zhaoyunMasterGrade' | 'legendAwakened' | 'unlockedMasterFeatureIds'>,
+  hero: Pick<HeroInstance, 'promotionTier' | 'masterGrade' | 'zhaoyunMasterGrade' | 'legendAwakened' | 'unlockedMasterFeatureIds'> & {
+    id?: string;
+    heroId?: string;
+  },
   feature: MasterFeatureDef
 ): { ok: boolean; reason?: string } {
+  const heroId = hero.id ?? hero.heroId;
+  if (heroId && !isMasterEligibleHero(heroId)) {
+    return { ok: false, reason: '조운·여포·공손찬 전용 명장 체계' };
+  }
   const unlocked = hero.unlockedMasterFeatureIds ?? [];
   if (unlocked.includes(feature.id)) {
     return { ok: false, reason: '이미 개방됨' };
   }
   const tier = (hero.promotionTier ?? 0) as HeroPromotionTier;
   const masterGrade = getHeroMasterGrade(hero);
-  const cap = getHeroMasterFeatureCap(tier, masterGrade);
+  const cap = getHeroMasterFeatureCap(tier, masterGrade, heroId);
   if (tier < feature.requiredPromotionTier) {
     return { ok: false, reason: `${getPromotionLabel(feature.requiredPromotionTier)} 필요` };
   }
@@ -474,7 +533,7 @@ export function rollSkillGachaPulls(params: {
       const initLv = picked.isPassive ? 3 : 1;
       nextLearned.push(picked.id);
       nextLevels[picked.id] = initLv;
-      if (nextEquipped.length < 2 && !picked.isAwakenedUltimate) {
+      if (nextEquipped.length < MAX_EQUIPPED_SKILLS && !picked.isAwakenedUltimate) {
         nextEquipped.push(picked.id);
       }
       results.push({
@@ -642,6 +701,7 @@ export function getSkillPowerMultiplier(level: number): number {
 }
 
 export function getSkillEffectiveSpCost(skill: SkillDef, level: number): number {
+  if (skill.isPassive || skill.spCost <= 0) return 0;
   const reduction = level >= 5 ? 6 : level >= 4 ? 3 : 0;
   return Math.max(10, skill.spCost - reduction);
 }
@@ -893,22 +953,6 @@ export function getSpecialTroopCost(
   };
 }
 
-export function getMilitaryBookCost(
-  bookId: string,
-  currentLevel: number
-): { gold: number; stones: number } | null {
-  const def = MILITARY_BOOKS[bookId];
-  if (!def) return null;
-  if (currentLevel <= 0) {
-    return { gold: def.unlockGold, stones: def.unlockStones };
-  }
-  if (currentLevel >= def.maxLevel) return null;
-  return {
-    gold: 180 + currentLevel * 130,
-    stones: Math.max(1, currentLevel),
-  };
-}
-
 export function getHeroSpecialTroopTotals(
   specialTroopId?: string,
   level = 1
@@ -938,43 +982,9 @@ export function getHeroSpecialTroopTotals(
   };
 }
 
-export function getHeroMilitaryBookTotals(
-  equippedBookIds: string[] = [],
-  bookLevels: Record<string, number> = {}
-): {
-  atkPct: number;
-  magPct: number;
-  defPct: number;
-  hpPct: number;
-  critBonus: number;
-  evadeBonus: number;
-  spPerTurn: number;
-  statusDamagePct: number;
-} {
-  const res = {
-    atkPct: 0,
-    magPct: 0,
-    defPct: 0,
-    hpPct: 0,
-    critBonus: 0,
-    evadeBonus: 0,
-    spPerTurn: 0,
-    statusDamagePct: 0,
-  };
-  for (const bid of equippedBookIds.slice(0, 2)) {
-    const def = MILITARY_BOOKS[bid];
-    if (!def) continue;
-    const lv = Math.max(1, Math.min(def.maxLevel, bookLevels[bid] ?? 1));
-    res.atkPct += (def.bonusesPerLevel.atkPct ?? 0) * lv;
-    res.magPct += (def.bonusesPerLevel.magPct ?? 0) * lv;
-    res.defPct += (def.bonusesPerLevel.defPct ?? 0) * lv;
-    res.hpPct += (def.bonusesPerLevel.hpPct ?? 0) * lv;
-    res.critBonus += (def.bonusesPerLevel.critBonus ?? 0) * lv;
-    res.evadeBonus += (def.bonusesPerLevel.evadeBonus ?? 0) * lv;
-    res.spPerTurn += (def.bonusesPerLevel.spPerTurn ?? 0) * lv;
-    res.statusDamagePct += (def.bonusesPerLevel.statusDamagePct ?? 0) * lv;
-  }
-  return res;
+export function getFormationGradeDef(level = 1) {
+  const idx = Math.max(0, Math.min(FORMATION_GRADE_DEFS.length - 1, Math.round(level || 1) - 1));
+  return FORMATION_GRADE_DEFS[idx];
 }
 
 export function getFormationMatchup(
@@ -1141,6 +1151,24 @@ export function getSkillScalingTable(
   return [1, 2, 3, 4, 5].map((lv) => {
     const grade = getSkillGrade(lv);
     const spCost = getSkillEffectiveSpCost(skill, lv);
+    if (skill.isPassive) {
+      let summary = '패시브 상시 발동';
+      if (skill.id === 'tac_diamond') {
+        summary = `방어 +${16 + lv * 4}% · 치명 방어 ${Math.min(80, 30 + lv * 10)}% (상태이상 시 무효)`;
+      } else if (skill.id === 'tac_barrier') {
+        summary = `원거리 방어 +35% · 원거리 피해 -${Math.min(36, 21 + lv * 3)}%`;
+      } else if (skill.id === 'tac_insight') {
+        summary = '화 속성 제외 지력 스킬 면역 · 모든 상태이상 면역';
+      } else if (skill.id === 'tac_assist') {
+        summary = '턴당 1회 아군 공격 시 화살 지원 사격';
+      }
+      return {
+        level: lv,
+        grade,
+        multiplierText: '패시브 · SP 0',
+        summary,
+      };
+    }
     if (skill.type === 'SUPPORT') {
       const bonusSp =
         skill.id === 'sig_hegemon_command'
@@ -1155,6 +1183,14 @@ export function getSkillScalingTable(
         grade,
         multiplierText: `지속 ${skill.statusDuration ?? 2}턴 · SP ${spCost}`,
         summary: bonusSp > 0 ? `전술 버프 + 아군 기력 +${bonusSp}` : '기본 전술 버프 적용',
+      };
+    }
+    if (skill.id === 'tac_healing') {
+      return {
+        level: lv,
+        grade,
+        multiplierText: `손실병력 ${35 + (lv - 1) * 5}%+친화% · SP ${spCost}`,
+        summary: '친화 비례 부상병 회복 + 매 턴 자동 재생 (풀체력 유지)',
       };
     }
     const mult = skill.powerRatio * getSkillPowerMultiplier(lv);
@@ -1201,7 +1237,7 @@ export function getFormationRowBonus(
   };
 
   const docLv = Math.max(1, Math.min(MAX_FORMATION_LEVEL, doctrineLevel || 1));
-  const docScale = 1 + (docLv - 1) * 0.035;
+  const docScale = 1 + (docLv - 1) * 0.05;
 
   const form = formationId ? FORMATIONS[formationId] : undefined;
   if (form) {
@@ -1621,14 +1657,17 @@ export function getBuildingUpgradeCost(id: BuildingId, currentLevel: number) {
   };
 }
 
-export function getCastleGlobalBuffs(buildings?: Record<BuildingId, number>): GlobalCastleBuffs {
-  const b = buildings ?? {
+export function getCastleGlobalBuffs(buildings?: Partial<Record<BuildingId, number>>): GlobalCastleBuffs {
+  const b = {
     lumber_mill: 1,
     iron_mine: 1,
     stone_quarry: 1,
     imperial_forge: 0,
     war_academy: 0,
     grand_citadel: 0,
+    book_hall: 0,
+    war_shrine: 0,
+    ...(buildings ?? {}),
   };
 
   return {
@@ -1636,15 +1675,19 @@ export function getCastleGlobalBuffs(buildings?: Record<BuildingId, number>): Gl
     int: b.war_academy ?? 0,
     ldr: b.grand_citadel ?? 0,
     agi: b.grand_citadel ?? 0,
-    hpFlat: (b.grand_citadel ?? 0) * 28,
+    hpFlat: (b.grand_citadel ?? 0) * 28 + (b.war_shrine ?? 0) * 18,
     spFlat: (b.war_academy ?? 0) * 4,
     atkPct: (b.imperial_forge ?? 0) * 4,
     magPct: (b.war_academy ?? 0) * 4,
     defPct: (b.grand_citadel ?? 0) * 3,
+    critBonus: b.book_hall ?? 0,
+    skillDmgPct: (b.book_hall ?? 0) * 3,
+    lootBonusPct: (b.war_shrine ?? 0) * 5,
     dailyWood: 12 + (b.lumber_mill ?? 0) * 14,
     dailyIron: 10 + (b.iron_mine ?? 0) * 12,
     dailyStone: 10 + (b.stone_quarry ?? 0) * 12,
-    dailyGold: 60 + ((b.lumber_mill ?? 0) + (b.iron_mine ?? 0) + (b.stone_quarry ?? 0)) * 20,
+    dailyGold: 60 + ((b.lumber_mill ?? 0) + (b.iron_mine ?? 0) + (b.stone_quarry ?? 0)) * 20 + (b.war_shrine ?? 0) * 35,
+    dailyBooks: Math.floor((b.book_hall ?? 0) / 3),
   };
 }
 
@@ -1768,8 +1811,8 @@ export function resolveHeroCritProfile(params: {
     critRuleName = '극살의 예기 (상한 65%)';
   }
 
-  // 5. 전 장수 공용 명장등급 & 명장 20기능 치명타 상한 확장
-  const resolvedMasterGrade = masterGrade ?? zhaoyunMasterGrade ?? 0;
+  // 5. 조운·여포·공손찬 전용 명장등급 & 명장 20기능 치명타 상한 확장
+  const resolvedMasterGrade = isMasterEligibleHero(heroId) ? masterGrade ?? zhaoyunMasterGrade ?? 0 : 0;
   if (resolvedMasterGrade > 0) {
     const mTier = getHeroMasterTierDef(heroId, resolvedMasterGrade);
     if (mTier.critCapBonus > 0) {
@@ -1777,7 +1820,7 @@ export function resolveHeroCritProfile(params: {
       critRuleName = `${mTier.title} (상한 ${critCap}%)`;
     }
   }
-  if (featureCritCapBonus > 0) {
+  if (isMasterEligibleHero(heroId) && featureCritCapBonus > 0) {
     critCap += featureCritCapBonus;
     critRuleName = `명장 극의 확장 (상한 ${critCap}%)`;
   }
@@ -1793,7 +1836,7 @@ export function resolveHeroCritProfile(params: {
 export function calculateHeroCoreAndDerived(
   hero: HeroInstance,
   inventory: InventoryItem[],
-  buildings?: Record<BuildingId, number>,
+  buildings?: Partial<Record<BuildingId, number>>,
   options?: {
     formationId?: FormationId;
     formationLevel?: number;
@@ -1807,6 +1850,7 @@ export function calculateHeroCoreAndDerived(
     roster?: Record<string, HeroInstance>;
     bonds?: Record<string, BondState>;
     deployedIds?: string[];
+    activeCitadelEdicts?: CitadelEdictId[];
   }
 ): {
   core: CoreStats;
@@ -1819,6 +1863,13 @@ export function calculateHeroCoreAndDerived(
   const cls = TROOP_CLASSES[activeTroopClass];
   const castleBuffs = getCastleGlobalBuffs(buildings);
   const rivalSynergy = getHeroRivalSynergies(hero.id, options?.roster, options?.bonds, options?.deployedIds);
+  const edicts = new Set(options?.activeCitadelEdicts ?? []);
+  const edictAtkPct = edicts.has('WAR_FURY') ? 15 : 0;
+  const edictMagPct = edicts.has('WAR_FURY') ? 15 : 0;
+  const edictCritBonus = edicts.has('WAR_FURY') ? 6 : 0;
+  const edictDefPct = edicts.has('IRON_GUARD') ? 18 : 0;
+  const edictHpPct = edicts.has('IRON_GUARD') ? 12 : 0;
+  const edictMove = edicts.has('SWIFT_MARCH') ? 1 : 0;
 
   const promotionTier = hero.promotionTier ?? 0;
   const promoCrit = getPromotionCritBonus(promotionTier);
@@ -1827,9 +1878,12 @@ export function calculateHeroCoreAndDerived(
   const variantLv = getHeroTroopVariantLevel(hero, inventory, activeTroopClass);
   const variantBonus = getVariantLevelBonuses(variantLv);
   const elemBonusPct = getElementMasteryBonusPct(hero.elementLevel ?? 1);
-  const masterGrade = getHeroMasterGrade(hero);
+  const masterEligible = isMasterEligibleHero(hero.id);
+  const masterGrade = masterEligible ? getHeroMasterGrade(hero) : 0;
   const masterTier = getHeroMasterTierDef(hero.id, masterGrade);
-  const featureTotals = getHeroMasterFeatureTotals(hero.unlockedMasterFeatureIds ?? []);
+  const featureTotals = getHeroMasterFeatureTotals(
+    masterEligible ? hero.unlockedMasterFeatureIds ?? [] : []
+  );
   const masterCoreBonus = masterTier.coreBonus + featureTotals.allStats;
 
   const spTroopTotals = hero.equippedSpecialTroopId
@@ -1838,8 +1892,6 @@ export function calculateHeroCoreAndDerived(
         hero.specialTroopLevels?.[hero.equippedSpecialTroopId] ?? 1
       )
     : { atkPct: 0, magPct: 0, defPct: 0, hpFlat: 0, critBonus: 0, evadeBonus: 0 };
-
-  const bookTotals = getHeroMilitaryBookTotals(hero.equippedBookIds ?? [], hero.bookLevels ?? {});
 
   const core: CoreStats = {
     str: trainedCore.str + (cls.statBonuses.str ?? 0) + castleBuffs.str + rivalSynergy.coreBonus + masterCoreBonus,
@@ -1857,11 +1909,12 @@ export function calculateHeroCoreAndDerived(
     variantBonus.critBonus +
     promoCrit +
     spTroopTotals.critBonus +
-    bookTotals.critBonus +
     rivalSynergy.critBonus +
     masterTier.critBonus +
-    featureTotals.critBonus;
-  let bonusMove = masterTier.moveBonus + featureTotals.moveBonus;
+    featureTotals.critBonus +
+    castleBuffs.critBonus +
+    edictCritBonus;
+  let bonusMove = masterTier.moveBonus + featureTotals.moveBonus + edictMove;
 
   // Apply aptitude bonus (+2 core class synergy if S)
   const apt = tpl.aptitude[cls.family];
@@ -1902,10 +1955,10 @@ export function calculateHeroCoreAndDerived(
       (castleBuffs.atkPct +
         elemBonusPct +
         spTroopTotals.atkPct +
-        bookTotals.atkPct +
         rivalSynergy.atkPct +
         masterTier.atkPct +
         featureTotals.atkPct +
+        edictAtkPct +
         (colBonuses?.atkPct ?? 0) +
         (options?.squadAtkPct ?? 0)) /
         100) *
@@ -1917,10 +1970,10 @@ export function calculateHeroCoreAndDerived(
       (castleBuffs.magPct +
         elemBonusPct +
         spTroopTotals.magPct +
-        bookTotals.magPct +
         rivalSynergy.magPct +
         masterMagPct +
         featureTotals.magPct +
+        edictMagPct +
         (colBonuses?.magPct ?? 0) +
         (options?.squadMagPct ?? 0)) /
         100) *
@@ -1932,10 +1985,10 @@ export function calculateHeroCoreAndDerived(
       (castleBuffs.defPct +
         elemBonusPct +
         spTroopTotals.defPct +
-        bookTotals.defPct +
         rivalSynergy.defPct +
         masterTier.defPct +
         featureTotals.defPct +
+        edictDefPct +
         (colBonuses?.defPct ?? 0) +
         (options?.squadDefPct ?? 0)) /
         100) *
@@ -1944,9 +1997,9 @@ export function calculateHeroCoreAndDerived(
     (fBonus?.hpMult ?? 1) *
     (1 +
       ((colBonuses?.hpPct ?? 0) +
-        bookTotals.hpPct +
         masterTier.hpPct +
         featureTotals.hpPct +
+        edictHpPct +
         (options?.squadHpPct ?? 0)) /
         100) *
     (1 + (variantLv - 1) * 0.02);
@@ -1986,7 +2039,7 @@ export function calculateHeroCoreAndDerived(
     critRuleName: critProfile.critRuleName,
     evadeRate: Math.min(
       55,
-      Math.round(4 + core.agi * 0.4 + spTroopTotals.evadeBonus + bookTotals.evadeBonus + featureTotals.evadeBonus)
+      Math.round(4 + core.agi * 0.4 + spTroopTotals.evadeBonus + featureTotals.evadeBonus)
     ),
     moveRange: cls.moveRange + bonusMove + (fBonus?.moveBonus ?? 0),
     attackRange: cls.attackRange,
@@ -1995,35 +2048,244 @@ export function calculateHeroCoreAndDerived(
   return { core, derived, castleBuffs, rivalSynergy };
 }
 
+export type EnemyRoleArchetype = 'TANK' | 'SHOCK' | 'RANGED' | 'STRATEGIST';
+
+export interface EnemyRoleCalibration {
+  archetype: EnemyRoleArchetype;
+  roleLabel: string;
+  eraLabel: string;
+  hpRoleMult: number;
+  offRoleMult: number;
+  defRoleMult: number;
+  diffHpMult: number;
+  diffOffMult: number;
+  diffDefMult: number;
+  bossHpScale: number;
+  bossOffScale: number;
+  bossDefScale: number;
+  eraHpMult: number;
+  eraOffMult: number;
+  eraDefMult: number;
+  spdBonus: number;
+  critBonus: number;
+  evadeBonus: number;
+  spBonus: number;
+}
+
+export function getEnemyRoleCalibration(
+  enemyTemplateId: string,
+  troopClass: TroopClassId,
+  isBoss = false,
+  difficulty = 1
+): EnemyRoleCalibration {
+  const tpl = ENEMY_TEMPLATES[enemyTemplateId] ?? Object.values(ENEMY_TEMPLATES)[0];
+  const cls = TROOP_CLASSES[troopClass];
+  const d = Math.max(1, Math.min(10, Math.floor(difficulty || 1)));
+
+  let archetype: EnemyRoleArchetype = 'TANK';
+  if (cls.family === 'ARCHER') {
+    archetype = 'RANGED';
+  } else if (cls.family === 'STRATEGIST') {
+    archetype = 'STRATEGIST';
+  } else if (
+    cls.family === 'CAVALRY' ||
+    troopClass === 'peerless_blade' ||
+    troopClass === 'geuksalgeuk' ||
+    troopClass === 'seondeung_sa'
+  ) {
+    archetype = 'SHOCK';
+  } else {
+    archetype = 'TANK';
+  }
+
+  const roleTuning: Record<
+    EnemyRoleArchetype,
+    {
+      roleLabel: string;
+      hpRoleMult: number;
+      offRoleMult: number;
+      defRoleMult: number;
+      spdBonus: number;
+      critBonus: number;
+      evadeBonus: number;
+      spBonus: number;
+    }
+  > = {
+    TANK: {
+      roleLabel: '철벽 선봉',
+      hpRoleMult: 1.18,
+      offRoleMult: 0.94,
+      defRoleMult: 1.16,
+      spdBonus: -2,
+      critBonus: -2,
+      evadeBonus: -2,
+      spBonus: 0,
+    },
+    SHOCK: {
+      roleLabel: '돌격 파쇄',
+      hpRoleMult: 0.98,
+      offRoleMult: 1.14,
+      defRoleMult: 0.92,
+      spdBonus: 4,
+      critBonus: 6,
+      evadeBonus: 4,
+      spBonus: 6,
+    },
+    RANGED: {
+      roleLabel: '원거리 저격',
+      hpRoleMult: 0.86,
+      offRoleMult: 1.12,
+      defRoleMult: 0.84,
+      spdBonus: 3,
+      critBonus: 8,
+      evadeBonus: 5,
+      spBonus: 6,
+    },
+    STRATEGIST: {
+      roleLabel: '전술 책사',
+      hpRoleMult: 0.88,
+      offRoleMult: 1.16,
+      defRoleMult: 0.86,
+      spdBonus: 2,
+      critBonus: 0,
+      evadeBonus: 2,
+      spBonus: 26,
+    },
+  };
+
+  const diffTable: Record<number, { hp: number; off: number; def: number }> = {
+    1: { hp: 0.96, off: 0.9, def: 0.92 },
+    2: { hp: 1.22, off: 1.08, def: 1.08 },
+    3: { hp: 1.54, off: 1.3, def: 1.28 },
+    4: { hp: 1.98, off: 1.56, def: 1.52 },
+    5: { hp: 2.58, off: 1.88, def: 1.82 },
+    6: { hp: 3.12, off: 2.18, def: 2.1 },
+    7: { hp: 3.68, off: 2.48, def: 2.36 },
+    8: { hp: 4.3, off: 2.8, def: 2.64 },
+    9: { hp: 4.98, off: 3.14, def: 2.94 },
+    10: { hp: 5.75, off: 3.52, def: 3.28 },
+  };
+  const dScale = diffTable[d] ?? diffTable[10];
+
+  const isAncient = tpl.era === 'ANCIENT_LEGEND';
+  const variantLift = cls.isVariant && d >= 4 ? 0.06 : 0;
+  const eraHpMult = isAncient ? 1.12 : 1.0;
+  const eraOffMult = (isAncient ? 1.1 : 1.0) + variantLift;
+  const eraDefMult = (isAncient ? 1.08 : 1.0) + (cls.isVariant && d >= 4 ? 0.04 : 0);
+
+  const bossHpScale = isBoss ? 1.38 + (d >= 5 ? (d - 4) * 0.06 : 0) : 1.0;
+  const bossOffScale = isBoss ? 1.18 + (d >= 5 ? (d - 4) * 0.03 : 0) : 1.0;
+  const bossDefScale = isBoss ? 1.15 + (d >= 5 ? (d - 4) * 0.025 : 0) : 1.0;
+
+  const rt = roleTuning[archetype];
+  return {
+    archetype,
+    roleLabel: isBoss ? `총수 · ${rt.roleLabel}` : rt.roleLabel,
+    eraLabel: isAncient ? '고대 전설' : '삼국 정예',
+    hpRoleMult: rt.hpRoleMult,
+    offRoleMult: rt.offRoleMult,
+    defRoleMult: rt.defRoleMult,
+    diffHpMult: dScale.hp,
+    diffOffMult: dScale.off,
+    diffDefMult: dScale.def,
+    bossHpScale,
+    bossOffScale,
+    bossDefScale,
+    eraHpMult,
+    eraOffMult,
+    eraDefMult,
+    spdBonus: rt.spdBonus + (isBoss ? 3 : 0),
+    critBonus: rt.critBonus + (isBoss ? 5 : 0) + (isAncient ? 3 : 0),
+    evadeBonus: rt.evadeBonus,
+    spBonus: rt.spBonus + (isBoss ? 15 : 0),
+  };
+}
+
 export function calculateEnemyDerived(
   enemyTemplateId: string,
   troopClass: TroopClassId,
   level: number,
-  isBoss?: boolean
+  isBoss?: boolean,
+  difficulty = 1
 ): DerivedStats {
   const tpl = ENEMY_TEMPLATES[enemyTemplateId] ?? Object.values(ENEMY_TEMPLATES)[0];
   const cls = TROOP_CLASSES[troopClass];
+  const d = Math.max(1, Math.min(10, Math.floor(difficulty || 1)));
+  const cal = getEnemyRoleCalibration(enemyTemplateId, troopClass, Boolean(isBoss), d);
+
   const str = tpl.baseStats.str + (level - 1) * tpl.growthPerLevel.str + (cls.statBonuses.str ?? 0);
   const int = tpl.baseStats.int + (level - 1) * tpl.growthPerLevel.int + (cls.statBonuses.int ?? 0);
   const ldr = tpl.baseStats.ldr + (level - 1) * tpl.growthPerLevel.ldr + (cls.statBonuses.ldr ?? 0);
   const agi = tpl.baseStats.agi + (level - 1) * tpl.growthPerLevel.agi + (cls.statBonuses.agi ?? 0);
-  const bossScale = isBoss ? 1.28 : 0.92;
-  const rawCrit = Math.round(4 + agi * 0.32 + (cls.statBonuses.critBonus ?? 0) * 0.5);
-  const critCap = isBoss && troopClass === 'geuksalgeuk' ? 50 : BASE_CRIT_CAP;
+
+  const rawCrit = Math.max(
+    4,
+    Math.round(
+      6 +
+        agi * 0.38 +
+        (cls.statBonuses.critBonus ?? 0) * 0.7 +
+        cal.critBonus +
+        (d >= 4 ? (d - 3) * 3.5 : 0)
+    )
+  );
+  const critCap =
+    d >= 8
+      ? 65
+      : d >= 6
+      ? 55
+      : isBoss && troopClass === 'geuksalgeuk'
+      ? 50
+      : d >= 5
+      ? 48
+      : BASE_CRIT_CAP;
 
   return {
-    maxHp: Math.round((135 + ldr * 9.5 + level * 16 + (cls.statBonuses.hpBonus ?? 0)) * bossScale),
-    maxSp: 80 + Math.round(int * 1.2),
-    atk: Math.round(str * 2.75 * (cls.statBonuses.atkMult ?? 1) * (isBoss ? 1.15 : 0.9)),
-    mag: Math.round(int * 2.8 * (cls.statBonuses.magMult ?? 1) * (isBoss ? 1.15 : 0.9)),
-    def: Math.round((ldr * 1.65 + str * 0.3) * (cls.statBonuses.defMult ?? 1) * (isBoss ? 1.1 : 0.9)),
-    spd: Math.round(agi * 1.6 + level),
+    maxHp: Math.round(
+      (155 + ldr * 10.5 + level * 20 + (cls.statBonuses.hpBonus ?? 0)) *
+        cal.hpRoleMult *
+        cal.eraHpMult *
+        cal.bossHpScale *
+        cal.diffHpMult
+    ),
+    maxSp: 90 + Math.round(int * 1.45) + cal.spBonus + (d >= 4 ? (d - 3) * 8 : 0),
+    atk: Math.round(
+      str *
+        2.95 *
+        (cls.statBonuses.atkMult ?? 1) *
+        cal.offRoleMult *
+        cal.eraOffMult *
+        cal.bossOffScale *
+        cal.diffOffMult
+    ),
+    mag: Math.round(
+      int *
+        3.0 *
+        (cls.statBonuses.magMult ?? 1) *
+        cal.offRoleMult *
+        cal.eraOffMult *
+        cal.bossOffScale *
+        cal.diffOffMult
+    ),
+    def: Math.round(
+      (ldr * 1.75 + str * 0.35) *
+        (cls.statBonuses.defMult ?? 1) *
+        cal.defRoleMult *
+        cal.eraDefMult *
+        cal.bossDefScale *
+        cal.diffDefMult
+    ),
+    spd: Math.max(8, Math.round(agi * 1.7 + level + cal.spdBonus + (d >= 5 ? d - 3 : 0))),
     critRate: Math.min(critCap, rawCrit),
     rawCritRate: rawCrit,
     critCap,
-    critRuleName: isBoss && troopClass === 'geuksalgeuk' ? '적장 극살의 위압 (상한 50%)' : '기본 치명타 상한 (40%)',
-    evadeRate: Math.min(30, Math.round(3 + agi * 0.3)),
-    moveRange: cls.moveRange,
+    critRuleName:
+      d >= 6
+        ? `악몽 위압 · ${cal.roleLabel} (상한 ${critCap}%)`
+        : isBoss
+        ? `적장 위압 · ${cal.roleLabel} (상한 ${critCap}%)`
+        : `${cal.roleLabel} (상한 ${critCap}%)`,
+    evadeRate: Math.max(2, Math.min(42, Math.round(4 + agi * 0.34 + cal.evadeBonus + (d >= 5 ? (d - 4) * 2 : 0)))),
+    moveRange: cls.moveRange + (d >= 7 && isBoss ? 1 : 0),
     attackRange: cls.attackRange,
   };
 }
@@ -2240,18 +2502,43 @@ export function previewAttackDamage(params: {
   const skillLv = skill ? attacker.skillLevels[skill.id] ?? 1 : 1;
   const skillScale = skill ? skill.powerRatio * getSkillPowerMultiplier(skillLv) : 1.0;
 
+  // 통찰: 화(火) 속성 제외 모든 지력 기반 책략 스킬 면역!
+  if (isInsightStratagemImmune(defender, skill)) {
+    return {
+      estimatedDamage: 0,
+      estimatedCritRate: 0,
+      critCap: BASE_CRIT_CAP,
+      critRuleName: '통찰 면역 (비화계 책략 무효)',
+      troopRelation: getTroopMultiplier(attacker.troopClass, defender.troopClass).relation,
+      elementRelation: getElementMultiplier(attackElement, defender.element, weather, targetTerrain).relation,
+      formationRelation: getFormationMatchup(
+        attackerFormationId ?? (attacker.team === 'ALLY' ? attacker.formationId ?? formationId : undefined),
+        defenderFormationId ?? (defender.team === 'ALLY' ? defender.formationId ?? formationId : undefined)
+      ).relation,
+      assistAllyNames: [],
+      hasRivalryBonus: Boolean(bonds[makePairKey(attacker.heroId, defender.heroId)]?.isHistoricalRival),
+      momentumPct: 0,
+      cavalryIntercepted: false,
+    };
+  }
+
   let atkBonusMult = 1.0;
   if (attacker.statuses.some((s) => s.type === 'ATK_UP')) atkBonusMult += 0.22;
+  if (attacker.statuses.some((s) => s.type === 'MORALE_DOWN')) atkBonusMult = Math.max(0.55, atkBonusMult - 0.2);
 
-  // Formation bonuses (ally only — supports individual per-unit formation & doctrine level)
+  // Formation bonuses (supports individual per-unit formation & enemy tactical formations)
   const resolvedAtkForm = attackerFormationId ?? (attacker.team === 'ALLY' ? attacker.formationId ?? formationId : undefined);
   const resolvedDefForm = defenderFormationId ?? (defender.team === 'ALLY' ? defender.formationId ?? formationId : undefined);
   const atkDocLv = resolvedAtkForm ? (formationLevels?.[resolvedAtkForm] ?? formationLevel ?? 1) : (formationLevel ?? 1);
   const defDocLv = resolvedDefForm ? (formationLevels?.[resolvedDefForm] ?? formationLevel ?? 1) : (formationLevel ?? 1);
 
-  if (attacker.team === 'ALLY' && resolvedAtkForm) {
+  if (resolvedAtkForm) {
     const fAtk = getFormationRowBonus(resolvedAtkForm, attacker.row, atkDocLv);
-    if (skill) atkBonusMult *= fAtk.skillMult;
+    if (skill) {
+      atkBonusMult *= fAtk.skillMult;
+    } else if (attacker.team === 'ENEMY') {
+      atkBonusMult *= fAtk.atkMult;
+    }
   }
 
   // Terrain & Weather troop synergy
@@ -2300,15 +2587,6 @@ export function previewAttackDamage(params: {
     atkBonusMult += 0.15;
   } else if (attacker.specialTroopId === 'sp_xiliang_iron' && attackerTerrain === 'PLAIN') {
     atkBonusMult += 0.16;
-  }
-
-  // Attacker Military Books status-afflicted bonus damage
-  const atkBooks = getHeroMilitaryBookTotals(attacker.equippedBookIds ?? [], attacker.bookLevels ?? {});
-  const defenderHasDebuff = defender.statuses.some(
-    (s) => s.type === 'BURN' || s.type === 'CONFUSION' || s.type === 'ROUT'
-  );
-  if (defenderHasDebuff && atkBooks.statusDamagePct > 0) {
-    atkBonusMult += atkBooks.statusDamagePct / 100;
   }
 
   // Trait effects
@@ -2362,16 +2640,30 @@ export function previewAttackDamage(params: {
   let defReduction = defender.stats.def * (1 + terrainDef / 100);
   if (defender.statuses.some((s) => s.type === 'DEF_UP')) defReduction *= 1.25;
   if (defender.statuses.some((s) => s.type === 'ROUT')) defReduction *= 0.6; // 궤주: 방어력 -40%
+  if (defender.statuses.some((s) => s.type === 'MORALE_DOWN')) defReduction *= 0.8; // 명성 사기 저하: 방어력 -20%
   if (defender.isGuarding) defReduction *= 1.35;
 
-  // 연환 신노수 / 서량 철기 / 전 장수 명장등급·20기능 / 진법 상성 방어 관통
+  // 금강: 상태이상 미보유 시 방어력 상승 (+20%~36%)
+  const diamond = getDiamondDefenseProfile(defender);
+  if (diamond.active) {
+    defReduction *= 1 + diamond.defBonusRatio;
+  }
+
+  // 방어벽: 원거리 공격에 대한 방어력 상승 (+35%)
+  const isRanged = isRangedIncomingAttack(attacker, defender, skill);
+  const barrier = getBarrierRangedDefense(defender, isRanged);
+  if (barrier.active) {
+    defReduction *= barrier.defMult;
+  }
+
+  // 연환 신노수 / 서량 철기 / 조운·여포·공손찬 명장등급·20기능 / 진법 상성 방어 관통
   if (attacker.troopClass === 'shin_guno') {
     defReduction *= 0.78;
   }
   if (attacker.specialTroopId === 'sp_xiliang_iron') {
     defReduction *= 0.85;
   }
-  if (attacker.team === 'ALLY') {
+  if (attacker.team === 'ALLY' && isMasterEligibleHero(attacker.heroId)) {
     const mGrade = getHeroMasterGrade(attacker);
     const mTier = getHeroMasterTierDef(attacker.heroId, mGrade);
     const fTotals = getHeroMasterFeatureTotals(attacker.unlockedMasterFeatureIds ?? []);
@@ -2379,13 +2671,27 @@ export function previewAttackDamage(params: {
     if (totalPierce > 0) {
       defReduction *= 1 - totalPierce / 100;
     }
+  } else if (attacker.team === 'ENEMY') {
+    const enemyPierce = Math.min(
+      28,
+      (attacker.era === 'ANCIENT_LEGEND' ? 10 : 0) +
+        (attacker.isBoss ? 10 : 0) +
+        (attacker.level >= 14 ? 8 : 0)
+    );
+    if (enemyPierce > 0) {
+      defReduction *= 1 - enemyPierce / 100;
+    }
   }
   defReduction *= formMatchup.pierceFactor;
 
   let raw = Math.max(12, basePower * skillScale * atkBonusMult - defReduction * (isMagic ? 0.42 : 0.62));
   raw *= troopCheck.mult * elemMult * formMatchup.mult;
 
-  if (defender.team === 'ALLY' && resolvedDefForm) {
+  if (barrier.active) {
+    raw *= barrier.dmgTakenMult;
+  }
+
+  if (resolvedDefForm) {
     raw *= getFormationRowBonus(resolvedDefForm, defender.row, defDocLv).dmgTakenMult;
   }
   if (defCls.family === 'SPEAR' && atkCls.family === 'CAVALRY') {
@@ -2626,5 +2932,352 @@ export function computeMindAbsorbOutcome(params: {
     actualHeal: Math.min(totalHeal, missingHp),
   };
 }
+
+export const NEGATIVE_STATUS_TYPES: StatusEffectType[] = [
+  'BURN',
+  'CONFUSION',
+  'ROUT',
+  'STUN',
+  'SLOW',
+  'MORALE_DOWN',
+];
+
+export function unitHasItem(
+  unit: Pick<
+    BattleUnit,
+    'equippedRelicTemplateId' | 'equippedWeaponTemplateId' | 'equippedTroopTemplateId' | 'equippedTemplateIds'
+  >,
+  templateId: string
+): boolean {
+  return (
+    unit.equippedRelicTemplateId === templateId ||
+    unit.equippedWeaponTemplateId === templateId ||
+    unit.equippedTroopTemplateId === templateId ||
+    Boolean(unit.equippedTemplateIds?.includes(templateId))
+  );
+}
+
+export function unitHasSkill(
+  unit: Pick<
+    BattleUnit,
+    | 'heroId'
+    | 'equippedSkillIds'
+    | 'signatureSkillId'
+    | 'awakenedSkillId'
+    | 'zhaoyunMasterGrade'
+    | 'legendAwakened'
+    | 'equippedRelicTemplateId'
+    | 'equippedWeaponTemplateId'
+    | 'equippedTroopTemplateId'
+    | 'equippedTemplateIds'
+  >,
+  skillId: string
+): boolean {
+  if (
+    unit.signatureSkillId === skillId ||
+    unit.equippedSkillIds.includes(skillId) ||
+    (isZhaoyunAwakened(unit) && unit.awakenedSkillId === skillId)
+  ) {
+    return true;
+  }
+  if (skillId === 'tac_fame' && unitHasItem(unit, 'rel_geukdaecheon')) {
+    return true;
+  }
+  return false;
+}
+
+export function hasNegativeStatus(unit: Pick<BattleUnit, 'statuses'>): boolean {
+  return unit.statuses.some((s) => NEGATIVE_STATUS_TYPES.includes(s.type));
+}
+
+export function isStatusImmune(
+  unit: Pick<
+    BattleUnit,
+    | 'heroId'
+    | 'equippedSkillIds'
+    | 'signatureSkillId'
+    | 'awakenedSkillId'
+    | 'zhaoyunMasterGrade'
+    | 'legendAwakened'
+    | 'equippedRelicTemplateId'
+    | 'equippedWeaponTemplateId'
+    | 'equippedTroopTemplateId'
+    | 'equippedTemplateIds'
+  >,
+  statusType: StatusEffectType
+): boolean {
+  if (!NEGATIVE_STATUS_TYPES.includes(statusType)) return false;
+  return unitHasSkill(unit, 'tac_insight');
+}
+
+export function isInsightStratagemImmune(
+  defender: Pick<
+    BattleUnit,
+    | 'heroId'
+    | 'equippedSkillIds'
+    | 'signatureSkillId'
+    | 'awakenedSkillId'
+    | 'zhaoyunMasterGrade'
+    | 'legendAwakened'
+    | 'equippedRelicTemplateId'
+    | 'equippedWeaponTemplateId'
+    | 'equippedTroopTemplateId'
+    | 'equippedTemplateIds'
+  >,
+  skill?: Pick<SkillDef, 'type' | 'element'>
+): boolean {
+  if (!skill) return false;
+  if (skill.type !== 'STRATAGEM') return false;
+  if (skill.element === 'FIRE') return false;
+  return unitHasSkill(defender, 'tac_insight');
+}
+
+export function getDiamondDefenseProfile(
+  defender: Pick<
+    BattleUnit,
+    | 'heroId'
+    | 'statuses'
+    | 'equippedSkillIds'
+    | 'signatureSkillId'
+    | 'awakenedSkillId'
+    | 'skillLevels'
+    | 'zhaoyunMasterGrade'
+    | 'legendAwakened'
+    | 'equippedRelicTemplateId'
+    | 'equippedWeaponTemplateId'
+    | 'equippedTroopTemplateId'
+    | 'equippedTemplateIds'
+  >
+): { active: boolean; defBonusRatio: number; critBlockRate: number; nullifiedByStatus: boolean } {
+  if (!unitHasSkill(defender, 'tac_diamond')) {
+    return { active: false, defBonusRatio: 0, critBlockRate: 0, nullifiedByStatus: false };
+  }
+  if (hasNegativeStatus(defender)) {
+    return { active: false, defBonusRatio: 0, critBlockRate: 0, nullifiedByStatus: true };
+  }
+  const lv = Math.max(1, Math.min(MAX_SKILL_LEVEL, defender.skillLevels?.tac_diamond ?? 3));
+  return {
+    active: true,
+    defBonusRatio: Number((0.16 + lv * 0.04).toFixed(2)), // 0.20..0.36
+    critBlockRate: Math.min(80, 30 + lv * 10), // 40..80%
+    nullifiedByStatus: false,
+  };
+}
+
+export function isRangedIncomingAttack(
+  attacker: Pick<BattleUnit, 'x' | 'y' | 'troopClass' | 'equippedWeaponTemplateId'>,
+  defender: Pick<BattleUnit, 'x' | 'y'>,
+  skill?: Pick<SkillDef, 'id' | 'range'>
+): boolean {
+  const dist = manhattanDist(attacker.x, attacker.y, defender.x, defender.y);
+  if (skill) {
+    if (
+      skill.id === 'tac_rain_arrows' ||
+      skill.id === 'tac_barrage' ||
+      skill.id === 'sig_phoenix_volley' ||
+      skill.id === 'awk_crimson_bowstorm' ||
+      skill.id === 'sig_white_horse_raid' ||
+      skill.id === 'awk_white_horse_storm' ||
+      skill.id === 'sig_jiangdong_phoenix_bow'
+    ) {
+      return true;
+    }
+    return skill.range >= 2 && dist >= 2;
+  }
+  const atkCls = TROOP_CLASSES[attacker.troopClass];
+  return (
+    atkCls.family === 'ARCHER' ||
+    atkCls.attackRange >= 2 ||
+    attacker.equippedWeaponTemplateId === 'wpn_yeonju' ||
+    dist >= 2
+  );
+}
+
+export function getBarrierRangedDefense(
+  defender: Pick<
+    BattleUnit,
+    | 'heroId'
+    | 'equippedSkillIds'
+    | 'signatureSkillId'
+    | 'awakenedSkillId'
+    | 'skillLevels'
+    | 'zhaoyunMasterGrade'
+    | 'legendAwakened'
+    | 'equippedRelicTemplateId'
+    | 'equippedWeaponTemplateId'
+    | 'equippedTroopTemplateId'
+    | 'equippedTemplateIds'
+  >,
+  isRanged: boolean
+): { active: boolean; defMult: number; dmgTakenMult: number } {
+  if (!isRanged || !unitHasSkill(defender, 'tac_barrier')) {
+    return { active: false, defMult: 1, dmgTakenMult: 1 };
+  }
+  const lv = Math.max(1, Math.min(MAX_SKILL_LEVEL, defender.skillLevels?.tac_barrier ?? 3));
+  return {
+    active: true,
+    defMult: 1.35,
+    dmgTakenMult: Number(Math.max(0.64, 0.79 - lv * 0.03).toFixed(2)), // 0.76..0.64 (-24%~-36%)
+  };
+}
+
+export function computeHealingSkillAmount(params: {
+  caster: Pick<BattleUnit, 'affection' | 'skillLevels'>;
+  target: Pick<BattleUnit, 'hp' | 'stats'>;
+  skillLv?: number;
+  passiveTurnTick?: boolean;
+}): number {
+  const { caster, target, passiveTurnTick = false } = params;
+  const missingHp = Math.max(0, target.stats.maxHp - target.hp);
+  if (missingHp <= 0) return 0;
+  const affection = Math.max(0, Math.min(AFFECTION_MAX, caster.affection ?? 50));
+  const lv = Math.max(1, Math.min(MAX_SKILL_LEVEL, params.skillLv ?? caster.skillLevels?.tac_healing ?? 1));
+
+  if (passiveTurnTick) {
+    const ratio = Math.min(1, 0.25 + (affection / 100) * 0.75);
+    return Math.min(missingHp, Math.max(16, Math.round(missingHp * ratio)));
+  }
+
+  const ratio = Math.min(1, 0.35 + (affection / 100) * 0.55 + (lv - 1) * 0.05);
+  const floorHeal = Math.round(25 + affection * 0.65 + lv * 10);
+  return Math.min(missingHp, Math.max(Math.round(missingHp * ratio), floorHeal));
+}
+
+export function computeGeukdaecheonDirectStrikes(
+  attacker: Pick<
+    BattleUnit,
+    | 'heroId'
+    | 'classVariantLevel'
+    | 'equippedSkillIds'
+    | 'signatureSkillId'
+    | 'awakenedSkillId'
+    | 'zhaoyunMasterGrade'
+    | 'legendAwakened'
+    | 'equippedRelicTemplateId'
+    | 'equippedWeaponTemplateId'
+    | 'equippedTroopTemplateId'
+    | 'equippedTemplateIds'
+  >
+): {
+  hasGeukdaecheon: boolean;
+  totalStrikes: number;
+  extraFollowUpStrikes: number;
+  insightExtra: boolean;
+  zhaoyunTroopMaxBonus: boolean;
+} {
+  const hasGeuk = unitHasItem(attacker, 'rel_geukdaecheon');
+  if (!hasGeuk) {
+    return {
+      hasGeukdaecheon: false,
+      totalStrikes: 1,
+      extraFollowUpStrikes: 0,
+      insightExtra: false,
+      zhaoyunTroopMaxBonus: false,
+    };
+  }
+  const insightExtra = unitHasSkill(attacker, 'tac_insight');
+  const zhaoyunTroopMaxBonus =
+    attacker.heroId === 'zhaoyun' && (attacker.classVariantLevel ?? 1) >= MAX_VARIANT_LEVEL;
+  // Base strike (1) + 극대천 strike (1) = 2; +1 if 통찰; +3 if 조운 + 병종 만랩 Lv.10 (= total 5 base+followups)
+  const extraFollowUpStrikes = 1 + (insightExtra ? 1 : 0) + (zhaoyunTroopMaxBonus ? 3 : 0);
+  return {
+    hasGeukdaecheon: true,
+    totalStrikes: 1 + extraFollowUpStrikes,
+    extraFollowUpStrikes,
+    insightExtra,
+    zhaoyunTroopMaxBonus,
+  };
+}
+
+export function isEnemyAdjacentToTroopAlly<
+  T extends Pick<BattleUnit, 'team' | 'hp' | 'x' | 'y' | 'troopClass'>
+>(enemy: T, allUnits: T[], allyTeam: 'ALLY' | 'ENEMY' = 'ALLY'): boolean {
+  return allUnits.some(
+    (u) =>
+      u.team === allyTeam &&
+      u.hp > 0 &&
+      Boolean(u.troopClass) &&
+      manhattanDist(u.x, u.y, enemy.x, enemy.y) === 1
+  );
+}
+
+export function getGeukdaecheonMaxReactionRange(
+  wearer: Pick<BattleUnit, 'heroId' | 'troopClass'>
+): number {
+  const wearerCls = TROOP_CLASSES[wearer.troopClass];
+  const originTpl = HERO_TEMPLATES[wearer.heroId];
+  const originCls = originTpl ? TROOP_CLASSES[originTpl.defaultClass] : wearerCls;
+
+  // 현재 착용 병종이 근접(사거리 1)이면 반드시 인접 1칸 적에게만 반응
+  if ((wearerCls?.attackRange ?? 1) <= 1) {
+    return 1;
+  }
+  // 조운 등 태생 근접 영웅이 원거리 병종(예: 백마의종)을 착용한 경우에도 최대 2칸까지만 반응 (4칸 이상 장거리 반응 버그 방지)
+  if ((originCls?.attackRange ?? 1) <= 1) {
+    return 2;
+  }
+  // 순수 원거리 영웅도 반응 사거리 최대 3칸 상한
+  return Math.min(3, wearerCls?.attackRange ?? 2);
+}
+
+export function getGeukdaecheonReactionSpec(params: {
+  wearer: BattleUnit;
+  actor: BattleUnit;
+  target: BattleUnit;
+  allUnits: BattleUnit[];
+  isRangedAllyAttack: boolean;
+}): {
+  canTrigger: boolean;
+  triggerChance: number;
+  strikeCount: number;
+  isZhaoyunOrSpecialCondition: boolean;
+} {
+  const { wearer, actor, target, allUnits, isRangedAllyAttack } = params;
+  if (
+    wearer.hp <= 0 ||
+    wearer.team !== actor.team ||
+    wearer.uid === actor.uid ||
+    wearer.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION') ||
+    !unitHasItem(wearer, 'rel_geukdaecheon') ||
+    target.hp <= 0
+  ) {
+    return { canTrigger: false, triggerChance: 0, strikeCount: 0, isZhaoyunOrSpecialCondition: false };
+  }
+
+  // 호응 발동자(wearer) 본인의 공격 가능 거리 제한 (근접 1칸, 근접태생+원거리병종 최대 2칸, 순수 원거리 최대 3칸 — 4칸 이상 반응 금지)
+  const maxReactRange = getGeukdaecheonMaxReactionRange(wearer);
+  if (manhattanDist(wearer.x, wearer.y, target.x, target.y) > maxReactRange) {
+    return { canTrigger: false, triggerChance: 0, strikeCount: 0, isZhaoyunOrSpecialCondition: false };
+  }
+
+  // 근접공격, 원거리 공격 반응하는 일격은 병종사용하는 아군이 근접해있는 적군에게만 해당
+  if (!isEnemyAdjacentToTroopAlly(target, allUnits, actor.team)) {
+    return { canTrigger: false, triggerChance: 0, strikeCount: 0, isZhaoyunOrSpecialCondition: false };
+  }
+
+  const isZhaoyunOrSpecialCondition =
+    wearer.heroId === 'zhaoyun' ||
+    (unitHasSkill(wearer, 'tac_insight') && (wearer.classVariantLevel ?? 1) >= MAX_VARIANT_LEVEL);
+
+  if (isRangedAllyAttack) {
+    if (!isZhaoyunOrSpecialCondition) {
+      return { canTrigger: false, triggerChance: 0, strikeCount: 0, isZhaoyunOrSpecialCondition: false };
+    }
+    return {
+      canTrigger: true,
+      triggerChance: 0.6,
+      strikeCount: 1 + (unitHasSkill(wearer, 'tac_insight') ? 1 : 0),
+      isZhaoyunOrSpecialCondition: true,
+    };
+  }
+
+  return {
+    canTrigger: true,
+    triggerChance: 1.0,
+    strikeCount: 1 + (unitHasSkill(wearer, 'tac_insight') ? 1 : 0),
+    isZhaoyunOrSpecialCondition,
+  };
+}
+
 
 

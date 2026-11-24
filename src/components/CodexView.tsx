@@ -6,7 +6,6 @@ import {
   FORMATIONS,
   HERO_TEMPLATES,
   MILITARY_BOOK_DROPS,
-  MILITARY_BOOKS,
   SKILLS,
   SPECIAL_TROOPS,
   TERRAIN_INFO,
@@ -217,7 +216,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                   전체 스킬 도감 ({allSkillsList.length + COMBO_SKILLS.length}종)
                 </h2>
                 <p className="text-xs text-[#9EA4B0] mt-0.5">
-                  신규 전술 스킬(난사·협동·심공)과 모든 전술·고유기·각성기·합동기를 한눈에 비교하고 검색할 수 있습니다.
+                  신규 전술 스킬(명성·통찰·금강·방어벽·치유·난사·협동·심공)과 모든 전술·고유기·각성기·합동기를 한눈에 비교하고 검색할 수 있습니다.
                 </p>
               </div>
               <div className="relative w-full @lg:w-64">
@@ -477,8 +476,8 @@ export const CodexView: React.FC<CodexViewProps> = ({
                 <div className="font-bold text-[#F5B041]">3. 무력 특화 맹장(여포 등)의 지력·책략 약점 보완</div>
                 <p className="text-[#C6CBD4] leading-relaxed">
                   여포처럼 <strong className="text-[#E87664]">초기 지력(4)·지력 성장(0)·친화 한계(45)</strong>가 낮은 맹장은 적 책략과 기절에 취약합니다.{' '}
-                  <strong className="text-[#7CC4FA]">명장 UI 병서 수련</strong>으로 지력/통솔 상한을 채우고,{' '}
-                  <strong className="text-[#65D16E]">초선·여준·여린</strong> 가족 시너지 및 책사(제갈량/심공) 회복으로 보완하세요.
+                  <strong className="text-[#7CC4FA]">병서 EXP 수련(장수 육성·창고)</strong>으로 지력/통솔 상한을 채우고,{' '}
+                  <strong className="text-[#65D16E]">초선·여준·여린</strong> 가족 시너지 및 책사(제갈량/심공/치유)로 보완하세요.
                 </p>
               </div>
 
@@ -524,7 +523,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
           {/* 3. Book EXP Training & Attribute Caps + Traits Summary */}
           <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-6 space-y-4">
             <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">
-              명장 병서 수련({BOOK_EXP_PER_GAIN.toLocaleString()} EXP) · 속성 상한 · 친화력 · 각종 특징 정리
+              병서 EXP 전용 속성 육성({BOOK_EXP_PER_GAIN.toLocaleString()} EXP) · 속성 상한 · 명장(조운·여포·공손찬) · 특징 정리
             </h2>
             <div className="grid grid-cols-2 @xl:grid-cols-4 gap-2.5 text-xs">
               {(['LOW', 'MID', 'HIGH', 'LEGEND'] as MilitaryBookGrade[]).map((g) => {
@@ -541,10 +540,10 @@ export const CodexView: React.FC<CodexViewProps> = ({
               })}
             </div>
             <p className="text-xs text-[#C6CBD4] leading-relaxed">
-              • <strong className="text-[#D4A853]">병서 경험치 수련</strong>: 전투 난이도별로 병서가 드랍되며,{' '}
-              <strong>장수 육성 → 명장 UI</strong>에서 사용해 <strong>10,000 EXP</strong>를 채울 때마다 상한에 도달하지 않은 속성(통솔·무력·지력·민첩) 중 1종이 랜덤으로 <strong>+1~2 상승</strong>합니다.
-              <br />• <strong className="text-[#4CA97E]">직업·등급별 속성 최고치</strong>: 병종 계열(무장/기병/창병/궁병/책사)과 승급 등급(C→S★★)에 따라 최대 속성치가 정해지며, 승급할수록 상한이 +8씩 열립니다.
-              <br />• <strong className="text-[#7CC4FA]">친화력 & 심공 연동</strong>: 장수마다 고유 친화력 상한이 존재하며(예: 여포 45), 친화력이 높을수록 「심공」의 적 부상병 흡수 치유량이 증가합니다.
+              • <strong className="text-[#D4A853]">병서 경험치 전용 속성 성장</strong>: 전장에서는 경험치가 오르지 않으며, 전투 승리로 획득한{' '}
+              <strong>병서</strong>를 사용해 <strong>10,000 EXP</strong>를 채울 때마다 상한에 도달하지 않은 속성(통솔·무력·지력·민첩) 중 1종이 랜덤으로 <strong>+1~2 상승</strong>합니다.
+              <br />• <strong className="text-[#4CA97E]">직업·등급별 속성 최고치 & 명장 전용 대상</strong>: 명장 5등급·20기능은 <strong>조운·여포·공손찬</strong> 3인 전용이며, 승급할수록 속성 상한이 +8씩 열립니다.
+              <br />• <strong className="text-[#7CC4FA]">친화력 & 치유·심공 · 극대천</strong>: 친화력이 높을수록 「치유」「심공」의 부상병 회복량이 증가하며, 전설 보물 「극대천」은 조운·통찰 시 다단 일격 및 아군 근·원거리 연계 일격을 발동합니다.
             </p>
             <div className="grid grid-cols-2 @3xl:grid-cols-3 gap-2.5 text-xs pt-2 border-t border-[#262C37]">
               {Object.values(TRAITS).map((tr) => (
@@ -593,11 +592,12 @@ export const CodexView: React.FC<CodexViewProps> = ({
 
           <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-6 space-y-4">
             <div>
-              <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">장수 육성 · 숙적 상시 시너지 · 병종 인장 · 스킬 등급제</h2>
+              <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">장수 육성 · 진형 등급제(C→SS) · 스킬 6슬롯 · 숙적 시너지</h2>
               <p className="text-xs text-[#9EA4B0] mt-1 leading-relaxed">
-                모든 아군 영웅은 <strong className="text-[#EAE6DF]">무조건 C등급</strong>부터 출발하여{' '}
-                <strong className="text-[#D4A853]">C → B → A → S → S★ → S★★</strong>까지 직접 승급시키며,
-                모든 영웅에는 전장에 출정하지 않아도 <strong className="text-[#E05A47]">진영에 보유하기만 하면 상시 발동하는 숙적 1인 시너지</strong>(핵심 스탯 +2~4 · 공/책 +8% · 방 +5% · 치명 +4%)가 부여됩니다.
+                모든 아군 영웅은 <strong className="text-[#EAE6DF]">무조건 C등급</strong>부터 출발해{' '}
+                <strong className="text-[#D4A853]">C → B → A → S → S★ → S★★</strong>까지 승급하며,
+                장수 육성의 <strong className="text-[#EAE6DF]">[스킬] 창에서 최대 6개</strong>의 뽑기 스킬을 장착하고{' '}
+                <strong className="text-[#66A6E3]">[진형] 창에서 등급제(C→SS)</strong>로 진형을 강화합니다.
               </p>
             </div>
             <div>
@@ -690,9 +690,9 @@ export const CodexView: React.FC<CodexViewProps> = ({
         <div className="space-y-6">
           <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-6 space-y-4">
             <div>
-              <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">특수 병종 정예군 6종 및 병서(패시브 특성) 6종</h2>
+              <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">특수 병종 정예군 6종 · 경험치 병서 4등급</h2>
               <p className="text-xs text-[#9EA4B0] mt-0.5">
-                각 장수 상세 육성에서 특수 병종 1종과 병서 최대 2종을 배속·강화하여 전술 특화를 구성합니다.
+                특수 병종 정예군을 해금·강화하고, 전투로 획득한 경험치 병서를 수련해 장수 속성을 성장시킵니다.
               </p>
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -708,16 +708,19 @@ export const CodexView: React.FC<CodexViewProps> = ({
                   <div className="text-[11px] text-[#9EA4B0]">{sp.tacticalMechanic}</div>
                 </div>
               ))}
-              {Object.values(MILITARY_BOOKS).map((bk) => (
-                <div key={bk.id} className="p-3.5 rounded-lg bg-[#16191E] border border-[#D4A853]/35 space-y-1">
-                  <div className="flex items-center justify-between text-sm font-bold text-[#D4A853]">
-                    <span>병서 · {bk.name}</span>
-                    <span className="text-[11px] font-mono-num text-[#9EA4B0]">해금 {bk.unlockGold} 은화</span>
+              {(['LOW', 'MID', 'HIGH', 'LEGEND'] as MilitaryBookGrade[]).map((g) => {
+                const bk = MILITARY_BOOK_DROPS[g];
+                return (
+                  <div key={bk.grade} className="p-3.5 rounded-lg bg-[#16191E] border border-[#D4A853]/35 space-y-1">
+                    <div className="flex items-center justify-between text-sm font-bold" style={{ color: bk.color }}>
+                      <span>병서 · {bk.name}</span>
+                      <span className="text-[11px] font-mono-num text-[#65D16E]">+{bk.expGain.toLocaleString()} EXP</span>
+                    </div>
+                    <div className="text-xs text-[#EAE6DF]">10,000 EXP 달성 시 랜덤 속성 +1~2 성장</div>
+                    <div className="text-[11px] text-[#9EA4B0]">{bk.description}</div>
                   </div>
-                  <div className="text-xs text-[#4CA97E]">{bk.summary}</div>
-                  <div className="text-[11px] text-[#9EA4B0]">{bk.description}</div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
