@@ -9,10 +9,12 @@ import {
   Compass,
   Check,
   Sparkles,
-  ArrowLeft,
   ArrowRight,
   Package,
   Dices,
+  HelpCircle,
+  X,
+  Coins,
 } from 'lucide-react';
 import { HERO_TEMPLATES, ITEM_TEMPLATES, SKILLS, SUPPLY_ART, TROOP_CLASSES } from '../data/gameData';
 import { HeroInstance, InventoryItem, ItemSlot, Rarity, SkillGachaPullResult } from '../types/game';
@@ -49,7 +51,7 @@ interface ArmoryShopViewProps {
 
 type GearSlot = Exclude<ItemSlot, 'TROOP'>;
 type RarityFilter = 'ALL' | Rarity;
-type ShopPortalId = 'HUB' | 'SUPPLIES' | 'SKILL_GACHA' | GearSlot;
+type ShopPortalId = 'SUPPLIES' | 'SKILL_GACHA' | GearSlot;
 
 const RARITY_ORDER: Record<Rarity, number> = {
   LEGENDARY: 0,
@@ -63,6 +65,13 @@ const RARITY_COLORS: Record<Rarity, string> = {
   RARE: '#4F94D4',
   EPIC: '#B277E0',
   LEGENDARY: '#D4A853',
+};
+
+const RARITY_RIBBON_BG: Record<Rarity, string> = {
+  COMMON: 'linear-gradient(135deg, #525B69 0%, #313740 100%)',
+  RARE: 'linear-gradient(135deg, #2B6CB0 0%, #1A4373 100%)',
+  EPIC: 'linear-gradient(135deg, #8B3EC9 0%, #562185 100%)',
+  LEGENDARY: 'linear-gradient(135deg, #D9821E 0%, #9E3019 100%)',
 };
 
 const RARITY_KO: Record<Rarity, string> = {
@@ -86,6 +95,16 @@ const SLOT_SHORT: Record<GearSlot, string> = {
   MOUNT: '말',
 };
 
+const STAT_LABEL_KO: Record<string, string> = {
+  atk: '공격',
+  def: '방어',
+  mag: '책략',
+  spd: '속도',
+  hp: '병력',
+  crit: '치명',
+  evade: '회피',
+};
+
 export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   inventory,
   roster,
@@ -102,16 +121,16 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   onOpenWarehouseSkillBooks,
 }) => {
   const heroList = useMemo(() => Object.values(roster), [roster]);
-  const [subTab, setSubTab] = useState<'EQUIP' | 'FORGE' | 'SHOP'>(() =>
-    openSkillGachaNonce > 0 ? 'SHOP' : 'EQUIP'
-  );
+  const [subTab, setSubTab] = useState<'SHOP' | 'EQUIP' | 'FORGE'>('SHOP');
   const [shopPortal, setShopPortal] = useState<ShopPortalId>(() =>
-    openSkillGachaNonce > 0 ? 'SKILL_GACHA' : 'HUB'
+    openSkillGachaNonce > 0 ? 'SKILL_GACHA' : 'SUPPLIES'
   );
   const [selectedHeroId, setSelectedHeroId] = useState<string>(heroList[0]?.id ?? '');
   const [slotFilter, setSlotFilter] = useState<GearSlot | 'ALL'>('WEAPON');
   const [rarityFilter, setRarityFilter] = useState<RarityFilter>('ALL');
   const [gachaResults, setGachaResults] = useState<SkillGachaPullResult[]>([]);
+  const [showPreviewModal, setShowPreviewModal] = useState(false);
+  const [previewPoolTab, setPreviewPoolTab] = useState<'CURRENT' | 'ALL'>('ALL');
 
   useEffect(() => {
     if (openSkillGachaNonce > 0) {
@@ -126,7 +145,6 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
     [storedSkillBooks]
   );
 
-  // Track who equips what
   const { ownerIdMap, ownerNameMap } = useMemo(() => {
     const idMap = new Map<string, string>();
     const nameMap = new Map<string, string>();
@@ -189,66 +207,42 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
     []
   );
 
-  const portalCards: {
-    id: Exclude<ShopPortalId, 'HUB'>;
-    title: string;
-    subtitle: string;
-    badge: string;
-    accent: string;
-    icon: React.ReactNode;
+  const allShopGearItems = useMemo(
+    () =>
+      Object.values(ITEM_TEMPLATES)
+        .filter((t) => t.slot !== 'TROOP')
+        .sort((a, b) => {
+          const ra = RARITY_ORDER[a.rarity] ?? 9;
+          const rb = RARITY_ORDER[b.rarity] ?? 9;
+          if (ra !== rb) return ra - rb;
+          return b.price - a.price;
+        }),
+    []
+  );
+
+  const currentPortalPreviewItems = useMemo(() => {
+    if (shopPortal === 'WEAPON' || shopPortal === 'ARMOR' || shopPortal === 'RELIC' || shopPortal === 'MOUNT') {
+      return allShopGearItems.filter((it) => it.slot === shopPortal);
+    }
+    return allShopGearItems.slice(0, 15);
+  }, [allShopGearItems, shopPortal]);
+
+  const sidebarPortals: {
+    id: ShopPortalId;
+    label: string;
+    sub: string;
+    dot?: boolean;
   }[] = [
-    {
-      id: 'SUPPLIES',
-      title: '전술 보급품 상점',
-      subtitle: '병종 훈련 교본 · 두강주 명주 · 백련 제련석',
-      badge: '은화 180~240',
-      accent: '#5ED098',
-      icon: <Package className="w-5 h-5 text-[#5ED098]" />,
-    },
-    {
-      id: 'SKILL_GACHA',
-      title: '전술 스킬 비서 뽑기',
-      subtitle: '1회(180은) · 10연(1,600은 · A등급 이상 확정)',
-      badge: `${tacticalBooks.length}종 비서 풀`,
-      accent: '#F5B041',
-      icon: <Dices className="w-5 h-5 text-[#F5B041]" />,
-    },
-    {
-      id: 'WEAPON',
-      title: '무기 상점 (명검·신창)',
-      subtitle: '방천화극 · 청룡언월도 · 연주궁 등 등급별 무기',
-      badge: `${Object.values(ITEM_TEMPLATES).filter((i) => i.slot === 'WEAPON').length}종`,
-      accent: '#E05A47',
-      icon: <Swords className="w-5 h-5 text-[#E05A47]" />,
-    },
-    {
-      id: 'ARMOR',
-      title: '갑옷 상점 (전포·명갑)',
-      subtitle: '연환갑 · 황금쇄자갑 등 방어·생존 장비',
-      badge: `${Object.values(ITEM_TEMPLATES).filter((i) => i.slot === 'ARMOR').length}종`,
-      accent: '#4F94D4',
-      icon: <Shield className="w-5 h-5 text-[#4F94D4]" />,
-    },
-    {
-      id: 'RELIC',
-      title: '서적 · 보물 상점',
-      subtitle: '태평요술서 · 옥새 · 병법서 등 지력·치명 보물',
-      badge: `${Object.values(ITEM_TEMPLATES).filter((i) => i.slot === 'RELIC').length}종`,
-      accent: '#B277E0',
-      icon: <BookOpen className="w-5 h-5 text-[#B277E0]" />,
-    },
-    {
-      id: 'MOUNT',
-      title: '명마 상점 (적토·적로)',
-      subtitle: '적토마 · 적로 · 절영 등 기동력·회피 명마',
-      badge: `${Object.values(ITEM_TEMPLATES).filter((i) => i.slot === 'MOUNT').length}종`,
-      accent: '#D4A853',
-      icon: <Compass className="w-5 h-5 text-[#D4A853]" />,
-    },
+    { id: 'SUPPLIES', label: '보급품 진열대', sub: '교본 · 명주 · 석', dot: gold >= 180 },
+    { id: 'SKILL_GACHA', label: '비서 뽑기 전각', sub: `${tacticalBooks.length}종 비서` },
+    { id: 'WEAPON', label: '무기 · 신창 상점', sub: `${Object.values(ITEM_TEMPLATES).filter((i) => i.slot === 'WEAPON').length}종` },
+    { id: 'ARMOR', label: '갑옷 · 전포 상점', sub: `${Object.values(ITEM_TEMPLATES).filter((i) => i.slot === 'ARMOR').length}종` },
+    { id: 'RELIC', label: '서적 · 보물 상점', sub: `${Object.values(ITEM_TEMPLATES).filter((i) => i.slot === 'RELIC').length}종` },
+    { id: 'MOUNT', label: '명마 · 적토 상점', sub: `${Object.values(ITEM_TEMPLATES).filter((i) => i.slot === 'MOUNT').length}종` },
   ];
 
   const renderRarityFilterBar = () => (
-    <div className="flex flex-wrap items-center gap-1 p-1 bg-[#14171C] rounded-lg border border-[#252B35]">
+    <div className="flex flex-wrap items-center gap-1 p-1 bg-[#1A0E0C]/85 rounded-lg border border-[#7E5D35]/60">
       {(['ALL', 'LEGENDARY', 'EPIC', 'RARE', 'COMMON'] as RarityFilter[]).map((rf) => {
         const active = rarityFilter === rf;
         return (
@@ -257,9 +251,11 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
             type="button"
             onClick={() => setRarityFilter(rf)}
             className={`px-2.5 py-1 rounded text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
-              active ? 'bg-[#2B241A] border border-[#D4A853]/70' : 'text-[#8E96A4] hover:text-[#EAE6DF]'
+              active
+                ? 'bg-[#4E2318] border border-[#E5B85C]/80 shadow-sm'
+                : 'text-[#C7B398] hover:text-[#FFF4DE]'
             }`}
-            style={active ? { color: rf === 'ALL' ? '#F3EFE8' : RARITY_COLORS[rf] } : undefined}
+            style={active ? { color: rf === 'ALL' ? '#FFF5DE' : RARITY_COLORS[rf] } : undefined}
           >
             {rf === 'ALL' ? '전체 등급' : RARITY_KO[rf]}
           </button>
@@ -267,6 +263,146 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
       })}
     </div>
   );
+
+  // Event-Shop style Cream-Parchment Showcase Card
+  const renderEventShopCard = (params: {
+    key: string;
+    title: string;
+    rarity: Rarity;
+    imageUrl?: string;
+    slot?: ItemSlot;
+    badgeCountText?: string;
+    statsChips?: string[];
+    effectText?: string;
+    description: string;
+    ownedCount?: number;
+    price: number;
+    canBuy: boolean;
+    onBuy: () => void;
+    buyLabel?: string;
+  }) => {
+    const {
+      key,
+      title,
+      rarity,
+      imageUrl,
+      slot,
+      badgeCountText,
+      statsChips,
+      effectText,
+      description,
+      ownedCount,
+      price,
+      canBuy,
+      onBuy,
+      buyLabel,
+    } = params;
+
+    return (
+      <div
+        key={key}
+        className="rounded-[6px] overflow-hidden border border-[#6B5738] shadow-[0_6px_16px_rgba(0,0,0,0.45)] flex flex-col justify-between"
+        style={{
+          background: 'linear-gradient(180deg, #EDE4CF 0%, #DFD3B6 100%)',
+        }}
+      >
+        {/* Olive-Bronze Top Header Strip */}
+        <div
+          className="px-3 py-1.5 flex items-center justify-between gap-2 border-b border-[#635235]"
+          style={{
+            background: 'linear-gradient(180deg, #8A764F 0%, #6D5B3C 100%)',
+          }}
+        >
+          <span className="text-[13px] font-extrabold text-[#FFF7E2] truncate drop-shadow-sm">
+            {title}
+          </span>
+          <span
+            className="text-[10px] font-black px-1.5 py-0.5 rounded bg-black/35 border border-white/15 shrink-0"
+            style={{ color: rarity === 'COMMON' ? '#EAE6DF' : RARITY_COLORS[rarity] }}
+          >
+            {RARITY_KO[rarity]}
+          </span>
+        </div>
+
+        {/* Center Framed Item Showcase + Details */}
+        <div className="px-3 pt-3 pb-2 flex flex-col items-center text-center gap-2 flex-1">
+          <div className="relative p-1 rounded-lg bg-[#2A1D12] border-2 border-[#B38E4B] shadow-inner">
+            <ItemArt src={imageUrl} name={title} rarity={rarity} slot={slot} size="lg" />
+            {/* Top-left Crimson/Rarity Corner Marker (matching 9_dd930517.PNG) */}
+            <div
+              className="absolute -top-1 -left-1 px-1 py-[1px] rounded-tl rounded-br text-[9px] font-black text-[#FFF5DC] border border-[#F5D27D]/60 shadow"
+              style={{ background: RARITY_RIBBON_BG[rarity] }}
+            >
+              {RARITY_KO[rarity].slice(0, 1)}
+            </div>
+            {badgeCountText && (
+              <span className="absolute bottom-0.5 right-1 px-1 rounded bg-black/75 text-[10px] font-mono-num font-black text-[#FFF1C7] leading-tight">
+                {badgeCountText}
+              </span>
+            )}
+          </div>
+
+          {statsChips && statsChips.length > 0 && (
+            <div className="flex flex-wrap items-center justify-center gap-1">
+              {statsChips.map((chip) => (
+                <span
+                  key={chip}
+                  className="px-1.5 py-0.5 rounded bg-[#D3C4A1] border border-[#A6926A] text-[10.5px] font-mono-num font-bold text-[#2D2114]"
+                >
+                  {chip}
+                </span>
+              ))}
+            </div>
+          )}
+
+          {effectText && (
+            <div className="text-[11px] font-bold text-[#145C3E] leading-snug">{effectText}</div>
+          )}
+
+          <p className="text-[11px] text-[#453524] leading-snug line-clamp-2">{description}</p>
+        </div>
+
+        {/* Owned Strip + Bottom Bronze Coin Purchase Bar */}
+        <div className="pt-1">
+          {ownedCount !== undefined && (
+            <div className="px-3 pb-1 text-center text-[11px] font-mono-num font-semibold text-[#4A3928]">
+              보유 수량: <strong className="text-[#23180E]">{ownedCount}개</strong>
+            </div>
+          )}
+
+          <button
+            type="button"
+            disabled={!canBuy}
+            onClick={onBuy}
+            className={`w-full px-3 py-2 flex items-center justify-between gap-2 border-t border-[#8D7B57] transition-all ${
+              canBuy
+                ? 'cursor-pointer hover:brightness-105 active:brightness-95'
+                : 'opacity-65 cursor-not-allowed'
+            }`}
+            style={{
+              background: canBuy
+                ? 'linear-gradient(180deg, #C9B993 0%, #AD9A72 100%)'
+                : 'linear-gradient(180deg, #B9B09E 0%, #99907E 100%)',
+            }}
+          >
+            <span className="inline-flex items-center gap-1.5 text-xs font-mono-num font-black text-[#24180B]">
+              <Coins className="w-3.5 h-3.5 text-[#9C5C08]" />
+              {price.toLocaleString()}
+            </span>
+            <span
+              className={`px-2.5 py-0.5 rounded text-[11px] font-extrabold shadow-sm ${
+                canBuy
+                  ? 'bg-gradient-to-b from-[#9E2B20] to-[#6E1A12] border border-[#E7BC66] text-[#FFF3D4]'
+                  : 'bg-[#5E574B] text-[#DDD6C8]'
+              }`}
+            >
+              {buyLabel ?? '구입'}
+            </span>
+          </button>
+        </div>
+      </div>
+    );
+  };
 
   const renderEquipmentShopCategory = (slot: GearSlot) => {
     const items = Object.values(ITEM_TEMPLATES)
@@ -279,82 +415,41 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
       });
 
     return (
-      <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2A303B] pb-3">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setShopPortal('HUB')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#493A27] bg-[#241C14] hover:bg-[#32261B] text-xs font-bold text-[#F3DFB1] cursor-pointer whitespace-nowrap"
-            >
-              <ArrowLeft className="w-3.5 h-3.5 text-[#D4A853]" />
-              군수 상점 목록
-            </button>
-            <div>
-              <h3 className="text-base font-bold text-[#F3EFE8]">{SLOT_KO[slot]} 상점 (등급별 정렬)</h3>
-              <p className="text-xs text-[#9EA4B0]">전설 → 영웅 → 희귀 → 일반 순으로 관리됩니다.</p>
-            </div>
+      <div className="space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 pb-2.5 border-b border-[#7D3A2A]/60">
+          <div>
+            <h3 className="text-sm @xl:text-base font-extrabold text-[#FFEBC4]">
+              {SLOT_KO[slot]} 전속 진열대
+            </h3>
+            <p className="text-[11px] text-[#E6C7A3]">
+              전설 → 영웅 → 희귀 → 일반 순으로 진열됩니다.
+            </p>
           </div>
-
           {renderRarityFilterBar()}
         </div>
 
-        <div className="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 @md:grid-cols-2 @2xl:grid-cols-3 @4xl:grid-cols-4 gap-3">
           {items.map((it) => {
             const canBuy = gold >= it.price;
             const ownedCnt = ownedGearCountByTemplate[it.id] ?? 0;
-            return (
-              <div
-                key={it.id}
-                className="p-4 rounded-lg bg-[#16191E] border border-[#282E39] flex flex-col justify-between gap-3"
-              >
-                <div className="flex items-start gap-3">
-                  <ItemArt src={it.imageUrl} name={it.name} rarity={it.rarity} size="sm" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className="text-sm font-bold truncate"
-                        style={{ color: RARITY_COLORS[it.rarity] }}
-                      >
-                        {it.name}
-                      </span>
-                      <span
-                        className="text-[11px] font-bold shrink-0"
-                        style={{ color: RARITY_COLORS[it.rarity] }}
-                      >
-                        {RARITY_KO[it.rarity]}
-                      </span>
-                    </div>
-                    <div className="text-xs font-mono-num text-[#C6CBD4] mt-1 flex flex-wrap gap-2">
-                      {Object.entries(it.baseStats).map(([k, v]) => (
-                        <span key={k}>
-                          {k.toUpperCase()} +{v}
-                        </span>
-                      ))}
-                    </div>
-                    {it.specialEffect && (
-                      <div className="text-[11px] text-[#4CA97E] mt-1">{it.specialEffect}</div>
-                    )}
-                    <p className="text-xs text-[#9EA4B0] mt-1 leading-relaxed">{it.description}</p>
-                  </div>
-                </div>
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#252A34]">
-                  <span className="text-[11px] font-mono-num text-[#8E96A4]">보유 {ownedCnt}개</span>
-                  <button
-                    type="button"
-                    disabled={!canBuy}
-                    onClick={() => onBuyItem(it.id)}
-                    className={`px-3.5 py-1.5 rounded text-xs font-bold whitespace-nowrap ${
-                      canBuy
-                        ? 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
-                        : 'bg-[#232832] text-[#666F7E] cursor-not-allowed'
-                    }`}
-                  >
-                    구입 (은화 {it.price.toLocaleString()})
-                  </button>
-                </div>
-              </div>
+            const chips = Object.entries(it.baseStats).map(
+              ([k, v]) => `${STAT_LABEL_KO[k] ?? k.toUpperCase()} +${v}`
             );
+
+            return renderEventShopCard({
+              key: it.id,
+              title: it.name,
+              rarity: it.rarity,
+              imageUrl: it.imageUrl,
+              slot: it.slot,
+              statsChips: chips,
+              effectText: it.specialEffect,
+              description: it.description,
+              ownedCount: ownedCnt,
+              price: it.price,
+              canBuy,
+              onBuy: () => onBuyItem(it.id),
+            });
           })}
         </div>
       </div>
@@ -362,65 +457,519 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   };
 
   return (
-    <div className="space-y-4 @3xl:space-y-6">
-      {/* Sub-Header Controls */}
-      <div className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-3 @2xl:gap-4 rounded-xl bg-[#1C2026] border border-[#2A303B] p-3 @2xl:p-4">
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-[#14171C] rounded-lg w-fit">
+    <div className="space-y-4">
+      {/* Top Mode Bar: 상점 / 장비 편성 / 대장간 제련 */}
+      <div className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-[#2A1310] via-[#1C191F] to-[#1A1311] border border-[#6E492D] p-3">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-[#120D0B] border border-[#473121] rounded-lg w-fit">
+          <button
+            type="button"
+            onClick={() => setSubTab('SHOP')}
+            className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+              subTab === 'SHOP'
+                ? 'bg-gradient-to-b from-[#E5B85C] to-[#BC882E] text-[#1C1108] shadow'
+                : 'text-[#CBB89D] hover:text-[#FFF3D8]'
+            }`}
+          >
+            <ShoppingBag className="w-3.5 h-3.5" />
+            군웅 상점 (이벤트 진열대)
+          </button>
           <button
             type="button"
             onClick={() => setSubTab('EQUIP')}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-              subTab === 'EQUIP' ? 'bg-[#D4A853] text-[#111317] font-bold' : 'text-[#8E96A4] hover:text-[#EAE6DF]'
+            className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+              subTab === 'EQUIP'
+                ? 'bg-gradient-to-b from-[#E5B85C] to-[#BC882E] text-[#1C1108] shadow'
+                : 'text-[#CBB89D] hover:text-[#FFF3D8]'
             }`}
           >
             <Swords className="w-3.5 h-3.5" />
-            4부위 장비 편성 (무구·서적·명마)
+            4부위 장비 편성
           </button>
           <button
             type="button"
             onClick={() => setSubTab('FORGE')}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-              subTab === 'FORGE' ? 'bg-[#282F3B] text-[#F3EFE8]' : 'text-[#8E96A4] hover:text-[#EAE6DF]'
+            className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+              subTab === 'FORGE'
+                ? 'bg-gradient-to-b from-[#E5B85C] to-[#BC882E] text-[#1C1108] shadow'
+                : 'text-[#CBB89D] hover:text-[#FFF3D8]'
             }`}
           >
             <Hammer className="w-3.5 h-3.5" />
-            대장간 일괄 제련 · 분해
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setSubTab('SHOP');
-              setShopPortal('HUB');
-            }}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-              subTab === 'SHOP' ? 'bg-[#282F3B] text-[#F3EFE8]' : 'text-[#8E96A4] hover:text-[#EAE6DF]'
-            }`}
-          >
-            <ShoppingBag className="w-3.5 h-3.5" />
-            군수 상점 · 스킬 뽑기
+            무구 제련 · 분해
           </button>
         </div>
 
-        <div className="flex items-center gap-4 text-xs font-mono-num text-[#9EA4B0]">
-          <span>
-            보유 장비 <strong className="text-[#EAE6DF]">{gearInventory.length}개</strong>
+        <div className="flex items-center gap-3 text-xs font-mono-num text-[#DFD1BA]">
+          <span className="px-2.5 py-1 rounded bg-[#140E0C] border border-[#4E3824]">
+            보유 무구 <strong className="text-[#FFF2D6]">{gearInventory.length}개</strong>
           </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            은화 <strong className="text-[#D4A853]">{gold.toLocaleString()}</strong>
+          <span className="px-2.5 py-1 rounded bg-[#140E0C] border border-[#4E3824]">
+            은화 <strong className="text-[#F2C15A]">{gold.toLocaleString()}</strong>
           </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            제련석 <strong className="text-[#4F94D4]">{stones}</strong>
+          <span className="px-2.5 py-1 rounded bg-[#140E0C] border border-[#4E3824]">
+            제련석 <strong className="text-[#63B3ED]">{stones}</strong>
           </span>
         </div>
       </div>
 
-      {/* TAB 1: Dedicated 4-Slot Equipment Management UI */}
+      {/* TAB 1 (DEFAULT): Crimson Pavilion Event-Shop Style Showcase */}
+      {subTab === 'SHOP' && (
+        <div
+          data-testid="armory-shop-portal-hub"
+          className="relative rounded-2xl overflow-hidden border-2 border-[#7A522C] p-3 @2xl:p-5 shadow-[0_18px_48px_rgba(0,0,0,0.75)]"
+          style={{
+            background:
+              'radial-gradient(circle at 20% 10%, rgba(189,75,44,0.28), transparent 45%), radial-gradient(circle at 85% 20%, rgba(229,184,92,0.18), transparent 42%), linear-gradient(180deg, #27131A 0%, #190F14 55%, #120B0D 100%)',
+          }}
+        >
+          {/* Decorative Pavilion Roof Eaves + Circular Gold Medallion Header */}
+          <div className="relative mx-auto max-w-[1160px]">
+            <div
+              className="relative rounded-t-xl border-x-2 border-t-4 border-[#5E4124] px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+              style={{
+                background: 'linear-gradient(180deg, #3D2618 0%, #26150E 100%)',
+                boxShadow: 'inset 0 2px 0 rgba(255,222,155,0.22)',
+              }}
+            >
+              {/* Left Info Label */}
+              <div className="hidden @xl:flex items-center gap-2 text-[11px] font-semibold text-[#E8CFA1]">
+                <Sparkles className="w-3.5 h-3.5 text-[#F5C469]" />
+                <span>전장 보급 · 명품 특별 진열관</span>
+              </div>
+
+              {/* Center Medallion Plaque: 군 웅 상 점 */}
+              <div className="flex items-center gap-1.5 mx-auto @xl:mx-0">
+                {['군', '웅', '상', '점'].map((ch) => (
+                  <div
+                    key={ch}
+                    className="w-8 h-8 @xl:w-9 @xl:h-9 rounded-full border-2 border-[#F3C86A] flex items-center justify-center shadow-[0_2px_10px_rgba(0,0,0,0.65)]"
+                    style={{
+                      background: 'radial-gradient(circle at 35% 30%, #D94126, #801912 78%)',
+                    }}
+                  >
+                    <span className="font-display text-sm @xl:text-base font-black text-[#FFF2BE]">
+                      {ch}
+                    </span>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setShowPreviewModal(true)}
+                  className="ml-1.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#24130D] hover:bg-[#3A2016] border border-[#D4A853]/70 text-[11px] font-bold text-[#F5D689] cursor-pointer whitespace-nowrap shadow"
+                  title="상점 전체 보상풀 미리보기"
+                >
+                  <HelpCircle className="w-3.5 h-3.5 text-[#F5C469]" />
+                  <span>보상 미리보기</span>
+                </button>
+              </div>
+
+              {/* Right Live Currency */}
+              <div className="flex items-center gap-2.5 text-xs font-mono-num">
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#160D09] border border-[#805C33] text-[#F5D27B] font-bold">
+                  <Coins className="w-3.5 h-3.5 text-[#F5B041]" />
+                  {gold.toLocaleString()}
+                </span>
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#160D09] border border-[#3B5F88] text-[#93C5FD] font-bold">
+                  제련석 {stones}
+                </span>
+              </div>
+            </div>
+
+            {/* Pavilion Body: Left Sidebar Rail + Crimson Lacquered Showcase Frame */}
+            <div className="grid grid-cols-12 rounded-b-xl overflow-hidden border-2 border-t-0 border-[#5E4124] shadow-2xl">
+              {/* Left Sidebar Category Tabs (matching 9_dd930517.PNG left rail) */}
+              <aside
+                className="col-span-12 @xl:col-span-3 p-2.5 @xl:p-3 flex @xl:flex-col justify-between gap-2 overflow-x-auto @xl:overflow-visible border-b @xl:border-b-0 @xl:border-r border-[#5C3A22]"
+                style={{
+                  background: 'linear-gradient(180deg, #2B1211 0%, #1C0B0C 100%)',
+                }}
+              >
+                <div className="flex @xl:flex-col gap-1.5 min-w-max @xl:min-w-0">
+                  {sidebarPortals.map((tab) => {
+                    const active = shopPortal === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        data-testid={`shop-portal-${tab.id}`}
+                        onClick={() => {
+                          setShopPortal(tab.id);
+                          setGachaResults([]);
+                        }}
+                        className={`relative px-3 py-2.5 rounded-lg text-left transition-all cursor-pointer flex items-center justify-between gap-2 whitespace-nowrap ${
+                          active
+                            ? 'border-l-4 border-[#F5C469] text-[#FFEEC8] shadow-md'
+                            : 'text-[#C6AE94] hover:text-[#FFF0D4] hover:bg-white/5'
+                        }`}
+                        style={
+                          active
+                            ? {
+                                background:
+                                  'linear-gradient(90deg, rgba(164,62,38,0.68) 0%, rgba(92,31,20,0.28) 75%, transparent 100%)',
+                              }
+                            : undefined
+                        }
+                      >
+                        <div>
+                          <div className="text-xs @xl:text-[13px] font-extrabold">{tab.label}</div>
+                          <div className="text-[10px] text-[#C8B297] mt-0.5 hidden @xl:block">
+                            {tab.sub}
+                          </div>
+                        </div>
+                        {tab.dot && (
+                          <span className="w-2 h-2 rounded-full bg-[#E85442] shadow-[0_0_6px_#E85442] shrink-0" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="hidden @xl:block mt-4 pt-3 border-t border-[#4B2C20] space-y-1.5 text-[11px] text-[#C8B297]">
+                  <div className="flex items-center justify-between">
+                    <span>창고 비서</span>
+                    <strong className="font-mono-num text-[#F5C469]">{totalStoredSkillBooks}권</strong>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span>보유 장비</span>
+                    <strong className="font-mono-num text-[#E8DFCE]">{gearInventory.length}개</strong>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowPreviewModal(true)}
+                    className="w-full mt-1 py-1.5 rounded bg-[#3A1B14] hover:bg-[#4F251B] border border-[#966D3D] text-[11px] font-bold text-[#F5D999] cursor-pointer"
+                  >
+                    총 보상풀 확인
+                  </button>
+                </div>
+              </aside>
+
+              {/* Main Crimson Showcase Pavilion Panel */}
+              <div
+                className="col-span-12 @xl:col-span-9 relative p-3.5 @2xl:p-5"
+                style={{
+                  background:
+                    'linear-gradient(180deg, #5A1916 0%, #411110 45%, #2D0B0A 100%)',
+                }}
+              >
+                {/* Top Red Silk Drape Swag Trim */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-0 inset-x-0 h-3 opacity-85"
+                  style={{
+                    background:
+                      'repeating-radial-gradient(circle at 48px -4px, #8F251B 0, #8F251B 36px, #4D120D 38px, transparent 42px)',
+                  }}
+                />
+                {/* Left & Right Decorative Hanging Lantern Accents */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none hidden @3xl:flex flex-col gap-3 absolute left-1.5 top-5"
+                >
+                  {[0, 1, 2].map((l) => (
+                    <span
+                      key={l}
+                      className="w-3 h-4 rounded-full bg-gradient-to-b from-[#F5573C] to-[#9E1C14] border border-[#F5C469]/70 shadow-[0_0_8px_rgba(245,98,66,0.55)]"
+                    />
+                  ))}
+                </div>
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none hidden @3xl:flex flex-col gap-3 absolute right-1.5 top-5"
+                >
+                  {[0, 1, 2].map((l) => (
+                    <span
+                      key={l}
+                      className="w-3 h-4 rounded-full bg-gradient-to-b from-[#F5573C] to-[#9E1C14] border border-[#F5C469]/70 shadow-[0_0_8px_rgba(245,98,66,0.55)]"
+                    />
+                  ))}
+                </div>
+
+                {/* Showcase Content Area */}
+                <div className="relative z-10 @3xl:px-3 pt-1">
+                  {/* Portal 1: Strategic Supplies */}
+                  {shopPortal === 'SUPPLIES' && (
+                    <div className="space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#7D3A2A]/60">
+                        <div>
+                          <h3 className="text-sm @xl:text-base font-extrabold text-[#FFEBC4]">
+                            전술 보급품 · 군수 상점
+                          </h3>
+                          <p className="text-[11px] text-[#E6C7A3]">
+                            병종 훈련 교본, 두강주 명주, 백련 제련석을 상시 보급합니다.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 @md:grid-cols-3 gap-3.5">
+                        {renderEventShopCard({
+                          key: 'supply_manual',
+                          title: '병종 훈련 교본',
+                          rarity: 'RARE',
+                          imageUrl: SUPPLY_ART.scroll,
+                          badgeCountText: '1권',
+                          statsChips: ['병종 해금', 'Lv.5~10 수련'],
+                          description: '장수의 상위 병종 해금 및 변종 숙련도 수련에 사용합니다.',
+                          price: 220,
+                          canBuy: gold >= 220,
+                          onBuy: () => onBuySupply('MANUAL'),
+                        })}
+
+                        {renderEventShopCard({
+                          key: 'supply_wine',
+                          title: '두강주 명주',
+                          rarity: 'EPIC',
+                          imageUrl: SUPPLY_ART.supply,
+                          badgeCountText: '1병',
+                          statsChips: ['주연 개방', '친밀도 대폭↑'],
+                          description: '인연 교류 화면에서 장수 간 주연을 열어 친밀도를 높입니다.',
+                          price: 180,
+                          canBuy: gold >= 180,
+                          onBuy: () => onBuySupply('WINE'),
+                        })}
+
+                        {renderEventShopCard({
+                          key: 'supply_stones',
+                          title: '백련 제련석',
+                          rarity: 'LEGENDARY',
+                          imageUrl: SUPPLY_ART.jadeSeal,
+                          badgeCountText: '3개',
+                          statsChips: ['무구·군기 강화', '스킬 승급'],
+                          description: '병종 군기와 무구 제련, S/SS 스킬 승급에 사용하는 핵심 재화입니다.',
+                          price: 240,
+                          canBuy: gold >= 240,
+                          onBuy: () => onBuySupply('STONES'),
+                        })}
+                      </div>
+
+                      {/* Featured Rare Treasures Row inside Supplies Showcase */}
+                      <div className="pt-2 space-y-2.5">
+                        <div className="flex items-center justify-between text-xs font-bold text-[#F5D689]">
+                          <span>오늘의 추천 명품 · 바로 구매</span>
+                          <button
+                            type="button"
+                            onClick={() => setShopPortal('WEAPON')}
+                            className="inline-flex items-center gap-1 text-[11px] text-[#FFEBC4] hover:underline cursor-pointer"
+                          >
+                            무기 전체 보기
+                            <ArrowRight className="w-3 h-3" />
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 @md:grid-cols-2 @2xl:grid-cols-4 gap-3">
+                          {allShopGearItems.slice(0, 4).map((it) =>
+                            renderEventShopCard({
+                              key: `feat_${it.id}`,
+                              title: it.name,
+                              rarity: it.rarity,
+                              imageUrl: it.imageUrl,
+                              slot: it.slot,
+                              statsChips: Object.entries(it.baseStats).map(
+                                ([k, v]) => `${STAT_LABEL_KO[k] ?? k.toUpperCase()} +${v}`
+                              ),
+                              effectText: it.specialEffect,
+                              description: it.description,
+                              ownedCount: ownedGearCountByTemplate[it.id] ?? 0,
+                              price: it.price,
+                              canBuy: gold >= it.price,
+                              onBuy: () => onBuyItem(it.id),
+                            })
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Portal 2: Skill Book Gacha */}
+                  {shopPortal === 'SKILL_GACHA' && (
+                    <div data-testid="skill-gacha-panel" className="space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3 pb-2.5 border-b border-[#7D3A2A]/60">
+                        <div>
+                          <h3 className="text-sm @xl:text-base font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
+                            <Dices className="w-4 h-4 text-[#F5C469]" />
+                            전술 스킬 비서 뽑기 (창고 자동 보관 · 전설 Lv.1~5 승급)
+                          </h3>
+                          <p className="text-[11px] text-[#E6C7A3]">
+                            뽑은 비서는 창고 [스킬 비서]에 보관되며, 원하는 장수에게 전수하거나 중복 시 등급 승급이 가능합니다.
+                          </p>
+                        </div>
+
+                        {onOpenWarehouseSkillBooks && (
+                          <button
+                            type="button"
+                            onClick={onOpenWarehouseSkillBooks}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E5B85C]/80 bg-[#2B150E] hover:bg-[#3F1E14] text-xs font-bold text-[#F5D689] cursor-pointer whitespace-nowrap"
+                          >
+                            <Package className="w-3.5 h-3.5 text-[#F5B041]" />
+                            창고 비서실 ({totalStoredSkillBooks}권)
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="rounded-xl bg-[#240D0B]/90 border border-[#7E5233] p-4 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="space-y-1">
+                            <div className="text-[11px] text-[#D7BFA0]">자동 보관 시스템</div>
+                            <div className="text-sm font-bold text-[#FFF2D6]">
+                              창고 [스킬 비서] 보관 중:{' '}
+                              <span className="text-[#F5C469] font-mono-num">{totalStoredSkillBooks}권</span>
+                            </div>
+                            <div className="text-[11px] text-[#7CE4AF]">
+                              전설 미만(C~S) 비서는 창고에서 [병서 잔편]으로 분해 후 10개로 랜덤 비서 변환 가능
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={gold < 180}
+                              onClick={() => setGachaResults(onPullSkillGacha(1))}
+                              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
+                                gold >= 180
+                                  ? 'bg-[#2A425E] hover:bg-[#355375] border border-[#6BB5F5]/70 text-[#EAF4FF] cursor-pointer'
+                                  : 'bg-[#2A1D1B] text-[#7E6B64] cursor-not-allowed'
+                              }`}
+                            >
+                              <Sparkles className="w-3.5 h-3.5 text-[#78C2FF]" />
+                              1회 뽑기 (180은)
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={gold < 1600}
+                              onClick={() => setGachaResults(onPullSkillGacha(10))}
+                              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-extrabold transition-all whitespace-nowrap ${
+                                gold >= 1600
+                                  ? 'bg-gradient-to-b from-[#E5B85C] to-[#BC882E] hover:brightness-110 text-[#1C1108] cursor-pointer shadow'
+                                  : 'bg-[#2A1D1B] text-[#7E6B64] cursor-not-allowed'
+                              }`}
+                            >
+                              <Dices className="w-3.5 h-3.5" />
+                              10연 뽑기 (1,600은 · A+ 확정)
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono-num text-[#DFC8AA] pt-2 border-t border-[#54281E]">
+                          <span>비서 등급 확률:</span>
+                          <span className="text-[#FF7862] font-bold">전설등급 4%</span>
+                          <span className="text-[#F5C469] font-bold">S등급 16%</span>
+                          <span className="text-[#C794F0] font-bold">A등급 28%</span>
+                          <span className="text-[#6EB4F2] font-bold">B등급 28%</span>
+                          <span className="text-[#B8BEC9] font-bold">C등급 24%</span>
+                        </div>
+                      </div>
+
+                      {gachaResults.length > 0 && (
+                        <div
+                          data-testid="skill-gacha-results"
+                          className="rounded-xl border-2 border-[#E5B85C]/80 bg-[#23100E] p-4 space-y-3"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[#FFE39C]">
+                            <span>창고 자동 보관 완료 ({gachaResults.length}권 획득)</span>
+                            <div className="flex items-center gap-3">
+                              {onOpenWarehouseSkillBooks && (
+                                <button
+                                  type="button"
+                                  onClick={onOpenWarehouseSkillBooks}
+                                  className="text-[#7CE4AF] hover:underline cursor-pointer"
+                                >
+                                  창고에서 바로 전수·분해하기 →
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setGachaResults([])}
+                                className="text-[#C7B398] hover:text-white cursor-pointer"
+                              >
+                                결과 닫기
+                              </button>
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-2 @lg:grid-cols-5 gap-2">
+                            {gachaResults.map((res, idx) => {
+                              const gradeColor = getSkillBookGradeColor(res.pulledGrade);
+                              return (
+                                <div
+                                  key={`${res.skillId}_${idx}`}
+                                  className="p-2.5 rounded-lg bg-[#160B0A] border flex flex-col justify-between gap-1.5"
+                                  style={{ borderColor: `${gradeColor}99` }}
+                                >
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span
+                                      className="text-[10.5px] font-mono-num font-black"
+                                      style={{ color: gradeColor }}
+                                    >
+                                      {getSkillBookGradeLabel(res.pulledGrade)}
+                                    </span>
+                                    <span className="text-[10px] font-bold text-[#7CE4AF]">
+                                      창고 보관
+                                    </span>
+                                  </div>
+                                  <div className="text-xs font-bold text-[#FFF3DD] truncate">{res.skillName}</div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="space-y-2">
+                        <div className="text-xs font-bold text-[#F5D689]">
+                          비서 뽑기 전술 스킬 풀 ({tacticalBooks.length}종)
+                        </div>
+                        <div className="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 gap-2.5">
+                          {tacticalBooks.map((sk) => {
+                            const gradeColor = sk.gradeLabel ? '#C794F0' : getSkillGradeColor(sk.baseGrade);
+                            return (
+                              <div
+                                key={sk.id}
+                                className="p-2.5 rounded-lg bg-[#EBE2CC] border border-[#7A6645] flex items-start gap-2.5 text-[#2D2114]"
+                              >
+                                <ItemArt
+                                  src={SUPPLY_ART.scroll}
+                                  name={sk.name}
+                                  rarity={sk.baseGrade === 'S' ? 'LEGENDARY' : sk.baseGrade === 'A' ? 'EPIC' : 'RARE'}
+                                  size="xs"
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-xs font-extrabold text-[#23170D] truncate">
+                                      {sk.name}
+                                    </span>
+                                    <span
+                                      className="text-[10.5px] font-mono-num font-black px-1.5 py-0.5 rounded bg-[#23160E] shrink-0"
+                                      style={{ color: gradeColor }}
+                                    >
+                                      {sk.gradeLabel ?? `${sk.baseGrade}등급`}
+                                    </span>
+                                  </div>
+                                  <p className="text-[11px] text-[#4E3C2A] mt-0.5 line-clamp-2">{sk.description}</p>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Portals 3..6: Equipment Category Showcases */}
+                  {(shopPortal === 'WEAPON' ||
+                    shopPortal === 'ARMOR' ||
+                    shopPortal === 'RELIC' ||
+                    shopPortal === 'MOUNT') &&
+                    renderEquipmentShopCategory(shopPortal)}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: Dedicated 4-Slot Equipment Management UI */}
       {subTab === 'EQUIP' && activeHero && (
         <div className="grid grid-cols-12 gap-3 @2xl:gap-6 items-start">
-          {/* Left: Hero Equipment Sheet */}
-          <div className="col-span-5 rounded-xl bg-[#1C2026] border border-[#2A303B] p-3 @2xl:p-5 space-y-3 @2xl:space-y-4">
+          <div className="col-span-12 @2xl:col-span-5 rounded-xl bg-[#1C2026] border border-[#2A303B] p-3 @2xl:p-5 space-y-3 @2xl:space-y-4">
             <div className="flex items-center justify-between border-b border-[#2A303B] pb-3">
               <h2 className="text-base font-bold text-[#F3EFE8]">장수별 4대 무구 편성</h2>
               <span className="text-xs text-[#9EA4B0]">무기·갑옷·서적·명마</span>
@@ -506,7 +1055,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
 
                     {item && tpl && st ? (
                       <div className="flex items-start gap-3">
-                        <ItemArt src={tpl.imageUrl} name={tpl.name} rarity={tpl.rarity} size="sm" />
+                        <ItemArt src={tpl.imageUrl} name={tpl.name} rarity={tpl.rarity} slot={tpl.slot} size="sm" />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2">
                             <span
@@ -542,8 +1091,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
             </div>
           </div>
 
-          {/* Right: Filtered Armory Vault with Slot + Grade Filters */}
-          <div className="col-span-7 rounded-xl bg-[#1C2026] border border-[#2A303B] p-3 @2xl:p-5 space-y-3 @2xl:space-y-4">
+          <div className="col-span-12 @2xl:col-span-7 rounded-xl bg-[#1C2026] border border-[#2A303B] p-3 @2xl:p-5 space-y-3 @2xl:space-y-4">
             <div className="flex flex-col gap-2.5 border-b border-[#2A303B] pb-3 @2xl:pb-4">
               <div className="flex flex-col @lg:flex-row @lg:items-center justify-between gap-2">
                 <div>
@@ -582,7 +1130,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
 
             {filteredInventory.length === 0 ? (
               <div className="py-10 text-center text-xs text-[#8E96A4]">
-                조건에 맞는 보유 장비가 없습니다. 군수 상점 탭에서 구매하세요.
+                조건에 맞는 보유 장비가 없습니다. 상점 탭에서 구매하세요.
               </div>
             ) : (
               <div className="grid grid-cols-1 @xl:grid-cols-2 gap-3 @2xl:gap-3.5 @4xl:max-h-[680px] @4xl:overflow-y-auto pr-1">
@@ -609,7 +1157,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                       }`}
                     >
                       <div className="flex items-start gap-3">
-                        <ItemArt src={tpl.imageUrl} name={tpl.name} rarity={tpl.rarity} size="sm" />
+                        <ItemArt src={tpl.imageUrl} name={tpl.name} rarity={tpl.rarity} slot={tpl.slot} size="sm" />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2">
                             <span
@@ -711,7 +1259,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
         </div>
       )}
 
-      {/* TAB 2: Batch Forge & Salvage with Slot + Grade Filters */}
+      {/* TAB 3: Batch Forge & Salvage */}
       {subTab === 'FORGE' && (
         <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-3.5 @2xl:p-5 space-y-4 @2xl:space-y-5">
           <div className="flex flex-col gap-3 border-b border-[#2A303B] pb-3 @2xl:pb-4">
@@ -765,7 +1313,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                   className="flex flex-col justify-between p-4 rounded-lg bg-[#16191E] border border-[#282E39]"
                 >
                   <div className="flex items-start gap-3.5">
-                    <ItemArt src={tpl.imageUrl} name={tpl.name} rarity={tpl.rarity} size="sm" />
+                    <ItemArt src={tpl.imageUrl} name={tpl.name} rarity={tpl.rarity} slot={tpl.slot} size="sm" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <span
@@ -834,353 +1382,104 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
         </div>
       )}
 
-      {/* TAB 3: Clickable Sub-UI Portal Hub for 군수 상점 */}
-      {subTab === 'SHOP' && (
-        <div className="space-y-4">
-          {shopPortal === 'HUB' && (
-            <div
-              data-testid="armory-shop-portal-hub"
-              className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-5 space-y-4"
-            >
-              <div className="border-b border-[#2A303B] pb-3 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-lg font-bold text-[#F3EFE8]">군수 상점 · 전속 구역 선택</h2>
-                  <p className="text-xs text-[#9EA4B0] mt-0.5">
-                    원하시는 상점 UI 카드를 눌러 전용 진열대 또는 스킬 비서 뽑기 전각으로 입장하세요.
-                  </p>
-                </div>
-              </div>
+      {/* Modal: Event-Shop Style 보상 미리보기 (8_343373b1.PNG) */}
+      {showPreviewModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 @xl:p-6">
+          <div
+            className="w-full max-w-3xl max-h-[88%] flex flex-col rounded-xl border-2 border-[#7E5D35] shadow-2xl overflow-hidden"
+            style={{
+              background: 'linear-gradient(180deg, #2D2118 0%, #1C140E 100%)',
+            }}
+          >
+            {/* Header */}
+            <div className="shrink-0 px-4 py-3 bg-[#362619] border-b border-[#6C4E2C] flex items-center justify-between">
+              <span className="text-sm font-extrabold text-[#F5E4BF] mx-auto pl-6">
+                보상 미리보기
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowPreviewModal(false)}
+                className="p-1 rounded text-[#E5C98B] hover:text-white hover:bg-black/30 cursor-pointer"
+                aria-label="닫기"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
-              <div className="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 gap-3.5">
-                {portalCards.map((card) => (
-                  <button
-                    key={card.id}
-                    type="button"
-                    data-testid={`shop-portal-${card.id}`}
-                    onClick={() => {
-                      setShopPortal(card.id);
-                      setGachaResults([]);
-                    }}
-                    className="group p-4 rounded-xl bg-gradient-to-b from-[#1A1F28] to-[#13161C] border-2 border-[#2D3442] hover:border-[#D4A853] text-left flex flex-col justify-between gap-4 transition-all cursor-pointer shadow-md"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="p-2.5 rounded-xl bg-[#101318] border border-[#2A313E] shrink-0">
-                        {card.icon}
-                      </div>
-                      <span
-                        className="px-2 py-0.5 rounded bg-black/40 border border-white/10 text-[11px] font-mono-num font-bold"
-                        style={{ color: card.accent }}
+            {/* Pool Tabs: 현재 상점풀 / 총 보상풀 */}
+            <div className="shrink-0 px-4 pt-3 pb-2 flex items-center gap-2 border-b border-[#4A3521]">
+              <button
+                type="button"
+                onClick={() => setPreviewPoolTab('CURRENT')}
+                className={`px-3.5 py-1.5 rounded border text-xs font-bold cursor-pointer ${
+                  previewPoolTab === 'CURRENT'
+                    ? 'bg-gradient-to-b from-[#9E783B] to-[#6B4E23] border-[#F0C86E] text-[#FFF4D2]'
+                    : 'bg-[#211811] border-[#4E3925] text-[#B8A286] hover:text-[#F5E4BF]'
+                }`}
+              >
+                현재 진열풀
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreviewPoolTab('ALL')}
+                className={`px-3.5 py-1.5 rounded border text-xs font-bold cursor-pointer ${
+                  previewPoolTab === 'ALL'
+                    ? 'bg-gradient-to-b from-[#9E783B] to-[#6B4E23] border-[#F0C86E] text-[#FFF4D2]'
+                    : 'bg-[#211811] border-[#4E3925] text-[#B8A286] hover:text-[#F5E4BF]'
+                }`}
+              >
+                총 보상풀 ({allShopGearItems.length}종)
+              </button>
+            </div>
+
+            {/* 5-Column Rarity Tile Grid (8_343373b1.PNG) */}
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4">
+              <div className="grid grid-cols-3 @md:grid-cols-5 gap-3">
+                {(previewPoolTab === 'CURRENT' ? currentPortalPreviewItems : allShopGearItems).map(
+                  (it) => {
+                    const owned = ownedGearCountByTemplate[it.id] ?? 0;
+                    return (
+                      <button
+                        key={`prev_${it.id}`}
+                        type="button"
+                        onClick={() => {
+                          setSubTab('SHOP');
+                          if (it.slot !== 'TROOP') setShopPortal(it.slot);
+                          setShowPreviewModal(false);
+                        }}
+                        className="group flex flex-col items-center gap-1.5 cursor-pointer text-center"
                       >
-                        {card.badge}
-                      </span>
-                    </div>
-
-                    <div className="space-y-1">
-                      <div className="text-base font-bold text-[#F5EFE4] group-hover:text-[#F0C562] transition-colors">
-                        {card.title}
-                      </div>
-                      <p className="text-xs text-[#9EA4B0] leading-relaxed">{card.subtitle}</p>
-                    </div>
-
-                    <div className="pt-2.5 border-t border-[#252B36] flex items-center justify-between text-xs font-bold text-[#D4A853]">
-                      <span>상점 입장</span>
-                      <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Sub-UI 1: Strategic Supplies */}
-          {shopPortal === 'SUPPLIES' && (
-            <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2A303B] pb-3">
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setShopPortal('HUB')}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#493A27] bg-[#241C14] hover:bg-[#32261B] text-xs font-bold text-[#F3DFB1] cursor-pointer whitespace-nowrap"
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5 text-[#D4A853]" />
-                    군수 상점 목록
-                  </button>
-                  <h3 className="text-base font-bold text-[#F3EFE8]">전술 보급품 상점</h3>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 @lg:grid-cols-3 gap-3.5">
-                <div className="p-4 rounded-lg bg-[#16191E] border border-[#282E39] flex flex-col justify-between gap-3">
-                  <div className="flex items-start gap-3">
-                    <ItemArt src={SUPPLY_ART.scroll} name="병종 훈련 교본" rarity="RARE" size="sm" />
-                    <div>
-                      <div className="text-sm font-bold text-[#F3EFE8]">병종 훈련 교본 (1권)</div>
-                      <p className="text-xs text-[#9EA4B0] mt-1">
-                        장수의 병종 해금 및 Lv.5~Lv.10 변종 수련에 사용합니다.
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={gold < 220}
-                    onClick={() => onBuySupply('MANUAL')}
-                    className={`py-2 rounded text-xs font-semibold ${
-                      gold >= 220
-                        ? 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
-                        : 'bg-[#232832] text-[#666F7E] cursor-not-allowed'
-                    }`}
-                  >
-                    구매 (은화 220)
-                  </button>
-                </div>
-
-                <div className="p-4 rounded-lg bg-[#16191E] border border-[#282E39] flex flex-col justify-between gap-3">
-                  <div className="flex items-start gap-3">
-                    <ItemArt src={SUPPLY_ART.supply} name="두강주 명주" rarity="EPIC" size="sm" />
-                    <div>
-                      <div className="text-sm font-bold text-[#F3EFE8]">두강주 명주 (1병)</div>
-                      <p className="text-xs text-[#9EA4B0] mt-1">
-                        인연 교류 화면에서 장수 간 주연을 열어 친밀도를 크게 높입니다.
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={gold < 180}
-                    onClick={() => onBuySupply('WINE')}
-                    className={`py-2 rounded text-xs font-semibold ${
-                      gold >= 180
-                        ? 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
-                        : 'bg-[#232832] text-[#666F7E] cursor-not-allowed'
-                    }`}
-                  >
-                    구매 (은화 180)
-                  </button>
-                </div>
-
-                <div className="p-4 rounded-lg bg-[#16191E] border border-[#282E39] flex flex-col justify-between gap-3">
-                  <div className="flex items-start gap-3">
-                    <ItemArt src={SUPPLY_ART.jadeSeal} name="백련 제련석" rarity="RARE" size="sm" />
-                    <div>
-                      <div className="text-sm font-bold text-[#F3EFE8]">백련 제련석 (3개 묶음)</div>
-                      <p className="text-xs text-[#9EA4B0] mt-1">
-                        병종 군기·무구 강화와 S/SS 스킬 승급에 사용됩니다.
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={gold < 240}
-                    onClick={() => onBuySupply('STONES')}
-                    className={`py-2 rounded text-xs font-semibold ${
-                      gold >= 240
-                        ? 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
-                        : 'bg-[#232832] text-[#666F7E] cursor-not-allowed'
-                    }`}
-                  >
-                    구매 (은화 240)
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Sub-UI 2: Skill Book Gacha Shrine */}
-          {shopPortal === 'SKILL_GACHA' && (
-            <div
-              data-testid="skill-gacha-panel"
-              className="rounded-xl bg-gradient-to-b from-[#1E1A24] to-[#14171D] border-2 border-[#7A5E3B] p-4 @2xl:p-5 space-y-4 shadow-xl"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#3A3027] pb-3">
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setShopPortal('HUB')}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#493A27] bg-[#241C14] hover:bg-[#32261B] text-xs font-bold text-[#F3DFB1] cursor-pointer whitespace-nowrap"
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5 text-[#D4A853]" />
-                    군수 상점 목록
-                  </button>
-                  <div>
-                    <h3 className="text-base font-bold text-[#F5E8CE] flex items-center gap-1.5">
-                      <Dices className="w-4 h-4 text-[#F5B041]" />
-                      전술 스킬 비서 뽑기 (창고 자동 보관 · 전설 Lv.1~5 승급)
-                    </h3>
-                    <p className="text-xs text-[#B7A68F]">
-                      뽑은 스킬 비서는 자동으로 창고 [스킬 비서]에 보관되며, 원하는 장수에게 전수하거나 중복 시 등급 승급(C→S→전설 Lv.1~5)이 가능합니다.
-                    </p>
-                  </div>
-                </div>
-
-                {onOpenWarehouseSkillBooks && (
-                  <button
-                    type="button"
-                    onClick={onOpenWarehouseSkillBooks}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#D4A853]/70 bg-[#2A2116] hover:bg-[#3A2D1E] text-xs font-bold text-[#F5D689] cursor-pointer whitespace-nowrap"
-                  >
-                    <Package className="w-3.5 h-3.5 text-[#F5B041]" />
-                    창고(스킬 비서) 열기 ({totalStoredSkillBooks}권)
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
+                        <div className="relative w-full aspect-square max-w-[96px] rounded-md overflow-hidden border-2 border-[#9B753D] bg-[#241A12] shadow-md group-hover:border-[#F5C469] transition-colors flex items-center justify-center p-1.5">
+                          <ItemArt
+                            src={it.imageUrl}
+                            name={it.name}
+                            rarity={it.rarity}
+                            slot={it.slot}
+                            size="lg"
+                            className="!w-full !h-full !border-0"
+                          />
+                          {/* Diagonal Top-Left Rarity Ribbon */}
+                          <span
+                            className="absolute top-1.5 -left-4 w-16 py-[1px] -rotate-45 text-center text-[9px] font-black text-[#FFF5DC] shadow"
+                            style={{ background: RARITY_RIBBON_BG[it.rarity] }}
+                          >
+                            {RARITY_KO[it.rarity]}
+                          </span>
+                          {/* Bottom 보유 / 가격 Strip */}
+                          <span className="absolute bottom-0 inset-x-0 py-0.5 bg-black/75 text-[10px] font-mono-num font-bold text-[#F5EAD2]">
+                            {owned > 0 ? `보유: ${owned}` : `${it.price.toLocaleString()}은`}
+                          </span>
+                        </div>
+                        <span className="text-[11px] font-bold text-[#E5BD67] group-hover:text-[#FFF0B8] leading-tight line-clamp-2">
+                          {it.name}
+                        </span>
+                      </button>
+                    );
+                  }
                 )}
               </div>
-
-              {/* Warehouse Storage Strip + Gacha Actions */}
-              <div className="rounded-xl bg-[#14171D] border border-[#3B3227] p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="text-xs text-[#9EA4B0]">자동 보관 시스템</div>
-                    <div className="text-sm font-bold text-[#F5EFE4]">
-                      창고 [스킬 비서] 보관 중: <span className="text-[#F5B041] font-mono-num">{totalStoredSkillBooks}권</span>
-                    </div>
-                    <div className="text-[11px] text-[#6AD19E]">
-                      전설 미만(C~S) 비서는 창고에서 [병서 잔편]으로 분해 후 10개로 랜덤 비서 변환 가능
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={gold < 180}
-                      onClick={() => setGachaResults(onPullSkillGacha(1))}
-                      className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
-                        gold >= 180
-                          ? 'bg-[#2B3749] hover:bg-[#38485F] border border-[#5DA6E8]/60 text-[#EAF4FF] cursor-pointer'
-                          : 'bg-[#20242C] text-[#5C6473] cursor-not-allowed'
-                      }`}
-                    >
-                      <Sparkles className="w-3.5 h-3.5 text-[#5DA6E8]" />
-                      1회 뽑기 (180은)
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={gold < 1600}
-                      onClick={() => setGachaResults(onPullSkillGacha(10))}
-                      className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
-                        gold >= 1600
-                          ? 'bg-gradient-to-b from-[#E3B860] to-[#C29237] hover:brightness-110 text-[#14100A] cursor-pointer shadow'
-                          : 'bg-[#20242C] text-[#5C6473] cursor-not-allowed'
-                      }`}
-                    >
-                      <Dices className="w-3.5 h-3.5" />
-                      10연 뽑기 (1,600은 · A+ 확정)
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono-num text-[#B7A68F] pt-2 border-t border-[#252A34]">
-                  <span>비서 등급 확률:</span>
-                  <span className="text-[#FF6B4A] font-bold">전설등급 4%</span>
-                  <span className="text-[#F5B041] font-bold">S등급 16%</span>
-                  <span className="text-[#BA85E8] font-bold">A등급 28%</span>
-                  <span className="text-[#4F94D4] font-bold">B등급 28%</span>
-                  <span className="text-[#9EA4B0] font-bold">C등급 24%</span>
-                </div>
-              </div>
-
-              {/* Gacha Pull Results */}
-              {gachaResults.length > 0 && (
-                <div
-                  data-testid="skill-gacha-results"
-                  className="rounded-xl border border-[#D4A853]/70 bg-[#1B1712] p-4 space-y-3"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[#F5D689]">
-                    <span>
-                      창고 자동 보관 완료 ({gachaResults.length}권 획득)
-                    </span>
-                    <div className="flex items-center gap-3">
-                      {onOpenWarehouseSkillBooks && (
-                        <button
-                          type="button"
-                          onClick={onOpenWarehouseSkillBooks}
-                          className="text-[#5ED098] hover:underline cursor-pointer"
-                        >
-                          창고에서 바로 전수·분해하기 →
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setGachaResults([])}
-                        className="text-[#9EA4B0] hover:text-white cursor-pointer"
-                      >
-                        결과 닫기
-                      </button>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 @lg:grid-cols-5 gap-2">
-                    {gachaResults.map((res, idx) => {
-                      const gradeColor = getSkillBookGradeColor(res.pulledGrade);
-                      return (
-                        <div
-                          key={`${res.skillId}_${idx}`}
-                          className="p-2.5 rounded-lg bg-[#14171D] border flex flex-col justify-between gap-1.5"
-                          style={{ borderColor: `${gradeColor}88` }}
-                        >
-                          <div className="flex items-center justify-between gap-1">
-                            <span
-                              className="text-[10.5px] font-mono-num font-black"
-                              style={{ color: gradeColor }}
-                            >
-                              {getSkillBookGradeLabel(res.pulledGrade)}
-                            </span>
-                            <span className="text-[10px] font-bold text-[#5ED098]">
-                              창고 보관
-                            </span>
-                          </div>
-                          <div className="text-xs font-bold text-[#F5EFE4] truncate">{res.skillName}</div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* Skill Pool Preview */}
-              <div className="space-y-2">
-                <div className="text-xs font-bold text-[#E6CE9E]">
-                  비서 뽑기 전술 스킬 풀 ({tacticalBooks.length}종)
-                </div>
-                <div className="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 gap-2.5">
-                  {tacticalBooks.map((sk) => {
-                    const gradeColor = sk.gradeLabel ? '#BA85E8' : getSkillGradeColor(sk.baseGrade);
-                    return (
-                      <div
-                        key={sk.id}
-                        className="p-3 rounded-lg bg-[#16191E] border border-[#282E39] flex items-start gap-2.5"
-                      >
-                        <ItemArt
-                          src={SUPPLY_ART.scroll}
-                          name={sk.name}
-                          rarity={sk.baseGrade === 'S' ? 'LEGENDARY' : sk.baseGrade === 'A' ? 'EPIC' : 'RARE'}
-                          size="xs"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-[#F3EFE8] truncate">{sk.name}</span>
-                            <span
-                              className="text-[10.5px] font-mono-num font-bold shrink-0"
-                              style={{ color: gradeColor }}
-                            >
-                              {sk.gradeLabel ?? `${sk.baseGrade}등급`}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-[#9EA4B0] mt-0.5 line-clamp-2">{sk.description}</p>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
             </div>
-          )}
-
-          {/* Sub-UI 3..6: Individual Equipment Shops */}
-          {(shopPortal === 'WEAPON' ||
-            shopPortal === 'ARMOR' ||
-            shopPortal === 'RELIC' ||
-            shopPortal === 'MOUNT') &&
-            renderEquipmentShopCategory(shopPortal)}
+          </div>
         </div>
       )}
     </div>

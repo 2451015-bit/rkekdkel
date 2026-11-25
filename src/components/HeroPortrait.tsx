@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { Shield } from 'lucide-react';
 import { ELEMENT_INFO } from '../data/gameData';
 import { ElementType, HeroPromotionTier } from '../types/game';
 
@@ -88,13 +87,42 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = ({
         />
       ) : (
         <div
-          className="w-full h-full flex flex-col items-center justify-center gap-1"
+          className="w-full h-full relative flex flex-col items-center justify-center overflow-hidden"
           style={{
-            background: `radial-gradient(circle at 50% 35%, ${elemColor}22, #15181E 75%)`,
+            background: `radial-gradient(circle at 50% 32%, ${elemColor}36 0%, #211812 58%, #110E0C 100%)`,
           }}
         >
-          <Shield className="w-5 h-5" style={{ color: elemColor }} />
-          <span className="text-[11px] font-semibold text-[#EAE6DF]">{name.slice(0, 2)}</span>
+          <svg
+            viewBox="0 0 64 64"
+            className="w-full h-full absolute inset-0 opacity-35 pointer-events-none"
+            aria-hidden="true"
+          >
+            <circle cx="32" cy="32" r="24" fill="none" stroke={elemColor} strokeWidth="1.2" strokeDasharray="3 2" />
+            <polygon points="32,10 38,24 52,24 41,33 45,48 32,39 19,48 23,33 12,24 26,24" fill={elemColor} fillOpacity="0.22" />
+          </svg>
+          <div
+            className="relative z-10 w-[56%] h-[56%] rounded-full border flex items-center justify-center shadow-inner"
+            style={{
+              borderColor: `${elemColor}88`,
+              background: 'linear-gradient(180deg, rgba(35,27,20,0.92), rgba(16,13,10,0.96))',
+            }}
+          >
+            <span
+              className="font-display font-black leading-none select-none"
+              style={{
+                color: '#F5E4BF',
+                fontSize: size === 'xs' ? '10px' : size === 'sm' ? '13px' : '18px',
+                textShadow: `0 1px 4px ${elemColor}99`,
+              }}
+            >
+              {name.slice(0, 1)}
+            </span>
+          </div>
+          {size !== 'xs' && (
+            <span className="relative z-10 mt-0.5 text-[9.5px] font-bold tracking-tight text-[#EDE1CB] leading-none">
+              {name.slice(0, 3)}
+            </span>
+          )}
         </div>
       )}
 

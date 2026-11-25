@@ -112,6 +112,15 @@ import {
 import { playSfx } from '../utils/sound';
 import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
+import {
+  BoardTrajectory,
+  BoardTrajectoryKind,
+  BoardTrajectoryOverlay,
+  CellVfx,
+  CellVfxKind,
+  CellVfxRenderer,
+  getTroopAttackVfxProfile,
+} from './BattleVfxLayer';
 
 interface BattleViewProps {
   mission: MissionDef;
@@ -159,34 +168,12 @@ interface UndoMoveSnapshot {
 type ActingAnimKind = 'LUNGE_R' | 'LUNGE_L' | 'LUNGE_U' | 'LUNGE_D' | 'CAST';
 type HitAnimKind = 'HIT' | 'CRIT';
 type ScreenFlashKind = 'CRIT' | 'KILL' | 'ULT' | 'ENEMY';
-type CellVfxKind =
-  | 'BURST'
-  | 'ARROW'
-  | 'HEAL'
-  | 'CRIT_SLASH'
-  | 'COOP_SLASH'
-  | 'SHOCKWAVE'
-  | 'EXPLOSION'
-  | 'FIRE'
-  | 'WATER'
-  | 'WOOD'
-  | 'METAL'
-  | 'EARTH'
-  | 'DRAIN';
 
 interface PhaseCurtainState {
   id: string;
   title: string;
   subtitle: string;
   accent: string;
-}
-
-interface CellVfx {
-  id: string;
-  x: number;
-  y: number;
-  kind: CellVfxKind;
-  color: string;
 }
 
 interface BarrageOverlayState {
@@ -201,6 +188,32 @@ interface ImpactBannerState {
   title: string;
   subtitle: string;
   color: string;
+}
+
+interface SkillDialogueCutInState {
+  id: string;
+  heroName: string;
+  portraitUrl: string;
+  element: BattleUnit['element'];
+  skillName: string;
+  quote: string;
+}
+
+interface TroopBannerCutInState {
+  id: string;
+  title: string;
+  subtitle?: string;
+}
+
+interface HorseChargeCutInState {
+  id: string;
+  title: string;
+}
+
+interface ActiveActorRibbonState {
+  id: string;
+  text: string;
+  team: 'ALLY' | 'ENEMY';
 }
 
 function getDirectionalLunge(fromX: number, fromY: number, toX: number, toY: number): ActingAnimKind {
@@ -539,11 +552,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const [actingAnims, setActingAnims] = useState<Record<string, ActingAnimKind>>({});
   const [hitAnims, setHitAnims] = useState<Record<string, HitAnimKind>>({});
   const [cellVfx, setCellVfx] = useState<CellVfx[]>([]);
-  const [boardShake, setBoardShake] = useState(false);
+  const [trajectories, setTrajectories] = useState<BoardTrajectory[]>([]);
+  const [boardShake, setBoardShake] = useState<'NONE' | 'LIGHT' | 'HEAVY'>('NONE');
   const [barrageOverlay, setBarrageOverlay] = useState<BarrageOverlayState | null>(null);
   const [impactBanner, setImpactBanner] = useState<ImpactBannerState | null>(null);
   const [screenFlash, setScreenFlash] = useState<{ id: string; kind: ScreenFlashKind } | null>(null);
   const [phaseCurtain, setPhaseCurtain] = useState<PhaseCurtainState | null>(null);
+  const [activeActorRibbon, setActiveActorRibbon] = useState<ActiveActorRibbonState | null>(null);
+  const [skillDialogueCutIn, setSkillDialogueCutIn] = useState<SkillDialogueCutInState | null>(null);
+  const [troopBannerCutIn, setTroopBannerCutIn] = useState<TroopBannerCutInState | null>(null);
+  const [horseChargeCutIn, setHorseChargeCutIn] = useState<HorseChargeCutInState | null>(null);
   const [battleLogs, setBattleLogs] = useState<
     { id: string; text: string; tone: string; turn: number }[]
   >([]);
@@ -629,17 +647,77 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
   const triggerCellVfx = (x: number, y: number, kind: CellVfxKind, color: string) => {
     const id = `vfx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    setCellVfx((prev) => [...prev.slice(-22), { id, x, y, kind, color }]);
+    setCellVfx((prev) => [...prev.slice(-28), { id, x, y, kind, color }]);
     const tId = window.setTimeout(() => {
       setCellVfx((prev) => prev.filter((v) => v.id !== id));
-    }, 560);
+    }, 620);
     timersRef.current.push(tId);
   };
 
-  const triggerBoardShake = () => {
-    setBoardShake(true);
-    const tId = window.setTimeout(() => setBoardShake(false), 380);
+  const triggerBoardTrajectory = (
+    fromX: number,
+    fromY: number,
+    toX: number,
+    toY: number,
+    kind: BoardTrajectoryKind,
+    color: string,
+    isCrit = false
+  ) => {
+    if (fromX === toX && fromY === toY) return;
+    const id = `traj_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    setTrajectories((prev) => [...prev.slice(-14), { id, fromX, fromY, toX, toY, kind, color, isCrit }]);
+    const tId = window.setTimeout(() => {
+      setTrajectories((prev) => prev.filter((tr) => tr.id !== id));
+    }, 460);
     timersRef.current.push(tId);
+  };
+
+  const triggerBoardShake = (heavy = false) => {
+    setBoardShake(heavy ? 'HEAVY' : 'LIGHT');
+    const tId = window.setTimeout(() => setBoardShake('NONE'), heavy ? 440 : 380);
+    timersRef.current.push(tId);
+  };
+
+  const triggerTroopStrikeVfx = (
+    attacker: BattleUnit,
+    defender: BattleUnit,
+    isCrit: boolean,
+    options?: { skipTrajectory?: boolean; showDeflect?: boolean }
+  ) => {
+    const profile = getTroopAttackVfxProfile(attacker, isCrit);
+    if (!options?.skipTrajectory) {
+      triggerBoardTrajectory(
+        attacker.x,
+        attacker.y,
+        defender.x,
+        defender.y,
+        profile.trajectoryKind,
+        profile.accentColor,
+        isCrit
+      );
+    }
+    triggerCellVfx(defender.x, defender.y, profile.primaryCellVfx, profile.accentColor);
+    const secId = window.setTimeout(() => {
+      triggerCellVfx(defender.x, defender.y, profile.secondaryCellVfx, profile.accentColor);
+    }, 65);
+    timersRef.current.push(secId);
+
+    const atkFamily = TROOP_CLASSES[attacker.troopClass]?.family;
+    if (
+      (options?.showDeflect ?? true) &&
+      (defender.specialTroopId === 'sp_rattan_armor' || defender.isGuarding) &&
+      atkFamily !== 'STRATEGIST'
+    ) {
+      const defId = window.setTimeout(() => {
+        triggerCellVfx(defender.x, defender.y, 'ARMOR_DEFLECT', '#F5B041');
+      }, 110);
+      timersRef.current.push(defId);
+    }
+
+    if (profile.heavyShake || isCrit) {
+      triggerBoardShake(true);
+    }
+    return profile;
   };
 
   const triggerBarrageOverlay = (casterName: string, isEnhanced: boolean, volleyCount: number) => {
@@ -678,10 +756,59 @@ export const BattleView: React.FC<BattleViewProps> = ({
     timersRef.current.push(tId);
   };
 
+  const triggerActiveActorRibbon = (unitName: string, team: 'ALLY' | 'ENEMY') => {
+    const id = `actor_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+    setActiveActorRibbon({ id, text: `${unitName} 행동중`, team });
+    const tId = window.setTimeout(() => {
+      setActiveActorRibbon((cur) => (cur?.id === id ? null : cur));
+    }, 1150);
+    timersRef.current.push(tId);
+  };
+
+  const triggerSkillDialogueCutIn = (caster: BattleUnit, skillName: string, customQuote?: string) => {
+    const id = `sdlg_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+    const quote =
+      customQuote ??
+      HERO_TEMPLATES[caster.heroId]?.quote ??
+      ENEMY_TEMPLATES[caster.heroId]?.quote ??
+      `${skillName}! 전군 나를 따르라!`;
+    setSkillDialogueCutIn({
+      id,
+      heroName: caster.name,
+      portraitUrl: caster.portraitUrl,
+      element: caster.element,
+      skillName,
+      quote,
+    });
+    const tId = window.setTimeout(() => {
+      setSkillDialogueCutIn((cur) => (cur?.id === id ? null : cur));
+    }, 1450);
+    timersRef.current.push(tId);
+  };
+
+  const triggerTroopBannerCutIn = (title: string, subtitle?: string) => {
+    const id = `tcut_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+    setTroopBannerCutIn({ id, title, subtitle });
+    const tId = window.setTimeout(() => {
+      setTroopBannerCutIn((cur) => (cur?.id === id ? null : cur));
+    }, 1250);
+    timersRef.current.push(tId);
+  };
+
+  const triggerHorseChargeCutIn = (title = '분습') => {
+    const id = `hcut_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+    setHorseChargeCutIn({ id, title });
+    const tId = window.setTimeout(() => {
+      setHorseChargeCutIn((cur) => (cur?.id === id ? null : cur));
+    }, 1150);
+    timersRef.current.push(tId);
+  };
+
   const triggerKillExplosion = (x: number, y: number, defeatedName: string, killerTeam: 'ALLY' | 'ENEMY', isBoss = false) => {
     triggerCellVfx(x, y, 'EXPLOSION', killerTeam === 'ALLY' ? '#F5B041' : '#EF4444');
     triggerCellVfx(x, y, 'SHOCKWAVE', killerTeam === 'ALLY' ? '#FFE08A' : '#FB7185');
-    triggerBoardShake();
+    triggerCellVfx(x, y, 'SPARK_SHATTER', '#FEF08A');
+    triggerBoardShake(true);
     triggerScreenFlash('KILL');
     playSfx('explosion');
     if (isBoss) {
@@ -1021,14 +1148,17 @@ export const BattleView: React.FC<BattleViewProps> = ({
         targetRef.hp = Math.max(0, targetRef.hp - net);
         spear.hp = Math.max(0, spear.hp - absorbed);
         triggerHitFlash(spear.uid);
-        spawnPopup(targetRef.x, targetRef.y, `-${net}`, 'DAMAGE');
-        spawnPopup(spear.x, spear.y, `엄호 -${absorbed}`, 'INFO');
+        triggerCellVfx(spear.x, spear.y, 'SHIELD_CLASH', '#7DD3FC');
+        triggerCellVfx(targetRef.x, targetRef.y, 'ARMOR_DEFLECT', '#93C5FD');
+        triggerBoardTrajectory(spear.x, spear.y, targetRef.x, targetRef.y, 'SPEAR_LUNGE', '#7DD3FC');
+        spawnPopup(targetRef.x, targetRef.y, `사병 ↓${net}`, 'DAMAGE');
+        spawnPopup(spear.x, spear.y, `방패 엄호 ↓${absorbed}`, 'INFO');
         addLog(`${logPrefix} ${net} 피해! ([창진 엄호] ${spear.name}이(가) ${absorbed} 대신 부담)`, tone);
         return;
       }
     }
     targetRef.hp = Math.max(0, targetRef.hp - rawDamage);
-    spawnPopup(targetRef.x, targetRef.y, `-${rawDamage}`, 'DAMAGE');
+    spawnPopup(targetRef.x, targetRef.y, `사병 ↓${rawDamage}`, 'DAMAGE');
     addLog(`${logPrefix} ${rawDamage} 피해.`, tone);
   };
 
@@ -1113,8 +1243,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
           );
           yeonjuAssistCountRef.current += 1;
           target.hp = Math.max(0, target.hp - assistDmg);
-          triggerActingAnim(ssx.uid, 'LUNGE_R');
-          triggerCellVfx(target.x, target.y, 'ARROW', '#F5B041');
+          triggerActingAnim(ssx.uid, getDirectionalLunge(ssx.x, ssx.y, target.x, target.y));
+          triggerBoardTrajectory(ssx.x, ssx.y, target.x, target.y, 'ARROW_VOLLEY', '#FDA4AF', !assistBlockedCrit);
+          triggerCellVfx(target.x, target.y, 'ARROW_RAIN', '#F5B041');
           triggerHitFlash(target.uid, !assistBlockedCrit);
           playSfx(assistBlockedCrit ? 'hit' : 'crit');
           spawnPopup(
@@ -1167,8 +1298,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
       const assistDmg = Math.max(12, Math.round(forecast.estimatedDamage * 0.72));
       assistSkillUsedUidsRef.current.add(helper.uid);
       target.hp = Math.max(0, target.hp - assistDmg);
-      triggerActingAnim(helper.uid, 'LUNGE_R');
-      triggerCellVfx(target.x, target.y, 'ARROW', '#BA85E8');
+      triggerActingAnim(helper.uid, getDirectionalLunge(helper.x, helper.y, target.x, target.y));
+      triggerBoardTrajectory(helper.x, helper.y, target.x, target.y, 'ARROW_VOLLEY', '#C084FC', false);
+      triggerCellVfx(target.x, target.y, 'ARROW_RAIN', '#BA85E8');
       triggerHitFlash(target.uid, false);
       playSfx('hit');
       spawnPopup(target.x, target.y, `도움 지원 -${assistDmg}`, 'DAMAGE');
@@ -1250,7 +1382,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
       if (hitCount > 0) {
         triggerActingAnim(wearer.uid, getDirectionalLunge(wearer.x, wearer.y, target.x, target.y));
-        triggerCellVfx(target.x, target.y, 'CRIT_SLASH', '#F5B041');
+        triggerBoardTrajectory(wearer.x, wearer.y, target.x, target.y, 'BLADE_WAVE', '#F5B041', anyCrit);
+        triggerCellVfx(target.x, target.y, 'HALBERD_CLEAVE', '#F5B041');
+        triggerCellVfx(target.x, target.y, 'SPARK_SHATTER', '#FEF08A');
         triggerHitFlash(target.uid, anyCrit);
         playSfx(anyCrit ? 'crit' : 'hit');
         spawnPopup(
@@ -1286,6 +1420,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     attFormation: FormationId
   ) => {
     if (!isWhiteHorseSealUnit(attackerRef) || initialKills <= 0 || attackerRef.hp <= 0) return;
+    triggerTroopBannerCutIn('백마의종', `${attackerRef.name} 연쇄 돌파`);
     const variantLv = attackerRef.classVariantLevel ?? 1;
     let remainingThrusts = Math.min(6, computeWhiteHorseChainThrustCount(initialKills, variantLv));
     let executed = 0;
@@ -1342,10 +1477,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
       const thrustDmg = Math.max(12, Math.round(preview.estimatedDamage * 0.92 * whScale.damageMult));
 
       nextTarget.hp = Math.max(0, nextTarget.hp - thrustDmg);
-      triggerActingAnim(attackerRef.uid, attackerRef.team === 'ALLY' ? 'LUNGE_R' : 'LUNGE_L');
-      triggerCellVfx(nextTarget.x, nextTarget.y, 'BURST', '#E5BC66');
+      triggerActingAnim(attackerRef.uid, getDirectionalLunge(attackerRef.x, attackerRef.y, nextTarget.x, nextTarget.y));
+      triggerBoardTrajectory(attackerRef.x, attackerRef.y, nextTarget.x, nextTarget.y, 'SPEAR_LUNGE', '#FEF08A', true);
+      triggerCellVfx(nextTarget.x, nextTarget.y, 'SPEAR_THRUST', '#FFF3B0');
+      triggerCellVfx(nextTarget.x, nextTarget.y, 'PIERCE_BEAM', '#FFF3B0');
       triggerHitFlash(nextTarget.uid, true);
-      spawnPopup(nextTarget.x, nextTarget.y, `철현 창격 -${thrustDmg}`, 'CRIT');
+      spawnPopup(nextTarget.x, nextTarget.y, `치명타 ↓${thrustDmg}`, 'CRIT');
       addLog(
         `[백마 철현인장 · 연쇄 창격 ${executed}회] ${attackerRef.name} → ${nextTarget.name} ${thrustDmg} 관통 피해!`,
         'CRIT'
@@ -1449,27 +1586,33 @@ export const BattleView: React.FC<BattleViewProps> = ({
     }
 
     const isRangedShot = isYeonju || TROOP_CLASSES[attacker.troopClass].family === 'ARCHER';
+    triggerActiveActorRibbon(attacker.name, attacker.team);
     triggerActingAnim(attacker.uid, getDirectionalLunge(attacker.x, attacker.y, defender.x, defender.y));
+    if (preview.momentumPct >= 14) {
+      triggerHorseChargeCutIn('분습');
+    }
+    const troopVfxProfile = triggerTroopStrikeVfx(attacker, defender, isCrit);
     if (isYeonju) {
       const burstVisuals = Math.min(3, arrowCount);
       for (let i = 0; i < burstVisuals; i++) {
         const tId = window.setTimeout(() => {
-          triggerCellVfx(defender.x, defender.y, 'ARROW', isCrit ? '#F5B041' : '#E8D5B3');
+          triggerCellVfx(defender.x, defender.y, i === 0 ? 'PIERCE_BEAM' : 'ARROW_RAIN', isCrit ? '#F5B041' : '#7DD3FC');
         }, i * 85);
         timersRef.current.push(tId);
       }
-    } else {
-      triggerCellVfx(defender.x, defender.y, isRangedShot ? 'ARROW' : 'BURST', isCrit ? '#F5B041' : '#E05A47');
     }
 
     if (isCrit) {
-      triggerBoardShake();
+      triggerBoardShake(true);
       triggerScreenFlash('CRIT');
-      triggerCellVfx(defender.x, defender.y, 'CRIT_SLASH', '#F5B041');
-      triggerCellVfx(defender.x, defender.y, 'SHOCKWAVE', '#F5B041');
-      triggerImpactBanner('치명 일격!', `${attacker.name} → ${defender.name} (${dmg} 피해)`, '#F5B041');
+      triggerCellVfx(defender.x, defender.y, 'GOLDEN_CROSS_SLASH', '#F5B041');
+      triggerImpactBanner(
+        troopVfxProfile.calloutText ?? '치명 일격!',
+        `${attacker.name} → ${defender.name} (${dmg} 피해)`,
+        troopVfxProfile.accentColor
+      );
     } else if (!isRangedShot) {
-      triggerCellVfx(defender.x, defender.y, 'SHOCKWAVE', '#E05A47');
+      triggerCellVfx(defender.x, defender.y, 'SHOCKWAVE', troopVfxProfile.accentColor);
     }
 
     playSfx(isCrit ? 'crit' : isRangedShot ? 'hit' : 'clash');
@@ -1478,10 +1621,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
       defender.x,
       defender.y,
       isYeonju
-        ? `연주 ${arrowCount}연사 -${dmg}${critCount > 0 ? ` (치명${critCount})` : ''}`
+        ? `사병 ↓${dmg}`
         : isCrit
-        ? `치명 일격 -${dmg}!`
-        : `-${dmg}`,
+        ? `치명타 ↓${dmg}`
+        : `사병 ↓${dmg}`,
       isCrit ? 'CRIT' : 'DAMAGE'
     );
 
@@ -1630,11 +1773,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
       adjacentEnemies.forEach((adjEnemy) => {
         const splashDmg = Math.max(10, Math.round(dmg * cleaveRatio));
         adjEnemy.hp = Math.max(0, adjEnemy.hp - splashDmg);
+        triggerBoardTrajectory(defRef.x, defRef.y, adjEnemy.x, adjEnemy.y, 'BLADE_WAVE', '#F59E0B', true);
+        triggerCellVfx(adjEnemy.x, adjEnemy.y, 'HALBERD_CLEAVE', '#F59E0B');
+        triggerCellVfx(adjEnemy.x, adjEnemy.y, 'SPARK_SHATTER', '#FEF08A');
         triggerHitFlash(adjEnemy.uid);
-        spawnPopup(adjEnemy.x, adjEnemy.y, `-${splashDmg}`, 'DAMAGE');
+        spawnPopup(adjEnemy.x, adjEnemy.y, `참격 ↓${splashDmg}`, 'DAMAGE');
         addLog(`[연환 참격] ${adjEnemy.name}에게 ${splashDmg} 광역 피해!`, 'DAMAGE');
         if (adjEnemy.hp === 0) {
           nextKills[attRef.heroId] = (nextKills[attRef.heroId] ?? 0) + 1;
+          triggerKillExplosion(adjEnemy.x, adjEnemy.y, adjEnemy.name, 'ALLY', Boolean(adjEnemy.isBoss));
           addLog(`${adjEnemy.name} 격파!`, 'VICTORY');
         }
       });
@@ -1652,11 +1799,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
       lubuNearbyEnemies.forEach((adjEnemy) => {
         const aoeDmg = Math.max(15, Math.round(dmg * 0.35));
         adjEnemy.hp = Math.max(0, adjEnemy.hp - aoeDmg);
-        triggerHitFlash(adjEnemy.uid);
-        spawnPopup(adjEnemy.x, adjEnemy.y, `무쌍 -${aoeDmg}`, 'CRIT');
+        triggerBoardTrajectory(defRef.x, defRef.y, adjEnemy.x, adjEnemy.y, 'BLADE_WAVE', '#FB7185', true);
+        triggerCellVfx(adjEnemy.x, adjEnemy.y, 'HALBERD_CLEAVE', '#FB7185');
+        triggerCellVfx(adjEnemy.x, adjEnemy.y, 'SPARK_SHATTER', '#FEF08A');
+        triggerHitFlash(adjEnemy.uid, true);
+        spawnPopup(adjEnemy.x, adjEnemy.y, `무쌍 ↓${aoeDmg}`, 'CRIT');
         addLog(`[여포 무쌍 광역딜] ${adjEnemy.name}에게 ${aoeDmg} 추가 여파!`, 'CRIT');
         if (adjEnemy.hp === 0) {
           nextKills[attRef.heroId] = (nextKills[attRef.heroId] ?? 0) + 1;
+          triggerKillExplosion(adjEnemy.x, adjEnemy.y, adjEnemy.name, 'ALLY', Boolean(adjEnemy.isBoss));
           addLog(`${adjEnemy.name} 격파!`, 'VICTORY');
         }
       });
@@ -1672,7 +1823,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
         Math.round(Math.max(helper.ally.stats.atk, helper.ally.stats.mag) * 0.45 * guardianMult)
       );
       defRef.hp = Math.max(0, defRef.hp - assistDmg);
-      spawnPopup(defRef.x, defRef.y, `협공 -${assistDmg}`, 'CRIT');
+      triggerActingAnim(helper.ally.uid, getDirectionalLunge(helper.ally.x, helper.ally.y, defRef.x, defRef.y));
+      triggerTroopStrikeVfx(helper.ally, defRef, true);
+      spawnPopup(defRef.x, defRef.y, `협공 ↓${assistDmg}`, 'CRIT');
       addLog(`[인연 협공] ${helper.ally.name}(${helper.bond.title}) 합세하여 ${assistDmg} 추가 피해!`, 'SYNERGY');
     }
 
@@ -1685,7 +1838,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
           archer.troopClass === 'shin_guno' ? 0.38 : archer.troopClass === 'white_horse' ? 0.35 : 0.3;
         const volleyDmg = Math.max(10, Math.round(archer.stats.atk * ratio));
         defRef.hp = Math.max(0, defRef.hp - volleyDmg);
-        spawnPopup(defRef.x, defRef.y, `엄호 -${volleyDmg}`, 'DAMAGE');
+        triggerActingAnim(archer.uid, getDirectionalLunge(archer.x, archer.y, defRef.x, defRef.y));
+        triggerTroopStrikeVfx(archer, defRef, false);
+        spawnPopup(defRef.x, defRef.y, `화살 엄호 ↓${volleyDmg}`, 'DAMAGE');
         addLog(`[궁병 지원 사격] ${archer.name} → ${defRef.name} ${volleyDmg} 추가 피해!`, 'SYNERGY');
       }
     }
@@ -1726,7 +1881,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
         ? 0.65
         : 0.5;
       const counterDmg = Math.max(8, Math.round(counterPreview.estimatedDamage * counterMult));
-      triggerActingAnim(defRef.uid, 'LUNGE_L');
+      triggerActingAnim(defRef.uid, getDirectionalLunge(defRef.x, defRef.y, attRef.x, attRef.y));
+      triggerTroopStrikeVfx(defRef, attRef, defIsSpearVsCav);
       applyDamageWithSpearCover(
         attRef,
         counterDmg,
@@ -1810,8 +1966,43 @@ export const BattleView: React.FC<BattleViewProps> = ({
     casterRef.hasMoved = true;
     setCantoUnitUid(null);
     const skillVfxKind = getSkillVfxKind(skill);
+    triggerActiveActorRibbon(casterRef.name, casterRef.team);
     triggerActingAnim(casterRef.uid, 'CAST');
-    triggerCellVfx(tx, ty, skillVfxKind, ELEMENT_INFO[skill.element].color);
+    if (skill.type === 'PHYSICAL' || skill.type === 'STRATAGEM') {
+      const castProfile = getTroopAttackVfxProfile(casterRef, Boolean(skill.isAwakenedUltimate));
+      triggerBoardTrajectory(
+        casterRef.x,
+        casterRef.y,
+        tx,
+        ty,
+        skill.type === 'STRATAGEM' ? 'STRATAGEM_BEAM' : castProfile.trajectoryKind,
+        ELEMENT_INFO[skill.element].color,
+        Boolean(skill.isAwakenedUltimate)
+      );
+      if (TROOP_CLASSES[casterRef.troopClass].family === 'STRATEGIST') {
+        triggerCellVfx(tx, ty, 'BAGUA_SEAL', ELEMENT_INFO[skill.element].color);
+      }
+    }
+    triggerCellVfx(
+      tx,
+      ty,
+      skill.type === 'HEAL' ? 'HEAL_AURA' : skillVfxKind,
+      ELEMENT_INFO[skill.element].color
+    );
+    triggerSkillDialogueCutIn(casterRef, skill.name);
+    if (
+      skill.id === 'tac_charge' ||
+      skill.id === 'sig_crimson_charge' ||
+      skill.id === 'sig_peerless_blade' ||
+      skill.id === 'sig_war_god'
+    ) {
+      triggerHorseChargeCutIn(skill.name);
+    } else if (
+      skill.isAwakenedUltimate ||
+      TROOP_CLASSES[casterRef.troopClass].isVariant
+    ) {
+      triggerTroopBannerCutIn(TROOP_CLASSES[casterRef.troopClass].name, `${casterRef.name} · ${skill.name}`);
+    }
     triggerImpactBanner(
       `${skill.name} [${skillGrade}]`,
       `${casterRef.name} 전술 발동!`,
@@ -1833,8 +2024,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
             ? computeHealingSkillAmount({ caster: casterRef, target: ally, skillLv })
             : Math.round(casterRef.stats.mag * skill.powerRatio * scaleMult * 0.9 + 45);
         ally.hp = Math.min(ally.stats.maxHp, ally.hp + healAmt);
-        triggerCellVfx(ally.x, ally.y, 'HEAL', '#4CA97E');
-        spawnPopup(ally.x, ally.y, `+${healAmt}`, 'HEAL');
+        triggerCellVfx(ally.x, ally.y, 'HEAL_AURA', '#4CA97E');
+        spawnPopup(ally.x, ally.y, skill.id === 'tac_healing' ? `의병 ↑${healAmt}` : `사병 ↑${healAmt}`, 'HEAL');
         if (skill.id === 'tac_purify_array') {
           const debuffs = ally.statuses.filter((s) => NEGATIVE_STATUS_TYPES.includes(s.type)).length;
           if (debuffs > 0) {
@@ -1887,6 +2078,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
       allies.forEach((ally) => {
         triggerCellVfx(ally.x, ally.y, skillVfxKind, ELEMENT_INFO[skill.element].color);
+        if (skill.id === 'tac_iron_aegis' || skill.id === 'tac_spear_wall') {
+          triggerCellVfx(ally.x, ally.y, 'SHIELD_CLASH', '#7DD3FC');
+          triggerCellVfx(ally.x, ally.y, 'ARMOR_DEFLECT', '#93C5FD');
+        }
         if (skill.statusEffect) {
           ally.statuses = [
             ...ally.statuses.filter((s) => s.type !== skill.statusEffect),
@@ -2046,7 +2241,17 @@ export const BattleView: React.FC<BattleViewProps> = ({
         }
 
         target.hp = Math.max(0, target.hp - totalTargetDmg);
-        triggerCellVfx(target.x, target.y, 'ARROW', target.team === casterRef.team ? '#E05A47' : '#F5B041');
+        triggerBoardTrajectory(
+          casterRef.x,
+          casterRef.y,
+          target.x,
+          target.y,
+          'ARROW_VOLLEY',
+          target.team === casterRef.team ? '#E05A47' : '#F5B041',
+          hadCrit
+        );
+        triggerCellVfx(target.x, target.y, 'ARROW_RAIN', target.team === casterRef.team ? '#E05A47' : '#F5B041');
+        triggerCellVfx(target.x, target.y, 'SPARK_SHATTER', '#FEF08A');
         triggerHitFlash(target.uid, hadCrit);
         spawnPopup(
           target.x,
@@ -2199,6 +2404,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const delayMs = idx * 110;
         const tId = window.setTimeout(() => {
           triggerActingAnim(ally.uid, lungeKind);
+          triggerTroopStrikeVfx(ally, targetEnemy, true);
           triggerCellVfx(targetEnemy.x, targetEnemy.y, 'COOP_SLASH', '#F5B041');
           playSfx('hit');
         }, delayMs);
@@ -2354,12 +2560,20 @@ export const BattleView: React.FC<BattleViewProps> = ({
       totalSkillDmg += dmg;
 
       enemy.hp = Math.max(0, enemy.hp - dmg);
+      triggerTroopStrikeVfx(casterRef, enemy, isCrit, { skipTrajectory: true });
       triggerCellVfx(enemy.x, enemy.y, skillVfxKind, ELEMENT_INFO[skill.element].color);
-      if (isCrit) {
-        triggerCellVfx(enemy.x, enemy.y, 'CRIT_SLASH', '#F5B041');
-      }
+      triggerCellVfx(
+        enemy.x,
+        enemy.y,
+        isCrit
+          ? 'GOLDEN_CROSS_SLASH'
+          : skill.type === 'STRATAGEM'
+          ? 'GOLDEN_RING_SLASH'
+          : 'BLUE_SLASH',
+        isCrit ? '#F5B041' : '#7DD3FC'
+      );
       triggerHitFlash(enemy.uid, isCrit);
-      spawnPopup(enemy.x, enemy.y, isCrit ? `치명 -${dmg}!` : `-${dmg}`, isCrit ? 'CRIT' : 'DAMAGE');
+      spawnPopup(enemy.x, enemy.y, isCrit ? `폭격 ↓${dmg}` : `사병 ↓${dmg}`, isCrit ? 'CRIT' : 'DAMAGE');
 
       if (enemy.hp > 0 && skill.statusEffect) {
         const extraDuration = casterRef.specialTroopId === 'sp_stratagem_corps' ? 1 : 0;
@@ -2432,7 +2646,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       }
     });
     if (hadSkillCrit || skill.aoeRadius > 0 || skill.isAwakenedUltimate) {
-      triggerBoardShake();
+      triggerBoardShake(true);
       triggerScreenFlash(skill.isAwakenedUltimate ? 'ULT' : 'CRIT');
       triggerCellVfx(tx, ty, 'SHOCKWAVE', ELEMENT_INFO[skill.element].color);
       if (skill.isAwakenedUltimate || skill.aoeRadius > 0) {
@@ -2511,17 +2725,22 @@ export const BattleView: React.FC<BattleViewProps> = ({
     casterRef.hasActed = true;
     casterRef.hasMoved = true;
     partnerRef.sp = Math.max(0, partnerRef.sp - 15);
+    triggerActiveActorRibbon(casterRef.name, 'ALLY');
+    triggerSkillDialogueCutIn(casterRef, combo.name, combo.battleCry);
+    triggerTroopBannerCutIn(combo.name, `${casterRef.name} · ${partnerRef.name} 합동기`);
     triggerActingAnim(casterRef.uid, 'CAST');
     triggerActingAnim(partnerRef.uid, 'CAST');
-    triggerBoardShake();
+    triggerBoardShake(true);
     triggerScreenFlash('ULT');
     triggerImpactBanner(
       `인연 합동기 · ${combo.name}`,
       `${casterRef.name} · ${partnerRef.name} 동시 일격`,
       ELEMENT_INFO[combo.element].color
     );
-    triggerCellVfx(tx, ty, 'CRIT_SLASH', '#F5B041');
-    triggerCellVfx(tx, ty, 'SHOCKWAVE', '#F5B041');
+    triggerBoardTrajectory(casterRef.x, casterRef.y, tx, ty, 'BLADE_WAVE', ELEMENT_INFO[combo.element].color, true);
+    triggerBoardTrajectory(partnerRef.x, partnerRef.y, tx, ty, 'STRATAGEM_BEAM', '#F5B041', true);
+    triggerCellVfx(tx, ty, 'GOLDEN_CROSS_SLASH', '#F5B041');
+    triggerCellVfx(tx, ty, 'GOLDEN_RING_SLASH', '#F5B041');
 
     const enemies = nextUnits.filter(
       (u) => u.team === 'ENEMY' && u.hp > 0 && manhattanDist(u.x, u.y, tx, ty) <= combo.aoeRadius
@@ -2539,9 +2758,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
       const elemMult = getElementMultiplier(combo.element, enemy.element, mission.weather, tiles[enemy.y][enemy.x]).mult;
       const dmg = Math.max(40, Math.round((combinedPower * combo.powerRatio * 0.72 - enemy.stats.def * 0.45) * elemMult));
       enemy.hp = Math.max(0, enemy.hp - dmg);
+      triggerTroopStrikeVfx(casterRef, enemy, true, { skipTrajectory: true });
       triggerCellVfx(enemy.x, enemy.y, 'CRIT_SLASH', ELEMENT_INFO[combo.element].color);
       triggerHitFlash(enemy.uid, true);
-      spawnPopup(enemy.x, enemy.y, `합동 -${dmg}!`, 'CRIT');
+      spawnPopup(enemy.x, enemy.y, `합동 ↓${dmg}!`, 'CRIT');
       addLog(`[합동기 · ${combo.name}] → ${enemy.name}에게 ${dmg} 폭발 피해!`, 'CRIT');
       if (enemy.hp === 0) {
         nextKills[casterRef.heroId] = (nextKills[casterRef.heroId] ?? 0) + 1;
@@ -2731,6 +2951,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
         stepEnemy(index + 1);
         return;
       }
+
+      triggerActiveActorRibbon(enemy.name, 'ENEMY');
 
       if (enemy.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) {
         const isConf = enemy.statuses.some((s) => s.type === 'CONFUSION');
@@ -2968,17 +3190,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
         }
         const isEnemyMelee = TROOP_CLASSES[enemy.troopClass].attackRange === 1;
         playSfx(enemyCrit ? 'crit' : isEnemyMelee ? 'clash' : 'hit');
-        triggerActingAnim(enemy.uid, 'LUNGE_L');
-        triggerCellVfx(
-          bestAlly.x,
-          bestAlly.y,
-          TROOP_CLASSES[enemy.troopClass].family === 'ARCHER' ? 'ARROW' : enemyCrit ? 'CRIT_SLASH' : 'BURST',
-          enemyCrit ? '#F5B041' : '#E05A47'
-        );
+        triggerActingAnim(enemy.uid, getDirectionalLunge(enemy.x, enemy.y, bestAlly.x, bestAlly.y));
+        triggerTroopStrikeVfx(enemy, bestAlly, enemyCrit);
         if (enemyCrit) {
-          triggerBoardShake();
+          triggerBoardShake(true);
           triggerScreenFlash('CRIT');
-          triggerCellVfx(bestAlly.x, bestAlly.y, 'SHOCKWAVE', '#E05A47');
+          triggerCellVfx(bestAlly.x, bestAlly.y, 'GOLDEN_CROSS_SLASH', '#F5B041');
         }
         applyDamageWithSpearCover(
           bestAlly,
@@ -3040,6 +3257,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
           }
 
           enemy.hp = Math.max(0, enemy.hp - cDmg);
+          triggerActingAnim(bestAlly.uid, getDirectionalLunge(bestAlly.x, bestAlly.y, enemy.x, enemy.y));
+          triggerTroopStrikeVfx(bestAlly, enemy, counterCrit);
           triggerHitFlash(enemy.uid, counterCrit);
           spawnPopup(enemy.x, enemy.y, counterCrit ? `반격 치명 -${cDmg}!` : `반격 -${cDmg}`, counterCrit ? 'CRIT' : 'DAMAGE');
           addLog(
@@ -3681,7 +3900,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
         <div
           className={`relative z-10 grid grid-cols-8 grid-rows-5 ${
             compact ? 'gap-0.5' : 'gap-1 @2xl:gap-1.5'
-          } flex-1 min-h-0 ${boardShake ? 'anim-battle-board-shake' : ''}`}
+          } flex-1 min-h-0 ${
+            boardShake === 'HEAVY'
+              ? 'anim-battle-board-heavy-shake'
+              : boardShake === 'LIGHT'
+              ? 'anim-battle-board-shake'
+              : ''
+          }`}
         >
           {Array.from({ length: ROWS }, (_, y) =>
             Array.from({ length: COLS }, (_, x) => {
@@ -3789,20 +4014,31 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     />
                   )}
 
-                  {/* Top tile terrain & icon */}
+                  {/* Top tile terrain & icon / Shield-Heal Status Badge (15_7c05d9db.PNG / 16_4c41ad48.PNG) */}
                   <div
                     className={`flex items-center justify-between w-full text-[#9EA4B0] leading-none shrink-0 ${
                       compact ? 'text-[7.5px]' : 'text-[9px]'
                     }`}
                   >
                     <span className="truncate">{tInfo.name}</span>
-                    {unit && unit.statuses.length > 0 ? (
-                      <span className="px-1 rounded bg-[#140F0B]/90 text-[7.5px] font-bold text-[#F5B041] truncate max-w-[46px]">
-                        {STATUS_SHORT[unit.statuses[0].type] ?? unit.statuses[0].type}
-                      </span>
-                    ) : (
-                      TERRAIN_ICONS[terrain]
-                    )}
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      {unit &&
+                        unit.statuses.some((s) => s.type === 'SHIELD' || s.type === 'DEF_UP' || s.type === 'ATK_UP') && (
+                          <span
+                            aria-label="가호 활성"
+                            className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-[3px] bg-gradient-to-b from-[#3B82F6] to-[#1D4ED8] border border-[#93C5FD] text-[9px] font-black text-white shadow"
+                          >
+                            +
+                          </span>
+                        )}
+                      {unit && unit.statuses.length > 0 ? (
+                        <span className="px-1 rounded bg-[#140F0B]/90 text-[7.5px] font-bold text-[#F5B041] truncate max-w-[42px]">
+                          {STATUS_SHORT[unit.statuses[0].type] ?? unit.statuses[0].type}
+                        </span>
+                      ) : (
+                        TERRAIN_ICONS[terrain]
+                      )}
+                    </div>
                   </div>
 
                   {unit ? (
@@ -3897,164 +4133,84 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     </div>
                   )}
 
-                  {/* Skill / Arrow / Crit / Element Cell VFX Overlays */}
+                  {/* Troop-Specific / Skill / Arrow / Crit / Element Cell VFX Overlays */}
                   {cellVfxList.length > 0 && (
-                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-20 overflow-hidden">
-                      {cellVfxList.map((v) => {
-                        if (v.kind === 'ARROW') {
-                          return (
-                            <div
-                              key={v.id}
-                              className="anim-battle-arrow flex items-center"
-                              style={{ filter: `drop-shadow(0 0 6px ${v.color})` }}
-                            >
-                              <div className="w-8 h-0.5 rounded-full" style={{ backgroundColor: v.color }} />
-                              <div
-                                className="w-0 h-0 border-y-[4px] border-y-transparent border-l-[7px]"
-                                style={{ borderLeftColor: v.color }}
-                              />
-                            </div>
-                          );
-                        }
-                        if (v.kind === 'CRIT_SLASH' || v.kind === 'COOP_SLASH') {
-                          return (
-                            <div
-                              key={v.id}
-                              className="relative flex items-center justify-center w-14 h-14"
-                            >
-                              <div
-                                className="anim-battle-crit-ring absolute inset-0 rounded-full border-2"
-                                style={{
-                                  borderColor: v.kind === 'COOP_SLASH' ? '#F5B041' : '#FFE08A',
-                                  boxShadow: '0 0 18px rgba(245,176,65,0.85)',
-                                  background:
-                                    'radial-gradient(circle, rgba(255,224,138,0.45) 0%, rgba(224,90,71,0.22) 55%, transparent 72%)',
-                                }}
-                              />
-                              <div
-                                className="anim-battle-coop-slash absolute w-12 h-1 rounded-full"
-                                style={{
-                                  background: 'linear-gradient(90deg, transparent, #FFF6D6, #F5B041, transparent)',
-                                  boxShadow: '0 0 10px #F5B041',
-                                }}
-                              />
-                              <div
-                                className="anim-battle-coop-slash absolute w-12 h-1 rounded-full rotate-90"
-                                style={{
-                                  background: 'linear-gradient(90deg, transparent, #FFF6D6, #E05A47, transparent)',
-                                  boxShadow: '0 0 10px #E05A47',
-                                }}
-                              />
-                            </div>
-                          );
-                        }
-                        if (v.kind === 'DRAIN') {
-                          return (
-                            <div
-                              key={v.id}
-                              className="anim-battle-fx-drain w-12 h-12 rounded-full border-2 border-[#60A5FA]"
-                              style={{
-                                background:
-                                  'radial-gradient(circle, rgba(96,165,250,0.6) 0%, rgba(59,130,246,0.2) 60%, transparent 75%)',
-                                boxShadow: '0 0 16px rgba(96,165,250,0.8)',
-                              }}
-                            />
-                          );
-                        }
-                        if (
-                          v.kind === 'FIRE' ||
-                          v.kind === 'WATER' ||
-                          v.kind === 'WOOD' ||
-                          v.kind === 'METAL' ||
-                          v.kind === 'EARTH'
-                        ) {
-                          return (
-                            <div
-                              key={v.id}
-                              className="anim-battle-fx-elem w-12 h-12 rounded-full border-2"
-                              style={{
-                                borderColor: v.color,
-                                background: `radial-gradient(circle, ${v.color}77 0%, ${v.color}25 55%, transparent 75%)`,
-                                boxShadow: `0 0 16px ${v.color}`,
-                              }}
-                            />
-                          );
-                        }
-                        if (v.kind === 'SHOCKWAVE') {
-                          return (
-                            <div
-                              key={v.id}
-                              className="anim-battle-shockwave w-12 h-12 rounded-full border-2"
-                              style={{
-                                borderColor: v.color,
-                                boxShadow: `0 0 18px ${v.color}`,
-                              }}
-                            />
-                          );
-                        }
-                        if (v.kind === 'EXPLOSION') {
-                          return (
-                            <div
-                              key={v.id}
-                              className="anim-battle-explosion relative flex items-center justify-center w-14 h-14"
-                            >
-                              <div
-                                className="absolute inset-0 rounded-full"
-                                style={{
-                                  background: `radial-gradient(circle, #FFF4C8 0%, ${v.color}CC 45%, rgba(201,59,59,0.2) 75%, transparent 90%)`,
-                                  boxShadow: `0 0 24px ${v.color}`,
-                                }}
-                              />
-                              <div
-                                className="absolute w-12 h-1 rounded-full rotate-45"
-                                style={{ backgroundColor: '#FFE8A3' }}
-                              />
-                              <div
-                                className="absolute w-12 h-1 rounded-full -rotate-45"
-                                style={{ backgroundColor: '#FFE8A3' }}
-                              />
-                            </div>
-                          );
-                        }
-                        return (
-                          <div
-                            key={v.id}
-                            className="anim-battle-burst w-11 h-11 rounded-full border-2"
-                            style={{
-                              borderColor: v.color,
-                              background: `radial-gradient(circle, ${v.color}55 0%, transparent 70%)`,
-                            }}
-                          />
-                        );
-                      })}
+                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-20 overflow-visible">
+                      {cellVfxList.map((v) => (
+                        <CellVfxRenderer key={v.id} v={v} />
+                      ))}
                     </div>
                   )}
 
-                  {/* Floating Damage / Heal / Crit Popups */}
+                  {/* Floating Damage / Heal / Crit Popups (4_d82e031e.PNG / 5_1e6bf298.PNG / 14_29c6c800.PNG / 15_7c05d9db.PNG) */}
                   {cellPopups.length > 0 && (
                     <div className="pointer-events-none absolute inset-x-0 -top-1 flex flex-col items-center z-30">
-                      {cellPopups.slice(-2).map((p) => (
-                        <span
-                          key={p.id}
-                          className={`text-[11px] font-mono-num font-black drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] anim-battle-float whitespace-nowrap ${
-                            p.tone === 'CRIT'
-                              ? 'text-[#F5B041]'
-                              : p.tone === 'HEAL'
-                              ? 'text-[#4CA97E]'
-                              : p.tone === 'DAMAGE'
-                              ? 'text-[#FF6B5B]'
-                              : 'text-[#93C5FD]'
-                          }`}
-                        >
-                          {p.text}
-                        </span>
-                      ))}
+                      {cellPopups.slice(-2).map((p) => {
+                        const match = p.text.match(/^([^\d↓↑+-]+)\s*([↓↑+-].+)$/);
+                        return (
+                          <span
+                            key={p.id}
+                            className="text-[11px] font-mono-num font-black anim-battle-float whitespace-nowrap leading-none"
+                            style={{
+                              textShadow: '0 1px 2px #000, 0 0 6px rgba(0,0,0,0.95)',
+                            }}
+                          >
+                            {match ? (
+                              <>
+                                <span
+                                  className="mr-0.5"
+                                  style={{
+                                    color: p.tone === 'HEAL' ? '#FFF6C8' : '#BCEBFF',
+                                    textShadow:
+                                      p.tone === 'HEAL'
+                                        ? '0 0 6px rgba(250,204,21,0.9), 0 1px 2px #000'
+                                        : '0 0 6px rgba(56,189,248,0.95), 0 1px 2px #000',
+                                  }}
+                                >
+                                  {match[1].trim()}
+                                </span>
+                                <span
+                                  style={{
+                                    color:
+                                      p.tone === 'HEAL'
+                                        ? '#45F257'
+                                        : p.tone === 'CRIT'
+                                        ? '#FF3B1F'
+                                        : p.tone === 'DAMAGE'
+                                        ? '#FF3B2F'
+                                        : '#93C5FD',
+                                  }}
+                                >
+                                  {match[2]}
+                                </span>
+                              </>
+                            ) : (
+                              <span
+                                className={
+                                  p.tone === 'CRIT'
+                                    ? 'text-[#F5B041]'
+                                    : p.tone === 'HEAL'
+                                    ? 'text-[#45F257]'
+                                    : p.tone === 'DAMAGE'
+                                    ? 'text-[#FF3B2F]'
+                                    : 'text-[#93C5FD]'
+                                }
+                              >
+                                {p.text}
+                              </span>
+                            )}
+                          </span>
+                        );
+                      })}
                     </div>
                   )}
                 </button>
               );
             })
           )}
+
+          {/* BOARD-WIDE ATTACK TRAJECTORIES (ARROW VOLLEYS, CAVALRY WAKES, SPEAR LANCES, BLADE WAVES, ARCANE BEAMS) */}
+          <BoardTrajectoryOverlay trajectories={trajectories} />
 
           {/* FULL-GRID FALLING ARROW STORM OVERLAY FOR [난사] */}
           {barrageOverlay && (
@@ -4216,6 +4372,187 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 </div>
                 <div className="text-[10px] @xl:text-[11px] text-[#F5ECD9] whitespace-nowrap">
                   {impactBanner.subtitle}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TOP-RIGHT CRIMSON INK-BRUSH ACTOR RIBBON (○○ 행동중 - 4_d82e031e.PNG) */}
+          {activeActorRibbon && (
+            <div
+              key={activeActorRibbon.id}
+              className="pointer-events-none absolute top-2 right-3 z-[35] anim-battle-actor-ribbon"
+            >
+              <div
+                className="px-6 py-1.5 shadow-[0_4px_14px_rgba(0,0,0,0.7)]"
+                style={{
+                  background:
+                    activeActorRibbon.team === 'ENEMY'
+                      ? 'linear-gradient(90deg, transparent 0%, #8A2417 18%, #6B170E 85%, transparent 100%)'
+                      : 'linear-gradient(90deg, transparent 0%, #1F5B3D 18%, #15402A 85%, transparent 100%)',
+                  clipPath: 'polygon(6% 0%, 100% 6%, 94% 100%, 0% 92%)',
+                }}
+              >
+                <span className="text-xs @xl:text-sm font-extrabold text-[#FFF4DC] tracking-wide drop-shadow">
+                  {activeActorRibbon.text}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* INK-BRUSH TROOP CHARGE CUT-IN (13_452d782b.PNG - 백마의종 / elite surge) */}
+          {troopBannerCutIn && (
+            <div
+              key={troopBannerCutIn.id}
+              className="pointer-events-none absolute inset-x-4 top-1/2 z-40 anim-battle-troop-cutin"
+            >
+              <div className="relative mx-auto max-w-lg flex flex-col items-center">
+                <div
+                  className="w-full h-24 @xl:h-28 relative flex items-center justify-center overflow-hidden"
+                  style={{
+                    background:
+                      'linear-gradient(90deg, transparent 0%, rgba(12,9,8,0.92) 15%, rgba(12,9,8,0.95) 85%, transparent 100%)',
+                    clipPath: 'polygon(3% 14%, 97% 4%, 100% 82%, 0% 94%)',
+                  }}
+                >
+                  {/* Fiery Orange-White Cavalry & Banner Silhouette SVG */}
+                  <svg viewBox="0 0 420 110" className="w-full h-full opacity-95" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="charge-fire" x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0%" stopColor="#F97316" />
+                        <stop offset="50%" stopColor="#FDE047" />
+                        <stop offset="85%" stopColor="#FFF7ED" />
+                        <stop offset="100%" stopColor="#EF4444" />
+                      </linearGradient>
+                    </defs>
+                    <g fill="url(#charge-fire)">
+                      <path d="M36 82 L58 46 L72 52 L92 34 L106 50 L122 82 Z" opacity="0.85" />
+                      <path d="M108 82 L134 38 L154 46 L176 28 L194 52 L214 82 Z" />
+                      <path d="M192 84 L224 32 L252 44 L280 24 L302 52 L322 84 Z" opacity="0.95" />
+                      <path d="M300 84 L334 30 L364 46 L392 28 L404 62 L386 84 Z" />
+                    </g>
+                    <g stroke="#FB923C" strokeWidth="2.5">
+                      <line x1="64" y1="54" x2="40" y2="12" />
+                      <line x1="150" y1="48" x2="178" y2="8" />
+                      <line x1="256" y1="42" x2="296" y2="6" />
+                      <line x1="348" y1="44" x2="386" y2="10" />
+                    </g>
+                  </svg>
+                </div>
+                <div className="-mt-4 text-center">
+                  <div
+                    className="font-display text-xl @xl:text-2xl font-black tracking-widest text-[#FFE79E]"
+                    style={{
+                      textShadow: '0 0 12px rgba(245,158,11,0.95), 0 2px 4px #000',
+                    }}
+                  >
+                    {troopBannerCutIn.title}
+                  </div>
+                  {troopBannerCutIn.subtitle && (
+                    <div className="text-[11px] font-bold text-[#FDE68A] drop-shadow">
+                      {troopBannerCutIn.subtitle}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* GOLDEN LUMINOUS WARHORSE CHARGE CUT-IN (3_54217bfc.PNG - 분습) */}
+          {horseChargeCutIn && (
+            <div
+              key={horseChargeCutIn.id}
+              className="pointer-events-none absolute inset-x-4 top-1/2 z-40 anim-battle-horse-cutin"
+            >
+              <div className="relative mx-auto max-w-sm flex flex-col items-center justify-center">
+                <svg viewBox="0 0 240 150" className="w-56 h-36 drop-shadow-[0_0_22px_rgba(250,204,21,0.85)]" aria-hidden="true">
+                  <defs>
+                    <radialGradient id="horse-aura" cx="50%" cy="55%" r="50%">
+                      <stop offset="0%" stopColor="rgba(254,240,138,0.85)" />
+                      <stop offset="60%" stopColor="rgba(245,158,11,0.3)" />
+                      <stop offset="100%" stopColor="rgba(0,0,0,0)" />
+                    </radialGradient>
+                    <linearGradient id="kirin-gold" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stopColor="#FFFBEB" />
+                      <stop offset="50%" stopColor="#FDE047" />
+                      <stop offset="100%" stopColor="#D97706" />
+                    </linearGradient>
+                  </defs>
+                  <circle cx="120" cy="78" r="68" fill="url(#horse-aura)" />
+                  <path
+                    d="M44 114 C56 84, 72 62, 92 48 L84 22 L102 36 L116 14 L126 38 C154 46, 178 68, 198 76 C182 88, 160 88, 142 80 C142 98, 152 114, 160 128 L124 116 L86 128 Z"
+                    fill="url(#kirin-gold)"
+                    stroke="#FFF7ED"
+                    strokeWidth="2"
+                  />
+                  <path d="M92 48 Q58 58 34 94" fill="none" stroke="#F59E0B" strokeWidth="6" strokeLinecap="round" />
+                </svg>
+                <div
+                  className="-mt-10 font-display text-2xl @xl:text-3xl font-black tracking-widest text-[#FFF3B0]"
+                  style={{
+                    textShadow: '0 0 14px rgba(234,88,12,0.95), 0 3px 6px #000',
+                  }}
+                >
+                  {horseChargeCutIn.title}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* HERO SKILL ACTIVATION CUT-IN + SPEECH BOX (17_659b002a.PNG) */}
+          {skillDialogueCutIn && (
+            <div
+              key={skillDialogueCutIn.id}
+              className="pointer-events-none absolute inset-x-3 bottom-3 z-[45] flex flex-col items-center anim-battle-skill-dialogue"
+            >
+              {/* Glowing Hero Portrait + Cyan-Outlined Skill Title */}
+              <div className="relative flex flex-col items-center -mb-3 z-10">
+                <div
+                  className="p-1 rounded-lg bg-[#FFF7D6]/20 backdrop-blur-sm"
+                  style={{
+                    boxShadow: '0 0 28px rgba(254, 240, 138, 0.85)',
+                  }}
+                >
+                  <HeroPortrait
+                    src={skillDialogueCutIn.portraitUrl}
+                    name={skillDialogueCutIn.heroName}
+                    element={skillDialogueCutIn.element}
+                    size="lg"
+                    className="!w-20 !h-20 @xl:!w-24 @xl:!h-24 border-2 border-[#FEF08A]"
+                  />
+                </div>
+                <div
+                  className="-mt-3 font-display text-lg @xl:text-2xl font-black tracking-wider text-white"
+                  style={{
+                    textShadow:
+                      '0 0 10px #0284C7, 0 0 18px #38BDF8, -1px -1px 0 #075985, 1px 1px 0 #075985',
+                  }}
+                >
+                  {skillDialogueCutIn.skillName}
+                </div>
+              </div>
+
+              {/* Bottom Gold-Framed Mahogany Speech Box */}
+              <div
+                className="w-full max-w-md rounded-lg border-2 border-[#8C6D46] p-2.5 flex items-center gap-3 shadow-[0_10px_30px_rgba(0,0,0,0.88)]"
+                style={{
+                  background: 'linear-gradient(180deg, #3B2D22 0%, #261B13 100%)',
+                }}
+              >
+                <div className="flex flex-col items-center gap-1 shrink-0">
+                  <HeroPortrait
+                    src={skillDialogueCutIn.portraitUrl}
+                    name={skillDialogueCutIn.heroName}
+                    element={skillDialogueCutIn.element}
+                    size="sm"
+                    className="border-[#D4A853]"
+                  />
+                  <span className="text-[10.5px] font-extrabold text-[#D9B973]">
+                    {skillDialogueCutIn.heroName}
+                  </span>
+                </div>
+                <div className="flex-1 rounded border border-[#5B452F] bg-[#1E1610]/90 px-3 py-2.5 text-xs @xl:text-sm font-semibold text-[#F5EAD2] leading-snug">
+                  {skillDialogueCutIn.quote}
                 </div>
               </div>
             </div>

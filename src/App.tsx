@@ -1958,7 +1958,7 @@ export default function App() {
     { id: 'WAREHOUSE', label: '창고', compactLabel: '창고' },
     { id: 'INTERACTION', label: '인연 교류', compactLabel: '인연 교류' },
     { id: 'TROOP_HALL', label: '병종', compactLabel: '병종' },
-    { id: 'ARMORY', label: '장비 · 무기고', compactLabel: '장비·무기고' },
+    { id: 'ARMORY', label: '상점', compactLabel: '상점' },
   ];
 
   const rotatedStageStyle: React.CSSProperties = isPortraitMobile
