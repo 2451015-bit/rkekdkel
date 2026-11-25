@@ -31,7 +31,7 @@ import {
   WeatherType,
 } from '../types/game';
 
-export const BACKDROP_WAR_MAP = '/src/assets/images/backdrop_war_map_1794959628145.jpg';
+export const BACKDROP_WAR_MAP = '/src/assets/images/battlefield_terrain_realistic_1795613840970.jpg';
 export const BACKDROP_CITADEL = '/src/assets/images/backdrop_citadel_1794960463660.jpg';
 
 export const PORTRAIT_DIAOCHAN = '/src/assets/images/portrait_diaochan_v2_1795563822727.jpg';
@@ -799,7 +799,7 @@ export const TERRAIN_INFO: Record<
     evadeBonus: 0,
     moveCost: 1,
     desc: '장애물이 없는 개활지입니다. 기병 병종 공격력·돌격 +10%.',
-    tileBg: 'rgba(26, 30, 37, 0.72)',
+    tileBg: 'rgba(28, 24, 18, 0.16)',
   },
   FOREST: {
     name: '숲',
@@ -807,7 +807,7 @@ export const TERRAIN_INFO: Record<
     evadeBonus: 15,
     moveCost: 1,
     desc: '방어 +12%, 회피 +15%, 궁병 사거리 +1. 화공(火) 피격 시 피해 +25% 증폭.',
-    tileBg: 'rgba(30, 56, 44, 0.78)',
+    tileBg: 'rgba(18, 66, 38, 0.30)',
   },
   MOUNTAIN: {
     name: '산악',
@@ -815,7 +815,7 @@ export const TERRAIN_INFO: Record<
     evadeBonus: 10,
     moveCost: 2,
     desc: '고지대 방어 +18%, 궁병·창병 +12%, 기병 돌격 -20% 및 이동 소모 2.',
-    tileBg: 'rgba(54, 48, 42, 0.80)',
+    tileBg: 'rgba(72, 54, 36, 0.34)',
   },
   RIVER: {
     name: '여울',
@@ -823,7 +823,7 @@ export const TERRAIN_INFO: Record<
     evadeBonus: 0,
     moveCost: 2,
     desc: '이동 소모 2. 수(水) 속성 책략 피해가 +15% 상승합니다.',
-    tileBg: 'rgba(28, 52, 78, 0.78)',
+    tileBg: 'rgba(18, 72, 118, 0.34)',
   },
   FORTRESS: {
     name: '성관',
@@ -831,7 +831,7 @@ export const TERRAIN_INFO: Record<
     evadeBonus: 10,
     moveCost: 1,
     desc: '성루 방어 +25%, 매 턴 병력 6% 자동 회복. 공성·궁병 사거리 +1.',
-    tileBg: 'rgba(66, 56, 44, 0.82)',
+    tileBg: 'rgba(88, 66, 34, 0.36)',
   },
   SCORCHED: {
     name: '화염지대',
@@ -839,7 +839,7 @@ export const TERRAIN_INFO: Record<
     evadeBonus: 0,
     moveCost: 1,
     desc: '턴 종료 시 화염 피해(최대 체력의 7%) 및 화공 피해 +15%.',
-    tileBg: 'rgba(84, 34, 28, 0.8)',
+    tileBg: 'rgba(116, 28, 16, 0.38)',
   },
 };
 
@@ -7246,3 +7246,117 @@ export function scaleMissionToDifficulty(
     }),
   };
 }
+
+export const DECISIVE_SKILL_DIALOGUES: Record<string, string> = {
+  // 영웅 고유기 (Signature Skills)
+  sig_benevolence: '도원의 의리로 다친 아군을 일으켜 세워라! 우리의 신의는 꺾이지 않는다!',
+  sig_green_dragon: '청룡의 서릿발이 적장을 겨눈다! 한 치의 망설임 없이 단칼에 베어 넘겨라!',
+  sig_roar_bridge: '장판교의 뇌성을 들어라! 감히 내 앞을 가로막는 자, 단번에 날려버리겠다!',
+  sig_eight_trigrams: '팔진의 이치가 이미 승패를 갈랐다! 하늘의 천뢰여, 적진을 꿰뚫어라!',
+  sig_seven_dragons: '상산 조자룡이 길을 연다! 칠진칠출의 창끝 앞에 적진은 종이 호랑이일 뿐!',
+  sig_hegemon_command: '천하의 패업은 망설이지 않는 자의 것! 전군 일제히 돌격해 적진을 분쇄하라!',
+  sig_sky_piercer: '하늘 아래 나를 막을 자 누구냐! 방천화극의 섬광 속에 전부 쓰러져라!',
+  sig_red_cliff_fire: '강동의 붉은 불꽃이 밤하늘을 태우리라! 적벽의 업화 앞에 대군도 잿더미가 될 뿐!',
+  sig_phoenix_volley: '효희의 시위는 바람보다 빠르다! 피할 수 없는 불화살의 비를 맞아보아라!',
+  sig_dark_ambush: '이미 나의 낭고지계 안에 들어섰다! 발이 묶인 채 궤멸을 기다려라!',
+  sig_chain_beauty: '달빛 아래 춤추는 칼날에 눈을 빼앗겼느냐? 연환의 덫에서 빠져나갈 순 없다!',
+  sig_tyrant_smash: '천하를 짓누르는 폭정의 무게를 맛보아라! 대지와 함께 뭉개주마!',
+  sig_minister_scheme: '모든 수싸움은 이미 내 손안에서 끝났다. 계책대로 적의 숨통을 조여라!',
+  sig_white_horse_raid: '유주의 백마의종, 바람처럼 달려 화살비를 퍼부어라! 퇴로는 없다!',
+  sig_xiliang_tempest: '서량의 철기가 포효한다! 금마초의 창격 앞에 선 자는 남김없이 꿰뚫리리라!',
+  sig_changing_tactics: '전장의 기세에 따라 진을 바꾼다! 빈틈을 찔린 적은 발이 묶일 수밖에 없지!',
+  sig_serpent_bulwark: '촉한의 방패는 무너지지 않는다! 창끝과 방패로 한 걸음도 물러서지 마라!',
+  sig_jade_crescent_spin: '청룡의 가호가 내 칼끝에 깃들었다! 선풍참으로 포위를 찢어버려라!',
+  sig_wu_sovereign_banner: '강동 삼대의 명운을 걸고 명하노라! 동오의 깃발 아래 사기를 드높여라!',
+  sig_hefei_nightmare: '단 팔백 기로 십만 대군을 부순 기습이다! 소요진의 악몽을 다시 보여주마!',
+  sig_dragon_phoenix_spear: '용의 힘과 봉황의 눈이 한 창끝에 모였다! 화극의 불꽃으로 전열을 갈라라!',
+  sig_jiangdong_phoenix_bow: '달빛에 실린 강동의 연노가 적의 진세를 뒤흔든다! 한 발도 빗나가지 않는다!',
+  sig_yiling_ember: '이릉의 숲에 불씨가 떨어졌다! 연영의 불길은 천 리를 불사르기 전엔 멈추지 않는다!',
+  sig_white_river_raid: '어둠 속에서 강을 건너 이미 등 뒤를 잡았다! 괄목상대한 강동의 일격을 받아라!',
+  sig_wu_alliance_pact: '천하를 둘로 가를 대계가 세워졌다! 동맹의 기세로 전선을 밀어붙여라!',
+  sig_bloodstained_vanguard: '열두 번의 칼자국도 나를 멈추지 못했다! 주군을 위해 이 목숨 다해 막아서겠다!',
+  sig_zhishi_iron_axe: '무거운 도끼 한 자루로 겹겹이 쌓인 적의 진형을 단숨에 찍어 갈라버린다!',
+  sig_king_maker_edict: '왕좌의 이치를 꿰뚫는 한 수다! 대세를 거스른 적은 스스로 무너질 뿐!',
+  sig_zero_flaw_scheme: '빈틈 하나 남기지 않는 완벽한 파국진이다! 발버둥 칠수록 올가미는 더 조여든다!',
+  sig_ziwu_valley_raid: '자오곡의 험로를 뚫고 일격에 심장을 노린다! 정면 돌파의 기세를 느껴보라!',
+  sig_dingjun_counter: '정군산의 승기를 잡은 순간이다! 망설임 없는 기습으로 적장의 명운을 끊어라!',
+  sig_peach_blossom_flame: '동작대의 불꽃처럼 눈부신 연무다! 방심한 순간 화살이 심장을 꿰뚫으리라!',
+  sig_qiao_water_elegy: '강동의 맑은 물결이 전장을 감싼다! 치유와 평온의 선율로 아군을 지키겠다!',
+  sig_luoshen_frost_flute: '낙수의 차가운 서리가 피리 소리를 타고 번진다! 얼어붙은 진영은 꼼짝 못 하리라!',
+  sig_flying_dagger_volley: '단 한 번의 눈빛으로 모든 수를 읽었다! 비도의 궤적을 피할 곳은 없다!',
+  sig_wooden_ox_barrage: '정교한 목우유마 기관이 뿜어내는 연노 포화다! 하늘을 덮는 화살비를 견뎌보아라!',
+  sig_cross_halberd_fury: '아버지의 무쌍과 나의 십자화극이 하나로 합쳐졌다! 앞을 막는 자 모두 베어주마!',
+
+  // 명장 각성 궁극기 (Awakened Ultimates)
+  awk_peach_sanctuary: '도원의 맹세가 천하를 감싼다! 쓰러진 전우여, 다시 일어나 승리를 거두자!',
+  awk_azure_eclipse: '청룡의 빛이 하늘과 땅을 가른다! 일섬 한 번에 전장의 운명이 바뀔지니!',
+  awk_mountain_shatter: '만인적의 포효로 산천을 뒤흔든다! 두려움에 휩싸여 전의를 잃어라!',
+  awk_dongfeng_cataclysm: '동남풍이 거세게 휘몰아친다! 팔진의 신화 속에서 살아남을 자는 아무도 없다!',
+  awk_white_dragon_tempest: '상산의 칠성신창이 별빛처럼 쏟아진다! 백만 대군 속이라도 단신으로 돌파하리라!',
+  awk_imperial_expedition: '천하를 굽어보는 패자의 총공격이다! 모든 부대는 기력을 다해 승리를 쟁취하라!',
+  awk_demon_halberd: '마신의 방천화극이 허공을 찢는다! 인중여포의 진정한 무쌍을 눈앞에서 보아라!',
+  awk_red_cliff_inferno: '적벽 천 리가 불바다로 화하리라! 거센 바람을 탄 업화가 너희를 삼킬 것이다!',
+  awk_crimson_bowstorm: '만천화우! 붉은 불화살 폭풍이 적진 머리 위로 쏟아져 내린다!',
+  awk_void_abyss: '중달의 암흑파진이 전장을 집어삼킨다! 이성마저 잃고 자멸의 늪으로 빠져들어라!',
+  awk_moonlight_trance: '달빛 아래 피어나는 천무의 환상! 혼란 속에서 스스로 칼날을 거두게 되리라!',
+  awk_tyrant_cataclysm: '서량의 철쇄가 대지를 부순다! 산산조각 난 방진 너머엔 오직 파멸뿐!',
+  awk_imperial_purge: '한실 중흥의 칙명이 떨어졌다! 전군 기세를 가다듬어 역적들을 몰아내자!',
+  awk_white_horse_storm: '유주 백마천군 일제 돌격! 하늘을 뒤덮은 철현 화살 폭풍을 막아낼 수 있겠느냐!',
+  awk_splendid_cavalry: '서량의 금사자가 전장을 질주한다! 백만 창림도 이 철기 돌격 앞엔 무력할 뿐!',
+  awk_jieting_encirclement: '물줄기를 끊고 사방을 포위했다! 퇴로가 막힌 적군은 이곳에서 궤멸하리라!',
+  awk_empress_spear_oath: '촉한의 성채는 내 창끝으로 지킨다! 강철의 수호진 앞에 어떤 공세도 뚫지 못한다!',
+  awk_azure_heir_flash: '무신의 뒤를 잇는 청룡의 일섬! 한 번의 참격으로 전선을 단숨에 붕괴시키마!',
+  awk_jiangdong_sovereignty: '벽안자염의 의지가 강동을 비춘다! 동오의 천명 아래 모든 적을 불태워라!',
+  awk_ghost_of_xiaoyaojin: '내 이름만 들어도 강동이 떨던 그날처럼, 소요진의 철기로 적진을 유린하라!',
+  awk_peaceful_hegemon: '팔진의 함정과 무쌍의 화극이 맞물렸다! 빠져나갈 틈 없이 천하를 쓸어버리마!',
+  awk_sage_sovereign_array: '제왕의 도량과 와룡의 지략이 합벽을 이루었다! 수화의 격류 속에 전열을 무너뜨려라!',
+  awk_lianying_inferno: '연영 팔백 리가 화염의 회랑으로 변한다! 오만했던 대군은 오늘 이곳에서 재가 되리라!',
+  awk_jiangling_eclipse: '괄목상대하라! 형주를 탈환하던 지략과 무용으로 적의 숨통을 단번에 끊어주마!',
+  awk_grand_coalition_array: '천하의 판도를 뒤집는 합종연횡의 결단! 이제 반격의 깃발을 높이 들어라!',
+  awk_undying_scar_wall: '온몸의 상처가 내 훈장이다! 호주혼이 살아있는 한 아군 진영엔 한 발도 들일 수 없다!',
+  awk_grand_march_discipline: '주아부의 군율처럼 흔들리지 않는 철군! 대부의 일격으로 적장을 단번에 베어라!',
+  awk_imperial_strategy_net: '천하 대세를 꿰뚫는 천명책이 완성되었다! 빈틈을 찔린 적은 스스로 무너질 수밖에!',
+  awk_wancheng_phantom: '독사의 수싸움에는 단 하나의 실수도 없다! 연쇄 계책의 늪에서 발버둥 쳐보아라!',
+  awk_rebellious_bone_storm: '거침없는 반골의 섬격이 전열을 찢는다! 누구도 이 파죽지세를 막을 순 없다!',
+  awk_perfect_retribution: '은원은 반드시 갚고 적의 허점은 놓치지 않는다! 정군산의 승전고를 다시 울려라!',
+  awk_twin_qiao_phoenix: '강동 이교의 불꽃이 전장을 수놓는다! 화려한 염무 속에서 재가 되어 사라져라!',
+  awk_twin_qiao_lotus: '국색의 연화가 만개하는 순간, 적의 전의는 꽃잎과 함께 흩어지리라!',
+  awk_moon_goddess_requiem: '낙신부의 얼어붙은 선율이 울려 퍼진다! 백 리 서리 속에 적진 전체가 얼어붙으리라!',
+  awk_sima_swift_verdict: '모든 수가 한눈에 읽혔다! 선견의 비도가 단숨에 적의 급소를 꿰뚫는다!',
+  awk_celestial_mechanica: '천문과 기관이 맞물린 팔진화포 가동! 계산된 포화 앞에 살아남을 진형은 없다!',
+  awk_demon_daughter_tempest: '귀신의 피를 이은 천화십자극! 아버지 못지않은 무쌍의 일격을 보여주마!',
+
+  // 결정적 전술 스킬 (Decisive Tactical Skills)
+  tac_barrage: '사방의 화살을 전부 장전하라! 모든 기력을 쏟아 전장을 화살비로 뒤덮는다!',
+  tac_coop_strike: '포위망이 완성되었다! 전우들과 호흡을 맞춰 사방에서 동시에 일격을 퍼부어라!',
+  tac_boss_breaker: '아무리 거대한 적장이라도 급소는 있다! 온 힘을 실어 거수의 철갑을 부숴라!',
+  tac_flame_brand: '불타오르는 낙인을 새겨라! 화염의 기운이 적의 진형과 사기를 모조리 불태우리라!',
+  tac_armor_pierce: '두꺼운 철갑의 틈새를 포착했다! 빈틈을 꿰뚫는 관통창으로 방진을 무너뜨려라!',
+  tac_blood_reap: '결사의 각오로 적진을 벤다! 적의 기세를 꺾고 전선의 패권을 되찾아오겠다!',
+  tac_fame: '천하에 울려 퍼진 위명을 보아라! 이름만으로도 적군의 사기를 꺾어놓으리라!',
+  tac_ambush_trap: '이미 매복의 함정 속으로 걸어 들어왔다! 사방의 교란책으로 지휘 체계를 끊어라!',
+  tac_tactical_tempo: '지금이 승기를 굳힐 절호의 기회다! 질풍 같은 군령 아래 전군 기세를 올려라!',
+  tac_iron_aegis: '금탕 같은 철벽진을 펼쳐라! 어떤 화살과 칼날도 우리의 방패를 뚫지 못하리라!',
+  tac_crit_focus: '단 한 번의 빈틈도 놓치지 않는다! 월아의 칼날로 치명적인 일격을 꽂아넣어라!',
+  tac_rout_charge: '적 진열이 흔들린다! 틈을 타 전속력으로 돌격해 적군을 궤주시켜라!',
+  tac_eight_trigrams: '팔진의 천뢰가 적진 위로 떨어진다!',
+};
+
+export function getDecisiveSkillDialogue(params: {
+  skillId?: string;
+  skillName: string;
+  heroId: string;
+  heroName: string;
+  isEnemy?: boolean;
+  customQuote?: string;
+}): string {
+  const { skillId, skillName, heroId, heroName, isEnemy, customQuote } = params;
+  if (customQuote && customQuote.trim().length > 0) return customQuote;
+  if (skillId && DECISIVE_SKILL_DIALOGUES[skillId]) {
+    return DECISIVE_SKILL_DIALOGUES[skillId];
+  }
+  const tplQuote = isEnemy ? ENEMY_TEMPLATES[heroId]?.quote : HERO_TEMPLATES[heroId]?.quote;
+  if (tplQuote && tplQuote.trim().length > 0) return tplQuote;
+  return `${heroName}의 [${skillName}] 발동! 전군 승기를 잡아라!`;
+}
+

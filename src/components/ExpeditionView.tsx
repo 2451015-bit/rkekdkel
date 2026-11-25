@@ -12,6 +12,12 @@ import {
   MapPin,
   CloudSun,
   Skull,
+  Eye,
+  X,
+  Trees,
+  Mountain,
+  Droplets,
+  Castle,
 } from 'lucide-react';
 import {
   BACKDROP_WAR_MAP,
@@ -19,11 +25,30 @@ import {
   ELEMENT_INFO,
   ENEMY_TEMPLATES,
   FORMATIONS,
+  SKILLS,
+  SPECIAL_TROOPS,
+  TERRAIN_INFO,
+  TRAITS,
   TROOP_CLASSES,
+  TROOP_FAMILY_NAMES,
   WEATHER_INFO,
   scaleMissionToDifficulty,
 } from '../data/gameData';
-import { CitadelEdictId, FormationSlot, MissionCategory, MissionDef, MissionDifficulty } from '../types/game';
+import {
+  CitadelEdictId,
+  FormationId,
+  FormationSlot,
+  MissionCategory,
+  MissionDef,
+  MissionDifficulty,
+  SkillDef,
+  TerrainType,
+} from '../types/game';
+import {
+  calculateEnemyDerived,
+  getSkillEffectiveSpCost,
+  getSkillGradeBadgeLabel,
+} from '../utils/combatMath';
 import { HeroPortrait } from './HeroPortrait';
 
 interface ExpeditionViewProps {
@@ -131,6 +156,15 @@ const RARITY_META: Record<string, { label: string; color: string }> = {
   LEGENDARY: { label: '전설', color: '#F2C15A' },
 };
 
+const RECON_TERRAIN_ICONS: Record<TerrainType, React.ReactNode> = {
+  PLAIN: null,
+  FOREST: <Trees className="w-3 h-3 text-[#5ED098]" />,
+  MOUNTAIN: <Mountain className="w-3 h-3 text-[#D6B084]" />,
+  RIVER: <Droplets className="w-3 h-3 text-[#63B3ED]" />,
+  FORTRESS: <Castle className="w-3 h-3 text-[#F2C15A]" />,
+  SCORCHED: <Flame className="w-3 h-3 text-[#FF7664]" />,
+};
+
 const THEATERS: {
   id: MissionCategory;
   title: string;
@@ -222,6 +256,9 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<MissionCategory>('STANDARD');
   const [selectedMissionId, setSelectedMissionId] = useState<string>(missions[0]?.id ?? '');
   const [difficultyOverride, setDifficultyOverride] = useState<Record<string, MissionDifficulty>>({});
+  const [inspectedEnemyIdx, setInspectedEnemyIdx] = useState<number>(0);
+  const [showReconModal, setShowReconModal] = useState<boolean>(false);
+  const [reconTile, setReconTile] = useState<{ x: number; y: number } | null>(null);
 
   const groupedMissions = useMemo(() => {
     const map: Record<MissionCategory, MissionDef[]> = {
@@ -265,23 +302,55 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
     return scaleMissionToDifficulty(baseMission, chosenDifficulty);
   }, [baseMission, chosenDifficulty]);
 
+  useEffect(() => {
+    if (!selectedMission) return;
+    const bossIdx = selectedMission.enemies.findIndex((e) => e.isBoss);
+    setInspectedEnemyIdx(bossIdx >= 0 ? bossIdx : 0);
+    setReconTile(null);
+  }, [selectedMission?.id]);
+
   if (!baseMission || !selectedMission) return null;
 
   const activeTheater =
     THEATERS.find((t) => t.id === selectedCategory) ?? THEATERS[0];
   const diffMeta = DIFFICULTY_META[selectedMission.difficulty] ?? DIFFICULTY_META[1];
   const rarityMeta = RARITY_META[selectedMission.rewardsPreview.lootTier] ?? RARITY_META.COMMON;
-  const leadEnemy =
-    selectedMission.enemies.find((e) => e.isBoss) ?? selectedMission.enemies[0];
-  const leadTpl = leadEnemy
-    ? ENEMY_TEMPLATES[leadEnemy.enemyTemplateId] ?? Object.values(ENEMY_TEMPLATES)[0]
+  const safeEnemyIdx = Math.min(inspectedEnemyIdx, Math.max(0, selectedMission.enemies.length - 1));
+  const inspectedEnemy = selectedMission.enemies[safeEnemyIdx] ?? selectedMission.enemies[0];
+  const inspectedTpl = inspectedEnemy
+    ? ENEMY_TEMPLATES[inspectedEnemy.enemyTemplateId] ?? Object.values(ENEMY_TEMPLATES)[0]
     : null;
-  const leadClass = leadEnemy
-    ? TROOP_CLASSES[leadEnemy.troopClass]
+  const inspectedClass = inspectedEnemy ? TROOP_CLASSES[inspectedEnemy.troopClass] : null;
+  const inspectedElem = inspectedTpl ? ELEMENT_INFO[inspectedTpl.element] : null;
+  const inspectedDerived = inspectedEnemy
+    ? calculateEnemyDerived(
+        inspectedEnemy.enemyTemplateId,
+        inspectedEnemy.troopClass,
+        inspectedEnemy.level,
+        inspectedEnemy.isBoss,
+        selectedMission.difficulty
+      )
     : null;
-  const leadElem = leadTpl ? ELEMENT_INFO[leadTpl.element] : null;
-  const enemyFormName =
-    FORMATIONS[selectedMission.enemyFormationId ?? 'SQUARE'].name.split(' ')[0];
+  const enemySkillLv = inspectedEnemy
+    ? Math.min(5, Math.max(1, Math.ceil(selectedMission.difficulty / 2) + (inspectedEnemy.isBoss ? 1 : 0)))
+    : 1;
+  const inspectedSkills: SkillDef[] = inspectedTpl
+    ? [...new Set([inspectedTpl.signatureSkillId, ...inspectedTpl.equippedSkillIds])]
+        .map((id) => SKILLS[id])
+        .filter((sk): sk is SkillDef => Boolean(sk))
+    : [];
+
+  const enemyFormationId: FormationId = selectedMission.enemyFormationId ?? 'SQUARE';
+  const enemyFormationDef = FORMATIONS[enemyFormationId];
+  const enemyFormName = enemyFormationDef.name.split(' ')[0];
+
+  const terrainSummary = (['FOREST', 'MOUNTAIN', 'RIVER', 'FORTRESS', 'SCORCHED'] as TerrainType[])
+    .map((t) => ({
+      type: t,
+      name: TERRAIN_INFO[t].name,
+      count: selectedMission.tiles.flat().filter((cell) => cell === t).length,
+    }))
+    .filter((entry) => entry.count > 0);
 
   const handleSelectTheater = (cat: MissionCategory) => {
     setSelectedCategory(cat);
@@ -645,87 +714,174 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
               </div>
             </div>
 
-            {/* Enemy Commander Card */}
-            {leadEnemy && leadTpl && (
-              <div className={`rounded-lg border border-[#5C432B] bg-[#18120D]/90 ${compact ? 'p-1.5' : 'p-3'}`}>
-                <div className={`flex items-center justify-between gap-1 ${compact ? 'mb-1 text-[10px]' : 'mb-1.5 text-[10.5px]'}`}>
-                  <span className="font-bold text-[#E88272] tracking-wide">적장 · 적진 편제</span>
-                  <span className="font-mono-num text-[#B7A68F] truncate">
-                    적 {selectedMission.enemies.length}부대 · {enemyFormName}
-                    {selectedMission.tacticalDoctrine ? ` · ${selectedMission.tacticalDoctrine}` : ''}
-                  </span>
-                </div>
-                <div className={`flex items-center ${compact ? 'gap-2' : 'gap-2.5'}`}>
-                  <HeroPortrait
-                    src={leadTpl.portraitUrl}
-                    name={leadEnemy.name}
-                    element={leadTpl.element}
-                    size={compact ? 'xs' : 'md'}
-                    className="border-[#A65143]"
-                  />
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <div className="flex items-center gap-1.5 leading-tight">
-                      <span className={`${compact ? 'text-[11.5px]' : 'text-sm'} font-bold text-[#FFF0DB] truncate`}>
-                        {leadEnemy.name}
-                      </span>
-                      <span className="text-[10px] font-mono-num text-[#E5BC66] shrink-0">
-                        Lv.{leadEnemy.level}
-                      </span>
-                    </div>
-                    {!compact && (
-                      <div className="text-[11px] text-[#B7A68F] truncate">
-                        {selectedMission.tacticalDoctrineDesc ?? leadEnemy.title ?? leadTpl.title}
-                      </div>
-                    )}
-                    <div className="flex items-center gap-1 text-[10px]">
-                      {leadClass && (
-                        <span className="px-1.5 py-0 rounded bg-[#271D15] border border-[#4D3B2A] text-[#E6CE9E]">
-                          {leadClass.name}
-                        </span>
-                      )}
-                      {leadElem && (
-                        <span
-                          className="px-1.5 py-0 rounded bg-[#15181E] border border-[#2D333F] font-semibold"
-                          style={{ color: leadElem.color }}
-                        >
-                          {leadElem.name}({leadElem.hanja})
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-                {!compact && selectedMission.enemies.length > 1 && (
-                  <div className="mt-2 pt-1.5 border-t border-[#3B2B1C] flex items-center justify-between gap-2">
-                    <div className="flex items-center -space-x-1.5">
-                      {selectedMission.enemies.slice(0, 6).map((en, eIdx) => {
-                        const enTpl = ENEMY_TEMPLATES[en.enemyTemplateId];
-                        return (
-                          <HeroPortrait
-                            key={`${en.enemyTemplateId}_${eIdx}`}
-                            src={enTpl?.portraitUrl ?? ''}
-                            name={en.name}
-                            element={en.element}
-                            size="xs"
-                            className={`!w-6 !h-6 ring-1 ring-[#18120D] ${
-                              en.isBoss ? 'border-[#F2C15A]' : 'border-[#7A443B]'
-                            }`}
-                          />
-                        );
-                      })}
-                      {selectedMission.enemies.length > 6 && (
-                        <span className="pl-2.5 text-[10px] font-mono-num text-[#B7A68F]">
-                          +{selectedMission.enemies.length - 6}
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-[10px] text-[#B7A68F] truncate">
-                      {selectedMission.enemies
-                        .slice(0, 4)
-                        .map((e) => e.roleTag ?? TROOP_CLASSES[e.troopClass].name.slice(0, 2))
-                        .join(' · ')}
+            {/* Enemy Commander & Tactical Reconnaissance Card */}
+            {inspectedEnemy && inspectedTpl && inspectedDerived && (
+              <div className={`rounded-lg border border-[#5C432B] bg-[#18120D]/92 ${compact ? 'p-1.5 space-y-1.5' : 'p-2.5 space-y-2'}`}>
+                <div className={`flex items-center justify-between gap-1 ${compact ? 'text-[10px]' : 'text-[10.5px]'}`}>
+                  <div className="min-w-0 flex items-center gap-1.5">
+                    <span className="font-bold text-[#E88272] tracking-wide shrink-0">적진 편제</span>
+                    <span className="font-mono-num text-[#B7A68F] truncate">
+                      {selectedMission.enemies.length}부대 · {enemyFormName}
                     </span>
                   </div>
-                )}
+                  <button
+                    type="button"
+                    data-testid="open-recon-modal-btn"
+                    onClick={() => setShowReconModal(true)}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#9E7842] bg-[#2D2014] hover:bg-[#3E2C1B] text-[10px] font-bold text-[#F5DFAD] whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Eye className="w-3 h-3 text-[#F2C15A]" />
+                    <span>상세 정찰 · 지형도</span>
+                  </button>
+                </div>
+
+                {/* Clickable Enemy Roster Selector */}
+                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5">
+                  {selectedMission.enemies.map((en, eIdx) => {
+                    const enTpl = ENEMY_TEMPLATES[en.enemyTemplateId];
+                    const isActive = eIdx === safeEnemyIdx;
+                    return (
+                      <button
+                        key={`${en.enemyTemplateId}_${eIdx}`}
+                        type="button"
+                        onClick={() => setInspectedEnemyIdx(eIdx)}
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-left transition-colors shrink-0 cursor-pointer ${
+                          isActive
+                            ? 'bg-[#351F1A] border-[#E88272] text-[#FFF4E0]'
+                            : 'bg-[#120E0B] border-[#3A2C20] text-[#B8A894] hover:border-[#78573B]'
+                        }`}
+                      >
+                        <HeroPortrait
+                          src={enTpl?.portraitUrl ?? ''}
+                          name={en.name}
+                          element={en.element}
+                          size="xs"
+                          className={`!w-5 !h-5 ${en.isBoss ? 'border-[#F2C15A]' : 'border-[#7A443B]'}`}
+                        />
+                        <span className="text-[10px] font-bold whitespace-nowrap">
+                          {en.isBoss ? '★' : ''}
+                          {en.name}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Inspected Enemy Vital Stats & Skills */}
+                <div className="flex items-start gap-2.5 pt-1 border-t border-[#342619]">
+                  <HeroPortrait
+                    src={inspectedTpl.portraitUrl}
+                    name={inspectedEnemy.name}
+                    element={inspectedTpl.element}
+                    size={compact ? 'xs' : 'sm'}
+                    className="border-[#A65143] shrink-0"
+                  />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center justify-between gap-1 leading-tight">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className={`${compact ? 'text-[11.5px]' : 'text-[13px]'} font-bold text-[#FFF0DB] truncate`}>
+                          {inspectedEnemy.isBoss ? '★ ' : ''}
+                          {inspectedEnemy.name}
+                        </span>
+                        <span className="text-[10px] font-mono-num text-[#E5BC66] shrink-0">
+                          Lv.{inspectedEnemy.level}
+                        </span>
+                      </div>
+                      <span className="text-[10px] text-[#C8B89A] truncate">
+                        {inspectedClass?.name} ·{' '}
+                        <span style={{ color: inspectedElem?.color }}>
+                          {inspectedElem?.name}({inspectedElem?.hanja})
+                        </span>
+                      </span>
+                    </div>
+
+                    {/* Exact Enemy Combat Metrics (tabular-nums) */}
+                    <div className="grid grid-cols-4 gap-1 rounded bg-[#120E0A] border border-[#3B2C1E] px-1.5 py-1 text-[10px] font-mono-num">
+                      <div>
+                        <span className="text-[#9E8E78] mr-1">병</span>
+                        <strong className="text-[#FAF0DC]">{inspectedDerived.maxHp}</strong>
+                      </div>
+                      <div>
+                        <span className="text-[#9E8E78] mr-1">
+                          {inspectedClass?.family === 'STRATEGIST' ? '책' : '공'}
+                        </span>
+                        <strong className="text-[#FF8C7A]">
+                          {inspectedClass?.family === 'STRATEGIST' ? inspectedDerived.mag : inspectedDerived.atk}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-[#9E8E78] mr-1">방</span>
+                        <strong className="text-[#DFCAA2]">{inspectedDerived.def}</strong>
+                      </div>
+                      <div>
+                        <span className="text-[#9E8E78] mr-1">사</span>
+                        <strong className="text-[#6BB5F5]">
+                          {inspectedDerived.moveRange}/{inspectedDerived.attackRange}
+                        </strong>
+                      </div>
+                    </div>
+
+                    {!compact && (
+                      <div className="text-[10px] text-[#B7A68F] truncate">
+                        스킬: {inspectedSkills.map((sk) => `${sk.name}(사${sk.range})`).join(' · ')}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Compact Terrain & Weather Preview Strip */}
+                <button
+                  type="button"
+                  onClick={() => setShowReconModal(true)}
+                  className="w-full flex items-center justify-between gap-2 rounded bg-[#130F0B] hover:bg-[#1E1711] border border-[#3E3022] px-2 py-1 text-left transition-colors cursor-pointer"
+                >
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="text-[10px] text-[#DFCAA2] truncate">
+                      기상 <strong className="text-[#6BB5F5]">{WEATHER_INFO[selectedMission.weather].name}</strong> ·{' '}
+                      적진 <strong className="text-[#F06A59]">{enemyFormName}</strong>
+                      {enemyFormationDef.weakToList.length > 0 && (
+                        <span className="text-[#5ED098]">
+                          {' '}
+                          (상성 유리: {enemyFormationDef.weakToList.slice(0, 2).map((f) => FORMATIONS[f].name.replace('진', '')).join('·')})
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[9.5px] text-[#9E8E78] truncate">
+                      지형:{' '}
+                      {terrainSummary.length > 0
+                        ? terrainSummary.map((t) => `${t.name} ${t.count}`).join(' · ')
+                        : '전역 평지'}
+                    </div>
+                  </div>
+                  {/* Mini 8x5 Terrain Thumbnail */}
+                  <div className="shrink-0 grid grid-cols-8 gap-[1px] p-0.5 rounded bg-[#0C0907] border border-[#4E3B28]">
+                    {selectedMission.tiles.map((row, y) =>
+                      row.map((t, x) => {
+                        const hasEnemy = selectedMission.enemies.some((e) => e.x === x && e.y === y);
+                        const color = hasEnemy
+                          ? '#E05A47'
+                          : t === 'FOREST'
+                          ? '#2E7D52'
+                          : t === 'MOUNTAIN'
+                          ? '#8A6E4E'
+                          : t === 'RIVER'
+                          ? '#3B82C4'
+                          : t === 'FORTRESS'
+                          ? '#D4A853'
+                          : t === 'SCORCHED'
+                          ? '#B84028'
+                          : '#2E2820';
+                        return (
+                          <span
+                            key={`${x}_${y}`}
+                            className="w-1.5 h-1.5 rounded-[1px]"
+                            style={{ backgroundColor: color }}
+                          />
+                        );
+                      })
+                    )}
+                  </div>
+                </button>
               </div>
             )}
 
@@ -814,6 +970,412 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* PRE-BATTLE RECONNAISSANCE & TERRAIN MODAL */}
+      {showReconModal && (
+        <div
+          onClick={() => setShowReconModal(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 p-2 @xl:p-4"
+        >
+          <div
+            data-testid="expedition-recon-modal"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-5xl max-h-[92vh] flex flex-col rounded-xl bg-[#1A140F] border-2 border-[#8D6C3E] shadow-2xl overflow-hidden"
+          >
+            {/* Modal Header */}
+            <div className="shrink-0 flex items-center justify-between px-4 py-2.5 border-b border-[#523E29] bg-gradient-to-r from-[#281D14] via-[#3A2B1D] to-[#281D14]">
+              <div className="min-w-0 flex items-center gap-2">
+                <Eye className="w-4 h-4 text-[#F2C15A] shrink-0" />
+                <h3 className="text-sm @xl:text-base font-bold text-[#F8EBD2] truncate">
+                  {selectedMission.title} · {diffMeta.label} {diffMeta.roman} — 적진 및 전장 정찰 보고
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowReconModal(false)}
+                className="p-1 rounded text-[#DFCAA2] hover:text-white cursor-pointer"
+                aria-label="닫기"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Modal Two-Column Body */}
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 @xl:p-4 grid grid-cols-12 gap-3.5">
+              {/* LEFT: 8x5 Terrain Map + Weather + Enemy Formation */}
+              <div className="col-span-12 @2xl:col-span-6 space-y-3">
+                <div className="rounded-lg border border-[#5A442C] bg-[#120E0A] p-2.5 space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-[#F5E6C8]">전장 지형 · 적진 배치도 (8×5)</span>
+                    <span className="text-[10.5px] text-[#B7A68F]">타일 클릭/호버 시 지형 효과 확인</span>
+                  </div>
+
+                  {/* 8x5 Recon Grid */}
+                  <div className="relative rounded-lg overflow-hidden border border-[#5A442C] p-1.5">
+                    <img
+                      src={BACKDROP_WAR_MAP}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      className="absolute inset-0 w-full h-full object-cover opacity-80 pointer-events-none"
+                    />
+                    <div className="relative z-10 grid grid-cols-8 gap-1">
+                      {selectedMission.tiles.map((row, y) =>
+                        row.map((t, x) => {
+                          const tInfo = TERRAIN_INFO[t];
+                          const enemyAtIdx = selectedMission.enemies.findIndex((e) => e.x === x && e.y === y);
+                          const enemyAt = enemyAtIdx >= 0 ? selectedMission.enemies[enemyAtIdx] : null;
+                          const enTpl = enemyAt ? ENEMY_TEMPLATES[enemyAt.enemyTemplateId] : null;
+                          const isAllyZone = x <= 1 && !enemyAt;
+                          const isTileFocus = reconTile?.x === x && reconTile?.y === y;
+                          return (
+                            <button
+                              key={`${x}-${y}`}
+                              type="button"
+                              onMouseEnter={() => setReconTile({ x, y })}
+                              onClick={() => {
+                                setReconTile({ x, y });
+                                if (enemyAtIdx >= 0) setInspectedEnemyIdx(enemyAtIdx);
+                              }}
+                              style={{ backgroundColor: tInfo.tileBg }}
+                              className={`aspect-square rounded border flex flex-col items-center justify-between p-0.5 text-center transition-all cursor-pointer ${
+                                enemyAtIdx === safeEnemyIdx
+                                  ? 'border-[#F2C15A] ring-1 ring-[#F2C15A]'
+                                  : isTileFocus
+                                  ? 'border-[#F5E6C8]'
+                                  : enemyAt
+                                  ? 'border-[#E05A47]/85'
+                                  : isAllyZone
+                                  ? 'border-[#4CA97E]/65'
+                                  : 'border-[#54412D]/70'
+                              }`}
+                            >
+                              <div className="w-full flex items-center justify-between text-[7.5px] text-[#DFD1BC] leading-none">
+                                <span className="truncate">{tInfo.name}</span>
+                                {RECON_TERRAIN_ICONS[t]}
+                              </div>
+                              {enemyAt && enTpl ? (
+                                <div className="flex flex-col items-center min-w-0 w-full">
+                                  <HeroPortrait
+                                    src={enTpl.portraitUrl}
+                                    name={enemyAt.name}
+                                    element={enemyAt.element}
+                                    size="xs"
+                                    className={`!w-5 !h-5 ${enemyAt.isBoss ? 'border-[#F2C15A]' : 'border-[#E05A47]'}`}
+                                  />
+                                  <span className="text-[7.5px] font-bold text-[#FFD5CE] truncate w-full leading-tight">
+                                    {enemyAt.isBoss ? '★' : ''}
+                                    {enemyAt.name}
+                                  </span>
+                                </div>
+                              ) : (
+                                <span className="text-[7.5px] font-mono-num text-[#C4B49C]/80 leading-none">
+                                  {isAllyZone
+                                    ? '아군'
+                                    : t === 'FORTRESS'
+                                    ? '방+25'
+                                    : t === 'MOUNTAIN'
+                                    ? '방+18'
+                                    : t === 'FOREST'
+                                    ? '회+15'
+                                    : t === 'SCORCHED'
+                                    ? '-7%'
+                                    : ''}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Active Tile Terrain Info */}
+                  {(() => {
+                    const fx = reconTile?.x ?? inspectedEnemy?.x ?? 0;
+                    const fy = reconTile?.y ?? inspectedEnemy?.y ?? 0;
+                    const ft = selectedMission.tiles[fy]?.[fx] ?? 'PLAIN';
+                    const fInfo = TERRAIN_INFO[ft];
+                    return (
+                      <div className="rounded bg-[#18130E] border border-[#453526] px-2.5 py-2 text-xs space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-[#F5DFAD] inline-flex items-center gap-1.5">
+                            {RECON_TERRAIN_ICONS[ft]}
+                            {fInfo.name} ({fx + 1}열 {fy + 1}행)
+                          </span>
+                          <span className="font-mono-num text-[11px] text-[#C8B89A]">
+                            방어 {fInfo.defBonus >= 0 ? `+${fInfo.defBonus}%` : `${fInfo.defBonus}%`} · 회피 +{fInfo.evadeBonus}% · 이동소모 {fInfo.moveCost}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#DFCAA2] leading-snug">{fInfo.desc}</p>
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                {/* Weather & Enemy Formation Info */}
+                <div className="rounded-lg border border-[#5A442C] bg-[#120E0A] p-2.5 space-y-2 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="font-bold text-[#6BB5F5]">
+                        기상 · {WEATHER_INFO[selectedMission.weather].name}
+                      </span>
+                      <p className="text-[11px] text-[#C8B89A] mt-0.5">
+                        {WEATHER_INFO[selectedMission.weather].effectDesc}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="pt-2 border-t border-[#342619] space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-[#F06A59]">
+                        적진 진형 · {enemyFormationDef.name}
+                      </span>
+                      {selectedMission.tacticalDoctrine && (
+                        <span className="text-[11px] font-semibold text-[#F2C15A]">
+                          교리: {selectedMission.tacticalDoctrine}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-[#C8B89A]">{enemyFormationDef.description}</p>
+                    <div className="text-[11px] font-mono-num flex flex-wrap gap-x-3 gap-y-0.5 pt-0.5">
+                      <span className="text-[#5ED098]">
+                        공략 추천(상성 유리): {enemyFormationDef.weakToList.map((f) => FORMATIONS[f].name.replace('진', '')).join(' · ')}
+                      </span>
+                      <span className="text-[#E05A47]">
+                        주의 진형: {enemyFormationDef.beatsList.map((f) => FORMATIONS[f].name.replace('진', '')).join(' · ')}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* RIGHT: Full Enemy Roster & Detailed Stats/Skills/Traits */}
+              <div className="col-span-12 @2xl:col-span-6 space-y-3">
+                <div className="rounded-lg border border-[#5A442C] bg-[#120E0A] p-2.5 space-y-2">
+                  <div className="text-xs font-bold text-[#F5E6C8]">
+                    참전 적군 편제 ({selectedMission.enemies.length}부대)
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {selectedMission.enemies.map((en, idx) => {
+                      const tpl = ENEMY_TEMPLATES[en.enemyTemplateId];
+                      const cls = TROOP_CLASSES[en.troopClass];
+                      const elem = ELEMENT_INFO[en.element];
+                      const active = idx === safeEnemyIdx;
+                      return (
+                        <button
+                          key={`${en.enemyTemplateId}_list_${idx}`}
+                          type="button"
+                          onClick={() => setInspectedEnemyIdx(idx)}
+                          className={`flex items-center gap-2 p-1.5 rounded-lg border text-left transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#331B16] border-[#F2C15A]'
+                              : 'bg-[#19130E] border-[#3C2E21] hover:border-[#7A5E39]'
+                          }`}
+                        >
+                          <HeroPortrait
+                            src={tpl?.portraitUrl ?? ''}
+                            name={en.name}
+                            element={en.element}
+                            size="xs"
+                            className={en.isBoss ? 'border-[#F2C15A]' : 'border-[#A65143]'}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1 text-[11px]">
+                              <span className="font-bold text-[#FAF0DC] truncate">
+                                {en.isBoss ? '★' : ''}
+                                {en.name}
+                              </span>
+                              <span className="font-mono-num text-[#E5BC66] shrink-0">Lv.{en.level}</span>
+                            </div>
+                            <div className="text-[10px] text-[#B7A68F] truncate">
+                              {cls.name} · <span style={{ color: elem.color }}>{elem.hanja}</span>
+                              {en.roleTag ? ` · ${en.roleTag}` : ''}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {inspectedEnemy && inspectedTpl && inspectedDerived && inspectedClass && inspectedElem && (
+                  <div className="rounded-lg border border-[#6E4F32] bg-[#16110C] p-3 space-y-2.5 text-xs">
+                    <div className="flex items-center gap-3 border-b border-[#3D2E20] pb-2">
+                      <HeroPortrait
+                        src={inspectedTpl.portraitUrl}
+                        name={inspectedEnemy.name}
+                        element={inspectedTpl.element}
+                        size="md"
+                        className={inspectedEnemy.isBoss ? 'border-[#F2C15A]' : 'border-[#A65143]'}
+                      />
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-bold text-[#FFF4DC] truncate">
+                            {inspectedEnemy.isBoss ? '★ 적 총수 · ' : ''}
+                            {inspectedEnemy.name}
+                          </span>
+                          <span className="font-mono-num font-bold text-[#E5BC66] shrink-0">
+                            Lv.{inspectedEnemy.level}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[#C8B89A] truncate">
+                          {inspectedTpl.factionLabel} · {inspectedEnemy.title ?? inspectedTpl.title}
+                        </div>
+                        <div className="text-[11px] text-[#DFCAA2]">
+                          {inspectedClass.name} ({TROOP_FAMILY_NAMES[inspectedClass.family]}) ·{' '}
+                          <span style={{ color: inspectedElem.color }}>
+                            {inspectedElem.name}({inspectedElem.hanja})
+                          </span>
+                          {inspectedEnemy.specialTroopId && SPECIAL_TROOPS[inspectedEnemy.specialTroopId] && (
+                            <span className="text-[#5ED098]">
+                              {' '}
+                              · 특수: {SPECIAL_TROOPS[inspectedEnemy.specialTroopId].name}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Full Derived Stats Grid */}
+                    <div className="grid grid-cols-5 gap-1.5 rounded bg-[#100C09] border border-[#3B2C1E] p-2 font-mono-num text-[11px]">
+                      <div>
+                        <div className="text-[9.5px] text-[#9E8E78]">병력</div>
+                        <div className="font-bold text-[#FAF0DC]">{inspectedDerived.maxHp}</div>
+                      </div>
+                      <div>
+                        <div className="text-[9.5px] text-[#9E8E78]">기력</div>
+                        <div className="font-bold text-[#6BB5F5]">{inspectedDerived.maxSp}</div>
+                      </div>
+                      <div>
+                        <div className="text-[9.5px] text-[#9E8E78]">공격</div>
+                        <div className="font-bold text-[#FF8C7A]">{inspectedDerived.atk}</div>
+                      </div>
+                      <div>
+                        <div className="text-[9.5px] text-[#9E8E78]">책략</div>
+                        <div className="font-bold text-[#BA85E8]">{inspectedDerived.mag}</div>
+                      </div>
+                      <div>
+                        <div className="text-[9.5px] text-[#9E8E78]">방어</div>
+                        <div className="font-bold text-[#DFCAA2]">{inspectedDerived.def}</div>
+                      </div>
+                      <div>
+                        <div className="text-[9.5px] text-[#9E8E78]">속도</div>
+                        <div className="font-bold text-[#5ED098]">{inspectedDerived.spd}</div>
+                      </div>
+                      <div>
+                        <div className="text-[9.5px] text-[#9E8E78]">치명</div>
+                        <div className="font-bold text-[#F2C15A]">{inspectedDerived.critRate}%</div>
+                      </div>
+                      <div>
+                        <div className="text-[9.5px] text-[#9E8E78]">회피</div>
+                        <div className="font-bold text-[#7BE3B0]">{inspectedDerived.evadeRate}%</div>
+                      </div>
+                      <div>
+                        <div className="text-[9.5px] text-[#9E8E78]">이동</div>
+                        <div className="font-bold text-[#FAF0DC]">{inspectedDerived.moveRange}칸</div>
+                      </div>
+                      <div>
+                        <div className="text-[9.5px] text-[#9E8E78]">사거리</div>
+                        <div className="font-bold text-[#6BB5F5]">{inspectedDerived.attackRange}칸</div>
+                      </div>
+                    </div>
+
+                    {/* Troop & Element Counter Info */}
+                    <div className="text-[11px] text-[#C8B89A] flex flex-wrap gap-x-3 gap-y-0.5">
+                      <span>
+                        유리 병종:{' '}
+                        <strong className="text-[#5ED098]">
+                          {inspectedClass.strongAgainst.length > 0
+                            ? inspectedClass.strongAgainst.map((f) => TROOP_FAMILY_NAMES[f]).join('·')
+                            : '없음'}
+                        </strong>
+                      </span>
+                      <span>
+                        약점 병종:{' '}
+                        <strong className="text-[#E05A47]">
+                          {inspectedClass.weakAgainst.length > 0
+                            ? inspectedClass.weakAgainst.map((f) => TROOP_FAMILY_NAMES[f]).join('·')
+                            : '없음'}
+                        </strong>
+                      </span>
+                      <span>
+                        약점 속성:{' '}
+                        <strong style={{ color: ELEMENT_INFO[inspectedElem.weakTo].color }}>
+                          {ELEMENT_INFO[inspectedElem.weakTo].name}({ELEMENT_INFO[inspectedElem.weakTo].hanja})
+                        </strong>
+                      </span>
+                    </div>
+
+                    {/* Enemy Active & Signature Skills */}
+                    <div className="space-y-1.5">
+                      <div className="font-bold text-[#F5DFAD] text-[11px]">보유 스킬 ({getSkillGradeBadgeLabel(enemySkillLv)})</div>
+                      <div className="space-y-1">
+                        {inspectedSkills.map((sk) => {
+                          const cost = getSkillEffectiveSpCost(sk, enemySkillLv);
+                          return (
+                            <div
+                              key={sk.id}
+                              className="rounded bg-[#110D0A] border border-[#3B2C1E] px-2 py-1.5 space-y-0.5"
+                            >
+                              <div className="flex items-center justify-between gap-2 text-[11px]">
+                                <span className="font-bold text-[#FFF2D6]">{sk.name}</span>
+                                <span className="font-mono-num text-[10px] text-[#B7A68F]">
+                                  {sk.isPassive
+                                    ? '상시 패시브'
+                                    : `SP ${cost} · 사거리 ${sk.range} · 범위 ${sk.aoeRadius === 0 ? '단일' : `${sk.aoeRadius}칸`} · 쿨 ${sk.cooldown}`}
+                                </span>
+                              </div>
+                              <p className="text-[10.5px] text-[#C8B89A] leading-snug">{sk.description}</p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Traits & Quote */}
+                    {inspectedTpl.innateTraits.length > 0 && (
+                      <div className="text-[11px] text-[#C8B89A] space-y-0.5 pt-1 border-t border-[#342619]">
+                        {inspectedTpl.innateTraits.map((tid) => {
+                          const tr = TRAITS[tid];
+                          if (!tr) return null;
+                          return (
+                            <div key={tid}>
+                              <strong className="text-[#E5BC66]">{tr.name}:</strong> {tr.combatEffectLabel}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <div className="text-[11px] italic text-[#9E8E78]">“{inspectedTpl.quote}”</div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="shrink-0 flex items-center justify-end gap-2 px-4 py-2.5 border-t border-[#4A3828] bg-[#14100C]">
+              <button
+                type="button"
+                onClick={() => setShowReconModal(false)}
+                className="px-4 py-1.5 rounded-lg border border-[#5A442C] bg-[#221A13] hover:bg-[#2F241A] text-xs font-bold text-[#DFCAA2] cursor-pointer"
+              >
+                닫기
+              </button>
+              <button
+                type="button"
+                disabled={formationSlots.length === 0}
+                onClick={() => {
+                  setShowReconModal(false);
+                  onStartBattle(selectedMission);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-gradient-to-r from-[#B83232] via-[#D64242] to-[#B83232] hover:brightness-110 border border-[#E8A559]/75 text-xs font-bold text-[#FFF7E8] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Swords className="w-3.5 h-3.5" />
+                <span>출정 개시 ({formationSlots.length}/8)</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

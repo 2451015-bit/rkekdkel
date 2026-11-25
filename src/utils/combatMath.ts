@@ -2853,8 +2853,10 @@ export function getAdjacentBondedAllies(
   for (const unit of allUnits) {
     if (unit.team !== attacker.team || unit.uid === attacker.uid || unit.hp <= 0) continue;
     if (unit.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) continue;
+    if (!unitHasSkill(unit, 'tac_assist')) continue;
+    const distToAttacker = manhattanDist(unit.x, unit.y, attacker.x, attacker.y);
     const distToTarget = manhattanDist(unit.x, unit.y, target.x, target.y);
-    if (distToTarget <= unit.stats.attackRange) {
+    if (distToAttacker <= 1 && distToTarget <= unit.stats.attackRange) {
       const key = makePairKey(attacker.heroId, unit.heroId);
       const bond = bonds[key];
       if (bond && bond.level >= 1) {
@@ -3226,8 +3228,20 @@ export function previewAttackDamage(params: {
     }
   }
 
-  const assists = !skill ? getAdjacentBondedAllies(attacker, defender, allUnits, bonds) : [];
-  const assistNames = assists.map((a) => a.ally.name);
+  const assistNames = !skill
+    ? allUnits
+        .filter(
+          (u) =>
+            u.team === attacker.team &&
+            u.uid !== attacker.uid &&
+            u.hp > 0 &&
+            !u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION') &&
+            (unitHasSkill(u, 'tac_assist') ||
+              (u.heroId === 'sunshangxiang' && u.equippedWeaponTemplateId === 'wpn_yeonju')) &&
+            manhattanDist(u.x, u.y, defender.x, defender.y) <= Math.min(3, Math.max(2, u.stats.attackRange))
+        )
+        .map((u) => u.name)
+    : [];
 
   const liveCrit = getUnitLiveCritProfile(attacker, resolvedAtkForm ?? formationId, skill);
   const adjustedCritRate =
@@ -3785,6 +3799,130 @@ export function getGeukdaecheonReactionSpec(params: {
     isZhaoyunOrSpecialCondition,
   };
 }
+
+export interface UnitThreatEnvelope {
+  moveTiles: Set<string>;
+  directAttackTiles: Set<string>;
+  directSkillTiles: Set<string>;
+  moveAttackTiles: Set<string>;
+  moveSkillTiles: Set<string>;
+  maxBasicRange: number;
+  maxReadySkillRange: number;
+}
+
+export function getUnitThreatEnvelope(params: {
+  unit: BattleUnit;
+  units: BattleUnit[];
+  tiles: TerrainType[][];
+  cols: number;
+  rows: number;
+}): UnitThreatEnvelope {
+  const { unit, units, tiles, cols, rows } = params;
+  const curTerrain = tiles[unit.y]?.[unit.x] ?? 'PLAIN';
+  const maxBasicRange = getEffectiveAttackRange(unit, curTerrain);
+  const isIncapacitated = unit.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION');
+  const moveTiles = isIncapacitated
+    ? new Set<string>()
+    : getReachableTiles({ unit, units, tiles, cols, rows });
+
+  const skillIds = [
+    ...(isZhaoyunAwakened(unit) && unit.awakenedSkillId ? [unit.awakenedSkillId] : []),
+    unit.signatureSkillId,
+    ...unit.equippedSkillIds,
+  ];
+  const readyOffensiveSkills = [...new Set(skillIds)]
+    .map((id) => SKILLS[id])
+    .filter((sk): sk is SkillDef => {
+      if (!sk || sk.isPassive) return false;
+      if (sk.type !== 'PHYSICAL' && sk.type !== 'STRATAGEM') return false;
+      const lv = unit.skillLevels[sk.id] ?? 1;
+      return (unit.cooldowns[sk.id] ?? 0) === 0 && unit.sp >= getSkillEffectiveSpCost(sk, lv);
+    });
+
+  const maxReadySkillRange =
+    readyOffensiveSkills.length > 0
+      ? Math.max(...readyOffensiveSkills.map((sk) => (sk.id === 'tac_barrage' ? 1 : sk.range)))
+      : 0;
+
+  const directAttackTiles = new Set<string>();
+  const directSkillTiles = new Set<string>();
+  const moveAttackTiles = new Set<string>();
+  const moveSkillTiles = new Set<string>();
+
+  const stampFrom = (
+    ox: number,
+    oy: number,
+    isOrigin: boolean
+  ) => {
+    const t = tiles[oy]?.[ox] ?? 'PLAIN';
+    const effRange = getEffectiveAttackRange(unit, t);
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        if (x === ox && y === oy) continue;
+        const dist = manhattanDist(ox, oy, x, y);
+        const key = `${x},${y}`;
+        if (dist <= effRange) {
+          moveAttackTiles.add(key);
+          if (isOrigin) directAttackTiles.add(key);
+        }
+        if (readyOffensiveSkills.length > 0) {
+          const canSkillReach = readyOffensiveSkills.some((sk) =>
+            sk.id === 'tac_barrage'
+              ? Math.max(Math.abs(x - ox), Math.abs(y - oy)) <= 1
+              : dist <= sk.range
+          );
+          if (canSkillReach) {
+            moveSkillTiles.add(key);
+            if (isOrigin) directSkillTiles.add(key);
+          }
+        }
+      }
+    }
+  };
+
+  if (!isIncapacitated) {
+    stampFrom(unit.x, unit.y, true);
+    for (const key of moveTiles) {
+      const [mx, my] = key.split(',').map(Number);
+      stampFrom(mx, my, false);
+    }
+  }
+
+  return {
+    moveTiles,
+    directAttackTiles,
+    directSkillTiles,
+    moveAttackTiles,
+    moveSkillTiles,
+    maxBasicRange,
+    maxReadySkillRange,
+  };
+}
+
+export function getAllEnemyThreatTiles(params: {
+  units: BattleUnit[];
+  tiles: TerrainType[][];
+  cols: number;
+  rows: number;
+}): {
+  attackThreat: Set<string>;
+  skillThreat: Set<string>;
+} {
+  const { units, tiles, cols, rows } = params;
+  const attackThreat = new Set<string>();
+  const skillThreat = new Set<string>();
+
+  for (const u of units) {
+    if (u.team !== 'ENEMY' || u.hp <= 0) continue;
+    if (u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) continue;
+    const env = getUnitThreatEnvelope({ unit: u, units, tiles, cols, rows });
+    for (const k of env.moveAttackTiles) attackThreat.add(k);
+    for (const k of env.moveSkillTiles) skillThreat.add(k);
+  }
+
+  return { attackThreat, skillThreat };
+}
+
 
 
 

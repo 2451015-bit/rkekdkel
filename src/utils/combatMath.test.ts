@@ -11,7 +11,9 @@ import {
   MASTER_FEATURES,
   SKILLS,
   TROOP_CLASSES,
+  createInitialBonds,
   generateSandboxMissions,
+  getDecisiveSkillDialogue,
   isMasterEligibleHero,
   makePairKey,
   scaleMissionToDifficulty,
@@ -23,6 +25,7 @@ import {
   FormationId,
   HeroInstance,
   HeroPromotionTier,
+  TerrainType,
 } from '../types/game';
 import {
   BASE_MASTER_FEATURE_CAP,
@@ -45,6 +48,7 @@ import {
   computeMindAbsorbOutcome,
   computeWhiteHorseChainThrustCount,
   computeWhiteHorseEnemyScale,
+  getAdjacentBondedAllies,
   getBarrierRangedDefense,
   getCastleGlobalBuffs,
   getCoopSurroundingAllies,
@@ -72,10 +76,12 @@ import {
   convertFragmentsToRandomSkillBook,
   dismantleAllNonLegendSkillBooks,
   dismantleStoredSkillBook,
+  getAllEnemyThreatTiles,
   getReachableTiles,
   getSkillGrade,
   getSkillGradeBadgeLabel,
   getSquadSynergySummary,
+  getUnitThreatEnvelope,
   getYeonjuArrowCount,
   getZhaoyunMasterTierDef,
   isEnemyAdjacentToTroopAlly,
@@ -1330,5 +1336,165 @@ test('10 new heroes, 5 popular female heroes, 10 strategic tactical skills, new 
   assert.ok(bossBreakerHit.estimatedDamage > normalHit.estimatedDamage);
 });
 
+test('Sun Shangxiang normal attack does not trigger Zhou Yu assist without tac_assist skill', () => {
+  const bonds = createInitialBonds();
+  const ssx = makeBattleUnitFixture('sunshangxiang', 'CRANE', 'ALLY', 1, 2);
+  const zhouyu: BattleUnit = {
+    ...makeBattleUnitFixture('zhouyu', 'CRANE', 'ALLY', 1, 3),
+    stats: {
+      ...makeBattleUnitFixture('zhouyu', 'CRANE', 'ALLY', 1, 3).stats,
+      attackRange: 2,
+    },
+  };
+  const enemy = makeBattleUnitFixture('zhangfei', 'SQUARE', 'ENEMY', 2, 3);
 
+  // Bond starts at level >= 1 between zhouyu & sunshangxiang, yet neither has tac_assist
+  assert.deepEqual(
+    getAdjacentBondedAllies(ssx, enemy, [ssx, zhouyu, enemy], bonds),
+    [],
+    'Bonded hero without tac_assist must never join basic attack'
+  );
 
+  const preview = previewAttackDamage({
+    attacker: ssx,
+    defender: enemy,
+    allUnits: [ssx, zhouyu, enemy],
+    bonds,
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    attackerTerrain: 'PLAIN',
+  });
+  assert.equal(preview.assistAllyNames.includes('주유'), false);
+
+  // When Zhou Yu explicitly equips tac_assist, he becomes an eligible assist helper
+  const zhouyuWithAssist: BattleUnit = {
+    ...zhouyu,
+    equippedSkillIds: ['tac_assist'],
+  };
+  const previewWithAssist = previewAttackDamage({
+    attacker: ssx,
+    defender: enemy,
+    allUnits: [ssx, zhouyuWithAssist, enemy],
+    bonds,
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    attackerTerrain: 'PLAIN',
+  });
+  assert.equal(previewWithAssist.assistAllyNames.includes('주유'), true);
+});
+
+test('getDecisiveSkillDialogue returns unique tactical dialogue for signature and awakened skills', () => {
+  const zhaoyunSig = getDecisiveSkillDialogue({
+    skillId: 'sig_seven_dragons',
+    skillName: '칠진칠출',
+    heroId: 'zhaoyun',
+    heroName: '조운',
+  });
+  const guanyuAwk = getDecisiveSkillDialogue({
+    skillId: 'awk_azure_eclipse',
+    skillName: '각성 · 청룡승천 일섬',
+    heroId: 'guanyu',
+    heroName: '관우',
+  });
+  const tplFallback = getDecisiveSkillDialogue({
+    skillId: 'unknown_skill_id',
+    skillName: '신속기동',
+    heroId: 'zhaoyun',
+    heroName: '조운',
+    isEnemy: false,
+  });
+  const genericFallback = getDecisiveSkillDialogue({
+    skillId: 'unknown_skill_id',
+    skillName: '신속기동',
+    heroId: 'custom_officer',
+    heroName: '무명장수',
+    isEnemy: false,
+  });
+  assert.ok(zhaoyunSig.includes('조자룡') || zhaoyunSig.length > 10);
+  assert.ok(guanyuAwk.includes('청룡') && guanyuAwk.length > 10);
+  assert.notEqual(zhaoyunSig, guanyuAwk);
+  assert.ok(tplFallback.length > 5);
+  assert.ok(genericFallback.includes('신속기동'));
+});
+
+test('getUnitThreatEnvelope & getAllEnemyThreatTiles accurately compute direct/move attack & skill ranges with terrain bonuses', () => {
+  const tiles: TerrainType[][] = Array.from({ length: 5 }, () =>
+    Array.from({ length: 8 }, () => 'PLAIN' as TerrainType)
+  );
+  // Put an elevated fortress at (4, 2) for archer +1 range bonus & a river barrier at (5, 1)
+  tiles[2][4] = 'FORTRESS';
+  tiles[1][5] = 'RIVER';
+
+  const enemyArcher: BattleUnit = {
+    ...makeBattleUnitFixture('sunshangxiang', 'CRANE', 'ENEMY', 5, 2),
+    troopClass: 'archer',
+    sp: 60,
+    stats: {
+      ...makeBattleUnitFixture('sunshangxiang', 'CRANE', 'ENEMY', 5, 2).stats,
+      moveRange: 2,
+      attackRange: 2,
+      maxSp: 100,
+    },
+    equippedSkillIds: ['tac_snipe'],
+    skillLevels: { tac_snipe: 2 },
+  };
+  const allyBlocker: BattleUnit = makeBattleUnitFixture('zhangfei', 'SQUARE', 'ALLY', 3, 2);
+
+  const env = getUnitThreatEnvelope({
+    unit: enemyArcher,
+    units: [enemyArcher, allyBlocker],
+    tiles,
+    cols: 8,
+    rows: 5,
+  });
+
+  // Standing on PLAIN at (5,2), archer basic range is 2 -> hits (3,2), does not reach (2,2) directly
+  assert.equal(env.maxBasicRange, 2);
+  assert.equal(env.directAttackTiles.has('3,2'), true);
+  assert.equal(env.directAttackTiles.has('2,2'), false);
+  // tac_snipe has range 3 -> hits (2,2) directly
+  assert.equal(env.directSkillTiles.has('2,2'), true);
+  assert.equal(env.maxReadySkillRange, 3);
+
+  // Moving onto FORTRESS (4,2) grants archer +1 range (=3 basic range), so (1,2) becomes moveAttackTiles
+  assert.equal(env.moveTiles.has('4,2'), true);
+  assert.equal(env.moveAttackTiles.has('1,2'), true);
+  // Cannot step through or stand on occupied ally tile (3,2)
+  assert.equal(env.moveTiles.has('3,2'), false);
+
+  // Stunned enemy cannot move or attack
+  const stunnedEnemy: BattleUnit = {
+    ...enemyArcher,
+    statuses: [{ type: 'STUN', turns: 1 }],
+  };
+  const stunnedEnv = getUnitThreatEnvelope({
+    unit: stunnedEnemy,
+    units: [stunnedEnemy, allyBlocker],
+    tiles,
+    cols: 8,
+    rows: 5,
+  });
+  assert.equal(stunnedEnv.moveTiles.size, 0);
+  assert.equal(stunnedEnv.directAttackTiles.size, 0);
+  assert.equal(stunnedEnv.moveAttackTiles.size, 0);
+
+  // Combined enemy threat across multiple enemies
+  const enemyMelee: BattleUnit = {
+    ...makeBattleUnitFixture('lubu', 'ARROW', 'ENEMY', 6, 4),
+    troopClass: 'cavalry',
+    stats: {
+      ...makeBattleUnitFixture('lubu', 'ARROW', 'ENEMY', 6, 4).stats,
+      moveRange: 3,
+      attackRange: 1,
+    },
+  };
+  const allThreat = getAllEnemyThreatTiles({
+    units: [enemyArcher, enemyMelee, allyBlocker],
+    tiles,
+    cols: 8,
+    rows: 5,
+  });
+  assert.equal(allThreat.attackThreat.has('3,2'), true);
+  assert.equal(allThreat.attackThreat.has('5,4'), true);
+  assert.equal(allThreat.attackThreat.has('2,4'), true);
+});

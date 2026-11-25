@@ -475,10 +475,26 @@
 }
 
 @keyframes battle-skill-dialogue {
-  0% { transform: translate3d(0, 14px, 0) scale(0.92); opacity: 0; }
-  15% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
-  84% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
-  100% { transform: translate3d(0, -8px, 0) scale(0.97); opacity: 0; }
+  0% { transform: translate3d(-20px, 8px, 0) scale(0.84); opacity: 0; }
+  14% { transform: translate3d(0, 0, 0) scale(1.03); opacity: 1; }
+  22% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+  82% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+  100% { transform: translate3d(18px, -6px, 0) scale(1.04); opacity: 0; }
+}
+
+@keyframes battle-decisive-slash-band {
+  0% { transform: scaleX(0.15) scaleY(0.72); opacity: 0; }
+  16% { transform: scaleX(1.04) scaleY(1); opacity: 1; }
+  82% { transform: scaleX(1) scaleY(1); opacity: 1; }
+  100% { transform: scaleX(1.08) scaleY(0.86); opacity: 0; }
+}
+
+@keyframes battle-decisive-portrait {
+  0% { transform: translate3d(-26px, 10px, 0) scale(0.86); opacity: 0; }
+  18% { transform: translate3d(0, 0, 0) scale(1.05); opacity: 1; }
+  30% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+  82% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+  100% { transform: translate3d(10px, 0, 0) scale(1.02); opacity: 0; }
 }
 
 @keyframes battle-actor-ribbon {
@@ -517,11 +533,28 @@
 }
 
 .anim-battle-skill-dialogue {
-  animation: battle-skill-dialogue 1450ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: battle-skill-dialogue 1500ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.anim-battle-decisive-band {
+  animation: battle-decisive-slash-band 1500ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.anim-battle-decisive-portrait {
+  animation: battle-decisive-portrait 1500ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .anim-battle-actor-ribbon {
   animation: battle-actor-ribbon 1100ms ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-battle-skill-dialogue,
+  .anim-battle-decisive-band,
+  .anim-battle-decisive-portrait {
+    animation-duration: 900ms;
+    animation-timing-function: linear;
+  }
 }
 
 /* Visceral Per-Troop Battlefield VFX (Shield Clash, Arrow Rain, Cavalry Trample, Halberd Cleave, Bagua Sigil, Spark Shatter) */

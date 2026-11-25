@@ -516,7 +516,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                       <div className="flex items-center justify-between">
                         <span className="font-bold text-[#FFF3D6]">전장 인연 상호작용</span>
                         <span className="text-[#65D16E] font-mono-num font-bold">
-                          {bond.level >= 1 ? '인접 협공 활성화' : 'Lv.1 달성 시 협공 해금'}
+                          {bond.level >= 1 ? '인연 결속 활성화' : 'Lv.1 달성 시 결속 해금'}
                         </span>
                       </div>
                       <p className="text-[#DFD1BC] leading-relaxed">{bond.bonusLabel}</p>
