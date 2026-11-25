@@ -1032,6 +1032,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const isSelectedCantoActive = Boolean(
     selectedUnit && cantoUnitUid === selectedUnit.uid && phase === 'ALLY'
   );
+  const isSelectedIncapacitated = Boolean(
+    selectedUnit?.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')
+  );
 
   // Reachable tiles via shared BFS
   const reachableTiles = useMemo(() => {
@@ -1249,22 +1252,24 @@ export const BattleView: React.FC<BattleViewProps> = ({
       setUndoMove(null);
     }
 
-    setUnits((prev) =>
-      prev.map((u) =>
-        u.uid === selectedUnit.uid
-          ? {
-              ...u,
-              x: tx,
-              y: ty,
-              hasMoved: true,
-              movedDistThisTurn: wasCanto ? u.movedDistThisTurn : distMoved,
-            }
-          : u
-      )
+    const nextUnits = units.map((u) =>
+      u.uid === selectedUnit.uid
+        ? {
+            ...u,
+            x: tx,
+            y: ty,
+            hasMoved: true,
+            movedDistThisTurn: wasCanto ? u.movedDistThisTurn : distMoved,
+          }
+        : u
     );
+    setUnits(nextUnits);
     if (wasCanto) {
       setCantoUnitUid(null);
       setRingUnitUid(null);
+      if (!endedRef.current) {
+        advanceFocusToNextReadyAlly(nextUnits, selectedUnit.uid);
+      }
     } else {
       setRingUnitUid(selectedUnit.uid);
       setShowRingSkills(false);
@@ -1874,6 +1879,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
       applyStatusSafe(defRef, 'MORALE_DOWN', 3);
     }
 
+    let basicKillsThisAction = 0;
+
     // [극대천] 직격 추가 일격 (기본 +1회, 통찰 +1회, 조운+병종만랩 Lv.10 +3회 → 총 5연격)
     const directGeuk = computeGeukdaecheonDirectStrikes(attRef);
     if (directGeuk.hasGeukdaecheon && directGeuk.extraFollowUpStrikes > 0) {
@@ -1924,8 +1931,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
         if (extraTarget.hp > 0) {
           applyStatusSafe(extraTarget, 'MORALE_DOWN', 3);
         } else if (extraTarget.uid !== defRef.uid) {
+          basicKillsThisAction += 1;
           nextKills[attRef.heroId] = (nextKills[attRef.heroId] ?? 0) + 1;
+          triggerKillExplosion(extraTarget.x, extraTarget.y, extraTarget.name, 'ALLY', Boolean(extraTarget.isBoss));
           spawnPopup(extraTarget.x, extraTarget.y, '격파!', 'CRIT');
+          addLog(`${extraTarget.name} 격파!`, 'VICTORY');
         }
       }
       if (extraDone > 0) {
@@ -2001,7 +2011,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
     // Check primary kill by attacker (including 극대천 direct multi-strikes) BEFORE ally crossfires/assists
     let killedPrimaryByAttacker = false;
-    let basicKillsThisAction = 0;
     if (defRef.hp === 0) {
       killedPrimaryByAttacker = true;
       basicKillsThisAction += 1;
@@ -2011,7 +2020,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
       addLog(`${defRef.name} 격파!`, 'VICTORY');
       if (attRef.traits.includes('swift_raid')) {
         attRef.sp = Math.min(attRef.stats.maxSp, attRef.sp + 25);
-        attRef.statuses.push({ type: 'ATK_UP', turns: 2 });
+        attRef.statuses = [
+          ...attRef.statuses.filter((s) => s.type !== 'ATK_UP'),
+          { type: 'ATK_UP', turns: 2 },
+        ];
       }
     }
 
@@ -3839,6 +3851,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
     const unitHere = units.find((u) => u.hp > 0 && u.x === x && u.y === y);
 
     if (actionMode.kind === 'COMBO' && selectedUnit) {
+      if (isSelectedIncapacitated) {
+        setActionMode({ kind: 'MOVE_OR_ATTACK' });
+        return;
+      }
       const dist = manhattanDist(selectedUnit.x, selectedUnit.y, x, y);
       if (dist <= actionMode.combo.range) {
         setRingUnitUid(null);
@@ -3851,6 +3867,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
     }
 
     if (actionMode.kind === 'SKILL' && selectedUnit) {
+      if (isSelectedIncapacitated) {
+        setActionMode({ kind: 'MOVE_OR_ATTACK' });
+        return;
+      }
       const dist = manhattanDist(selectedUnit.x, selectedUnit.y, x, y);
       const isBarrageTile =
         actionMode.skill.id === 'tac_barrage' &&
@@ -3885,7 +3905,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     }
 
     if (unitHere && unitHere.team === 'ENEMY') {
-      if (!inspectMode && selectedUnit && !selectedUnit.hasActed) {
+      if (!inspectMode && selectedUnit && !selectedUnit.hasActed && !isSelectedIncapacitated) {
         const effRange = getEffectiveAttackRange(selectedUnit, tiles[selectedUnit.y][selectedUnit.x]);
         const dist = manhattanDist(selectedUnit.x, selectedUnit.y, unitHere.x, unitHere.y);
         if (dist <= effRange) {
@@ -3897,8 +3917,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
         }
       }
       playSfx('select');
-      setInspectedEnemyUid((prev) => (prev === unitHere.uid ? null : unitHere.uid));
-      setRingUnitUid((prev) => (prev === unitHere.uid ? null : unitHere.uid));
+      const alreadyOpen = inspectedEnemyUid === unitHere.uid && ringUnitUid === unitHere.uid;
+      setInspectedEnemyUid(alreadyOpen ? null : unitHere.uid);
+      setRingUnitUid(alreadyOpen ? null : unitHere.uid);
       setShowRingSkills(false);
       return;
     }
@@ -4014,6 +4035,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       autoRunning ||
       !selectedUnit ||
       selectedUnit.hasActed ||
+      isSelectedIncapacitated ||
       actionMode.kind !== 'MOVE_OR_ATTACK' ||
       !hoveredCell
     ) {
@@ -4053,21 +4075,41 @@ export const BattleView: React.FC<BattleViewProps> = ({
       formationLevels,
       yeonjuUsesRemaining: Math.max(0, 3 - yeonjuAssistCountRef.current),
       usedAssistUids: assistSkillUsedUidsRef.current,
+      primaryEstimatedDamage: preview.estimatedDamage,
     });
+    let effectiveDirectDmg = preview.estimatedDamage;
+    if (selectedUnit.equippedWeaponTemplateId === 'wpn_yeonju') {
+      const arrows = getYeonjuArrowCount(selectedUnit.str ?? Math.round(selectedUnit.stats.atk * 0.75));
+      effectiveDirectDmg = arrows * Math.max(8, Math.round(preview.estimatedDamage * 0.32));
+    }
+    if (isWhiteHorseSealUnit(selectedUnit)) {
+      const nearbyEnemies = Math.max(
+        1,
+        units.filter(
+          (u) => u.team !== selectedUnit.team && u.hp > 0 && manhattanDist(u.x, u.y, target.x, target.y) <= 2
+        ).length
+      );
+      const whScale = computeWhiteHorseEnemyScale(nearbyEnemies, selectedUnit.classVariantLevel ?? 1);
+      effectiveDirectDmg = Math.max(8, Math.round(effectiveDirectDmg * whScale.damageMult));
+    }
+    if (coop.geukdaecheonDirect.hasGeukdaecheon && coop.geukdaecheonDirect.extraFollowUpStrikes > 0) {
+      effectiveDirectDmg +=
+        coop.geukdaecheonDirect.extraFollowUpStrikes * Math.max(12, Math.round(preview.estimatedDamage * 0.62));
+    }
     const relScore =
       (preview.elementRelation === 'ADVANTAGE' ? 1 : preview.elementRelation === 'DISADVANTAGE' ? -1 : 0) +
       (preview.troopRelation === 'ADVANTAGE' ? 1 : preview.troopRelation === 'DISADVANTAGE' ? -1 : 0);
-    const totalExpectedDamage = preview.estimatedDamage + coop.estimatedCoopBonusDmg;
+    const totalExpectedDamage = effectiveDirectDmg + coop.estimatedCoopBonusDmg;
     return {
       attackerUid: selectedUnit.uid,
       attackerName: selectedUnit.name,
       targetUid: target.uid,
       targetName: target.name,
       targetHp: target.hp,
-      estimatedDamage: preview.estimatedDamage,
+      estimatedDamage: effectiveDirectDmg,
       totalExpectedDamage,
       estimatedCritRate: preview.estimatedCritRate,
-      isLethal: preview.estimatedDamage >= target.hp,
+      isLethal: effectiveDirectDmg >= target.hp,
       isCoopLethal: totalExpectedDamage >= target.hp,
       advantage: relScore > 0 ? '유리' : relScore < 0 ? '불리' : '대등',
       momentumPct: preview.momentumPct,
@@ -4079,6 +4121,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     phase,
     autoRunning,
     selectedUnit,
+    isSelectedIncapacitated,
     actionMode.kind,
     hoveredCell,
     units,
@@ -4098,6 +4141,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       autoRunning ||
       !selectedUnit ||
       selectedUnit.hasActed ||
+      isSelectedIncapacitated ||
       !hoveredCell ||
       !isHoverCellValidTarget ||
       actionMode.kind === 'MOVE_OR_ATTACK'
@@ -4837,6 +4881,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     phase === 'ALLY' &&
                     !autoRunning &&
                     !unit.hasActed &&
+                    !unit.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION') &&
                     cd === 0 &&
                     unit.sp >= effSp &&
                     coopOk;
@@ -5159,7 +5204,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         </div>
 
         {/* Slim Quick-Select Ally & Enemy Attack-Range Strip */}
-        <div className="relative z-25 shrink-0 flex items-center justify-between gap-2 pb-1 overflow-x-auto no-scrollbar">
+        <div className="relative z-[25] shrink-0 flex items-center justify-between gap-2 pb-1 overflow-x-auto no-scrollbar">
           <div className="flex items-center gap-1 shrink-0">
             <span className="text-[9.5px] font-bold text-[#7BE3B0] shrink-0 mr-0.5">아군</span>
             {allyUnits.map((au) => {
@@ -5914,12 +5959,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   hoveredCombatForecast.coop.enemyCounter) && (
                   <div className="flex flex-wrap items-center gap-1 text-[9.5px]">
                     {hoveredCombatForecast.momentumPct > 0 && (
-                      <span className="px-1.5 py-0.2 rounded bg-[#182B20] border border-[#4CA97E]/70 text-[#88F0BC] font-semibold">
+                      <span className="px-1.5 py-[1px] rounded bg-[#182B20] border border-[#4CA97E]/70 text-[#88F0BC] font-semibold">
                         기병 돌격 +{hoveredCombatForecast.momentumPct}%
                       </span>
                     )}
                     {hoveredCombatForecast.coop.totalAdjacentBondAtkPct > 0 && (
-                      <span className="px-1.5 py-0.2 rounded bg-[#152B23] border border-[#5ED098]/70 text-[#9CF0C4] font-semibold">
+                      <span className="px-1.5 py-[1px] rounded bg-[#152B23] border border-[#5ED098]/70 text-[#9CF0C4] font-semibold">
                         인접 인연 공+{hoveredCombatForecast.coop.totalAdjacentBondAtkPct}%
                       </span>
                     )}
@@ -5928,7 +5973,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                       .map((a) => (
                         <span
                           key={a.uid}
-                          className="px-1.5 py-0.2 rounded bg-[#3A2E0E] border border-[#FDE047]/70 text-[#FEF08A] font-bold"
+                          className="px-1.5 py-[1px] rounded bg-[#3A2E0E] border border-[#FDE047]/70 text-[#FEF08A] font-bold"
                         >
                           궁병 엄호: {a.name} (+{a.estDmg})
                         </span>
@@ -5938,7 +5983,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                       .map((a) => (
                         <span
                           key={a.uid}
-                          className="px-1.5 py-0.2 rounded bg-[#4A1C24] border border-[#FB7185]/80 text-[#FFE4E6] font-bold"
+                          className="px-1.5 py-[1px] rounded bg-[#4A1C24] border border-[#FB7185]/80 text-[#FFE4E6] font-bold"
                         >
                           {a.kind === 'YEONJU' ? `연주 치명(${a.remainingUses}/3)` : '도움 연계'}: {a.name} (+{a.estDmg})
                         </span>
@@ -5948,13 +5993,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
                       .map((r) => (
                         <span
                           key={r.uid}
-                          className="px-1.5 py-0.2 rounded bg-[#46290C] border border-[#F5B041]/80 text-[#FEF3C7] font-bold"
+                          className="px-1.5 py-[1px] rounded bg-[#46290C] border border-[#F5B041]/80 text-[#FEF3C7] font-bold"
                         >
                           극대천 호응: {r.name} ({r.triggerChancePct}% 확률 · +{r.estDmg})
                         </span>
                       ))}
                     {hoveredCombatForecast.coop.enemyCounter && (
-                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-[#1E1915] border border-[#5A4834] text-[#DFD2BA]">
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-[1px] rounded bg-[#1E1915] border border-[#5A4834] text-[#DFD2BA]">
                         <ShieldCheck className="w-3 h-3 text-[#93C5FD]" />
                         {hoveredCombatForecast.coop.enemyCounter.willCounter
                           ? `적 반격 ~${hoveredCombatForecast.coop.enemyCounter.estDmg}${
@@ -5975,7 +6020,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           {phaseCurtain && (
             <div
               key={phaseCurtain.id}
-              className="pointer-events-none absolute inset-x-4 top-1/2 z-35 anim-battle-phase-curtain"
+              className="pointer-events-none absolute inset-x-4 top-1/2 z-[35] anim-battle-phase-curtain"
             >
               <div
                 className="mx-auto max-w-md px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#120D0A]/90 via-[#221510]/96 to-[#120D0A]/90 border-y-2 shadow-[0_12px_36px_rgba(0,0,0,0.85)] text-center backdrop-blur-sm"
@@ -5998,7 +6043,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           {impactBanner && (
             <div
               key={impactBanner.id}
-              className="pointer-events-none absolute top-3 left-1/2 z-35 anim-battle-banner-pop"
+              className="pointer-events-none absolute top-3 left-1/2 z-[35] anim-battle-banner-pop"
             >
               <div
                 className="px-4 py-1.5 rounded-lg bg-[#14110E]/92 border-2 shadow-2xl text-center backdrop-blur-sm"
@@ -6214,7 +6259,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                             {skillDialogueCutIn.heroName}
                           </span>
                           <span
-                            className="px-1 py-0.2 rounded text-[9px] font-black shrink-0 border border-white/25"
+                            className="px-1 py-[1px] rounded text-[9px] font-black shrink-0 border border-white/25"
                             style={{ backgroundColor: `${elemColor}44`, color: '#FFF7E6' }}
                           >
                             {ELEMENT_INFO[skillDialogueCutIn.element].hanja}
@@ -6295,10 +6340,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 {/* Glowing cyan/gold outer aura circle */}
                 <div className="absolute inset-2.5 @2xl:inset-3 rounded-full border-2 border-[#64D2C8]/65 shadow-[0_0_24px_rgba(100,210,200,0.35),inset_0_0_18px_rgba(231,198,115,0.2)] bg-[#0E1318]/25 pointer-events-none" />
 
-                {ringUnit.team === 'ALLY' ? (
+                {ringUnit.team === 'ALLY' ? (() => {
+                  const ringIncap = ringUnit.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION');
+                  return (
                   <>
                     {/* TOP: 일반 (Move / Attack) */}
-                    {(!ringUnit.hasActed || cantoUnitUid === ringUnit.uid) && (
+                    {(!ringUnit.hasActed || cantoUnitUid === ringUnit.uid) && !ringIncap && (
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
@@ -6318,7 +6365,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     )}
 
                     {/* LEFT: 스킬 (Opens skill selector + 스킬 종료) */}
-                    {!ringUnit.hasActed && (
+                    {!ringUnit.hasActed && !ringIncap && (
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
@@ -6339,7 +6386,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     )}
 
                     {/* BOTTOM-LEFT: 방어 */}
-                    {!ringUnit.hasActed && (
+                    {!ringUnit.hasActed && !ringIncap && (
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
@@ -6393,7 +6440,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
                       <span className={`${compact ? 'text-[9px]' : 'text-[10px]'} font-bold leading-tight mt-0.5`}>정보</span>
                     </button>
                   </>
-                ) : (
+                  );
+                })() : (
                   <>
                     {/* ENEMY UNIT RADIAL: 정보 + 닫기 */}
                     <button
@@ -6544,7 +6592,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
           {/* Mobile Tactical Drawer Overlay (< @xl) */}
           {showMobileTacticalDrawer && (
-            <div className="@xl:hidden absolute inset-0 z-45 flex justify-end bg-black/55">
+            <div className="@xl:hidden absolute inset-0 z-[45] flex justify-end bg-black/55">
               <div className="w-[86%] max-w-[320px] h-full bg-[#130E0A]/98 border-l-2 border-[#7A5E39] p-2.5 overflow-y-auto shadow-2xl space-y-2">
                 <div className="flex items-center justify-between border-b border-[#493725] pb-1.5">
                   <span className="text-xs font-bold text-[#F5D689]">전장 상세 정보</span>

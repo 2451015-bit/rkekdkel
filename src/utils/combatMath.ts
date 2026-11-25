@@ -4138,6 +4138,7 @@ export function getBattleCoopForecast(params: {
   formationLevels?: Record<FormationId, number>;
   yeonjuUsesRemaining?: number;
   usedAssistUids?: Set<string> | string[];
+  primaryEstimatedDamage?: number;
 }): BattleCoopForecast {
   const {
     unit,
@@ -4152,6 +4153,7 @@ export function getBattleCoopForecast(params: {
     formationLevels,
     yeonjuUsesRemaining = 3,
     usedAssistUids,
+    primaryEstimatedDamage,
   } = params;
 
   const usedSet =
@@ -4200,10 +4202,52 @@ export function getBattleCoopForecast(params: {
       }
     : null;
 
-  // 3. Direct 극대천 multi-strike info
+  // 3. Direct 극대천 multi-strike info & direct expected basic damage
   const geukdaecheonDirect = computeGeukdaecheonDirectStrikes(unit);
+  let directTotalEstDmg = 0;
+  if (defender && defender.hp > 0) {
+    const unitForm = unit.formationId ?? formationId;
+    const defForm = defender.team === 'ALLY' ? (defender.formationId ?? formationId) : enemyFormationId;
+    const baseEst =
+      primaryEstimatedDamage ??
+      previewAttackDamage({
+        attacker: unit,
+        defender,
+        allUnits,
+        bonds,
+        weather,
+        targetTerrain: tiles[defender.y]?.[defender.x] ?? 'PLAIN',
+        attackerTerrain: tiles[unit.y]?.[unit.x] ?? 'PLAIN',
+        formationId: unitForm,
+        attackerFormationId: unitForm,
+        defenderFormationId: defForm,
+        formationLevel: unitForm ? formationLevels?.[unitForm] ?? formationLevel : formationLevel,
+        formationLevels,
+      }).estimatedDamage;
 
-  // 4. Supporting Archers (matches executeBasicAttack line 2012 -> first archer fires)
+    let primaryDmg = baseEst;
+    if (unit.equippedWeaponTemplateId === 'wpn_yeonju') {
+      const arrows = getYeonjuArrowCount(unit.str ?? Math.round(unit.stats.atk * 0.75));
+      primaryDmg = arrows * Math.max(8, Math.round(baseEst * 0.32));
+    }
+    if (isWhiteHorseSealUnit(unit)) {
+      const nearbyEnemies = Math.max(
+        1,
+        allUnits.filter(
+          (u) => u.team !== unit.team && u.hp > 0 && manhattanDist(u.x, u.y, defender.x, defender.y) <= 2
+        ).length
+      );
+      const whScale = computeWhiteHorseEnemyScale(nearbyEnemies, unit.classVariantLevel ?? 1);
+      primaryDmg = Math.max(8, Math.round(primaryDmg * whScale.damageMult));
+    }
+    const directGeukExtra =
+      geukdaecheonDirect.hasGeukdaecheon && geukdaecheonDirect.extraFollowUpStrikes > 0
+        ? geukdaecheonDirect.extraFollowUpStrikes * Math.max(12, Math.round(baseEst * 0.62))
+        : 0;
+    directTotalEstDmg = primaryDmg + directGeukExtra;
+  }
+
+  // 4. Supporting Archers (matches executeBasicAttack -> first archer fires only if defender survives direct hits)
   let supportingArchers: SupportArcherPreview[] = [];
   if (defender && defender.hp > 0) {
     const rawArchers = getSupportingArchers(unit, defender, allUnits, tiles);
@@ -4214,7 +4258,7 @@ export function getBattleCoopForecast(params: {
       return {
         uid: arch.uid,
         name: arch.name,
-        willFire: idx === 0,
+        willFire: idx === 0 && directTotalEstDmg < defender.hp,
         estDmg,
         troopName: TROOP_CLASSES[arch.troopClass]?.name ?? '궁병',
       };
@@ -4446,7 +4490,11 @@ export function getBattleCoopForecast(params: {
   if (defender && unit.team === 'ALLY') {
     const defEffRange = getEffectiveAttackRange(defender, tiles[defender.y]?.[defender.x] ?? 'PLAIN');
     const inDefRange = manhattanDist(unit.x, unit.y, defender.x, defender.y) <= defEffRange;
-    if (unit.traits.includes('phantom_step')) {
+    if (directTotalEstDmg >= defender.hp) {
+      enemyCounter = { willCounter: false, reason: '일격 격파(반격 없음)', estDmg: 0 };
+    } else if (directTotalEstDmg + estimatedCoopBonusDmg >= defender.hp) {
+      enemyCounter = { willCounter: false, reason: '협동 일제격파(반격 없음)', estDmg: 0 };
+    } else if (unit.traits.includes('phantom_step')) {
       enemyCounter = { willCounter: false, reason: '허보 특성(반격 불가)', estDmg: 0 };
     } else if (defender.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) {
       enemyCounter = { willCounter: false, reason: '적 기절/혼란 상태', estDmg: 0 };

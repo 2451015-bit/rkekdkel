@@ -1633,5 +1633,20 @@ test('getBattleCoopForecast accurately predicts adjacent bond ATK%, spear cover,
     usedAssistUids: new Set([helperZhouyu.uid]),
   });
   assert.equal(exhaustedCoop.assistAllies.length, 0);
+
+  // Lethal primary hit suppresses both supporting archer follow-up and enemy counterattack
+  const lowHpEnemy: BattleUnit = { ...enemy, hp: 20 };
+  const lethalCoop = getBattleCoopForecast({
+    unit: zhaoyun,
+    defender: lowHpEnemy,
+    allUnits: [zhaoyun, guanyu, archerAlly, ssx, helperZhouyu, lowHpEnemy],
+    tiles,
+    bonds,
+    weather: 'CLEAR',
+    yeonjuUsesRemaining: 2,
+    usedAssistUids: new Set(),
+  });
+  assert.equal(lethalCoop.supportingArchers.every((a) => a.willFire === false), true);
+  assert.equal(lethalCoop.enemyCounter?.willCounter, false);
 });
 
