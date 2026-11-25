@@ -523,7 +523,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
           {/* 3. Book EXP Training & Attribute Caps + Traits Summary */}
           <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-6 space-y-4">
             <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">
-              병서 EXP 전용 속성 육성({BOOK_EXP_PER_GAIN.toLocaleString()} EXP) · 속성 상한 · 명장(조운·여포·공손찬) · 특징 정리
+              병서 EXP 전용 속성 육성({BOOK_EXP_PER_GAIN.toLocaleString()} EXP) · 속성 상한 · 명장(8인) · 특징 정리
             </h2>
             <div className="grid grid-cols-2 @xl:grid-cols-4 gap-2.5 text-xs">
               {(['LOW', 'MID', 'HIGH', 'LEGEND'] as MilitaryBookGrade[]).map((g) => {
@@ -542,7 +542,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
             <p className="text-xs text-[#C6CBD4] leading-relaxed">
               • <strong className="text-[#D4A853]">병서 경험치 전용 속성 성장</strong>: 전장에서는 경험치가 오르지 않으며, 전투 승리로 획득한{' '}
               <strong>병서</strong>를 사용해 <strong>10,000 EXP</strong>를 채울 때마다 상한에 도달하지 않은 속성(통솔·무력·지력·민첩) 중 1종이 랜덤으로 <strong>+1~2 상승</strong>합니다.
-              <br />• <strong className="text-[#4CA97E]">직업·등급별 속성 최고치 & 명장 전용 대상</strong>: 명장 5등급·20기능은 <strong>조운·여포·공손찬</strong> 3인 전용이며, 승급할수록 속성 상한이 +8씩 열립니다.
+              <br />• <strong className="text-[#4CA97E]">직업·등급별 속성 최고치 & 명장 전용 대상</strong>: 명장 5등급·20기능은 <strong>조운·여포·공손찬·관우·제갈량·조조·주유·손상향</strong> 8인 전용이며, 승급할수록 속성 상한이 +8씩 열립니다.
               <br />• <strong className="text-[#7CC4FA]">친화력 & 치유·심공 · 극대천</strong>: 친화력이 높을수록 「치유」「심공」의 부상병 회복량이 증가하며, 전설 보물 「극대천」은 조운·통찰 시 다단 일격 및 아군 근·원거리 연계 일격을 발동합니다.
             </p>
             <div className="grid grid-cols-2 @3xl:grid-cols-3 gap-2.5 text-xs pt-2 border-t border-[#262C37]">
@@ -727,10 +727,10 @@ export const CodexView: React.FC<CodexViewProps> = ({
           <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-6 space-y-4">
             <div>
               <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">
-                전 병종 인장 아이템 체계 및 신규 변종 6종 (만랩 Lv.{MAX_VARIANT_LEVEL})
+                전 병종 인장 아이템 체계 및 신규·전설 변종 7종 (만랩 Lv.{MAX_VARIANT_LEVEL})
               </h2>
               <p className="text-xs text-[#9EA4B0] mt-0.5">
-                16종 모든 병종이 장비 슬롯(병종·변종 인장) 아이템으로 제공되며, +9강(Lv.{MAX_VARIANT_LEVEL}) 제련 및 수련 시 공격·방어·특수 기믹이 극대화됩니다.
+                17종 모든 병종이 장비 슬롯(병종·변종 인장) 아이템으로 제공되며, +9강(Lv.{MAX_VARIANT_LEVEL}) 제련 및 수련 시 공격·방어·특수 기믹이 극대화됩니다. 손상향 전용 전설 병종 「효희 무희궁기」도 포함됩니다.
               </p>
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -738,15 +738,26 @@ export const CodexView: React.FC<CodexViewProps> = ({
                 <div
                   key={c.id}
                   className={`p-3.5 rounded-lg border space-y-1.5 ${
-                    c.isVariant ? 'bg-[#1D1B16] border-[#D4A853]/45' : 'bg-[#16191E] border-[#282E39]'
+                    c.exclusiveHeroId
+                      ? 'bg-[#25171A] border-[#F07188]/65'
+                      : c.isVariant
+                      ? 'bg-[#1D1B16] border-[#D4A853]/45'
+                      : 'bg-[#16191E] border-[#282E39]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-4">
                     <div className="text-sm font-bold text-[#F3EFE8]">
                       {c.name}{' '}
                       <span className="text-xs font-normal text-[#8E96A4]">
-                        ({c.isVariant ? '신규 변종 인장' : c.tier === 2 ? '상급 정예 인장' : '기본 인장'} ·{' '}
-                        {c.recommendedRow === 'FRONT' ? '전열' : '후열'})
+                        (
+                        {c.exclusiveHeroId
+                          ? `${HERO_TEMPLATES[c.exclusiveHeroId]?.name ?? ''} 전설 전용`
+                          : c.isVariant
+                          ? '신규 변종 인장'
+                          : c.tier === 2
+                          ? '상급 정예 인장'
+                          : '기본 인장'}{' '}
+                        · {c.recommendedRow === 'FRONT' ? '전열' : '후열'})
                       </span>
                     </div>
                     <div className="text-xs font-mono-num text-[#D4A853] shrink-0">

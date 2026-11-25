@@ -17,11 +17,12 @@ import {
 import { HERO_TEMPLATES, ITEM_TEMPLATES, SKILLS, SUPPLY_ART, TROOP_CLASSES } from '../data/gameData';
 import { HeroInstance, InventoryItem, ItemSlot, Rarity, SkillGachaPullResult } from '../types/game';
 import {
-  MAX_EQUIPPED_SKILLS,
   getHeroActiveTroopClass,
   getHeroMasterGrade,
   getItemStatsWithUpgrade,
   getPromotionLabel,
+  getSkillBookGradeColor,
+  getSkillBookGradeLabel,
   getSkillGradeColor,
   isZhaoyunAwakened,
 } from '../utils/combatMath';
@@ -34,6 +35,7 @@ interface ArmoryShopViewProps {
   gold: number;
   stones: number;
   unlockedSkillBooks: string[];
+  storedSkillBooks?: Record<string, number>;
   openSkillGachaNonce?: number;
   onEquipItem: (heroId: string, slot: ItemSlot, instanceId: string | undefined) => void;
   onUpgradeItem: (instanceId: string) => void;
@@ -41,7 +43,8 @@ interface ArmoryShopViewProps {
   onBuyItem: (templateId: string) => void;
   onBuySupply: (type: 'MANUAL' | 'WINE' | 'STONES') => void;
   onBuySkillBook?: (skillId: string, targetHeroId: string) => void;
-  onPullSkillGacha: (count: 1 | 10, targetHeroId: string) => SkillGachaPullResult[];
+  onPullSkillGacha: (count: 1 | 10) => SkillGachaPullResult[];
+  onOpenWarehouseSkillBooks?: () => void;
 }
 
 type GearSlot = Exclude<ItemSlot, 'TROOP'>;
@@ -88,6 +91,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   roster,
   gold,
   stones,
+  storedSkillBooks = {},
   openSkillGachaNonce = 0,
   onEquipItem,
   onUpgradeItem,
@@ -95,6 +99,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   onBuyItem,
   onBuySupply,
   onPullSkillGacha,
+  onOpenWarehouseSkillBooks,
 }) => {
   const heroList = useMemo(() => Object.values(roster), [roster]);
   const [subTab, setSubTab] = useState<'EQUIP' | 'FORGE' | 'SHOP'>(() =>
@@ -106,7 +111,6 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   const [selectedHeroId, setSelectedHeroId] = useState<string>(heroList[0]?.id ?? '');
   const [slotFilter, setSlotFilter] = useState<GearSlot | 'ALL'>('WEAPON');
   const [rarityFilter, setRarityFilter] = useState<RarityFilter>('ALL');
-  const [gachaTargetHeroId, setGachaTargetHeroId] = useState<string>(heroList[0]?.id ?? '');
   const [gachaResults, setGachaResults] = useState<SkillGachaPullResult[]>([]);
 
   useEffect(() => {
@@ -117,7 +121,10 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   }, [openSkillGachaNonce]);
 
   const activeHero = roster[selectedHeroId] ?? heroList[0];
-  const gachaHero = roster[gachaTargetHeroId] ?? heroList[0];
+  const totalStoredSkillBooks = useMemo(
+    () => Object.values(storedSkillBooks).reduce((acc, n) => acc + (n || 0), 0),
+    [storedSkillBooks]
+  );
 
   // Track who equips what
   const { ownerIdMap, ownerNameMap } = useMemo(() => {
@@ -979,7 +986,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
           )}
 
           {/* Sub-UI 2: Skill Book Gacha Shrine */}
-          {shopPortal === 'SKILL_GACHA' && gachaHero && (
+          {shopPortal === 'SKILL_GACHA' && (
             <div
               data-testid="skill-gacha-panel"
               className="rounded-xl bg-gradient-to-b from-[#1E1A24] to-[#14171D] border-2 border-[#7A5E3B] p-4 @2xl:p-5 space-y-4 shadow-xl"
@@ -997,60 +1004,45 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                   <div>
                     <h3 className="text-base font-bold text-[#F5E8CE] flex items-center gap-1.5">
                       <Dices className="w-4 h-4 text-[#F5B041]" />
-                      전술 스킬 비서 뽑기 (최대 {MAX_EQUIPPED_SKILLS}슬롯 · 등급제 C→SS)
+                      전술 스킬 비서 뽑기 (창고 자동 보관 · 전설 Lv.1~5 승급)
                     </h3>
                     <p className="text-xs text-[#B7A68F]">
-                      미습득 스킬은 즉시 전수(최대 {MAX_EQUIPPED_SKILLS}개 장착)되며, 중복 획득 시 스킬 등급 +1 상승 (만랩 시 제련석·은화 환급)
+                      뽑은 스킬 비서는 자동으로 창고 [스킬 비서]에 보관되며, 원하는 장수에게 전수하거나 중복 시 등급 승급(C→S→전설 Lv.1~5)이 가능합니다.
                     </p>
                   </div>
                 </div>
+
+                {onOpenWarehouseSkillBooks && (
+                  <button
+                    type="button"
+                    onClick={onOpenWarehouseSkillBooks}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#D4A853]/70 bg-[#2A2116] hover:bg-[#3A2D1E] text-xs font-bold text-[#F5D689] cursor-pointer whitespace-nowrap"
+                  >
+                    <Package className="w-3.5 h-3.5 text-[#F5B041]" />
+                    창고(스킬 비서) 열기 ({totalStoredSkillBooks}권)
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
 
-              {/* Target Hero Strip + Gacha Actions */}
+              {/* Warehouse Storage Strip + Gacha Actions */}
               <div className="rounded-xl bg-[#14171D] border border-[#3B3227] p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <HeroPortrait
-                      src={HERO_TEMPLATES[gachaHero.id].portraitUrl}
-                      name={HERO_TEMPLATES[gachaHero.id].name}
-                      element={HERO_TEMPLATES[gachaHero.id].element}
-                      promotionTier={gachaHero.promotionTier ?? 0}
-                      awakened={isZhaoyunAwakened(gachaHero)}
-                      masterGrade={getHeroMasterGrade(gachaHero)}
-                      size="sm"
-                    />
-                    <div>
-                      <div className="text-xs text-[#9EA4B0]">전수 대상 무장</div>
-                      <div className="text-sm font-bold text-[#F5EFE4]">
-                        {HERO_TEMPLATES[gachaHero.id].name} ({getPromotionLabel(gachaHero.promotionTier ?? 0)})
-                      </div>
-                      <div className="text-[11px] font-mono-num text-[#6AD19E]">
-                        습득 전술 스킬 {gachaHero.learnedSkillIds.length}종 · 장착 {gachaHero.equippedSkillIds.length}/{MAX_EQUIPPED_SKILLS}
-                      </div>
+                  <div className="space-y-1">
+                    <div className="text-xs text-[#9EA4B0]">자동 보관 시스템</div>
+                    <div className="text-sm font-bold text-[#F5EFE4]">
+                      창고 [스킬 비서] 보관 중: <span className="text-[#F5B041] font-mono-num">{totalStoredSkillBooks}권</span>
+                    </div>
+                    <div className="text-[11px] text-[#6AD19E]">
+                      전설 미만(C~S) 비서는 창고에서 [병서 잔편]으로 분해 후 10개로 랜덤 비서 변환 가능
                     </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <select
-                      value={gachaHero.id}
-                      onChange={(e) => {
-                        setGachaTargetHeroId(e.target.value);
-                        setGachaResults([]);
-                      }}
-                      className="bg-[#1B1F27] border border-[#4D3D2B] rounded-lg px-3 py-2 text-xs font-semibold text-[#F3EFE8]"
-                      aria-label="전수 대상 무장 선택"
-                    >
-                      {heroList.map((h) => (
-                        <option key={h.id} value={h.id}>
-                          {HERO_TEMPLATES[h.id].name} (Lv.{h.level} · 스킬 {h.learnedSkillIds.length}개)
-                        </option>
-                      ))}
-                    </select>
-
                     <button
                       type="button"
                       disabled={gold < 180}
-                      onClick={() => setGachaResults(onPullSkillGacha(1, gachaHero.id))}
+                      onClick={() => setGachaResults(onPullSkillGacha(1))}
                       className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
                         gold >= 180
                           ? 'bg-[#2B3749] hover:bg-[#38485F] border border-[#5DA6E8]/60 text-[#EAF4FF] cursor-pointer'
@@ -1064,7 +1056,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                     <button
                       type="button"
                       disabled={gold < 1600}
-                      onClick={() => setGachaResults(onPullSkillGacha(10, gachaHero.id))}
+                      onClick={() => setGachaResults(onPullSkillGacha(10))}
                       className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
                         gold >= 1600
                           ? 'bg-gradient-to-b from-[#E3B860] to-[#C29237] hover:brightness-110 text-[#14100A] cursor-pointer shadow'
@@ -1078,11 +1070,12 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono-num text-[#B7A68F] pt-2 border-t border-[#252A34]">
-                  <span>배출 확률:</span>
-                  <span className="text-[#F5B041] font-bold">S등급 15%</span>
-                  <span className="text-[#BA85E8] font-bold">A등급 30%</span>
-                  <span className="text-[#4F94D4] font-bold">B등급 25%</span>
-                  <span className="text-[#9EA4B0] font-bold">C등급 30%</span>
+                  <span>비서 등급 확률:</span>
+                  <span className="text-[#FF6B4A] font-bold">전설등급 4%</span>
+                  <span className="text-[#F5B041] font-bold">S등급 16%</span>
+                  <span className="text-[#BA85E8] font-bold">A등급 28%</span>
+                  <span className="text-[#4F94D4] font-bold">B등급 28%</span>
+                  <span className="text-[#9EA4B0] font-bold">C등급 24%</span>
                 </div>
               </div>
 
@@ -1092,21 +1085,32 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                   data-testid="skill-gacha-results"
                   className="rounded-xl border border-[#D4A853]/70 bg-[#1B1712] p-4 space-y-3"
                 >
-                  <div className="flex items-center justify-between text-xs font-bold text-[#F5D689]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[#F5D689]">
                     <span>
-                      {HERO_TEMPLATES[gachaHero.id].name} · 비서 소환 결과 ({gachaResults.length}건)
+                      창고 자동 보관 완료 ({gachaResults.length}권 획득)
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => setGachaResults([])}
-                      className="text-[#9EA4B0] hover:text-white cursor-pointer"
-                    >
-                      결과 닫기
-                    </button>
+                    <div className="flex items-center gap-3">
+                      {onOpenWarehouseSkillBooks && (
+                        <button
+                          type="button"
+                          onClick={onOpenWarehouseSkillBooks}
+                          className="text-[#5ED098] hover:underline cursor-pointer"
+                        >
+                          창고에서 바로 전수·분해하기 →
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setGachaResults([])}
+                        className="text-[#9EA4B0] hover:text-white cursor-pointer"
+                      >
+                        결과 닫기
+                      </button>
+                    </div>
                   </div>
                   <div className="grid grid-cols-2 @lg:grid-cols-5 gap-2">
                     {gachaResults.map((res, idx) => {
-                      const gradeColor = getSkillGradeColor(res.baseGrade);
+                      const gradeColor = getSkillBookGradeColor(res.pulledGrade);
                       return (
                         <div
                           key={`${res.skillId}_${idx}`}
@@ -1118,30 +1122,13 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                               className="text-[10.5px] font-mono-num font-black"
                               style={{ color: gradeColor }}
                             >
-                              {res.baseGrade}등급
+                              {getSkillBookGradeLabel(res.pulledGrade)}
                             </span>
-                            <span
-                              className={`text-[10px] font-bold ${
-                                res.outcome === 'NEW'
-                                  ? 'text-[#5ED098]'
-                                  : res.outcome === 'LEVEL_UP'
-                                  ? 'text-[#F5B041]'
-                                  : 'text-[#6BB5F5]'
-                              }`}
-                            >
-                              {res.outcome === 'NEW'
-                                ? '신규 습득'
-                                : res.outcome === 'LEVEL_UP'
-                                ? `승급 Lv.${res.newLevel}`
-                                : '만랩 환급'}
+                            <span className="text-[10px] font-bold text-[#5ED098]">
+                              창고 보관
                             </span>
                           </div>
                           <div className="text-xs font-bold text-[#F5EFE4] truncate">{res.skillName}</div>
-                          {res.outcome === 'CONVERTED' && (
-                            <div className="text-[10px] font-mono-num text-[#6BB5F5]">
-                              +{res.bonusStones}석 · +{res.bonusGold}은
-                            </div>
-                          )}
                         </div>
                       );
                     })}
@@ -1156,8 +1143,6 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                 </div>
                 <div className="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 gap-2.5">
                   {tacticalBooks.map((sk) => {
-                    const alreadyLearned = gachaHero.learnedSkillIds.includes(sk.id);
-                    const curLv = gachaHero.skillLevels[sk.id] ?? 0;
                     const gradeColor = sk.gradeLabel ? '#BA85E8' : getSkillGradeColor(sk.baseGrade);
                     return (
                       <div
@@ -1181,13 +1166,6 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                             </span>
                           </div>
                           <p className="text-[11px] text-[#9EA4B0] mt-0.5 line-clamp-2">{sk.description}</p>
-                          <div className="text-[10px] mt-1 font-mono-num">
-                            {alreadyLearned ? (
-                              <span className="text-[#5ED098]">습득 완료 (현재 Lv.{curLv}/5)</span>
-                            ) : (
-                              <span className="text-[#8E96A4]">미습득</span>
-                            )}
-                          </div>
                         </div>
                       </div>
                     );

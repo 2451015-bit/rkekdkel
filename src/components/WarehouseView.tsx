@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Archive,
   BookOpen,
   Check,
   Coins,
   Compass,
+  Dices,
   Flag,
   Hammer,
   Medal,
@@ -17,9 +18,12 @@ import {
   Wine,
 } from 'lucide-react';
 import {
+  ELEMENT_INFO,
   HERO_TEMPLATES,
   ITEM_TEMPLATES,
   MILITARY_BOOK_DROPS,
+  SKILLS,
+  SUPPLY_ART,
   TROOP_CLASSES,
 } from '../data/gameData';
 import {
@@ -28,15 +32,27 @@ import {
   ItemSlot,
   MilitaryBookGrade,
   Rarity,
+  SkillBookGrade,
 } from '../types/game';
 import {
   BOOK_EXP_PER_GAIN,
+  MAX_SKILL_LEVEL,
+  SKILL_BOOK_GRADE_ORDER,
+  SKILL_FRAGMENTS_PER_RANDOM_BOOK,
+  SKILL_FRAGMENT_NAME,
+  canHeroUseExclusiveItem,
   getHeroActiveTroopClass,
   getHeroBaseTrainedStats,
   getHeroMasterGrade,
   getItemStatsWithUpgrade,
   getPromotionLabel,
+  getSkillBookGradeColor,
+  getSkillBookGradeLabel,
+  getSkillBookInitialLevel,
+  getSkillDismantleYield,
+  getSkillGradeBadgeLabel,
   isZhaoyunAwakened,
+  parseSkillBookKey,
 } from '../utils/combatMath';
 import { HeroPortrait } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
@@ -55,13 +71,25 @@ interface WarehouseViewProps {
   promotionSeals: number;
   heroMaterials: Record<string, number>;
   droppedMilitaryBooks: Record<MilitaryBookGrade, number>;
+  storedSkillBooks: Record<string, number>;
+  dismantledSkillFragments: number;
+  initialSubTab?: 'EQUIPMENT' | 'SKILL_BOOKS';
   onEquipItem: (heroId: string, slot: ItemSlot, instanceId: string | undefined) => void;
   onUpgradeItem: (instanceId: string) => void;
   onSalvageItem: (instanceId: string) => void;
   onConsumeMilitaryBook: (heroId: string, grade: MilitaryBookGrade) => string;
+  onUseStoredSkillBook: (skillId: string, grade: SkillBookGrade, targetHeroId: string) => string;
+  onDismantleSkillBook: (skillId: string, grade: SkillBookGrade, count?: number) => string;
+  onDismantleAllNonLegendBooks: () => string;
+  onConvertSkillFragments: () => {
+    ok: boolean;
+    message: string;
+    skillId?: string;
+    grade?: SkillBookGrade;
+  };
 }
 
-type WarehouseCategory = 'ALL' | 'GEAR' | 'TROOP' | 'BOOKS' | 'SUPPLIES';
+type WarehouseCategory = 'ALL' | 'SKILL_BOOKS' | 'GEAR' | 'TROOP' | 'BOOKS' | 'SUPPLIES';
 type RarityFilter = 'ALL' | Rarity;
 
 const RARITY_ORDER: Record<Rarity, number> = {
@@ -107,19 +135,68 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
   promotionSeals,
   heroMaterials,
   droppedMilitaryBooks,
+  storedSkillBooks,
+  dismantledSkillFragments,
+  initialSubTab = 'EQUIPMENT',
   onEquipItem,
   onUpgradeItem,
   onSalvageItem,
   onConsumeMilitaryBook,
+  onUseStoredSkillBook,
+  onDismantleSkillBook,
+  onDismantleAllNonLegendBooks,
+  onConvertSkillFragments,
 }) => {
   const heroList = useMemo(() => Object.values(roster), [roster]);
-  const [category, setCategory] = useState<WarehouseCategory>('ALL');
+  const [category, setCategory] = useState<WarehouseCategory>(() =>
+    initialSubTab === 'SKILL_BOOKS' ? 'SKILL_BOOKS' : 'ALL'
+  );
   const [rarityFilter, setRarityFilter] = useState<RarityFilter>('ALL');
   const [slotFilter, setSlotFilter] = useState<ItemSlot | 'ALL'>('ALL');
   const [selectedHeroId, setSelectedHeroId] = useState<string>(heroList[0]?.id ?? '');
   const [bookFeedback, setBookFeedback] = useState<string | null>(null);
+  const [skillBookFeedback, setSkillBookFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialSubTab === 'SKILL_BOOKS') {
+      setCategory('SKILL_BOOKS');
+    }
+  }, [initialSubTab]);
 
   const activeHero = roster[selectedHeroId] ?? heroList[0];
+
+  const storedSkillBookEntries = useMemo(() => {
+    const entries: {
+      key: string;
+      skillId: string;
+      grade: SkillBookGrade;
+      count: number;
+    }[] = [];
+    for (const [key, count] of Object.entries(storedSkillBooks ?? {})) {
+      if (!count || count <= 0) continue;
+      const parsed = parseSkillBookKey(key);
+      if (!parsed) continue;
+      entries.push({ key, skillId: parsed.skillId, grade: parsed.grade, count });
+    }
+    return entries.sort((a, b) => {
+      const ga = SKILL_BOOK_GRADE_ORDER.indexOf(b.grade) - SKILL_BOOK_GRADE_ORDER.indexOf(a.grade);
+      if (ga !== 0) return ga;
+      return (SKILLS[a.skillId]?.name ?? '').localeCompare(SKILLS[b.skillId]?.name ?? '');
+    });
+  }, [storedSkillBooks]);
+
+  const totalSkillBooks = useMemo(
+    () => storedSkillBookEntries.reduce((sum, e) => sum + e.count, 0),
+    [storedSkillBookEntries]
+  );
+
+  const nonLegendSkillBooksCount = useMemo(
+    () =>
+      storedSkillBookEntries
+        .filter((e) => e.grade !== 'LEGEND')
+        .reduce((sum, e) => sum + e.count, 0),
+    [storedSkillBookEntries]
+  );
 
   const { ownerIdMap, ownerNameMap } = useMemo(() => {
     const idMap = new Map<string, string>();
@@ -195,6 +272,14 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
 
         <div className="flex flex-wrap items-center gap-3 text-xs font-mono-num text-[#9EA4B0]">
           <span>
+            스킬 비서 <strong className="text-[#F5B041]">{totalSkillBooks}권</strong>
+          </span>
+          <span>·</span>
+          <span>
+            {SKILL_FRAGMENT_NAME} <strong className="text-[#BA85E8]">{dismantledSkillFragments}개</strong>
+          </span>
+          <span>·</span>
+          <span>
             장비 <strong className="text-[#EAE6DF]">{gearCount}</strong>
           </span>
           <span>·</span>
@@ -204,14 +289,6 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
           <span>·</span>
           <span>
             병서 <strong className="text-[#65D16E]">{totalBooks}권</strong>
-          </span>
-          <span>·</span>
-          <span>
-            은화 <strong className="text-[#D4A853]">{gold.toLocaleString()}</strong>
-          </span>
-          <span>·</span>
-          <span>
-            제련석 <strong className="text-[#66A6E3]">{stones}</strong>
           </span>
         </div>
       </div>
@@ -223,6 +300,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
             {(
               [
                 { id: 'ALL', label: `전체 (${inventory.length})` },
+                { id: 'SKILL_BOOKS', label: `스킬 비서 (${totalSkillBooks})` },
                 { id: 'GEAR', label: `장비 (${gearCount})` },
                 { id: 'TROOP', label: `병종 인장 (${troopCount})` },
                 { id: 'BOOKS', label: `병서 EXP (${totalBooks})` },
@@ -312,6 +390,196 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
           </div>
         )}
       </div>
+
+      {/* Section S: Stored Skill Books (Learn, Duplicate Upgrade to 전설 Lv.1..5, Dismantle & Fragment Random Conversion) */}
+      {(category === 'ALL' || category === 'SKILL_BOOKS') && activeHero && (
+        <div
+          data-testid="warehouse-skill-books"
+          className="rounded-xl bg-[#1C2026] border border-[#4D3D2B] p-4 space-y-3.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2D333F] pb-3">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-lg bg-[#261E14] border border-[#D4A853]/50">
+                <Dices className="w-4 h-4 text-[#F5B041]" />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-[#F5E8CE]">
+                  창고 스킬 비서 · 전수 & 분해 합성 ({totalSkillBooks}권)
+                </h2>
+                <p className="text-[11px] text-[#9EA4B0]">
+                  뽑기로 획득한 비서를 원하는 장수에게 전수하거나, 동일 스킬 보유 시 등급 승급(C→B→A→S→전설 Lv.1~5)을 진행합니다.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="px-3 py-1.5 rounded-lg bg-[#14171D] border border-[#3B3227] text-xs font-mono-num">
+                {SKILL_FRAGMENT_NAME}{' '}
+                <strong className="text-[#BA85E8]">{dismantledSkillFragments}개</strong>
+                <span className="text-[#8E96A4] ml-1">/ {SKILL_FRAGMENTS_PER_RANDOM_BOOK}개</span>
+              </div>
+
+              <button
+                type="button"
+                disabled={dismantledSkillFragments < SKILL_FRAGMENTS_PER_RANDOM_BOOK}
+                onClick={() => {
+                  const res = onConvertSkillFragments();
+                  setSkillBookFeedback(res.message);
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all ${
+                  dismantledSkillFragments >= SKILL_FRAGMENTS_PER_RANDOM_BOOK
+                    ? 'bg-gradient-to-b from-[#9B72CF] to-[#6E45A3] hover:brightness-110 text-white cursor-pointer shadow'
+                    : 'bg-[#20242C] text-[#5C6473] cursor-not-allowed'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                {SKILL_FRAGMENT_NAME} 10개 랜덤 변환
+              </button>
+
+              <button
+                type="button"
+                disabled={nonLegendSkillBooksCount <= 0}
+                onClick={() => setSkillBookFeedback(onDismantleAllNonLegendBooks())}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
+                  nonLegendSkillBooksCount > 0
+                    ? 'bg-[#2B2022] hover:bg-[#3E282B] border border-[#E05A47]/50 text-[#F5B0A4] cursor-pointer'
+                    : 'bg-[#20242C] text-[#5C6473] cursor-not-allowed'
+                }`}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                전설 미만 일괄 분해 ({nonLegendSkillBooksCount})
+              </button>
+            </div>
+          </div>
+
+          {skillBookFeedback && (
+            <div
+              data-testid="warehouse-skill-book-feedback"
+              className="px-3 py-2 rounded-lg border border-[#D4A853]/70 bg-[#241C14] text-xs font-semibold text-[#F6E4BA]"
+            >
+              {skillBookFeedback}
+            </div>
+          )}
+
+          {storedSkillBookEntries.length === 0 ? (
+            <div className="py-8 text-center text-xs text-[#8E96A4] rounded-lg border border-dashed border-[#2C3340] bg-[#14171D]">
+              보관 중인 전술 스킬 비서가 없습니다. [장비 · 무기고 → 군수 상점 → 전술 스킬 비서 뽑기]에서 획득할 수 있습니다.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 gap-3">
+              {storedSkillBookEntries.map(({ key, skillId, grade, count }) => {
+                const sk = SKILLS[skillId];
+                if (!sk) return null;
+                const gradeColor = getSkillBookGradeColor(grade);
+                const heroHas = activeHero.learnedSkillIds.includes(skillId);
+                const curLv = activeHero.skillLevels[skillId] ?? 1;
+                const initLv = getSkillBookInitialLevel(grade);
+                const nextLv = heroHas
+                  ? Math.min(MAX_SKILL_LEVEL, Math.max(curLv + 1, initLv))
+                  : initLv;
+                const isHeroMaxed = heroHas && curLv >= MAX_SKILL_LEVEL;
+                const dismantleYield = getSkillDismantleYield(grade);
+                const isLegend = grade === 'LEGEND';
+
+                return (
+                  <div
+                    key={key}
+                    className="p-3.5 rounded-lg bg-[#16191E] border flex flex-col justify-between gap-2.5"
+                    style={{ borderColor: `${gradeColor}77` }}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <ItemArt
+                        src={SUPPLY_ART.scroll}
+                        name={sk.name}
+                        rarity={isLegend ? 'LEGENDARY' : grade === 'S' ? 'EPIC' : 'RARE'}
+                        size="xs"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-bold text-[#F5EFE4] truncate">{sk.name}</span>
+                          <span className="text-xs font-mono-num font-bold text-[#F5D689] shrink-0">
+                            x{count}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[10.5px]">
+                          <span className="font-mono-num font-black" style={{ color: gradeColor }}>
+                            {getSkillBookGradeLabel(grade)}
+                          </span>
+                          <span style={{ color: ELEMENT_INFO[sk.element].color }}>
+                            · {ELEMENT_INFO[sk.element].name}({ELEMENT_INFO[sk.element].hanja})
+                          </span>
+                          <span className="text-[#9EA4B0]">
+                            · {sk.isPassive ? '패시브' : `SP ${sk.spCost}`}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#9EA4B0] mt-1 line-clamp-2">{sk.description}</p>
+                        <div className="text-[11px] mt-1.5 font-mono-num">
+                          {isHeroMaxed ? (
+                            <span className="text-[#FF6B4A] font-bold">
+                              {HERO_TEMPLATES[activeHero.id].name}: 최고 등급 도달 ({getSkillGradeBadgeLabel(curLv)})
+                            </span>
+                          ) : heroHas ? (
+                            <span className="text-[#F5B041] font-semibold">
+                              {HERO_TEMPLATES[activeHero.id].name} 보유 중 ({getSkillGradeBadgeLabel(curLv)} → {getSkillGradeBadgeLabel(nextLv)})
+                            </span>
+                          ) : (
+                            <span className="text-[#5ED098]">
+                              {HERO_TEMPLATES[activeHero.id].name}: 미습득 → {getSkillGradeBadgeLabel(nextLv)} 습득
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-[#262C37] flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        disabled={isHeroMaxed}
+                        onClick={() =>
+                          setSkillBookFeedback(
+                            onUseStoredSkillBook(skillId, grade, activeHero.id)
+                          )
+                        }
+                        className={`flex-1 py-1.5 px-2.5 rounded text-xs font-bold transition-colors whitespace-nowrap ${
+                          isHeroMaxed
+                            ? 'bg-[#20242C] text-[#5C6473] cursor-not-allowed'
+                            : heroHas
+                            ? 'bg-[#F5B041] hover:bg-[#FFC462] text-[#14100A] cursor-pointer'
+                            : 'bg-[#2E8B6E] hover:bg-[#38A381] text-white cursor-pointer'
+                        }`}
+                      >
+                        {isHeroMaxed
+                          ? '최고 등급 완료'
+                          : heroHas
+                          ? `${HERO_TEMPLATES[activeHero.id].name} 중복 승급`
+                          : `${HERO_TEMPLATES[activeHero.id].name} 전수`}
+                      </button>
+
+                      {isLegend ? (
+                        <span className="px-2.5 py-1.5 rounded bg-[#211818] border border-[#FF6B4A]/35 text-[10.5px] font-bold text-[#FF9278] whitespace-nowrap">
+                          전설 분해 불가
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSkillBookFeedback(onDismantleSkillBook(skillId, grade, 1))
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-[#232832] hover:bg-[#3A2428] text-[11px] font-semibold text-[#E8C5C0] hover:text-white cursor-pointer whitespace-nowrap"
+                          title={`분해 시 ${SKILL_FRAGMENT_NAME} +${dismantleYield}개`}
+                        >
+                          <Trash2 className="w-3 h-3 text-[#E05A47]" />
+                          분해 (+{dismantleYield})
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Section A: Military EXP Books */}
       {(category === 'ALL' || category === 'BOOKS') && activeHero && (
@@ -545,6 +813,11 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                             </span>
                           ))}
                         </div>
+                        {tpl.exclusiveHeroId && (
+                          <div className="text-[11px] font-bold text-[#F472B6] mt-1">
+                            {HERO_TEMPLATES[tpl.exclusiveHeroId]?.name ?? tpl.exclusiveHeroId} 전용 병종 인장
+                          </div>
+                        )}
                         {tpl.specialEffect && (
                           <div className="text-[11px] text-[#4CA97E] mt-1">{tpl.specialEffect}</div>
                         )}
@@ -560,32 +833,43 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                     </div>
 
                     <div className="pt-2.5 border-t border-[#262C36] flex items-center justify-between gap-2">
-                      {activeHero && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onEquipItem(
-                              activeHero.id,
-                              tpl.slot,
-                              isEquippedByActive ? undefined : item.instanceId
-                            )
-                          }
-                          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded text-xs font-semibold cursor-pointer whitespace-nowrap ${
-                            isEquippedByActive
-                              ? 'bg-[#2E8B6E] text-white hover:bg-[#C93B3B]'
-                              : 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317]'
-                          }`}
-                        >
-                          {isEquippedByActive ? (
-                            <>
-                              <Check className="w-3.5 h-3.5" />
-                              해제
-                            </>
-                          ) : (
-                            `${HERO_TEMPLATES[activeHero.id].name} 장착`
-                          )}
-                        </button>
-                      )}
+                      {activeHero && (() => {
+                        const allowedForHero = canHeroUseExclusiveItem(activeHero.id, item.templateId);
+                        const exclusiveName = tpl.exclusiveHeroId
+                          ? HERO_TEMPLATES[tpl.exclusiveHeroId]?.name ?? tpl.exclusiveHeroId
+                          : '';
+                        return (
+                          <button
+                            type="button"
+                            disabled={!isEquippedByActive && !allowedForHero}
+                            onClick={() =>
+                              onEquipItem(
+                                activeHero.id,
+                                tpl.slot,
+                                isEquippedByActive ? undefined : item.instanceId
+                              )
+                            }
+                            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded text-xs font-semibold whitespace-nowrap ${
+                              isEquippedByActive
+                                ? 'bg-[#2E8B6E] text-white hover:bg-[#C93B3B] cursor-pointer'
+                                : !allowedForHero
+                                ? 'bg-[#20242C] text-[#F472B6]/70 border border-[#F472B6]/30 cursor-not-allowed'
+                                : 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
+                            }`}
+                          >
+                            {isEquippedByActive ? (
+                              <>
+                                <Check className="w-3.5 h-3.5" />
+                                해제
+                              </>
+                            ) : !allowedForHero ? (
+                              `${exclusiveName} 전용`
+                            ) : (
+                              `${HERO_TEMPLATES[activeHero.id].name} 장착`
+                            )}
+                          </button>
+                        );
+                      })()}
 
                       <div className="flex items-center gap-1.5 ml-auto">
                         <button

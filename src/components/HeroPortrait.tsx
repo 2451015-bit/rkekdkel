@@ -34,29 +34,17 @@ const TIER_SHORT_LABEL: Record<HeroPromotionTier, { text: string; color: string 
 
 const ROMAN_GRADES = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ'];
 
-export const PORTRAIT_FOCUS_MAP: Record<string, React.CSSProperties> = {
-  '/assets/aistudio/IMG_8460_df406245.png': {
-    objectPosition: '1.5% 42%',
-    transform: 'scale(1.68)',
-    transformOrigin: '50% 42%',
-  },
-};
+export const PORTRAIT_FOCUS_MAP: Record<string, React.CSSProperties> = {};
 
 export function getPortraitImgStyle(
   src?: string,
   variant: 'square' | 'tall' = 'square'
 ): React.CSSProperties | undefined {
   if (!src) return undefined;
-  if (src === '/assets/aistudio/IMG_8460_df406245.png') {
-    return variant === 'tall'
-      ? {
-          objectPosition: '9.5% 44%',
-          transform: 'scale(1.56)',
-          transformOrigin: '50% 44%',
-        }
-      : PORTRAIT_FOCUS_MAP[src];
-  }
-  return PORTRAIT_FOCUS_MAP[src];
+  if (PORTRAIT_FOCUS_MAP[src]) return PORTRAIT_FOCUS_MAP[src];
+  return {
+    objectPosition: variant === 'tall' ? '50% 18%' : '50% 18%',
+  };
 }
 
 export const HeroPortrait: React.FC<HeroPortraitProps> = ({
@@ -78,16 +66,16 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = ({
   const mGrade = Math.max(0, Math.min(5, masterGrade ?? zhaoyunMasterGrade ?? (awakened ? 5 : 0)));
 
   const frameClass = awakened || mGrade >= 5
-    ? 'border-2 border-[#F5B041] ring-2 ring-[#E05A47]/80 shadow-[0_0_16px_rgba(245,176,65,0.55)]'
+    ? 'border border-[#F5B041]/90 ring-1 ring-[#E05A47]/70 shadow-[0_4px_16px_rgba(245,176,65,0.32)]'
     : mGrade >= 3
-    ? 'border-2 border-[#D4A853] ring-1 ring-[#F5D689]/55 shadow-[0_0_12px_rgba(212,168,83,0.4)]'
+    ? 'border border-[#D4A853]/85 ring-1 ring-[#F5D689]/40 shadow-[0_4px_12px_rgba(212,168,83,0.24)]'
     : mGrade >= 1
-    ? 'border-2 border-[#7CC4FA] shadow-[0_0_8px_rgba(124,196,250,0.3)]'
-    : 'border border-[#2F3642]';
+    ? 'border border-[#7CC4FA]/80 shadow-[0_4px_10px_rgba(124,196,250,0.2)]'
+    : 'border border-[#4B3D2D]/90 shadow-[0_3px_10px_rgba(0,0,0,0.45)]';
 
   return (
     <div
-      className={`relative shrink-0 overflow-hidden rounded-lg bg-[#181C22] ${frameClass} ${SIZE_CLASSES[size]} ${className}`}
+      className={`group/portrait relative shrink-0 overflow-hidden rounded-lg bg-[#14110E] ${frameClass} ${SIZE_CLASSES[size]} ${className}`}
     >
       {!failed && src ? (
         <img
@@ -96,7 +84,7 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = ({
           referrerPolicy="no-referrer"
           onError={() => setFailedSrc(src)}
           style={customImgStyle}
-          className={`w-full h-full object-cover ${customImgStyle ? '' : 'object-top'}`}
+          className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover/portrait:scale-[1.04]"
         />
       ) : (
         <div
@@ -110,26 +98,29 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = ({
         </div>
       )}
 
-      {(awakened || mGrade >= 3) && (
-        <div
-          className="pointer-events-none absolute inset-0 rounded-lg"
-          style={{
-            boxShadow:
-              awakened || mGrade >= 5
-                ? 'inset 0 0 12px rgba(224, 90, 71, 0.45), inset 0 0 4px rgba(245, 176, 65, 0.75)'
-                : 'inset 0 0 8px rgba(212, 168, 83, 0.35)',
-          }}
-        />
-      )}
+      {/* Subtle studio vignette + crisp inner metallic hairline */}
+      <div
+        className="pointer-events-none absolute inset-0 rounded-lg"
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(255,235,195,0.06) 0%, transparent 28%, rgba(8,7,6,0.42) 100%)',
+          boxShadow:
+            awakened || mGrade >= 5
+              ? 'inset 0 0 0 1px rgba(255,224,138,0.45), inset 0 0 12px rgba(224, 90, 71, 0.35)'
+              : mGrade >= 3
+              ? 'inset 0 0 0 1px rgba(245,214,137,0.35), inset 0 0 8px rgba(212, 168, 83, 0.25)'
+              : 'inset 0 0 0 1px rgba(255,244,218,0.1)',
+        }}
+      />
 
       {(awakened || mGrade >= 1) && size !== 'xs' && (
         <div
-          className={`absolute top-0 left-0 px-1 py-0.5 rounded-br text-[8.5px] font-black tracking-tight leading-none shadow ${
+          className={`absolute top-1 left-1 px-1.5 py-[2px] rounded text-[8.5px] font-bold tracking-tight leading-none backdrop-blur-md border ${
             awakened || mGrade >= 5
-              ? 'bg-gradient-to-r from-[#C93B3B] to-[#D4A853] text-[#FFF7E6]'
+              ? 'bg-[#8F2420]/85 border-[#F5B041]/70 text-[#FFF4DC]'
               : mGrade >= 3
-              ? 'bg-gradient-to-r from-[#8C5E1A] to-[#D4A853] text-[#FFF7E6]'
-              : 'bg-gradient-to-r from-[#1D4E7A] to-[#4A90D9] text-[#EBF6FF]'
+              ? 'bg-[#6E4916]/85 border-[#E5BC66]/65 text-[#FFF5DD]'
+              : 'bg-[#173B61]/85 border-[#7CC4FA]/60 text-[#EBF6FF]'
           }`}
         >
           {awakened || mGrade >= 5 ? '무쌍' : `명장${ROMAN_GRADES[mGrade]}`}
@@ -138,7 +129,7 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = ({
 
       {tierMeta && size !== 'xs' && (
         <div
-          className="absolute bottom-0 right-0 px-1 py-0.5 bg-[#0E1014]/90 border-t border-l border-[#2F3642] rounded-tl text-[9px] font-bold font-mono-num leading-none"
+          className="absolute bottom-1 right-1 px-1.5 py-[2px] bg-[#0D0B09]/80 backdrop-blur-md border border-white/10 rounded text-[9px] font-bold font-mono-num leading-none shadow-sm"
           style={{ color: tierMeta.color }}
         >
           {tierMeta.text}

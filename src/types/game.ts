@@ -19,7 +19,9 @@ export type TroopClassId =
   | 'cheongnyong_gisa'
   | 'shin_guno'
   | 'cheonsa_bokryong'
-  | 'seondeung_sa';
+  | 'seondeung_sa'
+  // 손상향 전용 전설 병종
+  | 'hyohui_archers';
 
 export type WeatherType = 'CLEAR' | 'WIND' | 'RAIN' | 'FOG';
 
@@ -42,7 +44,19 @@ export type Rarity = 'COMMON' | 'RARE' | 'EPIC' | 'LEGENDARY';
 
 export type Faction = 'SHU' | 'WEI' | 'WU' | 'WARLORD';
 
-export type SkillGrade = 'C' | 'B' | 'A' | 'S' | 'SS';
+export type SkillBookGrade = 'C' | 'B' | 'A' | 'S' | 'LEGEND';
+
+export type SkillGrade =
+  | 'C'
+  | 'B'
+  | 'A'
+  | 'S'
+  | '전설 Lv.1'
+  | '전설 Lv.2'
+  | '전설 Lv.3'
+  | '전설 Lv.4'
+  | '전설 Lv.5'
+  | 'SS';
 
 /**
  * Hero Grade & Star Awakening Tier (All ally heroes start at C-grade = 0):
@@ -118,6 +132,7 @@ export interface TroopClassDef {
   family: TroopFamily;
   tier: 1 | 2;
   isVariant?: boolean;
+  exclusiveHeroId?: string;
   promotedFrom?: TroopClassId;
   requiredLevel: number;
   manualCost: number;
@@ -226,7 +241,10 @@ export interface SkillGachaPullResult {
   skillId: string;
   skillName: string;
   baseGrade: SkillGrade;
-  outcome: 'NEW' | 'LEVEL_UP' | 'CONVERTED';
+  pulledGrade: SkillBookGrade;
+  bookKey: string;
+  addedCount: number;
+  outcome: 'NEW' | 'LEVEL_UP' | 'CONVERTED' | 'STORED';
   newLevel: number;
   bonusStones: number;
   bonusGold: number;
@@ -286,6 +304,7 @@ export interface ItemTemplate {
   elementAffinity?: ElementType;
   grantsTroopClass?: TroopClassId;
   isVariantTroop?: boolean;
+  exclusiveHeroId?: string;
   baseStats: Partial<CoreStats> & {
     atk?: number;
     mag?: number;
@@ -372,7 +391,7 @@ export interface HeroInstance {
   equippedItems: Partial<Record<ItemSlot, string>>; // instanceId
   equippedSkillIds: string[]; // up to 6 tactical skills (besides signature & awakened)
   learnedSkillIds: string[];
-  skillLevels: Record<string, number>; // skillId -> 1..5 (C, B, A, S, SS)
+  skillLevels: Record<string, number>; // skillId -> 1..9 (C, B, A, S, 전설 Lv.1~5)
   activeTraits: string[];
   awakenedTraitUnlocked: boolean;
   battlesWon: number;
@@ -639,6 +658,8 @@ export interface GameSaveState {
   inventory: InventoryItem[];
   bonds: Record<string, BondState>;
   unlockedSkillBooks: string[];
+  storedSkillBooks?: Record<string, number>; // `${skillId}::${SkillBookGrade}` -> count
+  dismantledSkillFragments?: number; // 분해된 서적 [병서 잔편] (10개로 랜덤 스킬 비서 1개 변환)
   droppedMilitaryBooks?: Record<MilitaryBookGrade, number>;
   soundMuted: boolean;
   missionsSeed: number;

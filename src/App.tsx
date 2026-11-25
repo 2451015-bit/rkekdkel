@@ -48,6 +48,7 @@ import {
   ItemSlot,
   MilitaryBookGrade,
   MissionDef,
+  SkillBookGrade,
   SkillGachaPullResult,
   TroopClassId,
 } from './types/game';
@@ -57,10 +58,17 @@ import {
   MAX_FORMATION_LEVEL,
   MAX_SKILL_LEVEL,
   MAX_VARIANT_LEVEL,
+  SKILL_FRAGMENT_NAME,
   STARTING_PROMOTION_TIER,
   applyBookExpGain,
+  applyStoredSkillBookToHero,
+  canHeroUseExclusiveItem,
+  canHeroUseExclusiveTroopClass,
   canPromoteHeroMasterTier,
   canUnlockMasterFeature,
+  convertFragmentsToRandomSkillBook,
+  dismantleAllNonLegendSkillBooks,
+  dismantleStoredSkillBook,
   getBuildingUpgradeCost,
   getCastleGlobalBuffs,
   getElementTrainCost,
@@ -74,10 +82,12 @@ import {
   getNextHeroMasterTier,
   getNextPromotionCost,
   getPromotionLabel,
+  getSkillBookGradeLabel,
+  getSkillGradeBadgeLabel,
   getSkillPromoteCost,
   getSpecialTroopCost,
   getVariantTrainCost,
-  rollSkillGachaPulls,
+  rollSkillGachaToWarehouse,
 } from './utils/combatMath';
 import { playSfx, setSoundMuted } from './utils/sound';
 import { CitadelView } from './components/CitadelView';
@@ -287,6 +297,8 @@ function createEmptySave(): GameSaveState {
     ],
     bonds: createInitialBonds(),
     unlockedSkillBooks: [],
+    storedSkillBooks: {},
+    dismantledSkillFragments: 0,
     droppedMilitaryBooks: { LOW: 1, MID: 0, HIGH: 0, LEGEND: 0 },
     activeCitadelEdicts: [],
     soundMuted: false,
@@ -422,6 +434,11 @@ function loadSave(): GameSaveState {
             .filter((id): id is CitadelEdictId => CITADEL_EDICTS.some((e) => e.id === id))
             .slice(0, 2)
         : [],
+      storedSkillBooks: { ...(parsed.storedSkillBooks ?? {}) },
+      dismantledSkillFragments:
+        typeof parsed.dismantledSkillFragments === 'number'
+          ? Math.max(0, parsed.dismantledSkillFragments)
+          : 0,
       inventory: nextInventory,
       roster: hydratedRoster,
       bonds: mergedBonds,
@@ -439,6 +456,7 @@ function loadSave(): GameSaveState {
 export default function App() {
   const [save, setSave] = useState<GameSaveState>(loadSave);
   const [activeTab, setActiveTab] = useState<NavTab>('EXPEDITION');
+  const [warehouseTab, setWarehouseTab] = useState<'EQUIPMENT' | 'SKILL_BOOKS'>('EQUIPMENT');
   const [activeBattle, setActiveBattle] = useState<MissionDef | null>(null);
   const [showRecruit, setShowRecruit] = useState(false);
   const [codexTab, setCodexTab] = useState<CodexSectionTab | null>(null);
@@ -976,6 +994,7 @@ export default function App() {
 
   const handleChangeOrPromoteClass = (heroId: string, classId: TroopClassId) => {
     const cls = TROOP_CLASSES[classId];
+    if (!cls || !canHeroUseExclusiveTroopClass(heroId, classId)) return;
     setSave((prev) => {
       const h = prev.roster[heroId];
       if (!h) return prev;
@@ -1065,10 +1084,20 @@ export default function App() {
   };
 
   const handleEquipItem = (heroId: string, slot: ItemSlot, instanceId: string | undefined) => {
+    if (instanceId) {
+      const itemCheck = save.inventory.find((i) => i.instanceId === instanceId);
+      if (itemCheck && !canHeroUseExclusiveItem(heroId, itemCheck.templateId)) {
+        return;
+      }
+    }
     playSfx('select');
     setSave((prev) => {
       const nextRoster = { ...prev.roster };
       if (instanceId) {
+        const invItem = prev.inventory.find((i) => i.instanceId === instanceId);
+        if (invItem && !canHeroUseExclusiveItem(heroId, invItem.templateId)) {
+          return prev;
+        }
         for (const [hid, h] of Object.entries(nextRoster)) {
           if (h.equippedItems[slot] === instanceId) {
             const copy = { ...h.equippedItems };
@@ -1337,7 +1366,7 @@ export default function App() {
     const tpl = HERO_TEMPLATES[heroId];
     if (!h || !tpl) return '장수를 아직 등용하지 않았습니다.';
     if (!isMasterEligibleHero(heroId)) {
-      return '명장 승격은 조운 · 여포 · 공손찬 전용 기능입니다.';
+      return '명장 승격은 지정 명장 8인(조운·여포·공손찬·관우·제갈량·조조·주유·손상향) 전용 기능입니다.';
     }
 
     const currentGrade = getHeroMasterGrade(h);
@@ -1398,7 +1427,7 @@ export default function App() {
     const feat = MASTER_FEATURES.find((f) => f.id === featureId);
     if (!h || !tpl || !feat) return '명장 기능 정보를 찾을 수 없습니다.';
     if (!isMasterEligibleHero(heroId)) {
-      return '명장 기능은 조운 · 여포 · 공손찬만 개방할 수 있습니다.';
+      return '명장 기능은 지정 명장 8인(조운·여포·공손찬·관우·제갈량·조조·주유·손상향)만 개방할 수 있습니다.';
     }
 
     const check = canUnlockMasterFeature(h, feat);
@@ -1672,27 +1701,155 @@ export default function App() {
     });
   };
 
-  const handlePullSkillGacha = (count: 1 | 10, targetHeroId: string): SkillGachaPullResult[] => {
+  const handlePullSkillGacha = (count: 1 | 10): SkillGachaPullResult[] => {
     const goldCost = count === 10 ? 1600 : 180;
-    const targetHero = save.roster[targetHeroId];
-    if (!targetHero || save.gold < goldCost) return [];
+    if (save.gold < goldCost) return [];
 
-    const outcome = rollSkillGachaPulls({ count, hero: targetHero });
+    const outcome = rollSkillGachaToWarehouse({
+      count,
+      storedSkillBooks: save.storedSkillBooks ?? {},
+    });
     playSfx(
-      outcome.results.some((r) => r.baseGrade === 'S' || r.outcome === 'NEW') ? 'levelup' : 'skill'
+      outcome.results.some((r) => r.pulledGrade === 'LEGEND' || r.pulledGrade === 'S')
+        ? 'levelup'
+        : 'skill'
     );
 
     setSave((prev) => ({
       ...prev,
-      gold: prev.gold - goldCost + outcome.totalBonusGold,
-      refinementStones: prev.refinementStones + outcome.totalBonusStones,
-      roster: {
-        ...prev.roster,
-        [targetHeroId]: outcome.nextHero,
-      },
+      gold: prev.gold - goldCost,
+      storedSkillBooks: outcome.nextStoredSkillBooks,
     }));
 
     return outcome.results;
+  };
+
+  const handleUseStoredSkillBook = (
+    skillId: string,
+    bookGrade: SkillBookGrade,
+    targetHeroId: string
+  ): string => {
+    const targetHero = save.roster[targetHeroId];
+    const tpl = HERO_TEMPLATES[targetHeroId];
+    const sk = SKILLS[skillId];
+    if (!targetHero || !tpl || !sk) return '전수할 장수 또는 스킬을 찾을 수 없습니다.';
+
+    const res = applyStoredSkillBookToHero({
+      hero: targetHero,
+      skillId,
+      bookGrade,
+      storedSkillBooks: save.storedSkillBooks ?? {},
+    });
+    if (!res.ok) return res.reason ?? '스킬 전수에 실패했습니다.';
+
+    playSfx(res.newLevel >= 5 ? 'combo' : 'levelup');
+    setSave((prev) => {
+      const h = prev.roster[targetHeroId];
+      if (!h) return prev;
+      const latest = applyStoredSkillBookToHero({
+        hero: h,
+        skillId,
+        bookGrade,
+        storedSkillBooks: prev.storedSkillBooks ?? {},
+      });
+      if (!latest.ok) return prev;
+      return {
+        ...prev,
+        storedSkillBooks: latest.nextStoredSkillBooks,
+        roster: {
+          ...prev.roster,
+          [targetHeroId]: latest.nextHero,
+        },
+      };
+    });
+
+    const newLabel = getSkillGradeBadgeLabel(res.newLevel);
+    if (res.outcome === 'NEW') {
+      return `${tpl.name}에게 [${sk.name}] (${getSkillBookGradeLabel(bookGrade)}) 전수 완료! (${newLabel} 습득)`;
+    }
+    const prevLabel = getSkillGradeBadgeLabel(res.prevLevel);
+    return `${tpl.name}의 [${sk.name}] 중복 승급! (${prevLabel} → ${newLabel})`;
+  };
+
+  const handleDismantleSkillBook = (
+    skillId: string,
+    bookGrade: SkillBookGrade,
+    count = 1
+  ): string => {
+    const sk = SKILLS[skillId];
+    const res = dismantleStoredSkillBook({
+      storedSkillBooks: save.storedSkillBooks ?? {},
+      skillId,
+      grade: bookGrade,
+      count,
+    });
+    if (!res.ok) return res.reason ?? '분해할 수 없습니다.';
+
+    playSfx('select');
+    setSave((prev) => {
+      const latest = dismantleStoredSkillBook({
+        storedSkillBooks: prev.storedSkillBooks ?? {},
+        skillId,
+        grade: bookGrade,
+        count,
+      });
+      if (!latest.ok) return prev;
+      return {
+        ...prev,
+        storedSkillBooks: latest.nextStoredSkillBooks,
+        dismantledSkillFragments: (prev.dismantledSkillFragments ?? 0) + latest.fragmentsGained,
+      };
+    });
+
+    return `[${sk?.name ?? skillId}] (${getSkillBookGradeLabel(bookGrade)}) ${res.dismantledCount}권 분해 → ${SKILL_FRAGMENT_NAME} +${res.fragmentsGained}개 획득!`;
+  };
+
+  const handleDismantleAllNonLegendBooks = (): string => {
+    const res = dismantleAllNonLegendSkillBooks(save.storedSkillBooks ?? {});
+    if (res.dismantledCount <= 0) {
+      return '분해 가능한 전설 미만 스킬 비서가 없습니다.';
+    }
+    playSfx('select');
+    setSave((prev) => {
+      const latest = dismantleAllNonLegendSkillBooks(prev.storedSkillBooks ?? {});
+      if (latest.dismantledCount <= 0) return prev;
+      return {
+        ...prev,
+        storedSkillBooks: latest.nextStoredSkillBooks,
+        dismantledSkillFragments: (prev.dismantledSkillFragments ?? 0) + latest.fragmentsGained,
+      };
+    });
+    return `전설 미만 비서 ${res.dismantledCount}권 일괄 분해 완료! (${SKILL_FRAGMENT_NAME} +${res.fragmentsGained}개)`;
+  };
+
+  const handleConvertSkillFragments = (): {
+    ok: boolean;
+    message: string;
+    skillId?: string;
+    grade?: SkillBookGrade;
+  } => {
+    const res = convertFragmentsToRandomSkillBook({
+      fragments: save.dismantledSkillFragments ?? 0,
+      storedSkillBooks: save.storedSkillBooks ?? {},
+    });
+    if (!res.ok || !res.skillId || !res.grade) {
+      return { ok: false, message: res.reason ?? `${SKILL_FRAGMENT_NAME}이 부족합니다.` };
+    }
+    playSfx(res.grade === 'LEGEND' || res.grade === 'S' ? 'combo' : 'levelup');
+    setSave((prev) => ({
+      ...prev,
+      dismantledSkillFragments: Math.max(0, (prev.dismantledSkillFragments ?? 0) - 10),
+      storedSkillBooks: {
+        ...(prev.storedSkillBooks ?? {}),
+        [res.bookKey!]: ((prev.storedSkillBooks ?? {})[res.bookKey!] ?? 0) + 1,
+      },
+    }));
+    return {
+      ok: true,
+      message: `${SKILL_FRAGMENT_NAME} 10개 변환 성공! [${res.skillName}] (${getSkillBookGradeLabel(res.grade)}) 창고 보관 완료!`,
+      skillId: res.skillId,
+      grade: res.grade,
+    };
   };
 
   const applyAdvanceDayState = (prev: GameSaveState): GameSaveState => {
@@ -2186,10 +2343,17 @@ export default function App() {
                   droppedMilitaryBooks={
                     save.droppedMilitaryBooks ?? { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 }
                   }
+                  storedSkillBooks={save.storedSkillBooks ?? {}}
+                  dismantledSkillFragments={save.dismantledSkillFragments ?? 0}
+                  initialSubTab={warehouseTab}
                   onEquipItem={handleEquipItem}
                   onUpgradeItem={handleUpgradeItem}
                   onSalvageItem={handleSalvageItem}
                   onConsumeMilitaryBook={handleConsumeMilitaryBook}
+                  onUseStoredSkillBook={handleUseStoredSkillBook}
+                  onDismantleSkillBook={handleDismantleSkillBook}
+                  onDismantleAllNonLegendBooks={handleDismantleAllNonLegendBooks}
+                  onConvertSkillFragments={handleConvertSkillFragments}
                 />
               )}
 
@@ -2226,6 +2390,7 @@ export default function App() {
                   gold={save.gold}
                   stones={save.refinementStones}
                   unlockedSkillBooks={save.unlockedSkillBooks}
+                  storedSkillBooks={save.storedSkillBooks ?? {}}
                   openSkillGachaNonce={armorySkillGachaNonce}
                   onEquipItem={handleEquipItem}
                   onUpgradeItem={handleUpgradeItem}
@@ -2234,6 +2399,10 @@ export default function App() {
                   onBuySupply={handleBuySupply}
                   onBuySkillBook={handleBuySkillBook}
                   onPullSkillGacha={handlePullSkillGacha}
+                  onOpenWarehouseSkillBooks={() => {
+                    setWarehouseTab('SKILL_BOOKS');
+                    setActiveTab('WAREHOUSE');
+                  }}
                 />
               )}
             </>

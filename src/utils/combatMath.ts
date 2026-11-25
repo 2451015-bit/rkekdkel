@@ -37,6 +37,7 @@ import {
   MissionCategory,
   MissionDifficulty,
   SkillDef,
+  SkillBookGrade,
   SkillGachaPullResult,
   SkillGrade,
   StatusEffectType,
@@ -49,7 +50,7 @@ import {
 export const MAX_VARIANT_LEVEL = 10;
 export const MAX_ELEMENT_LEVEL = 5;
 export const MAX_FORMATION_LEVEL = 5;
-export const MAX_SKILL_LEVEL = 5;
+export const MAX_SKILL_LEVEL = 9;
 export const MAX_EQUIPPED_SKILLS = 6;
 export const MAX_SPECIAL_TROOP_LEVEL = 5;
 export const AFFECTION_MAX = 100;
@@ -458,7 +459,7 @@ export function canUnlockMasterFeature(
 ): { ok: boolean; reason?: string } {
   const heroId = hero.id ?? hero.heroId;
   if (heroId && !isMasterEligibleHero(heroId)) {
-    return { ok: false, reason: '조운·여포·공손찬 전용 명장 체계' };
+    return { ok: false, reason: '명장 8인(조운·여포·공손찬·관우·제갈량·조조·주유·손상향) 전용 체계' };
   }
   const unlocked = hero.unlockedMasterFeatureIds ?? [];
   if (unlocked.includes(feature.id)) {
@@ -485,6 +486,371 @@ export function canUnlockMasterFeature(
   return { ok: true };
 }
 
+export const SKILL_FRAGMENT_NAME = '병서 잔편';
+export const SKILL_FRAGMENTS_PER_RANDOM_BOOK = 10;
+export const SKILL_BOOK_GRADE_ORDER: SkillBookGrade[] = ['C', 'B', 'A', 'S', 'LEGEND'];
+
+export function makeSkillBookKey(skillId: string, grade: SkillBookGrade): string {
+  return `${skillId}__${grade}`;
+}
+
+export function parseSkillBookKey(key: string): { skillId: string; grade: SkillBookGrade } | null {
+  const idx = key.lastIndexOf('__');
+  if (idx <= 0) return null;
+  const skillId = key.slice(0, idx);
+  const grade = key.slice(idx + 2) as SkillBookGrade;
+  if (!SKILL_BOOK_GRADE_ORDER.includes(grade)) return null;
+  if (!SKILLS[skillId]) return null;
+  return { skillId, grade };
+}
+
+export function getSkillBookGradeLabel(grade: SkillBookGrade): string {
+  switch (grade) {
+    case 'LEGEND':
+      return '전설등급';
+    case 'S':
+      return 'S등급';
+    case 'A':
+      return 'A등급';
+    case 'B':
+      return 'B등급';
+    default:
+      return 'C등급';
+  }
+}
+
+export function getSkillBookGradeColor(grade: SkillBookGrade): string {
+  switch (grade) {
+    case 'LEGEND':
+      return '#FF6B4A';
+    case 'S':
+      return '#F5B041';
+    case 'A':
+      return '#9B72CF';
+    case 'B':
+      return '#4F94D4';
+    default:
+      return '#9EA4B0';
+  }
+}
+
+export function getSkillBookInitialLevel(grade: SkillBookGrade): number {
+  switch (grade) {
+    case 'LEGEND':
+      return 5; // 전설 Lv.1
+    case 'S':
+      return 4;
+    case 'A':
+      return 3;
+    case 'B':
+      return 2;
+    default:
+      return 1;
+  }
+}
+
+export function getSkillDismantleYield(grade: SkillBookGrade): number {
+  switch (grade) {
+    case 'LEGEND':
+      return 0; // 전설 등급 이상은 분해 불가
+    case 'S':
+      return 5;
+    case 'A':
+      return 3;
+    case 'B':
+      return 2;
+    default:
+      return 1;
+  }
+}
+
+export function canHeroUseExclusiveItem(heroId: string, templateId?: string): boolean {
+  if (!templateId) return true;
+  const tpl = ITEM_TEMPLATES[templateId];
+  if (!tpl?.exclusiveHeroId) return true;
+  return tpl.exclusiveHeroId === heroId;
+}
+
+export function canHeroUseExclusiveTroopClass(heroId: string, classId: TroopClassId): boolean {
+  const cls = TROOP_CLASSES[classId];
+  if (!cls?.exclusiveHeroId) return true;
+  return cls.exclusiveHeroId === heroId;
+}
+
+function rollRandomSkillBookGrade(rng: () => number, guaranteeHigh = false): SkillBookGrade {
+  const r = rng() * 100;
+  let grade: SkillBookGrade =
+    r < 4 ? 'LEGEND' : r < 20 ? 'S' : r < 48 ? 'A' : r < 76 ? 'B' : 'C';
+  if (guaranteeHigh && (grade === 'B' || grade === 'C')) {
+    const hr = rng();
+    grade = hr < 0.14 ? 'LEGEND' : hr < 0.48 ? 'S' : 'A';
+  }
+  return grade;
+}
+
+export function rollSkillGachaToWarehouse(params: {
+  count: 1 | 10;
+  storedSkillBooks: Record<string, number>;
+  rng?: () => number;
+}): {
+  results: SkillGachaPullResult[];
+  nextStoredSkillBooks: Record<string, number>;
+} {
+  const { count, storedSkillBooks, rng = Math.random } = params;
+  const tacticalPool = Object.values(SKILLS).filter((s) => s.id.startsWith('tac_'));
+  const nextStored: Record<string, number> = { ...(storedSkillBooks ?? {}) };
+  const results: SkillGachaPullResult[] = [];
+  let hadHigh = false;
+
+  for (let i = 0; i < count; i++) {
+    const isPitySlot = count === 10 && i === 9 && !hadHigh;
+    const pulledGrade = rollRandomSkillBookGrade(rng, isPitySlot);
+    if (pulledGrade === 'LEGEND' || pulledGrade === 'S' || pulledGrade === 'A') {
+      hadHigh = true;
+    }
+
+    // Filter pool lightly by base tier for thematic alignment, falling back to full tacticalPool
+    const preferred =
+      pulledGrade === 'LEGEND' || pulledGrade === 'S'
+        ? tacticalPool.filter((s) => s.baseGrade === 'S' || s.baseGrade === 'A')
+        : tacticalPool.filter((s) => s.baseGrade === pulledGrade || s.baseGrade === 'A' || s.baseGrade === 'B');
+    const candidates = preferred.length > 0 ? preferred : tacticalPool;
+    const picked = candidates[Math.floor(rng() * candidates.length)] ?? tacticalPool[0];
+    const bookKey = makeSkillBookKey(picked.id, pulledGrade);
+    nextStored[bookKey] = (nextStored[bookKey] ?? 0) + 1;
+
+    results.push({
+      skillId: picked.id,
+      skillName: picked.name,
+      baseGrade: picked.baseGrade,
+      pulledGrade,
+      bookKey,
+      addedCount: 1,
+      outcome: 'STORED',
+      newLevel: getSkillBookInitialLevel(pulledGrade),
+      bonusStones: 0,
+      bonusGold: 0,
+    });
+  }
+
+  return {
+    results,
+    nextStoredSkillBooks: nextStored,
+  };
+}
+
+export function applyStoredSkillBookToHero(params: {
+  hero: HeroInstance;
+  skillId: string;
+  bookGrade: SkillBookGrade;
+  storedSkillBooks: Record<string, number>;
+}): {
+  ok: boolean;
+  reason?: string;
+  outcome?: 'NEW' | 'LEVEL_UP';
+  prevLevel: number;
+  newLevel: number;
+  nextHero: HeroInstance;
+  nextStoredSkillBooks: Record<string, number>;
+} {
+  const { hero, skillId, bookGrade, storedSkillBooks } = params;
+  const skill = SKILLS[skillId];
+  if (!skill) {
+    return {
+      ok: false,
+      reason: '존재하지 않는 스킬입니다.',
+      prevLevel: 0,
+      newLevel: 0,
+      nextHero: hero,
+      nextStoredSkillBooks: storedSkillBooks,
+    };
+  }
+  const key = makeSkillBookKey(skillId, bookGrade);
+  const ownedCount = storedSkillBooks[key] ?? 0;
+  if (ownedCount <= 0) {
+    return {
+      ok: false,
+      reason: '보유 중인 스킬 비서가 부족합니다.',
+      prevLevel: 0,
+      newLevel: 0,
+      nextHero: hero,
+      nextStoredSkillBooks: storedSkillBooks,
+    };
+  }
+
+  const alreadyLearned = hero.learnedSkillIds.includes(skillId);
+  const initLv = getSkillBookInitialLevel(bookGrade);
+
+  if (!alreadyLearned) {
+    const nextLearned = [...hero.learnedSkillIds, skillId];
+    const nextEquipped =
+      hero.equippedSkillIds.length < MAX_EQUIPPED_SKILLS && !skill.isAwakenedUltimate
+        ? [...hero.equippedSkillIds, skillId]
+        : [...hero.equippedSkillIds];
+    const nextLevels = { ...hero.skillLevels, [skillId]: initLv };
+    const nextStored = { ...storedSkillBooks };
+    if (ownedCount <= 1) delete nextStored[key];
+    else nextStored[key] = ownedCount - 1;
+
+    return {
+      ok: true,
+      outcome: 'NEW',
+      prevLevel: 0,
+      newLevel: initLv,
+      nextHero: {
+        ...hero,
+        learnedSkillIds: nextLearned,
+        equippedSkillIds: nextEquipped,
+        skillLevels: nextLevels,
+      },
+      nextStoredSkillBooks: nextStored,
+    };
+  }
+
+  const curLv = Math.max(1, hero.skillLevels[skillId] ?? 1);
+  if (curLv >= MAX_SKILL_LEVEL) {
+    return {
+      ok: false,
+      reason: `${skill.name}은(는) 이미 최고 등급(${getSkillGrade(MAX_SKILL_LEVEL)})입니다.`,
+      prevLevel: curLv,
+      newLevel: curLv,
+      nextHero: hero,
+      nextStoredSkillBooks: storedSkillBooks,
+    };
+  }
+
+  const nextLv = Math.min(MAX_SKILL_LEVEL, Math.max(curLv + 1, initLv));
+  const nextLevels = { ...hero.skillLevels, [skillId]: nextLv };
+  const nextStored = { ...storedSkillBooks };
+  if (ownedCount <= 1) delete nextStored[key];
+  else nextStored[key] = ownedCount - 1;
+
+  return {
+    ok: true,
+    outcome: 'LEVEL_UP',
+    prevLevel: curLv,
+    newLevel: nextLv,
+    nextHero: {
+      ...hero,
+      skillLevels: nextLevels,
+    },
+    nextStoredSkillBooks: nextStored,
+  };
+}
+
+export function dismantleStoredSkillBook(params: {
+  storedSkillBooks: Record<string, number>;
+  skillId: string;
+  grade: SkillBookGrade;
+  count?: number;
+}): {
+  ok: boolean;
+  reason?: string;
+  fragmentsGained: number;
+  dismantledCount: number;
+  nextStoredSkillBooks: Record<string, number>;
+} {
+  const { storedSkillBooks, skillId, grade, count = 1 } = params;
+  if (grade === 'LEGEND') {
+    return {
+      ok: false,
+      reason: '전설 등급 이상 스킬 비서는 분해할 수 없습니다.',
+      fragmentsGained: 0,
+      dismantledCount: 0,
+      nextStoredSkillBooks: storedSkillBooks,
+    };
+  }
+  const key = makeSkillBookKey(skillId, grade);
+  const owned = storedSkillBooks[key] ?? 0;
+  const used = Math.min(owned, Math.max(1, Math.floor(count)));
+  if (owned <= 0 || used <= 0) {
+    return {
+      ok: false,
+      reason: '분해할 스킬 비서가 없습니다.',
+      fragmentsGained: 0,
+      dismantledCount: 0,
+      nextStoredSkillBooks: storedSkillBooks,
+    };
+  }
+
+  const nextStored = { ...storedSkillBooks };
+  if (owned - used <= 0) delete nextStored[key];
+  else nextStored[key] = owned - used;
+
+  return {
+    ok: true,
+    fragmentsGained: used * getSkillDismantleYield(grade),
+    dismantledCount: used,
+    nextStoredSkillBooks: nextStored,
+  };
+}
+
+export function dismantleAllNonLegendSkillBooks(storedSkillBooks: Record<string, number>): {
+  fragmentsGained: number;
+  dismantledCount: number;
+  nextStoredSkillBooks: Record<string, number>;
+} {
+  const nextStored: Record<string, number> = {};
+  let fragmentsGained = 0;
+  let dismantledCount = 0;
+
+  for (const [key, qty] of Object.entries(storedSkillBooks ?? {})) {
+    if (!qty || qty <= 0) continue;
+    const parsed = parseSkillBookKey(key);
+    if (!parsed) continue;
+    if (parsed.grade === 'LEGEND') {
+      nextStored[key] = qty;
+    } else {
+      dismantledCount += qty;
+      fragmentsGained += qty * getSkillDismantleYield(parsed.grade);
+    }
+  }
+
+  return { fragmentsGained, dismantledCount, nextStoredSkillBooks: nextStored };
+}
+
+export function convertFragmentsToRandomSkillBook(params: {
+  fragments: number;
+  storedSkillBooks: Record<string, number>;
+  rng?: () => number;
+}): {
+  ok: boolean;
+  reason?: string;
+  fragmentsLeft: number;
+  nextStoredSkillBooks: Record<string, number>;
+  skillId?: string;
+  skillName?: string;
+  grade?: SkillBookGrade;
+  bookKey?: string;
+} {
+  const { fragments, storedSkillBooks, rng = Math.random } = params;
+  if (fragments < SKILL_FRAGMENTS_PER_RANDOM_BOOK) {
+    return {
+      ok: false,
+      reason: `${SKILL_FRAGMENT_NAME} ${SKILL_FRAGMENTS_PER_RANDOM_BOOK}개가 필요합니다.`,
+      fragmentsLeft: fragments,
+      nextStoredSkillBooks: storedSkillBooks,
+    };
+  }
+  const tacticalPool = Object.values(SKILLS).filter((s) => s.id.startsWith('tac_'));
+  const r = rng() * 100;
+  const grade: SkillBookGrade =
+    r < 6 ? 'LEGEND' : r < 24 ? 'S' : r < 54 ? 'A' : r < 82 ? 'B' : 'C';
+  const picked = tacticalPool[Math.floor(rng() * tacticalPool.length)] ?? tacticalPool[0];
+  const bookKey = makeSkillBookKey(picked.id, grade);
+  const nextStored = { ...(storedSkillBooks ?? {}), [bookKey]: (storedSkillBooks?.[bookKey] ?? 0) + 1 };
+
+  return {
+    ok: true,
+    fragmentsLeft: fragments - SKILL_FRAGMENTS_PER_RANDOM_BOOK,
+    nextStoredSkillBooks: nextStored,
+    skillId: picked.id,
+    skillName: picked.name,
+    grade,
+    bookKey,
+  };
+}
+
 export function rollSkillGachaPulls(params: {
   count: 1 | 10;
   hero: HeroInstance;
@@ -497,13 +863,6 @@ export function rollSkillGachaPulls(params: {
 } {
   const { count, hero, rng = Math.random } = params;
   const tacticalPool = Object.values(SKILLS).filter((s) => s.id.startsWith('tac_'));
-  const poolByGrade: Record<'S' | 'A' | 'B' | 'C', SkillDef[]> = {
-    S: tacticalPool.filter((s) => s.baseGrade === 'S'),
-    A: tacticalPool.filter((s) => s.baseGrade === 'A'),
-    B: tacticalPool.filter((s) => s.baseGrade === 'B'),
-    C: tacticalPool.filter((s) => s.baseGrade === 'C'),
-  };
-
   let nextLearned = [...hero.learnedSkillIds];
   let nextEquipped = [...hero.equippedSkillIds];
   const nextLevels = { ...hero.skillLevels };
@@ -513,24 +872,16 @@ export function rollSkillGachaPulls(params: {
   let hadHigh = false;
 
   for (let i = 0; i < count; i++) {
-    const r = rng() * 100;
-    let grade: 'S' | 'A' | 'B' | 'C' = r < 15 ? 'S' : r < 45 ? 'A' : r < 70 ? 'B' : 'C';
-    if (count === 10 && i === 9 && !hadHigh && (grade === 'B' || grade === 'C')) {
-      grade = rng() < 0.35 ? 'S' : 'A';
-    }
-    if (grade === 'S' || grade === 'A') hadHigh = true;
+    const isPity = count === 10 && i === 9 && !hadHigh;
+    const pulledGrade = rollRandomSkillBookGrade(rng, isPity);
+    if (pulledGrade === 'LEGEND' || pulledGrade === 'S' || pulledGrade === 'A') hadHigh = true;
 
-    const candidates =
-      poolByGrade[grade].length > 0
-        ? poolByGrade[grade]
-        : poolByGrade.A.length > 0
-        ? poolByGrade.A
-        : tacticalPool;
-    const picked = candidates[Math.floor(rng() * candidates.length)] ?? tacticalPool[0];
+    const picked = tacticalPool[Math.floor(rng() * tacticalPool.length)] ?? tacticalPool[0];
+    const bookKey = makeSkillBookKey(picked.id, pulledGrade);
     const alreadyLearned = nextLearned.includes(picked.id);
 
     if (!alreadyLearned) {
-      const initLv = picked.isPassive ? 3 : 1;
+      const initLv = getSkillBookInitialLevel(pulledGrade);
       nextLearned.push(picked.id);
       nextLevels[picked.id] = initLv;
       if (nextEquipped.length < MAX_EQUIPPED_SKILLS && !picked.isAwakenedUltimate) {
@@ -540,6 +891,9 @@ export function rollSkillGachaPulls(params: {
         skillId: picked.id,
         skillName: picked.name,
         baseGrade: picked.baseGrade,
+        pulledGrade,
+        bookKey,
+        addedCount: 1,
         outcome: 'NEW',
         newLevel: initLv,
         bonusStones: 0,
@@ -547,13 +901,16 @@ export function rollSkillGachaPulls(params: {
       });
     } else {
       const curLv = nextLevels[picked.id] ?? 1;
-      if (!picked.isPassive && curLv < MAX_SKILL_LEVEL) {
-        const upLv = curLv + 1;
+      if (curLv < MAX_SKILL_LEVEL) {
+        const upLv = Math.min(MAX_SKILL_LEVEL, Math.max(curLv + 1, getSkillBookInitialLevel(pulledGrade)));
         nextLevels[picked.id] = upLv;
         results.push({
           skillId: picked.id,
           skillName: picked.name,
           baseGrade: picked.baseGrade,
+          pulledGrade,
+          bookKey,
+          addedCount: 1,
           outcome: 'LEVEL_UP',
           newLevel: upLv,
           bonusStones: 0,
@@ -568,6 +925,9 @@ export function rollSkillGachaPulls(params: {
           skillId: picked.id,
           skillName: picked.name,
           baseGrade: picked.baseGrade,
+          pulledGrade,
+          bookKey,
+          addedCount: 1,
           outcome: 'CONVERTED',
           newLevel: curLv,
           bonusStones,
@@ -595,7 +955,17 @@ export function getYeonjuArrowCount(str: number): number {
   return Math.min(8, 3 + Math.floor((str - 50) / 10));
 }
 
-export const SKILL_GRADES: SkillGrade[] = ['C', 'B', 'A', 'S', 'SS'];
+export const SKILL_GRADES: SkillGrade[] = [
+  'C',
+  'B',
+  'A',
+  'S',
+  '전설 Lv.1',
+  '전설 Lv.2',
+  '전설 Lv.3',
+  '전설 Lv.4',
+  '전설 Lv.5',
+];
 
 export const VARIANT_CLASS_IDS: TroopClassId[] = [
   'geuksalgeuk',
@@ -604,6 +974,7 @@ export const VARIANT_CLASS_IDS: TroopClassId[] = [
   'shin_guno',
   'cheonsa_bokryong',
   'seondeung_sa',
+  'hyohui_archers',
 ];
 
 export function gradeToTier(_grade?: 'B' | 'A' | 'S'): HeroPromotionTier {
@@ -680,10 +1051,14 @@ export function getSkillGrade(level: number): SkillGrade {
   return SKILL_GRADES[idx];
 }
 
+export function getSkillGradeBadgeLabel(level: number): string {
+  const grade = getSkillGrade(level);
+  return grade.startsWith('전설') || grade === 'SS' ? grade : `${grade}등급`;
+}
+
 export function getSkillGradeColor(grade: SkillGrade): string {
+  if (grade === 'SS' || grade.startsWith('전설')) return '#FF6B4A';
   switch (grade) {
-    case 'SS':
-      return '#FF6B4A';
     case 'S':
       return '#F5B041';
     case 'A':
@@ -697,20 +1072,20 @@ export function getSkillGradeColor(grade: SkillGrade): string {
 
 export function getSkillPowerMultiplier(level: number): number {
   const clamped = Math.max(1, Math.min(MAX_SKILL_LEVEL, level));
-  return 1 + (clamped - 1) * 0.15;
+  return Number((1 + (clamped - 1) * 0.14).toFixed(2));
 }
 
 export function getSkillEffectiveSpCost(skill: SkillDef, level: number): number {
   if (skill.isPassive || skill.spCost <= 0) return 0;
-  const reduction = level >= 5 ? 6 : level >= 4 ? 3 : 0;
-  return Math.max(10, skill.spCost - reduction);
+  const reduction = level >= 7 ? 9 : level >= 5 ? 6 : level >= 4 ? 3 : 0;
+  return Math.max(8, skill.spCost - reduction);
 }
 
 export function getSkillPromoteCost(currentLevel: number): { gold: number; books: number } | null {
   if (currentLevel >= MAX_SKILL_LEVEL) return null;
   return {
     gold: 140 + currentLevel * 130,
-    books: currentLevel >= 3 ? 1 : 0,
+    books: currentLevel >= 3 ? (currentLevel >= 5 ? 2 : 1) : 0,
   };
 }
 
@@ -1148,15 +1523,15 @@ export function evaluateCollections(
 export function getSkillScalingTable(
   skill: SkillDef
 ): { level: number; grade: SkillGrade; multiplierText: string; summary: string }[] {
-  return [1, 2, 3, 4, 5].map((lv) => {
+  return [1, 2, 3, 4, 5, 6, 7, 8, 9].map((lv) => {
     const grade = getSkillGrade(lv);
     const spCost = getSkillEffectiveSpCost(skill, lv);
     if (skill.isPassive) {
       let summary = '패시브 상시 발동';
       if (skill.id === 'tac_diamond') {
-        summary = `방어 +${16 + lv * 4}% · 치명 방어 ${Math.min(80, 30 + lv * 10)}% (상태이상 시 무효)`;
+        summary = `방어 +${Math.min(48, 16 + lv * 4)}% · 치명 방어 ${Math.min(85, 30 + lv * 7)}% (상태이상 시 무효)`;
       } else if (skill.id === 'tac_barrier') {
-        summary = `원거리 방어 +35% · 원거리 피해 -${Math.min(36, 21 + lv * 3)}%`;
+        summary = `원거리 방어 +35% · 원거리 피해 -${Math.min(42, 21 + lv * 3)}%`;
       } else if (skill.id === 'tac_insight') {
         summary = '화 속성 제외 지력 스킬 면역 · 모든 상태이상 면역';
       } else if (skill.id === 'tac_assist') {
@@ -1172,12 +1547,14 @@ export function getSkillScalingTable(
     if (skill.type === 'SUPPORT') {
       const bonusSp =
         skill.id === 'sig_hegemon_command'
-          ? (lv - 1) * 6
-          : skill.id === 'sig_minister_scheme'
-          ? (lv - 1) * 6
-          : skill.id === 'tac_spear_wall'
           ? (lv - 1) * 5
-          : (lv - 1) * 4;
+          : skill.id === 'sig_minister_scheme'
+          ? (lv - 1) * 5
+          : skill.id === 'tac_tactical_tempo'
+          ? 20 + (lv - 1) * 3
+          : skill.id === 'tac_spear_wall'
+          ? (lv - 1) * 4
+          : (lv - 1) * 3;
       return {
         level: lv,
         grade,
@@ -1189,7 +1566,7 @@ export function getSkillScalingTable(
       return {
         level: lv,
         grade,
-        multiplierText: `손실병력 ${35 + (lv - 1) * 5}%+친화% · SP ${spCost}`,
+        multiplierText: `손실병력 ${Math.min(75, 35 + (lv - 1) * 5)}%+친화% · SP ${spCost}`,
         summary: '친화 비례 부상병 회복 + 매 턴 자동 재생 (풀체력 유지)',
       };
     }
@@ -1201,7 +1578,9 @@ export function getSkillScalingTable(
       multiplierText: `${pct}% · SP ${spCost}`,
       summary:
         skill.type === 'HEAL'
-          ? `책략 ${pct}% × 0.9 + 45 회복`
+          ? skill.id === 'tac_purify_array'
+            ? `아군 집단 회복(${pct}% 책략) + 상태이상 정화`
+            : `책략 ${pct}% × 0.9 + 45 회복`
           : `${skill.type === 'STRATAGEM' ? '책략' : '물리공격'}의 ${pct}% 위력`,
     };
   });
@@ -1625,6 +2004,119 @@ export function getSquadSynergySummary(heroIds: string[]): SquadSynergyBonus[] {
     });
   }
 
+  const wuAdmiralsCount = ['zhouyu', 'lusu', 'lumeng', 'luxun'].filter((id) => set.has(id)).length;
+  if (wuAdmiralsCount >= 2) {
+    active.push({
+      id: 'syn_wu_four_admirals',
+      name: '동오 사대도독 연대',
+      desc: '주유·노숙·여몽·육손 중 2인 이상 편성 — 전 아군 책략 +10% · 방어 +6% · 기력 +8',
+      atkPct: 4,
+      magPct: 10,
+      defPct: 6,
+      hpPct: 4,
+      startSp: 8,
+      critBonus: 3,
+    });
+  }
+
+  if ((set.has('zhoutai') || set.has('xiaoqiao')) && (set.has('sunquan') || set.has('zhouyu'))) {
+    active.push({
+      id: 'syn_wu_blossom',
+      name: '강동 혈맹과 풍류',
+      desc: '주태/소교와 손권/주유 동시 출정 — 전 아군 병력 +8% · 치명 +5% · 책략 +6%',
+      atkPct: 5,
+      magPct: 6,
+      defPct: 6,
+      hpPct: 8,
+      startSp: 6,
+      critBonus: 5,
+    });
+  }
+
+  if (set.has('xunyu') && (set.has('caocao') || set.has('jiaxu'))) {
+    active.push({
+      id: 'syn_wei_architects',
+      name: '조위 천하 모사단',
+      desc: '순욱과 조조/가후 동시 출정 — 전 아군 책략 +10% · 방어 +6% · 기력 +8',
+      atkPct: 4,
+      magPct: 10,
+      defPct: 6,
+      hpPct: 0,
+      startSp: 8,
+      critBonus: 3,
+    });
+  }
+
+  if (set.has('weiyan') && set.has('fazheng')) {
+    active.push({
+      id: 'syn_shu_hanzhong',
+      name: '한중 대첩의 칼과 꾀',
+      desc: '위연·법정 동시 출정 — 전 아군 물리공격 +8% · 책략 +8% · 치명 +6%',
+      atkPct: 8,
+      magPct: 8,
+      defPct: 0,
+      hpPct: 4,
+      startSp: 6,
+      critBonus: 6,
+    });
+  }
+
+  if (set.has('daqiao') && set.has('xiaoqiao')) {
+    active.push({
+      id: 'syn_two_qiaos',
+      name: '강동 이교 연대',
+      desc: '대교·소교 동시 출정 — 전 아군 책략 +8% · 최대병력 +6% · 기력 +6 · 치명 +4%',
+      atkPct: 0,
+      magPct: 8,
+      defPct: 4,
+      hpPct: 6,
+      startSp: 6,
+      critBonus: 4,
+    });
+  }
+
+  if (set.has('zhugeliang') && set.has('huangyueying')) {
+    active.push({
+      id: 'syn_zhuge_yueying',
+      name: '와룡·월영 금슬기관',
+      desc: '제갈량·황월영 부부 동시 출정 — 전 아군 책략 +10% · 방어 +6% · 개전 기력 +8',
+      atkPct: 0,
+      magPct: 10,
+      defPct: 6,
+      hpPct: 4,
+      startSp: 8,
+      critBonus: 3,
+    });
+  }
+
+  if (set.has('zhenji') && set.has('wangyuanji')) {
+    active.push({
+      id: 'syn_wei_ladies',
+      name: '위진 쌍규의 혜안',
+      desc: '견희·왕원희 동시 출정 — 전 아군 책략 +8% · 물리공격 +5% · 치명 +5%',
+      atkPct: 5,
+      magPct: 8,
+      defPct: 0,
+      hpPct: 0,
+      startSp: 6,
+      critBonus: 5,
+    });
+  }
+
+  if (set.has('lvlingqi') && (set.has('lubu') || set.has('diaochan') || set.has('lyujun'))) {
+    active.push({
+      id: 'syn_lubu_lingqi_family',
+      name: '비장 가문의 천하무쌍',
+      desc: '여령기와 여포/초선/여준 동시 출정 — 전 아군 물리공격 +8% · 치명 +6% · 개전 기력 +6',
+      atkPct: 8,
+      magPct: 0,
+      defPct: 4,
+      hpPct: 4,
+      startSp: 6,
+      critBonus: 6,
+    });
+  }
+
   if (heroIds.length >= 6) {
     active.push({
       id: 'syn_grand_army',
@@ -1811,7 +2303,7 @@ export function resolveHeroCritProfile(params: {
     critRuleName = '극살의 예기 (상한 65%)';
   }
 
-  // 5. 조운·여포·공손찬 전용 명장등급 & 명장 20기능 치명타 상한 확장
+  // 5. 명장 8인(조운·여포·공손찬·관우·제갈량·조조·주유·손상향) 전용 명장등급 & 20기능 치명타 상한 확장
   const resolvedMasterGrade = isMasterEligibleHero(heroId) ? masterGrade ?? zhaoyunMasterGrade ?? 0 : 0;
   if (resolvedMasterGrade > 0) {
     const mTier = getHeroMasterTierDef(heroId, resolvedMasterGrade);
@@ -2415,7 +2907,7 @@ export function getUnitLiveCritProfile(unit: BattleUnit, formationId?: Formation
   }
 
   let raw = unit.stats.rawCritRate;
-  if (skill?.id === 'tac_crit_focus') {
+  if (skill?.id === 'tac_crit_focus' || skill?.id === 'tac_boss_breaker') {
     raw += 15;
   }
 
@@ -2575,6 +3067,11 @@ export function previewAttackDamage(params: {
     atkBonusMult += 0.2;
   }
 
+  // 철갑 파쇄(tac_armor_pierce): 방어 태세 / 등갑군 상대 추가 피해 +20%
+  if (skill?.id === 'tac_armor_pierce' && (defender.isGuarding || defender.specialTroopId === 'sp_rattan_armor')) {
+    atkBonusMult += 0.2;
+  }
+
   // Attacker Special Troop combat bonuses
   if (attacker.specialTroopId === 'sp_white_horse' && (attackerTerrain === 'PLAIN' || weather === 'WIND')) {
     atkBonusMult += 0.15;
@@ -2656,9 +3153,14 @@ export function previewAttackDamage(params: {
     defReduction *= barrier.defMult;
   }
 
-  // 연환 신노수 / 서량 철기 / 조운·여포·공손찬 명장등급·20기능 / 진법 상성 방어 관통
+  // 연환 신노수 / 효희 무희궁기 / 철갑 파쇄 / 서량 철기 / 명장 8인 등급·20기능 / 진법 상성 방어 관통
   if (attacker.troopClass === 'shin_guno') {
     defReduction *= 0.78;
+  } else if (attacker.troopClass === 'hyohui_archers') {
+    defReduction *= 0.85; // 손상향 전설 전용 병종: 방어력 15% 관통
+  }
+  if (skill?.id === 'tac_armor_pierce') {
+    defReduction *= 0.55; // 철갑 파쇄: 방어력 45% 관통
   }
   if (attacker.specialTroopId === 'sp_xiliang_iron') {
     defReduction *= 0.85;
@@ -2686,6 +3188,11 @@ export function previewAttackDamage(params: {
 
   let raw = Math.max(12, basePower * skillScale * atkBonusMult - defReduction * (isMagic ? 0.42 : 0.62));
   raw *= troopCheck.mult * elemMult * formMatchup.mult;
+
+  // 거두 일섬(tac_boss_breaker): 총수/보스 또는 체력 70% 이상 적에게 최대병력 12% 추가 피해
+  if (skill?.id === 'tac_boss_breaker' && (defender.isBoss || defender.hp >= defender.stats.maxHp * 0.7)) {
+    raw += Math.round(defender.stats.maxHp * 0.12);
+  }
 
   if (barrier.active) {
     raw *= barrier.dmgTakenMult;

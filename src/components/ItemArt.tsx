@@ -35,11 +35,22 @@ const RARITY_BG: Record<Rarity, string> = {
 
 function getFlagPalette(name: string, rarity: Rarity) {
   const isWhiteHorse = name.includes('백마');
+  const isHyohui = name.includes('효희');
   const isFire = name.includes('극살') || name.includes('패왕') || name.includes('적');
   const isAzure = name.includes('청룡') || name.includes('백이');
   const isSage = name.includes('천사') || name.includes('복룡') || name.includes('와룡');
 
   if (rarity === 'LEGENDARY') {
+    if (isHyohui) {
+      return {
+        pole: '#F5CB6C',
+        clothA: '#9B1D4E',
+        clothB: '#E15B78',
+        trim: '#FFE394',
+        emblem: '#FFF4CE',
+        glow: 'rgba(244, 114, 182, 0.45)',
+      };
+    }
     return {
       pole: '#F2C96B',
       clothA: isFire ? '#9F231E' : '#8A241E',

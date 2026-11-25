@@ -60,6 +60,7 @@ import {
 } from '../types/game';
 import {
   MILITARY_BOOK_GRADE_BY_DIFFICULTY,
+  NEGATIVE_STATUS_TYPES,
   calculateEnemyDerived,
   calculateHeroCoreAndDerived,
   computeBarrageProfile,
@@ -91,6 +92,7 @@ import {
   getRequiredExpForNextLevel,
   getSkillEffectiveSpCost,
   getSkillGrade,
+  getSkillGradeBadgeLabel,
   getSkillGradeColor,
   getSkillPowerMultiplier,
   getSquadSynergySummary,
@@ -737,13 +739,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
     const cantoMode = cantoUnitUid === selectedUnit.uid;
     if (!cantoMode && (selectedUnit.hasMoved || selectedUnit.hasActed)) return new Set<string>();
 
+    const cantoBudget = selectedUnit.troopClass === 'hyohui_archers' ? 1 : 2;
     return getReachableTiles({
       unit: selectedUnit,
       units,
       tiles,
       cols: COLS,
       rows: ROWS,
-      budgetOverride: cantoMode ? 2 : undefined,
+      budgetOverride: cantoMode ? cantoBudget : undefined,
     });
   }, [selectedUnit, phase, actionMode, units, tiles, cantoUnitUid]);
 
@@ -1753,13 +1756,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
       triggerWhiteHorseChainThrusts(attRef, nextUnits, nextKills, basicKillsThisAction, attFormation);
     }
 
-    // 5. Cavalry Hit & Run (Canto) Mechanic
+    // 5. Cavalry & Hyohui Hit & Run (Canto) Mechanic
+    const isHyohuiCanto = attRef.troopClass === 'hyohui_archers';
     const canCanto =
       attRef.hp > 0 &&
-      atkFamily === 'CAVALRY' &&
-      (killedPrimary ||
-        attRef.troopClass === 'tiger_cavalry' ||
-        attRef.troopClass === 'cheongnyong_gisa');
+      (isHyohuiCanto ||
+        (atkFamily === 'CAVALRY' &&
+          (killedPrimary ||
+            attRef.troopClass === 'tiger_cavalry' ||
+            attRef.troopClass === 'cheongnyong_gisa')));
 
     setKillTracker(nextKills);
     setUnits(nextUnits);
@@ -1768,7 +1773,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
     const ended = checkBattleEnd(nextUnits, nextKills, turn);
     if (!ended && canCanto && !autoRunning && !continuousAutoRef.current) {
       setCantoUnitUid(attRef.uid);
-      addLog(`[기병 재이동] ${attRef.name}이(가) 2칸 이내 재배치할 수 있습니다.`, 'SYNERGY');
+      addLog(
+        isHyohuiCanto
+          ? `[효희 재이동] ${attRef.name}이(가) 공격 후 1칸 이내 재배치할 수 있습니다.`
+          : `[기병 재이동] ${attRef.name}이(가) 2칸 이내 재배치할 수 있습니다.`,
+        'SYNERGY'
+      );
     } else {
       setCantoUnitUid(null);
       if (!ended) advanceFocusToNextReadyAlly(nextUnits, attRef.uid);
@@ -1791,7 +1801,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     const nextTiles = tiles.map((r) => [...r]);
     const casterRef = nextUnits.find((u) => u.uid === caster.uid)!;
     const skillLv = casterRef.skillLevels[skill.id] ?? 1;
-    const skillGrade = getSkillGrade(skillLv);
+    const skillGrade = getSkillGradeBadgeLabel(skillLv);
     const effSpCost = getSkillEffectiveSpCost(skill, skillLv);
 
     casterRef.sp = Math.max(0, casterRef.sp - effSpCost);
@@ -1816,6 +1826,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       playSfx('heal');
       const allies = affected.filter((u) => u.team === casterRef.team);
       const scaleMult = getSkillPowerMultiplier(skillLv);
+      let cleansedCount = 0;
       allies.forEach((ally) => {
         const healAmt =
           skill.id === 'tac_healing'
@@ -1824,6 +1835,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
         ally.hp = Math.min(ally.stats.maxHp, ally.hp + healAmt);
         triggerCellVfx(ally.x, ally.y, 'HEAL', '#4CA97E');
         spawnPopup(ally.x, ally.y, `+${healAmt}`, 'HEAL');
+        if (skill.id === 'tac_purify_array') {
+          const debuffs = ally.statuses.filter((s) => NEGATIVE_STATUS_TYPES.includes(s.type)).length;
+          if (debuffs > 0) {
+            ally.statuses = ally.statuses.filter((s) => !NEGATIVE_STATUS_TYPES.includes(s.type));
+            cleansedCount += debuffs;
+            spawnPopup(ally.x, ally.y, `정화(${debuffs})`, 'INFO');
+          }
+        }
         if (skill.statusEffect) {
           ally.statuses = [
             ...ally.statuses.filter((s) => s.type !== skill.statusEffect),
@@ -1839,7 +1858,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
         }
       });
       addLog(
-        `${casterRef.team === 'ENEMY' ? '적 ' : ''}${casterRef.name} [${skill.name} ${skillGrade}] 발동! ${allies.length}부대 회복.`,
+        `${casterRef.team === 'ENEMY' ? '적 ' : ''}${casterRef.name} [${skill.name} ${skillGrade}] 발동! ${allies.length}부대 회복${
+          cleansedCount > 0 ? ` · 상태이상 ${cleansedCount}건 정화` : ''
+        }.`,
         'HEAL'
       );
       setUnits(nextUnits);
@@ -1856,6 +1877,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
           ? 25
           : skill.id === 'awk_imperial_purge'
           ? 20
+          : skill.id === 'tac_tactical_tempo'
+          ? 20 + (skillLv - 1) * 3
           : skill.id === 'sig_hegemon_command' || skill.id === 'sig_minister_scheme'
           ? (skillLv - 1) * 6
           : skill.id === 'tac_spear_wall'
@@ -1868,6 +1891,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
           ally.statuses = [
             ...ally.statuses.filter((s) => s.type !== skill.statusEffect),
             { type: skill.statusEffect, turns: skill.statusDuration ?? 2 },
+          ];
+        }
+        if (skill.id === 'tac_iron_aegis') {
+          ally.statuses = [
+            ...ally.statuses.filter((s) => s.type !== 'DEF_UP'),
+            { type: 'DEF_UP', turns: 2 },
           ];
         }
         if (
@@ -1892,7 +1921,18 @@ export const BattleView: React.FC<BattleViewProps> = ({
         if (bonusSp > 0 && skill.id !== 'tac_spear_wall') {
           ally.sp = Math.min(ally.stats.maxSp, ally.sp + bonusSp);
         }
-        spawnPopup(ally.x, ally.y, skill.statusEffect ? STATUS_SHORT[skill.statusEffect] : '강화!', 'INFO');
+        spawnPopup(
+          ally.x,
+          ally.y,
+          skill.id === 'tac_tactical_tempo'
+            ? `공격↑ SP+${bonusSp}`
+            : skill.id === 'tac_iron_aegis'
+            ? '철벽 보호막!'
+            : skill.statusEffect
+            ? STATUS_SHORT[skill.statusEffect]
+            : '강화!',
+          'INFO'
+        );
       });
       if (skill.id === 'tac_spear_wall' && bonusSp > 0) {
         casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + bonusSp);
@@ -2326,6 +2366,36 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const duration = (skill.statusDuration ?? 2) + extraDuration;
         applyStatusSafe(enemy, skill.statusEffect, duration);
       }
+      if (enemy.hp > 0 && skill.id === 'tac_flame_brand') {
+        applyStatusSafe(enemy, 'MORALE_DOWN', 2);
+      }
+      if (enemy.hp > 0 && skill.id === 'tac_frost_snare') {
+        applyStatusSafe(enemy, 'MORALE_DOWN', 1);
+      }
+      if (enemy.hp > 0 && skill.id === 'tac_ambush_trap' && Math.random() < 0.6) {
+        applyStatusSafe(enemy, 'STUN', 1);
+      }
+      if (skill.id === 'tac_sp_siphon') {
+        if (enemy.hp > 0) {
+          enemy.sp = Math.max(0, enemy.sp - 25);
+          spawnPopup(enemy.x, enemy.y, 'SP -25', 'INFO');
+        }
+        casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + 25);
+        spawnPopup(casterRef.x, casterRef.y, '탈기 SP+25', 'INFO');
+      }
+      if (skill.id === 'tac_blood_reap' && casterRef.hp > 0) {
+        const reapHeal = Math.max(8, Math.round(dmg * 0.45));
+        const actualHeal = Math.min(reapHeal, casterRef.stats.maxHp - casterRef.hp);
+        casterRef.hp = Math.min(casterRef.stats.maxHp, casterRef.hp + reapHeal);
+        triggerCellVfx(casterRef.x, casterRef.y, 'HEAL', '#4CA97E');
+        if (actualHeal > 0) {
+          spawnPopup(casterRef.x, casterRef.y, `흡혼 +${actualHeal}`, 'HEAL');
+        }
+        if (enemy.hp === 0) {
+          casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + 20);
+          spawnPopup(casterRef.x, casterRef.y, '처치 SP+20', 'INFO');
+        }
+      }
       if (enemy.hp > 0 && hasFameSkill) {
         applyStatusSafe(enemy, 'MORALE_DOWN', 3);
       }
@@ -2706,7 +2776,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           return (enemy.cooldowns[sk.id] ?? 0) === 0 && enemy.sp >= effCost;
         });
 
-      // 1. Enemy HEAL skill check (prioritize Boss or critically injured comrade)
+      // 1. Enemy HEAL skill check (prioritize Boss or critically injured comrade, or debuffed if tac_purify_array)
       const healSkill = readyEnemySkills.find((sk) => sk.type === 'HEAL');
       if (healSkill) {
         const injuredComrade = workingUnits
@@ -2714,7 +2784,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
             (u) =>
               u.team === 'ENEMY' &&
               u.hp > 0 &&
-              u.hp <= u.stats.maxHp * 0.72 &&
+              (u.hp <= u.stats.maxHp * 0.72 ||
+                (healSkill.id === 'tac_purify_array' &&
+                  u.statuses.some((s) => NEGATIVE_STATUS_TYPES.includes(s.type)))) &&
               manhattanDist(enemy.x, enemy.y, u.x, u.y) <= healSkill.range
           )
           .sort((a, b) => {
@@ -3052,7 +3124,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         ...ally.equippedSkillIds,
       ];
 
-      // Check heal skill first if hurt ally is nearby
+      // Check heal skill first if hurt or debuffed ally is nearby
       const healSk = allyAllSkillIds
         .map((sid) => SKILLS[sid])
         .find((sk): sk is SkillDef => {
@@ -3065,7 +3137,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
           (u) =>
             u.team === 'ALLY' &&
             u.hp > 0 &&
-            u.hp <= u.stats.maxHp * 0.55 &&
+            (u.hp <= u.stats.maxHp * 0.58 ||
+              (healSk.id === 'tac_purify_array' &&
+                u.statuses.some((s) => NEGATIVE_STATUS_TYPES.includes(s.type)) &&
+                u.hp <= u.stats.maxHp * 0.9)) &&
             manhattanDist(ally.x, ally.y, u.x, u.y) <= healSk.range
         );
         if (injured) {
@@ -3154,7 +3229,29 @@ export const BattleView: React.FC<BattleViewProps> = ({
       const newEffRange = getEffectiveAttackRange(ally, tiles[ally.y][ally.x]);
 
       if (allySkills.length > 0) {
-        const chosenSkill = allySkills[0];
+        const rankedSkills = [...allySkills].sort((a, b) => {
+          const scoreSk = (sk: SkillDef) => {
+            let sc = sk.powerRatio * 100 + sk.aoeRadius * 20;
+            if (sk.id === 'tac_boss_breaker' && (bestTarget.isBoss || bestTarget.hp >= bestTarget.stats.maxHp * 0.7)) {
+              sc += 80;
+            }
+            if (sk.id === 'tac_armor_pierce' && (bestTarget.isGuarding || bestTarget.specialTroopId === 'sp_rattan_armor')) {
+              sc += 75;
+            }
+            if (sk.id === 'tac_flame_brand' && bestTarget.specialTroopId === 'sp_rattan_armor') {
+              sc += 65;
+            }
+            if (sk.id === 'tac_blood_reap' && ally.hp < ally.stats.maxHp * 0.65) {
+              sc += 65;
+            }
+            if (sk.id === 'tac_ambush_trap' && bestTarget.isBoss) {
+              sc += 45;
+            }
+            return sc;
+          };
+          return scoreSk(b) - scoreSk(a);
+        });
+        const chosenSkill = rankedSkills[0];
         const res = executeSkill(ally, chosenSkill, bestTarget.x, bestTarget.y, simUnits, simKills);
         simUnits = res.nextUnits;
         simKills = res.nextKills;
@@ -4297,6 +4394,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         const lv = ringUnit.skillLevels[sk.id] ?? 1;
                         const grade = getSkillGrade(lv);
                         const gColor = getSkillGradeColor(grade);
+                        const gradeBadge = getSkillGradeBadgeLabel(lv);
                         const effSp = getSkillEffectiveSpCost(sk, lv);
                         const cd = ringUnit.cooldowns[sk.id] ?? 0;
                         const coopTargetExists =
@@ -4328,8 +4426,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
                                 style={{ backgroundColor: ELEMENT_INFO[sk.element].color }}
                               />
                               <span className="font-bold truncate">{sk.name}</span>
-                              <span className="text-[10px] font-mono-num font-bold" style={{ color: gColor }}>
-                                {grade}
+                              <span className="text-[10px] font-mono-num font-bold shrink-0" style={{ color: gColor }}>
+                                {gradeBadge}
                               </span>
                             </div>
                             <span className="text-[10px] font-mono-num shrink-0 text-[#D7C4A3]">
@@ -4573,9 +4671,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           referrerPolicy="no-referrer"
                           onError={() => setFailedInfoSrc(infoUnit.portraitUrl)}
                           style={getPortraitImgStyle(infoUnit.portraitUrl, 'square')}
-                          className={`w-full ${compact ? 'h-[70px]' : 'h-[88px] @2xl:h-[98px]'} object-cover ${
-                            getPortraitImgStyle(infoUnit.portraitUrl, 'square') ? '' : 'object-top'
-                          }`}
+                          className={`w-full ${compact ? 'h-[70px]' : 'h-[88px] @2xl:h-[98px]'} object-cover`}
                         />
                       ) : (
                         <div className={`w-full ${compact ? 'h-[70px]' : 'h-[88px] @2xl:h-[98px]'} flex items-center justify-center bg-[#18120C] text-xs font-bold text-[#E8D5B3]`}>
@@ -4775,8 +4871,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           <div className="flex flex-wrap gap-1.5">
                             {infoUnitSkills.map((sk) => {
                               const lv = infoUnit.skillLevels[sk.id] ?? 1;
-                              const grade = getSkillGrade(lv);
-                              const gradeBadge = sk.gradeLabel ?? grade;
+                              const gradeBadge = sk.gradeLabel ?? getSkillGradeBadgeLabel(lv);
                               const isSelectedSk = selectedInfoSkillId === sk.id;
                               const btnTone = sk.isPassive
                                 ? 'from-[#6A3F8E] to-[#44235E] border-[#BA85E8]'

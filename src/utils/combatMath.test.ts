@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  COLLECTIONS,
   ENEMY_TEMPLATES,
   FORMATIONS,
   HERO_PRIMARY_RIVAL,
@@ -9,6 +10,7 @@ import {
   MASTER_ELIGIBLE_HERO_IDS,
   MASTER_FEATURES,
   SKILLS,
+  TROOP_CLASSES,
   generateSandboxMissions,
   isMasterEligibleHero,
   makePairKey,
@@ -62,7 +64,17 @@ import {
   getMilitaryBookDropCount,
   getNextHeroMasterTier,
   getNextZhaoyunMasterTier,
+  MAX_SKILL_LEVEL,
+  SKILL_FRAGMENTS_PER_RANDOM_BOOK,
+  applyStoredSkillBookToHero,
+  canHeroUseExclusiveItem,
+  canHeroUseExclusiveTroopClass,
+  convertFragmentsToRandomSkillBook,
+  dismantleAllNonLegendSkillBooks,
+  dismantleStoredSkillBook,
   getReachableTiles,
+  getSkillGrade,
+  getSkillGradeBadgeLabel,
   getSquadSynergySummary,
   getYeonjuArrowCount,
   getZhaoyunMasterTierDef,
@@ -72,8 +84,10 @@ import {
   isStatusImmune,
   isWhiteHorseSealUnit,
   isZhaoyunAwakened,
+  makeSkillBookKey,
   previewAttackDamage,
   rollSkillGachaPulls,
+  rollSkillGachaToWarehouse,
 } from './combatMath';
 
 const ALL_FORMATIONS: FormationId[] = [
@@ -287,11 +301,11 @@ test('previewAttackDamage reflects 8-formation counter advantage vs disadvantage
   assert.equal(prevAdv.estimatedCritRate - prevDis.estimatedCritRate, 13, 'Advantage(+8) vs Disadvantage(-5) differs by +13% crit');
 });
 
-test('every hero in 22-hero HERO_TEMPLATES has 1 designated primary rival and activates passive stats even when off-field', () => {
+test('every hero in 37-hero HERO_TEMPLATES has 1 designated primary rival and activates passive stats even when off-field', () => {
   const heroIds = Object.keys(HERO_TEMPLATES);
-  assert.equal(heroIds.length, 22);
+  assert.equal(heroIds.length, 37);
 
-  // Confirm all newly added generals & fictional sons exist
+  // Confirm all newly added generals, fictional sons & 5 popular female heroes exist
   for (const reqId of [
     'machao',
     'zhanghe',
@@ -301,9 +315,16 @@ test('every hero in 22-hero HERO_TEMPLATES has 1 designated primary rival and ac
     'zhangliao',
     'lyujun',
     'lyulin',
+    'daqiao',
+    'zhenji',
+    'wangyuanji',
+    'huangyueying',
+    'lvlingqi',
   ]) {
     assert.ok(HERO_TEMPLATES[reqId], `Expected hero ${reqId} in HERO_TEMPLATES`);
+    assert.ok(HERO_TEMPLATES[reqId].portraitUrl.startsWith('/src/assets/images/'), `${reqId} must use refined local portrait image`);
   }
+  assert.equal(HERO_TEMPLATES.gongsunzan.portraitUrl.includes('/assets/aistudio/'), false, 'gongsunzan portrait must no longer use mobile UI screenshot');
 
   // Confirm all 25 ENEMY_TEMPLATES have unique portraits and do not duplicate recruitable heroes
   const enemyList = Object.values(ENEMY_TEMPLATES);
@@ -683,13 +704,16 @@ test('historical attribute rebalance, class/tier stat caps, and 10,000-EXP book 
   assert.ok(tutorSyn.includes('syn_sage_sovereign_disciples'));
 });
 
-test('명장등급 and 20-feature cap apply strictly to 조운, 여포, and 공손찬 while excluding others', () => {
-  assert.deepEqual([...MASTER_ELIGIBLE_HERO_IDS], ['zhaoyun', 'lubu', 'gongsunzan']);
-  assert.equal(isMasterEligibleHero('zhaoyun'), true);
-  assert.equal(isMasterEligibleHero('lubu'), true);
-  assert.equal(isMasterEligibleHero('gongsunzan'), true);
-  assert.equal(isMasterEligibleHero('caocao'), false);
-  assert.equal(isMasterEligibleHero('guanyu'), false);
+test('명장등급 and 20-feature cap apply to the 8 designated master heroes while excluding others', () => {
+  assert.deepEqual(
+    [...MASTER_ELIGIBLE_HERO_IDS],
+    ['zhaoyun', 'lubu', 'gongsunzan', 'guanyu', 'zhugeliang', 'caocao', 'zhouyu', 'sunshangxiang']
+  );
+  for (const id of MASTER_ELIGIBLE_HERO_IDS) {
+    assert.equal(isMasterEligibleHero(id), true);
+  }
+  assert.equal(isMasterEligibleHero('liubei'), false);
+  assert.equal(isMasterEligibleHero('luxun'), false);
 
   assert.equal(MASTER_FEATURES.length, 20);
   assert.equal(MASTER_MAX_GRADE, 5);
@@ -703,25 +727,25 @@ test('명장등급 and 20-feature cap apply strictly to 조운, 여포, and 공�
   assert.equal(getHeroMasterFeatureCap(5, 4), 10);
   assert.equal(getHeroMasterFeatureCap(5, 5), 20);
 
-  // Non-eligible hero (e.g. caocao) does NOT receive masterGrade boosts or unlock features
-  const caocaoBase = makeHeroFixture('caocao', 0);
-  const caocaoUpgraded: HeroInstance = {
-    ...caocaoBase,
+  // Non-eligible hero (e.g. liubei) does NOT receive masterGrade boosts or unlock features
+  const liubeiBase = makeHeroFixture('liubei', 0);
+  const liubeiUpgraded: HeroInstance = {
+    ...liubeiBase,
     promotionTier: 5,
     masterGrade: 5,
     unlockedMasterFeatureIds: MASTER_FEATURES.slice(0, 12).map((f) => f.id),
   };
-  assert.equal(getHeroMasterGrade(caocaoUpgraded), 0);
-  assert.equal(canUnlockMasterFeature(caocaoUpgraded, MASTER_FEATURES[0]).ok, false);
+  assert.equal(getHeroMasterGrade(liubeiUpgraded), 0);
+  assert.equal(canUnlockMasterFeature(liubeiUpgraded, MASTER_FEATURES[0]).ok, false);
 
-  const caocaoBaseMaxTier = { ...caocaoBase, promotionTier: 5 as const };
-  const caocaoMaxBaseRes = calculateHeroCoreAndDerived(caocaoBaseMaxTier, [], DEFAULT_BUILDINGS);
-  const caocaoMaxFlaggedRes = calculateHeroCoreAndDerived(caocaoUpgraded, [], DEFAULT_BUILDINGS);
-  assert.deepEqual(caocaoMaxFlaggedRes.core, caocaoMaxBaseRes.core);
-  assert.deepEqual(caocaoMaxFlaggedRes.derived, caocaoMaxBaseRes.derived);
+  const liubeiBaseMaxTier = { ...liubeiBase, promotionTier: 5 as const };
+  const liubeiMaxBaseRes = calculateHeroCoreAndDerived(liubeiBaseMaxTier, [], DEFAULT_BUILDINGS);
+  const liubeiMaxFlaggedRes = calculateHeroCoreAndDerived(liubeiUpgraded, [], DEFAULT_BUILDINGS);
+  assert.deepEqual(liubeiMaxFlaggedRes.core, liubeiMaxBaseRes.core);
+  assert.deepEqual(liubeiMaxFlaggedRes.derived, liubeiMaxBaseRes.derived);
 
-  // Eligible hero (lubu / gongsunzan) benefits from masterGrade & unlockedMasterFeatureIds
-  for (const eligibleId of ['lubu', 'gongsunzan'] as const) {
+  // Newly added & original eligible heroes benefit from masterGrade & unlockedMasterFeatureIds
+  for (const eligibleId of ['lubu', 'gongsunzan', 'guanyu', 'zhugeliang', 'caocao', 'zhouyu', 'sunshangxiang'] as const) {
     const base = makeHeroFixture(eligibleId, 5);
     const upgraded: HeroInstance = {
       ...base,
@@ -733,7 +757,7 @@ test('명장등급 and 20-feature cap apply strictly to 조운, 여포, and 공�
     const baseRes = calculateHeroCoreAndDerived(base, [], DEFAULT_BUILDINGS);
     const upgRes = calculateHeroCoreAndDerived(upgraded, [], DEFAULT_BUILDINGS);
     assert.ok(upgRes.core.str > baseRes.core.str);
-    assert.ok(upgRes.derived.atk > baseRes.derived.atk);
+    assert.ok(upgRes.derived.atk > baseRes.derived.atk || upgRes.derived.mag > baseRes.derived.mag);
     assert.ok(upgRes.derived.critCap > baseRes.derived.critCap);
   }
 
@@ -770,32 +794,118 @@ test('scaleMissionToDifficulty scales rewards/enemies across difficulties 1..5 w
   assert.equal(MILITARY_BOOK_GRADE_BY_DIFFICULTY[5], 'LEGEND');
 });
 
-test('rollSkillGachaPulls learns new skills up to 6-slot loadout, levels duplicates up to Lv.5, and converts maxed duplicates', () => {
+test('skill gacha stores books in warehouse, upgrades C->S->전설 Lv.1..5 on duplicates, blocks LEGEND dismantle, and converts 10 fragments randomly', () => {
   assert.equal(MAX_EQUIPPED_SKILLS, 6);
-  const hero = makeHeroFixture('sunquan', 0);
-  const single = rollSkillGachaPulls({ count: 1, hero, rng: () => 0.1 });
-  assert.equal(single.results.length, 1);
-  assert.equal(single.results[0].outcome, 'NEW');
-  assert.ok(single.nextHero.learnedSkillIds.includes(single.results[0].skillId));
+  assert.equal(MAX_SKILL_LEVEL, 9);
+  assert.equal(getSkillGrade(1), 'C');
+  assert.equal(getSkillGrade(4), 'S');
+  assert.equal(getSkillGrade(5), '전설 Lv.1');
+  assert.equal(getSkillGrade(9), '전설 Lv.5');
+  assert.equal(getSkillGradeBadgeLabel(5), '전설 Lv.1');
 
-  // Deterministic 10-pull awards 10 results and respects pity/high grade
-  const ten = rollSkillGachaPulls({ count: 10, hero: single.nextHero, rng: () => 0.25 });
-  assert.equal(ten.results.length, 10);
-  assert.ok(ten.nextHero.equippedSkillIds.length <= MAX_EQUIPPED_SKILLS);
+  // 1. Gacha stores into warehouse instead of binding to a single hero
+  const gacha = rollSkillGachaToWarehouse({
+    count: 10,
+    storedSkillBooks: {},
+    rng: () => 0.25,
+  });
+  assert.equal(gacha.results.length, 10);
+  assert.ok(gacha.results.every((r) => r.outcome === 'STORED'));
+  const totalStored = Object.values(gacha.nextStoredSkillBooks).reduce((a, b) => a + b, 0);
+  assert.equal(totalStored, 10);
 
-  // Repeated pulls eventually convert maxed active skills into stones/gold
-  let progHero = ten.nextHero;
-  let sawConverted = false;
-  for (let i = 0; i < 6; i++) {
-    const batch = rollSkillGachaPulls({ count: 10, hero: progHero, rng: () => 0.05 });
-    progHero = batch.nextHero;
-    if (batch.results.some((r) => r.outcome === 'CONVERTED')) {
-      sawConverted = true;
-      assert.ok(batch.totalBonusStones > 0 || batch.totalBonusGold > 0);
-      break;
-    }
+  // 2. Learning and duplicate grade-up through 전설 Lv.1 -> 전설 Lv.5
+  let sunquan = makeHeroFixture('sunquan', 0);
+  const kC = makeSkillBookKey('tac_armor_pierce', 'C');
+  const kS = makeSkillBookKey('tac_armor_pierce', 'S');
+  const kLeg = makeSkillBookKey('tac_armor_pierce', 'LEGEND');
+  let bag: Record<string, number> = { [kC]: 6, [kS]: 1, [kLeg]: 2 };
+
+  const learnRes = applyStoredSkillBookToHero({
+    hero: sunquan,
+    skillId: 'tac_armor_pierce',
+    bookGrade: 'C',
+    storedSkillBooks: bag,
+  });
+  assert.equal(learnRes.ok, true);
+  assert.equal(learnRes.outcome, 'NEW');
+  assert.equal(learnRes.newLevel, 1);
+  sunquan = learnRes.nextHero;
+  bag = learnRes.nextStoredSkillBooks;
+
+  // Duplicate S book jumps to S (Lv.4)
+  const upToS = applyStoredSkillBookToHero({
+    hero: sunquan,
+    skillId: 'tac_armor_pierce',
+    bookGrade: 'S',
+    storedSkillBooks: bag,
+  });
+  assert.equal(upToS.ok, true);
+  assert.equal(upToS.outcome, 'LEVEL_UP');
+  assert.equal(upToS.newLevel, 4);
+  sunquan = upToS.nextHero;
+  bag = upToS.nextStoredSkillBooks;
+
+  // Duplicate C book promotes S (4) -> 전설 Lv.1 (5) -> ... -> 전설 Lv.5 (9)
+  for (let expectedLv = 5; expectedLv <= 9; expectedLv++) {
+    const step = applyStoredSkillBookToHero({
+      hero: sunquan,
+      skillId: 'tac_armor_pierce',
+      bookGrade: 'C',
+      storedSkillBooks: bag,
+    });
+    assert.equal(step.ok, true);
+    assert.equal(step.newLevel, expectedLv);
+    sunquan = step.nextHero;
+    bag = step.nextStoredSkillBooks;
   }
-  assert.equal(sawConverted, true);
+
+  // Maxed out at 전설 Lv.5 (9) refuses further book waste
+  const maxedStep = applyStoredSkillBookToHero({
+    hero: sunquan,
+    skillId: 'tac_armor_pierce',
+    bookGrade: 'LEGEND',
+    storedSkillBooks: bag,
+  });
+  assert.equal(maxedStep.ok, false);
+
+  // 3. Dismantle below LEGEND yields fragments, LEGEND cannot be dismantled
+  const legendBlocked = dismantleStoredSkillBook({
+    storedSkillBooks: bag,
+    skillId: 'tac_armor_pierce',
+    grade: 'LEGEND',
+  });
+  assert.equal(legendBlocked.ok, false);
+
+  const bagWithBooks: Record<string, number> = {
+    [makeSkillBookKey('tac_ambush_trap', 'S')]: 2, // 5 each = 10
+    [makeSkillBookKey('tac_boss_breaker', 'LEGEND')]: 1,
+  };
+  const bulk = dismantleAllNonLegendSkillBooks(bagWithBooks);
+  assert.equal(bulk.dismantledCount, 2);
+  assert.equal(bulk.fragmentsGained, 10);
+  assert.equal(bulk.nextStoredSkillBooks[makeSkillBookKey('tac_boss_breaker', 'LEGEND')], 1);
+
+  // 4. 10 fragments convert into 1 random skill book
+  const convFail = convertFragmentsToRandomSkillBook({
+    fragments: SKILL_FRAGMENTS_PER_RANDOM_BOOK - 1,
+    storedSkillBooks: bulk.nextStoredSkillBooks,
+  });
+  assert.equal(convFail.ok, false);
+
+  const convOk = convertFragmentsToRandomSkillBook({
+    fragments: bulk.fragmentsGained,
+    storedSkillBooks: bulk.nextStoredSkillBooks,
+    rng: () => 0.15,
+  });
+  assert.equal(convOk.ok, true);
+  assert.equal(convOk.fragmentsLeft, 0);
+  assert.ok(convOk.skillId && convOk.bookKey);
+  assert.equal(convOk.nextStoredSkillBooks[convOk.bookKey!], 1);
+
+  // Legacy wrapper still works cleanly for unit simulation
+  const legacySingle = rollSkillGachaPulls({ count: 1, hero: makeHeroFixture('zhangfei', 0), rng: () => 0.1 });
+  assert.equal(legacySingle.results.length, 1);
 });
 
 test('formation grade system maps levels 1..5 to grades C -> B -> A -> S -> SS', () => {
@@ -1108,5 +1218,117 @@ test('granular enemy calibration differentiates Tank, Shock, Ranged, Strategist 
   assert.ok(nBoss.equippedSkillIds?.includes('tac_diamond'));
   assert.ok(nBoss.equippedSkillIds?.includes('tac_insight'));
 });
+
+test('10 new heroes, 5 popular female heroes, 10 strategic tactical skills, new collections, and Sun Shangxiang exclusive legendary troop class work properly', () => {
+  assert.equal(Object.keys(HERO_TEMPLATES).length, 37);
+  const newHeroIds = [
+    'luxun',
+    'lumeng',
+    'lusu',
+    'zhoutai',
+    'xuhuang',
+    'xunyu',
+    'jiaxu',
+    'weiyan',
+    'fazheng',
+    'xiaoqiao',
+    'daqiao',
+    'zhenji',
+    'wangyuanji',
+    'huangyueying',
+    'lvlingqi',
+  ];
+  for (const id of newHeroIds) {
+    assert.ok(HERO_TEMPLATES[id], `Expected hero ${id}`);
+    assert.ok(HERO_TEMPLATES[id].portraitUrl, `Expected portraitUrl for ${id}`);
+    assert.ok(HERO_TEMPLATES[id].portraitUrl.startsWith('/src/assets/images/'), `Expected clean local portraitUrl for ${id}`);
+    assert.ok(HERO_PRIMARY_RIVAL[id], `Expected rival for ${id}`);
+    assert.ok(SKILLS[HERO_TEMPLATES[id].signatureSkillId], `Expected signature skill for ${id}`);
+  }
+
+  const newSkillIds = [
+    'tac_purify_array',
+    'tac_armor_pierce',
+    'tac_flame_brand',
+    'tac_frost_snare',
+    'tac_iron_aegis',
+    'tac_sp_siphon',
+    'tac_ambush_trap',
+    'tac_blood_reap',
+    'tac_boss_breaker',
+    'tac_tactical_tempo',
+  ];
+  for (const sid of newSkillIds) {
+    assert.ok(SKILLS[sid], `Expected tactical skill ${sid}`);
+  }
+
+  for (const colId of [
+    'col_wu_four_admirals',
+    'col_wu_guardians_blossom',
+    'col_wei_architects',
+    'col_shu_hanzhong_conquerors',
+    'col_hyohui_legend',
+    'col_jiangdong_two_qiaos',
+    'col_three_kingdoms_heroines',
+  ]) {
+    assert.ok(COLLECTIONS.some((c) => c.id === colId), `Expected collection ${colId}`);
+  }
+
+  // New squad synergies trigger cleanly
+  const wuAdm = getSquadSynergySummary(['zhouyu', 'luxun']).map((s) => s.id);
+  assert.ok(wuAdm.includes('syn_wu_four_admirals'));
+  const weiArch = getSquadSynergySummary(['xunyu', 'jiaxu']).map((s) => s.id);
+  assert.ok(weiArch.includes('syn_wei_architects'));
+  assert.ok(getSquadSynergySummary(['daqiao', 'xiaoqiao']).some((s) => s.id === 'syn_two_qiaos'));
+  assert.ok(getSquadSynergySummary(['zhugeliang', 'huangyueying']).some((s) => s.id === 'syn_zhuge_yueying'));
+  assert.ok(getSquadSynergySummary(['zhenji', 'wangyuanji']).some((s) => s.id === 'syn_wei_ladies'));
+  assert.ok(getSquadSynergySummary(['lubu', 'lvlingqi']).some((s) => s.id === 'syn_lubu_lingqi_family'));
+
+  // Sun Shangxiang exclusive legendary troop class & seal
+  assert.equal(TROOP_CLASSES.hyohui_archers.exclusiveHeroId, 'sunshangxiang');
+  assert.equal(ITEM_TEMPLATES.trp_hyohui_archers.rarity, 'LEGENDARY');
+  assert.equal(ITEM_TEMPLATES.trp_hyohui_archers.exclusiveHeroId, 'sunshangxiang');
+  assert.equal(canHeroUseExclusiveTroopClass('sunshangxiang', 'hyohui_archers'), true);
+  assert.equal(canHeroUseExclusiveTroopClass('huangzhong', 'hyohui_archers'), false);
+  assert.equal(canHeroUseExclusiveItem('sunshangxiang', 'trp_hyohui_archers'), true);
+  assert.equal(canHeroUseExclusiveItem('zhaoyun', 'trp_hyohui_archers'), false);
+
+  // Guard-piercing tactical skills increase damage against guarding/boss units
+  const attacker = makeBattleUnitFixture('weiyan', 'CRANE', 'ALLY', 2, 2);
+  const tankBoss: BattleUnit = {
+    ...makeBattleUnitFixture('zhangfei', 'SQUARE', 'ENEMY', 2, 3),
+    isBoss: true,
+    isGuarding: true,
+  };
+  const normalHit = previewAttackDamage({
+    attacker,
+    defender: tankBoss,
+    allUnits: [attacker, tankBoss],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'FORTRESS',
+  });
+  const pierceHit = previewAttackDamage({
+    attacker,
+    defender: tankBoss,
+    allUnits: [attacker, tankBoss],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'FORTRESS',
+    skill: SKILLS.tac_armor_pierce,
+  });
+  const bossBreakerHit = previewAttackDamage({
+    attacker,
+    defender: tankBoss,
+    allUnits: [attacker, tankBoss],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'FORTRESS',
+    skill: SKILLS.tac_boss_breaker,
+  });
+  assert.ok(pierceHit.estimatedDamage > normalHit.estimatedDamage);
+  assert.ok(bossBreakerHit.estimatedDamage > normalHit.estimatedDamage);
+});
+
 
 

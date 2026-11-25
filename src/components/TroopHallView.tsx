@@ -15,6 +15,7 @@ import {
 import { HERO_TEMPLATES, ITEM_TEMPLATES, TROOP_CLASSES, TROOP_ITEM_BY_CLASS } from '../data/gameData';
 import { Faction, HeroInstance, InventoryItem, ItemSlot, Rarity, TroopFamily } from '../types/game';
 import {
+  canHeroUseExclusiveItem,
   getHeroActiveTroopClass,
   getHeroMasterGrade,
   getHeroTroopVariantLevel,
@@ -637,6 +638,11 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                           </span>
                         ))}
                       </div>
+                      {it.exclusiveHeroId && (
+                        <div className="text-[11px] font-bold text-[#F472B6] mt-1">
+                          {HERO_TEMPLATES[it.exclusiveHeroId]?.name ?? it.exclusiveHeroId} 전용 전설 병종
+                        </div>
+                      )}
                       {it.specialEffect && (
                         <div className="text-[11px] text-[#6AD19E] mt-1.5 leading-snug">{it.specialEffect}</div>
                       )}
@@ -720,6 +726,10 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                     const ownerId = ownerIdMap.get(item.instanceId);
                     const ownerName = ownerId ? HERO_TEMPLATES[ownerId]?.name : null;
                     const isSelf = ownerId === activeHero.id;
+                    const allowedForHero = canHeroUseExclusiveItem(activeHero.id, item.templateId);
+                    const exclusiveOwnerName = tpl.exclusiveHeroId
+                      ? HERO_TEMPLATES[tpl.exclusiveHeroId]?.name ?? tpl.exclusiveHeroId
+                      : '';
 
                     return (
                       <div
@@ -756,6 +766,11 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                                 .join(' · ')}
                             </div>
                             <div className="text-[10px] text-[#9EA4B0] mt-0.5">
+                              {tpl.exclusiveHeroId && (
+                                <span className="text-[#F472B6] font-bold mr-1.5">
+                                  [{exclusiveOwnerName} 전용]
+                                </span>
+                              )}
                               {isSelf
                                 ? `${HERO_TEMPLATES[activeHero.id].name} 장착 중`
                                 : ownerName
@@ -768,14 +783,17 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                         <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
+                            disabled={!isSelf && !allowedForHero}
                             onClick={() => {
                               onEquipItem(activeHero.id, 'TROOP', isSelf ? undefined : item.instanceId);
                               setShowSwapModal(false);
                             }}
-                            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap ${
+                            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap ${
                               isSelf
-                                ? 'bg-[#2E8B6E] hover:bg-[#C93B3B] text-white'
-                                : 'bg-gradient-to-b from-[#E3B860] to-[#C29237] text-[#14100A]'
+                                ? 'bg-[#2E8B6E] hover:bg-[#C93B3B] text-white cursor-pointer'
+                                : !allowedForHero
+                                ? 'bg-[#20242C] text-[#F472B6]/70 border border-[#F472B6]/30 cursor-not-allowed'
+                                : 'bg-gradient-to-b from-[#E3B860] to-[#C29237] text-[#14100A] cursor-pointer'
                             }`}
                           >
                             {isSelf ? (
@@ -783,6 +801,8 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                                 <Check className="w-3.5 h-3.5" />
                                 해제
                               </>
+                            ) : !allowedForHero ? (
+                              `${exclusiveOwnerName} 전용`
                             ) : (
                               '장착'
                             )}

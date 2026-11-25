@@ -97,6 +97,26 @@ const CODEX_SQUAD_SYNERGIES = [
     members: ['liubei', 'caocao', 'sunquan'],
     effect: '유비·조조·손권 동시 출정 — 전 아군 병력 +10% · 공/책/방 +7% · 기력 +10',
   },
+  {
+    name: '강동 이교 연대',
+    members: ['daqiao', 'xiaoqiao'],
+    effect: '대교·소교 동시 출정 — 전 아군 책략 +8% · 병력 +6% · 기력 +6 · 치명 +4%',
+  },
+  {
+    name: '와룡·월영 금슬기관',
+    members: ['zhugeliang', 'huangyueying'],
+    effect: '제갈량·황월영 부부 출정 — 전 아군 책략 +10% · 방어 +6% · 개전 기력 +8',
+  },
+  {
+    name: '위진 쌍규의 혜안',
+    members: ['zhenji', 'wangyuanji'],
+    effect: '견희·왕원희 동시 출정 — 전 아군 책략 +8% · 공 +5% · 치명 +5%',
+  },
+  {
+    name: '비장 가문의 천하무쌍',
+    members: ['lvlingqi', 'lubu', 'diaochan', 'lyujun'],
+    effect: '여령기와 여포/초선/여준 동시 출정 — 전 아군 공 +8% · 치명 +6% · 기력 +6',
+  },
 ];
 
 export const InteractionView: React.FC<InteractionViewProps> = ({

@@ -60,6 +60,7 @@ import {
   UNIVERSAL_MASTER_TIERS,
   ZHAOYUN_MASTER_TIERS,
   calculateHeroCoreAndDerived,
+  canHeroUseExclusiveItem,
   canPromoteHeroMasterTier,
   canUnlockMasterFeature,
   evaluateCollections,
@@ -82,6 +83,7 @@ import {
   getPromotionLabel,
   getSkillEffectiveSpCost,
   getSkillGrade,
+  getSkillGradeBadgeLabel,
   getSkillGradeColor,
   getSkillPowerMultiplier,
   getSkillPromoteCost,
@@ -573,22 +575,22 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                 : 'w-[37%] min-w-[250px] max-w-[400px] p-2 @2xl:p-2.5 gap-1.5'
             } shrink-0 flex flex-col justify-between border-r border-[#4B392A] bg-gradient-to-b from-[#2B2017] via-[#211811] to-[#17110C] min-h-0 relative overflow-hidden`}
           >
-            {/* Full-Height Portrait Frame (Zero dead vertical padding!) */}
+            {/* Full-Height Portrait Frame (Sleek Studio Showcase Framing) */}
             {(() => {
               const masterBorder =
                 masterGrade >= 5
-                  ? 'border-[#F5B041] ring-1 ring-[#E05A47]/80 shadow-[0_0_24px_rgba(245,176,65,0.45)]'
+                  ? 'border-[#F5B041] ring-1 ring-[#E05A47]/75 shadow-[0_12px_32px_rgba(245,176,65,0.34)]'
                   : masterGrade >= 3
-                  ? 'border-[#E5BC66] shadow-[0_0_18px_rgba(229,188,102,0.3)]'
+                  ? 'border-[#E5BC66]/90 shadow-[0_10px_28px_rgba(229,188,102,0.24)]'
                   : masterGrade >= 1
-                  ? 'border-[#7CC4FA] shadow-[0_0_14px_rgba(124,196,250,0.28)]'
-                  : 'border-[#8F7043]';
+                  ? 'border-[#7CC4FA]/85 shadow-[0_8px_24px_rgba(124,196,250,0.22)]'
+                  : 'border-[#7A6140]/85 shadow-[0_10px_28px_rgba(0,0,0,0.55)]';
               const customTallStyle = getPortraitImgStyle(tpl.portraitUrl, 'tall');
 
               return (
                 <div
                   data-testid="hero-portrait-card"
-                  className={`relative flex-1 min-h-0 w-full rounded-md border-2 bg-[#120D09] overflow-hidden ${masterBorder}`}
+                  className={`group/showcase relative flex-1 min-h-0 w-full rounded-lg border bg-[#100C09] overflow-hidden ${masterBorder}`}
                 >
                   {/* Portrait Image filling the entire showcase card */}
                   {tpl.portraitUrl && failedPortraitSrc !== tpl.portraitUrl ? (
@@ -598,7 +600,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       referrerPolicy="no-referrer"
                       onError={() => setFailedPortraitSrc(tpl.portraitUrl)}
                       style={customTallStyle}
-                      className={`w-full h-full object-cover ${customTallStyle ? '' : 'object-top'} transition-transform duration-300`}
+                      className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover/showcase:scale-[1.025]"
                     />
                   ) : (
                     <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-[#16110D]">
@@ -607,11 +609,12 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                     </div>
                   )}
 
-                  {/* Top/Bottom Readability Vignettes */}
-                  <div className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-black/75 via-black/30 to-transparent" />
-                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/90 via-black/45 to-transparent" />
+                  {/* Subtle Top/Bottom Readability Vignettes + Inner Hairline */}
+                  <div className="pointer-events-none absolute inset-0 rounded-lg ring-1 ring-inset ring-white/10" />
+                  <div className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-black/65 via-black/20 to-transparent" />
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/85 via-black/35 to-transparent" />
 
-                  {/* Game-Like Master Aura, Metallic Inner Bevel & Ornate Corner Filigree (조운·여포·공손찬 전용) */}
+                  {/* Master Aura, Metallic Inner Bevel & Ornate Corner Filigree (명장 전용) */}
                   {masterEligible && (masterGrade >= 1 || isZhaoyun) && (
                     <>
                       {masterGrade >= 1 ? (
@@ -620,16 +623,16 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           style={{
                             background:
                               masterGrade >= 5
-                                ? 'radial-gradient(circle at 50% 35%, rgba(245,176,65,0.22), transparent 60%), linear-gradient(135deg, rgba(224,90,71,0.22) 0%, transparent 45%, rgba(245,176,65,0.25) 100%)'
+                                ? 'radial-gradient(circle at 50% 35%, rgba(245,176,65,0.18), transparent 62%), linear-gradient(135deg, rgba(224,90,71,0.16) 0%, transparent 45%, rgba(245,176,65,0.18) 100%)'
                                 : masterGrade >= 3
-                                ? 'radial-gradient(circle at 50% 35%, rgba(229,188,102,0.18), transparent 62%), linear-gradient(155deg, rgba(229,188,102,0.12) 0%, transparent 50%)'
-                                : 'radial-gradient(circle at 50% 35%, rgba(124,196,250,0.18), transparent 62%), linear-gradient(155deg, rgba(124,196,250,0.12) 0%, transparent 50%)',
+                                ? 'radial-gradient(circle at 50% 35%, rgba(229,188,102,0.14), transparent 62%), linear-gradient(155deg, rgba(229,188,102,0.1) 0%, transparent 50%)'
+                                : 'radial-gradient(circle at 50% 35%, rgba(124,196,250,0.14), transparent 62%), linear-gradient(155deg, rgba(124,196,250,0.1) 0%, transparent 50%)',
                             boxShadow:
                               masterGrade >= 5
-                                ? 'inset 0 0 24px rgba(245,176,65,0.46), inset 0 0 8px rgba(224,90,71,0.72)'
+                                ? 'inset 0 0 22px rgba(245,176,65,0.4), inset 0 0 8px rgba(224,90,71,0.62)'
                                 : masterGrade >= 3
-                                ? 'inset 0 0 16px rgba(229,188,102,0.34)'
-                                : 'inset 0 0 14px rgba(124,196,250,0.3)',
+                                ? 'inset 0 0 14px rgba(229,188,102,0.28)'
+                                : 'inset 0 0 12px rgba(124,196,250,0.24)',
                           }}
                         />
                       ) : (
@@ -637,22 +640,22 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           className="pointer-events-none absolute inset-0"
                           style={{
                             background:
-                              'radial-gradient(circle at 50% 30%, rgba(212,168,83,0.09), transparent 60%)',
-                            boxShadow: 'inset 0 0 14px rgba(0,0,0,0.55)',
+                              'radial-gradient(circle at 50% 30%, rgba(212,168,83,0.08), transparent 60%)',
+                            boxShadow: 'inset 0 0 14px rgba(0,0,0,0.5)',
                           }}
                         />
                       )}
 
                       {/* Inner Metallic Double-Bevel Frame */}
                       <div
-                        className={`pointer-events-none absolute inset-[3px] rounded border ${
+                        className={`pointer-events-none absolute inset-[4px] rounded-md border ${
                           masterGrade >= 5
-                            ? 'border-[#FFE08A]/75'
+                            ? 'border-[#FFE08A]/65'
                             : masterGrade >= 3
-                            ? 'border-[#E8C16A]/60'
+                            ? 'border-[#E8C16A]/50'
                             : masterGrade >= 1
-                            ? 'border-[#8AD0FF]/55'
-                            : 'border-[#C89F54]/40'
+                            ? 'border-[#8AD0FF]/45'
+                            : 'border-[#C89F54]/30'
                         }`}
                       />
 
@@ -660,19 +663,13 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       <svg
                         viewBox="0 0 100 100"
                         preserveAspectRatio="none"
-                        className="pointer-events-none absolute inset-0 w-full h-full opacity-90"
+                        className="pointer-events-none absolute inset-0 w-full h-full opacity-80"
                       >
                         <path
-                          d="M2.5,14 L2.5,2.5 L14,2.5 M97.5,14 L97.5,2.5 L86,2.5 M2.5,86 L2.5,97.5 L14,97.5 M97.5,86 L97.5,97.5 L86,97.5"
+                          d="M2.5,12 L2.5,2.5 L12,2.5 M97.5,12 L97.5,2.5 L88,2.5 M2.5,88 L2.5,97.5 L12,97.5 M97.5,88 L97.5,97.5 L88,97.5"
                           fill="none"
                           stroke={masterGrade >= 5 ? '#FFE08A' : masterGrade >= 3 ? '#F5D07B' : masterGrade >= 1 ? '#87CEFA' : '#C89F54'}
-                          strokeWidth="1.4"
-                        />
-                        <path
-                          d="M5,8 L8,5 M95,8 L92,5 M5,92 L8,95 M95,92 L92,95"
-                          fill="none"
-                          stroke={masterGrade >= 5 ? '#F06A59' : '#D4A853'}
-                          strokeWidth="0.9"
+                          strokeWidth="1.2"
                         />
                       </svg>
                     </>
@@ -681,7 +678,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                   {/* Top Overlaid Faction + Hero Name + Promotion Badge */}
                   <div className="absolute top-2 inset-x-2 z-10 flex items-center justify-between gap-1">
                     <div
-                      className={`inline-flex items-center rounded border border-[#B58E4E]/90 bg-gradient-to-r from-[#1A120C]/95 via-[#3B281A]/90 to-[#1A120C]/95 shadow-md ${
+                      className={`inline-flex items-center rounded-md border border-[#C89F54]/60 bg-[#140E09]/80 backdrop-blur-md shadow-md ${
                         compact ? 'gap-1 px-1.5 py-0.5' : 'gap-1.5 px-2.5 py-1'
                       }`}
                     >
@@ -697,13 +694,13 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       >
                         {factionMeta.label}
                       </span>
-                      <span className={`${compact ? 'text-[11px]' : 'text-xs @2xl:text-sm'} font-bold text-[#FFF1D6] tracking-wide truncate`}>
+                      <span className={`${compact ? 'text-[11px]' : 'text-xs @2xl:text-sm'} font-bold text-[#FFF2D8] tracking-wide truncate`}>
                         {tpl.name}
                       </span>
                     </div>
 
                     <span
-                      className="px-1.5 py-0.5 rounded border border-[#5B4532] bg-[#16100B]/90 text-[10px] font-mono-num font-bold shadow"
+                      className="px-2 py-0.5 rounded-md border border-white/15 bg-[#120D09]/80 backdrop-blur-md text-[10px] font-mono-num font-bold shadow"
                       style={{ color: TIER_COLORS[promoTier] }}
                     >
                       {getPromotionLabel(promoTier)}
@@ -716,8 +713,8 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                     onClick={() => handleCycleHero(-1)}
                     disabled={heroes.length <= 1}
                     className={`absolute left-1.5 top-1/2 -translate-y-1/2 z-10 ${
-                      compact ? 'w-5 h-7' : 'w-6 h-9'
-                    } flex items-center justify-center rounded border border-[#8D6E42]/80 bg-black/55 hover:bg-[#3A2A1C]/90 text-[#F2D492] disabled:opacity-30 cursor-pointer transition-colors backdrop-blur-sm`}
+                      compact ? 'w-5 h-7' : 'w-7 h-9'
+                    } flex items-center justify-center rounded-md border border-[#C89F54]/45 bg-black/45 hover:bg-[#3A2A1C]/90 hover:border-[#F2D492]/80 text-[#F2D492] disabled:opacity-30 cursor-pointer transition-all backdrop-blur-md`}
                     aria-label="이전 무장"
                   >
                     <ChevronLeft className={compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
@@ -728,8 +725,8 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                     onClick={() => handleCycleHero(1)}
                     disabled={heroes.length <= 1}
                     className={`absolute right-1.5 top-1/2 -translate-y-1/2 z-10 ${
-                      compact ? 'w-5 h-7' : 'w-6 h-9'
-                    } flex items-center justify-center rounded border border-[#8D6E42]/80 bg-black/55 hover:bg-[#3A2A1C]/90 text-[#F2D492] disabled:opacity-30 cursor-pointer transition-colors backdrop-blur-sm`}
+                      compact ? 'w-5 h-7' : 'w-7 h-9'
+                    } flex items-center justify-center rounded-md border border-[#C89F54]/45 bg-black/45 hover:bg-[#3A2A1C]/90 hover:border-[#F2D492]/80 text-[#F2D492] disabled:opacity-30 cursor-pointer transition-all backdrop-blur-md`}
                     aria-label="다음 무장"
                   >
                     <ChevronRight className={compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
@@ -737,7 +734,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
 
                   {/* Bottom Minimal Class & Element Caption */}
                   <div className={`absolute bottom-2 inset-x-2 z-10 flex flex-col items-center ${compact ? 'gap-0.5' : 'gap-1'}`}>
-                    <div className="w-full flex items-center justify-between px-1.5 text-[10px] text-[#E6D6B8]">
+                    <div className="w-full flex items-center justify-between px-2 py-1 rounded-md bg-black/45 backdrop-blur-sm border border-white/10 text-[10px] text-[#EDE0C8]">
                       <span className="font-semibold truncate">{cls.name}</span>
                       <span className="font-semibold shrink-0" style={{ color: elem.color }}>
                         {elem.name}({elem.hanja})
@@ -748,7 +745,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
               );
             })()}
 
-            {/* Flush Bottom Bar: '전기' + ('명장 UI' for 조운·여포·공손찬) + '병서 EXP' */}
+            {/* Flush Bottom Bar: '전기' + ('명장 UI' for 명장 8인) + '병서 EXP' */}
             <div className="relative z-10 w-full shrink-0 space-y-1">
               <div className="flex items-center justify-between gap-1">
                 <button
@@ -1314,7 +1311,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                     </span>
                                   )}
                                   <span className="font-mono-num text-[10.5px] font-bold" style={{ color: gradeColor }}>
-                                    {sk.gradeLabel ?? `${grade}등급`}
+                                    {sk.gradeLabel ?? getSkillGradeBadgeLabel(lv)}
                                   </span>
                                 </div>
                               </div>
@@ -1354,11 +1351,11 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                       : 'bg-[#221A13] text-[#6A5A49] cursor-not-allowed'
                                   }`}
                                 >
-                                  {getSkillGrade(lv + 1)} 승급 ({promoCost.gold}은{promoCost.books > 0 ? `·${promoCost.books}석` : ''})
+                                  {getSkillGradeBadgeLabel(lv + 1)} 승급 ({promoCost.gold}은{promoCost.books > 0 ? `·${promoCost.books}석` : ''})
                                 </button>
                               ) : (
                                 <span className="text-[10px] font-bold text-[#FF6B4A]">
-                                  {isAwk ? '각성기' : 'SS 극의'}
+                                  {isAwk ? '각성기' : '전설 Lv.5 극의'}
                                 </span>
                               )}
                             </div>
@@ -1546,6 +1543,10 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             {ownedTroopFlags.map((flagItem) => {
                               const flagTpl = ITEM_TEMPLATES[flagItem.templateId];
                               if (!flagTpl) return null;
+                              const allowedForHero = canHeroUseExclusiveItem(hero.id, flagTpl.id);
+                              const exclusiveName = flagTpl.exclusiveHeroId
+                                ? HERO_TEMPLATES[flagTpl.exclusiveHeroId]?.name ?? flagTpl.exclusiveHeroId
+                                : null;
                               const ownerId = equippedOwnerMap.get(flagItem.instanceId);
                               const isEquippedHere = ownerId === hero.id;
                               const ownerName = ownerId ? HERO_TEMPLATES[ownerId]?.name : null;
@@ -1553,6 +1554,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                 <button
                                   key={flagItem.instanceId}
                                   type="button"
+                                  disabled={!allowedForHero && !isEquippedHere}
                                   onClick={() =>
                                     onEquipItem(
                                       hero.id,
@@ -1560,12 +1562,18 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                       isEquippedHere ? undefined : flagItem.instanceId
                                     )
                                   }
-                                  className={`shrink-0 flex items-center gap-1.5 px-2 py-1 rounded-md border text-left transition-all cursor-pointer ${
-                                    isEquippedHere
-                                      ? 'bg-[#362717] border-[#F2CE74] ring-1 ring-[#F2CE74]/40'
-                                      : 'bg-[#221912] border-[#4A3829] hover:border-[#D4A853]'
+                                  className={`shrink-0 flex items-center gap-1.5 px-2 py-1 rounded-md border text-left transition-all ${
+                                    !allowedForHero && !isEquippedHere
+                                      ? 'bg-[#19130E] border-[#382B20] opacity-55 cursor-not-allowed'
+                                      : isEquippedHere
+                                      ? 'bg-[#362717] border-[#F2CE74] ring-1 ring-[#F2CE74]/40 cursor-pointer'
+                                      : 'bg-[#221912] border-[#4A3829] hover:border-[#D4A853] cursor-pointer'
                                   }`}
-                                  title={`${flagTpl.name} Lv.${flagItem.upgradeLevel + 1} (${isEquippedHere ? '해제' : '즉시 장착'})`}
+                                  title={
+                                    !allowedForHero
+                                      ? `${exclusiveName ?? '특정 장수'} 전용 병종`
+                                      : `${flagTpl.name} Lv.${flagItem.upgradeLevel + 1} (${isEquippedHere ? '해제' : '즉시 장착'})`
+                                  }
                                 >
                                   <ItemArt
                                     slot="TROOP"
@@ -1575,7 +1583,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                     size="xs"
                                     className="!w-7 !h-7"
                                   />
-                                  <div className="min-w-0 max-w-[105px]">
+                                  <div className="min-w-0 max-w-[115px]">
                                     <div
                                       className="text-[10.5px] font-bold truncate"
                                       style={{ color: RARITY_COLORS[flagTpl.rarity] }}
@@ -1583,7 +1591,12 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                       {flagTpl.name}
                                     </div>
                                     <div className="text-[9px] font-mono-num text-[#DFD1BC] truncate">
-                                      Lv.{flagItem.upgradeLevel + 1} · {isEquippedHere ? '착용중' : ownerName ?? '보유'}
+                                      Lv.{flagItem.upgradeLevel + 1} ·{' '}
+                                      {!allowedForHero && exclusiveName
+                                        ? `${exclusiveName} 전용`
+                                        : isEquippedHere
+                                        ? '착용중'
+                                        : ownerName ?? '보유'}
                                     </div>
                                   </div>
                                 </button>
@@ -1716,6 +1729,10 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             {filteredVault.map((vItem) => {
                               const it = ITEM_TEMPLATES[vItem.templateId];
                               const st = getItemStatsWithUpgrade(vItem.templateId, vItem.upgradeLevel);
+                              const allowedForHero = canHeroUseExclusiveItem(hero.id, it.id);
+                              const exclusiveName = it.exclusiveHeroId
+                                ? HERO_TEMPLATES[it.exclusiveHeroId]?.name ?? it.exclusiveHeroId
+                                : null;
                               const ownerId = equippedOwnerMap.get(vItem.instanceId);
                               const ownerName = ownerId ? HERO_TEMPLATES[ownerId]?.name : null;
                               const isSelf = ownerId === hero.id;
@@ -1723,11 +1740,13 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                 <button
                                   key={vItem.instanceId}
                                   type="button"
-                                  disabled={isSelf}
+                                  disabled={isSelf || !allowedForHero}
                                   onClick={() => onEquipItem(hero.id, slot, vItem.instanceId)}
                                   className={`text-left p-2 rounded border flex items-center gap-2 transition-colors ${
                                     isSelf
                                       ? 'bg-[#35271C] border-[#D4A853] cursor-default'
+                                      : !allowedForHero
+                                      ? 'bg-[#19130E] border-[#382B20] opacity-55 cursor-not-allowed'
                                       : 'bg-[#221912] border-[#4A3829] hover:border-[#D4A853]/80 cursor-pointer'
                                   }`}
                                 >
@@ -1742,7 +1761,11 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                         {vItem.upgradeLevel > 0 ? ` +${vItem.upgradeLevel}` : ''}
                                       </span>
                                       <span className="text-[9.5px] text-[#B7A68F] shrink-0">
-                                        {isSelf ? '장착' : ownerName ?? '보관'}
+                                        {!allowedForHero && exclusiveName
+                                          ? `${exclusiveName} 전용`
+                                          : isSelf
+                                          ? '장착'
+                                          : ownerName ?? '보유'}
                                       </span>
                                     </div>
                                     <div className="text-[9.5px] font-mono-num text-[#DFD1BC] truncate">
@@ -1763,7 +1786,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
               </div>
             )}
 
-            {/* TAB 3: 명장 UI (조운 · 여포 · 공손찬 전용) */}
+            {/* TAB 3: 명장 UI (명장 8인 전용) */}
             {resolvedActiveTab === 'MASTER' && masterEligible && (
               <div data-testid="master-ui-panel" className="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
                 <div className="shrink-0 flex flex-wrap items-center justify-between gap-1.5 pb-1.5 border-b border-[#5C4532]">
@@ -1808,7 +1831,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       </div>
                     )}
 
-                    {/* 1. 조운 · 여포 · 공손찬 전용 명장 5단계 승격 패널 */}
+                    {/* 1. 명장 8인 전용 명장 5단계 승격 패널 */}
                     <div
                       data-testid="universal-master-promotion"
                       className="p-2.5 rounded border border-[#E2B75B]/75 bg-gradient-to-r from-[#2D2115] via-[#3A2918] to-[#231910] space-y-2"
@@ -2369,7 +2392,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
               const isAwk = isZhaoyun && inspectedSkill.id === tpl.awakenedSkillId;
               const lv = isAwk ? 5 : hero.skillLevels[inspectedSkill.id] ?? 1;
               const grade = getSkillGrade(lv);
-              const gradeLabel = inspectedSkill.gradeLabel ?? `${grade}등급`;
+              const gradeLabel = inspectedSkill.gradeLabel ?? getSkillGradeBadgeLabel(lv);
               const gradeColor = inspectedSkill.gradeLabel ? '#BA85E8' : getSkillGradeColor(grade);
               const effSp = inspectedSkill.isPassive ? 0 : getSkillEffectiveSpCost(inspectedSkill, lv);
               const multPct = Math.round(inspectedSkill.powerRatio * getSkillPowerMultiplier(lv) * 100);
@@ -2474,11 +2497,11 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                               : 'bg-[#261D16] text-[#6E5C4A] cursor-not-allowed'
                           }`}
                         >
-                          {getSkillGrade(lv + 1)}등급 승급 ({promoCost.gold}은
+                          {getSkillGradeBadgeLabel(lv + 1)} 승급 ({promoCost.gold}은
                           {promoCost.books > 0 ? `·${promoCost.books}석` : ''})
                         </button>
                       ) : (
-                        <span className="text-xs font-bold text-[#FF6B4A]">SS 극의 달성</span>
+                        <span className="text-xs font-bold text-[#FF6B4A]">전설 Lv.5 극의 달성</span>
                       )}
                     </div>
                   </div>
