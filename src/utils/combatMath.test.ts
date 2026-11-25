@@ -50,6 +50,7 @@ import {
   computeWhiteHorseEnemyScale,
   getAdjacentBondedAllies,
   getBarrierRangedDefense,
+  getBattleCoopForecast,
   getCastleGlobalBuffs,
   getCoopSurroundingAllies,
   getDiamondDefenseProfile,
@@ -58,6 +59,7 @@ import {
   getFormationMatchup,
   getFormationRowBonus,
   getGeukdaecheonMaxReactionRange,
+  getUnitTerrainModifiers,
   getGeukdaecheonReactionSpec,
   getHeroAffectionCap,
   getHeroAttributeCaps,
@@ -1498,3 +1500,138 @@ test('getUnitThreatEnvelope & getAllEnemyThreatTiles accurately compute direct/m
   assert.equal(allThreat.attackThreat.has('5,4'), true);
   assert.equal(allThreat.attackThreat.has('2,4'), true);
 });
+
+test('getUnitTerrainModifiers computes exact unit-specific ATK/DEF/evade/range modifiers by troop class, trait, and element', () => {
+  const cavUnit: BattleUnit = {
+    ...makeBattleUnitFixture('zhaoyun', 'ARROW', 'ALLY', 1, 1),
+    troopClass: 'cavalry',
+    traits: ['iron_bulwark', 'phantom_step'],
+  };
+  const plainCav = getUnitTerrainModifiers(cavUnit, 'PLAIN');
+  assert.equal(plainCav.atkModPct, 10);
+  assert.equal(plainCav.defBonusPct, 0);
+
+  const forestCav = getUnitTerrainModifiers(cavUnit, 'FOREST');
+  assert.equal(forestCav.atkModPct, -12);
+  assert.equal(forestCav.defBonusPct, 12);
+  assert.equal(forestCav.dmgTakenReductionPct, 22);
+  assert.equal(forestCav.evadeBonusPct, 30); // +15 forest +15 phantom_step
+
+  const mountainCav = getUnitTerrainModifiers(cavUnit, 'MOUNTAIN');
+  assert.equal(mountainCav.atkModPct, -15);
+  assert.equal(mountainCav.defBonusPct, 18);
+
+  const archerUnit: BattleUnit = {
+    ...makeBattleUnitFixture('sunshangxiang', 'CRANE', 'ALLY', 1, 2),
+    troopClass: 'archer',
+    element: 'FIRE',
+  };
+  const mountainArcher = getUnitTerrainModifiers(archerUnit, 'MOUNTAIN', 'WIND');
+  assert.equal(mountainArcher.atkModPct, 12);
+  assert.equal(mountainArcher.defBonusPct, 18);
+  assert.equal(mountainArcher.rangeBonus, 1);
+
+  const scorchedFire = getUnitTerrainModifiers(archerUnit, 'SCORCHED');
+  assert.equal(scorchedFire.defBonusPct, -10);
+  assert.equal(scorchedFire.elemTerrainBonusPct, 15);
+  assert.equal(scorchedFire.turnHpBurnPct, 7);
+
+  const fortressMod = getUnitTerrainModifiers(archerUnit, 'FORTRESS');
+  assert.equal(fortressMod.defBonusPct, 25);
+  assert.equal(fortressMod.rangeBonus, 1);
+  assert.equal(fortressMod.turnHpRegenPct, 6);
+});
+
+test('getBattleCoopForecast accurately predicts adjacent bond ATK%, spear cover, archer support, 연주/도움 assists, 극대천, and counter', () => {
+  const tiles: TerrainType[][] = Array.from({ length: 5 }, () =>
+    Array.from({ length: 8 }, () => 'PLAIN' as TerrainType)
+  );
+  const bonds = createInitialBonds();
+  // Lv.2 bond between zhaoyun and guanyu
+  const zgKey = makePairKey('zhaoyun', 'guanyu');
+  bonds[zgKey] = {
+    pairKey: zgKey,
+    heroes: ['zhaoyun', 'guanyu'],
+    affinity: 120,
+    level: 2,
+    category: 'COMRADE',
+    title: '상산·운장 결의',
+    bonusLabel: '인접 공격 +8%',
+    isHistoricalRival: false,
+  };
+
+  const zhaoyun: BattleUnit = {
+    ...makeBattleUnitFixture('zhaoyun', 'ARROW', 'ALLY', 3, 2),
+    troopClass: 'cavalry',
+    stats: { ...makeBattleUnitFixture('zhaoyun', 'ARROW', 'ALLY', 3, 2).stats, attackRange: 1 },
+  };
+  const guanyu: BattleUnit = {
+    ...makeBattleUnitFixture('guanyu', 'ARROW', 'ALLY', 2, 2),
+    troopClass: 'spearman', // adjacent spearman + Lv.2 bond
+    equippedRelicTemplateId: 'rel_geukdaecheon',
+    equippedTemplateIds: ['rel_geukdaecheon'],
+  };
+  const archerAlly: BattleUnit = {
+    ...makeBattleUnitFixture('gongsunzan', 'CRANE', 'ALLY', 4, 3),
+    troopClass: 'archer',
+    stats: { ...makeBattleUnitFixture('gongsunzan', 'CRANE', 'ALLY', 4, 3).stats, attackRange: 2 },
+  };
+  const ssx: BattleUnit = {
+    ...makeBattleUnitFixture('sunshangxiang', 'CRANE', 'ALLY', 4, 4),
+    troopClass: 'archer',
+    equippedWeaponTemplateId: 'wpn_yeonju',
+    equippedTemplateIds: ['wpn_yeonju'],
+    stats: { ...makeBattleUnitFixture('sunshangxiang', 'CRANE', 'ALLY', 4, 4).stats, attackRange: 2 },
+  };
+  const helperZhouyu: BattleUnit = {
+    ...makeBattleUnitFixture('zhouyu', 'CRANE', 'ALLY', 4, 0),
+    equippedSkillIds: ['tac_assist'],
+    stats: { ...makeBattleUnitFixture('zhouyu', 'CRANE', 'ALLY', 4, 0).stats, attackRange: 2 },
+  };
+  const enemy: BattleUnit = {
+    ...makeBattleUnitFixture('lubu', 'SQUARE', 'ENEMY', 4, 2),
+    troopClass: 'guardian',
+    stats: { ...makeBattleUnitFixture('lubu', 'SQUARE', 'ENEMY', 4, 2).stats, attackRange: 1 },
+  };
+
+  const allUnits = [zhaoyun, guanyu, archerAlly, ssx, helperZhouyu, enemy];
+  const coop = getBattleCoopForecast({
+    unit: zhaoyun,
+    defender: enemy,
+    allUnits,
+    tiles,
+    bonds,
+    weather: 'CLEAR',
+    yeonjuUsesRemaining: 2,
+    usedAssistUids: new Set(),
+  });
+
+  assert.equal(coop.totalAdjacentBondAtkPct, 8);
+  assert.equal(coop.adjacentBondAllies[0]?.name, '관우');
+  assert.equal(coop.coveringSpearman?.name, '관우');
+  assert.equal(coop.supportingArchers.some((a) => a.name === '공손찬' && a.willFire), true);
+  assert.equal(coop.assistAllies.some((a) => a.name === '손상향' && a.inRangeOfTarget), true);
+  assert.equal(coop.assistAllies.some((a) => a.name === '주유' && a.inRangeOfTarget), true);
+  assert.equal(
+    coop.geukdaecheonReactors[0]?.inRangeOfTarget,
+    false,
+    'Guan Yu at (2,2) is dist 2 from enemy (4,2) with melee range 1'
+  );
+  assert.ok(coop.estimatedCoopBonusDmg > 0);
+  assert.equal(coop.enemyCounter?.willCounter, true);
+  assert.equal(coop.enemyCounter?.spearCoveredBy, '관우');
+
+  // If zhouyu already used assist & yeonju uses exhausted, neither shows up
+  const exhaustedCoop = getBattleCoopForecast({
+    unit: zhaoyun,
+    defender: enemy,
+    allUnits,
+    tiles,
+    bonds,
+    weather: 'CLEAR',
+    yeonjuUsesRemaining: 0,
+    usedAssistUids: new Set([helperZhouyu.uid]),
+  });
+  assert.equal(exhaustedCoop.assistAllies.length, 0);
+});
+

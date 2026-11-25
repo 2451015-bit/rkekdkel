@@ -1,6 +1,7 @@
 import {
   CASTLE_BUILDINGS,
   COLLECTIONS,
+  COMBO_SKILLS,
   ELEMENT_INFO,
   ENEMY_TEMPLATES,
   FORMATIONS,
@@ -24,6 +25,7 @@ import {
   BuildingId,
   CitadelEdictId,
   CollectionDef,
+  ComboSkillDef,
   CoreStats,
   DerivedStats,
   ElementType,
@@ -3923,6 +3925,585 @@ export function getAllEnemyThreatTiles(params: {
   return { attackThreat, skillThreat };
 }
 
+export interface UnitTerrainModifiers {
+  terrain: TerrainType;
+  terrainName: string;
+  atkModPct: number;
+  defBonusPct: number;
+  dmgTakenReductionPct: number;
+  evadeBonusPct: number;
+  rangeBonus: number;
+  moveCost: number;
+  turnHpRegenPct: number;
+  turnHpBurnPct: number;
+  elemTerrainBonusPct: number;
+  notes: string[];
+  shortBadge: string;
+  tooltipText: string;
+}
 
+export function getUnitTerrainModifiers(
+  unit: Pick<BattleUnit, 'troopClass' | 'element' | 'traits' | 'specialTroopId'>,
+  terrain: TerrainType,
+  weather: WeatherType = 'CLEAR'
+): UnitTerrainModifiers {
+  const tInfo = TERRAIN_INFO[terrain];
+  const fam = TROOP_CLASSES[unit.troopClass]?.family ?? 'SPEAR';
+  let atkModPct = 0;
+  let defBonusPct = tInfo.defBonus;
+  let dmgTakenReductionPct = 0;
+  let evadeBonusPct = tInfo.evadeBonus;
+  let rangeBonus = 0;
+  const moveCost = unit.troopClass === 'seondeung_sa' ? 1 : tInfo.moveCost;
+  const turnHpRegenPct = terrain === 'FORTRESS' ? 6 : 0;
+  const turnHpBurnPct = terrain === 'SCORCHED' ? 7 : 0;
+  let elemTerrainBonusPct = 0;
+  const notes: string[] = [];
 
+  if (fam === 'CAVALRY') {
+    if (terrain === 'PLAIN') {
+      atkModPct += 10;
+      notes.push('기병 평지 돌격: 공격 +10%');
+    } else if (terrain === 'FOREST') {
+      atkModPct -= 12;
+      notes.push('기병 숲 감속: 공격 -12%');
+    } else if (terrain === 'MOUNTAIN') {
+      atkModPct -= 15;
+      notes.push('기병 산악 난관: 공격 -15% · 돌격 보너스 -20%');
+    }
+  } else if (fam === 'ARCHER') {
+    if (terrain === 'MOUNTAIN') {
+      atkModPct += 12;
+      notes.push('궁병 고지 제압: 공격 +12%');
+    }
+    if (terrain === 'FOREST' || terrain === 'MOUNTAIN' || terrain === 'FORTRESS') {
+      rangeBonus = 1;
+      notes.push(`${tInfo.name} 사격 고지: 사거리 +1`);
+    }
+  } else if (fam === 'SPEAR') {
+    if (terrain === 'MOUNTAIN') {
+      atkModPct += 12;
+      notes.push('창병 협로 방진: 공격 +12%');
+    }
+  }
 
+  if (unit.specialTroopId === 'sp_white_horse' && terrain === 'PLAIN') {
+    atkModPct += 15;
+    notes.push('백마의종 평원 기동: 공격 +15%');
+  } else if (unit.specialTroopId === 'sp_xiliang_iron' && terrain === 'PLAIN') {
+    atkModPct += 16;
+    notes.push('서량철기 평지 돌격: 공격 +16%');
+  }
+
+  if (unit.troopClass === 'seondeung_sa' && tInfo.moveCost > 1) {
+    notes.push('선등 결사대: 험지 이동 소모 1 고정');
+  }
+
+  if (unit.traits.includes('iron_bulwark') && (terrain === 'FOREST' || terrain === 'FORTRESS')) {
+    dmgTakenReductionPct += 22;
+    notes.push(`철벽 특성(${tInfo.name}): 받는 피해 -22%`);
+  }
+  if (unit.traits.includes('phantom_step') && terrain === 'FOREST') {
+    evadeBonusPct += 15;
+    notes.push('허보 특성(숲): 회피 +15% 추가');
+  }
+
+  if (unit.element === 'FIRE' && terrain === 'SCORCHED') {
+    elemTerrainBonusPct = 15;
+    notes.push('화(火) 속성 화염지대 공명: 화계 위력 +15%');
+  } else if (unit.element === 'WATER' && terrain === 'RIVER') {
+    elemTerrainBonusPct = 15;
+    notes.push('수(水) 속성 여울 공명: 수계 위력 +15%');
+  } else if (terrain === 'FOREST' && unit.element === 'WOOD') {
+    notes.push('숲 지형 엄폐 · 단 화계 피격 시 화상 취약(+25%)');
+  }
+
+  if (weather === 'WIND' && fam === 'ARCHER') {
+    notes.push('강풍 기상: 궁병 공격 +10%');
+  } else if (weather === 'FOG' && fam === 'ARCHER' && !unit.traits.includes('sharp_eye')) {
+    notes.push('안개 기상: 원거리 공격 -10%');
+  }
+
+  if (defBonusPct !== 0) {
+    notes.unshift(`${tInfo.name} 기본 방어 ${defBonusPct > 0 ? `+${defBonusPct}` : defBonusPct}%${tInfo.evadeBonus > 0 ? ` · 회피 +${tInfo.evadeBonus}%` : ''}`);
+  } else if (tInfo.evadeBonus > 0) {
+    notes.unshift(`${tInfo.name} 회피 +${tInfo.evadeBonus}%`);
+  }
+  if (turnHpRegenPct > 0) notes.push(`성관 거점 보급: 턴 종료 시 병력 +${turnHpRegenPct}% 회복`);
+  if (turnHpBurnPct > 0) notes.push(`화염 지형 피해: 턴 종료 시 병력 -${turnHpBurnPct}%`);
+
+  const parts: string[] = [];
+  if (atkModPct !== 0) parts.push(`공${atkModPct > 0 ? `+${atkModPct}` : atkModPct}%`);
+  if (defBonusPct !== 0) parts.push(`방${defBonusPct > 0 ? `+${defBonusPct}` : defBonusPct}%`);
+  if (dmgTakenReductionPct > 0) parts.push(`피격-${dmgTakenReductionPct}%`);
+  if (evadeBonusPct > 0) parts.push(`회+${evadeBonusPct}%`);
+  if (rangeBonus > 0) parts.push(`사+${rangeBonus}`);
+  if (elemTerrainBonusPct > 0) parts.push(`${ELEMENT_INFO[unit.element].hanja}+${elemTerrainBonusPct}%`);
+  if (turnHpRegenPct > 0) parts.push(`회복+${turnHpRegenPct}%`);
+  if (turnHpBurnPct > 0) parts.push(`화상-${turnHpBurnPct}%`);
+
+  const shortBadge = parts.length > 0 ? parts.slice(0, 2).join(' · ') : `${tInfo.name} 일반`;
+  const tooltipText = `${tInfo.name} 지형 효과 — ${notes.length > 0 ? notes.join(' / ') : tInfo.desc}`;
+
+  return {
+    terrain,
+    terrainName: tInfo.name,
+    atkModPct,
+    defBonusPct,
+    dmgTakenReductionPct,
+    evadeBonusPct,
+    rangeBonus,
+    moveCost,
+    turnHpRegenPct,
+    turnHpBurnPct,
+    elemTerrainBonusPct,
+    notes,
+    shortBadge,
+    tooltipText,
+  };
+}
+
+export interface AdjacentBondAllyInfo {
+  uid: string;
+  heroId: string;
+  name: string;
+  bondLevel: number;
+  atkBonusPct: number;
+  loyalGuardianApplied: boolean;
+}
+
+export interface SupportArcherPreview {
+  uid: string;
+  name: string;
+  willFire: boolean;
+  estDmg: number;
+  troopName: string;
+}
+
+export interface AssistAllyPreview {
+  uid: string;
+  name: string;
+  kind: 'YEONJU' | 'ASSIST';
+  label: string;
+  remainingUses?: number;
+  inRangeOfTarget: boolean;
+  estDmg: number;
+  guaranteedCrit: boolean;
+}
+
+export interface GeukdaecheonReactorPreview {
+  uid: string;
+  name: string;
+  triggerChancePct: number;
+  strikeCount: number;
+  inRangeOfTarget: boolean;
+  estDmg: number;
+}
+
+export interface AvailableComboPreview {
+  combo: ComboSkillDef;
+  partnerUid: string;
+  partnerName: string;
+}
+
+export interface BattleCoopForecast {
+  unitUid: string;
+  adjacentBondAllies: AdjacentBondAllyInfo[];
+  totalAdjacentBondAtkPct: number;
+  coveringSpearman: { uid: string; name: string; absorbPct: number } | null;
+  geukdaecheonDirect: ReturnType<typeof computeGeukdaecheonDirectStrikes>;
+  supportingArchers: SupportArcherPreview[];
+  assistAllies: AssistAllyPreview[];
+  geukdaecheonReactors: GeukdaecheonReactorPreview[];
+  availableCombos: AvailableComboPreview[];
+  estimatedCoopBonusDmg: number;
+  enemyCounter: {
+    willCounter: boolean;
+    reason: string;
+    estDmg: number;
+    spearCoveredBy?: string;
+  } | null;
+}
+
+export function getBattleCoopForecast(params: {
+  unit: BattleUnit;
+  defender?: BattleUnit | null;
+  allUnits: BattleUnit[];
+  tiles: TerrainType[][];
+  bonds: Record<string, BondState>;
+  weather: WeatherType;
+  formationId?: FormationId;
+  enemyFormationId?: FormationId;
+  formationLevel?: number;
+  formationLevels?: Record<FormationId, number>;
+  yeonjuUsesRemaining?: number;
+  usedAssistUids?: Set<string> | string[];
+}): BattleCoopForecast {
+  const {
+    unit,
+    defender = null,
+    allUnits,
+    tiles,
+    bonds,
+    weather,
+    formationId,
+    enemyFormationId,
+    formationLevel,
+    formationLevels,
+    yeonjuUsesRemaining = 3,
+    usedAssistUids,
+  } = params;
+
+  const usedSet =
+    usedAssistUids instanceof Set ? usedAssistUids : new Set<string>(usedAssistUids ?? []);
+
+  // 1. Adjacent bond passives (exactly matches previewAttackDamage lines 3102-3112)
+  const adjacentBondAllies: AdjacentBondAllyInfo[] = [];
+  let totalAdjacentBondAtkPct = 0;
+  for (const u of allUnits) {
+    if (u.team === unit.team && u.uid !== unit.uid && u.hp > 0 && manhattanDist(u.x, u.y, unit.x, unit.y) <= 1) {
+      const bond = bonds[makePairKey(unit.heroId, u.heroId)];
+      if (!bond) continue;
+      let pct = 0;
+      let loyalApplied = false;
+      if (bond.level >= 2) pct += 8;
+      if (unit.traits.includes('loyal_guardian') && bond.level >= 1) {
+        pct += 14;
+        loyalApplied = true;
+      }
+      if (pct > 0) {
+        totalAdjacentBondAtkPct += pct;
+        adjacentBondAllies.push({
+          uid: u.uid,
+          heroId: u.heroId,
+          name: u.name,
+          bondLevel: bond.level,
+          atkBonusPct: pct,
+          loyalGuardianApplied: loyalApplied,
+        });
+      }
+    }
+  }
+
+  // 2. Spearman melee cover (getCoveringSpearman)
+  const spear = getCoveringSpearman(unit, allUnits);
+  const coveringSpearman = spear
+    ? {
+        uid: spear.uid,
+        name: spear.name,
+        absorbPct:
+          spear.troopClass === 'baekui_changbyeong'
+            ? 35
+            : spear.troopClass === 'hamjin'
+            ? 30
+            : 25,
+      }
+    : null;
+
+  // 3. Direct 극대천 multi-strike info
+  const geukdaecheonDirect = computeGeukdaecheonDirectStrikes(unit);
+
+  // 4. Supporting Archers (matches executeBasicAttack line 2012 -> first archer fires)
+  let supportingArchers: SupportArcherPreview[] = [];
+  if (defender && defender.hp > 0) {
+    const rawArchers = getSupportingArchers(unit, defender, allUnits, tiles);
+    supportingArchers = rawArchers.map((arch, idx) => {
+      const ratio =
+        arch.troopClass === 'shin_guno' ? 0.38 : arch.troopClass === 'white_horse' ? 0.35 : 0.3;
+      const estDmg = Math.max(10, Math.round(arch.stats.atk * ratio));
+      return {
+        uid: arch.uid,
+        name: arch.name,
+        willFire: idx === 0,
+        estDmg,
+        troopName: TROOP_CLASSES[arch.troopClass]?.name ?? '궁병',
+      };
+    });
+  } else {
+    supportingArchers = allUnits
+      .filter(
+        (u) =>
+          u.team === unit.team &&
+          u.uid !== unit.uid &&
+          u.hp > 0 &&
+          !u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION') &&
+          TROOP_CLASSES[u.troopClass]?.family === 'ARCHER'
+      )
+      .map((arch) => {
+        const ratio =
+          arch.troopClass === 'shin_guno' ? 0.38 : arch.troopClass === 'white_horse' ? 0.35 : 0.3;
+        return {
+          uid: arch.uid,
+          name: arch.name,
+          willFire: false,
+          estDmg: Math.max(10, Math.round(arch.stats.atk * ratio)),
+          troopName: TROOP_CLASSES[arch.troopClass]?.name ?? '궁병',
+        };
+      });
+  }
+
+  // 5. Ally Assists: Sun Shangxiang (wpn_yeonju, up to 3/turn) & tac_assist (1/turn/ally)
+  const assistAllies: AssistAllyPreview[] = [];
+  if (unit.team === 'ALLY') {
+    const ssx = allUnits.find(
+      (u) =>
+        u.team === 'ALLY' &&
+        u.hp > 0 &&
+        u.uid !== unit.uid &&
+        u.heroId === 'sunshangxiang' &&
+        u.equippedWeaponTemplateId === 'wpn_yeonju' &&
+        !u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')
+    );
+    if (ssx && yeonjuUsesRemaining > 0) {
+      const ssxRange = Math.min(3, Math.max(2, getEffectiveAttackRange(ssx, tiles[ssx.y]?.[ssx.x] ?? 'PLAIN')));
+      const inRange = defender ? manhattanDist(ssx.x, ssx.y, defender.x, defender.y) <= ssxRange : false;
+      let estDmg = 0;
+      if (defender && inRange) {
+        const ssxForm = ssx.formationId ?? formationId;
+        const preview = previewAttackDamage({
+          attacker: ssx,
+          defender,
+          allUnits,
+          bonds,
+          weather,
+          targetTerrain: tiles[defender.y]?.[defender.x] ?? 'PLAIN',
+          attackerTerrain: tiles[ssx.y]?.[ssx.x] ?? 'PLAIN',
+          formationId: ssxForm,
+          attackerFormationId: ssxForm,
+          defenderFormationId: enemyFormationId,
+          formationLevel: ssxForm ? formationLevels?.[ssxForm] ?? formationLevel : formationLevel,
+          formationLevels,
+        });
+        const diamond = getDiamondDefenseProfile(defender);
+        const mult = diamond.active && diamond.critBlockRate >= 50 ? 1.0 : 1.55;
+        estDmg = Math.max(18, Math.round(preview.estimatedDamage * 0.85 * mult));
+      }
+      assistAllies.push({
+        uid: ssx.uid,
+        name: ssx.name,
+        kind: 'YEONJU',
+        label: `연주 치명지원 (${yeonjuUsesRemaining}/3)`,
+        remainingUses: yeonjuUsesRemaining,
+        inRangeOfTarget: inRange,
+        estDmg,
+        guaranteedCrit: true,
+      });
+    }
+
+    const helpers = allUnits.filter(
+      (u) =>
+        u.team === 'ALLY' &&
+        u.hp > 0 &&
+        u.uid !== unit.uid &&
+        !usedSet.has(u.uid) &&
+        !u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION') &&
+        (u.equippedSkillIds.includes('tac_assist') || u.signatureSkillId === 'tac_assist')
+    );
+    for (const helper of helpers) {
+      const helperRange = Math.min(
+        3,
+        Math.max(2, getEffectiveAttackRange(helper, tiles[helper.y]?.[helper.x] ?? 'PLAIN'))
+      );
+      const inRange = defender ? manhattanDist(helper.x, helper.y, defender.x, defender.y) <= helperRange : false;
+      let estDmg = 0;
+      if (defender && inRange) {
+        const hForm = helper.formationId ?? formationId;
+        const preview = previewAttackDamage({
+          attacker: helper,
+          defender,
+          allUnits,
+          bonds,
+          weather,
+          targetTerrain: tiles[defender.y]?.[defender.x] ?? 'PLAIN',
+          attackerTerrain: tiles[helper.y]?.[helper.x] ?? 'PLAIN',
+          formationId: hForm,
+          attackerFormationId: hForm,
+          defenderFormationId: enemyFormationId,
+          formationLevel: hForm ? formationLevels?.[hForm] ?? formationLevel : formationLevel,
+          formationLevels,
+        });
+        estDmg = Math.max(12, Math.round(preview.estimatedDamage * 0.72));
+      }
+      assistAllies.push({
+        uid: helper.uid,
+        name: helper.name,
+        kind: 'ASSIST',
+        label: '도움 연계(1회)',
+        remainingUses: 1,
+        inRangeOfTarget: inRange,
+        estDmg,
+        guaranteedCrit: false,
+      });
+    }
+  }
+
+  // 6. 극대천 reactions from allied wearers
+  const geukdaecheonReactors: GeukdaecheonReactorPreview[] = [];
+  if (unit.team === 'ALLY') {
+    const wearers = allUnits.filter(
+      (u) =>
+        u.team === 'ALLY' &&
+        u.hp > 0 &&
+        u.uid !== unit.uid &&
+        !u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION') &&
+        unitHasItem(u, 'rel_geukdaecheon')
+    );
+    for (const wearer of wearers) {
+      if (defender) {
+        const isRangedAtk = isRangedIncomingAttack(unit, defender);
+        const spec = getGeukdaecheonReactionSpec({
+          wearer,
+          actor: unit,
+          target: defender,
+          allUnits,
+          isRangedAllyAttack: isRangedAtk,
+        });
+        let estDmg = 0;
+        if (spec.canTrigger) {
+          const wForm = wearer.formationId ?? formationId;
+          const preview = previewAttackDamage({
+            attacker: wearer,
+            defender,
+            allUnits,
+            bonds,
+            weather,
+            targetTerrain: tiles[defender.y]?.[defender.x] ?? 'PLAIN',
+            attackerTerrain: tiles[wearer.y]?.[wearer.x] ?? 'PLAIN',
+            formationId: wForm,
+            attackerFormationId: wForm,
+            defenderFormationId: enemyFormationId,
+            formationLevel: wForm ? formationLevels?.[wForm] ?? formationLevel : formationLevel,
+            formationLevels,
+          });
+          estDmg = Math.max(14, Math.round(preview.estimatedDamage * 0.68)) * spec.strikeCount;
+        }
+        geukdaecheonReactors.push({
+          uid: wearer.uid,
+          name: wearer.name,
+          triggerChancePct: Math.round(spec.triggerChance * 100),
+          strikeCount: spec.strikeCount,
+          inRangeOfTarget: spec.canTrigger,
+          estDmg,
+        });
+      } else {
+        const isSpecialRanged =
+          wearer.heroId === 'zhaoyun' ||
+          (unitHasSkill(wearer, 'tac_insight') && (wearer.classVariantLevel ?? 1) >= MAX_VARIANT_LEVEL);
+        const actorIsRanged =
+          TROOP_CLASSES[unit.troopClass]?.family === 'ARCHER' ||
+          TROOP_CLASSES[unit.troopClass]?.attackRange >= 2;
+        geukdaecheonReactors.push({
+          uid: wearer.uid,
+          name: wearer.name,
+          triggerChancePct: actorIsRanged ? (isSpecialRanged ? 60 : 0) : 100,
+          strikeCount: 1 + (unitHasSkill(wearer, 'tac_insight') ? 1 : 0),
+          inRangeOfTarget: false,
+          estDmg: 0,
+        });
+      }
+    }
+  }
+
+  // 7. Available Combo Skills
+  const availableCombos: AvailableComboPreview[] = [];
+  if (unit.team === 'ALLY' && !unit.hasActed) {
+    for (const combo of COMBO_SKILLS) {
+      if (!combo.heroPair.includes(unit.heroId)) continue;
+      if (unit.sp < combo.spCost) continue;
+      const partnerHeroId = combo.heroPair.find((id: string) => id !== unit.heroId);
+      const partner = allUnits.find(
+        (u) =>
+          u.team === 'ALLY' &&
+          u.hp > 0 &&
+          u.heroId === partnerHeroId &&
+          !u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION') &&
+          manhattanDist(u.x, u.y, unit.x, unit.y) <= 2
+      );
+      if (!partner) continue;
+      const bond = bonds[makePairKey(unit.heroId, partner.heroId)];
+      if (bond && bond.level >= combo.requiredBondLevel) {
+        availableCombos.push({
+          combo,
+          partnerUid: partner.uid,
+          partnerName: partner.name,
+        });
+      }
+    }
+  }
+
+  // 8. Total guaranteed/expected coop bonus damage & enemy counter prediction
+  let estimatedCoopBonusDmg = 0;
+  const leadArcher = supportingArchers.find((a) => a.willFire);
+  if (leadArcher) estimatedCoopBonusDmg += leadArcher.estDmg;
+  for (const a of assistAllies) {
+    if (a.inRangeOfTarget) estimatedCoopBonusDmg += a.estDmg;
+  }
+  for (const r of geukdaecheonReactors) {
+    if (r.inRangeOfTarget && r.triggerChancePct === 100) estimatedCoopBonusDmg += r.estDmg;
+  }
+
+  let enemyCounter: BattleCoopForecast['enemyCounter'] = null;
+  if (defender && unit.team === 'ALLY') {
+    const defEffRange = getEffectiveAttackRange(defender, tiles[defender.y]?.[defender.x] ?? 'PLAIN');
+    const inDefRange = manhattanDist(unit.x, unit.y, defender.x, defender.y) <= defEffRange;
+    if (unit.traits.includes('phantom_step')) {
+      enemyCounter = { willCounter: false, reason: '허보 특성(반격 불가)', estDmg: 0 };
+    } else if (defender.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) {
+      enemyCounter = { willCounter: false, reason: '적 기절/혼란 상태', estDmg: 0 };
+    } else if (!inDefRange) {
+      enemyCounter = { willCounter: false, reason: `적 사거리 밖(사거리 ${defEffRange})`, estDmg: 0 };
+    } else {
+      const attForm = unit.formationId ?? formationId;
+      const counterPreview = previewAttackDamage({
+        attacker: defender,
+        defender: unit,
+        allUnits,
+        bonds,
+        weather,
+        targetTerrain: tiles[unit.y]?.[unit.x] ?? 'PLAIN',
+        attackerTerrain: tiles[defender.y]?.[defender.x] ?? 'PLAIN',
+        formationId: enemyFormationId,
+        attackerFormationId: enemyFormationId,
+        defenderFormationId: attForm,
+        formationLevel: enemyFormationId ? formationLevels?.[enemyFormationId] ?? formationLevel : formationLevel,
+        formationLevels,
+      });
+      const defIsSpearVsCav =
+        TROOP_CLASSES[defender.troopClass]?.family === 'SPEAR' &&
+        TROOP_CLASSES[unit.troopClass]?.family === 'CAVALRY';
+      const counterMult = defIsSpearVsCav
+        ? defender.troopClass === 'hamjin' || defender.troopClass === 'baekui_changbyeong'
+          ? 1.15
+          : 1.0
+        : defender.traits.includes('unstoppable_might')
+        ? 0.65
+        : 0.5;
+      const rawCounter = Math.max(8, Math.round(counterPreview.estimatedDamage * counterMult));
+      const isMeleeCounter = defEffRange === 1;
+      const netCounter =
+        isMeleeCounter && coveringSpearman
+          ? Math.max(4, rawCounter - Math.max(4, Math.round(rawCounter * (coveringSpearman.absorbPct / 100))))
+          : rawCounter;
+      enemyCounter = {
+        willCounter: true,
+        reason: defIsSpearVsCav ? '창병 기병 저지 반격' : '적 반격 가능',
+        estDmg: netCounter,
+        spearCoveredBy: isMeleeCounter && coveringSpearman ? coveringSpearman.name : undefined,
+      };
+    }
+  }
+
+  return {
+    unitUid: unit.uid,
+    adjacentBondAllies,
+    totalAdjacentBondAtkPct,
+    coveringSpearman,
+    geukdaecheonDirect,
+    supportingArchers,
+    assistAllies,
+    geukdaecheonReactors,
+    availableCombos,
+    estimatedCoopBonusDmg,
+    enemyCounter,
+  };
+}
