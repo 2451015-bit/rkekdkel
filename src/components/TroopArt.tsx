@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Rarity, TroopClassId, TroopFamily } from '../types/game';
 
 interface TroopCardArtProps {
@@ -13,81 +13,61 @@ interface TroopCardArtProps {
 
 const HANJA_BY_CLASS: Record<TroopClassId, [string, string]> = {
   spearman: ['槍', '兵'],
-  hamjin: ['陷', '陣'],
-  baekui_changbyeong: ['白', '毦'],
-  seondeung_sa: ['先', '登'],
-  cavalry: ['鐵', '騎'],
-  tiger_cavalry: ['虎', '豹'],
-  cheongnyong_gisa: ['青', '龍'],
+  halberdier: ['戟', '兵'],
+  light_cavalry: ['輕', '騎'],
+  heavy_cavalry: ['重', '騎'],
   archer: ['弓', '兵'],
-  white_horse: ['白', '馬'],
-  hyohui_archers: ['驍', '姬'],
-  shin_guno: ['神', '弩'],
+  crossbowman: ['弩', '兵'],
+  shield_infantry: ['盾', '兵'],
+  blade_infantry: ['刀', '兵'],
   strategist: ['策', '士'],
-  crouching_sage: ['臥', '龍'],
-  cheonsa_bokryong: ['天', '師'],
-  guardian: ['武', '將'],
-  peerless_blade: ['無', '雙'],
-  geuksalgeuk: ['戟', '殺'],
+  siege: ['攻', '城'],
+};
+
+const TROOP_ART_BY_CLASS: Record<TroopClassId, string> = {
+  spearman: '/src/assets/images/troop_spearman_rtk_1795745198394.jpg',
+  halberdier: '/src/assets/images/troop_halberdier_rtk_1795745199592.jpg',
+  light_cavalry: '/src/assets/images/troop_light_cavalry_rtk_1795745199462.jpg',
+  heavy_cavalry: '/src/assets/images/troop_heavy_cavalry_rtk_1795745200053.jpg',
+  archer: '/src/assets/images/troop_archer_rtk_1795745200414.jpg',
+  crossbowman: '/src/assets/images/troop_crossbowman_rtk_1795745200546.jpg',
+  shield_infantry: '/src/assets/images/troop_shield_infantry_rtk_1795745202160.jpg',
+  blade_infantry: '/src/assets/images/troop_blade_infantry_rtk_1795745202390.jpg',
+  strategist: '/src/assets/images/troop_strategist_rtk_1795745202785.jpg',
+  siege: '/src/assets/images/troop_siege_rtk_1795745202019.jpg',
 };
 
 function getTheme(classId: TroopClassId, family: TroopFamily) {
-  if (classId === 'white_horse' || classId === 'baekui_changbyeong') {
+  if (classId === 'heavy_cavalry') {
     return {
-      skyA: '#2A384C',
-      skyB: '#536A88',
-      horizon: '#C6D4E5',
-      armorA: '#E8EEF5',
-      armorB: '#7E93AF',
-      cape: '#3B6496',
-      accent: '#9BD2FF',
-      pennant: '#D7C46A',
-      pennantText: '#2A1D0D',
+      skyA: '#2D1D14',
+      skyB: '#6C4727',
+      horizon: '#F2C97D',
+      armorA: '#ECE5D6',
+      armorB: '#7C623D',
+      cape: '#9E261C',
+      accent: '#FFD166',
+      pennant: '#D7B452',
+      pennantText: '#241809',
     };
   }
-  if (classId === 'hyohui_archers') {
+  if (classId === 'halberdier' || classId === 'blade_infantry') {
     return {
-      skyA: '#35172D',
-      skyB: '#6C2A4E',
-      horizon: '#E39AA8',
-      armorA: '#F5D6DE',
-      armorB: '#A64667',
-      cape: '#B42654',
-      accent: '#FF9EC2',
-      pennant: '#D7A84F',
-      pennantText: '#261409',
-    };
-  }
-  if (classId === 'cheongnyong_gisa') {
-    return {
-      skyA: '#102C2E',
-      skyB: '#1E5A58',
-      horizon: '#8AD9C9',
-      armorA: '#BCEAE1',
-      armorB: '#287D72',
-      cape: '#19544F',
-      accent: '#63F5D2',
-      pennant: '#D4B24C',
-      pennantText: '#1F1609',
-    };
-  }
-  if (classId === 'geuksalgeuk' || classId === 'peerless_blade' || classId === 'hamjin') {
-    return {
-      skyA: '#2E1110',
-      skyB: '#6A2319',
-      horizon: '#E5945E',
-      armorA: '#4A4542',
-      armorB: '#1B1817',
-      cape: '#9E241C',
-      accent: '#FFB75E',
+      skyA: '#2C1311',
+      skyB: '#66241B',
+      horizon: '#E69B66',
+      armorA: '#DFD8CC',
+      armorB: '#5E4D42',
+      cape: '#94251C',
+      accent: '#FFB35C',
       pennant: '#D4A848',
       pennantText: '#26180A',
     };
   }
   if (family === 'CAVALRY') {
     return {
-      skyA: '#281F1A',
-      skyB: '#5C4430',
+      skyA: '#231D1A',
+      skyB: '#533E2E',
       horizon: '#DFBE8C',
       armorA: '#D9DDE3',
       armorB: '#69727E',
@@ -159,9 +139,11 @@ export const TroopCardArt: React.FC<TroopCardArtProps> = ({
   className = '',
 }) => {
   const uid = React.useId().replace(/:/g, '');
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const theme = getTheme(classId, family);
-  const [hanjaTop, hanjaBottom] = HANJA_BY_CLASS[classId] ?? ['武', '將'];
-  const isHorseWhite = classId === 'white_horse' || classId === 'cavalry';
+  const [hanjaTop, hanjaBottom] = HANJA_BY_CLASS[classId] ?? ['槍', '兵'];
+  const artSrc = TROOP_ART_BY_CLASS[classId];
+  const hasRealArt = Boolean(artSrc && failedSrc !== artSrc);
 
   return (
     <div
@@ -173,188 +155,45 @@ export const TroopCardArt: React.FC<TroopCardArtProps> = ({
             : 'inset 0 0 0 1px rgba(245,222,168,0.22), 0 10px 24px rgba(0,0,0,0.7)',
       }}
     >
-      {/* Full-bleed Painterly SVG Scene */}
-      <svg
-        viewBox="0 0 220 310"
-        className="w-full h-full object-cover block"
-        aria-label={`${name} 병종 일러스트`}
-      >
-        <defs>
-          <linearGradient id={`sky-${uid}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={theme.skyA} />
-            <stop offset="52%" stopColor={theme.skyB} />
-            <stop offset="100%" stopColor="#1B1510" />
-          </linearGradient>
-          <radialGradient id={`sun-${uid}`} cx="52%" cy="40%" r="48%">
-            <stop offset="0%" stopColor={theme.horizon} stopOpacity="0.82" />
-            <stop offset="55%" stopColor={theme.accent} stopOpacity="0.22" />
-            <stop offset="100%" stopColor="rgba(0,0,0,0)" />
-          </radialGradient>
-          <linearGradient id={`armor-${uid}`} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor={theme.armorA} />
-            <stop offset="55%" stopColor={theme.armorB} />
-            <stop offset="100%" stopColor="#1E1A16" />
-          </linearGradient>
-          <linearGradient id={`gold-${uid}`} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#FFF0B5" />
-            <stop offset="50%" stopColor="#DFAD4C" />
-            <stop offset="100%" stopColor="#85581A" />
-          </linearGradient>
-          <linearGradient id={`ground-${uid}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="rgba(26,18,12,0.1)" />
-            <stop offset="65%" stopColor="rgba(22,15,10,0.75)" />
-            <stop offset="100%" stopColor="#130E0A" />
-          </linearGradient>
-        </defs>
-
-        {/* Atmospheric Backdrop + Mountain Ridge */}
-        <rect width="220" height="310" fill={`url(#sky-${uid})`} />
-        <circle cx="116" cy="124" r="95" fill={`url(#sun-${uid})`} />
-        <path
-          d="M0 198 Q48 158 94 185 T184 166 L220 182 L220 310 L0 310 Z"
-          fill="#221914"
-          opacity="0.72"
+      {hasRealArt ? (
+        <img
+          src={artSrc}
+          alt={`${name} 병종 일러스트`}
+          referrerPolicy="no-referrer"
+          onError={() => setFailedSrc(artSrc)}
+          className="w-full h-full object-cover object-top block"
         />
-        <path
-          d="M0 226 Q62 195 128 214 T220 198 L220 310 L0 310 Z"
-          fill="#16100B"
-          opacity="0.9"
-        />
+      ) : (
+        <svg
+          viewBox="0 0 220 310"
+          className="w-full h-full object-cover block"
+          aria-label={`${name} 병종 일러스트`}
+        >
+          <defs>
+            <linearGradient id={`sky-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={theme.skyA} />
+              <stop offset="55%" stopColor={theme.skyB} />
+              <stop offset="100%" stopColor="#1B1510" />
+            </linearGradient>
+          </defs>
+          <rect width="220" height="310" fill={`url(#sky-${uid})`} />
+          <circle cx="110" cy="140" r="68" fill={theme.horizon} opacity="0.22" />
+          <text
+            x="110"
+            y="165"
+            textAnchor="middle"
+            fill="#F5E4BF"
+            fontSize="44"
+            fontWeight="900"
+            opacity="0.85"
+          >
+            {hanjaTop}{hanjaBottom}
+          </text>
+        </svg>
+      )}
 
-        {/* Background Army Spears / Standards */}
-        <g opacity="0.34" stroke="#E5D1A6" strokeWidth="1.5">
-          <line x1="144" y1="74" x2="148" y2="210" />
-          <line x1="162" y1="84" x2="165" y2="214" />
-          <line x1="178" y1="96" x2="180" y2="218" />
-          <line x1="68" y1="88" x2="72" y2="214" />
-        </g>
-
-        {/* Family-Specific Heroic Warrior / Cavalry / Strategist Composition */}
-        {family === 'CAVALRY' && (
-          <g>
-            {/* Flowing Crimson Cloak */}
-            <path
-              d="M116 108 C156 120, 178 156, 174 206 L126 196 Z"
-              fill={theme.cape}
-              opacity="0.92"
-            />
-            {/* Cavalry Lance */}
-            <line x1="56" y1="258" x2="168" y2="54" stroke={`url(#gold-${uid})`} strokeWidth="4" strokeLinecap="round" />
-            <polygon points="171,48 160,60 166,64" fill="#F8FAFC" />
-            {/* Warhorse Silhouette & Armored Barding */}
-            <path
-              d="M36 276 C40 224, 52 178, 76 146 L70 120 L84 134 L94 114 L100 138 C126 150, 146 184, 150 232 L152 276 Z"
-              fill={isHorseWhite ? '#DCE4EE' : '#3A2C23'}
-              stroke={`url(#gold-${uid})`}
-              strokeWidth="2"
-            />
-            {/* Horse Faceplate & Crimson Bridle */}
-            <path
-              d="M72 138 L94 142 L84 176 L62 170 Z"
-              fill={`url(#armor-${uid})`}
-              stroke={`url(#gold-${uid})`}
-              strokeWidth="1.5"
-            />
-            <path d="M56 196 Q92 212 132 198" fill="none" stroke="#B63628" strokeWidth="5" strokeLinecap="round" />
-            {/* Rider Torso & Plumed Helmet */}
-            <path
-              d="M106 106 L136 106 L146 168 L98 168 Z"
-              fill={`url(#armor-${uid})`}
-              stroke={`url(#gold-${uid})`}
-              strokeWidth="1.8"
-            />
-            <circle cx="122" cy="86" r="14" fill="#E3BFA4" />
-            <path d="M106 86 C106 66, 138 66, 138 86 L132 76 L112 76 Z" fill={`url(#armor-${uid})`} stroke={`url(#gold-${uid})`} strokeWidth="1.5" />
-            <path d="M122 68 Q138 50 156 58 Q138 68 124 72 Z" fill="#E05A47" />
-          </g>
-        )}
-
-        {family === 'SPEAR' && (
-          <g>
-            <path d="M88 120 C52 146, 46 194, 58 242 L112 224 Z" fill={theme.cape} opacity="0.9" />
-            {/* Twin Heavy Halberd / Long Spear */}
-            <line x1="62" y1="274" x2="152" y2="44" stroke={`url(#gold-${uid})`} strokeWidth="4.2" strokeLinecap="round" />
-            <polygon points="156,36 142,56 150,60" fill="#F8FAFC" />
-            <path d="M144 58 Q134 62 134 74" stroke="#E05A47" strokeWidth="4" strokeLinecap="round" />
-            {/* Heavy Tower Shield */}
-            <path
-              d="M52 148 L96 142 L94 226 L72 246 L50 226 Z"
-              fill={`url(#armor-${uid})`}
-              stroke={`url(#gold-${uid})`}
-              strokeWidth="2.2"
-            />
-            <circle cx="73" cy="188" r="10" fill={theme.cape} stroke={`url(#gold-${uid})`} strokeWidth="1.5" />
-            {/* Spearman Plate Armor */}
-            <path d="M92 114 L144 114 L154 202 L86 202 Z" fill={`url(#armor-${uid})`} stroke={`url(#gold-${uid})`} strokeWidth="2" />
-            <circle cx="118" cy="88" r="15" fill="#E1BC9F" />
-            <path d="M101 88 C101 66, 135 66, 135 88 L118 72 Z" fill={`url(#armor-${uid})`} stroke={`url(#gold-${uid})`} strokeWidth="1.6" />
-          </g>
-        )}
-
-        {family === 'ARCHER' && (
-          <g>
-            <path d="M98 118 C144 134, 166 178, 158 238 L108 214 Z" fill={theme.cape} opacity="0.88" />
-            {/* Great Recurve Dragon Bow */}
-            <path
-              d="M138 66 Q182 128 168 182 Q182 226 132 252"
-              fill="none"
-              stroke={`url(#gold-${uid})`}
-              strokeWidth="5"
-              strokeLinecap="round"
-            />
-            <line x1="138" y1="68" x2="132" y2="250" stroke="#E8F1FC" strokeWidth="1.5" />
-            {/* Drawn Glowing Arrow */}
-            <line x1="78" y1="158" x2="188" y2="146" stroke="#FFF4CE" strokeWidth="2.8" />
-            <polygon points="196,145 180,140 183,146 181,152" fill={theme.accent} />
-            {/* Archer Armor & Quiver */}
-            <path d="M84 118 L134 116 L140 206 L80 206 Z" fill={`url(#armor-${uid})`} stroke={`url(#gold-${uid})`} strokeWidth="1.8" />
-            <circle cx="110" cy="90" r="14" fill="#E6C3A7" />
-            <path d="M95 88 C97 68, 125 68, 125 88 L118 75 L102 75 Z" fill={theme.cape} stroke={`url(#gold-${uid})`} strokeWidth="1.5" />
-          </g>
-        )}
-
-        {family === 'STRATEGIST' && (
-          <g>
-            {/* Mystic Bagua Halo */}
-            <circle cx="112" cy="126" r="56" fill="none" stroke={theme.accent} strokeOpacity="0.4" strokeWidth="1.5" strokeDasharray="6 4" />
-            <circle cx="112" cy="126" r="42" fill="none" stroke={`url(#gold-${uid})`} strokeOpacity="0.55" strokeWidth="1.2" />
-            {/* Flowing Scholar Robe */}
-            <path d="M76 122 L112 108 L148 122 L166 254 L58 254 Z" fill={theme.cape} stroke={`url(#gold-${uid})`} strokeWidth="2" />
-            <path d="M96 116 L112 162 L128 116" fill="none" stroke="#F8E7B8" strokeWidth="2.5" />
-            {/* White Feather Fan */}
-            <path d="M138 176 L108 134 C122 114, 166 114, 178 138 Z" fill="#F8FAFC" stroke={`url(#gold-${uid})`} strokeWidth="1.8" />
-            {/* Sage Head & Tall Guan Hat */}
-            <circle cx="112" cy="88" r="14" fill="#E8C6AA" />
-            <path d="M100 78 L104 54 L120 54 L124 78 Z" fill="#1C1924" stroke={`url(#gold-${uid})`} strokeWidth="1.5" />
-          </g>
-        )}
-
-        {family === 'GUARDIAN' && (
-          <g>
-            <path d="M74 116 C40 148, 36 202, 54 252 L118 228 Z" fill={theme.cape} opacity="0.92" />
-            {/* Heavy Crescent Guandao / Sky Halberd */}
-            <line x1="56" y1="264" x2="174" y2="54" stroke={`url(#gold-${uid})`} strokeWidth="4.6" strokeLinecap="round" />
-            <path d="M158 76 C168 46, 192 40, 196 46 C188 68, 178 82, 162 86 Z" fill="#F1F5F9" stroke={`url(#gold-${uid})`} strokeWidth="1.4" />
-            {/* Broad Tiger Shoulder Plates & Chest Armor */}
-            <path d="M84 114 L148 114 L158 214 L76 214 Z" fill={`url(#armor-${uid})`} stroke={`url(#gold-${uid})`} strokeWidth="2.2" />
-            <circle cx="88" cy="126" r="14" fill={`url(#gold-${uid})`} />
-            <circle cx="144" cy="126" r="14" fill={`url(#gold-${uid})`} />
-            <circle cx="116" cy="86" r="15" fill="#E2BA9C" />
-            <path d="M99 84 C99 62, 133 62, 133 84 L124 72 L108 72 Z" fill={`url(#gold-${uid})`} />
-            <path d="M116 62 L104 40 M116 62 L128 40" stroke="#F05B47" strokeWidth="3.2" strokeLinecap="round" />
-          </g>
-        )}
-
-        {/* Ground Vignette */}
-        <rect y="185" width="220" height="125" fill={`url(#ground-${uid})`} />
-
-        {/* Glowing Ambient Sparks */}
-        <circle cx="52" cy="108" r="2" fill={theme.accent} opacity="0.7" />
-        <circle cx="176" cy="134" r="2.2" fill="#FFE6A3" opacity="0.75" />
-        <circle cx="154" cy="212" r="1.8" fill={theme.accent} opacity="0.6" />
-      </svg>
-
-      {/* Top Golden Title Plaque (18_86e14f4f.PNG style) */}
+      {/* Top Subtle Readability Vignette + Golden Title Plaque */}
+      <div className="pointer-events-none absolute top-0 inset-x-0 h-16 bg-gradient-to-b from-black/70 via-black/25 to-transparent" />
       <div className="pointer-events-none absolute top-2 inset-x-3 flex items-center justify-center">
         <div
           className="px-3.5 py-1 rounded border border-[#E7C269] shadow-[0_2px_10px_rgba(0,0,0,0.85)] text-center"
@@ -392,7 +231,7 @@ export const TroopCardArt: React.FC<TroopCardArtProps> = ({
         </div>
       </div>
 
-      {/* Top-Right Circular Level Badge */}
+      {/* Top-Right Circular Tier/Rank Badge */}
       <div
         className="pointer-events-none absolute top-9 right-2.5 w-8 h-8 rounded-full border-2 border-[#E6B85C] flex items-center justify-center shadow-[0_2px_8px_rgba(0,0,0,0.85)]"
         style={{
@@ -405,7 +244,7 @@ export const TroopCardArt: React.FC<TroopCardArtProps> = ({
       </div>
 
       {/* Bottom Hexagonal Emblem + Suitability Bar */}
-      <div className="pointer-events-none absolute bottom-0 inset-x-0 px-2 pb-2 pt-4 bg-gradient-to-t from-[#100B07] via-[#100B07]/90 to-transparent flex flex-col items-center gap-1.5">
+      <div className="pointer-events-none absolute bottom-0 inset-x-0 px-2 pb-2 pt-6 bg-gradient-to-t from-[#100B07] via-[#100B07]/90 to-transparent flex flex-col items-center gap-1.5">
         <div
           className="w-9 h-9 flex items-center justify-center border-2 border-[#D4A853] shadow-lg"
           style={{

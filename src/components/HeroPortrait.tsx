@@ -42,7 +42,7 @@ export function getPortraitImgStyle(
   if (!src) return undefined;
   if (PORTRAIT_FOCUS_MAP[src]) return PORTRAIT_FOCUS_MAP[src];
   return {
-    objectPosition: variant === 'tall' ? '50% 18%' : '50% 18%',
+    objectPosition: variant === 'tall' ? '50% 15%' : '50% 15%',
   };
 }
 

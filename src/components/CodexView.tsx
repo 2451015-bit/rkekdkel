@@ -7,7 +7,6 @@ import {
   HERO_TEMPLATES,
   MILITARY_BOOK_DROPS,
   SKILLS,
-  SPECIAL_TROOPS,
   TERRAIN_INFO,
   TRAITS,
   TROOP_CLASSES,
@@ -16,7 +15,6 @@ import {
 import { ElementType, HeroInstance, InventoryItem, MilitaryBookGrade, SkillDef } from '../types/game';
 import {
   BOOK_EXP_PER_GAIN,
-  MAX_VARIANT_LEVEL,
   evaluateCollections,
   getSkillGradeColor,
 } from '../utils/combatMath';
@@ -143,7 +141,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                 여포 공격 시 주변 광역딜(여파 35% 피해) 영구 해금
               </div>
               <p className="text-xs text-[#9EA4B0]">
-                「봉의정 연환계 전집(여포·초선·동탁·왕윤)」과 「인중여포 마중적토(여포·방천화극·적토마)」를 모두 달성하면 전장에서 여포가 공격·스킬 발동 시 주변 적군에게 광역 피해를 줍니다.
+                「봉의정 연환계 전집(여포·초선·동탁·왕윤)」과 「인중여포 무쌍군기(여포·무쌍 비장군기)」를 모두 달성하면 전장에서 여포가 공격·스킬 발동 시 주변 적군에게 광역 피해를 줍니다.
               </p>
             </div>
             <div
@@ -216,7 +214,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                   전체 스킬 도감 ({allSkillsList.length + COMBO_SKILLS.length}종)
                 </h2>
                 <p className="text-xs text-[#9EA4B0] mt-0.5">
-                  신규 전술 스킬(명성·통찰·금강·방어벽·치유·난사·협동·심공)과 모든 전술·고유기·각성기·합동기를 한눈에 비교하고 검색할 수 있습니다.
+                  삼국지 기본 스킬(화계·수계·낙석·풍계·혼란·허보·치료·진정·철벽·필살 등)과 장수 고유기·각성기·합동기를 한눈에 비교하고 검색할 수 있습니다.
                 </p>
               </div>
               <div className="relative w-full @lg:w-64">
@@ -239,7 +237,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                     { id: 'NEW', label: `신규 (${newSkillCount})` },
                     {
                       id: 'TACTICAL',
-                      label: `전술·지원 (${allSkillsList.filter((s) => s.id.startsWith('tac_')).length})`,
+                      label: `기본 스킬 (${allSkillsList.filter((s) => s.id.startsWith('tac_')).length})`,
                     },
                     {
                       id: 'SIGNATURE',
@@ -447,28 +445,26 @@ export const CodexView: React.FC<CodexViewProps> = ({
                 약점 관리와 전장 대응법
               </h2>
               <p className="text-xs text-[#9EA4B0] mt-1">
-                병종 상성, 특수병종 약점, 기상 역전, 진법 열세, 장수 개별 능력치 편차(예: 여포의 낮은 지력·친화 한계)를 보완하는 실전 지침입니다.
+                10대 정규 병종 상성, 기상 역전, 진법 열세, 장수 개별 능력치 편차(예: 여포의 낮은 지력·친화 한계)를 보완하는 실전 지침입니다.
               </p>
             </div>
 
             <div className="grid grid-cols-1 @lg:grid-cols-2 gap-3 text-xs">
               <div className="p-4 rounded-lg bg-[#16191E] border border-[#2C333F] space-y-1.5">
-                <div className="font-bold text-[#F5B041]">1. 등갑군 화공 약점(+30%) & 우천 대응</div>
+                <div className="font-bold text-[#F5B041]">1. 방패병·중기병의 책략 약점 & 화공 대응</div>
                 <p className="text-[#C6CBD4] leading-relaxed">
-                  「등갑군」은 물리 방어가 높지만 화공(火) 피해가 +30% 증가합니다. 적에 주유·육손·제갈량 등 화계 책사가 있을 때는{' '}
+                  「방패병」과 「도보병」은 물리·원거리 방어가 뛰어나지만 책략(책사·공성병) 공격에 취약합니다. 적에 주유·육손·제갈량 등 화계 책사가 있을 때는{' '}
                   <strong className="text-[#7CC4FA]">우천(비) 기상</strong> 출정이나 수계 아군 엄호,{' '}
                   <strong className="text-[#65D16E]">방원진</strong> 후열 배치로 화공 피해를 상쇄하세요.
                 </p>
               </div>
 
               <div className="p-4 rounded-lg bg-[#16191E] border border-[#2C333F] space-y-1.5">
-                <div className="font-bold text-[#F5B041]">2. 백마 철현인장 단일 보스전 약점 & 난사 오사 제어</div>
+                <div className="font-bold text-[#F5B041]">2. 노병·공성병 화력 지원 & 전열 엄호</div>
                 <p className="text-[#C6CBD4] leading-relaxed">
-                  「백마 철현인장」은 적이 많을수록 위력과 SP 회복이 폭증하지만{' '}
-                  <strong className="text-[#E87664]">단일 적 상대 시 피해가 감소</strong>합니다. 보스전에서는{' '}
-                  <strong className="text-[#65D16E]">협동(포위 공격)</strong>이나 단일 필살 장수를 동반하세요.{' '}
-                  또한 일반 장수의 「난사」는 아군도 타격하므로{' '}
-                  <strong className="text-[#D4A853]">공손찬 전용 배속</strong> 또는 아군 산개 진형으로 오사를 차단하세요.
+                  「노병(사거리 3 관통)」과 「공성병(원거리 포격·성벽 붕괴)」은 원거리에서 막강한 화력을 발휘하지만 기병의 기습 접근에 약합니다.{' '}
+                  전열에 <strong className="text-[#65D16E]">창병·극병</strong> 엄호망을 세워 기병 돌파를 막고,{' '}
+                  원거리 「제사」와 책략 연계를 집중시켜 전선을 돌파하세요.
                 </p>
               </div>
 
@@ -477,7 +473,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                 <p className="text-[#C6CBD4] leading-relaxed">
                   여포처럼 <strong className="text-[#E87664]">초기 지력(4)·지력 성장(0)·친화 한계(45)</strong>가 낮은 맹장은 적 책략과 기절에 취약합니다.{' '}
                   <strong className="text-[#7CC4FA]">병서 EXP 수련(장수 육성·창고)</strong>으로 지력/통솔 상한을 채우고,{' '}
-                  <strong className="text-[#65D16E]">초선·여준·여린</strong> 가족 시너지 및 책사(제갈량/심공/치유)로 보완하세요.
+                  <strong className="text-[#65D16E]">초선·여준·여린</strong> 가족 시너지 및 책사(제갈량/진정/철벽)로 보완하세요.
                 </p>
               </div>
 
@@ -543,7 +539,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
               • <strong className="text-[#D4A853]">병서 경험치 전용 속성 성장</strong>: 전장에서는 경험치가 오르지 않으며, 전투 승리로 획득한{' '}
               <strong>병서</strong>를 사용해 <strong>10,000 EXP</strong>를 채울 때마다 상한에 도달하지 않은 속성(통솔·무력·지력·민첩) 중 1종이 랜덤으로 <strong>+1~2 상승</strong>합니다.
               <br />• <strong className="text-[#4CA97E]">직업·등급별 속성 최고치 & 명장 전용 대상</strong>: 명장 5등급·20기능은 <strong>조운·여포·공손찬·관우·제갈량·조조·주유·손상향</strong> 8인 전용이며, 승급할수록 속성 상한이 +8씩 열립니다.
-              <br />• <strong className="text-[#7CC4FA]">친화력 & 치유·심공 · 극대천</strong>: 친화력이 높을수록 「치유」「심공」의 부상병 회복량이 증가하며, 전설 보물 「극대천」은 조운·통찰 시 다단 일격 및 아군 근·원거리 연계 일격을 발동합니다.
+              <br />• <strong className="text-[#7CC4FA]">10대 정규 병종 군기 & 기본 스킬 비서</strong>: 장수 육성의 [장비] 창이나 [병종] 탭에서 삼국지 10대 정규 병종 깃발을 교체하고, 상점 [비서 뽑기]로 기본 전술 비서를 획득해 장착·승급할 수 있습니다.
             </p>
             <div className="grid grid-cols-2 @3xl:grid-cols-3 gap-2.5 text-xs pt-2 border-t border-[#262C37]">
               {Object.values(TRAITS).map((tr) => (
@@ -575,7 +571,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
               </div>
               <div className="p-3.5 rounded-lg bg-[#16191E] border border-[#4F94D4]/50 space-y-1">
                 <div className="font-bold text-[#4F94D4]">파죽지세 · 월영쇄 (상한 55%)</div>
-                <div className="text-[#C6CBD4]">언월진 진형에서 S★ 이상 또는 변종 Lv.5+ 장수 운용 시 상한 55% 확장.</div>
+                <div className="text-[#C6CBD4]">언월진 진형에서 S★ 이상 또는 2차 정예 병종(극병·중기병·노병·도보병·공성병) 운용 시 상한 55% 확장.</div>
               </div>
               <div className="p-3.5 rounded-lg bg-[#16191E] border border-[#E05A47]/50 space-y-1">
                 <div className="font-bold text-[#E05A47]">사생결단 · 배수진 (상한 60%)</div>
@@ -584,7 +580,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
               <div className="p-3.5 rounded-lg bg-[#221A12] border border-[#D4A853] space-y-1">
                 <div className="font-bold text-[#D4A853]">천하무쌍 · 월아천충 (80% 고정)</div>
                 <div className="text-[#F5E6C8]">
-                  여포가 <strong>극살극(변종 Lv.8+)</strong>으로 <strong>언월진</strong> 사용 시 치명타 확률 <strong>80% 고정</strong>! (타 극살극 Lv.8+은 상한 65% 「극살의 예기」)
+                  여포가 <strong>2차 정예 병종(도보병 등)</strong>으로 <strong>언월진</strong> 사용 시 치명타 확률 <strong>80% 고정</strong>!
                 </div>
               </div>
             </div>
@@ -685,29 +681,55 @@ export const CodexView: React.FC<CodexViewProps> = ({
         </div>
       )}
 
-      {/* Section 3: Troop Classes, Special Regiments & Military Books */}
+      {/* Section 3: 10 Authentic Troop Classes & Military Books */}
       {sectionTab === 'TROOPS' && (
         <div className="space-y-6">
           <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-6 space-y-4">
             <div>
-              <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">특수 병종 정예군 6종 · 경험치 병서 4등급</h2>
+              <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">
+                삼국지 10대 정규 병종 · 깃발(군기) 장비 체계
+              </h2>
               <p className="text-xs text-[#9EA4B0] mt-0.5">
-                특수 병종 정예군을 해금·강화하고, 전투로 획득한 경험치 병서를 수련해 장수 속성을 성장시킵니다.
+                창병·극병·경기병·중기병·궁병·노병·방패병·도보병·책사·공성병 10종 병종과 모든 병종 깃발(일반 10종 + 전설 군기 5종)을 장수 육성 [장비] 또는 [병종] 탭에서 장착할 수 있습니다.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 @lg:grid-cols-2 gap-3">
+              {Object.values(TROOP_CLASSES).map((c) => (
+                <div
+                  key={c.id}
+                  className={`p-3.5 rounded-lg border space-y-1.5 ${
+                    c.tier === 2
+                      ? 'bg-[#1D1B16] border-[#D4A853]/55'
+                      : 'bg-[#16191E] border-[#282E39]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="text-sm font-bold text-[#F3EFE8]">
+                      {c.name} <span className="text-xs font-normal text-[#BDA884]">({c.hanja})</span>{' '}
+                      <span className="text-xs font-normal text-[#8E96A4]">
+                        · {c.tier === 2 ? '2차 정예 병종' : '1차 기본 병종'} ·{' '}
+                        {c.recommendedRow === 'FRONT' ? '전열' : '후열'}
+                      </span>
+                    </div>
+                    <div className="text-xs font-mono-num text-[#D4A853] shrink-0">
+                      이동 {c.moveRange} · 사거리 {c.attackRange} · 치명 +{c.statBonuses.critBonus ?? 0}%
+                    </div>
+                  </div>
+                  <div className="text-xs text-[#4CA97E]">{c.uniqueMechanic}</div>
+                  <p className="text-[11px] text-[#9EA4B0]">{c.description}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-6 space-y-4">
+            <div>
+              <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">경험치 병서 4등급 (속성 수련 전용)</h2>
+              <p className="text-xs text-[#9EA4B0] mt-0.5">
+                전투로 획득한 경험치 병서를 창고나 장수 육성 [병서] 탭에서 수련해 통솔·무력·지력·민첩을 성장시킵니다.
               </p>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              {Object.values(SPECIAL_TROOPS).map((sp) => (
-                <div key={sp.id} className="p-3.5 rounded-lg bg-[#16191E] border border-[#2E3645] space-y-1">
-                  <div className="flex items-center justify-between text-sm font-bold text-[#4F94D4]">
-                    <span>특수병종 · {sp.name}</span>
-                    <span className="text-[11px] font-mono-num text-[#D4A853]">해금 {sp.unlockGold} 은화</span>
-                  </div>
-                  <div className="text-xs text-[#4CA97E]">
-                    {sp.strongMatchupLabel} · <span className="text-[#E05A47]">{sp.weaknessLabel}</span>
-                  </div>
-                  <div className="text-[11px] text-[#9EA4B0]">{sp.tacticalMechanic}</div>
-                </div>
-              ))}
               {(['LOW', 'MID', 'HIGH', 'LEGEND'] as MilitaryBookGrade[]).map((g) => {
                 const bk = MILITARY_BOOK_DROPS[g];
                 return (
@@ -721,53 +743,6 @@ export const CodexView: React.FC<CodexViewProps> = ({
                   </div>
                 );
               })}
-            </div>
-          </div>
-
-          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-6 space-y-4">
-            <div>
-              <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">
-                전 병종 인장 아이템 체계 및 신규·전설 변종 7종 (만랩 Lv.{MAX_VARIANT_LEVEL})
-              </h2>
-              <p className="text-xs text-[#9EA4B0] mt-0.5">
-                17종 모든 병종이 장비 슬롯(병종·변종 인장) 아이템으로 제공되며, +9강(Lv.{MAX_VARIANT_LEVEL}) 제련 및 수련 시 공격·방어·특수 기믹이 극대화됩니다. 손상향 전용 전설 병종 「효희 무희궁기」도 포함됩니다.
-              </p>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              {Object.values(TROOP_CLASSES).map((c) => (
-                <div
-                  key={c.id}
-                  className={`p-3.5 rounded-lg border space-y-1.5 ${
-                    c.exclusiveHeroId
-                      ? 'bg-[#25171A] border-[#F07188]/65'
-                      : c.isVariant
-                      ? 'bg-[#1D1B16] border-[#D4A853]/45'
-                      : 'bg-[#16191E] border-[#282E39]'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-4">
-                    <div className="text-sm font-bold text-[#F3EFE8]">
-                      {c.name}{' '}
-                      <span className="text-xs font-normal text-[#8E96A4]">
-                        (
-                        {c.exclusiveHeroId
-                          ? `${HERO_TEMPLATES[c.exclusiveHeroId]?.name ?? ''} 전설 전용`
-                          : c.isVariant
-                          ? '신규 변종 인장'
-                          : c.tier === 2
-                          ? '상급 정예 인장'
-                          : '기본 인장'}{' '}
-                        · {c.recommendedRow === 'FRONT' ? '전열' : '후열'})
-                      </span>
-                    </div>
-                    <div className="text-xs font-mono-num text-[#D4A853] shrink-0">
-                      이동 {c.moveRange} · 사거리 {c.attackRange} · 치명 +{c.statBonuses.critBonus ?? 0}%
-                    </div>
-                  </div>
-                  <div className="text-xs text-[#4CA97E]">{c.uniqueMechanic}</div>
-                  <p className="text-[11px] text-[#9EA4B0]">{c.description}</p>
-                </div>
-              ))}
             </div>
           </div>
         </div>

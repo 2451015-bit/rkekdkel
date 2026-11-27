@@ -78,31 +78,21 @@ const ELEMENT_HEX: Record<ElementType, string> = {
 };
 
 export function getTroopAttackVfxProfile(
-  attacker: Pick<BattleUnit, 'troopClass' | 'element' | 'specialTroopId'>,
+  attacker: Pick<BattleUnit, 'troopClass' | 'element'>,
   isCrit: boolean
 ): TroopAttackVfxProfile {
   const cls = attacker.troopClass;
   const family = TROOP_CLASSES[cls]?.family ?? 'GUARDIAN';
 
   if (family === 'SPEAR') {
-    if (cls === 'hamjin' || cls === 'seondeung_sa') {
+    if (cls === 'halberdier') {
       return {
         primaryCellVfx: 'SHIELD_CLASH',
         secondaryCellVfx: isCrit ? 'SPARK_SHATTER' : 'SPEAR_THRUST',
         trajectoryKind: 'SPEAR_LUNGE',
-        accentColor: cls === 'hamjin' ? '#F59E0B' : '#FB7185',
+        accentColor: '#F59E0B',
         heavyShake: true,
-        calloutText: cls === 'hamjin' ? '함진 방패격돌!' : '결사 방패돌파!',
-      };
-    }
-    if (cls === 'baekui_changbyeong') {
-      return {
-        primaryCellVfx: 'SPEAR_THRUST',
-        secondaryCellVfx: 'SHIELD_CLASH',
-        trajectoryKind: 'SPEAR_LUNGE',
-        accentColor: '#7DD3FC',
-        heavyShake: isCrit,
-        calloutText: '백이 연환창!',
+        calloutText: '대극 파갑격!',
       };
     }
     return {
@@ -115,34 +105,14 @@ export function getTroopAttackVfxProfile(
   }
 
   if (family === 'ARCHER') {
-    if (cls === 'shin_guno') {
+    if (cls === 'crossbowman') {
       return {
         primaryCellVfx: 'CROSSBOW_SNIPE',
         secondaryCellVfx: 'SPARK_SHATTER',
         trajectoryKind: 'SNIPE_BOLT',
         accentColor: '#38BDF8',
         heavyShake: isCrit,
-        calloutText: '신노 파갑저격!',
-      };
-    }
-    if (cls === 'white_horse') {
-      return {
-        primaryCellVfx: 'ARROW_RAIN',
-        secondaryCellVfx: isCrit ? 'PIERCE_BEAM' : 'SPARK_SHATTER',
-        trajectoryKind: 'ARROW_VOLLEY',
-        accentColor: '#FEF08A',
-        heavyShake: isCrit,
-        calloutText: '백마 유성시!',
-      };
-    }
-    if (cls === 'hyohui_archers') {
-      return {
-        primaryCellVfx: 'ARROW_RAIN',
-        secondaryCellVfx: 'PIERCE_BEAM',
-        trajectoryKind: 'ARROW_VOLLEY',
-        accentColor: '#FDA4AF',
-        heavyShake: isCrit,
-        calloutText: '효희 연주 화살비!',
+        calloutText: '강노 관통사격!',
       };
     }
     return {
@@ -155,24 +125,14 @@ export function getTroopAttackVfxProfile(
   }
 
   if (family === 'CAVALRY') {
-    if (cls === 'cheongnyong_gisa') {
-      return {
-        primaryCellVfx: 'CAVALRY_TRAMPLE',
-        secondaryCellVfx: 'SPARK_SHATTER',
-        trajectoryKind: 'CAVALRY_WAKE',
-        accentColor: '#38BDF8',
-        heavyShake: true,
-        calloutText: '청룡 철기 유린!',
-      };
-    }
-    if (cls === 'tiger_cavalry') {
+    if (cls === 'heavy_cavalry') {
       return {
         primaryCellVfx: 'CAVALRY_TRAMPLE',
         secondaryCellVfx: 'GOLDEN_RING_SLASH',
         trajectoryKind: 'CAVALRY_WAKE',
         accentColor: '#F59E0B',
         heavyShake: true,
-        calloutText: '호표기 강습!',
+        calloutText: '중갑 철기 유린!',
       };
     }
     return {
@@ -187,7 +147,7 @@ export function getTroopAttackVfxProfile(
   if (family === 'STRATEGIST') {
     const elemHex = ELEMENT_HEX[attacker.element] ?? '#60A5FA';
     return {
-      primaryCellVfx: 'BAGUA_SEAL',
+      primaryCellVfx: cls === 'siege' ? 'EXPLOSION' : 'BAGUA_SEAL',
       secondaryCellVfx:
         attacker.element === 'FIRE'
           ? 'FIRE'
@@ -199,33 +159,28 @@ export function getTroopAttackVfxProfile(
           ? 'METAL'
           : 'EARTH',
       trajectoryKind: 'STRATAGEM_BEAM',
-      accentColor: elemHex,
-      heavyShake: isCrit || cls !== 'strategist',
-      calloutText:
-        cls === 'crouching_sage'
-          ? '와룡 천기진!'
-          : cls === 'cheonsa_bokryong'
-          ? '음양 귀모진!'
-          : undefined,
+      accentColor: cls === 'siege' ? '#F97316' : elemHex,
+      heavyShake: isCrit || cls === 'siege',
+      calloutText: cls === 'siege' ? '공성 포격!' : undefined,
     };
   }
 
-  // GUARDIAN
-  if (cls === 'geuksalgeuk' || cls === 'peerless_blade') {
+  // GUARDIAN: shield_infantry | blade_infantry
+  if (cls === 'blade_infantry') {
     return {
       primaryCellVfx: 'HALBERD_CLEAVE',
       secondaryCellVfx: 'SPARK_SHATTER',
       trajectoryKind: 'BLADE_WAVE',
-      accentColor: cls === 'geuksalgeuk' ? '#FB7185' : '#F59E0B',
-      heavyShake: true,
-      calloutText: cls === 'geuksalgeuk' ? '극살 방천참!' : '무쌍 패왕참!',
+      accentColor: '#F59E0B',
+      heavyShake: isCrit,
+      calloutText: isCrit ? '연환 쾌검!' : undefined,
     };
   }
   return {
-    primaryCellVfx: 'HALBERD_CLEAVE',
-    secondaryCellVfx: 'SPARK_SHATTER',
+    primaryCellVfx: 'SHIELD_CLASH',
+    secondaryCellVfx: 'ARMOR_DEFLECT',
     trajectoryKind: 'BLADE_WAVE',
-    accentColor: '#F59E0B',
+    accentColor: '#60A5FA',
     heavyShake: isCrit,
   };
 }

@@ -6,7 +6,6 @@ import {
   Shield,
   Compass,
   Flag,
-  Hammer,
   Users,
   Layers,
   Wand2,
@@ -61,6 +60,7 @@ import {
   ZHAOYUN_MASTER_TIERS,
   calculateHeroCoreAndDerived,
   canHeroUseExclusiveItem,
+  canHeroUseExclusiveTroopClass,
   canPromoteHeroMasterTier,
   canUnlockMasterFeature,
   evaluateCollections,
@@ -75,7 +75,6 @@ import {
   getHeroMasterFeatureTotals,
   getHeroMasterGrade,
   getHeroMasterTierDef,
-  getHeroTroopVariantLevel,
   getItemStatsWithUpgrade,
   getMasterTierRequiredPromotionTier,
   getNextHeroMasterTier,
@@ -112,10 +111,8 @@ interface HeroRosterViewProps {
   droppedMilitaryBooks?: Record<MilitaryBookGrade, number>;
   compact?: boolean;
   onChangeOrPromoteClass: (heroId: string, classId: TroopClassId) => void;
-  onTrainVariantClass: (heroId: string, classId: TroopClassId) => void;
   onPromoteHero: (heroId: string, useSeals?: boolean) => void;
   onEquipItem: (heroId: string, slot: ItemSlot, instanceId: string | undefined) => void;
-  onUpgradeItem: (instanceId: string) => void;
   onTrainElement: (heroId: string) => void;
   onToggleSkill: (heroId: string, skillId: string) => void;
   onUpgradeSkill: (heroId: string, skillId: string) => void;
@@ -126,8 +123,6 @@ interface HeroRosterViewProps {
   onRemoveFromFormation: (heroId: string) => void;
   onAutoFillFormation: () => void;
   onUpgradeFormationDoctrine: (id: FormationId) => void;
-  onUnlockOrUpgradeSpecialTroop?: (heroId: string, specialTroopId: string) => void;
-  onEquipSpecialTroop?: (heroId: string, specialTroopId: string | undefined) => void;
   onPromoteZhaoyunMaster: (heroId: string) => string;
   onPromoteHeroMaster?: (heroId: string) => string;
   onUnlockMasterFeature?: (heroId: string, featureId: string) => string;
@@ -138,20 +133,7 @@ interface HeroRosterViewProps {
 
 type MainTab = 'ABILITY' | 'TREASURE' | 'MASTER' | 'BOOK';
 type AbilitySubTab = 'BASIC' | 'TRAIT' | 'SKILL' | 'FORMATION';
-type TreasureFocus = ItemSlot;
-type TreasureSubView = 'SLOTS' | 'PICKER';
 type MasterSubView = 'PROMO' | 'ELEMENT' | 'RIVAL';
-
-const EQUIP_BOTTOM_SLOTS: ItemSlot[] = ['WEAPON', 'ARMOR', 'RELIC', 'MOUNT'];
-const ALL_TREASURE_SLOTS: TreasureFocus[] = ['TROOP', 'WEAPON', 'ARMOR', 'RELIC', 'MOUNT'];
-
-const SLOT_LABELS: Record<TreasureFocus, string> = {
-  TROOP: '병종 깃발',
-  WEAPON: '무기',
-  ARMOR: '갑옷',
-  RELIC: '보물 · 서적',
-  MOUNT: '명마',
-};
 
 const RARITY_COLORS: Record<string, string> = {
   COMMON: '#B8B0A2',
@@ -224,13 +206,14 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   wood,
   stone,
   stones,
+  classManuals = 0,
   promotionSeals,
   heroMaterials,
   droppedMilitaryBooks = { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 },
   compact = false,
+  onChangeOrPromoteClass,
   onPromoteHero,
   onEquipItem,
-  onUpgradeItem,
   onTrainElement,
   onToggleSkill,
   onUpgradeSkill,
@@ -252,8 +235,6 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   const [selectedHeroId, setSelectedHeroId] = useState<string>(heroes[0]?.id ?? '');
   const [activeTab, setActiveTab] = useState<MainTab>('ABILITY');
   const [abilitySubTab, setAbilitySubTab] = useState<AbilitySubTab>('BASIC');
-  const [treasureFocus, setTreasureFocus] = useState<TreasureFocus>('TROOP');
-  const [treasureSubView, setTreasureSubView] = useState<TreasureSubView>('SLOTS');
   const [masterSubView, setMasterSubView] = useState<MasterSubView>('PROMO');
   const [skillModalId, setSkillModalId] = useState<string | null>(null);
   const [showSquadModal, setShowSquadModal] = useState(false);
@@ -273,7 +254,6 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   const tpl = HERO_TEMPLATES[hero.id];
   const factionMeta = FACTION_BADGE[tpl.faction];
   const activeTroopClass = getHeroActiveTroopClass(hero, inventory);
-  const activeVariantLv = getHeroTroopVariantLevel(hero, inventory, activeTroopClass);
   const cls = TROOP_CLASSES[activeTroopClass];
   const elem = ELEMENT_INFO[tpl.element];
   const elemLv = hero.elementLevel ?? 1;
@@ -358,7 +338,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
 
   const bottomTabs: { id: MainTab; label: string }[] = [
     { id: 'ABILITY', label: '능력' },
-    { id: 'TREASURE', label: '보물' },
+    { id: 'TREASURE', label: '장비' },
     ...(masterEligible ? [{ id: 'MASTER' as const, label: '명장' }] : []),
     { id: 'BOOK', label: '병서' },
   ];
@@ -372,7 +352,6 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
       setActiveTab('ABILITY');
     }
     setSkillModalId(null);
-    setTreasureSubView('SLOTS');
     setMasterFeedback(null);
     setBookFeedback(null);
   };
@@ -386,82 +365,6 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   const handleSwitchMainTab = (tab: MainTab) => {
     if (tab === 'MASTER' && !masterEligible) return;
     setActiveTab(tab);
-    if (tab === 'TREASURE') setTreasureSubView('SLOTS');
-  };
-
-  const renderSlotSquare = (slot: TreasureFocus, large = false) => {
-    const isSelected = treasureFocus === slot;
-    const instId = hero.equippedItems[slot];
-    const item = inventory.find((i) => i.instanceId === instId);
-    const itemTpl = item ? ITEM_TEMPLATES[item.templateId] : null;
-
-    return (
-      <button
-        key={slot}
-        type="button"
-        onClick={() => {
-          setTreasureFocus(slot);
-          setTreasureSubView('PICKER');
-        }}
-        className="group flex flex-col items-center gap-0.5 cursor-pointer focus:outline-none"
-      >
-        <div
-          className={`relative ${
-            compact
-              ? large
-                ? 'w-12 h-12'
-                : 'w-11 h-11'
-              : large
-              ? 'w-[68px] h-[68px] @2xl:w-[82px] @2xl:h-[82px]'
-              : 'w-[60px] h-[60px] @2xl:w-[74px] @2xl:h-[74px]'
-          } rounded-md border-2 flex items-center justify-center overflow-hidden transition-all bg-gradient-to-b from-[#3A2B1D] to-[#1D150F] ${
-            isSelected
-              ? 'border-[#F2CE74] ring-2 ring-[#F2CE74]/35 scale-[1.03]'
-              : 'border-[#8D6E42] hover:border-[#D4A853]'
-          }`}
-        >
-          {item && itemTpl ? (
-            <>
-              <ItemArt
-                src={itemTpl.imageUrl}
-                slot={itemTpl.slot}
-                name={itemTpl.name}
-                rarity={itemTpl.rarity}
-                size="md"
-                className="!w-full !h-full !rounded-none !border-0"
-              />
-              <span
-                className="absolute top-0 left-0 w-4 h-4 bg-[#B82828] flex items-center justify-center rounded-br-md shadow"
-                title="장착 중"
-              >
-                <Users className="w-2.5 h-2.5 text-[#FDE8C8]" />
-              </span>
-              {(slot === 'TROOP' || item.upgradeLevel > 0) && (
-                <span className="absolute bottom-0.5 right-0.5 px-1 rounded bg-black/80 text-[9px] font-mono-num font-bold text-[#F5D07B]">
-                  {slot === 'TROOP' ? `Lv.${item.upgradeLevel + 1}` : `+${item.upgradeLevel}`}
-                </span>
-              )}
-            </>
-          ) : (
-            <div className="flex flex-col items-center justify-center text-[#77624A]">
-              {slot === 'TROOP' && <Flag className={compact ? 'w-3.5 h-3.5' : 'w-5 h-5'} />}
-              {slot === 'WEAPON' && <Swords className={compact ? 'w-3.5 h-3.5' : 'w-5 h-5'} />}
-              {slot === 'ARMOR' && <Shield className={compact ? 'w-3.5 h-3.5' : 'w-5 h-5'} />}
-              {slot === 'RELIC' && <BookOpen className={compact ? 'w-3.5 h-3.5' : 'w-5 h-5'} />}
-              {slot === 'MOUNT' && <Compass className={compact ? 'w-3.5 h-3.5' : 'w-5 h-5'} />}
-              <span className="text-[8.5px] mt-0.5">{SLOT_LABELS[slot].replace(' 깃발', '')}</span>
-            </div>
-          )}
-        </div>
-        <span
-          className={`${compact ? 'text-[9.5px] max-w-[76px]' : 'text-[11px] max-w-[110px]'} font-semibold truncate text-center ${
-            isSelected ? 'text-[#F6D587]' : itemTpl ? 'text-[#D6B87A]' : 'text-[#8C7B65]'
-          }`}
-        >
-          {itemTpl ? itemTpl.name : SLOT_LABELS[slot]}
-        </span>
-      </button>
-    );
   };
 
   return (
@@ -1207,7 +1110,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           전술 스킬 편성 ({hero.equippedSkillIds.length} / {MAX_EQUIPPED_SKILLS}슬롯 장착)
                         </div>
                         <div className="text-[10.5px] text-[#B7A68F]">
-                          스킬 뽑기에서 얻은 비서를 최대 6개까지 자유롭게 장착·교체하고 C→SS 승급하세요.
+                          비서 뽑기에서 얻은 비서를 최대 6개까지 자유롭게 장착·교체하고 C→SS 승급하세요.
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5">
@@ -1218,7 +1121,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-gradient-to-b from-[#E3B860] to-[#C29237] hover:brightness-110 text-[#14100A] text-[11px] font-bold cursor-pointer whitespace-nowrap"
                           >
                             <Dices className="w-3.5 h-3.5" />
-                            <span>스킬 뽑기</span>
+                            <span>비서 뽑기</span>
                           </button>
                         )}
                         {onOpenSkillCodex && (
@@ -1486,305 +1389,239 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
               </div>
             )}
 
-            {/* TAB 2: 보물 */}
-            {resolvedActiveTab === 'TREASURE' && (
-              <div className={`flex-1 min-h-0 flex flex-col justify-between ${compact ? 'gap-1' : 'gap-2'} overflow-hidden`}>
-                {treasureSubView === 'SLOTS' ? (
-                  <>
-                    <div className="px-2 py-0.5 bg-gradient-to-r from-[#453425] via-[#35281C] to-transparent border-b border-[#5C4532] flex flex-wrap items-center justify-between gap-1 shrink-0">
-                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#E6CE9E]">
-                        <Swords className="w-3.5 h-3.5 text-[#D4A853]" />
-                        <span>보물 · 병종 장착</span>
-                      </div>
-                      <div className="text-[10px] text-[#C5B49C] flex items-center gap-1.5 font-mono-num">
-                        <span>적성:</span>
-                        {(['SPEAR', 'CAVALRY', 'ARCHER', 'STRATEGIST', 'GUARDIAN'] as const).map((fam) => (
-                          <span key={fam}>
-                            {TROOP_FAMILY_NAMES[fam].replace('계', '')}
-                            <strong
-                              className={
-                                tpl.aptitude[fam] === 'S' ? 'text-[#F0C869] ml-0.5' : 'text-[#EAE2D3] ml-0.5'
-                              }
-                            >
-                              {tpl.aptitude[fam]}
-                            </strong>
-                          </span>
-                        ))}
-                      </div>
+            {/* TAB 2: 장비 (깃발 전용 장착 & 10대 정규 병종 편성) */}
+            {resolvedActiveTab === 'TREASURE' && (() => {
+              const eqFlagInst = hero.equippedItems.TROOP
+                ? inventory.find((i) => i.instanceId === hero.equippedItems.TROOP)
+                : undefined;
+              const eqFlagTpl = eqFlagInst ? ITEM_TEMPLATES[eqFlagInst.templateId] : undefined;
+              const eqFlagStats = eqFlagTpl ? getItemStatsWithUpgrade(eqFlagTpl.id) : null;
+
+              return (
+                <div className={`flex-1 min-h-0 flex flex-col ${compact ? 'gap-1.5' : 'gap-2'} overflow-hidden`}>
+                  {/* Header with Troop Aptitude */}
+                  <div className="px-2 py-1 bg-gradient-to-r from-[#453425] via-[#35281C] to-transparent border-b border-[#5C4532] flex flex-wrap items-center justify-between gap-1 shrink-0">
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#E6CE9E]">
+                      <Flag className="w-3.5 h-3.5 text-[#D4A853]" />
+                      <span>장비 · 병종 군기(깃발) 장착</span>
+                    </div>
+                    <div className="text-[10px] text-[#C5B49C] flex items-center gap-1.5 font-mono-num">
+                      <span>적성:</span>
+                      {(['SPEAR', 'CAVALRY', 'ARCHER', 'STRATEGIST', 'GUARDIAN'] as const).map((fam) => (
+                        <span key={fam}>
+                          {TROOP_FAMILY_NAMES[fam].replace('계', '')}
+                          <strong
+                            className={
+                              tpl.aptitude[fam] === 'S' ? 'text-[#F0C869] ml-0.5' : 'text-[#EAE2D3] ml-0.5'
+                            }
+                          >
+                            {tpl.aptitude[fam]}
+                          </strong>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Scrollable Flag Equipment + 10-Class Switcher Body */}
+                  <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-2.5 pr-1">
+                    {/* Equipped Flag Showcase */}
+                    <div className="rounded-lg border border-[#7E613B] bg-[#1C140F] p-2.5 flex items-center justify-between gap-2.5">
+                      {eqFlagInst && eqFlagTpl && eqFlagStats ? (
+                        <>
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <ItemArt
+                              src={eqFlagTpl.imageUrl}
+                              slot="TROOP"
+                              isFlag
+                              name={eqFlagTpl.name}
+                              rarity={eqFlagTpl.rarity}
+                              size={compact ? 'xs' : 'sm'}
+                            />
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="flex items-center gap-1.5">
+                                <span
+                                  className="text-xs font-bold truncate"
+                                  style={{ color: RARITY_COLORS[eqFlagTpl.rarity] }}
+                                >
+                                  {eqFlagTpl.name}
+                                </span>
+                                <span className="text-[10px] text-[#D4A853] font-semibold shrink-0">
+                                  · {cls.name}({cls.hanja})
+                                </span>
+                              </div>
+                              <div className="text-[10px] font-mono-num text-[#DFD1BC] flex flex-wrap gap-1">
+                                {Object.entries(eqFlagStats).map(([k, v]) => (
+                                  <span key={k} className="px-1 py-0.5 rounded bg-black/35 border border-white/10">
+                                    {k.toUpperCase()}+{v}
+                                  </span>
+                                ))}
+                              </div>
+                              {eqFlagTpl.specialEffect && (
+                                <div className="text-[10px] text-[#6AD19E] truncate">{eqFlagTpl.specialEffect}</div>
+                              )}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onEquipItem(hero.id, 'TROOP', undefined)}
+                            className="px-2.5 py-1 rounded border border-[#5C3A38] bg-[#291717] hover:bg-[#3B1E1E] text-[10.5px] font-semibold text-[#F0A095] cursor-pointer shrink-0"
+                          >
+                            해제
+                          </button>
+                        </>
+                      ) : (
+                        <div className="flex items-center justify-between gap-2 w-full">
+                          <div className="flex items-center gap-2 text-[11px] text-[#B7A68F]">
+                            <Flag className="w-4 h-4 text-[#8D6E42] shrink-0" />
+                            <span>
+                              장착된 깃발 없음 · 기본 편성 <strong className="text-[#F3DFB1]">{cls.name}({cls.hanja})</strong>
+                            </span>
+                          </div>
+                          <span className="text-[10px] text-[#8C7B65] shrink-0">아래에서 깃발 선택</span>
+                        </div>
+                      )}
                     </div>
 
-                    <div className={`flex-1 min-h-0 flex flex-col justify-between ${compact ? 'gap-1' : 'gap-2'} overflow-y-auto pr-0.5`}>
-                      <div className={`flex flex-col items-center justify-center ${compact ? 'gap-1.5 py-1' : 'gap-2.5 py-2'} bg-[radial-gradient(ellipse_at_center,rgba(212,168,83,0.08),transparent_70%)] rounded px-2`}>
-                        <div className="flex items-start justify-center">
-                          {renderSlotSquare('TROOP', true)}
-                        </div>
-                        <div className={`grid grid-cols-4 ${compact ? 'gap-2' : 'gap-3 @2xl:gap-6'} w-full max-w-lg justify-items-center`}>
-                          {EQUIP_BOTTOM_SLOTS.map((slot) => renderSlotSquare(slot, false))}
-                        </div>
+                    {/* Owned Troop Flags Grid */}
+                    <div className="rounded-lg border border-[#5D4632] bg-[#18120D]/95 p-2 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-[#F3DFB1] flex items-center gap-1.5">
+                          <Flag className="w-3.5 h-3.5 text-[#D4A853]" />
+                          보유 군기(깃발) 장착 ({ownedTroopFlags.length})
+                        </span>
+                        <span className="text-[10px] text-[#B7A68F]">
+                          모든 장비는 병종 깃발로 장착됩니다
+                        </span>
                       </div>
 
-                      {/* Immediate Quick-Equip Troop Flag Bar inside 보물 tab */}
-                      <div className="rounded-lg border border-[#6E5333] bg-[#18120D]/95 p-2 space-y-1.5 shrink-0">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-bold text-[#F3DFB1] flex items-center gap-1.5">
-                            <Flag className="w-3.5 h-3.5 text-[#D4A853]" />
-                            병종 깃발 즉시 착용 ({ownedTroopFlags.length})
-                          </span>
-                          <span className="text-[10px] text-[#B7A68F]">
-                            깃발 클릭 시 바로 장착·교체
-                          </span>
+                      {ownedTroopFlags.length === 0 ? (
+                        <div className="text-[10.5px] text-[#8C7B65] py-2 text-center">
+                          보유 중인 병종 깃발이 없습니다. [상점]이나 [병종]에서 깃발을 구입하세요.
                         </div>
-                        {ownedTroopFlags.length === 0 ? (
-                          <div className="text-[10.5px] text-[#8C7B65] py-1">
-                            보유 중인 병종 깃발이 없습니다. 상단 [병종] 탭에서 구입하세요.
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
-                            {ownedTroopFlags.map((flagItem) => {
-                              const flagTpl = ITEM_TEMPLATES[flagItem.templateId];
-                              if (!flagTpl) return null;
-                              const allowedForHero = canHeroUseExclusiveItem(hero.id, flagTpl.id);
-                              const exclusiveName = flagTpl.exclusiveHeroId
-                                ? HERO_TEMPLATES[flagTpl.exclusiveHeroId]?.name ?? flagTpl.exclusiveHeroId
-                                : null;
-                              const ownerId = equippedOwnerMap.get(flagItem.instanceId);
-                              const isEquippedHere = ownerId === hero.id;
-                              const ownerName = ownerId ? HERO_TEMPLATES[ownerId]?.name : null;
-                              return (
-                                <button
-                                  key={flagItem.instanceId}
-                                  type="button"
-                                  disabled={!allowedForHero && !isEquippedHere}
-                                  onClick={() =>
-                                    onEquipItem(
-                                      hero.id,
-                                      'TROOP',
-                                      isEquippedHere ? undefined : flagItem.instanceId
-                                    )
-                                  }
-                                  className={`shrink-0 flex items-center gap-1.5 px-2 py-1 rounded-md border text-left transition-all ${
-                                    !allowedForHero && !isEquippedHere
-                                      ? 'bg-[#19130E] border-[#382B20] opacity-55 cursor-not-allowed'
-                                      : isEquippedHere
-                                      ? 'bg-[#362717] border-[#F2CE74] ring-1 ring-[#F2CE74]/40 cursor-pointer'
-                                      : 'bg-[#221912] border-[#4A3829] hover:border-[#D4A853] cursor-pointer'
-                                  }`}
-                                  title={
-                                    !allowedForHero
-                                      ? `${exclusiveName ?? '특정 장수'} 전용 병종`
-                                      : `${flagTpl.name} Lv.${flagItem.upgradeLevel + 1} (${isEquippedHere ? '해제' : '즉시 장착'})`
-                                  }
-                                >
-                                  <ItemArt
-                                    slot="TROOP"
-                                    isFlag
-                                    name={flagTpl.name}
-                                    rarity={flagTpl.rarity}
-                                    size="xs"
-                                    className="!w-7 !h-7"
-                                  />
-                                  <div className="min-w-0 max-w-[115px]">
-                                    <div
-                                      className="text-[10.5px] font-bold truncate"
+                      ) : (
+                        <div className="grid grid-cols-1 @md:grid-cols-2 gap-1.5">
+                          {ownedTroopFlags.map((flagItem) => {
+                            const flagTpl = ITEM_TEMPLATES[flagItem.templateId];
+                            if (!flagTpl) return null;
+                            const allowedForHero = canHeroUseExclusiveItem(hero.id, flagTpl.id);
+                            const exclusiveName = flagTpl.exclusiveHeroId
+                              ? HERO_TEMPLATES[flagTpl.exclusiveHeroId]?.name ?? flagTpl.exclusiveHeroId
+                              : null;
+                            const ownerId = equippedOwnerMap.get(flagItem.instanceId);
+                            const isEquippedHere = ownerId === hero.id;
+                            const ownerName = ownerId ? HERO_TEMPLATES[ownerId]?.name : null;
+                            const flagStats = getItemStatsWithUpgrade(flagTpl.id);
+                            const grantedCls = flagTpl.grantsTroopClass ? TROOP_CLASSES[flagTpl.grantsTroopClass] : null;
+
+                            return (
+                              <button
+                                key={flagItem.instanceId}
+                                type="button"
+                                disabled={!allowedForHero && !isEquippedHere}
+                                onClick={() =>
+                                  onEquipItem(
+                                    hero.id,
+                                    'TROOP',
+                                    isEquippedHere ? undefined : flagItem.instanceId
+                                  )
+                                }
+                                className={`flex items-center gap-2 p-1.5 rounded-md border text-left transition-all ${
+                                  !allowedForHero && !isEquippedHere
+                                    ? 'bg-[#19130E] border-[#382B20] opacity-55 cursor-not-allowed'
+                                    : isEquippedHere
+                                    ? 'bg-[#362717] border-[#F2CE74] ring-1 ring-[#F2CE74]/40 cursor-pointer'
+                                    : 'bg-[#221912] border-[#4A3829] hover:border-[#D4A853] cursor-pointer'
+                                }`}
+                              >
+                                <ItemArt
+                                  src={flagTpl.imageUrl}
+                                  slot="TROOP"
+                                  isFlag
+                                  name={flagTpl.name}
+                                  rarity={flagTpl.rarity}
+                                  size="xs"
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span
+                                      className="text-[11px] font-bold truncate"
                                       style={{ color: RARITY_COLORS[flagTpl.rarity] }}
                                     >
                                       {flagTpl.name}
-                                    </div>
-                                    <div className="text-[9px] font-mono-num text-[#DFD1BC] truncate">
-                                      Lv.{flagItem.upgradeLevel + 1} ·{' '}
+                                    </span>
+                                    <span className="text-[9.5px] font-semibold text-[#DFD1BC] shrink-0">
                                       {!allowedForHero && exclusiveName
                                         ? `${exclusiveName} 전용`
                                         : isEquippedHere
-                                        ? '착용중'
-                                        : ownerName ?? '보유'}
-                                    </div>
+                                        ? '해제'
+                                        : ownerName
+                                        ? `${ownerName} 착용`
+                                        : '장착'}
+                                    </span>
                                   </div>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className={`shrink-0 ${compact ? 'px-2 py-1' : 'p-2'} rounded border border-[#5D4632] bg-[#1C140F] flex items-center justify-between gap-2`}>
-                      <span className="text-[11px] text-[#DFD1BC] truncate">
-                        선택 슬롯: <strong className="text-[#F0C869]">{SLOT_LABELS[treasureFocus]}</strong>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setTreasureSubView('PICKER')}
-                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-[#C99C4A] hover:bg-[#DFB25E] text-[#1A120A] text-[11px] font-bold cursor-pointer whitespace-nowrap"
-                      >
-                        <span>창고·제련 열기</span>
-                        <ArrowRight className="w-3 h-3" />
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
-                    <div className="shrink-0 flex flex-wrap items-center justify-between gap-1.5 pb-1.5 border-b border-[#5C4532]">
-                      <button
-                        type="button"
-                        onClick={() => setTreasureSubView('SLOTS')}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#7E613B] bg-[#241A13] hover:bg-[#34261B] text-[11px] font-bold text-[#F3DFB1] cursor-pointer whitespace-nowrap"
-                      >
-                        <ArrowLeft className="w-3 h-3 text-[#D4A853]" />
-                        <span>5슬롯</span>
-                      </button>
-
-                      <div className="flex flex-wrap items-center gap-1">
-                        {ALL_TREASURE_SLOTS.map((sl) => (
-                          <button
-                            key={sl}
-                            type="button"
-                            onClick={() => setTreasureFocus(sl)}
-                            className={`px-2 py-0.5 rounded text-[10.5px] font-semibold cursor-pointer whitespace-nowrap ${
-                              treasureFocus === sl
-                                ? 'bg-[#C99C4A] text-[#1A120A] font-bold'
-                                : 'bg-[#1D150F] text-[#C5B49C] hover:text-white border border-[#493728]'
-                            }`}
-                          >
-                            {SLOT_LABELS[sl].replace(' · 서적', '')}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {(() => {
-                      const slot = treasureFocus;
-                      const instId = hero.equippedItems[slot];
-                      const item = inventory.find((i) => i.instanceId === instId);
-                      const itemTpl = item ? ITEM_TEMPLATES[item.templateId] : null;
-                      const itemStats = item
-                        ? getItemStatsWithUpgrade(item.templateId, item.upgradeLevel)
-                        : null;
-                      const maxUp = slot === 'TROOP' ? 9 : 5;
-                      const upCostGold = item ? (item.upgradeLevel + 1) * 105 : 0;
-                      const upCostStones = item ? Math.min(4, item.upgradeLevel + 1) : 0;
-                      const canUp =
-                        item && item.upgradeLevel < maxUp && gold >= upCostGold && stones >= upCostStones;
-
-                      const filteredVault = inventory.filter((i) => {
-                        const it = ITEM_TEMPLATES[i.templateId];
-                        return Boolean(it && it.slot === slot);
-                      });
-
-                      return (
-                        <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
-                          <div className="shrink-0 p-2 rounded border border-[#5D4632] bg-[#1C140F] flex items-center justify-between gap-2">
-                            {item && itemTpl && itemStats ? (
-                              <div className="min-w-0 flex-1">
-                                <span
-                                  className="text-xs font-bold"
-                                  style={{ color: RARITY_COLORS[itemTpl.rarity] }}
-                                >
-                                  {itemTpl.name}
-                                  {slot === 'TROOP'
-                                    ? ` (Lv.${item.upgradeLevel + 1}/10)`
-                                    : item.upgradeLevel > 0
-                                    ? ` +${item.upgradeLevel}`
-                                    : ''}
-                                </span>
-                                <div className="text-[10px] font-mono-num text-[#DFD1BC] truncate">
-                                  {Object.entries(itemStats)
-                                    .map(([k, v]) => `${k.toUpperCase()}+${v}`)
-                                    .join(' ')}
+                                  <div className="text-[9.5px] text-[#E5BC66] truncate">
+                                    {grantedCls ? `${grantedCls.name}(${grantedCls.hanja})` : '전술 군기'}
+                                  </div>
+                                  <div className="text-[9.5px] font-mono-num text-[#B7A68F] truncate">
+                                    {Object.entries(flagStats)
+                                      .map(([k, v]) => `${k.toUpperCase()}+${v}`)
+                                      .join(' ')}
+                                  </div>
                                 </div>
-                              </div>
-                            ) : (
-                              <div className="text-[11px] text-[#A89680]">
-                                장착된 {SLOT_LABELS[slot]} 없음
-                              </div>
-                            )}
-                            {item && (
-                              <div className="flex items-center gap-1 shrink-0">
-                                <button
-                                  type="button"
-                                  disabled={!canUp}
-                                  onClick={() => onUpgradeItem(item.instanceId)}
-                                  className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[10.5px] font-bold whitespace-nowrap ${
-                                    item.upgradeLevel >= maxUp
-                                      ? 'bg-[#2B2119] text-[#E5BC66]'
-                                      : canUp
-                                      ? 'bg-[#2E7D46] hover:bg-[#3A9A57] text-white cursor-pointer'
-                                      : 'bg-[#2B2119] text-[#6E5C4B] cursor-not-allowed'
-                                  }`}
-                                >
-                                  <Hammer className="w-3 h-3" />
-                                  {item.upgradeLevel >= maxUp ? 'MAX' : `제련(${upCostGold}은·${upCostStones}석)`}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => onEquipItem(hero.id, slot, undefined)}
-                                  className="px-2 py-1 rounded border border-[#5D4632] bg-[#241A13] text-[10.5px] text-[#C6B69F] cursor-pointer"
-                                >
-                                  해제
-                                </button>
-                              </div>
-                            )}
-                          </div>
-
-                          <div className="flex-1 min-h-0 grid grid-cols-2 gap-1.5 overflow-y-auto pr-1 content-start">
-                            {filteredVault.map((vItem) => {
-                              const it = ITEM_TEMPLATES[vItem.templateId];
-                              const st = getItemStatsWithUpgrade(vItem.templateId, vItem.upgradeLevel);
-                              const allowedForHero = canHeroUseExclusiveItem(hero.id, it.id);
-                              const exclusiveName = it.exclusiveHeroId
-                                ? HERO_TEMPLATES[it.exclusiveHeroId]?.name ?? it.exclusiveHeroId
-                                : null;
-                              const ownerId = equippedOwnerMap.get(vItem.instanceId);
-                              const ownerName = ownerId ? HERO_TEMPLATES[ownerId]?.name : null;
-                              const isSelf = ownerId === hero.id;
-                              return (
-                                <button
-                                  key={vItem.instanceId}
-                                  type="button"
-                                  disabled={isSelf || !allowedForHero}
-                                  onClick={() => onEquipItem(hero.id, slot, vItem.instanceId)}
-                                  className={`text-left p-2 rounded border flex items-center gap-2 transition-colors ${
-                                    isSelf
-                                      ? 'bg-[#35271C] border-[#D4A853] cursor-default'
-                                      : !allowedForHero
-                                      ? 'bg-[#19130E] border-[#382B20] opacity-55 cursor-not-allowed'
-                                      : 'bg-[#221912] border-[#4A3829] hover:border-[#D4A853]/80 cursor-pointer'
-                                  }`}
-                                >
-                                  <ItemArt src={it.imageUrl} slot={it.slot} name={it.name} rarity={it.rarity} size="xs" />
-                                  <div className="min-w-0 flex-1">
-                                    <div className="flex items-center justify-between gap-1">
-                                      <span
-                                        className="text-[11px] font-bold truncate"
-                                        style={{ color: RARITY_COLORS[it.rarity] }}
-                                      >
-                                        {it.name}
-                                        {vItem.upgradeLevel > 0 ? ` +${vItem.upgradeLevel}` : ''}
-                                      </span>
-                                      <span className="text-[9.5px] text-[#B7A68F] shrink-0">
-                                        {!allowedForHero && exclusiveName
-                                          ? `${exclusiveName} 전용`
-                                          : isSelf
-                                          ? '장착'
-                                          : ownerName ?? '보유'}
-                                      </span>
-                                    </div>
-                                    <div className="text-[9.5px] font-mono-num text-[#DFD1BC] truncate">
-                                      {Object.entries(st)
-                                        .map(([k, v]) => `${k.toUpperCase()}+${v}`)
-                                        .join(' ')}
-                                    </div>
-                                  </div>
-                                </button>
-                              );
-                            })}
-                          </div>
+                              </button>
+                            );
+                          })}
                         </div>
-                      );
-                    })()}
+                      )}
+                    </div>
+
+                    {/* Quick 10-Troop Class Switcher */}
+                    <div className="rounded-lg border border-[#4D3A2A] bg-[#16100C] p-2 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                        <span className="font-bold text-[#E6CE9E]">10대 정규 병종 전환 · 해금</span>
+                        <span className="font-mono-num text-[#B7A68F]">
+                          은화 <strong className="text-[#F0C562]">{gold.toLocaleString()}</strong> · 교본{' '}
+                          <strong className="text-[#5ED098]">{classManuals}</strong>
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 @xl:grid-cols-5 gap-1">
+                        {Object.values(TROOP_CLASSES).map((c) => {
+                          const isCurrent = activeTroopClass === c.id;
+                          const isUnlocked = hero.unlockedClasses.includes(c.id);
+                          const allowed = canHeroUseExclusiveTroopClass(hero.id, c.id);
+                          const canAfford = gold >= c.goldCost && classManuals >= c.manualCost;
+                          return (
+                            <button
+                              key={c.id}
+                              type="button"
+                              disabled={isCurrent || !allowed || (!isUnlocked && !canAfford)}
+                              onClick={() => onChangeOrPromoteClass(hero.id, c.id)}
+                              className={`px-2 py-1 rounded border text-left transition-colors ${
+                                isCurrent
+                                  ? 'bg-[#362717] border-[#F2CE74] text-[#F5E6C8] cursor-default'
+                                  : isUnlocked
+                                  ? 'bg-[#211811] border-[#5D4632] hover:border-[#D4A853] text-[#DFD1BC] cursor-pointer'
+                                  : canAfford && allowed
+                                  ? 'bg-[#1D1712] border-[#6E5333] hover:border-[#E5BC66] text-[#D4A853] cursor-pointer'
+                                  : 'bg-[#15110E] border-[#33271D] text-[#766654] cursor-not-allowed'
+                              }`}
+                              title={`${c.name} (${c.hanja}) · ${c.uniqueMechanic}`}
+                            >
+                              <div className="text-[10.5px] font-bold truncate">
+                                {c.name}
+                              </div>
+                              <div className="text-[9px] font-mono-num truncate opacity-85">
+                                {isCurrent ? '적용 중' : isUnlocked ? '전환' : `${c.goldCost}은·교${c.manualCost}`}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
-                )}
-              </div>
-            )}
+                </div>
+              );
+            })()}
 
             {/* TAB 3: 명장 UI (명장 8인 전용) */}
             {resolvedActiveTab === 'MASTER' && masterEligible && (
@@ -2334,14 +2171,9 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                     <div className="flex items-start gap-1.5 px-1">
                       <span className="text-[#C8B18B] shrink-0">◇</span>
                       <span>
-                        여포 극살극 Lv.8+ & 언월진 시{' '}
+                        여포 2차 정예 병종(도보병 등) & 언월진 시{' '}
                         <span className="text-[#59D98E] font-semibold">치명타 80% 고정(월아천충)</span> (
-                        {activeTroopClass === 'geuksalgeuk' &&
-                        activeVariantLv >= 8 &&
-                        heroFormId === 'CRESCENT'
-                          ? '발동 중'
-                          : '미충족'}
-                        )
+                        {cls.tier === 2 && heroFormId === 'CRESCENT' ? '발동 중' : '미충족'})
                       </span>
                     </div>
                   )}
@@ -2349,7 +2181,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
               </div>
             )}
 
-            {/* Pinned Bottom Tab Bar (능력 / 보물 / [조운 전용 명장] / 병서) */}
+            {/* Pinned Bottom Tab Bar (능력 / 장비 / [명장] / 병서) */}
             <div className={`shrink-0 ${compact ? 'pt-1' : 'pt-1.5'} border-t border-[#4B392A] flex justify-end`}>
               <div
                 className={`grid ${bottomTabs.length === 4 ? 'grid-cols-4' : 'grid-cols-3'} ${

@@ -27,7 +27,6 @@ import {
   MASTER_FEATURES,
   MILITARY_BOOK_DROPS,
   SKILLS,
-  SPECIAL_TROOPS,
   TROOP_CLASSES,
   TROOP_ITEM_BY_CLASS,
   createInitialBonds,
@@ -57,7 +56,6 @@ import {
   MAX_EQUIPPED_SKILLS,
   MAX_FORMATION_LEVEL,
   MAX_SKILL_LEVEL,
-  MAX_VARIANT_LEVEL,
   SKILL_FRAGMENT_NAME,
   STARTING_PROMOTION_TIER,
   applyBookExpGain,
@@ -85,8 +83,6 @@ import {
   getSkillBookGradeLabel,
   getSkillGradeBadgeLabel,
   getSkillPromoteCost,
-  getSpecialTroopCost,
-  getVariantTrainCost,
   rollSkillGachaToWarehouse,
 } from './utils/combatMath';
 import { playSfx, setSoundMuted } from './utils/sound';
@@ -186,11 +182,6 @@ function createHeroInstance(heroId: string, troopItemInstanceId?: string): HeroI
     legendAwakened: false,
     troopClass: tpl.defaultClass,
     unlockedClasses: [tpl.defaultClass],
-    classVariantLevels: { [tpl.defaultClass]: 1 },
-    equippedSpecialTroopId: undefined,
-    specialTroopLevels: {},
-    equippedBookIds: [],
-    bookLevels: {},
     equippedItems: troopItemInstanceId ? { TROOP: troopItemInstanceId } : {},
     equippedSkillIds: [...tpl.startingSkills].slice(0, MAX_EQUIPPED_SKILLS),
     learnedSkillIds: [...tpl.startingSkills],
@@ -206,12 +197,12 @@ function createHeroInstance(heroId: string, troopItemInstanceId?: string): HeroI
   };
 }
 
-function createTroopItemForClass(troopClass: TroopClassId, upgradeLevel = 0, tag = 'init'): InventoryItem {
-  const templateId = TROOP_ITEM_BY_CLASS[troopClass] ?? 'trp_guardian';
+function createTroopItemForClass(troopClass: TroopClassId, _upgradeLevel = 0, tag = 'init'): InventoryItem {
+  const templateId = TROOP_ITEM_BY_CLASS[troopClass] ?? 'trp_shield_infantry';
   return {
     instanceId: `trp_${tag}_${troopClass}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
     templateId,
-    upgradeLevel: Math.max(0, Math.min(9, upgradeLevel)),
+    upgradeLevel: 0,
   };
 }
 
@@ -290,10 +281,9 @@ function createEmptySave(): GameSaveState {
     formationId: 'CRANE',
     formationSlots: [],
     inventory: [
-      { instanceId: 'start_wpn_1', templateId: 'wpn_iron_halberd', upgradeLevel: 0 },
-      { instanceId: 'start_arm_1', templateId: 'arm_leather_lamellar', upgradeLevel: 0 },
-      { instanceId: 'start_mnt_1', templateId: 'mnt_warhorse', upgradeLevel: 0 },
-      { instanceId: 'start_rel_1', templateId: 'rel_bronze_compass', upgradeLevel: 0 },
+      { instanceId: 'start_trp_1', templateId: 'trp_spearman', upgradeLevel: 0 },
+      { instanceId: 'start_trp_2', templateId: 'trp_light_cavalry', upgradeLevel: 0 },
+      { instanceId: 'start_trp_3', templateId: 'trp_archer', upgradeLevel: 0 },
     ],
     bonds: createInitialBonds(),
     unlockedSkillBooks: [],
@@ -314,18 +304,57 @@ function loadSave(): GameSaveState {
     if (!parsed || typeof parsed !== 'object' || !parsed.bonds) return createEmptySave();
     const base = createEmptySave();
 
-    const nextInventory = Array.isArray(parsed.inventory) ? [...parsed.inventory] : [...base.inventory];
+    const LEGACY_CLASS_MIGRATION: Record<string, TroopClassId> = {
+      cavalry: 'light_cavalry',
+      tiger_cavalry: 'heavy_cavalry',
+      cheongnyong_gisa: 'heavy_cavalry',
+      guardian: 'shield_infantry',
+      peerless_blade: 'blade_infantry',
+      geuksalgeuk: 'blade_infantry',
+      hamjin: 'halberdier',
+      seondeung_sa: 'halberdier',
+      baekui_changbyeong: 'halberdier',
+      white_horse: 'crossbowman',
+      hyohui_archers: 'crossbowman',
+      shin_guno: 'crossbowman',
+      crouching_sage: 'strategist',
+      cheonsa_bokryong: 'siege',
+    };
+    const normalizeTroopClass = (cls: string | undefined, fallback: TroopClassId): TroopClassId => {
+      if (cls && cls in TROOP_CLASSES) return cls as TroopClassId;
+      if (cls && LEGACY_CLASS_MIGRATION[cls]) return LEGACY_CLASS_MIGRATION[cls];
+      return fallback;
+    };
+
+    const rawInv = Array.isArray(parsed.inventory) ? parsed.inventory : [...base.inventory];
+    const nextInventory = rawInv
+      .filter((it) => Boolean(it && ITEM_TEMPLATES[it.templateId]?.slot === 'TROOP'))
+      .map((it) => ({ ...it, upgradeLevel: 0 }));
+    const validFlagIds = new Set(nextInventory.map((it) => it.instanceId));
+
     const rawRoster = parsed.roster ?? {};
     const hydratedRoster: Record<string, HeroInstance> = {};
     for (const [hid, h] of Object.entries(rawRoster)) {
       const tpl = HERO_TEMPLATES[hid];
       if (!tpl || !h) continue;
-      const eq = { ...(h.equippedItems ?? {}) };
+      const safeTroopClass = normalizeTroopClass(h.troopClass, tpl.defaultClass);
+      const safeUnlockedClasses = Array.from(
+        new Set([
+          tpl.defaultClass,
+          safeTroopClass,
+          ...(Array.isArray(h.unlockedClasses)
+            ? h.unlockedClasses.map((c) => normalizeTroopClass(c, tpl.defaultClass))
+            : []),
+        ])
+      );
+      const eq: HeroInstance['equippedItems'] =
+        h.equippedItems?.TROOP && validFlagIds.has(h.equippedItems.TROOP)
+          ? { TROOP: h.equippedItems.TROOP }
+          : {};
       if (!eq.TROOP) {
-        const curCls = h.troopClass || tpl.defaultClass;
-        const upg = Math.max(0, Math.min(9, (h.classVariantLevels?.[curCls] ?? 1) - 1));
-        const troopItem = createTroopItemForClass(curCls, upg, hid);
+        const troopItem = createTroopItemForClass(safeTroopClass, 0, hid);
         nextInventory.push(troopItem);
+        validFlagIds.add(troopItem.instanceId);
         eq.TROOP = troopItem.instanceId;
       }
       const rawTier = typeof h.promotionTier === 'number' ? h.promotionTier : 0;
@@ -344,22 +373,78 @@ function loadSave(): GameSaveState {
         eligibleMaster && Array.isArray(h.unlockedMasterFeatureIds)
           ? h.unlockedMasterFeatureIds
           : [];
-      const nextLearned =
-        hid === 'gongsunzan' && !h.learnedSkillIds.includes('tac_barrage')
-          ? [...h.learnedSkillIds, 'tac_barrage']
-          : h.learnedSkillIds;
-      const baseEquipped = h.equippedSkillIds.slice(0, MAX_EQUIPPED_SKILLS);
-      const nextEquipped =
-        hid === 'gongsunzan' &&
-        !baseEquipped.includes('tac_barrage') &&
-        baseEquipped.length < MAX_EQUIPPED_SKILLS
-          ? [...baseEquipped, 'tac_barrage']
-          : baseEquipped;
+      const LEGACY_SKILL_MIGRATION: Record<string, string> = {
+        tac_diamond: 'tac_iron_aegis',
+        tac_barrier: 'tac_spear_wall',
+        tac_insight: 'tac_calm',
+        tac_assist: 'tac_war_drum',
+        tac_fame: 'tac_weaken_ploy',
+        tac_healing: 'tac_battle_medic',
+        tac_purify_array: 'tac_calm',
+        tac_armor_pierce: 'tac_iron_breaker',
+        tac_flame_brand: 'tac_fire_ploy',
+        tac_frost_snare: 'tac_water_flood',
+        tac_sp_siphon: 'tac_confusion_ploy',
+        tac_ambush_trap: 'tac_ambush',
+        tac_blood_reap: 'tac_rout_charge',
+        tac_boss_breaker: 'tac_crit_focus',
+        tac_tactical_tempo: 'tac_war_drum',
+        tac_barrage: 'tac_rain_arrows',
+        tac_coop_strike: 'tac_rout_charge',
+        tac_mind_absorb: 'tac_weaken_ploy',
+        tac_snipe: 'tac_rain_arrows',
+        tac_charge: 'tac_cavalry_charge',
+        tac_eight_trigrams: 'tac_wind_ploy',
+      };
+      const normalizeSkillId = (sid: string): string | null => {
+        const mapped = LEGACY_SKILL_MIGRATION[sid] ?? sid;
+        return SKILLS[mapped] ? mapped : null;
+      };
+      const nextLearned = Array.from(
+        new Set(
+          (Array.isArray(h.learnedSkillIds) ? h.learnedSkillIds : tpl.startingSkills)
+            .map(normalizeSkillId)
+            .filter((id): id is string => Boolean(id))
+        )
+      );
+      const nextEquipped = Array.from(
+        new Set(
+          (Array.isArray(h.equippedSkillIds) ? h.equippedSkillIds : [])
+            .map(normalizeSkillId)
+            .filter((id): id is string => Boolean(id))
+        )
+      ).slice(0, MAX_EQUIPPED_SKILLS);
+      const nextSkillLevels: Record<string, number> = {};
+      for (const [rawId, lv] of Object.entries(h.skillLevels ?? {})) {
+        const normId = normalizeSkillId(rawId);
+        if (normId && typeof lv === 'number') {
+          nextSkillLevels[normId] = Math.max(nextSkillLevels[normId] ?? 1, lv);
+        }
+      }
+
+      const {
+        classVariantLevels: _legacyVar,
+        equippedSpecialTroopId: _legacySpId,
+        specialTroopLevels: _legacySpLv,
+        equippedBookIds: _legacyEqBooks,
+        bookLevels: _legacyBookLvs,
+        ...cleanHeroFields
+      } = h as HeroInstance & {
+        classVariantLevels?: unknown;
+        equippedSpecialTroopId?: unknown;
+        specialTroopLevels?: unknown;
+        equippedBookIds?: unknown;
+        bookLevels?: unknown;
+      };
+
       hydratedRoster[hid] = {
-        ...h,
+        ...cleanHeroFields,
+        troopClass: safeTroopClass,
+        unlockedClasses: safeUnlockedClasses,
         unspentPoints: 0,
         learnedSkillIds: nextLearned,
         equippedSkillIds: nextEquipped,
+        skillLevels: nextSkillLevels,
         promotionTier: safeTier,
         masterGrade,
         zhaoyunMasterGrade: zyGrade,
@@ -377,12 +462,7 @@ function loadSave(): GameSaveState {
           agi: h.bookBonusStats?.agi ?? 0,
         },
         legendAwakened: hid === 'zhaoyun' ? masterGrade >= 5 || Boolean(h.legendAwakened) : false,
-        equippedSpecialTroopId: h.equippedSpecialTroopId,
-        specialTroopLevels: h.specialTroopLevels ?? {},
-        equippedBookIds: [],
-        bookLevels: {},
         equippedItems: eq,
-        classVariantLevels: h.classVariantLevels ?? { [h.troopClass]: 1 },
         formationId: h.formationId ?? parsed.formationId ?? 'CRANE',
       };
     }
@@ -434,7 +514,76 @@ function loadSave(): GameSaveState {
             .filter((id): id is CitadelEdictId => CITADEL_EDICTS.some((e) => e.id === id))
             .slice(0, 2)
         : [],
-      storedSkillBooks: { ...(parsed.storedSkillBooks ?? {}) },
+      storedSkillBooks: (() => {
+        const LEGACY_BOOK_MIGRATION: Record<string, string> = {
+          tac_diamond: 'tac_iron_aegis',
+          tac_barrier: 'tac_spear_wall',
+          tac_insight: 'tac_calm',
+          tac_assist: 'tac_war_drum',
+          tac_fame: 'tac_weaken_ploy',
+          tac_healing: 'tac_battle_medic',
+          tac_purify_array: 'tac_calm',
+          tac_armor_pierce: 'tac_iron_breaker',
+          tac_flame_brand: 'tac_fire_ploy',
+          tac_frost_snare: 'tac_water_flood',
+          tac_sp_siphon: 'tac_confusion_ploy',
+          tac_ambush_trap: 'tac_ambush',
+          tac_blood_reap: 'tac_rout_charge',
+          tac_boss_breaker: 'tac_crit_focus',
+          tac_tactical_tempo: 'tac_war_drum',
+          tac_barrage: 'tac_rain_arrows',
+          tac_coop_strike: 'tac_rout_charge',
+          tac_mind_absorb: 'tac_weaken_ploy',
+          tac_snipe: 'tac_rain_arrows',
+          tac_charge: 'tac_cavalry_charge',
+          tac_eight_trigrams: 'tac_wind_ploy',
+        };
+        const out: Record<string, number> = {};
+        for (const [key, qty] of Object.entries(parsed.storedSkillBooks ?? {})) {
+          if (typeof qty !== 'number' || qty <= 0) continue;
+          const sep = key.lastIndexOf('__');
+          if (sep === -1) continue;
+          const rawSkillId = key.slice(0, sep);
+          const grade = key.slice(sep + 2);
+          const mappedSkillId = LEGACY_BOOK_MIGRATION[rawSkillId] ?? rawSkillId;
+          if (!SKILLS[mappedSkillId]) continue;
+          const nextKey = `${mappedSkillId}__${grade}`;
+          out[nextKey] = (out[nextKey] ?? 0) + qty;
+        }
+        return out;
+      })(),
+      unlockedSkillBooks: Array.from(
+        new Set(
+          (Array.isArray(parsed.unlockedSkillBooks) ? parsed.unlockedSkillBooks : [])
+            .map((sid) => {
+              const map: Record<string, string> = {
+                tac_diamond: 'tac_iron_aegis',
+                tac_barrier: 'tac_spear_wall',
+                tac_insight: 'tac_calm',
+                tac_assist: 'tac_war_drum',
+                tac_fame: 'tac_weaken_ploy',
+                tac_healing: 'tac_battle_medic',
+                tac_purify_array: 'tac_calm',
+                tac_armor_pierce: 'tac_iron_breaker',
+                tac_flame_brand: 'tac_fire_ploy',
+                tac_frost_snare: 'tac_water_flood',
+                tac_sp_siphon: 'tac_confusion_ploy',
+                tac_ambush_trap: 'tac_ambush',
+                tac_blood_reap: 'tac_rout_charge',
+                tac_boss_breaker: 'tac_crit_focus',
+                tac_tactical_tempo: 'tac_war_drum',
+                tac_barrage: 'tac_rain_arrows',
+                tac_coop_strike: 'tac_rout_charge',
+                tac_mind_absorb: 'tac_weaken_ploy',
+                tac_snipe: 'tac_rain_arrows',
+                tac_charge: 'tac_cavalry_charge',
+                tac_eight_trigrams: 'tac_wind_ploy',
+              };
+              return map[sid] ?? sid;
+            })
+            .filter((sid) => Boolean(SKILLS[sid]))
+        )
+      ),
       dismantledSkillFragments:
         typeof parsed.dismantledSkillFragments === 'number'
           ? Math.max(0, parsed.dismantledSkillFragments)
@@ -513,13 +662,11 @@ export default function App() {
     const total = list.reduce((acc, h) => {
       const b = h.bookBonusStats;
       const bookSum = (b?.str ?? 0) + (b?.int ?? 0) + (b?.ldr ?? 0) + (b?.agi ?? 0);
-      const maxVar = Math.max(1, ...Object.values(h.classVariantLevels ?? { [h.troopClass]: 1 }));
       return (
         acc +
         h.level +
         (h.promotionTier ?? 0) * 2 +
-        Math.floor(bookSum / 4) +
-        Math.floor((maxVar - 1) / 3)
+        Math.floor(bookSum / 4)
       );
     }, 0);
     return total / list.length;
@@ -542,8 +689,8 @@ export default function App() {
       roster[id] = createHeroInstance(id, trpItem.instanceId);
     });
     const extraStarter: InventoryItem = heroIds.includes('zhouyu')
-      ? { instanceId: 'starter_fan', templateId: 'wpn_feather_fan', upgradeLevel: 1 }
-      : { instanceId: 'starter_sword', templateId: 'wpn_twin_swords', upgradeLevel: 0 };
+      ? { instanceId: 'starter_bonus_flag', templateId: 'trp_strategist', upgradeLevel: 0 }
+      : { instanceId: 'starter_bonus_flag', templateId: 'trp_halberdier', upgradeLevel: 0 };
 
     const slots = buildAutoFormationSlots(roster, heroIds);
 
@@ -1005,12 +1152,11 @@ export default function App() {
         }
       }
       playSfx('levelup');
-      const curVarLv = h.classVariantLevels?.[classId] ?? 1;
       const trpTemplateId = TROOP_ITEM_BY_CLASS[classId];
       let nextInv = [...prev.inventory];
       let targetInst = nextInv.find((it) => it.templateId === trpTemplateId);
       if (!targetInst) {
-        targetInst = createTroopItemForClass(classId, curVarLv - 1, heroId);
+        targetInst = createTroopItemForClass(classId, 0, heroId);
         nextInv = [...nextInv, targetInst];
       }
       const nextRoster = { ...prev.roster };
@@ -1031,10 +1177,6 @@ export default function App() {
         troopClass: classId,
         equippedItems: { ...h.equippedItems, TROOP: targetInst.instanceId },
         unlockedClasses: already ? h.unlockedClasses : [...h.unlockedClasses, classId],
-        classVariantLevels: {
-          ...h.classVariantLevels,
-          [classId]: curVarLv,
-        },
       };
       return {
         ...prev,
@@ -1042,43 +1184,6 @@ export default function App() {
         classManuals: already ? prev.classManuals : prev.classManuals - cls.manualCost,
         inventory: nextInv,
         roster: nextRoster,
-      };
-    });
-  };
-
-  const handleTrainVariantClass = (heroId: string, classId: TroopClassId) => {
-    const cls = TROOP_CLASSES[classId];
-    if (!cls) return;
-    setSave((prev) => {
-      const h = prev.roster[heroId];
-      if (!h) return prev;
-      const curLv = h.classVariantLevels?.[classId] ?? 1;
-      if (curLv >= MAX_VARIANT_LEVEL) return prev;
-      const cost = getVariantTrainCost(curLv);
-      if (!cost || prev.gold < cost.gold || prev.classManuals < cost.manual) return prev;
-
-      playSfx('levelup');
-      const nextLv = curLv + 1;
-      const nextInv = prev.inventory.map((it) =>
-        it.instanceId === h.equippedItems?.TROOP
-          ? { ...it, upgradeLevel: Math.max(it.upgradeLevel, nextLv - 1) }
-          : it
-      );
-      return {
-        ...prev,
-        gold: prev.gold - cost.gold,
-        classManuals: prev.classManuals - cost.manual,
-        inventory: nextInv,
-        roster: {
-          ...prev.roster,
-          [heroId]: {
-            ...h,
-            classVariantLevels: {
-              ...h.classVariantLevels,
-              [classId]: nextLv,
-            },
-          },
-        },
       };
     });
   };
@@ -1115,7 +1220,6 @@ export default function App() {
       const nextEq = { ...target.equippedItems };
       let nextTroopClass = target.troopClass;
       let nextUnlocked = target.unlockedClasses;
-      let nextVarLevels = target.classVariantLevels;
 
       if (instanceId) {
         nextEq[slot] = instanceId;
@@ -1127,10 +1231,6 @@ export default function App() {
             if (!nextUnlocked.includes(nextTroopClass)) {
               nextUnlocked = [...nextUnlocked, nextTroopClass];
             }
-            nextVarLevels = {
-              ...nextVarLevels,
-              [nextTroopClass]: Math.min(MAX_VARIANT_LEVEL, (item?.upgradeLevel ?? 0) + 1),
-            };
           }
         }
       } else {
@@ -1145,7 +1245,6 @@ export default function App() {
         equippedItems: nextEq,
         troopClass: nextTroopClass,
         unlockedClasses: nextUnlocked,
-        classVariantLevels: nextVarLevels,
       };
       return { ...prev, roster: nextRoster };
     });
@@ -1210,56 +1309,6 @@ export default function App() {
             ...h,
             activeTraits: [...h.activeTraits, traitId],
             awakenedTraitUnlocked: true,
-          },
-        },
-      };
-    });
-  };
-
-  const handleUnlockOrUpgradeSpecialTroop = (heroId: string, specialTroopId: string) => {
-    const def = SPECIAL_TROOPS[specialTroopId];
-    if (!def) return;
-    setSave((prev) => {
-      const h = prev.roster[heroId];
-      if (!h) return prev;
-      const curLv = h.specialTroopLevels?.[specialTroopId] ?? 0;
-      const cost = getSpecialTroopCost(specialTroopId, curLv);
-      if (!cost || prev.gold < cost.gold || prev.classManuals < cost.manuals) return prev;
-      playSfx('levelup');
-      const nextLv = curLv + 1;
-      return {
-        ...prev,
-        gold: prev.gold - cost.gold,
-        classManuals: prev.classManuals - cost.manuals,
-        roster: {
-          ...prev.roster,
-          [heroId]: {
-            ...h,
-            equippedSpecialTroopId:
-              curLv === 0 || !h.equippedSpecialTroopId ? specialTroopId : h.equippedSpecialTroopId,
-            specialTroopLevels: {
-              ...(h.specialTroopLevels ?? {}),
-              [specialTroopId]: nextLv,
-            },
-          },
-        },
-      };
-    });
-  };
-
-  const handleEquipSpecialTroop = (heroId: string, specialTroopId: string | undefined) => {
-    playSfx('select');
-    setSave((prev) => {
-      const h = prev.roster[heroId];
-      if (!h) return prev;
-      if (specialTroopId && (h.specialTroopLevels?.[specialTroopId] ?? 0) <= 0) return prev;
-      return {
-        ...prev,
-        roster: {
-          ...prev.roster,
-          [heroId]: {
-            ...h,
-            equippedSpecialTroopId: specialTroopId,
           },
         },
       };
@@ -1564,82 +1613,6 @@ export default function App() {
     return `${nameA}와(과) ${nameB}이(가) 생사를 함께하는 결의를 맺었습니다! (인연 Lv.3 · 친화 MAX 달성!)`;
   };
 
-  const handleUpgradeItem = (instanceId: string) => {
-    setSave((prev) => {
-      const idx = prev.inventory.findIndex((i) => i.instanceId === instanceId);
-      if (idx === -1) return prev;
-      const item = prev.inventory[idx];
-      const tpl = ITEM_TEMPLATES[item.templateId];
-      const maxUp = tpl?.slot === 'TROOP' ? 9 : 5;
-      const goldCost = (item.upgradeLevel + 1) * 105;
-      const stoneCost = Math.min(4, item.upgradeLevel + 1);
-      if (item.upgradeLevel >= maxUp || prev.gold < goldCost || prev.refinementStones < stoneCost) return prev;
-      playSfx('levelup');
-      const nextUp = item.upgradeLevel + 1;
-      const nextInv = [...prev.inventory];
-      nextInv[idx] = { ...item, upgradeLevel: nextUp };
-
-      // Sync variant level for any hero equipping this TROOP item
-      let nextRoster = prev.roster;
-      if (tpl?.slot === 'TROOP' && tpl.grantsTroopClass) {
-        const clsId = tpl.grantsTroopClass;
-        nextRoster = { ...prev.roster };
-        for (const [hid, h] of Object.entries(nextRoster)) {
-          if (h.equippedItems?.TROOP === instanceId) {
-            nextRoster[hid] = {
-              ...h,
-              classVariantLevels: {
-                ...h.classVariantLevels,
-                [clsId]: nextUp + 1,
-              },
-            };
-          }
-        }
-      }
-
-      return {
-        ...prev,
-        gold: prev.gold - goldCost,
-        refinementStones: prev.refinementStones - stoneCost,
-        inventory: nextInv,
-        roster: nextRoster,
-      };
-    });
-  };
-
-  const handleSalvageItem = (instanceId: string) => {
-    playSfx('select');
-    setSave((prev) => {
-      const item = prev.inventory.find((i) => i.instanceId === instanceId);
-      if (!item) return prev;
-      const nextRoster = { ...prev.roster };
-      for (const [hid, h] of Object.entries(nextRoster)) {
-        const eq = { ...h.equippedItems };
-        let changed = false;
-        (Object.keys(eq) as ItemSlot[]).forEach((sl) => {
-          if (eq[sl] === instanceId) {
-            delete eq[sl];
-            changed = true;
-          }
-        });
-        if (changed) {
-          nextRoster[hid] = {
-            ...h,
-            equippedItems: eq,
-            troopClass: eq.TROOP ? h.troopClass : HERO_TEMPLATES[hid].defaultClass,
-          };
-        }
-      }
-      return {
-        ...prev,
-        gold: prev.gold + 80 + item.upgradeLevel * 60,
-        refinementStones: prev.refinementStones + 1 + item.upgradeLevel,
-        inventory: prev.inventory.filter((i) => i.instanceId !== instanceId),
-        roster: nextRoster,
-      };
-    });
-  };
-
   const handleBuyItem = (templateId: string) => {
     const tpl = ITEM_TEMPLATES[templateId];
     if (!tpl) return;
@@ -1674,30 +1647,6 @@ export default function App() {
         return { ...prev, gold: prev.gold - 240, refinementStones: prev.refinementStones + 3 };
       }
       return prev;
-    });
-  };
-
-  const handleBuySkillBook = (skillId: string, targetHeroId: string) => {
-    const sk = SKILLS[skillId];
-    if (!sk) return;
-    setSave((prev) => {
-      const h = prev.roster[targetHeroId];
-      if (!h || prev.gold < 260 || h.learnedSkillIds.includes(skillId)) return prev;
-      playSfx('levelup');
-      const shouldAutoEquip = h.equippedSkillIds.length < MAX_EQUIPPED_SKILLS && !sk.isAwakenedUltimate;
-      return {
-        ...prev,
-        gold: prev.gold - 260,
-        roster: {
-          ...prev.roster,
-          [targetHeroId]: {
-            ...h,
-            learnedSkillIds: [...h.learnedSkillIds, skillId],
-            equippedSkillIds: shouldAutoEquip ? [...h.equippedSkillIds, skillId] : h.equippedSkillIds,
-            skillLevels: { ...h.skillLevels, [skillId]: sk.isPassive ? 3 : 1 },
-          },
-        },
-      };
     });
   };
 
@@ -2298,10 +2247,8 @@ export default function App() {
                   droppedMilitaryBooks={save.droppedMilitaryBooks}
                   compact={isPhoneViewport}
                   onChangeOrPromoteClass={handleChangeOrPromoteClass}
-                  onTrainVariantClass={handleTrainVariantClass}
                   onPromoteHero={handlePromoteHeroGrade}
                   onEquipItem={handleEquipItem}
-                  onUpgradeItem={handleUpgradeItem}
                   onTrainElement={handleTrainElement}
                   onToggleSkill={handleToggleSkill}
                   onUpgradeSkill={handleUpgradeSkill}
@@ -2312,8 +2259,6 @@ export default function App() {
                   onRemoveFromFormation={handleRemoveFromFormation}
                   onAutoFillFormation={handleAutoFillFormation}
                   onUpgradeFormationDoctrine={handleUpgradeFormationDoctrine}
-                  onUnlockOrUpgradeSpecialTroop={handleUnlockOrUpgradeSpecialTroop}
-                  onEquipSpecialTroop={handleEquipSpecialTroop}
                   onPromoteHeroMaster={handlePromoteHeroMaster}
                   onPromoteZhaoyunMaster={handlePromoteHeroMaster}
                   onUnlockMasterFeature={handleUnlockMasterFeature}
@@ -2347,8 +2292,6 @@ export default function App() {
                   dismantledSkillFragments={save.dismantledSkillFragments ?? 0}
                   initialSubTab={warehouseTab}
                   onEquipItem={handleEquipItem}
-                  onUpgradeItem={handleUpgradeItem}
-                  onSalvageItem={handleSalvageItem}
                   onConsumeMilitaryBook={handleConsumeMilitaryBook}
                   onUseStoredSkillBook={handleUseStoredSkillBook}
                   onDismantleSkillBook={handleDismantleSkillBook}
@@ -2377,27 +2320,18 @@ export default function App() {
                   stones={save.refinementStones}
                   classManuals={save.classManuals}
                   onEquipItem={handleEquipItem}
-                  onUpgradeItem={handleUpgradeItem}
-                  onSalvageItem={handleSalvageItem}
                   onBuyItem={handleBuyItem}
+                  onChangeOrPromoteClass={handleChangeOrPromoteClass}
                 />
               )}
 
               {activeTab === 'ARMORY' && (
                 <ArmoryShopView
-                  inventory={save.inventory}
-                  roster={save.roster}
                   gold={save.gold}
                   stones={save.refinementStones}
-                  unlockedSkillBooks={save.unlockedSkillBooks}
                   storedSkillBooks={save.storedSkillBooks ?? {}}
                   openSkillGachaNonce={armorySkillGachaNonce}
-                  onEquipItem={handleEquipItem}
-                  onUpgradeItem={handleUpgradeItem}
-                  onSalvageItem={handleSalvageItem}
-                  onBuyItem={handleBuyItem}
                   onBuySupply={handleBuySupply}
-                  onBuySkillBook={handleBuySkillBook}
                   onPullSkillGacha={handlePullSkillGacha}
                   onOpenWarehouseSkillBooks={() => {
                     setWarehouseTab('SKILL_BOOKS');
@@ -2435,7 +2369,7 @@ export default function App() {
                 </h2>
                 {!isPhoneViewport && (
                   <p className="text-xs text-[#BDA98B] mt-0.5">
-                    전체 스킬(신규 난사·협동·심공 포함), 컬렉션 전집 달성 현황, 치명타 상한 규칙 및 상성을 확인하세요.
+                    전체 스킬(삼국지 기본 스킬 포함), 컬렉션 전집 달성 현황, 치명타 상한 규칙 및 상성을 확인하세요.
                   </p>
                 )}
               </div>

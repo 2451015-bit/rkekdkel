@@ -442,7 +442,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                         <div className="flex items-center gap-2">
                           <Sparkles className="w-4 h-4 text-[#E5BC66]" />
                           <span className="text-sm font-bold text-[#FFF3D6]">
-                            {tplA.name} 친화 교감 (심공 부상병 흡수 연동)
+                            {tplA.name} 친화 교감 (전투 능력치·교류 보너스 연동)
                           </span>
                           <span className="text-xs font-mono-num text-[#E5BC66]">
                             Lv.{affMeta.level} ({affMeta.label})

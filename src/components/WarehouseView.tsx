@@ -7,12 +7,10 @@ import {
   Compass,
   Dices,
   Flag,
-  Hammer,
   Medal,
   Package,
   Shield,
   Sparkles,
-  Swords,
   Ticket,
   Trash2,
   Wine,
@@ -75,8 +73,6 @@ interface WarehouseViewProps {
   dismantledSkillFragments: number;
   initialSubTab?: 'EQUIPMENT' | 'SKILL_BOOKS';
   onEquipItem: (heroId: string, slot: ItemSlot, instanceId: string | undefined) => void;
-  onUpgradeItem: (instanceId: string) => void;
-  onSalvageItem: (instanceId: string) => void;
   onConsumeMilitaryBook: (heroId: string, grade: MilitaryBookGrade) => string;
   onUseStoredSkillBook: (skillId: string, grade: SkillBookGrade, targetHeroId: string) => string;
   onDismantleSkillBook: (skillId: string, grade: SkillBookGrade, count?: number) => string;
@@ -89,7 +85,7 @@ interface WarehouseViewProps {
   };
 }
 
-type WarehouseCategory = 'ALL' | 'SKILL_BOOKS' | 'GEAR' | 'TROOP' | 'BOOKS' | 'SUPPLIES';
+type WarehouseCategory = 'ALL' | 'SKILL_BOOKS' | 'TROOP' | 'BOOKS' | 'SUPPLIES';
 type RarityFilter = 'ALL' | Rarity;
 
 const RARITY_ORDER: Record<Rarity, number> = {
@@ -113,14 +109,6 @@ const RARITY_KO: Record<Rarity, string> = {
   LEGENDARY: '전설',
 };
 
-const SLOT_KO: Record<ItemSlot, string> = {
-  WEAPON: '무기',
-  ARMOR: '갑옷',
-  RELIC: '보물·서적',
-  MOUNT: '명마',
-  TROOP: '병종 인장',
-};
-
 export const WarehouseView: React.FC<WarehouseViewProps> = ({
   inventory,
   roster,
@@ -139,8 +127,6 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
   dismantledSkillFragments,
   initialSubTab = 'EQUIPMENT',
   onEquipItem,
-  onUpgradeItem,
-  onSalvageItem,
   onConsumeMilitaryBook,
   onUseStoredSkillBook,
   onDismantleSkillBook,
@@ -152,7 +138,6 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
     initialSubTab === 'SKILL_BOOKS' ? 'SKILL_BOOKS' : 'ALL'
   );
   const [rarityFilter, setRarityFilter] = useState<RarityFilter>('ALL');
-  const [slotFilter, setSlotFilter] = useState<ItemSlot | 'ALL'>('ALL');
   const [selectedHeroId, setSelectedHeroId] = useState<string>(heroList[0]?.id ?? '');
   const [bookFeedback, setBookFeedback] = useState<string | null>(null);
   const [skillBookFeedback, setSkillBookFeedback] = useState<string | null>(null);
@@ -212,14 +197,11 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
     return { ownerIdMap: idMap, ownerNameMap: nameMap };
   }, [heroList]);
 
-  const sortedItems = useMemo(() => {
+  const sortedFlags = useMemo(() => {
     return [...inventory]
       .filter((item) => {
         const tpl = ITEM_TEMPLATES[item.templateId];
-        if (!tpl) return false;
-        if (category === 'GEAR' && tpl.slot === 'TROOP') return false;
-        if (category === 'TROOP' && tpl.slot !== 'TROOP') return false;
-        if (slotFilter !== 'ALL' && tpl.slot !== slotFilter) return false;
+        if (!tpl || tpl.slot !== 'TROOP') return false;
         if (rarityFilter !== 'ALL' && tpl.rarity !== rarityFilter) return false;
         return true;
       })
@@ -229,10 +211,9 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
         const ra = RARITY_ORDER[ta.rarity] ?? 9;
         const rb = RARITY_ORDER[tb.rarity] ?? 9;
         if (ra !== rb) return ra - rb;
-        if (b.upgradeLevel !== a.upgradeLevel) return b.upgradeLevel - a.upgradeLevel;
         return ta.name.localeCompare(tb.name);
       });
-  }, [inventory, category, slotFilter, rarityFilter]);
+  }, [inventory, rarityFilter]);
 
   const totalBooks =
     (droppedMilitaryBooks.LOW ?? 0) +
@@ -240,8 +221,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
     (droppedMilitaryBooks.HIGH ?? 0) +
     (droppedMilitaryBooks.LEGEND ?? 0);
 
-  const gearCount = inventory.filter((i) => ITEM_TEMPLATES[i.templateId]?.slot !== 'TROOP').length;
-  const troopCount = inventory.filter((i) => ITEM_TEMPLATES[i.templateId]?.slot === 'TROOP').length;
+  const flagCount = inventory.filter((i) => ITEM_TEMPLATES[i.templateId]?.slot === 'TROOP').length;
 
   const shardEntries = useMemo(
     () =>
@@ -256,16 +236,15 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
 
   return (
     <div data-testid="warehouse-view" className="space-y-4 @3xl:space-y-5">
-      {/* Header Summary Bar */}
       <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-3.5 @2xl:p-4 flex flex-col @xl:flex-row @xl:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="p-2.5 rounded-lg bg-[#14171C] border border-[#D4A853]/50 shrink-0">
             <Archive className="w-5 h-5 text-[#D4A853]" />
           </div>
           <div>
-            <h1 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">군량 · 병기 통합 창고</h1>
+            <h1 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">군량 · 군기 통합 창고</h1>
             <p className="text-xs text-[#9EA4B0]">
-              보유 장비·병종 인장·경험치 병서·보급품과 무장 조각을 한눈에 관리하고 바로 장착·사용하세요.
+              보유 군기 깃발·스킬 비서·경험치 병서·보급품과 무장 조각을 관리하고 바로 장착·사용하세요.
             </p>
           </div>
         </div>
@@ -280,11 +259,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
           </span>
           <span>·</span>
           <span>
-            장비 <strong className="text-[#EAE6DF]">{gearCount}</strong>
-          </span>
-          <span>·</span>
-          <span>
-            인장 <strong className="text-[#4F94D4]">{troopCount}</strong>
+            군기 깃발 <strong className="text-[#4F94D4]">{flagCount}</strong>
           </span>
           <span>·</span>
           <span>
@@ -293,16 +268,14 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
         </div>
       </div>
 
-      {/* Category & Hero Selector */}
       <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-3.5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1 p-1 bg-[#14171C] rounded-lg">
             {(
               [
-                { id: 'ALL', label: `전체 (${inventory.length})` },
+                { id: 'ALL', label: `전체` },
                 { id: 'SKILL_BOOKS', label: `스킬 비서 (${totalSkillBooks})` },
-                { id: 'GEAR', label: `장비 (${gearCount})` },
-                { id: 'TROOP', label: `병종 인장 (${troopCount})` },
+                { id: 'TROOP', label: `군기 깃발 (${flagCount})` },
                 { id: 'BOOKS', label: `병서 EXP (${totalBooks})` },
                 { id: 'SUPPLIES', label: '보급품 · 조각' },
               ] as { id: WarehouseCategory; label: string }[]
@@ -310,12 +283,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
               <button
                 key={t.id}
                 type="button"
-                onClick={() => {
-                  setCategory(t.id);
-                  if (t.id === 'TROOP') setSlotFilter('TROOP');
-                  else if (t.id === 'GEAR' && slotFilter === 'TROOP') setSlotFilter('ALL');
-                  else if (t.id === 'ALL') setSlotFilter('ALL');
-                }}
+                onClick={() => setCategory(t.id)}
                 className={`px-3 py-1.5 rounded-md text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
                   category === t.id
                     ? 'bg-[#D4A853] text-[#111317]'
@@ -353,25 +321,9 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
           )}
         </div>
 
-        {(category === 'ALL' || category === 'GEAR' || category === 'TROOP') && (
+        {(category === 'ALL' || category === 'TROOP') && (
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#262C37]">
-            <div className="flex flex-wrap items-center gap-1 p-1 bg-[#14171C] rounded-lg">
-              {(['ALL', 'WEAPON', 'ARMOR', 'RELIC', 'MOUNT', 'TROOP'] as const)
-                .filter((sl) => (category === 'GEAR' ? sl !== 'TROOP' : category === 'TROOP' ? sl === 'TROOP' : true))
-                .map((sl) => (
-                  <button
-                    key={sl}
-                    type="button"
-                    onClick={() => setSlotFilter(sl)}
-                    className={`px-2.5 py-1 rounded text-xs font-semibold cursor-pointer whitespace-nowrap ${
-                      slotFilter === sl ? 'bg-[#282F3B] text-[#F3EFE8]' : 'text-[#8E96A4] hover:text-[#EAE6DF]'
-                    }`}
-                  >
-                    {sl === 'ALL' ? '전체 부위' : SLOT_KO[sl]}
-                  </button>
-                ))}
-            </div>
-
+            <span className="text-xs font-semibold text-[#C6CBD4]">보유 군기 깃발 등급 필터</span>
             <div className="flex flex-wrap items-center gap-1 p-1 bg-[#14171C] rounded-lg">
               {(['ALL', 'LEGENDARY', 'EPIC', 'RARE', 'COMMON'] as RarityFilter[]).map((rf) => (
                 <button
@@ -391,7 +343,6 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
         )}
       </div>
 
-      {/* Section S: Stored Skill Books (Learn, Duplicate Upgrade to 전설 Lv.1..5, Dismantle & Fragment Random Conversion) */}
       {(category === 'ALL' || category === 'SKILL_BOOKS') && activeHero && (
         <div
           data-testid="warehouse-skill-books"
@@ -463,7 +414,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
 
           {storedSkillBookEntries.length === 0 ? (
             <div className="py-8 text-center text-xs text-[#8E96A4] rounded-lg border border-dashed border-[#2C3340] bg-[#14171D]">
-              보관 중인 전술 스킬 비서가 없습니다. [장비 · 무기고 → 군수 상점 → 전술 스킬 비서 뽑기]에서 획득할 수 있습니다.
+              보관 중인 전술 스킬 비서가 없습니다. [상점 → 비서 뽑기]에서 획득할 수 있습니다.
             </div>
           ) : (
             <div className="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 gap-3">
@@ -581,7 +532,6 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
         </div>
       )}
 
-      {/* Section A: Military EXP Books */}
       {(category === 'ALL' || category === 'BOOKS') && activeHero && (
         <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#262C37] pb-2.5">
@@ -678,7 +628,6 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
         </div>
       )}
 
-      {/* Section B: Supplies & Hero Shards */}
       {(category === 'ALL' || category === 'SUPPLIES') && (
         <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 space-y-3.5">
           <div className="flex items-center justify-between border-b border-[#262C37] pb-2.5">
@@ -691,7 +640,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
           <div className="grid grid-cols-2 @lg:grid-cols-4 @3xl:grid-cols-8 gap-2.5 text-xs">
             {[
               { label: '은화', val: gold.toLocaleString(), icon: <Coins className="w-3.5 h-3.5 text-[#D4A853]" />, color: '#D4A853' },
-              { label: '제련석', val: stones, icon: <Sparkles className="w-3.5 h-3.5 text-[#4F94D4]" />, color: '#4F94D4' },
+              { label: '수련석', val: stones, icon: <Sparkles className="w-3.5 h-3.5 text-[#4F94D4]" />, color: '#4F94D4' },
               { label: '병종 교본', val: `${classManuals}권`, icon: <BookOpen className="w-3.5 h-3.5 text-[#5ED098]" />, color: '#5ED098' },
               { label: '두강주', val: `${giftWine}병`, icon: <Wine className="w-3.5 h-3.5 text-[#BA85E8]" />, color: '#BA85E8' },
               { label: '등용권', val: `${recruitTickets}장`, icon: <Ticket className="w-3.5 h-3.5 text-[#66A6E3]" />, color: '#66A6E3' },
@@ -736,43 +685,34 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
         </div>
       )}
 
-      {/* Section C: Equipment & Troop Flag Inventory */}
-      {(category === 'ALL' || category === 'GEAR' || category === 'TROOP') && (
+      {(category === 'ALL' || category === 'TROOP') && (
         <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 space-y-3">
           <div className="flex items-center justify-between border-b border-[#262C37] pb-2.5">
             <h2 className="text-sm font-bold text-[#F3EFE8] flex items-center gap-1.5">
-              {category === 'TROOP' ? (
-                <Flag className="w-4 h-4 text-[#4F94D4]" />
-              ) : (
-                <Swords className="w-4 h-4 text-[#D4A853]" />
-              )}
-              보관 장비 · 병종 인장 ({sortedItems.length}점)
+              <Flag className="w-4 h-4 text-[#4F94D4]" />
+              보관 병종 군기(깃발) ({sortedFlags.length}점)
             </h2>
             {activeHero && (
               <span className="text-xs text-[#D4A853] font-semibold">
-                선택 대상: {HERO_TEMPLATES[activeHero.id].name}
+                장착 대상: {HERO_TEMPLATES[activeHero.id].name}
               </span>
             )}
           </div>
 
-          {sortedItems.length === 0 ? (
+          {sortedFlags.length === 0 ? (
             <div className="py-10 text-center text-xs text-[#8E96A4]">
-              선택한 필터 조건에 맞는 보관 아이템이 없습니다.
+              선택한 등급 조건에 맞는 보유 군기 깃발이 없습니다.
             </div>
           ) : (
             <div className="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 gap-3">
-              {sortedItems.map((item) => {
+              {sortedFlags.map((item) => {
                 const tpl = ITEM_TEMPLATES[item.templateId];
                 if (!tpl) return null;
-                const stats = getItemStatsWithUpgrade(item.templateId, item.upgradeLevel);
+                const stats = getItemStatsWithUpgrade(item.templateId);
                 const ownerId = ownerIdMap.get(item.instanceId);
                 const ownerName = ownerNameMap.get(item.instanceId);
                 const isEquippedByActive = activeHero && ownerId === activeHero.id;
-                const maxUp = tpl.slot === 'TROOP' ? 9 : 5;
-                const upgradeGold = (item.upgradeLevel + 1) * 105;
-                const upgradeStones = Math.min(4, item.upgradeLevel + 1);
-                const canUpgrade =
-                  item.upgradeLevel < maxUp && gold >= upgradeGold && stones >= upgradeStones;
+                const clsName = tpl.grantsTroopClass ? TROOP_CLASSES[tpl.grantsTroopClass]?.name : undefined;
 
                 return (
                   <div
@@ -786,8 +726,8 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                     <div className="flex items-start gap-3">
                       <ItemArt
                         src={tpl.imageUrl}
-                        slot={tpl.slot}
-                        isFlag={tpl.slot === 'TROOP'}
+                        slot="TROOP"
+                        isFlag
                         name={tpl.name}
                         rarity={tpl.rarity}
                         size="sm"
@@ -796,14 +736,9 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-sm font-bold truncate" style={{ color: RARITY_COLORS[tpl.rarity] }}>
                             {tpl.name}
-                            {tpl.slot === 'TROOP'
-                              ? ` Lv.${item.upgradeLevel + 1}`
-                              : item.upgradeLevel > 0
-                              ? ` +${item.upgradeLevel}`
-                              : ''}
                           </span>
                           <span className="text-[11px] text-[#8E96A4] shrink-0">
-                            {SLOT_KO[tpl.slot]} · {RARITY_KO[tpl.rarity]}
+                            {clsName ? `${clsName} · ` : ''}{RARITY_KO[tpl.rarity]}
                           </span>
                         </div>
                         <div className="text-[11px] font-mono-num text-[#EAE6DF] mt-1 flex flex-wrap gap-2">
@@ -815,7 +750,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                         </div>
                         {tpl.exclusiveHeroId && (
                           <div className="text-[11px] font-bold text-[#F472B6] mt-1">
-                            {HERO_TEMPLATES[tpl.exclusiveHeroId]?.name ?? tpl.exclusiveHeroId} 전용 병종 인장
+                            {HERO_TEMPLATES[tpl.exclusiveHeroId]?.name ?? tpl.exclusiveHeroId} 전용 군기
                           </div>
                         )}
                         {tpl.specialEffect && (
@@ -845,7 +780,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                             onClick={() =>
                               onEquipItem(
                                 activeHero.id,
-                                tpl.slot,
+                                'TROOP',
                                 isEquippedByActive ? undefined : item.instanceId
                               )
                             }
@@ -860,7 +795,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                             {isEquippedByActive ? (
                               <>
                                 <Check className="w-3.5 h-3.5" />
-                                해제
+                                장착 해제
                               </>
                             ) : !allowedForHero ? (
                               `${exclusiveName} 전용`
@@ -870,38 +805,6 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                           </button>
                         );
                       })()}
-
-                      <div className="flex items-center gap-1.5 ml-auto">
-                        <button
-                          type="button"
-                          disabled={!canUpgrade}
-                          onClick={() => onUpgradeItem(item.instanceId)}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded text-[11px] font-semibold whitespace-nowrap ${
-                            item.upgradeLevel >= maxUp
-                              ? 'bg-[#222730] text-[#D4A853] cursor-default'
-                              : canUpgrade
-                              ? 'bg-[#2C3545] hover:bg-[#3A455A] text-[#F3EFE8] cursor-pointer'
-                              : 'bg-[#20242C] text-[#5C6473] cursor-not-allowed'
-                          }`}
-                        >
-                          <Hammer className="w-3 h-3" />
-                          {item.upgradeLevel >= maxUp
-                            ? 'MAX'
-                            : `제련 (${upgradeGold}/${upgradeStones}석)`}
-                        </button>
-
-                        {!ownerId && (
-                          <button
-                            type="button"
-                            onClick={() => onSalvageItem(item.instanceId)}
-                            className="p-1.5 rounded bg-[#232832] hover:bg-[#3A2428] text-[#C6CBD4] hover:text-[#E05A47] cursor-pointer"
-                            title="분해하여 은화와 제련석 회수"
-                            aria-label={`${tpl.name} 분해`}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
                     </div>
                   </div>
                 );

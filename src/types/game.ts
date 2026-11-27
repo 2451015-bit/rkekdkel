@@ -4,24 +4,15 @@ export type TroopFamily = 'SPEAR' | 'CAVALRY' | 'ARCHER' | 'STRATEGIST' | 'GUARD
 
 export type TroopClassId =
   | 'spearman'
-  | 'hamjin'
-  | 'cavalry'
-  | 'tiger_cavalry'
+  | 'halberdier'
+  | 'light_cavalry'
+  | 'heavy_cavalry'
   | 'archer'
-  | 'white_horse'
+  | 'crossbowman'
+  | 'shield_infantry'
+  | 'blade_infantry'
   | 'strategist'
-  | 'crouching_sage'
-  | 'guardian'
-  | 'peerless_blade'
-  // New 6 Variant / Elite Troop Classes
-  | 'geuksalgeuk'
-  | 'baekui_changbyeong'
-  | 'cheongnyong_gisa'
-  | 'shin_guno'
-  | 'cheonsa_bokryong'
-  | 'seondeung_sa'
-  // 손상향 전용 전설 병종
-  | 'hyohui_archers';
+  | 'siege';
 
 export type WeatherType = 'CLEAR' | 'WIND' | 'RAIN' | 'FOG';
 
@@ -38,7 +29,7 @@ export type StatusEffectType =
   | 'DEF_UP'
   | 'SHIELD';
 
-export type ItemSlot = 'WEAPON' | 'ARMOR' | 'RELIC' | 'MOUNT' | 'TROOP';
+export type ItemSlot = 'TROOP';
 
 export type Rarity = 'COMMON' | 'RARE' | 'EPIC' | 'LEGENDARY';
 
@@ -129,9 +120,9 @@ export interface FormationSlot {
 export interface TroopClassDef {
   id: TroopClassId;
   name: string;
+  hanja: string;
   family: TroopFamily;
   tier: 1 | 2;
-  isVariant?: boolean;
   exclusiveHeroId?: string;
   promotedFrom?: TroopClassId;
   requiredLevel: number;
@@ -153,28 +144,6 @@ export interface TroopClassDef {
   uniqueMechanic: string;
   description: string;
   passiveNote: string;
-}
-
-export interface SpecialTroopDef {
-  id: string;
-  name: string;
-  subtitle: string;
-  affinityFamily: TroopFamily | 'ALL';
-  unlockGold: number;
-  unlockManuals: number;
-  maxLevel: number;
-  statPerLevel: {
-    atkPct: number;
-    magPct: number;
-    defPct: number;
-    hpFlat: number;
-    critBonus: number;
-    evadeBonus?: number;
-  };
-  strongMatchupLabel: string;
-  weaknessLabel: string;
-  tacticalMechanic: string;
-  description: string;
 }
 
 export interface MilitaryBookDef {
@@ -303,7 +272,6 @@ export interface ItemTemplate {
   imageUrl: string;
   elementAffinity?: ElementType;
   grantsTroopClass?: TroopClassId;
-  isVariantTroop?: boolean;
   exclusiveHeroId?: string;
   baseStats: Partial<CoreStats> & {
     atk?: number;
@@ -321,7 +289,7 @@ export interface ItemTemplate {
 export interface InventoryItem {
   instanceId: string;
   templateId: string;
-  upgradeLevel: number; // 0 to 5 for gear, 0 to 9 (Lv.1~10) for TROOP items
+  upgradeLevel: number;
 }
 
 export interface HeroTemplate {
@@ -383,12 +351,7 @@ export interface HeroInstance {
   legendAwakened: boolean; // 호감도/명장 각성 완료 여부
   troopClass: TroopClassId;
   unlockedClasses: TroopClassId[];
-  classVariantLevels: Partial<Record<TroopClassId, number>>; // 1 to 10 (만랩 10)
-  equippedSpecialTroopId?: string; // 특수 병종 배속 (예: 백마의종·함진영·등갑군·청주병·책략사단)
-  specialTroopLevels: Record<string, number>; // specialTroopId -> 1..5
-  equippedBookIds?: string[]; // deprecated legacy field (save compat)
-  bookLevels?: Record<string, number>; // deprecated legacy field (save compat)
-  equippedItems: Partial<Record<ItemSlot, string>>; // instanceId
+  equippedItems: Partial<Record<ItemSlot, string>>; // instanceId (군기 깃발)
   equippedSkillIds: string[]; // up to 6 tactical skills (besides signature & awakened)
   learnedSkillIds: string[];
   skillLevels: Record<string, number>; // skillId -> 1..9 (C, B, A, S, 전설 Lv.1~5)
@@ -507,7 +470,6 @@ export interface MissionDef {
     title?: string;
     era?: 'THREE_KINGDOMS' | 'ANCIENT_LEGEND';
     troopClass: TroopClassId;
-    specialTroopId?: string;
     roleTag?: '선봉' | '돌격' | '궁수' | '책사' | '총수';
     element: ElementType;
     level: number;
@@ -537,15 +499,8 @@ export interface BattleUnit {
   zhaoyunMasterGrade?: number;
   unlockedMasterFeatureIds?: string[];
   legendAwakened?: boolean;
-  classVariantLevel?: number;
-  specialTroopId?: string;
-  specialTroopLevel?: number;
-  equippedBookIds?: string[];
-  bookLevels?: Record<string, number>;
   hasLubuCollectionAoe?: boolean;
   equippedItemNames?: string[];
-  equippedWeaponTemplateId?: string;
-  equippedRelicTemplateId?: string;
   equippedTroopTemplateId?: string;
   equippedTemplateIds?: string[];
   affection?: number;
@@ -619,7 +574,7 @@ export interface CollectionDef {
   rewardLabel: string;
   requiredHeroIds?: string[];
   requiredItemIds?: string[];
-  requiredVariantCount?: number;
+  requiredTroopClassCount?: number;
   bonuses: {
     atkPct?: number;
     magPct?: number;

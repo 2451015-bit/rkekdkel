@@ -26,7 +26,6 @@ import {
   ENEMY_TEMPLATES,
   FORMATIONS,
   SKILLS,
-  SPECIAL_TROOPS,
   TERRAIN_INFO,
   TRAITS,
   TROOP_CLASSES,
@@ -1225,12 +1224,6 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                           <span style={{ color: inspectedElem.color }}>
                             {inspectedElem.name}({inspectedElem.hanja})
                           </span>
-                          {inspectedEnemy.specialTroopId && SPECIAL_TROOPS[inspectedEnemy.specialTroopId] && (
-                            <span className="text-[#5ED098]">
-                              {' '}
-                              · 특수: {SPECIAL_TROOPS[inspectedEnemy.specialTroopId].name}
-                            </span>
-                          )}
                         </div>
                       </div>
                     </div>

@@ -702,6 +702,91 @@
   animation: battle-traj-fade 440ms ease-out forwards;
 }
 
+/* Battle Start & Victory General Special Dialogue Popup Animations (compositor-only) */
+@keyframes battle-special-backdrop {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
 
+@keyframes battle-special-card {
+  0% {
+    transform: translate3d(0, 18px, 0) scale(0.93);
+    opacity: 0;
+  }
+  65% {
+    transform: translate3d(0, -2px, 0) scale(1.012);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
 
+@keyframes battle-special-portrait {
+  0% {
+    transform: translate3d(-18px, 6px, 0) scale(0.94);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
 
+@keyframes battle-special-quote {
+  0% {
+    transform: translate3d(12px, 0, 0);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes battle-special-seal {
+  0% {
+    transform: scale(1.45) rotate(-12deg);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(0.96) rotate(2deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+.anim-battle-special-backdrop {
+  animation: battle-special-backdrop 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.anim-battle-special-card {
+  animation: battle-special-card 360ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.anim-battle-special-portrait {
+  animation: battle-special-portrait 400ms cubic-bezier(0.16, 1, 0.3, 1) 60ms both;
+}
+
+.anim-battle-special-quote {
+  animation: battle-special-quote 380ms cubic-bezier(0.16, 1, 0.3, 1) 110ms both;
+}
+
+.anim-battle-special-seal {
+  animation: battle-special-seal 380ms cubic-bezier(0.16, 1, 0.3, 1) 80ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-battle-special-backdrop,
+  .anim-battle-special-card,
+  .anim-battle-special-portrait,
+  .anim-battle-special-quote,
+  .anim-battle-special-seal {
+    animation-duration: 10ms;
+    animation-delay: 0ms;
+  }
+}
