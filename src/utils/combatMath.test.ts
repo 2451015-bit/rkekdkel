@@ -1681,3 +1681,104 @@ test('백마의종 Gongsun Zan rework: Lv.1 격침/난사/천착 grant, 100% cri
   assert.ok(pHeir10.estimatedDamage > pHeir1.estimatedDamage * 1.45);
 });
 
+test('All 13 Special Regiments expose Bingbu effect tables, heirloomStatBonuses, and balanced Lv.10 multipliers', () => {
+  // 1. Every regiment defines heirloomStatBonuses, skillEffects (>=3), and maxLevelTrainingEffects (>=3)
+  for (const reg of SPECIAL_REGIMENTS) {
+    assert.ok(
+      reg.heirloomStatBonuses && Object.keys(reg.heirloomStatBonuses).length >= 2,
+      `${reg.id} must define heirloomStatBonuses`
+    );
+    assert.ok(
+      reg.skillEffects && reg.skillEffects.length >= 3,
+      `${reg.id} must define at least 3 skillEffects for Bingbu`
+    );
+    assert.ok(
+      reg.maxLevelTrainingEffects && reg.maxLevelTrainingEffects.length >= 3,
+      `${reg.id} must define at least 3 maxLevelTrainingEffects for Bingbu`
+    );
+
+    const normalLv5 = getSpecialRegimentBonusesForLevel(reg.id, 5, false);
+    const heirloomLv5 = getSpecialRegimentBonusesForLevel(reg.id, 5, true);
+    assert.ok(
+      Object.keys(heirloomLv5.heirloomTotals).length >= 2,
+      `${reg.id} heirloomTotals must populate when isHeirloom=true`
+    );
+    assert.equal(Object.keys(normalLv5.heirloomTotals).length, 0);
+  }
+
+  // 2. Hero core/derived stats scale with heirloomStatBonuses when heirloom commander leads baekma
+  const gongsun = makeHeroFixture('gongsunzan', 5);
+  const zhaoyun = makeHeroFixture('zhaoyun', 5);
+  const baekmaGongsun: Record<string, SpecialRegimentState> = {
+    baekma: { unlocked: true, level: 5, progress: 0, assignedHeroId: 'gongsunzan' },
+  };
+  const baekmaZhaoyun: Record<string, SpecialRegimentState> = {
+    baekma: { unlocked: true, level: 5, progress: 0, assignedHeroId: 'zhaoyun' },
+  };
+  const gsNoReg = calculateHeroCoreAndDerived(gongsun, [], DEFAULT_BUILDINGS);
+  const gsHeir = calculateHeroCoreAndDerived(gongsun, [], DEFAULT_BUILDINGS, { specialRegiments: baekmaGongsun });
+  const zyNoReg = calculateHeroCoreAndDerived(zhaoyun, [], DEFAULT_BUILDINGS);
+  const zyNormal = calculateHeroCoreAndDerived(zhaoyun, [], DEFAULT_BUILDINGS, { specialRegiments: baekmaZhaoyun });
+
+  // 공손찬 gets +6 AGI total (+2 base +2 Lv5 milestone +2 heirloom), 조운 gets +4 AGI (+2 base +2 Lv5 milestone)
+  assert.equal(gsHeir.core.agi - gsNoReg.core.agi, zyNormal.core.agi - zyNoReg.core.agi + 2);
+  assert.ok(gsHeir.derived.atk > gsNoReg.derived.atk);
+
+  // 3. Rebalanced Lv.10 coop & damage verification (백이병 38% 엄호, 등갑군 32% 비화계 경감, 선등사 Lv.10)
+  const tiles: TerrainType[][] = [
+    ['PLAIN', 'PLAIN', 'PLAIN', 'PLAIN'],
+    ['PLAIN', 'PLAIN', 'PLAIN', 'PLAIN'],
+    ['PLAIN', 'PLAIN', 'PLAIN', 'PLAIN'],
+  ];
+  const allyCenter = makeBattleUnitFixture('liubei', 'CRANE', 'ALLY', 1, 1);
+  const baegiLv10: BattleUnit = {
+    ...makeBattleUnitFixture('zhoutai', 'SQUARE', 'ALLY', 1, 0),
+    troopClass: 'shield_infantry',
+    specialRegimentId: 'baegibyeong',
+    specialRegimentLevel: 10,
+    specialRegimentHeirloomActive: true,
+  };
+  const enemyAttacker = makeBattleUnitFixture('caocao', 'SQUARE', 'ENEMY', 2, 1);
+  const coopLv10 = getBattleCoopForecast({
+    unit: allyCenter,
+    defender: enemyAttacker,
+    allUnits: [allyCenter, baegiLv10, enemyAttacker],
+    tiles,
+    bonds: {},
+    weather: 'CLEAR',
+  });
+  assert.equal(coopLv10.coveringSpearman?.absorbPct, 38);
+
+  // 등갑군 전승 Lv.10: 물리 공격 시 비화계 경감(-32%) 적용 vs 비전승
+  const deungHeir10: BattleUnit = {
+    ...makeBattleUnitFixture('zhoutai', 'SQUARE', 'ENEMY', 2, 1),
+    troopClass: 'shield_infantry',
+    specialRegimentId: 'deunggap',
+    specialRegimentLevel: 10,
+    specialRegimentHeirloomActive: true,
+  };
+  const deungNormal10: BattleUnit = {
+    ...deungHeir10,
+    specialRegimentHeirloomActive: false,
+  };
+  const physAttacker = makeBattleUnitFixture('zhangfei', 'ARROW', 'ALLY', 1, 1);
+  const vsDeungHeir = previewAttackDamage({
+    attacker: physAttacker,
+    defender: deungHeir10,
+    allUnits: [physAttacker, deungHeir10],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+  });
+  const vsDeungNorm = previewAttackDamage({
+    attacker: physAttacker,
+    defender: deungNormal10,
+    allUnits: [physAttacker, deungNormal10],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+  });
+  assert.ok(vsDeungHeir.estimatedDamage < vsDeungNorm.estimatedDamage * 0.78);
+});
+
+

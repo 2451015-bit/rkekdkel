@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowRight,
   BookOpen,
   Check,
   Crown,
   Lock,
+  Scroll,
   Shield,
   Sparkles,
   Swords,
@@ -40,6 +42,8 @@ export interface TroopHallViewProps {
   onTrainRegiment?: (regimentId: string, goldCost: number) => boolean;
   onAssignRegiment?: (regimentId: string, heroId: string | undefined) => { ok: boolean; reason?: string };
 }
+
+type RegimentSubTab = 'CLASS' | 'BINGBU';
 
 const STAT_FORMATTERS: {
   key: keyof SpecialRegimentScalingStats;
@@ -107,6 +111,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
   const [selectedCardId, setSelectedCardId] = useState<string>(
     SPECIAL_REGIMENT_CAMPS[0].regiments[0].id
   );
+  const [activeSubTab, setActiveSubTab] = useState<RegimentSubTab>('CLASS');
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [feedback, setFeedback] = useState<{ text: string; tone: 'INFO' | 'WARN' } | null>(null);
   const [showSystemGuide, setShowSystemGuide] = useState<boolean>(false);
@@ -132,21 +137,34 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
     activeCamp.regiments.find((r) => r.id === selectedCardId) ?? activeCamp.regiments[0];
   const selectedState = getRegimentState(selectedRegiment);
 
+  const assignedCommanderId = selectedState.unlocked ? selectedState.assignedHeroId : undefined;
+  const assignedCommanderTpl = assignedCommanderId
+    ? HERO_TEMPLATES[assignedCommanderId]
+    : undefined;
+  const isHeirloomActive = isSpecialRegimentHeirloomHero(
+    selectedRegiment.id,
+    assignedCommanderId
+  );
+
   const currentBonuses = useMemo(
-    () => getSpecialRegimentBonusesForLevel(selectedRegiment.id, selectedState.level),
-    [selectedRegiment.id, selectedState.level]
+    () => getSpecialRegimentBonusesForLevel(selectedRegiment.id, selectedState.level, isHeirloomActive),
+    [selectedRegiment.id, selectedState.level, isHeirloomActive]
   );
   const nextLevelBonuses = useMemo(
     () =>
       selectedState.level < MAX_REGIMENT_LEVEL
-        ? getSpecialRegimentBonusesForLevel(selectedRegiment.id, selectedState.level + 1)
+        ? getSpecialRegimentBonusesForLevel(selectedRegiment.id, selectedState.level + 1, isHeirloomActive)
         : null,
-    [selectedRegiment.id, selectedState.level]
+    [selectedRegiment.id, selectedState.level, isHeirloomActive]
   );
 
   const currentTotalRows = useMemo(
     () => formatRegimentStats(currentBonuses.totals),
     [currentBonuses.totals]
+  );
+  const heirloomBonusRows = useMemo(
+    () => formatRegimentStats(selectedRegiment.heirloomStatBonuses ?? {}),
+    [selectedRegiment.heirloomStatBonuses]
   );
   const nextGainRows = useMemo(
     () =>
@@ -156,14 +174,25 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
     [nextLevelBonuses, currentBonuses.totals]
   );
 
-  const assignedCommanderId = selectedState.unlocked ? selectedState.assignedHeroId : undefined;
-  const assignedCommanderTpl = assignedCommanderId
-    ? HERO_TEMPLATES[assignedCommanderId]
-    : undefined;
-  const isHeirloomActive = isSpecialRegimentHeirloomHero(
+  // 보유 중인 전승 명장 후보 중 아직 다른 병종에 매이지 않은 장수 찾기 (원클릭 전승 배속용)
+  const quickAssignHeirloomHero = useMemo(() => {
+    if (!selectedState.unlocked || isHeirloomActive) return null;
+    for (const hid of selectedRegiment.heirloomHeroIds) {
+      if (!roster[hid]) continue;
+      const existing = getHeroAssignedSpecialRegiment(hid, specialRegiments);
+      if (!existing || existing.def.id === selectedRegiment.id) {
+        return { heroId: hid, name: HERO_TEMPLATES[hid]?.name ?? hid };
+      }
+    }
+    return null;
+  }, [
+    selectedState.unlocked,
+    isHeirloomActive,
+    selectedRegiment.heirloomHeroIds,
     selectedRegiment.id,
-    assignedCommanderId
-  );
+    roster,
+    specialRegiments,
+  ]);
 
   const sortedRosterHeroes = useMemo(() => {
     const list = Object.values(roster).filter((h) => Boolean(HERO_TEMPLATES[h.id]));
@@ -274,7 +303,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
     const heirloom = isSpecialRegimentHeirloomHero(selectedRegiment.id, heroId);
     setFeedback({
       text: heirloom
-        ? `${hName} 장수를 ${selectedRegiment.name}(Lv.${selectedState.level})에 전담 배속! 전승 명장 특수 전략 [${selectedRegiment.heirloomFeatureName}] 발동!`
+        ? `${hName} 장수를 ${selectedRegiment.name}(Lv.${selectedState.level})에 전승 명장으로 배속! [${selectedRegiment.heirloomFeatureName}] 및 전승 명장 보너스가 발동합니다.`
         : `${hName} 장수를 ${selectedRegiment.name}(Lv.${selectedState.level}) 전담 지휘관으로 배속했습니다.`,
       tone: 'INFO',
     });
@@ -339,18 +368,18 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
             </p>
           </div>
           <div className="rounded border border-[#46331F] bg-[#130D07] p-2.5 space-y-1">
-            <div className="font-bold text-[#F3CA67]">③ 모든 장수 공용 + 전승 명장 특수 전략</div>
+            <div className="font-bold text-[#F3CA67]">③ 병종 / 병부 분리 · 전승 명장 특수 전략</div>
             <p className="text-[#C7B59B] leading-relaxed">
-              보유한 모든 장수가 해금된 병종을 지휘할 수 있고, 각 병종에{' '}
-              <strong className="text-[#F7DC94]">특별히 전승된 장수</strong>가 지휘하면 지형·반격·연계·상태이상을 활용한 고유 전략 기믹이 발동합니다.
+              <strong className="text-[#FAF0DC]">병종</strong> 탭에서는 능력치 성장·훈련·장수 배속을 관리하고,{' '}
+              <strong className="text-[#F7DC94]">병부</strong> 탭에서는 병부 고유 스킬 효과·전승 명장 특수 전략·만렙(Lv.10) 효과를 확인할 수 있습니다.
             </p>
           </div>
         </div>
       )}
 
-      {/* Main Two-Zone Frame matching Reference Image 2 */}
+      {/* Main Two-Zone Frame matching Reference Image */}
       <div className="flex flex-col @xl:flex-row gap-3 @xl:gap-4 items-stretch">
-        {/* Left Sidebar: 4 Special Camps (3 regiments each = 12 total) */}
+        {/* Left Sidebar: 4 Special Camps */}
         <aside className="w-full @xl:w-48 @2xl:w-52 shrink-0 flex @xl:flex-col gap-2 @xl:gap-2.5 overflow-x-auto no-scrollbar pb-1 @xl:pb-0">
           {SPECIAL_REGIMENT_CAMPS.map((camp) => {
             const isActive = camp.id === activeCamp.id;
@@ -423,7 +452,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                   setSelectedCardId(reg.id);
                   setFeedback(null);
                 }}
-                className={`group relative flex flex-col justify-between overflow-hidden text-left transition-all duration-150 cursor-pointer min-h-[340px] @xl:min-h-[400px] bg-[#130D07] ${
+                className={`group relative flex flex-col justify-between overflow-hidden text-left transition-all duration-150 cursor-pointer min-h-[320px] @xl:min-h-[380px] bg-[#130D07] ${
                   isSelected
                     ? 'border-2 border-[#F3CA67] shadow-[0_0_20px_rgba(243,202,103,0.28)]'
                     : 'border-2 border-[#6B512B] hover:border-[#A88249]'
@@ -518,7 +547,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                       >
                         {assignedHero
                           ? cardHeirloom
-                            ? `전승 지휘 · ${assignedHero.name}`
+                            ? `전승 명장 · ${assignedHero.name}`
                             : `전담 지휘 · ${assignedHero.name}`
                           : '미배속 (지휘 장수 선택 가능)'}
                       </div>
@@ -539,12 +568,12 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
         </section>
       </div>
 
-      {/* Selected Regiment Detail, Level Scaling, Training Bonuses & 1:1 Commander Assignment */}
+      {/* Selected Regiment Workspace with Separated [병종] / [병부] Tabs */}
       <div
         data-testid="regiment-detail-panel"
         className="rounded border border-[#6B512B] bg-[#160F08]/95 p-3 @xl:p-4 space-y-3"
       >
-        {/* Header + Action Buttons */}
+        {/* Top Shared Header + Unlock/Train Action */}
         <div className="flex flex-wrap items-center justify-between gap-3 pb-2.5 border-b border-[#4B3721]">
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-2 text-xs @xl:text-sm font-bold text-[#F5E4BC]">
@@ -613,295 +642,485 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
           </div>
         </div>
 
-        {/* Two-Column Deep Info Grid */}
-        <div className="grid grid-cols-1 @2xl:grid-cols-2 gap-3">
-          {/* Left Column: Current Lv Active Stats, Next Lv Preview & Training Milestones */}
-          <div className="space-y-2.5">
-            {/* Active Stats & Next Level Gain */}
-            <div className="rounded border border-[#543D24] bg-[#1E140B] p-2.5 space-y-2">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-bold text-[#F3CA67] flex items-center gap-1.5">
-                  <Swords className="w-3.5 h-3.5" />
-                  <span>
-                    현재 Lv.{selectedState.level} 실제 적용 능력 (기본 + 훈련 보너스 합산)
-                  </span>
-                </span>
-                <span className="font-mono-num text-[11px] text-[#B7A489] tabular-nums">
-                  진도 {selectedState.progress}% / 100%
-                </span>
-              </div>
+        {/* 병종 / 병부 Sub-Tab Switcher inside 병종 UI */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div
+            role="tablist"
+            aria-label="병종 및 병부 관리 전환"
+            className="inline-flex items-center gap-1 p-1 rounded border border-[#5C4326] bg-[#110B06]"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeSubTab === 'CLASS'}
+              data-testid="subtab-troop-class"
+              onClick={() => setActiveSubTab('CLASS')}
+              className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                activeSubTab === 'CLASS'
+                  ? 'bg-gradient-to-b from-[#8A561E] to-[#59340F] border border-[#F3CA67] text-[#FFF4CF] shadow'
+                  : 'text-[#BFA988] hover:text-[#F4DDA0] border border-transparent'
+              }`}
+            >
+              <Shield className="w-3.5 h-3.5 text-[#F3CA67]" />
+              <span>병종</span>
+              <span className="text-[10px] font-normal opacity-80">편성 · 능력 · 전승 배속</span>
+            </button>
 
-              <div className="grid grid-cols-2 @sm:grid-cols-3 gap-1.5 text-[11.5px]">
-                {currentTotalRows.map((row) => (
-                  <div
-                    key={row.label}
-                    className="flex items-center justify-between px-2 py-1 rounded border border-[#45331E] bg-[#140D07]"
-                  >
-                    <span className="text-[#C8B79E]">{row.label}</span>
-                    <strong className="font-mono-num text-[#6AD19E] tabular-nums">
-                      {row.value}
-                    </strong>
-                  </div>
-                ))}
-              </div>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeSubTab === 'BINGBU'}
+              data-testid="subtab-bingbu"
+              onClick={() => setActiveSubTab('BINGBU')}
+              className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                activeSubTab === 'BINGBU'
+                  ? 'bg-gradient-to-b from-[#8A561E] to-[#59340F] border border-[#F3CA67] text-[#FFF4CF] shadow'
+                  : 'text-[#BFA988] hover:text-[#F4DDA0] border border-transparent'
+              }`}
+            >
+              <Scroll className="w-3.5 h-3.5 text-[#F3CA67]" />
+              <span>병부</span>
+              <span className="text-[10px] font-normal opacity-80">
+                병부효과 · 전승 전략 · 만렙 효과
+              </span>
+            </button>
+          </div>
 
-              {nextLevelBonuses && (
-                <div className="pt-1.5 border-t border-[#3E2D1B] text-[11px] space-y-1">
-                  <div className="flex items-center justify-between text-[#E8CF92] font-semibold">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#C8B290]">
+            <span>
+              지휘관:{' '}
+              <strong className={isHeirloomActive ? 'text-[#6AD19E]' : 'text-[#F3CA67]'}>
+                {assignedCommanderTpl
+                  ? `${assignedCommanderTpl.name}${isHeirloomActive ? ' (전승 명장 각성 중)' : ' (공용 지휘 중)'}`
+                  : '미배속'}
+              </strong>
+            </span>
+            <span aria-hidden="true" className="text-[#6E5632]">·</span>
+            <span className="font-mono-num text-[#BFA988]">{selectedRegiment.bonusSummary}</span>
+          </div>
+        </div>
+
+        {/* === TAB 1: 병종 (현재 병종 기능: 능력치 성장, 훈련 보너스, 전승 명장 기능, 1:1 전담 배속) === */}
+        {activeSubTab === 'CLASS' && (
+          <div data-testid="panel-troop-class" className="grid grid-cols-1 @2xl:grid-cols-2 gap-3">
+            {/* Left Column: Current Lv Active Stats, Next Lv Preview & Training Milestones */}
+            <div className="space-y-2.5">
+              {/* Active Stats & Next Level Gain */}
+              <div className="rounded border border-[#543D24] bg-[#1E140B] p-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-[#F3CA67] flex items-center gap-1.5">
+                    <Swords className="w-3.5 h-3.5" />
                     <span>
-                      다음 Lv.{nextLevelBonuses.level} 승격 시 추가 상승 효과
+                      현재 Lv.{selectedState.level} 실제 적용 능력
+                      {isHeirloomActive ? ' (전승 명장 보정 포함)' : ' (기본 + 훈련 보너스)'}
                     </span>
-                    {selectedRegiment.trainingMilestones.some(
-                      (m) => m.level === nextLevelBonuses.level
-                    ) && (
-                      <span className="text-[#6AD19E] font-bold">
-                        ★ 훈련 보너스 단계
-                      </span>
-                    )}
+                  </span>
+                  <span className="font-mono-num text-[11px] text-[#B7A489] tabular-nums">
+                    진도 {selectedState.progress}% / 100%
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 @sm:grid-cols-3 gap-1.5 text-[11.5px]">
+                  {currentTotalRows.map((row) => (
+                    <div
+                      key={row.label}
+                      className="flex items-center justify-between px-2 py-1 rounded border border-[#45331E] bg-[#140D07]"
+                    >
+                      <span className="text-[#C8B79E]">{row.label}</span>
+                      <strong className="font-mono-num text-[#6AD19E] tabular-nums">
+                        {row.value}
+                      </strong>
+                    </div>
+                  ))}
+                </div>
+
+                {nextLevelBonuses && (
+                  <div className="pt-1.5 border-t border-[#3E2D1B] text-[11px] space-y-1">
+                    <div className="flex items-center justify-between text-[#E8CF92] font-semibold">
+                      <span>다음 Lv.{nextLevelBonuses.level} 승격 시 추가 상승 효과</span>
+                      {selectedRegiment.trainingMilestones.some(
+                        (m) => m.level === nextLevelBonuses.level
+                      ) && (
+                        <span className="text-[#6AD19E] font-bold">★ 훈련 보너스 단계</span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {nextGainRows.map((g) => (
+                        <span
+                          key={g.label}
+                          className="px-1.5 py-0.5 rounded border border-[#5D4529] bg-[#140E08] font-mono-num text-[#F7DC94] tabular-nums"
+                        >
+                          {g.label} {g.value}
+                        </span>
+                      ))}
+                    </div>
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {nextGainRows.map((g) => (
-                      <span
-                        key={g.label}
-                        className="px-1.5 py-0.5 rounded border border-[#5D4529] bg-[#140E08] font-mono-num text-[#F7DC94] tabular-nums"
+                )}
+              </div>
+
+              {/* Training Bonuses (Lv.1 / 3 / 5 / 7 / 10) */}
+              <div
+                data-testid="regiment-training-bonuses"
+                className="rounded border border-[#543D24] bg-[#1E140B] p-2.5 space-y-1.5"
+              >
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-[#F3CA67] flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>{selectedRegiment.name} 훈련 보너스 (Lv.1 · 3 · 5 · 7 · 10)</span>
+                  </span>
+                  <span className="text-[10.5px] font-mono-num text-[#B7A489] tabular-nums">
+                    개방 {currentBonuses.unlockedMilestones.length}/{selectedRegiment.trainingMilestones.length}
+                  </span>
+                </div>
+
+                <div className="space-y-1">
+                  {selectedRegiment.trainingMilestones.map((ms) => {
+                    const unlocked = selectedState.unlocked && selectedState.level >= ms.level;
+                    const msStats = formatRegimentStats(ms.bonuses);
+                    return (
+                      <div
+                        key={ms.level}
+                        className={`px-2 py-1.5 rounded border text-[11px] flex flex-col gap-0.5 ${
+                          unlocked
+                            ? 'border-[#588F68] bg-[#132219]'
+                            : 'border-[#3D2C1A] bg-[#140D07]/90 opacity-85'
+                        }`}
                       >
-                        {g.label} {g.value}
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`font-bold flex items-center gap-1 ${
+                              unlocked ? 'text-[#87E6B0]' : 'text-[#D6BF93]'
+                            }`}
+                          >
+                            {unlocked && <Check className="w-3 h-3 shrink-0" />}
+                            <span>{ms.title}</span>
+                          </span>
+                          <span
+                            className={`font-mono-num text-[10px] font-bold shrink-0 ${
+                              unlocked ? 'text-[#6AD19E]' : 'text-[#9F8B6D]'
+                            }`}
+                          >
+                            {unlocked ? '적용 중' : `Lv.${ms.level} 해금`}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-1 text-[10.5px]">
+                          <span className="text-[#C3B198]">{ms.description}</span>
+                          <span className="font-mono-num text-[#F3CA67] tabular-nums">
+                            {msStats.map((s) => `${s.label} ${s.value}`).join(' · ')}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Right Column: 전승 명장 기능 & Strict 1:1 Hero Assignment */}
+            <div className="space-y-2.5">
+              {/* Heirloom Master Feature Box inside 병종 */}
+              <div
+                data-testid="regiment-heirloom-box"
+                className={`rounded border p-2.5 space-y-2 ${
+                  isHeirloomActive
+                    ? 'border-[#6AD19E] bg-[#132319]'
+                    : 'border-[#6D4D26] bg-[#1E140B]'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-[#F7DC94] flex items-center gap-1.5">
+                    <Crown className="w-3.5 h-3.5 text-[#F3CA67]" />
+                    <span>전승 명장 기능 · {selectedRegiment.heirloomFeatureName}</span>
+                  </span>
+                  <span
+                    className={`font-mono-num text-[10.5px] font-bold px-1.5 py-0.5 rounded border ${
+                      isHeirloomActive
+                        ? 'border-[#55B985] bg-[#193424] text-[#87E6B0]'
+                        : 'border-[#543D24] bg-[#140D07] text-[#B7A489]'
+                    }`}
+                  >
+                    {isHeirloomActive ? '전승 명장 각성 중' : '일반 공용 지휘 가능'}
+                  </span>
+                </div>
+
+                {/* 전승 명장 고유 각성 능력치 (실제 반영) */}
+                {heirloomBonusRows.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                    <span className="text-[#E6C97E] font-semibold">전승 명장 추가 능력:</span>
+                    {heirloomBonusRows.map((row) => (
+                      <span
+                        key={row.label}
+                        className={`px-1.5 py-0.5 rounded border font-mono-num tabular-nums ${
+                          isHeirloomActive
+                            ? 'border-[#588F68] bg-[#163022] text-[#9CF2C1]'
+                            : 'border-[#543D24] bg-[#140D07] text-[#F3CA67]'
+                        }`}
+                      >
+                        {row.label} {row.value}
                       </span>
                     ))}
                   </div>
-                </div>
-              )}
-            </div>
+                )}
 
-            {/* Training Bonuses (Lv.1 / 3 / 5 / 7 / 10) */}
-            <div
-              data-testid="regiment-training-bonuses"
-              className="rounded border border-[#543D24] bg-[#1E140B] p-2.5 space-y-1.5"
-            >
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-[#F3CA67] flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>{selectedRegiment.name} 훈련 보너스 (Lv.1 · 3 · 5 · 7 · 10)</span>
-                </span>
-                <span className="text-[10.5px] font-mono-num text-[#B7A489] tabular-nums">
-                  개방 {currentBonuses.unlockedMilestones.length}/{selectedRegiment.trainingMilestones.length}
-                </span>
+                <p className="text-[11px] text-[#DFD1BA] leading-relaxed">
+                  {selectedRegiment.heirloomFeatureDesc}
+                </p>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#43311E]/70 text-[10.5px]">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[#B7A489]">지정 전승 무장:</span>
+                    {selectedRegiment.heirloomHeroIds.map((hid) => {
+                      const hTpl = HERO_TEMPLATES[hid];
+                      const owned = Boolean(roster[hid]);
+                      const isAssignedHere = assignedCommanderId === hid;
+                      return (
+                        <span
+                          key={hid}
+                          className={`px-1.5 py-0.5 rounded border font-semibold ${
+                            isAssignedHere
+                              ? 'border-[#6AD19E] bg-[#1E3B29] text-[#9CF2C1]'
+                              : owned
+                              ? 'border-[#8D6E3E] bg-[#281C10] text-[#F5DC93]'
+                              : 'border-[#3E2E1D] bg-[#140E08] text-[#8D7A62]'
+                          }`}
+                        >
+                          {hTpl?.name ?? hid}
+                          {isAssignedHere ? ' (지휘 중)' : owned ? ' (보유)' : ' (미보유)'}
+                        </span>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    {quickAssignHeirloomHero && (
+                      <button
+                        type="button"
+                        data-testid="quick-assign-heirloom"
+                        onClick={() => handleAssignHeroClick(quickAssignHeirloomHero.heroId)}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#8E6D3B] bg-[#302010] hover:border-[#F3CA67] text-[10.5px] font-bold text-[#F7DC94] cursor-pointer whitespace-nowrap"
+                      >
+                        <Crown className="w-3 h-3 text-[#F3CA67]" />
+                        <span>{quickAssignHeirloomHero.name} 전승 배속</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setActiveSubTab('BINGBU')}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#5D4529] bg-[#160E07] hover:border-[#D4A853] text-[10.5px] font-semibold text-[#EAD196] cursor-pointer whitespace-nowrap"
+                    >
+                      <span>병부 상세</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
               </div>
 
-              <div className="space-y-1">
-                {selectedRegiment.trainingMilestones.map((ms) => {
-                  const unlocked = selectedState.unlocked && selectedState.level >= ms.level;
-                  const msStats = formatRegimentStats(ms.bonuses);
-                  return (
-                    <div
-                      key={ms.level}
-                      className={`px-2 py-1.5 rounded border text-[11px] flex flex-col gap-0.5 ${
-                        unlocked
-                          ? 'border-[#588F68] bg-[#132219]'
-                          : 'border-[#3D2C1A] bg-[#140D07]/90 opacity-85'
-                      }`}
+              {/* 1:1 Exclusive Commander Assignment Panel */}
+              <div
+                data-testid="regiment-assignment-box"
+                className="rounded border border-[#543D24] bg-[#1E140B] p-2.5 space-y-2"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="font-bold text-[#F3CA67] flex items-center gap-1.5">
+                    <UserCheck className="w-3.5 h-3.5" />
+                    <span>전담 지휘 장수 배속 (1종 1인 · 이중 적용 불가)</span>
+                  </div>
+                  {assignedCommanderTpl ? (
+                    <button
+                      type="button"
+                      onClick={() => handleAssignHeroClick(undefined)}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#6E3E39] bg-[#2B1715] hover:bg-[#3F201D] text-[10.5px] font-semibold text-[#F5ABA2] cursor-pointer whitespace-nowrap"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`font-bold flex items-center gap-1 ${
-                            unlocked ? 'text-[#87E6B0]' : 'text-[#D6BF93]'
+                      <UserX className="w-3 h-3" />
+                      <span>{assignedCommanderTpl.name} 배속 해제</span>
+                    </button>
+                  ) : (
+                    <span className="text-[10.5px] text-[#9F8C71]">현재 전담 장수 없음</span>
+                  )}
+                </div>
+
+                {!selectedState.unlocked ? (
+                  <div className="rounded border border-dashed border-[#5B4227] bg-[#140D07] px-3 py-4 text-center text-xs text-[#A59277]">
+                    편제를 먼저 해금하면 보유한 모든 장수 중 1명을 전담 지휘관으로 배속할 수 있습니다.
+                  </div>
+                ) : sortedRosterHeroes.length === 0 ? (
+                  <div className="rounded border border-dashed border-[#5B4227] bg-[#140D07] px-3 py-4 text-center text-xs text-[#A59277]">
+                    보유 중인 장수가 없습니다.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 @sm:grid-cols-2 gap-1.5 max-h-[210px] overflow-y-auto pr-1 overscroll-contain">
+                    {sortedRosterHeroes.map((hero) => {
+                      const tpl = HERO_TEMPLATES[hero.id];
+                      const isHere = assignedCommanderId === hero.id;
+                      const existingReg = getHeroAssignedSpecialRegiment(hero.id, specialRegiments);
+                      const assignedElsewhere =
+                        existingReg && existingReg.def.id !== selectedRegiment.id
+                          ? existingReg.def
+                          : null;
+                      const isHeir = selectedRegiment.heirloomHeroIds.includes(hero.id);
+
+                      return (
+                        <button
+                          key={hero.id}
+                          type="button"
+                          data-testid={`assign-hero-${hero.id}`}
+                          onClick={() =>
+                            handleAssignHeroClick(isHere ? undefined : hero.id)
+                          }
+                          className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded border text-left transition-colors cursor-pointer ${
+                            isHere
+                              ? 'border-[#6AD19E] bg-[#173021] text-[#E6FFF0]'
+                              : assignedElsewhere
+                              ? 'border-[#4D342C] bg-[#19110E] text-[#9D8878] hover:border-[#A45D4E]'
+                              : isHeir
+                              ? 'border-[#9C783B] bg-[#261B0E] hover:border-[#F3CA67] text-[#FAF0DC]'
+                              : 'border-[#4B3721] bg-[#140D07] hover:border-[#C2974B] text-[#E7DAC4]'
                           }`}
                         >
-                          {unlocked && <Check className="w-3 h-3 shrink-0" />}
-                          <span>{ms.title}</span>
-                        </span>
-                        <span
-                          className={`font-mono-num text-[10px] font-bold shrink-0 ${
-                            unlocked ? 'text-[#6AD19E]' : 'text-[#9F8B6D]'
-                          }`}
-                        >
-                          {unlocked ? '적용 중' : `Lv.${ms.level} 해금`}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap items-center justify-between gap-1 text-[10.5px]">
-                        <span className="text-[#C3B198]">{ms.description}</span>
-                        <span className="font-mono-num text-[#F3CA67] tabular-nums">
-                          {msStats.map((s) => `${s.label} ${s.value}`).join(' · ')}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 text-xs font-bold">
+                              <span className="truncate">{tpl?.name ?? hero.id}</span>
+                              <span className="font-mono-num text-[10px] text-[#C8B290]">
+                                Lv.{hero.level}
+                              </span>
+                              {isHeir && (
+                                <span className="text-[10px] text-[#F3CA67] font-bold">
+                                  ★전승
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[10px] truncate text-[#B7A489]">
+                              {isHere
+                                ? isHeir
+                                  ? '전승 특수 전략 발동 중 (클릭 시 해제)'
+                                  : '지휘 배속 중 (클릭 시 해제)'
+                                : assignedElsewhere
+                                ? `${assignedElsewhere.name} 배속 중 · 이중 불가`
+                                : isHeir
+                                ? `${selectedRegiment.heirloomFeatureName} 발동 가능`
+                                : '전담 배속 가능 (기본·훈련 보너스 적용)'}
+                            </div>
+                          </div>
+                          <span
+                            className={`text-[10px] font-bold shrink-0 px-1.5 py-0.5 rounded border ${
+                              isHere
+                                ? 'border-[#55B985] bg-[#1E442E] text-[#9FF2C5]'
+                                : assignedElsewhere
+                                ? 'border-[#6D413A] bg-[#281614] text-[#E69A8E]'
+                                : 'border-[#6D4D26] bg-[#24180D] text-[#F3CA67]'
+                            }`}
+                          >
+                            {isHere ? '해제' : assignedElsewhere ? '이중불가' : '배속'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           </div>
+        )}
 
-          {/* Right Column: Heirloom Strategic Feature & Strict 1:1 Hero Assignment */}
-          <div className="space-y-2.5">
-            {/* Heirloom Special Strategic Feature Box */}
+        {/* === TAB 2: 병부 (병부효과 + 전승 명장 특수 전략 + 스킬 효과 + 만렙 훈련 효과) === */}
+        {activeSubTab === 'BINGBU' && (
+          <div data-testid="panel-bingbu" className="space-y-3">
+            {/* 1. 전승 명장 특수 전략 요약 공간 */}
             <div
-              data-testid="regiment-heirloom-box"
-              className={`rounded border p-2.5 space-y-1.5 ${
+              data-testid="bingbu-heirloom-strategy"
+              className={`rounded border p-3 space-y-2 ${
                 isHeirloomActive
                   ? 'border-[#6AD19E] bg-[#132319]'
-                  : 'border-[#6D4D26] bg-[#1E140B]'
+                  : 'border-[#7A5B32] bg-[#1D130B]'
               }`}
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-bold text-[#F7DC94] flex items-center gap-1.5">
-                  <Crown className="w-3.5 h-3.5 text-[#F3CA67]" />
-                  <span>전승 명장 특수 전략 · {selectedRegiment.heirloomFeatureName}</span>
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2 text-xs @xl:text-sm font-bold text-[#F7DC94]">
+                  <Crown className="w-4 h-4 text-[#F3CA67] shrink-0" />
+                  <span>
+                    {selectedRegiment.name} 병부효과 · 전승 명장 특수 전략 · {selectedRegiment.heirloomFeatureName}
+                  </span>
+                </div>
                 <span
-                  className={`font-mono-num text-[10.5px] font-bold px-1.5 py-0.5 rounded border ${
+                  className={`font-mono-num text-[10.5px] font-bold px-2 py-0.5 rounded border ${
                     isHeirloomActive
                       ? 'border-[#55B985] bg-[#193424] text-[#87E6B0]'
-                      : 'border-[#543D24] bg-[#140D07] text-[#B7A489]'
+                      : 'border-[#543D24] bg-[#140D07] text-[#C8B79E]'
                   }`}
                 >
                   {isHeirloomActive ? '전승 특수 전략 발동 중' : '일반 공용 지휘 가능'}
                 </span>
               </div>
-              <p className="text-[11px] text-[#DFD1BA] leading-relaxed">
+
+              <p className="text-xs text-[#EAE0CE] leading-relaxed">
                 {selectedRegiment.heirloomFeatureDesc}
               </p>
-              <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[10.5px]">
-                <span className="text-[#B7A489]">지정 전승 무장:</span>
-                {selectedRegiment.heirloomHeroIds.map((hid) => {
-                  const hTpl = HERO_TEMPLATES[hid];
-                  const owned = Boolean(roster[hid]);
-                  const isAssignedHere = assignedCommanderId === hid;
-                  return (
-                    <span
-                      key={hid}
-                      className={`px-1.5 py-0.5 rounded border font-semibold ${
-                        isAssignedHere
-                          ? 'border-[#6AD19E] bg-[#1E3B29] text-[#9CF2C1]'
-                          : owned
-                          ? 'border-[#8D6E3E] bg-[#281C10] text-[#F5DC93]'
-                          : 'border-[#3E2E1D] bg-[#140E08] text-[#8D7A62]'
-                      }`}
-                    >
-                      {hTpl?.name ?? hid}
-                      {isAssignedHere ? ' (지휘 중)' : owned ? ' (보유)' : ' (미보유)'}
-                    </span>
-                  );
-                })}
-              </div>
-            </div>
 
-            {/* 1:1 Exclusive Commander Assignment Panel */}
-            <div
-              data-testid="regiment-assignment-box"
-              className="rounded border border-[#543D24] bg-[#1E140B] p-2.5 space-y-2"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="font-bold text-[#F3CA67] flex items-center gap-1.5">
-                  <UserCheck className="w-3.5 h-3.5" />
-                  <span>전담 지휘 장수 배속 (1종 1인 · 이중 적용 불가)</span>
-                </div>
-                {assignedCommanderTpl ? (
-                  <button
-                    type="button"
-                    onClick={() => handleAssignHeroClick(undefined)}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#6E3E39] bg-[#2B1715] hover:bg-[#3F201D] text-[10.5px] font-semibold text-[#F5ABA2] cursor-pointer whitespace-nowrap"
-                  >
-                    <UserX className="w-3 h-3" />
-                    <span>{assignedCommanderTpl.name} 배속 해제</span>
-                  </button>
-                ) : (
-                  <span className="text-[10.5px] text-[#9F8C71]">현재 전담 장수 없음</span>
-                )}
-              </div>
-
-              {!selectedState.unlocked ? (
-                <div className="rounded border border-dashed border-[#5B4227] bg-[#140D07] px-3 py-4 text-center text-xs text-[#A59277]">
-                  편제를 먼저 해금하면 보유한 모든 장수 중 1명을 전담 지휘관으로 배속할 수 있습니다.
-                </div>
-              ) : sortedRosterHeroes.length === 0 ? (
-                <div className="rounded border border-dashed border-[#5B4227] bg-[#140D07] px-3 py-4 text-center text-xs text-[#A59277]">
-                  보유 중인 장수가 없습니다.
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 @sm:grid-cols-2 gap-1.5 max-h-[210px] overflow-y-auto pr-1 overscroll-contain">
-                  {sortedRosterHeroes.map((hero) => {
-                    const tpl = HERO_TEMPLATES[hero.id];
-                    const isHere = assignedCommanderId === hero.id;
-                    const existingReg = getHeroAssignedSpecialRegiment(hero.id, specialRegiments);
-                    const assignedElsewhere =
-                      existingReg && existingReg.def.id !== selectedRegiment.id
-                        ? existingReg.def
-                        : null;
-                    const isHeir = selectedRegiment.heirloomHeroIds.includes(hero.id);
-
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#4B3721]/80 text-[11px]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[#B7A489]">지정 전승 명장:</span>
+                  {selectedRegiment.heirloomHeroIds.map((hid, idx) => {
+                    const hName = HERO_TEMPLATES[hid]?.name ?? hid;
+                    const owned = Boolean(roster[hid]);
+                    const isAssignedHere = assignedCommanderId === hid;
                     return (
-                      <button
-                        key={hero.id}
-                        type="button"
-                        data-testid={`assign-hero-${hero.id}`}
-                        onClick={() =>
-                          handleAssignHeroClick(isHere ? undefined : hero.id)
-                        }
-                        className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded border text-left transition-colors cursor-pointer ${
-                          isHere
-                            ? 'border-[#6AD19E] bg-[#173021] text-[#E6FFF0]'
-                            : assignedElsewhere
-                            ? 'border-[#4D342C] bg-[#19110E] text-[#9D8878] hover:border-[#A45D4E]'
-                            : isHeir
-                            ? 'border-[#9C783B] bg-[#261B0E] hover:border-[#F3CA67] text-[#FAF0DC]'
-                            : 'border-[#4B3721] bg-[#140D07] hover:border-[#C2974B] text-[#E7DAC4]'
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 text-xs font-bold">
-                            <span className="truncate">{tpl?.name ?? hero.id}</span>
-                            <span className="font-mono-num text-[10px] text-[#C8B290]">
-                              Lv.{hero.level}
-                            </span>
-                            {isHeir && (
-                              <span className="text-[10px] text-[#F3CA67] font-bold">
-                                ★전승
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[10px] truncate text-[#B7A489]">
-                            {isHere
-                              ? isHeir
-                                ? '전승 특수 전략 발동 중 (클릭 시 해제)'
-                                : '지휘 배속 중 (클릭 시 해제)'
-                              : assignedElsewhere
-                              ? `${assignedElsewhere.name} 배속 중 · 이중 불가`
-                              : isHeir
-                              ? `${selectedRegiment.heirloomFeatureName} 발동 가능`
-                              : '전담 배속 가능 (기본·훈련 보너스 적용)'}
-                          </div>
-                        </div>
-                        <span
-                          className={`text-[10px] font-bold shrink-0 px-1.5 py-0.5 rounded border ${
-                            isHere
-                              ? 'border-[#55B985] bg-[#1E442E] text-[#9FF2C5]'
-                              : assignedElsewhere
-                              ? 'border-[#6D413A] bg-[#281614] text-[#E69A8E]'
-                              : 'border-[#6D4D26] bg-[#24180D] text-[#F3CA67]'
-                          }`}
+                      <span key={hid} className="inline-flex items-center gap-1">
+                        {idx > 0 && <span className="text-[#6B5436]">/</span>}
+                        <strong
+                          className={
+                            isAssignedHere
+                              ? 'text-[#87E6B0]'
+                              : owned
+                              ? 'text-[#F5DC93]'
+                              : 'text-[#9F8B6D]'
+                          }
                         >
-                          {isHere ? '해제' : assignedElsewhere ? '이중불가' : '배속'}
-                        </span>
-                      </button>
+                          {hName}
+                          {isAssignedHere ? '(지휘 중)' : owned ? '(보유)' : ''}
+                        </strong>
+                      </span>
                     );
                   })}
+                  {heirloomBonusRows.length > 0 && (
+                    <>
+                      <span className="text-[#6B5436]">·</span>
+                      <span className="text-[#E8CF92] font-mono-num">
+                        전승 추가 스탯: {heirloomBonusRows.map((r) => `${r.label} ${r.value}`).join(', ')}
+                      </span>
+                    </>
+                  )}
                 </div>
-              )}
-            </div>
-          </div>
-        </div>
 
-        {/* Structured Skill Effects & Max-Level Training Effects Tables (e.g., 백마의종) */}
-        {(selectedRegiment.grantedSkillIds?.length ||
-          selectedRegiment.skillEffects?.length ||
-          selectedRegiment.maxLevelTrainingEffects?.length) && (
-          <div
-            data-testid="regiment-skill-tables"
-            className="grid grid-cols-1 @2xl:grid-cols-2 gap-3 pt-1"
-          >
-            {/* [스킬 효과] Table (Screenshot 1) */}
-            {selectedRegiment.skillEffects && selectedRegiment.skillEffects.length > 0 && (
-              <div className="rounded border border-[#6B512B] bg-[#1A1109] p-3 space-y-2">
+                <div className="flex items-center gap-2">
+                  {quickAssignHeirloomHero && (
+                    <button
+                      type="button"
+                      onClick={() => handleAssignHeroClick(quickAssignHeirloomHero.heroId)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#8E6D3B] bg-[#302010] hover:border-[#F3CA67] text-[10.5px] font-bold text-[#F7DC94] cursor-pointer whitespace-nowrap"
+                    >
+                      <Crown className="w-3 h-3 text-[#F3CA67]" />
+                      <span>{quickAssignHeirloomHero.name} 전승 배속</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setActiveSubTab('CLASS')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#5D4529] bg-[#160E07] hover:border-[#D4A853] text-[10.5px] font-semibold text-[#EAD196] cursor-pointer whitespace-nowrap"
+                  >
+                    <span>병종 편성·배속으로</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* 2. [스킬 효과] · 병부효과 + [만렙 훈련 효과] */}
+            <div
+              data-testid="regiment-skill-tables"
+              className="grid grid-cols-1 @2xl:grid-cols-2 gap-3"
+            >
+              {/* Left: [스킬 효과] · {selectedRegiment.name} 병부 효과 */}
+              <div className="rounded border border-[#6B512B] bg-[#1A1109] p-3 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="font-bold text-xs @xl:text-sm text-[#F7DC94]">
                     [스킬 효과] · {selectedRegiment.name} 병부 효과
@@ -919,15 +1138,15 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                       return (
                         <div
                           key={sid}
-                          className="rounded border border-[#6C502B] bg-[#130D07] px-2 py-1.5 space-y-0.5"
+                          className="rounded border border-[#6C502B] bg-[#130D07] px-2.5 py-1.5 space-y-0.5"
                         >
                           <div className="flex items-center justify-between gap-1 text-[11px] font-bold">
                             <span className="text-[#F3CA67]">{sk.name}</span>
-                            <span className="text-[9.5px] text-[#BA85E8]">
+                            <span className="text-[10px] text-[#C89CF2]">
                               {sk.isPassive ? '패시브' : `SP ${sk.spCost}`}
                             </span>
                           </div>
-                          <p className="text-[10px] text-[#C8B79E] leading-snug line-clamp-2">
+                          <p className="text-[10px] text-[#C8B79E] leading-snug">
                             {sk.scalingDetail}
                           </p>
                         </div>
@@ -936,96 +1155,98 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                   </div>
                 )}
 
-                <div className="overflow-hidden rounded border border-[#543D24]">
-                  <table className="w-full border-collapse text-[11px]">
-                    <thead>
-                      <tr className="bg-[#281B0F] border-b border-[#543D24] text-[#E8CF92]">
-                        <th className="w-24 py-1.5 px-2.5 text-center font-bold border-r border-[#46331F]">
-                          구분
-                        </th>
-                        <th className="py-1.5 px-3 text-center font-bold">스킬 효과</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {selectedRegiment.skillEffects.map((row, idx) => (
-                        <tr
-                          key={row.label}
-                          className={
-                            idx < selectedRegiment.skillEffects!.length - 1
-                              ? 'border-b border-[#3E2D1B] bg-[#140E08]'
-                              : 'bg-[#140E08]'
-                          }
-                        >
-                          <td className="py-2 px-2.5 text-center font-bold text-[#F3CA67] border-r border-[#3E2D1B] align-middle whitespace-nowrap">
-                            {row.label}
-                          </td>
-                          <td className="py-2 px-3 text-[#DFD1BA] leading-relaxed">
-                            {row.text}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-
-            {/* [만렙 훈련 효과] Table (Screenshot 2) */}
-            {selectedRegiment.maxLevelTrainingEffects &&
-              selectedRegiment.maxLevelTrainingEffects.length > 0 && (
-                <div className="rounded border border-[#6B512B] bg-[#1A1109] p-3 space-y-2 flex flex-col">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="font-bold text-xs @xl:text-sm text-[#F7DC94]">
-                      [{selectedRegiment.name}의 만렙 훈련 효과]
-                    </div>
-                    <span
-                      className={`text-[10.5px] font-mono-num font-bold px-2 py-0.5 rounded border ${
-                        selectedState.unlocked && selectedState.level >= MAX_REGIMENT_LEVEL
-                          ? 'border-[#55B985] bg-[#163022] text-[#87E6B0]'
-                          : 'border-[#543D24] bg-[#130D07] text-[#B7A489]'
-                      }`}
-                    >
-                      {selectedState.unlocked && selectedState.level >= MAX_REGIMENT_LEVEL
-                        ? 'Lv.10 만렙 효과 적용 중'
-                        : `Lv.${MAX_REGIMENT_LEVEL} 달성 시 전체 개방`}
-                    </span>
-                  </div>
-
-                  <div className="overflow-hidden rounded border border-[#543D24] flex-1">
-                    <table className="w-full h-full border-collapse text-[11px]">
+                {selectedRegiment.skillEffects && selectedRegiment.skillEffects.length > 0 && (
+                  <div className="overflow-hidden rounded border border-[#543D24]">
+                    <table className="w-full border-collapse text-[11px]">
                       <thead>
                         <tr className="bg-[#281B0F] border-b border-[#543D24] text-[#E8CF92]">
-                          <th className="py-1.5 px-3 text-center font-bold">훈련 효과</th>
+                          <th className="w-24 py-1.5 px-2.5 text-center font-bold border-r border-[#46331F]">
+                            구분
+                          </th>
+                          <th className="py-1.5 px-3 text-center font-bold">스킬 효과</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {selectedRegiment.maxLevelTrainingEffects.map((effectText, idx) => {
-                          const maxActive =
-                            selectedState.unlocked && selectedState.level >= MAX_REGIMENT_LEVEL;
-                          return (
-                            <tr
-                              key={idx}
-                              className={`${
-                                idx < selectedRegiment.maxLevelTrainingEffects!.length - 1
-                                  ? 'border-b border-[#3E2D1B]'
-                                  : ''
-                              } ${maxActive ? 'bg-[#132219]' : 'bg-[#140E08]'}`}
-                            >
-                              <td
-                                className={`py-2.5 px-3 text-center leading-relaxed ${
-                                  maxActive ? 'text-[#C8F7DB] font-medium' : 'text-[#DFD1BA]'
-                                }`}
-                              >
-                                {effectText}
-                              </td>
-                            </tr>
-                          );
-                        })}
+                        {selectedRegiment.skillEffects.map((row, idx) => (
+                          <tr
+                            key={row.label}
+                            className={
+                              idx < selectedRegiment.skillEffects!.length - 1
+                                ? 'border-b border-[#3E2D1B] bg-[#140E08]'
+                                : 'bg-[#140E08]'
+                            }
+                          >
+                            <td className="py-2 px-2.5 text-center font-bold text-[#F3CA67] border-r border-[#3E2D1B] align-middle whitespace-nowrap">
+                              {row.label}
+                            </td>
+                            <td className="py-2 px-3 text-[#DFD1BA] leading-relaxed">
+                              {row.text}
+                            </td>
+                          </tr>
+                        ))}
                       </tbody>
                     </table>
                   </div>
+                )}
+              </div>
+
+              {/* Right: [{selectedRegiment.name}의 만렙 훈련 효과] */}
+              <div className="rounded border border-[#6B512B] bg-[#1A1109] p-3 space-y-2.5 flex flex-col">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-bold text-xs @xl:text-sm text-[#F7DC94]">
+                    [{selectedRegiment.name}의 만렙 훈련 효과]
+                  </div>
+                  <span
+                    className={`text-[10.5px] font-mono-num font-bold px-2 py-0.5 rounded border ${
+                      selectedState.unlocked && selectedState.level >= MAX_REGIMENT_LEVEL
+                        ? 'border-[#55B985] bg-[#163022] text-[#87E6B0]'
+                        : 'border-[#543D24] bg-[#130D07] text-[#B7A489]'
+                    }`}
+                  >
+                    {selectedState.unlocked && selectedState.level >= MAX_REGIMENT_LEVEL
+                      ? 'Lv.10 만렙 효과 적용 중'
+                      : `Lv.${MAX_REGIMENT_LEVEL} 달성 시 전체 개방`}
+                  </span>
                 </div>
-              )}
+
+                {selectedRegiment.maxLevelTrainingEffects &&
+                  selectedRegiment.maxLevelTrainingEffects.length > 0 && (
+                    <div className="overflow-hidden rounded border border-[#543D24] flex-1">
+                      <table className="w-full h-full border-collapse text-[11px]">
+                        <thead>
+                          <tr className="bg-[#281B0F] border-b border-[#543D24] text-[#E8CF92]">
+                            <th className="py-1.5 px-3 text-center font-bold">훈련 효과</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {selectedRegiment.maxLevelTrainingEffects.map((effectText, idx) => {
+                            const maxActive =
+                              selectedState.unlocked && selectedState.level >= MAX_REGIMENT_LEVEL;
+                            return (
+                              <tr
+                                key={idx}
+                                className={`${
+                                  idx < selectedRegiment.maxLevelTrainingEffects!.length - 1
+                                    ? 'border-b border-[#3E2D1B]'
+                                    : ''
+                                } ${maxActive ? 'bg-[#132219]' : 'bg-[#140E08]'}`}
+                              >
+                                <td
+                                  className={`py-2.5 px-3 text-center leading-relaxed ${
+                                    maxActive ? 'text-[#C8F7DB] font-medium' : 'text-[#DFD1BA]'
+                                  }`}
+                                >
+                                  {effectText}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+              </div>
+            </div>
           </div>
         )}
       </div>

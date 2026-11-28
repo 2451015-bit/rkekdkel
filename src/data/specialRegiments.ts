@@ -24,7 +24,7 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
         systemRole: '전선 유지 · 아군 엄호 · 반격 제압',
         description:
           '황건 정예를 편입해 조조가 육성한 주력 보병 편제입니다. 병영 훈련 Lv이 오를수록 전열 방어·최대 병력·반격 위력이 단계적으로 상승합니다.',
-        bonusSummary: '방어 +6~32% · 반격 피해 +10~46% · 체력 +4~23%',
+        bonusSummary: '방어 +8~32% · 반격 피해 +10~46% · 체력 +4~23% · 피격 -3%',
         defaultUnlocked: true,
         defaultLevel: 1,
         unlockGold: 0,
@@ -73,10 +73,30 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
             bonuses: { counterDmgPct: 10, hpPct: 6, defPct: 6 },
           },
         ],
-        heirloomHeroIds: ['caocao', 'xuhuang', 'zhangliao'],
+        heirloomHeroIds: ['caocao', 'xuhuang', 'xunyu'],
         heirloomFeatureName: '청주 철벽 엄호·반격진',
         heirloomFeatureDesc:
-          '전승 무장 지휘 시 인접 1칸 아군 피격 20% 추가 엄호, 근접 반격 치명타 가능 + 반격 적중 시 적 2턴 사기 저하 & 자신 최대 HP 8% 회복',
+          '전승 무장 지휘 시 인접 1칸 아군 피격 20%(만렙 28%) 추가 엄호, 근접 반격 치명타 가능 + 반격 적중 시 적 2턴 사기 저하 & 자신 최대 HP 8%(만렙 12%) 회복.',
+        heirloomStatBonuses: { coreLdr: 2, defPct: 6, counterDmgPct: 8 },
+        skillEffects: [
+          {
+            label: '기초 효과 1',
+            text: '전열 방어력(+8~32%)과 반격 위력(+10~46%)을 상시 강화해 아군 전선의 붕괴를 막습니다.',
+          },
+          {
+            label: '기초 효과 2',
+            text: '전승 무장 지휘 시 인접 1칸 아군의 단일 피격을 20% 대신 흡수하며 전열을 수호합니다.',
+          },
+          {
+            label: '기초 효과 3',
+            text: '전승 무장은 근접 반격 시 치명타가 발동하며, 적중 대상에게 2턴 사기 저하와 함께 자신 HP 8%를 회복합니다.',
+          },
+        ],
+        maxLevelTrainingEffects: [
+          '전투 개시 시 자동으로 2턴간 방어 상승(DEF_UP) 태세를 부여받습니다.',
+          '전승 무장 지휘 시 인접 아군 엄호 흡수율이 20% → 28%로 상승합니다.',
+          '전승 무장 반격 적중 시 자체 최대 체력 회복량이 8% → 12%로 강화됩니다.',
+        ],
       },
       {
         id: 'hamjin',
@@ -90,7 +110,7 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
         systemRole: '적진 파쇄 · 성관 공성 · 기절 제압',
         description:
           '칠백 명의 결사로 어떤 성벽과 진형도 무너뜨렸던 고순의 중갑 돌격 편제입니다. 공격력·공성 피해·피해 감소를 동시에 육성합니다.',
-        bonusSummary: '공격 +6~28% · 공성 피해 +12~40% · 피격 -5~15%',
+        bonusSummary: '공격 +8~28% · 공성 피해 +12~40% · 피격 -5~15% · 관통 +10%',
         defaultUnlocked: false,
         defaultLevel: 1,
         unlockGold: 420,
@@ -142,7 +162,27 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
         heirloomHeroIds: ['lubu', 'weiyan', 'zhangfei'],
         heirloomFeatureName: '함진 파성 돌격',
         heirloomFeatureDesc:
-          '전승 무장 지휘 시 적 방어태세·보호막·지형 방어 50% 관통, 공격 시 45%(방어/성관 적 100%) 확률 1턴 기절, 격파 시 SP+30 & 인접 적 25% 충격파',
+          '전승 무장 지휘 시 적 방어태세·보호막·지형 방어 50% 관통, 공격 시 35%(방어/성관 적 75%) 확률 1턴 기절, 격파 시 SP+30 & 인접 적 25% 충격파(만렙 HP 8% 회복).',
+        heirloomStatBonuses: { coreStr: 2, atkPct: 5, siegeDmgPct: 10 },
+        skillEffects: [
+          {
+            label: '기초 효과 1',
+            text: '성루·방어 태세 적에게 공성 피해(+12~40%)와 피격 경감(-5~15%)을 적용해 정면 돌파에 최적화됩니다.',
+          },
+          {
+            label: '기초 효과 2',
+            text: '전승 무장 지휘 시 적 방어 태세·보호막·지형 방어 보너스를 50% 무시하고 35%(방어/성관 적 75%) 확률로 1턴 기절시킵니다.',
+          },
+          {
+            label: '기초 효과 3',
+            text: '전승 무장이 적을 격파하면 기력 SP+30을 즉시 회복하고 인접 1칸 적에게 25% 돌파 충격파를 가합니다.',
+          },
+        ],
+        maxLevelTrainingEffects: [
+          '전투 개시 기력 +10과 공격력 극대화가 적용되어 첫 턴 스킬 돌파가 가능해집니다.',
+          '전승 무장 지휘 시 적 격파마다 자체 최대 체력의 8%를 추가 회복합니다.',
+          '성루·방어 태세 대상 누적 공성 피해 보너스가 40%(전승 시 50%)에 도달합니다.',
+        ],
       },
       {
         id: 'daegeuksa',
@@ -156,7 +196,7 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
         systemRole: '기병 카운터 · 방어 관통 · 종심 타격',
         description:
           '긴 양날 극창으로 기병의 돌격을 정면에서 꺾어버리는 하북 명문 최정예입니다. 대기병 특효와 방어 관통 성장 폭이 가장 높습니다.',
-        bonusSummary: '대기병 +14~44% · 방어 관통 +6~27% · 공격 +4~23%',
+        bonusSummary: '대기병 +18~44% · 방어 관통 +6~27% · 공격 +4~23% · 치명 +6%',
         defaultUnlocked: false,
         defaultLevel: 1,
         unlockGold: 450,
@@ -208,7 +248,27 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
         heirloomHeroIds: ['zhanghe', 'guanyu', 'lyujun'],
         heirloomFeatureName: '장극 선제 제압진',
         heirloomFeatureDesc:
-          '전승 무장 지휘 시 적 기병 근접 피격 직전 65% 선제 반격(기병 돌격 가속 무효화) + 일반 공격 시 목표 1칸 후방 적에게 40% 종심 관통 피해',
+          '전승 무장 지휘 시 적 기병 근접 피격 직전 65%(만렙 80%) 선제 반격(돌격 가속 무효화) + 일반 공격 시 목표 1칸 후방 적 40%(만렙 50%) 종심 관통 피해.',
+        heirloomStatBonuses: { coreStr: 2, antiCavPct: 10, defPiercePct: 6 },
+        skillEffects: [
+          {
+            label: '기초 효과 1',
+            text: '기병 계열 상대 추가 피해(+18~44%)와 방어 관통(+6~27%)으로 적 중기병 돌파를 정면 차단합니다.',
+          },
+          {
+            label: '기초 효과 2',
+            text: '전승 무장 지휘 시 적 기병이 근접 공격을 시도하기 직전 돌격 가속을 무효화하고 65% 선제 반격을 가합니다.',
+          },
+          {
+            label: '기초 효과 3',
+            text: '전승 무장의 일반 공격 적중 시 목표 1칸 후방의 적에게도 40% 종심 관통 피해를 입힙니다.',
+          },
+        ],
+        maxLevelTrainingEffects: [
+          '방어 관통 +8% · 치명타 +6% · 공격 +6%가 추가로 개방됩니다.',
+          '전승 무장 지휘 시 적 기병 상대 선제 창진 반격 계수가 65% → 80%로 증가합니다.',
+          '전승 무장 일반 공격의 후방 종심 관통 피해가 40% → 50%로 강화됩니다.',
+        ],
       },
     ],
   },
@@ -218,7 +278,7 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
     hanja: '鐵騎大營',
     subtitle: '천하 최강 기병 군단',
     systemOverview:
-      '평지 고속 돌파, 연쇄 추격 재행동, 우회 기습으로 적 전열을 분쇄하는 철기 기병 3군단입니다.',
+      '평지 고속 돌파, 연쇄 추격 재행동, 우회 기습으로 적 전열을 분쇄하는 철기 기병 4군단입니다.',
     regiments: [
       {
         id: 'xiliang_cavalry',
@@ -232,7 +292,7 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
         systemRole: '고속 돌격 · 전선 붕괴 · 중갑 격돌',
         description:
           '인마 모두 두꺼운 철갑을 두르고 황야를 질주해 적 진형을 분쇄하는 서량 최강 중기병입니다. 공격력·방어력·체력이 균형 있게 급성장합니다.',
-        bonusSummary: '공격 +7~31% · 방어 +5~18% · 치명 +5% · 이동 +1',
+        bonusSummary: '공격 +10~35% · 방어 +5~18% · 체력 +0~13% · 치명 +5% · 이동 +1',
         defaultUnlocked: true,
         defaultLevel: 1,
         unlockGold: 0,
@@ -277,14 +337,34 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
           {
             level: 10,
             title: 'Lv.10 서량 천하제일기',
-            description: '기동력이 +1 증가하고 추가 돌격 화력을 얻습니다.',
+            description: '기동력이 +1 증가하고 돌격 가속 상한 +12%가 개방됩니다.',
             bonuses: { moveBonus: 1, atkPct: 6 },
           },
         ],
         heirloomHeroIds: ['machao', 'dongzhuo', 'lvlingqi'],
         heirloomFeatureName: '서량 철갑 분습',
         heirloomFeatureDesc:
-          '전승 무장 지휘 시 평지(PLAIN) 출정 시 이동력 +1, 기병 돌격 가속 칸당 14%(최대 +56%) 상승, 2칸 이상 이동 공격 시 2턴 궤주(ROUT) 부여',
+          '전승 무장 지휘 시 평지(PLAIN) 출정 시 이동력 +1, 기병 돌격 가속 칸당 14%(최대 +56%) 상승, 2칸 이상 이동 공격 시 2턴 궤주(ROUT) 부여.',
+        heirloomStatBonuses: { coreStr: 2, atkPct: 6, defPct: 4 },
+        skillEffects: [
+          {
+            label: '기초 효과 1',
+            text: '공격(+10~35%)·방어(+5~18%)·체력(+13%)이 균형 있게 상승해 정면 충격전에 강한 중기병 편제입니다.',
+          },
+          {
+            label: '기초 효과 2',
+            text: '전승 무장 지휘 시 평지 타일에서 이동력이 +1 증가하며 칸당 돌격 가속이 +14%(최대 +56%)까지 확장됩니다.',
+          },
+          {
+            label: '기초 효과 3',
+            text: '전승 무장이 2칸 이상 이동해 공격하면 대상에게 2턴 궤주(ROUT · 방어 -40%, 지속 피해)를 부여합니다.',
+          },
+        ],
+        maxLevelTrainingEffects: [
+          '기병 기본 이동력이 영구 +1 증가해 장거리 우회 돌파가 가능해집니다.',
+          '돌격 가속 피해 최대 상한이 +12% 추가로 확장됩니다.',
+          '평지 전승 이동(+1)과 합산 시 단숨에 전장을 가로질러 적 후열을 타격합니다.',
+        ],
       },
       {
         id: 'hopyogi',
@@ -298,7 +378,7 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
         systemRole: '약화 적 처형 · 연쇄 재행동 · 일격 필살',
         description:
           '백인장 이상 장수들로만 편성된 조조 최정예 친위 기병대입니다. 치명타·방어 관통·기동 화력을 집중 육성합니다.',
-        bonusSummary: '치명 +6~22% · 공격 +5~30% · 관통 +5~18%',
+        bonusSummary: '치명 +9~22% · 공격 +5~30% · 관통 +5~18% · 개전 SP+15',
         defaultUnlocked: false,
         defaultLevel: 1,
         unlockGold: 480,
@@ -343,14 +423,34 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
           {
             level: 10,
             title: 'Lv.10 천리 추격 호표극의',
-            description: '개전 기력 +15 및 공격력이 추가로 상승합니다.',
+            description: '개전 기력 +15 및 재기동 추가 기력 회복이 개방됩니다.',
             bonuses: { startSp: 15, atkPct: 6 },
           },
         ],
-        heirloomHeroIds: ['caocao', 'zhangliao', 'xuhuang'],
+        heirloomHeroIds: ['caocao', 'zhangliao', 'xuhuang', 'zhenji'],
         heirloomFeatureName: '호표 섬멸 재기동',
         heirloomFeatureDesc:
-          '전승 무장 지휘 시 HP 65% 이하 또는 상태이상 적 대상 치명+25%·관통+25%, 적 격파 시 턴당 1회 재이동/재행동 + 2턴 공격 상승 부여',
+          '전승 무장 지휘 시 HP 65% 이하 또는 상태이상 적 대상 치명+25%·관통+25%, 적 격파 시 턴당 1회 재이동/재행동 + 2턴 공격 상승(만렙 SP+15 회복).',
+        heirloomStatBonuses: { coreAgi: 2, critBonus: 5, defPiercePct: 6 },
+        skillEffects: [
+          {
+            label: '기초 효과 1',
+            text: '높은 치명타(+9~22%)와 방어 관통(+5~18%)을 바탕으로 단기 결전과 각개격파에 특화됩니다.',
+          },
+          {
+            label: '기초 효과 2',
+            text: '전승 무장 지휘 시 HP 65% 이하 또는 부정 상태이상에 걸린 적에게 치명타 +25% · 방어 관통 +25%가 적용됩니다.',
+          },
+          {
+            label: '기초 효과 3',
+            text: '전승 무장이 적을 격파하면 턴당 1회 즉시 재이동·재행동 권한과 2턴 공격 상승(ATK_UP)을 획득합니다.',
+          },
+        ],
+        maxLevelTrainingEffects: [
+          '개전 기력 +15와 공격력 극대화가 적용됩니다.',
+          '전승 무장의 섬멸 재기동 발동 시 기력 SP+15를 추가로 회복해 연속 스킬 연계가 가능합니다.',
+          '전승 명장 시너지 포함 시 처형 대상 치명타·관통 위력이 정점에 도달합니다.',
+        ],
       },
       {
         id: 'baekma',
@@ -364,7 +464,7 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
         systemRole: 'Lv.1 격침/난사 습득 · 천착 연쇄 · 반사 차단',
         description:
           '공손찬이 이끄는 유주 최강 백마 기병대입니다. Lv.1 편제 착용만으로도 장수가 [격침](난사 100% 치명타)·[난사]·[천착] 스킬을 즉시 습득하며, 공손찬이 주장을 맡으면 연쇄 난사와 사거리·통솔 반사 경감 효과가 해방됩니다.',
-        bonusSummary: '회피 +5~21% · 치명 +5~16% · 공격 +5~25% · Lv.1 격침/난사/천착',
+        bonusSummary: '회피 +8~21% · 치명 +5~16% · 공격 +5~25% · Lv.1 격침/난사/천착',
         defaultUnlocked: false,
         defaultLevel: 1,
         unlockGold: 440,
@@ -417,6 +517,7 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
         heirloomFeatureName: '공손찬 백마의종 전승 · 연쇄 난사',
         heirloomFeatureDesc:
           '공손찬 전용 전승: 육지 천착·돌격 시 사거리 +1칸 & 추가 난사 1회 발동(총 2회), 돌격·천착 처치 및 난사 피해 +30%(만렙 추가 +60%), 통솔력 비례 반사 피해 최대 70% 감소, 모든 지형 이동 소모 1 고정 & 적 격파 시 전 아군 SP+10.',
+        heirloomStatBonuses: { coreAgi: 2, coreLdr: 2, atkPct: 5 },
         grantedSkillIds: ['reg_gyeokchim', 'reg_nansa', 'reg_cheonchak'],
         skillEffects: [
           {
@@ -454,21 +555,21 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
         troopFamilyLabel: '여포 직속 무쌍 기병',
         systemRole: '고립 적 참살 · 광역 충격파 · 치명 극대화',
         description:
-          '변방 병주의 맹렬한 늑대 기병을 규합해 여포가 직접 휘하에 두었던 최강 돌격 기병대입니다. 공격력·방어 관통·치명타 위력이 압도적으로 성장합니다.',
-        bonusSummary: '공격 +8~33% · 관통 +6~20% · 치명 +6~21% · 이동 +1',
+          '변방 병주의 맹렬한 늑대 기병을 규합해 여포가 직접 휘하에 두었던 돌격 기병대입니다. 공격력·방어 관통·치명타 위력이 고르게 극대화됩니다.',
+        bonusSummary: '공격 +10~28% · 관통 +6~20% · 치명 +6~21% · 이동 +1',
         defaultUnlocked: false,
         defaultLevel: 1,
         unlockGold: 520,
         unlockManuals: 1,
         trainGold: 210,
         baseStatsLv1: {
-          atkPct: 8,
+          atkPct: 7,
           defPiercePct: 6,
           critBonus: 6,
           coreStr: 2,
         },
         perLevelGain: {
-          atkPct: 1.8,
+          atkPct: 1.4,
           defPiercePct: 1,
           critBonus: 0.8,
         },
@@ -495,19 +596,39 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
             level: 7,
             title: 'Lv.7 일기당천 무쌍기세',
             description: '돌격 화력과 피격 경감이 추가로 강화됩니다.',
-            bonuses: { atkPct: 6, dmgTakenReductionPct: 5 },
+            bonuses: { atkPct: 5, dmgTakenReductionPct: 4 },
           },
           {
             level: 10,
             title: 'Lv.10 천하무쌍 병주극의',
-            description: '이동력 +1, 개전 기력 +15, 치명타 +5%가 부여됩니다.',
-            bonuses: { moveBonus: 1, startSp: 15, critBonus: 5 },
+            description: '이동력 +1, 개전 기력 +14, 치명타 +5%가 부여됩니다.',
+            bonuses: { moveBonus: 1, startSp: 14, critBonus: 5 },
           },
         ],
         heirloomHeroIds: ['lubu', 'zhangliao', 'lvlingqi', 'lyujun'],
         heirloomFeatureName: '적토화극 무쌍참',
         heirloomFeatureDesc:
-          '전승 무장 지휘 시 인접 아군이 없는 고립 적 피해 +28%, 치명타 배율 +25%(1.80배), 공격 명중 시 대상 주변 1칸 적 30% 화극 충격파 & 기력(SP)+12 회복',
+          '전승 무장 지휘 시 인접 아군이 없는 고립 적 피해 +25%, 치명타 배율 +25%(1.80배), 공격 명중 시 대상 주변 1칸 적 25% 화극 충격파 & 기력(SP)+10 회복.',
+        heirloomStatBonuses: { coreStr: 2, critBonus: 4, atkPct: 5 },
+        skillEffects: [
+          {
+            label: '기초 효과 1',
+            text: '공격(+10~28%)·방어 관통(+6~20%)·치명타(+6~21%)의 3중 화력 스탯을 동시에 끌어올립니다.',
+          },
+          {
+            label: '기초 효과 2',
+            text: '전승 무장 지휘 시 주변에 아군이 없는 고립된 적에게 +25% 추가 피해를 입히고 치명타 배율이 1.80배로 증가합니다.',
+          },
+          {
+            label: '기초 효과 3',
+            text: '전승 무장이 공격·스킬을 명중시키면 기력 SP+10을 회복하고 대상 인접 적에게 25% 화극 충격파를 발산합니다.',
+          },
+        ],
+        maxLevelTrainingEffects: [
+          '이동력 +1 · 개전 기력 +14 · 치명타 +5%가 동시에 개방됩니다.',
+          '전승 무장 지휘 시 고립 적 참살과 광역 화극 충격파가 극한 화력으로 결합됩니다.',
+          '여포 등 무장 계열 지휘관의 초전 폭딜 안정성을 완성합니다.',
+        ],
       },
     ],
   },
@@ -531,7 +652,7 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
         systemRole: '이중 지원 사격 · 화상 견제 · 치명 연격',
         description:
           '허리에 활과 검을 찬 손상향의 호위 무사대입니다. 치명타·공격력·기동 회피가 함께 자라며 아군 합공의 위력을 끌어올립니다.',
-        bonusSummary: '치명 +6~23% · 공격 +5~30% · 회피 +4~12%',
+        bonusSummary: '치명 +9~23% · 공격 +5~34% · 회피 +4~12% · 관통 +6% · 턴SP+6',
         defaultUnlocked: true,
         defaultLevel: 1,
         unlockGold: 0,
@@ -576,14 +697,34 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
           {
             level: 10,
             title: 'Lv.10 궁요희 쌍절 극의',
-            description: '매 턴 SP +6 회복과 추가 공격력을 얻습니다.',
+            description: '매 턴 SP +6 회복과 지원 사격 60% 강화가 개방됩니다.',
             bonuses: { spPerTurn: 6, atkPct: 6 },
           },
         ],
-        heirloomHeroIds: ['sunshangxiang', 'xiaoqiao', 'lyulin'],
+        heirloomHeroIds: ['sunshangxiang', 'xiaoqiao', 'lyulin', 'wangyuanji'],
         heirloomFeatureName: '궁요희 십자 지원사격',
         heirloomFeatureDesc:
-          '전승 무장 지휘 시 아군 공격 시 지원 사격 최대 2발(본인 지원 시 50% 화살 추가), 치명타/인접 인연 합공 시 적 2턴 화상 + 자신 1턴 보호막',
+          '전승 무장 지휘 시 아군 공격 시 지원 사격 최대 2발(본인 지원 시 50%→만렙 60% 화살 추가), 치명타/인접 인연 합공 시 적 2턴 화상 + 자신 1턴 보호막.',
+        heirloomStatBonuses: { coreAgi: 2, critBonus: 5, evadeBonus: 4 },
+        skillEffects: [
+          {
+            label: '기초 효과 1',
+            text: '치명타(+9~23%)·공격(+5~34%)·회피(+4~12%)가 균형 있게 자라며 아군 합공의 축을 담당합니다.',
+          },
+          {
+            label: '기초 효과 2',
+            text: '전승 무장이 생존해 있으면 아군의 일반 공격마다 사거리 내 궁병 지원 사격이 최대 2회까지 연쇄 발동합니다.',
+          },
+          {
+            label: '기초 효과 3',
+            text: '전승 무장의 치명타 또는 인연 합공이 명중하면 적에게 2턴 화상을 입히고 자신은 1턴 보호막을 얻습니다.',
+          },
+        ],
+        maxLevelTrainingEffects: [
+          '매 턴 기력 SP+6 자동 회복과 최종 공격력 +6% 보너스가 적용됩니다.',
+          '전승 무장이 지원 사격에 참여할 때 화살 위력 계수가 50% → 60%로 상승합니다.',
+          '긴급 회피와 높은 치명타 상성으로 전열·후열 어느 위치에서도 활약합니다.',
+        ],
       },
       {
         id: 'haebeon',
@@ -597,7 +738,7 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
         systemRole: '화공 전이 · 화염 지형화 · 전군 화상 증폭',
         description:
           '강동의 난국을 평정하기 위해 편성된 오나라 정예군입니다. 화(火) 속성 피해와 책략·공격 위력을 폭넓게 향상시킵니다.',
-        bonusSummary: '화속성 +10~41% · 책략 +5~22% · 공격 +4~17%',
+        bonusSummary: '화속성 +15~46% · 책략 +6~25% · 공격 +4~17% · 턴SP+8',
         defaultUnlocked: false,
         defaultLevel: 1,
         unlockGold: 400,
@@ -605,13 +746,13 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
         trainGold: 170,
         baseStatsLv1: {
           fireDmgPct: 10,
-          magPct: 5,
+          magPct: 6,
           atkPct: 4,
           coreInt: 1,
         },
         perLevelGain: {
-          fireDmgPct: 2,
-          magPct: 1.4,
+          fireDmgPct: 1.8,
+          magPct: 1.5,
           atkPct: 1,
         },
         trainingMilestones: [
@@ -625,13 +766,13 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
             level: 3,
             title: 'Lv.3 강동 수군 화술',
             description: '책략 위력과 개전 기력이 증가합니다.',
-            bonuses: { magPct: 4, startSp: 8 },
+            bonuses: { magPct: 5, startSp: 8 },
           },
           {
             level: 5,
             title: 'Lv.5 적벽 연화진',
             description: '화공 위력과 지휘관 지력이 상승합니다.',
-            bonuses: { fireDmgPct: 8, coreInt: 2 },
+            bonuses: { fireDmgPct: 7, coreInt: 2 },
           },
           {
             level: 7,
@@ -642,14 +783,34 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
           {
             level: 10,
             title: 'Lv.10 동오 화공 대도독',
-            description: '매 턴 SP +8과 화속성 +10% 추가 보너스를 얻습니다.',
-            bonuses: { spPerTurn: 8, fireDmgPct: 10 },
+            description: '매 턴 SP +8과 화속성 +8% 추가 보너스를 얻습니다.',
+            bonuses: { spPerTurn: 8, fireDmgPct: 8 },
           },
         ],
         heirloomHeroIds: ['sunquan', 'zhouyu', 'luxun', 'lusu'],
         heirloomFeatureName: '연환 화공 전이',
         heirloomFeatureDesc:
-          '전승 무장 지휘 시 화(火)/책략 명중 시 십자 1칸 적에게 2턴 화상 전이 + 목표 타일 화염지대 전환, 지휘관 생존 시 전 아군 화상 적 대상 피해 +22%',
+          '전승 무장 지휘 시 화(火)/책략 명중 시 십자 1칸 적에게 2턴 화상 전이 + 목표 타일 화염지대 전환, 지휘관 생존 시 전 아군 화상 적 대상 피해 +22%(만렙 +28%).',
+        heirloomStatBonuses: { coreInt: 2, magPct: 5, fireDmgPct: 8 },
+        skillEffects: [
+          {
+            label: '기초 효과 1',
+            text: '화(火) 속성 피해(+15~46%)와 책략 위력(+6~25%)을 동시에 증폭시키는 오나라 화공 핵심 병종입니다.',
+          },
+          {
+            label: '기초 효과 2',
+            text: '전승 무장이 화속성 또는 책략 스킬을 명중시키면 타일을 화염지대(SCORCHED)로 바꾸고 십자 1칸 적에게 2턴 화상을 전이합니다.',
+          },
+          {
+            label: '기초 효과 3',
+            text: '전승 무장이 전장에 살아있는 동안 모든 아군이 화상 상태 적에게 가하는 피해가 +22% 상승합니다.',
+          },
+        ],
+        maxLevelTrainingEffects: [
+          '매 턴 기력 SP+8 자동 수급과 화속성 추가 피해 +8%가 적용됩니다.',
+          '전승 무장 생존 시 전 아군 화상 적 대상 추가 피해가 +22% → +28%로 증폭됩니다.',
+          '책략·화공 중심 주유/육손 조합의 광역 점화 회전율을 완성합니다.',
+        ],
       },
       {
         id: 'baegibyeong',
@@ -663,7 +824,7 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
         systemRole: '인접 아군 호위 · 상태이상 정화 · 반사 둔화',
         description:
           '진도가 지휘하고 유비의 곁을 지켰던 촉한 최정예 근위대입니다. 체력·방어력·피해 경감을 탄탄히 끌어올립니다.',
-        bonusSummary: '체력 +6~27% · 방어 +6~28% · 피격 -6~20%',
+        bonusSummary: '체력 +9~28% · 방어 +6~28% · 피격 -6~20% · 개전 SP+15',
         defaultUnlocked: false,
         defaultLevel: 1,
         unlockGold: 430,
@@ -708,14 +869,34 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
           {
             level: 10,
             title: 'Lv.10 백이 불굴 친위극의',
-            description: '피격 추가 경감과 개전 기력 +15를 얻습니다.',
+            description: '피격 추가 경감과 개전 기력 +15, 호위·반사 강화를 얻습니다.',
             bonuses: { dmgTakenReductionPct: 6, startSp: 15 },
           },
         ],
         heirloomHeroIds: ['liubei', 'zhoutai', 'zhangxingcai', 'daqiao'],
         heirloomFeatureName: '백이 충의 대수호',
         heirloomFeatureDesc:
-          '전승 무장 지휘 시 인접 1칸 전 아군 단일 피격 30% 대신 감수 + 매 턴 아군 개시 시 인접 아군 부정 상태이상 1건 정화; 피격 시 방어력 45% 반사 & 1턴 둔화',
+          '전승 무장 지휘 시 인접 1칸 전 아군 단일 피격 30%(만렙 38%) 대신 감수 + 매 턴 아군 개시 시 인접 아군 부정 상태이상 1건 정화; 피격 시 방어력 45%(만렙 60%) 반사 & 1턴 둔화.',
+        heirloomStatBonuses: { coreLdr: 2, hpPct: 6, defPct: 5 },
+        skillEffects: [
+          {
+            label: '기초 효과 1',
+            text: '최대 체력(+9~28%)·방어(+6~28%)·피격 경감(-6~20%)으로 아군 진영 전체의 버팀목이 됩니다.',
+          },
+          {
+            label: '기초 효과 2',
+            text: '전승 무장 지휘 시 인접 1칸 모든 아군의 단일 피격을 30% 대신 감수하고 매 턴 개시 시 인접 아군의 해로운 상태이상을 1건 정화합니다.',
+          },
+          {
+            label: '기초 효과 3',
+            text: '전승 무장이 적에게 피격되면 방어력의 45% 피해를 즉시 반사하고 공격한 적에게 1턴 둔화를 겁니다.',
+          },
+        ],
+        maxLevelTrainingEffects: [
+          '개전 기력 +15와 피격 피해 경감 +6%가 추가로 개방됩니다.',
+          '전승 무장 지휘 시 인접 아군 피격 감수율이 30% → 38%로 강화됩니다.',
+          '전승 무장의 피격 방어 반사 계수가 방어력의 45% → 60%로 상승합니다.',
+        ],
       },
     ],
   },
@@ -739,7 +920,7 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
         systemRole: '험지 사격 확장 · 기력 흡수 · 둔화 제어',
         description:
           '제갈량이 남만 정예 병사들을 모아 창설한 촉한의 산악 연노 군단입니다. 방어 관통·책략·공격을 고르게 끌어올립니다.',
-        bonusSummary: '관통 +7~25% · 책략 +5~23% · 공격 +4~19%',
+        bonusSummary: '관통 +11~25% · 책략 +5~27% · 공격 +4~19% · 턴SP+6',
         defaultUnlocked: true,
         defaultLevel: 1,
         unlockGold: 0,
@@ -784,14 +965,34 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
           {
             level: 10,
             title: 'Lv.10 왕평 철벽 비군진',
-            description: '매 턴 기력 수급과 책략 화력이 극대화됩니다.',
+            description: '매 턴 SP+6 수급 및 험지 피해·흡기 강화가 개방됩니다.',
             bonuses: { spPerTurn: 6, magPct: 6 },
           },
         ],
         heirloomHeroIds: ['zhugeliang', 'huangyueying', 'fazheng'],
         heirloomFeatureName: '산악 연노 족쇄·흡기',
         heirloomFeatureDesc:
-          '전승 무장 지휘 시 숲·산악·성관 배치 시 사거리 +1 & 피해 +25%, 공격 적중 시 적 2턴 둔화(SLOW) 부여 및 적 기력(SP) 15 흡수',
+          '전승 무장 지휘 시 숲·산악·성관 배치 시 사거리 +1 & 피해 +25%(만렙 +30%), 공격 적중 시 적 2턴 둔화(SLOW) 부여 및 적 기력(SP) 15(만렙 20) 흡수.',
+        heirloomStatBonuses: { coreInt: 2, magPct: 5, defPiercePct: 5 },
+        skillEffects: [
+          {
+            label: '기초 효과 1',
+            text: '방어 관통(+11~25%)·책략(+5~27%)·공격(+4~19%)이 고루 성장해 하이브리드 연노·책략 운용이 가능합니다.',
+          },
+          {
+            label: '기초 효과 2',
+            text: '전승 무장이 숲·산악·성관 타일에 배치되면 사거리 +1칸과 피해 +25%를 동시에 획득합니다.',
+          },
+          {
+            label: '기초 효과 3',
+            text: '전승 무장의 공격·스킬 적중 시 대상에게 2턴 둔화(SLOW)를 부여하고 기력 SP 15를 빼앗아옵니다.',
+          },
+        ],
+        maxLevelTrainingEffects: [
+          '매 턴 기력 SP+6 자동 회복 및 책략 위력 +6%가 추가로 개방됩니다.',
+          '전승 무장의 숲·산악·성관 지형 추가 피해가 +25% → +30%로 상승합니다.',
+          '전승 무장 적중 시 적 기력(SP) 흡수량이 15 → 20으로 증가합니다.',
+        ],
       },
       {
         id: 'seondeung',
@@ -805,7 +1006,7 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
         systemRole: '보호막 파쇄 · 대기병 일제사격 · 역전 사격',
         description:
           '계교 전투에서 백마의종을 꺾었던 철갑 강노 결사대입니다. 대기병 특효, 방어 관통, 치명타 화력을 집중 강화합니다.',
-        bonusSummary: '대기병 +12~40% · 관통 +6~20% · 치명 +5~17%',
+        bonusSummary: '대기병 +17~40% · 관통 +6~20% · 치명 +5~17% · 개전 SP+12',
         defaultUnlocked: false,
         defaultLevel: 1,
         unlockGold: 420,
@@ -850,14 +1051,34 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
           {
             level: 10,
             title: 'Lv.10 선등 결사대 극의',
-            description: '개전 기력 +12와 추가 공격 보너스를 얻습니다.',
+            description: '개전 기력 +12와 대기병 전승 위력 극대화가 개방됩니다.',
             bonuses: { startSp: 12, atkPct: 6 },
           },
         ],
         heirloomHeroIds: ['guanyinping', 'lumeng', 'simayi'],
         heirloomFeatureName: '결사 역전 파갑사',
         heirloomFeatureDesc:
-          '전승 무장 지휘 시 자신 HP%가 적보다 낮을수록 비례 추가 피해(최대 +35%, 최소 +15%) + 기병 상대 +35%, 적 보호막 즉시 제거 & 40% 기절/궤주',
+          '전승 무장 지휘 시 자신 HP%가 적보다 낮을수록 비례 추가 피해(최대 +35%, 최소 +15%) + 기병 상대 +35%(만렙 +45%), 적 보호막 즉시 제거 & 40% 기절/궤주.',
+        heirloomStatBonuses: { coreStr: 2, antiCavPct: 8, defPiercePct: 6 },
+        skillEffects: [
+          {
+            label: '기초 효과 1',
+            text: '대기병 피해(+17~40%)와 방어 관통(+6~20%)으로 철갑 기병과 보호막 적을 철저히 분쇄합니다.',
+          },
+          {
+            label: '기초 효과 2',
+            text: '전승 무장의 체력 비율이 적보다 낮으면 +15~35% 역전 피해가 발동하며 기병 상대로 +35% 추가 피해를 입힙니다.',
+          },
+          {
+            label: '기초 효과 3',
+            text: '전승 무장 공격 적중 시 적의 보호막(SHIELD)을 즉시 파쇄하고 40% 확률로 1턴 기절 또는 궤주를 부여합니다.',
+          },
+        ],
+        maxLevelTrainingEffects: [
+          '개전 기력 +12와 최종 공격력 +6% 보너스가 개방됩니다.',
+          '전승 무장 지휘 시 기병 계열 대상 전승 추가 피해가 +35% → +45%로 강화됩니다.',
+          '만렙 기준 기본 대기병 +40%와 합산 시 최강 기병 천적 강노대로 완성됩니다.',
+        ],
       },
       {
         id: 'deunggap',
@@ -871,7 +1092,7 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
         systemRole: '물리·원거리 철벽 경감 · 재생 · 위압 진형',
         description:
           '기름에 절인 등나무 갑옷으로 칼날과 화살을 튕겨내는 남만 특수 부대입니다. 압도적인 방어력과 피격 경감·체력을 길러냅니다.',
-        bonusSummary: '방어 +10~43% · 피격 -8~25% · 체력 +5~26%',
+        bonusSummary: '방어 +14~43% · 피격 -8~25% · 체력 +5~26% · 턴SP+4',
         defaultUnlocked: false,
         defaultLevel: 1,
         unlockGold: 460,
@@ -923,7 +1144,27 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
         heirloomHeroIds: ['zhoutai', 'jiaxu', 'diaochan', 'wangyun'],
         heirloomFeatureName: '등갑 반탄 재생진',
         heirloomFeatureDesc:
-          '전승 무장 지휘 시 비책략(물리/원거리) 피격 피해 -25%, 화상 지속 피해 -50%, 매 턴 잃은 HP 10% 재생 + 인접 1칸 적 1턴 사기 저하 부여',
+          '전승 무장 지휘 시 비책략(물리/원거리) 피격 피해 -25%(만렙 -32%), 화상 지속 피해 -50%, 매 턴 잃은 HP 10%(만렙 14%) 재생 + 인접 1칸 적 1턴 사기 저하 부여.',
+        heirloomStatBonuses: { coreLdr: 2, defPct: 6, dmgTakenReductionPct: 4 },
+        skillEffects: [
+          {
+            label: '기초 효과 1',
+            text: '압도적인 방어(+14~43%)·피격 경감(-8~25%)·체력(+5~26%)으로 아군 최전선을 묵묵히 지탱합니다.',
+          },
+          {
+            label: '기초 효과 2',
+            text: '전승 무장 지휘 시 물리/원거리 피격 피해를 25% 추가 경감하고 화상 지속 피해를 절반(-50%)으로 줄입니다.',
+          },
+          {
+            label: '기초 효과 3',
+            text: '전승 무장은 매 턴 잃은 체력의 10%를 재생하며 인접 1칸 적에게 1턴 사기 저하(방어 -20%)를 퍼뜨립니다.',
+          },
+        ],
+        maxLevelTrainingEffects: [
+          '방어력 +8% · 피격 경감 +6%가 추가로 개방되어 물리 방어의 정점을 찍습니다.',
+          '전승 무장 지휘 시 비책략(물리/원거리) 피격 경감이 -25% → -32%로 강화됩니다.',
+          '전승 무장의 매 턴 잃은 체력 재생량이 10% → 14%로 상승합니다.',
+        ],
       },
     ],
   },

@@ -1399,11 +1399,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
       const guard = baegibyeongGuard ?? spear ?? cheongjuGuard;
       if (guard) {
         const absorbPct = baegibyeongGuard
-          ? 0.3
+          ? (baegibyeongGuard.specialRegimentLevel ?? 1) >= 10
+            ? 0.38
+            : 0.3
           : spear
           ? spear.troopClass === 'halberdier'
             ? 0.32
             : 0.25
+          : (cheongjuGuard?.specialRegimentLevel ?? 1) >= 10
+          ? 0.28
           : 0.2;
         const guardTag = baegibyeongGuard
           ? '백이 충의 수호'
@@ -1575,7 +1579,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         }
       }
       if (attRef.specialRegimentId === 'hamjin' && defRef.hp > 0) {
-        const stunChance = defenderWasGuarding || targetTerrain === 'FORTRESS' ? 1.0 : 0.45;
+        const stunChance = defenderWasGuarding || targetTerrain === 'FORTRESS' ? 0.75 : 0.35;
         if (Math.random() < stunChance) {
           applyStatusSafe(defRef, 'STUN', 1);
           addLog(`[함진영 · 함진 파성 돌격] ${defRef.name}이(가) 1턴 기절에 빠졌습니다!`, 'SYNERGY');
@@ -1589,11 +1593,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
         if (defRef.hp > 0) {
           applyStatusSafe(defRef, 'SLOW', 2);
         }
-        const drained = Math.min(defRef.sp, 15);
+        const spSteal = (attRef.specialRegimentLevel ?? 1) >= 10 ? 20 : 15;
+        const drained = Math.min(defRef.sp, spSteal);
         defRef.sp = Math.max(0, defRef.sp - drained);
-        attRef.sp = Math.min(attRef.stats.maxSp, attRef.sp + 15);
+        attRef.sp = Math.min(attRef.stats.maxSp, attRef.sp + spSteal);
         spawnPopup(defRef.x, defRef.y, '둔화 · SP흡수', 'INFO');
-        addLog(`[무당비군 · 산악 연노] ${defRef.name}에게 둔화 부여 및 기력 ${drained} 흡수 (+15 SP)!`, 'SYNERGY');
+        addLog(`[무당비군 · 산악 연노] ${defRef.name}에게 둔화 부여 및 기력 ${drained} 흡수 (+${spSteal} SP)!`, 'SYNERGY');
       }
       if (attRef.specialRegimentId === 'gongyaoji_guard' && (isCrit || adjBondCount > 0)) {
         if (defRef.hp > 0) {
@@ -1610,7 +1615,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
             (u) => u.team === 'ENEMY' && u.hp > 0 && u.x === defRef.x + stepX && u.y === defRef.y + stepY
           );
           if (behindEnemy) {
-            const pierceDmg = Math.max(8, Math.round(dmg * 0.4));
+            const depthRatio = (attRef.specialRegimentLevel ?? 1) >= 10 ? 0.5 : 0.4;
+            const pierceDmg = Math.max(8, Math.round(dmg * depthRatio));
             behindEnemy.hp = Math.max(0, behindEnemy.hp - pierceDmg);
             triggerBoardTrajectory(defRef.x, defRef.y, behindEnemy.x, behindEnemy.y, 'SPEAR_LUNGE', '#60A5FA', true);
             triggerHitFlash(behindEnemy.uid);
@@ -1625,7 +1631,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         }
       }
       if (attRef.specialRegimentId === 'bingzhou_wolf') {
-        attRef.sp = Math.min(attRef.stats.maxSp, attRef.sp + 12);
+        attRef.sp = Math.min(attRef.stats.maxSp, attRef.sp + 10);
         const wolfNearby = nextUnits.filter(
           (u) =>
             u.team === 'ENEMY' &&
@@ -1634,7 +1640,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             manhattanDist(u.x, u.y, defRef.x, defRef.y) <= 1
         );
         wolfNearby.forEach((adjEnemy) => {
-          const shockDmg = Math.max(12, Math.round(dmg * 0.3));
+          const shockDmg = Math.max(12, Math.round(dmg * 0.25));
           adjEnemy.hp = Math.max(0, adjEnemy.hp - shockDmg);
           triggerBoardTrajectory(defRef.x, defRef.y, adjEnemy.x, adjEnemy.y, 'BLADE_WAVE', '#EF4444', true);
           triggerCellVfx(adjEnemy.x, adjEnemy.y, 'HALBERD_CLEAVE', '#EF4444');
@@ -1722,6 +1728,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
       }
       if (attRef.specialRegimentHeirloomActive && attRef.specialRegimentId === 'hamjin') {
         attRef.sp = Math.min(attRef.stats.maxSp, attRef.sp + 30);
+        if ((attRef.specialRegimentLevel ?? 1) >= 10 && attRef.hp > 0) {
+          const killHeal = Math.max(10, Math.round(attRef.stats.maxHp * 0.08));
+          attRef.hp = Math.min(attRef.stats.maxHp, attRef.hp + killHeal);
+        }
         const shockEnemies = nextUnits.filter(
           (u) => u.team === 'ENEMY' && u.uid !== defRef.uid && u.hp > 0 && manhattanDist(u.x, u.y, defRef.x, defRef.y) <= 1
         );
@@ -1756,6 +1766,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
         attRef.specialRegimentExtraActionUsed = true;
         attRef.hasActed = false;
         attRef.hasMoved = false;
+        if ((attRef.specialRegimentLevel ?? 1) >= 10) {
+          attRef.sp = Math.min(attRef.stats.maxSp, attRef.sp + 15);
+        }
         applyStatusSafe(attRef, 'ATK_UP', 2);
         hopyogiExtraActionTriggered = true;
         spawnPopup(attRef.x, attRef.y, '호표 연쇄 재행동!', 'CRIT');
@@ -1778,7 +1791,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
         if (defRef.hp <= 0) break;
         const isGongyaojiArcher =
           archer.specialRegimentId === 'gongyaoji_guard' && Boolean(archer.specialRegimentHeirloomActive);
-        const ratio = isGongyaojiArcher ? 0.5 : archer.troopClass === 'crossbowman' ? 0.38 : 0.32;
+        const ratio = isGongyaojiArcher
+          ? (archer.specialRegimentLevel ?? 1) >= 10
+            ? 0.6
+            : 0.5
+          : archer.troopClass === 'crossbowman'
+          ? 0.38
+          : 0.32;
         const volleyDmg = Math.max(10, Math.round(archer.stats.atk * ratio));
         defRef.hp = Math.max(0, defRef.hp - volleyDmg);
         triggerActingAnim(archer.uid, getDirectionalLunge(archer.x, archer.y, defRef.x, defRef.y));
@@ -2344,18 +2363,19 @@ export const BattleView: React.FC<BattleViewProps> = ({
             }
           }
           if (casterRef.specialRegimentId === 'hamjin' && enemy.hp > 0) {
-            const stunCh = wasGuarding || targetTerrain === 'FORTRESS' ? 1.0 : 0.45;
+            const stunCh = wasGuarding || targetTerrain === 'FORTRESS' ? 0.75 : 0.35;
             if (Math.random() < stunCh) {
               applyStatusSafe(enemy, 'STUN', 1);
             }
           }
           if (casterRef.specialRegimentId === 'wudang_flying') {
             if (enemy.hp > 0) applyStatusSafe(enemy, 'SLOW', 2);
-            const drain = Math.min(enemy.sp, 15);
+            const spSteal = (casterRef.specialRegimentLevel ?? 1) >= 10 ? 20 : 15;
+            const drain = Math.min(enemy.sp, spSteal);
             enemy.sp = Math.max(0, enemy.sp - drain);
             if (!wudangDrainedThisCast) {
               wudangDrainedThisCast = true;
-              casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + 15);
+              casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + spSteal);
             }
           }
           if (
@@ -2493,14 +2513,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
       });
     }
 
-    // 병주랑기 전승 스킬 충격파 & 기력 +12 회복
+    // 병주랑기 전승 스킬 충격파 & 기력 +10 회복
     if (
       casterRef.team === 'ALLY' &&
       casterRef.specialRegimentId === 'bingzhou_wolf' &&
       casterRef.specialRegimentHeirloomActive &&
       maxPrimaryDmg > 0
     ) {
-      casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + 12);
+      casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + 10);
       const wolfSplash = nextUnits.filter(
         (u) =>
           u.team !== casterRef.team &&
@@ -2509,7 +2529,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           (skill.aoeRadius > 0 || !hitUids.has(u.uid))
       );
       wolfSplash.forEach((adjEnemy) => {
-        const sDmg = Math.max(12, Math.round(maxPrimaryDmg * 0.3));
+        const sDmg = Math.max(12, Math.round(maxPrimaryDmg * 0.25));
         adjEnemy.hp = Math.max(0, adjEnemy.hp - sDmg);
         triggerCellVfx(adjEnemy.x, adjEnemy.y, 'HALBERD_CLEAVE', '#EF4444');
         triggerHitFlash(adjEnemy.uid, true);
@@ -2528,6 +2548,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
     if (killedBySkill > 0 && casterRef.team === 'ALLY' && casterRef.specialRegimentHeirloomActive) {
       if (casterRef.specialRegimentId === 'hamjin') {
         casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + 30);
+        if ((casterRef.specialRegimentLevel ?? 1) >= 10 && casterRef.hp > 0) {
+          const killHeal = Math.max(10, Math.round(casterRef.stats.maxHp * 0.08));
+          casterRef.hp = Math.min(casterRef.stats.maxHp, casterRef.hp + killHeal);
+        }
         addLog(`[함진영 격파] ${casterRef.name} 기력 +30 회복!`, 'SYNERGY');
       }
       if (casterRef.specialRegimentId === 'baekma') {
@@ -2546,6 +2570,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
         casterRef.specialRegimentExtraActionUsed = true;
         casterRef.hasActed = false;
         casterRef.hasMoved = false;
+        if ((casterRef.specialRegimentLevel ?? 1) >= 10) {
+          casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + 15);
+        }
         applyStatusSafe(casterRef, 'ATK_UP', 2);
         skillHopyogiExtra = true;
         spawnPopup(casterRef.x, casterRef.y, '호표 연쇄 재행동!', 'CRIT');
@@ -2760,7 +2787,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
           }
 
           if (isDeunggapHeirloom && hp > 0 && hp < u.stats.maxHp) {
-            const missingHeal = Math.max(6, Math.round((u.stats.maxHp - hp) * 0.1));
+            const regenRatio = (u.specialRegimentLevel ?? 1) >= 10 ? 0.14 : 0.1;
+            const missingHeal = Math.max(6, Math.round((u.stats.maxHp - hp) * regenRatio));
             hp = Math.min(u.stats.maxHp, hp + missingHeal);
           }
 
@@ -3105,7 +3133,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
             formationLevel: getDocLv(bestAllyForm),
             formationLevels,
           });
-          const preDmg = Math.max(10, Math.round(preForecast.estimatedDamage * 0.65));
+          const preMult = (bestAlly.specialRegimentLevel ?? 1) >= 10 ? 0.8 : 0.65;
+          const preDmg = Math.max(10, Math.round(preForecast.estimatedDamage * preMult));
           enemy.hp = Math.max(0, enemy.hp - preDmg);
           triggerActingAnim(bestAlly.uid, getDirectionalLunge(bestAlly.x, bestAlly.y, enemy.x, enemy.y));
           triggerTroopStrikeVfx(bestAlly, enemy, true);
@@ -3170,7 +3199,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
             bestAlly.specialRegimentId === 'baegibyeong' &&
             bestAlly.specialRegimentHeirloomActive
           ) {
-            const reflectDmg = Math.max(8, Math.round(bestAlly.stats.def * 0.45));
+            const reflectRatio = (bestAlly.specialRegimentLevel ?? 1) >= 10 ? 0.6 : 0.45;
+            const reflectDmg = Math.max(8, Math.round(bestAlly.stats.def * reflectRatio));
             enemy.hp = Math.max(0, enemy.hp - reflectDmg);
             applyStatusSafe(enemy, 'SLOW', 1);
             triggerHitFlash(enemy.uid);
@@ -3244,7 +3274,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
               if (enemy.hp > 0) {
                 applyStatusSafe(enemy, 'MORALE_DOWN', 2);
               }
-              const healAmt = Math.max(8, Math.round(bestAlly.stats.maxHp * 0.08));
+              const healRatio = (bestAlly.specialRegimentLevel ?? 1) >= 10 ? 0.12 : 0.08;
+              const healAmt = Math.max(8, Math.round(bestAlly.stats.maxHp * healRatio));
               bestAlly.hp = Math.min(bestAlly.stats.maxHp, bestAlly.hp + healAmt);
               spawnPopup(bestAlly.x, bestAlly.y, `청주 회복 ↑${healAmt}`, 'HEAL');
               addLog(`[청주군 · 철벽 반격진] 적 사기 저하 & ${bestAlly.name} 병력 ${healAmt} 회복!`, 'SYNERGY');

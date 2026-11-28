@@ -643,6 +643,7 @@ export interface SpecialRegimentDef {
   heirloomHeroIds: string[];
   heirloomFeatureName: string;
   heirloomFeatureDesc: string;
+  heirloomStatBonuses?: SpecialRegimentScalingStats;
   grantedSkillIds?: string[];
   skillEffects?: { label: string; text: string }[];
   maxLevelTrainingEffects?: string[];
