@@ -33,7 +33,17 @@ const TIER_SHORT_LABEL: Record<HeroPromotionTier, { text: string; color: string 
 
 const ROMAN_GRADES = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ'];
 
-export const PORTRAIT_FOCUS_MAP: Record<string, React.CSSProperties> = {};
+export const PORTRAIT_FOCUS_MAP: Record<string, React.CSSProperties> = {
+  '/src/assets/images/hero_zhouyu_1795863799347.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_sunshangxiang_1795863799928.jpg': { objectPosition: '50% 24%' },
+  '/src/assets/images/hero_zhaoyun_1795863800090.jpg': { objectPosition: '50% 22%' },
+  '/src/assets/images/hero_liubei_1795863800504.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_guanyu_1795863801776.jpg': { objectPosition: '50% 15%' },
+  '/src/assets/images/hero_zhangfei_1795863802643.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/enemy_zhangjiao_1795868625447.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/enemy_xiahoudun_1795868626602.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/enemy_xiangyu_1795868626645.jpg': { objectPosition: '50% 18%' },
+};
 
 export function getPortraitImgStyle(
   src?: string,
@@ -41,6 +51,9 @@ export function getPortraitImgStyle(
 ): React.CSSProperties | undefined {
   if (!src) return undefined;
   if (PORTRAIT_FOCUS_MAP[src]) return PORTRAIT_FOCUS_MAP[src];
+  if (src.endsWith('.svg')) {
+    return { objectPosition: '50% 34%' };
+  }
   return {
     objectPosition: variant === 'tall' ? '50% 15%' : '50% 15%',
   };

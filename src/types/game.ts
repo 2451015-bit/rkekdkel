@@ -503,8 +503,14 @@ export interface BattleUnit {
   equippedItemNames?: string[];
   equippedTroopTemplateId?: string;
   equippedTemplateIds?: string[];
+  specialRegimentId?: string;
+  specialRegimentLevel?: number;
+  specialRegimentHeirloomActive?: boolean;
+  specialRegimentExtraActionUsed?: boolean;
+  baekmaTempRangeBonus?: boolean;
   affection?: number;
   str?: number;
+  ldr?: number;
   troopClass: TroopClassId;
   element: ElementType;
   traits: string[];
@@ -585,6 +591,79 @@ export interface CollectionDef {
   };
 }
 
+export interface SpecialRegimentScalingStats {
+  atkPct?: number;
+  magPct?: number;
+  defPct?: number;
+  hpPct?: number;
+  critBonus?: number;
+  evadeBonus?: number;
+  defPiercePct?: number;
+  counterDmgPct?: number;
+  dmgTakenReductionPct?: number;
+  antiCavPct?: number;
+  siegeDmgPct?: number;
+  fireDmgPct?: number;
+  spPerTurn?: number;
+  startSp?: number;
+  moveBonus?: number;
+  coreLdr?: number;
+  coreStr?: number;
+  coreInt?: number;
+  coreAgi?: number;
+}
+
+export interface SpecialRegimentMilestone {
+  level: number;
+  title: string;
+  description: string;
+  bonuses: SpecialRegimentScalingStats;
+}
+
+export interface SpecialRegimentDef {
+  id: string;
+  campId: string;
+  name: string;
+  hanja: string;
+  commanderHint: string;
+  imageUrl: string;
+  suitability: string;
+  troopFamilyLabel: string;
+  systemRole: string;
+  description: string;
+  bonusSummary: string;
+  defaultUnlocked: boolean;
+  defaultLevel: number;
+  unlockGold: number;
+  unlockManuals: number;
+  trainGold: number;
+  baseStatsLv1: SpecialRegimentScalingStats;
+  perLevelGain: SpecialRegimentScalingStats;
+  trainingMilestones: SpecialRegimentMilestone[];
+  heirloomHeroIds: string[];
+  heirloomFeatureName: string;
+  heirloomFeatureDesc: string;
+  grantedSkillIds?: string[];
+  skillEffects?: { label: string; text: string }[];
+  maxLevelTrainingEffects?: string[];
+}
+
+export interface SpecialCampDef {
+  id: string;
+  name: string;
+  hanja: string;
+  subtitle: string;
+  systemOverview: string;
+  regiments: SpecialRegimentDef[];
+}
+
+export interface SpecialRegimentState {
+  unlocked: boolean;
+  level: number;
+  progress: number;
+  assignedHeroId?: string;
+}
+
 export interface GameSaveState {
   started: boolean;
   day: number;
@@ -616,6 +695,7 @@ export interface GameSaveState {
   storedSkillBooks?: Record<string, number>; // `${skillId}::${SkillBookGrade}` -> count
   dismantledSkillFragments?: number; // 분해된 서적 [병서 잔편] (10개로 랜덤 스킬 비서 1개 변환)
   droppedMilitaryBooks?: Record<MilitaryBookGrade, number>;
+  specialRegiments?: Record<string, SpecialRegimentState>;
   soundMuted: boolean;
   missionsSeed: number;
 }

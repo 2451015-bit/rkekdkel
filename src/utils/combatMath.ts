@@ -19,6 +19,11 @@ import {
   makePairKey,
 } from '../data/gameData';
 import {
+  MAX_REGIMENT_LEVEL,
+  SPECIAL_REGIMENTS,
+  SPECIAL_REGIMENT_MAP,
+} from '../data/specialRegiments';
+import {
   BattleUnit,
   BondState,
   BuildingId,
@@ -41,6 +46,10 @@ import {
   SkillBookGrade,
   SkillGachaPullResult,
   SkillGrade,
+  SpecialRegimentDef,
+  SpecialRegimentMilestone,
+  SpecialRegimentScalingStats,
+  SpecialRegimentState,
   StatusEffectType,
   TerrainType,
   TroopClassId,
@@ -2217,6 +2226,293 @@ export function resolveHeroCritProfile(params: {
   };
 }
 
+export { MAX_REGIMENT_LEVEL };
+
+const REGIMENT_STAT_KEYS: (keyof SpecialRegimentScalingStats)[] = [
+  'atkPct',
+  'magPct',
+  'defPct',
+  'hpPct',
+  'critBonus',
+  'evadeBonus',
+  'defPiercePct',
+  'counterDmgPct',
+  'dmgTakenReductionPct',
+  'antiCavPct',
+  'siegeDmgPct',
+  'fireDmgPct',
+  'spPerTurn',
+  'startSp',
+  'moveBonus',
+  'coreLdr',
+  'coreStr',
+  'coreInt',
+  'coreAgi',
+];
+
+export function getSpecialRegimentDef(regimentId?: string): SpecialRegimentDef | undefined {
+  if (!regimentId) return undefined;
+  return SPECIAL_REGIMENT_MAP[regimentId];
+}
+
+export function getSpecialRegimentState(
+  regimentId: string,
+  specialRegiments?: Record<string, SpecialRegimentState>
+): SpecialRegimentState {
+  const def = SPECIAL_REGIMENT_MAP[regimentId];
+  const saved = specialRegiments?.[regimentId];
+  const defaultUnlocked = def?.defaultUnlocked ?? false;
+  const defaultLevel = def?.defaultLevel ?? 1;
+  if (!saved) {
+    return {
+      unlocked: defaultUnlocked,
+      level: defaultLevel,
+      progress: 0,
+      assignedHeroId: undefined,
+    };
+  }
+  return {
+    unlocked: saved.unlocked ?? defaultUnlocked,
+    level: Math.max(1, Math.min(MAX_REGIMENT_LEVEL, Math.round(saved.level || defaultLevel))),
+    progress: Math.max(0, Math.min(100, Math.round(saved.progress || 0))),
+    assignedHeroId: saved.assignedHeroId,
+  };
+}
+
+export function isSpecialRegimentHeirloomHero(regimentId?: string, heroId?: string): boolean {
+  if (!regimentId || !heroId) return false;
+  const def = SPECIAL_REGIMENT_MAP[regimentId];
+  return Boolean(def?.heirloomHeroIds.includes(heroId));
+}
+
+export function getHeroSpecialRegimentSkillIds(regimentId?: string): string[] {
+  if (!regimentId) return [];
+  return SPECIAL_REGIMENT_MAP[regimentId]?.grantedSkillIds ?? [];
+}
+
+/**
+ * 난사 화살 발사 횟수: 기본 3발 + 무력 15당 +1발 (최대 8발)
+ */
+export function getNansaArrowCount(str = 18): number {
+  return Math.min(8, 3 + Math.floor(Math.max(0, str) / 15));
+}
+
+/**
+ * 백마의종 반사/반격 실패 확률 (돌격·기사 계열 스킬 보유 시 기본 30%, 만렙 Lv.10 시 +70% = 100%)
+ */
+export function getBaekmaCounterBlockChance(
+  unit: Pick<
+    BattleUnit,
+    | 'heroId'
+    | 'specialRegimentId'
+    | 'specialRegimentLevel'
+    | 'equippedSkillIds'
+    | 'signatureSkillId'
+    | 'awakenedSkillId'
+    | 'zhaoyunMasterGrade'
+    | 'legendAwakened'
+    | 'equippedTroopTemplateId'
+    | 'equippedTemplateIds'
+  >
+): number {
+  if (unit.specialRegimentId !== 'baekma') return 0;
+  const hasCavalryChargeSkill =
+    unitHasSkill(unit, 'tac_cavalry_charge') ||
+    unitHasSkill(unit, 'reg_cheonchak') ||
+    unitHasSkill(unit, 'tac_rout_charge') ||
+    unitHasSkill(unit, 'sig_white_horse_raid');
+  if (!hasCavalryChargeSkill) return 0;
+  const lv = unit.specialRegimentLevel ?? 1;
+  return lv >= MAX_REGIMENT_LEVEL ? 1.0 : 0.3;
+}
+
+/**
+ * 백마의종 공손찬 주장 시 천착/돌격 반사 피해 감소율 (통솔력 LDR 비례, 최대 70%)
+ */
+export function getBaekmaReflectDmgReduction(
+  unit: Pick<BattleUnit, 'specialRegimentId' | 'specialRegimentHeirloomActive' | 'ldr'>
+): number {
+  if (unit.specialRegimentId !== 'baekma' || !unit.specialRegimentHeirloomActive) return 0;
+  return Math.min(0.7, Math.max(0, (unit.ldr ?? 15) * 0.015));
+}
+
+export function getSpecialRegimentBonusesForLevel(
+  regimentId: string,
+  level: number
+): {
+  level: number;
+  baseAndGrowth: SpecialRegimentScalingStats;
+  milestoneTotals: SpecialRegimentScalingStats;
+  totals: SpecialRegimentScalingStats;
+  unlockedMilestones: SpecialRegimentMilestone[];
+  nextMilestone: SpecialRegimentMilestone | null;
+} {
+  const def = SPECIAL_REGIMENT_MAP[regimentId];
+  const clampedLv = Math.max(1, Math.min(MAX_REGIMENT_LEVEL, Math.round(level || 1)));
+  if (!def) {
+    return {
+      level: clampedLv,
+      baseAndGrowth: {},
+      milestoneTotals: {},
+      totals: {},
+      unlockedMilestones: [],
+      nextMilestone: null,
+    };
+  }
+
+  const baseAndGrowth: SpecialRegimentScalingStats = {};
+  const milestoneTotals: SpecialRegimentScalingStats = {};
+  const totals: SpecialRegimentScalingStats = {};
+
+  const unlockedMilestones = def.trainingMilestones.filter((m) => clampedLv >= m.level);
+  const nextMilestone = def.trainingMilestones.find((m) => m.level > clampedLv) ?? null;
+
+  for (const key of REGIMENT_STAT_KEYS) {
+    const rawBase = (def.baseStatsLv1[key] ?? 0) + (clampedLv - 1) * (def.perLevelGain[key] ?? 0);
+    const roundedBase = Math.round(rawBase);
+    if (roundedBase !== 0) baseAndGrowth[key] = roundedBase;
+
+    let mSum = 0;
+    for (const ms of unlockedMilestones) {
+      mSum += ms.bonuses[key] ?? 0;
+    }
+    const roundedMs = Math.round(mSum);
+    if (roundedMs !== 0) milestoneTotals[key] = roundedMs;
+
+    const combined = Math.round(rawBase + mSum);
+    if (combined !== 0) totals[key] = combined;
+  }
+
+  return {
+    level: clampedLv,
+    baseAndGrowth,
+    milestoneTotals,
+    totals,
+    unlockedMilestones,
+    nextMilestone,
+  };
+}
+
+export function normalizeSpecialRegiments(
+  specialRegiments?: Record<string, SpecialRegimentState>,
+  validHeroIds?: Set<string>
+): Record<string, SpecialRegimentState> {
+  const out: Record<string, SpecialRegimentState> = {};
+  const seenHeroIds = new Set<string>();
+
+  for (const reg of SPECIAL_REGIMENTS) {
+    const st = getSpecialRegimentState(reg.id, specialRegiments);
+    let assigned = st.assignedHeroId;
+    if (!st.unlocked || !assigned) {
+      assigned = undefined;
+    } else if (validHeroIds && !validHeroIds.has(assigned)) {
+      assigned = undefined;
+    } else if (seenHeroIds.has(assigned)) {
+      // 이중 적용 방지: 동일 장수가 2개 이상 병종에 배속되어 있으면 첫 번째만 유지
+      assigned = undefined;
+    } else {
+      seenHeroIds.add(assigned);
+    }
+    out[reg.id] = {
+      unlocked: st.unlocked,
+      level: st.level,
+      progress: st.progress,
+      ...(assigned ? { assignedHeroId: assigned } : {}),
+    };
+  }
+  return out;
+}
+
+export function getHeroAssignedSpecialRegiment(
+  heroId: string,
+  specialRegiments?: Record<string, SpecialRegimentState>
+): {
+  def: SpecialRegimentDef;
+  state: SpecialRegimentState;
+  bonuses: ReturnType<typeof getSpecialRegimentBonusesForLevel>;
+  isHeirloom: boolean;
+} | null {
+  if (!heroId || !specialRegiments) return null;
+  for (const reg of SPECIAL_REGIMENTS) {
+    const st = getSpecialRegimentState(reg.id, specialRegiments);
+    if (st.unlocked && st.assignedHeroId === heroId) {
+      return {
+        def: reg,
+        state: st,
+        bonuses: getSpecialRegimentBonusesForLevel(reg.id, st.level),
+        isHeirloom: reg.heirloomHeroIds.includes(heroId),
+      };
+    }
+  }
+  return null;
+}
+
+export function assignSpecialRegimentToHero(params: {
+  specialRegiments?: Record<string, SpecialRegimentState>;
+  regimentId: string;
+  heroId: string | undefined;
+}): {
+  ok: boolean;
+  reason?: string;
+  nextSpecialRegiments: Record<string, SpecialRegimentState>;
+} {
+  const { specialRegiments, regimentId, heroId } = params;
+  const def = SPECIAL_REGIMENT_MAP[regimentId];
+  const normalized = normalizeSpecialRegiments(specialRegiments);
+  if (!def) {
+    return { ok: false, reason: '존재하지 않는 특수 병종입니다.', nextSpecialRegiments: normalized };
+  }
+  const curState = normalized[regimentId] ?? getSpecialRegimentState(regimentId, normalized);
+  if (!curState.unlocked) {
+    return {
+      ok: false,
+      reason: `${def.name} 편제를 먼저 해금해야 장수를 배속할 수 있습니다.`,
+      nextSpecialRegiments: normalized,
+    };
+  }
+
+  if (!heroId) {
+    return {
+      ok: true,
+      nextSpecialRegiments: {
+        ...normalized,
+        [regimentId]: {
+          unlocked: curState.unlocked,
+          level: curState.level,
+          progress: curState.progress,
+        },
+      },
+    };
+  }
+
+  // 이중 배속 차단: 대상 장수가 이미 다른 특수 병종을 지휘 중이면 거부
+  for (const otherReg of SPECIAL_REGIMENTS) {
+    if (otherReg.id === regimentId) continue;
+    const otherSt = normalized[otherReg.id];
+    if (otherSt?.unlocked && otherSt.assignedHeroId === heroId) {
+      const heroName = HERO_TEMPLATES[heroId]?.name ?? heroId;
+      return {
+        ok: false,
+        reason: `${heroName} 장수는 이미 [${otherReg.name}] 병종에 배속되어 있습니다. 한 장수는 하나의 특수 병종만 전담할 수 있습니다(이중 적용 불가).`,
+        nextSpecialRegiments: normalized,
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    nextSpecialRegiments: {
+      ...normalized,
+      [regimentId]: {
+        unlocked: curState.unlocked,
+        level: curState.level,
+        progress: curState.progress,
+        assignedHeroId: heroId,
+      },
+    },
+  };
+}
+
 export function calculateHeroCoreAndDerived(
   hero: HeroInstance,
   inventory: InventoryItem[],
@@ -2235,6 +2531,7 @@ export function calculateHeroCoreAndDerived(
     bonds?: Record<string, BondState>;
     deployedIds?: string[];
     activeCitadelEdicts?: CitadelEdictId[];
+    specialRegiments?: Record<string, SpecialRegimentState>;
   }
 ): {
   core: CoreStats;
@@ -2255,6 +2552,9 @@ export function calculateHeroCoreAndDerived(
   const edictHpPct = edicts.has('IRON_GUARD') ? 12 : 0;
   const edictMove = edicts.has('SWIFT_MARCH') ? 1 : 0;
 
+  const assignedReg = getHeroAssignedSpecialRegiment(hero.id, options?.specialRegiments);
+  const regTotals = assignedReg?.bonuses.totals ?? {};
+
   const promotionTier = hero.promotionTier ?? 0;
   const promoCrit = getPromotionCritBonus(promotionTier);
   const { capped: trainedCore } = getHeroBaseTrainedStats(hero, activeTroopClass);
@@ -2269,10 +2569,10 @@ export function calculateHeroCoreAndDerived(
   const masterCoreBonus = masterTier.coreBonus + featureTotals.allStats;
 
   const core: CoreStats = {
-    str: trainedCore.str + (cls.statBonuses.str ?? 0) + castleBuffs.str + rivalSynergy.coreBonus + masterCoreBonus,
-    int: trainedCore.int + (cls.statBonuses.int ?? 0) + castleBuffs.int + rivalSynergy.coreBonus + masterCoreBonus,
-    ldr: trainedCore.ldr + (cls.statBonuses.ldr ?? 0) + castleBuffs.ldr + rivalSynergy.coreBonus + masterCoreBonus,
-    agi: trainedCore.agi + (cls.statBonuses.agi ?? 0) + castleBuffs.agi + rivalSynergy.coreBonus + masterCoreBonus,
+    str: trainedCore.str + (cls.statBonuses.str ?? 0) + castleBuffs.str + rivalSynergy.coreBonus + masterCoreBonus + (regTotals.coreStr ?? 0),
+    int: trainedCore.int + (cls.statBonuses.int ?? 0) + castleBuffs.int + rivalSynergy.coreBonus + masterCoreBonus + (regTotals.coreInt ?? 0),
+    ldr: trainedCore.ldr + (cls.statBonuses.ldr ?? 0) + castleBuffs.ldr + rivalSynergy.coreBonus + masterCoreBonus + (regTotals.coreLdr ?? 0),
+    agi: trainedCore.agi + (cls.statBonuses.agi ?? 0) + castleBuffs.agi + rivalSynergy.coreBonus + masterCoreBonus + (regTotals.coreAgi ?? 0),
   };
 
   let bonusAtk = 0;
@@ -2286,8 +2586,9 @@ export function calculateHeroCoreAndDerived(
     masterTier.critBonus +
     featureTotals.critBonus +
     castleBuffs.critBonus +
-    edictCritBonus;
-  let bonusMove = masterTier.moveBonus + featureTotals.moveBonus + edictMove;
+    edictCritBonus +
+    (regTotals.critBonus ?? 0);
+  let bonusMove = masterTier.moveBonus + featureTotals.moveBonus + edictMove + (regTotals.moveBonus ?? 0);
 
   // Apply aptitude bonus (+2 core class synergy if S)
   const apt = tpl.aptitude[cls.family];
@@ -2332,6 +2633,7 @@ export function calculateHeroCoreAndDerived(
         masterTier.atkPct +
         featureTotals.atkPct +
         edictAtkPct +
+        (regTotals.atkPct ?? 0) +
         (colBonuses?.atkPct ?? 0) +
         (options?.squadAtkPct ?? 0)) /
         100) *
@@ -2345,6 +2647,7 @@ export function calculateHeroCoreAndDerived(
         masterMagPct +
         featureTotals.magPct +
         edictMagPct +
+        (regTotals.magPct ?? 0) +
         (colBonuses?.magPct ?? 0) +
         (options?.squadMagPct ?? 0)) /
         100) *
@@ -2358,6 +2661,7 @@ export function calculateHeroCoreAndDerived(
         masterTier.defPct +
         featureTotals.defPct +
         edictDefPct +
+        (regTotals.defPct ?? 0) +
         (colBonuses?.defPct ?? 0) +
         (options?.squadDefPct ?? 0)) /
         100) *
@@ -2369,6 +2673,7 @@ export function calculateHeroCoreAndDerived(
         masterTier.hpPct +
         featureTotals.hpPct +
         edictHpPct +
+        (regTotals.hpPct ?? 0) +
         (options?.squadHpPct ?? 0)) /
         100);
 
@@ -2393,6 +2698,11 @@ export function calculateHeroCoreAndDerived(
     featureCritCapBonus: featureTotals.critCapBonus,
   });
 
+  const baseAttackRange =
+    assignedReg?.def.id === 'baekma' && assignedReg.isHeirloom
+      ? Math.max(cls.attackRange, 2)
+      : cls.attackRange;
+
   const derived: DerivedStats = {
     maxHp: Math.round((150 + core.ldr * 11 + hero.level * 18 + bonusHp) * hpMult),
     maxSp: 80 + Math.round(core.int * 1.4) + castleBuffs.spFlat + (masterGrade >= 3 ? 15 : 0),
@@ -2406,10 +2716,10 @@ export function calculateHeroCoreAndDerived(
     critRuleName: critProfile.critRuleName,
     evadeRate: Math.min(
       55,
-      Math.round(4 + core.agi * 0.4 + featureTotals.evadeBonus)
+      Math.round(4 + core.agi * 0.4 + featureTotals.evadeBonus + (regTotals.evadeBonus ?? 0))
     ),
     moveRange: cls.moveRange + bonusMove + (fBonus?.moveBonus ?? 0),
-    attackRange: cls.attackRange,
+    attackRange: baseAttackRange,
   };
 
   return { core, derived, castleBuffs, rivalSynergy };
@@ -2653,11 +2963,25 @@ export function calculateEnemyDerived(
 }
 
 export function getEffectiveAttackRange(unit: BattleUnit, terrain: TerrainType): number {
+  let range = unit.stats.attackRange;
+  if (unit.specialRegimentId === 'baekma' && unit.specialRegimentHeirloomActive) {
+    range = Math.max(range, 2);
+  }
+  if (unit.baekmaTempRangeBonus) {
+    range += 1;
+  }
   const fam = TROOP_CLASSES[unit.troopClass].family;
   if (fam === 'ARCHER' && (terrain === 'FOREST' || terrain === 'FORTRESS' || terrain === 'MOUNTAIN')) {
-    return unit.stats.attackRange + 1;
+    range += 1;
   }
-  return unit.stats.attackRange;
+  if (
+    unit.specialRegimentId === 'wudang_flying' &&
+    unit.specialRegimentHeirloomActive &&
+    (terrain === 'FOREST' || terrain === 'FORTRESS' || terrain === 'MOUNTAIN')
+  ) {
+    range += 1;
+  }
+  return range;
 }
 
 export function getTroopMultiplier(attackerClass: TroopClassId, defenderClass: TroopClassId): {
@@ -2763,6 +3087,17 @@ export function getCoveringSpearman(defender: BattleUnit, allUnits: BattleUnit[]
 
 export function getUnitLiveCritProfile(unit: BattleUnit, formationId?: FormationId, skill?: SkillDef) {
   const cls = TROOP_CLASSES[unit.troopClass];
+  if (
+    skill?.id === 'reg_nansa' &&
+    (unitHasSkill(unit, 'reg_gyeokchim') || unit.specialRegimentId === 'baekma')
+  ) {
+    return {
+      critRate: 100,
+      critCap: 100,
+      critRuleName: '격침 · 난사 100% 치명타',
+    };
+  }
+
   const isLubuFixed =
     unit.team === 'ALLY' &&
     unit.heroId === 'lubu' &&
@@ -2857,6 +3192,13 @@ export function previewAttackDamage(params: {
   const atkCls = TROOP_CLASSES[attacker.troopClass];
   const defCls = TROOP_CLASSES[defender.troopClass];
 
+  const atkRegTotals = attacker.specialRegimentId
+    ? getSpecialRegimentBonusesForLevel(attacker.specialRegimentId, attacker.specialRegimentLevel ?? 1).totals
+    : null;
+  const defRegTotals = defender.specialRegimentId
+    ? getSpecialRegimentBonusesForLevel(defender.specialRegimentId, defender.specialRegimentLevel ?? 1).totals
+    : null;
+
   const isMagic = skill ? skill.type === 'STRATAGEM' : atkCls.family === 'STRATEGIST';
   const attackElement = skill ? skill.element : attacker.element;
   const basePower = isMagic ? attacker.stats.mag : attacker.stats.atk;
@@ -2902,8 +3244,14 @@ export function previewAttackDamage(params: {
     if (defCls.family === 'SPEAR') {
       cavalryIntercepted = true;
     } else {
-      const perTile = attacker.troopClass === 'heavy_cavalry' ? 9 : 7;
-      const cap = attacker.troopClass === 'heavy_cavalry' ? 36 : 28;
+      const isXiliangHeirloom =
+        attacker.specialRegimentId === 'xiliang_cavalry' && Boolean(attacker.specialRegimentHeirloomActive);
+      const isXiliangLv10 =
+        attacker.specialRegimentId === 'xiliang_cavalry' && (attacker.specialRegimentLevel ?? 1) >= 10;
+      const perTile = isXiliangHeirloom ? 14 : attacker.troopClass === 'heavy_cavalry' ? 9 : 7;
+      const cap = isXiliangHeirloom
+        ? 56
+        : (attacker.troopClass === 'heavy_cavalry' ? 36 : 28) + (isXiliangLv10 ? 12 : 0);
       const mountainPenalty = attackerTerrain === 'MOUNTAIN' ? 0.8 : 1.0;
       momentumPct = Math.round(Math.min(cap, attacker.movedDistThisTurn * perTile) * mountainPenalty);
       atkBonusMult += momentumPct / 100;
@@ -2913,6 +3261,96 @@ export function previewAttackDamage(params: {
   // 공성병: 성루/방어 태세 적 대상 피해 +25%
   if (attacker.troopClass === 'siege' && (targetTerrain === 'FORTRESS' || defender.isGuarding)) {
     atkBonusMult += 0.25;
+  }
+
+  // 특수 병종 조건부 전투 보너스 및 전승 무장 특수 전술
+  if (atkRegTotals) {
+    if (defCls.family === 'CAVALRY' && (atkRegTotals.antiCavPct ?? 0) > 0) {
+      atkBonusMult += (atkRegTotals.antiCavPct ?? 0) / 100;
+    }
+    if ((targetTerrain === 'FORTRESS' || defender.isGuarding) && (atkRegTotals.siegeDmgPct ?? 0) > 0) {
+      atkBonusMult += (atkRegTotals.siegeDmgPct ?? 0) / 100;
+    }
+    if (attackElement === 'FIRE' && (atkRegTotals.fireDmgPct ?? 0) > 0) {
+      atkBonusMult += (atkRegTotals.fireDmgPct ?? 0) / 100;
+    }
+  }
+
+  // 해번군 전승: 지휘관 생존 시 전 아군 화상 대상 +22% 피해
+  if (
+    defender.statuses.some((s) => s.type === 'BURN') &&
+    allUnits.some(
+      (u) =>
+        u.team === attacker.team &&
+        u.hp > 0 &&
+        u.specialRegimentId === 'haebeon' &&
+        u.specialRegimentHeirloomActive
+    )
+  ) {
+    atkBonusMult += 0.22;
+  }
+
+  // 무당비군 전승: 숲·산악·성관 지형 배치 시 +25% 피해
+  if (
+    attacker.specialRegimentId === 'wudang_flying' &&
+    attacker.specialRegimentHeirloomActive &&
+    (attackerTerrain === 'FOREST' || attackerTerrain === 'MOUNTAIN' || attackerTerrain === 'FORTRESS')
+  ) {
+    atkBonusMult += 0.25;
+  }
+
+  // 선등사 전승: 기병 상대 +35% 및 자신 체력 비율이 적보다 낮을수록 +15~35%
+  if (attacker.specialRegimentId === 'seondeung' && attacker.specialRegimentHeirloomActive) {
+    if (defCls.family === 'CAVALRY') {
+      atkBonusMult += 0.35;
+    }
+    const atkRatio = attacker.hp / Math.max(1, attacker.stats.maxHp);
+    const defRatio = defender.hp / Math.max(1, defender.stats.maxHp);
+    if (atkRatio < defRatio) {
+      const gapBonus = Math.min(0.35, Math.max(0.15, (defRatio - atkRatio) * 0.8));
+      atkBonusMult += gapBonus;
+    }
+  }
+
+  // 병주랑기 전승: 인접 아군이 없는 고립 적 대상 피해 +28%
+  if (attacker.specialRegimentId === 'bingzhou_wolf' && attacker.specialRegimentHeirloomActive) {
+    const defenderHasNeighbor = allUnits.some(
+      (u) =>
+        u.team === defender.team &&
+        u.uid !== defender.uid &&
+        u.hp > 0 &&
+        manhattanDist(u.x, u.y, defender.x, defender.y) <= 1
+    );
+    if (!defenderHasNeighbor) {
+      atkBonusMult += 0.28;
+    }
+  }
+
+  // 백마의종 공손찬 주장: 천착·돌격·난사 피해 +30% (만렙 Lv.10 추가 +60%), 천착·돌격 후 화살 피해 +35%
+  if (attacker.specialRegimentId === 'baekma' && attacker.specialRegimentHeirloomActive) {
+    const isBaekmaLv10 = (attacker.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL;
+    const isBaekmaChargeOrNansa =
+      skill?.id === 'reg_nansa' ||
+      skill?.id === 'reg_cheonchak' ||
+      skill?.id === 'tac_cavalry_charge';
+    if (isBaekmaChargeOrNansa) {
+      atkBonusMult += 0.3;
+      if (isBaekmaLv10) {
+        atkBonusMult += 0.6;
+      }
+    }
+    if (
+      isBaekmaLv10 &&
+      attacker.baekmaTempRangeBonus &&
+      (!skill ||
+        skill.id === 'reg_nansa' ||
+        skill.id === 'tac_rain_arrows' ||
+        skill.id === 'sig_white_horse_raid' ||
+        skill.id === 'awk_white_horse_storm' ||
+        atkCls.family === 'ARCHER')
+    ) {
+      atkBonusMult += 0.35;
+    }
   }
 
   // Trait effects
@@ -2961,22 +3399,38 @@ export function previewAttackDamage(params: {
     elemMult *= 1.1; // 숲 지형 추가 화공 증폭 (총 ~+25%)
   }
 
-  const terrainDef = TERRAIN_INFO[targetTerrain].defBonus;
+  const isHamjinHeirloom =
+    attacker.specialRegimentId === 'hamjin' && Boolean(attacker.specialRegimentHeirloomActive);
+  const terrainDef = TERRAIN_INFO[targetTerrain].defBonus * (isHamjinHeirloom ? 0.5 : 1);
   let defReduction = defender.stats.def * (1 + terrainDef / 100);
   if (defender.statuses.some((s) => s.type === 'DEF_UP')) defReduction *= 1.25;
   if (defender.statuses.some((s) => s.type === 'ROUT')) defReduction *= 0.6; // 궤주: 방어력 -40%
   if (defender.statuses.some((s) => s.type === 'MORALE_DOWN')) defReduction *= 0.8; // 사기 저하: 방어력 -20%
-  if (defender.isGuarding) defReduction *= 1.35;
+  if (defender.isGuarding) defReduction *= isHamjinHeirloom ? 1.175 : 1.35;
 
-  // 노병(20% 관통) / 명장 8인 등급·20기능 / 진법 상성 방어 관통
+  // 노병(20% 관통) / 특수 병종 관통 / 명장 8인 등급·20기능 / 호표기 전승 / 진법 상성 방어 관통
   if (attacker.troopClass === 'crossbowman') {
     defReduction *= 0.8;
   }
-  if (attacker.team === 'ALLY' && isMasterEligibleHero(attacker.heroId)) {
-    const mGrade = getHeroMasterGrade(attacker);
-    const mTier = getHeroMasterTierDef(attacker.heroId, mGrade);
-    const fTotals = getHeroMasterFeatureTotals(attacker.unlockedMasterFeatureIds ?? []);
-    const totalPierce = Math.min(75, mTier.defPiercePct + fTotals.defPiercePct);
+  const hopyogiHeirloomBonus =
+    attacker.specialRegimentId === 'hopyogi' &&
+    attacker.specialRegimentHeirloomActive &&
+    (defender.hp <= defender.stats.maxHp * 0.65 || hasNegativeStatus(defender))
+      ? 25
+      : 0;
+  if (attacker.team === 'ALLY') {
+    const mGrade = isMasterEligibleHero(attacker.heroId) ? getHeroMasterGrade(attacker) : 0;
+    const mTier = isMasterEligibleHero(attacker.heroId) ? getHeroMasterTierDef(attacker.heroId, mGrade) : null;
+    const fTotals = isMasterEligibleHero(attacker.heroId)
+      ? getHeroMasterFeatureTotals(attacker.unlockedMasterFeatureIds ?? [])
+      : null;
+    const totalPierce = Math.min(
+      85,
+      (mTier?.defPiercePct ?? 0) +
+        (fTotals?.defPiercePct ?? 0) +
+        (atkRegTotals?.defPiercePct ?? 0) +
+        hopyogiHeirloomBonus
+    );
     if (totalPierce > 0) {
       defReduction *= 1 - totalPierce / 100;
     }
@@ -3009,7 +3463,7 @@ export function previewAttackDamage(params: {
     raw *= 0.85;
   }
   if (defender.statuses.some((s) => s.type === 'SHIELD')) {
-    raw *= 0.75;
+    raw *= isHamjinHeirloom ? 0.875 : 0.75;
   }
   if (defender.statuses.some((s) => s.type === 'ROUT')) {
     raw *= 1.25; // 궤주: 받는 피해 +25%
@@ -3020,13 +3474,22 @@ export function previewAttackDamage(params: {
     raw *= 0.82;
   }
 
+  // 특수 병종 피격 감소 및 등갑군 전승 물리 반탄(-25%)
+  if ((defRegTotals?.dmgTakenReductionPct ?? 0) > 0) {
+    raw *= Math.max(0.45, 1 - (defRegTotals?.dmgTakenReductionPct ?? 0) / 100);
+  }
+  if (defender.specialRegimentId === 'deunggap' && defender.specialRegimentHeirloomActive && !isMagic) {
+    raw *= 0.75;
+  }
+
   const assistNames: string[] = [];
 
   const liveCrit = getUnitLiveCritProfile(attacker, resolvedAtkForm ?? formationId, skill);
+  const hopyogiCritMod = hopyogiHeirloomBonus;
   const adjustedCritRate =
-    liveCrit.critRate === 80 || liveCrit.critRate === 0
+    liveCrit.critRate === 100 || liveCrit.critRate === 80 || liveCrit.critRate === 0
       ? liveCrit.critRate
-      : Math.max(0, Math.min(liveCrit.critCap, liveCrit.critRate + formMatchup.critMod));
+      : Math.max(0, Math.min(liveCrit.critCap, liveCrit.critRate + formMatchup.critMod + hopyogiCritMod));
 
   return {
     estimatedDamage: Math.max(10, Math.round(raw)),
@@ -3057,7 +3520,10 @@ export function isZhaoyunAwakened(
 }
 
 export function getReachableTiles(params: {
-  unit: Pick<BattleUnit, 'team' | 'troopClass' | 'x' | 'y' | 'stats' | 'statuses'>;
+  unit: Pick<
+    BattleUnit,
+    'team' | 'troopClass' | 'x' | 'y' | 'stats' | 'statuses' | 'specialRegimentId' | 'specialRegimentHeirloomActive'
+  >;
   units: Pick<BattleUnit, 'team' | 'hp' | 'x' | 'y'>[];
   tiles: TerrainType[][];
   cols: number;
@@ -3069,10 +3535,20 @@ export function getReachableTiles(params: {
   if (unit.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) return set;
 
   const slowPenalty = unit.statuses.some((s) => s.type === 'SLOW') ? 1 : 0;
+  const startTerrain = tiles[unit.y]?.[unit.x] ?? 'PLAIN';
+  const xiliangPlainBonus =
+    unit.specialRegimentId === 'xiliang_cavalry' &&
+    unit.specialRegimentHeirloomActive &&
+    startTerrain === 'PLAIN'
+      ? 1
+      : 0;
+  const isBaekmaFreeMove =
+    unit.specialRegimentId === 'baekma' && Boolean(unit.specialRegimentHeirloomActive);
+
   const budget =
     typeof budgetOverride === 'number'
       ? Math.max(0, budgetOverride)
-      : Math.max(1, unit.stats.moveRange - slowPenalty);
+      : Math.max(1, unit.stats.moveRange + xiliangPlainBonus - slowPenalty);
 
   if (budget <= 0) return set;
 
@@ -3098,7 +3574,7 @@ export function getReachableTiles(params: {
       if (occupant && occupant.team !== unit.team) continue;
 
       const terrain = tiles[ny]?.[nx] ?? 'PLAIN';
-      const stepCost = TERRAIN_INFO[terrain].moveCost;
+      const stepCost = isBaekmaFreeMove ? 1 : TERRAIN_INFO[terrain].moveCost;
       const newCost = cur.cost + stepCost;
       if (newCost <= budget) {
         const key = `${nx},${ny}`;
@@ -3144,13 +3620,15 @@ export function unitHasSkill(
     | 'legendAwakened'
     | 'equippedTroopTemplateId'
     | 'equippedTemplateIds'
+    | 'specialRegimentId'
   >,
   skillId: string
 ): boolean {
   if (
     unit.signatureSkillId === skillId ||
     unit.equippedSkillIds.includes(skillId) ||
-    (isZhaoyunAwakened(unit) && unit.awakenedSkillId === skillId)
+    (isZhaoyunAwakened(unit) && unit.awakenedSkillId === skillId) ||
+    getHeroSpecialRegimentSkillIds(unit.specialRegimentId).includes(skillId)
   ) {
     return true;
   }
@@ -3225,6 +3703,7 @@ export function getUnitThreatEnvelope(params: {
     ...(isZhaoyunAwakened(unit) && unit.awakenedSkillId ? [unit.awakenedSkillId] : []),
     unit.signatureSkillId,
     ...unit.equippedSkillIds,
+    ...getHeroSpecialRegimentSkillIds(unit.specialRegimentId),
   ];
   const readyOffensiveSkills = [...new Set(skillIds)]
     .map((id) => SKILLS[id])
@@ -3548,13 +4027,43 @@ export function getBattleCoopForecast(params: {
     }
   }
 
-  // 2. Spearman melee cover (getCoveringSpearman)
+  // 2. Spearman / Heirloom Regiment Cover (getCoveringSpearman + baegibyeong / cheongju heirloom)
   const spear = getCoveringSpearman(unit, allUnits);
-  const coveringSpearman = spear
+  const baegibyeongGuard = allUnits.find(
+    (u) =>
+      u.team === unit.team &&
+      u.uid !== unit.uid &&
+      u.hp > 0 &&
+      !u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION') &&
+      u.specialRegimentId === 'baegibyeong' &&
+      Boolean(u.specialRegimentHeirloomActive) &&
+      manhattanDist(u.x, u.y, unit.x, unit.y) <= 1
+  );
+  const cheongjuGuard = allUnits.find(
+    (u) =>
+      u.team === unit.team &&
+      u.uid !== unit.uid &&
+      u.hp > 0 &&
+      !u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION') &&
+      u.specialRegimentId === 'cheongju' &&
+      Boolean(u.specialRegimentHeirloomActive) &&
+      manhattanDist(u.x, u.y, unit.x, unit.y) <= 1
+  );
+  const coveringUnit = baegibyeongGuard ?? spear ?? cheongjuGuard;
+  const coveringAbsorbPct = baegibyeongGuard
+    ? 30
+    : spear
+    ? spear.troopClass === 'halberdier'
+      ? 32
+      : 25
+    : cheongjuGuard
+    ? 20
+    : 0;
+  const coveringSpearman = coveringUnit
     ? {
-        uid: spear.uid,
-        name: spear.name,
-        absorbPct: spear.troopClass === 'halberdier' ? 32 : 25,
+        uid: coveringUnit.uid,
+        name: coveringUnit.name,
+        absorbPct: coveringAbsorbPct,
       }
     : null;
 
@@ -3581,17 +4090,30 @@ export function getBattleCoopForecast(params: {
       }).estimatedDamage;
   }
 
-  // 4. Supporting Archers (궁병 32% / 노병 38%)
+  // 4. Supporting Archers (궁병 32% / 노병 38%, 궁요희 친위대 전승 시 최대 2발 합공)
+  const hasGongyaojiSupport = allUnits.some(
+    (u) =>
+      u.team === unit.team &&
+      u.hp > 0 &&
+      u.specialRegimentId === 'gongyaoji_guard' &&
+      Boolean(u.specialRegimentHeirloomActive)
+  );
   let supportingArchers: SupportArcherPreview[] = [];
   if (defender && defender.hp > 0) {
     const rawArchers = getSupportingArchers(unit, defender, allUnits, tiles);
+    const maxFires = hasGongyaojiSupport ? 2 : 1;
     supportingArchers = rawArchers.map((arch, idx) => {
-      const ratio = arch.troopClass === 'crossbowman' ? 0.38 : 0.32;
+      const ratio =
+        arch.specialRegimentId === 'gongyaoji_guard' && arch.specialRegimentHeirloomActive
+          ? 0.5
+          : arch.troopClass === 'crossbowman'
+          ? 0.38
+          : 0.32;
       const estDmg = Math.max(10, Math.round(arch.stats.atk * ratio));
       return {
         uid: arch.uid,
         name: arch.name,
-        willFire: idx === 0 && directTotalEstDmg < defender.hp,
+        willFire: idx < maxFires && directTotalEstDmg < defender.hp,
         estDmg,
         troopName: TROOP_CLASSES[arch.troopClass]?.name ?? '궁병',
       };
@@ -3607,7 +4129,12 @@ export function getBattleCoopForecast(params: {
           TROOP_CLASSES[u.troopClass]?.family === 'ARCHER'
       )
       .map((arch) => {
-        const ratio = arch.troopClass === 'crossbowman' ? 0.38 : 0.32;
+        const ratio =
+          arch.specialRegimentId === 'gongyaoji_guard' && arch.specialRegimentHeirloomActive
+            ? 0.5
+            : arch.troopClass === 'crossbowman'
+            ? 0.38
+            : 0.32;
         return {
           uid: arch.uid,
           name: arch.name,
@@ -3649,8 +4176,9 @@ export function getBattleCoopForecast(params: {
 
   // 7. Total guaranteed/expected coop bonus damage & enemy counter prediction
   let estimatedCoopBonusDmg = 0;
-  const leadArcher = supportingArchers.find((a) => a.willFire);
-  if (leadArcher) estimatedCoopBonusDmg += leadArcher.estDmg;
+  for (const a of supportingArchers) {
+    if (a.willFire) estimatedCoopBonusDmg += a.estDmg;
+  }
   for (const a of assistAllies) {
     if (a.inRangeOfTarget) estimatedCoopBonusDmg += a.estDmg;
   }
@@ -3701,11 +4229,19 @@ export function getBattleCoopForecast(params: {
         isMeleeCounter && coveringSpearman
           ? Math.max(4, rawCounter - Math.max(4, Math.round(rawCounter * (coveringSpearman.absorbPct / 100))))
           : rawCounter;
+      const baekmaBlockChance = getBaekmaCounterBlockChance(unit);
       enemyCounter = {
-        willCounter: true,
-        reason: defIsSpearVsCav ? '창병 기병 저지 반격' : '적 반격 가능',
-        estDmg: netCounter,
-        spearCoveredBy: isMeleeCounter && coveringSpearman ? coveringSpearman.name : undefined,
+        willCounter: baekmaBlockChance < 1,
+        reason:
+          baekmaBlockChance >= 1
+            ? '백마의종 만렙 · 적 반사/반격 100% 차단'
+            : baekmaBlockChance > 0
+            ? `${defIsSpearVsCav ? '창병 기병 저지 반격' : '적 반격 가능'} (백마 30% 반격 실패)`
+            : defIsSpearVsCav
+            ? '창병 기병 저지 반격'
+            : '적 반격 가능',
+        estDmg: baekmaBlockChance >= 1 ? 0 : netCounter,
+        spearCoveredBy: baekmaBlockChance >= 1 ? undefined : isMeleeCounter && coveringSpearman ? coveringSpearman.name : undefined,
       };
     }
   }

@@ -46,6 +46,7 @@ import {
   ItemSlot,
   MilitaryBookGrade,
   SkillDef,
+  SpecialRegimentState,
   TroopClassId,
 } from '../types/game';
 import {
@@ -70,7 +71,9 @@ import {
   getFormationUpgradeCost,
   getHeroActiveTroopClass,
   getHeroAffectionCap,
+  getHeroAssignedSpecialRegiment,
   getHeroBaseTrainedStats,
+  getHeroSpecialRegimentSkillIds,
   getHeroMasterFeatureCap,
   getHeroMasterFeatureTotals,
   getHeroMasterGrade,
@@ -109,6 +112,7 @@ interface HeroRosterViewProps {
   promotionSeals: number;
   heroMaterials: Record<string, number>;
   droppedMilitaryBooks?: Record<MilitaryBookGrade, number>;
+  specialRegiments?: Record<string, SpecialRegimentState>;
   compact?: boolean;
   onChangeOrPromoteClass: (heroId: string, classId: TroopClassId) => void;
   onPromoteHero: (heroId: string, useSeals?: boolean) => void;
@@ -210,6 +214,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   promotionSeals,
   heroMaterials,
   droppedMilitaryBooks = { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 },
+  specialRegiments,
   compact = false,
   onChangeOrPromoteClass,
   onPromoteHero,
@@ -285,7 +290,12 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
       roster,
       bonds,
       deployedIds,
+      specialRegiments,
     }
+  );
+  const assignedSpecialReg = useMemo(
+    () => getHeroAssignedSpecialRegiment(hero.id, specialRegiments),
+    [hero.id, specialRegiments]
   );
 
   const bookExpCur = hero.bookExp ?? 0;
@@ -324,9 +334,15 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   const featureTotals = getHeroMasterFeatureTotals(unlockedFeatureIds);
   const isFullMasterUnlocked = masterEligible && promoTier >= 5 && masterGrade >= MASTER_MAX_GRADE;
 
+  const regimentSkillIds = useMemo(
+    () => getHeroSpecialRegimentSkillIds(assignedSpecialReg?.def.id),
+    [assignedSpecialReg?.def.id]
+  );
+
   const heroSkillIds = [
     tpl.signatureSkillId,
     ...(isZhaoyun && tpl.awakenedSkillId ? [tpl.awakenedSkillId] : []),
+    ...regimentSkillIds,
     ...hero.learnedSkillIds,
   ].filter((id, idx, arr) => Boolean(SKILLS[id]) && arr.indexOf(id) === idx);
 
@@ -858,9 +874,11 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           if (!sk) return null;
                           const isSignature = sid === tpl.signatureSkillId;
                           const isAwakened = isZhaoyun && sid === tpl.awakenedSkillId;
+                          const isRegimentSkill = regimentSkillIds.includes(sid);
                           const lockedAwaken = isAwakened && !zyAwakened;
                           const isEquipped =
                             isSignature ||
+                            isRegimentSkill ||
                             (isAwakened && zyAwakened) ||
                             hero.equippedSkillIds.includes(sid);
 
@@ -940,46 +958,61 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Section 4: 등급 승급 (C → S★★) */}
-                    <div className={`px-1.5 py-1 rounded border border-[#4B392A] bg-[#1C140F] flex flex-wrap items-center justify-between gap-1.5 ${compact ? 'text-[10px]' : 'text-[11px]'}`}>
-                      <div className="flex items-center gap-2">
-                        <span className="text-[#C8B18B] font-semibold">등급</span>
-                        <span className="font-mono-num font-bold" style={{ color: TIER_COLORS[promoTier] }}>
-                          {getPromotionLabel(promoTier)}
-                        </span>
-                        <span className="text-[#8E7B64] font-mono-num">
-                          (조각 {mats} · 인장 {promotionSeals})
-                        </span>
-                      </div>
-                      {nextPromoCost ? (
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            disabled={!canPromoteMat}
-                            onClick={() => onPromoteHero(hero.id, false)}
-                            className={`px-2 py-0.5 rounded font-bold whitespace-nowrap ${
-                              canPromoteMat
-                                ? 'bg-[#C99C4A] hover:bg-[#DFB25E] text-[#1A120A] cursor-pointer'
-                                : 'bg-[#261D16] text-[#6A5A49] cursor-not-allowed'
-                            }`}
-                          >
-                            조각 ({nextPromoCost.materialCost}·{nextPromoCost.goldCost}은)
-                          </button>
-                          <button
-                            type="button"
-                            disabled={!canPromoteSeal}
-                            onClick={() => onPromoteHero(hero.id, true)}
-                            className={`px-2 py-0.5 rounded font-bold whitespace-nowrap ${
-                              canPromoteSeal
-                                ? 'bg-[#2E7D46] hover:bg-[#3A9A57] text-white cursor-pointer'
-                                : 'bg-[#261D16] text-[#6A5A49] cursor-not-allowed'
-                            }`}
-                          >
-                            인장 ({nextPromoCost.sealCost}·{nextPromoCost.goldCost}은)
-                          </button>
+                    {/* Section 4: 등급 승급 (C → S★★) & 전담 특수 병종 */}
+                    <div className="space-y-1">
+                      <div className={`px-1.5 py-1 rounded border border-[#4B392A] bg-[#1C140F] flex flex-wrap items-center justify-between gap-1.5 ${compact ? 'text-[10px]' : 'text-[11px]'}`}>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[#C8B18B] font-semibold">등급</span>
+                          <span className="font-mono-num font-bold" style={{ color: TIER_COLORS[promoTier] }}>
+                            {getPromotionLabel(promoTier)}
+                          </span>
+                          <span className="text-[#8E7B64] font-mono-num">
+                            (조각 {mats} · 인장 {promotionSeals})
+                          </span>
                         </div>
-                      ) : (
-                        <span className="font-bold text-[#FF6B4A]">S★★ 최고등급</span>
+                        {nextPromoCost ? (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={!canPromoteMat}
+                              onClick={() => onPromoteHero(hero.id, false)}
+                              className={`px-2 py-0.5 rounded font-bold whitespace-nowrap ${
+                                canPromoteMat
+                                  ? 'bg-[#C99C4A] hover:bg-[#DFB25E] text-[#1A120A] cursor-pointer'
+                                  : 'bg-[#261D16] text-[#6A5A49] cursor-not-allowed'
+                              }`}
+                            >
+                              조각 ({nextPromoCost.materialCost}·{nextPromoCost.goldCost}은)
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!canPromoteSeal}
+                              onClick={() => onPromoteHero(hero.id, true)}
+                              className={`px-2 py-0.5 rounded font-bold whitespace-nowrap ${
+                                canPromoteSeal
+                                  ? 'bg-[#2E7D46] hover:bg-[#3A9A57] text-white cursor-pointer'
+                                  : 'bg-[#261D16] text-[#6A5A49] cursor-not-allowed'
+                              }`}
+                            >
+                              인장 ({nextPromoCost.sealCost}·{nextPromoCost.goldCost}은)
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="font-bold text-[#FF6B4A]">S★★ 최고등급</span>
+                        )}
+                      </div>
+
+                      {assignedSpecialReg && (
+                        <div className={`px-1.5 py-1 rounded border flex flex-wrap items-center justify-between gap-1.5 ${compact ? 'text-[10px]' : 'text-[11px]'} ${assignedSpecialReg.isHeirloom ? 'border-[#55B985]/70 bg-[#122218]' : 'border-[#7E613B] bg-[#1C140F]'}`}>
+                          <span className="font-bold text-[#F3CA67] truncate">
+                            특수 병종: {assignedSpecialReg.def.name} Lv.{assignedSpecialReg.state.level}
+                          </span>
+                          <span className={assignedSpecialReg.isHeirloom ? 'text-[#75E2A6] font-semibold' : 'text-[#B7A68F]'}>
+                            {assignedSpecialReg.isHeirloom
+                              ? `전승 발동 · ${assignedSpecialReg.def.heirloomFeatureName}`
+                              : '전담 지휘 중 (능력치 적용)'}
+                          </span>
+                        </div>
                       )}
                     </div>
                   </div>
@@ -1178,14 +1211,15 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         if (!sk) return null;
                         const isSig = sid === tpl.signatureSkillId;
                         const isAwk = isZhaoyun && sid === tpl.awakenedSkillId;
+                        const isRegSk = regimentSkillIds.includes(sid);
                         const lockedAwaken = isAwk && !zyAwakened;
                         const lv = isAwk ? 5 : hero.skillLevels[sid] ?? 1;
                         const grade = getSkillGrade(lv);
                         const gradeColor = sk.gradeLabel ? '#BA85E8' : getSkillGradeColor(grade);
-                        const equipped = isSig || (isAwk && zyAwakened) || hero.equippedSkillIds.includes(sid);
+                        const equipped = isSig || isRegSk || (isAwk && zyAwakened) || hero.equippedSkillIds.includes(sid);
                         const compatible =
                           sk.learnableFamilies === 'ALL' || sk.learnableFamilies.includes(cls.family);
-                        const promoCost = !isAwk ? getSkillPromoteCost(lv) : null;
+                        const promoCost = !isAwk && !isRegSk ? getSkillPromoteCost(lv) : null;
                         const canPromo =
                           promoCost !== null && gold >= promoCost.gold && stones >= promoCost.books;
 
@@ -1222,9 +1256,13 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             </div>
 
                             <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-[#3B2C20]">
-                              {isSig || isAwk ? (
+                              {isSig || isAwk || isRegSk ? (
                                 <span className="text-[10px] font-bold text-[#E5BC66]">
-                                  {lockedAwaken ? '조운 명장5 해금' : '고유 상시 장착'}
+                                  {isRegSk
+                                    ? `${assignedSpecialReg?.def.name ?? '병종'} Lv.1+ 습득`
+                                    : lockedAwaken
+                                    ? '조운 명장5 해금'
+                                    : '고유 상시 장착'}
                                 </span>
                               ) : (
                                 <button
@@ -1243,7 +1281,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                 </button>
                               )}
 
-                              {!isAwk && promoCost ? (
+                              {!isAwk && !isRegSk && promoCost ? (
                                 <button
                                   type="button"
                                   disabled={!canPromo}
@@ -1257,8 +1295,8 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                   {getSkillGradeBadgeLabel(lv + 1)} 승급 ({promoCost.gold}은{promoCost.books > 0 ? `·${promoCost.books}석` : ''})
                                 </button>
                               ) : (
-                                <span className="text-[10px] font-bold text-[#FF6B4A]">
-                                  {isAwk ? '각성기' : '전설 Lv.5 극의'}
+                                <span className="text-[10px] font-bold text-[#BA85E8]">
+                                  {isRegSk ? '특수 병종 전용' : isAwk ? '각성기' : '전설 Lv.5 극의'}
                                 </span>
                               )}
                             </div>
@@ -1478,6 +1516,43 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             </span>
                           </div>
                           <span className="text-[10px] text-[#8C7B65] shrink-0">아래에서 깃발 선택</span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Assigned Special Regiment Readout */}
+                    <div
+                      className={`rounded-lg border p-2.5 space-y-1 ${
+                        assignedSpecialReg?.isHeirloom
+                          ? 'border-[#55B985]/80 bg-[#122218]'
+                          : 'border-[#5D4632] bg-[#18120D]/95'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-bold text-[#F3CA67] flex items-center gap-1.5">
+                          <Shield className="w-3.5 h-3.5 text-[#D4A853]" />
+                          <span>
+                            전담 특수 병종:{' '}
+                            {assignedSpecialReg
+                              ? `${assignedSpecialReg.def.name} (${assignedSpecialReg.def.hanja}) Lv.${assignedSpecialReg.state.level}`
+                              : '미배속 ([병종] 탭에서 1인 전담 배속)'}
+                          </span>
+                        </span>
+                        {assignedSpecialReg && (
+                          <span
+                            className={`text-[10px] font-bold ${
+                              assignedSpecialReg.isHeirloom ? 'text-[#75E2A6]' : 'text-[#C8B290]'
+                            }`}
+                          >
+                            {assignedSpecialReg.isHeirloom ? '전승 특수 전략 발동' : '일반 공용 지휘'}
+                          </span>
+                        )}
+                      </div>
+                      {assignedSpecialReg && (
+                        <div className="text-[10.5px] text-[#C8B79E]">
+                          {assignedSpecialReg.isHeirloom
+                            ? `${assignedSpecialReg.def.heirloomFeatureName} — ${assignedSpecialReg.def.heirloomFeatureDesc}`
+                            : `${assignedSpecialReg.def.bonusSummary} (전담 배속은 1장수 1병종만 가능)`}
                         </div>
                       )}
                     </div>

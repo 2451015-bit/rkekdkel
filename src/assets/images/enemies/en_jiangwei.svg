@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" width="300" height="400">
+  <defs>
+    <linearGradient id="bg-en_jiangwei" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#143528"/>
+      <stop offset="100%" stop-color="#081610"/>
+    </linearGradient>
+    <radialGradient id="halo-en_jiangwei" cx="50%" cy="34%" r="46%">
+      <stop offset="0%" stop-color="#5CD69C" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#081610" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="armor-en_jiangwei" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#234939"/>
+      <stop offset="100%" stop-color="#141315"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="300" height="400" fill="url(#bg-en_jiangwei)"/>
+  <rect width="300" height="400" fill="url(#halo-en_jiangwei)"/>
+
+  <!-- Distant Banner & Seal -->
+  <path d="M26 24 L68 24 L68 128 L47 114 L26 128 Z" fill="#081610" stroke="#E7C46D" stroke-width="1.5" opacity="0.88"/>
+  <text x="47" y="76" text-anchor="middle" fill="#E7C46D" font-size="24" font-family="serif" font-weight="900" opacity="0.9">姜</text>
+
+  <!-- Weapon behind silhouette -->
+  <line x1="238" y1="28" x2="212" y2="345" stroke="#E7C46D" stroke-width="5"/><polygon points="238,16 247,52 229,52" fill="#E2E8F0"/><path d="M50 245 Q75 190 112 225 Q88 265 50 245 Z" fill="#F8FAFC" stroke="#E7C46D" stroke-width="2"/>
+
+  <!-- Cape / Shoulders -->
+  <path d="M40 390 L66 232 Q150 202 234 232 L260 390 Z" fill="url(#armor-en_jiangwei)" stroke="#E7C46D" stroke-width="2.5"/>
+  <!-- Pauldrons -->
+  <path d="M56 246 Q92 214 124 242 L106 286 L52 278 Z" fill="#234939" stroke="#E7C46D" stroke-width="2.5"/>
+  <path d="M244 246 Q208 214 176 242 L194 286 L248 278 Z" fill="#234939" stroke="#E7C46D" stroke-width="2.5"/>
+  
+
+  <!-- Chestplate lamellar lines -->
+  <rect x="112" y="248" width="76" height="125" rx="8" fill="#1C1917" stroke="#E7C46D" stroke-width="2"/>
+  <line x1="112" y1="276" x2="188" y2="276" stroke="#E7C46D" stroke-width="1.5" opacity="0.7"/>
+  <line x1="112" y1="304" x2="188" y2="304" stroke="#E7C46D" stroke-width="1.5" opacity="0.7"/>
+  <line x1="112" y1="332" x2="188" y2="332" stroke="#E7C46D" stroke-width="1.5" opacity="0.7"/>
+  <circle cx="150" cy="290" r="14" fill="#5CD69C" fill-opacity="0.25" stroke="#E7C46D" stroke-width="2"/>
+
+  <!-- Neck & Head -->
+  <rect x="132" y="188" width="36" height="44" rx="8" fill="#E0B697"/>
+  <path d="M110 112 Q150 86 190 112 L188 176 Q150 212 112 176 Z" fill="#E0B697" stroke="#3A261B" stroke-width="1.5"/>
+
+  <!-- Eyes & Brows -->
+  <path d="M122 136 L142 142" stroke="#1F1612" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M178 136 L158 142" stroke="#1F1612" stroke-width="3.2" stroke-linecap="round"/>
+  <ellipse cx="132" cy="147" rx="5" ry="3.5" fill="#181210"/>
+  <ellipse cx="168" cy="147" rx="5" ry="3.5" fill="#181210"/>
+  <path d="M148 150 L146 168 L154 168" fill="none" stroke="#6B442C" stroke-width="2" stroke-linecap="round"/>
+  <path d="M138 178 Q150 182 162 178" fill="none" stroke="#6B442C" stroke-width="2" stroke-linecap="round"/>
+
+  
+  
+
+  <!-- Beard & Hair / Helm -->
+  
+  <path d="M110 112 Q150 80 190 112 L182 95 Q150 78 118 95 Z" fill="#17171B"/><rect x="132" y="64" width="36" height="26" rx="5" fill="#E7C46D" stroke="#6EE7B7" stroke-width="2"/>
+
+  <!-- Framing Vignette -->
+  <rect width="300" height="400" fill="none" stroke="#E7C46D" stroke-width="3" opacity="0.35"/>
+</svg>

@@ -55,11 +55,13 @@ import {
   MAX_ELEMENT_LEVEL,
   MAX_EQUIPPED_SKILLS,
   MAX_FORMATION_LEVEL,
+  MAX_REGIMENT_LEVEL,
   MAX_SKILL_LEVEL,
   SKILL_FRAGMENT_NAME,
   STARTING_PROMOTION_TIER,
   applyBookExpGain,
   applyStoredSkillBookToHero,
+  assignSpecialRegimentToHero,
   canHeroUseExclusiveItem,
   canHeroUseExclusiveTroopClass,
   canPromoteHeroMasterTier,
@@ -83,6 +85,8 @@ import {
   getSkillBookGradeLabel,
   getSkillGradeBadgeLabel,
   getSkillPromoteCost,
+  getSpecialRegimentState,
+  normalizeSpecialRegiments,
   rollSkillGachaToWarehouse,
 } from './utils/combatMath';
 import { playSfx, setSoundMuted } from './utils/sound';
@@ -290,6 +294,7 @@ function createEmptySave(): GameSaveState {
     storedSkillBooks: {},
     dismantledSkillFragments: 0,
     droppedMilitaryBooks: { LOW: 1, MID: 0, HIGH: 0, LEGEND: 0 },
+    specialRegiments: normalizeSpecialRegiments({}),
     activeCitadelEdicts: [],
     soundMuted: false,
     missionsSeed: 1,
@@ -509,6 +514,10 @@ function loadSave(): GameSaveState {
         LEGEND: 0,
         ...(parsed.droppedMilitaryBooks ?? {}),
       },
+      specialRegiments: normalizeSpecialRegiments(
+        parsed.specialRegiments,
+        new Set(Object.keys(hydratedRoster))
+      ),
       activeCitadelEdicts: Array.isArray(parsed.activeCitadelEdicts)
         ? parsed.activeCitadelEdicts
             .filter((id): id is CitadelEdictId => CITADEL_EDICTS.some((e) => e.id === id))
@@ -1186,6 +1195,84 @@ export default function App() {
         roster: nextRoster,
       };
     });
+  };
+
+  const handleUnlockSpecialRegiment = (regimentId: string, goldCost: number, manualCost: number): boolean => {
+    if (save.gold < goldCost || save.classManuals < manualCost) return false;
+    playSfx('levelup');
+    setSave((prev) => {
+      if (prev.gold < goldCost || prev.classManuals < manualCost) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - goldCost,
+        classManuals: prev.classManuals - manualCost,
+        specialRegiments: normalizeSpecialRegiments({
+          ...(prev.specialRegiments ?? {}),
+          [regimentId]: { unlocked: true, level: 1, progress: 0 },
+        }),
+      };
+    });
+    return true;
+  };
+
+  const handleTrainSpecialRegiment = (regimentId: string, goldCost: number): boolean => {
+    if (save.gold < goldCost) return false;
+    const initialCur = getSpecialRegimentState(regimentId, save.specialRegiments);
+    if (!initialCur.unlocked) return false;
+    if (initialCur.level >= MAX_REGIMENT_LEVEL && initialCur.progress >= 100) return false;
+    playSfx('select');
+    setSave((prev) => {
+      if (prev.gold < goldCost) return prev;
+      const cur = getSpecialRegimentState(regimentId, prev.specialRegiments);
+      if (!cur.unlocked) return prev;
+      if (cur.level >= MAX_REGIMENT_LEVEL && cur.progress >= 100) return prev;
+      const rawNext = cur.progress + 25;
+      const leveledUp = rawNext >= 100 && cur.level < MAX_REGIMENT_LEVEL;
+      const nextLevel = leveledUp ? cur.level + 1 : cur.level;
+      const nextProgress = rawNext >= 100 ? (cur.level < MAX_REGIMENT_LEVEL ? 0 : 100) : rawNext;
+      return {
+        ...prev,
+        gold: prev.gold - goldCost,
+        specialRegiments: normalizeSpecialRegiments({
+          ...(prev.specialRegiments ?? {}),
+          [regimentId]: {
+            unlocked: true,
+            level: nextLevel,
+            progress: nextProgress,
+            ...(cur.assignedHeroId ? { assignedHeroId: cur.assignedHeroId } : {}),
+          },
+        }),
+      };
+    });
+    return true;
+  };
+
+  const handleAssignSpecialRegiment = (
+    regimentId: string,
+    heroId: string | undefined
+  ): { ok: boolean; reason?: string } => {
+    const check = assignSpecialRegimentToHero({
+      specialRegiments: save.specialRegiments,
+      regimentId,
+      heroId,
+    });
+    if (!check.ok) {
+      return { ok: false, reason: check.reason };
+    }
+    playSfx('select');
+    setSave((prev) => {
+      const latest = assignSpecialRegimentToHero({
+        specialRegiments: prev.specialRegiments,
+        regimentId,
+        heroId,
+      });
+      if (!latest.ok) return prev;
+      return {
+        ...prev,
+        specialRegiments: latest.nextSpecialRegiments,
+      };
+    });
+    return { ok: true };
   };
 
   const handleEquipItem = (heroId: string, slot: ItemSlot, instanceId: string | undefined) => {
@@ -2182,6 +2269,7 @@ export default function App() {
               buildings={save.buildings}
               bonds={save.bonds}
               activeCitadelEdicts={save.activeCitadelEdicts ?? []}
+              specialRegiments={save.specialRegiments}
               compact={isPhoneViewport}
               onFinishBattle={handleFinishBattle}
               onRetreat={() => setActiveBattle(null)}
@@ -2245,6 +2333,7 @@ export default function App() {
                   promotionSeals={save.promotionSeals}
                   heroMaterials={save.heroMaterials}
                   droppedMilitaryBooks={save.droppedMilitaryBooks}
+                  specialRegiments={save.specialRegiments}
                   compact={isPhoneViewport}
                   onChangeOrPromoteClass={handleChangeOrPromoteClass}
                   onPromoteHero={handlePromoteHeroGrade}
@@ -2314,14 +2403,13 @@ export default function App() {
 
               {activeTab === 'TROOP_HALL' && (
                 <TroopHallView
-                  inventory={save.inventory}
-                  roster={save.roster}
                   gold={save.gold}
-                  stones={save.refinementStones}
                   classManuals={save.classManuals}
-                  onEquipItem={handleEquipItem}
-                  onBuyItem={handleBuyItem}
-                  onChangeOrPromoteClass={handleChangeOrPromoteClass}
+                  roster={save.roster}
+                  specialRegiments={save.specialRegiments}
+                  onUnlockRegiment={handleUnlockSpecialRegiment}
+                  onTrainRegiment={handleTrainSpecialRegiment}
+                  onAssignRegiment={handleAssignSpecialRegiment}
                 />
               )}
 

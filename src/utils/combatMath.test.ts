@@ -21,12 +21,19 @@ import {
   scaleMissionToDifficulty,
 } from '../data/gameData';
 import {
+  MAX_REGIMENT_LEVEL,
+  REGIMENT_TRAINING_MILESTONE_LEVELS,
+  SPECIAL_REGIMENTS,
+  SPECIAL_REGIMENT_CAMPS,
+} from '../data/specialRegiments';
+import {
   BattleUnit,
   BondState,
   BuildingId,
   FormationId,
   HeroInstance,
   HeroPromotionTier,
+  SpecialRegimentState,
   TerrainType,
 } from '../types/game';
 import {
@@ -65,23 +72,35 @@ import {
   MAX_SKILL_LEVEL,
   SKILL_FRAGMENTS_PER_RANDOM_BOOK,
   applyStoredSkillBookToHero,
+  assignSpecialRegimentToHero,
   canHeroUseExclusiveItem,
   canHeroUseExclusiveTroopClass,
   convertFragmentsToRandomSkillBook,
   dismantleAllNonLegendSkillBooks,
   dismantleStoredSkillBook,
   getAllEnemyThreatTiles,
+  getBaekmaCounterBlockChance,
+  getBaekmaReflectDmgReduction,
+  getEffectiveAttackRange,
+  getHeroAssignedSpecialRegiment,
+  getHeroSpecialRegimentSkillIds,
+  getNansaArrowCount,
   getReachableTiles,
   getSkillGrade,
   getSkillGradeBadgeLabel,
+  getSpecialRegimentBonusesForLevel,
+  getSpecialRegimentState,
   getSquadSynergySummary,
   getUnitThreatEnvelope,
   getZhaoyunMasterTierDef,
+  isSpecialRegimentHeirloomHero,
   isZhaoyunAwakened,
   makeSkillBookKey,
+  normalizeSpecialRegiments,
   previewAttackDamage,
   rollSkillGachaPulls,
   rollSkillGachaToWarehouse,
+  unitHasSkill,
 } from './combatMath';
 
 const ALL_FORMATIONS: FormationId[] = [
@@ -316,19 +335,31 @@ test('every hero in 37-hero HERO_TEMPLATES has 1 designated primary rival and ac
   }
   assert.equal(HERO_TEMPLATES.gongsunzan.portraitUrl.includes('/assets/aistudio/'), false, 'gongsunzan portrait must no longer use mobile UI screenshot');
 
-  // Confirm all 25 ENEMY_TEMPLATES use default skin portrait and do not duplicate recruitable heroes
+  // Confirm all 25 ENEMY_TEMPLATES use distinct local portraits and do not duplicate recruitable heroes
   const enemyList = Object.values(ENEMY_TEMPLATES);
   assert.equal(enemyList.length, 25);
   assert.ok(
-    enemyList.every((e) => e.portraitUrl === '/src/assets/images/default_hero_skin_1795750221761.jpg'),
-    'Every enemy template must use default hero skin portrait'
+    enemyList.every((e) => e.portraitUrl.startsWith('/src/assets/images/') && !e.portraitUrl.includes('/assets/aistudio/')),
+    'Every enemy template must use a clean local /src/assets/images/ portrait'
+  );
+  assert.equal(
+    new Set(enemyList.map((e) => e.portraitUrl)).size,
+    25,
+    'Every enemy template must have its own distinct portraitUrl'
   );
   assert.ok(
     Object.values(HERO_TEMPLATES).every(
-      (h) => h.portraitUrl === '/src/assets/images/default_hero_skin_1795750221761.jpg'
+      (h) => h.portraitUrl.startsWith('/src/assets/images/') && !h.portraitUrl.includes('/assets/aistudio/')
     ),
-    'Every hero template must use default hero skin portrait'
+    'Every hero template must use a clean local /src/assets/images/ portrait'
   );
+  for (const starterId of ['liubei', 'guanyu', 'zhangfei', 'zhaoyun', 'zhouyu', 'sunshangxiang']) {
+    assert.notEqual(
+      HERO_TEMPLATES[starterId].portraitUrl,
+      '/src/assets/images/default_hero_skin_1795750221761.jpg',
+      `Starter hero ${starterId} must have a bespoke generated portrait`
+    );
+  }
 
   const heroNames = new Set(Object.values(HERO_TEMPLATES).map((h) => h.name));
   for (const enemy of enemyList) {
@@ -1297,10 +1328,356 @@ test('all 37 heroes have unique battle start/victory special dialogues and unifi
     assert.equal(startLine, dlg.start);
     assert.equal(victoryLine, dlg.victory);
     assert.ok(multiKillVictoryLine.includes('3부대 격파'), `Expected 3-kill suffix for ${hid}`);
-    assert.equal(
-      tpl.portraitUrl,
-      '/src/assets/images/default_hero_skin_1795750221761.jpg',
-      `Expected default hero skin for ${hid}`
+    assert.ok(
+      tpl.portraitUrl.startsWith('/src/assets/images/') && !tpl.portraitUrl.includes('/assets/aistudio/'),
+      `Expected clean local portrait image for ${hid}`
     );
   }
 });
+
+test('all 13 Special Regiments start at Lv.1, expose Lv.1..10 training milestones, and scale hero stats cleanly', () => {
+  assert.equal(SPECIAL_REGIMENT_CAMPS.length, 4);
+  assert.equal(SPECIAL_REGIMENTS.length, 13);
+  assert.equal(MAX_REGIMENT_LEVEL, 10);
+
+  for (const reg of SPECIAL_REGIMENTS) {
+    assert.equal(reg.defaultLevel, 1, `${reg.id} must default to Lv.1`);
+    assert.deepEqual(
+      reg.trainingMilestones.map((m) => m.level),
+      [...REGIMENT_TRAINING_MILESTONE_LEVELS],
+      `${reg.id} must define Lv.1/3/5/7/10 training milestones`
+    );
+    assert.ok(reg.heirloomHeroIds.length >= 1, `${reg.id} must define heirloom hero(es)`);
+    for (const hid of reg.heirloomHeroIds) {
+      assert.ok(HERO_TEMPLATES[hid], `${reg.id} references valid hero ${hid}`);
+    }
+
+    const st = getSpecialRegimentState(reg.id, {});
+    assert.equal(st.level, 1);
+
+    const lv1Bonus = getSpecialRegimentBonusesForLevel(reg.id, 1);
+    const lv5Bonus = getSpecialRegimentBonusesForLevel(reg.id, 5);
+    const lv10Bonus = getSpecialRegimentBonusesForLevel(reg.id, 10);
+    assert.equal(lv1Bonus.unlockedMilestones.length, 1);
+    assert.equal(lv5Bonus.unlockedMilestones.length, 3);
+    assert.equal(lv10Bonus.unlockedMilestones.length, 5);
+    assert.equal(lv10Bonus.nextMilestone, null);
+  }
+
+  // Cheongju regiment Lv.1 -> Lv.5 -> Lv.10 measurably increases hero stats for ANY commander
+  const zhaoyun = makeHeroFixture('zhaoyun', 2); // non-heirloom for cheongju
+  const unassignedCalc = calculateHeroCoreAndDerived(zhaoyun, [], DEFAULT_BUILDINGS);
+
+  const cheongjuLv1: Record<string, SpecialRegimentState> = {
+    cheongju: { unlocked: true, level: 1, progress: 0, assignedHeroId: 'zhaoyun' },
+  };
+  const cheongjuLv5: Record<string, SpecialRegimentState> = {
+    cheongju: { unlocked: true, level: 5, progress: 0, assignedHeroId: 'zhaoyun' },
+  };
+  const cheongjuLv10: Record<string, SpecialRegimentState> = {
+    cheongju: { unlocked: true, level: 10, progress: 0, assignedHeroId: 'zhaoyun' },
+  };
+
+  const c1 = calculateHeroCoreAndDerived(zhaoyun, [], DEFAULT_BUILDINGS, { specialRegiments: cheongjuLv1 });
+  const c5 = calculateHeroCoreAndDerived(zhaoyun, [], DEFAULT_BUILDINGS, { specialRegiments: cheongjuLv5 });
+  const c10 = calculateHeroCoreAndDerived(zhaoyun, [], DEFAULT_BUILDINGS, { specialRegiments: cheongjuLv10 });
+
+  assert.ok(c1.derived.def > unassignedCalc.derived.def);
+  assert.ok(c1.derived.maxHp > unassignedCalc.derived.maxHp);
+  assert.ok(c5.derived.def > c1.derived.def);
+  assert.ok(c5.core.ldr > c1.core.ldr); // Lv.5 milestone +2 LDR
+  assert.ok(c10.derived.def > c5.derived.def);
+  assert.ok(c10.derived.maxHp > c5.derived.maxHp);
+});
+
+test('Special Regiment 1:1 uniqueness blocks double assignment and allows any hero to command 1 regiment', () => {
+  const initial = normalizeSpecialRegiments({
+    cheongju: { unlocked: true, level: 1, progress: 0 },
+    xiliang_cavalry: { unlocked: true, level: 1, progress: 0 },
+    hamjin: { unlocked: false, level: 1, progress: 0 },
+  });
+
+  // Any hero (even non-heirloom like zhaoyun) can be assigned to cheongju
+  const r1 = assignSpecialRegimentToHero({
+    specialRegiments: initial,
+    regimentId: 'cheongju',
+    heroId: 'zhaoyun',
+  });
+  assert.equal(r1.ok, true);
+  assert.equal(getHeroAssignedSpecialRegiment('zhaoyun', r1.nextSpecialRegiments)?.def.id, 'cheongju');
+  assert.equal(getHeroAssignedSpecialRegiment('zhaoyun', r1.nextSpecialRegiments)?.isHeirloom, false);
+
+  // Double assignment of zhaoyun to xiliang_cavalry must be rejected
+  const doubleAttempt = assignSpecialRegimentToHero({
+    specialRegiments: r1.nextSpecialRegiments,
+    regimentId: 'xiliang_cavalry',
+    heroId: 'zhaoyun',
+  });
+  assert.equal(doubleAttempt.ok, false);
+  assert.ok(doubleAttempt.reason?.includes('이중 적용 불가'));
+  assert.equal(doubleAttempt.nextSpecialRegiments.xiliang_cavalry.assignedHeroId, undefined);
+  assert.equal(doubleAttempt.nextSpecialRegiments.cheongju.assignedHeroId, 'zhaoyun');
+
+  // Assigning locked regiment must fail
+  const lockedAttempt = assignSpecialRegimentToHero({
+    specialRegiments: r1.nextSpecialRegiments,
+    regimentId: 'hamjin',
+    heroId: 'lubu',
+  });
+  assert.equal(lockedAttempt.ok, false);
+
+  // Corrupted duplicate assignments are deduplicated cleanly by normalizeSpecialRegiments
+  const deduped = normalizeSpecialRegiments({
+    cheongju: { unlocked: true, level: 3, progress: 0, assignedHeroId: 'caocao' },
+    xiliang_cavalry: { unlocked: true, level: 2, progress: 0, assignedHeroId: 'caocao' },
+  });
+  assert.equal(deduped.cheongju.assignedHeroId, 'caocao');
+  assert.equal(deduped.xiliang_cavalry.assignedHeroId, undefined);
+});
+
+test('Special Regiment heirloom mechanics impact movement, range, damage, pierce, aura, and coop', () => {
+  const tiles: TerrainType[][] = [
+    ['PLAIN', 'MOUNTAIN', 'PLAIN', 'PLAIN'],
+    ['PLAIN', 'FOREST', 'PLAIN', 'FORTRESS'],
+    ['PLAIN', 'PLAIN', 'PLAIN', 'PLAIN'],
+    ['PLAIN', 'PLAIN', 'PLAIN', 'PLAIN'],
+  ];
+
+  // 1. 백마의종 공손찬 전용 전승: 사거리 최소 2, 지형 이동 소모 1 고정
+  assert.equal(isSpecialRegimentHeirloomHero('baekma', 'gongsunzan'), true);
+  assert.equal(isSpecialRegimentHeirloomHero('baekma', 'zhaoyun'), false);
+  assert.equal(isSpecialRegimentHeirloomHero('baekma', 'caocao'), false);
+  const gongsunPlain = makeBattleUnitFixture('gongsunzan', 'CRANE', 'ALLY', 0, 0);
+  const gongsunBaekma: BattleUnit = {
+    ...gongsunPlain,
+    stats: { ...gongsunPlain.stats, moveRange: 2, attackRange: 1 },
+    specialRegimentId: 'baekma',
+    specialRegimentLevel: 1,
+    specialRegimentHeirloomActive: true,
+  };
+  assert.equal(getEffectiveAttackRange(gongsunBaekma, 'PLAIN'), 2);
+  assert.equal(getEffectiveAttackRange({ ...gongsunBaekma, baekmaTempRangeBonus: true }, 'PLAIN'), 3);
+  const baekmaReach = getReachableTiles({
+    unit: gongsunBaekma,
+    units: [gongsunBaekma],
+    tiles,
+    cols: 4,
+    rows: 4,
+  });
+  // With moveRange 2 and fixed terrain cost 1, (2,0) past MOUNTAIN(1,0) is reachable
+  assert.equal(baekmaReach.has('2,0'), true);
+
+  // 2. 무당비군 전승 (제갈량): 숲/산악 사거리 +1 & 피해 +25%
+  const zhugePlain = {
+    ...makeBattleUnitFixture('zhugeliang', 'CRANE', 'ALLY', 1, 1),
+    stats: { ...makeBattleUnitFixture('zhugeliang', 'CRANE', 'ALLY', 1, 1).stats, attackRange: 2 },
+    specialRegimentId: 'wudang_flying',
+    specialRegimentLevel: 1,
+    specialRegimentHeirloomActive: true,
+  };
+  const zhugeNormal = { ...zhugePlain, specialRegimentHeirloomActive: false };
+  assert.equal(getEffectiveAttackRange(zhugePlain, 'FOREST'), 3);
+  assert.equal(getEffectiveAttackRange(zhugeNormal, 'FOREST'), 2);
+
+  const targetDummy = makeBattleUnitFixture('caocao', 'SQUARE', 'ENEMY', 2, 1);
+  const wudangPrev = previewAttackDamage({
+    attacker: zhugePlain,
+    defender: targetDummy,
+    allUnits: [zhugePlain, targetDummy],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    attackerTerrain: 'FOREST',
+  });
+  const normalPrev = previewAttackDamage({
+    attacker: zhugeNormal,
+    defender: targetDummy,
+    allUnits: [zhugeNormal, targetDummy],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    attackerTerrain: 'FOREST',
+  });
+  assert.ok(wudangPrev.estimatedDamage > normalPrev.estimatedDamage * 1.18);
+
+  // 3. 선등사 & 함진영 & 해번군 damage boosts
+  const guanyinSeondeung: BattleUnit = {
+    ...makeBattleUnitFixture('guanyinping', 'CRANE', 'ALLY', 1, 1),
+    hp: 150, // 30% HP vs 100% enemy HP
+    troopClass: 'crossbowman',
+    specialRegimentId: 'seondeung',
+    specialRegimentLevel: 1,
+    specialRegimentHeirloomActive: true,
+  };
+  const cavEnemy: BattleUnit = {
+    ...makeBattleUnitFixture('lubu', 'ARROW', 'ENEMY', 2, 1),
+    troopClass: 'heavy_cavalry',
+  };
+  const seonPrev = previewAttackDamage({
+    attacker: guanyinSeondeung,
+    defender: cavEnemy,
+    allUnits: [guanyinSeondeung, cavEnemy],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+  });
+  const seonNormalPrev = previewAttackDamage({
+    attacker: { ...guanyinSeondeung, specialRegimentHeirloomActive: false },
+    defender: cavEnemy,
+    allUnits: [guanyinSeondeung, cavEnemy],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+  });
+  assert.ok(seonPrev.estimatedDamage > seonNormalPrev.estimatedDamage * 1.5);
+
+  // 4. 궁요희 친위대 (2발 지원 사격) & 백이병 (30% 인접 수호) in getBattleCoopForecast
+  const attackerAlly = makeBattleUnitFixture('liubei', 'CRANE', 'ALLY', 1, 2);
+  const archer1: BattleUnit = {
+    ...makeBattleUnitFixture('sunshangxiang', 'CRANE', 'ALLY', 0, 2),
+    troopClass: 'archer',
+    stats: { ...makeBattleUnitFixture('sunshangxiang', 'CRANE', 'ALLY', 0, 2).stats, attackRange: 3 },
+    specialRegimentId: 'gongyaoji_guard',
+    specialRegimentLevel: 1,
+    specialRegimentHeirloomActive: true,
+  };
+  const archer2: BattleUnit = {
+    ...makeBattleUnitFixture('gongsunzan', 'CRANE', 'ALLY', 0, 3),
+    troopClass: 'crossbowman',
+    stats: { ...makeBattleUnitFixture('gongsunzan', 'CRANE', 'ALLY', 0, 3).stats, attackRange: 3 },
+  };
+  const baegiGuard: BattleUnit = {
+    ...makeBattleUnitFixture('zhoutai', 'SQUARE', 'ALLY', 1, 1),
+    troopClass: 'shield_infantry',
+    specialRegimentId: 'baegibyeong',
+    specialRegimentLevel: 1,
+    specialRegimentHeirloomActive: true,
+  };
+  const enemyTarget = makeBattleUnitFixture('caocao', 'SQUARE', 'ENEMY', 2, 2);
+
+  const coop = getBattleCoopForecast({
+    unit: attackerAlly,
+    defender: enemyTarget,
+    allUnits: [attackerAlly, archer1, archer2, baegiGuard, enemyTarget],
+    tiles,
+    bonds: {},
+    weather: 'CLEAR',
+  });
+  assert.equal(coop.coveringSpearman?.name, '주태');
+  assert.equal(coop.coveringSpearman?.absorbPct, 30);
+  assert.equal(coop.supportingArchers.filter((a) => a.willFire).length, 2);
+
+  // 5. 병주랑기 전승 (여포): 고립 적 대상 +28% 피해
+  assert.equal(isSpecialRegimentHeirloomHero('bingzhou_wolf', 'lubu'), true);
+  assert.equal(isSpecialRegimentHeirloomHero('bingzhou_wolf', 'liubei'), false);
+  const lubuWolf: BattleUnit = {
+    ...makeBattleUnitFixture('lubu', 'ARROW', 'ALLY', 1, 2),
+    troopClass: 'heavy_cavalry',
+    specialRegimentId: 'bingzhou_wolf',
+    specialRegimentLevel: 1,
+    specialRegimentHeirloomActive: true,
+  };
+  const isolatedEnemy = makeBattleUnitFixture('caocao', 'SQUARE', 'ENEMY', 2, 2);
+  const adjacentEnemyAlly = makeBattleUnitFixture('xuhuang', 'SQUARE', 'ENEMY', 3, 2);
+  const isolatedPrev = previewAttackDamage({
+    attacker: lubuWolf,
+    defender: isolatedEnemy,
+    allUnits: [lubuWolf, isolatedEnemy],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+  });
+  const groupedPrev = previewAttackDamage({
+    attacker: lubuWolf,
+    defender: isolatedEnemy,
+    allUnits: [lubuWolf, isolatedEnemy, adjacentEnemyAlly],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+  });
+  assert.ok(isolatedPrev.estimatedDamage > groupedPrev.estimatedDamage * 1.15);
+});
+
+test('백마의종 Gongsun Zan rework: Lv.1 격침/난사/천착 grant, 100% crit 난사, STR arrow scaling, counter failure, and Lv.10 multipliers', () => {
+  const baekmaDef = SPECIAL_REGIMENTS.find((r) => r.id === 'baekma')!;
+  assert.ok(baekmaDef);
+  assert.deepEqual(baekmaDef.heirloomHeroIds, ['gongsunzan']);
+  assert.deepEqual(getHeroSpecialRegimentSkillIds('baekma'), ['reg_gyeokchim', 'reg_nansa', 'reg_cheonchak']);
+  assert.equal(baekmaDef.skillEffects?.length, 4);
+  assert.equal(baekmaDef.maxLevelTrainingEffects?.length, 4);
+
+  // STR scaling of 난사 arrow count
+  assert.equal(getNansaArrowCount(15), 4);
+  assert.equal(getNansaArrowCount(30), 5);
+  assert.equal(getNansaArrowCount(45), 6);
+  assert.equal(getNansaArrowCount(75), 8);
+  assert.equal(getNansaArrowCount(120), 8);
+
+  // Any Lv.1 wearer gains 격침, 난사, 천착 & 격침 forces 100% crit on 난사
+  const normalWearer: BattleUnit = {
+    ...makeBattleUnitFixture('caocao', 'CRANE', 'ALLY', 1, 1),
+    specialRegimentId: 'baekma',
+    specialRegimentLevel: 1,
+    specialRegimentHeirloomActive: false,
+  };
+  assert.equal(unitHasSkill(normalWearer, 'reg_gyeokchim'), true);
+  assert.equal(unitHasSkill(normalWearer, 'reg_nansa'), true);
+  assert.equal(unitHasSkill(normalWearer, 'reg_cheonchak'), true);
+  const nansaCrit = getUnitLiveCritProfile(normalWearer, 'CRANE', SKILLS.reg_nansa);
+  assert.equal(nansaCrit.critRate, 100);
+  assert.equal(nansaCrit.critCap, 100);
+
+  // Counter block chance scales from 30% at Lv.1 to 100% at Lv.10
+  assert.equal(getBaekmaCounterBlockChance(normalWearer), 0.3);
+  assert.equal(getBaekmaCounterBlockChance({ ...normalWearer, specialRegimentLevel: 10 }), 1.0);
+  assert.equal(getBaekmaReflectDmgReduction(normalWearer), 0);
+
+  // Gongsun Zan heirloom activates LDR reflect reduction & Lv.10 massive 난사 damage boost
+  const gongsunLv1: BattleUnit = {
+    ...makeBattleUnitFixture('gongsunzan', 'CRANE', 'ALLY', 1, 1),
+    ldr: 40,
+    specialRegimentId: 'baekma',
+    specialRegimentLevel: 1,
+    specialRegimentHeirloomActive: true,
+  };
+  const gongsunLv10: BattleUnit = {
+    ...gongsunLv1,
+    specialRegimentLevel: 10,
+    baekmaTempRangeBonus: true,
+  };
+  assert.ok(getBaekmaReflectDmgReduction(gongsunLv1) >= 0.59);
+  assert.equal(getBaekmaReflectDmgReduction({ ...gongsunLv1, ldr: 80 }), 0.7);
+
+  const enemy = makeBattleUnitFixture('lubu', 'SQUARE', 'ENEMY', 2, 1);
+  const pWearer = previewAttackDamage({
+    attacker: normalWearer,
+    defender: enemy,
+    allUnits: [normalWearer, enemy],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    skill: SKILLS.reg_nansa,
+  });
+  const pHeir1 = previewAttackDamage({
+    attacker: gongsunLv1,
+    defender: enemy,
+    allUnits: [gongsunLv1, enemy],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    skill: SKILLS.reg_nansa,
+  });
+  const pHeir10 = previewAttackDamage({
+    attacker: gongsunLv10,
+    defender: enemy,
+    allUnits: [gongsunLv10, enemy],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    skill: SKILLS.reg_nansa,
+  });
+  assert.equal(pWearer.estimatedCritRate, 100);
+  assert.equal(pHeir10.estimatedCritRate, 100);
+  assert.ok(pHeir10.estimatedDamage > pHeir1.estimatedDamage * 1.45);
+});
+
