@@ -11,6 +11,7 @@ import {
   Package,
   Shield,
   Sparkles,
+  Swords,
   Ticket,
   Trash2,
   Wine,
@@ -85,7 +86,7 @@ interface WarehouseViewProps {
   };
 }
 
-type WarehouseCategory = 'ALL' | 'SKILL_BOOKS' | 'TROOP' | 'BOOKS' | 'SUPPLIES';
+type WarehouseCategory = 'ALL' | 'SKILL_BOOKS' | 'WEAPON' | 'TROOP' | 'BOOKS' | 'SUPPLIES';
 type RarityFilter = 'ALL' | Rarity;
 
 const RARITY_ORDER: Record<Rarity, number> = {
@@ -215,12 +216,31 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
       });
   }, [inventory, rarityFilter]);
 
+  const sortedWeapons = useMemo(() => {
+    return [...inventory]
+      .filter((item) => {
+        const tpl = ITEM_TEMPLATES[item.templateId];
+        if (!tpl || tpl.slot !== 'WEAPON') return false;
+        if (rarityFilter !== 'ALL' && tpl.rarity !== rarityFilter) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        const ta = ITEM_TEMPLATES[a.templateId];
+        const tb = ITEM_TEMPLATES[b.templateId];
+        const ra = RARITY_ORDER[ta.rarity] ?? 9;
+        const rb = RARITY_ORDER[tb.rarity] ?? 9;
+        if (ra !== rb) return ra - rb;
+        return ta.name.localeCompare(tb.name);
+      });
+  }, [inventory, rarityFilter]);
+
   const totalBooks =
     (droppedMilitaryBooks.LOW ?? 0) +
     (droppedMilitaryBooks.MID ?? 0) +
     (droppedMilitaryBooks.HIGH ?? 0) +
     (droppedMilitaryBooks.LEGEND ?? 0);
 
+  const weaponCount = inventory.filter((i) => ITEM_TEMPLATES[i.templateId]?.slot === 'WEAPON').length;
   const flagCount = inventory.filter((i) => ITEM_TEMPLATES[i.templateId]?.slot === 'TROOP').length;
 
   const shardEntries = useMemo(
@@ -257,29 +277,34 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
           <span>
             {SKILL_FRAGMENT_NAME} <strong className="text-[#BA85E8]">{dismantledSkillFragments}개</strong>
           </span>
-          <span>·</span>
-          <span>
-            군기 깃발 <strong className="text-[#4F94D4]">{flagCount}</strong>
-          </span>
-          <span>·</span>
-          <span>
-            병서 <strong className="text-[#65D16E]">{totalBooks}권</strong>
-          </span>
-        </div>
-      </div>
+              <span>·</span>
+              <span>
+                명품 무기 <strong className="text-[#F5B041]">{weaponCount}</strong>
+              </span>
+              <span>·</span>
+              <span>
+                군기 깃발 <strong className="text-[#4F94D4]">{flagCount}</strong>
+              </span>
+              <span>·</span>
+              <span>
+                병서 <strong className="text-[#65D16E]">{totalBooks}권</strong>
+              </span>
+            </div>
+          </div>
 
-      <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-3.5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1 p-1 bg-[#14171C] rounded-lg">
-            {(
-              [
-                { id: 'ALL', label: `전체` },
-                { id: 'SKILL_BOOKS', label: `스킬 비서 (${totalSkillBooks})` },
-                { id: 'TROOP', label: `군기 깃발 (${flagCount})` },
-                { id: 'BOOKS', label: `병서 EXP (${totalBooks})` },
-                { id: 'SUPPLIES', label: '보급품 · 조각' },
-              ] as { id: WarehouseCategory; label: string }[]
-            ).map((t) => (
+          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1 p-1 bg-[#14171C] rounded-lg">
+                {(
+                  [
+                    { id: 'ALL', label: `전체` },
+                    { id: 'SKILL_BOOKS', label: `스킬 비서 (${totalSkillBooks})` },
+                    { id: 'WEAPON', label: `명품 무기 (${weaponCount})` },
+                    { id: 'TROOP', label: `군기 깃발 (${flagCount})` },
+                    { id: 'BOOKS', label: `병서 EXP (${totalBooks})` },
+                    { id: 'SUPPLIES', label: '보급품 · 조각' },
+                  ] as { id: WarehouseCategory; label: string }[]
+                ).map((t) => (
               <button
                 key={t.id}
                 type="button"
@@ -321,9 +346,9 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
           )}
         </div>
 
-        {(category === 'ALL' || category === 'TROOP') && (
+        {(category === 'ALL' || category === 'TROOP' || category === 'WEAPON') && (
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#262C37]">
-            <span className="text-xs font-semibold text-[#C6CBD4]">보유 군기 깃발 등급 필터</span>
+            <span className="text-xs font-semibold text-[#C6CBD4]">보유 장비(무기 · 군기) 등급 필터</span>
             <div className="flex flex-wrap items-center gap-1 p-1 bg-[#14171C] rounded-lg">
               {(['ALL', 'LEGENDARY', 'EPIC', 'RARE', 'COMMON'] as RarityFilter[]).map((rf) => (
                 <button
@@ -682,6 +707,118 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {(category === 'ALL' || category === 'WEAPON') && (
+        <div data-testid="warehouse-weapons" className="rounded-xl bg-[#1C2026] border border-[#4D3D2B] p-4 space-y-3">
+          <div className="flex items-center justify-between border-b border-[#262C37] pb-2.5">
+            <h2 className="text-sm font-bold text-[#F3EFE8] flex items-center gap-1.5">
+              <Swords className="w-4 h-4 text-[#F5B041]" />
+              보관 명품 무기 ({sortedWeapons.length}점)
+            </h2>
+            {activeHero && (
+              <span className="text-xs text-[#D4A853] font-semibold">
+                장착 대상: {HERO_TEMPLATES[activeHero.id].name}
+              </span>
+            )}
+          </div>
+
+          {sortedWeapons.length === 0 ? (
+            <div className="py-8 text-center text-xs text-[#8E96A4]">
+              보유 중인 무기가 없습니다. [상점 → 무기 상점]에서 명품 병기 6종을 구입할 수 있습니다.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 gap-3">
+              {sortedWeapons.map((item) => {
+                const tpl = ITEM_TEMPLATES[item.templateId];
+                if (!tpl) return null;
+                const stats = getItemStatsWithUpgrade(item.templateId);
+                const ownerId = ownerIdMap.get(item.instanceId);
+                const ownerName = ownerNameMap.get(item.instanceId);
+                const isEquippedByActive = activeHero && ownerId === activeHero.id;
+
+                return (
+                  <div
+                    key={item.instanceId}
+                    className={`p-3.5 rounded-lg border flex flex-col justify-between gap-3 ${
+                      isEquippedByActive
+                        ? 'bg-[#212732] border-[#F5B041]'
+                        : 'bg-[#16191E] border-[#282E39]'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <ItemArt
+                        src={tpl.imageUrl}
+                        slot="WEAPON"
+                        weaponType={tpl.weaponType}
+                        name={tpl.name}
+                        rarity={tpl.rarity}
+                        size="sm"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-bold truncate" style={{ color: RARITY_COLORS[tpl.rarity] }}>
+                            {tpl.name}
+                          </span>
+                          <span className="text-[11px] text-[#8E96A4] shrink-0">
+                            무기 · {RARITY_KO[tpl.rarity]}
+                          </span>
+                        </div>
+                        <div className="text-[11px] font-mono-num text-[#EAE6DF] mt-1 flex flex-wrap gap-2">
+                          {Object.entries(stats).map(([k, v]) => (
+                            <span key={k}>
+                              {k.toUpperCase()} +{v}
+                            </span>
+                          ))}
+                        </div>
+                        {tpl.weaponFeatureDesc && (
+                          <div className="text-[11px] text-[#F5C469] mt-1 leading-snug">{tpl.weaponFeatureDesc}</div>
+                        )}
+                        <p className="text-[11px] text-[#9EA4B0] mt-1 line-clamp-2">{tpl.description}</p>
+                        {ownerName && (
+                          <div className="text-[11px] text-[#D4A853] mt-1 font-medium">
+                            {isEquippedByActive
+                              ? `${HERO_TEMPLATES[activeHero.id].name} 장착 중`
+                              : `${ownerName} 착용 중`}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="pt-2.5 border-t border-[#262C36] flex items-center justify-between gap-2">
+                      {activeHero && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onEquipItem(
+                              activeHero.id,
+                              'WEAPON',
+                              isEquippedByActive ? undefined : item.instanceId
+                            )
+                          }
+                          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded text-xs font-semibold whitespace-nowrap ${
+                            isEquippedByActive
+                              ? 'bg-[#2E8B6E] text-white hover:bg-[#C93B3B] cursor-pointer'
+                              : 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
+                          }`}
+                        >
+                          {isEquippedByActive ? (
+                            <>
+                              <Check className="w-3.5 h-3.5" />
+                              장착 해제
+                            </>
+                          ) : (
+                            `${HERO_TEMPLATES[activeHero.id].name} 무기 장착`
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

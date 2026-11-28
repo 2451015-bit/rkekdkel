@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { ItemSlot, Rarity } from '../types/game';
+import { ItemSlot, Rarity, WeaponType } from '../types/game';
 
 interface ItemArtProps {
   src?: string;
   name: string;
   rarity?: Rarity;
   slot?: ItemSlot;
+  weaponType?: WeaponType;
   isFlag?: boolean;
   size?: 'xs' | 'sm' | 'md' | 'lg';
   className?: string;

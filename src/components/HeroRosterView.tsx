@@ -78,8 +78,10 @@ import {
   getHeroAssignedHorse,
   getHeroAssignedSpecialRegiment,
   getHeroBaseTrainedStats,
+  getHeroEquippedWeapon,
   getHeroHorseBonuses,
   getHeroSpecialRegimentSkillIds,
+  getHeroWeaponSkillIds,
   getHeroMasterFeatureCap,
   getHeroMasterFeatureTotals,
   getHeroMasterGrade,
@@ -356,10 +358,20 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
     [assignedSpecialReg?.def.id]
   );
 
+  const equippedWeaponTpl = useMemo(
+    () => getHeroEquippedWeapon(hero, inventory),
+    [hero, inventory]
+  );
+  const weaponSkillIds = useMemo(
+    () => getHeroWeaponSkillIds(equippedWeaponTpl?.id),
+    [equippedWeaponTpl?.id]
+  );
+
   const heroSkillIds = [
     tpl.signatureSkillId,
     ...(isZhaoyun && tpl.awakenedSkillId ? [tpl.awakenedSkillId] : []),
     ...regimentSkillIds,
+    ...weaponSkillIds,
     ...hero.learnedSkillIds,
   ].filter((id, idx, arr) => Boolean(SKILLS[id]) && arr.indexOf(id) === idx);
 
@@ -368,6 +380,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   const primaryRivalTpl = primaryRivalMeta ? HERO_TEMPLATES[primaryRivalMeta.rivalId] : undefined;
 
   const ownedTroopFlags = inventory.filter((i) => ITEM_TEMPLATES[i.templateId]?.slot === 'TROOP');
+  const ownedWeapons = inventory.filter((i) => ITEM_TEMPLATES[i.templateId]?.slot === 'WEAPON');
 
   const bottomTabs: { id: MainTab; label: string }[] = [
     { id: 'ABILITY', label: '능력' },
@@ -1489,7 +1502,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
               </div>
             )}
 
-            {/* TAB 2: 장비 (깃발 전용 장착 & 10대 정규 병종 편성) */}
+            {/* TAB 2: 장비 (깃발 · 무기 장착 & 10대 정규 병종 편성) */}
             {resolvedActiveTab === 'TREASURE' && (() => {
               const eqFlagInst = hero.equippedItems.TROOP
                 ? inventory.find((i) => i.instanceId === hero.equippedItems.TROOP)
@@ -1497,13 +1510,19 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
               const eqFlagTpl = eqFlagInst ? ITEM_TEMPLATES[eqFlagInst.templateId] : undefined;
               const eqFlagStats = eqFlagTpl ? getItemStatsWithUpgrade(eqFlagTpl.id) : null;
 
+              const eqWeaponInst = hero.equippedItems.WEAPON
+                ? inventory.find((i) => i.instanceId === hero.equippedItems.WEAPON)
+                : undefined;
+              const eqWeaponTpl = eqWeaponInst ? ITEM_TEMPLATES[eqWeaponInst.templateId] : undefined;
+              const eqWeaponStats = eqWeaponTpl ? getItemStatsWithUpgrade(eqWeaponTpl.id) : null;
+
               return (
                 <div className={`flex-1 min-h-0 flex flex-col ${compact ? 'gap-1.5' : 'gap-2'} overflow-hidden`}>
                   {/* Header with Troop Aptitude */}
                   <div className="px-2 py-1 bg-gradient-to-r from-[#453425] via-[#35281C] to-transparent border-b border-[#5C4532] flex flex-wrap items-center justify-between gap-1 shrink-0">
                     <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#E6CE9E]">
                       <Flag className="w-3.5 h-3.5 text-[#D4A853]" />
-                      <span>장비 · 병종 군기(깃발) 장착</span>
+                      <span>장비 · 병기 무기 &amp; 병종 군기 장착</span>
                     </div>
                     <div className="text-[10px] text-[#C5B49C] flex items-center gap-1.5 font-mono-num">
                       <span>적성:</span>
@@ -1578,6 +1597,135 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             </span>
                           </div>
                           <span className="text-[10px] text-[#8C7B65] shrink-0">아래에서 깃발 선택</span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Equipped Weapon Showcase + Owned Weapons */}
+                    <div
+                      data-testid="hero-weapon-equip-section"
+                      className="rounded-lg border border-[#7E613B] bg-[#1A130E] p-2.5 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2.5">
+                        {eqWeaponInst && eqWeaponTpl && eqWeaponStats ? (
+                          <>
+                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                              <ItemArt
+                                src={eqWeaponTpl.imageUrl}
+                                slot="WEAPON"
+                                weaponType={eqWeaponTpl.weaponType}
+                                name={eqWeaponTpl.name}
+                                rarity={eqWeaponTpl.rarity}
+                                size={compact ? 'xs' : 'sm'}
+                              />
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                <div className="flex items-center gap-1.5">
+                                  <span
+                                    className="text-xs font-bold truncate"
+                                    style={{ color: RARITY_COLORS[eqWeaponTpl.rarity] }}
+                                  >
+                                    {eqWeaponTpl.name}
+                                  </span>
+                                  <span className="text-[10px] text-[#F3CA67] font-semibold shrink-0">
+                                    · 장착 무기
+                                  </span>
+                                </div>
+                                <div className="text-[10px] font-mono-num text-[#DFD1BC] flex flex-wrap gap-1">
+                                  {Object.entries(eqWeaponStats).map(([k, v]) => (
+                                    <span key={k} className="px-1 py-0.5 rounded bg-black/35 border border-white/10">
+                                      {k.toUpperCase()}+{v}
+                                    </span>
+                                  ))}
+                                </div>
+                                {eqWeaponTpl.weaponFeatureDesc && (
+                                  <div className="text-[10px] text-[#F5C469] leading-snug">
+                                    {eqWeaponTpl.weaponFeatureDesc}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => onEquipItem(hero.id, 'WEAPON', undefined)}
+                              className="px-2.5 py-1 rounded border border-[#5C3A38] bg-[#291717] hover:bg-[#3B1E1E] text-[10.5px] font-semibold text-[#F0A095] cursor-pointer shrink-0"
+                            >
+                              해제
+                            </button>
+                          </>
+                        ) : (
+                          <div className="flex items-center justify-between gap-2 w-full">
+                            <div className="flex items-center gap-2 text-[11px] text-[#B7A68F]">
+                              <Swords className="w-4 h-4 text-[#D4A853] shrink-0" />
+                              <span>장착된 무기 없음 · 명품 병기 착용 시 능력치 &amp; 고유 효과 발동</span>
+                            </div>
+                            <span className="text-[10px] text-[#8C7B65] shrink-0">보유 {ownedWeapons.length}점</span>
+                          </div>
+                        )}
+                      </div>
+
+                      {ownedWeapons.length > 0 ? (
+                        <div className="grid grid-cols-1 @md:grid-cols-2 gap-1.5 pt-1.5 border-t border-[#3B2C1F]">
+                          {ownedWeapons.map((wItem) => {
+                            const wTpl = ITEM_TEMPLATES[wItem.templateId];
+                            if (!wTpl) return null;
+                            const ownerId = equippedOwnerMap.get(wItem.instanceId);
+                            const isEquippedHere = ownerId === hero.id;
+                            const ownerName = ownerId ? HERO_TEMPLATES[ownerId]?.name : null;
+                            const wStats = getItemStatsWithUpgrade(wTpl.id);
+
+                            return (
+                              <button
+                                key={wItem.instanceId}
+                                type="button"
+                                onClick={() =>
+                                  onEquipItem(
+                                    hero.id,
+                                    'WEAPON',
+                                    isEquippedHere ? undefined : wItem.instanceId
+                                  )
+                                }
+                                className={`flex items-center gap-2 p-1.5 rounded-md border text-left transition-all cursor-pointer ${
+                                  isEquippedHere
+                                    ? 'bg-[#362717] border-[#F2CE74] ring-1 ring-[#F2CE74]/40'
+                                    : 'bg-[#221912] border-[#4A3829] hover:border-[#D4A853]'
+                                }`}
+                              >
+                                <ItemArt
+                                  src={wTpl.imageUrl}
+                                  slot="WEAPON"
+                                  weaponType={wTpl.weaponType}
+                                  name={wTpl.name}
+                                  rarity={wTpl.rarity}
+                                  size="xs"
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span
+                                      className="text-[11px] font-bold truncate"
+                                      style={{ color: RARITY_COLORS[wTpl.rarity] }}
+                                    >
+                                      {wTpl.name}
+                                    </span>
+                                    <span className="text-[9.5px] font-semibold text-[#DFD1BC] shrink-0">
+                                      {isEquippedHere ? '해제' : ownerName ? `${ownerName} 착용` : '장착'}
+                                    </span>
+                                  </div>
+                                  <div className="text-[9.5px] text-[#F5C469] truncate">
+                                    {wTpl.weaponFeatureTitle ?? wTpl.specialEffect}
+                                  </div>
+                                  <div className="text-[9.5px] font-mono-num text-[#B7A68F] truncate">
+                                    {Object.entries(wStats)
+                                      .map(([k, v]) => `${k.toUpperCase()}+${v}`)
+                                      .join(' ')}
+                                  </div>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="text-[10.5px] text-[#8C7B65] pt-1 border-t border-[#3B2C1F]">
+                          보유 중인 무기가 없습니다. [상점 → 무기 상점]에서 명품 병기 6종을 구입해 장착하세요.
                         </div>
                       )}
                     </div>

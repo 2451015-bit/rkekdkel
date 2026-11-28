@@ -43,6 +43,7 @@ import {
   HorseItemType,
   HorseSkillDef,
   InventoryItem,
+  ItemTemplate,
   MasterFeatureDef,
   MilitaryBookGrade,
   MissionCategory,
@@ -2295,6 +2296,145 @@ export function getHeroSpecialRegimentSkillIds(regimentId?: string): string[] {
   return SPECIAL_REGIMENT_MAP[regimentId]?.grantedSkillIds ?? [];
 }
 
+export function getHeroWeaponSkillIds(weaponTemplateId?: string): string[] {
+  if (!weaponTemplateId) return [];
+  return ITEM_TEMPLATES[weaponTemplateId]?.grantedSkillIds ?? [];
+}
+
+export function getHeroEquippedWeapon(
+  hero: HeroInstance,
+  inventory: InventoryItem[]
+): ItemTemplate | undefined {
+  const wInstId = hero.equippedItems?.WEAPON;
+  if (!wInstId) return undefined;
+  const item = inventory.find((i) => i.instanceId === wInstId);
+  if (!item) return undefined;
+  const tpl = ITEM_TEMPLATES[item.templateId];
+  return tpl?.slot === 'WEAPON' ? tpl : undefined;
+}
+
+export function unitHasWeapon(
+  unit: Pick<BattleUnit, 'equippedWeaponTemplateId' | 'equippedTemplateIds'>,
+  templateId: string
+): boolean {
+  if (unit.equippedWeaponTemplateId === templateId) return true;
+  return Boolean(unit.equippedTemplateIds?.includes(templateId));
+}
+
+/**
+ * 연주원사궁 [연주] 화살 수: 무력 대비 3~6발 연속 사격
+ */
+export function getYeonjuArrowCount(str = 18): number {
+  const s = Math.max(0, Math.round(str));
+  let hits = 3;
+  if (s >= 25) hits += 1;
+  if (s >= 45) hits += 1;
+  if (s >= 70) hits += 1;
+  return Math.min(6, Math.max(3, hits));
+}
+
+/**
+ * 연주원사궁 [원사] 아군 총 턴당 최대 지원 사격 횟수: 무력 대비 1~3회 (아군 턴 총 최대 3회)
+ */
+export function getWonsaMaxAssistsPerTurn(str = 18): number {
+  const s = Math.max(0, Math.round(str));
+  if (s >= 65) return 3;
+  if (s >= 35) return 2;
+  return 1;
+}
+
+/**
+ * 여포 병주랑기 조건부 완전 각성 판정 (여포 전승 배속 + 2차 정예 병종 + 언월진)
+ */
+export function isLubuBingzhouFullConditionActive(
+  unit: Pick<BattleUnit, 'team' | 'heroId' | 'specialRegimentId' | 'troopClass' | 'formationId'>,
+  formationId?: FormationId
+): boolean {
+  if (unit.team !== 'ALLY') return false;
+  if (unit.heroId !== 'lubu') return false;
+  if (unit.specialRegimentId !== 'bingzhou_wolf') return false;
+  if (TROOP_CLASSES[unit.troopClass]?.tier !== 2) return false;
+  return (unit.formationId ?? formationId) === 'CRESCENT';
+}
+
+export function getBingzhouCritMultiplier(
+  unit: Pick<
+    BattleUnit,
+    | 'team'
+    | 'heroId'
+    | 'specialRegimentId'
+    | 'specialRegimentHeirloomActive'
+    | 'specialRegimentLevel'
+    | 'troopClass'
+    | 'formationId'
+    | 'equippedWeaponTemplateId'
+    | 'equippedTemplateIds'
+  >,
+  formationId?: FormationId
+): number {
+  let mult = 1.55;
+  if (unit.specialRegimentId === 'bingzhou_wolf') {
+    const lv = unit.specialRegimentLevel ?? 1;
+    if (isLubuBingzhouFullConditionActive(unit, formationId)) {
+      mult = lv >= MAX_REGIMENT_LEVEL ? 2.2 : 2.05;
+    } else if (unit.specialRegimentHeirloomActive) {
+      mult = 1.8;
+    } else {
+      mult = 1.65;
+    }
+  }
+  if (unitHasWeapon(unit, 'wpn_fangtian_halberd')) {
+    mult += 0.2;
+  }
+  return Number(mult.toFixed(2));
+}
+
+export function getBingzhouCritSplashProfile(
+  unit: Pick<
+    BattleUnit,
+    | 'team'
+    | 'heroId'
+    | 'specialRegimentId'
+    | 'specialRegimentLevel'
+    | 'troopClass'
+    | 'formationId'
+    | 'equippedSkillIds'
+    | 'signatureSkillId'
+    | 'awakenedSkillId'
+    | 'zhaoyunMasterGrade'
+    | 'legendAwakened'
+    | 'equippedTroopTemplateId'
+    | 'equippedTemplateIds'
+  >,
+  formationId?: FormationId
+): {
+  enabled: boolean;
+  radius: number;
+  ratio: number;
+  triggersExtraActionOnKill: boolean;
+} {
+  const hasPass =
+    unit.specialRegimentId === 'bingzhou_wolf' || unitHasSkill(unit, 'reg_pashwae_chi');
+  if (!hasPass) {
+    return { enabled: false, radius: 0, ratio: 0, triggersExtraActionOnKill: false };
+  }
+  const lv = unit.specialRegimentLevel ?? 1;
+  if (isLubuBingzhouFullConditionActive(unit, formationId)) {
+    return {
+      enabled: true,
+      radius: 2,
+      ratio: lv >= MAX_REGIMENT_LEVEL ? 0.75 : 0.55,
+      triggersExtraActionOnKill: true,
+    };
+  }
+  return {
+    enabled: true,
+    radius: 1,
+    ratio: lv >= MAX_REGIMENT_LEVEL ? 0.45 : 0.35,
+    triggersExtraActionOnKill: false,
+  };
+}
+
 /**
  * 난사 화살 발사 횟수: 기본 3발 + 무력 15당 +1발 (최대 8발)
  */
@@ -3064,23 +3204,23 @@ export function calculateHeroCoreAndDerived(
     core.ldr += 2;
   }
 
-  // 장착한 깃발(TROOP) 능력치 반영
-  const troopInstId = hero.equippedItems?.TROOP;
-  if (troopInstId) {
-    const item = inventory.find((i) => i.instanceId === troopInstId);
-    if (item) {
-      const st = getItemStatsWithUpgrade(item.templateId, 0);
-      core.str += st.str ?? 0;
-      core.int += st.int ?? 0;
-      core.ldr += st.ldr ?? 0;
-      core.agi += st.agi ?? 0;
-      bonusAtk += st.atk ?? 0;
-      bonusMag += st.mag ?? 0;
-      bonusDef += st.def ?? 0;
-      bonusHp += st.hp ?? 0;
-      bonusCrit += st.crit ?? 0;
-      bonusMove += st.move ?? 0;
-    }
+  // 장착한 깃발(TROOP) 및 무기(WEAPON) 능력치 반영
+  for (const eqSlot of ['TROOP', 'WEAPON'] as const) {
+    const eqInstId = hero.equippedItems?.[eqSlot];
+    if (!eqInstId) continue;
+    const item = inventory.find((i) => i.instanceId === eqInstId);
+    if (!item) continue;
+    const st = getItemStatsWithUpgrade(item.templateId, 0);
+    core.str += st.str ?? 0;
+    core.int += st.int ?? 0;
+    core.ldr += st.ldr ?? 0;
+    core.agi += st.agi ?? 0;
+    bonusAtk += st.atk ?? 0;
+    bonusMag += st.mag ?? 0;
+    bonusDef += st.def ?? 0;
+    bonusHp += st.hp ?? 0;
+    bonusCrit += st.crit ?? 0;
+    bonusMove += st.move ?? 0;
   }
 
   const colBonuses = options?.collectionBonuses;
@@ -3568,6 +3708,18 @@ export function getUnitLiveCritProfile(unit: BattleUnit, formationId?: Formation
     };
   }
 
+  const isLubuBingzhouAwakened = isLubuBingzhouFullConditionActive(unit, formationId);
+  if (
+    isLubuBingzhouAwakened &&
+    (skill?.id === 'reg_hwageuk_hoengso' || skill?.id === 'reg_musang_pokryeol')
+  ) {
+    return {
+      critRate: 100,
+      critCap: 100,
+      critRuleName: '여포 병주각성 · 무쌍 100% 확정 치명타',
+    };
+  }
+
   const isLubuFixed =
     unit.team === 'ALLY' &&
     unit.heroId === 'lubu' &&
@@ -3578,13 +3730,19 @@ export function getUnitLiveCritProfile(unit: BattleUnit, formationId?: Formation
     return {
       critRate: 80,
       critCap: 80,
-      critRuleName: '천하무쌍 · 월아천충 (80% 고정)',
+      critRuleName: isLubuBingzhouAwakened
+        ? '여포 병주각성 · 월아천충 (80% 고정 · 2칸 파열)'
+        : '천하무쌍 · 월아천충 (80% 고정)',
     };
   }
 
   let raw = unit.stats.rawCritRate;
   if (skill?.id === 'tac_crit_focus') {
     raw += 15;
+  } else if (skill?.id === 'reg_hwageuk_hoengso') {
+    raw += 25;
+  } else if (skill?.id === 'reg_musang_pokryeol') {
+    raw += 35;
   }
 
   const featureTotals = unit.team === 'ALLY' ? getHeroMasterFeatureTotals(unit.unlockedMasterFeatureIds ?? []) : null;
@@ -3870,6 +4028,18 @@ export function previewAttackDamage(params: {
     atkBonusMult += atkHorseBonuses.plainAtkPct / 100;
   }
 
+  // 무기 고유 전투 보너스 (용담은창 돌격·대기병 +15%, 백우선 책략 +12%)
+  if (
+    unitHasWeapon(attacker, 'wpn_dragon_spear') &&
+    !skill &&
+    (momentumPct > 0 || defCls.family === 'CAVALRY')
+  ) {
+    atkBonusMult += 0.15;
+  }
+  if (unitHasWeapon(attacker, 'wpn_feather_fan') && isMagic) {
+    atkBonusMult += 0.12;
+  }
+
   // Trait effects
   const nearbyEnemies = allUnits.filter(
     (u) => u.team !== attacker.team && u.hp > 0 && manhattanDist(u.x, u.y, attacker.x, attacker.y) <= 1
@@ -3947,6 +4117,11 @@ export function previewAttackDamage(params: {
         (fTotals?.defPiercePct ?? 0) +
         (atkRegTotals?.defPiercePct ?? 0) +
         (atkHorseBonuses?.defPiercePct ?? 0) +
+        (unitHasWeapon(attacker, 'wpn_qinglong_guandao') ? 12 : 0) +
+        (skill?.id === 'reg_hwageuk_hoengso' &&
+        isLubuBingzhouFullConditionActive(attacker, resolvedAtkForm ?? formationId)
+          ? 35
+          : 0) +
         hopyogiHeirloomBonus
     );
     if (totalPierce > 0) {
@@ -3992,6 +4167,11 @@ export function previewAttackDamage(params: {
     raw *= 0.82;
   }
 
+  // 자웅일대검(wpn_twin_swords) 방어 보정: 피격 피해 -8% 경감
+  if (unitHasWeapon(defender, 'wpn_twin_swords')) {
+    raw *= 0.92;
+  }
+
   // 특수 병종 피격 감소 및 등갑군 전승 물리 반탄(-25%, 만렙 -32%) 및 명마 피해 감소
   if ((defRegTotals?.dmgTakenReductionPct ?? 0) > 0) {
     raw *= Math.max(0.45, 1 - (defRegTotals?.dmgTakenReductionPct ?? 0) / 100);
@@ -4006,17 +4186,30 @@ export function previewAttackDamage(params: {
   const assistNames: string[] = [];
 
   const liveCrit = getUnitLiveCritProfile(attacker, resolvedAtkForm ?? formationId, skill);
+  const defenderIsIsolated = !allUnits.some(
+    (u) =>
+      u.team === defender.team &&
+      u.uid !== defender.uid &&
+      u.hp > 0 &&
+      manhattanDist(u.x, u.y, defender.x, defender.y) <= 1
+  );
+  const musangIsolatedGuaranteed = skill?.id === 'reg_musang_pokryeol' && defenderIsIsolated;
   const hopyogiCritMod = hopyogiHeirloomBonus;
-  const adjustedCritRate =
-    liveCrit.critRate === 100 || liveCrit.critRate === 80 || liveCrit.critRate === 0
-      ? liveCrit.critRate
-      : Math.max(0, Math.min(liveCrit.critCap, liveCrit.critRate + formMatchup.critMod + hopyogiCritMod));
+  const regSkillCapBoost =
+    skill?.id === 'reg_hwageuk_hoengso' || skill?.id === 'reg_musang_pokryeol'
+      ? Math.max(liveCrit.critCap, 75)
+      : liveCrit.critCap;
+  const adjustedCritRate = musangIsolatedGuaranteed
+    ? 100
+    : liveCrit.critRate === 100 || liveCrit.critRate === 80 || liveCrit.critRate === 0
+    ? liveCrit.critRate
+    : Math.max(0, Math.min(regSkillCapBoost, liveCrit.critRate + formMatchup.critMod + hopyogiCritMod));
 
   return {
     estimatedDamage: Math.max(10, Math.round(raw)),
     estimatedCritRate: adjustedCritRate,
-    critCap: liveCrit.critCap,
-    critRuleName: liveCrit.critRuleName,
+    critCap: musangIsolatedGuaranteed ? 100 : regSkillCapBoost,
+    critRuleName: musangIsolatedGuaranteed ? '패왕 무쌍참 · 고립 적 100% 치명타' : liveCrit.critRuleName,
     troopRelation: troopCheck.relation,
     elementRelation: elemCheck.relation,
     formationRelation: formMatchup.relation,
@@ -4150,6 +4343,7 @@ export function unitHasSkill(
     | 'zhaoyunMasterGrade'
     | 'legendAwakened'
     | 'equippedTroopTemplateId'
+    | 'equippedWeaponTemplateId'
     | 'equippedTemplateIds'
     | 'specialRegimentId'
   >,
@@ -4159,7 +4353,8 @@ export function unitHasSkill(
     unit.signatureSkillId === skillId ||
     unit.equippedSkillIds.includes(skillId) ||
     (isZhaoyunAwakened(unit) && unit.awakenedSkillId === skillId) ||
-    getHeroSpecialRegimentSkillIds(unit.specialRegimentId).includes(skillId)
+    getHeroSpecialRegimentSkillIds(unit.specialRegimentId).includes(skillId) ||
+    getHeroWeaponSkillIds(unit.equippedWeaponTemplateId).includes(skillId)
   ) {
     return true;
   }
@@ -4183,7 +4378,8 @@ export function isRangedIncomingAttack(
       skill.id === 'awk_crimson_bowstorm' ||
       skill.id === 'sig_white_horse_raid' ||
       skill.id === 'awk_white_horse_storm' ||
-      skill.id === 'sig_jiangdong_phoenix_bow'
+      skill.id === 'sig_jiangdong_phoenix_bow' ||
+      skill.id === 'wpn_yeonju'
     ) {
       return true;
     }
@@ -4235,6 +4431,7 @@ export function getUnitThreatEnvelope(params: {
     unit.signatureSkillId,
     ...unit.equippedSkillIds,
     ...getHeroSpecialRegimentSkillIds(unit.specialRegimentId),
+    ...getHeroWeaponSkillIds(unit.equippedWeaponTemplateId),
   ];
   const readyOffensiveSkills = [...new Set(skillIds)]
     .map((id) => SKILLS[id])
@@ -4514,6 +4711,7 @@ export function getBattleCoopForecast(params: {
   formationLevel?: number;
   formationLevels?: Record<FormationId, number>;
   usedAssistUids?: Set<string> | string[];
+  wonsaUsedThisTurn?: number;
   primaryEstimatedDamage?: number;
 }): BattleCoopForecast {
   const {
@@ -4527,6 +4725,7 @@ export function getBattleCoopForecast(params: {
     enemyFormationId,
     formationLevel,
     formationLevels,
+    wonsaUsedThisTurn = 0,
     primaryEstimatedDamage,
   } = params;
 
@@ -4685,6 +4884,27 @@ export function getBattleCoopForecast(params: {
   }
 
   const assistAllies: AssistAllyPreview[] = [];
+  for (const ally of allUnits) {
+    if (ally.team !== unit.team || ally.uid === unit.uid || ally.hp <= 0) continue;
+    if (ally.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) continue;
+    if (!unitHasWeapon(ally, 'wpn_yeonju_wonsa_bow')) continue;
+    const maxWonsa = getWonsaMaxAssistsPerTurn(ally.str ?? 18);
+    const remainingUses = Math.max(0, maxWonsa - wonsaUsedThisTurn);
+    const effRange = Math.max(3, getEffectiveAttackRange(ally, tiles[ally.y]?.[ally.x] ?? 'PLAIN'));
+    const inRangeOfTarget = defender
+      ? manhattanDist(ally.x, ally.y, defender.x, defender.y) <= effRange
+      : true;
+    assistAllies.push({
+      uid: ally.uid,
+      name: ally.name,
+      kind: 'ASSIST',
+      label: `원사 (${remainingUses}/${maxWonsa}회)`,
+      remainingUses,
+      inRangeOfTarget,
+      estDmg: Math.max(12, Math.round(ally.stats.atk * 0.48)),
+      guaranteedCrit: false,
+    });
+  }
 
   // 6. Available Combo Skills
   const availableCombos: AvailableComboPreview[] = [];
@@ -4719,7 +4939,7 @@ export function getBattleCoopForecast(params: {
     if (a.willFire) estimatedCoopBonusDmg += a.estDmg;
   }
   for (const a of assistAllies) {
-    if (a.inRangeOfTarget) estimatedCoopBonusDmg += a.estDmg;
+    if (a.inRangeOfTarget && (a.remainingUses ?? 0) > 0) estimatedCoopBonusDmg += a.estDmg;
   }
 
   let enemyCounter: BattleCoopForecast['enemyCounter'] = null;

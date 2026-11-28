@@ -71,6 +71,7 @@ import {
 } from '../types/game';
 import {
   BattleCoopForecast,
+  MAX_REGIMENT_LEVEL,
   MILITARY_BOOK_GRADE_BY_DIFFICULTY,
   NEGATIVE_STATUS_TYPES,
   UnitTerrainModifiers,
@@ -83,6 +84,8 @@ import {
   getBaekmaCounterBlockChance,
   getBaekmaReflectDmgReduction,
   getBattleCoopForecast,
+  getBingzhouCritMultiplier,
+  getBingzhouCritSplashProfile,
   getCastleGlobalBuffs,
   getCoveringSpearman,
   getEffectiveAttackRange,
@@ -99,6 +102,7 @@ import {
   getHeroMasterGrade,
   getHeroMasterTierDef,
   getHeroSpecialRegimentSkillIds,
+  getHeroWeaponSkillIds,
   getMilitaryBookDropCount,
   getNansaArrowCount,
   getPromotionLabel,
@@ -117,10 +121,14 @@ import {
   getUnitLiveCritProfile,
   getUnitTerrainModifiers,
   getUnitThreatEnvelope,
+  getWonsaMaxAssistsPerTurn,
+  getYeonjuArrowCount,
+  isLubuBingzhouFullConditionActive,
   isZhaoyunAwakened,
   manhattanDist,
   previewAttackDamage,
   unitHasSkill,
+  unitHasWeapon,
 } from '../utils/combatMath';
 import { playSfx } from '../utils/sound';
 import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
@@ -512,18 +520,25 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const troopInv = troopInstId ? inventory.find((i) => i.instanceId === troopInstId) : undefined;
         const equippedTroopTemplateId = troopInv?.templateId;
 
+        const weaponInstId = hero.equippedItems?.WEAPON;
+        const weaponInv = weaponInstId ? inventory.find((i) => i.instanceId === weaponInstId) : undefined;
+        const equippedWeaponTemplateId = weaponInv?.templateId;
+
         const isZhaoyun = slot.heroId === 'zhaoyun';
         const masterGrade = masterEligible ? getHeroMasterGrade(hero) : 0;
         const zhaoyunGrade = isZhaoyun ? masterGrade : undefined;
         const isZyAwakened = isZhaoyunAwakened(hero);
         const awakenedSkillId = isZyAwakened ? tpl.awakenedSkillId : undefined;
         const regGrantedSkills = getHeroSpecialRegimentSkillIds(assignedReg?.def.id);
-        const mergedEquippedSkills = [...new Set([...hero.equippedSkillIds, ...regGrantedSkills])];
+        const weaponGrantedSkills = getHeroWeaponSkillIds(equippedWeaponTemplateId);
+        const mergedEquippedSkills = [
+          ...new Set([...hero.equippedSkillIds, ...regGrantedSkills, ...weaponGrantedSkills]),
+        ];
         const heroSkillLevels = { ...hero.skillLevels };
         if (isZyAwakened && awakenedSkillId) {
           heroSkillLevels[awakenedSkillId] = 5;
         }
-        for (const rsid of regGrantedSkills) {
+        for (const rsid of [...regGrantedSkills, ...weaponGrantedSkills]) {
           if (!heroSkillLevels[rsid]) heroSkillLevels[rsid] = 1;
         }
 
@@ -545,6 +560,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           hasLubuCollectionAoe: slot.heroId === 'lubu' && colEval.hasLubuMasterAoe,
           equippedItemNames,
           equippedTroopTemplateId,
+          equippedWeaponTemplateId,
           equippedTemplateIds,
           affection: hero.affection ?? 0,
           str: core.str,
@@ -571,6 +587,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           specialRegimentLevel: assignedReg?.bonuses.level,
           specialRegimentHeirloomActive: assignedReg?.isHeirloom,
           specialRegimentExtraActionUsed: false,
+          lubuBingzhouExtraActionUsed: false,
           baekmaTempRangeBonus: false,
           horseId: assignedHorse?.id,
           horseName: assignedHorse?.name,
@@ -695,6 +712,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
   battleSpeedRef.current = battleSpeed;
   const enragedBossUidsRef = useRef<Set<string>>(new Set());
   const latestAutoTurnRef = useRef<() => void>(() => {});
+  const wonsaTurnUsesRef = useRef<number>(0);
+  const [wonsaTurnUses, setWonsaTurnUses] = useState<number>(0);
   const [failedInfoSrc, setFailedInfoSrc] = useState<string | null>(null);
   const [failedCutInSrc, setFailedCutInSrc] = useState<string | null>(null);
   const [failedGridPortraits, setFailedGridPortraits] = useState<Record<string, boolean>>({});
@@ -1461,6 +1480,99 @@ export const BattleView: React.FC<BattleViewProps> = ({
     return true;
   };
 
+  const getEffectiveSkillAoeRadius = (
+    unit: BattleUnit,
+    sk: SkillDef,
+    unitFormationId?: FormationId
+  ): number => {
+    if (
+      sk.id === 'reg_musang_pokryeol' &&
+      isLubuBingzhouFullConditionActive(unit, unitFormationId ?? unit.formationId ?? formationId)
+    ) {
+      return 1;
+    }
+    return sk.aoeRadius;
+  };
+
+  // Helper: Trigger 원사 (연주원사궁) reaction arrow assist when an ally attacks an enemy
+  const triggerWonsaAssist = (
+    actingUnit: BattleUnit,
+    targetEnemy: BattleUnit,
+    allUnits: BattleUnit[],
+    nextKills: Record<string, number>,
+    tileMap: TerrainType[][]
+  ) => {
+    if (actingUnit.team !== 'ALLY' || targetEnemy.team !== 'ENEMY' || targetEnemy.hp <= 0) {
+      return;
+    }
+    const bowHelpers = allUnits.filter((u) => {
+      if (u.team !== 'ALLY' || u.uid === actingUnit.uid || u.hp <= 0) return false;
+      if (u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) return false;
+      if (!unitHasWeapon(u, 'wpn_yeonju_wonsa_bow')) return false;
+      const effRange = Math.max(3, getEffectiveAttackRange(u, tileMap[u.y]?.[u.x] ?? 'PLAIN'));
+      if (manhattanDist(u.x, u.y, targetEnemy.x, targetEnemy.y) > effRange) return false;
+      const maxUses = getWonsaMaxAssistsPerTurn(u.str ?? 18);
+      return wonsaTurnUsesRef.current < maxUses;
+    });
+    if (bowHelpers.length === 0) return;
+
+    const bowHelper = bowHelpers[0];
+    const maxUses = getWonsaMaxAssistsPerTurn(bowHelper.str ?? 18);
+    if (wonsaTurnUsesRef.current >= maxUses) return;
+
+    wonsaTurnUsesRef.current += 1;
+    setWonsaTurnUses(wonsaTurnUsesRef.current);
+
+    let assistDmg = Math.max(12, Math.round(bowHelper.stats.atk * 0.48));
+    const critChance = getUnitLiveCritProfile(bowHelper, bowHelper.formationId ?? formationId).critRate;
+    const assistCrit = Math.random() * 100 < critChance;
+    if (assistCrit) {
+      const critMult = getBingzhouCritMultiplier(bowHelper, bowHelper.formationId ?? formationId);
+      assistDmg = Math.round(assistDmg * critMult);
+      playSfx('crit');
+    } else {
+      playSfx('hit');
+    }
+
+    targetEnemy.hp = Math.max(0, targetEnemy.hp - assistDmg);
+    triggerActingAnim(bowHelper.uid, getDirectionalLunge(bowHelper.x, bowHelper.y, targetEnemy.x, targetEnemy.y));
+    triggerBoardTrajectory(
+      bowHelper.x,
+      bowHelper.y,
+      targetEnemy.x,
+      targetEnemy.y,
+      'ARROW_VOLLEY',
+      '#34D399',
+      assistCrit
+    );
+    triggerCellVfx(
+      targetEnemy.x,
+      targetEnemy.y,
+      assistCrit ? 'GOLDEN_CROSS_SLASH' : 'ARROW_RAIN',
+      '#34D399'
+    );
+    triggerHitFlash(targetEnemy.uid, assistCrit);
+    spawnPopup(
+      targetEnemy.x,
+      targetEnemy.y,
+      assistCrit ? `원사 치명 ↓${assistDmg}` : `원사 지원 ↓${assistDmg}`,
+      assistCrit ? 'CRIT' : 'INFO'
+    );
+    addLog(
+      `[원사 반응 사격 (${wonsaTurnUsesRef.current}/${maxUses})] ${bowHelper.name} → ${targetEnemy.name} ${
+        assistCrit ? '치명타 ' : ''
+      }${assistDmg} 추가 피해!`,
+      assistCrit ? 'CRIT' : 'SYNERGY'
+    );
+
+    if (targetEnemy.hp === 0) {
+      nextKills[bowHelper.heroId] = (nextKills[bowHelper.heroId] ?? 0) + 1;
+      triggerKillExplosion(targetEnemy.x, targetEnemy.y, targetEnemy.name, 'ALLY', Boolean(targetEnemy.isBoss));
+      spawnPopup(targetEnemy.x, targetEnemy.y, '격파!', 'CRIT');
+      addLog(`[원사] ${bowHelper.name}이(가) ${targetEnemy.name} 격파!`, 'VICTORY');
+    }
+  };
+
   // Handle Ally Basic Attack
   const executeBasicAttack = (
     attacker: BattleUnit,
@@ -1510,10 +1622,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
       const critRoll = Math.random() * 100;
       if (critRoll < preview.estimatedCritRate) {
         isCrit = true;
-        const critMult =
-          attacker.specialRegimentId === 'bingzhou_wolf' && attacker.specialRegimentHeirloomActive
-            ? 1.8
-            : 1.55;
+        const critMult = getBingzhouCritMultiplier(
+          attacker,
+          attacker.team === 'ALLY' ? attFormation : undefined
+        );
         dmg = Math.round(dmg * critMult);
       }
     }
@@ -1644,7 +1756,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           }
         }
       }
-      if (attRef.specialRegimentId === 'bingzhou_wolf') {
+      if (!isCrit && attRef.specialRegimentId === 'bingzhou_wolf') {
         attRef.sp = Math.min(attRef.stats.maxSp, attRef.sp + 10);
         const wolfNearby = nextUnits.filter(
           (u) =>
@@ -1752,6 +1864,64 @@ export const BattleView: React.FC<BattleViewProps> = ({
       });
     }
 
+    // 1-C. 낭기 파쇄치 (병주랑기 Lv.1+ 기본 치명타 광역 파열 + 여포 완전 각성 시 2칸 확장 & 치명 격파 재행동)
+    let lubuBingzhouExtraTriggered = false;
+    let critSplashKills = 0;
+    if (isCrit && attRef.team === 'ALLY') {
+      const bzSplash = getBingzhouCritSplashProfile(attRef, attFormation);
+      if (bzSplash.enabled) {
+        attRef.sp = Math.min(attRef.stats.maxSp, attRef.sp + 10);
+        const isLubuAwk = isLubuBingzhouFullConditionActive(attRef, attFormation);
+        const splashTargets = nextUnits.filter(
+          (u) =>
+            u.team === 'ENEMY' &&
+            u.uid !== defRef.uid &&
+            u.hp > 0 &&
+            manhattanDist(u.x, u.y, defRef.x, defRef.y) <= bzSplash.radius
+        );
+        splashTargets.forEach((adjEnemy) => {
+          const splashDmg = Math.max(14, Math.round(dmg * bzSplash.ratio));
+          adjEnemy.hp = Math.max(0, adjEnemy.hp - splashDmg);
+          triggerBoardTrajectory(defRef.x, defRef.y, adjEnemy.x, adjEnemy.y, 'BLADE_WAVE', '#EF4444', true);
+          triggerCellVfx(adjEnemy.x, adjEnemy.y, 'HALBERD_CLEAVE', '#F97316');
+          triggerCellVfx(adjEnemy.x, adjEnemy.y, 'SPARK_SHATTER', '#FDE047');
+          triggerHitFlash(adjEnemy.uid, true);
+          spawnPopup(
+            adjEnemy.x,
+            adjEnemy.y,
+            isLubuAwk ? `패왕 파쇄 ↓${splashDmg}` : `파쇄치 ↓${splashDmg}`,
+            'CRIT'
+          );
+          addLog(
+            `[${isLubuAwk ? '여포 병주랑기 · 패왕 파쇄치' : '낭기 파쇄치'}] ${adjEnemy.name}에게 ${splashDmg} 광역 파열 피해!`,
+            'CRIT'
+          );
+          if (adjEnemy.hp === 0) {
+            critSplashKills += 1;
+            nextKills[attRef.heroId] = (nextKills[attRef.heroId] ?? 0) + 1;
+            triggerKillExplosion(adjEnemy.x, adjEnemy.y, adjEnemy.name, 'ALLY', Boolean(adjEnemy.isBoss));
+            addLog(`${adjEnemy.name} 격파!`, 'VICTORY');
+          }
+        });
+        if (
+          bzSplash.triggersExtraActionOnKill &&
+          !attRef.lubuBingzhouExtraActionUsed &&
+          attRef.hp > 0 &&
+          (defRef.hp === 0 || critSplashKills > 0)
+        ) {
+          attRef.lubuBingzhouExtraActionUsed = true;
+          attRef.hasActed = false;
+          attRef.hasMoved = false;
+          lubuBingzhouExtraTriggered = true;
+          spawnPopup(attRef.x, attRef.y, '패왕 재행동!', 'CRIT');
+          addLog(
+            `[여포 · 병주랑기 각성] 치명타 격파로 ${attRef.name}이(가) 즉시 재이동·재행동 기회를 획득했습니다!`,
+            'SYNERGY'
+          );
+        }
+      }
+    }
+
     // Check primary kill by attacker BEFORE ally crossfires/assists
     let killedPrimaryByAttacker = false;
     let hopyogiExtraActionTriggered = false;
@@ -1818,7 +1988,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       }
     }
 
-    // 2. Archer Support Crossfire (strictly ARCHER class passive, up to 2 shots when 궁요희 친위대 heirloom active)
+    // 2. Archer Support Crossfire & 연주원사궁 [원사] Assist Reaction
     if (defRef.hp > 0) {
       const archers = getSupportingArchers(attRef, defRef, nextUnits, tiles);
       const hasGongyaojiSupport = nextUnits.some(
@@ -1859,6 +2029,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
           spawnPopup(defRef.x, defRef.y, '격파!', 'CRIT');
           addLog(`[궁병 지원 사격] ${archer.name}이(가) ${defRef.name} 격파!`, 'VICTORY');
         }
+      }
+      if (defRef.hp > 0) {
+        triggerWonsaAssist(attRef, defRef, nextUnits, nextKills, tiles);
       }
     }
 
@@ -1920,8 +2093,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
     }
 
     // 5. Cavalry Hit & Run (Canto) Mechanic
+    const anyExtraActionTriggered = hopyogiExtraActionTriggered || lubuBingzhouExtraTriggered;
     const canCanto =
-      !hopyogiExtraActionTriggered &&
+      !anyExtraActionTriggered &&
       attRef.hp > 0 &&
       atkFamily === 'CAVALRY' &&
       (killedPrimaryByAttacker || attRef.troopClass === 'heavy_cavalry');
@@ -1931,7 +2105,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     setActionMode({ kind: 'MOVE_OR_ATTACK' });
 
     const ended = endedRef.current || checkBattleEnd(nextUnits, nextKills, turn);
-    if (!ended && hopyogiExtraActionTriggered) {
+    if (!ended && anyExtraActionTriggered) {
       setCantoUnitUid(null);
       setSelectedUid(attRef.uid);
     } else if (!ended && canCanto && !autoRunning && !continuousAutoRef.current) {
@@ -2024,8 +2198,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
       ELEMENT_INFO[skill.element].color
     );
 
+    const effectiveSkillAoe = getEffectiveSkillAoeRadius(casterRef, skill);
     const affected = nextUnits.filter(
-      (u) => u.hp > 0 && manhattanDist(u.x, u.y, tx, ty) <= skill.aoeRadius
+      (u) => u.hp > 0 && manhattanDist(u.x, u.y, tx, ty) <= effectiveSkillAoe
     );
 
     if (skill.type === 'HEAL') {
@@ -2312,6 +2487,99 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const multiCount = 2 + Math.floor(Math.random() * 2);
         fireNansaBarrage(false, 0.55, '만렙 연쇄사격', true, multiCount);
       }
+    } else if (skill.id === 'wpn_yeonju') {
+      const targetEnemy =
+        enemies.find((e) => e.x === tx && e.y === ty) ??
+        enemies[0] ??
+        nextUnits.find(
+          (u) => u.team !== casterRef.team && u.hp > 0 && manhattanDist(u.x, u.y, tx, ty) <= 1
+        );
+      if (targetEnemy) {
+        hitUids.add(targetEnemy.uid);
+        const arrowCount = getYeonjuArrowCount(casterRef.str ?? 18);
+        const targetTerrain = nextTiles[targetEnemy.y][targetEnemy.x];
+        const defFormation: FormationId =
+          targetEnemy.team === 'ALLY' ? (targetEnemy.formationId ?? formationId) : enemyFormationId;
+        let volleyTotal = 0;
+        let volleyCrits = 0;
+        let arrowsFired = 0;
+        for (let shot = 0; shot < arrowCount; shot++) {
+          if (targetEnemy.hp <= 0) break;
+          arrowsFired += 1;
+          const preview = previewAttackDamage({
+            attacker: casterRef,
+            defender: targetEnemy,
+            allUnits: nextUnits,
+            bonds,
+            weather: mission.weather,
+            targetTerrain,
+            attackerTerrain: casterTerrain,
+            skill,
+            formationId: castFormation,
+            attackerFormationId: castFormation,
+            defenderFormationId: defFormation,
+            formationLevel: getDocLv(castFormation),
+            formationLevels,
+          });
+          let arrowDmg =
+            casterRef.team === 'ALLY' && castleBuffs.skillDmgPct > 0
+              ? Math.round(preview.estimatedDamage * (1 + castleBuffs.skillDmgPct / 100))
+              : preview.estimatedDamage;
+          let isCrit = false;
+          if (preview.estimatedCritRate > 0 && Math.random() * 100 < preview.estimatedCritRate) {
+            isCrit = true;
+            hadSkillCrit = true;
+            volleyCrits += 1;
+            const critMult = getBingzhouCritMultiplier(
+              casterRef,
+              casterRef.team === 'ALLY' ? castFormation : undefined
+            );
+            arrowDmg = Math.round(arrowDmg * critMult);
+            playSfx('crit');
+          }
+          arrowDmg = Math.max(8, arrowDmg);
+          volleyTotal += arrowDmg;
+          if (arrowDmg > maxPrimaryDmg) maxPrimaryDmg = arrowDmg;
+          totalSkillDmg += arrowDmg;
+          targetEnemy.hp = Math.max(0, targetEnemy.hp - arrowDmg);
+          triggerBoardTrajectory(
+            casterRef.x,
+            casterRef.y,
+            targetEnemy.x,
+            targetEnemy.y,
+            'ARROW_VOLLEY',
+            '#34D399',
+            isCrit
+          );
+          triggerCellVfx(
+            targetEnemy.x,
+            targetEnemy.y,
+            isCrit ? 'GOLDEN_CROSS_SLASH' : 'ARROW_RAIN',
+            isCrit ? '#F5B041' : '#34D399'
+          );
+          triggerHitFlash(targetEnemy.uid, isCrit);
+          spawnPopup(
+            targetEnemy.x,
+            targetEnemy.y,
+            isCrit ? `연주(${shot + 1}) 치명 ↓${arrowDmg}` : `연주(${shot + 1}) ↓${arrowDmg}`,
+            isCrit ? 'CRIT' : 'DAMAGE'
+          );
+        }
+        addLog(
+          `[연주 · ${arrowsFired}/${arrowCount}연사] ${casterRef.name} → ${targetEnemy.name} 총 ${volleyTotal} 피해${
+            volleyCrits > 0 ? ` (치명 ${volleyCrits}회)` : ''
+          }!`,
+          volleyCrits > 0 ? 'CRIT' : 'DAMAGE'
+        );
+        if (targetEnemy.hp === 0) {
+          killedBySkill += 1;
+          if (casterRef.team === 'ALLY') {
+            nextKills[casterRef.heroId] = (nextKills[casterRef.heroId] ?? 0) + 1;
+          }
+          triggerKillExplosion(targetEnemy.x, targetEnemy.y, targetEnemy.name, casterRef.team, Boolean(targetEnemy.isBoss));
+          addLog(`${targetEnemy.name} 격파!`, casterRef.team === 'ALLY' ? 'VICTORY' : 'WARN');
+        }
+      }
     } else {
       let wudangDrainedThisCast = false;
       enemies.forEach((enemy) => {
@@ -2343,12 +2611,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
         if (preview.estimatedCritRate > 0 && Math.random() * 100 < preview.estimatedCritRate) {
           isCrit = true;
           hadSkillCrit = true;
-          const skillCritMult =
-            casterRef.team === 'ALLY' &&
-            casterRef.specialRegimentId === 'bingzhou_wolf' &&
-            casterRef.specialRegimentHeirloomActive
-              ? 1.8
-              : 1.55;
+          const skillCritMult = getBingzhouCritMultiplier(
+            casterRef,
+            casterRef.team === 'ALLY' ? castFormation : undefined
+          );
           dmg = Math.round(dmg * skillCritMult);
           playSfx('crit');
         }
@@ -2520,12 +2786,63 @@ export const BattleView: React.FC<BattleViewProps> = ({
       }
     }
 
-    if (hadSkillCrit || skill.aoeRadius > 0 || skill.isAwakenedUltimate) {
+    if (hadSkillCrit || effectiveSkillAoe > 0 || skill.isAwakenedUltimate) {
       triggerBoardShake(true);
       triggerScreenFlash(skill.isAwakenedUltimate ? 'ULT' : 'CRIT');
       triggerCellVfx(tx, ty, 'SHOCKWAVE', ELEMENT_INFO[skill.element].color);
-      if (skill.isAwakenedUltimate || skill.aoeRadius > 0) {
+      if (skill.isAwakenedUltimate || effectiveSkillAoe > 0) {
         playSfx('explosion');
+      }
+    }
+
+    // 여포 병주랑기 완전 각성 시 [화극 횡소] 2칸 2차 파열(45%) & [패왕 무쌍참] 만렙 2타 파동(60%)
+    const isCasterLubuFullBingzhou =
+      casterRef.team === 'ALLY' && isLubuBingzhouFullConditionActive(casterRef, castFormation);
+    if (isCasterLubuFullBingzhou && maxPrimaryDmg > 0) {
+      if (skill.id === 'reg_hwageuk_hoengso') {
+        const waveTargets = nextUnits.filter(
+          (u) =>
+            u.team !== casterRef.team &&
+            u.hp > 0 &&
+            manhattanDist(u.x, u.y, tx, ty) <= 2
+        );
+        waveTargets.forEach((targetEnemy) => {
+          const waveDmg = Math.max(18, Math.round(maxPrimaryDmg * 0.45));
+          targetEnemy.hp = Math.max(0, targetEnemy.hp - waveDmg);
+          triggerBoardTrajectory(tx, ty, targetEnemy.x, targetEnemy.y, 'BLADE_WAVE', '#FB7185', true);
+          triggerCellVfx(targetEnemy.x, targetEnemy.y, 'HALBERD_CLEAVE', '#FB7185');
+          triggerHitFlash(targetEnemy.uid, true);
+          spawnPopup(targetEnemy.x, targetEnemy.y, `방천 파열 ↓${waveDmg}`, 'CRIT');
+          addLog(`[병주랑기 각성 · 방천 화극 2차 파열] ${targetEnemy.name}에게 ${waveDmg} 광역 파열 피해!`, 'CRIT');
+          if (targetEnemy.hp === 0) {
+            killedBySkill += 1;
+            nextKills[casterRef.heroId] = (nextKills[casterRef.heroId] ?? 0) + 1;
+            triggerKillExplosion(targetEnemy.x, targetEnemy.y, targetEnemy.name, casterRef.team, Boolean(targetEnemy.isBoss));
+            addLog(`${targetEnemy.name} 격파!`, 'VICTORY');
+          }
+        });
+      }
+      if (skill.id === 'reg_musang_pokryeol' && (casterRef.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL) {
+        const secondWaveTargets = nextUnits.filter(
+          (u) =>
+            u.team !== casterRef.team &&
+            u.hp > 0 &&
+            manhattanDist(u.x, u.y, tx, ty) <= 1
+        );
+        secondWaveTargets.forEach((targetEnemy) => {
+          const wave2Dmg = Math.max(22, Math.round(maxPrimaryDmg * 0.6));
+          targetEnemy.hp = Math.max(0, targetEnemy.hp - wave2Dmg);
+          triggerCellVfx(targetEnemy.x, targetEnemy.y, 'GOLDEN_CROSS_SLASH', '#F59E0B');
+          triggerHitFlash(targetEnemy.uid, true);
+          spawnPopup(targetEnemy.x, targetEnemy.y, `무쌍 2타 ↓${wave2Dmg}`, 'CRIT');
+          addLog(`[병주랑기 만렙 · 무쌍 연쇄 2타] ${targetEnemy.name}에게 ${wave2Dmg} 추가 섬멸 피해!`, 'CRIT');
+          if (targetEnemy.hp === 0) {
+            killedBySkill += 1;
+            nextKills[casterRef.heroId] = (nextKills[casterRef.heroId] ?? 0) + 1;
+            triggerKillExplosion(targetEnemy.x, targetEnemy.y, targetEnemy.name, casterRef.team, Boolean(targetEnemy.isBoss));
+            addLog(`${targetEnemy.name} 격파!`, 'VICTORY');
+          }
+        });
       }
     }
 
@@ -2536,7 +2853,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           u.team !== casterRef.team &&
           u.hp > 0 &&
           manhattanDist(u.x, u.y, tx, ty) <= 1 &&
-          (skill.aoeRadius > 0 || !hitUids.has(u.uid))
+          (effectiveSkillAoe > 0 || !hitUids.has(u.uid))
       );
       splashTargets.forEach((adjEnemy) => {
         const aoeDmg = Math.max(15, Math.round(maxPrimaryDmg * 0.3));
@@ -2555,8 +2872,58 @@ export const BattleView: React.FC<BattleViewProps> = ({
       });
     }
 
-    // 병주랑기 전승 스킬 충격파 & 기력 +10 회복
-    if (
+    // 낭기 파쇄치 (병주랑기 Lv.1+ 치명타 시 주위 1칸 35~45% / 여포 완전 각성 시 2칸 55~75% 광역 파열 + SP+10) & 비치명 전승 충격파
+    let skillLubuBingzhouExtra = false;
+    const bzSkillSplash = getBingzhouCritSplashProfile(casterRef, castFormation);
+    if (hadSkillCrit && casterRef.team === 'ALLY' && maxPrimaryDmg > 0 && bzSkillSplash.enabled) {
+      casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + 10);
+      const splashTargets = nextUnits.filter(
+        (u) =>
+          u.team !== casterRef.team &&
+          u.hp > 0 &&
+          manhattanDist(u.x, u.y, tx, ty) <= bzSkillSplash.radius &&
+          (manhattanDist(u.x, u.y, tx, ty) > effectiveSkillAoe || !hitUids.has(u.uid))
+      );
+      splashTargets.forEach((adjEnemy) => {
+        const sDmg = Math.max(14, Math.round(maxPrimaryDmg * bzSkillSplash.ratio));
+        adjEnemy.hp = Math.max(0, adjEnemy.hp - sDmg);
+        triggerBoardTrajectory(tx, ty, adjEnemy.x, adjEnemy.y, 'BLADE_WAVE', '#EF4444', true);
+        triggerCellVfx(adjEnemy.x, adjEnemy.y, 'HALBERD_CLEAVE', '#F97316');
+        triggerHitFlash(adjEnemy.uid, true);
+        spawnPopup(
+          adjEnemy.x,
+          adjEnemy.y,
+          isCasterLubuFullBingzhou ? `패왕 파쇄 ↓${sDmg}` : `파쇄치 ↓${sDmg}`,
+          'CRIT'
+        );
+        addLog(
+          `[${isCasterLubuFullBingzhou ? '여포 병주랑기 · 패왕 파쇄치' : '낭기 파쇄치'}] ${adjEnemy.name}에게 ${sDmg} 광역 파열 피해!`,
+          'CRIT'
+        );
+        if (adjEnemy.hp === 0) {
+          killedBySkill += 1;
+          nextKills[casterRef.heroId] = (nextKills[casterRef.heroId] ?? 0) + 1;
+          triggerKillExplosion(adjEnemy.x, adjEnemy.y, adjEnemy.name, casterRef.team, Boolean(adjEnemy.isBoss));
+          addLog(`${adjEnemy.name} 격파!`, 'VICTORY');
+        }
+      });
+      if (
+        bzSkillSplash.triggersExtraActionOnKill &&
+        !casterRef.lubuBingzhouExtraActionUsed &&
+        casterRef.hp > 0 &&
+        killedBySkill > 0
+      ) {
+        casterRef.lubuBingzhouExtraActionUsed = true;
+        casterRef.hasActed = false;
+        casterRef.hasMoved = false;
+        skillLubuBingzhouExtra = true;
+        spawnPopup(casterRef.x, casterRef.y, '패왕 재행동!', 'CRIT');
+        addLog(
+          `[여포 · 병주랑기 각성] 스킬 치명 격파로 ${casterRef.name} 즉시 재이동·재행동 가능!`,
+          'SYNERGY'
+        );
+      }
+    } else if (
       casterRef.team === 'ALLY' &&
       casterRef.specialRegimentId === 'bingzhou_wolf' &&
       casterRef.specialRegimentHeirloomActive &&
@@ -2568,7 +2935,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           u.team !== casterRef.team &&
           u.hp > 0 &&
           manhattanDist(u.x, u.y, tx, ty) <= 1 &&
-          (skill.aoeRadius > 0 || !hitUids.has(u.uid))
+          (effectiveSkillAoe > 0 || !hitUids.has(u.uid))
       );
       wolfSplash.forEach((adjEnemy) => {
         const sDmg = Math.max(12, Math.round(maxPrimaryDmg * 0.25));
@@ -2584,6 +2951,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
           addLog(`${adjEnemy.name} 격파!`, 'VICTORY');
         }
       });
+    }
+
+    // 아군 공격 스킬 적중 후 생존 적 대상 [원사] 반응 사격
+    if (casterRef.team === 'ALLY') {
+      const survivingEnemy = nextUnits.find(
+        (u) => u.team === 'ENEMY' && u.hp > 0 && hitUids.has(u.uid)
+      );
+      if (survivingEnemy) {
+        triggerWonsaAssist(casterRef, survivingEnemy, nextUnits, nextKills, nextTiles);
+      }
     }
 
     let skillHopyogiExtra = false;
@@ -2640,7 +3017,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       });
     }
 
-    if (skill.element === 'FIRE' && skill.aoeRadius > 0) {
+    if (skill.element === 'FIRE' && effectiveSkillAoe > 0) {
       if (nextTiles[ty][tx] === 'FOREST' || nextTiles[ty][tx] === 'PLAIN') {
         nextTiles[ty][tx] = 'SCORCHED';
       }
@@ -2652,7 +3029,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     setActionMode({ kind: 'MOVE_OR_ATTACK' });
     const ended = endedRef.current || checkBattleEnd(nextUnits, nextKills, turn);
     if (!ended && casterRef.team === 'ALLY') {
-      if (skillHopyogiExtra) {
+      if (skillHopyogiExtra || skillLubuBingzhouExtra) {
         setSelectedUid(casterRef.uid);
       } else {
         advanceFocusToNextReadyAlly(nextUnits, casterRef.uid);
@@ -2872,6 +3249,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   skillIds: u.horseSkillIds,
                 }).spPerTurn
               : 0;
+          const weaponSpRegen = u.team === 'ALLY' && unitHasWeapon(u, 'wpn_feather_fan') ? 6 : 0;
 
           let conduitRegen = 0;
           if (u.team === 'ALLY') {
@@ -2889,13 +3267,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
             hp,
             sp: Math.min(
               u.stats.maxSp,
-              u.sp + baseRegen + formRegen + masterRegen + regimentSpRegen + horseSpRegen + conduitRegen
+              u.sp + baseRegen + formRegen + masterRegen + regimentSpRegen + horseSpRegen + weaponSpRegen + conduitRegen
             ),
             movedDistThisTurn: 0,
             hasMoved: false,
             hasActed: false,
             isGuarding: false,
             specialRegimentExtraActionUsed: false,
+            lubuBingzhouExtraActionUsed: false,
             baekmaTempRangeBonus: false,
             cooldowns: nextCd,
             statuses: nextStatuses,
@@ -2937,6 +3316,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
         setTurn(nextTurn);
 
         if (!endedRef.current && !checkBattleEnd(workingUnits, workingKills, nextTurn)) {
+          wonsaTurnUsesRef.current = 0;
+          setWonsaTurnUses(0);
           setPhase('ALLY');
           setAutoRunning(false);
           const firstReady = workingUnits.find(
@@ -3433,6 +3814,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         ally.signatureSkillId,
         ...ally.equippedSkillIds,
         ...getHeroSpecialRegimentSkillIds(ally.specialRegimentId),
+        ...getHeroWeaponSkillIds(ally.equippedWeaponTemplateId),
       ];
 
       // Check heal skill first if hurt or debuffed ally is nearby
@@ -3659,6 +4041,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       ringUnit.signatureSkillId,
       ...ringUnit.equippedSkillIds,
       ...getHeroSpecialRegimentSkillIds(ringUnit.specialRegimentId),
+      ...getHeroWeaponSkillIds(ringUnit.equippedWeaponTemplateId),
     ];
     return [...new Set(ids)]
       .map((id) => SKILLS[id])
@@ -3674,6 +4057,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       infoUnit.signatureSkillId,
       ...infoUnit.equippedSkillIds,
       ...getHeroSpecialRegimentSkillIds(infoUnit.specialRegimentId),
+      ...getHeroWeaponSkillIds(infoUnit.equippedWeaponTemplateId),
     ];
     return [...new Set(ids)].map((id) => SKILLS[id]).filter(Boolean);
   }, [infoUnit]);
@@ -3693,7 +4077,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
   // AoE preview helper for hovered cell
   const activeAoeRadius =
     actionMode.kind === 'SKILL'
-      ? actionMode.skill.aoeRadius
+      ? selectedUnit
+        ? getEffectiveSkillAoeRadius(selectedUnit, actionMode.skill)
+        : actionMode.skill.aoeRadius
       : actionMode.kind === 'COMBO'
       ? actionMode.combo.aoeRadius
       : 0;
@@ -3790,6 +4176,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       enemyFormationId,
       formationLevel: getDocLv(attForm),
       formationLevels,
+      wonsaUsedThisTurn: wonsaTurnUses,
       primaryEstimatedDamage: preview.estimatedDamage,
     });
     const effectiveDirectDmg = preview.estimatedDamage;
@@ -3829,6 +4216,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     enemyFormationId,
     formationLevels,
     turn,
+    wonsaTurnUses,
   ]);
 
   // Live hovered skill / combo AoE forecast
@@ -3918,8 +4306,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
       };
     }
 
+    const effSkAoe = getEffectiveSkillAoeRadius(selectedUnit, sk, attForm);
     const enemiesHit = units.filter(
-      (u) => u.team === 'ENEMY' && u.hp > 0 && manhattanDist(u.x, u.y, tx, ty) <= sk.aoeRadius
+      (u) => u.team === 'ENEMY' && u.hp > 0 && manhattanDist(u.x, u.y, tx, ty) <= effSkAoe
     );
     if (enemiesHit.length === 0) return null;
 
@@ -4029,6 +4418,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       displayUnit.signatureSkillId,
       ...displayUnit.equippedSkillIds,
       ...getHeroSpecialRegimentSkillIds(displayUnit.specialRegimentId),
+      ...getHeroWeaponSkillIds(displayUnit.equippedWeaponTemplateId),
     ];
     return [...new Set(ids)].map((id) => SKILLS[id]).filter(Boolean);
   }, [displayUnit]);
@@ -4056,8 +4446,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
       enemyFormationId,
       formationLevel: getDocLv(attForm),
       formationLevels,
+      wonsaUsedThisTurn: wonsaTurnUses,
     });
-  }, [selectedUnit, units, tiles, bonds, mission.weather, formationId, enemyFormationId, formationLevels, turn]);
+  }, [selectedUnit, units, tiles, bonds, mission.weather, formationId, enemyFormationId, formationLevels, turn, wonsaTurnUses]);
 
   // Spatial map of allied cooperation badges shown directly on grid cards
   const coopGridBadgeMap = useMemo(() => {

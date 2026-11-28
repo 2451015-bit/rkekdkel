@@ -13,7 +13,7 @@ import {
   UserCheck,
   UserX,
 } from 'lucide-react';
-import { HERO_TEMPLATES, SKILLS } from '../data/gameData';
+import { HERO_TEMPLATES, SKILLS, TROOP_CLASSES } from '../data/gameData';
 import {
   MAX_REGIMENT_LEVEL,
   SPECIAL_REGIMENT_CAMPS,
@@ -21,12 +21,14 @@ import {
 } from '../data/specialRegiments';
 import {
   HeroInstance,
+  InventoryItem,
   SpecialCampDef,
   SpecialRegimentDef,
   SpecialRegimentScalingStats,
   SpecialRegimentState,
 } from '../types/game';
 import {
+  getHeroActiveTroopClass,
   getHeroAssignedSpecialRegiment,
   getSpecialRegimentBonusesForLevel,
   getSpecialRegimentState,
@@ -37,6 +39,7 @@ export interface TroopHallViewProps {
   gold: number;
   classManuals: number;
   roster?: Record<string, HeroInstance>;
+  inventory?: InventoryItem[];
   specialRegiments?: Record<string, SpecialRegimentState>;
   onUnlockRegiment?: (regimentId: string, goldCost: number, manualCost: number) => boolean;
   onTrainRegiment?: (regimentId: string, goldCost: number) => boolean;
@@ -102,6 +105,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
   gold,
   classManuals,
   roster = {},
+  inventory = [],
   specialRegiments,
   onUnlockRegiment,
   onTrainRegiment,
@@ -1063,6 +1067,63 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
               <p className="text-xs text-[#EAE0CE] leading-relaxed">
                 {selectedRegiment.heirloomFeatureDesc}
               </p>
+
+              {selectedRegiment.id === 'bingzhou_wolf' && (() => {
+                const lubuHero = roster.lubu;
+                const condAssigned = assignedCommanderId === 'lubu';
+                const lubuTroop = lubuHero ? getHeroActiveTroopClass(lubuHero, inventory) : undefined;
+                const condTier2 = Boolean(lubuTroop && TROOP_CLASSES[lubuTroop]?.tier === 2);
+                const condCrescent = Boolean(lubuHero && lubuHero.formationId === 'CRESCENT');
+                const allMet = condAssigned && condTier2 && condCrescent;
+                const conditions = [
+                  { label: '① 여포 병주랑기 전승 배속', met: condAssigned },
+                  {
+                    label: `② 여포 2차 정예 병종 (${lubuTroop ? TROOP_CLASSES[lubuTroop].name : '미보유'})`,
+                    met: condTier2,
+                  },
+                  { label: '③ 여포 개인 진형: 언월진', met: condCrescent },
+                ];
+                return (
+                  <div
+                    data-testid="lubu-bingzhou-condition-strip"
+                    className={`rounded border px-2.5 py-2 space-y-1.5 ${
+                      allMet
+                        ? 'border-[#55B985] bg-[#13291D]'
+                        : 'border-[#734A2B] bg-[#170F08]'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span className="font-bold text-[#F5DC93]">
+                        여포 패왕 무쌍 각성 조건 (전원 병부 스킬 + 여포 조건부 초각성)
+                      </span>
+                      <span
+                        className={`font-bold font-mono-num ${
+                          allMet ? 'text-[#87E6B0]' : 'text-[#F3CA67]'
+                        }`}
+                      >
+                        {allMet
+                          ? '3/3 조건 완전 달성 — 초각성 개방!'
+                          : `${conditions.filter((c) => c.met).length}/3 달성`}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 @md:grid-cols-3 gap-1.5">
+                      {conditions.map((c) => (
+                        <div
+                          key={c.label}
+                          className={`flex items-center justify-between gap-1.5 px-2 py-1 rounded border text-[10.5px] ${
+                            c.met
+                              ? 'border-[#4CA97E] bg-[#173524] text-[#9EF3C7]'
+                              : 'border-[#4D3822] bg-[#120B06] text-[#B7A489]'
+                          }`}
+                        >
+                          <span className="truncate">{c.label}</span>
+                          <span className="font-bold shrink-0">{c.met ? '달성' : '미달성'}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#4B3721]/80 text-[11px]">
                 <div className="flex flex-wrap items-center gap-2">

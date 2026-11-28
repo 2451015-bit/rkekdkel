@@ -6,9 +6,18 @@ import {
   Package,
   Dices,
   Coins,
+  Swords,
 } from 'lucide-react';
-import { SKILLS, SUPPLY_ART } from '../data/gameData';
-import { HorseItemBag, HorseItemType, ItemSlot, Rarity, SkillGachaPullResult } from '../types/game';
+import { ITEM_TEMPLATES, SKILLS, SUPPLY_ART } from '../data/gameData';
+import {
+  HorseItemBag,
+  HorseItemType,
+  InventoryItem,
+  ItemSlot,
+  Rarity,
+  SkillGachaPullResult,
+  WeaponType,
+} from '../types/game';
 import {
   HORSE_ITEM_DEFS,
   getSkillBookGradeColor,
@@ -20,16 +29,18 @@ import { ItemArt } from './ItemArt';
 interface ArmoryShopViewProps {
   gold: number;
   stones: number;
+  inventory?: InventoryItem[];
   storedSkillBooks?: Record<string, number>;
   horseItems?: HorseItemBag;
   openSkillGachaNonce?: number;
+  onBuyItem?: (templateId: string) => void;
   onBuySupply: (type: 'MANUAL' | 'WINE' | 'STONES') => void;
   onBuyHorseItem?: (type: HorseItemType) => void;
   onPullSkillGacha: (count: 1 | 10) => SkillGachaPullResult[];
   onOpenWarehouseSkillBooks?: () => void;
 }
 
-type ShopPortalId = 'SUPPLIES' | 'STABLE_SUPPLIES' | 'SKILL_GACHA';
+type ShopPortalId = 'WEAPONS' | 'SUPPLIES' | 'STABLE_SUPPLIES' | 'SKILL_GACHA';
 
 const RARITY_COLORS: Record<Rarity, string> = {
   COMMON: '#9EA4B0',
@@ -55,16 +66,18 @@ const RARITY_KO: Record<Rarity, string> = {
 export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   gold,
   stones,
+  inventory = [],
   storedSkillBooks = {},
   horseItems = { feed: 0, hoof: 0, summonTicket: 0, retrainScroll: 0 },
   openSkillGachaNonce = 0,
+  onBuyItem,
   onBuySupply,
   onBuyHorseItem,
   onPullSkillGacha,
   onOpenWarehouseSkillBooks,
 }) => {
   const [shopPortal, setShopPortal] = useState<ShopPortalId>(() =>
-    openSkillGachaNonce > 0 ? 'SKILL_GACHA' : 'SUPPLIES'
+    openSkillGachaNonce > 0 ? 'SKILL_GACHA' : 'WEAPONS'
   );
   const [gachaResults, setGachaResults] = useState<SkillGachaPullResult[]>([]);
 
@@ -78,6 +91,19 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
     () => Object.values(storedSkillBooks).reduce((acc, n) => acc + (n || 0), 0),
     [storedSkillBooks]
   );
+
+  const weaponTemplates = useMemo(
+    () => Object.values(ITEM_TEMPLATES).filter((tpl) => tpl.slot === 'WEAPON'),
+    []
+  );
+
+  const weaponOwnedCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const item of inventory) {
+      map[item.templateId] = (map[item.templateId] ?? 0) + 1;
+    }
+    return map;
+  }, [inventory]);
 
   const basicSkills = useMemo(
     () =>
@@ -95,6 +121,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
     label: string;
     sub: string;
   }[] = [
+    { id: 'WEAPONS', label: '무기 상점', sub: `명품 병기 ${weaponTemplates.length}종` },
     { id: 'SUPPLIES', label: '보급품 진열대', sub: '교본 · 명주 · 수련석 · 마구간' },
     { id: 'STABLE_SUPPLIES', label: '마구간 상점', sub: '마패 · 말 먹이 · 발굽 · 조교서' },
     { id: 'SKILL_GACHA', label: '비서 뽑기', sub: `기본 스킬 ${basicSkills.length}종` },
@@ -106,9 +133,12 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
     rarity: Rarity;
     imageUrl?: string;
     slot?: ItemSlot;
+    weaponType?: WeaponType;
     badgeCountText?: string;
     statsChips?: string[];
     description: string;
+    featureTitle?: string;
+    featureDesc?: string;
     price: number;
     canBuy: boolean;
     onBuy: () => void;
@@ -120,9 +150,12 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
       rarity,
       imageUrl,
       slot,
+      weaponType,
       badgeCountText,
       statsChips,
       description,
+      featureTitle,
+      featureDesc,
       price,
       canBuy,
       onBuy,
@@ -156,7 +189,14 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
 
         <div className="px-3 pt-3 pb-2 flex flex-col items-center text-center gap-2 flex-1">
           <div className="relative p-1 rounded-lg bg-[#2A1D12] border-2 border-[#B38E4B] shadow-inner">
-            <ItemArt src={imageUrl} name={title} rarity={rarity} slot={slot} size="lg" />
+            <ItemArt
+              src={imageUrl}
+              name={title}
+              rarity={rarity}
+              slot={slot}
+              weaponType={weaponType}
+              size="lg"
+            />
             <div
               className="absolute -top-1 -left-1 px-1 py-[1px] rounded-tl rounded-br text-[9px] font-black text-[#FFF5DC] border border-[#F5D27D]/60 shadow"
               style={{ background: RARITY_RIBBON_BG[rarity] }}
@@ -180,6 +220,13 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                   {chip}
                 </span>
               ))}
+            </div>
+          )}
+
+          {featureTitle && featureDesc && (
+            <div className="w-full rounded bg-[#2A1B12]/90 border border-[#7E5A35] px-2 py-1.5 text-left space-y-0.5">
+              <div className="text-[10.5px] font-extrabold text-[#F6D37A]">{featureTitle}</div>
+              <div className="text-[10px] text-[#EDE2CD] leading-snug">{featureDesc}</div>
             </div>
           )}
 
@@ -373,6 +420,61 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
               />
 
               <div className="relative z-10 @3xl:px-3 pt-1">
+                {shopPortal === 'WEAPONS' && (
+                  <div data-testid="weapon-shop-panel" className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#7D3A2A]/60">
+                      <div>
+                        <h3 className="text-sm @xl:text-base font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
+                          <Swords className="w-4 h-4 text-[#F5C469]" />
+                          명품 무기 상점 (병기 {weaponTemplates.length}종 · 장수 전용 무기 슬롯 장착)
+                        </h3>
+                        <p className="text-[11px] text-[#E6C7A3]">
+                          구입한 무기는 [장수 육성 → 장비] 또는 [창고]에서 장수에게 즉시 장착할 수 있습니다. (활 [연주원사궁] 장착 시 연주·원사 발동)
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-3 gap-3.5">
+                      {weaponTemplates.map((wpn) => {
+                        const owned = weaponOwnedCounts[wpn.id] ?? 0;
+                        const statLabelMap: Record<string, string> = {
+                          str: '무력',
+                          int: '지력',
+                          ldr: '통솔',
+                          agi: '민첩',
+                          atk: '공격',
+                          mag: '책략',
+                          def: '방어',
+                          hp: '병력',
+                          crit: '치명',
+                          move: '이동',
+                        };
+                        const statChips = Object.entries(wpn.baseStats)
+                          .filter(([, v]) => typeof v === 'number' && v !== 0)
+                          .map(([k, v]) => `${statLabelMap[k] ?? k.toUpperCase()}+${v}${k === 'crit' ? '%' : ''}`);
+
+                        return renderEventShopCard({
+                          key: wpn.id,
+                          title: wpn.name,
+                          rarity: wpn.rarity,
+                          imageUrl: wpn.imageUrl,
+                          slot: 'WEAPON',
+                          weaponType: wpn.weaponType,
+                          badgeCountText: owned > 0 ? `보유 ${owned}` : '병기',
+                          statsChips: statChips,
+                          featureTitle: wpn.weaponFeatureTitle,
+                          featureDesc: wpn.weaponFeatureDesc,
+                          description: wpn.description,
+                          price: wpn.price,
+                          canBuy: Boolean(onBuyItem) && gold >= wpn.price,
+                          onBuy: () => onBuyItem?.(wpn.id),
+                          buyLabel: '무기 구입',
+                        });
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 {shopPortal === 'SUPPLIES' && (
                   <div className="space-y-5">
                     <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#7D3A2A]/60">

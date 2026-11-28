@@ -52,11 +52,14 @@ import {
   canUnlockMasterFeature,
   getAdjacentBondedAllies,
   getBattleCoopForecast,
+  getBingzhouCritMultiplier,
+  getBingzhouCritSplashProfile,
   getCastleGlobalBuffs,
   getEnemyRoleCalibration,
   getFormationGradeDef,
   getFormationMatchup,
   getFormationRowBonus,
+  getHeroWeaponSkillIds,
   getSkillScalingTable,
   getUnitLiveCritProfile,
   getUnitTerrainModifiers,
@@ -100,7 +103,10 @@ import {
   getSpecialRegimentState,
   getSquadSynergySummary,
   getUnitThreatEnvelope,
+  getWonsaMaxAssistsPerTurn,
+  getYeonjuArrowCount,
   getZhaoyunMasterTierDef,
+  isLubuBingzhouFullConditionActive,
   normalizeHorseItems,
   normalizeHorses,
   retrainHorseSkills,
@@ -113,6 +119,7 @@ import {
   rollSkillGachaPulls,
   rollSkillGachaToWarehouse,
   unitHasSkill,
+  unitHasWeapon,
 } from './combatMath';
 
 const ALL_FORMATIONS: FormationId[] = [
@@ -597,8 +604,11 @@ test('strictly 10 regular RTK troop classes and 15 flag-only TROOP items exist',
   ]);
 
   const items = Object.values(ITEM_TEMPLATES);
-  assert.equal(items.length, 15);
-  assert.ok(items.every((it) => it.slot === 'TROOP'));
+  const troopItems = items.filter((it) => it.slot === 'TROOP');
+  const weaponItems = items.filter((it) => it.slot === 'WEAPON');
+  assert.equal(troopItems.length, 15);
+  assert.equal(weaponItems.length, 6);
+  assert.equal(items.length, 21);
   assert.ok(HERO_TEMPLATES.gongsunzan.startingSkills.includes('tac_rain_arrows'));
 });
 
@@ -1945,6 +1955,179 @@ test('Citadel Stable horse system: 10 skills pool, 4 random distinct skills, fee
   });
   assert.ok(pGeum.estimatedDamage > pGeumNorm.estimatedDamage * 1.15);
 });
+
+test('bingzhou_wolf grants universal crit-AoE skills and unlocks Lu Bu full-condition super-awakening', () => {
+  const bzSkills = getHeroSpecialRegimentSkillIds('bingzhou_wolf');
+  assert.deepEqual(bzSkills, ['reg_pashwae_chi', 'reg_hwageuk_hoengso', 'reg_musang_pokryeol']);
+
+  // Any non-Lu Bu hero gets base Bingzhou crit-AoE skills & splash
+  const guanyuUnit: BattleUnit = {
+    ...makeBattleUnitFixture('guanyu', 'CRESCENT', 'ALLY', 2, 1),
+    troopClass: 'heavy_cavalry',
+    specialRegimentId: 'bingzhou_wolf',
+    specialRegimentLevel: 1,
+    specialRegimentHeirloomActive: false,
+  };
+  assert.equal(unitHasSkill(guanyuUnit, 'reg_pashwae_chi'), true);
+  assert.equal(unitHasSkill(guanyuUnit, 'reg_hwageuk_hoengso'), true);
+  assert.equal(isLubuBingzhouFullConditionActive(guanyuUnit, 'CRESCENT'), false);
+  assert.equal(getBingzhouCritMultiplier(guanyuUnit, 'CRESCENT'), 1.65);
+  assert.deepEqual(getBingzhouCritSplashProfile(guanyuUnit, 'CRESCENT'), {
+    enabled: true,
+    radius: 1,
+    ratio: 0.35,
+    triggersExtraActionOnKill: false,
+  });
+
+  // Lv.10 increases base splash ratio to 0.45
+  const guanyuLv10: BattleUnit = { ...guanyuUnit, specialRegimentLevel: 10 };
+  assert.equal(getBingzhouCritSplashProfile(guanyuLv10, 'CRESCENT').ratio, 0.45);
+
+  // Lu Bu missing condition (e.g., wrong formation FISH instead of CRESCENT, or tier-1 troop) stays at heirloom tier
+  const lubuWrongForm: BattleUnit = {
+    ...makeBattleUnitFixture('lubu', 'FISH', 'ALLY', 2, 1),
+    troopClass: 'heavy_cavalry',
+    specialRegimentId: 'bingzhou_wolf',
+    specialRegimentLevel: 1,
+    specialRegimentHeirloomActive: true,
+  };
+  assert.equal(isLubuBingzhouFullConditionActive(lubuWrongForm, 'FISH'), false);
+  assert.equal(getBingzhouCritMultiplier(lubuWrongForm, 'FISH'), 1.8);
+
+  const lubuTier1: BattleUnit = {
+    ...lubuWrongForm,
+    formationId: 'CRESCENT',
+    troopClass: 'light_cavalry',
+  };
+  assert.equal(isLubuBingzhouFullConditionActive(lubuTier1, 'CRESCENT'), false);
+
+  // Lu Bu meeting all 3 conditions (lubu + bingzhou_wolf + Tier-2 troop + CRESCENT)
+  const lubuFullLv1: BattleUnit = {
+    ...lubuTier1,
+    troopClass: 'heavy_cavalry',
+  };
+  assert.equal(isLubuBingzhouFullConditionActive(lubuFullLv1, 'CRESCENT'), true);
+  assert.equal(getBingzhouCritMultiplier(lubuFullLv1, 'CRESCENT'), 2.05);
+  assert.deepEqual(getBingzhouCritSplashProfile(lubuFullLv1, 'CRESCENT'), {
+    enabled: true,
+    radius: 2,
+    ratio: 0.55,
+    triggersExtraActionOnKill: true,
+  });
+
+  const lubuFullLv10: BattleUnit = { ...lubuFullLv1, specialRegimentLevel: 10 };
+  assert.equal(getBingzhouCritMultiplier(lubuFullLv10, 'CRESCENT'), 2.2);
+  assert.equal(getBingzhouCritSplashProfile(lubuFullLv10, 'CRESCENT').ratio, 0.75);
+
+  // Live crit profile & reg_hwageuk_hoengso 100% crit + 35% DEF pierce when Lu Bu full-condition active
+  const enemy = makeBattleUnitFixture('caocao', 'SQUARE', 'ENEMY', 3, 1);
+  const fullCritProfile = getUnitLiveCritProfile(lubuFullLv1, 'CRESCENT', SKILLS.reg_hwageuk_hoengso);
+  assert.equal(fullCritProfile.critRate, 100);
+  const fullHwageukPreview = previewAttackDamage({
+    attacker: lubuFullLv1,
+    defender: enemy,
+    allUnits: [lubuFullLv1, enemy],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    skill: SKILLS.reg_hwageuk_hoengso,
+    formationId: 'CRESCENT',
+  });
+  assert.equal(fullHwageukPreview.estimatedCritRate, 100);
+});
+
+test('6 armory weapons, 연주 3~6 arrow scaling, and 원사 max-3 turn reaction forecast work properly', () => {
+  const weapons = Object.values(ITEM_TEMPLATES).filter((it) => it.slot === 'WEAPON');
+  assert.equal(weapons.length, 6);
+  const bowTpl = ITEM_TEMPLATES.wpn_yeonju_wonsa_bow;
+  assert.ok(bowTpl);
+  assert.equal(bowTpl.weaponType, 'BOW');
+  assert.deepEqual(getHeroWeaponSkillIds(bowTpl.id), ['wpn_yeonju']);
+
+  // STR -> 연주 arrow count [3..6] & 원사 assist count [1..3]
+  assert.equal(getYeonjuArrowCount(15), 3);
+  assert.equal(getYeonjuArrowCount(25), 4);
+  assert.equal(getYeonjuArrowCount(45), 5);
+  assert.equal(getYeonjuArrowCount(70), 6);
+  assert.equal(getYeonjuArrowCount(99), 6);
+
+  assert.equal(getWonsaMaxAssistsPerTurn(20), 1);
+  assert.equal(getWonsaMaxAssistsPerTurn(35), 2);
+  assert.equal(getWonsaMaxAssistsPerTurn(65), 3);
+  assert.equal(getWonsaMaxAssistsPerTurn(99), 3);
+
+  // Hero equipping weapon gets its stats & movespeed bonus (용담은창 move +1)
+  const zhaoyun = makeHeroFixture('zhaoyun', 5);
+  const baseCalc = calculateHeroCoreAndDerived(zhaoyun, [], DEFAULT_BUILDINGS);
+  const spearInv = { instanceId: 'inv_spear', templateId: 'wpn_dragon_spear', slot: 'WEAPON' as const, upgradeLevel: 0 };
+  const spearCalc = calculateHeroCoreAndDerived(
+    { ...zhaoyun, equippedItems: { WEAPON: 'inv_spear' } },
+    [spearInv],
+    DEFAULT_BUILDINGS
+  );
+  assert.equal(spearCalc.derived.moveRange, baseCalc.derived.moveRange + 1);
+  assert.ok(spearCalc.derived.atk > baseCalc.derived.atk);
+
+  // 방천화극 adds +0.20 crit mult, 자웅일대검 reduces incoming damage by 8%
+  const baseUnit = makeBattleUnitFixture('zhaoyun', 'CRANE', 'ALLY', 1, 1);
+  const halberdUnit: BattleUnit = { ...baseUnit, equippedWeaponTemplateId: 'wpn_fangtian_halberd' };
+  assert.equal(getBingzhouCritMultiplier(halberdUnit, 'CRANE'), 1.75);
+
+  const enemy = makeBattleUnitFixture('caocao', 'SQUARE', 'ENEMY', 2, 1);
+  const swordDefender: BattleUnit = { ...enemy, equippedWeaponTemplateId: 'wpn_twin_swords' };
+  const pNorm = previewAttackDamage({
+    attacker: baseUnit,
+    defender: enemy,
+    allUnits: [baseUnit, enemy],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+  });
+  const pTwin = previewAttackDamage({
+    attacker: baseUnit,
+    defender: swordDefender,
+    allUnits: [baseUnit, swordDefender],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+  });
+  assert.ok(pTwin.estimatedDamage < pNorm.estimatedDamage);
+
+  // 연주원사궁 grants wpn_yeonju skill + 원사 assist in getBattleCoopForecast capped by STR & wonsaUsedThisTurn
+  const bowHolder: BattleUnit = {
+    ...makeBattleUnitFixture('sunshangxiang', 'CRANE', 'ALLY', 0, 1),
+    str: 72,
+    equippedWeaponTemplateId: 'wpn_yeonju_wonsa_bow',
+  };
+  assert.equal(unitHasWeapon(bowHolder, 'wpn_yeonju_wonsa_bow'), true);
+  assert.equal(unitHasSkill(bowHolder, 'wpn_yeonju'), true);
+
+  const flatTiles: TerrainType[][] = Array.from({ length: 5 }, () => Array(8).fill('PLAIN'));
+  const forecastFresh = getBattleCoopForecast({
+    unit: baseUnit,
+    defender: enemy,
+    allUnits: [baseUnit, bowHolder, enemy],
+    tiles: flatTiles,
+    bonds: {},
+    weather: 'CLEAR',
+    wonsaUsedThisTurn: 0,
+  });
+  assert.equal(forecastFresh.assistAllies.length, 1);
+  assert.equal(forecastFresh.assistAllies[0].remainingUses, 3);
+  assert.equal(forecastFresh.assistAllies[0].inRangeOfTarget, true);
+
+  const forecastExhausted = getBattleCoopForecast({
+    unit: baseUnit,
+    defender: enemy,
+    allUnits: [baseUnit, bowHolder, enemy],
+    tiles: flatTiles,
+    bonds: {},
+    weather: 'CLEAR',
+    wonsaUsedThisTurn: 3,
+  });
+  assert.equal(forecastExhausted.assistAllies[0].remainingUses, 0);
+});
+
 
 
 

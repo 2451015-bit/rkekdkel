@@ -29,7 +29,9 @@ export type StatusEffectType =
   | 'DEF_UP'
   | 'SHIELD';
 
-export type ItemSlot = 'TROOP';
+export type ItemSlot = 'TROOP' | 'WEAPON';
+
+export type WeaponType = 'BOW' | 'HALBERD' | 'GUANDAO' | 'SPEAR' | 'FAN' | 'TWIN_SWORD';
 
 export type Rarity = 'COMMON' | 'RARE' | 'EPIC' | 'LEGENDARY';
 
@@ -272,6 +274,10 @@ export interface ItemTemplate {
   imageUrl: string;
   elementAffinity?: ElementType;
   grantsTroopClass?: TroopClassId;
+  weaponType?: WeaponType;
+  weaponFeatureTitle?: string;
+  weaponFeatureDesc?: string;
+  grantedSkillIds?: string[];
   exclusiveHeroId?: string;
   baseStats: Partial<CoreStats> & {
     atk?: number;
@@ -502,11 +508,13 @@ export interface BattleUnit {
   hasLubuCollectionAoe?: boolean;
   equippedItemNames?: string[];
   equippedTroopTemplateId?: string;
+  equippedWeaponTemplateId?: string;
   equippedTemplateIds?: string[];
   specialRegimentId?: string;
   specialRegimentLevel?: number;
   specialRegimentHeirloomActive?: boolean;
   specialRegimentExtraActionUsed?: boolean;
+  lubuBingzhouExtraActionUsed?: boolean;
   baekmaTempRangeBonus?: boolean;
   horseId?: string;
   horseName?: string;

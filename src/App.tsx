@@ -353,9 +353,12 @@ function loadSave(): GameSaveState {
 
     const rawInv = Array.isArray(parsed.inventory) ? parsed.inventory : [...base.inventory];
     const nextInventory = rawInv
-      .filter((it) => Boolean(it && ITEM_TEMPLATES[it.templateId]?.slot === 'TROOP'))
+      .filter((it) => {
+        const slot = it ? ITEM_TEMPLATES[it.templateId]?.slot : undefined;
+        return slot === 'TROOP' || slot === 'WEAPON';
+      })
       .map((it) => ({ ...it, upgradeLevel: 0 }));
-    const validFlagIds = new Set(nextInventory.map((it) => it.instanceId));
+    const validItemIds = new Set(nextInventory.map((it) => it.instanceId));
 
     const rawRoster = parsed.roster ?? {};
     const hydratedRoster: Record<string, HeroInstance> = {};
@@ -372,14 +375,17 @@ function loadSave(): GameSaveState {
             : []),
         ])
       );
-      const eq: HeroInstance['equippedItems'] =
-        h.equippedItems?.TROOP && validFlagIds.has(h.equippedItems.TROOP)
-          ? { TROOP: h.equippedItems.TROOP }
-          : {};
+      const eq: HeroInstance['equippedItems'] = {};
+      if (h.equippedItems?.TROOP && validItemIds.has(h.equippedItems.TROOP)) {
+        eq.TROOP = h.equippedItems.TROOP;
+      }
+      if (h.equippedItems?.WEAPON && validItemIds.has(h.equippedItems.WEAPON)) {
+        eq.WEAPON = h.equippedItems.WEAPON;
+      }
       if (!eq.TROOP) {
         const troopItem = createTroopItemForClass(safeTroopClass, 0, hid);
         nextInventory.push(troopItem);
-        validFlagIds.add(troopItem.instanceId);
+        validItemIds.add(troopItem.instanceId);
         eq.TROOP = troopItem.instanceId;
       }
       const rawTier = typeof h.promotionTier === 'number' ? h.promotionTier : 0;
@@ -2536,6 +2542,7 @@ export default function App() {
                   gold={save.gold}
                   classManuals={save.classManuals}
                   roster={save.roster}
+                  inventory={save.inventory}
                   specialRegiments={save.specialRegiments}
                   onUnlockRegiment={handleUnlockSpecialRegiment}
                   onTrainRegiment={handleTrainSpecialRegiment}
@@ -2547,9 +2554,11 @@ export default function App() {
                 <ArmoryShopView
                   gold={save.gold}
                   stones={save.refinementStones}
+                  inventory={save.inventory}
                   storedSkillBooks={save.storedSkillBooks ?? {}}
                   horseItems={save.horseItems ?? normalizeHorseItems(undefined)}
                   openSkillGachaNonce={armorySkillGachaNonce}
+                  onBuyItem={handleBuyItem}
                   onBuySupply={handleBuySupply}
                   onBuyHorseItem={handleBuyHorseItem}
                   onPullSkillGacha={handlePullSkillGacha}
