@@ -69,20 +69,28 @@ import {
   getMilitaryBookDropCount,
   getNextHeroMasterTier,
   getNextZhaoyunMasterTier,
+  HORSE_SKILLS,
+  MAX_HOOF_LEVEL,
+  MAX_HORSE_LEVEL,
   MAX_SKILL_LEVEL,
   SKILL_FRAGMENTS_PER_RANDOM_BOOK,
   applyStoredSkillBookToHero,
+  assignHorseToHero,
   assignSpecialRegimentToHero,
   canHeroUseExclusiveItem,
   canHeroUseExclusiveTroopClass,
   convertFragmentsToRandomSkillBook,
+  createRandomBasicHorse,
   dismantleAllNonLegendSkillBooks,
   dismantleStoredSkillBook,
+  feedHorse,
   getAllEnemyThreatTiles,
   getBaekmaCounterBlockChance,
   getBaekmaReflectDmgReduction,
   getEffectiveAttackRange,
+  getHeroAssignedHorse,
   getHeroAssignedSpecialRegiment,
+  getHeroHorseBonuses,
   getHeroSpecialRegimentSkillIds,
   getNansaArrowCount,
   getReachableTiles,
@@ -93,6 +101,10 @@ import {
   getSquadSynergySummary,
   getUnitThreatEnvelope,
   getZhaoyunMasterTierDef,
+  normalizeHorseItems,
+  normalizeHorses,
+  retrainHorseSkills,
+  upgradeHorseHoof,
   isSpecialRegimentHeirloomHero,
   isZhaoyunAwakened,
   makeSkillBookKey,
@@ -310,11 +322,11 @@ test('previewAttackDamage reflects 8-formation counter advantage vs disadvantage
   assert.equal(prevAdv.estimatedCritRate - prevDis.estimatedCritRate, 13, 'Advantage(+8) vs Disadvantage(-5) differs by +13% crit');
 });
 
-test('every hero in 37-hero HERO_TEMPLATES has 1 designated primary rival and activates passive stats even when off-field', () => {
+test('every hero in 38-hero HERO_TEMPLATES has 1 designated primary rival and activates passive stats even when off-field', () => {
   const heroIds = Object.keys(HERO_TEMPLATES);
-  assert.equal(heroIds.length, 37);
+  assert.equal(heroIds.length, 38);
 
-  // Confirm all newly added generals, fictional sons & 5 popular female heroes exist
+  // Confirm all newly added generals, fictional sons/daughter & 5 popular female heroes exist
   for (const reqId of [
     'machao',
     'zhanghe',
@@ -329,6 +341,7 @@ test('every hero in 37-hero HERO_TEMPLATES has 1 designated primary rival and ac
     'wangyuanji',
     'huangyueying',
     'lvlingqi',
+    'dianling',
   ]) {
     assert.ok(HERO_TEMPLATES[reqId], `Expected hero ${reqId} in HERO_TEMPLATES`);
     assert.ok(HERO_TEMPLATES[reqId].portraitUrl.startsWith('/src/assets/images/'), `${reqId} must use refined local portrait image`);
@@ -951,8 +964,8 @@ test('granular enemy calibration differentiates Tank, Shock, Ranged, Strategist 
   }
 });
 
-test('all 37 heroes, classic basic skills, new collections, and legendary flag exclusivity work properly', () => {
-  assert.equal(Object.keys(HERO_TEMPLATES).length, 37);
+test('all 38 heroes, classic basic skills, new collections, and legendary flag exclusivity work properly', () => {
+  assert.equal(Object.keys(HERO_TEMPLATES).length, 38);
   const newHeroIds = [
     'luxun',
     'lumeng',
@@ -969,6 +982,7 @@ test('all 37 heroes, classic basic skills, new collections, and legendary flag e
     'wangyuanji',
     'huangyueying',
     'lvlingqi',
+    'dianling',
   ];
   for (const id of newHeroIds) {
     assert.ok(HERO_TEMPLATES[id], `Expected hero ${id}`);
@@ -1309,9 +1323,9 @@ test('getBattleCoopForecast accurately predicts adjacent bond ATK%, spear cover,
   assert.equal(lethalCoop.enemyCounter?.willCounter, false);
 });
 
-test('all 37 heroes have unique battle start/victory special dialogues and unified default portrait skin', () => {
+test('all 38 heroes have unique battle start/victory special dialogues and unified default portrait skin', () => {
   const heroIds = Object.keys(HERO_TEMPLATES);
-  assert.equal(heroIds.length, 37);
+  assert.equal(heroIds.length, 38);
 
   for (const hid of heroIds) {
     const tpl = HERO_TEMPLATES[hid];
@@ -1335,10 +1349,24 @@ test('all 37 heroes have unique battle start/victory special dialogues and unifi
   }
 });
 
-test('all 13 Special Regiments start at Lv.1, expose Lv.1..10 training milestones, and scale hero stats cleanly', () => {
-  assert.equal(SPECIAL_REGIMENT_CAMPS.length, 4);
-  assert.equal(SPECIAL_REGIMENTS.length, 13);
+test('all 15 Special Regiments (5 camps x 3) start at Lv.1, expose Lv.1..10 training milestones, and scale hero stats cleanly', () => {
+  assert.equal(SPECIAL_REGIMENT_CAMPS.length, 5);
+  assert.equal(SPECIAL_REGIMENTS.length, 15);
   assert.equal(MAX_REGIMENT_LEVEL, 10);
+
+  for (const camp of SPECIAL_REGIMENT_CAMPS) {
+    assert.equal(camp.regiments.length, 3, `Camp ${camp.id} must strictly organize 3 regiments`);
+  }
+  const biryongCamp = SPECIAL_REGIMENT_CAMPS.find((c) => c.id === 'biryong');
+  assert.ok(biryongCamp, 'Expected 5th camp biryong');
+  assert.deepEqual(
+    biryongCamp.regiments.map((r) => r.id),
+    ['baekma', 'akrae_ssanggeuk', 'geumbum']
+  );
+  const akrae = SPECIAL_REGIMENTS.find((r) => r.id === 'akrae_ssanggeuk');
+  assert.ok(akrae, 'Expected akrae_ssanggeuk variant regiment');
+  assert.equal(akrae.isVariant, true);
+  assert.ok(akrae.heirloomHeroIds.includes('dianling'));
 
   for (const reg of SPECIAL_REGIMENTS) {
     assert.equal(reg.defaultLevel, 1, `${reg.id} must default to Lv.1`);
@@ -1780,5 +1808,143 @@ test('All 13 Special Regiments expose Bingbu effect tables, heirloomStatBonuses,
   });
   assert.ok(vsDeungHeir.estimatedDamage < vsDeungNorm.estimatedDamage * 0.78);
 });
+
+test('Citadel Stable horse system: 10 skills pool, 4 random distinct skills, feeding, hoof +5 cap, retraining, 1:1 assignment, and combat math', () => {
+  assert.equal(HORSE_SKILLS.length, 10);
+
+  const horse = createRandomBasicHorse({ id: 'h_test_1', name: '테스트 준마' });
+  assert.equal(horse.level, 1);
+  assert.equal(horse.hoofLevel, 0);
+  assert.equal(horse.skillIds.length, 4);
+  assert.equal(new Set(horse.skillIds).size, 4, 'Basic horse must have 4 distinct random skills');
+  for (const sid of horse.skillIds) {
+    assert.ok(HORSE_SKILLS.some((s) => s.id === sid), `Skill ${sid} must belong to the 10-skill pool`);
+  }
+
+  // Feed horse through Lv.1 -> Lv.10 cap
+  let fed = horse;
+  for (let i = 0; i < 60; i++) {
+    fed = feedHorse(fed, 60);
+  }
+  assert.equal(fed.level, MAX_HORSE_LEVEL);
+  assert.equal(fed.exp, 0);
+
+  // Hoof upgrades up to +5 cap
+  let hoofed = fed;
+  for (let i = 0; i < MAX_HOOF_LEVEL; i++) {
+    const res = upgradeHorseHoof(hoofed);
+    assert.equal(res.ok, true);
+    hoofed = res.nextHorse;
+  }
+  assert.equal(hoofed.hoofLevel, MAX_HOOF_LEVEL);
+  assert.equal(upgradeHorseHoof(hoofed).ok, false);
+
+  // Retrain rerolls 4 distinct valid skills
+  const retrained = retrainHorseSkills(hoofed);
+  assert.equal(retrained.skillIds.length, 4);
+  assert.equal(new Set(retrained.skillIds).size, 4);
+
+  // 1:1 assignment exclusivity & normalization
+  const h2 = createRandomBasicHorse({ id: 'h_test_2', name: '천리마' });
+  let stable = assignHorseToHero([retrained, h2], 'h_test_1', 'dianling');
+  assert.equal(getHeroAssignedHorse('dianling', stable)?.id, 'h_test_1');
+  stable = assignHorseToHero(stable, 'h_test_2', 'dianling');
+  assert.equal(getHeroAssignedHorse('dianling', stable)?.id, 'h_test_2');
+  assert.equal(stable.find((h) => h.id === 'h_test_1')?.assignedHeroId, undefined);
+
+  const normalizedItems = normalizeHorseItems(undefined);
+  assert.ok(normalizedItems.feed >= 1 && normalizedItems.hoof >= 1);
+  const normalizedHorses = normalizeHorses([
+    { ...retrained, assignedHeroId: 'dianling' },
+    { ...h2, assignedHeroId: 'dianling' },
+  ]);
+  assert.equal(normalizedHorses.filter((h) => h.assignedHeroId === 'dianling').length, 1);
+
+  // Stat calculation + Dilu rough terrain + Akrae & Geumbum combat triggers
+  const dian = makeHeroFixture('dianling', 2);
+  const noHorseStats = calculateHeroCoreAndDerived(dian, [], DEFAULT_BUILDINGS);
+  const withHorseStats = calculateHeroCoreAndDerived(dian, [], DEFAULT_BUILDINGS, {
+    horses: stable.map((h) => (h.id === 'h_test_1' ? { ...h, assignedHeroId: 'dianling' } : { ...h, assignedHeroId: undefined })),
+  });
+  assert.ok(withHorseStats.derived.atk > noHorseStats.derived.atk);
+  assert.ok(withHorseStats.derived.maxHp > noHorseStats.derived.maxHp);
+  assert.ok(withHorseStats.derived.def > noHorseStats.derived.def);
+  const horseBonusSummary = getHeroHorseBonuses(retrained);
+  assert.ok(horseBonusSummary.moveBonus >= 1);
+
+  const roughTiles: TerrainType[][] = [
+    ['PLAIN', 'MOUNTAIN', 'PLAIN', 'PLAIN'],
+    ['PLAIN', 'FOREST', 'RIVER', 'PLAIN'],
+  ];
+  const baseUnit = makeBattleUnitFixture('dianling', 'CRANE', 'ALLY', 0, 0);
+  const diluUnit: BattleUnit = {
+    ...baseUnit,
+    stats: { ...baseUnit.stats, moveRange: 2 },
+    horseSkillIds: ['hs_dilu_leap'],
+  };
+  const diluReach = getReachableTiles({
+    unit: diluUnit,
+    units: [diluUnit],
+    tiles: roughTiles,
+    cols: 4,
+    rows: 2,
+  });
+  assert.equal(diluReach.has('2,0'), true, 'hs_dilu_leap allows traversing rough mountain at cost 1');
+
+  // Akrae Ssanggeuk (Dian Ling >=50% HP) & Geumbum (Zhou Tai on RIVER) damage boosts
+  const enemyUnit = makeBattleUnitFixture('caocao', 'SQUARE', 'ENEMY', 1, 0);
+  const akraeUnit: BattleUnit = {
+    ...baseUnit,
+    specialRegimentId: 'akrae_ssanggeuk',
+    specialRegimentLevel: 1,
+    specialRegimentHeirloomActive: true,
+  };
+  const akraeNorm: BattleUnit = { ...akraeUnit, specialRegimentHeirloomActive: false };
+  const pAkrae = previewAttackDamage({
+    attacker: akraeUnit,
+    defender: enemyUnit,
+    allUnits: [akraeUnit, enemyUnit],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+  });
+  const pAkraeNorm = previewAttackDamage({
+    attacker: akraeNorm,
+    defender: enemyUnit,
+    allUnits: [akraeNorm, enemyUnit],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+  });
+  assert.ok(pAkrae.estimatedDamage > pAkraeNorm.estimatedDamage * 1.15);
+
+  const geumbumUnit: BattleUnit = {
+    ...makeBattleUnitFixture('zhoutai', 'CRANE', 'ALLY', 2, 1),
+    specialRegimentId: 'geumbum',
+    specialRegimentLevel: 1,
+    specialRegimentHeirloomActive: true,
+  };
+  const geumbumNorm: BattleUnit = { ...geumbumUnit, specialRegimentHeirloomActive: false };
+  const pGeum = previewAttackDamage({
+    attacker: geumbumUnit,
+    defender: enemyUnit,
+    allUnits: [geumbumUnit, enemyUnit],
+    bonds: {},
+    weather: 'RAIN',
+    targetTerrain: 'PLAIN',
+    attackerTerrain: 'RIVER',
+  });
+  const pGeumNorm = previewAttackDamage({
+    attacker: geumbumNorm,
+    defender: enemyUnit,
+    allUnits: [geumbumNorm, enemyUnit],
+    bonds: {},
+    weather: 'RAIN',
+    targetTerrain: 'PLAIN',
+    attackerTerrain: 'RIVER',
+  });
+  assert.ok(pGeum.estimatedDamage > pGeumNorm.estimatedDamage * 1.15);
+});
+
 
 

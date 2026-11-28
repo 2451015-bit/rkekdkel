@@ -60,6 +60,7 @@ import {
   FormationId,
   FormationSlot,
   HeroInstance,
+  HorseInstance,
   InventoryItem,
   MissionDef,
   Rarity,
@@ -90,7 +91,9 @@ import {
   getFormationRowBonus,
   getHeroActiveTroopClass,
   getHeroAffectionCap,
+  getHeroAssignedHorse,
   getHeroAssignedSpecialRegiment,
+  getHeroHorseBonuses,
   getHeroMasterFeatureCap,
   getHeroMasterFeatureTotals,
   getHeroMasterGrade,
@@ -146,6 +149,7 @@ interface BattleViewProps {
   activeCitadelEdicts?: CitadelEdictId[];
   bonds: Record<string, BondState>;
   specialRegiments?: Record<string, SpecialRegimentState>;
+  horses?: HorseInstance[];
   compact?: boolean;
   onFinishBattle: (result: BattleResultSummary, advanceDayNow?: boolean) => void;
   onRetreat: () => void;
@@ -383,6 +387,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   activeCitadelEdicts = [],
   bonds,
   specialRegiments = {},
+  horses = [],
   compact = false,
   onFinishBattle,
   onRetreat,
@@ -446,6 +451,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const unitFormId: FormationId = hero.formationId ?? formationId;
         const unitDocLv = getDocLv(unitFormId);
         const assignedReg = getHeroAssignedSpecialRegiment(slot.heroId, specialRegiments);
+        const assignedHorse = getHeroAssignedHorse(slot.heroId, horses);
+        const horseBonuses = getHeroHorseBonuses(assignedHorse);
 
         const { core, derived } = calculateHeroCoreAndDerived(hero, inventory, buildings, {
           formationId: unitFormId,
@@ -462,6 +469,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           deployedIds: activeHeroIds,
           activeCitadelEdicts,
           specialRegiments,
+          horses,
         });
 
         const masterEligible = isMasterEligibleHero(slot.heroId);
@@ -478,6 +486,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             colEval.bonuses.startSp +
             featureTotals.startSp +
             regimentStartSp +
+            horseBonuses.startSp +
             (edictSet.has('SWIFT_MARCH') ? 25 : 0)
         );
 
@@ -563,6 +572,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
           specialRegimentHeirloomActive: assignedReg?.isHeirloom,
           specialRegimentExtraActionUsed: false,
           baekmaTempRangeBonus: false,
+          horseId: assignedHorse?.id,
+          horseName: assignedHorse?.name,
+          horseLevel: assignedHorse?.level,
+          horseHoofLevel: assignedHorse?.hoofLevel,
+          horseSkillIds: assignedHorse?.skillIds,
         };
       });
 
@@ -1653,6 +1667,34 @@ export const BattleView: React.FC<BattleViewProps> = ({
             addLog(`${adjEnemy.name} 격파!`, 'VICTORY');
           }
         });
+      }
+      if (attRef.specialRegimentId === 'akrae_ssanggeuk' && defRef.hp > 0) {
+        if ((defenderWasGuarding || defRef.statuses.some((s) => s.type === 'SHIELD')) && Math.random() < 0.4) {
+          applyStatusSafe(defRef, 'STUN', 1);
+          spawnPopup(defRef.x, defRef.y, '쌍극 파쇄!', 'INFO');
+          addLog(`[악래쌍극위 · 쌍극 파쇄] ${defRef.name}의 방어진을 부수고 1턴 기절을 부여했습니다!`, 'SYNERGY');
+        }
+      }
+      if (attRef.specialRegimentId === 'geumbum' && defRef.hp > 0) {
+        applyStatusSafe(defRef, 'MORALE_DOWN', 2);
+        attRef.sp = Math.min(attRef.stats.maxSp, attRef.sp + 10);
+        addLog(`[금범군 · 수전 강습] ${defRef.name}에게 2턴 사기저하를 부여하고 기력 +10을 확보했습니다!`, 'SYNERGY');
+      }
+    }
+
+    // 0-C. Equipped Horse On-Hit Lifesteal (선혈 구주혼 등)
+    if (attRef.team === 'ALLY' && attRef.hp > 0 && attRef.horseSkillIds?.length) {
+      const hBonuses = getHeroHorseBonuses({
+        grade: 'NORMAL',
+        level: attRef.horseLevel ?? 1,
+        hoofLevel: attRef.horseHoofLevel ?? 0,
+        skillIds: attRef.horseSkillIds,
+      });
+      if (hBonuses.lifestealPct > 0) {
+        const healAmt = Math.max(6, Math.round(attRef.stats.maxHp * (hBonuses.lifestealPct / 100)));
+        attRef.hp = Math.min(attRef.stats.maxHp, attRef.hp + healAmt);
+        spawnPopup(attRef.x, attRef.y, `군마 회복 ↑${healAmt}`, 'HEAL');
+        addLog(`[${attRef.horseName ?? '군마'} · 선혈 구주혼] ${attRef.name} 병력 ${healAmt} 회복!`, 'HEAL');
       }
     }
 
@@ -2821,6 +2863,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
             u.team === 'ALLY' && u.specialRegimentId
               ? getSpecialRegimentBonusesForLevel(u.specialRegimentId, u.specialRegimentLevel ?? 1).totals.spPerTurn ?? 0
               : 0;
+          const horseSpRegen =
+            u.team === 'ALLY' && u.horseSkillIds?.length
+              ? getHeroHorseBonuses({
+                  grade: 'NORMAL',
+                  level: u.horseLevel ?? 1,
+                  hoofLevel: u.horseHoofLevel ?? 0,
+                  skillIds: u.horseSkillIds,
+                }).spPerTurn
+              : 0;
 
           let conduitRegen = 0;
           if (u.team === 'ALLY') {
@@ -2836,7 +2887,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
           return {
             ...u,
             hp,
-            sp: Math.min(u.stats.maxSp, u.sp + baseRegen + formRegen + masterRegen + regimentSpRegen + conduitRegen),
+            sp: Math.min(
+              u.stats.maxSp,
+              u.sp + baseRegen + formRegen + masterRegen + regimentSpRegen + horseSpRegen + conduitRegen
+            ),
             movedDistThisTurn: 0,
             hasMoved: false,
             hasActed: false,
@@ -3251,12 +3305,24 @@ export const BattleView: React.FC<BattleViewProps> = ({
             const allyRegTotals = bestAlly.specialRegimentId
               ? getSpecialRegimentBonusesForLevel(bestAlly.specialRegimentId, bestAlly.specialRegimentLevel ?? 1).totals
               : {};
-            const counterBonusMult = 1 + (allyRegTotals.counterDmgPct ?? 0) / 100;
+            const allyHorseCounterPct =
+              bestAlly.horseSkillIds?.length
+                ? getHeroHorseBonuses({
+                    grade: 'NORMAL',
+                    level: bestAlly.horseLevel ?? 1,
+                    hoofLevel: bestAlly.horseHoofLevel ?? 0,
+                    skillIds: bestAlly.horseSkillIds,
+                  }).counterDmgPct
+                : 0;
+            const isAkraeHeirloom =
+              bestAlly.specialRegimentId === 'akrae_ssanggeuk' && Boolean(bestAlly.specialRegimentHeirloomActive);
+            const akraeCounterBonusPct = isAkraeHeirloom ? 55 : 0;
+            const counterBonusMult = 1 + ((allyRegTotals.counterDmgPct ?? 0) + allyHorseCounterPct + akraeCounterBonusPct) / 100;
             let cDmg = Math.max(10, Math.round(counterForecast.estimatedDamage * cMult * counterBonusMult));
             let counterCrit = false;
             const isCheongjuHeirloom =
               bestAlly.specialRegimentId === 'cheongju' && Boolean(bestAlly.specialRegimentHeirloomActive);
-            if (isCheongjuHeirloom && Math.random() * 100 < counterForecast.estimatedCritRate) {
+            if ((isCheongjuHeirloom || isAkraeHeirloom) && Math.random() * 100 < counterForecast.estimatedCritRate) {
               counterCrit = true;
               cDmg = Math.round(cDmg * 1.55);
             }
@@ -3270,6 +3336,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
               `${bestAlly.name}의 ${isSpearVsCav ? '기병 저지 ' : ''}${counterCrit ? '치명 ' : ''}반격! 적 ${enemy.name}에게 ${cDmg} 피해.`,
               counterCrit ? 'CRIT' : 'DAMAGE'
             );
+            if (isAkraeHeirloom && enemy.hp > 0) {
+              applyStatusSafe(enemy, 'MORALE_DOWN', 2);
+              addLog(`[악래쌍극위 · 쌍극 반격] 적 ${enemy.name}의 사기를 꺾었습니다!`, 'SYNERGY');
+            }
             if (isCheongjuHeirloom) {
               if (enemy.hp > 0) {
                 applyStatusSafe(enemy, 'MORALE_DOWN', 2);

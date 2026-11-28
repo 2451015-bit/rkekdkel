@@ -8,8 +8,9 @@ import {
   Coins,
 } from 'lucide-react';
 import { SKILLS, SUPPLY_ART } from '../data/gameData';
-import { ItemSlot, Rarity, SkillGachaPullResult } from '../types/game';
+import { HorseItemBag, HorseItemType, ItemSlot, Rarity, SkillGachaPullResult } from '../types/game';
 import {
+  HORSE_ITEM_DEFS,
   getSkillBookGradeColor,
   getSkillBookGradeLabel,
   getSkillGradeColor,
@@ -20,13 +21,15 @@ interface ArmoryShopViewProps {
   gold: number;
   stones: number;
   storedSkillBooks?: Record<string, number>;
+  horseItems?: HorseItemBag;
   openSkillGachaNonce?: number;
   onBuySupply: (type: 'MANUAL' | 'WINE' | 'STONES') => void;
+  onBuyHorseItem?: (type: HorseItemType) => void;
   onPullSkillGacha: (count: 1 | 10) => SkillGachaPullResult[];
   onOpenWarehouseSkillBooks?: () => void;
 }
 
-type ShopPortalId = 'SUPPLIES' | 'SKILL_GACHA';
+type ShopPortalId = 'SUPPLIES' | 'STABLE_SUPPLIES' | 'SKILL_GACHA';
 
 const RARITY_COLORS: Record<Rarity, string> = {
   COMMON: '#9EA4B0',
@@ -53,8 +56,10 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   gold,
   stones,
   storedSkillBooks = {},
+  horseItems = { feed: 0, hoof: 0, summonTicket: 0, retrainScroll: 0 },
   openSkillGachaNonce = 0,
   onBuySupply,
+  onBuyHorseItem,
   onPullSkillGacha,
   onOpenWarehouseSkillBooks,
 }) => {
@@ -90,7 +95,8 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
     label: string;
     sub: string;
   }[] = [
-    { id: 'SUPPLIES', label: '보급품 진열대', sub: '교본 · 명주 · 수련석' },
+    { id: 'SUPPLIES', label: '보급품 진열대', sub: '교본 · 명주 · 수련석 · 마구간' },
+    { id: 'STABLE_SUPPLIES', label: '마구간 상점', sub: '마패 · 말 먹이 · 발굽 · 조교서' },
     { id: 'SKILL_GACHA', label: '비서 뽑기', sub: `기본 스킬 ${basicSkills.length}종` },
   ];
 
@@ -368,14 +374,14 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
 
               <div className="relative z-10 @3xl:px-3 pt-1">
                 {shopPortal === 'SUPPLIES' && (
-                  <div className="space-y-4">
+                  <div className="space-y-5">
                     <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#7D3A2A]/60">
                       <div>
                         <h3 className="text-sm @xl:text-base font-extrabold text-[#FFEBC4]">
                           전술 보급품 · 군수 상점
                         </h3>
                         <p className="text-[11px] text-[#E6C7A3]">
-                          병종 훈련 교본, 두강주 명주, 백련 수련석을 상시 보급합니다.
+                          병종 훈련 교본, 두강주 명주, 백련 수련석 및 마구간 군마 물품을 상시 보급합니다.
                         </p>
                       </div>
                     </div>
@@ -418,6 +424,86 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                         price: 240,
                         canBuy: gold >= 240,
                         onBuy: () => onBuySupply('STONES'),
+                      })}
+                    </div>
+
+                    {onBuyHorseItem && (
+                      <div className="space-y-3 pt-2 border-t border-[#7D3A2A]/60">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <h4 className="text-xs @xl:text-sm font-extrabold text-[#FFEBC4]">
+                              성채 마구간 물품 · 먹이 · 발굽(편자) · 마패
+                            </h4>
+                            <p className="text-[11px] text-[#E6C7A3]">
+                              구입한 물품은 [성채 경영 → 마구간]에서 군마 소환·레벨업·말굽 단련·스킬 재부여에 사용합니다.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-4 gap-3">
+                          {(
+                            [
+                              { type: 'HORSE_SUMMON' as const, rarity: 'EPIC' as Rarity, chips: ['랜덤 4스킬', '마구간 소환'] },
+                              { type: 'HORSE_FEED' as const, rarity: 'COMMON' as Rarity, chips: ['EXP +60', 'Lv.1~10 육성'] },
+                              { type: 'HORSE_HOOF' as const, rarity: 'RARE' as Rarity, chips: ['편자 +1강', '회피·방어·이동'] },
+                              { type: 'HORSE_RETRAIN' as const, rarity: 'LEGENDARY' as Rarity, chips: ['10종 스킬풀', '4스킬 재부여'] },
+                            ]
+                          ).map(({ type, rarity, chips }) => {
+                            const def = HORSE_ITEM_DEFS[type];
+                            const owned = horseItems[def.bagKey] ?? 0;
+                            return renderEventShopCard({
+                              key: `horse_${type}`,
+                              title: def.name,
+                              rarity,
+                              badgeCountText: `보유 ${owned}`,
+                              statsChips: chips,
+                              description: def.summary,
+                              price: def.price,
+                              canBuy: gold >= def.price,
+                              onBuy: () => onBuyHorseItem(type),
+                            });
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {shopPortal === 'STABLE_SUPPLIES' && onBuyHorseItem && (
+                  <div data-testid="stable-shop-panel" className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#7D3A2A]/60">
+                      <div>
+                        <h3 className="text-sm @xl:text-base font-extrabold text-[#FFEBC4]">
+                          마구간 명마 보급 상점 (먹이 · 말굽 · 조교서)
+                        </h3>
+                        <p className="text-[11px] text-[#E6C7A3]">
+                          모든 물품은 [성채 경영 → 성채 마구간]에서 즉시 사용할 수 있으며, 기본 군마에는 10종 중 4종의 명마 스킬이 랜덤 부여됩니다.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-4 gap-3.5">
+                      {(
+                        [
+                          { type: 'HORSE_SUMMON' as const, rarity: 'EPIC' as Rarity, chips: ['랜덤 4스킬', '기본 군마'] },
+                          { type: 'HORSE_FEED' as const, rarity: 'COMMON' as Rarity, chips: ['EXP +60', '군마 성장'] },
+                          { type: 'HORSE_HOOF' as const, rarity: 'RARE' as Rarity, chips: ['말굽 +1강', '최대 +5강'] },
+                          { type: 'HORSE_RETRAIN' as const, rarity: 'LEGENDARY' as Rarity, chips: ['10종 풀', '스킬 재추첨'] },
+                        ]
+                      ).map(({ type, rarity, chips }) => {
+                        const def = HORSE_ITEM_DEFS[type];
+                        const owned = horseItems[def.bagKey] ?? 0;
+                        return renderEventShopCard({
+                          key: `stable_tab_${type}`,
+                          title: def.name,
+                          rarity,
+                          badgeCountText: `보유 ${owned}`,
+                          statsChips: chips,
+                          description: def.detail,
+                          price: def.price,
+                          canBuy: gold >= def.price,
+                          onBuy: () => onBuyHorseItem(type),
+                        });
                       })}
                     </div>
                   </div>

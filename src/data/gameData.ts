@@ -2735,6 +2735,45 @@ export const SKILLS: Record<string, SkillDef> = {
     scalingDetail: '최강 여걸 광역 = ATK × 2.48 · 2턴 화상 부여',
     learnableFamilies: 'ALL',
   },
+  sig_dian_twin_halberd: {
+    id: 'sig_dian_twin_halberd',
+    name: '쌍철극 분쇄진',
+    baseGrade: 'S',
+    isNewSkill: true,
+    type: 'PHYSICAL',
+    element: 'METAL',
+    spCost: 26,
+    cooldown: 1,
+    range: 1,
+    aoeRadius: 0,
+    powerRatio: 1.98,
+    statusEffect: 'MORALE_DOWN',
+    statusDuration: 2,
+    description:
+      '아버지 고악래(전위)의 비술을 계승한 쌍철극 연격! 적 방패를 박살 내며 강력한 물리 피해와 2턴 [사기 저하]를 가합니다.',
+    scalingDetail: '단일 방쇄 = ATK × 1.98 · 적 사기 저하(방어 -20%) 2턴 부여',
+    learnableFamilies: ['SPEAR', 'GUARDIAN', 'CAVALRY'],
+  },
+  awk_dian_wancheng_fury: {
+    id: 'awk_dian_wancheng_fury',
+    name: '각성 · 완성 불굴의 여혼',
+    baseGrade: 'SS',
+    isAwakenedUltimate: true,
+    isNewSkill: true,
+    type: 'PHYSICAL',
+    element: 'METAL',
+    spCost: 36,
+    cooldown: 2,
+    range: 1,
+    aoeRadius: 1,
+    powerRatio: 2.52,
+    statusEffect: 'STUN',
+    statusDuration: 1,
+    description:
+      '천하 제일 호위무장 전위의 유지를 이은 악래의 진격! 주위 적진을 쌍극으로 휩쓸어 압도적 피해와 1턴 [기절]을 부여합니다.',
+    scalingDetail: '전용 각성 극의 = ATK × 2.52 · 주위 1칸 기절 1턴 부여',
+    learnableFamilies: 'ALL',
+  },
   // === 특수 병종 전용 습득 스킬 (백마의종 Lv.1+) ===
   reg_gyeokchim: {
     id: 'reg_gyeokchim',
@@ -4325,6 +4364,31 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     quote: '아버지의 천하무쌍, 제가 이 십자극으로 이어가겠어요! 비켜서지 않으면 베일 뿐!',
     bio: '여포와 초선 가문의 맏딸이자 여준·여린의 누나. 부친의 압도적 무위와 모친의 기품을 겸비한 십자극의 여무장입니다.',
   },
+  dianling: {
+    id: 'dianling',
+    name: '전령',
+    courtesyName: '소래',
+    title: '고악래의 유녀 · 쌍철극의 여무장',
+    faction: 'WEI',
+    baseGrade: 'S',
+    portraitUrl: '/src/assets/images/hero_female_dian_1795879314878.jpg',
+    element: 'METAL',
+    defaultClass: 'halberdier',
+    aptitude: { SPEAR: 'S', GUARDIAN: 'S', CAVALRY: 'A', ARCHER: 'B', STRATEGIST: 'B' },
+    baseStats: { str: 25, int: 11, ldr: 18, agi: 21 },
+    growthPerLevel: { str: 5, int: 1, ldr: 3, agi: 4 },
+    affectionCap: 95,
+    statCapBonus: { str: 16, ldr: 10 },
+    innateTraits: ['unstoppable_might', 'iron_bulwark'],
+    awakenableTraits: ['one_vs_thousand', 'swift_raid'],
+    signatureSkillId: 'sig_dian_twin_halberd',
+    awakenedSkillId: 'awk_dian_wancheng_fury',
+    startingSkills: ['tac_iron_aegis', 'tac_crit_focus'],
+    recruitCostGold: 520,
+    recruitRequiredFame: 80,
+    quote: '아버지가 목숨으로 지킨 전선을 이제 제 쌍철극이 이어받겠습니다. 물러섬 따윈 없어요!',
+    bio: '완성에서 주군을 지키다 젊은 나이에 장렬히 스러진 괴력의 무장 전위의 외동딸이라는 가상의 여무장. 부친의 쌍철극과 불굴의 호위 혼을 물려받아 [악래쌍극위] 변종을 이끕니다.',
+  },
 };
 
 /**
@@ -5344,6 +5408,31 @@ export const HISTORICAL_BONDS: Record<
     bonusLabel: '장비를 향한 승부욕 · 보유 시 상시 공격력·치명 상승',
     isRival: true,
   },
+  [makePairKey('dianling', 'jiaxu')]: {
+    category: 'RIVAL',
+    title: '완성 야습의 원한 (숙적)',
+    initialAffinity: 70,
+    bonusLabel: '부친 전위의 원수를 마주한 투지 · 상시 공격력·관통 상승',
+    isRival: true,
+  },
+  [makePairKey('dianling', 'caocao')]: {
+    category: 'TRUST',
+    title: '고악래의 유업을 잇는 신의',
+    initialAffinity: 170,
+    bonusLabel: '인접 배치 시 방어·치명 +10% · 전열 엄호 강화',
+  },
+  [makePairKey('dianling', 'lvlingqi')]: {
+    category: 'COMRADE',
+    title: '천하 무장의 두 딸 · 쌍극 결의',
+    initialAffinity: 155,
+    bonusLabel: '동시 전열 배치 시 물리 공격·치명타 +9%',
+  },
+  [makePairKey('dianling', 'xuhuang')]: {
+    category: 'COMRADE',
+    title: '위군 선봉 무사의 결속',
+    initialAffinity: 145,
+    bonusLabel: '인접 전열 시 공격력 +8% · 반격 위력 상승',
+  },
 };
 
 export const HERO_PRIMARY_RIVAL: Record<
@@ -5387,6 +5476,7 @@ export const HERO_PRIMARY_RIVAL: Record<
   wangyuanji: { rivalId: 'huangyueying', title: '천하 여류 지략가의 지성 대결', offFieldFlavor: '촉한 기묘의 발명가 황월영을 의식하며 비도 급소 사격과 통찰력을 벼릅니다.' },
   huangyueying: { rivalId: 'wangyuanji', title: '천하 여류 지략가의 지성 대결', offFieldFlavor: '위진의 혜안 왕원희와 자웅을 겨루기 위해 기관술과 책략을 상시 연마합니다.' },
   lvlingqi: { rivalId: 'zhangfei', title: '십자극과 장팔사모의 호승부', offFieldFlavor: '호뢰관의 숙적 장비에 맞서 비장 가문 십자극의 돌파력을 상시 불태웁니다.' },
+  dianling: { rivalId: 'jiaxu', title: '완성 기습의 원한', offFieldFlavor: '아버지 전위를 앗아간 완성의 지략가 가후를 의식하며 쌍철극의 위력을 벼립니다.' },
 };
 
 export const COLLECTIONS: CollectionDef[] = [
@@ -6478,6 +6568,8 @@ export const DECISIVE_SKILL_DIALOGUES: Record<string, string> = {
   awk_sima_swift_verdict: '모든 수가 한눈에 읽혔다! 선견의 비도가 단숨에 적의 급소를 꿰뚫는다!',
   awk_celestial_mechanica: '천문과 기관이 맞물린 팔진화포 가동! 계산된 포화 앞에 살아남을 진형은 없다!',
   awk_demon_daughter_tempest: '귀신의 피를 이은 천화십자극! 아버지 못지않은 무쌍의 일격을 보여주마!',
+  sig_dian_twin_halberd: '고악래의 쌍철극이 울린다! 이 일격 앞에 방패 따윈 종잇장일 뿐!',
+  awk_dian_wancheng_fury: '완성의 원혼이여, 내 쌍극에 깃들어라! 악래 불굴의 일격으로 길을 연다!',
 
   // 결정적 기본 전술 스킬 (Decisive Tactical Skills)
   tac_fire_ploy: '불길을 질러 적의 진영을 태워버려라! 화공 앞에 버틸 자 없다!',
@@ -6657,6 +6749,10 @@ export const HERO_BATTLE_DIALOGUES: Record<string, { start: string; victory: str
   lvlingqi: {
     start: '내 십자극 앞에 머뭇거릴 틈은 없어! 아버지 못지않은 일격을 보여주겠어!',
     victory: '후훗, 이 정도쯤이야! 우리 가문의 이름을 걸고 거둔 당당한 승리야!',
+  },
+  dianling: {
+    start: '고악래의 피와 쌍철극을 이은 전령, 선봉에 서겠습니다! 아무도 이곳을 지나갈 수 없어요!',
+    victory: '아버지, 보고 계신가요? 오늘도 제 쌍철극이 아군의 승리를 지켜냈습니다!',
   },
 };
 

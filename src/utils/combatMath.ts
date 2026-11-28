@@ -37,6 +37,11 @@ import {
   GlobalCastleBuffs,
   HeroInstance,
   HeroPromotionTier,
+  HorseGrade,
+  HorseInstance,
+  HorseItemBag,
+  HorseItemType,
+  HorseSkillDef,
   InventoryItem,
   MasterFeatureDef,
   MilitaryBookGrade,
@@ -2523,6 +2528,448 @@ export function assignSpecialRegimentToHero(params: {
   };
 }
 
+// ============================================================
+// 성채 마구간 (Stable) & 삼국지 명마 스킬 10종 시스템
+// ============================================================
+export const MAX_HORSE_LEVEL = 10;
+export const MAX_HOOF_LEVEL = 5;
+
+export const HORSE_GRADE_META: Record<HorseGrade, { label: string; color: string; statScale: number }> = {
+  NORMAL: { label: '기본 군마', color: '#A8B2C2', statScale: 1.0 },
+  FINE: { label: '양마', color: '#4F94D4', statScale: 1.15 },
+  RARE: { label: '명마', color: '#B277E0', statScale: 1.3 },
+  LEGENDARY: { label: '천하명마', color: '#F5B041', statScale: 1.5 },
+};
+
+export const HORSE_BREED_TEMPLATES: { breedName: string; defaultNames: string[]; grade: HorseGrade }[] = [
+  { breedName: '서량 준마', defaultNames: ['한혈총', '적풍', '질뢰총'], grade: 'NORMAL' },
+  { breedName: '유주 백마', defaultNames: ['백설', '은풍', '설비총'], grade: 'NORMAL' },
+  { breedName: '오환 천리마', defaultNames: ['천리풍', '삭풍', '현운'], grade: 'NORMAL' },
+  { breedName: '강동 철제마', defaultNames: ['청류총', '화풍', '창해'], grade: 'NORMAL' },
+  { breedName: '완성 준총', defaultNames: ['비전총', '적염', '철제'], grade: 'NORMAL' },
+];
+
+export const HORSE_ITEM_DEFS: Record<
+  HorseItemType,
+  {
+    type: HorseItemType;
+    name: string;
+    price: number;
+    bagKey: keyof HorseItemBag;
+    summary: string;
+    detail: string;
+  }
+> = {
+  HORSE_SUMMON: {
+    type: 'HORSE_SUMMON',
+    name: '군마 소환패 (마패)',
+    price: 320,
+    bagKey: 'summonTicket',
+    summary: '마구간에서 기본 군마 1필 소환 (랜덤 4스킬)',
+    detail: '역참의 마패를 사용해 10종의 명마 스킬 중 4종을 랜덤으로 지닌 기본 군마 1필을 마구간에 들입니다.',
+  },
+  HORSE_FEED: {
+    type: 'HORSE_FEED',
+    name: '특제 건초 · 말 먹이',
+    price: 90,
+    bagKey: 'feed',
+    summary: '마구간에서 말 경험치 +60 (Lv.1~10 육성)',
+    detail: '마구간에서 선택된 군마에게 먹이를 주면 경험치 +60을 획득해 레벨과 장수 지원 스탯이 성장합니다.',
+  },
+  HORSE_HOOF: {
+    type: 'HORSE_HOOF',
+    name: '강철 편자 · 말굽',
+    price: 160,
+    bagKey: 'hoof',
+    summary: '마구간에서 말굽 +1 단련 (최대 +5강)',
+    detail: '강철 말굽(편자)을 교체해 방어·회피·민첩 보너스를 영구 강화하고 +3/+5강에서 이동/관통 보너스를 얻습니다.',
+  },
+  HORSE_RETRAIN: {
+    type: 'HORSE_RETRAIN',
+    name: '백락 조교서',
+    price: 220,
+    bagKey: 'retrainScroll',
+    summary: '마구간에서 말의 4개 스킬을 랜덤 재부여',
+    detail: '10종의 삼국지 명마 스킬 풀에서 4개의 고유 스킬을 새롭게 랜덤 추첨하여 말에 부여합니다.',
+  },
+};
+
+export const HORSE_SKILLS: HorseSkillDef[] = [
+  {
+    id: 'hs_chitu_charge',
+    name: '적토 질풍',
+    hanja: '赤兎疾風',
+    originHorse: '적토마 (여포·관우)',
+    category: 'OFFENSE',
+    summary: '장수 공격력 +8%, 평지 타일에서 공격 시 피해 +12%',
+    bonuses: { atkPct: 8, plainAtkPct: 12 },
+  },
+  {
+    id: 'hs_dilu_leap',
+    name: '적로 험지도약',
+    hanja: '的盧躍溪',
+    originHorse: '적로마 (유비)',
+    category: 'MOBILITY',
+    summary: '장수 회피 +7%, 숲·산악·강가 등 모든 험지 이동 비용 1 고정',
+    bonuses: { evadeBonus: 7, ignoreRoughTerrainMove: true },
+  },
+  {
+    id: 'hs_jueying_phantom',
+    name: '절영 무영보',
+    hanja: '絕影無影',
+    originHorse: '절영 (조조)',
+    category: 'MOBILITY',
+    summary: '장수 이동력 +1, 민첩(AGI) +3, 회피율 +5%',
+    bonuses: { moveBonus: 1, coreAgi: 3, evadeBonus: 5 },
+  },
+  {
+    id: 'hs_feidian_flash',
+    name: '조황비전 섬광',
+    hanja: '爪黃飛電',
+    originHorse: '조황비전 (조조)',
+    category: 'OFFENSE',
+    summary: '장수 치명타 확률 +8%, 통솔(LDR) +2',
+    bonuses: { critBonus: 8, coreLdr: 2 },
+  },
+  {
+    id: 'hs_dahwan_bulwark',
+    name: '대완 철갑마',
+    hanja: '大宛鐵甲',
+    originHorse: '대완 한혈마',
+    category: 'DEFENSE',
+    summary: '장수 방어력 +9%, 최대 병력(HP) +6%',
+    bonuses: { defPct: 9, hpPct: 6 },
+  },
+  {
+    id: 'hs_bailong_mane',
+    name: '야조 쇄도',
+    hanja: '夜照碎濤',
+    originHorse: '야조옥사자 (조운)',
+    category: 'OFFENSE',
+    summary: '장수 무력(STR) +2, 방어 관통 +10%',
+    bonuses: { coreStr: 2, defPiercePct: 10 },
+  },
+  {
+    id: 'hs_wuzhui_cry',
+    name: '오추 패왕기',
+    hanja: '烏騅霸氣',
+    originHorse: '오추마 (항우)',
+    category: 'TACTIC',
+    summary: '장수 개전 기력(SP) +12, 매 턴 기력(SP) 회복 +4',
+    bonuses: { startSp: 12, spPerTurn: 4 },
+  },
+  {
+    id: 'hs_taixu_stratagem',
+    name: '백학 팔진보',
+    hanja: '白鶴八陣',
+    originHorse: '백학 (사마의/책사)',
+    category: 'TACTIC',
+    summary: '장수 지력(INT) +3, 책략 위력(MAG) +9%',
+    bonuses: { coreInt: 3, magPct: 9 },
+  },
+  {
+    id: 'hs_sanguo_vital',
+    name: '선혈 구주혼',
+    hanja: '鮮血救主',
+    originHorse: '구주 명마',
+    category: 'DEFENSE',
+    summary: '장수 공격 명중 시 최대 병력 5% 회복, 피격 피해 -4%',
+    bonuses: { lifestealPct: 5, dmgTakenReductionPct: 4 },
+  },
+  {
+    id: 'hs_breeze_counter',
+    name: '천리 역습각',
+    hanja: '千里逆襲',
+    originHorse: '화류·절진마',
+    category: 'OFFENSE',
+    summary: '장수 반격 피해 +18%, 치명타 확률 +4%',
+    bonuses: { counterDmgPct: 18, critBonus: 4 },
+  },
+];
+
+export const HORSE_SKILL_MAP: Record<string, HorseSkillDef> = Object.fromEntries(
+  HORSE_SKILLS.map((s) => [s.id, s])
+);
+
+export function getHorseRequiredExp(level: number): number {
+  const lv = Math.max(1, Math.min(MAX_HORSE_LEVEL, Math.round(level || 1)));
+  return 60 + (lv - 1) * 40;
+}
+
+export function rollRandomHorseSkillIds(count = 4, rng: () => number = Math.random): string[] {
+  const pool = HORSE_SKILLS.map((s) => s.id);
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, Math.min(count, pool.length));
+}
+
+export function createRandomBasicHorse(opts?: {
+  id?: string;
+  name?: string;
+  breedName?: string;
+  grade?: HorseGrade;
+  assignedHeroId?: string;
+  rng?: () => number;
+}): HorseInstance {
+  const rng = opts?.rng ?? Math.random;
+  const tpl = HORSE_BREED_TEMPLATES[Math.floor(rng() * HORSE_BREED_TEMPLATES.length)] ?? HORSE_BREED_TEMPLATES[0];
+  const pickName = tpl.defaultNames[Math.floor(rng() * tpl.defaultNames.length)] ?? '서량 준마';
+  return {
+    id: opts?.id ?? `horse_${Date.now()}_${Math.floor(rng() * 100000)}`,
+    name: opts?.name ?? pickName,
+    breedName: opts?.breedName ?? tpl.breedName,
+    grade: opts?.grade ?? 'NORMAL',
+    level: 1,
+    exp: 0,
+    hoofLevel: 0,
+    skillIds: rollRandomHorseSkillIds(4, rng),
+    ...(opts?.assignedHeroId ? { assignedHeroId: opts.assignedHeroId } : {}),
+  };
+}
+
+export function normalizeHorseItems(bag?: Partial<HorseItemBag> | null): HorseItemBag {
+  return {
+    feed: Math.max(0, Math.round(bag?.feed ?? 2)),
+    hoof: Math.max(0, Math.round(bag?.hoof ?? 1)),
+    summonTicket: Math.max(0, Math.round(bag?.summonTicket ?? 1)),
+    retrainScroll: Math.max(0, Math.round(bag?.retrainScroll ?? 1)),
+  };
+}
+
+export function normalizeHorses(
+  horses?: HorseInstance[] | null,
+  validHeroIds?: Set<string>
+): HorseInstance[] {
+  if (!Array.isArray(horses) || horses.length === 0) return [];
+  const seenHeroIds = new Set<string>();
+  const seenIds = new Set<string>();
+  const out: HorseInstance[] = [];
+
+  for (let idx = 0; idx < horses.length; idx++) {
+    const h = horses[idx];
+    if (!h || typeof h !== 'object') continue;
+    let id = typeof h.id === 'string' && h.id.trim() ? h.id.trim() : `horse_migrated_${idx}`;
+    if (seenIds.has(id)) id = `${id}_${idx}`;
+    seenIds.add(id);
+
+    const validSkills = Array.isArray(h.skillIds)
+      ? Array.from(new Set(h.skillIds.filter((sid) => Boolean(HORSE_SKILL_MAP[sid]))))
+      : [];
+    while (validSkills.length < 4) {
+      const nextPool = HORSE_SKILLS.filter((s) => !validSkills.includes(s.id));
+      if (nextPool.length === 0) break;
+      validSkills.push(nextPool[0].id);
+    }
+
+    let assigned =
+      typeof h.assignedHeroId === 'string' && h.assignedHeroId.trim().length > 0
+        ? h.assignedHeroId.trim()
+        : undefined;
+    if (assigned && validHeroIds && !validHeroIds.has(assigned)) {
+      assigned = undefined;
+    }
+    if (assigned && seenHeroIds.has(assigned)) {
+      assigned = undefined;
+    }
+    if (assigned) seenHeroIds.add(assigned);
+
+    const grade: HorseGrade =
+      h.grade && HORSE_GRADE_META[h.grade] ? h.grade : 'NORMAL';
+
+    out.push({
+      id,
+      name: typeof h.name === 'string' && h.name.trim() ? h.name.trim() : '준마',
+      breedName: typeof h.breedName === 'string' && h.breedName.trim() ? h.breedName.trim() : '서량 준마',
+      grade,
+      level: Math.max(1, Math.min(MAX_HORSE_LEVEL, Math.round(h.level || 1))),
+      exp: Math.max(0, Math.round(h.exp || 0)),
+      hoofLevel: Math.max(0, Math.min(MAX_HOOF_LEVEL, Math.round(h.hoofLevel || 0))),
+      skillIds: validSkills.slice(0, 4),
+      ...(assigned ? { assignedHeroId: assigned } : {}),
+    });
+  }
+  return out;
+}
+
+export function getHeroAssignedHorse(
+  heroId: string,
+  horses?: HorseInstance[]
+): HorseInstance | undefined {
+  if (!heroId || !Array.isArray(horses)) return undefined;
+  return horses.find((h) => h.assignedHeroId === heroId);
+}
+
+export function getHeroHorseBonuses(horse?: Pick<HorseInstance, 'grade' | 'level' | 'hoofLevel' | 'skillIds'> | null): {
+  coreStr: number;
+  coreInt: number;
+  coreLdr: number;
+  coreAgi: number;
+  atkPct: number;
+  magPct: number;
+  defPct: number;
+  hpPct: number;
+  critBonus: number;
+  critDmgPct: number;
+  evadeBonus: number;
+  defPiercePct: number;
+  counterDmgPct: number;
+  dmgTakenReductionPct: number;
+  plainAtkPct: number;
+  lifestealPct: number;
+  spPerTurn: number;
+  startSp: number;
+  moveBonus: number;
+  ignoreRoughTerrainMove: boolean;
+} {
+  const out = {
+    coreStr: 0,
+    coreInt: 0,
+    coreLdr: 0,
+    coreAgi: 0,
+    atkPct: 0,
+    magPct: 0,
+    defPct: 0,
+    hpPct: 0,
+    critBonus: 0,
+    critDmgPct: 0,
+    evadeBonus: 0,
+    defPiercePct: 0,
+    counterDmgPct: 0,
+    dmgTakenReductionPct: 0,
+    plainAtkPct: 0,
+    lifestealPct: 0,
+    spPerTurn: 0,
+    startSp: 0,
+    moveBonus: 0,
+    ignoreRoughTerrainMove: false,
+  };
+  if (!horse) return out;
+
+  const lv = Math.max(1, Math.min(MAX_HORSE_LEVEL, Math.round(horse.level || 1)));
+  const hoofLv = Math.max(0, Math.min(MAX_HOOF_LEVEL, Math.round(horse.hoofLevel || 0)));
+  const gradeMult = HORSE_GRADE_META[horse.grade ?? 'NORMAL']?.statScale ?? 1.0;
+
+  // 말 레벨 성장 기본 지원 스탯 (Lv.1 공방체 +3%, 레벨당 공·방·체 +1.5%, Lv.5/+10 추가 민첩/기동)
+  out.atkPct += Math.round((2 + (lv - 1) * 1.2) * gradeMult);
+  out.defPct += Math.round((2 + (lv - 1) * 1.2) * gradeMult);
+  out.hpPct += Math.round((3 + (lv - 1) * 1.5) * gradeMult);
+  if (lv >= 5) out.coreAgi += 1;
+  if (lv >= 10) {
+    out.coreStr += 1;
+    out.coreLdr += 1;
+  }
+
+  // 말굽(편자) 단련 보너스 (+0~+5)
+  if (hoofLv > 0) {
+    out.evadeBonus += hoofLv * 2;
+    out.defPct += hoofLv * 2;
+    out.coreAgi += Math.ceil(hoofLv / 2);
+    if (hoofLv >= 3) out.defPiercePct += 4;
+    if (hoofLv >= 5) out.moveBonus += 1;
+  }
+
+  // 4개 명마 스킬 보너스 합산
+  for (const sid of horse.skillIds ?? []) {
+    const def = HORSE_SKILL_MAP[sid];
+    if (!def) continue;
+    const b = def.bonuses;
+    out.coreStr += b.coreStr ?? 0;
+    out.coreInt += b.coreInt ?? 0;
+    out.coreLdr += b.coreLdr ?? 0;
+    out.coreAgi += b.coreAgi ?? 0;
+    out.atkPct += b.atkPct ?? 0;
+    out.magPct += b.magPct ?? 0;
+    out.defPct += b.defPct ?? 0;
+    out.hpPct += b.hpPct ?? 0;
+    out.critBonus += b.critBonus ?? 0;
+    out.critDmgPct += b.critDmgPct ?? 0;
+    out.evadeBonus += b.evadeBonus ?? 0;
+    out.defPiercePct += b.defPiercePct ?? 0;
+    out.counterDmgPct += b.counterDmgPct ?? 0;
+    out.dmgTakenReductionPct += b.dmgTakenReductionPct ?? 0;
+    out.plainAtkPct += b.plainAtkPct ?? 0;
+    out.lifestealPct += b.lifestealPct ?? 0;
+    out.spPerTurn += b.spPerTurn ?? 0;
+    out.startSp += b.startSp ?? 0;
+    out.moveBonus += b.moveBonus ?? 0;
+    if (b.ignoreRoughTerrainMove) out.ignoreRoughTerrainMove = true;
+  }
+
+  return out;
+}
+
+export function feedHorse(horse: HorseInstance, expGain = 60): HorseInstance {
+  let lv = Math.max(1, Math.min(MAX_HORSE_LEVEL, horse.level));
+  let exp = Math.max(0, horse.exp) + Math.max(0, expGain);
+  while (lv < MAX_HORSE_LEVEL) {
+    const req = getHorseRequiredExp(lv);
+    if (exp >= req) {
+      exp -= req;
+      lv += 1;
+    } else {
+      break;
+    }
+  }
+  if (lv >= MAX_HORSE_LEVEL) {
+    exp = 0;
+  }
+  return {
+    ...horse,
+    level: lv,
+    exp,
+  };
+}
+
+export function upgradeHorseHoof(horse: HorseInstance): {
+  ok: boolean;
+  reason?: string;
+  nextHorse: HorseInstance;
+} {
+  if (horse.hoofLevel >= MAX_HOOF_LEVEL) {
+    return { ok: false, reason: '이미 최대 말굽 강화(+5)에 도달했습니다.', nextHorse: horse };
+  }
+  return {
+    ok: true,
+    nextHorse: {
+      ...horse,
+      hoofLevel: horse.hoofLevel + 1,
+    },
+  };
+}
+
+export function retrainHorseSkills(
+  horse: HorseInstance,
+  rng: () => number = Math.random
+): HorseInstance {
+  return {
+    ...horse,
+    skillIds: rollRandomHorseSkillIds(4, rng),
+  };
+}
+
+export function assignHorseToHero(
+  horses: HorseInstance[],
+  horseId: string,
+  heroId: string | undefined
+): HorseInstance[] {
+  return horses.map((h) => {
+    if (h.id === horseId) {
+      if (!heroId) {
+        const { assignedHeroId: _removed, ...rest } = h;
+        return rest;
+      }
+      return { ...h, assignedHeroId: heroId };
+    }
+    if (heroId && h.assignedHeroId === heroId) {
+      const { assignedHeroId: _removed, ...rest } = h;
+      return rest;
+    }
+    return h;
+  });
+}
+
 export function calculateHeroCoreAndDerived(
   hero: HeroInstance,
   inventory: InventoryItem[],
@@ -2542,6 +2989,7 @@ export function calculateHeroCoreAndDerived(
     deployedIds?: string[];
     activeCitadelEdicts?: CitadelEdictId[];
     specialRegiments?: Record<string, SpecialRegimentState>;
+    horses?: HorseInstance[];
   }
 ): {
   core: CoreStats;
@@ -2564,6 +3012,8 @@ export function calculateHeroCoreAndDerived(
 
   const assignedReg = getHeroAssignedSpecialRegiment(hero.id, options?.specialRegiments);
   const regTotals = assignedReg?.bonuses.totals ?? {};
+  const assignedHorse = getHeroAssignedHorse(hero.id, options?.horses);
+  const horseBonuses = getHeroHorseBonuses(assignedHorse);
 
   const promotionTier = hero.promotionTier ?? 0;
   const promoCrit = getPromotionCritBonus(promotionTier);
@@ -2579,10 +3029,10 @@ export function calculateHeroCoreAndDerived(
   const masterCoreBonus = masterTier.coreBonus + featureTotals.allStats;
 
   const core: CoreStats = {
-    str: trainedCore.str + (cls.statBonuses.str ?? 0) + castleBuffs.str + rivalSynergy.coreBonus + masterCoreBonus + (regTotals.coreStr ?? 0),
-    int: trainedCore.int + (cls.statBonuses.int ?? 0) + castleBuffs.int + rivalSynergy.coreBonus + masterCoreBonus + (regTotals.coreInt ?? 0),
-    ldr: trainedCore.ldr + (cls.statBonuses.ldr ?? 0) + castleBuffs.ldr + rivalSynergy.coreBonus + masterCoreBonus + (regTotals.coreLdr ?? 0),
-    agi: trainedCore.agi + (cls.statBonuses.agi ?? 0) + castleBuffs.agi + rivalSynergy.coreBonus + masterCoreBonus + (regTotals.coreAgi ?? 0),
+    str: trainedCore.str + (cls.statBonuses.str ?? 0) + castleBuffs.str + rivalSynergy.coreBonus + masterCoreBonus + (regTotals.coreStr ?? 0) + horseBonuses.coreStr,
+    int: trainedCore.int + (cls.statBonuses.int ?? 0) + castleBuffs.int + rivalSynergy.coreBonus + masterCoreBonus + (regTotals.coreInt ?? 0) + horseBonuses.coreInt,
+    ldr: trainedCore.ldr + (cls.statBonuses.ldr ?? 0) + castleBuffs.ldr + rivalSynergy.coreBonus + masterCoreBonus + (regTotals.coreLdr ?? 0) + horseBonuses.coreLdr,
+    agi: trainedCore.agi + (cls.statBonuses.agi ?? 0) + castleBuffs.agi + rivalSynergy.coreBonus + masterCoreBonus + (regTotals.coreAgi ?? 0) + horseBonuses.coreAgi,
   };
 
   let bonusAtk = 0;
@@ -2597,8 +3047,14 @@ export function calculateHeroCoreAndDerived(
     featureTotals.critBonus +
     castleBuffs.critBonus +
     edictCritBonus +
-    (regTotals.critBonus ?? 0);
-  let bonusMove = masterTier.moveBonus + featureTotals.moveBonus + edictMove + (regTotals.moveBonus ?? 0);
+    (regTotals.critBonus ?? 0) +
+    horseBonuses.critBonus;
+  let bonusMove =
+    masterTier.moveBonus +
+    featureTotals.moveBonus +
+    edictMove +
+    (regTotals.moveBonus ?? 0) +
+    horseBonuses.moveBonus;
 
   // Apply aptitude bonus (+2 core class synergy if S)
   const apt = tpl.aptitude[cls.family];
@@ -2644,6 +3100,7 @@ export function calculateHeroCoreAndDerived(
         featureTotals.atkPct +
         edictAtkPct +
         (regTotals.atkPct ?? 0) +
+        horseBonuses.atkPct +
         (colBonuses?.atkPct ?? 0) +
         (options?.squadAtkPct ?? 0)) /
         100) *
@@ -2658,6 +3115,7 @@ export function calculateHeroCoreAndDerived(
         featureTotals.magPct +
         edictMagPct +
         (regTotals.magPct ?? 0) +
+        horseBonuses.magPct +
         (colBonuses?.magPct ?? 0) +
         (options?.squadMagPct ?? 0)) /
         100) *
@@ -2672,6 +3130,7 @@ export function calculateHeroCoreAndDerived(
         featureTotals.defPct +
         edictDefPct +
         (regTotals.defPct ?? 0) +
+        horseBonuses.defPct +
         (colBonuses?.defPct ?? 0) +
         (options?.squadDefPct ?? 0)) /
         100) *
@@ -2684,6 +3143,7 @@ export function calculateHeroCoreAndDerived(
         featureTotals.hpPct +
         edictHpPct +
         (regTotals.hpPct ?? 0) +
+        horseBonuses.hpPct +
         (options?.squadHpPct ?? 0)) /
         100);
 
@@ -2726,7 +3186,7 @@ export function calculateHeroCoreAndDerived(
     critRuleName: critProfile.critRuleName,
     evadeRate: Math.min(
       55,
-      Math.round(4 + core.agi * 0.4 + featureTotals.evadeBonus + (regTotals.evadeBonus ?? 0))
+      Math.round(4 + core.agi * 0.4 + featureTotals.evadeBonus + (regTotals.evadeBonus ?? 0) + horseBonuses.evadeBonus)
     ),
     moveRange: cls.moveRange + bonusMove + (fBonus?.moveBonus ?? 0),
     attackRange: baseAttackRange,
@@ -3216,6 +3676,22 @@ export function previewAttackDamage(params: {
         Boolean(defender.specialRegimentHeirloomActive)
       ).totals
     : null;
+  const atkHorseBonuses = attacker.horseSkillIds?.length
+    ? getHeroHorseBonuses({
+        grade: 'NORMAL',
+        level: attacker.horseLevel ?? 1,
+        hoofLevel: attacker.horseHoofLevel ?? 0,
+        skillIds: attacker.horseSkillIds,
+      })
+    : null;
+  const defHorseBonuses = defender.horseSkillIds?.length
+    ? getHeroHorseBonuses({
+        grade: 'NORMAL',
+        level: defender.horseLevel ?? 1,
+        hoofLevel: defender.horseHoofLevel ?? 0,
+        skillIds: defender.horseSkillIds,
+      })
+    : null;
 
   const isMagic = skill ? skill.type === 'STRATAGEM' : atkCls.family === 'STRATEGIST';
   const attackElement = skill ? skill.element : attacker.element;
@@ -3371,6 +3847,29 @@ export function previewAttackDamage(params: {
     }
   }
 
+  // 악래쌍극위 (여성 변종) 전승: 체력 50% 이상인 적 공격 시 쌍극 연격 피해 +24%(만렙 +32%)
+  if (
+    attacker.specialRegimentId === 'akrae_ssanggeuk' &&
+    attacker.specialRegimentHeirloomActive &&
+    defender.hp >= defender.stats.maxHp * 0.5
+  ) {
+    atkBonusMult += (attacker.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL ? 0.32 : 0.24;
+  }
+
+  // 금범군 전승: 강(RIVER) 타일 또는 우천(RAIN) 날씨에서 기습 피해 +22%(만렙 +30%)
+  if (
+    attacker.specialRegimentId === 'geumbum' &&
+    attacker.specialRegimentHeirloomActive &&
+    (attackerTerrain === 'RIVER' || targetTerrain === 'RIVER' || weather === 'RAIN')
+  ) {
+    atkBonusMult += (attacker.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL ? 0.3 : 0.22;
+  }
+
+  // 명마 스킬 보너스: 평지 돌격(적토 질풍)
+  if (atkHorseBonuses && attackerTerrain === 'PLAIN' && atkHorseBonuses.plainAtkPct > 0) {
+    atkBonusMult += atkHorseBonuses.plainAtkPct / 100;
+  }
+
   // Trait effects
   const nearbyEnemies = allUnits.filter(
     (u) => u.team !== attacker.team && u.hp > 0 && manhattanDist(u.x, u.y, attacker.x, attacker.y) <= 1
@@ -3447,6 +3946,7 @@ export function previewAttackDamage(params: {
       (mTier?.defPiercePct ?? 0) +
         (fTotals?.defPiercePct ?? 0) +
         (atkRegTotals?.defPiercePct ?? 0) +
+        (atkHorseBonuses?.defPiercePct ?? 0) +
         hopyogiHeirloomBonus
     );
     if (totalPierce > 0) {
@@ -3492,9 +3992,12 @@ export function previewAttackDamage(params: {
     raw *= 0.82;
   }
 
-  // 특수 병종 피격 감소 및 등갑군 전승 물리 반탄(-25%, 만렙 -32%)
+  // 특수 병종 피격 감소 및 등갑군 전승 물리 반탄(-25%, 만렙 -32%) 및 명마 피해 감소
   if ((defRegTotals?.dmgTakenReductionPct ?? 0) > 0) {
     raw *= Math.max(0.45, 1 - (defRegTotals?.dmgTakenReductionPct ?? 0) / 100);
+  }
+  if ((defHorseBonuses?.dmgTakenReductionPct ?? 0) > 0) {
+    raw *= Math.max(0.55, 1 - (defHorseBonuses?.dmgTakenReductionPct ?? 0) / 100);
   }
   if (defender.specialRegimentId === 'deunggap' && defender.specialRegimentHeirloomActive && !isMagic) {
     raw *= (defender.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL ? 0.68 : 0.75;
@@ -3540,7 +4043,7 @@ export function isZhaoyunAwakened(
 export function getReachableTiles(params: {
   unit: Pick<
     BattleUnit,
-    'team' | 'troopClass' | 'x' | 'y' | 'stats' | 'statuses' | 'specialRegimentId' | 'specialRegimentHeirloomActive'
+    'team' | 'troopClass' | 'x' | 'y' | 'stats' | 'statuses' | 'specialRegimentId' | 'specialRegimentHeirloomActive' | 'horseSkillIds'
   >;
   units: Pick<BattleUnit, 'team' | 'hp' | 'x' | 'y'>[];
   tiles: TerrainType[][];
@@ -3562,6 +4065,9 @@ export function getReachableTiles(params: {
       : 0;
   const isBaekmaFreeMove =
     unit.specialRegimentId === 'baekma' && Boolean(unit.specialRegimentHeirloomActive);
+  const isHorseRoughIgnore = Boolean(
+    unit.horseSkillIds?.some((id) => HORSE_SKILL_MAP[id]?.bonuses.ignoreRoughTerrainMove)
+  );
 
   const budget =
     typeof budgetOverride === 'number'
@@ -3592,7 +4098,14 @@ export function getReachableTiles(params: {
       if (occupant && occupant.team !== unit.team) continue;
 
       const terrain = tiles[ny]?.[nx] ?? 'PLAIN';
-      const stepCost = isBaekmaFreeMove ? 1 : TERRAIN_INFO[terrain].moveCost;
+      const isGeumbumRiverMove =
+        unit.specialRegimentId === 'geumbum' &&
+        Boolean(unit.specialRegimentHeirloomActive) &&
+        terrain === 'RIVER';
+      const stepCost =
+        isBaekmaFreeMove || isHorseRoughIgnore || isGeumbumRiverMove
+          ? 1
+          : TERRAIN_INFO[terrain].moveCost;
       const newCost = cur.cost + stepCost;
       if (newCost <= budget) {
         const key = `${nx},${ny}`;

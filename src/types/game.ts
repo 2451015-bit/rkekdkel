@@ -508,6 +508,11 @@ export interface BattleUnit {
   specialRegimentHeirloomActive?: boolean;
   specialRegimentExtraActionUsed?: boolean;
   baekmaTempRangeBonus?: boolean;
+  horseId?: string;
+  horseName?: string;
+  horseLevel?: number;
+  horseHoofLevel?: number;
+  horseSkillIds?: string[];
   affection?: number;
   str?: number;
   ldr?: number;
@@ -647,6 +652,7 @@ export interface SpecialRegimentDef {
   grantedSkillIds?: string[];
   skillEffects?: { label: string; text: string }[];
   maxLevelTrainingEffects?: string[];
+  isVariant?: boolean;
 }
 
 export interface SpecialCampDef {
@@ -663,6 +669,60 @@ export interface SpecialRegimentState {
   level: number;
   progress: number;
   assignedHeroId?: string;
+}
+
+export type HorseGrade = 'NORMAL' | 'FINE' | 'RARE' | 'LEGENDARY';
+
+export type HorseItemType = 'HORSE_SUMMON' | 'HORSE_FEED' | 'HORSE_HOOF' | 'HORSE_RETRAIN';
+
+export interface HorseSkillDef {
+  id: string;
+  name: string;
+  hanja: string;
+  originHorse: string;
+  category: 'OFFENSE' | 'MOBILITY' | 'DEFENSE' | 'TACTIC';
+  summary: string;
+  bonuses: {
+    coreStr?: number;
+    coreInt?: number;
+    coreLdr?: number;
+    coreAgi?: number;
+    atkPct?: number;
+    magPct?: number;
+    defPct?: number;
+    hpPct?: number;
+    critBonus?: number;
+    critDmgPct?: number;
+    evadeBonus?: number;
+    defPiercePct?: number;
+    counterDmgPct?: number;
+    dmgTakenReductionPct?: number;
+    plainAtkPct?: number;
+    lifestealPct?: number;
+    spPerTurn?: number;
+    startSp?: number;
+    moveBonus?: number;
+    ignoreRoughTerrainMove?: boolean;
+  };
+}
+
+export interface HorseInstance {
+  id: string;
+  name: string;
+  breedName: string;
+  grade: HorseGrade;
+  level: number; // 1..10
+  exp: number;
+  hoofLevel: number; // 0..5 (말굽/편자 강화)
+  skillIds: string[]; // 4 skills randomly chosen from 10
+  assignedHeroId?: string;
+}
+
+export interface HorseItemBag {
+  feed: number;
+  hoof: number;
+  summonTicket: number;
+  retrainScroll: number;
 }
 
 export interface GameSaveState {
@@ -697,6 +757,8 @@ export interface GameSaveState {
   dismantledSkillFragments?: number; // 분해된 서적 [병서 잔편] (10개로 랜덤 스킬 비서 1개 변환)
   droppedMilitaryBooks?: Record<MilitaryBookGrade, number>;
   specialRegiments?: Record<string, SpecialRegimentState>;
+  horses?: HorseInstance[];
+  horseItems?: HorseItemBag;
   soundMuted: boolean;
   missionsSeed: number;
 }

@@ -25,14 +25,14 @@ const HANJA_BY_CLASS: Record<TroopClassId, [string, string]> = {
 };
 
 const TROOP_ART_BY_CLASS: Record<TroopClassId, string> = {
-  spearman: '/src/assets/images/troop_spearman_rtk_1795745198394.jpg',
-  halberdier: '/src/assets/images/troop_halberdier_rtk_1795745199592.jpg',
-  light_cavalry: '/src/assets/images/troop_light_cavalry_rtk_1795745199462.jpg',
-  heavy_cavalry: '/src/assets/images/troop_heavy_cavalry_rtk_1795745200053.jpg',
-  archer: '/src/assets/images/troop_archer_rtk_1795745200414.jpg',
-  crossbowman: '/src/assets/images/troop_crossbowman_rtk_1795745200546.jpg',
+  spearman: '/src/assets/images/troop_unit_spear_guard_1795879317662.jpg',
+  halberdier: '/src/assets/images/troop_unit_heavy_shock_1795879318812.jpg',
+  light_cavalry: '/src/assets/images/troop_unit_white_cavalry_1795879317343.jpg',
+  heavy_cavalry: '/src/assets/images/troop_xiliang_iron_cavalry_1795868625399.jpg',
+  archer: '/src/assets/images/troop_gongyaoji_guard_1795868624269.jpg',
+  crossbowman: '/src/assets/images/troop_wudang_flying_army_1795868625052.jpg',
   shield_infantry: '/src/assets/images/troop_shield_infantry_rtk_1795745202160.jpg',
-  blade_infantry: '/src/assets/images/troop_blade_infantry_rtk_1795745202390.jpg',
+  blade_infantry: '/src/assets/images/regiment_raider_vanguard_1795879316042.jpg',
   strategist: '/src/assets/images/troop_strategist_rtk_1795745202785.jpg',
   siege: '/src/assets/images/troop_siege_rtk_1795745202019.jpg',
 };
@@ -161,7 +161,7 @@ export const TroopCardArt: React.FC<TroopCardArtProps> = ({
           alt={`${name} 병종 일러스트`}
           referrerPolicy="no-referrer"
           onError={() => setFailedSrc(artSrc)}
-          className="w-full h-full object-cover object-top block"
+          className="w-full h-full object-cover object-top scale-[1.06] block"
         />
       ) : (
         <svg

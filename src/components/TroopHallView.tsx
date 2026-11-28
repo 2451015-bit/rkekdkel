@@ -379,8 +379,8 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
 
       {/* Main Two-Zone Frame matching Reference Image */}
       <div className="flex flex-col @xl:flex-row gap-3 @xl:gap-4 items-stretch">
-        {/* Left Sidebar: 4 Special Camps */}
-        <aside className="w-full @xl:w-48 @2xl:w-52 shrink-0 flex @xl:flex-col gap-2 @xl:gap-2.5 overflow-x-auto no-scrollbar pb-1 @xl:pb-0">
+        {/* Left Sidebar: 5 Special Camps (3 Regiments Each) */}
+        <aside className="w-full @xl:w-48 @2xl:w-52 shrink-0 flex @xl:flex-col gap-2 overflow-x-auto no-scrollbar pb-1 @xl:pb-0">
           {SPECIAL_REGIMENT_CAMPS.map((camp) => {
             const isActive = camp.id === activeCamp.id;
             const campUnlocked = camp.regiments.filter((r) => getRegimentState(r).unlocked).length;
@@ -388,8 +388,9 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
               <button
                 key={camp.id}
                 type="button"
+                data-testid={`camp-tab-${camp.id}`}
                 onClick={() => handleSelectCamp(camp)}
-                className={`relative shrink-0 @xl:w-full px-4 py-3 @xl:py-3.5 rounded-sm text-center transition-all duration-150 cursor-pointer overflow-hidden ${
+                className={`relative shrink-0 @xl:w-full px-4 py-2.5 @xl:py-3 rounded-sm text-center transition-all duration-150 cursor-pointer overflow-hidden ${
                   isActive
                     ? 'border-2 border-[#F4CD6A] shadow-[0_0_18px_rgba(244,205,106,0.35),inset_0_0_14px_rgba(244,205,106,0.22)]'
                     : 'border border-[#6D4D26] hover:border-[#A87D44]'
@@ -466,7 +467,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                       alt={`${reg.name} 병종 일러스트`}
                       referrerPolicy="no-referrer"
                       onError={() => setFailedImages((p) => ({ ...p, [reg.id]: true }))}
-                      className={`w-full h-full object-cover object-top transition-transform duration-300 ease-out group-hover:scale-[1.03] ${
+                      className={`w-full h-full object-cover object-top scale-[1.06] transition-transform duration-300 ease-out group-hover:scale-[1.09] ${
                         isLocked ? 'brightness-[0.72] saturate-[0.9]' : 'brightness-100'
                       }`}
                     />
@@ -514,6 +515,13 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                     <span className="font-display font-bold text-sm text-[#F7E09E] tabular-nums leading-none">
                       {st.level}
                     </span>
+                  </div>
+                )}
+
+                {/* Variant Badge (여성 변종 병종 표시) */}
+                {reg.id === 'akrae_ssanggeuk' && (
+                  <div className="absolute top-12 right-3 z-20 px-2 py-0.5 rounded bg-[#7C221B]/90 border border-[#F3CA67]/80 text-[10px] font-bold text-[#FFF3D1] shadow">
+                    변종 · 여걸
                   </div>
                 )}
 

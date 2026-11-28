@@ -15,9 +15,26 @@ import {
   Swords,
   Sparkles,
 } from 'lucide-react';
-import { BACKDROP_CITADEL, CASTLE_BUILDINGS, CITADEL_EDICTS, MILITARY_BOOK_DROPS } from '../data/gameData';
-import { BuildingId, CitadelEdictId, MilitaryBookGrade } from '../types/game';
-import { getBuildingUpgradeCost, getCastleGlobalBuffs } from '../utils/combatMath';
+import { BACKDROP_CITADEL, CASTLE_BUILDINGS, CITADEL_EDICTS, HERO_TEMPLATES, MILITARY_BOOK_DROPS } from '../data/gameData';
+import {
+  BuildingId,
+  CitadelEdictId,
+  HeroInstance,
+  HorseInstance,
+  HorseItemBag,
+  MilitaryBookGrade,
+} from '../types/game';
+import {
+  HORSE_GRADE_META,
+  HORSE_SKILL_MAP,
+  HORSE_SKILLS,
+  MAX_HOOF_LEVEL,
+  MAX_HORSE_LEVEL,
+  getBuildingUpgradeCost,
+  getCastleGlobalBuffs,
+  getHeroHorseBonuses,
+  getHorseRequiredExp,
+} from '../utils/combatMath';
 
 interface CitadelViewProps {
   day: number;
@@ -28,6 +45,9 @@ interface CitadelViewProps {
   stone: number;
   buildings: Record<BuildingId, number>;
   heroCount: number;
+  roster?: Record<string, HeroInstance>;
+  horses?: HorseInstance[];
+  horseItems?: HorseItemBag;
   accumulatedSupplyDays: number;
   lastSupplyClaimDate: string | null;
   droppedMilitaryBooks?: Record<MilitaryBookGrade, number>;
@@ -40,6 +60,11 @@ interface CitadelViewProps {
   ) => void;
   onSynthesizeMilitaryBook?: (fromGrade: 'LOW' | 'MID' | 'HIGH') => void;
   onToggleCitadelEdict?: (edictId: CitadelEdictId) => void;
+  onSummonHorse?: () => void;
+  onFeedHorse?: (horseId: string) => void;
+  onUpgradeHorseHoof?: (horseId: string) => void;
+  onRetrainHorseSkills?: (horseId: string) => void;
+  onAssignHorse?: (horseId: string, heroId: string | undefined) => void;
 }
 
 const BUILDING_ICONS: Record<BuildingId, React.ReactNode> = {
@@ -82,6 +107,9 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   stone,
   buildings,
   heroCount,
+  roster = {},
+  horses = [],
+  horseItems = { feed: 0, hoof: 0, summonTicket: 0, retrainScroll: 0 },
   accumulatedSupplyDays,
   lastSupplyClaimDate,
   droppedMilitaryBooks = { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 },
@@ -92,8 +120,14 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   onExchangeMaterial,
   onSynthesizeMilitaryBook,
   onToggleCitadelEdict,
+  onSummonHorse,
+  onFeedHorse,
+  onUpgradeHorseHoof,
+  onRetrainHorseSkills,
+  onAssignHorse,
 }) => {
   const [countdown, setCountdown] = useState(getTimeUntilMidnightText);
+  const [showHorseSkillCatalog, setShowHorseSkillCatalog] = useState(false);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -101,6 +135,8 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
     }, 1000);
     return () => window.clearInterval(timer);
   }, []);
+
+  const heroList = Object.values(roster).sort((a, b) => b.level - a.level);
 
   const buffs = getCastleGlobalBuffs(buildings);
   const supplyBuildings = Object.values(CASTLE_BUILDINGS).filter((b) => b.category === 'SUPPLY');
@@ -383,6 +419,264 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
           </div>
         </section>
       )}
+
+      {/* Section 0B: 성채 마구간 (Stable — 명마 관리, 먹이·말굽 강화, 10종 중 랜덤 4스킬, 1:1 장수 배속) */}
+      <section
+        data-testid="citadel-stable-section"
+        className="rounded-xl bg-[#19140E] border-2 border-[#6B5133] p-3.5 @2xl:p-5 space-y-4"
+      >
+        <div className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-3 pb-3 border-b border-[#3D2E1E]">
+          <div>
+            <h2 className="text-base @2xl:text-lg font-bold text-[#F5D689] flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[#F5B041]" />
+              성채 마구간 · 군마 육성 및 1:1 명마 배속
+            </h2>
+            <p className="text-xs text-[#9EA4B0] mt-0.5">
+              기본 군마마다 삼국지 명마 스킬 10종 중 4종이 무작위로 부여됩니다. 상점에서 구매한 먹이·말굽(편자)·조교서를 사용해 장수를 보조하세요.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs font-mono-num">
+            <span className="px-2.5 py-1 rounded bg-[#11141A] border border-[#2C3340] text-[#F5D689]">
+              마패 <strong>{horseItems.summonTicket}</strong>
+            </span>
+            <span className="px-2.5 py-1 rounded bg-[#11141A] border border-[#2C3340] text-[#9EE0BC]">
+              말 먹이 <strong>{horseItems.feed}</strong>
+            </span>
+            <span className="px-2.5 py-1 rounded bg-[#11141A] border border-[#2C3340] text-[#93C5FD]">
+              강철 말굽 <strong>{horseItems.hoof}</strong>
+            </span>
+            <span className="px-2.5 py-1 rounded bg-[#11141A] border border-[#2C3340] text-[#D7B3FA]">
+              조교서 <strong>{horseItems.retrainScroll}</strong>
+            </span>
+
+            {onSummonHorse && (
+              <button
+                type="button"
+                data-testid="stable-summon-horse-btn"
+                disabled={horseItems.summonTicket <= 0}
+                onClick={onSummonHorse}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
+                  horseItems.summonTicket > 0
+                    ? 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
+                    : 'bg-[#1D2129] text-[#5B6372] cursor-not-allowed'
+                }`}
+              >
+                군마 소환 ({horseItems.summonTicket}개)
+              </button>
+            )}
+
+            <button
+              type="button"
+              data-testid="toggle-horse-skill-codex"
+              onClick={() => setShowHorseSkillCatalog((v) => !v)}
+              className="px-3 py-1.5 rounded-lg border border-[#5B4524] bg-[#221A10] hover:border-[#D4A853] text-xs font-semibold text-[#F5D689] cursor-pointer whitespace-nowrap"
+            >
+              {showHorseSkillCatalog ? '스킬 도감 닫기' : `명마 스킬 풀 (${HORSE_SKILLS.length}종)`}
+            </button>
+          </div>
+        </div>
+
+        {showHorseSkillCatalog && (
+          <div
+            data-testid="horse-skill-codex"
+            className="rounded-lg border border-[#4D3B23] bg-[#120E09] p-3 space-y-2"
+          >
+            <div className="text-xs font-bold text-[#F5D689]">
+              삼국지 명마 스킬 전체 풀 (총 {HORSE_SKILLS.length}종 · 말마다 4개 랜덤 부여)
+            </div>
+            <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-5 gap-2">
+              {HORSE_SKILLS.map((sk) => (
+                <div
+                  key={sk.id}
+                  className="p-2.5 rounded border border-[#342819] bg-[#18130D] space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-xs font-bold text-[#FAF0DC]">{sk.name}</span>
+                    <span className="text-[10px] text-[#D4A853] font-mono-num">{sk.hanja}</span>
+                  </div>
+                  <div className="text-[10px] text-[#8FA2B8]">{sk.originHorse}</div>
+                  <p className="text-[11px] text-[#87E6B0] leading-snug">{sk.summary}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {horses.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-[#4A3824] bg-[#130F0A] p-6 text-center text-xs text-[#A99B88]">
+            아직 마구간에 보유한 군마가 없습니다. 상점에서 [군마 소환패 (마패)]를 구입해 군마를 소환하세요!
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 @xl:grid-cols-2 gap-3.5">
+            {horses.map((horse) => {
+              const gradeMeta = HORSE_GRADE_META[horse.grade];
+              const reqExp = getHorseRequiredExp(horse.level);
+              const bonuses = getHeroHorseBonuses(horse);
+              const assignedTpl = horse.assignedHeroId ? HERO_TEMPLATES[horse.assignedHeroId] : undefined;
+
+              return (
+                <div
+                  key={horse.id}
+                  data-testid={`stable-horse-card-${horse.id}`}
+                  className="rounded-xl border border-[#4E3B25] bg-[#120E0A] p-3.5 space-y-3"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2 pb-2 border-b border-[#2E2418]">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-bold text-[#FAF0DC]">{horse.name}</span>
+                        <span
+                          className="text-[10.5px] font-semibold px-1.5 py-0.5 rounded bg-[#1E170F] border border-[#5B4524]"
+                          style={{ color: gradeMeta.color }}
+                        >
+                          {gradeMeta.label} · {horse.breedName}
+                        </span>
+                      </div>
+                      <div className="text-[11px] font-mono-num text-[#B7A489] mt-1 flex flex-wrap items-center gap-2.5">
+                        <span>
+                          레벨 <strong className="text-[#F5D689]">Lv.{horse.level}/{MAX_HORSE_LEVEL}</strong>
+                        </span>
+                        <span>
+                          경험치{' '}
+                          <strong>
+                            {horse.level >= MAX_HORSE_LEVEL ? 'MAX' : `${horse.exp}/${reqExp}`}
+                          </strong>
+                        </span>
+                        <span>
+                          말굽(편자) <strong className="text-[#93C5FD]">+{horse.hoofLevel}/{MAX_HOOF_LEVEL}</strong>
+                        </span>
+                      </div>
+                    </div>
+
+                    {onAssignHorse && (
+                      <div className="flex items-center gap-1.5">
+                        <select
+                          aria-label={`${horse.name} 장수 배속`}
+                          value={horse.assignedHeroId ?? ''}
+                          onChange={(e) => onAssignHorse(horse.id, e.target.value || undefined)}
+                          className="px-2 py-1 rounded bg-[#1B150E] border border-[#5C4527] text-xs text-[#F3EFE8]"
+                        >
+                          <option value="">미배속 (기마 해제)</option>
+                          {heroList.map((h) => {
+                            const hTpl = HERO_TEMPLATES[h.id];
+                            const otherHorse = horses.find(
+                              (oh) => oh.id !== horse.id && oh.assignedHeroId === h.id
+                            );
+                            return (
+                              <option key={h.id} value={h.id}>
+                                {hTpl?.name ?? h.id} (Lv.{h.level})
+                                {otherHorse ? ` · ${otherHorse.name} 교체` : ''}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Assigned & Aggregated Hero Bonus Summary */}
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono-num">
+                    <span
+                      className={`px-2 py-0.5 rounded border font-sans font-bold ${
+                        assignedTpl
+                          ? 'border-[#588F68] bg-[#132319] text-[#87E6B0]'
+                          : 'border-[#3A2D1E] bg-[#18130D] text-[#9E8F78]'
+                      }`}
+                    >
+                      {assignedTpl ? `기승 중: ${assignedTpl.name}` : '기승 장수 없음'}
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-[#1B1610] text-[#F5C469]">
+                      공 +{bonuses.atkPct}% · 방 +{bonuses.defPct}% · 체 +{bonuses.hpPct}%
+                    </span>
+                    {bonuses.evadeBonus > 0 && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#1B1610] text-[#93C5FD]">
+                        회피 +{bonuses.evadeBonus}%
+                      </span>
+                    )}
+                    {bonuses.moveBonus > 0 && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#1B1610] text-[#87E6B0]">
+                        이동 +{bonuses.moveBonus}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* 4 Random RTK Horse Skills */}
+                  <div className="grid grid-cols-1 @sm:grid-cols-2 gap-1.5">
+                    {horse.skillIds.map((sid) => {
+                      const sk = HORSE_SKILL_MAP[sid];
+                      if (!sk) return null;
+                      return (
+                        <div
+                          key={sid}
+                          className="p-2 rounded border border-[#382B1C] bg-[#17120C] space-y-0.5"
+                        >
+                          <div className="flex items-center justify-between gap-1 text-[11px]">
+                            <span className="font-bold text-[#F5D689]">{sk.name}</span>
+                            <span className="text-[10px] text-[#8E96A4]">{sk.originHorse}</span>
+                          </div>
+                          <div className="text-[10.5px] text-[#9EE0BC] leading-snug">{sk.summary}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Stable Actions */}
+                  <div className="grid grid-cols-3 gap-2 pt-1">
+                    {onFeedHorse && (
+                      <button
+                        type="button"
+                        data-testid={`stable-feed-btn-${horse.id}`}
+                        disabled={horseItems.feed <= 0 || horse.level >= MAX_HORSE_LEVEL}
+                        onClick={() => onFeedHorse(horse.id)}
+                        className={`py-2 px-2 rounded-lg text-xs font-bold transition-colors ${
+                          horseItems.feed > 0 && horse.level < MAX_HORSE_LEVEL
+                            ? 'bg-[#1D3B2B] hover:bg-[#27513B] text-[#9EE0BC] border border-[#3E7B59] cursor-pointer'
+                            : 'bg-[#1B1F26] text-[#5B6372] cursor-not-allowed'
+                        }`}
+                      >
+                        {horse.level >= MAX_HORSE_LEVEL ? '레벨 MAX' : `먹이 주기 (${horseItems.feed})`}
+                      </button>
+                    )}
+
+                    {onUpgradeHorseHoof && (
+                      <button
+                        type="button"
+                        data-testid={`stable-hoof-btn-${horse.id}`}
+                        disabled={horseItems.hoof <= 0 || horse.hoofLevel >= MAX_HOOF_LEVEL}
+                        onClick={() => onUpgradeHorseHoof(horse.id)}
+                        className={`py-2 px-2 rounded-lg text-xs font-bold transition-colors ${
+                          horseItems.hoof > 0 && horse.hoofLevel < MAX_HOOF_LEVEL
+                            ? 'bg-[#1B2E45] hover:bg-[#243E5C] text-[#93C5FD] border border-[#3E6A99] cursor-pointer'
+                            : 'bg-[#1B1F26] text-[#5B6372] cursor-not-allowed'
+                        }`}
+                      >
+                        {horse.hoofLevel >= MAX_HOOF_LEVEL ? '말굽 MAX' : `말굽 단련 (${horseItems.hoof})`}
+                      </button>
+                    )}
+
+                    {onRetrainHorseSkills && (
+                      <button
+                        type="button"
+                        data-testid={`stable-retrain-btn-${horse.id}`}
+                        disabled={horseItems.retrainScroll <= 0}
+                        onClick={() => onRetrainHorseSkills(horse.id)}
+                        className={`py-2 px-2 rounded-lg text-xs font-bold transition-colors ${
+                          horseItems.retrainScroll > 0
+                            ? 'bg-[#2E1F3E] hover:bg-[#3F2B54] text-[#D7B3FA] border border-[#6E499E] cursor-pointer'
+                            : 'bg-[#1B1F26] text-[#5B6372] cursor-not-allowed'
+                        }`}
+                      >
+                        스킬 재부여 ({horseItems.retrainScroll})
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
 
       {/* Section 1: Supply Resource Buildings */}
       <section className="space-y-3.5">

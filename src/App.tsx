@@ -43,6 +43,9 @@ import {
   FormationSlot,
   GameSaveState,
   HeroInstance,
+  HorseInstance,
+  HorseItemBag,
+  HorseItemType,
   InventoryItem,
   ItemSlot,
   MilitaryBookGrade,
@@ -52,23 +55,28 @@ import {
   TroopClassId,
 } from './types/game';
 import {
+  HORSE_ITEM_DEFS,
   MAX_ELEMENT_LEVEL,
   MAX_EQUIPPED_SKILLS,
   MAX_FORMATION_LEVEL,
+  MAX_HORSE_LEVEL,
   MAX_REGIMENT_LEVEL,
   MAX_SKILL_LEVEL,
   SKILL_FRAGMENT_NAME,
   STARTING_PROMOTION_TIER,
   applyBookExpGain,
   applyStoredSkillBookToHero,
+  assignHorseToHero,
   assignSpecialRegimentToHero,
   canHeroUseExclusiveItem,
   canHeroUseExclusiveTroopClass,
   canPromoteHeroMasterTier,
   canUnlockMasterFeature,
   convertFragmentsToRandomSkillBook,
+  createRandomBasicHorse,
   dismantleAllNonLegendSkillBooks,
   dismantleStoredSkillBook,
+  feedHorse,
   getBuildingUpgradeCost,
   getCastleGlobalBuffs,
   getElementTrainCost,
@@ -86,8 +94,12 @@ import {
   getSkillGradeBadgeLabel,
   getSkillPromoteCost,
   getSpecialRegimentState,
+  normalizeHorseItems,
+  normalizeHorses,
   normalizeSpecialRegiments,
+  retrainHorseSkills,
   rollSkillGachaToWarehouse,
+  upgradeHorseHoof,
 } from './utils/combatMath';
 import { playSfx, setSoundMuted } from './utils/sound';
 import { CitadelView } from './components/CitadelView';
@@ -295,6 +307,14 @@ function createEmptySave(): GameSaveState {
     dismantledSkillFragments: 0,
     droppedMilitaryBooks: { LOW: 1, MID: 0, HIGH: 0, LEGEND: 0 },
     specialRegiments: normalizeSpecialRegiments({}),
+    horses: [
+      createRandomBasicHorse({
+        id: 'horse_starter_1',
+        breedName: '서량 준마',
+        name: '질풍총',
+      }),
+    ],
+    horseItems: normalizeHorseItems(undefined),
     activeCitadelEdicts: [],
     soundMuted: false,
     missionsSeed: 1,
@@ -518,6 +538,11 @@ function loadSave(): GameSaveState {
         parsed.specialRegiments,
         new Set(Object.keys(hydratedRoster))
       ),
+      horses:
+        parsed.horses === undefined
+          ? base.horses
+          : normalizeHorses(parsed.horses, new Set(Object.keys(hydratedRoster))),
+      horseItems: normalizeHorseItems(parsed.horseItems),
       activeCitadelEdicts: Array.isArray(parsed.activeCitadelEdicts)
         ? parsed.activeCitadelEdicts
             .filter((id): id is CitadelEdictId => CITADEL_EDICTS.some((e) => e.id === id))
@@ -1737,6 +1762,101 @@ export default function App() {
     });
   };
 
+  const handleBuyHorseItem = (type: HorseItemType) => {
+    const def = HORSE_ITEM_DEFS[type];
+    if (!def) return;
+    setSave((prev) => {
+      if (prev.gold < def.price) return prev;
+      playSfx('select');
+      const bag = normalizeHorseItems(prev.horseItems);
+      return {
+        ...prev,
+        gold: prev.gold - def.price,
+        horseItems: {
+          ...bag,
+          [def.bagKey]: (bag[def.bagKey] ?? 0) + 1,
+        },
+      };
+    });
+  };
+
+  const handleSummonHorse = () => {
+    setSave((prev) => {
+      const bag = normalizeHorseItems(prev.horseItems);
+      const useTicket = bag.summonTicket >= 1;
+      const goldCost = 320;
+      if (!useTicket && prev.gold < goldCost) return prev;
+      playSfx('levelup');
+      const newHorse = createRandomBasicHorse();
+      return {
+        ...prev,
+        gold: useTicket ? prev.gold : prev.gold - goldCost,
+        horseItems: useTicket
+          ? { ...bag, summonTicket: bag.summonTicket - 1 }
+          : bag,
+        horses: [...(prev.horses ?? []), newHorse],
+      };
+    });
+  };
+
+  const handleFeedHorse = (horseId: string) => {
+    setSave((prev) => {
+      const bag = normalizeHorseItems(prev.horseItems);
+      const list = prev.horses ?? [];
+      const target = list.find((h) => h.id === horseId);
+      if (!target || target.level >= MAX_HORSE_LEVEL || bag.feed < 1) return prev;
+      playSfx('heal');
+      return {
+        ...prev,
+        horseItems: { ...bag, feed: bag.feed - 1 },
+        horses: list.map((h) => (h.id === horseId ? feedHorse(h, 60) : h)),
+      };
+    });
+  };
+
+  const handleUpgradeHorseHoof = (horseId: string) => {
+    setSave((prev) => {
+      const bag = normalizeHorseItems(prev.horseItems);
+      const list = prev.horses ?? [];
+      const target = list.find((h) => h.id === horseId);
+      if (!target || bag.hoof < 1) return prev;
+      const res = upgradeHorseHoof(target);
+      if (!res.ok) return prev;
+      playSfx('combo');
+      return {
+        ...prev,
+        horseItems: { ...bag, hoof: bag.hoof - 1 },
+        horses: list.map((h) => (h.id === horseId ? res.nextHorse : h)),
+      };
+    });
+  };
+
+  const handleRetrainHorseSkills = (horseId: string) => {
+    setSave((prev) => {
+      const bag = normalizeHorseItems(prev.horseItems);
+      const list = prev.horses ?? [];
+      const target = list.find((h) => h.id === horseId);
+      if (!target || bag.retrainScroll < 1) return prev;
+      playSfx('skill');
+      return {
+        ...prev,
+        horseItems: { ...bag, retrainScroll: bag.retrainScroll - 1 },
+        horses: list.map((h) => (h.id === horseId ? retrainHorseSkills(h) : h)),
+      };
+    });
+  };
+
+  const handleAssignHorse = (horseId: string, heroId: string | undefined) => {
+    playSfx('select');
+    setSave((prev) => {
+      const list = prev.horses ?? [];
+      return {
+        ...prev,
+        horses: assignHorseToHero(list, horseId, heroId),
+      };
+    });
+  };
+
   const handlePullSkillGacha = (count: 1 | 10): SkillGachaPullResult[] => {
     const goldCost = count === 10 ? 1600 : 180;
     if (save.gold < goldCost) return [];
@@ -2270,6 +2390,7 @@ export default function App() {
               bonds={save.bonds}
               activeCitadelEdicts={save.activeCitadelEdicts ?? []}
               specialRegiments={save.specialRegiments}
+              horses={save.horses ?? []}
               compact={isPhoneViewport}
               onFinishBattle={handleFinishBattle}
               onRetreat={() => setActiveBattle(null)}
@@ -2286,6 +2407,9 @@ export default function App() {
                   stone={save.stone}
                   buildings={save.buildings}
                   heroCount={Object.keys(save.roster).length}
+                  roster={save.roster}
+                  horses={save.horses ?? []}
+                  horseItems={save.horseItems ?? normalizeHorseItems(undefined)}
                   accumulatedSupplyDays={save.accumulatedSupplyDays}
                   lastSupplyClaimDate={save.lastSupplyClaimDate}
                   droppedMilitaryBooks={save.droppedMilitaryBooks}
@@ -2296,6 +2420,11 @@ export default function App() {
                   onExchangeMaterial={handleExchangeMaterial}
                   onSynthesizeMilitaryBook={handleSynthesizeMilitaryBook}
                   onToggleCitadelEdict={handleToggleCitadelEdict}
+                  onSummonHorse={handleSummonHorse}
+                  onFeedHorse={handleFeedHorse}
+                  onUpgradeHorseHoof={handleUpgradeHorseHoof}
+                  onRetrainHorseSkills={handleRetrainHorseSkills}
+                  onAssignHorse={handleAssignHorse}
                 />
               )}
 
@@ -2334,6 +2463,7 @@ export default function App() {
                   heroMaterials={save.heroMaterials}
                   droppedMilitaryBooks={save.droppedMilitaryBooks}
                   specialRegiments={save.specialRegiments}
+                  horses={save.horses ?? []}
                   compact={isPhoneViewport}
                   onChangeOrPromoteClass={handleChangeOrPromoteClass}
                   onPromoteHero={handlePromoteHeroGrade}
@@ -2418,8 +2548,10 @@ export default function App() {
                   gold={save.gold}
                   stones={save.refinementStones}
                   storedSkillBooks={save.storedSkillBooks ?? {}}
+                  horseItems={save.horseItems ?? normalizeHorseItems(undefined)}
                   openSkillGachaNonce={armorySkillGachaNonce}
                   onBuySupply={handleBuySupply}
+                  onBuyHorseItem={handleBuyHorseItem}
                   onPullSkillGacha={handlePullSkillGacha}
                   onOpenWarehouseSkillBooks={() => {
                     setWarehouseTab('SKILL_BOOKS');

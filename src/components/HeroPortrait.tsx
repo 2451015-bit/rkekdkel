@@ -43,6 +43,7 @@ export const PORTRAIT_FOCUS_MAP: Record<string, React.CSSProperties> = {
   '/src/assets/images/enemy_zhangjiao_1795868625447.jpg': { objectPosition: '50% 20%' },
   '/src/assets/images/enemy_xiahoudun_1795868626602.jpg': { objectPosition: '50% 18%' },
   '/src/assets/images/enemy_xiangyu_1795868626645.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_female_dian_1795879314878.jpg': { objectPosition: '50% 18%' },
 };
 
 export function getPortraitImgStyle(

@@ -42,6 +42,7 @@ import {
   FormationSlot,
   HeroInstance,
   HeroPromotionTier,
+  HorseInstance,
   InventoryItem,
   ItemSlot,
   MilitaryBookGrade,
@@ -64,6 +65,9 @@ import {
   canHeroUseExclusiveTroopClass,
   canPromoteHeroMasterTier,
   canUnlockMasterFeature,
+  HORSE_GRADE_META,
+  HORSE_SKILL_MAP,
+  MAX_HOOF_LEVEL,
   evaluateCollections,
   getElementMasteryBonusPct,
   getElementTrainCost,
@@ -71,8 +75,10 @@ import {
   getFormationUpgradeCost,
   getHeroActiveTroopClass,
   getHeroAffectionCap,
+  getHeroAssignedHorse,
   getHeroAssignedSpecialRegiment,
   getHeroBaseTrainedStats,
+  getHeroHorseBonuses,
   getHeroSpecialRegimentSkillIds,
   getHeroMasterFeatureCap,
   getHeroMasterFeatureTotals,
@@ -113,6 +119,7 @@ interface HeroRosterViewProps {
   heroMaterials: Record<string, number>;
   droppedMilitaryBooks?: Record<MilitaryBookGrade, number>;
   specialRegiments?: Record<string, SpecialRegimentState>;
+  horses?: HorseInstance[];
   compact?: boolean;
   onChangeOrPromoteClass: (heroId: string, classId: TroopClassId) => void;
   onPromoteHero: (heroId: string, useSeals?: boolean) => void;
@@ -215,6 +222,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   heroMaterials,
   droppedMilitaryBooks = { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 },
   specialRegiments,
+  horses = [],
   compact = false,
   onChangeOrPromoteClass,
   onPromoteHero,
@@ -291,11 +299,20 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
       bonds,
       deployedIds,
       specialRegiments,
+      horses,
     }
   );
   const assignedSpecialReg = useMemo(
     () => getHeroAssignedSpecialRegiment(hero.id, specialRegiments),
     [hero.id, specialRegiments]
+  );
+  const assignedHorse = useMemo(
+    () => getHeroAssignedHorse(hero.id, horses),
+    [hero.id, horses]
+  );
+  const assignedHorseBonuses = useMemo(
+    () => getHeroHorseBonuses(assignedHorse),
+    [assignedHorse]
   );
 
   const bookExpCur = hero.bookExp ?? 0;
@@ -1012,6 +1029,51 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                               ? `전승 발동 · ${assignedSpecialReg.def.heirloomFeatureName}`
                               : '전담 지휘 중 (능력치 적용)'}
                           </span>
+                        </div>
+                      )}
+
+                      {assignedHorse ? (
+                        <div
+                          data-testid="hero-assigned-horse"
+                          className={`px-1.5 py-1 rounded border border-[#7A5B32]/85 bg-[#1B140E] space-y-0.5 ${
+                            compact ? 'text-[10px]' : 'text-[11px]'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-1">
+                            <span className="font-bold text-[#F5D37E] truncate">
+                              군마: {assignedHorse.name} · {assignedHorse.breedName} (Lv.{assignedHorse.level} · 편자 +{assignedHorse.hoofLevel}/{MAX_HOOF_LEVEL})
+                            </span>
+                            <span
+                              className="text-[10px] font-bold"
+                              style={{ color: HORSE_GRADE_META[assignedHorse.grade].color }}
+                            >
+                              {HORSE_GRADE_META[assignedHorse.grade].label} · 공+{assignedHorseBonuses.atkPct}% 방+{assignedHorseBonuses.defPct}% 체+{assignedHorseBonuses.hpPct}%
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap gap-1">
+                            {assignedHorse.skillIds.map((sid) => {
+                              const sk = HORSE_SKILL_MAP[sid];
+                              if (!sk) return null;
+                              return (
+                                <span
+                                  key={sid}
+                                  title={sk.summary}
+                                  className="px-1.5 py-0.5 rounded bg-[#2A1F15] border border-[#684F30] text-[9.5px] font-semibold text-[#EAD5AC]"
+                                >
+                                  {sk.name}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ) : (
+                        <div
+                          className={`px-1.5 py-1 rounded border border-dashed border-[#4B392A] bg-[#17110C] flex items-center justify-between gap-1.5 ${
+                            compact ? 'text-[10px]' : 'text-[11px]'
+                          }`}
+                        >
+                          <span className="text-[#9E8B74]">배치된 군마 없음</span>
+                          <span className="text-[#C8A464]">성채 경영 → 마구간에서 편성</span>
                         </div>
                       )}
                     </div>

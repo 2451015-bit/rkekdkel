@@ -134,10 +134,13 @@ const TroopFlagFallbackArt: React.FC<{ name: string; rarity: Rarity }> = ({ name
   );
 };
 
-type FallbackKind = 'WINE' | 'STONES' | 'SCROLL' | 'BOOK';
+type FallbackKind = 'WINE' | 'STONES' | 'SCROLL' | 'BOOK' | 'HORSE' | 'FEED' | 'HOOF';
 
 function inferFallbackKind(name: string, src?: string): FallbackKind {
   const s = `${name} ${src ?? ''}`.toLowerCase();
+  if (s.includes('마패') || s.includes('군마') || s.includes('소환패')) return 'HORSE';
+  if (s.includes('먹이') || s.includes('건초')) return 'FEED';
+  if (s.includes('말굽') || s.includes('편자')) return 'HOOF';
   if (s.includes('명주') || s.includes('두강주') || s.includes('술') || s.includes('wine')) return 'WINE';
   if (s.includes('수련석') || s.includes('제련석') || s.includes('백련') || s.includes('stone')) return 'STONES';
   if (s.includes('병서') || s.includes('book')) return 'BOOK';
@@ -173,6 +176,47 @@ const SupplyFallbackArt: React.FC<{ name: string; src?: string; rarity: Rarity }
       </defs>
 
       <circle cx="32" cy="32" r="26" fill={`url(#g-${uid})`} />
+
+      {kind === 'HORSE' && (
+        <g>
+          <circle cx="32" cy="32" r="20" fill="#2B1C10" stroke={`url(#gold-${uid})`} strokeWidth="2.4" />
+          <path
+            d="M23 43 L25 29 L20 26 L26 17 L32 20 L38 16 L40 24 L45 27 L41 34 L36 33 L38 43 Z"
+            fill={`url(#gold-${uid})`}
+            stroke="#FFF4CC"
+            strokeWidth="1.2"
+            strokeLinejoin="round"
+          />
+        </g>
+      )}
+
+      {kind === 'FEED' && (
+        <g>
+          <path
+            d="M16 44 C18 28, 28 20, 44 18 C46 30, 38 44, 20 46 Z"
+            fill="#65A30D"
+            stroke="#D9F99D"
+            strokeWidth="1.8"
+          />
+          <path d="M18 46 L42 20" stroke="#FEF08A" strokeWidth="2" strokeLinecap="round" />
+          <circle cx="44" cy="40" r="7" fill="#D97706" stroke="#FDE68A" strokeWidth="1.6" />
+        </g>
+      )}
+
+      {kind === 'HOOF' && (
+        <g>
+          <path
+            d="M21 44 C17 34, 20 18, 32 16 C44 18, 47 34, 43 44 L37 42 C40 34, 38 23, 32 22 C26 23, 24 34, 27 42 Z"
+            fill="#94A3B8"
+            stroke="#E2E8F0"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <circle cx="24" cy="32" r="1.6" fill="#0F172A" />
+          <circle cx="32" cy="19" r="1.6" fill="#0F172A" />
+          <circle cx="40" cy="32" r="1.6" fill="#0F172A" />
+        </g>
+      )}
 
       {kind === 'WINE' && (
         <g>
