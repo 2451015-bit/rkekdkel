@@ -389,8 +389,8 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
     : { levelsGained: 0, targetLevel: gongsunSkillLv, totalBooksCost: 0 };
 
   const regimentSkillIds = useMemo(
-    () => getHeroSpecialRegimentSkillIds(assignedSpecialReg?.def.id),
-    [assignedSpecialReg?.def.id]
+    () => getHeroSpecialRegimentSkillIds(assignedSpecialReg?.def.id, hero.id),
+    [assignedSpecialReg?.def.id, hero.id]
   );
 
   const equippedWeaponTpl = useMemo(

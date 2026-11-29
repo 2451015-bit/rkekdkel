@@ -1223,10 +1223,21 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                     {selectedRegiment.grantedSkillIds.map((sid) => {
                       const sk = SKILLS[sid];
                       if (!sk) return null;
+                      const restrictedHeroIds = selectedRegiment.grantedSkillHeroRestrictions?.[sid];
+                      const restrictionNames = restrictedHeroIds
+                        ?.map((hid) => HERO_TEMPLATES[hid]?.name ?? hid)
+                        .join('·');
+                      const isSkillUnlockedForCommander =
+                        !restrictedHeroIds ||
+                        Boolean(assignedCommanderId && restrictedHeroIds.includes(assignedCommanderId));
                       return (
                         <div
                           key={sid}
-                          className="rounded border border-[#6C502B] bg-[#130D07] px-2.5 py-1.5 space-y-0.5"
+                          className={`rounded border px-2.5 py-1.5 space-y-0.5 ${
+                            restrictedHeroIds && !isSkillUnlockedForCommander
+                              ? 'border-[#6E4936] bg-[#18100B]'
+                              : 'border-[#6C502B] bg-[#130D07]'
+                          }`}
                         >
                           <div className="flex items-center justify-between gap-1 text-[11px] font-bold">
                             <span className="text-[#F3CA67]">{sk.name}</span>
@@ -1234,6 +1245,14 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                               {sk.isPassive ? '패시브' : `SP ${sk.spCost}`}
                             </span>
                           </div>
+                          {restrictionNames && (
+                            <div className="flex items-center justify-between gap-1 text-[9.5px] font-bold">
+                              <span className="text-[#F09A8E]">[{restrictionNames} 전용]</span>
+                              <span className={isSkillUnlockedForCommander ? 'text-[#87E6B0]' : 'text-[#9F8B6D]'}>
+                                {isSkillUnlockedForCommander ? '해금 중' : `${restrictionNames} 배속 시 해금`}
+                              </span>
+                            </div>
+                          )}
                           <p className="text-[10px] text-[#C8B79E] leading-snug">
                             {sk.scalingDetail}
                           </p>

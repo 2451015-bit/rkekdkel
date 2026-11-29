@@ -54,6 +54,7 @@ import {
   getSupportingArchers,
   getTroopMultiplier,
   getUnitAllTreasureSkillIds,
+  getWangYuanjiCheonroeAoeDamage,
   getWeaponHealBonusMult,
   getWonsaMaxAssistsPerTurn,
   getYeonjuArrowCount,
@@ -560,7 +561,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       initialStatuses.push({ type: 'DEF_UP', turns: 2 });
     }
 
-    const regGrantedSkills = getHeroSpecialRegimentSkillIds(assignedReg?.def.id);
+    const regGrantedSkills = getHeroSpecialRegimentSkillIds(assignedReg?.def.id, slot.heroId);
     const treasureGrantedSkills = getUnitAllTreasureSkillIds({
       equippedWeaponTemplateId,
       equippedArmorTemplateId,
@@ -862,6 +863,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     let hadCrit = false;
     let kills = 0;
     let totalSkillDmg = 0;
+    let wudangDrainedThisCast = false;
     for (const enemy of targets) {
       const defForm: FormationId = enemy.team === 'ALLY' ? formationId : enemyFormationId;
       const preview = previewAttackDamage({
@@ -911,6 +913,38 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       }
       if (enemy.hp > 0 && skill.id === 'gnt_bawang_smash' && rng() < 0.38) {
         applyStatus(enemy, 'STUN', 1);
+      }
+      if (enemy.hp > 0 && skill.id === 'reg_cheonroe_nakroe') {
+        applyStatus(enemy, 'SLOW', 1);
+      }
+      if (caster.team === 'ALLY' && caster.specialRegimentId === 'wudang_flying' && caster.specialRegimentHeirloomActive) {
+        if (enemy.hp > 0) {
+          applyStatus(enemy, 'SLOW', 2);
+          applyStatus(enemy, 'MORALE_DOWN', 2);
+        }
+        const spSteal = (caster.specialRegimentLevel ?? 1) >= 10 ? 25 : 18;
+        const drain = Math.min(enemy.sp, spSteal);
+        enemy.sp = Math.max(0, enemy.sp - drain);
+        if (!wudangDrainedThisCast) {
+          wudangDrainedThisCast = true;
+          caster.sp = Math.min(caster.stats.maxSp, caster.sp + spSteal);
+        }
+      }
+    }
+
+    if (caster.team === 'ALLY' && targets.length > 0) {
+      const cheonroeDmg = getWangYuanjiCheonroeAoeDamage(caster);
+      if (cheonroeDmg > 0) {
+        const anchor = targets.find((e) => manhattanDist(e.x, e.y, tx, ty) <= 1) ?? targets[0];
+        const sx = manhattanDist(anchor.x, anchor.y, tx, ty) <= 1 ? tx : anchor.x;
+        const sy = manhattanDist(anchor.x, anchor.y, tx, ty) <= 1 ? ty : anchor.y;
+        for (const lt of units) {
+          if (lt.team === 'ENEMY' && lt.hp > 0 && manhattanDist(lt.x, lt.y, sx, sy) <= 1) {
+            const pHp = lt.hp;
+            lt.hp = Math.max(0, lt.hp - cheonroeDmg);
+            if (pHp > 0 && lt.hp === 0) kills++;
+          }
+        }
       }
     }
 
@@ -1026,6 +1060,25 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     }
     if (attacker.team === 'ALLY' && attacker.hp > 0 && dmg > 0 && unitHasTreasure(attacker, 'gnt_qinglong_bracer')) {
       attacker.hp = Math.min(attacker.stats.maxHp, attacker.hp + Math.max(5, Math.round(dmg * 0.05)));
+    }
+    if (attacker.team === 'ALLY' && attacker.specialRegimentId === 'wudang_flying' && attacker.specialRegimentHeirloomActive) {
+      if (defender.hp > 0) {
+        applyStatus(defender, 'SLOW', 2);
+        applyStatus(defender, 'MORALE_DOWN', 2);
+      }
+      const spSteal = (attacker.specialRegimentLevel ?? 1) >= 10 ? 25 : 18;
+      const drain = Math.min(defender.sp, spSteal);
+      defender.sp = Math.max(0, defender.sp - drain);
+      attacker.sp = Math.min(attacker.stats.maxSp, attacker.sp + spSteal);
+
+      const cheonroeDmg = getWangYuanjiCheonroeAoeDamage(attacker);
+      if (cheonroeDmg > 0) {
+        for (const lt of units) {
+          if (lt.team === 'ENEMY' && lt.hp > 0 && manhattanDist(lt.x, lt.y, defender.x, defender.y) <= 1) {
+            lt.hp = Math.max(0, lt.hp - cheonroeDmg);
+          }
+        }
+      }
     }
     if (attacker.team === 'ALLY' && attacker.horseSkillIds?.length) {
       const hb = getHeroHorseBonuses({
@@ -1153,7 +1206,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         ...(isMasterEligibleHero(ally.heroId) ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
         ally.signatureSkillId,
         ...ally.equippedSkillIds,
-        ...getHeroSpecialRegimentSkillIds(ally.specialRegimentId),
+        ...getHeroSpecialRegimentSkillIds(ally.specialRegimentId, ally.heroId),
         ...getUnitAllTreasureSkillIds(ally),
       ];
 

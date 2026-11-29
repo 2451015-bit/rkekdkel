@@ -49,6 +49,12 @@ export const PORTRAIT_FOCUS_MAP: Record<string, React.CSSProperties> = {
   '/src/assets/images/hero_gongsunzan_1795924985127.jpg': { objectPosition: '50% 18%' },
   '/src/assets/images/hero_diaochan_1795924985678.jpg': { objectPosition: '50% 18%' },
   '/assets/aistudio/IMG_8594_444c7da1.jpeg': { objectPosition: '50% 16%' },
+  '/src/assets/images/hero_wangyun_1795974371180.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/hero_machao_1795974372973.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_zhanghe_1795974373406.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_zhangxingcai_1795974373206.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_guanyinping_1795974374408.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/hero_wangyuanji_1795974376180.jpg': { objectPosition: '50% 18%' },
 };
 
 export function getPortraitImgStyle(

@@ -2514,9 +2514,35 @@ export function isSpecialRegimentHeirloomHero(regimentId?: string, heroId?: stri
   return Boolean(def.heirloomHeroIds.includes(heroId));
 }
 
-export function getHeroSpecialRegimentSkillIds(regimentId?: string): string[] {
+export function getHeroSpecialRegimentSkillIds(regimentId?: string, heroId?: string): string[] {
   if (!regimentId) return [];
-  return SPECIAL_REGIMENT_MAP[regimentId]?.grantedSkillIds ?? [];
+  const def = SPECIAL_REGIMENT_MAP[regimentId];
+  if (!def) return [];
+  const skillIds = def.grantedSkillIds ?? [];
+  if (!heroId) return skillIds;
+  const restrictions = def.grantedSkillHeroRestrictions;
+  if (!restrictions) return skillIds;
+  return skillIds.filter((sid) => {
+    const allowed = restrictions[sid];
+    return !allowed || allowed.includes(heroId);
+  });
+}
+
+export function getWangYuanjiCheonroeAoeDamage(
+  unit: Pick<
+    BattleUnit,
+    'heroId' | 'specialRegimentId' | 'specialRegimentHeirloomActive' | 'specialRegimentLevel' | 'stats'
+  >
+): number {
+  if (
+    unit.heroId !== 'wangyuanji' ||
+    unit.specialRegimentId !== 'wudang_flying' ||
+    !unit.specialRegimentHeirloomActive
+  ) {
+    return 0;
+  }
+  const ratio = (unit.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL ? 0.65 : 0.45;
+  return Math.max(12, Math.round(unit.stats.mag * ratio));
 }
 
 export function getHeroWeaponSkillIds(weaponTemplateId?: string): string[] {
@@ -4228,7 +4254,7 @@ export function getUnitLiveCritProfile(unit: BattleUnit, formationId?: Formation
     hpRatio: unit.hp / Math.max(1, unit.stats.maxHp),
   });
 
-  // Strategist/Siege can crit on stratagems (or 백우선 [기책] +8% / 무당비군 전승 +12% unlocks stratagem crit)
+  // Strategist/Siege can crit on stratagems (or 백우선 [기책] +8% / 천뢰여군 전승 +12% unlocks stratagem crit)
   if (skill && skill.type === 'STRATAGEM') {
     const hasFeatherFan = unitHasWeapon(unit, 'wpn_feather_fan');
     const hasWudangHeirloom =
@@ -4238,9 +4264,9 @@ export function getUnitLiveCritProfile(unit: BattleUnit, formationId?: Formation
       if (stratagemCritBonus > 0) {
         const label =
           hasFeatherFan && hasWudangHeirloom
-            ? `백우선·무당비군 책략 치명 (+${stratagemCritBonus}%)`
+            ? `백우선·천뢰여군 책략 치명 (+${stratagemCritBonus}%)`
             : hasWudangHeirloom
-            ? '무당비군 · 여걸 지략 책략 치명 (+12%)'
+            ? '천뢰여군 · 여걸 지략 책략 치명 (+12%)'
             : '백우선 · 기책 책략 치명 (+8%)';
         return {
           critRate: Math.min(
@@ -4461,7 +4487,7 @@ export function previewAttackDamage(params: {
     }
   }
 
-  // 무당비군 전승 (지력 특화): 숲·산악·성관 배치 시 책략 피해 +28%(만렙 +35%) + 지력차 비례 추가 피해(최대 +24%→만렙 +32%)
+  // 천뢰여군 전승 (지력 특화): 숲·산악·성관 배치 시 책략 피해 +28%(만렙 +35%) + 지력차 비례 추가 피해(최대 +24%→만렙 +32%)
   if (
     attacker.specialRegimentId === 'wudang_flying' &&
     attacker.specialRegimentHeirloomActive &&
@@ -5062,7 +5088,7 @@ export function unitHasSkill(
     unit.signatureSkillId === skillId ||
     unit.equippedSkillIds.includes(skillId) ||
     (isMasterEligibleHero(unit.heroId) && skillId === GONGSUNZAN_MASTER_SKILL_META.id) ||
-    getHeroSpecialRegimentSkillIds(unit.specialRegimentId).includes(skillId) ||
+    getHeroSpecialRegimentSkillIds(unit.specialRegimentId, unit.heroId).includes(skillId) ||
     getUnitAllTreasureSkillIds(unit).includes(skillId)
   ) {
     return true;
@@ -5139,7 +5165,7 @@ export function getUnitThreatEnvelope(params: {
     ...(isMasterEligibleHero(unit.heroId) ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
     unit.signatureSkillId,
     ...unit.equippedSkillIds,
-    ...getHeroSpecialRegimentSkillIds(unit.specialRegimentId),
+    ...getHeroSpecialRegimentSkillIds(unit.specialRegimentId, unit.heroId),
     ...getUnitAllTreasureSkillIds(unit),
   ];
   const readyOffensiveSkills = [...new Set(skillIds)]

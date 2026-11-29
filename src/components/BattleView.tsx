@@ -125,6 +125,7 @@ import {
   getUnitLiveCritProfile,
   getUnitTerrainModifiers,
   getUnitThreatEnvelope,
+  getWangYuanjiCheonroeAoeDamage,
   getWeaponHealBonusMult,
   getWonsaMaxAssistsPerTurn,
   getYeonjuArrowCount,
@@ -549,7 +550,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           }
         }
 
-        const regGrantedSkills = getHeroSpecialRegimentSkillIds(assignedReg?.def.id);
+        const regGrantedSkills = getHeroSpecialRegimentSkillIds(assignedReg?.def.id, slot.heroId);
         const treasureGrantedSkills = getUnitAllTreasureSkillIds({
           equippedWeaponTemplateId,
           equippedArmorTemplateId,
@@ -1824,7 +1825,37 @@ export const BattleView: React.FC<BattleViewProps> = ({
         defRef.sp = Math.max(0, defRef.sp - drained);
         attRef.sp = Math.min(attRef.stats.maxSp, attRef.sp + spSteal);
         spawnPopup(defRef.x, defRef.y, '둔화·사기↓·SP흡수', 'INFO');
-        addLog(`[무당비군 · 여걸 지략] ${defRef.name}에게 둔화·사기 저하 부여 및 기력 ${drained} 흡수 (+${spSteal} SP)!`, 'SYNERGY');
+        addLog(`[천뢰여군 · 여걸 지략] ${defRef.name}에게 둔화·사기 저하 부여 및 기력 ${drained} 흡수 (+${spSteal} SP)!`, 'SYNERGY');
+
+        const cheonroeDmg = getWangYuanjiCheonroeAoeDamage(attRef);
+        if (cheonroeDmg > 0) {
+          const strikeTargets = nextUnits.filter(
+            (u) =>
+              u.team === 'ENEMY' &&
+              u.hp > 0 &&
+              manhattanDist(u.x, u.y, defRef.x, defRef.y) <= 1
+          );
+          if (strikeTargets.length > 0) {
+            triggerBoardShake();
+            strikeTargets.forEach((lt) => {
+              const prevHp = lt.hp;
+              lt.hp = Math.max(0, lt.hp - cheonroeDmg);
+              triggerCellVfx(lt.x, lt.y, 'METAL', '#FACC15');
+              triggerCellVfx(lt.x, lt.y, 'SHOCKWAVE', '#38BDF8');
+              triggerHitFlash(lt.uid, true);
+              spawnPopup(lt.x, lt.y, `천뢰 ↓${cheonroeDmg}`, 'CRIT');
+              if (prevHp > 0 && lt.hp === 0) {
+                nextKills[attRef.heroId] = (nextKills[attRef.heroId] ?? 0) + 1;
+                triggerKillExplosion(lt.x, lt.y, lt.name, 'ALLY', Boolean(lt.isBoss));
+                addLog(`${lt.name} 격파!`, 'VICTORY');
+              }
+            });
+            addLog(
+              `[천뢰여군 · 왕원희 뇌격] 하늘에서 내리친 뇌격으로 ${strikeTargets.length}부대에 각 ${cheonroeDmg} 광역 피해!`,
+              'SYNERGY'
+            );
+          }
+        }
       }
       if (attRef.specialRegimentId === 'gongyaoji_guard' && (isCrit || adjBondCount > 0)) {
         if (defRef.hp > 0) {
@@ -2957,6 +2988,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
         if (enemy.hp > 0 && skill.id === 'reg_banseok_eungho') {
           applyStatusSafe(enemy, 'SLOW', 2);
         }
+        if (skill.id === 'reg_cheonroe_nakroe') {
+          if (enemy.hp > 0) {
+            applyStatusSafe(enemy, 'SLOW', 1);
+          }
+          triggerCellVfx(enemy.x, enemy.y, 'SHOCKWAVE', '#FACC15');
+        }
         if (enemy.hp > 0 && skill.id === 'reg_geumseong_tangji') {
           const stunChance =
             casterRef.specialRegimentId === 'hyeonmu_cheolong' && casterRef.specialRegimentHeirloomActive
@@ -3062,6 +3099,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
             if (!wudangDrainedThisCast) {
               wudangDrainedThisCast = true;
               casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + spSteal);
+              addLog(
+                `[천뢰여군 · 여걸 지략] 둔화·사기 저하 부여 및 적 기력 흡수 (+${spSteal} SP)!`,
+                'SYNERGY'
+              );
             }
           }
           if (
@@ -3096,6 +3137,43 @@ export const BattleView: React.FC<BattleViewProps> = ({
           addLog(`${enemy.name} 격파!`, casterRef.team === 'ALLY' ? 'VICTORY' : 'WARN');
         }
       });
+
+      // 천뢰여군 왕원희 전용: 책략/스킬 적중 시 하늘 뇌격 1칸 광역 추가 데미지
+      if (casterRef.team === 'ALLY' && enemies.length > 0) {
+        const cheonroeDmg = getWangYuanjiCheonroeAoeDamage(casterRef);
+        if (cheonroeDmg > 0) {
+          const anchor = enemies.find((e) => manhattanDist(e.x, e.y, tx, ty) <= 1) ?? enemies[0];
+          const strikeX = manhattanDist(anchor.x, anchor.y, tx, ty) <= 1 ? tx : anchor.x;
+          const strikeY = manhattanDist(anchor.x, anchor.y, tx, ty) <= 1 ? ty : anchor.y;
+          const lightningTargets = nextUnits.filter(
+            (u) =>
+              u.team === 'ENEMY' &&
+              u.hp > 0 &&
+              manhattanDist(u.x, u.y, strikeX, strikeY) <= 1
+          );
+          if (lightningTargets.length > 0) {
+            triggerBoardShake();
+            lightningTargets.forEach((lt) => {
+              const prevHp = lt.hp;
+              lt.hp = Math.max(0, lt.hp - cheonroeDmg);
+              triggerCellVfx(lt.x, lt.y, 'METAL', '#FACC15');
+              triggerCellVfx(lt.x, lt.y, 'SHOCKWAVE', '#38BDF8');
+              triggerHitFlash(lt.uid, true);
+              spawnPopup(lt.x, lt.y, `천뢰 ↓${cheonroeDmg}`, 'CRIT');
+              if (prevHp > 0 && lt.hp === 0) {
+                killedBySkill += 1;
+                nextKills[casterRef.heroId] = (nextKills[casterRef.heroId] ?? 0) + 1;
+                triggerKillExplosion(lt.x, lt.y, lt.name, 'ALLY', Boolean(lt.isBoss));
+                addLog(`${lt.name} 격파!`, 'VICTORY');
+              }
+            });
+            addLog(
+              `[천뢰여군 · 왕원희 뇌격] 하늘에서 내리친 천뢰로 ${lightningTargets.length}부대에 각 ${cheonroeDmg} 광역 피해!`,
+              'SYNERGY'
+            );
+          }
+        }
+      }
 
       // 진수대영 / 서성·학소 시전자 1회성 자기 버프·회복·호통 아군 고무 효과
       if (casterRef.hp > 0) {
@@ -4577,7 +4655,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         ...(isMasterEligibleHero(ally.heroId) ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
         ally.signatureSkillId,
         ...ally.equippedSkillIds,
-        ...getHeroSpecialRegimentSkillIds(ally.specialRegimentId),
+        ...getHeroSpecialRegimentSkillIds(ally.specialRegimentId, ally.heroId),
         ...getUnitAllTreasureSkillIds(ally),
       ];
 
@@ -4825,7 +4903,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       ...(isMasterEligibleHero(ringUnit.heroId) ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
       ringUnit.signatureSkillId,
       ...ringUnit.equippedSkillIds,
-      ...getHeroSpecialRegimentSkillIds(ringUnit.specialRegimentId),
+      ...getHeroSpecialRegimentSkillIds(ringUnit.specialRegimentId, ringUnit.heroId),
       ...getUnitAllTreasureSkillIds(ringUnit),
     ];
     return [...new Set(ids)]
@@ -4839,7 +4917,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       ...(isMasterEligibleHero(infoUnit.heroId) ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
       infoUnit.signatureSkillId,
       ...infoUnit.equippedSkillIds,
-      ...getHeroSpecialRegimentSkillIds(infoUnit.specialRegimentId),
+      ...getHeroSpecialRegimentSkillIds(infoUnit.specialRegimentId, infoUnit.heroId),
       ...getUnitAllTreasureSkillIds(infoUnit),
     ];
     return [...new Set(ids)].map((id) => SKILLS[id]).filter(Boolean);
@@ -5202,7 +5280,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       ...(isMasterEligibleHero(displayUnit.heroId) ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
       displayUnit.signatureSkillId,
       ...displayUnit.equippedSkillIds,
-      ...getHeroSpecialRegimentSkillIds(displayUnit.specialRegimentId),
+      ...getHeroSpecialRegimentSkillIds(displayUnit.specialRegimentId, displayUnit.heroId),
       ...getUnitAllTreasureSkillIds(displayUnit),
     ];
     return [...new Set(ids)].map((id) => SKILLS[id]).filter(Boolean);

@@ -121,6 +121,7 @@ import {
   getHeroHorseBonuses,
   getHeroSpecialRegimentSkillIds,
   getUnitAllTreasureSkillIds,
+  getWangYuanjiCheonroeAoeDamage,
   getWeaponHealBonusMult,
   getNansaArrowCount,
   getReachableTiles,
@@ -3146,6 +3147,105 @@ test('all ITEM_TEMPLATES have valid skill links, asset paths, and battleSim trea
   assert.ok(['ALLY', 'ENEMY', 'DRAW'].includes(simRes.winner));
   assert.ok(simRes.turns >= 1 && simRes.turns <= 30);
 });
+
+test('Wang Yuanji wudang_flying grants reg_cheonroe_nakroe exclusively and scales AoE lightning damage', () => {
+  const wangSkills = getHeroSpecialRegimentSkillIds('wudang_flying', 'wangyuanji');
+  assert.ok(
+    wangSkills.includes('reg_cheonroe_nakroe'),
+    'wangyuanji assigned to wudang_flying should unlock reg_cheonroe_nakroe'
+  );
+
+  for (const otherHeroId of ['huangyueying', 'zhenji', 'daqiao', 'gongsunzan']) {
+    const otherSkills = getHeroSpecialRegimentSkillIds('wudang_flying', otherHeroId);
+    assert.ok(
+      !otherSkills.includes('reg_cheonroe_nakroe'),
+      `${otherHeroId} should NOT unlock Wang Yuanji-only reg_cheonroe_nakroe`
+    );
+  }
+
+  const makeStats = (mag: number) => ({
+    maxHp: 500,
+    maxSp: 100,
+    atk: 120,
+    mag,
+    def: 90,
+    spd: 110,
+    critRate: 20,
+    rawCritRate: 20,
+    critCap: 100,
+    critRuleName: '기본',
+    evadeRate: 10,
+    moveRange: 4,
+    attackRange: 2,
+  });
+
+  const makeUnit = (overrides: Partial<BattleUnit>): BattleUnit =>
+    ({
+      id: 'u_test',
+      heroId: 'wangyuanji',
+      name: '왕원희',
+      faction: 'ALLY',
+      troopClass: 'STRATEGIST',
+      element: 'METAL',
+      hp: 500,
+      maxHp: 500,
+      sp: 100,
+      maxSp: 100,
+      x: 2,
+      y: 2,
+      hasMoved: false,
+      hasActed: false,
+      buffs: [],
+      skillIds: ['reg_cheonroe_nakroe'],
+      specialRegimentId: 'wudang_flying',
+      specialRegimentLevel: 1,
+      specialRegimentHeirloomActive: true,
+      stats: makeStats(200),
+      ...overrides,
+    }) as BattleUnit;
+
+  // Non-Wang Yuanji or inactive heirloom returns 0
+  assert.equal(getWangYuanjiCheonroeAoeDamage(makeUnit({ heroId: 'huangyueying' })), 0);
+  assert.equal(getWangYuanjiCheonroeAoeDamage(makeUnit({ specialRegimentHeirloomActive: false })), 0);
+  assert.equal(getWangYuanjiCheonroeAoeDamage(makeUnit({ specialRegimentId: 'bingzhou_wolf' })), 0);
+
+  // Lv.1..9: Math.max(12, Math.round(mag * 0.45))
+  assert.equal(getWangYuanjiCheonroeAoeDamage(makeUnit({ specialRegimentLevel: 5 })), 90);
+  // Lv.10: Math.max(12, Math.round(mag * 0.65))
+  assert.equal(getWangYuanjiCheonroeAoeDamage(makeUnit({ specialRegimentLevel: 10 })), 130);
+  // Minimum floor 12 when mag is very low
+  assert.equal(
+    getWangYuanjiCheonroeAoeDamage(
+      makeUnit({
+        specialRegimentLevel: 1,
+        stats: makeStats(10),
+      })
+    ),
+    12
+  );
+});
+
+test('Updated recruit and Wang Yuanji hero portraits use bespoke jpg assets', () => {
+  const expectedPortraits: Record<string, string> = {
+    wangyun: '/src/assets/images/hero_wangyun_1795974371180.jpg',
+    machao: '/src/assets/images/hero_machao_1795974372973.jpg',
+    zhanghe: '/src/assets/images/hero_zhanghe_1795974373406.jpg',
+    zhangxingcai: '/src/assets/images/hero_zhangxingcai_1795974373206.jpg',
+    guanyinping: '/src/assets/images/hero_guanyinping_1795974374408.jpg',
+    wangyuanji: '/src/assets/images/hero_wangyuanji_1795974376180.jpg',
+  };
+
+  for (const [heroId, expectedPath] of Object.entries(expectedPortraits)) {
+    const template = HERO_TEMPLATES[heroId];
+    assert.ok(template, `Hero template ${heroId} must exist`);
+    assert.equal(template.portraitUrl, expectedPath);
+    assert.ok(template.portraitUrl.endsWith('.jpg'));
+    assert.ok(!template.portraitUrl.includes('troop_'));
+    const diskPath = path.join(process.cwd(), template.portraitUrl.replace(/^\//, ''));
+    assert.ok(fs.existsSync(diskPath), `Portrait file on disk missing: ${diskPath}`);
+  }
+});
+
 
 
 
