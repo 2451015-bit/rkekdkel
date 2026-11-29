@@ -1,62 +1,113 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" width="300" height="400">
   <defs>
     <linearGradient id="bg-en_huangzhong" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#3D2B12"/>
-      <stop offset="100%" stop-color="#171007"/>
+      <stop offset="0%" stop-color="#1B3829"/>
+      <stop offset="100%" stop-color="#09150F"/>
     </linearGradient>
-    <radialGradient id="halo-en_huangzhong" cx="50%" cy="34%" r="46%">
-      <stop offset="0%" stop-color="#F5B841" stop-opacity="0.34"/>
-      <stop offset="100%" stop-color="#171007" stop-opacity="0"/>
+    <radialGradient id="aura-en_huangzhong" cx="50%" cy="35%" r="52%">
+      <stop offset="0%" stop-color="#FBBF24" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#09150F" stop-opacity="0"/>
     </radialGradient>
+    <linearGradient id="skin-en_huangzhong" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#EDC7AE"/>
+      <stop offset="55%" stop-color="#D6A789"/>
+      <stop offset="100%" stop-color="#96684D"/>
+    </linearGradient>
     <linearGradient id="armor-en_huangzhong" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#4A3A24"/>
-      <stop offset="100%" stop-color="#141315"/>
+      <stop offset="0%" stop-color="#23593E"/>
+      <stop offset="100%" stop-color="#141418"/>
+    </linearGradient>
+    <linearGradient id="robe-en_huangzhong" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#23593E"/>
+      <stop offset="100%" stop-color="#121014"/>
+    </linearGradient>
+    <linearGradient id="gold-en_huangzhong" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FDE68A"/>
+      <stop offset="50%" stop-color="#F3CA67"/>
+      <stop offset="100%" stop-color="#78511A"/>
+    </linearGradient>
+    <linearGradient id="metal-en_huangzhong" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F1F5F9"/>
+      <stop offset="55%" stop-color="#94A3B8"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+    <linearGradient id="vignette-en_huangzhong" x1="0" y1="0.55" x2="0" y2="1">
+      <stop offset="0%" stop-color="#080706" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#080706" stop-opacity="0.72"/>
     </linearGradient>
   </defs>
 
   <rect width="300" height="400" fill="url(#bg-en_huangzhong)"/>
-  <rect width="300" height="400" fill="url(#halo-en_huangzhong)"/>
-
-  <!-- Distant Banner & Seal -->
-  <path d="M26 24 L68 24 L68 128 L47 114 L26 128 Z" fill="#171007" stroke="#E8C067" stroke-width="1.5" opacity="0.88"/>
-  <text x="47" y="76" text-anchor="middle" fill="#E8C067" font-size="24" font-family="serif" font-weight="900" opacity="0.9">黃</text>
-
-  <!-- Weapon behind silhouette -->
-  <path d="M225 55 Q268 155 225 275" fill="none" stroke="#E8C067" stroke-width="7" stroke-linecap="round"/><line x1="225" y1="55" x2="225" y2="275" stroke="#E2E8F0" stroke-width="1.5"/><line x1="62" y1="95" x2="72" y2="170" stroke="#F5B841" stroke-width="3"/><line x1="72" y1="90" x2="82" y2="170" stroke="#F5B841" stroke-width="3"/>
-
-  <!-- Cape / Shoulders -->
-  <path d="M40 390 L66 232 Q150 202 234 232 L260 390 Z" fill="url(#armor-en_huangzhong)" stroke="#E8C067" stroke-width="2.5"/>
-  <!-- Pauldrons -->
-  <path d="M56 246 Q92 214 124 242 L106 286 L52 278 Z" fill="#4A3A24" stroke="#E8C067" stroke-width="2.5"/>
-  <path d="M244 246 Q208 214 176 242 L194 286 L248 278 Z" fill="#4A3A24" stroke="#E8C067" stroke-width="2.5"/>
+  <rect width="300" height="400" fill="url(#aura-en_huangzhong)"/>
   
+      <path d="M-10 280 L55 155 L110 230 L175 130 L245 210 L310 145 L310 400 L-10 400 Z" fill="#0D1512" opacity="0.55"/>
+      <path d="M-10 310 L40 215 L105 265 L195 190 L265 255 L310 205 L310 400 L-10 400 Z" fill="#090F0D" opacity="0.72"/>
+      <ellipse cx="90" cy="245" rx="130" ry="22" fill="#FBBF24" opacity="0.12"/>
+      <ellipse cx="235" cy="215" rx="110" ry="18" fill="#FFFFFF" opacity="0.06"/>
 
-  <!-- Chestplate lamellar lines -->
-  <rect x="112" y="248" width="76" height="125" rx="8" fill="#1C1917" stroke="#E8C067" stroke-width="2"/>
-  <line x1="112" y1="276" x2="188" y2="276" stroke="#E8C067" stroke-width="1.5" opacity="0.7"/>
-  <line x1="112" y1="304" x2="188" y2="304" stroke="#E8C067" stroke-width="1.5" opacity="0.7"/>
-  <line x1="112" y1="332" x2="188" y2="332" stroke="#E8C067" stroke-width="1.5" opacity="0.7"/>
-  <circle cx="150" cy="290" r="14" fill="#F5B841" fill-opacity="0.25" stroke="#E8C067" stroke-width="2"/>
+  <!-- Faction War Banner -->
+  <path d="M22 20 L64 20 L64 126 L43 111 L22 126 Z" fill="#09150F" stroke="#F3CA67" stroke-width="1.6" opacity="0.9"/>
+  <text x="43" y="74" text-anchor="middle" fill="#F3CA67" font-size="24" font-family="serif" font-weight="900" opacity="0.92">忠</text>
 
-  <!-- Neck & Head -->
-  <rect x="132" y="188" width="36" height="44" rx="8" fill="#D4A484"/>
-  <path d="M110 112 Q150 86 190 112 L188 176 Q150 212 112 176 Z" fill="#D4A484" stroke="#3A261B" stroke-width="1.5"/>
+  <g>
+    <g>
+          <path d="M236 42 C282 105 282 225 228 292" fill="none" stroke="#F3CA67" stroke-width="6.5" stroke-linecap="round"/>
+          <path d="M236 42 C276 105 276 225 228 292" fill="none" stroke="#4A2C1D" stroke-width="3.5" stroke-linecap="round"/>
+          <line x1="236" y1="44" x2="228" y2="290" stroke="#E2E8F0" stroke-width="1.3" opacity="0.75"/>
+        </g>
+    <path d="M100 122 Q94 185 102 232 L120 210 L118 140 Z" fill="#D1D5DB"/>
+       <path d="M200 122 Q206 185 198 232 L180 210 L182 140 Z" fill="#D1D5DB"/>
+    
+      <!-- Flowing War Cape -->
+      <path d="M34 396 L64 230 Q150 200 236 230 L266 396 Z" fill="#59421D" stroke="#F3CA67" stroke-width="2"/>
+      
+      <!-- Ornate Pauldrons -->
+      <path d="M52 246 Q88 210 124 238 L110 288 L46 280 Z" fill="url(#armor-en_huangzhong)" stroke="url(#gold-en_huangzhong)" stroke-width="2.4"/>
+      <path d="M248 246 Q212 210 176 238 L190 288 L254 280 Z" fill="url(#armor-en_huangzhong)" stroke="url(#gold-en_huangzhong)" stroke-width="2.4"/>
+      <circle cx="88" cy="248" r="10" fill="url(#gold-en_huangzhong)" opacity="0.85"/>
+      <circle cx="212" cy="248" r="10" fill="url(#gold-en_huangzhong)" opacity="0.85"/>
+      <!-- Breastplate & Lamellar Scale -->
+      <rect x="110" y="242" width="80" height="136" rx="10" fill="url(#armor-en_huangzhong)" stroke="url(#gold-en_huangzhong)" stroke-width="2.2"/>
+      <path d="M114 274 Q150 288 186 274 M114 302 Q150 316 186 302 M114 330 Q150 344 186 330" fill="none" stroke="url(#gold-en_huangzhong)" stroke-width="1.6" opacity="0.72"/>
+      <!-- Belt & Beast Medallion -->
+      <rect x="108" y="336" width="84" height="18" rx="4" fill="#1C1714" stroke="url(#gold-en_huangzhong)" stroke-width="2"/>
+      <circle cx="150" cy="345" r="11" fill="url(#gold-en_huangzhong)" stroke="#1C1917" stroke-width="1.6"/>
+      <!-- Inner Collar -->
+      <path d="M124 222 L150 256 L176 222" fill="none" stroke="#F3CA67" stroke-width="2.4"/>
 
-  <!-- Eyes & Brows -->
-  <path d="M122 136 L142 142" stroke="#1F1612" stroke-width="3.2" stroke-linecap="round"/>
-  <path d="M178 136 L158 142" stroke="#1F1612" stroke-width="3.2" stroke-linecap="round"/>
-  <ellipse cx="132" cy="147" rx="5" ry="3.5" fill="#181210"/>
-  <ellipse cx="168" cy="147" rx="5" ry="3.5" fill="#181210"/>
-  <path d="M148 150 L146 168 L154 168" fill="none" stroke="#6B442C" stroke-width="2" stroke-linecap="round"/>
-  <path d="M138 178 Q150 182 162 178" fill="none" stroke="#6B442C" stroke-width="2" stroke-linecap="round"/>
+    <!-- Neck & Chin Shadow -->
+    <rect x="134" y="182" width="32" height="46" rx="8" fill="url(#skin-en_huangzhong)"/>
+    <ellipse cx="150" cy="194" rx="18" ry="8" fill="#1C120E" opacity="0.32"/>
 
-  
-  
+    <!-- Face -->
+    <path d="M111 108 Q150 84 189 108 L186 172 Q150 208 114 172 Z" fill="url(#skin-en_huangzhong)" stroke="#96684D" stroke-width="1.2"/>
+    
+      <!-- Sculpted Heroic Male Eyes & Brows -->
+      <path d="M121 129 L143 136" stroke="#1A1412" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M179 129 L157 136" stroke="#1A1412" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M123 142 Q133 137 142 142 Q133 146 123 142 Z" fill="#F1F5F9"/>
+      <path d="M177 142 Q167 137 158 142 Q167 146 177 142 Z" fill="#F1F5F9"/>
+      <circle cx="133" cy="142" r="3.9" fill="#241E18"/>
+      <circle cx="167" cy="142" r="3.9" fill="#241E18"/>
+      <circle cx="134.2" cy="140.5" r="1.2" fill="#FFFFFF"/>
+      <circle cx="168.2" cy="140.5" r="1.2" fill="#FFFFFF"/>
+      <path d="M122 141 Q133 136 143 141" fill="none" stroke="#1A1210" stroke-width="1.6"/>
+      <path d="M178 141 Q167 136 157 141" fill="none" stroke="#1A1210" stroke-width="1.6"/>
+    
+      <path d="M150 142 L147 162 L154 163" fill="none" stroke="#96684D" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M139 175 Q150 178 161 175" fill="none" stroke="#96684D" stroke-width="2" stroke-linecap="round"/>
+    
+    
+    <path d="M134 169 Q150 163 166 169 L163 174 Q150 171 137 174 Z" fill="#D1D5DB"/>
+                <path d="M134 182 Q150 264 166 182 Q154 192 150 192 Q146 192 134 182 Z" fill="#D1D5DB"/>
+                <path d="M144 196 L147 236 M156 196 L153 236" stroke="#F8FAFC" stroke-width="1.5" opacity="0.7"/>
+    
+          <path d="M104 116 Q150 54 196 116 Z" fill="url(#gold-en_huangzhong)" stroke="#78350F" stroke-width="2"/>
+          <path d="M140 62 L150 38 L160 62 Z" fill="#DC2626"/>
+          <rect x="106" y="106" width="88" height="8" rx="3" fill="#451A03" stroke="url(#gold-en_huangzhong)" stroke-width="1.4"/>
+  </g>
 
-  <!-- Beard & Hair / Helm -->
-  <path d="M116 172 Q122 252 150 278 Q178 252 184 172 Q166 186 150 186 Q134 186 116 172 Z" fill="#E2E8F0"/>
-  <path d="M106 116 Q150 64 194 116 Z" fill="#475569" stroke="#E8C067" stroke-width="2.5"/><path d="M150 65 Q172 30 198 52 Q170 62 150 76 Z" fill="#DC2626"/>
-
-  <!-- Framing Vignette -->
-  <rect width="300" height="400" fill="none" stroke="#E8C067" stroke-width="3" opacity="0.35"/>
+  <!-- Card Vignette & Frame -->
+  <rect width="300" height="400" fill="url(#vignette-en_huangzhong)"/>
+  <rect x="2" y="2" width="296" height="396" fill="none" stroke="#F3CA67" stroke-width="2" opacity="0.4"/>
 </svg>

@@ -1,62 +1,110 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" width="300" height="400">
   <defs>
     <linearGradient id="bg-en_gaoshun" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#2B1E19"/>
-      <stop offset="100%" stop-color="#110C0A"/>
+      <stop offset="0%" stop-color="#2E1A1C"/>
+      <stop offset="100%" stop-color="#0F0809"/>
     </linearGradient>
-    <radialGradient id="halo-en_gaoshun" cx="50%" cy="34%" r="46%">
-      <stop offset="0%" stop-color="#E07A5F" stop-opacity="0.34"/>
-      <stop offset="100%" stop-color="#110C0A" stop-opacity="0"/>
+    <radialGradient id="aura-en_gaoshun" cx="50%" cy="35%" r="52%">
+      <stop offset="0%" stop-color="#E05A47" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#0F0809" stop-opacity="0"/>
     </radialGradient>
+    <linearGradient id="skin-en_gaoshun" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E4BEA5"/>
+      <stop offset="55%" stop-color="#CCA083"/>
+      <stop offset="100%" stop-color="#8B6046"/>
+    </linearGradient>
     <linearGradient id="armor-en_gaoshun" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#2A2B30"/>
-      <stop offset="100%" stop-color="#141315"/>
+      <stop offset="0%" stop-color="#29282C"/>
+      <stop offset="100%" stop-color="#141418"/>
+    </linearGradient>
+    <linearGradient id="robe-en_gaoshun" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#29282C"/>
+      <stop offset="100%" stop-color="#121014"/>
+    </linearGradient>
+    <linearGradient id="gold-en_gaoshun" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FDE68A"/>
+      <stop offset="50%" stop-color="#B89552"/>
+      <stop offset="100%" stop-color="#78511A"/>
+    </linearGradient>
+    <linearGradient id="metal-en_gaoshun" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F1F5F9"/>
+      <stop offset="55%" stop-color="#94A3B8"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+    <linearGradient id="vignette-en_gaoshun" x1="0" y1="0.55" x2="0" y2="1">
+      <stop offset="0%" stop-color="#080706" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#080706" stop-opacity="0.72"/>
     </linearGradient>
   </defs>
 
   <rect width="300" height="400" fill="url(#bg-en_gaoshun)"/>
-  <rect width="300" height="400" fill="url(#halo-en_gaoshun)"/>
-
-  <!-- Distant Banner & Seal -->
-  <path d="M26 24 L68 24 L68 128 L47 114 L26 128 Z" fill="#110C0A" stroke="#C89B54" stroke-width="1.5" opacity="0.88"/>
-  <text x="47" y="76" text-anchor="middle" fill="#C89B54" font-size="24" font-family="serif" font-weight="900" opacity="0.9">高</text>
-
-  <!-- Weapon behind silhouette -->
-  <path d="M205 165 L268 180 L258 290 L205 320 Z" fill="#1E293B" stroke="#C89B54" stroke-width="4"/><circle cx="236" cy="240" r="14" fill="#E07A5F" opacity="0.8"/>
-
-  <!-- Cape / Shoulders -->
-  <path d="M40 390 L66 232 Q150 202 234 232 L260 390 Z" fill="url(#armor-en_gaoshun)" stroke="#C89B54" stroke-width="2.5"/>
-  <!-- Pauldrons -->
-  <path d="M56 246 Q92 214 124 242 L106 286 L52 278 Z" fill="#2A2B30" stroke="#C89B54" stroke-width="2.5"/>
-  <path d="M244 246 Q208 214 176 242 L194 286 L248 278 Z" fill="#2A2B30" stroke="#C89B54" stroke-width="2.5"/>
+  <rect width="300" height="400" fill="url(#aura-en_gaoshun)"/>
   
+      <path d="M0 240 L0 190 L22 190 L22 170 L42 170 L42 190 L85 190 L95 162 L115 162 L120 190 L205 190 L215 155 L252 155 L265 190 L300 190 L300 400 L0 400 Z" fill="#0B0F17" opacity="0.65"/>
+      <path d="M210 65 L228 112 L218 116 L236 162" stroke="#E05A47" stroke-width="1.8" fill="none" opacity="0.35"/>
 
-  <!-- Chestplate lamellar lines -->
-  <rect x="112" y="248" width="76" height="125" rx="8" fill="#1C1917" stroke="#C89B54" stroke-width="2"/>
-  <line x1="112" y1="276" x2="188" y2="276" stroke="#C89B54" stroke-width="1.5" opacity="0.7"/>
-  <line x1="112" y1="304" x2="188" y2="304" stroke="#C89B54" stroke-width="1.5" opacity="0.7"/>
-  <line x1="112" y1="332" x2="188" y2="332" stroke="#C89B54" stroke-width="1.5" opacity="0.7"/>
-  <circle cx="150" cy="290" r="14" fill="#E07A5F" fill-opacity="0.25" stroke="#C89B54" stroke-width="2"/>
+  <!-- Faction War Banner -->
+  <path d="M22 20 L64 20 L64 126 L43 111 L22 126 Z" fill="#0F0809" stroke="#B89552" stroke-width="1.6" opacity="0.9"/>
+  <text x="43" y="74" text-anchor="middle" fill="#B89552" font-size="24" font-family="serif" font-weight="900" opacity="0.92">順</text>
 
-  <!-- Neck & Head -->
-  <rect x="132" y="188" width="36" height="44" rx="8" fill="#CFA080"/>
-  <path d="M110 112 Q150 86 190 112 L188 176 Q150 212 112 176 Z" fill="#CFA080" stroke="#3A261B" stroke-width="1.5"/>
+  <g>
+    <g>
+          <path d="M214 218 L272 232 L266 336 Q240 364 212 346 Z" fill="#29282C" stroke="#B89552" stroke-width="2.8"/>
+          <circle cx="242" cy="286" r="14" fill="url(#gold-en_gaoshun)" stroke="#1C1917" stroke-width="1.5"/>
+        </g>
+    <path d="M100 122 Q94 185 102 232 L120 210 L118 140 Z" fill="#171718"/>
+       <path d="M200 122 Q206 185 198 232 L180 210 L182 140 Z" fill="#171718"/>
+    
+      <!-- Flowing War Cape -->
+      <path d="M34 396 L64 230 Q150 200 236 230 L266 396 Z" fill="#6B1F24" stroke="#B89552" stroke-width="2"/>
+      
+      <!-- Ornate Pauldrons -->
+      <path d="M52 246 Q88 210 124 238 L110 288 L46 280 Z" fill="url(#armor-en_gaoshun)" stroke="url(#gold-en_gaoshun)" stroke-width="2.4"/>
+      <path d="M248 246 Q212 210 176 238 L190 288 L254 280 Z" fill="url(#armor-en_gaoshun)" stroke="url(#gold-en_gaoshun)" stroke-width="2.4"/>
+      <circle cx="88" cy="248" r="10" fill="url(#gold-en_gaoshun)" opacity="0.85"/>
+      <circle cx="212" cy="248" r="10" fill="url(#gold-en_gaoshun)" opacity="0.85"/>
+      <!-- Breastplate & Lamellar Scale -->
+      <rect x="110" y="242" width="80" height="136" rx="10" fill="url(#armor-en_gaoshun)" stroke="url(#gold-en_gaoshun)" stroke-width="2.2"/>
+      <path d="M114 274 Q150 288 186 274 M114 302 Q150 316 186 302 M114 330 Q150 344 186 330" fill="none" stroke="url(#gold-en_gaoshun)" stroke-width="1.6" opacity="0.72"/>
+      <!-- Belt & Beast Medallion -->
+      <rect x="108" y="336" width="84" height="18" rx="4" fill="#1C1714" stroke="url(#gold-en_gaoshun)" stroke-width="2"/>
+      <circle cx="150" cy="345" r="11" fill="url(#gold-en_gaoshun)" stroke="#1C1917" stroke-width="1.6"/>
+      <!-- Inner Collar -->
+      <path d="M124 222 L150 256 L176 222" fill="none" stroke="#B89552" stroke-width="2.4"/>
 
-  <!-- Eyes & Brows -->
-  <path d="M122 136 L142 142" stroke="#1F1612" stroke-width="3.2" stroke-linecap="round"/>
-  <path d="M178 136 L158 142" stroke="#1F1612" stroke-width="3.2" stroke-linecap="round"/>
-  <ellipse cx="132" cy="147" rx="5" ry="3.5" fill="#181210"/>
-  <ellipse cx="168" cy="147" rx="5" ry="3.5" fill="#181210"/>
-  <path d="M148 150 L146 168 L154 168" fill="none" stroke="#6B442C" stroke-width="2" stroke-linecap="round"/>
-  <path d="M138 178 Q150 182 162 178" fill="none" stroke="#6B442C" stroke-width="2" stroke-linecap="round"/>
+    <!-- Neck & Chin Shadow -->
+    <rect x="134" y="182" width="32" height="46" rx="8" fill="url(#skin-en_gaoshun)"/>
+    <ellipse cx="150" cy="194" rx="18" ry="8" fill="#1C120E" opacity="0.32"/>
 
-  
-  
+    <!-- Face -->
+    <path d="M111 108 Q150 84 189 108 L186 172 Q150 208 114 172 Z" fill="url(#skin-en_gaoshun)" stroke="#8B6046" stroke-width="1.2"/>
+    
+      <!-- Sculpted Heroic Male Eyes & Brows -->
+      <path d="M121 129 L143 136" stroke="#1A1412" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M179 129 L157 136" stroke="#1A1412" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M123 142 Q133 137 142 142 Q133 146 123 142 Z" fill="#F1F5F9"/>
+      <path d="M177 142 Q167 137 158 142 Q167 146 177 142 Z" fill="#F1F5F9"/>
+      <circle cx="133" cy="142" r="3.9" fill="#1F1818"/>
+      <circle cx="167" cy="142" r="3.9" fill="#1F1818"/>
+      <circle cx="134.2" cy="140.5" r="1.2" fill="#FFFFFF"/>
+      <circle cx="168.2" cy="140.5" r="1.2" fill="#FFFFFF"/>
+      <path d="M122 141 Q133 136 143 141" fill="none" stroke="#1A1210" stroke-width="1.6"/>
+      <path d="M178 141 Q167 136 157 141" fill="none" stroke="#1A1210" stroke-width="1.6"/>
+    
+      <path d="M150 142 L147 162 L154 163" fill="none" stroke="#8B6046" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M139 175 Q150 178 161 175" fill="none" stroke="#8B6046" stroke-width="2" stroke-linecap="round"/>
+    
+    
+    <path d="M135 170 Q150 165 165 170 L162 174 Q150 171 138 174 Z" fill="#171718"/>
+                <path d="M138 182 Q150 212 162 182 Q154 190 150 190 Q146 190 138 182 Z" fill="#171718"/>
+    
+          <path d="M102 118 Q150 54 198 118 Z" fill="url(#armor-en_gaoshun)" stroke="#B89552" stroke-width="2.2"/>
+          <path d="M108 98 Q80 58 92 36 Q106 68 120 88 Z" fill="url(#gold-en_gaoshun)"/>
+          <path d="M192 98 Q220 58 208 36 Q194 68 180 88 Z" fill="url(#gold-en_gaoshun)"/>
+          <rect x="106" y="108" width="88" height="8" rx="3" fill="url(#gold-en_gaoshun)"/>
+  </g>
 
-  <!-- Beard & Hair / Helm -->
-  <path d="M120 176 Q150 216 180 176 Q162 192 150 192 Q138 192 120 176 Z" fill="#1A191A"/>
-  <path d="M100 120 Q150 56 200 120 L205 180 L186 180 L184 135 L116 135 L114 180 L95 180 Z" fill="#1F2937" stroke="#C89B54" stroke-width="2.5"/>
-
-  <!-- Framing Vignette -->
-  <rect width="300" height="400" fill="none" stroke="#C89B54" stroke-width="3" opacity="0.35"/>
+  <!-- Card Vignette & Frame -->
+  <rect width="300" height="400" fill="url(#vignette-en_gaoshun)"/>
+  <rect x="2" y="2" width="296" height="396" fill="none" stroke="#B89552" stroke-width="2" opacity="0.4"/>
 </svg>

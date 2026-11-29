@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" width="300" height="400">
+  <defs>
+    <linearGradient id="bg-lyujun" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#401816"/>
+      <stop offset="100%" stop-color="#160908"/>
+    </linearGradient>
+    <radialGradient id="aura-lyujun" cx="50%" cy="35%" r="52%">
+      <stop offset="0%" stop-color="#F97316" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#160908" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="skin-lyujun" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F3D0B8"/>
+      <stop offset="55%" stop-color="#DFB092"/>
+      <stop offset="100%" stop-color="#A17154"/>
+    </linearGradient>
+    <linearGradient id="armor-lyujun" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7A1C1C"/>
+      <stop offset="100%" stop-color="#141418"/>
+    </linearGradient>
+    <linearGradient id="robe-lyujun" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7A1C1C"/>
+      <stop offset="100%" stop-color="#121014"/>
+    </linearGradient>
+    <linearGradient id="gold-lyujun" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FDE68A"/>
+      <stop offset="50%" stop-color="#E5B85C"/>
+      <stop offset="100%" stop-color="#78511A"/>
+    </linearGradient>
+    <linearGradient id="metal-lyujun" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F1F5F9"/>
+      <stop offset="55%" stop-color="#94A3B8"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+    <linearGradient id="vignette-lyujun" x1="0" y1="0.55" x2="0" y2="1">
+      <stop offset="0%" stop-color="#080706" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#080706" stop-opacity="0.72"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="300" height="400" fill="url(#bg-lyujun)"/>
+  <rect width="300" height="400" fill="url(#aura-lyujun)"/>
+  
+      <path d="M-10 290 L70 195 L145 255 L230 180 L310 245 L310 400 L-10 400 Z" fill="#180807" opacity="0.68"/>
+      <circle cx="52" cy="210" r="2.2" fill="#FBBF24" opacity="0.75"/>
+      <circle cx="88" cy="145" r="1.6" fill="#F97316" opacity="0.65"/>
+      <circle cx="242" cy="175" r="2.4" fill="#FBBF24" opacity="0.7"/>
+      <circle cx="268" cy="115" r="1.5" fill="#FB7185" opacity="0.6"/>
+
+  <!-- Faction War Banner -->
+  <path d="M22 20 L64 20 L64 126 L43 111 L22 126 Z" fill="#160908" stroke="#E5B85C" stroke-width="1.6" opacity="0.9"/>
+  <text x="43" y="74" text-anchor="middle" fill="#E5B85C" font-size="24" font-family="serif" font-weight="900" opacity="0.92">俊</text>
+
+  <g>
+    <g>
+          <line x1="242" y1="38" x2="214" y2="390" stroke="#3B2318" stroke-width="7" stroke-linecap="round"/>
+          <path d="M246 16 L254 66 L236 76 L230 64 Z" fill="url(#metal-lyujun)" stroke="#E5B85C" stroke-width="1.4"/>
+          <path d="M244 46 C278 44 282 96 248 112 C264 90 264 64 242 58 Z" fill="url(#metal-lyujun)" stroke="#E5B85C" stroke-width="1.5"/>
+          <path d="M236 48 C210 50 208 86 232 96 C220 80 222 64 238 58 Z" fill="url(#metal-lyujun)" stroke="#E5B85C" stroke-width="1.4"/>
+          <path d="M238 78 Q218 108 228 134 Q240 108 244 82 Z" fill="#DC2626"/>
+        </g>
+    <path d="M100 122 Q94 185 102 232 L120 210 L118 140 Z" fill="#161418"/>
+       <path d="M200 122 Q206 185 198 232 L180 210 L182 140 Z" fill="#161418"/>
+    
+      <!-- Flowing War Cape -->
+      <path d="M34 396 L64 230 Q150 200 236 230 L266 396 Z" fill="#1F1B1D" stroke="#E5B85C" stroke-width="2"/>
+      
+      <!-- Ornate Pauldrons -->
+      <path d="M52 246 Q88 210 124 238 L110 288 L46 280 Z" fill="url(#armor-lyujun)" stroke="url(#gold-lyujun)" stroke-width="2.4"/>
+      <path d="M248 246 Q212 210 176 238 L190 288 L254 280 Z" fill="url(#armor-lyujun)" stroke="url(#gold-lyujun)" stroke-width="2.4"/>
+      <circle cx="88" cy="248" r="10" fill="url(#gold-lyujun)" opacity="0.85"/>
+      <circle cx="212" cy="248" r="10" fill="url(#gold-lyujun)" opacity="0.85"/>
+      <!-- Breastplate & Lamellar Scale -->
+      <rect x="110" y="242" width="80" height="136" rx="10" fill="url(#armor-lyujun)" stroke="url(#gold-lyujun)" stroke-width="2.2"/>
+      <path d="M114 274 Q150 288 186 274 M114 302 Q150 316 186 302 M114 330 Q150 344 186 330" fill="none" stroke="url(#gold-lyujun)" stroke-width="1.6" opacity="0.72"/>
+      <!-- Belt & Beast Medallion -->
+      <rect x="108" y="336" width="84" height="18" rx="4" fill="#1C1714" stroke="url(#gold-lyujun)" stroke-width="2"/>
+      <circle cx="150" cy="345" r="11" fill="url(#gold-lyujun)" stroke="#1C1917" stroke-width="1.6"/>
+      <!-- Inner Collar -->
+      <path d="M124 222 L150 256 L176 222" fill="none" stroke="#E5B85C" stroke-width="2.4"/>
+
+    <!-- Neck & Chin Shadow -->
+    <rect x="134" y="182" width="32" height="46" rx="8" fill="url(#skin-lyujun)"/>
+    <ellipse cx="150" cy="194" rx="18" ry="8" fill="#1C120E" opacity="0.32"/>
+
+    <!-- Face -->
+    <path d="M111 108 Q150 84 189 108 L186 172 Q150 208 114 172 Z" fill="url(#skin-lyujun)" stroke="#A17154" stroke-width="1.2"/>
+    
+      <!-- Sculpted Heroic Male Eyes & Brows -->
+      <path d="M121 129 L143 136" stroke="#1A1412" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M179 129 L157 136" stroke="#1A1412" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M123 142 Q133 137 142 142 Q133 146 123 142 Z" fill="#F1F5F9"/>
+      <path d="M177 142 Q167 137 158 142 Q167 146 177 142 Z" fill="#F1F5F9"/>
+      <circle cx="133" cy="142" r="3.9" fill="#2A1616"/>
+      <circle cx="167" cy="142" r="3.9" fill="#2A1616"/>
+      <circle cx="134.2" cy="140.5" r="1.2" fill="#FFFFFF"/>
+      <circle cx="168.2" cy="140.5" r="1.2" fill="#FFFFFF"/>
+      <path d="M122 141 Q133 136 143 141" fill="none" stroke="#1A1210" stroke-width="1.6"/>
+      <path d="M178 141 Q167 136 157 141" fill="none" stroke="#1A1210" stroke-width="1.6"/>
+    
+      <path d="M150 142 L147 162 L154 163" fill="none" stroke="#A17154" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M139 175 Q150 178 161 175" fill="none" stroke="#A17154" stroke-width="2" stroke-linecap="round"/>
+    
+    
+    
+    
+          <path d="M142 74 C122 24 88 20 72 68" fill="none" stroke="#DC2626" stroke-width="5" stroke-linecap="round"/>
+          <path d="M158 74 C178 24 212 20 228 68" fill="none" stroke="#DC2626" stroke-width="5" stroke-linecap="round"/>
+          <path d="M114 118 Q150 86 186 118 Q166 102 150 104 Q134 102 114 118 Z" fill="#161418"/>
+          <polygon points="134,98 150,66 166,98" fill="url(#gold-lyujun)" stroke="#78350F" stroke-width="1.2"/>
+          <circle cx="150" cy="86" r="4" fill="#EF4444"/>
+  </g>
+
+  <!-- Card Vignette & Frame -->
+  <rect width="300" height="400" fill="url(#vignette-lyujun)"/>
+  <rect x="2" y="2" width="296" height="396" fill="none" stroke="#E5B85C" stroke-width="2" opacity="0.4"/>
+</svg>

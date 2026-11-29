@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" width="300" height="400">
+  <defs>
+    <linearGradient id="bg-guanyinping" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#173826"/>
+      <stop offset="100%" stop-color="#0B1811"/>
+    </linearGradient>
+    <radialGradient id="aura-guanyinping" cx="50%" cy="35%" r="52%">
+      <stop offset="0%" stop-color="#5ED098" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#0B1811" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="skin-guanyinping" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FCE6D6"/>
+      <stop offset="55%" stop-color="#EBC7B0"/>
+      <stop offset="100%" stop-color="#B5876D"/>
+    </linearGradient>
+    <linearGradient id="armor-guanyinping" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1E5B3A"/>
+      <stop offset="100%" stop-color="#141418"/>
+    </linearGradient>
+    <linearGradient id="robe-guanyinping" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1E5B3A"/>
+      <stop offset="100%" stop-color="#121014"/>
+    </linearGradient>
+    <linearGradient id="gold-guanyinping" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FDE68A"/>
+      <stop offset="50%" stop-color="#E8C56E"/>
+      <stop offset="100%" stop-color="#78511A"/>
+    </linearGradient>
+    <linearGradient id="metal-guanyinping" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F1F5F9"/>
+      <stop offset="55%" stop-color="#94A3B8"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+    <linearGradient id="vignette-guanyinping" x1="0" y1="0.55" x2="0" y2="1">
+      <stop offset="0%" stop-color="#080706" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#080706" stop-opacity="0.72"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="300" height="400" fill="url(#bg-guanyinping)"/>
+  <rect width="300" height="400" fill="url(#aura-guanyinping)"/>
+  
+      <path d="M-10 280 L55 155 L110 230 L175 130 L245 210 L310 145 L310 400 L-10 400 Z" fill="#0D1512" opacity="0.55"/>
+      <path d="M-10 310 L40 215 L105 265 L195 190 L265 255 L310 205 L310 400 L-10 400 Z" fill="#090F0D" opacity="0.72"/>
+      <ellipse cx="90" cy="245" rx="130" ry="22" fill="#5ED098" opacity="0.12"/>
+      <ellipse cx="235" cy="215" rx="110" ry="18" fill="#FFFFFF" opacity="0.06"/>
+
+  <!-- Faction War Banner -->
+  <path d="M22 20 L64 20 L64 126 L43 111 L22 126 Z" fill="#0B1811" stroke="#E8C56E" stroke-width="1.6" opacity="0.9"/>
+  <text x="43" y="74" text-anchor="middle" fill="#E8C56E" font-size="24" font-family="serif" font-weight="900" opacity="0.92">關</text>
+
+  <g transform="translate(300,0) scale(-1,1)">
+    <g>
+          <line x1="238" y1="120" x2="210" y2="392" stroke="#3D291C" stroke-width="7.5" stroke-linecap="round"/>
+          <path d="M244 22 C276 52 272 108 242 134 L228 126 C246 98 248 56 234 32 Z" fill="url(#metal-guanyinping)" stroke="#E8C56E" stroke-width="1.6"/>
+          <path d="M244 22 C264 48 264 90 248 118 L242 114 C254 88 254 52 238 28 Z" fill="#FFFFFF" opacity="0.25"/>
+        </g>
+    <path d="M96 112 Q84 195 92 275 Q116 250 116 175 Z" fill="#1A1A1D"/>
+       <path d="M204 112 Q216 195 208 275 Q184 250 184 175 Z" fill="#1A1A1D"/>
+    
+      <!-- Flowing War Cape -->
+      <path d="M34 396 L64 230 Q150 200 236 230 L266 396 Z" fill="#362B22" stroke="#E8C56E" stroke-width="2"/>
+      
+      <!-- Ornate Pauldrons -->
+      <path d="M52 246 Q88 210 124 238 L110 288 L46 280 Z" fill="url(#armor-guanyinping)" stroke="url(#gold-guanyinping)" stroke-width="2.4"/>
+      <path d="M248 246 Q212 210 176 238 L190 288 L254 280 Z" fill="url(#armor-guanyinping)" stroke="url(#gold-guanyinping)" stroke-width="2.4"/>
+      <circle cx="88" cy="248" r="10" fill="url(#gold-guanyinping)" opacity="0.85"/>
+      <circle cx="212" cy="248" r="10" fill="url(#gold-guanyinping)" opacity="0.85"/>
+      <!-- Breastplate & Lamellar Scale -->
+      <rect x="110" y="242" width="80" height="136" rx="10" fill="url(#armor-guanyinping)" stroke="url(#gold-guanyinping)" stroke-width="2.2"/>
+      <path d="M114 274 Q150 288 186 274 M114 302 Q150 316 186 302 M114 330 Q150 344 186 330" fill="none" stroke="url(#gold-guanyinping)" stroke-width="1.6" opacity="0.72"/>
+      <!-- Belt & Beast Medallion -->
+      <rect x="108" y="336" width="84" height="18" rx="4" fill="#1C1714" stroke="url(#gold-guanyinping)" stroke-width="2"/>
+      <circle cx="150" cy="345" r="11" fill="url(#gold-guanyinping)" stroke="#1C1917" stroke-width="1.6"/>
+      <!-- Inner Collar -->
+      <path d="M124 222 L150 256 L176 222" fill="none" stroke="#E8C56E" stroke-width="2.4"/>
+
+    <!-- Neck & Chin Shadow -->
+    <rect x="134" y="182" width="32" height="46" rx="8" fill="url(#skin-guanyinping)"/>
+    <ellipse cx="150" cy="194" rx="18" ry="8" fill="#1C120E" opacity="0.32"/>
+
+    <!-- Face -->
+    <path d="M116 112 Q150 88 184 112 L180 166 Q150 202 120 166 Z" fill="url(#skin-guanyinping)" stroke="#B5876D" stroke-width="1.2"/>
+    
+      <!-- Sculpted Female Eyes & Brows -->
+      <path d="M122 130 Q132 125 142 131" fill="none" stroke="#1E1614" stroke-width="2.1" stroke-linecap="round"/>
+      <path d="M178 130 Q168 125 158 131" fill="none" stroke="#1E1614" stroke-width="2.1" stroke-linecap="round"/>
+      <path d="M123 141 Q133 135 142 141 Q133 146 123 141 Z" fill="#F8FAFC"/>
+      <path d="M177 141 Q167 135 158 141 Q167 146 177 141 Z" fill="#F8FAFC"/>
+      <circle cx="133" cy="141" r="4.2" fill="#1F1B18"/>
+      <circle cx="167" cy="141" r="4.2" fill="#1F1B18"/>
+      <circle cx="134.5" cy="139.5" r="1.4" fill="#FFFFFF"/>
+      <circle cx="168.5" cy="139.5" r="1.4" fill="#FFFFFF"/>
+      <path d="M122 140 Q133 134 143 140" fill="none" stroke="#1A1210" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M178 140 Q167 134 157 140" fill="none" stroke="#1A1210" stroke-width="1.8" stroke-linecap="round"/>
+      <!-- Soft Cheek Blush -->
+      <ellipse cx="127" cy="156" rx="7" ry="3.5" fill="#E11D48" opacity="0.16"/>
+      <ellipse cx="173" cy="156" rx="7" ry="3.5" fill="#E11D48" opacity="0.16"/>
+    
+      <path d="M150 144 L148 160 L152 161" fill="none" stroke="#B5876D" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M142 172 Q150 176 158 172 Q150 169 142 172 Z" fill="#BE3A4B"/>
+      <path d="M144 173 Q150 177 156 173" fill="none" stroke="#881337" stroke-width="1"/>
+    
+    
+    
+    
+          <path d="M114 118 Q150 84 186 118 Q166 100 150 102 Q134 100 114 118 Z" fill="#1A1A1D"/>
+          <circle cx="150" cy="78" r="14" fill="#1A1A1D"/>
+          <path d="M104 94 L196 86" stroke="url(#gold-guanyinping)" stroke-width="2.5" stroke-linecap="round"/>
+          <circle cx="126" cy="92" r="6" fill="url(#gold-guanyinping)"/>
+          <circle cx="174" cy="88" r="6" fill="url(#gold-guanyinping)"/>
+          <circle cx="150" cy="74" r="5" fill="#34D399" stroke="url(#gold-guanyinping)" stroke-width="1.5"/>
+  </g>
+
+  <!-- Card Vignette & Frame -->
+  <rect width="300" height="400" fill="url(#vignette-guanyinping)"/>
+  <rect x="2" y="2" width="296" height="396" fill="none" stroke="#E8C56E" stroke-width="2" opacity="0.4"/>
+</svg>

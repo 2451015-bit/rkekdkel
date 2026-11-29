@@ -501,6 +501,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
         if (assignedReg?.def.id === 'cheongju' && assignedReg.bonuses.level >= 10) {
           initialStatuses.push({ type: 'DEF_UP', turns: 2 });
         }
+        if (assignedReg?.def.id === 'danyang' && assignedReg.bonuses.level >= 10) {
+          initialStatuses.push({ type: 'SHIELD', turns: 2 }, { type: 'DEF_UP', turns: 2 });
+        }
 
         const equippedItemNames: string[] = [];
         const equippedTemplateIds: string[] = [];
@@ -1408,6 +1411,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
   ) => {
     triggerHitFlash(targetRef.uid);
     if (targetRef.team === 'ALLY') {
+      const danyangGuard = allUnits.find(
+        (u) =>
+          u.team === 'ALLY' &&
+          u.uid !== targetRef.uid &&
+          u.hp > 0 &&
+          !u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION') &&
+          (u.specialRegimentId === 'danyang' || unitHasSkill(u, 'reg_danyang_cheolbyeok')) &&
+          (u.isGuarding || u.statuses.some((s) => s.type === 'SHIELD' || s.type === 'DEF_UP')) &&
+          manhattanDist(u.x, u.y, targetRef.x, targetRef.y) <= 1
+      );
       const baegibyeongGuard = allUnits.find(
         (u) =>
           u.team === 'ALLY' &&
@@ -1431,9 +1444,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
               manhattanDist(u.x, u.y, targetRef.x, targetRef.y) <= 1
           )
         : undefined;
-      const guard = baegibyeongGuard ?? spear ?? cheongjuGuard;
+      const guard = danyangGuard ?? baegibyeongGuard ?? spear ?? cheongjuGuard;
       if (guard) {
-        const absorbPct = baegibyeongGuard
+        const absorbPct = danyangGuard
+          ? danyangGuard.specialRegimentHeirloomActive
+            ? (danyangGuard.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL
+              ? 0.65
+              : 0.5
+            : 0.35
+          : baegibyeongGuard
           ? (baegibyeongGuard.specialRegimentLevel ?? 1) >= 10
             ? 0.38
             : 0.3
@@ -1444,7 +1463,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
           : (cheongjuGuard?.specialRegimentLevel ?? 1) >= 10
           ? 0.28
           : 0.2;
-        const guardTag = baegibyeongGuard
+        const guardTag = danyangGuard
+          ? '단양 철벽 엄호'
+          : baegibyeongGuard
           ? '백이 충의 수호'
           : spear
           ? '창진 엄호'
@@ -1826,6 +1847,25 @@ export const BattleView: React.FC<BattleViewProps> = ({
         attRef.sp = Math.min(attRef.stats.maxSp, attRef.sp + 10);
         addLog(`[금범군 · 수전 강습] ${defRef.name}에게 2턴 사기저하를 부여하고 기력 +10을 확보했습니다!`, 'SYNERGY');
       }
+    }
+
+    // 0-B2. 연인호효군 [호통 위압] Lv.1+ 근접 적중 시 2턴 사기 저하 & SP+10 회복
+    if (
+      attRef.team === 'ALLY' &&
+      !isRangedShot &&
+      (attRef.specialRegimentId === 'yeonin_hohyo' || unitHasSkill(attRef, 'reg_hohyo_wiap'))
+    ) {
+      if (defRef.hp > 0) {
+        applyStatusSafe(defRef, 'MORALE_DOWN', 2);
+      }
+      attRef.sp = Math.min(attRef.stats.maxSp, attRef.sp + 10);
+      spawnPopup(attRef.x, attRef.y, '호통 SP+10', 'INFO');
+      addLog(
+        `[연인호효군 · 호통 위압] ${attRef.name}의 위압 일격! ${
+          defRef.hp > 0 ? `${defRef.name} 2턴 사기 저하 & ` : ''
+        }기력 +10 회복.`,
+        'SYNERGY'
+      );
     }
 
     // 0-C. Equipped Horse On-Hit Lifesteal (선혈 구주혼 등)
@@ -2327,7 +2367,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
       allies.forEach((ally) => {
         triggerCellVfx(ally.x, ally.y, skillVfxKind, ELEMENT_INFO[skill.element].color);
-        if (skill.id === 'tac_iron_aegis' || skill.id === 'tac_spear_wall') {
+        if (
+          skill.id === 'tac_iron_aegis' ||
+          skill.id === 'tac_spear_wall' ||
+          skill.id === 'reg_suho_bangpae' ||
+          skill.id === 'reg_eumseong_gucho' ||
+          skill.id === 'sig_xusheng_false_wall' ||
+          skill.id === 'awk_xusheng_river_bastion'
+        ) {
           triggerCellVfx(ally.x, ally.y, 'SHIELD_CLASH', '#7DD3FC');
           triggerCellVfx(ally.x, ally.y, 'ARMOR_DEFLECT', '#93C5FD');
         }
@@ -2337,7 +2384,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             { type: skill.statusEffect, turns: skill.statusDuration ?? 2 },
           ];
         }
-        if (skill.id === 'tac_iron_aegis') {
+        if (skill.id === 'tac_iron_aegis' || skill.id === 'sig_xusheng_false_wall') {
           ally.statuses = [
             ...ally.statuses.filter((s) => s.type !== 'DEF_UP'),
             { type: 'DEF_UP', turns: 2 },
@@ -2347,12 +2394,41 @@ export const BattleView: React.FC<BattleViewProps> = ({
           skill.id === 'sig_hegemon_command' ||
           skill.id === 'sig_minister_scheme' ||
           skill.id === 'awk_imperial_expedition' ||
-          skill.id === 'awk_imperial_purge'
+          skill.id === 'awk_imperial_purge' ||
+          skill.id === 'reg_suho_bangpae' ||
+          skill.id === 'awk_xusheng_river_bastion'
         ) {
           ally.statuses = [
             ...ally.statuses.filter((s) => s.type !== 'SHIELD'),
             { type: 'SHIELD', turns: 2 },
           ];
+        }
+        if (skill.id === 'reg_eumseong_gucho') {
+          ally.statuses = [
+            ...ally.statuses.filter((s) => s.type !== 'ATK_UP'),
+            { type: 'ATK_UP', turns: 2 },
+          ];
+          if (
+            casterRef.specialRegimentHeirloomActive ||
+            (casterRef.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL
+          ) {
+            ally.statuses = [
+              ...ally.statuses.filter((s) => s.type !== 'SHIELD'),
+              { type: 'SHIELD', turns: 2 },
+            ];
+          }
+          const healAmt = Math.max(10, Math.round(ally.stats.maxHp * 0.15));
+          ally.hp = Math.min(ally.stats.maxHp, ally.hp + healAmt);
+          spawnPopup(ally.x, ally.y, `고수진 ↑${healAmt}`, 'HEAL');
+        }
+        if (skill.id === 'awk_xusheng_river_bastion') {
+          ally.statuses = [
+            ...ally.statuses.filter((s) => s.type !== 'ATK_UP'),
+            { type: 'ATK_UP', turns: 2 },
+          ];
+          const healAmt = Math.max(12, Math.round(ally.stats.maxHp * 0.2));
+          ally.hp = Math.min(ally.stats.maxHp, ally.hp + healAmt);
+          spawnPopup(ally.x, ally.y, `불침 방루 ↑${healAmt}`, 'HEAL');
         }
         if (skill.id === 'awk_imperial_purge') {
           ally.statuses = [
@@ -2365,17 +2441,26 @@ export const BattleView: React.FC<BattleViewProps> = ({
         if (bonusSp > 0 && skill.id !== 'tac_spear_wall') {
           ally.sp = Math.min(ally.stats.maxSp, ally.sp + bonusSp);
         }
-        spawnPopup(
-          ally.x,
-          ally.y,
-          skill.id === 'tac_iron_aegis'
-            ? '철벽 보호막!'
-            : skill.statusEffect
-            ? STATUS_SHORT[skill.statusEffect]
-            : '강화!',
-          'INFO'
-        );
+        if (skill.id !== 'reg_eumseong_gucho' && skill.id !== 'awk_xusheng_river_bastion') {
+          spawnPopup(
+            ally.x,
+            ally.y,
+            skill.id === 'tac_iron_aegis'
+              ? '철벽 보호막!'
+              : skill.id === 'reg_suho_bangpae'
+              ? '철벽 수호!'
+              : skill.id === 'sig_xusheng_false_wall'
+              ? '의성 철벽!'
+              : skill.statusEffect
+              ? STATUS_SHORT[skill.statusEffect]
+              : '강화!',
+            'INFO'
+          );
+        }
       });
+      if (skill.id === 'reg_suho_bangpae' || skill.id === 'sig_xusheng_false_wall') {
+        casterRef.isGuarding = true;
+      }
       if (skill.id === 'tac_spear_wall' && bonusSp > 0) {
         casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + bonusSp);
       }
@@ -2691,6 +2776,74 @@ export const BattleView: React.FC<BattleViewProps> = ({
           applyStatusSafe(enemy, skill.statusEffect, skill.statusDuration ?? 2);
         }
 
+        // 진수대영 / 서성·학소 스킬 적중 부가 효과
+        if (enemy.hp > 0 && skill.id === 'reg_jangpan_hohyo') {
+          const confChance =
+            casterRef.specialRegimentId === 'yeonin_hohyo' && casterRef.specialRegimentHeirloomActive
+              ? (casterRef.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL
+                ? 1.0
+                : 0.85
+              : 0.5;
+          if (Math.random() < confChance) {
+            applyStatusSafe(enemy, 'CONFUSION', 1);
+            addLog(`[장판 뇌성 호통] ${enemy.name}이(가) 1턴 혼란에 빠졌습니다!`, 'SYNERGY');
+          }
+        }
+        if (skill.id === 'reg_pocheon_gwanggak') {
+          const drained = Math.min(enemy.sp, 20);
+          enemy.sp = Math.max(0, enemy.sp - 20);
+          if (drained > 0) {
+            spawnPopup(enemy.x, enemy.y, `기력 -${drained}`, 'INFO');
+            addLog(`[만인적 패왕 호통] ${enemy.name}의 기력 SP ${drained}를 깎아냈습니다!`, 'SYNERGY');
+          }
+        }
+        if (enemy.hp > 0 && skill.id === 'reg_banseok_eungho') {
+          applyStatusSafe(enemy, 'SLOW', 2);
+        }
+        if (enemy.hp > 0 && skill.id === 'reg_geumseong_tangji') {
+          const stunChance =
+            casterRef.specialRegimentId === 'hyeonmu_cheolong' && casterRef.specialRegimentHeirloomActive
+              ? 0.7
+              : 0.45;
+          if (Math.random() < stunChance) {
+            applyStatusSafe(enemy, 'STUN', 1);
+            addLog(`[금성탕지 쇄파] ${enemy.name}에게 1턴 기절 부여!`, 'SYNERGY');
+          }
+        }
+        if (enemy.hp > 0 && skill.id === 'awk_haozhao_iron_bastion') {
+          applyStatusSafe(enemy, 'MORALE_DOWN', 2);
+        }
+
+        // 현무철옹위 [철옹 반탄 갑주]: 적 공격 스킬 피격 시에도 방어력 비례 반탄 & SP+8
+        if (
+          casterRef.team === 'ENEMY' &&
+          enemy.team === 'ALLY' &&
+          enemy.hp > 0 &&
+          casterRef.hp > 0 &&
+          (enemy.specialRegimentId === 'hyeonmu_cheolong' || unitHasSkill(enemy, 'reg_cheolong_boho'))
+        ) {
+          const reflectRatio =
+            enemy.specialRegimentId === 'hyeonmu_cheolong' && enemy.specialRegimentHeirloomActive
+              ? (enemy.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL
+                ? 0.85
+                : 0.6
+              : 0.4;
+          const reflectDmg = Math.max(8, Math.round(enemy.stats.def * reflectRatio));
+          casterRef.hp = Math.max(0, casterRef.hp - reflectDmg);
+          enemy.sp = Math.min(enemy.stats.maxSp, enemy.sp + 8);
+          triggerHitFlash(casterRef.uid);
+          spawnPopup(casterRef.x, casterRef.y, `철옹 반탄 ↓${reflectDmg}`, 'DAMAGE');
+          addLog(
+            `[현무철옹위 · 반탄 갑주] ${enemy.name}의 수성 반탄으로 적 ${casterRef.name}에게 ${reflectDmg} 피해 & SP+8 회복!`,
+            'SYNERGY'
+          );
+          if (casterRef.hp === 0) {
+            nextKills[enemy.heroId] = (nextKills[enemy.heroId] ?? 0) + 1;
+            triggerKillExplosion(casterRef.x, casterRef.y, casterRef.name, 'ALLY', Boolean(casterRef.isBoss));
+            addLog(`적 ${casterRef.name} 격파!`, 'VICTORY');
+          }
+        }
+
         // Special Regiment Heirloom triggers on offensive skill hit
         if (casterRef.team === 'ALLY' && casterRef.specialRegimentHeirloomActive && casterRef.specialRegimentId) {
           if (
@@ -2768,6 +2921,61 @@ export const BattleView: React.FC<BattleViewProps> = ({
           addLog(`${enemy.name} 격파!`, casterRef.team === 'ALLY' ? 'VICTORY' : 'WARN');
         }
       });
+
+      // 진수대영 / 서성·학소 시전자 1회성 자기 버프·회복·호통 아군 고무 효과
+      if (casterRef.hp > 0) {
+        const isRoarCast =
+          skill.id === 'reg_jangpan_hohyo' ||
+          skill.id === 'reg_pocheon_gwanggak' ||
+          skill.id === 'sig_roar_bridge' ||
+          skill.id === 'awk_mountain_shatter';
+        if (
+          isRoarCast &&
+          enemies.length > 0 &&
+          (casterRef.specialRegimentId === 'yeonin_hohyo' || unitHasSkill(casterRef, 'reg_hohyo_wiap'))
+        ) {
+          casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + 10);
+          spawnPopup(casterRef.x, casterRef.y, '호통 SP+10', 'INFO');
+          if (
+            casterRef.team === 'ALLY' &&
+            casterRef.specialRegimentId === 'yeonin_hohyo' &&
+            casterRef.specialRegimentHeirloomActive &&
+            (casterRef.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL
+          ) {
+            let inspired = 0;
+            nextUnits.forEach((adj) => {
+              if (
+                adj.team === 'ALLY' &&
+                adj.uid !== casterRef.uid &&
+                adj.hp > 0 &&
+                manhattanDist(adj.x, adj.y, casterRef.x, casterRef.y) <= 1
+              ) {
+                applyStatusSafe(adj, 'ATK_UP', 2);
+                inspired++;
+              }
+            });
+            if (inspired > 0) {
+              addLog(`[연인호효군 만렙 · 호통 고무] ${casterRef.name}의 포효로 인접 아군 ${inspired}부대에 2턴 공격 상승 전파!`, 'SYNERGY');
+            }
+          }
+        }
+        if (skill.id === 'reg_jangpan_hohyo' || skill.id === 'sig_haozhao_chencang_wall') {
+          applyStatusSafe(casterRef, 'DEF_UP', 2);
+        }
+        if (skill.id === 'reg_banseok_eungho') {
+          const healAmt = Math.max(8, Math.round(casterRef.stats.maxHp * 0.14));
+          casterRef.hp = Math.min(casterRef.stats.maxHp, casterRef.hp + healAmt);
+          spawnPopup(casterRef.x, casterRef.y, `반석 회복 ↑${healAmt}`, 'HEAL');
+          addLog(`[반석 철벽 반격] ${casterRef.name}이(가) 자가 병력 ${healAmt}을 회복했습니다.`, 'HEAL');
+        }
+        if (skill.id === 'awk_haozhao_iron_bastion') {
+          applyStatusSafe(casterRef, 'SHIELD', 2);
+          const healAmt = Math.max(10, Math.round(casterRef.stats.maxHp * 0.18));
+          casterRef.hp = Math.min(casterRef.stats.maxHp, casterRef.hp + healAmt);
+          spawnPopup(casterRef.x, casterRef.y, `철옹 회복 ↑${healAmt}`, 'HEAL');
+          addLog(`[진창 철옹 대반격] ${casterRef.name} 보호막 전개 & 병력 ${healAmt} 회복!`, 'SYNERGY');
+        }
+      }
 
       // 공손찬 명장 등급 2: 꿰뚫기/돌격 시 추가 1명 관통 (주 타깃 피해 30%)
       if (
@@ -3406,6 +3614,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
             hp = Math.min(u.stats.maxHp, hp + missingHeal);
           }
 
+          if (
+            u.team === 'ALLY' &&
+            (u.specialRegimentId === 'danyang' || unitHasSkill(u, 'reg_danyang_cheolbyeok')) &&
+            hp > 0 &&
+            hp < u.stats.maxHp
+          ) {
+            const danyangHeal = Math.max(6, Math.round(u.stats.maxHp * 0.06));
+            hp = Math.min(u.stats.maxHp, hp + danyangHeal);
+          }
+
           if (prevHp > 0 && hp === 0) {
             triggerKillExplosion(u.x, u.y, u.name, u.team === 'ALLY' ? 'ENEMY' : 'ALLY', Boolean(u.isBoss));
             addLog(
@@ -3501,6 +3719,25 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 ];
               }
             });
+          }
+          if (ally.specialRegimentId === 'hyeonmu_cheolong') {
+            let healedAllies = 0;
+            workingUnits.forEach((adj) => {
+              if (
+                adj.team === 'ALLY' &&
+                adj.hp > 0 &&
+                adj.hp < adj.stats.maxHp &&
+                manhattanDist(ally.x, ally.y, adj.x, adj.y) <= 1
+              ) {
+                const healAmt = Math.max(8, Math.round(adj.stats.maxHp * 0.08));
+                adj.hp = Math.min(adj.stats.maxHp, adj.hp + healAmt);
+                healedAllies++;
+                spawnPopup(adj.x, adj.y, `철옹 치유 ↑${healAmt}`, 'HEAL');
+              }
+            });
+            if (healedAllies > 0) {
+              addLog(`[현무철옹위 · 진창 불락성] ${ally.name}의 수성 오라로 인접 아군 ${healedAllies}부대 병력을 8% 치유했습니다.`, 'HEAL');
+            }
           }
         });
 
@@ -3841,6 +4078,58 @@ export const BattleView: React.FC<BattleViewProps> = ({
             }
           }
 
+          // 단양병 전승: 근접 피격 시 방어력 45%(만렙 65%) 반탄 피해 & 1턴 둔화
+          if (
+            bestAlly.hp > 0 &&
+            enemy.hp > 0 &&
+            isEnemyMelee &&
+            bestAlly.specialRegimentId === 'danyang' &&
+            bestAlly.specialRegimentHeirloomActive
+          ) {
+            const reflectRatio = (bestAlly.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL ? 0.65 : 0.45;
+            const reflectDmg = Math.max(8, Math.round(bestAlly.stats.def * reflectRatio));
+            enemy.hp = Math.max(0, enemy.hp - reflectDmg);
+            if (enemy.hp > 0) {
+              applyStatusSafe(enemy, 'SLOW', 1);
+            }
+            triggerHitFlash(enemy.uid);
+            spawnPopup(enemy.x, enemy.y, `단양 반탄 ↓${reflectDmg}`, 'DAMAGE');
+            addLog(`[단양병 반탄] ${bestAlly.name}의 대방패 반탄으로 적 ${enemy.name}에게 ${reflectDmg} 피해 & 1턴 둔화!`, 'SYNERGY');
+            if (enemy.hp === 0) {
+              workingKills[bestAlly.heroId] = (workingKills[bestAlly.heroId] ?? 0) + 1;
+              triggerKillExplosion(enemy.x, enemy.y, enemy.name, 'ALLY', Boolean(enemy.isBoss));
+              addLog(`적 ${enemy.name} 격파!`, 'VICTORY');
+            }
+          }
+
+          // 현무철옹위 [철옹 반탄 갑주]: 피격 시 DEF 40%(전승 60%, 만렙 85%) 반탄 피해 & SP+8
+          if (
+            bestAlly.hp > 0 &&
+            enemy.hp > 0 &&
+            (bestAlly.specialRegimentId === 'hyeonmu_cheolong' || unitHasSkill(bestAlly, 'reg_cheolong_boho'))
+          ) {
+            const reflectRatio =
+              bestAlly.specialRegimentId === 'hyeonmu_cheolong' && bestAlly.specialRegimentHeirloomActive
+                ? (bestAlly.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL
+                  ? 0.85
+                  : 0.6
+                : 0.4;
+            const reflectDmg = Math.max(8, Math.round(bestAlly.stats.def * reflectRatio));
+            enemy.hp = Math.max(0, enemy.hp - reflectDmg);
+            bestAlly.sp = Math.min(bestAlly.stats.maxSp, bestAlly.sp + 8);
+            triggerHitFlash(enemy.uid);
+            spawnPopup(enemy.x, enemy.y, `철옹 반탄 ↓${reflectDmg}`, 'DAMAGE');
+            addLog(
+              `[현무철옹위 · 반탄 갑주] ${bestAlly.name}의 반탄으로 적 ${enemy.name}에게 ${reflectDmg} 피해 & SP+8 회복!`,
+              'SYNERGY'
+            );
+            if (enemy.hp === 0) {
+              workingKills[bestAlly.heroId] = (workingKills[bestAlly.heroId] ?? 0) + 1;
+              triggerKillExplosion(enemy.x, enemy.y, enemy.name, 'ALLY', Boolean(enemy.isBoss));
+              addLog(`적 ${enemy.name} 격파!`, 'VICTORY');
+            }
+          }
+
           const allyEffRange = getEffectiveAttackRange(bestAlly, workingTiles[bestAlly.y][bestAlly.x]);
           const isBaekmaLandMeleeCounter =
             bestAlly.specialRegimentId === 'baekma' &&
@@ -3919,6 +4208,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
             if (isAkraeHeirloom && enemy.hp > 0) {
               applyStatusSafe(enemy, 'MORALE_DOWN', 2);
               addLog(`[악래쌍극위 · 쌍극 반격] 적 ${enemy.name}의 사기를 꺾었습니다!`, 'SYNERGY');
+            }
+            if (
+              bestAlly.specialRegimentId === 'yeonin_hohyo' &&
+              bestAlly.specialRegimentHeirloomActive &&
+              enemy.hp > 0
+            ) {
+              applyStatusSafe(enemy, 'MORALE_DOWN', 2);
+              applyStatusSafe(enemy, 'SLOW', 1);
+              addLog(`[연인호효군 · 호통 반격] 적 ${enemy.name}에게 사기 저하 & 둔화를 부여했습니다!`, 'SYNERGY');
             }
             if (isCheongjuHeirloom) {
               if (enemy.hp > 0) {

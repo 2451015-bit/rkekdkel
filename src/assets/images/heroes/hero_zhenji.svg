@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" width="300" height="400">
+  <defs>
+    <linearGradient id="bg-zhenji" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1D274A"/>
+      <stop offset="100%" stop-color="#090D1C"/>
+    </linearGradient>
+    <radialGradient id="aura-zhenji" cx="50%" cy="35%" r="52%">
+      <stop offset="0%" stop-color="#93C5FD" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#090D1C" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="skin-zhenji" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFF0EA"/>
+      <stop offset="55%" stop-color="#EED0C4"/>
+      <stop offset="100%" stop-color="#B58D80"/>
+    </linearGradient>
+    <linearGradient id="armor-zhenji" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#263B73"/>
+      <stop offset="100%" stop-color="#141418"/>
+    </linearGradient>
+    <linearGradient id="robe-zhenji" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#263B73"/>
+      <stop offset="100%" stop-color="#121014"/>
+    </linearGradient>
+    <linearGradient id="gold-zhenji" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FDE68A"/>
+      <stop offset="50%" stop-color="#E2E8F0"/>
+      <stop offset="100%" stop-color="#78511A"/>
+    </linearGradient>
+    <linearGradient id="metal-zhenji" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F1F5F9"/>
+      <stop offset="55%" stop-color="#94A3B8"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+    <linearGradient id="vignette-zhenji" x1="0" y1="0.55" x2="0" y2="1">
+      <stop offset="0%" stop-color="#080706" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#080706" stop-opacity="0.72"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="300" height="400" fill="url(#bg-zhenji)"/>
+  <rect width="300" height="400" fill="url(#aura-zhenji)"/>
+  
+      <circle cx="236" cy="72" r="26" fill="#FDE68A" opacity="0.16"/>
+      <circle cx="236" cy="72" r="19" fill="#FEF3C7" opacity="0.28"/>
+      <path d="M180 180 Q235 160 290 180 L282 192 L188 192 Z" fill="#120E18" opacity="0.75"/>
+      <rect x="200" y="192" width="8" height="75" fill="#120E18" opacity="0.7"/>
+      <rect x="262" y="192" width="8" height="75" fill="#120E18" opacity="0.7"/>
+      <circle cx="248" cy="210" r="8" fill="#F59E0B" opacity="0.45"/>
+      <circle cx="54" cy="128" r="2.5" fill="#F9A8D4" opacity="0.6"/>
+      <circle cx="268" cy="134" r="2" fill="#F9A8D4" opacity="0.55"/>
+
+  <!-- Faction War Banner -->
+  <path d="M22 20 L64 20 L64 126 L43 111 L22 126 Z" fill="#090D1C" stroke="#E2E8F0" stroke-width="1.6" opacity="0.9"/>
+  <text x="43" y="74" text-anchor="middle" fill="#E2E8F0" font-size="24" font-family="serif" font-weight="900" opacity="0.92">甄</text>
+
+  <g>
+    <g>
+          <circle cx="222" cy="288" r="36" fill="#D6E0F5" stroke="#E2E8F0" stroke-width="2.2"/>
+          <path d="M196 284 Q222 264 248 282 Q226 306 196 284 Z" fill="#263B73" opacity="0.65"/>
+          <line x1="222" y1="324" x2="216" y2="368" stroke="#E2E8F0" stroke-width="4.5" stroke-linecap="round"/>
+        </g>
+    <path d="M96 112 Q84 195 92 275 Q116 250 116 175 Z" fill="#151824"/>
+       <path d="M204 112 Q216 195 208 275 Q184 250 184 175 Z" fill="#151824"/>
+    
+        <!-- Silk Cape / Flowing Sleeves -->
+        <path d="M36 396 L64 236 Q150 202 236 236 L264 396 Z" fill="url(#robe-zhenji)" stroke="#E2E8F0" stroke-width="2.2"/>
+        <!-- Flowing Silk Ribbons (if female) -->
+        <path d="M62 246 Q24 282 44 352" fill="none" stroke="#D6E0F5" stroke-width="9" stroke-linecap="round" opacity="0.75"/>
+               <path d="M238 246 Q276 282 256 352" fill="none" stroke="#D6E0F5" stroke-width="9" stroke-linecap="round" opacity="0.75"/>
+        <!-- Crossed Han Collar -->
+        <path d="M114 218 L150 286 L186 218 L206 234 L158 312 L158 396 L142 396 L142 312 L94 234 Z" fill="#D6E0F5" stroke="#E2E8F0" stroke-width="1.8"/>
+        <path d="M122 224 L150 274 L178 224" fill="none" stroke="#E2E8F0" stroke-width="2.5"/>
+        <!-- Sash & Jade Pendant -->
+        <rect x="112" y="328" width="76" height="18" rx="4" fill="#1E1B18" stroke="#E2E8F0" stroke-width="1.8"/>
+        <circle cx="150" cy="358" r="9" fill="#34D399" fill-opacity="0.75" stroke="#E2E8F0" stroke-width="2"/>
+
+    <!-- Neck & Chin Shadow -->
+    <rect x="134" y="182" width="32" height="46" rx="8" fill="url(#skin-zhenji)"/>
+    <ellipse cx="150" cy="194" rx="18" ry="8" fill="#1C120E" opacity="0.32"/>
+
+    <!-- Face -->
+    <path d="M116 112 Q150 88 184 112 L180 166 Q150 202 120 166 Z" fill="url(#skin-zhenji)" stroke="#B58D80" stroke-width="1.2"/>
+    
+      <!-- Sculpted Female Eyes & Brows -->
+      <path d="M122 130 Q132 125 142 131" fill="none" stroke="#1E1614" stroke-width="2.1" stroke-linecap="round"/>
+      <path d="M178 130 Q168 125 158 131" fill="none" stroke="#1E1614" stroke-width="2.1" stroke-linecap="round"/>
+      <path d="M123 141 Q133 135 142 141 Q133 146 123 141 Z" fill="#F8FAFC"/>
+      <path d="M177 141 Q167 135 158 141 Q167 146 177 141 Z" fill="#F8FAFC"/>
+      <circle cx="133" cy="141" r="4.2" fill="#1C2541"/>
+      <circle cx="167" cy="141" r="4.2" fill="#1C2541"/>
+      <circle cx="134.5" cy="139.5" r="1.4" fill="#FFFFFF"/>
+      <circle cx="168.5" cy="139.5" r="1.4" fill="#FFFFFF"/>
+      <path d="M122 140 Q133 134 143 140" fill="none" stroke="#1A1210" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M178 140 Q167 134 157 140" fill="none" stroke="#1A1210" stroke-width="1.8" stroke-linecap="round"/>
+      <!-- Soft Cheek Blush -->
+      <ellipse cx="127" cy="156" rx="7" ry="3.5" fill="#E11D48" opacity="0.16"/>
+      <ellipse cx="173" cy="156" rx="7" ry="3.5" fill="#E11D48" opacity="0.16"/>
+    
+      <path d="M150 144 L148 160 L152 161" fill="none" stroke="#B58D80" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M142 172 Q150 176 158 172 Q150 169 142 172 Z" fill="#BE3A4B"/>
+      <path d="M144 173 Q150 177 156 173" fill="none" stroke="#881337" stroke-width="1"/>
+    
+    
+    
+    
+          <path d="M114 116 Q150 86 186 116 Q168 102 150 104 Q132 102 114 116 Z" fill="#151824"/>
+          <path d="M124 94 Q150 56 176 94 L168 104 Q150 96 132 104 Z" fill="url(#gold-zhenji)" stroke="#78350F" stroke-width="1.2"/>
+          <circle cx="150" cy="78" r="5" fill="#34D399"/>
+          <line x1="120" y1="98" x2="120" y2="128" stroke="#E2E8F0" stroke-width="1.5"/>
+          <line x1="180" y1="98" x2="180" y2="128" stroke="#E2E8F0" stroke-width="1.5"/>
+          <circle cx="120" cy="130" r="3" fill="#F8FAFC"/>
+          <circle cx="180" cy="130" r="3" fill="#F8FAFC"/>
+  </g>
+
+  <!-- Card Vignette & Frame -->
+  <rect width="300" height="400" fill="url(#vignette-zhenji)"/>
+  <rect x="2" y="2" width="296" height="396" fill="none" stroke="#E2E8F0" stroke-width="2" opacity="0.4"/>
+</svg>

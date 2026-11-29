@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" width="300" height="400">
+  <defs>
+    <linearGradient id="bg-lyulin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1A343A"/>
+      <stop offset="100%" stop-color="#0B1518"/>
+    </linearGradient>
+    <radialGradient id="aura-lyulin" cx="50%" cy="35%" r="52%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#0B1518" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="skin-lyulin" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FCE3D2"/>
+      <stop offset="55%" stop-color="#E9C4AC"/>
+      <stop offset="100%" stop-color="#B28268"/>
+    </linearGradient>
+    <linearGradient id="armor-lyulin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1F5C63"/>
+      <stop offset="100%" stop-color="#141418"/>
+    </linearGradient>
+    <linearGradient id="robe-lyulin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1F5C63"/>
+      <stop offset="100%" stop-color="#121014"/>
+    </linearGradient>
+    <linearGradient id="gold-lyulin" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FDE68A"/>
+      <stop offset="50%" stop-color="#E6C270"/>
+      <stop offset="100%" stop-color="#78511A"/>
+    </linearGradient>
+    <linearGradient id="metal-lyulin" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F1F5F9"/>
+      <stop offset="55%" stop-color="#94A3B8"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+    <linearGradient id="vignette-lyulin" x1="0" y1="0.55" x2="0" y2="1">
+      <stop offset="0%" stop-color="#080706" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#080706" stop-opacity="0.72"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="300" height="400" fill="url(#bg-lyulin)"/>
+  <rect width="300" height="400" fill="url(#aura-lyulin)"/>
+  
+      <path d="M-10 250 L60 190 L130 235 L220 175 L310 230 L310 400 L-10 400 Z" fill="#0E1820" opacity="0.6"/>
+      <path d="M0 285 Q75 275 150 288 Q225 298 300 284 L300 400 L0 400 Z" fill="#0A141D" opacity="0.55"/>
+
+  <!-- Faction War Banner -->
+  <path d="M22 20 L64 20 L64 126 L43 111 L22 126 Z" fill="#0B1518" stroke="#E6C270" stroke-width="1.6" opacity="0.9"/>
+  <text x="43" y="74" text-anchor="middle" fill="#E6C270" font-size="24" font-family="serif" font-weight="900" opacity="0.92">琳</text>
+
+  <g transform="translate(300,0) scale(-1,1)">
+    <g>
+          <path d="M236 42 C282 105 282 225 228 292" fill="none" stroke="#E6C270" stroke-width="6.5" stroke-linecap="round"/>
+          <path d="M236 42 C276 105 276 225 228 292" fill="none" stroke="#4A2C1D" stroke-width="3.5" stroke-linecap="round"/>
+          <line x1="236" y1="44" x2="228" y2="290" stroke="#E2E8F0" stroke-width="1.3" opacity="0.75"/>
+        </g>
+    <path d="M96 112 Q84 195 92 275 Q116 250 116 175 Z" fill="#1B1C22"/>
+       <path d="M204 112 Q216 195 208 275 Q184 250 184 175 Z" fill="#1B1C22"/>
+    
+        <!-- Silk Cape / Flowing Sleeves -->
+        <path d="M36 396 L64 236 Q150 202 236 236 L264 396 Z" fill="url(#robe-lyulin)" stroke="#E6C270" stroke-width="2.2"/>
+        <!-- Flowing Silk Ribbons (if female) -->
+        <path d="M62 246 Q24 282 44 352" fill="none" stroke="#73232C" stroke-width="9" stroke-linecap="round" opacity="0.75"/>
+               <path d="M238 246 Q276 282 256 352" fill="none" stroke="#73232C" stroke-width="9" stroke-linecap="round" opacity="0.75"/>
+        <!-- Crossed Han Collar -->
+        <path d="M114 218 L150 286 L186 218 L206 234 L158 312 L158 396 L142 396 L142 312 L94 234 Z" fill="#73232C" stroke="#E6C270" stroke-width="1.8"/>
+        <path d="M122 224 L150 274 L178 224" fill="none" stroke="#E6C270" stroke-width="2.5"/>
+        <!-- Sash & Jade Pendant -->
+        <rect x="112" y="328" width="76" height="18" rx="4" fill="#1E1B18" stroke="#E6C270" stroke-width="1.8"/>
+        <circle cx="150" cy="358" r="9" fill="#34D399" fill-opacity="0.75" stroke="#E6C270" stroke-width="2"/>
+
+    <!-- Neck & Chin Shadow -->
+    <rect x="134" y="182" width="32" height="46" rx="8" fill="url(#skin-lyulin)"/>
+    <ellipse cx="150" cy="194" rx="18" ry="8" fill="#1C120E" opacity="0.32"/>
+
+    <!-- Face -->
+    <path d="M116 112 Q150 88 184 112 L180 166 Q150 202 120 166 Z" fill="url(#skin-lyulin)" stroke="#B28268" stroke-width="1.2"/>
+    
+      <!-- Sculpted Female Eyes & Brows -->
+      <path d="M122 130 Q132 125 142 131" fill="none" stroke="#1E1614" stroke-width="2.1" stroke-linecap="round"/>
+      <path d="M178 130 Q168 125 158 131" fill="none" stroke="#1E1614" stroke-width="2.1" stroke-linecap="round"/>
+      <path d="M123 141 Q133 135 142 141 Q133 146 123 141 Z" fill="#F8FAFC"/>
+      <path d="M177 141 Q167 135 158 141 Q167 146 177 141 Z" fill="#F8FAFC"/>
+      <circle cx="133" cy="141" r="4.2" fill="#1F2C33"/>
+      <circle cx="167" cy="141" r="4.2" fill="#1F2C33"/>
+      <circle cx="134.5" cy="139.5" r="1.4" fill="#FFFFFF"/>
+      <circle cx="168.5" cy="139.5" r="1.4" fill="#FFFFFF"/>
+      <path d="M122 140 Q133 134 143 140" fill="none" stroke="#1A1210" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M178 140 Q167 134 157 140" fill="none" stroke="#1A1210" stroke-width="1.8" stroke-linecap="round"/>
+      <!-- Soft Cheek Blush -->
+      <ellipse cx="127" cy="156" rx="7" ry="3.5" fill="#E11D48" opacity="0.16"/>
+      <ellipse cx="173" cy="156" rx="7" ry="3.5" fill="#E11D48" opacity="0.16"/>
+    
+      <path d="M150 144 L148 160 L152 161" fill="none" stroke="#B28268" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M142 172 Q150 176 158 172 Q150 169 142 172 Z" fill="#BE3A4B"/>
+      <path d="M144 173 Q150 177 156 173" fill="none" stroke="#881337" stroke-width="1"/>
+    
+    
+    
+    
+          <path d="M150 76 Q198 64 214 126 Q188 104 156 96 Z" fill="#1B1C22"/>
+          <path d="M114 118 Q150 84 186 118 Q166 102 150 104 Q134 102 114 118 Z" fill="#1B1C22"/>
+          <path d="M114 106 Q150 92 186 106 L184 114 Q150 102 116 114 Z" fill="url(#metal-lyulin)" stroke="#E6C270" stroke-width="1.2"/>
+          <path d="M154 78 Q182 58 206 78" fill="none" stroke="#DC2626" stroke-width="5" stroke-linecap="round"/>
+  </g>
+
+  <!-- Card Vignette & Frame -->
+  <rect width="300" height="400" fill="url(#vignette-lyulin)"/>
+  <rect x="2" y="2" width="296" height="396" fill="none" stroke="#E6C270" stroke-width="2" opacity="0.4"/>
+</svg>

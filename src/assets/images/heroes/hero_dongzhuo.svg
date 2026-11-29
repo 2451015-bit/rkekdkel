@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" width="300" height="400">
+  <defs>
+    <linearGradient id="bg-dongzhuo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#331214"/>
+      <stop offset="100%" stop-color="#110708"/>
+    </linearGradient>
+    <radialGradient id="aura-dongzhuo" cx="50%" cy="35%" r="52%">
+      <stop offset="0%" stop-color="#E05A47" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#110708" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="skin-dongzhuo" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E1B090"/>
+      <stop offset="55%" stop-color="#C89272"/>
+      <stop offset="100%" stop-color="#8B5840"/>
+    </linearGradient>
+    <linearGradient id="armor-dongzhuo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#5B181C"/>
+      <stop offset="100%" stop-color="#141418"/>
+    </linearGradient>
+    <linearGradient id="robe-dongzhuo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#5B181C"/>
+      <stop offset="100%" stop-color="#121014"/>
+    </linearGradient>
+    <linearGradient id="gold-dongzhuo" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FDE68A"/>
+      <stop offset="50%" stop-color="#D4A853"/>
+      <stop offset="100%" stop-color="#78511A"/>
+    </linearGradient>
+    <linearGradient id="metal-dongzhuo" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F1F5F9"/>
+      <stop offset="55%" stop-color="#94A3B8"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+    <linearGradient id="vignette-dongzhuo" x1="0" y1="0.55" x2="0" y2="1">
+      <stop offset="0%" stop-color="#080706" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#080706" stop-opacity="0.72"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="300" height="400" fill="url(#bg-dongzhuo)"/>
+  <rect width="300" height="400" fill="url(#aura-dongzhuo)"/>
+  
+      <path d="M-10 290 L70 195 L145 255 L230 180 L310 245 L310 400 L-10 400 Z" fill="#180807" opacity="0.68"/>
+      <circle cx="52" cy="210" r="2.2" fill="#FBBF24" opacity="0.75"/>
+      <circle cx="88" cy="145" r="1.6" fill="#F97316" opacity="0.65"/>
+      <circle cx="242" cy="175" r="2.4" fill="#FBBF24" opacity="0.7"/>
+      <circle cx="268" cy="115" r="1.5" fill="#FB7185" opacity="0.6"/>
+
+  <!-- Faction War Banner -->
+  <path d="M22 20 L64 20 L64 126 L43 111 L22 126 Z" fill="#110708" stroke="#D4A853" stroke-width="1.6" opacity="0.9"/>
+  <text x="43" y="74" text-anchor="middle" fill="#D4A853" font-size="24" font-family="serif" font-weight="900" opacity="0.92">董</text>
+
+  <g>
+    <g>
+          <path d="M250 38 C268 85 262 148 238 196 L226 192 C246 146 250 92 238 48 Z" fill="url(#metal-dongzhuo)" stroke="#D4A853" stroke-width="1.5"/>
+          <circle cx="232" cy="196" r="7" fill="url(#gold-dongzhuo)"/>
+        </g>
+    <path d="M100 122 Q94 185 102 232 L120 210 L118 140 Z" fill="#2B2524"/>
+       <path d="M200 122 Q206 185 198 232 L180 210 L182 140 Z" fill="#2B2524"/>
+    
+      <!-- Flowing War Cape -->
+      <path d="M34 396 L64 230 Q150 200 236 230 L266 396 Z" fill="#281E1C" stroke="#D4A853" stroke-width="2"/>
+      <path d="M74 236 Q110 202 150 222 Q190 202 226 236 Q204 260 150 252 Q96 260 74 236 Z" fill="#D6D3D1" stroke="#57534E" stroke-width="1.8"/>
+      <!-- Ornate Pauldrons -->
+      <path d="M52 246 Q88 210 124 238 L110 288 L46 280 Z" fill="url(#armor-dongzhuo)" stroke="url(#gold-dongzhuo)" stroke-width="2.4"/>
+      <path d="M248 246 Q212 210 176 238 L190 288 L254 280 Z" fill="url(#armor-dongzhuo)" stroke="url(#gold-dongzhuo)" stroke-width="2.4"/>
+      <circle cx="88" cy="248" r="10" fill="url(#gold-dongzhuo)" opacity="0.85"/>
+      <circle cx="212" cy="248" r="10" fill="url(#gold-dongzhuo)" opacity="0.85"/>
+      <!-- Breastplate & Lamellar Scale -->
+      <rect x="110" y="242" width="80" height="136" rx="10" fill="url(#armor-dongzhuo)" stroke="url(#gold-dongzhuo)" stroke-width="2.2"/>
+      <path d="M114 274 Q150 288 186 274 M114 302 Q150 316 186 302 M114 330 Q150 344 186 330" fill="none" stroke="url(#gold-dongzhuo)" stroke-width="1.6" opacity="0.72"/>
+      <!-- Belt & Beast Medallion -->
+      <rect x="108" y="336" width="84" height="18" rx="4" fill="#1C1714" stroke="url(#gold-dongzhuo)" stroke-width="2"/>
+      <circle cx="150" cy="345" r="11" fill="url(#gold-dongzhuo)" stroke="#1C1917" stroke-width="1.6"/>
+      <!-- Inner Collar -->
+      <path d="M124 222 L150 256 L176 222" fill="none" stroke="#D4A853" stroke-width="2.4"/>
+
+    <!-- Neck & Chin Shadow -->
+    <rect x="134" y="182" width="32" height="46" rx="8" fill="url(#skin-dongzhuo)"/>
+    <ellipse cx="150" cy="194" rx="18" ry="8" fill="#1C120E" opacity="0.32"/>
+
+    <!-- Face -->
+    <path d="M111 108 Q150 84 189 108 L186 172 Q150 208 114 172 Z" fill="url(#skin-dongzhuo)" stroke="#8B5840" stroke-width="1.2"/>
+    
+      <!-- Sculpted Heroic Male Eyes & Brows -->
+      <path d="M121 129 L143 136" stroke="#1A1412" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M179 129 L157 136" stroke="#1A1412" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M123 142 Q133 137 142 142 Q133 146 123 142 Z" fill="#F1F5F9"/>
+      <path d="M177 142 Q167 137 158 142 Q167 146 177 142 Z" fill="#F1F5F9"/>
+      <circle cx="133" cy="142" r="3.9" fill="#2B1712"/>
+      <circle cx="167" cy="142" r="3.9" fill="#2B1712"/>
+      <circle cx="134.2" cy="140.5" r="1.2" fill="#FFFFFF"/>
+      <circle cx="168.2" cy="140.5" r="1.2" fill="#FFFFFF"/>
+      <path d="M122 141 Q133 136 143 141" fill="none" stroke="#1A1210" stroke-width="1.6"/>
+      <path d="M178 141 Q167 136 157 141" fill="none" stroke="#1A1210" stroke-width="1.6"/>
+    
+      <path d="M150 142 L147 162 L154 163" fill="none" stroke="#8B5840" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M139 175 Q150 178 161 175" fill="none" stroke="#8B5840" stroke-width="2" stroke-linecap="round"/>
+    
+    
+    <path d="M110 158 Q108 222 150 234 Q192 222 190 158 Q170 182 150 182 Q130 182 110 158 Z" fill="#2B2524"/>
+                <path d="M126 176 L132 214 M150 182 L150 226 M174 176 L168 214" stroke="#5C524E" stroke-width="1.8" opacity="0.65"/>
+    
+          <path d="M112 114 Q150 88 188 114 L182 102 Q150 92 118 102 Z" fill="#2B2524"/>
+          <path d="M122 102 L126 62 L174 62 L178 102 Z" fill="#1C1917" stroke="url(#gold-dongzhuo)" stroke-width="2.2"/>
+          <rect x="112" y="54" width="76" height="9" rx="2" fill="url(#gold-dongzhuo)"/>
+          <circle cx="150" cy="82" r="6" fill="#34D399" stroke="url(#gold-dongzhuo)" stroke-width="1.5"/>
+  </g>
+
+  <!-- Card Vignette & Frame -->
+  <rect width="300" height="400" fill="url(#vignette-dongzhuo)"/>
+  <rect x="2" y="2" width="296" height="396" fill="none" stroke="#D4A853" stroke-width="2" opacity="0.4"/>
+</svg>

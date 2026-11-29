@@ -40,6 +40,14 @@ export const PORTRAIT_FOCUS_MAP: Record<string, React.CSSProperties> = {
   '/src/assets/images/enemy_xiahoudun_1795868626602.jpg': { objectPosition: '50% 18%' },
   '/src/assets/images/enemy_xiangyu_1795868626645.jpg': { objectPosition: '50% 18%' },
   '/src/assets/images/hero_female_dian_1795879314878.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_xusheng_1795921288912.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_haozhao_1795921288159.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_zhugeliang_1795924982789.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_caocao_1795924983314.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_lubu_1795924983978.jpg': { objectPosition: '50% 16%' },
+  '/src/assets/images/hero_simayi_1795924984448.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_gongsunzan_1795924985127.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_diaochan_1795924985678.jpg': { objectPosition: '50% 18%' },
   '/assets/aistudio/IMG_8594_444c7da1.jpeg': { objectPosition: '50% 16%' },
 };
 
@@ -50,7 +58,7 @@ export function getPortraitImgStyle(
   if (!src) return undefined;
   if (PORTRAIT_FOCUS_MAP[src]) return PORTRAIT_FOCUS_MAP[src];
   if (src.endsWith('.svg')) {
-    return { objectPosition: '50% 34%' };
+    return { objectPosition: variant === 'tall' ? '50% 22%' : '50% 26%' };
   }
   return {
     objectPosition: variant === 'tall' ? '50% 15%' : '50% 15%',

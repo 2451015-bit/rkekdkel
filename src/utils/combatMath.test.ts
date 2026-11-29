@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   CITADEL_AFFAIRS,
   CITADEL_CASTLE_RANKS,
   COLLECTIONS,
+  DEFAULT_HERO_PORTRAIT,
   ENEMY_TEMPLATES,
   FORMATIONS,
   GONGSUNZAN_BASE_MASTER_TRAIT,
@@ -31,6 +34,7 @@ import {
   REGIMENT_TRAINING_MILESTONE_LEVELS,
   SPECIAL_REGIMENTS,
   SPECIAL_REGIMENT_CAMPS,
+  SPECIAL_REGIMENT_MAP,
 } from '../data/specialRegiments';
 import {
   BattleUnit,
@@ -51,6 +55,7 @@ import {
   applyBookExpGain,
   calculateEnemyDerived,
   calculateHeroCoreAndDerived,
+  evaluateCollections,
   getAdjacentBondedAllies,
   getBattleCoopForecast,
   getBingzhouCritMultiplier,
@@ -335,9 +340,9 @@ test('previewAttackDamage reflects 8-formation counter advantage vs disadvantage
   assert.equal(prevAdv.estimatedCritRate - prevDis.estimatedCritRate, 13, 'Advantage(+8) vs Disadvantage(-5) differs by +13% crit');
 });
 
-test('every hero in 39-hero HERO_TEMPLATES has 1 designated primary rival and activates passive stats even when off-field', () => {
+test('every hero in 41-hero HERO_TEMPLATES has 1 designated primary rival and activates passive stats even when off-field', () => {
   const heroIds = Object.keys(HERO_TEMPLATES);
-  assert.equal(heroIds.length, 39);
+  assert.equal(heroIds.length, 41);
 
   // Confirm all newly added generals, fictional sons/daughter & 5 popular female heroes exist
   for (const reqId of [
@@ -356,6 +361,8 @@ test('every hero in 39-hero HERO_TEMPLATES has 1 designated primary rival and ac
     'lvlingqi',
     'dianling',
     'liuxue',
+    'xusheng',
+    'haozhao',
   ]) {
     assert.ok(HERO_TEMPLATES[reqId], `Expected hero ${reqId} in HERO_TEMPLATES`);
     if (reqId === 'liuxue') {
@@ -1032,8 +1039,8 @@ test('granular enemy calibration differentiates Tank, Shock, Ranged, Strategist 
   }
 });
 
-test('all 39 heroes, classic basic skills, new collections, and legendary flag exclusivity work properly', () => {
-  assert.equal(Object.keys(HERO_TEMPLATES).length, 39);
+test('all 41 heroes, classic basic skills, new collections, and legendary flag exclusivity work properly', () => {
+  assert.equal(Object.keys(HERO_TEMPLATES).length, 41);
   const newHeroIds = [
     'luxun',
     'lumeng',
@@ -1052,6 +1059,8 @@ test('all 39 heroes, classic basic skills, new collections, and legendary flag e
     'lvlingqi',
     'dianling',
     'liuxue',
+    'xusheng',
+    'haozhao',
   ];
   for (const id of newHeroIds) {
     assert.ok(HERO_TEMPLATES[id], `Expected hero ${id}`);
@@ -1407,9 +1416,9 @@ test('getBattleCoopForecast accurately predicts adjacent bond ATK%, spear cover,
   assert.equal(lethalCoop.enemyCounter?.willCounter, false);
 });
 
-test('all 39 heroes have unique battle start/victory special dialogues and valid local portrait skins', () => {
+test('all 41 heroes have unique battle start/victory special dialogues and valid local portrait skins', () => {
   const heroIds = Object.keys(HERO_TEMPLATES);
-  assert.equal(heroIds.length, 39);
+  assert.equal(heroIds.length, 41);
 
   for (const hid of heroIds) {
     const tpl = HERO_TEMPLATES[hid];
@@ -1437,9 +1446,9 @@ test('all 39 heroes have unique battle start/victory special dialogues and valid
   }
 });
 
-test('all 15 Special Regiments (5 camps x 3) start at Lv.1, expose Lv.1..10 training milestones, and scale hero stats cleanly', () => {
-  assert.equal(SPECIAL_REGIMENT_CAMPS.length, 5);
-  assert.equal(SPECIAL_REGIMENTS.length, 15);
+test('all 18 Special Regiments (6 camps x 3) start at Lv.1, expose Lv.1..10 training milestones, and scale hero stats cleanly', () => {
+  assert.equal(SPECIAL_REGIMENT_CAMPS.length, 6);
+  assert.equal(SPECIAL_REGIMENTS.length, 18);
   assert.equal(MAX_REGIMENT_LEVEL, 10);
 
   for (const camp of SPECIAL_REGIMENT_CAMPS) {
@@ -1450,6 +1459,12 @@ test('all 15 Special Regiments (5 camps x 3) start at Lv.1, expose Lv.1..10 trai
   assert.deepEqual(
     biryongCamp.regiments.map((r) => r.id),
     ['baekma', 'akrae_ssanggeuk', 'geumbum']
+  );
+  const jinsuCamp = SPECIAL_REGIMENT_CAMPS.find((c) => c.id === 'jinsu');
+  assert.ok(jinsuCamp, 'Expected 6th camp jinsu');
+  assert.deepEqual(
+    jinsuCamp.regiments.map((r) => r.id),
+    ['yeonin_hohyo', 'danyang', 'hyeonmu_cheolong']
   );
   const akrae = SPECIAL_REGIMENTS.find((r) => r.id === 'akrae_ssanggeuk');
   assert.ok(akrae, 'Expected akrae_ssanggeuk variant regiment');
@@ -2256,6 +2271,207 @@ test('6 armory weapons, 연주 3~6 arrow scaling, and 원사 max-3 turn reaction
   });
   assert.ok(shieldedQinglong.estimatedDamage > Math.round(unguardedQinglong.estimatedDamage * 0.8));
 });
+
+test('6th camp jinsu (yeonin_hohyo, danyang, hyeonmu_cheolong) & xusheng/haozhao skills, art, cover, and damage scaling work properly', () => {
+  // Bespoke art paths for new heroes & 3 jinsu regiments
+  assert.equal(HERO_TEMPLATES.xusheng.portraitUrl, '/src/assets/images/hero_xusheng_1795921288912.jpg');
+  assert.equal(HERO_TEMPLATES.haozhao.portraitUrl, '/src/assets/images/hero_haozhao_1795921288159.jpg');
+  assert.equal(SPECIAL_REGIMENT_MAP.yeonin_hohyo.imageUrl, '/src/assets/images/troop_yeonin_hohyo_1795921289912.jpg');
+  assert.equal(SPECIAL_REGIMENT_MAP.danyang.imageUrl, '/src/assets/images/troop_danyang_1795921289934.jpg');
+  assert.equal(SPECIAL_REGIMENT_MAP.hyeonmu_cheolong.imageUrl, '/src/assets/images/troop_hyeonmu_cheolong_1795921291927.jpg');
+
+  // Granted Bingbu skills exist and attach automatically
+  for (const regId of ['yeonin_hohyo', 'danyang', 'hyeonmu_cheolong']) {
+    const reg = SPECIAL_REGIMENT_MAP[regId];
+    assert.ok(reg, `Missing regiment ${regId}`);
+    assert.equal(reg.grantedSkillIds?.length, 3, `${regId} must grant 3 Bingbu skills`);
+    for (const sid of reg.grantedSkillIds ?? []) {
+      assert.ok(SKILLS[sid], `Missing granted skill ${sid}`);
+    }
+  }
+
+  // yeonin_hohyo roar amplification + weakened target bonus + 2-tile crit suppression
+  const zhangfeiBase = makeBattleUnitFixture('zhangfei', 'CRANE', 'ALLY', 1, 1);
+  const zhangfeiHohyo: BattleUnit = {
+    ...zhangfeiBase,
+    specialRegimentId: 'yeonin_hohyo',
+    specialRegimentHeirloomActive: true,
+    specialRegimentLevel: 10,
+  };
+  assert.equal(unitHasSkill(zhangfeiHohyo, 'reg_hohyo_wiap'), true);
+  assert.equal(unitHasSkill(zhangfeiHohyo, 'reg_jangpan_hohyo'), true);
+  assert.equal(unitHasSkill(zhangfeiHohyo, 'reg_pocheon_gwanggak'), true);
+
+  const enemy = makeBattleUnitFixture('caocao', 'SQUARE', 'ENEMY', 2, 1);
+  const baseRoar = previewAttackDamage({
+    attacker: zhangfeiBase,
+    defender: enemy,
+    allUnits: [zhangfeiBase, enemy],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    skill: SKILLS.reg_jangpan_hohyo,
+  });
+  const heirloomRoar = previewAttackDamage({
+    attacker: zhangfeiHohyo,
+    defender: enemy,
+    allUnits: [zhangfeiHohyo, enemy],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    skill: SKILLS.reg_jangpan_hohyo,
+  });
+  assert.ok(heirloomRoar.estimatedDamage > baseRoar.estimatedDamage);
+
+  const moraleDownEnemy: BattleUnit = {
+    ...enemy,
+    statuses: [{ type: 'MORALE_DOWN', turns: 2 }],
+  };
+  const pGwanggakNormal = previewAttackDamage({
+    attacker: zhangfeiHohyo,
+    defender: enemy,
+    allUnits: [zhangfeiHohyo, enemy],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    skill: SKILLS.reg_pocheon_gwanggak,
+  });
+  const pGwanggakWeak = previewAttackDamage({
+    attacker: zhangfeiHohyo,
+    defender: moraleDownEnemy,
+    allUnits: [zhangfeiHohyo, moraleDownEnemy],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    skill: SKILLS.reg_pocheon_gwanggak,
+  });
+  assert.ok(pGwanggakWeak.estimatedDamage > pGwanggakNormal.estimatedDamage);
+
+  const enemyAttackNoHohyo = previewAttackDamage({
+    attacker: enemy,
+    defender: zhangfeiBase,
+    allUnits: [enemy, zhangfeiBase],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+  });
+  const enemyAttackWithHohyo = previewAttackDamage({
+    attacker: enemy,
+    defender: zhangfeiHohyo,
+    allUnits: [enemy, zhangfeiHohyo],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+  });
+  assert.ok(enemyAttackWithHohyo.estimatedCritRate < enemyAttackNoHohyo.estimatedCritRate);
+
+  // danyang cover forecast (35% -> 50% -> 65%) & DEF-based damage reduction
+  const xushengDanyang: BattleUnit = {
+    ...makeBattleUnitFixture('xusheng', 'SQUARE', 'ALLY', 1, 2),
+    isGuarding: true,
+    specialRegimentId: 'danyang',
+    specialRegimentHeirloomActive: true,
+    specialRegimentLevel: 10,
+  };
+  const allyTarget = makeBattleUnitFixture('guanyu', 'CRANE', 'ALLY', 1, 1);
+  const flatTiles: TerrainType[][] = Array.from({ length: 5 }, () => Array(8).fill('PLAIN'));
+  const danyangCoop = getBattleCoopForecast({
+    unit: allyTarget,
+    defender: enemy,
+    allUnits: [allyTarget, xushengDanyang, enemy],
+    tiles: flatTiles,
+    bonds: {},
+    weather: 'CLEAR',
+  });
+  assert.equal(danyangCoop.coveringSpearman?.name, '서성');
+  assert.equal(danyangCoop.coveringSpearman?.absorbPct, 65);
+  assert.equal(danyangCoop.enemyCounter?.spearCoveredBy, '서성');
+
+  // hyeonmu_cheolong FORTRESS/MOUNTAIN damage reduction & haozhao DEF-scaled skills
+  const haozhaoPlain = makeBattleUnitFixture('haozhao', 'SQUARE', 'ALLY', 1, 1);
+  const haozhaoBastion: BattleUnit = {
+    ...haozhaoPlain,
+    specialRegimentId: 'hyeonmu_cheolong',
+    specialRegimentHeirloomActive: true,
+    specialRegimentLevel: 10,
+  };
+  const dmgWithoutBastion = previewAttackDamage({
+    attacker: enemy,
+    defender: haozhaoPlain,
+    allUnits: [enemy, haozhaoPlain],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'FORTRESS',
+  });
+  const dmgWithBastion = previewAttackDamage({
+    attacker: enemy,
+    defender: haozhaoBastion,
+    allUnits: [enemy, haozhaoBastion],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'FORTRESS',
+  });
+  assert.ok(dmgWithBastion.estimatedDamage < dmgWithoutBastion.estimatedDamage);
+
+  // Collection col_iron_bastion_guardians unlocks cleanly
+  const guardiansRoster: Record<string, HeroInstance> = {
+    xusheng: makeHeroFixture('xusheng', 5),
+    zhoutai: makeHeroFixture('zhoutai', 5),
+    haozhao: makeHeroFixture('haozhao', 5),
+    zhangfei: makeHeroFixture('zhangfei', 5),
+  };
+  const colResult = evaluateCollections(guardiansRoster, []);
+  assert.equal(
+    colResult.entries.find((e) => e.def.id === 'col_iron_bastion_guardians')?.completed,
+    true
+  );
+});
+
+test('all 41 hero templates and 25 enemy templates have distinct, bespoke local portrait assets on disk', () => {
+  const heroes = Object.values(HERO_TEMPLATES);
+  const enemies = Object.values(ENEMY_TEMPLATES);
+
+  assert.equal(heroes.length, 41);
+  assert.equal(enemies.length, 25);
+
+  for (const hero of heroes) {
+    assert.notEqual(
+      hero.portraitUrl,
+      DEFAULT_HERO_PORTRAIT,
+      `Hero ${hero.id} (${hero.name}) must not fall back to DEFAULT_HERO_PORTRAIT`
+    );
+    const diskPath = hero.portraitUrl.startsWith('/assets/')
+      ? path.join(process.cwd(), 'public', hero.portraitUrl.slice(1))
+      : path.join(process.cwd(), hero.portraitUrl.slice(1));
+    assert.ok(fs.existsSync(diskPath), `Missing portrait file on disk for hero ${hero.id}: ${diskPath}`);
+  }
+
+  for (const enemy of enemies) {
+    const diskPath = path.join(process.cwd(), enemy.portraitUrl.slice(1));
+    assert.ok(fs.existsSync(diskPath), `Missing portrait file on disk for enemy ${enemy.id}: ${diskPath}`);
+  }
+
+  assert.equal(
+    new Set(heroes.map((h) => h.portraitUrl)).size,
+    heroes.length,
+    'Every recruitable hero must have a unique portraitUrl'
+  );
+  assert.equal(
+    new Set(enemies.map((e) => e.portraitUrl)).size,
+    enemies.length,
+    'Every enemy general must have a unique portraitUrl'
+  );
+
+  const heroPortraitSet = new Set(heroes.map((h) => h.portraitUrl));
+  for (const enemy of enemies) {
+    assert.equal(
+      heroPortraitSet.has(enemy.portraitUrl),
+      false,
+      `Enemy ${enemy.id} must not share portraitUrl with any ally hero`
+    );
+  }
+});
+
 
 
 
