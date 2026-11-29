@@ -33,11 +33,26 @@ const STAT_LABEL_KO: Record<string, string> = {
 
 const WEAPON_TYPE_KO: Record<string, string> = {
   BOW: '활',
+  CROSSBOW: '연노',
+  THROWING_KNIFE: '비도',
   HALBERD: '극',
   GUANDAO: '언월도',
   SPEAR: '창',
+  AXE: '대부',
+  SWORD: '보검',
   FAN: '우선',
   TWIN_SWORD: '쌍검',
+  TOME: '병법서',
+  STAFF: '옥장',
+  HEAVY_ARMOR: '중갑',
+  LIGHT_ARMOR: '경갑',
+  ROBE: '도포',
+  SHIELD_ARMOR: '방패갑',
+  BOOK_RELIC: '서적',
+  HELMET: '투구',
+  GAUNTLET: '장갑',
+  SHIP: '배',
+  HORSE: '전마',
 };
 
 interface TreasureSkillModalProps {
@@ -253,7 +268,7 @@ export const TreasureDetailModal: React.FC<TreasureDetailModalProps> = ({
         >
           <div className="w-6" />
           <h3 className="text-sm font-extrabold text-[#EFE5D1] tracking-wide">
-            {template.slot === 'WEAPON' ? '보물' : '군기'}
+            {template.slot === 'TROOP' ? '군기' : '보물'}
           </h3>
           <button
             type="button"
@@ -308,7 +323,21 @@ export const TreasureDetailModal: React.FC<TreasureDetailModalProps> = ({
               </div>
 
               <div className="text-xs font-semibold text-[#EAE0CE]">
-                {template.slot === 'WEAPON' ? '무기' : '군기'}
+                {template.slot === 'ARMOR'
+                  ? '방어구'
+                  : template.slot === 'WEAPON'
+                  ? '무기'
+                  : template.slot === 'BOOK'
+                  ? '서적'
+                  : template.slot === 'HELMET'
+                  ? '투구'
+                  : template.slot === 'GAUNTLET'
+                  ? '장갑'
+                  : template.slot === 'SHIP'
+                  ? '배'
+                  : template.slot === 'HORSE'
+                  ? '전마'
+                  : '군기'}
                 {template.weaponType ? ` · ${WEAPON_TYPE_KO[template.weaponType] ?? template.weaponType}` : ''}
               </div>
 

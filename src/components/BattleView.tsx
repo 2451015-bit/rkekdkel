@@ -106,7 +106,6 @@ import {
   getHeroAssignedSpecialRegiment,
   getHeroHorseBonuses,
   getHeroSpecialRegimentSkillIds,
-  getHeroWeaponSkillIds,
   getMilitaryBookDropCount,
   getNansaArrowCount,
   getPromotionLabel,
@@ -122,15 +121,19 @@ import {
   getSquadSynergySummary,
   getSupportingArchers,
   getTroopMultiplier,
+  getUnitAllTreasureSkillIds,
   getUnitLiveCritProfile,
   getUnitTerrainModifiers,
   getUnitThreatEnvelope,
+  getWeaponHealBonusMult,
   getWonsaMaxAssistsPerTurn,
   getYeonjuArrowCount,
   isLubuBingzhouFullConditionActive,
   manhattanDist,
   previewAttackDamage,
+  unitHasArmor,
   unitHasSkill,
+  unitHasTreasure,
   unitHasWeapon,
 } from '../utils/combatMath';
 import { playSfx } from '../utils/sound';
@@ -490,6 +493,23 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const gongsunRank = masterEligible ? getGongsunMasterRank(hero) : 0;
         const gongsunSkillLv = masterEligible ? getGongsunMasterSkillLevel(hero) : 0;
         const regimentStartSp = assignedReg?.bonuses.totals.startSp ?? 0;
+        const resolveSlotTemplateId = (slotKey: keyof NonNullable<HeroInstance['equippedItems']>) => {
+          const instId = hero.equippedItems?.[slotKey];
+          return instId ? inventory.find((i) => i.instanceId === instId)?.templateId : undefined;
+        };
+        const equippedTroopTemplateId = resolveSlotTemplateId('TROOP');
+        const equippedWeaponTemplateId = resolveSlotTemplateId('WEAPON');
+        const equippedArmorTemplateId = resolveSlotTemplateId('ARMOR');
+        const equippedHelmetTemplateId = resolveSlotTemplateId('HELMET');
+        const equippedGauntletTemplateId = resolveSlotTemplateId('GAUNTLET');
+        const equippedBookTemplateId = resolveSlotTemplateId('BOOK');
+        const equippedShipTemplateId = resolveSlotTemplateId('SHIP');
+        const equippedHorseTemplateId = resolveSlotTemplateId('HORSE');
+
+        const weaponStartSp = equippedWeaponTemplateId === 'wpn_taigong_tome' ? 15 : 0;
+        const bookStartSp = equippedBookTemplateId === 'bk_taiping_yao' ? 18 : 0;
+        const helmetStartSp = equippedHelmetTemplateId === 'hlm_fengchi_crown' ? 12 : 0;
+        const horseTreasureStartSp = equippedHorseTemplateId === 'hrs_chitu_redhare' ? 10 : 0;
         const startSp = Math.min(
           derived.maxSp,
           50 +
@@ -498,6 +518,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
             colEval.bonuses.startSp +
             regimentStartSp +
             horseBonuses.startSp +
+            weaponStartSp +
+            bookStartSp +
+            helmetStartSp +
+            horseTreasureStartSp +
             (edictSet.has('SWIFT_MARCH') ? 25 : 0)
         );
 
@@ -507,6 +531,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
         }
         if (assignedReg?.def.id === 'danyang' && assignedReg.bonuses.level >= 10) {
           initialStatuses.push({ type: 'SHIELD', turns: 2 }, { type: 'DEF_UP', turns: 2 });
+        }
+        if (equippedArmorTemplateId === 'arm_myeonggwang_plate') {
+          initialStatuses.push({ type: 'DEF_UP', turns: 2 });
         }
 
         const equippedItemNames: string[] = [];
@@ -522,29 +549,30 @@ export const BattleView: React.FC<BattleViewProps> = ({
           }
         }
 
-        const troopInstId = hero.equippedItems?.TROOP;
-        const troopInv = troopInstId ? inventory.find((i) => i.instanceId === troopInstId) : undefined;
-        const equippedTroopTemplateId = troopInv?.templateId;
-
-        const weaponInstId = hero.equippedItems?.WEAPON;
-        const weaponInv = weaponInstId ? inventory.find((i) => i.instanceId === weaponInstId) : undefined;
-        const equippedWeaponTemplateId = weaponInv?.templateId;
-
         const regGrantedSkills = getHeroSpecialRegimentSkillIds(assignedReg?.def.id);
-        const weaponGrantedSkills = getHeroWeaponSkillIds(equippedWeaponTemplateId);
+        const treasureGrantedSkills = getUnitAllTreasureSkillIds({
+          equippedWeaponTemplateId,
+          equippedArmorTemplateId,
+          equippedHelmetTemplateId,
+          equippedGauntletTemplateId,
+          equippedBookTemplateId,
+          equippedShipTemplateId,
+          equippedHorseTemplateId,
+          equippedTemplateIds,
+        });
         const mergedEquippedSkills = [
           ...new Set([
             ...hero.equippedSkillIds,
             ...(masterEligible ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
             ...regGrantedSkills,
-            ...weaponGrantedSkills,
+            ...treasureGrantedSkills,
           ]),
         ];
         const heroSkillLevels = { ...hero.skillLevels };
         if (masterEligible) {
           heroSkillLevels[GONGSUNZAN_MASTER_SKILL_META.id] = 1;
         }
-        for (const rsid of [...regGrantedSkills, ...weaponGrantedSkills]) {
+        for (const rsid of [...regGrantedSkills, ...treasureGrantedSkills]) {
           if (!heroSkillLevels[rsid]) heroSkillLevels[rsid] = 1;
         }
 
@@ -567,6 +595,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
           equippedItemNames,
           equippedTroopTemplateId,
           equippedWeaponTemplateId,
+          equippedArmorTemplateId,
+          equippedHelmetTemplateId,
+          equippedGauntletTemplateId,
+          equippedBookTemplateId,
+          equippedShipTemplateId,
+          equippedHorseTemplateId,
           equippedTemplateIds,
           affection: hero.affection ?? 0,
           str: core.str,
@@ -1234,7 +1268,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const tierOrder: Rarity[] = ['COMMON', 'RARE', 'EPIC', 'LEGENDARY'];
         const maxIdx = tierOrder.indexOf(mission.rewardsPreview.lootTier);
         const candidates = Object.values(ITEM_TEMPLATES).filter((it) => {
-          if (it.slot !== 'WEAPON' && it.rarity !== 'LEGENDARY') return false;
+          if (it.slot === 'TROOP' && it.rarity !== 'LEGENDARY') return false;
           const idx = tierOrder.indexOf(it.rarity);
           return idx <= maxIdx && idx >= Math.max(0, maxIdx - 1);
         });
@@ -1499,6 +1533,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
   // Apply status effect cleanly
   const applyStatusSafe = (unitRef: BattleUnit, statusType: StatusEffectType, turns: number): boolean => {
+    if (NEGATIVE_STATUS_TYPES.includes(statusType) && unitHasTreasure(unitRef, 'hlm_fengchi_crown') && Math.random() < 0.4) {
+      spawnPopup(unitRef.x, unitRef.y, '자금 저항!', 'INFO');
+      return false;
+    }
     unitRef.statuses = [
       ...unitRef.statuses.filter((s) => s.type !== statusType),
       { type: statusType, turns },
@@ -1554,7 +1592,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     const critChance = getUnitLiveCritProfile(bowHelper, bowHelper.formationId ?? formationId).critRate;
     const assistCrit = Math.random() * 100 < critChance;
     if (assistCrit) {
-      const critMult = getBingzhouCritMultiplier(bowHelper, bowHelper.formationId ?? formationId);
+      const critMult = getBingzhouCritMultiplier(bowHelper, bowHelper.formationId ?? formationId, targetEnemy);
       assistDmg = Math.round(assistDmg * critMult);
       playSfx('crit');
     } else {
@@ -1683,7 +1721,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
         isCrit = true;
         const critMult = getBingzhouCritMultiplier(
           attacker,
-          attacker.team === 'ALLY' ? attFormation : undefined
+          attacker.team === 'ALLY' ? attFormation : undefined,
+          defender
         );
         dmg = Math.round(dmg * critMult);
       }
@@ -1872,7 +1911,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
       );
     }
 
-    // 0-C. Equipped Horse On-Hit Lifesteal (선혈 구주혼 등)
+    // 0-C. Equipped Horse & 청룡비수완갑 On-Hit Lifesteal
+    if (attRef.team === 'ALLY' && attRef.hp > 0 && dmg > 0 && unitHasTreasure(attRef, 'gnt_qinglong_bracer')) {
+      const bracerHeal = Math.max(5, Math.round(dmg * 0.05));
+      attRef.hp = Math.min(attRef.stats.maxHp, attRef.hp + bracerHeal);
+      spawnPopup(attRef.x, attRef.y, `흡혼 ↑${bracerHeal}`, 'HEAL');
+      addLog(`[청룡비수완갑 · 반격흡혼] ${attRef.name} 병력 ${bracerHeal} 흡혈!`, 'HEAL');
+    }
     if (attRef.team === 'ALLY' && attRef.hp > 0 && attRef.horseSkillIds?.length) {
       const hBonuses = getHeroHorseBonuses({
         grade: 'NORMAL',
@@ -2306,8 +2351,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
       const allies = affected.filter((u) => u.team === casterRef.team);
       const scaleMult = getSkillPowerMultiplier(skillLv);
       let cleansedCount = 0;
+      const healBonusMult = getWeaponHealBonusMult(casterRef);
       allies.forEach((ally) => {
-        const healAmt = Math.round(casterRef.stats.mag * skill.powerRatio * scaleMult * 0.9 + 45);
+        const healAmt = Math.round((casterRef.stats.mag * skill.powerRatio * scaleMult * 0.9 + 45) * healBonusMult);
         ally.hp = Math.min(ally.stats.maxHp, ally.hp + healAmt);
         triggerCellVfx(ally.x, ally.y, 'HEAL_AURA', '#4CA97E');
         spawnPopup(ally.x, ally.y, `사병 ↑${healAmt}`, 'HEAL');
@@ -2317,6 +2363,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
             ally.statuses = ally.statuses.filter((s) => !NEGATIVE_STATUS_TYPES.includes(s.type));
             cleansedCount += debuffs;
             spawnPopup(ally.x, ally.y, `진정(${debuffs})`, 'INFO');
+          }
+        } else if (skill.id === 'wpn_starlight_mend' || skill.id === 'bk_qingnang_heal') {
+          const negIdx = ally.statuses.findIndex((s) => NEGATIVE_STATUS_TYPES.includes(s.type));
+          if (negIdx >= 0) {
+            ally.statuses = ally.statuses.filter((_, idx) => idx !== negIdx);
+            cleansedCount += 1;
+            spawnPopup(ally.x, ally.y, '정화(1)', 'INFO');
           }
         }
         if (skill.statusEffect) {
@@ -2377,10 +2430,23 @@ export const BattleView: React.FC<BattleViewProps> = ({
           skill.id === 'reg_suho_bangpae' ||
           skill.id === 'reg_eumseong_gucho' ||
           skill.id === 'sig_xusheng_false_wall' ||
-          skill.id === 'awk_xusheng_river_bastion'
+          skill.id === 'awk_xusheng_river_bastion' ||
+          skill.id === 'arm_myeonggwang_bulwark' ||
+          skill.id === 'arm_bagua_sanctum' ||
+          skill.id === 'arm_iron_thorns' ||
+          skill.id === 'arm_steady_guard' ||
+          skill.id === 'hlm_tiger_guard' ||
+          skill.id === 'shp_swift_oar'
         ) {
           triggerCellVfx(ally.x, ally.y, 'SHIELD_CLASH', '#7DD3FC');
           triggerCellVfx(ally.x, ally.y, 'ARMOR_DEFLECT', '#93C5FD');
+        }
+        if (skill.id === 'hlm_clear_mind') {
+          const negIdx = ally.statuses.findIndex((s) => NEGATIVE_STATUS_TYPES.includes(s.type));
+          if (negIdx >= 0) {
+            ally.statuses = ally.statuses.filter((_, idx) => idx !== negIdx);
+            spawnPopup(ally.x, ally.y, '정화(1)', 'INFO');
+          }
         }
         if (skill.statusEffect) {
           ally.statuses = [
@@ -2388,7 +2454,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
             { type: skill.statusEffect, turns: skill.statusDuration ?? 2 },
           ];
         }
-        if (skill.id === 'tac_iron_aegis' || skill.id === 'sig_xusheng_false_wall') {
+        if (
+          skill.id === 'tac_iron_aegis' ||
+          skill.id === 'sig_xusheng_false_wall' ||
+          skill.id === 'arm_myeonggwang_bulwark' ||
+          skill.id === 'arm_iron_thorns' ||
+          skill.id === 'bk_sunzi_stratagem' ||
+          skill.id === 'shp_swift_oar'
+        ) {
           ally.statuses = [
             ...ally.statuses.filter((s) => s.type !== 'DEF_UP'),
             { type: 'DEF_UP', turns: 2 },
@@ -2400,12 +2473,38 @@ export const BattleView: React.FC<BattleViewProps> = ({
           skill.id === 'awk_imperial_expedition' ||
           skill.id === 'awk_imperial_purge' ||
           skill.id === 'reg_suho_bangpae' ||
-          skill.id === 'awk_xusheng_river_bastion'
+          skill.id === 'awk_xusheng_river_bastion' ||
+          skill.id === 'arm_myeonggwang_bulwark' ||
+          skill.id === 'arm_bagua_sanctum' ||
+          skill.id === 'arm_iron_thorns' ||
+          skill.id === 'hlm_tiger_guard' ||
+          skill.id === 'hrs_dilu_leap_skill'
         ) {
           ally.statuses = [
             ...ally.statuses.filter((s) => s.type !== 'SHIELD'),
             { type: 'SHIELD', turns: 2 },
           ];
+        }
+        if (skill.id === 'arm_gale_evasion' || skill.id === 'gnt_steady_aim') {
+          if (skill.id === 'arm_gale_evasion') {
+            ally.statuses = [
+              ...ally.statuses.filter((s) => s.type !== 'SHIELD'),
+              { type: 'SHIELD', turns: 1 },
+            ];
+          }
+          ally.sp = Math.min(ally.stats.maxSp, ally.sp + 8);
+        }
+        if (skill.id === 'arm_bagua_sanctum') {
+          const negIdx = ally.statuses.findIndex((s) => NEGATIVE_STATUS_TYPES.includes(s.type));
+          if (negIdx >= 0) {
+            ally.statuses = ally.statuses.filter((_, idx) => idx !== negIdx);
+          }
+          ally.sp = Math.min(ally.stats.maxSp, ally.sp + 10);
+        }
+        if (skill.id === 'arm_steady_guard') {
+          const healAmt = Math.max(10, Math.round(ally.stats.maxHp * 0.12));
+          ally.hp = Math.min(ally.stats.maxHp, ally.hp + healAmt);
+          spawnPopup(ally.x, ally.y, `철갑 ↑${healAmt}`, 'HEAL');
         }
         if (skill.id === 'reg_eumseong_gucho') {
           ally.statuses = [
@@ -2445,7 +2544,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         if (bonusSp > 0 && skill.id !== 'tac_spear_wall') {
           ally.sp = Math.min(ally.stats.maxSp, ally.sp + bonusSp);
         }
-        if (skill.id !== 'reg_eumseong_gucho' && skill.id !== 'awk_xusheng_river_bastion') {
+        if (skill.id !== 'reg_eumseong_gucho' && skill.id !== 'awk_xusheng_river_bastion' && skill.id !== 'arm_steady_guard') {
           spawnPopup(
             ally.x,
             ally.y,
@@ -2462,6 +2561,38 @@ export const BattleView: React.FC<BattleViewProps> = ({
           );
         }
       });
+      if (skill.id === 'arm_myeonggwang_bulwark' && casterRef.hp > 0) {
+        const bulwarkHeal = Math.max(10, Math.round(casterRef.stats.maxHp * 0.1));
+        casterRef.hp = Math.min(casterRef.stats.maxHp, casterRef.hp + bulwarkHeal);
+        spawnPopup(casterRef.x, casterRef.y, `명광 ↑${bulwarkHeal}`, 'HEAL');
+      }
+      if (skill.id === 'hrs_dilu_leap_skill' && casterRef.hp > 0) {
+        const leapHeal = Math.max(10, Math.round(casterRef.stats.maxHp * 0.1));
+        casterRef.hp = Math.min(casterRef.stats.maxHp, casterRef.hp + leapHeal);
+        spawnPopup(casterRef.x, casterRef.y, `적로 ↑${leapHeal}`, 'HEAL');
+      }
+      if (skill.id === 'arm_iron_thorns') {
+        nextUnits.forEach((enemyUnit) => {
+          if (
+            enemyUnit.team !== casterRef.team &&
+            enemyUnit.hp > 0 &&
+            manhattanDist(enemyUnit.x, enemyUnit.y, casterRef.x, casterRef.y) <= 1
+          ) {
+            applyStatusSafe(enemyUnit, 'SLOW', 1);
+          }
+        });
+      }
+      if (skill.id === 'hlm_fengchi_roar') {
+        nextUnits.forEach((enemyUnit) => {
+          if (
+            enemyUnit.team !== casterRef.team &&
+            enemyUnit.hp > 0 &&
+            manhattanDist(enemyUnit.x, enemyUnit.y, casterRef.x, casterRef.y) <= 1
+          ) {
+            applyStatusSafe(enemyUnit, 'MORALE_DOWN', 2);
+          }
+        });
+      }
       if (skill.id === 'reg_suho_bangpae' || skill.id === 'sig_xusheng_false_wall') {
         casterRef.isGuarding = true;
       }
@@ -2568,7 +2699,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
         if (preview.estimatedCritRate > 0 && Math.random() * 100 < preview.estimatedCritRate) {
           isCrit = true;
           hadSkillCrit = true;
-          dmg = Math.round(dmg * 1.55);
+          dmg = Math.round(
+            dmg *
+              getBingzhouCritMultiplier(
+                casterRef,
+                casterRef.team === 'ALLY' ? castFormation : undefined,
+                targetUnit
+              )
+          );
           playSfx('crit');
         }
         if (dmg > maxPrimaryDmg) maxPrimaryDmg = dmg;
@@ -2626,7 +2764,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const multiCount = 2 + Math.floor(Math.random() * 2);
         fireNansaBarrage(false, 0.55, '만렙 연쇄사격', true, multiCount);
       }
-    } else if (skill.id === 'wpn_yeonju') {
+    } else if (skill.id === 'wpn_yeonju' || skill.id === 'wpn_zhuge_burst') {
+      const isCrossbowBurst = skill.id === 'wpn_zhuge_burst';
       const targetEnemy =
         enemies.find((e) => e.x === tx && e.y === ty) ??
         enemies[0] ??
@@ -2635,7 +2774,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
         );
       if (targetEnemy) {
         hitUids.add(targetEnemy.uid);
-        const arrowCount = getYeonjuArrowCount(casterRef.str ?? 18);
+        const arrowCount = isCrossbowBurst ? 3 : getYeonjuArrowCount(casterRef.str ?? 18);
+        const shotLabel = isCrossbowBurst ? '연발노' : '연주';
         const targetTerrain = nextTiles[targetEnemy.y][targetEnemy.x];
         const defFormation: FormationId =
           targetEnemy.team === 'ALLY' ? (targetEnemy.formationId ?? formationId) : enemyFormationId;
@@ -2671,7 +2811,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
             volleyCrits += 1;
             const critMult = getBingzhouCritMultiplier(
               casterRef,
-              casterRef.team === 'ALLY' ? castFormation : undefined
+              casterRef.team === 'ALLY' ? castFormation : undefined,
+              targetEnemy
             );
             arrowDmg = Math.round(arrowDmg * critMult);
             playSfx('crit');
@@ -2700,12 +2841,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
           spawnPopup(
             targetEnemy.x,
             targetEnemy.y,
-            isCrit ? `연주(${shot + 1}) 치명 ↓${arrowDmg}` : `연주(${shot + 1}) ↓${arrowDmg}`,
+            isCrit ? `${shotLabel}(${shot + 1}) 치명 ↓${arrowDmg}` : `${shotLabel}(${shot + 1}) ↓${arrowDmg}`,
             isCrit ? 'CRIT' : 'DAMAGE'
           );
         }
+        if (isCrossbowBurst && targetEnemy.hp > 0) {
+          applyStatusSafe(targetEnemy, 'SLOW', 1);
+        }
         addLog(
-          `[연주 · ${arrowsFired}/${arrowCount}연사] ${casterRef.name} → ${targetEnemy.name} 총 ${volleyTotal} 피해${
+          `[${isCrossbowBurst ? '제갈연노' : '연주'} · ${arrowsFired}/${arrowCount}연사] ${casterRef.name} → ${targetEnemy.name} 총 ${volleyTotal} 피해${
             volleyCrits > 0 ? ` (치명 ${volleyCrits}회)` : ''
           }!`,
           volleyCrits > 0 ? 'CRIT' : 'DAMAGE'
@@ -2752,7 +2896,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
           hadSkillCrit = true;
           const skillCritMult = getBingzhouCritMultiplier(
             casterRef,
-            casterRef.team === 'ALLY' ? castFormation : undefined
+            casterRef.team === 'ALLY' ? castFormation : undefined,
+            enemy
           );
           dmg = Math.round(dmg * skillCritMult);
           playSfx('crit');
@@ -2776,7 +2921,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
         triggerHitFlash(enemy.uid, isCrit);
         spawnPopup(enemy.x, enemy.y, isCrit ? `폭격 ↓${dmg}` : `사병 ↓${dmg}`, isCrit ? 'CRIT' : 'DAMAGE');
 
-        if (enemy.hp > 0 && skill.statusEffect) {
+        if (
+          enemy.hp > 0 &&
+          skill.statusEffect &&
+          skill.id !== 'wpn_taigong_decree' &&
+          skill.id !== 'bk_taiping_storm' &&
+          skill.id !== 'gnt_bawang_smash'
+        ) {
           applyStatusSafe(enemy, skill.statusEffect, skill.statusDuration ?? 2);
         }
 
@@ -2816,6 +2967,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
         }
         if (enemy.hp > 0 && skill.id === 'awk_haozhao_iron_bastion') {
           applyStatusSafe(enemy, 'MORALE_DOWN', 2);
+        }
+        if (enemy.hp > 0 && (skill.id === 'wpn_taigong_decree' || skill.id === 'bk_taiping_storm') && Math.random() < 0.45) {
+          applyStatusSafe(enemy, 'CONFUSION', 1);
+          addLog(`[${skill.name}] ${enemy.name}에게 1턴 혼란 부여!`, 'SYNERGY');
+        }
+        if (enemy.hp > 0 && skill.id === 'gnt_bawang_smash' && Math.random() < 0.38) {
+          applyStatusSafe(enemy, 'STUN', 1);
+          addLog(`[패왕파쇄격] ${enemy.name}에게 1턴 기절 부여!`, 'SYNERGY');
         }
 
         // 현무철옹위 [철옹 반탄 갑주]: 적 공격 스킬 피격 시에도 방어력 비례 반탄 & SP+8
@@ -3364,6 +3523,24 @@ export const BattleView: React.FC<BattleViewProps> = ({
       addLog(`[청룡언월도 · 단월] ${casterRef.name} 적 격파로 병력 ${danwolHeal} · SP+10 회복!`, 'SYNERGY');
     }
 
+    if (casterRef.team === 'ALLY' && casterRef.hp > 0 && totalSkillDmg > 0 && unitHasTreasure(casterRef, 'gnt_qinglong_bracer')) {
+      const bracerHeal = Math.max(5, Math.round(totalSkillDmg * 0.05));
+      casterRef.hp = Math.min(casterRef.stats.maxHp, casterRef.hp + bracerHeal);
+      spawnPopup(casterRef.x, casterRef.y, `흡혼 ↑${bracerHeal}`, 'HEAL');
+      addLog(`[청룡비수완갑 · 반격흡혼] ${casterRef.name} 병력 ${bracerHeal} 흡혈!`, 'HEAL');
+    }
+
+    if ((skill.id === 'gnt_bracer_strike' || skill.id === 'hrs_chitu_charge_skill') && casterRef.hp > 0) {
+      applyStatusSafe(casterRef, 'ATK_UP', 1);
+    }
+    if (skill.id === 'shp_dragon_ram' && casterRef.hp > 0) {
+      applyStatusSafe(casterRef, 'SHIELD', 2);
+    }
+    if (skill.id === 'bk_taiping_storm' && casterRef.hp > 0) {
+      casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + 10);
+      spawnPopup(casterRef.x, casterRef.y, '태평 SP+10', 'INFO');
+    }
+
     if (skill.id === 'wpn_feather_gale' && casterRef.team === 'ALLY') {
       const woundedAllies = nextUnits.filter(
         (u) =>
@@ -3400,6 +3577,17 @@ export const BattleView: React.FC<BattleViewProps> = ({
         spawnPopup(casterRef.x, casterRef.y, '인의 방어↑', 'INFO');
         addLog(`[자웅일대검 · 인의] ${casterRef.name} 1턴 [방어 상승] 획득!`, 'SYNERGY');
       }
+    }
+
+    if (skill.id === 'wpn_yitian_verdict' && (hadSkillCrit || killedBySkill > 0) && casterRef.hp > 0) {
+      applyStatusSafe(casterRef, 'ATK_UP', 1);
+      spawnPopup(casterRef.x, casterRef.y, '의천 공격↑', 'INFO');
+      addLog(`[의천검 · 의천단죄] ${casterRef.name} 치명/격파 발동으로 1턴 [공격 상승] 획득!`, 'SYNERGY');
+    }
+
+    if (skill.id === 'wpn_taigong_decree' && casterRef.hp > 0) {
+      casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + 12);
+      spawnPopup(casterRef.x, casterRef.y, '삼략 SP+12', 'INFO');
     }
 
     if (skill.type === 'PHYSICAL' && casterRef.team === 'ALLY') {
@@ -3628,6 +3816,26 @@ export const BattleView: React.FC<BattleViewProps> = ({
             hp = Math.min(u.stats.maxHp, hp + danyangHeal);
           }
 
+          if (
+            u.team === 'ALLY' &&
+            unitHasArmor(u, 'arm_bagua_robe') &&
+            hp > 0 &&
+            hp < u.stats.maxHp
+          ) {
+            const robeHeal = Math.max(6, Math.round(u.stats.maxHp * 0.06));
+            hp = Math.min(u.stats.maxHp, hp + robeHeal);
+          }
+
+          if (
+            u.team === 'ALLY' &&
+            unitHasTreasure(u, 'bk_qingnang_med') &&
+            hp > 0 &&
+            hp < u.stats.maxHp
+          ) {
+            const qingnangHeal = Math.max(5, Math.round(u.stats.maxHp * 0.04));
+            hp = Math.min(u.stats.maxHp, hp + qingnangHeal);
+          }
+
           if (prevHp > 0 && hp === 0) {
             triggerKillExplosion(u.x, u.y, u.name, u.team === 'ALLY' ? 'ENEMY' : 'ALLY', Boolean(u.isBoss));
             addLog(
@@ -3662,7 +3870,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   skillIds: u.horseSkillIds,
                 }).spPerTurn
               : 0;
-          const weaponSpRegen = u.team === 'ALLY' && unitHasWeapon(u, 'wpn_feather_fan') ? 6 : 0;
+          const weaponSpRegen =
+            u.team === 'ALLY'
+              ? (unitHasWeapon(u, 'wpn_feather_fan') ? 6 : 0) +
+                (unitHasWeapon(u, 'wpn_taigong_tome') ? 5 : 0) +
+                (unitHasWeapon(u, 'wpn_seven_star_staff') ? 4 : 0) +
+                (unitHasArmor(u, 'arm_bagua_robe') ? 5 : 0) +
+                (unitHasTreasure(u, 'bk_taiping_yao') ? 5 : 0) +
+                (unitHasTreasure(u, 'bk_sunzi_bingfa') ? 4 : 0)
+              : 0;
 
           let conduitRegen = 0;
           if (u.team === 'ALLY') {
@@ -4036,7 +4252,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           let enemyCrit = false;
           if (forecast.estimatedCritRate > 0 && Math.random() * 100 < forecast.estimatedCritRate) {
             enemyCrit = true;
-            dmg = Math.round(dmg * 1.55);
+            dmg = Math.round(dmg * getBingzhouCritMultiplier(enemy, undefined, bestAlly));
           }
           playSfx(enemyCrit ? 'crit' : isEnemyMelee ? 'clash' : 'hit');
           triggerActingAnim(enemy.uid, getDirectionalLunge(enemy.x, enemy.y, bestAlly.x, bestAlly.y));
@@ -4134,6 +4350,27 @@ export const BattleView: React.FC<BattleViewProps> = ({
             }
           }
 
+          // 방어구 반탄: 명광황금갑 (DEF 25%), 등갑철순갑 (DEF 35%)
+          if (bestAlly.hp > 0 && enemy.hp > 0 && isEnemyMelee) {
+            const armorReflectRatio = unitHasArmor(bestAlly, 'arm_rattan_bulwark')
+              ? 0.35
+              : unitHasArmor(bestAlly, 'arm_myeonggwang_plate')
+              ? 0.25
+              : 0;
+            if (armorReflectRatio > 0) {
+              const reflectDmg = Math.max(6, Math.round(bestAlly.stats.def * armorReflectRatio));
+              enemy.hp = Math.max(0, enemy.hp - reflectDmg);
+              triggerHitFlash(enemy.uid);
+              spawnPopup(enemy.x, enemy.y, `갑주 반탄 ↓${reflectDmg}`, 'DAMAGE');
+              addLog(`[갑주 반탄] ${bestAlly.name}의 갑옷 반탄으로 적 ${enemy.name}에게 ${reflectDmg} 피해!`, 'SYNERGY');
+              if (enemy.hp === 0) {
+                workingKills[bestAlly.heroId] = (workingKills[bestAlly.heroId] ?? 0) + 1;
+                triggerKillExplosion(enemy.x, enemy.y, enemy.name, 'ALLY', Boolean(enemy.isBoss));
+                addLog(`적 ${enemy.name} 격파!`, 'VICTORY');
+              }
+            }
+          }
+
           const allyEffRange = getEffectiveAttackRange(bestAlly, workingTiles[bestAlly.y][bestAlly.x]);
           const isBaekmaLandMeleeCounter =
             bestAlly.specialRegimentId === 'baekma' &&
@@ -4189,18 +4426,32 @@ export const BattleView: React.FC<BattleViewProps> = ({
             );
             const twinSwordCounterBonusPct =
               unitHasWeapon(bestAlly, 'wpn_twin_swords') && hasAdjacentAllyForCounter ? 15 : 0;
+            const treasureCounterBonusPct =
+              (unitHasTreasure(bestAlly, 'gnt_bawang_gauntlet') ? 22 : 0) +
+              (unitHasTreasure(bestAlly, 'gnt_qinglong_bracer') ? 25 : 0);
             const counterBonusMult =
-              1 + ((allyRegTotals.counterDmgPct ?? 0) + allyHorseCounterPct + akraeCounterBonusPct + twinSwordCounterBonusPct) / 100;
+              1 +
+              ((allyRegTotals.counterDmgPct ?? 0) +
+                allyHorseCounterPct +
+                akraeCounterBonusPct +
+                twinSwordCounterBonusPct +
+                treasureCounterBonusPct) /
+                100;
             let cDmg = Math.max(10, Math.round(counterForecast.estimatedDamage * cMult * counterBonusMult));
             let counterCrit = false;
             const isCheongjuHeirloom =
               bestAlly.specialRegimentId === 'cheongju' && Boolean(bestAlly.specialRegimentHeirloomActive);
             if ((isCheongjuHeirloom || isAkraeHeirloom) && Math.random() * 100 < counterForecast.estimatedCritRate) {
               counterCrit = true;
-              cDmg = Math.round(cDmg * 1.55);
+              cDmg = Math.round(cDmg * getBingzhouCritMultiplier(bestAlly, bestAllyForm, enemy));
             }
 
             enemy.hp = Math.max(0, enemy.hp - cDmg);
+            if (bestAlly.hp > 0 && unitHasTreasure(bestAlly, 'gnt_qinglong_bracer')) {
+              const bracerCounterHeal = Math.max(5, Math.round(cDmg * 0.05));
+              bestAlly.hp = Math.min(bestAlly.stats.maxHp, bestAlly.hp + bracerCounterHeal);
+              spawnPopup(bestAlly.x, bestAlly.y, `흡혼 ↑${bracerCounterHeal}`, 'HEAL');
+            }
             triggerActingAnim(bestAlly.uid, getDirectionalLunge(bestAlly.x, bestAlly.y, enemy.x, enemy.y));
             triggerTroopStrikeVfx(bestAlly, enemy, counterCrit);
             triggerHitFlash(enemy.uid, counterCrit);
@@ -4315,7 +4566,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         ally.signatureSkillId,
         ...ally.equippedSkillIds,
         ...getHeroSpecialRegimentSkillIds(ally.specialRegimentId),
-        ...getHeroWeaponSkillIds(ally.equippedWeaponTemplateId),
+        ...getUnitAllTreasureSkillIds(ally),
       ];
 
       // Check heal skill first if hurt or debuffed ally is nearby
@@ -4332,7 +4583,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             u.team === 'ALLY' &&
             u.hp > 0 &&
             (u.hp <= u.stats.maxHp * 0.58 ||
-              (healSk.id === 'tac_calm' &&
+              ((healSk.id === 'tac_calm' || healSk.id === 'bk_qingnang_heal') &&
                 u.statuses.some((s) => NEGATIVE_STATUS_TYPES.includes(s.type)) &&
                 u.hp <= u.stats.maxHp * 0.9)) &&
             manhattanDist(ally.x, ally.y, u.x, u.y) <= healSk.range
@@ -4348,6 +4599,29 @@ export const BattleView: React.FC<BattleViewProps> = ({
           timersRef.current.push(tId);
           return;
         }
+      }
+
+      const supportSk = allyAllSkillIds
+        .map((sid) => SKILLS[sid])
+        .find((sk): sk is SkillDef => {
+          if (!sk || sk.isPassive || sk.type !== 'SUPPORT') return false;
+          const lv = ally.skillLevels[sk.id] ?? 1;
+          return (ally.cooldowns[sk.id] ?? 0) === 0 && ally.sp >= getSkillEffectiveSpCost(sk, lv);
+        });
+      if (
+        supportSk &&
+        ((supportSk.id === 'hlm_clear_mind' && ally.statuses.some((s) => NEGATIVE_STATUS_TYPES.includes(s.type))) ||
+          (ally.hp <= ally.stats.maxHp * 0.72 && !ally.statuses.some((s) => s.type === (supportSk.statusEffect ?? 'SHIELD'))))
+      ) {
+        const res = executeSkill(ally, supportSk, ally.x, ally.y, simUnits, simKills, simTiles);
+        simUnits = res.nextUnits;
+        simKills = res.nextKills;
+        simTiles = res.nextTiles;
+        if (endedRef.current) return;
+        const skillPauseMs = Math.round(760 / battleSpeedRef.current);
+        const tId = window.setTimeout(() => stepAlly(idx + 1), skillPauseMs);
+        timersRef.current.push(tId);
+        return;
       }
 
       // Pick highest priority enemy
@@ -4540,7 +4814,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       ringUnit.signatureSkillId,
       ...ringUnit.equippedSkillIds,
       ...getHeroSpecialRegimentSkillIds(ringUnit.specialRegimentId),
-      ...getHeroWeaponSkillIds(ringUnit.equippedWeaponTemplateId),
+      ...getUnitAllTreasureSkillIds(ringUnit),
     ];
     return [...new Set(ids)]
       .map((id) => SKILLS[id])
@@ -4554,7 +4828,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       infoUnit.signatureSkillId,
       ...infoUnit.equippedSkillIds,
       ...getHeroSpecialRegimentSkillIds(infoUnit.specialRegimentId),
-      ...getHeroWeaponSkillIds(infoUnit.equippedWeaponTemplateId),
+      ...getUnitAllTreasureSkillIds(infoUnit),
     ];
     return [...new Set(ids)].map((id) => SKILLS[id]).filter(Boolean);
   }, [infoUnit]);
@@ -4917,7 +5191,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       displayUnit.signatureSkillId,
       ...displayUnit.equippedSkillIds,
       ...getHeroSpecialRegimentSkillIds(displayUnit.specialRegimentId),
-      ...getHeroWeaponSkillIds(displayUnit.equippedWeaponTemplateId),
+      ...getUnitAllTreasureSkillIds(displayUnit),
     ];
     return [...new Set(ids)].map((id) => SKILLS[id]).filter(Boolean);
   }, [displayUnit]);
@@ -7634,7 +7908,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
                     {infoModalTab === 'TREASURE' && (
                       <div className="rounded-lg bg-[#211810] border border-[#493624] p-3 space-y-2 text-xs">
-                        <div className="font-bold text-[#F5D68E]">장착 군기(깃발) · 병종 장비</div>
+                        <div className="font-bold text-[#F5D68E]">
+                          장착 장비 (무기 · 방어구 · 서적 · 투구 · 장갑 · 배 · 전마 · 군기)
+                        </div>
                         {infoUnit.equippedItemNames && infoUnit.equippedItemNames.length > 0 ? (
                           <div className="flex flex-wrap gap-1.5">
                             {infoUnit.equippedItemNames.map((nm, idx) => (
@@ -7647,7 +7923,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                             ))}
                           </div>
                         ) : (
-                          <div className="text-[#9E8B6C]">장착한 깃발 장비가 없습니다.</div>
+                          <div className="text-[#9E8B6C]">장착한 보물·군기 장비가 없습니다.</div>
                         )}
                       </div>
                     )}

@@ -3486,6 +3486,515 @@ export const SKILLS: Record<string, SkillDef> = {
     scalingDetail: '검술 = ATK × 1.52 · 자신 1턴 [방어 상승] · 인접 아군 최대 병력 8% 회복',
     learnableFamilies: 'ALL',
   },
+  wpn_kaishan_cleave: {
+    id: 'wpn_kaishan_cleave',
+    name: '개산벽력참',
+    baseGrade: 'S',
+    gradeLabel: '대부 보물 스킬',
+    type: 'PHYSICAL',
+    element: 'EARTH',
+    spCost: 22,
+    cooldown: 2,
+    range: 1,
+    aoeRadius: 1,
+    powerRatio: 1.78,
+    statusEffect: 'MORALE_DOWN',
+    statusDuration: 2,
+    description:
+      '[개산대부] 장착 시 개방되는 파갑 대부술. 반경 1칸 적에게 묵직한 참격과 2턴 [사기 저하]를 가하며, 방어·보호막 대상에게 +18% 추가 피해 및 방어 18% 관통 효과를 얻습니다.',
+    scalingDetail: '광역 대부술 = ATK × 1.78 · 방어 18% 관통 · 수비 적 +18% 피해 · [사기 저하] 2턴',
+    learnableFamilies: 'ALL',
+  },
+  wpn_yitian_verdict: {
+    id: 'wpn_yitian_verdict',
+    name: '의천단죄',
+    baseGrade: 'A',
+    gradeLabel: '보검 보물 스킬',
+    type: 'PHYSICAL',
+    element: 'METAL',
+    spCost: 18,
+    cooldown: 1,
+    range: 1,
+    aoeRadius: 0,
+    powerRatio: 1.66,
+    description:
+      '[의천검] 장착 시 개방되는 쾌속 단죄 검술. 치명타 +15% 보정으로 단일 적을 베며, 치명타 또는 적 격파 시 시전자에게 1턴 [공격 상승]을 부여합니다.',
+    scalingDetail: '보검 일섬 = ATK × 1.66 · 치명타 +15% · 치명/격파 시 [공격 상승] 1턴',
+    learnableFamilies: 'ALL',
+  },
+  wpn_zhuge_burst: {
+    id: 'wpn_zhuge_burst',
+    name: '기관연발노',
+    baseGrade: 'S',
+    gradeLabel: '연노 보물 스킬',
+    type: 'PHYSICAL',
+    element: 'WOOD',
+    spCost: 20,
+    cooldown: 1,
+    range: 3,
+    aoeRadius: 0,
+    powerRatio: 0.56,
+    statusEffect: 'SLOW',
+    statusDuration: 1,
+    description:
+      '[제갈연노] 장착 시 개방되는 3연발 기관 사격. 사거리 3칸 내 적에게 장갑 관통 22%를 적용한 3발의 쇠뇌 화살을 연속 발사하고 1턴 [둔화]를 부여합니다.',
+    scalingDetail: '3연발 관통 사격 = (ATK × 0.56) × 3 · 방어 22% 관통 · 1턴 [둔화]',
+    learnableFamilies: 'ALL',
+  },
+  wpn_gale_knives: {
+    id: 'wpn_gale_knives',
+    name: '추풍연비도',
+    baseGrade: 'A',
+    gradeLabel: '비도 보물 스킬',
+    type: 'PHYSICAL',
+    element: 'METAL',
+    spCost: 16,
+    cooldown: 1,
+    range: 3,
+    aoeRadius: 0,
+    powerRatio: 1.5,
+    statusEffect: 'MORALE_DOWN',
+    statusDuration: 1,
+    description:
+      '[추풍비도] 장착 시 개방되는 원거리 암기 투척술. 사거리 3칸 적을 기습 타격해 1턴 [사기 저하]를 걸고, 방어 태세가 아닌 적에게 +14% 추가 피해를 입힙니다.',
+    scalingDetail: '원거리 투척 = ATK × 1.50 · 사거리 3칸 · 비방어 적 +14% · [사기 저하] 1턴',
+    learnableFamilies: 'ALL',
+  },
+  wpn_taigong_decree: {
+    id: 'wpn_taigong_decree',
+    name: '육도삼략진',
+    baseGrade: 'S',
+    gradeLabel: '병법서 보물 스킬',
+    type: 'STRATAGEM',
+    element: 'WOOD',
+    spCost: 24,
+    cooldown: 2,
+    range: 3,
+    aoeRadius: 1,
+    powerRatio: 1.76,
+    statusEffect: 'CONFUSION',
+    statusDuration: 1,
+    description:
+      '[태공병법서] 장착 시 개방되는 최고위 병법 책략. 반경 1칸 적에게 강대한 책략 피해와 2턴 [사기 저하]·45% 확률 1턴 [혼란]을 걸며, 시전자 SP +12를 즉시 환원합니다.',
+    scalingDetail: '광역 병법 = MAG × 1.76 · 사기저하 2턴 + 혼란 45% · SP +12 환원',
+    learnableFamilies: 'ALL',
+  },
+  wpn_starlight_mend: {
+    id: 'wpn_starlight_mend',
+    name: '칠성응기',
+    baseGrade: 'A',
+    gradeLabel: '법장 보물 스킬',
+    type: 'HEAL',
+    element: 'WATER',
+    spCost: 16,
+    cooldown: 1,
+    range: 3,
+    aoeRadius: 1,
+    powerRatio: 1.25,
+    statusEffect: 'ATK_UP',
+    statusDuration: 1,
+    description:
+      '[칠성현옥장] 장착 시 개방되는 응기 진법 치유. 지정 지점 반경 1칸 아군의 병력을 회복하고 해로운 상태이상 1개를 정화하며 1턴 [공격 상승]을 부여합니다.',
+    scalingDetail: '광역 치유 = MAG × 1.25 + 상태 정화 1개 + [공격 상승] 1턴',
+    learnableFamilies: 'ALL',
+  },
+  arm_myeonggwang_bulwark: {
+    id: 'arm_myeonggwang_bulwark',
+    name: '명광불괴진',
+    baseGrade: 'S',
+    gradeLabel: '중갑 보물 스킬',
+    type: 'SUPPORT',
+    element: 'METAL',
+    spCost: 18,
+    cooldown: 2,
+    range: 0,
+    aoeRadius: 1,
+    powerRatio: 0,
+    statusEffect: 'SHIELD',
+    statusDuration: 2,
+    description:
+      '[명광황금갑] 장착 시 개방되는 금갑 수호진. 자신과 반경 1칸 아군에게 2턴 [보호막]과 [방어 상승]을 동시에 부여하고 시전자 병력을 10% 회복합니다.',
+    scalingDetail: '반경 1칸 아군 2턴 [보호막]+[방어 상승] · 시전자 HP 10% 회복',
+    learnableFamilies: 'ALL',
+  },
+  arm_gale_evasion: {
+    id: 'arm_gale_evasion',
+    name: '질풍신형',
+    baseGrade: 'A',
+    gradeLabel: '경갑 보물 스킬',
+    type: 'SUPPORT',
+    element: 'WOOD',
+    spCost: 16,
+    cooldown: 2,
+    range: 0,
+    aoeRadius: 0,
+    powerRatio: 0,
+    statusEffect: 'ATK_UP',
+    statusDuration: 2,
+    description:
+      '[백은비늘갑] 장착 시 개방되는 유격 신법. 자신에게 2턴 [공격 상승]과 1턴 [보호막]을 부여하고 즉시 기력 SP +8을 수급합니다.',
+    scalingDetail: '자신 [공격 상승] 2턴 + [보호막] 1턴 + SP +8',
+    learnableFamilies: 'ALL',
+  },
+  arm_bagua_sanctum: {
+    id: 'arm_bagua_sanctum',
+    name: '팔괘호신진',
+    baseGrade: 'S',
+    gradeLabel: '도포 보물 스킬',
+    type: 'SUPPORT',
+    element: 'WATER',
+    spCost: 18,
+    cooldown: 2,
+    range: 2,
+    aoeRadius: 1,
+    powerRatio: 0,
+    statusEffect: 'SHIELD',
+    statusDuration: 2,
+    description:
+      '[팔괘학창의] 장착 시 개방되는 팔괘 결계. 지정 범위 아군에게 2턴 [보호막]을 전개하고 해로운 상태이상 1개를 정화하며 대상 SP +10을 회복합니다.',
+    scalingDetail: '사거리 2 · 반경 1칸 아군 2턴 [보호막] + 정화 1개 + SP +10',
+    learnableFamilies: 'ALL',
+  },
+  arm_iron_thorns: {
+    id: 'arm_iron_thorns',
+    name: '등갑철벽호',
+    baseGrade: 'A',
+    gradeLabel: '방패갑 보물 스킬',
+    type: 'SUPPORT',
+    element: 'EARTH',
+    spCost: 16,
+    cooldown: 2,
+    range: 0,
+    aoeRadius: 1,
+    powerRatio: 0,
+    statusEffect: 'DEF_UP',
+    statusDuration: 2,
+    description:
+      '[등갑철순갑] 장착 시 개방되는 반탄 수비진. 자신에게 2턴 [방어 상승]·[보호막]을 걸고 인접한 적에게 1턴 [둔화]를 부여합니다.',
+    scalingDetail: '자신 [방어 상승]·[보호막] 2턴 + 인접 적 1턴 [둔화]',
+    learnableFamilies: 'ALL',
+  },
+  arm_steady_guard: {
+    id: 'arm_steady_guard',
+    name: '철갑수비',
+    baseGrade: 'B',
+    gradeLabel: '경갑 보물 스킬',
+    type: 'SUPPORT',
+    element: 'EARTH',
+    spCost: 14,
+    cooldown: 2,
+    range: 0,
+    aoeRadius: 0,
+    powerRatio: 0,
+    statusEffect: 'DEF_UP',
+    statusDuration: 2,
+    description:
+      '[현철중경갑] 장착 시 개방되는 기본 수비술. 자신에게 2턴 [방어 상승]을 걸고 최대 병력의 12%를 즉시 회복합니다.',
+    scalingDetail: '자신 [방어 상승] 2턴 + 최대 병력 12% 회복',
+    learnableFamilies: 'ALL',
+  },
+  bk_taiping_storm: {
+    id: 'bk_taiping_storm',
+    name: '태평요술',
+    baseGrade: 'LEGENDARY' as unknown as SkillDef['baseGrade'],
+    gradeLabel: '서적 보물 스킬',
+    type: 'STRATAGEM',
+    element: 'WATER',
+    spCost: 22,
+    cooldown: 2,
+    range: 3,
+    aoeRadius: 1,
+    powerRatio: 1.58,
+    statusEffect: 'CONFUSION',
+    statusDuration: 1,
+    description:
+      '[태평요술서] 장착 시 개방되는 태평 도술. 반경 1칸 적진에 폭풍 책략 피해와 1턴 [혼란]을 가하고 시전자 SP +10을 회수합니다.',
+    scalingDetail: 'MAG × 1.58 (반경 1칸) + 45% [혼란] 1턴 + SP +10 회복',
+    learnableFamilies: 'ALL',
+  },
+  bk_sunzi_stratagem: {
+    id: 'bk_sunzi_stratagem',
+    name: '구변진법',
+    baseGrade: 'S',
+    gradeLabel: '서적 보물 스킬',
+    type: 'SUPPORT',
+    element: 'WOOD',
+    spCost: 18,
+    cooldown: 2,
+    range: 2,
+    aoeRadius: 1,
+    powerRatio: 0,
+    statusEffect: 'ATK_UP',
+    statusDuration: 2,
+    description:
+      '[손자병법] 장착 시 개방되는 군략. 반경 1칸 아군에게 2턴 [공격 상승]과 [방어 상승]을 동시에 전파합니다.',
+    scalingDetail: '사거리 2 · 반경 1칸 아군 2턴 [공격 상승] + [방어 상승]',
+    learnableFamilies: 'ALL',
+  },
+  bk_qingnang_heal: {
+    id: 'bk_qingnang_heal',
+    name: '청낭회춘',
+    baseGrade: 'A',
+    gradeLabel: '서적 보물 스킬',
+    type: 'HEAL',
+    element: 'WOOD',
+    spCost: 16,
+    cooldown: 2,
+    range: 2,
+    aoeRadius: 1,
+    powerRatio: 1.45,
+    description:
+      '[청낭의서] 장착 시 개방되는 의술진. 반경 1칸 아군 병력을 크게 치유하고 해로운 상태이상 1개를 정화합니다.',
+    scalingDetail: 'MAG × 1.45 반경 1칸 회복 + 상태이상 1개 정화',
+    learnableFamilies: 'ALL',
+  },
+  hlm_fengchi_roar: {
+    id: 'hlm_fengchi_roar',
+    name: '패왕투기',
+    baseGrade: 'LEGENDARY' as unknown as SkillDef['baseGrade'],
+    gradeLabel: '투구 보물 스킬',
+    type: 'SUPPORT',
+    element: 'FIRE',
+    spCost: 18,
+    cooldown: 2,
+    range: 0,
+    aoeRadius: 1,
+    powerRatio: 0,
+    statusEffect: 'ATK_UP',
+    statusDuration: 2,
+    description:
+      '[봉황자금관] 장착 시 개방되는 무장 투기. 자신과 반경 1칸 아군에게 2턴 [공격 상승]을 걸고 인접 적의 사기를 2턴 저하시킵니다.',
+    scalingDetail: '반경 1칸 아군 2턴 [공격 상승] + 인접 적 2턴 [사기 저하]',
+    learnableFamilies: 'ALL',
+  },
+  hlm_tiger_guard: {
+    id: 'hlm_tiger_guard',
+    name: '백호철벽',
+    baseGrade: 'S',
+    gradeLabel: '투구 보물 스킬',
+    type: 'SUPPORT',
+    element: 'METAL',
+    spCost: 16,
+    cooldown: 2,
+    range: 0,
+    aoeRadius: 0,
+    powerRatio: 0,
+    statusEffect: 'DEF_UP',
+    statusDuration: 2,
+    description:
+      '[백호철면주] 장착 시 개방되는 수호 결의. 자신에게 2턴 [방어 상승]과 [보호막]을 동시에 부여합니다.',
+    scalingDetail: '자신 [방어 상승] + [보호막] 2턴',
+    learnableFamilies: 'ALL',
+  },
+  hlm_clear_mind: {
+    id: 'hlm_clear_mind',
+    name: '청명투구',
+    baseGrade: 'B',
+    gradeLabel: '투구 보물 스킬',
+    type: 'SUPPORT',
+    element: 'EARTH',
+    spCost: 14,
+    cooldown: 2,
+    range: 0,
+    aoeRadius: 0,
+    powerRatio: 0,
+    statusEffect: 'DEF_UP',
+    statusDuration: 2,
+    description:
+      '[청동유영주] 장착 시 개방되는 진정술. 자신의 해로운 상태이상 1개를 정화하고 2턴 [방어 상승]을 얻습니다.',
+    scalingDetail: '상태이상 1개 정화 + 자신 2턴 [방어 상승]',
+    learnableFamilies: 'ALL',
+  },
+  gnt_bawang_smash: {
+    id: 'gnt_bawang_smash',
+    name: '패왕파쇄격',
+    baseGrade: 'LEGENDARY' as unknown as SkillDef['baseGrade'],
+    gradeLabel: '장갑 보물 스킬',
+    type: 'PHYSICAL',
+    element: 'FIRE',
+    spCost: 20,
+    cooldown: 2,
+    range: 1,
+    aoeRadius: 0,
+    powerRatio: 1.86,
+    statusEffect: 'STUN',
+    statusDuration: 1,
+    description:
+      '[패왕철권갑] 장착 시 개방되는 철권 필살기. 적 방어를 25% 관통하는 강타를 가하고 38% 확률로 1턴 [기절]시킵니다.',
+    scalingDetail: 'ATK × 1.86 + 방어 25% 관통 + 38% [기절] 1턴',
+    learnableFamilies: 'ALL',
+  },
+  gnt_bracer_strike: {
+    id: 'gnt_bracer_strike',
+    name: '연환파갑권',
+    baseGrade: 'A',
+    gradeLabel: '장갑 보물 스킬',
+    type: 'PHYSICAL',
+    element: 'WOOD',
+    spCost: 16,
+    cooldown: 1,
+    range: 1,
+    aoeRadius: 0,
+    powerRatio: 1.56,
+    statusEffect: 'MORALE_DOWN',
+    statusDuration: 1,
+    description:
+      '[청룡비수완갑] 장착 시 개방되는 연타술. 빠른 연격으로 적 사기를 깎고 시전자가 1턴 [공격 상승]을 얻습니다.',
+    scalingDetail: 'ATK × 1.56 + 1턴 [사기 저하] + 시전자 1턴 [공격 상승]',
+    learnableFamilies: 'ALL',
+  },
+  gnt_steady_aim: {
+    id: 'gnt_steady_aim',
+    name: '정밀조준',
+    baseGrade: 'B',
+    gradeLabel: '장갑 보물 스킬',
+    type: 'SUPPORT',
+    element: 'METAL',
+    spCost: 14,
+    cooldown: 2,
+    range: 0,
+    aoeRadius: 0,
+    powerRatio: 0,
+    statusEffect: 'ATK_UP',
+    statusDuration: 2,
+    description:
+      '[유엽신궁수갑] 장착 시 개방되는 궁수 집중술. 자신에게 2턴 [공격 상승]을 부여하고 기력 SP +8을 회복합니다.',
+    scalingDetail: '자신 2턴 [공격 상승] + SP +8 회복',
+    learnableFamilies: 'ALL',
+  },
+  shp_dragon_ram: {
+    id: 'shp_dragon_ram',
+    name: '누선충각파',
+    baseGrade: 'LEGENDARY' as unknown as SkillDef['baseGrade'],
+    gradeLabel: '배 보물 스킬',
+    type: 'PHYSICAL',
+    element: 'WATER',
+    spCost: 22,
+    cooldown: 2,
+    range: 2,
+    aoeRadius: 1,
+    powerRatio: 1.66,
+    statusEffect: 'SLOW',
+    statusDuration: 2,
+    description:
+      '[적벽용안누선] 장착 시 개방되는 수군 충각 돌격. 반경 1칸 적에게 물리 피해와 2턴 [둔화]를 가하고 시전자에게 [보호막]을 전개합니다.',
+    scalingDetail: 'ATK × 1.66 (반경 1칸) + 2턴 [둔화] + 시전자 [보호막]',
+    learnableFamilies: 'ALL',
+  },
+  shp_mengchong_assault: {
+    id: 'shp_mengchong_assault',
+    name: '몽충돌격',
+    baseGrade: 'S',
+    gradeLabel: '배 보물 스킬',
+    type: 'PHYSICAL',
+    element: 'WATER',
+    spCost: 18,
+    cooldown: 2,
+    range: 2,
+    aoeRadius: 0,
+    powerRatio: 1.68,
+    statusEffect: 'MORALE_DOWN',
+    statusDuration: 2,
+    description:
+      '[강동몽충전함] 장착 시 개방되는 강습 전법. 2칸 거리 적을 들이받아 큰 피해를 주고 2턴 [사기 저하]를 부여합니다.',
+    scalingDetail: 'ATK × 1.68 (사거리 2칸) + 2턴 [사기 저하]',
+    learnableFamilies: 'ALL',
+  },
+  shp_swift_oar: {
+    id: 'shp_swift_oar',
+    name: '급류도하',
+    baseGrade: 'B',
+    gradeLabel: '배 보물 스킬',
+    type: 'SUPPORT',
+    element: 'WOOD',
+    spCost: 14,
+    cooldown: 2,
+    range: 0,
+    aoeRadius: 0,
+    powerRatio: 0,
+    statusEffect: 'SHIELD',
+    statusDuration: 2,
+    description:
+      '[주가쾌선] 장착 시 개방되는 수군 방호술. 자신에게 2턴 [보호막]과 [방어 상승]을 동시에 부여합니다.',
+    scalingDetail: '자신 2턴 [보호막] + [방어 상승]',
+    learnableFamilies: 'ALL',
+  },
+  hrs_chitu_charge_skill: {
+    id: 'hrs_chitu_charge_skill',
+    name: '적토질풍격',
+    baseGrade: 'LEGENDARY' as unknown as SkillDef['baseGrade'],
+    gradeLabel: '전마 보물 스킬',
+    type: 'PHYSICAL',
+    element: 'FIRE',
+    spCost: 20,
+    cooldown: 2,
+    range: 1,
+    aoeRadius: 0,
+    powerRatio: 1.85,
+    statusEffect: 'MORALE_DOWN',
+    statusDuration: 2,
+    description:
+      '[적토마] 기승 시 개방되는 천하명마 돌격. 적 방어를 18% 관통하고 이동력 비례 기세를 실어 강타하며 1턴 [공격 상승]을 얻습니다.',
+    scalingDetail: 'ATK × 1.85 + 방어 18% 관통 + 2턴 [사기 저하] + [공격 상승]',
+    learnableFamilies: 'ALL',
+  },
+  hrs_dilu_leap_skill: {
+    id: 'hrs_dilu_leap_skill',
+    name: '단계약진',
+    baseGrade: 'S',
+    gradeLabel: '전마 보물 스킬',
+    type: 'SUPPORT',
+    element: 'WATER',
+    spCost: 16,
+    cooldown: 2,
+    range: 0,
+    aoeRadius: 1,
+    powerRatio: 0,
+    statusEffect: 'DEF_UP',
+    statusDuration: 2,
+    description:
+      '[적로마] 기승 시 개방되는 구주 도약술. 자신과 반경 1칸 아군에게 2턴 [방어 상승]·[보호막]을 부여하고 시전자 병력을 10% 회복합니다.',
+    scalingDetail: '반경 1칸 아군 2턴 [방어 상승]·[보호막] + 시전자 HP 10% 회복',
+    learnableFamilies: 'ALL',
+  },
+  hrs_jueying_dash: {
+    id: 'hrs_jueying_dash',
+    name: '절영무영참',
+    baseGrade: 'S',
+    gradeLabel: '전마 보물 스킬',
+    type: 'PHYSICAL',
+    element: 'METAL',
+    spCost: 18,
+    cooldown: 2,
+    range: 1,
+    aoeRadius: 0,
+    powerRatio: 1.72,
+    statusEffect: 'SLOW',
+    statusDuration: 1,
+    description:
+      '[절영] 기승 시 개방되는 그림자 일섬. 치명타 +15% 보정으로 급소를 베고 대상에게 1턴 [둔화]를 부여합니다.',
+    scalingDetail: 'ATK × 1.72 (치명 +15%) + 1턴 [둔화]',
+    learnableFamilies: 'ALL',
+  },
+  hrs_fergana_trample: {
+    id: 'hrs_fergana_trample',
+    name: '한혈돌파',
+    baseGrade: 'B',
+    gradeLabel: '전마 보물 스킬',
+    type: 'PHYSICAL',
+    element: 'EARTH',
+    spCost: 15,
+    cooldown: 2,
+    range: 1,
+    aoeRadius: 0,
+    powerRatio: 1.54,
+    statusEffect: 'SLOW',
+    statusDuration: 1,
+    description:
+      '[대완한혈마] 기승 시 개방되는 철제 돌파. 거센 기마 충격으로 피해를 주고 1턴 [둔화]를 부여합니다.',
+    scalingDetail: 'ATK × 1.54 + 1턴 [둔화]',
+    learnableFamilies: 'ALL',
+  },
   tac_sakpung_yeoljin: {
     id: 'tac_sakpung_yeoljin',
     name: '삭풍열진',
@@ -4033,12 +4542,13 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     description: '신수 현무의 수호 문양이 수놓인 전설 수성 깃발입니다. 어떠한 공세에도 꺾이지 않는 난공불락의 전선을 만듭니다.',
   },
 
-  // === 상점 병기 무기고: 명품 무기 6종 (WEAPON 슬롯) ===
+  // === 상점 병기 무기고: 근접 · 원거리 · 지력 명품 무기 12종 (WEAPON 슬롯) ===
   wpn_yeonju_wonsa_bow: {
     id: 'wpn_yeonju_wonsa_bow',
     name: '연주원사궁',
     slot: 'WEAPON',
     weaponType: 'BOW',
+    equipmentCategory: 'RANGED',
     rarity: 'LEGENDARY',
     imageUrl: '/src/assets/images/wpn_yeonju_bow_1795913690256.jpg',
     elementAffinity: 'METAL',
@@ -4071,7 +4581,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     weaponFeatureTitle: '연주(連珠) & 원사(援射)',
     weaponFeatureDesc:
       '[연주] 무력 대비 3~6회 연속 화살 사격 (STR 25/45/70 구간 최대 6발) · [원사] 아군 공격에 반응해 사거리 3칸 이내 원거리 지원 사격 (무력에 따라 아군 총 턴당 최대 3회까지 지원)',
-    specialEffect: '착용 시 [연주] 스킬 개방(3~6연사) · 아군 공격 시 [원사] 지원 사격(턴당 최대 3회)',
+    specialEffect: '원거리 · [연주] 스킬 개방(3~6연사) · 아군 공격 시 [원사] 지원 사격(턴당 최대 3회)',
     description:
       '원문에서 창을 쏘아 전란을 멈춘 명궁의 고사를 품은 보물 활입니다. 착용 장수의 무력이 높을수록 한 목표에 쏘아대는 [연주] 화살 수와 아군을 돕는 [원사] 횟수가 늘어납니다.',
   },
@@ -4080,6 +4590,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     name: '방천화극',
     slot: 'WEAPON',
     weaponType: 'HALBERD',
+    equipmentCategory: 'MELEE',
     rarity: 'LEGENDARY',
     imageUrl: '/src/assets/images/wpn_fangtian_halberd_1795913690663.jpg',
     elementAffinity: 'FIRE',
@@ -4112,7 +4623,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     weaponFeatureTitle: '무쌍(無雙) & 파진(破陣)',
     weaponFeatureDesc:
       '[무쌍] 전용 광역 극술 개방 · 치명타 배율 +20% 증폭 · [파진] 병력 80%+ 적 공격 또는 2인+ 포위 시 피해 +15% · 치명 +10%',
-    specialEffect: '전설 병기 · [무쌍화극] 스킬 개방 · 치명타 배율 +0.20 · 파진 피해 +15%',
+    specialEffect: '근접 전설 · [무쌍화극] 스킬 개방 · 치명타 배율 +0.20 · 파진 피해 +15%',
     description:
       '날 선 초승달 칼날이 양쪽에 달린 천하제일 무장의 장병기입니다. 홀로 적진 한가운데를 돌파할수록 치명타의 파괴력이 극한까지 치솟습니다.',
   },
@@ -4121,6 +4632,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     name: '청룡언월도',
     slot: 'WEAPON',
     weaponType: 'GUANDAO',
+    equipmentCategory: 'MELEE',
     rarity: 'LEGENDARY',
     imageUrl: '/src/assets/images/wpn_qinglong_guandao_1795913690251.jpg',
     elementAffinity: 'WOOD',
@@ -4153,7 +4665,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     weaponFeatureTitle: '청룡(靑龍) & 단월(偃月)',
     weaponFeatureDesc:
       '[청룡] 전용 도술 개방 · 적 방어력 12% 관통 · 방어/보호막 적 추가 +25% · [단월] 적 격파 시 병력 10% 및 SP +10 회복',
-    specialEffect: '전설 병기 · [청룡단월] 스킬 개방 · 방어 12% 관통 · 격파 시 회복',
+    specialEffect: '근접 전설 · [청룡단월] 스킬 개방 · 방어 12% 관통 · 격파 시 회복',
     description:
       '여든두 근 무게의 칼날에 푸른 용이 새겨진 명도입니다. 한 번 베어낼 때마다 중갑과 방진을 가르고 적장을 쓰러뜨릴수록 기세가 살아납니다.',
   },
@@ -4162,6 +4674,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     name: '용담은창',
     slot: 'WEAPON',
     weaponType: 'SPEAR',
+    equipmentCategory: 'MELEE',
     rarity: 'EPIC',
     imageUrl: '/src/assets/images/wpn_dragon_spear_1795913691229.jpg',
     elementAffinity: 'METAL',
@@ -4194,7 +4707,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     weaponFeatureTitle: '백전(百戰) & 난참(亂斬)',
     weaponFeatureDesc:
       '[백전] 이동 +1 · 돌격/대기병 +15% · [백전질풍] 개방 · [난참] 매 턴 첫 교전 후 주변 1칸 모든 적에게 15% 근접 추가 피해',
-    specialEffect: '영웅 병기 · 이동 +1 · [백전질풍] 개방 · 턴당 1회 [난참] 주변 참격',
+    specialEffect: '근접 영웅 · 이동 +1 · [백전질풍] 개방 · 턴당 1회 [난참] 주변 참격',
     description:
       '백만 대군 속을 종횡무진 누빈 전설의 은창입니다. 가벼운 창대와 백마총 술이 어우러져 전장을 가르며 회전 창격으로 주변 적을 휩씁니다.',
   },
@@ -4203,6 +4716,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     name: '백우선',
     slot: 'WEAPON',
     weaponType: 'FAN',
+    equipmentCategory: 'INTELLECT',
     rarity: 'EPIC',
     imageUrl: '/src/assets/images/wpn_feather_fan_1795913692112.jpg',
     elementAffinity: 'WATER',
@@ -4235,7 +4749,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     weaponFeatureTitle: '호통(號令) & 기책(奇策)',
     weaponFeatureDesc:
       '[호통] 책략 피해 +12% · [팔진호통] 광역 디버프 & 아군 보조 치료 · [기책] 매 턴 SP+6 회복 · 책략 치명 +8% 개방',
-    specialEffect: '영웅 병기 · [팔진호통] 개방 · 책략 +12% · 매 턴 SP+6 · 책략 치명 +8%',
+    specialEffect: '지력 영웅 · [팔진호통] 개방 · 책략 +12% · 매 턴 SP+6 · 책략 치명 +8%',
     description:
       '백학의 깃털로 엮어 동남풍과 팔진도를 지휘하던 군사의 부채입니다. 부채를 한 번 부칠 때마다 기력이 솟아오르고 적진에 혼란의 돌풍이 붑니다.',
   },
@@ -4244,6 +4758,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     name: '자웅일대검',
     slot: 'WEAPON',
     weaponType: 'TWIN_SWORD',
+    equipmentCategory: 'MELEE',
     rarity: 'RARE',
     imageUrl: '/src/assets/images/wpn_twin_swords_1795913693188.jpg',
     elementAffinity: 'EARTH',
@@ -4276,9 +4791,1151 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     weaponFeatureTitle: '인의(仁義) & 호응(呼應)',
     weaponFeatureDesc:
       '[인의] 전용 검술 [인의쌍검] 개방(자신 방어↑·아군 8% 회복) · [호응] 피격 피해 -8% · 아군 인접 반격 +15%',
-    specialEffect: '희귀 병기 · [인의쌍검] 개방 · 피격 피해 -8% · 인접 반격 +15%',
+    specialEffect: '근접 희귀 · [인의쌍검] 개방 · 피격 피해 -8% · 인접 반격 +15%',
     description:
       '한 쌍이 서로 호응하며 공수를 동시에 엮어내는 명품 쌍검입니다. 전선 지휘관의 생존력을 지키면서 곁에 선 아군을 함께 보살핍니다.',
+  },
+  // === 신규 무기 6종 (근접 대부·보검, 원거리 연노·비도, 지력 병법서·옥장) ===
+  wpn_kaishan_axe: {
+    id: 'wpn_kaishan_axe',
+    name: '개산대부',
+    slot: 'WEAPON',
+    weaponType: 'AXE',
+    equipmentCategory: 'MELEE',
+    rarity: 'LEGENDARY',
+    imageUrl: '/src/assets/images/wpn_kaishan_axe_1795964719518.jpg',
+    elementAffinity: 'EARTH',
+    grantedSkillIds: ['wpn_kaishan_cleave'],
+    treasureSkills: [
+      {
+        id: 'ts_kaishan',
+        name: '개산벽력',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'wpn_kaishan_cleave',
+        description:
+          '전용 대부술 [개산벽력참]을 개방해 반경 1칸 적진을 찍어 가르고 2턴 [사기 저하]를 걸며, 방어·보호막 상태의 적에게 +18% 추가 피해를 가합니다.',
+        maxPreviewDescription:
+          '반경 1칸 광역 분쇄(ATK × 1.78) + 방어 18% 관통 + 2턴 [사기 저하]로 중장갑 방진과 수성 성벽을 일거에 쪼갭니다.',
+      },
+      {
+        id: 'ts_suigap',
+        name: '쇄갑',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '모든 물리 공격 시 적의 방어력을 15% 추가 관통하며, 방어 태세·보호막·방어 상승 중인 적에게 피해량이 +15% 상승합니다.',
+        maxPreviewDescription:
+          '상시 방어 관통 15%와 수비 적 +15% 파괴가 합쳐져 철옹성 방진 적장과 보스에게도 묵직한 타격을 꽂아 넣습니다.',
+      },
+    ],
+    baseStats: { str: 11, ldr: 6, atk: 36, hp: 100, crit: 9 },
+    price: 1560,
+    weaponFeatureTitle: '개산벽력(開山霹靂) & 쇄갑(碎甲)',
+    weaponFeatureDesc:
+      '[개산벽력] 광역 대부술 + 사기저하 2턴 · [쇄갑] 상시 적 방어 15% 관통 · 수비/보호막 적 피해 +15%',
+    specialEffect: '근접 전설 · [개산벽력참] 개방 · 방어 15% 관통 · 수비 적 +15% 피해',
+    description:
+      '산악도 단칼에 가른다는 전설의 중량 대부입니다. 두꺼운 갑주와 방패 방진조차 도끼날 한 번에 부서집니다.',
+  },
+  wpn_yitian_sword: {
+    id: 'wpn_yitian_sword',
+    name: '의천검',
+    slot: 'WEAPON',
+    weaponType: 'SWORD',
+    equipmentCategory: 'MELEE',
+    rarity: 'EPIC',
+    imageUrl: '',
+    elementAffinity: 'METAL',
+    grantedSkillIds: ['wpn_yitian_verdict'],
+    treasureSkills: [
+      {
+        id: 'ts_yitian',
+        name: '의천단죄',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'wpn_yitian_verdict',
+        description:
+          '전용 보검술 [의천단죄]를 개방해 치명타 +15% 보정으로 급소를 찌릅니다. 치명타 적중 또는 적 격파 시 1턴 [공격 상승]을 얻습니다.',
+        maxPreviewDescription:
+          '높은 기본 치명타와 [의천단죄] +15% 치명 보정이 맞물려 보스·적장을 연달아 단죄하는 쾌검술입니다.',
+      },
+      {
+        id: 'ts_danchoi',
+        name: '패자위엄',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '총수(보스) 및 병력 70% 이상인 적을 공격할 때 물리 피해가 +12% 증가하며 치명타 확률이 +6% 상시 상승합니다.',
+        maxPreviewDescription:
+          '선제 타격과 총수(보스) 상대 교전 시 안정적인 +12% 피해 및 +6% 치명 보정을 유지합니다.',
+      },
+    ],
+    baseStats: { str: 8, agi: 6, atk: 26, def: 10, crit: 11 },
+    price: 1080,
+    weaponFeatureTitle: '의천단죄(倚天斷罪) & 패자위엄(覇者威嚴)',
+    weaponFeatureDesc:
+      '[의천단죄] 치명 +15% 보검 일섬 · 치명/격파 시 공격↑ · [패자위엄] 총수·고체력 적 피해 +12% · 치명 +6%',
+    specialEffect: '근접 영웅 · [의천단죄] 개방 · 총수/선공 +12% · 치명 +6%',
+    description:
+      '하늘을 찌르는 서슬 퍼런 기개를 품은 명검입니다. 강적의 선봉을 베어 가를 때 가장 날카로운 검기를 뿜어냅니다.',
+  },
+  wpn_zhuge_crossbow: {
+    id: 'wpn_zhuge_crossbow',
+    name: '제갈연노',
+    slot: 'WEAPON',
+    weaponType: 'CROSSBOW',
+    equipmentCategory: 'RANGED',
+    rarity: 'LEGENDARY',
+    imageUrl: '/src/assets/images/wpn_zhuge_crossbow_1795964720211.jpg',
+    elementAffinity: 'WOOD',
+    grantedSkillIds: ['wpn_zhuge_burst'],
+    treasureSkills: [
+      {
+        id: 'ts_zhuge_burst',
+        name: '기관연발',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'wpn_zhuge_burst',
+        description:
+          '전용 사격술 [기관연발노]를 개방해 사거리 3칸 적에게 장갑 관통 22%를 적용한 3발의 화살을 연속 발사하고 1턴 [둔화]를 부여합니다.',
+        maxPreviewDescription:
+          '방어 관통 22% 3연발(총 ATK × 1.68)과 [둔화] 1턴으로 전열 방패병의 장갑을 꿰뚫고 적 기동을 묶습니다.',
+      },
+      {
+        id: 'ts_shenji_range',
+        name: '신기연노',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '장수의 기본 공격 사거리를 +1칸(최소 2칸~최대 4칸) 확장하고 모든 원거리/일반 공격 시 대상 방어력을 16% 관통합니다.',
+        maxPreviewDescription:
+          '노병·궁병 착용 시 기본 사거리 4칸 장거리 저격이 열리며 상시 방어 16% 관통으로 원거리 화망을 지배합니다.',
+      },
+    ],
+    baseStats: { str: 7, int: 6, agi: 8, atk: 30, crit: 11 },
+    price: 1520,
+    weaponFeatureTitle: '기관연발(機關連發) & 신기연노(神機連弩)',
+    weaponFeatureDesc:
+      '[기관연발] 3연발 관통 사격 + 둔화 · [신기연노] 기본 공격 사거리 +1(최소2·최대4) · 상시 방어 16% 관통',
+    specialEffect: '원거리 전설 · 사거리 +1(최대 4칸) · [기관연발노] 개방 · 방어 16% 관통',
+    description:
+      '와룡 제갈량이 고안한 열 발 연속 발사식 손쇠뇌입니다. 먼 거리에서 적진의 두꺼운 철갑을 꿰뚫는 정밀 기관 병기입니다.',
+  },
+  wpn_shadow_knives: {
+    id: 'wpn_shadow_knives',
+    name: '추풍비도',
+    slot: 'WEAPON',
+    weaponType: 'THROWING_KNIFE',
+    equipmentCategory: 'RANGED',
+    rarity: 'RARE',
+    imageUrl: '',
+    elementAffinity: 'METAL',
+    grantedSkillIds: ['wpn_gale_knives'],
+    treasureSkills: [
+      {
+        id: 'ts_gale_knives',
+        name: '연환비도',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'wpn_gale_knives',
+        description:
+          '전용 투척술 [추풍연비도]를 개방해 사거리 3칸 적을 타격하고 1턴 [사기 저하]를 부여합니다.',
+        maxPreviewDescription:
+          '근접 병종 장수도 3칸 거리에서 반격 없이 견제 타격을 넣으며 적 사기를 꺾을 수 있습니다.',
+      },
+      {
+        id: 'ts_shadow_step',
+        name: '비도기습',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '근접 병종도 최소 기본 사거리 2칸으로 견제 사격이 가능하며, 방어 태세가 아닌 적 또는 [둔화]·[사기 저하] 적에게 피해 +14%를 입힙니다.',
+        maxPreviewDescription:
+          '보병·기병에게 원거리 2칸 견제 능력을 부여하고 약화 적에게 +14% 추가 피해를 가해 전술 유연성을 극대화합니다.',
+      },
+    ],
+    baseStats: { str: 5, agi: 8, atk: 21, crit: 12 },
+    price: 690,
+    weaponFeatureTitle: '연환비도(連環飛刀) & 비도기습(飛刀奇襲)',
+    weaponFeatureDesc:
+      '[연환비도] 사거리 3칸 투척 + 사기저하 · [비도기습] 최소 공격 사거리 2칸 · 비방어/약화 적 피해 +14%',
+    specialEffect: '원거리 희귀 · 최소 사거리 2칸 · [추풍연비도] 개방 · 비방어/약화 적 +14%',
+    description:
+      '가을 바람처럼 소리 없이 날아가는 정교한 은제 비도 묶음입니다. 어느 병종이든 즉각 원거리 견제와 기습 치명을 구사하게 합니다.',
+  },
+  wpn_taigong_tome: {
+    id: 'wpn_taigong_tome',
+    name: '태공병법서',
+    slot: 'WEAPON',
+    weaponType: 'TOME',
+    equipmentCategory: 'INTELLECT',
+    rarity: 'LEGENDARY',
+    imageUrl: '/src/assets/images/wpn_taigong_tome_1795964720957.jpg',
+    elementAffinity: 'WOOD',
+    grantedSkillIds: ['wpn_taigong_decree'],
+    treasureSkills: [
+      {
+        id: 'ts_taigong_decree',
+        name: '육도삼략',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'wpn_taigong_decree',
+        description:
+          '전용 대전략 [육도삼략진]을 개방해 반경 1칸 적에게 MAG × 1.76 피해·[사기 저하]·45% [혼란]을 가하고 SP +12를 회수합니다.',
+        maxPreviewDescription:
+          '광역 제어와 SP +12 환원이 맞물려 매 턴 고위력 책략을 끊임없이 순환시키는 천하 제일 병법서입니다.',
+      },
+      {
+        id: 'ts_grand_scheme',
+        name: '병법통달',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '모든 책략·치유 스킬 위력이 +16% 증가하고, 개전 시 SP +15 · 매 턴 시작 시 SP +5를 추가로 회복합니다.',
+        maxPreviewDescription:
+          '개전 SP +15 · 매 턴 SP +5 · 책략/치유 +16% 증폭으로 대책사의 기력 고갈을 완전히 해소합니다.',
+      },
+    ],
+    baseStats: { int: 14, ldr: 6, mag: 38, hp: 70, crit: 8 },
+    price: 1540,
+    weaponFeatureTitle: '육도삼략(六韜三略) & 병법통달(兵法通達)',
+    weaponFeatureDesc:
+      '[육도삼략] 광역 책략 + 혼란/사기저하 · [병법통달] 책략/치유 +16% · 개전 SP +15 · 매 턴 SP +5',
+    specialEffect: '지력 전설 · [육도삼략진] 개방 · 책략/치유 +16% · 개전 SP+15/턴 SP+5',
+    description:
+      '강태공의 육도 병법을 옥패와 붉은 비단에 담아 전한 고대 병법서입니다. 지략가의 계략 위력과 전술 회전력을 극한으로 끌어올립니다.',
+  },
+  wpn_seven_star_staff: {
+    id: 'wpn_seven_star_staff',
+    name: '칠성현옥장',
+    slot: 'WEAPON',
+    weaponType: 'STAFF',
+    equipmentCategory: 'INTELLECT',
+    rarity: 'RARE',
+    imageUrl: '',
+    elementAffinity: 'WATER',
+    grantedSkillIds: ['wpn_starlight_mend'],
+    treasureSkills: [
+      {
+        id: 'ts_starlight_mend',
+        name: '칠성응기',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'wpn_starlight_mend',
+        description:
+          '전용 치유진 [칠성응기]를 개방해 반경 1칸 아군 병력을 회복하고 해로운 상태이상 1개를 정화하며 1턴 [공격 상승]을 부여합니다.',
+        maxPreviewDescription:
+          '치유와 정화·공격 버프를 한 번에 제공해 중반 이후 장기 공성전과 소모전에서 아군 전열을 안정시킵니다.',
+      },
+      {
+        id: 'ts_astral_pulse',
+        name: '성진기운',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '모든 치유 스킬 회복량이 +20% 증가하며 매 턴 개시 시 기력 SP +4를 추가 회복합니다.',
+        maxPreviewDescription:
+          '회복 스킬 +20% 증폭과 매 턴 SP +4 보급으로 초·중반 지원 책사의 유지력을 크게 높여줍니다.',
+      },
+    ],
+    baseStats: { int: 8, ldr: 4, mag: 24, hp: 60 },
+    price: 740,
+    weaponFeatureTitle: '칠성응기(七星凝氣) & 성진기운(星辰氣運)',
+    weaponFeatureDesc:
+      '[칠성응기] 반경 1칸 치유·정화·공격↑ · [성진기운] 치유량 +20% · 매 턴 SP +4 회복',
+    specialEffect: '지력 희귀 · [칠성응기] 개방 · 치유량 +20% · 매 턴 SP+4',
+    description:
+      '북두칠성의 정기를 담은 비취 옥장입니다. 다친 장병을 치유하고 혼란과 화상을 씻어내는 영험한 기운을 지녔습니다.',
+  },
+
+  // === 상점 방어구 무기고: 중갑 · 경갑 · 도포 · 방패갑 5종 (ARMOR 슬롯) ===
+  arm_myeonggwang_plate: {
+    id: 'arm_myeonggwang_plate',
+    name: '명광황금갑',
+    slot: 'ARMOR',
+    weaponType: 'HEAVY_ARMOR',
+    equipmentCategory: 'ARMOR',
+    rarity: 'LEGENDARY',
+    imageUrl: '/src/assets/images/arm_myeonggwang_plate_1795964721180.jpg',
+    elementAffinity: 'METAL',
+    grantedSkillIds: ['arm_myeonggwang_bulwark'],
+    treasureSkills: [
+      {
+        id: 'ts_myeonggwang_bulwark',
+        name: '명광불괴',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'arm_myeonggwang_bulwark',
+        description:
+          '전용 수호진 [명광불괴진]을 개방해 자신과 인접 아군에게 2턴 [보호막]·[방어 상승]을 부여하고 시전자 병력을 10% 회복합니다.',
+        maxPreviewDescription:
+          '광역 보호막+방어 상승으로 아군 전열 전체의 생존력을 끌어올리는 최상위 중갑 수호기입니다.',
+      },
+      {
+        id: 'ts_imperial_plate',
+        name: '황금명광',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '모든 피격 피해를 14% 경감하고, 개전 시 2턴 [방어 상승]을 자동 획득하며, 근접 피격 시 공격자에게 방어력(DEF) 25%의 반탄 피해를 되돌립니다.',
+        maxPreviewDescription:
+          '피격 -14% 경감 + 개전 [방어 상승] + DEF 25% 반탄이 중첩되어 최전방 탱커와 총수 돌파 장수에게 압도적인 견고함을 제공합니다.',
+      },
+    ],
+    baseStats: { ldr: 12, str: 4, def: 38, hp: 220 },
+    price: 1480,
+    weaponFeatureTitle: '명광불괴(明光不壞) & 황금명광(黃金明光)',
+    weaponFeatureDesc:
+      '[명광불괴] 반경 1칸 보호막·방어↑ · [황금명광] 모든 피격 -14% · 개전 방어↑ 2턴 · 근접 피격 시 DEF 25% 반탄',
+    specialEffect: '방어구 전설 · 모든 피격 -14% · 개전 방어↑ · DEF 25% 반탄',
+    description:
+      '햇빛을 받아 황금빛으로 빛나 적의 눈을 멀게 했다는 한위 황실의 명광중갑입니다. 견고한 찰갑이 모든 공세를 튕겨냅니다.',
+  },
+  arm_bagua_robe: {
+    id: 'arm_bagua_robe',
+    name: '팔괘학창의',
+    slot: 'ARMOR',
+    weaponType: 'ROBE',
+    equipmentCategory: 'ARMOR',
+    rarity: 'LEGENDARY',
+    imageUrl: '/src/assets/images/arm_bagua_robe_1795964721858.jpg',
+    elementAffinity: 'WATER',
+    grantedSkillIds: ['arm_bagua_sanctum'],
+    treasureSkills: [
+      {
+        id: 'ts_bagua_sanctum',
+        name: '팔괘호신',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'arm_bagua_sanctum',
+        description:
+          '전용 결계 [팔괘호신진]을 개방해 반경 1칸 아군에게 2턴 [보호막]·상태이상 정화 1개·SP +10을 부여합니다.',
+        maxPreviewDescription:
+          '후열에서 전열과 아군을 동시에 보호하고 기력을 채워주는 만능 도포 호신술입니다.',
+      },
+      {
+        id: 'ts_tao_nature',
+        name: '도법자연',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '받는 책략 피해를 22%, 모든 피격 피해를 10% 경감하며, 매 턴 시작 시 최대 병력 6%와 기력 SP +5를 자동 회복합니다.',
+        maxPreviewDescription:
+          '상시 책략 -22% · 일반 -10% 피해 경감에 매 턴 HP 6% · SP +5 재생이 더해져 악몽 난이도 책략 집중 포화를 완벽히 버텨냅니다.',
+      },
+    ],
+    baseStats: { int: 11, ldr: 7, def: 22, mag: 20, hp: 150 },
+    price: 1420,
+    weaponFeatureTitle: '팔괘호신(八卦護身) & 도법자연(道法自然)',
+    weaponFeatureDesc:
+      '[팔괘호신] 광역 보호막+정화+SP+10 · [도법자연] 책략 피격 -22%(전체 -10%) · 매 턴 HP 6% & SP +5 재생',
+    specialEffect: '방어구 전설 · 책략 피격 -22% · 전체 -10% · 매 턴 HP 6% & SP +5',
+    description:
+      '두루미 깃털과 팔괘 자수를 엮어 만든 명사의 전포입니다. 천지 자연의 기운을 끌어당겨 책략 피해를 흘려보내고 매 턴 심신을 회복합니다.',
+  },
+  arm_baekeun_scale: {
+    id: 'arm_baekeun_scale',
+    name: '백은비늘갑',
+    slot: 'ARMOR',
+    weaponType: 'LIGHT_ARMOR',
+    equipmentCategory: 'ARMOR',
+    rarity: 'EPIC',
+    imageUrl: '/src/assets/images/arm_baekeun_scale_1795964721705.jpg',
+    elementAffinity: 'WOOD',
+    grantedSkillIds: ['arm_gale_evasion'],
+    treasureSkills: [
+      {
+        id: 'ts_gale_evasion',
+        name: '질풍신형',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'arm_gale_evasion',
+        description:
+          '전용 신법 [질풍신형]을 개방해 자신에게 2턴 [공격 상승]·1턴 [보호막]과 SP +8을 부여합니다.',
+        maxPreviewDescription:
+          '기동·치명 장수가 공세를 퍼붓기 전에 공격 버프와 보호막을 동시에 확보할 수 있습니다.',
+      },
+      {
+        id: 'ts_silver_scale',
+        name: '은린경신',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '이동력 +1, 회피율 +8% 상승 및 원거리·광역 스킬 피격 피해를 12% 경감합니다.',
+        maxPreviewDescription:
+          '기동력과 회피(+8%), 원거리/광역 피격 -12% 경감으로 궁병·기병 유격 장수의 기동 생존력을 극대화합니다.',
+      },
+    ],
+    baseStats: { agi: 10, ldr: 6, def: 24, hp: 140, crit: 7, move: 1 },
+    price: 1040,
+    weaponFeatureTitle: '질풍신형(疾風身形) & 은린경신(銀鱗輕身)',
+    weaponFeatureDesc:
+      '[질풍신형] 공격↑·보호막·SP+8 · [은린경신] 이동 +1 · 회피 +8% · 원거리/광역 피격 -12%',
+    specialEffect: '방어구 영웅 · 이동 +1 · 회피 +8% · 원거리/광역 피격 -12%',
+    description:
+      '백은 어린갑을 겹쳐 만들어 깃털처럼 가벼우면서도 화살과 창끝을 미끄러뜨리는 기동용 경갑입니다.',
+  },
+  arm_rattan_bulwark: {
+    id: 'arm_rattan_bulwark',
+    name: '등갑철순갑',
+    slot: 'ARMOR',
+    weaponType: 'SHIELD_ARMOR',
+    equipmentCategory: 'ARMOR',
+    rarity: 'EPIC',
+    imageUrl: '',
+    elementAffinity: 'EARTH',
+    grantedSkillIds: ['arm_iron_thorns'],
+    treasureSkills: [
+      {
+        id: 'ts_iron_thorns',
+        name: '등갑철벽',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'arm_iron_thorns',
+        description:
+          '전용 방패술 [등갑철벽호]를 개방해 자신에게 2턴 [방어 상승]·[보호막]을 부여하고 인접 적에게 1턴 [둔화]를 겁니다.',
+        maxPreviewDescription:
+          '근접 적의 발을 묶으면서 철벽 반탄 방진을 전개하는 정통 수호 방어구입니다.',
+      },
+      {
+        id: 'ts_thorn_plate',
+        name: '등갑반탄',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '받는 모든 물리 피해를 18% 경감하며, 근접 피격 시 공격자에게 방어력(DEF) 35%의 가시 반탄 피해를 되돌립니다.',
+        maxPreviewDescription:
+          '물리 피해 -18% 경감 + DEF 35% 반탄이 발동해 적 맹장·기병의 연쇄 돌격을 역으로 분쇄합니다.',
+      },
+    ],
+    baseStats: { ldr: 9, def: 32, hp: 190 },
+    price: 980,
+    weaponFeatureTitle: '등갑철벽(藤甲鐵壁) & 등갑반탄(藤甲反彈)',
+    weaponFeatureDesc:
+      '[등갑철벽] 방어↑·보호막·인접 적 둔화 · [등갑반탄] 물리 피격 -18% · 근접 피격 시 DEF 35% 반탄',
+    specialEffect: '방어구 영웅 · 물리 피격 -18% · 근접 DEF 35% 반탄',
+    description:
+      '남만 등나무 껍질에 동유를 먹이고 철순으로 보강한 특수 방어구입니다. 도검과 화살을 튕겨내는 극강의 물리 방어력을 자랑합니다.',
+  },
+  arm_iron_brigandine: {
+    id: 'arm_iron_brigandine',
+    name: '현철중경갑',
+    slot: 'ARMOR',
+    weaponType: 'LIGHT_ARMOR',
+    equipmentCategory: 'ARMOR',
+    rarity: 'RARE',
+    imageUrl: '',
+    elementAffinity: 'EARTH',
+    grantedSkillIds: ['arm_steady_guard'],
+    treasureSkills: [
+      {
+        id: 'ts_steady_guard',
+        name: '철갑수비',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'arm_steady_guard',
+        description:
+          '전용 수비술 [철갑수비]를 개방해 자신에게 2턴 [방어 상승]을 걸고 최대 병력의 12%를 회복합니다.',
+        maxPreviewDescription:
+          '초·중반 전선 무장이 안정적으로 버티고 자가 치유까지 수행할 수 있는 실속형 방어구입니다.',
+      },
+      {
+        id: 'ts_brigandine_guard',
+        name: '견고찰갑',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description: '받는 모든 피격 피해를 상시 8% 경감합니다.',
+        maxPreviewDescription:
+          '부담 없는 가격에 피격 -8% 경감과 방어·병력 보너스를 제공해 모든 장수가 쓰기 좋습니다.',
+      },
+    ],
+    baseStats: { ldr: 6, str: 3, def: 18, hp: 110 },
+    price: 540,
+    weaponFeatureTitle: '철갑수비(鐵甲守備) & 견고찰갑(堅固札甲)',
+    weaponFeatureDesc:
+      '[철갑수비] 방어↑ 2턴 + HP 12% 회복 · [견고찰갑] 모든 피격 피해 -8% 경감',
+    specialEffect: '방어구 희귀 · 모든 피격 -8% · [철갑수비] 자가 회복',
+    description:
+      '단단한 현철 편을 가죽에 촘촘히 엮어 만든 실전용 군용 찰갑입니다. 초·중반 원정에서 전열의 생존율을 확실히 높여 줍니다.',
+  },
+
+  // === 신규 보물 5개 분야: 서적(3) · 투구(3) · 장갑(3) · 배(3) · 전마(4) ===
+  bk_taiping_yao: {
+    id: 'bk_taiping_yao',
+    name: '태평요술서',
+    slot: 'BOOK',
+    weaponType: 'BOOK_RELIC',
+    equipmentCategory: 'BOOK',
+    rarity: 'LEGENDARY',
+    imageUrl: '/src/assets/images/tr_book_taiping_1795968392591.jpg',
+    elementAffinity: 'WATER',
+    grantedSkillIds: ['bk_taiping_storm'],
+    treasureSkills: [
+      {
+        id: 'ts_taiping_storm',
+        name: '태평요술',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'bk_taiping_storm',
+        description:
+          '전용 비술 [태평요술]을 개방해 반경 1칸 적진에 광역 책략 피해와 1턴 [혼란]을 가하고 SP +10을 회수합니다.',
+        maxPreviewDescription:
+          '고위력 수속성 광역 책략(MAG × 1.58)과 [혼란] 제어, SP +10 회수로 전장의 흐름을 장악합니다.',
+      },
+      {
+        id: 'ts_taiping_omen',
+        name: '태평천서',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '개전 시 기력 SP +18, 매 턴 시작 시 SP +5를 회복하며 책략·치유 위력이 +15% 증가합니다.',
+        maxPreviewDescription:
+          '무기와 별도 슬롯으로 장착해 책사·지휘관의 기력과 책략 화력을 동시에 비약적으로 끌어올립니다.',
+      },
+    ],
+    baseStats: { int: 12, ldr: 6, mag: 34, hp: 90, crit: 7 },
+    price: 1580,
+    weaponFeatureTitle: '태평요술(太平要術) & 태평천서(太平天書)',
+    weaponFeatureDesc:
+      '[태평요술] 반경 1칸 책략 + 혼란 + SP+10 · [태평천서] 책략/치유 +15% · 개전 SP+18 · 턴 SP+5',
+    specialEffect: '서적 전설 · [태평요술] 개방 · 책략/치유 +15% · 개전 SP+18/턴 SP+5',
+    description:
+      '남화노선이 장각에게 전했다는 천하 제1의 도가 비전서입니다. 구름과 바람을 부르는 신비한 비술이 담겨 있습니다.',
+  },
+  bk_sunzi_bingfa: {
+    id: 'bk_sunzi_bingfa',
+    name: '손자병법',
+    slot: 'BOOK',
+    weaponType: 'BOOK_RELIC',
+    equipmentCategory: 'BOOK',
+    rarity: 'EPIC',
+    imageUrl: '',
+    elementAffinity: 'WOOD',
+    grantedSkillIds: ['bk_sunzi_stratagem'],
+    treasureSkills: [
+      {
+        id: 'ts_sunzi_stratagem',
+        name: '구변진법',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'bk_sunzi_stratagem',
+        description:
+          '전용 군략 [구변진법]을 개방해 반경 1칸 아군에게 2턴 [공격 상승]·[방어 상승]을 동시에 부여합니다.',
+        maxPreviewDescription:
+          '전열 교전 직전 아군 진형 전체에 공·방 이중 버프를 걸어 전투 효율을 극대화합니다.',
+      },
+      {
+        id: 'ts_sunzi_order',
+        name: '지피지기',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '모든 물리·책략 공격 피해가 +10% 증가하고, 매 턴 시작 시 기력 SP +4를 추가 회복합니다.',
+        maxPreviewDescription:
+          '무장·책사 구분 없이 모든 공격 위력 +10%와 안정적인 턴당 SP +4 보급을 제공합니다.',
+      },
+    ],
+    baseStats: { int: 9, ldr: 7, mag: 22, def: 14, hp: 100 },
+    price: 1120,
+    weaponFeatureTitle: '구변진법(九變陣法) & 지피지기(知彼知己)',
+    weaponFeatureDesc:
+      '[구변진법] 광역 공/방↑ 2턴 · [지피지기] 모든 공격 피해 +10% · 매 턴 SP +4 회복',
+    specialEffect: '서적 영웅 · [구변진법] 개방 · 모든 피해 +10% · 매 턴 SP+4',
+    description:
+      '춘추시대 병성 손무가 저술하고 조조가 주해를 달았던 병법의 정수입니다. 어떤 전황에서도 흔들리지 않는 용병의 이치를 전합니다.',
+  },
+  bk_qingnang_med: {
+    id: 'bk_qingnang_med',
+    name: '청낭의서',
+    slot: 'BOOK',
+    weaponType: 'BOOK_RELIC',
+    equipmentCategory: 'BOOK',
+    rarity: 'RARE',
+    imageUrl: '',
+    elementAffinity: 'WOOD',
+    grantedSkillIds: ['bk_qingnang_heal'],
+    treasureSkills: [
+      {
+        id: 'ts_qingnang_heal',
+        name: '청낭회춘',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'bk_qingnang_heal',
+        description:
+          '전용 의술진 [청낭회춘]을 개방해 반경 1칸 아군 병력을 회복하고 상태이상 1개를 정화합니다.',
+        maxPreviewDescription:
+          '초·중반 원정에서 아군 부대의 회복과 상태이상 해제를 동시에 책임지는 귀중한 의서입니다.',
+      },
+      {
+        id: 'ts_qingnang_pulse',
+        name: '명의비방',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '모든 치유 회복량이 +18% 증가하며 매 턴 시작 시 최대 병력의 4%를 자가 회복합니다.',
+        maxPreviewDescription:
+          '장기 소모전에서 매 턴 4% 재생과 +18% 치유량 상승으로 부대 유지력을 크게 높여 줍니다.',
+      },
+    ],
+    baseStats: { int: 7, ldr: 5, mag: 16, hp: 90 },
+    price: 680,
+    weaponFeatureTitle: '청낭회춘(靑囊回春) & 명의비방(名醫秘方)',
+    weaponFeatureDesc:
+      '[청낭회춘] 광역 치유 + 정화 · [명의비방] 치유량 +18% · 매 턴 최대 HP 4% 자가 재생',
+    specialEffect: '서적 희귀 · [청낭회춘] 개방 · 치유 +18% · 턴 HP 4% 재생',
+    description:
+      '신의 화타가 평생의 의술과 약초 비방을 적어 푸른 주머니에 담아 남겼다는 귀중한 의학 서적입니다.',
+  },
+
+  hlm_fengchi_crown: {
+    id: 'hlm_fengchi_crown',
+    name: '봉황자금관',
+    slot: 'HELMET',
+    weaponType: 'HELMET',
+    equipmentCategory: 'HELMET',
+    rarity: 'LEGENDARY',
+    imageUrl: '/src/assets/images/tr_helm_fengchi_1795968393229.jpg',
+    elementAffinity: 'FIRE',
+    grantedSkillIds: ['hlm_fengchi_roar'],
+    treasureSkills: [
+      {
+        id: 'ts_fengchi_roar',
+        name: '패왕투기',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'hlm_fengchi_roar',
+        description:
+          '전용 투기 [패왕투기]를 개방해 아군에게 2턴 [공격 상승]을 불어넣고 주위 적의 사기를 2턴 저하시킵니다.',
+        maxPreviewDescription:
+          '아군 맹공과 적 약화를 동시에 발동해 난전 돌파의 시발점이 됩니다.',
+      },
+      {
+        id: 'ts_fengchi_resilience',
+        name: '자금위엄',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '받는 치명타 추가 피해를 25% 경감하고, 개전 시 기력 SP +12를 획득하며 상태이상 저항이 크게 상승합니다.',
+        maxPreviewDescription:
+          '고난도 적장의 치명타 급습을 버텨내며 선제 투기 스킬을 안정적으로 발동할 수 있습니다.',
+      },
+    ],
+    baseStats: { str: 7, ldr: 9, agi: 6, def: 26, hp: 180, crit: 6 },
+    price: 1460,
+    weaponFeatureTitle: '패왕투기(覇王鬪氣) & 자금위엄(紫金威嚴)',
+    weaponFeatureDesc:
+      '[패왕투기] 아군 공격↑·적 사기↓ · [자금위엄] 치명 피격 -25% · 개전 SP +12 · 상태이상 저항↑',
+    specialEffect: '투구 전설 · [패왕투기] 개방 · 치명 피격 -25% · 개전 SP+12',
+    description:
+      '두 가닥 붉은 꿩 깃털이 나부끼는 천하무쌍의 황금 투구입니다. 전장을 호령하는 장수의 위엄이 적을 압도합니다.',
+  },
+  hlm_tigerskull_helm: {
+    id: 'hlm_tigerskull_helm',
+    name: '백호철면주',
+    slot: 'HELMET',
+    weaponType: 'HELMET',
+    equipmentCategory: 'HELMET',
+    rarity: 'EPIC',
+    imageUrl: '',
+    elementAffinity: 'METAL',
+    grantedSkillIds: ['hlm_tiger_guard'],
+    treasureSkills: [
+      {
+        id: 'ts_tiger_guard',
+        name: '백호철벽',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'hlm_tiger_guard',
+        description:
+          '전용 수호기 [백호철벽]을 개방해 자신에게 2턴 [방어 상승]과 [보호막]을 동시에 부여합니다.',
+        maxPreviewDescription:
+          '적진 최선봉에 돌입한 뒤 자력으로 이중 방어를 세워 집중 포화를 버팁니다.',
+      },
+      {
+        id: 'ts_tiger_visage',
+        name: '백호면갑',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '받는 모든 피격 피해를 10%, 치명타 피격 피해를 20% 경감합니다.',
+        maxPreviewDescription:
+          '갑옷과 별도로 중첩되는 상시 10% 피해 경감으로 선봉 탱커의 철벽을 완성합니다.',
+      },
+    ],
+    baseStats: { str: 6, ldr: 7, def: 22, hp: 140 },
+    price: 980,
+    weaponFeatureTitle: '백호철벽(白虎鐵壁) & 백호면갑(白虎面甲)',
+    weaponFeatureDesc:
+      '[백호철벽] 자신 방어↑·보호막 2턴 · [백호면갑] 모든 피격 -10% · 치명 피격 -20%',
+    specialEffect: '투구 영웅 · [백호철벽] 개방 · 모든 피격 -10% · 치명 피격 -20%',
+    description:
+      '백호 형상의 철면으로 안면까지 단단히 감싼 서량 정예 장수의 투구입니다.',
+  },
+  hlm_bronze_cap: {
+    id: 'hlm_bronze_cap',
+    name: '청동유영주',
+    slot: 'HELMET',
+    weaponType: 'HELMET',
+    equipmentCategory: 'HELMET',
+    rarity: 'RARE',
+    imageUrl: '',
+    elementAffinity: 'EARTH',
+    grantedSkillIds: ['hlm_clear_mind'],
+    treasureSkills: [
+      {
+        id: 'ts_clear_mind',
+        name: '청명투구',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'hlm_clear_mind',
+        description:
+          '전용 진정술 [청명투구]를 개방해 자신의 해로운 상태이상을 1개 정화하고 2턴 [방어 상승]을 얻습니다.',
+        maxPreviewDescription:
+          '화상·사기저하 등 상태이상을 즉시 털어내며 전열 방어를 유지합니다.',
+      },
+      {
+        id: 'ts_bronze_guard',
+        name: '견고투구',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description: '받는 모든 피격 피해를 상시 6% 경감합니다.',
+        maxPreviewDescription:
+          '부담 없는 가격에 6% 피해 경감과 방어·병력을 보강하는 실속형 투구입니다.',
+      },
+    ],
+    baseStats: { ldr: 5, agi: 4, def: 15, hp: 95 },
+    price: 560,
+    weaponFeatureTitle: '청명투구(淸明頭具) & 견고투구(堅固頭具)',
+    weaponFeatureDesc:
+      '[청명투구] 상태이상 1개 정화 + 방어↑ 2턴 · [견고투구] 모든 피격 -6% 경감',
+    specialEffect: '투구 희귀 · [청명투구] 정화+방어↑ · 모든 피격 -6%',
+    description:
+      '가벼운 청동 투구에 붉은 술을 달아 시야와 균형을 해치지 않으면서 급소를 보호하는 장교용 투구입니다.',
+  },
+
+  gnt_bawang_gauntlet: {
+    id: 'gnt_bawang_gauntlet',
+    name: '패왕철권갑',
+    slot: 'GAUNTLET',
+    weaponType: 'GAUNTLET',
+    equipmentCategory: 'GAUNTLET',
+    rarity: 'LEGENDARY',
+    imageUrl: '/src/assets/images/tr_gauntlet_bawang_1795968393594.jpg',
+    elementAffinity: 'FIRE',
+    grantedSkillIds: ['gnt_bawang_smash'],
+    treasureSkills: [
+      {
+        id: 'ts_bawang_smash',
+        name: '패왕파쇄',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'gnt_bawang_smash',
+        description:
+          '전용 필살권 [패왕파쇄격]을 개방해 방어를 25% 관통하는 강력한 일격과 38% 확률 [기절] 1턴을 가합니다.',
+        maxPreviewDescription:
+          '중장갑 적장까지 단번에 분쇄하고 기절로 행동을 봉쇄하는 최상위 공격 장갑입니다.',
+      },
+      {
+        id: 'ts_bawang_grip',
+        name: '패왕악력',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '모든 물리 공격 시 적 방어력을 14% 추가 관통하고, 치명타 피해 +20% · 반격 피해 +22%가 상승합니다.',
+        maxPreviewDescription:
+          '무기와 별도 슬롯에서 방어 관통 14%, 치명타 피해 +20%, 반격 +22%를 더해 극한의 화력을 냅니다.',
+      },
+    ],
+    baseStats: { str: 11, agi: 7, atk: 30, def: 16, crit: 10 },
+    price: 1480,
+    weaponFeatureTitle: '패왕파쇄(覇王破碎) & 패왕악력(覇王握力)',
+    weaponFeatureDesc:
+      '[패왕파쇄] 방어 25% 관통 + 38% 기절 · [패왕악력] 방어 관통 14% · 치명 피해 +20% · 반격 +22%',
+    specialEffect: '장갑 전설 · [패왕파쇄격] 개방 · 관통 +14% · 치명 피해 +20%',
+    description:
+      '용 비늘 문양이 새겨진 순금 철권갑입니다. 묵직한 병기를 한 손으로 다루며 적의 방패마저 꺾어버릴 악력을 불어넣습니다.',
+  },
+  gnt_qinglong_bracer: {
+    id: 'gnt_qinglong_bracer',
+    name: '청룡비수완갑',
+    slot: 'GAUNTLET',
+    weaponType: 'GAUNTLET',
+    equipmentCategory: 'GAUNTLET',
+    rarity: 'EPIC',
+    imageUrl: '',
+    elementAffinity: 'WOOD',
+    grantedSkillIds: ['gnt_bracer_strike'],
+    treasureSkills: [
+      {
+        id: 'ts_bracer_strike',
+        name: '연환파갑',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'gnt_bracer_strike',
+        description:
+          '전용 격투술 [연환파갑권]을 개방해 적 사기를 떨어뜨리고 시전자가 1턴 [공격 상승]을 얻습니다.',
+        maxPreviewDescription:
+          '적의 화력을 깎고 즉시 공격력을 높여 연쇄 교전에서 우위를 점합니다.',
+      },
+      {
+        id: 'ts_bracer_counter',
+        name: '반격흡혼',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '반격 피해가 +25% 증가하며, 공격 명중 시 입힌 피해의 5%만큼 병력을 회복합니다.',
+        maxPreviewDescription:
+          '반격 +25%와 5% 흡혈이 어우러져 전열 돌격 장수의 장기 교전력을 크게 강화합니다.',
+      },
+    ],
+    baseStats: { str: 6, agi: 8, atk: 20, def: 12, crit: 8 },
+    price: 960,
+    weaponFeatureTitle: '연환파갑(連環破甲) & 반격흡혼(反擊吸魂)',
+    weaponFeatureDesc:
+      '[연환파갑] 적 사기↓ + 공격↑ · [반격흡혼] 반격 피해 +25% · 공격 시 5% 흡혈',
+    specialEffect: '장갑 영웅 · [연환파갑권] 개방 · 반격 +25% · 흡혈 5%',
+    description:
+      '비취 빛 철편을 촘촘히 잇대어 손목과 팔뚝을 보호하는 정예 완갑입니다. 반격과 연타에 뛰어난 탄력을 발휘합니다.',
+  },
+  gnt_archer_bracer: {
+    id: 'gnt_archer_bracer',
+    name: '유엽신궁수갑',
+    slot: 'GAUNTLET',
+    weaponType: 'GAUNTLET',
+    equipmentCategory: 'GAUNTLET',
+    rarity: 'RARE',
+    imageUrl: '',
+    elementAffinity: 'METAL',
+    grantedSkillIds: ['gnt_steady_aim'],
+    treasureSkills: [
+      {
+        id: 'ts_steady_aim',
+        name: '정밀조준',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'gnt_steady_aim',
+        description:
+          '전용 집중술 [정밀조준]을 개방해 자신에게 2턴 [공격 상승]을 걸고 SP +8을 회복합니다.',
+        maxPreviewDescription:
+          '사격·돌격 직전 공격 버프와 기력을 보충해 핵심 스킬을 즉시 연결할 수 있습니다.',
+      },
+      {
+        id: 'ts_steady_draw',
+        name: '강궁탄성',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '모든 물리 공격 피해 +8% · 치명타 확률 +6%가 상시 상승합니다.',
+        maxPreviewDescription:
+          '물리 피해 +8%와 치명 +6%로 궁병·기병 모두 무난하게 화력을 높일 수 있습니다.',
+      },
+    ],
+    baseStats: { str: 4, agi: 7, atk: 16, crit: 9 },
+    price: 580,
+    weaponFeatureTitle: '정밀조준(精密照準) & 강궁탄성(强弓彈性)',
+    weaponFeatureDesc:
+      '[정밀조준] 공격↑ 2턴 + SP +8 · [강궁탄성] 물리 피해 +8% · 치명타 +6%',
+    specialEffect: '장갑 희귀 · [정밀조준] 공격↑ · 물리 +8% · 치명 +6%',
+    description:
+      '부드러운 소가죽과 철판으로 만든 사수용 팔찌·수갑입니다. 활시위 반동을 잡아주며 정밀한 급소 조준을 돕습니다.',
+  },
+
+  shp_louchuan_flagship: {
+    id: 'shp_louchuan_flagship',
+    name: '적벽용안누선',
+    slot: 'SHIP',
+    weaponType: 'SHIP',
+    equipmentCategory: 'SHIP',
+    rarity: 'LEGENDARY',
+    imageUrl: '/src/assets/images/tr_ship_lou_chuan_1795968393869.jpg',
+    elementAffinity: 'WATER',
+    grantedSkillIds: ['shp_dragon_ram'],
+    treasureSkills: [
+      {
+        id: 'ts_dragon_ram',
+        name: '누선충각',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'shp_dragon_ram',
+        description:
+          '전용 수군 전법 [누선충각파]를 개방해 반경 1칸 적에게 충각 피해와 2턴 [둔화]를 가하고 시전자에게 [보호막]을 전개합니다.',
+        maxPreviewDescription:
+          '사거리 2칸에서 거대한 누선 충각으로 광역 타격·둔화·보호막을 동시에 전개하는 전설 함선기입니다.',
+      },
+      {
+        id: 'ts_naval_supremacy',
+        name: '강해제패',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '이동력 +1, 여울(강가) 지형 이동 비용이 1로 고정되며, 여울 지형 교전 시 공격·책략 피해 +20% 및 방어력 +20% 효과를 얻습니다.',
+        maxPreviewDescription:
+          '강과 여울을 평지처럼 누비며 수전에서 압도적인 공방 +20% 보너스를 발휘하는 천하 제일 누선입니다.',
+      },
+    ],
+    baseStats: { ldr: 10, int: 8, atk: 22, mag: 24, def: 26, hp: 180, move: 1 },
+    price: 1520,
+    weaponFeatureTitle: '누선충각(樓船衝角) & 강해제패(江海制覇)',
+    weaponFeatureDesc:
+      '[누선충각] 광역 충격+둔화+보호막 · [강해제패] 이동+1 · 여울 이동비용 1 · 여울 공방 +20%',
+    specialEffect: '배 전설 · 이동+1 · 여울 도하 1 · 여울 공방 +20%',
+    description:
+      '청동 용머리를 뱃머리에 얹고 철갑으로 선체를 두른 초대형 삼층 누선 기함입니다. 장강의 거센 물결을 뚫고 수상전을 제패합니다.',
+  },
+  shp_mengchong_ram: {
+    id: 'shp_mengchong_ram',
+    name: '강동몽충전함',
+    slot: 'SHIP',
+    weaponType: 'SHIP',
+    equipmentCategory: 'SHIP',
+    rarity: 'EPIC',
+    imageUrl: '',
+    elementAffinity: 'WATER',
+    grantedSkillIds: ['shp_mengchong_assault'],
+    treasureSkills: [
+      {
+        id: 'ts_mengchong_assault',
+        name: '몽충강습',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'shp_mengchong_assault',
+        description:
+          '전용 전법 [몽충돌격]을 개방해 사거리 2칸 적에게 강습 피해를 입히고 2턴 [사기 저하]를 부여합니다.',
+        maxPreviewDescription:
+          '화공과 쇠가죽 외피로 보호된 돌격 쾌속함으로 적진 선봉의 사기를 단숨에 꺾습니다.',
+      },
+      {
+        id: 'ts_river_prow',
+        name: '파랑돌파',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '이동력 +1, 여울(강가) 이동 비용이 1로 고정되며 여울 지형에서 공격·방어력이 +14% 상승합니다.',
+        maxPreviewDescription:
+          '여울 도하 제약을 완전히 없애고 수상전에서 안정적인 +14% 공방 우위를 점합니다.',
+      },
+    ],
+    baseStats: { ldr: 7, str: 6, atk: 20, def: 20, hp: 140, move: 1 },
+    price: 1020,
+    weaponFeatureTitle: '몽충강습(艨艟強襲) & 파랑돌파(破浪突破)',
+    weaponFeatureDesc:
+      '[몽충강습] 사거리 2칸 돌격 + 사기↓ · [파랑돌파] 이동+1 · 여울 이동비용 1 · 여울 공방 +14%',
+    specialEffect: '배 영웅 · 이동+1 · 여울 도하 1 · 여울 공방 +14%',
+    description:
+      '생가죽으로 갑판을 덮어 화살과 불을 막아내는 강동 수군의 주력 돌격선 몽충입니다.',
+  },
+  shp_zouge_skiff: {
+    id: 'shp_zouge_skiff',
+    name: '주가쾌선',
+    slot: 'SHIP',
+    weaponType: 'SHIP',
+    equipmentCategory: 'SHIP',
+    rarity: 'RARE',
+    imageUrl: '',
+    elementAffinity: 'WOOD',
+    grantedSkillIds: ['shp_swift_oar'],
+    treasureSkills: [
+      {
+        id: 'ts_swift_oar',
+        name: '급류도하',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'shp_swift_oar',
+        description:
+          '전용 기동술 [급류도하]를 개방해 자신에게 2턴 [보호막]과 [방어 상승]을 동시에 부여합니다.',
+        maxPreviewDescription:
+          '여울을 건너며 적 사격권에 진입할 때 튼튼한 보호막으로 몸을 지켜 줍니다.',
+      },
+      {
+        id: 'ts_skiff_glide',
+        name: '경쾌선행',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '이동력 +1, 여울 이동 비용 1 고정 및 상시 회피율 +6% 효과를 얻습니다.',
+        maxPreviewDescription:
+          '수상 기동과 평지 이동력 +1을 겸비해 초·중반 유격 장수가 애용하기 좋습니다.',
+      },
+    ],
+    baseStats: { agi: 6, ldr: 5, def: 14, hp: 100, move: 1 },
+    price: 620,
+    weaponFeatureTitle: '급류도하(急流渡河) & 경쾌선행(輕快船行)',
+    weaponFeatureDesc:
+      '[급류도하] 보호막+방어↑ 2턴 · [경쾌선행] 이동+1 · 여울 이동비용 1 · 회피 +6%',
+    specialEffect: '배 희귀 · 이동+1 · 여울 도하 1 · 회피 +6%',
+    description:
+      '노 젓는 군사들의 발빠른 기동을 위해 가볍게 깎아 만든 고속 정찰·수송 쾌선 주가(走舸)입니다.',
+  },
+
+  // === 전마(보물로 이동): 적토마(전설) 포함 보물 4종 ===
+  hrs_chitu_redhare: {
+    id: 'hrs_chitu_redhare',
+    name: '적토마',
+    slot: 'HORSE',
+    weaponType: 'HORSE',
+    equipmentCategory: 'HORSE',
+    rarity: 'LEGENDARY',
+    imageUrl: '/src/assets/images/tr_horse_chitu_1795968394128.jpg',
+    elementAffinity: 'FIRE',
+    grantedSkillIds: ['hrs_chitu_charge_skill'],
+    treasureSkills: [
+      {
+        id: 'ts_chitu_charge',
+        name: '적토질풍',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'hrs_chitu_charge_skill',
+        description:
+          '전용 돌격기 [적토질풍격]을 개방해 방어 18% 관통 강타 + 2턴 [사기 저하]를 가하고 시전자에게 1턴 [공격 상승]을 부여합니다.',
+        maxPreviewDescription:
+          '압도적 기동력과 방어 관통 일격이 합쳐져 적 후열 책사와 총수까지 일거에 꿰뚫습니다.',
+      },
+      {
+        id: 'ts_chitu_legend',
+        name: '일일천리',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '이동력 +2, 숲·산악·여울 등 모든 험지 이동 비용 1 고정, 평지 공격 시 피해 +14%, 개전 시 SP +10 효과를 얻습니다.',
+        maxPreviewDescription:
+          '인중여포 마중적토라 일컬어진 천하 제일 명마의 패시브로 지형 제약을 무력화하고 전장을 지배합니다.',
+      },
+    ],
+    baseStats: { str: 10, agi: 11, ldr: 6, atk: 28, def: 16, hp: 140, crit: 8, move: 2 },
+    price: 1620,
+    weaponFeatureTitle: '적토질풍(赤兎疾風) & 일일천리(一日千里)',
+    weaponFeatureDesc:
+      '[적토질풍격] 방어 18% 관통 + 공격↑ · [일일천리] 이동+2 · 모든 험지 비용 1 · 평지 피해 +14% · 개전 SP+10',
+    specialEffect: '전마 전설 · 이동+2 · 모든 험지 비용 1 · 평지 피해 +14% · 개전 SP+10',
+    description:
+      '하루에 천 리를 달리고 성곽과 해자마저 뛰어넘는다는 불꽃 털빛의 천하 제일 신마 적토마입니다.',
+  },
+  hrs_dilu_white: {
+    id: 'hrs_dilu_white',
+    name: '적로마',
+    slot: 'HORSE',
+    weaponType: 'HORSE',
+    equipmentCategory: 'HORSE',
+    rarity: 'EPIC',
+    imageUrl: '',
+    elementAffinity: 'WATER',
+    grantedSkillIds: ['hrs_dilu_leap_skill'],
+    treasureSkills: [
+      {
+        id: 'ts_dilu_leap',
+        name: '단계약진',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'hrs_dilu_leap_skill',
+        description:
+          '전용 비약술 [단계약진]을 개방해 반경 1칸 아군에게 2턴 [방어 상승]·[보호막]을 부여하고 시전자 병력을 10% 회복합니다.',
+        maxPreviewDescription:
+          '위기 순간 단계를 뛰어넘듯 아군을 구원하고 스스로도 병력을 회복합니다.',
+      },
+      {
+        id: 'ts_dilu_waterleap',
+        name: '약계구주',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '이동력 +1, 숲·산악·여울 등 모든 험지 이동 비용 1 고정, 상시 회피율 +9% 효과를 얻습니다.',
+        maxPreviewDescription:
+          '어떠한 험난한 산악과 급류도 거침없이 도약하며 +9% 회피로 포위를 빠져나갑니다.',
+      },
+    ],
+    baseStats: { ldr: 7, agi: 9, int: 5, def: 18, hp: 120, move: 1 },
+    price: 1080,
+    weaponFeatureTitle: '단계약진(檀溪躍進) & 약계구주(躍溪救主)',
+    weaponFeatureDesc:
+      '[단계약진] 광역 방어↑·보호막 + HP 10% · [약계구주] 이동+1 · 모든 험지 비용 1 · 회피 +9%',
+    specialEffect: '전마 영웅 · 이동+1 · 험지 비용 1 · 회피 +9%',
+    description:
+      '한 길이나 되는 단계의 급류를 한달음에 뛰어넘어 주군 유비를 구했다는 전설적인 흰 이마의 명마입니다.',
+  },
+  hrs_jueying_shadow: {
+    id: 'hrs_jueying_shadow',
+    name: '절영',
+    slot: 'HORSE',
+    weaponType: 'HORSE',
+    equipmentCategory: 'HORSE',
+    rarity: 'EPIC',
+    imageUrl: '',
+    elementAffinity: 'METAL',
+    grantedSkillIds: ['hrs_jueying_dash'],
+    treasureSkills: [
+      {
+        id: 'ts_jueying_dash',
+        name: '무영질주',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'hrs_jueying_dash',
+        description:
+          '전용 쾌습기 [절영무영참]을 개방해 치명타 +15% 보정으로 급소를 찌르고 1턴 [둔화]를 부여합니다.',
+        maxPreviewDescription:
+          '그림자조차 남기지 않는 빠른 속도로 적 주요 표적을 기습·치명타로 제압합니다.',
+      },
+      {
+        id: 'ts_jueying_phantom',
+        name: '절영신속',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '이동력 +2, 상시 회피율 +8%, 치명타 확률 +7%가 상승합니다.',
+        maxPreviewDescription:
+          '이동+2와 치명+7%·회피+8% 조합으로 암살형 기병·기습 장수에게 최적화된 명마입니다.',
+      },
+    ],
+    baseStats: { agi: 11, str: 6, atk: 22, crit: 9, move: 2 },
+    price: 1060,
+    weaponFeatureTitle: '무영질주(無影疾走) & 절영신속(絕影神速)',
+    weaponFeatureDesc:
+      '[절영무영참] 치명 +15% 강습 + 둔화 · [절영신속] 이동+2 · 회피 +8% · 치명 +7%',
+    specialEffect: '전마 영웅 · 이동+2 · 회피 +8% · 치명 +7%',
+    description:
+      '달리는 속도가 너무 빨라 그림자조차 뒤처졌다는 조조의 애마 절영입니다.',
+  },
+  hrs_fergana_steed: {
+    id: 'hrs_fergana_steed',
+    name: '대완한혈마',
+    slot: 'HORSE',
+    weaponType: 'HORSE',
+    equipmentCategory: 'HORSE',
+    rarity: 'RARE',
+    imageUrl: '',
+    elementAffinity: 'EARTH',
+    grantedSkillIds: ['hrs_fergana_trample'],
+    treasureSkills: [
+      {
+        id: 'ts_fergana_trample',
+        name: '한혈돌파',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'hrs_fergana_trample',
+        description:
+          '전용 돌파술 [한혈돌파]를 개방해 적에게 물리 피해와 1턴 [둔화]를 부여합니다.',
+        maxPreviewDescription:
+          '기병과 보병 모두 초반부터 전선 기동과 적 둔화 견제를 구사할 수 있습니다.',
+      },
+      {
+        id: 'ts_fergana_endurance',
+        name: '천마지구',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '이동력 +1, 받는 모든 피격 피해 -7%, 평지 공격 시 피해 +8% 효과를 얻습니다.',
+        maxPreviewDescription:
+          '안정적인 이동력 +1과 피해 경감 -7%로 모든 장수에게 잘 어울리는 서역 준마입니다.',
+      },
+    ],
+    baseStats: { str: 5, ldr: 6, agi: 5, atk: 14, def: 14, hp: 100, move: 1 },
+    price: 640,
+    weaponFeatureTitle: '한혈돌파(汗血突破) & 천마지구(天馬持久)',
+    weaponFeatureDesc:
+      '[한혈돌파] 물리 돌파 + 둔화 · [천마지구] 이동+1 · 피격 -7% · 평지 피해 +8%',
+    specialEffect: '전마 희귀 · 이동+1 · 피격 -7% · 평지 피해 +8%',
+    description:
+      '서역 대완국에서 전해진 붉은 땀을 흘리는 강인한 천리마입니다. 장거리 행군과 평원 돌격에 탁월합니다.',
   },
 };
 
@@ -6732,7 +8389,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       terrainFocus: 'PLAIN',
       bonusDropHint: '상급 병서 · 영웅 장비',
       desc: '정예 적장이 지휘하는 혼성 군단과 평원에서 승부를 가릅니다.',
-      lvOffset: 3,
+      lvOffset: 2,
       enemyCount: 6,
     },
     {
@@ -6809,7 +8466,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       terrainFocus: 'PLAIN',
       bonusDropHint: '공훈인장 · 상급 병서',
       desc: '고대 전설 영웅과 강적들이 포진한 정예 전장으로, 공훈 인장 보상이 대폭 증가합니다.',
-      lvOffset: 3,
+      lvOffset: 2,
       enemyCount: 6,
       preferAncient: true,
     },
@@ -6822,7 +8479,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       terrainFocus: 'FORTRESS',
       bonusDropHint: '전설 병서 · 공훈인장 대량',
       desc: '초패왕 항우·백기·한신 등 최강 적장이 버티는 극한의 영웅 시련전입니다.',
-      lvOffset: 5,
+      lvOffset: 4,
       enemyCount: 7,
       preferAncient: true,
     },
@@ -6835,7 +8492,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       terrainFocus: 'MOUNTAIN',
       bonusDropHint: '전설 병서 ×3 · 등용패',
       desc: '폐업 난이도의 최정상 명장 시련! 한계 돌파한 초패왕과 백전노장들을 쓰러뜨립니다.',
-      lvOffset: 7,
+      lvOffset: 6,
       enemyCount: 7,
       preferAncient: true,
     },
@@ -6887,7 +8544,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       terrainFocus: 'MOUNTAIN',
       bonusDropHint: '성채 자재 대량 · 상급 병서',
       desc: '산악 요새에 웅거한 대규모 봉기군 본진을 토벌해 군수 물자를 확보합니다.',
-      lvOffset: 3,
+      lvOffset: 2,
       enemyCount: 6,
     },
     {
@@ -6951,7 +8608,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       terrainFocus: 'MOUNTAIN',
       bonusDropHint: '제련석 대량 · 중급 병서',
       desc: '서량 제련소 호위대를 격파하고 제련석과 철광을 집중 파밍하는 사냥터입니다.',
-      lvOffset: 2,
+      lvOffset: 1,
       enemyCount: 5,
     },
     {
@@ -6963,7 +8620,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       terrainFocus: 'FOREST',
       bonusDropHint: '상급 병서 +1권 · 책략 전리품',
       desc: '산림에 숨겨진 병법서 수송대를 습격해 장수 속성 수련용 병서를 대량 확보합니다.',
-      lvOffset: 3,
+      lvOffset: 2,
       enemyCount: 6,
     },
     {
@@ -7143,7 +8800,8 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
   ];
 
   return configs.map((cfg, idx) => {
-    const targetLv = Math.max(1, baseLv + cfg.lvOffset);
+    const cappedAvgLv = Math.min(18, Math.max(1, Math.round(avgPartyLevel)));
+    const targetLv = Math.max(1, cappedAvgLv + cfg.lvOffset);
     const region = REGIONS[(seed + idx) % REGIONS.length];
 
     // Pick strategic doctrine suited to stage terrain/type and seed
@@ -7188,14 +8846,20 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       })
     );
 
-    // Choose Boss first from doctrine-preferred commanders (or ancient legends on endgame/nightmare)
+    // Choose Boss first from doctrine-preferred commanders; keep D1~D3 exclusively Three Kingdoms
     const preferredPool = doctrine.preferredBossIds
       .map((id) => ENEMY_TEMPLATES[id])
       .filter((t): t is EnemyTemplate => Boolean(t));
-    const bossCandidates = cfg.preferAncient
-      ? preferredPool.filter((t) => t.era === 'ANCIENT_LEGEND').length > 0
-        ? preferredPool.filter((t) => t.era === 'ANCIENT_LEGEND')
+    const preferredTkPool = preferredPool.filter((t) => t.era === 'THREE_KINGDOMS');
+    const preferredAncientPool = preferredPool.filter((t) => t.era === 'ANCIENT_LEGEND');
+    const bossCandidates = cfg.preferAncient && cfg.diff >= 4
+      ? preferredAncientPool.length > 0
+        ? preferredAncientPool
         : ancientEnemies
+      : cfg.diff <= 3
+      ? preferredTkPool.length > 0
+        ? preferredTkPool
+        : tkEnemies
       : preferredPool.length > 0
       ? preferredPool
       : tkEnemies;
@@ -7234,9 +8898,10 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       BACK: ['archer', 'strategist'],
     };
 
+    const nonBossPool = cfg.diff <= 3 ? tkEnemies : allEnemies;
     const enemies = activePlan.map((slot, eIdx) => {
       const isBoss = slot.isBossSlot;
-      const picked = isBoss ? bossTpl : allEnemies[(seed * 3 + idx * 5 + eIdx * 7) % allEnemies.length];
+      const picked = isBoss ? bossTpl : nonBossPool[(seed * 3 + idx * 5 + eIdx * 7) % nonBossPool.length];
       const useAdv = cfg.diff >= 2 && (isBoss || cfg.diff >= 3 || targetLv >= 4);
 
       const doctrinePool =
@@ -7271,7 +8936,19 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       );
 
       const skillGradeLevel =
-        cfg.diff >= 5
+        cfg.diff >= 9
+          ? isBoss
+            ? 9
+            : 7
+          : cfg.diff >= 7
+          ? isBoss
+            ? 8
+            : 6
+          : cfg.diff === 6
+          ? isBoss
+            ? 6
+            : 5
+          : cfg.diff === 5
           ? 5
           : cfg.diff === 4
           ? isBoss
@@ -7394,8 +9071,20 @@ export function scaleMissionToDifficulty(
   targetDifficulty: MissionDifficulty
 ): MissionDef {
   if (mission.difficulty === targetDifficulty) return mission;
-  const diffDelta = targetDifficulty - mission.difficulty;
-  const newRecommendedLv = Math.max(1, mission.recommendedLevel + diffDelta * 2);
+  const DIFF_LV_ANCHOR: Record<number, number> = {
+    1: 0,
+    2: 1,
+    3: 2,
+    4: 4,
+    5: 6,
+    6: 8,
+    7: 9,
+    8: 10,
+    9: 11,
+    10: 13,
+  };
+  const lvShift = (DIFF_LV_ANCHOR[targetDifficulty] ?? 0) - (DIFF_LV_ANCHOR[mission.difficulty] ?? 0);
+  const newRecommendedLv = Math.max(1, mission.recommendedLevel + lvShift);
 
   const extraSlots: { x: number; y: number; role: 'FRONT' | 'FLANK' | 'BACK'; cls: TroopClassId }[] = [
     { x: 6, y: 2, role: 'FRONT', cls: 'halberdier' },
@@ -7411,11 +9100,19 @@ export function scaleMissionToDifficulty(
     targetDifficulty >= 6
       ? 8
       : targetDifficulty >= 4
-      ? Math.max(mission.enemies.length, 7)
-      : mission.enemies.length;
+      ? 7
+      : targetDifficulty === 3
+      ? 6
+      : targetDifficulty === 2
+      ? 5
+      : 4;
 
-  const baseEnemies = [...mission.enemies];
-  if (desiredCount > baseEnemies.length && baseEnemies.length > 0) {
+  let baseEnemies = [...mission.enemies];
+  if (desiredCount < baseEnemies.length) {
+    const bosses = baseEnemies.filter((e) => e.isBoss);
+    const nonBosses = baseEnemies.filter((e) => !e.isBoss);
+    baseEnemies = [...bosses, ...nonBosses.slice(0, Math.max(0, desiredCount - bosses.length))];
+  } else if (desiredCount > baseEnemies.length && baseEnemies.length > 0) {
     const allEnemies = Object.values(ENEMY_TEMPLATES);
     const usedCoords = new Set(baseEnemies.map((e) => `${e.x},${e.y}`));
     for (let i = baseEnemies.length; i < desiredCount; i++) {
@@ -7431,7 +9128,7 @@ export function scaleMissionToDifficulty(
         troopClass: freeSlot.cls,
         roleTag: freeSlot.role === 'FLANK' ? '돌격' : freeSlot.role === 'BACK' ? (fam === 'ARCHER' ? '궁수' : '책사') : '선봉',
         element: tpl.element,
-        level: baseEnemies[0].level,
+        level: baseEnemies.find((u) => !u.isBoss)?.level ?? baseEnemies[0].level,
         isBoss: false,
         equippedSkillIds: [...tpl.equippedSkillIds],
         skillGradeLevel: 5,
@@ -7443,7 +9140,19 @@ export function scaleMissionToDifficulty(
 
   const scaledEnemies = baseEnemies.map((e, eIdx) => {
     const skLv =
-      targetDifficulty >= 5
+      targetDifficulty >= 9
+        ? e.isBoss
+          ? 9
+          : 7
+        : targetDifficulty >= 7
+        ? e.isBoss
+          ? 8
+          : 6
+        : targetDifficulty === 6
+        ? e.isBoss
+          ? 6
+          : 5
+        : targetDifficulty >= 5
         ? 5
         : targetDifficulty === 4
         ? e.isBoss
@@ -7484,14 +9193,13 @@ export function scaleMissionToDifficulty(
       }
     }
 
+    const prevBossBonus = mission.difficulty >= 6 ? 3 : mission.difficulty >= 5 ? 2 : 1;
+    const nextBossBonus = targetDifficulty >= 6 ? 3 : targetDifficulty >= 5 ? 2 : 1;
+    const bossLvDelta = e.isBoss ? nextBossBonus - prevBossBonus : 0;
+
     return {
       ...e,
-      level: Math.max(
-        1,
-        e.level +
-          diffDelta * 2 +
-          (targetDifficulty >= 6 && e.isBoss ? 2 : targetDifficulty >= 5 && e.isBoss ? 1 : 0)
-      ),
+      level: Math.max(1, e.level + lvShift + bossLvDelta),
       equippedSkillIds: nextSkills.slice(0, 6),
       skillGradeLevel: skLv,
     };

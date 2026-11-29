@@ -29,9 +29,49 @@ export type StatusEffectType =
   | 'DEF_UP'
   | 'SHIELD';
 
-export type ItemSlot = 'TROOP' | 'WEAPON';
+export type ItemSlot =
+  | 'TROOP'
+  | 'WEAPON'
+  | 'ARMOR'
+  | 'HELMET'
+  | 'GAUNTLET'
+  | 'BOOK'
+  | 'SHIP'
+  | 'HORSE';
 
-export type WeaponType = 'BOW' | 'HALBERD' | 'GUANDAO' | 'SPEAR' | 'FAN' | 'TWIN_SWORD';
+export type EquipmentCategory =
+  | 'MELEE'
+  | 'RANGED'
+  | 'INTELLECT'
+  | 'ARMOR'
+  | 'BOOK'
+  | 'HELMET'
+  | 'GAUNTLET'
+  | 'SHIP'
+  | 'HORSE';
+
+export type WeaponType =
+  | 'BOW'
+  | 'CROSSBOW'
+  | 'THROWING_KNIFE'
+  | 'HALBERD'
+  | 'GUANDAO'
+  | 'SPEAR'
+  | 'TWIN_SWORD'
+  | 'AXE'
+  | 'SWORD'
+  | 'FAN'
+  | 'TOME'
+  | 'STAFF'
+  | 'HEAVY_ARMOR'
+  | 'LIGHT_ARMOR'
+  | 'ROBE'
+  | 'SHIELD_ARMOR'
+  | 'BOOK_RELIC'
+  | 'HELMET'
+  | 'GAUNTLET'
+  | 'SHIP'
+  | 'HORSE';
 
 export type Rarity = 'COMMON' | 'RARE' | 'EPIC' | 'LEGENDARY';
 
@@ -336,6 +376,7 @@ export interface ItemTemplate {
   elementAffinity?: ElementType;
   grantsTroopClass?: TroopClassId;
   weaponType?: WeaponType;
+  equipmentCategory?: EquipmentCategory;
   weaponFeatureTitle?: string;
   weaponFeatureDesc?: string;
   grantedSkillIds?: string[];
@@ -570,6 +611,12 @@ export interface BattleUnit {
   equippedItemNames?: string[];
   equippedTroopTemplateId?: string;
   equippedWeaponTemplateId?: string;
+  equippedArmorTemplateId?: string;
+  equippedHelmetTemplateId?: string;
+  equippedGauntletTemplateId?: string;
+  equippedBookTemplateId?: string;
+  equippedShipTemplateId?: string;
+  equippedHorseTemplateId?: string;
   equippedTemplateIds?: string[];
   specialRegimentId?: string;
   specialRegimentLevel?: number;

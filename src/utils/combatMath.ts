@@ -54,6 +54,7 @@ import {
   HorseItemType,
   HorseSkillDef,
   InventoryItem,
+  ItemSlot,
   ItemTemplate,
   MilitaryBookGrade,
   MissionCategory,
@@ -2523,16 +2524,103 @@ export function getHeroWeaponSkillIds(weaponTemplateId?: string): string[] {
   return ITEM_TEMPLATES[weaponTemplateId]?.grantedSkillIds ?? [];
 }
 
+export function getHeroArmorSkillIds(armorTemplateId?: string): string[] {
+  if (!armorTemplateId) return [];
+  return ITEM_TEMPLATES[armorTemplateId]?.grantedSkillIds ?? [];
+}
+
+export function getHeroTreasureSkillIds(templateId?: string): string[] {
+  if (!templateId) return [];
+  return ITEM_TEMPLATES[templateId]?.grantedSkillIds ?? [];
+}
+
+export function getUnitAllTreasureSkillIds(
+  unit: Pick<
+    BattleUnit,
+    | 'equippedWeaponTemplateId'
+    | 'equippedArmorTemplateId'
+    | 'equippedHelmetTemplateId'
+    | 'equippedGauntletTemplateId'
+    | 'equippedBookTemplateId'
+    | 'equippedShipTemplateId'
+    | 'equippedHorseTemplateId'
+    | 'equippedTemplateIds'
+  >
+): string[] {
+  const tplIds = [
+    unit.equippedWeaponTemplateId,
+    unit.equippedArmorTemplateId,
+    unit.equippedHelmetTemplateId,
+    unit.equippedGauntletTemplateId,
+    unit.equippedBookTemplateId,
+    unit.equippedShipTemplateId,
+    unit.equippedHorseTemplateId,
+    ...(unit.equippedTemplateIds ?? []),
+  ].filter((id): id is string => Boolean(id));
+  const out: string[] = [];
+  for (const tid of tplIds) {
+    for (const skId of ITEM_TEMPLATES[tid]?.grantedSkillIds ?? []) {
+      if (!out.includes(skId)) out.push(skId);
+    }
+  }
+  return out;
+}
+
+export function getHeroEquippedTreasure(
+  hero: HeroInstance,
+  inventory: InventoryItem[],
+  slot: ItemSlot
+): ItemTemplate | undefined {
+  const instId = hero.equippedItems?.[slot];
+  if (!instId) return undefined;
+  const item = inventory.find((i) => i.instanceId === instId);
+  if (!item) return undefined;
+  const tpl = ITEM_TEMPLATES[item.templateId];
+  return tpl?.slot === slot ? tpl : undefined;
+}
+
 export function getHeroEquippedWeapon(
   hero: HeroInstance,
   inventory: InventoryItem[]
 ): ItemTemplate | undefined {
-  const wInstId = hero.equippedItems?.WEAPON;
-  if (!wInstId) return undefined;
-  const item = inventory.find((i) => i.instanceId === wInstId);
-  if (!item) return undefined;
-  const tpl = ITEM_TEMPLATES[item.templateId];
-  return tpl?.slot === 'WEAPON' ? tpl : undefined;
+  return getHeroEquippedTreasure(hero, inventory, 'WEAPON');
+}
+
+export function getHeroEquippedArmor(
+  hero: HeroInstance,
+  inventory: InventoryItem[]
+): ItemTemplate | undefined {
+  return getHeroEquippedTreasure(hero, inventory, 'ARMOR');
+}
+
+export function unitHasTreasure(
+  unit: Pick<
+    BattleUnit,
+    | 'equippedTroopTemplateId'
+    | 'equippedWeaponTemplateId'
+    | 'equippedArmorTemplateId'
+    | 'equippedHelmetTemplateId'
+    | 'equippedGauntletTemplateId'
+    | 'equippedBookTemplateId'
+    | 'equippedShipTemplateId'
+    | 'equippedHorseTemplateId'
+    | 'equippedTemplateIds'
+  >,
+  templateId: string
+): boolean {
+  if (
+    unit.equippedTroopTemplateId === templateId ||
+    unit.equippedWeaponTemplateId === templateId ||
+    unit.equippedArmorTemplateId === templateId ||
+    unit.equippedHelmetTemplateId === templateId ||
+    unit.equippedGauntletTemplateId === templateId ||
+    unit.equippedBookTemplateId === templateId ||
+    unit.equippedShipTemplateId === templateId ||
+    unit.equippedHorseTemplateId === templateId
+  ) {
+    return true;
+  }
+  return Boolean(unit.equippedTemplateIds?.includes(templateId));
 }
 
 export function unitHasWeapon(
@@ -2541,6 +2629,30 @@ export function unitHasWeapon(
 ): boolean {
   if (unit.equippedWeaponTemplateId === templateId) return true;
   return Boolean(unit.equippedTemplateIds?.includes(templateId));
+}
+
+export function unitHasArmor(
+  unit: Pick<BattleUnit, 'equippedArmorTemplateId' | 'equippedTemplateIds'>,
+  templateId: string
+): boolean {
+  if (unit.equippedArmorTemplateId === templateId) return true;
+  return Boolean(unit.equippedTemplateIds?.includes(templateId));
+}
+
+export function getWeaponHealBonusMult(
+  unit: Pick<
+    BattleUnit,
+    | 'equippedWeaponTemplateId'
+    | 'equippedBookTemplateId'
+    | 'equippedTemplateIds'
+  >
+): number {
+  let mult = 1.0;
+  if (unitHasWeapon(unit, 'wpn_taigong_tome')) mult += 0.16;
+  if (unitHasWeapon(unit, 'wpn_seven_star_staff')) mult += 0.2;
+  if (unitHasTreasure(unit, 'bk_taiping_yao')) mult += 0.15;
+  if (unitHasTreasure(unit, 'bk_qingnang_med')) mult += 0.18;
+  return Number(mult.toFixed(4));
 }
 
 /**
@@ -2590,9 +2702,11 @@ export function getBingzhouCritMultiplier(
     | 'troopClass'
     | 'formationId'
     | 'equippedWeaponTemplateId'
+    | 'equippedGauntletTemplateId'
     | 'equippedTemplateIds'
   >,
-  formationId?: FormationId
+  formationId?: FormationId,
+  defender?: Pick<BattleUnit, 'equippedHelmetTemplateId' | 'equippedTemplateIds'>
 ): number {
   let mult = 1.55;
   if (unit.specialRegimentId === 'bingzhou_wolf') {
@@ -2607,6 +2721,16 @@ export function getBingzhouCritMultiplier(
   }
   if (unitHasWeapon(unit, 'wpn_fangtian_halberd')) {
     mult += 0.2;
+  }
+  if (unitHasTreasure(unit, 'gnt_bawang_gauntlet')) {
+    mult += 0.2;
+  }
+  if (defender) {
+    if (unitHasTreasure(defender, 'hlm_fengchi_crown')) {
+      mult = 1 + (mult - 1) * 0.75;
+    } else if (unitHasTreasure(defender, 'hlm_tigerskull_helm')) {
+      mult = 1 + (mult - 1) * 0.8;
+    }
   }
   return Number(mult.toFixed(2));
 }
@@ -3416,8 +3540,10 @@ export function calculateHeroCoreAndDerived(
     core.ldr += 2;
   }
 
-  // 장착한 깃발(TROOP) 및 무기(WEAPON) 능력치 반영
-  for (const eqSlot of ['TROOP', 'WEAPON'] as const) {
+  let bonusEvade = 0;
+
+  // 장착한 깃발(TROOP), 무기(WEAPON), 방어구(ARMOR), 서적(BOOK), 투구(HELMET), 장갑(GAUNTLET), 배(SHIP), 전마(HORSE) 반영
+  for (const eqSlot of ['TROOP', 'WEAPON', 'ARMOR', 'HELMET', 'GAUNTLET', 'BOOK', 'SHIP', 'HORSE'] as const) {
     const eqInstId = hero.equippedItems?.[eqSlot];
     if (!eqInstId) continue;
     const item = inventory.find((i) => i.instanceId === eqInstId);
@@ -3433,6 +3559,15 @@ export function calculateHeroCoreAndDerived(
     bonusHp += st.hp ?? 0;
     bonusCrit += st.crit ?? 0;
     bonusMove += st.move ?? 0;
+    if (item.templateId === 'arm_baekeun_scale') {
+      bonusEvade += 8;
+    } else if (item.templateId === 'shp_zouge_skiff') {
+      bonusEvade += 6;
+    } else if (item.templateId === 'hrs_dilu_white') {
+      bonusEvade += 9;
+    } else if (item.templateId === 'hrs_jueying_shadow') {
+      bonusEvade += 8;
+    }
   }
 
   const colBonuses = options?.collectionBonuses;
@@ -3531,7 +3666,7 @@ export function calculateHeroCoreAndDerived(
     critRuleName: critProfile.critRuleName,
     evadeRate: Math.min(
       55,
-      Math.round(4 + core.agi * 0.4 + (regTotals.evadeBonus ?? 0) + horseBonuses.evadeBonus)
+      Math.round(4 + core.agi * 0.4 + (regTotals.evadeBonus ?? 0) + horseBonuses.evadeBonus + bonusEvade)
     ),
     moveRange: cls.moveRange + bonusMove + (fBonus?.moveBonus ?? 0),
     attackRange: baseAttackRange,
@@ -3641,28 +3776,44 @@ export function getEnemyRoleCalibration(
   };
 
   const diffTable: Record<number, { hp: number; off: number; def: number }> = {
-    1: { hp: 0.96, off: 0.9, def: 0.92 },
-    2: { hp: 1.22, off: 1.08, def: 1.08 },
-    3: { hp: 1.54, off: 1.3, def: 1.28 },
-    4: { hp: 1.98, off: 1.56, def: 1.52 },
-    5: { hp: 2.58, off: 1.88, def: 1.82 },
-    6: { hp: 3.12, off: 2.18, def: 2.1 },
-    7: { hp: 3.68, off: 2.48, def: 2.36 },
-    8: { hp: 4.3, off: 2.8, def: 2.64 },
-    9: { hp: 4.98, off: 3.14, def: 2.94 },
-    10: { hp: 5.75, off: 3.52, def: 3.28 },
+    1: { hp: 0.94, off: 0.88, def: 0.9 },
+    2: { hp: 1.14, off: 1.02, def: 1.03 },
+    3: { hp: 1.32, off: 1.14, def: 1.14 },
+    4: { hp: 1.64, off: 1.32, def: 1.32 },
+    5: { hp: 2.35, off: 1.74, def: 1.7 },
+    6: { hp: 3.75, off: 2.52, def: 2.36 },
+    7: { hp: 5.05, off: 3.12, def: 2.86 },
+    8: { hp: 6.5, off: 3.74, def: 3.36 },
+    9: { hp: 8.1, off: 4.38, def: 3.88 },
+    10: { hp: 9.75, off: 4.98, def: 4.35 },
   };
   const dScale = diffTable[d] ?? diffTable[10];
 
   const isAncient = tpl.era === 'ANCIENT_LEGEND';
   const tier2Lift = cls.tier === 2 && d >= 4 ? 0.05 : 0;
-  const eraHpMult = isAncient ? 1.12 : 1.0;
-  const eraOffMult = (isAncient ? 1.1 : 1.0) + tier2Lift;
-  const eraDefMult = (isAncient ? 1.08 : 1.0) + (cls.tier === 2 && d >= 4 ? 0.04 : 0);
+  const eraHpMult = isAncient ? 1.1 : 1.0;
+  const eraOffMult = (isAncient ? 1.08 : 1.0) + tier2Lift;
+  const eraDefMult = (isAncient ? 1.06 : 1.0) + (cls.tier === 2 && d >= 4 ? 0.04 : 0);
 
-  const bossHpScale = isBoss ? 1.38 + (d >= 5 ? (d - 4) * 0.06 : 0) : 1.0;
-  const bossOffScale = isBoss ? 1.18 + (d >= 5 ? (d - 4) * 0.03 : 0) : 1.0;
-  const bossDefScale = isBoss ? 1.15 + (d >= 5 ? (d - 4) * 0.025 : 0) : 1.0;
+  const bossHpScale = isBoss
+    ? d <= 2
+      ? 1.26
+      : d === 3
+      ? 1.32
+      : d === 4
+      ? 1.38
+      : 1.44 + (d - 5) * 0.08
+    : 1.0;
+  const bossOffScale = isBoss
+    ? d <= 3
+      ? 1.12
+      : 1.18 + (d >= 5 ? (d - 4) * 0.03 : 0)
+    : 1.0;
+  const bossDefScale = isBoss
+    ? d <= 3
+      ? 1.1
+      : 1.15 + (d >= 5 ? (d - 4) * 0.025 : 0)
+    : 1.0;
 
   const rt = roleTuning[archetype];
   return {
@@ -3700,10 +3851,12 @@ export function calculateEnemyDerived(
   const d = Math.max(1, Math.min(10, Math.floor(difficulty || 1)));
   const cal = getEnemyRoleCalibration(enemyTemplateId, troopClass, Boolean(isBoss), d);
 
-  const str = tpl.baseStats.str + (level - 1) * tpl.growthPerLevel.str + (cls.statBonuses.str ?? 0);
-  const int = tpl.baseStats.int + (level - 1) * tpl.growthPerLevel.int + (cls.statBonuses.int ?? 0);
-  const ldr = tpl.baseStats.ldr + (level - 1) * tpl.growthPerLevel.ldr + (cls.statBonuses.ldr ?? 0);
-  const agi = tpl.baseStats.agi + (level - 1) * tpl.growthPerLevel.agi + (cls.statBonuses.agi ?? 0);
+  const rawLvDelta = Math.max(0, level - 1);
+  const effGrowthLv = rawLvDelta <= 15 ? rawLvDelta : 15 + (rawLvDelta - 15) * 0.48;
+  const str = tpl.baseStats.str + effGrowthLv * tpl.growthPerLevel.str + (cls.statBonuses.str ?? 0);
+  const int = tpl.baseStats.int + effGrowthLv * tpl.growthPerLevel.int + (cls.statBonuses.int ?? 0);
+  const ldr = tpl.baseStats.ldr + effGrowthLv * tpl.growthPerLevel.ldr + (cls.statBonuses.ldr ?? 0);
+  const agi = tpl.baseStats.agi + effGrowthLv * tpl.growthPerLevel.agi + (cls.statBonuses.agi ?? 0);
 
   const rawCrit = Math.max(
     4,
@@ -3795,6 +3948,11 @@ export function getEffectiveAttackRange(unit: BattleUnit, terrain: TerrainType):
     (terrain === 'FOREST' || terrain === 'FORTRESS' || terrain === 'MOUNTAIN')
   ) {
     range += 1;
+  }
+  if (unitHasWeapon(unit, 'wpn_zhuge_crossbow')) {
+    range = Math.min(4, Math.max(2, range + 1));
+  } else if (unitHasWeapon(unit, 'wpn_shadow_knives')) {
+    range = Math.max(2, range);
   }
   return range;
 }
@@ -3942,7 +4100,20 @@ export function getUnitLiveCritProfile(unit: BattleUnit, formationId?: Formation
   }
 
   let raw = unit.stats.rawCritRate;
+  if (unitHasWeapon(unit, 'wpn_yitian_sword')) {
+    raw += 6;
+  }
+  if (unitHasTreasure(unit, 'gnt_archer_bracer')) {
+    raw += 6;
+  }
+  if (unitHasTreasure(unit, 'hrs_jueying_shadow')) {
+    raw += 7;
+  }
   if (skill?.id === 'tac_crit_focus') {
+    raw += 15;
+  } else if (skill?.id === 'wpn_yitian_verdict') {
+    raw += 15;
+  } else if (skill?.id === 'hrs_jueying_dash') {
     raw += 15;
   } else if (skill?.id === 'reg_hwageuk_hoengso') {
     raw += 25;
@@ -4279,9 +4450,26 @@ export function previewAttackDamage(params: {
       attacker.specialRegimentId === 'yeonin_hohyo' && attacker.specialRegimentHeirloomActive ? 0.55 : 0.35;
   }
 
-  // 명마 스킬 보너스: 평지 돌격(적토 질풍)
+  // 명마 스킬 보너스: 평지 돌격(적토 질풍) 및 보물 전마·배·서적·장갑 공격 보정
   if (atkHorseBonuses && attackerTerrain === 'PLAIN' && atkHorseBonuses.plainAtkPct > 0) {
     atkBonusMult += atkHorseBonuses.plainAtkPct / 100;
+  }
+  if (attackerTerrain === 'PLAIN') {
+    if (unitHasTreasure(attacker, 'hrs_chitu_redhare')) atkBonusMult += 0.14;
+    if (unitHasTreasure(attacker, 'hrs_fergana_steed')) atkBonusMult += 0.08;
+  }
+  if (attackerTerrain === 'RIVER' || targetTerrain === 'RIVER') {
+    if (unitHasTreasure(attacker, 'shp_louchuan_flagship')) atkBonusMult += 0.2;
+    else if (unitHasTreasure(attacker, 'shp_mengchong_ram')) atkBonusMult += 0.14;
+  }
+  if (unitHasTreasure(attacker, 'bk_sunzi_bingfa')) {
+    atkBonusMult += 0.1;
+  }
+  if (unitHasTreasure(attacker, 'bk_taiping_yao') && isMagic) {
+    atkBonusMult += 0.15;
+  }
+  if (!isMagic && unitHasTreasure(attacker, 'gnt_archer_bracer')) {
+    atkBonusMult += 0.08;
   }
 
   // 무기 고유 전투 보너스 (용담은창 돌격·대기병 +15%, 백우선 책략 +12%, 청룡단월 방어파쇄 +25%, 방천화극 파진 +15%)
@@ -4295,11 +4483,41 @@ export function previewAttackDamage(params: {
   if (unitHasWeapon(attacker, 'wpn_feather_fan') && isMagic) {
     atkBonusMult += 0.12;
   }
+  if (unitHasWeapon(attacker, 'wpn_taigong_tome') && isMagic) {
+    atkBonusMult += 0.16;
+  }
   if (
     skill?.id === 'wpn_qinglong_crescent' &&
     (defender.isGuarding || defender.statuses.some((s) => s.type === 'DEF_UP' || s.type === 'SHIELD'))
   ) {
     atkBonusMult += 0.25;
+  }
+  if (
+    !isMagic &&
+    unitHasWeapon(attacker, 'wpn_kaishan_axe') &&
+    (defender.isGuarding || defender.statuses.some((s) => s.type === 'DEF_UP' || s.type === 'SHIELD'))
+  ) {
+    atkBonusMult += 0.15;
+  }
+  if (
+    skill?.id === 'wpn_kaishan_cleave' &&
+    (defender.isGuarding || defender.statuses.some((s) => s.type === 'DEF_UP' || s.type === 'SHIELD'))
+  ) {
+    atkBonusMult += 0.18;
+  }
+  if (
+    !isMagic &&
+    unitHasWeapon(attacker, 'wpn_yitian_sword') &&
+    (defender.isBoss || defender.hp >= defender.stats.maxHp * 0.7)
+  ) {
+    atkBonusMult += 0.12;
+  }
+  if (
+    !isMagic &&
+    unitHasWeapon(attacker, 'wpn_shadow_knives') &&
+    (!defender.isGuarding || defender.statuses.some((s) => s.type === 'SLOW' || s.type === 'MORALE_DOWN'))
+  ) {
+    atkBonusMult += 0.14;
   }
 
   // Trait effects
@@ -4395,12 +4613,23 @@ export function previewAttackDamage(params: {
     (defender.hp <= defender.stats.maxHp * 0.65 || hasNegativeStatus(defender))
       ? 25
       : 0;
+  if (targetTerrain === 'RIVER') {
+    if (unitHasTreasure(defender, 'shp_louchuan_flagship')) defReduction *= 1.2;
+    else if (unitHasTreasure(defender, 'shp_mengchong_ram')) defReduction *= 1.14;
+  }
   if (attacker.team === 'ALLY') {
     const totalPierce = Math.min(
       85,
       (atkRegTotals?.defPiercePct ?? 0) +
         (atkHorseBonuses?.defPiercePct ?? 0) +
         (unitHasWeapon(attacker, 'wpn_qinglong_guandao') ? 12 : 0) +
+        (!isMagic && unitHasWeapon(attacker, 'wpn_kaishan_axe') ? 15 : 0) +
+        (skill?.id === 'wpn_kaishan_cleave' ? 18 : 0) +
+        (!isMagic && unitHasWeapon(attacker, 'wpn_zhuge_crossbow') ? 16 : 0) +
+        (skill?.id === 'wpn_zhuge_burst' ? 22 : 0) +
+        (!isMagic && unitHasTreasure(attacker, 'gnt_bawang_gauntlet') ? 14 : 0) +
+        (skill?.id === 'gnt_bawang_smash' ? 25 : 0) +
+        (skill?.id === 'hrs_chitu_charge_skill' ? 18 : 0) +
         (isSakpungIgnoreFacing ? 15 : 0) +
         (skill?.id === 'reg_hwageuk_hoengso' &&
         isLubuBingzhouFullConditionActive(attacker, resolvedAtkForm ?? formationId)
@@ -4451,9 +4680,39 @@ export function previewAttackDamage(params: {
     raw *= 0.82;
   }
 
-  // 자웅일대검(wpn_twin_swords) 방어 보정: 피격 피해 -8% 경감
+  // 자웅일대검(wpn_twin_swords) 및 방어구(ARMOR) 피해 경감 보정
   if (unitHasWeapon(defender, 'wpn_twin_swords')) {
     raw *= 0.92;
+  }
+  if (unitHasArmor(defender, 'arm_myeonggwang_plate')) {
+    raw *= 0.86;
+  }
+  if (unitHasArmor(defender, 'arm_bagua_robe')) {
+    raw *= isMagic ? 0.78 : 0.9;
+  }
+  if (unitHasArmor(defender, 'arm_baekeun_scale')) {
+    const isRangedOrAoe =
+      Boolean(skill && skill.aoeRadius > 0) ||
+      Boolean(skill && skill.range >= 2) ||
+      getEffectiveAttackRange(attacker, attackerTerrain) >= 2;
+    if (isRangedOrAoe) {
+      raw *= 0.88;
+    }
+  }
+  if (unitHasArmor(defender, 'arm_rattan_bulwark') && !isMagic) {
+    raw *= 0.82;
+  }
+  if (unitHasArmor(defender, 'arm_iron_brigandine')) {
+    raw *= 0.92;
+  }
+  // 투구(HELMET) 및 전마(HORSE) 피격 경감 보정
+  if (unitHasTreasure(defender, 'hlm_tigerskull_helm')) {
+    raw *= 0.9;
+  } else if (unitHasTreasure(defender, 'hlm_bronze_cap')) {
+    raw *= 0.94;
+  }
+  if (unitHasTreasure(defender, 'hrs_fergana_steed')) {
+    raw *= 0.93;
   }
 
   // 특수 병종 피격 감소 및 등갑군 전승 물리 반탄(-25%, 만렙 -32%) 및 명마 피해 감소
@@ -4547,7 +4806,18 @@ export function getFormationName(id: FormationId): string {
 export function getReachableTiles(params: {
   unit: Pick<
     BattleUnit,
-    'team' | 'troopClass' | 'x' | 'y' | 'stats' | 'statuses' | 'specialRegimentId' | 'specialRegimentHeirloomActive' | 'horseSkillIds'
+    | 'team'
+    | 'troopClass'
+    | 'x'
+    | 'y'
+    | 'stats'
+    | 'statuses'
+    | 'specialRegimentId'
+    | 'specialRegimentHeirloomActive'
+    | 'horseSkillIds'
+    | 'equippedShipTemplateId'
+    | 'equippedHorseTemplateId'
+    | 'equippedTemplateIds'
   >;
   units: Pick<BattleUnit, 'team' | 'hp' | 'x' | 'y'>[];
   tiles: TerrainType[][];
@@ -4572,6 +4842,12 @@ export function getReachableTiles(params: {
   const isHorseRoughIgnore = Boolean(
     unit.horseSkillIds?.some((id) => HORSE_SKILL_MAP[id]?.bonuses.ignoreRoughTerrainMove)
   );
+  const hasRoughTreasureMove =
+    unitHasTreasure(unit, 'hrs_chitu_redhare') || unitHasTreasure(unit, 'hrs_dilu_white');
+  const hasShipRiverMove =
+    unitHasTreasure(unit, 'shp_louchuan_flagship') ||
+    unitHasTreasure(unit, 'shp_mengchong_ram') ||
+    unitHasTreasure(unit, 'shp_zouge_skiff');
 
   const budget =
     typeof budgetOverride === 'number'
@@ -4606,8 +4882,9 @@ export function getReachableTiles(params: {
         unit.specialRegimentId === 'geumbum' &&
         Boolean(unit.specialRegimentHeirloomActive) &&
         terrain === 'RIVER';
+      const isShipRiverFree = hasShipRiverMove && terrain === 'RIVER';
       const stepCost =
-        isBaekmaFreeMove || isHorseRoughIgnore || isGeumbumRiverMove
+        isBaekmaFreeMove || isHorseRoughIgnore || hasRoughTreasureMove || isGeumbumRiverMove || isShipRiverFree
           ? 1
           : TERRAIN_INFO[terrain].moveCost;
       const newCost = cur.cost + stepCost;
@@ -4654,6 +4931,12 @@ export function unitHasSkill(
     | 'legendAwakened'
     | 'equippedTroopTemplateId'
     | 'equippedWeaponTemplateId'
+    | 'equippedArmorTemplateId'
+    | 'equippedHelmetTemplateId'
+    | 'equippedGauntletTemplateId'
+    | 'equippedBookTemplateId'
+    | 'equippedShipTemplateId'
+    | 'equippedHorseTemplateId'
     | 'equippedTemplateIds'
     | 'specialRegimentId'
   >,
@@ -4664,7 +4947,7 @@ export function unitHasSkill(
     unit.equippedSkillIds.includes(skillId) ||
     (isMasterEligibleHero(unit.heroId) && skillId === GONGSUNZAN_MASTER_SKILL_META.id) ||
     getHeroSpecialRegimentSkillIds(unit.specialRegimentId).includes(skillId) ||
-    getHeroWeaponSkillIds(unit.equippedWeaponTemplateId).includes(skillId)
+    getUnitAllTreasureSkillIds(unit).includes(skillId)
   ) {
     return true;
   }
@@ -4741,7 +5024,7 @@ export function getUnitThreatEnvelope(params: {
     unit.signatureSkillId,
     ...unit.equippedSkillIds,
     ...getHeroSpecialRegimentSkillIds(unit.specialRegimentId),
-    ...getHeroWeaponSkillIds(unit.equippedWeaponTemplateId),
+    ...getUnitAllTreasureSkillIds(unit),
   ];
   const readyOffensiveSkills = [...new Set(skillIds)]
     .map((id) => SKILLS[id])

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { ITEM_TEMPLATES, SKILLS, SUPPLY_ART } from '../data/gameData';
 import {
+  EquipmentCategory,
   HorseItemBag,
   HorseItemType,
   InventoryItem,
@@ -44,8 +45,22 @@ interface ArmoryShopViewProps {
   compact?: boolean;
 }
 
-type ShopPortalId = 'WEAPONS' | 'SUPPLIES' | 'STABLE_SUPPLIES' | 'SKILL_GACHA';
+type ShopPortalId = 'WEAPONS' | 'SUPPLIES' | 'SKILL_GACHA';
 type WeaponRarityFilter = 'ALL' | 'LEGENDARY' | 'EPIC' | 'RARE';
+type GearCategoryFilter = 'ALL' | EquipmentCategory;
+
+const EQUIPMENT_CATEGORY_KO: Record<GearCategoryFilter, string> = {
+  ALL: '전 분류',
+  MELEE: '근접',
+  RANGED: '원거리',
+  INTELLECT: '지력',
+  ARMOR: '방어구',
+  BOOK: '서적',
+  HELMET: '투구',
+  GAUNTLET: '장갑',
+  SHIP: '배',
+  HORSE: '전마',
+};
 
 const RARITY_COLORS: Record<Rarity, string> = {
   COMMON: '#9EA4B0',
@@ -99,6 +114,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
     openSkillGachaNonce > 0 ? 'SKILL_GACHA' : 'WEAPONS'
   );
   const [weaponRarityFilter, setWeaponRarityFilter] = useState<WeaponRarityFilter>('ALL');
+  const [gearCategoryFilter, setGearCategoryFilter] = useState<GearCategoryFilter>('ALL');
   const [gachaResults, setGachaResults] = useState<SkillGachaPullResult[]>([]);
   const [detailTemplate, setDetailTemplate] = useState<ItemTemplate | null>(null);
   const [skillModalState, setSkillModalState] = useState<{
@@ -117,15 +133,35 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
     [storedSkillBooks]
   );
 
-  const weaponTemplates = useMemo(
-    () => Object.values(ITEM_TEMPLATES).filter((tpl) => tpl.slot === 'WEAPON'),
+  const treasureTemplates = useMemo(
+    () => Object.values(ITEM_TEMPLATES).filter((tpl) => tpl.slot !== 'TROOP'),
     []
   );
 
   const filteredWeaponTemplates = useMemo(() => {
-    if (weaponRarityFilter === 'ALL') return weaponTemplates;
-    return weaponTemplates.filter((wpn) => wpn.rarity === weaponRarityFilter);
-  }, [weaponTemplates, weaponRarityFilter]);
+    return treasureTemplates.filter((wpn) => {
+      if (weaponRarityFilter !== 'ALL' && wpn.rarity !== weaponRarityFilter) return false;
+      if (gearCategoryFilter !== 'ALL') {
+        const cat: EquipmentCategory =
+          wpn.equipmentCategory ??
+          (wpn.slot === 'ARMOR'
+            ? 'ARMOR'
+            : wpn.slot === 'BOOK'
+            ? 'BOOK'
+            : wpn.slot === 'HELMET'
+            ? 'HELMET'
+            : wpn.slot === 'GAUNTLET'
+            ? 'GAUNTLET'
+            : wpn.slot === 'SHIP'
+            ? 'SHIP'
+            : wpn.slot === 'HORSE'
+            ? 'HORSE'
+            : 'MELEE');
+        if (cat !== gearCategoryFilter) return false;
+      }
+      return true;
+    });
+  }, [treasureTemplates, weaponRarityFilter, gearCategoryFilter]);
 
   const weaponOwnedCounts = useMemo(() => {
     const map: Record<string, number> = {};
@@ -151,9 +187,8 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
     label: string;
     sub: string;
   }[] = [
-    { id: 'WEAPONS', label: '보물 상점', sub: `명품 무기 ${weaponTemplates.length}종` },
-    { id: 'SUPPLIES', label: '보급품 상점', sub: '교본 · 명주 · 수련석 · 마구간' },
-    { id: 'STABLE_SUPPLIES', label: '전마 상점', sub: '마패 · 말 먹이 · 발굽 · 조교서' },
+    { id: 'WEAPONS', label: '보물 상점', sub: `무기·방어구·서적·투구·장갑·배·전마 ${treasureTemplates.length}종` },
+    { id: 'SUPPLIES', label: '보급품 상점', sub: '교본 · 명주 · 수련석 · 마구간 물품' },
     { id: 'SKILL_GACHA', label: '비서 뽑기', sub: `기본 스킬 ${basicSkills.length}종` },
   ];
 
@@ -453,39 +488,75 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                 {shopPortal === 'WEAPONS' && (
                   <div data-testid="weapon-shop-panel" className={compact ? 'space-y-2.5' : 'space-y-4'}>
                     {/* Top Treasure Shelf Filter Bar */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#7D3A2A]/60">
-                      <div>
-                        <h3 className="text-sm @xl:text-base font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
-                          <Swords className="w-4 h-4 text-[#F5C469]" />
-                          보물 상점 · 명품 무기 ({filteredWeaponTemplates.length}/{weaponTemplates.length}종)
-                        </h3>
-                        <p className="text-[11px] text-[#E6C7A3]">
-                          무기 아이콘 클릭 시 <strong>보물 정보</strong>, 녹색 스킬 버튼 클릭 시 <strong>보물 스킬 상세</strong>를 확인할 수 있습니다.
-                        </p>
+                    <div className="space-y-2 pb-2 border-b border-[#7D3A2A]/60">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h3 className="text-sm @xl:text-base font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
+                            <Swords className="w-4 h-4 text-[#F5C469]" />
+                            보물 상점 · 무기 · 방어구 · 서적 · 투구 · 장갑 · 배 · 전마 ({filteredWeaponTemplates.length}/{treasureTemplates.length}종)
+                          </h3>
+                          <p className="text-[11px] text-[#E6C7A3]">
+                            전마를 포함한 모든 보물 장착품을 구매할 수 있습니다. 아이콘 클릭 시 <strong>보물 정보</strong>, 녹색 스킬 버튼 클릭 시 <strong>보물 스킬 상세</strong>를 확인하세요.
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full">
+                          {(
+                            [
+                              { id: 'ALL', label: '전체' },
+                              { id: 'LEGENDARY', label: '전설' },
+                              { id: 'EPIC', label: '영웅' },
+                              { id: 'RARE', label: '희귀' },
+                            ] as const
+                          ).map((tab) => {
+                            const active = weaponRarityFilter === tab.id;
+                            return (
+                              <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => setWeaponRarityFilter(tab.id)}
+                                className={`px-2.5 py-1 rounded text-[11px] font-bold border transition-colors whitespace-nowrap cursor-pointer ${
+                                  active
+                                    ? 'bg-[#6F2A22] border-[#F2C96B] text-[#FFF3D6]'
+                                    : 'bg-[#28110F]/80 border-[#644230] text-[#CFB69A] hover:text-[#FFF0D6]'
+                                }`}
+                              >
+                                {tab.label}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
 
-                      <div className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full">
+                      <div className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full pb-0.5">
                         {(
                           [
-                            { id: 'ALL', label: '전체' },
-                            { id: 'LEGENDARY', label: '전설' },
-                            { id: 'EPIC', label: '영웅' },
-                            { id: 'RARE', label: '희귀' },
-                          ] as const
-                        ).map((tab) => {
-                          const active = weaponRarityFilter === tab.id;
+                            'ALL',
+                            'MELEE',
+                            'RANGED',
+                            'INTELLECT',
+                            'ARMOR',
+                            'BOOK',
+                            'HELMET',
+                            'GAUNTLET',
+                            'SHIP',
+                            'HORSE',
+                          ] as GearCategoryFilter[]
+                        ).map((cat) => {
+                          const active = gearCategoryFilter === cat;
                           return (
                             <button
-                              key={tab.id}
+                              key={cat}
                               type="button"
-                              onClick={() => setWeaponRarityFilter(tab.id)}
-                              className={`px-2.5 py-1 rounded text-[11px] font-bold border transition-colors whitespace-nowrap cursor-pointer ${
+                              data-testid={`shop-gear-cat-${cat}`}
+                              onClick={() => setGearCategoryFilter(cat)}
+                              className={`px-2.5 py-1 rounded text-[11px] font-bold border transition-colors whitespace-nowrap cursor-pointer shrink-0 ${
                                 active
-                                  ? 'bg-[#6F2A22] border-[#F2C96B] text-[#FFF3D6]'
-                                  : 'bg-[#28110F]/80 border-[#644230] text-[#CFB69A] hover:text-[#FFF0D6]'
+                                  ? 'bg-[#462917] border-[#E5B85C] text-[#FFE8B3]'
+                                  : 'bg-[#220E0C]/80 border-[#573928] text-[#BFA58B] hover:text-[#FFF0D6]'
                               }`}
                             >
-                              {tab.label}
+                              {EQUIPMENT_CATEGORY_KO[cat]}
                             </button>
                           );
                         })}
@@ -560,7 +631,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                                   src={wpn.imageUrl}
                                   name={wpn.name}
                                   rarity={wpn.rarity}
-                                  slot="WEAPON"
+                                  slot={wpn.slot}
                                   weaponType={wpn.weaponType}
                                   size={compact ? 'md' : 'lg'}
                                 />
@@ -766,46 +837,6 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                         </div>
                       </div>
                     )}
-                  </div>
-                )}
-
-                {shopPortal === 'STABLE_SUPPLIES' && onBuyHorseItem && (
-                  <div data-testid="stable-shop-panel" className="space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#7D3A2A]/60">
-                      <div>
-                        <h3 className="text-sm @xl:text-base font-extrabold text-[#FFEBC4]">
-                          마구간 명마 보급 상점 (먹이 · 말굽 · 조교서)
-                        </h3>
-                        <p className="text-[11px] text-[#E6C7A3]">
-                          모든 물품은 [성채 경영 → 성채 마구간]에서 즉시 사용할 수 있으며, 기본 군마에는 10종 중 4종의 명마 스킬이 랜덤 부여됩니다.
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-4 gap-2.5 @2xl:gap-3.5">
-                      {(
-                        [
-                          { type: 'HORSE_SUMMON' as const, rarity: 'EPIC' as Rarity, chips: ['랜덤 4스킬', '기본 군마'] },
-                          { type: 'HORSE_FEED' as const, rarity: 'COMMON' as Rarity, chips: ['EXP +60', '군마 성장'] },
-                          { type: 'HORSE_HOOF' as const, rarity: 'RARE' as Rarity, chips: ['말굽 +1강', '최대 +5강'] },
-                          { type: 'HORSE_RETRAIN' as const, rarity: 'LEGENDARY' as Rarity, chips: ['10종 풀', '스킬 재추첨'] },
-                        ]
-                      ).map(({ type, rarity, chips }) => {
-                        const def = HORSE_ITEM_DEFS[type];
-                        const owned = horseItems[def.bagKey] ?? 0;
-                        return renderEventShopCard({
-                          key: `stable_tab_${type}`,
-                          title: def.name,
-                          rarity,
-                          badgeCountText: `보유 ${owned}`,
-                          statsChips: chips,
-                          description: def.detail,
-                          price: def.price,
-                          canBuy: gold >= def.price,
-                          onBuy: () => onBuyHorseItem(type),
-                        });
-                      })}
-                    </div>
                   </div>
                 )}
 

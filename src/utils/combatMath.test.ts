@@ -45,9 +45,11 @@ import {
   FormationId,
   HeroInstance,
   HeroPromotionTier,
+  InventoryItem,
   SpecialRegimentState,
   TerrainType,
 } from '../types/game';
+import { buildSimPreset, getSimAvgPartyLevel, simulateBattle } from './battleSim';
 import {
   BOOK_EXP_PER_GAIN,
   GONGSUNZAN_MAX_RANK,
@@ -109,10 +111,15 @@ import {
   getBaekmaCounterBlockChance,
   getBaekmaReflectDmgReduction,
   getEffectiveAttackRange,
+  getHeroArmorSkillIds,
   getHeroAssignedHorse,
   getHeroAssignedSpecialRegiment,
+  getHeroEquippedArmor,
+  getHeroEquippedTreasure,
   getHeroHorseBonuses,
   getHeroSpecialRegimentSkillIds,
+  getUnitAllTreasureSkillIds,
+  getWeaponHealBonusMult,
   getNansaArrowCount,
   getReachableTiles,
   getSkillGrade,
@@ -636,9 +643,21 @@ test('strictly 10 regular RTK troop classes and 8 flag-only TROOP items exist (7
   const items = Object.values(ITEM_TEMPLATES);
   const troopItems = items.filter((it) => it.slot === 'TROOP');
   const weaponItems = items.filter((it) => it.slot === 'WEAPON');
+  const armorItems = items.filter((it) => it.slot === 'ARMOR');
+  const bookItems = items.filter((it) => it.slot === 'BOOK');
+  const helmetItems = items.filter((it) => it.slot === 'HELMET');
+  const gauntletItems = items.filter((it) => it.slot === 'GAUNTLET');
+  const shipItems = items.filter((it) => it.slot === 'SHIP');
+  const horseItems = items.filter((it) => it.slot === 'HORSE');
   assert.equal(troopItems.length, 8);
-  assert.equal(weaponItems.length, 6);
-  assert.equal(items.length, 14);
+  assert.equal(weaponItems.length, 12);
+  assert.equal(armorItems.length, 5);
+  assert.equal(bookItems.length, 3);
+  assert.equal(helmetItems.length, 3);
+  assert.equal(gauntletItems.length, 3);
+  assert.equal(shipItems.length, 3);
+  assert.equal(horseItems.length, 4);
+  assert.equal(items.length, 41);
   assert.ok(HERO_TEMPLATES.gongsunzan.startingSkills.includes('tac_rain_arrows'));
 });
 
@@ -2135,9 +2154,9 @@ test('bingzhou_wolf grants universal crit-AoE skills and unlocks Lu Bu full-cond
   assert.equal(fullHwageukPreview.estimatedCritRate, 100);
 });
 
-test('6 armory weapons, 연주 3~6 arrow scaling, and 원사 max-3 turn reaction forecast work properly', () => {
+test('armory weapons (12), 연주 3~6 arrow scaling, and 원사 max-3 turn reaction forecast work properly', () => {
   const weapons = Object.values(ITEM_TEMPLATES).filter((it) => it.slot === 'WEAPON');
-  assert.equal(weapons.length, 6);
+  assert.equal(weapons.length, 12);
   const bowTpl = ITEM_TEMPLATES.wpn_yeonju_wonsa_bow;
   assert.ok(bowTpl);
   assert.equal(bowTpl.weaponType, 'BOW');
@@ -2226,9 +2245,12 @@ test('6 armory weapons, 연주 3~6 arrow scaling, and 원사 max-3 turn reaction
   });
   assert.equal(forecastExhausted.assistAllies[0].remainingUses, 0);
 
-  // All 6 weapons use dedicated wpn_* art, grant valid active skills, and expose 2 treasureSkills
+  // All 12 weapons use either dedicated wpn_* art or crisp SVG fallback (empty imageUrl), grant valid active skills, and expose 2 treasureSkills
   for (const wpn of weapons) {
-    assert.ok(wpn.imageUrl.includes('/src/assets/images/wpn_'), `${wpn.id} uses bespoke weapon art`);
+    assert.ok(
+      wpn.imageUrl === '' || wpn.imageUrl.includes('/src/assets/images/wpn_'),
+      `${wpn.id} uses bespoke weapon art or SVG fallback`
+    );
     assert.ok((wpn.grantedSkillIds?.length ?? 0) >= 1, `${wpn.id} grants active skill`);
     for (const skId of wpn.grantedSkillIds ?? []) {
       assert.ok(SKILLS[skId], `${skId} exists in SKILLS`);
@@ -2587,6 +2609,335 @@ test('RTK Citadel governance: seasons, precinct metadata, 1:1 officer synergy, c
   assert.ok(governedAffair.wood > plainAffair.wood);
   assert.ok(governedAffair.iron > plainAffair.iron);
 });
+
+test('diverse equipment categories (MELEE, RANGED, INTELLECT, ARMOR) grant skills, stats, range, crit, and mitigations', () => {
+  const weapons = Object.values(ITEM_TEMPLATES).filter((i) => i.slot === 'WEAPON');
+  const armors = Object.values(ITEM_TEMPLATES).filter((i) => i.slot === 'ARMOR');
+
+  assert.equal(weapons.filter((w) => w.equipmentCategory === 'MELEE').length, 6);
+  assert.equal(weapons.filter((w) => w.equipmentCategory === 'RANGED').length, 3);
+  assert.equal(weapons.filter((w) => w.equipmentCategory === 'INTELLECT').length, 3);
+  assert.equal(armors.filter((a) => a.equipmentCategory === 'ARMOR').length, 5);
+
+  for (const gear of [...weapons, ...armors]) {
+    for (const skId of gear.grantedSkillIds ?? []) {
+      assert.ok(SKILLS[skId], `Missing skill definition for ${skId}`);
+    }
+  }
+
+  // Equip armor + new weapons on a hero and verify derived stats
+  const hero = makeHeroFixture('guanyu', 4);
+  const inv: InventoryItem[] = [
+    { instanceId: 'test_axe', templateId: 'wpn_kaishan_axe', upgradeLevel: 0 },
+    { instanceId: 'test_plate', templateId: 'arm_myeonggwang_plate', upgradeLevel: 0 },
+    { instanceId: 'test_scale', templateId: 'arm_baekeun_scale', upgradeLevel: 0 },
+  ];
+  const bareStats = calculateHeroCoreAndDerived(hero, inv, DEFAULT_BUILDINGS);
+
+  hero.equippedItems = { WEAPON: 'test_axe', ARMOR: 'test_plate' };
+  const equippedArmor = getHeroEquippedArmor(hero, inv);
+  assert.equal(equippedArmor?.id, 'arm_myeonggwang_plate');
+  assert.deepEqual(getHeroArmorSkillIds('arm_myeonggwang_plate'), ['arm_myeonggwang_bulwark']);
+
+  const armoredStats = calculateHeroCoreAndDerived(hero, inv, DEFAULT_BUILDINGS);
+  assert.ok(armoredStats.derived.maxHp > bareStats.derived.maxHp);
+  assert.ok(armoredStats.derived.def > bareStats.derived.def);
+  assert.ok(armoredStats.derived.atk > bareStats.derived.atk);
+
+  // arm_baekeun_scale gives +8 evade bonus
+  const scaleHero = makeHeroFixture('zhaoyun', 4);
+  const scaleBare = calculateHeroCoreAndDerived(scaleHero, inv, DEFAULT_BUILDINGS);
+  scaleHero.equippedItems = { ARMOR: 'test_scale' };
+  const scaleEquipped = calculateHeroCoreAndDerived(scaleHero, inv, DEFAULT_BUILDINGS);
+  assert.ok(scaleEquipped.derived.evadeRate >= scaleBare.derived.evadeRate + 8);
+
+  // Range bonuses: zhuge_crossbow +1 (capped 4), shadow_knives min 2
+  const rangedUnit: BattleUnit = {
+    uid: 'u_ranged',
+    heroId: 'sunshangxiang',
+    name: '손상향',
+    title: '궁요희',
+    portraitUrl: HERO_TEMPLATES.sunshangxiang.portraitUrl,
+    team: 'ALLY',
+    row: 'BACK',
+    level: 5,
+    troopClass: 'crossbowman',
+    element: 'WOOD',
+    traits: [],
+    stats: { ...armoredStats.derived, attackRange: 3 },
+    hp: armoredStats.derived.maxHp,
+    sp: 100,
+    x: 0,
+    y: 0,
+    movedDistThisTurn: 0,
+    hasMoved: false,
+    hasActed: false,
+    isGuarding: false,
+    cooldowns: {},
+    statuses: [],
+    equippedSkillIds: ['wpn_zhuge_burst'],
+    signatureSkillId: HERO_TEMPLATES.sunshangxiang.signatureSkillId,
+    skillLevels: { wpn_zhuge_burst: 1 },
+    equippedWeaponTemplateId: 'wpn_zhuge_crossbow',
+    equippedArmorTemplateId: 'arm_baekeun_scale',
+  };
+  assert.equal(getEffectiveAttackRange(rangedUnit, 'PLAIN'), 4);
+
+  const knifeUnit: BattleUnit = {
+    ...rangedUnit,
+    troopClass: 'blade_infantry',
+    stats: { ...rangedUnit.stats, attackRange: 1 },
+    equippedWeaponTemplateId: 'wpn_shadow_knives',
+  };
+  assert.equal(getEffectiveAttackRange(knifeUnit, 'PLAIN'), 2);
+
+  // Crit & heal helpers
+  const critBaseUnit: BattleUnit = {
+    ...knifeUnit,
+    stats: { ...knifeUnit.stats, rawCritRate: 18 },
+    equippedWeaponTemplateId: undefined,
+  };
+  const yitianUnit: BattleUnit = {
+    ...critBaseUnit,
+    equippedWeaponTemplateId: 'wpn_yitian_sword',
+  };
+  assert.ok(getUnitLiveCritProfile(yitianUnit).critRate >= getUnitLiveCritProfile(critBaseUnit).critRate + 6);
+  assert.equal(getWeaponHealBonusMult({ ...yitianUnit, equippedWeaponTemplateId: 'wpn_seven_star_staff' }), 1.2);
+  assert.equal(getWeaponHealBonusMult(yitianUnit), 1);
+
+  // Armor mitigation multipliers in previewAttackDamage
+  const attacker: BattleUnit = {
+    ...rangedUnit,
+    team: 'ENEMY',
+    troopClass: 'archer',
+    stats: { ...rangedUnit.stats, atk: 500, mag: 400, def: 120, attackRange: 2 },
+    equippedWeaponTemplateId: undefined,
+    equippedArmorTemplateId: undefined,
+  };
+  const plainDefender: BattleUnit = {
+    ...rangedUnit,
+    troopClass: 'spearman',
+    stats: { ...rangedUnit.stats, def: 150, attackRange: 1 },
+    equippedWeaponTemplateId: undefined,
+    equippedArmorTemplateId: undefined,
+  };
+  const bonds = {};
+  const bareDmg = previewAttackDamage({
+    attacker,
+    defender: plainDefender,
+    allUnits: [attacker, plainDefender],
+    bonds,
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    attackerTerrain: 'PLAIN',
+  }).estimatedDamage;
+  const plateDmg = previewAttackDamage({
+    attacker,
+    defender: { ...plainDefender, equippedArmorTemplateId: 'arm_myeonggwang_plate' },
+    allUnits: [attacker, plainDefender],
+    bonds,
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    attackerTerrain: 'PLAIN',
+  }).estimatedDamage;
+  const scaleDmg = previewAttackDamage({
+    attacker,
+    defender: { ...plainDefender, equippedArmorTemplateId: 'arm_baekeun_scale' },
+    allUnits: [attacker, plainDefender],
+    bonds,
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    attackerTerrain: 'PLAIN',
+  }).estimatedDamage;
+  assert.ok(plateDmg < bareDmg);
+  assert.ok(scaleDmg < bareDmg);
+});
+
+test('seeded combat simulations confirm balanced progression curve across D1-D10 without 0% walls or progression inversion', () => {
+  const winRateFor = (tier: Parameters<typeof buildSimPreset>[0], diff: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10, sampleSeeds = 5) => {
+    const preset = buildSimPreset(tier);
+    const avgLv = getSimAvgPartyLevel(preset.roster);
+    let wins = 0;
+    let total = 0;
+    for (let s = 1; s <= sampleSeeds; s++) {
+      const missions = generateSandboxMissions(avgLv, s).slice(0, 3);
+      for (const m of missions) {
+        const scaled = scaleMissionToDifficulty(m, diff);
+        const res = simulateBattle(preset, scaled, s * 1000 + diff * 13);
+        total++;
+        if (res.winner === 'ALLY') wins++;
+      }
+    }
+    return Math.round((wins / Math.max(1, total)) * 100);
+  };
+
+  const starterD1 = winRateFor('STARTER_SHU', 1);
+  const starterD2 = winRateFor('STARTER_SHU', 2);
+  assert.ok(starterD1 >= 70, `STARTER D1 winrate too low: ${starterD1}%`);
+  assert.ok(starterD2 >= 35 && starterD2 <= 85, `STARTER D2 winrate out of healthy range: ${starterD2}%`);
+
+  const earlyD3 = winRateFor('EARLY_MID', 3);
+  assert.ok(earlyD3 >= 45, `EARLY_MID D3 winrate should not hit a brick wall: ${earlyD3}%`);
+
+  const midD5 = winRateFor('MID_LATE_NEW_GEAR', 5);
+  assert.ok(midD5 >= 50, `MID_LATE_NEW_GEAR D5 winrate too low: ${midD5}%`);
+
+  const endD6 = winRateFor('ENDGAME_NEW_GEAR', 6);
+  const endD8 = winRateFor('ENDGAME_NEW_GEAR', 8);
+  const endD10 = winRateFor('ENDGAME_NEW_GEAR', 10);
+  assert.ok(endD6 >= 85, `ENDGAME D6 winrate too low: ${endD6}%`);
+  assert.ok(endD8 >= 65 && endD8 <= 100, `ENDGAME D8 winrate out of range: ${endD8}%`);
+  assert.ok(endD10 >= 25 && endD10 <= 75, `ENDGAME D10 Nightmare V should be hard yet winnable: ${endD10}%`);
+  assert.ok(endD6 >= endD8 && endD8 >= endD10, `Endgame winrate must decrease monotonically with difficulty (${endD6} -> ${endD8} -> ${endD10})`);
+});
+
+test('5 new treasure categories (BOOK, HELMET, GAUNTLET, SHIP, HORSE) each include LEGENDARY gear, valid skills, stats, movement, and combat math', () => {
+  const slots = ['BOOK', 'HELMET', 'GAUNTLET', 'SHIP', 'HORSE'] as const;
+  for (const s of slots) {
+    const matches = Object.values(ITEM_TEMPLATES).filter((it) => it.slot === s);
+    assert.ok(matches.length >= 3, `Expected at least 3 items in ${s}`);
+    const legends = matches.filter((it) => it.rarity === 'LEGENDARY');
+    assert.equal(legends.length, 1, `Expected 1 LEGENDARY treasure in ${s}`);
+    assert.ok(legends[0].imageUrl.startsWith('/src/assets/images/tr_'), `Missing generated image for ${legends[0].id}`);
+    for (const item of matches) {
+      assert.ok((item.grantedSkillIds?.length ?? 0) >= 1, `Missing grantedSkillIds on ${item.id}`);
+      for (const sid of item.grantedSkillIds ?? []) {
+        assert.ok(SKILLS[sid], `Skill ${sid} missing from SKILLS for ${item.id}`);
+      }
+    }
+  }
+
+  // Equip all 7 treasure slots simultaneously on a hero and verify calculateHeroCoreAndDerived + helpers
+  const baseHero = makeHeroFixture('zhaoyun', 5);
+  const inv: InventoryItem[] = [
+    { instanceId: 'i_wpn', templateId: 'wpn_dragon_spear', upgradeLevel: 0 },
+    { instanceId: 'i_arm', templateId: 'arm_myeonggwang_plate', upgradeLevel: 0 },
+    { instanceId: 'i_bk', templateId: 'bk_taiping_yao', upgradeLevel: 0 },
+    { instanceId: 'i_hlm', templateId: 'hlm_fengchi_crown', upgradeLevel: 0 },
+    { instanceId: 'i_gnt', templateId: 'gnt_bawang_gauntlet', upgradeLevel: 0 },
+    { instanceId: 'i_shp', templateId: 'shp_louchuan_flagship', upgradeLevel: 0 },
+    { instanceId: 'i_hrs', templateId: 'hrs_chitu_redhare', upgradeLevel: 0 },
+  ];
+  const fullGearHero: HeroInstance = {
+    ...baseHero,
+    equippedItems: {
+      WEAPON: 'i_wpn',
+      ARMOR: 'i_arm',
+      BOOK: 'i_bk',
+      HELMET: 'i_hlm',
+      GAUNTLET: 'i_gnt',
+      SHIP: 'i_shp',
+      HORSE: 'i_hrs',
+    },
+  };
+
+  assert.equal(getHeroEquippedTreasure(fullGearHero, inv, 'BOOK')?.id, 'bk_taiping_yao');
+  assert.equal(getHeroEquippedTreasure(fullGearHero, inv, 'HORSE')?.id, 'hrs_chitu_redhare');
+
+  const bareRes = calculateHeroCoreAndDerived(baseHero, [], DEFAULT_BUILDINGS);
+  const gearRes = calculateHeroCoreAndDerived(fullGearHero, inv, DEFAULT_BUILDINGS);
+  assert.ok(gearRes.derived.atk > bareRes.derived.atk + 60);
+  assert.ok(gearRes.derived.mag > bareRes.derived.mag + 40);
+  assert.ok(gearRes.derived.def > bareRes.derived.def + 70);
+  assert.ok(gearRes.derived.maxHp > bareRes.derived.maxHp + 500);
+  assert.equal(gearRes.derived.moveRange, bareRes.derived.moveRange + 4); // +1 dragon spear +1 ship +2 chitu
+
+  // Unit skill aggregation across all slots
+  const unitAllSkills = getUnitAllTreasureSkillIds({
+    equippedWeaponTemplateId: 'wpn_dragon_spear',
+    equippedArmorTemplateId: 'arm_myeonggwang_plate',
+    equippedBookTemplateId: 'bk_taiping_yao',
+    equippedHelmetTemplateId: 'hlm_fengchi_crown',
+    equippedGauntletTemplateId: 'gnt_bawang_gauntlet',
+    equippedShipTemplateId: 'shp_louchuan_flagship',
+    equippedHorseTemplateId: 'hrs_chitu_redhare',
+  });
+  assert.ok(unitAllSkills.includes('bk_taiping_storm'));
+  assert.ok(unitAllSkills.includes('hlm_fengchi_roar'));
+  assert.ok(unitAllSkills.includes('gnt_bawang_smash'));
+  assert.ok(unitAllSkills.includes('shp_dragon_ram'));
+  assert.ok(unitAllSkills.includes('hrs_chitu_charge_skill'));
+
+  // Heal bonus & crit multiplier + helmet crit reduction
+  const healerUnit = makeBattleUnitFixture('zhugeliang', 'CRANE', 'ALLY', 0, 0);
+  assert.equal(getWeaponHealBonusMult({ ...healerUnit, equippedBookTemplateId: 'bk_taiping_yao' }), 1.15);
+  assert.equal(getWeaponHealBonusMult({ ...healerUnit, equippedBookTemplateId: 'bk_qingnang_med' }), 1.18);
+
+  const critAttacker = makeBattleUnitFixture('lubu', 'CRESCENT', 'ALLY', 1, 1);
+  const baseCritMult = getBingzhouCritMultiplier(critAttacker, 'CRESCENT');
+  const bawangCritMult = getBingzhouCritMultiplier(
+    { ...critAttacker, equippedGauntletTemplateId: 'gnt_bawang_gauntlet' },
+    'CRESCENT'
+  );
+  assert.ok(bawangCritMult > baseCritMult);
+  const reducedCritMult = getBingzhouCritMultiplier(
+    { ...critAttacker, equippedGauntletTemplateId: 'gnt_bawang_gauntlet' },
+    'CRESCENT',
+    { equippedHelmetTemplateId: 'hlm_fengchi_crown' }
+  );
+  assert.ok(reducedCritMult < bawangCritMult);
+
+  // Terrain movement: River cost=1 for SHIP, Rough terrain cost=1 for chitu/dilu
+  const riverTiles: TerrainType[][] = [
+    ['PLAIN', 'RIVER', 'FOREST'],
+    ['PLAIN', 'MOUNTAIN', 'PLAIN'],
+    ['PLAIN', 'PLAIN', 'PLAIN'],
+  ];
+  const shipMover: BattleUnit = {
+    ...makeBattleUnitFixture('zhouyu', 'CRANE', 'ALLY', 0, 0),
+    stats: { ...makeBattleUnitFixture('zhouyu', 'CRANE', 'ALLY', 0, 0).stats, moveRange: 2 },
+    equippedShipTemplateId: 'shp_louchuan_flagship',
+  };
+  const shipReach = getReachableTiles({ unit: shipMover, units: [shipMover], tiles: riverTiles, cols: 3, rows: 3 });
+  assert.equal(shipReach.has('1,0'), true, 'SHIP treasure moves across RIVER at cost 1');
+
+  const chituMover: BattleUnit = {
+    ...shipMover,
+    equippedShipTemplateId: undefined,
+    equippedHorseTemplateId: 'hrs_chitu_redhare',
+  };
+  const chituReach = getReachableTiles({ unit: chituMover, units: [chituMover], tiles: riverTiles, cols: 3, rows: 3 });
+  assert.equal(chituReach.has('2,0'), true, 'Chitu redhare passes RIVER + FOREST at cost 1 each within moveRange 2');
+  assert.equal(chituReach.has('1,1'), true, 'Chitu redhare enters MOUNTAIN at cost 1');
+
+  // Preview attack damage bonuses: sunzi +10%, bawang pierce, helm dmg reduction, chitu plain bonus
+  const targetEnemy = makeBattleUnitFixture('caocao', 'SQUARE', 'ENEMY', 2, 0);
+  targetEnemy.stats = { ...targetEnemy.stats, def: 220 };
+  const allyAtk = makeBattleUnitFixture('guanyu', 'CRANE', 'ALLY', 1, 0);
+  allyAtk.stats = { ...allyAtk.stats, atk: 520, mag: 300 };
+
+  const basePrev = previewAttackDamage({
+    attacker: allyAtk,
+    defender: targetEnemy,
+    allUnits: [allyAtk, targetEnemy],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    attackerTerrain: 'PLAIN',
+  }).estimatedDamage;
+  const sunziPrev = previewAttackDamage({
+    attacker: { ...allyAtk, equippedBookTemplateId: 'bk_sunzi_bingfa' },
+    defender: targetEnemy,
+    allUnits: [allyAtk, targetEnemy],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    attackerTerrain: 'PLAIN',
+  }).estimatedDamage;
+  const helmMitigatedPrev = previewAttackDamage({
+    attacker: allyAtk,
+    defender: { ...targetEnemy, equippedHelmetTemplateId: 'hlm_tigerskull_helm' },
+    allUnits: [allyAtk, targetEnemy],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    attackerTerrain: 'PLAIN',
+  }).estimatedDamage;
+  assert.ok(sunziPrev > basePrev, 'Sunzi Bingfa +10% damage should exceed baseline');
+  assert.ok(helmMitigatedPrev < basePrev, 'Tigerskull helm -10% dmg reduction should lower incoming damage');
+});
+
+
 
 
 

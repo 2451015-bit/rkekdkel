@@ -257,11 +257,265 @@ const SupplyFallbackArt: React.FC<{ name: string; src?: string; rarity: Rarity }
   );
 };
 
+const EquipmentFallbackArt: React.FC<{
+  name: string;
+  rarity: Rarity;
+  weaponType?: WeaponType;
+  slot?: ItemSlot;
+}> = ({ name, rarity, weaponType, slot }) => {
+  const uid = React.useId().replace(/:/g, '');
+  const glow = RARITY_GLOW[rarity];
+  const resolvedType: WeaponType =
+    weaponType ??
+    (slot === 'ARMOR'
+      ? name.includes('방패') || name.includes('등갑')
+        ? 'SHIELD_ARMOR'
+        : name.includes('도포') || name.includes('창의')
+        ? 'ROBE'
+        : name.includes('명광') || name.includes('황금')
+        ? 'HEAVY_ARMOR'
+        : 'LIGHT_ARMOR'
+      : slot === 'BOOK'
+      ? 'BOOK_RELIC'
+      : slot === 'HELMET'
+      ? 'HELMET'
+      : slot === 'GAUNTLET'
+      ? 'GAUNTLET'
+      : slot === 'SHIP'
+      ? 'SHIP'
+      : slot === 'HORSE'
+      ? 'HORSE'
+      : 'SWORD');
+
+  return (
+    <svg viewBox="0 0 64 64" className="w-full h-full select-none" aria-label={name}>
+      <defs>
+        <radialGradient id={`eq-glow-${uid}`} cx="50%" cy="48%" r="48%">
+          <stop offset="0%" stopColor={glow} />
+          <stop offset="100%" stopColor="rgba(0,0,0,0)" />
+        </radialGradient>
+        <linearGradient id={`eq-gold-${uid}`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#FFF2B8" />
+          <stop offset="50%" stopColor="#E6B34B" />
+          <stop offset="100%" stopColor="#8E5B1A" />
+        </linearGradient>
+        <linearGradient id={`eq-steel-${uid}`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#F1F5F9" />
+          <stop offset="55%" stopColor="#94A3B8" />
+          <stop offset="100%" stopColor="#475569" />
+        </linearGradient>
+        <linearGradient id={`eq-jade-${uid}`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#A7F3D0" />
+          <stop offset="55%" stopColor="#10B981" />
+          <stop offset="100%" stopColor="#064E3B" />
+        </linearGradient>
+        <linearGradient id={`eq-bronze-${uid}`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#FDE68A" />
+          <stop offset="55%" stopColor="#B45309" />
+          <stop offset="100%" stopColor="#451A03" />
+        </linearGradient>
+      </defs>
+
+      <circle cx="32" cy="32" r="27" fill={`url(#eq-glow-${uid})`} />
+
+      {resolvedType === 'SWORD' && (
+        <g>
+          <polygon
+            points="48,10 52,14 26,42 22,38"
+            fill={`url(#eq-steel-${uid})`}
+            stroke="#FFFFFF"
+            strokeWidth="1"
+          />
+          <line x1="25" y1="39" x2="49" y2="13" stroke="#E2E8F0" strokeWidth="1" />
+          <path d="M18 34 L30 46 L27 48 L16 37 Z" fill={`url(#eq-gold-${uid})`} />
+          <line x1="22" y1="42" x2="14" y2="50" stroke="#7C2D12" strokeWidth="4" strokeLinecap="round" />
+          <circle cx="13" cy="51" r="2.8" fill={`url(#eq-gold-${uid})`} />
+        </g>
+      )}
+
+      {resolvedType === 'THROWING_KNIFE' && (
+        <g>
+          <g transform="rotate(-18 26 28)">
+            <polygon points="32,11 36,28 32,33 28,28" fill={`url(#eq-steel-${uid})`} stroke="#E2E8F0" strokeWidth="0.9" />
+            <line x1="32" y1="33" x2="32" y2="44" stroke={`url(#eq-gold-${uid})`} strokeWidth="2.4" strokeLinecap="round" />
+            <circle cx="32" cy="47" r="2.5" fill="none" stroke={`url(#eq-gold-${uid})`} strokeWidth="1.6" />
+          </g>
+          <g transform="rotate(18 39 32)">
+            <polygon points="39,14 43,31 39,36 35,31" fill={`url(#eq-steel-${uid})`} stroke="#E2E8F0" strokeWidth="0.9" />
+            <line x1="39" y1="36" x2="39" y2="47" stroke={`url(#eq-gold-${uid})`} strokeWidth="2.4" strokeLinecap="round" />
+            <circle cx="39" cy="50" r="2.5" fill="none" stroke={`url(#eq-gold-${uid})`} strokeWidth="1.6" />
+          </g>
+          <path d="M12 20 Q20 15 27 19" fill="none" stroke="#BAE6FD" strokeWidth="1.4" strokeDasharray="3 2" />
+        </g>
+      )}
+
+      {resolvedType === 'STAFF' && (
+        <g>
+          <line x1="20" y1="54" x2="42" y2="18" stroke="#78350F" strokeWidth="3.8" strokeLinecap="round" />
+          <line x1="20" y1="54" x2="42" y2="18" stroke={`url(#eq-gold-${uid})`} strokeWidth="1.2" strokeDasharray="4 4" />
+          <circle cx="44" cy="16" r="8.5" fill="none" stroke={`url(#eq-gold-${uid})`} strokeWidth="2.2" />
+          <polygon points="44,9 49,16 44,23 39,16" fill={`url(#eq-jade-${uid})`} stroke="#D1FAE5" strokeWidth="1" />
+          <circle cx="34" cy="11" r="1.4" fill="#A7F3D0" />
+          <circle cx="52" cy="23" r="1.4" fill="#A7F3D0" />
+          <circle cx="48" cy="7" r="1.1" fill="#FDE68A" />
+        </g>
+      )}
+
+      {resolvedType === 'SHIELD_ARMOR' && (
+        <g>
+          <path
+            d="M17 16 L32 11 L47 16 L45 36 C44 45 32 52 32 52 C32 52 20 45 19 36 Z"
+            fill={`url(#eq-bronze-${uid})`}
+            stroke={`url(#eq-gold-${uid})`}
+            strokeWidth="2.4"
+            strokeLinejoin="round"
+          />
+          <path d="M22 22 H42 M21 30 H43 M23 38 H41 M32 14 V49" stroke="#78350F" strokeWidth="1.4" opacity="0.85" />
+          <circle cx="32" cy="30" r="5" fill={`url(#eq-steel-${uid})`} stroke={`url(#eq-gold-${uid})`} strokeWidth="1.6" />
+        </g>
+      )}
+
+      {(resolvedType === 'LIGHT_ARMOR' || resolvedType === 'HEAVY_ARMOR') && (
+        <g>
+          <path
+            d="M18 16 L26 13 L32 18 L38 13 L46 16 L50 26 L44 29 L43 49 H21 L20 29 L14 26 Z"
+            fill={resolvedType === 'HEAVY_ARMOR' ? `url(#eq-gold-${uid})` : `url(#eq-steel-${uid})`}
+            stroke={resolvedType === 'HEAVY_ARMOR' ? '#FFF2B8' : '#E2E8F0'}
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <path d="M23 26 H41 M23 33 H41 M23 40 H41" stroke="#334155" strokeWidth="1.5" />
+          <circle cx="32" cy="29" r="3.6" fill={resolvedType === 'HEAVY_ARMOR' ? '#991B1B' : '#1E3A8A'} stroke="#FDE68A" strokeWidth="1.2" />
+        </g>
+      )}
+
+      {resolvedType === 'ROBE' && (
+        <g>
+          <path
+            d="M22 13 L32 18 L42 13 L51 28 L44 33 L46 52 H18 L20 33 L13 28 Z"
+            fill="#1E3A5F"
+            stroke="#93C5FD"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <path d="M26 16 L32 32 L38 16" fill="none" stroke={`url(#eq-gold-${uid})`} strokeWidth="2.2" />
+          <circle cx="32" cy="36" r="5.5" fill="none" stroke={`url(#eq-gold-${uid})`} strokeWidth="1.8" />
+          <path d="M32 30.5 A5.5 5.5 0 0 1 32 41.5 A2.75 2.75 0 0 1 32 36 A2.75 2.75 0 0 0 32 30.5 Z" fill="#F8FAFC" />
+        </g>
+      )}
+
+      {resolvedType === 'AXE' && (
+        <g>
+          <line x1="20" y1="53" x2="43" y2="14" stroke="#78350F" strokeWidth="3.6" strokeLinecap="round" />
+          <path d="M29 20 C38 15 48 18 50 28 C44 32 36 33 28 29 Z" fill={`url(#eq-steel-${uid})`} stroke={`url(#eq-gold-${uid})`} strokeWidth="1.8" />
+        </g>
+      )}
+
+      {resolvedType === 'CROSSBOW' && (
+        <g>
+          <path d="M16 26 Q32 12 48 26" fill="none" stroke={`url(#eq-gold-${uid})`} strokeWidth="3" strokeLinecap="round" />
+          <line x1="16" y1="26" x2="32" y2="38" stroke="#E2E8F0" strokeWidth="1.2" />
+          <line x1="48" y1="26" x2="32" y2="38" stroke="#E2E8F0" strokeWidth="1.2" />
+          <line x1="32" y1="14" x2="32" y2="51" stroke="#78350F" strokeWidth="4" strokeLinecap="round" />
+          <polygon points="32,10 35,17 29,17" fill="#E2E8F0" />
+        </g>
+      )}
+
+      {(resolvedType === 'TOME' || resolvedType === 'BOOK_RELIC') && (
+        <g>
+          <rect
+            x="15"
+            y="12"
+            width="34"
+            height="40"
+            rx="3.5"
+            fill={name.includes('청낭') ? '#134E4A' : name.includes('손자') ? '#312E81' : '#7F1D1D'}
+            stroke={`url(#eq-gold-${uid})`}
+            strokeWidth="2"
+          />
+          <rect x="26" y="19" width="16" height="23" rx="1.5" fill="#FEF3C7" stroke="#92400E" strokeWidth="1.2" />
+          <line x1="21" y1="12" x2="21" y2="52" stroke="#FDE68A" strokeWidth="1.4" />
+          <line x1="30" y1="25" x2="38" y2="25" stroke="#92400E" strokeWidth="1.3" />
+          <line x1="30" y1="30" x2="38" y2="30" stroke="#92400E" strokeWidth="1.3" />
+          <line x1="30" y1="35" x2="36" y2="35" stroke="#92400E" strokeWidth="1.3" />
+        </g>
+      )}
+
+      {resolvedType === 'HELMET' && (
+        <g>
+          <path d="M29 10 C22 10 18 17 22 22 L31 19 Z" fill="#DC2626" stroke="#FCA5A5" strokeWidth="1" />
+          <path d="M35 10 C42 10 46 17 42 22 L33 19 Z" fill="#DC2626" stroke="#FCA5A5" strokeWidth="1" />
+          <path
+            d="M17 34 C17 22 24 16 32 16 C40 16 47 22 47 34 L50 45 L40 48 L38 38 H26 L24 48 L14 45 Z"
+            fill={name.includes('백호') ? `url(#eq-steel-${uid})` : `url(#eq-bronze-${uid})`}
+            stroke={`url(#eq-gold-${uid})`}
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <path d="M22 29 H42" stroke={`url(#eq-gold-${uid})`} strokeWidth="2.2" />
+          <circle cx="32" cy="23" r="3" fill={`url(#eq-gold-${uid})`} stroke="#FFF4CC" strokeWidth="1" />
+        </g>
+      )}
+
+      {resolvedType === 'GAUNTLET' && (
+        <g>
+          <path
+            d="M21 48 L22 30 L17 24 L21 15 L27 14 L29 22 L32 13 L38 14 L38 23 L42 16 L47 19 L44 33 L42 48 Z"
+            fill={name.includes('청룡') ? `url(#eq-jade-${uid})` : `url(#eq-steel-${uid})`}
+            stroke={`url(#eq-gold-${uid})`}
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <path d="M22 33 H43 M22 40 H42" stroke={`url(#eq-gold-${uid})`} strokeWidth="1.8" />
+          <circle cx="32" cy="28" r="3" fill={`url(#eq-gold-${uid})`} />
+        </g>
+      )}
+
+      {resolvedType === 'SHIP' && (
+        <g>
+          <line x1="32" y1="10" x2="32" y2="41" stroke={`url(#eq-gold-${uid})`} strokeWidth="2.2" />
+          <path
+            d="M32 12 L48 21 L32 34 Z"
+            fill={name.includes('몽충') ? '#991B1B' : '#1E3A8A'}
+            stroke={`url(#eq-gold-${uid})`}
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M12 38 H52 L45 49 H19 Z"
+            fill={`url(#eq-bronze-${uid})`}
+            stroke={`url(#eq-gold-${uid})`}
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <path d="M12 52 Q22 48 32 52 Q42 56 52 52" fill="none" stroke="#60A5FA" strokeWidth="2" strokeLinecap="round" />
+        </g>
+      )}
+
+      {resolvedType === 'HORSE' && (
+        <g>
+          <path
+            d="M18 47 L22 31 L16 27 L24 15 L31 18 L39 13 L42 22 L49 27 L44 35 L37 34 L39 47 Z"
+            fill={name.includes('적로') ? '#E2E8F0' : name.includes('절영') ? '#334155' : '#92400E'}
+            stroke={`url(#eq-gold-${uid})`}
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <path d="M29 19 L38 25" stroke="#F59E0B" strokeWidth="1.6" />
+          <circle cx="37" cy="21" r="1.4" fill="#FFFBEB" />
+          <path d="M14 51 H50" stroke={`url(#eq-gold-${uid})`} strokeWidth="1.6" strokeLinecap="round" />
+        </g>
+      )}
+    </svg>
+  );
+};
+
 export const ItemArt: React.FC<ItemArtProps> = ({
   src,
   name,
   rarity = 'COMMON',
   slot,
+  weaponType,
   isFlag = false,
   size = 'md',
   className = '',
@@ -269,11 +523,19 @@ export const ItemArt: React.FC<ItemArtProps> = ({
   const [failed, setFailed] = useState(false);
   const hasValidExternalImg = Boolean(src && !failed);
   const showFlagFallback = isFlag || slot === 'TROOP' || name.includes('군기') || name.includes('깃발');
+  const isGearSlot =
+    slot === 'WEAPON' ||
+    slot === 'ARMOR' ||
+    slot === 'BOOK' ||
+    slot === 'HELMET' ||
+    slot === 'GAUNTLET' ||
+    slot === 'SHIP' ||
+    slot === 'HORSE';
 
   return (
     <div
       className={`relative shrink-0 overflow-hidden rounded-lg border ${RARITY_BORDER[rarity]} ${
-        slot === 'WEAPON' ? 'bg-[#19110B]' : RARITY_BG[rarity]
+        isGearSlot ? 'bg-[#19110B]' : RARITY_BG[rarity]
       } ${SIZE_MAP[size]} ${className}`}
     >
       {hasValidExternalImg ? (
@@ -283,12 +545,14 @@ export const ItemArt: React.FC<ItemArtProps> = ({
             alt={name}
             referrerPolicy="no-referrer"
             onError={() => setFailed(true)}
-            className={`w-full h-full object-cover ${slot === 'WEAPON' ? 'scale-[1.13]' : 'scale-[1.06]'}`}
+            className={`w-full h-full object-cover ${isGearSlot ? 'scale-[1.13]' : 'scale-[1.06]'}`}
           />
           <div className="pointer-events-none absolute inset-0 rounded-[7px] ring-1 ring-inset ring-white/15 bg-gradient-to-b from-white/10 via-transparent to-black/25" />
         </>
       ) : showFlagFallback ? (
         <TroopFlagFallbackArt name={name} rarity={rarity} />
+      ) : isGearSlot ? (
+        <EquipmentFallbackArt name={name} rarity={rarity} weaponType={weaponType} slot={slot} />
       ) : (
         <SupplyFallbackArt name={name} src={src} rarity={rarity} />
       )}

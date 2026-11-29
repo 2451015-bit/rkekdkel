@@ -86,11 +86,15 @@ import {
   getGongsunSkillUpgradeCost,
   getHeroActiveTroopClass,
   getHeroAffectionCap,
+  getHeroArmorSkillIds,
   getHeroAssignedHorse,
   getHeroAssignedSpecialRegiment,
   getHeroBaseTrainedStats,
+  getHeroEquippedArmor,
+  getHeroEquippedTreasure,
   getHeroEquippedWeapon,
   getHeroHorseBonuses,
+  getHeroTreasureSkillIds,
   getHeroSpecialRegimentSkillIds,
   getHeroWeaponSkillIds,
   getItemStatsWithUpgrade,
@@ -398,11 +402,33 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
     [equippedWeaponTpl?.id]
   );
 
+  const equippedArmorTpl = useMemo(
+    () => getHeroEquippedArmor(hero, inventory),
+    [hero, inventory]
+  );
+  const armorSkillIds = useMemo(
+    () => getHeroArmorSkillIds(equippedArmorTpl?.id),
+    [equippedArmorTpl?.id]
+  );
+
+  const extraTreasureSkillIds = useMemo(() => {
+    const out: string[] = [];
+    for (const eqSlot of ['HELMET', 'GAUNTLET', 'BOOK', 'SHIP', 'HORSE'] as const) {
+      const tTpl = getHeroEquippedTreasure(hero, inventory, eqSlot);
+      for (const sid of getHeroTreasureSkillIds(tTpl?.id)) {
+        if (!out.includes(sid)) out.push(sid);
+      }
+    }
+    return out;
+  }, [hero, inventory]);
+
   const heroSkillIds = [
     tpl.signatureSkillId,
     ...(masterEligible ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
     ...regimentSkillIds,
     ...weaponSkillIds,
+    ...armorSkillIds,
+    ...extraTreasureSkillIds,
     ...hero.learnedSkillIds,
   ].filter((id, idx, arr) => Boolean(SKILLS[id]) && arr.indexOf(id) === idx);
 
@@ -412,6 +438,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
 
   const ownedTroopFlags = inventory.filter((i) => ITEM_TEMPLATES[i.templateId]?.slot === 'TROOP');
   const ownedWeapons = inventory.filter((i) => ITEM_TEMPLATES[i.templateId]?.slot === 'WEAPON');
+  const ownedArmors = inventory.filter((i) => ITEM_TEMPLATES[i.templateId]?.slot === 'ARMOR');
 
   const bottomTabs: { id: MainTab; label: string }[] = [
     { id: 'ABILITY', label: '능력' },
@@ -1545,13 +1572,19 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
               const eqWeaponTpl = eqWeaponInst ? ITEM_TEMPLATES[eqWeaponInst.templateId] : undefined;
               const eqWeaponStats = eqWeaponTpl ? getItemStatsWithUpgrade(eqWeaponTpl.id) : null;
 
+              const eqArmorInst = hero.equippedItems.ARMOR
+                ? inventory.find((i) => i.instanceId === hero.equippedItems.ARMOR)
+                : undefined;
+              const eqArmorTpl = eqArmorInst ? ITEM_TEMPLATES[eqArmorInst.templateId] : undefined;
+              const eqArmorStats = eqArmorTpl ? getItemStatsWithUpgrade(eqArmorTpl.id) : null;
+
               return (
                 <div className={`flex-1 min-h-0 flex flex-col ${compact ? 'gap-1.5' : 'gap-2'} overflow-hidden`}>
                   {/* Header with Troop Aptitude */}
                   <div className="px-2 py-1 bg-gradient-to-r from-[#453425] via-[#35281C] to-transparent border-b border-[#5C4532] flex flex-wrap items-center justify-between gap-1 shrink-0">
                     <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#E6CE9E]">
                       <Flag className="w-3.5 h-3.5 text-[#D4A853]" />
-                      <span>장비 · 병기 무기 &amp; 병종 군기 장착</span>
+                      <span>장비 · 무기 · 방어구 · 서적 · 투구 · 장갑 · 배 · 전마 &amp; 군기</span>
                     </div>
                     <div className="text-[10px] text-[#C5B49C] flex items-center gap-1.5 font-mono-num">
                       <span>적성:</span>
@@ -1786,10 +1819,385 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         </div>
                       ) : (
                         <div className="text-[10.5px] text-[#8C7B65] pt-1 border-t border-[#3B2C1F]">
-                          보유 중인 무기가 없습니다. [상점 → 무기 상점]에서 명품 병기 6종을 구입해 장착하세요.
+                          보유 중인 무기가 없습니다. [상점 → 보물 상점]에서 근접·원거리·지력 무기를 구입해 장착하세요.
                         </div>
                       )}
                     </div>
+
+                    {/* Equipped Armor Showcase + Owned Armors */}
+                    <div
+                      data-testid="hero-armor-equip-section"
+                      className="rounded-lg border border-[#5D7B8F]/70 bg-[#14181E] p-2.5 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2.5">
+                        {eqArmorInst && eqArmorTpl && eqArmorStats ? (
+                          <>
+                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                              <button
+                                type="button"
+                                onClick={() => setTreasureDetailTpl(eqArmorTpl)}
+                                title={`${eqArmorTpl.name} 보물 정보 보기`}
+                                className="shrink-0 cursor-pointer hover:scale-[1.05] transition-transform"
+                              >
+                                <ItemArt
+                                  src={eqArmorTpl.imageUrl}
+                                  slot="ARMOR"
+                                  weaponType={eqArmorTpl.weaponType}
+                                  name={eqArmorTpl.name}
+                                  rarity={eqArmorTpl.rarity}
+                                  size={compact ? 'xs' : 'sm'}
+                                />
+                              </button>
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <button
+                                    type="button"
+                                    onClick={() => setTreasureDetailTpl(eqArmorTpl)}
+                                    className="text-xs font-bold truncate hover:underline cursor-pointer"
+                                    style={{ color: RARITY_COLORS[eqArmorTpl.rarity] }}
+                                  >
+                                    {eqArmorTpl.name}
+                                  </button>
+                                  <span className="text-[10px] text-[#7DD3FC] font-semibold shrink-0">
+                                    · 장착 방어구
+                                  </span>
+                                </div>
+                                <div className="text-[10px] font-mono-num text-[#DFD1BC] flex flex-wrap gap-1">
+                                  {Object.entries(eqArmorStats).map(([k, v]) => (
+                                    <span key={k} className="px-1 py-0.5 rounded bg-black/35 border border-white/10">
+                                      {k.toUpperCase()}+{v}
+                                    </span>
+                                  ))}
+                                </div>
+                                {eqArmorTpl.treasureSkills && eqArmorTpl.treasureSkills.length > 0 && (
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    {eqArmorTpl.treasureSkills.map((sk) => (
+                                      <button
+                                        key={sk.id}
+                                        type="button"
+                                        onClick={() =>
+                                          setTreasureSkillState({ template: eqArmorTpl, skillId: sk.id })
+                                        }
+                                        className="px-2 py-0.5 rounded text-[10px] font-extrabold text-[#F5FFF7] border border-[#4FA872] hover:brightness-110 cursor-pointer"
+                                        style={{
+                                          background: 'linear-gradient(180deg, #277346 0%, #194F30 100%)',
+                                        }}
+                                      >
+                                        {sk.name}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => onEquipItem(hero.id, 'ARMOR', undefined)}
+                              className="px-2.5 py-1 rounded border border-[#5C3A38] bg-[#291717] hover:bg-[#3B1E1E] text-[10.5px] font-semibold text-[#F0A095] cursor-pointer shrink-0"
+                            >
+                              해제
+                            </button>
+                          </>
+                        ) : (
+                          <div className="flex items-center justify-between gap-2 w-full">
+                            <div className="flex items-center gap-2 text-[11px] text-[#B7A68F]">
+                              <Shield className="w-4 h-4 text-[#7DD3FC] shrink-0" />
+                              <span>장착된 방어구 없음 · 중갑·경갑·도포·방패갑 착용 시 피격 경감 &amp; 호신술 개방</span>
+                            </div>
+                            <span className="text-[10px] text-[#8C7B65] shrink-0">보유 {ownedArmors.length}점</span>
+                          </div>
+                        )}
+                      </div>
+
+                      {ownedArmors.length > 0 ? (
+                        <div className="grid grid-cols-1 @md:grid-cols-2 gap-1.5 pt-1.5 border-t border-[#283340]">
+                          {ownedArmors.map((aItem) => {
+                            const aTpl = ITEM_TEMPLATES[aItem.templateId];
+                            if (!aTpl) return null;
+                            const ownerId = equippedOwnerMap.get(aItem.instanceId);
+                            const isEquippedHere = ownerId === hero.id;
+                            const ownerName = ownerId ? HERO_TEMPLATES[ownerId]?.name : null;
+                            const aStats = getItemStatsWithUpgrade(aTpl.id);
+
+                            return (
+                              <div
+                                key={aItem.instanceId}
+                                className={`flex items-center gap-2 p-1.5 rounded-md border text-left transition-all ${
+                                  isEquippedHere
+                                    ? 'bg-[#1D2D3B] border-[#7DD3FC] ring-1 ring-[#7DD3FC]/40'
+                                    : 'bg-[#182028] border-[#313D4C] hover:border-[#7DD3FC]'
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => setTreasureDetailTpl(aTpl)}
+                                  title={`${aTpl.name} 보물 정보 보기`}
+                                  className="shrink-0 cursor-pointer hover:scale-105 transition-transform"
+                                >
+                                  <ItemArt
+                                    src={aTpl.imageUrl}
+                                    slot="ARMOR"
+                                    weaponType={aTpl.weaponType}
+                                    name={aTpl.name}
+                                    rarity={aTpl.rarity}
+                                    size="xs"
+                                  />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onEquipItem(
+                                      hero.id,
+                                      'ARMOR',
+                                      isEquippedHere ? undefined : aItem.instanceId
+                                    )
+                                  }
+                                  className="min-w-0 flex-1 text-left cursor-pointer"
+                                >
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span
+                                      className="text-[11px] font-bold truncate"
+                                      style={{ color: RARITY_COLORS[aTpl.rarity] }}
+                                    >
+                                      {aTpl.name}
+                                    </span>
+                                    <span className="text-[10px] font-semibold text-[#DFD1BC] shrink-0">
+                                      {isEquippedHere ? '해제' : ownerName ? `${ownerName} 착용` : '장착'}
+                                    </span>
+                                  </div>
+                                  <div className="text-[10px] text-[#7DD3FC] truncate">
+                                    {aTpl.weaponFeatureTitle ?? aTpl.specialEffect}
+                                  </div>
+                                  <div className="text-[10px] font-mono-num text-[#B7A68F] truncate">
+                                    {Object.entries(aStats)
+                                      .map(([k, v]) => `${k.toUpperCase()}+${v}`)
+                                      .join(' ')}
+                                  </div>
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="text-[10.5px] text-[#8C7B65] pt-1 border-t border-[#283340]">
+                          보유 중인 방어구가 없습니다. [상점 → 보물 상점 → 방어구]에서 중갑·경갑·도포 등을 구입해 장착하세요.
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 5 New Treasure Slots: 서적 · 투구 · 장갑 · 배 · 전마 */}
+                    {(
+                      [
+                        {
+                          slot: 'BOOK' as const,
+                          title: '서적',
+                          emptyText: '장착된 서적 없음 · 책략·치유 강화 & 턴 기력 회복',
+                          accent: '#7DD3FC',
+                          borderClass: 'border-[#4D6D8C]/70 bg-[#131922]',
+                          icon: <BookOpen className="w-3.5 h-3.5 text-[#7DD3FC] shrink-0" />,
+                        },
+                        {
+                          slot: 'HELMET' as const,
+                          title: '투구',
+                          emptyText: '장착된 투구 없음 · 피격·치명 피해 경감 & 상태이상 저항',
+                          accent: '#F5C469',
+                          borderClass: 'border-[#7E613B]/75 bg-[#1B1510]',
+                          icon: <Crown className="w-3.5 h-3.5 text-[#F5C469] shrink-0" />,
+                        },
+                        {
+                          slot: 'GAUNTLET' as const,
+                          title: '장갑',
+                          emptyText: '장착된 장갑 없음 · 방어 관통·치명·반격·흡혈 강화',
+                          accent: '#FCA5A5',
+                          borderClass: 'border-[#7D4A42]/75 bg-[#1C1414]',
+                          icon: <Flame className="w-3.5 h-3.5 text-[#FCA5A5] shrink-0" />,
+                        },
+                        {
+                          slot: 'SHIP' as const,
+                          title: '배',
+                          emptyText: '장착된 배 없음 · 여울 도하 이동1 & 수전 공방 상승',
+                          accent: '#60A5FA',
+                          borderClass: 'border-[#3E648A]/75 bg-[#121924]',
+                          icon: <Compass className="w-3.5 h-3.5 text-[#60A5FA] shrink-0" />,
+                        },
+                        {
+                          slot: 'HORSE' as const,
+                          title: '전마',
+                          emptyText: '장착된 전마 없음 · 기동력·험지 돌파 & 평지 돌격 강화',
+                          accent: '#F5B041',
+                          borderClass: 'border-[#8B5E34]/80 bg-[#1D140E]',
+                          icon: <Sparkles className="w-3.5 h-3.5 text-[#F5B041] shrink-0" />,
+                        },
+                      ] as const
+                    ).map((cfg) => {
+                      const eqInst = hero.equippedItems[cfg.slot]
+                        ? inventory.find((i) => i.instanceId === hero.equippedItems[cfg.slot])
+                        : undefined;
+                      const eqTpl = eqInst ? ITEM_TEMPLATES[eqInst.templateId] : undefined;
+                      const eqStats = eqTpl ? getItemStatsWithUpgrade(eqTpl.id) : null;
+                      const ownedSlotItems = inventory.filter(
+                        (i) => ITEM_TEMPLATES[i.templateId]?.slot === cfg.slot
+                      );
+
+                      return (
+                        <div
+                          key={cfg.slot}
+                          data-testid={`hero-${cfg.slot.toLowerCase()}-equip-section`}
+                          className={`rounded-lg border ${cfg.borderClass} ${ownedSlotItems.length === 0 && !eqTpl ? 'px-2.5 py-1.5' : 'p-2.5 space-y-2'}`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            {eqInst && eqTpl && eqStats ? (
+                              <>
+                                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => setTreasureDetailTpl(eqTpl)}
+                                    title={`${eqTpl.name} 보물 정보 보기`}
+                                    className="shrink-0 cursor-pointer hover:scale-[1.05] transition-transform"
+                                  >
+                                    <ItemArt
+                                      src={eqTpl.imageUrl}
+                                      slot={cfg.slot}
+                                      weaponType={eqTpl.weaponType}
+                                      name={eqTpl.name}
+                                      rarity={eqTpl.rarity}
+                                      size={compact ? 'xs' : 'sm'}
+                                    />
+                                  </button>
+                                  <div className="min-w-0 flex-1 space-y-1">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <button
+                                        type="button"
+                                        onClick={() => setTreasureDetailTpl(eqTpl)}
+                                        className="text-xs font-bold truncate hover:underline cursor-pointer"
+                                        style={{ color: RARITY_COLORS[eqTpl.rarity] }}
+                                      >
+                                        {eqTpl.name}
+                                      </button>
+                                      <span className="text-[10px] font-semibold shrink-0" style={{ color: cfg.accent }}>
+                                        · 장착 {cfg.title}
+                                      </span>
+                                    </div>
+                                    <div className="text-[10px] font-mono-num text-[#DFD1BC] flex flex-wrap gap-1">
+                                      {Object.entries(eqStats).map(([k, v]) => (
+                                        <span key={k} className="px-1 py-0.5 rounded bg-black/35 border border-white/10">
+                                          {k.toUpperCase()}+{v}
+                                        </span>
+                                      ))}
+                                    </div>
+                                    {eqTpl.treasureSkills && eqTpl.treasureSkills.length > 0 && (
+                                      <div className="flex flex-wrap items-center gap-1">
+                                        {eqTpl.treasureSkills.map((sk) => (
+                                          <button
+                                            key={sk.id}
+                                            type="button"
+                                            onClick={() =>
+                                              setTreasureSkillState({ template: eqTpl, skillId: sk.id })
+                                            }
+                                            className="px-2 py-0.5 rounded text-[10px] font-extrabold text-[#F5FFF7] border border-[#4FA872] hover:brightness-110 cursor-pointer"
+                                            style={{
+                                              background: 'linear-gradient(180deg, #277346 0%, #194F30 100%)',
+                                            }}
+                                          >
+                                            {sk.name}
+                                          </button>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => onEquipItem(hero.id, cfg.slot, undefined)}
+                                  className="px-2.5 py-1 rounded border border-[#5C3A38] bg-[#291717] hover:bg-[#3B1E1E] text-[10.5px] font-semibold text-[#F0A095] cursor-pointer shrink-0"
+                                >
+                                  해제
+                                </button>
+                              </>
+                            ) : (
+                              <div className="flex items-center justify-between gap-2 w-full">
+                                <div className="flex items-center gap-2 text-[11px] text-[#B7A68F] min-w-0">
+                                  {cfg.icon}
+                                  <span className="truncate">{cfg.emptyText}</span>
+                                </div>
+                                <span className="text-[10px] text-[#8C7B65] shrink-0">보유 {ownedSlotItems.length}점</span>
+                              </div>
+                            )}
+                          </div>
+
+                          {ownedSlotItems.length > 0 && (
+                            <div className="grid grid-cols-1 @md:grid-cols-2 gap-1.5 pt-1.5 border-t border-white/10">
+                              {ownedSlotItems.map((sItem) => {
+                                const sTpl = ITEM_TEMPLATES[sItem.templateId];
+                                if (!sTpl) return null;
+                                const ownerId = equippedOwnerMap.get(sItem.instanceId);
+                                const isEquippedHere = ownerId === hero.id;
+                                const ownerName = ownerId ? HERO_TEMPLATES[ownerId]?.name : null;
+                                const sStats = getItemStatsWithUpgrade(sTpl.id);
+
+                                return (
+                                  <div
+                                    key={sItem.instanceId}
+                                    className={`flex items-center gap-2 p-1.5 rounded-md border text-left transition-all ${
+                                      isEquippedHere
+                                        ? 'bg-[#2C2518] border-[#F2CE74] ring-1 ring-[#F2CE74]/40'
+                                        : 'bg-[#171A21] border-[#343B49] hover:border-[#D4A853]'
+                                    }`}
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => setTreasureDetailTpl(sTpl)}
+                                      title={`${sTpl.name} 보물 정보 보기`}
+                                      className="shrink-0 cursor-pointer hover:scale-105 transition-transform"
+                                    >
+                                      <ItemArt
+                                        src={sTpl.imageUrl}
+                                        slot={cfg.slot}
+                                        weaponType={sTpl.weaponType}
+                                        name={sTpl.name}
+                                        rarity={sTpl.rarity}
+                                        size="xs"
+                                      />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        onEquipItem(
+                                          hero.id,
+                                          cfg.slot,
+                                          isEquippedHere ? undefined : sItem.instanceId
+                                        )
+                                      }
+                                      className="min-w-0 flex-1 text-left cursor-pointer"
+                                    >
+                                      <div className="flex items-center justify-between gap-1">
+                                        <span
+                                          className="text-[11px] font-bold truncate"
+                                          style={{ color: RARITY_COLORS[sTpl.rarity] }}
+                                        >
+                                          {sTpl.name}
+                                        </span>
+                                        <span className="text-[10px] font-semibold text-[#DFD1BC] shrink-0">
+                                          {isEquippedHere ? '해제' : ownerName ? `${ownerName} 착용` : '장착'}
+                                        </span>
+                                      </div>
+                                      <div className="text-[10px] truncate" style={{ color: cfg.accent }}>
+                                        {sTpl.weaponFeatureTitle ?? sTpl.specialEffect}
+                                      </div>
+                                      <div className="text-[10px] font-mono-num text-[#B7A68F] truncate">
+                                        {Object.entries(sStats)
+                                          .map(([k, v]) => `${k.toUpperCase()}+${v}`)
+                                          .join(' ')}
+                                      </div>
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
 
                     {/* Assigned Special Regiment Readout */}
                     <div

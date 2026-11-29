@@ -369,7 +369,7 @@ function loadSave(): GameSaveState {
           return false;
         }
         const slot = ITEM_TEMPLATES[it.templateId]?.slot;
-        return slot === 'TROOP' || slot === 'WEAPON';
+        return Boolean(slot);
       })
       .map((it) => ({ ...it, upgradeLevel: 0 }));
     const validItemIds = new Set(nextInventory.map((it) => it.instanceId));
@@ -390,11 +390,11 @@ function loadSave(): GameSaveState {
         ])
       );
       const eq: HeroInstance['equippedItems'] = {};
-      if (h.equippedItems?.TROOP && validItemIds.has(h.equippedItems.TROOP)) {
-        eq.TROOP = h.equippedItems.TROOP;
-      }
-      if (h.equippedItems?.WEAPON && validItemIds.has(h.equippedItems.WEAPON)) {
-        eq.WEAPON = h.equippedItems.WEAPON;
+      for (const eqSlot of ['TROOP', 'WEAPON', 'ARMOR', 'HELMET', 'GAUNTLET', 'BOOK', 'SHIP', 'HORSE'] as const) {
+        const instId = h.equippedItems?.[eqSlot];
+        if (instId && validItemIds.has(instId)) {
+          eq[eqSlot] = instId;
+        }
       }
       const rawTier = typeof h.promotionTier === 'number' ? h.promotionTier : 0;
       const safeTier = Math.max(0, Math.min(5, rawTier)) as HeroInstance['promotionTier'];
@@ -758,8 +758,8 @@ export default function App() {
       return (
         acc +
         h.level +
-        (h.promotionTier ?? 0) * 2 +
-        Math.floor(bookSum / 4)
+        Math.min(8, (h.promotionTier ?? 0) * 1.5) +
+        Math.min(6, Math.floor(bookSum / 14))
       );
     }, 0);
     return total / list.length;

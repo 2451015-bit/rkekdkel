@@ -1492,7 +1492,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
 
           {horses.length === 0 ? (
             <div className="p-4 rounded-lg bg-[#14171D] border border-dashed border-[#363E4D] text-center text-xs text-[#8E96A4]">
-              보유 중인 명마가 없습니다. 무기고(보물상점)에서 백마 소환령을 구매해 소환하세요.
+              보유 중인 명마가 없습니다. [상점 → 보급품 상점]에서 백마 소환령을 구매해 소환하거나, [보물 상점 → 전마]에서 적토마 등 명마 보물을 구입해 장착하세요.
             </div>
           ) : (
             <div className="grid grid-cols-1 @xl:grid-cols-[260px_1fr] gap-3">
