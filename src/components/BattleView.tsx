@@ -714,6 +714,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const latestAutoTurnRef = useRef<() => void>(() => {});
   const wonsaTurnUsesRef = useRef<number>(0);
   const [wonsaTurnUses, setWonsaTurnUses] = useState<number>(0);
+  const nanchamUsedUnitUidsRef = useRef<Set<string>>(new Set());
   const [failedInfoSrc, setFailedInfoSrc] = useState<string | null>(null);
   const [failedCutInSrc, setFailedCutInSrc] = useState<string | null>(null);
   const [failedGridPortraits, setFailedGridPortraits] = useState<Record<string, boolean>>({});
@@ -1573,6 +1574,38 @@ export const BattleView: React.FC<BattleViewProps> = ({
     }
   };
 
+  // Helper: Trigger 용담은창 [난참] once per turn per wielder after first attack or spear skill
+  const triggerDragonSpearNancham = (
+    wielder: BattleUnit,
+    nextUnits: BattleUnit[],
+    nextKills: Record<string, number>
+  ) => {
+    if (wielder.team !== 'ALLY' || wielder.hp <= 0) return;
+    if (!unitHasWeapon(wielder, 'wpn_dragon_spear')) return;
+    if (nanchamUsedUnitUidsRef.current.has(wielder.uid)) return;
+    const adjacentEnemies = nextUnits.filter(
+      (u) => u.team === 'ENEMY' && u.hp > 0 && manhattanDist(u.x, u.y, wielder.x, wielder.y) <= 1
+    );
+    if (adjacentEnemies.length === 0) return;
+    nanchamUsedUnitUidsRef.current.add(wielder.uid);
+    const nanchamDmg = Math.max(10, Math.round(wielder.stats.atk * 0.15));
+    adjacentEnemies.forEach((adj) => {
+      adj.hp = Math.max(0, adj.hp - nanchamDmg);
+      triggerCellVfx(adj.x, adj.y, 'SPEAR_THRUST', '#A855F7');
+      triggerHitFlash(adj.uid, false);
+      spawnPopup(adj.x, adj.y, `난참 ↓${nanchamDmg}`, 'DAMAGE');
+      if (adj.hp === 0) {
+        nextKills[wielder.heroId] = (nextKills[wielder.heroId] ?? 0) + 1;
+        triggerKillExplosion(adj.x, adj.y, adj.name, 'ALLY', Boolean(adj.isBoss));
+        addLog(`[용담은창 · 난참] ${wielder.name}이(가) ${adj.name} 격파!`, 'VICTORY');
+      }
+    });
+    addLog(
+      `[용담은창 · 난참] ${wielder.name}의 은창 회전 참격으로 주변 적 ${adjacentEnemies.length}부대에 각 ${nanchamDmg} 피해!`,
+      'SYNERGY'
+    );
+  };
+
   // Handle Ally Basic Attack
   const executeBasicAttack = (
     attacker: BattleUnit,
@@ -1986,7 +2019,17 @@ export const BattleView: React.FC<BattleViewProps> = ({
         spawnPopup(attRef.x, attRef.y, '호표 연쇄 재행동!', 'CRIT');
         addLog(`[호표기 · 섬멸 재기동] ${attRef.name}이(가) 적을 격파해 즉시 재이동·재행동 기회를 얻습니다!`, 'SYNERGY');
       }
+      if (attRef.team === 'ALLY' && unitHasWeapon(attRef, 'wpn_qinglong_guandao') && attRef.hp > 0) {
+        const danwolHeal = Math.max(12, Math.round(attRef.stats.maxHp * 0.1));
+        attRef.hp = Math.min(attRef.stats.maxHp, attRef.hp + danwolHeal);
+        attRef.sp = Math.min(attRef.stats.maxSp, attRef.sp + 10);
+        spawnPopup(attRef.x, attRef.y, `단월 ↑${danwolHeal} SP+10`, 'HEAL');
+        addLog(`[청룡언월도 · 단월] ${attRef.name} 적 격파로 병력 ${danwolHeal} · SP+10 회복!`, 'SYNERGY');
+      }
     }
+
+    // 용담은창 [난참]: 매 턴 첫 교전 직후 주변 1칸 적에게 15% 회전 피해
+    triggerDragonSpearNancham(attRef, nextUnits, nextKills);
 
     // 2. Archer Support Crossfire & 연주원사궁 [원사] Assist Reaction
     if (defRef.hp > 0) {
@@ -2999,6 +3042,56 @@ export const BattleView: React.FC<BattleViewProps> = ({
       }
     }
 
+    if (killedBySkill > 0 && casterRef.team === 'ALLY' && unitHasWeapon(casterRef, 'wpn_qinglong_guandao') && casterRef.hp > 0) {
+      const danwolHeal = Math.max(12, Math.round(casterRef.stats.maxHp * 0.1));
+      casterRef.hp = Math.min(casterRef.stats.maxHp, casterRef.hp + danwolHeal);
+      casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + 10);
+      spawnPopup(casterRef.x, casterRef.y, `단월 ↑${danwolHeal} SP+10`, 'HEAL');
+      addLog(`[청룡언월도 · 단월] ${casterRef.name} 적 격파로 병력 ${danwolHeal} · SP+10 회복!`, 'SYNERGY');
+    }
+
+    if (skill.id === 'wpn_feather_gale' && casterRef.team === 'ALLY') {
+      const woundedAllies = nextUnits.filter(
+        (u) =>
+          u.team === 'ALLY' &&
+          u.hp > 0 &&
+          u.hp < u.stats.maxHp &&
+          (manhattanDist(u.x, u.y, tx, ty) <= 1 || manhattanDist(u.x, u.y, casterRef.x, casterRef.y) <= 1)
+      );
+      if (woundedAllies.length > 0) {
+        const healAmt = Math.max(14, Math.round(casterRef.stats.mag * 0.25));
+        woundedAllies.forEach((wa) => {
+          wa.hp = Math.min(wa.stats.maxHp, wa.hp + healAmt);
+          spawnPopup(wa.x, wa.y, `호통 치료 ↑${healAmt}`, 'HEAL');
+        });
+        addLog(`[백우선 · 팔진호통] 주변 아군 ${woundedAllies.length}부대 병력 ${healAmt} 보조 치료!`, 'HEAL');
+      }
+    }
+
+    if (skill.id === 'wpn_twin_oath_slash' && casterRef.team === 'ALLY' && casterRef.hp > 0) {
+      applyStatusSafe(casterRef, 'DEF_UP', 1);
+      const adjAlly = nextUnits.find(
+        (u) =>
+          u.team === 'ALLY' &&
+          u.uid !== casterRef.uid &&
+          u.hp > 0 &&
+          manhattanDist(u.x, u.y, casterRef.x, casterRef.y) <= 1
+      );
+      if (adjAlly) {
+        const oathHeal = Math.max(12, Math.round(adjAlly.stats.maxHp * 0.08));
+        adjAlly.hp = Math.min(adjAlly.stats.maxHp, adjAlly.hp + oathHeal);
+        spawnPopup(adjAlly.x, adjAlly.y, `인의 ↑${oathHeal}`, 'HEAL');
+        addLog(`[자웅일대검 · 인의] ${casterRef.name} 방어 상승 & 인접 아군 ${adjAlly.name} 병력 ${oathHeal} 회복!`, 'HEAL');
+      } else {
+        spawnPopup(casterRef.x, casterRef.y, '인의 방어↑', 'INFO');
+        addLog(`[자웅일대검 · 인의] ${casterRef.name} 1턴 [방어 상승] 획득!`, 'SYNERGY');
+      }
+    }
+
+    if (skill.type === 'PHYSICAL' && casterRef.team === 'ALLY') {
+      triggerDragonSpearNancham(casterRef, nextUnits, nextKills);
+    }
+
     if (
       !cutInFired &&
       isDecisiveSkillCast(casterRef, skill, skillLv, {
@@ -3318,6 +3411,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         if (!endedRef.current && !checkBattleEnd(workingUnits, workingKills, nextTurn)) {
           wonsaTurnUsesRef.current = 0;
           setWonsaTurnUses(0);
+          nanchamUsedUnitUidsRef.current.clear();
           setPhase('ALLY');
           setAutoRunning(false);
           const firstReady = workingUnits.find(
@@ -3698,7 +3792,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
             const isAkraeHeirloom =
               bestAlly.specialRegimentId === 'akrae_ssanggeuk' && Boolean(bestAlly.specialRegimentHeirloomActive);
             const akraeCounterBonusPct = isAkraeHeirloom ? 55 : 0;
-            const counterBonusMult = 1 + ((allyRegTotals.counterDmgPct ?? 0) + allyHorseCounterPct + akraeCounterBonusPct) / 100;
+            const hasAdjacentAllyForCounter = workingUnits.some(
+              (u) => u.team === 'ALLY' && u.uid !== bestAlly.uid && u.hp > 0 && manhattanDist(u.x, u.y, bestAlly.x, bestAlly.y) <= 1
+            );
+            const twinSwordCounterBonusPct =
+              unitHasWeapon(bestAlly, 'wpn_twin_swords') && hasAdjacentAllyForCounter ? 15 : 0;
+            const counterBonusMult =
+              1 + ((allyRegTotals.counterDmgPct ?? 0) + allyHorseCounterPct + akraeCounterBonusPct + twinSwordCounterBonusPct) / 100;
             let cDmg = Math.max(10, Math.round(counterForecast.estimatedDamage * cMult * counterBonusMult));
             let counterCrit = false;
             const isCheongjuHeirloom =
@@ -6819,7 +6919,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   <div className="flex items-start justify-center gap-1.5">
                     <div
                       className={`relative rounded-lg border-2 border-[#A67C46] bg-[#1A130D] overflow-hidden shadow-md ${
-                        compact ? 'w-[68px]' : 'w-[84px] @2xl:w-[96px]'
+                        compact ? 'w-[62px]' : 'w-[84px] @2xl:w-[96px]'
                       }`}
                     >
                       {(() => {
@@ -6978,7 +7078,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     {infoModalTab === 'ABILITY' && (
                       <>
                         {/* Top 2x3 Combat Metrics */}
-                        <div className="grid grid-cols-3 gap-x-3 gap-y-1.5 rounded-lg bg-[#211810] border border-[#493624] px-3 py-2 text-xs">
+                        <div className="grid grid-cols-2 @sm:grid-cols-3 gap-x-2.5 gap-y-1.5 rounded-lg bg-[#211810] border border-[#493624] px-2.5 @sm:px-3 py-2 text-xs">
                           <div className="flex items-center justify-between">
                             <span className="text-[#BEA884]">병력</span>
                             <span className="font-mono-num font-bold text-[#FAF0DC]">
@@ -7273,11 +7373,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
       {/* Post-Battle RPG Result Summary Modal (승전보 / 철수 보고) */}
       {summary && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 @xl:p-4">
-          <div className="w-full max-w-2xl max-h-[94%] overflow-y-auto overscroll-contain rounded-xl bg-gradient-to-b from-[#211912] to-[#15100C] border-2 border-[#8D6C3E] p-3.5 @xl:p-6 space-y-3.5 @xl:space-y-5 shadow-2xl">
-            <div className="border-b border-[#493725] pb-3 flex items-center justify-between gap-3">
+          <div className={`w-full max-w-2xl max-h-[94%] overflow-y-auto overscroll-contain rounded-xl bg-gradient-to-b from-[#211912] to-[#15100C] border-2 border-[#8D6C3E] ${compact ? 'p-3 space-y-3' : 'p-3.5 @xl:p-6 space-y-3.5 @xl:space-y-5'} shadow-2xl`}>
+            <div className="border-b border-[#493725] pb-3 flex flex-col @sm:flex-row @sm:items-center justify-between gap-2.5 @sm:gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <div
-                  className={`shrink-0 w-11 h-11 rounded-lg border-2 flex items-center justify-center font-display font-black text-sm shadow-inner ${
+                  className={`shrink-0 ${compact ? 'w-10 h-10 text-xs' : 'w-11 h-11 text-sm'} rounded-lg border-2 flex items-center justify-center font-display font-black shadow-inner ${
                     summary.victory
                       ? 'bg-gradient-to-b from-[#236947] to-[#133D29] border-[#5ED098] text-[#E6FFF2]'
                       : 'bg-gradient-to-b from-[#8A2424] to-[#4E1212] border-[#E05A47] text-[#FFECEB]'
@@ -7289,12 +7389,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   <p className={`text-xs font-bold ${summary.victory ? 'text-[#5ED098]' : 'text-[#F06A59]'}`}>
                     {summary.victory ? '전투 승전보' : '전술 철수 보고'} · 총 {summary.turnsTaken}턴 교전
                   </p>
-                  <h2 className="text-lg @xl:text-2xl font-bold text-[#FAF0DC] mt-0.5 truncate">
+                  <h2 className={`${compact ? 'text-base' : 'text-lg @xl:text-2xl'} font-bold text-[#FAF0DC] mt-0.5 truncate`}>
                     {summary.mission.title}
                   </h2>
                 </div>
               </div>
-              <div className="text-right font-mono-num text-[11px] @xl:text-xs text-[#DFD1BC] space-y-0.5 shrink-0">
+              <div className="text-left @sm:text-right font-mono-num text-[11px] @xl:text-xs text-[#DFD1BC] space-y-0.5 shrink-0">
                 <div>
                   은화 +{summary.goldEarned} · 위명 +{summary.fameEarned} · 제련석 +{summary.stonesEarned} · 공훈인장{' '}
                   <strong className="text-[#F5B041]">+{summary.sealsEarned}</strong>
@@ -7325,7 +7425,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   </div>
                 );
               })()}
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 @sm:grid-cols-2 gap-2">
                 {summary.heroExpGains.map((g) => {
                   const tpl = HERO_TEMPLATES[g.heroId];
                   const heroRef = roster[g.heroId];

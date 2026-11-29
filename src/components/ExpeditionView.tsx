@@ -1048,7 +1048,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                                   : 'border-[#54412D]/70'
                               }`}
                             >
-                              <div className="w-full flex items-center justify-between text-[7.5px] text-[#DFD1BC] leading-none">
+                              <div className="w-full flex items-center justify-between text-[8.5px] text-[#DFD1BC] leading-none">
                                 <span className="truncate">{tInfo.name}</span>
                                 {RECON_TERRAIN_ICONS[t]}
                               </div>
@@ -1061,13 +1061,13 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                                     size="xs"
                                     className={`!w-5 !h-5 ${enemyAt.isBoss ? 'border-[#F2C15A]' : 'border-[#E05A47]'}`}
                                   />
-                                  <span className="text-[7.5px] font-bold text-[#FFD5CE] truncate w-full leading-tight">
+                                  <span className="text-[8.5px] font-bold text-[#FFD5CE] truncate w-full leading-tight">
                                     {enemyAt.isBoss ? '★' : ''}
                                     {enemyAt.name}
                                   </span>
                                 </div>
                               ) : (
-                                <span className="text-[7.5px] font-mono-num text-[#C4B49C]/80 leading-none">
+                                <span className="text-[8.5px] font-mono-num text-[#C4B49C]/80 leading-none">
                                   {isAllyZone
                                     ? '아군'
                                     : t === 'FORTRESS'
@@ -1153,7 +1153,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                   <div className="text-xs font-bold text-[#F5E6C8]">
                     참전 적군 편제 ({selectedMission.enemies.length}부대)
                   </div>
-                  <div className="grid grid-cols-2 gap-1.5">
+                  <div className="grid grid-cols-1 @sm:grid-cols-2 gap-1.5">
                     {selectedMission.enemies.map((en, idx) => {
                       const tpl = ENEMY_TEMPLATES[en.enemyTemplateId];
                       const cls = TROOP_CLASSES[en.troopClass];
@@ -1229,7 +1229,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                     </div>
 
                     {/* Full Derived Stats Grid */}
-                    <div className="grid grid-cols-5 gap-1.5 rounded bg-[#100C09] border border-[#3B2C1E] p-2 font-mono-num text-[11px]">
+                    <div className="grid grid-cols-3 @sm:grid-cols-5 gap-1.5 rounded bg-[#100C09] border border-[#3B2C1E] p-2 font-mono-num text-[11px]">
                       <div>
                         <div className="text-[9.5px] text-[#9E8E78]">병력</div>
                         <div className="font-bold text-[#FAF0DC]">{inspectedDerived.maxHp}</div>

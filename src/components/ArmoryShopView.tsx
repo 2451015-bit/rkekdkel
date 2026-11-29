@@ -7,6 +7,7 @@ import {
   Dices,
   Coins,
   Swords,
+  User,
 } from 'lucide-react';
 import { ITEM_TEMPLATES, SKILLS, SUPPLY_ART } from '../data/gameData';
 import {
@@ -14,6 +15,7 @@ import {
   HorseItemType,
   InventoryItem,
   ItemSlot,
+  ItemTemplate,
   Rarity,
   SkillGachaPullResult,
   WeaponType,
@@ -25,6 +27,7 @@ import {
   getSkillGradeColor,
 } from '../utils/combatMath';
 import { ItemArt } from './ItemArt';
+import { TreasureDetailModal, TreasureSkillModal } from './TreasureModals';
 
 interface ArmoryShopViewProps {
   gold: number;
@@ -38,9 +41,11 @@ interface ArmoryShopViewProps {
   onBuyHorseItem?: (type: HorseItemType) => void;
   onPullSkillGacha: (count: 1 | 10) => SkillGachaPullResult[];
   onOpenWarehouseSkillBooks?: () => void;
+  compact?: boolean;
 }
 
 type ShopPortalId = 'WEAPONS' | 'SUPPLIES' | 'STABLE_SUPPLIES' | 'SKILL_GACHA';
+type WeaponRarityFilter = 'ALL' | 'LEGENDARY' | 'EPIC' | 'RARE';
 
 const RARITY_COLORS: Record<Rarity, string> = {
   COMMON: '#9EA4B0',
@@ -63,6 +68,19 @@ const RARITY_KO: Record<Rarity, string> = {
   LEGENDARY: '전설',
 };
 
+const STAT_LABEL_KO: Record<string, string> = {
+  str: '무력',
+  int: '지력',
+  ldr: '통솔',
+  agi: '민첩',
+  atk: '공격',
+  mag: '책략',
+  def: '방어',
+  hp: '병력',
+  crit: '치명',
+  move: '이동',
+};
+
 export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   gold,
   stones,
@@ -75,11 +93,18 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   onBuyHorseItem,
   onPullSkillGacha,
   onOpenWarehouseSkillBooks,
+  compact = false,
 }) => {
   const [shopPortal, setShopPortal] = useState<ShopPortalId>(() =>
     openSkillGachaNonce > 0 ? 'SKILL_GACHA' : 'WEAPONS'
   );
+  const [weaponRarityFilter, setWeaponRarityFilter] = useState<WeaponRarityFilter>('ALL');
   const [gachaResults, setGachaResults] = useState<SkillGachaPullResult[]>([]);
+  const [detailTemplate, setDetailTemplate] = useState<ItemTemplate | null>(null);
+  const [skillModalState, setSkillModalState] = useState<{
+    template: ItemTemplate;
+    skillId?: string;
+  } | null>(null);
 
   useEffect(() => {
     if (openSkillGachaNonce > 0) {
@@ -96,6 +121,11 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
     () => Object.values(ITEM_TEMPLATES).filter((tpl) => tpl.slot === 'WEAPON'),
     []
   );
+
+  const filteredWeaponTemplates = useMemo(() => {
+    if (weaponRarityFilter === 'ALL') return weaponTemplates;
+    return weaponTemplates.filter((wpn) => wpn.rarity === weaponRarityFilter);
+  }, [weaponTemplates, weaponRarityFilter]);
 
   const weaponOwnedCounts = useMemo(() => {
     const map: Record<string, number> = {};
@@ -121,9 +151,9 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
     label: string;
     sub: string;
   }[] = [
-    { id: 'WEAPONS', label: '무기 상점', sub: `명품 병기 ${weaponTemplates.length}종` },
-    { id: 'SUPPLIES', label: '보급품 진열대', sub: '교본 · 명주 · 수련석 · 마구간' },
-    { id: 'STABLE_SUPPLIES', label: '마구간 상점', sub: '마패 · 말 먹이 · 발굽 · 조교서' },
+    { id: 'WEAPONS', label: '보물 상점', sub: `명품 무기 ${weaponTemplates.length}종` },
+    { id: 'SUPPLIES', label: '보급품 상점', sub: '교본 · 명주 · 수련석 · 마구간' },
+    { id: 'STABLE_SUPPLIES', label: '전마 상점', sub: '마패 · 말 먹이 · 발굽 · 조교서' },
     { id: 'SKILL_GACHA', label: '비서 뽑기', sub: `기본 스킬 ${basicSkills.length}종` },
   ];
 
@@ -187,7 +217,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
           </span>
         </div>
 
-        <div className="px-3 pt-3 pb-2 flex flex-col items-center text-center gap-2 flex-1">
+        <div className={`${compact ? 'px-2.5 pt-2 pb-1.5 gap-1.5' : 'px-3 pt-3 pb-2 gap-2'} flex flex-col items-center text-center flex-1`}>
           <div className="relative p-1 rounded-lg bg-[#2A1D12] border-2 border-[#B38E4B] shadow-inner">
             <ItemArt
               src={imageUrl}
@@ -195,7 +225,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
               rarity={rarity}
               slot={slot}
               weaponType={weaponType}
-              size="lg"
+              size={compact ? 'md' : 'lg'}
             />
             <div
               className="absolute -top-1 -left-1 px-1 py-[1px] rounded-tl rounded-br text-[9px] font-black text-[#FFF5DC] border border-[#F5D27D]/60 shadow"
@@ -269,26 +299,26 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-[#2A1310] via-[#1C191F] to-[#1A1311] border border-[#6E492D] p-3">
-        <div className="flex items-center gap-2.5">
-          <div className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md text-xs font-bold bg-gradient-to-b from-[#E5B85C] to-[#BC882E] text-[#1C1108] shadow">
+    <div className={compact ? 'space-y-2.5' : 'space-y-4'}>
+      <div className={`flex flex-col @xl:flex-row @xl:items-center justify-between ${compact ? 'gap-2 p-2.5' : 'gap-3 p-3'} rounded-xl bg-gradient-to-r from-[#2A1310] via-[#1C191F] to-[#1A1311] border border-[#6E492D]`}>
+        <div className="flex items-center gap-2">
+          <div className={`inline-flex items-center gap-1.5 ${compact ? 'px-3 py-1 text-[11px]' : 'px-4 py-1.5 text-xs'} rounded-md font-bold bg-gradient-to-b from-[#E5B85C] to-[#BC882E] text-[#1C1108] shadow`}>
             <ShoppingBag className="w-3.5 h-3.5" />
-            군웅 상점 · 보급 및 비서 뽑기
+            군웅 상점 · 보물 및 비서 뽑기
           </div>
           <span className="text-[11px] text-[#D7BFA0] hidden @lg:inline">
-            전장 보급품과 삼국지 기본 스킬 비서를 획득할 수 있습니다.
+            명품 보물 무기, 전장 보급품과 삼국지 기본 스킬 비서를 획득할 수 있습니다.
           </span>
         </div>
 
-        <div className="flex items-center gap-3 text-xs font-mono-num text-[#DFD1BA]">
-          <span className="px-2.5 py-1 rounded bg-[#140E0C] border border-[#4E3824]">
+        <div className={`flex flex-wrap items-center ${compact ? 'gap-1.5 text-[11px]' : 'gap-3 text-xs'} font-mono-num text-[#DFD1BA]`}>
+          <span className="px-2 py-0.5 rounded bg-[#140E0C] border border-[#4E3824]">
             창고 비서 <strong className="text-[#FFF2D6]">{totalStoredSkillBooks}권</strong>
           </span>
-          <span className="px-2.5 py-1 rounded bg-[#140E0C] border border-[#4E3824]">
+          <span className="px-2 py-0.5 rounded bg-[#140E0C] border border-[#4E3824]">
             은화 <strong className="text-[#F2C15A]">{gold.toLocaleString()}</strong>
           </span>
-          <span className="px-2.5 py-1 rounded bg-[#140E0C] border border-[#4E3824]">
+          <span className="px-2 py-0.5 rounded bg-[#140E0C] border border-[#4E3824]">
             수련석 <strong className="text-[#63B3ED]">{stones}</strong>
           </span>
         </div>
@@ -296,7 +326,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
 
       <div
         data-testid="armory-shop-portal-hub"
-        className="relative rounded-2xl overflow-hidden border-2 border-[#7A522C] p-3 @2xl:p-5 shadow-[0_18px_48px_rgba(0,0,0,0.75)]"
+        className={`relative rounded-2xl overflow-hidden border-2 border-[#7A522C] ${compact ? 'p-2' : 'p-3 @2xl:p-5'} shadow-[0_18px_48px_rgba(0,0,0,0.75)]`}
         style={{
           background:
             'radial-gradient(circle at 20% 10%, rgba(189,75,44,0.28), transparent 45%), radial-gradient(circle at 85% 20%, rgba(229,184,92,0.18), transparent 42%), linear-gradient(180deg, #27131A 0%, #190F14 55%, #120B0D 100%)',
@@ -304,7 +334,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
       >
         <div className="relative mx-auto max-w-[1160px]">
           <div
-            className="relative rounded-t-xl border-x-2 border-t-4 border-[#5E4124] px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+            className={`relative rounded-t-xl border-x-2 border-t-4 border-[#5E4124] ${compact ? 'px-2.5 py-2 gap-2' : 'px-4 py-3 gap-3'} flex flex-wrap items-center justify-between`}
             style={{
               background: 'linear-gradient(180deg, #3D2618 0%, #26150E 100%)',
               boxShadow: 'inset 0 2px 0 rgba(255,222,155,0.22)',
@@ -312,31 +342,31 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
           >
             <div className="hidden @xl:flex items-center gap-2 text-[11px] font-semibold text-[#E8CFA1]">
               <Sparkles className="w-3.5 h-3.5 text-[#F5C469]" />
-              <span>전장 보급 · 비서 뽑기</span>
+              <span>보물 상점 · 보급 · 비서 뽑기</span>
             </div>
 
             <div className="flex items-center gap-1.5 mx-auto @xl:mx-0">
               {['군', '웅', '상', '점'].map((ch) => (
                 <div
                   key={ch}
-                  className="w-8 h-8 @xl:w-9 @xl:h-9 rounded-full border-2 border-[#F3C86A] flex items-center justify-center shadow-[0_2px_10px_rgba(0,0,0,0.65)]"
+                  className={`${compact ? 'w-7 h-7' : 'w-8 h-8 @xl:w-9 @xl:h-9'} rounded-full border-2 border-[#F3C86A] flex items-center justify-center shadow-[0_2px_10px_rgba(0,0,0,0.65)]`}
                   style={{
                     background: 'radial-gradient(circle at 35% 30%, #D94126, #801912 78%)',
                   }}
                 >
-                  <span className="font-display text-sm @xl:text-base font-black text-[#FFF2BE]">
+                  <span className={`font-display ${compact ? 'text-xs' : 'text-sm @xl:text-base'} font-black text-[#FFF2BE]`}>
                     {ch}
                   </span>
                 </div>
               ))}
             </div>
 
-            <div className="flex items-center gap-2.5 text-xs font-mono-num">
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#160D09] border border-[#805C33] text-[#F5D27B] font-bold">
-                <Coins className="w-3.5 h-3.5 text-[#F5B041]" />
+            <div className={`flex items-center gap-2 ${compact ? 'text-[11px]' : 'text-xs'} font-mono-num`}>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#160D09] border border-[#805C33] text-[#F5D27B] font-bold">
+                <Coins className="w-3 h-3 text-[#F5B041]" />
                 {gold.toLocaleString()}
               </span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#160D09] border border-[#3B5F88] text-[#93C5FD] font-bold">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#160D09] border border-[#3B5F88] text-[#93C5FD] font-bold">
                 수련석 {stones}
               </span>
             </div>
@@ -404,7 +434,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
             </aside>
 
             <div
-              className="col-span-12 @xl:col-span-9 relative p-3.5 @2xl:p-5"
+              className={`col-span-12 @xl:col-span-9 relative ${compact ? 'p-2.5' : 'p-3.5 @2xl:p-5'}`}
               style={{
                 background:
                   'linear-gradient(180deg, #5A1916 0%, #411110 45%, #2D0B0A 100%)',
@@ -421,55 +451,223 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
 
               <div className="relative z-10 @3xl:px-3 pt-1">
                 {shopPortal === 'WEAPONS' && (
-                  <div data-testid="weapon-shop-panel" className="space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#7D3A2A]/60">
+                  <div data-testid="weapon-shop-panel" className={compact ? 'space-y-2.5' : 'space-y-4'}>
+                    {/* Top Treasure Shelf Filter Bar */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#7D3A2A]/60">
                       <div>
                         <h3 className="text-sm @xl:text-base font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
                           <Swords className="w-4 h-4 text-[#F5C469]" />
-                          명품 무기 상점 (병기 {weaponTemplates.length}종 · 장수 전용 무기 슬롯 장착)
+                          보물 상점 · 명품 무기 ({filteredWeaponTemplates.length}/{weaponTemplates.length}종)
                         </h3>
                         <p className="text-[11px] text-[#E6C7A3]">
-                          구입한 무기는 [장수 육성 → 장비] 또는 [창고]에서 장수에게 즉시 장착할 수 있습니다. (활 [연주원사궁] 장착 시 연주·원사 발동)
+                          무기 아이콘 클릭 시 <strong>보물 정보</strong>, 녹색 스킬 버튼 클릭 시 <strong>보물 스킬 상세</strong>를 확인할 수 있습니다.
                         </p>
+                      </div>
+
+                      <div className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full">
+                        {(
+                          [
+                            { id: 'ALL', label: '전체' },
+                            { id: 'LEGENDARY', label: '전설' },
+                            { id: 'EPIC', label: '영웅' },
+                            { id: 'RARE', label: '희귀' },
+                          ] as const
+                        ).map((tab) => {
+                          const active = weaponRarityFilter === tab.id;
+                          return (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              onClick={() => setWeaponRarityFilter(tab.id)}
+                              className={`px-2.5 py-1 rounded text-[11px] font-bold border transition-colors whitespace-nowrap cursor-pointer ${
+                                active
+                                  ? 'bg-[#6F2A22] border-[#F2C96B] text-[#FFF3D6]'
+                                  : 'bg-[#28110F]/80 border-[#644230] text-[#CFB69A] hover:text-[#FFF0D6]'
+                              }`}
+                            >
+                              {tab.label}
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-3 gap-3.5">
-                      {weaponTemplates.map((wpn) => {
+                    {/* Treasure Card Grid matching IMG_8600 */}
+                    <div className="grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-3 gap-2.5 @2xl:gap-3.5">
+                      {filteredWeaponTemplates.map((wpn) => {
                         const owned = weaponOwnedCounts[wpn.id] ?? 0;
-                        const statLabelMap: Record<string, string> = {
-                          str: '무력',
-                          int: '지력',
-                          ldr: '통솔',
-                          agi: '민첩',
-                          atk: '공격',
-                          mag: '책략',
-                          def: '방어',
-                          hp: '병력',
-                          crit: '치명',
-                          move: '이동',
-                        };
+                        const canBuy = Boolean(onBuyItem) && gold >= wpn.price;
+                        const treasureSkills = wpn.treasureSkills ?? [];
                         const statChips = Object.entries(wpn.baseStats)
                           .filter(([, v]) => typeof v === 'number' && v !== 0)
-                          .map(([k, v]) => `${statLabelMap[k] ?? k.toUpperCase()}+${v}${k === 'crit' ? '%' : ''}`);
+                          .slice(0, 4)
+                          .map(
+                            ([k, v]) =>
+                              `${STAT_LABEL_KO[k] ?? k.toUpperCase()}+${v}${k === 'crit' ? '%' : ''}`
+                          );
 
-                        return renderEventShopCard({
-                          key: wpn.id,
-                          title: wpn.name,
-                          rarity: wpn.rarity,
-                          imageUrl: wpn.imageUrl,
-                          slot: 'WEAPON',
-                          weaponType: wpn.weaponType,
-                          badgeCountText: owned > 0 ? `보유 ${owned}` : '병기',
-                          statsChips: statChips,
-                          featureTitle: wpn.weaponFeatureTitle,
-                          featureDesc: wpn.weaponFeatureDesc,
-                          description: wpn.description,
-                          price: wpn.price,
-                          canBuy: Boolean(onBuyItem) && gold >= wpn.price,
-                          onBuy: () => onBuyItem?.(wpn.id),
-                          buyLabel: '무기 구입',
-                        });
+                        return (
+                          <div
+                            key={wpn.id}
+                            data-testid={`treasure-card-${wpn.id}`}
+                            className="relative rounded-[6px] overflow-hidden border border-[#6B5738] shadow-[0_8px_20px_rgba(0,0,0,0.5)] flex flex-col justify-between"
+                            style={{
+                              background: 'linear-gradient(180deg, #EFE6D3 0%, #DED2B7 100%)',
+                            }}
+                          >
+                            {/* Top Bronze Header Bar + Hanging "보물" Ribbon */}
+                            <div
+                              className="relative px-3 py-1.5 flex items-center justify-center border-b border-[#635235]"
+                              style={{
+                                background: 'linear-gradient(180deg, #8B764F 0%, #6B583A 100%)',
+                              }}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => setDetailTemplate(wpn)}
+                                className="text-[13px] @sm:text-sm font-extrabold text-[#FFF8E6] tracking-wide truncate pr-6 hover:underline cursor-pointer"
+                              >
+                                {wpn.name}
+                              </button>
+
+                              {/* Vertical "보물" corner ribbon matching IMG_8600 */}
+                              <div
+                                className="absolute top-0 right-1.5 px-1.5 pt-1 pb-1.5 text-[10px] leading-tight font-black text-[#FFF3D8] rounded-b-xs border-x border-b border-[#E5B85C]/50 shadow-md flex flex-col items-center"
+                                style={{
+                                  background:
+                                    wpn.rarity === 'LEGENDARY'
+                                      ? 'linear-gradient(180deg, #8E2C22 0%, #611711 100%)'
+                                      : wpn.rarity === 'EPIC'
+                                      ? 'linear-gradient(180deg, #6A3394 0%, #441C63 100%)'
+                                      : 'linear-gradient(180deg, #2D5C94 0%, #1B3B63 100%)',
+                                }}
+                              >
+                                <span>보</span>
+                                <span>물</span>
+                              </div>
+                            </div>
+
+                            {/* Card Body */}
+                            <div className={`${compact ? 'px-2.5 pt-2.5 pb-2 gap-1.5' : 'px-3 pt-3.5 pb-2.5 gap-2'} flex flex-col items-center text-center flex-1`}>
+                              {/* Clickable Weapon Artwork Frame */}
+                              <button
+                                type="button"
+                                onClick={() => setDetailTemplate(wpn)}
+                                title={`${wpn.name} 보물 상세 보기`}
+                                className="relative group p-1 rounded-lg bg-[#27190E] border-2 border-[#C79C4A] shadow-[0_4px_12px_rgba(0,0,0,0.45)] cursor-pointer transition-transform hover:scale-[1.03] active:scale-95"
+                              >
+                                <ItemArt
+                                  src={wpn.imageUrl}
+                                  name={wpn.name}
+                                  rarity={wpn.rarity}
+                                  slot="WEAPON"
+                                  weaponType={wpn.weaponType}
+                                  size={compact ? 'md' : 'lg'}
+                                />
+                                {/* Top-left Red User Equippable Badge */}
+                                <span className="absolute top-0.5 left-0.5 w-4 h-4 rounded-xs bg-[#A82A22] border border-[#F2C96B]/70 flex items-center justify-center shadow">
+                                  <User className="w-2.5 h-2.5 text-[#FFF2CE]" />
+                                </span>
+                                {/* Bottom-right Quantity Badge */}
+                                <span className="absolute bottom-0.5 right-1 px-1 rounded bg-black/75 text-[10px] font-mono-num font-black text-[#FFF2CC] leading-tight">
+                                  {owned > 0 ? owned : 1}
+                                </span>
+                              </button>
+
+                              {/* Core Stat Chips */}
+                              <div className="flex flex-wrap items-center justify-center gap-1">
+                                <span
+                                  className="px-1.5 py-0.5 rounded text-[10px] font-black border"
+                                  style={{
+                                    color: '#FFF6E0',
+                                    background: RARITY_RIBBON_BG[wpn.rarity],
+                                    borderColor: '#C79C4A',
+                                  }}
+                                >
+                                  {RARITY_KO[wpn.rarity]}
+                                </span>
+                                {statChips.map((chip) => (
+                                  <span
+                                    key={chip}
+                                    className="px-1.5 py-0.5 rounded bg-[#D7C9AA] border border-[#B09D76] text-[10px] font-mono-num font-bold text-[#2D2114]"
+                                  >
+                                    {chip}
+                                  </span>
+                                ))}
+                              </div>
+
+                              {/* "스킬 정보" Divider + Green Clickable Skill Pills matching IMG_8600 */}
+                              <div className="w-full space-y-1.5 pt-0.5">
+                                <div className="flex items-center gap-2 text-[11px] font-bold text-[#4A3B2B]">
+                                  <span className="flex-1 h-px bg-[#C4B493]" />
+                                  <span>스킬 정보</span>
+                                  <span className="flex-1 h-px bg-[#C4B493]" />
+                                </div>
+
+                                <div className="w-full rounded bg-[#D6CAB0] border border-[#BEB091] px-2 py-2 flex flex-wrap items-center justify-center gap-1.5 min-h-[38px]">
+                                  {treasureSkills.map((sk) => (
+                                    <button
+                                      key={sk.id}
+                                      type="button"
+                                      data-testid={`treasure-skill-pill-${wpn.id}-${sk.id}`}
+                                      onClick={() =>
+                                        setSkillModalState({ template: wpn, skillId: sk.id })
+                                      }
+                                      className="px-2.5 py-0.5 rounded text-[11px] font-extrabold text-[#F5FFF7] border border-[#4FA872] shadow-xs hover:brightness-115 active:scale-95 cursor-pointer transition-all"
+                                      style={{
+                                        background: 'linear-gradient(180deg, #277346 0%, #194F30 100%)',
+                                      }}
+                                    >
+                                      {sk.name}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+
+                              <div className="flex items-center justify-between w-full text-[10.5px] text-[#564430] px-0.5">
+                                <span>보유: <strong className="font-mono-num text-[#2A1D12]">{owned}개</strong></span>
+                                <button
+                                  type="button"
+                                  onClick={() => setDetailTemplate(wpn)}
+                                  className="font-bold text-[#7A2F22] hover:underline cursor-pointer"
+                                >
+                                  능력·열전 보기 &gt;
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Bottom Purchase Bar matching IMG_8600 */}
+                            <button
+                              type="button"
+                              disabled={!canBuy}
+                              onClick={() => onBuyItem?.(wpn.id)}
+                              className={`w-full px-3 py-2 flex items-center justify-center gap-2 border-t border-[#8D7B57] transition-all ${
+                                canBuy
+                                  ? 'cursor-pointer hover:brightness-105 active:brightness-95'
+                                  : 'opacity-70 cursor-not-allowed'
+                              }`}
+                              style={{
+                                background: canBuy
+                                  ? 'linear-gradient(180deg, #C7B792 0%, #A9966E 100%)'
+                                  : 'linear-gradient(180deg, #B8AF9D 0%, #968D7B 100%)',
+                              }}
+                            >
+                              <span className="inline-flex items-center gap-1 text-xs font-mono-num font-black text-[#24180B]">
+                                <Coins className="w-3.5 h-3.5 text-[#9C5C08]" />
+                                {wpn.price.toLocaleString()}
+                              </span>
+                              <span
+                                className={`px-2.5 py-0.5 rounded text-[11px] font-extrabold shadow-sm ${
+                                  canBuy
+                                    ? 'bg-gradient-to-b from-[#9E2B20] to-[#6E1A12] border border-[#E7BC66] text-[#FFF3D4]'
+                                    : 'bg-[#5E574B] text-[#DDD6C8]'
+                                }`}
+                              >
+                                구매
+                              </span>
+                            </button>
+                          </div>
+                        );
                       })}
                     </div>
                   </div>
@@ -488,7 +686,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 @md:grid-cols-3 gap-3.5">
+                    <div className="grid grid-cols-1 @sm:grid-cols-3 gap-2.5 @2xl:gap-3.5">
                       {renderEventShopCard({
                         key: 'supply_manual',
                         title: '병종 훈련 교본',
@@ -542,7 +740,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-4 gap-3">
+                        <div className="grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-4 gap-2.5 @2xl:gap-3">
                           {(
                             [
                               { type: 'HORSE_SUMMON' as const, rarity: 'EPIC' as Rarity, chips: ['랜덤 4스킬', '마구간 소환'] },
@@ -584,7 +782,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-4 gap-3.5">
+                    <div className="grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-4 gap-2.5 @2xl:gap-3.5">
                       {(
                         [
                           { type: 'HORSE_SUMMON' as const, rarity: 'EPIC' as Rarity, chips: ['랜덤 4스킬', '기본 군마'] },
@@ -650,12 +848,12 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2 w-full @sm:w-auto">
                           <button
                             type="button"
                             disabled={gold < 180}
                             onClick={() => setGachaResults(onPullSkillGacha(1))}
-                            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
+                            className={`flex-1 @sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 @sm:px-4 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
                               gold >= 180
                                 ? 'bg-[#2A425E] hover:bg-[#355375] border border-[#6BB5F5]/70 text-[#EAF4FF] cursor-pointer'
                                 : 'bg-[#2A1D1B] text-[#7E6B64] cursor-not-allowed'
@@ -669,7 +867,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                             type="button"
                             disabled={gold < 1600}
                             onClick={() => setGachaResults(onPullSkillGacha(10))}
-                            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-extrabold transition-all whitespace-nowrap ${
+                            className={`flex-1 @sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 @sm:px-4 py-2 rounded-lg text-xs font-extrabold transition-all whitespace-nowrap ${
                               gold >= 1600
                                 ? 'bg-gradient-to-b from-[#E5B85C] to-[#BC882E] hover:brightness-110 text-[#1C1108] cursor-pointer shadow'
                                 : 'bg-[#2A1D1B] text-[#7E6B64] cursor-not-allowed'
@@ -789,6 +987,36 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
           </div>
         </div>
       </div>
+
+      {detailTemplate && (
+        <TreasureDetailModal
+          template={detailTemplate}
+          ownedCount={weaponOwnedCounts[detailTemplate.id] ?? 0}
+          gold={gold}
+          canBuy={Boolean(onBuyItem) && gold >= detailTemplate.price}
+          onBuy={
+            onBuyItem
+              ? () => {
+                  onBuyItem(detailTemplate.id);
+                }
+              : undefined
+          }
+          onInspectSkill={(skillId) =>
+            setSkillModalState({ template: detailTemplate, skillId })
+          }
+          onClose={() => setDetailTemplate(null)}
+          compact={compact}
+        />
+      )}
+
+      {skillModalState && (
+        <TreasureSkillModal
+          template={skillModalState.template}
+          initialSkillId={skillModalState.skillId}
+          onClose={() => setSkillModalState(null)}
+          compact={compact}
+        />
+      )}
     </div>
   );
 };

@@ -615,7 +615,7 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
             bonuses: { spPerTurn: 6, atkPct: 6 },
           },
         ],
-        heirloomHeroIds: ['sunshangxiang', 'xiaoqiao', 'lyulin', 'wangyuanji'],
+        heirloomHeroIds: ['sunshangxiang', 'liuxue', 'xiaoqiao', 'lyulin', 'wangyuanji'],
         heirloomFeatureName: '궁요희 십자 지원사격',
         heirloomFeatureDesc:
           '전승 무장 지휘 시 아군 공격 시 지원 사격 최대 2발(본인 지원 시 50%→만렙 60% 화살 추가), 치명타/인접 인연 합공 시 적 2턴 화상 + 자신 1턴 보호막.',

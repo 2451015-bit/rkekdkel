@@ -272,7 +272,9 @@ export const ItemArt: React.FC<ItemArtProps> = ({
 
   return (
     <div
-      className={`relative shrink-0 overflow-hidden rounded-lg border ${RARITY_BORDER[rarity]} ${RARITY_BG[rarity]} ${SIZE_MAP[size]} ${className}`}
+      className={`relative shrink-0 overflow-hidden rounded-lg border ${RARITY_BORDER[rarity]} ${
+        slot === 'WEAPON' ? 'bg-[#19110B]' : RARITY_BG[rarity]
+      } ${SIZE_MAP[size]} ${className}`}
     >
       {hasValidExternalImg ? (
         <>
@@ -281,7 +283,7 @@ export const ItemArt: React.FC<ItemArtProps> = ({
             alt={name}
             referrerPolicy="no-referrer"
             onError={() => setFailed(true)}
-            className="w-full h-full object-cover scale-[1.06]"
+            className={`w-full h-full object-cover ${slot === 'WEAPON' ? 'scale-[1.13]' : 'scale-[1.06]'}`}
           />
           <div className="pointer-events-none absolute inset-0 rounded-[7px] ring-1 ring-inset ring-white/15 bg-gradient-to-b from-white/10 via-transparent to-black/25" />
         </>

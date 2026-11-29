@@ -2192,7 +2192,7 @@ export default function App() {
           {/* Zone 2: Horizontal Scroll-Safe Single-Line Nav Links */}
           <nav
             className={`flex items-center font-medium overflow-x-auto no-scrollbar min-w-0 py-0.5 ${
-              isPhoneViewport ? 'gap-2.5 text-[11px]' : 'gap-6 text-sm'
+              isPhoneViewport ? 'gap-2.5 text-xs' : 'gap-6 text-sm'
             }`}
           >
             {NAV_ITEMS.map((item) => {
@@ -2227,7 +2227,7 @@ export default function App() {
               disabled={Boolean(activeBattle)}
               onClick={() => setShowRecruit(true)}
               className={`inline-flex items-center rounded-lg font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                isPhoneViewport ? 'gap-1 px-2 py-1 text-[11px]' : 'gap-1.5 px-4 py-1.5 text-xs'
+                isPhoneViewport ? 'gap-1 px-2.5 py-1 text-[11px]' : 'gap-1.5 px-4 py-1.5 text-xs'
               } ${
                 activeBattle
                   ? 'bg-[#28211A] text-[#6E604F] cursor-not-allowed'
@@ -2247,7 +2247,7 @@ export default function App() {
           <div
             className={`max-w-[1360px] mx-auto flex items-center justify-between overflow-x-auto no-scrollbar ${
               isPhoneViewport
-                ? 'px-2.5 py-0.5 gap-2 text-[10.5px]'
+                ? 'px-2.5 py-1 gap-2 text-[11px]'
                 : isCompactLandscape
                 ? 'px-4 py-1 gap-3 text-[11px]'
                 : 'px-6 py-1.5 gap-3 text-xs'
@@ -2420,6 +2420,7 @@ export default function App() {
                   lastSupplyClaimDate={save.lastSupplyClaimDate}
                   droppedMilitaryBooks={save.droppedMilitaryBooks}
                   activeCitadelEdicts={save.activeCitadelEdicts ?? []}
+                  compact={isPhoneViewport}
                   onUpgradeBuilding={handleUpgradeBuilding}
                   onCollectDailySupply={handleCollectDailySupply}
                   onAdvanceDay={handleAdvanceDay}
@@ -2516,6 +2517,7 @@ export default function App() {
                   storedSkillBooks={save.storedSkillBooks ?? {}}
                   dismantledSkillFragments={save.dismantledSkillFragments ?? 0}
                   initialSubTab={warehouseTab}
+                  compact={isPhoneViewport}
                   onEquipItem={handleEquipItem}
                   onConsumeMilitaryBook={handleConsumeMilitaryBook}
                   onUseStoredSkillBook={handleUseStoredSkillBook}
@@ -2531,6 +2533,7 @@ export default function App() {
                   bonds={save.bonds}
                   gold={save.gold}
                   giftWine={save.giftWine}
+                  compact={isPhoneViewport}
                   onPerformInteraction={handlePerformInteraction}
                   onTalkOrGiftHero={handleTalkOrGiftHero}
                   onOpenRecruit={() => setShowRecruit(true)}
@@ -2544,6 +2547,7 @@ export default function App() {
                   roster={save.roster}
                   inventory={save.inventory}
                   specialRegiments={save.specialRegiments}
+                  compact={isPhoneViewport}
                   onUnlockRegiment={handleUnlockSpecialRegiment}
                   onTrainRegiment={handleTrainSpecialRegiment}
                   onAssignRegiment={handleAssignSpecialRegiment}
@@ -2558,6 +2562,7 @@ export default function App() {
                   storedSkillBooks={save.storedSkillBooks ?? {}}
                   horseItems={save.horseItems ?? normalizeHorseItems(undefined)}
                   openSkillGachaNonce={armorySkillGachaNonce}
+                  compact={isPhoneViewport}
                   onBuyItem={handleBuyItem}
                   onBuySupply={handleBuySupply}
                   onBuyHorseItem={handleBuyHorseItem}
@@ -2581,6 +2586,7 @@ export default function App() {
           recruitTickets={save.recruitTickets}
           promotionSeals={save.promotionSeals}
           heroMaterials={save.heroMaterials}
+          compact={isPhoneViewport}
           onRecruit={handleRecruit}
           onGachaPull={handleGachaPull}
           onPromoteHero={handlePromoteHeroGrade}
@@ -2589,11 +2595,15 @@ export default function App() {
       )}
 
       {codexTab && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 @xl:p-4">
-          <div className="w-full max-w-6xl max-h-[92%] flex flex-col rounded-xl bg-[#19140F] border-2 border-[#7A5E39] shadow-2xl">
-            <div className="flex items-center justify-between px-4 @xl:px-5 py-2.5 @xl:py-3 border-b border-[#493725] bg-gradient-to-r from-[#241A12] via-[#312418] to-[#241A12] shrink-0 rounded-t-xl">
+        <div className={`fixed inset-0 z-50 flex items-center justify-center bg-black/80 ${isPhoneViewport ? 'p-1.5' : 'p-2 @xl:p-4'}`}>
+          <div className="w-full max-w-6xl max-h-[94%] flex flex-col rounded-xl bg-[#19140F] border-2 border-[#7A5E39] shadow-2xl">
+            <div
+              className={`flex items-center justify-between border-b border-[#493725] bg-gradient-to-r from-[#241A12] via-[#312418] to-[#241A12] shrink-0 rounded-t-xl ${
+                isPhoneViewport ? 'px-3 py-2' : 'px-4 @xl:px-5 py-2.5 @xl:py-3'
+              }`}
+            >
               <div className="min-w-0">
-                <h2 className="text-base @xl:text-xl font-bold text-[#F5E6C8] truncate">
+                <h2 className={`${isPhoneViewport ? 'text-sm' : 'text-base @xl:text-xl'} font-bold text-[#F5E6C8] truncate`}>
                   천하 병법 · 컬렉션 · 스킬 · 진형 · 오행 도감
                 </h2>
                 {!isPhoneViewport && (
@@ -2610,8 +2620,14 @@ export default function App() {
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="p-3 @xl:p-6 overflow-y-auto overscroll-contain">
-              <CodexView key={codexTab} roster={save.roster} inventory={save.inventory} initialTab={codexTab} />
+            <div className={`${isPhoneViewport ? 'p-2.5' : 'p-3 @xl:p-6'} overflow-y-auto overscroll-contain`}>
+              <CodexView
+                key={codexTab}
+                roster={save.roster}
+                inventory={save.inventory}
+                initialTab={codexTab}
+                compact={isPhoneViewport}
+              />
             </div>
           </div>
         </div>

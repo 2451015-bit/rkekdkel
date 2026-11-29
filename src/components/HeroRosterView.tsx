@@ -45,6 +45,7 @@ import {
   HorseInstance,
   InventoryItem,
   ItemSlot,
+  ItemTemplate,
   MilitaryBookGrade,
   SkillDef,
   SpecialRegimentState,
@@ -103,6 +104,7 @@ import {
 } from '../utils/combatMath';
 import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
+import { TreasureDetailModal, TreasureSkillModal } from './TreasureModals';
 
 interface HeroRosterViewProps {
   roster: Record<string, HeroInstance>;
@@ -259,6 +261,11 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   const [masterFeedback, setMasterFeedback] = useState<string | null>(null);
   const [bookFeedback, setBookFeedback] = useState<string | null>(null);
   const [failedPortraitSrc, setFailedPortraitSrc] = useState<string | null>(null);
+  const [treasureDetailTpl, setTreasureDetailTpl] = useState<ItemTemplate | null>(null);
+  const [treasureSkillState, setTreasureSkillState] = useState<{
+    template: ItemTemplate;
+    skillId?: string;
+  } | null>(null);
 
   const hero = roster[selectedHeroId] ?? heroes[0];
   const colEval = useMemo(() => evaluateCollections(roster, inventory), [roster, inventory]);
@@ -492,13 +499,13 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           {ht.name}
                         </span>
                         <span
-                          className="text-[9.5px] font-mono-num font-bold shrink-0"
+                          className="text-[10px] font-mono-num font-bold shrink-0"
                           style={{ color: TIER_COLORS[hTier] }}
                         >
                           {getPromotionLabel(hTier)}
                         </span>
                       </div>
-                      <div className="text-[9.5px] text-[#B7A68F] flex items-center justify-between gap-1 mt-0.5 leading-tight">
+                      <div className="text-[10px] text-[#B7A68F] flex items-center justify-between gap-1 mt-0.5 leading-tight">
                         <span className="truncate">
                           {hCls.name} · {FORMATIONS[h.formationId ?? formationId].name.split(' ')[0]}
                         </span>
@@ -847,7 +854,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             </span>
                             {!compact && (
                               <span
-                                className="text-[9.5px] font-mono-num text-[#9F8F77] shrink-0"
+                                className="text-[10px] font-mono-num text-[#9F8F77] shrink-0"
                                 title={`기초 육성 ${trained.capped[item.key]} / 상한 ${trained.caps[item.key]} (병서 +${hero.bookBonusStats?.[item.key] ?? 0})`}
                               >
                                 ({trained.capped[item.key]}/{trained.caps[item.key]})
@@ -1071,7 +1078,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                 <span
                                   key={sid}
                                   title={sk.summary}
-                                  className="px-1.5 py-0.5 rounded bg-[#2A1F15] border border-[#684F30] text-[9.5px] font-semibold text-[#EAD5AC]"
+                                  className="px-1.5 py-0.5 rounded bg-[#2A1F15] border border-[#684F30] text-[10px] font-semibold text-[#EAD5AC]"
                                 >
                                   {sk.name}
                                 </span>
@@ -1129,7 +1136,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         <Sparkles className="w-3.5 h-3.5 text-[#D4A853]" />
                         <span>활성 고유 특징 ({hero.activeTraits.length}개)</span>
                       </div>
-                      <div className="grid grid-cols-2 gap-1.5">
+                      <div className="grid grid-cols-1 @sm:grid-cols-2 gap-1.5">
                         {hero.activeTraits.map((tid) => {
                           const tr = TRAITS[tid];
                           if (!tr) return null;
@@ -1152,7 +1159,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           <span>추가 특징 각성 (B등급 이상 해금)</span>
                           <span className="font-mono-num text-[#B7A68F]">{getPromotionLabel(promoTier)}</span>
                         </div>
-                        <div className="grid grid-cols-2 gap-1.5">
+                        <div className="grid grid-cols-1 @sm:grid-cols-2 gap-1.5">
                           {tpl.awakenableTraits.map((tid) => {
                             const tr = TRAITS[tid];
                             const canUnlock = promoTier >= 1 || hero.level >= 4;
@@ -1263,7 +1270,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                 : 'bg-[#15100C] border-dashed border-[#443325] cursor-default'
                             }`}
                           >
-                            <div className="flex items-center justify-between text-[9.5px] font-mono-num">
+                            <div className="flex items-center justify-between text-[10px] font-mono-num">
                               <span className="text-[#9E8B74]">슬롯 {slotIdx + 1}</span>
                               {sk && (
                                 <span style={{ color: getSkillGradeColor(grade) }} className="font-bold">
@@ -1318,7 +1325,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                 </button>
                                 <div className="flex items-center gap-1 shrink-0">
                                   {sk.isPassive && (
-                                    <span className="px-1 rounded bg-[#2A1D3D] text-[#D7BDF2] text-[9.5px] font-bold">
+                                    <span className="px-1 rounded bg-[#2A1D3D] text-[#D7BDF2] text-[10px] font-bold">
                                       패시브
                                     </span>
                                   )}
@@ -1457,7 +1464,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                               <div className="text-[10px] font-mono-num text-[#7CC4FA]">
                                 후열: {f.backBonusLabel}
                               </div>
-                              <div className="text-[9.5px] text-[#9E8B74]">
+                              <div className="text-[10px] text-[#9E8B74]">
                                 유리: {f.beatsList.map((id) => FORMATIONS[id].name.split(' ')[0]).join('·')} / 불리:{' '}
                                 {f.weakToList.map((id) => FORMATIONS[id].name.split(' ')[0]).join('·')}
                               </div>
@@ -1610,22 +1617,31 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         {eqWeaponInst && eqWeaponTpl && eqWeaponStats ? (
                           <>
                             <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                              <ItemArt
-                                src={eqWeaponTpl.imageUrl}
-                                slot="WEAPON"
-                                weaponType={eqWeaponTpl.weaponType}
-                                name={eqWeaponTpl.name}
-                                rarity={eqWeaponTpl.rarity}
-                                size={compact ? 'xs' : 'sm'}
-                              />
-                              <div className="min-w-0 flex-1 space-y-0.5">
-                                <div className="flex items-center gap-1.5">
-                                  <span
-                                    className="text-xs font-bold truncate"
+                              <button
+                                type="button"
+                                onClick={() => setTreasureDetailTpl(eqWeaponTpl)}
+                                title={`${eqWeaponTpl.name} 보물 정보 보기`}
+                                className="shrink-0 cursor-pointer hover:scale-[1.05] transition-transform"
+                              >
+                                <ItemArt
+                                  src={eqWeaponTpl.imageUrl}
+                                  slot="WEAPON"
+                                  weaponType={eqWeaponTpl.weaponType}
+                                  name={eqWeaponTpl.name}
+                                  rarity={eqWeaponTpl.rarity}
+                                  size={compact ? 'xs' : 'sm'}
+                                />
+                              </button>
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <button
+                                    type="button"
+                                    onClick={() => setTreasureDetailTpl(eqWeaponTpl)}
+                                    className="text-xs font-bold truncate hover:underline cursor-pointer"
                                     style={{ color: RARITY_COLORS[eqWeaponTpl.rarity] }}
                                   >
                                     {eqWeaponTpl.name}
-                                  </span>
+                                  </button>
                                   <span className="text-[10px] text-[#F3CA67] font-semibold shrink-0">
                                     · 장착 무기
                                   </span>
@@ -1637,9 +1653,23 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                     </span>
                                   ))}
                                 </div>
-                                {eqWeaponTpl.weaponFeatureDesc && (
-                                  <div className="text-[10px] text-[#F5C469] leading-snug">
-                                    {eqWeaponTpl.weaponFeatureDesc}
+                                {eqWeaponTpl.treasureSkills && eqWeaponTpl.treasureSkills.length > 0 && (
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    {eqWeaponTpl.treasureSkills.map((sk) => (
+                                      <button
+                                        key={sk.id}
+                                        type="button"
+                                        onClick={() =>
+                                          setTreasureSkillState({ template: eqWeaponTpl, skillId: sk.id })
+                                        }
+                                        className="px-2 py-0.5 rounded text-[10px] font-extrabold text-[#F5FFF7] border border-[#4FA872] hover:brightness-110 cursor-pointer"
+                                        style={{
+                                          background: 'linear-gradient(180deg, #277346 0%, #194F30 100%)',
+                                        }}
+                                      >
+                                        {sk.name}
+                                      </button>
+                                    ))}
                                   </div>
                                 )}
                               </div>
@@ -1674,31 +1704,40 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             const wStats = getItemStatsWithUpgrade(wTpl.id);
 
                             return (
-                              <button
+                              <div
                                 key={wItem.instanceId}
-                                type="button"
-                                onClick={() =>
-                                  onEquipItem(
-                                    hero.id,
-                                    'WEAPON',
-                                    isEquippedHere ? undefined : wItem.instanceId
-                                  )
-                                }
-                                className={`flex items-center gap-2 p-1.5 rounded-md border text-left transition-all cursor-pointer ${
+                                className={`flex items-center gap-2 p-1.5 rounded-md border text-left transition-all ${
                                   isEquippedHere
                                     ? 'bg-[#362717] border-[#F2CE74] ring-1 ring-[#F2CE74]/40'
                                     : 'bg-[#221912] border-[#4A3829] hover:border-[#D4A853]'
                                 }`}
                               >
-                                <ItemArt
-                                  src={wTpl.imageUrl}
-                                  slot="WEAPON"
-                                  weaponType={wTpl.weaponType}
-                                  name={wTpl.name}
-                                  rarity={wTpl.rarity}
-                                  size="xs"
-                                />
-                                <div className="min-w-0 flex-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setTreasureDetailTpl(wTpl)}
+                                  title={`${wTpl.name} 보물 정보 보기`}
+                                  className="shrink-0 cursor-pointer hover:scale-105 transition-transform"
+                                >
+                                  <ItemArt
+                                    src={wTpl.imageUrl}
+                                    slot="WEAPON"
+                                    weaponType={wTpl.weaponType}
+                                    name={wTpl.name}
+                                    rarity={wTpl.rarity}
+                                    size="xs"
+                                  />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onEquipItem(
+                                      hero.id,
+                                      'WEAPON',
+                                      isEquippedHere ? undefined : wItem.instanceId
+                                    )
+                                  }
+                                  className="min-w-0 flex-1 text-left cursor-pointer"
+                                >
                                   <div className="flex items-center justify-between gap-1">
                                     <span
                                       className="text-[11px] font-bold truncate"
@@ -1706,20 +1745,20 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                     >
                                       {wTpl.name}
                                     </span>
-                                    <span className="text-[9.5px] font-semibold text-[#DFD1BC] shrink-0">
+                                    <span className="text-[10px] font-semibold text-[#DFD1BC] shrink-0">
                                       {isEquippedHere ? '해제' : ownerName ? `${ownerName} 착용` : '장착'}
                                     </span>
                                   </div>
-                                  <div className="text-[9.5px] text-[#F5C469] truncate">
+                                  <div className="text-[10px] text-[#F5C469] truncate">
                                     {wTpl.weaponFeatureTitle ?? wTpl.specialEffect}
                                   </div>
-                                  <div className="text-[9.5px] font-mono-num text-[#B7A68F] truncate">
+                                  <div className="text-[10px] font-mono-num text-[#B7A68F] truncate">
                                     {Object.entries(wStats)
                                       .map(([k, v]) => `${k.toUpperCase()}+${v}`)
                                       .join(' ')}
                                   </div>
-                                </div>
-                              </button>
+                                </button>
+                              </div>
                             );
                           })}
                         </div>
@@ -1834,7 +1873,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                     >
                                       {flagTpl.name}
                                     </span>
-                                    <span className="text-[9.5px] font-semibold text-[#DFD1BC] shrink-0">
+                                    <span className="text-[10px] font-semibold text-[#DFD1BC] shrink-0">
                                       {!allowedForHero && exclusiveName
                                         ? `${exclusiveName} 전용`
                                         : isEquippedHere
@@ -1844,10 +1883,10 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                         : '장착'}
                                     </span>
                                   </div>
-                                  <div className="text-[9.5px] text-[#E5BC66] truncate">
+                                  <div className="text-[10px] text-[#E5BC66] truncate">
                                     {grantedCls ? `${grantedCls.name}(${grantedCls.hanja})` : '전술 군기'}
                                   </div>
-                                  <div className="text-[9.5px] font-mono-num text-[#B7A68F] truncate">
+                                  <div className="text-[10px] font-mono-num text-[#B7A68F] truncate">
                                     {Object.entries(flagStats)
                                       .map(([k, v]) => `${k.toUpperCase()}+${v}`)
                                       .join(' ')}
@@ -2138,7 +2177,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                         <span className="font-bold text-[#F5ECD9] truncate">
                                           {feat.name}
                                         </span>
-                                        <span className="text-[9.5px] font-mono-num text-[#D4A853] shrink-0">
+                                        <span className="text-[10px] font-mono-num text-[#D4A853] shrink-0">
                                           {getPromotionLabel(feat.requiredPromotionTier)}·명장{feat.requiredMasterGrade}
                                         </span>
                                       </div>
@@ -2419,7 +2458,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                 {count}권
                               </span>
                             </div>
-                            <div className="text-[9.5px] font-mono-num text-[#75D488]">
+                            <div className="text-[10px] font-mono-num text-[#75D488]">
                               +{def.expGain.toLocaleString()} EXP
                             </div>
                             <button
@@ -2660,8 +2699,8 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
               </div>
             </div>
 
-            <div className="flex-1 min-h-0 p-3 @xl:p-4 space-y-3 overflow-y-auto overscroll-contain">
-              <div className="grid grid-cols-2 gap-3">
+            <div className="flex-1 min-h-0 p-2.5 @xl:p-4 space-y-3 overflow-y-auto overscroll-contain">
+              <div className="grid grid-cols-1 @md:grid-cols-2 gap-3">
                 {(['FRONT', 'BACK'] as const).map((row) => (
                   <div key={row} className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs font-semibold">
@@ -2772,7 +2811,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                   return (
                     <div
                       key={f.id}
-                      className="p-2.5 rounded border border-[#473628] bg-[#211812] flex items-center justify-between gap-2 text-[11px]"
+                      className="p-2.5 rounded border border-[#473628] bg-[#211812] flex flex-col @sm:flex-row @sm:items-center justify-between gap-2 text-[11px]"
                     >
                       <div className="min-w-0">
                         <div className="font-bold text-[#EBD39D] flex items-center gap-1.5">
@@ -2893,6 +2932,27 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {treasureDetailTpl && (
+        <TreasureDetailModal
+          template={treasureDetailTpl}
+          ownedCount={inventory.filter((i) => i.templateId === treasureDetailTpl.id).length}
+          onInspectSkill={(skillId) =>
+            setTreasureSkillState({ template: treasureDetailTpl, skillId })
+          }
+          onClose={() => setTreasureDetailTpl(null)}
+          compact={compact}
+        />
+      )}
+
+      {treasureSkillState && (
+        <TreasureSkillModal
+          template={treasureSkillState.template}
+          initialSkillId={treasureSkillState.skillId}
+          onClose={() => setTreasureSkillState(null)}
+          compact={compact}
+        />
       )}
     </div>
   );

@@ -90,11 +90,11 @@ export const BattleDialoguePopup: React.FC<BattleDialoguePopupProps> = ({
       aria-label={isVictory ? '승리 장수 특수 대사' : '개전 장수 특수 대사'}
       data-testid={isVictory ? 'battle-victory-dialogue-popup' : 'battle-start-dialogue-popup'}
       onClick={onDismiss}
-      className="fixed inset-0 z-[58] flex items-center justify-center bg-black/68 backdrop-blur-[2px] p-3 @xl:p-5 anim-battle-special-backdrop"
+      className={`fixed inset-0 z-[58] flex items-center justify-center bg-black/68 backdrop-blur-[2px] ${compact ? 'p-1.5' : 'p-3 @xl:p-5'} anim-battle-special-backdrop`}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-2xl rounded-xl border bg-[#16110D] shadow-[0_24px_64px_rgba(0,0,0,0.92)] overflow-hidden anim-battle-special-card"
+        className="relative w-full max-w-2xl max-h-[92%] flex flex-col rounded-xl border bg-[#16110D] shadow-[0_24px_64px_rgba(0,0,0,0.92)] overflow-hidden anim-battle-special-card"
         style={{
           borderColor: `${accentColor}99`,
           boxShadow: `0 0 42px ${accentSoft}, 0 24px 64px rgba(0,0,0,0.92)`,
@@ -102,7 +102,7 @@ export const BattleDialoguePopup: React.FC<BattleDialoguePopupProps> = ({
       >
         {/* Top editorial banner header */}
         <div
-          className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-[#3E3021]"
+          className={`shrink-0 flex items-center justify-between gap-2.5 border-b border-[#3E3021] ${compact ? 'px-3 py-1.5' : 'px-4 py-2.5'}`}
           style={{
             background: isVictory
               ? 'linear-gradient(90deg, #13291E 0%, #1B2019 55%, #16110D 100%)'
@@ -111,7 +111,7 @@ export const BattleDialoguePopup: React.FC<BattleDialoguePopupProps> = ({
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <div
-              className="shrink-0 w-9 h-9 rounded-lg border flex items-center justify-center font-display font-black text-xs shadow-inner anim-battle-special-seal"
+              className={`shrink-0 ${compact ? 'w-7 h-7 text-[11px]' : 'w-9 h-9 text-xs'} rounded-lg border flex items-center justify-center font-display font-black shadow-inner anim-battle-special-seal`}
               style={{
                 borderColor: `${accentColor}AA`,
                 backgroundColor: isVictory ? '#183C2B' : '#352512',
@@ -121,13 +121,13 @@ export const BattleDialoguePopup: React.FC<BattleDialoguePopupProps> = ({
               {isVictory ? '勝戰' : '開戰'}
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-2 text-xs font-bold" style={{ color: accentColor }}>
+              <div className={`flex items-center gap-1.5 ${compact ? 'text-[11px]' : 'text-xs'} font-bold`} style={{ color: accentColor }}>
                 {isVictory ? <Trophy className="w-3.5 h-3.5 shrink-0" /> : <Swords className="w-3.5 h-3.5 shrink-0" />}
                 <span className="truncate">
                   {isVictory ? '전투 승리 · 장수 승전 대사' : '전투 개시 · 출진 특수 대사'}
                 </span>
               </div>
-              <div className="text-[11px] text-[#C8B89A] truncate">
+              <div className={`${compact ? 'text-[10.5px]' : 'text-[11px]'} text-[#C8B89A] truncate`}>
                 {missionTitle}
                 {isVictory && typeof turnsTaken === 'number' ? ` · ${turnsTaken}턴 교전` : ''}
               </div>
@@ -137,7 +137,7 @@ export const BattleDialoguePopup: React.FC<BattleDialoguePopupProps> = ({
           <button
             type="button"
             onClick={onDismiss}
-            className="shrink-0 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-[#C8B89A] hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
+            className={`shrink-0 ${compact ? 'min-w-[34px] min-h-[34px]' : 'min-w-[40px] min-h-[40px]'} flex items-center justify-center rounded-lg text-[#C8B89A] hover:text-white hover:bg-white/5 transition-colors cursor-pointer`}
             aria-label="닫기"
           >
             <X className="w-4 h-4" />
@@ -147,12 +147,12 @@ export const BattleDialoguePopup: React.FC<BattleDialoguePopupProps> = ({
         {/* Main Hero Portrait & Dialogue Body */}
         <div
           key={`${mode}_${current.heroId}`}
-          className={`flex flex-col @sm:flex-row items-stretch gap-4 ${compact ? 'p-3.5' : 'p-4 @xl:p-5'}`}
+          className={`flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col @sm:flex-row items-stretch ${compact ? 'gap-3 p-2.5' : 'gap-4 p-4 @xl:p-5'}`}
         >
           {/* Portrait Frame */}
           <div
             className={`relative shrink-0 mx-auto @sm:mx-0 rounded-xl overflow-hidden border bg-[#120E0A] shadow-xl anim-battle-special-portrait ${
-              compact ? 'w-32 h-32' : 'w-36 h-36 @xl:w-44 @xl:h-44'
+              compact ? 'w-24 h-24 @sm:w-28 @sm:h-28' : 'w-36 h-36 @xl:w-44 @xl:h-44'
             }`}
             style={{
               borderColor: `${elemInfo.color}88`,
@@ -182,7 +182,7 @@ export const BattleDialoguePopup: React.FC<BattleDialoguePopupProps> = ({
               aria-hidden="true"
               className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/85 via-black/40 to-transparent"
             />
-            <div className="absolute inset-x-2 bottom-2 flex items-center justify-between gap-1 text-[11px] font-bold text-[#FAF0DC]">
+            <div className={`absolute inset-x-1.5 bottom-1.5 flex items-center justify-between gap-1 ${compact ? 'text-[10px]' : 'text-[11px]'} font-bold text-[#FAF0DC]`}>
               <span className="truncate">{current.heroName}</span>
               <span className="font-mono-num shrink-0" style={{ color: elemInfo.color }}>
                 {elemInfo.hanja}
@@ -191,10 +191,10 @@ export const BattleDialoguePopup: React.FC<BattleDialoguePopupProps> = ({
           </div>
 
           {/* Right: Metadata, Name, Special Dialogue */}
-          <div className="flex-1 min-w-0 flex flex-col justify-between gap-3 anim-battle-special-quote">
-            <div className="space-y-2">
+          <div className={`flex-1 min-w-0 flex flex-col justify-between ${compact ? 'gap-2' : 'gap-3'} anim-battle-special-quote`}>
+            <div className={compact ? 'space-y-1' : 'space-y-2'}>
               {/* Unboxed typographic metadata */}
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#B9A789]">
+              <div className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 ${compact ? 'text-[11px]' : 'text-xs'} text-[#B9A789]`}>
                 <span style={{ color: factionInfo.color }} className="font-semibold">
                   {factionInfo.name}
                 </span>
@@ -224,22 +224,22 @@ export const BattleDialoguePopup: React.FC<BattleDialoguePopupProps> = ({
                 )}
               </div>
 
-              <h3 className="font-display text-xl @xl:text-2xl font-black text-[#FAF0DC] tracking-wide">
+              <h3 className={`font-display ${compact ? 'text-base' : 'text-xl @xl:text-2xl'} font-black text-[#FAF0DC] tracking-wide`}>
                 {current.heroName}
                 {current.courtesyName && (
-                  <span className="ml-2 text-sm font-semibold text-[#C8B89A]">({current.courtesyName})</span>
+                  <span className={`ml-2 ${compact ? 'text-xs' : 'text-sm'} font-semibold text-[#C8B89A]`}>({current.courtesyName})</span>
                 )}
               </h3>
 
-              <blockquote className="rounded-lg border border-[#3E3021] bg-[#110D0A] px-3.5 py-3 text-sm @xl:text-base font-medium text-[#F5ECD9] leading-relaxed shadow-inner">
+              <blockquote className={`rounded-lg border border-[#3E3021] bg-[#110D0A] ${compact ? 'px-2.5 py-2 text-xs' : 'px-3.5 py-3 text-sm @xl:text-base'} font-medium text-[#F5ECD9] leading-relaxed shadow-inner`}>
                 “{current.quote}”
               </blockquote>
             </div>
 
             {/* Deployed Heroes Selector + Action Button */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
               {entries.length > 1 ? (
-                <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="참전 장수 대사 전환">
+                <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="참전 장수 대사 전환">
                   {entries.map((entry, idx) => {
                     const selected = idx === safeIndex;
                     return (
@@ -252,7 +252,7 @@ export const BattleDialoguePopup: React.FC<BattleDialoguePopupProps> = ({
                           setActiveIndex(idx);
                           setUserInteracted(true);
                         }}
-                        className={`min-h-[36px] px-2.5 py-1 rounded-md border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        className={`${compact ? 'min-h-[30px] px-2 py-0.5 text-[11px]' : 'min-h-[36px] px-2.5 py-1 text-xs'} rounded-md border font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                           selected
                             ? 'bg-[#2C2115] border-[#D4A853] text-[#FAF0DC]'
                             : 'bg-[#120E0A] border-[#382B1E] text-[#A9987B] hover:text-[#EFE3CC] hover:border-[#5D4832]'
@@ -272,7 +272,7 @@ export const BattleDialoguePopup: React.FC<BattleDialoguePopupProps> = ({
               <button
                 type="button"
                 onClick={onDismiss}
-                className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs @xl:text-sm font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`${compact ? 'min-h-[34px] px-3 py-1.5 text-xs' : 'min-h-[40px] px-4 py-2 text-xs @xl:text-sm'} inline-flex items-center justify-center gap-1.5 rounded-lg font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                   isVictory
                     ? 'bg-[#2E8B6E] hover:bg-[#38A381] text-white'
                     : 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] hover:brightness-110 text-[#17110A]'

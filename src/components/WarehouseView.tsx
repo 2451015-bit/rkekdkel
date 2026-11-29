@@ -29,6 +29,7 @@ import {
   HeroInstance,
   InventoryItem,
   ItemSlot,
+  ItemTemplate,
   MilitaryBookGrade,
   Rarity,
   SkillBookGrade,
@@ -55,6 +56,7 @@ import {
 } from '../utils/combatMath';
 import { HeroPortrait } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
+import { TreasureDetailModal, TreasureSkillModal } from './TreasureModals';
 
 interface WarehouseViewProps {
   inventory: InventoryItem[];
@@ -84,6 +86,7 @@ interface WarehouseViewProps {
     skillId?: string;
     grade?: SkillBookGrade;
   };
+  compact?: boolean;
 }
 
 type WarehouseCategory = 'ALL' | 'SKILL_BOOKS' | 'WEAPON' | 'TROOP' | 'BOOKS' | 'SUPPLIES';
@@ -133,6 +136,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
   onDismantleSkillBook,
   onDismantleAllNonLegendBooks,
   onConvertSkillFragments,
+  compact = false,
 }) => {
   const heroList = useMemo(() => Object.values(roster), [roster]);
   const [category, setCategory] = useState<WarehouseCategory>(() =>
@@ -142,6 +146,11 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
   const [selectedHeroId, setSelectedHeroId] = useState<string>(heroList[0]?.id ?? '');
   const [bookFeedback, setBookFeedback] = useState<string | null>(null);
   const [skillBookFeedback, setSkillBookFeedback] = useState<string | null>(null);
+  const [detailTemplate, setDetailTemplate] = useState<ItemTemplate | null>(null);
+  const [skillModalState, setSkillModalState] = useState<{
+    template: ItemTemplate;
+    skillId?: string;
+  } | null>(null);
 
   useEffect(() => {
     if (initialSubTab === 'SKILL_BOOKS') {
@@ -255,21 +264,23 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
   const trained = activeHero ? getHeroBaseTrainedStats(activeHero, activeCls) : null;
 
   return (
-    <div data-testid="warehouse-view" className="space-y-4 @3xl:space-y-5">
-      <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-3.5 @2xl:p-4 flex flex-col @xl:flex-row @xl:items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-lg bg-[#14171C] border border-[#D4A853]/50 shrink-0">
-            <Archive className="w-5 h-5 text-[#D4A853]" />
+    <div data-testid="warehouse-view" className={compact ? 'space-y-3' : 'space-y-4 @3xl:space-y-5'}>
+      <div className={`rounded-xl bg-[#1C2026] border border-[#2A303B] ${compact ? 'p-2.5 gap-2' : 'p-3.5 @2xl:p-4 gap-3'} flex flex-col @xl:flex-row @xl:items-center justify-between`}>
+        <div className="flex items-center gap-2.5">
+          <div className={`${compact ? 'p-2' : 'p-2.5'} rounded-lg bg-[#14171C] border border-[#D4A853]/50 shrink-0`}>
+            <Archive className={`${compact ? 'w-4 h-4' : 'w-5 h-5'} text-[#D4A853]`} />
           </div>
           <div>
-            <h1 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">군량 · 군기 통합 창고</h1>
-            <p className="text-xs text-[#9EA4B0]">
-              보유 군기 깃발·스킬 비서·경험치 병서·보급품과 무장 조각을 관리하고 바로 장착·사용하세요.
-            </p>
+            <h1 className={`${compact ? 'text-sm' : 'text-base @2xl:text-lg'} font-bold text-[#F3EFE8]`}>군량 · 군기 통합 창고</h1>
+            {!compact && (
+              <p className="text-xs text-[#9EA4B0]">
+                보유 군기 깃발·스킬 비서·경험치 병서·보급품과 무장 조각을 관리하고 바로 장착·사용하세요.
+              </p>
+            )}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 text-xs font-mono-num text-[#9EA4B0]">
+        <div className={`flex flex-wrap items-center gap-x-2.5 gap-y-1 ${compact ? 'text-[11px]' : 'text-xs'} font-mono-num text-[#9EA4B0]`}>
           <span>
             스킬 비서 <strong className="text-[#F5B041]">{totalSkillBooks}권</strong>
           </span>
@@ -292,9 +303,9 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
             </div>
           </div>
 
-          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-3.5 space-y-3">
+          <div className={`rounded-xl bg-[#1C2026] border border-[#2A303B] ${compact ? 'p-2.5 space-y-2.5' : 'p-3.5 space-y-3'}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1 p-1 bg-[#14171C] rounded-lg">
+              <div className="flex items-center gap-1 p-1 bg-[#14171C] rounded-lg overflow-x-auto no-scrollbar flex-nowrap max-w-full">
                 {(
                   [
                     { id: 'ALL', label: `전체` },
@@ -309,7 +320,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                 key={t.id}
                 type="button"
                 onClick={() => setCategory(t.id)}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                className={`${compact ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1.5 text-xs'} rounded-md font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   category === t.id
                     ? 'bg-[#D4A853] text-[#111317]'
                     : 'text-[#8E96A4] hover:text-[#EAE6DF]'
@@ -371,7 +382,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
       {(category === 'ALL' || category === 'SKILL_BOOKS') && activeHero && (
         <div
           data-testid="warehouse-skill-books"
-          className="rounded-xl bg-[#1C2026] border border-[#4D3D2B] p-4 space-y-3.5"
+          className={`rounded-xl bg-[#1C2026] border border-[#4D3D2B] ${compact ? 'p-2.5 space-y-2.5' : 'p-4 space-y-3.5'}`}
         >
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2D333F] pb-3">
             <div className="flex items-center gap-2.5">
@@ -442,7 +453,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
               보관 중인 전술 스킬 비서가 없습니다. [상점 → 비서 뽑기]에서 획득할 수 있습니다.
             </div>
           ) : (
-            <div className="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-3 gap-2.5 @2xl:gap-3">
               {storedSkillBookEntries.map(({ key, skillId, grade, count }) => {
                 const sk = SKILLS[skillId];
                 if (!sk) return null;
@@ -558,7 +569,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
       )}
 
       {(category === 'ALL' || category === 'BOOKS') && activeHero && (
-        <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 space-y-3">
+        <div className={`rounded-xl bg-[#1C2026] border border-[#2A303B] ${compact ? 'p-2.5 space-y-2.5' : 'p-4 space-y-3'}`}>
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#262C37] pb-2.5">
             <div className="flex items-center gap-2.5">
               <HeroPortrait
@@ -654,15 +665,15 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
       )}
 
       {(category === 'ALL' || category === 'SUPPLIES') && (
-        <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 space-y-3.5">
-          <div className="flex items-center justify-between border-b border-[#262C37] pb-2.5">
+        <div className={`rounded-xl bg-[#1C2026] border border-[#2A303B] ${compact ? 'p-2.5 space-y-2.5' : 'p-4 space-y-3.5'}`}>
+          <div className="flex items-center justify-between border-b border-[#262C37] pb-2">
             <h2 className="text-sm font-bold text-[#F3EFE8] flex items-center gap-1.5">
               <Package className="w-4 h-4 text-[#5ED098]" />
               전술 보급품 · 자원 · 무장 승급 조각
             </h2>
           </div>
 
-          <div className="grid grid-cols-2 @lg:grid-cols-4 @3xl:grid-cols-8 gap-2.5 text-xs">
+          <div className="grid grid-cols-2 @sm:grid-cols-4 @3xl:grid-cols-8 gap-2 text-xs">
             {[
               { label: '은화', val: gold.toLocaleString(), icon: <Coins className="w-3.5 h-3.5 text-[#D4A853]" />, color: '#D4A853' },
               { label: '수련석', val: stones, icon: <Sparkles className="w-3.5 h-3.5 text-[#4F94D4]" />, color: '#4F94D4' },
@@ -711,8 +722,8 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
       )}
 
       {(category === 'ALL' || category === 'WEAPON') && (
-        <div data-testid="warehouse-weapons" className="rounded-xl bg-[#1C2026] border border-[#4D3D2B] p-4 space-y-3">
-          <div className="flex items-center justify-between border-b border-[#262C37] pb-2.5">
+        <div data-testid="warehouse-weapons" className={`rounded-xl bg-[#1C2026] border border-[#4D3D2B] ${compact ? 'p-2.5 space-y-2.5' : 'p-4 space-y-3'}`}>
+          <div className="flex items-center justify-between border-b border-[#262C37] pb-2">
             <h2 className="text-sm font-bold text-[#F3EFE8] flex items-center gap-1.5">
               <Swords className="w-4 h-4 text-[#F5B041]" />
               보관 명품 무기 ({sortedWeapons.length}점)
@@ -729,7 +740,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
               보유 중인 무기가 없습니다. [상점 → 무기 상점]에서 명품 병기 6종을 구입할 수 있습니다.
             </div>
           ) : (
-            <div className="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-3 gap-2.5 @2xl:gap-3">
               {sortedWeapons.map((item) => {
                 const tpl = ITEM_TEMPLATES[item.templateId];
                 if (!tpl) return null;
@@ -748,19 +759,31 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                     }`}
                   >
                     <div className="flex items-start gap-3">
-                      <ItemArt
-                        src={tpl.imageUrl}
-                        slot="WEAPON"
-                        weaponType={tpl.weaponType}
-                        name={tpl.name}
-                        rarity={tpl.rarity}
-                        size="sm"
-                      />
+                      <button
+                        type="button"
+                        onClick={() => setDetailTemplate(tpl)}
+                        className="shrink-0 cursor-pointer hover:scale-[1.04] transition-transform"
+                        title={`${tpl.name} 보물 상세 보기`}
+                      >
+                        <ItemArt
+                          src={tpl.imageUrl}
+                          slot="WEAPON"
+                          weaponType={tpl.weaponType}
+                          name={tpl.name}
+                          rarity={tpl.rarity}
+                          size="sm"
+                        />
+                      </button>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-bold truncate" style={{ color: RARITY_COLORS[tpl.rarity] }}>
+                          <button
+                            type="button"
+                            onClick={() => setDetailTemplate(tpl)}
+                            className="text-sm font-bold truncate hover:underline cursor-pointer text-left"
+                            style={{ color: RARITY_COLORS[tpl.rarity] }}
+                          >
                             {tpl.name}
-                          </span>
+                          </button>
                           <span className="text-[11px] text-[#8E96A4] shrink-0">
                             무기 · {RARITY_KO[tpl.rarity]}
                           </span>
@@ -772,8 +795,22 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                             </span>
                           ))}
                         </div>
-                        {tpl.weaponFeatureDesc && (
-                          <div className="text-[11px] text-[#F5C469] mt-1 leading-snug">{tpl.weaponFeatureDesc}</div>
+                        {tpl.treasureSkills && tpl.treasureSkills.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                            {tpl.treasureSkills.map((sk) => (
+                              <button
+                                key={sk.id}
+                                type="button"
+                                onClick={() => setSkillModalState({ template: tpl, skillId: sk.id })}
+                                className="px-2 py-0.5 rounded text-[10.5px] font-extrabold text-[#F5FFF7] border border-[#4FA872] hover:brightness-110 cursor-pointer"
+                                style={{
+                                  background: 'linear-gradient(180deg, #277346 0%, #194F30 100%)',
+                                }}
+                              >
+                                {sk.name}
+                              </button>
+                            ))}
+                          </div>
                         )}
                         <p className="text-[11px] text-[#9EA4B0] mt-1 line-clamp-2">{tpl.description}</p>
                         {ownerName && (
@@ -787,6 +824,13 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                     </div>
 
                     <div className="pt-2.5 border-t border-[#262C36] flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setDetailTemplate(tpl)}
+                        className="px-2.5 py-1 rounded text-[11px] font-bold bg-[#262B35] hover:bg-[#313845] border border-[#4B5568] text-[#E6DFD2] cursor-pointer"
+                      >
+                        보물 정보
+                      </button>
                       {activeHero && (
                         <button
                           type="button"
@@ -823,8 +867,8 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
       )}
 
       {(category === 'ALL' || category === 'TROOP') && (
-        <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 space-y-3">
-          <div className="flex items-center justify-between border-b border-[#262C37] pb-2.5">
+        <div className={`rounded-xl bg-[#1C2026] border border-[#2A303B] ${compact ? 'p-2.5 space-y-2.5' : 'p-4 space-y-3'}`}>
+          <div className="flex items-center justify-between border-b border-[#262C37] pb-2">
             <h2 className="text-sm font-bold text-[#F3EFE8] flex items-center gap-1.5">
               <Flag className="w-4 h-4 text-[#4F94D4]" />
               보관 병종 군기(깃발) ({sortedFlags.length}점)
@@ -841,7 +885,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
               선택한 등급 조건에 맞는 보유 군기 깃발이 없습니다.
             </div>
           ) : (
-            <div className="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-3 gap-2.5 @2xl:gap-3">
               {sortedFlags.map((item) => {
                 const tpl = ITEM_TEMPLATES[item.templateId];
                 if (!tpl) return null;
@@ -949,6 +993,27 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
             </div>
           )}
         </div>
+      )}
+
+      {detailTemplate && (
+        <TreasureDetailModal
+          template={detailTemplate}
+          ownedCount={inventory.filter((i) => i.templateId === detailTemplate.id).length}
+          onInspectSkill={(skillId) =>
+            setSkillModalState({ template: detailTemplate, skillId })
+          }
+          onClose={() => setDetailTemplate(null)}
+          compact={compact}
+        />
+      )}
+
+      {skillModalState && (
+        <TreasureSkillModal
+          template={skillModalState.template}
+          initialSkillId={skillModalState.skillId}
+          onClose={() => setSkillModalState(null)}
+          compact={compact}
+        />
       )}
     </div>
   );

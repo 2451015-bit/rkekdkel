@@ -44,6 +44,7 @@ export interface TroopHallViewProps {
   onUnlockRegiment?: (regimentId: string, goldCost: number, manualCost: number) => boolean;
   onTrainRegiment?: (regimentId: string, goldCost: number) => boolean;
   onAssignRegiment?: (regimentId: string, heroId: string | undefined) => { ok: boolean; reason?: string };
+  compact?: boolean;
 }
 
 type RegimentSubTab = 'CLASS' | 'BINGBU';
@@ -110,6 +111,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
   onUnlockRegiment,
   onTrainRegiment,
   onAssignRegiment,
+  compact = false,
 }) => {
   const [activeCampId, setActiveCampId] = useState<string>(SPECIAL_REGIMENT_CAMPS[0].id);
   const [selectedCardId, setSelectedCardId] = useState<string>(
@@ -316,7 +318,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
   return (
     <div
       data-testid="special-troop-camp-hall"
-      className="rounded-xl border-2 border-[#7A5B32] bg-gradient-to-b from-[#23160C] via-[#170F08] to-[#110B06] p-3 @xl:p-4 shadow-[0_20px_50px_rgba(0,0,0,0.8)] space-y-3"
+      className={`rounded-xl border-2 border-[#7A5B32] bg-gradient-to-b from-[#23160C] via-[#170F08] to-[#110B06] ${compact ? 'p-2.5 space-y-2.5' : 'p-3 @xl:p-4 space-y-3'} shadow-[0_20px_50px_rgba(0,0,0,0.8)]`}
     >
       {/* Top Summary Bar + Systematic Guide Toggle */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#47331E] text-xs">
@@ -394,7 +396,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                 type="button"
                 data-testid={`camp-tab-${camp.id}`}
                 onClick={() => handleSelectCamp(camp)}
-                className={`relative shrink-0 @xl:w-full px-4 py-2.5 @xl:py-3 rounded-sm text-center transition-all duration-150 cursor-pointer overflow-hidden ${
+                className={`relative shrink-0 @xl:w-full ${compact ? 'px-3 py-1.5' : 'px-4 py-2.5 @xl:py-3'} rounded-sm text-center transition-all duration-150 cursor-pointer overflow-hidden ${
                   isActive
                     ? 'border-2 border-[#F4CD6A] shadow-[0_0_18px_rgba(244,205,106,0.35),inset_0_0_14px_rgba(244,205,106,0.22)]'
                     : 'border border-[#6D4D26] hover:border-[#A87D44]'
@@ -412,7 +414,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                   }`}
                 />
                 <span
-                  className={`relative z-10 block font-display text-base @xl:text-lg font-bold tracking-wider whitespace-nowrap ${
+                  className={`relative z-10 block font-display ${compact ? 'text-sm' : 'text-base @xl:text-lg'} font-bold tracking-wider whitespace-nowrap ${
                     isActive ? 'text-[#FFF4CF] drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]' : 'text-[#CFA76A]'
                   }`}
                 >
@@ -457,7 +459,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                   setSelectedCardId(reg.id);
                   setFeedback(null);
                 }}
-                className={`group relative flex flex-col justify-between overflow-hidden text-left transition-all duration-150 cursor-pointer min-h-[320px] @xl:min-h-[380px] bg-[#130D07] ${
+                className={`group relative flex flex-col justify-between overflow-hidden text-left transition-all duration-150 cursor-pointer ${compact ? 'min-h-[210px]' : 'min-h-[280px]'} @xl:min-h-[380px] bg-[#130D07] ${
                   isSelected
                     ? 'border-2 border-[#F3CA67] shadow-[0_0_20px_rgba(243,202,103,0.28)]'
                     : 'border-2 border-[#6B512B] hover:border-[#A88249]'
@@ -667,7 +669,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
               aria-selected={activeSubTab === 'CLASS'}
               data-testid="subtab-troop-class"
               onClick={() => setActiveSubTab('CLASS')}
-              className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 ${compact ? 'px-3 py-1' : 'px-4 py-1.5'} rounded text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeSubTab === 'CLASS'
                   ? 'bg-gradient-to-b from-[#8A561E] to-[#59340F] border border-[#F3CA67] text-[#FFF4CF] shadow'
                   : 'text-[#BFA988] hover:text-[#F4DDA0] border border-transparent'
@@ -675,7 +677,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
             >
               <Shield className="w-3.5 h-3.5 text-[#F3CA67]" />
               <span>병종</span>
-              <span className="text-[10px] font-normal opacity-80">편성 · 능력 · 전승 배속</span>
+              <span className="text-[10px] font-normal opacity-80 hidden @lg:inline">편성 · 능력 · 전승 배속</span>
             </button>
 
             <button
@@ -684,7 +686,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
               aria-selected={activeSubTab === 'BINGBU'}
               data-testid="subtab-bingbu"
               onClick={() => setActiveSubTab('BINGBU')}
-              className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 ${compact ? 'px-3 py-1' : 'px-4 py-1.5'} rounded text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeSubTab === 'BINGBU'
                   ? 'bg-gradient-to-b from-[#8A561E] to-[#59340F] border border-[#F3CA67] text-[#FFF4CF] shadow'
                   : 'text-[#BFA988] hover:text-[#F4DDA0] border border-transparent'
@@ -692,7 +694,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
             >
               <Scroll className="w-3.5 h-3.5 text-[#F3CA67]" />
               <span>병부</span>
-              <span className="text-[10px] font-normal opacity-80">
+              <span className="text-[10px] font-normal opacity-80 hidden @lg:inline">
                 병부효과 · 전승 전략 · 만렙 효과
               </span>
             </button>
@@ -1229,10 +1231,10 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                     <table className="w-full border-collapse text-[11px]">
                       <thead>
                         <tr className="bg-[#281B0F] border-b border-[#543D24] text-[#E8CF92]">
-                          <th className="w-24 py-1.5 px-2.5 text-center font-bold border-r border-[#46331F]">
+                          <th className="w-16 @md:w-24 py-1.5 px-1.5 @md:px-2.5 text-center font-bold border-r border-[#46331F]">
                             구분
                           </th>
-                          <th className="py-1.5 px-3 text-center font-bold">스킬 효과</th>
+                          <th className="py-1.5 px-2.5 @md:px-3 text-center font-bold">스킬 효과</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1245,10 +1247,10 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                                 : 'bg-[#140E08]'
                             }
                           >
-                            <td className="py-2 px-2.5 text-center font-bold text-[#F3CA67] border-r border-[#3E2D1B] align-middle whitespace-nowrap">
+                            <td className="py-1.5 @md:py-2 px-1.5 @md:px-2.5 text-center font-bold text-[#F3CA67] border-r border-[#3E2D1B] align-middle whitespace-nowrap text-[10.5px] @md:text-[11px]">
                               {row.label}
                             </td>
-                            <td className="py-2 px-3 text-[#DFD1BA] leading-relaxed">
+                            <td className="py-1.5 @md:py-2 px-2 @md:px-3 text-[#DFD1BA] leading-relaxed">
                               {row.text}
                             </td>
                           </tr>

@@ -266,6 +266,16 @@ export interface ComboSkillDef {
   battleCry: string;
 }
 
+export interface TreasureSkillDef {
+  id: string;
+  name: string;
+  typeLabel?: '보물';
+  kind: 'ACTIVE' | 'PASSIVE';
+  linkedSkillId?: string;
+  description: string;
+  maxPreviewDescription: string;
+}
+
 export interface ItemTemplate {
   id: string;
   name: string;
@@ -278,6 +288,7 @@ export interface ItemTemplate {
   weaponFeatureTitle?: string;
   weaponFeatureDesc?: string;
   grantedSkillIds?: string[];
+  treasureSkills?: TreasureSkillDef[];
   exclusiveHeroId?: string;
   baseStats: Partial<CoreStats> & {
     atk?: number;

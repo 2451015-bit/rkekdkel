@@ -25,6 +25,7 @@ interface CodexViewProps {
   roster?: Record<string, HeroInstance>;
   inventory?: InventoryItem[];
   initialTab?: CodexSectionTab;
+  compact?: boolean;
 }
 
 type SkillCategoryFilter = 'ALL' | 'NEW' | 'TACTICAL' | 'SIGNATURE' | 'AWAKENED' | 'COMBO';
@@ -48,6 +49,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
   roster = {},
   inventory = [],
   initialTab = 'COLLECTION',
+  compact = false,
 }) => {
   const elementOrder: ElementType[] = ['FIRE', 'METAL', 'WOOD', 'EARTH', 'WATER'];
   const [sectionTab, setSectionTab] = useState<CodexSectionTab>(initialTab);
@@ -97,10 +99,10 @@ export const CodexView: React.FC<CodexViewProps> = ({
   }, [skillCategory, skillElementFilter, skillQuery]);
 
   return (
-    <div className="space-y-6">
+    <div className={compact ? 'space-y-4' : 'space-y-6'}>
       {/* Sub Navigation */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#262C37] pb-3">
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-[#0F1217] rounded-lg">
+      <div className={`flex flex-wrap items-center justify-between gap-2.5 border-b border-[#262C37] ${compact ? 'pb-2' : 'pb-3'}`}>
+        <div className="flex items-center gap-1 p-1 bg-[#0F1217] rounded-lg overflow-x-auto no-scrollbar flex-nowrap max-w-full">
           {(
             [
               { id: 'COLLECTION', label: `컬렉션 전집 (${colEval.completedCount}/${colEval.totalCount})` },
@@ -114,7 +116,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
             <button
               key={t.id}
               onClick={() => setSectionTab(t.id)}
-              className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              className={`${compact ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1.5 text-xs'} rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 sectionTab === t.id ? 'bg-[#D4A853] text-[#111317]' : 'text-[#9EA4B0] hover:text-[#EAE6DF]'
               }`}
             >
@@ -123,7 +125,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
           ))}
         </div>
 
-        <div className="text-xs font-mono-num text-[#4CA97E]">
+        <div className={`${compact ? 'text-[11px]' : 'text-xs'} font-mono-num text-[#4CA97E]`}>
           적용 중인 컬렉션 버프: 공 +{colEval.bonuses.atkPct}% · 책 +{colEval.bonuses.magPct}% · 방 +
           {colEval.bonuses.defPct}% · 병력 +{colEval.bonuses.hpPct}% · 치명 +{colEval.bonuses.critBonus}%
         </div>
@@ -131,8 +133,8 @@ export const CodexView: React.FC<CodexViewProps> = ({
 
       {/* Section 1: Collections Audit & Lu Bu AoE Unlock */}
       {sectionTab === 'COLLECTION' && (
-        <div className="space-y-5">
-          <div className="rounded-xl bg-[#181C24] border border-[#D4A853]/45 p-3.5 @2xl:p-5 flex flex-col @lg:flex-row @lg:items-center justify-between gap-3 @2xl:gap-4">
+        <div className={compact ? 'space-y-3.5' : 'space-y-5'}>
+          <div className={`rounded-xl bg-[#181C24] border border-[#D4A853]/45 ${compact ? 'p-3' : 'p-3.5 @2xl:p-5'} flex flex-col @lg:flex-row @lg:items-center justify-between gap-3 @2xl:gap-4`}>
             <div className="space-y-1">
               <div className="text-xs font-bold text-[#D4A853] flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5" /> 여포 무쌍 전집 특별 효과 (모든 여포 컬렉션 달성 보상)
@@ -155,13 +157,13 @@ export const CodexView: React.FC<CodexViewProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 @2xl:gap-4">
+          <div className="grid grid-cols-1 @md:grid-cols-2 gap-3 @2xl:gap-4">
             {colEval.entries.map(({ def, completed, currentStep, targetStep, missingLabels }) => {
               const pct = targetStep > 0 ? Math.min(100, Math.round((currentStep / targetStep) * 100)) : 0;
               return (
                 <div
                   key={def.id}
-                  className={`p-5 rounded-xl border space-y-3 ${
+                  className={`${compact ? 'p-3' : 'p-5'} rounded-xl border space-y-2.5 ${
                     completed
                       ? 'bg-[#1A2420] border-[#4CA97E]/70'
                       : def.category === 'LUBU_MASTER'
@@ -602,7 +604,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                 각 장수별로 8대 진법을 자유롭게 선택할 수 있으며, 모든 진법은 각각 3종 진법에 우위, 3종 진법에 열세를 갖는 대칭 상성망을 이룹니다.
               </p>
             </div>
-            <div className="grid grid-cols-2 @3xl:grid-cols-4 gap-3.5">
+            <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-4 gap-3.5">
               {Object.values(FORMATIONS).map((f) => (
                 <div key={f.id} className="p-4 rounded-lg bg-[#16191E] border border-[#282E39] space-y-2">
                   <div className="flex items-center justify-between gap-2">
@@ -633,14 +635,14 @@ export const CodexView: React.FC<CodexViewProps> = ({
                 상극 우위 공격 시 피해 +30%, 열세 시 -20% 적용됩니다. (화 → 금 → 목 → 토 → 수 → 화)
               </p>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 @md:grid-cols-2 gap-3">
               {elementOrder.map((el) => {
                 const info = ELEMENT_INFO[el];
                 const beats = ELEMENT_INFO[info.beats];
                 const weak = ELEMENT_INFO[info.weakTo];
                 return (
                   <div key={el} className="p-3.5 rounded-lg bg-[#16191E] border border-[#282E39]">
-                    <div className="flex items-center justify-between text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
                       <span className="text-sm font-bold" style={{ color: info.color }}>
                         {info.name}({info.hanja})
                       </span>
@@ -658,7 +660,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
 
             <div className="border-t border-[#2A303B] pt-4">
               <h3 className="text-sm font-bold text-[#F3EFE8] mb-2">전장 지형 및 기상 효과</h3>
-              <div className="grid grid-cols-2 @3xl:grid-cols-3 gap-2.5 text-xs mb-3">
+              <div className="grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-3 gap-2.5 text-xs mb-3">
                 {Object.entries(TERRAIN_INFO).map(([k, t]) => (
                   <div key={k} className="p-3 rounded-lg bg-[#16191E] border border-[#282E39]">
                     <div className="font-semibold text-[#4CA97E]">
@@ -668,7 +670,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                   </div>
                 ))}
               </div>
-              <div className="grid grid-cols-2 @3xl:grid-cols-4 gap-2.5 text-xs">
+              <div className="grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-4 gap-2.5 text-xs">
                 {Object.entries(WEATHER_INFO).map(([k, w]) => (
                   <div key={k} className="p-3 rounded-lg bg-[#16191E] border border-[#282E39]">
                     <div className="font-semibold text-[#D4A853]">{w.name}</div>
@@ -729,7 +731,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                 전투로 획득한 경험치 병서를 창고나 장수 육성 [병서] 탭에서 수련해 통솔·무력·지력·민첩을 성장시킵니다.
               </p>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 @sm:grid-cols-2 gap-3">
               {(['LOW', 'MID', 'HIGH', 'LEGEND'] as MilitaryBookGrade[]).map((g) => {
                 const bk = MILITARY_BOOK_DROPS[g];
                 return (
@@ -773,7 +775,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
 
           <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-6 space-y-3">
             <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">장수 고유 특징 도감</h2>
-            <div className="grid grid-cols-2 gap-2.5 pt-1">
+            <div className="grid grid-cols-1 @sm:grid-cols-2 gap-2.5 pt-1">
               {Object.values(TRAITS).map((tr) => (
                 <div key={tr.id} className="p-3 rounded-lg bg-[#16191E] border border-[#282E39]">
                   <div className="text-xs font-bold text-[#F3EFE8]">{tr.name}</div>

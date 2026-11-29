@@ -2774,6 +2774,45 @@ export const SKILLS: Record<string, SkillDef> = {
     scalingDetail: '전용 각성 극의 = ATK × 2.52 · 주위 1칸 기절 1턴 부여',
     learnableFamilies: 'ALL',
   },
+  sig_hidden_minggong_arrow: {
+    id: 'sig_hidden_minggong_arrow',
+    name: '명궁 · 백화천우섬',
+    baseGrade: 'S',
+    isNewSkill: true,
+    type: 'PHYSICAL',
+    element: 'METAL',
+    spCost: 26,
+    cooldown: 1,
+    range: 4,
+    aoeRadius: 1,
+    powerRatio: 2.04,
+    statusEffect: 'MORALE_DOWN',
+    statusDuration: 2,
+    description:
+      '잠적 시절 어머니 손상향에게 사사받은 은둔 명궁 유설의 필살 사격! 4칸 사거리의 적진에 화살 폭풍을 쏟아부어 관통 피해와 2턴 [사기 저하]를 부여합니다.',
+    scalingDetail: '장거리 다중 사격 = ATK × 2.04 · 1칸 범위 사기 저하 2턴 부여',
+    learnableFamilies: ['ARCHER', 'CAVALRY'],
+  },
+  awk_unification_sakura_volley: {
+    id: 'awk_unification_sakura_volley',
+    name: '각성 · 통일일등공신 낙화만궁',
+    baseGrade: 'SS',
+    isAwakenedUltimate: true,
+    isNewSkill: true,
+    type: 'PHYSICAL',
+    element: 'METAL',
+    spCost: 35,
+    cooldown: 2,
+    range: 4,
+    aoeRadius: 2,
+    powerRatio: 2.54,
+    statusEffect: 'CONFUSION',
+    statusDuration: 1,
+    description:
+      '훗날 유선을 도와 삼국을 통일한 숨겨진 일등공신의 극의! 하늘을 뒤덮는 백화의 화살 비로 광역 2칸의 적진을 꿰뚫고 1턴 [혼란]을 부여합니다.',
+    scalingDetail: '전용 각성 극의 = ATK × 2.54 · 광역 2칸 혼란 1턴 부여',
+    learnableFamilies: 'ALL',
+  },
   // === 특수 병종 전용 습득 스킬 (백마의종 Lv.1+) ===
   reg_gyeokchim: {
     id: 'reg_gyeokchim',
@@ -2882,12 +2921,12 @@ export const SKILLS: Record<string, SkillDef> = {
     scalingDetail: '돌파 물리 = ATK × 1.85 · 고립 적 100% 치명 · 여포 완전 각성 시 광역 십자 확정 치명',
     learnableFamilies: 'ALL',
   },
-  // === 무기 전용 스킬 (연주원사궁 장착 시 개방) ===
+  // === 무기 전용 스킬 (명품 병기 6종 장착 시 개방) ===
   wpn_yeonju: {
     id: 'wpn_yeonju',
     name: '연주',
     baseGrade: 'S',
-    gradeLabel: '활 무기 스킬',
+    gradeLabel: '활 보물 스킬',
     type: 'PHYSICAL',
     element: 'METAL',
     spCost: 20,
@@ -2898,6 +2937,99 @@ export const SKILLS: Record<string, SkillDef> = {
     description:
       '[연주원사궁] 장착 시 개방되는 연사 궁술. 장수의 무력(STR)에 비례해 단일 적에게 3발(기본)~최대 6발(무력 70+)의 화살을 연속 발사하며, 각 화살마다 개별 치명타가 판정됩니다.',
     scalingDetail: '무력 비례 3~6회 연속 화살 (STR <25: 3발 / 25+: 4발 / 45+: 5발 / 70+: 6발 · 각 ATK × 0.44)',
+    learnableFamilies: 'ALL',
+  },
+  wpn_musang_halberd_strike: {
+    id: 'wpn_musang_halberd_strike',
+    name: '무쌍화극',
+    baseGrade: 'S',
+    gradeLabel: '화극 보물 스킬',
+    type: 'PHYSICAL',
+    element: 'FIRE',
+    spCost: 24,
+    cooldown: 2,
+    range: 1,
+    aoeRadius: 1,
+    powerRatio: 1.72,
+    statusEffect: 'MORALE_DOWN',
+    statusDuration: 1,
+    description:
+      '[방천화극] 장착 시 개방되는 무쌍 극술. 반경 1칸 적진을 양쪽 초승달 날로 휩쓸어 광역 물리 피해와 1턴 [사기 저하]를 부여하며, 치명타 시 증폭된 파진 일격을 가합니다.',
+    scalingDetail: '광역 극술 = ATK × 1.72 · 반경 1칸 [사기 저하] 1턴 · 방천화극 치명타 배율 +0.20 적용',
+    learnableFamilies: 'ALL',
+  },
+  wpn_qinglong_crescent: {
+    id: 'wpn_qinglong_crescent',
+    name: '청룡단월',
+    baseGrade: 'S',
+    gradeLabel: '언월도 보물 스킬',
+    type: 'PHYSICAL',
+    element: 'WOOD',
+    spCost: 22,
+    cooldown: 2,
+    range: 1,
+    aoeRadius: 0,
+    powerRatio: 1.88,
+    statusEffect: 'ROUT',
+    statusDuration: 1,
+    description:
+      '[청룡언월도] 장착 시 개방되는 일섬 도술. 적의 방어를 꿰뚫는 강력한 내려치기로 물리 피해를 입히며, 방어·보호막 상태의 적에게 +25% 추가 피해와 1턴 [궤주]를 부여합니다.',
+    scalingDetail: '일섬 도술 = ATK × 1.88 · 방어/보호막 대상 +25% 피해 · 1턴 [궤주] 부여',
+    learnableFamilies: 'ALL',
+  },
+  wpn_dragon_dash: {
+    id: 'wpn_dragon_dash',
+    name: '백전질풍',
+    baseGrade: 'A',
+    gradeLabel: '은창 보물 스킬',
+    type: 'PHYSICAL',
+    element: 'METAL',
+    spCost: 18,
+    cooldown: 1,
+    range: 1,
+    aoeRadius: 0,
+    powerRatio: 1.58,
+    statusEffect: 'SLOW',
+    statusDuration: 1,
+    description:
+      '[용담은창] 장착 시 개방되는 쾌속 창술. 이동한 거리에 비례한 돌격 기세로 적을 꿰뚫어 물리 피해와 1턴 [둔화]를 부여합니다.',
+    scalingDetail: '돌파 창술 = ATK × 1.58 · 기병/돌격 보너스 적용 · 1턴 [둔화] 부여',
+    learnableFamilies: 'ALL',
+  },
+  wpn_feather_gale: {
+    id: 'wpn_feather_gale',
+    name: '팔진호통',
+    baseGrade: 'S',
+    gradeLabel: '우선 보물 스킬',
+    type: 'STRATAGEM',
+    element: 'WATER',
+    spCost: 22,
+    cooldown: 2,
+    range: 3,
+    aoeRadius: 1,
+    powerRatio: 1.68,
+    statusEffect: 'MORALE_DOWN',
+    statusDuration: 2,
+    description:
+      '[백우선] 장착 시 개방되는 팔진 선풍 책략. 반경 1칸 적진에 지형과 악천후를 뚫는 책략 피해와 2턴 [사기 저하]를 가하며, 주변 부상 아군에게 피해 없이 소량 회복을 부여합니다.',
+    scalingDetail: '광역 책략 = MAG × 1.68 · 지형/악천후 보정 · 주변 아군 MAG × 25% 보조 치료',
+    learnableFamilies: 'ALL',
+  },
+  wpn_twin_oath_slash: {
+    id: 'wpn_twin_oath_slash',
+    name: '인의쌍검',
+    baseGrade: 'A',
+    gradeLabel: '쌍검 보물 스킬',
+    type: 'PHYSICAL',
+    element: 'EARTH',
+    spCost: 16,
+    cooldown: 1,
+    range: 1,
+    aoeRadius: 0,
+    powerRatio: 1.52,
+    description:
+      '[자웅일대검] 장착 시 개방되는 공수 일체 검술. 적을 베어 넘긴 직후 자신에게 1턴 [방어 상승]을 부여하고 인접 아군의 병력을 8% 회복시킵니다.',
+    scalingDetail: '검술 = ATK × 1.52 · 자신 1턴 [방어 상승] · 인접 아군 최대 병력 8% 회복',
     learnableFamilies: 'ALL',
   },
 };
@@ -3293,6 +3425,32 @@ export const COMBO_SKILLS: ComboSkillDef[] = [
     description: '여포의 방천화극과 딸 여령기의 십자극이 동시에 적진을 분쇄하는 무쌍 부녀의 최강 합동기입니다.',
     battleCry: '아버지, 제 십자극도 결코 뒤지지 않습니다! 함께 돌파하죠!',
   },
+  {
+    id: 'combo_sun_liu_archers',
+    name: '모녀 명궁 · 쌍현천우진',
+    heroPair: ['sunshangxiang', 'liuxue'],
+    requiredBondLevel: 2,
+    element: 'METAL',
+    spCost: 32,
+    range: 4,
+    aoeRadius: 2,
+    powerRatio: 2.42,
+    description: '잠적 시절 홀로 키워낸 딸 유설과 어머니 손상향이 같은 시위를 당겨 전장을 가르는 모녀 명궁 합동기입니다.',
+    battleCry: '어머니가 물려주신 이 활시위, 이제 제가 천하를 향해 당기겠습니다!',
+  },
+  {
+    id: 'combo_shadow_rumor_duo',
+    name: '비사 야화 · 화극과 백화의 궤적',
+    heroPair: ['liuxue', 'lyujun'],
+    requiredBondLevel: 2,
+    element: 'FIRE',
+    spCost: 34,
+    range: 3,
+    aoeRadius: 1,
+    powerRatio: 2.44,
+    description: '공식 기록에 남지 않은 여포의 맏아들 여준과 유비의 숨겨진 딸 유설이 전장 한가운데서 등을 맞대는 비밀 연대 합동기입니다.',
+    battleCry: '세상이 우리 이름을 기록하지 않아도 좋아, 지금 이 전장은 우리가 끝내자!',
+  },
 ];
 
 export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
@@ -3496,18 +3654,41 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     name: '연주원사궁',
     slot: 'WEAPON',
     weaponType: 'BOW',
-    rarity: 'EPIC',
-    imageUrl: '/src/assets/images/item_flag_archer_1795745301702.jpg',
+    rarity: 'LEGENDARY',
+    imageUrl: '/src/assets/images/wpn_yeonju_bow_1795913690256.jpg',
     elementAffinity: 'METAL',
     grantedSkillIds: ['wpn_yeonju'],
-    baseStats: { str: 6, agi: 8, atk: 26, crit: 8 },
-    price: 880,
+    treasureSkills: [
+      {
+        id: 'ts_yeonju',
+        name: '연주',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'wpn_yeonju',
+        description:
+          '한 목표에 대하여 연속 사격을 발동하면 무력 25, 45, 70일 때 화살이 한 발씩 추가되어 기본 3발에서 최대 6발까지 발사됩니다. 각 화살은 개별 치명타 판정을 받습니다.',
+        maxPreviewDescription:
+          '무력 70 이상 달성 시 [연주]가 6연발(총 ATK × 2.64 + 치명타 개별 적용)로 최대 위력을 발휘하며 단일 보스·적장 격파에 특화됩니다.',
+      },
+      {
+        id: 'ts_wonsa',
+        name: '원사',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '아군을 도와 사거리 3칸 이내 적에게 지원 사격을 가합니다. 매 라운드 아군 총 원사 횟수는 무력의 영향을 받아 35, 65일 때 각각 한 번씩 최대 3회까지 증가합니다.',
+        maxPreviewDescription:
+          '무력 65 이상 달성 시 매 라운드 최대 3회까지 아군의 일반 공격·공격 스킬에 즉각 반응하여 ATK × 0.48 원거리 지원 사격을 가합니다.',
+      },
+    ],
+    baseStats: { str: 8, agi: 9, atk: 32, crit: 10 },
+    price: 1580,
     weaponFeatureTitle: '연주(連珠) & 원사(援射)',
     weaponFeatureDesc:
       '[연주] 무력 대비 3~6회 연속 화살 사격 (STR 25/45/70 구간 최대 6발) · [원사] 아군 공격에 반응해 사거리 3칸 이내 원거리 지원 사격 (무력에 따라 아군 총 턴당 최대 3회까지 지원)',
     specialEffect: '착용 시 [연주] 스킬 개방(3~6연사) · 아군 공격 시 [원사] 지원 사격(턴당 최대 3회)',
     description:
-      '백보 밖에서도 빗나가지 않고 화살을 연달아 꿰는 명궁입니다. 착용 장수에게 무력 비례 3~6연발 [연주] 스킬과 아군 공격에 즉각 반응하는 [원사] 지원 사격을 부여합니다.',
+      '원문에서 창을 쏘아 전란을 멈춘 명궁의 고사를 품은 보물 활입니다. 착용 장수의 무력이 높을수록 한 목표에 쏘아대는 [연주] 화살 수와 아군을 돕는 [원사] 횟수가 늘어납니다.',
   },
   wpn_fangtian_halberd: {
     id: 'wpn_fangtian_halberd',
@@ -3515,16 +3696,40 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     slot: 'WEAPON',
     weaponType: 'HALBERD',
     rarity: 'LEGENDARY',
-    imageUrl: '/src/assets/images/item_flag_heavy_cavalry_1795745219343.jpg',
+    imageUrl: '/src/assets/images/wpn_fangtian_halberd_1795913690663.jpg',
     elementAffinity: 'FIRE',
+    grantedSkillIds: ['wpn_musang_halberd_strike'],
+    treasureSkills: [
+      {
+        id: 'ts_musang',
+        name: '무쌍',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'wpn_musang_halberd_strike',
+        description:
+          '전용 극술 [무쌍화극]을 개방해 반경 1칸 적진에 ATK × 1.72 광역 피해와 [사기 저하]를 가하며, 모든 치명타 적중 시 최종 치명타 피해 배율이 +0.20 추가 증폭됩니다.',
+        maxPreviewDescription:
+          '전용 극술 [무쌍화극]과 병주랑기·언월진 치명타가 결합하면 치명타 배율이 최대 2.40배까지 치솟아 전열을 단숨에 붕괴시킵니다.',
+      },
+      {
+        id: 'ts_pajin',
+        name: '파진',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '병력 80% 이상인 건재한 적을 공격하거나 자신 주위 1칸 내 적이 2명 이상일 때, 공격 피해 +15% 및 치명타 확률 +10%가 발동합니다.',
+        maxPreviewDescription:
+          '난전 및 선봉 개시 타격 시 항상 피해 +15%와 치명타 +10% 보정이 활성화되어 일격 격파 확률이 대폭 상승합니다.',
+      },
+    ],
     baseStats: { str: 12, agi: 6, atk: 38, crit: 12 },
-    price: 1380,
-    weaponFeatureTitle: '무쌍 파진 · 치명 극대화',
+    price: 1680,
+    weaponFeatureTitle: '무쌍(無雙) & 파진(破陣)',
     weaponFeatureDesc:
-      '무력 +12 · 공격 +38 · 치명타 +12% · 치명타 적중 시 최종 치명타 배율 +20% 추가 증폭',
-    specialEffect: '전설 병기 · 공격 +38 · 무력 +12 · 치명 +12% · 치명타 피해 +20% 증폭',
+      '[무쌍] 전용 광역 극술 개방 · 치명타 배율 +20% 증폭 · [파진] 병력 80%+ 적 공격 또는 2인+ 포위 시 피해 +15% · 치명 +10%',
+    specialEffect: '전설 병기 · [무쌍화극] 스킬 개방 · 치명타 배율 +0.20 · 파진 피해 +15%',
     description:
-      '날 선 초승달 칼날이 양쪽에 달린 무쌍의 장병기입니다. 치명타 일격의 파괴력을 극한까지 끌어올립니다.',
+      '날 선 초승달 칼날이 양쪽에 달린 천하제일 무장의 장병기입니다. 홀로 적진 한가운데를 돌파할수록 치명타의 파괴력이 극한까지 치솟습니다.',
   },
   wpn_qinglong_guandao: {
     id: 'wpn_qinglong_guandao',
@@ -3532,16 +3737,40 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     slot: 'WEAPON',
     weaponType: 'GUANDAO',
     rarity: 'LEGENDARY',
-    imageUrl: '/src/assets/images/item_flag_blade_infantry_1795745303526.jpg',
+    imageUrl: '/src/assets/images/wpn_qinglong_guandao_1795913690251.jpg',
     elementAffinity: 'WOOD',
+    grantedSkillIds: ['wpn_qinglong_crescent'],
+    treasureSkills: [
+      {
+        id: 'ts_qinglong',
+        name: '청룡',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'wpn_qinglong_crescent',
+        description:
+          '전용 도술 [청룡단월]을 개방합니다. 모든 공격 시 대상 방어력을 12% 관통하며, 방어 태세·방어 상승·보호막 상태의 적에게 [청룡단월] 피해 +25% 및 [궤주]를 부여합니다.',
+        maxPreviewDescription:
+          '적 방어 관통 12%와 방진 파쇄 +25%가 중첩되어 중갑 방패병·수성 거점 적장을 단일 일섬으로 무너뜨립니다.',
+      },
+      {
+        id: 'ts_danwol',
+        name: '단월',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '일반 공격 또는 스킬로 적을 격파할 때마다 최대 병력의 10%와 기력 SP +10을 즉시 회복하여 연속 교전을 이어갑니다.',
+        maxPreviewDescription:
+          '단일 교전 격파 시마다 병력 10% + 기력 SP +10을 끊임없이 수급해 장기전에서 압도적인 유지력을 발휘합니다.',
+      },
+    ],
     baseStats: { str: 10, ldr: 6, atk: 35, hp: 90, crit: 8 },
-    price: 1320,
-    weaponFeatureTitle: '청룡 단월 · 파갑 일섬',
+    price: 1520,
+    weaponFeatureTitle: '청룡(靑龍) & 단월(偃月)',
     weaponFeatureDesc:
-      '무력 +10 · 통솔 +6 · 공격 +35 · 공격 시 적 방어력 12% 관통',
-    specialEffect: '전설 병기 · 공격 +35 · 통솔 +6 · 병력 +90 · 적 방어력 12% 관통',
+      '[청룡] 전용 도술 개방 · 적 방어력 12% 관통 · 방어/보호막 적 추가 +25% · [단월] 적 격파 시 병력 10% 및 SP +10 회복',
+    specialEffect: '전설 병기 · [청룡단월] 스킬 개방 · 방어 12% 관통 · 격파 시 회복',
     description:
-      '여든두 근 무게의 묵직한 칼날에 청룡이 휘감긴 대도입니다. 중갑과 방진을 가르는 묵직한 일격을 선사합니다.',
+      '여든두 근 무게의 칼날에 푸른 용이 새겨진 명도입니다. 한 번 베어낼 때마다 중갑과 방진을 가르고 적장을 쓰러뜨릴수록 기세가 살아납니다.',
   },
   wpn_dragon_spear: {
     id: 'wpn_dragon_spear',
@@ -3549,16 +3778,40 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     slot: 'WEAPON',
     weaponType: 'SPEAR',
     rarity: 'EPIC',
-    imageUrl: '/src/assets/images/item_flag_spearman_1795745217766.jpg',
+    imageUrl: '/src/assets/images/wpn_dragon_spear_1795913691229.jpg',
     elementAffinity: 'METAL',
+    grantedSkillIds: ['wpn_dragon_dash'],
+    treasureSkills: [
+      {
+        id: 'ts_baekjeon',
+        name: '백전',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'wpn_dragon_dash',
+        description:
+          '전장 이동력을 +1 증가시키고 전용 창술 [백전질풍]을 개방합니다. 돌격 기세 또는 기병 계열 적을 상대로 일반 공격 위력이 +15% 상승합니다.',
+        maxPreviewDescription:
+          '이동력 +1과 돌격·대기병 +15% 위력, [백전질풍] 둔화 제어가 맞물려 기병을 제압하는 최속 돌파 창병으로 활약합니다.',
+      },
+      {
+        id: 'ts_nancham',
+        name: '난참',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '매 턴 최초로 공격 또는 창·돌파 스킬을 발동한 직후, 자신 주변 1칸 내 모든 적에게 공격력의 15% 근접 회전 추가 피해를 입힙니다.',
+        maxPreviewDescription:
+          '매 턴 첫 교전 직후 인접한 모든 적에게 회피 불가 15% 은창 회전 참격을 가해 밀집한 적진의 HP를 동시에 깎습니다.',
+      },
+    ],
     baseStats: { str: 7, agi: 9, atk: 28, crit: 10, move: 1 },
-    price: 920,
-    weaponFeatureTitle: '백전질풍 · 은창 돌파',
+    price: 1120,
+    weaponFeatureTitle: '백전(百戰) & 난참(亂斬)',
     weaponFeatureDesc:
-      '무력 +7 · 민첩 +9 · 이동력 +1 · 치명 +10% · 돌격 및 대기병 교전 위력 +15%',
-    specialEffect: '명품 병기 · 이동 +1 · 공격 +28 · 민첩 +9 · 돌격·대기병 +15%',
+      '[백전] 이동 +1 · 돌격/대기병 +15% · [백전질풍] 개방 · [난참] 매 턴 첫 교전 후 주변 1칸 모든 적에게 15% 근접 추가 피해',
+    specialEffect: '영웅 병기 · 이동 +1 · [백전질풍] 개방 · 턴당 1회 [난참] 주변 참격',
     description:
-      '백만 대군 속을 종횡무진 누빈 전설의 은창입니다. 가벼운 창대와 날카로운 창끝이 전장 기동력을 높여줍니다.',
+      '백만 대군 속을 종횡무진 누빈 전설의 은창입니다. 가벼운 창대와 백마총 술이 어우러져 전장을 가르며 회전 창격으로 주변 적을 휩씁니다.',
   },
   wpn_feather_fan: {
     id: 'wpn_feather_fan',
@@ -3566,16 +3819,40 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     slot: 'WEAPON',
     weaponType: 'FAN',
     rarity: 'EPIC',
-    imageUrl: '/src/assets/images/item_flag_strategist_1795745303420.jpg',
+    imageUrl: '/src/assets/images/wpn_feather_fan_1795913692112.jpg',
     elementAffinity: 'WATER',
+    grantedSkillIds: ['wpn_feather_gale'],
+    treasureSkills: [
+      {
+        id: 'ts_hotong',
+        name: '호통',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'wpn_feather_gale',
+        description:
+          '전용 책략 [팔진호통]을 개방하고 모든 책략 피해를 +12% 증가시킵니다. [팔진호통] 발동 시 범위 내 적의 사기를 떨어뜨리고 주변 부상 아군을 피해 없이 치료합니다.',
+        maxPreviewDescription:
+          '책략 피해 +12% 증폭과 광역 [사기 저하] 2턴, 아군 동시 치료(MAG × 25%)를 결합해 전황을 단숨에 뒤집습니다.',
+      },
+      {
+        id: 'ts_gichaek',
+        name: '기책',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '매 턴 아군 개시 시 기력 SP +6을 추가 회복하며, 병종과 관계없이 모든 책략 스킬의 치명타 확률 +8% 및 안개·악천후 지형 패널티를 완화합니다.',
+        maxPreviewDescription:
+          '매 턴 SP +6 자동 수급과 책략 치명타 +8% 개방으로 비책사 장수도 고위력 책략 치명타를 연속 전개할 수 있습니다.',
+      },
+    ],
     baseStats: { int: 11, ldr: 5, mag: 34, crit: 7 },
-    price: 900,
-    weaponFeatureTitle: '팔진 선풍 · 기력 순환',
+    price: 1180,
+    weaponFeatureTitle: '호통(號令) & 기책(奇策)',
     weaponFeatureDesc:
-      '지력 +11 · 책략 +34 · 책략 피해 +12% · 매 턴 아군 개시 시 기력 SP+6 추가 회복',
-    specialEffect: '명품 병기 · 책략 +34 · 지력 +11 · 책략 피해 +12% · 턴SP+6',
+      '[호통] 책략 피해 +12% · [팔진호통] 광역 디버프 & 아군 보조 치료 · [기책] 매 턴 SP+6 회복 · 책략 치명 +8% 개방',
+    specialEffect: '영웅 병기 · [팔진호통] 개방 · 책략 +12% · 매 턴 SP+6 · 책략 치명 +8%',
     description:
-      '백학의 깃털로 엮어 동남풍과 팔진도를 지휘하던 군사의 부채입니다. 책략 위력과 기력 순환을 크게 높입니다.',
+      '백학의 깃털로 엮어 동남풍과 팔진도를 지휘하던 군사의 부채입니다. 부채를 한 번 부칠 때마다 기력이 솟아오르고 적진에 혼란의 돌풍이 붑니다.',
   },
   wpn_twin_swords: {
     id: 'wpn_twin_swords',
@@ -3583,16 +3860,40 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     slot: 'WEAPON',
     weaponType: 'TWIN_SWORD',
     rarity: 'RARE',
-    imageUrl: '/src/assets/images/item_flag_shield_infantry_1795745286639.jpg',
+    imageUrl: '/src/assets/images/wpn_twin_swords_1795913693188.jpg',
     elementAffinity: 'EARTH',
+    grantedSkillIds: ['wpn_twin_oath_slash'],
+    treasureSkills: [
+      {
+        id: 'ts_inui',
+        name: '인의',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'wpn_twin_oath_slash',
+        description:
+          '전용 검술 [인의쌍검]을 개방합니다. 적을 공격한 뒤 자신에게 1턴 [방어 상승]을 부여하고 인접 아군의 병력을 최대 병력의 8%만큼 즉시 회복시킵니다.',
+        maxPreviewDescription:
+          '공격과 동시에 자신 [방어 상승] + 인접 아군 8% 회복이 발동해 전선 지휘관과 호위 병력의 생존력을 동시에 끌어올립니다.',
+      },
+      {
+        id: 'ts_hoeung',
+        name: '호응',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '모든 피격 피해를 8% 경감하며, 아군과 인접한 상태에서 적의 근접 공격에 반격할 때 반격 피해량이 +15% 상승합니다.',
+        maxPreviewDescription:
+          '피격 -8% 경감과 인접 아군 협동 반격 +15%가 결합해 전방 방진을 지키는 지휘관에게 최적화된 공수 균형을 제공합니다.',
+      },
+    ],
     baseStats: { str: 5, ldr: 5, atk: 20, def: 16, hp: 80 },
-    price: 620,
-    weaponFeatureTitle: '인의 쌍검 · 공수 일체',
+    price: 780,
+    weaponFeatureTitle: '인의(仁義) & 호응(呼應)',
     weaponFeatureDesc:
-      '무력 +5 · 통솔 +5 · 공격 +20 · 방어 +16 · 병력 +80 · 피격 피해 -8% 경감',
-    specialEffect: '정예 병기 · 공격 +20 · 방어 +16 · 병력 +80 · 피격 피해 -8%',
+      '[인의] 전용 검술 [인의쌍검] 개방(자신 방어↑·아군 8% 회복) · [호응] 피격 피해 -8% · 아군 인접 반격 +15%',
+    specialEffect: '희귀 병기 · [인의쌍검] 개방 · 피격 피해 -8% · 인접 반격 +15%',
     description:
-      '한 쌍이 서로 호응하며 공수를 동시에 엮어내는 쌍검입니다. 전선 지휘관의 생존력과 안정적인 타격을 함께 지켜줍니다.',
+      '한 쌍이 서로 호응하며 공수를 동시에 엮어내는 명품 쌍검입니다. 전선 지휘관의 생존력을 지키면서 곁에 선 아군을 함께 보살핍니다.',
   },
 };
 
@@ -4566,6 +4867,31 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     recruitRequiredFame: 80,
     quote: '아버지가 목숨으로 지킨 전선을 이제 제 쌍철극이 이어받겠습니다. 물러섬 따윈 없어요!',
     bio: '완성에서 주군을 지키다 젊은 나이에 장렬히 스러진 괴력의 무장 전위의 외동딸이라는 가상의 여무장. 부친의 쌍철극과 불굴의 호위 혼을 물려받아 [악래쌍극위] 변종을 이끕니다.',
+  },
+  liuxue: {
+    id: 'liuxue',
+    name: '유설',
+    courtesyName: '백화',
+    title: '은거의 명궁 · 통일 일등공신',
+    faction: 'SHU',
+    baseGrade: 'S',
+    portraitUrl: '/assets/aistudio/IMG_8594_444c7da1.jpeg',
+    element: 'METAL',
+    defaultClass: 'archer',
+    aptitude: { ARCHER: 'S', CAVALRY: 'S', SPEAR: 'A', GUARDIAN: 'A', STRATEGIST: 'B' },
+    baseStats: { str: 20, int: 17, ldr: 16, agi: 25 },
+    growthPerLevel: { str: 3, int: 3, ldr: 2, agi: 5 },
+    affectionCap: 95,
+    statCapBonus: { agi: 16, str: 10 },
+    innateTraits: ['sharp_eye', 'phantom_step'],
+    awakenableTraits: ['swift_raid', 'divine_stratagem'],
+    signatureSkillId: 'sig_hidden_minggong_arrow',
+    awakenedSkillId: 'awk_unification_sakura_volley',
+    startingSkills: ['tac_rain_arrows', 'tac_crit_focus'],
+    recruitCostGold: 530,
+    recruitRequiredFame: 85,
+    quote: '어머니께서 홀로 저를 키우시며 쥐여주신 활입니다. 오라버니 유선의 대업, 제 화살로 끝맺겠습니다.',
+    bio: '역사 뒤편에 가려진 유비의 숨겨진 딸. 손상향이 잠적했을 당시 홀로 키워냈으며 어머니의 궁술을 고스란히 물려받아 [명궁]이라 불립니다. 가상 시나리오에서는 유선을 보좌해 삼국을 통일하는 일등공신으로 활약하며, 훗날 여포의 큰아들과 연을 맺었다는 야사만 전해질 뿐 공개된 기록은 남아 있지 않습니다.',
   },
 };
 
@@ -5611,6 +5937,42 @@ export const HISTORICAL_BONDS: Record<
     initialAffinity: 145,
     bonusLabel: '인접 전열 시 공격력 +8% · 반격 위력 상승',
   },
+  [makePairKey('liuxue', 'sunshangxiang')]: {
+    category: 'OATH',
+    title: '잠적의 세월 · 모녀 명궁의 정',
+    initialAffinity: 190,
+    bonusLabel: '동시 출정 시 치명타 +10% · 원거리 지원사격 위력 상승',
+  },
+  [makePairKey('liuxue', 'liubei')]: {
+    category: 'TRUST',
+    title: '드러나지 않은 혈맥 · 대의의 계승',
+    initialAffinity: 170,
+    bonusLabel: '인접 배치 시 통솔·물리공격 +9% · 아군 사기 상승',
+  },
+  [makePairKey('liuxue', 'lyujun')]: {
+    category: 'TRUST',
+    title: '야사에만 남은 비밀 연분 (여포 맏아들과의 인연)',
+    initialAffinity: 165,
+    bonusLabel: '인접 배치 시 치명타·기민함 +9% · 합공 발동률 상승',
+  },
+  [makePairKey('liuxue', 'zhangxingcai')]: {
+    category: 'COMRADE',
+    title: '유선의 대업을 받드는 촉한 쌍익',
+    initialAffinity: 155,
+    bonusLabel: '동시 전열 배치 시 방어·물리공격 +8%',
+  },
+  [makePairKey('liuxue', 'guanyinping')]: {
+    category: 'COMRADE',
+    title: '숨겨진 공주와 무신의 딸',
+    initialAffinity: 150,
+    bonusLabel: '동시 출정 시 물리공격 +8% · 치명타 +6%',
+  },
+  [makePairKey('liuxue', 'sunquan')]: {
+    category: 'TRUST',
+    title: '외숙과 조카 · 강동 궁술의 혈맥',
+    initialAffinity: 150,
+    bonusLabel: '동시 출정 시 기력·책략방어 +8%',
+  },
 };
 
 export const HERO_PRIMARY_RIVAL: Record<
@@ -5655,6 +6017,7 @@ export const HERO_PRIMARY_RIVAL: Record<
   huangyueying: { rivalId: 'wangyuanji', title: '천하 여류 지략가의 지성 대결', offFieldFlavor: '위진의 혜안 왕원희와 자웅을 겨루기 위해 기관술과 책략을 상시 연마합니다.' },
   lvlingqi: { rivalId: 'zhangfei', title: '십자극과 장팔사모의 호승부', offFieldFlavor: '호뢰관의 숙적 장비에 맞서 비장 가문 십자극의 돌파력을 상시 불태웁니다.' },
   dianling: { rivalId: 'jiaxu', title: '완성 기습의 원한', offFieldFlavor: '아버지 전위를 앗아간 완성의 지략가 가후를 의식하며 쌍철극의 위력을 벼립니다.' },
+  liuxue: { rivalId: 'simayi', title: '삼국 통일전의 숨은 명궁 대 낭고', offFieldFlavor: '후세 유선의 북벌·통일길을 가로막을 사마의를 겨냥해 보이지 않는 곳에서 시위를 벼릅니다.' },
 };
 
 export const COLLECTIONS: CollectionDef[] = [
@@ -5795,6 +6158,15 @@ export const COLLECTIONS: CollectionDef[] = [
     rewardLabel: '전 아군 물리공격 +6% · 책략 +8% · 치명타 +5% · 기력 +6',
     requiredHeroIds: ['daqiao', 'zhenji', 'wangyuanji', 'huangyueying', 'lvlingqi'],
     bonuses: { atkPct: 6, magPct: 8, critBonus: 5, startSp: 6 },
+  },
+  {
+    id: 'col_hidden_princess_archer',
+    title: '비사의 명궁 · 통일 일등공신과 비밀 연분',
+    category: 'HERO_SET',
+    description: '유비·손상향·숨겨진 딸 유설·그리고 야사로 인연이 전해지는 여포의 맏아들 여준을 모두 휘하에 모읍니다.',
+    rewardLabel: '전 아군 물리공격 +7% · 치명타 +6% · 개전 기력 +8',
+    requiredHeroIds: ['liubei', 'sunshangxiang', 'liuxue', 'lyujun'],
+    bonuses: { atkPct: 7, critBonus: 6, startSp: 8 },
   },
 ];
 
@@ -6748,6 +7120,8 @@ export const DECISIVE_SKILL_DIALOGUES: Record<string, string> = {
   awk_demon_daughter_tempest: '귀신의 피를 이은 천화십자극! 아버지 못지않은 무쌍의 일격을 보여주마!',
   sig_dian_twin_halberd: '고악래의 쌍철극이 울린다! 이 일격 앞에 방패 따윈 종잇장일 뿐!',
   awk_dian_wancheng_fury: '완성의 원혼이여, 내 쌍극에 깃들어라! 악래 불굴의 일격으로 길을 연다!',
+  sig_hidden_minggong_arrow: '어머니 손상향께 배운 명궁의 한 발—빗나갈 리 없지!',
+  awk_unification_sakura_volley: '유선의 대업과 어머니의 바람을 싣고—백화만궁, 적진을 꿰뚫어라!',
 
   // 결정적 기본 전술 스킬 (Decisive Tactical Skills)
   tac_fire_ploy: '불길을 질러 적의 진영을 태워버려라! 화공 앞에 버틸 자 없다!',
@@ -6931,6 +7305,10 @@ export const HERO_BATTLE_DIALOGUES: Record<string, { start: string; victory: str
   dianling: {
     start: '고악래의 피와 쌍철극을 이은 전령, 선봉에 서겠습니다! 아무도 이곳을 지나갈 수 없어요!',
     victory: '아버지, 보고 계신가요? 오늘도 제 쌍철극이 아군의 승리를 지켜냈습니다!',
+  },
+  liuxue: {
+    start: '세상에 이름 남길 생각은 없어요. 다만 어머니께 배운 이 활로, 아군을 가로막는 자부터 꿰뚫을 뿐.',
+    victory: '깨끗하게 끝났군요. 기록에 남지 않아도, 오늘 우리가 지켜낸 승리는 분명합니다.',
   },
 };
 

@@ -65,6 +65,7 @@ interface CitadelViewProps {
   onUpgradeHorseHoof?: (horseId: string) => void;
   onRetrainHorseSkills?: (horseId: string) => void;
   onAssignHorse?: (horseId: string, heroId: string | undefined) => void;
+  compact?: boolean;
 }
 
 const BUILDING_ICONS: Record<BuildingId, React.ReactNode> = {
@@ -125,6 +126,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   onUpgradeHorseHoof,
   onRetrainHorseSkills,
   onAssignHorse,
+  compact = false,
 }) => {
   const [countdown, setCountdown] = useState(getTimeUntilMidnightText);
   const [showHorseSkillCatalog, setShowHorseSkillCatalog] = useState(false);
@@ -169,15 +171,15 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
     return (
       <div
         key={def.id}
-        className="flex flex-col justify-between rounded-xl bg-gradient-to-b from-[#1D1610] to-[#15110C] border border-[#493726] p-3.5 @2xl:p-5 hover:border-[#8C6D44] transition-colors"
+        className={`flex flex-col justify-between rounded-xl bg-gradient-to-b from-[#1D1610] to-[#15110C] border border-[#493726] ${compact ? 'p-2.5' : 'p-3.5 @2xl:p-5'} hover:border-[#8C6D44] transition-colors`}
       >
         <div>
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#3A2C1E]">
-            <div className="flex items-center gap-2.5">
+          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#3A2C1E]">
+            <div className="flex items-center gap-2 min-w-0">
               {BUILDING_ICONS[def.id]}
-              <h3 className="text-base font-bold text-[#FAF0DC]">{def.name}</h3>
+              <h3 className={`${compact ? 'text-sm' : 'text-base'} font-bold text-[#FAF0DC] truncate`}>{def.name}</h3>
             </div>
-            <span className="text-xs font-mono-num font-semibold text-[#D4A853]">
+            <span className="text-xs font-mono-num font-semibold text-[#D4A853] shrink-0">
               Lv.{lv} / {def.maxLevel}
             </span>
           </div>
@@ -244,23 +246,23 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
         />
         <div className="absolute inset-0 bg-gradient-to-r from-[#110D09]/95 via-[#140F0B]/84 to-[#120E0A]/65 pointer-events-none" />
 
-        <div className="relative z-10 p-4 @2xl:p-6 @4xl:p-7 flex flex-col @xl:flex-row @xl:items-center justify-between gap-4 @2xl:gap-6">
+        <div className={`relative z-10 ${compact ? 'p-3 gap-3' : 'p-4 @2xl:p-6 @4xl:p-7 gap-4 @2xl:gap-6'} flex flex-col @xl:flex-row @xl:items-center justify-between`}>
           <div className="space-y-1.5 @2xl:space-y-2 max-w-2xl">
             <div className="text-[11px] @2xl:text-xs text-[#D4A853] font-medium">
               {formatJianAnLabel(day)} · 제 {day}일차 군정 기록 · 휘하 장수 {heroCount}명 적용 중
             </div>
-            <h1 className="text-lg @2xl:text-2xl @4xl:text-3xl font-bold text-[#FAF0DC]">본영 성채 및 군령 병참</h1>
-            <p className="text-xs @2xl:text-sm text-[#D1C2AA] leading-relaxed">
+            <h1 className={`${compact ? 'text-base' : 'text-lg @2xl:text-2xl @4xl:text-3xl'} font-bold text-[#FAF0DC]`}>본영 성채 및 군령 병참</h1>
+            <p className={`${compact ? 'text-[11px]' : 'text-xs @2xl:text-sm'} text-[#D1C2AA] leading-relaxed`}>
               전투를 한 번 끝낼 때마다 <strong className="text-[#FAF0DC]">「하루 보내기」</strong>로 일일 보급·등용패 +1·공훈인장 +2{buffs.dailyBooks > 0 ? `·초급 병서 +${buffs.dailyBooks}권` : ''}를 수령하고, 성채 내 <strong className="text-[#D4A853]">출정 군령</strong>과 <strong className="text-[#BA85E8]">병서 합성</strong>으로 악몽 전장에 대비할 수 있습니다.
             </p>
           </div>
 
-          <div className="flex flex-col items-stretch @xl:items-end gap-2 shrink-0 min-w-[235px] @2xl:min-w-[290px]">
+          <div className="flex flex-col items-stretch @xl:items-end gap-2 shrink-0 w-full @xl:w-auto @xl:min-w-[260px] @2xl:min-w-[290px]">
             {/* Post-Battle Advance Day Button */}
             <button
               disabled={!canAdvanceDay}
               onClick={onAdvanceDay}
-              className={`inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-sm font-bold transition-colors whitespace-nowrap ${
+              className={`inline-flex items-center justify-center gap-2 ${compact ? 'px-3 py-2 text-xs' : 'px-5 py-3 text-sm'} rounded-lg font-bold transition-colors whitespace-nowrap ${
                 canAdvanceDay
                   ? 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
                   : 'bg-[#1D222B] text-[#6B7280] border border-[#2A303B] cursor-not-allowed'
@@ -355,7 +357,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
 
       {/* Section 0: Citadel War Edicts (성채 출정 군령 — Max 2 active for next sortie) */}
       {onToggleCitadelEdict && (
-        <section className="rounded-xl bg-[#19140E] border-2 border-[#5D472B] p-3.5 @2xl:p-5 space-y-3">
+        <section className={`rounded-xl bg-[#19140E] border-2 border-[#5D472B] ${compact ? 'p-2.5 space-y-2.5' : 'p-3.5 @2xl:p-5 space-y-3'}`}>
           <div className="flex flex-col @lg:flex-row @lg:items-center justify-between gap-2 pb-2.5 border-b border-[#3D2E1E]">
             <div>
               <h2 className="text-base @2xl:text-lg font-bold text-[#F5D689] flex items-center gap-2">
@@ -423,7 +425,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
       {/* Section 0B: 성채 마구간 (Stable — 명마 관리, 먹이·말굽 강화, 10종 중 랜덤 4스킬, 1:1 장수 배속) */}
       <section
         data-testid="citadel-stable-section"
-        className="rounded-xl bg-[#19140E] border-2 border-[#6B5133] p-3.5 @2xl:p-5 space-y-4"
+        className={`rounded-xl bg-[#19140E] border-2 border-[#6B5133] ${compact ? 'p-2.5 space-y-3' : 'p-3.5 @2xl:p-5 space-y-4'}`}
       >
         <div className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-3 pb-3 border-b border-[#3D2E1E]">
           <div>
@@ -485,7 +487,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             <div className="text-xs font-bold text-[#F5D689]">
               삼국지 명마 스킬 전체 풀 (총 {HORSE_SKILLS.length}종 · 말마다 4개 랜덤 부여)
             </div>
-            <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-5 gap-2">
+            <div className="grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-5 gap-2">
               {HORSE_SKILLS.map((sk) => (
                 <div
                   key={sk.id}
@@ -621,14 +623,14 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                   </div>
 
                   {/* Stable Actions */}
-                  <div className="grid grid-cols-3 gap-2 pt-1">
+                  <div className="grid grid-cols-3 gap-1.5 @sm:gap-2 pt-1">
                     {onFeedHorse && (
                       <button
                         type="button"
                         data-testid={`stable-feed-btn-${horse.id}`}
                         disabled={horseItems.feed <= 0 || horse.level >= MAX_HORSE_LEVEL}
                         onClick={() => onFeedHorse(horse.id)}
-                        className={`py-2 px-2 rounded-lg text-xs font-bold transition-colors ${
+                        className={`py-1.5 @sm:py-2 px-1.5 @sm:px-2 rounded-lg text-[11px] @sm:text-xs font-bold leading-tight transition-colors ${
                           horseItems.feed > 0 && horse.level < MAX_HORSE_LEVEL
                             ? 'bg-[#1D3B2B] hover:bg-[#27513B] text-[#9EE0BC] border border-[#3E7B59] cursor-pointer'
                             : 'bg-[#1B1F26] text-[#5B6372] cursor-not-allowed'
@@ -644,7 +646,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                         data-testid={`stable-hoof-btn-${horse.id}`}
                         disabled={horseItems.hoof <= 0 || horse.hoofLevel >= MAX_HOOF_LEVEL}
                         onClick={() => onUpgradeHorseHoof(horse.id)}
-                        className={`py-2 px-2 rounded-lg text-xs font-bold transition-colors ${
+                        className={`py-1.5 @sm:py-2 px-1.5 @sm:px-2 rounded-lg text-[11px] @sm:text-xs font-bold leading-tight transition-colors ${
                           horseItems.hoof > 0 && horse.hoofLevel < MAX_HOOF_LEVEL
                             ? 'bg-[#1B2E45] hover:bg-[#243E5C] text-[#93C5FD] border border-[#3E6A99] cursor-pointer'
                             : 'bg-[#1B1F26] text-[#5B6372] cursor-not-allowed'
@@ -660,7 +662,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                         data-testid={`stable-retrain-btn-${horse.id}`}
                         disabled={horseItems.retrainScroll <= 0}
                         onClick={() => onRetrainHorseSkills(horse.id)}
-                        className={`py-2 px-2 rounded-lg text-xs font-bold transition-colors ${
+                        className={`py-1.5 @sm:py-2 px-1.5 @sm:px-2 rounded-lg text-[11px] @sm:text-xs font-bold leading-tight transition-colors ${
                           horseItems.retrainScroll > 0
                             ? 'bg-[#2E1F3E] hover:bg-[#3F2B54] text-[#D7B3FA] border border-[#6E499E] cursor-pointer'
                             : 'bg-[#1B1F26] text-[#5B6372] cursor-not-allowed'
@@ -688,7 +690,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             </p>
           </div>
         </div>
-        <div className="grid grid-cols-2 @3xl:grid-cols-3 gap-3 @2xl:gap-5">
+        <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-3 gap-2.5 @2xl:gap-5">
           {supplyBuildings.map(renderBuildingCard)}
         </div>
       </section>
@@ -703,13 +705,13 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             </p>
           </div>
         </div>
-        <div className="grid grid-cols-2 @3xl:grid-cols-3 gap-3 @2xl:gap-5">
+        <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-3 gap-2.5 @2xl:gap-5">
           {militaryBuildings.map(renderBuildingCard)}
         </div>
       </section>
 
       {/* Section 3: Material Processing, Book Synthesis & Supply Exchange */}
-      <section className="rounded-xl bg-[#19140E] border border-[#493726] p-3.5 @2xl:p-5 space-y-4">
+      <section className={`rounded-xl bg-[#19140E] border border-[#493726] ${compact ? 'p-2.5 space-y-3' : 'p-3.5 @2xl:p-5 space-y-4'}`}>
         <div className="flex flex-col @lg:flex-row @lg:items-center justify-between gap-2 pb-3 border-b border-[#3A2C1E]">
           <div>
             <h3 className="text-sm @2xl:text-base font-bold text-[#FAF0DC] flex items-center gap-2">

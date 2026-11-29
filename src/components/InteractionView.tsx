@@ -20,6 +20,7 @@ interface InteractionViewProps {
   bonds: Record<string, BondState>;
   gold: number;
   giftWine: number;
+  compact?: boolean;
   onPerformInteraction: (
     heroA: string,
     heroB: string,
@@ -117,6 +118,16 @@ const CODEX_SQUAD_SYNERGIES = [
     members: ['lvlingqi', 'lubu', 'diaochan', 'lyujun'],
     effect: '여령기와 여포/초선/여준 동시 출정 — 전 아군 공 +8% · 치명 +6% · 기력 +6',
   },
+  {
+    name: '잠적의 모녀 명궁',
+    members: ['sunshangxiang', 'liuxue'],
+    effect: '손상향·유설 동시 출정 — 전 아군 물리공격 +8% · 치명타 +7% · 개전 기력 +8',
+  },
+  {
+    name: '비사의 일등공신 · 숨겨진 연분',
+    members: ['liuxue', 'lyujun', 'liubei'],
+    effect: '유설과 여준/유비 중 2인 이상 동시 출정 — 전 아군 병력 +8% · 공 +8% · 방 +6% · 기력 +8',
+  },
 ];
 
 export const InteractionView: React.FC<InteractionViewProps> = ({
@@ -124,6 +135,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
   bonds,
   gold,
   giftWine,
+  compact = false,
   onPerformInteraction,
   onTalkOrGiftHero,
   onOpenRecruit,
@@ -205,13 +217,19 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
   const affinityPct = bond ? Math.min(100, Math.round((bond.affinity / 300) * 100)) : 0;
 
   return (
-    <div className="space-y-4 @3xl:space-y-5">
+    <div className={compact ? 'space-y-3' : 'space-y-4 @3xl:space-y-5'}>
       {/* War-Camp Brass & Mahogany Header */}
-      <div className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-[#261C14] via-[#1F1711] to-[#261C14] border-2 border-[#7E613B] p-3 @2xl:p-4 shadow-lg">
-        <div className="flex items-center gap-1.5 p-1 bg-[#140F0B] border border-[#4B392A] rounded-lg w-fit">
+      <div
+        className={`flex flex-col @xl:flex-row @xl:items-center justify-between gap-2.5 rounded-xl bg-gradient-to-r from-[#261C14] via-[#1F1711] to-[#261C14] border-2 border-[#7E613B] ${
+          compact ? 'p-2.5' : 'p-3 @2xl:p-4'
+        } shadow-lg`}
+      >
+        <div className="flex items-center gap-1.5 p-1 bg-[#140F0B] border border-[#4B392A] rounded-lg w-fit max-w-full overflow-x-auto no-scrollbar">
           <button
             onClick={() => setSubTab('CAMP')}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded text-xs font-bold transition-all cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 ${
+              compact ? 'px-2.5 py-1.5 text-[11px]' : 'px-4 py-2 text-xs'
+            } rounded font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
               subTab === 'CAMP'
                 ? 'bg-gradient-to-b from-[#C99C4A] to-[#8F6B32] text-[#1A120A] shadow'
                 : 'text-[#CBBAA0] hover:text-[#FFF3D6]'
@@ -222,7 +240,9 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
           </button>
           <button
             onClick={() => setSubTab('CODEX')}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded text-xs font-bold transition-all cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 ${
+              compact ? 'px-2.5 py-1.5 text-[11px]' : 'px-4 py-2 text-xs'
+            } rounded font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
               subTab === 'CODEX'
                 ? 'bg-gradient-to-b from-[#C99C4A] to-[#8F6B32] text-[#1A120A] shadow'
                 : 'text-[#CBBAA0] hover:text-[#FFF3D6]'
@@ -233,7 +253,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
           </button>
         </div>
 
-        <div className="flex items-center gap-4 text-xs font-mono-num text-[#DFD1BC]">
+        <div className={`flex flex-wrap items-center ${compact ? 'gap-2 text-[11px]' : 'gap-4 text-xs'} font-mono-num text-[#DFD1BC]`}>
           <span className="px-2.5 py-1 rounded bg-[#16100C] border border-[#5B4532]">
             보유 두강주 <strong className="text-[#F5D689]">{giftWine}병</strong>
           </span>
@@ -253,9 +273,13 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
               <p className="text-sm text-[#DFD1BC]">장수 간 교류를 진행하려면 최소 2명의 영웅이 필요합니다.</p>
             </div>
           ) : (
-            <div className="grid grid-cols-12 gap-3 @2xl:gap-5 items-start">
+            <div className="grid grid-cols-1 @xl:grid-cols-12 gap-3 @2xl:gap-5 items-start">
               {/* Left: Dual-Commander Roster Selector */}
-              <div className="col-span-5 rounded-xl bg-gradient-to-b from-[#251C14] to-[#1A130D] border-2 border-[#7A5E39] p-3 @2xl:p-4 space-y-3 shadow-lg">
+              <div
+                className={`@xl:col-span-5 rounded-xl bg-gradient-to-b from-[#251C14] to-[#1A130D] border-2 border-[#7A5E39] ${
+                  compact ? 'p-2.5 space-y-2.5' : 'p-3 @2xl:p-4 space-y-3'
+                } shadow-lg`}
+              >
                 <div className="border-b border-[#4E3B29] pb-2">
                   <h2 className="text-sm @2xl:text-base font-bold text-[#F7E6C4] flex items-center gap-1.5">
                     <Sparkles className="w-4 h-4 text-[#E5BC66]" />
@@ -270,7 +294,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                   <div className="text-[11px] font-bold text-[#F5D689] mb-1.5 tracking-wide">
                     주(主) 장수 선택
                   </div>
-                  <div className="grid grid-cols-1 @md:grid-cols-2 gap-1.5 max-h-[210px] overflow-y-auto pr-1">
+                  <div className={`grid grid-cols-2 gap-1.5 ${compact ? 'max-h-[160px]' : 'max-h-[210px]'} overflow-y-auto pr-1`}>
                     {recruitedIds.map((id) => {
                       const t = HERO_TEMPLATES[id];
                       const cap = getHeroAffectionCap(id);
@@ -287,7 +311,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                             }
                             setLastDialogue(null);
                           }}
-                          className={`flex items-center gap-2 p-2 rounded border text-left transition-all cursor-pointer ${
+                          className={`flex items-center gap-2 ${compact ? 'p-1.5' : 'p-2'} rounded border text-left transition-all cursor-pointer ${
                             selected
                               ? 'bg-gradient-to-r from-[#3D2D1B] to-[#2B1F14] border-[#F2CE74] ring-1 ring-[#F2CE74]/40'
                               : 'bg-[#17110C] border-[#443325] hover:border-[#8F7043]'
@@ -314,11 +338,11 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                   </div>
                 </div>
 
-                <div className="border-t border-[#4E3B29] pt-3">
+                <div className="border-t border-[#4E3B29] pt-2.5">
                   <div className="text-[11px] font-bold text-[#75D488] mb-1.5 tracking-wide">
                     객(客) 상대 장수
                   </div>
-                  <div className="grid grid-cols-1 @md:grid-cols-2 gap-1.5 max-h-[210px] overflow-y-auto pr-1">
+                  <div className={`grid grid-cols-2 gap-1.5 ${compact ? 'max-h-[160px]' : 'max-h-[210px]'} overflow-y-auto pr-1`}>
                     {recruitedIds
                       .filter((id) => id !== validA)
                       .map((id) => {
@@ -334,7 +358,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                               setHeroB(id);
                               setLastDialogue(null);
                             }}
-                            className={`flex items-center gap-2 p-2 rounded border text-left transition-all cursor-pointer ${
+                            className={`flex items-center gap-2 ${compact ? 'p-1.5' : 'p-2'} rounded border text-left transition-all cursor-pointer ${
                               selected
                                 ? 'bg-gradient-to-r from-[#1D3226] to-[#16221B] border-[#65D16E] ring-1 ring-[#65D16E]/40'
                                 : 'bg-[#17110C] border-[#443325] hover:border-[#65D16E]/60'
@@ -363,11 +387,19 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
               </div>
 
               {/* Right: Game-Styled Three Kingdoms Encounter Arena & Banquet Stage */}
-              <div className="col-span-7 rounded-xl bg-gradient-to-b from-[#2A1F16] via-[#201710] to-[#17110B] border-2 border-[#8F7043] p-3 @2xl:p-5 space-y-4 shadow-2xl">
+              <div
+                className={`@xl:col-span-7 rounded-xl bg-gradient-to-b from-[#2A1F16] via-[#201710] to-[#17110B] border-2 border-[#8F7043] ${
+                  compact ? 'p-2.5 space-y-3' : 'p-3 @2xl:p-5 space-y-4'
+                } shadow-2xl`}
+              >
                 {/* Opposing Hero Duel / Banquet Banner + Central Bond Seal */}
-                <div className="relative rounded-lg border border-[#A6844E]/80 bg-gradient-to-r from-[#332216]/90 via-[#1B140E]/95 to-[#1A2A22]/90 p-3 @2xl:p-4 flex flex-col @md:flex-row items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="p-0.5 rounded-lg border-2 border-[#D4A853] bg-[#16100B] shadow-md">
+                <div
+                  className={`relative rounded-lg border border-[#A6844E]/80 bg-gradient-to-r from-[#332216]/90 via-[#1B140E]/95 to-[#1A2A22]/90 ${
+                    compact ? 'p-2.5 gap-2.5' : 'p-3 @2xl:p-4 gap-3'
+                  } flex flex-col @sm:flex-row items-center justify-between`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="p-0.5 rounded-lg border-2 border-[#D4A853] bg-[#16100B] shadow-md shrink-0">
                       <HeroPortrait
                         src={tplA.portraitUrl}
                         name={tplA.name}
@@ -375,13 +407,15 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                         promotionTier={roster[validA].promotionTier ?? 0}
                         awakened={isZhaoyunAwakened(roster[validA])}
                         zhaoyunMasterGrade={roster[validA]?.zhaoyunMasterGrade}
-                        size="md"
+                        size={compact ? 'sm' : 'md'}
                       />
                     </div>
                     <div className="min-w-0">
                       <div className="text-[10px] font-bold text-[#E5BC66] tracking-wider">주(主) 무장</div>
-                      <div className="text-base @2xl:text-lg font-black text-[#FFF3D6] truncate">{tplA.name}</div>
-                      <div className="text-xs text-[#DFD1BC]">
+                      <div className={`${compact ? 'text-sm' : 'text-base @2xl:text-lg'} font-black text-[#FFF3D6] truncate`}>
+                        {tplA.name}
+                      </div>
+                      <div className="text-[11px] @xl:text-xs text-[#DFD1BC] truncate">
                         {TROOP_CLASSES[roster[validA].troopClass].name} ·{' '}
                         <span style={{ color: ELEMENT_INFO[tplA.element].color }}>
                           {ELEMENT_INFO[tplA.element].name}({ELEMENT_INFO[tplA.element].hanja})
@@ -391,11 +425,11 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                   </div>
 
                   {/* Central Oath Medallion Seal */}
-                  <div className="px-3.5 py-2 rounded-lg border border-[#D4A853]/70 bg-[#140F0A]/90 text-center shrink-0 shadow-inner">
+                  <div className={`${compact ? 'px-2.5 py-1.5' : 'px-3.5 py-2'} rounded-lg border border-[#D4A853]/70 bg-[#140F0A]/90 text-center shrink-0 shadow-inner`}>
                     <div className="text-[11px] font-bold tracking-wider" style={{ color: bondTier.color }}>
                       {bond?.title ?? '진영 동료'}
                     </div>
-                    <div className="text-xs @2xl:text-sm font-black text-[#FFF3D6] mt-0.5">
+                    <div className={`${compact ? 'text-xs' : 'text-xs @2xl:text-sm'} font-black text-[#FFF3D6] mt-0.5`}>
                       {bondTier.label}
                     </div>
                     <div className="text-[10px] font-mono-num text-[#D4A853] mt-0.5">
@@ -403,18 +437,20 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <div className="text-right min-w-0">
                       <div className="text-[10px] font-bold text-[#75D488] tracking-wider">객(客) 무장</div>
-                      <div className="text-base @2xl:text-lg font-black text-[#FFF3D6] truncate">{tplB.name}</div>
-                      <div className="text-xs text-[#DFD1BC]">
+                      <div className={`${compact ? 'text-sm' : 'text-base @2xl:text-lg'} font-black text-[#FFF3D6] truncate`}>
+                        {tplB.name}
+                      </div>
+                      <div className="text-[11px] @xl:text-xs text-[#DFD1BC] truncate">
                         {TROOP_CLASSES[roster[validB].troopClass].name} ·{' '}
                         <span style={{ color: ELEMENT_INFO[tplB.element].color }}>
                           {ELEMENT_INFO[tplB.element].name}({ELEMENT_INFO[tplB.element].hanja})
                         </span>
                       </div>
                     </div>
-                    <div className="p-0.5 rounded-lg border-2 border-[#65D16E] bg-[#16100B] shadow-md">
+                    <div className="p-0.5 rounded-lg border-2 border-[#65D16E] bg-[#16100B] shadow-md shrink-0">
                       <HeroPortrait
                         src={tplB.portraitUrl}
                         name={tplB.name}
@@ -422,7 +458,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                         promotionTier={roster[validB].promotionTier ?? 0}
                         awakened={isZhaoyunAwakened(roster[validB])}
                         zhaoyunMasterGrade={roster[validB]?.zhaoyunMasterGrade}
-                        size="md"
+                        size={compact ? 'sm' : 'md'}
                       />
                     </div>
                   </div>
@@ -554,11 +590,11 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className={`grid grid-cols-1 @sm:grid-cols-2 ${compact ? 'gap-2' : 'gap-2.5'}`}>
                     <button
                       disabled={gold < 120}
                       onClick={() => handleAction('SPAR')}
-                      className={`flex items-start gap-3 p-3 rounded-lg border-2 text-left transition-all ${
+                      className={`flex items-start gap-2.5 ${compact ? 'p-2.5' : 'p-3'} rounded-lg border-2 text-left transition-all ${
                         gold >= 120
                           ? 'bg-gradient-to-b from-[#33221A] to-[#1F1510] border-[#8E5341] hover:border-[#E87664] cursor-pointer shadow'
                           : 'bg-[#16100C] border-[#382B1E] opacity-55 cursor-not-allowed'
@@ -566,8 +602,8 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                     >
                       <Swords className="w-4 h-4 text-[#E87664] mt-0.5 shrink-0" />
                       <div>
-                        <div className="text-sm font-bold text-[#FFF3D6]">비무 대련 (은화 120)</div>
-                        <div className="text-xs text-[#CBBAA0] mt-0.5">
+                        <div className={`${compact ? 'text-xs' : 'text-sm'} font-bold text-[#FFF3D6]`}>비무 대련 (은화 120)</div>
+                        <div className="text-[11px] @xl:text-xs text-[#CBBAA0] mt-0.5">
                           두 장수 인연도 +20 · 무력/민첩 실전 호흡 향상
                         </div>
                       </div>
@@ -576,7 +612,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                     <button
                       disabled={gold < 120}
                       onClick={() => handleAction('DEBATE')}
-                      className={`flex items-start gap-3 p-3 rounded-lg border-2 text-left transition-all ${
+                      className={`flex items-start gap-2.5 ${compact ? 'p-2.5' : 'p-3'} rounded-lg border-2 text-left transition-all ${
                         gold >= 120
                           ? 'bg-gradient-to-b from-[#1D2A38] to-[#131B24] border-[#4A759E] hover:border-[#7CC4FA] cursor-pointer shadow'
                           : 'bg-[#16100C] border-[#382B1E] opacity-55 cursor-not-allowed'
@@ -584,8 +620,8 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                     >
                       <BookOpen className="w-4 h-4 text-[#7CC4FA] mt-0.5 shrink-0" />
                       <div>
-                        <div className="text-sm font-bold text-[#FFF3D6]">병법 토론 (은화 120)</div>
-                        <div className="text-xs text-[#CBBAA0] mt-0.5">
+                        <div className={`${compact ? 'text-xs' : 'text-sm'} font-bold text-[#FFF3D6]`}>병법 토론 (은화 120)</div>
+                        <div className="text-[11px] @xl:text-xs text-[#CBBAA0] mt-0.5">
                           두 장수 인연도 +20 · 지력/통솔 오행 통찰 공유
                         </div>
                       </div>
@@ -594,7 +630,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                     <button
                       disabled={giftWine < 1}
                       onClick={() => handleAction('BANQUET')}
-                      className={`flex items-start gap-3 p-3 rounded-lg border-2 text-left transition-all ${
+                      className={`flex items-start gap-2.5 ${compact ? 'p-2.5' : 'p-3'} rounded-lg border-2 text-left transition-all ${
                         giftWine >= 1
                           ? 'bg-gradient-to-b from-[#2F2516] to-[#1E170E] border-[#9E7C48] hover:border-[#F5D689] cursor-pointer shadow'
                           : 'bg-[#16100C] border-[#382B1E] opacity-55 cursor-not-allowed'
@@ -602,11 +638,11 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                     >
                       <ItemArt src={SUPPLY_ART.supply} name="두강주" rarity="EPIC" size="xs" />
                       <div>
-                        <div className="text-sm font-bold text-[#FFF3D6] flex items-center gap-1.5">
+                        <div className={`${compact ? 'text-xs' : 'text-sm'} font-bold text-[#FFF3D6] flex items-center gap-1.5`}>
                           <Wine className="w-3.5 h-3.5 text-[#F5D689]" />
                           주연 및 헌주 (두강주 1병)
                         </div>
-                        <div className="text-xs text-[#CBBAA0] mt-0.5">
+                        <div className="text-[11px] @xl:text-xs text-[#CBBAA0] mt-0.5">
                           인연도 +45 대폭 상승 · 두 장수 친화력과 협공 호흡 극대화
                         </div>
                       </div>
@@ -615,7 +651,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                     <button
                       disabled={!bond || bond.affinity < 220 || bond.level >= 3}
                       onClick={() => handleAction('OATH')}
-                      className={`flex items-start gap-3 p-3 rounded-lg border-2 text-left transition-all ${
+                      className={`flex items-start gap-2.5 ${compact ? 'p-2.5' : 'p-3'} rounded-lg border-2 text-left transition-all ${
                         bond && bond.affinity >= 220 && bond.level < 3
                           ? 'bg-gradient-to-b from-[#1E3526] to-[#142219] border-[#54B974] hover:brightness-110 cursor-pointer shadow'
                           : 'bg-[#16100C] border-[#382B1E] opacity-55 cursor-not-allowed'
@@ -623,10 +659,10 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                     >
                       <Handshake className="w-4 h-4 text-[#65D16E] mt-0.5 shrink-0" />
                       <div>
-                        <div className="text-sm font-bold text-[#FFF3D6]">
+                        <div className={`${compact ? 'text-xs' : 'text-sm'} font-bold text-[#FFF3D6]`}>
                           {bond && bond.level >= 3 ? '천하 결의 성사됨' : '의형제 · 지음 결의'}
                         </div>
-                        <div className="text-xs text-[#CBBAA0] mt-0.5">
+                        <div className="text-[11px] @xl:text-xs text-[#CBBAA0] mt-0.5">
                           친밀도 220 이상 시 결의 성사 · 두 장수 영구 능력치 +3 및 인연 Lv.3 달성
                         </div>
                       </div>
@@ -634,7 +670,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                   </div>
 
                   {lastDialogue && (
-                    <div className="mt-3 p-3.5 rounded-lg bg-[#140F0A] border-2 border-[#D4A853]/70 text-xs text-[#FFF3D6] leading-relaxed shadow-inner">
+                    <div className="mt-3 p-3 rounded-lg bg-[#140F0A] border-2 border-[#D4A853]/70 text-xs text-[#FFF3D6] leading-relaxed shadow-inner">
                       <span className="font-bold text-[#F5D689] mr-1.5">[연무·막사 기록]</span>
                       {lastDialogue}
                     </div>
@@ -647,34 +683,34 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
       )}
 
       {subTab === 'CODEX' && (
-        <div className="space-y-6">
+        <div className={compact ? 'space-y-4' : 'space-y-6'}>
           {/* Squad / Faction Synergies in Codex */}
-          <div className="rounded-xl bg-[#1F1711] border border-[#6E5333] p-3.5 @2xl:p-5 space-y-3 @2xl:space-y-4">
-            <div className="flex flex-col @lg:flex-row @lg:items-center justify-between gap-2 border-b border-[#4E3B29] pb-3">
+          <div className={`rounded-xl bg-[#1F1711] border border-[#6E5333] ${compact ? 'p-2.5 space-y-2.5' : 'p-3.5 @2xl:p-5 space-y-3 @2xl:space-y-4'}`}>
+            <div className="flex flex-col @lg:flex-row @lg:items-center justify-between gap-2 border-b border-[#4E3B29] pb-2.5">
               <div>
-                <h2 className="text-base @2xl:text-lg font-bold text-[#F7E6C4]">팔진 세력 · 진영 시너지 도감</h2>
-                <p className="text-xs text-[#C5B49C] mt-0.5">
+                <h2 className="text-sm @2xl:text-lg font-bold text-[#F7E6C4]">팔진 세력 · 진영 시너지 도감</h2>
+                <p className="text-[11px] @xl:text-xs text-[#C5B49C] mt-0.5">
                   8인 진형에 아래 조합을 함께 편성하면 전 아군에게 강력한 군단 버프가 적용됩니다.
                 </p>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3 @2xl:gap-3.5">
+            <div className="grid grid-cols-1 @md:grid-cols-2 gap-2.5 @2xl:gap-3.5">
               {CODEX_SQUAD_SYNERGIES.map((syn) => {
                 const allOwned = syn.members.every((id) => Boolean(roster[id]));
                 return (
                   <div
                     key={syn.name}
-                    className={`p-4 rounded-lg border ${
+                    className={`${compact ? 'p-3' : 'p-4'} rounded-lg border ${
                       allOwned ? 'bg-[#1D2B21] border-[#54B974]/70' : 'bg-[#16110C] border-[#443326]'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2 mb-2.5">
-                      <span className="text-sm font-bold text-[#FFF3D6]">{syn.name}</span>
-                      <span className={`text-xs font-medium ${allOwned ? 'text-[#65D16E]' : 'text-[#A2937E]'}`}>
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <span className="text-xs @xl:text-sm font-bold text-[#FFF3D6]">{syn.name}</span>
+                      <span className={`text-[11px] @xl:text-xs font-medium shrink-0 ${allOwned ? 'text-[#65D16E]' : 'text-[#A2937E]'}`}>
                         {allOwned ? '전체 등용 완료' : '미달성 (모집 필요)'}
                       </span>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2 mb-2.5">
+                    <div className="flex flex-wrap items-center gap-1.5 mb-2">
                       {syn.members.map((id) => {
                         const h = HERO_TEMPLATES[id];
                         if (!h) return null;
@@ -692,7 +728,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                         );
                       })}
                     </div>
-                    <p className="text-xs text-[#E5BC66]">{syn.effect}</p>
+                    <p className="text-[11px] @xl:text-xs text-[#E5BC66]">{syn.effect}</p>
                   </div>
                 );
               })}
@@ -700,16 +736,16 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
           </div>
 
           {/* Designated Primary Rivals (Off-field Permanent Synergy) Directory */}
-          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-3.5 @2xl:p-5 space-y-3 @2xl:space-y-4">
-            <div className="flex flex-col @lg:flex-row @lg:items-center justify-between gap-2 border-b border-[#2A303B] pb-3">
+          <div className={`rounded-xl bg-[#1C2026] border border-[#2A303B] ${compact ? 'p-2.5 space-y-2.5' : 'p-3.5 @2xl:p-5 space-y-3 @2xl:space-y-4'}`}>
+            <div className="flex flex-col @lg:flex-row @lg:items-center justify-between gap-2 border-b border-[#2A303B] pb-2.5">
               <div>
-                <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">무장별 숙적 상시 시너지 (미출정 자동 발동)</h2>
-                <p className="text-xs text-[#9EA4B0] mt-0.5">
+                <h2 className="text-sm @2xl:text-lg font-bold text-[#F3EFE8]">무장별 숙적 상시 시너지 (미출정 자동 발동)</h2>
+                <p className="text-[11px] @xl:text-xs text-[#9EA4B0] mt-0.5">
                   각 무장에게 지정된 숙적을 막사에 보유하기만 하면, 숙적이 전장에 출정하지 않아도 핵심 스탯(+2~4)과 전투력(공/책 +8% · 방 +5% · 치명 +4%)이 상시 상승합니다.
                 </p>
               </div>
             </div>
-            <div className="grid grid-cols-2 @3xl:grid-cols-3 gap-2.5 @2xl:gap-3">
+            <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-3 gap-2.5 @2xl:gap-3">
               {Object.values(HERO_TEMPLATES).map((h) => {
                 const pr = HERO_PRIMARY_RIVAL[h.id];
                 const rivalTpl = pr ? HERO_TEMPLATES[pr.rivalId] : undefined;
@@ -718,7 +754,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                 return (
                   <div
                     key={h.id}
-                    className={`p-3.5 rounded-lg border space-y-1.5 ${
+                    className={`${compact ? 'p-2.5' : 'p-3.5'} rounded-lg border space-y-1 ${
                       active ? 'bg-[#211818] border-[#E05A47]/70' : 'bg-[#16191E] border-[#282E39]'
                     }`}
                   >
@@ -739,10 +775,10 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
           </div>
 
           {/* Historical Pair Bonds & Combo Ultimates Encyclopedia */}
-          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-3.5 @2xl:p-5 space-y-4 @2xl:space-y-5">
-            <div className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-3 @2xl:gap-4 border-b border-[#2A303B] pb-3 @2xl:pb-4">
+          <div className={`rounded-xl bg-[#1C2026] border border-[#2A303B] ${compact ? 'p-2.5 space-y-3' : 'p-3.5 @2xl:p-5 space-y-4 @2xl:space-y-5'}`}>
+            <div className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-2.5 border-b border-[#2A303B] pb-3">
               <div>
-                <h2 className="text-lg font-bold text-[#F3EFE8]">영웅 인연 · 합동기 도감</h2>
+                <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">영웅 인연 · 합동기 도감</h2>
                 <p className="text-xs text-[#9EA4B0] mt-0.5">
                   등용된 명장 {recruitedIds.length}명 · 활성 인연 페어 {discoveredCount}쌍 / 총{' '}
                   {Object.keys(HISTORICAL_BONDS).length}쌍
@@ -753,7 +789,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                 <select
                   value={codexHeroFilter}
                   onChange={(e) => setCodexHeroFilter(e.target.value)}
-                  className="bg-[#16191E] border border-[#2F3642] rounded-md px-3 py-1.5 text-xs text-[#F3EFE8]"
+                  className="bg-[#16191E] border border-[#2F3642] rounded-md px-2.5 py-1.5 text-xs text-[#F3EFE8]"
                 >
                   <option value="ALL">전체 영웅 ({Object.keys(HERO_TEMPLATES).length}명)</option>
                   {Object.values(HERO_TEMPLATES).map((h) => (
@@ -763,7 +799,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                   ))}
                 </select>
 
-                <div className="flex items-center gap-1 p-1 bg-[#14171C] rounded-lg">
+                <div className="flex items-center gap-1 p-1 bg-[#14171C] rounded-lg overflow-x-auto no-scrollbar max-w-full">
                   {(
                     [
                       { id: 'ALL', label: '전체' },
@@ -775,7 +811,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                     <button
                       key={cat.id}
                       onClick={() => setCodexCatFilter(cat.id)}
-                      className={`px-2.5 py-1 rounded text-xs font-medium cursor-pointer ${
+                      className={`px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
                         codexCatFilter === cat.id
                           ? 'bg-[#282F3B] text-[#F3EFE8]'
                           : 'text-[#8E96A4] hover:text-[#EAE6DF]'
@@ -788,7 +824,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 @2xl:gap-4">
+            <div className="grid grid-cols-1 @md:grid-cols-2 gap-2.5 @2xl:gap-4">
               {codexEntries.map(({ pairKey, idA, idB, meta, live, linkedCombo, recruitedBoth, recruitedA, recruitedB }) => {
                 const hA = HERO_TEMPLATES[idA];
                 const hB = HERO_TEMPLATES[idB];
@@ -797,7 +833,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                 return (
                   <div
                     key={pairKey}
-                    className={`p-4 rounded-lg border space-y-3 ${
+                    className={`${compact ? 'p-3 space-y-2' : 'p-4 space-y-3'} rounded-lg border ${
                       recruitedBoth
                         ? 'bg-[#181C22] border-[#343D4B]'
                         : 'bg-[#15181E] border-[#262B35] opacity-85'

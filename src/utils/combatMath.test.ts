@@ -7,6 +7,7 @@ import {
   HERO_BATTLE_DIALOGUES,
   HERO_PRIMARY_RIVAL,
   HERO_TEMPLATES,
+  HISTORICAL_BONDS,
   ITEM_TEMPLATES,
   MASTER_ELIGIBLE_HERO_IDS,
   MASTER_FEATURES,
@@ -329,9 +330,9 @@ test('previewAttackDamage reflects 8-formation counter advantage vs disadvantage
   assert.equal(prevAdv.estimatedCritRate - prevDis.estimatedCritRate, 13, 'Advantage(+8) vs Disadvantage(-5) differs by +13% crit');
 });
 
-test('every hero in 38-hero HERO_TEMPLATES has 1 designated primary rival and activates passive stats even when off-field', () => {
+test('every hero in 39-hero HERO_TEMPLATES has 1 designated primary rival and activates passive stats even when off-field', () => {
   const heroIds = Object.keys(HERO_TEMPLATES);
-  assert.equal(heroIds.length, 38);
+  assert.equal(heroIds.length, 39);
 
   // Confirm all newly added generals, fictional sons/daughter & 5 popular female heroes exist
   for (const reqId of [
@@ -349,9 +350,14 @@ test('every hero in 38-hero HERO_TEMPLATES has 1 designated primary rival and ac
     'huangyueying',
     'lvlingqi',
     'dianling',
+    'liuxue',
   ]) {
     assert.ok(HERO_TEMPLATES[reqId], `Expected hero ${reqId} in HERO_TEMPLATES`);
-    assert.ok(HERO_TEMPLATES[reqId].portraitUrl.startsWith('/src/assets/images/'), `${reqId} must use refined local portrait image`);
+    if (reqId === 'liuxue') {
+      assert.equal(HERO_TEMPLATES[reqId].portraitUrl, '/assets/aistudio/IMG_8594_444c7da1.jpeg');
+    } else {
+      assert.ok(HERO_TEMPLATES[reqId].portraitUrl.startsWith('/src/assets/images/'), `${reqId} must use refined local portrait image`);
+    }
   }
   assert.equal(HERO_TEMPLATES.gongsunzan.portraitUrl.includes('/assets/aistudio/'), false, 'gongsunzan portrait must no longer use mobile UI screenshot');
 
@@ -368,10 +374,12 @@ test('every hero in 38-hero HERO_TEMPLATES has 1 designated primary rival and ac
     'Every enemy template must have its own distinct portraitUrl'
   );
   assert.ok(
-    Object.values(HERO_TEMPLATES).every(
-      (h) => h.portraitUrl.startsWith('/src/assets/images/') && !h.portraitUrl.includes('/assets/aistudio/')
+    Object.values(HERO_TEMPLATES).every((h) =>
+      h.id === 'liuxue'
+        ? h.portraitUrl === '/assets/aistudio/IMG_8594_444c7da1.jpeg'
+        : h.portraitUrl.startsWith('/src/assets/images/') && !h.portraitUrl.includes('/assets/aistudio/')
     ),
-    'Every hero template must use a clean local /src/assets/images/ portrait'
+    'Every hero template must use a clean local portrait asset'
   );
   for (const starterId of ['liubei', 'guanyu', 'zhangfei', 'zhaoyun', 'zhouyu', 'sunshangxiang']) {
     assert.notEqual(
@@ -974,8 +982,8 @@ test('granular enemy calibration differentiates Tank, Shock, Ranged, Strategist 
   }
 });
 
-test('all 38 heroes, classic basic skills, new collections, and legendary flag exclusivity work properly', () => {
-  assert.equal(Object.keys(HERO_TEMPLATES).length, 38);
+test('all 39 heroes, classic basic skills, new collections, and legendary flag exclusivity work properly', () => {
+  assert.equal(Object.keys(HERO_TEMPLATES).length, 39);
   const newHeroIds = [
     'luxun',
     'lumeng',
@@ -993,14 +1001,30 @@ test('all 38 heroes, classic basic skills, new collections, and legendary flag e
     'huangyueying',
     'lvlingqi',
     'dianling',
+    'liuxue',
   ];
   for (const id of newHeroIds) {
     assert.ok(HERO_TEMPLATES[id], `Expected hero ${id}`);
     assert.ok(HERO_TEMPLATES[id].portraitUrl, `Expected portraitUrl for ${id}`);
-    assert.ok(HERO_TEMPLATES[id].portraitUrl.startsWith('/src/assets/images/'), `Expected clean local portraitUrl for ${id}`);
+    if (id === 'liuxue') {
+      assert.equal(HERO_TEMPLATES[id].portraitUrl, '/assets/aistudio/IMG_8594_444c7da1.jpeg');
+    } else {
+      assert.ok(HERO_TEMPLATES[id].portraitUrl.startsWith('/src/assets/images/'), `Expected clean local portraitUrl for ${id}`);
+    }
     assert.ok(HERO_PRIMARY_RIVAL[id], `Expected rival for ${id}`);
     assert.ok(SKILLS[HERO_TEMPLATES[id].signatureSkillId], `Expected signature skill for ${id}`);
   }
+
+  // Verify liuxue lore, bonds, collection, gongyaoji_guard heirloom, and synergies
+  assert.equal(HERO_TEMPLATES.liuxue.name, '유설');
+  assert.ok(HISTORICAL_BONDS[makePairKey('liuxue', 'sunshangxiang')]);
+  assert.ok(HISTORICAL_BONDS[makePairKey('liuxue', 'liubei')]);
+  assert.ok(HISTORICAL_BONDS[makePairKey('liuxue', 'lyujun')]);
+  const gongyaoji = SPECIAL_REGIMENTS.find((r) => r.id === 'gongyaoji_guard');
+  assert.ok(gongyaoji?.heirloomHeroIds?.includes('liuxue'), 'liuxue should be an heirloom commander of gongyaoji_guard');
+  const liuxueSynergies = getSquadSynergySummary(['sunshangxiang', 'liuxue', 'lyujun']);
+  assert.ok(liuxueSynergies.some((s) => s.id === 'syn_hidden_minggong_duo'));
+  assert.ok(liuxueSynergies.some((s) => s.id === 'syn_shu_unification_rumor'));
 
   for (const hero of Object.values(HERO_TEMPLATES)) {
     for (const sid of hero.startingSkills) {
@@ -1333,9 +1357,9 @@ test('getBattleCoopForecast accurately predicts adjacent bond ATK%, spear cover,
   assert.equal(lethalCoop.enemyCounter?.willCounter, false);
 });
 
-test('all 38 heroes have unique battle start/victory special dialogues and unified default portrait skin', () => {
+test('all 39 heroes have unique battle start/victory special dialogues and valid local portrait skins', () => {
   const heroIds = Object.keys(HERO_TEMPLATES);
-  assert.equal(heroIds.length, 38);
+  assert.equal(heroIds.length, 39);
 
   for (const hid of heroIds) {
     const tpl = HERO_TEMPLATES[hid];
@@ -1352,10 +1376,14 @@ test('all 38 heroes have unique battle start/victory special dialogues and unifi
     assert.equal(startLine, dlg.start);
     assert.equal(victoryLine, dlg.victory);
     assert.ok(multiKillVictoryLine.includes('3부대 격파'), `Expected 3-kill suffix for ${hid}`);
-    assert.ok(
-      tpl.portraitUrl.startsWith('/src/assets/images/') && !tpl.portraitUrl.includes('/assets/aistudio/'),
-      `Expected clean local portrait image for ${hid}`
-    );
+    if (hid === 'liuxue') {
+      assert.equal(tpl.portraitUrl, '/assets/aistudio/IMG_8594_444c7da1.jpeg');
+    } else {
+      assert.ok(
+        tpl.portraitUrl.startsWith('/src/assets/images/') && !tpl.portraitUrl.includes('/assets/aistudio/'),
+        `Expected clean local portrait image for ${hid}`
+      );
+    }
   }
 });
 
@@ -2126,6 +2154,57 @@ test('6 armory weapons, 연주 3~6 arrow scaling, and 원사 max-3 turn reaction
     wonsaUsedThisTurn: 3,
   });
   assert.equal(forecastExhausted.assistAllies[0].remainingUses, 0);
+
+  // All 6 weapons use dedicated wpn_* art, grant valid active skills, and expose 2 treasureSkills
+  for (const wpn of weapons) {
+    assert.ok(wpn.imageUrl.includes('/src/assets/images/wpn_'), `${wpn.id} uses bespoke weapon art`);
+    assert.ok((wpn.grantedSkillIds?.length ?? 0) >= 1, `${wpn.id} grants active skill`);
+    for (const skId of wpn.grantedSkillIds ?? []) {
+      assert.ok(SKILLS[skId], `${skId} exists in SKILLS`);
+    }
+    assert.equal(wpn.treasureSkills?.length, 2, `${wpn.id} has 2 treasureSkills`);
+  }
+
+  // 파진(wpn_fangtian_halberd) boosts damage vs full-HP enemy, 기책(wpn_feather_fan) unlocks stratagem crit
+  const pajinPreview = previewAttackDamage({
+    attacker: halberdUnit,
+    defender: enemy,
+    allUnits: [halberdUnit, enemy],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+  });
+  assert.ok(pajinPreview.estimatedDamage > pNorm.estimatedDamage);
+
+  const fanUnit: BattleUnit = { ...baseUnit, equippedWeaponTemplateId: 'wpn_feather_fan' };
+  const fanStratagemCrit = getUnitLiveCritProfile(fanUnit, 'CRANE', SKILLS.wpn_feather_gale);
+  assert.ok(fanStratagemCrit.critRate >= 8);
+
+  // 청룡단월(wpn_qinglong_guandao) deals extra damage against guarding/shielded defenders
+  const guandaoUnit: BattleUnit = { ...baseUnit, equippedWeaponTemplateId: 'wpn_qinglong_guandao' };
+  const unguardedQinglong = previewAttackDamage({
+    attacker: guandaoUnit,
+    defender: enemy,
+    allUnits: [guandaoUnit, enemy],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    skill: SKILLS.wpn_qinglong_crescent,
+  });
+  const shieldedEnemy: BattleUnit = {
+    ...enemy,
+    statuses: [{ type: 'SHIELD', turns: 1 }],
+  };
+  const shieldedQinglong = previewAttackDamage({
+    attacker: guandaoUnit,
+    defender: shieldedEnemy,
+    allUnits: [guandaoUnit, shieldedEnemy],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    skill: SKILLS.wpn_qinglong_crescent,
+  });
+  assert.ok(shieldedQinglong.estimatedDamage > Math.round(unguardedQinglong.estimatedDamage * 0.8));
 });
 
 

@@ -2049,6 +2049,34 @@ export function getSquadSynergySummary(heroIds: string[]): SquadSynergyBonus[] {
     });
   }
 
+  if (set.has('liuxue') && set.has('sunshangxiang')) {
+    active.push({
+      id: 'syn_hidden_minggong_duo',
+      name: '잠적의 모녀 명궁',
+      desc: '손상향·유설 모녀 동시 출정 — 전 아군 물리공격 +7% · 치명타 +7% · 개전 기력 +6',
+      atkPct: 7,
+      magPct: 0,
+      defPct: 0,
+      hpPct: 4,
+      startSp: 6,
+      critBonus: 7,
+    });
+  }
+
+  if (set.has('liuxue') && (set.has('lyujun') || set.has('liubei'))) {
+    active.push({
+      id: 'syn_shu_unification_rumor',
+      name: '비사의 일등공신 · 숨겨진 연분',
+      desc: '유설과 여준/유비 동시 출정 — 전 아군 물리공격 +7% · 책략 +5% · 치명타 +6% · 기력 +6',
+      atkPct: 7,
+      magPct: 5,
+      defPct: 4,
+      hpPct: 0,
+      startSp: 6,
+      critBonus: 6,
+    });
+  }
+
   if (heroIds.length >= 6) {
     active.push({
       id: 'syn_grand_army',
@@ -3762,13 +3790,30 @@ export function getUnitLiveCritProfile(unit: BattleUnit, formationId?: Formation
     featureCritCapBonus: featureTotals?.critCapBonus ?? 0,
   });
 
-  // Strategist/Siege can crit on stratagems (strategist specialty)
-  if (skill && skill.type === 'STRATAGEM' && cls?.family !== 'STRATEGIST') {
-    return {
-      critRate: 0,
-      critCap: profile.critCap,
-      critRuleName: '일반 책략 (책사·공성병 전용 치명)',
-    };
+  // Strategist/Siege can crit on stratagems (or 백우선 [기책] unlocks +8% stratagem crit)
+  if (skill && skill.type === 'STRATAGEM') {
+    const hasFeatherFan = unitHasWeapon(unit, 'wpn_feather_fan');
+    if (cls?.family !== 'STRATEGIST') {
+      if (hasFeatherFan) {
+        return {
+          critRate: Math.min(profile.critCap, Math.max(8, Math.round(profile.critRate * 0.5) + 8)),
+          critCap: profile.critCap,
+          critRuleName: '백우선 · 기책 책략 치명 (+8%)',
+        };
+      }
+      return {
+        critRate: 0,
+        critCap: profile.critCap,
+        critRuleName: '일반 책략 (책사·공성병 전용 치명)',
+      };
+    }
+    if (hasFeatherFan) {
+      return {
+        ...profile,
+        critRate: Math.min(profile.critCap, profile.critRate + 8),
+        critRuleName: `${profile.critRuleName} + 기책(+8%)`,
+      };
+    }
   }
 
   return profile;
@@ -4028,22 +4073,32 @@ export function previewAttackDamage(params: {
     atkBonusMult += atkHorseBonuses.plainAtkPct / 100;
   }
 
-  // 무기 고유 전투 보너스 (용담은창 돌격·대기병 +15%, 백우선 책략 +12%)
+  // 무기 고유 전투 보너스 (용담은창 돌격·대기병 +15%, 백우선 책략 +12%, 청룡단월 방어파쇄 +25%, 방천화극 파진 +15%)
   if (
     unitHasWeapon(attacker, 'wpn_dragon_spear') &&
-    !skill &&
-    (momentumPct > 0 || defCls.family === 'CAVALRY')
+    (!skill || skill.id === 'wpn_dragon_dash') &&
+    (momentumPct > 0 || defCls.family === 'CAVALRY' || skill?.id === 'wpn_dragon_dash')
   ) {
     atkBonusMult += 0.15;
   }
   if (unitHasWeapon(attacker, 'wpn_feather_fan') && isMagic) {
     atkBonusMult += 0.12;
   }
+  if (
+    skill?.id === 'wpn_qinglong_crescent' &&
+    (defender.isGuarding || defender.statuses.some((s) => s.type === 'DEF_UP' || s.type === 'SHIELD'))
+  ) {
+    atkBonusMult += 0.25;
+  }
 
   // Trait effects
   const nearbyEnemies = allUnits.filter(
     (u) => u.team !== attacker.team && u.hp > 0 && manhattanDist(u.x, u.y, attacker.x, attacker.y) <= 1
   ).length;
+  const pajinTriggered =
+    unitHasWeapon(attacker, 'wpn_fangtian_halberd') &&
+    (defender.hp >= defender.stats.maxHp * 0.8 || nearbyEnemies >= 2);
+  if (pajinTriggered) atkBonusMult += 0.15;
   if (attacker.traits.includes('one_vs_thousand') && nearbyEnemies >= 2) atkBonusMult += 0.18;
   if (attacker.traits.includes('divine_stratagem') && isMagic) atkBonusMult += 0.2;
   if (attacker.traits.includes('fire_master') && attackElement === 'FIRE') atkBonusMult += 0.25;
@@ -4199,11 +4254,12 @@ export function previewAttackDamage(params: {
     skill?.id === 'reg_hwageuk_hoengso' || skill?.id === 'reg_musang_pokryeol'
       ? Math.max(liveCrit.critCap, 75)
       : liveCrit.critCap;
+  const pajinCritMod = pajinTriggered ? 10 : 0;
   const adjustedCritRate = musangIsolatedGuaranteed
     ? 100
     : liveCrit.critRate === 100 || liveCrit.critRate === 80 || liveCrit.critRate === 0
     ? liveCrit.critRate
-    : Math.max(0, Math.min(regSkillCapBoost, liveCrit.critRate + formMatchup.critMod + hopyogiCritMod));
+    : Math.max(0, Math.min(regSkillCapBoost, liveCrit.critRate + formMatchup.critMod + hopyogiCritMod + pajinCritMod));
 
   return {
     estimatedDamage: Math.max(10, Math.round(raw)),
