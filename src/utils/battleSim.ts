@@ -611,6 +611,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       equippedHorseTemplateId,
       equippedTemplateIds,
       str: core.str,
+      int: core.int,
       ldr: core.ldr,
       troopClass: activeTroopClass,
       element: tpl.element,
@@ -669,6 +670,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       troopClass: e.troopClass,
       element: e.element,
       traits: enemyTraits,
+      int: Math.round(tpl.baseStats.int + (e.level - 1) * tpl.growthPerLevel.int),
       stats: derived,
       hp: derived.maxHp,
       sp: Math.min(derived.maxSp, (e.isBoss ? 68 : 55) + (mission.difficulty >= 4 ? (mission.difficulty - 3) * 6 : 0)),
@@ -898,7 +900,13 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       ) {
         applyStatus(enemy, skill.statusEffect, skill.statusDuration ?? 2);
       }
-      if (enemy.hp > 0 && (skill.id === 'wpn_taigong_decree' || skill.id === 'bk_taiping_storm') && rng() < 0.45) {
+      if (enemy.hp > 0 && skill.id === 'wpn_taigong_decree') {
+        applyStatus(enemy, 'MORALE_DOWN', 2);
+        if (rng() < 0.45) {
+          applyStatus(enemy, 'CONFUSION', 1);
+        }
+      }
+      if (enemy.hp > 0 && skill.id === 'bk_taiping_storm' && rng() < 0.45) {
         applyStatus(enemy, 'CONFUSION', 1);
       }
       if (enemy.hp > 0 && skill.id === 'gnt_bawang_smash' && rng() < 0.38) {
@@ -906,6 +914,10 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       }
     }
 
+    if (kills > 0 && caster.team === 'ALLY' && unitHasWeapon(caster, 'wpn_qinglong_guandao') && caster.hp > 0) {
+      caster.hp = Math.min(caster.stats.maxHp, caster.hp + Math.max(12, Math.round(caster.stats.maxHp * 0.1)));
+      caster.sp = Math.min(caster.stats.maxSp, caster.sp + 10);
+    }
     if (caster.team === 'ALLY' && caster.hp > 0 && totalSkillDmg > 0 && unitHasTreasure(caster, 'gnt_qinglong_bracer')) {
       caster.hp = Math.min(caster.stats.maxHp, caster.hp + Math.max(5, Math.round(totalSkillDmg * 0.05)));
     }
@@ -923,6 +935,44 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     }
     if (skill.id === 'bk_taiping_storm' && caster.hp > 0) {
       caster.sp = Math.min(caster.stats.maxSp, caster.sp + 10);
+    }
+    if (skill.id === 'wpn_feather_gale' && caster.team === 'ALLY') {
+      const healAmt = Math.max(14, Math.round(caster.stats.mag * 0.25));
+      for (const wa of units) {
+        if (
+          wa.team === 'ALLY' &&
+          wa.hp > 0 &&
+          wa.hp < wa.stats.maxHp &&
+          (manhattanDist(wa.x, wa.y, tx, ty) <= 1 || manhattanDist(wa.x, wa.y, caster.x, caster.y) <= 1)
+        ) {
+          wa.hp = Math.min(wa.stats.maxHp, wa.hp + healAmt);
+        }
+      }
+    }
+    if (skill.id === 'wpn_twin_oath_slash' && caster.team === 'ALLY' && caster.hp > 0) {
+      applyStatus(caster, 'DEF_UP', 1);
+      const adjAlly = units.find(
+        (u) => u.team === 'ALLY' && u.uid !== caster.uid && u.hp > 0 && manhattanDist(u.x, u.y, caster.x, caster.y) <= 1
+      );
+      if (adjAlly) {
+        adjAlly.hp = Math.min(adjAlly.stats.maxHp, adjAlly.hp + Math.max(12, Math.round(adjAlly.stats.maxHp * 0.08)));
+      }
+    }
+    if (
+      skill.type === 'PHYSICAL' &&
+      caster.team === 'ALLY' &&
+      caster.hp > 0 &&
+      unitHasWeapon(caster, 'wpn_dragon_spear') &&
+      !nanchamUsedUids.has(caster.uid)
+    ) {
+      const adjEnemies = units.filter((u) => u.team === 'ENEMY' && u.hp > 0 && manhattanDist(u.x, u.y, caster.x, caster.y) <= 1);
+      if (adjEnemies.length > 0) {
+        nanchamUsedUids.add(caster.uid);
+        const nDmg = Math.max(10, Math.round(caster.stats.atk * 0.15));
+        for (const adj of adjEnemies) {
+          adj.hp = Math.max(0, adj.hp - nDmg);
+        }
+      }
     }
   };
 
@@ -965,6 +1015,11 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     attacker.hasActed = true;
     attacker.hasMoved = true;
     attacker.sp = Math.min(attacker.stats.maxSp, attacker.sp + 12);
+
+    if (defender.hp === 0 && attacker.team === 'ALLY' && unitHasWeapon(attacker, 'wpn_qinglong_guandao') && attacker.hp > 0) {
+      attacker.hp = Math.min(attacker.stats.maxHp, attacker.hp + Math.max(12, Math.round(attacker.stats.maxHp * 0.1)));
+      attacker.sp = Math.min(attacker.stats.maxSp, attacker.sp + 10);
+    }
 
     if (attacker.traits.includes('fire_master') && attacker.element === 'FIRE' && defender.hp > 0) {
       applyStatus(defender, 'BURN', 2);
@@ -1380,9 +1435,15 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
           });
           const isSpearVsCav = TROOP_CLASSES[bestAlly.troopClass].family === 'SPEAR' && TROOP_CLASSES[enemy.troopClass].family === 'CAVALRY';
           const cMult = isSpearVsCav ? (bestAlly.troopClass === 'halberdier' ? 1.15 : 1.0) : 0.52;
+          const hasAdjacentAllyForCounter = units.some(
+            (u) => u.team === 'ALLY' && u.uid !== bestAlly.uid && u.hp > 0 && manhattanDist(u.x, u.y, bestAlly.x, bestAlly.y) <= 1
+          );
+          const twinSwordCounterBonusPct =
+            unitHasWeapon(bestAlly, 'wpn_twin_swords') && hasAdjacentAllyForCounter ? 15 : 0;
           const treasureCounterBonus =
             1 +
-            ((unitHasTreasure(bestAlly, 'gnt_bawang_gauntlet') ? 22 : 0) +
+            (twinSwordCounterBonusPct +
+              (unitHasTreasure(bestAlly, 'gnt_bawang_gauntlet') ? 22 : 0) +
               (unitHasTreasure(bestAlly, 'gnt_qinglong_bracer') ? 25 : 0)) /
               100;
           const counterDmg = Math.max(10, Math.round(counterForecast.estimatedDamage * cMult * treasureCounterBonus));
@@ -1432,6 +1493,15 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       const baseRegen = TROOP_CLASSES[u.troopClass].family === 'STRATEGIST' ? 18 : 12;
       const formRegen = u.team === 'ALLY' ? getFormationRowBonus(formationId, u.row, preset.formationLevel).spPerTurn : 0;
       const regSp = u.team === 'ALLY' && u.specialRegimentId ? getSpecialRegimentBonusesForLevel(u.specialRegimentId, u.specialRegimentLevel ?? 1).totals.spPerTurn ?? 0 : 0;
+      const horseSpRegen =
+        u.team === 'ALLY' && u.horseSkillIds?.length
+          ? getHeroHorseBonuses({
+              grade: 'LEGENDARY',
+              level: u.horseLevel ?? 10,
+              hoofLevel: u.horseHoofLevel ?? 5,
+              skillIds: u.horseSkillIds,
+            }).spPerTurn
+          : 0;
       const weaponArmorSp =
         u.team === 'ALLY'
           ? (unitHasWeapon(u, 'wpn_feather_fan') ? 6 : 0) +
@@ -1449,7 +1519,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       return {
         ...u,
         hp,
-        sp: Math.min(u.stats.maxSp, u.sp + baseRegen + formRegen + regSp + weaponArmorSp + conduitRegen),
+        sp: Math.min(u.stats.maxSp, u.sp + baseRegen + formRegen + regSp + horseSpRegen + weaponArmorSp + conduitRegen),
         movedDistThisTurn: 0,
         hasMoved: false,
         hasActed: false,

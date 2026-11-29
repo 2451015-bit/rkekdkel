@@ -604,6 +604,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           equippedTemplateIds,
           affection: hero.affection ?? 0,
           str: core.str,
+          int: core.int,
           ldr: core.ldr,
           troopClass: activeTroopClass,
           element: tpl.element,
@@ -670,6 +671,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         troopClass: e.troopClass,
         element: e.element,
         traits: enemyTraits,
+        int: Math.round(tpl.baseStats.int + (e.level - 1) * tpl.growthPerLevel.int),
         stats: derived,
         hp: derived.maxHp,
         sp: Math.min(derived.maxSp, (e.isBoss ? 68 : 55) + (mission.difficulty >= 4 ? (mission.difficulty - 3) * 6 : 0)),
@@ -1268,7 +1270,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const tierOrder: Rarity[] = ['COMMON', 'RARE', 'EPIC', 'LEGENDARY'];
         const maxIdx = tierOrder.indexOf(mission.rewardsPreview.lootTier);
         const candidates = Object.values(ITEM_TEMPLATES).filter((it) => {
-          if (it.slot === 'TROOP' && it.rarity !== 'LEGENDARY') return false;
           const idx = tierOrder.indexOf(it.rarity);
           return idx <= maxIdx && idx >= Math.max(0, maxIdx - 1);
         });
@@ -1816,13 +1817,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
       if (attRef.specialRegimentId === 'wudang_flying') {
         if (defRef.hp > 0) {
           applyStatusSafe(defRef, 'SLOW', 2);
+          applyStatusSafe(defRef, 'MORALE_DOWN', 2);
         }
-        const spSteal = (attRef.specialRegimentLevel ?? 1) >= 10 ? 20 : 15;
+        const spSteal = (attRef.specialRegimentLevel ?? 1) >= 10 ? 25 : 18;
         const drained = Math.min(defRef.sp, spSteal);
         defRef.sp = Math.max(0, defRef.sp - drained);
         attRef.sp = Math.min(attRef.stats.maxSp, attRef.sp + spSteal);
-        spawnPopup(defRef.x, defRef.y, '둔화 · SP흡수', 'INFO');
-        addLog(`[무당비군 · 산악 연노] ${defRef.name}에게 둔화 부여 및 기력 ${drained} 흡수 (+${spSteal} SP)!`, 'SYNERGY');
+        spawnPopup(defRef.x, defRef.y, '둔화·사기↓·SP흡수', 'INFO');
+        addLog(`[무당비군 · 여걸 지략] ${defRef.name}에게 둔화·사기 저하 부여 및 기력 ${drained} 흡수 (+${spSteal} SP)!`, 'SYNERGY');
       }
       if (attRef.specialRegimentId === 'gongyaoji_guard' && (isCrit || adjBondCount > 0)) {
         if (defRef.hp > 0) {
@@ -2968,7 +2970,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
         if (enemy.hp > 0 && skill.id === 'awk_haozhao_iron_bastion') {
           applyStatusSafe(enemy, 'MORALE_DOWN', 2);
         }
-        if (enemy.hp > 0 && (skill.id === 'wpn_taigong_decree' || skill.id === 'bk_taiping_storm') && Math.random() < 0.45) {
+        if (enemy.hp > 0 && skill.id === 'wpn_taigong_decree') {
+          applyStatusSafe(enemy, 'MORALE_DOWN', 2);
+          if (Math.random() < 0.45) {
+            applyStatusSafe(enemy, 'CONFUSION', 1);
+            addLog(`[${skill.name}] ${enemy.name}에게 사기 저하 & 1턴 혼란 부여!`, 'SYNERGY');
+          }
+        }
+        if (enemy.hp > 0 && skill.id === 'bk_taiping_storm' && Math.random() < 0.45) {
           applyStatusSafe(enemy, 'CONFUSION', 1);
           addLog(`[${skill.name}] ${enemy.name}에게 1턴 혼란 부여!`, 'SYNERGY');
         }
@@ -3043,8 +3052,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
             }
           }
           if (casterRef.specialRegimentId === 'wudang_flying') {
-            if (enemy.hp > 0) applyStatusSafe(enemy, 'SLOW', 2);
-            const spSteal = (casterRef.specialRegimentLevel ?? 1) >= 10 ? 20 : 15;
+            if (enemy.hp > 0) {
+              applyStatusSafe(enemy, 'SLOW', 2);
+              applyStatusSafe(enemy, 'MORALE_DOWN', 2);
+            }
+            const spSteal = (casterRef.specialRegimentLevel ?? 1) >= 10 ? 25 : 18;
             const drain = Math.min(enemy.sp, spSteal);
             enemy.sp = Math.max(0, enemy.sp - drain);
             if (!wudangDrainedThisCast) {

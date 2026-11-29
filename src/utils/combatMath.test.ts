@@ -64,6 +64,7 @@ import {
   getBattleCoopForecast,
   getBingzhouCritMultiplier,
   getBingzhouCritSplashProfile,
+  getBingzhouProportionalDamageProfile,
   getBuildingOfficerSynergy,
   getCastleGlobalBuffs,
   getCitadelAffairYields,
@@ -111,6 +112,7 @@ import {
   getBaekmaCounterBlockChance,
   getBaekmaReflectDmgReduction,
   getEffectiveAttackRange,
+  getElementMultiplier,
   getHeroArmorSkillIds,
   getHeroAssignedHorse,
   getHeroAssignedSpecialRegiment,
@@ -1623,38 +1625,63 @@ test('Special Regiment heirloom mechanics impact movement, range, damage, pierce
   // With moveRange 2 and fixed terrain cost 1, (2,0) past MOUNTAIN(1,0) is reachable
   assert.equal(baekmaReach.has('2,0'), true);
 
-  // 2. 무당비군 전승 (제갈량): 숲/산악 사거리 +1 & 피해 +25%
-  const zhugePlain = {
-    ...makeBattleUnitFixture('zhugeliang', 'CRANE', 'ALLY', 1, 1),
-    stats: { ...makeBattleUnitFixture('zhugeliang', 'CRANE', 'ALLY', 1, 1).stats, attackRange: 2 },
+  // 2. 무당비군 전승 (여걸 지력 특화: 왕원희·황월영·견희·대교, 제갈량·법정 제외): 순수 지력/책략 스탯 + 숲/산악 사거리 +1 & 책략 피해 +28%(만렙 +35%) + 지력차 비례 증폭 + 책략 치명타 개방
+  assert.equal(isSpecialRegimentHeirloomHero('wudang_flying', 'zhugeliang'), false);
+  assert.equal(isSpecialRegimentHeirloomHero('wudang_flying', 'fazheng'), false);
+  assert.equal(isSpecialRegimentHeirloomHero('wudang_flying', 'wangyuanji'), true);
+  assert.equal(isSpecialRegimentHeirloomHero('wudang_flying', 'huangyueying'), true);
+  assert.equal(isSpecialRegimentHeirloomHero('wudang_flying', 'zhenji'), true);
+  assert.equal(isSpecialRegimentHeirloomHero('wudang_flying', 'daqiao'), true);
+  const wudangLv10 = getSpecialRegimentBonusesForLevel('wudang_flying', 10, true).totals;
+  assert.equal(wudangLv10.atkPct ?? 0, 0);
+  assert.ok((wudangLv10.magPct ?? 0) >= 35);
+  assert.ok((wudangLv10.spPerTurn ?? 0) >= 10);
+  assert.ok((wudangLv10.coreInt ?? 0) >= 5);
+
+  const yuanjiForest: BattleUnit = {
+    ...makeBattleUnitFixture('wangyuanji', 'CRANE', 'ALLY', 1, 1),
+    troopClass: 'strategist',
+    int: 36,
+    stats: {
+      ...makeBattleUnitFixture('wangyuanji', 'CRANE', 'ALLY', 1, 1).stats,
+      attackRange: 2,
+      mag: 180,
+    },
     specialRegimentId: 'wudang_flying',
     specialRegimentLevel: 1,
     specialRegimentHeirloomActive: true,
   };
-  const zhugeNormal = { ...zhugePlain, specialRegimentHeirloomActive: false };
-  assert.equal(getEffectiveAttackRange(zhugePlain, 'FOREST'), 3);
-  assert.equal(getEffectiveAttackRange(zhugeNormal, 'FOREST'), 2);
+  const yuanjiNormal: BattleUnit = { ...yuanjiForest, specialRegimentHeirloomActive: false };
+  assert.equal(getEffectiveAttackRange(yuanjiForest, 'FOREST'), 3);
+  assert.equal(getEffectiveAttackRange(yuanjiNormal, 'FOREST'), 2);
+  // 비책사 병종이어도 무당비군 전승 시 책략 치명타(+12%) 개방
+  const yuanjiCrossbow: BattleUnit = { ...yuanjiForest, troopClass: 'crossbowman' };
+  const yuanjiCrossbowNormal: BattleUnit = { ...yuanjiCrossbow, specialRegimentHeirloomActive: false };
+  assert.ok(getUnitLiveCritProfile(yuanjiCrossbow, 'CRANE', SKILLS.tac_fire_ploy).critRate > 0);
+  assert.equal(getUnitLiveCritProfile(yuanjiCrossbowNormal, 'CRANE', SKILLS.tac_fire_ploy).critRate, 0);
 
-  const targetDummy = makeBattleUnitFixture('caocao', 'SQUARE', 'ENEMY', 2, 1);
+  const targetDummy: BattleUnit = { ...makeBattleUnitFixture('caocao', 'SQUARE', 'ENEMY', 2, 1), int: 14 };
   const wudangPrev = previewAttackDamage({
-    attacker: zhugePlain,
+    attacker: yuanjiForest,
     defender: targetDummy,
-    allUnits: [zhugePlain, targetDummy],
+    allUnits: [yuanjiForest, targetDummy],
     bonds: {},
     weather: 'CLEAR',
     targetTerrain: 'PLAIN',
     attackerTerrain: 'FOREST',
+    skill: SKILLS.tac_fire_ploy,
   });
   const normalPrev = previewAttackDamage({
-    attacker: zhugeNormal,
+    attacker: yuanjiNormal,
     defender: targetDummy,
-    allUnits: [zhugeNormal, targetDummy],
+    allUnits: [yuanjiNormal, targetDummy],
     bonds: {},
     weather: 'CLEAR',
     targetTerrain: 'PLAIN',
     attackerTerrain: 'FOREST',
+    skill: SKILLS.tac_fire_ploy,
   });
-  assert.ok(wudangPrev.estimatedDamage > normalPrev.estimatedDamage * 1.18);
+  assert.ok(wudangPrev.estimatedDamage > normalPrev.estimatedDamage * 1.35);
 
   // 3. 선등사 & 함진영 & 해번군 damage boosts
   const guanyinSeondeung: BattleUnit = {
@@ -1723,7 +1750,7 @@ test('Special Regiment heirloom mechanics impact movement, range, damage, pierce
   assert.equal(coop.coveringSpearman?.absorbPct, 30);
   assert.equal(coop.supportingArchers.filter((a) => a.willFire).length, 2);
 
-  // 5. 병주랑기 전승 (여포): 고립 적 대상 +28% 피해
+  // 5. 병주랑기 전승 (여포): 고립 적 보너스 삭제 → 인근 아군 수 + 인근 적군 수 비례 피해
   assert.equal(isSpecialRegimentHeirloomHero('bingzhou_wolf', 'lubu'), true);
   assert.equal(isSpecialRegimentHeirloomHero('bingzhou_wolf', 'liubei'), false);
   const lubuWolf: BattleUnit = {
@@ -1733,25 +1760,28 @@ test('Special Regiment heirloom mechanics impact movement, range, damage, pierce
     specialRegimentLevel: 1,
     specialRegimentHeirloomActive: true,
   };
-  const isolatedEnemy = makeBattleUnitFixture('caocao', 'SQUARE', 'ENEMY', 2, 2);
+  const targetEnemy = makeBattleUnitFixture('caocao', 'SQUARE', 'ENEMY', 2, 2);
   const adjacentEnemyAlly = makeBattleUnitFixture('xuhuang', 'SQUARE', 'ENEMY', 3, 2);
-  const isolatedPrev = previewAttackDamage({
+  const nearbyAlly = makeBattleUnitFixture('zhangliao', 'ARROW', 'ALLY', 0, 2);
+
+  // 고립 보너스 없음: 1명의 적보다 주위에 적/아군이 많을수록 피해가 증가해야 함
+  const soloTargetPrev = previewAttackDamage({
     attacker: lubuWolf,
-    defender: isolatedEnemy,
-    allUnits: [lubuWolf, isolatedEnemy],
+    defender: targetEnemy,
+    allUnits: [lubuWolf, targetEnemy],
     bonds: {},
     weather: 'CLEAR',
     targetTerrain: 'PLAIN',
   });
-  const groupedPrev = previewAttackDamage({
+  const multiUnitPrev = previewAttackDamage({
     attacker: lubuWolf,
-    defender: isolatedEnemy,
-    allUnits: [lubuWolf, isolatedEnemy, adjacentEnemyAlly],
+    defender: targetEnemy,
+    allUnits: [lubuWolf, nearbyAlly, targetEnemy, adjacentEnemyAlly],
     bonds: {},
     weather: 'CLEAR',
     targetTerrain: 'PLAIN',
   });
-  assert.ok(isolatedPrev.estimatedDamage > groupedPrev.estimatedDamage * 1.15);
+  assert.ok(multiUnitPrev.estimatedDamage > soloTargetPrev.estimatedDamage * 1.08);
 });
 
 test('백마의종 Gongsun Zan rework: Lv.1 격침/난사/천착 grant, 100% crit 난사, STR arrow scaling, counter failure, and Lv.10 multipliers', () => {
@@ -2152,6 +2182,54 @@ test('bingzhou_wolf grants universal crit-AoE skills and unlocks Lu Bu full-cond
     formationId: 'CRESCENT',
   });
   assert.equal(fullHwageukPreview.estimatedCritRate, 100);
+
+  // 병주랑기 비례 피해: Lv.1은 인근 아군(+6%) + 인근 적군(+7%) 합산, 여포 조건부 만렙(Lv.10)은 아군·거리 비례 해제 + 생존 적군 1부대당 +15% 순수 비례
+  const allyNear = makeBattleUnitFixture('zhangliao', 'CRESCENT', 'ALLY', 2, 2);
+  const enemyFar1 = makeBattleUnitFixture('xuhuang', 'SQUARE', 'ENEMY', 6, 6);
+  const enemyFar2 = makeBattleUnitFixture('zhangfei', 'SQUARE', 'ENEMY', 7, 6);
+  const propLv1 = getBingzhouProportionalDamageProfile(
+    lubuFullLv1,
+    [lubuFullLv1, allyNear, enemy, enemyFar1, enemyFar2],
+    'CRESCENT'
+  );
+  assert.equal(propLv1.isLubuMaxBypass, false);
+  assert.equal(propLv1.allyBonusPct, 6);
+  assert.equal(propLv1.enemyBonusPct, 7);
+  assert.equal(propLv1.totalBonusPct, 13);
+
+  const propLv10NoAlly = getBingzhouProportionalDamageProfile(
+    lubuFullLv10,
+    [lubuFullLv10, enemy, enemyFar1, enemyFar2],
+    'CRESCENT'
+  );
+  const propLv10WithAlly = getBingzhouProportionalDamageProfile(
+    lubuFullLv10,
+    [lubuFullLv10, allyNear, enemy, enemyFar1, enemyFar2],
+    'CRESCENT'
+  );
+  assert.equal(propLv10NoAlly.isLubuMaxBypass, true);
+  assert.equal(propLv10NoAlly.allyBonusPct, 0);
+  assert.equal(propLv10NoAlly.totalBonusPct, 45); // 3 alive enemies * 15%
+  assert.equal(propLv10WithAlly.totalBonusPct, propLv10NoAlly.totalBonusPct);
+  const dmgNoAlly = previewAttackDamage({
+    attacker: lubuFullLv10,
+    defender: enemy,
+    allUnits: [lubuFullLv10, enemy, enemyFar1, enemyFar2],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    formationId: 'CRESCENT',
+  });
+  const dmgWithAlly = previewAttackDamage({
+    attacker: lubuFullLv10,
+    defender: enemy,
+    allUnits: [lubuFullLv10, allyNear, enemy, enemyFar1, enemyFar2],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    formationId: 'CRESCENT',
+  });
+  assert.equal(dmgWithAlly.estimatedDamage, dmgNoAlly.estimatedDamage);
 });
 
 test('armory weapons (12), 연주 3~6 arrow scaling, and 원사 max-3 turn reaction forecast work properly', () => {
@@ -2936,6 +3014,139 @@ test('5 new treasure categories (BOOK, HELMET, GAUNTLET, SHIP, HORSE) each inclu
   assert.ok(sunziPrev > basePrev, 'Sunzi Bingfa +10% damage should exceed baseline');
   assert.ok(helmMitigatedPrev < basePrev, 'Tigerskull helm -10% dmg reduction should lower incoming damage');
 });
+
+test('all ITEM_TEMPLATES have valid skill links, asset paths, and battleSim treasure parity holds', () => {
+  const allItems = Object.values(ITEM_TEMPLATES);
+  assert.equal(allItems.length, 41);
+
+  for (const tpl of allItems) {
+    assert.ok(tpl.id.length > 0);
+    assert.ok(tpl.name.length > 0);
+    assert.ok(tpl.price > 0);
+    if (tpl.imageUrl) {
+      const rel = tpl.imageUrl.replace(/^\//, '');
+      assert.equal(fs.existsSync(rel), true, `Missing asset file for ${tpl.id}: ${rel}`);
+    }
+    for (const sid of tpl.grantedSkillIds ?? []) {
+      assert.ok(SKILLS[sid], `Missing SKILLS entry ${sid} referenced by ${tpl.id}`);
+    }
+    if (tpl.slot !== 'TROOP') {
+      assert.ok(
+        tpl.treasureSkills && tpl.treasureSkills.length > 0,
+        `Non-TROOP item ${tpl.id} must define treasureSkills`
+      );
+      for (const ts of tpl.treasureSkills) {
+        if (ts.linkedSkillId) {
+          assert.ok(
+            SKILLS[ts.linkedSkillId],
+            `Missing linkedSkillId ${ts.linkedSkillId} in ${tpl.id}`
+          );
+        }
+      }
+    }
+  }
+
+  // wpn_feather_fan fog & adverse weather mitigation
+  const noMitigation = getElementMultiplier('FIRE', 'METAL', 'RAIN', 'PLAIN');
+  const withMitigation = getElementMultiplier('FIRE', 'METAL', 'RAIN', 'PLAIN', {
+    mitigateWeatherPenalty: true,
+  });
+  assert.ok(withMitigation.mult > noMitigation.mult, 'Feather fan should mitigate adverse RAIN penalty on FIRE');
+
+  const baseSun = makeBattleUnitFixture('sunshangxiang', 'CRANE', 'ALLY', 0, 0);
+  const archerPlain: BattleUnit = {
+    ...baseSun,
+    traits: [],
+    stats: { ...baseSun.stats, atk: 450, mag: 450, attackRange: 2 },
+  };
+  const baseTarget = makeBattleUnitFixture('caocao', 'SQUARE', 'ENEMY', 2, 0);
+  const archerTarget: BattleUnit = {
+    ...baseTarget,
+    stats: { ...baseTarget.stats, def: 120 },
+  };
+  const fogBase = previewAttackDamage({
+    attacker: archerPlain,
+    defender: archerTarget,
+    allUnits: [archerPlain, archerTarget],
+    bonds: {},
+    weather: 'FOG',
+    targetTerrain: 'PLAIN',
+    attackerTerrain: 'PLAIN',
+  }).estimatedDamage;
+  const fanRangedAttacker: BattleUnit = {
+    ...archerPlain,
+    equippedWeaponTemplateId: 'wpn_feather_fan',
+  };
+  const fogFan = previewAttackDamage({
+    attacker: fanRangedAttacker,
+    defender: archerTarget,
+    allUnits: [fanRangedAttacker, archerTarget],
+    bonds: {},
+    weather: 'FOG',
+    targetTerrain: 'PLAIN',
+    attackerTerrain: 'PLAIN',
+  }).estimatedDamage;
+  assert.ok(fogFan > fogBase, 'wpn_feather_fan should mitigate FOG ranged penalty');
+
+  const fogTerrainNotes = getUnitTerrainModifiers(fanRangedAttacker, 'PLAIN', 'FOG');
+  assert.ok(
+    fogTerrainNotes.notes.some((n) => n.includes('백우선')),
+    'Terrain modifier tooltip should reflect wpn_feather_fan fog mitigation'
+  );
+
+  // battleSim full-slot treasure run completes deterministically
+  const basePreset = buildSimPreset('ENDGAME_NEW_GEAR');
+  const heroIds = basePreset.slots.map((s) => s.heroId);
+  const extraInv: InventoryItem[] = [
+    { instanceId: 'test_wpn_fan', templateId: 'wpn_feather_fan', upgradeLevel: 0 },
+    { instanceId: 'test_wpn_tome', templateId: 'wpn_taigong_tome', upgradeLevel: 0 },
+    { instanceId: 'test_wpn_spear', templateId: 'wpn_dragon_spear', upgradeLevel: 0 },
+    { instanceId: 'test_wpn_twin', templateId: 'wpn_twin_swords', upgradeLevel: 0 },
+    { instanceId: 'test_bk_taiping', templateId: 'bk_taiping_yao', upgradeLevel: 0 },
+    { instanceId: 'test_hlm_fengchi', templateId: 'hlm_fengchi_crown', upgradeLevel: 0 },
+    { instanceId: 'test_gnt_bawang', templateId: 'gnt_bawang_gauntlet', upgradeLevel: 0 },
+    { instanceId: 'test_shp_louchuan', templateId: 'shp_louchuan_flagship', upgradeLevel: 0 },
+    { instanceId: 'test_hrs_chitu', templateId: 'hrs_chitu_redhare', upgradeLevel: 0 },
+  ];
+  const equippedRoster = { ...basePreset.roster };
+  if (heroIds[0]) {
+    equippedRoster[heroIds[0]] = {
+      ...equippedRoster[heroIds[0]],
+      equippedItems: {
+        ...equippedRoster[heroIds[0]].equippedItems,
+        WEAPON: 'test_wpn_fan',
+        BOOK: 'test_bk_taiping',
+        HELMET: 'test_hlm_fengchi',
+        GAUNTLET: 'test_gnt_bawang',
+        SHIP: 'test_shp_louchuan',
+        HORSE: 'test_hrs_chitu',
+      },
+    };
+  }
+  if (heroIds[1]) {
+    equippedRoster[heroIds[1]] = {
+      ...equippedRoster[heroIds[1]],
+      equippedItems: {
+        ...equippedRoster[heroIds[1]].equippedItems,
+        WEAPON: 'test_wpn_twin',
+      },
+    };
+  }
+  const avgLv = getSimAvgPartyLevel(equippedRoster);
+  const mission = scaleMissionToDifficulty(generateSandboxMissions(avgLv, 1)[0], 5);
+  const simRes = simulateBattle(
+    {
+      ...basePreset,
+      roster: equippedRoster,
+      inventory: [...basePreset.inventory, ...extraInv],
+    },
+    mission,
+    12345
+  );
+  assert.ok(['ALLY', 'ENEMY', 'DRAW'].includes(simRes.winner));
+  assert.ok(simRes.turns >= 1 && simRes.turns <= 30);
+});
+
 
 
 

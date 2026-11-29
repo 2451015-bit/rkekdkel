@@ -186,6 +186,9 @@ export interface TroopClassDef {
   uniqueMechanic: string;
   description: string;
   passiveNote: string;
+  imageUrl?: string;
+  visualAccent?: string;
+  visualTag?: string;
 }
 
 export interface MilitaryBookDef {
@@ -631,6 +634,7 @@ export interface BattleUnit {
   horseSkillIds?: string[];
   affection?: number;
   str?: number;
+  int?: number;
   ldr?: number;
   troopClass: TroopClassId;
   element: ElementType;
@@ -767,6 +771,7 @@ export interface SpecialRegimentDef {
   heirloomFeatureDesc: string;
   heirloomStatBonuses?: SpecialRegimentScalingStats;
   grantedSkillIds?: string[];
+  grantedSkillHeroRestrictions?: Record<string, string[]>;
   skillEffects?: { label: string; text: string }[];
   maxLevelTrainingEffects?: string[];
   isVariant?: boolean;

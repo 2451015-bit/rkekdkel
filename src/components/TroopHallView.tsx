@@ -1077,6 +1077,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                 const condTier2 = Boolean(lubuTroop && TROOP_CLASSES[lubuTroop]?.tier === 2);
                 const condCrescent = Boolean(lubuHero && lubuHero.formationId === 'CRESCENT');
                 const allMet = condAssigned && condTier2 && condCrescent;
+                const isLv10Bypass = allMet && selectedState.level >= MAX_REGIMENT_LEVEL;
                 const conditions = [
                   { label: '① 여포 병주랑기 전승 배속', met: condAssigned },
                   {
@@ -1103,7 +1104,9 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                           allMet ? 'text-[#87E6B0]' : 'text-[#F3CA67]'
                         }`}
                       >
-                        {allMet
+                        {isLv10Bypass
+                          ? '초각성 · Lv.10 만렙 해방!'
+                          : allMet
                           ? '3/3 조건 완전 달성 — 초각성 개방!'
                           : `${conditions.filter((c) => c.met).length}/3 달성`}
                       </span>
@@ -1122,6 +1125,20 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                           <span className="font-bold shrink-0">{c.met ? '달성' : '미달성'}</span>
                         </div>
                       ))}
+                    </div>
+                    <div
+                      className={`px-2 py-1 rounded border text-[10.5px] flex items-center justify-between gap-2 ${
+                        isLv10Bypass
+                          ? 'border-[#55B985] bg-[#173524] text-[#9EF3C7]'
+                          : 'border-[#4D3822] bg-[#120B06] text-[#C8B79E]'
+                      }`}
+                    >
+                      <span>
+                        조건부 만렙(Lv.10) 효과: 아군·거리 비례 제한 해제 → 전장 생존 적군 1부대당 피해 +15% 순수 증폭
+                      </span>
+                      <span className="font-bold shrink-0">
+                        {isLv10Bypass ? '발동 중' : `Lv.${selectedState.level}/${MAX_REGIMENT_LEVEL}`}
+                      </span>
                     </div>
                   </div>
                 );

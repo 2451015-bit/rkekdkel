@@ -2244,13 +2244,13 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           보유 군기(깃발) 장착 ({ownedTroopFlags.length})
                         </span>
                         <span className="text-[10px] text-[#B7A68F]">
-                          모든 장비는 병종 깃발로 장착됩니다
+                          장착 시 해당 군기 병종으로 편성됩니다
                         </span>
                       </div>
 
                       {ownedTroopFlags.length === 0 ? (
                         <div className="text-[10.5px] text-[#8C7B65] py-2 text-center">
-                          보유 중인 병종 깃발이 없습니다. [상점]이나 [병종]에서 깃발을 구입하세요.
+                          보유 중인 병종 군기(깃발)가 없습니다. [출정] 전투 전리품으로 정예·전설 군기를 획득할 수 있습니다.
                         </div>
                       ) : (
                         <div className="grid grid-cols-1 @md:grid-cols-2 gap-1.5">

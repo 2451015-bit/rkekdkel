@@ -2781,6 +2781,99 @@ export function getBingzhouCritSplashProfile(
 }
 
 /**
+ * 병주랑기 비례 피해 보정:
+ * - 기본 전승: 주위 2칸 인근 아군 1부대당 +6%(최대 +24%) + 주위 2칸 인근 적군 1부대당 +7%(최대 +28%)
+ * - 여포 조건부 만렙(여포 + 병주랑기 Lv.10 + 2차 병종 + 언월진): 인근 아군·거리 비례 제약이 모두 사라지고
+ *   전장 내 생존 적군 1부대당 피해 +15%가 순수 비례 증가
+ */
+export function getBingzhouProportionalDamageProfile(
+  attacker: Pick<
+    BattleUnit,
+    | 'team'
+    | 'uid'
+    | 'heroId'
+    | 'x'
+    | 'y'
+    | 'specialRegimentId'
+    | 'specialRegimentHeirloomActive'
+    | 'specialRegimentLevel'
+    | 'troopClass'
+    | 'formationId'
+  >,
+  allUnits: BattleUnit[],
+  formationId?: FormationId
+): {
+  active: boolean;
+  isLubuMaxBypass: boolean;
+  nearbyAllyCount: number;
+  nearbyEnemyCount: number;
+  totalAliveEnemyCount: number;
+  allyBonusPct: number;
+  enemyBonusPct: number;
+  totalBonusPct: number;
+} {
+  if (attacker.specialRegimentId !== 'bingzhou_wolf' || !attacker.specialRegimentHeirloomActive) {
+    return {
+      active: false,
+      isLubuMaxBypass: false,
+      nearbyAllyCount: 0,
+      nearbyEnemyCount: 0,
+      totalAliveEnemyCount: 0,
+      allyBonusPct: 0,
+      enemyBonusPct: 0,
+      totalBonusPct: 0,
+    };
+  }
+
+  const totalAliveEnemyCount = allUnits.filter(
+    (u) => u.team !== attacker.team && u.hp > 0
+  ).length;
+  const isLubuMaxBypass =
+    isLubuBingzhouFullConditionActive(attacker, formationId) &&
+    (attacker.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL;
+
+  if (isLubuMaxBypass) {
+    const enemyBonusPct = totalAliveEnemyCount * 15;
+    return {
+      active: true,
+      isLubuMaxBypass: true,
+      nearbyAllyCount: 0,
+      nearbyEnemyCount: 0,
+      totalAliveEnemyCount,
+      allyBonusPct: 0,
+      enemyBonusPct,
+      totalBonusPct: enemyBonusPct,
+    };
+  }
+
+  const nearbyAllyCount = allUnits.filter(
+    (u) =>
+      u.team === attacker.team &&
+      u.uid !== attacker.uid &&
+      u.hp > 0 &&
+      manhattanDist(u.x, u.y, attacker.x, attacker.y) <= 2
+  ).length;
+  const nearbyEnemyCount = allUnits.filter(
+    (u) =>
+      u.team !== attacker.team &&
+      u.hp > 0 &&
+      manhattanDist(u.x, u.y, attacker.x, attacker.y) <= 2
+  ).length;
+  const allyBonusPct = Math.min(24, nearbyAllyCount * 6);
+  const enemyBonusPct = Math.min(28, nearbyEnemyCount * 7);
+  return {
+    active: true,
+    isLubuMaxBypass: false,
+    nearbyAllyCount,
+    nearbyEnemyCount,
+    totalAliveEnemyCount,
+    allyBonusPct,
+    enemyBonusPct,
+    totalBonusPct: allyBonusPct + enemyBonusPct,
+  };
+}
+
+/**
  * 난사 화살 발사 횟수: 기본 3발 + 무력 15당 +1발 (최대 8발)
  */
 export function getNansaArrowCount(str = 18): number {
@@ -3976,7 +4069,8 @@ export function getElementMultiplier(
   attackElement: ElementType,
   defenderElement: ElementType,
   weather: WeatherType,
-  targetTerrain: TerrainType
+  targetTerrain: TerrainType,
+  options?: { mitigateWeatherPenalty?: boolean }
 ): { mult: number; relation: 'ADVANTAGE' | 'DISADVANTAGE' | 'NEUTRAL' } {
   const elem = ELEMENT_INFO[attackElement];
   let mult = 1.0;
@@ -3990,10 +4084,13 @@ export function getElementMultiplier(
     relation = 'DISADVANTAGE';
   }
 
-  // Weather modifiers
+  // Weather modifiers (백우선 [기책] 등은 악천후 약화 패널티 50% 완화)
   const w = WEATHER_INFO[weather];
-  if (attackElement === 'FIRE') mult *= w.fireMod;
-  if (attackElement === 'WATER') mult *= w.waterMod;
+  const mitigate = Boolean(options?.mitigateWeatherPenalty);
+  const adjustWeatherMod = (mod: number) =>
+    mitigate && mod < 1 ? 1 - (1 - mod) * 0.5 : mod;
+  if (attackElement === 'FIRE') mult *= adjustWeatherMod(w.fireMod);
+  if (attackElement === 'WATER') mult *= adjustWeatherMod(w.waterMod);
 
   // Terrain synergy
   if (attackElement === 'FIRE' && (targetTerrain === 'FOREST' || targetTerrain === 'SCORCHED')) {
@@ -4131,15 +4228,27 @@ export function getUnitLiveCritProfile(unit: BattleUnit, formationId?: Formation
     hpRatio: unit.hp / Math.max(1, unit.stats.maxHp),
   });
 
-  // Strategist/Siege can crit on stratagems (or 백우선 [기책] unlocks +8% stratagem crit)
+  // Strategist/Siege can crit on stratagems (or 백우선 [기책] +8% / 무당비군 전승 +12% unlocks stratagem crit)
   if (skill && skill.type === 'STRATAGEM') {
     const hasFeatherFan = unitHasWeapon(unit, 'wpn_feather_fan');
+    const hasWudangHeirloom =
+      unit.specialRegimentId === 'wudang_flying' && Boolean(unit.specialRegimentHeirloomActive);
+    const stratagemCritBonus = (hasFeatherFan ? 8 : 0) + (hasWudangHeirloom ? 12 : 0);
     if (cls?.family !== 'STRATEGIST') {
-      if (hasFeatherFan) {
+      if (stratagemCritBonus > 0) {
+        const label =
+          hasFeatherFan && hasWudangHeirloom
+            ? `백우선·무당비군 책략 치명 (+${stratagemCritBonus}%)`
+            : hasWudangHeirloom
+            ? '무당비군 · 여걸 지략 책략 치명 (+12%)'
+            : '백우선 · 기책 책략 치명 (+8%)';
         return {
-          critRate: Math.min(profile.critCap, Math.max(8, Math.round(profile.critRate * 0.5) + 8)),
+          critRate: Math.min(
+            profile.critCap,
+            Math.max(stratagemCritBonus, Math.round(profile.critRate * 0.5) + stratagemCritBonus)
+          ),
           critCap: profile.critCap,
-          critRuleName: '백우선 · 기책 책략 치명 (+8%)',
+          critRuleName: label,
         };
       }
       return {
@@ -4148,11 +4257,11 @@ export function getUnitLiveCritProfile(unit: BattleUnit, formationId?: Formation
         critRuleName: '일반 책략 (책사·공성병 전용 치명)',
       };
     }
-    if (hasFeatherFan) {
+    if (stratagemCritBonus > 0) {
       return {
         ...profile,
-        critRate: Math.min(profile.critCap, profile.critRate + 8),
-        critRuleName: `${profile.critRuleName} + 기책(+8%)`,
+        critRate: Math.min(profile.critCap, profile.critRate + stratagemCritBonus),
+        critRuleName: `${profile.critRuleName} + 책략(+${stratagemCritBonus}%)`,
       };
     }
   }
@@ -4352,13 +4461,22 @@ export function previewAttackDamage(params: {
     }
   }
 
-  // 무당비군 전승: 숲·산악·성관 지형 배치 시 +25% (만렙 +30%) 피해
+  // 무당비군 전승 (지력 특화): 숲·산악·성관 배치 시 책략 피해 +28%(만렙 +35%) + 지력차 비례 추가 피해(최대 +24%→만렙 +32%)
   if (
     attacker.specialRegimentId === 'wudang_flying' &&
     attacker.specialRegimentHeirloomActive &&
-    (attackerTerrain === 'FOREST' || attackerTerrain === 'MOUNTAIN' || attackerTerrain === 'FORTRESS')
+    isMagic
   ) {
-    atkBonusMult += (attacker.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL ? 0.3 : 0.25;
+    const isWudangMax = (attacker.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL;
+    if (attackerTerrain === 'FOREST' || attackerTerrain === 'MOUNTAIN' || attackerTerrain === 'FORTRESS') {
+      atkBonusMult += isWudangMax ? 0.35 : 0.28;
+    }
+    const attInt = attacker.int ?? 15;
+    const defInt = defender.int ?? 15;
+    if (attInt > defInt) {
+      const intGapBonus = Math.min(isWudangMax ? 0.32 : 0.24, (attInt - defInt) * 0.012);
+      atkBonusMult += intGapBonus;
+    }
   }
 
   // 선등사 전승: 기병 상대 +35% (만렙 +45%) 및 자신 체력 비율이 적보다 낮을수록 +15~35%
@@ -4374,18 +4492,14 @@ export function previewAttackDamage(params: {
     }
   }
 
-  // 병주랑기 전승: 인접 아군이 없는 고립 적 대상 피해 +25%
-  if (attacker.specialRegimentId === 'bingzhou_wolf' && attacker.specialRegimentHeirloomActive) {
-    const defenderHasNeighbor = allUnits.some(
-      (u) =>
-        u.team === defender.team &&
-        u.uid !== defender.uid &&
-        u.hp > 0 &&
-        manhattanDist(u.x, u.y, defender.x, defender.y) <= 1
-    );
-    if (!defenderHasNeighbor) {
-      atkBonusMult += 0.25;
-    }
+  // 병주랑기 전승: 주위 인근 아군 수 비례 + 인근 적군 수 비례 피해량 (여포 조건부 만렙 달성 시 모든 비례 제약 해제 & 생존 적군 수 순수 비례)
+  const bingzhouProp = getBingzhouProportionalDamageProfile(
+    attacker,
+    allUnits,
+    resolvedAtkForm ?? formationId
+  );
+  if (bingzhouProp.active && bingzhouProp.totalBonusPct > 0) {
+    atkBonusMult += bingzhouProp.totalBonusPct / 100;
   }
 
   // 백마의종 공손찬 주장: 천착·돌격·난사 피해 +30% (만렙 Lv.10 추가 +60%), 천착·돌격 후 화살 피해 +35%
@@ -4552,13 +4666,21 @@ export function previewAttackDamage(params: {
   const hasRivalryBonus = Boolean(pairBond?.isHistoricalRival);
   if (hasRivalryBonus) atkBonusMult += 0.15;
 
-  // Weather fog archer penalty
-  if (weather === 'FOG' && attacker.stats.attackRange >= 2 && !attacker.traits.includes('sharp_eye')) {
+  // Weather fog & adverse-weather mitigation (명사수 특성 또는 백우선 [기책])
+  const hasFeatherFan = unitHasWeapon(attacker, 'wpn_feather_fan');
+  if (
+    weather === 'FOG' &&
+    attacker.stats.attackRange >= 2 &&
+    !attacker.traits.includes('sharp_eye') &&
+    !hasFeatherFan
+  ) {
     atkBonusMult *= 0.9;
   }
 
   const troopCheck = getTroopMultiplier(attacker.troopClass, defender.troopClass);
-  const elemCheck = getElementMultiplier(attackElement, defender.element, weather, targetTerrain);
+  const elemCheck = getElementMultiplier(attackElement, defender.element, weather, targetTerrain, {
+    mitigateWeatherPenalty: hasFeatherFan,
+  });
   const formMatchup = getFormationMatchup(resolvedAtkForm, resolvedDefForm);
 
   // Strategist amplifies elemental advantage slightly
@@ -4748,14 +4870,6 @@ export function previewAttackDamage(params: {
   const assistNames: string[] = [];
 
   const liveCrit = getUnitLiveCritProfile(attacker, resolvedAtkForm ?? formationId, skill);
-  const defenderIsIsolated = !allUnits.some(
-    (u) =>
-      u.team === defender.team &&
-      u.uid !== defender.uid &&
-      u.hp > 0 &&
-      manhattanDist(u.x, u.y, defender.x, defender.y) <= 1
-  );
-  const musangIsolatedGuaranteed = skill?.id === 'reg_musang_pokryeol' && defenderIsIsolated;
   const hopyogiCritMod = hopyogiHeirloomBonus;
   const regSkillCapBoost =
     skill?.id === 'reg_hwageuk_hoengso' || skill?.id === 'reg_musang_pokryeol'
@@ -4775,20 +4889,22 @@ export function previewAttackDamage(params: {
       if (sup > hohyoCritSuppress) hohyoCritSuppress = sup;
     }
   }
-  const adjustedCritRate = musangIsolatedGuaranteed
-    ? 100
-    : liveCrit.critRate === 100 || liveCrit.critRate === 80 || liveCrit.critRate === 0
-    ? liveCrit.critRate
-    : Math.max(
-        0,
-        Math.min(regSkillCapBoost, liveCrit.critRate + formMatchup.critMod + hopyogiCritMod + pajinCritMod - hohyoCritSuppress)
-      );
+  const adjustedCritRate =
+    liveCrit.critRate === 100 || liveCrit.critRate === 80 || liveCrit.critRate === 0
+      ? liveCrit.critRate
+      : Math.max(
+          0,
+          Math.min(
+            regSkillCapBoost,
+            liveCrit.critRate + formMatchup.critMod + hopyogiCritMod + pajinCritMod - hohyoCritSuppress
+          )
+        );
 
   return {
     estimatedDamage: Math.max(10, Math.round(raw)),
     estimatedCritRate: adjustedCritRate,
-    critCap: musangIsolatedGuaranteed ? 100 : regSkillCapBoost,
-    critRuleName: musangIsolatedGuaranteed ? '패왕 무쌍참 · 고립 적 100% 치명타' : liveCrit.critRuleName,
+    critCap: regSkillCapBoost,
+    critRuleName: liveCrit.critRuleName,
     troopRelation: troopCheck.relation,
     elementRelation: elemCheck.relation,
     formationRelation: formMatchup.relation,
@@ -5133,7 +5249,8 @@ export interface UnitTerrainModifiers {
 }
 
 export function getUnitTerrainModifiers(
-  unit: Pick<BattleUnit, 'troopClass' | 'element' | 'traits'>,
+  unit: Pick<BattleUnit, 'troopClass' | 'element' | 'traits'> &
+    Partial<Pick<BattleUnit, 'equippedWeaponTemplateId' | 'equippedTemplateIds'>>,
   terrain: TerrainType,
   weather: WeatherType = 'CLEAR'
 ): UnitTerrainModifiers {
@@ -5196,10 +5313,18 @@ export function getUnitTerrainModifiers(
     notes.push('숲 지형 엄폐 · 단 화계 피격 시 화상 취약(+25%)');
   }
 
+  const hasFeatherFan = unitHasWeapon(unit, 'wpn_feather_fan');
   if (weather === 'WIND' && fam === 'ARCHER') {
     notes.push('강풍 기상: 궁병 공격 +10%');
   } else if (weather === 'FOG' && fam === 'ARCHER' && !unit.traits.includes('sharp_eye')) {
-    notes.push('안개 기상: 원거리 공격 -10%');
+    notes.push(
+      hasFeatherFan
+        ? '안개 기상: 백우선 [기책]으로 원거리 패널티 완화'
+        : '안개 기상: 원거리 공격 -10%'
+    );
+  }
+  if (weather === 'RAIN' && unit.element === 'FIRE' && hasFeatherFan) {
+    notes.push('우천 기상: 백우선 [기책]으로 화계 약화 완화');
   }
 
   if (defBonusPct !== 0) {

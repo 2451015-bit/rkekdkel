@@ -773,7 +773,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
 
           {sortedWeapons.length === 0 ? (
             <div className="py-8 text-center text-xs text-[#8E96A4]">
-              보유 중인 무기가 없습니다. [상점 → 무기 상점]에서 명품 병기 6종을 구입할 수 있습니다.
+              보유 중인 무기가 없습니다. [상점 → 보물 상점]에서 명품 무기 12종을 구입할 수 있습니다.
             </div>
           ) : (
             <div className="grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-3 gap-2.5 @2xl:gap-3">

@@ -5,6 +5,7 @@ import {
   ELEMENT_INFO,
   FORMATIONS,
   HERO_TEMPLATES,
+  ITEM_TEMPLATES,
   MILITARY_BOOK_DROPS,
   SKILLS,
   TERRAIN_INFO,
@@ -12,14 +13,26 @@ import {
   TROOP_CLASSES,
   WEATHER_INFO,
 } from '../data/gameData';
-import { ElementType, HeroInstance, InventoryItem, MilitaryBookGrade, SkillDef } from '../types/game';
+import {
+  ElementType,
+  HeroInstance,
+  InventoryItem,
+  ItemSlot,
+  ItemTemplate,
+  MilitaryBookGrade,
+  Rarity,
+  SkillDef,
+} from '../types/game';
 import {
   BOOK_EXP_PER_GAIN,
   evaluateCollections,
+  getItemStatsWithUpgrade,
   getSkillGradeColor,
 } from '../utils/combatMath';
+import { ItemArt } from './ItemArt';
+import { TreasureDetailModal, TreasureSkillModal } from './TreasureModals';
 
-export type CodexSectionTab = 'COLLECTION' | 'SKILLS' | 'WEAKNESS' | 'TACTICS' | 'TROOPS' | 'BONDS';
+export type CodexSectionTab = 'COLLECTION' | 'TREASURES' | 'SKILLS' | 'WEAKNESS' | 'TACTICS' | 'TROOPS' | 'BONDS';
 
 interface CodexViewProps {
   roster?: Record<string, HeroInstance>;
@@ -28,7 +41,33 @@ interface CodexViewProps {
   compact?: boolean;
 }
 
-type SkillCategoryFilter = 'ALL' | 'NEW' | 'TACTICAL' | 'SIGNATURE' | 'AWAKENED' | 'COMBO';
+type SkillCategoryFilter = 'ALL' | 'NEW' | 'TACTICAL' | 'SIGNATURE' | 'AWAKENED' | 'TREASURE' | 'COMBO';
+type TreasureSlotFilter = 'ALL' | ItemSlot;
+
+const RARITY_COLOR: Record<Rarity, string> = {
+  COMMON: '#9EA4B0',
+  RARE: '#4F94D4',
+  EPIC: '#B277E0',
+  LEGENDARY: '#D4A853',
+};
+
+const RARITY_LABEL: Record<Rarity, string> = {
+  COMMON: '일반',
+  RARE: '희귀',
+  EPIC: '영웅',
+  LEGENDARY: '전설',
+};
+
+const SLOT_LABEL: Record<ItemSlot, string> = {
+  WEAPON: '무기',
+  ARMOR: '방어구',
+  BOOK: '서적',
+  HELMET: '투구',
+  GAUNTLET: '장갑',
+  SHIP: '배',
+  HORSE: '전마',
+  TROOP: '군기',
+};
 
 const SKILL_TYPE_LABEL: Record<SkillDef['type'], string> = {
   PHYSICAL: '물리 필살',
@@ -56,8 +95,47 @@ export const CodexView: React.FC<CodexViewProps> = ({
   const [skillCategory, setSkillCategory] = useState<SkillCategoryFilter>('ALL');
   const [skillElementFilter, setSkillElementFilter] = useState<ElementType | 'ALL'>('ALL');
   const [skillQuery, setSkillQuery] = useState('');
+  const [treasureSlotFilter, setTreasureSlotFilter] = useState<TreasureSlotFilter>('ALL');
+  const [treasureQuery, setTreasureQuery] = useState('');
+  const [detailTemplate, setDetailTemplate] = useState<ItemTemplate | null>(null);
+  const [skillModalState, setSkillModalState] = useState<{
+    template: ItemTemplate;
+    skillId?: string;
+  } | null>(null);
 
   const colEval = useMemo(() => evaluateCollections(roster, inventory), [roster, inventory]);
+
+  const allItemsList = useMemo(() => Object.values(ITEM_TEMPLATES), []);
+  const ownedTemplateCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const inv of inventory) {
+      map[inv.templateId] = (map[inv.templateId] ?? 0) + 1;
+    }
+    return map;
+  }, [inventory]);
+
+  const filteredItems = useMemo(() => {
+    const q = treasureQuery.trim().toLowerCase();
+    return allItemsList.filter((tpl) => {
+      if (treasureSlotFilter !== 'ALL' && tpl.slot !== treasureSlotFilter) return false;
+      if (q) {
+        const hay = `${tpl.name} ${tpl.description} ${tpl.specialEffect} ${
+          tpl.treasureSkills?.map((t) => `${t.name} ${t.description}`).join(' ') ?? ''
+        }`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [allItemsList, treasureSlotFilter, treasureQuery]);
+
+  const isTreasureSkillId = (id: string) =>
+    id.startsWith('wpn_') ||
+    id.startsWith('arm_') ||
+    id.startsWith('bk_') ||
+    id.startsWith('hlm_') ||
+    id.startsWith('gnt_') ||
+    id.startsWith('shp_') ||
+    id.startsWith('hrs_');
 
   const allSkillsList = useMemo(() => Object.values(SKILLS), []);
   const newSkillCount = useMemo(
@@ -73,6 +151,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
       if (skillCategory === 'SIGNATURE' && !sk.id.startsWith('sig_')) return false;
       if (skillCategory === 'AWAKENED' && !sk.id.startsWith('awk_') && !sk.isAwakenedUltimate)
         return false;
+      if (skillCategory === 'TREASURE' && !isTreasureSkillId(sk.id)) return false;
       if (skillCategory === 'COMBO') return false;
       if (skillElementFilter !== 'ALL' && sk.element !== skillElementFilter) return false;
       if (q) {
@@ -106,6 +185,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
           {(
             [
               { id: 'COLLECTION', label: `컬렉션 전집 (${colEval.completedCount}/${colEval.totalCount})` },
+              { id: 'TREASURES', label: `보물 · 군기 (${allItemsList.length})` },
               { id: 'SKILLS', label: `전체 스킬 (${allSkillsList.length + COMBO_SKILLS.length})` },
               { id: 'WEAKNESS', label: '약점 · 지형 · 특징 설명' },
               { id: 'TACTICS', label: '진형 · 오행 · 치명' },
@@ -130,6 +210,158 @@ export const CodexView: React.FC<CodexViewProps> = ({
           {colEval.bonuses.defPct}% · 병력 +{colEval.bonuses.hpPct}% · 치명 +{colEval.bonuses.critBonus}%
         </div>
       </div>
+
+      {/* Section: Treasures & Troop Flags Directory */}
+      {sectionTab === 'TREASURES' && (
+        <div className="space-y-4">
+          <div className="rounded-xl bg-[#181C24] border border-[#3B3325] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8] flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-[#D4A853]" />
+                  명품 보물 · 군기 통합 도감 ({allItemsList.length}종)
+                </h2>
+                <p className="text-xs text-[#9EA4B0] mt-0.5">
+                  무기 12종·방어구 5종·서적 3종·투구 3종·장갑 3종·배 3종·전마 4종과 정예·전설 군기 8종의 능력치 및 고유 스킬을 확인할 수 있습니다.
+                </p>
+              </div>
+              <div className="relative w-full @lg:w-64">
+                <Search className="w-3.5 h-3.5 text-[#8E96A4] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={treasureQuery}
+                  onChange={(e) => setTreasureQuery(e.target.value)}
+                  placeholder="보물명, 효과, 스킬 검색..."
+                  className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#11141A] border border-[#2C3340] text-xs text-[#F3EFE8] placeholder:text-[#6E7685] focus:outline-none focus:border-[#D4A853]"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#11141A]">
+              {(
+                [
+                  { id: 'ALL', label: `전체 (${allItemsList.length})` },
+                  ...(['WEAPON', 'ARMOR', 'BOOK', 'HELMET', 'GAUNTLET', 'SHIP', 'HORSE', 'TROOP'] as ItemSlot[]).map(
+                    (sl) => ({
+                      id: sl,
+                      label: `${SLOT_LABEL[sl]} (${allItemsList.filter((i) => i.slot === sl).length})`,
+                    })
+                  ),
+                ] as { id: TreasureSlotFilter; label: string }[]
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setTreasureSlotFilter(tab.id)}
+                  className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    treasureSlotFilter === tab.id
+                      ? 'bg-[#D4A853] text-[#111317] font-bold'
+                      : 'text-[#9EA4B0] hover:text-[#EAE6DF]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-3 gap-3">
+            {filteredItems.map((tpl) => {
+              const owned = ownedTemplateCounts[tpl.id] ?? 0;
+              const stats = getItemStatsWithUpgrade(tpl.id);
+              return (
+                <div
+                  key={tpl.id}
+                  className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 ${
+                    owned > 0
+                      ? 'bg-[#1A2029] border-[#D4A853]/65'
+                      : 'bg-[#16191E] border-[#2A303B]'
+                  }`}
+                >
+                  <div className="flex items-start gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setDetailTemplate(tpl)}
+                      className="shrink-0 cursor-pointer hover:scale-[1.04] transition-transform"
+                      title={`${tpl.name} 상세 보기`}
+                    >
+                      <ItemArt
+                        src={tpl.imageUrl}
+                        slot={tpl.slot}
+                        weaponType={tpl.weaponType}
+                        isFlag={tpl.slot === 'TROOP'}
+                        name={tpl.name}
+                        rarity={tpl.rarity}
+                        size="sm"
+                      />
+                    </button>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setDetailTemplate(tpl)}
+                          className="text-sm font-bold truncate hover:underline cursor-pointer text-left"
+                          style={{ color: RARITY_COLOR[tpl.rarity] }}
+                        >
+                          {tpl.name}
+                        </button>
+                        <span className="text-[11px] text-[#8E96A4] shrink-0">
+                          {SLOT_LABEL[tpl.slot]} · {RARITY_LABEL[tpl.rarity]}
+                        </span>
+                      </div>
+                      <div className="text-[11px] font-mono-num text-[#EAE6DF] mt-1 flex flex-wrap gap-2">
+                        {Object.entries(stats).map(([k, v]) => (
+                          <span key={k}>
+                            {k.toUpperCase()} +{v}
+                          </span>
+                        ))}
+                      </div>
+                      {tpl.treasureSkills && tpl.treasureSkills.length > 0 ? (
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                          {tpl.treasureSkills.map((sk) => (
+                            <button
+                              key={sk.id}
+                              type="button"
+                              onClick={() => setSkillModalState({ template: tpl, skillId: sk.id })}
+                              className="px-2 py-0.5 rounded text-[10.5px] font-extrabold text-[#F5FFF7] border border-[#4FA872] hover:brightness-110 cursor-pointer"
+                              style={{
+                                background: 'linear-gradient(180deg, #277346 0%, #194F30 100%)',
+                              }}
+                            >
+                              {sk.name}
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        tpl.specialEffect && (
+                          <div className="text-[11px] text-[#4CA97E] mt-1">{tpl.specialEffect}</div>
+                        )
+                      )}
+                      <p className="text-[11px] text-[#9EA4B0] mt-1 line-clamp-2">{tpl.description}</p>
+                    </div>
+                  </div>
+                  <div className="pt-2 border-t border-[#262C36] flex items-center justify-between gap-2 text-[11px]">
+                    <span className={owned > 0 ? 'text-[#4CA97E] font-bold' : 'text-[#7F8794]'}>
+                      {owned > 0
+                        ? `보유 중 (${owned}점)`
+                        : tpl.slot === 'TROOP'
+                        ? '획득: 출정 전리품'
+                        : `상점가 ${tpl.price.toLocaleString()} 금`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setDetailTemplate(tpl)}
+                      className="px-2.5 py-1 rounded text-[11px] font-bold bg-[#262B35] hover:bg-[#313845] border border-[#4B5568] text-[#E6DFD2] cursor-pointer"
+                    >
+                      상세 보기
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Section 1: Collections Audit & Lu Bu AoE Unlock */}
       {sectionTab === 'COLLECTION' && (
@@ -248,6 +480,10 @@ export const CodexView: React.FC<CodexViewProps> = ({
                     {
                       id: 'AWAKENED',
                       label: `명장 각성기 (${allSkillsList.filter((s) => s.id.startsWith('awk_') || s.isAwakenedUltimate).length})`,
+                    },
+                    {
+                      id: 'TREASURE',
+                      label: `보물 스킬 (${allSkillsList.filter((s) => isTreasureSkillId(s.id)).length})`,
                     },
                     { id: 'COMBO', label: `인연 합동기 (${COMBO_SKILLS.length})` },
                   ] as const
@@ -692,7 +928,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                 삼국지 10대 정규 병종 · 깃발(군기) 장비 체계
               </h2>
               <p className="text-xs text-[#9EA4B0] mt-0.5">
-                창병·극병·경기병·중기병·궁병·노병·방패병·도보병·책사·공성병 10종 병종과 모든 병종 깃발(일반 10종 + 전설 군기 5종)을 장수 육성 [장비] 또는 [병종] 탭에서 장착할 수 있습니다.
+                창병·극병·경기병·중기병·궁병·노병·방패병·도보병·책사·공성병 10대 정규 병종은 장수 육성 [병종] 탭에서 상시 전직할 수 있으며, [출정] 전투 전리품으로 정예 2차 군기 3종과 전설 사신수 군기 5종(총 8종)을 획득해 [장비] 탭에서 장착할 수 있습니다.
               </p>
             </div>
             <div className="grid grid-cols-1 @lg:grid-cols-2 gap-3">
@@ -786,6 +1022,27 @@ export const CodexView: React.FC<CodexViewProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {detailTemplate && (
+        <TreasureDetailModal
+          template={detailTemplate}
+          ownedCount={ownedTemplateCounts[detailTemplate.id] ?? 0}
+          onInspectSkill={(skillId) =>
+            setSkillModalState({ template: detailTemplate, skillId })
+          }
+          onClose={() => setDetailTemplate(null)}
+          compact={compact}
+        />
+      )}
+
+      {skillModalState && (
+        <TreasureSkillModal
+          template={skillModalState.template}
+          initialSkillId={skillModalState.skillId}
+          onClose={() => setSkillModalState(null)}
+          compact={compact}
+        />
       )}
     </div>
   );
