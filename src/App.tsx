@@ -19,24 +19,25 @@ import {
 } from 'lucide-react';
 import {
   CASTLE_BUILDINGS,
+  CITADEL_AFFAIRS,
   CITADEL_EDICTS,
   FORMATIONS,
+  GONGSUNZAN_MASTER_SKILL_META,
   HERO_TEMPLATES,
   HISTORICAL_BONDS,
   ITEM_TEMPLATES,
-  MASTER_FEATURES,
   MILITARY_BOOK_DROPS,
   SKILLS,
   TROOP_CLASSES,
-  TROOP_ITEM_BY_CLASS,
   createInitialBonds,
   generateSandboxMissions,
-  isMasterEligibleHero,
+  getGongsunSkillLevelDef,
   makePairKey,
 } from './data/gameData';
 import {
   BattleResultSummary,
   BuildingId,
+  CitadelAffairId,
   CitadelEdictId,
   CoreStats,
   FormationId,
@@ -70,8 +71,6 @@ import {
   assignSpecialRegimentToHero,
   canHeroUseExclusiveItem,
   canHeroUseExclusiveTroopClass,
-  canPromoteHeroMasterTier,
-  canUnlockMasterFeature,
   convertFragmentsToRandomSkillBook,
   createRandomBasicHorse,
   dismantleAllNonLegendSkillBooks,
@@ -79,15 +78,18 @@ import {
   feedHorse,
   getBuildingUpgradeCost,
   getCastleGlobalBuffs,
+  getCitadelAffairYields,
   getElementTrainCost,
   getFormationUpgradeCost,
+  getGongsunFastUpgradePlan,
+  getGongsunMasterRank,
+  getGongsunMasterSkillLevel,
+  getGongsunMasterSpentTotals,
+  getGongsunSkillCap,
+  getGongsunSkillUpgradeCost,
   getHeroActiveTroopClass,
   getHeroAffectionCap,
-  getHeroMasterFeatureCap,
-  getHeroMasterGrade,
-  getHeroMasterTierDef,
-  getMasterTierRequiredPromotionTier,
-  getNextHeroMasterTier,
+  getNextGongsunMasterRankDef,
   getNextPromotionCost,
   getPromotionLabel,
   getSkillBookGradeLabel,
@@ -181,7 +183,7 @@ const DEFAULT_FORMATION_LEVELS: Record<FormationId, number> = {
   PURSUIT: 1,
 };
 
-function createHeroInstance(heroId: string, troopItemInstanceId?: string): HeroInstance {
+function createHeroInstance(heroId: string): HeroInstance {
   const tpl = HERO_TEMPLATES[heroId];
   return {
     id: heroId,
@@ -190,15 +192,14 @@ function createHeroInstance(heroId: string, troopItemInstanceId?: string): HeroI
     unspentPoints: 0,
     allocatedStats: { str: 0, int: 0, ldr: 0, agi: 0 },
     promotionTier: STARTING_PROMOTION_TIER,
-    masterGrade: 0,
-    zhaoyunMasterGrade: heroId === 'zhaoyun' ? 0 : undefined,
-    unlockedMasterFeatureIds: [],
+    gongsunMasterRank: heroId === 'gongsunzan' ? 0 : undefined,
+    gongsunMasterSkillLevel: heroId === 'gongsunzan' ? 1 : undefined,
     elementLevel: 1,
     affection: 0,
     legendAwakened: false,
     troopClass: tpl.defaultClass,
     unlockedClasses: [tpl.defaultClass],
-    equippedItems: troopItemInstanceId ? { TROOP: troopItemInstanceId } : {},
+    equippedItems: {},
     equippedSkillIds: [...tpl.startingSkills].slice(0, MAX_EQUIPPED_SKILLS),
     learnedSkillIds: [...tpl.startingSkills],
     skillLevels: {
@@ -210,15 +211,6 @@ function createHeroInstance(heroId: string, troopItemInstanceId?: string): HeroI
     battlesWon: 0,
     kills: 0,
     formationId: 'CRANE',
-  };
-}
-
-function createTroopItemForClass(troopClass: TroopClassId, _upgradeLevel = 0, tag = 'init'): InventoryItem {
-  const templateId = TROOP_ITEM_BY_CLASS[troopClass] ?? 'trp_shield_infantry';
-  return {
-    instanceId: `trp_${tag}_${troopClass}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
-    templateId,
-    upgradeLevel: 0,
   };
 }
 
@@ -290,17 +282,16 @@ function createEmptySave(): GameSaveState {
     lastSupplyClaimDate: null,
     accumulatedSupplyDays: 1,
     heroMaterials: {},
+    masterBooks: 500,
+    warlordFactionTokens: 1,
+    citadelAffairsUsed: {},
     buildings: { ...DEFAULT_BUILDINGS },
     formationLevels: { ...DEFAULT_FORMATION_LEVELS },
     roster: {},
     deployedIds: [],
     formationId: 'CRANE',
     formationSlots: [],
-    inventory: [
-      { instanceId: 'start_trp_1', templateId: 'trp_spearman', upgradeLevel: 0 },
-      { instanceId: 'start_trp_2', templateId: 'trp_light_cavalry', upgradeLevel: 0 },
-      { instanceId: 'start_trp_3', templateId: 'trp_archer', upgradeLevel: 0 },
-    ],
+    inventory: [],
     bonds: createInitialBonds(),
     unlockedSkillBooks: [],
     storedSkillBooks: {},
@@ -351,10 +342,13 @@ function loadSave(): GameSaveState {
       return fallback;
     };
 
-    const rawInv = Array.isArray(parsed.inventory) ? parsed.inventory : [...base.inventory];
+    const rawInv = Array.isArray(parsed.inventory) ? parsed.inventory : [];
     const nextInventory = rawInv
       .filter((it) => {
-        const slot = it ? ITEM_TEMPLATES[it.templateId]?.slot : undefined;
+        if (!it || it.instanceId.startsWith('start_trp_') || it.instanceId === 'starter_bonus_flag') {
+          return false;
+        }
+        const slot = ITEM_TEMPLATES[it.templateId]?.slot;
         return slot === 'TROOP' || slot === 'WEAPON';
       })
       .map((it) => ({ ...it, upgradeLevel: 0 }));
@@ -382,28 +376,20 @@ function loadSave(): GameSaveState {
       if (h.equippedItems?.WEAPON && validItemIds.has(h.equippedItems.WEAPON)) {
         eq.WEAPON = h.equippedItems.WEAPON;
       }
-      if (!eq.TROOP) {
-        const troopItem = createTroopItemForClass(safeTroopClass, 0, hid);
-        nextInventory.push(troopItem);
-        validItemIds.add(troopItem.instanceId);
-        eq.TROOP = troopItem.instanceId;
-      }
       const rawTier = typeof h.promotionTier === 'number' ? h.promotionTier : 0;
       const safeTier = Math.max(0, Math.min(5, rawTier)) as HeroInstance['promotionTier'];
-      const eligibleMaster = isMasterEligibleHero(hid);
-      const masterGrade = eligibleMaster
-        ? getHeroMasterGrade({
-            id: hid,
-            masterGrade: h.masterGrade,
-            zhaoyunMasterGrade: h.zhaoyunMasterGrade,
-            legendAwakened: h.legendAwakened,
-          })
-        : 0;
-      const zyGrade = hid === 'zhaoyun' ? masterGrade : undefined;
-      const unlockedMasterFeatureIds =
-        eligibleMaster && Array.isArray(h.unlockedMasterFeatureIds)
-          ? h.unlockedMasterFeatureIds
-          : [];
+      const gongsunMasterRank =
+        hid === 'gongsunzan'
+          ? getGongsunMasterRank({ id: hid, gongsunMasterRank: h.gongsunMasterRank })
+          : undefined;
+      const gongsunMasterSkillLevel =
+        hid === 'gongsunzan'
+          ? getGongsunMasterSkillLevel({
+              id: hid,
+              gongsunMasterRank,
+              gongsunMasterSkillLevel: h.gongsunMasterSkillLevel,
+            })
+          : undefined;
       const LEGACY_SKILL_MIGRATION: Record<string, string> = {
         tac_diamond: 'tac_iron_aegis',
         tac_barrier: 'tac_spear_wall',
@@ -459,6 +445,9 @@ function loadSave(): GameSaveState {
         specialTroopLevels: _legacySpLv,
         equippedBookIds: _legacyEqBooks,
         bookLevels: _legacyBookLvs,
+        masterGrade: _legacyMasterGrade,
+        zhaoyunMasterGrade: _legacyZyMasterGrade,
+        unlockedMasterFeatureIds: _legacyMasterFeatures,
         ...cleanHeroFields
       } = h as HeroInstance & {
         classVariantLevels?: unknown;
@@ -466,6 +455,9 @@ function loadSave(): GameSaveState {
         specialTroopLevels?: unknown;
         equippedBookIds?: unknown;
         bookLevels?: unknown;
+        masterGrade?: unknown;
+        zhaoyunMasterGrade?: unknown;
+        unlockedMasterFeatureIds?: unknown;
       };
 
       hydratedRoster[hid] = {
@@ -477,9 +469,8 @@ function loadSave(): GameSaveState {
         equippedSkillIds: nextEquipped,
         skillLevels: nextSkillLevels,
         promotionTier: safeTier,
-        masterGrade,
-        zhaoyunMasterGrade: zyGrade,
-        unlockedMasterFeatureIds,
+        gongsunMasterRank,
+        gongsunMasterSkillLevel,
         elementLevel: typeof h.elementLevel === 'number' ? Math.max(1, Math.min(5, h.elementLevel)) : 1,
         affection:
           typeof h.affection === 'number'
@@ -492,7 +483,7 @@ function loadSave(): GameSaveState {
           ldr: h.bookBonusStats?.ldr ?? 0,
           agi: h.bookBonusStats?.agi ?? 0,
         },
-        legendAwakened: hid === 'zhaoyun' ? masterGrade >= 5 || Boolean(h.legendAwakened) : false,
+        legendAwakened: false,
         equippedItems: eq,
         formationId: h.formationId ?? parsed.formationId ?? 'CRANE',
       };
@@ -531,6 +522,16 @@ function loadSave(): GameSaveState {
       accumulatedSupplyDays:
         typeof parsed.accumulatedSupplyDays === 'number' ? parsed.accumulatedSupplyDays : base.accumulatedSupplyDays,
       heroMaterials: { ...(parsed.heroMaterials ?? {}) },
+      masterBooks:
+        typeof parsed.masterBooks === 'number' ? Math.max(0, parsed.masterBooks) : base.masterBooks,
+      warlordFactionTokens:
+        typeof parsed.warlordFactionTokens === 'number'
+          ? Math.max(0, parsed.warlordFactionTokens)
+          : base.warlordFactionTokens,
+      citadelAffairsUsed:
+        parsed.citadelAffairsUsed && typeof parsed.citadelAffairsUsed === 'object'
+          ? { ...parsed.citadelAffairsUsed }
+          : {},
       buildings: { ...DEFAULT_BUILDINGS, ...(parsed.buildings ?? {}) },
       formationLevels: { ...DEFAULT_FORMATION_LEVELS, ...(parsed.formationLevels ?? {}) },
       droppedMilitaryBooks: {
@@ -717,20 +718,13 @@ export default function App() {
     [avgPartyLevel, save.missionsSeed]
   );
 
-  // Choose initial 3-hero starter camp (All allies start at C등급 + default TROOP item equipped)
+  // Choose initial 3-hero starter camp (All allies start at C등급 without starter troop flags)
   const handleSelectStarter = (heroIds: string[]) => {
     playSfx('levelup');
     const roster: Record<string, HeroInstance> = {};
-    const troopItems: InventoryItem[] = [];
     heroIds.forEach((id) => {
-      const tpl = HERO_TEMPLATES[id];
-      const trpItem = createTroopItemForClass(tpl.defaultClass, 0, id);
-      troopItems.push(trpItem);
-      roster[id] = createHeroInstance(id, trpItem.instanceId);
+      roster[id] = createHeroInstance(id);
     });
-    const extraStarter: InventoryItem = heroIds.includes('zhouyu')
-      ? { instanceId: 'starter_bonus_flag', templateId: 'trp_strategist', upgradeLevel: 0 }
-      : { instanceId: 'starter_bonus_flag', templateId: 'trp_halberdier', upgradeLevel: 0 };
 
     const slots = buildAutoFormationSlots(roster, heroIds);
 
@@ -740,7 +734,6 @@ export default function App() {
       roster,
       formationSlots: slots,
       deployedIds: slots.map((s) => s.heroId),
-      inventory: [...prev.inventory, ...troopItems, extraStarter],
     }));
   };
 
@@ -752,8 +745,7 @@ export default function App() {
     if (!useInstantGold && save.fame < tpl.recruitRequiredFame) return;
 
     playSfx('levelup');
-    const trpItem = createTroopItemForClass(tpl.defaultClass, 0, heroId);
-    const newHero = createHeroInstance(heroId, trpItem.instanceId);
+    const newHero = createHeroInstance(heroId);
     setSave((prev) => {
       const nextRoster = { ...prev.roster, [heroId]: newHero };
       let nextSlots = [...prev.formationSlots];
@@ -764,7 +756,6 @@ export default function App() {
         ...prev,
         gold: prev.gold - costGold,
         roster: nextRoster,
-        inventory: [...prev.inventory, trpItem],
         formationSlots: nextSlots,
         deployedIds: nextSlots.map((s) => s.heroId),
       };
@@ -787,7 +778,6 @@ export default function App() {
     const results: GachaPullResult[] = [];
     const nextRoster = { ...save.roster };
     const nextMaterials = { ...save.heroMaterials };
-    const addedTroopItems: InventoryItem[] = [];
     let bonusSeals = 0;
     let nextSlots = [...save.formationSlots];
 
@@ -813,9 +803,7 @@ export default function App() {
       const alreadyOwned = Boolean(nextRoster[picked.id]);
 
       if (!alreadyOwned) {
-        const trpItem = createTroopItemForClass(picked.defaultClass, 0, `${picked.id}_${i}`);
-        addedTroopItems.push(trpItem);
-        nextRoster[picked.id] = createHeroInstance(picked.id, trpItem.instanceId);
+        nextRoster[picked.id] = createHeroInstance(picked.id);
         const sealGift = picked.baseGrade === 'S' ? 2 : picked.baseGrade === 'A' ? 1 : 0;
         bonusSeals += sealGift;
         if (nextSlots.length < 8) {
@@ -848,7 +836,6 @@ export default function App() {
       promotionSeals: prev.promotionSeals + bonusSeals,
       roster: nextRoster,
       heroMaterials: nextMaterials,
-      inventory: [...prev.inventory, ...addedTroopItems],
       formationSlots: nextSlots,
       deployedIds: nextSlots.map((s) => s.heroId),
     }));
@@ -951,8 +938,58 @@ export default function App() {
     });
   };
 
+  const handlePerformCitadelAffair = (affairId: CitadelAffairId): string => {
+    const def = CITADEL_AFFAIRS.find((a) => a.id === affairId);
+    if (!def) return '내정 정무를 찾을 수 없습니다.';
+    if (save.citadelAffairsUsed?.[affairId]) {
+      return `금일 [${def.name}] 집무는 이미 완료되었습니다. 전투 후 하루 보내기로 초기화됩니다.`;
+    }
+    const yields = getCitadelAffairYields(save.buildings, affairId);
+    if (save.gold < yields.goldCost) {
+      return `은화가 부족합니다. (은화 ${yields.goldCost} 필요)`;
+    }
+    playSfx('heal');
+    setSave((prev) => {
+      if (prev.citadelAffairsUsed?.[affairId] || prev.gold < yields.goldCost) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - yields.goldCost + yields.gold,
+        wood: prev.wood + yields.wood,
+        iron: prev.iron + yields.iron,
+        stone: prev.stone + yields.stone,
+        fame: prev.fame + yields.fame,
+        masterBooks: (prev.masterBooks ?? 0) + yields.masterBooks,
+        refinementStones: prev.refinementStones + yields.refinementStones,
+        classManuals: prev.classManuals + yields.classManuals,
+        promotionSeals: prev.promotionSeals + yields.promotionSeals,
+        citadelAffairsUsed: {
+          ...(prev.citadelAffairsUsed ?? {}),
+          [affairId]: true,
+        },
+      };
+    });
+    const parts: string[] = [];
+    if (yields.gold > 0) parts.push(`은화 +${yields.gold}`);
+    if (yields.wood > 0) parts.push(`목재 +${yields.wood}`);
+    if (yields.iron > 0) parts.push(`철광 +${yields.iron}`);
+    if (yields.stone > 0) parts.push(`석재 +${yields.stone}`);
+    if (yields.masterBooks > 0) parts.push(`명장비결 +${yields.masterBooks}`);
+    if (yields.refinementStones > 0) parts.push(`제련석 +${yields.refinementStones}`);
+    if (yields.classManuals > 0) parts.push(`병종교본 +${yields.classManuals}`);
+    if (yields.promotionSeals > 0) parts.push(`공훈인장 +${yields.promotionSeals}`);
+    if (yields.fame > 0) parts.push(`명성 +${yields.fame}`);
+    return `[${def.name}] 집무 완료! (${parts.join(' · ')})`;
+  };
+
   const handleExchangeMaterial = (
-    kind: 'CRAFT_STONE' | 'CRAFT_MANUAL' | 'SELL_BUNDLE' | 'CRAFT_BOOK_LOW' | 'CRAFT_SEALS'
+    kind:
+      | 'CRAFT_STONE'
+      | 'CRAFT_MANUAL'
+      | 'SELL_BUNDLE'
+      | 'CRAFT_BOOK_LOW'
+      | 'CRAFT_SEALS'
+      | 'CRAFT_MASTER_BOOKS'
+      | 'CRAFT_WARLORD_TOKEN'
   ) => {
     setSave((prev) => {
       if (kind === 'CRAFT_STONE' && prev.iron >= 25 && prev.stone >= 20) {
@@ -994,6 +1031,25 @@ export default function App() {
             ...prevBooks,
             LOW: (prevBooks.LOW ?? 0) + 1,
           },
+        };
+      }
+      if (kind === 'CRAFT_MASTER_BOOKS' && prev.gold >= 160 && prev.wood >= 20 && prev.stone >= 20) {
+        playSfx('levelup');
+        return {
+          ...prev,
+          gold: prev.gold - 160,
+          wood: prev.wood - 20,
+          stone: prev.stone - 20,
+          masterBooks: (prev.masterBooks ?? 0) + 320,
+        };
+      }
+      if (kind === 'CRAFT_WARLORD_TOKEN' && prev.gold >= 300 && prev.promotionSeals >= 4) {
+        playSfx('levelup');
+        return {
+          ...prev,
+          gold: prev.gold - 300,
+          promotionSeals: prev.promotionSeals - 4,
+          warlordFactionTokens: (prev.warlordFactionTokens ?? 0) + 1,
         };
       }
       if (kind === 'SELL_BUNDLE' && prev.wood >= 20 && prev.iron >= 15 && prev.stone >= 15) {
@@ -1192,38 +1248,27 @@ export default function App() {
         }
       }
       playSfx('levelup');
-      const trpTemplateId = TROOP_ITEM_BY_CLASS[classId];
-      let nextInv = [...prev.inventory];
-      let targetInst = nextInv.find((it) => it.templateId === trpTemplateId);
-      if (!targetInst) {
-        targetInst = createTroopItemForClass(classId, 0, heroId);
-        nextInv = [...nextInv, targetInst];
-      }
-      const nextRoster = { ...prev.roster };
-      // Unequip if someone else holds targetInst
-      for (const [ohid, oh] of Object.entries(nextRoster)) {
-        if (oh.equippedItems?.TROOP === targetInst.instanceId && ohid !== heroId) {
-          const copyEq = { ...oh.equippedItems };
-          delete copyEq.TROOP;
-          nextRoster[ohid] = {
-            ...oh,
-            equippedItems: copyEq,
-            troopClass: HERO_TEMPLATES[ohid].defaultClass,
-          };
+      const nextEq = { ...h.equippedItems };
+      if (nextEq.TROOP) {
+        const curFlag = prev.inventory.find((it) => it.instanceId === nextEq.TROOP);
+        const curTpl = curFlag ? ITEM_TEMPLATES[curFlag.templateId] : undefined;
+        if (curTpl?.grantsTroopClass && curTpl.grantsTroopClass !== classId) {
+          delete nextEq.TROOP;
         }
       }
-      nextRoster[heroId] = {
-        ...h,
-        troopClass: classId,
-        equippedItems: { ...h.equippedItems, TROOP: targetInst.instanceId },
-        unlockedClasses: already ? h.unlockedClasses : [...h.unlockedClasses, classId],
-      };
       return {
         ...prev,
         gold: already ? prev.gold : prev.gold - cls.goldCost,
         classManuals: already ? prev.classManuals : prev.classManuals - cls.manualCost,
-        inventory: nextInv,
-        roster: nextRoster,
+        roster: {
+          ...prev.roster,
+          [heroId]: {
+            ...h,
+            troopClass: classId,
+            equippedItems: nextEq,
+            unlockedClasses: already ? h.unlockedClasses : [...h.unlockedClasses, classId],
+          },
+        },
       };
     });
   };
@@ -1528,108 +1573,173 @@ export default function App() {
     return `${tpl.name}에게 [${def.name}] 수련 적용! (병서 EXP +${def.expGain.toLocaleString()} · 현재 ${(outcome.nextHero.bookExp ?? 0).toLocaleString()}/10,000)`;
   };
 
-  const handlePromoteHeroMaster = (heroId: string): string => {
-    const h = save.roster[heroId];
-    const tpl = HERO_TEMPLATES[heroId];
-    if (!h || !tpl) return '장수를 아직 등용하지 않았습니다.';
-    if (!isMasterEligibleHero(heroId)) {
-      return '명장 승격은 지정 명장 8인(조운·여포·공손찬·관우·제갈량·조조·주유·손상향) 전용 기능입니다.';
+  const handleUpgradeGongsunSkill = (mode: 'ONE' | 'FAST'): string => {
+    const hero = save.roster.gongsunzan;
+    if (!hero) return '공손찬을 아직 등용하지 않았습니다.';
+    const rank = getGongsunMasterRank(hero);
+    const cap = getGongsunSkillCap(rank);
+    const curLv = getGongsunMasterSkillLevel(hero);
+    if (curLv >= cap) {
+      return `현재 명장 등급 레벨 상한(LV.${cap})에 도달했습니다. 등급을 승급해 상한을 해방하세요.`;
+    }
+    const available = save.masterBooks ?? 0;
+
+    if (mode === 'ONE') {
+      const nextLv = curLv + 1;
+      const cost = getGongsunSkillUpgradeCost(nextLv);
+      if (available < cost) {
+        return `명장비결이 부족합니다. (필요 ${cost} · 보유 ${available})`;
+      }
+      playSfx(nextLv % 10 === 0 ? 'combo' : 'levelup');
+      setSave((prev) => {
+        const curHero = prev.roster.gongsunzan;
+        if (!curHero) return prev;
+        const r = getGongsunMasterRank(curHero);
+        const c = getGongsunSkillCap(r);
+        const lv = getGongsunMasterSkillLevel(curHero);
+        if (lv >= c) return prev;
+        const nLv = lv + 1;
+        const nCost = getGongsunSkillUpgradeCost(nLv);
+        if ((prev.masterBooks ?? 0) < nCost) return prev;
+        return {
+          ...prev,
+          masterBooks: (prev.masterBooks ?? 0) - nCost,
+          roster: {
+            ...prev.roster,
+            gongsunzan: {
+              ...curHero,
+              gongsunMasterSkillLevel: nLv,
+            },
+          },
+        };
+      });
+      const def = getGongsunSkillLevelDef(nextLv);
+      return def.isMilestonePassive
+        ? `${GONGSUNZAN_MASTER_SKILL_META.name} Lv.${nextLv} 달성! (분노치 상한 +10 해금)`
+        : `${GONGSUNZAN_MASTER_SKILL_META.name} Lv.${nextLv} 업그레이드 완료! (비적응 ${def.nonAdaptivePct}% / 적응 ${def.adaptivePct}%)`;
     }
 
-    const currentGrade = getHeroMasterGrade(h);
-    const nextTier = getNextHeroMasterTier(heroId, currentGrade);
-    if (!nextTier) return `${tpl.name} 명장 Ⅴ등급(풀만랩)을 이미 달성했습니다.`;
-    if (!canPromoteHeroMasterTier(h, nextTier)) {
-      const reqLabel = getPromotionLabel(getMasterTierRequiredPromotionTier(nextTier.grade));
-      return `${nextTier.title} 승격에는 장수 승급 ${reqLabel} 이상이 필요합니다.`;
+    const plan = getGongsunFastUpgradePlan(hero, available);
+    if (plan.levelsGained <= 0) {
+      const needCost = getGongsunSkillUpgradeCost(curLv + 1);
+      return `명장비결이 부족하여 빠른 업그레이드를 진행할 수 없습니다. (다음 레벨 필요 ${needCost})`;
     }
-    if (save.gold < nextTier.goldCost || save.promotionSeals < nextTier.sealCost) {
-      return `은화 ${nextTier.goldCost} · 공훈 인장 ${nextTier.sealCost}개가 필요합니다.`;
+    playSfx('combo');
+    setSave((prev) => {
+      const curHero = prev.roster.gongsunzan;
+      if (!curHero) return prev;
+      const latestPlan = getGongsunFastUpgradePlan(curHero, prev.masterBooks ?? 0);
+      if (latestPlan.levelsGained <= 0) return prev;
+      return {
+        ...prev,
+        masterBooks: (prev.masterBooks ?? 0) - latestPlan.totalBooksCost,
+        roster: {
+          ...prev.roster,
+          gongsunzan: {
+            ...curHero,
+            gongsunMasterSkillLevel: latestPlan.targetLevel,
+          },
+        },
+      };
+    });
+    return `${GONGSUNZAN_MASTER_SKILL_META.name} 빠른 업그레이드! Lv.${curLv} → Lv.${plan.targetLevel} (명장비결 ${plan.totalBooksCost} 소모)`;
+  };
+
+  const handlePromoteGongsunRank = (): string => {
+    const hero = save.roster.gongsunzan;
+    if (!hero) return '공손찬을 아직 등용하지 않았습니다.';
+    const curRank = getGongsunMasterRank(hero);
+    const nextRankDef = getNextGongsunMasterRankDef(curRank);
+    if (!nextRankDef) return '공손찬 명장 등급이 이미 최고 단계(적 2성 · LV.90)에 도달했습니다.';
+
+    if (nextRankDef.costType === 'SHARD') {
+      const ownedShards = save.heroMaterials.gongsunzan ?? 0;
+      if (ownedShards < nextRankDef.costCount) {
+        return `공손찬 조각이 부족합니다. (필요 ${nextRankDef.costCount}개 · 보유 ${ownedShards}개)`;
+      }
+    } else {
+      const ownedTokens = save.warlordFactionTokens ?? 0;
+      if (ownedTokens < nextRankDef.costCount) {
+        return `동일 진영(군) 인장이 부족합니다. (필요 ${nextRankDef.costCount}개 · 보유 ${ownedTokens}개)`;
+      }
     }
 
     playSfx('combo');
     setSave((prev) => {
-      const target = prev.roster[heroId];
-      if (!target || !isMasterEligibleHero(heroId)) return prev;
-      const curG = getHeroMasterGrade(target);
-      const next = getNextHeroMasterTier(heroId, curG);
-      if (
-        !next ||
-        !canPromoteHeroMasterTier(target, next) ||
-        prev.gold < next.goldCost ||
-        prev.promotionSeals < next.sealCost
-      ) {
-        return prev;
+      const curHero = prev.roster.gongsunzan;
+      if (!curHero) return prev;
+      const r = getGongsunMasterRank(curHero);
+      const nextDef = getNextGongsunMasterRankDef(r);
+      if (!nextDef) return prev;
+
+      if (nextDef.costType === 'SHARD') {
+        const shards = prev.heroMaterials.gongsunzan ?? 0;
+        if (shards < nextDef.costCount) return prev;
+        return {
+          ...prev,
+          heroMaterials: {
+            ...prev.heroMaterials,
+            gongsunzan: shards - nextDef.costCount,
+          },
+          roster: {
+            ...prev.roster,
+            gongsunzan: {
+              ...curHero,
+              gongsunMasterRank: nextDef.rank,
+            },
+          },
+        };
       }
-      const reachedMax = next.grade >= 5;
-      const isZy = heroId === 'zhaoyun';
+
+      const tokens = prev.warlordFactionTokens ?? 0;
+      if (tokens < nextDef.costCount) return prev;
       return {
         ...prev,
-        gold: prev.gold - next.goldCost,
-        promotionSeals: prev.promotionSeals - next.sealCost,
+        warlordFactionTokens: tokens - nextDef.costCount,
         roster: {
           ...prev.roster,
-          [heroId]: {
-            ...target,
-            masterGrade: next.grade,
-            zhaoyunMasterGrade: isZy ? next.grade : target.zhaoyunMasterGrade,
-            legendAwakened: isZy ? reachedMax : target.legendAwakened,
-            skillLevels:
-              isZy && reachedMax && tpl.awakenedSkillId
-                ? { ...target.skillLevels, [tpl.awakenedSkillId]: 5 }
-                : target.skillLevels,
+          gongsunzan: {
+            ...curHero,
+            gongsunMasterRank: nextDef.rank,
           },
         },
       };
     });
 
-    const tierInfo = getHeroMasterTierDef(heroId, nextTier.grade);
-    const nextCap = getHeroMasterFeatureCap(h.promotionTier ?? 0, nextTier.grade);
-    return `${tpl.name} [${tierInfo.title}] 달성! (${tierInfo.summary} · 명장 기능 한도 ${nextCap}개)`;
+    return `[${nextRankDef.displayName}] 승급 완료! (스킬 상한 LV.${nextRankDef.prevSkillCap} → LV.${nextRankDef.nextSkillCap})`;
   };
 
-  const handleUnlockMasterFeature = (heroId: string, featureId: string): string => {
-    const h = save.roster[heroId];
-    const tpl = HERO_TEMPLATES[heroId];
-    const feat = MASTER_FEATURES.find((f) => f.id === featureId);
-    if (!h || !tpl || !feat) return '명장 기능 정보를 찾을 수 없습니다.';
-    if (!isMasterEligibleHero(heroId)) {
-      return '명장 기능은 지정 명장 8인(조운·여포·공손찬·관우·제갈량·조조·주유·손상향)만 개방할 수 있습니다.';
+  const handleResetGongsunMaster = (): string => {
+    const hero = save.roster.gongsunzan;
+    if (!hero) return '공손찬을 아직 등용하지 않았습니다.';
+    const totals = getGongsunMasterSpentTotals(hero);
+    if (totals.booksSpent === 0 && totals.shardsSpent === 0 && totals.factionTokensSpent === 0) {
+      return '초기화할 공손찬 명장 강화 내역이 없습니다.';
     }
-
-    const check = canUnlockMasterFeature(h, feat);
-    if (!check.ok) return check.reason ?? '개방 조건을 충족하지 못했습니다.';
-    if (save.gold < feat.goldCost || save.promotionSeals < feat.sealCost) {
-      return `은화 ${feat.goldCost} · 공훈 인장 ${feat.sealCost}개가 필요합니다.`;
-    }
-
-    playSfx('levelup');
-    const curUnlocked = h.unlockedMasterFeatureIds ?? [];
-    const cap = getHeroMasterFeatureCap(h.promotionTier ?? 0, getHeroMasterGrade(h));
-
+    playSfx('select');
     setSave((prev) => {
-      const target = prev.roster[heroId];
-      if (!target || !isMasterEligibleHero(heroId)) return prev;
-      const recheck = canUnlockMasterFeature(target, feat);
-      if (!recheck.ok || prev.gold < feat.goldCost || prev.promotionSeals < feat.sealCost) {
-        return prev;
-      }
-      const prevUnlocked = target.unlockedMasterFeatureIds ?? [];
+      const curHero = prev.roster.gongsunzan;
+      if (!curHero) return prev;
+      const refund = getGongsunMasterSpentTotals(curHero);
       return {
         ...prev,
-        gold: prev.gold - feat.goldCost,
-        promotionSeals: prev.promotionSeals - feat.sealCost,
+        masterBooks: (prev.masterBooks ?? 0) + refund.booksSpent,
+        warlordFactionTokens: (prev.warlordFactionTokens ?? 0) + refund.factionTokensSpent,
+        heroMaterials: {
+          ...prev.heroMaterials,
+          gongsunzan: (prev.heroMaterials.gongsunzan ?? 0) + refund.shardsSpent,
+        },
         roster: {
           ...prev.roster,
-          [heroId]: {
-            ...target,
-            unlockedMasterFeatureIds: [...prevUnlocked, feat.id],
+          gongsunzan: {
+            ...curHero,
+            gongsunMasterRank: 0,
+            gongsunMasterSkillLevel: 1,
           },
         },
       };
     });
-
-    return `${tpl.name} 명장 기능 [${feat.name}] 개방 완료! (${curUnlocked.length + 1}/${cap} · ${feat.summary})`;
+    return `공손찬 명장 초기화 완료! 명장비결 +${totals.booksSpent} · 공손찬 조각 +${totals.shardsSpent} · 동일 진영(군) +${totals.factionTokensSpent} 반환`;
   };
 
   const handlePerformInteraction = (
@@ -2027,6 +2137,8 @@ export default function App() {
       stone: prev.stone + buffs.dailyStone,
       recruitTickets: prev.recruitTickets + 1,
       promotionSeals: prev.promotionSeals + 2,
+      masterBooks: (prev.masterBooks ?? 0) + 80,
+      citadelAffairsUsed: {},
       droppedMilitaryBooks: {
         ...prevBooks,
         LOW: (prevBooks.LOW ?? 0) + buffs.dailyBooks,
@@ -2093,6 +2205,7 @@ export default function App() {
         refinementStones: prev.refinementStones + result.stonesEarned,
         recruitTickets: prev.recruitTickets + (result.ticketsEarned ?? 0),
         promotionSeals: prev.promotionSeals + (result.sealsEarned ?? 0),
+        masterBooks: (prev.masterBooks ?? 0) + (result.masterBooksEarned ?? 0),
         droppedMilitaryBooks: nextDroppedBooks,
         activeCitadelEdicts: [],
         roster: nextRoster,
@@ -2411,6 +2524,10 @@ export default function App() {
                   wood={save.wood}
                   iron={save.iron}
                   stone={save.stone}
+                  promotionSeals={save.promotionSeals}
+                  masterBooks={save.masterBooks ?? 0}
+                  warlordFactionTokens={save.warlordFactionTokens ?? 0}
+                  citadelAffairsUsed={save.citadelAffairsUsed ?? {}}
                   buildings={save.buildings}
                   heroCount={Object.keys(save.roster).length}
                   roster={save.roster}
@@ -2424,6 +2541,7 @@ export default function App() {
                   onUpgradeBuilding={handleUpgradeBuilding}
                   onCollectDailySupply={handleCollectDailySupply}
                   onAdvanceDay={handleAdvanceDay}
+                  onPerformCitadelAffair={handlePerformCitadelAffair}
                   onExchangeMaterial={handleExchangeMaterial}
                   onSynthesizeMilitaryBook={handleSynthesizeMilitaryBook}
                   onToggleCitadelEdict={handleToggleCitadelEdict}
@@ -2468,6 +2586,8 @@ export default function App() {
                   classManuals={save.classManuals}
                   promotionSeals={save.promotionSeals}
                   heroMaterials={save.heroMaterials}
+                  masterBooks={save.masterBooks ?? 0}
+                  warlordFactionTokens={save.warlordFactionTokens ?? 0}
                   droppedMilitaryBooks={save.droppedMilitaryBooks}
                   specialRegiments={save.specialRegiments}
                   horses={save.horses ?? []}
@@ -2485,9 +2605,9 @@ export default function App() {
                   onRemoveFromFormation={handleRemoveFromFormation}
                   onAutoFillFormation={handleAutoFillFormation}
                   onUpgradeFormationDoctrine={handleUpgradeFormationDoctrine}
-                  onPromoteHeroMaster={handlePromoteHeroMaster}
-                  onPromoteZhaoyunMaster={handlePromoteHeroMaster}
-                  onUnlockMasterFeature={handleUnlockMasterFeature}
+                  onUpgradeGongsunSkill={handleUpgradeGongsunSkill}
+                  onPromoteGongsunRank={handlePromoteGongsunRank}
+                  onResetGongsunMaster={handleResetGongsunMaster}
                   onConsumeMilitaryBook={handleConsumeMilitaryBook}
                   onOpenSkillCodex={() => setCodexTab('SKILLS')}
                   onOpenSkillGacha={() => {
@@ -2510,6 +2630,8 @@ export default function App() {
                   giftWine={save.giftWine}
                   recruitTickets={save.recruitTickets}
                   promotionSeals={save.promotionSeals}
+                  masterBooks={save.masterBooks ?? 0}
+                  warlordFactionTokens={save.warlordFactionTokens ?? 0}
                   heroMaterials={save.heroMaterials}
                   droppedMilitaryBooks={
                     save.droppedMilitaryBooks ?? { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 }

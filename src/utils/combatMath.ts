@@ -1,20 +1,24 @@
 import {
   CASTLE_BUILDINGS,
+  CITADEL_CASTLE_RANKS,
   COLLECTIONS,
   COMBO_SKILLS,
   ELEMENT_INFO,
   ENEMY_TEMPLATES,
   FORMATIONS,
+  GONGSUNZAN_MASTER_RANKS,
+  GONGSUNZAN_MASTER_SKILL_LEVELS,
+  GONGSUNZAN_MASTER_SKILL_META,
   HERO_PRIMARY_RIVAL,
   HERO_TEMPLATES,
   HISTORICAL_BONDS,
   ITEM_TEMPLATES,
-  MASTER_FEATURES,
   SKILLS,
   TERRAIN_INFO,
   TROOP_CLASSES,
   WEATHER_INFO,
   FORMATION_GRADE_DEFS,
+  getGongsunSkillLevelDef,
   isMasterEligibleHero,
   makePairKey,
 } from '../data/gameData';
@@ -27,6 +31,8 @@ import {
   BattleUnit,
   BondState,
   BuildingId,
+  CitadelAffairId,
+  CitadelCastleRankDef,
   CitadelEdictId,
   CollectionDef,
   ComboSkillDef,
@@ -35,6 +41,7 @@ import {
   ElementType,
   FormationId,
   GlobalCastleBuffs,
+  GongsunMasterRankDef,
   HeroInstance,
   HeroPromotionTier,
   HorseGrade,
@@ -44,7 +51,6 @@ import {
   HorseSkillDef,
   InventoryItem,
   ItemTemplate,
-  MasterFeatureDef,
   MilitaryBookGrade,
   MissionCategory,
   MissionDifficulty,
@@ -104,400 +110,168 @@ export function getMilitaryBookDropCount(
 
 export const BASE_CRIT_CAP = 40;
 export const STARTING_PROMOTION_TIER: HeroPromotionTier = 0; // 무조건 C등급부터 시작
-export const ZHAOYUN_MASTER_MAX_GRADE = 5;
-export const MASTER_MAX_GRADE = 5;
-export const BASE_MASTER_FEATURE_CAP = 10;
-export const MAX_MASTER_FEATURE_CAP = 20;
+export const GONGSUNZAN_MAX_RANK = 8;
+export const GONGSUNZAN_MAX_SKILL_LEVEL = 90;
 
-export interface ZhaoyunMasterTierDef {
-  grade: number;
-  title: string;
-  requiredLevel: number;
-  goldCost: number;
-  sealCost: number;
-  coreBonus: number;
-  atkPct: number;
-  defPct: number;
-  hpPct: number;
-  critBonus: number;
-  critCapBonus: number;
-  spPerTurn: number;
-  moveBonus: number;
-  defPiercePct: number;
-  summary: string;
-}
-
-export const ZHAOYUN_MASTER_TIERS: ZhaoyunMasterTierDef[] = [
-  {
-    grade: 0,
-    title: '미달성',
-    requiredLevel: 1,
-    goldCost: 0,
-    sealCost: 0,
-    coreBonus: 0,
-    atkPct: 0,
-    defPct: 0,
-    hpPct: 0,
-    critBonus: 0,
-    critCapBonus: 0,
-    spPerTurn: 0,
-    moveBonus: 0,
-    defPiercePct: 0,
-    summary: '조운 전용 명장 체계를 개방하기 전 단계입니다.',
-  },
-  {
-    grade: 1,
-    title: '명장 Ⅰ · 상산 백마',
-    requiredLevel: 1,
-    goldCost: 300,
-    sealCost: 2,
-    coreBonus: 2,
-    atkPct: 6,
-    defPct: 4,
-    hpPct: 0,
-    critBonus: 3,
-    critCapBonus: 0,
-    spPerTurn: 0,
-    moveBonus: 0,
-    defPiercePct: 0,
-    summary: '전 능력치 +2 · 공격 +6% · 방어 +4% · 치명 +3%',
-  },
-  {
-    grade: 2,
-    title: '명장 Ⅱ · 장판파 호위',
-    requiredLevel: 3,
-    goldCost: 480,
-    sealCost: 3,
-    coreBonus: 4,
-    atkPct: 12,
-    defPct: 8,
-    hpPct: 4,
-    critBonus: 5,
-    critCapBonus: 0,
-    spPerTurn: 4,
-    moveBonus: 0,
-    defPiercePct: 0,
-    summary: '전 능력치 +4 · 공 +12% · 방 +8% · 병력 +4% · 치명 +5% · 기력 +4/턴',
-  },
-  {
-    grade: 3,
-    title: '명장 Ⅲ · 단기구주',
-    requiredLevel: 6,
-    goldCost: 700,
-    sealCost: 5,
-    coreBonus: 7,
-    atkPct: 18,
-    defPct: 12,
-    hpPct: 10,
-    critBonus: 8,
-    critCapBonus: 10,
-    spPerTurn: 6,
-    moveBonus: 0,
-    defPiercePct: 0,
-    summary: '전 능력치 +7 · 공 +18% · 방 +12% · 병력 +10% · 치명 +8%(상한+10%) · 기력 +6/턴',
-  },
-  {
-    grade: 4,
-    title: '명장 Ⅳ · 오호상장군',
-    requiredLevel: 9,
-    goldCost: 980,
-    sealCost: 7,
-    coreBonus: 10,
-    atkPct: 26,
-    defPct: 18,
-    hpPct: 16,
-    critBonus: 12,
-    critCapBonus: 15,
-    spPerTurn: 8,
-    moveBonus: 1,
-    defPiercePct: 15,
-    summary: '전 능력치 +10 · 공 +26% · 방 +18% · 병력 +16% · 기동 +1 · 방어관통 15% · 치명상한 +15%',
-  },
-  {
-    grade: 5,
-    title: '명장 Ⅴ · 천하무쌍 백룡',
-    requiredLevel: 12,
-    goldCost: 1350,
-    sealCost: 10,
-    coreBonus: 15,
-    atkPct: 36,
-    defPct: 24,
-    hpPct: 24,
-    critBonus: 16,
-    critCapBonus: 20,
-    spPerTurn: 10,
-    moveBonus: 1,
-    defPiercePct: 25,
-    summary: '전 능력치 +15 · 공 +36% · 방 +24% · 병력 +24% · 기동 +1 · 방어관통 25% · [상산 칠성신창] 해금',
-  },
-];
-
-export function getZhaoyunMasterTierDef(grade = 0): ZhaoyunMasterTierDef {
-  const idx = Math.max(0, Math.min(ZHAOYUN_MASTER_MAX_GRADE, Math.floor(grade)));
-  return ZHAOYUN_MASTER_TIERS[idx];
-}
-
-export function getNextZhaoyunMasterTier(currentGrade = 0): ZhaoyunMasterTierDef | null {
-  const next = Math.floor(currentGrade) + 1;
-  if (next > ZHAOYUN_MASTER_MAX_GRADE) return null;
-  return ZHAOYUN_MASTER_TIERS[next];
-}
-
-// === 전 장수 공용 명장 5단계 체계 & 20기능 시스템 ===
-export const UNIVERSAL_MASTER_TIERS: ZhaoyunMasterTierDef[] = [
-  {
-    grade: 0,
-    title: '수련 대기',
-    requiredLevel: 1,
-    goldCost: 0,
-    sealCost: 0,
-    coreBonus: 0,
-    atkPct: 0,
-    defPct: 0,
-    hpPct: 0,
-    critBonus: 0,
-    critCapBonus: 0,
-    spPerTurn: 0,
-    moveBonus: 0,
-    defPiercePct: 0,
-    summary: '명장 I등급 승격으로 공용 명장 등급과 20기능 슬롯을 개방하세요.',
-  },
-  {
-    grade: 1,
-    title: '명장 Ⅰ · 초야의 영웅',
-    requiredLevel: 1,
-    goldCost: 260,
-    sealCost: 2,
-    coreBonus: 2,
-    atkPct: 5,
-    defPct: 4,
-    hpPct: 3,
-    critBonus: 2,
-    critCapBonus: 0,
-    spPerTurn: 0,
-    moveBonus: 0,
-    defPiercePct: 0,
-    summary: '전 능력치 +2 · 공/책 +5% · 방 +4% · 병력 +3% · 치명 +2% · 기능 슬롯 확장',
-  },
-  {
-    grade: 2,
-    title: '명장 Ⅱ · 일기당천',
-    requiredLevel: 3,
-    goldCost: 420,
-    sealCost: 3,
-    coreBonus: 4,
-    atkPct: 10,
-    defPct: 8,
-    hpPct: 6,
-    critBonus: 4,
-    critCapBonus: 0,
-    spPerTurn: 3,
-    moveBonus: 0,
-    defPiercePct: 0,
-    summary: '전 능력치 +4 · 공/책 +10% · 방 +8% · 병력 +6% · 기력 +3/턴',
-  },
-  {
-    grade: 3,
-    title: '명장 Ⅲ · 진영의 기둥',
-    requiredLevel: 6,
-    goldCost: 640,
-    sealCost: 5,
-    coreBonus: 6,
-    atkPct: 16,
-    defPct: 12,
-    hpPct: 10,
-    critBonus: 7,
-    critCapBonus: 8,
-    spPerTurn: 5,
-    moveBonus: 0,
-    defPiercePct: 0,
-    summary: '전 능력치 +6 · 공/책 +16% · 방 +12% · 병력 +10% · 치명상한 +8% · 기력 +5/턴',
-  },
-  {
-    grade: 4,
-    title: '명장 Ⅳ · 천하 명장',
-    requiredLevel: 9,
-    goldCost: 900,
-    sealCost: 7,
-    coreBonus: 9,
-    atkPct: 22,
-    defPct: 16,
-    hpPct: 15,
-    critBonus: 10,
-    critCapBonus: 12,
-    spPerTurn: 7,
-    moveBonus: 1,
-    defPiercePct: 12,
-    summary: '전 능력치 +9 · 공/책 +22% · 방 +16% · 기동 +1 · 관통 12% · 치명상한 +12%',
-  },
-  {
-    grade: 5,
-    title: '명장 Ⅴ · 천하무쌍 풀만랩',
-    requiredLevel: 12,
-    goldCost: 1250,
-    sealCost: 10,
-    coreBonus: 13,
-    atkPct: 30,
-    defPct: 22,
-    hpPct: 20,
-    critBonus: 14,
-    critCapBonus: 18,
-    spPerTurn: 9,
-    moveBonus: 1,
-    defPiercePct: 20,
-    summary: '전 능력치 +13 · 공/책 +30% · 방 +22% · 병력 +20% · 관통 20% · S★★ 등급과 결합 시 20기능 전체 개방!',
-  },
-];
-
-export function getHeroMasterGrade(hero?: {
-  id?: string;
-  heroId?: string;
-  masterGrade?: number;
-  zhaoyunMasterGrade?: number;
-  legendAwakened?: boolean;
-} | null): number {
+export function getGongsunMasterRank(
+  hero?: { id?: string; heroId?: string; gongsunMasterRank?: number } | null
+): number {
   if (!hero) return 0;
   const heroId = hero.id ?? hero.heroId ?? '';
   if (!isMasterEligibleHero(heroId)) return 0;
-  const isZy = heroId === 'zhaoyun';
-  if (typeof hero.masterGrade === 'number') {
-    return Math.max(0, Math.min(MASTER_MAX_GRADE, Math.floor(hero.masterGrade)));
-  }
-  if (typeof hero.zhaoyunMasterGrade === 'number') {
-    return Math.max(0, Math.min(MASTER_MAX_GRADE, Math.floor(hero.zhaoyunMasterGrade)));
-  }
-  if (isZy && hero.legendAwakened) return MASTER_MAX_GRADE;
-  return 0;
+  return Math.max(0, Math.min(GONGSUNZAN_MAX_RANK, Math.floor(hero.gongsunMasterRank ?? 0)));
 }
 
-export function getHeroMasterTierDef(heroId: string, grade = 0): ZhaoyunMasterTierDef {
-  if (!isMasterEligibleHero(heroId)) return UNIVERSAL_MASTER_TIERS[0];
-  const idx = Math.max(0, Math.min(MASTER_MAX_GRADE, Math.floor(grade)));
-  return heroId === 'zhaoyun' ? ZHAOYUN_MASTER_TIERS[idx] : UNIVERSAL_MASTER_TIERS[idx];
+export function getGongsunSkillCap(rank = 0): number {
+  const safeRank = Math.max(0, Math.min(GONGSUNZAN_MAX_RANK, Math.floor(rank || 0)));
+  return Math.min(GONGSUNZAN_MAX_SKILL_LEVEL, 10 + safeRank * 10);
 }
 
-export function getNextHeroMasterTier(heroId: string, currentGrade = 0): ZhaoyunMasterTierDef | null {
-  if (!isMasterEligibleHero(heroId)) return null;
-  const next = Math.floor(currentGrade) + 1;
-  if (next > MASTER_MAX_GRADE) return null;
-  return heroId === 'zhaoyun' ? ZHAOYUN_MASTER_TIERS[next] : UNIVERSAL_MASTER_TIERS[next];
-}
-
-export function getMasterTierRequiredPromotionTier(grade: number): HeroPromotionTier {
-  return Math.max(0, Math.min(4, Math.floor(grade) - 1)) as HeroPromotionTier;
-}
-
-export function canPromoteHeroMasterTier(
-  hero: Pick<HeroInstance, 'level' | 'promotionTier'>,
-  nextTier: ZhaoyunMasterTierDef
-): boolean {
-  const reqPromo = getMasterTierRequiredPromotionTier(nextTier.grade);
-  return (hero.promotionTier ?? 0) >= reqPromo || hero.level >= nextTier.requiredLevel;
-}
-
-/**
- * 명장 기능 개방 가능 최대치 (조운·여포·공손찬 전용):
- * - 기본/성장 구간에서는 최대 10개로 한정 (2 + 승급등급 + 명장등급, 상한 10)
- * - 최고 승급 등급(S★★ = 5) AND 명장 풀만랩(명장 V = 5) 동시 달성 시 최종 20개 기능 전부 오픈 가능!
- */
-export function getHeroMasterFeatureCap(
-  promotionTier: HeroPromotionTier,
-  masterGrade: number,
-  heroId?: string
+export function getGongsunMasterSkillLevel(
+  hero?: { id?: string; heroId?: string; gongsunMasterRank?: number; gongsunMasterSkillLevel?: number } | null
 ): number {
-  if (heroId && !isMasterEligibleHero(heroId)) return 0;
-  const safeTier = Math.max(0, Math.min(5, Math.floor(promotionTier || 0)));
-  const safeMaster = Math.max(0, Math.min(MASTER_MAX_GRADE, Math.floor(masterGrade || 0)));
-  if (safeTier >= 5 && safeMaster >= MASTER_MAX_GRADE) {
-    return MAX_MASTER_FEATURE_CAP;
+  if (!hero) return 0;
+  const heroId = hero.id ?? hero.heroId ?? '';
+  if (!isMasterEligibleHero(heroId)) return 0;
+  const cap = getGongsunSkillCap(getGongsunMasterRank(hero));
+  return Math.max(1, Math.min(cap, Math.floor(hero.gongsunMasterSkillLevel ?? 1)));
+}
+
+export function getNextGongsunMasterRankDef(currentRank = 0): GongsunMasterRankDef | null {
+  const next = Math.floor(currentRank || 0) + 1;
+  if (next < 1 || next > GONGSUNZAN_MAX_RANK) return null;
+  return GONGSUNZAN_MASTER_RANKS[next - 1] ?? null;
+}
+
+export function getGongsunSkillUpgradeCost(nextLevel: number): number {
+  if (nextLevel <= 1 || nextLevel > GONGSUNZAN_MAX_SKILL_LEVEL) return 0;
+  return getGongsunSkillLevelDef(nextLevel).bookCost;
+}
+
+export function getGongsunFastUpgradePlan(
+  hero: Pick<HeroInstance, 'id' | 'gongsunMasterRank' | 'gongsunMasterSkillLevel'>,
+  availableBooks: number
+): { targetLevel: number; totalBooksCost: number; levelsGained: number } {
+  if (!isMasterEligibleHero(hero.id)) {
+    return { targetLevel: 0, totalBooksCost: 0, levelsGained: 0 };
   }
-  return Math.min(BASE_MASTER_FEATURE_CAP, 2 + safeTier + safeMaster);
-}
+  const rank = getGongsunMasterRank(hero);
+  const cap = getGongsunSkillCap(rank);
+  const curLv = getGongsunMasterSkillLevel(hero);
+  let totalCost = 0;
+  let targetLevel = curLv;
+  const books = Math.max(0, Math.floor(availableBooks || 0));
 
-export interface AggregatedMasterFeatureBonuses {
-  allStats: number;
-  atkPct: number;
-  magPct: number;
-  defPct: number;
-  hpPct: number;
-  critBonus: number;
-  critCapBonus: number;
-  evadeBonus: number;
-  spPerTurn: number;
-  startSp: number;
-  defPiercePct: number;
-  moveBonus: number;
-}
-
-export function getHeroMasterFeatureTotals(unlockedIds: string[] = []): AggregatedMasterFeatureBonuses {
-  const acc: AggregatedMasterFeatureBonuses = {
-    allStats: 0,
-    atkPct: 0,
-    magPct: 0,
-    defPct: 0,
-    hpPct: 0,
-    critBonus: 0,
-    critCapBonus: 0,
-    evadeBonus: 0,
-    spPerTurn: 0,
-    startSp: 0,
-    defPiercePct: 0,
-    moveBonus: 0,
+  for (let next = curLv + 1; next <= cap; next++) {
+    const cost = getGongsunSkillUpgradeCost(next);
+    if (totalCost + cost > books) break;
+    totalCost += cost;
+    targetLevel = next;
+  }
+  return {
+    targetLevel,
+    totalBooksCost: totalCost,
+    levelsGained: targetLevel - curLv,
   };
-  if (!unlockedIds || unlockedIds.length === 0) return acc;
-  const idSet = new Set(unlockedIds);
-  for (const feat of MASTER_FEATURES) {
-    if (!idSet.has(feat.id)) continue;
-    acc.allStats += feat.bonuses.allStats ?? 0;
-    acc.atkPct += feat.bonuses.atkPct ?? 0;
-    acc.magPct += feat.bonuses.magPct ?? 0;
-    acc.defPct += feat.bonuses.defPct ?? 0;
-    acc.hpPct += feat.bonuses.hpPct ?? 0;
-    acc.critBonus += feat.bonuses.critBonus ?? 0;
-    acc.critCapBonus += feat.bonuses.critCapBonus ?? 0;
-    acc.evadeBonus += feat.bonuses.evadeBonus ?? 0;
-    acc.spPerTurn += feat.bonuses.spPerTurn ?? 0;
-    acc.startSp += feat.bonuses.startSp ?? 0;
-    acc.defPiercePct += feat.bonuses.defPiercePct ?? 0;
-    acc.moveBonus += feat.bonuses.moveBonus ?? 0;
-  }
-  return acc;
 }
 
-export function canUnlockMasterFeature(
-  hero: Pick<HeroInstance, 'promotionTier' | 'masterGrade' | 'zhaoyunMasterGrade' | 'legendAwakened' | 'unlockedMasterFeatureIds'> & {
-    id?: string;
-    heroId?: string;
-  },
-  feature: MasterFeatureDef
-): { ok: boolean; reason?: string } {
-  const heroId = hero.id ?? hero.heroId;
-  if (heroId && !isMasterEligibleHero(heroId)) {
-    return { ok: false, reason: '명장 8인(조운·여포·공손찬·관우·제갈량·조조·주유·손상향) 전용 체계' };
+export function getGongsunMasterSpentTotals(
+  hero?: Pick<HeroInstance, 'id' | 'gongsunMasterRank' | 'gongsunMasterSkillLevel'> | null
+): {
+  booksSpent: number;
+  shardsSpent: number;
+  factionTokensSpent: number;
+} {
+  if (!hero || !isMasterEligibleHero(hero.id)) {
+    return { booksSpent: 0, shardsSpent: 0, factionTokensSpent: 0 };
   }
-  const unlocked = hero.unlockedMasterFeatureIds ?? [];
-  if (unlocked.includes(feature.id)) {
-    return { ok: false, reason: '이미 개방됨' };
+  const rank = getGongsunMasterRank(hero);
+  const skillLv = getGongsunMasterSkillLevel(hero);
+
+  let booksSpent = 0;
+  for (let lv = 2; lv <= skillLv; lv++) {
+    booksSpent += GONGSUNZAN_MASTER_SKILL_LEVELS[lv - 1]?.bookCost ?? 0;
   }
-  const tier = (hero.promotionTier ?? 0) as HeroPromotionTier;
-  const masterGrade = getHeroMasterGrade(hero);
-  const cap = getHeroMasterFeatureCap(tier, masterGrade, heroId);
-  if (tier < feature.requiredPromotionTier) {
-    return { ok: false, reason: `${getPromotionLabel(feature.requiredPromotionTier)} 필요` };
+
+  let shardsSpent = 0;
+  let factionTokensSpent = 0;
+  for (let r = 1; r <= rank; r++) {
+    const def = GONGSUNZAN_MASTER_RANKS[r - 1];
+    if (!def) continue;
+    if (def.costType === 'SHARD') shardsSpent += def.costCount;
+    else factionTokensSpent += def.costCount;
   }
-  if (masterGrade < feature.requiredMasterGrade) {
-    return { ok: false, reason: `명장 ${feature.requiredMasterGrade}등급 필요` };
-  }
-  if (unlocked.length >= cap) {
+  return { booksSpent, shardsSpent, factionTokensSpent };
+}
+
+export function getGongsunMasterDerivedBonuses(
+  hero: HeroInstance,
+  activeTroopClass: TroopClassId,
+  trainedCore: CoreStats
+): {
+  rank: number;
+  skillLevel: number;
+  maxSpBonus: number;
+  archerAtkBonus: number;
+  archerDefBonus: number;
+  nansaArcherAtkBonus: number;
+  nansaArcherDefBonus: number;
+  hpCapBonus: number;
+  staminaCapBonus: number;
+} {
+  if (!isMasterEligibleHero(hero.id)) {
     return {
-      ok: false,
-      reason:
-        cap < MAX_MASTER_FEATURE_CAP
-          ? `현재 한도(${cap}개) 도달 — 등급·명장 승격으로 확장 (최종 S★★+명장Ⅴ 시 20개)`
-          : '모든 기능 개방 완료',
+      rank: 0,
+      skillLevel: 0,
+      maxSpBonus: 0,
+      archerAtkBonus: 0,
+      archerDefBonus: 0,
+      nansaArcherAtkBonus: 0,
+      nansaArcherDefBonus: 0,
+      hpCapBonus: 0,
+      staminaCapBonus: 0,
     };
   }
-  return { ok: true };
+  const tpl = HERO_TEMPLATES[hero.id];
+  const rank = getGongsunMasterRank(hero);
+  const skillLevel = getGongsunMasterSkillLevel(hero);
+  const maxSpBonus = Math.floor(skillLevel / 10) * 10;
+
+  const bonusStr = Math.max(0, trainedCore.str - (tpl?.baseStats.str ?? 0));
+  const bonusInt = Math.max(0, trainedCore.int - (tpl?.baseStats.int ?? 0));
+  const bonusLdr = Math.max(0, trainedCore.ldr - (tpl?.baseStats.ldr ?? 0));
+  const bonusAgi = Math.max(0, trainedCore.agi - (tpl?.baseStats.agi ?? 0));
+  const totalBonusCore = bonusStr + bonusInt + bonusLdr + bonusAgi;
+
+  const isArcher = TROOP_CLASSES[activeTroopClass]?.family === 'ARCHER';
+  const nansaArcherAtkBonus = rank >= 5 ? 20 : 0;
+  const nansaArcherDefBonus = rank >= 5 ? 20 : 0;
+  const archerAtkBonus = rank >= 6 && isArcher ? bonusStr : 0;
+  const archerDefBonus = rank >= 6 && isArcher ? bonusLdr : 0;
+  const staminaCapBonus = rank >= 7 ? Math.min(16, Math.floor(totalBonusCore / 2)) : 0;
+  const hpCapBonus = rank >= 7 ? Math.min(1600, Math.floor(totalBonusCore / 2) * 100) : 0;
+
+  return {
+    rank,
+    skillLevel,
+    maxSpBonus,
+    archerAtkBonus,
+    archerDefBonus,
+    nansaArcherAtkBonus,
+    nansaArcherDefBonus,
+    hpCapBonus,
+    staminaCapBonus,
+  };
+}
+
+export function isTerrainAdaptiveForTroop(troopClass: TroopClassId, terrain: TerrainType): boolean {
+  const fam = TROOP_CLASSES[troopClass]?.family;
+  if (fam === 'CAVALRY') return terrain === 'PLAIN';
+  if (fam === 'ARCHER') return terrain === 'MOUNTAIN' || terrain === 'FOREST' || terrain === 'PLAIN';
+  if (fam === 'SPEAR') return terrain === 'MOUNTAIN' || terrain === 'FOREST';
+  if (fam === 'STRATEGIST') return terrain === 'FOREST' || terrain === 'RIVER';
+  if (fam === 'GUARDIAN') return terrain === 'FORTRESS' || terrain === 'FOREST';
+  return terrain === 'PLAIN';
 }
 
 export const SKILL_FRAGMENT_NAME = '병서 잔편';
@@ -611,7 +385,9 @@ export function rollSkillGachaToWarehouse(params: {
   nextStoredSkillBooks: Record<string, number>;
 } {
   const { count, storedSkillBooks, rng = Math.random } = params;
-  const tacticalPool = Object.values(SKILLS).filter((s) => s.id.startsWith('tac_'));
+  const tacticalPool = Object.values(SKILLS).filter(
+    (s) => s.id.startsWith('tac_') && s.id !== GONGSUNZAN_MASTER_SKILL_META.id
+  );
   const nextStored: Record<string, number> = { ...(storedSkillBooks ?? {}) };
   const results: SkillGachaPullResult[] = [];
   let hadHigh = false;
@@ -846,7 +622,9 @@ export function convertFragmentsToRandomSkillBook(params: {
       nextStoredSkillBooks: storedSkillBooks,
     };
   }
-  const tacticalPool = Object.values(SKILLS).filter((s) => s.id.startsWith('tac_'));
+  const tacticalPool = Object.values(SKILLS).filter(
+    (s) => s.id.startsWith('tac_') && s.id !== GONGSUNZAN_MASTER_SKILL_META.id
+  );
   const r = rng() * 100;
   const grade: SkillBookGrade =
     r < 6 ? 'LEGEND' : r < 24 ? 'S' : r < 54 ? 'A' : r < 82 ? 'B' : 'C';
@@ -876,7 +654,9 @@ export function rollSkillGachaPulls(params: {
   totalBonusGold: number;
 } {
   const { count, hero, rng = Math.random } = params;
-  const tacticalPool = Object.values(SKILLS).filter((s) => s.id.startsWith('tac_'));
+  const tacticalPool = Object.values(SKILLS).filter(
+    (s) => s.id.startsWith('tac_') && s.id !== GONGSUNZAN_MASTER_SKILL_META.id
+  );
   let nextLearned = [...hero.learnedSkillIds];
   let nextEquipped = [...hero.equippedSkillIds];
   const nextLevels = { ...hero.skillLevels };
@@ -2143,6 +1923,129 @@ export function getCastleGlobalBuffs(buildings?: Partial<Record<BuildingId, numb
   };
 }
 
+export function getCitadelTotalLevel(buildings?: Partial<Record<BuildingId, number>>): number {
+  const b = {
+    lumber_mill: 1,
+    iron_mine: 1,
+    stone_quarry: 1,
+    imperial_forge: 0,
+    war_academy: 0,
+    grand_citadel: 0,
+    book_hall: 0,
+    war_shrine: 0,
+    ...(buildings ?? {}),
+  };
+  return (
+    (b.lumber_mill ?? 0) +
+    (b.iron_mine ?? 0) +
+    (b.stone_quarry ?? 0) +
+    (b.imperial_forge ?? 0) +
+    (b.war_academy ?? 0) +
+    (b.grand_citadel ?? 0) +
+    (b.book_hall ?? 0) +
+    (b.war_shrine ?? 0)
+  );
+}
+
+export function getCitadelCastleRank(buildings?: Partial<Record<BuildingId, number>>): {
+  current: CitadelCastleRankDef;
+  next: CitadelCastleRankDef | null;
+  totalLevel: number;
+  progressPct: number;
+} {
+  const totalLevel = getCitadelTotalLevel(buildings);
+  let current = CITADEL_CASTLE_RANKS[0];
+  let next: CitadelCastleRankDef | null = null;
+  for (let i = 0; i < CITADEL_CASTLE_RANKS.length; i++) {
+    if (totalLevel >= CITADEL_CASTLE_RANKS[i].minTotalLevel) {
+      current = CITADEL_CASTLE_RANKS[i];
+      next = CITADEL_CASTLE_RANKS[i + 1] ?? null;
+    }
+  }
+  const progressPct = next
+    ? Math.min(
+        100,
+        Math.max(
+          0,
+          Math.round(
+            ((totalLevel - current.minTotalLevel) /
+              Math.max(1, next.minTotalLevel - current.minTotalLevel)) *
+              100
+          )
+        )
+      )
+    : 100;
+  return { current, next, totalLevel, progressPct };
+}
+
+export function getCitadelAffairYields(
+  buildings: Partial<Record<BuildingId, number>> | undefined,
+  affairId: CitadelAffairId
+): {
+  goldCost: number;
+  gold: number;
+  wood: number;
+  iron: number;
+  stone: number;
+  fame: number;
+  masterBooks: number;
+  refinementStones: number;
+  classManuals: number;
+  promotionSeals: number;
+} {
+  const b = {
+    lumber_mill: 1,
+    iron_mine: 1,
+    stone_quarry: 1,
+    imperial_forge: 0,
+    war_academy: 0,
+    grand_citadel: 0,
+    book_hall: 0,
+    war_shrine: 0,
+    ...(buildings ?? {}),
+  };
+  if (affairId === 'HARVEST_SUPPLY') {
+    return {
+      goldCost: 0,
+      gold: 0,
+      wood: 24 + b.lumber_mill * 12,
+      iron: 20 + b.iron_mine * 10,
+      stone: 20 + b.stone_quarry * 10,
+      fame: 3,
+      masterBooks: 0,
+      refinementStones: 0,
+      classManuals: 0,
+      promotionSeals: 0,
+    };
+  }
+  if (affairId === 'TAX_PATROL') {
+    return {
+      goldCost: 0,
+      gold: 160 + b.grand_citadel * 45 + b.war_shrine * 30,
+      wood: 0,
+      iron: 0,
+      stone: 0,
+      fame: 5,
+      masterBooks: 120 + b.book_hall * 35,
+      refinementStones: 0,
+      classManuals: 0,
+      promotionSeals: 0,
+    };
+  }
+  return {
+    goldCost: 80,
+    gold: 0,
+    wood: 0,
+    iron: 0,
+    stone: 0,
+    fame: 2,
+    masterBooks: 60 + b.war_academy * 20,
+    refinementStones: 2 + Math.floor(b.imperial_forge / 3),
+    classManuals: 1 + Math.floor(b.war_academy / 4),
+    promotionSeals: b.war_academy >= 2 ? 1 : 0,
+  };
+}
+
 export function getItemStatsWithUpgrade(templateId: string, _upgradeLevel = 0) {
   const tpl = ITEM_TEMPLATES[templateId];
   if (!tpl) return {};
@@ -2180,9 +2083,6 @@ export function resolveHeroCritProfile(params: {
   rawCritRate: number;
   formationId?: FormationId;
   hpRatio?: number;
-  zhaoyunMasterGrade?: number;
-  masterGrade?: number;
-  featureCritCapBonus?: number;
 }): {
   critRate: number;
   rawCritRate: number;
@@ -2197,9 +2097,6 @@ export function resolveHeroCritProfile(params: {
     rawCritRate,
     formationId,
     hpRatio,
-    zhaoyunMasterGrade,
-    masterGrade,
-    featureCritCapBonus = 0,
   } = params;
   const cls = TROOP_CLASSES[troopClass];
 
@@ -2236,20 +2133,6 @@ export function resolveHeroCritProfile(params: {
   if (cls?.tier === 2 && critCap < 50) {
     critCap = 50;
     critRuleName = `${cls.name} 정예 예기 (상한 50%)`;
-  }
-
-  // 5. 명장 8인 전용 명장등급 & 20기능 치명타 상한 확장
-  const resolvedMasterGrade = isMasterEligibleHero(heroId) ? masterGrade ?? zhaoyunMasterGrade ?? 0 : 0;
-  if (resolvedMasterGrade > 0) {
-    const mTier = getHeroMasterTierDef(heroId, resolvedMasterGrade);
-    if (mTier.critCapBonus > 0) {
-      critCap = Math.max(critCap, BASE_CRIT_CAP + mTier.critCapBonus);
-      critRuleName = `${mTier.title} (상한 ${critCap}%)`;
-    }
-  }
-  if (isMasterEligibleHero(heroId) && featureCritCapBonus > 0) {
-    critCap += featureCritCapBonus;
-    critRuleName = `명장 극의 확장 (상한 ${critCap}%)`;
   }
 
   return {
@@ -2316,7 +2199,10 @@ export function getSpecialRegimentState(
 export function isSpecialRegimentHeirloomHero(regimentId?: string, heroId?: string): boolean {
   if (!regimentId || !heroId) return false;
   const def = SPECIAL_REGIMENT_MAP[regimentId];
-  return Boolean(def?.heirloomHeroIds.includes(heroId));
+  if (!def) return false;
+  // 공손찬 명장 기본 특성: 임의의 병부를 장착해도 주장 효과를 획득합니다.
+  if (heroId === 'gongsunzan') return true;
+  return Boolean(def.heirloomHeroIds.includes(heroId));
 }
 
 export function getHeroSpecialRegimentSkillIds(regimentId?: string): string[] {
@@ -2429,7 +2315,6 @@ export function getBingzhouCritSplashProfile(
     | 'equippedSkillIds'
     | 'signatureSkillId'
     | 'awakenedSkillId'
-    | 'zhaoyunMasterGrade'
     | 'legendAwakened'
     | 'equippedTroopTemplateId'
     | 'equippedTemplateIds'
@@ -2482,7 +2367,6 @@ export function getBaekmaCounterBlockChance(
     | 'equippedSkillIds'
     | 'signatureSkillId'
     | 'awakenedSkillId'
-    | 'zhaoyunMasterGrade'
     | 'legendAwakened'
     | 'equippedTroopTemplateId'
     | 'equippedTemplateIds'
@@ -2618,7 +2502,8 @@ export function getHeroAssignedSpecialRegiment(
   for (const reg of SPECIAL_REGIMENTS) {
     const st = getSpecialRegimentState(reg.id, specialRegiments);
     if (st.unlocked && st.assignedHeroId === heroId) {
-      const isHeirloom = reg.heirloomHeroIds.includes(heroId);
+      // 공손찬 명장 특성: 어떤 특수 병종(병부)에 배속되어도 주장(전승) 효과 획득!
+      const isHeirloom = heroId === 'gongsunzan' || reg.heirloomHeroIds.includes(heroId);
       return {
         def: reg,
         state: st,
@@ -3188,38 +3073,28 @@ export function calculateHeroCoreAndDerived(
   const { capped: trainedCore } = getHeroBaseTrainedStats(hero, activeTroopClass);
 
   const elemBonusPct = getElementMasteryBonusPct(hero.elementLevel ?? 1);
-  const masterEligible = isMasterEligibleHero(hero.id);
-  const masterGrade = masterEligible ? getHeroMasterGrade(hero) : 0;
-  const masterTier = getHeroMasterTierDef(hero.id, masterGrade);
-  const featureTotals = getHeroMasterFeatureTotals(
-    masterEligible ? hero.unlockedMasterFeatureIds ?? [] : []
-  );
-  const masterCoreBonus = masterTier.coreBonus + featureTotals.allStats;
+  const gongsunBonuses = getGongsunMasterDerivedBonuses(hero, activeTroopClass, trainedCore);
 
   const core: CoreStats = {
-    str: trainedCore.str + (cls.statBonuses.str ?? 0) + castleBuffs.str + rivalSynergy.coreBonus + masterCoreBonus + (regTotals.coreStr ?? 0) + horseBonuses.coreStr,
-    int: trainedCore.int + (cls.statBonuses.int ?? 0) + castleBuffs.int + rivalSynergy.coreBonus + masterCoreBonus + (regTotals.coreInt ?? 0) + horseBonuses.coreInt,
-    ldr: trainedCore.ldr + (cls.statBonuses.ldr ?? 0) + castleBuffs.ldr + rivalSynergy.coreBonus + masterCoreBonus + (regTotals.coreLdr ?? 0) + horseBonuses.coreLdr,
-    agi: trainedCore.agi + (cls.statBonuses.agi ?? 0) + castleBuffs.agi + rivalSynergy.coreBonus + masterCoreBonus + (regTotals.coreAgi ?? 0) + horseBonuses.coreAgi,
+    str: trainedCore.str + (cls.statBonuses.str ?? 0) + castleBuffs.str + rivalSynergy.coreBonus + (regTotals.coreStr ?? 0) + horseBonuses.coreStr,
+    int: trainedCore.int + (cls.statBonuses.int ?? 0) + castleBuffs.int + rivalSynergy.coreBonus + (regTotals.coreInt ?? 0) + horseBonuses.coreInt,
+    ldr: trainedCore.ldr + (cls.statBonuses.ldr ?? 0) + castleBuffs.ldr + rivalSynergy.coreBonus + (regTotals.coreLdr ?? 0) + horseBonuses.coreLdr,
+    agi: trainedCore.agi + (cls.statBonuses.agi ?? 0) + castleBuffs.agi + rivalSynergy.coreBonus + (regTotals.coreAgi ?? 0) + horseBonuses.coreAgi,
   };
 
-  let bonusAtk = 0;
+  let bonusAtk = gongsunBonuses.archerAtkBonus;
   let bonusMag = 0;
-  let bonusDef = 0;
+  let bonusDef = gongsunBonuses.archerDefBonus;
   let bonusHp = (cls.statBonuses.hpBonus ?? 0) + castleBuffs.hpFlat;
   let bonusCrit =
     (cls.statBonuses.critBonus ?? 0) +
     promoCrit +
     rivalSynergy.critBonus +
-    masterTier.critBonus +
-    featureTotals.critBonus +
     castleBuffs.critBonus +
     edictCritBonus +
     (regTotals.critBonus ?? 0) +
     horseBonuses.critBonus;
   let bonusMove =
-    masterTier.moveBonus +
-    featureTotals.moveBonus +
     edictMove +
     (regTotals.moveBonus ?? 0) +
     horseBonuses.moveBonus;
@@ -3256,16 +3131,12 @@ export function calculateHeroCoreAndDerived(
     ? getFormationRowBonus(options.formationId, options.row ?? cls.recommendedRow, options.formationLevel ?? 1)
     : null;
 
-  const masterMagPct = hero.id === 'zhaoyun' ? masterTier.atkPct * 0.5 : masterTier.atkPct;
-
   const atkMult =
     (cls.statBonuses.atkMult ?? 1) *
     (1 +
       (castleBuffs.atkPct +
         elemBonusPct +
         rivalSynergy.atkPct +
-        masterTier.atkPct +
-        featureTotals.atkPct +
         edictAtkPct +
         (regTotals.atkPct ?? 0) +
         horseBonuses.atkPct +
@@ -3279,8 +3150,6 @@ export function calculateHeroCoreAndDerived(
       (castleBuffs.magPct +
         elemBonusPct +
         rivalSynergy.magPct +
-        masterMagPct +
-        featureTotals.magPct +
         edictMagPct +
         (regTotals.magPct ?? 0) +
         horseBonuses.magPct +
@@ -3294,8 +3163,6 @@ export function calculateHeroCoreAndDerived(
       (castleBuffs.defPct +
         elemBonusPct +
         rivalSynergy.defPct +
-        masterTier.defPct +
-        featureTotals.defPct +
         edictDefPct +
         (regTotals.defPct ?? 0) +
         horseBonuses.defPct +
@@ -3307,8 +3174,6 @@ export function calculateHeroCoreAndDerived(
     (fBonus?.hpMult ?? 1) *
     (1 +
       ((colBonuses?.hpPct ?? 0) +
-        masterTier.hpPct +
-        featureTotals.hpPct +
         edictHpPct +
         (regTotals.hpPct ?? 0) +
         horseBonuses.hpPct +
@@ -3331,9 +3196,6 @@ export function calculateHeroCoreAndDerived(
     traits: hero.activeTraits,
     rawCritRate: rawCrit,
     formationId: options?.formationId,
-    masterGrade,
-    zhaoyunMasterGrade: hero.id === 'zhaoyun' ? masterGrade : undefined,
-    featureCritCapBonus: featureTotals.critCapBonus,
   });
 
   const baseAttackRange =
@@ -3341,9 +3203,15 @@ export function calculateHeroCoreAndDerived(
       ? Math.max(cls.attackRange, 2)
       : cls.attackRange;
 
+  const baseMaxSp = 80 + Math.round(core.int * 1.4) + castleBuffs.spFlat;
+  // 공손찬은 명장 스킬(삭풍열진, 분노치 100 소모)을 기본 구사할 수 있도록 최소 분노치 100 보장 + Lv.10 배수마다 +10 증가
+  const maxSp = isMasterEligibleHero(hero.id)
+    ? Math.max(100, baseMaxSp) + gongsunBonuses.maxSpBonus
+    : baseMaxSp;
+
   const derived: DerivedStats = {
-    maxHp: Math.round((150 + core.ldr * 11 + hero.level * 18 + bonusHp) * hpMult),
-    maxSp: 80 + Math.round(core.int * 1.4) + castleBuffs.spFlat + (masterGrade >= 3 ? 15 : 0),
+    maxHp: Math.round((150 + core.ldr * 11 + hero.level * 18 + bonusHp) * hpMult) + gongsunBonuses.hpCapBonus,
+    maxSp,
     atk: Math.round((core.str * 3.1 + bonusAtk) * atkMult),
     mag: Math.round((core.int * 3.2 + bonusMag) * magMult),
     def: Math.round((core.ldr * 1.85 + core.str * 0.35 + bonusDef) * defMult),
@@ -3354,7 +3222,7 @@ export function calculateHeroCoreAndDerived(
     critRuleName: critProfile.critRuleName,
     evadeRate: Math.min(
       55,
-      Math.round(4 + core.agi * 0.4 + featureTotals.evadeBonus + (regTotals.evadeBonus ?? 0) + horseBonuses.evadeBonus)
+      Math.round(4 + core.agi * 0.4 + (regTotals.evadeBonus ?? 0) + horseBonuses.evadeBonus)
     ),
     moveRange: cls.moveRange + bonusMove + (fBonus?.moveBonus ?? 0),
     attackRange: baseAttackRange,
@@ -3773,9 +3641,6 @@ export function getUnitLiveCritProfile(unit: BattleUnit, formationId?: Formation
     raw += 35;
   }
 
-  const featureTotals = unit.team === 'ALLY' ? getHeroMasterFeatureTotals(unit.unlockedMasterFeatureIds ?? []) : null;
-  const masterGrade = unit.team === 'ALLY' ? getHeroMasterGrade(unit) : 0;
-
   const profile = resolveHeroCritProfile({
     heroId: unit.heroId,
     troopClass: unit.troopClass,
@@ -3784,10 +3649,6 @@ export function getUnitLiveCritProfile(unit: BattleUnit, formationId?: Formation
     rawCritRate: raw,
     formationId: unit.team === 'ALLY' ? formationId : undefined,
     hpRatio: unit.hp / Math.max(1, unit.stats.maxHp),
-    masterGrade: unit.team === 'ALLY' ? masterGrade : undefined,
-    zhaoyunMasterGrade:
-      unit.team === 'ALLY' && unit.heroId === 'zhaoyun' ? masterGrade : undefined,
-    featureCritCapBonus: featureTotals?.critCapBonus ?? 0,
   });
 
   // Strategist/Siege can crit on stratagems (or 백우선 [기책] unlocks +8% stratagem crit)
@@ -3898,10 +3759,34 @@ export function previewAttackDamage(params: {
 
   const isMagic = skill ? skill.type === 'STRATAGEM' : atkCls.family === 'STRATEGIST';
   const attackElement = skill ? skill.element : attacker.element;
-  const basePower = isMagic ? attacker.stats.mag : attacker.stats.atk;
+  let basePower = isMagic ? attacker.stats.mag : attacker.stats.atk;
+  if (skill?.id === 'reg_banseok_eungho') {
+    basePower = Math.round(attacker.stats.atk * 0.85 + attacker.stats.def * 1.15);
+  } else if (skill?.id === 'reg_geumseong_tangji') {
+    basePower = Math.round(attacker.stats.atk * 1.1 + attacker.stats.def * 0.95);
+  } else if (skill?.id === 'sig_haozhao_chencang_wall') {
+    basePower = Math.round(attacker.stats.atk * 0.9 + attacker.stats.def * 1.0);
+  } else if (skill?.id === 'awk_haozhao_iron_bastion') {
+    basePower = Math.round(attacker.stats.atk * 1.0 + attacker.stats.def * 1.1);
+  }
+  const gongsunRank = attacker.team === 'ALLY' ? getGongsunMasterRank(attacker) : 0;
+  const isNansaSkill = skill?.id === 'tac_rain_arrows' || skill?.id === 'reg_nansa';
+  if (gongsunRank >= 5 && isNansaSkill) {
+    basePower += 20;
+  }
+  if (!isMagic && attacker.team === 'ALLY' && isMasterEligibleHero(attacker.heroId) && attacker.sakpungBuffThisTurn) {
+    basePower += 20;
+  }
 
   const skillLv = skill ? attacker.skillLevels[skill.id] ?? 1 : 1;
-  const skillScale = skill ? skill.powerRatio * getSkillPowerMultiplier(skillLv) : 1.0;
+  let skillScale = skill ? skill.powerRatio * getSkillPowerMultiplier(skillLv) : 1.0;
+  if (skill?.id === GONGSUNZAN_MASTER_SKILL_META.id) {
+    const gLv = getGongsunMasterSkillLevel(attacker);
+    const gDef = getGongsunSkillLevelDef(gLv);
+    const adaptive = isTerrainAdaptiveForTroop(attacker.troopClass, targetTerrain);
+    const pct = adaptive ? gDef.adaptivePct : gDef.nonAdaptivePct;
+    skillScale = 1 + pct / 100;
+  }
 
   let atkBonusMult = 1.0;
   if (attacker.statuses.some((s) => s.type === 'ATK_UP')) atkBonusMult += 0.22;
@@ -4068,6 +3953,23 @@ export function previewAttackDamage(params: {
     atkBonusMult += (attacker.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL ? 0.3 : 0.22;
   }
 
+  // 연인호효군 전승: 호통/포효 계열 스킬 피해 +25%(만렙 +40%) & 만인적 패왕 호통 약화 적 +35%(전승 +55%)
+  const isRoarSkill =
+    skill?.id === 'reg_jangpan_hohyo' ||
+    skill?.id === 'reg_pocheon_gwanggak' ||
+    skill?.id === 'sig_roar_bridge' ||
+    skill?.id === 'awk_mountain_shatter';
+  if (isRoarSkill && attacker.specialRegimentId === 'yeonin_hohyo' && attacker.specialRegimentHeirloomActive) {
+    atkBonusMult += (attacker.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL ? 0.4 : 0.25;
+  }
+  if (
+    skill?.id === 'reg_pocheon_gwanggak' &&
+    defender.statuses.some((s) => s.type === 'MORALE_DOWN' || s.type === 'CONFUSION')
+  ) {
+    atkBonusMult +=
+      attacker.specialRegimentId === 'yeonin_hohyo' && attacker.specialRegimentHeirloomActive ? 0.55 : 0.35;
+  }
+
   // 명마 스킬 보너스: 평지 돌격(적토 질풍)
   if (atkHorseBonuses && attackerTerrain === 'PLAIN' && atkHorseBonuses.plainAtkPct > 0) {
     atkBonusMult += atkHorseBonuses.plainAtkPct / 100;
@@ -4148,9 +4050,33 @@ export function previewAttackDamage(params: {
   if (defender.statuses.some((s) => s.type === 'DEF_UP')) defReduction *= 1.25;
   if (defender.statuses.some((s) => s.type === 'ROUT')) defReduction *= 0.6; // 궤주: 방어력 -40%
   if (defender.statuses.some((s) => s.type === 'MORALE_DOWN')) defReduction *= 0.8; // 사기 저하: 방어력 -20%
-  if (defender.isGuarding) defReduction *= isHamjinHeirloom ? 1.175 : 1.35;
+  const isSakpungIgnoreFacing = Boolean(
+    attacker.team === 'ALLY' &&
+      isMasterEligibleHero(attacker.heroId) &&
+      attacker.sakpungBuffThisTurn &&
+      getGongsunMasterRank(attacker) >= 3
+  );
+  if (defender.isGuarding && !isSakpungIgnoreFacing) {
+    defReduction *= isHamjinHeirloom ? 1.175 : 1.35;
+  }
 
-  // 노병(20% 관통) / 특수 병종 관통 / 명장 8인 등급·20기능 / 호표기 전승 / 진법 상성 방어 관통
+  // 공손찬 5등급: 난사 발동 시 궁병 방어 +20
+  if (
+    defender.team === 'ALLY' &&
+    isMasterEligibleHero(defender.heroId) &&
+    getGongsunMasterRank(defender) >= 5 &&
+    TROOP_CLASSES[defender.troopClass]?.family === 'ARCHER'
+  ) {
+    defReduction += 20;
+  }
+
+  // 공손찬 4등급: 난사 발동 시 자신보다 병력이 적은 타깃에게 최대 +100% 추가 피해
+  if (gongsunRank >= 4 && isNansaSkill && defender.hp < attacker.hp) {
+    const ratioBonus = Math.min(1, (attacker.hp - defender.hp) / Math.max(1, attacker.hp));
+    atkBonusMult += ratioBonus;
+  }
+
+  // 노병(20% 관통) / 특수 병종 관통 / 호표기 전승 / 진법 상성 방어 관통
   if (attacker.troopClass === 'crossbowman') {
     defReduction *= 0.8;
   }
@@ -4161,18 +4087,12 @@ export function previewAttackDamage(params: {
       ? 25
       : 0;
   if (attacker.team === 'ALLY') {
-    const mGrade = isMasterEligibleHero(attacker.heroId) ? getHeroMasterGrade(attacker) : 0;
-    const mTier = isMasterEligibleHero(attacker.heroId) ? getHeroMasterTierDef(attacker.heroId, mGrade) : null;
-    const fTotals = isMasterEligibleHero(attacker.heroId)
-      ? getHeroMasterFeatureTotals(attacker.unlockedMasterFeatureIds ?? [])
-      : null;
     const totalPierce = Math.min(
       85,
-      (mTier?.defPiercePct ?? 0) +
-        (fTotals?.defPiercePct ?? 0) +
-        (atkRegTotals?.defPiercePct ?? 0) +
+      (atkRegTotals?.defPiercePct ?? 0) +
         (atkHorseBonuses?.defPiercePct ?? 0) +
         (unitHasWeapon(attacker, 'wpn_qinglong_guandao') ? 12 : 0) +
+        (isSakpungIgnoreFacing ? 15 : 0) +
         (skill?.id === 'reg_hwageuk_hoengso' &&
         isLubuBingzhouFullConditionActive(attacker, resolvedAtkForm ?? formationId)
           ? 35
@@ -4237,6 +4157,25 @@ export function previewAttackDamage(params: {
   if (defender.specialRegimentId === 'deunggap' && defender.specialRegimentHeirloomActive && !isMagic) {
     raw *= (defender.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL ? 0.68 : 0.75;
   }
+  // 단양병 전승: 보호막/방어상승/방어태세 시 받는 피해 추가 -20%
+  if (
+    defender.specialRegimentId === 'danyang' &&
+    defender.specialRegimentHeirloomActive &&
+    (defender.isGuarding || defender.statuses.some((s) => s.type === 'SHIELD' || s.type === 'DEF_UP'))
+  ) {
+    raw *= 0.8;
+  }
+  // 현무철옹위 전승: 성채/산악 지형 또는 보호막/방어상승/방어태세 시 받는 피해 -22%(만렙 -32%)
+  if (
+    defender.specialRegimentId === 'hyeonmu_cheolong' &&
+    defender.specialRegimentHeirloomActive &&
+    (targetTerrain === 'FORTRESS' ||
+      targetTerrain === 'MOUNTAIN' ||
+      defender.isGuarding ||
+      defender.statuses.some((s) => s.type === 'SHIELD' || s.type === 'DEF_UP'))
+  ) {
+    raw *= (defender.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL ? 0.68 : 0.78;
+  }
 
   const assistNames: string[] = [];
 
@@ -4255,11 +4194,27 @@ export function previewAttackDamage(params: {
       ? Math.max(liveCrit.critCap, 75)
       : liveCrit.critCap;
   const pajinCritMod = pajinTriggered ? 10 : 0;
+  // 연인호효군 [호통 위압] 오라: 반경 2칸 적 치명타 억제 (-12%, 전승 -18%)
+  let hohyoCritSuppress = 0;
+  for (const u of allUnits) {
+    if (
+      u.team !== attacker.team &&
+      u.hp > 0 &&
+      manhattanDist(u.x, u.y, attacker.x, attacker.y) <= 2 &&
+      (u.specialRegimentId === 'yeonin_hohyo' || unitHasSkill(u, 'reg_hohyo_wiap'))
+    ) {
+      const sup = u.specialRegimentId === 'yeonin_hohyo' && u.specialRegimentHeirloomActive ? 18 : 12;
+      if (sup > hohyoCritSuppress) hohyoCritSuppress = sup;
+    }
+  }
   const adjustedCritRate = musangIsolatedGuaranteed
     ? 100
     : liveCrit.critRate === 100 || liveCrit.critRate === 80 || liveCrit.critRate === 0
     ? liveCrit.critRate
-    : Math.max(0, Math.min(regSkillCapBoost, liveCrit.critRate + formMatchup.critMod + hopyogiCritMod + pajinCritMod));
+    : Math.max(
+        0,
+        Math.min(regSkillCapBoost, liveCrit.critRate + formMatchup.critMod + hopyogiCritMod + pajinCritMod - hohyoCritSuppress)
+      );
 
   return {
     estimatedDamage: Math.max(10, Math.round(raw)),
@@ -4278,15 +4233,6 @@ export function previewAttackDamage(params: {
 
 export function getFormationName(id: FormationId): string {
   return FORMATIONS[id]?.name ?? '학익진';
-}
-
-export function isZhaoyunAwakened(
-  hero?: { id?: string; heroId?: string; zhaoyunMasterGrade?: number; legendAwakened?: boolean } | null
-): boolean {
-  if (!hero) return false;
-  const isZy = hero.id === 'zhaoyun' || hero.heroId === 'zhaoyun';
-  if (!isZy) return false;
-  return (hero.zhaoyunMasterGrade ?? 0) >= ZHAOYUN_MASTER_MAX_GRADE || Boolean(hero.legendAwakened);
 }
 
 export function getReachableTiles(params: {
@@ -4396,7 +4342,6 @@ export function unitHasSkill(
     | 'equippedSkillIds'
     | 'signatureSkillId'
     | 'awakenedSkillId'
-    | 'zhaoyunMasterGrade'
     | 'legendAwakened'
     | 'equippedTroopTemplateId'
     | 'equippedWeaponTemplateId'
@@ -4408,7 +4353,7 @@ export function unitHasSkill(
   if (
     unit.signatureSkillId === skillId ||
     unit.equippedSkillIds.includes(skillId) ||
-    (isZhaoyunAwakened(unit) && unit.awakenedSkillId === skillId) ||
+    (isMasterEligibleHero(unit.heroId) && skillId === GONGSUNZAN_MASTER_SKILL_META.id) ||
     getHeroSpecialRegimentSkillIds(unit.specialRegimentId).includes(skillId) ||
     getHeroWeaponSkillIds(unit.equippedWeaponTemplateId).includes(skillId)
   ) {
@@ -4483,7 +4428,7 @@ export function getUnitThreatEnvelope(params: {
     : getReachableTiles({ unit, units, tiles, cols, rows });
 
   const skillIds = [
-    ...(isZhaoyunAwakened(unit) && unit.awakenedSkillId ? [unit.awakenedSkillId] : []),
+    ...(isMasterEligibleHero(unit.heroId) ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
     unit.signatureSkillId,
     ...unit.equippedSkillIds,
     ...getHeroSpecialRegimentSkillIds(unit.specialRegimentId),
@@ -4813,8 +4758,18 @@ export function getBattleCoopForecast(params: {
     }
   }
 
-  // 2. Spearman / Heirloom Regiment Cover (getCoveringSpearman + baegibyeong / cheongju heirloom)
+  // 2. Spearman / Heirloom Regiment Cover (getCoveringSpearman + danyang / baegibyeong / cheongju heirloom)
   const spear = getCoveringSpearman(unit, allUnits);
+  const danyangGuard = allUnits.find(
+    (u) =>
+      u.team === unit.team &&
+      u.uid !== unit.uid &&
+      u.hp > 0 &&
+      !u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION') &&
+      (u.specialRegimentId === 'danyang' || unitHasSkill(u, 'reg_danyang_cheolbyeok')) &&
+      (u.isGuarding || u.statuses.some((s) => s.type === 'SHIELD' || s.type === 'DEF_UP')) &&
+      manhattanDist(u.x, u.y, unit.x, unit.y) <= 1
+  );
   const baegibyeongGuard = allUnits.find(
     (u) =>
       u.team === unit.team &&
@@ -4835,8 +4790,14 @@ export function getBattleCoopForecast(params: {
       Boolean(u.specialRegimentHeirloomActive) &&
       manhattanDist(u.x, u.y, unit.x, unit.y) <= 1
   );
-  const coveringUnit = baegibyeongGuard ?? spear ?? cheongjuGuard;
-  const coveringAbsorbPct = baegibyeongGuard
+  const coveringUnit = danyangGuard ?? baegibyeongGuard ?? spear ?? cheongjuGuard;
+  const coveringAbsorbPct = danyangGuard
+    ? danyangGuard.specialRegimentHeirloomActive
+      ? (danyangGuard.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL
+        ? 65
+        : 50
+      : 35
+    : baegibyeongGuard
     ? (baegibyeongGuard.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL
       ? 38
       : 30

@@ -181,31 +181,49 @@ export interface MilitaryBookDropDef {
   description: string;
 }
 
-export interface MasterFeatureDef {
-  id: string;
-  order: number; // 1..20
+export interface GongsunMasterRankDef {
+  rank: number; // 1..8 (승급 단계)
+  badgeLabel: string; // e.g. '공손찬'
+  starCount: 0 | 1 | 2;
+  tierTone: 'COPPER' | 'GOLD' | 'RED'; // 동 -> 금 -> 적
+  displayName: string; // e.g. '공손찬 ★ (동 1성)'
+  costType: 'SHARD' | 'FACTION';
+  costCount: number;
+  prevSkillCap: number;
+  nextSkillCap: number;
+  traitTitle: string;
+  traitDescription: string;
+}
+
+export interface GongsunMasterSkillLevelDef {
+  level: number; // 1..90
+  bookCost: number; // 명장비결 필요 수량 (레벨 1 -> 0)
+  nonAdaptivePct: number; // 비적응 지형 피해율 (%)
+  adaptivePct: number; // 적응 지형 피해율 (%)
+  deltaNonAdaptivePct: number;
+  deltaAdaptivePct: number;
+  isMilestonePassive: boolean; // Lv.10, 20, ..., 90
+  milestoneText?: string;
+  effectText: string;
+}
+
+export type CitadelAffairId = 'HARVEST_SUPPLY' | 'TAX_PATROL' | 'MILITARY_DRILL';
+
+export interface CitadelAffairDef {
+  id: CitadelAffairId;
   name: string;
-  category: 'OFFENSE' | 'STRATAGEM' | 'DEFENSE' | 'AGILITY' | 'SUPREME';
-  tierBand: 'BASE' | 'MASTER'; // BASE: 1..10 (기본 10슬롯 한도 내), MASTER: 11..20 (최종 승급·명장 만랩 시 개방)
-  requiredPromotionTier: HeroPromotionTier;
-  requiredMasterGrade: number;
+  subtitle: string;
+  description: string;
   goldCost: number;
-  sealCost: number;
-  bonuses: {
-    allStats?: number;
-    atkPct?: number;
-    magPct?: number;
-    defPct?: number;
-    hpPct?: number;
-    critBonus?: number;
-    critCapBonus?: number;
-    evadeBonus?: number;
-    spPerTurn?: number;
-    startSp?: number;
-    defPiercePct?: number;
-    moveBonus?: number;
-  };
-  summary: string;
+}
+
+export interface CitadelCastleRankDef {
+  rank: number;
+  minTotalLevel: number;
+  title: string;
+  hanjaTitle: string;
+  sealColor: string;
+  subtitle: string;
 }
 
 export interface SkillGachaPullResult {
@@ -360,9 +378,8 @@ export interface HeroInstance {
   unspentPoints: number;
   allocatedStats: CoreStats;
   promotionTier: HeroPromotionTier;
-  masterGrade?: number; // 전체 장수 공용 명장등급 (0~5)
-  zhaoyunMasterGrade?: number; // 조운 명장등급 호환 필드 (0~5)
-  unlockedMasterFeatureIds?: string[]; // 개방된 명장 기능 ID (기본 최대 10개 -> 최고등급+명장5 달성 시 20개)
+  gongsunMasterRank?: number; // 공손찬 전용 명장 등급 (0~8)
+  gongsunMasterSkillLevel?: number; // 공손찬 전용 명장 스킬 '삭풍열진' 레벨 (1~90)
   elementLevel: number; // 1 to 5 (오행 속성 단련)
   affection: number; // 0 to 100 (호감도 Lv.1~Lv.5 MAX)
   legendAwakened: boolean; // 호감도/명장 각성 완료 여부
@@ -512,9 +529,9 @@ export interface BattleUnit {
   isBoss?: boolean;
   level: number;
   promotionTier?: HeroPromotionTier;
-  masterGrade?: number;
-  zhaoyunMasterGrade?: number;
-  unlockedMasterFeatureIds?: string[];
+  gongsunMasterRank?: number;
+  gongsunMasterSkillLevel?: number;
+  sakpungBuffThisTurn?: boolean;
   legendAwakened?: boolean;
   hasLubuCollectionAoe?: boolean;
   equippedItemNames?: string[];
@@ -594,6 +611,7 @@ export interface BattleResultSummary {
   droppedBookSkillId?: string;
   droppedBookGrade?: MilitaryBookGrade;
   droppedBookCount?: number;
+  masterBooksEarned?: number;
 }
 
 export interface CollectionDef {
@@ -758,6 +776,9 @@ export interface GameSaveState {
   giftWine: number;
   recruitTickets: number;
   promotionSeals: number;
+  masterBooks: number; // 명장비결 (공손찬 명장 스킬 강화 재료)
+  warlordFactionTokens: number; // 동일 진영(군) 인장 (공손찬 명장 등급 승급 재료)
+  citadelAffairsUsed?: Record<string, boolean>; // 성채 일일 내정 집무 완료 여부
   lastSupplyCheckDate: string; // YYYY-MM-DD
   lastSupplyClaimDate: string | null;
   accumulatedSupplyDays: number;

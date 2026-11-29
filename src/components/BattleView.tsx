@@ -34,9 +34,11 @@ import {
   ELEMENT_INFO,
   ENEMY_TEMPLATES,
   FORMATIONS,
+  GONGSUNZAN_BASE_MASTER_TRAIT,
+  GONGSUNZAN_MASTER_RANKS,
+  GONGSUNZAN_MASTER_SKILL_META,
   HERO_TEMPLATES,
   ITEM_TEMPLATES,
-  MASTER_FEATURES,
   MILITARY_BOOK_DROPS,
   SKILLS,
   TERRAIN_INFO,
@@ -45,6 +47,7 @@ import {
   TROOP_FAMILY_NAMES,
   WEATHER_INFO,
   getDecisiveSkillDialogue,
+  getGongsunSkillLevelDef,
   getHeroBattleDialogue,
   isMasterEligibleHero,
   makePairKey,
@@ -92,15 +95,15 @@ import {
   getElementMultiplier,
   getFormationMatchup,
   getFormationRowBonus,
+  GONGSUNZAN_MAX_RANK,
+  getGongsunMasterRank,
+  getGongsunMasterSkillLevel,
+  getGongsunSkillCap,
   getHeroActiveTroopClass,
   getHeroAffectionCap,
   getHeroAssignedHorse,
   getHeroAssignedSpecialRegiment,
   getHeroHorseBonuses,
-  getHeroMasterFeatureCap,
-  getHeroMasterFeatureTotals,
-  getHeroMasterGrade,
-  getHeroMasterTierDef,
   getHeroSpecialRegimentSkillIds,
   getHeroWeaponSkillIds,
   getMilitaryBookDropCount,
@@ -124,7 +127,6 @@ import {
   getWonsaMaxAssistsPerTurn,
   getYeonjuArrowCount,
   isLubuBingzhouFullConditionActive,
-  isZhaoyunAwakened,
   manhattanDist,
   previewAttackDamage,
   unitHasSkill,
@@ -481,10 +483,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
         });
 
         const masterEligible = isMasterEligibleHero(slot.heroId);
-        const masterFeatureIds = masterEligible ? [...(hero.unlockedMasterFeatureIds ?? [])] : [];
-        const featureTotals = masterEligible
-          ? getHeroMasterFeatureTotals(masterFeatureIds)
-          : { startSp: 0, spPerTurn: 0 };
+        const gongsunRank = masterEligible ? getGongsunMasterRank(hero) : 0;
+        const gongsunSkillLv = masterEligible ? getGongsunMasterSkillLevel(hero) : 0;
         const regimentStartSp = assignedReg?.bonuses.totals.startSp ?? 0;
         const startSp = Math.min(
           derived.maxSp,
@@ -492,7 +492,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
             (hasAuraTeam ? 15 : 0) +
             synStartSp +
             colEval.bonuses.startSp +
-            featureTotals.startSp +
             regimentStartSp +
             horseBonuses.startSp +
             (edictSet.has('SWIFT_MARCH') ? 25 : 0)
@@ -524,19 +523,19 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const weaponInv = weaponInstId ? inventory.find((i) => i.instanceId === weaponInstId) : undefined;
         const equippedWeaponTemplateId = weaponInv?.templateId;
 
-        const isZhaoyun = slot.heroId === 'zhaoyun';
-        const masterGrade = masterEligible ? getHeroMasterGrade(hero) : 0;
-        const zhaoyunGrade = isZhaoyun ? masterGrade : undefined;
-        const isZyAwakened = isZhaoyunAwakened(hero);
-        const awakenedSkillId = isZyAwakened ? tpl.awakenedSkillId : undefined;
         const regGrantedSkills = getHeroSpecialRegimentSkillIds(assignedReg?.def.id);
         const weaponGrantedSkills = getHeroWeaponSkillIds(equippedWeaponTemplateId);
         const mergedEquippedSkills = [
-          ...new Set([...hero.equippedSkillIds, ...regGrantedSkills, ...weaponGrantedSkills]),
+          ...new Set([
+            ...hero.equippedSkillIds,
+            ...(masterEligible ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
+            ...regGrantedSkills,
+            ...weaponGrantedSkills,
+          ]),
         ];
         const heroSkillLevels = { ...hero.skillLevels };
-        if (isZyAwakened && awakenedSkillId) {
-          heroSkillLevels[awakenedSkillId] = 5;
+        if (masterEligible) {
+          heroSkillLevels[GONGSUNZAN_MASTER_SKILL_META.id] = 1;
         }
         for (const rsid of [...regGrantedSkills, ...weaponGrantedSkills]) {
           if (!heroSkillLevels[rsid]) heroSkillLevels[rsid] = 1;
@@ -553,10 +552,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
           formationId: hero.formationId ?? formationId,
           level: hero.level,
           promotionTier: hero.promotionTier ?? 0,
-          masterGrade,
-          zhaoyunMasterGrade: zhaoyunGrade,
-          unlockedMasterFeatureIds: masterFeatureIds,
-          legendAwakened: isZyAwakened,
+          gongsunMasterRank: gongsunRank,
+          gongsunMasterSkillLevel: gongsunSkillLv,
+          sakpungBuffThisTurn: false,
+          legendAwakened: gongsunRank >= 8,
           hasLubuCollectionAoe: slot.heroId === 'lubu' && colEval.hasLubuMasterAoe,
           equippedItemNames,
           equippedTroopTemplateId,
@@ -581,7 +580,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
           statuses: initialStatuses,
           equippedSkillIds: mergedEquippedSkills,
           signatureSkillId: tpl.signatureSkillId,
-          awakenedSkillId,
           skillLevels: heroSkillLevels,
           specialRegimentId: assignedReg?.def.id,
           specialRegimentLevel: assignedReg?.bonuses.level,
@@ -1229,6 +1227,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const tierOrder: Rarity[] = ['COMMON', 'RARE', 'EPIC', 'LEGENDARY'];
         const maxIdx = tierOrder.indexOf(mission.rewardsPreview.lootTier);
         const candidates = Object.values(ITEM_TEMPLATES).filter((it) => {
+          if (it.slot !== 'WEAPON' && it.rarity !== 'LEGENDARY') return false;
           const idx = tierOrder.indexOf(it.rarity);
           return idx <= maxIdx && idx >= Math.max(0, maxIdx - 1);
         });
@@ -1251,6 +1250,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       const droppedBookCount = victory
         ? getMilitaryBookDropCount(mission.difficulty, mission.category, lootBonusTotal)
         : 0;
+      const masterBooksEarned = victory ? 120 + mission.difficulty * 30 : 30;
 
       const builtSummary: BattleResultSummary = {
         victory,
@@ -1269,6 +1269,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         droppedItems,
         droppedBookGrade,
         droppedBookCount,
+        masterBooksEarned,
       };
 
       if (victory) {
@@ -2395,6 +2396,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     const casterTerrain = nextTiles[casterRef.y][casterRef.x];
 
     const enemies = affected.filter((u) => u.team !== casterRef.team);
+    const casterGongsunRank = casterRef.team === 'ALLY' ? getGongsunMasterRank(casterRef) : 0;
 
     let maxPrimaryDmg = 0;
     let totalSkillDmg = 0;
@@ -2499,6 +2501,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
           }${targetUnit.name} ${isCrit ? '격침 치명타 ' : ''}${dmg} 피해!`,
           targetUnit.team === casterRef.team ? 'WARN' : isCrit ? 'CRIT' : 'DAMAGE'
         );
+        if (casterGongsunRank >= 1 && targetUnit.team !== casterRef.team && targetUnit.hp > 0 && targetUnit.hp <= 2000) {
+          targetUnit.hp = 0;
+          spawnPopup(targetUnit.x, targetUnit.y, '난사 즉사!', 'CRIT');
+          addLog(`[공손찬 명장] 난사 적중! 병력 2000 이하 ${targetUnit.name} 즉시 격파!`, 'CRIT');
+        }
         if (targetUnit.hp === 0) {
           if (targetUnit.team !== casterRef.team) {
             killedBySkill += 1;
@@ -2742,6 +2749,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
           `${casterRef.team === 'ENEMY' ? '적 ' : ''}${casterRef.name} [${skill.name} ${skillGrade}] → ${enemy.name} ${isCrit ? '치명타 ' : ''}${dmg} 피해!`,
           casterRef.team === 'ENEMY' ? 'WARN' : isCrit ? 'CRIT' : 'DAMAGE'
         );
+        if (
+          casterGongsunRank >= 1 &&
+          skill.id === 'tac_rain_arrows' &&
+          enemy.hp > 0 &&
+          enemy.hp <= 2000
+        ) {
+          enemy.hp = 0;
+          spawnPopup(enemy.x, enemy.y, '난사 즉사!', 'CRIT');
+          addLog(`[공손찬 명장] 병력 2000 이하 ${enemy.name} 즉시 격파!`, 'CRIT');
+        }
         if (enemy.hp === 0) {
           killedBySkill += 1;
           if (casterRef.team === 'ALLY') {
@@ -2751,6 +2768,91 @@ export const BattleView: React.FC<BattleViewProps> = ({
           addLog(`${enemy.name} 격파!`, casterRef.team === 'ALLY' ? 'VICTORY' : 'WARN');
         }
       });
+
+      // 공손찬 명장 등급 2: 꿰뚫기/돌격 시 추가 1명 관통 (주 타깃 피해 30%)
+      if (
+        casterGongsunRank >= 2 &&
+        (skill.id === 'tac_cavalry_charge' || skill.id === 'reg_cheonchak') &&
+        maxPrimaryDmg > 0
+      ) {
+        const pierceCandidates = nextUnits
+          .filter((u) => u.team !== casterRef.team && u.hp > 0 && !hitUids.has(u.uid))
+          .sort((a, b) => manhattanDist(a.x, a.y, tx, ty) - manhattanDist(b.x, b.y, tx, ty));
+        const extraTarget = pierceCandidates[0];
+        if (extraTarget) {
+          hitUids.add(extraTarget.uid);
+          const pierceDmg = Math.max(8, Math.round(maxPrimaryDmg * 0.3));
+          extraTarget.hp = Math.max(0, extraTarget.hp - pierceDmg);
+          totalSkillDmg += pierceDmg;
+          triggerBoardTrajectory(tx, ty, extraTarget.x, extraTarget.y, 'SPEAR_LUNGE', '#F5D689', true);
+          triggerHitFlash(extraTarget.uid, false);
+          spawnPopup(extraTarget.x, extraTarget.y, `관통 ↓${pierceDmg}`, 'DAMAGE');
+          addLog(`[공손찬 명장 · 관통] ${extraTarget.name}에게 주 피해 30% (${pierceDmg}) 관통 피해!`, 'SYNERGY');
+          if (extraTarget.hp === 0) {
+            killedBySkill += 1;
+            nextKills[casterRef.heroId] = (nextKills[casterRef.heroId] ?? 0) + 1;
+            triggerKillExplosion(extraTarget.x, extraTarget.y, extraTarget.name, casterRef.team, Boolean(extraTarget.isBoss));
+            addLog(`${extraTarget.name} 격파!`, 'VICTORY');
+          }
+        }
+      }
+
+      // 공손찬 명장 등급 3: 삭풍열진 시전 시 방향 무시 + 근접 군장(공) +20 버프
+      if (skill.id === GONGSUNZAN_MASTER_SKILL_META.id && casterGongsunRank >= 3) {
+        casterRef.sakpungBuffThisTurn = true;
+        spawnPopup(casterRef.x, casterRef.y, '방향무시·군장+20', 'INFO');
+        addLog(`[공손찬 명장 · 삭풍열진] 이번 턴 적 방향 전환 무시 및 근접전 군장 +20 획득!`, 'SYNERGY');
+      }
+
+      // 공손찬 명장 등급 8: 삭풍열진으로 적 격파 시 주변 적 최대 2회 추가 연쇄 발동 (최종 피해 30%까지 점감)
+      if (
+        skill.id === GONGSUNZAN_MASTER_SKILL_META.id &&
+        casterGongsunRank >= 8 &&
+        killedBySkill > 0
+      ) {
+        const waveFactors = [0.65, 0.3];
+        for (let wIdx = 0; wIdx < waveFactors.length; wIdx++) {
+          const waveTargets = nextUnits.filter(
+            (u) => u.team !== casterRef.team && u.hp > 0 && manhattanDist(u.x, u.y, tx, ty) <= effectiveSkillAoe
+          );
+          if (waveTargets.length === 0) break;
+          const factor = waveFactors[wIdx];
+          addLog(
+            `[공손찬 적2성 · 삭풍열진 추가발동 ${wIdx + 1}/2] 적 격파에 호응하여 ${Math.round(factor * 100)}% 위력으로 연속 강타!`,
+            'SYNERGY'
+          );
+          waveTargets.forEach((wt) => {
+            const defForm: FormationId = enemyFormationId;
+            const wPrev = previewAttackDamage({
+              attacker: casterRef,
+              defender: wt,
+              allUnits: nextUnits,
+              bonds,
+              weather: mission.weather,
+              targetTerrain: nextTiles[wt.y][wt.x],
+              attackerTerrain: casterTerrain,
+              skill,
+              formationId: castFormation,
+              attackerFormationId: castFormation,
+              defenderFormationId: defForm,
+              formationLevel: getDocLv(castFormation),
+              formationLevels,
+            });
+            const wDmg = Math.max(8, Math.round(wPrev.estimatedDamage * factor));
+            wt.hp = Math.max(0, wt.hp - wDmg);
+            totalSkillDmg += wDmg;
+            triggerCellVfx(wt.x, wt.y, 'GOLDEN_CROSS_SLASH', '#FF7A59');
+            triggerHitFlash(wt.uid, true);
+            spawnPopup(wt.x, wt.y, `추가 삭풍 ↓${wDmg}`, 'CRIT');
+            if (wt.hp === 0) {
+              killedBySkill += 1;
+              nextKills[casterRef.heroId] = (nextKills[casterRef.heroId] ?? 0) + 1;
+              triggerKillExplosion(wt.x, wt.y, wt.name, casterRef.team, Boolean(wt.isBoss));
+              addLog(`${wt.name} 격파!`, 'VICTORY');
+            }
+          });
+        }
+      }
 
       // 백마의종 천착/돌격 연계 난사, 사거리 +1, 만렙 연쇄, 반사 사격 및 LDR 피해 감소
       if (
@@ -3324,11 +3426,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           const baseRegen = TROOP_CLASSES[u.troopClass].family === 'STRATEGIST' ? 18 : 12;
           const uForm: FormationId = u.formationId ?? formationId;
           const formRegen = u.team === 'ALLY' ? getFormationRowBonus(uForm, u.row, getDocLv(uForm)).spPerTurn : 0;
-          const masterRegen =
-            u.team === 'ALLY' && isMasterEligibleHero(u.heroId)
-              ? getHeroMasterTierDef(u.heroId, getHeroMasterGrade(u)).spPerTurn +
-                getHeroMasterFeatureTotals(u.unlockedMasterFeatureIds ?? []).spPerTurn
-              : 0;
+          const masterRegen = 0;
           const regimentSpRegen =
             u.team === 'ALLY' && u.specialRegimentId
               ? getSpecialRegimentBonusesForLevel(u.specialRegimentId, u.specialRegimentLevel ?? 1).totals.spPerTurn ?? 0
@@ -3366,6 +3464,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             hasMoved: false,
             hasActed: false,
             isGuarding: false,
+            sakpungBuffThisTurn: false,
             specialRegimentExtraActionUsed: false,
             lubuBingzhouExtraActionUsed: false,
             baekmaTempRangeBonus: false,
@@ -3910,7 +4009,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       setSelectedUid(ally.uid);
 
       const allyAllSkillIds = [
-        ...(isZhaoyunAwakened(ally) && ally.awakenedSkillId ? [ally.awakenedSkillId] : []),
+        ...(isMasterEligibleHero(ally.heroId) ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
         ally.signatureSkillId,
         ...ally.equippedSkillIds,
         ...getHeroSpecialRegimentSkillIds(ally.specialRegimentId),
@@ -4135,9 +4234,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const ringUnitSkills: SkillDef[] = useMemo(() => {
     if (!ringUnit) return [];
     const ids = [
-      ...(isZhaoyunAwakened(ringUnit) && ringUnit.awakenedSkillId
-        ? [ringUnit.awakenedSkillId]
-        : []),
+      ...(isMasterEligibleHero(ringUnit.heroId) ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
       ringUnit.signatureSkillId,
       ...ringUnit.equippedSkillIds,
       ...getHeroSpecialRegimentSkillIds(ringUnit.specialRegimentId),
@@ -4151,9 +4248,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const infoUnitSkills: SkillDef[] = useMemo(() => {
     if (!infoUnit) return [];
     const ids = [
-      ...(isZhaoyunAwakened(infoUnit) && infoUnit.awakenedSkillId
-        ? [infoUnit.awakenedSkillId]
-        : []),
+      ...(isMasterEligibleHero(infoUnit.heroId) ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
       infoUnit.signatureSkillId,
       ...infoUnit.equippedSkillIds,
       ...getHeroSpecialRegimentSkillIds(infoUnit.specialRegimentId),
@@ -4514,7 +4609,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const displayUnitSkills: SkillDef[] = useMemo(() => {
     if (!displayUnit) return [];
     const ids = [
-      ...(isZhaoyunAwakened(displayUnit) && displayUnit.awakenedSkillId ? [displayUnit.awakenedSkillId] : []),
+      ...(isMasterEligibleHero(displayUnit.heroId) ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
       displayUnit.signatureSkillId,
       ...displayUnit.equippedSkillIds,
       ...getHeroSpecialRegimentSkillIds(displayUnit.specialRegimentId),
@@ -4845,9 +4940,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 name={unit.name}
                 element={unit.element}
                 promotionTier={unit.promotionTier}
-                awakened={isZhaoyunAwakened(unit)}
-                masterGrade={unit.masterGrade ?? unit.zhaoyunMasterGrade}
-                zhaoyunMasterGrade={unit.zhaoyunMasterGrade}
+                gongsunMasterRank={unit.gongsunMasterRank}
                 size="sm"
                 className={isEnemyInspected ? 'border-[#E05A47]' : 'border-[#4CA97E]'}
               />
@@ -7258,32 +7351,36 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     {infoModalTab === 'MASTER' && infoUnit.team === 'ALLY' && isMasterEligibleHero(infoUnit.heroId) && (
                       <div className="rounded-lg bg-[#211810] border border-[#493624] p-3 space-y-2 text-xs">
                         {(() => {
-                          const mGrade = getHeroMasterGrade(infoUnit);
-                          const mDef = getHeroMasterTierDef(infoUnit.heroId, mGrade);
-                          const unlockedIds = infoUnit.unlockedMasterFeatureIds ?? [];
-                          const featCap = getHeroMasterFeatureCap(
-                            (infoUnit.promotionTier ?? 0) as HeroInstance['promotionTier'],
-                            mGrade
-                          );
-                          const unlockedNames = MASTER_FEATURES.filter((f) => unlockedIds.includes(f.id)).map(
-                            (f) => f.name
-                          );
+                          const gRank = getGongsunMasterRank(infoUnit);
+                          const gSkillLv = getGongsunMasterSkillLevel(infoUnit);
+                          const gSkillCap = getGongsunSkillCap(gRank);
+                          const gDef = getGongsunSkillLevelDef(gSkillLv);
+                          const maxSpBonus = Math.floor(gSkillLv / 10) * 10;
+                          const unlockedRanks = GONGSUNZAN_MASTER_RANKS.filter((r) => gRank >= r.rank);
                           return (
                             <>
                               <div className="flex items-center justify-between gap-2">
                                 <span className="font-bold text-[#F5D68E]">
-                                  {infoUnit.name} 명장 {mGrade}/5 · {mDef.title}
+                                  {infoUnit.name} · 명장 {gRank}/{GONGSUNZAN_MAX_RANK}등급
                                 </span>
                                 <span className="font-mono-num text-[11px] text-[#75D488] shrink-0">
-                                  기능 {unlockedIds.length}/{featCap}
+                                  삭풍열진 LV.{gSkillLv}/{gSkillCap}
                                 </span>
                               </div>
-                              <div className="rounded bg-[#2C2015] border border-[#8E6A38] px-2.5 py-1.5 text-[11px] text-[#E9DBC0]">
-                                {mDef.summary}
+                              <div className="rounded bg-[#2C2015] border border-[#8E6A38] px-2.5 py-1.5 text-[11px] text-[#E9DBC0] space-y-1">
+                                <div>{GONGSUNZAN_BASE_MASTER_TRAIT.description}</div>
+                                <div className="font-mono-num text-[#75D488]">
+                                  비적응 {gDef.nonAdaptivePct.toFixed(1)}% / 적응 {gDef.adaptivePct.toFixed(1)}% · 분노치 상한 +
+                                  {maxSpBonus}
+                                </div>
                               </div>
-                              {unlockedNames.length > 0 && (
-                                <div className="text-[11px] text-[#CBB897]">
-                                  <strong className="text-[#F5D68E]">개방 기능:</strong> {unlockedNames.join(' · ')}
+                              {unlockedRanks.length > 0 && (
+                                <div className="space-y-1">
+                                  {unlockedRanks.map((rk) => (
+                                    <div key={rk.rank} className="text-[11px] text-[#CBB897]">
+                                      <strong className="text-[#F5D68E]">[{rk.displayName}]</strong> {rk.traitDescription}
+                                    </div>
+                                  ))}
                                 </div>
                               )}
                             </>
@@ -7307,7 +7404,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   </div>
                 )}
 
-                {/* Bottom Tab Bar (조운·여포·공손찬만 '명장' 포함 3탭, 나머지 장수 2탭) */}
+                {/* Bottom Tab Bar (공손찬만 '명장' 포함 3탭, 나머지 장수 2탭) */}
                 {(() => {
                   const infoTabs: { id: InfoModalTab; label: string }[] =
                     infoUnit.team === 'ALLY' && isMasterEligibleHero(infoUnit.heroId)
@@ -7401,6 +7498,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 </div>
                 <div className="text-[#B7A68E]">
                   목재 +{summary.woodEarned} · 철광 +{summary.ironEarned} · 석재 +{summary.stoneMatEarned}
+                  {(summary.masterBooksEarned ?? 0) > 0 && ` · 명장비결 +${summary.masterBooksEarned}`}
                   {summary.ticketsEarned > 0 && ` · 등용패 +${summary.ticketsEarned}`}
                 </div>
               </div>
@@ -7445,9 +7543,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         name={tpl.name}
                         element={tpl.element}
                         promotionTier={heroRef?.promotionTier ?? 0}
-                        awakened={isZhaoyunAwakened(heroRef)}
-                        masterGrade={heroRef?.masterGrade ?? heroRef?.zhaoyunMasterGrade}
-                        zhaoyunMasterGrade={heroRef?.zhaoyunMasterGrade}
+                        gongsunMasterRank={heroRef?.gongsunMasterRank}
                         size="xs"
                       />
                       <div className="flex-1 min-w-0">

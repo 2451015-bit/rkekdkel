@@ -18,20 +18,28 @@ import {
   ChevronLeft,
   ChevronRight,
   Search,
+  RotateCcw,
+  ChevronsLeft,
+  ChevronsRight,
   Dices,
+  Star,
 } from 'lucide-react';
 import {
   ELEMENT_INFO,
   FORMATIONS,
+  GONGSUNZAN_BASE_MASTER_TRAIT,
+  GONGSUNZAN_BIOGRAPHY,
+  GONGSUNZAN_MASTER_RANKS,
+  GONGSUNZAN_MASTER_SKILL_META,
   HERO_PRIMARY_RIVAL,
   HERO_TEMPLATES,
   ITEM_TEMPLATES,
-  MASTER_FEATURES,
   MILITARY_BOOK_DROPS,
   SKILLS,
   TRAITS,
   TROOP_CLASSES,
   TROOP_FAMILY_NAMES,
+  getGongsunSkillLevelDef,
   isMasterEligibleHero,
 } from '../data/gameData';
 import {
@@ -52,20 +60,15 @@ import {
   TroopClassId,
 } from '../types/game';
 import {
-  BASE_MASTER_FEATURE_CAP,
   BOOK_EXP_PER_GAIN,
-  MASTER_MAX_GRADE,
+  GONGSUNZAN_MAX_RANK,
+  GONGSUNZAN_MAX_SKILL_LEVEL,
   MAX_ELEMENT_LEVEL,
   MAX_EQUIPPED_SKILLS,
   MAX_FORMATION_LEVEL,
-  MAX_MASTER_FEATURE_CAP,
-  UNIVERSAL_MASTER_TIERS,
-  ZHAOYUN_MASTER_TIERS,
   calculateHeroCoreAndDerived,
   canHeroUseExclusiveItem,
   canHeroUseExclusiveTroopClass,
-  canPromoteHeroMasterTier,
-  canUnlockMasterFeature,
   HORSE_GRADE_META,
   HORSE_SKILL_MAP,
   MAX_HOOF_LEVEL,
@@ -74,6 +77,12 @@ import {
   getElementTrainCost,
   getFormationGradeDef,
   getFormationUpgradeCost,
+  getGongsunFastUpgradePlan,
+  getGongsunMasterDerivedBonuses,
+  getGongsunMasterRank,
+  getGongsunMasterSkillLevel,
+  getGongsunSkillCap,
+  getGongsunSkillUpgradeCost,
   getHeroActiveTroopClass,
   getHeroAffectionCap,
   getHeroAssignedHorse,
@@ -83,13 +92,8 @@ import {
   getHeroHorseBonuses,
   getHeroSpecialRegimentSkillIds,
   getHeroWeaponSkillIds,
-  getHeroMasterFeatureCap,
-  getHeroMasterFeatureTotals,
-  getHeroMasterGrade,
-  getHeroMasterTierDef,
   getItemStatsWithUpgrade,
-  getMasterTierRequiredPromotionTier,
-  getNextHeroMasterTier,
+  getNextGongsunMasterRankDef,
   getNextPromotionCost,
   getPromotionLabel,
   getSkillEffectiveSpCost,
@@ -100,7 +104,6 @@ import {
   getSkillPromoteCost,
   getSkillScalingTable,
   getSquadSynergySummary,
-  isZhaoyunAwakened,
 } from '../utils/combatMath';
 import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
@@ -121,6 +124,8 @@ interface HeroRosterViewProps {
   classManuals?: number;
   promotionSeals: number;
   heroMaterials: Record<string, number>;
+  masterBooks?: number;
+  warlordFactionTokens?: number;
   droppedMilitaryBooks?: Record<MilitaryBookGrade, number>;
   specialRegiments?: Record<string, SpecialRegimentState>;
   horses?: HorseInstance[];
@@ -138,9 +143,9 @@ interface HeroRosterViewProps {
   onRemoveFromFormation: (heroId: string) => void;
   onAutoFillFormation: () => void;
   onUpgradeFormationDoctrine: (id: FormationId) => void;
-  onPromoteZhaoyunMaster: (heroId: string) => string;
-  onPromoteHeroMaster?: (heroId: string) => string;
-  onUnlockMasterFeature?: (heroId: string, featureId: string) => string;
+  onUpgradeGongsunSkill?: (mode: 'ONE' | 'FAST') => string;
+  onPromoteGongsunRank?: () => string;
+  onResetGongsunMaster?: () => string;
   onConsumeMilitaryBook?: (heroId: string, grade: MilitaryBookGrade) => string;
   onOpenSkillCodex?: () => void;
   onOpenSkillGacha?: () => void;
@@ -148,7 +153,7 @@ interface HeroRosterViewProps {
 
 type MainTab = 'ABILITY' | 'TREASURE' | 'MASTER' | 'BOOK';
 type AbilitySubTab = 'BASIC' | 'TRAIT' | 'SKILL' | 'FORMATION';
-type MasterSubView = 'PROMO' | 'ELEMENT' | 'RIVAL';
+type MasterSubView = 'SKILL' | 'RANK';
 
 const RARITY_COLORS: Record<string, string> = {
   COMMON: '#B8B0A2',
@@ -224,6 +229,8 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   classManuals = 0,
   promotionSeals,
   heroMaterials,
+  masterBooks = 0,
+  warlordFactionTokens = 0,
   droppedMilitaryBooks = { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 },
   specialRegiments,
   horses = [],
@@ -240,19 +247,21 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   onRemoveFromFormation,
   onAutoFillFormation,
   onUpgradeFormationDoctrine,
-  onPromoteZhaoyunMaster,
-  onPromoteHeroMaster,
-  onUnlockMasterFeature,
+  onUpgradeGongsunSkill,
+  onPromoteGongsunRank,
+  onResetGongsunMaster,
   onConsumeMilitaryBook,
   onOpenSkillCodex,
   onOpenSkillGacha,
 }) => {
-  const triggerPromoteMaster = onPromoteHeroMaster ?? onPromoteZhaoyunMaster;
   const heroes = useMemo(() => Object.values(roster), [roster]);
   const [selectedHeroId, setSelectedHeroId] = useState<string>(heroes[0]?.id ?? '');
   const [activeTab, setActiveTab] = useState<MainTab>('ABILITY');
   const [abilitySubTab, setAbilitySubTab] = useState<AbilitySubTab>('BASIC');
-  const [masterSubView, setMasterSubView] = useState<MasterSubView>('PROMO');
+  const [masterSubView, setMasterSubView] = useState<MasterSubView>('SKILL');
+  const [showSkillPreviewModal, setShowSkillPreviewModal] = useState(false);
+  const [skillPreviewPage, setSkillPreviewPage] = useState<number>(1);
+  const [showRankPreviewModal, setShowRankPreviewModal] = useState(false);
   const [skillModalId, setSkillModalId] = useState<string | null>(null);
   const [showSquadModal, setShowSquadModal] = useState(false);
   const [pickingSlotCoord, setPickingSlotCoord] = useState<{ row: 'FRONT' | 'BACK'; lane: number } | null>(null);
@@ -349,16 +358,19 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   const affVal = Math.min(affCap, hero.affection ?? 0);
   const trained = getHeroBaseTrainedStats(hero, activeTroopClass);
   const masterEligible = isMasterEligibleHero(hero.id);
-  const isZhaoyun = hero.id === 'zhaoyun';
-  const masterGrade = masterEligible ? getHeroMasterGrade(hero) : 0;
-  const zyAwakened = isZhaoyunAwakened(hero);
-  const masterTierDef = getHeroMasterTierDef(hero.id, masterGrade);
-  const nextMasterTier = getNextHeroMasterTier(hero.id, masterGrade);
-  const masterTierList = isZhaoyun ? ZHAOYUN_MASTER_TIERS : UNIVERSAL_MASTER_TIERS;
-  const unlockedFeatureIds = masterEligible ? hero.unlockedMasterFeatureIds ?? [] : [];
-  const featureCap = masterEligible ? getHeroMasterFeatureCap(promoTier, masterGrade) : 0;
-  const featureTotals = getHeroMasterFeatureTotals(unlockedFeatureIds);
-  const isFullMasterUnlocked = masterEligible && promoTier >= 5 && masterGrade >= MASTER_MAX_GRADE;
+  const gongsunRank = masterEligible ? getGongsunMasterRank(hero) : 0;
+  const gongsunSkillLv = masterEligible ? getGongsunMasterSkillLevel(hero) : 1;
+  const gongsunSkillCap = masterEligible ? getGongsunSkillCap(gongsunRank) : 10;
+  const gongsunSkillDef = getGongsunSkillLevelDef(gongsunSkillLv);
+  const gongsunNextRankDef = masterEligible ? getNextGongsunMasterRankDef(gongsunRank) : null;
+  const gongsunBonuses = masterEligible
+    ? getGongsunMasterDerivedBonuses(hero, activeTroopClass, trained.capped)
+    : null;
+  const gongsunNextBookCost =
+    gongsunSkillLv < gongsunSkillCap ? getGongsunSkillUpgradeCost(gongsunSkillLv + 1) : 0;
+  const gongsunFastPlan = masterEligible
+    ? getGongsunFastUpgradePlan(hero, masterBooks)
+    : { levelsGained: 0, targetLevel: gongsunSkillLv, totalBooksCost: 0 };
 
   const regimentSkillIds = useMemo(
     () => getHeroSpecialRegimentSkillIds(assignedSpecialReg?.def.id),
@@ -376,7 +388,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
 
   const heroSkillIds = [
     tpl.signatureSkillId,
-    ...(isZhaoyun && tpl.awakenedSkillId ? [tpl.awakenedSkillId] : []),
+    ...(masterEligible ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
     ...regimentSkillIds,
     ...weaponSkillIds,
     ...hero.learnedSkillIds,
@@ -467,8 +479,8 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                 const hCls = TROOP_CLASSES[getHeroActiveTroopClass(h, inventory)];
                 const hTier = h.promotionTier ?? 0;
                 const active = h.id === hero.id;
-                const hMasterGrade = getHeroMasterGrade(h);
-                const hZyGrade = h.id === 'zhaoyun' ? hMasterGrade : undefined;
+                const hMasterEligible = isMasterEligibleHero(h.id);
+                const hGongsunRank = hMasterEligible ? getGongsunMasterRank(h) : 0;
 
                 return (
                   <button
@@ -487,9 +499,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       name={ht.name}
                       element={ht.element}
                       promotionTier={hTier}
-                      awakened={isZhaoyunAwakened(h)}
-                      masterGrade={hMasterGrade}
-                      zhaoyunMasterGrade={hZyGrade}
+                      gongsunMasterRank={hGongsunRank}
                       size="xs"
                       className={compact ? '!w-6 !h-6' : '!w-8 !h-8'}
                     />
@@ -509,9 +519,9 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         <span className="truncate">
                           {hCls.name} · {FORMATIONS[h.formationId ?? formationId].name.split(' ')[0]}
                         </span>
-                        {isMasterEligibleHero(h.id) && (
+                        {hMasterEligible && (
                           <span className="font-mono-num font-bold text-[#E5BC66] shrink-0">
-                            명장
+                            명장{hGongsunRank > 0 ? ` ${hGongsunRank}` : ''}
                           </span>
                         )}
                       </div>
@@ -522,7 +532,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
             </div>
           </aside>
 
-          {/* CENTER COLUMN: Large Edge-to-Edge Portrait Showcase (No Dead Whitespace + Game-Like Zhao Yun Master Frame) */}
+          {/* CENTER COLUMN: Large Edge-to-Edge Portrait Showcase */}
           <div
             data-testid="hero-portrait-showcase"
             className={`${
@@ -531,16 +541,14 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                 : 'w-[37%] min-w-[250px] max-w-[400px] p-2 @2xl:p-2.5 gap-1.5'
             } shrink-0 flex flex-col justify-between border-r border-[#4B392A] bg-gradient-to-b from-[#2B2017] via-[#211811] to-[#17110C] min-h-0 relative overflow-hidden`}
           >
-            {/* Full-Height Portrait Frame (Sleek Studio Showcase Framing) */}
             {(() => {
-              const masterBorder =
-                masterGrade >= 5
-                  ? 'border-[#F5B041] ring-1 ring-[#E05A47]/75 shadow-[0_12px_32px_rgba(245,176,65,0.34)]'
-                  : masterGrade >= 3
-                  ? 'border-[#E5BC66]/90 shadow-[0_10px_28px_rgba(229,188,102,0.24)]'
-                  : masterGrade >= 1
-                  ? 'border-[#7CC4FA]/85 shadow-[0_8px_24px_rgba(124,196,250,0.22)]'
-                  : 'border-[#7A6140]/85 shadow-[0_10px_28px_rgba(0,0,0,0.55)]';
+              const masterBorder = !masterEligible
+                ? 'border-[#7A6140]/85 shadow-[0_10px_28px_rgba(0,0,0,0.55)]'
+                : gongsunRank >= 7
+                ? 'border-[#E05A47] ring-1 ring-[#F5B041]/80 shadow-[0_12px_32px_rgba(224,90,71,0.34)]'
+                : gongsunRank >= 4
+                ? 'border-[#E5BC66]/90 shadow-[0_10px_28px_rgba(229,188,102,0.28)]'
+                : 'border-[#C8844A]/85 shadow-[0_10px_24px_rgba(200,132,74,0.22)]';
               const customTallStyle = getPortraitImgStyle(tpl.portraitUrl, 'tall');
 
               return (
@@ -548,7 +556,6 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                   data-testid="hero-portrait-card"
                   className={`group/showcase relative flex-1 min-h-0 w-full rounded-lg border bg-[#100C09] overflow-hidden ${masterBorder}`}
                 >
-                  {/* Portrait Image filling the entire showcase card */}
                   {tpl.portraitUrl && failedPortraitSrc !== tpl.portraitUrl ? (
                     <img
                       src={tpl.portraitUrl}
@@ -565,57 +572,41 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                     </div>
                   )}
 
-                  {/* Subtle Top/Bottom Readability Vignettes + Inner Hairline */}
                   <div className="pointer-events-none absolute inset-0 rounded-lg ring-1 ring-inset ring-white/10" />
                   <div className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-black/65 via-black/20 to-transparent" />
                   <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/85 via-black/35 to-transparent" />
 
-                  {/* Master Aura, Metallic Inner Bevel & Ornate Corner Filigree (명장 전용) */}
-                  {masterEligible && (masterGrade >= 1 || isZhaoyun) && (
+                  {/* Master Aura, Metallic Inner Bevel & Ornate Corner Filigree (공손찬 전용) */}
+                  {masterEligible && (
                     <>
-                      {masterGrade >= 1 ? (
-                        <div
-                          className="pointer-events-none absolute inset-0"
-                          style={{
-                            background:
-                              masterGrade >= 5
-                                ? 'radial-gradient(circle at 50% 35%, rgba(245,176,65,0.18), transparent 62%), linear-gradient(135deg, rgba(224,90,71,0.16) 0%, transparent 45%, rgba(245,176,65,0.18) 100%)'
-                                : masterGrade >= 3
-                                ? 'radial-gradient(circle at 50% 35%, rgba(229,188,102,0.14), transparent 62%), linear-gradient(155deg, rgba(229,188,102,0.1) 0%, transparent 50%)'
-                                : 'radial-gradient(circle at 50% 35%, rgba(124,196,250,0.14), transparent 62%), linear-gradient(155deg, rgba(124,196,250,0.1) 0%, transparent 50%)',
-                            boxShadow:
-                              masterGrade >= 5
-                                ? 'inset 0 0 22px rgba(245,176,65,0.4), inset 0 0 8px rgba(224,90,71,0.62)'
-                                : masterGrade >= 3
-                                ? 'inset 0 0 14px rgba(229,188,102,0.28)'
-                                : 'inset 0 0 12px rgba(124,196,250,0.24)',
-                          }}
-                        />
-                      ) : (
-                        <div
-                          className="pointer-events-none absolute inset-0"
-                          style={{
-                            background:
-                              'radial-gradient(circle at 50% 30%, rgba(212,168,83,0.08), transparent 60%)',
-                            boxShadow: 'inset 0 0 14px rgba(0,0,0,0.5)',
-                          }}
-                        />
-                      )}
+                      <div
+                        className="pointer-events-none absolute inset-0"
+                        style={{
+                          background:
+                            gongsunRank >= 7
+                              ? 'radial-gradient(circle at 50% 35%, rgba(245,176,65,0.18), transparent 62%), linear-gradient(135deg, rgba(224,90,71,0.18) 0%, transparent 45%, rgba(245,176,65,0.18) 100%)'
+                              : gongsunRank >= 4
+                              ? 'radial-gradient(circle at 50% 35%, rgba(229,188,102,0.15), transparent 62%), linear-gradient(155deg, rgba(229,188,102,0.12) 0%, transparent 50%)'
+                              : 'radial-gradient(circle at 50% 35%, rgba(200,132,74,0.12), transparent 62%), linear-gradient(155deg, rgba(200,132,74,0.09) 0%, transparent 50%)',
+                          boxShadow:
+                            gongsunRank >= 7
+                              ? 'inset 0 0 22px rgba(245,176,65,0.42), inset 0 0 8px rgba(224,90,71,0.65)'
+                              : gongsunRank >= 4
+                              ? 'inset 0 0 14px rgba(229,188,102,0.3)'
+                              : 'inset 0 0 12px rgba(200,132,74,0.22)',
+                        }}
+                      />
 
-                      {/* Inner Metallic Double-Bevel Frame */}
                       <div
                         className={`pointer-events-none absolute inset-[4px] rounded-md border ${
-                          masterGrade >= 5
-                            ? 'border-[#FFE08A]/65'
-                            : masterGrade >= 3
-                            ? 'border-[#E8C16A]/50'
-                            : masterGrade >= 1
-                            ? 'border-[#8AD0FF]/45'
-                            : 'border-[#C89F54]/30'
+                          gongsunRank >= 7
+                            ? 'border-[#FFE08A]/70'
+                            : gongsunRank >= 4
+                            ? 'border-[#E8C16A]/55'
+                            : 'border-[#C89F54]/40'
                         }`}
                       />
 
-                      {/* Corner Ornamental Filigree SVG */}
                       <svg
                         viewBox="0 0 100 100"
                         preserveAspectRatio="none"
@@ -624,7 +615,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         <path
                           d="M2.5,12 L2.5,2.5 L12,2.5 M97.5,12 L97.5,2.5 L88,2.5 M2.5,88 L2.5,97.5 L12,97.5 M97.5,88 L97.5,97.5 L88,97.5"
                           fill="none"
-                          stroke={masterGrade >= 5 ? '#FFE08A' : masterGrade >= 3 ? '#F5D07B' : masterGrade >= 1 ? '#87CEFA' : '#C89F54'}
+                          stroke={gongsunRank >= 7 ? '#FF8B6B' : gongsunRank >= 4 ? '#F5D07B' : '#D49A62'}
                           strokeWidth="1.2"
                         />
                       </svg>
@@ -719,17 +710,15 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSwitchMainTab('MASTER')}
-                    className={`inline-flex items-center gap-0.5 rounded border border-[#8F7043] bg-gradient-to-r from-[#281C13] to-[#3B291B] hover:brightness-110 font-bold text-[#F3DFB1] transition-colors cursor-pointer whitespace-nowrap ${
-                      compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-0.5 text-[11px]'
+                    className={`inline-flex items-center gap-1 rounded border border-[#8F7043] bg-gradient-to-r from-[#2B1F14] to-[#44301D] hover:brightness-110 font-bold text-[#F3DFB1] transition-colors cursor-pointer whitespace-nowrap ${
+                      compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2.5 py-0.5 text-[11px]'
                     }`}
                   >
                     <Crown className="w-3 h-3 text-[#E5BC66]" />
-                    <span className="text-[#87D674]">
-                      명장 {masterGrade}/{MASTER_MAX_GRADE}
-                    </span>
+                    <span className="text-[#F5D689]">명장 정보로 이동</span>
                     {!compact && (
-                      <span className="text-[#E6CE9E]">
-                        · {unlockedFeatureIds.length}/{featureCap}기능
+                      <span className="font-mono-num text-[#87D674]">
+                        LV.{gongsunSkillLv} · {gongsunRank}/{GONGSUNZAN_MAX_RANK}
                       </span>
                     )}
                     <ChevronRight className="w-3 h-3 text-[#D4A853]" />
@@ -910,13 +899,12 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           const sk = SKILLS[sid];
                           if (!sk) return null;
                           const isSignature = sid === tpl.signatureSkillId;
-                          const isAwakened = isZhaoyun && sid === tpl.awakenedSkillId;
+                          const isMasterSkill = masterEligible && sid === GONGSUNZAN_MASTER_SKILL_META.id;
                           const isRegimentSkill = regimentSkillIds.includes(sid);
-                          const lockedAwaken = isAwakened && !zyAwakened;
                           const isEquipped =
                             isSignature ||
+                            isMasterSkill ||
                             isRegimentSkill ||
-                            (isAwakened && zyAwakened) ||
                             hero.equippedSkillIds.includes(sid);
 
                           return (
@@ -925,8 +913,8 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                               type="button"
                               onClick={() => setSkillModalId(sid)}
                               className={`${compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-3 py-1 text-xs'} rounded border font-bold tracking-wide transition-all cursor-pointer shadow-sm ${
-                                lockedAwaken
-                                  ? 'bg-[#36281E] border-[#5B4532] text-[#A28E74] opacity-65'
+                                isMasterSkill
+                                  ? 'bg-gradient-to-b from-[#A36D23] to-[#6B4111] border-[#F5D689] text-[#FFF5DC] hover:brightness-110'
                                   : isEquipped
                                   ? sk.isPassive
                                     ? 'bg-gradient-to-b from-[#6A3F8E] to-[#44235E] border-[#BA85E8] text-[#F7EBFF] hover:brightness-110'
@@ -935,7 +923,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                               }`}
                             >
                               {sk.name}
-                              {sk.gradeLabel ? ` (${sk.gradeLabel})` : ''}
+                              {isMasterSkill ? ` LV.${gongsunSkillLv}` : sk.gradeLabel ? ` (${sk.gradeLabel})` : ''}
                             </button>
                           );
                         })}
@@ -1292,16 +1280,19 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         const sk = SKILLS[sid];
                         if (!sk) return null;
                         const isSig = sid === tpl.signatureSkillId;
-                        const isAwk = isZhaoyun && sid === tpl.awakenedSkillId;
+                        const isMasterSkill = masterEligible && sid === GONGSUNZAN_MASTER_SKILL_META.id;
                         const isRegSk = regimentSkillIds.includes(sid);
-                        const lockedAwaken = isAwk && !zyAwakened;
-                        const lv = isAwk ? 5 : hero.skillLevels[sid] ?? 1;
+                        const lv = isMasterSkill ? 5 : hero.skillLevels[sid] ?? 1;
                         const grade = getSkillGrade(lv);
-                        const gradeColor = sk.gradeLabel ? '#BA85E8' : getSkillGradeColor(grade);
-                        const equipped = isSig || isRegSk || (isAwk && zyAwakened) || hero.equippedSkillIds.includes(sid);
+                        const gradeColor = isMasterSkill
+                          ? '#F5D689'
+                          : sk.gradeLabel
+                          ? '#BA85E8'
+                          : getSkillGradeColor(grade);
+                        const equipped = isSig || isMasterSkill || isRegSk || hero.equippedSkillIds.includes(sid);
                         const compatible =
                           sk.learnableFamilies === 'ALL' || sk.learnableFamilies.includes(cls.family);
-                        const promoCost = !isAwk && !isRegSk ? getSkillPromoteCost(lv) : null;
+                        const promoCost = !isMasterSkill && !isRegSk ? getSkillPromoteCost(lv) : null;
                         const canPromo =
                           promoCost !== null && gold >= promoCost.gold && stones >= promoCost.books;
 
@@ -1330,7 +1321,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                     </span>
                                   )}
                                   <span className="font-mono-num text-[10.5px] font-bold" style={{ color: gradeColor }}>
-                                    {sk.gradeLabel ?? getSkillGradeBadgeLabel(lv)}
+                                    {isMasterSkill ? `명장 LV.${gongsunSkillLv}` : sk.gradeLabel ?? getSkillGradeBadgeLabel(lv)}
                                   </span>
                                 </div>
                               </div>
@@ -1338,12 +1329,12 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             </div>
 
                             <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-[#3B2C20]">
-                              {isSig || isAwk || isRegSk ? (
+                              {isSig || isMasterSkill || isRegSk ? (
                                 <span className="text-[10px] font-bold text-[#E5BC66]">
-                                  {isRegSk
+                                  {isMasterSkill
+                                    ? '명장 전용 스킬'
+                                    : isRegSk
                                     ? `${assignedSpecialReg?.def.name ?? '병종'} Lv.1+ 습득`
-                                    : lockedAwaken
-                                    ? '조운 명장5 해금'
                                     : '고유 상시 장착'}
                                 </span>
                               ) : (
@@ -1363,7 +1354,18 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                 </button>
                               )}
 
-                              {!isAwk && !isRegSk && promoCost ? (
+                              {isMasterSkill ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setMasterSubView('SKILL');
+                                    handleSwitchMainTab('MASTER');
+                                  }}
+                                  className="px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap bg-[#36291D] hover:bg-[#493727] border border-[#8F7043] text-[#F3DFB1] cursor-pointer"
+                                >
+                                  명장 강화 이동 →
+                                </button>
+                              ) : !isRegSk && promoCost ? (
                                 <button
                                   type="button"
                                   disabled={!canPromo}
@@ -1378,7 +1380,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                 </button>
                               ) : (
                                 <span className="text-[10px] font-bold text-[#BA85E8]">
-                                  {isRegSk ? '특수 병종 전용' : isAwk ? '각성기' : '전설 Lv.5 극의'}
+                                  {isRegSk ? '특수 병종 전용' : '전설 Lv.5 극의'}
                                 </span>
                               )}
                             </div>
@@ -1947,31 +1949,25 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
               );
             })()}
 
-            {/* TAB 3: 명장 UI (명장 8인 전용) */}
+            {/* TAB 3: 명장 (공손찬 전용 명장 시스템) */}
             {resolvedActiveTab === 'MASTER' && masterEligible && (
-              <div data-testid="master-ui-panel" className="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
-                <div className="shrink-0 flex flex-wrap items-center justify-between gap-1.5 pb-1.5 border-b border-[#5C4532]">
+              <div data-testid="master-ui-panel" className="flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden">
+                {/* Top Sub-tabs ('명장 스킬' | '등급') + Book Count + '초기화' */}
+                <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-[#5C4532]">
                   <div className="flex items-center gap-1 p-0.5 rounded bg-[#18120D] border border-[#4B392A]">
                     {(
                       [
-                        {
-                          id: 'PROMO',
-                          label: `명장 승격 · 20기능 (${unlockedFeatureIds.length}/${featureCap})`,
-                        },
-                        { id: 'ELEMENT', label: '오행 · 진형 등급' },
-                        {
-                          id: 'RIVAL',
-                          label: `숙적 (${rivalSynergy.activeOwnedCount > 0 ? '발동 중' : '미발동'})`,
-                        },
+                        { id: 'SKILL', label: '명장 스킬' },
+                        { id: 'RANK', label: '등급' },
                       ] as const
                     ).map((m) => (
                       <button
                         key={m.id}
                         type="button"
                         onClick={() => setMasterSubView(m.id)}
-                        className={`px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer whitespace-nowrap transition-colors ${
+                        className={`px-3.5 py-1 rounded text-xs font-bold cursor-pointer whitespace-nowrap transition-colors ${
                           masterSubView === m.id
-                            ? 'bg-[#C99C4A] text-[#1A120A]'
+                            ? 'bg-gradient-to-b from-[#6B502C] to-[#49351C] border border-[#D4A853] text-[#FAF0DC]'
                             : 'text-[#C8B8A0] hover:text-white'
                         }`}
                       >
@@ -1979,406 +1975,351 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       </button>
                     ))}
                   </div>
-                  <span className="text-[10.5px] font-mono-num text-[#C5B49C]">
-                    은화 {gold.toLocaleString()} · 인장 {promotionSeals}
-                  </span>
+
+                  <div className="flex items-center gap-2 text-[11px] font-mono-num">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#15100C] border border-[#4E3C2B] text-[#F5D689]">
+                      <BookOpen className="w-3.5 h-3.5 text-[#7CB7F2]" />
+                      <span>명장비결 {masterBooks.toLocaleString()}</span>
+                    </span>
+                    <button
+                      type="button"
+                      disabled={gongsunRank === 0 && gongsunSkillLv === 1}
+                      onClick={() => {
+                        if (!onResetGongsunMaster) return;
+                        setMasterFeedback(onResetGongsunMaster());
+                      }}
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded border text-xs font-bold whitespace-nowrap transition-colors ${
+                        gongsunRank > 0 || gongsunSkillLv > 1
+                          ? 'border-[#8F7043] bg-[#2D2218] hover:bg-[#3F2F20] text-[#F3DFB1] cursor-pointer'
+                          : 'border-[#3A2D21] bg-[#19120D] text-[#6E5C4A] cursor-not-allowed'
+                      }`}
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>초기화</span>
+                    </button>
+                  </div>
                 </div>
 
-                {masterSubView === 'PROMO' && (
-                  <div className="flex-1 min-h-0 flex flex-col gap-2.5 overflow-y-auto pr-1">
-                    {masterFeedback && (
-                      <div className="px-2.5 py-1.5 rounded border border-[#D4A853]/60 bg-[#231B12] text-[11px] font-semibold text-[#F6E4BA]">
-                        {masterFeedback}
-                      </div>
-                    )}
+                {masterFeedback && (
+                  <div className="shrink-0 px-3 py-1.5 rounded border border-[#D4A853]/65 bg-[#241B12] text-xs font-semibold text-[#F6E4BA]">
+                    {masterFeedback}
+                  </div>
+                )}
 
-                    {/* 1. 명장 8인 전용 명장 5단계 승격 패널 */}
-                    <div
-                      data-testid="universal-master-promotion"
-                      className="p-2.5 rounded border border-[#E2B75B]/75 bg-gradient-to-r from-[#2D2115] via-[#3A2918] to-[#231910] space-y-2"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex items-center gap-1.5 text-xs">
-                            <Crown className="w-4 h-4 text-[#F5D689] shrink-0" />
-                            <span className="font-bold text-[#F5D689]">
-                              {tpl.name} · 명장 {masterGrade}/{MASTER_MAX_GRADE}등급 · {masterTierDef.title}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-[#DFD1BC]">{masterTierDef.summary}</p>
-                          <div className="flex items-center gap-1 pt-0.5">
-                            {['Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ'].map((rm, idx) => {
-                              const rankNum = idx + 1;
-                              const unlocked = masterGrade >= rankNum;
-                              return (
-                                <span
-                                  key={rm}
-                                  className={`px-1.5 py-0.5 rounded border text-[10px] font-black leading-none ${
-                                    unlocked
-                                      ? rankNum === 5
-                                        ? 'bg-gradient-to-r from-[#C93B3B] to-[#D4A853] border-[#FFE099] text-white'
-                                        : 'bg-[#D4A853] border-[#F5D689] text-[#1A120A]'
-                                      : 'bg-[#1D150F] border-[#4B392A] text-[#7D6C58]'
-                                  }`}
-                                >
-                                  {rm}
-                                </span>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        {nextMasterTier ? (
-                          (() => {
-                            const reqPromoTier = getMasterTierRequiredPromotionTier(nextMasterTier.grade);
-                            const reqPromoLabel = getPromotionLabel(reqPromoTier);
-                            const canUpgrade =
-                              canPromoteHeroMasterTier(hero, nextMasterTier) &&
-                              gold >= nextMasterTier.goldCost &&
-                              promotionSeals >= nextMasterTier.sealCost;
-                            return (
-                              <button
-                                type="button"
-                                disabled={!canUpgrade}
-                                onClick={() => {
-                                  const msg = triggerPromoteMaster(hero.id);
-                                  setMasterFeedback(msg);
-                                }}
-                                className={`px-3 py-1.5 rounded text-[11px] font-bold whitespace-nowrap shrink-0 ${
-                                  canUpgrade
-                                    ? 'bg-gradient-to-r from-[#C99C4A] to-[#E2B75B] hover:brightness-110 text-[#1A120A] cursor-pointer shadow'
-                                    : 'bg-[#261D16] text-[#6E5C4A] cursor-not-allowed'
-                                }`}
-                              >
-                                명장 {nextMasterTier.grade}등급 승격 ({reqPromoLabel}+ · {nextMasterTier.goldCost}은 · {nextMasterTier.sealCost}인장)
-                              </button>
-                            );
-                          })()
-                        ) : (
-                          <span className="px-2.5 py-1 rounded bg-[#46311A] border border-[#D4A853] text-[11px] font-bold text-[#F5D689] shrink-0">
-                            명장 Ⅴ 풀만랩 달성
+                {masterSubView === 'SKILL' && (
+                  <div data-testid="gongsun-master-skill-panel" className="flex-1 min-h-0 flex flex-col justify-between gap-2 overflow-y-auto pr-1">
+                    <div className="space-y-3">
+                      {/* Ornamental Skill Header */}
+                      <div className="flex items-center justify-center gap-3 py-1">
+                        <div className="h-[1px] flex-1 bg-gradient-to-r from-transparent via-[#9A7A49] to-[#D4A853]" />
+                        <div className="flex items-center gap-2 text-sm font-bold text-[#F5D689] tracking-wide">
+                          <span className="text-[#D4A853] text-[10px]">◆</span>
+                          <span>
+                            {GONGSUNZAN_MASTER_SKILL_META.name} Lv.{gongsunSkillLv}
                           </span>
+                          <span className="text-xs font-mono-num text-[#B7A68F]">/ {gongsunSkillCap}</span>
+                          <span className="text-[#D4A853] text-[10px]">◆</span>
+                        </div>
+                        <div className="h-[1px] flex-1 bg-gradient-to-l from-transparent via-[#9A7A49] to-[#D4A853]" />
+                      </div>
+
+                      {/* Skill Description Card */}
+                      <div className="p-3.5 rounded-lg border border-[#5B4532] bg-[#18120D]/90 space-y-2 text-center">
+                        <div className="text-xs font-semibold text-[#A89680]">
+                          (분노치 소모: {GONGSUNZAN_MASTER_SKILL_META.spCost})
+                        </div>
+                        <p className="text-xs @2xl:text-[13px] text-[#EDE1CB] leading-relaxed">
+                          3칸 내 타깃에 시전하며 타깃 주변 2칸 내 적군에게 근접 공격(비적응 지형{' '}
+                          <span className="font-mono-num font-bold text-[#4BE07A]">
+                            {gongsunSkillDef.nonAdaptivePct.toFixed(1)}%
+                          </span>
+                          /적응 지형{' '}
+                          <span className="font-mono-num font-bold text-[#4BE07A]">
+                            {gongsunSkillDef.adaptivePct.toFixed(1)}%
+                          </span>
+                          )을 발동합니다.
+                        </p>
+                        {gongsunSkillLv >= gongsunSkillCap && gongsunRank < GONGSUNZAN_MAX_RANK && (
+                          <p className="text-[11px] font-semibold text-[#F5B041]">
+                            현재 등급 레벨 상한(LV.{gongsunSkillCap}) 도달 — [등급] 승급 시 상한 확장
+                          </p>
                         )}
                       </div>
 
-                      <div className="grid grid-cols-1 @xl:grid-cols-5 gap-1">
-                        {masterTierList.slice(1).map((tier) => {
-                          const unlocked = masterGrade >= tier.grade;
-                          const isNext = nextMasterTier?.grade === tier.grade;
-                          const tierPromoLabel = getPromotionLabel(getMasterTierRequiredPromotionTier(tier.grade));
-                          return (
-                            <div
-                              key={tier.grade}
-                              className={`p-1.5 rounded border text-[10px] space-y-0.5 ${
-                                unlocked
-                                  ? 'bg-[#2E2316] border-[#D4A853]/80'
-                                  : isNext
-                                  ? 'bg-[#211A14] border-[#8F7043]'
-                                  : 'bg-[#19120D] border-[#3C2D21] opacity-70'
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-1 font-bold">
-                                <span className={unlocked ? 'text-[#F5D689]' : 'text-[#C8B9A3]'}>
-                                  {tier.grade}등급
-                                </span>
-                                <span className={unlocked ? 'text-[#65D16E]' : 'text-[#9A8A76]'}>
-                                  {unlocked ? '완료' : `${tierPromoLabel}+`}
-                                </span>
-                              </div>
-                              <div className="text-[#E6CE9E] font-semibold truncate" title={tier.title}>
-                                {tier.title}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {/* 2. 명장 20기능 개방 보드 (기본 10개 한도 -> S★★ 등급 + 명장 Ⅴ 풀만랩 달성 시 20개 전체 개방) */}
-                    <div
-                      data-testid="master-20-features-board"
-                      className="p-2.5 rounded border border-[#8F7043]/80 bg-[#1B140E] space-y-2"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-1.5">
-                        <div className="flex items-center gap-1.5 text-xs font-bold text-[#F5D689]">
-                          <Sparkles className="w-3.5 h-3.5 text-[#E5BC66] shrink-0" />
-                          <span>명장 20기능 개방 보드</span>
+                      {/* Ornamental Passive Divider */}
+                      <div className="flex items-center justify-center gap-3 py-1">
+                        <div className="h-[1px] flex-1 bg-gradient-to-r from-transparent via-[#7E633B] to-[#C8A15A]" />
+                        <div className="flex items-center gap-2 text-xs font-bold text-[#E6CE9E] tracking-wide">
+                          <span className="text-[#D4A853] text-[10px]">◆</span>
+                          <span>패시브 효과</span>
+                          <span className="text-[#D4A853] text-[10px]">◆</span>
                         </div>
-                        <span
-                          className={`px-2 py-0.5 rounded border text-[10.5px] font-mono-num font-bold ${
-                            isFullMasterUnlocked
-                              ? 'bg-[#3C2714] border-[#F5B041] text-[#FFE08A]'
-                              : 'bg-[#241B14] border-[#6E5333] text-[#C8B8A0]'
-                          }`}
-                        >
-                          {isFullMasterUnlocked
-                            ? `S★★ + 명장 Ⅴ 풀만랩 — 전체 ${unlockedFeatureIds.length}/${MAX_MASTER_FEATURE_CAP} 개방 가능`
-                            : `기본 ${BASE_MASTER_FEATURE_CAP}개 한정 · 현재 한도 ${unlockedFeatureIds.length}/${featureCap} (S★★+명장Ⅴ 시 20개)`}
-                        </span>
+                        <div className="h-[1px] flex-1 bg-gradient-to-l from-transparent via-[#7E633B] to-[#C8A15A]" />
                       </div>
 
-                      <div className="px-2 py-1.5 rounded bg-[#140F0B] border border-[#3B2C20] flex flex-wrap gap-x-3 gap-y-0.5 text-[10.5px] font-mono-num text-[#75D488]">
-                        <span>적용 중 보너스:</span>
-                        <span>능력치+{featureTotals.allStats}</span>
-                        <span>공+{featureTotals.atkPct}%</span>
-                        <span>책+{featureTotals.magPct}%</span>
-                        <span>방+{featureTotals.defPct}%</span>
-                        <span>병력+{featureTotals.hpPct}%</span>
-                        <span>치명+{featureTotals.critBonus}%</span>
-                        <span>치명상한+{featureTotals.critCapBonus}%</span>
-                        <span>관통+{featureTotals.defPiercePct}%</span>
-                        <span>개전기력+{featureTotals.startSp}</span>
-                        <span>턴기력+{featureTotals.spPerTurn}</span>
-                      </div>
-
-                      {(
-                        [
-                          {
-                            band: 'BASE' as const,
-                            title: '기본 명장 10기능 (1~10번)',
-                            badge: '기본 슬롯 10개 한도',
-                          },
-                          {
-                            band: 'MASTER' as const,
-                            title: '극의 명장 10기능 (11~20번)',
-                            badge: 'S★★ + 명장 Ⅴ 풀만랩 해금',
-                          },
-                        ] as const
-                      ).map((group) => {
-                        const groupFeatures = MASTER_FEATURES.filter((f) => f.tierBand === group.band);
-                        return (
-                          <div key={group.band} className="space-y-1.5">
-                            <div className="flex items-center justify-between text-[11px] pt-1 border-t border-[#36281D]">
-                              <span className="font-bold text-[#E6CE9E]">{group.title}</span>
-                              <span className="text-[10px] text-[#B7A68F]">{group.badge}</span>
-                            </div>
-                            <div className="grid grid-cols-1 @xl:grid-cols-2 gap-1.5">
-                              {groupFeatures.map((feat) => {
-                                const unlocked = unlockedFeatureIds.includes(feat.id);
-                                const check = canUnlockMasterFeature(hero, feat);
-                                const hasRes = gold >= feat.goldCost && promotionSeals >= feat.sealCost;
-                                const canBuy = check.ok && hasRes && Boolean(onUnlockMasterFeature);
-                                return (
-                                  <div
-                                    key={feat.id}
-                                    className={`p-2 rounded border flex items-center justify-between gap-2 ${
-                                      unlocked
-                                        ? 'bg-[#251E14] border-[#D4A853]/85'
-                                        : check.ok
-                                        ? 'bg-[#1D1610] border-[#6E5333]'
-                                        : 'bg-[#140F0B] border-[#35281D] opacity-80'
-                                    }`}
-                                  >
-                                    <div className="min-w-0 space-y-0.5">
-                                      <div className="flex items-center gap-1.5 text-[11px]">
-                                        <span className="font-mono-num text-[#B7A68F] shrink-0">
-                                          #{feat.order}
-                                        </span>
-                                        <span className="font-bold text-[#F5ECD9] truncate">
-                                          {feat.name}
-                                        </span>
-                                        <span className="text-[10px] font-mono-num text-[#D4A853] shrink-0">
-                                          {getPromotionLabel(feat.requiredPromotionTier)}·명장{feat.requiredMasterGrade}
-                                        </span>
-                                      </div>
-                                      <div className="text-[10px] text-[#75D488] truncate">
-                                        {feat.summary}
-                                      </div>
-                                    </div>
-
-                                    {unlocked ? (
-                                      <span className="px-2 py-0.5 rounded bg-[#1D3122] text-[#65D16E] text-[10px] font-bold shrink-0">
-                                        개방됨
-                                      </span>
-                                    ) : (
-                                      <button
-                                        type="button"
-                                        disabled={!canBuy}
-                                        title={check.reason ?? `${feat.goldCost}은 · ${feat.sealCost}인장`}
-                                        onClick={() => {
-                                          if (!onUnlockMasterFeature) return;
-                                          const msg = onUnlockMasterFeature(hero.id, feat.id);
-                                          setMasterFeedback(msg);
-                                        }}
-                                        className={`px-2 py-1 rounded text-[10px] font-bold whitespace-nowrap shrink-0 ${
-                                          canBuy
-                                            ? 'bg-[#C99C4A] hover:bg-[#E0B35E] text-[#1A120A] cursor-pointer'
-                                            : 'bg-[#251C14] text-[#786552] cursor-not-allowed'
-                                        }`}
-                                      >
-                                        {check.ok
-                                          ? `개방 (${feat.goldCost}은${feat.sealCost > 0 ? `·${feat.sealCost}인` : ''})`
-                                          : check.reason?.includes('한도')
-                                          ? '한도 초과'
-                                          : '조건 미달'}
-                                      </button>
-                                    )}
-                                  </div>
-                                );
-                              })}
-                            </div>
+                      <div className="p-3 rounded-lg border border-[#4E3C2B] bg-[#16100B] text-center space-y-1.5">
+                        {gongsunSkillLv < 10 ? (
+                          <div className="text-xs font-semibold text-[#9E8B74]">
+                            미해금 (LV.10 달성 시 분노치 상한 +10 해금 · 10레벨 단위 누적 최대 +90)
                           </div>
-                        );
-                      })}
-                    </div>
-
-                    {/* 3. 직업 · 등급별 최고 속성 상한 & 친화력 한계 현황 (+ 병서 수련 바로가기) */}
-                    <div className="p-2.5 rounded border border-[#5C4532] bg-[#1C140F] space-y-2">
-                      <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
-                        <span className="font-bold text-[#E6CE9E]">
-                          직업·등급 속성 상한 ({cls.name} · {getPromotionLabel(promoTier)})
-                        </span>
-                        <div className="flex items-center gap-2">
-                          <span className="text-[10.5px] font-mono-num text-[#B7A68F]">
-                            친화력 한계 {affVal}/{affCap}
-                            {affCap < 100 ? ' (성정 제한)' : ''}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleSwitchMainTab('BOOK')}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#8F7043] bg-[#2B2017] hover:bg-[#3A2B1E] text-[10.5px] font-bold text-[#F3DFB1] cursor-pointer whitespace-nowrap"
-                          >
-                            <BookOpen className="w-3 h-3 text-[#D4A853]" />
-                            <span>병서 EXP 수련 이동</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2">
-                        {(
-                          [
-                            { key: 'ldr', label: '통솔', color: '#E5BC66', finalVal: core.ldr },
-                            { key: 'str', label: '무력', color: '#E05A47', finalVal: core.str },
-                            { key: 'int', label: '지력', color: '#66A6E3', finalVal: core.int },
-                            { key: 'agi', label: '민첩', color: '#65D16E', finalVal: core.agi },
-                          ] as const
-                        ).map((st) => {
-                          const baseVal = trained.capped[st.key];
-                          const capVal = trained.caps[st.key];
-                          const pct = Math.min(100, Math.round((baseVal / Math.max(1, capVal)) * 100));
-                          return (
-                            <div key={st.key} className="p-2 rounded bg-[#140F0B] border border-[#3B2C20] space-y-1">
-                              <div className="flex items-center justify-between text-[11px]">
-                                <span className="font-bold" style={{ color: st.color }}>
-                                  {st.label} (실전 {st.finalVal})
-                                </span>
-                                <span className="font-mono-num text-[#E8DCC8]">
-                                  {baseVal} / {capVal}
-                                  {trained.cappedFlags[st.key] ? ' [상한]' : ''}
-                                </span>
-                              </div>
-                              <div className="h-1.5 w-full rounded bg-[#0E0A07] overflow-hidden">
-                                <div
-                                  className="h-full transition-all duration-300"
-                                  style={{ width: `${pct}%`, backgroundColor: st.color }}
-                                />
-                              </div>
+                        ) : (
+                          <>
+                            <div className="text-xs font-bold text-[#4BE07A]">
+                              분노치 상한 +{gongsunBonuses?.maxSpBonus ?? 0} 적용 중
                             </div>
-                          );
-                        })}
+                            <div className="text-[11px] text-[#C8B8A0]">
+                              10레벨 단위 해금 ({Math.floor(gongsunSkillLv / 10)}/9단계 달성
+                              {gongsunSkillLv < 90
+                                ? ` · 다음 패시브: LV.${(Math.floor(gongsunSkillLv / 10) + 1) * 10}`
+                                : ' · 전 단계 완료'}
+                              )
+                            </div>
+                          </>
+                        )}
                       </div>
                     </div>
-                  </div>
-                )}
 
-                {masterSubView === 'ELEMENT' && (
-                  <div className="flex-1 min-h-0 flex flex-col gap-2.5 overflow-y-auto pr-1">
-                    <div className="p-3 rounded border border-[#4B392A] bg-[#1C140F] flex flex-wrap items-center justify-between gap-2">
-                      <div className="text-xs space-y-0.5">
-                        <div className="font-bold flex items-center gap-1.5" style={{ color: elem.color }}>
-                          <Wand2 className="w-3.5 h-3.5" />
-                          오행 — {elem.name}({elem.hanja}) Lv.{elemLv}/{MAX_ELEMENT_LEVEL}
-                        </div>
-                        <div className="text-[11px] text-[#75D488]">공·책·방 +{elemBonusPct}%</div>
-                      </div>
-                      {elemCost ? (
-                        <button
-                          type="button"
-                          disabled={gold < elemCost.gold || stones < elemCost.stones}
-                          onClick={() => onTrainElement(hero.id)}
-                          className={`px-2.5 py-1 rounded text-[11px] font-bold whitespace-nowrap ${
-                            gold >= elemCost.gold && stones >= elemCost.stones
-                              ? 'bg-[#C99C4A] text-[#1A120A] cursor-pointer'
-                              : 'bg-[#261D16] text-[#6A5A49] cursor-not-allowed'
-                          }`}
-                        >
-                          오행 단련 ({elemCost.gold}은·{elemCost.stones}석)
-                        </button>
-                      ) : (
-                        <span className="text-xs font-bold text-[#FF6B4A]">MAX</span>
-                      )}
-                    </div>
-
-                    <div className="p-3 rounded border border-[#4B392A] bg-[#1C140F] flex items-center justify-between gap-2">
-                      <div className="text-xs space-y-0.5">
-                        <div className="font-bold text-[#E6CE9E]">
-                          장수 진형: {FORMATIONS[heroFormId].name} Lv.{docLv}/{MAX_FORMATION_LEVEL}
-                        </div>
-                        <div className="text-[11px] text-[#C8B8A0]">
-                          {heroSlot?.row === 'BACK'
-                            ? FORMATIONS[heroFormId].backBonusLabel
-                            : FORMATIONS[heroFormId].frontBonusLabel}
-                        </div>
-                      </div>
+                    {/* Bottom Action Controls */}
+                    <div className="shrink-0 pt-2 border-t border-[#4B392A] flex flex-wrap items-center justify-between gap-2">
                       <button
                         type="button"
-                        onClick={() => setShowSquadModal(true)}
-                        className="px-2.5 py-1 rounded border border-[#7C603A] bg-[#2D2117] hover:bg-[#3E2E20] text-[11px] font-bold text-[#F0D395] cursor-pointer whitespace-nowrap shrink-0"
+                        onClick={() => {
+                          setSkillPreviewPage(Math.min(9, Math.max(1, Math.ceil(gongsunSkillLv / 10))));
+                          setShowSkillPreviewModal(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#7E633B] bg-[#241B14] hover:bg-[#34261B] text-xs font-bold text-[#EDE0C8] cursor-pointer whitespace-nowrap"
                       >
-                        진법 연마 · 배치
+                        <Search className="w-3.5 h-3.5 text-[#D4A853]" />
+                        <span>미리보기</span>
                       </button>
+
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <button
+                          type="button"
+                          disabled={
+                            !onUpgradeGongsunSkill ||
+                            gongsunSkillLv >= gongsunSkillCap ||
+                            masterBooks < gongsunNextBookCost
+                          }
+                          onClick={() => {
+                            if (!onUpgradeGongsunSkill) return;
+                            setMasterFeedback(onUpgradeGongsunSkill('ONE'));
+                          }}
+                          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded border text-xs font-bold whitespace-nowrap transition-colors ${
+                            gongsunSkillLv < gongsunSkillCap && masterBooks >= gongsunNextBookCost
+                              ? 'border-[#D4A853] bg-gradient-to-b from-[#7E5D30] to-[#563D1C] hover:brightness-110 text-[#FFF5DC] cursor-pointer shadow'
+                              : 'border-[#3E3024] bg-[#211912] text-[#6E5C4A] cursor-not-allowed'
+                          }`}
+                        >
+                          <BookOpen className="w-3.5 h-3.5 text-[#7CB7F2]" />
+                          <span>
+                            {gongsunSkillLv >= GONGSUNZAN_MAX_SKILL_LEVEL
+                              ? '최대 레벨'
+                              : gongsunSkillLv >= gongsunSkillCap
+                              ? `상한 LV.${gongsunSkillCap}`
+                              : `${gongsunNextBookCost} 1회 업그레이드`}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={!onUpgradeGongsunSkill || gongsunFastPlan.levelsGained <= 0}
+                          onClick={() => {
+                            if (!onUpgradeGongsunSkill) return;
+                            setMasterFeedback(onUpgradeGongsunSkill('FAST'));
+                          }}
+                          className={`px-3.5 py-1.5 rounded border text-xs font-bold whitespace-nowrap transition-colors ${
+                            gongsunFastPlan.levelsGained > 0
+                              ? 'border-[#C89C4A] bg-gradient-to-b from-[#986B29] to-[#6E4917] hover:brightness-110 text-[#FFF5DC] cursor-pointer shadow'
+                              : 'border-[#3E3024] bg-[#211912] text-[#6E5C4A] cursor-not-allowed'
+                          }`}
+                        >
+                          {gongsunFastPlan.levelsGained > 0
+                            ? `빠른 업그레이드 (+${gongsunFastPlan.levelsGained}LV)`
+                            : '빠른 업그레이드'}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 )}
 
-                {masterSubView === 'RIVAL' && (
-                  <div className="flex-1 min-h-0 space-y-2 overflow-y-auto pr-1">
-                    <div className="p-2.5 rounded border border-[#6E5333] bg-[#1C140F] flex flex-wrap items-center justify-between gap-1 text-[11px]">
-                      <span className="font-bold text-[#F3D283] flex items-center gap-1">
-                        <Flame className="w-3.5 h-3.5 text-[#E87664]" />
-                        숙적 상시 시너지
-                      </span>
-                      <span className="font-mono-num font-bold text-[#65D16E]">
-                        핵심+{rivalSynergy.coreBonus} · 공+{rivalSynergy.atkPct}% · 치명+{rivalSynergy.critBonus}%
-                      </span>
-                    </div>
-                    {rivalSynergy.allRivals.map((link) => {
-                      const rTpl = HERO_TEMPLATES[link.rivalId];
-                      if (!rTpl) return null;
-                      return (
-                        <div
-                          key={link.rivalId}
-                          className={`p-2.5 rounded border flex items-center justify-between gap-2 ${
-                            link.ownedInRoster
-                              ? 'bg-[#2A1D18] border-[#E05A47]/80'
-                              : 'bg-[#19120D] border-[#443326] opacity-75'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <HeroPortrait
-                              src={rTpl.portraitUrl}
-                              name={rTpl.name}
-                              element={rTpl.element}
-                              promotionTier={roster[rTpl.id]?.promotionTier ?? 0}
-                              size="xs"
-                            />
-                            <div className="min-w-0">
-                              <div className="text-xs font-bold text-[#F5E8CE] truncate">
-                                {rTpl.name} · {link.title}
-                              </div>
-                              <div className="text-[10px] text-[#C5B6A2] truncate">{link.offFieldFlavor}</div>
+                {masterSubView === 'RANK' && (
+                  <div data-testid="gongsun-master-rank-panel" className="flex-1 min-h-0 flex flex-col justify-between gap-2 overflow-y-auto pr-1">
+                    <div className="space-y-2.5">
+                      {/* Promotion Preview Block */}
+                      <div className="flex items-center justify-center gap-3 py-0.5">
+                        <div className="h-[1px] flex-1 bg-gradient-to-r from-transparent via-[#9A7A49] to-[#D4A853]" />
+                        <div className="flex items-center gap-2 text-xs font-bold text-[#F5D689]">
+                          <span className="text-[#D4A853] text-[10px]">◆</span>
+                          <span>{gongsunNextRankDef ? '승급 미리보기' : '최고 명장 등급 달성'}</span>
+                          <span className="text-[#D4A853] text-[10px]">◆</span>
+                        </div>
+                        <div className="h-[1px] flex-1 bg-gradient-to-l from-transparent via-[#9A7A49] to-[#D4A853]" />
+                      </div>
+
+                      {gongsunNextRankDef ? (
+                        <div className="p-3 rounded-lg border border-[#5B4532] bg-[#18120D] flex items-center justify-between gap-3">
+                          <div className="flex-1 min-w-0 space-y-1.5 text-xs">
+                            <div className="flex items-center gap-1.5">
+                              <span className="px-1.5 py-0.5 rounded bg-[#2B2015] border border-[#7A5E39] text-[10px] font-bold text-[#E6CE9E] shrink-0">
+                                명장 {gongsunNextRankDef.rank}/8
+                              </span>
+                              <span className="font-bold text-[#F5D689] truncate">
+                                {gongsunNextRankDef.displayName}
+                              </span>
+                            </div>
+                            <div className="text-[#EDE1CB]">
+                              <span className="text-[#E6CE9E] font-semibold">명장 스킬: </span>
+                              레벨 상한{' '}
+                              <span className="font-mono-num">LV.{gongsunNextRankDef.prevSkillCap}</span> →{' '}
+                              <span className="font-mono-num font-bold text-[#4BE07A]">
+                                LV.{gongsunNextRankDef.nextSkillCap}
+                              </span>
+                            </div>
+                            <div className="text-[#DFD1BC] leading-relaxed">
+                              <span className="text-[#E6CE9E] font-semibold">새로운 특성: </span>
+                              {gongsunNextRankDef.traitDescription}
                             </div>
                           </div>
-                          <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
-                              link.ownedInRoster ? 'bg-[#1D3122] text-[#65D16E]' : 'bg-[#241B14] text-[#8E7C68]'
-                            }`}
-                          >
-                            {link.ownedInRoster ? '발동 중' : '미보유'}
+
+                          {/* Required Shard / Faction Token Card */}
+                          <div className="shrink-0 w-20 p-1.5 rounded border border-[#8F7043] bg-[#221912] flex flex-col items-center gap-1 text-center">
+                            {gongsunNextRankDef.costType === 'SHARD' ? (
+                              <>
+                                <HeroPortrait
+                                  src={tpl.portraitUrl}
+                                  name={tpl.name}
+                                  element={tpl.element}
+                                  promotionTier={promoTier}
+                                  gongsunMasterRank={gongsunRank}
+                                  size="xs"
+                                />
+                                <div className="text-[10px] font-bold text-[#F3DFB1]">공손찬</div>
+                                <div
+                                  className={`text-[10.5px] font-mono-num font-bold ${
+                                    mats >= gongsunNextRankDef.costCount ? 'text-[#4BE07A]' : 'text-[#E06A5A]'
+                                  }`}
+                                >
+                                  {mats} / {gongsunNextRankDef.costCount}
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <div className="w-9 h-9 rounded border border-[#D4A853] bg-gradient-to-b from-[#4B391E] to-[#241A0D] flex items-center justify-center text-[#F5D689]">
+                                  <Shield className="w-5 h-5" />
+                                </div>
+                                <div className="text-[10px] font-bold text-[#F3DFB1]">동일 진영(군)</div>
+                                <div
+                                  className={`text-[10.5px] font-mono-num font-bold ${
+                                    warlordFactionTokens >= gongsunNextRankDef.costCount
+                                      ? 'text-[#4BE07A]'
+                                      : 'text-[#E06A5A]'
+                                  }`}
+                                >
+                                  {warlordFactionTokens} / {gongsunNextRankDef.costCount}
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="p-3 rounded-lg border border-[#D4A853]/70 bg-[#251C12] text-center text-xs font-bold text-[#F5D689]">
+                          공손찬 적 2성 (8/8단계 · 스킬 상한 LV.90) 최고 등급에 도달했습니다.
+                        </div>
+                      )}
+
+                      {/* Master Trait Section */}
+                      <div className="flex items-center justify-center gap-3 py-0.5">
+                        <div className="h-[1px] flex-1 bg-gradient-to-r from-transparent via-[#7E633B] to-[#C8A15A]" />
+                        <div className="flex items-center gap-2 text-xs font-bold text-[#E6CE9E]">
+                          <span className="text-[#D4A853] text-[10px]">◆</span>
+                          <span>명장 특성</span>
+                          <span className="text-[#D4A853] text-[10px]">◆</span>
+                        </div>
+                        <div className="h-[1px] flex-1 bg-gradient-to-l from-transparent via-[#7E633B] to-[#C8A15A]" />
+                      </div>
+
+                      <div className="space-y-1.5 text-xs">
+                        <div className="p-2.5 rounded border border-[#D4A853]/65 bg-[#211811] text-[#F5ECD9] flex items-center justify-between gap-2">
+                          <span>{GONGSUNZAN_BASE_MASTER_TRAIT.description}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-[#1A2F20] text-[#4BE07A] text-[10px] font-bold shrink-0">
+                            기본 활성
                           </span>
                         </div>
-                      );
-                    })}
+
+                        {GONGSUNZAN_MASTER_RANKS.map((rk) => {
+                          const unlocked = gongsunRank >= rk.rank;
+                          return (
+                            <div
+                              key={rk.rank}
+                              className={`p-2 rounded border flex items-start justify-between gap-2 text-[11px] ${
+                                unlocked
+                                  ? 'bg-[#251D13] border-[#C89C4A]/70 text-[#F3E9D4]'
+                                  : 'bg-[#15100B] border-[#382A1F] text-[#8E7C68]'
+                              }`}
+                            >
+                              <div className="min-w-0 leading-relaxed">
+                                <span className={`font-bold mr-1.5 ${unlocked ? 'text-[#F5D689]' : 'text-[#7C6B59]'}`}>
+                                  [{rk.displayName}]
+                                </span>
+                                <span>{rk.traitDescription}</span>
+                              </div>
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                                  unlocked
+                                    ? 'bg-[#1A2F20] text-[#4BE07A]'
+                                    : 'bg-[#1F1711] text-[#7D6C58]'
+                                }`}
+                              >
+                                {unlocked ? '해금됨' : '미해금'}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Bottom Action Controls */}
+                    <div className="shrink-0 pt-2 border-t border-[#4B392A] flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowRankPreviewModal(true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#7E633B] bg-[#241B14] hover:bg-[#34261B] text-xs font-bold text-[#EDE0C8] cursor-pointer whitespace-nowrap"
+                      >
+                        <Search className="w-3.5 h-3.5 text-[#D4A853]" />
+                        <span>미리보기</span>
+                      </button>
+
+                      {gongsunNextRankDef ? (
+                        (() => {
+                          const canPromoteRank =
+                            gongsunNextRankDef.costType === 'SHARD'
+                              ? mats >= gongsunNextRankDef.costCount
+                              : warlordFactionTokens >= gongsunNextRankDef.costCount;
+                          return (
+                            <button
+                              type="button"
+                              disabled={!onPromoteGongsunRank || !canPromoteRank}
+                              onClick={() => {
+                                if (!onPromoteGongsunRank) return;
+                                setMasterFeedback(onPromoteGongsunRank());
+                              }}
+                              className={`px-5 py-1.5 rounded border text-xs font-bold whitespace-nowrap transition-colors ${
+                                canPromoteRank
+                                  ? 'border-[#E2B75B] bg-gradient-to-b from-[#9E6E28] to-[#6E4815] hover:brightness-110 text-[#FFF5DC] cursor-pointer shadow'
+                                  : 'border-[#3E3024] bg-[#211912] text-[#6E5C4A] cursor-not-allowed'
+                              }`}
+                            >
+                              승급
+                            </button>
+                          );
+                        })()
+                      ) : (
+                        <span className="px-3 py-1 rounded border border-[#D4A853] bg-[#362717] text-xs font-bold text-[#F5D689]">
+                          최고 등급 완료
+                        </span>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
@@ -2403,8 +2344,8 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                     <span>무력 {core.str} ({trained.capped.str}/{trained.caps.str})</span>
                     <span>지력 {core.int} ({trained.capped.int}/{trained.caps.int})</span>
                     <span>민첩 {core.agi} ({trained.capped.agi}/{trained.caps.agi})</span>
-                    <span>공격+{castleBuffs.atkPct + rivalSynergy.atkPct + featureTotals.atkPct}%</span>
-                    <span>책략+{castleBuffs.magPct + rivalSynergy.magPct + featureTotals.magPct}%</span>
+                    <span>공격+{castleBuffs.atkPct + rivalSynergy.atkPct}%</span>
+                    <span>책략+{castleBuffs.magPct + rivalSynergy.magPct}%</span>
                   </div>
                 </div>
 
@@ -2545,14 +2486,20 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
           <div className="w-full max-w-md max-h-[92%] flex flex-col rounded-lg bg-[#271D15] border-2 border-[#8F7043] shadow-2xl overflow-hidden">
             {(() => {
               const isSig = inspectedSkill.id === tpl.signatureSkillId;
-              const isAwk = isZhaoyun && inspectedSkill.id === tpl.awakenedSkillId;
-              const lv = isAwk ? 5 : hero.skillLevels[inspectedSkill.id] ?? 1;
+              const isMasterSkill = masterEligible && inspectedSkill.id === GONGSUNZAN_MASTER_SKILL_META.id;
+              const lv = isMasterSkill ? 5 : hero.skillLevels[inspectedSkill.id] ?? 1;
               const grade = getSkillGrade(lv);
-              const gradeLabel = inspectedSkill.gradeLabel ?? getSkillGradeBadgeLabel(lv);
-              const gradeColor = inspectedSkill.gradeLabel ? '#BA85E8' : getSkillGradeColor(grade);
+              const gradeLabel = isMasterSkill
+                ? `명장 LV.${gongsunSkillLv}`
+                : inspectedSkill.gradeLabel ?? getSkillGradeBadgeLabel(lv);
+              const gradeColor = isMasterSkill
+                ? '#F5D689'
+                : inspectedSkill.gradeLabel
+                ? '#BA85E8'
+                : getSkillGradeColor(grade);
               const effSp = inspectedSkill.isPassive ? 0 : getSkillEffectiveSpCost(inspectedSkill, lv);
               const multPct = Math.round(inspectedSkill.powerRatio * getSkillPowerMultiplier(lv) * 100);
-              const promoCost = !isAwk && !inspectedSkill.isPassive ? getSkillPromoteCost(lv) : null;
+              const promoCost = !isMasterSkill && !inspectedSkill.isPassive ? getSkillPromoteCost(lv) : null;
               const canPromo =
                 promoCost !== null && gold >= promoCost.gold && stones >= promoCost.books;
               const equipped = hero.equippedSkillIds.includes(inspectedSkill.id);
@@ -2587,7 +2534,9 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         {elemS.name}({elemS.hanja}) · {inspectedSkill.isPassive ? '지원 패시브' : SKILL_TYPE_KO[inspectedSkill.type]}
                       </span>
                       <span className="font-mono-num text-[#C5B49C]">
-                        {inspectedSkill.isPassive
+                        {isMasterSkill
+                          ? `분노치 ${GONGSUNZAN_MASTER_SKILL_META.spCost} · 사거리 3 · 범위 2칸 · 비적응 ${gongsunSkillDef.nonAdaptivePct.toFixed(1)}% / 적응 ${gongsunSkillDef.adaptivePct.toFixed(1)}%`
+                          : inspectedSkill.isPassive
                           ? `전투 자동 지원 · 위력 ${Math.round(inspectedSkill.powerRatio * 100)}% (치명타 없음)`
                           : `기력 ${effSp} · 쿨 ${inspectedSkill.cooldown}T · 사거리 ${inspectedSkill.range}${
                               inspectedSkill.powerRatio > 0 ? ` · 위력 ${multPct}%` : ''
@@ -2601,14 +2550,16 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       </div>
                     ) : (
                       <div className="p-2 rounded bg-[#1A130E] border border-[#493728] text-[11px] font-mono-num text-[#74C886]">
-                        {getSkillScalingTable(inspectedSkill)
-                          .map((r) => `${r.grade}:${r.multiplierText}`)
-                          .join(' · ')}
+                        {isMasterSkill
+                          ? `명장비결 강화 (상한 LV.${gongsunSkillCap} / 최대 LV.90) · 10레벨마다 분노치 상한 +10`
+                          : getSkillScalingTable(inspectedSkill)
+                              .map((r) => `${r.grade}:${r.multiplierText}`)
+                              .join(' · ')}
                       </div>
                     )}
 
                     <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#4B392A]">
-                      {!isSig && !isAwk && (
+                      {!isSig && !isMasterSkill && (
                         <button
                           type="button"
                           disabled={!compatible && !equipped}
@@ -2625,21 +2576,18 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         </button>
                       )}
 
-                      {isAwk ? (
-                        zyAwakened ? (
-                          <span className="text-xs font-bold text-[#F5B041]">조운 명장 5등급 해금됨</span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSkillModalId(null);
-                              handleSwitchMainTab('MASTER');
-                            }}
-                            className="px-3 py-1.5 rounded text-xs font-bold whitespace-nowrap bg-[#C8943A] text-[#1A120A] cursor-pointer"
-                          >
-                            조운 명장 5등급 달성 시 해금 (이동)
-                          </button>
-                        )
+                      {isMasterSkill ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSkillModalId(null);
+                            setMasterSubView('SKILL');
+                            handleSwitchMainTab('MASTER');
+                          }}
+                          className="px-3 py-1.5 rounded text-xs font-bold whitespace-nowrap bg-[#C8943A] text-[#1A120A] cursor-pointer"
+                        >
+                          공손찬 명장 스킬 강화로 이동
+                        </button>
                       ) : inspectedSkill.isPassive ? (
                         <span className="text-xs font-bold text-[#BA85E8]">영웅등급 패시브</span>
                       ) : promoCost ? (
@@ -2873,6 +2821,17 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                 “{tpl.quote}”
               </div>
               <p className="text-[#D8CBB8] leading-relaxed">{tpl.bio}</p>
+              {hero.id === 'gongsunzan' && (
+                <div className="p-3 rounded border border-[#8F7043]/80 bg-[#231910] space-y-1.5">
+                  <div className="font-bold text-[#F5D689]">{GONGSUNZAN_BIOGRAPHY.title}</div>
+                  <div className="text-[11px] text-[#C8B8A0]">{GONGSUNZAN_BIOGRAPHY.era}</div>
+                  {GONGSUNZAN_BIOGRAPHY.paragraphs.map((p, idx) => (
+                    <p key={idx} className="text-[#E3DAC8] leading-relaxed">
+                      {p}
+                    </p>
+                  ))}
+                </div>
+              )}
 
               {primaryRivalMeta && primaryRivalTpl && (
                 <div className="p-3 rounded border border-[#E05A47]/50 bg-[#231814] space-y-1">
@@ -2953,6 +2912,257 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
           onClose={() => setTreasureSkillState(null)}
           compact={compact}
         />
+      )}
+
+      {/* Modal 4: 공손찬 명장 스킬 '레벨 미리보기' (LV.2..90, 9페이지) */}
+      {showSkillPreviewModal && masterEligible && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 @xl:p-4">
+          <div className="w-full max-w-2xl max-h-[92%] flex flex-col rounded-lg bg-[#241A12] border-2 border-[#9A7A49] shadow-2xl overflow-hidden">
+            <div className="shrink-0 px-4 py-2.5 bg-gradient-to-r from-[#2D2016] via-[#402D1E] to-[#2D2016] border-b border-[#7C603A] flex items-center justify-between gap-2">
+              <span className="text-sm font-bold text-[#F5D689]">레벨 미리보기</span>
+              <div className="flex items-center gap-3 text-xs font-mono-num">
+                <span className="text-[#E6CE9E]">
+                  현재 레벨: <strong className="text-[#4BE07A]">LV.{gongsunSkillLv}</strong>
+                </span>
+                <span className="text-[#7CB7F2]">명장비결 {masterBooks.toLocaleString()}</span>
+                <button
+                  type="button"
+                  onClick={() => setShowSkillPreviewModal(false)}
+                  className="text-[#D4B88A] hover:text-white cursor-pointer"
+                  aria-label="닫기"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="shrink-0 grid grid-cols-[72px_84px_1fr] px-4 py-2 bg-[#1B130D] border-b border-[#4E3C2B] text-xs font-bold text-[#D9BE89]">
+              <span className="text-center">레벨</span>
+              <span className="text-center">필요</span>
+              <span className="text-center">해금</span>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-[#3D2E21] px-2 overscroll-contain">
+              {(() => {
+                const startLv = (skillPreviewPage - 1) * 10 + 2;
+                const endLv = Math.min(GONGSUNZAN_MAX_SKILL_LEVEL, startLv + 9);
+                const rows = [];
+                for (let lv = startLv; lv <= endLv; lv++) {
+                  rows.push(getGongsunSkillLevelDef(lv));
+                }
+                return rows.map((row) => {
+                  const reached = gongsunSkillLv >= row.level;
+                  return (
+                    <div
+                      key={row.level}
+                      className={`grid grid-cols-[72px_84px_1fr] items-center gap-2 py-2.5 px-2 text-xs ${
+                        reached ? 'bg-[#261D13]/70' : ''
+                      }`}
+                    >
+                      <div className="text-center font-mono-num font-bold">
+                        <span className={reached ? 'text-[#4BE07A]' : 'text-[#EDE1CB]'}>
+                          LV.{row.level}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-center">
+                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#5B4532] bg-[#17110C] font-mono-num text-[11px] font-bold text-[#F5ECD9]">
+                          <BookOpen className="w-3 h-3 text-[#7CB7F2]" />
+                          {row.bookCost}
+                        </span>
+                      </div>
+                      <div className="text-[11.5px] text-[#EDE1CB] leading-snug space-y-1">
+                        <div>
+                          비적응 지형{' '}
+                          <span className="font-mono-num font-bold text-[#4BE07A]">
+                            {row.nonAdaptivePct.toFixed(1)}%
+                          </span>
+                          <span className="font-mono-num text-[#7CC4FA] ml-1">
+                            (+{row.deltaNonAdaptivePct.toFixed(1)}%)
+                          </span>{' '}
+                          / 적응 지형{' '}
+                          <span className="font-mono-num font-bold text-[#4BE07A]">
+                            {row.adaptivePct.toFixed(1)}%
+                          </span>
+                          <span className="font-mono-num text-[#7CC4FA] ml-1">
+                            (+{row.deltaAdaptivePct.toFixed(1)}%)
+                          </span>
+                        </div>
+                        {row.isMilestonePassive && (
+                          <div className="inline-block px-2 py-0.5 rounded bg-[#2B1F11] border border-[#D4A853]/70 text-[10.5px] font-bold text-[#F5D689]">
+                            패시브: {row.milestoneText}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                });
+              })()}
+            </div>
+
+            <div className="shrink-0 px-4 py-2.5 bg-[#1B130D] border-t border-[#5B4532] flex items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={skillPreviewPage <= 1}
+                  onClick={() => setSkillPreviewPage(1)}
+                  className="p-1.5 rounded border border-[#5B4532] bg-[#241B14] disabled:opacity-35 text-[#E6CE9E] cursor-pointer"
+                  aria-label="첫 페이지"
+                >
+                  <ChevronsLeft className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={skillPreviewPage <= 1}
+                  onClick={() => setSkillPreviewPage((p) => Math.max(1, p - 1))}
+                  className="p-1.5 rounded border border-[#5B4532] bg-[#241B14] disabled:opacity-35 text-[#E6CE9E] cursor-pointer"
+                  aria-label="이전 페이지"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <span className="px-3 font-mono-num font-bold text-[#F5ECD9]">
+                  {skillPreviewPage} / 9
+                </span>
+                <button
+                  type="button"
+                  disabled={skillPreviewPage >= 9}
+                  onClick={() => setSkillPreviewPage((p) => Math.min(9, p + 1))}
+                  className="p-1.5 rounded border border-[#5B4532] bg-[#241B14] disabled:opacity-35 text-[#E6CE9E] cursor-pointer"
+                  aria-label="다음 페이지"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={skillPreviewPage >= 9}
+                  onClick={() => setSkillPreviewPage(9)}
+                  className="p-1.5 rounded border border-[#5B4532] bg-[#241B14] disabled:opacity-35 text-[#E6CE9E] cursor-pointer"
+                  aria-label="마지막 페이지"
+                >
+                  <ChevronsRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSkillPreviewPage(9)}
+                className="px-3.5 py-1 rounded border border-[#9A7A49] bg-[#36281C] hover:bg-[#493727] text-xs font-bold text-[#F5D689] cursor-pointer"
+              >
+                만
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 5: 공손찬 명장 등급 '승급 미리보기' (1~8등급 전체) */}
+      {showRankPreviewModal && masterEligible && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 @xl:p-4">
+          <div className="w-full max-w-3xl max-h-[92%] flex flex-col rounded-lg bg-[#241A12] border-2 border-[#9A7A49] shadow-2xl overflow-hidden">
+            <div className="shrink-0 px-4 py-2.5 bg-gradient-to-r from-[#2D2016] via-[#402D1E] to-[#2D2016] border-b border-[#7C603A] flex items-center justify-between">
+              <span className="text-sm font-bold text-[#F5D689]">승급 미리보기</span>
+              <button
+                type="button"
+                onClick={() => setShowRankPreviewModal(false)}
+                className="text-[#D4B88A] hover:text-white cursor-pointer"
+                aria-label="닫기"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="shrink-0 grid grid-cols-[120px_190px_1fr] px-4 py-2 bg-[#1B130D] border-b border-[#4E3C2B] text-xs font-bold text-[#D9BE89]">
+              <span className="text-center">등급</span>
+              <span className="text-center">필요</span>
+              <span className="text-center">해금</span>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-[#473626] px-2 overscroll-contain">
+              {GONGSUNZAN_MASTER_RANKS.map((rk) => {
+                const unlocked = gongsunRank >= rk.rank;
+                const bannerBg =
+                  rk.tierTone === 'RED'
+                    ? 'from-[#9A2525] to-[#6B1515] border-[#F2796B]'
+                    : rk.tierTone === 'GOLD'
+                    ? 'from-[#B58928] to-[#7D5B14] border-[#F5D689]'
+                    : 'from-[#9E5625] to-[#6E3714] border-[#DF8B50]';
+
+                return (
+                  <div
+                    key={rk.rank}
+                    className={`grid grid-cols-1 @md:grid-cols-[120px_190px_1fr] items-center gap-3 py-3 px-2 ${
+                      unlocked ? 'bg-[#2A2014]/65' : ''
+                    }`}
+                  >
+                    {/* Col 1: Banner + Stars */}
+                    <div className="flex flex-col items-center justify-center gap-1">
+                      <div
+                        className={`px-3 py-1 rounded-full border bg-gradient-to-b ${bannerBg} text-xs font-bold text-[#FFF5DC] shadow`}
+                      >
+                        {rk.badgeLabel}
+                      </div>
+                      <div className="h-4 flex items-center gap-0.5 text-[#F5C542]">
+                        {Array.from({ length: rk.starCount }).map((_, idx) => (
+                          <Star key={idx} className="w-3.5 h-3.5 fill-[#F5C542]" />
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Col 2: Cost Cards */}
+                    <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                      {Array.from({ length: rk.costCount }).map((_, idx) => (
+                        <div
+                          key={idx}
+                          className="w-12 p-1 rounded border border-[#8F7043] bg-[#18120D] flex flex-col items-center gap-0.5 text-center"
+                        >
+                          {rk.costType === 'SHARD' ? (
+                            <>
+                              <HeroPortrait
+                                src={tpl.portraitUrl}
+                                name={tpl.name}
+                                element={tpl.element}
+                                promotionTier={promoTier}
+                                size="xs"
+                                className="!w-8 !h-8"
+                              />
+                              <span className="text-[9px] font-bold text-[#F3DFB1]">공손찬</span>
+                            </>
+                          ) : (
+                            <>
+                              <div className="w-8 h-8 rounded border border-[#D4A853] bg-gradient-to-b from-[#4B391E] to-[#241A0D] flex items-center justify-center text-[#F5D689]">
+                                <Shield className="w-4 h-4" />
+                              </div>
+                              <span className="text-[9px] font-bold text-[#F3DFB1] whitespace-nowrap">
+                                동일 진영
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Col 3: Unlocks */}
+                    <div className="space-y-1 text-xs leading-relaxed">
+                      <div className="text-[#EDE1CB]">
+                        <span className="font-bold text-[#E6CE9E]">새로운 특성: </span>
+                        {rk.traitDescription}
+                      </div>
+                      <div className="text-[#EDE1CB]">
+                        <span className="font-bold text-[#E6CE9E]">명장 스킬: </span>
+                        레벨 상한 <span className="font-mono-num">LV.{rk.prevSkillCap}</span> →{' '}
+                        <span className="font-mono-num font-bold text-[#4BE07A]">LV.{rk.nextSkillCap}</span>
+                        {unlocked && (
+                          <span className="ml-2 px-1.5 py-0.5 rounded bg-[#1A2F20] text-[#4BE07A] text-[10px] font-bold">
+                            해금 완료
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

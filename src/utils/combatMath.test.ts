@@ -1,21 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  CITADEL_AFFAIRS,
+  CITADEL_CASTLE_RANKS,
   COLLECTIONS,
   ENEMY_TEMPLATES,
   FORMATIONS,
+  GONGSUNZAN_BASE_MASTER_TRAIT,
+  GONGSUNZAN_MASTER_RANKS,
+  GONGSUNZAN_MASTER_SKILL_META,
   HERO_BATTLE_DIALOGUES,
   HERO_PRIMARY_RIVAL,
   HERO_TEMPLATES,
   HISTORICAL_BONDS,
   ITEM_TEMPLATES,
   MASTER_ELIGIBLE_HERO_IDS,
-  MASTER_FEATURES,
   SKILLS,
   TROOP_CLASSES,
   createInitialBonds,
   generateSandboxMissions,
   getDecisiveSkillDialogue,
+  getGongsunSkillLevelDef,
   getHeroBattleDialogue,
   isMasterEligibleHero,
   makePairKey,
@@ -38,41 +43,42 @@ import {
   TerrainType,
 } from '../types/game';
 import {
-  BASE_MASTER_FEATURE_CAP,
   BOOK_EXP_PER_GAIN,
-  MASTER_MAX_GRADE,
+  GONGSUNZAN_MAX_RANK,
+  GONGSUNZAN_MAX_SKILL_LEVEL,
   MAX_EQUIPPED_SKILLS,
-  MAX_MASTER_FEATURE_CAP,
   MILITARY_BOOK_GRADE_BY_DIFFICULTY,
-  ZHAOYUN_MASTER_MAX_GRADE,
-  ZHAOYUN_MASTER_TIERS,
   applyBookExpGain,
   calculateEnemyDerived,
   calculateHeroCoreAndDerived,
-  canPromoteHeroMasterTier,
-  canUnlockMasterFeature,
   getAdjacentBondedAllies,
   getBattleCoopForecast,
   getBingzhouCritMultiplier,
   getBingzhouCritSplashProfile,
   getCastleGlobalBuffs,
+  getCitadelAffairYields,
+  getCitadelCastleRank,
+  getCitadelTotalLevel,
   getEnemyRoleCalibration,
   getFormationGradeDef,
   getFormationMatchup,
   getFormationRowBonus,
+  getGongsunFastUpgradePlan,
+  getGongsunMasterDerivedBonuses,
+  getGongsunMasterRank,
+  getGongsunMasterSkillLevel,
+  getGongsunMasterSpentTotals,
+  getGongsunSkillCap,
+  getGongsunSkillUpgradeCost,
   getHeroWeaponSkillIds,
+  getNextGongsunMasterRankDef,
   getSkillScalingTable,
   getUnitLiveCritProfile,
   getUnitTerrainModifiers,
   getHeroAffectionCap,
   getHeroAttributeCaps,
-  getHeroMasterFeatureCap,
-  getHeroMasterGrade,
-  getHeroMasterTierDef,
   getHeroRivalSynergies,
   getMilitaryBookDropCount,
-  getNextHeroMasterTier,
-  getNextZhaoyunMasterTier,
   HORSE_SKILLS,
   MAX_HOOF_LEVEL,
   MAX_HORSE_LEVEL,
@@ -106,14 +112,13 @@ import {
   getUnitThreatEnvelope,
   getWonsaMaxAssistsPerTurn,
   getYeonjuArrowCount,
-  getZhaoyunMasterTierDef,
   isLubuBingzhouFullConditionActive,
+  isTerrainAdaptiveForTroop,
   normalizeHorseItems,
   normalizeHorses,
   retrainHorseSkills,
   upgradeHorseHoof,
   isSpecialRegimentHeirloomHero,
-  isZhaoyunAwakened,
   makeSkillBookKey,
   normalizeSpecialRegiments,
   previewAttackDamage,
@@ -495,7 +500,7 @@ test('classic 18 basic tac_* skills exist cleanly and rollSkillGachaToWarehouse 
     'tac_rout_charge',
     'tac_ambush',
   ];
-  const actualTacIds = Object.keys(SKILLS).filter((id) => id.startsWith('tac_'));
+  const actualTacIds = Object.keys(SKILLS).filter((id) => id.startsWith('tac_') && id !== 'tac_sakpung_yeoljin');
   assert.deepEqual(actualTacIds.sort(), [...expectedClassicIds].sort());
 
   const pulled = rollSkillGachaToWarehouse({
@@ -521,37 +526,28 @@ test('generateSandboxMissions outputs 24 missions across 4 battlefield categorie
   }
 });
 
-test('Zhao Yun exclusive 명장등급 system scales only zhaoyun and ignores generic legendAwakened for all others', () => {
-  assert.equal(ZHAOYUN_MASTER_MAX_GRADE, 5);
-  assert.equal(ZHAOYUN_MASTER_TIERS.length, 6);
-  assert.equal(getZhaoyunMasterTierDef(0).grade, 0);
-  assert.equal(getNextZhaoyunMasterTier(0)?.grade, 1);
-  assert.equal(getNextZhaoyunMasterTier(5), null);
+test('Legacy multi-hero Master / Zhao Yun awakening flags no longer alter stats; only gongsunzan is Master-eligible', () => {
+  assert.deepEqual([...MASTER_ELIGIBLE_HERO_IDS], ['gongsunzan']);
+  assert.equal(isMasterEligibleHero('gongsunzan'), true);
+  assert.equal(isMasterEligibleHero('zhaoyun'), false);
+  assert.equal(isMasterEligibleHero('zhouyu'), false);
+  assert.equal(isMasterEligibleHero('lubu'), false);
 
-  const zhaoyunBase = makeHeroFixture('zhaoyun', 0);
-  const zhaoyunMaster = { ...makeHeroFixture('zhaoyun', 0), zhaoyunMasterGrade: 5 };
-  const baseCalc = calculateHeroCoreAndDerived(zhaoyunBase, [], DEFAULT_BUILDINGS);
-  const masterCalc = calculateHeroCoreAndDerived(zhaoyunMaster, [], DEFAULT_BUILDINGS);
-
-  assert.ok(masterCalc.core.str > baseCalc.core.str);
-  assert.ok(masterCalc.derived.atk > baseCalc.derived.atk);
-  assert.ok(masterCalc.derived.maxHp > baseCalc.derived.maxHp);
-  assert.ok(masterCalc.derived.critCap > baseCalc.derived.critCap);
-  assert.ok(masterCalc.derived.moveRange > baseCalc.derived.moveRange);
-
-  // Non-Zhao Yun generals must NOT receive any generic legendAwakened stat boosts
-  const zhouyuNormal = makeHeroFixture('zhouyu', 0);
-  const zhouyuFlagged = { ...makeHeroFixture('zhouyu', 0), legendAwakened: true };
-  const zyNormalCalc = calculateHeroCoreAndDerived(zhouyuNormal, [], DEFAULT_BUILDINGS);
-  const zyFlaggedCalc = calculateHeroCoreAndDerived(zhouyuFlagged, [], DEFAULT_BUILDINGS);
-  assert.deepEqual(zyFlaggedCalc.core, zyNormalCalc.core);
-  assert.deepEqual(zyFlaggedCalc.derived, zyNormalCalc.derived);
-
-  // Consistent awakening detection helper across HeroInstance & BattleUnit shapes
-  assert.equal(isZhaoyunAwakened({ id: 'zhaoyun', zhaoyunMasterGrade: 5, legendAwakened: false }), true);
-  assert.equal(isZhaoyunAwakened({ heroId: 'zhaoyun', legendAwakened: true }), true);
-  assert.equal(isZhaoyunAwakened({ id: 'zhaoyun', zhaoyunMasterGrade: 4, legendAwakened: false }), false);
-  assert.equal(isZhaoyunAwakened({ id: 'zhouyu', zhaoyunMasterGrade: 5, legendAwakened: true }), false);
+  for (const id of ['zhaoyun', 'zhouyu', 'guanyu', 'lubu'] as const) {
+    const base = makeHeroFixture(id, 0);
+    const legacyFlagged: HeroInstance = {
+      ...base,
+      legendAwakened: true,
+      gongsunMasterRank: 8,
+      gongsunMasterSkillLevel: 90,
+    };
+    assert.equal(getGongsunMasterRank(legacyFlagged), 0);
+    assert.equal(getGongsunMasterSkillLevel(legacyFlagged), 0);
+    const baseCalc = calculateHeroCoreAndDerived(base, [], DEFAULT_BUILDINGS);
+    const flaggedCalc = calculateHeroCoreAndDerived(legacyFlagged, [], DEFAULT_BUILDINGS);
+    assert.deepEqual(flaggedCalc.core, baseCalc.core);
+    assert.deepEqual(flaggedCalc.derived, baseCalc.derived);
+  }
 });
 
 test('getReachableTiles respects terrain cost, SLOW penalty, enemy blocking, and ally pass-through', () => {
@@ -596,7 +592,7 @@ test('getReachableTiles respects terrain cost, SLOW penalty, enemy blocking, and
   assert.equal(slowReach.has('1,0'), false, 'SLOW -1 move blocks cost-2 MOUNTAIN');
 });
 
-test('strictly 10 regular RTK troop classes and 15 flag-only TROOP items exist', () => {
+test('strictly 10 regular RTK troop classes and 8 flag-only TROOP items exist (7 regular troop flags removed)', () => {
   const troopIds = Object.keys(TROOP_CLASSES);
   assert.deepEqual(troopIds.sort(), [
     'archer',
@@ -611,12 +607,25 @@ test('strictly 10 regular RTK troop classes and 15 flag-only TROOP items exist',
     'strategist',
   ]);
 
+  const removedFlagIds = [
+    'trp_spearman',
+    'trp_halberdier',
+    'trp_light_cavalry',
+    'trp_archer',
+    'trp_shield_infantry',
+    'trp_blade_infantry',
+    'trp_strategist',
+  ];
+  for (const id of removedFlagIds) {
+    assert.equal(ITEM_TEMPLATES[id], undefined, `${id} should be deleted`);
+  }
+
   const items = Object.values(ITEM_TEMPLATES);
   const troopItems = items.filter((it) => it.slot === 'TROOP');
   const weaponItems = items.filter((it) => it.slot === 'WEAPON');
-  assert.equal(troopItems.length, 15);
+  assert.equal(troopItems.length, 8);
   assert.equal(weaponItems.length, 6);
-  assert.equal(items.length, 21);
+  assert.equal(items.length, 14);
   assert.ok(HERO_TEMPLATES.gongsunzan.startingSkills.includes('tac_rain_arrows'));
 });
 
@@ -652,79 +661,98 @@ test('historical attribute rebalance, class/tier stat caps, and 10,000-EXP book 
   assert.ok(tutorSyn.includes('syn_sage_sovereign_disciples'));
 });
 
-test('명장등급 and 20-feature cap apply to the 8 designated master heroes while excluding others', () => {
-  assert.deepEqual(
-    [...MASTER_ELIGIBLE_HERO_IDS],
-    ['zhaoyun', 'lubu', 'gongsunzan', 'guanyu', 'zhugeliang', 'caocao', 'zhouyu', 'sunshangxiang']
+test('Gongsun Zan exclusive 명장 system: 삭풍열진 Lv.1~90, Rank 1~8 promotion, heirloom activation, 100% reset & gacha exclusion', () => {
+  assert.equal(GONGSUNZAN_MAX_RANK, 8);
+  assert.equal(GONGSUNZAN_MAX_SKILL_LEVEL, 90);
+  assert.equal(GONGSUNZAN_MASTER_RANKS.length, 8);
+  assert.ok(GONGSUNZAN_BASE_MASTER_TRAIT.description.includes('주장'));
+  assert.equal(GONGSUNZAN_MASTER_SKILL_META.id, 'tac_sakpung_yeoljin');
+  assert.equal(GONGSUNZAN_MASTER_SKILL_META.spCost, 100);
+  assert.equal(GONGSUNZAN_MASTER_SKILL_META.range, 3);
+  assert.equal(GONGSUNZAN_MASTER_SKILL_META.aoeRadius, 2);
+
+  // Skill Lv.1 baseline & milestone passives at 10, 20..90
+  const lv1 = getGongsunSkillLevelDef(1);
+  assert.equal(lv1.nonAdaptivePct, 20.0);
+  assert.equal(lv1.adaptivePct, 12.0);
+  assert.equal(lv1.bookCost, 0);
+  assert.equal(lv1.isMilestonePassive, false);
+
+  const lv2 = getGongsunSkillLevelDef(2);
+  assert.equal(lv2.bookCost, 310);
+  assert.equal(lv2.deltaNonAdaptivePct, 0.7);
+  assert.equal(lv2.deltaAdaptivePct, 0.4);
+
+  const lv10 = getGongsunSkillLevelDef(10);
+  assert.equal(lv10.isMilestonePassive, true);
+  assert.equal(lv10.bookCost, 1020);
+  assert.ok(lv10.milestoneText?.includes('분노치 상한'));
+
+  // Cap progression by rank (0->10 .. 8->90)
+  for (let r = 0; r <= 8; r++) {
+    assert.equal(getGongsunSkillCap(r), 10 + r * 10);
+  }
+  assert.equal(getNextGongsunMasterRankDef(0)?.rank, 1);
+  assert.equal(getNextGongsunMasterRankDef(8), null);
+
+  // Fast upgrade plan stops at current rank cap or book budget
+  const baseGongsun = makeHeroFixture('gongsunzan', 0);
+  const fastRank0 = getGongsunFastUpgradePlan(baseGongsun, 999999);
+  assert.equal(fastRank0.targetLevel, 10);
+  assert.equal(fastRank0.levelsGained, 9);
+  assert.ok(fastRank0.totalBooksCost > 0);
+  assert.equal(getGongsunSkillUpgradeCost(10), 1020);
+
+  // 100% reset accounting matches rank + skill spend
+  const rank2Gongsun: HeroInstance = {
+    ...baseGongsun,
+    gongsunMasterRank: 2,
+    gongsunMasterSkillLevel: 12,
+  };
+  const spent = getGongsunMasterSpentTotals(rank2Gongsun);
+  assert.equal(spent.shardsSpent, 1); // Rank 1 costs 1 shard
+  assert.equal(spent.factionTokensSpent, 1); // Rank 2 costs 1 warlord token
+  assert.ok(spent.booksSpent > fastRank0.totalBooksCost);
+
+  // Rank 6/7/SP bonuses scale Gongsun Zan derived stats cleanly
+  const rank7Gongsun: HeroInstance = {
+    ...baseGongsun,
+    troopClass: 'archer',
+    allocatedStats: { str: 20, int: 6, ldr: 14, agi: 10 },
+    gongsunMasterRank: 7,
+    gongsunMasterSkillLevel: 70,
+  };
+  const baseCalc = calculateHeroCoreAndDerived({ ...baseGongsun, troopClass: 'archer', allocatedStats: rank7Gongsun.allocatedStats }, [], DEFAULT_BUILDINGS);
+  const rank7Calc = calculateHeroCoreAndDerived(rank7Gongsun, [], DEFAULT_BUILDINGS);
+  const masterBonuses = getGongsunMasterDerivedBonuses(rank7Gongsun, 'archer', rank7Calc.core);
+
+  assert.equal(masterBonuses.maxSpBonus, 70);
+  assert.ok(masterBonuses.archerAtkBonus > 0);
+  assert.ok(masterBonuses.archerDefBonus > 0);
+  assert.ok(masterBonuses.hpCapBonus > 0 && masterBonuses.hpCapBonus <= 1600);
+  assert.ok(rank7Calc.derived.maxSp - baseCalc.derived.maxSp === 70);
+  assert.ok(rank7Calc.derived.atk > baseCalc.derived.atk);
+  assert.ok(rank7Calc.derived.def > baseCalc.derived.def);
+  assert.ok(rank7Calc.derived.maxHp > baseCalc.derived.maxHp);
+
+  // Universal heirloom effect: gongsunzan activates 주장 on any special regiment, whereas zhaoyun only on his own
+  assert.equal(isSpecialRegimentHeirloomHero('hamjin', 'gongsunzan'), true);
+  assert.equal(isSpecialRegimentHeirloomHero('baekma', 'gongsunzan'), true);
+  assert.equal(isSpecialRegimentHeirloomHero('hamjin', 'zhaoyun'), false);
+
+  // 삭풍열진 is excluded from skill gacha drops
+  const pulls = Array.from({ length: 40 }, (_, i) => ((i * 37) % 100) / 100);
+  let cursor = 0;
+  const gacha = rollSkillGachaToWarehouse({
+    count: 10,
+    storedSkillBooks: {},
+    rng: () => pulls[cursor++ % pulls.length],
+  });
+  assert.equal(
+    gacha.results.some((r) => r.skillId === 'tac_sakpung_yeoljin'),
+    false,
+    'tac_sakpung_yeoljin must not drop in skill gacha'
   );
-  for (const id of MASTER_ELIGIBLE_HERO_IDS) {
-    assert.equal(isMasterEligibleHero(id), true);
-  }
-  assert.equal(isMasterEligibleHero('liubei'), false);
-  assert.equal(isMasterEligibleHero('luxun'), false);
-
-  assert.equal(MASTER_FEATURES.length, 20);
-  assert.equal(MASTER_MAX_GRADE, 5);
-  assert.equal(BASE_MASTER_FEATURE_CAP, 10);
-  assert.equal(MAX_MASTER_FEATURE_CAP, 20);
-
-  // Cap remains strictly <= 10 whenever promotionTier < 5 OR masterGrade < 5
-  assert.equal(getHeroMasterFeatureCap(0, 0), 2);
-  assert.equal(getHeroMasterFeatureCap(3, 3), 8);
-  assert.equal(getHeroMasterFeatureCap(4, 5), 10);
-  assert.equal(getHeroMasterFeatureCap(5, 4), 10);
-  assert.equal(getHeroMasterFeatureCap(5, 5), 20);
-
-  // Non-eligible hero (e.g. liubei) does NOT receive masterGrade boosts or unlock features
-  const liubeiBase = makeHeroFixture('liubei', 0);
-  const liubeiUpgraded: HeroInstance = {
-    ...liubeiBase,
-    promotionTier: 5,
-    masterGrade: 5,
-    unlockedMasterFeatureIds: MASTER_FEATURES.slice(0, 12).map((f) => f.id),
-  };
-  assert.equal(getHeroMasterGrade(liubeiUpgraded), 0);
-  assert.equal(canUnlockMasterFeature(liubeiUpgraded, MASTER_FEATURES[0]).ok, false);
-
-  const liubeiBaseMaxTier = { ...liubeiBase, promotionTier: 5 as const };
-  const liubeiMaxBaseRes = calculateHeroCoreAndDerived(liubeiBaseMaxTier, [], DEFAULT_BUILDINGS);
-  const liubeiMaxFlaggedRes = calculateHeroCoreAndDerived(liubeiUpgraded, [], DEFAULT_BUILDINGS);
-  assert.deepEqual(liubeiMaxFlaggedRes.core, liubeiMaxBaseRes.core);
-  assert.deepEqual(liubeiMaxFlaggedRes.derived, liubeiMaxBaseRes.derived);
-
-  // Newly added & original eligible heroes benefit from masterGrade & unlockedMasterFeatureIds
-  for (const eligibleId of ['lubu', 'gongsunzan', 'guanyu', 'zhugeliang', 'caocao', 'zhouyu', 'sunshangxiang'] as const) {
-    const base = makeHeroFixture(eligibleId, 5);
-    const upgraded: HeroInstance = {
-      ...base,
-      masterGrade: 5,
-      unlockedMasterFeatureIds: MASTER_FEATURES.slice(0, 12).map((f) => f.id),
-    };
-    assert.equal(getHeroMasterGrade(upgraded), 5);
-    assert.ok(getHeroMasterTierDef(eligibleId, 5).title.includes('명장 Ⅴ'));
-    const baseRes = calculateHeroCoreAndDerived(base, [], DEFAULT_BUILDINGS);
-    const upgRes = calculateHeroCoreAndDerived(upgraded, [], DEFAULT_BUILDINGS);
-    assert.ok(upgRes.core.str > baseRes.core.str);
-    assert.ok(upgRes.derived.atk > baseRes.derived.atk || upgRes.derived.mag > baseRes.derived.mag);
-    assert.ok(upgRes.derived.critCap > baseRes.derived.critCap);
-  }
-
-  // Feature cap enforcement prevents unlocking an 11th feature without S★★ + 명장Ⅴ
-  const almostMaxed: HeroInstance = {
-    ...makeHeroFixture('lubu', 0),
-    promotionTier: 4,
-    masterGrade: 5,
-    unlockedMasterFeatureIds: MASTER_FEATURES.slice(0, 10).map((f) => f.id),
-  };
-  const eleventhFeature = MASTER_FEATURES[10];
-  assert.equal(canUnlockMasterFeature(almostMaxed, eleventhFeature).ok, false);
-
-  const trueMaxed: HeroInstance = {
-    ...almostMaxed,
-    promotionTier: 5,
-    masterGrade: 5,
-  };
-  assert.equal(canUnlockMasterFeature(trueMaxed, eleventhFeature).ok, true);
 });
 
 test('scaleMissionToDifficulty scales rewards/enemies across difficulties 1..5 while keeping battle EXP at 0', () => {
@@ -919,10 +947,32 @@ test('Nightmare difficulties 6..10, Hunting Grounds, Citadel buildings/edicts, a
   assert.ok(edictCalc.derived.atk > plainCalc.derived.atk);
   assert.ok(edictCalc.derived.critRate > plainCalc.derived.critRate);
 
-  // Master tier promotion works at level 1 when promotionTier meets C/B/A/S/S★ gate
-  const lv1Hero: HeroInstance = { ...makeHeroFixture('zhaoyun', 3), level: 1 };
-  const tier4 = getNextHeroMasterTier('zhaoyun', 3)!;
-  assert.equal(canPromoteHeroMasterTier(lv1Hero, tier4), true);
+  // Citadel Castle Rank & Interior Affairs scale with building upgrades
+  assert.equal(CITADEL_CASTLE_RANKS.length >= 4, true);
+  assert.equal(CITADEL_AFFAIRS.length, 3);
+  const baseTotal = getCitadelTotalLevel(DEFAULT_BUILDINGS);
+  const highBuildings = {
+    ...DEFAULT_BUILDINGS,
+    lumber_mill: 6,
+    iron_mine: 6,
+    stone_quarry: 6,
+    war_academy: 4,
+    grand_citadel: 5,
+    book_hall: 5,
+    war_shrine: 4,
+  };
+  const baseRank = getCitadelCastleRank(DEFAULT_BUILDINGS);
+  const highRank = getCitadelCastleRank(highBuildings);
+  assert.equal(baseRank.totalLevel, baseTotal);
+  assert.ok(highRank.current.rank > baseRank.current.rank);
+
+  const lowDrill = getCitadelAffairYields(DEFAULT_BUILDINGS, 'MILITARY_DRILL');
+  const highDrill = getCitadelAffairYields(highBuildings, 'MILITARY_DRILL');
+  assert.ok(highDrill.masterBooks >= lowDrill.masterBooks);
+  assert.ok(highDrill.classManuals > lowDrill.classManuals);
+
+  assert.equal(isTerrainAdaptiveForTroop('light_cavalry', 'PLAIN'), true);
+  assert.equal(isTerrainAdaptiveForTroop('light_cavalry', 'MOUNTAIN'), false);
 });
 
 test('granular enemy calibration differentiates Tank, Shock, Ranged, Strategist roles and stage doctrines place frontline/backline strategically', () => {

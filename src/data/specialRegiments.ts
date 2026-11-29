@@ -1357,6 +1357,277 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
       },
     ],
   },
+  {
+    id: 'jinsu',
+    name: '진수대영',
+    hanja: '鎭守大營',
+    subtitle: '호통 위압 · 단양 철벽 · 수성 반탄 3군단',
+    systemOverview:
+      '만인적의 호통으로 적진 사기를 꺾는 연인호효군, 실존 강동 철벽 방어대 단양병, 진창 불락의 수성 군단 현무철옹위로 편성된 제6대영입니다.',
+    regiments: [
+      {
+        id: 'yeonin_hohyo',
+        campId: 'jinsu',
+        name: '연인호효군',
+        hanja: '燕人虎嘯軍',
+        commanderHint: '장비 · 장성채 전용 전승 · 호통 위압군',
+        imageUrl: '/src/assets/images/troop_spearman_rtk_1795745198394.jpg',
+        suitability: '적합: 호통 · 위압 유파',
+        troopFamilyLabel: '장비 연인 호통 창방진',
+        systemRole: '호통 위압 · 광역 혼란 · SP 탈취 & 아군 고무',
+        description:
+          '장판교에서 단신으로 천군을 물렸던 장비의 뇌성 호통을 계승한 특수 군단입니다. Lv.1+ 장착만으로 [호통 위압]·[장판 뇌성 호통]·[만인적 패왕 호통] 스킬을 습득해 전장의 적들을 혼란과 사기저하로 몰아넣습니다.',
+        bonusSummary: '공격 +9~29% · 방어 +9~24% · 체력 +5~20% · Lv.1 호통 3대 스킬',
+        defaultUnlocked: false,
+        defaultLevel: 1,
+        unlockGold: 460,
+        unlockManuals: 1,
+        trainGold: 190,
+        baseStatsLv1: {
+          atkPct: 6,
+          defPct: 4,
+          hpPct: 5,
+          coreStr: 2,
+        },
+        perLevelGain: {
+          atkPct: 1.3,
+          defPct: 1.0,
+          hpPct: 1.2,
+        },
+        trainingMilestones: [
+          {
+            level: 1,
+            title: 'Lv.1 장판 뇌성 호통 편성',
+            description: '착용 장수가 [호통 위압]·[장판 뇌성 호통]·[만인적 패왕 호통]을 즉시 습득합니다.',
+            bonuses: { atkPct: 3 },
+          },
+          {
+            level: 3,
+            title: 'Lv.3 만인지적 위압진',
+            description: '방어력과 최대 병력이 동반 상승해 전선 유지력이 강화됩니다.',
+            bonuses: { defPct: 5, hpPct: 4 },
+          },
+          {
+            level: 5,
+            title: 'Lv.5 벼락 포효 기세',
+            description: '무력·통솔과 매 턴 SP 회복량이 증가해 연속 호통 발동이 쉬워집니다.',
+            bonuses: { coreStr: 2, coreLdr: 2, spPerTurn: 4 },
+          },
+          {
+            level: 7,
+            title: 'Lv.7 패왕 호통 파갑진',
+            description: '공격력과 방어 관통이 크게 상승합니다.',
+            bonuses: { atkPct: 5, defPiercePct: 8 },
+          },
+          {
+            level: 10,
+            title: 'Lv.10 연인 호통 극의',
+            description: '개전 SP+15, 피격 경감 +6%, 치명타 +6%가 해방되며 아군 고무 효과가 열립니다.',
+            bonuses: { startSp: 15, dmgTakenReductionPct: 6, critBonus: 6 },
+          },
+        ],
+        heirloomHeroIds: ['zhangfei', 'zhangxingcai'],
+        heirloomFeatureName: '장판파 뇌성 호통 · 사기 붕괴진',
+        heirloomFeatureDesc:
+          '장비·장성채 전승 지휘 시 호통·포효 계열 스킬 피해 +25%(만렙 +40%), 장판 뇌성 호통 혼란 확률 85%(만렙 100%) & 피격 반격 시 [사기 저하]+[둔화] 동시 부여, 만렙 시 호통 발동마다 인접 아군 2턴 [공격 상승] 전파.',
+        heirloomStatBonuses: { coreStr: 2, coreLdr: 2, atkPct: 6, defPct: 4 },
+        grantedSkillIds: ['reg_hohyo_wiap', 'reg_jangpan_hohyo', 'reg_pocheon_gwanggak'],
+        skillEffects: [
+          {
+            label: '기초 효과 1',
+            text: 'Lv.1+ 장착 시 [호통 위압](패시브)·[장판 뇌성 호통]·[만인적 패왕 호통] 3종 스킬을 즉시 습득합니다.',
+          },
+          {
+            label: '기초 효과 2',
+            text: '근접 공격·호통 스킬 적중 시 적에게 2턴 [사기 저하]를 부여하고 자신 SP+10을 회복하며 주위 2칸 적의 치명을 12% 억제합니다.',
+          },
+          {
+            label: '기초 효과 3',
+            text: '장비·장성채 전승 시 호통·포효 계열 스킬 피해 +25%(만렙 +40%) · 광역 혼란 85%(만렙 100%)가 적용됩니다.',
+          },
+        ],
+        maxLevelTrainingEffects: [
+          '개전 기력 +15 · 피격 경감 +6% · 치명타 +6%가 추가로 개방됩니다.',
+          '전승 무장의 호통·포효 계열 스킬 추가 피해가 +25% → +40%, 혼란 확률이 100%로 완성됩니다.',
+          '호통 스킬 시전 시 인접 1칸 아군 전원에게 2턴 [공격 상승(ATK_UP)]을 즉시 부여합니다.',
+        ],
+      },
+      {
+        id: 'danyang',
+        campId: 'jinsu',
+        name: '단양병',
+        hanja: '丹陽兵',
+        commanderHint: '서성 · 주태 전용 전승 · 실존 방어 정예',
+        imageUrl: '/src/assets/images/troop_blade_infantry_rtk_1795745202390.jpg',
+        suitability: '적합: 철벽 · 수호 유파',
+        troopFamilyLabel: '강동 단양 중갑 방패보병',
+        systemRole: '인접 아군 엄호 · 보호막 전개 · 방어 비례 반탄',
+        description:
+          '삼국지 정사에 실존했던 단양 일대의 최정예 중장 방패 보병 [단양병]입니다. 막강한 방어력과 인접 아군 피해 대신 흡수, 다중 보호막·자가 회복을 겸비한 순수 방어형 군단입니다.',
+        bonusSummary: '방어 +10~38% · 체력 +8~28% · 피격 -12~26% · Lv.1 단양 수호 3스킬',
+        defaultUnlocked: false,
+        defaultLevel: 1,
+        unlockGold: 450,
+        unlockManuals: 1,
+        trainGold: 185,
+        baseStatsLv1: {
+          defPct: 10,
+          hpPct: 8,
+          dmgTakenReductionPct: 8,
+          coreLdr: 2,
+        },
+        perLevelGain: {
+          defPct: 2.0,
+          hpPct: 1.5,
+          counterDmgPct: 1.5,
+        },
+        trainingMilestones: [
+          {
+            level: 1,
+            title: 'Lv.1 단양 철벽진 편성',
+            description: '피격 경감이 상승하며 [단양 철벽진]·[대방패 철벽 수호]·[반석 철벽 반격]을 습득합니다.',
+            bonuses: { dmgTakenReductionPct: 4 },
+          },
+          {
+            level: 3,
+            title: 'Lv.3 중갑 대방패 결속',
+            description: '방어력과 최대 체력이 크게 늘어 전열 방패 역할을 완성합니다.',
+            bonuses: { defPct: 6, hpPct: 6 },
+          },
+          {
+            level: 5,
+            title: 'Lv.5 강동 선성 불굴혼',
+            description: '통솔력과 반격 피해가 강화됩니다.',
+            bonuses: { coreLdr: 3, counterDmgPct: 8 },
+          },
+          {
+            level: 7,
+            title: 'Lv.7 반석 수호 방진',
+            description: '추가 방어와 피격 경감이 개방됩니다.',
+            bonuses: { defPct: 6, dmgTakenReductionPct: 5 },
+          },
+          {
+            level: 10,
+            title: 'Lv.10 단양 철벽 수호 극의',
+            description: '개전 기력 +12, 턴당 SP+5, 피격 경감 +5%, 체력 +6%가 해방됩니다.',
+            bonuses: { startSp: 12, spPerTurn: 5, dmgTakenReductionPct: 5, hpPct: 6 },
+          },
+        ],
+        heirloomHeroIds: ['xusheng', 'zhoutai'],
+        heirloomFeatureName: '단양 철벽 엄호 · 불침 방패진',
+        heirloomFeatureDesc:
+          '서성·주태 전승 지휘 시 인접 1칸 아군 단일 피격을 50%(만렙 65%) 대신 흡수, 보호막·DEF_UP 보유 중 받는 피해 추가 -20% 경감, 근접 피격 시 방어력 45%(만렙 65%) 반탄 피해 & 1턴 [둔화] 부여.',
+        heirloomStatBonuses: { coreLdr: 3, defPct: 8, hpPct: 6, counterDmgPct: 8 },
+        grantedSkillIds: ['reg_danyang_cheolbyeok', 'reg_suho_bangpae', 'reg_banseok_eungho'],
+        skillEffects: [
+          {
+            label: '기초 효과 1',
+            text: 'Lv.1+ 장착 시 [단양 철벽진](패시브)·[대방패 철벽 수호]·[반석 철벽 반격] 3종 방어 스킬을 습득합니다.',
+          },
+          {
+            label: '기초 효과 2',
+            text: '매 턴 개시 시 최대 병력의 6%를 자가 회복하며, 보호막/방어태세 중 인접 아군의 단일 피격을 35%(전승 시 50~65%) 대신 받아냅니다.',
+          },
+          {
+            label: '기초 효과 3',
+            text: '서성·주태 전승 시 보호막/방어상승 상태에서 추가 피해 경감 -20% 및 방어력 기반 45%(만렙 65%) 반탄 피해를 입힙니다.',
+          },
+        ],
+        maxLevelTrainingEffects: [
+          '개전 기력 +12 · 턴당 SP+5 · 피격 경감 +5% · 최대 병력 +6%가 추가로 개방됩니다.',
+          '전승 무장의 인접 아군 엄호 흡수율이 50% → 65%로, 방어 반탄 피해가 45% → 65%로 증가합니다.',
+          '전투 개시 시 자동으로 2턴간 [보호막(SHIELD)]과 [방어 상승(DEF_UP)]을 두르고 출진합니다.',
+        ],
+      },
+      {
+        id: 'hyeonmu_cheolong',
+        campId: 'jinsu',
+        name: '현무철옹위',
+        hanja: '玄武鐵甕衛',
+        commanderHint: '학소 · 서황 전용 전승 · 신규 수성 철벽군',
+        imageUrl: '/src/assets/images/troop_strategist_rtk_1795745202785.jpg',
+        suitability: '적합: 수성 · 반탄 유파',
+        troopFamilyLabel: '신규 현무 수성 철옹위',
+        systemRole: '광역 고수진 · 고율 방어 반탄 · 아군 재생 오라',
+        description:
+          '제갈량의 십만 대군을 단 천여 명으로 막아낸 진창 수성전의 기적을 바탕으로 창설된 [신규] 방어형 특수 군단입니다. 성채·산악·방진 위에서 철옹성 같은 피해 경감과 강력한 반탄 반격을 펼칩니다.',
+        bonusSummary: '방어 +11~41% · 체력 +9~32% · 피격 -12~30% · Lv.1 철옹 3대 스킬',
+        defaultUnlocked: false,
+        defaultLevel: 1,
+        unlockGold: 480,
+        unlockManuals: 1,
+        trainGold: 195,
+        baseStatsLv1: {
+          defPct: 11,
+          hpPct: 9,
+          dmgTakenReductionPct: 9,
+          coreLdr: 2,
+        },
+        perLevelGain: {
+          defPct: 2.0,
+          hpPct: 1.6,
+          dmgTakenReductionPct: 0.7,
+        },
+        trainingMilestones: [
+          {
+            level: 1,
+            title: 'Lv.1 현무 철옹 갑주 편성',
+            description: '피격 경감이 상승하고 [철옹 반탄 갑주]·[철옹 고수진]·[금성탕지 쇄파]를 습득합니다.',
+            bonuses: { dmgTakenReductionPct: 3 },
+          },
+          {
+            level: 3,
+            title: 'Lv.3 진창 고수 방루',
+            description: '방어력과 최대 체력이 대폭 상승합니다.',
+            bonuses: { defPct: 6, hpPct: 6 },
+          },
+          {
+            level: 5,
+            title: 'Lv.5 금성탕지 반탄진',
+            description: '통솔·무력과 반격 피해가 강화됩니다.',
+            bonuses: { coreLdr: 2, coreStr: 2, counterDmgPct: 10 },
+          },
+          {
+            level: 7,
+            title: 'Lv.7 백전 불락 철벽',
+            description: '방어력과 매 턴 SP 회복이 추가 상승합니다.',
+            bonuses: { defPct: 6, spPerTurn: 4 },
+          },
+          {
+            level: 10,
+            title: 'Lv.10 현무 철옹성 극의',
+            description: '개전 SP+14, 피격 경감 +6%, 턴당 SP+4, 최대 체력 +6%가 해방됩니다.',
+            bonuses: { startSp: 14, dmgTakenReductionPct: 6, spPerTurn: 4, hpPct: 6 },
+          },
+        ],
+        heirloomHeroIds: ['haozhao', 'xuhuang'],
+        heirloomFeatureName: '진창 불락성 · 현무 철옹 반탄진',
+        heirloomFeatureDesc:
+          '학소·서황 전승 지휘 시 성채·산악 타일 또는 보호막/DEF_UP 보유 시 받는 피해 추가 -22%(만렙 -32%), 피격 시 공격자에게 방어력 60%(만렙 85%) 반탄 피해 & SP+8, 매 턴 개시 시 주위 1칸 아군 HP 8% 회복.',
+        heirloomStatBonuses: { coreLdr: 3, defPct: 8, hpPct: 8, dmgTakenReductionPct: 5 },
+        grantedSkillIds: ['reg_cheolong_boho', 'reg_eumseong_gucho', 'reg_geumseong_tangji'],
+        skillEffects: [
+          {
+            label: '기초 효과 1',
+            text: 'Lv.1+ 장착 시 [철옹 반탄 갑주](패시브)·[철옹 고수진]·[금성탕지 쇄파] 3종 수성 방어 스킬을 습득합니다.',
+          },
+          {
+            label: '기초 효과 2',
+            text: '피격 시 공격자에게 방어력(DEF)의 40%(전승 시 60~85%) 고정 반탄 피해를 입히고 자신 기력 SP+8을 즉시 회복합니다.',
+          },
+          {
+            label: '기초 효과 3',
+            text: '학소·서황 전승 시 매 턴 개시마다 인접 1칸 아군 병력을 8% 치유하고 성채·산악/방진 피격 피해를 최대 32% 추가 경감합니다.',
+          },
+        ],
+        maxLevelTrainingEffects: [
+          '개전 기력 +14 · 피격 경감 +6% · 턴당 SP+4 · 최대 병력 +6%가 동시에 해방됩니다.',
+          '전승 무장의 성채·산악/방진 피격 경감이 -22% → -32%로, 피격 반탄 피해가 60% → 85%로 상승합니다.',
+          '[철옹 고수진] 발동 시 아군 전원에게 2턴 [보호막(SHIELD)]이 추가로 부여됩니다.',
+        ],
+      },
+    ],
+  },
 ];
 
 export const SPECIAL_REGIMENTS: SpecialRegimentDef[] = SPECIAL_REGIMENT_CAMPS.flatMap(

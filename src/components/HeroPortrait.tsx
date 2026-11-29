@@ -7,9 +7,7 @@ interface HeroPortraitProps {
   name: string;
   element?: ElementType;
   promotionTier?: HeroPromotionTier;
-  awakened?: boolean;
-  masterGrade?: number;
-  zhaoyunMasterGrade?: number;
+  gongsunMasterRank?: number;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   className?: string;
 }
@@ -30,8 +28,6 @@ const TIER_SHORT_LABEL: Record<HeroPromotionTier, { text: string; color: string 
   4: { text: 'S★', color: '#F5B041' },
   5: { text: 'S★★', color: '#FF6B4A' },
 };
-
-const ROMAN_GRADES = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ'];
 
 export const PORTRAIT_FOCUS_MAP: Record<string, React.CSSProperties> = {
   '/src/assets/images/hero_zhouyu_1795863799347.jpg': { objectPosition: '50% 18%' },
@@ -66,9 +62,7 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = ({
   name,
   element,
   promotionTier,
-  awakened = false,
-  masterGrade,
-  zhaoyunMasterGrade,
+  gongsunMasterRank = 0,
   size = 'md',
   className = '',
 }) => {
@@ -77,14 +71,14 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = ({
   const elemColor = element ? ELEMENT_INFO[element].color : '#D4A853';
   const tierMeta = promotionTier !== undefined ? TIER_SHORT_LABEL[promotionTier] : null;
   const customImgStyle = getPortraitImgStyle(src, 'square');
-  const mGrade = Math.max(0, Math.min(5, masterGrade ?? zhaoyunMasterGrade ?? (awakened ? 5 : 0)));
+  const gRank = Math.max(0, Math.min(8, Math.floor(gongsunMasterRank || 0)));
 
-  const frameClass = awakened || mGrade >= 5
-    ? 'border border-[#F5B041]/90 ring-1 ring-[#E05A47]/70 shadow-[0_4px_16px_rgba(245,176,65,0.32)]'
-    : mGrade >= 3
-    ? 'border border-[#D4A853]/85 ring-1 ring-[#F5D689]/40 shadow-[0_4px_12px_rgba(212,168,83,0.24)]'
-    : mGrade >= 1
-    ? 'border border-[#7CC4FA]/80 shadow-[0_4px_10px_rgba(124,196,250,0.2)]'
+  const frameClass = gRank >= 6
+    ? 'border border-[#E05A47]/90 ring-1 ring-[#F5B041]/70 shadow-[0_4px_16px_rgba(224,90,71,0.34)]'
+    : gRank >= 3
+    ? 'border border-[#D4A853]/90 ring-1 ring-[#F5D689]/45 shadow-[0_4px_12px_rgba(212,168,83,0.26)]'
+    : gRank >= 1
+    ? 'border border-[#C98049]/85 shadow-[0_4px_10px_rgba(201,128,73,0.22)]'
     : 'border border-[#4B3D2D]/90 shadow-[0_3px_10px_rgba(0,0,0,0.45)]';
 
   return (
@@ -148,25 +142,25 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = ({
           background:
             'linear-gradient(180deg, rgba(255,235,195,0.06) 0%, transparent 28%, rgba(8,7,6,0.42) 100%)',
           boxShadow:
-            awakened || mGrade >= 5
-              ? 'inset 0 0 0 1px rgba(255,224,138,0.45), inset 0 0 12px rgba(224, 90, 71, 0.35)'
-              : mGrade >= 3
-              ? 'inset 0 0 0 1px rgba(245,214,137,0.35), inset 0 0 8px rgba(212, 168, 83, 0.25)'
+            gRank >= 6
+              ? 'inset 0 0 0 1px rgba(255,148,122,0.5), inset 0 0 12px rgba(224, 90, 71, 0.35)'
+              : gRank >= 3
+              ? 'inset 0 0 0 1px rgba(245,214,137,0.4), inset 0 0 8px rgba(212, 168, 83, 0.25)'
               : 'inset 0 0 0 1px rgba(255,244,218,0.1)',
         }}
       />
 
-      {(awakened || mGrade >= 1) && size !== 'xs' && (
+      {gRank >= 1 && size !== 'xs' && (
         <div
           className={`absolute top-1 left-1 px-1.5 py-[2px] rounded text-[8.5px] font-bold tracking-tight leading-none backdrop-blur-md border ${
-            awakened || mGrade >= 5
-              ? 'bg-[#8F2420]/85 border-[#F5B041]/70 text-[#FFF4DC]'
-              : mGrade >= 3
-              ? 'bg-[#6E4916]/85 border-[#E5BC66]/65 text-[#FFF5DD]'
-              : 'bg-[#173B61]/85 border-[#7CC4FA]/60 text-[#EBF6FF]'
+            gRank >= 6
+              ? 'bg-[#8F2420]/85 border-[#FF9B82]/75 text-[#FFF4DC]'
+              : gRank >= 3
+              ? 'bg-[#6E4916]/85 border-[#E5BC66]/70 text-[#FFF5DD]'
+              : 'bg-[#5E381C]/85 border-[#D68D54]/65 text-[#FFF2E2]'
           }`}
         >
-          {awakened || mGrade >= 5 ? '무쌍' : `명장${ROMAN_GRADES[mGrade]}`}
+          {gRank >= 6 ? '적 명장' : gRank >= 3 ? '금 명장' : '동 명장'}
         </div>
       )}
 

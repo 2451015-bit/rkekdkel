@@ -11,7 +11,7 @@ import {
   makePairKey,
 } from '../data/gameData';
 import { BondState, HeroInstance } from '../types/game';
-import { getAffectionLevel, getHeroAffectionCap, isZhaoyunAwakened } from '../utils/combatMath';
+import { getAffectionLevel, getHeroAffectionCap } from '../utils/combatMath';
 import { HeroPortrait } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
 
@@ -322,8 +322,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                             name={t.name}
                             element={t.element}
                             promotionTier={roster[id]?.promotionTier ?? 0}
-                            awakened={isZhaoyunAwakened(roster[id])}
-                            zhaoyunMasterGrade={roster[id]?.zhaoyunMasterGrade}
+                            gongsunMasterRank={roster[id]?.gongsunMasterRank}
                             size="xs"
                           />
                           <div className="min-w-0">
@@ -369,8 +368,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                               name={t.name}
                               element={t.element}
                               promotionTier={roster[id]?.promotionTier ?? 0}
-                              awakened={isZhaoyunAwakened(roster[id])}
-                              zhaoyunMasterGrade={roster[id]?.zhaoyunMasterGrade}
+                              gongsunMasterRank={roster[id]?.gongsunMasterRank}
                               size="xs"
                             />
                             <div className="min-w-0 flex-1">
@@ -405,8 +403,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                         name={tplA.name}
                         element={tplA.element}
                         promotionTier={roster[validA].promotionTier ?? 0}
-                        awakened={isZhaoyunAwakened(roster[validA])}
-                        zhaoyunMasterGrade={roster[validA]?.zhaoyunMasterGrade}
+                        gongsunMasterRank={roster[validA]?.gongsunMasterRank}
                         size={compact ? 'sm' : 'md'}
                       />
                     </div>
@@ -456,8 +453,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                         name={tplB.name}
                         element={tplB.element}
                         promotionTier={roster[validB].promotionTier ?? 0}
-                        awakened={isZhaoyunAwakened(roster[validB])}
-                        zhaoyunMasterGrade={roster[validB]?.zhaoyunMasterGrade}
+                        gongsunMasterRank={roster[validB]?.gongsunMasterRank}
                         size={compact ? 'sm' : 'md'}
                       />
                     </div>

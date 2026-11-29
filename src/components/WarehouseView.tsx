@@ -43,7 +43,6 @@ import {
   canHeroUseExclusiveItem,
   getHeroActiveTroopClass,
   getHeroBaseTrainedStats,
-  getHeroMasterGrade,
   getItemStatsWithUpgrade,
   getPromotionLabel,
   getSkillBookGradeColor,
@@ -51,7 +50,6 @@ import {
   getSkillBookInitialLevel,
   getSkillDismantleYield,
   getSkillGradeBadgeLabel,
-  isZhaoyunAwakened,
   parseSkillBookKey,
 } from '../utils/combatMath';
 import { HeroPortrait } from './HeroPortrait';
@@ -70,6 +68,8 @@ interface WarehouseViewProps {
   giftWine: number;
   recruitTickets: number;
   promotionSeals: number;
+  masterBooks?: number;
+  warlordFactionTokens?: number;
   heroMaterials: Record<string, number>;
   droppedMilitaryBooks: Record<MilitaryBookGrade, number>;
   storedSkillBooks: Record<string, number>;
@@ -125,6 +125,8 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
   giftWine,
   recruitTickets,
   promotionSeals,
+  masterBooks = 0,
+  warlordFactionTokens = 0,
   heroMaterials,
   droppedMilitaryBooks,
   storedSkillBooks,
@@ -577,8 +579,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                 name={HERO_TEMPLATES[activeHero.id].name}
                 element={HERO_TEMPLATES[activeHero.id].element}
                 promotionTier={activeHero.promotionTier ?? 0}
-                awakened={isZhaoyunAwakened(activeHero)}
-                masterGrade={getHeroMasterGrade(activeHero)}
+                gongsunMasterRank={activeHero.gongsunMasterRank}
                 size="xs"
               />
               <div>
@@ -673,9 +674,11 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
             </h2>
           </div>
 
-          <div className="grid grid-cols-2 @sm:grid-cols-4 @3xl:grid-cols-8 gap-2 text-xs">
+          <div className="grid grid-cols-2 @sm:grid-cols-5 @3xl:grid-cols-10 gap-2 text-xs">
             {[
               { label: '은화', val: gold.toLocaleString(), icon: <Coins className="w-3.5 h-3.5 text-[#D4A853]" />, color: '#D4A853' },
+              { label: '명장비결', val: `${masterBooks.toLocaleString()}권`, icon: <BookOpen className="w-3.5 h-3.5 text-[#F5B041]" />, color: '#F5B041' },
+              { label: '동일 진영(군)', val: `${warlordFactionTokens}개`, icon: <Flag className="w-3.5 h-3.5 text-[#FF7A59]" />, color: '#FF7A59' },
               { label: '수련석', val: stones, icon: <Sparkles className="w-3.5 h-3.5 text-[#4F94D4]" />, color: '#4F94D4' },
               { label: '병종 교본', val: `${classManuals}권`, icon: <BookOpen className="w-3.5 h-3.5 text-[#5ED098]" />, color: '#5ED098' },
               { label: '두강주', val: `${giftWine}병`, icon: <Wine className="w-3.5 h-3.5 text-[#BA85E8]" />, color: '#BA85E8' },
