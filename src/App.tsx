@@ -20,6 +20,7 @@ import {
 import {
   CASTLE_BUILDINGS,
   CITADEL_AFFAIRS,
+  CITADEL_COUNCIL_ORDERS,
   CITADEL_EDICTS,
   FORMATIONS,
   GONGSUNZAN_MASTER_SKILL_META,
@@ -38,6 +39,8 @@ import {
   BattleResultSummary,
   BuildingId,
   CitadelAffairId,
+  CitadelChronicleEntry,
+  CitadelCouncilOrderId,
   CitadelEdictId,
   CoreStats,
   FormationId,
@@ -76,9 +79,12 @@ import {
   dismantleAllNonLegendSkillBooks,
   dismantleStoredSkillBook,
   feedHorse,
+  getBuildingOfficerSynergy,
   getBuildingUpgradeCost,
   getCastleGlobalBuffs,
   getCitadelAffairYields,
+  getCitadelSeason,
+  getCouncilStrategistBonus,
   getElementTrainCost,
   getFormationUpgradeCost,
   getGongsunFastUpgradePlan,
@@ -285,6 +291,20 @@ function createEmptySave(): GameSaveState {
     masterBooks: 500,
     warlordFactionTokens: 1,
     citadelAffairsUsed: {},
+    citadelCouncilUsed: {},
+    citadelAssignments: {},
+    citadelCouncilStrategistId: undefined,
+    citadelPublicOrder: 75,
+    citadelPopularSupport: 75,
+    citadelChronicle: [
+      {
+        id: 'init_citadel_1',
+        day: 1,
+        title: '성채 정청 개청',
+        detail: '성채 내정과 삼군 군비 정비를 개시했습니다. 각 시설에 관원을 배속하면 효율이 크게 오릅니다.',
+        tone: 'INFO',
+      },
+    ],
     buildings: { ...DEFAULT_BUILDINGS },
     formationLevels: { ...DEFAULT_FORMATION_LEVELS },
     roster: {},
@@ -532,6 +552,38 @@ function loadSave(): GameSaveState {
         parsed.citadelAffairsUsed && typeof parsed.citadelAffairsUsed === 'object'
           ? { ...parsed.citadelAffairsUsed }
           : {},
+      citadelCouncilUsed:
+        parsed.citadelCouncilUsed && typeof parsed.citadelCouncilUsed === 'object'
+          ? { ...parsed.citadelCouncilUsed }
+          : {},
+      citadelAssignments: (() => {
+        const out: Partial<Record<BuildingId, string>> = {};
+        const seen = new Set<string>();
+        const rawAssign = parsed.citadelAssignments ?? {};
+        for (const bid of Object.keys(CASTLE_BUILDINGS) as BuildingId[]) {
+          const hid = rawAssign[bid];
+          if (hid && hydratedRoster[hid] && !seen.has(hid)) {
+            out[bid] = hid;
+            seen.add(hid);
+          }
+        }
+        return out;
+      })(),
+      citadelCouncilStrategistId:
+        parsed.citadelCouncilStrategistId && hydratedRoster[parsed.citadelCouncilStrategistId]
+          ? parsed.citadelCouncilStrategistId
+          : undefined,
+      citadelPublicOrder:
+        typeof parsed.citadelPublicOrder === 'number'
+          ? Math.max(0, Math.min(100, Math.round(parsed.citadelPublicOrder)))
+          : 75,
+      citadelPopularSupport:
+        typeof parsed.citadelPopularSupport === 'number'
+          ? Math.max(0, Math.min(100, Math.round(parsed.citadelPopularSupport)))
+          : 75,
+      citadelChronicle: Array.isArray(parsed.citadelChronicle)
+        ? parsed.citadelChronicle.slice(0, 8)
+        : base.citadelChronicle,
       buildings: { ...DEFAULT_BUILDINGS, ...(parsed.buildings ?? {}) },
       formationLevels: { ...DEFAULT_FORMATION_LEVELS, ...(parsed.formationLevels ?? {}) },
       droppedMilitaryBooks: {
@@ -884,6 +936,74 @@ export default function App() {
     });
   };
 
+  const appendCitadelChronicle = (
+    list: CitadelChronicleEntry[] | undefined,
+    dayNum: number,
+    title: string,
+    detail: string,
+    tone: CitadelChronicleEntry['tone'] = 'INFO'
+  ): CitadelChronicleEntry[] => {
+    const entry: CitadelChronicleEntry = {
+      id: `cit_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      day: dayNum,
+      title,
+      detail,
+      tone,
+    };
+    return [entry, ...(list ?? [])].slice(0, 8);
+  };
+
+  const handleAssignCitadelOfficer = (buildingId: BuildingId, heroId: string | undefined) => {
+    playSfx('select');
+    setSave((prev) => {
+      const next: Partial<Record<BuildingId, string>> = { ...(prev.citadelAssignments ?? {}) };
+      if (heroId) {
+        for (const bid of Object.keys(next) as BuildingId[]) {
+          if (next[bid] === heroId) {
+            delete next[bid];
+          }
+        }
+        if (prev.roster[heroId]) {
+          next[buildingId] = heroId;
+        }
+      } else {
+        delete next[buildingId];
+      }
+      const bName = CASTLE_BUILDINGS[buildingId]?.name ?? buildingId;
+      const hName = heroId ? HERO_TEMPLATES[heroId]?.name : null;
+      return {
+        ...prev,
+        citadelAssignments: next,
+        citadelChronicle: appendCitadelChronicle(
+          prev.citadelChronicle,
+          prev.day,
+          hName ? `관원 임명 · ${bName}` : `관원 해임 · ${bName}`,
+          hName ? `${hName} 장수를 ${bName} 담당 관원으로 배속했습니다.` : `${bName} 관원 배속을 해제했습니다.`,
+          'INFO'
+        ),
+      };
+    });
+  };
+
+  const handleAssignCouncilStrategist = (heroId: string | undefined) => {
+    playSfx('select');
+    setSave((prev) => {
+      const validId = heroId && prev.roster[heroId] ? heroId : undefined;
+      const hName = validId ? HERO_TEMPLATES[validId]?.name : null;
+      return {
+        ...prev,
+        citadelCouncilStrategistId: validId,
+        citadelChronicle: appendCitadelChronicle(
+          prev.citadelChronicle,
+          prev.day,
+          hName ? '정청 군사 임명' : '정청 군사 해임',
+          hName ? `${hName} 장수를 정청 군사로 임명해 내정과 탐색을 총괄합니다.` : '정청 군사 직위를 공석으로 두었습니다.',
+          'INFO'
+        ),
+      };
+    });
+  };
+
   const handleUpgradeBuilding = (id: BuildingId) => {
     setSave((prev) => {
       const lv = prev.buildings[id] ?? 0;
@@ -899,13 +1019,25 @@ export default function App() {
         return prev;
       }
       playSfx('levelup');
+      const nextLv = lv + 1;
+      const nextOrder = Math.min(100, (prev.citadelPublicOrder ?? 75) + 2);
+      const nextSupport = Math.min(100, (prev.citadelPopularSupport ?? 75) + 2);
       return {
         ...prev,
         gold: prev.gold - cost.gold,
         wood: prev.wood - cost.wood,
         iron: prev.iron - cost.iron,
         stone: prev.stone - cost.stone,
-        buildings: { ...prev.buildings, [id]: lv + 1 },
+        citadelPublicOrder: nextOrder,
+        citadelPopularSupport: nextSupport,
+        buildings: { ...prev.buildings, [id]: nextLv },
+        citadelChronicle: appendCitadelChronicle(
+          prev.citadelChronicle,
+          prev.day,
+          `${def.name} Lv.${nextLv} 증축`,
+          `${def.name} 시설을 Lv.${nextLv}(으)로 증축하여 성방과 치안·민심이 상승했습니다.`,
+          'GOOD'
+        ),
       };
     });
   };
@@ -917,7 +1049,14 @@ export default function App() {
       const daysToClaim = synced.accumulatedSupplyDays;
       if (daysToClaim <= 0) return synced;
       playSfx('heal');
-      const buffs = getCastleGlobalBuffs(synced.buildings);
+      const buffs = getCastleGlobalBuffs(synced.buildings, {
+        assignments: synced.citadelAssignments,
+        roster: synced.roster,
+        councilStrategistId: synced.citadelCouncilStrategistId,
+        publicOrder: synced.citadelPublicOrder,
+        popularSupport: synced.citadelPopularSupport,
+        day: synced.day,
+      });
       const today = getTodayDateKey();
       const prevBooks = synced.droppedMilitaryBooks ?? { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 };
       return {
@@ -931,6 +1070,13 @@ export default function App() {
           ...prevBooks,
           LOW: (prevBooks.LOW ?? 0) + buffs.dailyBooks * daysToClaim,
         },
+        citadelChronicle: appendCitadelChronicle(
+          synced.citadelChronicle,
+          synced.day,
+          `일일 보급 수령 (${daysToClaim}일분)`,
+          `목재 +${buffs.dailyWood * daysToClaim}, 철광 +${buffs.dailyIron * daysToClaim}, 석재 +${buffs.dailyStone * daysToClaim}, 은화 +${buffs.dailyGold * daysToClaim}을 수령했습니다.`,
+          'GOOD'
+        ),
         lastSupplyClaimDate: today,
         lastSupplyCheckDate: today,
         accumulatedSupplyDays: 0,
@@ -944,13 +1090,33 @@ export default function App() {
     if (save.citadelAffairsUsed?.[affairId]) {
       return `금일 [${def.name}] 집무는 이미 완료되었습니다. 전투 후 하루 보내기로 초기화됩니다.`;
     }
-    const yields = getCitadelAffairYields(save.buildings, affairId);
+    const govOpts = {
+      assignments: save.citadelAssignments,
+      roster: save.roster,
+      councilStrategistId: save.citadelCouncilStrategistId,
+      publicOrder: save.citadelPublicOrder,
+      popularSupport: save.citadelPopularSupport,
+      day: save.day,
+    };
+    const yields = getCitadelAffairYields(save.buildings, affairId, govOpts);
     if (save.gold < yields.goldCost) {
       return `은화가 부족합니다. (은화 ${yields.goldCost} 필요)`;
     }
     playSfx('heal');
+    const parts: string[] = [];
+    if (yields.gold > 0) parts.push(`은화 +${yields.gold}`);
+    if (yields.wood > 0) parts.push(`목재 +${yields.wood}`);
+    if (yields.iron > 0) parts.push(`철광 +${yields.iron}`);
+    if (yields.stone > 0) parts.push(`석재 +${yields.stone}`);
+    if (yields.masterBooks > 0) parts.push(`명장비결 +${yields.masterBooks}`);
+    if (yields.refinementStones > 0) parts.push(`제련석 +${yields.refinementStones}`);
+    if (yields.classManuals > 0) parts.push(`병종교본 +${yields.classManuals}`);
+    if (yields.promotionSeals > 0) parts.push(`공훈인장 +${yields.promotionSeals}`);
+    if (yields.fame > 0) parts.push(`명성 +${yields.fame}`);
     setSave((prev) => {
       if (prev.citadelAffairsUsed?.[affairId] || prev.gold < yields.goldCost) return prev;
+      const nextOrder = Math.max(0, Math.min(100, (prev.citadelPublicOrder ?? 75) + (yields.publicOrderDelta ?? 0)));
+      const nextSupport = Math.max(0, Math.min(100, (prev.citadelPopularSupport ?? 75) + (yields.popularSupportDelta ?? 0)));
       return {
         ...prev,
         gold: prev.gold - yields.goldCost + yields.gold,
@@ -962,23 +1128,121 @@ export default function App() {
         refinementStones: prev.refinementStones + yields.refinementStones,
         classManuals: prev.classManuals + yields.classManuals,
         promotionSeals: prev.promotionSeals + yields.promotionSeals,
+        citadelPublicOrder: nextOrder,
+        citadelPopularSupport: nextSupport,
         citadelAffairsUsed: {
           ...(prev.citadelAffairsUsed ?? {}),
           [affairId]: true,
         },
+        citadelChronicle: appendCitadelChronicle(
+          prev.citadelChronicle,
+          prev.day,
+          `집무 완료 · ${def.name}`,
+          parts.join(' · '),
+          'GOOD'
+        ),
       };
     });
-    const parts: string[] = [];
-    if (yields.gold > 0) parts.push(`은화 +${yields.gold}`);
-    if (yields.wood > 0) parts.push(`목재 +${yields.wood}`);
-    if (yields.iron > 0) parts.push(`철광 +${yields.iron}`);
-    if (yields.stone > 0) parts.push(`석재 +${yields.stone}`);
-    if (yields.masterBooks > 0) parts.push(`명장비결 +${yields.masterBooks}`);
-    if (yields.refinementStones > 0) parts.push(`제련석 +${yields.refinementStones}`);
-    if (yields.classManuals > 0) parts.push(`병종교본 +${yields.classManuals}`);
-    if (yields.promotionSeals > 0) parts.push(`공훈인장 +${yields.promotionSeals}`);
-    if (yields.fame > 0) parts.push(`명성 +${yields.fame}`);
     return `[${def.name}] 집무 완료! (${parts.join(' · ')})`;
+  };
+
+  const handlePerformCitadelCouncilOrder = (orderId: CitadelCouncilOrderId): string => {
+    const def = CITADEL_COUNCIL_ORDERS.find((o) => o.id === orderId);
+    if (!def) return '군의 명령을 찾을 수 없습니다.';
+    if (save.citadelCouncilUsed?.[orderId]) {
+      return `금일 [${def.name}] 군의는 이미 집행되었습니다.`;
+    }
+    if (save.gold < def.goldCost) {
+      return `은화가 부족합니다. (은화 ${def.goldCost} 필요)`;
+    }
+    playSfx('levelup');
+    const strategistHero = save.citadelCouncilStrategistId
+      ? save.roster[save.citadelCouncilStrategistId]
+      : undefined;
+    const councilBonus = getCouncilStrategistBonus(strategistHero);
+    let summary = '';
+
+    setSave((prev) => {
+      if (prev.citadelCouncilUsed?.[orderId] || prev.gold < def.goldCost) return prev;
+      const curOrder = prev.citadelPublicOrder ?? 75;
+      const curSupport = prev.citadelPopularSupport ?? 75;
+      if (orderId === 'PATROL_ORDER') {
+        const orderGain = 10 + (councilBonus.heroId ? 3 : 0);
+        const supportGain = 5 + (councilBonus.heroId ? 2 : 0);
+        const nextOrder = Math.min(100, curOrder + orderGain);
+        const nextSupport = Math.min(100, curSupport + supportGain);
+        summary = `치안 +${orderGain}, 민심 +${supportGain}, 명성 +4`;
+        return {
+          ...prev,
+          gold: prev.gold - def.goldCost,
+          fame: prev.fame + 4,
+          citadelPublicOrder: nextOrder,
+          citadelPopularSupport: nextSupport,
+          citadelCouncilUsed: { ...(prev.citadelCouncilUsed ?? {}), [orderId]: true },
+          citadelChronicle: appendCitadelChronicle(prev.citadelChronicle, prev.day, '치안 순찰 집행', summary, 'GOOD'),
+        };
+      }
+      if (orderId === 'HOST_BANQUET') {
+        const supportGain = 12 + (councilBonus.heroId ? 3 : 0);
+        const nextRoster: Record<string, HeroInstance> = {};
+        for (const [hid, h] of Object.entries(prev.roster)) {
+          nextRoster[hid] = {
+            ...h,
+            affection: Math.min(getHeroAffectionCap(hid), (h.affection ?? 0) + 4),
+          };
+        }
+        const nextBonds = { ...prev.bonds };
+        const activePairs = Object.keys(nextBonds).filter((pk) => {
+          const b = nextBonds[pk];
+          return prev.roster[b.heroes[0]] && prev.roster[b.heroes[1]] && b.affinity < 300;
+        });
+        for (const pk of activePairs.slice(0, 3)) {
+          const b = nextBonds[pk];
+          const nextAff = Math.min(300, b.affinity + 18);
+          const nextLv = (nextAff >= 220 ? 3 : nextAff >= 120 ? 2 : nextAff >= 60 ? 1 : 0) as 0 | 1 | 2 | 3;
+          nextBonds[pk] = { ...b, affinity: nextAff, level: nextLv };
+        }
+        summary = `민심 +${supportGain}, 휘하 장수 호감 +4, 인연 결속 +18, 명성 +6`;
+        return {
+          ...prev,
+          gold: prev.gold - def.goldCost,
+          fame: prev.fame + 6,
+          roster: nextRoster,
+          bonds: nextBonds,
+          citadelPublicOrder: Math.min(100, curOrder + 3),
+          citadelPopularSupport: Math.min(100, curSupport + supportGain),
+          citadelCouncilUsed: { ...(prev.citadelCouncilUsed ?? {}), [orderId]: true },
+          citadelChronicle: appendCitadelChronicle(prev.citadelChronicle, prev.day, '성채 대연회 개최', summary, 'GOOD'),
+        };
+      }
+      // SCOUT_TALENT
+      const stonesGain = 2 + councilBonus.extraScoutStones;
+      const booksGain = councilBonus.affairBonusPct >= 18 ? 2 : 1;
+      const prevBooks = prev.droppedMilitaryBooks ?? { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 };
+      summary = `등용패 +1, 공훈인장 +1, 제련석 +${stonesGain}, 초급병서 +${booksGain}, 명성 +5`;
+      return {
+        ...prev,
+        gold: prev.gold - def.goldCost,
+        fame: prev.fame + 5,
+        recruitTickets: prev.recruitTickets + 1,
+        promotionSeals: prev.promotionSeals + 1,
+        refinementStones: prev.refinementStones + stonesGain,
+        droppedMilitaryBooks: {
+          ...prevBooks,
+          LOW: (prevBooks.LOW ?? 0) + booksGain,
+        },
+        citadelCouncilUsed: { ...(prev.citadelCouncilUsed ?? {}), [orderId]: true },
+        citadelChronicle: appendCitadelChronicle(prev.citadelChronicle, prev.day, '재야 인재 탐색 완료', summary, 'GOOD'),
+      };
+    });
+
+    if (orderId === 'PATROL_ORDER') {
+      return `[성내 치안 순찰] 집행 완료! (치안 +${10 + (councilBonus.heroId ? 3 : 0)} · 민심 +${5 + (councilBonus.heroId ? 2 : 0)} · 명성 +4)`;
+    }
+    if (orderId === 'HOST_BANQUET') {
+      return `[성채 대연회] 성료! (민심 +${12 + (councilBonus.heroId ? 3 : 0)} · 휘하 장수 호감도 +4 · 인연 결속 강화)`;
+    }
+    return `[재야 인재 탐색] 보고 도착! (등용패 +1 · 공훈인장 +1 · 제련석 +${2 + councilBonus.extraScoutStones} · 초급병서 +${councilBonus.affairBonusPct >= 18 ? 2 : 1})`;
   };
 
   const handleExchangeMaterial = (
@@ -2125,11 +2389,29 @@ export default function App() {
   };
 
   const applyAdvanceDayState = (prev: GameSaveState): GameSaveState => {
-    const buffs = getCastleGlobalBuffs(prev.buildings);
+    const nextDay = prev.day + 1;
+    const buffs = getCastleGlobalBuffs(prev.buildings, {
+      assignments: prev.citadelAssignments,
+      roster: prev.roster,
+      councilStrategistId: prev.citadelCouncilStrategistId,
+      publicOrder: prev.citadelPublicOrder,
+      popularSupport: prev.citadelPopularSupport,
+      day: prev.day,
+    });
     const prevBooks = prev.droppedMilitaryBooks ?? { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 };
+    const keepHero = prev.citadelAssignments?.grand_citadel
+      ? prev.roster[prev.citadelAssignments.grand_citadel]
+      : undefined;
+    const keepEff = keepHero ? getBuildingOfficerSynergy('grand_citadel', keepHero).efficiencyPct : 0;
+    const orderRecovery = keepEff > 0 ? Math.max(1, Math.floor(keepEff / 20)) : -1;
+    const seasonInfo = getCitadelSeason(nextDay);
+    const springSupportBonus = seasonInfo.season === 'SPRING' ? 2 : 0;
+    const winterOrderBonus = seasonInfo.season === 'WINTER' ? 2 : 0;
+    const nextOrder = Math.max(25, Math.min(100, (prev.citadelPublicOrder ?? 75) + orderRecovery + winterOrderBonus));
+    const nextSupport = Math.max(25, Math.min(100, (prev.citadelPopularSupport ?? 75) + springSupportBonus));
     return {
       ...prev,
-      day: prev.day + 1,
+      day: nextDay,
       canAdvanceDay: false,
       gold: prev.gold + buffs.dailyGold,
       wood: prev.wood + buffs.dailyWood,
@@ -2139,6 +2421,16 @@ export default function App() {
       promotionSeals: prev.promotionSeals + 2,
       masterBooks: (prev.masterBooks ?? 0) + 80,
       citadelAffairsUsed: {},
+      citadelCouncilUsed: {},
+      citadelPublicOrder: nextOrder,
+      citadelPopularSupport: nextSupport,
+      citadelChronicle: appendCitadelChronicle(
+        prev.citadelChronicle,
+        nextDay,
+        `제 ${nextDay}일 · ${seasonInfo.calendarText} (${seasonInfo.hanja})`,
+        `일일 세수·자재 보급이 결산되고 정청 집무와 군의가 갱신되었습니다.`,
+        'INFO'
+      ),
       droppedMilitaryBooks: {
         ...prevBooks,
         LOW: (prevBooks.LOW ?? 0) + buffs.dailyBooks,
@@ -2510,6 +2802,14 @@ export default function App() {
               activeCitadelEdicts={save.activeCitadelEdicts ?? []}
               specialRegiments={save.specialRegiments}
               horses={save.horses ?? []}
+              citadelGovernance={{
+                assignments: save.citadelAssignments,
+                roster: save.roster,
+                councilStrategistId: save.citadelCouncilStrategistId,
+                publicOrder: save.citadelPublicOrder,
+                popularSupport: save.citadelPopularSupport,
+                day: save.day,
+              }}
               compact={isPhoneViewport}
               onFinishBattle={handleFinishBattle}
               onRetreat={() => setActiveBattle(null)}
@@ -2528,6 +2828,12 @@ export default function App() {
                   masterBooks={save.masterBooks ?? 0}
                   warlordFactionTokens={save.warlordFactionTokens ?? 0}
                   citadelAffairsUsed={save.citadelAffairsUsed ?? {}}
+                  citadelCouncilUsed={save.citadelCouncilUsed ?? {}}
+                  citadelAssignments={save.citadelAssignments ?? {}}
+                  citadelCouncilStrategistId={save.citadelCouncilStrategistId}
+                  citadelPublicOrder={save.citadelPublicOrder ?? 75}
+                  citadelPopularSupport={save.citadelPopularSupport ?? 75}
+                  citadelChronicle={save.citadelChronicle ?? []}
                   buildings={save.buildings}
                   heroCount={Object.keys(save.roster).length}
                   roster={save.roster}
@@ -2542,6 +2848,9 @@ export default function App() {
                   onCollectDailySupply={handleCollectDailySupply}
                   onAdvanceDay={handleAdvanceDay}
                   onPerformCitadelAffair={handlePerformCitadelAffair}
+                  onPerformCitadelCouncilOrder={handlePerformCitadelCouncilOrder}
+                  onAssignCitadelOfficer={handleAssignCitadelOfficer}
+                  onAssignCouncilStrategist={handleAssignCouncilStrategist}
                   onExchangeMaterial={handleExchangeMaterial}
                   onSynthesizeMilitaryBook={handleSynthesizeMilitaryBook}
                   onToggleCitadelEdict={handleToggleCitadelEdict}
@@ -2591,6 +2900,14 @@ export default function App() {
                   droppedMilitaryBooks={save.droppedMilitaryBooks}
                   specialRegiments={save.specialRegiments}
                   horses={save.horses ?? []}
+                  citadelGovernance={{
+                    assignments: save.citadelAssignments,
+                    roster: save.roster,
+                    councilStrategistId: save.citadelCouncilStrategistId,
+                    publicOrder: save.citadelPublicOrder,
+                    popularSupport: save.citadelPopularSupport,
+                    day: save.day,
+                  }}
                   compact={isPhoneViewport}
                   onChangeOrPromoteClass={handleChangeOrPromoteClass}
                   onPromoteHero={handlePromoteHeroGrade}

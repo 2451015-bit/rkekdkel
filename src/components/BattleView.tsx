@@ -74,6 +74,7 @@ import {
 } from '../types/game';
 import {
   BattleCoopForecast,
+  CitadelGovernanceOptions,
   MAX_REGIMENT_LEVEL,
   MILITARY_BOOK_GRADE_BY_DIFFICULTY,
   NEGATIVE_STATUS_TYPES,
@@ -160,6 +161,7 @@ interface BattleViewProps {
   bonds: Record<string, BondState>;
   specialRegiments?: Record<string, SpecialRegimentState>;
   horses?: HorseInstance[];
+  citadelGovernance?: CitadelGovernanceOptions;
   compact?: boolean;
   onFinishBattle: (result: BattleResultSummary, advanceDayNow?: boolean) => void;
   onRetreat: () => void;
@@ -398,6 +400,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   bonds,
   specialRegiments = {},
   horses = [],
+  citadelGovernance,
   compact = false,
   onFinishBattle,
   onRetreat,
@@ -406,7 +409,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const enemyFormationId: FormationId = mission.enemyFormationId ?? 'SQUARE';
   const enemyFormationLv = Math.min(5, Math.max(1, Math.ceil(mission.difficulty / 2)));
   const getDocLv = (fid: FormationId) => formationLevels?.[fid] ?? formationLevel;
-  const castleBuffs = useMemo(() => getCastleGlobalBuffs(buildings), [buildings]);
+  const castleBuffs = useMemo(() => getCastleGlobalBuffs(buildings, citadelGovernance), [buildings, citadelGovernance]);
   const edictSet = useMemo(() => new Set(activeCitadelEdicts), [activeCitadelEdicts]);
 
   const activeHeroIds = useMemo(() => {
@@ -480,6 +483,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           activeCitadelEdicts,
           specialRegiments,
           horses,
+          citadelGovernance,
         });
 
         const masterEligible = isMasterEligibleHero(slot.heroId);
@@ -4609,11 +4613,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
           deployedIds: activeHeroIds,
           activeCitadelEdicts,
           specialRegiments,
+          horses,
+          citadelGovernance,
         }),
       };
     }
     return null;
-  }, [infoUnit, roster, formationSlots, formationId, inventory, buildings, colEval.bonuses, bonds, activeHeroIds, activeCitadelEdicts, specialRegiments]);
+  }, [infoUnit, roster, formationSlots, formationId, inventory, buildings, colEval.bonuses, bonds, activeHeroIds, activeCitadelEdicts, specialRegiments, horses, citadelGovernance]);
 
   const infoUnitAvgAffinity = useMemo(() => {
     if (!infoUnit) return 0;

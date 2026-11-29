@@ -4,8 +4,11 @@ import {
   BuildingId,
   CastleBuildingDef,
   CitadelAffairDef,
+  CitadelBuildingGovernanceDef,
   CitadelCastleRankDef,
+  CitadelCouncilOrderDef,
   CitadelEdictDef,
+  CitadelSeason,
   CollectionDef,
   ComboSkillDef,
   ElementType,
@@ -678,6 +681,189 @@ export const CITADEL_AFFAIRS: CitadelAffairDef[] = [
     goldCost: 80,
   },
 ];
+
+export const CITADEL_BUILDING_GOVERNANCE: Record<BuildingId, CitadelBuildingGovernanceDef> = {
+  grand_citadel: {
+    hanja: '主城樓',
+    primaryStat: 'ldr',
+    secondaryStat: 'agi',
+    synergyTraits: ['iron_bulwark', 'loyal_guardian', 'benevolent_aura'],
+    districtZone: 'CITADEL_CORE',
+    mapX: 50,
+    mapY: 26,
+    officerRoleTitle: '성채 태수',
+    officerBonusDesc: '통솔·민첩 비례 성방 내구·전군 방어·최대 병력·일일 치안 회복 강화',
+  },
+  war_academy: {
+    hanja: '太學館',
+    primaryStat: 'int',
+    secondaryStat: 'ldr',
+    synergyTraits: ['divine_stratagem', 'cold_calculation', 'fire_master'],
+    districtZone: 'INNER',
+    mapX: 26,
+    mapY: 42,
+    officerRoleTitle: '태학 제주',
+    officerBonusDesc: '지력·통솔 비례 전군 책략 위력·명장비결·삼군 연무 교본 성과 증가',
+  },
+  imperial_forge: {
+    hanja: '兵器廠',
+    primaryStat: 'str',
+    secondaryStat: 'ldr',
+    synergyTraits: ['one_vs_thousand', 'unstoppable_might', 'fighting_spirit'],
+    districtZone: 'INNER',
+    mapX: 74,
+    mapY: 42,
+    officerRoleTitle: '군기 감관',
+    officerBonusDesc: '무력·통솔 비례 전군 물리 공격력·무력 보정·단조 제련 효율 상승',
+  },
+  book_hall: {
+    hanja: '兵書閣',
+    primaryStat: 'int',
+    secondaryStat: 'agi',
+    synergyTraits: ['divine_stratagem', 'sharp_eye', 'cold_calculation'],
+    districtZone: 'INNER',
+    mapX: 32,
+    mapY: 63,
+    officerRoleTitle: '장서각 학사',
+    officerBonusDesc: '지력·민첩 비례 치명타·스킬 피해·병서 편찬 및 명장비결 수급 증가',
+  },
+  war_shrine: {
+    hanja: '武廟壇',
+    primaryStat: 'ldr',
+    secondaryStat: 'int',
+    synergyTraits: ['benevolent_aura', 'loyal_guardian', 'fighting_spirit'],
+    districtZone: 'INNER',
+    mapX: 68,
+    mapY: 63,
+    officerRoleTitle: '제례 사관',
+    officerBonusDesc: '통솔·지력 비례 전장 전리품·민심 안정·일일 은화 세수 증가',
+  },
+  lumber_mill: {
+    hanja: '伐木場',
+    primaryStat: 'ldr',
+    secondaryStat: 'str',
+    synergyTraits: ['benevolent_aura', 'iron_bulwark', 'swift_raid'],
+    districtZone: 'OUTER',
+    mapX: 15,
+    mapY: 79,
+    officerRoleTitle: '영림 도위',
+    officerBonusDesc: '통솔·무력 비례 일일 목재 보급 및 둔전 수확 목재 산출량 증가',
+  },
+  stone_quarry: {
+    hanja: '採石場',
+    primaryStat: 'str',
+    secondaryStat: 'ldr',
+    synergyTraits: ['iron_bulwark', 'unstoppable_might', 'fighting_spirit'],
+    districtZone: 'OUTER',
+    mapX: 50,
+    mapY: 83,
+    officerRoleTitle: '치수 석공관',
+    officerBonusDesc: '무력·통솔 비례 일일 석재 보급 및 둔전 수확 석재·성방 보강',
+  },
+  iron_mine: {
+    hanja: '鐵礦山',
+    primaryStat: 'str',
+    secondaryStat: 'int',
+    synergyTraits: ['fire_master', 'unstoppable_might', 'sharp_eye'],
+    districtZone: 'OUTER',
+    mapX: 85,
+    mapY: 79,
+    officerRoleTitle: '야철 도위',
+    officerBonusDesc: '무력·지력 비례 일일 철광 보급 및 둔전 수확 철광 산출량 증가',
+  },
+};
+
+export const CITADEL_COUNCIL_ORDERS: CitadelCouncilOrderDef[] = [
+  {
+    id: 'PATROL_ORDER',
+    name: '성내 치안 순찰',
+    hanja: '巡察',
+    subtitle: '치안·민심 대폭 안정',
+    description: '순찰대를 파견해 도적과 유언비어를 단속하고 백성의 신망을 얻어 치안·민심을 회복합니다.',
+    goldCost: 60,
+  },
+  {
+    id: 'HOST_BANQUET',
+    name: '성채 대연회',
+    hanja: '宴會',
+    subtitle: '민심 · 장수 호감 · 인연 강화',
+    description: '휘하 장수와 백성을 위한 연회를 열어 민심을 끌어올리고 장수 호감도와 전우 인연을 두텁게 합니다.',
+    goldCost: 140,
+  },
+  {
+    id: 'SCOUT_TALENT',
+    name: '재야 인재 탐색',
+    hanja: '探索',
+    subtitle: '등용패 · 공훈인장 · 제련석 발굴',
+    description: '사방에 밀사를 보내 재야 명사와 군수 물자를 탐색합니다. 정청 군사의 지력이 높을수록 성과가 커집니다.',
+    goldCost: 110,
+  },
+];
+
+export const CITADEL_SEASON_EFFECTS: Record<
+  CitadelSeason,
+  {
+    label: string;
+    hanja: string;
+    themeColor: string;
+    edictName: string;
+    bonusLabel: string;
+    supplyMult: number;
+    woodBonusPct: number;
+    ironBonusPct: number;
+    stoneBonusPct: number;
+    goldBonusPct: number;
+  }
+> = {
+  SPRING: {
+    label: '춘(春) · 춘경 시정',
+    hanja: '春耕',
+    themeColor: '#5ED098',
+    edictName: '권농 둔전령',
+    bonusLabel: '춘계 둔전 · 일일 보급/집무 +12%, 목재·민심 친화',
+    supplyMult: 1.12,
+    woodBonusPct: 15,
+    ironBonusPct: 5,
+    stoneBonusPct: 5,
+    goldBonusPct: 10,
+  },
+  SUMMER: {
+    label: '하(夏) · 군비 정련',
+    hanja: '夏煉',
+    themeColor: '#E05A47',
+    edictName: '노심 야철령',
+    bonusLabel: '하계 제련 · 철광/군사 수확 +18%, 전체 산출 +10%',
+    supplyMult: 1.1,
+    woodBonusPct: 5,
+    ironBonusPct: 18,
+    stoneBonusPct: 8,
+    goldBonusPct: 8,
+  },
+  AUTUMN: {
+    label: '추(秋) · 추수 대풍',
+    hanja: '秋收',
+    themeColor: '#F5B041',
+    edictName: '대풍 조세령',
+    bonusLabel: '추계 대풍 · 세수(은화)·석재 +20%, 전체 산출 +15%',
+    supplyMult: 1.15,
+    woodBonusPct: 12,
+    ironBonusPct: 10,
+    stoneBonusPct: 18,
+    goldBonusPct: 20,
+  },
+  WINTER: {
+    label: '동(冬) · 성방 월동',
+    hanja: '冬守',
+    themeColor: '#7CB7F2',
+    edictName: '수성 강학령',
+    bonusLabel: '동계 수성 · 성방·치안 +8, 병서/명장비결·전체 산출 +10%',
+    supplyMult: 1.1,
+    woodBonusPct: 8,
+    ironBonusPct: 10,
+    stoneBonusPct: 12,
+    goldBonusPct: 10,
+  },
+};
 
 export const ELEMENT_INFO: Record<
   ElementType,

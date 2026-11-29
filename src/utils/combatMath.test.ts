@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   CITADEL_AFFAIRS,
+  CITADEL_BUILDING_GOVERNANCE,
   CITADEL_CASTLE_RANKS,
+  CITADEL_COUNCIL_ORDERS,
   COLLECTIONS,
   DEFAULT_HERO_PORTRAIT,
   ENEMY_TEMPLATES,
@@ -60,10 +62,14 @@ import {
   getBattleCoopForecast,
   getBingzhouCritMultiplier,
   getBingzhouCritSplashProfile,
+  getBuildingOfficerSynergy,
   getCastleGlobalBuffs,
   getCitadelAffairYields,
   getCitadelCastleRank,
+  getCitadelGovernanceMetrics,
+  getCitadelSeason,
   getCitadelTotalLevel,
+  getCouncilStrategistBonus,
   getEnemyRoleCalibration,
   getFormationGradeDef,
   getFormationMatchup,
@@ -2471,6 +2477,117 @@ test('all 41 hero templates and 25 enemy templates have distinct, bespoke local 
     );
   }
 });
+
+test('RTK Citadel governance: seasons, precinct metadata, 1:1 officer synergy, council strategist, and combat/affair scaling', () => {
+  // 1. All 8 buildings have RTK precinct governance metadata and distinct map coordinates
+  const buildingIds: BuildingId[] = [
+    'grand_citadel',
+    'war_academy',
+    'imperial_forge',
+    'book_hall',
+    'war_shrine',
+    'lumber_mill',
+    'iron_mine',
+    'stone_quarry',
+  ];
+  for (const bid of buildingIds) {
+    const govDef = CITADEL_BUILDING_GOVERNANCE[bid];
+    assert.ok(govDef, `Missing governance definition for ${bid}`);
+    assert.ok(govDef.hanja.length > 0);
+    assert.ok(govDef.mapX >= 0 && govDef.mapX <= 100);
+    assert.ok(govDef.mapY >= 0 && govDef.mapY <= 100);
+    assert.ok(govDef.synergyTraits.length > 0);
+  }
+  assert.equal(CITADEL_COUNCIL_ORDERS.length, 3);
+
+  // 2. Seasonal governance cycles SPRING -> SUMMER -> AUTUMN -> WINTER every 12 days
+  assert.equal(getCitadelSeason(1).season, 'SPRING');
+  assert.equal(getCitadelSeason(13).season, 'SUMMER');
+  assert.equal(getCitadelSeason(25).season, 'AUTUMN');
+  assert.equal(getCitadelSeason(37).season, 'WINTER');
+  assert.equal(getCitadelSeason(49).year, 2);
+
+  // 3. Officer assignment synergy rewards matching primary stat and innate traits
+  const zhuge = makeHeroFixture('zhugeliang', 2);
+  const lubu = makeHeroFixture('lubu', 2);
+  const academyZhuge = getBuildingOfficerSynergy('war_academy', zhuge);
+  const academyLubu = getBuildingOfficerSynergy('war_academy', lubu);
+  const forgeLubu = getBuildingOfficerSynergy('imperial_forge', lubu);
+  assert.ok(academyZhuge.efficiencyPct > academyLubu.efficiencyPct);
+  assert.ok(forgeLubu.efficiencyPct >= 25);
+
+  // 4. Council strategist bonus scales with INT & LDR
+  const strategistEmpty = getCouncilStrategistBonus(undefined);
+  const strategistZhuge = getCouncilStrategistBonus(zhuge);
+  assert.equal(strategistEmpty.affairBonusPct, 0);
+  assert.ok(strategistZhuge.affairBonusPct >= 10);
+
+  // 5. Legacy 1-arg getCastleGlobalBuffs stays identical; governance-aware buffs scale combat & daily yields
+  const govBuildings: Record<BuildingId, number> = {
+    ...DEFAULT_BUILDINGS,
+    grand_citadel: 3,
+    war_academy: 3,
+    imperial_forge: 3,
+    book_hall: 3,
+    war_shrine: 2,
+    lumber_mill: 4,
+    iron_mine: 4,
+    stone_quarry: 4,
+  };
+  const legacyBuffs = getCastleGlobalBuffs(govBuildings);
+  const emptyGovBuffs = getCastleGlobalBuffs(govBuildings, {
+    roster: {},
+    assignments: {},
+    publicOrder: 75,
+    popularSupport: 75,
+    day: 1,
+  });
+  const activeGovOptions = {
+    roster: {
+      zhugeliang: zhuge,
+      lubu,
+      liubei: makeHeroFixture('liubei', 2),
+      guanyu: makeHeroFixture('guanyu', 2),
+    },
+    assignments: {
+      war_academy: 'zhugeliang',
+      imperial_forge: 'lubu',
+      grand_citadel: 'liubei',
+      lumber_mill: 'guanyu',
+    } as Partial<Record<BuildingId, string>>,
+    councilStrategistId: 'zhugeliang',
+    publicOrder: 95,
+    popularSupport: 95,
+    day: 25, // Autumn harvest + high public order/support
+  };
+  const staffedGovBuffs = getCastleGlobalBuffs(govBuildings, activeGovOptions);
+  assert.ok(staffedGovBuffs.atkPct > legacyBuffs.atkPct);
+  assert.ok(staffedGovBuffs.magPct > legacyBuffs.magPct);
+  assert.ok(staffedGovBuffs.defPct > legacyBuffs.defPct);
+  assert.ok(staffedGovBuffs.dailyGold > emptyGovBuffs.dailyGold);
+  assert.ok(staffedGovBuffs.dailyWood > emptyGovBuffs.dailyWood);
+
+  // 6. Hero combat stats reflect citadelGovernance officer assignments & metrics
+  const guanyu = makeHeroFixture('guanyu', 2);
+  const plainCombat = calculateHeroCoreAndDerived(guanyu, [], govBuildings);
+  const governedCombat = calculateHeroCoreAndDerived(guanyu, [], govBuildings, {
+    citadelGovernance: activeGovOptions,
+  });
+  assert.ok(governedCombat.derived.atk > plainCombat.derived.atk);
+  assert.ok(governedCombat.derived.maxHp > plainCombat.derived.maxHp);
+
+  // 7. Governance metrics & affair yields scale with officer/strategist/order/season
+  const metrics = getCitadelGovernanceMetrics(govBuildings, activeGovOptions);
+  assert.equal(metrics.assignedCount, 4);
+  assert.equal(metrics.governanceGrade, '태평성대');
+  assert.ok(metrics.wallDefense > 1200);
+
+  const plainAffair = getCitadelAffairYields(govBuildings, 'HARVEST_SUPPLY');
+  const governedAffair = getCitadelAffairYields(govBuildings, 'HARVEST_SUPPLY', activeGovOptions);
+  assert.ok(governedAffair.wood > plainAffair.wood);
+  assert.ok(governedAffair.iron > plainAffair.iron);
+});
+
 
 
 

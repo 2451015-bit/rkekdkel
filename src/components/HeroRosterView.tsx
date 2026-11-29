@@ -61,6 +61,7 @@ import {
 } from '../types/game';
 import {
   BOOK_EXP_PER_GAIN,
+  CitadelGovernanceOptions,
   GONGSUNZAN_MAX_RANK,
   GONGSUNZAN_MAX_SKILL_LEVEL,
   MAX_ELEMENT_LEVEL,
@@ -129,6 +130,7 @@ interface HeroRosterViewProps {
   droppedMilitaryBooks?: Record<MilitaryBookGrade, number>;
   specialRegiments?: Record<string, SpecialRegimentState>;
   horses?: HorseInstance[];
+  citadelGovernance?: CitadelGovernanceOptions;
   compact?: boolean;
   onChangeOrPromoteClass: (heroId: string, classId: TroopClassId) => void;
   onPromoteHero: (heroId: string, useSeals?: boolean) => void;
@@ -234,6 +236,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   droppedMilitaryBooks = { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 },
   specialRegiments,
   horses = [],
+  citadelGovernance,
   compact = false,
   onChangeOrPromoteClass,
   onPromoteHero,
@@ -318,6 +321,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
       deployedIds,
       specialRegiments,
       horses,
+      citadelGovernance,
     }
   );
   const assignedSpecialReg = useMemo(

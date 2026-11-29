@@ -217,6 +217,39 @@ export interface CitadelAffairDef {
   goldCost: number;
 }
 
+export type CitadelSeason = 'SPRING' | 'SUMMER' | 'AUTUMN' | 'WINTER';
+
+export type CitadelCouncilOrderId = 'PATROL_ORDER' | 'HOST_BANQUET' | 'SCOUT_TALENT';
+
+export interface CitadelCouncilOrderDef {
+  id: CitadelCouncilOrderId;
+  name: string;
+  hanja: string;
+  subtitle: string;
+  description: string;
+  goldCost: number;
+}
+
+export interface CitadelBuildingGovernanceDef {
+  hanja: string;
+  primaryStat: keyof CoreStats;
+  secondaryStat: keyof CoreStats;
+  synergyTraits: string[];
+  districtZone: 'CITADEL_CORE' | 'INNER' | 'OUTER';
+  mapX: number;
+  mapY: number;
+  officerRoleTitle: string;
+  officerBonusDesc: string;
+}
+
+export interface CitadelChronicleEntry {
+  id: string;
+  day: number;
+  title: string;
+  detail: string;
+  tone: 'GOOD' | 'WARN' | 'INFO';
+}
+
 export interface CitadelCastleRankDef {
   rank: number;
   minTotalLevel: number;
@@ -779,6 +812,12 @@ export interface GameSaveState {
   masterBooks: number; // 명장비결 (공손찬 명장 스킬 강화 재료)
   warlordFactionTokens: number; // 동일 진영(군) 인장 (공손찬 명장 등급 승급 재료)
   citadelAffairsUsed?: Record<string, boolean>; // 성채 일일 내정 집무 완료 여부
+  citadelCouncilUsed?: Record<string, boolean>; // 정청 특별 군의(연회/순찰/인재탐색) 완료 여부
+  citadelAssignments?: Partial<Record<BuildingId, string>>; // 성채 시설별 담당 관원 heroId (1:1)
+  citadelCouncilStrategistId?: string; // 정청 군사(책사) heroId
+  citadelPublicOrder?: number; // 성내 치안 (0..100)
+  citadelPopularSupport?: number; // 성내 민심 (0..100)
+  citadelChronicle?: CitadelChronicleEntry[]; // 성채 관청 동향 기록
   lastSupplyCheckDate: string; // YYYY-MM-DD
   lastSupplyClaimDate: string | null;
   accumulatedSupplyDays: number;

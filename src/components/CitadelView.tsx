@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Trees,
   Pickaxe,
@@ -20,11 +20,17 @@ import {
   Medal,
   CheckCircle2,
   Briefcase,
+  Users,
+  Compass,
+  MapPin,
+  UserCheck,
 } from 'lucide-react';
 import {
   BACKDROP_CITADEL,
   CASTLE_BUILDINGS,
   CITADEL_AFFAIRS,
+  CITADEL_BUILDING_GOVERNANCE,
+  CITADEL_COUNCIL_ORDERS,
   CITADEL_EDICTS,
   HERO_TEMPLATES,
   MILITARY_BOOK_DROPS,
@@ -32,7 +38,10 @@ import {
 import {
   BuildingId,
   CitadelAffairId,
+  CitadelChronicleEntry,
+  CitadelCouncilOrderId,
   CitadelEdictId,
+  CoreStats,
   HeroInstance,
   HorseInstance,
   HorseItemBag,
@@ -44,14 +53,18 @@ import {
   HORSE_SKILLS,
   MAX_HOOF_LEVEL,
   MAX_HORSE_LEVEL,
+  getBuildingOfficerSynergy,
   getBuildingUpgradeCost,
   getCastleGlobalBuffs,
   getCitadelAffairYields,
   getCitadelCastleRank,
+  getCitadelGovernanceMetrics,
   getCitadelTotalLevel,
+  getCouncilStrategistBonus,
   getHeroHorseBonuses,
   getHorseRequiredExp,
 } from '../utils/combatMath';
+import { HeroPortrait } from './HeroPortrait';
 
 interface CitadelViewProps {
   day: number;
@@ -64,6 +77,12 @@ interface CitadelViewProps {
   masterBooks?: number;
   warlordFactionTokens?: number;
   citadelAffairsUsed?: Partial<Record<CitadelAffairId, boolean>>;
+  citadelCouncilUsed?: Partial<Record<CitadelCouncilOrderId, boolean>>;
+  citadelAssignments?: Partial<Record<BuildingId, string>>;
+  citadelCouncilStrategistId?: string;
+  citadelPublicOrder?: number;
+  citadelPopularSupport?: number;
+  citadelChronicle?: CitadelChronicleEntry[];
   buildings: Record<BuildingId, number>;
   heroCount: number;
   roster?: Record<string, HeroInstance>;
@@ -77,6 +96,9 @@ interface CitadelViewProps {
   onCollectDailySupply: () => void;
   onAdvanceDay: () => void;
   onPerformCitadelAffair?: (affairId: CitadelAffairId) => string;
+  onPerformCitadelCouncilOrder?: (orderId: CitadelCouncilOrderId) => string;
+  onAssignCitadelOfficer?: (buildingId: BuildingId, heroId: string | undefined) => void;
+  onAssignCouncilStrategist?: (heroId: string | undefined) => void;
   onExchangeMaterial: (
     kind:
       | 'CRAFT_STONE'
@@ -97,7 +119,7 @@ interface CitadelViewProps {
   compact?: boolean;
 }
 
-type CitadelTab = 'AFFAIRS' | 'BUILDINGS' | 'CRAFT' | 'STABLE';
+type CitadelTab = 'MAP' | 'COUNCIL' | 'CRAFT' | 'STABLE';
 type BuildingCategoryFilter = 'ALL' | 'SUPPLY' | 'MILITARY';
 
 const BUILDING_ICONS: Record<BuildingId, React.ReactNode> = {
@@ -111,14 +133,18 @@ const BUILDING_ICONS: Record<BuildingId, React.ReactNode> = {
   war_shrine: <Flame className="w-4 h-4 text-[#F59E0B]" />,
 };
 
-function formatJianAnLabel(day: number): string {
-  const safeDay = Math.max(1, day);
-  const year = Math.floor((safeDay - 1) / 48) + 1;
-  const seasonIdx = Math.floor(((safeDay - 1) % 48) / 12);
-  const seasons = ['춘(春)', '하(夏)', '추(秋)', '동(冬)'];
-  const month = (Math.floor((safeDay - 1) / 4) % 12) + 1;
-  return `건안 ${year}년 ${month}월 ${seasons[seasonIdx]}`;
-}
+const STAT_LABEL_KO: Record<keyof CoreStats, string> = {
+  str: '무력',
+  int: '지력',
+  ldr: '통솔',
+  agi: '민첩',
+};
+
+const COUNCIL_ICONS: Record<CitadelCouncilOrderId, React.ReactNode> = {
+  PATROL_ORDER: <Shield className="w-4 h-4 text-[#66A6E3]" />,
+  HOST_BANQUET: <Sparkles className="w-4 h-4 text-[#F5B041]" />,
+  SCOUT_TALENT: <Compass className="w-4 h-4 text-[#5ED098]" />,
+};
 
 export const CitadelView: React.FC<CitadelViewProps> = ({
   day,
@@ -131,6 +157,12 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   masterBooks = 0,
   warlordFactionTokens = 0,
   citadelAffairsUsed = {},
+  citadelCouncilUsed = {},
+  citadelAssignments = {},
+  citadelCouncilStrategistId,
+  citadelPublicOrder = 75,
+  citadelPopularSupport = 75,
+  citadelChronicle = [],
   buildings,
   heroCount,
   roster = {},
@@ -144,6 +176,9 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   onCollectDailySupply,
   onAdvanceDay,
   onPerformCitadelAffair,
+  onPerformCitadelCouncilOrder,
+  onAssignCitadelOfficer,
+  onAssignCouncilStrategist,
   onExchangeMaterial,
   onSynthesizeMilitaryBook,
   onToggleCitadelEdict,
@@ -154,8 +189,9 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   onAssignHorse,
   compact = false,
 }) => {
-  const [activeTab, setActiveTab] = useState<CitadelTab>('AFFAIRS');
+  const [activeTab, setActiveTab] = useState<CitadelTab>('MAP');
   const [buildingFilter, setBuildingFilter] = useState<BuildingCategoryFilter>('ALL');
+  const [selectedBuildingId, setSelectedBuildingId] = useState<BuildingId>('grand_citadel');
   const [affairFeedback, setAffairFeedback] = useState<string | null>(null);
   const [selectedHorseId, setSelectedHorseId] = useState<string>(horses[0]?.id ?? '');
   const [showHorseCodex, setShowHorseCodex] = useState(false);
@@ -166,17 +202,76 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
     }
   }, [horses, selectedHorseId]);
 
-  const buffs = getCastleGlobalBuffs(buildings);
+  const govOptions = useMemo(
+    () => ({
+      assignments: citadelAssignments,
+      roster,
+      councilStrategistId: citadelCouncilStrategistId,
+      publicOrder: citadelPublicOrder,
+      popularSupport: citadelPopularSupport,
+      day,
+    }),
+    [citadelAssignments, roster, citadelCouncilStrategistId, citadelPublicOrder, citadelPopularSupport, day]
+  );
+
+  const buffs = useMemo(() => getCastleGlobalBuffs(buildings, govOptions), [buildings, govOptions]);
+  const govMetrics = useMemo(() => getCitadelGovernanceMetrics(buildings, govOptions), [buildings, govOptions]);
   const totalBuildingLv = getCitadelTotalLevel(buildings);
   const castleRankInfo = getCitadelCastleRank(buildings);
   const buildingList = Object.values(CASTLE_BUILDINGS);
   const filteredBuildings =
     buildingFilter === 'ALL' ? buildingList : buildingList.filter((b) => b.category === buildingFilter);
 
-  const calendarLabel = formatJianAnLabel(day);
   const selectedHorse = horses.find((h) => h.id === selectedHorseId) ?? horses[0];
-  const heroList = Object.values(roster);
+  const heroList = useMemo(() => Object.values(roster), [roster]);
   const completedAffairsCount = CITADEL_AFFAIRS.filter((a) => Boolean(citadelAffairsUsed[a.id])).length;
+  const completedCouncilCount = CITADEL_COUNCIL_ORDERS.filter((o) => Boolean(citadelCouncilUsed[o.id])).length;
+
+  const strategistHero = citadelCouncilStrategistId ? roster[citadelCouncilStrategistId] : undefined;
+  const councilBonus = getCouncilStrategistBonus(strategistHero);
+
+  const assignedHeroToBuildingMap = useMemo(() => {
+    const map: Record<string, BuildingId> = {};
+    for (const [bid, hid] of Object.entries(citadelAssignments)) {
+      if (hid) map[hid] = bid as BuildingId;
+    }
+    return map;
+  }, [citadelAssignments]);
+
+  const selectedBuilding = CASTLE_BUILDINGS[selectedBuildingId] ?? CASTLE_BUILDINGS.grand_citadel;
+  const selectedGovDef = CITADEL_BUILDING_GOVERNANCE[selectedBuilding.id];
+  const selectedLv = buildings[selectedBuilding.id] ?? 0;
+  const selectedIsMax = selectedLv >= selectedBuilding.maxLevel;
+  const selectedCost = getBuildingUpgradeCost(selectedBuilding.id, selectedLv);
+  const selectedCanAfford =
+    !selectedIsMax &&
+    gold >= selectedCost.gold &&
+    wood >= selectedCost.wood &&
+    iron >= selectedCost.iron &&
+    stone >= selectedCost.stone;
+  const selectedAssignedHeroId = citadelAssignments[selectedBuilding.id];
+  const selectedOfficerHero = selectedAssignedHeroId ? roster[selectedAssignedHeroId] : undefined;
+  const selectedOfficerSynergy = getBuildingOfficerSynergy(selectedBuilding.id, selectedOfficerHero);
+
+  const rankedCandidatesForSelected = useMemo(() => {
+    return heroList
+      .map((h) => {
+        const syn = getBuildingOfficerSynergy(selectedBuilding.id, h);
+        const alreadyOther = assignedHeroToBuildingMap[h.id];
+        return {
+          hero: h,
+          tpl: HERO_TEMPLATES[h.id],
+          syn,
+          alreadyOther: alreadyOther && alreadyOther !== selectedBuilding.id ? alreadyOther : null,
+        };
+      })
+      .sort((a, b) => b.syn.efficiencyPct - a.syn.efficiencyPct);
+  }, [heroList, selectedBuilding.id, assignedHeroToBuildingMap]);
+
+  const bestUnassignedCandidate = useMemo(
+    () => rankedCandidatesForSelected.find((c) => !c.alreadyOther && c.hero.id !== selectedAssignedHeroId),
+    [rankedCandidatesForSelected, selectedAssignedHeroId]
+  );
 
   const rankProgressPct = castleRankInfo.next
     ? Math.min(
@@ -191,36 +286,50 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Castle Command Hero Banner */}
+      {/* 1. 성채 정청 현황판 (Command Header + RTK Governance Telemetry Strip) */}
       <div className="relative overflow-hidden rounded-xl border border-[#4D3D2A] bg-[#16191F]">
         <img
           src={BACKDROP_CITADEL}
           alt="성채 전경"
+          referrerPolicy="no-referrer"
           className="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none"
         />
-        <div className="relative p-4 @xl:p-5 bg-gradient-to-r from-[#14171D]/95 via-[#181C24]/90 to-[#14171D]/85 space-y-3.5">
+        <div className="relative p-4 @xl:p-5 bg-gradient-to-r from-[#13161C]/96 via-[#171B23]/92 to-[#13161C]/90 space-y-4">
           <div className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-4">
-            <div className="space-y-1.5 min-w-0">
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span
-                  className="px-2 py-0.5 rounded font-bold border text-[#FFF6DE]"
-                  style={{
-                    backgroundColor: `${castleRankInfo.current.sealColor}26`,
-                    borderColor: castleRankInfo.current.sealColor,
-                    color: '#F5D689',
-                  }}
-                >
-                  {castleRankInfo.current.hanjaTitle} · {castleRankInfo.current.title}
-                </span>
-                <span className="text-[#D4A853] font-semibold">
-                  {calendarLabel} (제 {day}일차) · 휘하 {heroCount}명
-                </span>
+            <div className="flex items-start gap-3.5 min-w-0">
+              {/* Hanja Imperial Seal Stamp */}
+              <div
+                className="w-12 h-12 rounded-lg border-2 flex flex-col items-center justify-center shrink-0 font-display select-none shadow-inner"
+                style={{
+                  backgroundColor: `${castleRankInfo.current.sealColor}1E`,
+                  borderColor: castleRankInfo.current.sealColor,
+                  color: '#F6E2B3',
+                }}
+              >
+                <span className="text-sm font-black leading-none">{castleRankInfo.current.hanjaTitle.slice(0, 2)}</span>
+                <span className="text-[9.5px] font-mono-num opacity-85 mt-0.5">Lv.{totalBuildingLv}</span>
               </div>
-              <h1 className="text-lg @xl:text-xl font-bold text-[#F3EFE8] flex items-center gap-2">
-                <Castle className="w-5 h-5 text-[#D4A853] shrink-0" />
-                <span>주공 성채 정청 (總建築 Lv.{totalBuildingLv})</span>
-              </h1>
-              <p className="text-xs text-[#C6CBD4]">{castleRankInfo.current.subtitle}</p>
+
+              <div className="space-y-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#C6CBD4]">
+                  <span className="font-bold text-[#F5D689]">{castleRankInfo.current.title}</span>
+                  <span aria-hidden="true">·</span>
+                  <span style={{ color: govMetrics.seasonInfo.themeColor }} className="font-semibold">
+                    {govMetrics.seasonInfo.calendarText} ({govMetrics.seasonInfo.label})
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono-num tabular-nums">제 {day}일차</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono-num tabular-nums">휘하 장수 {heroCount}명</span>
+                </div>
+                <h1 className="text-lg @xl:text-xl font-bold text-[#F3EFE8] flex items-center gap-2 text-balance">
+                  <span>주공 성채 정청</span>
+                </h1>
+                <p className="text-xs text-[#AEB5C2]">
+                  {castleRankInfo.current.subtitle} — 계절 시정 [{govMetrics.seasonInfo.edictName}]:{' '}
+                  <span className="text-[#E5BC66]">{govMetrics.seasonInfo.bonusLabel}</span>
+                </p>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -228,96 +337,113 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                 type="button"
                 onClick={onAdvanceDay}
                 disabled={!canAdvanceDay}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                   canAdvanceDay
                     ? 'bg-[#25303F] hover:bg-[#314054] text-[#8AC4FF] border border-[#4F94D4]/60 cursor-pointer'
                     : 'bg-[#1D2129] text-[#6B7280] border border-[#2A303B] cursor-not-allowed'
                 }`}
               >
                 <SunMedium className="w-3.5 h-3.5" />
-                {canAdvanceDay ? '하루 보내기 (집무 갱신)' : '전투 1회 후 가능'}
+                <span>{canAdvanceDay ? '하루 보내기 (결산·갱신)' : '전투 1회 후 결산 가능'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={onCollectDailySupply}
                 disabled={accumulatedSupplyDays <= 0}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                   accumulatedSupplyDays > 0
                     ? 'bg-[#2E8B6E] hover:bg-[#36A280] text-white cursor-pointer shadow-sm'
                     : 'bg-[#232833] text-[#7D8596] border border-[#2E3542] cursor-not-allowed'
                 }`}
               >
-                {accumulatedSupplyDays > 0 ? (
-                  <PackageCheck className="w-4 h-4" />
-                ) : (
-                  <Clock className="w-4 h-4" />
-                )}
-                {accumulatedSupplyDays > 0
-                  ? `일일 보급 수령 (${accumulatedSupplyDays}일분)`
-                  : '금일 보급 완료'}
+                {accumulatedSupplyDays > 0 ? <PackageCheck className="w-4 h-4" /> : <Clock className="w-4 h-4" />}
+                <span>
+                  {accumulatedSupplyDays > 0 ? `일일 보급 수령 (${accumulatedSupplyDays}일분)` : '금일 보급 완료'}
+                </span>
               </button>
             </div>
           </div>
 
-          {/* Rank Progress + Resource & Buff Summary Strip */}
-          <div className="grid grid-cols-1 @xl:grid-cols-[1fr_auto] gap-3 pt-2 border-t border-white/10 items-center">
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-[11px] font-mono-num">
-                <span className="text-[#C8B8A0]">
-                  성채 위상:{' '}
-                  <strong className="text-[#F5D689]">{castleRankInfo.current.title}</strong>
-                  {castleRankInfo.next
-                    ? ` → 다음 승격 [${castleRankInfo.next.title}] (필요 Lv.${castleRankInfo.next.minTotalLevel})`
-                    : ' (최고 도독부 위상 달성)'}
-                </span>
-                <span className="text-[#75D488] font-bold">
-                  {totalBuildingLv}
-                  {castleRankInfo.next ? ` / ${castleRankInfo.next.minTotalLevel}` : ''}
+          {/* 4-Column RTK Governance KPI Strip */}
+          <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-4 gap-3 pt-3 border-t border-white/10">
+            {/* 치안 */}
+            <div className="p-2.5 rounded-lg bg-[#101319]/85 border border-[#2A313E] space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-[#9EA4B0] font-medium">성내 치안 (治安)</span>
+                <span className="font-mono-num tabular-nums font-bold text-[#8AC4FF]">
+                  {govMetrics.publicOrder}/100 · {govMetrics.publicOrder >= 80 ? '안정' : govMetrics.publicOrder >= 55 ? '보통' : '불안'}
                 </span>
               </div>
-              <div className="h-1.5 w-full rounded bg-[#101318] border border-[#2C3340] overflow-hidden">
+              <div className="h-1.5 rounded bg-[#1A1F28] overflow-hidden">
                 <div
-                  className="h-full bg-gradient-to-r from-[#C99C4A] via-[#E5BC66] to-[#5ED098] transition-all duration-300"
+                  className="h-full bg-[#4F94D4] transition-all duration-300"
+                  style={{ width: `${govMetrics.publicOrder}%` }}
+                />
+              </div>
+            </div>
+
+            {/* 민심 */}
+            <div className="p-2.5 rounded-lg bg-[#101319]/85 border border-[#2A313E] space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-[#9EA4B0] font-medium">백성 민심 (民心)</span>
+                <span className="font-mono-num tabular-nums font-bold text-[#65D16E]">
+                  {govMetrics.popularSupport}/100 · {govMetrics.governanceGrade}
+                </span>
+              </div>
+              <div className="h-1.5 rounded bg-[#1A1F28] overflow-hidden">
+                <div
+                  className="h-full bg-[#4CA97E] transition-all duration-300"
+                  style={{ width: `${govMetrics.popularSupport}%` }}
+                />
+              </div>
+            </div>
+
+            {/* 성방 / 관원 배속 / 승격 */}
+            <div className="p-2.5 rounded-lg bg-[#101319]/85 border border-[#2A313E] space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-[#9EA4B0] font-medium">성방 · 관원 배치</span>
+                <span className="font-mono-num tabular-nums font-bold text-[#F5D689]">
+                  성방 {govMetrics.wallDefense.toLocaleString()} · 관원 {govMetrics.assignedCount}/8
+                </span>
+              </div>
+              <div className="h-1.5 rounded bg-[#1A1F28] overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-[#C99C4A] to-[#5ED098] transition-all duration-300"
                   style={{ width: `${rankProgressPct}%` }}
                 />
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono-num text-[#B7C0CE]">
-              <span>
-                명장비결 <strong className="text-[#7CB7F2]">{masterBooks.toLocaleString()}</strong>
-              </span>
-              <span>
-                동일 진영(군) <strong className="text-[#FF7A59]">{warlordFactionTokens}</strong>
-              </span>
-              <span>
-                공훈 인장 <strong className="text-[#F5B041]">{promotionSeals}</strong>
-              </span>
-              <span>
-                전군 버프{' '}
-                <strong className="text-[#65D16E]">
-                  +{buffs.str}능력 · 공+{buffs.atkPct}% · 책+{buffs.magPct}% · 전리품+{buffs.lootBonusPct}%
-                </strong>
-              </span>
+            {/* 전군 보너스 & 일일 결산 */}
+            <div className="p-2.5 rounded-lg bg-[#101319]/85 border border-[#2A313E] flex flex-col justify-between">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-[#9EA4B0] font-medium">전군 가호 · 일일 세수</span>
+                <span className="font-mono-num tabular-nums font-bold text-[#75D488]">
+                  치안보정 x{govMetrics.governanceSupplyMult.toFixed(2)}
+                </span>
+              </div>
+              <div className="text-[11px] font-mono-num tabular-nums text-[#D4D8DF] truncate">
+                공+{buffs.atkPct}% 책+{buffs.magPct}% 방+{buffs.defPct}% · 일일 은+{buffs.dailyGold} 목+{buffs.dailyWood} 철+{buffs.dailyIron} 석+{buffs.dailyStone}
+              </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* 4 Castle District Tabs */}
+      {/* 2. 4 Castle District Tabs */}
       <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[#13161C] border border-[#2A303B] overflow-x-auto no-scrollbar">
         {(
           [
             {
-              id: 'AFFAIRS',
-              label: `정청 · 내정 & 군령 (${completedAffairsCount}/${CITADEL_AFFAIRS.length})`,
-              icon: <Briefcase className="w-3.5 h-3.5" />,
+              id: 'MAP',
+              label: `성채 구획 · 관원 (${govMetrics.assignedCount}/8)`,
+              icon: <MapPin className="w-3.5 h-3.5" />,
             },
             {
-              id: 'BUILDINGS',
-              label: `성채 건축 (Lv.${totalBuildingLv})`,
-              icon: <Castle className="w-3.5 h-3.5" />,
+              id: 'COUNCIL',
+              label: `정청 평정 · 군령 (${completedAffairsCount + completedCouncilCount}/${CITADEL_AFFAIRS.length + CITADEL_COUNCIL_ORDERS.length})`,
+              icon: <Briefcase className="w-3.5 h-3.5" />,
             },
             {
               id: 'CRAFT',
@@ -347,56 +473,502 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
         ))}
       </div>
 
-      {/* DISTRICT 1: 정청 · 내정 집무 & 출정 군령 */}
-      {activeTab === 'AFFAIRS' && (
+      {/* ===================================================================== */}
+      {/* DISTRICT 1 (DEFAULT): RTK 11/12/14 Interactive 성채 구획 조감도 + 관원 배속 */}
+      {/* ===================================================================== */}
+      {activeTab === 'MAP' && (
+        <div className="grid grid-cols-1 @3xl:grid-cols-[1.45fr_1fr] gap-4 items-stretch">
+          {/* Left: Interactive Koei-style Citadel Precinct Map + Quick Plot Strip */}
+          <div className="rounded-xl bg-[#181C23] border border-[#343C4A] p-3.5 flex flex-col justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-[#F3EFE8] flex items-center gap-1.5">
+                  <Castle className="w-4 h-4 text-[#D4A853]" />
+                  <span>성곽 구획 배치도 · 시설 선택 및 관원 배속</span>
+                </h2>
+                <p className="text-xs text-[#9EA4B0] mt-0.5">
+                  성내 시설을 선택해 증축하고, 능력과 특기가 맞는 무장을 관원으로 임명해 효율을 끌어올리십시오.
+                </p>
+              </div>
+              <div className="flex items-center gap-1 p-1 rounded-lg bg-[#11141A] border border-[#282E3A]">
+                {(
+                  [
+                    { id: 'ALL', label: '전체' },
+                    { id: 'MILITARY', label: '내성 군사' },
+                    { id: 'SUPPLY', label: '외성 둔전' },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setBuildingFilter(f.id)}
+                    className={`px-2.5 py-1 rounded text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                      buildingFilter === f.id ? 'bg-[#2A313E] text-[#F5D689]' : 'text-[#8E96A4] hover:text-white'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Interactive SVG Architectural Castle Precinct Map */}
+            <div className="relative w-full aspect-[16/10] min-h-[340px] rounded-xl overflow-hidden border border-[#453928] bg-[#12161C]">
+              <svg
+                viewBox="0 0 1000 625"
+                preserveAspectRatio="xMidYMid slice"
+                className="absolute inset-0 w-full h-full pointer-events-none"
+                aria-hidden="true"
+              >
+                <defs>
+                  <radialGradient id="citadelGround" cx="50%" cy="35%" r="65%">
+                    <stop offset="0%" stopColor="#26231C" />
+                    <stop offset="55%" stopColor="#191D24" />
+                    <stop offset="100%" stopColor="#101318" />
+                  </radialGradient>
+                  <linearGradient id="riverFlow" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#1D3E52" stopOpacity="0.65" />
+                    <stop offset="100%" stopColor="#122736" stopOpacity="0.75" />
+                  </linearGradient>
+                </defs>
+                <rect width="1000" height="625" fill="url(#citadelGround)" />
+
+                {/* Northern mountain silhouette & western forest / eastern ridge */}
+                <path d="M0 140 L120 75 L260 115 L410 48 L520 82 L670 42 L840 105 L1000 68 L1000 0 L0 0 Z" fill="#171C22" opacity="0.85" />
+                <path d="M0 440 Q180 415 260 470 Q340 530 1000 470 L1000 625 L0 625 Z" fill="#141B19" opacity="0.6" />
+                {/* Moat / River curve */}
+                <path d="M-20 535 Q250 475 500 520 T1020 495" fill="none" stroke="url(#riverFlow)" strokeWidth="26" />
+                <path d="M-20 535 Q250 475 500 520 T1020 495" fill="none" stroke="#4F94D4" strokeOpacity="0.22" strokeWidth="2" />
+
+                {/* Outer Wall Boundary */}
+                <rect x="85" y="105" width="830" height="390" rx="18" fill="none" stroke="#4D4232" strokeWidth="3" strokeDasharray="10 6" opacity="0.55" />
+
+                {/* Inner Fortress Ramparts (내성 성벽) */}
+                <path
+                  d="M195 160 L805 160 L835 425 L165 425 Z"
+                  fill="#1C2029"
+                  fillOpacity="0.52"
+                  stroke="#705B3E"
+                  strokeWidth="4"
+                />
+                {/* Battlements */}
+                <path
+                  d="M210 160 H790 M180 425 H820"
+                  stroke="#C99C4A"
+                  strokeOpacity="0.35"
+                  strokeWidth="8"
+                  strokeDasharray="12 16"
+                />
+                {/* Core Palace Terrace */}
+                <polygon
+                  points="390,95 610,95 640,215 360,215"
+                  fill="#261F17"
+                  stroke="#D4A853"
+                  strokeOpacity="0.55"
+                  strokeWidth="2.5"
+                />
+
+                {/* Flagstone Imperial Roads connecting Keep -> Inner -> Outer */}
+                <g stroke="#8B7655" strokeOpacity="0.35" strokeWidth="5" fill="none">
+                  <line x1="500" y1="165" x2="260" y2="262" />
+                  <line x1="500" y1="165" x2="740" y2="262" />
+                  <line x1="260" y1="262" x2="320" y2="394" />
+                  <line x1="740" y1="262" x2="680" y2="394" />
+                  <line x1="500" y1="165" x2="500" y2="518" />
+                  <line x1="320" y1="394" x2="150" y2="494" />
+                  <line x1="680" y1="394" x2="850" y2="494" />
+                </g>
+
+                {/* Zone Labels */}
+                <text x="500" y="80" textAnchor="middle" fill="#D4A853" fillOpacity="0.72" fontSize="13" fontWeight="700">
+                  內城 · 主城核心區
+                </text>
+                <text x="500" y="592" textAnchor="middle" fill="#8AC4FF" fillOpacity="0.55" fontSize="12" fontWeight="600">
+                  外城 屯田 · 兵站 區域
+                </text>
+              </svg>
+
+              {/* 8 Interactive Castle Plot Nodes */}
+              {buildingList.map((b) => {
+                const gov = CITADEL_BUILDING_GOVERNANCE[b.id];
+                const lv = buildings[b.id] ?? 0;
+                const isSelected = selectedBuildingId === b.id;
+                const isDimmed = buildingFilter !== 'ALL' && b.category !== buildingFilter;
+                const assignedHid = citadelAssignments[b.id];
+                const assignedHero = assignedHid ? roster[assignedHid] : undefined;
+                const assignedTpl = assignedHid ? HERO_TEMPLATES[assignedHid] : undefined;
+                const synergy = getBuildingOfficerSynergy(b.id, assignedHero);
+                const canUpgradeNow = (() => {
+                  if (lv >= b.maxLevel) return false;
+                  const c = getBuildingUpgradeCost(b.id, lv);
+                  return gold >= c.gold && wood >= c.wood && iron >= c.iron && stone >= c.stone;
+                })();
+
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => setSelectedBuildingId(b.id)}
+                    style={{
+                      left: `${gov.mapX}%`,
+                      top: `${gov.mapY}%`,
+                    }}
+                    className={`absolute -translate-x-1/2 -translate-y-1/2 min-w-[104px] @md:min-w-[122px] px-2.5 py-2 rounded-lg border text-left transition-all duration-150 cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#292014]/95 border-[#F5D689] ring-2 ring-[#D4A853]/50 shadow-[0_8px_22px_rgba(0,0,0,0.65)] z-20 scale-[1.03]'
+                        : 'bg-[#161A22]/92 border-[#3A4352] hover:border-[#D4A853]/75 hover:bg-[#1E232E] z-10'
+                    } ${isDimmed ? 'opacity-40' : 'opacity-100'}`}
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#F3EFE8] whitespace-nowrap">
+                        {BUILDING_ICONS[b.id]}
+                        <span>{b.name.split(' · ')[0]}</span>
+                      </span>
+                      <span
+                        className={`text-[10.5px] font-mono-num tabular-nums font-bold ${
+                          lv >= b.maxLevel ? 'text-[#F5B041]' : 'text-[#D4A853]'
+                        }`}
+                      >
+                        Lv.{lv}
+                      </span>
+                    </div>
+
+                    <div className="mt-1 flex items-center justify-between gap-1.5 text-[10px]">
+                      <span className="text-[#9EA4B0] font-serif">{gov.hanja}</span>
+                      {assignedHero && assignedTpl ? (
+                        <span className="inline-flex items-center gap-1 text-[#75D488] font-semibold truncate">
+                          <span>{assignedTpl.name}</span>
+                          <span className="font-mono-num">+{synergy.efficiencyPct}%</span>
+                        </span>
+                      ) : (
+                        <span className="text-[#78808F]">관원 공석</span>
+                      )}
+                    </div>
+
+                    {assignedTpl && (
+                      <div className="absolute -top-2.5 -right-2">
+                        <HeroPortrait
+                          src={assignedTpl.portraitUrl}
+                          name={assignedTpl.name}
+                          size="xs"
+                          className="!w-6 !h-6 rounded-md border border-[#D4A853]"
+                        />
+                      </div>
+                    )}
+
+                    {canUpgradeNow && (
+                      <span
+                        className="absolute -bottom-1.5 right-2 px-1.5 py-[1px] rounded bg-[#2E8B6E] text-[9px] font-bold text-white shadow"
+                        title="증축 가능"
+                      >
+                        증축↑
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Compact Facility Quick-Selector Strip */}
+            <div className="grid grid-cols-2 @md:grid-cols-4 gap-2">
+              {filteredBuildings.map((b) => {
+                const lv = buildings[b.id] ?? 0;
+                const isSel = selectedBuildingId === b.id;
+                const assignedHid = citadelAssignments[b.id];
+                const officerName = assignedHid ? HERO_TEMPLATES[assignedHid]?.name : null;
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => setSelectedBuildingId(b.id)}
+                    className={`p-2 rounded-lg border text-left transition-colors cursor-pointer ${
+                      isSel
+                        ? 'bg-[#281E13] border-[#D4A853] text-[#F5D689]'
+                        : 'bg-[#14171D] border-[#29303C] text-[#D0D5DE] hover:border-[#495468]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1 text-xs font-bold">
+                      <span className="truncate">{b.name}</span>
+                      <span className="font-mono-num tabular-nums text-[11px] text-[#D4A853]">Lv.{lv}</span>
+                    </div>
+                    <div className="text-[10.5px] text-[#9EA4B0] mt-0.5 truncate">
+                      {officerName ? `담당: ${officerName}` : '관원 미배속'}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Right: Selected Facility Inspector & RTK 12/13 Officer Assignment */}
+          <div
+            data-testid="citadel-facility-inspector"
+            className="rounded-xl bg-[#1B1F26] border border-[#3B4352] p-4 flex flex-col justify-between gap-4"
+          >
+            <div className="space-y-4">
+              {/* Facility Header */}
+              <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#2D3442]">
+                <div className="flex items-start gap-2.5">
+                  <div className="p-2.5 rounded-lg bg-[#13161C] border border-[#384050] shrink-0">
+                    {BUILDING_ICONS[selectedBuilding.id]}
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2 text-xs text-[#D4A853] font-semibold">
+                      <span>{selectedGovDef.hanja}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {selectedGovDef.districtZone === 'CITADEL_CORE'
+                          ? '주성 핵심구'
+                          : selectedGovDef.districtZone === 'INNER'
+                          ? '내성 군사구'
+                          : '외성 둔전구'}
+                      </span>
+                    </div>
+                    <h3 className="text-base font-bold text-[#F3EFE8] mt-0.5">{selectedBuilding.name}</h3>
+                  </div>
+                </div>
+                <div className="text-right font-mono-num tabular-nums">
+                  <div className="text-sm font-bold text-[#F5D689]">
+                    Lv.{selectedLv} / {selectedBuilding.maxLevel}
+                  </div>
+                  <div className="text-[10.5px] text-[#9EA4B0]">
+                    {selectedBuilding.category === 'SUPPLY' ? '내정 보급 시설' : '전군 군사 시설'}
+                  </div>
+                </div>
+              </div>
+
+              <p className="text-xs text-[#B7C0CE] leading-relaxed">{selectedBuilding.summary}</p>
+
+              <div className="p-3 rounded-lg bg-[#13161C] border border-[#2B323E] space-y-1.5">
+                <div className="text-[11px] font-semibold text-[#9EA4B0]">시설 기본 및 관원 가중 효과</div>
+                <div className="text-xs font-mono-num text-[#68C396]">{selectedBuilding.effectPerLevel}</div>
+                <div className="text-[11px] text-[#C8B8A0]">{selectedGovDef.officerBonusDesc}</div>
+              </div>
+
+              {/* Officer Assignment Panel (삼국지 12/13 관원 배속) */}
+              <div className="p-3.5 rounded-lg bg-[#14171D] border border-[#363E4D] space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-[#F5D689] flex items-center gap-1.5">
+                    <UserCheck className="w-4 h-4 text-[#D4A853]" />
+                    <span>{selectedGovDef.officerRoleTitle} 배속</span>
+                  </div>
+                  <span className="text-[11px] text-[#9EA4B0]">
+                    적성: {STAT_LABEL_KO[selectedGovDef.primaryStat]} · {STAT_LABEL_KO[selectedGovDef.secondaryStat]}
+                  </span>
+                </div>
+
+                {selectedOfficerHero && HERO_TEMPLATES[selectedOfficerHero.id] ? (
+                  <div className="flex items-center gap-3 p-2.5 rounded-lg bg-[#1B2028] border border-[#4D3D2A]">
+                    <HeroPortrait
+                      src={HERO_TEMPLATES[selectedOfficerHero.id].portraitUrl}
+                      name={HERO_TEMPLATES[selectedOfficerHero.id].name}
+                      element={HERO_TEMPLATES[selectedOfficerHero.id].element}
+                      promotionTier={selectedOfficerHero.promotionTier}
+                      size="md"
+                    />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-bold text-[#F3EFE8]">
+                          {HERO_TEMPLATES[selectedOfficerHero.id].name}
+                        </span>
+                        <span className="text-xs font-mono-num tabular-nums font-bold text-[#65D16E]">
+                          효율 +{selectedOfficerSynergy.efficiencyPct}%
+                        </span>
+                      </div>
+                      <div className="text-[11px] font-mono-num text-[#C6CBD4]">
+                        {STAT_LABEL_KO[selectedGovDef.primaryStat]} {selectedOfficerSynergy.primaryStatValue} ·{' '}
+                        {STAT_LABEL_KO[selectedGovDef.secondaryStat]} {selectedOfficerSynergy.secondaryStatValue}
+                      </div>
+                      {selectedOfficerSynergy.matchedTraitNames.length > 0 && (
+                        <div className="text-[11px] text-[#F5D689]">
+                          특기 시너지 일치: {selectedOfficerSynergy.matchedTraitNames.join(' · ')}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-3 rounded-lg bg-[#191D24] border border-dashed border-[#363E4D] text-xs text-[#9EA4B0] text-center">
+                    현재 {selectedGovDef.officerRoleTitle} 직위가 공석입니다. 무장을 배속하면 시설 산출량과 전군 효율이 크게 상승합니다.
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-2">
+                    <select
+                      aria-label={`${selectedBuilding.name} 담당 관원 선택`}
+                      value={selectedAssignedHeroId ?? ''}
+                      onChange={(e) => onAssignCitadelOfficer?.(selectedBuilding.id, e.target.value || undefined)}
+                      className="flex-1 min-w-0 px-2.5 py-2 rounded-lg bg-[#1D222B] border border-[#384050] text-xs text-[#F3EFE8] cursor-pointer"
+                    >
+                      <option value="">공석 (배속 해제)</option>
+                      {rankedCandidatesForSelected.map(({ hero, tpl, syn, alreadyOther }) => (
+                        <option key={hero.id} value={hero.id}>
+                          {tpl?.name ?? hero.id} ({STAT_LABEL_KO[selectedGovDef.primaryStat]} {syn.primaryStatValue} · 효율 +
+                          {syn.efficiencyPct}%{syn.matchedTraitNames.length > 0 ? ' · 특기일치' : ''}
+                          {alreadyOther ? ` · [${CASTLE_BUILDINGS[alreadyOther].name} 이동]` : ''})
+                        </option>
+                      ))}
+                    </select>
+
+                    {bestUnassignedCandidate && onAssignCitadelOfficer && (
+                      <button
+                        type="button"
+                        onClick={() => onAssignCitadelOfficer(selectedBuilding.id, bestUnassignedCandidate.hero.id)}
+                        className="px-3 py-2 rounded-lg bg-[#273345] hover:bg-[#324259] border border-[#4F94D4]/50 text-xs font-semibold text-[#A3D1FF] whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        최적 배속
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Facility Upgrade Footer */}
+            <div className="pt-3 border-t border-[#2D3442] space-y-2.5">
+              {selectedIsMax ? (
+                <div className="py-2.5 text-center rounded-lg bg-[#14171D] border border-[#4D3D2A] text-xs font-semibold text-[#D4A853]">
+                  최고 단계 (Lv.{selectedBuilding.maxLevel}) 증축 완료
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-4 gap-1.5 text-[11px] font-mono-num tabular-nums text-center bg-[#13161C] p-2 rounded-lg border border-[#282E3A]">
+                    <span className={gold >= selectedCost.gold ? 'text-[#D4A853]' : 'text-[#E05A47]'}>
+                      은화 {selectedCost.gold}
+                    </span>
+                    <span className={wood >= selectedCost.wood ? 'text-[#4CA97E]' : 'text-[#E05A47]'}>
+                      목 {selectedCost.wood}
+                    </span>
+                    <span className={iron >= selectedCost.iron ? 'text-[#8DA2FB]' : 'text-[#E05A47]'}>
+                      철 {selectedCost.iron}
+                    </span>
+                    <span className={stone >= selectedCost.stone ? 'text-[#B88D5B]' : 'text-[#E05A47]'}>
+                      석 {selectedCost.stone}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!selectedCanAfford}
+                    onClick={() => onUpgradeBuilding(selectedBuilding.id)}
+                    className={`w-full py-2.5 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                      selectedCanAfford
+                        ? 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer shadow-sm'
+                        : 'bg-[#232833] text-[#666F7E] cursor-not-allowed'
+                    }`}
+                  >
+                    <ArrowUpRight className="w-4 h-4" />
+                    <span>{selectedLv === 0 ? `${selectedBuilding.name} 건설 착수` : `Lv.${selectedLv + 1} 증축 착수`}</span>
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* DISTRICT 2: 정청 평정 · 내정 집무 · 특별 군의 · 출정 군령 · 관청 장부  */}
+      {/* ===================================================================== */}
+      {activeTab === 'COUNCIL' && (
         <div className="space-y-4">
-          {/* 3 Daily Interior Affairs */}
+          {affairFeedback && (
+            <div className="px-3.5 py-2.5 rounded-lg border border-[#D4A853]/70 bg-[#241D14] text-xs font-semibold text-[#F6E4BA]">
+              {affairFeedback}
+            </div>
+          )}
+
+          {/* 2A. 정청 군사(책사) 임명 & 평정 현황 */}
+          <div className="rounded-xl bg-[#1B1F26] border border-[#353C4A] p-4 flex flex-col @xl:flex-row @xl:items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              {strategistHero && HERO_TEMPLATES[strategistHero.id] ? (
+                <HeroPortrait
+                  src={HERO_TEMPLATES[strategistHero.id].portraitUrl}
+                  name={HERO_TEMPLATES[strategistHero.id].name}
+                  element={HERO_TEMPLATES[strategistHero.id].element}
+                  promotionTier={strategistHero.promotionTier}
+                  size="md"
+                />
+              ) : (
+                <div className="w-16 h-16 rounded-lg bg-[#14171D] border border-dashed border-[#3E4656] flex items-center justify-center shrink-0">
+                  <Users className="w-5 h-5 text-[#78808F]" />
+                </div>
+              )}
+              <div className="space-y-1 min-w-0">
+                <div className="text-xs font-bold text-[#D4A853]">정청 군사 (軍師 · 參謀) 임명</div>
+                <div className="text-sm font-bold text-[#F3EFE8]">
+                  {councilBonus.heroName
+                    ? `${councilBonus.heroName} (지력 ${councilBonus.intVal} · 통솔 ${councilBonus.ldrVal})`
+                    : '정청 군사 미임명'}
+                </div>
+                <p className="text-xs text-[#9EA4B0]">
+                  {councilBonus.heroId
+                    ? `모든 내정 집무 산출 +${councilBonus.affairBonusPct}% · 탐색 시 제련석 +${councilBonus.extraScoutStones}개 · 순찰/연회 보너스`
+                    : '지력이 뛰어난 책사나 명장을 군사로 임명하면 내정 집무 성과와 인재 탐색 보상이 증가합니다.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <select
+                aria-label="정청 군사 선택"
+                value={citadelCouncilStrategistId ?? ''}
+                onChange={(e) => onAssignCouncilStrategist?.(e.target.value || undefined)}
+                className="px-3 py-2 rounded-lg bg-[#14171D] border border-[#3A4252] text-xs text-[#F3EFE8] cursor-pointer min-w-[210px]"
+              >
+                <option value="">군사 공석</option>
+                {[...heroList]
+                  .sort((a, b) => getCouncilStrategistBonus(b).affairBonusPct - getCouncilStrategistBonus(a).affairBonusPct)
+                  .map((h) => {
+                    const cb = getCouncilStrategistBonus(h);
+                    return (
+                      <option key={h.id} value={h.id}>
+                        {cb.heroName} (지력 {cb.intVal} · 집무 +{cb.affairBonusPct}%)
+                      </option>
+                    );
+                  })}
+              </select>
+            </div>
+          </div>
+
+          {/* 2B. 금일 성채 내정 집무 (3종) */}
           <div className="rounded-xl bg-[#1B1F26] border border-[#353C4A] p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-bold text-[#F3EFE8] flex items-center gap-1.5">
                   <Crown className="w-4 h-4 text-[#D4A853]" />
-                  금일 성채 내정 집무 ({completedAffairsCount}/{CITADEL_AFFAIRS.length} 완료)
+                  <span>금일 내정 집무 ({completedAffairsCount}/{CITADEL_AFFAIRS.length} 완료)</span>
                 </h2>
                 <p className="text-xs text-[#9EA4B0] mt-0.5">
-                  성채 시설 총합 레벨이 높을수록 집무 성과(목재·철광·석재·명장비결·공훈인장)가 크게 증가합니다.
+                  시설 레벨·배속 관원·정청 군사·치안/민심 및 계절 효과가 모두 합산되어 수확됩니다.
                 </p>
               </div>
-              <span className="text-[11px] font-mono-num text-[#B7C0CE]">
-                매일 [하루 보내기] 진행 시 집무 횟수 초기화 · 최종 수령일: {lastSupplyClaimDate ?? '미수령'}
+              <span className="text-xs font-mono-num text-[#B7C0CE]">
+                최종 보급 수령: {lastSupplyClaimDate ?? '미수령'}
               </span>
             </div>
-
-            {affairFeedback && (
-              <div className="px-3 py-2 rounded-lg border border-[#D4A853]/65 bg-[#241D14] text-xs font-semibold text-[#F6E4BA]">
-                {affairFeedback}
-              </div>
-            )}
 
             <div className="grid grid-cols-1 @xl:grid-cols-3 gap-3">
               {CITADEL_AFFAIRS.map((affair) => {
                 const done = Boolean(citadelAffairsUsed[affair.id]);
-                const yields = getCitadelAffairYields(buildings, affair.id);
+                const yields = getCitadelAffairYields(buildings, affair.id, govOptions);
                 const canAfford = !done && gold >= yields.goldCost;
 
-                const rewardBadges: string[] = [];
-                if (yields.gold > 0) rewardBadges.push(`은화 +${yields.gold}`);
-                if (yields.wood > 0) rewardBadges.push(`목재 +${yields.wood}`);
-                if (yields.iron > 0) rewardBadges.push(`철광 +${yields.iron}`);
-                if (yields.stone > 0) rewardBadges.push(`석재 +${yields.stone}`);
-                if (yields.masterBooks > 0) rewardBadges.push(`명장비결 +${yields.masterBooks}`);
-                if (yields.refinementStones > 0) rewardBadges.push(`제련석 +${yields.refinementStones}`);
-                if (yields.classManuals > 0) rewardBadges.push(`병종교본 +${yields.classManuals}`);
-                if (yields.promotionSeals > 0) rewardBadges.push(`공훈인장 +${yields.promotionSeals}`);
-                if (yields.fame > 0) rewardBadges.push(`명성 +${yields.fame}`);
+                const rewardList: string[] = [];
+                if (yields.gold > 0) rewardList.push(`은화 +${yields.gold}`);
+                if (yields.wood > 0) rewardList.push(`목재 +${yields.wood}`);
+                if (yields.iron > 0) rewardList.push(`철광 +${yields.iron}`);
+                if (yields.stone > 0) rewardList.push(`석재 +${yields.stone}`);
+                if (yields.masterBooks > 0) rewardList.push(`명장비결 +${yields.masterBooks}`);
+                if (yields.refinementStones > 0) rewardList.push(`제련석 +${yields.refinementStones}`);
+                if (yields.classManuals > 0) rewardList.push(`병종교본 +${yields.classManuals}`);
+                if (yields.promotionSeals > 0) rewardList.push(`공훈인장 +${yields.promotionSeals}`);
+                if (yields.fame > 0) rewardList.push(`명성 +${yields.fame}`);
 
                 return (
                   <div
                     key={affair.id}
                     className={`p-3.5 rounded-lg border flex flex-col justify-between gap-3 ${
-                      done
-                        ? 'bg-[#14171D] border-[#29323B] opacity-75'
-                        : 'bg-[#161920] border-[#3B4252]'
+                      done ? 'bg-[#14171D] border-[#29323B] opacity-75' : 'bg-[#161920] border-[#3B4252]'
                     }`}
                   >
                     <div className="space-y-1.5">
@@ -406,27 +978,23 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                           <div className="text-[11px] text-[#D4A853] font-semibold">{affair.subtitle}</div>
                         </div>
                         {done ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#1A2F22] text-[#65D16E] text-[10.5px] font-bold">
-                            <CheckCircle2 className="w-3 h-3" />
-                            집무 완료
+                          <span className="inline-flex items-center gap-1 text-[#65D16E] text-xs font-bold">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>완료</span>
                           </span>
                         ) : (
-                          <span className="text-[11px] font-mono-num text-[#D4A853] font-bold">
+                          <span className="text-xs font-mono-num tabular-nums text-[#D4A853] font-bold">
                             {yields.goldCost > 0 ? `은화 ${yields.goldCost}` : '비용 무료'}
                           </span>
                         )}
                       </div>
                       <p className="text-xs text-[#9EA4B0] leading-relaxed">{affair.description}</p>
-                      <div className="flex flex-wrap gap-1 pt-1">
-                        {rewardBadges.map((b) => (
-                          <span
-                            key={b}
-                            className="px-1.5 py-0.5 rounded bg-[#1E242E] border border-[#323A4A] text-[10.5px] font-mono-num font-semibold text-[#75D488]"
-                          >
-                            {b}
-                          </span>
-                        ))}
+                      <div className="text-xs font-mono-num tabular-nums font-semibold text-[#75D488] pt-1">
+                        {rewardList.join(' · ')}
                       </div>
+                      {yields.bonusLabel && (
+                        <div className="text-[11px] text-[#8E96A4]">{yields.bonusLabel}</div>
+                      )}
                     </div>
 
                     <button
@@ -436,7 +1004,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                         if (!onPerformCitadelAffair) return;
                         setAffairFeedback(onPerformCitadelAffair(affair.id));
                       }}
-                      className={`w-full py-2 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
+                      className={`w-full py-2 px-4 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
                         done
                           ? 'bg-[#1D222B] text-[#6B7280] cursor-not-allowed'
                           : canAfford
@@ -452,176 +1020,178 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             </div>
           </div>
 
-          {/* Active Combat Buff Summary + Edicts */}
+          {/* 2C. 정청 특별 군의 (삼국지 13/14 치안 순찰 · 성채 대연회 · 재야 인재 탐색) */}
           <div className="rounded-xl bg-[#1B1F26] border border-[#353C4A] p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Swords className="w-4 h-4 text-[#E05A47]" />
-                <h2 className="text-sm font-bold text-[#F3EFE8]">성채 출정 군령 (최대 2개 동시 발령)</h2>
+              <div>
+                <h2 className="text-sm font-bold text-[#F3EFE8] flex items-center gap-1.5">
+                  <Compass className="w-4 h-4 text-[#5ED098]" />
+                  <span>정청 특별 군의 ({completedCouncilCount}/{CITADEL_COUNCIL_ORDERS.length} 집행)</span>
+                </h2>
+                <p className="text-xs text-[#9EA4B0] mt-0.5">
+                  치안·민심 안정, 장수 호감도·인연 결속 강화, 재야 인재 탐색 등 군주 직속의 특별 정령을 내립니다.
+                </p>
               </div>
-              <span className="text-xs font-mono-num text-[#D4A853]">
-                발령 중 {activeCitadelEdicts.length}/2 · 일일 보급: 목{buffs.dailyWood}·철{buffs.dailyIron}·석
-                {buffs.dailyStone}·은{buffs.dailyGold}
+              <span className="text-xs font-mono-num text-[#75D488]">
+                정청 군사 보너스 {councilBonus.heroId ? `+${councilBonus.affairBonusPct}% 적용 중` : '미적용'}
               </span>
             </div>
 
-            <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-4 gap-2.5">
-              {CITADEL_EDICTS.map((ed) => {
-                const isActive = activeCitadelEdicts.includes(ed.id);
-                const canActivate = !isActive && activeCitadelEdicts.length < 2 && gold >= ed.goldCost;
+            <div className="grid grid-cols-1 @xl:grid-cols-3 gap-3">
+              {CITADEL_COUNCIL_ORDERS.map((order) => {
+                const done = Boolean(citadelCouncilUsed[order.id]);
+                const canAfford = !done && gold >= order.goldCost && Boolean(onPerformCitadelCouncilOrder);
+
                 return (
                   <div
-                    key={ed.id}
-                    className={`p-3 rounded-lg border flex flex-col justify-between gap-2 transition-colors ${
-                      isActive
-                        ? 'bg-[#281F15] border-[#D4A853]/85'
-                        : 'bg-[#161920] border-[#2C333F]'
+                    key={order.id}
+                    className={`p-3.5 rounded-lg border flex flex-col justify-between gap-3 ${
+                      done ? 'bg-[#14171D] border-[#29323B] opacity-75' : 'bg-[#161920] border-[#3B4252]'
                     }`}
                   >
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-xs font-bold text-[#F3EFE8]">{ed.name}</span>
-                        <span
-                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                            isActive ? 'bg-[#D4A853] text-[#111317]' : 'bg-[#222730] text-[#9EA4B0]'
-                          }`}
-                        >
-                          {isActive ? '발령 중' : `${ed.goldCost}은`}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="p-1.5 rounded bg-[#12151B] border border-[#2C3442]">
+                            {COUNCIL_ICONS[order.id]}
+                          </span>
+                          <div>
+                            <div className="text-sm font-bold text-[#F3EFE8]">
+                              {order.name} ({order.hanja})
+                            </div>
+                            <div className="text-[11px] text-[#66A6E3] font-semibold">{order.subtitle}</div>
+                          </div>
+                        </div>
+                        <span className="text-xs font-mono-num tabular-nums text-[#D4A853] font-bold">
+                          {done ? '집행 완료' : `은화 ${order.goldCost}`}
                         </span>
                       </div>
-                      <div className="text-[11px] text-[#75D488] font-semibold">{ed.effectLabel}</div>
-                      <p className="text-[11px] text-[#9EA4B0]">{ed.summary}</p>
+                      <p className="text-xs text-[#9EA4B0] leading-relaxed">{order.description}</p>
                     </div>
+
                     <button
                       type="button"
-                      disabled={!isActive && !canActivate}
-                      onClick={() => onToggleCitadelEdict?.(ed.id)}
-                      className={`w-full py-1.5 rounded text-xs font-bold transition-colors whitespace-nowrap ${
-                        isActive
-                          ? 'bg-[#C94B3A] hover:bg-[#DF5A47] text-white cursor-pointer'
-                          : canActivate
-                          ? 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
-                          : 'bg-[#222730] text-[#666F7E] cursor-not-allowed'
+                      disabled={!canAfford}
+                      onClick={() => {
+                        if (!onPerformCitadelCouncilOrder) return;
+                        setAffairFeedback(onPerformCitadelCouncilOrder(order.id));
+                      }}
+                      className={`w-full py-2 px-4 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
+                        done
+                          ? 'bg-[#1D222B] text-[#6B7280] cursor-not-allowed'
+                          : canAfford
+                          ? 'bg-[#2A3B4F] hover:bg-[#354B64] text-[#E6F2FF] border border-[#569BE8]/50 cursor-pointer'
+                          : 'bg-[#222730] text-[#6B7280] cursor-not-allowed'
                       }`}
                     >
-                      {isActive ? '군령 해제 (비용 환급)' : canActivate ? '군령 발령' : '발령 불가'}
+                      {done ? '금일 군의 완료' : canAfford ? `${order.name} 집행` : `은화 부족 (${order.goldCost})`}
                     </button>
                   </div>
                 );
               })}
             </div>
           </div>
-        </div>
-      )}
 
-      {/* DISTRICT 2: 성채 건축 */}
-      {activeTab === 'BUILDINGS' && (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-[#EAE6DF]">성채 시설 증축</h2>
-            <div className="flex items-center gap-1 p-1 rounded-lg bg-[#12151B] border border-[#2A303B]">
-              {(
-                [
-                  { id: 'ALL', label: '전체 (8동)' },
-                  { id: 'SUPPLY', label: '물자 보급 시설' },
-                  { id: 'MILITARY', label: '전군 군사 시설' },
-                ] as const
-              ).map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setBuildingFilter(f.id)}
-                  className={`px-2.5 py-1 rounded text-xs font-semibold cursor-pointer whitespace-nowrap ${
-                    buildingFilter === f.id ? 'bg-[#2A313E] text-[#F5D689]' : 'text-[#8E96A4] hover:text-white'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          {/* 2D. 출정 군령 (최대 2개) & 관청 정무 장부 */}
+          <div className="grid grid-cols-1 @3xl:grid-cols-[1.5fr_1fr] gap-4">
+            <div className="rounded-xl bg-[#1B1F26] border border-[#353C4A] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Swords className="w-4 h-4 text-[#E05A47]" />
+                  <h2 className="text-sm font-bold text-[#F3EFE8]">성채 출정 군령 (최대 2개 동시 발령)</h2>
+                </div>
+                <span className="text-xs font-mono-num text-[#D4A853]">발령 중 {activeCitadelEdicts.length}/2</span>
+              </div>
 
-          <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-3 gap-3">
-            {filteredBuildings.map((b) => {
-              const lv = buildings[b.id] ?? 0;
-              const isMax = lv >= b.maxLevel;
-              const cost = getBuildingUpgradeCost(b.id, lv);
-              const canAfford =
-                !isMax &&
-                gold >= cost.gold &&
-                wood >= cost.wood &&
-                iron >= cost.iron &&
-                stone >= cost.stone;
-
-              return (
-                <div
-                  key={b.id}
-                  className="p-4 rounded-xl bg-[#1C2026] border border-[#2A303B] flex flex-col justify-between gap-3"
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <div className="p-2 rounded-lg bg-[#14171C] border border-[#282E3A]">
-                          {BUILDING_ICONS[b.id]}
+              <div className="grid grid-cols-1 @md:grid-cols-2 gap-2.5">
+                {CITADEL_EDICTS.map((ed) => {
+                  const isActive = activeCitadelEdicts.includes(ed.id);
+                  const canActivate = !isActive && activeCitadelEdicts.length < 2 && gold >= ed.goldCost;
+                  return (
+                    <div
+                      key={ed.id}
+                      className={`p-3 rounded-lg border flex flex-col justify-between gap-2 transition-colors ${
+                        isActive ? 'bg-[#281F15] border-[#D4A853]/85' : 'bg-[#161920] border-[#2C333F]'
+                      }`}
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-xs font-bold text-[#F3EFE8]">{ed.name}</span>
+                          <span className="text-xs font-mono-num font-bold text-[#D4A853]">
+                            {isActive ? '발령 중' : `${ed.goldCost}은`}
+                          </span>
                         </div>
-                        <div>
-                          <div className="text-sm font-bold text-[#F3EFE8]">{b.name}</div>
-                          <div className="text-[11px] font-mono-num text-[#D4A853]">
-                            Lv.{lv} / {b.maxLevel} · {b.category === 'SUPPLY' ? '내정 보급' : '전군 강화'}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    <p className="text-xs text-[#9EA4B0] leading-relaxed">{b.summary}</p>
-                    <div className="px-2.5 py-1.5 rounded bg-[#14171D] border border-[#262C37] text-[11px] font-mono-num text-[#68C396]">
-                      레벨당 효과: {b.effectPerLevel}
-                    </div>
-                  </div>
-
-                  {isMax ? (
-                    <div className="py-2 text-center rounded-lg bg-[#14171C] text-xs font-semibold text-[#D4A853]">
-                      최고 단계 증축 완료
-                    </div>
-                  ) : (
-                    <div className="space-y-2 pt-2 border-t border-[#262C37]">
-                      <div className="grid grid-cols-4 gap-1 text-[11px] font-mono-num text-center">
-                        <span className={gold >= cost.gold ? 'text-[#D4A853]' : 'text-[#E05A47]'}>
-                          은화 {cost.gold}
-                        </span>
-                        <span className={wood >= cost.wood ? 'text-[#4CA97E]' : 'text-[#E05A47]'}>
-                          목 {cost.wood}
-                        </span>
-                        <span className={iron >= cost.iron ? 'text-[#8DA2FB]' : 'text-[#E05A47]'}>
-                          철 {cost.iron}
-                        </span>
-                        <span className={stone >= cost.stone ? 'text-[#B88D5B]' : 'text-[#E05A47]'}>
-                          석 {cost.stone}
-                        </span>
+                        <div className="text-[11px] text-[#75D488] font-semibold">{ed.effectLabel}</div>
+                        <p className="text-[11px] text-[#9EA4B0]">{ed.summary}</p>
                       </div>
                       <button
                         type="button"
-                        disabled={!canAfford}
-                        onClick={() => onUpgradeBuilding(b.id)}
-                        className={`w-full py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-colors whitespace-nowrap ${
-                          canAfford
+                        disabled={!isActive && !canActivate}
+                        onClick={() => onToggleCitadelEdict?.(ed.id)}
+                        className={`w-full py-1.5 px-3 rounded text-xs font-bold transition-colors whitespace-nowrap ${
+                          isActive
+                            ? 'bg-[#C94B3A] hover:bg-[#DF5A47] text-white cursor-pointer'
+                            : canActivate
                             ? 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
-                            : 'bg-[#232833] text-[#666F7E] cursor-not-allowed'
+                            : 'bg-[#222730] text-[#666F7E] cursor-not-allowed'
                         }`}
                       >
-                        <ArrowUpRight className="w-3.5 h-3.5" />
-                        {lv === 0 ? '건설 착수' : `Lv.${lv + 1} 증축`}
+                        {isActive ? '군령 해제 (환급)' : canActivate ? '군령 발령' : '발령 불가'}
                       </button>
                     </div>
-                  )}
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 관청 정무 장부 */}
+            <div className="rounded-xl bg-[#1B1F26] border border-[#353C4A] p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-[#F3EFE8] flex items-center gap-1.5">
+                  <ScrollText className="w-4 h-4 text-[#D4A853]" />
+                  <span>정청 관청 장부 (최근 동향)</span>
+                </h2>
+                <span className="text-xs font-mono-num text-[#9EA4B0]">{citadelChronicle.length}건</span>
+              </div>
+
+              {citadelChronicle.length === 0 ? (
+                <div className="p-4 rounded-lg bg-[#14171D] text-xs text-[#8E96A4] text-center">
+                  아직 기록된 성채 정무 내역이 없습니다.
                 </div>
-              );
-            })}
+              ) : (
+                <div className="space-y-2 max-h-[260px] overflow-y-auto pr-1">
+                  {citadelChronicle.map((item) => (
+                    <div
+                      key={item.id}
+                      className="p-2.5 rounded-lg bg-[#14171D] border border-[#282E3A] space-y-0.5"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span
+                          className={`font-bold ${
+                            item.tone === 'GOOD'
+                              ? 'text-[#75D488]'
+                              : item.tone === 'WARN'
+                              ? 'text-[#E05A47]'
+                              : 'text-[#F5D689]'
+                          }`}
+                        >
+                          {item.title}
+                        </span>
+                        <span className="font-mono-num tabular-nums text-[11px] text-[#8E96A4]">제 {item.day}일</span>
+                      </div>
+                      <p className="text-[11px] text-[#AEB5C2] leading-snug">{item.detail}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
 
-      {/* DISTRICT 3: 군기공방 · 서고 */}
+      {/* ===================================================================== */}
+      {/* DISTRICT 3: 군기공방 · 서고                                            */}
+      {/* ===================================================================== */}
       {activeTab === 'CRAFT' && (
         <div className="space-y-4">
           <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 space-y-3">
@@ -630,7 +1200,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                 <Hammer className="w-4 h-4 text-[#D4A853]" />
                 <h2 className="text-sm font-bold text-[#F3EFE8]">군기공방 · 군수 물자 및 명장 재화 제작</h2>
               </div>
-              <span className="text-xs font-mono-num text-[#B7C0CE]">
+              <span className="text-xs font-mono-num tabular-nums text-[#B7C0CE]">
                 명장비결 <strong className="text-[#7CB7F2]">{masterBooks.toLocaleString()}</strong> · 동일 진영(군){' '}
                 <strong className="text-[#FF7A59]">{warlordFactionTokens}</strong> · 공훈인장{' '}
                 <strong className="text-[#F5B041]">{promotionSeals}</strong>
@@ -638,13 +1208,12 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             </div>
 
             <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-3 gap-2.5">
-              {/* 공손찬 명장 스킬 강화서 '명장비결' 편찬 */}
               <div className="p-3.5 rounded-lg bg-[#1E1913] border border-[#8F7043]/80 flex flex-col justify-between gap-2.5">
                 <div className="space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-[#F5D689] flex items-center gap-1">
                       <BookOpen className="w-3.5 h-3.5 text-[#7CB7F2]" />
-                      명장비결 편찬 (+320권)
+                      <span>명장비결 편찬 (+320권)</span>
                     </span>
                     <span className="text-[11px] font-mono-num text-[#7CB7F2]">보유 {masterBooks.toLocaleString()}</span>
                   </div>
@@ -657,7 +1226,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                   type="button"
                   disabled={gold < 160 || wood < 20 || stone < 20}
                   onClick={() => onExchangeMaterial('CRAFT_MASTER_BOOKS')}
-                  className={`py-2 rounded-lg text-xs font-bold whitespace-nowrap ${
+                  className={`py-2 px-4 rounded-lg text-xs font-bold whitespace-nowrap ${
                     gold >= 160 && wood >= 20 && stone >= 20
                       ? 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
                       : 'bg-[#232833] text-[#666F7E] cursor-not-allowed'
@@ -667,13 +1236,12 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                 </button>
               </div>
 
-              {/* 동일 진영(군) 인장 제작 */}
               <div className="p-3.5 rounded-lg bg-[#1E1913] border border-[#8F7043]/80 flex flex-col justify-between gap-2.5">
                 <div className="space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-[#F5D689] flex items-center gap-1">
                       <Shield className="w-3.5 h-3.5 text-[#FF7A59]" />
-                      동일 진영(군) (+1개)
+                      <span>동일 진영(군) (+1개)</span>
                     </span>
                     <span className="text-[11px] font-mono-num text-[#FF7A59]">보유 {warlordFactionTokens}</span>
                   </div>
@@ -686,7 +1254,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                   type="button"
                   disabled={gold < 300 || promotionSeals < 4}
                   onClick={() => onExchangeMaterial('CRAFT_WARLORD_TOKEN')}
-                  className={`py-2 rounded-lg text-xs font-bold whitespace-nowrap ${
+                  className={`py-2 px-4 rounded-lg text-xs font-bold whitespace-nowrap ${
                     gold >= 300 && promotionSeals >= 4
                       ? 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
                       : 'bg-[#232833] text-[#666F7E] cursor-not-allowed'
@@ -706,7 +1274,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                   type="button"
                   disabled={iron < 25 || stone < 20}
                   onClick={() => onExchangeMaterial('CRAFT_STONE')}
-                  className={`py-2 rounded-lg text-xs font-semibold whitespace-nowrap ${
+                  className={`py-2 px-4 rounded-lg text-xs font-semibold whitespace-nowrap ${
                     iron >= 25 && stone >= 20
                       ? 'bg-[#2D384B] hover:bg-[#3A4860] text-[#EAE6DF] cursor-pointer'
                       : 'bg-[#20242C] text-[#5C6473] cursor-not-allowed'
@@ -726,7 +1294,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                   type="button"
                   disabled={wood < 35 || gold < 80}
                   onClick={() => onExchangeMaterial('CRAFT_MANUAL')}
-                  className={`py-2 rounded-lg text-xs font-semibold whitespace-nowrap ${
+                  className={`py-2 px-4 rounded-lg text-xs font-semibold whitespace-nowrap ${
                     wood >= 35 && gold >= 80
                       ? 'bg-[#2D384B] hover:bg-[#3A4860] text-[#EAE6DF] cursor-pointer'
                       : 'bg-[#20242C] text-[#5C6473] cursor-not-allowed'
@@ -740,7 +1308,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                 <div className="space-y-1">
                   <div className="text-xs font-bold text-[#F3EFE8] flex items-center gap-1">
                     <Medal className="w-3.5 h-3.5 text-[#F5B041]" />
-                    공훈 인장 (+2개)
+                    <span>공훈 인장 (+2개)</span>
                   </div>
                   <p className="text-[11px] text-[#9EA4B0]">장수 등급 승급(C→S★★)과 진영 인장 제작에 쓰입니다.</p>
                   <div className="text-[11px] font-mono-num text-[#F5B041]">필요: 철광 30 · 석재 30 · 은화 140</div>
@@ -749,7 +1317,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                   type="button"
                   disabled={iron < 30 || stone < 30 || gold < 140}
                   onClick={() => onExchangeMaterial('CRAFT_SEALS')}
-                  className={`py-2 rounded-lg text-xs font-semibold whitespace-nowrap ${
+                  className={`py-2 px-4 rounded-lg text-xs font-semibold whitespace-nowrap ${
                     iron >= 30 && stone >= 30 && gold >= 140
                       ? 'bg-[#382C1D] hover:bg-[#4B3A26] text-[#F5B041] border border-[#8F7043]/60 cursor-pointer'
                       : 'bg-[#20242C] text-[#5C6473] cursor-not-allowed'
@@ -763,7 +1331,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                 <div className="space-y-1">
                   <div className="text-xs font-bold text-[#F3EFE8] flex items-center gap-1">
                     <Coins className="w-3.5 h-3.5 text-[#D4A853]" />
-                    군수 물자 매각 (+180 은화)
+                    <span>군수 물자 매각 (+180 은화)</span>
                   </div>
                   <p className="text-[11px] text-[#9EA4B0]">여유 목재·철광·석재를 군자금으로 환전합니다.</p>
                   <div className="text-[11px] font-mono-num text-[#D4A853]">필요: 목재 20 · 철광 15 · 석재 15</div>
@@ -772,7 +1340,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                   type="button"
                   disabled={wood < 20 || iron < 15 || stone < 15}
                   onClick={() => onExchangeMaterial('SELL_BUNDLE')}
-                  className={`py-2 rounded-lg text-xs font-semibold whitespace-nowrap ${
+                  className={`py-2 px-4 rounded-lg text-xs font-semibold whitespace-nowrap ${
                     wood >= 20 && iron >= 15 && stone >= 15
                       ? 'bg-[#2D384B] hover:bg-[#3A4860] text-[#D4A853] cursor-pointer'
                       : 'bg-[#20242C] text-[#5C6473] cursor-not-allowed'
@@ -784,14 +1352,13 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             </div>
           </div>
 
-          {/* 서고 병서 합성 */}
           <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <ScrollText className="w-4 h-4 text-[#BA85E8]" />
                 <h2 className="text-sm font-bold text-[#F3EFE8]">서고 · 속성 병서 편찬 및 상위 합성</h2>
               </div>
-              <span className="text-xs font-mono-num text-[#9EA4B0]">
+              <span className="text-xs font-mono-num tabular-nums text-[#9EA4B0]">
                 하급 {droppedMilitaryBooks.LOW ?? 0} · 중급 {droppedMilitaryBooks.MID ?? 0} · 상급{' '}
                 {droppedMilitaryBooks.HIGH ?? 0} · 전설 {droppedMilitaryBooks.LEGEND ?? 0}
               </span>
@@ -807,7 +1374,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                   type="button"
                   disabled={wood < 40 || gold < 120}
                   onClick={() => onExchangeMaterial('CRAFT_BOOK_LOW')}
-                  className={`py-1.5 rounded text-xs font-semibold ${
+                  className={`py-1.5 px-3 rounded text-xs font-semibold whitespace-nowrap ${
                     wood >= 40 && gold >= 120
                       ? 'bg-[#2D384B] hover:bg-[#3A4860] text-[#EAE6DF] cursor-pointer'
                       : 'bg-[#20242C] text-[#5C6473] cursor-not-allowed'
@@ -843,7 +1410,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                       type="button"
                       disabled={!canSynth}
                       onClick={() => onSynthesizeMilitaryBook?.(rec.from)}
-                      className={`py-1.5 rounded text-xs font-semibold ${
+                      className={`py-1.5 px-3 rounded text-xs font-semibold whitespace-nowrap ${
                         canSynth
                           ? 'bg-[#463063] hover:bg-[#5B3E82] text-[#F1E4FF] cursor-pointer'
                           : 'bg-[#20242C] text-[#5C6473] cursor-not-allowed'
@@ -859,7 +1426,9 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
         </div>
       )}
 
-      {/* DISTRICT 4: 성채 마구간 */}
+      {/* ===================================================================== */}
+      {/* DISTRICT 4: 성채 마구간                                               */}
+      {/* ===================================================================== */}
       {activeTab === 'STABLE' && (
         <div
           data-testid="citadel-stable-section"
@@ -876,7 +1445,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-2 text-xs font-mono-num px-2.5 py-1 rounded bg-[#14171D] border border-[#2C333F]">
+              <div className="flex items-center gap-2 text-xs font-mono-num tabular-nums px-2.5 py-1 rounded bg-[#14171D] border border-[#2C333F]">
                 <span className="text-[#66A6E3]">소환령 {horseItems.summonTicket}</span>
                 <span>·</span>
                 <span className="text-[#4CA97E]">건초 {horseItems.feed}</span>
@@ -889,7 +1458,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                 type="button"
                 disabled={!onSummonHorse || horseItems.summonTicket <= 0}
                 onClick={() => onSummonHorse?.()}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap ${
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap ${
                   onSummonHorse && horseItems.summonTicket > 0
                     ? 'bg-gradient-to-r from-[#C99C4A] to-[#E2B75B] hover:brightness-110 text-[#1A120A] cursor-pointer shadow'
                     : 'bg-[#232833] text-[#666F7E] cursor-not-allowed'
@@ -900,7 +1469,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
               <button
                 type="button"
                 onClick={() => setShowHorseCodex((v) => !v)}
-                className="px-2.5 py-1.5 rounded-lg border border-[#4D3D2A] bg-[#14171D] hover:border-[#D4A853] text-xs font-semibold text-[#E8D5B3] cursor-pointer"
+                className="px-3 py-1.5 rounded-lg border border-[#4D3D2A] bg-[#14171D] hover:border-[#D4A853] text-xs font-semibold text-[#E8D5B3] whitespace-nowrap cursor-pointer"
               >
                 {showHorseCodex ? '명마 스킬 도감 닫기' : '10대 명마 스킬 도감'}
               </button>
@@ -973,10 +1542,10 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                         <div>
                           <div className="flex items-center gap-2 text-sm font-bold">
                             <span style={{ color: gMeta.color }}>{selectedHorse.name}</span>
-                            <span className="px-1.5 py-0.5 rounded bg-[#222833] text-[10px] font-mono-num text-[#F3EFE8]">
+                            <span className="text-xs font-mono-num text-[#F3EFE8]">
                               {gMeta.label} · Lv.{selectedHorse.level}/{MAX_HORSE_LEVEL}
                             </span>
-                            <span className="px-1.5 py-0.5 rounded bg-[#2A2015] text-[10px] font-mono-num text-[#F5D689]">
+                            <span className="text-xs font-mono-num text-[#F5D689]">
                               발굽 +{selectedHorse.hoofLevel}/{MAX_HOOF_LEVEL}
                             </span>
                           </div>
@@ -1015,7 +1584,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                             type="button"
                             disabled={!onFeedHorse || horseItems.feed <= 0 || selectedHorse.level >= MAX_HORSE_LEVEL}
                             onClick={() => onFeedHorse?.(selectedHorse.id)}
-                            className={`px-2.5 py-1 rounded text-xs font-semibold ${
+                            className={`px-3 py-1.5 rounded text-xs font-semibold whitespace-nowrap ${
                               onFeedHorse && horseItems.feed > 0 && selectedHorse.level < MAX_HORSE_LEVEL
                                 ? 'bg-[#2E7D46] hover:bg-[#389454] text-white cursor-pointer'
                                 : 'bg-[#20242C] text-[#5C6473] cursor-not-allowed'
@@ -1031,7 +1600,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                               selectedHorse.hoofLevel >= MAX_HOOF_LEVEL
                             }
                             onClick={() => onUpgradeHorseHoof?.(selectedHorse.id)}
-                            className={`px-2.5 py-1 rounded text-xs font-semibold ${
+                            className={`px-3 py-1.5 rounded text-xs font-semibold whitespace-nowrap ${
                               onUpgradeHorseHoof &&
                               horseItems.hoof > 0 &&
                               selectedHorse.hoofLevel < MAX_HOOF_LEVEL
@@ -1045,7 +1614,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                             type="button"
                             disabled={!onRetrainHorseSkills || horseItems.retrainScroll <= 0}
                             onClick={() => onRetrainHorseSkills?.(selectedHorse.id)}
-                            className={`px-2.5 py-1 rounded text-xs font-semibold ${
+                            className={`px-3 py-1.5 rounded text-xs font-semibold whitespace-nowrap ${
                               onRetrainHorseSkills && horseItems.retrainScroll > 0
                                 ? 'bg-[#5A397A] hover:bg-[#6E4794] text-white cursor-pointer'
                                 : 'bg-[#20242C] text-[#5C6473] cursor-not-allowed'
