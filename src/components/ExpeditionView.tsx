@@ -18,6 +18,7 @@ import {
   Mountain,
   Droplets,
   Castle,
+  BookOpen,
 } from 'lucide-react';
 import {
   BACKDROP_WAR_MAP,
@@ -49,6 +50,7 @@ import {
   getSkillGradeBadgeLabel,
 } from '../utils/combatMath';
 import { HeroPortrait } from './HeroPortrait';
+import { TacticalGuideModal } from './TacticalGuideModal';
 
 interface ExpeditionViewProps {
   missions: MissionDef[];
@@ -258,6 +260,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
   const [inspectedEnemyIdx, setInspectedEnemyIdx] = useState<number>(0);
   const [showReconModal, setShowReconModal] = useState<boolean>(false);
   const [reconTile, setReconTile] = useState<{ x: number; y: number } | null>(null);
+  const [showTacticalGuide, setShowTacticalGuide] = useState<boolean>(false);
 
   const groupedMissions = useMemo(() => {
     const map: Record<MissionCategory, MissionDef[]> = {
@@ -391,7 +394,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
           })}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <span
             className={`font-mono-num rounded border border-[#4A3B2B] bg-[#14110E] text-[#D8C5A6] ${
               compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 text-xs'
@@ -399,6 +402,17 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
           >
             출정 <strong className="text-[#E5BC66]">{formationSlots.length}</strong>/8
           </span>
+          <button
+            type="button"
+            data-testid="open-tactical-guide-btn"
+            onClick={() => setShowTacticalGuide(true)}
+            className={`inline-flex items-center gap-1.5 rounded-lg border border-[#A68148] bg-gradient-to-b from-[#3A2B1D] to-[#261B12] hover:from-[#4C3927] hover:to-[#322418] font-bold text-[#FFF0CC] transition-colors whitespace-nowrap cursor-pointer shadow-sm ${
+              compact ? 'px-2 py-0.5 text-[11px]' : 'px-3 py-1.5 text-xs'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5 text-[#F3CA67]" />
+            <span>전술 가이드</span>
+          </button>
           <button
             type="button"
             onClick={onRefreshMissions}
@@ -1368,6 +1382,13 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {showTacticalGuide && (
+        <TacticalGuideModal
+          onClose={() => setShowTacticalGuide(false)}
+          compact={compact}
+        />
       )}
     </div>
   );

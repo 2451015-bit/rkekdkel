@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   Sparkles,
@@ -108,6 +108,7 @@ import {
 } from '../utils/combatMath';
 import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
+import { PromotionTierBadge } from './PromotionTierBadge';
 import { TreasureDetailModal, TreasureSkillModal } from './TreasureModals';
 
 interface HeroRosterViewProps {
@@ -278,6 +279,13 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
     template: ItemTemplate;
     skillId?: string;
   } | null>(null);
+  const [justPromotedHeroId, setJustPromotedHeroId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!justPromotedHeroId) return;
+    const timer = window.setTimeout(() => setJustPromotedHeroId(null), 900);
+    return () => window.clearTimeout(timer);
+  }, [justPromotedHeroId]);
 
   const hero = roster[selectedHeroId] ?? heroes[0];
   const colEval = useMemo(() => evaluateCollections(roster, inventory), [roster, inventory]);
@@ -436,6 +444,11 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
     setActiveTab(tab);
   };
 
+  const handleTriggerPromote = (useSeals: boolean) => {
+    onPromoteHero(hero.id, useSeals);
+    setJustPromotedHeroId(hero.id);
+  };
+
   return (
     <div className="w-full flex-1 min-h-0 h-full max-h-[750px] flex flex-col">
       {/* Unified Framed "무장 정보" Window (휘하 무장 목록 통합 + 큰 공백 없는 초상화 + 우측 육성 작업창) */}
@@ -512,12 +525,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         <span className={`${compact ? 'text-[10px]' : 'text-xs'} font-bold text-[#F5ECD9] truncate`}>
                           {ht.name}
                         </span>
-                        <span
-                          className="text-[10px] font-mono-num font-bold shrink-0"
-                          style={{ color: TIER_COLORS[hTier] }}
-                        >
-                          {getPromotionLabel(hTier)}
-                        </span>
+                        <PromotionTierBadge tier={hTier} variant="compact" compact={compact} />
                       </div>
                       <div className="text-[10px] text-[#B7A68F] flex items-center justify-between gap-1 mt-0.5 leading-tight">
                         <span className="truncate">
@@ -650,12 +658,12 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       </span>
                     </div>
 
-                    <span
-                      className="px-2 py-0.5 rounded-md border border-white/15 bg-[#120D09]/80 backdrop-blur-md text-[10px] font-mono-num font-bold shadow"
-                      style={{ color: TIER_COLORS[promoTier] }}
-                    >
-                      {getPromotionLabel(promoTier)}
-                    </span>
+                    <PromotionTierBadge
+                      tier={promoTier}
+                      variant="showcase"
+                      justPromoted={justPromotedHeroId === hero.id}
+                      compact={compact}
+                    />
                   </div>
 
                   {/* Left & Right Cycle Buttons overlaid neatly at portrait side edges */}
@@ -988,46 +996,54 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                     </div>
 
                     {/* Section 4: 등급 승급 (C → S★★) & 전담 특수 병종 */}
-                    <div className="space-y-1">
-                      <div className={`px-1.5 py-1 rounded border border-[#4B392A] bg-[#1C140F] flex flex-wrap items-center justify-between gap-1.5 ${compact ? 'text-[10px]' : 'text-[11px]'}`}>
+                    <div className="space-y-1.5">
+                      <PromotionTierBadge
+                        tier={promoTier}
+                        variant="ladder"
+                        justPromoted={justPromotedHeroId === hero.id}
+                        canPromote={canPromoteMat || canPromoteSeal}
+                        compact={compact}
+                      />
+
+                      <div className={`px-2 py-1 rounded border border-[#4B392A] bg-[#1C140F] flex flex-wrap items-center justify-between gap-1.5 ${compact ? 'text-[10px]' : 'text-[11px]'}`}>
                         <div className="flex items-center gap-2">
-                          <span className="text-[#C8B18B] font-semibold">등급</span>
-                          <span className="font-mono-num font-bold" style={{ color: TIER_COLORS[promoTier] }}>
-                            {getPromotionLabel(promoTier)}
-                          </span>
-                          <span className="text-[#8E7B64] font-mono-num">
-                            (조각 {mats} · 인장 {promotionSeals})
+                          <span className="text-[#C8B18B] font-semibold">보유 재화</span>
+                          <span className="text-[#E6CE9E] font-mono-num">
+                            장수 조각 <strong className="text-[#F5D689]">{mats}</strong> · 승급 인장{' '}
+                            <strong className="text-[#65D16E]">{promotionSeals}</strong>
                           </span>
                         </div>
                         {nextPromoCost ? (
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-1.5">
                             <button
                               type="button"
+                              data-testid="promote-material-btn"
                               disabled={!canPromoteMat}
-                              onClick={() => onPromoteHero(hero.id, false)}
-                              className={`px-2 py-0.5 rounded font-bold whitespace-nowrap ${
+                              onClick={() => handleTriggerPromote(false)}
+                              className={`px-2.5 py-0.5 rounded font-bold whitespace-nowrap transition-colors ${
                                 canPromoteMat
-                                  ? 'bg-[#C99C4A] hover:bg-[#DFB25E] text-[#1A120A] cursor-pointer'
+                                  ? 'bg-[#C99C4A] hover:bg-[#DFB25E] text-[#1A120A] cursor-pointer shadow-sm'
                                   : 'bg-[#261D16] text-[#6A5A49] cursor-not-allowed'
                               }`}
                             >
-                              조각 ({nextPromoCost.materialCost}·{nextPromoCost.goldCost}은)
+                              조각 승급 ({nextPromoCost.materialCost}·{nextPromoCost.goldCost}은)
                             </button>
                             <button
                               type="button"
+                              data-testid="promote-seal-btn"
                               disabled={!canPromoteSeal}
-                              onClick={() => onPromoteHero(hero.id, true)}
-                              className={`px-2 py-0.5 rounded font-bold whitespace-nowrap ${
+                              onClick={() => handleTriggerPromote(true)}
+                              className={`px-2.5 py-0.5 rounded font-bold whitespace-nowrap transition-colors ${
                                 canPromoteSeal
-                                  ? 'bg-[#2E7D46] hover:bg-[#3A9A57] text-white cursor-pointer'
+                                  ? 'bg-[#2E7D46] hover:bg-[#3A9A57] text-white cursor-pointer shadow-sm'
                                   : 'bg-[#261D16] text-[#6A5A49] cursor-not-allowed'
                               }`}
                             >
-                              인장 ({nextPromoCost.sealCost}·{nextPromoCost.goldCost}은)
+                              인장 승급 ({nextPromoCost.sealCost}·{nextPromoCost.goldCost}은)
                             </button>
                           </div>
                         ) : (
-                          <span className="font-bold text-[#FF6B4A]">S★★ 최고등급</span>
+                          <span className="font-bold text-[#FF6B4A]">S★★ 최고 등급 달성</span>
                         )}
                       </div>
 
