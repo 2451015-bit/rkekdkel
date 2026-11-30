@@ -92,15 +92,28 @@ export type SkillGrade =
   | 'SS';
 
 /**
- * Hero Grade & Star Awakening Tier (All ally heroes start at C-grade = 0):
- * 0 = C등급 (모든 아군 영웅 초기 시작 등급)
- * 1 = B등급
- * 2 = A등급
- * 3 = S등급
- * 4 = S ★ (1별)
- * 5 = S ★★ (2별 최대)
+ * Hero Grade Tier (All ally heroes start at D-grade = 0):
+ * 0 = D등급 (모든 아군 영웅 초기 시작 등급)
+ * 1 = C등급
+ * 2 = B등급
+ * 3 = A등급
+ * 4 = S등급 (일반 장수 최대 등급)
+ * (5는 구버전 세이브/테스트 호환을 위해 S등급과 동일하게 처리)
  */
 export type HeroPromotionTier = 0 | 1 | 2 | 3 | 4 | 5;
+
+export type GachaBannerId = 'PICKUP_GONGSUNZAN' | 'STANDARD';
+
+export interface GachaHistoryEntry {
+  id: string;
+  day: number;
+  bannerId: GachaBannerId;
+  heroId: string;
+  isMaster: boolean;
+  isNew: boolean;
+  materialGain: number;
+  sealGain: number;
+}
 
 export interface CoreStats {
   str: number; // 무력: 물리 공격 및 치명타 피해
@@ -947,7 +960,10 @@ export interface GameSaveState {
   lastSupplyCheckDate: string; // YYYY-MM-DD
   lastSupplyClaimDate: string | null;
   accumulatedSupplyDays: number;
-  heroMaterials: Record<string, number>; // duplicate hero materials for C->B->A->S->S★->S★★
+  heroMaterials: Record<string, number>; // duplicate hero materials for D->C->B->A->S & 명장각
+  gachaPityCount?: number; // 명장 확정 천장 카운트 (0..60)
+  gachaHighPityCount?: number; // 정예 장수 5회 보장 카운트 (0..5)
+  gachaHistory?: GachaHistoryEntry[]; // 명장 모집 기록
   buildings: Record<BuildingId, number>;
   citadelPolicy?: CitadelPolicyId;
   activeCitadelEdicts?: CitadelEdictId[];

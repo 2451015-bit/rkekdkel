@@ -36,6 +36,7 @@ import {
   createInitialBonds,
   generateSandboxMissions,
   getGongsunSkillLevelDef,
+  isMasterEligibleHero,
   makePairKey,
 } from './data/gameData';
 import {
@@ -50,6 +51,8 @@ import {
   CoreStats,
   FormationId,
   FormationSlot,
+  GachaBannerId,
+  GachaHistoryEntry,
   GameSaveState,
   HeroInstance,
   HorseInstance,
@@ -303,6 +306,9 @@ function createEmptySave(): GameSaveState {
     lastSupplyClaimDate: null,
     accumulatedSupplyDays: 1,
     heroMaterials: {},
+    gachaPityCount: 0,
+    gachaHighPityCount: 0,
+    gachaHistory: [],
     masterBooks: 500,
     warlordFactionTokens: 1,
     citadelWorkshopMaterials: {},
@@ -414,7 +420,7 @@ function loadSave(): GameSaveState {
         }
       }
       const rawTier = typeof h.promotionTier === 'number' ? h.promotionTier : 0;
-      const safeTier = Math.max(0, Math.min(5, rawTier)) as HeroInstance['promotionTier'];
+      const safeTier = Math.max(0, Math.min(4, rawTier)) as HeroInstance['promotionTier'];
       const gongsunMasterRank =
         hid === 'gongsunzan'
           ? getGongsunMasterRank({ id: hid, gongsunMasterRank: h.gongsunMasterRank })
@@ -559,6 +565,11 @@ function loadSave(): GameSaveState {
       accumulatedSupplyDays:
         typeof parsed.accumulatedSupplyDays === 'number' ? parsed.accumulatedSupplyDays : base.accumulatedSupplyDays,
       heroMaterials: { ...(parsed.heroMaterials ?? {}) },
+      gachaPityCount:
+        typeof parsed.gachaPityCount === 'number' ? Math.max(0, parsed.gachaPityCount) : 0,
+      gachaHighPityCount:
+        typeof parsed.gachaHighPityCount === 'number' ? Math.max(0, parsed.gachaHighPityCount) : 0,
+      gachaHistory: Array.isArray(parsed.gachaHistory) ? parsed.gachaHistory.slice(0, 50) : [],
       masterBooks:
         typeof parsed.masterBooks === 'number' ? Math.max(0, parsed.masterBooks) : base.masterBooks,
       warlordFactionTokens:
@@ -818,103 +829,127 @@ export default function App() {
     }));
   };
 
-  const handleRecruit = (heroId: string, useInstantGold = false) => {
-    const tpl = HERO_TEMPLATES[heroId];
-    if (!tpl || save.roster[heroId]) return;
-    const costGold = useInstantGold ? Math.round(tpl.recruitCostGold * 1.5) : tpl.recruitCostGold;
-    if (save.gold < costGold) return;
-    if (!useInstantGold && save.fame < tpl.recruitRequiredFame) return;
-
-    playSfx('levelup');
-    const newHero = createHeroInstance(heroId);
-    setSave((prev) => {
-      const nextRoster = { ...prev.roster, [heroId]: newHero };
-      let nextSlots = [...prev.formationSlots];
-      if (nextSlots.length < 8) {
-        nextSlots = buildAutoFormationSlots(nextRoster, [...nextSlots.map((s) => s.heroId), heroId]);
-      }
-      return {
-        ...prev,
-        gold: prev.gold - costGold,
-        roster: nextRoster,
-        formationSlots: nextSlots,
-        deployedIds: nextSlots.map((s) => s.heroId),
-      };
-    });
-  };
-
-  // Gacha Pull Handler (1x or 10x with Gold or Tickets — every newly pulled ally starts at C등급)
-  const handleGachaPull = (count: 1 | 10, currency: 'GOLD' | 'TICKET'): GachaPullResult[] => {
-    const ticketCost = count === 10 ? 10 : 1;
-    const goldCost = count === 10 ? 2250 : 250;
+  // Gacha Pull Handler (1x or 5x — every newly pulled normal ally starts at D등급; 명장 drops strictly from configured master heroes)
+  const handleGachaPull = (
+    count: 1 | 5,
+    currency: 'GOLD' | 'TICKET',
+    bannerId: GachaBannerId = 'PICKUP_GONGSUNZAN'
+  ): GachaPullResult[] => {
+    const ticketCost = count === 5 ? 5 : 1;
+    const goldCost = count === 5 ? 1150 : 250;
 
     if (currency === 'TICKET' && save.recruitTickets < ticketCost) return [];
     if (currency === 'GOLD' && save.gold < goldCost) return [];
 
     const allHeroes = Object.values(HERO_TEMPLATES);
-    const poolS = allHeroes.filter((h) => h.baseGrade === 'S');
-    const poolA = allHeroes.filter((h) => h.baseGrade === 'A');
-    const poolB = allHeroes.filter((h) => h.baseGrade === 'B');
+    const masterPool = allHeroes.filter((h) => isMasterEligibleHero(h.id));
+    const elitePool = allHeroes.filter(
+      (h) => !isMasterEligibleHero(h.id) && (h.baseGrade === 'S' || h.baseGrade === 'A')
+    );
+    const standardPool = allHeroes.filter(
+      (h) => !isMasterEligibleHero(h.id) && h.baseGrade === 'B'
+    );
 
     const results: GachaPullResult[] = [];
+    const newHistoryEntries: GachaHistoryEntry[] = [];
     const nextRoster = { ...save.roster };
     const nextMaterials = { ...save.heroMaterials };
     let bonusSeals = 0;
     let nextSlots = [...save.formationSlots];
+    let pityCount = save.gachaPityCount ?? 0;
+    let highPityCount = save.gachaHighPityCount ?? 0;
 
-    let hadHighInTen = false;
+    const masterRate = bannerId === 'PICKUP_GONGSUNZAN' ? 2.5 : 1.5;
+    const eliteRate = bannerId === 'PICKUP_GONGSUNZAN' ? 33.82 : 34.5;
 
     for (let i = 0; i < count; i++) {
-      const roll = Math.random() * 100;
-      let grade: 'S' | 'A' | 'B' = roll < 18 ? 'S' : roll < 60 ? 'A' : 'B';
-      if (count === 10 && i === 9 && !hadHighInTen && grade === 'B') {
-        grade = Math.random() < 0.35 ? 'S' : 'A';
-      }
-      if (grade === 'S' || grade === 'A') hadHighInTen = true;
+      pityCount += 1;
+      highPityCount += 1;
 
-      const candidatePool =
-        grade === 'S'
-          ? poolS
-          : grade === 'A'
-          ? poolA
-          : poolB.length > 0
-          ? poolB
-          : poolA;
+      const roll = Math.random() * 100;
+      let pickedMaster = false;
+      let pickedElite = false;
+
+      if (pityCount >= 60 && masterPool.length > 0) {
+        pickedMaster = true;
+      } else if (roll < masterRate && masterPool.length > 0) {
+        pickedMaster = true;
+      } else if (highPityCount >= 5 || roll < masterRate + eliteRate) {
+        pickedElite = true;
+      }
+
+      if (pickedMaster) {
+        pityCount = 0;
+        highPityCount = 0;
+      } else if (pickedElite) {
+        highPityCount = 0;
+      }
+
+      const candidatePool = pickedMaster
+        ? masterPool
+        : pickedElite
+        ? elitePool.length > 0
+          ? elitePool
+          : standardPool
+        : standardPool.length > 0
+        ? standardPool
+        : elitePool;
+
       const picked = candidatePool[Math.floor(Math.random() * candidatePool.length)];
       const alreadyOwned = Boolean(nextRoster[picked.id]);
+      const isMaster = isMasterEligibleHero(picked.id);
+
+      let materialGain = 0;
+      let sealGain = 0;
 
       if (!alreadyOwned) {
         nextRoster[picked.id] = createHeroInstance(picked.id);
-        const sealGift = picked.baseGrade === 'S' ? 2 : picked.baseGrade === 'A' ? 1 : 0;
-        bonusSeals += sealGift;
+        sealGain = isMaster ? 3 : picked.baseGrade === 'S' ? 2 : picked.baseGrade === 'A' ? 1 : 0;
+        bonusSeals += sealGain;
         if (nextSlots.length < 8) {
-          nextSlots = buildAutoFormationSlots(nextRoster, [...nextSlots.map((s) => s.heroId), picked.id]);
+          nextSlots = buildAutoFormationSlots(nextRoster, [
+            ...nextSlots.map((s) => s.heroId),
+            picked.id,
+          ]);
         }
-        results.push({
-          heroId: picked.id,
-          isNew: true,
-          materialGain: 0,
-          baseGrade: picked.baseGrade,
-        });
       } else {
+        materialGain = 1;
+        sealGain = 1;
         nextMaterials[picked.id] = (nextMaterials[picked.id] ?? 0) + 1;
         bonusSeals += 1;
-        results.push({
-          heroId: picked.id,
-          isNew: false,
-          materialGain: 1,
-          baseGrade: picked.baseGrade,
-        });
       }
+
+      results.push({
+        heroId: picked.id,
+        isNew: !alreadyOwned,
+        isMaster,
+        materialGain,
+        sealGain,
+        baseGrade: picked.baseGrade,
+      });
+
+      newHistoryEntries.unshift({
+        id: `gh_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+        day: save.day,
+        bannerId,
+        heroId: picked.id,
+        isMaster,
+        isNew: !alreadyOwned,
+        materialGain,
+        sealGain,
+      });
     }
 
-    playSfx(results.some((r) => r.baseGrade === 'S' || r.isNew) ? 'levelup' : 'skill');
+    playSfx(results.some((r) => r.isMaster || r.isNew) ? 'levelup' : 'skill');
 
     setSave((prev) => ({
       ...prev,
       gold: currency === 'GOLD' ? prev.gold - goldCost : prev.gold,
       recruitTickets: currency === 'TICKET' ? prev.recruitTickets - ticketCost : prev.recruitTickets,
       promotionSeals: prev.promotionSeals + bonusSeals,
+      gachaPityCount: pityCount,
+      gachaHighPityCount: highPityCount,
+      gachaHistory: [...newHistoryEntries, ...(prev.gachaHistory ?? [])].slice(0, 50),
       roster: nextRoster,
       heroMaterials: nextMaterials,
       formationSlots: nextSlots,
@@ -924,7 +959,45 @@ export default function App() {
     return results;
   };
 
-  // Promote hero grade: C -> B -> A -> S -> S★ -> S★★ (using Hero Material OR Promotion Seals)
+  const handleDismantleMasterShards = (heroId: string, count = 1): string => {
+    if (!isMasterEligibleHero(heroId)) return '명장 조각만 명장각에서 분해할 수 있습니다.';
+    const owned = save.heroMaterials[heroId] ?? 0;
+    const qty = Math.max(1, Math.floor(count));
+    if (owned < qty) return '보유 조각이 부족합니다.';
+    playSfx('select');
+    setSave((prev) => {
+      const cur = prev.heroMaterials[heroId] ?? 0;
+      if (cur < qty) return prev;
+      return {
+        ...prev,
+        heroMaterials: {
+          ...prev.heroMaterials,
+          [heroId]: cur - qty,
+        },
+        warlordFactionTokens: (prev.warlordFactionTokens ?? 0) + qty,
+        promotionSeals: prev.promotionSeals + qty * 2,
+      };
+    });
+    const hName = HERO_TEMPLATES[heroId]?.name ?? heroId;
+    return `${hName} 조각 ${qty}개 분해 완료! (동일 진영(군) +${qty} · 공훈 인장 +${qty * 2})`;
+  };
+
+  const handleBuyRecruitTicket = (count: 1 | 5): string => {
+    const cost = count === 5 ? 1150 : 250;
+    if (save.gold < cost) return `은화가 부족합니다. (필요 ${cost.toLocaleString()})`;
+    playSfx('select');
+    setSave((prev) => {
+      if (prev.gold < cost) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - cost,
+        recruitTickets: prev.recruitTickets + count,
+      };
+    });
+    return `등용패 ${count}장 교환 완료! (은화 ${cost.toLocaleString()} 소모)`;
+  };
+
+  // Promote hero grade: D -> C -> B -> A -> S (using Hero Material OR Promotion Seals)
   const handlePromoteHeroGrade = (heroId: string, useSeals = false) => {
     setSave((prev) => {
       const h = prev.roster[heroId];
@@ -3143,6 +3216,7 @@ export default function App() {
                   onDismantleSkillBook={handleDismantleSkillBook}
                   onDismantleAllNonLegendBooks={handleDismantleAllNonLegendBooks}
                   onConvertSkillFragments={handleConvertSkillFragments}
+                  onPromoteHero={handlePromoteHeroGrade}
                 />
               )}
 
@@ -3201,14 +3275,22 @@ export default function App() {
         <RecruitModal
           roster={save.roster}
           gold={save.gold}
-          fame={save.fame}
           recruitTickets={save.recruitTickets}
           promotionSeals={save.promotionSeals}
+          masterBooks={save.masterBooks ?? 0}
+          warlordFactionTokens={save.warlordFactionTokens ?? 0}
           heroMaterials={save.heroMaterials}
+          gachaPityCount={save.gachaPityCount ?? 0}
+          gachaHighPityCount={save.gachaHighPityCount ?? 0}
+          gachaHistory={save.gachaHistory ?? []}
           compact={isPhoneViewport}
-          onRecruit={handleRecruit}
           onGachaPull={handleGachaPull}
           onPromoteHero={handlePromoteHeroGrade}
+          onPromoteGongsunRank={handlePromoteGongsunRank}
+          onUpgradeGongsunSkill={handleUpgradeGongsunSkill}
+          onResetGongsunMaster={handleResetGongsunMaster}
+          onDismantleMasterShards={handleDismantleMasterShards}
+          onBuyRecruitTicket={handleBuyRecruitTicket}
           onClose={() => setShowRecruit(false)}
         />
       )}

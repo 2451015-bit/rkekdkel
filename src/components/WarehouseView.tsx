@@ -1,20 +1,22 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Archive,
+  ArrowUpCircle,
   BookOpen,
   Check,
   Coins,
   Compass,
+  Crown,
   Dices,
   Flag,
   Medal,
   Package,
   Shield,
   Sparkles,
-  Swords,
   Ticket,
   Trash2,
+  UserCheck,
   Wine,
+  X,
 } from 'lucide-react';
 import {
   ELEMENT_INFO,
@@ -24,9 +26,12 @@ import {
   SKILLS,
   SUPPLY_ART,
   TROOP_CLASSES,
+  isMasterEligibleHero,
 } from '../data/gameData';
 import {
+  Faction,
   HeroInstance,
+  HeroPromotionTier,
   InventoryItem,
   ItemSlot,
   ItemTemplate,
@@ -40,10 +45,13 @@ import {
   SKILL_BOOK_GRADE_ORDER,
   SKILL_FRAGMENTS_PER_RANDOM_BOOK,
   SKILL_FRAGMENT_NAME,
+  calculateHeroCoreAndDerived,
   canHeroUseExclusiveItem,
+  getGongsunMasterRank,
   getHeroActiveTroopClass,
-  getHeroBaseTrainedStats,
+  getHeroBorderMeta,
   getItemStatsWithUpgrade,
+  getNextPromotionCost,
   getPromotionLabel,
   getSkillBookGradeColor,
   getSkillBookGradeLabel,
@@ -52,8 +60,9 @@ import {
   getSkillGradeBadgeLabel,
   parseSkillBookKey,
 } from '../utils/combatMath';
-import { HeroPortrait } from './HeroPortrait';
+import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
+import { PromotionTierBadge } from './PromotionTierBadge';
 import { TreasureDetailModal, TreasureSkillModal } from './TreasureModals';
 
 interface WarehouseViewProps {
@@ -86,23 +95,21 @@ interface WarehouseViewProps {
     skillId?: string;
     grade?: SkillBookGrade;
   };
+  onPromoteHero?: (heroId: string, useSeals?: boolean) => void;
   compact?: boolean;
 }
 
-type WarehouseCategory =
-  | 'ALL'
-  | 'SKILL_BOOKS'
-  | 'WEAPON'
-  | 'ARMOR'
-  | 'BOOK'
-  | 'HELMET'
-  | 'GAUNTLET'
-  | 'SHIP'
-  | 'HORSE'
-  | 'TROOP'
-  | 'BOOKS'
-  | 'SUPPLIES';
-type RarityFilter = 'ALL' | Rarity;
+type LeftCategory = 'SUPPLIES' | 'GENERALS' | 'TREASURE';
+type GeneralFilter = 'ALL' | 'MASTER' | 'NORMAL';
+type SupplyFilter = 'ALL' | 'RESOURCES' | 'EXP_BOOKS' | 'SKILL_BOOKS';
+type TreasureFilter = 'ALL' | 'COMBAT' | 'RELIC' | 'MOUNT_FLAG';
+
+const FACTION_EMBLEM: Record<Faction, { short: string; bg: string; border: string; text: string }> = {
+  WEI: { short: '위', bg: '#1D4476', border: '#6DB0FF', text: '#EAF4FF' },
+  SHU: { short: '촉', bg: '#1E5B3B', border: '#5FD397', text: '#E9FFF2' },
+  WU: { short: '오', bg: '#7D2420', border: '#F07C67', text: '#FFEDE9' },
+  WARLORD: { short: '군', bg: '#5B451B', border: '#E5BC66', text: '#FFF5D6' },
+};
 
 const RARITY_ORDER: Record<Rarity, number> = {
   MYTHIC: 0,
@@ -126,6 +133,17 @@ const RARITY_KO: Record<Rarity, string> = {
   EPIC: '영웅',
   LEGENDARY: '전설',
   MYTHIC: '신화',
+};
+
+const SLOT_KO: Record<ItemSlot, string> = {
+  WEAPON: '무기',
+  ARMOR: '방어구',
+  BOOK: '서적',
+  HELMET: '투구',
+  GAUNTLET: '장갑',
+  SHIP: '함선',
+  HORSE: '전마',
+  TROOP: '군기',
 };
 
 export const WarehouseView: React.FC<WarehouseViewProps> = ({
@@ -153,16 +171,30 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
   onDismantleSkillBook,
   onDismantleAllNonLegendBooks,
   onConvertSkillFragments,
+  onPromoteHero,
   compact = false,
 }) => {
   const heroList = useMemo(() => Object.values(roster), [roster]);
-  const [category, setCategory] = useState<WarehouseCategory>(() =>
+  const [leftTab, setLeftTab] = useState<LeftCategory>(() =>
+    initialSubTab === 'SKILL_BOOKS' ? 'SUPPLIES' : 'GENERALS'
+  );
+  const [generalFilter, setGeneralFilter] = useState<GeneralFilter>('ALL');
+  const [supplyFilter, setSupplyFilter] = useState<SupplyFilter>(() =>
     initialSubTab === 'SKILL_BOOKS' ? 'SKILL_BOOKS' : 'ALL'
   );
-  const [rarityFilter, setRarityFilter] = useState<RarityFilter>('ALL');
-  const [selectedHeroId, setSelectedHeroId] = useState<string>(heroList[0]?.id ?? '');
-  const [bookFeedback, setBookFeedback] = useState<string | null>(null);
-  const [skillBookFeedback, setSkillBookFeedback] = useState<string | null>(null);
+  const [treasureFilter, setTreasureFilter] = useState<TreasureFilter>('ALL');
+
+  const [inspectHeroId, setInspectHeroId] = useState<string | null>(null);
+  const [promoFeedback, setPromoFeedback] = useState<string | null>(null);
+
+  const [bookTargetModal, setBookTargetModal] = useState<MilitaryBookGrade | null>(null);
+  const [skillBookTargetModal, setSkillBookTargetModal] = useState<{
+    skillId: string;
+    grade: SkillBookGrade;
+  } | null>(null);
+  const [supplyFeedback, setSupplyFeedback] = useState<string | null>(null);
+
+  const [equipModalItem, setEquipModalItem] = useState<InventoryItem | null>(null);
   const [detailTemplate, setDetailTemplate] = useState<ItemTemplate | null>(null);
   const [skillModalState, setSkillModalState] = useState<{
     template: ItemTemplate;
@@ -171,11 +203,42 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
 
   useEffect(() => {
     if (initialSubTab === 'SKILL_BOOKS') {
-      setCategory('SKILL_BOOKS');
+      setLeftTab('SUPPLIES');
+      setSupplyFilter('SKILL_BOOKS');
     }
   }, [initialSubTab]);
 
-  const activeHero = roster[selectedHeroId] ?? heroList[0];
+  const masterHeroes = useMemo(
+    () =>
+      heroList
+        .filter((h) => isMasterEligibleHero(h.id))
+        .sort((a, b) => getGongsunMasterRank(b) - getGongsunMasterRank(a) || b.level - a.level),
+    [heroList]
+  );
+
+  const normalHeroes = useMemo(
+    () =>
+      heroList
+        .filter((h) => !isMasterEligibleHero(h.id))
+        .sort((a, b) => {
+          const ta = Math.min(4, a.promotionTier ?? 0);
+          const tb = Math.min(4, b.promotionTier ?? 0);
+          if (tb !== ta) return tb - ta;
+          if (b.level !== a.level) return b.level - a.level;
+          return (HERO_TEMPLATES[a.id]?.name ?? a.id).localeCompare(
+            HERO_TEMPLATES[b.id]?.name ?? b.id
+          );
+        }),
+    [heroList]
+  );
+
+  const unrecruitedShards = useMemo(
+    () =>
+      Object.entries(heroMaterials)
+        .filter(([hid, cnt]) => cnt > 0 && !roster[hid] && Boolean(HERO_TEMPLATES[hid]))
+        .sort((a, b) => b[1] - a[1]),
+    [heroMaterials, roster]
+  );
 
   const storedSkillBookEntries = useMemo(() => {
     const entries: {
@@ -210,6 +273,12 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
     [storedSkillBookEntries]
   );
 
+  const totalBooks =
+    (droppedMilitaryBooks.LOW ?? 0) +
+    (droppedMilitaryBooks.MID ?? 0) +
+    (droppedMilitaryBooks.HIGH ?? 0) +
+    (droppedMilitaryBooks.LEGEND ?? 0);
+
   const { ownerIdMap, ownerNameMap } = useMemo(() => {
     const idMap = new Map<string, string>();
     const nameMap = new Map<string, string>();
@@ -224,12 +293,20 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
     return { ownerIdMap: idMap, ownerNameMap: nameMap };
   }, [heroList]);
 
-  const sortByRarityAndName = (slot: ItemSlot) =>
-    [...inventory]
+  const filteredTreasures = useMemo(() => {
+    return [...inventory]
       .filter((item) => {
         const tpl = ITEM_TEMPLATES[item.templateId];
-        if (!tpl || tpl.slot !== slot) return false;
-        if (rarityFilter !== 'ALL' && tpl.rarity !== rarityFilter) return false;
+        if (!tpl) return false;
+        if (treasureFilter === 'COMBAT') {
+          return tpl.slot === 'WEAPON' || tpl.slot === 'ARMOR';
+        }
+        if (treasureFilter === 'RELIC') {
+          return tpl.slot === 'BOOK' || tpl.slot === 'HELMET' || tpl.slot === 'GAUNTLET';
+        }
+        if (treasureFilter === 'MOUNT_FLAG') {
+          return tpl.slot === 'SHIP' || tpl.slot === 'HORSE' || tpl.slot === 'TROOP';
+        }
         return true;
       })
       .sort((a, b) => {
@@ -240,1149 +317,1118 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
         if (ra !== rb) return ra - rb;
         return ta.name.localeCompare(tb.name);
       });
+  }, [inventory, treasureFilter]);
 
-  const sortedFlags = useMemo(() => sortByRarityAndName('TROOP'), [inventory, rarityFilter]);
-  const sortedWeapons = useMemo(() => sortByRarityAndName('WEAPON'), [inventory, rarityFilter]);
-  const sortedArmors = useMemo(() => sortByRarityAndName('ARMOR'), [inventory, rarityFilter]);
-  const sortedBooksRelic = useMemo(() => sortByRarityAndName('BOOK'), [inventory, rarityFilter]);
-  const sortedHelmets = useMemo(() => sortByRarityAndName('HELMET'), [inventory, rarityFilter]);
-  const sortedGauntlets = useMemo(() => sortByRarityAndName('GAUNTLET'), [inventory, rarityFilter]);
-  const sortedShips = useMemo(() => sortByRarityAndName('SHIP'), [inventory, rarityFilter]);
-  const sortedHorses = useMemo(() => sortByRarityAndName('HORSE'), [inventory, rarityFilter]);
+  const inspectedHero = inspectHeroId ? roster[inspectHeroId] : null;
+  const inspectedTemplate = inspectedHero ? HERO_TEMPLATES[inspectedHero.id] : null;
+  const inspectedDerived = useMemo(() => {
+    if (!inspectedHero) return null;
+    return calculateHeroCoreAndDerived(inspectedHero, inventory);
+  }, [inspectedHero, inventory]);
 
-  const totalBooks =
-    (droppedMilitaryBooks.LOW ?? 0) +
-    (droppedMilitaryBooks.MID ?? 0) +
-    (droppedMilitaryBooks.HIGH ?? 0) +
-    (droppedMilitaryBooks.LEGEND ?? 0);
+  const renderGeneralCard = (hero: HeroInstance) => {
+    const tpl = HERO_TEMPLATES[hero.id];
+    if (!tpl) return null;
+    const tier: HeroPromotionTier = hero.promotionTier ?? 0;
+    const gRank = getGongsunMasterRank(hero);
+    const borderMeta = getHeroBorderMeta(hero.id, tier, gRank);
+    const factionMeta = FACTION_EMBLEM[tpl.faction];
+    const mats = heroMaterials[hero.id] ?? 0;
+    const nextCost = getNextPromotionCost(tier);
+    const canPromoteNow =
+      !borderMeta.isMaster &&
+      nextCost !== null &&
+      gold >= nextCost.goldCost &&
+      (mats >= nextCost.materialCost || promotionSeals >= nextCost.sealCost);
 
-  const weaponCount = inventory.filter((i) => ITEM_TEMPLATES[i.templateId]?.slot === 'WEAPON').length;
-  const armorCount = inventory.filter((i) => ITEM_TEMPLATES[i.templateId]?.slot === 'ARMOR').length;
-  const bookRelicCount = inventory.filter((i) => ITEM_TEMPLATES[i.templateId]?.slot === 'BOOK').length;
-  const helmetCount = inventory.filter((i) => ITEM_TEMPLATES[i.templateId]?.slot === 'HELMET').length;
-  const gauntletCount = inventory.filter((i) => ITEM_TEMPLATES[i.templateId]?.slot === 'GAUNTLET').length;
-  const shipCount = inventory.filter((i) => ITEM_TEMPLATES[i.templateId]?.slot === 'SHIP').length;
-  const horseCount = inventory.filter((i) => ITEM_TEMPLATES[i.templateId]?.slot === 'HORSE').length;
-  const flagCount = inventory.filter((i) => ITEM_TEMPLATES[i.templateId]?.slot === 'TROOP').length;
+    return (
+      <button
+        key={hero.id}
+        type="button"
+        data-testid={`warehouse-hero-card-${hero.id}`}
+        onClick={() => {
+          setInspectHeroId(hero.id);
+          setPromoFeedback(null);
+        }}
+        className="group relative flex flex-col rounded-lg overflow-hidden bg-[#14110E] text-left transition-transform duration-150 hover:-translate-y-0.5 cursor-pointer"
+        style={{
+          border: `2px solid ${borderMeta.borderColor}`,
+          boxShadow: `0 4px 14px ${borderMeta.glowColor}`,
+        }}
+      >
+        <div className="relative aspect-[4/4.3] w-full overflow-hidden bg-[#1B1510]">
+          <img
+            src={tpl.portraitUrl}
+            alt={tpl.name}
+            referrerPolicy="no-referrer"
+            style={getPortraitImgStyle(tpl.portraitUrl, 'tall')}
+            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
+          />
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(10,8,6,0.22) 0%, transparent 38%, rgba(12,9,7,0.85) 100%)',
+            }}
+          />
 
-  const shardEntries = useMemo(
-    () =>
-      Object.entries(heroMaterials)
-        .filter(([, count]) => count > 0)
-        .sort((a, b) => b[1] - a[1]),
-    [heroMaterials]
-  );
+          {/* Top-left Faction Emblem (like Reference Images 2 & 3) */}
+          <span
+            className="absolute top-1.5 left-1.5 w-6 h-6 rounded-xs flex items-center justify-center text-[11px] font-black shadow-md border"
+            style={{
+              backgroundColor: factionMeta.bg,
+              borderColor: factionMeta.border,
+              color: factionMeta.text,
+            }}
+          >
+            {factionMeta.short}
+          </span>
 
-  const activeCls = activeHero ? getHeroActiveTroopClass(activeHero, inventory) : 'spearman';
-  const trained = activeHero ? getHeroBaseTrainedStats(activeHero, activeCls) : null;
+          {/* Top-right Grade Badge */}
+          <span
+            className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded text-[10px] font-mono-num font-black border border-white/20 shadow"
+            style={{
+              background: borderMeta.badgeBg,
+              color: borderMeta.badgeText,
+            }}
+          >
+            {borderMeta.label}
+          </span>
+
+          {/* Promotion Ready Dot */}
+          {canPromoteNow && (
+            <span
+              className="absolute bottom-2 right-1.5 px-1.5 py-0.5 rounded bg-[#2E8B6E] border border-[#7EE8B8] text-[9.5px] font-bold text-white shadow"
+            >
+              승급 가능
+            </span>
+          )}
+
+          {/* Bottom-left Lv & Shards */}
+          <div className="absolute bottom-1.5 left-1.5 text-[10px] font-mono-num text-[#EADBC2] leading-tight">
+            <div>Lv.{hero.level}</div>
+            <div className="text-[#F5D689] font-bold">조각 {mats}개</div>
+          </div>
+        </div>
+
+        {/* Nameplate Strip matching Reference Images 2 & 3 */}
+        <div
+          className="px-2 py-1.5 text-center border-t bg-[#1B1510]"
+          style={{ borderColor: `${borderMeta.borderColor}66` }}
+        >
+          <div
+            className="text-xs @sm:text-[13px] font-extrabold truncate"
+            style={{ color: borderMeta.isMaster ? '#F7D27A' : '#F4ECE0' }}
+          >
+            {tpl.name}
+          </div>
+        </div>
+      </button>
+    );
+  };
 
   return (
-    <div data-testid="warehouse-view" className={compact ? 'space-y-3' : 'space-y-4 @3xl:space-y-5'}>
-      <div className={`rounded-xl bg-[#1C2026] border border-[#2A303B] ${compact ? 'p-2.5 gap-2' : 'p-3.5 @2xl:p-4 gap-3'} flex flex-col @xl:flex-row @xl:items-center justify-between`}>
-        <div className="flex items-center gap-2.5">
-          <div className={`${compact ? 'p-2' : 'p-2.5'} rounded-lg bg-[#14171C] border border-[#D4A853]/50 shrink-0`}>
-            <Archive className={`${compact ? 'w-4 h-4' : 'w-5 h-5'} text-[#D4A853]`} />
-          </div>
-          <div>
-            <h1 className={`${compact ? 'text-sm' : 'text-base @2xl:text-lg'} font-bold text-[#F3EFE8]`}>군량 · 군기 통합 창고</h1>
-            {!compact && (
-              <p className="text-xs text-[#9EA4B0]">
-                보유 군기 깃발·스킬 비서·경험치 병서·보급품과 무장 조각을 관리하고 바로 장착·사용하세요.
-              </p>
-            )}
-          </div>
+    <div
+      data-testid="warehouse-view"
+      className="rounded-xl bg-[#19140F] border-2 border-[#6B5338] shadow-2xl overflow-hidden flex flex-col"
+    >
+      {/* Clean Top Window Title Bar */}
+      <div
+        className={`flex items-center justify-between border-b border-[#4D3B28] bg-gradient-to-r from-[#261B12] via-[#342518] to-[#261B12] ${
+          compact ? 'px-3 py-2' : 'px-5 py-3'
+        }`}
+      >
+        <div className="flex items-center gap-2">
+          <Package className="w-4 h-4 @sm:w-5 @sm:h-5 text-[#E5BC66]" />
+          <h1 className={`${compact ? 'text-sm' : 'text-base @sm:text-lg'} font-extrabold text-[#F6EBDA]`}>
+            창고
+          </h1>
         </div>
-
-        <div className={`flex flex-wrap items-center gap-x-2.5 gap-y-1 ${compact ? 'text-[11px]' : 'text-xs'} font-mono-num text-[#9EA4B0]`}>
+        <div className="flex items-center gap-3 text-[11px] @sm:text-xs font-mono-num text-[#D5C2A3]">
           <span>
-            스킬 비서 <strong className="text-[#F5B041]">{totalSkillBooks}권</strong>
+            은화 <strong className="text-[#E5BC66]">{gold.toLocaleString()}</strong>
           </span>
-          <span>·</span>
+          <span aria-hidden="true">·</span>
           <span>
-            {SKILL_FRAGMENT_NAME} <strong className="text-[#BA85E8]">{dismantledSkillFragments}개</strong>
+            등용패 <strong className="text-[#6EB5FF]">{recruitTickets}</strong>
           </span>
-              <span>·</span>
-              <span>
-                무기 <strong className="text-[#F5B041]">{weaponCount}</strong>
-              </span>
-              <span>·</span>
-              <span>
-                방어구 <strong className="text-[#7DD3FC]">{armorCount}</strong>
-              </span>
-              <span>·</span>
-              <span>
-                서적·투구·장갑·배·전마{' '}
-                <strong className="text-[#F5C469]">
-                  {bookRelicCount + helmetCount + gauntletCount + shipCount + horseCount}
-                </strong>
-              </span>
-              <span>·</span>
-              <span>
-                군기 <strong className="text-[#4F94D4]">{flagCount}</strong>
-              </span>
-              <span>·</span>
-              <span>
-                병서 <strong className="text-[#65D16E]">{totalBooks}권</strong>
-              </span>
-            </div>
-          </div>
-
-          <div className={`rounded-xl bg-[#1C2026] border border-[#2A303B] ${compact ? 'p-2.5 space-y-2.5' : 'p-3.5 space-y-3'}`}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1 p-1 bg-[#14171C] rounded-lg overflow-x-auto no-scrollbar flex-nowrap max-w-full">
-                {(
-                  [
-                    { id: 'ALL', label: `전체` },
-                    { id: 'SKILL_BOOKS', label: `스킬 비서 (${totalSkillBooks})` },
-                    { id: 'WEAPON', label: `무기 (${weaponCount})` },
-                    { id: 'ARMOR', label: `방어구 (${armorCount})` },
-                    { id: 'BOOK', label: `서적 (${bookRelicCount})` },
-                    { id: 'HELMET', label: `투구 (${helmetCount})` },
-                    { id: 'GAUNTLET', label: `장갑 (${gauntletCount})` },
-                    { id: 'SHIP', label: `배 (${shipCount})` },
-                    { id: 'HORSE', label: `전마 (${horseCount})` },
-                    { id: 'TROOP', label: `군기 깃발 (${flagCount})` },
-                    { id: 'BOOKS', label: `병서 EXP (${totalBooks})` },
-                    { id: 'SUPPLIES', label: '보급품 · 조각' },
-                  ] as { id: WarehouseCategory; label: string }[]
-                ).map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setCategory(t.id)}
-                className={`${compact ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1.5 text-xs'} rounded-md font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  category === t.id
-                    ? 'bg-[#D4A853] text-[#111317]'
-                    : 'text-[#8E96A4] hover:text-[#EAE6DF]'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-
-          {activeHero && (
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-[#9EA4B0] shrink-0">장착 · 수련 대상:</span>
-              <select
-                value={activeHero.id}
-                onChange={(e) => {
-                  setSelectedHeroId(e.target.value);
-                  setBookFeedback(null);
-                }}
-                className="bg-[#14171C] border border-[#3B3227] rounded-lg px-3 py-1.5 text-xs font-bold text-[#F3EFE8]"
-                aria-label="창고 대상 무장 선택"
-              >
-                {heroList.map((h) => {
-                  const tpl = HERO_TEMPLATES[h.id];
-                  const cls = TROOP_CLASSES[getHeroActiveTroopClass(h, inventory)];
-                  return (
-                    <option key={h.id} value={h.id}>
-                      {tpl.name} ({getPromotionLabel(h.promotionTier ?? 0)} · {cls.name})
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
-          )}
+          <span aria-hidden="true">·</span>
+          <span>
+            공훈 인장 <strong className="text-[#F5B041]">{promotionSeals}</strong>
+          </span>
         </div>
-
-        {(category === 'ALL' ||
-          category === 'TROOP' ||
-          category === 'WEAPON' ||
-          category === 'ARMOR' ||
-          category === 'BOOK' ||
-          category === 'HELMET' ||
-          category === 'GAUNTLET' ||
-          category === 'SHIP' ||
-          category === 'HORSE') && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#262C37]">
-            <span className="text-xs font-semibold text-[#C6CBD4]">보유 보물·장비 등급 필터</span>
-            <div className="flex flex-wrap items-center gap-1 p-1 bg-[#14171C] rounded-lg">
-              {(['ALL', 'LEGENDARY', 'EPIC', 'RARE', 'COMMON'] as RarityFilter[]).map((rf) => (
-                <button
-                  key={rf}
-                  type="button"
-                  onClick={() => setRarityFilter(rf)}
-                  className={`px-2.5 py-1 rounded text-xs font-bold cursor-pointer whitespace-nowrap ${
-                    rarityFilter === rf ? 'bg-[#2B241A] border border-[#D4A853]/70' : 'text-[#8E96A4] hover:text-[#EAE6DF]'
-                  }`}
-                  style={rarityFilter === rf ? { color: rf === 'ALL' ? '#F3EFE8' : RARITY_COLORS[rf] } : undefined}
-                >
-                  {rf === 'ALL' ? '전 등급' : RARITY_KO[rf]}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
 
-      {(category === 'ALL' || category === 'SKILL_BOOKS') && activeHero && (
-        <div
-          data-testid="warehouse-skill-books"
-          className={`rounded-xl bg-[#1C2026] border border-[#4D3D2B] ${compact ? 'p-2.5 space-y-2.5' : 'p-4 space-y-3.5'}`}
+      {/* Two-Pane Body Matching Sketch Image 1: Left (보급품 / 장수 / 보물) + Right Filtered Content */}
+      <div className={`flex flex-1 ${compact ? 'min-h-[250px]' : 'min-h-[480px]'}`}>
+        {/* Left Vertical Sidebar */}
+        <aside
+          aria-label="창고 분류"
+          className={`${
+            compact ? 'w-20' : 'w-28 @sm:w-36'
+          } shrink-0 border-r border-[#4D3B28] bg-[#14100C] flex flex-col py-3 gap-1.5 px-2`}
         >
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2D333F] pb-3">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-lg bg-[#261E14] border border-[#D4A853]/50">
-                <Dices className="w-4 h-4 text-[#F5B041]" />
-              </div>
-              <div>
-                <h2 className="text-sm font-bold text-[#F5E8CE]">
-                  창고 스킬 비서 · 전수 & 분해 합성 ({totalSkillBooks}권)
-                </h2>
-                <p className="text-[11px] text-[#9EA4B0]">
-                  뽑기로 획득한 비서를 원하는 장수에게 전수하거나, 동일 스킬 보유 시 등급 승급(C→B→A→S→전설 Lv.1~5)을 진행합니다.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="px-3 py-1.5 rounded-lg bg-[#14171D] border border-[#3B3227] text-xs font-mono-num">
-                {SKILL_FRAGMENT_NAME}{' '}
-                <strong className="text-[#BA85E8]">{dismantledSkillFragments}개</strong>
-                <span className="text-[#8E96A4] ml-1">/ {SKILL_FRAGMENTS_PER_RANDOM_BOOK}개</span>
-              </div>
-
+          {(
+            [
+              { id: 'SUPPLIES', label: '보급품', icon: Package },
+              { id: 'GENERALS', label: '장수', icon: UserCheck },
+              { id: 'TREASURE', label: '보물', icon: Sparkles },
+            ] as const
+          ).map((nav) => {
+            const Icon = nav.icon;
+            const active = leftTab === nav.id;
+            return (
               <button
+                key={nav.id}
                 type="button"
-                disabled={dismantledSkillFragments < SKILL_FRAGMENTS_PER_RANDOM_BOOK}
-                onClick={() => {
-                  const res = onConvertSkillFragments();
-                  setSkillBookFeedback(res.message);
-                }}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all ${
-                  dismantledSkillFragments >= SKILL_FRAGMENTS_PER_RANDOM_BOOK
-                    ? 'bg-gradient-to-b from-[#9B72CF] to-[#6E45A3] hover:brightness-110 text-white cursor-pointer shadow'
-                    : 'bg-[#20242C] text-[#5C6473] cursor-not-allowed'
+                data-testid={`warehouse-nav-${nav.id}`}
+                onClick={() => setLeftTab(nav.id)}
+                className={`flex items-center justify-center @sm:justify-start gap-2 px-2 @sm:px-3.5 py-3 rounded-lg border text-xs @sm:text-sm font-extrabold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  active
+                    ? 'bg-gradient-to-r from-[#5D411E] to-[#3B2913] border-[#E5BC66] text-[#FFF4D6] shadow-md'
+                    : 'bg-[#1B1611] border-[#34281C] text-[#A8967D] hover:text-[#EFE4D1] hover:border-[#6A5236]'
                 }`}
               >
-                <Sparkles className="w-3.5 h-3.5" />
-                {SKILL_FRAGMENT_NAME} 10개 랜덤 변환
+                <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#E5BC66]' : 'text-[#8C7A63]'}`} />
+                <span>{nav.label}</span>
               </button>
+            );
+          })}
+        </aside>
 
-              <button
-                type="button"
-                disabled={nonLegendSkillBooksCount <= 0}
-                onClick={() => setSkillBookFeedback(onDismantleAllNonLegendBooks())}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
-                  nonLegendSkillBooksCount > 0
-                    ? 'bg-[#2B2022] hover:bg-[#3E282B] border border-[#E05A47]/50 text-[#F5B0A4] cursor-pointer'
-                    : 'bg-[#20242C] text-[#5C6473] cursor-not-allowed'
-                }`}
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                전설 미만 일괄 분해 ({nonLegendSkillBooksCount})
-              </button>
-            </div>
-          </div>
-
-          {skillBookFeedback && (
-            <div
-              data-testid="warehouse-skill-book-feedback"
-              className="px-3 py-2 rounded-lg border border-[#D4A853]/70 bg-[#241C14] text-xs font-semibold text-[#F6E4BA]"
-            >
-              {skillBookFeedback}
-            </div>
-          )}
-
-          {storedSkillBookEntries.length === 0 ? (
-            <div className="py-8 text-center text-xs text-[#8E96A4] rounded-lg border border-dashed border-[#2C3340] bg-[#14171D]">
-              보관 중인 전술 스킬 비서가 없습니다. [상점 → 비서 뽑기]에서 획득할 수 있습니다.
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-3 gap-2.5 @2xl:gap-3">
-              {storedSkillBookEntries.map(({ key, skillId, grade, count }) => {
-                const sk = SKILLS[skillId];
-                if (!sk) return null;
-                const gradeColor = getSkillBookGradeColor(grade);
-                const heroHas = activeHero.learnedSkillIds.includes(skillId);
-                const curLv = activeHero.skillLevels[skillId] ?? 1;
-                const initLv = getSkillBookInitialLevel(grade);
-                const nextLv = heroHas
-                  ? Math.min(MAX_SKILL_LEVEL, Math.max(curLv + 1, initLv))
-                  : initLv;
-                const isHeroMaxed = heroHas && curLv >= MAX_SKILL_LEVEL;
-                const dismantleYield = getSkillDismantleYield(grade);
-                const isLegend = grade === 'LEGEND';
-
-                return (
-                  <div
-                    key={key}
-                    className="p-3.5 rounded-lg bg-[#16191E] border flex flex-col justify-between gap-2.5"
-                    style={{ borderColor: `${gradeColor}77` }}
-                  >
-                    <div className="flex items-start gap-2.5">
-                      <ItemArt
-                        src={SUPPLY_ART.scroll}
-                        name={sk.name}
-                        rarity={isLegend ? 'LEGENDARY' : grade === 'S' ? 'EPIC' : 'RARE'}
-                        size="xs"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-bold text-[#F5EFE4] truncate">{sk.name}</span>
-                          <span className="text-xs font-mono-num font-bold text-[#F5D689] shrink-0">
-                            x{count}
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[10.5px]">
-                          <span className="font-mono-num font-black" style={{ color: gradeColor }}>
-                            {getSkillBookGradeLabel(grade)}
-                          </span>
-                          <span style={{ color: ELEMENT_INFO[sk.element].color }}>
-                            · {ELEMENT_INFO[sk.element].name}({ELEMENT_INFO[sk.element].hanja})
-                          </span>
-                          <span className="text-[#9EA4B0]">
-                            · {sk.isPassive ? '패시브' : `SP ${sk.spCost}`}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-[#9EA4B0] mt-1 line-clamp-2">{sk.description}</p>
-                        <div className="text-[11px] mt-1.5 font-mono-num">
-                          {isHeroMaxed ? (
-                            <span className="text-[#FF6B4A] font-bold">
-                              {HERO_TEMPLATES[activeHero.id].name}: 최고 등급 도달 ({getSkillGradeBadgeLabel(curLv)})
-                            </span>
-                          ) : heroHas ? (
-                            <span className="text-[#F5B041] font-semibold">
-                              {HERO_TEMPLATES[activeHero.id].name} 보유 중 ({getSkillGradeBadgeLabel(curLv)} → {getSkillGradeBadgeLabel(nextLv)})
-                            </span>
-                          ) : (
-                            <span className="text-[#5ED098]">
-                              {HERO_TEMPLATES[activeHero.id].name}: 미습득 → {getSkillGradeBadgeLabel(nextLv)} 습득
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="pt-2 border-t border-[#262C37] flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        disabled={isHeroMaxed}
-                        onClick={() =>
-                          setSkillBookFeedback(
-                            onUseStoredSkillBook(skillId, grade, activeHero.id)
-                          )
-                        }
-                        className={`flex-1 py-1.5 px-2.5 rounded text-xs font-bold transition-colors whitespace-nowrap ${
-                          isHeroMaxed
-                            ? 'bg-[#20242C] text-[#5C6473] cursor-not-allowed'
-                            : heroHas
-                            ? 'bg-[#F5B041] hover:bg-[#FFC462] text-[#14100A] cursor-pointer'
-                            : 'bg-[#2E8B6E] hover:bg-[#38A381] text-white cursor-pointer'
-                        }`}
-                      >
-                        {isHeroMaxed
-                          ? '최고 등급 완료'
-                          : heroHas
-                          ? `${HERO_TEMPLATES[activeHero.id].name} 중복 승급`
-                          : `${HERO_TEMPLATES[activeHero.id].name} 전수`}
-                      </button>
-
-                      {isLegend ? (
-                        <span className="px-2.5 py-1.5 rounded bg-[#211818] border border-[#FF6B4A]/35 text-[10.5px] font-bold text-[#FF9278] whitespace-nowrap">
-                          전설 분해 불가
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSkillBookFeedback(onDismantleSkillBook(skillId, grade, 1))
-                          }
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-[#232832] hover:bg-[#3A2428] text-[11px] font-semibold text-[#E8C5C0] hover:text-white cursor-pointer whitespace-nowrap"
-                          title={`분해 시 ${SKILL_FRAGMENT_NAME} +${dismantleYield}개`}
-                        >
-                          <Trash2 className="w-3 h-3 text-[#E05A47]" />
-                          분해 (+{dismantleYield})
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {(category === 'ALL' || category === 'BOOKS') && activeHero && (
-        <div className={`rounded-xl bg-[#1C2026] border border-[#2A303B] ${compact ? 'p-2.5 space-y-2.5' : 'p-4 space-y-3'}`}>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#262C37] pb-2.5">
-            <div className="flex items-center gap-2.5">
-              <HeroPortrait
-                src={HERO_TEMPLATES[activeHero.id].portraitUrl}
-                name={HERO_TEMPLATES[activeHero.id].name}
-                element={HERO_TEMPLATES[activeHero.id].element}
-                promotionTier={activeHero.promotionTier ?? 0}
-                gongsunMasterRank={activeHero.gongsunMasterRank}
-                size="xs"
-              />
-              <div>
-                <h2 className="text-sm font-bold text-[#F3EFE8] flex items-center gap-1.5">
-                  <BookOpen className="w-4 h-4 text-[#D4A853]" />
-                  병서 보관함 · {HERO_TEMPLATES[activeHero.id].name} 속성 수련 (병서 전용 성장)
-                </h2>
-                <p className="text-[11px] text-[#9EA4B0]">
-                  속성(무력·지력·통솔·민첩)은 오직 병서 경험치 {BOOK_EXP_PER_GAIN.toLocaleString()} 달성으로만 성장합니다.
-                </p>
-              </div>
-            </div>
-            <div className="text-xs font-mono-num text-[#65D16E] font-bold">
-              {(activeHero.bookExp ?? 0).toLocaleString()} / {BOOK_EXP_PER_GAIN.toLocaleString()} EXP
-            </div>
-          </div>
-
-          <div className="h-2 w-full rounded bg-[#111419] border border-[#2B3340] overflow-hidden">
-            <div
-              className="h-full bg-gradient-to-r from-[#C99C4A] via-[#E5BC66] to-[#65D16E] transition-all duration-300"
-              style={{
-                width: `${Math.min(100, Math.round(((activeHero.bookExp ?? 0) / BOOK_EXP_PER_GAIN) * 100))}%`,
-              }}
-            />
-          </div>
-
-          {trained && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-mono-num text-[#C6CBD4]">
-              <span>
-                병서 누적: 무력+{activeHero.bookBonusStats?.str ?? 0} · 지력+{activeHero.bookBonusStats?.int ?? 0} ·
-                통솔+{activeHero.bookBonusStats?.ldr ?? 0} · 민첩+{activeHero.bookBonusStats?.agi ?? 0}
-              </span>
-              <span className="text-[#8E96A4]">
-                (상한: 무력 {trained.capped.str}/{trained.caps.str} · 지력 {trained.capped.int}/{trained.caps.int} · 통솔{' '}
-                {trained.capped.ldr}/{trained.caps.ldr} · 민첩 {trained.capped.agi}/{trained.caps.agi})
-              </span>
-            </div>
-          )}
-
-          {bookFeedback && (
-            <div className="px-3 py-2 rounded-lg border border-[#D4A853]/60 bg-[#231C14] text-xs font-semibold text-[#F6E4BA]">
-              {bookFeedback}
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-4 gap-3">
-            {(['LOW', 'MID', 'HIGH', 'LEGEND'] as MilitaryBookGrade[]).map((grade) => {
-              const def = MILITARY_BOOK_DROPS[grade];
-              const count = droppedMilitaryBooks[grade] ?? 0;
-              return (
-                <div
-                  key={grade}
-                  className={`p-3.5 rounded-lg border flex flex-col justify-between gap-2.5 ${
-                    count > 0 ? 'bg-[#16191E] border-[#8F7043]/70' : 'bg-[#13161B] border-[#252B35] opacity-70'
-                  }`}
-                >
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-bold" style={{ color: def.color }}>
-                        {def.name}
-                      </span>
-                      <span className="text-xs font-mono-num font-bold text-[#F3EFE8]">{count}권</span>
-                    </div>
-                    <div className="text-xs font-mono-num text-[#65D16E]">+{def.expGain.toLocaleString()} EXP</div>
-                    <p className="text-[11px] text-[#9EA4B0]">{def.description}</p>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={count <= 0}
-                    onClick={() => setBookFeedback(onConsumeMilitaryBook(activeHero.id, grade))}
-                    className={`w-full py-1.5 rounded text-xs font-bold transition-colors ${
-                      count > 0
-                        ? 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
-                        : 'bg-[#20242C] text-[#5C6473] cursor-not-allowed'
-                    }`}
-                  >
-                    {HERO_TEMPLATES[activeHero.id].name} 수련 사용
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {(category === 'ALL' || category === 'SUPPLIES') && (
-        <div className={`rounded-xl bg-[#1C2026] border border-[#2A303B] ${compact ? 'p-2.5 space-y-2.5' : 'p-4 space-y-3.5'}`}>
-          <div className="flex items-center justify-between border-b border-[#262C37] pb-2">
-            <h2 className="text-sm font-bold text-[#F3EFE8] flex items-center gap-1.5">
-              <Package className="w-4 h-4 text-[#5ED098]" />
-              전술 보급품 · 자원 · 무장 승급 조각
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-2 @sm:grid-cols-5 @3xl:grid-cols-10 gap-2 text-xs">
-            {[
-              { label: '은화', val: gold.toLocaleString(), icon: <Coins className="w-3.5 h-3.5 text-[#D4A853]" />, color: '#D4A853' },
-              { label: '명장비결', val: `${masterBooks.toLocaleString()}권`, icon: <BookOpen className="w-3.5 h-3.5 text-[#F5B041]" />, color: '#F5B041' },
-              { label: '동일 진영(군)', val: `${warlordFactionTokens}개`, icon: <Flag className="w-3.5 h-3.5 text-[#FF7A59]" />, color: '#FF7A59' },
-              { label: '수련석', val: stones, icon: <Sparkles className="w-3.5 h-3.5 text-[#4F94D4]" />, color: '#4F94D4' },
-              { label: '병종 교본', val: `${classManuals}권`, icon: <BookOpen className="w-3.5 h-3.5 text-[#5ED098]" />, color: '#5ED098' },
-              { label: '두강주', val: `${giftWine}병`, icon: <Wine className="w-3.5 h-3.5 text-[#BA85E8]" />, color: '#BA85E8' },
-              { label: '등용권', val: `${recruitTickets}장`, icon: <Ticket className="w-3.5 h-3.5 text-[#66A6E3]" />, color: '#66A6E3' },
-              { label: '공훈 인장', val: `${promotionSeals}개`, icon: <Medal className="w-3.5 h-3.5 text-[#F5B041]" />, color: '#F5B041' },
-              { label: '목재 / 철광', val: `${wood} / ${iron}`, icon: <Shield className="w-3.5 h-3.5 text-[#75D488]" />, color: '#EAE6DF' },
-              { label: '석재', val: stone, icon: <Compass className="w-3.5 h-3.5 text-[#C6A278]" />, color: '#C6A278' },
-            ].map((item) => (
-              <div key={item.label} className="p-2.5 rounded-lg bg-[#16191E] border border-[#282E39] space-y-1">
-                <div className="flex items-center gap-1 text-[11px] text-[#9EA4B0]">
-                  {item.icon}
-                  <span>{item.label}</span>
-                </div>
-                <div className="font-mono-num text-sm font-bold" style={{ color: item.color }}>
-                  {item.val}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="pt-2 border-t border-[#262C37] space-y-2">
-            <div className="text-xs font-semibold text-[#C6CBD4]">보유 무장 조각 ({shardEntries.length}명)</div>
-            {shardEntries.length === 0 ? (
-              <div className="text-xs text-[#6E7685]">보유 중인 무장 조각이 없습니다. 명장 등용 중복 획득 시 누적됩니다.</div>
-            ) : (
-              <div className="grid grid-cols-2 @lg:grid-cols-4 @3xl:grid-cols-6 gap-2">
-                {shardEntries.map(([hid, cnt]) => {
-                  const tpl = HERO_TEMPLATES[hid];
-                  if (!tpl) return null;
-                  return (
-                    <div
-                      key={hid}
-                      className="p-2 rounded-lg bg-[#16191E] border border-[#282E39] flex items-center justify-between gap-2 text-xs"
-                    >
-                      <span className="font-semibold text-[#F3EFE8] truncate">{tpl.name}</span>
-                      <span className="font-mono-num font-bold text-[#F5B041] shrink-0">{cnt}개</span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {(category === 'ALL' || category === 'WEAPON') && (
-        <div data-testid="warehouse-weapons" className={`rounded-xl bg-[#1C2026] border border-[#4D3D2B] ${compact ? 'p-2.5 space-y-2.5' : 'p-4 space-y-3'}`}>
-          <div className="flex items-center justify-between border-b border-[#262C37] pb-2">
-            <h2 className="text-sm font-bold text-[#F3EFE8] flex items-center gap-1.5">
-              <Swords className="w-4 h-4 text-[#F5B041]" />
-              보관 명품 무기 ({sortedWeapons.length}점)
-            </h2>
-            {activeHero && (
-              <span className="text-xs text-[#D4A853] font-semibold">
-                장착 대상: {HERO_TEMPLATES[activeHero.id].name}
-              </span>
-            )}
-          </div>
-
-          {sortedWeapons.length === 0 ? (
-            <div className="py-8 text-center text-xs text-[#8E96A4]">
-              보유 중인 무기가 없습니다. [상점 → 보물 상점]에서 명품 무기 12종을 구입할 수 있습니다.
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-3 gap-2.5 @2xl:gap-3">
-              {sortedWeapons.map((item) => {
-                const tpl = ITEM_TEMPLATES[item.templateId];
-                if (!tpl) return null;
-                const stats = getItemStatsWithUpgrade(item.templateId);
-                const ownerId = ownerIdMap.get(item.instanceId);
-                const ownerName = ownerNameMap.get(item.instanceId);
-                const isEquippedByActive = activeHero && ownerId === activeHero.id;
-
-                return (
-                  <div
-                    key={item.instanceId}
-                    className={`p-3.5 rounded-lg border flex flex-col justify-between gap-3 ${
-                      isEquippedByActive
-                        ? 'bg-[#212732] border-[#F5B041]'
-                        : 'bg-[#16191E] border-[#282E39]'
-                    }`}
-                  >
-                    <div className="flex items-start gap-3">
-                      <button
-                        type="button"
-                        onClick={() => setDetailTemplate(tpl)}
-                        className="shrink-0 cursor-pointer hover:scale-[1.04] transition-transform"
-                        title={`${tpl.name} 보물 상세 보기`}
-                      >
-                        <ItemArt
-                          src={tpl.imageUrl}
-                          slot="WEAPON"
-                          weaponType={tpl.weaponType}
-                          name={tpl.name}
-                          rarity={tpl.rarity}
-                          size="sm"
-                        />
-                      </button>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setDetailTemplate(tpl)}
-                            className="text-sm font-bold truncate hover:underline cursor-pointer text-left"
-                            style={{ color: RARITY_COLORS[tpl.rarity] }}
-                          >
-                            {tpl.name}
-                          </button>
-                          <span className="text-[11px] text-[#8E96A4] shrink-0">
-                            무기 · {RARITY_KO[tpl.rarity]}
-                          </span>
-                        </div>
-                        <div className="text-[11px] font-mono-num text-[#EAE6DF] mt-1 flex flex-wrap gap-2">
-                          {Object.entries(stats).map(([k, v]) => (
-                            <span key={k}>
-                              {k.toUpperCase()} +{v}
-                            </span>
-                          ))}
-                        </div>
-                        {tpl.treasureSkills && tpl.treasureSkills.length > 0 && (
-                          <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                            {tpl.treasureSkills.map((sk) => (
-                              <button
-                                key={sk.id}
-                                type="button"
-                                onClick={() => setSkillModalState({ template: tpl, skillId: sk.id })}
-                                className="px-2 py-0.5 rounded text-[10.5px] font-extrabold text-[#F5FFF7] border border-[#4FA872] hover:brightness-110 cursor-pointer"
-                                style={{
-                                  background: 'linear-gradient(180deg, #277346 0%, #194F30 100%)',
-                                }}
-                              >
-                                {sk.name}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                        <p className="text-[11px] text-[#9EA4B0] mt-1 line-clamp-2">{tpl.description}</p>
-                        {ownerName && (
-                          <div className="text-[11px] text-[#D4A853] mt-1 font-medium">
-                            {isEquippedByActive
-                              ? `${HERO_TEMPLATES[activeHero.id].name} 장착 중`
-                              : `${ownerName} 착용 중`}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="pt-2.5 border-t border-[#262C36] flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setDetailTemplate(tpl)}
-                        className="px-2.5 py-1 rounded text-[11px] font-bold bg-[#262B35] hover:bg-[#313845] border border-[#4B5568] text-[#E6DFD2] cursor-pointer"
-                      >
-                        보물 정보
-                      </button>
-                      {activeHero && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onEquipItem(
-                              activeHero.id,
-                              'WEAPON',
-                              isEquippedByActive ? undefined : item.instanceId
-                            )
-                          }
-                          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded text-xs font-semibold whitespace-nowrap ${
-                            isEquippedByActive
-                              ? 'bg-[#2E8B6E] text-white hover:bg-[#C93B3B] cursor-pointer'
-                              : 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
-                          }`}
-                        >
-                          {isEquippedByActive ? (
-                            <>
-                              <Check className="w-3.5 h-3.5" />
-                              장착 해제
-                            </>
-                          ) : (
-                            `${HERO_TEMPLATES[activeHero.id].name} 무기 장착`
-                          )}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {(category === 'ALL' || category === 'ARMOR') && (
-        <div data-testid="warehouse-armors" className={`rounded-xl bg-[#1C2026] border border-[#3E586B] ${compact ? 'p-2.5 space-y-2.5' : 'p-4 space-y-3'}`}>
-          <div className="flex items-center justify-between border-b border-[#262C37] pb-2">
-            <h2 className="text-sm font-bold text-[#F3EFE8] flex items-center gap-1.5">
-              <Shield className="w-4 h-4 text-[#7DD3FC]" />
-              보관 명품 방어구 ({sortedArmors.length}점)
-            </h2>
-            {activeHero && (
-              <span className="text-xs text-[#7DD3FC] font-semibold">
-                장착 대상: {HERO_TEMPLATES[activeHero.id].name}
-              </span>
-            )}
-          </div>
-
-          {sortedArmors.length === 0 ? (
-            <div className="py-8 text-center text-xs text-[#8E96A4]">
-              보유 중인 방어구가 없습니다. [상점 → 보물 상점 → 방어구]에서 중갑·경갑·도포 등을 구입할 수 있습니다.
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-3 gap-2.5 @2xl:gap-3">
-              {sortedArmors.map((item) => {
-                const tpl = ITEM_TEMPLATES[item.templateId];
-                if (!tpl) return null;
-                const stats = getItemStatsWithUpgrade(item.templateId);
-                const ownerId = ownerIdMap.get(item.instanceId);
-                const ownerName = ownerNameMap.get(item.instanceId);
-                const isEquippedByActive = activeHero && ownerId === activeHero.id;
-
-                return (
-                  <div
-                    key={item.instanceId}
-                    className={`p-3.5 rounded-lg border flex flex-col justify-between gap-3 ${
-                      isEquippedByActive
-                        ? 'bg-[#1F2A36] border-[#7DD3FC]'
-                        : 'bg-[#16191E] border-[#282E39]'
-                    }`}
-                  >
-                    <div className="flex items-start gap-3">
-                      <button
-                        type="button"
-                        onClick={() => setDetailTemplate(tpl)}
-                        className="shrink-0 cursor-pointer hover:scale-[1.04] transition-transform"
-                        title={`${tpl.name} 보물 상세 보기`}
-                      >
-                        <ItemArt
-                          src={tpl.imageUrl}
-                          slot="ARMOR"
-                          weaponType={tpl.weaponType}
-                          name={tpl.name}
-                          rarity={tpl.rarity}
-                          size="sm"
-                        />
-                      </button>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setDetailTemplate(tpl)}
-                            className="text-sm font-bold truncate hover:underline cursor-pointer text-left"
-                            style={{ color: RARITY_COLORS[tpl.rarity] }}
-                          >
-                            {tpl.name}
-                          </button>
-                          <span className="text-[11px] text-[#8E96A4] shrink-0">
-                            방어구 · {RARITY_KO[tpl.rarity]}
-                          </span>
-                        </div>
-                        <div className="text-[11px] font-mono-num text-[#EAE6DF] mt-1 flex flex-wrap gap-2">
-                          {Object.entries(stats).map(([k, v]) => (
-                            <span key={k}>
-                              {k.toUpperCase()} +{v}
-                            </span>
-                          ))}
-                        </div>
-                        {tpl.treasureSkills && tpl.treasureSkills.length > 0 && (
-                          <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                            {tpl.treasureSkills.map((sk) => (
-                              <button
-                                key={sk.id}
-                                type="button"
-                                onClick={() => setSkillModalState({ template: tpl, skillId: sk.id })}
-                                className="px-2 py-0.5 rounded text-[10.5px] font-extrabold text-[#F5FFF7] border border-[#4FA872] hover:brightness-110 cursor-pointer"
-                                style={{
-                                  background: 'linear-gradient(180deg, #277346 0%, #194F30 100%)',
-                                }}
-                              >
-                                {sk.name}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                        <p className="text-[11px] text-[#9EA4B0] mt-1 line-clamp-2">{tpl.description}</p>
-                        {ownerName && (
-                          <div className="text-[11px] text-[#7DD3FC] mt-1 font-medium">
-                            {isEquippedByActive
-                              ? `${HERO_TEMPLATES[activeHero.id].name} 장착 중`
-                              : `${ownerName} 착용 중`}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="pt-2.5 border-t border-[#262C36] flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setDetailTemplate(tpl)}
-                        className="px-2.5 py-1 rounded text-[11px] font-bold bg-[#262B35] hover:bg-[#313845] border border-[#4B5568] text-[#E6DFD2] cursor-pointer"
-                      >
-                        보물 정보
-                      </button>
-                      {activeHero && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onEquipItem(
-                              activeHero.id,
-                              'ARMOR',
-                              isEquippedByActive ? undefined : item.instanceId
-                            )
-                          }
-                          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded text-xs font-semibold whitespace-nowrap ${
-                            isEquippedByActive
-                              ? 'bg-[#2E8B6E] text-white hover:bg-[#C93B3B] cursor-pointer'
-                              : 'bg-[#7DD3FC] hover:bg-[#BAE6FD] text-[#0F172A] cursor-pointer'
-                          }`}
-                        >
-                          {isEquippedByActive ? (
-                            <>
-                              <Check className="w-3.5 h-3.5" />
-                              장착 해제
-                            </>
-                          ) : (
-                            `${HERO_TEMPLATES[activeHero.id].name} 방어구 장착`
-                          )}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {(
-        [
-          {
-            slot: 'BOOK' as const,
-            cat: 'BOOK' as const,
-            testId: 'warehouse-books',
-            title: '보관 보물 서적',
-            unitLabel: '서적',
-            accent: '#7DD3FC',
-            borderColor: 'border-[#3E5C7A]',
-            items: sortedBooksRelic,
-            emptyHint: '보유 중인 서적이 없습니다. [상점 → 보물 상점 → 서적]에서 태평요술서·손자병법 등을 구입할 수 있습니다.',
-          },
-          {
-            slot: 'HELMET' as const,
-            cat: 'HELMET' as const,
-            testId: 'warehouse-helmets',
-            title: '보관 보물 투구',
-            unitLabel: '투구',
-            accent: '#F5C469',
-            borderColor: 'border-[#6E5634]',
-            items: sortedHelmets,
-            emptyHint: '보유 중인 투구가 없습니다. [상점 → 보물 상점 → 투구]에서 봉황자금관·백호철면주 등을 구입할 수 있습니다.',
-          },
-          {
-            slot: 'GAUNTLET' as const,
-            cat: 'GAUNTLET' as const,
-            testId: 'warehouse-gauntlets',
-            title: '보관 보물 장갑',
-            unitLabel: '장갑',
-            accent: '#FCA5A5',
-            borderColor: 'border-[#6E403B]',
-            items: sortedGauntlets,
-            emptyHint: '보유 중인 장갑이 없습니다. [상점 → 보물 상점 → 장갑]에서 패왕철권갑 등을 구입할 수 있습니다.',
-          },
-          {
-            slot: 'SHIP' as const,
-            cat: 'SHIP' as const,
-            testId: 'warehouse-ships',
-            title: '보관 보물 배(함선)',
-            unitLabel: '배',
-            accent: '#60A5FA',
-            borderColor: 'border-[#335880]',
-            items: sortedShips,
-            emptyHint: '보유 중인 함선이 없습니다. [상점 → 보물 상점 → 배]에서 적벽용안누선·강동몽충전함 등을 구입할 수 있습니다.',
-          },
-          {
-            slot: 'HORSE' as const,
-            cat: 'HORSE' as const,
-            testId: 'warehouse-horses',
-            title: '보관 보물 전마',
-            unitLabel: '전마',
-            accent: '#F5B041',
-            borderColor: 'border-[#734B28]',
-            items: sortedHorses,
-            emptyHint: '보유 중인 전마 보물이 없습니다. [상점 → 보물 상점 → 전마]에서 적토마·적로마·절영 등을 구입할 수 있습니다.',
-          },
-        ] as const
-      )
-        .filter((sec) => category === sec.cat || (category === 'ALL' && sec.items.length > 0))
-        .map((sec) => (
-          <div
-            key={sec.slot}
-            data-testid={sec.testId}
-            className={`rounded-xl bg-[#1C2026] border ${sec.borderColor} ${compact ? 'p-2.5 space-y-2.5' : 'p-4 space-y-3'}`}
-          >
-            <div className="flex items-center justify-between border-b border-[#262C37] pb-2">
-              <h2 className="text-sm font-bold text-[#F3EFE8] flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4" style={{ color: sec.accent }} />
-                {sec.title} ({sec.items.length}점)
-              </h2>
-              {activeHero && (
-                <span className="text-xs font-semibold" style={{ color: sec.accent }}>
-                  장착 대상: {HERO_TEMPLATES[activeHero.id].name}
-                </span>
-              )}
-            </div>
-
-            {sec.items.length === 0 ? (
-              <div className="py-8 text-center text-xs text-[#8E96A4]">{sec.emptyHint}</div>
-            ) : (
-              <div className="grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-3 gap-2.5 @2xl:gap-3">
-                {sec.items.map((item) => {
-                  const tpl = ITEM_TEMPLATES[item.templateId];
-                  if (!tpl) return null;
-                  const stats = getItemStatsWithUpgrade(item.templateId);
-                  const ownerId = ownerIdMap.get(item.instanceId);
-                  const ownerName = ownerNameMap.get(item.instanceId);
-                  const isEquippedByActive = activeHero && ownerId === activeHero.id;
-
-                  return (
-                    <div
-                      key={item.instanceId}
-                      className={`p-3.5 rounded-lg border flex flex-col justify-between gap-3 ${
-                        isEquippedByActive
-                          ? 'bg-[#212732] border-[#F5B041]'
-                          : 'bg-[#16191E] border-[#282E39]'
+        {/* Right Main Content */}
+        <section className="flex-1 min-w-0 flex flex-col bg-[#1A140F]">
+          {/* Top Filter Bar matching Sketch Image 1 */}
+          <div className="border-b border-[#4D3B28] bg-[#16110D] px-3 @sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            {leftTab === 'GENERALS' && (
+              <>
+                <div className="flex items-center gap-1.5">
+                  {(
+                    [
+                      { id: 'ALL', label: '전체' },
+                      { id: 'MASTER', label: '명장' },
+                      { id: 'NORMAL', label: '일반' },
+                    ] as { id: GeneralFilter; label: string }[]
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      data-testid={`warehouse-general-filter-${tab.id}`}
+                      onClick={() => setGeneralFilter(tab.id)}
+                      className={`px-3.5 py-1.5 rounded-md text-xs @sm:text-sm font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
+                        generalFilter === tab.id
+                          ? 'bg-[#D4A853] border-[#F6D889] text-[#17110A]'
+                          : 'bg-[#211A13] border-[#3F3123] text-[#BBA98E] hover:text-[#F6EBDA]'
                       }`}
                     >
-                      <div className="flex items-start gap-3">
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="text-[11px] font-mono-num text-[#B7A68E]">
+                  명장 <strong className="text-[#E5BC66]">{masterHeroes.length}</strong> · 일반{' '}
+                  <strong className="text-[#F4ECE0]">{normalHeroes.length}</strong>
+                </div>
+              </>
+            )}
+
+            {leftTab === 'SUPPLIES' && (
+              <>
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                  {(
+                    [
+                      { id: 'ALL', label: '전체' },
+                      { id: 'RESOURCES', label: '보급 재화' },
+                      { id: 'EXP_BOOKS', label: `병서 (${totalBooks})` },
+                      { id: 'SKILL_BOOKS', label: `스킬 비서 (${totalSkillBooks})` },
+                    ] as { id: SupplyFilter; label: string }[]
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setSupplyFilter(tab.id)}
+                      className={`px-3 py-1.5 rounded-md text-xs font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
+                        supplyFilter === tab.id
+                          ? 'bg-[#D4A853] border-[#F6D889] text-[#17110A]'
+                          : 'bg-[#211A13] border-[#3F3123] text-[#BBA98E] hover:text-[#F6EBDA]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="text-[11px] font-mono-num text-[#B7A68E]">
+                  {SKILL_FRAGMENT_NAME} <strong className="text-[#BA85E8]">{dismantledSkillFragments}개</strong>
+                </div>
+              </>
+            )}
+
+            {leftTab === 'TREASURE' && (
+              <>
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                  {(
+                    [
+                      { id: 'ALL', label: `전체 (${inventory.length})` },
+                      { id: 'COMBAT', label: '무기 · 방어구' },
+                      { id: 'RELIC', label: '서적 · 투구 · 장갑' },
+                      { id: 'MOUNT_FLAG', label: '배 · 전마 · 군기' },
+                    ] as { id: TreasureFilter; label: string }[]
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setTreasureFilter(tab.id)}
+                      className={`px-3 py-1.5 rounded-md text-xs font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
+                        treasureFilter === tab.id
+                          ? 'bg-[#D4A853] border-[#F6D889] text-[#17110A]'
+                          : 'bg-[#211A13] border-[#3F3123] text-[#BBA98E] hover:text-[#F6EBDA]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="text-[11px] text-[#B7A68E]">
+                  클릭하여 상세 정보 및 장수 장착
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Right Pane Content Body */}
+          <div className={`flex-1 overflow-y-auto overscroll-contain ${compact ? 'p-3 space-y-4' : 'p-4 @sm:p-5 space-y-5'}`}>
+            {/* === TAB 1: 장수 (Images 1, 2, 3) === */}
+            {leftTab === 'GENERALS' && (
+              <>
+                {(generalFilter === 'ALL' || generalFilter === 'MASTER') && (
+                  <div data-testid="warehouse-section-master" className="space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-[#4A3826]">
+                      <div className="flex items-center gap-2">
+                        <Crown className="w-4 h-4 text-[#E5BC66]" />
+                        <h2 className="text-sm font-extrabold text-[#F7D27A]">명장</h2>
+                        <span className="text-[11px] font-mono-num text-[#BFA882]">
+                          금색 테두리 · {masterHeroes.length}명
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-[#9D8B72]">명장각 전용 승급 가능</span>
+                    </div>
+
+                    {masterHeroes.length === 0 ? (
+                      <div className="py-7 px-4 rounded-lg border border-dashed border-[#5E4931] bg-[#14100C]/80 text-center text-xs text-[#9D8B72]">
+                        보유 중인 명장이 없습니다. [명장 모집]에서 공손찬 등 명장을 영입하면 금색 테두리로 표시됩니다.
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-3 @sm:grid-cols-4 @2xl:grid-cols-6 gap-2.5 @sm:gap-3">
+                        {masterHeroes.map(renderGeneralCard)}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {(generalFilter === 'ALL' || generalFilter === 'NORMAL') && (
+                  <div data-testid="warehouse-section-normal" className="space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-[#4A3826]">
+                      <div className="flex items-center gap-2">
+                        <Shield className="w-4 h-4 text-[#4F94D4]" />
+                        <h2 className="text-sm font-extrabold text-[#F4ECE0]">일반</h2>
+                        <span className="text-[11px] font-mono-num text-[#BFA882]">
+                          {normalHeroes.length}명
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 text-[10.5px] font-mono-num">
+                        <span style={{ color: '#FF6B4A' }}>■ S급</span>
+                        <span style={{ color: '#A97BE6' }}>■ A급</span>
+                        <span style={{ color: '#4F94D4' }}>■ B급</span>
+                        <span style={{ color: '#4CA97E' }}>■ C급</span>
+                        <span style={{ color: '#8E96A4' }}>■ D급</span>
+                      </div>
+                    </div>
+
+                    {normalHeroes.length === 0 ? (
+                      <div className="py-7 px-4 rounded-lg border border-dashed border-[#4D3B28] bg-[#14100C]/80 text-center text-xs text-[#9D8B72]">
+                        보유 중인 일반 장수가 없습니다.
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-3 @sm:grid-cols-4 @2xl:grid-cols-6 gap-2.5 @sm:gap-3">
+                        {normalHeroes.map(renderGeneralCard)}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {unrecruitedShards.length > 0 && (
+                  <div className="pt-2 border-t border-[#3A2D1F] space-y-2">
+                    <div className="text-xs font-bold text-[#CBB89A]">
+                      미보유 장수 조각 ({unrecruitedShards.length}명)
+                    </div>
+                    <div className="grid grid-cols-2 @sm:grid-cols-4 @2xl:grid-cols-6 gap-2">
+                      {unrecruitedShards.map(([hid, cnt]) => {
+                        const tpl = HERO_TEMPLATES[hid];
+                        if (!tpl) return null;
+                        return (
+                          <div
+                            key={hid}
+                            className="px-2.5 py-1.5 rounded-md bg-[#14100C] border border-[#3B2E20] flex items-center justify-between text-xs"
+                          >
+                            <span className="text-[#DED2BE] truncate">{tpl.name}</span>
+                            <span className="font-mono-num font-bold text-[#E5BC66] shrink-0">
+                              {cnt}개
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+
+            {/* === TAB 2: 보급품 === */}
+            {leftTab === 'SUPPLIES' && (
+              <>
+                {supplyFeedback && (
+                  <div
+                    data-testid="warehouse-supply-feedback"
+                    className="px-3.5 py-2 rounded-lg border border-[#E5BC66]/70 bg-[#271D13] text-xs font-semibold text-[#F6E4BA] flex items-center justify-between gap-2"
+                  >
+                    <span>{supplyFeedback}</span>
+                    <button
+                      type="button"
+                      onClick={() => setSupplyFeedback(null)}
+                      className="text-[#CBB89A] hover:text-white cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+
+                {(supplyFilter === 'ALL' || supplyFilter === 'RESOURCES') && (
+                  <div className="space-y-2.5">
+                    <h2 className="text-sm font-extrabold text-[#F5EAD6] pb-1.5 border-b border-[#4A3826]">
+                      보급 자원 · 등용 · 승급 재료
+                    </h2>
+                    <div className="grid grid-cols-2 @sm:grid-cols-4 @2xl:grid-cols-6 gap-2.5 text-xs">
+                      {[
+                        { label: '은화', val: gold.toLocaleString(), icon: <Coins className="w-4 h-4 text-[#E5BC66]" />, color: '#E5BC66' },
+                        { label: '등용패', val: `${recruitTickets}장`, icon: <Ticket className="w-4 h-4 text-[#6EB5FF]" />, color: '#6EB5FF' },
+                        { label: '공훈 인장', val: `${promotionSeals}개`, icon: <Medal className="w-4 h-4 text-[#F5B041]" />, color: '#F5B041' },
+                        { label: '명장비결', val: `${masterBooks.toLocaleString()}권`, icon: <BookOpen className="w-4 h-4 text-[#F5D689]" />, color: '#F5D689' },
+                        { label: '동일 진영(군)', val: `${warlordFactionTokens}개`, icon: <Flag className="w-4 h-4 text-[#FF7A59]" />, color: '#FF7A59' },
+                        { label: '수련석', val: `${stones}개`, icon: <Sparkles className="w-4 h-4 text-[#4F94D4]" />, color: '#4F94D4' },
+                        { label: '병종 교본', val: `${classManuals}권`, icon: <BookOpen className="w-4 h-4 text-[#5ED098]" />, color: '#5ED098' },
+                        { label: '두강주', val: `${giftWine}병`, icon: <Wine className="w-4 h-4 text-[#BA85E8]" />, color: '#BA85E8' },
+                        { label: '목재', val: `${wood}`, icon: <Shield className="w-4 h-4 text-[#75D488]" />, color: '#75D488' },
+                        { label: '철광', val: `${iron}`, icon: <Shield className="w-4 h-4 text-[#B8C2D1]" />, color: '#B8C2D1' },
+                        { label: '석재', val: `${stone}`, icon: <Compass className="w-4 h-4 text-[#C6A278]" />, color: '#C6A278' },
+                        { label: SKILL_FRAGMENT_NAME, val: `${dismantledSkillFragments}개`, icon: <Dices className="w-4 h-4 text-[#BA85E8]" />, color: '#BA85E8' },
+                      ].map((item) => (
+                        <div
+                          key={item.label}
+                          className="p-3 rounded-lg bg-[#14100C] border border-[#3E3021] space-y-1.5"
+                        >
+                          <div className="flex items-center gap-1.5 text-[11px] text-[#B8A68B]">
+                            {item.icon}
+                            <span>{item.label}</span>
+                          </div>
+                          <div className="font-mono-num text-sm font-black" style={{ color: item.color }}>
+                            {item.val}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {(supplyFilter === 'ALL' || supplyFilter === 'EXP_BOOKS') && (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between pb-1.5 border-b border-[#4A3826]">
+                      <h2 className="text-sm font-extrabold text-[#F5EAD6]">
+                        경험치 병서 ({totalBooks}권)
+                      </h2>
+                      <span className="text-[11px] text-[#9D8B72]">병서 클릭 시 대상 장수에게 수련 적용</span>
+                    </div>
+                    <div className="grid grid-cols-2 @2xl:grid-cols-4 gap-2.5">
+                      {(['LOW', 'MID', 'HIGH', 'LEGEND'] as MilitaryBookGrade[]).map((grade) => {
+                        const def = MILITARY_BOOK_DROPS[grade];
+                        const count = droppedMilitaryBooks[grade] ?? 0;
+                        return (
+                          <button
+                            key={grade}
+                            type="button"
+                            disabled={count <= 0 || heroList.length === 0}
+                            onClick={() => setBookTargetModal(grade)}
+                            className={`p-3 rounded-lg border text-left transition-all flex flex-col justify-between gap-2 ${
+                              count > 0
+                                ? 'bg-[#14100C] border-[#7E613E] hover:border-[#E5BC66] cursor-pointer'
+                                : 'bg-[#120E0B] border-[#2C231A] opacity-55 cursor-not-allowed'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-sm font-extrabold" style={{ color: def.color }}>
+                                {def.name}
+                              </span>
+                              <span className="text-xs font-mono-num font-bold text-[#F3EFE8]">
+                                x{count}
+                              </span>
+                            </div>
+                            <div className="text-xs font-mono-num text-[#65D16E]">
+                              +{def.expGain.toLocaleString()} EXP
+                            </div>
+                            <p className="text-[11px] text-[#A8967E] line-clamp-2">{def.description}</p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {(supplyFilter === 'ALL' || supplyFilter === 'SKILL_BOOKS') && (
+                  <div data-testid="warehouse-skill-books" className="space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-[#4A3826]">
+                      <h2 className="text-sm font-extrabold text-[#F5EAD6]">
+                        전술 스킬 비서 ({totalSkillBooks}권)
+                      </h2>
+                      <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => setDetailTemplate(tpl)}
-                          className="shrink-0 cursor-pointer hover:scale-[1.04] transition-transform"
-                          title={`${tpl.name} 보물 상세 보기`}
+                          disabled={dismantledSkillFragments < SKILL_FRAGMENTS_PER_RANDOM_BOOK}
+                          onClick={() => setSupplyFeedback(onConvertSkillFragments().message)}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-bold whitespace-nowrap ${
+                            dismantledSkillFragments >= SKILL_FRAGMENTS_PER_RANDOM_BOOK
+                              ? 'bg-[#7A51B5] hover:brightness-110 text-white cursor-pointer'
+                              : 'bg-[#221C16] text-[#665949] cursor-not-allowed'
+                          }`}
                         >
-                          <ItemArt
-                            src={tpl.imageUrl}
-                            slot={sec.slot}
-                            weaponType={tpl.weaponType}
-                            name={tpl.name}
-                            rarity={tpl.rarity}
-                            size="sm"
-                          />
+                          <Sparkles className="w-3 h-3" />
+                          잔편 {SKILL_FRAGMENTS_PER_RANDOM_BOOK}개 변환
                         </button>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          disabled={nonLegendSkillBooksCount <= 0}
+                          onClick={() => setSupplyFeedback(onDismantleAllNonLegendBooks())}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-bold whitespace-nowrap ${
+                            nonLegendSkillBooksCount > 0
+                              ? 'bg-[#362020] hover:bg-[#4B2929] border border-[#E05A47]/50 text-[#F5B0A4] cursor-pointer'
+                              : 'bg-[#221C16] text-[#665949] cursor-not-allowed'
+                          }`}
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          전설 미만 일괄 분해 ({nonLegendSkillBooksCount})
+                        </button>
+                      </div>
+                    </div>
+
+                    {storedSkillBookEntries.length === 0 ? (
+                      <div className="py-8 rounded-lg border border-dashed border-[#4A3826] bg-[#14100C]/80 text-center text-xs text-[#9D8B72]">
+                        보관 중인 전술 스킬 비서가 없습니다.
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 @sm:grid-cols-2 @2xl:grid-cols-3 gap-2.5">
+                        {storedSkillBookEntries.map(({ key, skillId, grade, count }) => {
+                          const sk = SKILLS[skillId];
+                          if (!sk) return null;
+                          const gradeColor = getSkillBookGradeColor(grade);
+                          const isLegend = grade === 'LEGEND';
+                          const dismantleYield = getSkillDismantleYield(grade);
+                          return (
+                            <div
+                              key={key}
+                              className="p-3 rounded-lg bg-[#14100C] border flex flex-col justify-between gap-2"
+                              style={{ borderColor: `${gradeColor}77` }}
+                            >
+                              <div className="flex items-start gap-2.5">
+                                <ItemArt
+                                  src={SUPPLY_ART.scroll}
+                                  name={sk.name}
+                                  rarity={isLegend ? 'LEGENDARY' : grade === 'S' ? 'EPIC' : 'RARE'}
+                                  size="xs"
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-sm font-bold text-[#F5EFE4] truncate">{sk.name}</span>
+                                    <span className="text-xs font-mono-num font-bold text-[#F5D689]">x{count}</span>
+                                  </div>
+                                  <div className="text-[10.5px] font-mono-num mt-0.5" style={{ color: gradeColor }}>
+                                    {getSkillBookGradeLabel(grade)} · {ELEMENT_INFO[sk.element].name}
+                                  </div>
+                                  <p className="text-[11px] text-[#9E927F] mt-1 line-clamp-2">{sk.description}</p>
+                                </div>
+                              </div>
+                              <div className="pt-2 border-t border-[#2E251B] flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={heroList.length === 0}
+                                  onClick={() => setSkillBookTargetModal({ skillId, grade })}
+                                  className="flex-1 py-1.5 px-2 rounded bg-[#2E8B6E] hover:bg-[#38A381] text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                                >
+                                  장수 전수
+                                </button>
+                                {!isLegend && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setSupplyFeedback(onDismantleSkillBook(skillId, grade, 1))}
+                                    className="px-2.5 py-1.5 rounded bg-[#29201B] hover:bg-[#3D2525] text-[11px] font-bold text-[#E8C5C0] cursor-pointer whitespace-nowrap"
+                                  >
+                                    분해 (+{dismantleYield})
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+
+            {/* === TAB 3: 보물 === */}
+            {leftTab === 'TREASURE' && (
+              <div className="space-y-3">
+                {filteredTreasures.length === 0 ? (
+                  <div className="py-12 rounded-lg border border-dashed border-[#4D3B28] bg-[#14100C]/80 text-center text-xs text-[#9D8B72]">
+                    보유 중인 보물·장비가 없습니다.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 @sm:grid-cols-2 @2xl:grid-cols-3 gap-2.5 @sm:gap-3">
+                    {filteredTreasures.map((item) => {
+                      const tpl = ITEM_TEMPLATES[item.templateId];
+                      if (!tpl) return null;
+                      const stats = getItemStatsWithUpgrade(item.templateId);
+                      const ownerId = ownerIdMap.get(item.instanceId);
+                      const ownerName = ownerNameMap.get(item.instanceId);
+                      return (
+                        <div
+                          key={item.instanceId}
+                          className="p-3 rounded-lg bg-[#14100C] border flex flex-col justify-between gap-2.5"
+                          style={{
+                            borderColor: ownerId ? '#E5BC66' : `${RARITY_COLORS[tpl.rarity]}66`,
+                          }}
+                        >
+                          <div className="flex items-start gap-3">
                             <button
                               type="button"
                               onClick={() => setDetailTemplate(tpl)}
-                              className="text-sm font-bold truncate hover:underline cursor-pointer text-left"
-                              style={{ color: RARITY_COLORS[tpl.rarity] }}
+                              className="shrink-0 cursor-pointer hover:scale-[1.04] transition-transform"
                             >
-                              {tpl.name}
+                              <ItemArt
+                                src={tpl.imageUrl}
+                                slot={tpl.slot}
+                                weaponType={tpl.weaponType}
+                                isFlag={tpl.slot === 'TROOP'}
+                                name={tpl.name}
+                                rarity={tpl.rarity}
+                                size="sm"
+                              />
                             </button>
-                            <span className="text-[11px] text-[#8E96A4] shrink-0">
-                              {sec.unitLabel} · {RARITY_KO[tpl.rarity]}
-                            </span>
-                          </div>
-                          <div className="text-[11px] font-mono-num text-[#EAE6DF] mt-1 flex flex-wrap gap-2">
-                            {Object.entries(stats).map(([k, v]) => (
-                              <span key={k}>
-                                {k.toUpperCase()} +{v}
-                              </span>
-                            ))}
-                          </div>
-                          {tpl.treasureSkills && tpl.treasureSkills.length > 0 && (
-                            <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                              {tpl.treasureSkills.map((sk) => (
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-2">
                                 <button
-                                  key={sk.id}
                                   type="button"
-                                  onClick={() => setSkillModalState({ template: tpl, skillId: sk.id })}
-                                  className="px-2 py-0.5 rounded text-[10.5px] font-extrabold text-[#F5FFF7] border border-[#4FA872] hover:brightness-110 cursor-pointer"
-                                  style={{
-                                    background: 'linear-gradient(180deg, #277346 0%, #194F30 100%)',
-                                  }}
+                                  onClick={() => setDetailTemplate(tpl)}
+                                  className="text-sm font-extrabold truncate hover:underline cursor-pointer text-left"
+                                  style={{ color: RARITY_COLORS[tpl.rarity] }}
                                 >
-                                  {sk.name}
+                                  {tpl.name}
                                 </button>
-                              ))}
+                                <span className="text-[10.5px] text-[#9D8B72] shrink-0">
+                                  {SLOT_KO[tpl.slot]} · {RARITY_KO[tpl.rarity]}
+                                </span>
+                              </div>
+                              <div className="text-[11px] font-mono-num text-[#E8DFD1] mt-1 flex flex-wrap gap-2">
+                                {Object.entries(stats).map(([k, v]) => (
+                                  <span key={k}>
+                                    {k.toUpperCase()} +{v}
+                                  </span>
+                                ))}
+                              </div>
+                              {tpl.treasureSkills && tpl.treasureSkills.length > 0 && (
+                                <div className="flex flex-wrap gap-1 mt-1.5">
+                                  {tpl.treasureSkills.map((sk) => (
+                                    <button
+                                      key={sk.id}
+                                      type="button"
+                                      onClick={() => setSkillModalState({ template: tpl, skillId: sk.id })}
+                                      className="px-2 py-0.5 rounded text-[10px] font-bold text-[#F5FFF7] border border-[#4FA872] bg-[#1E5938] hover:brightness-110 cursor-pointer"
+                                    >
+                                      {sk.name}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                              {ownerName && (
+                                <div className="text-[11px] text-[#E5BC66] font-semibold mt-1">
+                                  {ownerName} 장착 중
+                                </div>
+                              )}
                             </div>
-                          )}
-                          <p className="text-[11px] text-[#9EA4B0] mt-1 line-clamp-2">{tpl.description}</p>
-                          {ownerName && (
-                            <div className="text-[11px] mt-1 font-medium" style={{ color: sec.accent }}>
-                              {isEquippedByActive
-                                ? `${HERO_TEMPLATES[activeHero.id].name} 장착 중`
-                                : `${ownerName} 착용 중`}
-                            </div>
-                          )}
-                        </div>
-                      </div>
+                          </div>
 
-                      <div className="pt-2.5 border-t border-[#262C36] flex items-center justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setDetailTemplate(tpl)}
-                          className="px-2.5 py-1 rounded text-[11px] font-bold bg-[#262B35] hover:bg-[#313845] border border-[#4B5568] text-[#E6DFD2] cursor-pointer"
-                        >
-                          보물 정보
-                        </button>
-                        {activeHero && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onEquipItem(
-                                activeHero.id,
-                                sec.slot,
-                                isEquippedByActive ? undefined : item.instanceId
-                              )
-                            }
-                            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded text-xs font-semibold whitespace-nowrap ${
-                              isEquippedByActive
-                                ? 'bg-[#2E8B6E] text-white hover:bg-[#C93B3B] cursor-pointer'
-                                : 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
-                            }`}
-                          >
-                            {isEquippedByActive ? (
-                              <>
-                                <Check className="w-3.5 h-3.5" />
-                                장착 해제
-                              </>
-                            ) : (
-                              `${HERO_TEMPLATES[activeHero.id].name} ${sec.unitLabel} 장착`
-                            )}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
+                          <div className="pt-2 border-t border-[#2E251B] flex items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setDetailTemplate(tpl)}
+                              className="px-2.5 py-1 rounded text-[11px] font-bold bg-[#241D15] hover:bg-[#31271C] border border-[#54422E] text-[#E6DFD2] cursor-pointer"
+                            >
+                              보물 정보
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEquipModalItem(item)}
+                              className="px-3 py-1 rounded text-[11px] font-extrabold bg-[#D4A853] hover:bg-[#E4BB6B] text-[#17110A] cursor-pointer whitespace-nowrap"
+                            >
+                              {ownerName ? '장착 변경/해제' : '장수 장착'}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
           </div>
-        ))}
+        </section>
+      </div>
 
-      {(category === 'ALL' || category === 'TROOP') && (
-        <div className={`rounded-xl bg-[#1C2026] border border-[#2A303B] ${compact ? 'p-2.5 space-y-2.5' : 'p-4 space-y-3'}`}>
-          <div className="flex items-center justify-between border-b border-[#262C37] pb-2">
-            <h2 className="text-sm font-bold text-[#F3EFE8] flex items-center gap-1.5">
-              <Flag className="w-4 h-4 text-[#4F94D4]" />
-              보관 병종 군기(깃발) ({sortedFlags.length}점)
-            </h2>
-            {activeHero && (
-              <span className="text-xs text-[#D4A853] font-semibold">
-                장착 대상: {HERO_TEMPLATES[activeHero.id].name}
-              </span>
-            )}
-          </div>
-
-          {sortedFlags.length === 0 ? (
-            <div className="py-10 text-center text-xs text-[#8E96A4]">
-              선택한 등급 조건에 맞는 보유 군기 깃발이 없습니다.
+      {/* === General Inspector & Promotion Modal === */}
+      {inspectedHero && inspectedTemplate && inspectedDerived && (
+        <div
+          className="fixed inset-0 z-[110] bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 @sm:p-4"
+          onClick={() => setInspectHeroId(null)}
+        >
+          <div
+            data-testid="warehouse-general-modal"
+            className="w-full max-w-lg max-h-[94%] flex flex-col rounded-xl bg-[#1A140F] border-2 border-[#8B6B43] shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-2 border-b border-[#4D3B28] bg-[#251B12] shrink-0">
+              <h3 className="text-sm font-extrabold text-[#F6EBDA]">장수 상태 · 등급 · 조각 확인</h3>
+              <button
+                type="button"
+                onClick={() => setInspectHeroId(null)}
+                className="p-1 rounded text-[#BFA882] hover:text-white cursor-pointer"
+                aria-label="닫기"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-          ) : (
-            <div className="grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-3 gap-2.5 @2xl:gap-3">
-              {sortedFlags.map((item) => {
-                const tpl = ITEM_TEMPLATES[item.templateId];
-                if (!tpl) return null;
-                const stats = getItemStatsWithUpgrade(item.templateId);
-                const ownerId = ownerIdMap.get(item.instanceId);
-                const ownerName = ownerNameMap.get(item.instanceId);
-                const isEquippedByActive = activeHero && ownerId === activeHero.id;
-                const clsName = tpl.grantsTroopClass ? TROOP_CLASSES[tpl.grantsTroopClass]?.name : undefined;
+
+            <div className="flex-1 min-h-0 p-3.5 @sm:p-4 space-y-3 overflow-y-auto">
+              {(() => {
+                const tier: HeroPromotionTier = inspectedHero.promotionTier ?? 0;
+                const gRank = getGongsunMasterRank(inspectedHero);
+                const borderMeta = getHeroBorderMeta(inspectedHero.id, tier, gRank);
+                const mats = heroMaterials[inspectedHero.id] ?? 0;
+                const nextCost = borderMeta.isMaster ? null : getNextPromotionCost(tier);
+                const cls = TROOP_CLASSES[getHeroActiveTroopClass(inspectedHero, inventory)];
+                const elem = ELEMENT_INFO[inspectedTemplate.element];
+                const canMat =
+                  nextCost !== null && mats >= nextCost.materialCost && gold >= nextCost.goldCost;
+                const canSeal =
+                  nextCost !== null &&
+                  promotionSeals >= nextCost.sealCost &&
+                  gold >= nextCost.goldCost;
 
                 return (
-                  <div
-                    key={item.instanceId}
-                    className={`p-3.5 rounded-lg border flex flex-col justify-between gap-3 ${
-                      isEquippedByActive
-                        ? 'bg-[#212732] border-[#D4A853]'
-                        : 'bg-[#16191E] border-[#282E39]'
-                    }`}
-                  >
-                    <div className="flex items-start gap-3">
-                      <ItemArt
-                        src={tpl.imageUrl}
-                        slot="TROOP"
-                        isFlag
-                        name={tpl.name}
-                        rarity={tpl.rarity}
-                        size="sm"
+                  <>
+                    <div className="flex items-start gap-3.5">
+                      <HeroPortrait
+                        src={inspectedTemplate.portraitUrl}
+                        name={inspectedTemplate.name}
+                        element={inspectedTemplate.element}
+                        promotionTier={tier}
+                        gongsunMasterRank={gRank}
+                        isMaster={borderMeta.isMaster}
+                        size="lg"
                       />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-bold truncate" style={{ color: RARITY_COLORS[tpl.rarity] }}>
-                            {tpl.name}
-                          </span>
-                          <span className="text-[11px] text-[#8E96A4] shrink-0">
-                            {clsName ? `${clsName} · ` : ''}{RARITY_KO[tpl.rarity]}
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-lg font-black text-[#FAF0DC]">{inspectedTemplate.name}</span>
+                          <span
+                            className="px-2 py-0.5 rounded text-xs font-mono-num font-black border border-white/15"
+                            style={{
+                              background: borderMeta.badgeBg,
+                              color: borderMeta.badgeText,
+                            }}
+                          >
+                            {borderMeta.label}
                           </span>
                         </div>
-                        <div className="text-[11px] font-mono-num text-[#EAE6DF] mt-1 flex flex-wrap gap-2">
-                          {Object.entries(stats).map(([k, v]) => (
-                            <span key={k}>
-                              {k.toUpperCase()} +{v}
-                            </span>
-                          ))}
+                        <div className="text-xs text-[#C6B398]">
+                          Lv.{inspectedHero.level} · {cls.name} ·{' '}
+                          <span style={{ color: elem.color }}>
+                            {elem.name}({elem.hanja})
+                          </span>
                         </div>
-                        {tpl.exclusiveHeroId && (
-                          <div className="text-[11px] font-bold text-[#F472B6] mt-1">
-                            {HERO_TEMPLATES[tpl.exclusiveHeroId]?.name ?? tpl.exclusiveHeroId} 전용 군기
-                          </div>
-                        )}
-                        {tpl.specialEffect && (
-                          <div className="text-[11px] text-[#4CA97E] mt-1">{tpl.specialEffect}</div>
-                        )}
-                        <p className="text-[11px] text-[#9EA4B0] mt-1 line-clamp-2">{tpl.description}</p>
-                        {ownerName && (
-                          <div className="text-[11px] text-[#D4A853] mt-1 font-medium">
-                            {isEquippedByActive
-                              ? `${HERO_TEMPLATES[activeHero.id].name} 장착 중`
-                              : `${ownerName} 착용 중`}
-                          </div>
-                        )}
+                        <div className="text-xs font-mono-num text-[#E5BC66] pt-1">
+                          보유 장수 조각: <strong>{mats}개</strong> · 공훈 인장{' '}
+                          <strong>{promotionSeals}개</strong>
+                        </div>
                       </div>
                     </div>
 
-                    <div className="pt-2.5 border-t border-[#262C36] flex items-center justify-between gap-2">
-                      {activeHero && (() => {
-                        const allowedForHero = canHeroUseExclusiveItem(activeHero.id, item.templateId);
-                        const exclusiveName = tpl.exclusiveHeroId
-                          ? HERO_TEMPLATES[tpl.exclusiveHeroId]?.name ?? tpl.exclusiveHeroId
-                          : '';
-                        return (
-                          <button
-                            type="button"
-                            disabled={!isEquippedByActive && !allowedForHero}
-                            onClick={() =>
-                              onEquipItem(
-                                activeHero.id,
-                                'TROOP',
-                                isEquippedByActive ? undefined : item.instanceId
-                              )
-                            }
-                            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded text-xs font-semibold whitespace-nowrap ${
-                              isEquippedByActive
-                                ? 'bg-[#2E8B6E] text-white hover:bg-[#C93B3B] cursor-pointer'
-                                : !allowedForHero
-                                ? 'bg-[#20242C] text-[#F472B6]/70 border border-[#F472B6]/30 cursor-not-allowed'
-                                : 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
-                            }`}
-                          >
-                            {isEquippedByActive ? (
-                              <>
-                                <Check className="w-3.5 h-3.5" />
-                                장착 해제
-                              </>
-                            ) : !allowedForHero ? (
-                              `${exclusiveName} 전용`
-                            ) : (
-                              `${HERO_TEMPLATES[activeHero.id].name} 장착`
-                            )}
-                          </button>
-                        );
-                      })()}
+                    <div className="grid grid-cols-4 gap-2 text-center">
+                      {[
+                        { label: '무력', val: inspectedDerived.core.str },
+                        { label: '지력', val: inspectedDerived.core.int },
+                        { label: '통솔', val: inspectedDerived.core.ldr },
+                        { label: '민첩', val: inspectedDerived.core.agi },
+                      ].map((s) => (
+                        <div
+                          key={s.label}
+                          className="p-2 rounded-lg bg-[#14100C] border border-[#3C2E1F]"
+                        >
+                          <div className="text-[10.5px] text-[#A8967E]">{s.label}</div>
+                          <div className="text-sm font-mono-num font-black text-[#F6EBDA]">{s.val}</div>
+                        </div>
+                      ))}
                     </div>
-                  </div>
+
+                    <div className="grid grid-cols-4 gap-2 text-center text-[11px] font-mono-num">
+                      <div className="p-2 rounded bg-[#14100C] border border-[#34281C]">
+                        <div className="text-[#9E927F]">병력</div>
+                        <div className="font-bold text-[#65D16E]">{inspectedDerived.derived.maxHp}</div>
+                      </div>
+                      <div className="p-2 rounded bg-[#14100C] border border-[#34281C]">
+                        <div className="text-[#9E927F]">공격</div>
+                        <div className="font-bold text-[#F5B041]">{inspectedDerived.derived.atk}</div>
+                      </div>
+                      <div className="p-2 rounded bg-[#14100C] border border-[#34281C]">
+                        <div className="text-[#9E927F]">방어</div>
+                        <div className="font-bold text-[#6EB5FF]">{inspectedDerived.derived.def}</div>
+                      </div>
+                      <div className="p-2 rounded bg-[#14100C] border border-[#34281C]">
+                        <div className="text-[#9E927F]">치명</div>
+                        <div className="font-bold text-[#FF7D5F]">{inspectedDerived.derived.critRate}%</div>
+                      </div>
+                    </div>
+
+                    {borderMeta.isMaster ? (
+                      <div className="p-3 rounded-lg bg-[#271C0F] border border-[#E5BC66]/70 text-xs text-[#F7DFAA] space-y-1">
+                        <div className="font-extrabold text-[#E5BC66]">명장 전용 등급 (금색 테두리)</div>
+                        <div>
+                          명장은 일반 D~S 승급이 아닌 [명장 모집 → 명장각]에서 조각 및 동일 진영(군) 인장으로 명장 성급을 승급합니다.
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <PromotionTierBadge tier={tier} variant="ladder" compact />
+                        {promoFeedback && (
+                          <div className="px-3 py-1.5 rounded bg-[#231B12] border border-[#E5BC66]/60 text-xs text-[#F6E4BA]">
+                            {promoFeedback}
+                          </div>
+                        )}
+                        {onPromoteHero && (
+                          <div className="pt-1 flex flex-wrap items-center gap-2">
+                            {nextCost ? (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={!canMat}
+                                  onClick={() => {
+                                    onPromoteHero(inspectedHero.id, false);
+                                    setPromoFeedback(
+                                      `${inspectedTemplate.name} ${getPromotionLabel(nextCost.nextTier)} 승급 완료!`
+                                    );
+                                  }}
+                                  className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-extrabold whitespace-nowrap ${
+                                    canMat
+                                      ? 'bg-[#D4A853] hover:bg-[#E4BB6B] text-[#17110A] cursor-pointer'
+                                      : 'bg-[#251E17] text-[#6A5A49] cursor-not-allowed'
+                                  }`}
+                                >
+                                  <ArrowUpCircle className="w-3.5 h-3.5" />
+                                  {getPromotionLabel(nextCost.nextTier)} 승급 (조각 {nextCost.materialCost} · {nextCost.goldCost}은)
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={!canSeal}
+                                  onClick={() => {
+                                    onPromoteHero(inspectedHero.id, true);
+                                    setPromoFeedback(
+                                      `${inspectedTemplate.name} ${getPromotionLabel(nextCost.nextTier)} 승급 완료!`
+                                    );
+                                  }}
+                                  className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-extrabold whitespace-nowrap ${
+                                    canSeal
+                                      ? 'bg-[#2E8B6E] hover:bg-[#38A381] text-white cursor-pointer'
+                                      : 'bg-[#251E17] text-[#6A5A49] cursor-not-allowed'
+                                  }`}
+                                >
+                                  <Medal className="w-3.5 h-3.5" />
+                                  인장 승급 ({nextCost.sealCost}개 · {nextCost.goldCost}은)
+                                </button>
+                              </>
+                            ) : (
+                              <div className="w-full text-center py-2 rounded-lg bg-[#2B1612] border border-[#FF6B4A]/60 text-xs font-extrabold text-[#FF8C73]">
+                                일반 장수 최고 등급 (S등급) 달성 완료
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </>
+                );
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* === Military Book Target Hero Modal === */}
+      {bookTargetModal && (
+        <div
+          className="fixed inset-0 z-[115] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3"
+          onClick={() => setBookTargetModal(null)}
+        >
+          <div
+            className="w-full max-w-md max-h-[94%] flex flex-col rounded-xl bg-[#1A140F] border-2 border-[#8B6B43] shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-2 border-b border-[#4D3B28] bg-[#251B12] shrink-0">
+              <h3 className="text-sm font-extrabold text-[#F6EBDA]">
+                {MILITARY_BOOK_DROPS[bookTargetModal].name} 수련 대상 선택 (보유 {droppedMilitaryBooks[bookTargetModal] ?? 0}권)
+              </h3>
+              <button
+                type="button"
+                onClick={() => setBookTargetModal(null)}
+                className="p-1 text-[#BFA882] hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 p-3 overflow-y-auto space-y-2">
+              {heroList.map((h) => {
+                const tpl = HERO_TEMPLATES[h.id];
+                const cnt = droppedMilitaryBooks[bookTargetModal] ?? 0;
+                return (
+                  <button
+                    key={h.id}
+                    type="button"
+                    disabled={cnt <= 0}
+                    onClick={() => {
+                      const msg = onConsumeMilitaryBook(h.id, bookTargetModal);
+                      setSupplyFeedback(msg);
+                      if ((droppedMilitaryBooks[bookTargetModal] ?? 0) <= 1) {
+                        setBookTargetModal(null);
+                      }
+                    }}
+                    className="w-full p-2.5 rounded-lg bg-[#14100C] border border-[#3E3021] hover:border-[#E5BC66] flex items-center justify-between gap-2 cursor-pointer text-left"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <HeroPortrait
+                        src={tpl.portraitUrl}
+                        name={tpl.name}
+                        element={tpl.element}
+                        promotionTier={h.promotionTier ?? 0}
+                        gongsunMasterRank={h.gongsunMasterRank}
+                        isMaster={isMasterEligibleHero(h.id)}
+                        size="xs"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[#F5EFE4] truncate">{tpl.name}</div>
+                        <div className="text-[10.5px] font-mono-num text-[#65D16E]">
+                          EXP {(h.bookExp ?? 0).toLocaleString()} / {BOOK_EXP_PER_GAIN.toLocaleString()}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="px-2.5 py-1 rounded bg-[#D4A853] text-[#17110A] text-[11px] font-bold shrink-0">
+                      수련
+                    </span>
+                  </button>
                 );
               })}
             </div>
-          )}
+          </div>
+        </div>
+      )}
+
+      {/* === Skill Book Target Hero Modal === */}
+      {skillBookTargetModal && (
+        <div
+          className="fixed inset-0 z-[115] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3"
+          onClick={() => setSkillBookTargetModal(null)}
+        >
+          <div
+            className="w-full max-w-md max-h-[94%] flex flex-col rounded-xl bg-[#1A140F] border-2 border-[#8B6B43] shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-2 border-b border-[#4D3B28] bg-[#251B12] shrink-0">
+              <h3 className="text-sm font-extrabold text-[#F6EBDA]">
+                {SKILLS[skillBookTargetModal.skillId]?.name} 비서 전수 대상 선택
+              </h3>
+              <button
+                type="button"
+                onClick={() => setSkillBookTargetModal(null)}
+                className="p-1 text-[#BFA882] hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 p-3 overflow-y-auto space-y-2">
+              {heroList.map((h) => {
+                const tpl = HERO_TEMPLATES[h.id];
+                const hasSkill = h.learnedSkillIds.includes(skillBookTargetModal.skillId);
+                const curLv = h.skillLevels[skillBookTargetModal.skillId] ?? 1;
+                const initLv = getSkillBookInitialLevel(skillBookTargetModal.grade);
+                const nextLv = hasSkill ? Math.min(MAX_SKILL_LEVEL, Math.max(curLv + 1, initLv)) : initLv;
+                const maxed = hasSkill && curLv >= MAX_SKILL_LEVEL;
+                return (
+                  <button
+                    key={h.id}
+                    type="button"
+                    disabled={maxed}
+                    onClick={() => {
+                      const msg = onUseStoredSkillBook(
+                        skillBookTargetModal.skillId,
+                        skillBookTargetModal.grade,
+                        h.id
+                      );
+                      setSupplyFeedback(msg);
+                      setSkillBookTargetModal(null);
+                    }}
+                    className={`w-full p-2.5 rounded-lg border flex items-center justify-between gap-2 text-left ${
+                      maxed
+                        ? 'bg-[#120E0B] border-[#2C231A] opacity-50 cursor-not-allowed'
+                        : 'bg-[#14100C] border-[#3E3021] hover:border-[#5ED098] cursor-pointer'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <HeroPortrait
+                        src={tpl.portraitUrl}
+                        name={tpl.name}
+                        element={tpl.element}
+                        promotionTier={h.promotionTier ?? 0}
+                        gongsunMasterRank={h.gongsunMasterRank}
+                        isMaster={isMasterEligibleHero(h.id)}
+                        size="xs"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[#F5EFE4] truncate">{tpl.name}</div>
+                        <div className="text-[10.5px] font-mono-num text-[#B7A68E]">
+                          {maxed
+                            ? '최고 등급 완료'
+                            : hasSkill
+                            ? `${getSkillGradeBadgeLabel(curLv)} → ${getSkillGradeBadgeLabel(nextLv)}`
+                            : `신규 습득 (${getSkillGradeBadgeLabel(nextLv)})`}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="px-2.5 py-1 rounded bg-[#2E8B6E] text-white text-[11px] font-bold shrink-0">
+                      {maxed ? '완료' : hasSkill ? '승급' : '전수'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* === Treasure Equip Hero Picker Modal === */}
+      {equipModalItem && (
+        <div
+          className="fixed inset-0 z-[115] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3"
+          onClick={() => setEquipModalItem(null)}
+        >
+          <div
+            className="w-full max-w-md max-h-[94%] flex flex-col rounded-xl bg-[#1A140F] border-2 border-[#8B6B43] shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {(() => {
+              const tpl = ITEM_TEMPLATES[equipModalItem.templateId];
+              const ownerId = ownerIdMap.get(equipModalItem.instanceId);
+              if (!tpl) return null;
+              return (
+                <>
+                  <div className="flex items-center justify-between px-4 py-2 border-b border-[#4D3B28] bg-[#251B12] shrink-0">
+                    <h3 className="text-sm font-extrabold text-[#F6EBDA]">
+                      {tpl.name} 장착 장수 선택
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setEquipModalItem(null)}
+                      className="p-1 text-[#BFA882] hover:text-white cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="flex-1 min-h-0 p-3 overflow-y-auto space-y-2">
+                    {heroList.map((h) => {
+                      const hTpl = HERO_TEMPLATES[h.id];
+                      const isEquippedHere = ownerId === h.id;
+                      const allowed = canHeroUseExclusiveItem(h.id, equipModalItem.templateId);
+                      return (
+                        <button
+                          key={h.id}
+                          type="button"
+                          disabled={!isEquippedHere && !allowed}
+                          onClick={() => {
+                            onEquipItem(
+                              h.id,
+                              tpl.slot,
+                              isEquippedHere ? undefined : equipModalItem.instanceId
+                            );
+                            setEquipModalItem(null);
+                          }}
+                          className={`w-full p-2.5 rounded-lg border flex items-center justify-between gap-2 text-left ${
+                            isEquippedHere
+                              ? 'bg-[#251E13] border-[#E5BC66] cursor-pointer'
+                              : !allowed
+                              ? 'bg-[#120E0B] border-[#2C231A] opacity-50 cursor-not-allowed'
+                              : 'bg-[#14100C] border-[#3E3021] hover:border-[#D4A853] cursor-pointer'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <HeroPortrait
+                              src={hTpl.portraitUrl}
+                              name={hTpl.name}
+                              element={hTpl.element}
+                              promotionTier={h.promotionTier ?? 0}
+                              gongsunMasterRank={h.gongsunMasterRank}
+                              isMaster={isMasterEligibleHero(h.id)}
+                              size="xs"
+                            />
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-[#F5EFE4] truncate">
+                                {hTpl.name}
+                              </div>
+                              <div className="text-[10.5px] text-[#B7A68E]">
+                                {isEquippedHere
+                                  ? '현재 장착 중 (클릭 시 해제)'
+                                  : !allowed
+                                  ? '전용 장비 조건 불일치'
+                                  : getPromotionLabel(h.promotionTier ?? 0)}
+                              </div>
+                            </div>
+                          </div>
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-bold shrink-0 ${
+                              isEquippedHere
+                                ? 'bg-[#2E8B6E] text-white'
+                                : 'bg-[#D4A853] text-[#17110A]'
+                            }`}
+                          >
+                            {isEquippedHere ? (
+                              <>
+                                <Check className="w-3 h-3" />
+                                해제
+                              </>
+                            ) : (
+                              '장착'
+                            )}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              );
+            })()}
+          </div>
         </div>
       )}
 

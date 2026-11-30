@@ -8,6 +8,7 @@ interface HeroPortraitProps {
   element?: ElementType;
   promotionTier?: HeroPromotionTier;
   gongsunMasterRank?: number;
+  isMaster?: boolean;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   className?: string;
 }
@@ -20,13 +21,13 @@ const SIZE_CLASSES: Record<NonNullable<HeroPortraitProps['size']>, string> = {
   xl: 'w-32 h-32',
 };
 
-const TIER_SHORT_LABEL: Record<HeroPromotionTier, { text: string; color: string }> = {
-  0: { text: 'C', color: '#9EA4B0' },
-  1: { text: 'B', color: '#63B3ED' },
-  2: { text: 'A', color: '#A78BFA' },
-  3: { text: 'S', color: '#D4A853' },
-  4: { text: 'S★', color: '#F5B041' },
-  5: { text: 'S★★', color: '#FF6B4A' },
+const TIER_SHORT_LABEL: Record<HeroPromotionTier, { text: string; color: string; border: string; glow: string }> = {
+  0: { text: 'D', color: '#B4BCC9', border: '#8E96A4', glow: 'rgba(142,150,164,0.28)' },
+  1: { text: 'C', color: '#5FD69B', border: '#4CA97E', glow: 'rgba(76,169,126,0.34)' },
+  2: { text: 'B', color: '#6CB7F7', border: '#4F94D4', glow: 'rgba(79,148,212,0.38)' },
+  3: { text: 'A', color: '#BD94F5', border: '#9B72CF', glow: 'rgba(155,114,207,0.44)' },
+  4: { text: 'S', color: '#FF7D5F', border: '#FF6B4A', glow: 'rgba(255,107,74,0.52)' },
+  5: { text: 'S', color: '#FF7D5F', border: '#FF6B4A', glow: 'rgba(255,107,74,0.52)' },
 };
 
 export const PORTRAIT_FOCUS_MAP: Record<string, React.CSSProperties> = {
@@ -77,6 +78,7 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = ({
   element,
   promotionTier,
   gongsunMasterRank = 0,
+  isMaster = false,
   size = 'md',
   className = '',
 }) => {
@@ -86,18 +88,27 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = ({
   const tierMeta = promotionTier !== undefined ? TIER_SHORT_LABEL[promotionTier] : null;
   const customImgStyle = getPortraitImgStyle(src, 'square');
   const gRank = Math.max(0, Math.min(8, Math.floor(gongsunMasterRank || 0)));
+  const masterHighlighted = isMaster || gRank >= 1 || name === '공손찬';
 
-  const frameClass = gRank >= 6
-    ? 'border border-[#E05A47]/90 ring-1 ring-[#F5B041]/70 shadow-[0_4px_16px_rgba(224,90,71,0.34)]'
-    : gRank >= 3
-    ? 'border border-[#D4A853]/90 ring-1 ring-[#F5D689]/45 shadow-[0_4px_12px_rgba(212,168,83,0.26)]'
-    : gRank >= 1
-    ? 'border border-[#C98049]/85 shadow-[0_4px_10px_rgba(201,128,73,0.22)]'
-    : 'border border-[#4B3D2D]/90 shadow-[0_3px_10px_rgba(0,0,0,0.45)]';
+  const borderStyle: React.CSSProperties = masterHighlighted
+    ? {
+        border: '2px solid #E5BC66',
+        boxShadow: '0 0 0 1px rgba(255,240,185,0.42), 0 4px 14px rgba(229,188,102,0.38)',
+      }
+    : tierMeta
+    ? {
+        border: `2px solid ${tierMeta.border}`,
+        boxShadow: `0 3px 10px ${tierMeta.glow}`,
+      }
+    : {
+        border: '1.5px solid #4B3D2D',
+        boxShadow: '0 3px 10px rgba(0,0,0,0.45)',
+      };
 
   return (
     <div
-      className={`group/portrait relative shrink-0 overflow-hidden rounded-lg bg-[#14110E] ${frameClass} ${SIZE_CLASSES[size]} ${className}`}
+      style={borderStyle}
+      className={`group/portrait relative shrink-0 overflow-hidden rounded-lg bg-[#14110E] ${SIZE_CLASSES[size]} ${className}`}
     >
       {!failed && src ? (
         <img
@@ -164,24 +175,16 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = ({
         }}
       />
 
-      {gRank >= 1 && size !== 'xs' && (
-        <div
-          className={`absolute top-1 left-1 px-1.5 py-[2px] rounded text-[8.5px] font-bold tracking-tight leading-none backdrop-blur-md border ${
-            gRank >= 6
-              ? 'bg-[#8F2420]/85 border-[#FF9B82]/75 text-[#FFF4DC]'
-              : gRank >= 3
-              ? 'bg-[#6E4916]/85 border-[#E5BC66]/70 text-[#FFF5DD]'
-              : 'bg-[#5E381C]/85 border-[#D68D54]/65 text-[#FFF2E2]'
-          }`}
-        >
-          {gRank >= 6 ? '적 명장' : gRank >= 3 ? '금 명장' : '동 명장'}
+      {masterHighlighted && size !== 'xs' && (
+        <div className="absolute top-1 left-1 px-1.5 py-[2px] rounded text-[8.5px] font-bold tracking-tight leading-none backdrop-blur-md border bg-[#6E4916]/90 border-[#E5BC66]/85 text-[#FFF5DD]">
+          {gRank >= 1 ? `명장 ${gRank}성` : '명장'}
         </div>
       )}
 
       {tierMeta && size !== 'xs' && (
         <div
-          className="absolute bottom-1 right-1 px-1.5 py-[2px] bg-[#0D0B09]/80 backdrop-blur-md border border-white/10 rounded text-[9px] font-bold font-mono-num leading-none shadow-sm"
-          style={{ color: tierMeta.color }}
+          className="absolute bottom-1 right-1 px-1.5 py-[2px] bg-[#0D0B09]/85 backdrop-blur-md border border-white/15 rounded text-[9px] font-bold font-mono-num leading-none shadow-sm"
+          style={{ color: masterHighlighted ? '#F5D689' : tierMeta.color }}
         >
           {tierMeta.text}
         </div>

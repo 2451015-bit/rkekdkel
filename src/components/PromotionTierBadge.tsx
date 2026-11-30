@@ -49,6 +49,25 @@ export const PromotionCrestIcon: React.FC<CrestIconProps> = ({
         </>
       )}
 
+      {kind === 'EMERALD' && (
+        <>
+          <polygon
+            points="12,2.2 19.5,6.8 19.5,15.2 12,21.8 4.5,15.2 4.5,6.8"
+            fill="#122B20"
+            stroke={color}
+            strokeWidth="1.7"
+          />
+          <polygon
+            points="12,5.6 16,11.6 12,17.4 8,11.6"
+            fill={color}
+            fillOpacity="0.4"
+            stroke={accentColor}
+            strokeWidth="1.1"
+          />
+          <circle cx="12" cy="11.6" r="1.5" fill={accentColor} />
+        </>
+      )}
+
       {kind === 'COBALT' && (
         <>
           <path
@@ -84,33 +103,6 @@ export const PromotionCrestIcon: React.FC<CrestIconProps> = ({
             strokeWidth="1.2"
           />
           <path d="M5 7L8 9.2M19 7L16 9.2" stroke={accentColor} strokeWidth="1.2" strokeLinecap="round" />
-        </>
-      )}
-
-      {kind === 'GOLD' && (
-        <>
-          <circle cx="12" cy="12" r="9.5" fill="#2B1F0B" stroke={color} strokeWidth="1.6" />
-          <path
-            d="M12 3.2L14.2 8.2L19.6 8.8L15.5 12.4L16.7 17.8L12 15L7.3 17.8L8.5 12.4L4.4 8.8L9.8 8.2L12 3.2Z"
-            fill={color}
-            fillOpacity="0.82"
-            stroke={accentColor}
-            strokeWidth="1"
-          />
-          <circle cx="12" cy="11.5" r="2.1" fill={accentColor} />
-        </>
-      )}
-
-      {kind === 'RADIANT' && (
-        <>
-          <circle cx="12" cy="12" r="9.8" fill="#321B08" stroke={color} strokeWidth="1.6" strokeDasharray="3 1.5" />
-          <path
-            d="M12 2L14.6 7.8L21 8.6L16.2 13L17.5 19.4L12 16.2L6.5 19.4L7.8 13L3 8.6L9.4 7.8L12 2Z"
-            fill={color}
-            stroke={accentColor}
-            strokeWidth="1.1"
-          />
-          <circle cx="12" cy="11.6" r="2.5" fill="#FFF4C2" />
         </>
       )}
 
@@ -295,7 +287,8 @@ export const PromotionTierBadge: React.FC<PromotionTierBadgeProps> = ({
   }
 
   // variant === 'ladder'
-  const nextMeta = tier < 5 ? getPromotionTierVisualMeta((tier + 1) as HeroPromotionTier) : null;
+  const clampedTier = Math.min(4, tier) as HeroPromotionTier;
+  const nextMeta = clampedTier < 4 ? getPromotionTierVisualMeta((clampedTier + 1) as HeroPromotionTier) : null;
 
   return (
     <div
@@ -366,12 +359,12 @@ export const PromotionTierBadge: React.FC<PromotionTierBadgeProps> = ({
         </div>
       </div>
 
-      {/* 6-Stage Progression Rail (C -> B -> A -> S -> S★ -> S★★) */}
-      <div className="relative z-10 grid grid-cols-6 gap-1 pt-0.5">
+      {/* 5-Stage Progression Rail (D -> C -> B -> A -> S) */}
+      <div className="relative z-10 grid grid-cols-5 gap-1 pt-0.5">
         {PROMOTION_TIER_ORDER.map((stepTier) => {
           const step = getPromotionTierVisualMeta(stepTier);
-          const isCurrent = stepTier === tier;
-          const isReached = stepTier <= tier;
+          const isCurrent = stepTier === clampedTier;
+          const isReached = stepTier <= clampedTier;
           const isNextTarget = nextMeta?.tier === stepTier;
 
           return (
@@ -422,10 +415,10 @@ export const PromotionTierBadge: React.FC<PromotionTierBadgeProps> = ({
             {nextMeta.critBonus > meta.critBonus ? ` · 치명 +${nextMeta.critBonus}%` : ''}
           </span>
           {!meta.unlocksTraitAwakening && (
-            <span className="text-[#63B3ED] font-semibold">B등급 시 추가 특징 각성 해금</span>
+            <span className="text-[#4CA97E] font-semibold">C등급 시 추가 특징 각성 해금</span>
           )}
-          {meta.tier === 3 && (
-            <span className="text-[#F5B041] font-semibold">S★ 시 언월진 치명상한 55% 해금</span>
+          {clampedTier === 3 && (
+            <span className="text-[#FF6B4A] font-semibold">S등급 시 언월진 치명상한 55% 해금</span>
           )}
         </div>
       )}

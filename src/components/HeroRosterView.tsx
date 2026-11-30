@@ -1028,7 +1028,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Section 4: 등급 승급 (C → S★★) & 전담 특수 병종 */}
+                    {/* Section 4: 등급 승급 (D → S) & 전담 특수 병종 */}
                     <div className="space-y-1.5">
                       <PromotionTierBadge
                         tier={promoTier}
@@ -1076,7 +1076,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             </button>
                           </div>
                         ) : (
-                          <span className="font-bold text-[#FF6B4A]">S★★ 최고 등급 달성</span>
+                          <span className="font-bold text-[#FF6B4A]">S등급 최고 등급 달성</span>
                         )}
                       </div>
 
@@ -2894,7 +2894,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                     <div className="font-bold text-[#E6CE9E]">속성 육성 안내</div>
                     <p>
                       장수의 통솔·무력·지력·민첩 속성은 전장이나 대화로 오르지 않으며 오직 <strong>병서</strong> 수련으로만 상승합니다.
-                      승급(C→S★★)과 상위 병종 장착으로 최대 상한을 넓힐 수 있습니다.
+                      승급(D→S등급)과 상위 병종 장착으로 최대 상한을 넓힐 수 있습니다.
                     </p>
                   </div>
 

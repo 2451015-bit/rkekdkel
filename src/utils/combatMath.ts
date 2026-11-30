@@ -124,7 +124,7 @@ export function getMilitaryBookDropCount(
 }
 
 export const BASE_CRIT_CAP = 40;
-export const STARTING_PROMOTION_TIER: HeroPromotionTier = 0; // 무조건 C등급부터 시작
+export const STARTING_PROMOTION_TIER: HeroPromotionTier = 0; // 무조건 D등급부터 시작
 export const GONGSUNZAN_MAX_RANK = 8;
 export const GONGSUNZAN_MAX_SKILL_LEVEL = 90;
 
@@ -785,26 +785,25 @@ export const ALL_TROOP_CLASS_IDS: TroopClassId[] = [
 ];
 
 export function gradeToTier(_grade?: 'B' | 'A' | 'S'): HeroPromotionTier {
-  // 모든 아군 영웅은 무조건 C등급(0)부터 시작하여 성장합니다.
+  // 모든 아군 영웅은 무조건 D등급(0)부터 시작하여 성장합니다.
   return 0;
 }
 
 export function getPromotionLabel(tier: HeroPromotionTier): string {
   switch (tier) {
     case 0:
-      return 'C등급';
+      return 'D등급';
     case 1:
-      return 'B등급';
-    case 2:
-      return 'A등급';
-    case 3:
-      return 'S등급';
-    case 4:
-      return 'S ★';
-    case 5:
-      return 'S ★★';
-    default:
       return 'C등급';
+    case 2:
+      return 'B등급';
+    case 3:
+      return 'A등급';
+    case 4:
+    case 5:
+      return 'S등급';
+    default:
+      return 'D등급';
   }
 }
 
@@ -813,13 +812,12 @@ export function getPromotionStatMult(tier: HeroPromotionTier): number {
     case 0:
       return 1.0;
     case 1:
-      return 1.08;
+      return 1.1;
     case 2:
-      return 1.18;
+      return 1.22;
     case 3:
-      return 1.29;
+      return 1.36;
     case 4:
-      return 1.41;
     case 5:
       return 1.55;
     default:
@@ -828,9 +826,10 @@ export function getPromotionStatMult(tier: HeroPromotionTier): number {
 }
 
 export function getPromotionCritBonus(tier: HeroPromotionTier): number {
-  if (tier === 3) return 2;
-  if (tier === 4) return 5;
-  if (tier === 5) return 8;
+  if (tier === 1) return 1;
+  if (tier === 2) return 3;
+  if (tier === 3) return 5;
+  if (tier >= 4) return 8;
   return 0;
 }
 
@@ -846,10 +845,90 @@ export function getNextPromotionCost(
       return { nextTier: 3, materialCost: 2, sealCost: 5, goldCost: 560 };
     case 3:
       return { nextTier: 4, materialCost: 2, sealCost: 7, goldCost: 820 };
-    case 4:
-      return { nextTier: 5, materialCost: 3, sealCost: 10, goldCost: 1200 };
     default:
       return null;
+  }
+}
+
+export interface HeroBorderMeta {
+  isMaster: boolean;
+  code: '명장' | 'D' | 'C' | 'B' | 'A' | 'S';
+  label: string;
+  borderColor: string;
+  glowColor: string;
+  badgeBg: string;
+  badgeText: string;
+}
+
+export function getHeroBorderMeta(
+  heroId: string,
+  promotionTier: HeroPromotionTier = 0,
+  gongsunMasterRank = 0
+): HeroBorderMeta {
+  if (isMasterEligibleHero(heroId)) {
+    const rank = Math.max(0, Math.min(GONGSUNZAN_MAX_RANK, Math.floor(gongsunMasterRank || 0)));
+    return {
+      isMaster: true,
+      code: '명장',
+      label: rank > 0 ? `명장 ${rank}성` : '명장',
+      borderColor: '#E5BC66',
+      glowColor: 'rgba(229, 188, 102, 0.48)',
+      badgeBg: 'linear-gradient(180deg, #8B6520 0%, #573C0E 100%)',
+      badgeText: '#FFF3CC',
+    };
+  }
+  switch (promotionTier) {
+    case 4:
+    case 5:
+      return {
+        isMaster: false,
+        code: 'S',
+        label: 'S등급',
+        borderColor: '#FF6B4A',
+        glowColor: 'rgba(255, 107, 74, 0.45)',
+        badgeBg: 'linear-gradient(180deg, #8D2B1D 0%, #56180F 100%)',
+        badgeText: '#FFD8CC',
+      };
+    case 3:
+      return {
+        isMaster: false,
+        code: 'A',
+        label: 'A등급',
+        borderColor: '#9B72CF',
+        glowColor: 'rgba(155, 114, 207, 0.42)',
+        badgeBg: 'linear-gradient(180deg, #563487 0%, #341E54 100%)',
+        badgeText: '#EAD9FF',
+      };
+    case 2:
+      return {
+        isMaster: false,
+        code: 'B',
+        label: 'B등급',
+        borderColor: '#4F94D4',
+        glowColor: 'rgba(79, 148, 212, 0.38)',
+        badgeBg: 'linear-gradient(180deg, #214B75 0%, #132D47 100%)',
+        badgeText: '#CBE6FF',
+      };
+    case 1:
+      return {
+        isMaster: false,
+        code: 'C',
+        label: 'C등급',
+        borderColor: '#4CA97E',
+        glowColor: 'rgba(76, 169, 126, 0.35)',
+        badgeBg: 'linear-gradient(180deg, #1E5A3E 0%, #113826 100%)',
+        badgeText: '#CCF5DF',
+      };
+    default:
+      return {
+        isMaster: false,
+        code: 'D',
+        label: 'D등급',
+        borderColor: '#8E96A4',
+        glowColor: 'rgba(142, 150, 164, 0.28)',
+        badgeBg: 'linear-gradient(180deg, #3D434E 0%, #242830 100%)',
+        badgeText: '#E2E6EE',
+      };
   }
 }
 

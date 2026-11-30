@@ -6,7 +6,7 @@ import {
   getPromotionTierVisualMeta,
 } from './tacticalGuideHelpers';
 
-test('promotion tier visual metadata scales monotonically across C to S★★', () => {
+test('promotion tier visual metadata scales monotonically across D to S', () => {
   let prevMult = 0;
   let prevCap = -1;
 
@@ -14,30 +14,27 @@ test('promotion tier visual metadata scales monotonically across C to S★★', 
     const meta = getPromotionTierVisualMeta(tier);
     assert.equal(meta.tier, tier);
     assert.equal(meta.litStars, tier);
-    assert.equal(meta.maxStars, 5);
+    assert.equal(meta.maxStars, 4);
     assert.ok(meta.statMult > prevMult, `tier ${tier} statMult should increase`);
     assert.ok(meta.attrCapBonus > prevCap, `tier ${tier} attrCapBonus should increase`);
     prevMult = meta.statMult;
     prevCap = meta.attrCapBonus;
   }
 
-  const cMeta = getPromotionTierVisualMeta(0);
+  const dMeta = getPromotionTierVisualMeta(0);
+  assert.equal(dMeta.code, 'D');
+  assert.equal(dMeta.unlocksTraitAwakening, false);
+
+  const cMeta = getPromotionTierVisualMeta(1);
   assert.equal(cMeta.code, 'C');
-  assert.equal(cMeta.unlocksTraitAwakening, false);
+  assert.equal(cMeta.unlocksTraitAwakening, true);
+  assert.equal(cMeta.unlocksCrescentCritCap, false);
 
-  const bMeta = getPromotionTierVisualMeta(1);
-  assert.equal(bMeta.code, 'B');
-  assert.equal(bMeta.unlocksTraitAwakening, true);
-  assert.equal(bMeta.unlocksCrescentCritCap, false);
-
-  const sStarMeta = getPromotionTierVisualMeta(4);
-  assert.equal(sStarMeta.code, 'S★');
-  assert.equal(sStarMeta.unlocksCrescentCritCap, true);
-
-  const maxMeta = getPromotionTierVisualMeta(5);
-  assert.equal(maxMeta.code, 'S★★');
-  assert.equal(maxMeta.litStars, 5);
-  assert.equal(maxMeta.critBonus, 8);
+  const sMeta = getPromotionTierVisualMeta(4);
+  assert.equal(sMeta.code, 'S');
+  assert.equal(sMeta.litStars, 4);
+  assert.equal(sMeta.critBonus, 8);
+  assert.equal(sMeta.unlocksCrescentCritCap, true);
 });
 
 test('tactical interaction preview combines formation, bond bonuses, and element levels accurately', () => {

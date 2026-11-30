@@ -1,21 +1,55 @@
-import React, { useState } from 'react';
-import { X, UserPlus, Check, Sparkles, Star, Ticket, Coins, ArrowUpCircle, Medal } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowUpCircle,
+  BookOpen,
+  Check,
+  Coins,
+  Crown,
+  HelpCircle,
+  Medal,
+  Package,
+  RotateCcw,
+  ScrollText,
+  Search,
+  Shield,
+  Sparkles,
+  Ticket,
+  Trash2,
+  X,
+} from 'lucide-react';
 import {
   BACKDROP_WAR_MAP,
   ELEMENT_INFO,
+  GONGSUNZAN_BASE_MASTER_TRAIT,
+  GONGSUNZAN_MASTER_RANKS,
+  GONGSUNZAN_MASTER_SKILL_META,
   HERO_TEMPLATES,
-  HISTORICAL_BONDS,
   SKILLS,
-  TROOP_CLASSES,
   TRAITS,
+  TROOP_CLASSES,
+  isMasterEligibleHero,
 } from '../data/gameData';
-import { Faction, HeroInstance, HeroPromotionTier } from '../types/game';
 import {
+  Faction,
+  GachaBannerId,
+  GachaHistoryEntry,
+  HeroInstance,
+  HeroPromotionTier,
+} from '../types/game';
+import {
+  getGongsunFastUpgradePlan,
+  getGongsunMasterRank,
+  getGongsunMasterSkillLevel,
+  getGongsunMasterSpentTotals,
+  getGongsunSkillCap,
+  getHeroBorderMeta,
+  getNextGongsunMasterRankDef,
   getNextPromotionCost,
   getPromotionLabel,
   getPromotionStatMult,
 } from '../utils/combatMath';
-import { HeroPortrait } from './HeroPortrait';
+import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
 
 interface StarterModalProps {
   compact?: boolean;
@@ -55,7 +89,10 @@ const STARTER_CAMPS = [
   },
 ];
 
-export const StarterCampModal: React.FC<StarterModalProps> = ({ compact = false, onSelectStarter }) => {
+export const StarterCampModal: React.FC<StarterModalProps> = ({
+  compact = false,
+  onSelectStarter,
+}) => {
   return (
     <div className="fixed inset-0 z-50 flex justify-center bg-[#0B0907]/95 p-2 @xl:p-4 overflow-y-auto">
       <div
@@ -74,7 +111,11 @@ export const StarterCampModal: React.FC<StarterModalProps> = ({ compact = false,
           compact ? 'p-2.5' : 'p-4 @xl:p-7'
         }`}
       >
-        <div className={`border-b border-[#4A3826] ${compact ? 'pb-2 mb-2.5 flex items-baseline justify-between gap-2' : 'pb-4 mb-5'}`}>
+        <div
+          className={`border-b border-[#4A3826] ${
+            compact ? 'pb-2 mb-2.5 flex items-baseline justify-between gap-2' : 'pb-4 mb-5'
+          }`}
+        >
           <div>
             {!compact && (
               <p className="text-xs text-[#D4A853] font-medium mb-1 tracking-wide">
@@ -85,8 +126,12 @@ export const StarterCampModal: React.FC<StarterModalProps> = ({ compact = false,
               거병 진영 및 선봉 삼장 선택
             </h2>
           </div>
-          <p className={`${compact ? 'text-[10.5px]' : 'text-xs @xl:text-sm mt-1.5 max-w-2xl'} text-[#B7A68E] leading-snug`}>
-            모든 아군은 <strong className="text-[#F5E6C8]">C등급부터 시작해 S★★</strong>까지 직접 육성합니다. 거병을 함께할 3인을 선택하세요.
+          <p
+            className={`${
+              compact ? 'text-[10.5px]' : 'text-xs @xl:text-sm mt-1.5 max-w-2xl'
+            } text-[#B7A68E] leading-snug`}
+          >
+            모든 일반 장수는 <strong className="text-[#F5E6C8]">D등급부터 시작해 S등급</strong>까지 승급합니다. 거병을 함께할 3인을 선택하세요.
           </p>
         </div>
 
@@ -125,7 +170,11 @@ export const StarterCampModal: React.FC<StarterModalProps> = ({ compact = false,
                   {camp.desc}
                 </p>
 
-                <div className={`border-t border-[#3B2D1F] ${compact ? 'pt-1.5 mb-2 space-y-1' : 'pt-3 mb-4 space-y-2'}`}>
+                <div
+                  className={`border-t border-[#3B2D1F] ${
+                    compact ? 'pt-1.5 mb-2 space-y-1' : 'pt-3 mb-4 space-y-2'
+                  }`}
+                >
                   {camp.heroes.map((hid) => {
                     const h = HERO_TEMPLATES[hid];
                     const elem = ELEMENT_INFO[h.element];
@@ -141,11 +190,23 @@ export const StarterCampModal: React.FC<StarterModalProps> = ({ compact = false,
                           className={compact ? '!w-6 !h-6' : ''}
                         />
                         <div className="min-w-0 flex-1">
-                          <div className={`${compact ? 'text-[11px]' : 'text-xs @xl:text-sm'} font-semibold text-[#F5ECD9] flex items-center gap-1 truncate`}>
+                          <div
+                            className={`${
+                              compact ? 'text-[11px]' : 'text-xs @xl:text-sm'
+                            } font-semibold text-[#F5ECD9] flex items-center gap-1 truncate`}
+                          >
                             <span className="truncate">{h.name}</span>
-                            {!compact && <span className="text-[10.5px] font-mono-num text-[#B7A68E] shrink-0">C등급</span>}
+                            {!compact && (
+                              <span className="text-[10.5px] font-mono-num text-[#B7A68E] shrink-0">
+                                D등급
+                              </span>
+                            )}
                           </div>
-                          <div className={`${compact ? 'text-[9.5px]' : 'text-[11px]'} text-[#A89780] flex items-center gap-1 truncate`}>
+                          <div
+                            className={`${
+                              compact ? 'text-[9.5px]' : 'text-[11px]'
+                            } text-[#A89780] flex items-center gap-1 truncate`}
+                          >
                             <span className="truncate">{cls.name}</span>
                             <span aria-hidden="true">·</span>
                             <span style={{ color: elem.color }} className="shrink-0">
@@ -166,7 +227,7 @@ export const StarterCampModal: React.FC<StarterModalProps> = ({ compact = false,
                   compact ? 'py-1.5 px-2 text-[11px]' : 'py-2.5 px-3 text-xs @xl:text-sm'
                 }`}
               >
-                {compact ? '출사표 올리기' : '이 진영으로 거병 (C등급)'}
+                {compact ? '출사표 올리기' : '이 진영으로 거병 (D등급)'}
               </button>
             </div>
           ))}
@@ -179,583 +240,1728 @@ export const StarterCampModal: React.FC<StarterModalProps> = ({ compact = false,
 export interface GachaPullResult {
   heroId: string;
   isNew: boolean;
+  isMaster: boolean;
   materialGain: number;
+  sealGain: number;
   baseGrade: 'B' | 'A' | 'S';
 }
 
 interface RecruitModalProps {
   roster: Record<string, HeroInstance>;
   gold: number;
-  fame: number;
   recruitTickets: number;
   promotionSeals: number;
+  masterBooks?: number;
+  warlordFactionTokens?: number;
   heroMaterials: Record<string, number>;
+  gachaPityCount?: number;
+  gachaHighPityCount?: number;
+  gachaHistory?: GachaHistoryEntry[];
   compact?: boolean;
-  onRecruit: (heroId: string, useInstantGold?: boolean) => void;
-  onGachaPull: (count: 1 | 10, currency: 'GOLD' | 'TICKET') => GachaPullResult[];
+  onGachaPull: (
+    count: 1 | 5,
+    currency: 'GOLD' | 'TICKET',
+    bannerId: GachaBannerId
+  ) => GachaPullResult[];
   onPromoteHero: (heroId: string, useSeals?: boolean) => void;
+  onPromoteGongsunRank: () => string;
+  onUpgradeGongsunSkill?: (mode: 'ONE' | 'FAST') => string;
+  onResetGongsunMaster: () => string;
+  onDismantleMasterShards?: (heroId: string, count: number) => string;
+  onBuyRecruitTicket?: (count: 1 | 5) => string;
   onClose: () => void;
 }
 
-const TIER_COLORS: Record<HeroPromotionTier, string> = {
-  0: '#9EA4B0',
-  1: '#63B3ED',
-  2: '#A78BFA',
-  3: '#D4A853',
-  4: '#F5B041',
-  5: '#FF6B4A',
+type DockOverlay = null | 'HISTORY' | 'POOL' | 'MASTER_HALL' | 'PROMOTE_PACK' | 'DETAIL' | 'HELP';
+type MasterHallTab = 'PROMOTE' | 'DISMANTLE' | 'RESET';
+
+const FACTION_EMBLEM: Record<Faction, { short: string; bg: string; border: string; text: string }> = {
+  WEI: { short: '위', bg: '#1D4476', border: '#6DB0FF', text: '#EAF4FF' },
+  SHU: { short: '촉', bg: '#1E5B3B', border: '#5FD397', text: '#E9FFF2' },
+  WU: { short: '오', bg: '#7D2420', border: '#F07C67', text: '#FFEDE9' },
+  WARLORD: { short: '군', bg: '#5B451B', border: '#E5BC66', text: '#FFF5D6' },
+};
+
+const BANNER_META: Record<
+  GachaBannerId,
+  {
+    title: string;
+    subtitle: string;
+    verticalChars: string[];
+    splashUrl: string;
+    fallbackUrl: string;
+    thumbUrl: string;
+    featuredHeroId: string;
+  }
+> = {
+  PICKUP_GONGSUNZAN: {
+    title: '백마질삭',
+    subtitle: '남은 시간: 상시 픽업 · 공손찬',
+    verticalChars: ['공', '손', '찬'],
+    splashUrl: '/src/assets/images/gacha_banner_gongsunzan_1796016882630.jpg',
+    fallbackUrl: '/src/assets/images/hero_gongsunzan_1795924985127.jpg',
+    thumbUrl: '/src/assets/images/hero_gongsunzan_1795924985127.jpg',
+    featuredHeroId: 'gongsunzan',
+  },
+  STANDARD: {
+    title: '상시 모집',
+    subtitle: '전 진영 장수 및 조각 모집',
+    verticalChars: ['상', '시', '모', '집'],
+    splashUrl: '/src/assets/images/gacha_banner_standard_1796016882391.jpg',
+    fallbackUrl: '/src/assets/images/hero_zhaoyun_1795863800090.jpg',
+    thumbUrl: '/src/assets/images/hero_zhaoyun_1795863800090.jpg',
+    featuredHeroId: 'zhaoyun',
+  },
 };
 
 export const RecruitModal: React.FC<RecruitModalProps> = ({
   roster,
   gold,
-  fame,
   recruitTickets,
   promotionSeals,
+  masterBooks = 0,
+  warlordFactionTokens = 0,
   heroMaterials,
+  gachaPityCount = 0,
+  gachaHighPityCount = 0,
+  gachaHistory = [],
   compact = false,
-  onRecruit,
   onGachaPull,
   onPromoteHero,
+  onPromoteGongsunRank,
+  onUpgradeGongsunSkill,
+  onResetGongsunMaster,
+  onDismantleMasterShards,
+  onBuyRecruitTicket,
   onClose,
 }) => {
-  const [modalTab, setModalTab] = useState<'GACHA' | 'ROSTER'>('GACHA');
-  const [factionFilter, setFactionFilter] = useState<Faction | 'ALL'>('ALL');
+  const [activeBanner, setActiveBanner] = useState<GachaBannerId>('PICKUP_GONGSUNZAN');
+  const [currencyMode, setCurrencyMode] = useState<'TICKET' | 'GOLD'>(() =>
+    recruitTickets >= 1 ? 'TICKET' : 'GOLD'
+  );
+  const [skipAnimation, setSkipAnimation] = useState(false);
+  const [autoConvertDupes, setAutoConvertDupes] = useState(true);
+  const [dockOverlay, setDockOverlay] = useState<DockOverlay>(null);
   const [pullResults, setPullResults] = useState<GachaPullResult[]>([]);
+  const [splashFailed, setSplashFailed] = useState<Record<string, boolean>>({});
 
-  const allHeroes = Object.values(HERO_TEMPLATES);
-  const filteredHeroes = allHeroes.filter(
-    (h) => factionFilter === 'ALL' || h.faction === factionFilter
+  // Pool preview & Master hall faction filter
+  const [poolFaction, setPoolFaction] = useState<'ALL' | Faction>('ALL');
+  const [masterHallTab, setMasterHallTab] = useState<MasterHallTab>('PROMOTE');
+  const [masterFactionFilter, setMasterFactionFilter] = useState<'ALL' | Faction>('ALL');
+  const [selectedMasterHeroId, setSelectedMasterHeroId] = useState<string | null>(() =>
+    roster.gongsunzan ? 'gongsunzan' : null
+  );
+  const [masterFeedback, setMasterFeedback] = useState<string | null>(null);
+  const [showMasterRankPreview, setShowMasterRankPreview] = useState(false);
+  const [packSubTab, setPackSubTab] = useState<'PROMOTE' | 'TICKETS'>('PROMOTE');
+  const [packFeedback, setPackFeedback] = useState<string | null>(null);
+
+  const allHeroes = useMemo(() => Object.values(HERO_TEMPLATES), []);
+  const masterPoolHeroes = useMemo(
+    () => allHeroes.filter((h) => isMasterEligibleHero(h.id)),
+    [allHeroes]
+  );
+  const normalPoolHeroes = useMemo(
+    () => allHeroes.filter((h) => !isMasterEligibleHero(h.id)),
+    [allHeroes]
   );
 
+  // Owned master generals strictly (currently ONLY 공손찬 when recruited)
+  const ownedMasterHeroes = useMemo(
+    () =>
+      Object.values(roster).filter((h) => {
+        if (!isMasterEligibleHero(h.id)) return false;
+        const tpl = HERO_TEMPLATES[h.id];
+        if (!tpl) return false;
+        return masterFactionFilter === 'ALL' || tpl.faction === masterFactionFilter;
+      }),
+    [roster, masterFactionFilter]
+  );
+
+  const activeMasterHero =
+    selectedMasterHeroId && roster[selectedMasterHeroId] && isMasterEligibleHero(selectedMasterHeroId)
+      ? roster[selectedMasterHeroId]
+      : ownedMasterHeroes[0] ?? null;
+
   const recruitedCount = Object.keys(roster).length;
+  const remainingMasterPity = Math.max(1, 60 - (gachaPityCount % 60));
+  const remainingHighPity = Math.max(1, 5 - (gachaHighPityCount % 5));
+  const banner = BANNER_META[activeBanner];
 
-  const factionLabels: Record<Faction | 'ALL', string> = {
-    ALL: `천하 전체 (${allHeroes.length}명)`,
-    SHU: '촉한(蜀)',
-    WEI: '조위(魏)',
-    WU: '손오(吳)',
-    WARLORD: '군웅(群)',
-  };
+  const effectiveCurrency: 'TICKET' | 'GOLD' =
+    currencyMode === 'TICKET' && recruitTickets >= 1 ? 'TICKET' : currencyMode;
+  const canPull1 =
+    effectiveCurrency === 'TICKET' ? recruitTickets >= 1 : gold >= 250;
+  const canPull5 =
+    effectiveCurrency === 'TICKET' ? recruitTickets >= 5 : gold >= 1150;
 
-  const triggerPull = (count: 1 | 10, currency: 'GOLD' | 'TICKET') => {
-    const res = onGachaPull(count, currency);
+  const handlePull = (count: 1 | 5) => {
+    const useCur: 'TICKET' | 'GOLD' =
+      currencyMode === 'TICKET' && recruitTickets >= count ? 'TICKET' : currencyMode === 'GOLD' ? 'GOLD' : recruitTickets >= count ? 'TICKET' : 'GOLD';
+    const res = onGachaPull(count, useCur, activeBanner);
     if (res.length > 0) {
       setPullResults(res);
+      if (res.some((r) => isMasterEligibleHero(r.heroId))) {
+        setSelectedMasterHeroId('gongsunzan');
+      }
     }
   };
 
-  return (
-    <div className={`fixed inset-0 z-50 flex items-center justify-center bg-black/80 ${compact ? 'p-1.5' : 'p-2 @xl:p-4'}`}>
-      <div className="w-full max-w-5xl max-h-[94%] flex flex-col rounded-xl bg-[#19140F] border-2 border-[#7A5E39] shadow-2xl overflow-hidden">
-        {/* Header */}
+  const renderPoolHeroCard = (heroId: string, forceMasterBorder = false) => {
+    const tpl = HERO_TEMPLATES[heroId];
+    if (!tpl) return null;
+    const owned = roster[heroId];
+    const isMaster = forceMasterBorder || isMasterEligibleHero(heroId);
+    const tier: HeroPromotionTier = owned ? owned.promotionTier ?? 0 : 0;
+    const gRank = owned ? getGongsunMasterRank(owned) : 0;
+    const borderMeta = getHeroBorderMeta(heroId, tier, gRank);
+    const factionMeta = FACTION_EMBLEM[tpl.faction];
+    const mats = heroMaterials[heroId] ?? 0;
+
+    return (
+      <div
+        key={heroId}
+        data-testid={`pool-card-${heroId}`}
+        className="relative flex flex-col rounded-md overflow-hidden bg-[#17120E]"
+        style={{
+          border: `2px solid ${isMaster ? '#E5BC66' : owned ? borderMeta.borderColor : '#534538'}`,
+          boxShadow: isMaster
+            ? '0 4px 12px rgba(229,188,102,0.35)'
+            : owned
+            ? `0 3px 10px ${borderMeta.glowColor}`
+            : 'none',
+        }}
+      >
+        <div className="relative aspect-[4/4.3] w-full overflow-hidden bg-[#120E0B]">
+          <img
+            src={tpl.portraitUrl}
+            alt={tpl.name}
+            referrerPolicy="no-referrer"
+            style={getPortraitImgStyle(tpl.portraitUrl, 'tall')}
+            className={`w-full h-full object-cover ${!owned ? 'opacity-85' : ''}`}
+          />
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(12,9,7,0.18) 0%, transparent 45%, rgba(12,9,7,0.82) 100%)',
+            }}
+          />
+          <span
+            className="absolute top-1 left-1 w-5 h-5 rounded-xs flex items-center justify-center text-[10px] font-black border shadow"
+            style={{
+              backgroundColor: factionMeta.bg,
+              borderColor: factionMeta.border,
+              color: factionMeta.text,
+            }}
+          >
+            {factionMeta.short}
+          </span>
+          <span
+            className="absolute top-1 right-1 px-1 py-[1px] rounded text-[9.5px] font-mono-num font-black border border-white/15"
+            style={{
+              background: isMaster
+                ? 'linear-gradient(180deg, #8B6520 0%, #573C0E 100%)'
+                : owned
+                ? borderMeta.badgeBg
+                : 'rgba(24,20,16,0.85)',
+              color: isMaster ? '#FFF3CC' : owned ? borderMeta.badgeText : '#B5A895',
+            }}
+          >
+            {isMaster ? '명장' : owned ? borderMeta.label : '미보유'}
+          </span>
+          {mats > 0 && (
+            <span className="absolute bottom-1 right-1 px-1 rounded bg-black/80 text-[9.5px] font-mono-num font-bold text-[#F5D689]">
+              조각 {mats}
+            </span>
+          )}
+        </div>
         <div
-          className={`shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-[#4A3826] bg-gradient-to-r from-[#241A12] via-[#302216] to-[#241A12] ${
-            compact ? 'px-3 py-2' : 'px-3 @xl:px-6 py-2.5 @xl:py-4'
+          className="px-1.5 py-1 text-center border-t bg-[#221A14]"
+          style={{ borderColor: isMaster ? '#E5BC6666' : '#4A3929' }}
+        >
+          <div
+            className="text-[11px] font-extrabold truncate"
+            style={{ color: isMaster ? '#F7D27A' : '#EFE5D5' }}
+          >
+            {tpl.name}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div
+      data-testid="recruit-gacha-modal"
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/90 ${
+        compact ? 'p-0' : 'p-1.5 @sm:p-3'
+      }`}
+    >
+      <div
+        className={`relative w-full flex flex-col bg-[#140F0B] overflow-hidden ${
+          compact
+            ? 'h-full max-w-full max-h-full rounded-none border-0'
+            : 'max-w-6xl h-[92%] max-h-[680px] rounded-xl border-2 border-[#7E603A] shadow-[0_24px_80px_rgba(0,0,0,0.95)]'
+        }`}
+      >
+        {/* === Full-bleed Gacha Splash Artwork Background === */}
+        <div className="absolute inset-0 pointer-events-none overflow-hidden">
+          <img
+            src={splashFailed[activeBanner] ? banner.fallbackUrl : banner.splashUrl}
+            alt={banner.title}
+            referrerPolicy="no-referrer"
+            onError={() => setSplashFailed((prev) => ({ ...prev, [activeBanner]: true }))}
+            className={`w-full h-full object-cover opacity-95 ${
+              compact ? 'object-[56%_22%]' : 'object-[54%_24%]'
+            }`}
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(90deg, rgba(16,12,9,0.86) 0%, rgba(16,12,9,0.28) 26%, rgba(16,12,9,0.06) 56%, rgba(14,10,8,0.84) 100%)',
+            }}
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(14,10,8,0.78) 0%, transparent 18%, transparent 66%, rgba(12,9,7,0.92) 100%)',
+            }}
+          />
+        </div>
+
+        {/* === Top Bar (Matching Reference Image 2) === */}
+        <header
+          className={`relative z-10 shrink-0 flex items-center justify-between border-b border-[#6C5236]/40 ${
+            compact ? 'px-3 py-1' : 'px-4 @sm:px-6 py-2.5'
           }`}
         >
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h2 className={`${compact ? 'text-sm' : 'text-base @xl:text-xl'} font-bold text-[#F3EFE8] truncate`}>
-                천하 명장 등용소 · 승급관
-              </h2>
-              <span className="text-xs font-mono-num text-[#4CA97E] shrink-0">
-                등용 {recruitedCount}/{allHeroes.length}명
-              </span>
-            </div>
-            <div className={`${compact ? 'text-[10.5px]' : 'text-[11px] @xl:text-xs'} text-[#9EA4B0] mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono-num`}>
-              <span>
-                은화 <strong className="text-[#D4A853]">{gold.toLocaleString()}</strong>
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>
-                등용패 <strong className="text-[#4F94D4]">{recruitTickets}장</strong>
-              </span>
-              <span aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-1">
-                <Medal className="w-3 h-3 @xl:w-3.5 @xl:h-3.5 text-[#F5B041]" />
-                인장 <strong className="text-[#F5B041]">{promotionSeals}개</strong>
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>
-                위명 <strong className="text-[#4CA97E]">{fame.toLocaleString()}</strong>
-              </span>
-            </div>
+          <div className="flex items-center gap-2">
+            <h2
+              className={`${
+                compact ? 'text-sm' : 'text-base @sm:text-xl'
+              } font-black tracking-wide text-[#F6D788] drop-shadow whitespace-nowrap`}
+            >
+              명장모집
+            </h2>
+            <button
+              type="button"
+              onClick={() => setDockOverlay(dockOverlay === 'HELP' ? null : 'HELP')}
+              className={`${
+                compact ? 'w-5 h-5' : 'w-6 h-6'
+              } rounded-full bg-[#2B2219]/85 border border-[#7C6242] flex items-center justify-center text-[#E5C996] hover:text-white cursor-pointer shrink-0`}
+              aria-label="모집 확률 안내"
+            >
+              <HelpCircle className={compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+            </button>
           </div>
 
-          <div className="flex items-center gap-1.5 @xl:gap-2">
-            <div className="flex items-center gap-1 p-1 bg-[#111318] rounded-lg">
-              <button
-                onClick={() => setModalTab('GACHA')}
-                className={`px-2.5 @xl:px-3 py-1 @xl:py-1.5 rounded text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                  modalTab === 'GACHA'
-                    ? 'bg-[#D4A853] text-[#111317]'
-                    : 'text-[#9EA4B0] hover:text-[#EAE6DF]'
-                }`}
-              >
-                명장 뽑기
-              </button>
-              <button
-                onClick={() => setModalTab('ROSTER')}
-                className={`px-2.5 @xl:px-3 py-1 @xl:py-1.5 rounded text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                  modalTab === 'ROSTER'
-                    ? 'bg-[#282F3B] text-[#F3EFE8]'
-                    : 'text-[#9EA4B0] hover:text-[#EAE6DF]'
-                }`}
-              >
-                승급 · 직영입
-              </button>
+          <div className={`flex items-center ${compact ? 'gap-1.5' : 'gap-2.5 @sm:gap-4'}`}>
+            <div
+              className={`flex items-center gap-1 rounded bg-[#1B140E]/85 border border-[#6E5438] font-mono-num whitespace-nowrap ${
+                compact ? 'px-2 py-0.5 text-[10.5px]' : 'px-3 py-1 text-xs'
+              }`}
+            >
+              <Ticket className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-[#E56B4E]`} />
+              <span className="text-[#D8C5A5]">등용패</span>
+              <strong className={`text-[#FFF3D6] ${compact ? 'text-xs' : 'text-sm'}`}>
+                {recruitTickets}
+              </strong>
+            </div>
+            <div
+              className={`flex items-center gap-1 rounded bg-[#1B140E]/85 border border-[#6E5438] font-mono-num whitespace-nowrap ${
+                compact ? 'px-2 py-0.5 text-[10.5px]' : 'px-3 py-1 text-xs'
+              }`}
+            >
+              <Coins className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-[#E5BC66]`} />
+              <strong className={`text-[#F6D788] ${compact ? 'text-xs' : 'text-sm'}`}>
+                {gold.toLocaleString()}
+              </strong>
             </div>
             <button
+              type="button"
               onClick={onClose}
-              className="p-1.5 @xl:p-2 rounded-lg text-[#9EA4B0] hover:text-white hover:bg-[#232832] transition-colors cursor-pointer"
               aria-label="닫기"
+              className={`rounded-lg bg-[#231A12]/80 border border-[#6C5236]/60 text-[#E6CE9E] hover:text-white hover:bg-[#332519] cursor-pointer shrink-0 ${
+                compact ? 'p-1' : 'p-1.5'
+              }`}
             >
-              <X className="w-5 h-5" />
+              <ArrowLeft className={compact ? 'w-4 h-4' : 'w-5 h-5'} />
             </button>
+          </div>
+        </header>
+
+        {/* === Middle Body: Left Banner Selector + Center Vertical Name Tag + Right 4-Icon Dock === */}
+        <div
+          className={`relative z-10 flex-1 min-h-0 flex items-stretch justify-between ${
+            compact ? 'px-2.5 py-1 gap-1.5' : 'px-3 @sm:px-6 py-3 gap-2'
+          }`}
+        >
+          {/* Left Banner Switcher */}
+          <div
+            className={`shrink-0 flex flex-col justify-start ${
+              compact ? 'w-[138px] gap-1.5 pt-1' : 'w-44 @sm:w-52 gap-2.5 pt-2'
+            }`}
+          >
+            {(['PICKUP_GONGSUNZAN', 'STANDARD'] as GachaBannerId[]).map((bid) => {
+              const info = BANNER_META[bid];
+              const isSelected = activeBanner === bid;
+              return (
+                <button
+                  key={bid}
+                  type="button"
+                  data-testid={`gacha-banner-${bid}`}
+                  onClick={() => setActiveBanner(bid)}
+                  className={`relative flex items-center justify-between text-left transition-all cursor-pointer backdrop-blur-xs border-2 ${
+                    compact ? 'p-1.5 gap-1.5 rounded-md' : 'p-2.5 gap-2 rounded-lg'
+                  } ${
+                    isSelected
+                      ? 'bg-[#2C1F12]/90 border-[#E5BC66] shadow-[0_0_14px_rgba(229,188,102,0.35)]'
+                      : 'bg-[#1A140F]/75 border-[#5B4732]/80 hover:border-[#9E7D52]'
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div
+                      className={`font-black truncate ${
+                        compact ? 'text-xs' : 'text-sm @sm:text-base'
+                      } ${isSelected ? 'text-[#FFE9AF]' : 'text-[#DFD0B7]'}`}
+                    >
+                      {info.title}
+                    </div>
+                    <div
+                      className={`font-medium text-[#75D488] truncate ${
+                        compact ? 'text-[9px] mt-0' : 'text-[10px] mt-0.5'
+                      }`}
+                    >
+                      {bid === 'PICKUP_GONGSUNZAN' ? '명장 픽업 · 공손찬' : '상시 · 일반/명장'}
+                    </div>
+                  </div>
+                  <img
+                    src={info.thumbUrl}
+                    alt={info.title}
+                    referrerPolicy="no-referrer"
+                    style={getPortraitImgStyle(info.thumbUrl, 'square')}
+                    className={`${
+                      compact ? 'w-9 h-9' : 'w-11 h-11'
+                    } rounded object-cover border border-[#A5814C] shrink-0`}
+                  />
+                  {isSelected && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -right-[7px] top-1/2 -translate-y-1/2 w-2.5 h-2.5 rotate-45 bg-[#E5BC66] border-t border-r border-[#FFF2C6]"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Center Hero Overlay Label & Inspect Button */}
+          <div
+            className={`flex-1 min-w-0 relative flex flex-col justify-end items-end pointer-events-none ${
+              compact ? 'pb-1 pr-1' : 'pb-3 pr-2 @sm:pr-8'
+            }`}
+          >
+            {/* Vertical Crimson Name Placard */}
+            <div
+              className={`pointer-events-auto absolute flex flex-col items-center rounded border border-[#E5BC66]/80 bg-gradient-to-b from-[#9E2A22]/95 to-[#5C130E]/95 shadow-xl ${
+                compact ? 'top-1.5 right-2 px-1.5 py-1.5' : 'top-6 right-4 @sm:right-12 px-2 py-2.5'
+              }`}
+            >
+              {banner.verticalChars.map((ch, idx) => (
+                <span
+                  key={idx}
+                  className={`${
+                    compact ? 'text-xs leading-[1.15]' : 'text-sm @sm:text-base leading-tight'
+                  } font-black text-[#FFF2D4]`}
+                >
+                  {ch}
+                </span>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setDockOverlay('DETAIL')}
+              className={`pointer-events-auto inline-flex items-center gap-1 rounded-full bg-[#1C150F]/85 border border-[#8D6E46] font-bold text-[#F5E6C8] hover:border-[#E5BC66] cursor-pointer shadow-lg whitespace-nowrap ${
+                compact ? 'px-2.5 py-0.5 text-[10px]' : 'px-3 py-1 text-xs'
+              }`}
+            >
+              <Search className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-[#E5BC66]`} />
+              상세정보
+            </button>
+          </div>
+
+          {/* Right Vertical 4-Icon Dock */}
+          <div
+            className={`shrink-0 flex flex-col items-center ${
+              compact ? 'w-[74px] justify-center gap-1' : 'w-20 @sm:w-24 justify-start gap-2.5 pt-1'
+            }`}
+          >
+            {(
+              [
+                { id: 'HISTORY', label: '모집 기록', icon: ScrollText },
+                { id: 'POOL', label: '카드 풀 미리보기', icon: Shield },
+                { id: 'MASTER_HALL', label: '명장각', icon: Crown },
+                { id: 'PROMOTE_PACK', label: '모집 패키지', icon: Package },
+              ] as const
+            ).map((btn) => {
+              const Icon = btn.icon;
+              return (
+                <button
+                  key={btn.id}
+                  type="button"
+                  data-testid={`gacha-dock-${btn.id}`}
+                  onClick={() => setDockOverlay(btn.id)}
+                  className={`w-full flex flex-col items-center justify-center rounded-lg bg-[#1A140F]/75 hover:bg-[#2B2016]/90 border border-[#665037]/60 hover:border-[#E5BC66] transition-all cursor-pointer group ${
+                    compact ? 'gap-0.5 py-1 px-0.5' : 'gap-1 p-1.5 @sm:p-2'
+                  }`}
+                >
+                  <div
+                    className={`rounded-md bg-gradient-to-b from-[#493622] to-[#261B11] border border-[#9E7C4C] flex items-center justify-center group-hover:scale-105 transition-transform ${
+                      compact ? 'w-6 h-6' : 'w-8 h-8 @sm:w-9 @sm:h-9'
+                    }`}
+                  >
+                    <Icon className={`${compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} text-[#F3D186]`} />
+                  </div>
+                  <span
+                    className={`font-bold text-[#F3E6CE] text-center leading-none whitespace-nowrap tracking-tight ${
+                      compact ? 'text-[9px]' : 'text-[10px] @sm:text-[11px]'
+                    }`}
+                  >
+                    {btn.label}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {/* Body */}
-        <div className={`flex-1 min-h-0 ${compact ? 'p-2.5 space-y-3' : 'p-3 @xl:p-6 space-y-4 @xl:space-y-6'} overflow-y-auto overscroll-contain`}>
-          {modalTab === 'GACHA' && (
-            <div className={compact ? 'space-y-3' : 'space-y-4 @xl:space-y-6'}>
-              {/* Gacha Banner & Rules */}
-              <div className={`rounded-xl bg-[#1C2026] border border-[#2C333F] ${compact ? 'p-2.5 space-y-2' : 'p-3.5 @xl:p-5 space-y-3'}`}>
-                <div className="flex flex-col @2xl:flex-row @2xl:items-center justify-between gap-2.5">
-                  <div className="space-y-1">
-                    <div className="text-[11px] @xl:text-xs font-semibold text-[#D4A853]">
-                      전 아군 영웅 C등급 시작 · 성장 돌파 (C → B → A → S → S★ → S★★)
-                    </div>
-                    <h3 className={`${compact ? 'text-sm' : 'text-sm @xl:text-lg'} font-bold text-[#F3EFE8]`}>영웅 모집 및 승급 재화 획득</h3>
-                    <p className="text-[11px] @xl:text-xs text-[#9EA4B0] leading-relaxed max-w-2xl">
-                      중복 획득 시 <strong className="text-[#D4A853]">동일 재료(+1) + 공훈인장(+1)</strong>을 얻으며,
-                      최대 <strong className="text-[#FF6B4A]">S★★(1.55배)</strong>까지 성장시킬 수 있습니다.
-                    </p>
-                  </div>
-                  <div className={`${compact ? 'px-2.5 py-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px]' : 'px-3 py-2 space-y-0.5 text-[11px] @xl:text-xs'} font-mono-num bg-[#14171D] border border-[#272D38] rounded-lg shrink-0`}>
-                    <div className="text-[#EAE6DF] font-semibold">잠재군 출현율</div>
-                    <div className="text-[#D4A853]">전설(S): 18%</div>
-                    <div className="text-[#4F94D4]">명장(A): 42%</div>
-                    <div className="text-[#9EA4B0]">정예(B): 40%</div>
-                  </div>
+        {/* === Bottom Pull Bar (Compact Mobile Landscape & Desktop) === */}
+        <footer
+          className={`relative z-10 shrink-0 flex flex-col items-center ${
+            compact ? 'px-3 pb-1.5 pt-0.5 gap-1' : 'px-4 @sm:px-6 pb-3.5 pt-2 gap-2.5'
+          }`}
+        >
+          {/* Pity Notice Banner */}
+          <div
+            className={`rounded-full bg-gradient-to-r from-transparent via-[#231911]/90 to-transparent border-y border-[#7D613D]/60 text-center font-semibold text-[#EADBC2] ${
+              compact
+                ? 'px-3 py-0.5 text-[10px] leading-tight whitespace-nowrap max-w-full truncate'
+                : 'px-5 py-1.5 text-[11px] @sm:text-xs'
+            }`}
+          >
+            5회 모집당 <strong className="text-[#BD94F5]">정예 장수</strong> 보장(
+            <span className="font-mono-num text-[#DFD0B7]">{remainingHighPity}</span>회),{' '}
+            <strong className="text-[#6EE098] font-mono-num">{remainingMasterPity}</strong>회 더 모집하면 100%로{' '}
+            <strong className="text-[#F7D27A]">명장</strong>을 획득합니다.
+          </div>
+
+          <div
+            className={`w-full flex items-center justify-between gap-2 ${
+              compact ? 'flex-nowrap' : 'flex-wrap'
+            }`}
+          >
+            {/* Left Count & Currency Toggle */}
+            <div
+              className={`flex items-center shrink-0 ${
+                compact ? 'gap-1.5 text-[10.5px]' : 'gap-2.5 text-xs'
+              }`}
+            >
+              <span className="font-mono-num text-[#B6E098] font-bold whitespace-nowrap">
+                보유 무장: {recruitedCount}/{allHeroes.length}
+              </span>
+              <div className="flex items-center p-0.5 rounded bg-[#1C150F]/90 border border-[#5D4730] text-[10px] @sm:text-[11px] shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setCurrencyMode('TICKET')}
+                  className={`px-1.5 @sm:px-2 py-0.5 rounded font-bold cursor-pointer whitespace-nowrap ${
+                    effectiveCurrency === 'TICKET'
+                      ? 'bg-[#D4A853] text-[#17110A]'
+                      : 'text-[#B7A68E] hover:text-white'
+                  }`}
+                >
+                  등용패
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCurrencyMode('GOLD')}
+                  className={`px-1.5 @sm:px-2 py-0.5 rounded font-bold cursor-pointer whitespace-nowrap ${
+                    effectiveCurrency === 'GOLD'
+                      ? 'bg-[#D4A853] text-[#17110A]'
+                      : 'text-[#B7A68E] hover:text-white'
+                  }`}
+                >
+                  은화
+                </button>
+              </div>
+            </div>
+
+            {/* Center Pull 1x / 5x Ornate Buttons */}
+            <div className={`flex items-center shrink-0 ${compact ? 'gap-2' : 'gap-3'}`}>
+              <button
+                type="button"
+                data-testid="gacha-pull-1-btn"
+                disabled={!canPull1}
+                onClick={() => handlePull(1)}
+                className={`flex items-center rounded-lg border-2 font-extrabold transition-all whitespace-nowrap shrink-0 ${
+                  compact ? 'gap-1.5 px-3.5 py-1.5 text-xs' : 'gap-2.5 px-5 @sm:px-7 py-2 text-xs @sm:text-sm'
+                } ${
+                  canPull1
+                    ? 'bg-gradient-to-b from-[#E5BC66] via-[#C6953D] to-[#986B22] border-[#FFE4A0] text-[#1A1106] shadow-[0_6px_18px_rgba(229,188,102,0.35)] hover:brightness-110 cursor-pointer'
+                    : 'bg-[#282018] border-[#534230] text-[#7D6D59] cursor-not-allowed'
+                }`}
+              >
+                {effectiveCurrency === 'TICKET' ? (
+                  <>
+                    <Ticket className={compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
+                    <span className="font-mono-num">1</span>
+                  </>
+                ) : (
+                  <>
+                    <Coins className={compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
+                    <span className="font-mono-num">250</span>
+                  </>
+                )}
+                <span>1회 모집</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="gacha-pull-5-btn"
+                disabled={!canPull5}
+                onClick={() => handlePull(5)}
+                className={`flex items-center rounded-lg border-2 font-extrabold transition-all whitespace-nowrap shrink-0 ${
+                  compact ? 'gap-1.5 px-3.5 py-1.5 text-xs' : 'gap-2.5 px-5 @sm:px-7 py-2 text-xs @sm:text-sm'
+                } ${
+                  canPull5
+                    ? 'bg-gradient-to-b from-[#F0A44B] via-[#CD7927] to-[#944C12] border-[#FFD18E] text-[#1A0D04] shadow-[0_6px_18px_rgba(240,164,75,0.4)] hover:brightness-110 cursor-pointer'
+                    : 'bg-[#282018] border-[#534230] text-[#7D6D59] cursor-not-allowed'
+                }`}
+              >
+                {effectiveCurrency === 'TICKET' ? (
+                  <>
+                    <Ticket className={compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
+                    <span className="font-mono-num">5</span>
+                  </>
+                ) : (
+                  <>
+                    <Coins className={compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
+                    <span className="font-mono-num">1,150</span>
+                  </>
+                )}
+                <span>5회 모집</span>
+              </button>
+            </div>
+
+            {/* Right Checkboxes */}
+            <div
+              className={`flex flex-col items-end shrink-0 text-[#DED0B8] ${
+                compact ? 'gap-0.5 text-[9.5px]' : 'gap-1 text-[11px]'
+              }`}
+            >
+              <label className="inline-flex items-center gap-1 cursor-pointer select-none whitespace-nowrap">
+                <span>애니메이션 건너뛰기</span>
+                <input
+                  type="checkbox"
+                  checked={skipAnimation}
+                  onChange={(e) => setSkipAnimation(e.target.checked)}
+                  className="accent-[#D4A853] w-3 h-3"
+                />
+              </label>
+              <label className="inline-flex items-center gap-1 cursor-pointer select-none text-[#78B9F2] whitespace-nowrap">
+                <span>중복 자동 조각전환</span>
+                <input
+                  type="checkbox"
+                  checked={autoConvertDupes}
+                  onChange={(e) => setAutoConvertDupes(e.target.checked)}
+                  className="accent-[#4F94D4] w-3 h-3"
+                />
+              </label>
+            </div>
+          </div>
+        </footer>
+
+        {/* === Pull Results Overlay === */}
+        {pullResults.length > 0 && (
+          <div
+            data-testid="gacha-pull-results-overlay"
+            className={`fixed inset-0 z-[70] bg-black/85 backdrop-blur-sm flex items-center justify-center ${
+              compact ? 'p-1.5' : 'p-3'
+            }`}
+            onClick={() => setPullResults([])}
+          >
+            <div
+              className={`w-full max-w-3xl max-h-[94%] flex flex-col rounded-xl bg-gradient-to-b from-[#2A1F15] to-[#16100B] border-2 border-[#C79C4A] shadow-2xl overflow-hidden ${
+                skipAnimation ? '' : 'animate-[fadeIn_0.2s_ease-out]'
+              }`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div
+                className={`flex items-center justify-between border-b border-[#5A442E] bg-[#21170E] shrink-0 ${
+                  compact ? 'px-3.5 py-2' : 'px-5 py-3'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-[#F5C469]" />
+                  <h3 className={`${compact ? 'text-sm' : 'text-base'} font-black text-[#FFF2D4]`}>
+                    모집 결과 ({pullResults.length}회)
+                  </h3>
                 </div>
-
-                {/* Pull Action Buttons */}
-                <div className="grid grid-cols-2 @xl:grid-cols-4 gap-2 @xl:gap-3 pt-2 border-t border-[#2A303B]">
-                  <button
-                    disabled={recruitTickets < 1}
-                    onClick={() => triggerPull(1, 'TICKET')}
-                    className={`flex flex-col items-center justify-center gap-0.5 ${compact ? 'py-2 px-2.5' : 'py-3 px-4'} rounded-lg border text-xs font-semibold transition-colors ${
-                      recruitTickets >= 1
-                        ? 'bg-[#1A2433] border-[#4F94D4] hover:bg-[#223045] text-[#F3EFE8] cursor-pointer'
-                        : 'bg-[#16191E] border-[#252A34] text-[#5C6473] cursor-not-allowed'
-                    }`}
-                  >
-                    <span className={`inline-flex items-center gap-1.5 ${compact ? 'text-xs' : 'text-sm'} font-bold text-[#4F94D4]`}>
-                      <Ticket className="w-4 h-4" />
-                      1회 뽑기
-                    </span>
-                    <span className="font-mono-num text-[11px]">등용패 1장 ({recruitTickets})</span>
-                  </button>
-
-                  <button
-                    disabled={recruitTickets < 10}
-                    onClick={() => triggerPull(10, 'TICKET')}
-                    className={`flex flex-col items-center justify-center gap-0.5 ${compact ? 'py-2 px-2.5' : 'py-3 px-4'} rounded-lg border text-xs font-semibold transition-colors ${
-                      recruitTickets >= 10
-                        ? 'bg-[#212D40] border-[#4F94D4] hover:bg-[#293850] text-[#F3EFE8] cursor-pointer'
-                        : 'bg-[#16191E] border-[#252A34] text-[#5C6473] cursor-not-allowed'
-                    }`}
-                  >
-                    <span className={`inline-flex items-center gap-1.5 ${compact ? 'text-xs' : 'text-sm'} font-bold text-[#68A8E8]`}>
-                      <Ticket className="w-4 h-4" />
-                      10연차 뽑기
-                    </span>
-                    <span className="font-mono-num text-[11px]">등용패 10장 (확률 보정)</span>
-                  </button>
-
-                  <button
-                    disabled={gold < 250}
-                    onClick={() => triggerPull(1, 'GOLD')}
-                    className={`flex flex-col items-center justify-center gap-0.5 ${compact ? 'py-2 px-2.5' : 'py-3 px-4'} rounded-lg border text-xs font-semibold transition-colors ${
-                      gold >= 250
-                        ? 'bg-[#282115] border-[#D4A853] hover:bg-[#362C1B] text-[#F5E6C8] cursor-pointer'
-                        : 'bg-[#16191E] border-[#252A34] text-[#5C6473] cursor-not-allowed'
-                    }`}
-                  >
-                    <span className={`inline-flex items-center gap-1.5 ${compact ? 'text-xs' : 'text-sm'} font-bold text-[#D4A853]`}>
-                      <Coins className="w-4 h-4" />
-                      은화 1회 뽑기
-                    </span>
-                    <span className="font-mono-num text-[11px]">은화 250</span>
-                  </button>
-
-                  <button
-                    disabled={gold < 2250}
-                    onClick={() => triggerPull(10, 'GOLD')}
-                    className={`flex flex-col items-center justify-center gap-0.5 ${compact ? 'py-2 px-2.5' : 'py-3 px-4'} rounded-lg border text-xs font-semibold transition-colors ${
-                      gold >= 2250
-                        ? 'bg-[#D4A853] border-[#E1B764] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
-                        : 'bg-[#16191E] border-[#252A34] text-[#5C6473] cursor-not-allowed'
-                    }`}
-                  >
-                    <span className={`inline-flex items-center gap-1.5 ${compact ? 'text-xs' : 'text-sm'} font-bold`}>
-                      <Sparkles className="w-4 h-4" />
-                      은화 10연차 (10% 할인)
-                    </span>
-                    <span className="font-mono-num text-[11px]">은화 2,250 · 명장 확정</span>
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setPullResults([])}
+                  className="p-1 text-[#CBB89A] hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4 @sm:w-5 @sm:h-5" />
+                </button>
               </div>
 
-              {/* Latest Pull Result Display */}
-              {pullResults.length > 0 && (
-                <div className={`rounded-xl bg-[#181C24] border border-[#D4A853]/50 ${compact ? 'p-3 space-y-2.5' : 'p-5 space-y-3.5'}`}>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="text-sm font-bold text-[#D4A853]">최근 등용 결과 ({pullResults.length}회)</h4>
-                    <span className="text-[11px] @xl:text-xs text-[#9EA4B0]">
-                      신규 장수는 C등급부터 승급관·장수 육성 탭에서 성장합니다
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 @sm:grid-cols-3 @2xl:grid-cols-5 gap-2">
-                    {pullResults.map((res, idx) => {
-                      const tpl = HERO_TEMPLATES[res.heroId];
-                      const currentTier = roster[res.heroId]?.promotionTier ?? 0;
-                      return (
-                        <div
-                          key={`${res.heroId}_${idx}`}
-                          className={`${compact ? 'p-2 gap-1.5' : 'p-3 gap-2'} rounded-lg border flex flex-col items-center text-center ${
-                            res.baseGrade === 'S'
-                              ? 'bg-[#251E14] border-[#D4A853]'
-                              : res.baseGrade === 'A'
-                              ? 'bg-[#19222E] border-[#4F94D4]/70'
-                              : 'bg-[#16191E] border-[#2C333F]'
-                          }`}
-                        >
+              <div className={`flex-1 min-h-0 overflow-y-auto ${compact ? 'p-3 space-y-2.5' : 'p-4 @sm:p-6 space-y-4'}`}>
+                <div
+                  className={`grid ${
+                    pullResults.length === 1
+                      ? 'grid-cols-1 max-w-[180px] mx-auto gap-2'
+                      : compact
+                      ? 'grid-cols-5 gap-2'
+                      : 'grid-cols-2 @sm:grid-cols-5 gap-3'
+                  }`}
+                >
+                  {pullResults.map((res, idx) => {
+                    const tpl = HERO_TEMPLATES[res.heroId];
+                    const inst = roster[res.heroId];
+                    const currentTier: HeroPromotionTier = inst?.promotionTier ?? 0;
+                    const borderMeta = getHeroBorderMeta(
+                      res.heroId,
+                      currentTier,
+                      inst?.gongsunMasterRank
+                    );
+                    const factionMeta = FACTION_EMBLEM[tpl.faction];
+                    return (
+                      <div
+                        key={`${res.heroId}_${idx}`}
+                        className="rounded-lg p-2.5 flex flex-col items-center text-center gap-2 bg-[#140F0B]"
+                        style={{
+                          border: `2px solid ${res.isMaster ? '#E5BC66' : borderMeta.borderColor}`,
+                          boxShadow: res.isMaster
+                            ? '0 0 18px rgba(229,188,102,0.45)'
+                            : `0 4px 12px ${borderMeta.glowColor}`,
+                        }}
+                      >
+                        <div className="relative">
                           <HeroPortrait
                             src={tpl.portraitUrl}
                             name={tpl.name}
                             element={tpl.element}
                             promotionTier={currentTier}
-                            gongsunMasterRank={roster[res.heroId]?.gongsunMasterRank}
-                            size="sm"
+                            gongsunMasterRank={inst?.gongsunMasterRank}
+                            isMaster={res.isMaster}
+                            size="md"
                           />
-                          <div>
-                            <div className={`${compact ? 'text-xs' : 'text-sm'} font-bold text-[#F3EFE8]`}>{tpl.name}</div>
-                            <div className="text-[11px] font-mono-num text-[#9EA4B0]">
-                              {res.isNew ? 'C등급 합류' : `현재 ${getPromotionLabel(currentTier)}`}
-                            </div>
-                          </div>
-                          {res.isNew ? (
-                            <span className="text-[11px] font-bold text-[#4CA97E]">신규 합류! (C등급)</span>
-                          ) : (
-                            <span className="text-[11px] font-mono-num text-[#D4A853]">
-                              재료 +{res.materialGain} · 인장 +1
-                            </span>
-                          )}
+                          <span
+                            className="absolute -top-1 -left-1 w-5 h-5 rounded-xs flex items-center justify-center text-[10px] font-black border"
+                            style={{
+                              backgroundColor: factionMeta.bg,
+                              borderColor: factionMeta.border,
+                              color: factionMeta.text,
+                            }}
+                          >
+                            {factionMeta.short}
+                          </span>
                         </div>
+                        <div className="min-w-0 w-full">
+                          <div
+                            className="text-sm font-black truncate"
+                            style={{ color: res.isMaster ? '#F7D27A' : '#F6EBDA' }}
+                          >
+                            {tpl.name}
+                          </div>
+                          <div className="text-[11px] font-mono-num text-[#B7A68E]">
+                            {res.isMaster ? '명장' : '신규 D등급'}
+                          </div>
+                        </div>
+                        {res.isNew ? (
+                          <span className="px-2 py-0.5 rounded bg-[#1E5938] border border-[#5FD397] text-[10.5px] font-extrabold text-[#E9FFF2]">
+                            신규 합류!
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-mono-num font-bold text-[#F5D689]">
+                            {tpl.name} 조각 +{res.materialGain}
+                            {res.sealGain > 0 ? ` · 인장 +${res.sealGain}` : ''}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center justify-center gap-3 pt-2 border-t border-[#423222]">
+                  <button
+                    type="button"
+                    onClick={() => setPullResults([])}
+                    className="px-5 py-2 rounded-lg bg-[#3B2D1F] hover:bg-[#4D3B28] border border-[#8A6D4A] text-xs font-extrabold text-[#F6EBDA] cursor-pointer"
+                  >
+                    확인
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canPull5}
+                    onClick={() => handlePull(5)}
+                    className={`px-5 py-2 rounded-lg border text-xs font-extrabold ${
+                      canPull5
+                        ? 'bg-[#D4A853] hover:bg-[#E4BB6B] border-[#FFE4A0] text-[#17110A] cursor-pointer'
+                        : 'bg-[#261E16] border-[#4A3A29] text-[#786855] cursor-not-allowed'
+                    }`}
+                  >
+                    다시 5회 모집
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* === Dock Overlay 1: 카드 풀 미리보기 (Images 2 & 3) === */}
+        {dockOverlay === 'POOL' && (
+          <div
+            data-testid="gacha-pool-modal"
+            className={`fixed inset-0 z-[65] bg-black/75 backdrop-blur-xs flex items-center justify-center ${
+              compact ? 'p-1.5' : 'p-2 @sm:p-4'
+            }`}
+            onClick={() => setDockOverlay(null)}
+          >
+            <div
+              className="w-full max-w-4xl max-h-[94%] flex flex-col rounded-lg border-2 border-[#8B6B43] bg-[#3B2C22] shadow-2xl overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between px-4 py-1.5 @sm:py-2 border-b border-[#6C543D] bg-gradient-to-b from-[#554132] to-[#3E2F24] shrink-0">
+                <div className="w-6" />
+                <h3 className="text-sm @sm:text-base font-extrabold text-[#EFE5D1]">카드 풀 미리보기</h3>
+                <button
+                  type="button"
+                  onClick={() => setDockOverlay(null)}
+                  className="p-1 text-[#E5C996] hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Count + Faction Checkboxes (Images 2 & 3) */}
+              <div
+                className={`flex flex-wrap items-center justify-between gap-2 border-b border-[#5B4532] bg-[#30231B] shrink-0 ${
+                  compact ? 'px-3 py-1.5' : 'px-4 py-2.5'
+                }`}
+              >
+                <div className="px-2.5 py-0.5 rounded bg-[#211812] border border-[#6E563E] text-xs font-mono-num font-bold text-[#F5D689]">
+                  무장: {allHeroes.length}
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5 @sm:gap-3 text-xs font-bold text-[#EFE5D1]">
+                  {(
+                    [
+                      { id: 'ALL', label: '전부' },
+                      { id: 'WEI', label: '위나라' },
+                      { id: 'SHU', label: '촉나라' },
+                      { id: 'WU', label: '오나라' },
+                      { id: 'WARLORD', label: '군웅' },
+                    ] as const
+                  ).map((f) => {
+                    const checked = poolFaction === f.id;
+                    return (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setPoolFaction(f.id)}
+                        className="inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      >
+                        <span
+                          className={`w-4 h-4 rounded-xs border flex items-center justify-center ${
+                            checked
+                              ? 'bg-[#211812] border-[#E5BC66] text-[#E5BC66]'
+                              : 'bg-[#211812] border-[#786149] text-transparent'
+                          }`}
+                        >
+                          <Check className="w-3 h-3" />
+                        </span>
+                        <span>{f.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className={`flex-1 min-h-0 overflow-y-auto bg-[#35271E] ${compact ? 'p-2.5 space-y-3.5' : 'p-4 space-y-5'}`}>
+                {/* 명장 Section (Only configured master heroes, gold border) */}
+                {(() => {
+                  const visibleMasters = masterPoolHeroes.filter(
+                    (h) => poolFaction === 'ALL' || h.faction === poolFaction
+                  );
+                  return (
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-3 pb-1 border-b border-[#5C4633]">
+                        <Crown className="w-4 h-4 text-[#F5D689]" />
+                        <span className="text-sm font-extrabold text-[#F5D689]">명장</span>
+                        <span className="text-xs font-mono-num font-bold text-[#EFE5D1]">
+                          종합 확률: {activeBanner === 'PICKUP_GONGSUNZAN' ? '2.50%' : '1.50%'}
+                        </span>
+                      </div>
+                      {visibleMasters.length === 0 ? (
+                        <div className="text-xs text-[#BDA98B] py-2">
+                          선택한 진영에 설정된 명장이 없습니다.
+                        </div>
+                      ) : (
+                        <div
+                          className={`grid ${
+                            compact
+                              ? 'grid-cols-6 gap-2'
+                              : 'grid-cols-4 @sm:grid-cols-6 @md:grid-cols-7 gap-2.5'
+                          }`}
+                        >
+                          {visibleMasters.map((h) => renderPoolHeroCard(h.id, true))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {/* 일반 (양장 / 편장) Section */}
+                {(() => {
+                  const visibleNormals = normalPoolHeroes.filter(
+                    (h) => poolFaction === 'ALL' || h.faction === poolFaction
+                  );
+                  const elitePool = visibleNormals.filter((h) => h.baseGrade === 'S' || h.baseGrade === 'A');
+                  const standardPool = visibleNormals.filter((h) => h.baseGrade === 'B');
+                  return (
+                    <>
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-3 pb-1 border-b border-[#5C4633]">
+                          <Shield className="w-4 h-4 text-[#A97BE6]" />
+                          <span className="text-sm font-extrabold text-[#EFE5D1]">일반 · 정예 장수</span>
+                          <span className="text-xs font-mono-num font-bold text-[#DFD0B7]">
+                            종합 확률: {activeBanner === 'PICKUP_GONGSUNZAN' ? '33.82%' : '34.50%'}
+                          </span>
+                        </div>
+                        <div
+                          className={`grid ${
+                            compact
+                              ? 'grid-cols-6 gap-2'
+                              : 'grid-cols-4 @sm:grid-cols-6 @md:grid-cols-7 gap-2.5'
+                          }`}
+                        >
+                          {elitePool.map((h) => renderPoolHeroCard(h.id))}
+                        </div>
+                      </div>
+
+                      {standardPool.length > 0 && (
+                        <div className="space-y-2">
+                          <div className="flex items-center gap-3 pb-1 border-b border-[#5C4633]">
+                            <Shield className="w-4 h-4 text-[#4F94D4]" />
+                            <span className="text-sm font-extrabold text-[#EFE5D1]">일반 · 편장</span>
+                            <span className="text-xs font-mono-num font-bold text-[#DFD0B7]">
+                              종합 확률: {activeBanner === 'PICKUP_GONGSUNZAN' ? '63.68%' : '64.00%'}
+                            </span>
+                          </div>
+                          <div
+                            className={`grid ${
+                              compact
+                                ? 'grid-cols-6 gap-2'
+                                : 'grid-cols-4 @sm:grid-cols-6 @md:grid-cols-7 gap-2.5'
+                            }`}
+                          >
+                            {standardPool.map((h) => renderPoolHeroCard(h.id))}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* === Dock Overlay 2: 명장각 (Image 4 — Exclusive to 명장 ONLY!) === */}
+        {dockOverlay === 'MASTER_HALL' && (
+          <div
+            data-testid="gacha-master-hall-modal"
+            className={`fixed inset-0 z-[65] bg-black/75 backdrop-blur-xs flex items-center justify-center ${
+              compact ? 'p-1.5' : 'p-2 @sm:p-4'
+            }`}
+            onClick={() => setDockOverlay(null)}
+          >
+            <div
+              className={`w-full max-w-4xl flex flex-col rounded-lg border-2 border-[#8B6B43] bg-[#3B2C22] shadow-2xl overflow-hidden ${
+                compact ? 'h-[95%]' : 'h-[86%] max-h-[560px]'
+              }`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Header */}
+              <div className="flex items-center justify-between px-4 py-2 border-b border-[#6C543D] bg-gradient-to-b from-[#554132] to-[#3E2F24] shrink-0">
+                <div className="flex items-center gap-2">
+                  <Crown className="w-4 h-4 text-[#F5D689]" />
+                  <span className="text-xs text-[#CBB89A]">명장 전용</span>
+                </div>
+                <h3 className="text-sm @sm:text-base font-extrabold text-[#EFE5D1]">명장각</h3>
+                <button
+                  type="button"
+                  onClick={() => setDockOverlay(null)}
+                  className="p-1 text-[#E5C996] hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 min-h-0 flex">
+                {/* Left Vertical Sub-Tabs: 승급 / 분해 / 되돌리기 (Image 4) */}
+                <div className="w-16 @sm:w-20 shrink-0 border-r border-[#5D4634] bg-[#2D2119] p-1.5 flex flex-col gap-2">
+                  {(
+                    [
+                      { id: 'PROMOTE', label: '승급' },
+                      { id: 'DISMANTLE', label: '분해' },
+                      { id: 'RESET', label: '되돌리기' },
+                    ] as { id: MasterHallTab; label: string }[]
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      data-testid={`master-hall-tab-${tab.id}`}
+                      onClick={() => {
+                        setMasterHallTab(tab.id);
+                        setMasterFeedback(null);
+                      }}
+                      className={`py-3 px-1 rounded border text-xs font-extrabold transition-all cursor-pointer text-center ${
+                        masterHallTab === tab.id
+                          ? 'bg-gradient-to-b from-[#E0B04E] to-[#B07C25] border-[#FFE3A0] text-[#1A1006]'
+                          : 'bg-[#3D2E23] border-[#664F3C] text-[#DFCEB3] hover:text-white'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Middle Selection Grid: 승급 무장 선택 (ONLY 명장; EMPTY if player owns none!) */}
+                <div
+                  className={`w-[44%] shrink-0 border-r border-[#5D4634] bg-[#33261E] flex flex-col justify-between ${
+                    compact ? 'p-2' : 'p-3'
+                  }`}
+                >
+                  <div className="flex items-center justify-center gap-2 pb-1.5 border-b border-[#5B4532] shrink-0">
+                    <span className="text-xs @sm:text-sm font-extrabold text-[#E5C996]">
+                      승급 무장 선택
+                    </span>
+                  </div>
+
+                  <div
+                    data-testid="master-hall-hero-grid"
+                    className={`flex-1 min-h-0 overflow-y-auto ${compact ? 'py-2' : 'py-3'}`}
+                  >
+                    {ownedMasterHeroes.length === 0 ? (
+                      <div
+                        data-testid="master-hall-empty"
+                        className="h-full flex flex-col items-center justify-center text-center px-3 text-xs text-[#BDA98B] gap-1.5"
+                      >
+                        <Crown className="w-7 h-7 text-[#8A704E] opacity-70" />
+                        <div className="font-bold text-[#DFCEB3]">보유 중인 명장이 없습니다</div>
+                        <div className="text-[10.5px] text-[#A8967E]">
+                          명장각은 명장 전용 공간입니다. 명장 모집에서 공손찬을 영입하면 금색 테두리 초상화로 표시됩니다.
+                        </div>
+                      </div>
+                    ) : (
+                      <div className={`grid ${compact ? 'grid-cols-3 gap-1.5' : 'grid-cols-3 @sm:grid-cols-4 gap-2'}`}>
+                        {ownedMasterHeroes.map((h) => {
+                          const tpl = HERO_TEMPLATES[h.id];
+                          if (!tpl) return null;
+                          const gRank = getGongsunMasterRank(h);
+                          const factionMeta = FACTION_EMBLEM[tpl.faction];
+                          const isSelected = activeMasterHero?.id === h.id;
+                          return (
+                            <button
+                              key={h.id}
+                              type="button"
+                              data-testid={`master-hall-hero-${h.id}`}
+                              onClick={() => {
+                                setSelectedMasterHeroId(h.id);
+                                setMasterFeedback(null);
+                              }}
+                              className={`relative flex flex-col rounded-md overflow-hidden bg-[#17120E] transition-all cursor-pointer ${
+                                isSelected ? 'ring-2 ring-[#FFF0B8] scale-[1.02]' : 'opacity-90 hover:opacity-100'
+                              }`}
+                              style={{
+                                border: '2px solid #E5BC66',
+                                boxShadow: '0 4px 12px rgba(229,188,102,0.4)',
+                              }}
+                            >
+                              <div className="relative aspect-[4/4.3] w-full overflow-hidden">
+                                <img
+                                  src={tpl.portraitUrl}
+                                  alt={tpl.name}
+                                  referrerPolicy="no-referrer"
+                                  style={getPortraitImgStyle(tpl.portraitUrl, 'tall')}
+                                  className="w-full h-full object-cover"
+                                />
+                                <span
+                                  className="absolute top-1 left-1 w-5 h-5 rounded-xs flex items-center justify-center text-[10px] font-black border"
+                                  style={{
+                                    backgroundColor: factionMeta.bg,
+                                    borderColor: factionMeta.border,
+                                    color: factionMeta.text,
+                                  }}
+                                >
+                                  {factionMeta.short}
+                                </span>
+                                {gRank > 0 && (
+                                  <span className="absolute bottom-1 left-1/2 -translate-x-1/2 px-1 rounded bg-black/80 text-[9px] font-bold text-[#F7D27A] whitespace-nowrap">
+                                    ★{gRank}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="px-1 py-1 text-center bg-[#231A13] border-t border-[#E5BC66]/50">
+                                <div className="text-[11px] font-extrabold text-[#F7D27A] truncate">
+                                  {tpl.name}
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Bottom Faction Checkboxes (Image 4) */}
+                  <div className="pt-2 border-t border-[#5B4532] flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-bold text-[#EFE5D1]">
+                    {(
+                      [
+                        { id: 'ALL', label: '전부' },
+                        { id: 'WEI', label: '위나라' },
+                        { id: 'SHU', label: '촉나라' },
+                        { id: 'WU', label: '오나라' },
+                        { id: 'WARLORD', label: '군웅' },
+                      ] as const
+                    ).map((f) => {
+                      const checked = masterFactionFilter === f.id;
+                      return (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => setMasterFactionFilter(f.id)}
+                          className="inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <span
+                            className={`w-3.5 h-3.5 rounded-xs border flex items-center justify-center ${
+                              checked
+                                ? 'bg-[#211812] border-[#E5BC66] text-[#E5BC66]'
+                                : 'bg-[#211812] border-[#786149] text-transparent'
+                            }`}
+                          >
+                            <Check className="w-2.5 h-2.5" />
+                          </span>
+                          <span>{f.label}</span>
+                        </button>
                       );
                     })}
                   </div>
                 </div>
-              )}
 
-              {/* Quick Material & Seal Promotion Bar */}
-              <div className={`rounded-xl bg-[#1C2026] border border-[#2A303B] ${compact ? 'p-2.5 space-y-2' : 'p-3.5 @xl:p-5 space-y-3'}`}>
-                <div className="flex items-center justify-between gap-2">
-                  <h4 className="text-xs @xl:text-sm font-bold text-[#F3EFE8] truncate">
-                    보유 영웅 승급 현황 (C → B → A → S → S★ → S★★)
-                  </h4>
-                  <button
-                    onClick={() => setModalTab('ROSTER')}
-                    className="text-xs text-[#D4A853] hover:underline cursor-pointer shrink-0 whitespace-nowrap"
-                  >
-                    전체 명부 →
-                  </button>
+                {/* Right Detail Panel (Image 4) */}
+                <div
+                  className={`flex-1 min-w-0 bg-[#2A1F18] flex flex-col justify-between ${
+                    compact ? 'p-2.5 gap-2' : 'p-3.5 gap-3'
+                  }`}
+                >
+                  {!activeMasterHero ? (
+                    <div className="flex-1 flex items-center justify-center text-sm font-semibold text-[#CBB89A]">
+                      승급할 무장을 선택하세요.
+                    </div>
+                  ) : (
+                    (() => {
+                      const tpl = HERO_TEMPLATES[activeMasterHero.id];
+                      const gRank = getGongsunMasterRank(activeMasterHero);
+                      const skillLv = getGongsunMasterSkillLevel(activeMasterHero);
+                      const skillCap = getGongsunSkillCap(gRank);
+                      const nextRankDef = getNextGongsunMasterRankDef(gRank);
+                      const curRankDef = gRank > 0 ? GONGSUNZAN_MASTER_RANKS[gRank - 1] : null;
+                      const ownedShards = heroMaterials[activeMasterHero.id] ?? 0;
+                      const fastPlan = getGongsunFastUpgradePlan(activeMasterHero, masterBooks);
+                      const spent = getGongsunMasterSpentTotals(activeMasterHero);
+
+                      const canPromoteNext =
+                        nextRankDef !== null &&
+                        (nextRankDef.costType === 'SHARD'
+                          ? ownedShards >= nextRankDef.costCount
+                          : warlordFactionTokens >= nextRankDef.costCount);
+
+                      return (
+                        <>
+                          <div className="flex-1 min-h-0 overflow-y-auto space-y-3">
+                            {/* Top Hero Summary */}
+                            <div className="flex items-center gap-3 p-2.5 rounded-lg bg-[#201711] border border-[#6E563E]">
+                              <HeroPortrait
+                                src={tpl.portraitUrl}
+                                name={tpl.name}
+                                element={tpl.element}
+                                promotionTier={activeMasterHero.promotionTier ?? 0}
+                                gongsunMasterRank={gRank}
+                                isMaster
+                                size="sm"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="text-sm font-black text-[#F7D27A]">
+                                  {curRankDef ? curRankDef.displayName : `${tpl.name} (명장 기본)`}
+                                </div>
+                                <div className="text-[11px] font-mono-num text-[#DED0B8]">
+                                  {GONGSUNZAN_MASTER_SKILL_META.name} Lv.{skillLv} / {skillCap}
+                                </div>
+                                <div className="text-[10.5px] font-mono-num text-[#BFA882] mt-0.5">
+                                  조각 <strong className="text-[#F5D689]">{ownedShards}</strong> · 동일 진영(군){' '}
+                                  <strong className="text-[#FF7A59]">{warlordFactionTokens}</strong> · 명장비결{' '}
+                                  <strong className="text-[#6EB5FF]">{masterBooks}</strong>
+                                </div>
+                              </div>
+                            </div>
+
+                            {masterFeedback && (
+                              <div className="px-3 py-1.5 rounded bg-[#231911] border border-[#E5BC66]/70 text-xs text-[#F7DFAA]">
+                                {masterFeedback}
+                              </div>
+                            )}
+
+                            {masterHallTab === 'PROMOTE' && (
+                              <div className="space-y-2.5 text-xs">
+                                <div className="p-2.5 rounded bg-[#201711] border border-[#544130]">
+                                  <div className="font-bold text-[#E5BC66] mb-0.5">
+                                    {GONGSUNZAN_BASE_MASTER_TRAIT.title}
+                                  </div>
+                                  <div className="text-[11px] text-[#DED0B8]">
+                                    {GONGSUNZAN_BASE_MASTER_TRAIT.description}
+                                  </div>
+                                </div>
+
+                                {nextRankDef ? (
+                                  <div className="p-2.5 rounded bg-[#201711] border border-[#6E563E] space-y-1.5">
+                                    <div className="flex items-center justify-between">
+                                      <span className="font-extrabold text-[#F5D689]">
+                                        다음 단계: {nextRankDef.displayName}
+                                      </span>
+                                      <span className="font-mono-num text-[11px] text-[#75D488]">
+                                        스킬 상한 Lv.{nextRankDef.nextSkillCap}
+                                      </span>
+                                    </div>
+                                    <div className="text-[11px] text-[#DFD0B7]">
+                                      {nextRankDef.traitDescription}
+                                    </div>
+                                    <div className="text-[11px] font-mono-num text-[#E5BC66] pt-1">
+                                      필요 재료:{' '}
+                                      {nextRankDef.costType === 'SHARD'
+                                        ? `${tpl.name} 조각 ${nextRankDef.costCount}개 (보유 ${ownedShards})`
+                                        : `동일 진영(군) 인장 ${nextRankDef.costCount}개 (보유 ${warlordFactionTokens})`}
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <div className="p-3 rounded bg-[#291712] border border-[#FF7A59]/60 text-center font-bold text-[#FF9B82]">
+                                    명장 최고 등급 (적 2성 · Lv.90) 달성 완료!
+                                  </div>
+                                )}
+
+                                {showMasterRankPreview && (
+                                  <div className="p-2 rounded bg-[#1B130E] border border-[#544130] space-y-1 max-h-36 overflow-y-auto">
+                                    {GONGSUNZAN_MASTER_RANKS.map((r) => (
+                                      <div
+                                        key={r.rank}
+                                        className={`text-[10.5px] p-1 rounded ${
+                                          r.rank <= gRank ? 'text-[#75D488]' : 'text-[#BDA98B]'
+                                        }`}
+                                      >
+                                        <strong>{r.displayName}</strong> · {r.traitDescription}
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            {masterHallTab === 'DISMANTLE' && (
+                              <div className="space-y-2.5 text-xs">
+                                <div className="p-3 rounded bg-[#201711] border border-[#544130] space-y-2">
+                                  <div className="font-bold text-[#F5D689]">여유 명장 조각 분해</div>
+                                  <p className="text-[11px] text-[#CBB89A]">
+                                    명장 조각 1개를 분해하여 <strong>동일 진영(군) 인장 +1</strong>과{' '}
+                                    <strong>공훈 인장 +2</strong>로 변환합니다.
+                                  </p>
+                                  <div className="font-mono-num text-[#E5BC66]">
+                                    현재 보유 {tpl.name} 조각: {ownedShards}개
+                                  </div>
+                                  <button
+                                    type="button"
+                                    disabled={ownedShards < 1 || !onDismantleMasterShards}
+                                    onClick={() => {
+                                      if (onDismantleMasterShards) {
+                                        setMasterFeedback(onDismantleMasterShards(activeMasterHero.id, 1));
+                                      }
+                                    }}
+                                    className={`w-full py-2 rounded font-extrabold flex items-center justify-center gap-1.5 ${
+                                      ownedShards >= 1 && onDismantleMasterShards
+                                        ? 'bg-[#A1382C] hover:bg-[#BC4537] text-white cursor-pointer'
+                                        : 'bg-[#2C241E] text-[#6E6052] cursor-not-allowed'
+                                    }`}
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    조각 1개 분해
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+
+                            {masterHallTab === 'RESET' && (
+                              <div className="space-y-2.5 text-xs">
+                                <div className="p-3 rounded bg-[#201711] border border-[#544130] space-y-2">
+                                  <div className="font-bold text-[#F5D689]">명장 각성 100% 되돌리기</div>
+                                  <p className="text-[11px] text-[#CBB89A]">
+                                    현재까지 투자한 명장비결, {tpl.name} 조각, 동일 진영(군) 인장을 100% 돌려받습니다.
+                                  </p>
+                                  <div className="text-[11px] font-mono-num text-[#DED0B8] space-y-0.5">
+                                    <div>반환 명장비결: {spent.booksSpent}권</div>
+                                    <div>반환 {tpl.name} 조각: {spent.shardsSpent}개</div>
+                                    <div>반환 동일 진영(군): {spent.factionTokensSpent}개</div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    disabled={
+                                      spent.booksSpent === 0 &&
+                                      spent.shardsSpent === 0 &&
+                                      spent.factionTokensSpent === 0
+                                    }
+                                    onClick={() => setMasterFeedback(onResetGongsunMaster())}
+                                    className={`w-full py-2 rounded font-extrabold flex items-center justify-center gap-1.5 ${
+                                      spent.booksSpent > 0 ||
+                                      spent.shardsSpent > 0 ||
+                                      spent.factionTokensSpent > 0
+                                        ? 'bg-[#D4A853] hover:bg-[#E4BB6B] text-[#17110A] cursor-pointer'
+                                        : 'bg-[#2C241E] text-[#6E6052] cursor-not-allowed'
+                                    }`}
+                                  >
+                                    <RotateCcw className="w-3.5 h-3.5" />
+                                    100% 되돌리기
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Bottom 3 Action Buttons (Image 4: 원터치 승급 / 승급 / 미리보기) */}
+                          {masterHallTab === 'PROMOTE' && (
+                            <div className="pt-2 border-t border-[#5B4532] flex items-center justify-between gap-2 shrink-0">
+                              <button
+                                type="button"
+                                disabled={fastPlan.levelsGained <= 0 || !onUpgradeGongsunSkill}
+                                onClick={() => {
+                                  if (onUpgradeGongsunSkill) {
+                                    setMasterFeedback(onUpgradeGongsunSkill('FAST'));
+                                  }
+                                }}
+                                className={`px-3 py-1.5 rounded border text-xs font-extrabold whitespace-nowrap ${
+                                  fastPlan.levelsGained > 0 && onUpgradeGongsunSkill
+                                    ? 'bg-[#382C21] hover:bg-[#4B3A2B] border-[#9C7B50] text-[#F5E6C8] cursor-pointer'
+                                    : 'bg-[#261E18] border-[#4A3B2E] text-[#786858] cursor-not-allowed'
+                                }`}
+                              >
+                                원터치 승급
+                              </button>
+
+                              <button
+                                type="button"
+                                data-testid="master-hall-promote-btn"
+                                disabled={!canPromoteNext}
+                                onClick={() => setMasterFeedback(onPromoteGongsunRank())}
+                                className={`flex-1 py-2 px-4 rounded border text-xs @sm:text-sm font-black whitespace-nowrap ${
+                                  canPromoteNext
+                                    ? 'bg-gradient-to-b from-[#E5BC66] to-[#B07D26] border-[#FFE4A0] text-[#171005] cursor-pointer shadow'
+                                    : 'bg-[#544A42] border-[#786B5E] text-[#A89A8B] cursor-not-allowed'
+                                }`}
+                              >
+                                승급
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => setShowMasterRankPreview((p) => !p)}
+                                className="px-3 py-1.5 rounded border border-[#8A6D4A] bg-[#382C21] hover:bg-[#4B3A2B] text-xs font-extrabold text-[#F5E6C8] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                              >
+                                <Search className="w-3 h-3" />
+                                미리보기
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()
+                  )}
                 </div>
-                <div className="grid grid-cols-1 @sm:grid-cols-2 @2xl:grid-cols-3 gap-2">
-                  {Object.values(roster).map((h) => {
-                    const tpl = HERO_TEMPLATES[h.id];
-                    const mats = heroMaterials[h.id] ?? 0;
-                    const tier: HeroPromotionTier = h.promotionTier ?? 0;
-                    const nextCost = getNextPromotionCost(tier);
-                    const canMat =
-                      nextCost !== null && mats >= nextCost.materialCost && gold >= nextCost.goldCost;
-                    const canSeal =
-                      nextCost !== null && promotionSeals >= nextCost.sealCost && gold >= nextCost.goldCost;
+              </div>
+            </div>
+          </div>
+        )}
 
+        {/* === Dock Overlay 3: 모집 기록 === */}
+        {dockOverlay === 'HISTORY' && (
+          <div
+            data-testid="gacha-history-modal"
+            className={`fixed inset-0 z-[65] bg-black/75 backdrop-blur-xs flex items-center justify-center ${
+              compact ? 'p-1.5' : 'p-2 @sm:p-4'
+            }`}
+            onClick={() => setDockOverlay(null)}
+          >
+            <div
+              className="w-full max-w-2xl max-h-[94%] flex flex-col rounded-lg border-2 border-[#8B6B43] bg-[#2D2119] shadow-2xl overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between px-4 py-2 border-b border-[#6C543D] bg-[#3E2F24] shrink-0">
+                <h3 className="text-sm @sm:text-base font-extrabold text-[#EFE5D1]">모집 기록</h3>
+                <button
+                  type="button"
+                  onClick={() => setDockOverlay(null)}
+                  className="p-1 text-[#E5C996] hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex-1 min-h-0 overflow-y-auto p-3 @sm:p-4 space-y-2">
+                {gachaHistory.length === 0 ? (
+                  <div className="py-10 text-center text-xs text-[#BDA98B]">
+                    아직 모집 기록이 없습니다.
+                  </div>
+                ) : (
+                  gachaHistory.map((entry) => {
+                    const tpl = HERO_TEMPLATES[entry.heroId];
+                    if (!tpl) return null;
                     return (
                       <div
-                        key={h.id}
-                        className="flex flex-col justify-between gap-2 p-3 rounded-lg bg-[#16191E] border border-[#282E39]"
+                        key={entry.id}
+                        className="px-3 py-2 rounded-lg bg-[#1F1711] border border-[#4E3B2B] flex items-center justify-between gap-3 text-xs"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <HeroPortrait
                             src={tpl.portraitUrl}
                             name={tpl.name}
                             element={tpl.element}
-                            promotionTier={tier}
-                            gongsunMasterRank={h.gongsunMasterRank}
+                            isMaster={entry.isMaster}
                             size="xs"
                           />
-                          <div className="min-w-0 flex-1">
-                            <div className="text-xs font-bold text-[#F3EFE8] flex items-center gap-1.5">
-                              <span>{tpl.name}</span>
-                              <span className="font-mono-num" style={{ color: TIER_COLORS[tier] }}>
-                                {getPromotionLabel(tier)}
+                          <div className="min-w-0">
+                            <div
+                              className="font-extrabold truncate"
+                              style={{ color: entry.isMaster ? '#F7D27A' : '#EFE5D1' }}
+                            >
+                              {tpl.name}{' '}
+                              <span className="text-[10.5px] font-normal text-[#BDA98B]">
+                                ({entry.isMaster ? '명장' : '일반'})
                               </span>
                             </div>
-                            <div className="text-[11px] font-mono-num text-[#9EA4B0]">
-                              재료 <strong className="text-[#D4A853]">{mats}</strong> · 인장{' '}
-                              <strong className="text-[#F5B041]">{promotionSeals}</strong>
+                            <div className="text-[10.5px] text-[#9E8B73]">
+                              {entry.bannerId === 'PICKUP_GONGSUNZAN' ? '백마질삭' : '상시 모집'} · {entry.day}일차
                             </div>
                           </div>
                         </div>
-                        {nextCost ? (
-                          <div className="grid grid-cols-2 gap-1.5">
-                            <button
-                              disabled={!canMat}
-                              onClick={() => onPromoteHero(h.id, false)}
-                              className={`px-2 py-1 rounded text-[11px] font-semibold whitespace-nowrap ${
-                                canMat
-                                  ? 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
-                                  : 'bg-[#222730] text-[#666F7E] cursor-not-allowed'
-                              }`}
-                            >
-                              {getPromotionLabel(nextCost.nextTier)} (재{nextCost.materialCost}·{nextCost.goldCost})
-                            </button>
-                            <button
-                              disabled={!canSeal}
-                              onClick={() => onPromoteHero(h.id, true)}
-                              className={`px-2 py-1 rounded text-[11px] font-semibold whitespace-nowrap ${
-                                canSeal
-                                  ? 'bg-[#2E8B6E] hover:bg-[#38A381] text-white cursor-pointer'
-                                  : 'bg-[#222730] text-[#666F7E] cursor-not-allowed'
-                              }`}
-                            >
-                              인장{nextCost.sealCost}·{nextCost.goldCost}
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="text-[11px] font-bold text-[#FF6B4A]">최고 등급 S ★★ 달성</span>
-                        )}
+                        <div className="font-mono-num text-[11px] font-bold shrink-0">
+                          {entry.isNew ? (
+                            <span className="text-[#5FD397]">신규 합류 (D등급)</span>
+                          ) : (
+                            <span className="text-[#E5BC66]">조각 +{entry.materialGain}</span>
+                          )}
+                        </div>
                       </div>
                     );
-                  })}
-                </div>
+                  })
+                )}
               </div>
             </div>
-          )}
+          </div>
+        )}
 
-          {modalTab === 'ROSTER' && (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-[11px] @xl:text-xs text-[#9EA4B0]">
-                  신규 영입 시 모두 C등급부터 시작합니다. 동일 재료 또는 공훈 인장으로 최대 S★★까지 승급할 수 있습니다.
-                </p>
-                <div className="flex items-center gap-1 p-1 bg-[#111318] rounded-lg overflow-x-auto no-scrollbar max-w-full">
-                  {(['ALL', 'SHU', 'WEI', 'WU', 'WARLORD'] as const).map((f) => (
-                    <button
-                      key={f}
-                      onClick={() => setFactionFilter(f)}
-                      className={`px-2.5 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                        factionFilter === f
-                          ? 'bg-[#282F3B] text-[#F3EFE8]'
-                          : 'text-[#8E96A4] hover:text-[#EAE6DF]'
-                      }`}
-                    >
-                      {factionLabels[f]}
-                    </button>
-                  ))}
+        {/* === Dock Overlay 4: 모집 패키지 & 일반 장수 승급 === */}
+        {dockOverlay === 'PROMOTE_PACK' && (
+          <div
+            data-testid="gacha-promote-pack-modal"
+            className={`fixed inset-0 z-[65] bg-black/75 backdrop-blur-xs flex items-center justify-center ${
+              compact ? 'p-1.5' : 'p-2 @sm:p-4'
+            }`}
+            onClick={() => setDockOverlay(null)}
+          >
+            <div
+              className="w-full max-w-3xl max-h-[94%] flex flex-col rounded-lg border-2 border-[#8B6B43] bg-[#2D2119] shadow-2xl overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between px-4 py-2.5 border-b border-[#6C543D] bg-[#3E2F24]">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPackSubTab('PROMOTE')}
+                    className={`px-3 py-1 rounded text-xs font-extrabold cursor-pointer ${
+                      packSubTab === 'PROMOTE'
+                        ? 'bg-[#D4A853] text-[#17110A]'
+                        : 'bg-[#251C14] text-[#DFCEB3]'
+                    }`}
+                  >
+                    장수 승급 (D→S)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPackSubTab('TICKETS')}
+                    className={`px-3 py-1 rounded text-xs font-extrabold cursor-pointer ${
+                      packSubTab === 'TICKETS'
+                        ? 'bg-[#D4A853] text-[#17110A]'
+                        : 'bg-[#251C14] text-[#DFCEB3]'
+                    }`}
+                  >
+                    모집 패키지 (등용패)
+                  </button>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setDockOverlay(null)}
+                  className="p-1 text-[#E5C996] hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
 
-              <div className="grid grid-cols-1 @xl:grid-cols-2 gap-2.5 @xl:gap-4">
-                {filteredHeroes.map((h) => {
-                  const inst = roster[h.id];
-                  const recruited = Boolean(inst);
-                  const tier: HeroPromotionTier = inst ? inst.promotionTier ?? 0 : 0;
-                  const mats = heroMaterials[h.id] ?? 0;
-                  const nextCost = recruited ? getNextPromotionCost(tier) : null;
-                  const canMat =
-                    nextCost !== null && mats >= nextCost.materialCost && gold >= nextCost.goldCost;
-                  const canSeal =
-                    nextCost !== null && promotionSeals >= nextCost.sealCost && gold >= nextCost.goldCost;
+              <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                {packFeedback && (
+                  <div className="px-3 py-2 rounded bg-[#211710] border border-[#E5BC66]/70 text-xs text-[#F7DFAA]">
+                    {packFeedback}
+                  </div>
+                )}
 
-                  const canAffordStandard = gold >= h.recruitCostGold && fame >= h.recruitRequiredFame;
-                  const instantGoldCost = Math.round(h.recruitCostGold * 1.5);
-                  const canAffordInstant = gold >= instantGoldCost;
-                  const elem = ELEMENT_INFO[h.element];
-                  const cls = TROOP_CLASSES[inst?.troopClass ?? h.defaultClass];
-                  const sig = SKILLS[h.signatureSkillId];
-
-                  const partnerNames = Object.entries(HISTORICAL_BONDS)
-                    .filter(([k]) => k.split('::').includes(h.id))
-                    .map(([k]) => {
-                      const [a, b] = k.split('::');
-                      return HERO_TEMPLATES[a === h.id ? b : a]?.name;
-                    })
-                    .filter(Boolean)
-                    .slice(0, 4);
-
-                  return (
-                    <div
-                      key={h.id}
-                      className={`flex ${compact ? 'gap-2.5 p-2.5' : 'gap-4 p-4'} rounded-lg border transition-colors ${
-                        recruited
-                          ? 'bg-[#191D23] border-[#303846]'
-                          : 'bg-[#1C2026] border-[#2C333F] hover:border-[#414B5C]'
-                      }`}
-                    >
-                      <HeroPortrait
-                        src={h.portraitUrl}
-                        name={h.name}
-                        element={h.element}
-                        promotionTier={tier}
-                        gongsunMasterRank={inst?.gongsunMasterRank}
-                        size={compact ? 'sm' : 'md'}
-                      />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-baseline justify-between gap-2">
-                          <div className="truncate">
-                            <span className={`${compact ? 'text-sm' : 'text-base'} font-bold text-[#F3EFE8]`}>{h.name}</span>
-                            <span
-                              className="ml-1.5 text-xs font-mono-num font-bold"
-                              style={{ color: TIER_COLORS[tier] }}
-                            >
-                              {getPromotionLabel(tier)}
-                            </span>
-                            <span className="text-[11px] @xl:text-xs text-[#8E96A4] ml-1.5">{h.title}</span>
-                          </div>
-                        </div>
-
-                        <div className="text-xs text-[#9EA4B0] mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                          <span>
-                            {cls.name} ({cls.recommendedRow === 'FRONT' ? '전열' : '후열'})
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span style={{ color: elem.color }}>
-                            {elem.name}({elem.hanja})
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span>{h.innateTraits.map((t) => TRAITS[t]?.name).join(' / ')}</span>
-                        </div>
-
-                        <div className="text-[11px] text-[#C6CBD4] mt-1.5">
-                          필살기: <span className="text-[#D4A853] font-medium">{sig.name}</span>
-                          {partnerNames.length > 0 && (
-                            <>
-                              <span className="mx-1.5 text-[#5C6473]">·</span>
-                              <span className="text-[#4CA97E]">인연: {partnerNames.join(', ')}</span>
-                            </>
-                          )}
-                        </div>
-
-                        <p className="text-xs text-[#9EA4B0] mt-1.5 line-clamp-2 leading-relaxed">{h.bio}</p>
-
-                        <div className="mt-3 pt-2.5 border-t border-[#2A303B] flex flex-wrap items-center justify-between gap-2">
-                          {recruited ? (
-                            <>
-                              <div className="text-xs font-mono-num">
-                                <span className="inline-flex items-center gap-1 text-[#4CA97E] font-medium">
-                                  <Check className="w-3.5 h-3.5" /> Lv.{inst.level}
-                                </span>
-                                <span className="mx-1.5 text-[#5C6473]">·</span>
-                                <span className="text-[#9EA4B0]">
-                                  배율 {Math.round(getPromotionStatMult(tier) * 100)}% · 재료{' '}
-                                  <strong className="text-[#D4A853]">{mats}</strong>
-                                </span>
-                              </div>
-                              {nextCost ? (
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <button
-                                    disabled={!canMat}
-                                    onClick={() => onPromoteHero(h.id, false)}
-                                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                                      canMat
-                                        ? 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
-                                        : 'bg-[#262B34] text-[#6E7685] cursor-not-allowed'
-                                    }`}
-                                  >
-                                    <ArrowUpCircle className="w-3 h-3" />
-                                    {getPromotionLabel(nextCost.nextTier)} (재{nextCost.materialCost}·{nextCost.goldCost})
-                                  </button>
-                                  <button
-                                    disabled={!canSeal}
-                                    onClick={() => onPromoteHero(h.id, true)}
-                                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                                      canSeal
-                                        ? 'bg-[#2E8B6E] hover:bg-[#38A381] text-white cursor-pointer'
-                                        : 'bg-[#262B34] text-[#6E7685] cursor-not-allowed'
-                                    }`}
-                                  >
-                                    <Medal className="w-3 h-3" />
-                                    인장{nextCost.sealCost}·{nextCost.goldCost}
-                                  </button>
+                {packSubTab === 'PROMOTE' ? (
+                  <div
+                    className={`grid ${
+                      compact ? 'grid-cols-2 gap-2' : 'grid-cols-1 @sm:grid-cols-2 gap-2.5'
+                    }`}
+                  >
+                    {Object.values(roster)
+                      .filter((h) => !isMasterEligibleHero(h.id))
+                      .map((h) => {
+                        const tpl = HERO_TEMPLATES[h.id];
+                        const tier: HeroPromotionTier = h.promotionTier ?? 0;
+                        const borderMeta = getHeroBorderMeta(h.id, tier, 0);
+                        const mats = heroMaterials[h.id] ?? 0;
+                        const nextCost = getNextPromotionCost(tier);
+                        const canMat =
+                          nextCost !== null &&
+                          mats >= nextCost.materialCost &&
+                          gold >= nextCost.goldCost;
+                        const canSeal =
+                          nextCost !== null &&
+                          promotionSeals >= nextCost.sealCost &&
+                          gold >= nextCost.goldCost;
+                        return (
+                          <div
+                            key={h.id}
+                            className="p-3 rounded-lg bg-[#1F1711] flex flex-col justify-between gap-2"
+                            style={{ border: `1.5px solid ${borderMeta.borderColor}` }}
+                          >
+                            <div className="flex items-center gap-2.5">
+                              <HeroPortrait
+                                src={tpl.portraitUrl}
+                                name={tpl.name}
+                                element={tpl.element}
+                                promotionTier={tier}
+                                size="xs"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5 text-xs font-bold text-[#F5EFE4]">
+                                  <span>{tpl.name}</span>
+                                  <span style={{ color: borderMeta.borderColor }}>
+                                    {getPromotionLabel(tier)}
+                                  </span>
                                 </div>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 text-xs font-bold text-[#FF6B4A]">
-                                  <Star className="w-3.5 h-3.5 fill-current" />
-                                  최고 등급 S ★★
-                                </span>
-                              )}
-                            </>
-                          ) : (
-                            <>
-                              <div className="text-xs font-mono-num text-[#9EA4B0]">
-                                은화{' '}
-                                <span className={gold >= h.recruitCostGold ? 'text-[#D4A853]' : 'text-[#E05A47]'}>
-                                  {h.recruitCostGold}
-                                </span>
-                                {' · '}
-                                위명{' '}
-                                <span className={fame >= h.recruitRequiredFame ? 'text-[#4CA97E]' : 'text-[#E05A47]'}>
-                                  {h.recruitRequiredFame}
-                                </span>
+                                <div className="text-[11px] font-mono-num text-[#B7A68E]">
+                                  조각 <strong className="text-[#F5D689]">{mats}</strong> · 배율{' '}
+                                  {Math.round(getPromotionStatMult(tier) * 100)}%
+                                </div>
                               </div>
-                              <div className="flex items-center gap-1.5">
+                            </div>
+                            {nextCost ? (
+                              <div className="grid grid-cols-2 gap-1.5">
                                 <button
-                                  disabled={!canAffordStandard}
-                                  onClick={() => onRecruit(h.id, false)}
-                                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
-                                    canAffordStandard
-                                      ? 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
-                                      : 'bg-[#262B34] text-[#6E7685] cursor-not-allowed'
+                                  type="button"
+                                  disabled={!canMat}
+                                  onClick={() => {
+                                    onPromoteHero(h.id, false);
+                                    setPackFeedback(
+                                      `${tpl.name} ${getPromotionLabel(nextCost.nextTier)} 승급!`
+                                    );
+                                  }}
+                                  className={`py-1 px-2 rounded text-[11px] font-bold whitespace-nowrap ${
+                                    canMat
+                                      ? 'bg-[#D4A853] hover:bg-[#E4BB6B] text-[#17110A] cursor-pointer'
+                                      : 'bg-[#2A221B] text-[#6E6052] cursor-not-allowed'
                                   }`}
                                 >
-                                  <UserPlus className="w-3.5 h-3.5" />
-                                  등용 (C등급)
+                                  조각 {nextCost.materialCost} · {nextCost.goldCost}은
                                 </button>
-                                {!canAffordStandard && (
-                                  <button
-                                    disabled={!canAffordInstant}
-                                    onClick={() => onRecruit(h.id, true)}
-                                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
-                                      canAffordInstant
-                                        ? 'bg-[#2E8B6E] hover:bg-[#38A381] text-white cursor-pointer'
-                                        : 'bg-[#222730] text-[#5C6473] cursor-not-allowed'
-                                    }`}
-                                    title="위명 조건 없이 은화 1.5배로 즉시 영입"
-                                  >
-                                    <Sparkles className="w-3 h-3" />
-                                    특채 ({instantGoldCost})
-                                  </button>
-                                )}
+                                <button
+                                  type="button"
+                                  disabled={!canSeal}
+                                  onClick={() => {
+                                    onPromoteHero(h.id, true);
+                                    setPackFeedback(
+                                      `${tpl.name} ${getPromotionLabel(nextCost.nextTier)} 승급!`
+                                    );
+                                  }}
+                                  className={`py-1 px-2 rounded text-[11px] font-bold whitespace-nowrap ${
+                                    canSeal
+                                      ? 'bg-[#2E8B6E] hover:bg-[#38A381] text-white cursor-pointer'
+                                      : 'bg-[#2A221B] text-[#6E6052] cursor-not-allowed'
+                                  }`}
+                                >
+                                  인장 {nextCost.sealCost} · {nextCost.goldCost}은
+                                </button>
                               </div>
-                            </>
-                          )}
-                        </div>
-                      </div>
+                            ) : (
+                              <div className="text-[11px] font-bold text-[#FF7D5F]">
+                                S등급 최고 달성
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                  </div>
+                ) : (
+                  <div
+                    className={`grid ${
+                      compact ? 'grid-cols-2 gap-2.5' : 'grid-cols-1 @sm:grid-cols-2 gap-3'
+                    }`}
+                  >
+                    <div className="p-4 rounded-lg bg-[#1F1711] border border-[#6E563E] space-y-2">
+                      <div className="text-sm font-extrabold text-[#F5D689]">등용패 1장 교환</div>
+                      <p className="text-xs text-[#CBB89A]">
+                        은화 250을 소모해 명장 모집용 등용패 1장을 획득합니다.
+                      </p>
+                      <button
+                        type="button"
+                        disabled={gold < 250 || !onBuyRecruitTicket}
+                        onClick={() => onBuyRecruitTicket && setPackFeedback(onBuyRecruitTicket(1))}
+                        className={`w-full py-2 rounded text-xs font-extrabold ${
+                          gold >= 250 && onBuyRecruitTicket
+                            ? 'bg-[#D4A853] hover:bg-[#E4BB6B] text-[#17110A] cursor-pointer'
+                            : 'bg-[#2A221B] text-[#6E6052] cursor-not-allowed'
+                        }`}
+                      >
+                        은화 250 교환
+                      </button>
                     </div>
-                  );
-                })}
+                    <div className="p-4 rounded-lg bg-[#1F1711] border border-[#E5BC66] space-y-2">
+                      <div className="text-sm font-extrabold text-[#F7D27A]">등용패 5장 꾸러미</div>
+                      <p className="text-xs text-[#CBB89A]">
+                        은화 1,150으로 등용패 5장을 할인 교환합니다.
+                      </p>
+                      <button
+                        type="button"
+                        disabled={gold < 1150 || !onBuyRecruitTicket}
+                        onClick={() => onBuyRecruitTicket && setPackFeedback(onBuyRecruitTicket(5))}
+                        className={`w-full py-2 rounded text-xs font-extrabold ${
+                          gold >= 1150 && onBuyRecruitTicket
+                            ? 'bg-[#E5BC66] hover:brightness-110 text-[#17110A] cursor-pointer'
+                            : 'bg-[#2A221B] text-[#6E6052] cursor-not-allowed'
+                        }`}
+                      >
+                        은화 1,150 교환
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
-          )}
-        </div>
+          </div>
+        )}
+
+        {/* === Featured Hero Detail / Help Modal === */}
+        {(dockOverlay === 'DETAIL' || dockOverlay === 'HELP') && (
+          <div
+            className={`fixed inset-0 z-[65] bg-black/75 backdrop-blur-xs flex items-center justify-center ${
+              compact ? 'p-1.5' : 'p-3'
+            }`}
+            onClick={() => setDockOverlay(null)}
+          >
+            <div
+              className="w-full max-w-lg max-h-[94%] flex flex-col rounded-lg border-2 border-[#8B6B43] bg-[#2B2018] shadow-2xl overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between px-4 py-2 border-b border-[#6C543D] bg-[#3E2F24] shrink-0">
+                <h3 className="text-sm font-extrabold text-[#EFE5D1]">
+                  {dockOverlay === 'HELP'
+                    ? '명장 모집 확률 및 승급 안내'
+                    : `${HERO_TEMPLATES[banner.featuredHeroId].name} · 상세 정보`}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setDockOverlay(null)}
+                  className="p-1 text-[#E5C996] hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex-1 min-h-0 overflow-y-auto p-3.5 @sm:p-4 space-y-3 text-xs text-[#DFD0B7]">
+                {dockOverlay === 'HELP' ? (
+                  <>
+                    <div className="p-3 rounded bg-[#1E1610] border border-[#544130] space-y-1.5">
+                      <div className="font-extrabold text-[#F5D689]">등급 및 뽑기 확률</div>
+                      <div>· 명장 (설정된 명장 공손찬 단독): 2.50% (백마질삭) / 1.50% (상시)</div>
+                      <div>· 일반 정예 장수 (S/A 풀): 33.82% · 편장 (B 풀): 63.68%</div>
+                      <div>· 5회 모집마다 최소 정예 장수 1명 보장, 60회 모집 시 명장 확정!</div>
+                    </div>
+                    <div className="p-3 rounded bg-[#1E1610] border border-[#544130] space-y-1.5">
+                      <div className="font-extrabold text-[#5FD397]">D → C → B → A → S 승급 규칙</div>
+                      <div>· 일반 장수는 처음 모집 시 모두 D등급으로 합류합니다.</div>
+                      <div>· 중복 모집 시 해당 장수의 조각(+1)을 얻어 S등급까지 승급합니다.</div>
+                      <div>· 명장은 금색 테두리로 구분되며 명장각에서 성급을 승급합니다.</div>
+                    </div>
+                  </>
+                ) : (
+                  (() => {
+                    const fTpl = HERO_TEMPLATES[banner.featuredHeroId];
+                    const sig = SKILLS[fTpl.signatureSkillId];
+                    const cls = TROOP_CLASSES[fTpl.defaultClass];
+                    return (
+                      <>
+                        <div className="flex items-center gap-3">
+                          <HeroPortrait
+                            src={fTpl.portraitUrl}
+                            name={fTpl.name}
+                            element={fTpl.element}
+                            isMaster={isMasterEligibleHero(fTpl.id)}
+                            size="lg"
+                          />
+                          <div className="space-y-1">
+                            <div className="text-base font-black text-[#F7D27A]">
+                              {fTpl.name} ({fTpl.courtesyName})
+                            </div>
+                            <div className="text-xs text-[#CBB89A]">
+                              {fTpl.title} · {cls.name}
+                            </div>
+                            <div className="text-xs text-[#6EE098]">
+                              필살기: {sig?.name}
+                            </div>
+                          </div>
+                        </div>
+                        <p className="leading-relaxed text-[#DFD0B7]">{fTpl.bio}</p>
+                        <div className="p-2.5 rounded bg-[#1E1610] border border-[#544130] text-[11px] text-[#F5D689]">
+                          {isMasterEligibleHero(fTpl.id)
+                            ? '※ 현재 설정된 유일한 명장입니다. 영입 시 금색 테두리 및 명장각 전용 기능이 해금됩니다.'
+                            : '※ 상시 모집에서는 모든 일반 장수와 설정된 명장을 확률적으로 영입할 수 있습니다.'}
+                        </div>
+                      </>
+                    );
+                  })()
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
 };
-

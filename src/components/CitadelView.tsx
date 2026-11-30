@@ -1716,7 +1716,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                     <Medal className="w-3.5 h-3.5 text-[#F5B041]" />
                     <span>공훈 인장 (+2개)</span>
                   </div>
-                  <p className="text-[11px] text-[#9EA4B0]">장수 등급 승급(C→S★★)과 진영 인장 제작에 쓰입니다.</p>
+                  <p className="text-[11px] text-[#9EA4B0]">장수 등급 승급(D→S등급)과 진영 인장 제작에 쓰입니다.</p>
                   <div className="text-[11px] font-mono-num text-[#F5B041]">필요: 철광 30 · 석재 30 · 은화 140</div>
                 </div>
                 <button

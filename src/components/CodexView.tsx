@@ -831,7 +831,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
               </div>
               <div className="p-3.5 rounded-lg bg-[#16191E] border border-[#4F94D4]/50 space-y-1">
                 <div className="font-bold text-[#4F94D4]">파죽지세 · 월영쇄 (상한 55%)</div>
-                <div className="text-[#C6CBD4]">언월진 진형에서 S★ 이상 또는 2차 정예 병종(극병·중기병·노병·도보병·공성병) 운용 시 상한 55% 확장.</div>
+                <div className="text-[#C6CBD4]">언월진 진형에서 S등급 또는 2차 정예 병종(극병·중기병·노병·도보병·공성병) 운용 시 상한 55% 확장.</div>
               </div>
               <div className="p-3.5 rounded-lg bg-[#16191E] border border-[#E05A47]/50 space-y-1">
                 <div className="font-bold text-[#E05A47]">사생결단 · 배수진 (상한 60%)</div>
@@ -850,8 +850,8 @@ export const CodexView: React.FC<CodexViewProps> = ({
             <div>
               <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">장수 육성 · 진형 등급제(C→SS) · 스킬 6슬롯 · 숙적 시너지</h2>
               <p className="text-xs text-[#9EA4B0] mt-1 leading-relaxed">
-                모든 아군 영웅은 <strong className="text-[#EAE6DF]">무조건 C등급</strong>부터 출발해{' '}
-                <strong className="text-[#D4A853]">C → B → A → S → S★ → S★★</strong>까지 승급하며,
+                모든 일반 아군 영웅은 <strong className="text-[#EAE6DF]">무조건 D등급</strong>부터 출발해{' '}
+                <strong className="text-[#D4A853]">D → C → B → A → S</strong>까지 승급하며,
                 장수 육성의 <strong className="text-[#EAE6DF]">[스킬] 창에서 최대 6개</strong>의 뽑기 스킬을 장착하고{' '}
                 <strong className="text-[#66A6E3]">[진형] 창에서 등급제(C→SS)</strong>로 진형을 강화합니다.
               </p>
