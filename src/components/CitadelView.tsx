@@ -104,6 +104,7 @@ import {
 } from '../utils/combatMath';
 import { HeroPortrait } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
+import { CitadelTownDiorama } from './CitadelTownDiorama';
 
 interface CitadelViewProps {
   day: number;
@@ -273,7 +274,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<CitadelTab>('MAP');
   const [buildingFilter, setBuildingFilter] = useState<BuildingCategoryFilter>('ALL');
-  const [mapViewMode, setMapViewMode] = useState<'CARDS' | 'MAP'>(compact ? 'CARDS' : 'MAP');
+  const [mapViewMode, setMapViewMode] = useState<'CARDS' | 'MAP'>('MAP');
   const [selectedBuildingId, setSelectedBuildingId] = useState<BuildingId>('grand_citadel');
   const [affairFeedback, setAffairFeedback] = useState<string | null>(null);
   const [mapFeedback, setMapFeedback] = useState<string | null>(null);
@@ -773,7 +774,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                       }`}
                     >
                       <MapIcon className="w-3.5 h-3.5" />
-                      <span>조감도</span>
+                      <span>2.5D 성채</span>
                     </button>
                   </div>
 
@@ -879,179 +880,39 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                   })}
                 </div>
               ) : (
-              /* Interactive SVG Architectural Castle Precinct Map (Horizontal-scroll safe on narrow screens) */
-              <div className="w-full overflow-x-auto rounded-xl border border-[#453928] bg-[#12161C]">
-              <div className="relative w-full min-w-[640px] aspect-[16/10] min-h-[380px] overflow-hidden bg-[#12161C]">
-                <svg
-                  viewBox="0 0 1000 625"
-                  preserveAspectRatio="xMidYMid slice"
-                  className="absolute inset-0 w-full h-full pointer-events-none"
-                  aria-hidden="true"
-                >
-                  <defs>
-                    <radialGradient id="citadelGround" cx="50%" cy="35%" r="65%">
-                      <stop offset="0%" stopColor="#26231C" />
-                      <stop offset="55%" stopColor="#191D24" />
-                      <stop offset="100%" stopColor="#101318" />
-                    </radialGradient>
-                    <linearGradient id="riverFlow" x1="0" y1="0" x2="1" y2="1">
-                      <stop offset="0%" stopColor="#1D3E52" stopOpacity="0.65" />
-                      <stop offset="100%" stopColor="#122736" stopOpacity="0.75" />
-                    </linearGradient>
-                  </defs>
-                  <rect width="1000" height="625" fill="url(#citadelGround)" />
-
-                  {/* Northern mountain silhouette & western forest / eastern ridge */}
-                  <path d="M0 140 L120 75 L260 115 L410 48 L520 82 L670 42 L840 105 L1000 68 L1000 0 L0 0 Z" fill="#171C22" opacity="0.85" />
-                  <path d="M0 440 Q180 415 260 470 Q340 530 1000 470 L1000 625 L0 625 Z" fill="#141B19" opacity="0.6" />
-                  {/* Moat / River curve */}
-                  <path d="M-20 535 Q250 475 500 520 T1020 495" fill="none" stroke="url(#riverFlow)" strokeWidth="26" />
-                  <path d="M-20 535 Q250 475 500 520 T1020 495" fill="none" stroke="#4F94D4" strokeOpacity="0.22" strokeWidth="2" />
-
-                  {/* Outer Wall Boundary */}
-                  <rect x="65" y="100" width="870" height="405" rx="18" fill="none" stroke="#4D4232" strokeWidth="3" strokeDasharray="10 6" opacity="0.55" />
-
-                  {/* Inner Fortress Ramparts (내성 성벽) */}
-                  <path
-                    d="M175 155 L825 155 L855 415 L145 415 Z"
-                    fill="#1C2029"
-                    fillOpacity="0.52"
-                    stroke="#705B3E"
-                    strokeWidth="4"
-                  />
-                  {/* Battlements */}
-                  <path
-                    d="M190 155 H810 M160 415 H840"
-                    stroke="#C99C4A"
-                    strokeOpacity="0.35"
-                    strokeWidth="8"
-                    strokeDasharray="12 16"
-                  />
-                  {/* Core Palace Terrace */}
-                  <polygon
-                    points="390,72 610,72 640,185 360,185"
-                    fill="#261F17"
-                    stroke="#D4A853"
-                    strokeOpacity="0.55"
-                    strokeWidth="2.5"
-                  />
-
-                  {/* Civilization Adjacency Synergy Connection Lines */}
-                  {CITADEL_ADJACENCY_LINKS.map((link) => {
-                    const gA = CITADEL_BUILDING_GOVERNANCE[link.pair[0]];
-                    const gB = CITADEL_BUILDING_GOVERNANCE[link.pair[1]];
-                    const isActive = activeAdjacencyIds.has(link.id);
-                    const touchesSelected = link.pair.includes(selectedBuildingId);
-                    return (
-                      <line
-                        key={link.id}
-                        x1={gA.mapX * 10}
-                        y1={gA.mapY * 6.25}
-                        x2={gB.mapX * 10}
-                        y2={gB.mapY * 6.25}
-                        stroke={isActive ? '#F5D689' : touchesSelected ? '#66A6E3' : '#525C6E'}
-                        strokeOpacity={isActive ? 0.65 : touchesSelected ? 0.45 : 0.25}
-                        strokeWidth={isActive ? 3 : 2}
-                        strokeDasharray={isActive ? undefined : '6 6'}
-                      />
-                    );
-                  })}
-
-                  {/* Zone Labels */}
-                  <text x="500" y="54" textAnchor="middle" fill="#D4A853" fillOpacity="0.72" fontSize="13" fontWeight="700">
-                    內城 · 主城核心區
-                  </text>
-                  <text x="500" y="605" textAnchor="middle" fill="#8AC4FF" fillOpacity="0.55" fontSize="12" fontWeight="600">
-                    外城 屯田 · 文明 工坊 區域
-                  </text>
-                </svg>
-
-                {/* 13 Interactive Castle & Civilization Plot Nodes */}
-                {buildingList.map((b) => {
-                  const gov = CITADEL_BUILDING_GOVERNANCE[b.id];
-                  const lv = buildings[b.id] ?? 0;
-                  const isSelected = selectedBuildingId === b.id;
-                  const isDimmed =
-                    buildingFilter === 'CIV'
-                      ? !b.isCivilizationFacility
-                      : buildingFilter !== 'ALL' && b.category !== buildingFilter;
-                  const assignedHid = citadelAssignments[b.id];
-                  const assignedHero = assignedHid ? roster[assignedHid] : undefined;
-                  const assignedTpl = assignedHid ? HERO_TEMPLATES[assignedHid] : undefined;
-                  const synergy = getBuildingOfficerSynergy(b.id, assignedHero);
-                  const canUpgradeNow = (() => {
-                    if (lv >= b.maxLevel) return false;
-                    const c = getBuildingUpgradeCost(b.id, lv, { buildings, policyId: citadelPolicy });
-                    return gold >= c.gold && wood >= c.wood && iron >= c.iron && stone >= c.stone;
-                  })();
-
-                  return (
-                    <button
-                      key={b.id}
-                      type="button"
-                      onClick={() => setSelectedBuildingId(b.id)}
-                      style={{
-                        left: `${gov.mapX}%`,
-                        top: `${gov.mapY}%`,
-                      }}
-                      className={`absolute -translate-x-1/2 -translate-y-1/2 min-w-[92px] @md:min-w-[106px] px-2 py-1.5 rounded-lg border text-left transition-all duration-150 cursor-pointer ${
-                        isSelected
-                          ? 'bg-[#292014]/96 border-[#F5D689] ring-2 ring-[#D4A853]/50 shadow-[0_8px_22px_rgba(0,0,0,0.65)] z-20 scale-[1.03]'
-                          : lv === 0
-                          ? 'bg-[#12151C]/90 border-dashed border-[#465064] hover:border-[#D4A853]/75 hover:bg-[#1B202B] z-10'
-                          : 'bg-[#161A22]/94 border-[#3A4352] hover:border-[#D4A853]/75 hover:bg-[#1E232E] z-10'
-                      } ${isDimmed ? 'opacity-35' : 'opacity-100'}`}
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#F3EFE8] whitespace-nowrap">
-                          {BUILDING_ICONS[b.id]}
-                          <span>{b.name.split(' · ')[0]}</span>
-                        </span>
-                        <span
-                          className={`text-[10px] font-mono-num tabular-nums font-bold ${
-                            lv >= b.maxLevel ? 'text-[#F5B041]' : lv === 0 ? 'text-[#7F8898]' : 'text-[#D4A853]'
-                          }`}
-                        >
-                          {lv === 0 ? '미건설' : `Lv.${lv}`}
-                        </span>
-                      </div>
-
-                      <div className="mt-0.5 flex items-center justify-between gap-1 text-[9.5px]">
-                        <span className="text-[#9EA4B0] font-serif">{gov.hanja}</span>
-                        {assignedHero && assignedTpl ? (
-                          <span className="inline-flex items-center gap-0.5 text-[#75D488] font-semibold truncate">
-                            <span>{assignedTpl.name}</span>
-                            <span className="font-mono-num">+{synergy.efficiencyPct}%</span>
-                          </span>
-                        ) : (
-                          <span className="text-[#78808F]">{b.isCivilizationFacility ? '문명' : '관원 공석'}</span>
-                        )}
-                      </div>
-
-                      {assignedTpl && (
-                        <div className="absolute -top-2 -right-1.5">
-                          <HeroPortrait
-                            src={assignedTpl.portraitUrl}
-                            name={assignedTpl.name}
-                            size="xs"
-                            className="!w-5 !h-5 rounded border border-[#D4A853]"
-                          />
-                        </div>
-                      )}
-
-                      {canUpgradeNow && (
-                        <span
-                          className="absolute -bottom-1.5 right-1.5 px-1 py-[1px] rounded bg-[#2E8B6E] text-[8.5px] font-bold text-white shadow"
-                          title={lv === 0 ? '건설 가능' : '증축 가능'}
-                        >
-                          {lv === 0 ? '건설+' : '증축↑'}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-              </div>
+                <CitadelTownDiorama
+                  buildings={buildings}
+                  citadelAssignments={citadelAssignments}
+                  roster={roster}
+                  citadelPolicy={citadelPolicy}
+                  selectedBuildingId={selectedBuildingId}
+                  buildingFilter={buildingFilter}
+                  gold={gold}
+                  wood={wood}
+                  iron={iron}
+                  stone={stone}
+                  season={govMetrics.seasonInfo.season}
+                  seasonLabel={`${govMetrics.seasonInfo.calendarText} (${govMetrics.seasonInfo.label})`}
+                  publicOrder={govMetrics.publicOrder}
+                  popularSupport={govMetrics.popularSupport}
+                  activeAdjacencyIds={activeAdjacencyIds}
+                  govOptions={govOptions}
+                  citadelAffairsUsed={citadelAffairsUsed}
+                  citadelTaxLevyUsedToday={citadelTaxLevyUsedToday}
+                  citadelReliefUsedToday={citadelReliefUsedToday}
+                  citadelDefenseDoneToday={citadelDefenseDoneToday}
+                  onSelectBuilding={setSelectedBuildingId}
+                  onUpgradeBuilding={onUpgradeBuilding}
+                  onPerformCitadelAffair={onPerformCitadelAffair}
+                  onPerformCitadelCivicAction={onPerformCitadelCivicAction}
+                  onStartCitadelDefense={
+                    onStartCitadelDefense
+                      ? () => onStartCitadelDefense(citadelDefenseMission)
+                      : undefined
+                  }
+                  onTownActionFeedback={(msg) => setMapFeedback(msg)}
+                  compact={compact}
+                />
               )}
 
               {/* Active Civilization Adjacency Synergies Strip */}

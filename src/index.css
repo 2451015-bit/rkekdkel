@@ -875,3 +875,102 @@
   }
 }
 
+/* RTK14 Living Castle Town Diorama Animations (compositor-only: transform, opacity) */
+@keyframes town-windmill-spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes town-smoke-rise {
+  0% { transform: translate3d(0, 0, 0) scale(0.75); opacity: 0.72; }
+  55% { transform: translate3d(6px, -16px, 0) scale(1.15); opacity: 0.45; }
+  100% { transform: translate3d(12px, -30px, 0) scale(1.45); opacity: 0; }
+}
+
+@keyframes town-banner-wave {
+  0%, 100% { transform: skewX(0deg) scaleX(1); }
+  50% { transform: skewX(-7deg) scaleX(0.92); }
+}
+
+@keyframes town-farmer-work {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  35% { transform: translate3d(1px, 2px, 0) rotate(9deg); }
+  70% { transform: translate3d(-1px, 0, 0) rotate(-4deg); }
+}
+
+@keyframes town-cart-patrol {
+  0% { transform: translate3d(-55px, 0, 0); opacity: 0; }
+  12% { opacity: 1; }
+  88% { opacity: 1; }
+  100% { transform: translate3d(55px, 0, 0); opacity: 0; }
+}
+
+@keyframes town-guard-patrol {
+  0%, 100% { transform: translate3d(-18px, 0, 0); }
+  50% { transform: translate3d(18px, 0, 0); }
+}
+
+@keyframes town-water-barge {
+  0%, 100% { transform: translate3d(-24px, 0, 0); }
+  50% { transform: translate3d(24px, -2px, 0); }
+}
+
+@keyframes town-season-fall {
+  0% { transform: translate3d(0, -14px, 0) rotate(0deg); opacity: 0; }
+  18% { opacity: 0.85; }
+  85% { opacity: 0.72; }
+  100% { transform: translate3d(28px, 85px, 0) rotate(140deg); opacity: 0; }
+}
+
+.anim-town-windmill {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: town-windmill-spin 7.5s linear infinite;
+}
+
+.anim-town-smoke {
+  animation: town-smoke-rise 3.4s ease-out infinite;
+}
+
+.anim-town-banner {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: town-banner-wave 2.6s ease-in-out infinite;
+}
+
+.anim-town-farmer {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: town-farmer-work 2.4s ease-in-out infinite;
+}
+
+.anim-town-cart {
+  animation: town-cart-patrol 14s linear infinite;
+}
+
+.anim-town-guard {
+  animation: town-guard-patrol 7.2s ease-in-out infinite;
+}
+
+.anim-town-barge {
+  animation: town-water-barge 9s ease-in-out infinite;
+}
+
+.anim-town-season {
+  animation: town-season-fall 6.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-town-windmill,
+  .anim-town-smoke,
+  .anim-town-banner,
+  .anim-town-farmer,
+  .anim-town-cart,
+  .anim-town-guard,
+  .anim-town-barge,
+  .anim-town-season {
+    animation: none !important;
+  }
+}
+
+

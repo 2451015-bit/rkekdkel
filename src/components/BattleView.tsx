@@ -300,77 +300,114 @@ const TerrainTileArt: React.FC<{ terrain: TerrainType }> = ({ terrain }) => {
   if (terrain === 'PLAIN') return null;
   if (terrain === 'FOREST') {
     return (
-      <svg
-        viewBox="0 0 80 60"
-        preserveAspectRatio="none"
+      <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 w-full h-full opacity-55"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+        style={{
+          background:
+            'radial-gradient(circle at 22% 82%, rgba(34, 118, 72, 0.28) 0%, rgba(16, 56, 35, 0.14) 52%, transparent 78%)',
+        }}
       >
-        <path d="M8 58 L16 32 L24 58 Z" fill="#1F6D45" />
-        <path d="M18 58 L28 24 L38 58 Z" fill="#2A8B59" />
-        <path d="M54 58 L63 28 L72 58 Z" fill="#1F6D45" />
-        <circle cx="64" cy="40" r="9" fill="#329963" opacity="0.45" />
-      </svg>
+        <svg
+          viewBox="0 0 80 60"
+          preserveAspectRatio="none"
+          className="w-full h-full opacity-40"
+        >
+          <path d="M5 58 L13 38 L21 58 Z" fill="#174E31" />
+          <path d="M13 58 L22 33 L31 58 Z" fill="#216B43" />
+          <path d="M58 58 L65 40 L72 58 Z" fill="#174E31" />
+        </svg>
+      </div>
     );
   }
   if (terrain === 'MOUNTAIN') {
     return (
-      <svg
-        viewBox="0 0 80 60"
-        preserveAspectRatio="none"
+      <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 w-full h-full opacity-60"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+        style={{
+          background:
+            'linear-gradient(155deg, rgba(164, 134, 96, 0.14) 0%, rgba(74, 58, 40, 0.28) 100%)',
+        }}
       >
-        <polygon points="4,58 26,18 46,58" fill="#5D4935" />
-        <polygon points="26,18 35,34 22,36" fill="#A98B68" opacity="0.7" />
-        <polygon points="32,58 56,14 78,58" fill="#6F5740" />
-        <polygon points="56,14 66,32 50,33" fill="#C6A278" opacity="0.65" />
-      </svg>
+        <svg
+          viewBox="0 0 80 60"
+          preserveAspectRatio="none"
+          className="w-full h-full opacity-42"
+        >
+          <path d="M4 58 L24 27 L42 58" fill="none" stroke="#B6956B" strokeWidth="1.2" />
+          <path d="M32 58 L54 22 L76 58" fill="none" stroke="#CFB084" strokeWidth="1.4" />
+          <polygon points="35,58 54,23 73,58" fill="#4E3D2B" opacity="0.55" />
+        </svg>
+      </div>
     );
   }
   if (terrain === 'RIVER') {
     return (
-      <svg
-        viewBox="0 0 80 60"
-        preserveAspectRatio="none"
+      <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 w-full h-full opacity-60"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(31, 93, 136, 0.22) 0%, rgba(18, 61, 94, 0.34) 100%)',
+        }}
       >
-        <path d="M0 24 Q20 16, 40 24 T80 24" fill="none" stroke="#63B3ED" strokeWidth="2.2" />
-        <path d="M0 38 Q22 30, 44 38 T80 38" fill="none" stroke="#93C5FD" strokeWidth="1.8" opacity="0.85" />
-        <path d="M8 50 Q28 44, 48 50 T76 50" fill="none" stroke="#3B82C4" strokeWidth="2" />
-      </svg>
+        <svg
+          viewBox="0 0 80 60"
+          preserveAspectRatio="none"
+          className="w-full h-full opacity-48"
+        >
+          <path d="M0 28 Q20 22, 40 28 T80 28" fill="none" stroke="#7CC3F7" strokeWidth="1.4" />
+          <path d="M4 42 Q24 36, 46 42 T80 42" fill="none" stroke="#93C5FD" strokeWidth="1.1" opacity="0.8" />
+        </svg>
+      </div>
     );
   }
   if (terrain === 'FORTRESS') {
     return (
-      <svg
-        viewBox="0 0 80 60"
-        preserveAspectRatio="none"
+      <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 w-full h-full opacity-58"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+        style={{
+          background:
+            'radial-gradient(circle at 50% 60%, rgba(212, 168, 83, 0.16) 0%, rgba(72, 52, 29, 0.24) 75%)',
+        }}
       >
-        <path
-          d="M6 58 V24 H16 V32 H26 V24 H36 V32 H44 V24 H54 V32 H64 V24 H74 V58 Z"
-          fill="#6C5230"
-          stroke="#D4A853"
-          strokeWidth="1.4"
-        />
-        <path d="M33 58 V41 A7 7 0 0 1 47 41 V58 Z" fill="#2A1D12" />
-      </svg>
+        <svg
+          viewBox="0 0 80 60"
+          preserveAspectRatio="none"
+          className="w-full h-full opacity-45"
+        >
+          <path
+            d="M8 58 V34 H16 V40 H24 V34 H32 V40 H48 V34 H56 V40 H64 V34 H72 V58"
+            fill="#4E3B23"
+            fillOpacity="0.45"
+            stroke="#D4A853"
+            strokeWidth="1.2"
+          />
+          <path d="M35 58 V46 A5 5 0 0 1 45 46 V58 Z" fill="#1F160E" />
+        </svg>
+      </div>
     );
   }
   return (
-    <svg
-      viewBox="0 0 80 60"
-      preserveAspectRatio="none"
+    <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 w-full h-full opacity-65"
+      className="pointer-events-none absolute inset-0 overflow-hidden"
+      style={{
+        background:
+          'radial-gradient(circle at 50% 70%, rgba(239, 68, 68, 0.26) 0%, rgba(69, 20, 14, 0.34) 75%)',
+      }}
     >
-      <path d="M10 54 L26 38 L22 24" fill="none" stroke="#F97316" strokeWidth="1.6" />
-      <path d="M46 56 L58 36 L68 44" fill="none" stroke="#EF4444" strokeWidth="1.8" />
-      <circle cx="38" cy="46" r="10" fill="#EF4444" opacity="0.25" />
-    </svg>
+      <svg
+        viewBox="0 0 80 60"
+        preserveAspectRatio="none"
+        className="w-full h-full opacity-55"
+      >
+        <path d="M14 55 L28 40 L24 28" fill="none" stroke="#FB923C" strokeWidth="1.4" />
+        <path d="M48 56 L58 39 L67 46" fill="none" stroke="#F87171" strokeWidth="1.5" />
+      </svg>
+    </div>
   );
 };
 
@@ -6420,6 +6457,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   : '';
               const showPortraitImg = Boolean(unit?.portraitUrl && !failedGridPortraits[unit.uid]);
 
+              const isHoveredCell = hoveredCell?.x === x && hoveredCell?.y === y;
               return (
                 <button
                   key={`${x}-${y}`}
@@ -6428,13 +6466,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   onMouseEnter={() => setHoveredCell({ x, y })}
                   onMouseLeave={() => setHoveredCell(null)}
                   style={{ backgroundColor: cellBg }}
-                  className={`relative border flex flex-col justify-between text-left transition-all duration-150 cursor-pointer min-h-0 overflow-hidden shadow-[inset_0_1px_0_rgba(255,244,214,0.08)] ${
+                  className={`relative border flex flex-col justify-between text-left transition-all duration-150 cursor-pointer min-h-0 overflow-hidden shadow-[inset_0_1px_0_rgba(255,244,214,0.12),inset_0_-2px_5px_rgba(0,0,0,0.42)] hover:border-[#D4A853]/80 ${
                     compact ? 'rounded-md p-0.5' : 'rounded-lg p-0.5 @xl:p-1'
                   } ${borderClass} ${
                     isFlashing ? 'brightness-150 scale-[1.03]' : ''
                   } ${isCriticalLow ? 'shadow-[inset_0_0_12px_rgba(224,90,71,0.45)]' : ''}`}
                 >
-                  {/* Terrain Vector Feature Overlay */}
+                  {/* Terrain Atmospheric Feature Overlay */}
                   <TerrainTileArt terrain={terrain} />
 
                   {/* Standing Terrain Emphasis Glow for Selected Ally / Inspected Enemy */}
@@ -6443,8 +6481,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
                       aria-hidden="true"
                       className={`pointer-events-none absolute inset-0 z-[1] ${
                         isSelected
-                          ? 'ring-2 ring-inset ring-[#F5D689]/75 bg-[#D4A853]/12'
-                          : 'ring-2 ring-inset ring-[#FF7664]/75 bg-[#E05A47]/12'
+                          ? 'ring-2 ring-inset ring-[#F5D689]/80 bg-[#D4A853]/12'
+                          : 'ring-2 ring-inset ring-[#FF7664]/80 bg-[#E05A47]/12'
                       }`}
                     />
                   )}
@@ -6457,8 +6495,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         unit.isBoss
                           ? 'bg-gradient-to-r from-[#F5B041] via-[#FFE08A] to-[#F5B041]'
                           : unit.team === 'ALLY'
-                          ? 'bg-[#4CA97E]'
-                          : 'bg-[#E05A47]'
+                          ? 'bg-gradient-to-r from-[#38A883] via-[#7BE3B0] to-[#38A883]'
+                          : 'bg-gradient-to-r from-[#C83B32] via-[#FF7664] to-[#C83B32]'
                       }`}
                     />
                   )}
@@ -6470,16 +6508,18 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     }`}
                   >
                     <span
-                      className={`inline-flex items-center gap-0.5 truncate px-1 py-[1px] rounded border ${
+                      className={`inline-flex items-center gap-0.5 truncate px-1 py-[1.5px] rounded border ${
                         (isSelected || isInspectedEnemyTile) && unitTerrainMod
                           ? 'bg-[#261A0E]/95 border-[#D4A853] text-[#FFE8B3] font-bold shadow'
-                          : 'bg-[#120E0A]/75 border-[#3A2E21]/80 text-[#EDE4D3] font-semibold'
+                          : 'bg-[#100C08]/78 border-[#3E3021]/80 text-[#EDE4D3] font-semibold'
                       }`}
                     >
                       {TERRAIN_ICONS[terrain]}
                       <span className="truncate">
                         {(isSelected || isInspectedEnemyTile) && unitTerrainMod && !compact
-                          ? `${tInfo.name} ${unitTerrainMod.shortBadge}`
+                          ? unitTerrainMod.shortBadge.startsWith(tInfo.name)
+                            ? unitTerrainMod.shortBadge
+                            : `${tInfo.name} · ${unitTerrainMod.shortBadge}`
                           : tInfo.name}
                       </span>
                     </span>
@@ -6500,7 +6540,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         </span>
                       ) : unit ? (
                         <span
-                          className="px-1 py-[1px] rounded bg-[#120E0A]/85 border border-[#493827] text-[7.5px] font-bold leading-none"
+                          className="px-1 py-[1px] rounded bg-[#100C08]/88 border border-[#4D3A27] text-[7.5px] font-bold leading-none"
                           style={{ color: elemColor }}
                         >
                           {troopFamChar}·{ELEMENT_INFO[unit.element].hanja}
@@ -6510,19 +6550,25 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   </div>
 
                   {unit ? (
-                    /* Portrait-Forward General Unit Card (Clear large art + readable bottom scrim) */
+                    /* Portrait-Forward General Unit Card (Command Plaque Framing + Readable Scrim) */
                     <div
-                      className={`relative z-[2] flex-1 min-h-0 w-full mt-0.5 rounded-md overflow-hidden border bg-[#120E0A] ${
+                      className={`relative z-[2] flex-1 min-h-0 w-full mt-0.5 rounded-md overflow-hidden border shadow-[inset_0_1px_0_rgba(255,244,214,0.18)] ${
                         unit.isBoss
-                          ? 'border-[#F5B041]/90'
+                          ? 'border-[#F5B041] ring-1 ring-inset ring-[#FFE08A]/45'
                           : unit.team === 'ALLY'
                           ? isSelected
-                            ? 'border-[#7BE3B0]'
-                            : 'border-[#4CA97E]/75'
+                            ? 'border-[#7BE3B0] ring-1 ring-inset ring-[#7BE3B0]/40'
+                            : 'border-[#4CA97E]/85'
                           : isAttackable
-                          ? 'border-[#FF7664]'
-                          : 'border-[#E05A47]/75'
+                          ? 'border-[#FF7664] ring-1 ring-inset ring-[#FF7664]/45'
+                          : 'border-[#C84A3A]/85'
                       } ${unitAnimClass}`}
+                      style={{
+                        background:
+                          unit.team === 'ALLY'
+                            ? 'radial-gradient(circle at 50% 28%, #203128 0%, #101512 85%)'
+                            : 'radial-gradient(circle at 50% 28%, #341917 0%, #130B0A 85%)',
+                      }}
                     >
                       {showPortraitImg ? (
                         <img
@@ -6644,20 +6690,22 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   ) : (
                     <div className={`relative z-[2] ${compact ? 'text-[7.5px]' : 'text-[8.5px]'} self-end font-mono-num leading-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.95)]`}>
                       {isReachable ? (
-                        <span className="font-sans font-bold text-[#7BE3B0]">
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#0D2E20]/88 border border-[#4CA97E]/70 font-sans font-bold text-[#7BE3B0]">
                           {isSelectedCantoActive ? '재이동' : hoveredEmptyMod ? `진격(${hoveredEmptyMod.shortBadge})` : '진격'}
                         </span>
                       ) : isEnemyDirectRange ? (
-                        <span className="font-sans font-bold text-[#FFB0A6]">사거리</span>
+                        <span className="px-1 py-0.5 rounded bg-[#4A120E]/85 font-sans font-bold text-[#FFB0A6]">사거리</span>
                       ) : isEnemyMoveThreat ? (
-                        <span className="font-sans font-bold text-[#FDBA74]">위협</span>
+                        <span className="px-1 py-0.5 rounded bg-[#45210A]/85 font-sans font-bold text-[#FDBA74]">위협</span>
                       ) : isEnemyMoveOnly ? (
-                        <span className="font-sans font-bold text-[#FDE68A]">적이동</span>
+                        <span className="px-1 py-0.5 rounded bg-[#3B2A0C]/80 font-sans font-bold text-[#FDE68A]">적이동</span>
                       ) : isGlobalThreat ? (
-                        <span className="font-sans font-bold text-[#FCA5A5]">위험</span>
-                      ) : (
-                        <span className="text-[#DFD2BA]/85">{TERRAIN_SHORT_BADGE[terrain]}</span>
-                      )}
+                        <span className="px-1 py-0.5 rounded bg-[#4A1412]/80 font-sans font-bold text-[#FCA5A5]">위험</span>
+                      ) : isHoveredCell ? (
+                        <span className="px-1 py-0.5 rounded bg-[#140F0A]/85 border border-[#5B452C]/70 text-[#F5D689]">
+                          {TERRAIN_SHORT_BADGE[terrain]}
+                        </span>
+                      ) : null}
                     </div>
                   )}
 
