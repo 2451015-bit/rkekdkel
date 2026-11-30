@@ -2173,6 +2173,8 @@ export interface CitadelGovernanceOptions {
   popularSupport?: number;
   day?: number;
   policyId?: CitadelPolicyId;
+  strategyTechLevels?: Record<string, number>;
+  conqueredProvinceIds?: string[];
 }
 
 export function getCitadelSeason(day: number) {
@@ -2530,11 +2532,42 @@ export function getCastleGlobalBuffs(
     (1 + season.goldBonusPct / 100) *
     policyGoldMult;
 
+  const tech = options.strategyTechLevels ?? {};
+  const provCount = options.conqueredProvinceIds?.length ?? 0;
+  const rankStatPct =
+    provCount >= 12
+      ? 22
+      : provCount >= 10
+      ? 16
+      : provCount >= 8
+      ? 12
+      : provCount >= 6
+      ? 9
+      : provCount >= 4
+      ? 6
+      : provCount >= 2
+      ? 3
+      : 0;
+  const techHpPct = (tech.tech_mil_hp ?? 0) * 5;
+  const techAtkPct = (tech.tech_mil_atk ?? 0) * 4 + rankStatPct;
+  const techDefPct = (tech.tech_mil_def ?? 0) * 5 + rankStatPct;
+  const techCrit = (tech.tech_mil_sp ?? 0) * 3;
+  const techStartSp = (tech.tech_mil_sp ?? 0) * 10;
+  const techSkillDmg = (tech.tech_tac_skill ?? 0) * 8;
+  const techLoot = (tech.tech_tac_spoils ?? 0) * 15;
+  const techHegemonCore = (tech.tech_tac_hegemon ?? 0) * 2;
+  const techFarmMult = 1 + (tech.tech_gov_farming ?? 0) * 0.15;
+  const techCommMult = 1 + (tech.tech_gov_commerce ?? 0) * 0.1;
+
   return {
-    str: baseBuffs.str + strBonus,
-    int: baseBuffs.int + intBonus,
-    ldr: baseBuffs.ldr + ldrBonus,
-    agi: baseBuffs.agi + (citadelEff > 0.35 && (b.grand_citadel ?? 0) > 0 ? 1 : 0) + (windmillLv > 0 && windmillEff >= 0.4 ? 1 : 0),
+    str: baseBuffs.str + strBonus + techHegemonCore,
+    int: baseBuffs.int + intBonus + techHegemonCore,
+    ldr: baseBuffs.ldr + ldrBonus + techHegemonCore,
+    agi:
+      baseBuffs.agi +
+      (citadelEff > 0.35 && (b.grand_citadel ?? 0) > 0 ? 1 : 0) +
+      (windmillLv > 0 && windmillEff >= 0.4 ? 1 : 0) +
+      techHegemonCore,
     hpFlat:
       baseBuffs.hpFlat +
       Math.round(
@@ -2547,31 +2580,37 @@ export function getCastleGlobalBuffs(
     atkPct:
       baseBuffs.atkPct +
       Math.round((b.imperial_forge ?? 0) * 4 * forgeEff + butcherLv * 3 * butcherEff + factoryLv * 3 * factoryEff) +
-      policyAtk,
+      policyAtk +
+      techAtkPct,
     magPct:
       baseBuffs.magPct +
       Math.round((b.war_academy ?? 0) * 4 * academyEff + factoryLv * 2 * factoryEff) +
-      policyMag,
-    defPct: baseBuffs.defPct + Math.round((b.grand_citadel ?? 0) * 3 * citadelEff + cathedralLv * 2 * cathedralEff),
+      policyMag +
+      techAtkPct,
+    defPct:
+      baseBuffs.defPct +
+      Math.round((b.grand_citadel ?? 0) * 3 * citadelEff + cathedralLv * 2 * cathedralEff) +
+      techDefPct,
     critBonus:
       baseBuffs.critBonus +
       ((b.book_hall ?? 0) > 0 && bookEff >= 0.25 ? Math.max(1, Math.floor(bookEff * 3)) : 0) +
-      (windmillLv > 0 && windmillEff >= 0.35 ? 1 : 0),
-    skillDmgPct: baseBuffs.skillDmgPct + Math.round((b.book_hall ?? 0) * 3 * bookEff) + policySkillDmg,
-    lootBonusPct: baseBuffs.lootBonusPct + Math.round((b.war_shrine ?? 0) * 5 * shrineEff),
-    dailyWood: Math.round(rawWood),
-    dailyIron: Math.round(rawIron),
-    dailyStone: Math.round(rawStone),
-    dailyGold: Math.round(rawGold),
+      (windmillLv > 0 && windmillEff >= 0.35 ? 1 : 0) +
+      techCrit,
+    skillDmgPct: baseBuffs.skillDmgPct + Math.round((b.book_hall ?? 0) * 3 * bookEff) + policySkillDmg + techSkillDmg,
+    lootBonusPct: baseBuffs.lootBonusPct + Math.round((b.war_shrine ?? 0) * 5 * shrineEff) + techLoot,
+    dailyWood: Math.round(rawWood * techFarmMult),
+    dailyIron: Math.round(rawIron * techFarmMult),
+    dailyStone: Math.round(rawStone * techFarmMult),
+    dailyGold: Math.round(rawGold * techCommMult),
     dailyBooks: baseBuffs.dailyBooks + (bookEff >= 0.4 && (b.book_hall ?? 0) >= 2 ? 1 : 0),
     armorPiercePct: Number(
       (armorPiercePct + Number((factoryLv * 1.5 * factoryEff).toFixed(1)) + policyPierce).toFixed(1)
     ),
     hpRegenPct: Number((hpRegenPct + Number((granaryLv * 1.5 * granaryEff).toFixed(1))).toFixed(1)),
     healBonusPct: healBonusPct + Math.round(cathedralLv * 4 * cathedralEff),
-    startSpBonus: startSpBonus + Math.round(windmillLv * windmillEff * 1.5) + policyStartSp,
+    startSpBonus: startSpBonus + Math.round(windmillLv * windmillEff * 1.5) + policyStartSp + techStartSp,
     buildCostDiscountPct: getCitadelBuildCostDiscountPct(b, options.policyId),
-    hpPct,
+    hpPct: hpPct + techHpPct,
     activeSynergyCount: activeAdj.length,
     activeSynergyLabels: activeAdj.map((a) => a.name),
   };
@@ -4191,7 +4230,11 @@ export function calculateHeroCoreAndDerived(
     core.ldr += 2;
   }
 
-  let bonusEvade = 0;
+  const techMobilityLv = options?.citadelGovernance?.strategyTechLevels?.tech_tac_mobility ?? 0;
+  let bonusEvade = techMobilityLv * 4;
+  if (techMobilityLv >= 2) {
+    bonusMove += 1;
+  }
   let equippedWeaponId: string | undefined;
 
   if (hero.id === 'juyi' || hero.activeTraits.includes('growth_sharpshooter')) {

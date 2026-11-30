@@ -1,0 +1,329 @@
+import React, { useMemo, useState } from 'react';
+import { CheckCircle2, Flame, Gift, ShieldAlert, Skull, Swords } from 'lucide-react';
+import {
+  ELEMENT_INFO,
+  ENEMY_TEMPLATES,
+  FORMATIONS,
+  TROOP_CLASSES,
+  WEATHER_INFO,
+} from '../data/gameData';
+import { formatRewardBundleLabel } from '../data/progressionData';
+import {
+  MAX_WORLD_BOSS_ATTEMPTS_PER_DAY,
+  WORLD_BOSS_DEFS,
+  WORLD_BOSS_MILESTONES,
+  buildWorldBossMission,
+} from '../data/strategyExpansionData';
+import { GameSaveState, MissionDef } from '../types/game';
+import {
+  evaluateExpeditionMatchup,
+  getTodayWorldBoss,
+} from '../utils/progressionLogic';
+import { HeroPortrait } from './HeroPortrait';
+
+interface WorldBossPanelProps {
+  save: GameSaveState;
+  compact?: boolean;
+  onStartBattle: (mission: MissionDef) => void;
+  onClaimMilestone: (milestoneId: string) => string;
+}
+
+export const WorldBossPanel: React.FC<WorldBossPanelProps> = ({
+  save,
+  compact = false,
+  onStartBattle,
+  onClaimMilestone,
+}) => {
+  const todayBoss = useMemo(() => getTodayWorldBoss(save.day), [save.day]);
+  const [selectedTier, setSelectedTier] = useState<1 | 2 | 3>(1);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const mission = useMemo(
+    () => buildWorldBossMission(todayBoss.id, selectedTier),
+    [todayBoss.id, selectedTier]
+  );
+  const matchup = useMemo(
+    () => evaluateExpeditionMatchup(save, mission),
+    [save, mission]
+  );
+
+  const attemptsUsed = save.worldBossAttemptsToday ?? 0;
+  const attemptsLeft = Math.max(0, MAX_WORLD_BOSS_ATTEMPTS_PER_DAY - attemptsUsed);
+  const points = save.worldBossPoints ?? 0;
+  const claimedSet = useMemo(
+    () => new Set(save.claimedWorldBossMilestones ?? []),
+    [save.claimedWorldBossMilestones]
+  );
+
+  const bossTpl = ENEMY_TEMPLATES[todayBoss.bossTemplateId];
+  const bossClass = bossTpl ? TROOP_CLASSES[bossTpl.defaultClass] : null;
+  const bossElem = bossTpl ? ELEMENT_INFO[bossTpl.element] : null;
+  const enemyFormName = FORMATIONS[todayBoss.enemyFormationId].name.split(' ')[0];
+
+  return (
+    <div
+      data-testid="world-boss-panel"
+      className="flex-1 min-h-0 flex flex-col overflow-y-auto overscroll-contain @xl:grid @xl:grid-cols-12 @xl:overflow-hidden"
+    >
+      {/* Left 7 Cols: Rotating Boss Spotlight & 5 Cumulative Milestones */}
+      <div className="@xl:col-span-7 flex flex-col @xl:min-h-0 border-b @xl:border-b-0 @xl:border-r border-[#57422B] bg-gradient-to-b from-[#1A1010] via-[#17110E] to-[#110D0A]">
+        <div
+          className={`shrink-0 flex items-center justify-between gap-2 border-b border-[#4C2B26] bg-[#211312] ${
+            compact ? 'px-2.5 py-1.5' : 'px-4 py-2.5'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <Skull className="w-4 h-4 text-[#F06A59] shrink-0" />
+            <div className="min-w-0">
+              <div className="text-xs @xl:text-sm font-bold text-[#FBE8DF] truncate">
+                일일 패왕 토벌전 · 제 {save.day}일차 현상 수배
+              </div>
+              {!compact && (
+                <div className="text-[11px] text-[#C89F96] truncate">
+                  하루 최대 {MAX_WORLD_BOSS_ATTEMPTS_PER_DAY}회 출격 · 승패와 무관하게 누적 토벌 전공 점수 획득
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="text-xs font-mono-num text-[#DFCAA2] shrink-0">
+            잔여 도전 <strong className="text-[#F2C15A]">{attemptsLeft}</strong>/{MAX_WORLD_BOSS_ATTEMPTS_PER_DAY}
+          </div>
+        </div>
+
+        <div className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${compact ? 'p-2.5 space-y-2.5' : 'p-4 space-y-4'}`}>
+          {/* Today's Boss Card */}
+          {bossTpl && bossClass && bossElem && (
+            <div className="rounded-xl border border-[#72382F] bg-gradient-to-r from-[#281412] via-[#1F1411] to-[#17120E] p-3.5 flex flex-col @sm:flex-row items-start @sm:items-center gap-3.5">
+              <HeroPortrait
+                src={bossTpl.portraitUrl}
+                name={bossTpl.name}
+                element={bossTpl.element}
+                size={compact ? 'sm' : 'md'}
+                className="border-[#E05A47] shrink-0"
+              />
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="text-[11px] font-semibold text-[#F08C7E]">
+                  금일 토벌 대상 · {todayBoss.title}
+                </div>
+                <div className="text-base font-bold text-[#FFF2E4] truncate">
+                  {todayBoss.name}
+                </div>
+                <p className="text-xs text-[#CBB89A]">{todayBoss.description}</p>
+                <p className="text-[11px] text-[#E5BC66] italic">“{todayBoss.loreQuote}”</p>
+              </div>
+            </div>
+          )}
+
+          {/* Boss Rotation Preview */}
+          <div className="grid grid-cols-2 @sm:grid-cols-4 gap-1.5">
+            {WORLD_BOSS_DEFS.map((b) => {
+              const isToday = b.id === todayBoss.id;
+              return (
+                <div
+                  key={b.id}
+                  className={`rounded-lg border p-2 text-center ${
+                    isToday
+                      ? 'bg-[#2C1815] border-[#E05A47] text-[#FFE8E0]'
+                      : 'bg-[#14100D] border-[#2E241C] text-[#8F806C]'
+                  }`}
+                >
+                  <div className="text-[11px] font-bold truncate">{b.name}</div>
+                  <div className="text-[10px] mt-0.5">
+                    {isToday ? '금일 출현' : '순환 대기'}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {notice && (
+            <div className="rounded-lg border border-[#4CA97E]/70 bg-[#14251D] px-3 py-2 text-xs font-semibold text-[#89E8BA]">
+              {notice}
+            </div>
+          )}
+
+          {/* Cumulative Milestones */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold text-[#F5E6C8]">
+                누적 토벌 전공 보상 (현재{' '}
+                <strong className="font-mono-num text-[#F2C15A]">{points.toLocaleString()}</strong> pt · 승리 {save.worldBossWins ?? 0}회)
+              </span>
+            </div>
+            <div className="space-y-2">
+              {WORLD_BOSS_MILESTONES.map((ms) => {
+                const claimed = claimedSet.has(ms.id);
+                const ready = !claimed && points >= ms.pointsRequired;
+                const pct = Math.min(100, Math.round((points / ms.pointsRequired) * 100));
+
+                return (
+                  <div
+                    key={ms.id}
+                    className={`rounded-xl border p-3 flex items-center justify-between gap-3 ${
+                      claimed
+                        ? 'bg-[#12100D] border-[#2B241C] opacity-75'
+                        : ready
+                        ? 'bg-[#241B11] border-[#D4A853]'
+                        : 'bg-[#16120E] border-[#3A2D20]'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-bold text-[#FAF0DC]">{ms.label}</span>
+                        <span className="font-mono-num text-[#DFCAA2]">
+                          {Math.min(points, ms.pointsRequired)} / {ms.pointsRequired} pt
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 rounded-full bg-[#0D0B09] overflow-hidden">
+                        <div
+                          className="h-full rounded-full"
+                          style={{
+                            width: `${pct}%`,
+                            backgroundColor: claimed ? '#4CA97E' : ready ? '#F2C15A' : '#E05A47',
+                          }}
+                        />
+                      </div>
+                      <div className="text-[11px] font-medium text-[#E5BC66] truncate">
+                        {formatRewardBundleLabel(ms.reward)}
+                      </div>
+                    </div>
+
+                    <div className="shrink-0">
+                      {claimed ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-[#5ED098]">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          수령 완료
+                        </span>
+                      ) : ready ? (
+                        <button
+                          type="button"
+                          onClick={() => setNotice(onClaimMilestone(ms.id))}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] hover:brightness-110 text-xs font-bold text-[#17110A] cursor-pointer whitespace-nowrap"
+                        >
+                          <Gift className="w-3.5 h-3.5" />
+                          <span>수령</span>
+                        </button>
+                      ) : (
+                        <span className="text-[11px] font-mono-num text-[#8F806C]">
+                          {pct}%
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Right 5 Cols: Difficulty Selector & Launch */}
+      <div
+        className={`@xl:col-span-5 flex flex-col justify-between @xl:min-h-0 @xl:overflow-y-auto overscroll-contain bg-gradient-to-b from-[#231B14] via-[#1C1610] to-[#15110C] ${
+          compact ? 'p-2.5 gap-2' : 'p-4 @2xl:p-5 gap-3.5'
+        }`}
+      >
+        <div className={compact ? 'space-y-2' : 'space-y-3.5'}>
+          <div className="border-b border-[#4A3828] pb-2.5 space-y-1">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-bold text-[#F06A59]">패왕 토벌 작전실</span>
+              <span className="font-mono-num text-[#E5BC66]">
+                기상 {WEATHER_INFO[todayBoss.weather].name} · {enemyFormName}
+              </span>
+            </div>
+            <h2 className={`${compact ? 'text-sm' : 'text-lg'} font-bold text-[#F8EBD2] truncate`}>
+              {mission.title}
+            </h2>
+          </div>
+
+          {/* 3 Challenge Intensities */}
+          <div className="space-y-1.5">
+            <div className="text-xs font-bold text-[#DFCAA2]">토벌 난이도 선택</div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {([
+                { tier: 1 as const, label: '정예 토벌', lv: 10, ptLabel: '승리 +130pt' },
+                { tier: 2 as const, label: '패왕 토벌', lv: 20, ptLabel: '승리 +240pt' },
+                { tier: 3 as const, label: '무신 극한', lv: 30, ptLabel: '승리 +400pt' },
+              ]).map((item) => {
+                const active = selectedTier === item.tier;
+                return (
+                  <button
+                    key={item.tier}
+                    type="button"
+                    onClick={() => setSelectedTier(item.tier)}
+                    className={`rounded-lg border p-2 text-left transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#361A16] border-[#F2C15A] text-[#FFF4DC]'
+                        : 'bg-[#15110D] border-[#3A2E22] text-[#A89780] hover:border-[#7A5E3B]'
+                    }`}
+                  >
+                    <div className="text-xs font-bold truncate">{item.label}</div>
+                    <div className="text-[10.5px] font-mono-num mt-0.5 text-[#E5BC66]">
+                      Lv.{item.lv} · {item.ptLabel}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Matchup Report */}
+          <div className="rounded-lg border border-[#4D3B29] bg-[#14100C] p-2.5 space-y-1.5 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-[#DFCAA2]">전력 비교 평가</span>
+              <span className="font-bold" style={{ color: matchup.verdictColor }}>
+                {matchup.verdictLabel}
+              </span>
+            </div>
+            <div className="flex items-center justify-between font-mono-num text-[11px] text-[#B7A68F]">
+              <span>
+                아군 <strong className="text-[#5ED098]">{matchup.allyPower.toLocaleString()}</strong>
+              </span>
+              <span>
+                토벌군 <strong className="text-[#F06A59]">{matchup.enemyPower.toLocaleString()}</strong>
+              </span>
+            </div>
+            <div className="text-[10.5px] text-[#C8B89A] space-y-0.5">
+              <div>{matchup.formationTip}</div>
+              <div>{matchup.troopTip}</div>
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-[#56412B] bg-[#16110C] p-3 space-y-1 text-xs">
+            <div className="font-bold text-[#F5DFAD] flex items-center gap-1.5">
+              <ShieldAlert className="w-3.5 h-3.5 text-[#F2C15A]" />
+              <span>토벌전 규칙 및 기본 전리품</span>
+            </div>
+            <p className="text-[11px] text-[#B7A68F]">
+              패배하더라도 격파한 적 수에 비례해 토벌 점수가 누적되며, 승리 시 은화 +{mission.rewardsPreview.gold}·제련석 +{mission.rewardsPreview.stones}이 지급됩니다.
+            </p>
+          </div>
+        </div>
+
+        <div className="shrink-0 border-t border-[#4A3828] pt-2.5 space-y-2">
+          {attemptsLeft <= 0 && (
+            <div className="text-[11px] text-[#F06A59] text-center font-semibold">
+              금일 패왕 토벌 횟수를 모두 소진했습니다. 하루를 보내면 초기화됩니다.
+            </div>
+          )}
+          <button
+            type="button"
+            disabled={attemptsLeft <= 0 || save.formationSlots.length === 0}
+            onClick={() => onStartBattle(mission)}
+            className={`w-full inline-flex items-center justify-center gap-2 rounded-lg font-bold transition-all whitespace-nowrap ${
+              compact ? 'py-2 text-xs' : 'py-2.5 text-sm'
+            } ${
+              attemptsLeft > 0 && save.formationSlots.length > 0
+                ? 'bg-gradient-to-r from-[#B83232] via-[#D64242] to-[#B83232] hover:brightness-110 border border-[#E8A559]/75 text-[#FFF7E8] cursor-pointer shadow'
+                : 'bg-[#262019] border border-[#3E3328] text-[#7A6B5A] cursor-not-allowed'
+            }`}
+          >
+            <Flame className="w-4 h-4" />
+            <Swords className="w-4 h-4" />
+            <span>토벌 출격 ({attemptsLeft}/{MAX_WORLD_BOSS_ATTEMPTS_PER_DAY})</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

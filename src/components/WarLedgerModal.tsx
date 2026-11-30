@@ -1,0 +1,472 @@
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  Award,
+  Check,
+  Copy,
+  Download,
+  FileUp,
+  History,
+  Shield,
+  Swords,
+  Trophy,
+  Upload,
+  X,
+} from 'lucide-react';
+import { HERO_TEMPLATES, TROOP_CLASSES } from '../data/gameData';
+import { MAX_TOWER_FLOORS } from '../data/progressionData';
+import { GameSaveState } from '../types/game';
+import { getHeroActiveTroopClass, getPromotionLabel } from '../utils/combatMath';
+import { calculateHeroCombatPower } from '../utils/progressionLogic';
+import { HeroPortrait } from './HeroPortrait';
+
+interface WarLedgerModalProps {
+  save: GameSaveState;
+  compact?: boolean;
+  onImportSaveJson: (rawJson: string) => { ok: boolean; message: string };
+  onClose: () => void;
+}
+
+const DIFF_LABEL: Record<number, string> = {
+  1: '초급',
+  2: '중급',
+  3: '고급',
+  4: '패왕',
+  5: '폐업',
+  6: '악몽Ⅰ',
+  7: '악몽Ⅱ',
+  8: '악몽Ⅲ',
+  9: '악몽Ⅳ',
+  10: '악몽Ⅴ',
+};
+
+export const WarLedgerModal: React.FC<WarLedgerModalProps> = ({
+  save,
+  compact = false,
+  onImportSaveJson,
+  onClose,
+}) => {
+  const [tab, setTab] = useState<'LEDGER' | 'BACKUP'>('LEDGER');
+  const [importText, setImportText] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const heroRankings = useMemo(() => {
+    const deployedSet = new Set(save.deployedIds ?? []);
+    return Object.values(save.roster)
+      .map((hero) => {
+        const tpl = HERO_TEMPLATES[hero.id];
+        const clsId = getHeroActiveTroopClass(hero, save.inventory);
+        const cls = TROOP_CLASSES[clsId];
+        const slot = save.formationSlots.find((s) => s.heroId === hero.id);
+        const power = calculateHeroCombatPower(hero, save, slot?.row ?? 'FRONT');
+        return {
+          hero,
+          tpl,
+          clsName: cls?.name ?? hero.troopClass,
+          power,
+          deployed: deployedSet.has(hero.id),
+        };
+      })
+      .sort((a, b) => b.hero.kills - a.hero.kills || b.power - a.power);
+  }, [save]);
+
+  const deployedTotalPower = useMemo(
+    () => heroRankings.filter((r) => r.deployed).reduce((sum, r) => sum + r.power, 0),
+    [heroRankings]
+  );
+
+  const totalBattles = Math.max(
+    save.totalBattles ?? 0,
+    (save.battleHistory ?? []).length
+  );
+  const totalVictories = Math.max(
+    save.totalVictories ?? 0,
+    (save.battleHistory ?? []).filter((b) => b.victory).length
+  );
+  const totalKills = Math.max(
+    save.totalKills ?? 0,
+    heroRankings.reduce((sum, r) => sum + r.hero.kills, 0)
+  );
+  const winRate = totalBattles > 0 ? Math.round((totalVictories / totalBattles) * 100) : 0;
+  const highestDiff = save.highestDifficultyCleared ?? 0;
+  const highestTower = save.highestTowerFloor ?? 0;
+  const history = save.battleHistory ?? [];
+
+  const handleCopySave = async () => {
+    try {
+      const json = JSON.stringify(save);
+      await navigator.clipboard.writeText(json);
+      setCopied(true);
+      setFeedback({ ok: true, text: '현재 세이브 데이터를 클립보드에 복사했습니다.' });
+      window.setTimeout(() => setCopied(false), 2200);
+    } catch {
+      setFeedback({ ok: false, text: '클립보드 복사에 실패했습니다. 파일 다운로드를 이용하세요.' });
+    }
+  };
+
+  const handleDownloadSave = () => {
+    const json = JSON.stringify(save, null, 2);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `gunwoongjeon_day${save.day}_save.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setFeedback({ ok: true, text: `gunwoongjeon_day${save.day}_save.json 백업 파일을 저장했습니다.` });
+  };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = typeof reader.result === 'string' ? reader.result : '';
+      setImportText(text);
+      const res = onImportSaveJson(text);
+      setFeedback({ ok: res.ok, text: res.message });
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const handleApplyImportText = () => {
+    const res = onImportSaveJson(importText);
+    setFeedback({ ok: res.ok, text: res.message });
+  };
+
+  return (
+    <div
+      onClick={onClose}
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/80 ${
+        compact ? 'p-1.5' : 'p-3 @xl:p-4'
+      }`}
+    >
+      <div
+        data-testid="war-ledger-modal"
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-4xl max-h-[92vh] flex flex-col rounded-xl bg-[#18130E] border-2 border-[#8D6C3E] shadow-2xl overflow-hidden"
+      >
+        {/* Header */}
+        <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-3 border-b border-[#4C3926] bg-gradient-to-r from-[#241A12] via-[#322418] to-[#241A12]">
+          <div className="min-w-0">
+            <h2 className="text-base @xl:text-lg font-bold text-[#F8EBD2] flex items-center gap-2 truncate">
+              <Trophy className="w-4 h-4 text-[#F2C15A] shrink-0" />
+              <span>군부 전적실 · 장수 공훈 · 세이브 관리</span>
+            </h2>
+            <p className="text-xs text-[#BDA98B] mt-0.5 truncate">
+              출정 전력 평가, 일등공신 랭킹 및 JSON 백업/복원을 관리합니다.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-[#B7A68F] hover:text-white hover:bg-[#2A2017] cursor-pointer shrink-0"
+            aria-label="닫기"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Sub Tabs */}
+        <div className="shrink-0 flex items-center gap-2 px-4 py-2 border-b border-[#34271B] bg-[#130F0B]">
+          <button
+            type="button"
+            onClick={() => setTab('LEDGER')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+              tab === 'LEDGER'
+                ? 'bg-[#2C2014] border-[#D4A853] text-[#FFF2D6]'
+                : 'bg-[#17130F] border-[#3B2E20] text-[#9F9280] hover:text-[#EAE0D0]'
+            }`}
+          >
+            <History className="w-3.5 h-3.5 text-[#D4A853]" />
+            <span>군단 전적 · 공훈</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('BACKUP')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+              tab === 'BACKUP'
+                ? 'bg-[#2C2014] border-[#D4A853] text-[#FFF2D6]'
+                : 'bg-[#17130F] border-[#3B2E20] text-[#9F9280] hover:text-[#EAE0D0]'
+            }`}
+          >
+            <Download className="w-3.5 h-3.5 text-[#5ED098]" />
+            <span>세이브 백업 · 복원</span>
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-4">
+          {tab === 'LEDGER' && (
+            <>
+              {/* Top KPI Summary Grid */}
+              <div className="grid grid-cols-2 @xl:grid-cols-4 gap-2.5">
+                <div className="rounded-xl border border-[#473625] bg-[#14100C] p-3">
+                  <div className="text-[11px] text-[#B7A68F]">출정 편성 전투력</div>
+                  <div className="text-lg font-bold font-mono-num text-[#F2C15A] mt-0.5">
+                    {deployedTotalPower.toLocaleString()}
+                  </div>
+                  <div className="text-[11px] text-[#8F806C] mt-0.5">
+                    편성 {save.formationSlots.length}/8명 · 보유 {heroRankings.length}명
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#473625] bg-[#14100C] p-3">
+                  <div className="text-[11px] text-[#B7A68F]">전투 승전 기록</div>
+                  <div className="text-lg font-bold font-mono-num text-[#5ED098] mt-0.5">
+                    {totalVictories}승 / {totalBattles}전
+                  </div>
+                  <div className="text-[11px] font-mono-num text-[#8F806C] mt-0.5">
+                    승률 {winRate}% · 누적 {totalKills.toLocaleString()}격파
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#473625] bg-[#14100C] p-3">
+                  <div className="text-[11px] text-[#B7A68F]">천하비무탑 최고</div>
+                  <div className="text-lg font-bold font-mono-num text-[#6BB5F5] mt-0.5">
+                    {highestTower}층 / {MAX_TOWER_FLOORS}층
+                  </div>
+                  <div className="text-[11px] text-[#8F806C] mt-0.5">
+                    {highestTower >= MAX_TOWER_FLOORS ? '정상 제패 완료' : '단계별 시련 도전'}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#473625] bg-[#14100C] p-3">
+                  <div className="text-[11px] text-[#B7A68F]">정복 최고 난이도</div>
+                  <div className="text-lg font-bold font-mono-num text-[#FB7185] mt-0.5">
+                    {highestDiff > 0 ? DIFF_LABEL[highestDiff] ?? `${highestDiff}단계` : '미정복'}
+                  </div>
+                  <div className="text-[11px] text-[#8F806C] mt-0.5">
+                    위명 {save.fame.toLocaleString()} · 제 {save.day}일차
+                  </div>
+                </div>
+              </div>
+
+              {/* MVP Generals & Recent Battles */}
+              <div className="grid grid-cols-1 @2xl:grid-cols-2 gap-4">
+                <div className="rounded-xl border border-[#473625] bg-[#130F0B] p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-bold text-[#F5E6C8] flex items-center gap-1.5">
+                      <Award className="w-4 h-4 text-[#F2C15A]" />
+                      <span>아군 일등공신 랭킹</span>
+                    </h3>
+                    <span className="text-[11px] text-[#9E8E78]">누적 격파·전투력 기준</span>
+                  </div>
+                  {heroRankings.length === 0 ? (
+                    <div className="text-xs text-[#8F806C] py-6 text-center">
+                      등용된 장수가 없습니다.
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5 max-h-[300px] overflow-y-auto pr-1">
+                      {heroRankings.slice(0, 12).map((row, idx) => (
+                        <div
+                          key={row.hero.id}
+                          className="flex items-center justify-between gap-2 p-2 rounded-lg border border-[#32261A] bg-[#18130E]"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={`w-5 text-center text-xs font-mono-num font-bold shrink-0 ${
+                                idx === 0
+                                  ? 'text-[#F2C15A]'
+                                  : idx === 1
+                                  ? 'text-[#D6DCE5]'
+                                  : idx === 2
+                                  ? 'text-[#CD8C52]'
+                                  : 'text-[#8F806C]'
+                              }`}
+                            >
+                              {idx + 1}
+                            </span>
+                            <HeroPortrait
+                              src={row.tpl.portraitUrl}
+                              name={row.tpl.name}
+                              element={row.tpl.element}
+                              promotionTier={row.hero.promotionTier}
+                              gongsunMasterRank={row.hero.gongsunMasterRank}
+                              size="xs"
+                            />
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-[#FAF0DC] truncate">
+                                {row.tpl.name}{' '}
+                                <span className="text-[10.5px] font-normal text-[#C8B89A]">
+                                  · {getPromotionLabel(row.hero.promotionTier ?? 0)}
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-[#9E8E78] truncate">
+                                {row.clsName} · 전투력{' '}
+                                <span className="font-mono-num text-[#DFCAA2]">
+                                  {row.power.toLocaleString()}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                          <div className="text-right font-mono-num shrink-0">
+                            <div className="text-xs font-bold text-[#5ED098]">
+                              {row.hero.kills}격파
+                            </div>
+                            <div className="text-[10.5px] text-[#9E8E78]">
+                              {row.hero.battlesWon}승
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Recent Battles */}
+                <div className="rounded-xl border border-[#473625] bg-[#130F0B] p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-bold text-[#F5E6C8] flex items-center gap-1.5">
+                      <Swords className="w-4 h-4 text-[#E05A47]" />
+                      <span>최근 전장 출정 기록</span>
+                    </h3>
+                    <span className="text-[11px] font-mono-num text-[#9E8E78]">
+                      최근 {history.length}건
+                    </span>
+                  </div>
+                  {history.length === 0 ? (
+                    <div className="text-xs text-[#8F806C] py-6 text-center">
+                      아직 출정 전투 기록이 없습니다. 전장에 나서 첫 승리를 거두세요!
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5 max-h-[300px] overflow-y-auto pr-1">
+                      {history.map((rec) => {
+                        const mvpName = rec.mvpHeroId
+                          ? HERO_TEMPLATES[rec.mvpHeroId]?.name
+                          : null;
+                        return (
+                          <div
+                            key={rec.id}
+                            className="p-2 rounded-lg border border-[#32261A] bg-[#18130E] flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 text-xs">
+                                <span
+                                  className={`font-bold shrink-0 ${
+                                    rec.victory ? 'text-[#5ED098]' : 'text-[#F06A59]'
+                                  }`}
+                                >
+                                  {rec.victory ? '승전' : '철수'}
+                                </span>
+                                <span className="font-bold text-[#FAF0DC] truncate">
+                                  {rec.missionTitle}
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-[#9E8E78] truncate mt-0.5">
+                                제 {rec.day}일 · {DIFF_LABEL[rec.difficulty] ?? `${rec.difficulty}단계`} ·{' '}
+                                {rec.turnsTaken}턴
+                                {mvpName ? ` · 수훈 ${mvpName}(${rec.mvpKills}격파)` : ''}
+                              </div>
+                            </div>
+                            <div className="text-xs font-mono-num font-semibold text-[#D4A853] shrink-0">
+                              +{rec.goldEarned}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+
+          {tab === 'BACKUP' && (
+            <div className="space-y-4">
+              {feedback && (
+                <div
+                  className={`px-3 py-2 rounded-lg border text-xs font-semibold ${
+                    feedback.ok
+                      ? 'border-[#4CA97E]/70 bg-[#15281F] text-[#89E8BA]'
+                      : 'border-[#E05A47]/70 bg-[#2C1513] text-[#FFB2A8]'
+                  }`}
+                >
+                  {feedback.text}
+                </div>
+              )}
+
+              <div className="rounded-xl border border-[#473625] bg-[#14100C] p-4 space-y-3">
+                <h3 className="text-sm font-bold text-[#F5E6C8] flex items-center gap-2">
+                  <Shield className="w-4 h-4 text-[#5ED098]" />
+                  <span>현재 진행 데이터 백업 (내보내기)</span>
+                </h3>
+                <p className="text-xs text-[#B7A68F]">
+                  브라우저 저장소 초기화에 대비해 세이브 데이터를 JSON 파일로 보관하거나 코드로 복사할 수 있습니다.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={handleDownloadSave}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] hover:brightness-110 text-xs font-bold text-[#17110A] cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>JSON 백업 파일 저장</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCopySave}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[#6E5333] bg-[#241B13] hover:bg-[#33261B] text-xs font-bold text-[#F3DFB1] cursor-pointer"
+                  >
+                    {copied ? (
+                      <Check className="w-3.5 h-3.5 text-[#5ED098]" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5 text-[#D4A853]" />
+                    )}
+                    <span>{copied ? '복사 완료' : '세이브 코드 복사'}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[#473625] bg-[#14100C] p-4 space-y-3">
+                <h3 className="text-sm font-bold text-[#F5E6C8] flex items-center gap-2">
+                  <Upload className="w-4 h-4 text-[#6BB5F5]" />
+                  <span>세이브 데이터 불러오기 (복원)</span>
+                </h3>
+                <p className="text-xs text-[#B7A68F]">
+                  저장해 둔 JSON 백업 파일을 선택하거나 세이브 코드를 아래 입력창에 붙여넣어 복원합니다.
+                </p>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  onChange={handleFileUpload}
+                  className="hidden"
+                />
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#4F94D4]/70 bg-[#152436] hover:bg-[#1D3149] text-xs font-bold text-[#B9DDFF] cursor-pointer"
+                  >
+                    <FileUp className="w-3.5 h-3.5" />
+                    <span>백업 JSON 파일 선택</span>
+                  </button>
+                </div>
+                <textarea
+                  value={importText}
+                  onChange={(e) => setImportText(e.target.value)}
+                  rows={4}
+                  placeholder="여기에 백업한 세이브 JSON 코드를 붙여넣으세요..."
+                  className="w-full rounded-lg bg-[#0E0B08] border border-[#3B2E20] p-2.5 text-xs font-mono text-[#E8DEC9] placeholder:text-[#6E604F] focus:outline-none focus:border-[#D4A853]"
+                />
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    disabled={!importText.trim()}
+                    onClick={handleApplyImportText}
+                    className="px-4 py-2 rounded-lg bg-[#2E8B6E] hover:bg-[#38A381] disabled:opacity-40 disabled:cursor-not-allowed text-xs font-bold text-white cursor-pointer"
+                  >
+                    세이브 데이터 복원 적용
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

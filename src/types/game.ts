@@ -645,6 +645,10 @@ export interface MissionDef {
   recommendedLevel: number;
   weather: WeatherType;
   terrainFocus: TerrainType;
+  towerFloor?: number;
+  provinceId?: string;
+  raidBossId?: string;
+  isCitadelDefense?: boolean;
   enemyFormationId?: FormationId;
   tacticalDoctrine?: string;
   tacticalDoctrineDesc?: string;
@@ -933,6 +937,186 @@ export interface HorseItemBag {
   retrainScroll: number;
 }
 
+export type DailyQuestId = 'daily_battle' | 'daily_citadel' | 'daily_growth' | 'daily_bond' | 'daily_all';
+
+export interface DailyQuestState {
+  progress: Record<DailyQuestId, number>;
+  claimed: Record<DailyQuestId, boolean>;
+}
+
+export interface ProgressionRewardBundle {
+  gold?: number;
+  fame?: number;
+  stones?: number;
+  tickets?: number;
+  seals?: number;
+  masterBooks?: number;
+  giftWine?: number;
+  classManuals?: number;
+  lowBooks?: number;
+  midBooks?: number;
+  highBooks?: number;
+  legendBooks?: number;
+  horseSummon?: number;
+  horseFeed?: number;
+  fragments?: number;
+  wood?: number;
+  iron?: number;
+  stoneMat?: number;
+}
+
+export type StrategyTechBranch = 'MILITARY' | 'GOVERNANCE' | 'STRATAGEM';
+
+export interface StrategyTechDef {
+  id: string;
+  branch: StrategyTechBranch;
+  tier: 1 | 2 | 3 | 4;
+  title: string;
+  hanja: string;
+  description: string;
+  effectPerLevelLabel: string;
+  maxLevel: number;
+  fameCostBase: number;
+  goldCostBase: number;
+  prerequisiteId?: string;
+}
+
+export interface ProvinceDef {
+  id: string;
+  name: string;
+  hanja: string;
+  tier: 1 | 2 | 3;
+  regionLabel: string;
+  factionName: string;
+  governorBossId: string;
+  escortIds: string[];
+  difficulty: MissionDifficulty;
+  recommendedLevel: number;
+  mapX: number;
+  mapY: number;
+  neighbors: string[];
+  weather: WeatherType;
+  terrainFocus: TerrainType;
+  enemyFormationId: FormationId;
+  captureReward: ProgressionRewardBundle;
+  dailyTributeLabel: string;
+  dailyTribute: {
+    gold?: number;
+    wood?: number;
+    iron?: number;
+    stoneMat?: number;
+    fame?: number;
+    seals?: number;
+    masterBooks?: number;
+  };
+}
+
+export interface ImperialRankDef {
+  rank: number;
+  title: string;
+  hanja: string;
+  requiredProvinces: number;
+  dailyGoldBonus: number;
+  allStatsPct: number;
+}
+
+export interface WorldBossDef {
+  id: string;
+  name: string;
+  title: string;
+  bossTemplateId: string;
+  escortIds: string[];
+  weather: WeatherType;
+  terrainFocus: TerrainType;
+  enemyFormationId: FormationId;
+  description: string;
+  loreQuote: string;
+}
+
+export interface WorldBossMilestoneDef {
+  id: string;
+  pointsRequired: number;
+  label: string;
+  reward: ProgressionRewardBundle;
+}
+
+export interface ImperialEventOption {
+  label: string;
+  summary: string;
+  costGold?: number;
+  reward: ProgressionRewardBundle;
+  orderDelta?: number;
+  supportDelta?: number;
+}
+
+export interface ImperialEventDef {
+  id: string;
+  title: string;
+  categoryLabel: string;
+  description: string;
+  optionA: ImperialEventOption;
+  optionB: ImperialEventOption;
+}
+
+export interface DailyQuestDef {
+  id: DailyQuestId;
+  title: string;
+  description: string;
+  target: number;
+  reward: ProgressionRewardBundle;
+}
+
+export type AchievementCategory = 'COMBAT' | 'GROWTH' | 'CITADEL' | 'COLLECTION';
+
+export interface AchievementDef {
+  id: string;
+  category: AchievementCategory;
+  title: string;
+  description: string;
+  target: number;
+  reward: ProgressionRewardBundle;
+}
+
+export type CitadelCivicActionId = 'TAX_LEVY' | 'GRAIN_RELIEF';
+
+export interface CitadelMilestoneDef {
+  id: string;
+  title: string;
+  description: string;
+  metric: 'TOTAL_LEVEL' | 'ASSIGNED_OFFICERS' | 'ACTIVE_SYNERGY' | 'WALL_DEFENSE';
+  target: number;
+  reward: ProgressionRewardBundle;
+}
+
+export interface BattleHistoryRecord {
+  id: string;
+  day: number;
+  missionId: string;
+  missionTitle: string;
+  difficulty: MissionDifficulty;
+  victory: boolean;
+  turnsTaken: number;
+  mvpHeroId?: string;
+  mvpKills: number;
+  goldEarned: number;
+  towerFloor?: number;
+}
+
+export interface TowerFloorSpec {
+  floor: number;
+  title: string;
+  subtitle: string;
+  region: string;
+  difficulty: MissionDifficulty;
+  recommendedLevel: number;
+  weather: WeatherType;
+  terrainFocus: TerrainType;
+  enemyFormationId: FormationId;
+  bossId: string;
+  escortIds: string[];
+  firstClearReward: ProgressionRewardBundle;
+}
+
 export interface GameSaveState {
   started: boolean;
   day: number;
@@ -981,6 +1165,29 @@ export interface GameSaveState {
   specialRegiments?: Record<string, SpecialRegimentState>;
   horses?: HorseInstance[];
   horseItems?: HorseItemBag;
+  highestTowerFloor?: number;
+  towerClaimedFloors?: number[];
+  dailySweepsUsed?: number;
+  clearedDifficulties?: number[];
+  totalBattles?: number;
+  totalVictories?: number;
+  totalKills?: number;
+  highestDifficultyCleared?: number;
+  battleHistory?: BattleHistoryRecord[];
+  dailyQuests?: DailyQuestState;
+  claimedAchievementIds?: string[];
+  strategyTechLevels?: Record<string, number>;
+  conqueredProvinceIds?: string[];
+  worldBossPoints?: number;
+  worldBossWins?: number;
+  claimedWorldBossMilestones?: string[];
+  worldBossAttemptsToday?: number;
+  pendingImperialEventId?: string | null;
+  imperialEventsResolved?: number;
+  claimedCitadelMilestones?: string[];
+  citadelTaxLevyUsedToday?: boolean;
+  citadelReliefUsedToday?: boolean;
+  citadelDefenseDoneToday?: boolean;
   soundMuted: boolean;
   missionsSeed: number;
 }

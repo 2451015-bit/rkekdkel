@@ -7377,10 +7377,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 {showRingSkills && ringUnit.team === 'ALLY' && (
                   <div
                     onClick={(e) => e.stopPropagation()}
-                    className={`pointer-events-auto absolute top-1/2 -translate-y-1/2 z-50 ${
+                    className={`pointer-events-auto absolute z-50 ${
                       compact ? 'w-[180px] p-2' : 'w-[210px] p-2.5'
-                    } rounded-xl bg-[#1E1610]/96 border-2 border-[#D4A853] shadow-2xl space-y-1.5 ${
-                      ringPos.openLeft ? 'right-[104%]' : 'left-[104%]'
+                    } rounded-xl bg-[#1E1610]/96 border-2 border-[#D4A853] shadow-2xl space-y-1.5 top-[104%] left-1/2 -translate-x-1/2 @md:top-1/2 @md:-translate-y-1/2 @md:translate-x-0 ${
+                      ringPos.openLeft ? '@md:left-auto @md:right-[104%]' : '@md:left-[104%]'
                     }`}
                   >
                     <div className="flex items-center justify-between border-b border-[#4A3826] pb-1">
@@ -7737,11 +7737,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
             {/* Two-Column Body */}
             <div
               className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${
-                compact ? 'p-2.5 gap-2' : 'p-3 @2xl:p-4 gap-3'
-              } grid grid-cols-12 text-[#EFE3CC]`}
+                compact ? 'p-2.5 gap-2.5' : 'p-3 @2xl:p-4 gap-3'
+              } grid grid-cols-1 @sm:grid-cols-12 text-[#EFE3CC]`}
             >
               {/* LEFT COLUMN: Portrait + Faction + Vertical Troop + 5 Core Stats + 전기 */}
-              <div className={`col-span-4 flex flex-col justify-between gap-1.5 border-r border-[#493725] ${compact ? 'pr-2' : 'pr-3'}`}>
+              <div className={`@sm:col-span-4 flex flex-col justify-between gap-1.5 border-b pb-2.5 @sm:pb-0 @sm:border-b-0 @sm:border-r border-[#493725] ${compact ? '@sm:pr-2' : '@sm:pr-3'}`}>
                 <div className="space-y-1.5">
                   {/* Portrait + Vertical Troop Tag */}
                   <div className="flex items-start justify-center gap-1.5">
@@ -7881,7 +7881,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
               </div>
 
               {/* RIGHT COLUMN: Tab Content + Bottom 4-Tab Bar */}
-              <div className="col-span-8 flex flex-col justify-between gap-2.5 min-w-0">
+              <div className="@sm:col-span-8 flex flex-col justify-between gap-2.5 min-w-0">
                 {showInfoBio ? (
                   <div className="flex-1 rounded-lg bg-[#20170F] border border-[#543F29] p-3 space-y-2 text-xs leading-relaxed text-[#E9DBC0]">
                     <div className="flex items-center justify-between border-b border-[#463422] pb-1.5">

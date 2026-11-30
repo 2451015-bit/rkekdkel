@@ -19,6 +19,9 @@ import {
   Droplets,
   Castle,
   BookOpen,
+  Crown,
+  Zap,
+  Flag,
 } from 'lucide-react';
 import {
   BACKDROP_WAR_MAP,
@@ -43,6 +46,7 @@ import {
   MissionDifficulty,
   SkillDef,
   TerrainType,
+  GameSaveState,
 } from '../types/game';
 import {
   calculateEnemyDerived,
@@ -52,16 +56,25 @@ import {
   getSkillLevelBadgeText,
   getSkillLevelSystem,
 } from '../utils/combatMath';
+import { MAX_WORLD_BOSS_ATTEMPTS_PER_DAY } from '../data/strategyExpansionData';
+import { canSweepMission, evaluateExpeditionMatchup } from '../utils/progressionLogic';
 import { HeroPortrait } from './HeroPortrait';
 import { TacticalGuideModal } from './TacticalGuideModal';
+import { TowerArenaPanel } from './TowerArenaPanel';
+import { UnificationMapPanel } from './UnificationMapPanel';
+import { WorldBossPanel } from './WorldBossPanel';
 
 interface ExpeditionViewProps {
   missions: MissionDef[];
   formationSlots: FormationSlot[];
   activeCitadelEdicts?: CitadelEdictId[];
+  saveState?: GameSaveState;
+  initialViewMode?: 'THEATER' | 'TOWER' | 'UNIFICATION' | 'WORLD_BOSS';
   compact?: boolean;
   onRefreshMissions: () => void;
   onStartBattle: (mission: MissionDef) => void;
+  onSweepMission?: (mission: MissionDef) => string;
+  onClaimWorldBossMilestone?: (milestoneId: string) => string;
 }
 
 const NORMAL_DIFFICULTIES: MissionDifficulty[] = [1, 2, 3, 4, 5];
@@ -254,10 +267,22 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
   missions,
   formationSlots,
   activeCitadelEdicts = [],
+  saveState,
+  initialViewMode,
   compact = false,
   onRefreshMissions,
   onStartBattle,
+  onSweepMission,
+  onClaimWorldBossMilestone,
 }) => {
+  const [viewMode, setViewMode] = useState<'THEATER' | 'TOWER' | 'UNIFICATION' | 'WORLD_BOSS'>(
+    initialViewMode ?? 'THEATER'
+  );
+  useEffect(() => {
+    if (initialViewMode) {
+      setViewMode(initialViewMode);
+    }
+  }, [initialViewMode]);
   const [selectedCategory, setSelectedCategory] = useState<MissionCategory>('STANDARD');
   const [selectedMissionId, setSelectedMissionId] = useState<string>(missions[0]?.id ?? '');
   const [difficultyOverride, setDifficultyOverride] = useState<Record<string, MissionDifficulty>>({});
@@ -265,6 +290,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
   const [showReconModal, setShowReconModal] = useState<boolean>(false);
   const [reconTile, setReconTile] = useState<{ x: number; y: number } | null>(null);
   const [showTacticalGuide, setShowTacticalGuide] = useState<boolean>(false);
+  const [sweepFeedback, setSweepFeedback] = useState<string | null>(null);
 
   const groupedMissions = useMemo(() => {
     const map: Record<MissionCategory, MissionDef[]> = {
@@ -359,25 +385,37 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
     .filter((entry) => entry.count > 0);
 
   const handleSelectTheater = (cat: MissionCategory) => {
+    setViewMode('THEATER');
     setSelectedCategory(cat);
+    setSweepFeedback(null);
     const firstInCat = groupedMissions[cat][0];
     if (firstInCat) setSelectedMissionId(firstInCat.id);
   };
 
+  const matchupReport = useMemo(
+    () => (saveState ? evaluateExpeditionMatchup(saveState, selectedMission) : null),
+    [saveState, selectedMission]
+  );
+
+  const sweepStatus = useMemo(
+    () => (saveState ? canSweepMission(saveState, selectedMission) : null),
+    [saveState, selectedMission]
+  );
+
   return (
     <div
       data-testid="expedition-difficulty-hub"
-      className="flex-1 min-h-0 h-full max-h-[750px] flex flex-col rounded-xl bg-[#16181E] border-2 border-[#7A5F3A]/85 shadow-2xl overflow-hidden"
+      className="flex-1 min-h-0 h-full @xl:max-h-[750px] flex flex-col rounded-xl bg-[#16181E] border-2 border-[#7A5F3A]/85 shadow-2xl overflow-hidden"
     >
-      {/* Top Theater Bar (Strictly essential switcher + refresh) */}
+      {/* Top Theater Bar (Wrap-safe on portrait mobile so Unification/WorldBoss never clip) */}
       <div
         className={`shrink-0 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-[#1A1410] via-[#281E16] to-[#1A1410] border-b border-[#6E5434] ${
-          compact ? 'px-2.5 py-1' : 'px-4 py-2.5'
+          compact ? 'px-2.5 py-1.5' : 'px-4 py-2.5'
         }`}
       >
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
           {THEATERS.map((theater) => {
-            const active = theater.id === selectedCategory;
+            const active = viewMode === 'THEATER' && theater.id === selectedCategory;
             return (
               <button
                 key={theater.id}
@@ -396,6 +434,75 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
               </button>
             );
           })}
+          {saveState && onSweepMission && (
+            <>
+              <button
+                type="button"
+                data-testid="expedition-tower-tab"
+                onClick={() => {
+                  setViewMode('TOWER');
+                  setSweepFeedback(null);
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-lg border font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  compact ? 'px-2.5 py-0.5 text-[11px]' : 'px-3.5 py-1.5 text-xs @2xl:text-sm'
+                } ${
+                  viewMode === 'TOWER'
+                    ? 'border-[#F2C15A] bg-[#2D2010] text-[#FFF3D1]'
+                    : 'border-[#4D3B24] bg-[#19140E]/90 text-[#DFC48C] hover:text-[#FFF2D6] hover:border-[#C29747]'
+                }`}
+              >
+                <Crown className="w-4 h-4 text-[#F2C15A]" />
+                <span>천하비무탑</span>
+                <span className="font-mono-num text-[10px] text-[#F2C15A]">
+                  ({saveState.highestTowerFloor ?? 0}/30)
+                </span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="expedition-unification-tab"
+                onClick={() => {
+                  setViewMode('UNIFICATION');
+                  setSweepFeedback(null);
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-lg border font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  compact ? 'px-2.5 py-0.5 text-[11px]' : 'px-3.5 py-1.5 text-xs @2xl:text-sm'
+                } ${
+                  viewMode === 'UNIFICATION'
+                    ? 'border-[#5ED098] bg-[#162C21] text-[#E6FFF2]'
+                    : 'border-[#335042] bg-[#141D18]/90 text-[#A7DFC2] hover:text-[#E6FFF2] hover:border-[#5ED098]'
+                }`}
+              >
+                <Flag className="w-4 h-4 text-[#5ED098]" />
+                <span>천하통일</span>
+                <span className="font-mono-num text-[10px] text-[#5ED098]">
+                  ({(saveState.conqueredProvinceIds ?? []).length}/12)
+                </span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="expedition-worldboss-tab"
+                onClick={() => {
+                  setViewMode('WORLD_BOSS');
+                  setSweepFeedback(null);
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-lg border font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  compact ? 'px-2.5 py-0.5 text-[11px]' : 'px-3.5 py-1.5 text-xs @2xl:text-sm'
+                } ${
+                  viewMode === 'WORLD_BOSS'
+                    ? 'border-[#F06A59] bg-[#321513] text-[#FFE8E3]'
+                    : 'border-[#5A2D28] bg-[#1E1312]/90 text-[#E8A79D] hover:text-[#FFE8E3] hover:border-[#F06A59]'
+                }`}
+              >
+                <Skull className="w-4 h-4 text-[#F06A59]" />
+                <span>패왕 토벌전</span>
+                <span className="font-mono-num text-[10px] text-[#F06A59]">
+                  ({Math.max(0, MAX_WORLD_BOSS_ATTEMPTS_PER_DAY - (saveState.worldBossAttemptsToday ?? 0))}/{MAX_WORLD_BOSS_ATTEMPTS_PER_DAY})
+                </span>
+              </button>
+            </>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -417,25 +524,48 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
             <BookOpen className="w-3.5 h-3.5 text-[#F3CA67]" />
             <span>전술 가이드</span>
           </button>
-          <button
-            type="button"
-            onClick={onRefreshMissions}
-            className={`inline-flex items-center gap-1.5 rounded-lg border border-[#6E5333] bg-[#281E15] hover:bg-[#382A1D] font-bold text-[#F3DFB1] transition-colors whitespace-nowrap cursor-pointer ${
-              compact ? 'px-2 py-0.5 text-[11px]' : 'px-3 py-1.5 text-xs'
-            }`}
-          >
-            <RefreshCw className="w-3.5 h-3.5 text-[#D4A853]" />
-            <span>전장 탐색</span>
-          </button>
+          {viewMode === 'THEATER' && (
+            <button
+              type="button"
+              onClick={onRefreshMissions}
+              className={`inline-flex items-center gap-1.5 rounded-lg border border-[#6E5333] bg-[#281E15] hover:bg-[#382A1D] font-bold text-[#F3DFB1] transition-colors whitespace-nowrap cursor-pointer ${
+                compact ? 'px-2 py-0.5 text-[11px]' : 'px-3 py-1.5 text-xs'
+              }`}
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-[#D4A853]" />
+              <span>전장 탐색</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Main Campaign Stage: War Map Table (Left) + Compact Sortie Dossier (Right) */}
-      <div className="flex-1 min-h-0 grid grid-cols-12 overflow-hidden">
+      {/* Main Campaign Stage: Tower / Unification / World Boss OR War Map Table */}
+      {viewMode === 'TOWER' && saveState && onSweepMission ? (
+        <TowerArenaPanel
+          save={saveState}
+          compact={compact}
+          onStartBattle={onStartBattle}
+          onSweepMission={onSweepMission}
+        />
+      ) : viewMode === 'UNIFICATION' && saveState ? (
+        <UnificationMapPanel
+          save={saveState}
+          compact={compact}
+          onStartBattle={onStartBattle}
+        />
+      ) : viewMode === 'WORLD_BOSS' && saveState && onClaimWorldBossMilestone ? (
+        <WorldBossPanel
+          save={saveState}
+          compact={compact}
+          onStartBattle={onStartBattle}
+          onClaimMilestone={onClaimWorldBossMilestone}
+        />
+      ) : (
+      <div className="flex-1 min-h-0 flex flex-col overflow-y-auto overscroll-contain @xl:grid @xl:grid-cols-12 @xl:overflow-hidden">
         {/* Left War Map Canvas */}
         <div
           data-testid={`battlefield-column-${selectedCategory}`}
-          className="col-span-7 relative min-h-0 h-full overflow-hidden border-r border-[#57422B] bg-[#120F0C]"
+          className="shrink-0 h-[270px] sm:h-[320px] @xl:h-full @xl:col-span-7 relative min-h-0 overflow-hidden border-b @xl:border-b-0 @xl:border-r border-[#57422B] bg-[#120F0C]"
         >
           <img
             src={BACKDROP_WAR_MAP}
@@ -602,8 +732,8 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
 
         {/* Right Compact Tactical Dossier (Only essentials, zero wall of text) */}
         <div
-          className={`col-span-5 flex flex-col justify-between min-h-0 overflow-y-auto overscroll-contain bg-gradient-to-b from-[#231B14] via-[#1C1610] to-[#15110C] ${
-            compact ? 'p-2 gap-1.5' : 'p-4 @2xl:p-5 gap-3.5'
+          className={`@xl:col-span-5 flex flex-col justify-between @xl:min-h-0 @xl:overflow-y-auto overscroll-contain bg-gradient-to-b from-[#231B14] via-[#1C1610] to-[#15110C] ${
+            compact ? 'p-2.5 gap-2' : 'p-4 @2xl:p-5 gap-3.5'
           }`}
         >
           <div className={compact ? 'space-y-1.5' : 'space-y-3.5'}>
@@ -950,6 +1080,29 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                   특화 드랍: {selectedMission.bonusDropHint}
                 </div>
               )}
+
+              {matchupReport && !compact && (
+                <div className="rounded border border-[#443525] bg-[#130F0B] px-2.5 py-1.5 space-y-0.5 text-[10.5px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono-num text-[#B7A68F]">
+                      아군 <strong className="text-[#5ED098]">{matchupReport.allyPower.toLocaleString()}</strong> vs 적군{' '}
+                      <strong className="text-[#F06A59]">{matchupReport.enemyPower.toLocaleString()}</strong>
+                    </span>
+                    <span className="font-bold" style={{ color: matchupReport.verdictColor }}>
+                      {matchupReport.verdictLabel}
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-[#9E8E78] truncate">
+                    {matchupReport.formationTip} · {matchupReport.troopTip}
+                  </div>
+                </div>
+              )}
+
+              {sweepFeedback && (
+                <div className="rounded border border-[#4CA97E]/70 bg-[#14251D] px-2.5 py-1.5 text-[10.5px] font-semibold text-[#89E8BA]">
+                  {sweepFeedback}
+                </div>
+              )}
             </div>
           </div>
 
@@ -969,24 +1122,49 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                 장수 육성 → 배치에서 최소 1명의 장수를 편성하세요.
               </div>
             )}
-            <button
-              type="button"
-              disabled={formationSlots.length === 0}
-              onClick={() => onStartBattle(selectedMission)}
-              className={`w-full inline-flex items-center justify-center gap-2 rounded-lg font-bold tracking-wide transition-all ${
-                compact ? 'py-1.5 text-xs' : 'py-3 text-sm @2xl:text-base'
-              } ${
-                formationSlots.length > 0
-                  ? 'bg-gradient-to-r from-[#B83232] via-[#D64242] to-[#B83232] hover:brightness-110 border border-[#E8A559]/75 text-[#FFF7E8] shadow-[0_6px_20px_rgba(201,59,59,0.45)] cursor-pointer'
-                  : 'bg-[#262019] border border-[#3E3328] text-[#7A6B5A] cursor-not-allowed'
-              }`}
-            >
-              <Swords className="w-4 h-4" />
-              <span>출정 개시 ({formationSlots.length}/8)</span>
-            </button>
+            <div className={onSweepMission && sweepStatus ? 'grid grid-cols-12 gap-1.5' : ''}>
+              <button
+                type="button"
+                disabled={formationSlots.length === 0}
+                onClick={() => onStartBattle(selectedMission)}
+                className={`${onSweepMission && sweepStatus ? 'col-span-8' : 'w-full'} inline-flex items-center justify-center gap-2 rounded-lg font-bold tracking-wide transition-all ${
+                  compact ? 'py-1.5 text-xs' : 'py-3 text-sm @2xl:text-base'
+                } ${
+                  formationSlots.length > 0
+                    ? 'bg-gradient-to-r from-[#B83232] via-[#D64242] to-[#B83232] hover:brightness-110 border border-[#E8A559]/75 text-[#FFF7E8] shadow-[0_6px_20px_rgba(201,59,59,0.45)] cursor-pointer'
+                    : 'bg-[#262019] border border-[#3E3328] text-[#7A6B5A] cursor-not-allowed'
+                }`}
+              >
+                <Swords className="w-4 h-4" />
+                <span>출정 개시 ({formationSlots.length}/8)</span>
+              </button>
+
+              {onSweepMission && sweepStatus && (
+                <button
+                  type="button"
+                  disabled={!sweepStatus.ok}
+                  title={sweepStatus.reason ?? '승전 소탕 (1일 최대 3회)'}
+                  onClick={() => {
+                    const msg = onSweepMission(selectedMission);
+                    setSweepFeedback(msg);
+                  }}
+                  className={`col-span-4 inline-flex items-center justify-center gap-1 rounded-lg font-bold transition-all whitespace-nowrap ${
+                    compact ? 'py-1.5 px-1.5 text-[11px]' : 'py-3 px-2 text-xs'
+                  } ${
+                    sweepStatus.ok
+                      ? 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] hover:brightness-110 text-[#17110A] cursor-pointer shadow'
+                      : 'bg-[#1C1712] border border-[#3A2E22] text-[#7A6B5A] cursor-not-allowed'
+                  }`}
+                >
+                  <Zap className="w-3.5 h-3.5 shrink-0" />
+                  <span>소탕 ({sweepStatus.remaining}/{sweepStatus.maxSweeps})</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </div>
+      )}
 
       {/* PRE-BATTLE RECONNAISSANCE & TERRAIN MODAL */}
       {showReconModal && (

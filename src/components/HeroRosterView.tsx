@@ -483,7 +483,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   };
 
   return (
-    <div className="w-full flex-1 min-h-0 h-full max-h-[750px] flex flex-col">
+    <div className="w-full flex-1 min-h-0 h-full @xl:max-h-[750px] flex flex-col">
       {/* Unified Framed "무장 정보" Window (휘하 무장 목록 통합 + 큰 공백 없는 초상화 + 우측 육성 작업창) */}
       <div className="flex-1 min-h-0 h-full rounded-lg bg-gradient-to-b from-[#33261C] via-[#281E16] to-[#1F1711] border-2 border-[#8F7043] shadow-2xl overflow-hidden flex flex-col">
         {/* Top Window Header Bar */}
@@ -504,13 +504,13 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
         </div>
 
         {/* 3-Zone Unified Interior: [휘하 무장 목록] | [큰 공백없는 초상화] | [능력/보물/명장/병서] */}
-        <div className="flex-1 min-h-0 flex overflow-hidden">
+        <div className="flex-1 min-h-0 flex flex-col overflow-y-auto overscroll-contain @xl:flex-row @xl:overflow-hidden">
           {/* INNER LIST: 휘하 무장 목록 (Inside 무장 정보) */}
           <aside
             data-testid="integrated-hero-list"
-            className={`shrink-0 ${
-              compact ? 'w-[122px]' : 'w-[164px] @2xl:w-[196px]'
-            } border-r border-[#4B392A] bg-[#19120D] flex flex-col min-h-0`}
+            className={`shrink-0 w-full ${
+              compact ? '@xl:w-[134px]' : '@xl:w-[164px] @2xl:w-[196px]'
+            } border-b @xl:border-b-0 @xl:border-r border-[#4B392A] bg-[#19120D] flex flex-col @xl:min-h-0`}
           >
             <div
               className={`shrink-0 flex items-center justify-between border-b border-[#3D2E21] bg-[#221912] ${
@@ -523,7 +523,11 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
               <span className="text-[10px] font-mono-num text-[#A89680]">{heroes.length}</span>
             </div>
 
-            <div className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${compact ? 'p-1 space-y-1' : 'p-1.5 space-y-1'}`}>
+            <div
+              className={`flex flex-row overflow-x-auto no-scrollbar @xl:flex-col @xl:flex-1 @xl:min-h-0 @xl:overflow-y-auto overscroll-contain ${
+                compact ? 'p-1.5 gap-1.5 @xl:p-1 @xl:gap-1' : 'p-2 gap-1.5 @xl:p-1.5 @xl:gap-1'
+              }`}
+            >
               {heroes.map((h) => {
                 const ht = HERO_TEMPLATES[h.id];
                 const hCls = TROOP_CLASSES[getHeroActiveTroopClass(h, inventory)];
@@ -538,7 +542,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                     type="button"
                     onClick={() => handleSelectHero(h.id)}
                     aria-pressed={active}
-                    className={`w-full flex items-center ${compact ? 'gap-1 p-1' : 'gap-2 p-1.5'} rounded border text-left transition-colors cursor-pointer ${
+                    className={`shrink-0 w-[132px] @xl:w-full flex items-center ${compact ? 'gap-1 p-1' : 'gap-2 p-1.5'} rounded border text-left transition-colors cursor-pointer ${
                       active
                         ? 'bg-gradient-to-r from-[#4B3623] to-[#312317] border-[#D4A853] shadow-sm'
                         : 'bg-[#1F1711] border-[#35281D] hover:border-[#7B5F3C]'
@@ -582,9 +586,9 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
             data-testid="hero-portrait-showcase"
             className={`${
               compact
-                ? 'w-[34%] min-w-[180px] p-1 gap-1'
-                : 'w-[37%] min-w-[250px] max-w-[400px] p-2 @2xl:p-2.5 gap-1.5'
-            } shrink-0 flex flex-col justify-between border-r border-[#4B392A] bg-gradient-to-b from-[#2B2017] via-[#211811] to-[#17110C] min-h-0 relative overflow-hidden`}
+                ? 'w-full h-[215px] @xl:h-auto @xl:w-[34%] @xl:min-w-[180px] p-1.5 gap-1'
+                : 'w-full h-[230px] sm:h-[260px] @xl:h-auto @xl:w-[37%] @xl:min-w-[250px] @xl:max-w-[400px] p-2 @2xl:p-2.5 gap-1.5'
+            } shrink-0 flex flex-col justify-between border-b @xl:border-b-0 @xl:border-r border-[#4B392A] bg-gradient-to-b from-[#2B2017] via-[#211811] to-[#17110C] min-h-0 relative overflow-hidden`}
           >
             {(() => {
               const masterBorder = !masterEligible
@@ -815,8 +819,8 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
           {/* RIGHT COLUMN: Workspace + Pinned Bottom 4-Tab Bar */}
           <div
             className={`flex-1 min-w-0 ${
-              compact ? 'p-1.5 gap-1' : 'p-2.5 @2xl:p-3.5 gap-2'
-            } flex flex-col justify-between min-h-0 overflow-hidden bg-[#231A13]/65`}
+              compact ? 'p-2 gap-1.5' : 'p-2.5 @2xl:p-3.5 gap-2'
+            } flex flex-col justify-between @xl:min-h-0 @xl:overflow-hidden bg-[#231A13]/65`}
           >
             {/* TAB 1: 능력 ([기본 | 특성 | 스킬 | 진형]) */}
             {resolvedActiveTab === 'ABILITY' && (

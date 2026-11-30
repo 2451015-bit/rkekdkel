@@ -16,6 +16,16 @@ import {
   SunMedium,
   Zap,
   ShieldAlert,
+  ScrollText,
+  Trophy,
+  Compass,
+  Castle,
+  Swords,
+  Users,
+  Package,
+  HeartHandshake,
+  Shield,
+  Store,
 } from 'lucide-react';
 import {
   CASTLE_BUILDINGS,
@@ -44,6 +54,7 @@ import {
   BuildingId,
   CitadelAffairId,
   CitadelChronicleEntry,
+  CitadelCivicActionId,
   CitadelCouncilOrderId,
   CitadelEdictId,
   CitadelPolicyId,
@@ -65,7 +76,41 @@ import {
   SkillBookGrade,
   SkillGachaPullResult,
   TroopClassId,
+  BattleHistoryRecord,
+  DailyQuestId,
 } from './types/game';
+import {
+  ACHIEVEMENT_DEFS,
+  DAILY_QUEST_DEFS,
+  TOWER_FLOOR_SPECS,
+  formatRewardBundleLabel,
+} from './data/progressionData';
+import {
+  CITADEL_MILESTONES,
+  IMPERIAL_EVENT_DEFS,
+  PROVINCE_DEFS,
+  STRATEGY_TECH_DEFS,
+  WORLD_BOSS_MILESTONES,
+} from './data/strategyExpansionData';
+import {
+  applyProgressionReward,
+  applyResearchTech,
+  autoAssignBestCitadelOfficers,
+  buildQuickSweepOutcome,
+  canResearchTech,
+  canSweepMission,
+  computeAchievementProgress,
+  computeCitadelMilestoneProgress,
+  createEmptyDailyQuestState,
+  executeCitadelCivicAction,
+  getClaimableRewardsCount,
+  getTotalDailyTribute,
+  incrementDailyQuest,
+  normalizeDailyQuestState,
+  pickNextImperialEventId,
+  resolveImperialEventChoice,
+  validateImportedSaveJson,
+} from './utils/progressionLogic';
 import {
   HORSE_ITEM_DEFS,
   MAX_ELEMENT_LEVEL,
@@ -93,6 +138,7 @@ import {
   getBuildingUpgradeCost,
   getCastleGlobalBuffs,
   getCitadelAffairYields,
+  getCitadelGovernanceMetrics,
   getCitadelSeason,
   getCouncilStrategistBonus,
   getDailyWorkshopMaterialYields,
@@ -133,6 +179,10 @@ import { ArmoryShopView } from './components/ArmoryShopView';
 import { CodexSectionTab, CodexView } from './components/CodexView';
 import { BattleView } from './components/BattleView';
 import { GachaPullResult, RecruitModal, StarterCampModal } from './components/RecruitModal';
+import { QuestsAchievementsModal } from './components/QuestsAchievementsModal';
+import { WarLedgerModal } from './components/WarLedgerModal';
+import { StrategyTechModal } from './components/StrategyTechModal';
+import { ImperialEventModal } from './components/ImperialEventModal';
 
 type NavTab = 'CITADEL' | 'EXPEDITION' | 'ROSTER' | 'WAREHOUSE' | 'INTERACTION' | 'TROOP_HALL' | 'ARMORY';
 
@@ -350,18 +400,36 @@ function createEmptySave(): GameSaveState {
     ],
     horseItems: normalizeHorseItems(undefined),
     activeCitadelEdicts: [],
+    highestTowerFloor: 0,
+    towerClaimedFloors: [],
+    dailySweepsUsed: 0,
+    clearedDifficulties: [],
+    totalBattles: 0,
+    totalVictories: 0,
+    totalKills: 0,
+    highestDifficultyCleared: 0,
+    battleHistory: [],
+    dailyQuests: createEmptyDailyQuestState(),
+    claimedAchievementIds: [],
+    strategyTechLevels: {},
+    conqueredProvinceIds: [],
+    worldBossPoints: 0,
+    worldBossWins: 0,
+    claimedWorldBossMilestones: [],
+    worldBossAttemptsToday: 0,
+    pendingImperialEventId: IMPERIAL_EVENT_DEFS[0].id,
+    imperialEventsResolved: 0,
+    claimedCitadelMilestones: [],
+    citadelTaxLevyUsedToday: false,
+    citadelReliefUsedToday: false,
+    citadelDefenseDoneToday: false,
     soundMuted: false,
     missionsSeed: 1,
   };
 }
 
-function loadSave(): GameSaveState {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createEmptySave();
-    const parsed = JSON.parse(raw) as Partial<GameSaveState>;
-    if (!parsed || typeof parsed !== 'object' || !parsed.bonds) return createEmptySave();
-    const base = createEmptySave();
+function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
+  const base = createEmptySave();
 
     const LEGACY_CLASS_MIGRATION: Record<string, TroopClassId> = {
       cavalry: 'light_cavalry',
@@ -727,9 +795,86 @@ function loadSave(): GameSaveState {
       formationId: parsed.formationId ?? 'CRANE',
       formationSlots,
       deployedIds: formationSlots.map((s) => s.heroId),
+      highestTowerFloor:
+        typeof parsed.highestTowerFloor === 'number'
+          ? Math.max(0, Math.min(30, Math.floor(parsed.highestTowerFloor)))
+          : 0,
+      towerClaimedFloors: Array.isArray(parsed.towerClaimedFloors)
+        ? parsed.towerClaimedFloors.filter((n): n is number => typeof n === 'number')
+        : [],
+      dailySweepsUsed:
+        typeof parsed.dailySweepsUsed === 'number'
+          ? Math.max(0, Math.floor(parsed.dailySweepsUsed))
+          : 0,
+      clearedDifficulties: Array.isArray(parsed.clearedDifficulties)
+        ? parsed.clearedDifficulties.filter((n): n is number => typeof n === 'number')
+        : [],
+      totalBattles: typeof parsed.totalBattles === 'number' ? Math.max(0, parsed.totalBattles) : 0,
+      totalVictories:
+        typeof parsed.totalVictories === 'number' ? Math.max(0, parsed.totalVictories) : 0,
+      totalKills: typeof parsed.totalKills === 'number' ? Math.max(0, parsed.totalKills) : 0,
+      highestDifficultyCleared:
+        typeof parsed.highestDifficultyCleared === 'number'
+          ? Math.max(0, parsed.highestDifficultyCleared)
+          : 0,
+      battleHistory: Array.isArray(parsed.battleHistory) ? parsed.battleHistory.slice(0, 25) : [],
+      dailyQuests: normalizeDailyQuestState(parsed.dailyQuests),
+      claimedAchievementIds: Array.isArray(parsed.claimedAchievementIds)
+        ? parsed.claimedAchievementIds.filter((s): s is string => typeof s === 'string')
+        : [],
+      strategyTechLevels:
+        parsed.strategyTechLevels && typeof parsed.strategyTechLevels === 'object'
+          ? Object.fromEntries(
+              Object.entries(parsed.strategyTechLevels).filter(
+                ([k, v]) => typeof k === 'string' && typeof v === 'number' && v > 0
+              )
+            )
+          : {},
+      conqueredProvinceIds: Array.isArray(parsed.conqueredProvinceIds)
+        ? Array.from(
+            new Set(
+              parsed.conqueredProvinceIds.filter(
+                (id): id is string =>
+                  typeof id === 'string' && PROVINCE_DEFS.some((p) => p.id === id)
+              )
+            )
+          )
+        : [],
+      worldBossPoints:
+        typeof parsed.worldBossPoints === 'number' ? Math.max(0, Math.floor(parsed.worldBossPoints)) : 0,
+      worldBossWins:
+        typeof parsed.worldBossWins === 'number' ? Math.max(0, Math.floor(parsed.worldBossWins)) : 0,
+      claimedWorldBossMilestones: Array.isArray(parsed.claimedWorldBossMilestones)
+        ? parsed.claimedWorldBossMilestones.filter((id): id is string => typeof id === 'string')
+        : [],
+      worldBossAttemptsToday:
+        typeof parsed.worldBossAttemptsToday === 'number'
+          ? Math.max(0, Math.floor(parsed.worldBossAttemptsToday))
+          : 0,
+      pendingImperialEventId:
+        typeof parsed.pendingImperialEventId === 'string' ? parsed.pendingImperialEventId : null,
+      imperialEventsResolved:
+        typeof parsed.imperialEventsResolved === 'number'
+          ? Math.max(0, Math.floor(parsed.imperialEventsResolved))
+          : 0,
+      claimedCitadelMilestones: Array.isArray(parsed.claimedCitadelMilestones)
+        ? parsed.claimedCitadelMilestones.filter((id): id is string => typeof id === 'string')
+        : [],
+      citadelTaxLevyUsedToday: Boolean(parsed.citadelTaxLevyUsedToday),
+      citadelReliefUsedToday: Boolean(parsed.citadelReliefUsedToday),
+      citadelDefenseDoneToday: Boolean(parsed.citadelDefenseDoneToday),
     };
 
-    return syncDailySupplyState(merged);
+  return syncDailySupplyState(merged);
+}
+
+function loadSave(): GameSaveState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createEmptySave();
+    const parsed = JSON.parse(raw) as Partial<GameSaveState>;
+    if (!parsed || typeof parsed !== 'object' || !parsed.bonds) return createEmptySave();
+    return hydrateParsedSave(parsed);
   } catch {
     return createEmptySave();
   }
@@ -738,9 +883,14 @@ function loadSave(): GameSaveState {
 export default function App() {
   const [save, setSave] = useState<GameSaveState>(loadSave);
   const [activeTab, setActiveTab] = useState<NavTab>('EXPEDITION');
+  const [expeditionViewMode, setExpeditionViewMode] = useState<'THEATER' | 'TOWER' | 'UNIFICATION' | 'WORLD_BOSS' | undefined>(undefined);
   const [warehouseTab, setWarehouseTab] = useState<'EQUIPMENT' | 'SKILL_BOOKS'>('EQUIPMENT');
   const [activeBattle, setActiveBattle] = useState<MissionDef | null>(null);
   const [showRecruit, setShowRecruit] = useState(false);
+  const [showQuestsModal, setShowQuestsModal] = useState(false);
+  const [showLedgerModal, setShowLedgerModal] = useState(false);
+  const [showTechModal, setShowTechModal] = useState(false);
+  const [showEventModal, setShowEventModal] = useState(false);
   const [codexTab, setCodexTab] = useState<CodexSectionTab | null>(null);
   const [armorySkillGachaNonce, setArmorySkillGachaNonce] = useState(0);
   const [viewportSize, setViewportSize] = useState(() => ({
@@ -766,11 +916,9 @@ export default function App() {
     };
   }, []);
 
-  const isPortraitMobile = viewportSize.h > viewportSize.w && viewportSize.w < 900;
-  const effectiveWidth = isPortraitMobile ? viewportSize.h : viewportSize.w;
-  const effectiveHeight = isPortraitMobile ? viewportSize.w : viewportSize.h;
-  const isPhoneViewport = effectiveWidth < 960 || effectiveHeight < 520;
-  const isCompactLandscape = effectiveHeight < 520;
+  const isNarrowMobile = viewportSize.w < 768;
+  const isCompactLandscape = viewportSize.h < 520;
+  const isPhoneViewport = viewportSize.w < 960 || viewportSize.h < 520;
 
   useEffect(() => {
     setSoundMuted(save.soundMuted);
@@ -1027,6 +1175,7 @@ export default function App() {
               ...prev.heroMaterials,
               [heroId]: mats - cost.materialCost,
             },
+        dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_growth'),
         roster: {
           ...prev.roster,
           [heroId]: {
@@ -1106,6 +1255,109 @@ export default function App() {
     });
   };
 
+  const handleAutoAssignCitadelOfficers = (): string => {
+    const res = autoAssignBestCitadelOfficers(save);
+    if (res.assignedCount === 0) return res.summaryLabel;
+    playSfx('levelup');
+    setSave((prev) => {
+      const latest = autoAssignBestCitadelOfficers(prev);
+      return {
+        ...prev,
+        citadelAssignments: latest.nextAssignments,
+        dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_citadel'),
+        citadelChronicle: appendCitadelChronicle(
+          prev.citadelChronicle,
+          prev.day,
+          '관원 최적 일괄 배속',
+          latest.summaryLabel,
+          'GOOD'
+        ),
+      };
+    });
+    return res.summaryLabel;
+  };
+
+  const handleCitadelCivicAction = (actionId: CitadelCivicActionId): string => {
+    const res = executeCitadelCivicAction(save, actionId);
+    if (!res.ok) return res.message;
+    playSfx(actionId === 'GRAIN_RELIEF' ? 'heal' : 'select');
+    setSave((prev) => {
+      const latest = executeCitadelCivicAction(prev, actionId);
+      if (!latest.ok) return prev;
+      return {
+        ...latest.nextSave,
+        dailyQuests: incrementDailyQuest(latest.nextSave.dailyQuests, 'daily_citadel'),
+        citadelChronicle: appendCitadelChronicle(
+          latest.nextSave.citadelChronicle,
+          prev.day,
+          actionId === 'TAX_LEVY' ? '긴급 군자금 징수' : '개창 민심 진휼',
+          latest.message,
+          actionId === 'TAX_LEVY' ? 'WARN' : 'GOOD'
+        ),
+      };
+    });
+    return res.message;
+  };
+
+  const handleClaimCitadelMilestone = (milestoneId: string): string => {
+    const ms = CITADEL_MILESTONES.find((m) => m.id === milestoneId);
+    if (!ms) return '유효하지 않은 성채 발전 목표입니다.';
+    if ((save.claimedCitadelMilestones ?? []).includes(milestoneId)) {
+      return '이미 수령한 목표 보상입니다.';
+    }
+    const gov = getCitadelGovernanceMetrics(save.buildings, {
+      assignments: save.citadelAssignments,
+      roster: save.roster,
+      councilStrategistId: save.citadelCouncilStrategistId,
+      publicOrder: save.citadelPublicOrder,
+      popularSupport: save.citadelPopularSupport,
+      day: save.day,
+      policyId: save.citadelPolicy ?? 'BALANCED',
+      strategyTechLevels: save.strategyTechLevels,
+      conqueredProvinceIds: save.conqueredProvinceIds,
+    });
+    const prog = computeCitadelMilestoneProgress(save.buildings, gov);
+    if ((prog[milestoneId] ?? 0) < ms.target) {
+      return `목표 달성 조건(${ms.target})을 아직 충족하지 못했습니다.`;
+    }
+    playSfx('combo');
+    setSave((prev) => {
+      if ((prev.claimedCitadelMilestones ?? []).includes(milestoneId)) return prev;
+      const latestGov = getCitadelGovernanceMetrics(prev.buildings, {
+        assignments: prev.citadelAssignments,
+        roster: prev.roster,
+        councilStrategistId: prev.citadelCouncilStrategistId,
+        publicOrder: prev.citadelPublicOrder,
+        popularSupport: prev.citadelPopularSupport,
+        day: prev.day,
+        policyId: prev.citadelPolicy ?? 'BALANCED',
+        strategyTechLevels: prev.strategyTechLevels,
+        conqueredProvinceIds: prev.conqueredProvinceIds,
+      });
+      const latestProg = computeCitadelMilestoneProgress(prev.buildings, latestGov);
+      if ((latestProg[milestoneId] ?? 0) < ms.target) return prev;
+      const rewarded = applyProgressionReward(prev, ms.reward);
+      return {
+        ...rewarded,
+        claimedCitadelMilestones: [...(rewarded.claimedCitadelMilestones ?? []), milestoneId],
+        citadelChronicle: appendCitadelChronicle(
+          rewarded.citadelChronicle,
+          prev.day,
+          `성채 발전 목표 달성 · ${ms.title}`,
+          `${formatRewardBundleLabel(ms.reward)} 수령 완료`,
+          'GOOD'
+        ),
+      };
+    });
+    return `[${ms.title}] 성채 발전 보상 수령 완료! (${formatRewardBundleLabel(ms.reward)})`;
+  };
+
+  const handleStartCitadelDefense = (mission: MissionDef) => {
+    if (save.citadelDefenseDoneToday || save.formationSlots.length === 0) return;
+    playSfx('skill');
+    setActiveBattle(mission);
+  };
+
   const handleChangeCitadelPolicy = (policyId: CitadelPolicyId) => {
     const pDef = CITADEL_POLICIES.find((p) => p.id === policyId);
     if (!pDef) return;
@@ -1182,6 +1434,8 @@ export default function App() {
         popularSupport: synced.citadelPopularSupport,
         day: synced.day,
         policyId: synced.citadelPolicy ?? 'BALANCED',
+        strategyTechLevels: synced.strategyTechLevels,
+        conqueredProvinceIds: synced.conqueredProvinceIds,
       });
       const today = getTodayDateKey();
       const prevBooks = synced.droppedMilitaryBooks ?? { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 };
@@ -1239,6 +1493,8 @@ export default function App() {
       popularSupport: save.citadelPopularSupport,
       day: save.day,
       policyId: save.citadelPolicy ?? 'BALANCED',
+      strategyTechLevels: save.strategyTechLevels,
+      conqueredProvinceIds: save.conqueredProvinceIds,
     };
     const yields = getCitadelAffairYields(save.buildings, affairId, govOpts);
     if (save.gold < yields.goldCost) {
@@ -1290,6 +1546,7 @@ export default function App() {
           ...(prev.citadelAffairsUsed ?? {}),
           [affairId]: true,
         },
+        dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_citadel'),
         citadelChronicle: appendCitadelChronicle(
           prev.citadelChronicle,
           prev.day,
@@ -1335,6 +1592,7 @@ export default function App() {
           citadelPublicOrder: nextOrder,
           citadelPopularSupport: nextSupport,
           citadelCouncilUsed: { ...(prev.citadelCouncilUsed ?? {}), [orderId]: true },
+          dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_citadel'),
           citadelChronicle: appendCitadelChronicle(prev.citadelChronicle, prev.day, '치안 순찰 집행', summary, 'GOOD'),
         };
       }
@@ -1368,6 +1626,7 @@ export default function App() {
           citadelPublicOrder: Math.min(100, curOrder + 3),
           citadelPopularSupport: Math.min(100, curSupport + supportGain),
           citadelCouncilUsed: { ...(prev.citadelCouncilUsed ?? {}), [orderId]: true },
+          dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_citadel'),
           citadelChronicle: appendCitadelChronicle(prev.citadelChronicle, prev.day, '성채 대연회 개최', summary, 'GOOD'),
         };
       }
@@ -1388,6 +1647,7 @@ export default function App() {
           LOW: (prevBooks.LOW ?? 0) + booksGain,
         },
         citadelCouncilUsed: { ...(prev.citadelCouncilUsed ?? {}), [orderId]: true },
+        dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_citadel'),
         citadelChronicle: appendCitadelChronicle(prev.citadelChronicle, prev.day, '재야 인재 탐색 완료', summary, 'GOOD'),
       };
     });
@@ -1657,6 +1917,7 @@ export default function App() {
         ...prev,
         gold: prev.gold - cost.gold,
         refinementStones: prev.refinementStones - cost.stones,
+        dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_growth'),
         roster: {
           ...prev.roster,
           [heroId]: {
@@ -1938,6 +2199,7 @@ export default function App() {
         ...prev,
         gold: prev.gold - cost.gold,
         refinementStones: prev.refinementStones - cost.books,
+        dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_growth'),
         roster: {
           ...prev.roster,
           [heroId]: {
@@ -1980,40 +2242,42 @@ export default function App() {
       setSave((prev) => {
         const target = prev.roster[heroId];
         if (!target) return prev;
-        return {
-          ...prev,
-          gold: prev.gold - 100,
-          roster: {
-            ...prev.roster,
-            [heroId]: {
-              ...target,
-              affection: Math.min(cap, (target.affection ?? 0) + 18),
-            },
-          },
-        };
-      });
-      return `${tpl.name}와(과) 천하 대세와 군략을 논하며 깊은 신뢰를 쌓았습니다. (친화 +18 · 최대 ${cap})`;
-    }
-
-    if (save.giftWine < 1) return '두강주(선물)가 부족합니다.';
-    playSfx('heal');
-    setSave((prev) => {
-      const target = prev.roster[heroId];
-      if (!target) return prev;
       return {
         ...prev,
-        giftWine: prev.giftWine - 1,
+        gold: prev.gold - 100,
+        dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_bond'),
         roster: {
           ...prev.roster,
           [heroId]: {
             ...target,
-            affection: Math.min(cap, (target.affection ?? 0) + 35),
+            affection: Math.min(cap, (target.affection ?? 0) + 18),
           },
         },
       };
     });
-    return `${tpl.name}에게 귀한 두강주를 올렸습니다! 진심 어린 충의를 다짐합니다. (친화 +35 · 최대 ${cap})`;
-  };
+    return `${tpl.name}와(과) 천하 대세와 군략을 논하며 깊은 신뢰를 쌓았습니다. (친화 +18 · 최대 ${cap})`;
+  }
+
+  if (save.giftWine < 1) return '두강주(선물)가 부족합니다.';
+  playSfx('heal');
+  setSave((prev) => {
+    const target = prev.roster[heroId];
+    if (!target) return prev;
+    return {
+      ...prev,
+      giftWine: prev.giftWine - 1,
+      dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_bond'),
+      roster: {
+        ...prev.roster,
+        [heroId]: {
+          ...target,
+          affection: Math.min(cap, (target.affection ?? 0) + 35),
+        },
+      },
+    };
+  });
+  return `${tpl.name}에게 귀한 두강주를 올렸습니다! 진심 어린 충의를 다짐합니다. (친화 +35 · 최대 ${cap})`;
+};
 
   const handleConsumeMilitaryBook = (heroId: string, grade: MilitaryBookGrade): string => {
     const h = save.roster[heroId];
@@ -2039,6 +2303,7 @@ export default function App() {
       if (curCount <= 0 || !target) return prev;
       return {
         ...prev,
+        dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_growth'),
         droppedMilitaryBooks: {
           LOW: prev.droppedMilitaryBooks?.LOW ?? 0,
           MID: prev.droppedMilitaryBooks?.MID ?? 0,
@@ -2253,6 +2518,7 @@ export default function App() {
         return {
           ...prev,
           gold: prev.gold - 120,
+          dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_bond'),
           roster: {
             ...prev.roster,
             [heroA]: { ...hA, affection: Math.min(getHeroAffectionCap(heroA), (hA.affection ?? 0) + 15) },
@@ -2276,6 +2542,7 @@ export default function App() {
         return {
           ...prev,
           gold: prev.gold - 120,
+          dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_bond'),
           roster: {
             ...prev.roster,
             [heroA]: { ...hA, affection: Math.min(getHeroAffectionCap(heroA), (hA.affection ?? 0) + 15) },
@@ -2299,6 +2566,7 @@ export default function App() {
         return {
           ...prev,
           giftWine: prev.giftWine - 1,
+          dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_bond'),
           roster: {
             ...prev.roster,
             [heroA]: { ...hA, affection: Math.min(getHeroAffectionCap(heroA), (hA.affection ?? 0) + 28) },
@@ -2317,6 +2585,7 @@ export default function App() {
       const hB = prev.roster[heroB];
       return {
         ...prev,
+        dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_bond'),
         roster: {
           ...prev.roster,
           [heroA]: { ...hA, affection: getHeroAffectionCap(heroA) },
@@ -2625,6 +2894,8 @@ export default function App() {
       popularSupport: prev.citadelPopularSupport,
       day: prev.day,
       policyId,
+      strategyTechLevels: prev.strategyTechLevels,
+      conqueredProvinceIds: prev.conqueredProvinceIds,
     });
     const prevBooks = prev.droppedMilitaryBooks ?? { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 };
     const keepHero = prev.citadelAssignments?.grand_citadel
@@ -2635,11 +2906,14 @@ export default function App() {
     const cathedralBonus = Math.floor((prev.buildings.cathedral ?? 0) / 2);
     const granarySupportBonus = Math.floor((prev.buildings.granary_mill ?? 0) / 3);
     const policyStabilityDelta = policyId === 'DEVOTION' ? 3 : policyId === 'BALANCED' ? 1 : policyId === 'INDUSTRIAL' ? -1 : 0;
+    const peaceStabilityBonus = (prev.strategyTechLevels?.tech_gov_peace ?? 0) * 2;
     const seasonInfo = getCitadelSeason(nextDay);
     const springSupportBonus = seasonInfo.season === 'SPRING' ? 2 : 0;
     const winterOrderBonus = seasonInfo.season === 'WINTER' ? 2 : 0;
-    const nextOrder = Math.max(25, Math.min(100, (prev.citadelPublicOrder ?? 75) + orderRecovery + winterOrderBonus + cathedralBonus + policyStabilityDelta));
-    const nextSupport = Math.max(25, Math.min(100, (prev.citadelPopularSupport ?? 75) + springSupportBonus + cathedralBonus + granarySupportBonus + policyStabilityDelta));
+    const nextOrder = Math.max(25, Math.min(100, (prev.citadelPublicOrder ?? 75) + orderRecovery + winterOrderBonus + cathedralBonus + policyStabilityDelta + peaceStabilityBonus));
+    const nextSupport = Math.max(25, Math.min(100, (prev.citadelPopularSupport ?? 75) + springSupportBonus + cathedralBonus + granarySupportBonus + policyStabilityDelta + peaceStabilityBonus));
+    const conqueredIds = prev.conqueredProvinceIds ?? [];
+    const tribute = getTotalDailyTribute(conqueredIds);
     const dailyWorkshop = getDailyWorkshopMaterialYields(prev.buildings);
     const nextWorkshopMats: Partial<Record<CitadelWorkshopMaterialId, number>> = {
       ...(prev.citadelWorkshopMaterials ?? {}),
@@ -2656,24 +2930,34 @@ export default function App() {
       ...prev,
       day: nextDay,
       canAdvanceDay: false,
-      gold: prev.gold + buffs.dailyGold,
-      wood: prev.wood + buffs.dailyWood,
-      iron: prev.iron + buffs.dailyIron,
-      stone: prev.stone + buffs.dailyStone,
+      gold: prev.gold + buffs.dailyGold + tribute.gold,
+      wood: prev.wood + buffs.dailyWood + tribute.wood,
+      iron: prev.iron + buffs.dailyIron + tribute.iron,
+      stone: prev.stone + buffs.dailyStone + tribute.stoneMat,
+      fame: prev.fame + tribute.fame,
       recruitTickets: prev.recruitTickets + 1,
-      promotionSeals: prev.promotionSeals + 2,
-      masterBooks: (prev.masterBooks ?? 0) + 80,
+      promotionSeals: prev.promotionSeals + 2 + tribute.seals,
+      masterBooks: (prev.masterBooks ?? 0) + 80 + tribute.masterBooks,
       citadelWorkshopMaterials: nextWorkshopMats,
       citadelAffairsUsed: {},
       citadelCouncilUsed: {},
+      citadelTaxLevyUsedToday: false,
+      citadelReliefUsedToday: false,
+      citadelDefenseDoneToday: false,
+      dailySweepsUsed: 0,
+      worldBossAttemptsToday: 0,
+      pendingImperialEventId: pickNextImperialEventId(nextDay),
+      dailyQuests: createEmptyDailyQuestState(),
       citadelPublicOrder: nextOrder,
       citadelPopularSupport: nextSupport,
       citadelChronicle: appendCitadelChronicle(
         prev.citadelChronicle,
         nextDay,
         `제 ${nextDay}일 · ${seasonInfo.calendarText} (${seasonInfo.hanja})`,
-        `일일 세수·자재 보급이 결산되고 정청 집무와 군의가 갱신되었습니다.${
-          workshopParts.length > 0 ? ` 성채 공방 수급: ${workshopParts.join(', ')}` : ''
+        `일일 세수·자재 보급이 결산되고 정청 집무·군의·일일 군무가 갱신되었습니다.${
+          conqueredIds.length > 0 ? ` 영토 ${conqueredIds.length}주 조공(은화 +${tribute.gold}) 수납` : ''
+        }${
+          workshopParts.length > 0 ? ` · 성채 공방 수급: ${workshopParts.join(', ')}` : ''
         }`,
         'INFO'
       ),
@@ -2686,17 +2970,27 @@ export default function App() {
   };
 
   const handleAdvanceDay = () => {
+    if (!save.canAdvanceDay) return;
     playSfx('heal');
     setSave((prev) => {
       if (!prev.canAdvanceDay) return prev;
       return applyAdvanceDayState(prev);
     });
+    setShowEventModal(true);
   };
 
   const handleFinishBattle = (result: BattleResultSummary, advanceDayNow = false) => {
     setSave((prev) => {
       const nextRoster = { ...prev.roster };
+      let battleKills = 0;
+      let mvpHeroId: string | undefined;
+      let mvpKills = -1;
       result.heroExpGains.forEach((g) => {
+        battleKills += g.kills;
+        if (g.kills > mvpKills) {
+          mvpKills = g.kills;
+          mvpHeroId = g.heroId;
+        }
         const h = nextRoster[g.heroId];
         if (h) {
           nextRoster[g.heroId] = {
@@ -2732,15 +3026,52 @@ export default function App() {
           (nextDroppedBooks[result.droppedBookGrade] ?? 0) + (result.droppedBookCount ?? 0);
       }
 
-      const afterBattle: GameSaveState = {
+      const techLevels = prev.strategyTechLevels ?? {};
+      const commerceLv = techLevels.tech_gov_commerce ?? 0;
+      const fameLv = techLevels.tech_gov_fame ?? 0;
+      const spoilsLv = techLevels.tech_tac_spoils ?? 0;
+      const finalGoldEarned = Math.round(result.goldEarned * (1 + commerceLv * 0.1));
+      const finalFameEarned = Math.round(result.fameEarned * (1 + fameLv * 0.15));
+      const bonusStones = result.victory ? Math.floor(spoilsLv / 2) : 0;
+
+      const historyEntry: BattleHistoryRecord = {
+        id: `bh_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        day: prev.day,
+        missionId: result.mission.id,
+        missionTitle: result.mission.title,
+        difficulty: result.mission.difficulty,
+        victory: result.victory,
+        turnsTaken: result.turnsTaken,
+        mvpHeroId,
+        mvpKills: Math.max(0, mvpKills),
+        goldEarned: finalGoldEarned,
+        towerFloor: result.mission.towerFloor,
+      };
+
+      const prevClearedDiffs = prev.clearedDifficulties ?? [];
+      const nextClearedDiffs =
+        result.victory &&
+        !result.mission.towerFloor &&
+        !result.mission.raidBossId &&
+        !prevClearedDiffs.includes(result.mission.difficulty)
+          ? [...prevClearedDiffs, result.mission.difficulty]
+          : prevClearedDiffs;
+
+      const towerFloor = result.mission.towerFloor;
+      const prevTowerHighest = prev.highestTowerFloor ?? 0;
+      const prevTowerClaimed = prev.towerClaimedFloors ?? [];
+      let nextTowerHighest = prevTowerHighest;
+      let nextTowerClaimed = prevTowerClaimed;
+
+      let afterBattle: GameSaveState = {
         ...prev,
         canAdvanceDay: true,
-        gold: prev.gold + result.goldEarned,
-        fame: prev.fame + result.fameEarned,
+        gold: prev.gold + finalGoldEarned,
+        fame: prev.fame + finalFameEarned,
         wood: prev.wood + result.woodEarned,
         iron: prev.iron + result.ironEarned,
         stone: prev.stone + result.stoneMatEarned,
-        refinementStones: prev.refinementStones + result.stonesEarned,
+        refinementStones: prev.refinementStones + result.stonesEarned + bonusStones,
         recruitTickets: prev.recruitTickets + (result.ticketsEarned ?? 0),
         promotionSeals: prev.promotionSeals + (result.sealsEarned ?? 0),
         masterBooks: (prev.masterBooks ?? 0) + (result.masterBooksEarned ?? 0),
@@ -2749,12 +3080,300 @@ export default function App() {
         roster: nextRoster,
         bonds: nextBonds,
         inventory: [...prev.inventory, ...result.droppedItems],
+        totalBattles: (prev.totalBattles ?? 0) + 1,
+        totalVictories: (prev.totalVictories ?? 0) + (result.victory ? 1 : 0),
+        totalKills: (prev.totalKills ?? 0) + battleKills,
+        highestDifficultyCleared: result.victory
+          ? Math.max(prev.highestDifficultyCleared ?? 0, result.mission.difficulty)
+          : prev.highestDifficultyCleared ?? 0,
+        clearedDifficulties: nextClearedDiffs,
+        battleHistory: [historyEntry, ...(prev.battleHistory ?? [])].slice(0, 25),
+        dailyQuests: result.victory
+          ? incrementDailyQuest(prev.dailyQuests, 'daily_battle')
+          : prev.dailyQuests,
         missionsSeed: prev.missionsSeed + 1,
       };
+
+      if (result.victory && towerFloor) {
+        nextTowerHighest = Math.max(prevTowerHighest, towerFloor);
+        if (!prevTowerClaimed.includes(towerFloor)) {
+          const spec = TOWER_FLOOR_SPECS[towerFloor - 1];
+          if (spec) {
+            afterBattle = applyProgressionReward(afterBattle, spec.firstClearReward);
+          }
+          nextTowerClaimed = [...prevTowerClaimed, towerFloor];
+        }
+        afterBattle = {
+          ...afterBattle,
+          highestTowerFloor: nextTowerHighest,
+          towerClaimedFloors: nextTowerClaimed,
+        };
+      }
+
+      if (result.victory && result.mission.provinceId) {
+        const provId = result.mission.provinceId;
+        const prevConquered = afterBattle.conqueredProvinceIds ?? [];
+        if (!prevConquered.includes(provId)) {
+          const prov = PROVINCE_DEFS.find((p) => p.id === provId);
+          if (prov) {
+            afterBattle = applyProgressionReward(afterBattle, prov.captureReward);
+          }
+          afterBattle = {
+            ...afterBattle,
+            conqueredProvinceIds: [...prevConquered, provId],
+          };
+        }
+      }
+
+      if (result.mission.raidBossId) {
+        const tierWeight =
+          result.mission.difficulty >= 10 ? 400 : result.mission.difficulty >= 7 ? 240 : 130;
+        const gainedPoints = result.victory
+          ? tierWeight + battleKills * 15
+          : 40 + battleKills * 12;
+        afterBattle = {
+          ...afterBattle,
+          worldBossAttemptsToday: (afterBattle.worldBossAttemptsToday ?? 0) + 1,
+          worldBossPoints: (afterBattle.worldBossPoints ?? 0) + gainedPoints,
+          worldBossWins: (afterBattle.worldBossWins ?? 0) + (result.victory ? 1 : 0),
+        };
+      }
+
+      if (result.mission.isCitadelDefense) {
+        afterBattle = {
+          ...afterBattle,
+          citadelDefenseDoneToday: true,
+          citadelPublicOrder: result.victory
+            ? Math.min(100, (afterBattle.citadelPublicOrder ?? 75) + 6)
+            : afterBattle.citadelPublicOrder,
+          citadelPopularSupport: result.victory
+            ? Math.min(100, (afterBattle.citadelPopularSupport ?? 75) + 4)
+            : afterBattle.citadelPopularSupport,
+          citadelChronicle: appendCitadelChronicle(
+            afterBattle.citadelChronicle,
+            prev.day,
+            result.victory ? '성채 외곽 방어전 승리' : '성채 방어전 교전 종료',
+            result.victory
+              ? '성채 성벽에서 침략군을 격퇴해 치안(+6)·민심(+4)과 성채 자재를 수호했습니다.'
+              : '성채 외곽에서 적의 공세를 저지하고 군세를 정비했습니다.',
+            result.victory ? 'GOOD' : 'WARN'
+          ),
+        };
+      }
 
       return advanceDayNow ? applyAdvanceDayState(afterBattle) : afterBattle;
     });
     setActiveBattle(null);
+    if (advanceDayNow) {
+      setShowEventModal(true);
+    }
+  };
+
+  const handleSweepMission = (mission: MissionDef): string => {
+    const check = canSweepMission(save, mission);
+    if (!check.ok) return check.reason ?? '소탕할 수 없습니다.';
+    const buffs = getCastleGlobalBuffs(save.buildings, {
+      assignments: save.citadelAssignments,
+      roster: save.roster,
+      councilStrategistId: save.citadelCouncilStrategistId,
+      publicOrder: save.citadelPublicOrder,
+      popularSupport: save.citadelPopularSupport,
+      day: save.day,
+      policyId: save.citadelPolicy ?? 'BALANCED',
+      strategyTechLevels: save.strategyTechLevels,
+      conqueredProvinceIds: save.conqueredProvinceIds,
+    });
+    const baseOut = buildQuickSweepOutcome({
+      mission,
+      activeCitadelEdicts: save.activeCitadelEdicts ?? [],
+      lootBonusPct: buffs.lootBonusPct,
+    });
+    const commerceLv = save.strategyTechLevels?.tech_gov_commerce ?? 0;
+    const fameLv = save.strategyTechLevels?.tech_gov_fame ?? 0;
+    const out = {
+      ...baseOut,
+      gold: Math.round(baseOut.gold * (1 + commerceLv * 0.1)),
+      fame: Math.round(baseOut.fame * (1 + fameLv * 0.15)),
+    };
+    playSfx('heal');
+    setSave((prev) => {
+      const recheck = canSweepMission(prev, mission);
+      if (!recheck.ok) return prev;
+      const prevBooks = prev.droppedMilitaryBooks ?? { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 };
+      const historyEntry: BattleHistoryRecord = {
+        id: `bh_sweep_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        day: prev.day,
+        missionId: mission.id,
+        missionTitle: `${mission.title} (소탕)`,
+        difficulty: mission.difficulty,
+        victory: true,
+        turnsTaken: 1,
+        mvpKills: 0,
+        goldEarned: out.gold,
+        towerFloor: mission.towerFloor,
+      };
+      return {
+        ...prev,
+        canAdvanceDay: true,
+        dailySweepsUsed: (prev.dailySweepsUsed ?? 0) + 1,
+        gold: prev.gold + out.gold,
+        fame: prev.fame + out.fame,
+        refinementStones: prev.refinementStones + out.stones,
+        wood: prev.wood + out.wood,
+        iron: prev.iron + out.iron,
+        stone: prev.stone + out.stoneMat,
+        masterBooks: (prev.masterBooks ?? 0) + out.masterBooks,
+        droppedMilitaryBooks: {
+          ...prevBooks,
+          [out.bookGrade]: (prevBooks[out.bookGrade] ?? 0) + out.bookCount,
+        },
+        totalBattles: (prev.totalBattles ?? 0) + 1,
+        totalVictories: (prev.totalVictories ?? 0) + 1,
+        battleHistory: [historyEntry, ...(prev.battleHistory ?? [])].slice(0, 25),
+        dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_battle'),
+      };
+    });
+    const bkName = MILITARY_BOOK_DROPS[out.bookGrade]?.name ?? '병서';
+    return `[${mission.title}] 소탕 완료! 은화 +${out.gold} · 위명 +${out.fame} · 제련석 +${out.stones} · ${bkName} ×${out.bookCount}${
+      out.masterBooks > 0 ? ` · 명장비결 +${out.masterBooks}` : ''
+    }`;
+  };
+
+  const handleClaimDailyQuest = (questId: DailyQuestId) => {
+    const def = DAILY_QUEST_DEFS.find((q) => q.id === questId);
+    if (!def) return;
+    playSfx('levelup');
+    setSave((prev) => {
+      const dq = normalizeDailyQuestState(prev.dailyQuests);
+      if (dq.claimed[questId] || (dq.progress[questId] ?? 0) < def.target) return prev;
+      const rewarded = applyProgressionReward(prev, def.reward);
+      return {
+        ...rewarded,
+        dailyQuests: {
+          progress: dq.progress,
+          claimed: { ...dq.claimed, [questId]: true },
+        },
+      };
+    });
+  };
+
+  const handleClaimAchievement = (achievementId: string) => {
+    const def = ACHIEVEMENT_DEFS.find((a) => a.id === achievementId);
+    if (!def) return;
+    playSfx('combo');
+    setSave((prev) => {
+      const claimedSet = new Set(prev.claimedAchievementIds ?? []);
+      if (claimedSet.has(achievementId)) return prev;
+      const prog = computeAchievementProgress(prev);
+      if ((prog[achievementId] ?? 0) < def.target) return prev;
+      const rewarded = applyProgressionReward(prev, def.reward);
+      return {
+        ...rewarded,
+        claimedAchievementIds: [...claimedSet, achievementId],
+      };
+    });
+  };
+
+  const handleClaimAllRewards = (): number => {
+    const counts = getClaimableRewardsCount(save);
+    if (counts.total <= 0) return 0;
+    playSfx('combo');
+    setSave((prev) => {
+      let next = prev;
+      const dq = normalizeDailyQuestState(next.dailyQuests);
+      const nextClaimedDaily = { ...dq.claimed };
+      for (const q of DAILY_QUEST_DEFS) {
+        if (!nextClaimedDaily[q.id] && (dq.progress[q.id] ?? 0) >= q.target) {
+          next = applyProgressionReward(next, q.reward);
+          nextClaimedDaily[q.id] = true;
+        }
+      }
+      next = {
+        ...next,
+        dailyQuests: { progress: dq.progress, claimed: nextClaimedDaily },
+      };
+
+      const achProg = computeAchievementProgress(next);
+      const claimedSet = new Set(next.claimedAchievementIds ?? []);
+      for (const ach of ACHIEVEMENT_DEFS) {
+        if (!claimedSet.has(ach.id) && (achProg[ach.id] ?? 0) >= ach.target) {
+          next = applyProgressionReward(next, ach.reward);
+          claimedSet.add(ach.id);
+        }
+      }
+      return {
+        ...next,
+        claimedAchievementIds: Array.from(claimedSet),
+      };
+    });
+    return counts.total;
+  };
+
+  const handleImportSaveJson = (rawJson: string): { ok: boolean; message: string } => {
+    const res = validateImportedSaveJson(rawJson);
+    if (!res.ok) return { ok: false, message: res.error };
+    const hydrated = hydrateParsedSave(res.data);
+    playSfx('levelup');
+    setSave(hydrated);
+    return {
+      ok: true,
+      message: `세이브 복원 완료! (제 ${hydrated.day}일차 · 보유 장수 ${Object.keys(hydrated.roster).length}명)`,
+    };
+  };
+
+  const handleResearchTech = (techId: string): string => {
+    const check = canResearchTech(save, techId);
+    if (!check.ok) return check.reason ?? '연구를 진행할 수 없습니다.';
+    const def = STRATEGY_TECH_DEFS.find((t) => t.id === techId);
+    playSfx('levelup');
+    setSave((prev) => applyResearchTech(prev, techId));
+    return `[${def?.title ?? techId}] Lv.${check.currentLevel + 1} 연구를 완료했습니다! (${def?.effectPerLevelLabel ?? ''})`;
+  };
+
+  const handleClaimWorldBossMilestone = (milestoneId: string): string => {
+    const ms = WORLD_BOSS_MILESTONES.find((m) => m.id === milestoneId);
+    if (!ms) return '유효하지 않은 토벌 전공 보상입니다.';
+    if ((save.worldBossPoints ?? 0) < ms.pointsRequired) {
+      return `누적 토벌 점수 ${ms.pointsRequired}점 이상이 필요합니다.`;
+    }
+    if ((save.claimedWorldBossMilestones ?? []).includes(milestoneId)) {
+      return '이미 수령한 토벌 보상입니다.';
+    }
+    playSfx('combo');
+    setSave((prev) => {
+      if ((prev.claimedWorldBossMilestones ?? []).includes(milestoneId)) return prev;
+      if ((prev.worldBossPoints ?? 0) < ms.pointsRequired) return prev;
+      const rewarded = applyProgressionReward(prev, ms.reward);
+      return {
+        ...rewarded,
+        claimedWorldBossMilestones: [...(rewarded.claimedWorldBossMilestones ?? []), milestoneId],
+      };
+    });
+    return `[${ms.label}] 토벌 전공 보상을 수령했습니다!`;
+  };
+
+  const handleResolveImperialEvent = (
+    eventId: string,
+    choice: 'A' | 'B'
+  ): { ok: boolean; message: string } => {
+    const res = resolveImperialEventChoice(save, eventId, choice);
+    if (!res.ok) return { ok: false, message: res.message };
+    playSfx('heal');
+    setSave((prev) => {
+      const nextRes = resolveImperialEventChoice(prev, eventId, choice);
+      if (!nextRes.ok) return prev;
+      return {
+        ...nextRes.nextSave,
+        citadelChronicle: appendCitadelChronicle(
+          nextRes.nextSave.citadelChronicle,
+          prev.day,
+          '군주 칙령 · 천하 동향 결단',
+          nextRes.message,
+          'GOOD'
+        ),
+      };
+    });
+    return { ok: true, message: res.message };
   };
 
   const handleResetGame = () => {
@@ -2764,30 +3383,20 @@ export default function App() {
     setActiveTab('EXPEDITION');
   };
 
-  const NAV_ITEMS: { id: NavTab; label: string; compactLabel: string }[] = [
-    { id: 'CITADEL', label: '성채 경영', compactLabel: '성채 경영' },
-    { id: 'EXPEDITION', label: '출정 작전', compactLabel: '출정 작전' },
-    { id: 'ROSTER', label: '장수 육성', compactLabel: '장수 육성' },
-    { id: 'WAREHOUSE', label: '창고', compactLabel: '창고' },
-    { id: 'INTERACTION', label: '인연 교류', compactLabel: '인연 교류' },
-    { id: 'TROOP_HALL', label: '병종', compactLabel: '병종' },
-    { id: 'ARMORY', label: '상점', compactLabel: '상점' },
+  const NAV_ITEMS: { id: NavTab; label: string; compactLabel: string; icon: React.ReactNode }[] = [
+    { id: 'CITADEL', label: '성채 경영', compactLabel: '성채', icon: <Castle className="w-4 h-4" /> },
+    { id: 'EXPEDITION', label: '출정 작전', compactLabel: '출정', icon: <Swords className="w-4 h-4" /> },
+    { id: 'ROSTER', label: '장수 육성', compactLabel: '장수', icon: <Users className="w-4 h-4" /> },
+    { id: 'WAREHOUSE', label: '창고', compactLabel: '창고', icon: <Package className="w-4 h-4" /> },
+    { id: 'INTERACTION', label: '인연 교류', compactLabel: '인연', icon: <HeartHandshake className="w-4 h-4" /> },
+    { id: 'TROOP_HALL', label: '병종', compactLabel: '병종', icon: <Shield className="w-4 h-4" /> },
+    { id: 'ARMORY', label: '상점', compactLabel: '상점', icon: <Store className="w-4 h-4" /> },
   ];
 
-  const rotatedStageStyle: React.CSSProperties = isPortraitMobile
-    ? {
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        width: `${viewportSize.h}px`,
-        height: `${viewportSize.w}px`,
-        transform: 'rotate(90deg) translateY(-100%)',
-        transformOrigin: 'top left',
-      }
-    : {
-        width: '100%',
-        height: `${viewportSize.h}px`,
-      };
+  const stageStyle: React.CSSProperties = {
+    width: '100%',
+    height: viewportSize.h ? `${viewportSize.h}px` : '100dvh',
+  };
 
   const formationSummaryLabel = (() => {
     const usedForms = new Set(
@@ -2804,20 +3413,23 @@ export default function App() {
     return isPhoneViewport ? rawName.replace(/\s*\(.*?\)/, '') : rawName;
   })();
 
+  const claimableRewards = useMemo(() => getClaimableRewardsCount(save), [save]);
+
   const isFixedViewportContent = Boolean(
-    activeBattle || (save.started && (activeTab === 'ROSTER' || activeTab === 'EXPEDITION'))
+    activeBattle ||
+      (!isNarrowMobile && save.started && (activeTab === 'ROSTER' || activeTab === 'EXPEDITION'))
   );
 
   return (
     <div
-      style={rotatedStageStyle}
+      style={stageStyle}
       className="@container overflow-hidden bg-[#100D0A] text-[#EAE2D6] flex flex-col"
     >
-      {/* Single-Row Landscape Top Bar (Always 3-Zone Horizontal) */}
+      {/* Top Bar: Clean Brand + Desktop Nav + Primary Action (Mobile uses bottom tab bar) */}
       <header className="border-b border-[#4B3926] bg-gradient-to-r from-[#17120E] via-[#1E1711] to-[#17120E] backdrop-blur shrink-0 z-30">
         <div
           className={`max-w-[1360px] mx-auto flex items-center justify-between ${
-            isPhoneViewport ? 'px-2.5 py-1 gap-2' : 'px-6 py-2.5 gap-6'
+            isPhoneViewport ? 'px-3 py-1.5 gap-2' : 'px-6 py-2.5 gap-6'
           }`}
         >
           {/* Zone 1: Single-line Brand Wordmark */}
@@ -2826,13 +3438,13 @@ export default function App() {
               if (!activeBattle) setActiveTab('CITADEL');
             }}
             className={`inline-flex items-center gap-2 ${
-              isPhoneViewport ? 'text-sm' : 'text-xl'
+              isPhoneViewport ? 'text-base' : 'text-xl'
             } font-bold tracking-tight text-[#F6E8CC] font-display whitespace-nowrap shrink-0 cursor-pointer`}
           >
             <span
               aria-hidden="true"
               className={`inline-flex items-center justify-center rounded border border-[#E7B764]/80 bg-gradient-to-b from-[#A82A24] to-[#6E1713] font-display font-black text-[#FFF1D0] shadow-inner ${
-                isPhoneViewport ? 'w-4 h-4 text-[9px]' : 'w-6 h-6 text-xs'
+                isPhoneViewport ? 'w-5 h-5 text-[10px]' : 'w-6 h-6 text-xs'
               }`}
             >
               漢
@@ -2840,37 +3452,48 @@ export default function App() {
             <span>군웅전</span>
           </button>
 
-          {/* Zone 2: Horizontal Scroll-Safe Single-Line Nav Links */}
-          <nav
-            className={`flex items-center font-medium overflow-x-auto no-scrollbar min-w-0 py-0.5 ${
-              isPhoneViewport ? 'gap-2.5 text-xs' : 'gap-6 text-sm'
-            }`}
-          >
-            {NAV_ITEMS.map((item) => {
-              const active = !activeBattle && activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  disabled={Boolean(activeBattle)}
-                  onClick={() => setActiveTab(item.id)}
-                  className={`pb-0.5 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-                    active
-                      ? 'border-[#D4A853] text-[#FAF0DC]'
-                      : activeBattle
-                      ? 'border-transparent text-[#5D5143] cursor-not-allowed'
-                      : 'border-transparent text-[#B4A38C] hover:text-[#FAF0DC] cursor-pointer'
-                  }`}
-                >
-                  {isPhoneViewport ? item.compactLabel : item.label}
-                  {item.id === 'CITADEL' && save.accumulatedSupplyDays > 0 && (
-                    <span className="ml-0.5 text-[10px] font-mono-num text-[#5ED098]">
-                      ({save.accumulatedSupplyDays})
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
+          {/* Zone 2: Horizontal Desktop/Tablet Nav Links (Moved to Bottom Tab Bar on <768px portrait mobile) */}
+          {!isNarrowMobile ? (
+            <nav
+              className={`flex items-center font-medium overflow-x-auto no-scrollbar min-w-0 py-0.5 ${
+                isPhoneViewport ? 'gap-2.5 text-xs' : 'gap-6 text-sm'
+              }`}
+            >
+              {NAV_ITEMS.map((item) => {
+                const active = !activeBattle && activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    disabled={Boolean(activeBattle)}
+                    onClick={() => {
+                      if (item.id === 'EXPEDITION') setExpeditionViewMode(undefined);
+                      setActiveTab(item.id);
+                    }}
+                    className={`pb-0.5 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'border-[#D4A853] text-[#FAF0DC]'
+                        : activeBattle
+                        ? 'border-transparent text-[#5D5143] cursor-not-allowed'
+                        : 'border-transparent text-[#B4A38C] hover:text-[#FAF0DC] cursor-pointer'
+                    }`}
+                  >
+                    {isPhoneViewport ? item.compactLabel : item.label}
+                    {item.id === 'CITADEL' && save.accumulatedSupplyDays > 0 && (
+                      <span className="ml-0.5 text-[10px] font-mono-num text-[#5ED098]">
+                        ({save.accumulatedSupplyDays})
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          ) : (
+            <div className="flex items-center gap-1.5 text-[11px] font-mono-num text-[#DFCAA2] min-w-0 truncate">
+              <strong className="text-[#FAF0DC]">제{save.day}일</strong>
+              <span aria-hidden="true">·</span>
+              <span className="text-[#D4A853] truncate">{formationSummaryLabel}</span>
+            </div>
+          )}
 
           {/* Zone 3: 1 Primary Action */}
           <div className="shrink-0">
@@ -2892,33 +3515,39 @@ export default function App() {
         </div>
       </header>
 
-      {/* Clean Economy & Utility Sub-bar (Hidden during active battle to preserve full-screen battlefield) */}
+      {/* Clean Economy & Utility Sub-bar (Wrap-safe on mobile portrait so NO buttons clip off screen!) */}
       {!activeBattle && (
         <div className="border-b border-[#34281B] bg-[#120F0C] shrink-0">
           <div
-            className={`max-w-[1360px] mx-auto flex items-center justify-between overflow-x-auto no-scrollbar ${
-              isPhoneViewport
-                ? 'px-2.5 py-1 gap-2 text-[11px]'
+            className={`max-w-[1360px] mx-auto flex ${
+              isNarrowMobile
+                ? 'flex-col items-stretch px-2.5 py-1.5 gap-1.5 text-[11px]'
                 : isCompactLandscape
-                ? 'px-4 py-1 gap-3 text-[11px]'
-                : 'px-6 py-1.5 gap-3 text-xs'
+                ? 'items-center justify-between overflow-x-auto no-scrollbar px-4 py-1 gap-3 text-[11px]'
+                : 'items-center justify-between overflow-x-auto no-scrollbar px-6 py-1.5 gap-3 text-xs'
             }`}
           >
             <div
-              className={`flex items-center font-mono-num text-[#B7A68E] whitespace-nowrap shrink-0 ${
-                isPhoneViewport ? 'gap-x-2' : 'gap-x-3.5'
+              className={`flex flex-wrap items-center font-mono-num text-[#B7A68E] ${
+                isNarrowMobile
+                  ? 'gap-x-2.5 gap-y-1'
+                  : isPhoneViewport
+                  ? 'gap-x-2 whitespace-nowrap shrink-0'
+                  : 'gap-x-3.5 whitespace-nowrap shrink-0'
               }`}
             >
-              <span>
-                {!isPhoneViewport && (
-                  <span className="text-[#C9A86A] font-sans font-semibold mr-1.5">
-                    {formatThreeKingdomsCalendar(save.day)} ·
-                  </span>
-                )}
-                {isPhoneViewport ? '' : '제 '}
-                <strong className="text-[#FAF0DC]">{save.day}</strong>일차 ·{' '}
-                <span className="text-[#D4A853]">{formationSummaryLabel}</span>
-              </span>
+              {!isNarrowMobile && (
+                <span>
+                  {!isPhoneViewport && (
+                    <span className="text-[#C9A86A] font-sans font-semibold mr-1.5">
+                      {formatThreeKingdomsCalendar(save.day)} ·
+                    </span>
+                  )}
+                  {isPhoneViewport ? '' : '제 '}
+                  <strong className="text-[#FAF0DC]">{save.day}</strong>일차 ·{' '}
+                  <span className="text-[#D4A853]">{formationSummaryLabel}</span>
+                </span>
+              )}
               <span className="inline-flex items-center gap-0.5">
                 <Coins className={isPhoneViewport ? 'w-3 h-3 text-[#D4A853]' : 'w-3.5 h-3.5 text-[#D4A853]'} />
                 <strong className="text-[#D4A853]">{save.gold.toLocaleString()}</strong>
@@ -2949,7 +3578,7 @@ export default function App() {
               </span>
             </div>
 
-            <div className={`flex items-center shrink-0 ${isPhoneViewport ? 'gap-2' : 'gap-3'}`}>
+            <div className={`flex ${isNarrowMobile ? 'flex-wrap items-center gap-x-2.5 gap-y-1' : `items-center shrink-0 ${isPhoneViewport ? 'gap-2' : 'gap-3'}`}`}>
               {save.canAdvanceDay && (
                 <button
                   onClick={handleAdvanceDay}
@@ -2961,6 +3590,54 @@ export default function App() {
                   <span>{isPhoneViewport ? '하루' : '하루 보내기'}</span>
                 </button>
               )}
+
+              {save.pendingImperialEventId && (
+                <button
+                  onClick={() => setShowEventModal(true)}
+                  data-testid="open-event-btn"
+                  className={`inline-flex items-center gap-1 rounded-md bg-[#A68148]/25 border border-[#D4A853] text-[#FFE4A0] hover:bg-[#A68148]/40 font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
+                    isPhoneViewport ? 'px-1.5 py-0.5 text-[10px]' : 'px-2.5 py-1 text-[11px]'
+                  }`}
+                >
+                  <ScrollText className="w-3 h-3" />
+                  <span>{isPhoneViewport ? '칙령' : '군주 결단'}</span>
+                </button>
+              )}
+
+              <button
+                onClick={() => setShowTechModal(true)}
+                data-testid="open-tech-btn"
+                className="inline-flex items-center gap-1 text-[#F2C15A] hover:text-[#FFE39A] transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold"
+              >
+                <Compass className={isPhoneViewport ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                <span>{isPhoneViewport ? '연구' : '패도 연구'}</span>
+                <span className="font-mono-num text-[10.5px] text-[#DFCAA2]">
+                  ({Object.values(save.strategyTechLevels ?? {}).reduce((s, lv) => s + (lv ?? 0), 0)}/{STRATEGY_TECH_DEFS.reduce((s, t) => s + t.maxLevel, 0)})
+                </span>
+              </button>
+
+              <button
+                onClick={() => setShowQuestsModal(true)}
+                data-testid="open-quests-btn"
+                className="inline-flex items-center gap-1 text-[#F5DFAD] hover:text-[#FFF5DC] transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold"
+              >
+                <ScrollText className={isPhoneViewport ? 'w-3 h-3 text-[#F2C15A]' : 'w-3.5 h-3.5 text-[#F2C15A]'} />
+                <span>{isPhoneViewport ? '군무' : '군공·업적'}</span>
+                {claimableRewards.total > 0 && (
+                  <span className="font-mono-num text-[10.5px] font-bold text-[#5ED098]">
+                    ({claimableRewards.total})
+                  </span>
+                )}
+              </button>
+
+              <button
+                onClick={() => setShowLedgerModal(true)}
+                data-testid="open-ledger-btn"
+                className="inline-flex items-center gap-1 text-[#99D6FF] hover:text-[#D5EEFF] transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold"
+              >
+                <Trophy className={isPhoneViewport ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                <span>{isPhoneViewport ? '전적' : '군부 전적'}</span>
+              </button>
 
               <button
                 onClick={() => setCodexTab('WEAKNESS')}
@@ -3056,6 +3733,8 @@ export default function App() {
                 popularSupport: save.citadelPopularSupport,
                 day: save.day,
                 policyId: save.citadelPolicy ?? 'BALANCED',
+                strategyTechLevels: save.strategyTechLevels,
+                conqueredProvinceIds: save.conqueredProvinceIds,
               }}
               compact={isPhoneViewport}
               onFinishBattle={handleFinishBattle}
@@ -3093,6 +3772,13 @@ export default function App() {
                   lastSupplyClaimDate={save.lastSupplyClaimDate}
                   droppedMilitaryBooks={save.droppedMilitaryBooks}
                   activeCitadelEdicts={save.activeCitadelEdicts ?? []}
+                  strategyTechLevels={save.strategyTechLevels ?? {}}
+                  conqueredProvinceIds={save.conqueredProvinceIds ?? []}
+                  pendingImperialEventId={save.pendingImperialEventId ?? null}
+                  claimedCitadelMilestones={save.claimedCitadelMilestones ?? []}
+                  citadelTaxLevyUsedToday={Boolean(save.citadelTaxLevyUsedToday)}
+                  citadelReliefUsedToday={Boolean(save.citadelReliefUsedToday)}
+                  citadelDefenseDoneToday={Boolean(save.citadelDefenseDoneToday)}
                   compact={isPhoneViewport}
                   onUpgradeBuilding={handleUpgradeBuilding}
                   onChangeCitadelPolicy={handleChangeCitadelPolicy}
@@ -3102,6 +3788,16 @@ export default function App() {
                   onPerformCitadelCouncilOrder={handlePerformCitadelCouncilOrder}
                   onAssignCitadelOfficer={handleAssignCitadelOfficer}
                   onAssignCouncilStrategist={handleAssignCouncilStrategist}
+                  onAutoAssignOfficers={handleAutoAssignCitadelOfficers}
+                  onPerformCitadelCivicAction={handleCitadelCivicAction}
+                  onClaimCitadelMilestone={handleClaimCitadelMilestone}
+                  onStartCitadelDefense={handleStartCitadelDefense}
+                  onOpenTechModal={() => setShowTechModal(true)}
+                  onOpenEventModal={() => setShowEventModal(true)}
+                  onOpenUnification={() => {
+                    setExpeditionViewMode('UNIFICATION');
+                    setActiveTab('EXPEDITION');
+                  }}
                   onExchangeMaterial={handleExchangeMaterial}
                   onCraftWorkshopRecipe={handleCraftWorkshopRecipe}
                   onSynthesizeMilitaryBook={handleSynthesizeMilitaryBook}
@@ -3119,6 +3815,8 @@ export default function App() {
                   missions={missions}
                   formationSlots={save.formationSlots}
                   activeCitadelEdicts={save.activeCitadelEdicts ?? []}
+                  saveState={save}
+                  initialViewMode={expeditionViewMode}
                   compact={isPhoneViewport}
                   onRefreshMissions={() => {
                     playSfx('select');
@@ -3128,6 +3826,8 @@ export default function App() {
                     playSfx('skill');
                     setActiveBattle(m);
                   }}
+                  onSweepMission={handleSweepMission}
+                  onClaimWorldBossMilestone={handleClaimWorldBossMilestone}
                 />
               )}
 
@@ -3160,6 +3860,8 @@ export default function App() {
                     popularSupport: save.citadelPopularSupport,
                     day: save.day,
                     policyId: save.citadelPolicy ?? 'BALANCED',
+                    strategyTechLevels: save.strategyTechLevels,
+                    conqueredProvinceIds: save.conqueredProvinceIds,
                   }}
                   compact={isPhoneViewport}
                   onChangeOrPromoteClass={handleChangeOrPromoteClass}
@@ -3271,6 +3973,39 @@ export default function App() {
         </div>
       </main>
 
+      {/* Portrait Mobile Sticky Bottom Navigation Bar */}
+      {isNarrowMobile && save.started && !activeBattle && (
+        <nav
+          data-testid="mobile-bottom-nav"
+          className="shrink-0 grid grid-cols-7 border-t border-[#4B3926] bg-[#14100C] z-30 pb-[env(safe-area-inset-bottom)]"
+        >
+          {NAV_ITEMS.map((item) => {
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  if (item.id === 'EXPEDITION') setExpeditionViewMode(undefined);
+                  setActiveTab(item.id);
+                }}
+                className={`relative flex flex-col items-center justify-center py-1.5 px-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
+                  active ? 'text-[#F5D689] bg-[#241B12]' : 'text-[#9E8F7B] hover:text-[#EAE2D6]'
+                }`}
+              >
+                {item.icon}
+                <span className="mt-0.5 truncate max-w-full">{item.compactLabel}</span>
+                {item.id === 'CITADEL' && save.accumulatedSupplyDays > 0 && (
+                  <span className="absolute top-0.5 right-1.5 text-[9px] font-mono-num font-bold text-[#5ED098]">
+                    {save.accumulatedSupplyDays}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+      )}
+
       {showRecruit && (
         <RecruitModal
           roster={save.roster}
@@ -3332,6 +4067,45 @@ export default function App() {
             </div>
           </div>
         </div>
+      )}
+      {showQuestsModal && (
+        <QuestsAchievementsModal
+          save={save}
+          compact={isPhoneViewport}
+          onClaimDailyQuest={handleClaimDailyQuest}
+          onClaimAchievement={handleClaimAchievement}
+          onClaimAllRewards={handleClaimAllRewards}
+          onClose={() => setShowQuestsModal(false)}
+        />
+      )}
+
+      {showLedgerModal && (
+        <WarLedgerModal
+          save={save}
+          compact={isPhoneViewport}
+          onImportSaveJson={handleImportSaveJson}
+          onClose={() => setShowLedgerModal(false)}
+        />
+      )}
+
+      {showTechModal && (
+        <StrategyTechModal
+          save={save}
+          compact={isPhoneViewport}
+          onResearchTech={handleResearchTech}
+          onClose={() => setShowTechModal(false)}
+        />
+      )}
+
+      {showEventModal && save.pendingImperialEventId && (
+        <ImperialEventModal
+          day={save.day}
+          gold={save.gold}
+          eventId={save.pendingImperialEventId}
+          compact={isPhoneViewport}
+          onResolve={handleResolveImperialEvent}
+          onClose={() => setShowEventModal(false)}
+        />
       )}
     </div>
   );
