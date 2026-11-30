@@ -49,6 +49,7 @@ import {
   getReachableTiles,
   getSkillEffectiveSpCost,
   getSkillPowerMultiplier,
+  getSkillStageDamagePct,
   getSpecialRegimentBonusesForLevel,
   getSquadSynergySummary,
   getSupportingArchers,
@@ -79,6 +80,11 @@ const DEFAULT_BUILDINGS: Record<BuildingId, number> = {
   grand_citadel: 0,
   book_hall: 0,
   war_shrine: 0,
+  granary_mill: 0,
+  butcher_hall: 0,
+  cathedral: 0,
+  factory: 0,
+  windmill: 0,
 };
 
 function createSeededRng(seed: number): () => number {
@@ -237,6 +243,11 @@ export function buildSimPreset(tier: SimTier): SimPartyPreset {
         grand_citadel: 1,
         book_hall: 1,
         war_shrine: 1,
+        granary_mill: 1,
+        butcher_hall: 1,
+        cathedral: 1,
+        factory: 1,
+        windmill: 1,
       },
       formationId: 'CRANE',
       formationLevel: 2,
@@ -315,6 +326,11 @@ export function buildSimPreset(tier: SimTier): SimPartyPreset {
         grand_citadel: 3,
         book_hall: 3,
         war_shrine: 3,
+        granary_mill: 2,
+        butcher_hall: 2,
+        cathedral: 2,
+        factory: 2,
+        windmill: 2,
       },
       formationId: 'CRANE',
       formationLevel: 3,
@@ -416,6 +432,11 @@ export function buildSimPreset(tier: SimTier): SimPartyPreset {
       grand_citadel: 5,
       book_hall: 5,
       war_shrine: 5,
+      granary_mill: 4,
+      butcher_hall: 4,
+      cathedral: 4,
+      factory: 4,
+      windmill: 4,
     },
     formationId: 'CRANE',
     formationLevel: 5,
@@ -541,7 +562,12 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     const weaponStartSp = equippedWeaponTemplateId === 'wpn_taigong_tome' ? 15 : 0;
     const bookStartSp = equippedBookTemplateId === 'bk_taiping_yao' ? 18 : 0;
     const helmetStartSp = equippedHelmetTemplateId === 'hlm_fengchi_crown' ? 12 : 0;
-    const horseTreasureStartSp = equippedHorseTemplateId === 'hrs_chitu_redhare' ? 10 : 0;
+    const horseTreasureStartSp =
+      equippedHorseTemplateId === 'hrs_chitu_redhare'
+        ? 10
+        : equippedHorseTemplateId === 'hrs_feidian_yellow'
+        ? 12
+        : 0;
     const startSp = Math.min(
       derived.maxSp,
       50 +
@@ -554,6 +580,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         bookStartSp +
         helmetStartSp +
         horseTreasureStartSp +
+        (castleBuffs.startSpBonus ?? 0) +
         (edictSet.has('SWIFT_MARCH') ? 25 : 0)
     );
     const initialStatuses: BattleUnit['statuses'] = [];
@@ -639,6 +666,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       horseLevel: assignedHorse?.level,
       horseHoofLevel: assignedHorse?.hoofLevel,
       horseSkillIds: assignedHorse?.skillIds,
+      castleArmorPiercePct: castleBuffs.armorPiercePct ?? 0,
     };
   });
 
@@ -736,10 +764,11 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     const affected = units.filter((u) => u.hp > 0 && manhattanDist(u.x, u.y, tx, ty) <= skill.aoeRadius);
 
     if (skill.type === 'HEAL') {
-      const scaleMult = getSkillPowerMultiplier(skillLv);
+      const scaleMult = getSkillPowerMultiplier(skillLv, skill);
       const weaponHealMult = getWeaponHealBonusMult(caster);
+      const castleHealMult = caster.team === 'ALLY' ? 1 + (castleBuffs.healBonusPct ?? 0) / 100 : 1;
       for (const ally of affected.filter((u) => u.team === caster.team)) {
-        const healAmt = Math.round((caster.stats.mag * skill.powerRatio * scaleMult * 0.9 + 45) * weaponHealMult);
+        const healAmt = Math.round((caster.stats.mag * skill.powerRatio * scaleMult * 0.9 + 45) * weaponHealMult * castleHealMult);
         ally.hp = Math.min(ally.stats.maxHp, ally.hp + healAmt);
         if (skill.id === 'tac_calm') {
           ally.statuses = ally.statuses.filter((s) => !NEGATIVE_STATUS_TYPES.includes(s.type));
@@ -819,9 +848,17 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     const casterTerrain = tiles[caster.y][caster.x];
     const targets = affected.filter((u) => u.team !== caster.team);
 
-    if ((skill.id === 'wpn_yeonju' || skill.id === 'wpn_zhuge_burst') && targets.length > 0) {
+    if (
+      (skill.id === 'wpn_yeonju' ||
+        skill.id === 'wpn_zhuge_burst' ||
+        skill.id === 'wpn_seondeung_mythic_volley') &&
+      targets.length > 0
+    ) {
       const targetEnemy = targets[0];
-      const arrowCount = skill.id === 'wpn_zhuge_burst' ? 3 : getYeonjuArrowCount(caster.str ?? 18);
+      const arrowCount =
+        skill.id === 'wpn_zhuge_burst'
+          ? 3
+          : getYeonjuArrowCount(caster.str ?? 18, { unit: caster });
       let volleyTotal = 0;
       for (let shot = 0; shot < arrowCount; shot++) {
         if (targetEnemy.hp <= 0) break;
@@ -1112,7 +1149,8 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     }
     if (attacker.team === 'ALLY' && attacker.equippedWeaponTemplateId === 'wpn_dragon_spear' && !nanchamUsedUids.has(attacker.uid)) {
       nanchamUsedUids.add(attacker.uid);
-      const nDmg = Math.max(10, Math.round(attacker.stats.atk * 0.15));
+      const nanchamPct = getSkillStageDamagePct('stg_nancham', attacker.skillLevels['stg_nancham'] ?? 1);
+      const nDmg = Math.max(10, Math.round(attacker.stats.atk * (nanchamPct / 100)));
       for (const adj of units.filter((u) => u.team === 'ENEMY' && u.hp > 0 && manhattanDist(u.x, u.y, attacker.x, attacker.y) <= 1)) {
         adj.hp = Math.max(0, adj.hp - nDmg);
       }
@@ -1126,18 +1164,26 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         defender.hp = Math.max(0, defender.hp - Math.max(10, Math.round(archer.stats.atk * ratio)));
       }
       if (defender.hp > 0) {
-        const bowHelper = units.find(
-          (u) =>
-            u.team === 'ALLY' &&
-            u.uid !== attacker.uid &&
-            u.hp > 0 &&
-            u.equippedWeaponTemplateId === 'wpn_yeonju_wonsa_bow' &&
-            manhattanDist(u.x, u.y, defender.x, defender.y) <= Math.max(3, getEffectiveAttackRange(u, tiles[u.y][u.x])) &&
+        const bowHelper = units.find((u) => {
+          if (u.team !== 'ALLY' || u.uid === attacker.uid || u.hp <= 0) return false;
+          const hasWonsaBow = u.equippedWeaponTemplateId === 'wpn_yeonju_wonsa_bow';
+          const hasSeondeungWonsa =
+            u.equippedWeaponTemplateId === 'wpn_seondeung_sinno' &&
+            (u.equippedSkillIds?.includes('wpn_yeonju') ?? false);
+          if (!hasWonsaBow && !hasSeondeungWonsa) return false;
+          return (
+            manhattanDist(u.x, u.y, defender.x, defender.y) <=
+              Math.max(3, getEffectiveAttackRange(u, tiles[u.y][u.x])) &&
             wonsaTurnUses < getWonsaMaxAssistsPerTurn(u.str ?? 18)
-        );
+          );
+        });
         if (bowHelper) {
           wonsaTurnUses++;
-          defender.hp = Math.max(0, defender.hp - Math.max(12, Math.round(bowHelper.stats.atk * 0.48)));
+          const isMythicWonsa = bowHelper.equippedWeaponTemplateId === 'wpn_seondeung_sinno';
+          defender.hp = Math.max(
+            0,
+            defender.hp - Math.max(12, Math.round(bowHelper.stats.atk * (isMythicWonsa ? 0.56 : 0.48)))
+          );
         }
       }
     }
@@ -1538,6 +1584,9 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       }
       if (u.team === 'ALLY' && unitHasTreasure(u, 'bk_qingnang_med') && hp > 0 && hp < u.stats.maxHp) {
         hp = Math.min(u.stats.maxHp, hp + Math.max(5, Math.round(u.stats.maxHp * 0.04)));
+      }
+      if (u.team === 'ALLY' && (castleBuffs.hpRegenPct ?? 0) > 0 && hp > 0 && hp < u.stats.maxHp) {
+        hp = Math.min(u.stats.maxHp, hp + Math.max(4, Math.round(u.stats.maxHp * ((castleBuffs.hpRegenPct ?? 0) / 100))));
       }
 
       const nextCd: Record<string, number> = {};

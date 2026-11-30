@@ -1,8 +1,12 @@
 import {
   CASTLE_BUILDINGS,
+  CITADEL_ADJACENCY_LINKS,
   CITADEL_BUILDING_GOVERNANCE,
   CITADEL_CASTLE_RANKS,
+  CITADEL_POLICIES,
   CITADEL_SEASON_EFFECTS,
+  CITADEL_WORKSHOP_MATERIALS,
+  CITADEL_WORKSHOP_RECIPES,
   COLLECTIONS,
   COMBO_SKILLS,
   ELEMENT_INFO,
@@ -34,10 +38,15 @@ import {
   BattleUnit,
   BondState,
   BuildingId,
+  CitadelAdjacencyDef,
   CitadelAffairId,
   CitadelCastleRankDef,
   CitadelEdictId,
+  CitadelPolicyId,
   CitadelSeason,
+  CitadelWorkshopCraftRecipeDef,
+  CitadelWorkshopMaterialDef,
+  CitadelWorkshopMaterialId,
   CollectionDef,
   ComboSkillDef,
   CoreStats,
@@ -63,6 +72,7 @@ import {
   SkillBookGrade,
   SkillGachaPullResult,
   SkillGrade,
+  SkillLevelSystemMode,
   SpecialRegimentDef,
   SpecialRegimentMilestone,
   SpecialRegimentScalingStats,
@@ -854,6 +864,7 @@ export function getSkillGradeBadgeLabel(level: number): string {
 }
 
 export function getSkillGradeColor(grade: SkillGrade): string {
+  if ((grade as string) === 'MYTHIC') return '#FF5E3A';
   if (grade === 'SS' || grade.startsWith('전설')) return '#FF6B4A';
   switch (grade) {
     case 'S':
@@ -867,19 +878,111 @@ export function getSkillGradeColor(grade: SkillGrade): string {
   }
 }
 
-export function getSkillPowerMultiplier(level: number): number {
-  const clamped = Math.max(1, Math.min(MAX_SKILL_LEVEL, level));
-  return Number((1 + (clamped - 1) * 0.14).toFixed(2));
+export function getSkillLevelSystem(skill?: SkillDef): SkillLevelSystemMode {
+  if (!skill) return 'NONE';
+  if (skill.levelSystem) return skill.levelSystem;
+  if (skill.id === GONGSUNZAN_MASTER_SKILL_META.id) return 'NONE';
+  if (skill.id.startsWith('tac_')) return 'GRADE';
+  if (
+    skill.id.startsWith('reg_') ||
+    skill.id.startsWith('wpn_') ||
+    skill.id.startsWith('arm_') ||
+    skill.id.startsWith('bk_') ||
+    skill.id.startsWith('hlm_') ||
+    skill.id.startsWith('gnt_') ||
+    skill.id.startsWith('shp_') ||
+    skill.id.startsWith('hrs_') ||
+    Boolean(skill.gradeLabel)
+  ) {
+    return 'NONE';
+  }
+  if (skill.id.startsWith('stg_')) return 'STAGE';
+  return 'GRADE';
+}
+
+export function hasSkillLevelSystem(skill?: SkillDef): boolean {
+  return getSkillLevelSystem(skill) !== 'NONE';
+}
+
+export function getSkillMaxLevel(skill?: SkillDef): number {
+  const mode = getSkillLevelSystem(skill);
+  if (mode === 'NONE') return 1;
+  if (mode === 'STAGE') return Math.max(1, skill?.maxStage ?? 5);
+  return MAX_SKILL_LEVEL;
+}
+
+export function getSkillStageDamagePct(skillId: string, level: number): number {
+  const clamped = Math.max(1, Math.min(5, Math.round(level || 1)));
+  if (skillId === 'stg_nancham') {
+    return [15, 20, 26, 33, 42][clamped - 1];
+  }
+  if (skillId === 'stg_simgong') {
+    return [20, 28, 36, 44, 52][clamped - 1];
+  }
+  return 15 + (clamped - 1) * 5;
+}
+
+export function getSkillDisplayName(skill: SkillDef, level = 1): string {
+  const mode = getSkillLevelSystem(skill);
+  if (mode === 'STAGE') {
+    const clamped = Math.max(1, Math.min(getSkillMaxLevel(skill), Math.round(level || 1)));
+    return `${skill.name}(${clamped}단계)`;
+  }
+  return skill.name;
+}
+
+export function getSkillLevelBadgeText(
+  skill: SkillDef,
+  level = 1,
+  extra?: { gongsunSkillLv?: number }
+): string | null {
+  if (skill.id === GONGSUNZAN_MASTER_SKILL_META.id && extra?.gongsunSkillLv) {
+    return `명장 LV.${extra.gongsunSkillLv}`;
+  }
+  const mode = getSkillLevelSystem(skill);
+  if (mode === 'NONE') return null;
+  if (mode === 'STAGE') {
+    const clamped = Math.max(1, Math.min(getSkillMaxLevel(skill), Math.round(level || 1)));
+    return `${clamped}단계`;
+  }
+  return getSkillGradeBadgeLabel(level);
+}
+
+export function getSkillPowerMultiplier(level: number, skill?: SkillDef): number {
+  const mode = skill ? getSkillLevelSystem(skill) : 'GRADE';
+  if (mode === 'NONE') return 1;
+  const maxLv = skill ? getSkillMaxLevel(skill) : MAX_SKILL_LEVEL;
+  const clamped = Math.max(1, Math.min(maxLv, level || 1));
+  const step = mode === 'STAGE' ? 0.18 : 0.14;
+  return Number((1 + (clamped - 1) * step).toFixed(2));
 }
 
 export function getSkillEffectiveSpCost(skill: SkillDef, level: number): number {
   if (skill.isPassive || skill.spCost <= 0) return 0;
+  const mode = getSkillLevelSystem(skill);
+  if (mode === 'NONE') return skill.spCost;
+  if (mode === 'STAGE') {
+    const reduction = level >= 5 ? 4 : level >= 3 ? 2 : 0;
+    return Math.max(8, skill.spCost - reduction);
+  }
   const reduction = level >= 7 ? 9 : level >= 5 ? 6 : level >= 4 ? 3 : 0;
   return Math.max(8, skill.spCost - reduction);
 }
 
-export function getSkillPromoteCost(currentLevel: number): { gold: number; books: number } | null {
-  if (currentLevel >= MAX_SKILL_LEVEL) return null;
+export function getSkillPromoteCost(
+  currentLevel: number,
+  skill?: SkillDef
+): { gold: number; books: number } | null {
+  const mode = skill ? getSkillLevelSystem(skill) : 'GRADE';
+  if (mode === 'NONE') return null;
+  const maxLv = skill ? getSkillMaxLevel(skill) : MAX_SKILL_LEVEL;
+  if (currentLevel >= maxLv) return null;
+  if (mode === 'STAGE') {
+    return {
+      gold: 180 + currentLevel * 160,
+      books: currentLevel,
+    };
+  }
   return {
     gold: 140 + currentLevel * 130,
     books: currentLevel >= 3 ? (currentLevel >= 5 ? 2 : 1) : 0,
@@ -1261,7 +1364,39 @@ export function evaluateCollections(
 
 export function getSkillScalingTable(
   skill: SkillDef
-): { level: number; grade: SkillGrade; multiplierText: string; summary: string }[] {
+): {
+  level: number;
+  grade: SkillGrade;
+  stageLabel?: string;
+  multiplierText: string;
+  summary: string;
+}[] {
+  const mode = getSkillLevelSystem(skill);
+  if (mode === 'NONE') return [];
+
+  if (mode === 'STAGE') {
+    const maxStage = getSkillMaxLevel(skill);
+    return Array.from({ length: maxStage }, (_, idx) => {
+      const lv = idx + 1;
+      const spCost = getSkillEffectiveSpCost(skill, lv);
+      const mult = skill.powerRatio * getSkillPowerMultiplier(lv, skill);
+      const pct = Math.round(mult * 100);
+      let summary = `${skill.type === 'STRATAGEM' ? '책략' : '물리공격'}의 ${pct}% 위력`;
+      if (skill.id === 'stg_nancham') {
+        summary = `물리 ${pct}% 참격 · 첫 교전 추가 참격 ${getSkillStageDamagePct('stg_nancham', lv)}%`;
+      } else if (skill.id === 'stg_simgong') {
+        summary = `책략 ${pct}% · 방어 관통 ${getSkillStageDamagePct('stg_simgong', lv)}% + 사기 저하`;
+      }
+      return {
+        level: lv,
+        grade: getSkillGrade(lv),
+        stageLabel: `${lv}단계`,
+        multiplierText: `${pct}% · SP ${spCost}`,
+        summary,
+      };
+    });
+  }
+
   return [1, 2, 3, 4, 5, 6, 7, 8, 9].map((lv) => {
     const grade = getSkillGrade(lv);
     const spCost = getSkillEffectiveSpCost(skill, lv);
@@ -1287,7 +1422,7 @@ export function getSkillScalingTable(
         summary: bonusSp > 0 ? `전술 버프 + 아군 기력 +${bonusSp}` : '기본 전술 버프 적용',
       };
     }
-    const mult = skill.powerRatio * getSkillPowerMultiplier(lv);
+    const mult = skill.powerRatio * getSkillPowerMultiplier(lv, skill);
     const pct = Math.round(mult * 100);
     return {
       level: lv,
@@ -1883,14 +2018,71 @@ export function getRequiredExpForNextLevel(level: number): number {
   return 100 + (level - 1) * 55;
 }
 
-export function getBuildingUpgradeCost(id: BuildingId, currentLevel: number) {
+export const DEFAULT_CITADEL_BUILDINGS: Record<BuildingId, number> = {
+  lumber_mill: 1,
+  iron_mine: 1,
+  stone_quarry: 1,
+  imperial_forge: 0,
+  war_academy: 0,
+  grand_citadel: 0,
+  book_hall: 0,
+  war_shrine: 0,
+  granary_mill: 0,
+  butcher_hall: 0,
+  cathedral: 0,
+  factory: 0,
+  windmill: 0,
+};
+
+export function normalizeCitadelBuildings(
+  buildings?: Partial<Record<BuildingId, number>>
+): Record<BuildingId, number> {
+  return {
+    ...DEFAULT_CITADEL_BUILDINGS,
+    ...(buildings ?? {}),
+  };
+}
+
+export function getActiveCitadelAdjacencies(
+  buildings?: Partial<Record<BuildingId, number>>
+): CitadelAdjacencyDef[] {
+  const b = normalizeCitadelBuildings(buildings);
+  return CITADEL_ADJACENCY_LINKS.filter(
+    (link) => (b[link.pair[0]] ?? 0) >= 1 && (b[link.pair[1]] ?? 0) >= 1
+  );
+}
+
+export function getCitadelBuildCostDiscountPct(
+  buildings?: Partial<Record<BuildingId, number>>,
+  policyId?: CitadelPolicyId
+): number {
+  const b = normalizeCitadelBuildings(buildings);
+  const activeAdj = getActiveCitadelAdjacencies(b);
+  const factoryDiscount = Math.min(20, (b.factory ?? 0) * 2);
+  const forgeSynergyDiscount = activeAdj.some((a) => a.id === 'adj_factory_forge') ? 5 : 0;
+  const policyDiscount = policyId === 'INDUSTRIAL' ? 8 : 0;
+  return Math.min(30, factoryDiscount + forgeSynergyDiscount + policyDiscount);
+}
+
+export function getBuildingUpgradeCost(
+  id: BuildingId,
+  currentLevel: number,
+  options?: {
+    buildings?: Partial<Record<BuildingId, number>>;
+    policyId?: CitadelPolicyId;
+  }
+) {
   const def = CASTLE_BUILDINGS[id];
   const factor = Math.pow(def.costScale, currentLevel);
+  const discountPct = options
+    ? getCitadelBuildCostDiscountPct(options.buildings, options.policyId)
+    : 0;
+  const costMult = Math.max(0.7, 1 - discountPct / 100);
   return {
-    gold: Math.round(def.baseCost.gold * factor),
-    wood: Math.round(def.baseCost.wood * factor),
-    iron: Math.round(def.baseCost.iron * factor),
-    stone: Math.round(def.baseCost.stone * factor),
+    gold: Math.max(1, Math.round(def.baseCost.gold * factor * costMult)),
+    wood: Math.max(1, Math.round(def.baseCost.wood * factor * costMult)),
+    iron: Math.max(1, Math.round(def.baseCost.iron * factor * costMult)),
+    stone: Math.max(1, Math.round(def.baseCost.stone * factor * costMult)),
   };
 }
 
@@ -1901,6 +2093,7 @@ export interface CitadelGovernanceOptions {
   publicOrder?: number;
   popularSupport?: number;
   day?: number;
+  policyId?: CitadelPolicyId;
 }
 
 export function getCitadelSeason(day: number) {
@@ -2001,22 +2194,15 @@ export function getCitadelGovernanceMetrics(
   buildings?: Partial<Record<BuildingId, number>>,
   options?: CitadelGovernanceOptions
 ) {
-  const b = {
-    lumber_mill: 1,
-    iron_mine: 1,
-    stone_quarry: 1,
-    imperial_forge: 0,
-    war_academy: 0,
-    grand_citadel: 0,
-    book_hall: 0,
-    war_shrine: 0,
-    ...(buildings ?? {}),
-  };
+  const b = normalizeCitadelBuildings(buildings);
   const publicOrder = Math.max(0, Math.min(100, Math.round(options?.publicOrder ?? 75)));
   const popularSupport = Math.max(0, Math.min(100, Math.round(options?.popularSupport ?? 75)));
   const totalLevel = getCitadelTotalLevel(b);
   const rankInfo = getCitadelCastleRank(b);
   const seasonInfo = getCitadelSeason(options?.day ?? 1);
+  const activeAdjacencies = getActiveCitadelAdjacencies(b);
+  const policyId: CitadelPolicyId = options?.policyId ?? 'BALANCED';
+  const buildCostDiscountPct = getCitadelBuildCostDiscountPct(b, options?.policyId);
 
   const assignments = options?.assignments ?? {};
   const roster = options?.roster ?? {};
@@ -2030,19 +2216,25 @@ export function getCitadelGovernanceMetrics(
   const keepSynergy = getBuildingOfficerSynergy('grand_citadel', keepOfficer);
   const quarryOfficer = assignments.stone_quarry ? roster[assignments.stone_quarry] : undefined;
   const quarrySynergy = getBuildingOfficerSynergy('stone_quarry', quarryOfficer);
+  const cathedralOfficer = assignments.cathedral ? roster[assignments.cathedral] : undefined;
+  const cathedralSynergy = getBuildingOfficerSynergy('cathedral', cathedralOfficer);
 
   const baseWall =
     600 +
     (b.grand_citadel ?? 0) * 160 +
     (b.stone_quarry ?? 0) * 45 +
     (b.war_shrine ?? 0) * 60 +
+    (b.cathedral ?? 0) * 35 +
     rankInfo.current.rank * 180;
   const officerWallBonus = Math.round(
     (b.grand_citadel ?? 0) * 80 * (keepSynergy.efficiencyPct / 100) +
-      (b.stone_quarry ?? 0) * 25 * (quarrySynergy.efficiencyPct / 100)
+      (b.stone_quarry ?? 0) * 25 * (quarrySynergy.efficiencyPct / 100) +
+      (b.cathedral ?? 0) * 20 * (cathedralSynergy.efficiencyPct / 100)
   );
+  const hasQuarryCitadelAdj = activeAdjacencies.some((a) => a.id === 'adj_quarry_citadel');
+  const wallAdjMult = hasQuarryCitadelAdj ? 1.25 : 1;
   const seasonWallMult = seasonInfo.season === 'WINTER' ? 1.15 : 1;
-  const wallDefense = Math.round((baseWall + officerWallBonus) * seasonWallMult);
+  const wallDefense = Math.round((baseWall + officerWallBonus) * wallAdjMult * seasonWallMult);
 
   const governanceAvg = Math.round((publicOrder + popularSupport) / 2);
   const governanceGrade =
@@ -2054,7 +2246,8 @@ export function getCitadelGovernanceMetrics(
       ? '평온'
       : '민심동요';
   const governanceSupplyMult = Number((0.85 + (governanceAvg / 100) * 0.35).toFixed(3));
-  const prosperityPct = Math.min(100, Math.round((totalLevel / 80) * 100));
+  const totalFacilities = Object.keys(CASTLE_BUILDINGS).length;
+  const prosperityPct = Math.min(100, Math.round((totalLevel / (totalFacilities * 10)) * 100));
 
   return {
     publicOrder,
@@ -2065,9 +2258,13 @@ export function getCitadelGovernanceMetrics(
     wallDefense,
     prosperityPct,
     assignedCount,
-    totalFacilities: 8,
+    totalFacilities,
     seasonInfo,
     rankInfo,
+    activeAdjacencies,
+    policyId,
+    policyDef: CITADEL_POLICIES.find((p) => p.id === policyId) ?? CITADEL_POLICIES[0],
+    buildCostDiscountPct,
   };
 }
 
@@ -2075,36 +2272,84 @@ export function getCastleGlobalBuffs(
   buildings?: Partial<Record<BuildingId, number>>,
   options?: CitadelGovernanceOptions
 ): GlobalCastleBuffs {
-  const b = {
-    lumber_mill: 1,
-    iron_mine: 1,
-    stone_quarry: 1,
-    imperial_forge: 0,
-    war_academy: 0,
-    grand_citadel: 0,
-    book_hall: 0,
-    war_shrine: 0,
-    ...(buildings ?? {}),
-  };
+  const b = normalizeCitadelBuildings(buildings);
+  const activeAdj = getActiveCitadelAdjacencies(b);
+  const adjSet = new Set(activeAdj.map((a) => a.id));
+
+  const granaryLv = b.granary_mill ?? 0;
+  const butcherLv = b.butcher_hall ?? 0;
+  const cathedralLv = b.cathedral ?? 0;
+  const factoryLv = b.factory ?? 0;
+  const windmillLv = b.windmill ?? 0;
+
+  let armorPiercePct = Number((factoryLv * 1.5).toFixed(1));
+  let hpRegenPct = Number((granaryLv * 1.5).toFixed(1));
+  let healBonusPct = cathedralLv * 4;
+  let startSpBonus = Math.floor(windmillLv / 3) * 6;
+  let hpPct = 0;
+
+  const adjWoodMult =
+    1 +
+    windmillLv * 0.04 +
+    (adjSet.has('adj_wind_mill') ? 0.18 : 0) +
+    (adjSet.has('adj_wind_lumber') ? 0.22 : 0);
+  const adjIronMult = 1 + windmillLv * 0.04 + (adjSet.has('adj_factory_iron') ? 0.25 : 0);
+  const adjStoneMult = 1 + windmillLv * 0.04;
+  const adjGoldMult = 1 + (adjSet.has('adj_wind_mill') ? 0.18 : 0);
+
+  if (adjSet.has('adj_wind_mill')) hpRegenPct += 2;
+  if (adjSet.has('adj_factory_iron')) armorPiercePct += 4;
+  if (adjSet.has('adj_cathedral_shrine')) healBonusPct += 10;
+  if (adjSet.has('adj_wind_lumber')) startSpBonus += 6;
 
   const baseBuffs: GlobalCastleBuffs = {
-    str: b.imperial_forge ?? 0,
-    int: b.war_academy ?? 0,
+    str: (b.imperial_forge ?? 0) + Math.floor(butcherLv / 2),
+    int: (b.war_academy ?? 0) + Math.floor(cathedralLv / 2) + (adjSet.has('adj_cathedral_academy') ? 3 : 0),
     ldr: b.grand_citadel ?? 0,
-    agi: b.grand_citadel ?? 0,
-    hpFlat: (b.grand_citadel ?? 0) * 28 + (b.war_shrine ?? 0) * 18,
-    spFlat: (b.war_academy ?? 0) * 4,
-    atkPct: (b.imperial_forge ?? 0) * 4,
-    magPct: (b.war_academy ?? 0) * 4,
-    defPct: (b.grand_citadel ?? 0) * 3,
-    critBonus: b.book_hall ?? 0,
-    skillDmgPct: (b.book_hall ?? 0) * 3,
-    lootBonusPct: (b.war_shrine ?? 0) * 5,
-    dailyWood: 12 + (b.lumber_mill ?? 0) * 14,
-    dailyIron: 10 + (b.iron_mine ?? 0) * 12,
-    dailyStone: 10 + (b.stone_quarry ?? 0) * 12,
-    dailyGold: 60 + ((b.lumber_mill ?? 0) + (b.iron_mine ?? 0) + (b.stone_quarry ?? 0)) * 20 + (b.war_shrine ?? 0) * 35,
-    dailyBooks: Math.floor((b.book_hall ?? 0) / 3),
+    agi: (b.grand_citadel ?? 0) + Math.floor(windmillLv / 2),
+    hpFlat:
+      (b.grand_citadel ?? 0) * 28 +
+      (b.war_shrine ?? 0) * 18 +
+      granaryLv * 24 +
+      butcherLv * 18 +
+      (adjSet.has('adj_wind_mill') ? 60 : 0) +
+      (adjSet.has('adj_butcher_citadel') ? 80 : 0),
+    spFlat: (b.war_academy ?? 0) * 4 + cathedralLv * 3 + (adjSet.has('adj_cathedral_academy') ? 12 : 0),
+    atkPct:
+      (b.imperial_forge ?? 0) * 4 +
+      butcherLv * 3 +
+      factoryLv * 3 +
+      (adjSet.has('adj_factory_iron') ? 6 : 0),
+    magPct: (b.war_academy ?? 0) * 4 + factoryLv * 2,
+    defPct:
+      (b.grand_citadel ?? 0) * 3 +
+      cathedralLv * 2 +
+      (adjSet.has('adj_butcher_citadel') ? 5 : 0) +
+      (adjSet.has('adj_cathedral_shrine') ? 5 : 0) +
+      (adjSet.has('adj_quarry_citadel') ? 5 : 0),
+    critBonus: (b.book_hall ?? 0) + Math.floor(windmillLv / 2) + (adjSet.has('adj_factory_forge') ? 3 : 0),
+    skillDmgPct: (b.book_hall ?? 0) * 3 + (adjSet.has('adj_factory_forge') ? 6 : 0),
+    lootBonusPct: (b.war_shrine ?? 0) * 5 + (adjSet.has('adj_cathedral_shrine') ? 10 : 0),
+    dailyWood: Math.round((12 + (b.lumber_mill ?? 0) * 14 + granaryLv * 5) * adjWoodMult),
+    dailyIron: Math.round((10 + (b.iron_mine ?? 0) * 12 + factoryLv * 6) * adjIronMult),
+    dailyStone: Math.round((10 + (b.stone_quarry ?? 0) * 12 + factoryLv * 6) * adjStoneMult),
+    dailyGold: Math.round(
+      (60 +
+        ((b.lumber_mill ?? 0) + (b.iron_mine ?? 0) + (b.stone_quarry ?? 0)) * 20 +
+        (b.war_shrine ?? 0) * 35 +
+        granaryLv * 25 +
+        butcherLv * 18) *
+        adjGoldMult
+    ),
+    dailyBooks: Math.floor((b.book_hall ?? 0) / 3) + (adjSet.has('adj_cathedral_academy') ? 1 : 0),
+    armorPiercePct,
+    hpRegenPct,
+    healBonusPct,
+    startSpBonus,
+    buildCostDiscountPct: getCitadelBuildCostDiscountPct(b),
+    hpPct,
+    activeSynergyCount: activeAdj.length,
+    activeSynergyLabels: activeAdj.map((a) => a.name),
   };
 
   if (!options) return baseBuffs;
@@ -2125,67 +2370,243 @@ export function getCastleGlobalBuffs(
   const lumberEff = eff('lumber_mill');
   const ironEff = eff('iron_mine');
   const quarryEff = eff('stone_quarry');
+  const granaryEff = eff('granary_mill');
+  const butcherEff = eff('butcher_hall');
+  const cathedralEff = eff('cathedral');
+  const factoryEff = eff('factory');
+  const windmillEff = eff('windmill');
 
-  const strBonus = (b.imperial_forge ?? 0) > 0 && forgeEff > 0 ? Math.max(1, Math.floor(forgeEff * 4)) : 0;
-  const intBonus = (b.war_academy ?? 0) > 0 && academyEff > 0 ? Math.max(1, Math.floor(academyEff * 4)) : 0;
+  const strBonus =
+    ((b.imperial_forge ?? 0) > 0 && forgeEff > 0 ? Math.max(1, Math.floor(forgeEff * 4)) : 0) +
+    (butcherLv > 0 && butcherEff >= 0.35 ? 1 : 0);
+  const intBonus =
+    ((b.war_academy ?? 0) > 0 && academyEff > 0 ? Math.max(1, Math.floor(academyEff * 4)) : 0) +
+    (cathedralLv > 0 && cathedralEff >= 0.35 ? 1 : 0);
   const ldrBonus = (b.grand_citadel ?? 0) > 0 && citadelEff > 0 ? Math.max(1, Math.floor(citadelEff * 3)) : 0;
 
-  const rawWood = (12 + (b.lumber_mill ?? 0) * 14 * (1 + lumberEff * 0.7)) * gov.governanceSupplyMult * (1 + season.woodBonusPct / 100);
-  const rawIron = (10 + (b.iron_mine ?? 0) * 12 * (1 + ironEff * 0.7)) * gov.governanceSupplyMult * (1 + season.ironBonusPct / 100);
-  const rawStone = (10 + (b.stone_quarry ?? 0) * 12 * (1 + quarryEff * 0.7)) * gov.governanceSupplyMult * (1 + season.stoneBonusPct / 100);
+  let policyWoodMult = 1;
+  let policyIronMult = 1;
+  let policyStoneMult = 1;
+  let policyGoldMult = 1;
+  let policyAtk = 0;
+  let policyMag = 0;
+  let policySkillDmg = 0;
+  let policyPierce = 0;
+  let policyStartSp = 0;
+  if (options.policyId === 'BALANCED') {
+    policyWoodMult = 1.08;
+    policyIronMult = 1.08;
+    policyStoneMult = 1.08;
+    policyGoldMult = 1.08;
+  } else if (options.policyId === 'AGRARIAN') {
+    policyWoodMult = 1.22;
+    policyGoldMult = 1.22;
+    hpPct += 8;
+    policyMag = -4;
+  } else if (options.policyId === 'INDUSTRIAL') {
+    policyIronMult = 1.25;
+    policyStoneMult = 1.25;
+    policyAtk = 8;
+    policyPierce = 6;
+  } else if (options.policyId === 'DEVOTION') {
+    policyMag = 8;
+    policySkillDmg = 8;
+    policyStartSp = 10;
+    policyAtk = -4;
+  }
+
+  const windSupplyBoost = 1 + windmillEff * (windmillLv > 0 ? 0.25 : 0);
+  const rawWood =
+    (12 + ((b.lumber_mill ?? 0) * 14 * (1 + lumberEff * 0.7) + granaryLv * 5 * (1 + granaryEff * 0.6))) *
+    adjWoodMult *
+    windSupplyBoost *
+    gov.governanceSupplyMult *
+    (1 + season.woodBonusPct / 100) *
+    policyWoodMult;
+  const rawIron =
+    (10 + ((b.iron_mine ?? 0) * 12 * (1 + ironEff * 0.7) + factoryLv * 6 * (1 + factoryEff * 0.6))) *
+    adjIronMult *
+    windSupplyBoost *
+    gov.governanceSupplyMult *
+    (1 + season.ironBonusPct / 100) *
+    policyIronMult;
+  const rawStone =
+    (10 + ((b.stone_quarry ?? 0) * 12 * (1 + quarryEff * 0.7) + factoryLv * 6 * (1 + factoryEff * 0.6))) *
+    adjStoneMult *
+    windSupplyBoost *
+    gov.governanceSupplyMult *
+    (1 + season.stoneBonusPct / 100) *
+    policyStoneMult;
   const rawGold =
     (60 +
       ((b.lumber_mill ?? 0) * (1 + lumberEff * 0.5) +
         (b.iron_mine ?? 0) * (1 + ironEff * 0.5) +
         (b.stone_quarry ?? 0) * (1 + quarryEff * 0.5)) *
         20 +
-      (b.war_shrine ?? 0) * 35 * (1 + shrineEff * 0.6)) *
+      (b.war_shrine ?? 0) * 35 * (1 + shrineEff * 0.6) +
+      granaryLv * 25 * (1 + granaryEff * 0.5) +
+      butcherLv * 18 * (1 + butcherEff * 0.5)) *
+    adjGoldMult *
     gov.governanceSupplyMult *
-    (1 + season.goldBonusPct / 100);
+    (1 + season.goldBonusPct / 100) *
+    policyGoldMult;
 
   return {
     str: baseBuffs.str + strBonus,
     int: baseBuffs.int + intBonus,
     ldr: baseBuffs.ldr + ldrBonus,
-    agi: baseBuffs.agi + (citadelEff > 0.35 && (b.grand_citadel ?? 0) > 0 ? 1 : 0),
-    hpFlat: baseBuffs.hpFlat + Math.round((b.grand_citadel ?? 0) * 28 * citadelEff + (b.war_shrine ?? 0) * 18 * shrineEff),
-    spFlat: baseBuffs.spFlat + Math.round((b.war_academy ?? 0) * 4 * academyEff),
-    atkPct: baseBuffs.atkPct + Math.round((b.imperial_forge ?? 0) * 4 * forgeEff),
-    magPct: baseBuffs.magPct + Math.round((b.war_academy ?? 0) * 4 * academyEff),
-    defPct: baseBuffs.defPct + Math.round((b.grand_citadel ?? 0) * 3 * citadelEff),
-    critBonus: baseBuffs.critBonus + ((b.book_hall ?? 0) > 0 && bookEff >= 0.25 ? Math.max(1, Math.floor(bookEff * 3)) : 0),
-    skillDmgPct: baseBuffs.skillDmgPct + Math.round((b.book_hall ?? 0) * 3 * bookEff),
+    agi: baseBuffs.agi + (citadelEff > 0.35 && (b.grand_citadel ?? 0) > 0 ? 1 : 0) + (windmillLv > 0 && windmillEff >= 0.4 ? 1 : 0),
+    hpFlat:
+      baseBuffs.hpFlat +
+      Math.round(
+        (b.grand_citadel ?? 0) * 28 * citadelEff +
+          (b.war_shrine ?? 0) * 18 * shrineEff +
+          granaryLv * 24 * granaryEff +
+          butcherLv * 18 * butcherEff
+      ),
+    spFlat: baseBuffs.spFlat + Math.round((b.war_academy ?? 0) * 4 * academyEff + cathedralLv * 3 * cathedralEff),
+    atkPct:
+      baseBuffs.atkPct +
+      Math.round((b.imperial_forge ?? 0) * 4 * forgeEff + butcherLv * 3 * butcherEff + factoryLv * 3 * factoryEff) +
+      policyAtk,
+    magPct:
+      baseBuffs.magPct +
+      Math.round((b.war_academy ?? 0) * 4 * academyEff + factoryLv * 2 * factoryEff) +
+      policyMag,
+    defPct: baseBuffs.defPct + Math.round((b.grand_citadel ?? 0) * 3 * citadelEff + cathedralLv * 2 * cathedralEff),
+    critBonus:
+      baseBuffs.critBonus +
+      ((b.book_hall ?? 0) > 0 && bookEff >= 0.25 ? Math.max(1, Math.floor(bookEff * 3)) : 0) +
+      (windmillLv > 0 && windmillEff >= 0.35 ? 1 : 0),
+    skillDmgPct: baseBuffs.skillDmgPct + Math.round((b.book_hall ?? 0) * 3 * bookEff) + policySkillDmg,
     lootBonusPct: baseBuffs.lootBonusPct + Math.round((b.war_shrine ?? 0) * 5 * shrineEff),
     dailyWood: Math.round(rawWood),
     dailyIron: Math.round(rawIron),
     dailyStone: Math.round(rawStone),
     dailyGold: Math.round(rawGold),
     dailyBooks: baseBuffs.dailyBooks + (bookEff >= 0.4 && (b.book_hall ?? 0) >= 2 ? 1 : 0),
+    armorPiercePct: Number(
+      (armorPiercePct + Number((factoryLv * 1.5 * factoryEff).toFixed(1)) + policyPierce).toFixed(1)
+    ),
+    hpRegenPct: Number((hpRegenPct + Number((granaryLv * 1.5 * granaryEff).toFixed(1))).toFixed(1)),
+    healBonusPct: healBonusPct + Math.round(cathedralLv * 4 * cathedralEff),
+    startSpBonus: startSpBonus + Math.round(windmillLv * windmillEff * 1.5) + policyStartSp,
+    buildCostDiscountPct: getCitadelBuildCostDiscountPct(b, options.policyId),
+    hpPct,
+    activeSynergyCount: activeAdj.length,
+    activeSynergyLabels: activeAdj.map((a) => a.name),
   };
 }
 
 export function getCitadelTotalLevel(buildings?: Partial<Record<BuildingId, number>>): number {
-  const b = {
-    lumber_mill: 1,
-    iron_mine: 1,
-    stone_quarry: 1,
-    imperial_forge: 0,
-    war_academy: 0,
-    grand_citadel: 0,
-    book_hall: 0,
-    war_shrine: 0,
-    ...(buildings ?? {}),
-  };
-  return (
-    (b.lumber_mill ?? 0) +
-    (b.iron_mine ?? 0) +
-    (b.stone_quarry ?? 0) +
-    (b.imperial_forge ?? 0) +
-    (b.war_academy ?? 0) +
-    (b.grand_citadel ?? 0) +
-    (b.book_hall ?? 0) +
-    (b.war_shrine ?? 0)
+  const b = normalizeCitadelBuildings(buildings);
+  return (Object.keys(DEFAULT_CITADEL_BUILDINGS) as BuildingId[]).reduce(
+    (sum, key) => sum + (b[key] ?? 0),
+    0
   );
+}
+
+export function getUnlockedWorkshopMaterials(
+  buildings?: Partial<Record<BuildingId, number>>
+): CitadelWorkshopMaterialDef[] {
+  const totalLevel = getCitadelTotalLevel(buildings);
+  return CITADEL_WORKSHOP_MATERIALS.filter((mat) => totalLevel >= mat.requiredCitadelLevel);
+}
+
+export function getDailyWorkshopMaterialYields(
+  buildings?: Partial<Record<BuildingId, number>>
+): Partial<Record<CitadelWorkshopMaterialId, number>> {
+  const b = normalizeCitadelBuildings(buildings);
+  const totalLevel = getCitadelTotalLevel(b);
+  const out: Partial<Record<CitadelWorkshopMaterialId, number>> = {};
+  if (totalLevel >= 8) {
+    out.mythic_bow_wood = totalLevel >= 16 || b.lumber_mill >= 4 ? 2 : 1;
+  }
+  if (totalLevel >= 12) {
+    out.heavenly_iron_ingot = totalLevel >= 20 || b.iron_mine >= 4 || b.imperial_forge >= 4 ? 2 : 1;
+  }
+  if (totalLevel >= 16) {
+    out.dragon_sinew = totalLevel >= 24 || b.factory >= 3 ? 2 : 1;
+  }
+  if (totalLevel >= 20) {
+    out.imperial_jade_core = totalLevel >= 28 || b.grand_citadel >= 4 ? 2 : 1;
+  }
+  return out;
+}
+
+export function getAffairWorkshopMaterialYields(
+  buildings: Partial<Record<BuildingId, number>> | undefined,
+  affairId: CitadelAffairId
+): Partial<Record<CitadelWorkshopMaterialId, number>> {
+  const totalLevel = getCitadelTotalLevel(buildings);
+  const out: Partial<Record<CitadelWorkshopMaterialId, number>> = {};
+  if (affairId === 'HARVEST_SUPPLY') {
+    if (totalLevel >= 8) out.mythic_bow_wood = 1;
+    if (totalLevel >= 12) out.heavenly_iron_ingot = 1;
+  } else if (affairId === 'MILITARY_DRILL') {
+    if (totalLevel >= 12) out.heavenly_iron_ingot = 1;
+    if (totalLevel >= 16) out.dragon_sinew = 1;
+  } else if (affairId === 'TAX_PATROL') {
+    if (totalLevel >= 8) out.mythic_bow_wood = 1;
+    if (totalLevel >= 20) out.imperial_jade_core = 1;
+  }
+  return out;
+}
+
+export function canCraftWorkshopRecipe(
+  save: {
+    buildings?: Partial<Record<BuildingId, number>>;
+    gold: number;
+    wood: number;
+    iron: number;
+    stone: number;
+    refinementStones: number;
+    citadelWorkshopMaterials?: Partial<Record<CitadelWorkshopMaterialId, number>>;
+  },
+  recipeId: string
+): {
+  ok: boolean;
+  reason?: string;
+  recipe?: CitadelWorkshopCraftRecipeDef;
+  totalLevel: number;
+} {
+  const totalLevel = getCitadelTotalLevel(save.buildings);
+  const recipe = CITADEL_WORKSHOP_RECIPES.find((r) => r.id === recipeId);
+  if (!recipe) return { ok: false, reason: '제작 레시피를 찾을 수 없습니다.', totalLevel };
+  if (totalLevel < recipe.requiredCitadelLevel) {
+    return {
+      ok: false,
+      reason: `성채 총 레벨 Lv.${recipe.requiredCitadelLevel} 달성 시 해금됩니다. (현재 Lv.${totalLevel})`,
+      recipe,
+      totalLevel,
+    };
+  }
+  if (save.gold < recipe.goldCost) {
+    return { ok: false, reason: `은화 ${recipe.goldCost}이(가) 필요합니다.`, recipe, totalLevel };
+  }
+  if ((recipe.woodCost ?? 0) > 0 && save.wood < (recipe.woodCost ?? 0)) {
+    return { ok: false, reason: `목재 ${recipe.woodCost}이(가) 필요합니다.`, recipe, totalLevel };
+  }
+  if ((recipe.ironCost ?? 0) > 0 && save.iron < (recipe.ironCost ?? 0)) {
+    return { ok: false, reason: `철광 ${recipe.ironCost}이(가) 필요합니다.`, recipe, totalLevel };
+  }
+  if ((recipe.stoneCost ?? 0) > 0 && save.stone < (recipe.stoneCost ?? 0)) {
+    return { ok: false, reason: `석재 ${recipe.stoneCost}이(가) 필요합니다.`, recipe, totalLevel };
+  }
+  if ((recipe.refinementStonesCost ?? 0) > 0 && save.refinementStones < (recipe.refinementStonesCost ?? 0)) {
+    return { ok: false, reason: `수련 제련석 ${recipe.refinementStonesCost}개가 필요합니다.`, recipe, totalLevel };
+  }
+  const bag = save.citadelWorkshopMaterials ?? {};
+  for (const [matId, qty] of Object.entries(recipe.requiredWorkshopMaterials ?? {}) as [
+    CitadelWorkshopMaterialId,
+    number
+  ][]) {
+    if ((bag[matId] ?? 0) < qty) {
+      const matName = CITADEL_WORKSHOP_MATERIALS.find((m) => m.id === matId)?.name ?? matId;
+      return { ok: false, reason: `성채 전용 재료 [${matName}] ${qty}개가 필요합니다.`, recipe, totalLevel };
+    }
+  }
+  return { ok: true, recipe, totalLevel };
 }
 
 export function getCitadelCastleRank(buildings?: Partial<Record<BuildingId, number>>): {
@@ -2238,17 +2659,8 @@ export function getCitadelAffairYields(
   popularSupportDelta?: number;
   bonusLabel?: string;
 } {
-  const b = {
-    lumber_mill: 1,
-    iron_mine: 1,
-    stone_quarry: 1,
-    imperial_forge: 0,
-    war_academy: 0,
-    grand_citadel: 0,
-    book_hall: 0,
-    war_shrine: 0,
-    ...(buildings ?? {}),
-  };
+  const b = normalizeCitadelBuildings(buildings);
+  const activeAdj = new Set(getActiveCitadelAdjacencies(b).map((a) => a.id));
 
   let base: {
     goldCost: number;
@@ -2267,9 +2679,9 @@ export function getCitadelAffairYields(
     base = {
       goldCost: 0,
       gold: 0,
-      wood: 24 + b.lumber_mill * 12,
-      iron: 20 + b.iron_mine * 10,
-      stone: 20 + b.stone_quarry * 10,
+      wood: 24 + b.lumber_mill * 12 + b.granary_mill * 6 + b.windmill * 4,
+      iron: 20 + b.iron_mine * 10 + b.factory * 5 + b.windmill * 3,
+      stone: 20 + b.stone_quarry * 10 + b.factory * 5 + b.windmill * 3,
       fame: 3,
       masterBooks: 0,
       refinementStones: 0,
@@ -2279,12 +2691,12 @@ export function getCitadelAffairYields(
   } else if (affairId === 'TAX_PATROL') {
     base = {
       goldCost: 0,
-      gold: 160 + b.grand_citadel * 45 + b.war_shrine * 30,
+      gold: 160 + b.grand_citadel * 45 + b.war_shrine * 30 + b.granary_mill * 20 + b.cathedral * 20,
       wood: 0,
       iron: 0,
       stone: 0,
       fame: 5,
-      masterBooks: 120 + b.book_hall * 35,
+      masterBooks: 120 + b.book_hall * 35 + b.cathedral * 15,
       refinementStones: 0,
       classManuals: 0,
       promotionSeals: 0,
@@ -2297,10 +2709,10 @@ export function getCitadelAffairYields(
       iron: 0,
       stone: 0,
       fame: 2,
-      masterBooks: 60 + b.war_academy * 20,
-      refinementStones: 2 + Math.floor(b.imperial_forge / 3),
-      classManuals: 1 + Math.floor(b.war_academy / 4),
-      promotionSeals: b.war_academy >= 2 ? 1 : 0,
+      masterBooks: 60 + b.war_academy * 20 + b.butcher_hall * 12,
+      refinementStones: 2 + Math.floor(b.imperial_forge / 3) + Math.floor(b.factory / 3),
+      classManuals: 1 + Math.floor(b.war_academy / 4) + Math.floor(b.butcher_hall / 4),
+      promotionSeals: (b.war_academy >= 2 ? 1 : 0) + (activeAdj.has('adj_butcher_citadel') ? 1 : 0),
     };
   }
 
@@ -2317,18 +2729,19 @@ export function getCitadelAffairYields(
     getBuildingOfficerSynergy(id, assignments[id] ? roster[assignments[id]!] : undefined).efficiencyPct / 100;
 
   const councilMult = 1 + council.affairBonusPct / 100;
+  const policySupplyMult = options.policyId === 'AGRARIAN' ? 1.25 : 1;
   const combinedMult = gov.governanceSupplyMult * season.supplyMult * councilMult;
 
   if (affairId === 'HARVEST_SUPPLY') {
     return {
       ...base,
-      wood: Math.round(base.wood * combinedMult * (1 + eff('lumber_mill') * 0.5) * (1 + season.woodBonusPct / 100)),
-      iron: Math.round(base.iron * combinedMult * (1 + eff('iron_mine') * 0.5) * (1 + season.ironBonusPct / 100)),
-      stone: Math.round(base.stone * combinedMult * (1 + eff('stone_quarry') * 0.5) * (1 + season.stoneBonusPct / 100)),
+      wood: Math.round(base.wood * combinedMult * policySupplyMult * (1 + eff('lumber_mill') * 0.5) * (1 + season.woodBonusPct / 100)),
+      iron: Math.round(base.iron * combinedMult * policySupplyMult * (1 + eff('iron_mine') * 0.5) * (1 + season.ironBonusPct / 100)),
+      stone: Math.round(base.stone * combinedMult * policySupplyMult * (1 + eff('stone_quarry') * 0.5) * (1 + season.stoneBonusPct / 100)),
       fame: base.fame + (council.heroId ? 1 : 0),
       publicOrderDelta: 2,
       popularSupportDelta: 3,
-      bonusLabel: `치안·민심 x${gov.governanceSupplyMult.toFixed(2)} · 계절 · 관원/군사 보정 반영`,
+      bonusLabel: `치안·민심 x${gov.governanceSupplyMult.toFixed(2)} · 계절 · 관원/문명 보정 반영`,
     };
   }
   if (affairId === 'TAX_PATROL') {
@@ -2351,7 +2764,7 @@ export function getCitadelAffairYields(
     fame: base.fame + (council.heroId ? 1 : 0),
     publicOrderDelta: 3,
     popularSupportDelta: 1,
-    bonusLabel: `치안 +3 · 민심 +1 · 군사/태학·병기창 관원 보너스 반영`,
+    bonusLabel: `치안 +3 · 민심 +1 · 군사/문명·관원 보너스 반영`,
   };
 }
 
@@ -2682,15 +3095,44 @@ export function getWeaponHealBonusMult(
 }
 
 /**
- * 연주원사궁 [연주] 화살 수: 무력 대비 3~6발 연속 사격
+ * 연주원사궁 · 선등신궁 [연주 / 신궁 만연주] 화살 수: 무력 대비 3~6발 + 국의 성장(+1) + 선등신궁×연주 시너지(+2)
  */
-export function getYeonjuArrowCount(str = 18): number {
+export function getYeonjuArrowCount(
+  str = 18,
+  options?: {
+    unit?: Pick<
+      BattleUnit,
+      | 'heroId'
+      | 'level'
+      | 'promotionTier'
+      | 'equippedWeaponTemplateId'
+      | 'equippedSkillIds'
+      | 'equippedTemplateIds'
+    >;
+  }
+): number {
   const s = Math.max(0, Math.round(str));
   let hits = 3;
   if (s >= 25) hits += 1;
   if (s >= 45) hits += 1;
   if (s >= 70) hits += 1;
-  return Math.min(6, Math.max(3, hits));
+  hits = Math.min(6, Math.max(3, hits));
+
+  const unit = options?.unit;
+  if (!unit) return hits;
+
+  let bonusHits = 0;
+  const hasYeonju = Boolean(unit.equippedSkillIds?.includes('wpn_yeonju'));
+  const hasSeondeungBow =
+    unit.equippedWeaponTemplateId === 'wpn_seondeung_sinno' ||
+    Boolean(unit.equippedTemplateIds?.includes('wpn_seondeung_sinno'));
+  if (hasSeondeungBow && hasYeonju) {
+    bonusHits += 2;
+  }
+  if (unit.heroId === 'juyi' && ((unit.level ?? 1) >= 8 || (unit.promotionTier ?? 0) >= 3)) {
+    bonusHits += 1;
+  }
+  return Math.min(9, hits + bonusHits);
 }
 
 /**
@@ -2729,6 +3171,8 @@ export function getBingzhouCritMultiplier(
     | 'formationId'
     | 'equippedWeaponTemplateId'
     | 'equippedGauntletTemplateId'
+    | 'equippedHorseTemplateId'
+    | 'equippedSkillIds'
     | 'equippedTemplateIds'
   >,
   formationId?: FormationId,
@@ -2748,8 +3192,17 @@ export function getBingzhouCritMultiplier(
   if (unitHasWeapon(unit, 'wpn_fangtian_halberd')) {
     mult += 0.2;
   }
+  if (
+    unitHasWeapon(unit, 'wpn_seondeung_sinno') &&
+    Boolean(unit.equippedSkillIds?.includes('wpn_yeonju'))
+  ) {
+    mult += 0.25;
+  }
   if (unitHasTreasure(unit, 'gnt_bawang_gauntlet')) {
     mult += 0.2;
+  }
+  if (unitHasTreasure(unit, 'hrs_feidian_yellow')) {
+    mult += 0.18;
   }
   if (defender) {
     if (unitHasTreasure(defender, 'hlm_fengchi_crown')) {
@@ -3660,6 +4113,12 @@ export function calculateHeroCoreAndDerived(
   }
 
   let bonusEvade = 0;
+  let equippedWeaponId: string | undefined;
+
+  if (hero.id === 'juyi' || hero.activeTraits.includes('growth_sharpshooter')) {
+    bonusAtk += hero.level * 4 + promotionTier * 14;
+    bonusCrit += Math.min(18, Math.floor(hero.level * 0.8) + promotionTier * 2);
+  }
 
   // 장착한 깃발(TROOP), 무기(WEAPON), 방어구(ARMOR), 서적(BOOK), 투구(HELMET), 장갑(GAUNTLET), 배(SHIP), 전마(HORSE) 반영
   for (const eqSlot of ['TROOP', 'WEAPON', 'ARMOR', 'HELMET', 'GAUNTLET', 'BOOK', 'SHIP', 'HORSE'] as const) {
@@ -3667,6 +4126,7 @@ export function calculateHeroCoreAndDerived(
     if (!eqInstId) continue;
     const item = inventory.find((i) => i.instanceId === eqInstId);
     if (!item) continue;
+    if (eqSlot === 'WEAPON') equippedWeaponId = item.templateId;
     const st = getItemStatsWithUpgrade(item.templateId, 0);
     core.str += st.str ?? 0;
     core.int += st.int ?? 0;
@@ -3686,6 +4146,8 @@ export function calculateHeroCoreAndDerived(
       bonusEvade += 9;
     } else if (item.templateId === 'hrs_jueying_shadow') {
       bonusEvade += 8;
+    } else if (item.templateId === 'hrs_feidian_yellow') {
+      bonusEvade += 6;
     }
   }
 
@@ -3736,7 +4198,8 @@ export function calculateHeroCoreAndDerived(
   const hpMult =
     (fBonus?.hpMult ?? 1) *
     (1 +
-      ((colBonuses?.hpPct ?? 0) +
+      ((castleBuffs.hpPct ?? 0) +
+        (colBonuses?.hpPct ?? 0) +
         edictHpPct +
         (regTotals.hpPct ?? 0) +
         horseBonuses.hpPct +
@@ -3761,10 +4224,22 @@ export function calculateHeroCoreAndDerived(
     formationId: options?.formationId,
   });
 
-  const baseAttackRange =
+  let baseAttackRange =
     assignedReg?.def.id === 'baekma' && assignedReg.isHeirloom
       ? Math.max(cls.attackRange, 2)
       : cls.attackRange;
+  if (
+    (hero.id === 'juyi' || hero.activeTraits.includes('growth_sharpshooter')) &&
+    cls.family === 'ARCHER' &&
+    (hero.level >= 6 || promotionTier >= 2)
+  ) {
+    baseAttackRange = Math.min(4, baseAttackRange + 1);
+  }
+  const hasHeroYeonju =
+    hero.equippedSkillIds.includes('wpn_yeonju') || tpl.startingSkills.includes('wpn_yeonju');
+  if (equippedWeaponId === 'wpn_seondeung_sinno' && hasHeroYeonju) {
+    baseAttackRange = Math.min(4, Math.max(3, baseAttackRange + 1));
+  }
 
   const baseMaxSp = 80 + Math.round(core.int * 1.4) + castleBuffs.spFlat;
   // 공손찬은 명장 스킬(삭풍열진, 분노치 100 소모)을 기본 구사할 수 있도록 최소 분노치 100 보장 + Lv.10 배수마다 +10 증가
@@ -4068,7 +4543,19 @@ export function getEffectiveAttackRange(unit: BattleUnit, terrain: TerrainType):
   ) {
     range += 1;
   }
-  if (unitHasWeapon(unit, 'wpn_zhuge_crossbow')) {
+  if (
+    (unit.heroId === 'juyi' || unit.traits.includes('growth_sharpshooter')) &&
+    fam === 'ARCHER' &&
+    ((unit.level ?? 1) >= 6 || (unit.promotionTier ?? 0) >= 2)
+  ) {
+    range = Math.min(4, range + 1);
+  }
+  if (
+    unitHasWeapon(unit, 'wpn_seondeung_sinno') &&
+    (unitHasSkill(unit, 'wpn_yeonju') || unit.equippedSkillIds.includes('wpn_yeonju'))
+  ) {
+    range = Math.min(4, Math.max(3, range + 1));
+  } else if (unitHasWeapon(unit, 'wpn_zhuge_crossbow')) {
     range = Math.min(4, Math.max(2, range + 1));
   } else if (unitHasWeapon(unit, 'wpn_shadow_knives')) {
     range = Math.max(2, range);
@@ -4394,7 +4881,7 @@ export function previewAttackDamage(params: {
   }
 
   const skillLv = skill ? attacker.skillLevels[skill.id] ?? 1 : 1;
-  let skillScale = skill ? skill.powerRatio * getSkillPowerMultiplier(skillLv) : 1.0;
+  let skillScale = skill ? skill.powerRatio * getSkillPowerMultiplier(skillLv, skill) : 1.0;
   if (skill?.id === GONGSUNZAN_MASTER_SKILL_META.id) {
     const gLv = getGongsunMasterSkillLevel(attacker);
     const gDef = getGongsunSkillLevelDef(gLv);
@@ -4596,7 +5083,10 @@ export function previewAttackDamage(params: {
   }
   if (attackerTerrain === 'PLAIN') {
     if (unitHasTreasure(attacker, 'hrs_chitu_redhare')) atkBonusMult += 0.14;
+    if (unitHasTreasure(attacker, 'hrs_feidian_yellow')) atkBonusMult += 0.12;
     if (unitHasTreasure(attacker, 'hrs_fergana_steed')) atkBonusMult += 0.08;
+  } else if (attackerTerrain === 'FORTRESS') {
+    if (unitHasTreasure(attacker, 'hrs_feidian_yellow')) atkBonusMult += 0.12;
   }
   if (attackerTerrain === 'RIVER' || targetTerrain === 'RIVER') {
     if (unitHasTreasure(attacker, 'shp_louchuan_flagship')) atkBonusMult += 0.2;
@@ -4660,6 +5150,17 @@ export function previewAttackDamage(params: {
     atkBonusMult += 0.14;
   }
 
+  const hasSeondeungBow = unitHasWeapon(attacker, 'wpn_seondeung_sinno');
+  const hasYeonjuSkill =
+    unitHasSkill(attacker, 'wpn_yeonju') || attacker.equippedSkillIds.includes('wpn_yeonju');
+  if (
+    hasSeondeungBow &&
+    hasYeonjuSkill &&
+    (skill?.id === 'wpn_yeonju' || skill?.id === 'wpn_seondeung_mythic_volley')
+  ) {
+    atkBonusMult += 0.28;
+  }
+
   // Trait effects
   const nearbyEnemies = allUnits.filter(
     (u) => u.team !== attacker.team && u.hp > 0 && manhattanDist(u.x, u.y, attacker.x, attacker.y) <= 1
@@ -4673,6 +5174,9 @@ export function previewAttackDamage(params: {
   if (attacker.traits.includes('fire_master') && attackElement === 'FIRE') atkBonusMult += 0.25;
   if (attacker.traits.includes('cold_calculation') && defender.hp <= defender.stats.maxHp * 0.6) atkBonusMult += 0.22;
   if (attacker.traits.includes('sharp_eye') && attacker.stats.attackRange >= 2) atkBonusMult += 0.12;
+  if (attacker.traits.includes('growth_sharpshooter') && attacker.stats.attackRange >= 2) {
+    atkBonusMult += Math.min(0.45, attacker.level * 0.025 + (attacker.promotionTier ?? 0) * 0.04);
+  }
 
   // Bond adjacent passive bonus
   for (const u of allUnits) {
@@ -4770,11 +5274,22 @@ export function previewAttackDamage(params: {
       85,
       (atkRegTotals?.defPiercePct ?? 0) +
         (atkHorseBonuses?.defPiercePct ?? 0) +
+        (attacker.castleArmorPiercePct ?? 0) +
+        (skill?.id === 'stg_simgong' ? getSkillStageDamagePct('stg_simgong', skillLv) : 0) +
         (unitHasWeapon(attacker, 'wpn_qinglong_guandao') ? 12 : 0) +
         (!isMagic && unitHasWeapon(attacker, 'wpn_kaishan_axe') ? 15 : 0) +
         (skill?.id === 'wpn_kaishan_cleave' ? 18 : 0) +
         (!isMagic && unitHasWeapon(attacker, 'wpn_zhuge_crossbow') ? 16 : 0) +
         (skill?.id === 'wpn_zhuge_burst' ? 22 : 0) +
+        (!isMagic && hasSeondeungBow ? 18 : 0) +
+        (hasSeondeungBow &&
+        hasYeonjuSkill &&
+        (skill?.id === 'wpn_yeonju' || skill?.id === 'wpn_seondeung_mythic_volley')
+          ? 30
+          : 0) +
+        (attacker.traits.includes('growth_sharpshooter') && attacker.stats.attackRange >= 2
+          ? Math.min(25, Math.floor(attacker.level * 1.1) + (attacker.promotionTier ?? 0) * 3)
+          : 0) +
         (!isMagic && unitHasTreasure(attacker, 'gnt_bawang_gauntlet') ? 14 : 0) +
         (skill?.id === 'gnt_bawang_smash' ? 25 : 0) +
         (skill?.id === 'hrs_chitu_charge_skill' ? 18 : 0) +
@@ -4985,7 +5500,9 @@ export function getReachableTiles(params: {
     unit.horseSkillIds?.some((id) => HORSE_SKILL_MAP[id]?.bonuses.ignoreRoughTerrainMove)
   );
   const hasRoughTreasureMove =
-    unitHasTreasure(unit, 'hrs_chitu_redhare') || unitHasTreasure(unit, 'hrs_dilu_white');
+    unitHasTreasure(unit, 'hrs_chitu_redhare') ||
+    unitHasTreasure(unit, 'hrs_feidian_yellow') ||
+    unitHasTreasure(unit, 'hrs_dilu_white');
   const hasShipRiverMove =
     unitHasTreasure(unit, 'shp_louchuan_flagship') ||
     unitHasTreasure(unit, 'shp_mengchong_ram') ||
@@ -5114,7 +5631,10 @@ export function isRangedIncomingAttack(
       skill.id === 'sig_white_horse_raid' ||
       skill.id === 'awk_white_horse_storm' ||
       skill.id === 'sig_jiangdong_phoenix_bow' ||
-      skill.id === 'wpn_yeonju'
+      skill.id === 'sig_juyi_seondeung_volley' ||
+      skill.id === 'awk_juyi_skyfall_barrage' ||
+      skill.id === 'wpn_yeonju' ||
+      skill.id === 'wpn_seondeung_mythic_volley'
     ) {
       return true;
     }
@@ -5647,7 +6167,11 @@ export function getBattleCoopForecast(params: {
   for (const ally of allUnits) {
     if (ally.team !== unit.team || ally.uid === unit.uid || ally.hp <= 0) continue;
     if (ally.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) continue;
-    if (!unitHasWeapon(ally, 'wpn_yeonju_wonsa_bow')) continue;
+    const hasWonsaBow = unitHasWeapon(ally, 'wpn_yeonju_wonsa_bow');
+    const hasSeondeungWonsa =
+      unitHasWeapon(ally, 'wpn_seondeung_sinno') &&
+      (unitHasSkill(ally, 'wpn_yeonju') || ally.equippedSkillIds.includes('wpn_yeonju'));
+    if (!hasWonsaBow && !hasSeondeungWonsa) continue;
     const maxWonsa = getWonsaMaxAssistsPerTurn(ally.str ?? 18);
     const remainingUses = Math.max(0, maxWonsa - wonsaUsedThisTurn);
     const effRange = Math.max(3, getEffectiveAttackRange(ally, tiles[ally.y]?.[ally.x] ?? 'PLAIN'));
@@ -5658,10 +6182,10 @@ export function getBattleCoopForecast(params: {
       uid: ally.uid,
       name: ally.name,
       kind: 'ASSIST',
-      label: `원사 (${remainingUses}/${maxWonsa}회)`,
+      label: hasSeondeungWonsa ? `신궁 원사 (${remainingUses}/${maxWonsa}회)` : `원사 (${remainingUses}/${maxWonsa}회)`,
       remainingUses,
       inRangeOfTarget,
-      estDmg: Math.max(12, Math.round(ally.stats.atk * 0.48)),
+      estDmg: Math.max(12, Math.round(ally.stats.atk * (hasSeondeungWonsa ? 0.56 : 0.48))),
       guaranteedCrit: false,
     });
   }

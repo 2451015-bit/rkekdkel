@@ -101,14 +101,18 @@ import {
   getNextGongsunMasterRankDef,
   getNextPromotionCost,
   getPromotionLabel,
+  getSkillDisplayName,
   getSkillEffectiveSpCost,
   getSkillGrade,
   getSkillGradeBadgeLabel,
   getSkillGradeColor,
+  getSkillLevelBadgeText,
+  getSkillLevelSystem,
   getSkillPowerMultiplier,
   getSkillPromoteCost,
   getSkillScalingTable,
   getSquadSynergySummary,
+  hasSkillLevelSystem,
 } from '../utils/combatMath';
 import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
@@ -167,6 +171,7 @@ const RARITY_COLORS: Record<string, string> = {
   RARE: '#66A6E3',
   EPIC: '#BA85E8',
   LEGENDARY: '#E5BC66',
+  MYTHIC: '#FF6B4A',
 };
 
 const RARITY_KO: Record<string, string> = {
@@ -174,6 +179,7 @@ const RARITY_KO: Record<string, string> = {
   RARE: '희귀',
   EPIC: '영웅',
   LEGENDARY: '전설',
+  MYTHIC: '신화',
 };
 
 const SKILL_TYPE_KO: Record<SkillDef['type'], string> = {
@@ -1293,6 +1299,14 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         const sk = sid ? SKILLS[sid] : null;
                         const lv = sid ? hero.skillLevels[sid] ?? 1 : 1;
                         const grade = getSkillGrade(lv);
+                        const slotMode = sk ? getSkillLevelSystem(sk) : 'NONE';
+                        const slotBadge = sk
+                          ? getSkillLevelBadgeText(sk, lv, {
+                              gongsunSkillLv: masterEligible ? gongsunSkillLv : undefined,
+                            })
+                          : null;
+                        const slotBadgeColor =
+                          slotMode === 'STAGE' ? '#F5D07B' : getSkillGradeColor(grade);
                         return (
                           <button
                             key={slotIdx}
@@ -1307,14 +1321,14 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           >
                             <div className="flex items-center justify-between text-[10px] font-mono-num">
                               <span className="text-[#9E8B74]">슬롯 {slotIdx + 1}</span>
-                              {sk && (
-                                <span style={{ color: getSkillGradeColor(grade) }} className="font-bold">
-                                  {grade}
+                              {sk && slotBadge && (
+                                <span style={{ color: slotBadgeColor }} className="font-bold">
+                                  {slotBadge}
                                 </span>
                               )}
                             </div>
                             <div className="text-[11px] font-bold text-[#F5ECD9] truncate mt-0.5">
-                              {sk ? sk.name : '빈 슬롯'}
+                              {sk ? getSkillDisplayName(sk, lv) : '빈 슬롯'}
                             </div>
                           </button>
                         );
@@ -1330,16 +1344,27 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         const isMasterSkill = masterEligible && sid === GONGSUNZAN_MASTER_SKILL_META.id;
                         const isRegSk = regimentSkillIds.includes(sid);
                         const lv = isMasterSkill ? 5 : hero.skillLevels[sid] ?? 1;
+                        const levelMode = getSkillLevelSystem(sk);
+                        const hasLvSys = hasSkillLevelSystem(sk);
+                        const isStageSkill = levelMode === 'STAGE';
                         const grade = getSkillGrade(lv);
+                        const badgeText = getSkillLevelBadgeText(sk, lv, {
+                          gongsunSkillLv: masterEligible ? gongsunSkillLv : undefined,
+                        }) ?? sk.gradeLabel ?? null;
                         const gradeColor = isMasterSkill
                           ? '#F5D689'
+                          : isStageSkill
+                          ? '#F5D07B'
                           : sk.gradeLabel
                           ? '#BA85E8'
-                          : getSkillGradeColor(grade);
+                          : hasLvSys
+                          ? getSkillGradeColor(grade)
+                          : '#9FD8B4';
                         const equipped = isSig || isMasterSkill || isRegSk || hero.equippedSkillIds.includes(sid);
                         const compatible =
                           sk.learnableFamilies === 'ALL' || sk.learnableFamilies.includes(cls.family);
-                        const promoCost = !isMasterSkill && !isRegSk ? getSkillPromoteCost(lv) : null;
+                        const promoCost = !isMasterSkill && !isRegSk ? getSkillPromoteCost(lv, sk) : null;
+                        const nextBadge = promoCost ? getSkillLevelBadgeText(sk, lv + 1) : null;
                         const canPromo =
                           promoCost !== null && gold >= promoCost.gold && stones >= promoCost.books;
 
@@ -1359,7 +1384,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                   onClick={() => setSkillModalId(sid)}
                                   className="font-bold text-[#F5ECD9] hover:text-[#F5D07B] truncate text-left cursor-pointer"
                                 >
-                                  {sk.name}
+                                  {getSkillDisplayName(sk, lv)}
                                 </button>
                                 <div className="flex items-center gap-1 shrink-0">
                                   {sk.isPassive && (
@@ -1367,9 +1392,13 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                       패시브
                                     </span>
                                   )}
-                                  <span className="font-mono-num text-[10.5px] font-bold" style={{ color: gradeColor }}>
-                                    {isMasterSkill ? `명장 LV.${gongsunSkillLv}` : sk.gradeLabel ?? getSkillGradeBadgeLabel(lv)}
-                                  </span>
+                                  {badgeText ? (
+                                    <span className="font-mono-num text-[10.5px] font-bold" style={{ color: gradeColor }}>
+                                      {badgeText}
+                                    </span>
+                                  ) : (
+                                    <span className="text-[10px] font-semibold text-[#8FD1A9]">고정</span>
+                                  )}
                                 </div>
                               </div>
                               <p className="text-[10.5px] text-[#C5B6A2] line-clamp-2">{sk.description}</p>
@@ -1423,11 +1452,20 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                       : 'bg-[#221A13] text-[#6A5A49] cursor-not-allowed'
                                   }`}
                                 >
-                                  {getSkillGradeBadgeLabel(lv + 1)} 승급 ({promoCost.gold}은{promoCost.books > 0 ? `·${promoCost.books}석` : ''})
+                                  {nextBadge ?? getSkillGradeBadgeLabel(lv + 1)} {isStageSkill ? '연마' : '승급'} ({promoCost.gold}은{promoCost.books > 0 ? `·${promoCost.books}석` : ''})
                                 </button>
                               ) : (
-                                <span className="text-[10px] font-bold text-[#BA85E8]">
-                                  {isRegSk ? '특수 병종 전용' : '전설 Lv.5 극의'}
+                                <span
+                                  className="text-[10px] font-bold"
+                                  style={{ color: !hasLvSys ? '#8FD1A9' : isStageSkill ? '#F5D07B' : '#BA85E8' }}
+                                >
+                                  {isRegSk
+                                    ? '특수 병종 전용'
+                                    : !hasLvSys
+                                    ? '레벨 없음 (고정)'
+                                    : isStageSkill
+                                    ? `${lv}단계 극의`
+                                    : '전설 Lv.5 극의'}
                                 </span>
                               )}
                             </div>
@@ -2908,7 +2946,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
         </div>
       </div>
 
-      {/* Modal 1: Skill Detail / Equip / C->SS Promotion */}
+      {/* Modal 1: Skill Detail / Equip / Stage & Grade Progression */}
       {inspectedSkill && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 @xl:p-4">
           <div className="w-full max-w-md max-h-[92%] flex flex-col rounded-lg bg-[#271D15] border-2 border-[#8F7043] shadow-2xl overflow-hidden">
@@ -2916,18 +2954,28 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
               const isSig = inspectedSkill.id === tpl.signatureSkillId;
               const isMasterSkill = masterEligible && inspectedSkill.id === GONGSUNZAN_MASTER_SKILL_META.id;
               const lv = isMasterSkill ? 5 : hero.skillLevels[inspectedSkill.id] ?? 1;
+              const levelMode = getSkillLevelSystem(inspectedSkill);
+              const hasLvSys = hasSkillLevelSystem(inspectedSkill);
+              const isStageSkill = levelMode === 'STAGE';
               const grade = getSkillGrade(lv);
-              const gradeLabel = isMasterSkill
-                ? `명장 LV.${gongsunSkillLv}`
-                : inspectedSkill.gradeLabel ?? getSkillGradeBadgeLabel(lv);
+              const gradeLabel = getSkillLevelBadgeText(inspectedSkill, lv, {
+                gongsunSkillLv: masterEligible ? gongsunSkillLv : undefined,
+              }) ?? inspectedSkill.gradeLabel ?? null;
               const gradeColor = isMasterSkill
                 ? '#F5D689'
+                : isStageSkill
+                ? '#F5D07B'
                 : inspectedSkill.gradeLabel
                 ? '#BA85E8'
-                : getSkillGradeColor(grade);
+                : hasLvSys
+                ? getSkillGradeColor(grade)
+                : '#9FD8B4';
               const effSp = inspectedSkill.isPassive ? 0 : getSkillEffectiveSpCost(inspectedSkill, lv);
-              const multPct = Math.round(inspectedSkill.powerRatio * getSkillPowerMultiplier(lv) * 100);
-              const promoCost = !isMasterSkill && !inspectedSkill.isPassive ? getSkillPromoteCost(lv) : null;
+              const multPct = Math.round(
+                inspectedSkill.powerRatio * getSkillPowerMultiplier(lv, inspectedSkill) * 100
+              );
+              const promoCost = !isMasterSkill && hasLvSys ? getSkillPromoteCost(lv, inspectedSkill) : null;
+              const nextBadge = promoCost ? getSkillLevelBadgeText(inspectedSkill, lv + 1) : null;
               const canPromo =
                 promoCost !== null && gold >= promoCost.gold && stones >= promoCost.books;
               const equipped = hero.equippedSkillIds.includes(inspectedSkill.id);
@@ -2935,16 +2983,19 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                 inspectedSkill.learnableFamilies === 'ALL' ||
                 inspectedSkill.learnableFamilies.includes(cls.family);
               const elemS = ELEMENT_INFO[inspectedSkill.element];
+              const scalingRows = getSkillScalingTable(inspectedSkill);
 
               return (
                 <>
                   <div className="shrink-0 px-4 py-2.5 bg-[#36281C] border-b border-[#6E5333] flex items-center justify-between">
                     <div className="flex items-center gap-2 text-sm font-bold text-[#F3DFB1]">
                       <Swords className="w-4 h-4 text-[#D4A853]" />
-                      <span>{inspectedSkill.name}</span>
-                      <span className="font-mono-num" style={{ color: gradeColor }}>
-                        [{gradeLabel}]
-                      </span>
+                      <span>{getSkillDisplayName(inspectedSkill, lv)}</span>
+                      {gradeLabel && (
+                        <span className="font-mono-num" style={{ color: gradeColor }}>
+                          [{gradeLabel}]
+                        </span>
+                      )}
                     </div>
                     <button
                       type="button"
@@ -2980,9 +3031,11 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       <div className="p-2 rounded bg-[#1A130E] border border-[#493728] text-[11px] font-mono-num text-[#74C886]">
                         {isMasterSkill
                           ? `명장비결 강화 (상한 LV.${gongsunSkillCap} / 최대 LV.90) · 10레벨마다 분노치 상한 +10`
-                          : getSkillScalingTable(inspectedSkill)
-                              .map((r) => `${r.grade}:${r.multiplierText}`)
-                              .join(' · ')}
+                          : scalingRows.length > 0
+                          ? scalingRows
+                              .map((r) => `${r.stageLabel ?? r.grade}:${r.multiplierText}`)
+                              .join(' · ')
+                          : '레벨 시스템 없는 고정 효과 스킬 (단계/등급 성장 없음)'}
                       </div>
                     )}
 
@@ -3016,8 +3069,10 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         >
                           공손찬 명장 스킬 강화로 이동
                         </button>
-                      ) : inspectedSkill.isPassive ? (
-                        <span className="text-xs font-bold text-[#BA85E8]">영웅등급 패시브</span>
+                      ) : !hasLvSys ? (
+                        <span className="text-xs font-bold text-[#8FD1A9]">
+                          {inspectedSkill.isPassive ? '고정 지원 패시브 (레벨 없음)' : '고정 효과 스킬 (레벨 없음)'}
+                        </span>
                       ) : promoCost ? (
                         <button
                           type="button"
@@ -3029,11 +3084,13 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                               : 'bg-[#261D16] text-[#6E5C4A] cursor-not-allowed'
                           }`}
                         >
-                          {getSkillGradeBadgeLabel(lv + 1)} 승급 ({promoCost.gold}은
+                          {nextBadge ?? getSkillGradeBadgeLabel(lv + 1)} {isStageSkill ? '연마' : '승급'} ({promoCost.gold}은
                           {promoCost.books > 0 ? `·${promoCost.books}석` : ''})
                         </button>
                       ) : (
-                        <span className="text-xs font-bold text-[#FF6B4A]">전설 Lv.5 극의 달성</span>
+                        <span className="text-xs font-bold text-[#FF6B4A]">
+                          {isStageSkill ? `${lv}단계 최고 연마 달성` : '전설 Lv.5 극의 달성'}
+                        </span>
                       )}
                     </div>
                   </div>

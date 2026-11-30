@@ -22,6 +22,9 @@ import {
   CITADEL_AFFAIRS,
   CITADEL_COUNCIL_ORDERS,
   CITADEL_EDICTS,
+  CITADEL_POLICIES,
+  CITADEL_WORKSHOP_MATERIALS,
+  CITADEL_WORKSHOP_RECIPES,
   FORMATIONS,
   GONGSUNZAN_MASTER_SKILL_META,
   HERO_TEMPLATES,
@@ -42,6 +45,8 @@ import {
   CitadelChronicleEntry,
   CitadelCouncilOrderId,
   CitadelEdictId,
+  CitadelPolicyId,
+  CitadelWorkshopMaterialId,
   CoreStats,
   FormationId,
   FormationSlot,
@@ -79,12 +84,15 @@ import {
   dismantleAllNonLegendSkillBooks,
   dismantleStoredSkillBook,
   feedHorse,
+  canCraftWorkshopRecipe,
+  getAffairWorkshopMaterialYields,
   getBuildingOfficerSynergy,
   getBuildingUpgradeCost,
   getCastleGlobalBuffs,
   getCitadelAffairYields,
   getCitadelSeason,
   getCouncilStrategistBonus,
+  getDailyWorkshopMaterialYields,
   getElementTrainCost,
   getFormationUpgradeCost,
   getGongsunFastUpgradePlan,
@@ -100,8 +108,10 @@ import {
   getPromotionLabel,
   getSkillBookGradeLabel,
   getSkillGradeBadgeLabel,
+  getSkillMaxLevel,
   getSkillPromoteCost,
   getSpecialRegimentState,
+  hasSkillLevelSystem,
   normalizeHorseItems,
   normalizeHorses,
   normalizeSpecialRegiments,
@@ -134,6 +144,11 @@ const DEFAULT_BUILDINGS: Record<BuildingId, number> = {
   grand_citadel: 0,
   book_hall: 0,
   war_shrine: 0,
+  granary_mill: 0,
+  butcher_hall: 0,
+  cathedral: 0,
+  factory: 0,
+  windmill: 0,
 };
 
 function getTodayDateKey(date = new Date()): string {
@@ -290,6 +305,7 @@ function createEmptySave(): GameSaveState {
     heroMaterials: {},
     masterBooks: 500,
     warlordFactionTokens: 1,
+    citadelWorkshopMaterials: {},
     citadelAffairsUsed: {},
     citadelCouncilUsed: {},
     citadelAssignments: {},
@@ -306,6 +322,7 @@ function createEmptySave(): GameSaveState {
       },
     ],
     buildings: { ...DEFAULT_BUILDINGS },
+    citadelPolicy: 'BALANCED',
     formationLevels: { ...DEFAULT_FORMATION_LEVELS },
     roster: {},
     deployedIds: [],
@@ -584,7 +601,19 @@ function loadSave(): GameSaveState {
       citadelChronicle: Array.isArray(parsed.citadelChronicle)
         ? parsed.citadelChronicle.slice(0, 8)
         : base.citadelChronicle,
+      citadelWorkshopMaterials: (() => {
+        const rawMats = (parsed.citadelWorkshopMaterials ?? {}) as Record<string, unknown>;
+        const out: Partial<Record<CitadelWorkshopMaterialId, number>> = {};
+        for (const mat of CITADEL_WORKSHOP_MATERIALS) {
+          const v = Number(rawMats[mat.id] ?? 0);
+          if (Number.isFinite(v) && v > 0) out[mat.id] = Math.floor(v);
+        }
+        return out;
+      })(),
       buildings: { ...DEFAULT_BUILDINGS, ...(parsed.buildings ?? {}) },
+      citadelPolicy: CITADEL_POLICIES.some((p) => p.id === parsed.citadelPolicy)
+        ? (parsed.citadelPolicy as CitadelPolicyId)
+        : 'BALANCED',
       formationLevels: { ...DEFAULT_FORMATION_LEVELS, ...(parsed.formationLevels ?? {}) },
       droppedMilitaryBooks: {
         LOW: 0,
@@ -1004,12 +1033,35 @@ export default function App() {
     });
   };
 
+  const handleChangeCitadelPolicy = (policyId: CitadelPolicyId) => {
+    const pDef = CITADEL_POLICIES.find((p) => p.id === policyId);
+    if (!pDef) return;
+    playSfx('select');
+    setSave((prev) => {
+      if ((prev.citadelPolicy ?? 'BALANCED') === policyId) return prev;
+      return {
+        ...prev,
+        citadelPolicy: policyId,
+        citadelChronicle: appendCitadelChronicle(
+          prev.citadelChronicle,
+          prev.day,
+          `도시 방침 전환 · ${pDef.name}`,
+          `${pDef.effectLabel} (${pDef.tradeoffLabel})`,
+          'INFO'
+        ),
+      };
+    });
+  };
+
   const handleUpgradeBuilding = (id: BuildingId) => {
     setSave((prev) => {
       const lv = prev.buildings[id] ?? 0;
       const def = CASTLE_BUILDINGS[id];
       if (lv >= def.maxLevel) return prev;
-      const cost = getBuildingUpgradeCost(id, lv);
+      const cost = getBuildingUpgradeCost(id, lv, {
+        buildings: prev.buildings,
+        policyId: prev.citadelPolicy ?? 'BALANCED',
+      });
       if (
         prev.gold < cost.gold ||
         prev.wood < cost.wood ||
@@ -1056,9 +1108,22 @@ export default function App() {
         publicOrder: synced.citadelPublicOrder,
         popularSupport: synced.citadelPopularSupport,
         day: synced.day,
+        policyId: synced.citadelPolicy ?? 'BALANCED',
       });
       const today = getTodayDateKey();
       const prevBooks = synced.droppedMilitaryBooks ?? { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 };
+      const dailyWorkshop = getDailyWorkshopMaterialYields(synced.buildings);
+      const nextWorkshopMats: Partial<Record<CitadelWorkshopMaterialId, number>> = {
+        ...(synced.citadelWorkshopMaterials ?? {}),
+      };
+      const workshopParts: string[] = [];
+      for (const mat of CITADEL_WORKSHOP_MATERIALS) {
+        const gain = (dailyWorkshop[mat.id] ?? 0) * daysToClaim;
+        if (gain > 0) {
+          nextWorkshopMats[mat.id] = (nextWorkshopMats[mat.id] ?? 0) + gain;
+          workshopParts.push(`${mat.name} +${gain}`);
+        }
+      }
       return {
         ...synced,
         wood: synced.wood + buffs.dailyWood * daysToClaim,
@@ -1066,6 +1131,7 @@ export default function App() {
         stone: synced.stone + buffs.dailyStone * daysToClaim,
         gold: synced.gold + buffs.dailyGold * daysToClaim,
         recruitTickets: synced.recruitTickets + daysToClaim,
+        citadelWorkshopMaterials: nextWorkshopMats,
         droppedMilitaryBooks: {
           ...prevBooks,
           LOW: (prevBooks.LOW ?? 0) + buffs.dailyBooks * daysToClaim,
@@ -1074,7 +1140,9 @@ export default function App() {
           synced.citadelChronicle,
           synced.day,
           `일일 보급 수령 (${daysToClaim}일분)`,
-          `목재 +${buffs.dailyWood * daysToClaim}, 철광 +${buffs.dailyIron * daysToClaim}, 석재 +${buffs.dailyStone * daysToClaim}, 은화 +${buffs.dailyGold * daysToClaim}을 수령했습니다.`,
+          `목재 +${buffs.dailyWood * daysToClaim}, 철광 +${buffs.dailyIron * daysToClaim}, 석재 +${buffs.dailyStone * daysToClaim}, 은화 +${buffs.dailyGold * daysToClaim}${
+            workshopParts.length > 0 ? ` · 성채 공방 재료(${workshopParts.join(', ')})` : ''
+          }을 수령했습니다.`,
           'GOOD'
         ),
         lastSupplyClaimDate: today,
@@ -1097,6 +1165,7 @@ export default function App() {
       publicOrder: save.citadelPublicOrder,
       popularSupport: save.citadelPopularSupport,
       day: save.day,
+      policyId: save.citadelPolicy ?? 'BALANCED',
     };
     const yields = getCitadelAffairYields(save.buildings, affairId, govOpts);
     if (save.gold < yields.goldCost) {
@@ -1112,11 +1181,24 @@ export default function App() {
     if (yields.refinementStones > 0) parts.push(`제련석 +${yields.refinementStones}`);
     if (yields.classManuals > 0) parts.push(`병종교본 +${yields.classManuals}`);
     if (yields.promotionSeals > 0) parts.push(`공훈인장 +${yields.promotionSeals}`);
+    const affairWorkshop = getAffairWorkshopMaterialYields(save.buildings, affairId);
     if (yields.fame > 0) parts.push(`명성 +${yields.fame}`);
+    for (const mat of CITADEL_WORKSHOP_MATERIALS) {
+      const gain = affairWorkshop[mat.id] ?? 0;
+      if (gain > 0) parts.push(`${mat.name} +${gain}`);
+    }
     setSave((prev) => {
       if (prev.citadelAffairsUsed?.[affairId] || prev.gold < yields.goldCost) return prev;
       const nextOrder = Math.max(0, Math.min(100, (prev.citadelPublicOrder ?? 75) + (yields.publicOrderDelta ?? 0)));
       const nextSupport = Math.max(0, Math.min(100, (prev.citadelPopularSupport ?? 75) + (yields.popularSupportDelta ?? 0)));
+      const nextWorkshopMats: Partial<Record<CitadelWorkshopMaterialId, number>> = {
+        ...(prev.citadelWorkshopMaterials ?? {}),
+      };
+      for (const [matId, gain] of Object.entries(affairWorkshop) as [CitadelWorkshopMaterialId, number][]) {
+        if (gain > 0) {
+          nextWorkshopMats[matId] = (nextWorkshopMats[matId] ?? 0) + gain;
+        }
+      }
       return {
         ...prev,
         gold: prev.gold - yields.goldCost + yields.gold,
@@ -1128,6 +1210,7 @@ export default function App() {
         refinementStones: prev.refinementStones + yields.refinementStones,
         classManuals: prev.classManuals + yields.classManuals,
         promotionSeals: prev.promotionSeals + yields.promotionSeals,
+        citadelWorkshopMaterials: nextWorkshopMats,
         citadelPublicOrder: nextOrder,
         citadelPopularSupport: nextSupport,
         citadelAffairsUsed: {
@@ -1328,6 +1411,73 @@ export default function App() {
       }
       return prev;
     });
+  };
+
+  const handleCraftWorkshopRecipe = (recipeId: string): string => {
+    const check = canCraftWorkshopRecipe(save, recipeId);
+    if (!check.ok || !check.recipe) {
+      return check.reason ?? '제작 조건을 충족하지 못했습니다.';
+    }
+    const recipe = check.recipe;
+    playSfx('levelup');
+    setSave((prev) => {
+      const recheck = canCraftWorkshopRecipe(prev, recipeId);
+      if (!recheck.ok || !recheck.recipe) return prev;
+      const nextMats: Partial<Record<CitadelWorkshopMaterialId, number>> = {
+        ...(prev.citadelWorkshopMaterials ?? {}),
+      };
+      for (const [matId, qty] of Object.entries(recipe.requiredWorkshopMaterials ?? {}) as [
+        CitadelWorkshopMaterialId,
+        number
+      ][]) {
+        nextMats[matId] = Math.max(0, (nextMats[matId] ?? 0) - qty);
+      }
+      if (recipe.kind === 'MATERIAL' && recipe.outputMaterialId) {
+        nextMats[recipe.outputMaterialId] =
+          (nextMats[recipe.outputMaterialId] ?? 0) + (recipe.outputMaterialCount ?? 1);
+      }
+      const nextInventory =
+        recipe.kind === 'EQUIPMENT' && recipe.outputItemTemplateId
+          ? [
+              ...prev.inventory,
+              {
+                instanceId: `workshop_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                templateId: recipe.outputItemTemplateId,
+                upgradeLevel: 0,
+              },
+            ]
+          : prev.inventory;
+
+      const outputLabel =
+        recipe.kind === 'EQUIPMENT' && recipe.outputItemTemplateId
+          ? ITEM_TEMPLATES[recipe.outputItemTemplateId]?.name ?? recipe.title
+          : recipe.title;
+
+      return {
+        ...prev,
+        gold: prev.gold - recipe.goldCost,
+        wood: prev.wood - (recipe.woodCost ?? 0),
+        iron: prev.iron - (recipe.ironCost ?? 0),
+        stone: prev.stone - (recipe.stoneCost ?? 0),
+        refinementStones: prev.refinementStones - (recipe.refinementStonesCost ?? 0),
+        citadelWorkshopMaterials: nextMats,
+        inventory: nextInventory,
+        citadelChronicle: appendCitadelChronicle(
+          prev.citadelChronicle,
+          prev.day,
+          recipe.kind === 'EQUIPMENT' ? `신화 병기 단조 · ${outputLabel}` : `공방 재료 정제 · ${outputLabel}`,
+          recipe.kind === 'EQUIPMENT'
+            ? `성채 공방에서 [${outputLabel}]을(를) 단조해 보물 창고에 보관했습니다.`
+            : `성채 전용 재료 [${outputLabel}]을(를) 정제했습니다.`,
+          'GOOD'
+        ),
+      };
+    });
+    if (recipe.kind === 'EQUIPMENT' && recipe.outputItemTemplateId) {
+      const itemName = ITEM_TEMPLATES[recipe.outputItemTemplateId]?.name ?? recipe.title;
+      return `신화 무기 [${itemName}] 단조 성공! 보물 창고에 지급되었습니다.`;
+    }
+    return `[${recipe.title}] 완료!`;
   };
 
   const handleSynthesizeMilitaryBook = (fromGrade: 'LOW' | 'MID' | 'HIGH') => {
@@ -1701,12 +1851,15 @@ export default function App() {
   };
 
   const handleUpgradeSkill = (heroId: string, skillId: string) => {
+    const sk = SKILLS[skillId];
+    if (!hasSkillLevelSystem(sk)) return;
     setSave((prev) => {
       const h = prev.roster[heroId];
       if (!h) return prev;
       const lv = h.skillLevels[skillId] ?? 1;
-      const cost = getSkillPromoteCost(lv);
-      if (lv >= MAX_SKILL_LEVEL || !cost || prev.gold < cost.gold || prev.refinementStones < cost.books) return prev;
+      const maxLv = getSkillMaxLevel(sk);
+      const cost = getSkillPromoteCost(lv, sk);
+      if (lv >= maxLv || !cost || prev.gold < cost.gold || prev.refinementStones < cost.books) return prev;
       playSfx('levelup');
       return {
         ...prev,
@@ -2107,7 +2260,7 @@ export default function App() {
 
   const handleBuyItem = (templateId: string) => {
     const tpl = ITEM_TEMPLATES[templateId];
-    if (!tpl) return;
+    if (!tpl || tpl.craftOnly || tpl.rarity === 'MYTHIC') return;
     setSave((prev) => {
       if (prev.gold < tpl.price) return prev;
       playSfx('select');
@@ -2390,6 +2543,7 @@ export default function App() {
 
   const applyAdvanceDayState = (prev: GameSaveState): GameSaveState => {
     const nextDay = prev.day + 1;
+    const policyId = prev.citadelPolicy ?? 'BALANCED';
     const buffs = getCastleGlobalBuffs(prev.buildings, {
       assignments: prev.citadelAssignments,
       roster: prev.roster,
@@ -2397,6 +2551,7 @@ export default function App() {
       publicOrder: prev.citadelPublicOrder,
       popularSupport: prev.citadelPopularSupport,
       day: prev.day,
+      policyId,
     });
     const prevBooks = prev.droppedMilitaryBooks ?? { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 };
     const keepHero = prev.citadelAssignments?.grand_citadel
@@ -2404,11 +2559,26 @@ export default function App() {
       : undefined;
     const keepEff = keepHero ? getBuildingOfficerSynergy('grand_citadel', keepHero).efficiencyPct : 0;
     const orderRecovery = keepEff > 0 ? Math.max(1, Math.floor(keepEff / 20)) : -1;
+    const cathedralBonus = Math.floor((prev.buildings.cathedral ?? 0) / 2);
+    const granarySupportBonus = Math.floor((prev.buildings.granary_mill ?? 0) / 3);
+    const policyStabilityDelta = policyId === 'DEVOTION' ? 3 : policyId === 'BALANCED' ? 1 : policyId === 'INDUSTRIAL' ? -1 : 0;
     const seasonInfo = getCitadelSeason(nextDay);
     const springSupportBonus = seasonInfo.season === 'SPRING' ? 2 : 0;
     const winterOrderBonus = seasonInfo.season === 'WINTER' ? 2 : 0;
-    const nextOrder = Math.max(25, Math.min(100, (prev.citadelPublicOrder ?? 75) + orderRecovery + winterOrderBonus));
-    const nextSupport = Math.max(25, Math.min(100, (prev.citadelPopularSupport ?? 75) + springSupportBonus));
+    const nextOrder = Math.max(25, Math.min(100, (prev.citadelPublicOrder ?? 75) + orderRecovery + winterOrderBonus + cathedralBonus + policyStabilityDelta));
+    const nextSupport = Math.max(25, Math.min(100, (prev.citadelPopularSupport ?? 75) + springSupportBonus + cathedralBonus + granarySupportBonus + policyStabilityDelta));
+    const dailyWorkshop = getDailyWorkshopMaterialYields(prev.buildings);
+    const nextWorkshopMats: Partial<Record<CitadelWorkshopMaterialId, number>> = {
+      ...(prev.citadelWorkshopMaterials ?? {}),
+    };
+    const workshopParts: string[] = [];
+    for (const mat of CITADEL_WORKSHOP_MATERIALS) {
+      const gain = dailyWorkshop[mat.id] ?? 0;
+      if (gain > 0) {
+        nextWorkshopMats[mat.id] = (nextWorkshopMats[mat.id] ?? 0) + gain;
+        workshopParts.push(`${mat.name} +${gain}`);
+      }
+    }
     return {
       ...prev,
       day: nextDay,
@@ -2420,6 +2590,7 @@ export default function App() {
       recruitTickets: prev.recruitTickets + 1,
       promotionSeals: prev.promotionSeals + 2,
       masterBooks: (prev.masterBooks ?? 0) + 80,
+      citadelWorkshopMaterials: nextWorkshopMats,
       citadelAffairsUsed: {},
       citadelCouncilUsed: {},
       citadelPublicOrder: nextOrder,
@@ -2428,7 +2599,9 @@ export default function App() {
         prev.citadelChronicle,
         nextDay,
         `제 ${nextDay}일 · ${seasonInfo.calendarText} (${seasonInfo.hanja})`,
-        `일일 세수·자재 보급이 결산되고 정청 집무와 군의가 갱신되었습니다.`,
+        `일일 세수·자재 보급이 결산되고 정청 집무와 군의가 갱신되었습니다.${
+          workshopParts.length > 0 ? ` 성채 공방 수급: ${workshopParts.join(', ')}` : ''
+        }`,
         'INFO'
       ),
       droppedMilitaryBooks: {
@@ -2809,6 +2982,7 @@ export default function App() {
                 publicOrder: save.citadelPublicOrder,
                 popularSupport: save.citadelPopularSupport,
                 day: save.day,
+                policyId: save.citadelPolicy ?? 'BALANCED',
               }}
               compact={isPhoneViewport}
               onFinishBattle={handleFinishBattle}
@@ -2827,6 +3001,8 @@ export default function App() {
                   promotionSeals={save.promotionSeals}
                   masterBooks={save.masterBooks ?? 0}
                   warlordFactionTokens={save.warlordFactionTokens ?? 0}
+                  refinementStones={save.refinementStones ?? 0}
+                  citadelWorkshopMaterials={save.citadelWorkshopMaterials ?? {}}
                   citadelAffairsUsed={save.citadelAffairsUsed ?? {}}
                   citadelCouncilUsed={save.citadelCouncilUsed ?? {}}
                   citadelAssignments={save.citadelAssignments ?? {}}
@@ -2834,6 +3010,7 @@ export default function App() {
                   citadelPublicOrder={save.citadelPublicOrder ?? 75}
                   citadelPopularSupport={save.citadelPopularSupport ?? 75}
                   citadelChronicle={save.citadelChronicle ?? []}
+                  citadelPolicy={save.citadelPolicy ?? 'BALANCED'}
                   buildings={save.buildings}
                   heroCount={Object.keys(save.roster).length}
                   roster={save.roster}
@@ -2845,6 +3022,7 @@ export default function App() {
                   activeCitadelEdicts={save.activeCitadelEdicts ?? []}
                   compact={isPhoneViewport}
                   onUpgradeBuilding={handleUpgradeBuilding}
+                  onChangeCitadelPolicy={handleChangeCitadelPolicy}
                   onCollectDailySupply={handleCollectDailySupply}
                   onAdvanceDay={handleAdvanceDay}
                   onPerformCitadelAffair={handlePerformCitadelAffair}
@@ -2852,6 +3030,7 @@ export default function App() {
                   onAssignCitadelOfficer={handleAssignCitadelOfficer}
                   onAssignCouncilStrategist={handleAssignCouncilStrategist}
                   onExchangeMaterial={handleExchangeMaterial}
+                  onCraftWorkshopRecipe={handleCraftWorkshopRecipe}
                   onSynthesizeMilitaryBook={handleSynthesizeMilitaryBook}
                   onToggleCitadelEdict={handleToggleCitadelEdict}
                   onSummonHorse={handleSummonHorse}
@@ -2907,6 +3086,7 @@ export default function App() {
                     publicOrder: save.citadelPublicOrder,
                     popularSupport: save.citadelPopularSupport,
                     day: save.day,
+                    policyId: save.citadelPolicy ?? 'BALANCED',
                   }}
                   compact={isPhoneViewport}
                   onChangeOrPromoteClass={handleChangeOrPromoteClass}

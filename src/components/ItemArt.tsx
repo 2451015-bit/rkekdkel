@@ -24,6 +24,7 @@ const RARITY_BORDER: Record<Rarity, string> = {
   RARE: 'border-[#4F94D4]',
   EPIC: 'border-[#B277E0]',
   LEGENDARY: 'border-[#E5B85C]',
+  MYTHIC: 'border-[#FF5E3A]',
 };
 
 const RARITY_BG: Record<Rarity, string> = {
@@ -31,6 +32,7 @@ const RARITY_BG: Record<Rarity, string> = {
   RARE: 'bg-gradient-to-b from-[#1A3352] to-[#0E1A2B]',
   EPIC: 'bg-gradient-to-b from-[#3B1E54] via-[#28153C] to-[#140D1E]',
   LEGENDARY: 'bg-gradient-to-b from-[#543713] via-[#311F0D] to-[#171009]',
+  MYTHIC: 'bg-gradient-to-b from-[#6B1C14] via-[#3A1111] to-[#190909]',
 };
 
 const RARITY_GLOW: Record<Rarity, string> = {
@@ -38,6 +40,7 @@ const RARITY_GLOW: Record<Rarity, string> = {
   RARE: 'rgba(79, 148, 212, 0.45)',
   EPIC: 'rgba(178, 119, 224, 0.5)',
   LEGENDARY: 'rgba(245, 184, 72, 0.58)',
+  MYTHIC: 'rgba(255, 94, 58, 0.68)',
 };
 
 function getFlagPalette(name: string, rarity: Rarity) {
@@ -45,14 +48,14 @@ function getFlagPalette(name: string, rarity: Rarity) {
   const isAzure = name.includes('청룡') || name.includes('경기병') || name.includes('궁병');
   const isSage = name.includes('와룡') || name.includes('책사');
 
-  if (rarity === 'LEGENDARY') {
+  if (rarity === 'LEGENDARY' || rarity === 'MYTHIC') {
     return {
       pole: '#F2C96B',
       clothA: isFire ? '#9F231E' : isSage ? '#2A4E86' : isAzure ? '#1D6B68' : '#8A241E',
       clothB: '#D49A37',
       trim: '#FFE394',
       emblem: '#FFF4CE',
-      glow: 'rgba(245, 188, 72, 0.45)',
+      glow: rarity === 'MYTHIC' ? 'rgba(255, 94, 58, 0.55)' : 'rgba(245, 188, 72, 0.45)',
     };
   }
   if (rarity === 'EPIC') {

@@ -111,11 +111,15 @@ import {
   getPromotionLabel,
   getReachableTiles,
   getRequiredExpForNextLevel,
+  getSkillDisplayName,
   getSkillEffectiveSpCost,
   getSkillGrade,
   getSkillGradeBadgeLabel,
   getSkillGradeColor,
+  getSkillLevelBadgeText,
+  getSkillLevelSystem,
   getSkillPowerMultiplier,
+  getSkillStageDamagePct,
   getSpecialRegimentBonusesForLevel,
   getSpecialRegimentDef,
   getSquadSynergySummary,
@@ -510,7 +514,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const weaponStartSp = equippedWeaponTemplateId === 'wpn_taigong_tome' ? 15 : 0;
         const bookStartSp = equippedBookTemplateId === 'bk_taiping_yao' ? 18 : 0;
         const helmetStartSp = equippedHelmetTemplateId === 'hlm_fengchi_crown' ? 12 : 0;
-        const horseTreasureStartSp = equippedHorseTemplateId === 'hrs_chitu_redhare' ? 10 : 0;
+        const horseTreasureStartSp =
+          equippedHorseTemplateId === 'hrs_chitu_redhare'
+            ? 10
+            : equippedHorseTemplateId === 'hrs_feidian_yellow'
+            ? 12
+            : 0;
         const startSp = Math.min(
           derived.maxSp,
           50 +
@@ -523,6 +532,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             bookStartSp +
             helmetStartSp +
             horseTreasureStartSp +
+            (castleBuffs.startSpBonus ?? 0) +
             (edictSet.has('SWIFT_MARCH') ? 25 : 0)
         );
 
@@ -635,6 +645,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           horseLevel: assignedHorse?.level,
           horseHoofLevel: assignedHorse?.hoofLevel,
           horseSkillIds: assignedHorse?.skillIds,
+          castleArmorPiercePct: castleBuffs.armorPiercePct ?? 0,
         };
       });
 
@@ -1271,8 +1282,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const tierOrder: Rarity[] = ['COMMON', 'RARE', 'EPIC', 'LEGENDARY'];
         const maxIdx = tierOrder.indexOf(mission.rewardsPreview.lootTier);
         const candidates = Object.values(ITEM_TEMPLATES).filter((it) => {
+          if (it.craftOnly || it.rarity === 'MYTHIC') return false;
           const idx = tierOrder.indexOf(it.rarity);
-          return idx <= maxIdx && idx >= Math.max(0, maxIdx - 1);
+          return idx >= 0 && idx <= maxIdx && idx >= Math.max(0, maxIdx - 1);
         });
         const dropRolls =
           mission.difficulty >= 7 || (mission.category === 'HUNTING_GROUND' && mission.difficulty >= 5) ? 2 : 1;
@@ -1575,7 +1587,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
     const bowHelpers = allUnits.filter((u) => {
       if (u.team !== 'ALLY' || u.uid === actingUnit.uid || u.hp <= 0) return false;
       if (u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) return false;
-      if (!unitHasWeapon(u, 'wpn_yeonju_wonsa_bow')) return false;
+      const hasWonsaBow = unitHasWeapon(u, 'wpn_yeonju_wonsa_bow');
+      const hasSeondeungWonsa =
+        unitHasWeapon(u, 'wpn_seondeung_sinno') &&
+        (unitHasSkill(u, 'wpn_yeonju') || u.equippedSkillIds.includes('wpn_yeonju'));
+      if (!hasWonsaBow && !hasSeondeungWonsa) return false;
       const effRange = Math.max(3, getEffectiveAttackRange(u, tileMap[u.y]?.[u.x] ?? 'PLAIN'));
       if (manhattanDist(u.x, u.y, targetEnemy.x, targetEnemy.y) > effRange) return false;
       const maxUses = getWonsaMaxAssistsPerTurn(u.str ?? 18);
@@ -1590,7 +1606,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
     wonsaTurnUsesRef.current += 1;
     setWonsaTurnUses(wonsaTurnUsesRef.current);
 
-    let assistDmg = Math.max(12, Math.round(bowHelper.stats.atk * 0.48));
+    const isMythicWonsa = unitHasWeapon(bowHelper, 'wpn_seondeung_sinno');
+    let assistDmg = Math.max(12, Math.round(bowHelper.stats.atk * (isMythicWonsa ? 0.56 : 0.48)));
     const critChance = getUnitLiveCritProfile(bowHelper, bowHelper.formationId ?? formationId).critRate;
     const assistCrit = Math.random() * 100 < critChance;
     if (assistCrit) {
@@ -1654,20 +1671,22 @@ export const BattleView: React.FC<BattleViewProps> = ({
     );
     if (adjacentEnemies.length === 0) return;
     nanchamUsedUnitUidsRef.current.add(wielder.uid);
-    const nanchamDmg = Math.max(10, Math.round(wielder.stats.atk * 0.15));
+    const nanchamLv = wielder.skillLevels['stg_nancham'] ?? 1;
+    const nanchamPct = getSkillStageDamagePct('stg_nancham', nanchamLv);
+    const nanchamDmg = Math.max(10, Math.round(wielder.stats.atk * (nanchamPct / 100)));
     adjacentEnemies.forEach((adj) => {
       adj.hp = Math.max(0, adj.hp - nanchamDmg);
       triggerCellVfx(adj.x, adj.y, 'SPEAR_THRUST', '#A855F7');
       triggerHitFlash(adj.uid, false);
-      spawnPopup(adj.x, adj.y, `난참 ↓${nanchamDmg}`, 'DAMAGE');
+      spawnPopup(adj.x, adj.y, `난참(${nanchamLv}단계) ↓${nanchamDmg}`, 'DAMAGE');
       if (adj.hp === 0) {
         nextKills[wielder.heroId] = (nextKills[wielder.heroId] ?? 0) + 1;
         triggerKillExplosion(adj.x, adj.y, adj.name, 'ALLY', Boolean(adj.isBoss));
-        addLog(`[용담은창 · 난참] ${wielder.name}이(가) ${adj.name} 격파!`, 'VICTORY');
+        addLog(`[용담은창 · 난참(${nanchamLv}단계)] ${wielder.name}이(가) ${adj.name} 격파!`, 'VICTORY');
       }
     });
     addLog(
-      `[용담은창 · 난참] ${wielder.name}의 은창 회전 참격으로 주변 적 ${adjacentEnemies.length}부대에 각 ${nanchamDmg} 피해!`,
+      `[용담은창 · 난참(${nanchamLv}단계)] ${wielder.name}의 은창 회전 참격(${nanchamPct}%)으로 주변 적 ${adjacentEnemies.length}부대에 각 ${nanchamDmg} 피해!`,
       'SYNERGY'
     );
   };
@@ -2303,7 +2322,17 @@ export const BattleView: React.FC<BattleViewProps> = ({
     const nextTiles = snapshotTiles.map((r) => [...r]);
     const casterRef = nextUnits.find((u) => u.uid === caster.uid)!;
     const skillLv = casterRef.skillLevels[skill.id] ?? 1;
-    const skillGrade = getSkillGradeBadgeLabel(skillLv);
+    const skillDisplayName = getSkillDisplayName(skill, skillLv);
+    const skillGrade =
+      getSkillLevelBadgeText(skill, skillLv, {
+        gongsunSkillLv: casterRef.gongsunMasterSkillLevel,
+      }) ?? undefined;
+    const skillTag =
+      getSkillLevelSystem(skill) === 'STAGE'
+        ? skillDisplayName
+        : skillGrade
+        ? `${skillDisplayName} ${skillGrade}`
+        : skillDisplayName;
     const effSpCost = getSkillEffectiveSpCost(skill, skillLv);
 
     casterRef.sp = Math.max(0, casterRef.sp - effSpCost);
@@ -2341,7 +2370,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       cutInFired = true;
       setTroopBannerCutIn(null);
       setHorseChargeCutIn(null);
-      triggerSkillDialogueCutIn(casterRef, skill.name, {
+      triggerSkillDialogueCutIn(casterRef, skillDisplayName, {
         skillId: skill.id,
         skillGradeLabel: skillGrade,
         isAwakened: skill.isAwakenedUltimate,
@@ -2351,15 +2380,17 @@ export const BattleView: React.FC<BattleViewProps> = ({
       skill.id === 'sig_crimson_charge' ||
       skill.id === 'sig_war_god'
     ) {
-      triggerHorseChargeCutIn(skill.name);
+      triggerHorseChargeCutIn(skillDisplayName);
     } else if (
       skill.isAwakenedUltimate ||
       TROOP_CLASSES[casterRef.troopClass].tier === 2
     ) {
-      triggerTroopBannerCutIn(TROOP_CLASSES[casterRef.troopClass].name, `${casterRef.name} · ${skill.name}`);
+      triggerTroopBannerCutIn(TROOP_CLASSES[casterRef.troopClass].name, `${casterRef.name} · ${skillDisplayName}`);
     }
     triggerImpactBanner(
-      `${skill.name} [${skillGrade}]`,
+      skillGrade && getSkillLevelSystem(skill) !== 'STAGE'
+        ? `${skillDisplayName} [${skillGrade}]`
+        : skillDisplayName,
       `${casterRef.name} 전술 발동!`,
       ELEMENT_INFO[skill.element].color
     );
@@ -2375,16 +2406,18 @@ export const BattleView: React.FC<BattleViewProps> = ({
         cutInFired = true;
         setTroopBannerCutIn(null);
         setHorseChargeCutIn(null);
-        triggerSkillDialogueCutIn(casterRef, skill.name, {
+        triggerSkillDialogueCutIn(casterRef, skillDisplayName, {
           skillId: skill.id,
           skillGradeLabel: skillGrade,
           isAwakened: skill.isAwakenedUltimate,
         });
       }
       const allies = affected.filter((u) => u.team === casterRef.team);
-      const scaleMult = getSkillPowerMultiplier(skillLv);
+      const scaleMult = getSkillPowerMultiplier(skillLv, skill);
       let cleansedCount = 0;
-      const healBonusMult = getWeaponHealBonusMult(casterRef);
+      const healBonusMult =
+        getWeaponHealBonusMult(casterRef) *
+        (casterRef.team === 'ALLY' ? 1 + (castleBuffs.healBonusPct ?? 0) / 100 : 1);
       allies.forEach((ally) => {
         const healAmt = Math.round((casterRef.stats.mag * skill.powerRatio * scaleMult * 0.9 + 45) * healBonusMult);
         ally.hp = Math.min(ally.stats.maxHp, ally.hp + healAmt);
@@ -2420,7 +2453,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         }
       });
       addLog(
-        `${casterRef.team === 'ENEMY' ? '적 ' : ''}${casterRef.name} [${skill.name} ${skillGrade}] 발동! ${allies.length}부대 회복${
+        `${casterRef.team === 'ENEMY' ? '적 ' : ''}${casterRef.name} [${skillTag}] 발동! ${allies.length}부대 회복${
           cleansedCount > 0 ? ` · 상태이상 ${cleansedCount}건 정화` : ''
         }.`,
         'HEAL'
@@ -2437,7 +2470,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         cutInFired = true;
         setTroopBannerCutIn(null);
         setHorseChargeCutIn(null);
-        triggerSkillDialogueCutIn(casterRef, skill.name, {
+        triggerSkillDialogueCutIn(casterRef, skillDisplayName, {
           skillId: skill.id,
           skillGradeLabel: skillGrade,
           isAwakened: skill.isAwakenedUltimate,
@@ -2633,7 +2666,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + bonusSp);
       }
       addLog(
-        `${casterRef.team === 'ENEMY' ? '적 ' : ''}${casterRef.name} [${skill.name} ${skillGrade}]! 아군 ${allies.length}부대 전술 강화.`,
+        `${casterRef.team === 'ENEMY' ? '적 ' : ''}${casterRef.name} [${skillTag}]! 아군 ${allies.length}부대 전술 강화.`,
         casterRef.team === 'ALLY' ? 'SYNERGY' : 'WARN'
       );
       setUnits(nextUnits);
@@ -2797,8 +2830,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const multiCount = 2 + Math.floor(Math.random() * 2);
         fireNansaBarrage(false, 0.55, '만렙 연쇄사격', true, multiCount);
       }
-    } else if (skill.id === 'wpn_yeonju' || skill.id === 'wpn_zhuge_burst') {
+    } else if (
+      skill.id === 'wpn_yeonju' ||
+      skill.id === 'wpn_zhuge_burst' ||
+      skill.id === 'wpn_seondeung_mythic_volley'
+    ) {
       const isCrossbowBurst = skill.id === 'wpn_zhuge_burst';
+      const isMythicVolley = skill.id === 'wpn_seondeung_mythic_volley';
       const targetEnemy =
         enemies.find((e) => e.x === tx && e.y === ty) ??
         enemies[0] ??
@@ -2807,8 +2845,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
         );
       if (targetEnemy) {
         hitUids.add(targetEnemy.uid);
-        const arrowCount = isCrossbowBurst ? 3 : getYeonjuArrowCount(casterRef.str ?? 18);
-        const shotLabel = isCrossbowBurst ? '연발노' : '연주';
+        const arrowCount = isCrossbowBurst
+          ? 3
+          : getYeonjuArrowCount(casterRef.str ?? 18, { unit: casterRef });
+        const shotLabel = isCrossbowBurst ? '연발노' : isMythicVolley ? '만연주' : '연주';
         const targetTerrain = nextTiles[targetEnemy.y][targetEnemy.x];
         const defFormation: FormationId =
           targetEnemy.team === 'ALLY' ? (targetEnemy.formationId ?? formationId) : enemyFormationId;
@@ -2861,14 +2901,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
             targetEnemy.x,
             targetEnemy.y,
             'ARROW_VOLLEY',
-            '#34D399',
+            isMythicVolley ? '#FF7A59' : '#34D399',
             isCrit
           );
           triggerCellVfx(
             targetEnemy.x,
             targetEnemy.y,
             isCrit ? 'GOLDEN_CROSS_SLASH' : 'ARROW_RAIN',
-            isCrit ? '#F5B041' : '#34D399'
+            isCrit ? '#F5B041' : isMythicVolley ? '#FF7A59' : '#34D399'
           );
           triggerHitFlash(targetEnemy.uid, isCrit);
           spawnPopup(
@@ -2880,9 +2920,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
         }
         if (isCrossbowBurst && targetEnemy.hp > 0) {
           applyStatusSafe(targetEnemy, 'SLOW', 1);
+        } else if (isMythicVolley && targetEnemy.hp > 0) {
+          applyStatusSafe(targetEnemy, 'BURN', skill.statusDuration ?? 2);
         }
         addLog(
-          `[${isCrossbowBurst ? '제갈연노' : '연주'} · ${arrowsFired}/${arrowCount}연사] ${casterRef.name} → ${targetEnemy.name} 총 ${volleyTotal} 피해${
+          `[${isCrossbowBurst ? '제갈연노' : isMythicVolley ? '신궁 만연주' : '연주'} · ${arrowsFired}/${arrowCount}연사] ${casterRef.name} → ${targetEnemy.name} 총 ${volleyTotal} 피해${
             volleyCrits > 0 ? ` (치명 ${volleyCrits}회)` : ''
           }!`,
           volleyCrits > 0 ? 'CRIT' : 'DAMAGE'
@@ -3115,7 +3157,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         }
 
         addLog(
-          `${casterRef.team === 'ENEMY' ? '적 ' : ''}${casterRef.name} [${skill.name} ${skillGrade}] → ${enemy.name} ${isCrit ? '치명타 ' : ''}${dmg} 피해!`,
+          `${casterRef.team === 'ENEMY' ? '적 ' : ''}${casterRef.name} [${skillTag}] → ${enemy.name} ${isCrit ? '치명타 ' : ''}${dmg} 피해!`,
           casterRef.team === 'ENEMY' ? 'WARN' : isCrit ? 'CRIT' : 'DAMAGE'
         );
         if (
@@ -3695,7 +3737,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       cutInFired = true;
       setTroopBannerCutIn(null);
       setHorseChargeCutIn(null);
-      triggerSkillDialogueCutIn(casterRef, skill.name, {
+      triggerSkillDialogueCutIn(casterRef, skillDisplayName, {
         skillId: skill.id,
         skillGradeLabel: skillGrade,
         isAwakened: skill.isAwakenedUltimate,
@@ -3924,6 +3966,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
           ) {
             const qingnangHeal = Math.max(5, Math.round(u.stats.maxHp * 0.04));
             hp = Math.min(u.stats.maxHp, hp + qingnangHeal);
+          }
+
+          if (
+            u.team === 'ALLY' &&
+            (castleBuffs.hpRegenPct ?? 0) > 0 &&
+            hp > 0 &&
+            hp < u.stats.maxHp
+          ) {
+            const castleRegen = Math.max(4, Math.round(u.stats.maxHp * ((castleBuffs.hpRegenPct ?? 0) / 100)));
+            hp = Math.min(u.stats.maxHp, hp + castleRegen);
           }
 
           if (prevHp > 0 && hp === 0) {
@@ -5138,13 +5190,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
         (u) => u.team === 'ALLY' && u.hp > 0 && manhattanDist(u.x, u.y, tx, ty) <= sk.aoeRadius
       );
       if (alliesHit.length === 0) return null;
-      const scaleMult = getSkillPowerMultiplier(skLv);
+      const scaleMult = getSkillPowerMultiplier(skLv, sk);
+      const castleHealMult = 1 + (castleBuffs.healBonusPct ?? 0) / 100;
       const totalHeal = alliesHit.reduce((acc, _ally) => {
-        const h = Math.round(selectedUnit.stats.mag * sk.powerRatio * scaleMult * 0.9 + 45);
+        const h = Math.round((selectedUnit.stats.mag * sk.powerRatio * scaleMult * 0.9 + 45) * castleHealMult);
         return acc + h;
       }, 0);
       return {
-        skillName: sk.name,
+        skillName: getSkillDisplayName(sk, skLv),
         kind: 'HEAL' as const,
         targetCount: alliesHit.length,
         primaryName: alliesHit[0].name,
@@ -5771,7 +5824,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
               <div className="space-y-1">
                 {displayUnitSkills.map((sk) => {
                   const lv = unit.skillLevels[sk.id] ?? 1;
-                  const gradeBadge = sk.gradeLabel ?? getSkillGradeBadgeLabel(lv);
+                  const gradeBadge =
+                    getSkillLevelBadgeText(sk, lv, {
+                      gongsunSkillLv: unit.gongsunMasterSkillLevel,
+                    }) ?? sk.gradeLabel;
                   const effSp = getSkillEffectiveSpCost(sk, lv);
                   const cd = unit.cooldowns[sk.id] ?? 0;
                   const canCastFromPanel =
@@ -5808,7 +5864,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     >
                       <div className="flex items-center justify-between gap-1 text-[10.5px]">
                         <span className="font-bold truncate text-[#FAF0DC]">
-                          {sk.name} <span className="font-mono-num text-[#D4A853]">[{gradeBadge}]</span>
+                          {getSkillDisplayName(sk, lv)}{' '}
+                          {gradeBadge && getSkillLevelSystem(sk) !== 'STAGE' && (
+                            <span className="font-mono-num text-[#D4A853]">[{gradeBadge}]</span>
+                          )}
                         </span>
                         <span className="font-mono-num text-[10px] shrink-0">
                           {sk.isPassive
@@ -7335,9 +7394,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     <div className={`${compact ? 'max-h-[110px]' : 'max-h-[155px]'} overflow-y-auto space-y-1 pr-0.5`}>
                       {ringUnitSkills.map((sk) => {
                         const lv = ringUnit.skillLevels[sk.id] ?? 1;
+                        const mode = getSkillLevelSystem(sk);
                         const grade = getSkillGrade(lv);
-                        const gColor = getSkillGradeColor(grade);
-                        const gradeBadge = getSkillGradeBadgeLabel(lv);
+                        const gColor = mode === 'STAGE' ? '#F5D07B' : getSkillGradeColor(grade);
+                        const gradeBadge =
+                          mode === 'STAGE'
+                            ? null
+                            : getSkillLevelBadgeText(sk, lv, {
+                                gongsunSkillLv: ringUnit.gongsunMasterSkillLevel,
+                              }) ?? sk.gradeLabel;
                         const effSp = getSkillEffectiveSpCost(sk, lv);
                         const cd = ringUnit.cooldowns[sk.id] ?? 0;
                         const canCast = cd === 0 && ringUnit.sp >= effSp;
@@ -7361,10 +7426,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
                                 className="w-2 h-2 rounded-full shrink-0"
                                 style={{ backgroundColor: ELEMENT_INFO[sk.element].color }}
                               />
-                              <span className="font-bold truncate">{sk.name}</span>
-                              <span className="text-[10px] font-mono-num font-bold shrink-0" style={{ color: gColor }}>
-                                {gradeBadge}
-                              </span>
+                              <span className="font-bold truncate">{getSkillDisplayName(sk, lv)}</span>
+                              {gradeBadge && (
+                                <span className="text-[10px] font-mono-num font-bold shrink-0" style={{ color: gColor }}>
+                                  {gradeBadge}
+                                </span>
+                              )}
                             </div>
                             <span className="text-[10px] font-mono-num shrink-0 text-[#D7C4A3]">
                               {cd > 0
@@ -7921,7 +7988,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           <div className="flex flex-wrap gap-1.5">
                             {infoUnitSkills.map((sk) => {
                               const lv = infoUnit.skillLevels[sk.id] ?? 1;
-                              const gradeBadge = sk.gradeLabel ?? getSkillGradeBadgeLabel(lv);
+                              const gradeBadge =
+                                getSkillLevelSystem(sk) === 'STAGE'
+                                  ? null
+                                  : getSkillLevelBadgeText(sk, lv, {
+                                      gongsunSkillLv: infoUnit.gongsunMasterSkillLevel,
+                                    }) ?? sk.gradeLabel;
                               const isSelectedSk = selectedInfoSkillId === sk.id;
                               const btnTone = sk.isPassive
                                 ? 'from-[#6A3F8E] to-[#44235E] border-[#BA85E8]'
@@ -7938,7 +8010,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
                                     isSelectedSk ? 'ring-2 ring-[#FACC15] scale-[1.03]' : ''
                                   }`}
                                 >
-                                  {sk.name} ({gradeBadge})
+                                  {getSkillDisplayName(sk, lv)}
+                                  {gradeBadge ? ` (${gradeBadge})` : ''}
                                 </button>
                               );
                             })}
@@ -7946,11 +8019,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           {selectedInfoSkillId && SKILLS[selectedInfoSkillId] && (
                             <div className="rounded bg-[#1D150E] border border-[#56402A] px-2.5 py-1.5 text-[11px] text-[#E6D6B8]">
                               <strong className="text-[#F5D68E] mr-1.5">
-                                {SKILLS[selectedInfoSkillId].name}:
+                                {getSkillDisplayName(
+                                  SKILLS[selectedInfoSkillId],
+                                  infoUnit.skillLevels[selectedInfoSkillId] ?? 1
+                                )}:
                               </strong>
                               {SKILLS[selectedInfoSkillId].description}{' '}
                               {SKILLS[selectedInfoSkillId].isPassive
-                                ? '(영웅등급 패시브)'
+                                ? '(고정 지원 패시브)'
                                 : `(SP ${getSkillEffectiveSpCost(
                                     SKILLS[selectedInfoSkillId],
                                     infoUnit.skillLevels[selectedInfoSkillId] ?? 1

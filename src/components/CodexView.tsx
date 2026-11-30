@@ -27,7 +27,9 @@ import {
   BOOK_EXP_PER_GAIN,
   evaluateCollections,
   getItemStatsWithUpgrade,
+  getSkillDisplayName,
   getSkillGradeColor,
+  getSkillLevelSystem,
 } from '../utils/combatMath';
 import { ItemArt } from './ItemArt';
 import { TreasureDetailModal, TreasureSkillModal } from './TreasureModals';
@@ -49,6 +51,7 @@ const RARITY_COLOR: Record<Rarity, string> = {
   RARE: '#4F94D4',
   EPIC: '#B277E0',
   LEGENDARY: '#D4A853',
+  MYTHIC: '#FF5E3A',
 };
 
 const RARITY_LABEL: Record<Rarity, string> = {
@@ -56,6 +59,7 @@ const RARITY_LABEL: Record<Rarity, string> = {
   RARE: '희귀',
   EPIC: '영웅',
   LEGENDARY: '전설',
+  MYTHIC: '신화',
 };
 
 const SLOT_LABEL: Record<ItemSlot, string> = {
@@ -534,7 +538,23 @@ export const CodexView: React.FC<CodexViewProps> = ({
             <div className="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 gap-3">
               {filteredSkills.map((sk) => {
                 const elem = ELEMENT_INFO[sk.element];
-                const gradeColor = sk.gradeLabel ? '#BA85E8' : getSkillGradeColor(sk.baseGrade);
+                const levelMode = getSkillLevelSystem(sk);
+                const gradeText =
+                  levelMode === 'STAGE'
+                    ? `1~${sk.maxStage ?? 5}단계`
+                    : levelMode === 'NONE'
+                    ? sk.gradeLabel ?? '고정(레벨 없음)'
+                    : sk.gradeLabel ?? `${sk.baseGrade}등급`;
+                const gradeColor =
+                  levelMode === 'STAGE'
+                    ? '#F5D07B'
+                    : levelMode === 'NONE'
+                    ? sk.gradeLabel
+                      ? '#BA85E8'
+                      : '#8FD1A9'
+                    : sk.gradeLabel
+                    ? '#BA85E8'
+                    : getSkillGradeColor(sk.baseGrade);
                 const ownerHeroes = Object.values(HERO_TEMPLATES)
                   .filter(
                     (h) =>
@@ -566,7 +586,9 @@ export const CodexView: React.FC<CodexViewProps> = ({
                             className="w-2.5 h-2.5 rounded-full shrink-0"
                             style={{ backgroundColor: elem.color }}
                           />
-                          <span className="text-sm font-bold text-[#F5EFE4]">{sk.name}</span>
+                          <span className="text-sm font-bold text-[#F5EFE4]">
+                            {getSkillDisplayName(sk, 1)}
+                          </span>
                           {sk.isNewSkill && (
                             <span className="px-1.5 py-0.5 rounded bg-[#D4A853] text-[#14100A] text-[9.5px] font-black">
                               NEW
@@ -587,7 +609,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                           className="text-xs font-mono-num font-bold shrink-0"
                           style={{ color: gradeColor }}
                         >
-                          {sk.gradeLabel ? sk.gradeLabel : `${sk.baseGrade}등급`}
+                          {gradeText}
                         </span>
                       </div>
 

@@ -73,7 +73,7 @@ export type WeaponType =
   | 'SHIP'
   | 'HORSE';
 
-export type Rarity = 'COMMON' | 'RARE' | 'EPIC' | 'LEGENDARY';
+export type Rarity = 'COMMON' | 'RARE' | 'EPIC' | 'LEGENDARY' | 'MYTHIC';
 
 export type Faction = 'SHU' | 'WEI' | 'WU' | 'WARLORD';
 
@@ -262,6 +262,24 @@ export interface CitadelAffairDef {
 
 export type CitadelSeason = 'SPRING' | 'SUMMER' | 'AUTUMN' | 'WINTER';
 
+export type CitadelPolicyId = 'BALANCED' | 'AGRARIAN' | 'INDUSTRIAL' | 'DEVOTION';
+
+export interface CitadelPolicyDef {
+  id: CitadelPolicyId;
+  name: string;
+  hanja: string;
+  subtitle: string;
+  effectLabel: string;
+  tradeoffLabel: string;
+}
+
+export interface CitadelAdjacencyDef {
+  id: string;
+  pair: [BuildingId, BuildingId];
+  name: string;
+  effectLabel: string;
+}
+
 export type CitadelCouncilOrderId = 'PATROL_ORDER' | 'HOST_BANQUET' | 'SCOUT_TALENT';
 
 export interface CitadelCouncilOrderDef {
@@ -323,11 +341,15 @@ export interface TraitDef {
   combatEffectLabel: string;
 }
 
+export type SkillLevelSystemMode = 'NONE' | 'GRADE' | 'STAGE';
+
 export interface SkillDef {
   id: string;
   name: string;
   baseGrade: SkillGrade;
   gradeLabel?: string;
+  levelSystem?: SkillLevelSystemMode;
+  maxStage?: number;
   isPassive?: boolean;
   isAwakenedUltimate?: boolean;
   isNewSkill?: boolean;
@@ -366,6 +388,8 @@ export interface TreasureSkillDef {
   typeLabel?: '보물';
   kind: 'ACTIVE' | 'PASSIVE';
   linkedSkillId?: string;
+  hasLevelSystem?: boolean;
+  maxStage?: number;
   description: string;
   maxPreviewDescription: string;
 }
@@ -394,8 +418,42 @@ export interface ItemTemplate {
     move?: number;
   };
   price: number;
+  craftOnly?: boolean;
   specialEffect?: string;
   description: string;
+}
+
+export type CitadelWorkshopMaterialId =
+  | 'mythic_bow_wood'
+  | 'heavenly_iron_ingot'
+  | 'dragon_sinew'
+  | 'imperial_jade_core';
+
+export interface CitadelWorkshopMaterialDef {
+  id: CitadelWorkshopMaterialId;
+  name: string;
+  hanja: string;
+  requiredCitadelLevel: number;
+  sourceDesc: string;
+  description: string;
+  accentColor: string;
+}
+
+export interface CitadelWorkshopCraftRecipeDef {
+  id: string;
+  kind: 'MATERIAL' | 'EQUIPMENT';
+  title: string;
+  subtitle: string;
+  requiredCitadelLevel: number;
+  outputMaterialId?: CitadelWorkshopMaterialId;
+  outputMaterialCount?: number;
+  outputItemTemplateId?: string;
+  goldCost: number;
+  woodCost?: number;
+  ironCost?: number;
+  stoneCost?: number;
+  refinementStonesCost?: number;
+  requiredWorkshopMaterials?: Partial<Record<CitadelWorkshopMaterialId, number>>;
 }
 
 export interface InventoryItem {
@@ -502,7 +560,12 @@ export type BuildingId =
   | 'war_academy'
   | 'grand_citadel'
   | 'book_hall'
-  | 'war_shrine';
+  | 'war_shrine'
+  | 'granary_mill'
+  | 'butcher_hall'
+  | 'cathedral'
+  | 'factory'
+  | 'windmill';
 
 export type CitadelEdictId = 'WAR_FURY' | 'IRON_GUARD' | 'SPOILS_HUNTER' | 'SWIFT_MARCH';
 
@@ -518,6 +581,7 @@ export interface CastleBuildingDef {
   id: BuildingId;
   name: string;
   category: 'SUPPLY' | 'MILITARY';
+  isCivilizationFacility?: boolean;
   maxLevel: number;
   baseCost: {
     gold: number;
@@ -548,6 +612,14 @@ export interface GlobalCastleBuffs {
   dailyStone: number;
   dailyGold: number;
   dailyBooks: number;
+  armorPiercePct?: number;
+  hpRegenPct?: number;
+  healBonusPct?: number;
+  startSpBonus?: number;
+  buildCostDiscountPct?: number;
+  hpPct?: number;
+  activeSynergyCount?: number;
+  activeSynergyLabels?: string[];
 }
 
 export interface MissionDef {
@@ -657,6 +729,7 @@ export interface BattleUnit {
   signatureSkillId: string;
   awakenedSkillId?: string;
   skillLevels: Record<string, number>;
+  castleArmorPiercePct?: number;
 }
 
 export interface CombatLogEntry {
@@ -863,6 +936,7 @@ export interface GameSaveState {
   promotionSeals: number;
   masterBooks: number; // 명장비결 (공손찬 명장 스킬 강화 재료)
   warlordFactionTokens: number; // 동일 진영(군) 인장 (공손찬 명장 등급 승급 재료)
+  citadelWorkshopMaterials?: Partial<Record<CitadelWorkshopMaterialId, number>>; // 성채 공방 전용 신화 제작 재료 (성채에서만 수급)
   citadelAffairsUsed?: Record<string, boolean>; // 성채 일일 내정 집무 완료 여부
   citadelCouncilUsed?: Record<string, boolean>; // 정청 특별 군의(연회/순찰/인재탐색) 완료 여부
   citadelAssignments?: Partial<Record<BuildingId, string>>; // 성채 시설별 담당 관원 heroId (1:1)
@@ -875,6 +949,7 @@ export interface GameSaveState {
   accumulatedSupplyDays: number;
   heroMaterials: Record<string, number>; // duplicate hero materials for C->B->A->S->S★->S★★
   buildings: Record<BuildingId, number>;
+  citadelPolicy?: CitadelPolicyId;
   activeCitadelEdicts?: CitadelEdictId[];
   formationLevels: Record<FormationId, number>;
   roster: Record<string, HeroInstance>;

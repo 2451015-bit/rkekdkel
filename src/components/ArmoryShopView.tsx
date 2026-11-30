@@ -46,7 +46,7 @@ interface ArmoryShopViewProps {
 }
 
 type ShopPortalId = 'WEAPONS' | 'SUPPLIES' | 'SKILL_GACHA';
-type WeaponRarityFilter = 'ALL' | 'LEGENDARY' | 'EPIC' | 'RARE';
+type WeaponRarityFilter = 'ALL' | 'MYTHIC' | 'LEGENDARY' | 'EPIC' | 'RARE';
 type GearCategoryFilter = 'ALL' | EquipmentCategory;
 
 const EQUIPMENT_CATEGORY_KO: Record<GearCategoryFilter, string> = {
@@ -67,6 +67,7 @@ const RARITY_COLORS: Record<Rarity, string> = {
   RARE: '#4F94D4',
   EPIC: '#B277E0',
   LEGENDARY: '#D4A853',
+  MYTHIC: '#FF5E3A',
 };
 
 const RARITY_RIBBON_BG: Record<Rarity, string> = {
@@ -74,6 +75,7 @@ const RARITY_RIBBON_BG: Record<Rarity, string> = {
   RARE: 'linear-gradient(135deg, #2B6CB0 0%, #1A4373 100%)',
   EPIC: 'linear-gradient(135deg, #8B3EC9 0%, #562185 100%)',
   LEGENDARY: 'linear-gradient(135deg, #D9821E 0%, #9E3019 100%)',
+  MYTHIC: 'linear-gradient(135deg, #E53E3E 0%, #7B1113 100%)',
 };
 
 const RARITY_KO: Record<Rarity, string> = {
@@ -81,6 +83,7 @@ const RARITY_KO: Record<Rarity, string> = {
   RARE: '희귀',
   EPIC: '영웅',
   LEGENDARY: '전설',
+  MYTHIC: '신화',
 };
 
 const STAT_LABEL_KO: Record<string, string> = {
@@ -504,6 +507,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                           {(
                             [
                               { id: 'ALL', label: '전체' },
+                              { id: 'MYTHIC', label: '신화' },
                               { id: 'LEGENDARY', label: '전설' },
                               { id: 'EPIC', label: '영웅' },
                               { id: 'RARE', label: '희귀' },
@@ -606,7 +610,9 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                                 className="absolute top-0 right-1.5 px-1.5 pt-1 pb-1.5 text-[10px] leading-tight font-black text-[#FFF3D8] rounded-b-xs border-x border-b border-[#E5B85C]/50 shadow-md flex flex-col items-center"
                                 style={{
                                   background:
-                                    wpn.rarity === 'LEGENDARY'
+                                    wpn.rarity === 'MYTHIC'
+                                      ? 'linear-gradient(180deg, #B91C1C 0%, #6D0F0F 100%)'
+                                      : wpn.rarity === 'LEGENDARY'
                                       ? 'linear-gradient(180deg, #8E2C22 0%, #611711 100%)'
                                       : wpn.rarity === 'EPIC'
                                       ? 'linear-gradient(180deg, #6A3394 0%, #441C63 100%)'
@@ -708,35 +714,48 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                             </div>
 
                             {/* Bottom Purchase Bar matching IMG_8600 */}
-                            <button
-                              type="button"
-                              disabled={!canBuy}
-                              onClick={() => onBuyItem?.(wpn.id)}
-                              className={`w-full px-3 py-2 flex items-center justify-center gap-2 border-t border-[#8D7B57] transition-all ${
-                                canBuy
-                                  ? 'cursor-pointer hover:brightness-105 active:brightness-95'
-                                  : 'opacity-70 cursor-not-allowed'
-                              }`}
-                              style={{
-                                background: canBuy
-                                  ? 'linear-gradient(180deg, #C7B792 0%, #A9966E 100%)'
-                                  : 'linear-gradient(180deg, #B8AF9D 0%, #968D7B 100%)',
-                              }}
-                            >
-                              <span className="inline-flex items-center gap-1 text-xs font-mono-num font-black text-[#24180B]">
-                                <Coins className="w-3.5 h-3.5 text-[#9C5C08]" />
-                                {wpn.price.toLocaleString()}
-                              </span>
-                              <span
-                                className={`px-2.5 py-0.5 rounded text-[11px] font-extrabold shadow-sm ${
-                                  canBuy
-                                    ? 'bg-gradient-to-b from-[#9E2B20] to-[#6E1A12] border border-[#E7BC66] text-[#FFF3D4]'
-                                    : 'bg-[#5E574B] text-[#DDD6C8]'
-                                }`}
+                            {wpn.craftOnly ? (
+                              <div
+                                className="w-full px-3 py-2 flex items-center justify-center gap-1.5 border-t border-[#7F2A22]"
+                                style={{
+                                  background: 'linear-gradient(180deg, #5C1A16 0%, #3A0E0C 100%)',
+                                }}
                               >
-                                구매
-                              </span>
-                            </button>
+                                <span className="text-[11px] font-extrabold text-[#FFD7C8] whitespace-nowrap">
+                                  성채 공방 제작 전용 (상점 구매 불가)
+                                </span>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={!canBuy}
+                                onClick={() => onBuyItem?.(wpn.id)}
+                                className={`w-full px-3 py-2 flex items-center justify-center gap-2 border-t border-[#8D7B57] transition-all ${
+                                  canBuy
+                                    ? 'cursor-pointer hover:brightness-105 active:brightness-95'
+                                    : 'opacity-70 cursor-not-allowed'
+                                }`}
+                                style={{
+                                  background: canBuy
+                                    ? 'linear-gradient(180deg, #C7B792 0%, #A9966E 100%)'
+                                    : 'linear-gradient(180deg, #B8AF9D 0%, #968D7B 100%)',
+                                }}
+                              >
+                                <span className="inline-flex items-center gap-1 text-xs font-mono-num font-black text-[#24180B]">
+                                  <Coins className="w-3.5 h-3.5 text-[#9C5C08]" />
+                                  {wpn.price.toLocaleString()}
+                                </span>
+                                <span
+                                  className={`px-2.5 py-0.5 rounded text-[11px] font-extrabold shadow-sm ${
+                                    canBuy
+                                      ? 'bg-gradient-to-b from-[#9E2B20] to-[#6E1A12] border border-[#E7BC66] text-[#FFF3D4]'
+                                      : 'bg-[#5E574B] text-[#DDD6C8]'
+                                  }`}
+                                >
+                                  구매
+                                </span>
+                              </button>
+                            )}
                           </div>
                         );
                       })}

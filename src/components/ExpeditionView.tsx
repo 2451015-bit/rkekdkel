@@ -46,8 +46,11 @@ import {
 } from '../types/game';
 import {
   calculateEnemyDerived,
+  getSkillDisplayName,
   getSkillEffectiveSpCost,
   getSkillGradeBadgeLabel,
+  getSkillLevelBadgeText,
+  getSkillLevelSystem,
 } from '../utils/combatMath';
 import { HeroPortrait } from './HeroPortrait';
 import { TacticalGuideModal } from './TacticalGuideModal';
@@ -155,6 +158,7 @@ const RARITY_META: Record<string, { label: string; color: string }> = {
   RARE: { label: '희귀', color: '#63B3ED' },
   EPIC: { label: '영웅', color: '#BA85E8' },
   LEGENDARY: { label: '전설', color: '#F2C15A' },
+  MYTHIC: { label: '신화', color: '#FF6B4A' },
 };
 
 const RECON_TERRAIN_ICONS: Record<TerrainType, React.ReactNode> = {
@@ -1314,17 +1318,26 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
 
                     {/* Enemy Active & Signature Skills */}
                     <div className="space-y-1.5">
-                      <div className="font-bold text-[#F5DFAD] text-[11px]">보유 스킬 ({getSkillGradeBadgeLabel(enemySkillLv)})</div>
+                      <div className="font-bold text-[#F5DFAD] text-[11px]">
+                        보유 스킬 (전술 기준 {getSkillGradeBadgeLabel(enemySkillLv)})
+                      </div>
                       <div className="space-y-1">
                         {inspectedSkills.map((sk) => {
                           const cost = getSkillEffectiveSpCost(sk, enemySkillLv);
+                          const badge =
+                            getSkillLevelSystem(sk) === 'STAGE'
+                              ? null
+                              : getSkillLevelBadgeText(sk, enemySkillLv);
                           return (
                             <div
                               key={sk.id}
                               className="rounded bg-[#110D0A] border border-[#3B2C1E] px-2 py-1.5 space-y-0.5"
                             >
                               <div className="flex items-center justify-between gap-2 text-[11px]">
-                                <span className="font-bold text-[#FFF2D6]">{sk.name}</span>
+                                <span className="font-bold text-[#FFF2D6]">
+                                  {getSkillDisplayName(sk, enemySkillLv)}
+                                  {badge ? ` [${badge}]` : ''}
+                                </span>
                                 <span className="font-mono-num text-[10px] text-[#B7A68F]">
                                   {sk.isPassive
                                     ? '상시 패시브'

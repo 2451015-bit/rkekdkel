@@ -3,10 +3,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  CASTLE_BUILDINGS,
+  CITADEL_ADJACENCY_LINKS,
   CITADEL_AFFAIRS,
   CITADEL_BUILDING_GOVERNANCE,
   CITADEL_CASTLE_RANKS,
   CITADEL_COUNCIL_ORDERS,
+  CITADEL_POLICIES,
+  CITADEL_WORKSHOP_MATERIALS,
+  CITADEL_WORKSHOP_RECIPES,
   COLLECTIONS,
   DEFAULT_HERO_PORTRAIT,
   ENEMY_TEMPLATES,
@@ -59,8 +64,10 @@ import {
   applyBookExpGain,
   calculateEnemyDerived,
   calculateHeroCoreAndDerived,
+  canCraftWorkshopRecipe,
   evaluateCollections,
   getAdjacentBondedAllies,
+  getAffairWorkshopMaterialYields,
   getBattleCoopForecast,
   getBingzhouCritMultiplier,
   getBingzhouCritSplashProfile,
@@ -73,7 +80,9 @@ import {
   getCitadelSeason,
   getCitadelTotalLevel,
   getCouncilStrategistBonus,
+  getDailyWorkshopMaterialYields,
   getEnemyRoleCalibration,
+  getUnlockedWorkshopMaterials,
   getFormationGradeDef,
   getFormationMatchup,
   getFormationRowBonus,
@@ -125,16 +134,27 @@ import {
   getWeaponHealBonusMult,
   getNansaArrowCount,
   getReachableTiles,
+  getSkillDisplayName,
   getSkillGrade,
   getSkillGradeBadgeLabel,
+  getSkillLevelBadgeText,
+  getSkillLevelSystem,
+  getSkillMaxLevel,
+  getSkillPowerMultiplier,
+  getSkillPromoteCost,
+  getSkillStageDamagePct,
+  getBuildingUpgradeCost,
+  getCitadelBuildCostDiscountPct,
   getSpecialRegimentBonusesForLevel,
   getSpecialRegimentState,
   getSquadSynergySummary,
   getUnitThreatEnvelope,
   getWonsaMaxAssistsPerTurn,
   getYeonjuArrowCount,
+  hasSkillLevelSystem,
   isLubuBingzhouFullConditionActive,
   isTerrainAdaptiveForTroop,
+  normalizeCitadelBuildings,
   normalizeHorseItems,
   normalizeHorses,
   retrainHorseSkills,
@@ -169,6 +189,11 @@ const DEFAULT_BUILDINGS: Record<BuildingId, number> = {
   grand_citadel: 0,
   book_hall: 0,
   war_shrine: 0,
+  granary_mill: 0,
+  butcher_hall: 0,
+  cathedral: 0,
+  factory: 0,
+  windmill: 0,
 };
 
 function makeHeroFixture(id: string, tier: HeroPromotionTier = 0): HeroInstance {
@@ -356,9 +381,9 @@ test('previewAttackDamage reflects 8-formation counter advantage vs disadvantage
   assert.equal(prevAdv.estimatedCritRate - prevDis.estimatedCritRate, 13, 'Advantage(+8) vs Disadvantage(-5) differs by +13% crit');
 });
 
-test('every hero in 41-hero HERO_TEMPLATES has 1 designated primary rival and activates passive stats even when off-field', () => {
+test('every hero in 42-hero HERO_TEMPLATES has 1 designated primary rival and activates passive stats even when off-field', () => {
   const heroIds = Object.keys(HERO_TEMPLATES);
-  assert.equal(heroIds.length, 41);
+  assert.equal(heroIds.length, 42);
 
   // Confirm all newly added generals, fictional sons/daughter & 5 popular female heroes exist
   for (const reqId of [
@@ -653,14 +678,14 @@ test('strictly 10 regular RTK troop classes and 8 flag-only TROOP items exist (7
   const shipItems = items.filter((it) => it.slot === 'SHIP');
   const horseItems = items.filter((it) => it.slot === 'HORSE');
   assert.equal(troopItems.length, 8);
-  assert.equal(weaponItems.length, 12);
+  assert.equal(weaponItems.length, 13);
   assert.equal(armorItems.length, 5);
   assert.equal(bookItems.length, 3);
   assert.equal(helmetItems.length, 3);
   assert.equal(gauntletItems.length, 3);
   assert.equal(shipItems.length, 3);
-  assert.equal(horseItems.length, 4);
-  assert.equal(items.length, 41);
+  assert.equal(horseItems.length, 5);
+  assert.equal(items.length, 43);
   assert.ok(HERO_TEMPLATES.gongsunzan.startingSkills.includes('tac_rain_arrows'));
 });
 
@@ -1067,8 +1092,8 @@ test('granular enemy calibration differentiates Tank, Shock, Ranged, Strategist 
   }
 });
 
-test('all 41 heroes, classic basic skills, new collections, and legendary flag exclusivity work properly', () => {
-  assert.equal(Object.keys(HERO_TEMPLATES).length, 41);
+test('all 42 heroes, classic basic skills, new collections, and legendary flag exclusivity work properly', () => {
+  assert.equal(Object.keys(HERO_TEMPLATES).length, 42);
   const newHeroIds = [
     'luxun',
     'lumeng',
@@ -1444,9 +1469,9 @@ test('getBattleCoopForecast accurately predicts adjacent bond ATK%, spear cover,
   assert.equal(lethalCoop.enemyCounter?.willCounter, false);
 });
 
-test('all 41 heroes have unique battle start/victory special dialogues and valid local portrait skins', () => {
+test('all 42 heroes have unique battle start/victory special dialogues and valid local portrait skins', () => {
   const heroIds = Object.keys(HERO_TEMPLATES);
-  assert.equal(heroIds.length, 41);
+  assert.equal(heroIds.length, 42);
 
   for (const hid of heroIds) {
     const tpl = HERO_TEMPLATES[hid];
@@ -2233,9 +2258,9 @@ test('bingzhou_wolf grants universal crit-AoE skills and unlocks Lu Bu full-cond
   assert.equal(dmgWithAlly.estimatedDamage, dmgNoAlly.estimatedDamage);
 });
 
-test('armory weapons (12), 연주 3~6 arrow scaling, and 원사 max-3 turn reaction forecast work properly', () => {
+test('armory weapons (13), 연주 3~6 arrow scaling, and 원사 max-3 turn reaction forecast work properly', () => {
   const weapons = Object.values(ITEM_TEMPLATES).filter((it) => it.slot === 'WEAPON');
-  assert.equal(weapons.length, 12);
+  assert.equal(weapons.length, 13);
   const bowTpl = ITEM_TEMPLATES.wpn_yeonju_wonsa_bow;
   assert.ok(bowTpl);
   assert.equal(bowTpl.weaponType, 'BOW');
@@ -2534,11 +2559,11 @@ test('6th camp jinsu (yeonin_hohyo, danyang, hyeonmu_cheolong) & xusheng/haozhao
   );
 });
 
-test('all 41 hero templates and 25 enemy templates have distinct, bespoke local portrait assets on disk', () => {
+test('all 42 hero templates and 25 enemy templates have distinct, bespoke local portrait assets on disk', () => {
   const heroes = Object.values(HERO_TEMPLATES);
   const enemies = Object.values(ENEMY_TEMPLATES);
 
-  assert.equal(heroes.length, 41);
+  assert.equal(heroes.length, 42);
   assert.equal(enemies.length, 25);
 
   for (const hero of heroes) {
@@ -2694,7 +2719,7 @@ test('diverse equipment categories (MELEE, RANGED, INTELLECT, ARMOR) grant skill
   const armors = Object.values(ITEM_TEMPLATES).filter((i) => i.slot === 'ARMOR');
 
   assert.equal(weapons.filter((w) => w.equipmentCategory === 'MELEE').length, 6);
-  assert.equal(weapons.filter((w) => w.equipmentCategory === 'RANGED').length, 3);
+  assert.equal(weapons.filter((w) => w.equipmentCategory === 'RANGED').length, 4);
   assert.equal(weapons.filter((w) => w.equipmentCategory === 'INTELLECT').length, 3);
   assert.equal(armors.filter((a) => a.equipmentCategory === 'ARMOR').length, 5);
 
@@ -2876,8 +2901,8 @@ test('5 new treasure categories (BOOK, HELMET, GAUNTLET, SHIP, HORSE) each inclu
     const matches = Object.values(ITEM_TEMPLATES).filter((it) => it.slot === s);
     assert.ok(matches.length >= 3, `Expected at least 3 items in ${s}`);
     const legends = matches.filter((it) => it.rarity === 'LEGENDARY');
-    assert.equal(legends.length, 1, `Expected 1 LEGENDARY treasure in ${s}`);
-    assert.ok(legends[0].imageUrl.startsWith('/src/assets/images/tr_'), `Missing generated image for ${legends[0].id}`);
+    assert.equal(legends.length, s === 'HORSE' ? 2 : 1, `Expected expected LEGENDARY treasure count in ${s}`);
+    assert.ok(legends.every((l) => l.imageUrl.startsWith('/src/assets/images/tr_')), `Missing generated image in ${s}`);
     for (const item of matches) {
       assert.ok((item.grantedSkillIds?.length ?? 0) >= 1, `Missing grantedSkillIds on ${item.id}`);
       for (const sid of item.grantedSkillIds ?? []) {
@@ -3018,7 +3043,7 @@ test('5 new treasure categories (BOOK, HELMET, GAUNTLET, SHIP, HORSE) each inclu
 
 test('all ITEM_TEMPLATES have valid skill links, asset paths, and battleSim treasure parity holds', () => {
   const allItems = Object.values(ITEM_TEMPLATES);
-  assert.equal(allItems.length, 41);
+  assert.equal(allItems.length, 43);
 
   for (const tpl of allItems) {
     assert.ok(tpl.id.length > 0);
@@ -3245,6 +3270,310 @@ test('Updated recruit and Wang Yuanji hero portraits use bespoke jpg assets', ()
     assert.ok(fs.existsSync(diskPath), `Portrait file on disk missing: ${diskPath}`);
   }
 });
+
+test('Civilization-style Citadel facilities (방앗간, 표줏관, 성당, 공장, 풍차), adjacencies, policies, and cost discounts work strategically', () => {
+  const allBuildings = Object.values(CASTLE_BUILDINGS);
+  assert.equal(allBuildings.length, 13);
+  assert.equal(CITADEL_ADJACENCY_LINKS.length, 8);
+  assert.equal(CITADEL_POLICIES.length, 4);
+
+  const civIds: BuildingId[] = ['granary_mill', 'butcher_hall', 'cathedral', 'factory', 'windmill'];
+  for (const id of civIds) {
+    const def = CASTLE_BUILDINGS[id];
+    assert.ok(def, `Missing Civilization facility ${id}`);
+    assert.equal(def.isCivilizationFacility, true);
+    assert.ok(CITADEL_BUILDING_GOVERNANCE[id], `Missing governance meta for ${id}`);
+  }
+
+  // Legacy 8-key save normalizes safely to all 13 keys
+  const normalized = normalizeCitadelBuildings({ lumber_mill: 3, iron_mine: 2, stone_quarry: 2 });
+  assert.equal(normalized.lumber_mill, 3);
+  assert.equal(normalized.granary_mill, 0);
+  assert.equal(normalized.windmill, 0);
+
+  // Civ facilities + adjacencies + policy perks flow into getCastleGlobalBuffs & hero derived HP
+  const civBuildings: Record<BuildingId, number> = {
+    ...DEFAULT_BUILDINGS,
+    lumber_mill: 3,
+    iron_mine: 3,
+    stone_quarry: 3,
+    imperial_forge: 2,
+    war_shrine: 2,
+    granary_mill: 3,
+    butcher_hall: 2,
+    cathedral: 2,
+    factory: 3,
+    windmill: 2,
+  };
+  const baseBuffs = getCastleGlobalBuffs(civBuildings, { policyId: 'BALANCED' });
+  assert.ok(baseBuffs.hpFlat > 0, 'granary_mill & butcher_hall boost hero HP flat');
+  assert.ok((baseBuffs.hpRegenPct ?? 0) > 0, 'granary_mill grants battlefield turn HP regen');
+  assert.ok((baseBuffs.armorPiercePct ?? 0) > 0, 'factory grants armor pierce');
+  assert.ok((baseBuffs.healBonusPct ?? 0) > 0, 'cathedral grants heal bonus');
+  assert.ok((baseBuffs.startSpBonus ?? 0) > 0, 'cathedral/windmill grants starting SP');
+  assert.ok((baseBuffs.buildCostDiscountPct ?? 0) > 0, 'factory grants construction discount');
+  assert.ok((baseBuffs.activeSynergyCount ?? 0) >= 5, 'adjacent built facilities activate Civ district synergies');
+
+  const agrarianBuffs = getCastleGlobalBuffs(civBuildings, { policyId: 'AGRARIAN' });
+  const industrialBuffs = getCastleGlobalBuffs(civBuildings, { policyId: 'INDUSTRIAL' });
+  const devotionBuffs = getCastleGlobalBuffs(civBuildings, { policyId: 'DEVOTION' });
+  assert.ok((agrarianBuffs.hpPct ?? 0) > 0, 'AGRARIAN policy adds HP%');
+  assert.ok(industrialBuffs.atkPct > devotionBuffs.atkPct);
+  assert.ok((industrialBuffs.buildCostDiscountPct ?? 0) > (agrarianBuffs.buildCostDiscountPct ?? 0));
+
+  // Cost discount reduces building upgrade cost vs undiscounted baseline
+  const rawCost = getBuildingUpgradeCost('cathedral', 1)!;
+  const discountedCost = getBuildingUpgradeCost('cathedral', 1, {
+    buildings: civBuildings,
+    policyId: 'INDUSTRIAL',
+  })!;
+  assert.ok(getCitadelBuildCostDiscountPct(civBuildings, 'INDUSTRIAL') > 0);
+  assert.ok(discountedCost.gold < rawCost.gold);
+  assert.ok(discountedCost.wood < rawCost.wood);
+
+  const zhaoyun = makeHeroFixture('zhaoyun', 2);
+  const plain = calculateHeroCoreAndDerived(zhaoyun, [], DEFAULT_BUILDINGS);
+  const boosted = calculateHeroCoreAndDerived(zhaoyun, [], civBuildings, {
+    citadelGovernance: { policyId: 'AGRARIAN' },
+  });
+  assert.ok(boosted.derived.maxHp > plain.derived.maxHp);
+
+  const govMetrics = getCitadelGovernanceMetrics(civBuildings, { policyId: 'INDUSTRIAL' });
+  assert.equal(govMetrics.totalFacilities, 13);
+  assert.ok(govMetrics.activeAdjacencies.length >= 5);
+  assert.equal(govMetrics.policyId, 'INDUSTRIAL');
+});
+
+test('Skill level system separates NONE (난사/연주/별모), STAGE (난참(1단계)/심공(1단계)), and GRADE (tac_*) cleanly', () => {
+  // 1. Fixed NONE skills have no level progression
+  for (const sid of ['reg_nansa', 'wpn_yeonju', 'sk_byeolmo', 'wpn_qinglong_crescent', 'arm_myeonggwang_bulwark']) {
+    const sk = SKILLS[sid];
+    assert.ok(sk, `Missing skill ${sid}`);
+    assert.equal(getSkillLevelSystem(sk), 'NONE');
+    assert.equal(hasSkillLevelSystem(sk), false);
+    assert.equal(getSkillMaxLevel(sk), 1);
+    assert.equal(getSkillPromoteCost(1, sk), null);
+    assert.equal(getSkillScalingTable(sk).length, 0);
+    assert.equal(getSkillLevelBadgeText(sk, 1), null);
+    assert.equal(getSkillDisplayName(sk, 5), sk.name);
+    assert.equal(getSkillPowerMultiplier(5, sk), 1);
+  }
+
+  // 2. Numeric STAGE skills format as 이름(N단계) and scale stages 1..5
+  for (const sid of ['stg_nancham', 'stg_simgong']) {
+    const sk = SKILLS[sid];
+    assert.ok(sk, `Missing stage skill ${sid}`);
+    assert.equal(getSkillLevelSystem(sk), 'STAGE');
+    assert.equal(hasSkillLevelSystem(sk), true);
+    assert.equal(getSkillMaxLevel(sk), 5);
+    assert.equal(getSkillDisplayName(sk, 1), `${sk.name}(1단계)`);
+    assert.equal(getSkillDisplayName(sk, 5), `${sk.name}(5단계)`);
+    assert.equal(getSkillLevelBadgeText(sk, 3), '3단계');
+    assert.ok(getSkillPromoteCost(1, sk) !== null);
+    assert.equal(getSkillPromoteCost(5, sk), null);
+    assert.ok(getSkillPowerMultiplier(5, sk) > getSkillPowerMultiplier(1, sk));
+    const table = getSkillScalingTable(sk);
+    assert.equal(table.length, 5);
+    assert.equal(table[0].stageLabel, '1단계');
+    assert.equal(table[4].stageLabel, '5단계');
+  }
+  assert.equal(getSkillDisplayName(SKILLS.stg_nancham, 1), '난참(1단계)');
+  assert.equal(getSkillDisplayName(SKILLS.stg_simgong, 2), '심공(2단계)');
+  assert.ok(getSkillStageDamagePct('stg_nancham', 5) > getSkillStageDamagePct('stg_nancham', 1));
+  assert.ok(getSkillStageDamagePct('stg_simgong', 5) > getSkillStageDamagePct('stg_simgong', 1));
+
+  // 3. Tactical gacha books retain 9-level GRADE system
+  const tac = SKILLS.tac_fire_ploy;
+  assert.equal(getSkillLevelSystem(tac), 'GRADE');
+  assert.equal(hasSkillLevelSystem(tac), true);
+  assert.equal(getSkillMaxLevel(tac), MAX_SKILL_LEVEL);
+  assert.equal(getSkillGrade(1), 'C');
+  assert.equal(getSkillGradeBadgeLabel(1), 'C등급');
+  assert.equal(getSkillLevelBadgeText(tac, 1), 'C등급');
+  assert.equal(getSkillScalingTable(tac).length, 9);
+  assert.ok(getSkillPromoteCost(8, tac) !== null);
+  assert.equal(getSkillPromoteCost(9, tac), null);
+});
+
+test('Ju Yi (국의) growth archer, Mythic bow (선등신궁) 연주 synergy, Citadel Workshop, and Feidian horse (조황비전) work end-to-end', () => {
+  // 1. Ju Yi hero template & native 연주 + growth_sharpshooter scaling
+  const juyiTpl = HERO_TEMPLATES.juyi;
+  assert.ok(juyiTpl);
+  assert.equal(juyiTpl.name, '국의');
+  assert.ok(juyiTpl.startingSkills.includes('wpn_yeonju'));
+  assert.ok(juyiTpl.innateTraits.includes('growth_sharpshooter'));
+  assert.equal(HERO_PRIMARY_RIVAL.juyi.rivalId, 'gongsunzan');
+
+  const juyiLv1 = { ...makeHeroFixture('juyi', 0), level: 1 };
+  const juyiLv12 = { ...makeHeroFixture('juyi', 3), level: 12 };
+  const lv1Derived = calculateHeroCoreAndDerived(juyiLv1, [], DEFAULT_BUILDINGS);
+  const lv12Derived = calculateHeroCoreAndDerived(juyiLv12, [], DEFAULT_BUILDINGS);
+  assert.ok(lv12Derived.derived.atk > lv1Derived.derived.atk + 80);
+  assert.ok(lv12Derived.derived.attackRange >= lv1Derived.derived.attackRange + 1);
+
+  // 2. Mythic weapon wpn_seondeung_sinno: MYTHIC rarity, craftOnly, 연주 synergy
+  const mythicBow = ITEM_TEMPLATES.wpn_seondeung_sinno;
+  assert.ok(mythicBow);
+  assert.equal(mythicBow.rarity, 'MYTHIC');
+  assert.equal(mythicBow.craftOnly, true);
+  assert.equal(mythicBow.equipmentCategory, 'RANGED');
+
+  const juyiWithMythicInv: InventoryItem[] = [
+    { instanceId: 'inv_mythic_bow', templateId: 'wpn_seondeung_sinno', upgradeLevel: 0 },
+  ];
+  const juyiEquipped = { ...juyiLv12, equippedItems: { WEAPON: 'inv_mythic_bow' } };
+  const mythicDerived = calculateHeroCoreAndDerived(juyiEquipped, juyiWithMythicInv, DEFAULT_BUILDINGS);
+  assert.ok(mythicDerived.derived.atk > lv12Derived.derived.atk + 50);
+  assert.equal(mythicDerived.derived.attackRange, 4);
+
+  const baseJuyiUnit = makeBattleUnitFixture('juyi', 'CRANE', 'ALLY', 0, 0);
+  const juyiUnit: BattleUnit = {
+    ...baseJuyiUnit,
+    level: 12,
+    promotionTier: 3,
+    str: 75,
+    traits: ['sharp_eye', 'growth_sharpshooter'],
+    stats: { ...baseJuyiUnit.stats, attackRange: TROOP_CLASSES.crossbowman.attackRange },
+    equippedSkillIds: ['wpn_yeonju'],
+    equippedWeaponTemplateId: 'wpn_seondeung_sinno',
+  };
+  const juyiPlainBowUnit: BattleUnit = {
+    ...juyiUnit,
+    equippedWeaponTemplateId: 'wpn_yeonju_wonsa_bow',
+  };
+  assert.equal(getYeonjuArrowCount(75, { unit: juyiPlainBowUnit }), 7); // 6 from STR + 1 from Ju Yi lv12
+  assert.equal(getYeonjuArrowCount(75, { unit: juyiUnit }), 9); // +2 from 선등신궁×연주 시너지
+  assert.equal(getEffectiveAttackRange(juyiUnit, 'PLAIN'), 4);
+  assert.ok(getBingzhouCritMultiplier(juyiUnit, 'CRANE') >= 1.8);
+
+  const target = makeBattleUnitFixture('caocao', 'SQUARE', 'ENEMY', 3, 0);
+  target.stats = { ...target.stats, def: 260 };
+  const dmgPlainYeonju = previewAttackDamage({
+    attacker: juyiPlainBowUnit,
+    defender: target,
+    allUnits: [juyiPlainBowUnit, target],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    skill: SKILLS.wpn_yeonju,
+  }).estimatedDamage;
+  const dmgMythicYeonju = previewAttackDamage({
+    attacker: juyiUnit,
+    defender: target,
+    allUnits: [juyiUnit, target],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    skill: SKILLS.wpn_yeonju,
+  }).estimatedDamage;
+  assert.ok(dmgMythicYeonju > dmgPlainYeonju, 'Mythic bow must amplify 연주 volley damage & pierce');
+
+  // 3. Citadel Workshop: total-level gating & crafting wpn_seondeung_sinno
+  assert.equal(CITADEL_WORKSHOP_MATERIALS.length, 4);
+  assert.equal(getUnlockedWorkshopMaterials(DEFAULT_BUILDINGS).length, 0);
+  const lv8Buildings: Record<BuildingId, number> = { ...DEFAULT_BUILDINGS, grand_citadel: 3, lumber_mill: 3 };
+  assert.equal(getUnlockedWorkshopMaterials(lv8Buildings).length, 1);
+  assert.ok((getDailyWorkshopMaterialYields(lv8Buildings).mythic_bow_wood ?? 0) >= 1);
+  assert.equal(getDailyWorkshopMaterialYields(lv8Buildings).imperial_jade_core, undefined);
+
+  const lv20Buildings: Record<BuildingId, number> = {
+    ...DEFAULT_BUILDINGS,
+    grand_citadel: 5,
+    imperial_forge: 5,
+    lumber_mill: 5,
+    iron_mine: 3,
+    stone_quarry: 2,
+  };
+  assert.ok(getCitadelTotalLevel(lv20Buildings) >= 20);
+  assert.equal(getUnlockedWorkshopMaterials(lv20Buildings).length, 4);
+  assert.ok((getAffairWorkshopMaterialYields(lv20Buildings, 'TAX_PATROL').imperial_jade_core ?? 0) >= 1);
+
+  const blockedLowCitadel = canCraftWorkshopRecipe(
+    {
+      buildings: lv8Buildings,
+      gold: 5000,
+      wood: 500,
+      iron: 500,
+      stone: 500,
+      refinementStones: 20,
+      citadelWorkshopMaterials: {
+        mythic_bow_wood: 5,
+        heavenly_iron_ingot: 5,
+        dragon_sinew: 5,
+        imperial_jade_core: 5,
+      },
+    },
+    'craft_wpn_seondeung_sinno'
+  );
+  assert.equal(blockedLowCitadel.ok, false);
+
+  const readyHighCitadel = canCraftWorkshopRecipe(
+    {
+      buildings: lv20Buildings,
+      gold: 5000,
+      wood: 500,
+      iron: 500,
+      stone: 500,
+      refinementStones: 20,
+      citadelWorkshopMaterials: {
+        mythic_bow_wood: 3,
+        heavenly_iron_ingot: 3,
+        dragon_sinew: 2,
+        imperial_jade_core: 2,
+      },
+    },
+    'craft_wpn_seondeung_sinno'
+  );
+  assert.equal(readyHighCitadel.ok, true);
+  assert.equal(readyHighCitadel.recipe?.outputItemTemplateId, 'wpn_seondeung_sinno');
+
+  // 4. Feidian warhorse (조황비전) parity with 적토마
+  const feidian = ITEM_TEMPLATES.hrs_feidian_yellow;
+  assert.ok(feidian);
+  assert.equal(feidian.rarity, 'LEGENDARY');
+  assert.equal(feidian.slot, 'HORSE');
+  const bareZhaoyun = calculateHeroCoreAndDerived(makeHeroFixture('zhaoyun', 5), [], DEFAULT_BUILDINGS);
+  const feidianInv: InventoryItem[] = [{ instanceId: 'inv_feidian', templateId: 'hrs_feidian_yellow', upgradeLevel: 0 }];
+  const feidianZhaoyun = calculateHeroCoreAndDerived(
+    { ...makeHeroFixture('zhaoyun', 5), equippedItems: { HORSE: 'inv_feidian' } },
+    feidianInv,
+    DEFAULT_BUILDINGS
+  );
+  assert.equal(feidianZhaoyun.derived.moveRange, bareZhaoyun.derived.moveRange + 2);
+  assert.ok(feidianZhaoyun.derived.evadeRate >= bareZhaoyun.derived.evadeRate + 6);
+  const feidianUnit: BattleUnit = {
+    ...makeBattleUnitFixture('zhaoyun', 'CRANE', 'ALLY', 0, 0),
+    equippedHorseTemplateId: 'hrs_feidian_yellow',
+  };
+  assert.equal(getBingzhouCritMultiplier(feidianUnit, 'CRANE'), 1.73);
+  const roughTiles: TerrainType[][] = [
+    ['PLAIN', 'MOUNTAIN', 'FOREST'],
+    ['PLAIN', 'PLAIN', 'PLAIN'],
+  ];
+  const feidianReach = getReachableTiles({
+    unit: { ...feidianUnit, stats: { ...feidianUnit.stats, moveRange: 2 } },
+    units: [feidianUnit],
+    tiles: roughTiles,
+    cols: 3,
+    rows: 2,
+  });
+  assert.equal(feidianReach.has('2,0'), true, '조황비전 crosses rough MOUNTAIN + FOREST at move cost 1 each');
+
+  // 5. BattleSim smoke test with Ju Yi + Mythic bow + Feidian horse
+  const customPreset = buildSimPreset('ENDGAME_NEW_GEAR');
+  customPreset.roster.juyi = { ...makeHeroFixture('juyi', 3), level: 14 };
+  customPreset.inventory.push(
+    { instanceId: 'sim_mythic_bow', templateId: 'wpn_seondeung_sinno', upgradeLevel: 0 },
+    { instanceId: 'sim_feidian', templateId: 'hrs_feidian_yellow', upgradeLevel: 0 }
+  );
+  customPreset.roster.juyi.equippedItems = { WEAPON: 'sim_mythic_bow', HORSE: 'sim_feidian' };
+  customPreset.slots[0] = { ...customPreset.slots[0], heroId: 'juyi' };
+  const simMission = scaleMissionToDifficulty(generateSandboxMissions(14, 1)[0], 5);
+  const simRes = simulateBattle(customPreset, simMission, 42);
+  assert.ok(simRes.turns >= 1);
+});
+
+
 
 
 

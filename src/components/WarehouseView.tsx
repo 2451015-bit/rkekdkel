@@ -105,10 +105,11 @@ type WarehouseCategory =
 type RarityFilter = 'ALL' | Rarity;
 
 const RARITY_ORDER: Record<Rarity, number> = {
-  LEGENDARY: 0,
-  EPIC: 1,
-  RARE: 2,
-  COMMON: 3,
+  MYTHIC: 0,
+  LEGENDARY: 1,
+  EPIC: 2,
+  RARE: 3,
+  COMMON: 4,
 };
 
 const RARITY_COLORS: Record<Rarity, string> = {
@@ -116,6 +117,7 @@ const RARITY_COLORS: Record<Rarity, string> = {
   RARE: '#4F94D4',
   EPIC: '#B277E0',
   LEGENDARY: '#D4A853',
+  MYTHIC: '#FF5E3A',
 };
 
 const RARITY_KO: Record<Rarity, string> = {
@@ -123,6 +125,7 @@ const RARITY_KO: Record<Rarity, string> = {
   RARE: '희귀',
   EPIC: '영웅',
   LEGENDARY: '전설',
+  MYTHIC: '신화',
 };
 
 export const WarehouseView: React.FC<WarehouseViewProps> = ({

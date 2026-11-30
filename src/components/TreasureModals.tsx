@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Coins, HelpCircle, User, X } from 'lucide-react';
 import { SKILLS } from '../data/gameData';
 import { ItemTemplate, Rarity, TreasureSkillDef } from '../types/game';
+import { getSkillDisplayName } from '../utils/combatMath';
 import { ItemArt } from './ItemArt';
 
 const RARITY_KO: Record<Rarity, string> = {
@@ -9,6 +10,7 @@ const RARITY_KO: Record<Rarity, string> = {
   RARE: '희귀',
   EPIC: '영웅',
   LEGENDARY: '전설',
+  MYTHIC: '신화',
 };
 
 const RARITY_BADGE_STYLE: Record<Rarity, { text: string; border: string; bg: string }> = {
@@ -16,6 +18,7 @@ const RARITY_BADGE_STYLE: Record<Rarity, { text: string; border: string; bg: str
   RARE: { text: '#7CC0FF', border: '#4F94D4', bg: 'rgba(28, 66, 110, 0.45)' },
   EPIC: { text: '#DDA7FF', border: '#B277E0', bg: 'rgba(72, 34, 108, 0.5)' },
   LEGENDARY: { text: '#F7C96B', border: '#E5B85C', bg: 'rgba(116, 72, 22, 0.5)' },
+  MYTHIC: { text: '#FF9E87', border: '#FF5E3A', bg: 'rgba(130, 26, 18, 0.6)' },
 };
 
 const STAT_LABEL_KO: Record<string, string> = {
@@ -145,6 +148,8 @@ export const TreasureSkillModal: React.FC<TreasureSkillModalProps> = ({
                 {skillsList.map((sk) => {
                   const isActive = sk.id === selectedSkill?.id;
                   const desc = maxPreview ? sk.maxPreviewDescription : sk.description;
+                  const stageNum = maxPreview ? sk.maxStage ?? 5 : 1;
+                  const displayName = sk.hasLevelSystem ? `${sk.name}(${stageNum}단계)` : sk.name;
                   return (
                     <button
                       key={sk.id}
@@ -159,9 +164,10 @@ export const TreasureSkillModal: React.FC<TreasureSkillModalProps> = ({
                       }`}
                     >
                       <div className="col-span-3 @sm:col-span-2 text-center">
-                        <div className="text-xs @sm:text-sm font-extrabold text-[#FFF4DC]">{sk.name}</div>
+                        <div className="text-xs @sm:text-sm font-extrabold text-[#FFF4DC]">{displayName}</div>
                         <div className="text-[10px] text-[#E6C99E]/85 mt-0.5">
                           {sk.kind === 'ACTIVE' ? '전용 액티브' : '고유 패시브'}
+                          {sk.hasLevelSystem ? ` · 최대 ${sk.maxStage ?? 5}단계` : ' · 레벨 없음'}
                         </div>
                       </div>
                       <div className="col-span-2 text-center text-xs font-bold text-[#F3DFC1]">
@@ -180,7 +186,13 @@ export const TreasureSkillModal: React.FC<TreasureSkillModalProps> = ({
           {linkedActiveSkill && (
             <div className="rounded border border-[#6C543D] bg-[#281D16] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#E8D7BC]">
               <span>
-                연계 전투 스킬: <strong className="text-[#F8D072]">{linkedActiveSkill.name}</strong>
+                연계 전투 스킬:{' '}
+                <strong className="text-[#F8D072]">
+                  {getSkillDisplayName(
+                    linkedActiveSkill,
+                    maxPreview ? selectedSkill?.maxStage ?? 5 : 1
+                  )}
+                </strong>
               </span>
               <span className="font-mono-num text-[#BFE5CA]">
                 기력 SP {linkedActiveSkill.spCost} · 사거리 {linkedActiveSkill.range}칸 · 재사용{' '}
@@ -353,7 +365,7 @@ export const TreasureDetailModal: React.FC<TreasureDetailModalProps> = ({
                         background: 'linear-gradient(180deg, #277346 0%, #194F30 100%)',
                       }}
                     >
-                      {sk.name}
+                      {sk.hasLevelSystem ? `${sk.name}(1단계)` : sk.name}
                     </button>
                   ))}
                 </div>
