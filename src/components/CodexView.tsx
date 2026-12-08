@@ -68,6 +68,8 @@ const SLOT_LABEL: Record<ItemSlot, string> = {
   BOOK: '서적',
   HELMET: '투구',
   GAUNTLET: '장갑',
+  RING: '반지',
+  FLAG: '깃발',
   SHIP: '배',
   HORSE: '전마',
   TROOP: '군기',
@@ -139,7 +141,9 @@ export const CodexView: React.FC<CodexViewProps> = ({
     id.startsWith('hlm_') ||
     id.startsWith('gnt_') ||
     id.startsWith('shp_') ||
-    id.startsWith('hrs_');
+    id.startsWith('hrs_') ||
+    id.startsWith('rng_') ||
+    id.startsWith('flg_');
 
   const allSkillsList = useMemo(() => Object.values(SKILLS), []);
   const newSkillCount = useMemo(
@@ -245,7 +249,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
               {(
                 [
                   { id: 'ALL', label: `전체 (${allItemsList.length})` },
-                  ...(['WEAPON', 'ARMOR', 'BOOK', 'HELMET', 'GAUNTLET', 'SHIP', 'HORSE', 'TROOP'] as ItemSlot[]).map(
+                  ...(['WEAPON', 'ARMOR', 'BOOK', 'HELMET', 'GAUNTLET', 'RING', 'FLAG', 'SHIP', 'HORSE', 'TROOP'] as ItemSlot[]).map(
                     (sl) => ({
                       id: sl,
                       label: `${SLOT_LABEL[sl]} (${allItemsList.filter((i) => i.slot === sl).length})`,
@@ -293,7 +297,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                         src={tpl.imageUrl}
                         slot={tpl.slot}
                         weaponType={tpl.weaponType}
-                        isFlag={tpl.slot === 'TROOP'}
+                        isFlag={tpl.slot === 'FLAG' || tpl.slot === 'TROOP'}
                         name={tpl.name}
                         rarity={tpl.rarity}
                         size="sm"
@@ -348,6 +352,8 @@ export const CodexView: React.FC<CodexViewProps> = ({
                     <span className={owned > 0 ? 'text-[#4CA97E] font-bold' : 'text-[#7F8794]'}>
                       {owned > 0
                         ? `보유 중 (${owned}점)`
+                        : tpl.craftOnly
+                        ? '획득: 성채 공방 제작'
                         : tpl.slot === 'TROOP'
                         ? '획득: 출정 전리품'
                         : `상점가 ${tpl.price.toLocaleString()} 금`}

@@ -37,6 +37,7 @@ interface ArmoryShopViewProps {
   storedSkillBooks?: Record<string, number>;
   horseItems?: HorseItemBag;
   openSkillGachaNonce?: number;
+  openTreasureShopNonce?: number;
   onBuyItem?: (templateId: string) => void;
   onBuySupply: (type: 'MANUAL' | 'WINE' | 'STONES') => void;
   onBuyHorseItem?: (type: HorseItemType) => void;
@@ -58,6 +59,8 @@ const EQUIPMENT_CATEGORY_KO: Record<GearCategoryFilter, string> = {
   BOOK: '서적',
   HELMET: '투구',
   GAUNTLET: '장갑',
+  RING: '반지',
+  FLAG: '깃발',
   SHIP: '배',
   HORSE: '전마',
 };
@@ -106,6 +109,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   storedSkillBooks = {},
   horseItems = { feed: 0, hoof: 0, summonTicket: 0, retrainScroll: 0 },
   openSkillGachaNonce = 0,
+  openTreasureShopNonce = 0,
   onBuyItem,
   onBuySupply,
   onBuyHorseItem,
@@ -131,6 +135,12 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
     }
   }, [openSkillGachaNonce]);
 
+  useEffect(() => {
+    if (openTreasureShopNonce > 0) {
+      setShopPortal('WEAPONS');
+    }
+  }, [openTreasureShopNonce]);
+
   const totalStoredSkillBooks = useMemo(
     () => Object.values(storedSkillBooks).reduce((acc, n) => acc + (n || 0), 0),
     [storedSkillBooks]
@@ -155,6 +165,10 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
             ? 'HELMET'
             : wpn.slot === 'GAUNTLET'
             ? 'GAUNTLET'
+            : wpn.slot === 'RING'
+            ? 'RING'
+            : wpn.slot === 'FLAG'
+            ? 'FLAG'
             : wpn.slot === 'SHIP'
             ? 'SHIP'
             : wpn.slot === 'HORSE'
@@ -190,7 +204,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
     label: string;
     sub: string;
   }[] = [
-    { id: 'WEAPONS', label: '보물 상점', sub: `무기·방어구·서적·투구·장갑·배·전마 ${treasureTemplates.length}종` },
+    { id: 'WEAPONS', label: '보물 상점', sub: `무기·방어구·서적·투구·장갑·반지·깃발·배·전마 ${treasureTemplates.length}종` },
     { id: 'SUPPLIES', label: '보급품 상점', sub: '교본 · 명주 · 수련석 · 마구간 물품' },
     { id: 'SKILL_GACHA', label: '비서 뽑기', sub: `기본 스킬 ${basicSkills.length}종` },
   ];
@@ -496,7 +510,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                         <div>
                           <h3 className="text-sm @xl:text-base font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
                             <Swords className="w-4 h-4 text-[#F5C469]" />
-                            보물 상점 · 무기 · 방어구 · 서적 · 투구 · 장갑 · 배 · 전마 ({filteredWeaponTemplates.length}/{treasureTemplates.length}종)
+                            보물 상점 · 무기 · 방어구 · 서적 · 투구 · 장갑 · 반지 · 깃발 · 배 · 전마 ({filteredWeaponTemplates.length}/{treasureTemplates.length}종)
                           </h3>
                           <p className="text-[11px] text-[#E6C7A3]">
                             전마를 포함한 모든 보물 장착품을 구매할 수 있습니다. 아이콘 클릭 시 <strong>보물 정보</strong>, 녹색 스킬 버튼 클릭 시 <strong>보물 스킬 상세</strong>를 확인하세요.
@@ -543,6 +557,8 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                             'BOOK',
                             'HELMET',
                             'GAUNTLET',
+                            'RING',
+                            'FLAG',
                             'SHIP',
                             'HORSE',
                           ] as GearCategoryFilter[]
@@ -639,6 +655,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                                   rarity={wpn.rarity}
                                   slot={wpn.slot}
                                   weaponType={wpn.weaponType}
+                                  isFlag={wpn.slot === 'FLAG'}
                                   size={compact ? 'md' : 'lg'}
                                 />
                                 {/* Top-left Red User Equippable Badge */}

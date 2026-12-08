@@ -3101,6 +3101,8 @@ export function getUnitAllTreasureSkillIds(
     | 'equippedBookTemplateId'
     | 'equippedShipTemplateId'
     | 'equippedHorseTemplateId'
+    | 'equippedRingTemplateId'
+    | 'equippedFlagTemplateId'
     | 'equippedTemplateIds'
   >
 ): string[] {
@@ -3112,6 +3114,8 @@ export function getUnitAllTreasureSkillIds(
     unit.equippedBookTemplateId,
     unit.equippedShipTemplateId,
     unit.equippedHorseTemplateId,
+    unit.equippedRingTemplateId,
+    unit.equippedFlagTemplateId,
     ...(unit.equippedTemplateIds ?? []),
   ].filter((id): id is string => Boolean(id));
   const out: string[] = [];
@@ -3161,6 +3165,8 @@ export function unitHasTreasure(
     | 'equippedBookTemplateId'
     | 'equippedShipTemplateId'
     | 'equippedHorseTemplateId'
+    | 'equippedRingTemplateId'
+    | 'equippedFlagTemplateId'
     | 'equippedTemplateIds'
   >,
   templateId: string
@@ -3173,7 +3179,9 @@ export function unitHasTreasure(
     unit.equippedGauntletTemplateId === templateId ||
     unit.equippedBookTemplateId === templateId ||
     unit.equippedShipTemplateId === templateId ||
-    unit.equippedHorseTemplateId === templateId
+    unit.equippedHorseTemplateId === templateId ||
+    unit.equippedRingTemplateId === templateId ||
+    unit.equippedFlagTemplateId === templateId
   ) {
     return true;
   }
@@ -3201,14 +3209,19 @@ export function getWeaponHealBonusMult(
     BattleUnit,
     | 'equippedWeaponTemplateId'
     | 'equippedBookTemplateId'
+    | 'equippedRingTemplateId'
     | 'equippedTemplateIds'
   >
 ): number {
   let mult = 1.0;
   if (unitHasWeapon(unit, 'wpn_taigong_tome')) mult += 0.16;
   if (unitHasWeapon(unit, 'wpn_seven_star_staff')) mult += 0.2;
+  if (unitHasWeapon(unit, 'wpn_mythic_kunlun_fan')) mult += 0.25;
   if (unitHasTreasure(unit, 'bk_taiping_yao')) mult += 0.15;
   if (unitHasTreasure(unit, 'bk_qingnang_med')) mult += 0.18;
+  if (unitHasTreasure(unit, 'bk_mythic_hetu_luoshu')) mult += 0.22;
+  if (unitHasTreasure(unit, 'rng_qilin_signet')) mult += 0.14;
+  if (unitHasTreasure(unit, 'rng_mythic_taiji')) mult += 0.18;
   return Number(mult.toFixed(4));
 }
 
@@ -3310,20 +3323,29 @@ export function getBingzhouCritMultiplier(
   if (unitHasWeapon(unit, 'wpn_fangtian_halberd')) {
     mult += 0.2;
   }
+  if (unitHasWeapon(unit, 'wpn_mythic_xuanyuan')) {
+    mult += 0.25;
+  }
   if (
     unitHasWeapon(unit, 'wpn_seondeung_sinno') &&
     Boolean(unit.equippedSkillIds?.includes('wpn_yeonju'))
   ) {
     mult += 0.25;
   }
-  if (unitHasTreasure(unit, 'gnt_bawang_gauntlet')) {
+  if (unitHasTreasure(unit, 'gnt_mythic_qilin_gauntlet')) {
+    mult += 0.25;
+  } else if (unitHasTreasure(unit, 'gnt_bawang_gauntlet')) {
     mult += 0.2;
   }
-  if (unitHasTreasure(unit, 'hrs_feidian_yellow')) {
+  if (unitHasTreasure(unit, 'hrs_mythic_celestial_dragon')) {
+    mult += 0.22;
+  } else if (unitHasTreasure(unit, 'hrs_feidian_yellow')) {
     mult += 0.18;
   }
   if (defender) {
-    if (unitHasTreasure(defender, 'hlm_fengchi_crown')) {
+    if (unitHasTreasure(defender, 'hlm_mythic_dragon_crown')) {
+      mult = 1 + (mult - 1) * 0.65;
+    } else if (unitHasTreasure(defender, 'hlm_fengchi_crown')) {
       mult = 1 + (mult - 1) * 0.75;
     } else if (unitHasTreasure(defender, 'hlm_tigerskull_helm')) {
       mult = 1 + (mult - 1) * 0.8;
@@ -4242,8 +4264,8 @@ export function calculateHeroCoreAndDerived(
     bonusCrit += Math.min(18, Math.floor(hero.level * 0.8) + promotionTier * 2);
   }
 
-  // 장착한 깃발(TROOP), 무기(WEAPON), 방어구(ARMOR), 서적(BOOK), 투구(HELMET), 장갑(GAUNTLET), 배(SHIP), 전마(HORSE) 반영
-  for (const eqSlot of ['TROOP', 'WEAPON', 'ARMOR', 'HELMET', 'GAUNTLET', 'BOOK', 'SHIP', 'HORSE'] as const) {
+  // 장착한 깃발(TROOP/FLAG), 무기(WEAPON), 방어구(ARMOR), 서적(BOOK), 투구(HELMET), 장갑(GAUNTLET), 배(SHIP), 전마(HORSE), 반지(RING) 반영
+  for (const eqSlot of ['TROOP', 'WEAPON', 'ARMOR', 'HELMET', 'GAUNTLET', 'BOOK', 'SHIP', 'HORSE', 'RING', 'FLAG'] as const) {
     const eqInstId = hero.equippedItems?.[eqSlot];
     if (!eqInstId) continue;
     const item = inventory.find((i) => i.instanceId === eqInstId);
@@ -4270,6 +4292,16 @@ export function calculateHeroCoreAndDerived(
       bonusEvade += 8;
     } else if (item.templateId === 'hrs_feidian_yellow') {
       bonusEvade += 6;
+    } else if (item.templateId === 'hrs_mythic_celestial_dragon') {
+      bonusEvade += 12;
+    } else if (item.templateId === 'rng_jade_seal_ring') {
+      bonusEvade += 5;
+    } else if (item.templateId === 'rng_qilin_signet') {
+      bonusEvade += 6;
+    } else if (item.templateId === 'rng_imperial_dragon_ring') {
+      bonusEvade += 8;
+    } else if (item.templateId === 'rng_mythic_taiji') {
+      bonusEvade += 12;
     }
   }
 
@@ -5204,27 +5236,65 @@ export function previewAttackDamage(params: {
     atkBonusMult += atkHorseBonuses.plainAtkPct / 100;
   }
   if (attackerTerrain === 'PLAIN') {
-    if (unitHasTreasure(attacker, 'hrs_chitu_redhare')) atkBonusMult += 0.14;
+    if (unitHasTreasure(attacker, 'hrs_mythic_celestial_dragon')) atkBonusMult += 0.18;
+    else if (unitHasTreasure(attacker, 'hrs_chitu_redhare')) atkBonusMult += 0.14;
     if (unitHasTreasure(attacker, 'hrs_feidian_yellow')) atkBonusMult += 0.12;
     if (unitHasTreasure(attacker, 'hrs_fergana_steed')) atkBonusMult += 0.08;
   } else if (attackerTerrain === 'FORTRESS') {
-    if (unitHasTreasure(attacker, 'hrs_feidian_yellow')) atkBonusMult += 0.12;
+    if (unitHasTreasure(attacker, 'hrs_mythic_celestial_dragon')) atkBonusMult += 0.18;
+    else if (unitHasTreasure(attacker, 'hrs_feidian_yellow')) atkBonusMult += 0.12;
   }
   if (attackerTerrain === 'RIVER' || targetTerrain === 'RIVER') {
-    if (unitHasTreasure(attacker, 'shp_louchuan_flagship')) atkBonusMult += 0.2;
+    if (unitHasTreasure(attacker, 'shp_mythic_azure_ark')) atkBonusMult += 0.28;
+    else if (unitHasTreasure(attacker, 'shp_louchuan_flagship')) atkBonusMult += 0.2;
     else if (unitHasTreasure(attacker, 'shp_mengchong_ram')) atkBonusMult += 0.14;
   }
-  if (unitHasTreasure(attacker, 'bk_sunzi_bingfa')) {
+  if (unitHasTreasure(attacker, 'bk_mythic_hetu_luoshu')) {
+    atkBonusMult += 0.15;
+  } else if (unitHasTreasure(attacker, 'bk_sunzi_bingfa')) {
     atkBonusMult += 0.1;
   }
   if (unitHasTreasure(attacker, 'bk_taiping_yao') && isMagic) {
     atkBonusMult += 0.15;
   }
+  if (unitHasTreasure(attacker, 'rng_mythic_taiji')) {
+    atkBonusMult += 0.12;
+  } else if (unitHasTreasure(attacker, 'rng_imperial_dragon_ring')) {
+    atkBonusMult += 0.1;
+  }
   if (!isMagic && unitHasTreasure(attacker, 'gnt_archer_bracer')) {
     atkBonusMult += 0.08;
   }
+  if (
+    unitHasTreasure(attacker, 'flg_dragon_standard') &&
+    manhattanDist(attacker.x, attacker.y, defender.x, defender.y) <= 1
+  ) {
+    atkBonusMult += 0.08;
+  }
+  // 깃발 오라: 자신 또는 반경 1칸 아군의 구천신룡천기(+12%) / 한실중흥황기(+8%)
+  const hasMythicFlagAura = allUnits.some(
+    (u) =>
+      u.team === attacker.team &&
+      u.hp > 0 &&
+      manhattanDist(u.x, u.y, attacker.x, attacker.y) <= 1 &&
+      unitHasTreasure(u, 'flg_mythic_sky_banner')
+  );
+  if (hasMythicFlagAura) {
+    atkBonusMult += 0.12;
+  } else if (
+    unitHasTreasure(attacker, 'flg_han_imperial_banner') &&
+    allUnits.some(
+      (u) =>
+        u.team === attacker.team &&
+        u.uid !== attacker.uid &&
+        u.hp > 0 &&
+        manhattanDist(u.x, u.y, attacker.x, attacker.y) <= 1
+    )
+  ) {
+    atkBonusMult += 0.08;
+  }
 
-  // 무기 고유 전투 보너스 (용담은창 돌격·대기병 +15%, 백우선 책략 +12%, 청룡단월 방어파쇄 +25%, 방천화극 파진 +15%)
+  // 무기 고유 전투 보너스 (용담은창 돌격·대기병 +15%, 백우선 책략 +12%, 곤륜태청선 책략 +22%, 청룡단월 방어파쇄 +25%, 방천화극 파진 +15%)
   if (
     unitHasWeapon(attacker, 'wpn_dragon_spear') &&
     (!skill || skill.id === 'wpn_dragon_dash') &&
@@ -5232,7 +5302,9 @@ export function previewAttackDamage(params: {
   ) {
     atkBonusMult += 0.15;
   }
-  if (unitHasWeapon(attacker, 'wpn_feather_fan') && isMagic) {
+  if (unitHasWeapon(attacker, 'wpn_mythic_kunlun_fan') && isMagic) {
+    atkBonusMult += 0.22;
+  } else if (unitHasWeapon(attacker, 'wpn_feather_fan') && isMagic) {
     atkBonusMult += 0.12;
   }
   if (unitHasWeapon(attacker, 'wpn_taigong_tome') && isMagic) {
@@ -5318,8 +5390,10 @@ export function previewAttackDamage(params: {
   const hasRivalryBonus = Boolean(pairBond?.isHistoricalRival);
   if (hasRivalryBonus) atkBonusMult += 0.15;
 
-  // Weather fog & adverse-weather mitigation (명사수 특성 또는 백우선 [기책])
-  const hasFeatherFan = unitHasWeapon(attacker, 'wpn_feather_fan');
+  // Weather fog & adverse-weather mitigation (명사수 특성 또는 백우선·곤륜태청선)
+  const hasFeatherFan =
+    unitHasWeapon(attacker, 'wpn_feather_fan') ||
+    unitHasWeapon(attacker, 'wpn_mythic_kunlun_fan');
   if (
     weather === 'FOG' &&
     attacker.stats.attackRange >= 2 &&
@@ -5388,7 +5462,8 @@ export function previewAttackDamage(params: {
       ? 25
       : 0;
   if (targetTerrain === 'RIVER') {
-    if (unitHasTreasure(defender, 'shp_louchuan_flagship')) defReduction *= 1.2;
+    if (unitHasTreasure(defender, 'shp_mythic_azure_ark')) defReduction *= 1.28;
+    else if (unitHasTreasure(defender, 'shp_louchuan_flagship')) defReduction *= 1.2;
     else if (unitHasTreasure(defender, 'shp_mengchong_ram')) defReduction *= 1.14;
   }
   if (attacker.team === 'ALLY') {
@@ -5399,6 +5474,8 @@ export function previewAttackDamage(params: {
         (attacker.castleArmorPiercePct ?? 0) +
         (skill?.id === 'stg_simgong' ? getSkillStageDamagePct('stg_simgong', skillLv) : 0) +
         (unitHasWeapon(attacker, 'wpn_qinglong_guandao') ? 12 : 0) +
+        (!isMagic && unitHasWeapon(attacker, 'wpn_mythic_xuanyuan') ? 20 : 0) +
+        (skill?.id === 'wpn_mythic_xuanyuan_slash' ? 30 : 0) +
         (!isMagic && unitHasWeapon(attacker, 'wpn_kaishan_axe') ? 15 : 0) +
         (skill?.id === 'wpn_kaishan_cleave' ? 18 : 0) +
         (!isMagic && unitHasWeapon(attacker, 'wpn_zhuge_crossbow') ? 16 : 0) +
@@ -5412,8 +5489,11 @@ export function previewAttackDamage(params: {
         (attacker.traits.includes('growth_sharpshooter') && attacker.stats.attackRange >= 2
           ? Math.min(25, Math.floor(attacker.level * 1.1) + (attacker.promotionTier ?? 0) * 3)
           : 0) +
+        (!isMagic && unitHasTreasure(attacker, 'gnt_mythic_qilin_gauntlet') ? 20 : 0) +
         (!isMagic && unitHasTreasure(attacker, 'gnt_bawang_gauntlet') ? 14 : 0) +
+        (skill?.id === 'gnt_mythic_qilin_breaker' ? 32 : 0) +
         (skill?.id === 'gnt_bawang_smash' ? 25 : 0) +
+        (skill?.id === 'hrs_mythic_celestial_rush' ? 24 : 0) +
         (skill?.id === 'hrs_chitu_charge_skill' ? 18 : 0) +
         (isSakpungIgnoreFacing ? 15 : 0) +
         (skill?.id === 'reg_hwageuk_hoengso' &&
@@ -5469,6 +5549,9 @@ export function previewAttackDamage(params: {
   if (unitHasWeapon(defender, 'wpn_twin_swords')) {
     raw *= 0.92;
   }
+  if (unitHasArmor(defender, 'arm_mythic_xuanwu_mail')) {
+    raw *= 0.82;
+  }
   if (unitHasArmor(defender, 'arm_myeonggwang_plate')) {
     raw *= 0.86;
   }
@@ -5490,14 +5573,34 @@ export function previewAttackDamage(params: {
   if (unitHasArmor(defender, 'arm_iron_brigandine')) {
     raw *= 0.92;
   }
-  // 투구(HELMET) 및 전마(HORSE) 피격 경감 보정
-  if (unitHasTreasure(defender, 'hlm_tigerskull_helm')) {
+  // 투구(HELMET)·배(SHIP)·깃발(FLAG) 및 전마(HORSE) 피격 경감 보정
+  if (unitHasTreasure(defender, 'hlm_mythic_dragon_crown')) {
+    raw *= 0.86;
+  } else if (unitHasTreasure(defender, 'hlm_tigerskull_helm')) {
     raw *= 0.9;
   } else if (unitHasTreasure(defender, 'hlm_bronze_cap')) {
     raw *= 0.94;
   }
+  if (unitHasTreasure(defender, 'shp_mythic_azure_ark')) {
+    raw *= 0.9;
+  }
   if (unitHasTreasure(defender, 'hrs_fergana_steed')) {
     raw *= 0.93;
+  }
+  const flagDefAuraMult = allUnits.reduce((best, u) => {
+    if (
+      u.team === defender.team &&
+      u.hp > 0 &&
+      manhattanDist(u.x, u.y, defender.x, defender.y) <= 1
+    ) {
+      if (unitHasTreasure(u, 'flg_mythic_sky_banner')) return Math.min(best, 0.88);
+      if (unitHasTreasure(u, 'flg_han_imperial_banner')) return Math.min(best, 0.92);
+      if (unitHasTreasure(u, 'flg_iron_command')) return Math.min(best, 0.94);
+    }
+    return best;
+  }, 1);
+  if (flagDefAuraMult < 1) {
+    raw *= flagDefAuraMult;
   }
 
   // 특수 병종 피격 감소 및 등갑군 전승 물리 반탄(-25%, 만렙 -32%) 및 명마 피해 감소
@@ -5622,10 +5725,12 @@ export function getReachableTiles(params: {
     unit.horseSkillIds?.some((id) => HORSE_SKILL_MAP[id]?.bonuses.ignoreRoughTerrainMove)
   );
   const hasRoughTreasureMove =
+    unitHasTreasure(unit, 'hrs_mythic_celestial_dragon') ||
     unitHasTreasure(unit, 'hrs_chitu_redhare') ||
     unitHasTreasure(unit, 'hrs_feidian_yellow') ||
     unitHasTreasure(unit, 'hrs_dilu_white');
   const hasShipRiverMove =
+    unitHasTreasure(unit, 'shp_mythic_azure_ark') ||
     unitHasTreasure(unit, 'shp_louchuan_flagship') ||
     unitHasTreasure(unit, 'shp_mengchong_ram') ||
     unitHasTreasure(unit, 'shp_zouge_skiff');
@@ -5718,6 +5823,8 @@ export function unitHasSkill(
     | 'equippedBookTemplateId'
     | 'equippedShipTemplateId'
     | 'equippedHorseTemplateId'
+    | 'equippedRingTemplateId'
+    | 'equippedFlagTemplateId'
     | 'equippedTemplateIds'
     | 'specialRegimentId'
   >,

@@ -37,7 +37,9 @@ export type ItemSlot =
   | 'GAUNTLET'
   | 'BOOK'
   | 'SHIP'
-  | 'HORSE';
+  | 'HORSE'
+  | 'RING'
+  | 'FLAG';
 
 export type EquipmentCategory =
   | 'MELEE'
@@ -48,7 +50,9 @@ export type EquipmentCategory =
   | 'HELMET'
   | 'GAUNTLET'
   | 'SHIP'
-  | 'HORSE';
+  | 'HORSE'
+  | 'RING'
+  | 'FLAG';
 
 export type WeaponType =
   | 'BOW'
@@ -71,7 +75,9 @@ export type WeaponType =
   | 'HELMET'
   | 'GAUNTLET'
   | 'SHIP'
-  | 'HORSE';
+  | 'HORSE'
+  | 'RING'
+  | 'FLAG';
 
 export type Rarity = 'COMMON' | 'RARE' | 'EPIC' | 'LEGENDARY' | 'MYTHIC';
 
@@ -709,6 +715,8 @@ export interface BattleUnit {
   equippedBookTemplateId?: string;
   equippedShipTemplateId?: string;
   equippedHorseTemplateId?: string;
+  equippedRingTemplateId?: string;
+  equippedFlagTemplateId?: string;
   equippedTemplateIds?: string[];
   specialRegimentId?: string;
   specialRegimentLevel?: number;

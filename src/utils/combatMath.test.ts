@@ -675,17 +675,21 @@ test('strictly 10 regular RTK troop classes and 8 flag-only TROOP items exist (7
   const bookItems = items.filter((it) => it.slot === 'BOOK');
   const helmetItems = items.filter((it) => it.slot === 'HELMET');
   const gauntletItems = items.filter((it) => it.slot === 'GAUNTLET');
+  const ringItems = items.filter((it) => it.slot === 'RING');
+  const flagItems = items.filter((it) => it.slot === 'FLAG');
   const shipItems = items.filter((it) => it.slot === 'SHIP');
   const horseItems = items.filter((it) => it.slot === 'HORSE');
   assert.equal(troopItems.length, 8);
-  assert.equal(weaponItems.length, 13);
-  assert.equal(armorItems.length, 5);
-  assert.equal(bookItems.length, 3);
-  assert.equal(helmetItems.length, 3);
-  assert.equal(gauntletItems.length, 3);
-  assert.equal(shipItems.length, 3);
-  assert.equal(horseItems.length, 5);
-  assert.equal(items.length, 43);
+  assert.equal(weaponItems.length, 15);
+  assert.equal(armorItems.length, 6);
+  assert.equal(bookItems.length, 4);
+  assert.equal(helmetItems.length, 4);
+  assert.equal(gauntletItems.length, 4);
+  assert.equal(ringItems.length, 4);
+  assert.equal(flagItems.length, 4);
+  assert.equal(shipItems.length, 4);
+  assert.equal(horseItems.length, 6);
+  assert.equal(items.length, 59);
   assert.ok(HERO_TEMPLATES.gongsunzan.startingSkills.includes('tac_rain_arrows'));
 });
 
@@ -2260,7 +2264,7 @@ test('bingzhou_wolf grants universal crit-AoE skills and unlocks Lu Bu full-cond
 
 test('armory weapons (13), 연주 3~6 arrow scaling, and 원사 max-3 turn reaction forecast work properly', () => {
   const weapons = Object.values(ITEM_TEMPLATES).filter((it) => it.slot === 'WEAPON');
-  assert.equal(weapons.length, 13);
+  assert.equal(weapons.length, 15);
   const bowTpl = ITEM_TEMPLATES.wpn_yeonju_wonsa_bow;
   assert.ok(bowTpl);
   assert.equal(bowTpl.weaponType, 'BOW');
@@ -2718,10 +2722,10 @@ test('diverse equipment categories (MELEE, RANGED, INTELLECT, ARMOR) grant skill
   const weapons = Object.values(ITEM_TEMPLATES).filter((i) => i.slot === 'WEAPON');
   const armors = Object.values(ITEM_TEMPLATES).filter((i) => i.slot === 'ARMOR');
 
-  assert.equal(weapons.filter((w) => w.equipmentCategory === 'MELEE').length, 6);
+  assert.equal(weapons.filter((w) => w.equipmentCategory === 'MELEE').length, 7);
   assert.equal(weapons.filter((w) => w.equipmentCategory === 'RANGED').length, 4);
-  assert.equal(weapons.filter((w) => w.equipmentCategory === 'INTELLECT').length, 3);
-  assert.equal(armors.filter((a) => a.equipmentCategory === 'ARMOR').length, 5);
+  assert.equal(weapons.filter((w) => w.equipmentCategory === 'INTELLECT').length, 4);
+  assert.equal(armors.filter((a) => a.equipmentCategory === 'ARMOR').length, 6);
 
   for (const gear of [...weapons, ...armors]) {
     for (const skId of gear.grantedSkillIds ?? []) {
@@ -3043,7 +3047,7 @@ test('5 new treasure categories (BOOK, HELMET, GAUNTLET, SHIP, HORSE) each inclu
 
 test('all ITEM_TEMPLATES have valid skill links, asset paths, and battleSim treasure parity holds', () => {
   const allItems = Object.values(ITEM_TEMPLATES);
-  assert.equal(allItems.length, 43);
+  assert.equal(allItems.length, 59);
 
   for (const tpl of allItems) {
     assert.ok(tpl.id.length > 0);
@@ -3572,6 +3576,141 @@ test('Ju Yi (국의) growth archer, Mythic bow (선등신궁) 연주 synergy, Ci
   const simRes = simulateBattle(customPreset, simMission, 42);
   assert.ok(simRes.turns >= 1);
 });
+
+test('every non-RANGED category has 1 Mythic craftable item, and RING & FLAG slots work in derived stats, combat math, and battleSim', () => {
+  const nonRangedCats = [
+    'MELEE',
+    'INTELLECT',
+    'ARMOR',
+    'BOOK',
+    'HELMET',
+    'GAUNTLET',
+    'SHIP',
+    'HORSE',
+    'RING',
+    'FLAG',
+  ] as const;
+
+  const equipmentRecipes = CITADEL_WORKSHOP_RECIPES.filter((r) => r.kind === 'EQUIPMENT');
+  assert.equal(equipmentRecipes.length, 11);
+
+  for (const cat of nonRangedCats) {
+    const mythics = Object.values(ITEM_TEMPLATES).filter(
+      (it) => it.rarity === 'MYTHIC' && it.equipmentCategory === cat
+    );
+    assert.equal(mythics.length, 1, `Expected 1 MYTHIC item for category ${cat}`);
+    const m = mythics[0];
+    assert.equal(m.craftOnly, true, `${m.id} must be craftOnly`);
+    const recipe = equipmentRecipes.find((r) => r.outputItemTemplateId === m.id);
+    assert.ok(recipe, `Missing workshop recipe for ${m.id}`);
+  }
+
+  // RANGED still has exactly 1 MYTHIC (wpn_seondeung_sinno)
+  const rangedMythics = Object.values(ITEM_TEMPLATES).filter(
+    (it) => it.rarity === 'MYTHIC' && it.equipmentCategory === 'RANGED'
+  );
+  assert.equal(rangedMythics.length, 1);
+  assert.equal(rangedMythics[0].id, 'wpn_seondeung_sinno');
+
+  // RING and FLAG slots each have 4 items (RARE, EPIC, LEGENDARY, MYTHIC)
+  const ringItems = Object.values(ITEM_TEMPLATES).filter((it) => it.slot === 'RING');
+  const flagItems = Object.values(ITEM_TEMPLATES).filter((it) => it.slot === 'FLAG');
+  assert.equal(ringItems.length, 4);
+  assert.equal(flagItems.length, 4);
+
+  // Derived stats + evade bonus + unit skill aggregation with RING & FLAG
+  const hero = makeHeroFixture('zhaoyun', 5);
+  const inv: InventoryItem[] = [
+    { instanceId: 'inv_ring', templateId: 'rng_mythic_taiji', upgradeLevel: 0 },
+    { instanceId: 'inv_flag', templateId: 'flg_mythic_sky_banner', upgradeLevel: 0 },
+  ];
+  const bare = calculateHeroCoreAndDerived(hero, [], DEFAULT_BUILDINGS);
+  const equipped = calculateHeroCoreAndDerived(
+    { ...hero, equippedItems: { RING: 'inv_ring', FLAG: 'inv_flag' } },
+    inv,
+    DEFAULT_BUILDINGS
+  );
+  assert.ok(equipped.derived.atk > bare.derived.atk + 30);
+  assert.ok(equipped.derived.def > bare.derived.def + 30);
+  assert.ok(equipped.derived.evadeRate >= bare.derived.evadeRate + 10);
+  assert.ok(equipped.derived.rawCritRate > bare.derived.rawCritRate);
+  assert.ok(equipped.derived.maxHp > bare.derived.maxHp + 400);
+
+  assert.equal(getHeroEquippedTreasure({ ...hero, equippedItems: { RING: 'inv_ring' } }, inv, 'RING')?.id, 'rng_mythic_taiji');
+  assert.equal(getHeroEquippedTreasure({ ...hero, equippedItems: { FLAG: 'inv_flag' } }, inv, 'FLAG')?.id, 'flg_mythic_sky_banner');
+
+  const aggSkills = getUnitAllTreasureSkillIds({
+    equippedRingTemplateId: 'rng_mythic_taiji',
+    equippedFlagTemplateId: 'flg_mythic_sky_banner',
+  });
+  assert.ok(aggSkills.includes('rng_mythic_taiji_harmony'));
+  assert.ok(aggSkills.includes('flg_mythic_sky_command'));
+
+  // Flag neighbor aura & Mythic armor reduction in combat preview
+  const attacker = makeBattleUnitFixture('lubu', 'CRESCENT', 'ALLY', 1, 1);
+  const allyWithFlag: BattleUnit = {
+    ...makeBattleUnitFixture('liubei', 'SQUARE', 'ALLY', 1, 2),
+    equippedFlagTemplateId: 'flg_mythic_sky_banner',
+  };
+  const defender = makeBattleUnitFixture('caocao', 'SQUARE', 'ENEMY', 2, 1);
+
+  const soloDmg = previewAttackDamage({
+    attacker,
+    defender,
+    allUnits: [attacker, defender],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+  }).estimatedDamage;
+  const flagAuraDmg = previewAttackDamage({
+    attacker,
+    defender,
+    allUnits: [attacker, allyWithFlag, defender],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+  }).estimatedDamage;
+  assert.ok(flagAuraDmg > soloDmg, 'Nearby FLAG bearer aura must boost attacker damage');
+
+  const mythicArmDmg = previewAttackDamage({
+    attacker,
+    defender: { ...defender, equippedArmorTemplateId: 'arm_mythic_xuanwu_mail' },
+    allUnits: [attacker, defender],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+  }).estimatedDamage;
+  assert.ok(mythicArmDmg < soloDmg, 'arm_mythic_xuanwu_mail must reduce incoming damage');
+
+  // BattleSim smoke run with all mythic items + RING + FLAG
+  const preset = buildSimPreset('ENDGAME_NEW_GEAR');
+  const h0 = preset.slots[0]?.heroId;
+  if (h0 && preset.roster[h0]) {
+    preset.inventory.push(
+      { instanceId: 'sim_ring', templateId: 'rng_mythic_taiji', upgradeLevel: 0 },
+      { instanceId: 'sim_flag', templateId: 'flg_mythic_sky_banner', upgradeLevel: 0 },
+      { instanceId: 'sim_xuanyuan', templateId: 'wpn_mythic_xuanyuan', upgradeLevel: 0 },
+      { instanceId: 'sim_xuanwu', templateId: 'arm_mythic_xuanwu_mail', upgradeLevel: 0 },
+      { instanceId: 'sim_horse', templateId: 'hrs_mythic_celestial_dragon', upgradeLevel: 0 }
+    );
+    preset.roster[h0] = {
+      ...preset.roster[h0],
+      equippedItems: {
+        ...preset.roster[h0].equippedItems,
+        WEAPON: 'sim_xuanyuan',
+        ARMOR: 'sim_xuanwu',
+        HORSE: 'sim_horse',
+        RING: 'sim_ring',
+        FLAG: 'sim_flag',
+      },
+    };
+  }
+  const simMission2 = scaleMissionToDifficulty(generateSandboxMissions(14, 1)[0], 5);
+  const simRes2 = simulateBattle(preset, simMission2, 9876);
+  assert.ok(['ALLY', 'ENEMY', 'DRAW'].includes(simRes2.winner));
+  assert.ok(simRes2.turns >= 1);
+});
+
 
 
 

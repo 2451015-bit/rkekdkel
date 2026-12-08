@@ -1839,92 +1839,104 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
               })}
             </div>
 
-            {/* Mythic Equipment Forge Card (wpn_seondeung_sinno) */}
+            {/* Mythic Equipment Forge Cards (All 11 Categories) */}
             {(() => {
-              const mythicRecipe = CITADEL_WORKSHOP_RECIPES.find((r) => r.kind === 'EQUIPMENT');
-              const mythicItem = mythicRecipe?.outputItemTemplateId
-                ? ITEM_TEMPLATES[mythicRecipe.outputItemTemplateId]
-                : undefined;
-              if (!mythicRecipe || !mythicItem) return null;
-              const mythicCheck = canCraftWorkshopRecipe(
-                {
-                  buildings,
-                  gold,
-                  wood,
-                  iron,
-                  stone,
-                  refinementStones,
-                  citadelWorkshopMaterials,
-                },
-                mythicRecipe.id
-              );
+              const mythicRecipes = CITADEL_WORKSHOP_RECIPES.filter((r) => r.kind === 'EQUIPMENT');
+              if (mythicRecipes.length === 0) return null;
 
               return (
                 <div
                   data-testid="workshop-mythic-forge-card"
-                  className="p-3.5 rounded-xl bg-gradient-to-r from-[#2D1412] via-[#221417] to-[#1A171C] border border-[#FF5E3A]/65 flex flex-col @2xl:flex-row @2xl:items-center justify-between gap-3.5"
+                  className="grid grid-cols-1 @3xl:grid-cols-2 gap-3"
                 >
-                  <div className="flex items-start gap-3">
-                    <ItemArt
-                      src={mythicItem.imageUrl}
-                      name={mythicItem.name}
-                      rarity={mythicItem.rarity}
-                      slot={mythicItem.slot}
-                      weaponType={mythicItem.weaponType}
-                      size="lg"
-                    />
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-extrabold text-[#FFE4DB]">
-                          [신화 · 제작 전용] {mythicItem.name}
-                        </span>
-                        <span className="text-[11px] font-mono-num tabular-nums text-[#FF9E87]">
-                          해금 조건 성채 총 Lv.{mythicRecipe.requiredCitadelLevel} (현재 Lv.{citadelTotalLevel})
-                        </span>
-                      </div>
-                      <p className="text-xs text-[#DFC4BC] leading-relaxed">
-                        {mythicItem.weaponFeatureDesc}
-                      </p>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono-num tabular-nums text-[#C9B3AC]">
-                        <span>은화 {gold.toLocaleString()}/{mythicRecipe.goldCost}</span>
-                        <span>제련석 {refinementStones}/{mythicRecipe.refinementStonesCost ?? 0}</span>
-                        {CITADEL_WORKSHOP_MATERIALS.map((mat) => {
-                          const reqQty = mythicRecipe.requiredWorkshopMaterials?.[mat.id] ?? 0;
-                          if (!reqQty) return null;
-                          const owned = citadelWorkshopMaterials[mat.id] ?? 0;
-                          return (
-                            <span
-                              key={mat.id}
-                              style={{ color: owned >= reqQty ? '#7DE2B8' : '#F29D8E' }}
-                            >
-                              {mat.name} {owned}/{reqQty}
-                            </span>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
+                  {mythicRecipes.map((mythicRecipe) => {
+                    const mythicItem = mythicRecipe.outputItemTemplateId
+                      ? ITEM_TEMPLATES[mythicRecipe.outputItemTemplateId]
+                      : undefined;
+                    if (!mythicItem) return null;
+                    const mythicCheck = canCraftWorkshopRecipe(
+                      {
+                        buildings,
+                        gold,
+                        wood,
+                        iron,
+                        stone,
+                        refinementStones,
+                        citadelWorkshopMaterials,
+                      },
+                      mythicRecipe.id
+                    );
 
-                  <button
-                    type="button"
-                    data-testid="forge-wpn_seondeung_sinno"
-                    disabled={!mythicCheck.ok || !onCraftWorkshopRecipe}
-                    onClick={() => {
-                      if (!onCraftWorkshopRecipe) return;
-                      setWorkshopFeedback(onCraftWorkshopRecipe(mythicRecipe.id));
-                    }}
-                    className={`px-4 py-2.5 rounded-lg text-xs font-extrabold whitespace-nowrap shrink-0 transition-colors ${
-                      mythicCheck.ok && onCraftWorkshopRecipe
-                        ? 'bg-gradient-to-b from-[#D9482B] to-[#942312] hover:brightness-110 border border-[#FF9E87] text-[#FFF4EE] cursor-pointer shadow-md'
-                        : 'bg-[#262328] border border-[#3B3338] text-[#7A7078] cursor-not-allowed'
-                    }`}
-                  >
-                    {citadelTotalLevel < mythicRecipe.requiredCitadelLevel
-                      ? `성채 총 Lv.${mythicRecipe.requiredCitadelLevel} 필요`
-                      : mythicCheck.ok
-                      ? '선등신궁 단조하기'
-                      : '제작 재료 부족'}
-                  </button>
+                    return (
+                      <div
+                        key={mythicRecipe.id}
+                        className="p-3.5 rounded-xl bg-gradient-to-r from-[#2D1412] via-[#221417] to-[#1A171C] border border-[#FF5E3A]/65 flex flex-col justify-between gap-3"
+                      >
+                        <div className="flex items-start gap-3">
+                          <ItemArt
+                            src={mythicItem.imageUrl}
+                            name={mythicItem.name}
+                            rarity={mythicItem.rarity}
+                            slot={mythicItem.slot}
+                            weaponType={mythicItem.weaponType}
+                            isFlag={mythicItem.slot === 'FLAG'}
+                            size="lg"
+                          />
+                          <div className="space-y-1 min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-extrabold text-[#FFE4DB]">
+                                [신화 · 제작 전용] {mythicItem.name}
+                              </span>
+                              <span className="text-[11px] font-mono-num tabular-nums text-[#FF9E87]">
+                                성채 총 Lv.{mythicRecipe.requiredCitadelLevel} (현재 Lv.{citadelTotalLevel})
+                              </span>
+                            </div>
+                            <p className="text-xs text-[#DFC4BC] leading-relaxed">
+                              {mythicItem.weaponFeatureDesc ?? mythicItem.specialEffect}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono-num tabular-nums text-[#C9B3AC]">
+                              <span>은화 {gold.toLocaleString()}/{mythicRecipe.goldCost}</span>
+                              <span>제련석 {refinementStones}/{mythicRecipe.refinementStonesCost ?? 0}</span>
+                              {CITADEL_WORKSHOP_MATERIALS.map((mat) => {
+                                const reqQty = mythicRecipe.requiredWorkshopMaterials?.[mat.id] ?? 0;
+                                if (!reqQty) return null;
+                                const owned = citadelWorkshopMaterials[mat.id] ?? 0;
+                                return (
+                                  <span
+                                    key={mat.id}
+                                    style={{ color: owned >= reqQty ? '#7DE2B8' : '#F29D8E' }}
+                                  >
+                                    {mat.name} {owned}/{reqQty}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          data-testid={`forge-${mythicItem.id}`}
+                          disabled={!mythicCheck.ok || !onCraftWorkshopRecipe}
+                          onClick={() => {
+                            if (!onCraftWorkshopRecipe) return;
+                            setWorkshopFeedback(onCraftWorkshopRecipe(mythicRecipe.id));
+                          }}
+                          className={`w-full px-4 py-2 rounded-lg text-xs font-extrabold whitespace-nowrap transition-colors ${
+                            mythicCheck.ok && onCraftWorkshopRecipe
+                              ? 'bg-gradient-to-b from-[#D9482B] to-[#942312] hover:brightness-110 border border-[#FF9E87] text-[#FFF4EE] cursor-pointer shadow-md'
+                              : 'bg-[#262328] border border-[#3B3338] text-[#7A7078] cursor-not-allowed'
+                          }`}
+                        >
+                          {citadelTotalLevel < mythicRecipe.requiredCitadelLevel
+                            ? `성채 총 Lv.${mythicRecipe.requiredCitadelLevel} 필요`
+                            : mythicCheck.ok
+                            ? `${mythicItem.name} 단조하기`
+                            : '제작 재료 부족'}
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               );
             })()}

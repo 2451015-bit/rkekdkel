@@ -141,6 +141,8 @@ const SLOT_KO: Record<ItemSlot, string> = {
   BOOK: '서적',
   HELMET: '투구',
   GAUNTLET: '장갑',
+  RING: '반지',
+  FLAG: '깃발',
   SHIP: '함선',
   HORSE: '전마',
   TROOP: '군기',
@@ -302,10 +304,10 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
           return tpl.slot === 'WEAPON' || tpl.slot === 'ARMOR';
         }
         if (treasureFilter === 'RELIC') {
-          return tpl.slot === 'BOOK' || tpl.slot === 'HELMET' || tpl.slot === 'GAUNTLET';
+          return tpl.slot === 'BOOK' || tpl.slot === 'HELMET' || tpl.slot === 'GAUNTLET' || tpl.slot === 'RING';
         }
         if (treasureFilter === 'MOUNT_FLAG') {
-          return tpl.slot === 'SHIP' || tpl.slot === 'HORSE' || tpl.slot === 'TROOP';
+          return tpl.slot === 'SHIP' || tpl.slot === 'HORSE' || tpl.slot === 'FLAG' || tpl.slot === 'TROOP';
         }
         return true;
       })
@@ -570,8 +572,8 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                     [
                       { id: 'ALL', label: `전체 (${inventory.length})` },
                       { id: 'COMBAT', label: '무기 · 방어구' },
-                      { id: 'RELIC', label: '서적 · 투구 · 장갑' },
-                      { id: 'MOUNT_FLAG', label: '배 · 전마 · 군기' },
+                      { id: 'RELIC', label: '서적 · 투구 · 장갑 · 반지' },
+                      { id: 'MOUNT_FLAG', label: '배 · 전마 · 깃발' },
                     ] as { id: TreasureFilter; label: string }[]
                   ).map((tab) => (
                     <button
@@ -916,7 +918,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                                 src={tpl.imageUrl}
                                 slot={tpl.slot}
                                 weaponType={tpl.weaponType}
-                                isFlag={tpl.slot === 'TROOP'}
+                                isFlag={tpl.slot === 'FLAG' || tpl.slot === 'TROOP'}
                                 name={tpl.name}
                                 rarity={tpl.rarity}
                                 size="sm"

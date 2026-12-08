@@ -56,6 +56,8 @@ const WEAPON_TYPE_KO: Record<string, string> = {
   GAUNTLET: '장갑',
   SHIP: '배',
   HORSE: '전마',
+  RING: '반지',
+  FLAG: '깃발',
 };
 
 interface TreasureSkillModalProps {
@@ -280,7 +282,7 @@ export const TreasureDetailModal: React.FC<TreasureDetailModalProps> = ({
         >
           <div className="w-6" />
           <h3 className="text-sm font-extrabold text-[#EFE5D1] tracking-wide">
-            {template.slot === 'TROOP' ? '군기' : '보물'}
+            {template.slot === 'TROOP' ? '군기' : template.slot === 'FLAG' ? '깃발' : template.slot === 'RING' ? '반지' : '보물'}
           </h3>
           <button
             type="button"
@@ -349,6 +351,10 @@ export const TreasureDetailModal: React.FC<TreasureDetailModalProps> = ({
                   ? '배'
                   : template.slot === 'HORSE'
                   ? '전마'
+                  : template.slot === 'RING'
+                  ? '반지'
+                  : template.slot === 'FLAG'
+                  ? '깃발'
                   : '군기'}
                 {template.weaponType ? ` · ${WEAPON_TYPE_KO[template.weaponType] ?? template.weaponType}` : ''}
               </div>

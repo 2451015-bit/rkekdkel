@@ -24,7 +24,7 @@ const HANJA_BY_CLASS: Record<TroopClassId, [string, string]> = {
   siege: ['攻', '城'],
 };
 
-const TROOP_ART_BY_CLASS: Record<TroopClassId, string> = {
+export const TROOP_ART_BY_CLASS: Record<TroopClassId, string> = {
   spearman: '/src/assets/images/troop_unit_spear_guard_1795879317662.jpg',
   halberdier: '/src/assets/images/troop_unit_heavy_shock_1795879318812.jpg',
   light_cavalry: '/src/assets/images/troop_unit_white_cavalry_1795879317343.jpg',

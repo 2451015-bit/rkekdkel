@@ -288,6 +288,8 @@ const EquipmentFallbackArt: React.FC<{
       ? 'SHIP'
       : slot === 'HORSE'
       ? 'HORSE'
+      : slot === 'RING'
+      ? 'RING'
       : 'SWORD');
 
   return (
@@ -499,7 +501,7 @@ const EquipmentFallbackArt: React.FC<{
         <g>
           <path
             d="M18 47 L22 31 L16 27 L24 15 L31 18 L39 13 L42 22 L49 27 L44 35 L37 34 L39 47 Z"
-            fill={name.includes('적로') ? '#E2E8F0' : name.includes('절영') ? '#334155' : '#92400E'}
+            fill={name.includes('적로') ? '#E2E8F0' : name.includes('절영') ? '#334155' : name.includes('천룡') ? '#7C2D12' : '#92400E'}
             stroke={`url(#eq-gold-${uid})`}
             strokeWidth="2"
             strokeLinejoin="round"
@@ -507,6 +509,43 @@ const EquipmentFallbackArt: React.FC<{
           <path d="M29 19 L38 25" stroke="#F59E0B" strokeWidth="1.6" />
           <circle cx="37" cy="21" r="1.4" fill="#FFFBEB" />
           <path d="M14 51 H50" stroke={`url(#eq-gold-${uid})`} strokeWidth="1.6" strokeLinecap="round" />
+        </g>
+      )}
+
+      {resolvedType === 'RING' && (
+        <g>
+          <circle
+            cx="32"
+            cy="35"
+            r="14"
+            fill="none"
+            stroke={`url(#eq-gold-${uid})`}
+            strokeWidth="5.2"
+          />
+          <circle
+            cx="32"
+            cy="35"
+            r="14"
+            fill="none"
+            stroke="#FFF4CE"
+            strokeWidth="1"
+            opacity="0.7"
+          />
+          <polygon
+            points="32,12 40,20 32,27 24,20"
+            fill={
+              rarity === 'MYTHIC'
+                ? '#FF6B4A'
+                : rarity === 'LEGENDARY'
+                ? '#FBBF24'
+                : `url(#eq-jade-${uid})`
+            }
+            stroke="#FFF7D6"
+            strokeWidth="1.4"
+          />
+          <circle cx="32" cy="19.5" r="2.2" fill="#FFFFFF" opacity="0.75" />
+          <circle cx="19" cy="22" r="1.3" fill="#FDE68A" />
+          <circle cx="45" cy="22" r="1.3" fill="#FDE68A" />
         </g>
       )}
     </svg>
@@ -525,7 +564,8 @@ export const ItemArt: React.FC<ItemArtProps> = ({
 }) => {
   const [failed, setFailed] = useState(false);
   const hasValidExternalImg = Boolean(src && !failed);
-  const showFlagFallback = isFlag || slot === 'TROOP' || name.includes('군기') || name.includes('깃발');
+  const showFlagFallback =
+    isFlag || slot === 'TROOP' || slot === 'FLAG' || name.includes('군기') || name.includes('깃발');
   const isGearSlot =
     slot === 'WEAPON' ||
     slot === 'ARMOR' ||
@@ -533,7 +573,9 @@ export const ItemArt: React.FC<ItemArtProps> = ({
     slot === 'HELMET' ||
     slot === 'GAUNTLET' ||
     slot === 'SHIP' ||
-    slot === 'HORSE';
+    slot === 'HORSE' ||
+    slot === 'RING' ||
+    slot === 'FLAG';
 
   return (
     <div

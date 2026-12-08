@@ -75,6 +75,7 @@ import {
   MissionDef,
   SkillBookGrade,
   SkillGachaPullResult,
+  SpecialRegimentState,
   TroopClassId,
   BattleHistoryRecord,
   DailyQuestId,
@@ -481,7 +482,7 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
         ])
       );
       const eq: HeroInstance['equippedItems'] = {};
-      for (const eqSlot of ['TROOP', 'WEAPON', 'ARMOR', 'HELMET', 'GAUNTLET', 'BOOK', 'SHIP', 'HORSE'] as const) {
+      for (const eqSlot of ['TROOP', 'WEAPON', 'ARMOR', 'HELMET', 'GAUNTLET', 'BOOK', 'SHIP', 'HORSE', 'RING', 'FLAG'] as const) {
         const instId = h.equippedItems?.[eqSlot];
         if (instId && validItemIds.has(instId)) {
           eq[eqSlot] = instId;
@@ -893,6 +894,7 @@ export default function App() {
   const [showEventModal, setShowEventModal] = useState(false);
   const [codexTab, setCodexTab] = useState<CodexSectionTab | null>(null);
   const [armorySkillGachaNonce, setArmorySkillGachaNonce] = useState(0);
+  const [armoryTreasureShopNonce, setArmoryTreasureShopNonce] = useState(0);
   const [viewportSize, setViewportSize] = useState(() => ({
     w: typeof window !== 'undefined' ? Math.round(window.visualViewport?.width ?? window.innerWidth) : 1280,
     h: typeof window !== 'undefined' ? Math.round(window.visualViewport?.height ?? window.innerHeight) : 720,
@@ -1998,11 +2000,7 @@ export default function App() {
       playSfx('levelup');
       const nextEq = { ...h.equippedItems };
       if (nextEq.TROOP) {
-        const curFlag = prev.inventory.find((it) => it.instanceId === nextEq.TROOP);
-        const curTpl = curFlag ? ITEM_TEMPLATES[curFlag.templateId] : undefined;
-        if (curTpl?.grantsTroopClass && curTpl.grantsTroopClass !== classId) {
-          delete nextEq.TROOP;
-        }
+        delete nextEq.TROOP;
       }
       return {
         ...prev,
@@ -2097,6 +2095,43 @@ export default function App() {
       };
     });
     return { ok: true };
+  };
+
+  const handleEquipSpecialRegimentFromRoster = (
+    regimentId: string,
+    heroId: string | undefined
+  ): { ok: boolean; reason?: string } => {
+    playSfx('select');
+    let result: { ok: boolean; reason?: string } = { ok: true };
+    setSave((prev) => {
+      const baseNormalized = normalizeSpecialRegiments(prev.specialRegiments);
+      const cleared: Record<string, SpecialRegimentState> = {};
+      for (const [rid, st] of Object.entries(baseNormalized)) {
+        if (heroId && rid !== regimentId && st.assignedHeroId === heroId) {
+          cleared[rid] = {
+            unlocked: st.unlocked,
+            level: st.level,
+            progress: st.progress,
+          };
+        } else {
+          cleared[rid] = st;
+        }
+      }
+      const latest = assignSpecialRegimentToHero({
+        specialRegiments: cleared,
+        regimentId,
+        heroId,
+      });
+      if (!latest.ok) {
+        result = { ok: false, reason: latest.reason };
+        return prev;
+      }
+      return {
+        ...prev,
+        specialRegiments: latest.nextSpecialRegiments,
+      };
+    });
+    return result;
   };
 
   const handleEquipItem = (heroId: string, slot: ItemSlot, instanceId: string | undefined) => {
@@ -3881,9 +3916,15 @@ export default function App() {
                   onPromoteGongsunRank={handlePromoteGongsunRank}
                   onResetGongsunMaster={handleResetGongsunMaster}
                   onConsumeMilitaryBook={handleConsumeMilitaryBook}
+                  onAssignRegiment={handleEquipSpecialRegimentFromRoster}
+                  onOpenTroopHall={() => setActiveTab('TROOP_HALL')}
                   onOpenSkillCodex={() => setCodexTab('SKILLS')}
                   onOpenSkillGacha={() => {
                     setArmorySkillGachaNonce((n) => n + 1);
+                    setActiveTab('ARMORY');
+                  }}
+                  onOpenTreasureShop={() => {
+                    setArmoryTreasureShopNonce((n) => n + 1);
                     setActiveTab('ARMORY');
                   }}
                 />
@@ -3957,6 +3998,7 @@ export default function App() {
                   storedSkillBooks={save.storedSkillBooks ?? {}}
                   horseItems={save.horseItems ?? normalizeHorseItems(undefined)}
                   openSkillGachaNonce={armorySkillGachaNonce}
+                  openTreasureShopNonce={armoryTreasureShopNonce}
                   compact={isPhoneViewport}
                   onBuyItem={handleBuyItem}
                   onBuySupply={handleBuySupply}
