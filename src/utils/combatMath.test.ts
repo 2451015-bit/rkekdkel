@@ -125,6 +125,8 @@ import {
   assignStrategicFlagToHero,
   canHeroUseExclusiveItem,
   canHeroUseExclusiveTroopClass,
+  canUnlockSpecialRegiment,
+  canUnlockStrategicFlag,
   computeCitadelStratagemOpBonus,
   convertFragmentsToRandomSkillBook,
   createRandomBasicHorse,
@@ -147,6 +149,7 @@ import {
   getHeroSpecialRegimentSkillIds,
   getHeroStrategicFlagSkillIds,
   getStrategicFlagBonusesForLevel,
+  getStrategicFlagState,
   getUnitAllTreasureSkillIds,
   normalizeStrategicFlags,
   getWangYuanjiCheonroeAoeDamage,
@@ -154,6 +157,7 @@ import {
   getNansaArrowCount,
   getReachableTiles,
   getSkillDisplayName,
+  getSkillEffectiveSpCost,
   getSkillGrade,
   getSkillGradeBadgeLabel,
   getSkillLevelBadgeText,
@@ -162,6 +166,9 @@ import {
   getSkillPowerMultiplier,
   getSkillPromoteCost,
   getSkillStageDamagePct,
+  getElementMasteryBonusPct,
+  getElementTrainCost,
+  getItemStatsWithUpgrade,
   getBuildingUpgradeCost,
   getCitadelBuildCostDiscountPct,
   getSpecialRegimentBonusesForLevel,
@@ -453,6 +460,20 @@ test('every hero in 42-hero HERO_TEMPLATES has 1 designated primary rival and ac
     ),
     'Every hero template must use a clean local portrait asset'
   );
+  assert.ok(
+    Object.values(HERO_TEMPLATES).every((h) => !h.portraitUrl.endsWith('.svg')),
+    'Every hero template must use painterly raster artwork instead of flat SVG'
+  );
+  assert.ok(
+    enemyList.every((e) => !e.portraitUrl.endsWith('.svg')),
+    'Every enemy template must use painterly raster artwork instead of flat SVG'
+  );
+  for (const unit of [...Object.values(HERO_TEMPLATES), ...enemyList]) {
+    const diskRel = unit.portraitUrl.startsWith('/assets/')
+      ? `public${unit.portraitUrl}`
+      : unit.portraitUrl.replace(/^\//, '');
+    assert.ok(fs.existsSync(path.resolve(process.cwd(), diskRel)), `Portrait missing on disk: ${unit.portraitUrl}`);
+  }
   for (const starterId of ['liubei', 'guanyu', 'zhangfei', 'zhaoyun', 'zhouyu', 'sunshangxiang']) {
     assert.notEqual(
       HERO_TEMPLATES[starterId].portraitUrl,
@@ -3731,14 +3752,60 @@ test('every non-RANGED category has 1 Mythic craftable item, and RING & FLAG slo
 });
 
 test('Strategic Flags enforce 1:1 non-duplicate assignment, Lv.1-10 scaling, aura combat modifiers, and Citadel Strategy mechanics work', () => {
-  // 1. Strategic Flag definitions & default unlock
-  assert.equal(STRATEGIC_FLAGS.length, 6);
+  // 1. Strategic Flag definitions (3 per camp = 9 total, no 신화 rarity) & default unlock
+  assert.equal(STRATEGIC_FLAGS.length, 9);
   assert.equal(STRATEGIC_FLAG_CAMPS.length, 3);
+  assert.ok(
+    STRATEGIC_FLAG_CAMPS.every((c) => c.flags.length === 3),
+    'Every strategic flag camp must contain 3 sequential flags'
+  );
+  assert.ok(
+    STRATEGIC_FLAGS.every((f) => ['희귀', '영웅', '전설'].includes(f.rarityLabel)),
+    'Strategic flags must not use 신화 rarity'
+  );
   assert.equal(MAX_FLAG_LEVEL, 10);
   const initialFlags = normalizeStrategicFlags({});
   assert.equal(initialFlags.flag_baekma?.unlocked, true);
   assert.equal(initialFlags.flag_baekma?.level, 1);
+  assert.equal(initialFlags.flag_qingfeng_strategy?.unlocked, true);
+  assert.equal(initialFlags.flag_imperial_guard?.unlocked, true);
+  assert.equal(initialFlags.flag_hopyo?.unlocked, false);
   assert.equal(initialFlags.flag_mythic_dragon?.unlocked, false);
+
+  // 1b. Sequential Lv.10 prerequisite unlock gates for Special Regiments & Strategic Flags
+  const initialRegiments = normalizeSpecialRegiments({});
+  assert.equal(initialRegiments.yeonin_hohyo?.unlocked, true, 'yeonin_hohyo Tier 1 starter must default unlocked');
+  assert.equal(canUnlockSpecialRegiment('hamjin', initialRegiments).ok, false, 'hamjin blocked when cheongju is Lv.1');
+  const regCheongju9 = { ...initialRegiments, cheongju: { ...getSpecialRegimentState('cheongju', initialRegiments), level: 9 } };
+  assert.equal(canUnlockSpecialRegiment('hamjin', regCheongju9).ok, false, 'hamjin blocked at cheongju Lv.9');
+  const regCheongju10 = { ...regCheongju9, cheongju: { ...regCheongju9.cheongju, level: 10 } };
+  assert.equal(canUnlockSpecialRegiment('hamjin', regCheongju10).ok, true, 'hamjin unlocks once cheongju reaches Lv.10');
+  assert.equal(canUnlockSpecialRegiment('daegeuksa', regCheongju10).ok, false, 'daegeuksa still blocked until hamjin unlocked & Lv.10');
+  const regHamjin10 = { ...regCheongju10, hamjin: { unlocked: true, level: 10, progress: 100 } };
+  assert.equal(canUnlockSpecialRegiment('daegeuksa', regHamjin10).ok, true, 'daegeuksa unlocks at hamjin Lv.10');
+  for (const camp of SPECIAL_REGIMENT_CAMPS) {
+    assert.equal(camp.regiments[0].defaultUnlocked, true, `${camp.regiments[0].id} must be unlocked by default`);
+    assert.equal(camp.regiments[1].requiredRegimentId, camp.regiments[0].id);
+    assert.equal(camp.regiments[1].requiredRegimentLevel, 10);
+    assert.equal(camp.regiments[2].requiredRegimentId, camp.regiments[1].id);
+    assert.equal(camp.regiments[2].requiredRegimentLevel, 10);
+  }
+
+  assert.equal(canUnlockStrategicFlag('flag_hopyo', initialFlags).ok, false, 'flag_hopyo blocked when flag_baekma is Lv.1');
+  const flagBaekma9 = { ...initialFlags, flag_baekma: { ...getStrategicFlagState('flag_baekma', initialFlags), level: 9 } };
+  assert.equal(canUnlockStrategicFlag('flag_hopyo', flagBaekma9).ok, false, 'flag_hopyo blocked at flag_baekma Lv.9');
+  const flagBaekma10 = { ...flagBaekma9, flag_baekma: { ...flagBaekma9.flag_baekma, level: 10 } };
+  assert.equal(canUnlockStrategicFlag('flag_hopyo', flagBaekma10).ok, true, 'flag_hopyo unlocks once flag_baekma reaches Lv.10');
+  assert.equal(canUnlockStrategicFlag('flag_xiliang_wolf', flagBaekma10).ok, false, 'flag_xiliang_wolf blocked until flag_hopyo is Lv.10');
+  const flagHopyo10 = { ...flagBaekma10, flag_hopyo: { unlocked: true, level: 10, progress: 100 } };
+  assert.equal(canUnlockStrategicFlag('flag_xiliang_wolf', flagHopyo10).ok, true, 'flag_xiliang_wolf unlocks at flag_hopyo Lv.10');
+  for (const camp of STRATEGIC_FLAG_CAMPS) {
+    assert.equal(camp.flags[0].defaultUnlocked, true, `${camp.flags[0].id} must be unlocked by default`);
+    assert.equal(camp.flags[1].requiredFlagId, camp.flags[0].id);
+    assert.equal(camp.flags[1].requiredFlagLevel, 10);
+    assert.equal(camp.flags[2].requiredFlagId, camp.flags[1].id);
+    assert.equal(camp.flags[2].requiredFlagLevel, 10);
+  }
 
   // 2. 1:1 non-duplicate assignment rule (same flag cannot have 2 owners, same hero cannot wear 2 flags unless swapIfHeroBusy)
   const flagsUnlocked: Record<string, StrategicFlagState> = normalizeStrategicFlags({
@@ -3856,6 +3923,157 @@ test('Strategic Flags enforce 1:1 non-duplicate assignment, Lv.1-10 scaling, aur
   assert.ok(['ALLY', 'ENEMY', 'DRAW'].includes(stratRes.winner));
   assert.ok(stratRes.turns >= 1);
 });
+
+test('Rebalanced item upgrades, element mastery, SP floors, mitigation floor, dual-flag caps, horseGrade, and bingzhou_wolf cap hold cleanly', () => {
+  // 1. Item upgradeLevel +6%/lv scaling & calculateHeroCoreAndDerived integration
+  const baseWpnStats = getItemStatsWithUpgrade('wpn_mythic_xuanyuan', 0);
+  const maxWpnStats = getItemStatsWithUpgrade('wpn_mythic_xuanyuan', 10);
+  assert.equal(maxWpnStats.atk, Math.round((baseWpnStats.atk ?? 0) * 1.6));
+  assert.equal(maxWpnStats.critBonus, baseWpnStats.critBonus);
+
+  const lv0Hero = makeHeroFixture('zhaoyun', 2);
+  lv0Hero.equippedItems = { WEAPON: 'inst_wpn_0' };
+  const lv10Hero = makeHeroFixture('zhaoyun', 2);
+  lv10Hero.equippedItems = { WEAPON: 'inst_wpn_10' };
+  const inv0: InventoryItem[] = [{ instanceId: 'inst_wpn_0', templateId: 'wpn_mythic_xuanyuan', upgradeLevel: 0 }];
+  const inv10: InventoryItem[] = [{ instanceId: 'inst_wpn_10', templateId: 'wpn_mythic_xuanyuan', upgradeLevel: 10 }];
+  const derived0 = calculateHeroCoreAndDerived(lv0Hero, inv0, DEFAULT_BUILDINGS).derived;
+  const derived10 = calculateHeroCoreAndDerived(lv10Hero, inv10, DEFAULT_BUILDINGS).derived;
+  assert.ok(derived10.atk > derived0.atk, 'Lv.10 upgraded weapon must grant higher hero ATK');
+
+  // 2. Element mastery +4%/lv & train costs
+  assert.equal(getElementMasteryBonusPct(1), 0);
+  assert.equal(getElementMasteryBonusPct(5), 16);
+  assert.deepEqual(getElementTrainCost(1), { gold: 280, stones: 1 });
+  assert.deepEqual(getElementTrainCost(4), { gold: 640, stones: 2 });
+  assert.equal(getElementTrainCost(5), null);
+
+  // 3. Skill SP cost minimum floor (10 SP) & STAGE 0.16 scaling
+  const lowSpGradeSkill = { ...SKILLS.tac_fire_ploy, spCost: 14 };
+  assert.equal(getSkillEffectiveSpCost(lowSpGradeSkill, 9), 10);
+  const lowSpStageSkill = { ...SKILLS.sig_green_dragon, id: 'stg_test_stage', levelSystem: 'STAGE' as const, spCost: 12 };
+  assert.equal(getSkillEffectiveSpCost(lowSpStageSkill, 5), 10);
+  assert.equal(Number(getSkillPowerMultiplier(5, lowSpStageSkill).toFixed(2)), 1.64);
+
+  // 4. Global mitigation floor (>= 40%) & dual-flag aura cap
+  const attacker = makeBattleUnitFixture('lubu', 'ARROW', 'ALLY', 2, 2);
+  attacker.stats.atk = 300;
+  const plainDefender = makeBattleUnitFixture('caocao', 'SQUARE', 'ENEMY', 2, 3);
+  plainDefender.stats.def = 80;
+  const stackedDefender = makeBattleUnitFixture('caocao', 'SQUARE', 'ENEMY', 2, 3);
+  stackedDefender.stats.def = 80;
+  stackedDefender.traits = ['IRON_WALL'];
+  stackedDefender.equippedTemplateIds = [
+    'arm_mythic_xuanwu_mail',
+    'hlm_mythic_dragon_crown',
+    'shp_mythic_azure_ark',
+    'flg_mythic_sky_banner',
+  ];
+  stackedDefender.specialRegimentId = 'hyeonmu_cheolong';
+  stackedDefender.specialRegimentLevel = 10;
+  stackedDefender.strategicFlagId = 'flag_mythic_dragon';
+  stackedDefender.strategicFlagLevel = 10;
+
+  const plainDmg = previewAttackDamage({
+    attacker,
+    defender: plainDefender,
+    allUnits: [attacker, plainDefender],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+  }).estimatedDamage;
+  const stackedDmg = previewAttackDamage({
+    attacker,
+    defender: stackedDefender,
+    allUnits: [attacker, stackedDefender],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+  }).estimatedDamage;
+  assert.ok(
+    stackedDmg >= Math.floor(plainDmg * 0.35),
+    `Expected stacked mitigation (${stackedDmg}) to respect ~40% floor relative to baseline (${plainDmg})`
+  );
+
+  // Dual flag atk aura cap check (flg_mythic_sky_banner 14% + flag_mythic_dragon Lv10 16% -> capped at 22%)
+  const singleFlagAlly = makeBattleUnitFixture('zhaoyun', 'ARROW', 'ALLY', 2, 2);
+  singleFlagAlly.strategicFlagId = 'flag_mythic_dragon';
+  singleFlagAlly.strategicFlagLevel = 10;
+  const dualFlagAlly = makeBattleUnitFixture('zhaoyun', 'ARROW', 'ALLY', 2, 2);
+  dualFlagAlly.strategicFlagId = 'flag_mythic_dragon';
+  dualFlagAlly.strategicFlagLevel = 10;
+  dualFlagAlly.equippedTemplateIds = ['flg_mythic_sky_banner'];
+  const target = makeBattleUnitFixture('caocao', 'ARROW', 'ENEMY', 2, 3);
+  const singleFlagDmg = previewAttackDamage({
+    attacker: singleFlagAlly,
+    defender: target,
+    allUnits: [singleFlagAlly, target],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+  }).estimatedDamage;
+  const dualFlagDmg = previewAttackDamage({
+    attacker: dualFlagAlly,
+    defender: target,
+    allUnits: [dualFlagAlly, target],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+  }).estimatedDamage;
+  // +16% -> +22% (cap) is < +10% gain even with 6% difference rather than uncapped +30%
+  assert.ok(dualFlagDmg >= singleFlagDmg);
+  assert.ok(dualFlagDmg < Math.round(singleFlagDmg * 1.15));
+
+  // 5. horseGrade scaling in getHeroHorseBonuses & calculateHeroCoreAndDerived + propagation
+  const normalHorse = {
+    id: 'horse_norm',
+    name: '준마',
+    breedName: '서량마',
+    grade: 'NORMAL' as const,
+    level: 10,
+    exp: 0,
+    hoofLevel: 5,
+    skillIds: ['hs_chitu_charge', 'hs_bailong_mane'],
+    assignedHeroId: 'machao',
+  };
+  const legendHorse = { ...normalHorse, id: 'horse_leg', grade: 'LEGENDARY' as const };
+  const normHorseBonus = getHeroHorseBonuses(normalHorse);
+  const legHorseBonus = getHeroHorseBonuses(legendHorse);
+  assert.ok(legHorseBonus.atkPct > normHorseBonus.atkPct, 'LEGENDARY horseGrade must yield higher atkPct');
+  const machaoBase = makeHeroFixture('machao', 2);
+  const machaoNormDerived = calculateHeroCoreAndDerived(machaoBase, [], DEFAULT_BUILDINGS, { horses: [normalHorse] }).derived;
+  const machaoLegDerived = calculateHeroCoreAndDerived(machaoBase, [], DEFAULT_BUILDINGS, { horses: [legendHorse] }).derived;
+  assert.ok(machaoLegDerived.atk > machaoNormDerived.atk, 'LEGENDARY horse must produce higher hero ATK than NORMAL');
+
+  // 6. bingzhou_wolf Lv.10 alive enemy cap at 5 enemies (+75%)
+  const lubuWolf = makeBattleUnitFixture('lubu', 'ARROW', 'ALLY', 2, 2);
+  lubuWolf.specialRegimentId = 'bingzhou_wolf';
+  lubuWolf.specialRegimentLevel = 10;
+  const fiveEnemies = Array.from({ length: 5 }, (_, idx) =>
+    makeBattleUnitFixture('caocao', 'ARROW', 'ENEMY', 2 + idx, 3)
+  ).map((u, idx) => ({ ...u, uid: `enemy_${idx}` }));
+  const sevenEnemies = Array.from({ length: 7 }, (_, idx) =>
+    makeBattleUnitFixture('caocao', 'ARROW', 'ENEMY', 2 + idx, 3)
+  ).map((u, idx) => ({ ...u, uid: `enemy_${idx}` }));
+  const dmgVs5 = previewAttackDamage({
+    attacker: lubuWolf,
+    defender: fiveEnemies[0],
+    allUnits: [lubuWolf, ...fiveEnemies],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+  }).estimatedDamage;
+  const dmgVs7 = previewAttackDamage({
+    attacker: lubuWolf,
+    defender: sevenEnemies[0],
+    allUnits: [lubuWolf, ...sevenEnemies],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+  }).estimatedDamage;
+  assert.equal(dmgVs7, dmgVs5, 'bingzhou_wolf Lv.10 enemy-count bonus must cap at 5 alive enemies');
+});
+
 
 
 

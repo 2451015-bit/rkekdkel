@@ -140,6 +140,8 @@ import {
   assignStrategicFlagToHero,
   canHeroUseExclusiveItem,
   canHeroUseExclusiveTroopClass,
+  canUnlockSpecialRegiment,
+  canUnlockStrategicFlag,
   convertFragmentsToRandomSkillBook,
   createRandomBasicHorse,
   dismantleAllNonLegendSkillBooks,
@@ -2196,9 +2198,12 @@ export default function App() {
   };
 
   const handleUnlockSpecialRegiment = (regimentId: string, goldCost: number, manualCost: number): boolean => {
+    const prereq = canUnlockSpecialRegiment(regimentId, save.specialRegiments);
+    if (!prereq.ok) return false;
     if (save.gold < goldCost || save.classManuals < manualCost) return false;
     playSfx('levelup');
     setSave((prev) => {
+      if (!canUnlockSpecialRegiment(regimentId, prev.specialRegiments).ok) return prev;
       if (prev.gold < goldCost || prev.classManuals < manualCost) return prev;
       return {
         ...prev,
@@ -2312,9 +2317,11 @@ export default function App() {
 
   const handleUnlockStrategicFlag = (flagId: string, goldCost: number, manualCost: number): boolean => {
     if (!STRATEGIC_FLAG_MAP[flagId]) return false;
+    if (!canUnlockStrategicFlag(flagId, save.strategicFlags).ok) return false;
     if (save.gold < goldCost || save.classManuals < manualCost) return false;
     playSfx('levelup');
     setSave((prev) => {
+      if (!canUnlockStrategicFlag(flagId, prev.strategicFlags).ok) return prev;
       if (prev.gold < goldCost || prev.classManuals < manualCost) return prev;
       return {
         ...prev,

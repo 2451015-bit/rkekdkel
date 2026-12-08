@@ -64,9 +64,6 @@ export function getPortraitImgStyle(
 ): React.CSSProperties | undefined {
   if (!src) return undefined;
   if (PORTRAIT_FOCUS_MAP[src]) return PORTRAIT_FOCUS_MAP[src];
-  if (src.endsWith('.svg')) {
-    return { objectPosition: variant === 'tall' ? '50% 22%' : '50% 26%' };
-  }
   return {
     objectPosition: variant === 'tall' ? '50% 15%' : '50% 15%',
   };

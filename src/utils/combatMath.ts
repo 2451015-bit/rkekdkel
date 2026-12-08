@@ -1050,7 +1050,7 @@ export function getSkillPowerMultiplier(level: number, skill?: SkillDef): number
   if (mode === 'NONE') return 1;
   const maxLv = skill ? getSkillMaxLevel(skill) : MAX_SKILL_LEVEL;
   const clamped = Math.max(1, Math.min(maxLv, level || 1));
-  const step = mode === 'STAGE' ? 0.18 : 0.14;
+  const step = mode === 'STAGE' ? 0.16 : 0.14;
   return Number((1 + (clamped - 1) * step).toFixed(2));
 }
 
@@ -1060,10 +1060,10 @@ export function getSkillEffectiveSpCost(skill: SkillDef, level: number): number 
   if (mode === 'NONE') return skill.spCost;
   if (mode === 'STAGE') {
     const reduction = level >= 5 ? 4 : level >= 3 ? 2 : 0;
-    return Math.max(8, skill.spCost - reduction);
+    return Math.max(10, skill.spCost - reduction);
   }
-  const reduction = level >= 7 ? 9 : level >= 5 ? 6 : level >= 4 ? 3 : 0;
-  return Math.max(8, skill.spCost - reduction);
+  const reduction = level >= 8 ? 8 : level >= 6 ? 6 : level >= 4 ? 3 : 0;
+  return Math.max(10, skill.spCost - reduction);
 }
 
 export function getSkillPromoteCost(
@@ -1089,13 +1089,13 @@ export function getSkillPromoteCost(
 export function getElementTrainCost(currentLevel: number): { gold: number; stones: number } | null {
   if (currentLevel >= MAX_ELEMENT_LEVEL) return null;
   return {
-    gold: 180 + currentLevel * 120,
-    stones: currentLevel,
+    gold: 160 + currentLevel * 120,
+    stones: Math.ceil(currentLevel / 2),
   };
 }
 
 export function getElementMasteryBonusPct(elementLevel: number): number {
-  return Math.max(0, Math.min(MAX_ELEMENT_LEVEL - 1, (elementLevel || 1) - 1)) * 3;
+  return Math.max(0, Math.min(MAX_ELEMENT_LEVEL - 1, (elementLevel || 1) - 1)) * 4;
 }
 
 export function getFormationUpgradeCost(
@@ -2905,13 +2905,16 @@ export function getCitadelAffairYields(
   };
 }
 
-export function getItemStatsWithUpgrade(templateId: string, _upgradeLevel = 0) {
+export function getItemStatsWithUpgrade(templateId: string, upgradeLevel = 0) {
   const tpl = ITEM_TEMPLATES[templateId];
   if (!tpl) return {};
+  const clampedLv = Math.max(0, Math.min(10, Math.round(upgradeLevel || 0)));
+  const combatStatMult = clampedLv > 0 ? 1 + clampedLv * 0.06 : 1;
   const result: Record<string, number> = {};
   for (const [k, v] of Object.entries(tpl.baseStats)) {
     if (typeof v === 'number') {
-      result[k] = v;
+      const scalesWithUpgrade = k === 'atk' || k === 'mag' || k === 'def' || k === 'hp';
+      result[k] = scalesWithUpgrade && clampedLv > 0 ? Math.round(v * combatStatMult) : v;
     }
   }
   return result;
@@ -3048,11 +3051,53 @@ export function getSpecialRegimentState(
     };
   }
   return {
-    unlocked: saved.unlocked ?? defaultUnlocked,
+    unlocked: defaultUnlocked ? true : (saved.unlocked ?? false),
     level: Math.max(1, Math.min(MAX_REGIMENT_LEVEL, Math.round(saved.level || defaultLevel))),
     progress: Math.max(0, Math.min(100, Math.round(saved.progress || 0))),
     assignedHeroId: saved.assignedHeroId,
   };
+}
+
+export function canUnlockSpecialRegiment(
+  regimentId: string,
+  specialRegiments?: Record<string, SpecialRegimentState>
+): {
+  ok: boolean;
+  reason?: string;
+  requiredRegimentId?: string;
+  requiredName?: string;
+  requiredLevel?: number;
+  currentLevel?: number;
+  requiredUnlocked?: boolean;
+} {
+  const def = SPECIAL_REGIMENT_MAP[regimentId];
+  if (!def) {
+    return { ok: false, reason: '존재하지 않는 특수 병종입니다.' };
+  }
+  const curState = getSpecialRegimentState(regimentId, specialRegiments);
+  if (curState.unlocked) {
+    return { ok: false, reason: `${def.name} 편제는 이미 해금되어 있습니다.` };
+  }
+  if (def.requiredRegimentId) {
+    const reqDef = SPECIAL_REGIMENT_MAP[def.requiredRegimentId];
+    const reqLv = def.requiredRegimentLevel ?? MAX_REGIMENT_LEVEL;
+    const reqState = getSpecialRegimentState(def.requiredRegimentId, specialRegiments);
+    if (!reqState.unlocked || reqState.level < reqLv) {
+      const reqName = reqDef?.name ?? def.requiredRegimentId;
+      return {
+        ok: false,
+        requiredRegimentId: def.requiredRegimentId,
+        requiredName: reqName,
+        requiredLevel: reqLv,
+        currentLevel: reqState.unlocked ? reqState.level : 0,
+        requiredUnlocked: reqState.unlocked,
+        reason: `${reqName} Lv.${reqLv}(만렙) 달성 후 ${def.name} 해금이 열립니다. (현재: ${
+          reqState.unlocked ? `Lv.${reqState.level}` : '미해금'
+        })`,
+      };
+    }
+  }
+  return { ok: true };
 }
 
 export function isSpecialRegimentHeirloomHero(regimentId?: string, heroId?: string): boolean {
@@ -3235,12 +3280,12 @@ export function getWeaponHealBonusMult(
   let mult = 1.0;
   if (unitHasWeapon(unit, 'wpn_taigong_tome')) mult += 0.16;
   if (unitHasWeapon(unit, 'wpn_seven_star_staff')) mult += 0.2;
-  if (unitHasWeapon(unit, 'wpn_mythic_kunlun_fan')) mult += 0.25;
+  if (unitHasWeapon(unit, 'wpn_mythic_kunlun_fan')) mult += 0.22;
   if (unitHasTreasure(unit, 'bk_taiping_yao')) mult += 0.15;
   if (unitHasTreasure(unit, 'bk_qingnang_med')) mult += 0.18;
-  if (unitHasTreasure(unit, 'bk_mythic_hetu_luoshu')) mult += 0.22;
+  if (unitHasTreasure(unit, 'bk_mythic_hetu_luoshu')) mult += 0.2;
   if (unitHasTreasure(unit, 'rng_qilin_signet')) mult += 0.14;
-  if (unitHasTreasure(unit, 'rng_mythic_taiji')) mult += 0.18;
+  if (unitHasTreasure(unit, 'rng_mythic_taiji')) mult += 0.16;
   return Number(mult.toFixed(4));
 }
 
@@ -3343,7 +3388,7 @@ export function getBingzhouCritMultiplier(
     mult += 0.2;
   }
   if (unitHasWeapon(unit, 'wpn_mythic_xuanyuan')) {
-    mult += 0.25;
+    mult += 0.22;
   }
   if (
     unitHasWeapon(unit, 'wpn_seondeung_sinno') &&
@@ -3352,18 +3397,18 @@ export function getBingzhouCritMultiplier(
     mult += 0.25;
   }
   if (unitHasTreasure(unit, 'gnt_mythic_qilin_gauntlet')) {
-    mult += 0.25;
+    mult += 0.22;
   } else if (unitHasTreasure(unit, 'gnt_bawang_gauntlet')) {
     mult += 0.2;
   }
   if (unitHasTreasure(unit, 'hrs_mythic_celestial_dragon')) {
-    mult += 0.22;
+    mult += 0.18;
   } else if (unitHasTreasure(unit, 'hrs_feidian_yellow')) {
     mult += 0.18;
   }
   if (defender) {
     if (unitHasTreasure(defender, 'hlm_mythic_dragon_crown')) {
-      mult = 1 + (mult - 1) * 0.65;
+      mult = 1 + (mult - 1) * 0.7;
     } else if (unitHasTreasure(defender, 'hlm_fengchi_crown')) {
       mult = 1 + (mult - 1) * 0.75;
     } else if (unitHasTreasure(defender, 'hlm_tigerskull_helm')) {
@@ -3471,7 +3516,7 @@ export function getBingzhouProportionalDamageProfile(
     (attacker.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL;
 
   if (isLubuMaxBypass) {
-    const enemyBonusPct = totalAliveEnemyCount * 15;
+    const enemyBonusPct = Math.min(5, totalAliveEnemyCount) * 15;
     return {
       active: true,
       isLubuMaxBypass: true,
@@ -3791,11 +3836,53 @@ export function getStrategicFlagState(
     };
   }
   return {
-    unlocked: saved.unlocked ?? defaultUnlocked,
+    unlocked: defaultUnlocked ? true : (saved.unlocked ?? false),
     level: Math.max(1, Math.min(MAX_FLAG_LEVEL, Math.round(saved.level || defaultLevel))),
     progress: Math.max(0, Math.min(100, Math.round(saved.progress || 0))),
     assignedHeroId: saved.assignedHeroId,
   };
+}
+
+export function canUnlockStrategicFlag(
+  flagId: string,
+  strategicFlags?: Record<string, StrategicFlagState>
+): {
+  ok: boolean;
+  reason?: string;
+  requiredFlagId?: StrategicFlagId;
+  requiredName?: string;
+  requiredLevel?: number;
+  currentLevel?: number;
+  requiredUnlocked?: boolean;
+} {
+  const def = STRATEGIC_FLAG_MAP[flagId];
+  if (!def) {
+    return { ok: false, reason: '존재하지 않는 전장 군기입니다.' };
+  }
+  const curState = getStrategicFlagState(flagId, strategicFlags);
+  if (curState.unlocked) {
+    return { ok: false, reason: `${def.name} 군기는 이미 해금되어 있습니다.` };
+  }
+  if (def.requiredFlagId) {
+    const reqDef = STRATEGIC_FLAG_MAP[def.requiredFlagId];
+    const reqLv = def.requiredFlagLevel ?? MAX_FLAG_LEVEL;
+    const reqState = getStrategicFlagState(def.requiredFlagId, strategicFlags);
+    if (!reqState.unlocked || reqState.level < reqLv) {
+      const reqName = reqDef?.name ?? def.requiredFlagId;
+      return {
+        ok: false,
+        requiredFlagId: def.requiredFlagId,
+        requiredName: reqName,
+        requiredLevel: reqLv,
+        currentLevel: reqState.unlocked ? reqState.level : 0,
+        requiredUnlocked: reqState.unlocked,
+        reason: `${reqName} Lv.${reqLv}(만렙) 달성 후 ${def.name} 해금이 열립니다. (현재: ${
+          reqState.unlocked ? `Lv.${reqState.level}` : '미해금'
+        })`,
+      };
+    }
+  }
+  return { ok: true };
 }
 
 export function isStrategicFlagHeirloomHero(flagId?: string, heroId?: string): boolean {
@@ -4103,7 +4190,7 @@ export const HORSE_ITEM_DEFS: Record<
   HORSE_SUMMON: {
     type: 'HORSE_SUMMON',
     name: '군마 소환패 (마패)',
-    price: 320,
+    price: 300,
     bagKey: 'summonTicket',
     summary: '마구간에서 기본 군마 1필 소환 (랜덤 4스킬)',
     detail: '역참의 마패를 사용해 10종의 명마 스킬 중 4종을 랜덤으로 지닌 기본 군마 1필을 마구간에 들입니다.',
@@ -4111,7 +4198,7 @@ export const HORSE_ITEM_DEFS: Record<
   HORSE_FEED: {
     type: 'HORSE_FEED',
     name: '특제 건초 · 말 먹이',
-    price: 90,
+    price: 75,
     bagKey: 'feed',
     summary: '마구간에서 말 경험치 +60 (Lv.1~10 육성)',
     detail: '마구간에서 선택된 군마에게 먹이를 주면 경험치 +60을 획득해 레벨과 장수 지원 스탯이 성장합니다.',
@@ -4119,7 +4206,7 @@ export const HORSE_ITEM_DEFS: Record<
   HORSE_HOOF: {
     type: 'HORSE_HOOF',
     name: '강철 편자 · 말굽',
-    price: 160,
+    price: 150,
     bagKey: 'hoof',
     summary: '마구간에서 말굽 +1 단련 (최대 +5강)',
     detail: '강철 말굽(편자)을 교체해 방어·회피·민첩 보너스를 영구 강화하고 +3/+5강에서 이동/관통 보너스를 얻습니다.',
@@ -4127,7 +4214,7 @@ export const HORSE_ITEM_DEFS: Record<
   HORSE_RETRAIN: {
     type: 'HORSE_RETRAIN',
     name: '백락 조교서',
-    price: 220,
+    price: 180,
     bagKey: 'retrainScroll',
     summary: '마구간에서 말의 4개 스킬을 랜덤 재부여',
     detail: '10종의 삼국지 명마 스킬 풀에서 4개의 고유 스킬을 새롭게 랜덤 추첨하여 말에 부여합니다.',
@@ -4391,10 +4478,10 @@ export function getHeroHorseBonuses(horse?: Pick<HorseInstance, 'grade' | 'level
   const hoofLv = Math.max(0, Math.min(MAX_HOOF_LEVEL, Math.round(horse.hoofLevel || 0)));
   const gradeMult = HORSE_GRADE_META[horse.grade ?? 'NORMAL']?.statScale ?? 1.0;
 
-  // 말 레벨 성장 기본 지원 스탯 (Lv.1 공방체 +3%, 레벨당 공·방·체 +1.5%, Lv.5/+10 추가 민첩/기동)
-  out.atkPct += Math.round((2 + (lv - 1) * 1.2) * gradeMult);
-  out.defPct += Math.round((2 + (lv - 1) * 1.2) * gradeMult);
-  out.hpPct += Math.round((3 + (lv - 1) * 1.5) * gradeMult);
+  // 말 레벨 성장 기본 지원 스탯 (Lv.1 공방 +2%·체력 +3%, 레벨당 공·방 +1.3%·체력 +1.7%)
+  out.atkPct += Math.round((2 + (lv - 1) * 1.3) * gradeMult);
+  out.defPct += Math.round((2 + (lv - 1) * 1.3) * gradeMult);
+  out.hpPct += Math.round((3 + (lv - 1) * 1.7) * gradeMult);
   if (lv >= 5) out.coreAgi += 1;
   if (lv >= 10) {
     out.coreStr += 1;
@@ -4625,7 +4712,7 @@ export function calculateHeroCoreAndDerived(
     const item = inventory.find((i) => i.instanceId === eqInstId);
     if (!item) continue;
     if (eqSlot === 'WEAPON') equippedWeaponId = item.templateId;
-    const st = getItemStatsWithUpgrade(item.templateId, 0);
+    const st = getItemStatsWithUpgrade(item.templateId, item.upgradeLevel ?? 0);
     core.str += st.str ?? 0;
     core.int += st.int ?? 0;
     core.ldr += st.ldr ?? 0;
@@ -4647,7 +4734,7 @@ export function calculateHeroCoreAndDerived(
     } else if (item.templateId === 'hrs_feidian_yellow') {
       bonusEvade += 6;
     } else if (item.templateId === 'hrs_mythic_celestial_dragon') {
-      bonusEvade += 12;
+      bonusEvade += 10;
     } else if (item.templateId === 'rng_jade_seal_ring') {
       bonusEvade += 5;
     } else if (item.templateId === 'rng_qilin_signet') {
@@ -4655,7 +4742,7 @@ export function calculateHeroCoreAndDerived(
     } else if (item.templateId === 'rng_imperial_dragon_ring') {
       bonusEvade += 8;
     } else if (item.templateId === 'rng_mythic_taiji') {
-      bonusEvade += 12;
+      bonusEvade += 10;
     }
   }
 
@@ -5374,7 +5461,7 @@ export function previewAttackDamage(params: {
     : null;
   const atkHorseBonuses = attacker.horseSkillIds?.length
     ? getHeroHorseBonuses({
-        grade: 'NORMAL',
+        grade: attacker.horseGrade ?? 'NORMAL',
         level: attacker.horseLevel ?? 1,
         hoofLevel: attacker.horseHoofLevel ?? 0,
         skillIds: attacker.horseSkillIds,
@@ -5382,7 +5469,7 @@ export function previewAttackDamage(params: {
     : null;
   const defHorseBonuses = defender.horseSkillIds?.length
     ? getHeroHorseBonuses({
-        grade: 'NORMAL',
+        grade: defender.horseGrade ?? 'NORMAL',
         level: defender.horseLevel ?? 1,
         hoofLevel: defender.horseHoofLevel ?? 0,
         skillIds: defender.horseSkillIds,
@@ -5555,7 +5642,7 @@ export function previewAttackDamage(params: {
     if (isBaekmaChargeOrNansa) {
       atkBonusMult += 0.3;
       if (isBaekmaLv10) {
-        atkBonusMult += 0.6;
+        atkBonusMult += 0.48;
       }
     }
     if (
@@ -5612,21 +5699,21 @@ export function previewAttackDamage(params: {
     atkBonusMult += atkHorseBonuses.plainAtkPct / 100;
   }
   if (attackerTerrain === 'PLAIN') {
-    if (unitHasTreasure(attacker, 'hrs_mythic_celestial_dragon')) atkBonusMult += 0.18;
+    if (unitHasTreasure(attacker, 'hrs_mythic_celestial_dragon')) atkBonusMult += 0.15;
     else if (unitHasTreasure(attacker, 'hrs_chitu_redhare')) atkBonusMult += 0.14;
     if (unitHasTreasure(attacker, 'hrs_feidian_yellow')) atkBonusMult += 0.12;
     if (unitHasTreasure(attacker, 'hrs_fergana_steed')) atkBonusMult += 0.08;
   } else if (attackerTerrain === 'FORTRESS') {
-    if (unitHasTreasure(attacker, 'hrs_mythic_celestial_dragon')) atkBonusMult += 0.18;
+    if (unitHasTreasure(attacker, 'hrs_mythic_celestial_dragon')) atkBonusMult += 0.15;
     else if (unitHasTreasure(attacker, 'hrs_feidian_yellow')) atkBonusMult += 0.12;
   }
   if (attackerTerrain === 'RIVER' || targetTerrain === 'RIVER') {
-    if (unitHasTreasure(attacker, 'shp_mythic_azure_ark')) atkBonusMult += 0.28;
+    if (unitHasTreasure(attacker, 'shp_mythic_azure_ark')) atkBonusMult += 0.24;
     else if (unitHasTreasure(attacker, 'shp_louchuan_flagship')) atkBonusMult += 0.2;
     else if (unitHasTreasure(attacker, 'shp_mengchong_ram')) atkBonusMult += 0.14;
   }
   if (unitHasTreasure(attacker, 'bk_mythic_hetu_luoshu')) {
-    atkBonusMult += 0.15;
+    atkBonusMult += 0.13;
   } else if (unitHasTreasure(attacker, 'bk_sunzi_bingfa')) {
     atkBonusMult += 0.1;
   }
@@ -5634,7 +5721,7 @@ export function previewAttackDamage(params: {
     atkBonusMult += 0.15;
   }
   if (unitHasTreasure(attacker, 'rng_mythic_taiji')) {
-    atkBonusMult += 0.12;
+    atkBonusMult += 0.1;
   } else if (unitHasTreasure(attacker, 'rng_imperial_dragon_ring')) {
     atkBonusMult += 0.1;
   }
@@ -5647,7 +5734,7 @@ export function previewAttackDamage(params: {
   ) {
     atkBonusMult += 0.08;
   }
-  // 깃발 오라: 자신 또는 반경 1칸 아군의 구천신룡천기(+12%) / 한실중흥황기(+8%)
+  // 깃발 오라 & 전장 군기 공격 오라 (이중 깃발 오라 상한 +22%)
   const hasMythicFlagAura = allUnits.some(
     (u) =>
       u.team === attacker.team &&
@@ -5655,9 +5742,8 @@ export function previewAttackDamage(params: {
       manhattanDist(u.x, u.y, attacker.x, attacker.y) <= 1 &&
       unitHasTreasure(u, 'flg_mythic_sky_banner')
   );
-  if (hasMythicFlagAura) {
-    atkBonusMult += 0.12;
-  } else if (
+  const hasImperialFlagAura =
+    !hasMythicFlagAura &&
     unitHasTreasure(attacker, 'flg_han_imperial_banner') &&
     allUnits.some(
       (u) =>
@@ -5665,10 +5751,8 @@ export function previewAttackDamage(params: {
         u.uid !== attacker.uid &&
         u.hp > 0 &&
         manhattanDist(u.x, u.y, attacker.x, attacker.y) <= 1
-    )
-  ) {
-    atkBonusMult += 0.08;
-  }
+    );
+  const equipFlagAtkBonus = hasMythicFlagAura ? 0.12 : hasImperialFlagAura ? 0.08 : 0;
 
   // 전장 군기(Strategic Flag) 화속성 보너스 & 반경 내 아군 공격·책략 오라
   if (attackElement === 'FIRE' && (atkFlagTotals?.fireDmgPct ?? 0) > 0) {
@@ -5683,11 +5767,12 @@ export function previewAttackDamage(params: {
     }
     return best;
   }, 0);
-  if (strategicFlagAtkAuraPct > 0) {
-    atkBonusMult += strategicFlagAtkAuraPct / 100;
+  const totalFlagAtkAuraBonus = Math.min(0.22, equipFlagAtkBonus + strategicFlagAtkAuraPct / 100);
+  if (totalFlagAtkAuraBonus > 0) {
+    atkBonusMult += totalFlagAtkAuraBonus;
   }
 
-  // 무기 고유 전투 보너스 (용담은창 돌격·대기병 +15%, 백우선 책략 +12%, 곤륜태청선 책략 +22%, 청룡단월 방어파쇄 +25%, 방천화극 파진 +15%)
+  // 무기 고유 전투 보너스 (용담은창 돌격·대기병 +15%, 백우선 책략 +12%, 곤륜태청선 책략 +20%, 청룡단월 방어파쇄 +25%, 방천화극 파진 +15%)
   if (
     unitHasWeapon(attacker, 'wpn_dragon_spear') &&
     (!skill || skill.id === 'wpn_dragon_dash') &&
@@ -5696,7 +5781,7 @@ export function previewAttackDamage(params: {
     atkBonusMult += 0.15;
   }
   if (unitHasWeapon(attacker, 'wpn_mythic_kunlun_fan') && isMagic) {
-    atkBonusMult += 0.22;
+    atkBonusMult += 0.2;
   } else if (unitHasWeapon(attacker, 'wpn_feather_fan') && isMagic) {
     atkBonusMult += 0.12;
   }
@@ -5745,7 +5830,7 @@ export function previewAttackDamage(params: {
     hasYeonjuSkill &&
     (skill?.id === 'wpn_yeonju' || skill?.id === 'wpn_seondeung_mythic_volley')
   ) {
-    atkBonusMult += 0.28;
+    atkBonusMult += 0.2;
   }
 
   // Trait effects
@@ -5844,10 +5929,7 @@ export function previewAttackDamage(params: {
     atkBonusMult += ratioBonus;
   }
 
-  // 노병(20% 관통) / 특수 병종 관통 / 호표기 전승 / 진법 상성 방어 관통
-  if (attacker.troopClass === 'crossbowman') {
-    defReduction *= 0.8;
-  }
+  // 노병(20% 관통) · 특수 병종 관통 · 호표기 전승 · 신화 보물 관통을 통합 상한(최대 72%) 내 합산
   const hopyogiHeirloomBonus =
     attacker.specialRegimentId === 'hopyogi' &&
     attacker.specialRegimentHeirloomActive &&
@@ -5855,44 +5937,45 @@ export function previewAttackDamage(params: {
       ? 25
       : 0;
   if (targetTerrain === 'RIVER') {
-    if (unitHasTreasure(defender, 'shp_mythic_azure_ark')) defReduction *= 1.28;
+    if (unitHasTreasure(defender, 'shp_mythic_azure_ark')) defReduction *= 1.24;
     else if (unitHasTreasure(defender, 'shp_louchuan_flagship')) defReduction *= 1.2;
     else if (unitHasTreasure(defender, 'shp_mengchong_ram')) defReduction *= 1.14;
   }
   if (attacker.team === 'ALLY') {
     const totalPierce = Math.min(
-      85,
-      (atkRegTotals?.defPiercePct ?? 0) +
+      72,
+      (attacker.troopClass === 'crossbowman' ? 20 : 0) +
+        (atkRegTotals?.defPiercePct ?? 0) +
         (atkFlagTotals?.defPiercePct ?? 0) +
         (atkHorseBonuses?.defPiercePct ?? 0) +
         (attacker.castleArmorPiercePct ?? 0) +
         (skill?.id === 'stg_simgong' ? getSkillStageDamagePct('stg_simgong', skillLv) : 0) +
         (unitHasWeapon(attacker, 'wpn_qinglong_guandao') ? 12 : 0) +
-        (!isMagic && unitHasWeapon(attacker, 'wpn_mythic_xuanyuan') ? 20 : 0) +
-        (skill?.id === 'wpn_mythic_xuanyuan_slash' ? 30 : 0) +
+        (!isMagic && unitHasWeapon(attacker, 'wpn_mythic_xuanyuan') ? 16 : 0) +
+        (skill?.id === 'wpn_mythic_xuanyuan_slash' ? 25 : 0) +
         (!isMagic && unitHasWeapon(attacker, 'wpn_kaishan_axe') ? 15 : 0) +
         (skill?.id === 'wpn_kaishan_cleave' ? 18 : 0) +
         (!isMagic && unitHasWeapon(attacker, 'wpn_zhuge_crossbow') ? 16 : 0) +
         (skill?.id === 'wpn_zhuge_burst' ? 22 : 0) +
-        (!isMagic && hasSeondeungBow ? 18 : 0) +
+        (!isMagic && hasSeondeungBow ? 15 : 0) +
         (hasSeondeungBow &&
         hasYeonjuSkill &&
         (skill?.id === 'wpn_yeonju' || skill?.id === 'wpn_seondeung_mythic_volley')
-          ? 30
+          ? 22
           : 0) +
         (attacker.traits.includes('growth_sharpshooter') && attacker.stats.attackRange >= 2
           ? Math.min(25, Math.floor(attacker.level * 1.1) + (attacker.promotionTier ?? 0) * 3)
           : 0) +
-        (!isMagic && unitHasTreasure(attacker, 'gnt_mythic_qilin_gauntlet') ? 20 : 0) +
+        (!isMagic && unitHasTreasure(attacker, 'gnt_mythic_qilin_gauntlet') ? 16 : 0) +
         (!isMagic && unitHasTreasure(attacker, 'gnt_bawang_gauntlet') ? 14 : 0) +
-        (skill?.id === 'gnt_mythic_qilin_breaker' ? 32 : 0) +
+        (skill?.id === 'gnt_mythic_qilin_breaker' ? 26 : 0) +
         (skill?.id === 'gnt_bawang_smash' ? 25 : 0) +
-        (skill?.id === 'hrs_mythic_celestial_rush' ? 24 : 0) +
+        (skill?.id === 'hrs_mythic_celestial_rush' ? 20 : 0) +
         (skill?.id === 'hrs_chitu_charge_skill' ? 18 : 0) +
         (isSakpungIgnoreFacing ? 15 : 0) +
         (skill?.id === 'reg_hwageuk_hoengso' &&
         isLubuBingzhouFullConditionActive(attacker, resolvedAtkForm ?? formationId)
-          ? 35
+          ? 28
           : 0) +
         hopyogiHeirloomBonus
     );
@@ -5901,8 +5984,9 @@ export function previewAttackDamage(params: {
     }
   } else if (attacker.team === 'ENEMY') {
     const enemyPierce = Math.min(
-      28,
-      (attacker.era === 'ANCIENT_LEGEND' ? 10 : 0) +
+      36,
+      (attacker.troopClass === 'crossbowman' ? 15 : 0) +
+        (attacker.era === 'ANCIENT_LEGEND' ? 10 : 0) +
         (attacker.isBoss ? 10 : 0) +
         (attacker.level >= 14 ? 8 : 0)
     );
@@ -5934,23 +6018,26 @@ export function previewAttackDamage(params: {
     raw *= 1.25; // 궤주: 받는 피해 +25%
   }
 
+  // 장비·병종·군기·진형 피격 경감 누적 (글로벌 최소 피해 하한 40% 보장)
+  let mitigationMult = 1.0;
+
   // 방패병(shield_infantry) 특수: 받는 피해 -18% 경감
   if (defender.troopClass === 'shield_infantry') {
-    raw *= 0.82;
+    mitigationMult *= 0.82;
   }
 
   // 자웅일대검(wpn_twin_swords) 및 방어구(ARMOR) 피해 경감 보정
   if (unitHasWeapon(defender, 'wpn_twin_swords')) {
-    raw *= 0.92;
+    mitigationMult *= 0.92;
   }
   if (unitHasArmor(defender, 'arm_mythic_xuanwu_mail')) {
-    raw *= 0.82;
+    mitigationMult *= 0.84;
   }
   if (unitHasArmor(defender, 'arm_myeonggwang_plate')) {
-    raw *= 0.86;
+    mitigationMult *= 0.86;
   }
   if (unitHasArmor(defender, 'arm_bagua_robe')) {
-    raw *= isMagic ? 0.78 : 0.9;
+    mitigationMult *= isMagic ? 0.78 : 0.9;
   }
   if (unitHasArmor(defender, 'arm_baekeun_scale')) {
     const isRangedOrAoe =
@@ -5958,51 +6045,48 @@ export function previewAttackDamage(params: {
       Boolean(skill && skill.range >= 2) ||
       getEffectiveAttackRange(attacker, attackerTerrain) >= 2;
     if (isRangedOrAoe) {
-      raw *= 0.88;
+      mitigationMult *= 0.88;
     }
   }
   if (unitHasArmor(defender, 'arm_rattan_bulwark') && !isMagic) {
-    raw *= 0.82;
+    mitigationMult *= 0.82;
   }
   if (unitHasArmor(defender, 'arm_iron_brigandine')) {
-    raw *= 0.92;
+    mitigationMult *= 0.92;
   }
   // 투구(HELMET)·배(SHIP)·깃발(FLAG) 및 전마(HORSE) 피격 경감 보정
   if (unitHasTreasure(defender, 'hlm_mythic_dragon_crown')) {
-    raw *= 0.86;
+    mitigationMult *= 0.88;
   } else if (unitHasTreasure(defender, 'hlm_tigerskull_helm')) {
-    raw *= 0.9;
+    mitigationMult *= 0.9;
   } else if (unitHasTreasure(defender, 'hlm_bronze_cap')) {
-    raw *= 0.94;
+    mitigationMult *= 0.94;
   }
   if (unitHasTreasure(defender, 'shp_mythic_azure_ark')) {
-    raw *= 0.9;
+    mitigationMult *= 0.92;
   }
   if (unitHasTreasure(defender, 'hrs_fergana_steed')) {
-    raw *= 0.93;
+    mitigationMult *= 0.93;
   }
-  const flagDefAuraMult = allUnits.reduce((best, u) => {
+  const equipFlagDefReducePct = allUnits.reduce((best, u) => {
     if (
       u.team === defender.team &&
       u.hp > 0 &&
       manhattanDist(u.x, u.y, defender.x, defender.y) <= 1
     ) {
-      if (unitHasTreasure(u, 'flg_mythic_sky_banner')) return Math.min(best, 0.88);
-      if (unitHasTreasure(u, 'flg_han_imperial_banner')) return Math.min(best, 0.92);
-      if (unitHasTreasure(u, 'flg_iron_command')) return Math.min(best, 0.94);
+      if (unitHasTreasure(u, 'flg_mythic_sky_banner')) return Math.max(best, 10);
+      if (unitHasTreasure(u, 'flg_han_imperial_banner')) return Math.max(best, 8);
+      if (unitHasTreasure(u, 'flg_iron_command')) return Math.max(best, 6);
     }
     return best;
-  }, 1);
-  if (flagDefAuraMult < 1) {
-    raw *= flagDefAuraMult;
-  }
+  }, 0);
 
   // 특수 병종·전장 군기·성채 수비진·명마 피격 감소
   if ((defRegTotals?.dmgTakenReductionPct ?? 0) > 0) {
-    raw *= Math.max(0.45, 1 - (defRegTotals?.dmgTakenReductionPct ?? 0) / 100);
+    mitigationMult *= Math.max(0.5, 1 - (defRegTotals?.dmgTakenReductionPct ?? 0) / 100);
   }
   if ((defFlagTotals?.dmgTakenReductionPct ?? 0) > 0) {
-    raw *= Math.max(0.5, 1 - (defFlagTotals?.dmgTakenReductionPct ?? 0) / 100);
+    mitigationMult *= Math.max(0.55, 1 - (defFlagTotals?.dmgTakenReductionPct ?? 0) / 100);
   }
   const strategicFlagDefAuraPct = allUnits.reduce((best, u) => {
     if (u.team === defender.team && u.hp > 0 && u.strategicFlagId) {
@@ -6013,17 +6097,18 @@ export function previewAttackDamage(params: {
     }
     return best;
   }, 0);
-  if (strategicFlagDefAuraPct > 0) {
-    raw *= Math.max(0.65, 1 - strategicFlagDefAuraPct / 100);
+  const combinedFlagDefReducePct = Math.min(16, equipFlagDefReducePct + strategicFlagDefAuraPct);
+  if (combinedFlagDefReducePct > 0) {
+    mitigationMult *= 1 - combinedFlagDefReducePct / 100;
   }
   if (defender.team === 'ALLY' && defender.readinessStanceId === 'IRON_PHALANX') {
-    raw *= 0.92;
+    mitigationMult *= 0.92;
   }
   if ((defHorseBonuses?.dmgTakenReductionPct ?? 0) > 0) {
-    raw *= Math.max(0.55, 1 - (defHorseBonuses?.dmgTakenReductionPct ?? 0) / 100);
+    mitigationMult *= Math.max(0.55, 1 - (defHorseBonuses?.dmgTakenReductionPct ?? 0) / 100);
   }
   if (defender.specialRegimentId === 'deunggap' && defender.specialRegimentHeirloomActive && !isMagic) {
-    raw *= (defender.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL ? 0.68 : 0.75;
+    mitigationMult *= (defender.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL ? 0.68 : 0.75;
   }
   // 단양병 전승: 보호막/방어상승/방어태세 시 받는 피해 추가 -20%
   if (
@@ -6031,9 +6116,9 @@ export function previewAttackDamage(params: {
     defender.specialRegimentHeirloomActive &&
     (defender.isGuarding || defender.statuses.some((s) => s.type === 'SHIELD' || s.type === 'DEF_UP'))
   ) {
-    raw *= 0.8;
+    mitigationMult *= 0.8;
   }
-  // 현무철옹위 전승: 성채/산악 지형 또는 보호막/방어상승/방어태세 시 받는 피해 -22%(만렙 -32%)
+  // 현무철옹위 전승: 성채/산악 지형 또는 보호막/방어상승/방어태세 시 받는 피해 -20%(만렙 -26%)
   if (
     defender.specialRegimentId === 'hyeonmu_cheolong' &&
     defender.specialRegimentHeirloomActive &&
@@ -6042,8 +6127,9 @@ export function previewAttackDamage(params: {
       defender.isGuarding ||
       defender.statuses.some((s) => s.type === 'SHIELD' || s.type === 'DEF_UP'))
   ) {
-    raw *= (defender.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL ? 0.68 : 0.78;
+    mitigationMult *= (defender.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL ? 0.74 : 0.8;
   }
+  raw *= Math.max(0.4, mitigationMult);
 
   const assistNames: string[] = [];
 

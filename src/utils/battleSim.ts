@@ -746,6 +746,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       readinessStanceId,
       horseId: assignedHorse?.id,
       horseName: assignedHorse?.name,
+      horseGrade: assignedHorse?.grade,
       horseLevel: assignedHorse?.level,
       horseHoofLevel: assignedHorse?.hoofLevel,
       horseSkillIds: assignedHorse?.skillIds,
@@ -826,7 +827,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
 
   const applyStatus = (u: BattleUnit, type: BattleUnit['statuses'][number]['type'], turns: number) => {
     if (NEGATIVE_STATUS_TYPES.includes(type)) {
-      if (unitHasTreasure(u, 'hlm_mythic_dragon_crown') && rng() < 0.55) return;
+      if (unitHasTreasure(u, 'hlm_mythic_dragon_crown') && rng() < 0.48) return;
       if (unitHasTreasure(u, 'hlm_fengchi_crown') && rng() < 0.4) return;
     }
     u.statuses = [...u.statuses.filter((s) => s.type !== type), { type, turns }];
@@ -895,7 +896,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         }
         if (skill.id === 'rng_mythic_taiji_harmony') {
           ally.statuses = ally.statuses.filter((s) => !NEGATIVE_STATUS_TYPES.includes(s.type));
-          ally.hp = Math.min(ally.stats.maxHp, ally.hp + Math.max(12, Math.round(ally.stats.maxHp * 0.15)));
+          ally.hp = Math.min(ally.stats.maxHp, ally.hp + Math.max(12, Math.round(ally.stats.maxHp * 0.12)));
           ally.sp = Math.min(ally.stats.maxSp, ally.sp + 12);
         }
         if (skill.statusEffect) applyStatus(ally, skill.statusEffect, skill.statusDuration ?? 2);
@@ -933,7 +934,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
           ally.hp = Math.min(ally.stats.maxHp, ally.hp + Math.max(10, Math.round(ally.stats.maxHp * 0.12)));
         }
         if (skill.id === 'flg_mythic_sky_command') {
-          ally.sp = Math.min(ally.stats.maxSp, ally.sp + 14);
+          ally.sp = Math.min(ally.stats.maxSp, ally.sp + 12);
         }
         if (skill.id === 'arm_gale_evasion' || skill.id === 'gnt_steady_aim') {
           if (skill.id === 'arm_gale_evasion') applyStatus(ally, 'SHIELD', 1);
@@ -1096,7 +1097,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       if (enemy.hp > 0 && skill.id === 'gnt_bawang_smash' && rng() < 0.38) {
         applyStatus(enemy, 'STUN', 1);
       }
-      if (enemy.hp > 0 && skill.id === 'gnt_mythic_qilin_breaker' && rng() < 0.55) {
+      if (enemy.hp > 0 && skill.id === 'gnt_mythic_qilin_breaker' && rng() < 0.5) {
         applyStatus(enemy, 'STUN', 1);
       }
       if (enemy.hp > 0 && skill.id === 'wpn_mythic_kunlun_tempest') {
@@ -1150,7 +1151,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     }
     if (caster.team === 'ALLY' && caster.hp > 0 && totalSkillDmg > 0) {
       if (unitHasTreasure(caster, 'gnt_mythic_qilin_gauntlet')) {
-        caster.hp = Math.min(caster.stats.maxHp, caster.hp + Math.max(8, Math.round(totalSkillDmg * 0.08)));
+        caster.hp = Math.min(caster.stats.maxHp, caster.hp + Math.max(8, Math.round(totalSkillDmg * 0.06)));
       } else if (unitHasTreasure(caster, 'gnt_qinglong_bracer')) {
         caster.hp = Math.min(caster.stats.maxHp, caster.hp + Math.max(5, Math.round(totalSkillDmg * 0.05)));
       }
@@ -1271,7 +1272,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     }
     if (attacker.team === 'ALLY' && attacker.hp > 0 && dmg > 0) {
       if (unitHasTreasure(attacker, 'gnt_mythic_qilin_gauntlet')) {
-        attacker.hp = Math.min(attacker.stats.maxHp, attacker.hp + Math.max(8, Math.round(dmg * 0.08)));
+        attacker.hp = Math.min(attacker.stats.maxHp, attacker.hp + Math.max(8, Math.round(dmg * 0.06)));
       } else if (unitHasTreasure(attacker, 'gnt_qinglong_bracer')) {
         attacker.hp = Math.min(attacker.stats.maxHp, attacker.hp + Math.max(5, Math.round(dmg * 0.05)));
       }
@@ -1297,9 +1298,9 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     }
     if (attacker.team === 'ALLY' && attacker.horseSkillIds?.length) {
       const hb = getHeroHorseBonuses({
-        grade: 'LEGENDARY',
-        level: attacker.horseLevel ?? 10,
-        hoofLevel: attacker.horseHoofLevel ?? 5,
+        grade: attacker.horseGrade ?? 'NORMAL',
+        level: attacker.horseLevel ?? 1,
+        hoofLevel: attacker.horseHoofLevel ?? 0,
         skillIds: attacker.horseSkillIds,
       });
       if (hb.lifestealPct > 0) {
@@ -1360,7 +1361,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
           const isMythicWonsa = bowHelper.equippedWeaponTemplateId === 'wpn_seondeung_sinno';
           defender.hp = Math.max(
             0,
-            defender.hp - Math.max(12, Math.round(bowHelper.stats.atk * (isMythicWonsa ? 0.56 : 0.48)))
+            defender.hp - Math.max(12, Math.round(bowHelper.stats.atk * (isMythicWonsa ? 0.52 : 0.48)))
           );
         }
       }
@@ -1401,7 +1402,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         const defCounterBonusMult =
           defender.team === 'ALLY'
             ? 1 +
-              ((unitHasTreasure(defender, 'gnt_mythic_qilin_gauntlet') ? 35 : 0) +
+              ((unitHasTreasure(defender, 'gnt_mythic_qilin_gauntlet') ? 28 : 0) +
                 (unitHasTreasure(defender, 'gnt_bawang_gauntlet') ? 22 : 0) +
                 (unitHasTreasure(defender, 'gnt_qinglong_bracer') ? 25 : 0)) /
                 100
@@ -1722,7 +1723,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
           const treasureCounterBonus =
             1 +
             (twinSwordCounterBonusPct +
-              (unitHasTreasure(bestAlly, 'gnt_mythic_qilin_gauntlet') ? 35 : 0) +
+              (unitHasTreasure(bestAlly, 'gnt_mythic_qilin_gauntlet') ? 28 : 0) +
               (unitHasTreasure(bestAlly, 'gnt_bawang_gauntlet') ? 22 : 0) +
               (unitHasTreasure(bestAlly, 'gnt_qinglong_bracer') ? 25 : 0)) /
               100;
@@ -1730,7 +1731,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
           enemy.hp = Math.max(0, enemy.hp - counterDmg);
           if (bestAlly.hp > 0) {
             if (unitHasTreasure(bestAlly, 'gnt_mythic_qilin_gauntlet')) {
-              bestAlly.hp = Math.min(bestAlly.stats.maxHp, bestAlly.hp + Math.max(8, Math.round(counterDmg * 0.08)));
+              bestAlly.hp = Math.min(bestAlly.stats.maxHp, bestAlly.hp + Math.max(8, Math.round(counterDmg * 0.06)));
             } else if (unitHasTreasure(bestAlly, 'gnt_qinglong_bracer')) {
               bestAlly.hp = Math.min(bestAlly.stats.maxHp, bestAlly.hp + Math.max(5, Math.round(counterDmg * 0.05)));
             }
@@ -1765,7 +1766,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         hp = Math.max(0, hp - Math.max(8, Math.round(u.stats.maxHp * 0.08)));
       }
       if (u.team === 'ALLY' && unitHasArmor(u, 'arm_mythic_xuanwu_mail') && hp > 0 && hp < u.stats.maxHp) {
-        hp = Math.min(u.stats.maxHp, hp + Math.max(8, Math.round(u.stats.maxHp * 0.06)));
+        hp = Math.min(u.stats.maxHp, hp + Math.max(8, Math.round(u.stats.maxHp * 0.05)));
       }
       if (u.team === 'ALLY' && unitHasArmor(u, 'arm_bagua_robe') && hp > 0 && hp < u.stats.maxHp) {
         hp = Math.min(u.stats.maxHp, hp + Math.max(6, Math.round(u.stats.maxHp * 0.06)));
@@ -1787,9 +1788,9 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       const horseSpRegen =
         u.team === 'ALLY' && u.horseSkillIds?.length
           ? getHeroHorseBonuses({
-              grade: 'LEGENDARY',
-              level: u.horseLevel ?? 10,
-              hoofLevel: u.horseHoofLevel ?? 5,
+              grade: u.horseGrade ?? 'NORMAL',
+              level: u.horseLevel ?? 1,
+              hoofLevel: u.horseHoofLevel ?? 0,
               skillIds: u.horseSkillIds,
             }).spPerTurn
           : 0;
@@ -1802,7 +1803,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
             (unitHasTreasure(u, 'bk_mythic_hetu_luoshu') ? 8 : 0) +
             (unitHasTreasure(u, 'bk_taiping_yao') ? 5 : 0) +
             (unitHasTreasure(u, 'bk_sunzi_bingfa') ? 4 : 0) +
-            (unitHasTreasure(u, 'rng_mythic_taiji') ? 8 : 0) +
+            (unitHasTreasure(u, 'rng_mythic_taiji') ? 7 : 0) +
             (unitHasTreasure(u, 'rng_imperial_dragon_ring') ? 6 : 0) +
             (unitHasTreasure(u, 'rng_qilin_signet') ? 4 : 0)
           : 0;

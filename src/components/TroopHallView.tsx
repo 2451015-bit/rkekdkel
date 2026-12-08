@@ -38,6 +38,8 @@ import {
   StrategicFlagState,
 } from '../types/game';
 import {
+  canUnlockSpecialRegiment,
+  canUnlockStrategicFlag,
   getHeroActiveTroopClass,
   getHeroAssignedSpecialRegiment,
   getHeroAssignedStrategicFlag,
@@ -270,6 +272,14 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
   };
 
   const handleUnlockClick = (reg: SpecialRegimentDef) => {
+    const prereq = canUnlockSpecialRegiment(reg.id, specialRegiments);
+    if (!prereq.ok) {
+      setFeedback({
+        text: prereq.reason ?? '선행 병종 Lv.10(만렙) 달성 후 해금할 수 있습니다.',
+        tone: 'WARN',
+      });
+      return;
+    }
     const goldCost = reg.unlockGold ?? 400;
     const manualCost = reg.unlockManuals ?? 1;
     if (gold < goldCost || classManuals < manualCost) {
@@ -467,6 +477,14 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
   };
 
   const handleUnlockFlagClick = (flag: StrategicFlagDef) => {
+    const prereq = canUnlockStrategicFlag(flag.id, strategicFlags);
+    if (!prereq.ok) {
+      setFlagFeedback({
+        text: prereq.reason ?? '선행 군기 Lv.10(만렙) 달성 후 해금할 수 있습니다.',
+        tone: 'WARN',
+      });
+      return;
+    }
     const goldCost = flag.unlockGold ?? 420;
     const manualCost = flag.unlockManuals ?? 2;
     if (gold < goldCost || classManuals < manualCost) {
@@ -669,9 +687,9 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                 </p>
               </div>
               <div className="rounded border border-[#46331F] bg-[#130D07] p-2.5 space-y-1">
-                <div className="font-bold text-[#F3CA67]">③ Lv.1~10 강화 및 장수 정보 연동</div>
+                <div className="font-bold text-[#F3CA67]">③ Lv.10 만렙 순차 해금 및 장수 정보 연동</div>
                 <p className="text-[#C7B59B] leading-relaxed">
-                  해금된 깃발은 Lv.10까지 강화해 오라와 스탯을 키울 수 있으며,{' '}
+                  병종과 동일하게 진영별 1단계 깃발을 <strong className="text-[#6AD19E]">Lv.10(만렙)</strong>까지 강화해야 다음 단계 깃발이 열리며,{' '}
                   <strong className="text-[#F7DC94]">출전 장수 상세의 [깃발] 슬롯</strong>에서도 즉시 교체·착용할 수 있습니다.
                 </p>
               </div>
@@ -726,11 +744,12 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
               })}
             </aside>
 
-            <section className="flex-1 min-w-0 grid grid-cols-1 @md:grid-cols-2 gap-3 @2xl:gap-4">
+            <section className="flex-1 min-w-0 grid grid-cols-1 @md:grid-cols-3 gap-3 @2xl:gap-4">
               {activeFlagCamp.flags.map((flag) => {
                 const st = getFlagState(flag);
                 const isSelected = flag.id === selectedFlag.id;
                 const isLocked = !st.unlocked;
+                const flagPrereq = isLocked ? canUnlockStrategicFlag(flag.id, strategicFlags) : null;
                 const imgFailed = Boolean(failedImages[flag.id]);
                 const wearer = st.assignedHeroId ? HERO_TEMPLATES[st.assignedHeroId] : undefined;
                 const cardHeirloom = Boolean(
@@ -826,7 +845,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                     )}
 
                     <div className="relative z-20 mt-auto pt-12 pb-3 px-3 bg-gradient-to-t from-[#140D07] via-[#1B1209]/92 to-transparent text-center space-y-1">
-                      {!isLocked && (
+                      {!isLocked ? (
                         <>
                           <div
                             className={`text-[11px] font-bold tracking-wide ${
@@ -849,6 +868,18 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                               : `강화 진도: ${st.progress}%`}
                           </div>
                         </>
+                      ) : (
+                        <div
+                          className={`text-[11px] font-bold tracking-wide ${
+                            flagPrereq?.ok ? 'text-[#6AD19E]' : 'text-[#F09A8E]'
+                          }`}
+                        >
+                          {flagPrereq?.ok
+                            ? '선행 만렙 달성 · 해금 가능'
+                            : flagPrereq?.requiredName
+                            ? `선행: ${flagPrereq.requiredName} Lv.${flagPrereq.requiredLevel} (${flagPrereq.currentLevel ?? 0}/${flagPrereq.requiredLevel})`
+                            : '잠금 상태'}
+                        </div>
                       )}
                       <div className="text-xs @xl:text-[13px] font-semibold text-[#D6BE88] tracking-wide">
                         {flag.suitability}
@@ -897,17 +928,28 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
 
               <div className="flex flex-wrap items-center gap-3 shrink-0 text-xs">
                 {!selectedFlagState.unlocked ? (
-                  <button
-                    type="button"
-                    data-testid={`unlock-flag-${selectedFlag.id}`}
-                    onClick={() => handleUnlockFlagClick(selectedFlag)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-gradient-to-b from-[#E3B860] to-[#C29237] hover:brightness-110 text-[#14100A] font-bold transition-all cursor-pointer whitespace-nowrap shadow"
-                  >
-                    <Lock className="w-3.5 h-3.5" />
-                    <span>
-                      깃발 해금 (은화 {selectedFlag.unlockGold} · 교본 {selectedFlag.unlockManuals})
-                    </span>
-                  </button>
+                  (() => {
+                    const prereq = canUnlockStrategicFlag(selectedFlag.id, strategicFlags);
+                    return (
+                      <button
+                        type="button"
+                        data-testid={`unlock-flag-${selectedFlag.id}`}
+                        onClick={() => handleUnlockFlagClick(selectedFlag)}
+                        className={`inline-flex items-center gap-1.5 px-4 py-2 rounded font-bold transition-all cursor-pointer whitespace-nowrap shadow ${
+                          prereq.ok
+                            ? 'bg-gradient-to-b from-[#E3B860] to-[#C29237] hover:brightness-110 text-[#14100A]'
+                            : 'border border-[#7A5B32] bg-[#24180D] text-[#E6B8A8] hover:border-[#C87D55]'
+                        }`}
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                        <span>
+                          {prereq.ok
+                            ? `깃발 해금 (은화 ${selectedFlag.unlockGold} · 교본 ${selectedFlag.unlockManuals})`
+                            : `${prereq.requiredName} Lv.${prereq.requiredLevel} 필요 (${prereq.currentLevel ?? 0}/${prereq.requiredLevel})`}
+                        </span>
+                      </button>
+                    );
+                  })()
                 ) : selectedFlagState.level >= MAX_FLAG_LEVEL && selectedFlagState.progress >= 100 ? (
                   <span className="px-4 py-2 rounded border border-[#6E5632] bg-[#241A10] text-[#E6C97E] font-bold whitespace-nowrap">
                     군기 강화 완료 (Lv.{MAX_FLAG_LEVEL} 최대)
@@ -1377,10 +1419,10 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
           className="rounded border border-[#6E5330] bg-[#19110A] p-3 grid grid-cols-1 @xl:grid-cols-3 gap-2.5 text-[11.5px]"
         >
           <div className="rounded border border-[#46331F] bg-[#130D07] p-2.5 space-y-1">
-            <div className="font-bold text-[#F3CA67]">① Lv.1 시작 · 훈련 및 단계 보너스</div>
+            <div className="font-bold text-[#F3CA67]">① Lv.1 시작 · Lv.10 만렙 순차 해금</div>
             <p className="text-[#C7B59B] leading-relaxed">
-              모든 특수 병종은 <strong className="text-[#FAF0DC]">Lv.1</strong>부터 육성합니다. 은화를 투자해 훈련 진도 100%를 채우면 Lv이 오르며,{' '}
-              <strong className="text-[#6AD19E]">Lv.1·3·5·7·10 훈련 보너스</strong>와 레벨당 능력치가 장수 스탯 및 전투에 즉시 반영됩니다.
+              모든 특수 병종은 <strong className="text-[#FAF0DC]">Lv.1</strong>부터 육성하며 진영 내 이전 병종을{' '}
+              <strong className="text-[#6AD19E]">Lv.10(만렙)</strong>까지 훈련해야 다음 단계 병종을 해금할 수 있습니다.
             </p>
           </div>
           <div className="rounded border border-[#46331F] bg-[#130D07] p-2.5 space-y-1">
@@ -1461,6 +1503,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
             const st = getRegimentState(reg);
             const isSelected = reg.id === selectedRegiment.id;
             const isLocked = !st.unlocked;
+            const regPrereq = isLocked ? canUnlockSpecialRegiment(reg.id, specialRegiments) : null;
             const imgFailed = Boolean(failedImages[reg.id]);
             const assignedHero = st.assignedHeroId ? HERO_TEMPLATES[st.assignedHeroId] : undefined;
             const cardHeirloom = Boolean(
@@ -1565,7 +1608,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
 
                 {/* Bottom Gradient Scrim & Info Lines */}
                 <div className="relative z-20 mt-auto pt-12 pb-3 px-3 bg-gradient-to-t from-[#140D07] via-[#1B1209]/92 to-transparent text-center space-y-1">
-                  {!isLocked && (
+                  {!isLocked ? (
                     <>
                       <div
                         className={`text-[11px] font-bold tracking-wide ${
@@ -1588,6 +1631,18 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                           : `훈련 진도: ${st.progress}%`}
                       </div>
                     </>
+                  ) : (
+                    <div
+                      className={`text-[11px] font-bold tracking-wide ${
+                        regPrereq?.ok ? 'text-[#6AD19E]' : 'text-[#F09A8E]'
+                      }`}
+                    >
+                      {regPrereq?.ok
+                        ? '선행 만렙 달성 · 해금 가능'
+                        : regPrereq?.requiredName
+                        ? `선행: ${regPrereq.requiredName} Lv.${regPrereq.requiredLevel} (${regPrereq.currentLevel ?? 0}/${regPrereq.requiredLevel})`
+                        : '잠금 상태'}
+                    </div>
                   )}
                   <div className="text-xs @xl:text-[13px] font-semibold text-[#D6BE88] tracking-wide">
                     {reg.suitability}
@@ -1646,16 +1701,28 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
             </div>
 
             {!selectedState.unlocked ? (
-              <button
-                type="button"
-                onClick={() => handleUnlockClick(selectedRegiment)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-gradient-to-b from-[#E3B860] to-[#C29237] hover:brightness-110 text-[#14100A] font-bold transition-all cursor-pointer whitespace-nowrap shadow"
-              >
-                <Lock className="w-3.5 h-3.5" />
-                <span>
-                  해금하기 (은화 {selectedRegiment.unlockGold ?? 400} · 교본 {selectedRegiment.unlockManuals ?? 1})
-                </span>
-              </button>
+              (() => {
+                const prereq = canUnlockSpecialRegiment(selectedRegiment.id, specialRegiments);
+                return (
+                  <button
+                    type="button"
+                    data-testid={`unlock-regiment-${selectedRegiment.id}`}
+                    onClick={() => handleUnlockClick(selectedRegiment)}
+                    className={`inline-flex items-center gap-1.5 px-4 py-2 rounded font-bold transition-all cursor-pointer whitespace-nowrap shadow ${
+                      prereq.ok
+                        ? 'bg-gradient-to-b from-[#E3B860] to-[#C29237] hover:brightness-110 text-[#14100A]'
+                        : 'border border-[#7A5B32] bg-[#24180D] text-[#E6B8A8] hover:border-[#C87D55]'
+                    }`}
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>
+                      {prereq.ok
+                        ? `해금하기 (은화 ${selectedRegiment.unlockGold ?? 400} · 교본 ${selectedRegiment.unlockManuals ?? 1})`
+                        : `${prereq.requiredName} Lv.${prereq.requiredLevel} 필요 (${prereq.currentLevel ?? 0}/${prereq.requiredLevel})`}
+                    </span>
+                  </button>
+                );
+              })()
             ) : selectedState.level >= MAX_REGIMENT_LEVEL && selectedState.progress >= 100 ? (
               <span className="px-4 py-2 rounded border border-[#6E5632] bg-[#241A10] text-[#E6C97E] font-bold whitespace-nowrap">
                 정예 훈련 완료 (Lv.{MAX_REGIMENT_LEVEL} 최대)

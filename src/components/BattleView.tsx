@@ -784,6 +784,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           baekmaTempRangeBonus: false,
           horseId: assignedHorse?.id,
           horseName: assignedHorse?.name,
+          horseGrade: assignedHorse?.grade,
           horseLevel: assignedHorse?.level,
           horseHoofLevel: assignedHorse?.hoofLevel,
           horseSkillIds: assignedHorse?.skillIds,
@@ -1735,7 +1736,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   // Apply status effect cleanly
   const applyStatusSafe = (unitRef: BattleUnit, statusType: StatusEffectType, turns: number): boolean => {
     if (NEGATIVE_STATUS_TYPES.includes(statusType)) {
-      if (unitHasTreasure(unitRef, 'hlm_mythic_dragon_crown') && Math.random() < 0.55) {
+      if (unitHasTreasure(unitRef, 'hlm_mythic_dragon_crown') && Math.random() < 0.48) {
         spawnPopup(unitRef.x, unitRef.y, '진룡 저항!', 'INFO');
         return false;
       }
@@ -1800,7 +1801,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     setWonsaTurnUses(wonsaTurnUsesRef.current);
 
     const isMythicWonsa = unitHasWeapon(bowHelper, 'wpn_seondeung_sinno');
-    let assistDmg = Math.max(12, Math.round(bowHelper.stats.atk * (isMythicWonsa ? 0.56 : 0.48)));
+    let assistDmg = Math.max(12, Math.round(bowHelper.stats.atk * (isMythicWonsa ? 0.52 : 0.48)));
     const critChance = getUnitLiveCritProfile(bowHelper, bowHelper.formationId ?? formationId).critRate;
     const assistCrit = Math.random() * 100 < critChance;
     if (assistCrit) {
@@ -2159,7 +2160,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     // 0-C. Equipped Horse & 장갑 On-Hit Lifesteal
     if (attRef.team === 'ALLY' && attRef.hp > 0 && dmg > 0) {
       if (unitHasTreasure(attRef, 'gnt_mythic_qilin_gauntlet')) {
-        const bracerHeal = Math.max(8, Math.round(dmg * 0.08));
+        const bracerHeal = Math.max(8, Math.round(dmg * 0.06));
         attRef.hp = Math.min(attRef.stats.maxHp, attRef.hp + bracerHeal);
         spawnPopup(attRef.x, attRef.y, `기린 흡혈 ↑${bracerHeal}`, 'HEAL');
         addLog(`[기린파쇄천갑] ${attRef.name} 병력 ${bracerHeal} 흡혈!`, 'HEAL');
@@ -2172,7 +2173,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     }
     if (attRef.team === 'ALLY' && attRef.hp > 0 && attRef.horseSkillIds?.length) {
       const hBonuses = getHeroHorseBonuses({
-        grade: 'NORMAL',
+        grade: attRef.horseGrade ?? 'NORMAL',
         level: attRef.horseLevel ?? 1,
         hoofLevel: attRef.horseHoofLevel ?? 0,
         skillIds: attRef.horseSkillIds,
@@ -2729,7 +2730,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         }
         if (skill.id === 'rng_mythic_taiji_harmony') {
           ally.statuses = ally.statuses.filter((s) => !NEGATIVE_STATUS_TYPES.includes(s.type));
-          const taijiHeal = Math.max(12, Math.round(ally.stats.maxHp * 0.15));
+          const taijiHeal = Math.max(12, Math.round(ally.stats.maxHp * 0.12));
           ally.hp = Math.min(ally.stats.maxHp, ally.hp + taijiHeal);
           ally.sp = Math.min(ally.stats.maxSp, ally.sp + 12);
         }
@@ -2788,7 +2789,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           ally.hp = Math.min(ally.stats.maxHp, ally.hp + flgHeal);
         }
         if (skill.id === 'flg_mythic_sky_command') {
-          ally.sp = Math.min(ally.stats.maxSp, ally.sp + 14);
+          ally.sp = Math.min(ally.stats.maxSp, ally.sp + 12);
         }
         if (skill.id === 'arm_gale_evasion' || skill.id === 'gnt_steady_aim') {
           if (skill.id === 'arm_gale_evasion') {
@@ -3317,7 +3318,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           applyStatusSafe(enemy, 'STUN', 1);
           addLog(`[패왕파쇄격] ${enemy.name}에게 1턴 기절 부여!`, 'SYNERGY');
         }
-        if (enemy.hp > 0 && skill.id === 'gnt_mythic_qilin_breaker' && Math.random() < 0.55) {
+        if (enemy.hp > 0 && skill.id === 'gnt_mythic_qilin_breaker' && Math.random() < 0.5) {
           applyStatusSafe(enemy, 'STUN', 1);
           addLog(`[기린파쇄천격] ${enemy.name}에게 1턴 기절 부여!`, 'SYNERGY');
         }
@@ -3328,7 +3329,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           applyStatusSafe(enemy, 'MORALE_DOWN', 2);
         }
 
-        // 현무철옹위 [철옹 반탄 갑주]: 적 공격 스킬 피격 시에도 방어력 비례 반탄 & SP+8
+        // 현무철옹위 [철옹 반탄 갑주]: 적 공격 스킬 피격 시에도 방어력 비례 반탄 & SP+5
         if (
           casterRef.team === 'ENEMY' &&
           enemy.team === 'ALLY' &&
@@ -3339,16 +3340,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
           const reflectRatio =
             enemy.specialRegimentId === 'hyeonmu_cheolong' && enemy.specialRegimentHeirloomActive
               ? (enemy.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL
-                ? 0.85
-                : 0.6
-              : 0.4;
+                ? 0.65
+                : 0.5
+              : 0.35;
           const reflectDmg = Math.max(8, Math.round(enemy.stats.def * reflectRatio));
           casterRef.hp = Math.max(0, casterRef.hp - reflectDmg);
-          enemy.sp = Math.min(enemy.stats.maxSp, enemy.sp + 8);
+          enemy.sp = Math.min(enemy.stats.maxSp, enemy.sp + 5);
           triggerHitFlash(casterRef.uid);
           spawnPopup(casterRef.x, casterRef.y, `철옹 반탄 ↓${reflectDmg}`, 'DAMAGE');
           addLog(
-            `[현무철옹위 · 반탄 갑주] ${enemy.name}의 수성 반탄으로 적 ${casterRef.name}에게 ${reflectDmg} 피해 & SP+8 회복!`,
+            `[현무철옹위 · 반탄 갑주] ${enemy.name}의 수성 반탄으로 적 ${casterRef.name}에게 ${reflectDmg} 피해 & SP+5 회복!`,
             'SYNERGY'
           );
           if (casterRef.hp === 0) {
@@ -3718,7 +3719,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             manhattanDist(u.x, u.y, tx, ty) <= 2
         );
         waveTargets.forEach((targetEnemy) => {
-          const waveDmg = Math.max(18, Math.round(maxPrimaryDmg * 0.45));
+          const waveDmg = Math.max(18, Math.round(maxPrimaryDmg * 0.35));
           targetEnemy.hp = Math.max(0, targetEnemy.hp - waveDmg);
           triggerBoardTrajectory(tx, ty, targetEnemy.x, targetEnemy.y, 'BLADE_WAVE', '#FB7185', true);
           triggerCellVfx(targetEnemy.x, targetEnemy.y, 'HALBERD_CLEAVE', '#FB7185');
@@ -3741,7 +3742,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             manhattanDist(u.x, u.y, tx, ty) <= 1
         );
         secondWaveTargets.forEach((targetEnemy) => {
-          const wave2Dmg = Math.max(22, Math.round(maxPrimaryDmg * 0.6));
+          const wave2Dmg = Math.max(22, Math.round(maxPrimaryDmg * 0.45));
           targetEnemy.hp = Math.max(0, targetEnemy.hp - wave2Dmg);
           triggerCellVfx(targetEnemy.x, targetEnemy.y, 'GOLDEN_CROSS_SLASH', '#F59E0B');
           triggerHitFlash(targetEnemy.uid, true);
@@ -3928,7 +3929,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
     if (casterRef.team === 'ALLY' && casterRef.hp > 0 && totalSkillDmg > 0) {
       if (unitHasTreasure(casterRef, 'gnt_mythic_qilin_gauntlet')) {
-        const bracerHeal = Math.max(8, Math.round(totalSkillDmg * 0.08));
+        const bracerHeal = Math.max(8, Math.round(totalSkillDmg * 0.06));
         casterRef.hp = Math.min(casterRef.stats.maxHp, casterRef.hp + bracerHeal);
         spawnPopup(casterRef.x, casterRef.y, `기린 흡혈 ↑${bracerHeal}`, 'HEAL');
         addLog(`[기린파쇄천갑] ${casterRef.name} 병력 ${bracerHeal} 흡혈!`, 'HEAL');
@@ -4238,7 +4239,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             hp > 0 &&
             hp < u.stats.maxHp
           ) {
-            const xuanwuHeal = Math.max(8, Math.round(u.stats.maxHp * 0.06));
+            const xuanwuHeal = Math.max(8, Math.round(u.stats.maxHp * 0.05));
             hp = Math.min(u.stats.maxHp, hp + xuanwuHeal);
           }
 
@@ -4308,7 +4309,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           const horseSpRegen =
             u.team === 'ALLY' && u.horseSkillIds?.length
               ? getHeroHorseBonuses({
-                  grade: 'NORMAL',
+                  grade: u.horseGrade ?? 'NORMAL',
                   level: u.horseLevel ?? 1,
                   hoofLevel: u.horseHoofLevel ?? 0,
                   skillIds: u.horseSkillIds,
@@ -4323,7 +4324,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 (unitHasTreasure(u, 'bk_mythic_hetu_luoshu') ? 8 : 0) +
                 (unitHasTreasure(u, 'bk_taiping_yao') ? 5 : 0) +
                 (unitHasTreasure(u, 'bk_sunzi_bingfa') ? 4 : 0) +
-                (unitHasTreasure(u, 'rng_mythic_taiji') ? 8 : 0) +
+                (unitHasTreasure(u, 'rng_mythic_taiji') ? 7 : 0) +
                 (unitHasTreasure(u, 'rng_imperial_dragon_ring') ? 6 : 0) +
                 (unitHasTreasure(u, 'rng_qilin_signet') ? 4 : 0)
               : 0;
@@ -4778,7 +4779,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             }
           }
 
-          // 현무철옹위 [철옹 반탄 갑주]: 피격 시 DEF 40%(전승 60%, 만렙 85%) 반탄 피해 & SP+8
+          // 현무철옹위 [철옹 반탄 갑주]: 피격 시 DEF 35%(전승 50%, 만렙 65%) 반탄 피해 & SP+5
           if (
             bestAlly.hp > 0 &&
             enemy.hp > 0 &&
@@ -4787,16 +4788,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
             const reflectRatio =
               bestAlly.specialRegimentId === 'hyeonmu_cheolong' && bestAlly.specialRegimentHeirloomActive
                 ? (bestAlly.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL
-                  ? 0.85
-                  : 0.6
-                : 0.4;
+                  ? 0.65
+                  : 0.5
+                : 0.35;
             const reflectDmg = Math.max(8, Math.round(bestAlly.stats.def * reflectRatio));
             enemy.hp = Math.max(0, enemy.hp - reflectDmg);
-            bestAlly.sp = Math.min(bestAlly.stats.maxSp, bestAlly.sp + 8);
+            bestAlly.sp = Math.min(bestAlly.stats.maxSp, bestAlly.sp + 5);
             triggerHitFlash(enemy.uid);
             spawnPopup(enemy.x, enemy.y, `철옹 반탄 ↓${reflectDmg}`, 'DAMAGE');
             addLog(
-              `[현무철옹위 · 반탄 갑주] ${bestAlly.name}의 반탄으로 적 ${enemy.name}에게 ${reflectDmg} 피해 & SP+8 회복!`,
+              `[현무철옹위 · 반탄 갑주] ${bestAlly.name}의 반탄으로 적 ${enemy.name}에게 ${reflectDmg} 피해 & SP+5 회복!`,
               'SYNERGY'
             );
             if (enemy.hp === 0) {
@@ -4868,7 +4869,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             const allyHorseCounterPct =
               bestAlly.horseSkillIds?.length
                 ? getHeroHorseBonuses({
-                    grade: 'NORMAL',
+                    grade: bestAlly.horseGrade ?? 'NORMAL',
                     level: bestAlly.horseLevel ?? 1,
                     hoofLevel: bestAlly.horseHoofLevel ?? 0,
                     skillIds: bestAlly.horseSkillIds,
@@ -4883,7 +4884,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             const twinSwordCounterBonusPct =
               unitHasWeapon(bestAlly, 'wpn_twin_swords') && hasAdjacentAllyForCounter ? 15 : 0;
             const treasureCounterBonusPct =
-              (unitHasTreasure(bestAlly, 'gnt_mythic_qilin_gauntlet') ? 35 : 0) +
+              (unitHasTreasure(bestAlly, 'gnt_mythic_qilin_gauntlet') ? 28 : 0) +
               (unitHasTreasure(bestAlly, 'gnt_bawang_gauntlet') ? 22 : 0) +
               (unitHasTreasure(bestAlly, 'gnt_qinglong_bracer') ? 25 : 0);
             const counterBonusMult =
@@ -4906,7 +4907,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             enemy.hp = Math.max(0, enemy.hp - cDmg);
             if (bestAlly.hp > 0) {
               if (unitHasTreasure(bestAlly, 'gnt_mythic_qilin_gauntlet')) {
-                const bracerCounterHeal = Math.max(8, Math.round(cDmg * 0.08));
+                const bracerCounterHeal = Math.max(8, Math.round(cDmg * 0.06));
                 bestAlly.hp = Math.min(bestAlly.stats.maxHp, bestAlly.hp + bracerCounterHeal);
                 spawnPopup(bestAlly.x, bestAlly.y, `기린 흡혈 ↑${bracerCounterHeal}`, 'HEAL');
               } else if (unitHasTreasure(bestAlly, 'gnt_qinglong_bracer')) {

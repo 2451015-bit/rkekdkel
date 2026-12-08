@@ -730,6 +730,7 @@ export interface BattleUnit {
   baekmaTempRangeBonus?: boolean;
   horseId?: string;
   horseName?: string;
+  horseGrade?: HorseGrade;
   horseLevel?: number;
   horseHoofLevel?: number;
   horseSkillIds?: string[];
@@ -862,6 +863,8 @@ export interface SpecialRegimentDef {
   bonusSummary: string;
   defaultUnlocked: boolean;
   defaultLevel: number;
+  requiredRegimentId?: string;
+  requiredRegimentLevel?: number;
   unlockGold: number;
   unlockManuals: number;
   trainGold: number;
@@ -898,8 +901,11 @@ export interface SpecialRegimentState {
 export type StrategicFlagId =
   | 'flag_baekma'
   | 'flag_hopyo'
+  | 'flag_xiliang_wolf'
+  | 'flag_qingfeng_strategy'
   | 'flag_chibi_fire'
   | 'flag_eight_trigrams'
+  | 'flag_imperial_guard'
   | 'flag_han_imperial'
   | 'flag_mythic_dragon';
 
@@ -916,7 +922,7 @@ export interface StrategicFlagDef {
   campId: StrategicFlagCampId;
   name: string;
   hanja: string;
-  rarityLabel: '희귀' | '영웅' | '전설' | '신화';
+  rarityLabel: '희귀' | '영웅' | '전설';
   rarityColor: string;
   commanderHint: string;
   imageUrl: string;
@@ -932,6 +938,8 @@ export interface StrategicFlagDef {
   auraDmgReducePctLv10: number;
   defaultUnlocked: boolean;
   defaultLevel: number;
+  requiredFlagId?: StrategicFlagId;
+  requiredFlagLevel?: number;
   unlockGold: number;
   unlockManuals: number;
   trainGold: number;

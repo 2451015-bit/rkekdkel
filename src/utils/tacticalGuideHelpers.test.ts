@@ -45,7 +45,7 @@ test('tactical interaction preview combines formation, bond bonuses, and element
     doctrineLevel: 1,
     attackerElement: 'FIRE', // beats METAL (+30%)
     defenderElement: 'METAL',
-    elementLevel: 5, // +12% ATK/MAG/DEF
+    elementLevel: 5, // +16% ATK/MAG/DEF
     weather: 'WIND', // FIRE x1.30
     terrain: 'FOREST', // FIRE x1.15
     adjacentBondLevel: 3, // +8% adjacent + unlocks combo
@@ -57,15 +57,15 @@ test('tactical interaction preview combines formation, bond bonuses, and element
   assert.equal(result.formationRelation, 'ADVANTAGE');
   assert.equal(result.formationMatchupMult, 1.24);
   assert.equal(result.formationPiercePct, 10);
-  assert.equal(result.elementMasteryPct, 12);
+  assert.equal(result.elementMasteryPct, 16);
   assert.equal(result.elementRelation, 'ADVANTAGE');
   // 1.3 (FIRE>METAL) * 1.3 (WIND) * 1.15 (FOREST) = 1.9435 -> 1.94
   assert.equal(result.elementMatchupMult, 1.94);
   assert.equal(result.adjacentBondAtkPct, 22);
   assert.equal(result.rivalEncounterPct, 15);
   assert.equal(result.comboSkillUnlocked, true);
-  // 1.12 * 1.18 * 1.37 * 1.24 * 1.9435 = 4.3649 -> 4.36
-  assert.equal(result.combinedPhysicalMult, 4.36);
+  // 1.16 * 1.18 * 1.37 * 1.24 * 1.9435 = 4.5208 -> 4.52
+  assert.equal(result.combinedPhysicalMult, 4.52);
 });
 
 test('tactical interaction preview handles neutral and disadvantaged scenarios', () => {
