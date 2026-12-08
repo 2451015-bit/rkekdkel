@@ -44,6 +44,17 @@ import {
   SPECIAL_REGIMENT_MAP,
 } from '../data/specialRegiments';
 import {
+  MAX_FLAG_LEVEL,
+  STRATEGIC_FLAGS,
+  STRATEGIC_FLAG_CAMPS,
+  STRATEGIC_FLAG_MAP,
+} from '../data/strategicFlags';
+import {
+  CITADEL_DIPLOMACY_ACTIONS,
+  CITADEL_READINESS_STANCES,
+  CITADEL_STRATAGEM_OPS,
+} from '../data/strategyExpansionData';
+import {
   BattleUnit,
   BondState,
   BuildingId,
@@ -52,6 +63,7 @@ import {
   HeroPromotionTier,
   InventoryItem,
   SpecialRegimentState,
+  StrategicFlagState,
   TerrainType,
 } from '../types/game';
 import { buildSimPreset, getSimAvgPartyLevel, simulateBattle } from './battleSim';
@@ -110,8 +122,10 @@ import {
   applyStoredSkillBookToHero,
   assignHorseToHero,
   assignSpecialRegimentToHero,
+  assignStrategicFlagToHero,
   canHeroUseExclusiveItem,
   canHeroUseExclusiveTroopClass,
+  computeCitadelStratagemOpBonus,
   convertFragmentsToRandomSkillBook,
   createRandomBasicHorse,
   dismantleAllNonLegendSkillBooks,
@@ -120,16 +134,21 @@ import {
   getAllEnemyThreatTiles,
   getBaekmaCounterBlockChance,
   getBaekmaReflectDmgReduction,
+  getCitadelReadinessStanceDef,
   getEffectiveAttackRange,
   getElementMultiplier,
   getHeroArmorSkillIds,
   getHeroAssignedHorse,
   getHeroAssignedSpecialRegiment,
+  getHeroAssignedStrategicFlag,
   getHeroEquippedArmor,
   getHeroEquippedTreasure,
   getHeroHorseBonuses,
   getHeroSpecialRegimentSkillIds,
+  getHeroStrategicFlagSkillIds,
+  getStrategicFlagBonusesForLevel,
   getUnitAllTreasureSkillIds,
+  normalizeStrategicFlags,
   getWangYuanjiCheonroeAoeDamage,
   getWeaponHealBonusMult,
   getNansaArrowCount,
@@ -3710,6 +3729,134 @@ test('every non-RANGED category has 1 Mythic craftable item, and RING & FLAG slo
   assert.ok(['ALLY', 'ENEMY', 'DRAW'].includes(simRes2.winner));
   assert.ok(simRes2.turns >= 1);
 });
+
+test('Strategic Flags enforce 1:1 non-duplicate assignment, Lv.1-10 scaling, aura combat modifiers, and Citadel Strategy mechanics work', () => {
+  // 1. Strategic Flag definitions & default unlock
+  assert.equal(STRATEGIC_FLAGS.length, 6);
+  assert.equal(STRATEGIC_FLAG_CAMPS.length, 3);
+  assert.equal(MAX_FLAG_LEVEL, 10);
+  const initialFlags = normalizeStrategicFlags({});
+  assert.equal(initialFlags.flag_baekma?.unlocked, true);
+  assert.equal(initialFlags.flag_baekma?.level, 1);
+  assert.equal(initialFlags.flag_mythic_dragon?.unlocked, false);
+
+  // 2. 1:1 non-duplicate assignment rule (same flag cannot have 2 owners, same hero cannot wear 2 flags unless swapIfHeroBusy)
+  const flagsUnlocked: Record<string, StrategicFlagState> = normalizeStrategicFlags({
+    flag_baekma: { unlocked: true, level: 5, progress: 0 },
+    flag_chibi_fire: { unlocked: true, level: 10, progress: 100 },
+  });
+  const assign1 = assignStrategicFlagToHero({
+    strategicFlags: flagsUnlocked,
+    flagId: 'flag_baekma',
+    heroId: 'zhaoyun',
+  });
+  assert.equal(assign1.ok, true);
+  assert.equal(getHeroAssignedStrategicFlag('zhaoyun', assign1.nextStrategicFlags)?.def.id, 'flag_baekma');
+
+  const blockedDupHero = assignStrategicFlagToHero({
+    strategicFlags: assign1.nextStrategicFlags,
+    flagId: 'flag_chibi_fire',
+    heroId: 'zhaoyun',
+    swapIfHeroBusy: false,
+  });
+  assert.equal(blockedDupHero.ok, false);
+
+  const swappedHero = assignStrategicFlagToHero({
+    strategicFlags: assign1.nextStrategicFlags,
+    flagId: 'flag_chibi_fire',
+    heroId: 'zhaoyun',
+    swapIfHeroBusy: true,
+  });
+  assert.equal(swappedHero.ok, true);
+  assert.equal(getHeroAssignedStrategicFlag('zhaoyun', swappedHero.nextStrategicFlags)?.def.id, 'flag_chibi_fire');
+  assert.equal(swappedHero.nextStrategicFlags.flag_baekma?.assignedHeroId, undefined);
+
+  // 3. Lv.1 -> Lv.10 scaling & heirloom bonus & skills
+  const lv1Bonuses = getStrategicFlagBonusesForLevel('flag_chibi_fire', 1, false);
+  const lv10Heirloom = getStrategicFlagBonusesForLevel('flag_chibi_fire', 10, true);
+  assert.ok((lv10Heirloom.totals.magPct ?? 0) > (lv1Bonuses.totals.magPct ?? 0));
+  assert.ok(lv10Heirloom.aura.atkPct > lv1Bonuses.aura.atkPct);
+  assert.ok(getHeroStrategicFlagSkillIds('flag_chibi_fire').length >= 1);
+
+  // 4. Derived stats & combat aura integration
+  const zhouyu = makeHeroFixture('zhouyu', 5);
+  const bareZhouyu = calculateHeroCoreAndDerived(zhouyu, [], DEFAULT_BUILDINGS);
+  const flaggedZhouyu = calculateHeroCoreAndDerived(zhouyu, [], DEFAULT_BUILDINGS, {
+    strategicFlags: {
+      flag_chibi_fire: { unlocked: true, level: 10, progress: 100, assignedHeroId: 'zhouyu' },
+    },
+  });
+  assert.ok(flaggedZhouyu.derived.mag > bareZhouyu.derived.mag);
+  assert.ok(flaggedZhouyu.derived.maxHp > bareZhouyu.derived.maxHp);
+
+  const attacker = makeBattleUnitFixture('lubu', 'CRESCENT', 'ALLY', 1, 1);
+  const flagBearer: BattleUnit = {
+    ...makeBattleUnitFixture('liubei', 'SQUARE', 'ALLY', 1, 2),
+    strategicFlagId: 'flag_han_imperial',
+    strategicFlagLevel: 10,
+    strategicFlagHeirloomActive: true,
+  };
+  const enemyDef = makeBattleUnitFixture('caocao', 'SQUARE', 'ENEMY', 2, 1);
+  const soloDmg = previewAttackDamage({
+    attacker,
+    defender: enemyDef,
+    allUnits: [attacker, enemyDef],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+  }).estimatedDamage;
+  const auraBuffedDmg = previewAttackDamage({
+    attacker,
+    defender: enemyDef,
+    allUnits: [attacker, flagBearer, enemyDef],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+  }).estimatedDamage;
+  assert.ok(auraBuffedDmg > soloDmg, 'Nearby Strategic Flag aura must boost ally attack damage');
+
+  // 5. Citadel Strategy readiness stances, stratagem ops scaling, diplomacy & battleSim
+  assert.equal(CITADEL_READINESS_STANCES.length, 4);
+  assert.equal(CITADEL_STRATAGEM_OPS.length, 4);
+  assert.equal(CITADEL_DIPLOMACY_ACTIONS.length, 3);
+
+  const normalCalc = calculateHeroCoreAndDerived(zhouyu, [], DEFAULT_BUILDINGS, {
+    readinessStanceId: 'NORMAL_GARRISON',
+  });
+  const totalMobCalc = calculateHeroCoreAndDerived(zhouyu, [], DEFAULT_BUILDINGS, {
+    readinessStanceId: 'TOTAL_MOBILIZATION',
+  });
+  const forcedMarchCalc = calculateHeroCoreAndDerived(zhouyu, [], DEFAULT_BUILDINGS, {
+    readinessStanceId: 'FORCED_MARCH',
+  });
+  assert.ok(totalMobCalc.derived.atk > normalCalc.derived.atk);
+  assert.equal(forcedMarchCalc.derived.moveRange, normalCalc.derived.moveRange + 1);
+  assert.equal(getCitadelReadinessStanceDef('IRON_PHALANX').dmgTakenReductionPct, 8);
+
+  const lowOp = computeCitadelStratagemOpBonus({
+    opId: 'FIRE_AMBUSH',
+    buildings: DEFAULT_BUILDINGS,
+  });
+  const highOp = computeCitadelStratagemOpBonus({
+    opId: 'FIRE_AMBUSH',
+    strategistHero: { ...makeHeroFixture('zhugeliang', 5), level: 15 },
+    buildings: { ...DEFAULT_BUILDINGS, war_academy: 5 },
+  });
+  assert.ok(highOp.fireDamagePct > lowOp.fireDamagePct);
+  assert.ok(highOp.lootBonusPct > lowOp.lootBonusPct);
+
+  const stratPreset = buildSimPreset('ENDGAME_NEW_GEAR');
+  stratPreset.strategicFlags = {
+    flag_mythic_dragon: { unlocked: true, level: 10, progress: 100, assignedHeroId: stratPreset.slots[0]?.heroId },
+  };
+  stratPreset.readinessStanceId = 'IRON_PHALANX';
+  stratPreset.activeStratagemOpId = 'FIRE_AMBUSH';
+  const stratMission = scaleMissionToDifficulty(generateSandboxMissions(14, 1)[0], 5);
+  const stratRes = simulateBattle(stratPreset, stratMission, 2026);
+  assert.ok(['ALLY', 'ENEMY', 'DRAW'].includes(stratRes.winner));
+  assert.ok(stratRes.turns >= 1);
+});
+
 
 
 

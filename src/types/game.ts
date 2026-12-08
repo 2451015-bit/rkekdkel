@@ -722,6 +722,10 @@ export interface BattleUnit {
   specialRegimentLevel?: number;
   specialRegimentHeirloomActive?: boolean;
   specialRegimentExtraActionUsed?: boolean;
+  strategicFlagId?: StrategicFlagId;
+  strategicFlagLevel?: number;
+  strategicFlagHeirloomActive?: boolean;
+  readinessStanceId?: CitadelReadinessStanceId;
   lubuBingzhouExtraActionUsed?: boolean;
   baekmaTempRangeBonus?: boolean;
   horseId?: string;
@@ -889,6 +893,133 @@ export interface SpecialRegimentState {
   level: number;
   progress: number;
   assignedHeroId?: string;
+}
+
+export type StrategicFlagId =
+  | 'flag_baekma'
+  | 'flag_hopyo'
+  | 'flag_chibi_fire'
+  | 'flag_eight_trigrams'
+  | 'flag_han_imperial'
+  | 'flag_mythic_dragon';
+
+export type StrategicFlagCampId =
+  | 'vanguard_banners'
+  | 'strategy_banners'
+  | 'imperial_banners';
+
+export type StrategicFlagScalingStats = SpecialRegimentScalingStats;
+export type StrategicFlagMilestone = SpecialRegimentMilestone;
+
+export interface StrategicFlagDef {
+  id: StrategicFlagId;
+  campId: StrategicFlagCampId;
+  name: string;
+  hanja: string;
+  rarityLabel: '희귀' | '영웅' | '전설' | '신화';
+  rarityColor: string;
+  commanderHint: string;
+  imageUrl: string;
+  suitability: string;
+  flagRoleLabel: string;
+  description: string;
+  bonusSummary: string;
+  auraRadius: 1 | 2;
+  auraSummary: string;
+  auraAtkPctBase: number;
+  auraAtkPctLv10: number;
+  auraDmgReducePctBase: number;
+  auraDmgReducePctLv10: number;
+  defaultUnlocked: boolean;
+  defaultLevel: number;
+  unlockGold: number;
+  unlockManuals: number;
+  trainGold: number;
+  baseStatsLv1: SpecialRegimentScalingStats;
+  perLevelGain: SpecialRegimentScalingStats;
+  trainingMilestones: SpecialRegimentMilestone[];
+  heirloomHeroIds: string[];
+  heirloomFeatureName: string;
+  heirloomFeatureDesc: string;
+  heirloomStatBonuses?: SpecialRegimentScalingStats;
+  grantedSkillIds?: string[];
+  skillEffects?: { label: string; text: string }[];
+  maxLevelTrainingEffects?: string[];
+}
+
+export interface StrategicFlagCampDef {
+  id: StrategicFlagCampId;
+  name: string;
+  hanja: string;
+  subtitle: string;
+  systemOverview: string;
+  flags: StrategicFlagDef[];
+}
+
+export interface StrategicFlagState {
+  unlocked: boolean;
+  level: number;
+  progress: number;
+  assignedHeroId?: string;
+}
+
+export type CitadelReadinessStanceId =
+  | 'NORMAL_GARRISON'
+  | 'FORCED_MARCH'
+  | 'TOTAL_MOBILIZATION'
+  | 'IRON_PHALANX';
+
+export type CitadelStratagemOpId =
+  | 'DISCORD_SCHEME'
+  | 'FIRE_AMBUSH'
+  | 'SUPPLY_RAID'
+  | 'COUNTER_INTEL';
+
+export type CitadelDiplomacyActionId =
+  | 'ALLIANCE_TRIBUTE'
+  | 'RECRUIT_DEFECTORS'
+  | 'IMPERIAL_CHARTER';
+
+export interface CitadelReadinessStanceDef {
+  id: CitadelReadinessStanceId;
+  name: string;
+  hanja: string;
+  subtitle: string;
+  effectLabel: string;
+  tradeoffLabel: string;
+  atkPct: number;
+  magPct: number;
+  defPct: number;
+  hpPct: number;
+  critBonus: number;
+  moveBonus: number;
+  startSp: number;
+  dmgTakenReductionPct: number;
+  dailyOrderDelta: number;
+  dailySupportDelta: number;
+  dailyGoldCost: number;
+}
+
+export interface CitadelStratagemOpDef {
+  id: CitadelStratagemOpId;
+  name: string;
+  hanja: string;
+  subtitle: string;
+  goldCost: number;
+  woodCost?: number;
+  ironCost?: number;
+  effectDesc: string;
+  strategistScalingDesc: string;
+}
+
+export interface CitadelDiplomacyActionDef {
+  id: CitadelDiplomacyActionId;
+  name: string;
+  hanja: string;
+  subtitle: string;
+  goldCost: number;
+  woodCost?: number;
+  rewardSummary: string;
 }
 
 export type HorseGrade = 'NORMAL' | 'FINE' | 'RARE' | 'LEGENDARY';
@@ -1171,8 +1302,12 @@ export interface GameSaveState {
   dismantledSkillFragments?: number; // 분해된 서적 [병서 잔편] (10개로 랜덤 스킬 비서 1개 변환)
   droppedMilitaryBooks?: Record<MilitaryBookGrade, number>;
   specialRegiments?: Record<string, SpecialRegimentState>;
+  strategicFlags?: Record<string, StrategicFlagState>;
   horses?: HorseInstance[];
   horseItems?: HorseItemBag;
+  citadelReadinessStance?: CitadelReadinessStanceId;
+  activeCitadelStratagemOp?: CitadelStratagemOpId | null;
+  citadelDiplomacyUsedToday?: boolean;
   highestTowerFloor?: number;
   towerClaimedFloors?: number[];
   dailySweepsUsed?: number;

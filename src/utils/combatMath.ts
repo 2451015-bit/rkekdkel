@@ -35,6 +35,15 @@ import {
   SPECIAL_REGIMENT_MAP,
 } from '../data/specialRegiments';
 import {
+  MAX_FLAG_LEVEL,
+  STRATEGIC_FLAGS,
+  STRATEGIC_FLAG_MAP,
+} from '../data/strategicFlags';
+import {
+  CITADEL_READINESS_STANCES,
+  CITADEL_STRATAGEM_OPS,
+} from '../data/strategyExpansionData';
+import {
   BattleUnit,
   BondState,
   BuildingId,
@@ -43,7 +52,11 @@ import {
   CitadelCastleRankDef,
   CitadelEdictId,
   CitadelPolicyId,
+  CitadelReadinessStanceDef,
+  CitadelReadinessStanceId,
   CitadelSeason,
+  CitadelStratagemOpDef,
+  CitadelStratagemOpId,
   CitadelWorkshopCraftRecipeDef,
   CitadelWorkshopMaterialDef,
   CitadelWorkshopMaterialId,
@@ -77,6 +90,11 @@ import {
   SpecialRegimentMilestone,
   SpecialRegimentScalingStats,
   SpecialRegimentState,
+  StrategicFlagDef,
+  StrategicFlagId,
+  StrategicFlagMilestone,
+  StrategicFlagScalingStats,
+  StrategicFlagState,
   StatusEffectType,
   TerrainType,
   TroopClassId,
@@ -2175,6 +2193,7 @@ export interface CitadelGovernanceOptions {
   policyId?: CitadelPolicyId;
   strategyTechLevels?: Record<string, number>;
   conqueredProvinceIds?: string[];
+  readinessStanceId?: CitadelReadinessStanceId;
 }
 
 export function getCitadelSeason(day: number) {
@@ -3726,6 +3745,330 @@ export function assignSpecialRegimentToHero(params: {
 }
 
 // ============================================================
+// 전장 군기 (Strategic Flags) & 성채 전략 군령·모략 시스템
+// ============================================================
+export { MAX_FLAG_LEVEL };
+
+const FLAG_STAT_KEYS: (keyof StrategicFlagScalingStats)[] = [
+  'atkPct',
+  'magPct',
+  'defPct',
+  'hpPct',
+  'critBonus',
+  'evadeBonus',
+  'defPiercePct',
+  'counterDmgPct',
+  'dmgTakenReductionPct',
+  'fireDmgPct',
+  'spPerTurn',
+  'startSp',
+  'moveBonus',
+  'coreLdr',
+  'coreStr',
+  'coreInt',
+  'coreAgi',
+];
+
+export function getStrategicFlagDef(flagId?: string): StrategicFlagDef | undefined {
+  if (!flagId) return undefined;
+  return STRATEGIC_FLAG_MAP[flagId];
+}
+
+export function getStrategicFlagState(
+  flagId: string,
+  strategicFlags?: Record<string, StrategicFlagState>
+): StrategicFlagState {
+  const def = STRATEGIC_FLAG_MAP[flagId];
+  const saved = strategicFlags?.[flagId];
+  const defaultUnlocked = def?.defaultUnlocked ?? false;
+  const defaultLevel = def?.defaultLevel ?? 1;
+  if (!saved) {
+    return {
+      unlocked: defaultUnlocked,
+      level: defaultLevel,
+      progress: 0,
+      assignedHeroId: undefined,
+    };
+  }
+  return {
+    unlocked: saved.unlocked ?? defaultUnlocked,
+    level: Math.max(1, Math.min(MAX_FLAG_LEVEL, Math.round(saved.level || defaultLevel))),
+    progress: Math.max(0, Math.min(100, Math.round(saved.progress || 0))),
+    assignedHeroId: saved.assignedHeroId,
+  };
+}
+
+export function isStrategicFlagHeirloomHero(flagId?: string, heroId?: string): boolean {
+  if (!flagId || !heroId) return false;
+  const def = STRATEGIC_FLAG_MAP[flagId];
+  if (!def) return false;
+  return Boolean(def.heirloomHeroIds.includes(heroId));
+}
+
+export function getHeroStrategicFlagSkillIds(flagId?: string): string[] {
+  if (!flagId) return [];
+  return STRATEGIC_FLAG_MAP[flagId]?.grantedSkillIds ?? [];
+}
+
+export function getStrategicFlagAuraStats(
+  flagId?: string,
+  level = 1
+): { radius: number; atkPct: number; dmgReducePct: number } {
+  const def = flagId ? STRATEGIC_FLAG_MAP[flagId] : undefined;
+  if (!def) return { radius: 0, atkPct: 0, dmgReducePct: 0 };
+  const lv = Math.max(1, Math.min(MAX_FLAG_LEVEL, Math.round(level || 1)));
+  const ratio = (lv - 1) / (MAX_FLAG_LEVEL - 1);
+  return {
+    radius: def.auraRadius,
+    atkPct: Math.round(def.auraAtkPctBase + (def.auraAtkPctLv10 - def.auraAtkPctBase) * ratio),
+    dmgReducePct: Math.round(
+      def.auraDmgReducePctBase + (def.auraDmgReducePctLv10 - def.auraDmgReducePctBase) * ratio
+    ),
+  };
+}
+
+export function getStrategicFlagBonusesForLevel(
+  flagId: string,
+  level: number,
+  isHeirloom = false
+): {
+  level: number;
+  baseAndGrowth: StrategicFlagScalingStats;
+  milestoneTotals: StrategicFlagScalingStats;
+  heirloomTotals: StrategicFlagScalingStats;
+  totals: StrategicFlagScalingStats;
+  aura: { radius: number; atkPct: number; dmgReducePct: number };
+  unlockedMilestones: StrategicFlagMilestone[];
+  nextMilestone: StrategicFlagMilestone | null;
+} {
+  const def = STRATEGIC_FLAG_MAP[flagId];
+  const clampedLv = Math.max(1, Math.min(MAX_FLAG_LEVEL, Math.round(level || 1)));
+  if (!def) {
+    return {
+      level: clampedLv,
+      baseAndGrowth: {},
+      milestoneTotals: {},
+      heirloomTotals: {},
+      totals: {},
+      aura: { radius: 0, atkPct: 0, dmgReducePct: 0 },
+      unlockedMilestones: [],
+      nextMilestone: null,
+    };
+  }
+
+  const baseAndGrowth: StrategicFlagScalingStats = {};
+  const milestoneTotals: StrategicFlagScalingStats = {};
+  const heirloomTotals: StrategicFlagScalingStats = {};
+  const totals: StrategicFlagScalingStats = {};
+
+  const unlockedMilestones = def.trainingMilestones.filter((m) => clampedLv >= m.level);
+  const nextMilestone = def.trainingMilestones.find((m) => m.level > clampedLv) ?? null;
+
+  for (const key of FLAG_STAT_KEYS) {
+    const rawBase = (def.baseStatsLv1[key] ?? 0) + (clampedLv - 1) * (def.perLevelGain[key] ?? 0);
+    const roundedBase = Math.round(rawBase);
+    if (roundedBase !== 0) baseAndGrowth[key] = roundedBase;
+
+    let mSum = 0;
+    for (const ms of unlockedMilestones) {
+      mSum += ms.bonuses[key] ?? 0;
+    }
+    const roundedMs = Math.round(mSum);
+    if (roundedMs !== 0) milestoneTotals[key] = roundedMs;
+
+    const hVal = isHeirloom ? def.heirloomStatBonuses?.[key] ?? 0 : 0;
+    const roundedHeir = Math.round(hVal);
+    if (roundedHeir !== 0) heirloomTotals[key] = roundedHeir;
+
+    const combined = Math.round(rawBase + mSum + hVal);
+    if (combined !== 0) totals[key] = combined;
+  }
+
+  return {
+    level: clampedLv,
+    baseAndGrowth,
+    milestoneTotals,
+    heirloomTotals,
+    totals,
+    aura: getStrategicFlagAuraStats(flagId, clampedLv),
+    unlockedMilestones,
+    nextMilestone,
+  };
+}
+
+export function normalizeStrategicFlags(
+  strategicFlags?: Record<string, StrategicFlagState>,
+  validHeroIds?: Set<string>
+): Record<string, StrategicFlagState> {
+  const out: Record<string, StrategicFlagState> = {};
+  const seenHeroIds = new Set<string>();
+
+  for (const flag of STRATEGIC_FLAGS) {
+    const st = getStrategicFlagState(flag.id, strategicFlags);
+    let assigned = st.assignedHeroId;
+    if (!st.unlocked || !assigned) {
+      assigned = undefined;
+    } else if (validHeroIds && !validHeroIds.has(assigned)) {
+      assigned = undefined;
+    } else if (seenHeroIds.has(assigned)) {
+      // 중복 착용 방지: 1명의 장수는 1개의 전장 군기만 착용 가능
+      assigned = undefined;
+    } else {
+      seenHeroIds.add(assigned);
+    }
+    out[flag.id] = {
+      unlocked: st.unlocked,
+      level: st.level,
+      progress: st.progress,
+      ...(assigned ? { assignedHeroId: assigned } : {}),
+    };
+  }
+  return out;
+}
+
+export function getHeroAssignedStrategicFlag(
+  heroId: string,
+  strategicFlags?: Record<string, StrategicFlagState>
+): {
+  def: StrategicFlagDef;
+  state: StrategicFlagState;
+  bonuses: ReturnType<typeof getStrategicFlagBonusesForLevel>;
+  isHeirloom: boolean;
+} | null {
+  if (!heroId || !strategicFlags) return null;
+  for (const flag of STRATEGIC_FLAGS) {
+    const st = getStrategicFlagState(flag.id, strategicFlags);
+    if (st.unlocked && st.assignedHeroId === heroId) {
+      const isHeirloom = flag.heirloomHeroIds.includes(heroId);
+      return {
+        def: flag,
+        state: st,
+        bonuses: getStrategicFlagBonusesForLevel(flag.id, st.level, isHeirloom),
+        isHeirloom,
+      };
+    }
+  }
+  return null;
+}
+
+export function assignStrategicFlagToHero(params: {
+  strategicFlags?: Record<string, StrategicFlagState>;
+  flagId: string;
+  heroId: string | undefined;
+  swapIfHeroBusy?: boolean;
+}): {
+  ok: boolean;
+  reason?: string;
+  nextStrategicFlags: Record<string, StrategicFlagState>;
+} {
+  const { strategicFlags, flagId, heroId, swapIfHeroBusy = false } = params;
+  const def = STRATEGIC_FLAG_MAP[flagId];
+  const normalized = normalizeStrategicFlags(strategicFlags);
+  if (!def) {
+    return { ok: false, reason: '존재하지 않는 전장 군기입니다.', nextStrategicFlags: normalized };
+  }
+  const curState = normalized[flagId] ?? getStrategicFlagState(flagId, normalized);
+  if (!curState.unlocked) {
+    return {
+      ok: false,
+      reason: `${def.name} 군기를 먼저 해금해야 장수에게 수여할 수 있습니다.`,
+      nextStrategicFlags: normalized,
+    };
+  }
+
+  if (!heroId) {
+    return {
+      ok: true,
+      nextStrategicFlags: {
+        ...normalized,
+        [flagId]: {
+          unlocked: curState.unlocked,
+          level: curState.level,
+          progress: curState.progress,
+        },
+      },
+    };
+  }
+
+  const nextMap: Record<string, StrategicFlagState> = { ...normalized };
+  for (const otherFlag of STRATEGIC_FLAGS) {
+    if (otherFlag.id === flagId) continue;
+    const otherSt = nextMap[otherFlag.id];
+    if (otherSt?.unlocked && otherSt.assignedHeroId === heroId) {
+      if (!swapIfHeroBusy) {
+        const heroName = HERO_TEMPLATES[heroId]?.name ?? heroId;
+        return {
+          ok: false,
+          reason: `${heroName} 장수는 이미 [${otherFlag.name}] 깃발을 착용 중입니다. 깃발은 장수당 1개, 종류당 1명만 착용 가능합니다.`,
+          nextStrategicFlags: normalized,
+        };
+      }
+      nextMap[otherFlag.id] = {
+        unlocked: otherSt.unlocked,
+        level: otherSt.level,
+        progress: otherSt.progress,
+      };
+    }
+  }
+
+  nextMap[flagId] = {
+    unlocked: curState.unlocked,
+    level: curState.level,
+    progress: curState.progress,
+    assignedHeroId: heroId,
+  };
+
+  return {
+    ok: true,
+    nextStrategicFlags: nextMap,
+  };
+}
+
+export function getCitadelReadinessStanceDef(
+  stanceId?: CitadelReadinessStanceId
+): CitadelReadinessStanceDef {
+  return (
+    CITADEL_READINESS_STANCES.find((s) => s.id === stanceId) ?? CITADEL_READINESS_STANCES[0]
+  );
+}
+
+export function computeCitadelStratagemOpBonus(params: {
+  opId?: CitadelStratagemOpId | null;
+  strategistHero?: HeroInstance;
+  buildings?: Partial<Record<BuildingId, number>>;
+}): {
+  opDef: CitadelStratagemOpDef | null;
+  strategistInt: number;
+  academyLv: number;
+  enemyDebuffPct: number;
+  fireDamagePct: number;
+  lootBonusPct: number;
+  allyStartSpBonus: number;
+} {
+  const opDef = params.opId
+    ? CITADEL_STRATAGEM_OPS.find((o) => o.id === params.opId) ?? null
+    : null;
+  const tpl = params.strategistHero ? HERO_TEMPLATES[params.strategistHero.id] : undefined;
+  const strategistInt = params.strategistHero
+    ? (tpl?.baseStats.int ?? 16) +
+      Math.floor((params.strategistHero.level - 1) * (tpl?.growthPerLevel.int ?? 1)) +
+      (params.strategistHero.allocatedStats.int ?? 0)
+    : 15;
+  const academyLv = Math.max(0, params.buildings?.war_academy ?? 0);
+  const scaleFactor = Math.min(1, Math.max(0, (strategistInt - 16) / 36 + academyLv * 0.08));
+
+  return {
+    opDef,
+    strategistInt,
+    academyLv,
+    enemyDebuffPct: Math.round(10 + scaleFactor * 8),
+    fireDamagePct: Math.round(12 + scaleFactor * 8),
+    lootBonusPct: Math.round(20 + scaleFactor * 12),
+    allyStartSpBonus: Math.round(10 + scaleFactor * 10),
+  };
+}
+
+// ============================================================
 // 성채 마구간 (Stable) & 삼국지 명마 스킬 10종 시스템
 // ============================================================
 export const MAX_HORSE_LEVEL = 10;
@@ -4186,6 +4529,8 @@ export function calculateHeroCoreAndDerived(
     deployedIds?: string[];
     activeCitadelEdicts?: CitadelEdictId[];
     specialRegiments?: Record<string, SpecialRegimentState>;
+    strategicFlags?: Record<string, StrategicFlagState>;
+    readinessStanceId?: CitadelReadinessStanceId;
     horses?: HorseInstance[];
     citadelGovernance?: CitadelGovernanceOptions;
   }
@@ -4210,6 +4555,11 @@ export function calculateHeroCoreAndDerived(
 
   const assignedReg = getHeroAssignedSpecialRegiment(hero.id, options?.specialRegiments);
   const regTotals = assignedReg?.bonuses.totals ?? {};
+  const assignedFlag = getHeroAssignedStrategicFlag(hero.id, options?.strategicFlags);
+  const flagTotals = assignedFlag?.bonuses.totals ?? {};
+  const stanceDef = getCitadelReadinessStanceDef(
+    options?.readinessStanceId ?? options?.citadelGovernance?.readinessStanceId
+  );
   const assignedHorse = getHeroAssignedHorse(hero.id, options?.horses);
   const horseBonuses = getHeroHorseBonuses(assignedHorse);
 
@@ -4221,10 +4571,10 @@ export function calculateHeroCoreAndDerived(
   const gongsunBonuses = getGongsunMasterDerivedBonuses(hero, activeTroopClass, trainedCore);
 
   const core: CoreStats = {
-    str: trainedCore.str + (cls.statBonuses.str ?? 0) + castleBuffs.str + rivalSynergy.coreBonus + (regTotals.coreStr ?? 0) + horseBonuses.coreStr,
-    int: trainedCore.int + (cls.statBonuses.int ?? 0) + castleBuffs.int + rivalSynergy.coreBonus + (regTotals.coreInt ?? 0) + horseBonuses.coreInt,
-    ldr: trainedCore.ldr + (cls.statBonuses.ldr ?? 0) + castleBuffs.ldr + rivalSynergy.coreBonus + (regTotals.coreLdr ?? 0) + horseBonuses.coreLdr,
-    agi: trainedCore.agi + (cls.statBonuses.agi ?? 0) + castleBuffs.agi + rivalSynergy.coreBonus + (regTotals.coreAgi ?? 0) + horseBonuses.coreAgi,
+    str: trainedCore.str + (cls.statBonuses.str ?? 0) + castleBuffs.str + rivalSynergy.coreBonus + (regTotals.coreStr ?? 0) + (flagTotals.coreStr ?? 0) + horseBonuses.coreStr,
+    int: trainedCore.int + (cls.statBonuses.int ?? 0) + castleBuffs.int + rivalSynergy.coreBonus + (regTotals.coreInt ?? 0) + (flagTotals.coreInt ?? 0) + horseBonuses.coreInt,
+    ldr: trainedCore.ldr + (cls.statBonuses.ldr ?? 0) + castleBuffs.ldr + rivalSynergy.coreBonus + (regTotals.coreLdr ?? 0) + (flagTotals.coreLdr ?? 0) + horseBonuses.coreLdr,
+    agi: trainedCore.agi + (cls.statBonuses.agi ?? 0) + castleBuffs.agi + rivalSynergy.coreBonus + (regTotals.coreAgi ?? 0) + (flagTotals.coreAgi ?? 0) + horseBonuses.coreAgi,
   };
 
   let bonusAtk = gongsunBonuses.archerAtkBonus;
@@ -4238,10 +4588,14 @@ export function calculateHeroCoreAndDerived(
     castleBuffs.critBonus +
     edictCritBonus +
     (regTotals.critBonus ?? 0) +
+    (flagTotals.critBonus ?? 0) +
+    stanceDef.critBonus +
     horseBonuses.critBonus;
   let bonusMove =
     edictMove +
     (regTotals.moveBonus ?? 0) +
+    (flagTotals.moveBonus ?? 0) +
+    stanceDef.moveBonus +
     horseBonuses.moveBonus;
 
   // Apply aptitude bonus (+2 core class synergy if S)
@@ -4253,7 +4607,7 @@ export function calculateHeroCoreAndDerived(
   }
 
   const techMobilityLv = options?.citadelGovernance?.strategyTechLevels?.tech_tac_mobility ?? 0;
-  let bonusEvade = techMobilityLv * 4;
+  let bonusEvade = techMobilityLv * 4 + (flagTotals.evadeBonus ?? 0);
   if (techMobilityLv >= 2) {
     bonusMove += 1;
   }
@@ -4318,6 +4672,8 @@ export function calculateHeroCoreAndDerived(
         rivalSynergy.atkPct +
         edictAtkPct +
         (regTotals.atkPct ?? 0) +
+        (flagTotals.atkPct ?? 0) +
+        stanceDef.atkPct +
         horseBonuses.atkPct +
         (colBonuses?.atkPct ?? 0) +
         (options?.squadAtkPct ?? 0)) /
@@ -4331,6 +4687,8 @@ export function calculateHeroCoreAndDerived(
         rivalSynergy.magPct +
         edictMagPct +
         (regTotals.magPct ?? 0) +
+        (flagTotals.magPct ?? 0) +
+        stanceDef.magPct +
         horseBonuses.magPct +
         (colBonuses?.magPct ?? 0) +
         (options?.squadMagPct ?? 0)) /
@@ -4344,6 +4702,8 @@ export function calculateHeroCoreAndDerived(
         rivalSynergy.defPct +
         edictDefPct +
         (regTotals.defPct ?? 0) +
+        (flagTotals.defPct ?? 0) +
+        stanceDef.defPct +
         horseBonuses.defPct +
         (colBonuses?.defPct ?? 0) +
         (options?.squadDefPct ?? 0)) /
@@ -4356,6 +4716,8 @@ export function calculateHeroCoreAndDerived(
         (colBonuses?.hpPct ?? 0) +
         edictHpPct +
         (regTotals.hpPct ?? 0) +
+        (flagTotals.hpPct ?? 0) +
+        stanceDef.hpPct +
         horseBonuses.hpPct +
         (options?.squadHpPct ?? 0)) /
         100);
@@ -4996,6 +5358,20 @@ export function previewAttackDamage(params: {
         Boolean(defender.specialRegimentHeirloomActive)
       ).totals
     : null;
+  const atkFlagTotals = attacker.strategicFlagId
+    ? getStrategicFlagBonusesForLevel(
+        attacker.strategicFlagId,
+        attacker.strategicFlagLevel ?? 1,
+        Boolean(attacker.strategicFlagHeirloomActive)
+      ).totals
+    : null;
+  const defFlagTotals = defender.strategicFlagId
+    ? getStrategicFlagBonusesForLevel(
+        defender.strategicFlagId,
+        defender.strategicFlagLevel ?? 1,
+        Boolean(defender.strategicFlagHeirloomActive)
+      ).totals
+    : null;
   const atkHorseBonuses = attacker.horseSkillIds?.length
     ? getHeroHorseBonuses({
         grade: 'NORMAL',
@@ -5294,6 +5670,23 @@ export function previewAttackDamage(params: {
     atkBonusMult += 0.08;
   }
 
+  // 전장 군기(Strategic Flag) 화속성 보너스 & 반경 내 아군 공격·책략 오라
+  if (attackElement === 'FIRE' && (atkFlagTotals?.fireDmgPct ?? 0) > 0) {
+    atkBonusMult += (atkFlagTotals?.fireDmgPct ?? 0) / 100;
+  }
+  const strategicFlagAtkAuraPct = allUnits.reduce((best, u) => {
+    if (u.team === attacker.team && u.hp > 0 && u.strategicFlagId) {
+      const aura = getStrategicFlagAuraStats(u.strategicFlagId, u.strategicFlagLevel ?? 1);
+      if (aura.radius > 0 && manhattanDist(u.x, u.y, attacker.x, attacker.y) <= aura.radius) {
+        return Math.max(best, aura.atkPct);
+      }
+    }
+    return best;
+  }, 0);
+  if (strategicFlagAtkAuraPct > 0) {
+    atkBonusMult += strategicFlagAtkAuraPct / 100;
+  }
+
   // 무기 고유 전투 보너스 (용담은창 돌격·대기병 +15%, 백우선 책략 +12%, 곤륜태청선 책략 +22%, 청룡단월 방어파쇄 +25%, 방천화극 파진 +15%)
   if (
     unitHasWeapon(attacker, 'wpn_dragon_spear') &&
@@ -5470,6 +5863,7 @@ export function previewAttackDamage(params: {
     const totalPierce = Math.min(
       85,
       (atkRegTotals?.defPiercePct ?? 0) +
+        (atkFlagTotals?.defPiercePct ?? 0) +
         (atkHorseBonuses?.defPiercePct ?? 0) +
         (attacker.castleArmorPiercePct ?? 0) +
         (skill?.id === 'stg_simgong' ? getSkillStageDamagePct('stg_simgong', skillLv) : 0) +
@@ -5603,9 +5997,27 @@ export function previewAttackDamage(params: {
     raw *= flagDefAuraMult;
   }
 
-  // 특수 병종 피격 감소 및 등갑군 전승 물리 반탄(-25%, 만렙 -32%) 및 명마 피해 감소
+  // 특수 병종·전장 군기·성채 수비진·명마 피격 감소
   if ((defRegTotals?.dmgTakenReductionPct ?? 0) > 0) {
     raw *= Math.max(0.45, 1 - (defRegTotals?.dmgTakenReductionPct ?? 0) / 100);
+  }
+  if ((defFlagTotals?.dmgTakenReductionPct ?? 0) > 0) {
+    raw *= Math.max(0.5, 1 - (defFlagTotals?.dmgTakenReductionPct ?? 0) / 100);
+  }
+  const strategicFlagDefAuraPct = allUnits.reduce((best, u) => {
+    if (u.team === defender.team && u.hp > 0 && u.strategicFlagId) {
+      const aura = getStrategicFlagAuraStats(u.strategicFlagId, u.strategicFlagLevel ?? 1);
+      if (aura.radius > 0 && manhattanDist(u.x, u.y, defender.x, defender.y) <= aura.radius) {
+        return Math.max(best, aura.dmgReducePct);
+      }
+    }
+    return best;
+  }, 0);
+  if (strategicFlagDefAuraPct > 0) {
+    raw *= Math.max(0.65, 1 - strategicFlagDefAuraPct / 100);
+  }
+  if (defender.team === 'ALLY' && defender.readinessStanceId === 'IRON_PHALANX') {
+    raw *= 0.92;
   }
   if ((defHorseBonuses?.dmgTakenReductionPct ?? 0) > 0) {
     raw *= Math.max(0.55, 1 - (defHorseBonuses?.dmgTakenReductionPct ?? 0) / 100);

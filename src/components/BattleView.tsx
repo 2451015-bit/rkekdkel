@@ -58,6 +58,8 @@ import {
   BondState,
   BuildingId,
   CitadelEdictId,
+  CitadelReadinessStanceId,
+  CitadelStratagemOpId,
   ComboSkillDef,
   Faction,
   FormationId,
@@ -70,6 +72,7 @@ import {
   SkillDef,
   SpecialRegimentState,
   StatusEffectType,
+  StrategicFlagState,
   TerrainType,
 } from '../types/game';
 import {
@@ -82,6 +85,7 @@ import {
   UnitThreatEnvelope,
   calculateEnemyDerived,
   calculateHeroCoreAndDerived,
+  computeCitadelStratagemOpBonus,
   evaluateCollections,
   getAdjacentBondedAllies,
   getAllEnemyThreatTiles,
@@ -91,6 +95,7 @@ import {
   getBingzhouCritMultiplier,
   getBingzhouCritSplashProfile,
   getCastleGlobalBuffs,
+  getCitadelReadinessStanceDef,
   getCoveringSpearman,
   getEffectiveAttackRange,
   getElementMultiplier,
@@ -104,8 +109,10 @@ import {
   getHeroAffectionCap,
   getHeroAssignedHorse,
   getHeroAssignedSpecialRegiment,
+  getHeroAssignedStrategicFlag,
   getHeroHorseBonuses,
   getHeroSpecialRegimentSkillIds,
+  getHeroStrategicFlagSkillIds,
   getMilitaryBookDropCount,
   getNansaArrowCount,
   getPromotionLabel,
@@ -123,6 +130,8 @@ import {
   getSpecialRegimentBonusesForLevel,
   getSpecialRegimentDef,
   getSquadSynergySummary,
+  getStrategicFlagBonusesForLevel,
+  getStrategicFlagDef,
   getSupportingArchers,
   getTroopMultiplier,
   getUnitAllTreasureSkillIds,
@@ -168,8 +177,11 @@ interface BattleViewProps {
   activeCitadelEdicts?: CitadelEdictId[];
   bonds: Record<string, BondState>;
   specialRegiments?: Record<string, SpecialRegimentState>;
+  strategicFlags?: Record<string, StrategicFlagState>;
   horses?: HorseInstance[];
   citadelGovernance?: CitadelGovernanceOptions;
+  citadelReadinessStance?: CitadelReadinessStanceId;
+  activeCitadelStratagemOp?: CitadelStratagemOpId | null;
   compact?: boolean;
   onFinishBattle: (result: BattleResultSummary, advanceDayNow?: boolean) => void;
   onRetreat: () => void;
@@ -444,8 +456,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
   activeCitadelEdicts = [],
   bonds,
   specialRegiments = {},
+  strategicFlags = {},
   horses = [],
   citadelGovernance,
+  citadelReadinessStance = 'NORMAL_GARRISON',
+  activeCitadelStratagemOp = null,
   compact = false,
   onFinishBattle,
   onRetreat,
@@ -454,7 +469,28 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const enemyFormationId: FormationId = mission.enemyFormationId ?? 'SQUARE';
   const enemyFormationLv = Math.min(5, Math.max(1, Math.ceil(mission.difficulty / 2)));
   const getDocLv = (fid: FormationId) => formationLevels?.[fid] ?? formationLevel;
-  const castleBuffs = useMemo(() => getCastleGlobalBuffs(buildings, citadelGovernance), [buildings, citadelGovernance]);
+  const readinessStanceDef = useMemo(
+    () => getCitadelReadinessStanceDef(citadelReadinessStance),
+    [citadelReadinessStance]
+  );
+  const stratagemEval = useMemo(() => {
+    const strategistHero = citadelGovernance?.councilStrategistId
+      ? roster[citadelGovernance.councilStrategistId]
+      : undefined;
+    return computeCitadelStratagemOpBonus({
+      opId: activeCitadelStratagemOp,
+      strategistHero,
+      buildings,
+    });
+  }, [activeCitadelStratagemOp, citadelGovernance?.councilStrategistId, roster, buildings]);
+  const castleBuffs = useMemo(
+    () =>
+      getCastleGlobalBuffs(buildings, {
+        ...(citadelGovernance ?? {}),
+        readinessStanceId: citadelReadinessStance,
+      }),
+    [buildings, citadelGovernance, citadelReadinessStance]
+  );
   const edictSet = useMemo(() => new Set(activeCitadelEdicts), [activeCitadelEdicts]);
 
   const activeHeroIds = useMemo(() => {
@@ -509,6 +545,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const unitFormId: FormationId = hero.formationId ?? formationId;
         const unitDocLv = getDocLv(unitFormId);
         const assignedReg = getHeroAssignedSpecialRegiment(slot.heroId, specialRegiments);
+        const assignedFlag = getHeroAssignedStrategicFlag(slot.heroId, strategicFlags);
         const assignedHorse = getHeroAssignedHorse(slot.heroId, horses);
         const horseBonuses = getHeroHorseBonuses(assignedHorse);
 
@@ -527,6 +564,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
           deployedIds: activeHeroIds,
           activeCitadelEdicts,
           specialRegiments,
+          strategicFlags,
+          readinessStanceId: citadelReadinessStance,
           horses,
           citadelGovernance,
         });
@@ -535,6 +574,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const gongsunRank = masterEligible ? getGongsunMasterRank(hero) : 0;
         const gongsunSkillLv = masterEligible ? getGongsunMasterSkillLevel(hero) : 0;
         const regimentStartSp = assignedReg?.bonuses.totals.startSp ?? 0;
+        const flagStartSpBonus = assignedFlag?.bonuses.totals.startSp ?? 0;
         const resolveSlotTemplateId = (slotKey: keyof NonNullable<HeroInstance['equippedItems']>) => {
           const instId = hero.equippedItems?.[slotKey];
           return instId ? inventory.find((i) => i.instanceId === instId)?.templateId : undefined;
@@ -590,6 +630,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             : equippedFlagTemplateId === 'flg_dragon_standard'
             ? 10
             : 0;
+        const stratagemStartSp = activeCitadelStratagemOp === 'COUNTER_INTEL' ? stratagemEval.allyStartSpBonus : 0;
         const startSp = Math.min(
           derived.maxSp,
           50 +
@@ -597,6 +638,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             synStartSp +
             colEval.bonuses.startSp +
             regimentStartSp +
+            flagStartSpBonus +
             horseBonuses.startSp +
             weaponStartSp +
             bookStartSp +
@@ -604,21 +646,37 @@ export const BattleView: React.FC<BattleViewProps> = ({
             horseTreasureStartSp +
             ringStartSp +
             flagStartSp +
+            readinessStanceDef.startSp +
+            stratagemStartSp +
             (castleBuffs.startSpBonus ?? 0) +
             (edictSet.has('SWIFT_MARCH') ? 25 : 0)
         );
 
         const initialStatuses: BattleUnit['statuses'] = [];
+        const pushInitStatus = (type: StatusEffectType, turns: number) => {
+          if (!initialStatuses.some((s) => s.type === type)) {
+            initialStatuses.push({ type, turns });
+          }
+        };
         if (assignedReg?.def.id === 'cheongju' && assignedReg.bonuses.level >= 10) {
-          initialStatuses.push({ type: 'DEF_UP', turns: 2 });
+          pushInitStatus('DEF_UP', 2);
         }
         if (assignedReg?.def.id === 'danyang' && assignedReg.bonuses.level >= 10) {
-          initialStatuses.push({ type: 'SHIELD', turns: 2 }, { type: 'DEF_UP', turns: 2 });
+          pushInitStatus('SHIELD', 2);
+          pushInitStatus('DEF_UP', 2);
         }
         if (equippedArmorTemplateId === 'arm_mythic_xuanwu_mail') {
-          initialStatuses.push({ type: 'SHIELD', turns: 2 }, { type: 'DEF_UP', turns: 2 });
+          pushInitStatus('SHIELD', 2);
+          pushInitStatus('DEF_UP', 2);
         } else if (equippedArmorTemplateId === 'arm_myeonggwang_plate') {
-          initialStatuses.push({ type: 'DEF_UP', turns: 2 });
+          pushInitStatus('DEF_UP', 2);
+        }
+        if (citadelReadinessStance === 'IRON_PHALANX') {
+          pushInitStatus('DEF_UP', 2);
+        }
+        if (activeCitadelStratagemOp === 'COUNTER_INTEL') {
+          pushInitStatus('SHIELD', 2);
+          pushInitStatus('ATK_UP', 2);
         }
 
         const equippedItemNames: string[] = [];
@@ -635,6 +693,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         }
 
         const regGrantedSkills = getHeroSpecialRegimentSkillIds(assignedReg?.def.id, slot.heroId);
+        const flagGrantedSkills = getHeroStrategicFlagSkillIds(assignedFlag?.def.id);
         const treasureGrantedSkills = getUnitAllTreasureSkillIds({
           equippedWeaponTemplateId,
           equippedArmorTemplateId,
@@ -652,6 +711,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             ...hero.equippedSkillIds,
             ...(masterEligible ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
             ...regGrantedSkills,
+            ...flagGrantedSkills,
             ...treasureGrantedSkills,
           ]),
         ];
@@ -659,7 +719,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         if (masterEligible) {
           heroSkillLevels[GONGSUNZAN_MASTER_SKILL_META.id] = 1;
         }
-        for (const rsid of [...regGrantedSkills, ...treasureGrantedSkills]) {
+        for (const rsid of [...regGrantedSkills, ...flagGrantedSkills, ...treasureGrantedSkills]) {
           if (!heroSkillLevels[rsid]) heroSkillLevels[rsid] = 1;
         }
 
@@ -715,6 +775,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
           specialRegimentId: assignedReg?.def.id,
           specialRegimentLevel: assignedReg?.bonuses.level,
           specialRegimentHeirloomActive: assignedReg?.isHeirloom,
+          strategicFlagId: assignedFlag?.def.id,
+          strategicFlagLevel: assignedFlag?.bonuses.level,
+          strategicFlagHeirloomActive: assignedFlag?.isHeirloom,
+          readinessStanceId: citadelReadinessStance,
           specialRegimentExtraActionUsed: false,
           lubuBingzhouExtraActionUsed: false,
           baekmaTempRangeBonus: false,
@@ -730,7 +794,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     const fallbackEnemy = Object.values(ENEMY_TEMPLATES)[0];
     const enemies: BattleUnit[] = mission.enemies.map((e, idx) => {
       const tpl = ENEMY_TEMPLATES[e.enemyTemplateId] ?? fallbackEnemy;
-      const derived = calculateEnemyDerived(tpl.id, e.troopClass, e.level, e.isBoss, mission.difficulty);
+      const baseDerived = calculateEnemyDerived(tpl.id, e.troopClass, e.level, e.isBoss, mission.difficulty);
       const eqSkills = e.equippedSkillIds ?? tpl.equippedSkillIds ?? [];
       const skLv = e.skillGradeLevel ?? (mission.difficulty >= 5 ? 5 : e.isBoss ? 3 : 2);
       const allEnemySkills = [tpl.signatureSkillId, ...eqSkills];
@@ -744,6 +808,29 @@ export const BattleView: React.FC<BattleViewProps> = ({
       }
       if (mission.difficulty >= 7 && e.isBoss && !enemyTraits.includes('one_vs_thousand')) {
         enemyTraits.push('one_vs_thousand');
+      }
+
+      const enemyStats = { ...baseDerived };
+      const enemyStatuses: BattleUnit['statuses'] = [];
+      let enemyHp = baseDerived.maxHp;
+      let enemySp = Math.min(
+        baseDerived.maxSp,
+        (e.isBoss ? 68 : 55) + (mission.difficulty >= 4 ? (mission.difficulty - 3) * 6 : 0)
+      );
+
+      if (activeCitadelStratagemOp === 'DISCORD_SCHEME') {
+        const mult = 1 - stratagemEval.enemyDebuffPct / 100;
+        enemyStats.atk = Math.max(1, Math.round(enemyStats.atk * mult));
+        enemyStats.def = Math.max(1, Math.round(enemyStats.def * mult));
+        enemyStatuses.push({ type: 'MORALE_DOWN', turns: 2 });
+      } else if (activeCitadelStratagemOp === 'FIRE_AMBUSH') {
+        const ambushDmg = Math.round(baseDerived.maxHp * (stratagemEval.fireDamagePct / 100));
+        enemyHp = Math.max(1, baseDerived.maxHp - ambushDmg);
+        enemyStatuses.push({ type: 'BURN', turns: 2 });
+      } else if (activeCitadelStratagemOp === 'SUPPLY_RAID') {
+        const mult = 1 - stratagemEval.enemyDebuffPct / 100;
+        enemyStats.atk = Math.max(1, Math.round(enemyStats.atk * mult));
+        enemySp = Math.max(0, enemySp - 25);
       }
 
       return {
@@ -762,9 +849,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
         element: e.element,
         traits: enemyTraits,
         int: Math.round(tpl.baseStats.int + (e.level - 1) * tpl.growthPerLevel.int),
-        stats: derived,
-        hp: derived.maxHp,
-        sp: Math.min(derived.maxSp, (e.isBoss ? 68 : 55) + (mission.difficulty >= 4 ? (mission.difficulty - 3) * 6 : 0)),
+        stats: enemyStats,
+        hp: enemyHp,
+        sp: enemySp,
         x: e.x,
         y: e.y,
         movedDistThisTurn: 0,
@@ -772,7 +859,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         hasActed: false,
         isGuarding: false,
         cooldowns: {},
-        statuses: [],
+        statuses: enemyStatuses,
         equippedSkillIds: eqSkills,
         signatureSkillId: tpl.signatureSkillId,
         skillLevels,
@@ -819,7 +906,26 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const [horseChargeCutIn, setHorseChargeCutIn] = useState<HorseChargeCutInState | null>(null);
   const [battleLogs, setBattleLogs] = useState<
     { id: string; text: string; tone: string; turn: number }[]
-  >([]);
+  >(() => {
+    const opening: { id: string; text: string; tone: string; turn: number }[] = [];
+    if (citadelReadinessStance !== 'NORMAL_GARRISON') {
+      opening.push({
+        id: 'init_stance_log',
+        text: `[성채 군령] ${readinessStanceDef.name} 발동 (${readinessStanceDef.effectLabel})`,
+        tone: 'INFO',
+        turn: 1,
+      });
+    }
+    if (stratagemEval.opDef) {
+      opening.push({
+        id: 'init_stratagem_log',
+        text: `[성채 모략] ${stratagemEval.opDef.name} 전장 발동! (${stratagemEval.opDef.effectDesc})`,
+        tone: 'VICTORY',
+        turn: 1,
+      });
+    }
+    return opening;
+  });
   const [showLogModal, setShowLogModal] = useState(false);
   const [showFieldGuideModal, setShowFieldGuideModal] = useState(false);
   const [showMobileTacticalDrawer, setShowMobileTacticalDrawer] = useState(false);
@@ -1286,7 +1392,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
       setUndoMove(null);
       playSfx(victory ? 'victory' : 'defeat');
 
-      const lootBonusTotal = castleBuffs.lootBonusPct + (edictSet.has('SPOILS_HUNTER') ? 40 : 0);
+      const lootBonusTotal =
+        castleBuffs.lootBonusPct +
+        (edictSet.has('SPOILS_HUNTER') ? 40 : 0) +
+        (activeCitadelStratagemOp === 'SUPPLY_RAID' ? stratagemEval.lootBonusPct : 0);
       const lootMult = victory ? 1 + lootBonusTotal / 100 : 1;
       const baseGold = victory
         ? Math.round(mission.rewardsPreview.gold * lootMult)
@@ -4188,6 +4297,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
             u.team === 'ALLY' && u.specialRegimentId
               ? getSpecialRegimentBonusesForLevel(u.specialRegimentId, u.specialRegimentLevel ?? 1).totals.spPerTurn ?? 0
               : 0;
+          const flagSpRegen =
+            u.team === 'ALLY' && u.strategicFlagId
+              ? getStrategicFlagBonusesForLevel(
+                  u.strategicFlagId,
+                  u.strategicFlagLevel ?? 1,
+                  Boolean(u.strategicFlagHeirloomActive)
+                ).totals.spPerTurn ?? 0
+              : 0;
           const horseSpRegen =
             u.team === 'ALLY' && u.horseSkillIds?.length
               ? getHeroHorseBonuses({
@@ -4227,7 +4344,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
             hp,
             sp: Math.min(
               u.stats.maxSp,
-              u.sp + baseRegen + formRegen + masterRegen + regimentSpRegen + horseSpRegen + weaponSpRegen + conduitRegen
+              u.sp +
+                baseRegen +
+                formRegen +
+                masterRegen +
+                regimentSpRegen +
+                flagSpRegen +
+                horseSpRegen +
+                weaponSpRegen +
+                conduitRegen
             ),
             movedDistThisTurn: 0,
             hasMoved: false,
@@ -5152,6 +5277,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       ringUnit.signatureSkillId,
       ...ringUnit.equippedSkillIds,
       ...getHeroSpecialRegimentSkillIds(ringUnit.specialRegimentId, ringUnit.heroId),
+      ...getHeroStrategicFlagSkillIds(ringUnit.strategicFlagId),
       ...getUnitAllTreasureSkillIds(ringUnit),
     ];
     return [...new Set(ids)]
@@ -5166,6 +5292,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       infoUnit.signatureSkillId,
       ...infoUnit.equippedSkillIds,
       ...getHeroSpecialRegimentSkillIds(infoUnit.specialRegimentId, infoUnit.heroId),
+      ...getHeroStrategicFlagSkillIds(infoUnit.strategicFlagId),
       ...getUnitAllTreasureSkillIds(infoUnit),
     ];
     return [...new Set(ids)].map((id) => SKILLS[id]).filter(Boolean);
@@ -5225,13 +5352,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
           deployedIds: activeHeroIds,
           activeCitadelEdicts,
           specialRegiments,
+          strategicFlags,
+          readinessStanceId: citadelReadinessStance,
           horses,
           citadelGovernance,
         }),
       };
     }
     return null;
-  }, [infoUnit, roster, formationSlots, formationId, inventory, buildings, colEval.bonuses, bonds, activeHeroIds, activeCitadelEdicts, specialRegiments, horses, citadelGovernance]);
+  }, [infoUnit, roster, formationSlots, formationId, inventory, buildings, colEval.bonuses, bonds, activeHeroIds, activeCitadelEdicts, specialRegiments, strategicFlags, citadelReadinessStance, horses, citadelGovernance]);
 
   const infoUnitAvgAffinity = useMemo(() => {
     if (!infoUnit) return 0;
@@ -5530,6 +5659,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       displayUnit.signatureSkillId,
       ...displayUnit.equippedSkillIds,
       ...getHeroSpecialRegimentSkillIds(displayUnit.specialRegimentId, displayUnit.heroId),
+      ...getHeroStrategicFlagSkillIds(displayUnit.strategicFlagId),
       ...getUnitAllTreasureSkillIds(displayUnit),
     ];
     return [...new Set(ids)].map((id) => SKILLS[id]).filter(Boolean);
@@ -8162,6 +8292,26 @@ export const BattleView: React.FC<BattleViewProps> = ({
                               </span>
                               <span className={infoUnit.specialRegimentHeirloomActive ? 'text-[#5CE07E] font-bold' : 'text-[#C7B390]'}>
                                 {infoUnit.specialRegimentHeirloomActive ? `전승 발동 · ${rDef.heirloomFeatureName}` : '일반 편제 능력치 적용'}
+                              </span>
+                            </div>
+                          );
+                        })()}
+
+                        {infoUnit.strategicFlagId && (() => {
+                          const fDef = getStrategicFlagDef(infoUnit.strategicFlagId);
+                          if (!fDef) return null;
+                          const fBonuses = getStrategicFlagBonusesForLevel(
+                            fDef.id,
+                            infoUnit.strategicFlagLevel ?? 1,
+                            Boolean(infoUnit.strategicFlagHeirloomActive)
+                          );
+                          return (
+                            <div className="rounded bg-[#1D150E] border border-[#6E532F] px-2.5 py-1.5 text-[11px] flex items-center justify-between gap-2">
+                              <span className="text-[#F5D68E] font-bold">
+                                전장 깃발: {fDef.name} Lv.{fBonuses.level}
+                              </span>
+                              <span className={infoUnit.strategicFlagHeirloomActive ? 'text-[#5CE07E] font-bold' : 'text-[#C7B390]'}>
+                                {fBonuses.aura.radius}칸 오라 공+{fBonuses.aura.atkPct}%·피감{fBonuses.aura.dmgReducePct}%
                               </span>
                             </div>
                           );

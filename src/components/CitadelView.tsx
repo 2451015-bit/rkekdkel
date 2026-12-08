@@ -61,8 +61,11 @@ import {
   CitadelChronicleEntry,
   CitadelCivicActionId,
   CitadelCouncilOrderId,
+  CitadelDiplomacyActionId,
   CitadelEdictId,
   CitadelPolicyId,
+  CitadelReadinessStanceId,
+  CitadelStratagemOpId,
   CitadelWorkshopMaterialId,
   CoreStats,
   HeroInstance,
@@ -73,7 +76,10 @@ import {
 } from '../types/game';
 import { formatRewardBundleLabel } from '../data/progressionData';
 import {
+  CITADEL_DIPLOMACY_ACTIONS,
   CITADEL_MILESTONES,
+  CITADEL_READINESS_STANCES,
+  CITADEL_STRATAGEM_OPS,
   STRATEGY_TECH_DEFS,
   buildCitadelDefenseMission,
 } from '../data/strategyExpansionData';
@@ -89,12 +95,14 @@ import {
   MAX_HOOF_LEVEL,
   MAX_HORSE_LEVEL,
   canCraftWorkshopRecipe,
+  computeCitadelStratagemOpBonus,
   getBuildingOfficerSynergy,
   getBuildingUpgradeCost,
   getCastleGlobalBuffs,
   getCitadelAffairYields,
   getCitadelCastleRank,
   getCitadelGovernanceMetrics,
+  getCitadelReadinessStanceDef,
   getCitadelTotalLevel,
   getCouncilStrategistBonus,
   getDailyWorkshopMaterialYields,
@@ -175,10 +183,16 @@ interface CitadelViewProps {
   onUpgradeHorseHoof?: (horseId: string) => void;
   onRetrainHorseSkills?: (horseId: string) => void;
   onAssignHorse?: (horseId: string, heroId: string | undefined) => void;
+  citadelReadinessStance?: CitadelReadinessStanceId;
+  activeCitadelStratagemOp?: CitadelStratagemOpId | null;
+  citadelDiplomacyUsedToday?: boolean;
+  onChangeCitadelReadinessStance?: (stanceId: CitadelReadinessStanceId) => string;
+  onLaunchCitadelStratagemOp?: (opId: CitadelStratagemOpId) => string;
+  onPerformCitadelDiplomacy?: (actionId: CitadelDiplomacyActionId) => string;
   compact?: boolean;
 }
 
-type CitadelTab = 'MAP' | 'COUNCIL' | 'CRAFT' | 'STABLE';
+type CitadelTab = 'MAP' | 'COUNCIL' | 'STRATEGY' | 'CRAFT' | 'STABLE';
 type BuildingCategoryFilter = 'ALL' | 'CIV' | 'MILITARY' | 'SUPPLY';
 
 const BUILDING_ICONS: Record<BuildingId, React.ReactNode> = {
@@ -270,6 +284,12 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   onUpgradeHorseHoof,
   onRetrainHorseSkills,
   onAssignHorse,
+  citadelReadinessStance = 'NORMAL_GARRISON',
+  activeCitadelStratagemOp = null,
+  citadelDiplomacyUsedToday = false,
+  onChangeCitadelReadinessStance,
+  onLaunchCitadelStratagemOp,
+  onPerformCitadelDiplomacy,
   compact = false,
 }) => {
   const [activeTab, setActiveTab] = useState<CitadelTab>('MAP');
@@ -278,6 +298,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   const [selectedBuildingId, setSelectedBuildingId] = useState<BuildingId>('grand_citadel');
   const [affairFeedback, setAffairFeedback] = useState<string | null>(null);
   const [mapFeedback, setMapFeedback] = useState<string | null>(null);
+  const [strategyFeedback, setStrategyFeedback] = useState<string | null>(null);
   const [workshopFeedback, setWorkshopFeedback] = useState<string | null>(null);
   const [selectedHorseId, setSelectedHorseId] = useState<string>(horses[0]?.id ?? '');
   const [showHorseCodex, setShowHorseCodex] = useState(false);
@@ -303,6 +324,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
       policyId: citadelPolicy,
       strategyTechLevels,
       conqueredProvinceIds,
+      readinessStanceId: citadelReadinessStance,
     }),
     [
       citadelAssignments,
@@ -314,6 +336,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
       citadelPolicy,
       strategyTechLevels,
       conqueredProvinceIds,
+      citadelReadinessStance,
     ]
   );
 
@@ -361,6 +384,19 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
 
   const strategistHero = citadelCouncilStrategistId ? roster[citadelCouncilStrategistId] : undefined;
   const councilBonus = getCouncilStrategistBonus(strategistHero);
+  const activeReadinessDef = useMemo(
+    () => getCitadelReadinessStanceDef(citadelReadinessStance),
+    [citadelReadinessStance]
+  );
+  const stratagemOpEval = useMemo(
+    () =>
+      computeCitadelStratagemOpBonus({
+        opId: activeCitadelStratagemOp,
+        strategistHero,
+        buildings,
+      }),
+    [activeCitadelStratagemOp, strategistHero, buildings]
+  );
 
   const assignedHeroToBuildingMap = useMemo(() => {
     const map: Record<string, BuildingId> = {};
@@ -602,6 +638,14 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
               <span className="font-mono-num text-[#A3D1FF]">
                 패도 연구 {totalTechLevel}/{maxTechLevel}
               </span>
+              <span className="font-mono-num text-[#F5C66D]">
+                군령: {activeReadinessDef.name}
+              </span>
+              {stratagemOpEval.opDef && (
+                <span className="font-mono-num text-[#FF9E7D]">
+                  모략 대기: {stratagemOpEval.opDef.name}
+                </span>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -640,7 +684,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
         </div>
       </div>
 
-      {/* 2. 4 Castle District Tabs */}
+      {/* 2. 5 Castle District Tabs */}
       <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[#13161C] border border-[#2A303B] overflow-x-auto no-scrollbar">
         {(
           [
@@ -653,6 +697,11 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
               id: 'COUNCIL',
               label: `정청 평정 · 방어전 (${completedAffairsCount + completedCouncilCount}/${CITADEL_AFFAIRS.length + CITADEL_COUNCIL_ORDERS.length}${claimableMilestoneCount > 0 ? ` · 목표+${claimableMilestoneCount}` : ''})`,
               icon: <Briefcase className="w-3.5 h-3.5" />,
+            },
+            {
+              id: 'STRATEGY',
+              label: `군령 · 모략 · 외교${stratagemOpEval.opDef ? ' (모략 준비)' : ''}`,
+              icon: <Swords className="w-3.5 h-3.5" />,
             },
             {
               id: 'CRAFT',
@@ -669,6 +718,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
           <button
             key={tab.id}
             type="button"
+            data-testid={`citadel-tab-${tab.id}`}
             onClick={() => setActiveTab(tab.id)}
             className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
               activeTab === tab.id
@@ -2166,6 +2216,227 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                     >
                       상위 병서 합성
                     </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* DISTRICT 3-B: 군령 · 모략 · 외교 전략실 (삼국지 전장 전략 연동)        */}
+      {/* ===================================================================== */}
+      {activeTab === 'STRATEGY' && (
+        <div data-testid="citadel-strategy-warroom" className="space-y-4">
+          {strategyFeedback && (
+            <div className="px-3.5 py-2 rounded-lg border border-[#D4A853]/70 bg-[#241D14] text-xs font-semibold text-[#F6E4BA]">
+              {strategyFeedback}
+            </div>
+          )}
+
+          {/* 1. 전군 군령 동원 태세 */}
+          <div className="rounded-xl bg-[#191D24] border border-[#343C4A] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-[#F3EFE8] flex items-center gap-1.5">
+                  <Shield className="w-4 h-4 text-[#D4A853]" />
+                  <span>① 전군 군령 동원 태세 (전투 보정 · 일일 내정 트레이드오프)</span>
+                </h2>
+                <p className="text-xs text-[#9EA4B0] mt-0.5">
+                  성채에서 발령한 군령 태세에 따라 전 아군의 스탯·기동·개전 기력이 달라지며, 하루 결산 시 내정 치안·민심·군비가 변동합니다.
+                </p>
+              </div>
+              <span className="text-xs font-mono-num text-[#F5D689] font-bold">
+                현재 태세: {activeReadinessDef.name} ({activeReadinessDef.hanja})
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-4 gap-2.5">
+              {CITADEL_READINESS_STANCES.map((st) => {
+                const isActive = citadelReadinessStance === st.id;
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    data-testid={`citadel-stance-${st.id}`}
+                    onClick={() => {
+                      if (onChangeCitadelReadinessStance) {
+                        setStrategyFeedback(onChangeCitadelReadinessStance(st.id));
+                      }
+                    }}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-2 ${
+                      isActive
+                        ? 'bg-[#282014] border-[#F5D689] ring-1 ring-[#D4A853]/50 shadow'
+                        : 'bg-[#13171D] border-[#2A313E] hover:border-[#5D4C34]'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className={`text-xs font-extrabold ${isActive ? 'text-[#F5D689]' : 'text-[#F3EFE8]'}`}>
+                          {st.name}
+                        </span>
+                        <span className="text-[10px] font-serif text-[#9EA4B0]">
+                          {st.hanja} {isActive ? '· 발령 중' : ''}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#9EA4B0] mt-1 leading-snug">{st.subtitle}</p>
+                    </div>
+                    <div className="space-y-0.5 pt-1.5 border-t border-white/10">
+                      <div className="text-[11px] font-semibold text-[#75D488]">{st.effectLabel}</div>
+                      <div className="text-[10.5px] text-[#E08A7B]">{st.tradeoffLabel}</div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 2. 삼국지 모략 · 첩보 공작실 */}
+          <div className="rounded-xl bg-[#191D24] border border-[#343C4A] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-[#F3EFE8] flex items-center gap-1.5">
+                  <Flame className="w-4 h-4 text-[#F59E0B]" />
+                  <span>② 군사 모략 · 첩보 공작실 (차회 출진 개전 즉시 발동)</span>
+                </h2>
+                <p className="text-xs text-[#9EA4B0] mt-0.5">
+                  임명된 정청 군사 지력(현재 {strategistHero ? `${HERO_TEMPLATES[strategistHero.id]?.name} 지력 ${stratagemOpEval.strategistInt}` : `미배속 기본 ${stratagemOpEval.strategistInt}`})과 병법연구원 Lv.{stratagemOpEval.academyLv}에 따라 계책 위력이 상승합니다.
+                </p>
+              </div>
+              <div className="text-xs font-mono-num">
+                {stratagemOpEval.opDef ? (
+                  <span className="font-bold text-[#FF9E7D]">
+                    작전 대기 중: {stratagemOpEval.opDef.name} (적 약화 {stratagemOpEval.enemyDebuffPct}% · 화공 {stratagemOpEval.fireDamagePct}% · 전리품 +{stratagemOpEval.lootBonusPct}%)
+                  </span>
+                ) : (
+                  <span className="text-[#8E96A4]">준비된 선제 모략 없음</span>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-4 gap-2.5">
+              {CITADEL_STRATAGEM_OPS.map((op) => {
+                const isArmed = activeCitadelStratagemOp === op.id;
+                const canAfford =
+                  gold >= op.goldCost &&
+                  wood >= (op.woodCost ?? 0) &&
+                  iron >= (op.ironCost ?? 0);
+                return (
+                  <div
+                    key={op.id}
+                    data-testid={`citadel-stratagem-${op.id}`}
+                    className={`p-3 rounded-xl border flex flex-col justify-between gap-2.5 ${
+                      isArmed
+                        ? 'bg-[#2C1914] border-[#FF7B54] shadow'
+                        : 'bg-[#13171D] border-[#2B323E]'
+                    }`}
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-xs font-extrabold text-[#F5D689]">{op.name}</span>
+                        <span className="text-[10px] font-serif text-[#9EA4B0]">{op.hanja}</span>
+                      </div>
+                      <p className="text-[11px] text-[#B7C0CE] leading-snug">{op.subtitle}</p>
+                      <div className="text-[11px] text-[#75D488] leading-snug">{op.effectDesc}</div>
+                      <div className="text-[10.5px] text-[#93C5FD] leading-snug">{op.strategistScalingDesc}</div>
+                    </div>
+
+                    <div className="space-y-1.5 pt-2 border-t border-white/10">
+                      <div className="text-[10.5px] font-mono-num text-[#DFCAA2]">
+                        비용: 은화 {op.goldCost}
+                        {op.woodCost ? ` · 목재 ${op.woodCost}` : ''}
+                        {op.ironCost ? ` · 철광 ${op.ironCost}` : ''}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!onLaunchCitadelStratagemOp || isArmed || !canAfford}
+                        onClick={() => {
+                          if (onLaunchCitadelStratagemOp) {
+                            setStrategyFeedback(onLaunchCitadelStratagemOp(op.id));
+                          }
+                        }}
+                        className={`w-full py-1.5 px-3 rounded-lg text-xs font-bold whitespace-nowrap ${
+                          isArmed
+                            ? 'bg-[#462118] border border-[#FF7B54] text-[#FFB89E] cursor-default'
+                            : onLaunchCitadelStratagemOp && canAfford
+                            ? 'bg-gradient-to-b from-[#A83A20] to-[#782312] hover:brightness-110 text-[#FFF2E2] cursor-pointer'
+                            : 'bg-[#20242C] text-[#5C6473] cursor-not-allowed'
+                        }`}
+                      >
+                        {isArmed ? '작전 준비 완료 (출진 시 발동)' : '모략 공작 착수'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 3. 천하 외교 · 조공 사절 (1일 1회) */}
+          <div className="rounded-xl bg-[#191D24] border border-[#343C4A] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-[#F3EFE8] flex items-center gap-1.5">
+                  <HeartHandshake className="w-4 h-4 text-[#5ED098]" />
+                  <span>③ 천하 외교 · 조공 사절 (1일 1회 실행)</span>
+                </h2>
+                <p className="text-xs text-[#9EA4B0] mt-0.5">
+                  제후 견제·투항 권유·천자 알현을 통해 위명, 등용패, 교본, 진영 인장 등 희귀 전략 자원을 즉시 조달합니다.
+                </p>
+              </div>
+              <span
+                className={`text-xs font-bold ${
+                  citadelDiplomacyUsedToday ? 'text-[#8E96A4]' : 'text-[#75D488]'
+                }`}
+              >
+                {citadelDiplomacyUsedToday ? '금일 외교 사절 파견 완료' : '금일 사절 파견 가능 (1회)'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 @md:grid-cols-3 gap-2.5">
+              {CITADEL_DIPLOMACY_ACTIONS.map((act) => {
+                const canAfford =
+                  !citadelDiplomacyUsedToday &&
+                  gold >= act.goldCost &&
+                  wood >= (act.woodCost ?? 0);
+                return (
+                  <div
+                    key={act.id}
+                    data-testid={`citadel-diplomacy-${act.id}`}
+                    className="p-3 rounded-xl bg-[#13171D] border border-[#2B323E] flex flex-col justify-between gap-2.5"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-xs font-extrabold text-[#F5D689]">{act.name}</span>
+                        <span className="text-[10px] font-serif text-[#9EA4B0]">{act.hanja}</span>
+                      </div>
+                      <p className="text-[11px] text-[#9EA4B0] leading-snug">{act.subtitle}</p>
+                      <div className="text-[11px] font-semibold text-[#75D488]">{act.rewardSummary}</div>
+                    </div>
+
+                    <div className="space-y-1.5 pt-2 border-t border-white/10">
+                      <div className="text-[10.5px] font-mono-num text-[#DFCAA2]">
+                        외교비: 은화 {act.goldCost}
+                        {act.woodCost ? ` · 목재 ${act.woodCost}` : ''}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!onPerformCitadelDiplomacy || !canAfford}
+                        onClick={() => {
+                          if (onPerformCitadelDiplomacy) {
+                            setStrategyFeedback(onPerformCitadelDiplomacy(act.id));
+                          }
+                        }}
+                        className={`w-full py-1.5 px-3 rounded-lg text-xs font-bold whitespace-nowrap ${
+                          onPerformCitadelDiplomacy && canAfford
+                            ? 'bg-[#264E38] hover:bg-[#316649] text-[#E6FFF0] cursor-pointer'
+                            : 'bg-[#20242C] text-[#5C6473] cursor-not-allowed'
+                        }`}
+                      >
+                        {citadelDiplomacyUsedToday ? '금일 파견 완료' : '외교 사절 파견'}
+                      </button>
+                    </div>
                   </div>
                 );
               })}

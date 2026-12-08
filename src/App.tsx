@@ -56,8 +56,11 @@ import {
   CitadelChronicleEntry,
   CitadelCivicActionId,
   CitadelCouncilOrderId,
+  CitadelDiplomacyActionId,
   CitadelEdictId,
   CitadelPolicyId,
+  CitadelReadinessStanceId,
+  CitadelStratagemOpId,
   CitadelWorkshopMaterialId,
   CoreStats,
   FormationId,
@@ -76,6 +79,7 @@ import {
   SkillBookGrade,
   SkillGachaPullResult,
   SpecialRegimentState,
+  StrategicFlagState,
   TroopClassId,
   BattleHistoryRecord,
   DailyQuestId,
@@ -87,12 +91,19 @@ import {
   formatRewardBundleLabel,
 } from './data/progressionData';
 import {
+  CITADEL_DIPLOMACY_ACTIONS,
   CITADEL_MILESTONES,
+  CITADEL_READINESS_STANCES,
+  CITADEL_STRATAGEM_OPS,
   IMPERIAL_EVENT_DEFS,
   PROVINCE_DEFS,
   STRATEGY_TECH_DEFS,
   WORLD_BOSS_MILESTONES,
 } from './data/strategyExpansionData';
+import {
+  MAX_FLAG_LEVEL,
+  STRATEGIC_FLAG_MAP,
+} from './data/strategicFlags';
 import {
   applyProgressionReward,
   applyResearchTech,
@@ -126,6 +137,7 @@ import {
   applyStoredSkillBookToHero,
   assignHorseToHero,
   assignSpecialRegimentToHero,
+  assignStrategicFlagToHero,
   canHeroUseExclusiveItem,
   canHeroUseExclusiveTroopClass,
   convertFragmentsToRandomSkillBook,
@@ -140,6 +152,7 @@ import {
   getCastleGlobalBuffs,
   getCitadelAffairYields,
   getCitadelGovernanceMetrics,
+  getCitadelReadinessStanceDef,
   getCitadelSeason,
   getCouncilStrategistBonus,
   getDailyWorkshopMaterialYields,
@@ -161,10 +174,12 @@ import {
   getSkillMaxLevel,
   getSkillPromoteCost,
   getSpecialRegimentState,
+  getStrategicFlagState,
   hasSkillLevelSystem,
   normalizeHorseItems,
   normalizeHorses,
   normalizeSpecialRegiments,
+  normalizeStrategicFlags,
   retrainHorseSkills,
   rollSkillGachaToWarehouse,
   upgradeHorseHoof,
@@ -392,6 +407,7 @@ function createEmptySave(): GameSaveState {
     dismantledSkillFragments: 0,
     droppedMilitaryBooks: { LOW: 1, MID: 0, HIGH: 0, LEGEND: 0 },
     specialRegiments: normalizeSpecialRegiments({}),
+    strategicFlags: normalizeStrategicFlags({}),
     horses: [
       createRandomBasicHorse({
         id: 'horse_starter_1',
@@ -401,6 +417,9 @@ function createEmptySave(): GameSaveState {
     ],
     horseItems: normalizeHorseItems(undefined),
     activeCitadelEdicts: [],
+    citadelReadinessStance: 'NORMAL_GARRISON',
+    activeCitadelStratagemOp: null,
+    citadelDiplomacyUsedToday: false,
     highestTowerFloor: 0,
     towerClaimedFloors: [],
     dailySweepsUsed: 0,
@@ -706,6 +725,10 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
         parsed.specialRegiments,
         new Set(Object.keys(hydratedRoster))
       ),
+      strategicFlags: normalizeStrategicFlags(
+        parsed.strategicFlags,
+        new Set(Object.keys(hydratedRoster))
+      ),
       horses:
         parsed.horses === undefined
           ? base.horses
@@ -716,6 +739,13 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
             .filter((id): id is CitadelEdictId => CITADEL_EDICTS.some((e) => e.id === id))
             .slice(0, 2)
         : [],
+      citadelReadinessStance: CITADEL_READINESS_STANCES.some((s) => s.id === parsed.citadelReadinessStance)
+        ? (parsed.citadelReadinessStance as CitadelReadinessStanceId)
+        : 'NORMAL_GARRISON',
+      activeCitadelStratagemOp: CITADEL_STRATAGEM_OPS.some((o) => o.id === parsed.activeCitadelStratagemOp)
+        ? (parsed.activeCitadelStratagemOp as CitadelStratagemOpId)
+        : null,
+      citadelDiplomacyUsedToday: Boolean(parsed.citadelDiplomacyUsedToday),
       storedSkillBooks: (() => {
         const LEGACY_BOOK_MIGRATION: Record<string, string> = {
           tac_diamond: 'tac_iron_aegis',
@@ -895,6 +925,8 @@ export default function App() {
   const [codexTab, setCodexTab] = useState<CodexSectionTab | null>(null);
   const [armorySkillGachaNonce, setArmorySkillGachaNonce] = useState(0);
   const [armoryTreasureShopNonce, setArmoryTreasureShopNonce] = useState(0);
+  const [troopHallInitialMode, setTroopHallInitialMode] = useState<'TROOP' | 'FLAG'>('TROOP');
+  const [troopHallModeNonce, setTroopHallModeNonce] = useState(0);
   const [viewportSize, setViewportSize] = useState(() => ({
     w: typeof window !== 'undefined' ? Math.round(window.visualViewport?.width ?? window.innerWidth) : 1280,
     h: typeof window !== 'undefined' ? Math.round(window.visualViewport?.height ?? window.innerHeight) : 720,
@@ -1860,6 +1892,150 @@ export default function App() {
     });
   };
 
+  const handleChangeCitadelReadinessStance = (stanceId: CitadelReadinessStanceId): string => {
+    const def = CITADEL_READINESS_STANCES.find((s) => s.id === stanceId);
+    if (!def) return '유효하지 않은 군령 태세입니다.';
+    if ((save.citadelReadinessStance ?? 'NORMAL_GARRISON') === stanceId) {
+      return `현재 [${def.name}] 군령이 이미 발령 중입니다.`;
+    }
+    playSfx('select');
+    setSave((prev) => {
+      if ((prev.citadelReadinessStance ?? 'NORMAL_GARRISON') === stanceId) return prev;
+      return {
+        ...prev,
+        citadelReadinessStance: stanceId,
+        citadelChronicle: appendCitadelChronicle(
+          prev.citadelChronicle,
+          prev.day,
+          `전군 군령 전환 · ${def.name}`,
+          `${def.effectLabel} (${def.tradeoffLabel})`,
+          'INFO'
+        ),
+      };
+    });
+    return `[${def.name}] 전군 군령 발령 완료! (${def.effectLabel})`;
+  };
+
+  const handleLaunchCitadelStratagemOp = (opId: CitadelStratagemOpId): string => {
+    const def = CITADEL_STRATAGEM_OPS.find((o) => o.id === opId);
+    if (!def) return '유효하지 않은 모략 공작입니다.';
+    if (save.activeCitadelStratagemOp) {
+      const curDef = CITADEL_STRATAGEM_OPS.find((o) => o.id === save.activeCitadelStratagemOp);
+      return `이미 [${curDef?.name ?? save.activeCitadelStratagemOp}] 작전이 대기 중입니다. 다음 전투 후 새로 착수할 수 있습니다.`;
+    }
+    if (
+      save.gold < def.goldCost ||
+      save.wood < (def.woodCost ?? 0) ||
+      save.iron < (def.ironCost ?? 0)
+    ) {
+      return '모략 공작 착수에 필요한 은화 또는 자재가 부족합니다.';
+    }
+    playSfx('skill');
+    setSave((prev) => {
+      if (
+        prev.activeCitadelStratagemOp ||
+        prev.gold < def.goldCost ||
+        prev.wood < (def.woodCost ?? 0) ||
+        prev.iron < (def.ironCost ?? 0)
+      ) {
+        return prev;
+      }
+      const nextOrder =
+        opId === 'COUNTER_INTEL'
+          ? Math.min(100, (prev.citadelPublicOrder ?? 75) + 6)
+          : prev.citadelPublicOrder ?? 75;
+      return {
+        ...prev,
+        gold: prev.gold - def.goldCost,
+        wood: prev.wood - (def.woodCost ?? 0),
+        iron: prev.iron - (def.ironCost ?? 0),
+        citadelPublicOrder: nextOrder,
+        activeCitadelStratagemOp: opId,
+        dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_citadel'),
+        citadelChronicle: appendCitadelChronicle(
+          prev.citadelChronicle,
+          prev.day,
+          `모략 공작 착수 · ${def.name}`,
+          def.effectDesc,
+          'GOOD'
+        ),
+      };
+    });
+    return `[${def.name}] 공작 준비 완료! 다음 출진 개전 즉시 발동합니다.${opId === 'COUNTER_INTEL' ? ' (치안 +6 즉시 반영)' : ''}`;
+  };
+
+  const handlePerformCitadelDiplomacy = (actionId: CitadelDiplomacyActionId): string => {
+    const def = CITADEL_DIPLOMACY_ACTIONS.find((a) => a.id === actionId);
+    if (!def) return '유효하지 않은 외교 사절입니다.';
+    if (save.citadelDiplomacyUsedToday) {
+      return '오늘의 외교 사절 파견은 이미 완료했습니다. (하루 1회)';
+    }
+    if (save.gold < def.goldCost || save.wood < (def.woodCost ?? 0)) {
+      return '외교 사절 파견에 필요한 자원이 부족합니다.';
+    }
+    playSfx('heal');
+    setSave((prev) => {
+      if (
+        prev.citadelDiplomacyUsedToday ||
+        prev.gold < def.goldCost ||
+        prev.wood < (def.woodCost ?? 0)
+      ) {
+        return prev;
+      }
+      let nextFame = prev.fame;
+      let nextTickets = prev.recruitTickets;
+      let nextSeals = prev.promotionSeals;
+      let nextManuals = prev.classManuals;
+      let nextStones = prev.refinementStones;
+      let nextMasterBooks = prev.masterBooks ?? 0;
+      let nextTokens = prev.warlordFactionTokens ?? 0;
+      let nextOrder = prev.citadelPublicOrder ?? 75;
+      let nextSupport = prev.citadelPopularSupport ?? 75;
+
+      if (actionId === 'ALLIANCE_TRIBUTE') {
+        nextFame += 14;
+        nextTickets += 1;
+        nextSeals += 1;
+        nextSupport = Math.min(100, nextSupport + 4);
+      } else if (actionId === 'RECRUIT_DEFECTORS') {
+        nextManuals += 2;
+        nextStones += 3;
+        nextOrder = Math.min(100, nextOrder + 4);
+        nextFame += 8;
+      } else {
+        nextFame += 20;
+        nextMasterBooks += 150;
+        nextTokens += 1;
+        nextSupport = Math.min(100, nextSupport + 6);
+      }
+
+      return {
+        ...prev,
+        gold: prev.gold - def.goldCost,
+        wood: prev.wood - (def.woodCost ?? 0),
+        fame: nextFame,
+        recruitTickets: nextTickets,
+        promotionSeals: nextSeals,
+        classManuals: nextManuals,
+        refinementStones: nextStones,
+        masterBooks: nextMasterBooks,
+        warlordFactionTokens: nextTokens,
+        citadelPublicOrder: nextOrder,
+        citadelPopularSupport: nextSupport,
+        citadelDiplomacyUsedToday: true,
+        dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_citadel'),
+        citadelChronicle: appendCitadelChronicle(
+          prev.citadelChronicle,
+          prev.day,
+          `천하 외교 · ${def.name}`,
+          def.rewardSummary,
+          'GOOD'
+        ),
+      };
+    });
+    return `[${def.name}] 사절 파견 성사! (${def.rewardSummary})`;
+  };
+
   const handleChangeFormation = (id: FormationId) => {
     playSfx('select');
     setSave((prev) => {
@@ -2132,6 +2308,117 @@ export default function App() {
       };
     });
     return result;
+  };
+
+  const handleUnlockStrategicFlag = (flagId: string, goldCost: number, manualCost: number): boolean => {
+    if (!STRATEGIC_FLAG_MAP[flagId]) return false;
+    if (save.gold < goldCost || save.classManuals < manualCost) return false;
+    playSfx('levelup');
+    setSave((prev) => {
+      if (prev.gold < goldCost || prev.classManuals < manualCost) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - goldCost,
+        classManuals: prev.classManuals - manualCost,
+        strategicFlags: normalizeStrategicFlags({
+          ...(prev.strategicFlags ?? {}),
+          [flagId]: { unlocked: true, level: 1, progress: 0 },
+        }),
+      };
+    });
+    return true;
+  };
+
+  const handleTrainStrategicFlag = (flagId: string, goldCost: number): boolean => {
+    if (save.gold < goldCost) return false;
+    const initialCur = getStrategicFlagState(flagId, save.strategicFlags);
+    if (!initialCur.unlocked) return false;
+    if (initialCur.level >= MAX_FLAG_LEVEL && initialCur.progress >= 100) return false;
+    playSfx('select');
+    setSave((prev) => {
+      if (prev.gold < goldCost) return prev;
+      const cur = getStrategicFlagState(flagId, prev.strategicFlags);
+      if (!cur.unlocked) return prev;
+      if (cur.level >= MAX_FLAG_LEVEL && cur.progress >= 100) return prev;
+      const rawNext = cur.progress + 25;
+      const leveledUp = rawNext >= 100 && cur.level < MAX_FLAG_LEVEL;
+      const nextLevel = leveledUp ? cur.level + 1 : cur.level;
+      const nextProgress = rawNext >= 100 ? (cur.level < MAX_FLAG_LEVEL ? 0 : 100) : rawNext;
+      return {
+        ...prev,
+        gold: prev.gold - goldCost,
+        strategicFlags: normalizeStrategicFlags({
+          ...(prev.strategicFlags ?? {}),
+          [flagId]: {
+            unlocked: true,
+            level: nextLevel,
+            progress: nextProgress,
+            ...(cur.assignedHeroId ? { assignedHeroId: cur.assignedHeroId } : {}),
+          },
+        }),
+      };
+    });
+    return true;
+  };
+
+  const handleAssignStrategicFlag = (
+    flagId: string,
+    heroId: string | undefined
+  ): { ok: boolean; reason?: string } => {
+    const check = assignStrategicFlagToHero({
+      strategicFlags: save.strategicFlags,
+      flagId,
+      heroId,
+      swapIfHeroBusy: false,
+    });
+    if (!check.ok) {
+      return { ok: false, reason: check.reason };
+    }
+    playSfx('select');
+    setSave((prev) => {
+      const latest = assignStrategicFlagToHero({
+        strategicFlags: prev.strategicFlags,
+        flagId,
+        heroId,
+        swapIfHeroBusy: false,
+      });
+      if (!latest.ok) return prev;
+      return {
+        ...prev,
+        strategicFlags: latest.nextStrategicFlags,
+      };
+    });
+    return { ok: true };
+  };
+
+  const handleEquipStrategicFlagFromRoster = (
+    flagId: string,
+    heroId: string | undefined
+  ): { ok: boolean; reason?: string } => {
+    const check = assignStrategicFlagToHero({
+      strategicFlags: save.strategicFlags,
+      flagId,
+      heroId,
+      swapIfHeroBusy: true,
+    });
+    if (!check.ok) {
+      return { ok: false, reason: check.reason };
+    }
+    playSfx('select');
+    setSave((prev) => {
+      const latest = assignStrategicFlagToHero({
+        strategicFlags: prev.strategicFlags,
+        flagId,
+        heroId,
+        swapIfHeroBusy: true,
+      });
+      if (!latest.ok) return prev;
+      return {
+        ...prev,
+        strategicFlags: latest.nextStrategicFlags,
+      };
+    });
+    return { ok: true };
   };
 
   const handleEquipItem = (heroId: string, slot: ItemSlot, instanceId: string | undefined) => {
@@ -2945,8 +3232,33 @@ export default function App() {
     const seasonInfo = getCitadelSeason(nextDay);
     const springSupportBonus = seasonInfo.season === 'SPRING' ? 2 : 0;
     const winterOrderBonus = seasonInfo.season === 'WINTER' ? 2 : 0;
-    const nextOrder = Math.max(25, Math.min(100, (prev.citadelPublicOrder ?? 75) + orderRecovery + winterOrderBonus + cathedralBonus + policyStabilityDelta + peaceStabilityBonus));
-    const nextSupport = Math.max(25, Math.min(100, (prev.citadelPopularSupport ?? 75) + springSupportBonus + cathedralBonus + granarySupportBonus + policyStabilityDelta + peaceStabilityBonus));
+    const stanceDef = getCitadelReadinessStanceDef(prev.citadelReadinessStance);
+    const nextOrder = Math.max(
+      25,
+      Math.min(
+        100,
+        (prev.citadelPublicOrder ?? 75) +
+          orderRecovery +
+          winterOrderBonus +
+          cathedralBonus +
+          policyStabilityDelta +
+          peaceStabilityBonus +
+          stanceDef.dailyOrderDelta
+      )
+    );
+    const nextSupport = Math.max(
+      25,
+      Math.min(
+        100,
+        (prev.citadelPopularSupport ?? 75) +
+          springSupportBonus +
+          cathedralBonus +
+          granarySupportBonus +
+          policyStabilityDelta +
+          peaceStabilityBonus +
+          stanceDef.dailySupportDelta
+      )
+    );
     const conqueredIds = prev.conqueredProvinceIds ?? [];
     const tribute = getTotalDailyTribute(conqueredIds);
     const dailyWorkshop = getDailyWorkshopMaterialYields(prev.buildings);
@@ -2961,11 +3273,12 @@ export default function App() {
         workshopParts.push(`${mat.name} +${gain}`);
       }
     }
+    const nextGold = Math.max(0, prev.gold + buffs.dailyGold + tribute.gold - stanceDef.dailyGoldCost);
     return {
       ...prev,
       day: nextDay,
       canAdvanceDay: false,
-      gold: prev.gold + buffs.dailyGold + tribute.gold,
+      gold: nextGold,
       wood: prev.wood + buffs.dailyWood + tribute.wood,
       iron: prev.iron + buffs.dailyIron + tribute.iron,
       stone: prev.stone + buffs.dailyStone + tribute.stoneMat,
@@ -2979,6 +3292,7 @@ export default function App() {
       citadelTaxLevyUsedToday: false,
       citadelReliefUsedToday: false,
       citadelDefenseDoneToday: false,
+      citadelDiplomacyUsedToday: false,
       dailySweepsUsed: 0,
       worldBossAttemptsToday: 0,
       pendingImperialEventId: pickNextImperialEventId(nextDay),
@@ -2989,7 +3303,9 @@ export default function App() {
         prev.citadelChronicle,
         nextDay,
         `제 ${nextDay}일 · ${seasonInfo.calendarText} (${seasonInfo.hanja})`,
-        `일일 세수·자재 보급이 결산되고 정청 집무·군의·일일 군무가 갱신되었습니다.${
+        `일일 세수·자재 보급이 결산되고 정청 집무·군의·외교·일일 군무가 갱신되었습니다.${
+          stanceDef.id !== 'NORMAL_GARRISON' ? ` [군령: ${stanceDef.name}]` : ''
+        }${
           conqueredIds.length > 0 ? ` 영토 ${conqueredIds.length}주 조공(은화 +${tribute.gold}) 수납` : ''
         }${
           workshopParts.length > 0 ? ` · 성채 공방 수급: ${workshopParts.join(', ')}` : ''
@@ -3112,6 +3428,7 @@ export default function App() {
         masterBooks: (prev.masterBooks ?? 0) + (result.masterBooksEarned ?? 0),
         droppedMilitaryBooks: nextDroppedBooks,
         activeCitadelEdicts: [],
+        activeCitadelStratagemOp: null,
         roster: nextRoster,
         bonds: nextBonds,
         inventory: [...prev.inventory, ...result.droppedItems],
@@ -3759,7 +4076,10 @@ export default function App() {
               bonds={save.bonds}
               activeCitadelEdicts={save.activeCitadelEdicts ?? []}
               specialRegiments={save.specialRegiments}
+              strategicFlags={save.strategicFlags}
               horses={save.horses ?? []}
+              citadelReadinessStance={save.citadelReadinessStance ?? 'NORMAL_GARRISON'}
+              activeCitadelStratagemOp={save.activeCitadelStratagemOp ?? null}
               citadelGovernance={{
                 assignments: save.citadelAssignments,
                 roster: save.roster,
@@ -3770,6 +4090,7 @@ export default function App() {
                 policyId: save.citadelPolicy ?? 'BALANCED',
                 strategyTechLevels: save.strategyTechLevels,
                 conqueredProvinceIds: save.conqueredProvinceIds,
+                readinessStanceId: save.citadelReadinessStance ?? 'NORMAL_GARRISON',
               }}
               compact={isPhoneViewport}
               onFinishBattle={handleFinishBattle}
@@ -3814,6 +4135,9 @@ export default function App() {
                   citadelTaxLevyUsedToday={Boolean(save.citadelTaxLevyUsedToday)}
                   citadelReliefUsedToday={Boolean(save.citadelReliefUsedToday)}
                   citadelDefenseDoneToday={Boolean(save.citadelDefenseDoneToday)}
+                  citadelReadinessStance={save.citadelReadinessStance ?? 'NORMAL_GARRISON'}
+                  activeCitadelStratagemOp={save.activeCitadelStratagemOp ?? null}
+                  citadelDiplomacyUsedToday={Boolean(save.citadelDiplomacyUsedToday)}
                   compact={isPhoneViewport}
                   onUpgradeBuilding={handleUpgradeBuilding}
                   onChangeCitadelPolicy={handleChangeCitadelPolicy}
@@ -3837,6 +4161,9 @@ export default function App() {
                   onCraftWorkshopRecipe={handleCraftWorkshopRecipe}
                   onSynthesizeMilitaryBook={handleSynthesizeMilitaryBook}
                   onToggleCitadelEdict={handleToggleCitadelEdict}
+                  onChangeCitadelReadinessStance={handleChangeCitadelReadinessStance}
+                  onLaunchCitadelStratagemOp={handleLaunchCitadelStratagemOp}
+                  onPerformCitadelDiplomacy={handlePerformCitadelDiplomacy}
                   onSummonHorse={handleSummonHorse}
                   onFeedHorse={handleFeedHorse}
                   onUpgradeHorseHoof={handleUpgradeHorseHoof}
@@ -3886,6 +4213,7 @@ export default function App() {
                   warlordFactionTokens={save.warlordFactionTokens ?? 0}
                   droppedMilitaryBooks={save.droppedMilitaryBooks}
                   specialRegiments={save.specialRegiments}
+                  strategicFlags={save.strategicFlags}
                   horses={save.horses ?? []}
                   citadelGovernance={{
                     assignments: save.citadelAssignments,
@@ -3897,6 +4225,7 @@ export default function App() {
                     policyId: save.citadelPolicy ?? 'BALANCED',
                     strategyTechLevels: save.strategyTechLevels,
                     conqueredProvinceIds: save.conqueredProvinceIds,
+                    readinessStanceId: save.citadelReadinessStance ?? 'NORMAL_GARRISON',
                   }}
                   compact={isPhoneViewport}
                   onChangeOrPromoteClass={handleChangeOrPromoteClass}
@@ -3917,7 +4246,17 @@ export default function App() {
                   onResetGongsunMaster={handleResetGongsunMaster}
                   onConsumeMilitaryBook={handleConsumeMilitaryBook}
                   onAssignRegiment={handleEquipSpecialRegimentFromRoster}
-                  onOpenTroopHall={() => setActiveTab('TROOP_HALL')}
+                  onAssignFlag={handleEquipStrategicFlagFromRoster}
+                  onOpenTroopHall={() => {
+                    setTroopHallInitialMode('TROOP');
+                    setTroopHallModeNonce((n) => n + 1);
+                    setActiveTab('TROOP_HALL');
+                  }}
+                  onOpenFlagHall={() => {
+                    setTroopHallInitialMode('FLAG');
+                    setTroopHallModeNonce((n) => n + 1);
+                    setActiveTab('TROOP_HALL');
+                  }}
                   onOpenSkillCodex={() => setCodexTab('SKILLS')}
                   onOpenSkillGacha={() => {
                     setArmorySkillGachaNonce((n) => n + 1);
@@ -3983,10 +4322,16 @@ export default function App() {
                   roster={save.roster}
                   inventory={save.inventory}
                   specialRegiments={save.specialRegiments}
+                  strategicFlags={save.strategicFlags}
+                  initialHallMode={troopHallInitialMode}
+                  hallModeNonce={troopHallModeNonce}
                   compact={isPhoneViewport}
                   onUnlockRegiment={handleUnlockSpecialRegiment}
                   onTrainRegiment={handleTrainSpecialRegiment}
                   onAssignRegiment={handleAssignSpecialRegiment}
+                  onUnlockFlag={handleUnlockStrategicFlag}
+                  onTrainFlag={handleTrainStrategicFlag}
+                  onAssignFlag={handleAssignStrategicFlag}
                 />
               )}
 

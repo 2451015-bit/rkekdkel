@@ -45,6 +45,7 @@ import {
   isMasterEligibleHero,
 } from '../data/gameData';
 import { SPECIAL_REGIMENTS } from '../data/specialRegiments';
+import { STRATEGIC_FLAGS } from '../data/strategicFlags';
 import {
   BondState,
   BuildingId,
@@ -60,6 +61,7 @@ import {
   MilitaryBookGrade,
   SkillDef,
   SpecialRegimentState,
+  StrategicFlagState,
   TroopClassId,
 } from '../types/game';
 import {
@@ -92,7 +94,9 @@ import {
   getHeroArmorSkillIds,
   getHeroAssignedHorse,
   getHeroAssignedSpecialRegiment,
+  getHeroAssignedStrategicFlag,
   getHeroBaseTrainedStats,
+  getStrategicFlagState,
   getHeroEquippedArmor,
   getHeroEquippedTreasure,
   getHeroEquippedWeapon,
@@ -143,6 +147,7 @@ interface HeroRosterViewProps {
   warlordFactionTokens?: number;
   droppedMilitaryBooks?: Record<MilitaryBookGrade, number>;
   specialRegiments?: Record<string, SpecialRegimentState>;
+  strategicFlags?: Record<string, StrategicFlagState>;
   horses?: HorseInstance[];
   citadelGovernance?: CitadelGovernanceOptions;
   compact?: boolean;
@@ -164,7 +169,9 @@ interface HeroRosterViewProps {
   onResetGongsunMaster?: () => string;
   onConsumeMilitaryBook?: (heroId: string, grade: MilitaryBookGrade) => string;
   onAssignRegiment?: (regimentId: string, heroId: string | undefined) => { ok: boolean; reason?: string };
+  onAssignFlag?: (flagId: string, heroId: string | undefined) => { ok: boolean; reason?: string };
   onOpenTroopHall?: () => void;
+  onOpenFlagHall?: () => void;
   onOpenSkillCodex?: () => void;
   onOpenSkillGacha?: () => void;
   onOpenTreasureShop?: () => void;
@@ -273,12 +280,6 @@ const TREASURE_SLOT_TOP_ROW: TreasureSlotMeta[] = [
     label: '반지',
     subtitle: '옥지환 · 인장',
     emptyHint: '회피·명중·책략 저항과 부대 능력치를 두루 강화합니다.',
-  },
-  {
-    slot: 'FLAG',
-    label: '깃발',
-    subtitle: '군기 · 지휘기',
-    emptyHint: '진군 기세·사기 고양과 주변 아군 오라 버프를 제공합니다.',
   },
 ];
 
@@ -412,6 +413,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   warlordFactionTokens = 0,
   droppedMilitaryBooks = { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 },
   specialRegiments,
+  strategicFlags,
   horses = [],
   citadelGovernance,
   compact = false,
@@ -432,7 +434,9 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   onResetGongsunMaster,
   onConsumeMilitaryBook,
   onAssignRegiment,
+  onAssignFlag,
   onOpenTroopHall,
+  onOpenFlagHall,
   onOpenSkillCodex,
   onOpenSkillGacha,
   onOpenTreasureShop,
@@ -455,6 +459,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   const [failedPortraitSrc, setFailedPortraitSrc] = useState<string | null>(null);
   const [equippingSlot, setEquippingSlot] = useState<ItemSlot | null>(null);
   const [showTroopManageModal, setShowTroopManageModal] = useState(false);
+  const [showFlagManageModal, setShowFlagManageModal] = useState(false);
   const [treasureDetailTpl, setTreasureDetailTpl] = useState<ItemTemplate | null>(null);
   const [treasureSkillState, setTreasureSkillState] = useState<{
     template: ItemTemplate;
@@ -509,6 +514,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
       bonds,
       deployedIds,
       specialRegiments,
+      strategicFlags,
       horses,
       citadelGovernance,
     }
@@ -516,6 +522,10 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   const assignedSpecialReg = useMemo(
     () => getHeroAssignedSpecialRegiment(hero.id, specialRegiments),
     [hero.id, specialRegiments]
+  );
+  const assignedStrategicFlag = useMemo(
+    () => getHeroAssignedStrategicFlag(hero.id, strategicFlags),
+    [hero.id, strategicFlags]
   );
   const assignedHorse = useMemo(
     () => getHeroAssignedHorse(hero.id, horses),
@@ -2003,6 +2013,104 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                 </button>
               );
 
+              const unlockedStrategicFlagsCount = STRATEGIC_FLAGS.filter(
+                (f) => getStrategicFlagState(f.id, strategicFlags).unlocked
+              ).length;
+
+              const renderSingleFlagSlotTile = () => (
+                <button
+                  key="SINGLE_FLAG_SLOT"
+                  type="button"
+                  data-testid="hero-flag-equip-section"
+                  onClick={() => setShowFlagManageModal(true)}
+                  className="group flex flex-col items-center gap-1.5 cursor-pointer focus:outline-none"
+                  title={
+                    assignedStrategicFlag
+                      ? `${assignedStrategicFlag.def.name} Lv.${assignedStrategicFlag.state.level} (깃발 변경/해제)`
+                      : '깃발 UI 습득 전장 군기 착용 (1종 1인)'
+                  }
+                >
+                  <div
+                    className={`relative ${
+                      compact
+                        ? 'w-[58px] h-[58px]'
+                        : 'w-[66px] h-[66px] @sm:w-[76px] @sm:h-[76px] @2xl:w-[86px] @2xl:h-[86px]'
+                    } rounded-sm flex items-center justify-center overflow-hidden transition-all duration-150 group-hover:-translate-y-0.5 ${
+                      assignedStrategicFlag
+                        ? 'bg-[#1F150E] shadow-[0_6px_16px_rgba(0,0,0,0.6)]'
+                        : 'bg-[#1D1510]/90 border border-[#68523D] group-hover:border-[#D4A853] shadow-[inset_0_2px_10px_rgba(0,0,0,0.65)]'
+                    }`}
+                    style={
+                      assignedStrategicFlag
+                        ? {
+                            border: assignedStrategicFlag.isHeirloom
+                              ? '2px solid #55B985'
+                              : `2px solid ${assignedStrategicFlag.def.rarityColor}`,
+                            boxShadow: assignedStrategicFlag.isHeirloom
+                              ? '0 0 14px rgba(85,185,133,0.32)'
+                              : `0 0 14px ${assignedStrategicFlag.def.rarityColor}33`,
+                          }
+                        : undefined
+                    }
+                  >
+                    {assignedStrategicFlag ? (
+                      <>
+                        <img
+                          src={assignedStrategicFlag.def.imageUrl}
+                          alt={assignedStrategicFlag.def.name}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover object-top"
+                        />
+                        <span
+                          className="absolute top-0.5 left-0.5 px-1 py-[1px] rounded-xs text-[9px] font-black leading-none bg-black/80 border border-white/15"
+                          style={{
+                            color: assignedStrategicFlag.isHeirloom
+                              ? '#75E2A6'
+                              : assignedStrategicFlag.def.rarityColor,
+                          }}
+                        >
+                          {assignedStrategicFlag.isHeirloom ? '전승' : '군기'}
+                        </span>
+                        <span className="absolute top-0.5 right-0.5 px-1 py-[1px] rounded-xs bg-black/80 border border-[#D4A853]/50 text-[8.5px] font-mono-num font-bold text-[#F5D689] leading-none">
+                          Lv.{assignedStrategicFlag.state.level}
+                        </span>
+                        <span className="absolute bottom-0.5 right-0.5 px-1 py-[1px] rounded-xs bg-black/80 text-[8.5px] font-bold text-[#EDE0C8] leading-none">
+                          깃발
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <SlotSilhouetteIcon slot="FLAG" />
+                        <Plus
+                          className="absolute w-5 h-5 @sm:w-6 @sm:h-6 text-[#EFE0BE] drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)] transition-transform duration-150 group-hover:scale-110"
+                          strokeWidth={2.4}
+                        />
+                        {unlockedStrategicFlagsCount > 0 && (
+                          <span className="absolute top-0.5 right-0.5 px-1 py-[1px] rounded-xs bg-[#2B2014]/90 border border-[#C89F54]/70 text-[9px] font-mono-num font-bold text-[#F5D689] leading-none">
+                            {unlockedStrategicFlagsCount}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </div>
+
+                  <div className="w-full max-w-[88px] text-center leading-tight">
+                    <div
+                      className="text-[11px] @sm:text-xs font-bold truncate"
+                      style={{
+                        color: assignedStrategicFlag
+                          ? assignedStrategicFlag.isHeirloom
+                            ? '#75E2A6'
+                            : assignedStrategicFlag.def.rarityColor
+                          : '#E3D3B8',
+                      }}
+                    >
+                      {assignedStrategicFlag ? assignedStrategicFlag.def.name : '깃발'}
+                    </div>
+                  </div>
+                </button>
+              );
+
               return (
                 <div
                   data-testid="hero-treasure-board"
@@ -2013,7 +2121,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                     <div className="flex items-center gap-2">
                       <Swords className="w-3.5 h-3.5 text-[#D4A853]" />
                       <span className="text-xs @sm:text-[13px] font-extrabold text-[#EFE2C6] tracking-wide">
-                        병종 · 보물 장착
+                        병종 · 깃발 · 보물 장착
                       </span>
                       <span className="px-1.5 py-0.5 rounded bg-[#1B130D] border border-[#5B4532] text-[10px] font-mono-num font-bold text-[#D4A853]">
                         보물 {equippedCount} / {ALL_TREASURE_SLOT_METAS.length}
@@ -2040,10 +2148,19 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         <Shield className="w-3 h-3 text-[#D4A853]" />
                         <span>병종 장착</span>
                       </button>
+                      <button
+                        type="button"
+                        data-testid="hero-flag-manage-btn"
+                        onClick={() => setShowFlagManageModal(true)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#7C6345] bg-[#281E16] hover:bg-[#38291E] hover:border-[#D4A853] text-[11px] font-bold text-[#F0D9AC] cursor-pointer whitespace-nowrap transition-colors"
+                      >
+                        <Flag className="w-3 h-3 text-[#E5BC66]" />
+                        <span>깃발 장착</span>
+                      </button>
                     </div>
                   </div>
 
-                  {/* Center 2-Row Equipment Slot Showcase (5x2: 병종 + 9 보물 부위) */}
+                  {/* Center 2-Row Equipment Slot Showcase (5x2: 병종 + 투구·장갑·반지 + 깃발 / 무기·방어구·서적·배·전마) */}
                   <div className="relative flex-1 min-h-0 overflow-y-auto overscroll-contain rounded-lg border border-[#4E3B2B] bg-gradient-to-b from-[#2A1F17]/95 via-[#221913]/95 to-[#1B140F]/95 px-2 @sm:px-4 py-3 flex flex-col items-center justify-center gap-4 @2xl:gap-6">
                     {/* Subtle Decorative Cloud/Wave Scrollwork in Bottom-Right */}
                     <svg
@@ -2066,10 +2183,11 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       />
                     </svg>
 
-                    {/* Top Row: 병종(단일) · 투구 · 장갑 · 반지 · 깃발 */}
+                    {/* Top Row: 병종(단일) · 투구 · 장갑 · 반지 · 깃발(단일) */}
                     <div className="relative z-10 grid grid-cols-5 gap-2 @sm:gap-4 @2xl:gap-6 place-items-center">
                       {renderSingleTroopSlotTile()}
                       {TREASURE_SLOT_TOP_ROW.map(renderSlotTile)}
+                      {renderSingleFlagSlotTile()}
                     </div>
 
                     {/* Bottom Row: 무기 · 방어구 · 서적 · 배 · 전마 */}
@@ -2094,23 +2212,40 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           ))
                         ) : (
                           <span className="text-[#9E8B74]">
-                            상단 슬롯(+)을 눌러 보물을 장착하거나 [병종] 슬롯에서 습득한 병종을 착용하세요.
+                            상단 슬롯(+)을 눌러 보물을 장착하거나 [병종]·[깃발] 슬롯에서 습득한 편제를 착용하세요.
                           </span>
                         )}
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => setShowTroopManageModal(true)}
-                        className={`px-2 py-0.5 rounded border text-[10px] font-bold cursor-pointer shrink-0 ${
-                          assignedSpecialReg?.isHeirloom
-                            ? 'border-[#55B985]/70 bg-[#13261B] text-[#75E2A6]'
-                            : 'border-[#5D4632] bg-[#241B14] text-[#D7C4A2] hover:border-[#D4A853]'
-                        }`}
-                      >
-                        {cls.name}
-                        {assignedSpecialReg ? ` · ${assignedSpecialReg.def.name}` : ''}
-                      </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setShowTroopManageModal(true)}
+                          className={`px-2 py-0.5 rounded border text-[10px] font-bold cursor-pointer ${
+                            assignedSpecialReg?.isHeirloom
+                              ? 'border-[#55B985]/70 bg-[#13261B] text-[#75E2A6]'
+                              : 'border-[#5D4632] bg-[#241B14] text-[#D7C4A2] hover:border-[#D4A853]'
+                          }`}
+                        >
+                          {cls.name}
+                          {assignedSpecialReg ? ` · ${assignedSpecialReg.def.name}` : ''}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowFlagManageModal(true)}
+                          className={`px-2 py-0.5 rounded border text-[10px] font-bold cursor-pointer ${
+                            assignedStrategicFlag?.isHeirloom
+                              ? 'border-[#55B985]/70 bg-[#13261B] text-[#75E2A6]'
+                              : assignedStrategicFlag
+                              ? 'border-[#D4A853]/70 bg-[#261D12] text-[#F5D689]'
+                              : 'border-[#5D4632] bg-[#241B14] text-[#9E8B74] hover:border-[#D4A853]'
+                          }`}
+                        >
+                          {assignedStrategicFlag
+                            ? `깃발 · ${assignedStrategicFlag.def.name} Lv.${assignedStrategicFlag.state.level}`
+                            : '깃발 미착용'}
+                        </button>
+                      </div>
                     </div>
 
                     {activeTreasureSkillButtons.length > 0 && (
@@ -3657,6 +3792,189 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             {isCurrent ? '적용 중' : isUnlocked ? '전환' : `${c.goldCost}은·교${c.manualCost}`}
                           </div>
                         </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Strategic Flag Manage Modal (1종 1인 착용 · 중복 불가 · [병종 → 깃발 UI] 연동) */}
+      {showFlagManageModal && (() => {
+        const unlockedFlags = STRATEGIC_FLAGS.filter(
+          (f) => getStrategicFlagState(f.id, strategicFlags).unlocked
+        );
+        return (
+          <div
+            className="fixed inset-0 z-[105] bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 @sm:p-4"
+            onClick={() => setShowFlagManageModal(false)}
+          >
+            <div
+              data-testid="hero-flag-manage-modal"
+              className="w-full max-w-2xl max-h-[90%] flex flex-col rounded-lg bg-[#241B14] border-2 border-[#8F7043] shadow-2xl overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="shrink-0 px-4 py-2.5 bg-gradient-to-r from-[#2D2016] via-[#402D1E] to-[#2D2016] border-b border-[#6E5333] flex items-center justify-between gap-2">
+                <span className="text-sm font-extrabold text-[#F5D689] flex items-center gap-1.5">
+                  <Flag className="w-4 h-4 text-[#D4A853]" />
+                  {tpl.name} · 전장 군기 슬롯 관리 (1종 1인 · 중복 불가)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowFlagManageModal(false)}
+                  className="text-[#C8B18B] hover:text-white cursor-pointer"
+                  aria-label="닫기"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 @sm:p-4 space-y-3">
+                <div
+                  className={`rounded-lg border p-3 space-y-1.5 ${
+                    assignedStrategicFlag?.isHeirloom
+                      ? 'border-[#55B985]/80 bg-[#122218]'
+                      : assignedStrategicFlag
+                      ? 'border-[#D4A853]/80 bg-[#231910]'
+                      : 'border-[#5D4632] bg-[#18120D]/95'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-[#F3CA67] flex items-center gap-1.5">
+                      <Flag className="w-3.5 h-3.5 text-[#D4A853]" />
+                      <span>
+                        현재 착용 깃발:{' '}
+                        {assignedStrategicFlag
+                          ? `${assignedStrategicFlag.def.name} (${assignedStrategicFlag.def.hanja}) Lv.${assignedStrategicFlag.state.level}`
+                          : '미착용 (전장 군기 없음)'}
+                      </span>
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {assignedStrategicFlag && (
+                        <span
+                          className={`text-[10.5px] font-bold ${
+                            assignedStrategicFlag.isHeirloom ? 'text-[#75E2A6]' : 'text-[#E5BC66]'
+                          }`}
+                        >
+                          {assignedStrategicFlag.isHeirloom ? '전승 가호 발동' : '전장 오라 적용 중'}
+                        </span>
+                      )}
+                      {assignedStrategicFlag && onAssignFlag && (
+                        <button
+                          type="button"
+                          onClick={() => onAssignFlag(assignedStrategicFlag.def.id, undefined)}
+                          className="px-2 py-0.5 rounded border border-[#6E3D3A] bg-[#2B1717] hover:bg-[#3E1F1F] text-[10.5px] font-bold text-[#F5A89D] cursor-pointer"
+                        >
+                          착용 해제
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="text-[11px] text-[#C8B79E]">
+                    {assignedStrategicFlag
+                      ? `${assignedStrategicFlag.def.auraSummary} (${assignedStrategicFlag.def.bonusSummary})`
+                      : '깃발은 병종과 동일하게 고유 1개만 존재하며 1명만 착용 가능합니다. [병종 → 깃발 UI]에서 해금·강화한 깃발을 착용하세요.'}
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-[#5D4632] bg-[#18120D] p-3 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-[#F5D689]">
+                      [깃발 UI] 해금 전장 군기 착용 ({unlockedFlags.length}종 해금)
+                    </span>
+                    {onOpenFlagHall && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowFlagManageModal(false);
+                          onOpenFlagHall();
+                        }}
+                        className="text-[11px] font-bold text-[#7CE4AF] hover:underline cursor-pointer"
+                      >
+                        깃발 UI에서 해금/육성 →
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 @sm:grid-cols-2 gap-2">
+                    {unlockedFlags.map((flag) => {
+                      const st = getStrategicFlagState(flag.id, strategicFlags);
+                      const isAssignedHere = st.assignedHeroId === hero.id;
+                      const otherOwnerName =
+                        st.assignedHeroId && st.assignedHeroId !== hero.id
+                          ? HERO_TEMPLATES[st.assignedHeroId]?.name ?? st.assignedHeroId
+                          : null;
+                      const isHeirloomForHero = flag.heirloomHeroIds.includes(hero.id);
+
+                      return (
+                        <div
+                          key={flag.id}
+                          data-testid={`hero-flag-option-${flag.id}`}
+                          className={`rounded-lg border p-2.5 flex items-center justify-between gap-2 transition-colors ${
+                            isAssignedHere
+                              ? 'bg-[#17281D] border-[#55B985]'
+                              : 'bg-[#1F1711] border-[#4A3828] hover:border-[#D4A853]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <img
+                              src={flag.imageUrl}
+                              alt={flag.name}
+                              referrerPolicy="no-referrer"
+                              className="w-11 h-11 rounded border border-[#7C603A] object-cover object-top shrink-0"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span
+                                  className="text-xs font-extrabold truncate"
+                                  style={{ color: flag.rarityColor }}
+                                >
+                                  {flag.name}
+                                </span>
+                                <span className="text-[10px] font-mono-num font-bold text-[#F5D689]">
+                                  Lv.{st.level}
+                                </span>
+                                {isHeirloomForHero && (
+                                  <span className="px-1 py-0.5 rounded bg-[#14301F] border border-[#4FA872] text-[9px] font-bold text-[#7CE4AF]">
+                                    전승 적성
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[10px] text-[#B8A58C] truncate">
+                                {otherOwnerName
+                                  ? `${otherOwnerName} 착용 중 · 교체 시 회수`
+                                  : flag.auraSummary}
+                              </div>
+                            </div>
+                          </div>
+
+                          {onAssignFlag && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (isAssignedHere) {
+                                  onAssignFlag(flag.id, undefined);
+                                } else {
+                                  onAssignFlag(flag.id, hero.id);
+                                }
+                              }}
+                              className={`px-2.5 py-1 rounded text-[11px] font-extrabold shrink-0 whitespace-nowrap cursor-pointer ${
+                                isAssignedHere
+                                  ? 'bg-[#3B1E1E] border border-[#8E4B46] text-[#F5ACA3] hover:brightness-110'
+                                  : 'bg-gradient-to-b from-[#D4A853] to-[#A67B2E] text-[#191109] hover:brightness-110'
+                              }`}
+                            >
+                              {isAssignedHere
+                                ? '해제'
+                                : otherOwnerName || assignedStrategicFlag
+                                ? '교체 착용'
+                                : '착용'}
+                            </button>
+                          )}
+                        </div>
                       );
                     })}
                   </div>

@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
   BookOpen,
   Check,
   Crown,
+  Flag,
   Lock,
   Scroll,
   Shield,
@@ -20,19 +21,32 @@ import {
   SPECIAL_REGIMENTS,
 } from '../data/specialRegiments';
 import {
+  MAX_FLAG_LEVEL,
+  STRATEGIC_FLAG_CAMPS,
+  STRATEGIC_FLAGS,
+} from '../data/strategicFlags';
+import {
   HeroInstance,
   InventoryItem,
   SpecialCampDef,
   SpecialRegimentDef,
   SpecialRegimentScalingStats,
   SpecialRegimentState,
+  StrategicFlagCampDef,
+  StrategicFlagDef,
+  StrategicFlagScalingStats,
+  StrategicFlagState,
 } from '../types/game';
 import {
   getHeroActiveTroopClass,
   getHeroAssignedSpecialRegiment,
+  getHeroAssignedStrategicFlag,
   getSpecialRegimentBonusesForLevel,
   getSpecialRegimentState,
+  getStrategicFlagBonusesForLevel,
+  getStrategicFlagState,
   isSpecialRegimentHeirloomHero,
+  isStrategicFlagHeirloomHero,
 } from '../utils/combatMath';
 
 export interface TroopHallViewProps {
@@ -44,10 +58,17 @@ export interface TroopHallViewProps {
   onUnlockRegiment?: (regimentId: string, goldCost: number, manualCost: number) => boolean;
   onTrainRegiment?: (regimentId: string, goldCost: number) => boolean;
   onAssignRegiment?: (regimentId: string, heroId: string | undefined) => { ok: boolean; reason?: string };
+  initialHallMode?: 'TROOP' | 'FLAG';
+  hallModeNonce?: number;
+  strategicFlags?: Record<string, StrategicFlagState>;
+  onUnlockFlag?: (flagId: string, goldCost: number, manualCost: number) => boolean;
+  onTrainFlag?: (flagId: string, goldCost: number) => boolean;
+  onAssignFlag?: (flagId: string, heroId: string | undefined) => { ok: boolean; reason?: string };
   compact?: boolean;
 }
 
 type RegimentSubTab = 'CLASS' | 'BINGBU';
+type FlagSubTab = 'FLAG_INFO' | 'FLAG_AURA';
 
 const STAT_FORMATTERS: {
   key: keyof SpecialRegimentScalingStats;
@@ -111,16 +132,39 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
   onUnlockRegiment,
   onTrainRegiment,
   onAssignRegiment,
+  initialHallMode = 'TROOP',
+  hallModeNonce = 0,
+  strategicFlags,
+  onUnlockFlag,
+  onTrainFlag,
+  onAssignFlag,
   compact = false,
 }) => {
+  const [hallMode, setHallMode] = useState<'TROOP' | 'FLAG'>(initialHallMode);
   const [activeCampId, setActiveCampId] = useState<string>(SPECIAL_REGIMENT_CAMPS[0].id);
   const [selectedCardId, setSelectedCardId] = useState<string>(
     SPECIAL_REGIMENT_CAMPS[0].regiments[0].id
   );
   const [activeSubTab, setActiveSubTab] = useState<RegimentSubTab>('CLASS');
+
+  // 깃발 UI 상태
+  const [activeFlagCampId, setActiveFlagCampId] = useState<string>(STRATEGIC_FLAG_CAMPS[0].id);
+  const [selectedFlagId, setSelectedFlagId] = useState<string>(
+    STRATEGIC_FLAG_CAMPS[0].flags[0].id
+  );
+  const [activeFlagSubTab, setActiveFlagSubTab] = useState<FlagSubTab>('FLAG_INFO');
+  const [flagFeedback, setFlagFeedback] = useState<{ text: string; tone: 'INFO' | 'WARN' } | null>(null);
+  const [showFlagGuide, setShowFlagGuide] = useState<boolean>(false);
+
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [feedback, setFeedback] = useState<{ text: string; tone: 'INFO' | 'WARN' } | null>(null);
   const [showSystemGuide, setShowSystemGuide] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (hallModeNonce > 0) {
+      setHallMode(initialHallMode);
+    }
+  }, [hallModeNonce, initialHallMode]);
 
   const activeCamp = useMemo(
     () => SPECIAL_REGIMENT_CAMPS.find((c) => c.id === activeCampId) ?? SPECIAL_REGIMENT_CAMPS[0],
@@ -315,11 +359,984 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
     });
   };
 
+  // === 깃발 UI 파생 상태 ===
+  const activeFlagCamp = useMemo(
+    () => STRATEGIC_FLAG_CAMPS.find((c) => c.id === activeFlagCampId) ?? STRATEGIC_FLAG_CAMPS[0],
+    [activeFlagCampId]
+  );
+  const getFlagState = (flag: StrategicFlagDef): StrategicFlagState =>
+    getStrategicFlagState(flag.id, strategicFlags);
+
+  const totalFlagsCount = STRATEGIC_FLAGS.length;
+  const unlockedFlagsCount = STRATEGIC_FLAGS.filter((f) => getFlagState(f).unlocked).length;
+  const assignedFlagsCount = STRATEGIC_FLAGS.filter((f) => {
+    const st = getFlagState(f);
+    return st.unlocked && Boolean(st.assignedHeroId);
+  }).length;
+
+  const selectedFlag =
+    activeFlagCamp.flags.find((f) => f.id === selectedFlagId) ?? activeFlagCamp.flags[0];
+  const selectedFlagState = getFlagState(selectedFlag);
+  const flagWearerId = selectedFlagState.unlocked ? selectedFlagState.assignedHeroId : undefined;
+  const flagWearerTpl = flagWearerId ? HERO_TEMPLATES[flagWearerId] : undefined;
+  const isFlagHeirloomActive = isStrategicFlagHeirloomHero(selectedFlag.id, flagWearerId);
+
+  const currentFlagBonuses = useMemo(
+    () =>
+      getStrategicFlagBonusesForLevel(
+        selectedFlag.id,
+        selectedFlagState.level,
+        isFlagHeirloomActive
+      ),
+    [selectedFlag.id, selectedFlagState.level, isFlagHeirloomActive]
+  );
+  const nextFlagLevelBonuses = useMemo(
+    () =>
+      selectedFlagState.level < MAX_FLAG_LEVEL
+        ? getStrategicFlagBonusesForLevel(
+            selectedFlag.id,
+            selectedFlagState.level + 1,
+            isFlagHeirloomActive
+          )
+        : null,
+    [selectedFlag.id, selectedFlagState.level, isFlagHeirloomActive]
+  );
+
+  const currentFlagTotalRows = useMemo(
+    () => formatRegimentStats(currentFlagBonuses.totals as SpecialRegimentScalingStats),
+    [currentFlagBonuses.totals]
+  );
+  const flagHeirloomBonusRows = useMemo(
+    () =>
+      formatRegimentStats(
+        (selectedFlag.heirloomStatBonuses ?? {}) as SpecialRegimentScalingStats
+      ),
+    [selectedFlag.heirloomStatBonuses]
+  );
+  const nextFlagGainRows = useMemo(
+    () =>
+      nextFlagLevelBonuses
+        ? diffRegimentStats(
+            nextFlagLevelBonuses.totals as SpecialRegimentScalingStats,
+            currentFlagBonuses.totals as SpecialRegimentScalingStats
+          )
+        : [],
+    [nextFlagLevelBonuses, currentFlagBonuses.totals]
+  );
+
+  const quickAssignFlagHeirloomHero = useMemo(() => {
+    if (!selectedFlagState.unlocked || isFlagHeirloomActive) return null;
+    for (const hid of selectedFlag.heirloomHeroIds) {
+      if (!roster[hid]) continue;
+      const existing = getHeroAssignedStrategicFlag(hid, strategicFlags);
+      if (!existing || existing.def.id === selectedFlag.id) {
+        return { heroId: hid, name: HERO_TEMPLATES[hid]?.name ?? hid };
+      }
+    }
+    return null;
+  }, [
+    selectedFlagState.unlocked,
+    isFlagHeirloomActive,
+    selectedFlag.heirloomHeroIds,
+    selectedFlag.id,
+    roster,
+    strategicFlags,
+  ]);
+
+  const sortedFlagRosterHeroes = useMemo(() => {
+    const list = Object.values(roster).filter((h) => Boolean(HERO_TEMPLATES[h.id]));
+    return list.sort((a, b) => {
+      const aHere = a.id === flagWearerId ? 1 : 0;
+      const bHere = b.id === flagWearerId ? 1 : 0;
+      if (aHere !== bHere) return bHere - aHere;
+      const aHeir = selectedFlag.heirloomHeroIds.includes(a.id) ? 1 : 0;
+      const bHeir = selectedFlag.heirloomHeroIds.includes(b.id) ? 1 : 0;
+      if (aHeir !== bHeir) return bHeir - aHeir;
+      if (b.level !== a.level) return b.level - a.level;
+      return (HERO_TEMPLATES[a.id]?.name ?? a.id).localeCompare(
+        HERO_TEMPLATES[b.id]?.name ?? b.id,
+        'ko'
+      );
+    });
+  }, [roster, flagWearerId, selectedFlag.heirloomHeroIds]);
+
+  const handleSelectFlagCamp = (camp: StrategicFlagCampDef) => {
+    setActiveFlagCampId(camp.id);
+    setSelectedFlagId(camp.flags[0].id);
+    setFlagFeedback(null);
+  };
+
+  const handleUnlockFlagClick = (flag: StrategicFlagDef) => {
+    const goldCost = flag.unlockGold ?? 420;
+    const manualCost = flag.unlockManuals ?? 2;
+    if (gold < goldCost || classManuals < manualCost) {
+      setFlagFeedback({
+        text: `${flag.name} 해금에는 은화 ${goldCost.toLocaleString()} · 병종 교본 ${manualCost}개가 필요합니다.`,
+        tone: 'WARN',
+      });
+      return;
+    }
+    const ok = onUnlockFlag?.(flag.id, goldCost, manualCost) ?? false;
+    if (ok) {
+      setFlagFeedback({
+        text: `${flag.name} (${flag.hanja}) 전장 군기를 Lv.1로 제식 편성했습니다. 아래에서 1명의 장수에게 수여하세요.`,
+        tone: 'INFO',
+      });
+    }
+  };
+
+  const handleTrainFlagClick = (flag: StrategicFlagDef) => {
+    const trainGold = flag.trainGold ?? 180;
+    if (gold < trainGold) {
+      setFlagFeedback({
+        text: `군기 강화에는 은화 ${trainGold.toLocaleString()}가 필요합니다.`,
+        tone: 'WARN',
+      });
+      return;
+    }
+    const ok = onTrainFlag?.(flag.id, trainGold) ?? false;
+    if (ok) {
+      const nextProgress = selectedFlagState.progress + 25;
+      if (nextProgress >= 100 && selectedFlagState.level < MAX_FLAG_LEVEL) {
+        const nextLv = selectedFlagState.level + 1;
+        const milestone = flag.trainingMilestones.find((m) => m.level === nextLv);
+        setFlagFeedback({
+          text: milestone
+            ? `${flag.name} Lv.${nextLv} 승격! [${milestone.title}] 효과 및 오라가 강화되었습니다.`
+            : `${flag.name} 강화 진도 100%! Lv.${nextLv}로 상승했습니다.`,
+          tone: 'INFO',
+        });
+      } else {
+        setFlagFeedback({
+          text: `${flag.name} 강화 완료 (Lv.${selectedFlagState.level} · 진도 ${Math.min(100, nextProgress)}%)`,
+          tone: 'INFO',
+        });
+      }
+    }
+  };
+
+  const handleAssignFlagClick = (heroId: string | undefined) => {
+    if (!onAssignFlag) return;
+    if (!selectedFlagState.unlocked) {
+      setFlagFeedback({
+        text: `${selectedFlag.name} 군기를 먼저 해금해야 장수에게 착용시킬 수 있습니다.`,
+        tone: 'WARN',
+      });
+      return;
+    }
+    const res = onAssignFlag(selectedFlag.id, heroId);
+    if (!res.ok) {
+      setFlagFeedback({
+        text: res.reason ?? '깃발을 착용할 수 없습니다.',
+        tone: 'WARN',
+      });
+      return;
+    }
+    if (!heroId) {
+      setFlagFeedback({
+        text: `${selectedFlag.name} 착용을 해제했습니다.`,
+        tone: 'INFO',
+      });
+      return;
+    }
+    const hName = HERO_TEMPLATES[heroId]?.name ?? heroId;
+    const heirloom = isStrategicFlagHeirloomHero(selectedFlag.id, heroId);
+    setFlagFeedback({
+      text: heirloom
+        ? `${hName} 장수에게 ${selectedFlag.name}(Lv.${selectedFlagState.level}) 수여! [${selectedFlag.heirloomFeatureName}] 전승 가호가 발동합니다.`
+        : `${hName} 장수에게 ${selectedFlag.name}(Lv.${selectedFlagState.level}) 전장 군기를 수여했습니다.`,
+      tone: 'INFO',
+    });
+  };
+
   return (
     <div
       data-testid="special-troop-camp-hall"
       className={`rounded-xl border-2 border-[#7A5B32] bg-gradient-to-b from-[#23160C] via-[#170F08] to-[#110B06] ${compact ? 'p-2.5 space-y-2.5' : 'p-3 @xl:p-4 space-y-3'} shadow-[0_20px_50px_rgba(0,0,0,0.8)]`}
     >
+      {/* Top Dual Hall Mode Switcher: [병종 UI | 깃발 UI] */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#5B4227]">
+        <div
+          role="tablist"
+          aria-label="병종 및 깃발 관리 전환"
+          className="inline-flex items-center gap-1.5 p-1 rounded-lg border border-[#6E512B] bg-[#120B06]"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={hallMode === 'TROOP'}
+            data-testid="hall-mode-troop"
+            onClick={() => setHallMode('TROOP')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap ${
+              hallMode === 'TROOP'
+                ? 'bg-gradient-to-b from-[#8A561E] to-[#59340F] border border-[#F3CA67] text-[#FFF4CF] shadow'
+                : 'text-[#BFA988] hover:text-[#F4DDA0] border border-transparent'
+            }`}
+          >
+            <Shield className="w-3.5 h-3.5 text-[#F3CA67]" />
+            <span>병종 UI</span>
+            <span className="font-mono-num text-[10px] opacity-85 tabular-nums">
+              ({unlockedRegimentsCount}/{totalRegimentsCount})
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={hallMode === 'FLAG'}
+            data-testid="hall-mode-flag"
+            onClick={() => setHallMode('FLAG')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap ${
+              hallMode === 'FLAG'
+                ? 'bg-gradient-to-b from-[#9E2B1E] to-[#6B180F] border border-[#F3CA67] text-[#FFF4CF] shadow'
+                : 'text-[#BFA988] hover:text-[#F4DDA0] border border-transparent'
+            }`}
+          >
+            <Flag className="w-3.5 h-3.5 text-[#F3CA67]" />
+            <span>깃발 UI</span>
+            <span className="font-mono-num text-[10px] opacity-85 tabular-nums">
+              ({unlockedFlagsCount}/{totalFlagsCount})
+            </span>
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono-num text-[#C8B79E]">
+          <span>
+            은화 <strong className="text-[#F0C562] tabular-nums">{gold.toLocaleString()}</strong>
+          </span>
+          <span>
+            병종 교본 <strong className="text-[#5ED098] tabular-nums">{classManuals}</strong>
+          </span>
+          <span className="hidden @md:inline text-[#A69276]">
+            · 병종과 깃발은 각각 1종 1인 착용(중복 불가)
+          </span>
+        </div>
+      </div>
+
+      {hallMode === 'FLAG' ? (
+        <div data-testid="strategic-flag-camp-hall" className="space-y-3">
+          {/* Top Flag Summary Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#47331E] text-xs">
+            <div className="flex flex-wrap items-center gap-2 text-[#F4E1B6]">
+              <span className="font-display text-sm @xl:text-base font-bold tracking-wide text-[#F7DC94]">
+                삼국지 {totalFlagsCount}대 전략 군기 (깃발 UI)
+              </span>
+              <span aria-hidden="true" className="text-[#7B6242]">·</span>
+              <span className="text-[#C7B394]">{activeFlagCamp.subtitle}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 font-mono-num text-[#BFA988]">
+              <span>
+                군기 해금{' '}
+                <strong className="text-[#F3CA67] tabular-nums">
+                  {unlockedFlagsCount}/{totalFlagsCount}
+                </strong>
+              </span>
+              <span>
+                수여 착용{' '}
+                <strong className="text-[#6AD19E] tabular-nums">
+                  {assignedFlagsCount}/{totalFlagsCount}
+                </strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowFlagGuide((v) => !v)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#7A5B32] bg-[#24180D] hover:border-[#D4A853] text-[11px] font-sans font-semibold text-[#F4DDA0] cursor-pointer whitespace-nowrap"
+              >
+                <BookOpen className="w-3 h-3 text-[#D4A853]" />
+                <span>{showFlagGuide ? '깃발 체계 닫기' : '깃발 체계 안내'}</span>
+              </button>
+            </div>
+          </div>
+
+          {showFlagGuide && (
+            <div
+              data-testid="flag-system-guide"
+              className="rounded border border-[#6E5330] bg-[#19110A] p-3 grid grid-cols-1 @xl:grid-cols-3 gap-2.5 text-[11.5px]"
+            >
+              <div className="rounded border border-[#46331F] bg-[#130D07] p-2.5 space-y-1">
+                <div className="font-bold text-[#F3CA67]">① 전략적 군기 · 반경 오라</div>
+                <p className="text-[#C7B59B] leading-relaxed">
+                  모든 깃발은 장착 장수의 능력치뿐 아니라 전장에서{' '}
+                  <strong className="text-[#6AD19E]">반경 1~2칸 아군 전체에 공격·피격 경감 오라</strong>를 전파하는 전략 핵심 장비입니다.
+                </p>
+              </div>
+              <div className="rounded border border-[#46331F] bg-[#130D07] p-2.5 space-y-1">
+                <div className="font-bold text-[#F3CA67]">② 1깃발 1인 착용 (중복 착용 불가)</div>
+                <p className="text-[#C7B59B] leading-relaxed">
+                  병종 체계와 동일하게 각 깃발은{' '}
+                  <strong className="text-[#FAF0DC]">고유 1개만 존재</strong>하며, 한 장수도{' '}
+                  <strong className="text-[#F09A8E]">단 1개의 깃발</strong>만 착용할 수 있어 중복 착용은 불가능합니다.
+                </p>
+              </div>
+              <div className="rounded border border-[#46331F] bg-[#130D07] p-2.5 space-y-1">
+                <div className="font-bold text-[#F3CA67]">③ Lv.1~10 강화 및 장수 정보 연동</div>
+                <p className="text-[#C7B59B] leading-relaxed">
+                  해금된 깃발은 Lv.10까지 강화해 오라와 스탯을 키울 수 있으며,{' '}
+                  <strong className="text-[#F7DC94]">출전 장수 상세의 [깃발] 슬롯</strong>에서도 즉시 교체·착용할 수 있습니다.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Flag Camp Sidebar + Showcase Cards */}
+          <div className="flex flex-col @xl:flex-row gap-3 @xl:gap-4 items-stretch">
+            <aside className="w-full @xl:w-48 @2xl:w-52 shrink-0 flex @xl:flex-col gap-2 overflow-x-auto no-scrollbar pb-1 @xl:pb-0">
+              {STRATEGIC_FLAG_CAMPS.map((camp) => {
+                const isActive = camp.id === activeFlagCamp.id;
+                const campUnlocked = camp.flags.filter((f) => getFlagState(f).unlocked).length;
+                return (
+                  <button
+                    key={camp.id}
+                    type="button"
+                    data-testid={`flag-camp-tab-${camp.id}`}
+                    onClick={() => handleSelectFlagCamp(camp)}
+                    className={`relative shrink-0 @xl:w-full ${compact ? 'px-3 py-1.5' : 'px-4 py-2.5 @xl:py-3'} rounded-sm text-center transition-all duration-150 cursor-pointer overflow-hidden ${
+                      isActive
+                        ? 'border-2 border-[#F4CD6A] shadow-[0_0_18px_rgba(244,205,106,0.35),inset_0_0_14px_rgba(244,205,106,0.22)]'
+                        : 'border border-[#6D4D26] hover:border-[#A87D44]'
+                    }`}
+                    style={{
+                      background: isActive
+                        ? 'linear-gradient(180deg, #7C3318 0%, #58220F 50%, #3A1508 100%)'
+                        : 'linear-gradient(180deg, #432711 0%, #2F1A0A 55%, #201106 100%)',
+                    }}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute inset-1 border ${
+                        isActive ? 'border-[#F7DA8C]/45' : 'border-[#8D6838]/30'
+                      }`}
+                    />
+                    <span
+                      className={`relative z-10 block font-display ${compact ? 'text-sm' : 'text-base @xl:text-lg'} font-bold tracking-wider whitespace-nowrap ${
+                        isActive ? 'text-[#FFF4CF] drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]' : 'text-[#CFA76A]'
+                      }`}
+                    >
+                      {camp.name}
+                    </span>
+                    <span
+                      className={`relative z-10 block text-[10px] tracking-widest mt-0.5 tabular-nums ${
+                        isActive ? 'text-[#F5DC93]/90' : 'text-[#8F6E42]'
+                      }`}
+                    >
+                      {camp.hanja} · {campUnlocked}/{camp.flags.length}
+                    </span>
+                  </button>
+                );
+              })}
+            </aside>
+
+            <section className="flex-1 min-w-0 grid grid-cols-1 @md:grid-cols-2 gap-3 @2xl:gap-4">
+              {activeFlagCamp.flags.map((flag) => {
+                const st = getFlagState(flag);
+                const isSelected = flag.id === selectedFlag.id;
+                const isLocked = !st.unlocked;
+                const imgFailed = Boolean(failedImages[flag.id]);
+                const wearer = st.assignedHeroId ? HERO_TEMPLATES[st.assignedHeroId] : undefined;
+                const cardHeirloom = Boolean(
+                  st.assignedHeroId && isStrategicFlagHeirloomHero(flag.id, st.assignedHeroId)
+                );
+
+                return (
+                  <button
+                    key={flag.id}
+                    type="button"
+                    data-testid={`flag-card-${flag.id}`}
+                    onClick={() => {
+                      setSelectedFlagId(flag.id);
+                      setFlagFeedback(null);
+                    }}
+                    className={`group relative flex flex-col justify-between overflow-hidden text-left transition-all duration-150 cursor-pointer ${compact ? 'min-h-[210px]' : 'min-h-[280px]'} @xl:min-h-[380px] bg-[#130D07] ${
+                      isSelected
+                        ? 'border-2 border-[#F3CA67] shadow-[0_0_20px_rgba(243,202,103,0.28)]'
+                        : 'border-2 border-[#6B512B] hover:border-[#A88249]'
+                    }`}
+                  >
+                    <div className="absolute inset-0 overflow-hidden bg-[#140E08]">
+                      {!imgFailed ? (
+                        <img
+                          src={flag.imageUrl}
+                          alt={`${flag.name} 전장 군기 일러스트`}
+                          referrerPolicy="no-referrer"
+                          onError={() => setFailedImages((p) => ({ ...p, [flag.id]: true }))}
+                          className={`w-full h-full object-cover object-top scale-[1.06] transition-transform duration-300 ease-out group-hover:scale-[1.09] ${
+                            isLocked ? 'brightness-[0.72] saturate-[0.9]' : 'brightness-100'
+                          }`}
+                        />
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center bg-[#181009]">
+                          <Flag className="w-12 h-12 text-[#8C6A3B]/60" />
+                        </div>
+                      )}
+                    </div>
+
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-1.5 border border-[#B58C4C]/30 z-10"
+                    />
+
+                    <div
+                      className="relative z-20 mx-1 mt-1 py-1.5 px-3 border-b border-[#8C6834] text-center shadow-[0_4px_12px_rgba(0,0,0,0.75)]"
+                      style={{
+                        background:
+                          'linear-gradient(180deg, #4B2213 0%, #31150B 55%, #1E0B05 100%)',
+                      }}
+                    >
+                      <span className="font-display text-sm @xl:text-base font-bold tracking-widest text-[#F5DA92] drop-shadow">
+                        {flag.name}
+                      </span>
+                    </div>
+
+                    {!isLocked && (
+                      <div
+                        data-testid={`flag-level-${flag.id}`}
+                        className="absolute top-12 left-3 z-20 w-9 h-9 rounded-full border-2 border-[#C89E4C] flex items-center justify-center shadow-[0_3px_10px_rgba(0,0,0,0.85)]"
+                        style={{
+                          background: 'radial-gradient(circle at 35% 30%, #3A2A18, #16100A 80%)',
+                        }}
+                      >
+                        <span className="font-display font-bold text-sm text-[#F7E09E] tabular-nums leading-none">
+                          {st.level}
+                        </span>
+                      </div>
+                    )}
+
+                    <div
+                      className="absolute top-12 right-3 z-20 px-2 py-0.5 rounded bg-[#18100A]/90 border text-[10px] font-bold shadow"
+                      style={{
+                        borderColor: flag.rarityColor,
+                        color: flag.rarityColor,
+                      }}
+                    >
+                      {flag.rarityLabel} · 오라 {flag.auraRadius}칸
+                    </div>
+
+                    {isLocked && (
+                      <div className="relative z-20 flex-1 flex items-center justify-center pointer-events-none">
+                        <div
+                          className="w-16 h-16 rounded-full flex items-center justify-center border-2 border-[#D4825A] shadow-[0_0_24px_rgba(170,38,24,0.68),inset_0_0_12px_rgba(0,0,0,0.6)]"
+                          style={{
+                            background:
+                              'radial-gradient(circle at 35% 30%, rgba(122,30,22,0.92), rgba(48,12,10,0.96) 80%)',
+                          }}
+                        >
+                          <Lock className="w-7 h-7 text-[#F3D18A]" />
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="relative z-20 mt-auto pt-12 pb-3 px-3 bg-gradient-to-t from-[#140D07] via-[#1B1209]/92 to-transparent text-center space-y-1">
+                      {!isLocked && (
+                        <>
+                          <div
+                            className={`text-[11px] font-bold tracking-wide ${
+                              wearer
+                                ? cardHeirloom
+                                  ? 'text-[#6AD19E]'
+                                  : 'text-[#F3CA67]'
+                                : 'text-[#9F8C71]'
+                            }`}
+                          >
+                            {wearer
+                              ? cardHeirloom
+                                ? `전승 착용 · ${wearer.name}`
+                                : `착용 중 · ${wearer.name}`
+                              : '미착용 (1인 전담 수여 가능)'}
+                          </div>
+                          <div className="text-xs @xl:text-[13px] font-semibold text-[#EAD196] tracking-wide tabular-nums">
+                            {st.level >= MAX_FLAG_LEVEL && st.progress >= 100
+                              ? `Lv.${st.level} 군기 완수`
+                              : `강화 진도: ${st.progress}%`}
+                          </div>
+                        </>
+                      )}
+                      <div className="text-xs @xl:text-[13px] font-semibold text-[#D6BE88] tracking-wide">
+                        {flag.suitability}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </section>
+          </div>
+
+          {/* Selected Flag Detail Workspace */}
+          <div
+            data-testid="flag-detail-panel"
+            className="rounded border border-[#6B512B] bg-[#160F08]/95 p-3 @xl:p-4 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-2.5 border-b border-[#4B3721]">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-2 text-xs @xl:text-sm font-bold text-[#F5E4BC]">
+                  <span>{activeFlagCamp.name}</span>
+                  <span aria-hidden="true" className="text-[#786042]">·</span>
+                  <span className="text-[#F3CA67] font-display text-base">
+                    {selectedFlag.name} ({selectedFlag.hanja})
+                  </span>
+                  <span className="px-2 py-0.5 rounded border border-[#7A5B32] bg-[#24180D] text-[11px] font-mono-num text-[#F7DC94] tabular-nums">
+                    {selectedFlagState.unlocked
+                      ? `Lv.${selectedFlagState.level} / ${MAX_FLAG_LEVEL}`
+                      : '미해금 (Lv.1 시작)'}
+                  </span>
+                  <span className="text-[11px] font-normal text-[#C8B290]">
+                    {selectedFlag.flagRoleLabel} · 반경 {selectedFlag.auraRadius}칸 오라
+                  </span>
+                </div>
+                <p className="text-xs text-[#C4B297]">{selectedFlag.description}</p>
+                {flagFeedback && (
+                  <div
+                    className={`text-xs font-semibold flex items-center gap-1.5 ${
+                      flagFeedback.tone === 'WARN' ? 'text-[#F09A8E]' : 'text-[#6AD19E]'
+                    }`}
+                  >
+                    {flagFeedback.tone === 'WARN' && <AlertTriangle className="w-3.5 h-3.5 shrink-0" />}
+                    <span>{flagFeedback.text}</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 shrink-0 text-xs">
+                {!selectedFlagState.unlocked ? (
+                  <button
+                    type="button"
+                    data-testid={`unlock-flag-${selectedFlag.id}`}
+                    onClick={() => handleUnlockFlagClick(selectedFlag)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-gradient-to-b from-[#E3B860] to-[#C29237] hover:brightness-110 text-[#14100A] font-bold transition-all cursor-pointer whitespace-nowrap shadow"
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>
+                      깃발 해금 (은화 {selectedFlag.unlockGold} · 교본 {selectedFlag.unlockManuals})
+                    </span>
+                  </button>
+                ) : selectedFlagState.level >= MAX_FLAG_LEVEL && selectedFlagState.progress >= 100 ? (
+                  <span className="px-4 py-2 rounded border border-[#6E5632] bg-[#241A10] text-[#E6C97E] font-bold whitespace-nowrap">
+                    군기 강화 완료 (Lv.{MAX_FLAG_LEVEL} 최대)
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid={`train-flag-${selectedFlag.id}`}
+                    onClick={() => handleTrainFlagClick(selectedFlag)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-gradient-to-b from-[#9E2B1E] to-[#6B180F] hover:brightness-110 border border-[#E5BC66]/80 text-[#FFF2CE] font-bold transition-all cursor-pointer whitespace-nowrap shadow"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-[#F3CA67]" />
+                    <span>강화하기 +25% (은화 {selectedFlag.trainGold})</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div
+                role="tablist"
+                aria-label="깃발 상세 전환"
+                className="inline-flex items-center gap-1 p-1 rounded border border-[#5C4326] bg-[#110B06]"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeFlagSubTab === 'FLAG_INFO'}
+                  onClick={() => setActiveFlagSubTab('FLAG_INFO')}
+                  className={`inline-flex items-center gap-1.5 ${compact ? 'px-3 py-1' : 'px-4 py-1.5'} rounded text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                    activeFlagSubTab === 'FLAG_INFO'
+                      ? 'bg-gradient-to-b from-[#8A561E] to-[#59340F] border border-[#F3CA67] text-[#FFF4CF] shadow'
+                      : 'text-[#BFA988] hover:text-[#F4DDA0] border border-transparent'
+                  }`}
+                >
+                  <Flag className="w-3.5 h-3.5 text-[#F3CA67]" />
+                  <span>깃발</span>
+                  <span className="text-[10px] font-normal opacity-80 hidden @lg:inline">
+                    능력치 · 강화 단계 · 1인 착용
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeFlagSubTab === 'FLAG_AURA'}
+                  onClick={() => setActiveFlagSubTab('FLAG_AURA')}
+                  className={`inline-flex items-center gap-1.5 ${compact ? 'px-3 py-1' : 'px-4 py-1.5'} rounded text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                    activeFlagSubTab === 'FLAG_AURA'
+                      ? 'bg-gradient-to-b from-[#8A561E] to-[#59340F] border border-[#F3CA67] text-[#FFF4CF] shadow'
+                      : 'text-[#BFA988] hover:text-[#F4DDA0] border border-transparent'
+                  }`}
+                >
+                  <Scroll className="w-3.5 h-3.5 text-[#F3CA67]" />
+                  <span>군기 오라·스킬</span>
+                  <span className="text-[10px] font-normal opacity-80 hidden @lg:inline">
+                    전장 오라 · 고유 군령 · 만렙 효과
+                  </span>
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#C8B290]">
+                <span>
+                  착용 장수:{' '}
+                  <strong className={isFlagHeirloomActive ? 'text-[#6AD19E]' : 'text-[#F3CA67]'}>
+                    {flagWearerTpl
+                      ? `${flagWearerTpl.name}${isFlagHeirloomActive ? ' (전승 가호 발동 중)' : ' (착용 중)'}`
+                      : '미착용'}
+                  </strong>
+                </span>
+                <span aria-hidden="true" className="text-[#6E5632]">·</span>
+                <span className="font-mono-num text-[#BFA988]">
+                  반경 {currentFlagBonuses.aura.radius}칸 오라 공+{currentFlagBonuses.aura.atkPct}% / 피격-{currentFlagBonuses.aura.dmgReducePct}%
+                </span>
+              </div>
+            </div>
+
+            {activeFlagSubTab === 'FLAG_INFO' && (
+              <div data-testid="panel-flag-info" className="grid grid-cols-1 @2xl:grid-cols-2 gap-3">
+                <div className="space-y-2.5">
+                  <div className="rounded border border-[#543D24] bg-[#1E140B] p-2.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-bold text-[#F3CA67] flex items-center gap-1.5">
+                        <Swords className="w-3.5 h-3.5" />
+                        <span>
+                          현재 Lv.{selectedFlagState.level} 적용 능력
+                          {isFlagHeirloomActive ? ' (전승 가호 포함)' : ' (기본 + 강화 단계)'}
+                        </span>
+                      </span>
+                      <span className="font-mono-num text-[11px] text-[#B7A489] tabular-nums">
+                        진도 {selectedFlagState.progress}% / 100%
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 @sm:grid-cols-3 gap-1.5 text-[11.5px]">
+                      {currentFlagTotalRows.map((row) => (
+                        <div
+                          key={row.label}
+                          className="flex items-center justify-between px-2 py-1 rounded border border-[#45331E] bg-[#140D07]"
+                        >
+                          <span className="text-[#C8B79E]">{row.label}</span>
+                          <strong className="font-mono-num text-[#6AD19E] tabular-nums">
+                            {row.value}
+                          </strong>
+                        </div>
+                      ))}
+                    </div>
+
+                    {nextFlagLevelBonuses && (
+                      <div className="pt-1.5 border-t border-[#3E2D1B] text-[11px] space-y-1">
+                        <div className="flex items-center justify-between text-[#E8CF92] font-semibold">
+                          <span>다음 Lv.{nextFlagLevelBonuses.level} 승격 시 상승</span>
+                          {selectedFlag.trainingMilestones.some(
+                            (m) => m.level === nextFlagLevelBonuses.level
+                          ) && <span className="text-[#6AD19E] font-bold">★ 강화 보너스 단계</span>}
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {nextFlagGainRows.map((g) => (
+                            <span
+                              key={g.label}
+                              className="px-1.5 py-0.5 rounded border border-[#5D4529] bg-[#140E08] font-mono-num text-[#F7DC94] tabular-nums"
+                            >
+                              {g.label} {g.value}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="rounded border border-[#543D24] bg-[#1E140B] p-2.5 space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-[#F3CA67] flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>{selectedFlag.name} 단계별 군기 각성 (Lv.1 · 3 · 5 · 7 · 10)</span>
+                      </span>
+                      <span className="text-[10.5px] font-mono-num text-[#B7A489] tabular-nums">
+                        개방 {currentFlagBonuses.unlockedMilestones.length}/{selectedFlag.trainingMilestones.length}
+                      </span>
+                    </div>
+                    <div className="space-y-1">
+                      {selectedFlag.trainingMilestones.map((ms) => {
+                        const unlocked = selectedFlagState.unlocked && selectedFlagState.level >= ms.level;
+                        const msStats = formatRegimentStats(ms.bonuses as SpecialRegimentScalingStats);
+                        return (
+                          <div
+                            key={ms.level}
+                            className={`px-2 py-1.5 rounded border text-[11px] flex flex-col gap-0.5 ${
+                              unlocked
+                                ? 'border-[#588F68] bg-[#132219]'
+                                : 'border-[#3D2C1A] bg-[#140D07]/90 opacity-85'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className={`font-bold flex items-center gap-1 ${unlocked ? 'text-[#87E6B0]' : 'text-[#D6BF93]'}`}>
+                                {unlocked && <Check className="w-3 h-3 shrink-0" />}
+                                <span>{ms.title}</span>
+                              </span>
+                              <span className={`font-mono-num text-[10px] font-bold shrink-0 ${unlocked ? 'text-[#6AD19E]' : 'text-[#9F8B6D]'}`}>
+                                {unlocked ? '적용 중' : `Lv.${ms.level} 해금`}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-1 text-[10.5px]">
+                              <span className="text-[#C3B198]">{ms.description}</span>
+                              {msStats.length > 0 && (
+                                <span className="font-mono-num text-[#F3CA67] tabular-nums">
+                                  {msStats.map((s) => `${s.label} ${s.value}`).join(' · ')}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2.5">
+                  <div
+                    className={`rounded border p-2.5 space-y-2 ${
+                      isFlagHeirloomActive ? 'border-[#6AD19E] bg-[#132319]' : 'border-[#6D4D26] bg-[#1E140B]'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-bold text-[#F7DC94] flex items-center gap-1.5">
+                        <Crown className="w-3.5 h-3.5 text-[#F3CA67]" />
+                        <span>전승 명장 가호 · {selectedFlag.heirloomFeatureName}</span>
+                      </span>
+                      <span
+                        className={`font-mono-num text-[10.5px] font-bold px-1.5 py-0.5 rounded border ${
+                          isFlagHeirloomActive
+                            ? 'border-[#55B985] bg-[#193424] text-[#87E6B0]'
+                            : 'border-[#543D24] bg-[#140D07] text-[#B7A489]'
+                        }`}
+                      >
+                        {isFlagHeirloomActive ? '전승 가호 발동 중' : '공용 착용 가능'}
+                      </span>
+                    </div>
+                    {flagHeirloomBonusRows.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                        <span className="text-[#E6C97E] font-semibold">전승 추가 능력:</span>
+                        {flagHeirloomBonusRows.map((row) => (
+                          <span
+                            key={row.label}
+                            className={`px-1.5 py-0.5 rounded border font-mono-num tabular-nums ${
+                              isFlagHeirloomActive
+                                ? 'border-[#588F68] bg-[#163022] text-[#9CF2C1]'
+                                : 'border-[#543D24] bg-[#140D07] text-[#F3CA67]'
+                            }`}
+                          >
+                            {row.label} {row.value}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <p className="text-[11px] text-[#DFD1BA] leading-relaxed">
+                      {selectedFlag.heirloomFeatureDesc}
+                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#43311E]/70 text-[10.5px]">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[#B7A489]">지정 전승 무장:</span>
+                        {selectedFlag.heirloomHeroIds.map((hid) => {
+                          const hTpl = HERO_TEMPLATES[hid];
+                          const owned = Boolean(roster[hid]);
+                          const here = flagWearerId === hid;
+                          return (
+                            <span
+                              key={hid}
+                              className={`px-1.5 py-0.5 rounded border font-semibold ${
+                                here
+                                  ? 'border-[#6AD19E] bg-[#1E3B29] text-[#9CF2C1]'
+                                  : owned
+                                  ? 'border-[#8D6E3E] bg-[#281C10] text-[#F5DC93]'
+                                  : 'border-[#3E2E1D] bg-[#140E08] text-[#8D7A62]'
+                              }`}
+                            >
+                              {hTpl?.name ?? hid}
+                              {here ? ' (착용 중)' : owned ? ' (보유)' : ' (미보유)'}
+                            </span>
+                          );
+                        })}
+                      </div>
+                      {quickAssignFlagHeirloomHero && (
+                        <button
+                          type="button"
+                          onClick={() => handleAssignFlagClick(quickAssignFlagHeirloomHero.heroId)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#8E6D3B] bg-[#302010] hover:border-[#F3CA67] text-[10.5px] font-bold text-[#F7DC94] cursor-pointer whitespace-nowrap"
+                        >
+                          <Crown className="w-3 h-3 text-[#F3CA67]" />
+                          <span>{quickAssignFlagHeirloomHero.name} 수여</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 1:1 Exclusive Flag Assignment Panel */}
+                  <div
+                    data-testid="flag-assignment-box"
+                    className="rounded border border-[#543D24] bg-[#1E140B] p-2.5 space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="font-bold text-[#F3CA67] flex items-center gap-1.5">
+                        <UserCheck className="w-3.5 h-3.5" />
+                        <span>전장 군기 착용 장수 (1종 1인 · 중복 불가)</span>
+                      </div>
+                      {flagWearerTpl ? (
+                        <button
+                          type="button"
+                          onClick={() => handleAssignFlagClick(undefined)}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#6E3E39] bg-[#2B1715] hover:bg-[#3F201D] text-[10.5px] font-semibold text-[#F5ABA2] cursor-pointer whitespace-nowrap"
+                        >
+                          <UserX className="w-3 h-3" />
+                          <span>{flagWearerTpl.name} 착용 해제</span>
+                        </button>
+                      ) : (
+                        <span className="text-[10.5px] text-[#9F8C71]">현재 착용 장수 없음</span>
+                      )}
+                    </div>
+
+                    {!selectedFlagState.unlocked ? (
+                      <div className="rounded border border-dashed border-[#5B4227] bg-[#140D07] px-3 py-4 text-center text-xs text-[#A59277]">
+                        군기를 먼저 해금하면 보유한 장수 중 1명에게 깃발을 수여할 수 있습니다.
+                      </div>
+                    ) : sortedFlagRosterHeroes.length === 0 ? (
+                      <div className="rounded border border-dashed border-[#5B4227] bg-[#140D07] px-3 py-4 text-center text-xs text-[#A59277]">
+                        보유 중인 장수가 없습니다.
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 @sm:grid-cols-2 gap-1.5 max-h-[210px] overflow-y-auto pr-1 overscroll-contain">
+                        {sortedFlagRosterHeroes.map((hero) => {
+                          const tpl = HERO_TEMPLATES[hero.id];
+                          const isHere = flagWearerId === hero.id;
+                          const existingFlag = getHeroAssignedStrategicFlag(hero.id, strategicFlags);
+                          const assignedElsewhere =
+                            existingFlag && existingFlag.def.id !== selectedFlag.id
+                              ? existingFlag.def
+                              : null;
+                          const isHeir = selectedFlag.heirloomHeroIds.includes(hero.id);
+
+                          return (
+                            <button
+                              key={hero.id}
+                              type="button"
+                              data-testid={`assign-flag-hero-${hero.id}`}
+                              onClick={() => handleAssignFlagClick(isHere ? undefined : hero.id)}
+                              className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded border text-left transition-colors cursor-pointer ${
+                                isHere
+                                  ? 'border-[#6AD19E] bg-[#173021] text-[#E6FFF0]'
+                                  : assignedElsewhere
+                                  ? 'border-[#4D342C] bg-[#19110E] text-[#9D8878] hover:border-[#A45D4E]'
+                                  : isHeir
+                                  ? 'border-[#9C783B] bg-[#261B0E] hover:border-[#F3CA67] text-[#FAF0DC]'
+                                  : 'border-[#4B3721] bg-[#140D07] hover:border-[#C2974B] text-[#E7DAC4]'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5 text-xs font-bold">
+                                  <span className="truncate">{tpl?.name ?? hero.id}</span>
+                                  <span className="font-mono-num text-[10px] text-[#C8B290]">
+                                    Lv.{hero.level}
+                                  </span>
+                                  {isHeir && <span className="text-[10px] text-[#F3CA67] font-bold">★전승</span>}
+                                </div>
+                                <div className="text-[10px] truncate text-[#B7A489]">
+                                  {isHere
+                                    ? '착용 중 (클릭 시 해제)'
+                                    : assignedElsewhere
+                                    ? `${assignedElsewhere.name} 착용 중 · 중복 불가`
+                                    : isHeir
+                                    ? `${selectedFlag.heirloomFeatureName} 발동`
+                                    : '착용 가능 (오라·능력치 적용)'}
+                                </div>
+                              </div>
+                              <span
+                                className={`text-[10px] font-bold shrink-0 px-1.5 py-0.5 rounded border ${
+                                  isHere
+                                    ? 'border-[#55B985] bg-[#1E442E] text-[#9FF2C5]'
+                                    : assignedElsewhere
+                                    ? 'border-[#6D413A] bg-[#281614] text-[#E69A8E]'
+                                    : 'border-[#6D4D26] bg-[#24180D] text-[#F3CA67]'
+                                }`}
+                              >
+                                {isHere ? '해제' : assignedElsewhere ? '중복불가' : '수여'}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeFlagSubTab === 'FLAG_AURA' && (
+              <div data-testid="panel-flag-aura" className="space-y-3">
+                <div className="rounded border border-[#7A5B32] bg-[#1D130B] p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs @xl:text-sm font-bold text-[#F7DC94]">
+                      <Flag className="w-4 h-4 text-[#F3CA67]" />
+                      <span>
+                        {selectedFlag.name} 전장 군진 오라 · 반경 {currentFlagBonuses.aura.radius}칸
+                      </span>
+                    </div>
+                    <span className="font-mono-num text-[11px] font-bold px-2 py-0.5 rounded border border-[#55B985] bg-[#193424] text-[#87E6B0]">
+                      아군 공·책 +{currentFlagBonuses.aura.atkPct}% · 피격 -{currentFlagBonuses.aura.dmgReducePct}%
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#DFD1BA]">{selectedFlag.auraSummary}</p>
+                </div>
+
+                <div className="grid grid-cols-1 @2xl:grid-cols-2 gap-3">
+                  <div className="rounded border border-[#6B512B] bg-[#1A1109] p-3 space-y-2.5">
+                    <div className="font-bold text-xs @xl:text-sm text-[#F7DC94]">
+                      [고유 군령 스킬] · {selectedFlag.name}
+                    </div>
+                    {selectedFlag.grantedSkillIds?.map((sid) => {
+                      const sk = SKILLS[sid];
+                      if (!sk) return null;
+                      return (
+                        <div key={sid} className="rounded border border-[#6C502B] bg-[#130D07] px-2.5 py-2 space-y-1">
+                          <div className="flex items-center justify-between text-xs font-bold">
+                            <span className="text-[#F3CA67]">{sk.name}</span>
+                            <span className="text-[10.5px] text-[#C89CF2]">
+                              {sk.isPassive ? '패시브' : `SP ${sk.spCost}`}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[#DFD1BA]">{sk.scalingDetail}</p>
+                        </div>
+                      );
+                    })}
+                    {selectedFlag.skillEffects && (
+                      <div className="space-y-1.5">
+                        {selectedFlag.skillEffects.map((row) => (
+                          <div key={row.label} className="rounded border border-[#3E2D1B] bg-[#140E08] px-2.5 py-2 text-[11px]">
+                            <div className="font-bold text-[#F3CA67]">{row.label}</div>
+                            <div className="text-[#DFD1BA] mt-0.5">{row.text}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="rounded border border-[#6B512B] bg-[#1A1109] p-3 space-y-2.5">
+                    <div className="font-bold text-xs @xl:text-sm text-[#F7DC94]">
+                      [{selectedFlag.name} 단계 및 만렙(Lv.10) 효과]
+                    </div>
+                    <div className="space-y-1.5">
+                      {(selectedFlag.maxLevelTrainingEffects ?? []).map((txt, idx) => (
+                        <div
+                          key={idx}
+                          className={`rounded border px-3 py-2 text-[11px] ${
+                            selectedFlagState.unlocked && selectedFlagState.level >= MAX_FLAG_LEVEL
+                              ? 'border-[#588F68] bg-[#132219] text-[#C8F7DB]'
+                              : 'border-[#3E2D1B] bg-[#140E08] text-[#DFD1BA]'
+                          }`}
+                        >
+                          {txt}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        <>
       {/* Top Summary Bar + Systematic Guide Toggle */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#47331E] text-xs">
         <div className="flex flex-wrap items-center gap-2 text-[#F4E1B6]">
@@ -1357,6 +2374,8 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
           </div>
         )}
       </div>
+        </>
+      )}
     </div>
   );
 };

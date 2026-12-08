@@ -13,6 +13,8 @@ import {
   BattleUnit,
   BuildingId,
   CitadelEdictId,
+  CitadelReadinessStanceId,
+  CitadelStratagemOpId,
   FormationId,
   FormationSlot,
   HeroInstance,
@@ -22,6 +24,7 @@ import {
   MissionDef,
   SkillDef,
   SpecialRegimentState,
+  StrategicFlagState,
   TerrainType,
   TroopClassId,
 } from '../types/game';
@@ -30,11 +33,13 @@ import {
   NEGATIVE_STATUS_TYPES,
   calculateEnemyDerived,
   calculateHeroCoreAndDerived,
+  computeCitadelStratagemOpBonus,
   evaluateCollections,
   getBaekmaCounterBlockChance,
   getBingzhouCritMultiplier,
   getBingzhouCritSplashProfile,
   getCastleGlobalBuffs,
+  getCitadelReadinessStanceDef,
   getCoveringSpearman,
   getEffectiveAttackRange,
   getElementMultiplier,
@@ -44,14 +49,17 @@ import {
   getHeroActiveTroopClass,
   getHeroAssignedHorse,
   getHeroAssignedSpecialRegiment,
+  getHeroAssignedStrategicFlag,
   getHeroHorseBonuses,
   getHeroSpecialRegimentSkillIds,
+  getHeroStrategicFlagSkillIds,
   getReachableTiles,
   getSkillEffectiveSpCost,
   getSkillPowerMultiplier,
   getSkillStageDamagePct,
   getSpecialRegimentBonusesForLevel,
   getSquadSynergySummary,
+  getStrategicFlagBonusesForLevel,
   getSupportingArchers,
   getTroopMultiplier,
   getUnitAllTreasureSkillIds,
@@ -162,6 +170,9 @@ export interface SimPartyPreset {
   formationLevel: number;
   edicts: CitadelEdictId[];
   specialRegiments: Record<string, SpecialRegimentState>;
+  strategicFlags?: Record<string, StrategicFlagState>;
+  readinessStanceId?: CitadelReadinessStanceId;
+  activeStratagemOpId?: CitadelStratagemOpId | null;
   horses: HorseInstance[];
   bondLevel: 0 | 1 | 2 | 3;
 }
@@ -501,7 +512,13 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     ANHANG: preset.formationLevel,
     PURSUIT: preset.formationLevel,
   };
-  const castleBuffs = getCastleGlobalBuffs(preset.buildings);
+  const readinessStanceId: CitadelReadinessStanceId = preset.readinessStanceId ?? 'NORMAL_GARRISON';
+  const readinessStanceDef = getCitadelReadinessStanceDef(readinessStanceId);
+  const stratagemEval = computeCitadelStratagemOpBonus({
+    opId: preset.activeStratagemOpId,
+    buildings: preset.buildings,
+  });
+  const castleBuffs = getCastleGlobalBuffs(preset.buildings, { readinessStanceId });
   const edictSet = new Set(preset.edicts);
   const activeHeroIds = preset.slots.map((s) => s.heroId);
   const squadSynergies = getSquadSynergySummary(activeHeroIds);
@@ -519,6 +536,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     const tpl = HERO_TEMPLATES[slot.heroId];
     const activeTroopClass = getHeroActiveTroopClass(hero, preset.inventory);
     const assignedReg = getHeroAssignedSpecialRegiment(slot.heroId, preset.specialRegiments);
+    const assignedFlag = getHeroAssignedStrategicFlag(slot.heroId, preset.strategicFlags);
     const assignedHorse = getHeroAssignedHorse(slot.heroId, preset.horses);
     const horseBonuses = getHeroHorseBonuses(assignedHorse);
     const { core, derived } = calculateHeroCoreAndDerived(hero, preset.inventory, preset.buildings, {
@@ -536,6 +554,8 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       deployedIds: activeHeroIds,
       activeCitadelEdicts: preset.edicts,
       specialRegiments: preset.specialRegiments,
+      strategicFlags: preset.strategicFlags,
+      readinessStanceId,
       horses: preset.horses,
     });
     const masterEligible = isMasterEligibleHero(slot.heroId);
@@ -608,6 +628,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         synStartSp +
         colEval.bonuses.startSp +
         (assignedReg?.bonuses.totals.startSp ?? 0) +
+        (assignedFlag?.bonuses.totals.startSp ?? 0) +
         horseBonuses.startSp +
         weaponStartSp +
         bookStartSp +
@@ -615,17 +636,33 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         horseTreasureStartSp +
         ringStartSp +
         flagStartSp +
+        readinessStanceDef.startSp +
+        (preset.activeStratagemOpId === 'COUNTER_INTEL' ? stratagemEval.allyStartSpBonus : 0) +
         (castleBuffs.startSpBonus ?? 0) +
         (edictSet.has('SWIFT_MARCH') ? 25 : 0)
     );
     const initialStatuses: BattleUnit['statuses'] = [];
+    const pushSimStatus = (type: BattleUnit['statuses'][number]['type'], turns: number) => {
+      if (!initialStatuses.some((s) => s.type === type)) {
+        initialStatuses.push({ type, turns });
+      }
+    };
     if (equippedArmorTemplateId === 'arm_mythic_xuanwu_mail') {
-      initialStatuses.push({ type: 'SHIELD', turns: 2 }, { type: 'DEF_UP', turns: 2 });
+      pushSimStatus('SHIELD', 2);
+      pushSimStatus('DEF_UP', 2);
     } else if (equippedArmorTemplateId === 'arm_myeonggwang_plate') {
-      initialStatuses.push({ type: 'DEF_UP', turns: 2 });
+      pushSimStatus('DEF_UP', 2);
+    }
+    if (readinessStanceId === 'IRON_PHALANX') {
+      pushSimStatus('DEF_UP', 2);
+    }
+    if (preset.activeStratagemOpId === 'COUNTER_INTEL') {
+      pushSimStatus('SHIELD', 2);
+      pushSimStatus('ATK_UP', 2);
     }
 
     const regGrantedSkills = getHeroSpecialRegimentSkillIds(assignedReg?.def.id, slot.heroId);
+    const flagGrantedSkills = getHeroStrategicFlagSkillIds(assignedFlag?.def.id);
     const treasureGrantedSkills = getUnitAllTreasureSkillIds({
       equippedWeaponTemplateId,
       equippedArmorTemplateId,
@@ -643,12 +680,13 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         ...hero.equippedSkillIds,
         ...(masterEligible ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
         ...regGrantedSkills,
+        ...flagGrantedSkills,
         ...treasureGrantedSkills,
       ]),
     ];
     const heroSkillLevels = { ...hero.skillLevels };
     if (masterEligible) heroSkillLevels[GONGSUNZAN_MASTER_SKILL_META.id] = 1;
-    for (const rsid of [...regGrantedSkills, ...treasureGrantedSkills]) {
+    for (const rsid of [...regGrantedSkills, ...flagGrantedSkills, ...treasureGrantedSkills]) {
       if (!heroSkillLevels[rsid]) heroSkillLevels[rsid] = 1;
     }
 
@@ -702,6 +740,10 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       specialRegimentId: assignedReg?.def.id,
       specialRegimentLevel: assignedReg?.bonuses.level,
       specialRegimentHeirloomActive: assignedReg?.isHeirloom,
+      strategicFlagId: assignedFlag?.def.id,
+      strategicFlagLevel: assignedFlag?.bonuses.level,
+      strategicFlagHeirloomActive: assignedFlag?.isHeirloom,
+      readinessStanceId,
       horseId: assignedHorse?.id,
       horseName: assignedHorse?.name,
       horseLevel: assignedHorse?.level,
@@ -714,7 +756,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
   const fallbackEnemy = Object.values(ENEMY_TEMPLATES)[0];
   const enemies: BattleUnit[] = mission.enemies.map((e, idx) => {
     const tpl = ENEMY_TEMPLATES[e.enemyTemplateId] ?? fallbackEnemy;
-    const derived = calculateEnemyDerived(tpl.id, e.troopClass, e.level, e.isBoss, mission.difficulty);
+    const baseDerived = calculateEnemyDerived(tpl.id, e.troopClass, e.level, e.isBoss, mission.difficulty);
     const eqSkills = e.equippedSkillIds ?? tpl.equippedSkillIds ?? [];
     const skLv = e.skillGradeLevel ?? (mission.difficulty >= 5 ? 5 : e.isBoss ? 3 : 2);
     const skillLevels: Record<string, number> = {};
@@ -724,6 +766,25 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     const enemyTraits = e.isBoss ? [...tpl.innateTraits] : tpl.innateTraits.slice(0, 1);
     if (mission.difficulty >= 5 && !enemyTraits.includes('iron_bulwark')) enemyTraits.push('iron_bulwark');
     if (mission.difficulty >= 7 && e.isBoss && !enemyTraits.includes('one_vs_thousand')) enemyTraits.push('one_vs_thousand');
+
+    const enemyStats = { ...baseDerived };
+    const enemyStatuses: BattleUnit['statuses'] = [];
+    let enemyHp = baseDerived.maxHp;
+    let enemySp = Math.min(baseDerived.maxSp, (e.isBoss ? 68 : 55) + (mission.difficulty >= 4 ? (mission.difficulty - 3) * 6 : 0));
+
+    if (preset.activeStratagemOpId === 'DISCORD_SCHEME') {
+      const mult = 1 - stratagemEval.enemyDebuffPct / 100;
+      enemyStats.atk = Math.max(1, Math.round(enemyStats.atk * mult));
+      enemyStats.def = Math.max(1, Math.round(enemyStats.def * mult));
+      enemyStatuses.push({ type: 'MORALE_DOWN', turns: 2 });
+    } else if (preset.activeStratagemOpId === 'FIRE_AMBUSH') {
+      enemyHp = Math.max(1, baseDerived.maxHp - Math.round(baseDerived.maxHp * (stratagemEval.fireDamagePct / 100)));
+      enemyStatuses.push({ type: 'BURN', turns: 2 });
+    } else if (preset.activeStratagemOpId === 'SUPPLY_RAID') {
+      const mult = 1 - stratagemEval.enemyDebuffPct / 100;
+      enemyStats.atk = Math.max(1, Math.round(enemyStats.atk * mult));
+      enemySp = Math.max(0, enemySp - 25);
+    }
 
     return {
       uid: `enemy_${idx}_${tpl.id}`,
@@ -741,9 +802,9 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       element: e.element,
       traits: enemyTraits,
       int: Math.round(tpl.baseStats.int + (e.level - 1) * tpl.growthPerLevel.int),
-      stats: derived,
-      hp: derived.maxHp,
-      sp: Math.min(derived.maxSp, (e.isBoss ? 68 : 55) + (mission.difficulty >= 4 ? (mission.difficulty - 3) * 6 : 0)),
+      stats: enemyStats,
+      hp: enemyHp,
+      sp: enemySp,
       x: e.x,
       y: e.y,
       movedDistThisTurn: 0,
@@ -751,7 +812,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       hasActed: false,
       isGuarding: false,
       cooldowns: {},
-      statuses: [],
+      statuses: enemyStatuses,
       equippedSkillIds: eqSkills,
       signatureSkillId: tpl.signatureSkillId,
       skillLevels,
@@ -1371,6 +1432,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         ally.signatureSkillId,
         ...ally.equippedSkillIds,
         ...getHeroSpecialRegimentSkillIds(ally.specialRegimentId, ally.heroId),
+        ...getHeroStrategicFlagSkillIds(ally.strategicFlagId),
         ...getUnitAllTreasureSkillIds(ally),
       ];
 
@@ -1721,6 +1783,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       const baseRegen = TROOP_CLASSES[u.troopClass].family === 'STRATEGIST' ? 18 : 12;
       const formRegen = u.team === 'ALLY' ? getFormationRowBonus(formationId, u.row, preset.formationLevel).spPerTurn : 0;
       const regSp = u.team === 'ALLY' && u.specialRegimentId ? getSpecialRegimentBonusesForLevel(u.specialRegimentId, u.specialRegimentLevel ?? 1).totals.spPerTurn ?? 0 : 0;
+      const flagSp = u.team === 'ALLY' && u.strategicFlagId ? getStrategicFlagBonusesForLevel(u.strategicFlagId, u.strategicFlagLevel ?? 1, Boolean(u.strategicFlagHeirloomActive)).totals.spPerTurn ?? 0 : 0;
       const horseSpRegen =
         u.team === 'ALLY' && u.horseSkillIds?.length
           ? getHeroHorseBonuses({
@@ -1751,7 +1814,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       return {
         ...u,
         hp,
-        sp: Math.min(u.stats.maxSp, u.sp + baseRegen + formRegen + regSp + horseSpRegen + weaponArmorSp + conduitRegen),
+        sp: Math.min(u.stats.maxSp, u.sp + baseRegen + formRegen + regSp + flagSp + horseSpRegen + weaponArmorSp + conduitRegen),
         movedDistThisTurn: 0,
         hasMoved: false,
         hasActed: false,

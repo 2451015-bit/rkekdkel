@@ -48,7 +48,7 @@ interface ArmoryShopViewProps {
 
 type ShopPortalId = 'WEAPONS' | 'SUPPLIES' | 'SKILL_GACHA';
 type WeaponRarityFilter = 'ALL' | 'MYTHIC' | 'LEGENDARY' | 'EPIC' | 'RARE';
-type GearCategoryFilter = 'ALL' | EquipmentCategory;
+type GearCategoryFilter = 'ALL' | Exclude<EquipmentCategory, 'FLAG'>;
 
 const EQUIPMENT_CATEGORY_KO: Record<GearCategoryFilter, string> = {
   ALL: '전 분류',
@@ -60,7 +60,6 @@ const EQUIPMENT_CATEGORY_KO: Record<GearCategoryFilter, string> = {
   HELMET: '투구',
   GAUNTLET: '장갑',
   RING: '반지',
-  FLAG: '깃발',
   SHIP: '배',
   HORSE: '전마',
 };
@@ -147,7 +146,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   );
 
   const treasureTemplates = useMemo(
-    () => Object.values(ITEM_TEMPLATES).filter((tpl) => tpl.slot !== 'TROOP'),
+    () => Object.values(ITEM_TEMPLATES).filter((tpl) => tpl.slot !== 'TROOP' && tpl.slot !== 'FLAG'),
     []
   );
 
@@ -167,8 +166,6 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
             ? 'GAUNTLET'
             : wpn.slot === 'RING'
             ? 'RING'
-            : wpn.slot === 'FLAG'
-            ? 'FLAG'
             : wpn.slot === 'SHIP'
             ? 'SHIP'
             : wpn.slot === 'HORSE'
@@ -204,7 +201,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
     label: string;
     sub: string;
   }[] = [
-    { id: 'WEAPONS', label: '보물 상점', sub: `무기·방어구·서적·투구·장갑·반지·깃발·배·전마 ${treasureTemplates.length}종` },
+    { id: 'WEAPONS', label: '보물 상점', sub: `무기·방어구·서적·투구·장갑·반지·배·전마 ${treasureTemplates.length}종` },
     { id: 'SUPPLIES', label: '보급품 상점', sub: '교본 · 명주 · 수련석 · 마구간 물품' },
     { id: 'SKILL_GACHA', label: '비서 뽑기', sub: `기본 스킬 ${basicSkills.length}종` },
   ];
@@ -510,10 +507,10 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                         <div>
                           <h3 className="text-sm @xl:text-base font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
                             <Swords className="w-4 h-4 text-[#F5C469]" />
-                            보물 상점 · 무기 · 방어구 · 서적 · 투구 · 장갑 · 반지 · 깃발 · 배 · 전마 ({filteredWeaponTemplates.length}/{treasureTemplates.length}종)
+                            보물 상점 · 무기 · 방어구 · 서적 · 투구 · 장갑 · 반지 · 배 · 전마 ({filteredWeaponTemplates.length}/{treasureTemplates.length}종)
                           </h3>
                           <p className="text-[11px] text-[#E6C7A3]">
-                            전마를 포함한 모든 보물 장착품을 구매할 수 있습니다. 아이콘 클릭 시 <strong>보물 정보</strong>, 녹색 스킬 버튼 클릭 시 <strong>보물 스킬 상세</strong>를 확인하세요.
+                            전마를 포함한 보물 장착품을 구매할 수 있습니다(전장 군기 깃발은 [병종 → 깃발 UI]에서 해금·육성).
                           </p>
                         </div>
 
@@ -558,7 +555,6 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                             'HELMET',
                             'GAUNTLET',
                             'RING',
-                            'FLAG',
                             'SHIP',
                             'HORSE',
                           ] as GearCategoryFilter[]
