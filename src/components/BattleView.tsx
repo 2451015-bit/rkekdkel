@@ -155,6 +155,7 @@ import {
   getUnitAllTreasureSkillIds,
   getUnitBannerLabel,
   getUnitLiveCritProfile,
+  getUnitPassiveSkillCombatEffects,
   getUnitTerrainModifiers,
   getUnitThreatEnvelope,
   getWangYuanjiCheonroeAoeDamage,
@@ -765,9 +766,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
           equippedFlagTemplateId,
           equippedTemplateIds,
         });
+        const nurtureGrantedSkills = hero.equippedNurtureSkillIds ?? [];
+        const trainingGrantedSkills = hero.equippedTrainingSkillIds ?? [];
         const mergedEquippedSkills = [
           ...new Set([
+            ...nurtureGrantedSkills,
             ...hero.equippedSkillIds,
+            ...trainingGrantedSkills,
             ...(masterEligible ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
             ...regGrantedSkills,
             ...flagGrantedSkills,
@@ -778,7 +783,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
         if (masterEligible) {
           heroSkillLevels[GONGSUNZAN_MASTER_SKILL_META.id] = 1;
         }
-        for (const rsid of [...regGrantedSkills, ...flagGrantedSkills, ...treasureGrantedSkills]) {
+        for (const rsid of [
+          ...nurtureGrantedSkills,
+          ...trainingGrantedSkills,
+          ...regGrantedSkills,
+          ...flagGrantedSkills,
+          ...treasureGrantedSkills,
+        ]) {
           if (!heroSkillLevels[rsid]) heroSkillLevels[rsid] = 1;
         }
 
@@ -829,6 +840,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
           cooldowns: {},
           statuses: initialStatuses,
           equippedSkillIds: mergedEquippedSkills,
+          equippedNurtureSkillIds: [...nurtureGrantedSkills],
+          equippedTrainingSkillIds: [...trainingGrantedSkills],
           signatureSkillId: tpl.signatureSkillId,
           skillLevels: heroSkillLevels,
           specialRegimentId: assignedReg?.def.id,
@@ -1590,7 +1603,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const tierOrder: Rarity[] = ['COMMON', 'RARE', 'EPIC', 'LEGENDARY'];
         const maxIdx = tierOrder.indexOf(mission.rewardsPreview.lootTier);
         const candidates = Object.values(ITEM_TEMPLATES).filter((it) => {
-          if (it.craftOnly || it.rarity === 'MYTHIC') return false;
+          if (it.craftOnly || it.rouletteOnly || it.rarity === 'MYTHIC') return false;
           const idx = tierOrder.indexOf(it.rarity);
           return idx >= 0 && idx <= maxIdx && idx >= Math.max(0, maxIdx - 1);
         });
@@ -4729,6 +4742,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
             }
           }
 
+          const passiveSpRegen =
+            u.team === 'ALLY' ? getUnitPassiveSkillCombatEffects(u).spRegenPerTurn : 0;
+
           return {
             ...u,
             hp,
@@ -4742,7 +4758,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 flagSpRegen +
                 horseSpRegen +
                 weaponSpRegen +
-                conduitRegen
+                conduitRegen +
+                passiveSpRegen
             ),
             movedDistThisTurn: 0,
             hasMoved: false,

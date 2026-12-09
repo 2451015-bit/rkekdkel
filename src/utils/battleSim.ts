@@ -73,6 +73,7 @@ import {
   getSupportingArchers,
   getTroopMultiplier,
   getUnitAllTreasureSkillIds,
+  getUnitPassiveSkillCombatEffects,
   getWangYuanjiCheonroeAoeDamage,
   getWarArtBonusesForLevel,
   getWeaponHealBonusMult,
@@ -712,9 +713,13 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       equippedFlagTemplateId,
       equippedTemplateIds,
     });
+    const nurtureGrantedSkills = hero.equippedNurtureSkillIds ?? [];
+    const trainingGrantedSkills = hero.equippedTrainingSkillIds ?? [];
     const mergedEquippedSkills = [
       ...new Set([
+        ...nurtureGrantedSkills,
         ...hero.equippedSkillIds,
+        ...trainingGrantedSkills,
         ...(masterEligible ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
         ...regGrantedSkills,
         ...flagGrantedSkills,
@@ -723,7 +728,13 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     ];
     const heroSkillLevels = { ...hero.skillLevels };
     if (masterEligible) heroSkillLevels[GONGSUNZAN_MASTER_SKILL_META.id] = 1;
-    for (const rsid of [...regGrantedSkills, ...flagGrantedSkills, ...treasureGrantedSkills]) {
+    for (const rsid of [
+      ...nurtureGrantedSkills,
+      ...trainingGrantedSkills,
+      ...regGrantedSkills,
+      ...flagGrantedSkills,
+      ...treasureGrantedSkills,
+    ]) {
       if (!heroSkillLevels[rsid]) heroSkillLevels[rsid] = 1;
     }
 
@@ -772,6 +783,8 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       cooldowns: {},
       statuses: initialStatuses,
       equippedSkillIds: mergedEquippedSkills,
+      equippedNurtureSkillIds: [...nurtureGrantedSkills],
+      equippedTrainingSkillIds: [...trainingGrantedSkills],
       signatureSkillId: tpl.signatureSkillId,
       skillLevels: heroSkillLevels,
       specialRegimentId: assignedReg?.def.id,
@@ -1871,10 +1884,11 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         const nearbyStrat = livingStrategists.find((st) => st.uid !== u.uid && manhattanDist(st.x, st.y, u.x, u.y) <= 2);
         if (nearbyStrat) conduitRegen = nearbyStrat.troopClass === 'siege' ? 12 : 10;
       }
+      const passiveSpRegen = u.team === 'ALLY' ? getUnitPassiveSkillCombatEffects(u).spRegenPerTurn : 0;
       return {
         ...u,
         hp,
-        sp: Math.min(u.stats.maxSp, u.sp + baseRegen + formRegen + regSp + flagSp + artSp + sealSp + horseSpRegen + weaponArmorSp + conduitRegen),
+        sp: Math.min(u.stats.maxSp, u.sp + baseRegen + formRegen + regSp + flagSp + artSp + sealSp + horseSpRegen + weaponArmorSp + conduitRegen + passiveSpRegen),
         movedDistThisTurn: 0,
         hasMoved: false,
         hasActed: false,

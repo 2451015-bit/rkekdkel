@@ -29,6 +29,9 @@ import {
   Gem,
   Award,
   Hammer,
+  Target,
+  Lock,
+  Unlock,
 } from 'lucide-react';
 import {
   ELEMENT_INFO,
@@ -54,6 +57,11 @@ import {
   getGongsunSkillLevelDef,
   isMasterEligibleHero,
 } from '../data/gameData';
+import {
+  HERO_NURTURE_SKILL_SETS,
+  MAX_NURTURE_SKILLS,
+  MAX_TRAINING_SKILLS,
+} from '../data/skillExpansionData';
 import { SPECIAL_REGIMENTS } from '../data/specialRegiments';
 import { STRATEGIC_FLAGS } from '../data/strategicFlags';
 import { WAR_ARTS } from '../data/warArts';
@@ -128,6 +136,8 @@ import {
   getHeroAssignedWarArt,
   getHeroBaseTrainedStats,
   getHeroConstellationBonuses,
+  getHeroNurtureSkillIds,
+  getNurtureSkillUnlockRequirement,
   getMasterTreasureEffectiveStats,
   getStrategicFlagState,
   getHeroEquippedArmor,
@@ -201,6 +211,9 @@ interface HeroRosterViewProps {
   onLoadFormationPreset?: (slotIdx: 0 | 1 | 2) => string;
   onTrainElement: (heroId: string) => void;
   onToggleSkill: (heroId: string, skillId: string) => void;
+  onToggleNurtureSkill?: (heroId: string, skillId: string) => void;
+  onUnlockNurtureSkillEarly?: (heroId: string, skillId: string) => { ok: boolean; message: string };
+  onToggleTrainingSkill?: (heroId: string, skillId: string) => void;
   onUpgradeSkill: (heroId: string, skillId: string) => void;
   onAwakenTrait: (heroId: string, traitId: string) => void;
   onChangeFormation: (id: FormationId) => void;
@@ -242,6 +255,7 @@ interface HeroRosterViewProps {
   onOpenSkillCodex?: () => void;
   onOpenSkillGacha?: () => void;
   onOpenTreasureShop?: () => void;
+  onOpenTrainingGround?: () => void;
 }
 
 type MainTab = 'ABILITY' | 'TREASURE' | 'MASTER' | 'BOOK';
@@ -496,6 +510,9 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   onLoadFormationPreset,
   onTrainElement,
   onToggleSkill,
+  onToggleNurtureSkill,
+  onUnlockNurtureSkillEarly,
+  onToggleTrainingSkill,
   onUpgradeSkill,
   onAwakenTrait,
   onChangeHeroFormation,
@@ -529,6 +546,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   onOpenSkillCodex,
   onOpenSkillGacha,
   onOpenTreasureShop,
+  onOpenTrainingGround,
 }) => {
   const heroes = useMemo(() => Object.values(roster), [roster]);
   const [selectedHeroId, setSelectedHeroId] = useState<string>(heroes[0]?.id ?? '');
@@ -556,6 +574,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   const [showWarArtManageModal, setShowWarArtManageModal] = useState(false);
   const [showCommandSealManageModal, setShowCommandSealManageModal] = useState(false);
   const [constellationFeedback, setConstellationFeedback] = useState<string | null>(null);
+  const [nurtureFeedback, setNurtureFeedback] = useState<string | null>(null);
   const [treasureDetailTpl, setTreasureDetailTpl] = useState<ItemTemplate | null>(null);
   const [treasureSkillState, setTreasureSkillState] = useState<{
     template: ItemTemplate;
@@ -571,6 +590,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   useEffect(() => {
     setOrbFeedback(null);
     setConstellationFeedback(null);
+    setNurtureFeedback(null);
   }, [selectedHeroId]);
 
   useEffect(() => {
@@ -759,14 +779,53 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
     return out;
   }, [hero, inventory]);
 
+  const allItemSkillEntries = useMemo(() => {
+    const entries: { skillId: string; itemNames: string[] }[] = [];
+    const seen = new Map<string, string[]>();
+    for (const eqSlot of ['WEAPON', 'ARMOR', 'HELMET', 'GAUNTLET', 'BOOK', 'SHIP', 'HORSE', 'RING', 'FLAG'] as const) {
+      const tTpl = getHeroEquippedTreasure(hero, inventory, eqSlot);
+      if (!tTpl) continue;
+      for (const sid of tTpl.grantedSkillIds ?? []) {
+        if (!SKILLS[sid]) continue;
+        const list = seen.get(sid);
+        if (list) {
+          if (!list.includes(tTpl.name)) list.push(tTpl.name);
+        } else {
+          const arr = [tTpl.name];
+          seen.set(sid, arr);
+          entries.push({ skillId: sid, itemNames: arr });
+        }
+      }
+    }
+    return entries;
+  }, [hero, inventory]);
+
+  const allItemSkillIds = useMemo(
+    () => allItemSkillEntries.map((e) => e.skillId),
+    [allItemSkillEntries]
+  );
+
+  const nurtureSkillIds = useMemo(() => getHeroNurtureSkillIds(hero.id), [hero.id]);
+  const unlockedNurtureIds = hero.unlockedNurtureSkillIds ?? [];
+  const equippedNurtureIds = hero.equippedNurtureSkillIds ?? [];
+  const learnedTrainingIds = hero.learnedTrainingSkillIds ?? [];
+  const equippedTrainingIds = hero.equippedTrainingSkillIds ?? [];
+
+  const tacticalSkillIds = [
+    tpl.signatureSkillId,
+    ...(masterEligible ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
+    ...regimentSkillIds,
+    ...hero.learnedSkillIds,
+  ].filter((id, idx, arr) => Boolean(SKILLS[id]) && arr.indexOf(id) === idx);
+
   const heroSkillIds = [
     tpl.signatureSkillId,
     ...(masterEligible ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
     ...regimentSkillIds,
-    ...weaponSkillIds,
-    ...armorSkillIds,
-    ...extraTreasureSkillIds,
-    ...hero.learnedSkillIds,
+    ...equippedNurtureIds,
+    ...hero.equippedSkillIds,
+    ...equippedTrainingIds,
+    ...allItemSkillIds,
   ].filter((id, idx, arr) => Boolean(SKILLS[id]) && arr.indexOf(id) === idx);
 
   const inspectedSkill = skillModalId ? SKILLS[skillModalId] : null;
@@ -1161,7 +1220,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       [
                         { id: 'BASIC', label: '기본' },
                         { id: 'TRAIT', label: '특성' },
-                        { id: 'SKILL', label: `스킬 ${hero.equippedSkillIds.length}/${MAX_EQUIPPED_SKILLS}` },
+                        { id: 'SKILL', label: `스킬 · 육${equippedNurtureIds.length}/전${hero.equippedSkillIds.length}/연${equippedTrainingIds.length}` },
                         { id: 'FORMATION', label: `진형 (${heroFormGrade.grade})` },
                       ] as { id: AbilitySubTab; label: string }[]
                     ).map((st) => (
@@ -1358,11 +1417,11 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Section 2: 스킬 (6슬롯 장착 요약 + 스킬창 바로가기) */}
+                    {/* Section 2: 스킬 (4대 스킬 소스 장착 요약 + 스킬창 바로가기) */}
                     <div className={compact ? 'space-y-0.5' : 'space-y-1.5'}>
                       <div className={`${compact ? 'px-1.5 py-0.5' : 'px-2 py-1'} bg-gradient-to-r from-[#453425] via-[#35281C] to-transparent border-b border-[#5C4532] flex items-center justify-between gap-2`}>
                         <span className={`${compact ? 'text-[10.5px]' : 'text-xs @2xl:text-sm'} font-bold text-[#E6CE9E]`}>
-                          스킬 ({hero.equippedSkillIds.length}/{MAX_EQUIPPED_SKILLS})
+                          스킬 (육성 {equippedNurtureIds.length}/{MAX_NURTURE_SKILLS} · 전술 {hero.equippedSkillIds.length}/{MAX_EQUIPPED_SKILLS} · 연무 {equippedTrainingIds.length}/{MAX_TRAINING_SKILLS} · 보물 {allItemSkillIds.length}∞)
                         </span>
                         <div className="flex items-center gap-1">
                           <button
@@ -1391,10 +1450,16 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           const isSignature = sid === tpl.signatureSkillId;
                           const isMasterSkill = masterEligible && sid === GONGSUNZAN_MASTER_SKILL_META.id;
                           const isRegimentSkill = regimentSkillIds.includes(sid);
+                          const isNurture = equippedNurtureIds.includes(sid);
+                          const isTraining = equippedTrainingIds.includes(sid);
+                          const isItem = allItemSkillIds.includes(sid);
                           const isEquipped =
                             isSignature ||
                             isMasterSkill ||
                             isRegimentSkill ||
+                            isNurture ||
+                            isTraining ||
+                            isItem ||
                             hero.equippedSkillIds.includes(sid);
 
                           return (
@@ -1402,9 +1467,15 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                               key={sid}
                               type="button"
                               onClick={() => setSkillModalId(sid)}
-                              className={`${compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-3 py-1 text-xs'} rounded border font-bold tracking-wide transition-all cursor-pointer shadow-sm ${
+                              className={`${compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2.5 py-1 text-xs'} rounded border font-bold tracking-wide transition-all cursor-pointer shadow-sm ${
                                 isMasterSkill
                                   ? 'bg-gradient-to-b from-[#A36D23] to-[#6B4111] border-[#F5D689] text-[#FFF5DC] hover:brightness-110'
+                                  : isNurture
+                                  ? 'bg-gradient-to-b from-[#2A6247] to-[#193F2D] border-[#5ED098] text-[#EAFFF4] hover:brightness-110'
+                                  : isTraining
+                                  ? 'bg-gradient-to-b from-[#234C78] to-[#16314F] border-[#6EB4F2] text-[#EAF5FF] hover:brightness-110'
+                                  : isItem
+                                  ? 'bg-gradient-to-b from-[#7B5B20] to-[#4F3912] border-[#E5B85C] text-[#FFF5D6] hover:brightness-110'
                                   : isEquipped
                                   ? sk.isPassive
                                     ? 'bg-gradient-to-b from-[#6A3F8E] to-[#44235E] border-[#BA85E8] text-[#F7EBFF] hover:brightness-110'
@@ -1883,220 +1954,544 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                 )}
 
                 {abilitySubTab === 'SKILL' && (
-                  /* ABILITY -> '스킬' Sub-Tab (6-Slot Gacha Skill Loadout) */
-                  <div data-testid="hero-skill-tab" className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto pr-1 overscroll-contain">
-                    <div className="p-2 rounded border border-[#6E5333] bg-[#1C140F] flex flex-wrap items-center justify-between gap-2">
-                      <div className="space-y-0.5">
-                        <div className="text-xs font-bold text-[#F5D689]">
-                          전술 스킬 편성 ({hero.equippedSkillIds.length} / {MAX_EQUIPPED_SKILLS}슬롯 장착)
+                  /* ABILITY -> '스킬' Sub-Tab (4-Source Skill Architecture) */
+                  <div data-testid="hero-skill-tab" className="flex-1 min-h-0 flex flex-col gap-3 overflow-y-auto pr-1 overscroll-contain">
+                    {/* Source 1: 영웅 육성 스킬 (장수별 전용 6개) */}
+                    <div data-testid="hero-nurture-skills-section" className="rounded-lg border border-[#4CA97E]/65 bg-[#121D17] p-2.5 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-extrabold text-[#9CF0C4] flex items-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5 text-[#5ED098]" />
+                            ① 영웅 육성 스킬 · {tpl.name} 전용 ({equippedNurtureIds.length} / {MAX_NURTURE_SKILLS} 장착)
+                          </div>
+                          <div className="text-[10.5px] text-[#A8CCB9]">
+                            장수마다 고유하게 설계된 6종 스킬입니다. 등급 승급(C~SS)이나 레벨·조기 개방으로 모두 해금해 장착하세요.
+                          </div>
                         </div>
-                        <div className="text-[10.5px] text-[#B7A68F]">
-                          비서 뽑기에서 얻은 비서를 최대 6개까지 자유롭게 장착·교체하고 C→SS 승급하세요.
-                        </div>
+                        <span className="text-[10.5px] font-mono-num font-bold px-2 py-0.5 rounded bg-[#0D1511] border border-[#2F6349] text-[#7CE4AF]">
+                          개방 {unlockedNurtureIds.length}/{nurtureSkillIds.length}
+                        </span>
                       </div>
-                      <div className="flex items-center gap-1.5">
-                        {onOpenSkillGacha && (
+
+                      {nurtureFeedback && (
+                        <div className="px-2.5 py-1.5 rounded bg-[#182B21] border border-[#5ED098]/70 text-[11px] font-semibold text-[#DDFEEE] flex items-center justify-between gap-2">
+                          <span>{nurtureFeedback}</span>
                           <button
                             type="button"
-                            onClick={onOpenSkillGacha}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-gradient-to-b from-[#E3B860] to-[#C29237] hover:brightness-110 text-[#14100A] text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                            onClick={() => setNurtureFeedback(null)}
+                            className="text-[#9CF0C4] hover:text-white cursor-pointer"
                           >
-                            <Dices className="w-3.5 h-3.5" />
-                            <span>비서 뽑기</span>
+                            닫기
                           </button>
-                        )}
-                        {onOpenSkillCodex && (
-                          <button
-                            type="button"
-                            onClick={onOpenSkillCodex}
-                            className="px-2 py-1 rounded border border-[#7C603A] bg-[#2D2117] hover:bg-[#3E2E20] text-[11px] font-bold text-[#F0D395] cursor-pointer whitespace-nowrap"
-                          >
-                            전체 도감
-                          </button>
-                        )}
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 @xl:grid-cols-2 gap-1.5">
+                        {(HERO_NURTURE_SKILL_SETS[hero.id] ?? []).map((sk, idx) => {
+                          const unlocked = unlockedNurtureIds.includes(sk.id);
+                          const equipped = equippedNurtureIds.includes(sk.id);
+                          const req = getNurtureSkillUnlockRequirement(idx);
+                          const lv = hero.skillLevels[sk.id] ?? 1;
+                          const grade = getSkillGrade(lv);
+                          const promoCost = unlocked ? getSkillPromoteCost(lv, sk) : null;
+                          const canPromo =
+                            promoCost !== null && gold >= promoCost.gold && stones >= promoCost.books;
+                          const canEarlyUnlock = !unlocked && Boolean(onUnlockNurtureSkillEarly) && gold >= req.earlyGoldCost;
+                          const unlockLabel =
+                            req.promotionTier <= 0
+                              ? '초기 개방'
+                              : `${getPromotionLabel(req.promotionTier as HeroPromotionTier)} 또는 Lv.${req.level}`;
+
+                          return (
+                            <div
+                              key={sk.id}
+                              data-testid={`nurture-skill-${sk.id}`}
+                              className={`p-2 rounded border flex flex-col justify-between gap-1.5 ${
+                                !unlocked
+                                  ? 'bg-[#101412] border-[#2C3A33] opacity-90'
+                                  : equipped
+                                  ? 'bg-[#172820] border-[#5ED098]/85'
+                                  : 'bg-[#131C18] border-[#334B3E]'
+                              }`}
+                            >
+                              <div className="space-y-0.5">
+                                <div className="flex items-center justify-between gap-1.5 text-xs">
+                                  <button
+                                    type="button"
+                                    onClick={() => setSkillModalId(sk.id)}
+                                    className="font-bold text-[#EBFFF4] hover:text-[#9CF0C4] truncate text-left cursor-pointer"
+                                  >
+                                    {idx + 1}. {getSkillDisplayName(sk, lv)}
+                                  </button>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    {sk.isPassive && (
+                                      <span className="px-1 rounded bg-[#2A1D3D] text-[#D7BDF2] text-[10px] font-bold">
+                                        패시브
+                                      </span>
+                                    )}
+                                    {unlocked ? (
+                                      <span
+                                        className="font-mono-num text-[10.5px] font-bold"
+                                        style={{ color: getSkillGradeColor(grade) }}
+                                      >
+                                        {getSkillGradeBadgeLabel(lv)}
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex items-center gap-0.5 text-[10px] text-[#C8B297]">
+                                        <Lock className="w-2.5 h-2.5" />
+                                        {unlockLabel}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                                <p className="text-[10.5px] text-[#B8D0C3] line-clamp-2">{sk.description}</p>
+                              </div>
+
+                              <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-[#26382F]">
+                                {unlocked ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => onToggleNurtureSkill?.(hero.id, sk.id)}
+                                      className={`px-2 py-0.5 rounded text-[10.5px] font-bold cursor-pointer ${
+                                        equipped
+                                          ? 'bg-[#2E7D46] hover:bg-[#C93B3B] text-white'
+                                          : 'bg-[#5ED098] hover:brightness-110 text-[#0D1E15]'
+                                      }`}
+                                    >
+                                      {equipped ? '장착 중 (해제)' : '장착'}
+                                    </button>
+                                    {promoCost ? (
+                                      <button
+                                        type="button"
+                                        disabled={!canPromo}
+                                        onClick={() => onUpgradeSkill(hero.id, sk.id)}
+                                        className={`px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap ${
+                                          canPromo
+                                            ? 'bg-[#243D30] hover:bg-[#2E4F3E] border border-[#5ED098]/70 text-[#DDFEEE] cursor-pointer'
+                                            : 'bg-[#17211C] text-[#607569] cursor-not-allowed'
+                                        }`}
+                                      >
+                                        {getSkillGradeBadgeLabel(lv + 1)} 승급 ({promoCost.gold}은
+                                        {promoCost.books > 0 ? `·${promoCost.books}석` : ''})
+                                      </button>
+                                    ) : (
+                                      <span className="text-[10px] font-bold text-[#F5D689]">전설 Lv.5 극의</span>
+                                    )}
+                                  </>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={!canEarlyUnlock}
+                                    onClick={() => {
+                                      if (!onUnlockNurtureSkillEarly) return;
+                                      const res = onUnlockNurtureSkillEarly(hero.id, sk.id);
+                                      setNurtureFeedback(res.message);
+                                    }}
+                                    className={`w-full inline-flex items-center justify-center gap-1 px-2 py-1 rounded text-[10.5px] font-bold ${
+                                      canEarlyUnlock
+                                        ? 'bg-[#294A39] hover:bg-[#34614A] border border-[#5ED098]/80 text-[#E7FFF2] cursor-pointer'
+                                        : 'bg-[#171D1A] border border-[#2B3731] text-[#6E8076] cursor-not-allowed'
+                                    }`}
+                                  >
+                                    <Unlock className="w-3 h-3" />
+                                    은화 조기 개방 ({req.earlyGoldCost}은) · 또는 {unlockLabel}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
 
-                    {/* Active 6 Equipped Slots Summary */}
-                    <div className="grid grid-cols-3 @xl:grid-cols-6 gap-1.5">
-                      {Array.from({ length: MAX_EQUIPPED_SKILLS }).map((_, slotIdx) => {
-                        const sid = hero.equippedSkillIds[slotIdx];
-                        const sk = sid ? SKILLS[sid] : null;
-                        const lv = sid ? hero.skillLevels[sid] ?? 1 : 1;
-                        const grade = getSkillGrade(lv);
-                        const slotMode = sk ? getSkillLevelSystem(sk) : 'NONE';
-                        const slotBadge = sk
-                          ? getSkillLevelBadgeText(sk, lv, {
-                              gongsunSkillLv: masterEligible ? gongsunSkillLv : undefined,
-                            })
-                          : null;
-                        const slotBadgeColor =
-                          slotMode === 'STAGE' ? '#F5D07B' : getSkillGradeColor(grade);
-                        return (
+                    {/* Source 2: 아이템 장착 스킬 (무제한 · 중복 제외) */}
+                    <div data-testid="hero-item-skills-section" className="rounded-lg border border-[#C6933E]/65 bg-[#1D160F] p-2.5 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-extrabold text-[#F5D689] flex items-center gap-1.5">
+                            <Crown className="w-3.5 h-3.5 text-[#E5B85C]" />
+                            ② 보물 장착 스킬 · 무제한 적용 (중복 자동 제외 · {allItemSkillEntries.length}개 활성)
+                          </div>
+                          <div className="text-[10.5px] text-[#CEBEA3]">
+                            장착한 무기·방어구·투구·장갑·서적·반지·배·전마·군기의 스킬은 개수 제한 없이 모두 적용되며, 같은 스킬이 겹칠 경우 중복 적용은 제외됩니다.
+                          </div>
+                        </div>
+                        {onOpenTreasureShop && (
                           <button
-                            key={slotIdx}
                             type="button"
-                            disabled={!sk}
-                            onClick={() => sk && setSkillModalId(sk.id)}
-                            className={`p-1.5 rounded border text-left transition-colors ${
-                              sk
-                                ? 'bg-[#2B2017] border-[#D4A853]/80 hover:border-[#FFE08A] cursor-pointer'
-                                : 'bg-[#15100C] border-dashed border-[#443325] cursor-default'
-                            }`}
+                            onClick={onOpenTreasureShop}
+                            className="px-2 py-1 rounded border border-[#9E753B] bg-[#2D2014] hover:bg-[#3E2B1B] text-[10.5px] font-bold text-[#F5D689] cursor-pointer whitespace-nowrap"
                           >
-                            <div className="flex items-center justify-between text-[10px] font-mono-num">
-                              <span className="text-[#9E8B74]">슬롯 {slotIdx + 1}</span>
-                              {sk && slotBadge && (
-                                <span style={{ color: slotBadgeColor }} className="font-bold">
-                                  {slotBadge}
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[11px] font-bold text-[#F5ECD9] truncate mt-0.5">
-                              {sk ? getSkillDisplayName(sk, lv) : '빈 슬롯'}
-                            </div>
+                            보물 상점 →
                           </button>
-                        );
-                      })}
+                        )}
+                      </div>
+
+                      {allItemSkillEntries.length === 0 ? (
+                        <div className="p-2.5 rounded border border-dashed border-[#4D3B26] bg-[#14100B] text-[11px] text-[#9E8B74]">
+                          현재 장착한 보물에서 부여된 스킬이 없습니다. [보물] 탭에서 무기·장비를 장착해 보세요.
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 @xl:grid-cols-2 gap-1.5">
+                          {allItemSkillEntries.map(({ skillId, itemNames }) => {
+                            const sk = SKILLS[skillId];
+                            if (!sk) return null;
+                            return (
+                              <div
+                                key={skillId}
+                                className="p-2 rounded border border-[#B08338]/75 bg-[#261C12] flex flex-col justify-between gap-1"
+                              >
+                                <div className="flex items-center justify-between gap-1.5 text-xs">
+                                  <button
+                                    type="button"
+                                    onClick={() => setSkillModalId(skillId)}
+                                    className="font-bold text-[#FFF1D0] hover:text-[#F5D689] truncate text-left cursor-pointer"
+                                  >
+                                    {sk.name}
+                                  </button>
+                                  <span className="px-1.5 py-0.5 rounded bg-[#3B2A15] text-[10px] font-bold text-[#F5D689] shrink-0">
+                                    상시 적용 (무제한)
+                                  </span>
+                                </div>
+                                <div className="text-[10px] text-[#86EFAC] truncate">
+                                  출처: {itemNames.join(', ')}
+                                  {itemNames.length > 1 ? ' (중복 1회만 적용)' : ''}
+                                </div>
+                                <p className="text-[10.5px] text-[#CDBDA6] line-clamp-2">{sk.description}</p>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
 
-                    {/* Learned Tactical & Signature Skills List */}
-                    <div className="grid grid-cols-1 @xl:grid-cols-2 gap-1.5">
-                      {heroSkillIds.map((sid) => {
-                        const sk = SKILLS[sid];
-                        if (!sk) return null;
-                        const isSig = sid === tpl.signatureSkillId;
-                        const isMasterSkill = masterEligible && sid === GONGSUNZAN_MASTER_SKILL_META.id;
-                        const isRegSk = regimentSkillIds.includes(sid);
-                        const lv = isMasterSkill ? 5 : hero.skillLevels[sid] ?? 1;
-                        const levelMode = getSkillLevelSystem(sk);
-                        const hasLvSys = hasSkillLevelSystem(sk);
-                        const isStageSkill = levelMode === 'STAGE';
-                        const grade = getSkillGrade(lv);
-                        const badgeText = getSkillLevelBadgeText(sk, lv, {
-                          gongsunSkillLv: masterEligible ? gongsunSkillLv : undefined,
-                        }) ?? sk.gradeLabel ?? null;
-                        const gradeColor = isMasterSkill
-                          ? '#F5D689'
-                          : isStageSkill
-                          ? '#F5D07B'
-                          : sk.gradeLabel
-                          ? '#BA85E8'
-                          : hasLvSys
-                          ? getSkillGradeColor(grade)
-                          : '#9FD8B4';
-                        const equipped = isSig || isMasterSkill || isRegSk || hero.equippedSkillIds.includes(sid);
-                        const compatible =
-                          sk.learnableFamilies === 'ALL' || sk.learnableFamilies.includes(cls.family);
-                        const promoCost = !isMasterSkill && !isRegSk ? getSkillPromoteCost(lv, sk) : null;
-                        const nextBadge = promoCost ? getSkillLevelBadgeText(sk, lv + 1) : null;
-                        const canPromo =
-                          promoCost !== null && gold >= promoCost.gold && stones >= promoCost.books;
+                    {/* Source 3: 뽑기(룰렛) 전술 비서 스킬 (최대 6개) */}
+                    <div className="rounded-lg border border-[#6E5333] bg-[#1A130E] p-2.5 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="space-y-0.5">
+                          <div className="text-xs font-extrabold text-[#F5D689]">
+                            ③ 룰렛 전술 스킬 편성 ({hero.equippedSkillIds.length} / {MAX_EQUIPPED_SKILLS}슬롯 장착)
+                          </div>
+                          <div className="text-[10.5px] text-[#B7A68F]">
+                            상점 랜덤 룰렛에서 얻은 전술 비서를 최대 6개까지 자유롭게 장착·교체하고 C→SS 승급하세요.
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {onOpenSkillGacha && (
+                            <button
+                              type="button"
+                              onClick={onOpenSkillGacha}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-gradient-to-b from-[#E3B860] to-[#C29237] hover:brightness-110 text-[#14100A] text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                            >
+                              <Dices className="w-3.5 h-3.5" />
+                              <span>상점 랜덤 룰렛</span>
+                            </button>
+                          )}
+                          {onOpenSkillCodex && (
+                            <button
+                              type="button"
+                              onClick={onOpenSkillCodex}
+                              className="px-2 py-1 rounded border border-[#7C603A] bg-[#2D2117] hover:bg-[#3E2E20] text-[11px] font-bold text-[#F0D395] cursor-pointer whitespace-nowrap"
+                            >
+                              전체 도감
+                            </button>
+                          )}
+                        </div>
+                      </div>
 
-                        return (
-                          <div
-                            key={sid}
-                            className={`p-2 rounded border flex flex-col justify-between gap-1.5 ${
-                              equipped
-                                ? 'bg-[#281E15] border-[#D4A853]/85'
-                                : 'bg-[#19120D] border-[#443326]'
-                            }`}
+                      {/* Active 6 Equipped Slots Summary */}
+                      <div className="grid grid-cols-3 @xl:grid-cols-6 gap-1.5">
+                        {Array.from({ length: MAX_EQUIPPED_SKILLS }).map((_, slotIdx) => {
+                          const sid = hero.equippedSkillIds[slotIdx];
+                          const sk = sid ? SKILLS[sid] : null;
+                          const lv = sid ? hero.skillLevels[sid] ?? 1 : 1;
+                          const grade = getSkillGrade(lv);
+                          const slotMode = sk ? getSkillLevelSystem(sk) : 'NONE';
+                          const slotBadge = sk
+                            ? getSkillLevelBadgeText(sk, lv, {
+                                gongsunSkillLv: masterEligible ? gongsunSkillLv : undefined,
+                              })
+                            : null;
+                          const slotBadgeColor =
+                            slotMode === 'STAGE' ? '#F5D07B' : getSkillGradeColor(grade);
+                          return (
+                            <button
+                              key={slotIdx}
+                              type="button"
+                              disabled={!sk}
+                              onClick={() => sk && setSkillModalId(sk.id)}
+                              className={`p-1.5 rounded border text-left transition-colors ${
+                                sk
+                                  ? 'bg-[#2B2017] border-[#D4A853]/80 hover:border-[#FFE08A] cursor-pointer'
+                                  : 'bg-[#15100C] border-dashed border-[#443325] cursor-default'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between text-[10px] font-mono-num">
+                                <span className="text-[#9E8B74]">슬롯 {slotIdx + 1}</span>
+                                {sk && slotBadge && (
+                                  <span style={{ color: slotBadgeColor }} className="font-bold">
+                                    {slotBadge}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] font-bold text-[#F5ECD9] truncate mt-0.5">
+                                {sk ? getSkillDisplayName(sk, lv) : '빈 슬롯'}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Learned Tactical & Signature Skills List */}
+                      <div className="grid grid-cols-1 @xl:grid-cols-2 gap-1.5">
+                        {tacticalSkillIds.map((sid) => {
+                          const sk = SKILLS[sid];
+                          if (!sk) return null;
+                          const isSig = sid === tpl.signatureSkillId;
+                          const isMasterSkill = masterEligible && sid === GONGSUNZAN_MASTER_SKILL_META.id;
+                          const isRegSk = regimentSkillIds.includes(sid);
+                          const lv = isMasterSkill ? 5 : hero.skillLevels[sid] ?? 1;
+                          const levelMode = getSkillLevelSystem(sk);
+                          const hasLvSys = hasSkillLevelSystem(sk);
+                          const isStageSkill = levelMode === 'STAGE';
+                          const grade = getSkillGrade(lv);
+                          const badgeText = getSkillLevelBadgeText(sk, lv, {
+                            gongsunSkillLv: masterEligible ? gongsunSkillLv : undefined,
+                          }) ?? sk.gradeLabel ?? null;
+                          const gradeColor = isMasterSkill
+                            ? '#F5D689'
+                            : isStageSkill
+                            ? '#F5D07B'
+                            : sk.gradeLabel
+                            ? '#BA85E8'
+                            : hasLvSys
+                            ? getSkillGradeColor(grade)
+                            : '#9FD8B4';
+                          const equipped = isSig || isMasterSkill || isRegSk || hero.equippedSkillIds.includes(sid);
+                          const compatible =
+                            sk.learnableFamilies === 'ALL' || sk.learnableFamilies.includes(cls.family);
+                          const promoCost = !isMasterSkill && !isRegSk ? getSkillPromoteCost(lv, sk) : null;
+                          const nextBadge = promoCost ? getSkillLevelBadgeText(sk, lv + 1) : null;
+                          const canPromo =
+                            promoCost !== null && gold >= promoCost.gold && stones >= promoCost.books;
+
+                          return (
+                            <div
+                              key={sid}
+                              className={`p-2 rounded border flex flex-col justify-between gap-1.5 ${
+                                equipped
+                                  ? 'bg-[#281E15] border-[#D4A853]/85'
+                                  : 'bg-[#19120D] border-[#443326]'
+                              }`}
+                            >
+                              <div className="space-y-0.5">
+                                <div className="flex items-center justify-between gap-1.5 text-xs">
+                                  <button
+                                    type="button"
+                                    onClick={() => setSkillModalId(sid)}
+                                    className="font-bold text-[#F5ECD9] hover:text-[#F5D07B] truncate text-left cursor-pointer"
+                                  >
+                                    {getSkillDisplayName(sk, lv)}
+                                  </button>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    {sk.isPassive && (
+                                      <span className="px-1 rounded bg-[#2A1D3D] text-[#D7BDF2] text-[10px] font-bold">
+                                        패시브
+                                      </span>
+                                    )}
+                                    {badgeText ? (
+                                      <span className="font-mono-num text-[10.5px] font-bold" style={{ color: gradeColor }}>
+                                        {badgeText}
+                                      </span>
+                                    ) : (
+                                      <span className="text-[10px] font-semibold text-[#8FD1A9]">고정</span>
+                                    )}
+                                  </div>
+                                </div>
+                                <p className="text-[10.5px] text-[#C5B6A2] line-clamp-2">{sk.description}</p>
+                              </div>
+
+                              <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-[#3B2C20]">
+                                {isSig || isMasterSkill || isRegSk ? (
+                                  <span className="text-[10px] font-bold text-[#E5BC66]">
+                                    {isMasterSkill
+                                      ? '명장 전용 스킬'
+                                      : isRegSk
+                                      ? `${assignedSpecialReg?.def.name ?? '병종'} Lv.1+ 습득`
+                                      : '고유 상시 장착'}
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={!compatible && !equipped}
+                                    onClick={() => onToggleSkill(hero.id, sid)}
+                                    className={`px-2 py-0.5 rounded text-[10.5px] font-bold cursor-pointer ${
+                                      equipped
+                                        ? 'bg-[#2E7D46] hover:bg-[#C93B3B] text-white'
+                                        : compatible
+                                        ? 'bg-[#C99C4A] hover:bg-[#DFB25E] text-[#1A120A]'
+                                        : 'bg-[#241B14] text-[#6E5C4A] cursor-not-allowed'
+                                    }`}
+                                  >
+                                    {equipped ? '장착 중 (해제)' : compatible ? '장착' : '병종 불일치'}
+                                  </button>
+                                )}
+
+                                {isMasterSkill ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setMasterSubView('SKILL');
+                                      handleSwitchMainTab('MASTER');
+                                    }}
+                                    className="px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap bg-[#36291D] hover:bg-[#493727] border border-[#8F7043] text-[#F3DFB1] cursor-pointer"
+                                  >
+                                    명장 강화 이동 →
+                                  </button>
+                                ) : !isRegSk && promoCost ? (
+                                  <button
+                                    type="button"
+                                    disabled={!canPromo}
+                                    onClick={() => onUpgradeSkill(hero.id, sid)}
+                                    className={`px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap ${
+                                      canPromo
+                                        ? 'bg-[#36291D] hover:bg-[#493727] border border-[#8F7043] text-[#F3DFB1] cursor-pointer'
+                                        : 'bg-[#221A13] text-[#6A5A49] cursor-not-allowed'
+                                    }`}
+                                  >
+                                    {nextBadge ?? getSkillGradeBadgeLabel(lv + 1)} {isStageSkill ? '연마' : '승급'} ({promoCost.gold}은{promoCost.books > 0 ? `·${promoCost.books}석` : ''})
+                                  </button>
+                                ) : (
+                                  <span
+                                    className="text-[10px] font-bold"
+                                    style={{ color: !hasLvSys ? '#8FD1A9' : isStageSkill ? '#F5D07B' : '#BA85E8' }}
+                                  >
+                                    {isRegSk
+                                      ? '특수 병종 전용'
+                                      : !hasLvSys
+                                      ? '레벨 없음 (고정)'
+                                      : isStageSkill
+                                      ? `${lv}단계 극의`
+                                      : '전설 Lv.5 극의'}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Source 4: 연무장 비전 스킬 (최대 6개) */}
+                    <div data-testid="hero-training-skills-section" className="rounded-lg border border-[#4E84B8]/65 bg-[#101822] p-2.5 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-extrabold text-[#9ED2FF] flex items-center gap-1.5">
+                            <Target className="w-3.5 h-3.5 text-[#6EB4F2]" />
+                            ④ 연무장 비전 스킬 ({equippedTrainingIds.length} / {MAX_TRAINING_SKILLS}슬롯 장착)
+                          </div>
+                          <div className="text-[10.5px] text-[#A8C1DA]">
+                            연무장 전용 스킬 뽑기에서 획득해 전수한 비전 스킬을 최대 6개까지 추가 장착할 수 있습니다.
+                          </div>
+                        </div>
+                        {onOpenTrainingGround && (
+                          <button
+                            type="button"
+                            onClick={onOpenTrainingGround}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#234C78] hover:bg-[#2F6399] border border-[#6EB4F2]/75 text-[#EAF5FF] text-[11px] font-bold cursor-pointer whitespace-nowrap"
                           >
-                            <div className="space-y-0.5">
-                              <div className="flex items-center justify-between gap-1.5 text-xs">
-                                <button
-                                  type="button"
-                                  onClick={() => setSkillModalId(sid)}
-                                  className="font-bold text-[#F5ECD9] hover:text-[#F5D07B] truncate text-left cursor-pointer"
-                                >
-                                  {getSkillDisplayName(sk, lv)}
-                                </button>
-                                <div className="flex items-center gap-1 shrink-0">
-                                  {sk.isPassive && (
-                                    <span className="px-1 rounded bg-[#2A1D3D] text-[#D7BDF2] text-[10px] font-bold">
-                                      패시브
-                                    </span>
-                                  )}
-                                  {badgeText ? (
-                                    <span className="font-mono-num text-[10.5px] font-bold" style={{ color: gradeColor }}>
-                                      {badgeText}
-                                    </span>
+                            <Target className="w-3.5 h-3.5" />
+                            <span>연무장 이동 →</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {learnedTrainingIds.length === 0 ? (
+                        <div className="p-2.5 rounded border border-dashed border-[#345373] bg-[#0B1119] text-[11px] text-[#90ACC7]">
+                          아직 습득한 연무장 스킬이 없습니다. [연무장] 탭에서 전용 스킬을 뽑아 전수해 보세요.
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 @xl:grid-cols-2 gap-1.5">
+                          {learnedTrainingIds.map((sid) => {
+                            const sk = SKILLS[sid];
+                            if (!sk) return null;
+                            const equipped = equippedTrainingIds.includes(sid);
+                            const lv = hero.skillLevels[sid] ?? 1;
+                            const grade = getSkillGrade(lv);
+                            const promoCost = getSkillPromoteCost(lv, sk);
+                            const canPromo =
+                              promoCost !== null && gold >= promoCost.gold && stones >= promoCost.books;
+
+                            return (
+                              <div
+                                key={sid}
+                                className={`p-2 rounded border flex flex-col justify-between gap-1.5 ${
+                                  equipped
+                                    ? 'bg-[#172638] border-[#6EB4F2]/85'
+                                    : 'bg-[#121A24] border-[#2C4259]'
+                                }`}
+                              >
+                                <div className="space-y-0.5">
+                                  <div className="flex items-center justify-between gap-1.5 text-xs">
+                                    <button
+                                      type="button"
+                                      onClick={() => setSkillModalId(sid)}
+                                      className="font-bold text-[#EAF4FF] hover:text-[#9ED2FF] truncate text-left cursor-pointer"
+                                    >
+                                      {getSkillDisplayName(sk, lv)}
+                                    </button>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      {sk.isPassive && (
+                                        <span className="px-1 rounded bg-[#2A1D3D] text-[#D7BDF2] text-[10px] font-bold">
+                                          패시브
+                                        </span>
+                                      )}
+                                      <span
+                                        className="font-mono-num text-[10.5px] font-bold"
+                                        style={{ color: getSkillGradeColor(grade) }}
+                                      >
+                                        {getSkillGradeBadgeLabel(lv)}
+                                      </span>
+                                    </div>
+                                  </div>
+                                  <p className="text-[10.5px] text-[#B4C8DE] line-clamp-2">{sk.description}</p>
+                                </div>
+                                <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-[#23354A]">
+                                  <button
+                                    type="button"
+                                    onClick={() => onToggleTrainingSkill?.(hero.id, sid)}
+                                    className={`px-2 py-0.5 rounded text-[10.5px] font-bold cursor-pointer ${
+                                      equipped
+                                        ? 'bg-[#2E7D46] hover:bg-[#C93B3B] text-white'
+                                        : 'bg-[#6EB4F2] hover:brightness-110 text-[#0A1624]'
+                                    }`}
+                                  >
+                                    {equipped ? '장착 중 (해제)' : '장착'}
+                                  </button>
+                                  {promoCost ? (
+                                    <button
+                                      type="button"
+                                      disabled={!canPromo}
+                                      onClick={() => onUpgradeSkill(hero.id, sid)}
+                                      className={`px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap ${
+                                        canPromo
+                                          ? 'bg-[#1E334B] hover:bg-[#284566] border border-[#6EB4F2]/70 text-[#EAF4FF] cursor-pointer'
+                                          : 'bg-[#141E2B] text-[#5B7087] cursor-not-allowed'
+                                      }`}
+                                    >
+                                      {getSkillGradeBadgeLabel(lv + 1)} 승급 ({promoCost.gold}은
+                                      {promoCost.books > 0 ? `·${promoCost.books}석` : ''})
+                                    </button>
                                   ) : (
-                                    <span className="text-[10px] font-semibold text-[#8FD1A9]">고정</span>
+                                    <span className="text-[10px] font-bold text-[#F5D689]">전설 Lv.5 극의</span>
                                   )}
                                 </div>
                               </div>
-                              <p className="text-[10.5px] text-[#C5B6A2] line-clamp-2">{sk.description}</p>
-                            </div>
-
-                            <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-[#3B2C20]">
-                              {isSig || isMasterSkill || isRegSk ? (
-                                <span className="text-[10px] font-bold text-[#E5BC66]">
-                                  {isMasterSkill
-                                    ? '명장 전용 스킬'
-                                    : isRegSk
-                                    ? `${assignedSpecialReg?.def.name ?? '병종'} Lv.1+ 습득`
-                                    : '고유 상시 장착'}
-                                </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  disabled={!compatible && !equipped}
-                                  onClick={() => onToggleSkill(hero.id, sid)}
-                                  className={`px-2 py-0.5 rounded text-[10.5px] font-bold cursor-pointer ${
-                                    equipped
-                                      ? 'bg-[#2E7D46] hover:bg-[#C93B3B] text-white'
-                                      : compatible
-                                      ? 'bg-[#C99C4A] hover:bg-[#DFB25E] text-[#1A120A]'
-                                      : 'bg-[#241B14] text-[#6E5C4A] cursor-not-allowed'
-                                  }`}
-                                >
-                                  {equipped ? '장착 중 (해제)' : compatible ? '장착' : '병종 불일치'}
-                                </button>
-                              )}
-
-                              {isMasterSkill ? (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setMasterSubView('SKILL');
-                                    handleSwitchMainTab('MASTER');
-                                  }}
-                                  className="px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap bg-[#36291D] hover:bg-[#493727] border border-[#8F7043] text-[#F3DFB1] cursor-pointer"
-                                >
-                                  명장 강화 이동 →
-                                </button>
-                              ) : !isRegSk && promoCost ? (
-                                <button
-                                  type="button"
-                                  disabled={!canPromo}
-                                  onClick={() => onUpgradeSkill(hero.id, sid)}
-                                  className={`px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap ${
-                                    canPromo
-                                      ? 'bg-[#36291D] hover:bg-[#493727] border border-[#8F7043] text-[#F3DFB1] cursor-pointer'
-                                      : 'bg-[#221A13] text-[#6A5A49] cursor-not-allowed'
-                                  }`}
-                                >
-                                  {nextBadge ?? getSkillGradeBadgeLabel(lv + 1)} {isStageSkill ? '연마' : '승급'} ({promoCost.gold}은{promoCost.books > 0 ? `·${promoCost.books}석` : ''})
-                                </button>
-                              ) : (
-                                <span
-                                  className="text-[10px] font-bold"
-                                  style={{ color: !hasLvSys ? '#8FD1A9' : isStageSkill ? '#F5D07B' : '#BA85E8' }}
-                                >
-                                  {isRegSk
-                                    ? '특수 병종 전용'
-                                    : !hasLvSys
-                                    ? '레벨 없음 (고정)'
-                                    : isStageSkill
-                                    ? `${lv}단계 극의`
-                                    : '전설 Lv.5 극의'}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
@@ -3551,7 +3946,15 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
               const nextBadge = promoCost ? getSkillLevelBadgeText(inspectedSkill, lv + 1) : null;
               const canPromo =
                 promoCost !== null && gold >= promoCost.gold && stones >= promoCost.books;
-              const equipped = hero.equippedSkillIds.includes(inspectedSkill.id);
+              const isNurtureSk = nurtureSkillIds.includes(inspectedSkill.id);
+              const isTrainingSk = learnedTrainingIds.includes(inspectedSkill.id);
+              const isItemSk = allItemSkillIds.includes(inspectedSkill.id);
+              const isRegimentSk = regimentSkillIds.includes(inspectedSkill.id);
+              const equipped = isNurtureSk
+                ? equippedNurtureIds.includes(inspectedSkill.id)
+                : isTrainingSk
+                ? equippedTrainingIds.includes(inspectedSkill.id)
+                : isItemSk || isSig || isMasterSkill || isRegimentSk || hero.equippedSkillIds.includes(inspectedSkill.id);
               const compatible =
                 inspectedSkill.learnableFamilies === 'ALL' ||
                 inspectedSkill.learnableFamilies.includes(cls.family);
@@ -3613,11 +4016,19 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                     )}
 
                     <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#4B392A]">
-                      {!isSig && !isMasterSkill && (
+                      {isItemSk ? (
+                        <span className="text-xs font-bold text-[#F5D689]">
+                          장착 보물 스킬 (무제한 · 중복 자동 제외)
+                        </span>
+                      ) : !isSig && !isMasterSkill && !isRegimentSk && (
                         <button
                           type="button"
                           disabled={!compatible && !equipped}
-                          onClick={() => onToggleSkill(hero.id, inspectedSkill.id)}
+                          onClick={() => {
+                            if (isNurtureSk) onToggleNurtureSkill?.(hero.id, inspectedSkill.id);
+                            else if (isTrainingSk) onToggleTrainingSkill?.(hero.id, inspectedSkill.id);
+                            else onToggleSkill(hero.id, inspectedSkill.id);
+                          }}
                           className={`px-3 py-1.5 rounded text-xs font-bold whitespace-nowrap ${
                             equipped
                               ? 'bg-[#2E7D46] text-white cursor-pointer'
@@ -3626,7 +4037,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                               : 'bg-[#261D16] text-[#6E5C4A] cursor-not-allowed'
                           }`}
                         >
-                          {equipped ? '장착 중 (해제)' : compatible ? '전술 장착하기' : '병종 불일치'}
+                          {equipped ? '장착 중 (해제)' : compatible ? '장착하기' : '병종 불일치'}
                         </button>
                       )}
 

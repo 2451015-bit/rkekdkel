@@ -27,6 +27,7 @@ import {
   Shield,
   Store,
   RotateCw,
+  Target,
 } from 'lucide-react';
 import {
   CASTLE_BUILDINGS,
@@ -46,7 +47,6 @@ import {
   MILITARY_BOOK_DROPS,
   ORB_CITADEL_CRAFT_COST,
   ORB_DEFS,
-  ORB_GACHA_PRICES,
   SKILLS,
   TROOP_CLASSES,
   createInitialBonds,
@@ -55,6 +55,10 @@ import {
   isMasterEligibleHero,
   makePairKey,
 } from './data/gameData';
+import {
+  ROULETTE_EXCLUSIVE_ITEM_IDS,
+  TRAINING_GROUND_SKILL_IDS,
+} from './data/skillExpansionData';
 import {
   BattleResultSummary,
   BuildingId,
@@ -92,10 +96,11 @@ import {
   MilitaryBookGrade,
   MissionDef,
   OrbGrade,
+  RouletteSpinResult,
   SkillBookGrade,
-  SkillGachaPullResult,
   SpecialRegimentState,
   StrategicFlagState,
+  TrainingSkillGachaResult,
   TroopClassId,
   WarArtState,
   BattleHistoryRecord,
@@ -239,8 +244,16 @@ import {
   normalizeWarArts,
   produceCitadelOrbs,
   retrainHorseSkills,
-  rollOrbGacha,
-  rollSkillGachaToWarehouse,
+  ROULETTE_PRICES,
+  applyStoredTrainingBookToHero,
+  parseSkillBookKey,
+  pickRouletteFeaturedItems,
+  rollRandomRoulette,
+  rollTrainingGachaToWarehouse,
+  syncAutoUnlockedNurtureSkills,
+  toggleHeroNurtureSkillEquip,
+  toggleHeroTrainingSkillEquip,
+  unlockNurtureSkillEarly,
   upgradeHorseHoof,
 } from './utils/combatMath';
 import { playSfx, setSoundMuted } from './utils/sound';
@@ -251,6 +264,7 @@ import { WarehouseView } from './components/WarehouseView';
 import { InteractionView } from './components/InteractionView';
 import { TroopHallView } from './components/TroopHallView';
 import { ArmoryShopView } from './components/ArmoryShopView';
+import { TrainingGroundView } from './components/TrainingGroundView';
 import { CodexSectionTab, CodexView } from './components/CodexView';
 import { BattleView } from './components/BattleView';
 import { GachaPullResult, RecruitModal, StarterCampModal } from './components/RecruitModal';
@@ -266,6 +280,7 @@ type NavTab =
   | 'WAREHOUSE'
   | 'INTERACTION'
   | 'TROOP_HALL'
+  | 'TRAINING_GROUND'
   | 'ARMORY';
 
 const STORAGE_KEY = 'gunwoongjeon_save_v1';
@@ -341,7 +356,7 @@ const DEFAULT_FORMATION_LEVELS: Record<FormationId, number> = {
 
 function createHeroInstance(heroId: string): HeroInstance {
   const tpl = HERO_TEMPLATES[heroId];
-  return {
+  return syncAutoUnlockedNurtureSkills({
     id: heroId,
     level: 1,
     exp: 0,
@@ -367,7 +382,7 @@ function createHeroInstance(heroId: string): HeroInstance {
     battlesWon: 0,
     kills: 0,
     formationId: 'CRANE',
-  };
+  });
 }
 
 function buildAutoFormationSlots(roster: Record<string, HeroInstance>, priorityIds?: string[]): FormationSlot[] {
@@ -474,6 +489,9 @@ function createEmptySave(): GameSaveState {
     bonds: createInitialBonds(),
     unlockedSkillBooks: [],
     storedSkillBooks: {},
+    storedTrainingSkillBooks: {},
+    rouletteFeaturedItemIds: pickRouletteFeaturedItems(),
+    trainingGachaPullCount: 0,
     dismantledSkillFragments: 0,
     droppedMilitaryBooks: { LOW: 1, MID: 0, HIGH: 0, LEGEND: 0 },
     specialRegiments: normalizeSpecialRegiments({}),
@@ -678,7 +696,7 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
         unlockedMasterFeatureIds?: unknown;
       };
 
-      hydratedRoster[hid] = {
+      hydratedRoster[hid] = syncAutoUnlockedNurtureSkills({
         ...cleanHeroFields,
         troopClass: safeTroopClass,
         unlockedClasses: safeUnlockedClasses,
@@ -717,7 +735,7 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
               },
             }
           : {}),
-      };
+      });
     }
 
     const formationSlots =
@@ -981,6 +999,34 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
         }
         return out;
       })(),
+      storedTrainingSkillBooks: (() => {
+        const out: Record<string, number> = {};
+        const validSet = new Set(TRAINING_GROUND_SKILL_IDS);
+        for (const [key, qty] of Object.entries(parsed.storedTrainingSkillBooks ?? {})) {
+          if (typeof qty !== 'number' || qty <= 0) continue;
+          const parsedKey = parseSkillBookKey(key);
+          if (!parsedKey || !validSet.has(parsedKey.skillId)) continue;
+          out[key] = (out[key] ?? 0) + Math.floor(qty);
+        }
+        return out;
+      })(),
+      rouletteFeaturedItemIds: (() => {
+        const rawFeatured = parsed.rouletteFeaturedItemIds;
+        if (
+          Array.isArray(rawFeatured) &&
+          rawFeatured.length === 2 &&
+          ROULETTE_EXCLUSIVE_ITEM_IDS.includes(rawFeatured[0]) &&
+          ROULETTE_EXCLUSIVE_ITEM_IDS.includes(rawFeatured[1]) &&
+          rawFeatured[0] !== rawFeatured[1]
+        ) {
+          return [rawFeatured[0], rawFeatured[1]] as [string, string];
+        }
+        return pickRouletteFeaturedItems();
+      })(),
+      trainingGachaPullCount:
+        typeof parsed.trainingGachaPullCount === 'number' && Number.isFinite(parsed.trainingGachaPullCount)
+          ? Math.max(0, Math.floor(parsed.trainingGachaPullCount))
+          : 0,
       unlockedSkillBooks: Array.from(
         new Set(
           (Array.isArray(parsed.unlockedSkillBooks) ? parsed.unlockedSkillBooks : [])
@@ -1528,10 +1574,10 @@ export default function App() {
         dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_growth'),
         roster: {
           ...prev.roster,
-          [heroId]: {
+          [heroId]: syncAutoUnlockedNurtureSkills({
             ...h,
             promotionTier: cost.nextTier,
-          },
+          }),
         },
       };
     });
@@ -3537,6 +3583,68 @@ export default function App() {
     });
   };
 
+  const handleToggleNurtureSkill = (heroId: string, skillId: string) => {
+    playSfx('select');
+    setSave((prev) => {
+      const h = prev.roster[heroId];
+      if (!h) return prev;
+      return {
+        ...prev,
+        roster: {
+          ...prev.roster,
+          [heroId]: toggleHeroNurtureSkillEquip(h, skillId),
+        },
+      };
+    });
+  };
+
+  const handleUnlockNurtureSkillEarly = (
+    heroId: string,
+    skillId: string
+  ): { ok: boolean; message: string } => {
+    const h = save.roster[heroId];
+    if (!h) return { ok: false, message: '장수를 찾을 수 없습니다.' };
+    const preview = unlockNurtureSkillEarly({ hero: h, skillId, gold: save.gold });
+    if (!preview.ok) {
+      return { ok: false, message: preview.reason ?? '개방할 수 없습니다.' };
+    }
+    playSfx('levelup');
+    setSave((prev) => {
+      const cur = prev.roster[heroId];
+      if (!cur) return prev;
+      const latest = unlockNurtureSkillEarly({ hero: cur, skillId, gold: prev.gold });
+      if (!latest.ok) return prev;
+      return {
+        ...prev,
+        gold: latest.nextGold,
+        roster: {
+          ...prev.roster,
+          [heroId]: latest.nextHero,
+        },
+      };
+    });
+    const skName = SKILLS[skillId]?.name ?? skillId;
+    return {
+      ok: true,
+      message: `[${skName}] 조기 개방 완료! (${preview.cost.toLocaleString()}은 소모)`,
+    };
+  };
+
+  const handleToggleTrainingSkill = (heroId: string, skillId: string) => {
+    playSfx('select');
+    setSave((prev) => {
+      const h = prev.roster[heroId];
+      if (!h) return prev;
+      return {
+        ...prev,
+        roster: {
+          ...prev.roster,
+          [heroId]: toggleHeroTrainingSkillEquip(h, skillId),
+        },
+      };
+    });
+  };
+
   const handleUpgradeSkill = (heroId: string, skillId: string) => {
     const sk = SKILLS[skillId];
     if (!hasSkillLevelSystem(sk)) return;
@@ -4387,7 +4495,7 @@ export default function App() {
 
   const handleBuyItem = (templateId: string) => {
     const tpl = ITEM_TEMPLATES[templateId];
-    if (!tpl || tpl.craftOnly || tpl.rarity === 'MYTHIC') return;
+    if (!tpl || tpl.craftOnly || tpl.rouletteOnly || tpl.rarity === 'MYTHIC') return;
     setSave((prev) => {
       if (prev.gold < tpl.price) return prev;
       playSfx('select');
@@ -4517,27 +4625,164 @@ export default function App() {
     });
   };
 
-  const handlePullSkillGacha = (count: 1 | 10): SkillGachaPullResult[] => {
-    const goldCost = count === 10 ? 1600 : 180;
-    if (save.gold < goldCost) return [];
-
-    const outcome = rollSkillGachaToWarehouse({
+  const handleSpinRoulette = (count: 1 | 10): {
+    ok: boolean;
+    reason?: string;
+    results: RouletteSpinResult[];
+    usedFeaturedItemIds: [string, string];
+    nextRouletteFeaturedItemIds: [string, string];
+  } => {
+    const preview = rollRandomRoulette({
       count,
+      gold: save.gold,
+      rouletteFeaturedItemIds: save.rouletteFeaturedItemIds,
+      inventory: save.inventory,
       storedSkillBooks: save.storedSkillBooks ?? {},
+      orbBag: save.orbBag,
+      droppedMilitaryBooks: save.droppedMilitaryBooks,
     });
+    if (!preview.ok) {
+      return {
+        ok: false,
+        reason: preview.reason,
+        results: [],
+        usedFeaturedItemIds: preview.usedFeaturedItemIds,
+        nextRouletteFeaturedItemIds: preview.nextRouletteFeaturedItemIds,
+      };
+    }
+
+    const hasTop = preview.results.some((r) => r.kind === 'EXCLUSIVE_ITEM' || r.isHighlight);
+    playSfx(hasTop ? 'combo' : 'skill');
+
+    const price = count === 10 ? ROULETTE_PRICES.TEN : ROULETTE_PRICES.SINGLE;
+    setSave((prev) => {
+      if (prev.gold < price) return prev;
+      const nextInv = [...prev.inventory];
+      const nextBooks = { ...(prev.storedSkillBooks ?? {}) };
+      const nextBag = normalizeOrbBag(prev.orbBag);
+      const nextMbs = {
+        LOW: prev.droppedMilitaryBooks?.LOW ?? 0,
+        MID: prev.droppedMilitaryBooks?.MID ?? 0,
+        HIGH: prev.droppedMilitaryBooks?.HIGH ?? 0,
+        LEGEND: prev.droppedMilitaryBooks?.LEGEND ?? 0,
+      };
+
+      for (let i = 0; i < preview.results.length; i++) {
+        const res = preview.results[i];
+        if (res.kind === 'EXCLUSIVE_ITEM' && res.itemTemplateId) {
+          nextInv.push({
+            instanceId: `rlt_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+            templateId: res.itemTemplateId,
+            upgradeLevel: 0,
+          });
+        } else if (res.kind === 'SKILL_BOOK' && res.skillId && res.skillGrade) {
+          const bk = `${res.skillId}__${res.skillGrade}`;
+          nextBooks[bk] = (nextBooks[bk] ?? 0) + 1;
+        } else if (res.kind === 'ORB' && res.orbGrade) {
+          nextBag[res.orbGrade] = (nextBag[res.orbGrade] ?? 0) + 1;
+        } else if (res.kind === 'MILITARY_BOOK' && res.militaryBookGrade) {
+          nextMbs[res.militaryBookGrade] = (nextMbs[res.militaryBookGrade] ?? 0) + 1;
+        }
+      }
+
+      return {
+        ...prev,
+        gold: prev.gold - price,
+        inventory: nextInv,
+        storedSkillBooks: nextBooks,
+        orbBag: nextBag,
+        droppedMilitaryBooks: nextMbs,
+        rouletteFeaturedItemIds: preview.nextRouletteFeaturedItemIds,
+      };
+    });
+
+    return {
+      ok: true,
+      results: preview.results,
+      usedFeaturedItemIds: preview.usedFeaturedItemIds,
+      nextRouletteFeaturedItemIds: preview.nextRouletteFeaturedItemIds,
+    };
+  };
+
+  const handlePullTrainingGacha = (count: 1 | 10): {
+    ok: boolean;
+    reason?: string;
+    results: TrainingSkillGachaResult[];
+  } => {
+    const preview = rollTrainingGachaToWarehouse({
+      count,
+      gold: save.gold,
+      storedTrainingSkillBooks: save.storedTrainingSkillBooks ?? {},
+    });
+    if (!preview.ok) {
+      return { ok: false, reason: preview.reason, results: [] };
+    }
     playSfx(
-      outcome.results.some((r) => r.pulledGrade === 'LEGEND' || r.pulledGrade === 'S')
-        ? 'levelup'
-        : 'skill'
+      preview.results.some((r) => r.pulledGrade === 'LEGEND' || r.pulledGrade === 'S')
+        ? 'combo'
+        : 'levelup'
     );
+    const price = count === 10 ? 1800 : 200;
+    setSave((prev) => {
+      if (prev.gold < price) return prev;
+      const nextStored = { ...(prev.storedTrainingSkillBooks ?? {}) };
+      for (const r of preview.results) {
+        nextStored[r.bookKey] = (nextStored[r.bookKey] ?? 0) + 1;
+      }
+      return {
+        ...prev,
+        gold: prev.gold - price,
+        storedTrainingSkillBooks: nextStored,
+        trainingGachaPullCount: (prev.trainingGachaPullCount ?? 0) + count,
+      };
+    });
+    return { ok: true, results: preview.results };
+  };
 
-    setSave((prev) => ({
-      ...prev,
-      gold: prev.gold - goldCost,
-      storedSkillBooks: outcome.nextStoredSkillBooks,
-    }));
+  const handleUseStoredTrainingBook = (
+    skillId: string,
+    bookGrade: SkillBookGrade,
+    targetHeroId: string
+  ): string => {
+    const targetHero = save.roster[targetHeroId];
+    const tpl = HERO_TEMPLATES[targetHeroId];
+    const sk = SKILLS[skillId];
+    if (!targetHero || !tpl || !sk) return '전수할 장수 또는 연무장 스킬을 찾을 수 없습니다.';
+    const res = applyStoredTrainingBookToHero({
+      hero: targetHero,
+      skillId,
+      bookGrade,
+      storedTrainingSkillBooks: save.storedTrainingSkillBooks ?? {},
+    });
+    if (!res.ok) return res.reason ?? '연무장 비서 전수에 실패했습니다.';
 
-    return outcome.results;
+    playSfx(res.newLevel >= 5 ? 'combo' : 'levelup');
+    setSave((prev) => {
+      const h = prev.roster[targetHeroId];
+      if (!h) return prev;
+      const latest = applyStoredTrainingBookToHero({
+        hero: h,
+        skillId,
+        bookGrade,
+        storedTrainingSkillBooks: prev.storedTrainingSkillBooks ?? {},
+      });
+      if (!latest.ok) return prev;
+      return {
+        ...prev,
+        storedTrainingSkillBooks: latest.nextStoredTrainingSkillBooks,
+        roster: {
+          ...prev.roster,
+          [targetHeroId]: latest.nextHero,
+        },
+      };
+    });
+
+    const newLabel = getSkillGradeBadgeLabel(res.newLevel);
+    if (res.outcome === 'NEW') {
+      return `${tpl.name}에게 연무장 비전 [${sk.name}] (${getSkillBookGradeLabel(bookGrade)}) 습득 완료! (${newLabel})`;
+    }
+    const prevLabel = getSkillGradeBadgeLabel(res.prevLevel);
+    return `${tpl.name}의 연무장 비전 [${sk.name}] 중복 강화! (${prevLabel} → ${newLabel})`;
   };
 
   const handleProduceCitadelOrbs = (
@@ -4594,42 +4839,6 @@ export default function App() {
           `연성단에서 [${summaryText}] 보주를 획득했습니다.`,
           hasHigh ? 'GOOD' : 'INFO'
         ),
-      };
-    });
-
-    return { ok: true, rolledGrades: res.rolledGrades };
-  };
-
-  const handlePullOrbGacha = (
-    count: 1 | 10
-  ): { ok: boolean; rolledGrades: OrbGrade[]; reason?: string } => {
-    const res = rollOrbGacha({
-      count,
-      gold: save.gold,
-      orbBag: save.orbBag,
-    });
-    if (!res.ok) {
-      return { ok: false, rolledGrades: [], reason: res.reason };
-    }
-    if (res.rolledGrades.some((g) => g === 'MYTHIC' || g === 'LEGENDARY')) {
-      playSfx('combo');
-    } else if (res.rolledGrades.some((g) => g === 'EPIC')) {
-      playSfx('levelup');
-    } else {
-      playSfx('skill');
-    }
-
-    const price = count === 10 ? ORB_GACHA_PRICES.TEN : ORB_GACHA_PRICES.SINGLE;
-    setSave((prev) => {
-      if (prev.gold < price) return prev;
-      const nextBag = normalizeOrbBag(prev.orbBag);
-      for (const g of res.rolledGrades) {
-        nextBag[g] += 1;
-      }
-      return {
-        ...prev,
-        gold: prev.gold - price,
-        orbBag: nextBag,
       };
     });
 
@@ -5379,6 +5588,7 @@ export default function App() {
     { id: 'WAREHOUSE', label: '창고', compactLabel: '창고', icon: <Package className="w-4 h-4" /> },
     { id: 'INTERACTION', label: '인연 교류', compactLabel: '인연', icon: <HeartHandshake className="w-4 h-4" /> },
     { id: 'TROOP_HALL', label: '병종·신기', compactLabel: '신기', icon: <Shield className="w-4 h-4" /> },
+    { id: 'TRAINING_GROUND', label: '연무장', compactLabel: '연무', icon: <Target className="w-4 h-4" /> },
     { id: 'ARMORY', label: '상점', compactLabel: '상점', icon: <Store className="w-4 h-4" /> },
   ];
 
@@ -5932,6 +6142,9 @@ export default function App() {
                   onLoadFormationPreset={handleLoadFormationPreset}
                   onTrainElement={handleTrainElement}
                   onToggleSkill={handleToggleSkill}
+                  onToggleNurtureSkill={handleToggleNurtureSkill}
+                  onUnlockNurtureSkillEarly={handleUnlockNurtureSkillEarly}
+                  onToggleTrainingSkill={handleToggleTrainingSkill}
                   onUpgradeSkill={handleUpgradeSkill}
                   onAwakenTrait={handleAwakenTrait}
                   onChangeFormation={handleChangeFormation}
@@ -5991,6 +6204,7 @@ export default function App() {
                     setArmoryTreasureShopNonce((n) => n + 1);
                     setActiveTab('ARMORY');
                   }}
+                  onOpenTrainingGround={() => setActiveTab('TRAINING_GROUND')}
                 />
               )}
 
@@ -6084,6 +6298,25 @@ export default function App() {
                 />
               )}
 
+              {activeTab === 'TRAINING_GROUND' && (
+                <TrainingGroundView
+                  roster={save.roster}
+                  gold={save.gold}
+                  stones={save.refinementStones}
+                  day={save.day}
+                  lastArenaRewardDay={save.lastArenaRewardDay ?? 0}
+                  storedTrainingSkillBooks={save.storedTrainingSkillBooks ?? {}}
+                  trainingGachaPullCount={save.trainingGachaPullCount ?? 0}
+                  saveSnapshot={save}
+                  compact={isPhoneViewport}
+                  onPullTrainingGacha={handlePullTrainingGacha}
+                  onUseStoredTrainingBook={handleUseStoredTrainingBook}
+                  onToggleTrainingSkill={handleToggleTrainingSkill}
+                  onUpgradeSkill={handleUpgradeSkill}
+                  onClaimSparringReward={handleClaimSparringReward}
+                />
+              )}
+
               {activeTab === 'ARMORY' && (
                 <ArmoryShopView
                   gold={save.gold}
@@ -6093,6 +6326,8 @@ export default function App() {
                   storedSkillBooks={save.storedSkillBooks ?? {}}
                   horseItems={save.horseItems ?? normalizeHorseItems(undefined)}
                   orbBag={save.orbBag ?? normalizeOrbBag()}
+                  rouletteFeaturedItemIds={save.rouletteFeaturedItemIds}
+                  droppedMilitaryBooks={save.droppedMilitaryBooks}
                   openSkillGachaNonce={armorySkillGachaNonce}
                   openTreasureShopNonce={armoryTreasureShopNonce}
                   compact={isPhoneViewport}
@@ -6100,13 +6335,13 @@ export default function App() {
                   onBuySupply={handleBuySupply}
                   onBuyHorseItem={handleBuyHorseItem}
                   onBuyHonorBundle={handleBuyHonorBundle}
-                  onPullSkillGacha={handlePullSkillGacha}
-                  onPullOrbGacha={handlePullOrbGacha}
+                  onSpinRoulette={handleSpinRoulette}
                   onOpenWarehouseSkillBooks={() => {
                     setWarehouseTab('SKILL_BOOKS');
                     setActiveTab('WAREHOUSE');
                   }}
                   onOpenHeroRoster={() => setActiveTab('ROSTER')}
+                  onOpenTrainingGround={() => setActiveTab('TRAINING_GROUND')}
                 />
               )}
             </>
@@ -6118,7 +6353,7 @@ export default function App() {
       {isNarrowMobile && save.started && !activeBattle && (
         <nav
           data-testid="mobile-bottom-nav"
-          className="shrink-0 grid grid-cols-7 border-t border-[#4B3926] bg-[#14100C] z-30 pb-[env(safe-area-inset-bottom)]"
+          className="shrink-0 grid grid-cols-8 border-t border-[#4B3926] bg-[#14100C] z-30 pb-[env(safe-area-inset-bottom)]"
         >
           {NAV_ITEMS.map((item) => {
             const active = activeTab === item.id;
@@ -6130,7 +6365,7 @@ export default function App() {
                   if (item.id === 'EXPEDITION') setExpeditionViewMode(undefined);
                   setActiveTab(item.id);
                 }}
-                className={`relative flex flex-col items-center justify-center py-1.5 px-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
+                className={`relative flex flex-col items-center justify-center py-1.5 px-0.5 text-[9.5px] font-semibold transition-colors cursor-pointer ${
                   active ? 'text-[#F5D689] bg-[#241B12]' : 'text-[#9E8F7B] hover:text-[#EAE2D6]'
                 }`}
               >

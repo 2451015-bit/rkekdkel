@@ -7,18 +7,21 @@ import {
   Dices,
   Coins,
   Swords,
-  User,
   Trophy,
+  RefreshCw,
+  BookOpen,
+  Target,
+  User,
 } from 'lucide-react';
 import {
   ITEM_TEMPLATES,
+  MILITARY_BOOK_DROPS,
   ORB_DEFS,
-  ORB_GACHA_PRICES,
   ORB_GRADES,
-  ORB_STAT_BONUS_CAP,
   SKILLS,
   SUPPLY_ART,
 } from '../data/gameData';
+import { ROULETTE_EXCLUSIVE_ITEM_IDS } from '../data/skillExpansionData';
 import {
   EquipmentCategory,
   HorseItemBag,
@@ -26,18 +29,19 @@ import {
   InventoryItem,
   ItemSlot,
   ItemTemplate,
+  MilitaryBookGrade,
   OrbBag,
-  OrbGrade,
   Rarity,
-  SkillGachaPullResult,
+  RouletteSpinResult,
   WeaponType,
 } from '../types/game';
 import {
   HORSE_ITEM_DEFS,
-  getSkillBookGradeColor,
-  getSkillBookGradeLabel,
+  ROULETTE_CATEGORY_WEIGHTS,
+  ROULETTE_PRICES,
   getSkillGradeColor,
   normalizeOrbBag,
+  pickRouletteFeaturedItems,
 } from '../utils/combatMath';
 import { ItemArt } from './ItemArt';
 import { OrbArt } from './OrbArt';
@@ -51,20 +55,28 @@ interface ArmoryShopViewProps {
   storedSkillBooks?: Record<string, number>;
   horseItems?: HorseItemBag;
   orbBag?: OrbBag;
+  rouletteFeaturedItemIds?: [string, string];
+  droppedMilitaryBooks?: Partial<Record<MilitaryBookGrade, number>>;
   openSkillGachaNonce?: number;
   openTreasureShopNonce?: number;
   onBuyItem?: (templateId: string) => void;
   onBuySupply: (type: 'MANUAL' | 'WINE' | 'STONES') => void;
   onBuyHorseItem?: (type: HorseItemType) => void;
   onBuyHonorBundle?: (bundleId: string) => { ok: boolean; message: string };
-  onPullSkillGacha: (count: 1 | 10) => SkillGachaPullResult[];
-  onPullOrbGacha?: (count: 1 | 10) => { ok: boolean; rolledGrades: OrbGrade[]; reason?: string };
+  onSpinRoulette?: (count: 1 | 10) => {
+    ok: boolean;
+    reason?: string;
+    results: RouletteSpinResult[];
+    usedFeaturedItemIds: [string, string];
+    nextRouletteFeaturedItemIds: [string, string];
+  };
   onOpenWarehouseSkillBooks?: () => void;
   onOpenHeroRoster?: () => void;
+  onOpenTrainingGround?: () => void;
   compact?: boolean;
 }
 
-type ShopPortalId = 'WEAPONS' | 'SUPPLIES' | 'SKILL_GACHA' | 'ORB_GACHA' | 'HONOR';
+type ShopPortalId = 'WEAPONS' | 'SUPPLIES' | 'ROULETTE' | 'HONOR';
 type WeaponRarityFilter = 'ALL' | 'MYTHIC' | 'LEGENDARY' | 'EPIC' | 'RARE';
 type GearCategoryFilter = 'ALL' | Exclude<EquipmentCategory, 'FLAG'>;
 
@@ -127,26 +139,27 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   storedSkillBooks = {},
   horseItems = { feed: 0, hoof: 0, summonTicket: 0, retrainScroll: 0 },
   orbBag,
+  rouletteFeaturedItemIds,
+  droppedMilitaryBooks = {},
   openSkillGachaNonce = 0,
   openTreasureShopNonce = 0,
   onBuyItem,
   onBuySupply,
   onBuyHorseItem,
   onBuyHonorBundle,
-  onPullSkillGacha,
-  onPullOrbGacha,
+  onSpinRoulette,
   onOpenWarehouseSkillBooks,
   onOpenHeroRoster,
+  onOpenTrainingGround,
   compact = false,
 }) => {
   const [shopPortal, setShopPortal] = useState<ShopPortalId>(() =>
-    openSkillGachaNonce > 0 ? 'SKILL_GACHA' : 'WEAPONS'
+    openSkillGachaNonce > 0 ? 'ROULETTE' : 'WEAPONS'
   );
   const [weaponRarityFilter, setWeaponRarityFilter] = useState<WeaponRarityFilter>('ALL');
   const [gearCategoryFilter, setGearCategoryFilter] = useState<GearCategoryFilter>('ALL');
-  const [gachaResults, setGachaResults] = useState<SkillGachaPullResult[]>([]);
-  const [orbGachaResults, setOrbGachaResults] = useState<OrbGrade[]>([]);
-  const [orbGachaFeedback, setOrbGachaFeedback] = useState<string | null>(null);
+  const [rouletteResults, setRouletteResults] = useState<RouletteSpinResult[]>([]);
+  const [rouletteFeedback, setRouletteFeedback] = useState<string | null>(null);
   const [honorFeedback, setHonorFeedback] = useState<string | null>(null);
   const [detailTemplate, setDetailTemplate] = useState<ItemTemplate | null>(null);
   const [skillModalState, setSkillModalState] = useState<{
@@ -156,7 +169,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
 
   useEffect(() => {
     if (openSkillGachaNonce > 0) {
-      setShopPortal('SKILL_GACHA');
+      setShopPortal('ROULETTE');
     }
   }, [openSkillGachaNonce]);
 
@@ -172,13 +185,37 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
     [normalizedOrbBag]
   );
 
+  const totalMilitaryBooksOwned = useMemo(
+    () =>
+      (droppedMilitaryBooks.LOW ?? 0) +
+      (droppedMilitaryBooks.MID ?? 0) +
+      (droppedMilitaryBooks.HIGH ?? 0) +
+      (droppedMilitaryBooks.LEGEND ?? 0),
+    [droppedMilitaryBooks]
+  );
+
   const totalStoredSkillBooks = useMemo(
     () => Object.values(storedSkillBooks).reduce((acc, n) => acc + (n || 0), 0),
     [storedSkillBooks]
   );
 
+  const activeFeaturedIds = useMemo<[string, string]>(() => {
+    if (
+      rouletteFeaturedItemIds &&
+      rouletteFeaturedItemIds.length === 2 &&
+      ITEM_TEMPLATES[rouletteFeaturedItemIds[0]] &&
+      ITEM_TEMPLATES[rouletteFeaturedItemIds[1]]
+    ) {
+      return rouletteFeaturedItemIds;
+    }
+    return pickRouletteFeaturedItems();
+  }, [rouletteFeaturedItemIds]);
+
   const treasureTemplates = useMemo(
-    () => Object.values(ITEM_TEMPLATES).filter((tpl) => tpl.slot !== 'TROOP' && tpl.slot !== 'FLAG'),
+    () =>
+      Object.values(ITEM_TEMPLATES).filter(
+        (tpl) => tpl.slot !== 'TROOP' && tpl.slot !== 'FLAG' && !tpl.rouletteOnly
+      ),
     []
   );
 
@@ -233,10 +270,13 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
     label: string;
     sub: string;
   }[] = [
-    { id: 'WEAPONS', label: '보물 상점', sub: `무기·방어구·서적·투구·장갑·반지·배·전마 ${treasureTemplates.length}종` },
+    { id: 'WEAPONS', label: '보물 상점', sub: `상시 보물 ${treasureTemplates.length}종` },
     { id: 'SUPPLIES', label: '보급품 상점', sub: '교본 · 명주 · 수련석 · 마구간 물품' },
-    { id: 'SKILL_GACHA', label: '비서 뽑기', sub: `기본 스킬 ${basicSkills.length}종` },
-    { id: 'ORB_GACHA', label: '보주 뽑기', sub: `성혼보주 5등급 · 보유 ${totalOrbsOwned}개` },
+    {
+      id: 'ROULETTE',
+      label: '랜덤 룰렛',
+      sub: `한정 보물 2종 · 전술 비서 · 성혼보주 · 병서`,
+    },
     { id: 'HONOR', label: '위명 공훈 교환소', sub: `보유 위명 ${fame.toLocaleString()} 교환` },
   ];
 
@@ -387,10 +427,10 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
         <div className="flex items-center gap-2">
           <div className={`inline-flex items-center gap-1.5 ${compact ? 'px-3 py-1 text-[11px]' : 'px-4 py-1.5 text-xs'} rounded-md font-bold bg-gradient-to-b from-[#E5B85C] to-[#BC882E] text-[#1C1108] shadow`}>
             <ShoppingBag className="w-3.5 h-3.5" />
-            군웅 상점 · 보물 및 비서 뽑기
+            군웅 상점 · 보물 · 랜덤 룰렛
           </div>
           <span className="text-[11px] text-[#D7BFA0] hidden @lg:inline">
-            명품 보물 무기, 전장 보급품과 삼국지 기본 스킬 비서를 획득할 수 있습니다.
+            보물 장착품과 보급품, 그리고 전용 보물·비서·성혼보주·능력 병서가 등장하는 랜덤 룰렛을 이용하세요.
           </span>
         </div>
 
@@ -428,7 +468,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
           >
             <div className="hidden @xl:flex items-center gap-2 text-[11px] font-semibold text-[#E8CFA1]">
               <Sparkles className="w-3.5 h-3.5 text-[#F5C469]" />
-              <span>보물 상점 · 보급 · 비서 뽑기</span>
+              <span>보물 상점 · 보급 · 랜덤 룰렛</span>
             </div>
 
             <div className="flex items-center gap-1.5 mx-auto @xl:mx-0">
@@ -475,9 +515,8 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                       data-testid={`shop-portal-${tab.id}`}
                       onClick={() => {
                         setShopPortal(tab.id);
-                        setGachaResults([]);
-                        setOrbGachaResults([]);
-                        setOrbGachaFeedback(null);
+                        setRouletteResults([]);
+                        setRouletteFeedback(null);
                       }}
                       className={`relative px-3 py-2.5 rounded-lg text-left transition-all cursor-pointer flex items-center justify-between gap-2 whitespace-nowrap ${
                         active
@@ -911,133 +950,306 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                   </div>
                 )}
 
-                {shopPortal === 'SKILL_GACHA' && (
-                  <div data-testid="skill-gacha-panel" className="space-y-4">
+                {shopPortal === 'ROULETTE' && (
+                  <div data-testid="roulette-panel" className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3 pb-2.5 border-b border-[#7D3A2A]/60">
                       <div>
                         <h3 className="text-sm @xl:text-base font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
                           <Dices className="w-4 h-4 text-[#F5C469]" />
-                          비서 뽑기 (삼국지 기본 스킬 · 창고 자동 보관)
+                          군웅 통합 랜덤 룰렛 (한정 보물 2종 · 전술 비서 · 성혼보주 · 능력 병서)
                         </h3>
                         <p className="text-[11px] text-[#E6C7A3]">
-                          뽑은 비서는 창고 [스킬 비서]에 보관되며, 원하는 장수에게 전수하거나 중복 시 등급 승급이 가능합니다.
+                          기존 비서 뽑기와 보주 뽑기를 통합한 룰렛입니다. 매 회전마다 룰렛 전용 보물 2종이 새롭게 선정되며 능력치를 올리는 병서도 함께 출현합니다.
                         </p>
                       </div>
 
-                      {onOpenWarehouseSkillBooks && (
-                        <button
-                          type="button"
-                          onClick={onOpenWarehouseSkillBooks}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E5B85C]/80 bg-[#2B150E] hover:bg-[#3F1E14] text-xs font-bold text-[#F5D689] cursor-pointer whitespace-nowrap"
-                        >
-                          <Package className="w-3.5 h-3.5 text-[#F5B041]" />
-                          창고 비서실 ({totalStoredSkillBooks}권)
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </button>
-                      )}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {onOpenWarehouseSkillBooks && (
+                          <button
+                            type="button"
+                            onClick={onOpenWarehouseSkillBooks}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E5B85C]/80 bg-[#2B150E] hover:bg-[#3F1E14] text-[11px] font-bold text-[#F5D689] cursor-pointer whitespace-nowrap"
+                          >
+                            <Package className="w-3.5 h-3.5 text-[#F5B041]" />
+                            창고 비서실 ({totalStoredSkillBooks}권)
+                          </button>
+                        )}
+                        {onOpenHeroRoster && (
+                          <button
+                            type="button"
+                            onClick={onOpenHeroRoster}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#A855F7]/80 bg-[#251335] hover:bg-[#361D4D] text-[11px] font-bold text-[#E9D5FF] cursor-pointer whitespace-nowrap"
+                          >
+                            <Sparkles className="w-3.5 h-3.5 text-[#D8B4FE]" />
+                            장수 육성 (보주·병서)
+                          </button>
+                        )}
+                        {onOpenTrainingGround && (
+                          <button
+                            type="button"
+                            onClick={onOpenTrainingGround}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#4CA97E]/80 bg-[#152B21] hover:bg-[#1E3F30] text-[11px] font-bold text-[#9AF0C4] cursor-pointer whitespace-nowrap"
+                          >
+                            <Target className="w-3.5 h-3.5 text-[#5ED098]" />
+                            연무장
+                          </button>
+                        )}
+                      </div>
                     </div>
 
-                    <div className="rounded-xl bg-[#240D0B]/90 border border-[#7E5233] p-4 space-y-3">
+                    {/* Featured 2 Roulette-Exclusive Treasures */}
+                    <div className="rounded-xl bg-gradient-to-br from-[#2B1410] via-[#211015] to-[#170D14] border-2 border-[#D4A853]/75 p-3.5 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="px-2 py-0.5 rounded bg-[#9E2B20] border border-[#F5D27D] text-[10.5px] font-black text-[#FFF5DC]">
+                            이번 회전 한정 보물 2종
+                          </span>
+                          <span className="text-xs font-bold text-[#FFE8B3]">
+                            지금 룰렛에서만 획득 가능!
+                          </span>
+                        </div>
+                        <span className="inline-flex items-center gap-1 text-[11px] text-[#7CE4AF] font-semibold">
+                          <RefreshCw className="w-3 h-3" />
+                          룰렛을 돌릴 때마다 8종 중 새로운 2종으로 교체됩니다
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 @lg:grid-cols-2 gap-2.5">
+                        {activeFeaturedIds.map((tplId) => {
+                          const tpl = ITEM_TEMPLATES[tplId];
+                          if (!tpl) return null;
+                          const ownedCnt = weaponOwnedCounts[tplId] ?? 0;
+                          const statChips = Object.entries(tpl.baseStats).map(
+                            ([k, v]) => `${STAT_LABEL_KO[k] ?? k.toUpperCase()} +${v}`
+                          );
+                          return (
+                            <div
+                              key={tpl.id}
+                              data-testid={`roulette-featured-${tpl.id}`}
+                              className="p-2.5 rounded-lg bg-[#160C0E]/90 border border-[#C6933E]/70 flex items-start gap-3"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => setDetailTemplate(tpl)}
+                                className="shrink-0 cursor-pointer hover:scale-[1.04] transition-transform"
+                              >
+                                <ItemArt
+                                  src={tpl.imageUrl}
+                                  name={tpl.name}
+                                  rarity={tpl.rarity}
+                                  slot={tpl.slot}
+                                  weaponType={tpl.weaponType}
+                                  size="sm"
+                                />
+                              </button>
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => setDetailTemplate(tpl)}
+                                    className="text-xs @sm:text-sm font-extrabold text-[#FFE4A0] hover:underline truncate text-left cursor-pointer"
+                                  >
+                                    {tpl.name}
+                                  </button>
+                                  <span
+                                    className="text-[10px] font-black px-1.5 py-0.5 rounded bg-black/50 shrink-0"
+                                    style={{ color: RARITY_COLORS[tpl.rarity] }}
+                                  >
+                                    {RARITY_KO[tpl.rarity]} · {ownedCnt}점 보유
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap gap-1">
+                                  {statChips.map((c) => (
+                                    <span
+                                      key={c}
+                                      className="px-1.5 py-0.5 rounded bg-[#2B1D16] border border-[#6E4F32] text-[10px] font-mono-num text-[#F5DEC0]"
+                                    >
+                                      {c}
+                                    </span>
+                                  ))}
+                                </div>
+                                {tpl.treasureSkills && tpl.treasureSkills.length > 0 && (
+                                  <div className="flex flex-wrap gap-1 pt-0.5">
+                                    {tpl.treasureSkills.map((sk) => (
+                                      <button
+                                        key={sk.id}
+                                        type="button"
+                                        onClick={() => setSkillModalState({ template: tpl, skillId: sk.id })}
+                                        className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#1F4B32] border border-[#54B87E] text-[#E9FFF2] hover:brightness-110 cursor-pointer"
+                                      >
+                                        보물 스킬: {sk.name}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Roulette Control Box */}
+                    <div className="rounded-xl bg-[#240D0B]/95 border border-[#7E5233] p-4 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="space-y-1">
-                          <div className="text-[11px] text-[#D7BFA0]">자동 보관 시스템</div>
-                          <div className="text-sm font-bold text-[#FFF2D6]">
-                            창고 [스킬 비서] 보관 중:{' '}
-                            <span className="text-[#F5C469] font-mono-num">{totalStoredSkillBooks}권</span>
+                          <div className="text-[11px] text-[#D7BFA0]">보유 자산 요약</div>
+                          <div className="flex flex-wrap items-center gap-3 text-xs font-bold text-[#FFF2D6]">
+                            <span>
+                              전술 비서{' '}
+                              <strong className="text-[#78C2FF] font-mono-num">{totalStoredSkillBooks}권</strong>
+                            </span>
+                            <span>
+                              성혼보주{' '}
+                              <strong className="text-[#D8B4FE] font-mono-num">{totalOrbsOwned}개</strong>
+                            </span>
+                            <span>
+                              능력 병서{' '}
+                              <strong className="text-[#7CE4AF] font-mono-num">{totalMilitaryBooksOwned}권</strong>
+                            </span>
                           </div>
-                          <div className="text-[11px] text-[#7CE4AF]">
-                            전설 미만(C~S) 비서는 창고에서 [병서 잔편]으로 분해 후 10개로 랜덤 비서 변환 가능
+                          <div className="text-[11px] text-[#F5D689]">
+                            10연 회전 시 한정 보물 · 전설/S 비서 · 상급+ 보주 · 고급+ 병서 중 최소 1개 확정!
                           </div>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 w-full @sm:w-auto">
                           <button
                             type="button"
-                            disabled={gold < 180}
-                            onClick={() => setGachaResults(onPullSkillGacha(1))}
+                            data-testid="roulette-spin-1"
+                            disabled={!onSpinRoulette || gold < ROULETTE_PRICES.SINGLE}
+                            onClick={() => {
+                              if (!onSpinRoulette) return;
+                              const res = onSpinRoulette(1);
+                              if (res.ok) {
+                                setRouletteResults(res.results);
+                                setRouletteFeedback(
+                                  `룰렛 1회 회전 완료! (${res.results[0]?.title ?? ''}) · 다음 한정 보물 2종이 교체되었습니다.`
+                                );
+                              } else {
+                                setRouletteFeedback(res.reason ?? '은화가 부족합니다.');
+                              }
+                            }}
                             className={`flex-1 @sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 @sm:px-4 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
-                              gold >= 180
+                              onSpinRoulette && gold >= ROULETTE_PRICES.SINGLE
                                 ? 'bg-[#2A425E] hover:bg-[#355375] border border-[#6BB5F5]/70 text-[#EAF4FF] cursor-pointer'
                                 : 'bg-[#2A1D1B] text-[#7E6B64] cursor-not-allowed'
                             }`}
                           >
                             <Sparkles className="w-3.5 h-3.5 text-[#78C2FF]" />
-                            1회 뽑기 (180은)
+                            1회 돌리기 ({ROULETTE_PRICES.SINGLE}은)
                           </button>
 
                           <button
                             type="button"
-                            disabled={gold < 1600}
-                            onClick={() => setGachaResults(onPullSkillGacha(10))}
+                            data-testid="roulette-spin-10"
+                            disabled={!onSpinRoulette || gold < ROULETTE_PRICES.TEN}
+                            onClick={() => {
+                              if (!onSpinRoulette) return;
+                              const res = onSpinRoulette(10);
+                              if (res.ok) {
+                                setRouletteResults(res.results);
+                                setRouletteFeedback(
+                                  `룰렛 10연 회전 완료! (10개 획득 · 다음 한정 보물 2종으로 교체됨)`
+                                );
+                              } else {
+                                setRouletteFeedback(res.reason ?? '은화가 부족합니다.');
+                              }
+                            }}
                             className={`flex-1 @sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 @sm:px-4 py-2 rounded-lg text-xs font-extrabold transition-all whitespace-nowrap ${
-                              gold >= 1600
+                              onSpinRoulette && gold >= ROULETTE_PRICES.TEN
                                 ? 'bg-gradient-to-b from-[#E5B85C] to-[#BC882E] hover:brightness-110 text-[#1C1108] cursor-pointer shadow'
                                 : 'bg-[#2A1D1B] text-[#7E6B64] cursor-not-allowed'
                             }`}
                           >
                             <Dices className="w-3.5 h-3.5" />
-                            10연 뽑기 (1,600은 · A+ 확정)
+                            10연 돌리기 ({ROULETTE_PRICES.TEN.toLocaleString()}은 · 고급+ 확정)
                           </button>
                         </div>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono-num text-[#DFC8AA] pt-2 border-t border-[#54281E]">
-                        <span>비서 등급 확률:</span>
-                        <span className="text-[#FF7862] font-bold">전설등급 4%</span>
-                        <span className="text-[#F5C469] font-bold">S등급 16%</span>
-                        <span className="text-[#C794F0] font-bold">A등급 28%</span>
-                        <span className="text-[#6EB4F2] font-bold">B등급 28%</span>
-                        <span className="text-[#B8BEC9] font-bold">C등급 24%</span>
+                        <span>룰렛 확률:</span>
+                        <span className="text-[#F5C469] font-bold">
+                          전용 보물 2종 {ROULETTE_CATEGORY_WEIGHTS.EXCLUSIVE_ITEM}%
+                        </span>
+                        <span className="text-[#78C2FF] font-bold">
+                          전술 비서 {ROULETTE_CATEGORY_WEIGHTS.SKILL_BOOK}%
+                        </span>
+                        <span className="text-[#D8B4FE] font-bold">
+                          성혼보주 {ROULETTE_CATEGORY_WEIGHTS.ORB}%
+                        </span>
+                        <span className="text-[#7CE4AF] font-bold">
+                          능력 병서 {ROULETTE_CATEGORY_WEIGHTS.MILITARY_BOOK}%
+                        </span>
                       </div>
                     </div>
 
-                    {gachaResults.length > 0 && (
+                    {rouletteFeedback && (
+                      <div className="px-3.5 py-2 rounded-lg border border-[#E5B85C]/70 bg-[#251310] text-xs font-semibold text-[#FFEBC4] flex items-center justify-between gap-2">
+                        <span>{rouletteFeedback}</span>
+                        <button
+                          type="button"
+                          onClick={() => setRouletteFeedback(null)}
+                          className="text-[#C7B398] hover:text-white cursor-pointer"
+                        >
+                          닫기
+                        </button>
+                      </div>
+                    )}
+
+                    {rouletteResults.length > 0 && (
                       <div
-                        data-testid="skill-gacha-results"
-                        className="rounded-xl border-2 border-[#E5B85C]/80 bg-[#23100E] p-4 space-y-3"
+                        data-testid="roulette-results"
+                        className="rounded-xl border-2 border-[#E5B85C]/85 bg-[#1D0F0E] p-4 space-y-3"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[#FFE39C]">
-                          <span>창고 자동 보관 완료 ({gachaResults.length}권 획득)</span>
-                          <div className="flex items-center gap-3">
-                            {onOpenWarehouseSkillBooks && (
-                              <button
-                                type="button"
-                                onClick={onOpenWarehouseSkillBooks}
-                                className="text-[#7CE4AF] hover:underline cursor-pointer"
-                              >
-                                창고에서 바로 전수·분해하기 →
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => setGachaResults([])}
-                              className="text-[#C7B398] hover:text-white cursor-pointer"
-                            >
-                              결과 닫기
-                            </button>
-                          </div>
+                          <span>랜덤 룰렛 보상 ({rouletteResults.length}개 획득)</span>
+                          <button
+                            type="button"
+                            onClick={() => setRouletteResults([])}
+                            className="text-[#C7B398] hover:text-white cursor-pointer"
+                          >
+                            결과 닫기
+                          </button>
                         </div>
+
                         <div className="grid grid-cols-2 @lg:grid-cols-5 gap-2">
-                          {gachaResults.map((res, idx) => {
-                            const gradeColor = getSkillBookGradeColor(res.pulledGrade);
+                          {rouletteResults.map((res, idx) => {
+                            const kindStyle =
+                              res.kind === 'EXCLUSIVE_ITEM'
+                                ? { tag: '전용 보물', border: '#F5C469', text: '#FFE8A3', bg: '#2C1B0D' }
+                                : res.kind === 'SKILL_BOOK'
+                                ? { tag: '전술 비서', border: '#6EB4F2', text: '#CFE9FF', bg: '#111D2B' }
+                                : res.kind === 'ORB'
+                                ? { tag: '성혼보주', border: '#C084FC', text: '#F0DBFF', bg: '#1D1229' }
+                                : { tag: '능력 병서', border: '#5ED098', text: '#D4FFE8', bg: '#10241A' };
                             return (
                               <div
-                                key={`${res.skillId}_${idx}`}
-                                className="p-2.5 rounded-lg bg-[#160B0A] border flex flex-col justify-between gap-1.5"
-                                style={{ borderColor: `${gradeColor}99` }}
+                                key={`${res.kind}_${res.title}_${idx}`}
+                                className="p-2.5 rounded-lg border flex flex-col justify-between gap-1"
+                                style={{
+                                  borderColor: kindStyle.border,
+                                  backgroundColor: kindStyle.bg,
+                                }}
                               >
                                 <div className="flex items-center justify-between gap-1">
                                   <span
-                                    className="text-[10.5px] font-mono-num font-black"
-                                    style={{ color: gradeColor }}
+                                    className="text-[10px] font-extrabold"
+                                    style={{ color: kindStyle.border }}
                                   >
-                                    {getSkillBookGradeLabel(res.pulledGrade)}
+                                    {kindStyle.tag}
                                   </span>
-                                  <span className="text-[10px] font-bold text-[#7CE4AF]">
-                                    창고 보관
-                                  </span>
+                                  {res.isHighlight && (
+                                    <span className="px-1 rounded bg-[#9E2B20] text-[#FFF3D4] text-[9px] font-black">
+                                      대박
+                                    </span>
+                                  )}
                                 </div>
-                                <div className="text-xs font-bold text-[#FFF3DD] truncate">{res.skillName}</div>
+                                <div className="text-xs font-bold truncate" style={{ color: kindStyle.text }}>
+                                  {res.title}
+                                </div>
+                                <div className="text-[10px] text-[#D2C2AD] truncate">{res.subtitle}</div>
                               </div>
                             );
                           })}
@@ -1045,11 +1257,121 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                       </div>
                     )}
 
+                    {/* All 8 Roulette-Exclusive Items Pool */}
                     <div className="space-y-2">
                       <div className="text-xs font-bold text-[#F5D689]">
-                        비서 뽑기 기본 스킬 풀 ({basicSkills.length}종)
+                        룰렛 전용 보물 전체 목록 ({ROULETTE_EXCLUSIVE_ITEM_IDS.length}종 · 매 회전 2종 랜덤 출현)
                       </div>
-                      <div className="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 gap-2.5">
+                      <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-4 gap-2">
+                        {ROULETTE_EXCLUSIVE_ITEM_IDS.map((tplId) => {
+                          const tpl = ITEM_TEMPLATES[tplId];
+                          if (!tpl) return null;
+                          const isFeatured = activeFeaturedIds.includes(tplId);
+                          return (
+                            <button
+                              key={tplId}
+                              type="button"
+                              onClick={() => setDetailTemplate(tpl)}
+                              className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer flex items-start gap-2.5 ${
+                                isFeatured
+                                  ? 'bg-[#2C1911] border-[#F5C469] shadow'
+                                  : 'bg-[#190F0E]/85 border-[#593A2B] hover:border-[#9E7749]'
+                              }`}
+                            >
+                              <ItemArt
+                                src={tpl.imageUrl}
+                                name={tpl.name}
+                                rarity={tpl.rarity}
+                                slot={tpl.slot}
+                                weaponType={tpl.weaponType}
+                                size="xs"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-1">
+                                  <span className="text-xs font-extrabold text-[#FFF1D4] truncate">
+                                    {tpl.name}
+                                  </span>
+                                  {isFeatured && (
+                                    <span className="px-1 py-0.5 rounded bg-[#9E2B20] text-[9px] font-black text-[#FFE8B3] shrink-0">
+                                      출현중
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[10px] text-[#C8B297] truncate">
+                                  {tpl.weaponFeatureTitle ?? tpl.specialEffect}
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Orbs + Military Books + Tactical Skills Pool Summary */}
+                    <div className="grid grid-cols-1 @xl:grid-cols-2 gap-3">
+                      <div className="rounded-xl bg-[#1A1221] border border-[#4E3566] p-3 space-y-2">
+                        <div className="text-xs font-bold text-[#E9D5FF]">
+                          성혼보주 5등급 (무력·지력·통솔·민첩 영구 상승)
+                        </div>
+                        <div className="grid grid-cols-5 gap-1.5">
+                          {ORB_GRADES.map((grade) => {
+                            const def = ORB_DEFS[grade];
+                            return (
+                              <div
+                                key={grade}
+                                className="p-2 rounded bg-[#120B1A] border border-[#3E2A54] flex flex-col items-center text-center gap-1"
+                              >
+                                <OrbArt grade={grade} size="xs" />
+                                <span className="text-[10px] font-bold text-[#FAF5FF]">
+                                  {def.name.replace(' 성혼보주', '')}
+                                </span>
+                                <span className="text-[10px] font-mono-num text-[#86EFAC]">
+                                  +{def.statGain}
+                                </span>
+                                <span className="text-[9.5px] font-mono-num text-[#FDE047]">
+                                  {normalizedOrbBag[grade]}개
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl bg-[#122019] border border-[#2F5E45] p-3 space-y-2">
+                        <div className="text-xs font-bold text-[#A5F3CC] flex items-center gap-1.5">
+                          <BookOpen className="w-3.5 h-3.5" />
+                          능력치 수련 병서 4등급 (룰렛 드롭 추가)
+                        </div>
+                        <div className="grid grid-cols-2 @sm:grid-cols-4 gap-1.5">
+                          {(['LOW', 'MID', 'HIGH', 'LEGEND'] as MilitaryBookGrade[]).map((grade) => {
+                            const def = MILITARY_BOOK_DROPS[grade];
+                            const cnt = droppedMilitaryBooks[grade] ?? 0;
+                            return (
+                              <div
+                                key={grade}
+                                className="p-2 rounded bg-[#0D1712] border border-[#2A4E3B] space-y-0.5"
+                              >
+                                <div className="text-[11px] font-extrabold" style={{ color: def.color }}>
+                                  {def.name}
+                                </div>
+                                <div className="text-[10px] font-mono-num text-[#9EE493]">
+                                  +{def.expGain.toLocaleString()} EXP
+                                </div>
+                                <div className="text-[10px] font-mono-num text-[#FDE047]">
+                                  보유 {cnt}권
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="text-xs font-bold text-[#F5D689]">
+                        룰렛 전술 비서 스킬 풀 ({basicSkills.length}종 · 장수당 최대 6개 장착)
+                      </div>
+                      <div className="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 gap-2">
                         {basicSkills.map((sk) => {
                           const gradeColor = getSkillGradeColor(sk.baseGrade);
                           return (
@@ -1076,191 +1398,6 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                                   </span>
                                 </div>
                                 <p className="text-[11px] text-[#4E3C2A] mt-0.5 line-clamp-2">{sk.description}</p>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {shopPortal === 'ORB_GACHA' && (
-                  <div data-testid="orb-gacha-panel" className="space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3 pb-2.5 border-b border-[#7D3A2A]/60">
-                      <div>
-                        <h3 className="text-sm @xl:text-base font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
-                          <Sparkles className="w-4 h-4 text-[#D8B4FE]" />
-                          성혼보주 뽑기 (장수 능력치 영구 강화 구슬 · 등급 랜덤)
-                        </h3>
-                        <p className="text-[11px] text-[#E6C7A3]">
-                          신비로운 구슬 형태의 성혼보주를 무작위 등급으로 소환합니다. 획득한 보주는 [장수 육성]에서 능력치(무력·지력·통솔·민첩)에 각인할 수 있습니다.
-                        </p>
-                      </div>
-
-                      {onOpenHeroRoster && (
-                        <button
-                          type="button"
-                          onClick={onOpenHeroRoster}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#A855F7]/80 bg-[#251335] hover:bg-[#361D4D] text-xs font-bold text-[#E9D5FF] cursor-pointer whitespace-nowrap"
-                        >
-                          <Sparkles className="w-3.5 h-3.5 text-[#D8B4FE]" />
-                          장수 능력치 각인하러 가기
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="rounded-xl bg-[#1D1126]/90 border border-[#6E4499] p-4 space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="space-y-1">
-                          <div className="text-[11px] text-[#C4B5FD]">보유 성혼보주</div>
-                          <div className="text-sm font-bold text-[#FAF5FF]">
-                            총 보유량:{' '}
-                            <span className="text-[#FDE047] font-mono-num">{totalOrbsOwned}개</span>
-                          </div>
-                          <div className="text-[11px] text-[#A5F3FC]">
-                            스탯별 최대 +{ORB_STAT_BONUS_CAP}까지 각인 가능 · 10연 뽑기 시 상급(영웅)+ 보주 최소 1개 확정
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 w-full @sm:w-auto">
-                          <button
-                            type="button"
-                            data-testid="orb-gacha-pull-1"
-                            disabled={!onPullOrbGacha || gold < ORB_GACHA_PRICES.SINGLE}
-                            onClick={() => {
-                              if (!onPullOrbGacha) return;
-                              const res = onPullOrbGacha(1);
-                              if (res.ok) {
-                                setOrbGachaResults(res.rolledGrades);
-                                setOrbGachaFeedback(
-                                  `${ORB_DEFS[res.rolledGrades[0]].name}(능력치 +${ORB_DEFS[res.rolledGrades[0]].statGain}) 소환 완료!`
-                                );
-                              } else {
-                                setOrbGachaFeedback(res.reason ?? '은화가 부족합니다.');
-                              }
-                            }}
-                            className={`flex-1 @sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 @sm:px-4 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
-                              onPullOrbGacha && gold >= ORB_GACHA_PRICES.SINGLE
-                                ? 'bg-[#3B2654] hover:bg-[#4D326E] border border-[#C084FC]/70 text-[#F5E9FF] cursor-pointer'
-                                : 'bg-[#2A1D1B] text-[#7E6B64] cursor-not-allowed'
-                            }`}
-                          >
-                            <Sparkles className="w-3.5 h-3.5 text-[#D8B4FE]" />
-                            1회 뽑기 ({ORB_GACHA_PRICES.SINGLE}은)
-                          </button>
-
-                          <button
-                            type="button"
-                            data-testid="orb-gacha-pull-10"
-                            disabled={!onPullOrbGacha || gold < ORB_GACHA_PRICES.TEN}
-                            onClick={() => {
-                              if (!onPullOrbGacha) return;
-                              const res = onPullOrbGacha(10);
-                              if (res.ok) {
-                                setOrbGachaResults(res.rolledGrades);
-                                setOrbGachaFeedback(`성혼보주 10연 소환 완료!`);
-                              } else {
-                                setOrbGachaFeedback(res.reason ?? '은화가 부족합니다.');
-                              }
-                            }}
-                            className={`flex-1 @sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 @sm:px-4 py-2 rounded-lg text-xs font-extrabold transition-all whitespace-nowrap ${
-                              onPullOrbGacha && gold >= ORB_GACHA_PRICES.TEN
-                                ? 'bg-gradient-to-b from-[#9333EA] to-[#6B21A8] hover:brightness-110 border border-[#E9D5FF]/70 text-[#FAF5FF] cursor-pointer shadow'
-                                : 'bg-[#2A1D1B] text-[#7E6B64] cursor-not-allowed'
-                            }`}
-                          >
-                            <Dices className="w-3.5 h-3.5" />
-                            10연 뽑기 ({ORB_GACHA_PRICES.TEN.toLocaleString()}은 · 상급+ 확정)
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono-num text-[#DFC8AA] pt-2 border-t border-[#4B2D63]">
-                        <span>보주 등급 확률:</span>
-                        <span className="text-[#FF7862] font-bold">신화 2% (+12)</span>
-                        <span className="text-[#FDE047] font-bold">전설 8% (+7)</span>
-                        <span className="text-[#D8B4FE] font-bold">상급 22% (+4)</span>
-                        <span className="text-[#7DD3FC] font-bold">중급 34% (+2)</span>
-                        <span className="text-[#CBD5E1] font-bold">하급 34% (+1)</span>
-                      </div>
-                    </div>
-
-                    {orbGachaFeedback && orbGachaResults.length > 0 && (
-                      <div
-                        data-testid="orb-gacha-results"
-                        className="rounded-xl border-2 border-[#C084FC]/80 bg-[#1B1026] p-4 space-y-3"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[#F3E8FF]">
-                          <span>{orbGachaFeedback} ({orbGachaResults.length}개 획득)</span>
-                          <div className="flex items-center gap-3">
-                            {onOpenHeroRoster && (
-                              <button
-                                type="button"
-                                onClick={onOpenHeroRoster}
-                                className="text-[#7CE4AF] hover:underline cursor-pointer"
-                              >
-                                장수 육성에서 각인하기 →
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOrbGachaResults([]);
-                                setOrbGachaFeedback(null);
-                              }}
-                              className="text-[#C4B5FD] hover:text-white cursor-pointer"
-                            >
-                              결과 닫기
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-2 @sm:grid-cols-5 gap-2">
-                          {orbGachaResults.map((grade, idx) => {
-                            const def = ORB_DEFS[grade];
-                            return (
-                              <div
-                                key={`${grade}_${idx}`}
-                                className="p-2.5 rounded-lg bg-[#120B1A] border border-[#5B3D7A] flex flex-col items-center text-center gap-1.5"
-                              >
-                                <OrbArt grade={grade} size="sm" />
-                                <div className="text-[11px] font-bold text-[#FAF5FF]">{def.name}</div>
-                                <div className="text-[10.5px] font-mono-num font-bold text-[#9EE493]">
-                                  능력치 +{def.statGain}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="space-y-2">
-                      <div className="text-xs font-bold text-[#F5D689]">
-                        성혼보주 등급 도감 & 현재 보유량
-                      </div>
-                      <div className="grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-5 gap-2.5">
-                        {ORB_GRADES.map((grade) => {
-                          const def = ORB_DEFS[grade];
-                          const qty = normalizedOrbBag[grade];
-                          return (
-                            <div
-                              key={grade}
-                              className="p-3 rounded-lg bg-[#1A1221] border border-[#4E3566] flex flex-col items-center text-center gap-2"
-                            >
-                              <OrbArt grade={grade} size="md" />
-                              <div>
-                                <div className="text-xs font-extrabold text-[#FAF5FF]">{def.name}</div>
-                                <div className="text-[10px] text-[#C4B5FD]">{def.hanja}</div>
-                              </div>
-                              <div className="text-xs font-mono-num font-bold text-[#86EFAC]">
-                                선택 능력치 +{def.statGain}
-                              </div>
-                              <p className="text-[10.5px] text-[#CDBEE0] leading-snug">{def.description}</p>
-                              <div className="mt-auto px-2 py-0.5 rounded bg-[#120B1A] border border-[#3E2A54] text-[11px] font-mono-num font-bold text-[#FDE047]">
-                                보유 {qty}개
                               </div>
                             </div>
                           );

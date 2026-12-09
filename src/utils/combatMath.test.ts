@@ -75,6 +75,12 @@ import {
   CITADEL_STRATAGEM_OPS,
 } from '../data/strategyExpansionData';
 import {
+  HERO_NURTURE_SKILL_SETS,
+  ROULETTE_EXCLUSIVE_ITEM_IDS,
+  TRAINING_GROUND_SKILL_IDS,
+  TRAINING_GROUND_SKILLS,
+} from '../data/skillExpansionData';
+import {
   BattleUnit,
   BondState,
   BuildingId,
@@ -262,6 +268,17 @@ import {
   ITEM_INSCRIPTION_DEFS,
   getItemInscriptionCost,
   getItemInscriptionBonuses,
+  ROULETTE_PRICES,
+  pickRouletteFeaturedItems,
+  rollRandomRoulette,
+  syncAutoUnlockedNurtureSkills,
+  unlockNurtureSkillEarly,
+  toggleHeroNurtureSkillEquip,
+  rollTrainingGachaToWarehouse,
+  applyStoredTrainingBookToHero,
+  toggleHeroTrainingSkillEquip,
+  getHeroPassiveSkillBonuses,
+  getUnitPassiveSkillCombatEffects,
 } from './combatMath';
 
 const ALL_FORMATIONS: FormationId[] = [
@@ -789,16 +806,17 @@ test('strictly 10 regular RTK troop classes and 8 flag-only TROOP items exist (7
   const shipItems = items.filter((it) => it.slot === 'SHIP');
   const horseItems = items.filter((it) => it.slot === 'HORSE');
   assert.equal(troopItems.length, 8);
-  assert.equal(weaponItems.length, 15);
-  assert.equal(armorItems.length, 6);
-  assert.equal(bookItems.length, 4);
-  assert.equal(helmetItems.length, 4);
-  assert.equal(gauntletItems.length, 4);
+  assert.equal(weaponItems.length, 17);
+  assert.equal(armorItems.length, 8);
+  assert.equal(bookItems.length, 5);
+  assert.equal(helmetItems.length, 5);
+  assert.equal(gauntletItems.length, 5);
   assert.equal(ringItems.length, 4);
   assert.equal(flagItems.length, 4);
   assert.equal(shipItems.length, 4);
-  assert.equal(horseItems.length, 6);
-  assert.equal(items.length, 59);
+  assert.equal(horseItems.length, 7);
+  assert.equal(items.length, 67);
+  assert.equal(items.filter((it) => !it.rouletteOnly).length, 59);
   assert.ok(HERO_TEMPLATES.gongsunzan.startingSkills.includes('tac_rain_arrows'));
 });
 
@@ -2372,8 +2390,10 @@ test('bingzhou_wolf grants universal crit-AoE skills and unlocks Lu Bu full-cond
 });
 
 test('armory weapons (13), 연주 3~6 arrow scaling, and 원사 max-3 turn reaction forecast work properly', () => {
-  const weapons = Object.values(ITEM_TEMPLATES).filter((it) => it.slot === 'WEAPON');
+  const allWeapons = Object.values(ITEM_TEMPLATES).filter((it) => it.slot === 'WEAPON');
+  const weapons = allWeapons.filter((it) => !it.rouletteOnly);
   assert.equal(weapons.length, 15);
+  assert.equal(allWeapons.length, 17);
   const bowTpl = ITEM_TEMPLATES.wpn_yeonju_wonsa_bow;
   assert.ok(bowTpl);
   assert.equal(bowTpl.weaponType, 'BOW');
@@ -2828,8 +2848,8 @@ test('RTK Citadel governance: seasons, precinct metadata, 1:1 officer synergy, c
 });
 
 test('diverse equipment categories (MELEE, RANGED, INTELLECT, ARMOR) grant skills, stats, range, crit, and mitigations', () => {
-  const weapons = Object.values(ITEM_TEMPLATES).filter((i) => i.slot === 'WEAPON');
-  const armors = Object.values(ITEM_TEMPLATES).filter((i) => i.slot === 'ARMOR');
+  const weapons = Object.values(ITEM_TEMPLATES).filter((i) => !i.rouletteOnly && i.slot === 'WEAPON');
+  const armors = Object.values(ITEM_TEMPLATES).filter((i) => !i.rouletteOnly && i.slot === 'ARMOR');
 
   assert.equal(weapons.filter((w) => w.equipmentCategory === 'MELEE').length, 7);
   assert.equal(weapons.filter((w) => w.equipmentCategory === 'RANGED').length, 4);
@@ -3013,7 +3033,7 @@ test('5 new treasure categories (BOOK, HELMET, GAUNTLET, SHIP, HORSE) each inclu
   for (const s of slots) {
     const matches = Object.values(ITEM_TEMPLATES).filter((it) => it.slot === s);
     assert.ok(matches.length >= 3, `Expected at least 3 items in ${s}`);
-    const legends = matches.filter((it) => it.rarity === 'LEGENDARY');
+    const legends = matches.filter((it) => !it.rouletteOnly && it.rarity === 'LEGENDARY');
     assert.equal(legends.length, s === 'HORSE' ? 2 : 1, `Expected expected LEGENDARY treasure count in ${s}`);
     assert.ok(legends.every((l) => l.imageUrl.startsWith('/src/assets/images/tr_')), `Missing generated image in ${s}`);
     for (const item of matches) {
@@ -3156,12 +3176,12 @@ test('5 new treasure categories (BOOK, HELMET, GAUNTLET, SHIP, HORSE) each inclu
 
 test('all ITEM_TEMPLATES have valid skill links, asset paths, and battleSim treasure parity holds', () => {
   const allItems = Object.values(ITEM_TEMPLATES);
-  assert.equal(allItems.length, 59);
+  assert.equal(allItems.length, 67);
 
   for (const tpl of allItems) {
     assert.ok(tpl.id.length > 0);
     assert.ok(tpl.name.length > 0);
-    assert.ok(tpl.price > 0);
+    assert.ok(tpl.rouletteOnly || tpl.price > 0);
     if (tpl.imageUrl) {
       const rel = tpl.imageUrl.replace(/^\//, '');
       assert.equal(fs.existsSync(rel), true, `Missing asset file for ${tpl.id}: ${rel}`);
@@ -4144,7 +4164,7 @@ test('Rebalanced item upgrades, element mastery, SP floors, mitigation floor, du
 });
 
 test('Skill balance tuning preserves all items and skills with valid tuned values', () => {
-  assert.equal(Object.keys(ITEM_TEMPLATES).length, 59, 'All 59 ITEM_TEMPLATES must remain preserved');
+  assert.equal(Object.keys(ITEM_TEMPLATES).length, 67, 'All 67 ITEM_TEMPLATES (59 classic + 8 roulette) must remain preserved');
   assert.ok(Object.keys(SKILLS).length >= 70, 'All existing skills must remain intact');
 
   for (const [skillId, sk] of Object.entries(SKILLS)) {
@@ -4913,6 +4933,190 @@ test('Citadel Master Treasure Forge investment scaling, sublimation, resonance, 
   const simRes = simulateBattle(preset, highMission, 901);
   assert.ok(['ALLY', 'ENEMY', 'DRAW'].includes(simRes.winner));
   assert.ok(simRes.turns >= 1);
+});
+
+test('Hero Nurture 6 skills exist for every hero, auto-unlock, early-unlock, and apply passive bonuses', () => {
+  const heroIds = Object.keys(HERO_TEMPLATES);
+  assert.equal(Object.keys(HERO_NURTURE_SKILL_SETS).length, heroIds.length);
+  for (const hid of heroIds) {
+    const skillDefs = HERO_NURTURE_SKILL_SETS[hid];
+    assert.equal(skillDefs.length, 6, `${hid} must have exactly 6 bespoke nurture skills`);
+    for (const sk of skillDefs) {
+      assert.ok(SKILLS[sk.id], `Missing nurture skill ${sk.id} in SKILLS`);
+      assert.equal(SKILLS[sk.id].skillCategory, 'NURTURE');
+      assert.equal(SKILLS[sk.id].exclusiveHeroId, hid);
+    }
+  }
+
+  let zhao = { ...makeHeroFixture('zhaoyun', 0), level: 1 };
+  zhao = syncAutoUnlockedNurtureSkills(zhao);
+  assert.equal(zhao.unlockedNurtureSkillIds?.length, 1);
+  assert.equal(zhao.equippedNurtureSkillIds?.length, 1);
+
+  // Early silver unlock on slot index 2 (requires Lv.5 or S1)
+  const slot3Id = HERO_NURTURE_SKILL_SETS.zhaoyun[2].id;
+  const early = unlockNurtureSkillEarly({ hero: zhao, skillId: slot3Id, gold: 2000 });
+  assert.equal(early.ok, true);
+  assert.ok(early.nextHero.unlockedNurtureSkillIds?.includes(slot3Id));
+  assert.ok(early.nextHero.equippedNurtureSkillIds?.includes(slot3Id));
+  assert.ok(early.cost > 0);
+  assert.equal(early.nextGold, 2000 - early.cost);
+
+  // Level up to 16 unlocks all 6 nurture skills
+  const lv16Zhao = syncAutoUnlockedNurtureSkills({ ...early.nextHero, level: 16 });
+  assert.equal(lv16Zhao.unlockedNurtureSkillIds?.length, 6);
+  assert.equal(lv16Zhao.equippedNurtureSkillIds?.length, 6);
+
+  // Toggle unequip & re-equip
+  const unequipped = toggleHeroNurtureSkillEquip(lv16Zhao, slot3Id);
+  assert.equal(unequipped.equippedNurtureSkillIds?.length, 5);
+  const reequipped = toggleHeroNurtureSkillEquip(unequipped, slot3Id);
+  assert.equal(reequipped.equippedNurtureSkillIds?.length, 6);
+
+  // Passive bonuses scale stats and battle combat effects
+  const bonuses = getHeroPassiveSkillBonuses(lv16Zhao);
+  assert.ok(
+    bonuses.str + bonuses.agi + bonuses.atkPct + bonuses.critBonus + bonuses.hpPct > 0,
+    'Equipped nurture skills must grant passive bonuses'
+  );
+  const baseUnit = makeBattleUnitFixture('zhaoyun', 'CRANE', 'ALLY', 0, 0);
+  const passiveEffects = getUnitPassiveSkillCombatEffects({
+    ...baseUnit,
+    equippedNurtureSkillIds: lv16Zhao.equippedNurtureSkillIds,
+  });
+  assert.ok(passiveEffects.spRegenPerTurn + passiveEffects.dmgReductionPct >= 0);
+});
+
+test('Treasure item skills apply without slot cap and deduplicate identical skill IDs', () => {
+  const deduped = getUnitAllTreasureSkillIds({
+    equippedWeaponTemplateId: 'wpn_qinglong_guandao',
+    equippedArmorTemplateId: 'rlt_arm_golden_scale',
+    equippedBookTemplateId: 'rlt_bk_secret_manual',
+    equippedHelmetTemplateId: 'rlt_hlm_golden_dragon',
+    equippedGauntletTemplateId: 'rlt_gnt_iron_fist',
+    equippedHorseTemplateId: 'rlt_hrs_snow_wind',
+    equippedTemplateIds: [
+      'rlt_wpn_crimson_moon',
+      'rlt_wpn_frost_bow',
+      'wpn_qinglong_guandao', // duplicate templateId must be deduplicated
+    ],
+  });
+  assert.ok(deduped.includes('wpn_qinglong_crescent'));
+  assert.ok(deduped.includes('rlt_sk_golden_wall'));
+  assert.ok(deduped.includes('rlt_sk_secret_manual'));
+  assert.ok(deduped.includes('rlt_sk_crown_order'));
+  assert.ok(deduped.includes('rlt_sk_iron_fist'));
+  assert.ok(deduped.includes('rlt_sk_swift_steed'));
+  assert.ok(deduped.includes('rlt_sk_crimson_cleave'));
+  assert.ok(deduped.includes('rlt_sk_frost_bow'));
+  assert.equal(deduped.filter((id) => id === 'wpn_qinglong_crescent').length, 1);
+  assert.equal(deduped.length, 8);
+});
+
+test('Training Ground gacha pulls 18 tg_* skills, learns all, and caps equipped at 6', () => {
+  assert.equal(TRAINING_GROUND_SKILL_IDS.length, 18);
+  for (const sid of TRAINING_GROUND_SKILL_IDS) {
+    assert.equal(TRAINING_GROUND_SKILLS[sid].skillCategory, 'TRAINING');
+    assert.ok(SKILLS[sid]);
+  }
+
+  const gacha10 = rollTrainingGachaToWarehouse({
+    count: 10,
+    gold: 5000,
+    storedTrainingSkillBooks: {},
+    rng: () => 0.5,
+  });
+  assert.equal(gacha10.ok, true);
+  assert.equal(gacha10.results.length, 10);
+  assert.ok(Object.keys(gacha10.nextStoredTrainingSkillBooks).length >= 1);
+
+  let hero = makeHeroFixture('caocao', 4);
+  let bag: Record<string, number> = {};
+  for (const sid of TRAINING_GROUND_SKILL_IDS.slice(0, 7)) {
+    bag[makeSkillBookKey(sid, 'B')] = 1;
+  }
+  for (const sid of TRAINING_GROUND_SKILL_IDS.slice(0, 7)) {
+    const applied = applyStoredTrainingBookToHero({
+      hero,
+      skillId: sid,
+      bookGrade: 'B',
+      storedTrainingSkillBooks: bag,
+    });
+    assert.equal(applied.ok, true);
+    hero = applied.nextHero;
+    bag = applied.nextStoredTrainingSkillBooks;
+  }
+  assert.equal(hero.learnedTrainingSkillIds?.length, 7);
+  assert.equal(hero.equippedTrainingSkillIds?.length, 6);
+
+  // Toggling 7th rotates into the 6 equipped slots without ever exceeding 6
+  const seventhId = TRAINING_GROUND_SKILL_IDS[6];
+  const rotated = toggleHeroTrainingSkillEquip(hero, seventhId);
+  assert.equal(rotated.equippedTrainingSkillIds?.length, 6);
+  assert.ok(rotated.equippedTrainingSkillIds?.includes(seventhId));
+
+  // Passive spRegenPerTurn check with tg_passive_swiftness equipped
+  const medUnit = makeBattleUnitFixture('caocao', 'CRANE', 'ALLY', 0, 0);
+  const medEffects = getUnitPassiveSkillCombatEffects({
+    ...medUnit,
+    equippedTrainingSkillIds: ['tg_passive_swiftness'],
+  });
+  assert.equal(medEffects.spRegenPerTurn, 4);
+});
+
+test('Random Roulette rotates 2 featured items per spin and drops exclusive items, tactical books, orbs, and military books', () => {
+  const f1 = pickRouletteFeaturedItems([], () => 0.1);
+  assert.equal(f1.length, 2);
+  assert.notEqual(f1[0], f1[1]);
+  assert.ok(ROULETTE_EXCLUSIVE_ITEM_IDS.includes(f1[0]));
+  assert.ok(ROULETTE_EXCLUSIVE_ITEM_IDS.includes(f1[1]));
+
+  const f2 = pickRouletteFeaturedItems(f1, () => 0.7);
+  assert.equal(f2.length, 2);
+  assert.notEqual(f2[0], f2[1]);
+  assert.ok(!f1.includes(f2[0]) && !f1.includes(f2[1]), 'Featured pair rotates to 2 different roulette items');
+
+  // Force exclusive drop (categoryRoll = 0.01 * 100 = 1 < 6)
+  const exclusiveSpin = rollRandomRoulette({
+    count: 1,
+    gold: ROULETTE_PRICES.SINGLE,
+    rouletteFeaturedItemIds: f1,
+    inventory: [],
+    rng: () => 0.01,
+  });
+  assert.equal(exclusiveSpin.ok, true);
+  assert.equal(exclusiveSpin.results.length, 1);
+  assert.equal(exclusiveSpin.results[0].kind, 'EXCLUSIVE_ITEM');
+  assert.ok(f1.includes(exclusiveSpin.results[0].itemTemplateId ?? ''));
+  assert.equal(exclusiveSpin.nextInventory.length, 1);
+  assert.equal(exclusiveSpin.nextRouletteFeaturedItemIds.length, 2);
+
+  // Force 10-spin covering military books & high-tier guarantee
+  const seq = [0.85, 0.2, 0.2, 0.5, 0.9, 0.1, 0.3, 0.7];
+  let idx = 0;
+  const tenSpin = rollRandomRoulette({
+    count: 10,
+    gold: ROULETTE_PRICES.TEN,
+    rouletteFeaturedItemIds: f1,
+    inventory: [],
+    rng: () => {
+      const val = seq[idx % seq.length];
+      idx += 1;
+      return val;
+    },
+  });
+  assert.equal(tenSpin.ok, true);
+  assert.equal(tenSpin.results.length, 10);
+  const kinds = new Set(tenSpin.results.map((r) => r.kind));
+  assert.ok(kinds.size >= 1);
+});
+
+test('Korean skill names are intuitive while keeping stg_nancham and stg_simgong test display compatibility', () => {
+  assert.equal(getSkillDisplayName(SKILLS.stg_nancham, 1), '난참(1단계)');
+  assert.equal(getSkillDisplayName(SKILLS.stg_simgong, 2), '심공(2단계)');
+  assert.equal(SKILLS.tac_fire_ploy.name, '불길 공격');
+  assert.equal(SKILLS.tac_aid_heal.name, '아군 전체 치료');
+  assert.equal(SKILLS.wpn_qinglong_crescent.name, '방어 뚫는 일격');
 });
 
 

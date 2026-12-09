@@ -440,6 +440,30 @@ export interface TraitDef {
 
 export type SkillLevelSystemMode = 'NONE' | 'GRADE' | 'STAGE';
 
+export type SkillCategory =
+  | 'NURTURE'
+  | 'GACHA'
+  | 'TRAINING'
+  | 'SIGNATURE'
+  | 'AWAKENED'
+  | 'ITEM'
+  | 'REGIMENT';
+
+export interface SkillPassiveStatBonuses {
+  str?: number;
+  int?: number;
+  ldr?: number;
+  agi?: number;
+  atkPct?: number;
+  magPct?: number;
+  defPct?: number;
+  hpPct?: number;
+  critBonus?: number;
+  evadeBonus?: number;
+  spRegenPerTurn?: number;
+  dmgReductionPct?: number;
+}
+
 export interface SkillDef {
   id: string;
   name: string;
@@ -447,6 +471,10 @@ export interface SkillDef {
   gradeLabel?: string;
   levelSystem?: SkillLevelSystemMode;
   maxStage?: number;
+  skillCategory?: SkillCategory;
+  exclusiveHeroId?: string;
+  unlockLevel?: number;
+  passiveStatBonuses?: SkillPassiveStatBonuses;
   isPassive?: boolean;
   isAwakenedUltimate?: boolean;
   isNewSkill?: boolean;
@@ -516,6 +544,7 @@ export interface ItemTemplate {
   };
   price: number;
   craftOnly?: boolean;
+  rouletteOnly?: boolean;
   specialEffect?: string;
   description: string;
 }
@@ -621,8 +650,12 @@ export interface HeroInstance {
   troopClass: TroopClassId;
   unlockedClasses: TroopClassId[];
   equippedItems: Partial<Record<ItemSlot, string>>; // instanceId (군기 깃발)
-  equippedSkillIds: string[]; // up to 6 tactical skills (besides signature & awakened)
+  equippedSkillIds: string[]; // up to 6 gacha/roulette tactical skills
   learnedSkillIds: string[];
+  unlockedNurtureSkillIds?: string[]; // hero-specific nurture skills unlocked (up to 6)
+  equippedNurtureSkillIds?: string[]; // up to 6 hero-specific nurture skills equipped
+  learnedTrainingSkillIds?: string[]; // training ground skills learned from training gacha
+  equippedTrainingSkillIds?: string[]; // up to 6 training ground skills equipped
   skillLevels: Record<string, number>; // skillId -> 1..9 (C, B, A, S, 전설 Lv.1~5)
   activeTraits: string[];
   awakenedTraitUnlocked: boolean;
@@ -846,6 +879,8 @@ export interface BattleUnit {
     turns: number;
   }[];
   equippedSkillIds: string[];
+  equippedNurtureSkillIds?: string[];
+  equippedTrainingSkillIds?: string[];
   signatureSkillId: string;
   awakenedSkillId?: string;
   skillLevels: Record<string, number>;
@@ -1540,8 +1575,11 @@ export interface GameSaveState {
   inventory: InventoryItem[];
   bonds: Record<string, BondState>;
   unlockedSkillBooks: string[];
-  storedSkillBooks?: Record<string, number>; // `${skillId}::${SkillBookGrade}` -> count
+  storedSkillBooks?: Record<string, number>; // `${skillId}__${SkillBookGrade}` -> count
+  storedTrainingSkillBooks?: Record<string, number>; // 연무장 전용 스킬 비서 보관소
   dismantledSkillFragments?: number; // 분해된 서적 [병서 잔편] (10개로 랜덤 스킬 비서 1개 변환)
+  rouletteFeaturedItemIds?: [string, string]; // 상점 랜덤 룰렛 전용 2개 아이템 (돌릴 때마다 변경)
+  trainingGachaPullCount?: number;
   droppedMilitaryBooks?: Record<MilitaryBookGrade, number>;
   specialRegiments?: Record<string, SpecialRegimentState>;
   strategicFlags?: Record<string, StrategicFlagState>;
@@ -1583,6 +1621,32 @@ export interface GameSaveState {
   lastJointTrainingDay?: number;
   soundMuted: boolean;
   missionsSeed: number;
+}
+
+export type RouletteRewardKind = 'EXCLUSIVE_ITEM' | 'SKILL_BOOK' | 'ORB' | 'MILITARY_BOOK';
+
+export interface RouletteSpinResult {
+  kind: RouletteRewardKind;
+  title: string;
+  subtitle: string;
+  rarityLabel: string;
+  accentColor: string;
+  isHighlight?: boolean;
+  itemTemplateId?: string;
+  skillId?: string;
+  skillGrade?: SkillBookGrade;
+  orbGrade?: OrbGrade;
+  militaryBookGrade?: MilitaryBookGrade;
+}
+
+export interface TrainingSkillGachaResult {
+  skillId: string;
+  skillName: string;
+  baseGrade: SkillGrade;
+  pulledGrade: SkillBookGrade;
+  bookKey: string;
+  addedCount: number;
+  newLevel: number;
 }
 
 export type AutoBattleDoctrine = 'BALANCED' | 'AGGRESSIVE' | 'DEFENSIVE';

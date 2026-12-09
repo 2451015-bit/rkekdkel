@@ -1017,9 +1017,16 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                                 >
                                   {tpl.name}{upLv > 0 ? ` +${upLv}` : ''}
                                 </button>
-                                <span className="text-[10.5px] text-[#9D8B72] shrink-0">
-                                  {SLOT_KO[tpl.slot]} · {RARITY_KO[tpl.rarity]}
-                                </span>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  {tpl.rouletteOnly && (
+                                    <span className="px-1.5 py-0.5 rounded bg-[#3A2714] border border-[#E6B85C]/50 text-[9.5px] font-bold text-[#F7D78C]">
+                                      룰렛 한정
+                                    </span>
+                                  )}
+                                  <span className="text-[10.5px] text-[#9D8B72]">
+                                    {SLOT_KO[tpl.slot]} · {RARITY_KO[tpl.rarity]}
+                                  </span>
+                                </div>
                               </div>
                               <div className="text-[11px] font-mono-num text-[#E8DFD1] mt-1 flex flex-wrap gap-2">
                                 {Object.entries(stats).map(([k, v]) => (

@@ -49,7 +49,16 @@ interface CodexViewProps {
   compact?: boolean;
 }
 
-type SkillCategoryFilter = 'ALL' | 'NEW' | 'TACTICAL' | 'SIGNATURE' | 'AWAKENED' | 'TREASURE' | 'COMBO';
+type SkillCategoryFilter =
+  | 'ALL'
+  | 'NEW'
+  | 'NURTURE'
+  | 'TRAINING'
+  | 'TACTICAL'
+  | 'SIGNATURE'
+  | 'AWAKENED'
+  | 'TREASURE'
+  | 'COMBO';
 type TreasureSlotFilter = 'ALL' | ItemSlot;
 
 const RARITY_COLOR: Record<Rarity, string> = {
@@ -149,7 +158,8 @@ export const CodexView: React.FC<CodexViewProps> = ({
     id.startsWith('shp_') ||
     id.startsWith('hrs_') ||
     id.startsWith('rng_') ||
-    id.startsWith('flg_');
+    id.startsWith('flg_') ||
+    id.startsWith('rlt_sk_');
 
   const allSkillsList = useMemo(() => Object.values(SKILLS), []);
   const newSkillCount = useMemo(
@@ -161,6 +171,10 @@ export const CodexView: React.FC<CodexViewProps> = ({
     const q = skillQuery.trim().toLowerCase();
     return allSkillsList.filter((sk) => {
       if (skillCategory === 'NEW' && !sk.isNewSkill) return false;
+      if (skillCategory === 'NURTURE' && sk.skillCategory !== 'NURTURE' && !sk.id.startsWith('nur_'))
+        return false;
+      if (skillCategory === 'TRAINING' && sk.skillCategory !== 'TRAINING' && !sk.id.startsWith('tg_'))
+        return false;
       if (skillCategory === 'TACTICAL' && !sk.id.startsWith('tac_')) return false;
       if (skillCategory === 'SIGNATURE' && !sk.id.startsWith('sig_')) return false;
       if (skillCategory === 'AWAKENED' && !sk.id.startsWith('awk_') && !sk.isAwakenedUltimate)
@@ -446,9 +460,16 @@ export const CodexView: React.FC<CodexViewProps> = ({
                         >
                           {tpl.name}
                         </button>
-                        <span className="text-[11px] text-[#8E96A4] shrink-0">
-                          {SLOT_LABEL[tpl.slot]} · {RARITY_LABEL[tpl.rarity]}
-                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {tpl.rouletteOnly && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#3A2714] border border-[#E6B85C]/50 text-[9.5px] font-bold text-[#F7D78C]">
+                              룰렛 한정
+                            </span>
+                          )}
+                          <span className="text-[11px] text-[#8E96A4]">
+                            {SLOT_LABEL[tpl.slot]} · {RARITY_LABEL[tpl.rarity]}
+                          </span>
+                        </div>
                       </div>
                       <div className="text-[11px] font-mono-num text-[#EAE6DF] mt-1 flex flex-wrap gap-2">
                         {Object.entries(stats).map(([k, v]) => (
@@ -485,6 +506,8 @@ export const CodexView: React.FC<CodexViewProps> = ({
                     <span className={owned > 0 ? 'text-[#4CA97E] font-bold' : 'text-[#7F8794]'}>
                       {owned > 0
                         ? `보유 중 (${owned}점)`
+                        : tpl.rouletteOnly
+                        ? '획득: 상점 랜덤 룰렛'
                         : tpl.craftOnly
                         ? '획득: 성채 공방 제작'
                         : tpl.slot === 'TROOP'
@@ -613,8 +636,16 @@ export const CodexView: React.FC<CodexViewProps> = ({
                     { id: 'ALL', label: `전체 (${allSkillsList.length + COMBO_SKILLS.length})` },
                     { id: 'NEW', label: `신규 (${newSkillCount})` },
                     {
+                      id: 'NURTURE',
+                      label: `영웅 육성 (${allSkillsList.filter((s) => s.skillCategory === 'NURTURE' || s.id.startsWith('nur_')).length})`,
+                    },
+                    {
+                      id: 'TRAINING',
+                      label: `연무장 비전 (${allSkillsList.filter((s) => s.skillCategory === 'TRAINING' || s.id.startsWith('tg_')).length})`,
+                    },
+                    {
                       id: 'TACTICAL',
-                      label: `기본 스킬 (${allSkillsList.filter((s) => s.id.startsWith('tac_')).length})`,
+                      label: `룰렛 전술 (${allSkillsList.filter((s) => s.id.startsWith('tac_')).length})`,
                     },
                     {
                       id: 'SIGNATURE',
@@ -697,6 +728,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                 const ownerHeroes = Object.values(HERO_TEMPLATES)
                   .filter(
                     (h) =>
+                      h.id === sk.exclusiveHeroId ||
                       h.signatureSkillId === sk.id ||
                       h.awakenedSkillId === sk.id ||
                       h.startingSkills.includes(sk.id)

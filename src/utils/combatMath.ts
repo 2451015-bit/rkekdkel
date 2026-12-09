@@ -21,6 +21,7 @@ import {
   ITEM_TEMPLATES,
   MASTER_TREASURE_MATERIALS,
   MASTER_TREASURE_SLOT_DEFS,
+  MILITARY_BOOK_DROPS,
   ORB_CITADEL_CRAFT_COST,
   ORB_DEFS,
   ORB_GACHA_PRICES,
@@ -36,6 +37,14 @@ import {
   isMasterEligibleHero,
   makePairKey,
 } from '../data/gameData';
+import {
+  HERO_NURTURE_SKILL_SETS,
+  HERO_NURTURE_UNLOCK_LEVELS,
+  MAX_NURTURE_SKILLS,
+  MAX_TRAINING_SKILLS,
+  ROULETTE_EXCLUSIVE_ITEM_IDS,
+  TRAINING_GROUND_SKILL_IDS,
+} from '../data/skillExpansionData';
 import {
   MAX_REGIMENT_LEVEL,
   SPECIAL_REGIMENTS,
@@ -110,11 +119,13 @@ import {
   OrbBag,
   OrbGrade,
   Rarity,
+  RouletteSpinResult,
   SkillDef,
   SkillBookGrade,
   SkillGachaPullResult,
   SkillGrade,
   SkillLevelSystemMode,
+  SkillPassiveStatBonuses,
   SpecialRegimentDef,
   SpecialRegimentMilestone,
   SpecialRegimentScalingStats,
@@ -126,6 +137,7 @@ import {
   StrategicFlagState,
   StatusEffectType,
   TerrainType,
+  TrainingSkillGachaResult,
   TroopClassId,
   TroopFamily,
   WarArtDef,
@@ -138,6 +150,13 @@ export const MAX_ELEMENT_LEVEL = 5;
 export const MAX_FORMATION_LEVEL = 5;
 export const MAX_SKILL_LEVEL = 9;
 export const MAX_EQUIPPED_SKILLS = 6;
+export {
+  HERO_NURTURE_UNLOCK_LEVELS,
+  MAX_NURTURE_SKILLS,
+  MAX_TRAINING_SKILLS,
+  ROULETTE_EXCLUSIVE_ITEM_IDS,
+  TRAINING_GROUND_SKILL_IDS,
+};
 export const AFFECTION_MAX = 100;
 export const BOOK_EXP_PER_GAIN = 10000;
 export const MILITARY_BOOK_GRADE_BY_DIFFICULTY: Record<MissionDifficulty, MilitaryBookGrade> = {
@@ -705,6 +724,433 @@ export function convertFragmentsToRandomSkillBook(params: {
     skillName: picked.name,
     grade,
     bookKey,
+  };
+}
+
+// === 영웅 육성 스킬 (장수별 전용 6종) & 연무장 전용 스킬 (최대 6종) ===
+export const NURTURE_SLOT_PROMOTION_TIERS = [0, 1, 1, 2, 3, 4] as const;
+
+export function getHeroNurtureSkillIds(heroId: string): string[] {
+  const set = HERO_NURTURE_SKILL_SETS[heroId];
+  return set ? set.map((s) => s.id) : [];
+}
+
+export function getNurtureSkillUnlockRequirement(slotIdx: number): {
+  level: number;
+  promotionTier: number;
+  earlyGoldCost: number;
+} {
+  const safeIdx = Math.max(0, Math.min(MAX_NURTURE_SKILLS - 1, slotIdx));
+  return {
+    level: HERO_NURTURE_UNLOCK_LEVELS[safeIdx] ?? 1,
+    promotionTier: NURTURE_SLOT_PROMOTION_TIERS[safeIdx] ?? 0,
+    earlyGoldCost: 120 + safeIdx * 90,
+  };
+}
+
+export function syncAutoUnlockedNurtureSkills(hero: HeroInstance): HeroInstance {
+  const nurtureIds = getHeroNurtureSkillIds(hero.id);
+  const validSet = new Set(nurtureIds);
+  const prevUnlocked = Array.isArray(hero.unlockedNurtureSkillIds)
+    ? hero.unlockedNurtureSkillIds.filter((id) => validSet.has(id))
+    : [];
+  const nextUnlockedSet = new Set(prevUnlocked);
+  const newlyUnlocked: string[] = [];
+
+  nurtureIds.forEach((sid, idx) => {
+    const req = getNurtureSkillUnlockRequirement(idx);
+    const eligible = hero.level >= req.level || (hero.promotionTier ?? 0) >= req.promotionTier;
+    if (eligible && !nextUnlockedSet.has(sid)) {
+      nextUnlockedSet.add(sid);
+      newlyUnlocked.push(sid);
+    }
+  });
+
+  const nextUnlocked = nurtureIds.filter((sid) => nextUnlockedSet.has(sid));
+  let nextEquipped = Array.isArray(hero.equippedNurtureSkillIds)
+    ? hero.equippedNurtureSkillIds.filter((id) => nextUnlockedSet.has(id)).slice(0, MAX_NURTURE_SKILLS)
+    : [];
+
+  for (const nid of newlyUnlocked) {
+    if (!nextEquipped.includes(nid) && nextEquipped.length < MAX_NURTURE_SKILLS) {
+      nextEquipped.push(nid);
+    }
+  }
+  // If an existing pre-patch hero had unlocked slots but zero equipped slots, auto-populate
+  if (!Array.isArray(hero.equippedNurtureSkillIds) && nextEquipped.length === 0) {
+    nextEquipped = nextUnlocked.slice(0, MAX_NURTURE_SKILLS);
+  }
+
+  const nextSkillLevels = { ...(hero.skillLevels ?? {}) };
+  for (const sid of nextUnlocked) {
+    if (!nextSkillLevels[sid]) nextSkillLevels[sid] = 1;
+  }
+
+  const trainingSet = new Set(TRAINING_GROUND_SKILL_IDS);
+  const nextLearnedTraining = Array.isArray(hero.learnedTrainingSkillIds)
+    ? Array.from(new Set(hero.learnedTrainingSkillIds.filter((id) => trainingSet.has(id) && Boolean(SKILLS[id]))))
+    : [];
+  const learnedTrainingSet = new Set(nextLearnedTraining);
+  const nextEquippedTraining = Array.isArray(hero.equippedTrainingSkillIds)
+    ? Array.from(
+        new Set(hero.equippedTrainingSkillIds.filter((id) => learnedTrainingSet.has(id)))
+      ).slice(0, MAX_TRAINING_SKILLS)
+    : [];
+
+  return {
+    ...hero,
+    unlockedNurtureSkillIds: nextUnlocked,
+    equippedNurtureSkillIds: nextEquipped,
+    learnedTrainingSkillIds: nextLearnedTraining,
+    equippedTrainingSkillIds: nextEquippedTraining,
+    skillLevels: nextSkillLevels,
+  };
+}
+
+export function unlockNurtureSkillEarly(params: {
+  hero: HeroInstance;
+  skillId: string;
+  gold: number;
+}): {
+  ok: boolean;
+  reason?: string;
+  cost: number;
+  nextGold: number;
+  nextHero: HeroInstance;
+} {
+  const { hero, skillId, gold } = params;
+  const nurtureIds = getHeroNurtureSkillIds(hero.id);
+  const idx = nurtureIds.indexOf(skillId);
+  if (idx < 0) {
+    return {
+      ok: false,
+      reason: '해당 장수의 영웅 육성 스킬이 아닙니다.',
+      cost: 0,
+      nextGold: gold,
+      nextHero: hero,
+    };
+  }
+  const synced = syncAutoUnlockedNurtureSkills(hero);
+  if (synced.unlockedNurtureSkillIds?.includes(skillId)) {
+    return {
+      ok: false,
+      reason: '이미 개방된 육성 스킬입니다.',
+      cost: 0,
+      nextGold: gold,
+      nextHero: synced,
+    };
+  }
+  const req = getNurtureSkillUnlockRequirement(idx);
+  if (gold < req.earlyGoldCost) {
+    return {
+      ok: false,
+      reason: `은화가 부족합니다. (필요: ${req.earlyGoldCost}은)`,
+      cost: req.earlyGoldCost,
+      nextGold: gold,
+      nextHero: synced,
+    };
+  }
+  const nextUnlocked = [...(synced.unlockedNurtureSkillIds ?? []), skillId];
+  const nextEquipped = [...(synced.equippedNurtureSkillIds ?? [])];
+  if (!nextEquipped.includes(skillId) && nextEquipped.length < MAX_NURTURE_SKILLS) {
+    nextEquipped.push(skillId);
+  }
+  return {
+    ok: true,
+    cost: req.earlyGoldCost,
+    nextGold: gold - req.earlyGoldCost,
+    nextHero: {
+      ...synced,
+      unlockedNurtureSkillIds: nurtureIds.filter((id) => nextUnlocked.includes(id)),
+      equippedNurtureSkillIds: nextEquipped,
+      skillLevels: {
+        ...synced.skillLevels,
+        [skillId]: synced.skillLevels[skillId] ?? 1,
+      },
+    },
+  };
+}
+
+export function toggleHeroNurtureSkillEquip(hero: HeroInstance, skillId: string): HeroInstance {
+  const synced = syncAutoUnlockedNurtureSkills(hero);
+  if (!synced.unlockedNurtureSkillIds?.includes(skillId)) return synced;
+  const current = synced.equippedNurtureSkillIds ?? [];
+  const nextEquipped = current.includes(skillId)
+    ? current.filter((id) => id !== skillId)
+    : current.length >= MAX_NURTURE_SKILLS
+    ? [...current.slice(1), skillId]
+    : [...current, skillId];
+  return {
+    ...synced,
+    equippedNurtureSkillIds: nextEquipped,
+  };
+}
+
+export function toggleHeroTrainingSkillEquip(hero: HeroInstance, skillId: string): HeroInstance {
+  const learned = hero.learnedTrainingSkillIds ?? [];
+  if (!learned.includes(skillId)) return hero;
+  const current = hero.equippedTrainingSkillIds ?? [];
+  const nextEquipped = current.includes(skillId)
+    ? current.filter((id) => id !== skillId)
+    : current.length >= MAX_TRAINING_SKILLS
+    ? [...current.slice(1), skillId]
+    : [...current, skillId];
+  return {
+    ...hero,
+    equippedTrainingSkillIds: nextEquipped,
+  };
+}
+
+export function getHeroPassiveSkillBonuses(
+  hero: Pick<
+    HeroInstance,
+    'equippedNurtureSkillIds' | 'equippedTrainingSkillIds' | 'equippedSkillIds' | 'skillLevels'
+  >
+): Required<SkillPassiveStatBonuses> {
+  const out: Required<SkillPassiveStatBonuses> = {
+    str: 0,
+    int: 0,
+    ldr: 0,
+    agi: 0,
+    atkPct: 0,
+    magPct: 0,
+    defPct: 0,
+    hpPct: 0,
+    critBonus: 0,
+    evadeBonus: 0,
+    spRegenPerTurn: 0,
+    dmgReductionPct: 0,
+  };
+  const activeIds = new Set<string>([
+    ...(hero.equippedNurtureSkillIds ?? []),
+    ...(hero.equippedTrainingSkillIds ?? []),
+    ...(hero.equippedSkillIds ?? []),
+  ]);
+  for (const sid of activeIds) {
+    const sk = SKILLS[sid];
+    if (!sk?.isPassive || !sk.passiveStatBonuses) continue;
+    const lv = Math.max(1, hero.skillLevels?.[sid] ?? 1);
+    const scale = 1 + (lv - 1) * 0.08;
+    const b = sk.passiveStatBonuses;
+    out.str += Math.round((b.str ?? 0) * scale);
+    out.int += Math.round((b.int ?? 0) * scale);
+    out.ldr += Math.round((b.ldr ?? 0) * scale);
+    out.agi += Math.round((b.agi ?? 0) * scale);
+    out.atkPct += Math.round((b.atkPct ?? 0) * scale);
+    out.magPct += Math.round((b.magPct ?? 0) * scale);
+    out.defPct += Math.round((b.defPct ?? 0) * scale);
+    out.hpPct += Math.round((b.hpPct ?? 0) * scale);
+    out.critBonus += Math.round((b.critBonus ?? 0) * scale);
+    out.evadeBonus += Math.round((b.evadeBonus ?? 0) * scale);
+    out.spRegenPerTurn += Math.round((b.spRegenPerTurn ?? 0) * scale);
+    out.dmgReductionPct += Math.round((b.dmgReductionPct ?? 0) * scale);
+  }
+  return out;
+}
+
+export function getUnitPassiveSkillCombatEffects(
+  unit: Pick<
+    BattleUnit,
+    | 'equippedSkillIds'
+    | 'equippedNurtureSkillIds'
+    | 'equippedTrainingSkillIds'
+    | 'equippedWeaponTemplateId'
+    | 'equippedArmorTemplateId'
+    | 'equippedHelmetTemplateId'
+    | 'equippedGauntletTemplateId'
+    | 'equippedBookTemplateId'
+    | 'equippedShipTemplateId'
+    | 'equippedHorseTemplateId'
+    | 'equippedRingTemplateId'
+    | 'equippedFlagTemplateId'
+    | 'equippedTemplateIds'
+    | 'skillLevels'
+  >
+): { spRegenPerTurn: number; dmgReductionPct: number } {
+  let spRegenPerTurn = 0;
+  let dmgReductionPct = 0;
+  const activeIds = new Set<string>([
+    ...(unit.equippedSkillIds ?? []),
+    ...(unit.equippedNurtureSkillIds ?? []),
+    ...(unit.equippedTrainingSkillIds ?? []),
+    ...getUnitAllTreasureSkillIds(unit),
+  ]);
+  for (const sid of activeIds) {
+    const sk = SKILLS[sid];
+    if (!sk?.isPassive || !sk.passiveStatBonuses) continue;
+    const lv = Math.max(1, unit.skillLevels?.[sid] ?? 1);
+    const scale = 1 + (lv - 1) * 0.08;
+    spRegenPerTurn += Math.round((sk.passiveStatBonuses.spRegenPerTurn ?? 0) * scale);
+    dmgReductionPct += Math.round((sk.passiveStatBonuses.dmgReductionPct ?? 0) * scale);
+  }
+  return { spRegenPerTurn, dmgReductionPct };
+}
+
+export const TRAINING_GACHA_PRICES = {
+  SINGLE: 200,
+  TEN: 1800,
+} as const;
+
+export function rollTrainingGachaToWarehouse(params: {
+  count: 1 | 10;
+  gold: number;
+  storedTrainingSkillBooks?: Record<string, number>;
+  rng?: () => number;
+}): {
+  ok: boolean;
+  reason?: string;
+  results: TrainingSkillGachaResult[];
+  nextGold: number;
+  nextStoredTrainingSkillBooks: Record<string, number>;
+} {
+  const { count, gold, storedTrainingSkillBooks = {}, rng = Math.random } = params;
+  const price = count === 10 ? TRAINING_GACHA_PRICES.TEN : TRAINING_GACHA_PRICES.SINGLE;
+  if (gold < price) {
+    return {
+      ok: false,
+      reason: `은화가 부족합니다. (필요: ${price.toLocaleString()}은)`,
+      results: [],
+      nextGold: gold,
+      nextStoredTrainingSkillBooks: { ...storedTrainingSkillBooks },
+    };
+  }
+  const trainingPool = TRAINING_GROUND_SKILL_IDS.map((id) => SKILLS[id]).filter(Boolean);
+  const nextStored: Record<string, number> = { ...storedTrainingSkillBooks };
+  const results: TrainingSkillGachaResult[] = [];
+  let hadHigh = false;
+
+  for (let i = 0; i < count; i++) {
+    const isPitySlot = count === 10 && i === 9 && !hadHigh;
+    const pulledGrade = rollRandomSkillBookGrade(rng, isPitySlot);
+    if (pulledGrade === 'LEGEND' || pulledGrade === 'S' || pulledGrade === 'A') {
+      hadHigh = true;
+    }
+    const preferred =
+      pulledGrade === 'LEGEND' || pulledGrade === 'S'
+        ? trainingPool.filter((s) => s.baseGrade === 'S' || s.baseGrade === 'A')
+        : trainingPool.filter((s) => s.baseGrade === pulledGrade || s.baseGrade === 'A' || s.baseGrade === 'B');
+    const candidates = preferred.length > 0 ? preferred : trainingPool;
+    const picked = candidates[Math.floor(rng() * candidates.length)] ?? trainingPool[0];
+    const bookKey = makeSkillBookKey(picked.id, pulledGrade);
+    nextStored[bookKey] = (nextStored[bookKey] ?? 0) + 1;
+
+    results.push({
+      skillId: picked.id,
+      skillName: picked.name,
+      baseGrade: picked.baseGrade,
+      pulledGrade,
+      bookKey,
+      addedCount: 1,
+      newLevel: getSkillBookInitialLevel(pulledGrade),
+    });
+  }
+
+  return {
+    ok: true,
+    results,
+    nextGold: gold - price,
+    nextStoredTrainingSkillBooks: nextStored,
+  };
+}
+
+export function applyStoredTrainingBookToHero(params: {
+  hero: HeroInstance;
+  skillId: string;
+  bookGrade: SkillBookGrade;
+  storedTrainingSkillBooks: Record<string, number>;
+}): {
+  ok: boolean;
+  reason?: string;
+  outcome?: 'NEW' | 'LEVEL_UP';
+  prevLevel: number;
+  newLevel: number;
+  nextHero: HeroInstance;
+  nextStoredTrainingSkillBooks: Record<string, number>;
+} {
+  const { hero, skillId, bookGrade, storedTrainingSkillBooks } = params;
+  const skill = SKILLS[skillId];
+  if (!skill || !TRAINING_GROUND_SKILL_IDS.includes(skillId)) {
+    return {
+      ok: false,
+      reason: '유효한 연무장 스킬이 아닙니다.',
+      prevLevel: 0,
+      newLevel: 0,
+      nextHero: hero,
+      nextStoredTrainingSkillBooks: storedTrainingSkillBooks,
+    };
+  }
+  const key = makeSkillBookKey(skillId, bookGrade);
+  const ownedCount = storedTrainingSkillBooks[key] ?? 0;
+  if (ownedCount <= 0) {
+    return {
+      ok: false,
+      reason: '보유 중인 연무장 비서가 부족합니다.',
+      prevLevel: 0,
+      newLevel: 0,
+      nextHero: hero,
+      nextStoredTrainingSkillBooks: storedTrainingSkillBooks,
+    };
+  }
+
+  const prevLearned = hero.learnedTrainingSkillIds ?? [];
+  const prevEquipped = hero.equippedTrainingSkillIds ?? [];
+  const alreadyLearned = prevLearned.includes(skillId);
+  const initLv = getSkillBookInitialLevel(bookGrade);
+
+  if (!alreadyLearned) {
+    const nextLearned = [...prevLearned, skillId];
+    const nextEquipped =
+      prevEquipped.length < MAX_TRAINING_SKILLS && !prevEquipped.includes(skillId)
+        ? [...prevEquipped, skillId]
+        : [...prevEquipped];
+    const nextLevels = { ...hero.skillLevels, [skillId]: initLv };
+    const nextStored = { ...storedTrainingSkillBooks };
+    if (ownedCount <= 1) delete nextStored[key];
+    else nextStored[key] = ownedCount - 1;
+
+    return {
+      ok: true,
+      outcome: 'NEW',
+      prevLevel: 0,
+      newLevel: initLv,
+      nextHero: {
+        ...hero,
+        learnedTrainingSkillIds: nextLearned,
+        equippedTrainingSkillIds: nextEquipped,
+        skillLevels: nextLevels,
+      },
+      nextStoredTrainingSkillBooks: nextStored,
+    };
+  }
+
+  const curLv = Math.max(1, hero.skillLevels[skillId] ?? 1);
+  if (curLv >= MAX_SKILL_LEVEL) {
+    return {
+      ok: false,
+      reason: `${skill.name}은(는) 이미 최고 등급(${getSkillGrade(MAX_SKILL_LEVEL)})입니다.`,
+      prevLevel: curLv,
+      newLevel: curLv,
+      nextHero: hero,
+      nextStoredTrainingSkillBooks: storedTrainingSkillBooks,
+    };
+  }
+
+  const nextLv = Math.min(MAX_SKILL_LEVEL, Math.max(curLv + 1, initLv));
+  const nextLevels = { ...hero.skillLevels, [skillId]: nextLv };
+  const nextStored = { ...storedTrainingSkillBooks };
+  if (ownedCount <= 1) delete nextStored[key];
+  else nextStored[key] = ownedCount - 1;
+
+  return {
+    ok: true,
+    outcome: 'LEVEL_UP',
+    prevLevel: curLv,
+    newLevel: nextLv,
+    nextHero: {
+      ...hero,
+      skillLevels: nextLevels,
+    },
+    nextStoredTrainingSkillBooks: nextStored,
   };
 }
 
@@ -5656,6 +6102,7 @@ export function calculateHeroCoreAndDerived(
 
   const elemBonusPct = getElementMasteryBonusPct(hero.elementLevel ?? 1);
   const gongsunBonuses = getGongsunMasterDerivedBonuses(hero, activeTroopClass, trainedWithOrbs);
+  const passiveBonuses = getHeroPassiveSkillBonuses(hero);
 
   const core: CoreStats = {
     str:
@@ -5669,7 +6116,8 @@ export function calculateHeroCoreAndDerived(
       (sealTotals.coreStr ?? 0) +
       constellationBonuses.coreStr +
       horseBonuses.coreStr +
-      (mtStats?.str ?? 0),
+      (mtStats?.str ?? 0) +
+      passiveBonuses.str,
     int:
       trainedWithOrbs.int +
       (cls.statBonuses.int ?? 0) +
@@ -5681,7 +6129,8 @@ export function calculateHeroCoreAndDerived(
       (sealTotals.coreInt ?? 0) +
       constellationBonuses.coreInt +
       horseBonuses.coreInt +
-      (mtStats?.int ?? 0),
+      (mtStats?.int ?? 0) +
+      passiveBonuses.int,
     ldr:
       trainedWithOrbs.ldr +
       (cls.statBonuses.ldr ?? 0) +
@@ -5693,7 +6142,8 @@ export function calculateHeroCoreAndDerived(
       (sealTotals.coreLdr ?? 0) +
       constellationBonuses.coreLdr +
       horseBonuses.coreLdr +
-      (mtStats?.ldr ?? 0),
+      (mtStats?.ldr ?? 0) +
+      passiveBonuses.ldr,
     agi:
       trainedWithOrbs.agi +
       (cls.statBonuses.agi ?? 0) +
@@ -5705,7 +6155,8 @@ export function calculateHeroCoreAndDerived(
       (sealTotals.coreAgi ?? 0) +
       constellationBonuses.coreAgi +
       horseBonuses.coreAgi +
-      (mtStats?.agi ?? 0),
+      (mtStats?.agi ?? 0) +
+      passiveBonuses.agi,
   };
 
   let bonusAtk = gongsunBonuses.archerAtkBonus + (mtStats?.atk ?? 0);
@@ -5753,7 +6204,8 @@ export function calculateHeroCoreAndDerived(
     (artTotals.evadeBonus ?? 0) +
     (sealTotals.evadeBonus ?? 0) +
     constellationBonuses.evadeBonus +
-    (mtStats?.evade ?? 0);
+    (mtStats?.evade ?? 0) +
+    passiveBonuses.evadeBonus;
   if (techMobilityLv >= 2) {
     bonusMove += 1;
   }
@@ -5829,7 +6281,8 @@ export function calculateHeroCoreAndDerived(
         horseBonuses.atkPct +
         (mtRes?.atkPct ?? 0) +
         (colBonuses?.atkPct ?? 0) +
-        (options?.squadAtkPct ?? 0)) /
+        (options?.squadAtkPct ?? 0) +
+        passiveBonuses.atkPct) /
         100) *
     (fBonus?.atkMult ?? 1);
   const magMult =
@@ -5849,7 +6302,8 @@ export function calculateHeroCoreAndDerived(
         horseBonuses.magPct +
         (mtRes?.magPct ?? 0) +
         (colBonuses?.magPct ?? 0) +
-        (options?.squadMagPct ?? 0)) /
+        (options?.squadMagPct ?? 0) +
+        passiveBonuses.magPct) /
         100) *
     (fBonus?.magMult ?? 1);
   const defMult =
@@ -5869,7 +6323,8 @@ export function calculateHeroCoreAndDerived(
         horseBonuses.defPct +
         (mtRes?.defPct ?? 0) +
         (colBonuses?.defPct ?? 0) +
-        (options?.squadDefPct ?? 0)) /
+        (options?.squadDefPct ?? 0) +
+        passiveBonuses.defPct) /
         100) *
     (fBonus?.defMult ?? 1);
   const hpMult =
@@ -5887,7 +6342,8 @@ export function calculateHeroCoreAndDerived(
         stanceDef.hpPct +
         horseBonuses.hpPct +
         (mtRes?.hpPct ?? 0) +
-        (options?.squadHpPct ?? 0)) /
+        (options?.squadHpPct ?? 0) +
+        passiveBonuses.hpPct) /
         100);
 
   const rawCrit =
@@ -5897,7 +6353,8 @@ export function calculateHeroCoreAndDerived(
     (hero.activeTraits.includes('unstoppable_might') ? 14 : 0) +
     (fBonus?.critBonus ?? 0) +
     (colBonuses?.critBonus ?? 0) +
-    (options?.squadCritBonus ?? 0);
+    (options?.squadCritBonus ?? 0) +
+    passiveBonuses.critBonus;
 
   const critProfile = resolveHeroCritProfile({
     heroId: hero.id,
@@ -7254,6 +7711,10 @@ export function previewAttackDamage(params: {
   ) {
     mitigationMult *= (defender.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL ? 0.74 : 0.8;
   }
+  const passiveCombatEffects = getUnitPassiveSkillCombatEffects(defender);
+  if (passiveCombatEffects.dmgReductionPct > 0) {
+    mitigationMult *= Math.max(0.65, 1 - Math.min(35, passiveCombatEffects.dmgReductionPct) / 100);
+  }
   raw *= Math.max(0.4, mitigationMult);
 
   const assistNames: string[] = [];
@@ -7435,6 +7896,8 @@ export function unitHasSkill(
     BattleUnit,
     | 'heroId'
     | 'equippedSkillIds'
+    | 'equippedNurtureSkillIds'
+    | 'equippedTrainingSkillIds'
     | 'signatureSkillId'
     | 'awakenedSkillId'
     | 'legendAwakened'
@@ -7456,6 +7919,8 @@ export function unitHasSkill(
   if (
     unit.signatureSkillId === skillId ||
     unit.equippedSkillIds.includes(skillId) ||
+    unit.equippedNurtureSkillIds?.includes(skillId) ||
+    unit.equippedTrainingSkillIds?.includes(skillId) ||
     (isMasterEligibleHero(unit.heroId) && skillId === GONGSUNZAN_MASTER_SKILL_META.id) ||
     getHeroSpecialRegimentSkillIds(unit.specialRegimentId, unit.heroId).includes(skillId) ||
     getUnitAllTreasureSkillIds(unit).includes(skillId)
@@ -8339,6 +8804,270 @@ export function rollOrbGacha(params: {
     rolledGrades,
     nextGold: gold - price,
     nextOrbBag: nextBag,
+  };
+}
+
+// === 상점 통합 랜덤 룰렛 (전용 보물 2종 로테이션 + 전술 비서 + 성혼보주 + 능력 병서) ===
+export const ROULETTE_PRICES = {
+  SINGLE: 200,
+  TEN: 1800,
+} as const;
+
+export const ROULETTE_CATEGORY_WEIGHTS = {
+  EXCLUSIVE_ITEM: 6,
+  SKILL_BOOK: 40,
+  ORB: 30,
+  MILITARY_BOOK: 24,
+} as const;
+
+export const ROULETTE_MILITARY_BOOK_WEIGHTS: Record<MilitaryBookGrade, number> = {
+  LOW: 36,
+  MID: 32,
+  HIGH: 22,
+  LEGEND: 10,
+};
+
+export function pickRouletteFeaturedItems(
+  excludeIds?: string[],
+  rng: () => number = Math.random
+): [string, string] {
+  const pool = [...ROULETTE_EXCLUSIVE_ITEM_IDS];
+  const excluded = new Set(excludeIds ?? []);
+  const fresh = pool.filter((id) => !excluded.has(id));
+  const shuffle = (arr: string[]) => {
+    const copy = [...arr];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1)) % (i + 1);
+      const tmp = copy[i];
+      copy[i] = copy[j];
+      copy[j] = tmp;
+    }
+    return copy;
+  };
+  const prioritized = [...shuffle(fresh), ...shuffle(pool.filter((id) => excluded.has(id)))];
+  const first = prioritized[0] ?? pool[0];
+  const second = prioritized.find((id) => id !== first) ?? pool[1] ?? first;
+  return [first, second];
+}
+
+export function rollRandomRoulette(params: {
+  count: 1 | 10;
+  gold: number;
+  rouletteFeaturedItemIds?: [string, string];
+  inventory: InventoryItem[];
+  storedSkillBooks?: Record<string, number>;
+  orbBag?: Partial<OrbBag>;
+  droppedMilitaryBooks?: Partial<Record<MilitaryBookGrade, number>>;
+  rng?: () => number;
+}): {
+  ok: boolean;
+  reason?: string;
+  results: RouletteSpinResult[];
+  usedFeaturedItemIds: [string, string];
+  nextRouletteFeaturedItemIds: [string, string];
+  nextGold: number;
+  nextInventory: InventoryItem[];
+  nextStoredSkillBooks: Record<string, number>;
+  nextOrbBag: OrbBag;
+  nextDroppedMilitaryBooks: Record<MilitaryBookGrade, number>;
+} {
+  const {
+    count,
+    gold,
+    rouletteFeaturedItemIds,
+    inventory,
+    storedSkillBooks = {},
+    orbBag,
+    droppedMilitaryBooks = {},
+    rng = Math.random,
+  } = params;
+
+  const price = count === 10 ? ROULETTE_PRICES.TEN : ROULETTE_PRICES.SINGLE;
+  const normalizedBag = normalizeOrbBag(orbBag);
+  const normalizedBooks: Record<MilitaryBookGrade, number> = {
+    LOW: droppedMilitaryBooks.LOW ?? 0,
+    MID: droppedMilitaryBooks.MID ?? 0,
+    HIGH: droppedMilitaryBooks.HIGH ?? 0,
+    LEGEND: droppedMilitaryBooks.LEGEND ?? 0,
+  };
+  const validFeatured =
+    rouletteFeaturedItemIds &&
+    rouletteFeaturedItemIds.length === 2 &&
+    ROULETTE_EXCLUSIVE_ITEM_IDS.includes(rouletteFeaturedItemIds[0]) &&
+    ROULETTE_EXCLUSIVE_ITEM_IDS.includes(rouletteFeaturedItemIds[1]) &&
+    rouletteFeaturedItemIds[0] !== rouletteFeaturedItemIds[1]
+      ? ([rouletteFeaturedItemIds[0], rouletteFeaturedItemIds[1]] as [string, string])
+      : pickRouletteFeaturedItems([], rng);
+
+  if (gold < price) {
+    return {
+      ok: false,
+      reason: `은화가 부족합니다. (필요: ${price.toLocaleString()}은)`,
+      results: [],
+      usedFeaturedItemIds: validFeatured,
+      nextRouletteFeaturedItemIds: validFeatured,
+      nextGold: gold,
+      nextInventory: [...inventory],
+      nextStoredSkillBooks: { ...storedSkillBooks },
+      nextOrbBag: normalizedBag,
+      nextDroppedMilitaryBooks: normalizedBooks,
+    };
+  }
+
+  const tacticalPool = Object.values(SKILLS).filter(
+    (s) => s.id.startsWith('tac_') && s.id !== GONGSUNZAN_MASTER_SKILL_META.id
+  );
+  const orbWeights: Record<OrbGrade, number> = {
+    COMMON: ORB_DEFS.COMMON.gachaWeight,
+    RARE: ORB_DEFS.RARE.gachaWeight,
+    EPIC: ORB_DEFS.EPIC.gachaWeight,
+    LEGENDARY: ORB_DEFS.LEGENDARY.gachaWeight,
+    MYTHIC: ORB_DEFS.MYTHIC.gachaWeight,
+  };
+  const highOrbWeights: Record<OrbGrade, number> = {
+    COMMON: 0,
+    RARE: 0,
+    EPIC: 72,
+    LEGENDARY: 22,
+    MYTHIC: 6,
+  };
+
+  const nextInventory: InventoryItem[] = [...inventory];
+  const nextStoredSkillBooks: Record<string, number> = { ...storedSkillBooks };
+  const results: RouletteSpinResult[] = [];
+  let hadHighTier = false;
+
+  for (let i = 0; i < count; i++) {
+    const isPitySlot = count === 10 && i === 9 && !hadHighTier;
+    let kind: RouletteSpinResult['kind'];
+    if (isPitySlot) {
+      const hr = rng() * 100;
+      kind =
+        hr < 18
+          ? 'EXCLUSIVE_ITEM'
+          : hr < 50
+          ? 'SKILL_BOOK'
+          : hr < 78
+          ? 'ORB'
+          : 'MILITARY_BOOK';
+    } else {
+      const r = rng() * 100;
+      const wEx = ROULETTE_CATEGORY_WEIGHTS.EXCLUSIVE_ITEM;
+      const wSk = wEx + ROULETTE_CATEGORY_WEIGHTS.SKILL_BOOK;
+      const wOrb = wSk + ROULETTE_CATEGORY_WEIGHTS.ORB;
+      kind =
+        r < wEx
+          ? 'EXCLUSIVE_ITEM'
+          : r < wSk
+          ? 'SKILL_BOOK'
+          : r < wOrb
+          ? 'ORB'
+          : 'MILITARY_BOOK';
+    }
+
+    if (kind === 'EXCLUSIVE_ITEM') {
+      hadHighTier = true;
+      const tplId = rng() < 0.5 ? validFeatured[0] : validFeatured[1];
+      const tpl = ITEM_TEMPLATES[tplId];
+      const instanceId = `rlt_${Date.now()}_${i}_${Math.floor(rng() * 1e6)}`;
+      nextInventory.push({
+        instanceId,
+        templateId: tplId,
+        upgradeLevel: 0,
+      });
+      results.push({
+        kind: 'EXCLUSIVE_ITEM',
+        title: tpl?.name ?? tplId,
+        subtitle: '룰렛 전용 보물 (무제한 스킬)',
+        rarityLabel: tpl?.rarity === 'EPIC' ? '영웅 한정' : '전설 한정',
+        accentColor: '#F5C469',
+        itemTemplateId: tplId,
+        isHighlight: true,
+      });
+    } else if (kind === 'SKILL_BOOK') {
+      const bookGrade = rollRandomSkillBookGrade(rng, isPitySlot);
+      if (bookGrade === 'LEGEND' || bookGrade === 'S') hadHighTier = true;
+      const preferred =
+        bookGrade === 'LEGEND' || bookGrade === 'S'
+          ? tacticalPool.filter((s) => s.baseGrade === 'S' || s.baseGrade === 'A')
+          : tacticalPool;
+      const picked = preferred[Math.floor(rng() * preferred.length)] ?? tacticalPool[0];
+      const key = makeSkillBookKey(picked.id, bookGrade);
+      nextStoredSkillBooks[key] = (nextStoredSkillBooks[key] ?? 0) + 1;
+      results.push({
+        kind: 'SKILL_BOOK',
+        title: picked.name,
+        subtitle: `${getSkillBookGradeLabel(bookGrade)} 전술 비서`,
+        rarityLabel: getSkillBookGradeLabel(bookGrade),
+        accentColor: getSkillBookGradeColor(bookGrade),
+        skillId: picked.id,
+        skillGrade: bookGrade,
+        isHighlight: bookGrade === 'LEGEND' || bookGrade === 'S',
+      });
+    } else if (kind === 'ORB') {
+      const orbGrade = pickWeightedOrbGrade(isPitySlot ? highOrbWeights : orbWeights, rng);
+      if (orbGrade === 'EPIC' || orbGrade === 'LEGENDARY' || orbGrade === 'MYTHIC') {
+        hadHighTier = true;
+      }
+      normalizedBag[orbGrade] += 1;
+      const orbDef = ORB_DEFS[orbGrade];
+      results.push({
+        kind: 'ORB',
+        title: orbDef.name,
+        subtitle: `능력치 +${orbDef.statGain} 성혼보주`,
+        rarityLabel: orbDef.hanja,
+        accentColor: orbDef.accentColor,
+        orbGrade,
+        isHighlight: orbGrade === 'LEGENDARY' || orbGrade === 'MYTHIC',
+      });
+    } else {
+      let mbGrade: MilitaryBookGrade;
+      if (isPitySlot) {
+        mbGrade = rng() < 0.35 ? 'LEGEND' : 'HIGH';
+      } else {
+        const mr = rng() * 100;
+        mbGrade =
+          mr < ROULETTE_MILITARY_BOOK_WEIGHTS.LEGEND
+            ? 'LEGEND'
+            : mr < ROULETTE_MILITARY_BOOK_WEIGHTS.LEGEND + ROULETTE_MILITARY_BOOK_WEIGHTS.HIGH
+            ? 'HIGH'
+            : mr <
+              ROULETTE_MILITARY_BOOK_WEIGHTS.LEGEND +
+                ROULETTE_MILITARY_BOOK_WEIGHTS.HIGH +
+                ROULETTE_MILITARY_BOOK_WEIGHTS.MID
+            ? 'MID'
+            : 'LOW';
+      }
+      if (mbGrade === 'HIGH' || mbGrade === 'LEGEND') hadHighTier = true;
+      normalizedBooks[mbGrade] = (normalizedBooks[mbGrade] ?? 0) + 1;
+      const mbDef = MILITARY_BOOK_DROPS[mbGrade];
+      const mbRarityLabel =
+        mbGrade === 'LEGEND' ? '전설 병서' : mbGrade === 'HIGH' ? '상급 병서' : mbGrade === 'MID' ? '중급 병서' : '초급 병서';
+      results.push({
+        kind: 'MILITARY_BOOK',
+        title: mbDef.name,
+        subtitle: `병서 수련 EXP +${mbDef.expGain.toLocaleString()}`,
+        rarityLabel: mbRarityLabel,
+        accentColor: mbDef.color,
+        militaryBookGrade: mbGrade,
+        isHighlight: mbGrade === 'LEGEND' || mbGrade === 'HIGH',
+      });
+    }
+  }
+
+  // 매 회전마다 룰렛 전용 보물 2종을 새로운 2종으로 로테이션
+  const nextRouletteFeaturedItemIds = pickRouletteFeaturedItems(validFeatured, rng);
+
+  return {
+    ok: true,
+    results,
+    usedFeaturedItemIds: validFeatured,
+    nextRouletteFeaturedItemIds,
+    nextGold: gold - price,
+    nextInventory,
+    nextStoredSkillBooks,
+    nextOrbBag: normalizedBag,
+    nextDroppedMilitaryBooks: normalizedBooks,
   };
 }
 
