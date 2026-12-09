@@ -40,6 +40,7 @@ import {
   GONGSUNZAN_MASTER_SKILL_META,
   HERO_TEMPLATES,
   ITEM_TEMPLATES,
+  MASTER_TREASURE_MATERIALS,
   MILITARY_BOOK_DROPS,
   SKILLS,
   TERRAIN_INFO,
@@ -63,6 +64,7 @@ import {
   CitadelReadinessStanceId,
   CitadelStratagemOpId,
   ComboSkillDef,
+  CommandSealState,
   CommanderTacticId,
   DuelStance,
   Faction,
@@ -71,6 +73,9 @@ import {
   HeroInstance,
   HorseInstance,
   InventoryItem,
+  MasterTreasureInstance,
+  MasterTreasureMaterialId,
+  MasterTreasureSlotId,
   MissionDef,
   Rarity,
   SkillDef,
@@ -78,6 +83,7 @@ import {
   StatusEffectType,
   StrategicFlagState,
   TerrainType,
+  WarArtState,
 } from '../types/game';
 import {
   BattleCoopForecast,
@@ -94,6 +100,8 @@ import {
   computeCitadelStratagemOpBonus,
   evaluateCollections,
   evaluateDuelExchange,
+  evaluateLegionResonance,
+  evaluateMasterTreasureLoadout,
   getAdjacentBondedAllies,
   getAllEnemyThreatTiles,
   getBaekmaCounterBlockChance,
@@ -114,9 +122,11 @@ import {
   getGongsunSkillCap,
   getHeroActiveTroopClass,
   getHeroAffectionCap,
+  getHeroAssignedCommandSeal,
   getHeroAssignedHorse,
   getHeroAssignedSpecialRegiment,
   getHeroAssignedStrategicFlag,
+  getHeroAssignedWarArt,
   getHeroHorseBonuses,
   getHeroSpecialRegimentSkillIds,
   getHeroStrategicFlagSkillIds,
@@ -154,6 +164,7 @@ import {
   isLubuBingzhouFullConditionActive,
   manhattanDist,
   previewAttackDamage,
+  rollMasterTreasureBattleDrops,
   shouldShowUnitBanner,
   unitHasArmor,
   unitHasSkill,
@@ -190,6 +201,10 @@ interface BattleViewProps {
   bonds: Record<string, BondState>;
   specialRegiments?: Record<string, SpecialRegimentState>;
   strategicFlags?: Record<string, StrategicFlagState>;
+  warArts?: Record<string, WarArtState>;
+  commandSeals?: Record<string, CommandSealState>;
+  masterTreasures?: MasterTreasureInstance[];
+  equippedMasterTreasures?: Partial<Record<MasterTreasureSlotId, string>>;
   horses?: HorseInstance[];
   citadelGovernance?: CitadelGovernanceOptions;
   citadelReadinessStance?: CitadelReadinessStanceId;
@@ -472,6 +487,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
   bonds,
   specialRegiments = {},
   strategicFlags = {},
+  warArts = {},
+  commandSeals = {},
+  masterTreasures = [],
+  equippedMasterTreasures = {},
   horses = [],
   citadelGovernance,
   citadelReadinessStance = 'NORMAL_GARRISON',
@@ -563,6 +582,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const unitDocLv = getDocLv(unitFormId);
         const assignedReg = getHeroAssignedSpecialRegiment(slot.heroId, specialRegiments);
         const assignedFlag = getHeroAssignedStrategicFlag(slot.heroId, strategicFlags);
+        const assignedWarArt = getHeroAssignedWarArt(slot.heroId, warArts);
+        const assignedSeal = getHeroAssignedCommandSeal(slot.heroId, commandSeals);
+        const legionRes = evaluateLegionResonance({
+          heroId: slot.heroId,
+          specialRegiments,
+          strategicFlags,
+          warArts,
+          commandSeals,
+        });
         const assignedHorse = getHeroAssignedHorse(slot.heroId, horses);
         const horseBonuses = getHeroHorseBonuses(assignedHorse);
 
@@ -582,16 +610,26 @@ export const BattleView: React.FC<BattleViewProps> = ({
           activeCitadelEdicts,
           specialRegiments,
           strategicFlags,
+          warArts,
+          commandSeals,
+          masterTreasures,
+          equippedMasterTreasures,
           readinessStanceId: citadelReadinessStance,
           horses,
           citadelGovernance,
         });
 
         const masterEligible = isMasterEligibleHero(slot.heroId);
+        const mtEval = masterEligible
+          ? evaluateMasterTreasureLoadout(masterTreasures, equippedMasterTreasures)
+          : null;
         const gongsunRank = masterEligible ? getGongsunMasterRank(hero) : 0;
         const gongsunSkillLv = masterEligible ? getGongsunMasterSkillLevel(hero) : 0;
         const regimentStartSp = assignedReg?.bonuses.totals.startSp ?? 0;
         const flagStartSpBonus = assignedFlag?.bonuses.totals.startSp ?? 0;
+        const warArtStartSpBonus = assignedWarArt?.bonuses.totals.startSp ?? 0;
+        const sealStartSpBonus = assignedSeal?.bonuses.totals.startSp ?? 0;
+        const masterTreasureStartSp = mtEval?.totals.startSp ?? 0;
         const resolveSlotTemplateId = (slotKey: keyof NonNullable<HeroInstance['equippedItems']>) => {
           const instId = hero.equippedItems?.[slotKey];
           return instId ? inventory.find((i) => i.instanceId === instId)?.templateId : undefined;
@@ -656,6 +694,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
             colEval.bonuses.startSp +
             regimentStartSp +
             flagStartSpBonus +
+            warArtStartSpBonus +
+            sealStartSpBonus +
+            legionRes.bonuses.startSp +
+            masterTreasureStartSp +
             horseBonuses.startSp +
             weaponStartSp +
             bookStartSp +
@@ -795,6 +837,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
           strategicFlagId: assignedFlag?.def.id,
           strategicFlagLevel: assignedFlag?.bonuses.level,
           strategicFlagHeirloomActive: assignedFlag?.isHeirloom,
+          warArtId: assignedWarArt?.def.id,
+          warArtLevel: assignedWarArt?.bonuses.level,
+          warArtHeirloomActive: assignedWarArt?.isHeirloom,
+          commandSealId: assignedSeal?.def.id,
+          commandSealLevel: assignedSeal?.bonuses.level,
+          commandSealHeirloomActive: assignedSeal?.isHeirloom,
+          legionResonanceTier: legionRes.tier,
           readinessStanceId: citadelReadinessStance,
           specialRegimentExtraActionUsed: false,
           lubuBingzhouExtraActionUsed: false,
@@ -806,6 +855,19 @@ export const BattleView: React.FC<BattleViewProps> = ({
           horseHoofLevel: assignedHorse?.hoofLevel,
           horseSkillIds: assignedHorse?.skillIds,
           castleArmorPiercePct: castleBuffs.armorPiercePct ?? 0,
+          ...(mtEval && mtEval.equippedCount > 0
+            ? {
+                masterTreasureIds: Object.keys(mtEval.equippedBySlot) as MasterTreasureSlotId[],
+                masterTreasureBonuses: {
+                  defPiercePct: mtEval.totals.defPiercePct,
+                  dmgTakenReductionPct: mtEval.totals.dmgTakenReductionPct,
+                  counterDmgPct: mtEval.totals.counterDmgPct,
+                  lifestealPct: mtEval.totals.lifestealPct,
+                  specialSkillPct: mtEval.totals.specialSkillPct,
+                  resonanceTier: mtEval.resonanceTier,
+                },
+              }
+            : {}),
         };
       });
 
@@ -1552,6 +1614,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
         ? getMilitaryBookDropCount(mission.difficulty, mission.category, lootBonusTotal)
         : 0;
       const masterBooksEarned = victory ? 120 + mission.difficulty * 30 : 30;
+      const masterTreasureMaterials = victory
+        ? rollMasterTreasureBattleDrops({
+            victory: true,
+            difficulty: mission.difficulty,
+            towerFloor: mission.towerFloor,
+            raidBossId: mission.raidBossId,
+            lootBonusPct: lootBonusTotal,
+          })
+        : undefined;
 
       const builtSummary: BattleResultSummary = {
         victory,
@@ -1571,6 +1642,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         droppedBookGrade,
         droppedBookCount,
         masterBooksEarned,
+        masterTreasureMaterials,
       };
 
       if (victory) {
@@ -9180,7 +9252,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
             </div>
 
             {/* Bond Gains, Book Drops & Loot */}
-            {(summary.bondGains.length > 0 || summary.droppedItems.length > 0 || summary.droppedBookGrade) && (
+            {(summary.bondGains.length > 0 ||
+              summary.droppedItems.length > 0 ||
+              summary.droppedBookGrade ||
+              (summary.masterTreasureMaterials &&
+                Object.values(summary.masterTreasureMaterials).some((v) => (v ?? 0) > 0))) && (
               <div className="border-t border-[#3E2F20] pt-3 space-y-2 text-xs">
                 {summary.bondGains.slice(0, 6).map((bg) => (
                   <div key={bg.pairKey} className="text-[#5ED098]">
@@ -9188,6 +9264,41 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     {bg.leveledUp && <strong className="text-[#D4A853] ml-1.5">인연 등급 상승!</strong>}
                   </div>
                 ))}
+                {summary.masterTreasureMaterials &&
+                  Object.values(summary.masterTreasureMaterials).some((v) => (v ?? 0) > 0) && (
+                    <div
+                      data-testid="battle-victory-master-materials"
+                      className="p-2.5 rounded-lg bg-[#1A140C] border border-[#D4A853]/65 space-y-1"
+                    >
+                      <div className="font-bold text-[#F5D689]">
+                        명장 보물 희귀 재료 획득 (성채 군기공방 전용)
+                      </div>
+                      <div className="flex flex-wrap gap-2 text-[11px] font-mono-num">
+                        {(Object.entries(summary.masterTreasureMaterials) as [MasterTreasureMaterialId, number][])
+                          .filter(([, qty]) => qty > 0)
+                          .map(([mid, qty]) => {
+                            const mat = MASTER_TREASURE_MATERIALS[mid];
+                            const matColor =
+                              mat?.rarity === 'MYTHIC'
+                                ? '#F472B6'
+                                : mat?.rarity === 'LEGENDARY'
+                                ? '#F5B041'
+                                : mat?.rarity === 'EPIC'
+                                ? '#BA85E8'
+                                : '#F5D689';
+                            return (
+                              <span
+                                key={mid}
+                                className="px-2 py-0.5 rounded bg-[#140F0A] border border-[#5D482A]"
+                                style={{ color: matColor }}
+                              >
+                                {mat?.name ?? mid} ×{qty}
+                              </span>
+                            );
+                          })}
+                      </div>
+                    </div>
+                  )}
                 {summary.droppedBookGrade && (summary.droppedBookCount ?? 0) > 0 && (() => {
                   const bkDrop = MILITARY_BOOK_DROPS[summary.droppedBookGrade];
                   return (

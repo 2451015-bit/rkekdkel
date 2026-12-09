@@ -36,7 +36,7 @@ export const STRATEGY_TECH_DEFS: StrategyTechDef[] = [
     tier: 2,
     title: '예봉 연마',
     hanja: '銳鋒硏磨',
-    description: '무기와 전술 병법 연마로 물리 공격력과 책략 위력을 동시에 끌어올립니다.',
+    description: '무기와 전술 서책 연마로 물리 공격력과 책략 위력을 동시에 끌어올립니다.',
     effectPerLevelLabel: '전군 공격·책략 +4%',
     maxLevel: 3,
     fameCostBase: 65,

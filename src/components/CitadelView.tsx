@@ -44,6 +44,9 @@ import {
   CITADEL_WORKSHOP_RECIPES,
   HERO_TEMPLATES,
   ITEM_TEMPLATES,
+  MASTER_TREASURE_MATERIALS,
+  MASTER_TREASURE_PREVIEWS,
+  MASTER_TREASURE_SLOT_DEFS,
   MILITARY_BOOK_DROPS,
   ORB_CITADEL_CRAFT_COST,
   ORB_DEFS,
@@ -76,6 +79,9 @@ import {
   HeroInstance,
   HorseInstance,
   HorseItemBag,
+  MasterTreasureInstance,
+  MasterTreasureMaterialId,
+  MasterTreasureSlotId,
   MilitaryBookGrade,
   MissionDef,
   OrbBag,
@@ -101,10 +107,14 @@ import {
   HORSE_GRADE_META,
   HORSE_SKILL_MAP,
   HORSE_SKILLS,
+  MAX_CITADEL_MASTER_FORGE_INVESTMENT,
   MAX_HOOF_LEVEL,
   MAX_HORSE_LEVEL,
+  MAX_MASTER_TREASURE_ENHANCE,
   canCraftWorkshopRecipe,
   computeCitadelStratagemOpBonus,
+  computeMasterTreasureForgeStats,
+  evaluateCitadelMasterForge,
   getBuildingOfficerSynergy,
   getBuildingUpgradeCost,
   getCastleGlobalBuffs,
@@ -118,6 +128,10 @@ import {
   getDailyWorkshopMaterialYields,
   getHeroHorseBonuses,
   getHorseRequiredExp,
+  getMasterTreasureCraftCost,
+  getMasterTreasureEffectiveStats,
+  getMasterTreasureEnhanceCost,
+  getMasterTreasureSublimateInfo,
   getUnlockedWorkshopMaterials,
   normalizeOrbBag,
 } from '../utils/combatMath';
@@ -206,10 +220,21 @@ interface CitadelViewProps {
   citadelDispatches?: CitadelDispatchSlot[];
   onAssignCitadelDispatch?: (missionId: CitadelDispatchMissionId, heroId: string) => string;
   onCancelCitadelDispatch?: (heroId: string) => string;
+  initialTab?: CitadelTab;
+  tabNonce?: number;
+  citadelMasterForgeInvestment?: number;
+  masterTreasureMaterials?: Partial<Record<MasterTreasureMaterialId, number>>;
+  masterTreasures?: MasterTreasureInstance[];
+  equippedMasterTreasures?: Partial<Record<MasterTreasureSlotId, string>>;
+  onInvestMasterForge?: () => string;
+  onCraftMasterTreasure?: (slotId: MasterTreasureSlotId) => string;
+  onEnhanceMasterTreasure?: (treasureId: string) => string;
+  onSublimateMasterTreasure?: (treasureId: string) => string;
+  onEquipMasterTreasure?: (slotId: MasterTreasureSlotId, treasureId: string | undefined) => string;
   compact?: boolean;
 }
 
-type CitadelTab = 'MAP' | 'COUNCIL' | 'STRATEGY' | 'CRAFT' | 'STABLE';
+export type CitadelTab = 'MAP' | 'COUNCIL' | 'STRATEGY' | 'CRAFT' | 'STABLE';
 type BuildingCategoryFilter = 'ALL' | 'CIV' | 'MILITARY' | 'SUPPLY';
 
 const BUILDING_ICONS: Record<BuildingId, React.ReactNode> = {
@@ -312,9 +337,20 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   citadelDispatches = [],
   onAssignCitadelDispatch,
   onCancelCitadelDispatch,
+  initialTab,
+  tabNonce = 0,
+  citadelMasterForgeInvestment = 0,
+  masterTreasureMaterials = {},
+  masterTreasures = [],
+  equippedMasterTreasures = {},
+  onInvestMasterForge,
+  onCraftMasterTreasure,
+  onEnhanceMasterTreasure,
+  onSublimateMasterTreasure,
+  onEquipMasterTreasure,
   compact = false,
 }) => {
-  const [activeTab, setActiveTab] = useState<CitadelTab>('MAP');
+  const [activeTab, setActiveTab] = useState<CitadelTab>(initialTab ?? 'MAP');
   const [buildingFilter, setBuildingFilter] = useState<BuildingCategoryFilter>('ALL');
   const [mapViewMode, setMapViewMode] = useState<'CARDS' | 'MAP'>('MAP');
   const [selectedBuildingId, setSelectedBuildingId] = useState<BuildingId>('grand_citadel');
@@ -322,6 +358,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   const [mapFeedback, setMapFeedback] = useState<string | null>(null);
   const [strategyFeedback, setStrategyFeedback] = useState<string | null>(null);
   const [workshopFeedback, setWorkshopFeedback] = useState<string | null>(null);
+  const [masterForgeFeedback, setMasterForgeFeedback] = useState<string | null>(null);
   const [orbCraftResult, setOrbCraftResult] = useState<{
     grades: OrbGrade[];
     message: string;
@@ -330,7 +367,17 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   const [showHorseCodex, setShowHorseCodex] = useState(false);
   const [dispatchHeroByMission, setDispatchHeroByMission] = useState<Partial<Record<CitadelDispatchMissionId, string>>>({});
 
+  useEffect(() => {
+    if (tabNonce > 0 && initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [tabNonce, initialTab]);
+
   const citadelTotalLevel = useMemo(() => getCitadelTotalLevel(buildings), [buildings]);
+  const masterForgeEval = useMemo(
+    () => evaluateCitadelMasterForge(buildings, citadelMasterForgeInvestment),
+    [buildings, citadelMasterForgeInvestment]
+  );
   const unlockedWorkshopMats = useMemo(() => getUnlockedWorkshopMaterials(buildings), [buildings]);
   const dailyWorkshopYields = useMemo(() => getDailyWorkshopMaterialYields(buildings), [buildings]);
   const normalizedOrbBag = useMemo(() => normalizeOrbBag(orbBag), [orbBag]);
@@ -734,7 +781,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             },
             {
               id: 'CRAFT',
-              label: '군기공방 · 서고',
+              label: `군기공방 · 명장보물 (${masterTreasures.length})`,
               icon: <Hammer className="w-3.5 h-3.5" />,
             },
             {
@@ -1908,6 +1955,375 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
       {/* ===================================================================== */}
       {activeTab === 'CRAFT' && (
         <div className="space-y-4">
+          {/* 성채 독점: 명장 전용 보물 공방 (명검 · 깃발 · 보무) */}
+          <div
+            data-testid="citadel-master-treasure-forge"
+            className="rounded-xl bg-[#191512] border border-[#D4A853]/65 p-4 space-y-3.5 shadow-lg"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Crown className="w-4 h-4 text-[#F5D689]" />
+                <h2 className="text-sm font-bold text-[#FAF0DC]">
+                  [성채 독점] 명장 보물 공방 · 명검 · 깃발 · 보무 단조
+                </h2>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono-num tabular-nums">
+                <span className="px-2 py-0.5 rounded bg-[#231B12] border border-[#7E6137] text-[#F5D689]">
+                  공방 투자 Lv.{masterForgeEval.investmentLevel}/{MAX_CITADEL_MASTER_FORGE_INVESTMENT}
+                </span>
+                <span
+                  className="px-2 py-0.5 rounded border font-bold"
+                  style={{
+                    color: masterForgeEval.qualityColor,
+                    borderColor: `${masterForgeEval.qualityColor}80`,
+                    backgroundColor: '#14110D',
+                  }}
+                >
+                  현재 품질: {masterForgeEval.qualityLabel} (배율 ×{masterForgeEval.statMultiplier.toFixed(2)})
+                </span>
+                <span className="text-[#CBBBA0]">공방 지수 {masterForgeEval.forgeScore}</span>
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-[#4D3B26] bg-[#13100C] p-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-1 text-xs min-w-0 flex-1">
+                <p className="text-[#E6DAC5] leading-relaxed">
+                  명장(공손찬) 전용 3대 보물은 <strong>오직 성채 공방</strong>에서만 제작·연마·승화할 수 있습니다.
+                  성채 시설 레벨(본진·철공소·서고·대장간)과 <strong>공방 투자</strong>가 높을수록 보물의 등급과 능력치가 상승합니다.
+                </p>
+                <div className="text-[11px] text-[#B8A58B] font-mono-num">
+                  고난이도 전용 재료 수급처: <strong className="text-[#F5B041]">패업 정벌 5★ 이상 · 무한 비무탑 10층 이상 · 천하 거수(월드보스)</strong> 승리 또는 소탕
+                </div>
+              </div>
+              {masterForgeEval.investmentLevel < MAX_CITADEL_MASTER_FORGE_INVESTMENT && masterForgeEval.nextInvestCost ? (
+                <button
+                  type="button"
+                  data-testid="citadel-master-forge-invest-btn"
+                  disabled={
+                    !onInvestMasterForge ||
+                    gold < masterForgeEval.nextInvestCost.gold ||
+                    wood < masterForgeEval.nextInvestCost.wood ||
+                    iron < masterForgeEval.nextInvestCost.iron ||
+                    stone < masterForgeEval.nextInvestCost.stone
+                  }
+                  onClick={() => {
+                    if (!onInvestMasterForge) return;
+                    setMasterForgeFeedback(onInvestMasterForge());
+                  }}
+                  className={`shrink-0 px-3.5 py-2 rounded-lg border text-xs font-bold whitespace-nowrap transition-colors ${
+                    gold >= masterForgeEval.nextInvestCost.gold &&
+                    wood >= masterForgeEval.nextInvestCost.wood &&
+                    iron >= masterForgeEval.nextInvestCost.iron &&
+                    stone >= masterForgeEval.nextInvestCost.stone
+                      ? 'border-[#D4A853] bg-gradient-to-b from-[#6B4E24] to-[#463114] hover:brightness-110 text-[#FFF4DA] cursor-pointer shadow'
+                      : 'border-[#3E3225] bg-[#1A1510] text-[#7D6C58] cursor-not-allowed'
+                  }`}
+                >
+                  <div>공방 투자 +1 (Lv.{masterForgeEval.investmentLevel + 1})</div>
+                  <div className="text-[10px] font-mono-num text-[#E8D5B0]">
+                    은화 {masterForgeEval.nextInvestCost.gold.toLocaleString()} · 목 {masterForgeEval.nextInvestCost.wood} · 철 {masterForgeEval.nextInvestCost.iron} · 석 {masterForgeEval.nextInvestCost.stone}
+                  </div>
+                </button>
+              ) : (
+                <span className="shrink-0 px-3 py-1.5 rounded-lg border border-[#D4A853] bg-[#2D2214] text-xs font-bold text-[#F5D689]">
+                  공방 투자 최대 (Lv.{MAX_CITADEL_MASTER_FORGE_INVESTMENT})
+                </span>
+              )}
+            </div>
+
+            {masterForgeFeedback && (
+              <div className="px-3 py-2 rounded-lg bg-[#241B12] border border-[#D4A853]/65 text-xs font-semibold text-[#FFE9B8]">
+                {masterForgeFeedback}
+              </div>
+            )}
+
+            {/* 4 High-Difficulty Exclusive Materials */}
+            <div className="grid grid-cols-2 @2xl:grid-cols-4 gap-2">
+              {Object.values(MASTER_TREASURE_MATERIALS).map((mat) => {
+                const owned = masterTreasureMaterials[mat.id] ?? 0;
+                const matColor =
+                  mat.rarity === 'MYTHIC'
+                    ? '#F472B6'
+                    : mat.rarity === 'LEGENDARY'
+                    ? '#F5B041'
+                    : mat.rarity === 'EPIC'
+                    ? '#BA85E8'
+                    : '#60A5FA';
+                return (
+                  <div
+                    key={mat.id}
+                    data-testid={`master-mat-${mat.id}`}
+                    className="rounded-lg border border-[#443525] bg-[#14100B] p-2.5 space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="text-xs font-bold" style={{ color: matColor }}>
+                        {mat.name} ({mat.hanja})
+                      </span>
+                      <span className="text-xs font-mono-num font-extrabold text-[#FAF0DC]">
+                        보유 {owned}
+                      </span>
+                    </div>
+                    <div className="text-[10.5px] text-[#B7A68F]">{mat.description}</div>
+                    <div className="text-[10px] text-[#8F7F6B]">수급: {mat.sourceDesc}</div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* 3 Master Treasure Craft Recipes (명검 / 깃발 / 보무) */}
+            <div className="grid grid-cols-1 @xl:grid-cols-3 gap-3">
+              {Object.values(MASTER_TREASURE_SLOT_DEFS).map((slotDef) => {
+                const previewInfo = MASTER_TREASURE_PREVIEWS.find((p) => p.id === slotDef.slotId);
+                const computed = computeMasterTreasureForgeStats(
+                  slotDef.slotId,
+                  buildings,
+                  citadelMasterForgeInvestment
+                );
+                const previewStats = computed.stats;
+                const cost = getMasterTreasureCraftCost(
+                  slotDef.slotId,
+                  buildings,
+                  citadelMasterForgeInvestment
+                );
+                const canAffordResources =
+                  gold >= cost.gold && wood >= cost.wood && iron >= cost.iron && stone >= cost.stone;
+                const canAffordMats = (Object.entries(cost.materials) as [MasterTreasureMaterialId, number][]).every(
+                  ([mid, qty]) => (masterTreasureMaterials[mid] ?? 0) >= qty
+                );
+                const canCraft = canAffordResources && canAffordMats && Boolean(onCraftMasterTreasure);
+                return (
+                  <div
+                    key={slotDef.slotId}
+                    data-testid={`master-craft-card-${slotDef.slotId}`}
+                    className="rounded-lg border border-[#5B452F] bg-[#14100B] p-3 flex flex-col justify-between gap-2.5"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-extrabold text-[#F5E6C8]">
+                          {slotDef.name} <span className="text-[11px] font-normal text-[#B89F7D]">({slotDef.hanja})</span>
+                        </span>
+                        <span
+                          className="px-1.5 py-0.5 rounded text-[10px] font-bold border"
+                          style={{
+                            color: masterForgeEval.qualityColor,
+                            borderColor: `${masterForgeEval.qualityColor}77`,
+                            backgroundColor: '#1B150E',
+                          }}
+                        >
+                          {masterForgeEval.qualityLabel}
+                        </span>
+                      </div>
+                      <div className="text-[11px] font-semibold text-[#F5D689]">{computed.name}</div>
+                      <p className="text-[11px] text-[#C8B8A0] leading-relaxed">
+                        {previewInfo?.description ?? slotDef.roleSummary}
+                      </p>
+                      <div className="p-2 rounded bg-[#1B150E] border border-[#3E3022] text-[10.5px] font-mono-num text-[#7CE4AF] space-y-0.5">
+                        <div>
+                          공 +{previewStats.atk} · 책 +{previewStats.mag} · 방 +{previewStats.def} · 병력 +{previewStats.hp}
+                        </div>
+                        <div>
+                          치명 +{previewStats.crit}% · 관통 +{previewStats.defPiercePct}% · 경감 +{previewStats.dmgTakenReductionPct}% · 개전SP +{previewStats.startSp} · 삭풍 +{previewStats.specialSkillPct}%
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5 text-[10.5px] font-mono-num">
+                        <span className={gold >= cost.gold ? 'text-[#F5D689]' : 'text-[#E06A5A]'}>
+                          은화 {cost.gold.toLocaleString()}
+                        </span>
+                        <span className={wood >= cost.wood && iron >= cost.iron && stone >= cost.stone ? 'text-[#CBBBA0]' : 'text-[#E06A5A]'}>
+                          · 목 {cost.wood} / 철 {cost.iron} / 석 {cost.stone}
+                        </span>
+                        {(Object.entries(cost.materials) as [MasterTreasureMaterialId, number][]).map(([mid, qty]) => {
+                          const mDef = MASTER_TREASURE_MATERIALS[mid];
+                          const have = masterTreasureMaterials[mid] ?? 0;
+                          return (
+                            <span
+                              key={mid}
+                              className={have >= qty ? 'text-[#8FE0B5]' : 'text-[#E06A5A]'}
+                            >
+                              · {mDef?.name ?? mid} {have}/{qty}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      data-testid={`master-craft-btn-${slotDef.slotId}`}
+                      disabled={!canCraft}
+                      onClick={() => {
+                        if (!onCraftMasterTreasure) return;
+                        setMasterForgeFeedback(onCraftMasterTreasure(slotDef.slotId));
+                      }}
+                      className={`w-full py-2 px-3 rounded border text-xs font-bold transition-colors ${
+                        canCraft
+                          ? 'border-[#D4A853] bg-gradient-to-b from-[#7E5D30] to-[#563D1C] hover:brightness-110 text-[#FFF5DC] cursor-pointer shadow'
+                          : 'border-[#3E3024] bg-[#1C1610] text-[#6E5C4A] cursor-not-allowed'
+                      }`}
+                    >
+                      {slotDef.name} 제작하기
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Crafted Master Treasures Inventory & Enhance/Sublimate/Equip */}
+            <div className="pt-2 border-t border-[#3E3022] space-y-2">
+              <div className="flex items-center justify-between text-xs flex-wrap gap-1">
+                <span className="font-bold text-[#F5D689]">
+                  보유 명장 보물 ({masterTreasures.length}점) · 공손찬 장착 {Object.values(equippedMasterTreasures).filter(Boolean).length}/3
+                </span>
+                <span className="text-[11px] text-[#A8967E]">
+                  공방 지수 상승 시 [성채 승화]로 기존 보물 기본 성능을 현재 성채 수준으로 끌어올릴 수 있습니다.
+                </span>
+              </div>
+              {masterTreasures.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-[#463626] bg-[#130F0B] p-3 text-center text-xs text-[#9E8B74]">
+                  아직 제작한 명장 보물이 없습니다. 고난이도 전장에서 재료를 수집해 명검 · 깃발 · 보무를 제작하세요.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 @xl:grid-cols-2 gap-2.5">
+                  {masterTreasures.map((item) => {
+                    const effStats = getMasterTreasureEffectiveStats(item);
+                    const sublimate = getMasterTreasureSublimateInfo(item, buildings, citadelMasterForgeInvestment);
+                    const enhCost = getMasterTreasureEnhanceCost(item);
+                    const isEquipped = equippedMasterTreasures[item.slotId] === item.instanceId;
+                    const qualityColor =
+                      item.qualityTier === 5
+                        ? '#F472B6'
+                        : item.qualityTier === 4
+                        ? '#F5B041'
+                        : item.qualityTier === 3
+                        ? '#A78BFA'
+                        : item.qualityTier === 2
+                        ? '#60A5FA'
+                        : '#5ED098';
+                    const canEnhance =
+                      Boolean(enhCost) &&
+                      Boolean(onEnhanceMasterTreasure) &&
+                      gold >= (enhCost?.gold ?? 0) &&
+                      refinementStones >= (enhCost?.stones ?? 0) &&
+                      iron >= (enhCost?.iron ?? 0) &&
+                      (Object.entries(enhCost?.materials ?? {}) as [MasterTreasureMaterialId, number][]).every(
+                        ([mid, qty]) => (masterTreasureMaterials[mid] ?? 0) >= qty
+                      );
+                    const canSublimate =
+                      sublimate.canSublimate &&
+                      Boolean(onSublimateMasterTreasure) &&
+                      gold >= sublimate.cost.gold &&
+                      (Object.entries(sublimate.cost.materials) as [MasterTreasureMaterialId, number][]).every(
+                        ([mid, qty]) => (masterTreasureMaterials[mid] ?? 0) >= qty
+                      );
+                    const enhMatLabel = enhCost
+                      ? (Object.entries(enhCost.materials) as [MasterTreasureMaterialId, number][])
+                          .map(([mid, qty]) => `${MASTER_TREASURE_MATERIALS[mid]?.name ?? mid} ${qty}`)
+                          .join(' · ')
+                      : '';
+                    const subMatLabel = (Object.entries(sublimate.cost.materials) as [MasterTreasureMaterialId, number][])
+                      .map(([mid, qty]) => `${MASTER_TREASURE_MATERIALS[mid]?.name ?? mid} ${qty}`)
+                      .join(' · ');
+                    return (
+                      <div
+                        key={item.instanceId}
+                        data-testid={`master-treasure-item-${item.instanceId}`}
+                        className={`rounded-lg border p-3 space-y-2 ${
+                          isEquipped
+                            ? 'border-[#D4A853] bg-[#211A10]'
+                            : 'border-[#453526] bg-[#13100B]'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className="px-1.5 py-0.5 rounded text-[10px] font-bold border shrink-0"
+                              style={{
+                                color: qualityColor,
+                                borderColor: `${qualityColor}80`,
+                                backgroundColor: '#1B150E',
+                              }}
+                            >
+                              {item.qualityLabel}
+                            </span>
+                            <span className="text-xs font-extrabold text-[#F5E6C8] truncate">
+                              {item.name} {item.enhancementLevel > 0 ? `+${item.enhancementLevel}` : ''}
+                            </span>
+                          </div>
+                          {isEquipped && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#193322] border border-[#4EA770] text-[10px] font-bold text-[#88F0B4]">
+                              공손찬 장착 중
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] font-mono-num text-[#9ADCB6]">
+                          공 +{effStats.atk} · 책 +{effStats.mag} · 방 +{effStats.def} · 병력 +{effStats.hp} · 치명 +{effStats.crit}% · 관통 +{effStats.defPiercePct}% · 경감 +{effStats.dmgTakenReductionPct}% · 개전SP +{effStats.startSp} · 삭풍 +{effStats.specialSkillPct}%
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                          {onEquipMasterTreasure && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setMasterForgeFeedback(
+                                  onEquipMasterTreasure(item.slotId, isEquipped ? undefined : item.instanceId)
+                                )
+                              }
+                              className={`px-2.5 py-1 rounded border text-[11px] font-bold cursor-pointer ${
+                                isEquipped
+                                  ? 'border-[#8D4B46] bg-[#361C1B] text-[#F5ACA3]'
+                                  : 'border-[#58916C] bg-[#173021] text-[#9CF2C1]'
+                              }`}
+                            >
+                              {isEquipped ? '장착 해제' : '공손찬 장착'}
+                            </button>
+                          )}
+                          {enhCost ? (
+                            <button
+                              type="button"
+                              disabled={!canEnhance}
+                              onClick={() => {
+                                if (!onEnhanceMasterTreasure) return;
+                                setMasterForgeFeedback(onEnhanceMasterTreasure(item.instanceId));
+                              }}
+                              className={`px-2.5 py-1 rounded border text-[11px] font-bold ${
+                                canEnhance
+                                  ? 'border-[#D4A853] bg-[#302312] text-[#F5D689] cursor-pointer hover:brightness-110'
+                                  : 'border-[#3A2F24] bg-[#18130E] text-[#6F6050] cursor-not-allowed'
+                              }`}
+                              title={`은화 ${enhCost.gold} · 제련석 ${enhCost.stones} · 철 ${enhCost.iron} · ${enhMatLabel}`}
+                            >
+                              연마 +1 (은화 {enhCost.gold.toLocaleString()} · 제련석 {enhCost.stones} · 철 {enhCost.iron} · {enhMatLabel})
+                            </button>
+                          ) : (
+                            <span className="px-2 py-1 rounded border border-[#5D4927] bg-[#211A10] text-[10.5px] font-bold text-[#F5D689]">
+                              +{MAX_MASTER_TREASURE_ENHANCE} 최대 연마
+                            </span>
+                          )}
+                          {sublimate.canSublimate && (
+                            <button
+                              type="button"
+                              disabled={!canSublimate}
+                              onClick={() => {
+                                if (!onSublimateMasterTreasure) return;
+                                setMasterForgeFeedback(onSublimateMasterTreasure(item.instanceId));
+                              }}
+                              className={`px-2.5 py-1 rounded border text-[11px] font-bold ${
+                                canSublimate
+                                  ? 'border-[#BA85E8] bg-[#2A1C3A] text-[#E6C7FF] cursor-pointer hover:brightness-110'
+                                  : 'border-[#3D2E4D] bg-[#191420] text-[#7D6E8F] cursor-not-allowed'
+                              }`}
+                            >
+                              성채 승화 (은화 {sublimate.cost.gold.toLocaleString()} · {subMatLabel})
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+
           {/* 신화 공방: 성채 레벨 연동 전용 재료 수급 및 신화 원거리 무기 단조 */}
           <div
             data-testid="citadel-mythic-workshop"

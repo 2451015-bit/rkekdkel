@@ -30,6 +30,8 @@ import {
   ENEMY_TEMPLATES,
   FORMATIONS,
   SKILLS,
+  HERO_TEMPLATES,
+  MASTER_TREASURE_MATERIALS,
   TERRAIN_INFO,
   TRAITS,
   TROOP_CLASSES,
@@ -50,6 +52,7 @@ import {
 } from '../types/game';
 import {
   calculateEnemyDerived,
+  getMissionMasterTreasureDropInfo,
   getSkillDisplayName,
   getSkillEffectiveSpCost,
   getSkillGradeBadgeLabel,
@@ -1080,6 +1083,22 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                   특화 드랍: {selectedMission.bonusDropHint}
                 </div>
               )}
+              {(() => {
+                const masterDrop = getMissionMasterTreasureDropInfo(selectedMission);
+                if (!masterDrop.eligible) return null;
+                const matNames = masterDrop.materialIds
+                  .map((id) => MASTER_TREASURE_MATERIALS[id]?.name ?? id)
+                  .join(' · ');
+                return (
+                  <div
+                    data-testid="expedition-master-material-drop"
+                    className="px-2 py-1 rounded border border-[#9B7238] bg-[#21180D] text-[10px] font-semibold text-[#F5D689] truncate"
+                    title={masterDrop.label}
+                  >
+                    {masterDrop.jadeEligible ? '고난이도(선옥+) ' : '고난이도 '}보물 재료: {matNames}
+                  </div>
+                );
+              })()}
 
               {matchupReport && !compact && (
                 <div className="rounded border border-[#443525] bg-[#130F0B] px-2.5 py-1.5 space-y-0.5 text-[10.5px]">

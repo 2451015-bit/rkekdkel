@@ -25,7 +25,9 @@ import {
   HISTORICAL_BONDS,
   ITEM_TEMPLATES,
   MASTER_ELIGIBLE_HERO_IDS,
+  MASTER_TREASURE_MATERIALS,
   MASTER_TREASURE_PREVIEWS,
+  MASTER_TREASURE_SLOT_DEFS,
   ORB_CITADEL_CRAFT_COST,
   ORB_DEFS,
   ORB_GACHA_PRICES,
@@ -81,6 +83,7 @@ import {
   HeroInstance,
   HeroPromotionTier,
   InventoryItem,
+  MasterTreasureInstance,
   SpecialRegimentState,
   StrategicFlagState,
   TerrainType,
@@ -100,7 +103,10 @@ import {
   calculateEnemyDerived,
   calculateHeroCoreAndDerived,
   canCraftWorkshopRecipe,
+  computeMasterTreasureForgeStats,
+  evaluateCitadelMasterForge,
   evaluateCollections,
+  evaluateMasterTreasureLoadout,
   getAdjacentBondedAllies,
   getAffairWorkshopMaterialYields,
   getBattleCoopForecast,
@@ -158,6 +164,14 @@ import {
   computeCitadelStratagemOpBonus,
   convertFragmentsToRandomSkillBook,
   createRandomBasicHorse,
+  getMasterTreasureCraftCost,
+  getMasterTreasureEffectiveStats,
+  getMasterTreasureEnhanceCost,
+  getMasterTreasureSublimateInfo,
+  getSweepMasterTreasureDrops,
+  isHighDifficultyMasterDropEligible,
+  mergeMasterTreasureMaterials,
+  rollMasterTreasureBattleDrops,
   dismantleAllNonLegendSkillBooks,
   dismantleStoredSkillBook,
   evaluateDuelExchange,
@@ -4282,13 +4296,13 @@ test('Citadel orb production, Shop orb gacha, hero orb stat boost, and Master tr
   });
   assert.equal(overflowAttempt.ok, false, 'Cannot exceed ORB_STAT_BONUS_CAP');
 
-  // 5. Master UI treasure previews: 명검, 깃털, 보무 individually marked UNIMPLEMENTED
+  // 5. Master UI treasure previews: 명검, 깃발, 보무 implemented via Citadel Master Forge
   assert.deepEqual(
     MASTER_TREASURE_PREVIEWS.map((t) => t.name),
-    ['명검', '깃털', '보무']
+    ['명검', '깃발', '보무']
   );
   for (const t of MASTER_TREASURE_PREVIEWS) {
-    assert.equal(t.status, 'UNIMPLEMENTED');
+    assert.equal(t.status, 'IMPLEMENTED');
   }
 });
 
@@ -4686,6 +4700,221 @@ test('Four-Relic Legion Resonance, Hero Constellations, Equipment Inscriptions, 
   assert.ok(['ALLY', 'ENEMY', 'DRAW'].includes(simRes.winner));
   assert.ok(simRes.turns >= 1);
 });
+
+test('Citadel Master Treasure Forge investment scaling, sublimation, resonance, and high-difficulty material gating', () => {
+  assert.equal(Object.keys(MASTER_TREASURE_MATERIALS).length, 4);
+  assert.deepEqual(
+    Object.values(MASTER_TREASURE_SLOT_DEFS).map((s) => s.slotId),
+    ['myeonggeom', 'gitteol', 'bomu']
+  );
+
+  // 1. Citadel investment + building scaling improves quality & crafted stats
+  const lowEval = evaluateCitadelMasterForge(DEFAULT_BUILDINGS, 0);
+  const highBuildings: Record<BuildingId, number> = {
+    ...DEFAULT_BUILDINGS,
+    grand_citadel: 5,
+    imperial_forge: 5,
+    war_academy: 5,
+    book_hall: 5,
+    factory: 5,
+    war_shrine: 5,
+  };
+  const highEval = evaluateCitadelMasterForge(highBuildings, 20);
+  assert.ok(highEval.forgeScore > lowEval.forgeScore);
+  assert.ok(highEval.statMultiplier > lowEval.statMultiplier);
+  assert.equal(highEval.qualityTier, 5);
+  assert.ok(highEval.qualityLabel.includes('신화'));
+
+  const lowSwordComputed = computeMasterTreasureForgeStats('myeonggeom', DEFAULT_BUILDINGS, 0);
+  const highSwordComputed = computeMasterTreasureForgeStats('myeonggeom', highBuildings, 20);
+  assert.ok(highSwordComputed.stats.atk > lowSwordComputed.stats.atk);
+  assert.ok(highSwordComputed.stats.defPiercePct >= lowSwordComputed.stats.defPiercePct);
+
+  const craftCostLv0 = getMasterTreasureCraftCost('myeonggeom', DEFAULT_BUILDINGS, 0);
+  const craftCostLv10 = getMasterTreasureCraftCost('myeonggeom', highBuildings, 10);
+  assert.ok(craftCostLv10.gold >= craftCostLv0.gold);
+
+  // 2. Enhancement & Citadel Sublimation progression
+  const forgedSword: MasterTreasureInstance = {
+    instanceId: 'mt_sword_1',
+    slotId: 'myeonggeom',
+    name: lowSwordComputed.name,
+    qualityTier: lowEval.qualityTier,
+    qualityLabel: lowEval.qualityLabel,
+    craftScore: lowEval.forgeScore,
+    enhancementLevel: 0,
+    craftedAtCitadelLevel: lowEval.citadelTotalLevel,
+    craftedForgeInvestment: 0,
+    stats: lowSwordComputed.stats,
+  };
+  const enh0 = getMasterTreasureEffectiveStats(forgedSword);
+  const enh5 = getMasterTreasureEffectiveStats({ ...forgedSword, enhancementLevel: 5 });
+  assert.ok(enh5.atk > enh0.atk);
+  assert.ok(getMasterTreasureEnhanceCost(forgedSword));
+  assert.equal(getMasterTreasureEnhanceCost({ ...forgedSword, enhancementLevel: 10 }), null);
+
+  const subInfoSame = getMasterTreasureSublimateInfo(forgedSword, DEFAULT_BUILDINGS, 0);
+  assert.equal(subInfoSame.canSublimate, false);
+  const subInfoUp = getMasterTreasureSublimateInfo(forgedSword, highBuildings, 20);
+  assert.equal(subInfoUp.canSublimate, true);
+  assert.equal(subInfoUp.nextForge.qualityTier, 5);
+
+  // 3. Master Treasure 2/3-piece resonance & Gongsunzan-exclusive stat wiring
+  const forgedFlagComputed = computeMasterTreasureForgeStats('gitteol', highBuildings, 20);
+  const forgedFlag: MasterTreasureInstance = {
+    instanceId: 'mt_flag_1',
+    slotId: 'gitteol',
+    name: forgedFlagComputed.name,
+    qualityTier: highEval.qualityTier,
+    qualityLabel: highEval.qualityLabel,
+    craftScore: highEval.forgeScore,
+    enhancementLevel: 2,
+    craftedAtCitadelLevel: highEval.citadelTotalLevel,
+    craftedForgeInvestment: 20,
+    stats: forgedFlagComputed.stats,
+  };
+  const forgedGemComputed = computeMasterTreasureForgeStats('bomu', highBuildings, 20);
+  const forgedGem: MasterTreasureInstance = {
+    instanceId: 'mt_bomu_1',
+    slotId: 'bomu',
+    name: forgedGemComputed.name,
+    qualityTier: highEval.qualityTier,
+    qualityLabel: highEval.qualityLabel,
+    craftScore: highEval.forgeScore,
+    enhancementLevel: 2,
+    craftedAtCitadelLevel: highEval.citadelTotalLevel,
+    craftedForgeInvestment: 20,
+    stats: forgedGemComputed.stats,
+  };
+
+  const loadout3 = evaluateMasterTreasureLoadout(
+    [forgedSword, forgedFlag, forgedGem],
+    {
+      myeonggeom: forgedSword.instanceId,
+      gitteol: forgedFlag.instanceId,
+      bomu: forgedGem.instanceId,
+    }
+  );
+  assert.equal(loadout3.equippedCount, 3);
+  assert.equal(loadout3.resonanceTier, 3);
+  assert.ok(loadout3.resonanceBonuses.atkPct > 0);
+  assert.ok(loadout3.totals.specialSkillPct > 0);
+
+  const gongsunTemplate = HERO_TEMPLATES.gongsunzan;
+  const gongsunHero: HeroInstance = {
+    id: 'gongsunzan',
+    level: 10,
+    exp: 0,
+    unspentPoints: 0,
+    allocatedStats: { str: 0, int: 0, ldr: 0, agi: 0 },
+    promotionTier: 2,
+    gongsunMasterRank: 4,
+    gongsunMasterSkillLevel: 40,
+    elementLevel: 5,
+    affection: 50,
+    legendAwakened: false,
+    troopClass: gongsunTemplate.defaultClass,
+    unlockedClasses: [gongsunTemplate.defaultClass],
+    equippedItems: {},
+    equippedSkillIds: [...gongsunTemplate.startingSkills],
+    learnedSkillIds: [...gongsunTemplate.startingSkills],
+    skillLevels: {},
+    activeTraits: [...gongsunTemplate.innateTraits],
+    awakenedTraitUnlocked: false,
+    battlesWon: 0,
+    kills: 0,
+  };
+
+  const bareGongsun = calculateHeroCoreAndDerived(gongsunHero, [], DEFAULT_BUILDINGS);
+  const gearedGongsun = calculateHeroCoreAndDerived(gongsunHero, [], DEFAULT_BUILDINGS, {
+    masterTreasures: [forgedSword, forgedFlag, forgedGem],
+    equippedMasterTreasures: {
+      myeonggeom: forgedSword.instanceId,
+      gitteol: forgedFlag.instanceId,
+      bomu: forgedGem.instanceId,
+    },
+  });
+  assert.ok(gearedGongsun.derived.atk > bareGongsun.derived.atk);
+  assert.ok(gearedGongsun.derived.def > bareGongsun.derived.def);
+  assert.ok(gearedGongsun.derived.maxHp > bareGongsun.derived.maxHp);
+
+  // Non-master hero must NOT benefit from Gongsunzan's Master Treasures
+  const zhaoyunTemplate = HERO_TEMPLATES.zhaoyun;
+  const zhaoyunHero: HeroInstance = {
+    ...gongsunHero,
+    id: 'zhaoyun',
+    gongsunMasterRank: undefined,
+    gongsunMasterSkillLevel: undefined,
+    troopClass: zhaoyunTemplate.defaultClass,
+    unlockedClasses: [zhaoyunTemplate.defaultClass],
+    equippedSkillIds: [...zhaoyunTemplate.startingSkills],
+    learnedSkillIds: [...zhaoyunTemplate.startingSkills],
+    activeTraits: [...zhaoyunTemplate.innateTraits],
+  };
+  const bareZhao = calculateHeroCoreAndDerived(zhaoyunHero, [], DEFAULT_BUILDINGS);
+  const withMtZhao = calculateHeroCoreAndDerived(zhaoyunHero, [], DEFAULT_BUILDINGS, {
+    masterTreasures: [forgedSword, forgedFlag, forgedGem],
+    equippedMasterTreasures: {
+      myeonggeom: forgedSword.instanceId,
+      gitteol: forgedFlag.instanceId,
+      bomu: forgedGem.instanceId,
+    },
+  });
+  assert.equal(withMtZhao.derived.atk, bareZhao.derived.atk);
+
+  // 4. High-difficulty drop gating (low diff -> empty, diff >=5 / tower >=10 / world boss -> drops)
+  const baseMission = generateSandboxMissions(10, 1)[0];
+  const lowMission = scaleMissionToDifficulty(baseMission, 4);
+  assert.equal(isHighDifficultyMasterDropEligible(lowMission), false);
+  assert.deepEqual(
+    rollMasterTreasureBattleDrops({ victory: true, difficulty: lowMission.difficulty, lootBonusPct: 25, rng: () => 0.01 }),
+    {}
+  );
+  assert.deepEqual(getSweepMasterTreasureDrops(lowMission), {});
+
+  const highMission = scaleMissionToDifficulty(baseMission, 5);
+  assert.equal(isHighDifficultyMasterDropEligible(highMission), true);
+  const highDrop = rollMasterTreasureBattleDrops({
+    victory: true,
+    difficulty: highMission.difficulty,
+    lootBonusPct: 0,
+    rng: () => 0.01,
+  });
+  assert.ok(Object.values(highDrop).some((v) => (v ?? 0) > 0));
+  const highSweep = getSweepMasterTreasureDrops(highMission);
+  assert.ok(Object.values(highSweep).some((v) => (v ?? 0) > 0));
+
+  const towerLow = { ...lowMission, difficulty: 3 as const, towerFloor: 9 };
+  const towerHigh = { ...lowMission, difficulty: 4 as const, towerFloor: 10 };
+  const worldBoss = { ...lowMission, difficulty: 4 as const, raidBossId: 'boss_xiangyu' };
+  assert.equal(isHighDifficultyMasterDropEligible(towerLow), false);
+  assert.equal(isHighDifficultyMasterDropEligible(towerHigh), true);
+  assert.equal(isHighDifficultyMasterDropEligible(worldBoss), true);
+
+  const mergedMats = mergeMasterTreasureMaterials(
+    { celestial_meteor_iron: 2 },
+    { celestial_meteor_iron: 3, master_forge_jade: 1 }
+  );
+  assert.deepEqual(mergedMats, { celestial_meteor_iron: 5, master_forge_jade: 1 });
+
+  // 5. battleSim end-to-end with Gongsunzan Master Treasure 3-set equipped
+  const preset = buildSimPreset('ENDGAME_NEW_GEAR');
+  preset.roster = { ...preset.roster, gongsunzan: gongsunHero };
+  preset.slots = [
+    { heroId: 'gongsunzan', row: 'FRONT', lane: 0 },
+    ...preset.slots.filter((s) => s.heroId !== 'gongsunzan').slice(0, 3),
+  ];
+  preset.masterTreasures = [forgedSword, forgedFlag, forgedGem];
+  preset.equippedMasterTreasures = {
+    myeonggeom: forgedSword.instanceId,
+    gitteol: forgedFlag.instanceId,
+    bomu: forgedGem.instanceId,
+  };
+  const simRes = simulateBattle(preset, highMission, 901);
+  assert.ok(['ALLY', 'ENEMY', 'DRAW'].includes(simRes.winner));
+  assert.ok(simRes.turns >= 1);
+});
+
 
 
 

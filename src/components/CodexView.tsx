@@ -6,6 +6,8 @@ import {
   FORMATIONS,
   HERO_TEMPLATES,
   ITEM_TEMPLATES,
+  MASTER_TREASURE_MATERIALS,
+  MASTER_TREASURE_PREVIEWS,
   MILITARY_BOOK_DROPS,
   SKILLS,
   TERRAIN_INFO,
@@ -198,7 +200,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
             [
               { id: 'COLLECTION', label: `컬렉션 전집 (${colEval.completedCount}/${colEval.totalCount})` },
               { id: 'TREASURES', label: `보물 · 군기 (${allItemsList.length})` },
-              { id: 'RELICS', label: `병법 · 병부 · 사대신기 (${WAR_ARTS.length + COMMAND_SEALS.length})` },
+              { id: 'RELICS', label: `서책 · 도작 · 사대신기 (${WAR_ARTS.length + COMMAND_SEALS.length})` },
               { id: 'SKILLS', label: `전체 스킬 (${allSkillsList.length + COMBO_SKILLS.length})` },
               { id: 'WEAKNESS', label: '약점 · 지형 · 특징 설명' },
               { id: 'TACTICS', label: '진형 · 오행 · 치명' },
@@ -233,7 +235,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
               사대신기 천명 공명 · 성좌 잠재 각성 · 장비 명문 각인
             </h2>
             <p className="text-xs text-[#9EA4B0]">
-              장수에게 특수 병종 · 전장 군기 · 전술 병법 · 군령 병부 4종을 조합해 장착하면 사대신기 공명 세트 효과가 개방됩니다.
+              장수에게 특수 병종 · 전장 군기 · 전술 서책 · 군령 도작 4종을 조합해 장착하면 사대신기 공명 세트 효과가 개방됩니다.
             </p>
             <div className="grid grid-cols-1 @md:grid-cols-3 gap-2.5 text-xs">
               <div className="rounded-lg border border-[#3B4657] bg-[#13171E] p-3 space-y-1">
@@ -251,9 +253,35 @@ export const CodexView: React.FC<CodexViewProps> = ({
             </div>
           </div>
 
+          {/* 명장 전용 보물 3종 · 성채 독점 제작 도감 */}
+          <div className="rounded-xl bg-[#181512] border border-[#D4A853]/45 p-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-[#F5D689]">
+                명장 전용 보물 3종 (명검 · 깃발 · 보무) — 성채 독점 공방 제작
+              </h3>
+              <span className="text-[11px] font-mono-num text-[#B8A58B]">
+                고난이도 재료: {Object.values(MASTER_TREASURE_MATERIALS).map((m) => m.name).join(' · ')}
+              </span>
+            </div>
+            <p className="text-xs text-[#9EA4B0]">
+              패업 정벌 5★ 이상 · 무한 비무탑 10층 이상 · 천하 거수(월드보스)에서 희귀 재료를 획득해 성채 군기공방에서 제작합니다. 성채 시설과 공방 투자에 비례해 품질이 강화되며 2종·3종 장착 시 명장 공명 효과가 발동합니다.
+            </p>
+            <div className="grid grid-cols-1 @md:grid-cols-3 gap-2.5">
+              {MASTER_TREASURE_PREVIEWS.map((slotDef) => (
+                <div key={slotDef.id} className="rounded-lg border border-[#443526] bg-[#130F0B] p-3 space-y-1">
+                  <div className="text-xs font-bold text-[#F5E6C8]">
+                    {slotDef.name} ({slotDef.hanja}) · <span className="text-[#D4A853]">{slotDef.categoryLabel}</span>
+                  </div>
+                  <div className="text-[11px] text-[#B8A890]">{slotDef.description}</div>
+                  <div className="text-[10.5px] text-[#7CE4AF]">{slotDef.plannedRole}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 @xl:grid-cols-2 gap-4">
             <div className="rounded-xl bg-[#16191E] border border-[#2A303B] p-4 space-y-2.5">
-              <h3 className="text-sm font-bold text-[#8AE8B8]">전술 병법 9종 (병법 UI)</h3>
+              <h3 className="text-sm font-bold text-[#8AE8B8]">전술 서책 9종 (서책 UI)</h3>
               <div className="space-y-2">
                 {WAR_ARTS.map((art) => (
                   <div key={art.id} className="rounded-lg border border-[#2B3340] bg-[#12151A] p-2.5 space-y-1">
@@ -271,7 +299,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
             </div>
 
             <div className="rounded-xl bg-[#16191E] border border-[#2A303B] p-4 space-y-2.5">
-              <h3 className="text-sm font-bold text-[#F5D689]">군령 병부 9종 (병부 UI)</h3>
+              <h3 className="text-sm font-bold text-[#F5D689]">군령 도작 9종 (도작 UI)</h3>
               <div className="space-y-2">
                 {COMMAND_SEALS.map((seal) => (
                   <div key={seal.id} className="rounded-lg border border-[#2B3340] bg-[#12151A] p-2.5 space-y-1">

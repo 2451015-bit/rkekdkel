@@ -20,7 +20,7 @@ export const COMMAND_SEALS: CommandSealDef[] = [
     description:
       '병력을 즉시 동원하고 지휘권을 상징하는 고대 청동 분할 호부입니다. 착장 장수의 전열 방어와 공격력, 반격 위력을 고르게 북돋웁니다.',
     bonusSummary: '공격/방어/병력↑ · 반격+8~26% · 개전 SP+6',
-    commandAuraSummary: '병부 각성 — 전열 장수의 기력과 방어 태세를 즉시 안정화',
+    commandAuraSummary: '도작 각성 — 전열 장수의 기력과 방어 태세를 즉시 안정화',
     defaultUnlocked: true,
     defaultLevel: 1,
     unlockGold: 0,
@@ -81,12 +81,12 @@ export const COMMAND_SEALS: CommandSealDef[] = [
     heirloomStatBonuses: { atkPct: 8, defPct: 7, counterDmgPct: 12, coreLdr: 3 },
     skillEffects: [
       {
-        label: '병부 권능 · 선봉소집',
+        label: '도작 권능 · 선봉소집',
         text: '전열 장수의 방어와 반격 효율을 강화해 적 돌격을 정면으로 받아냅니다.',
       },
       {
         label: '호부 공명',
-        text: '특수 병종·군기·병법과 함께 패용 시 사대신기 공명 단계가 빠르게 활성화됩니다.',
+        text: '특수 병종·군기·서책과 함께 패용 시 사대신기 공명 단계가 빠르게 활성화됩니다.',
       },
     ],
     maxLevelTrainingEffects: [
@@ -106,7 +106,7 @@ export const COMMAND_SEALS: CommandSealDef[] = [
     commanderHint: '관우 · 조운 · 장료',
     imageUrl: '/src/assets/images/seal_bronze_tiger_1796795027236.jpg',
     suitability: '대장군 총지휘·돌파 관통·치명 화력 지휘',
-    sealRoleLabel: '대장군 순금 병부',
+    sealRoleLabel: '대장군 순금 도작',
     description:
       '삼군을 총괄하는 대장군에게만 하사되는 거북 꼭지 순금 인장입니다. 총사령에 걸맞은 파괴력과 방어 관통, 치명타 확률을 부여합니다.',
     bonusSummary: '공격/방관/치명↑ · 이동 +1 · 개전 SP+12',
@@ -173,7 +173,7 @@ export const COMMAND_SEALS: CommandSealDef[] = [
     heirloomStatBonuses: { atkPct: 10, defPiercePct: 9, critBonus: 6, coreStr: 4 },
     skillEffects: [
       {
-        label: '병부 권능 · 총군호령',
+        label: '도작 권능 · 총군호령',
         text: '이동력 +1과 높은 방어 관통으로 주력 에이스 장수가 최전선을 뚫을 수 있습니다.',
       },
       {
@@ -198,9 +198,9 @@ export const COMMAND_SEALS: CommandSealDef[] = [
     commanderHint: '여포 · 마초 · 관은평',
     imageUrl: '/src/assets/images/seal_bronze_tiger_1796795027236.jpg',
     suitability: '패왕 무쌍·치명 섬멸·공성/대기병 돌파 지휘',
-    sealRoleLabel: '쌍수 신기 병부',
+    sealRoleLabel: '쌍수 신기 도작',
     description:
-      '청룡과 백호를 양면에 새긴 백전명장의 전설 병부입니다. 무력과 민첩, 치명타, 공성 및 대기병 화력을 극한까지 끌어올립니다.',
+      '청룡과 백호를 양면에 새긴 백전명장의 전설 도작입니다. 무력과 민첩, 치명타, 공성 및 대기병 화력을 극한까지 끌어올립니다.',
     bonusSummary: '공격/치명/관통 극대 · 대기병/공성+20% · 이동 +1',
     commandAuraSummary: '용호 합격 — 무쌍 장수의 일격이 적진 전체를 뒤흔듦',
     defaultUnlocked: false,
@@ -266,7 +266,7 @@ export const COMMAND_SEALS: CommandSealDef[] = [
     heirloomStatBonuses: { atkPct: 12, critBonus: 7, defPiercePct: 9, coreStr: 5 },
     skillEffects: [
       {
-        label: '병부 권능 · 용호분쇄',
+        label: '도작 권능 · 용호분쇄',
         text: '모든 물리 타격 수치가 최상위 수준으로 상승해 단기 돌파의 정점을 찍습니다.',
       },
       {
@@ -359,7 +359,7 @@ export const COMMAND_SEALS: CommandSealDef[] = [
     heirloomStatBonuses: { magPct: 9, defPiercePct: 7, spPerTurn: 4, coreInt: 4 },
     skillEffects: [
       {
-        label: '병부 권능 · 승상부절',
+        label: '도작 권능 · 승상부절',
         text: '지력·통솔 중심의 책사와 군주에게 안정적인 기력과 생존력을 제공합니다.',
       },
       {
@@ -453,7 +453,7 @@ export const COMMAND_SEALS: CommandSealDef[] = [
     heirloomStatBonuses: { hpPct: 12, atkPct: 8, magPct: 8, dmgTakenReductionPct: 5, coreLdr: 4 },
     skillEffects: [
       {
-        label: '병부 권능 · 왕작결집',
+        label: '도작 권능 · 왕작결집',
         text: '공격·책략·방어·병력 모든 축이 고르게 상승해 군주 및 핵심 장수의 생존과 화력을 동시에 책임집니다.',
       },
       {
@@ -552,12 +552,12 @@ export const COMMAND_SEALS: CommandSealDef[] = [
     heirloomStatBonuses: { atkPct: 10, magPct: 10, hpPct: 10, dmgTakenReductionPct: 5, coreStr: 3, coreInt: 3, coreLdr: 3 },
     skillEffects: [
       {
-        label: '병부 권능 · 황제어새',
+        label: '도작 권능 · 황제어새',
         text: '모든 전장에서 핵심 사령관의 공격·책략·방어·생존력을 정점으로 끌어올리는 지존의 옥새입니다.',
       },
       {
         label: '사대신기 공명 핵심',
-        text: '특수 병종·군기·병법과 함께 착용 시 4대 신기 천명 공명의 위력을 극대화합니다.',
+        text: '특수 병종·군기·서책과 함께 착용 시 4대 신기 천명 공명의 위력을 극대화합니다.',
       },
     ],
     maxLevelTrainingEffects: [
@@ -581,9 +581,9 @@ export const COMMAND_SEALS: CommandSealDef[] = [
     commanderHint: '서성 · 학소 · 강유 · 장성채',
     imageUrl: '/src/assets/images/seal_mythic_azure_1796795027386.jpg',
     suitability: '동방 청룡·기동 회피·치명 공방 밸런스 지휘',
-    sealRoleLabel: '청룡 성수 병부',
+    sealRoleLabel: '청룡 성수 도작',
     description:
-      '동방 칠숙의 정기를 담은 청룡 성수 병부입니다. 민첩한 기동과 회피율, 반격과 치명타를 고루 강화해 공수 전환이 빠른 장수에게 어울립니다.',
+      '동방 칠숙의 정기를 담은 청룡 성수 도작입니다. 민첩한 기동과 회피율, 반격과 치명타를 고루 강화해 공수 전환이 빠른 장수에게 어울립니다.',
     bonusSummary: '공/방/회피/치명 균형 · 이동 +1 · 개전 SP+8',
     commandAuraSummary: '청룡 승천 — 빠른 기동과 치명 반격으로 전장 측면 장악',
     defaultUnlocked: true,
@@ -647,7 +647,7 @@ export const COMMAND_SEALS: CommandSealDef[] = [
     heirloomStatBonuses: { atkPct: 8, defPct: 8, evadeBonus: 6, counterDmgPct: 12 },
     skillEffects: [
       {
-        label: '병부 권능 · 청룡유격',
+        label: '도작 권능 · 청룡유격',
         text: '이동력 +1과 높은 회피율로 전장 측면을 견제하고 치명 반격을 가합니다.',
       },
       {
@@ -674,7 +674,7 @@ export const COMMAND_SEALS: CommandSealDef[] = [
     suitability: '남방 주작·화공 폭증·책략/원거리 치명 지휘',
     sealRoleLabel: '주작 화염 성부',
     description:
-      '남방 주작의 꺼지지 않는 업화를 봉인한 붉은 성수 병부입니다. 화속성 피해와 책략·치명타를 크게 증폭하고 매 턴 SP를 빠르게 공급합니다.',
+      '남방 주작의 꺼지지 않는 업화를 봉인한 붉은 성수 도작입니다. 화속성 피해와 책략·치명타를 크게 증폭하고 매 턴 SP를 빠르게 공급합니다.',
     bonusSummary: '화공/책략 극대 · 치명+6~18% · 턴당 SP+4~10',
     commandAuraSummary: '주작 연화 — 화공과 책략의 불길이 전장을 뒤덮어 적진 초토화',
     defaultUnlocked: false,
@@ -740,7 +740,7 @@ export const COMMAND_SEALS: CommandSealDef[] = [
     heirloomStatBonuses: { fireDmgPct: 16, magPct: 10, critBonus: 6, coreInt: 4 },
     skillEffects: [
       {
-        label: '병부 권능 · 주작염진',
+        label: '도작 권능 · 주작염진',
         text: '화속성과 책략, 원거리 치명 화력을 동시에 크게 높여 화공 파티의 핵심이 됩니다.',
       },
       {
@@ -767,7 +767,7 @@ export const COMMAND_SEALS: CommandSealDef[] = [
     suitability: '북방 현무·철벽 수호·책략/통솔 극한 지휘',
     sealRoleLabel: '태을 성수 신기인',
     description:
-      '북극 태을성과 현무의 불멸 수호력을 깃들게 한 신화 병부입니다. 압도적인 피해 경감과 최대 병력, 책략·공격 균형을 동시에 완성합니다.',
+      '북극 태을성과 현무의 불멸 수호력을 깃들게 한 신화 도작입니다. 압도적인 피해 경감과 최대 병력, 책략·공격 균형을 동시에 완성합니다.',
     bonusSummary: '피격 -18% · 방/병력 최상 · 공/책+28% · 턴SP+11',
     commandAuraSummary: '태을 불멸 — 어떤 폭격에도 쓰러지지 않는 절대 수호와 역습의 기적',
     defaultUnlocked: false,
@@ -836,12 +836,12 @@ export const COMMAND_SEALS: CommandSealDef[] = [
     heirloomStatBonuses: { hpPct: 14, dmgTakenReductionPct: 6, magPct: 10, coreLdr: 5 },
     skillEffects: [
       {
-        label: '병부 권능 · 태을수호',
+        label: '도작 권능 · 태을수호',
         text: '누적 피격 경감 18%와 막대한 병력·방어력 상승으로 난공불락의 핵심 영웅을 만듭니다.',
       },
       {
         label: '공수 완결',
-        text: '반격 +27%, 공/책 +25%, 매 턴 SP +9까지 겸비해 완벽한 만능 신기 병부입니다.',
+        text: '반격 +27%, 공/책 +25%, 매 턴 SP +9까지 겸비해 완벽한 만능 신기 도작입니다.',
       },
     ],
     maxLevelTrainingEffects: [
@@ -862,9 +862,9 @@ export const COMMAND_SEAL_CAMPS: CommandSealCampDef[] = [
     id: 'tiger_seals',
     name: '호부 군령부',
     hanja: '虎符軍令符',
-    subtitle: '무력 · 돌파 관통 · 치명타 중심의 장군 병부',
+    subtitle: '무력 · 돌파 관통 · 치명타 중심의 장군 도작',
     systemOverview:
-      '장수당 1개의 군령 병부만 패용할 수 있으며, 동일 병부는 1명만 보유할 수 있습니다. 최전선 무장의 무력과 돌파력을 극대화하세요.',
+      '장수당 1개의 군령 도작만 패용할 수 있으며, 동일 도작은 1명만 보유할 수 있습니다. 최전선 무장의 무력과 돌파력을 극대화하세요.',
     seals: COMMAND_SEALS.filter((s) => s.campId === 'tiger_seals'),
   },
   {
@@ -880,9 +880,9 @@ export const COMMAND_SEAL_CAMPS: CommandSealCampDef[] = [
     id: 'mythic_seals',
     name: '사신 신기부',
     hanja: '四神神器符',
-    subtitle: '청룡 기동 · 주작 화공 · 현무 수호의 성수 병부',
+    subtitle: '청룡 기동 · 주작 화공 · 현무 수호의 성수 도작',
     systemOverview:
-      '사신 성수의 권능을 담은 신화 병부 진영입니다. 기동 유격, 화공 폭증, 불멸 수호 등 파티 역할에 맞춰 배속하세요.',
+      '사신 성수의 권능을 담은 신화 도작 진영입니다. 기동 유격, 화공 폭증, 불멸 수호 등 파티 역할에 맞춰 배속하세요.',
     seals: COMMAND_SEALS.filter((s) => s.campId === 'mythic_seals'),
   },
 ];

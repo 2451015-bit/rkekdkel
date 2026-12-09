@@ -361,14 +361,14 @@ export const WarLedgerModal: React.FC<WarLedgerModalProps> = ({
                 </div>
                 <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#2E2318] text-[11px] font-mono-num text-[#CBB897]">
                   <span>
-                    전술 병법 해금{' '}
+                    전술 서책 해금{' '}
                     <strong className="text-[#6AD19E] tabular-nums">
                       {corpsAnalytics.unlockedWarArts}/{WAR_ARTS.length}
                     </strong>
                   </span>
                   <span>·</span>
                   <span>
-                    군령 병부 해금{' '}
+                    군령 도작 해금{' '}
                     <strong className="text-[#F5D689] tabular-nums">
                       {corpsAnalytics.unlockedCommandSeals}/{COMMAND_SEALS.length}
                     </strong>

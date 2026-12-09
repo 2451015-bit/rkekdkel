@@ -41,6 +41,8 @@ import {
   HERO_TEMPLATES,
   HISTORICAL_BONDS,
   ITEM_TEMPLATES,
+  MASTER_TREASURE_MATERIALS,
+  MASTER_TREASURE_SLOT_DEFS,
   MILITARY_BOOK_DROPS,
   ORB_CITADEL_CRAFT_COST,
   ORB_DEFS,
@@ -84,6 +86,9 @@ import {
   InventoryItem,
   ItemInscriptionId,
   ItemSlot,
+  MasterTreasureInstance,
+  MasterTreasureMaterialId,
+  MasterTreasureSlotId,
   MilitaryBookGrade,
   MissionDef,
   OrbGrade,
@@ -149,12 +154,14 @@ import {
   CONSTELLATION_PATH_DEFS,
   HORSE_ITEM_DEFS,
   ITEM_INSCRIPTION_DEFS,
+  MAX_CITADEL_MASTER_FORGE_INVESTMENT,
   MAX_CONSTELLATION_RANK,
   MAX_ELEMENT_LEVEL,
   MAX_EQUIPPED_SKILLS,
   MAX_FORMATION_LEVEL,
   MAX_HORSE_LEVEL,
   MAX_ITEM_UPGRADE_LEVEL,
+  MAX_MASTER_TREASURE_ENHANCE,
   MAX_REGIMENT_LEVEL,
   MAX_SKILL_LEVEL,
   SKILL_FRAGMENT_NAME,
@@ -173,10 +180,12 @@ import {
   canUnlockSpecialRegiment,
   canUnlockStrategicFlag,
   canUnlockWarArt,
+  computeMasterTreasureForgeStats,
   convertFragmentsToRandomSkillBook,
   createRandomBasicHorse,
   dismantleAllNonLegendSkillBooks,
   dismantleStoredSkillBook,
+  evaluateCitadelMasterForge,
   feedHorse,
   canCraftWorkshopRecipe,
   getAffairWorkshopMaterialYields,
@@ -205,6 +214,10 @@ import {
   getItemInscriptionCost,
   getItemSalvageYield,
   getItemUpgradeCost,
+  getMasterTreasureCraftCost,
+  getMasterTreasureEffectiveStats,
+  getMasterTreasureEnhanceCost,
+  getMasterTreasureSublimateInfo,
   getNextGongsunMasterRankDef,
   getNextPromotionCost,
   getPromotionLabel,
@@ -216,6 +229,7 @@ import {
   getStrategicFlagState,
   getWarArtState,
   hasSkillLevelSystem,
+  mergeMasterTreasureMaterials,
   normalizeCommandSeals,
   normalizeHorseItems,
   normalizeHorses,
@@ -230,13 +244,12 @@ import {
   upgradeHorseHoof,
 } from './utils/combatMath';
 import { playSfx, setSoundMuted } from './utils/sound';
-import { CitadelView } from './components/CitadelView';
+import { CitadelTab, CitadelView } from './components/CitadelView';
 import { ExpeditionView } from './components/ExpeditionView';
 import { HeroRosterView } from './components/HeroRosterView';
 import { WarehouseView } from './components/WarehouseView';
 import { InteractionView } from './components/InteractionView';
 import { TroopHallView } from './components/TroopHallView';
-import { RelicHallView } from './components/RelicHallView';
 import { ArmoryShopView } from './components/ArmoryShopView';
 import { CodexSectionTab, CodexView } from './components/CodexView';
 import { BattleView } from './components/BattleView';
@@ -253,7 +266,6 @@ type NavTab =
   | 'WAREHOUSE'
   | 'INTERACTION'
   | 'TROOP_HALL'
-  | 'RELIC_HALL'
   | 'ARMORY';
 
 const STORAGE_KEY = 'gunwoongjeon_save_v1';
@@ -431,6 +443,10 @@ function createEmptySave(): GameSaveState {
     gachaHistory: [],
     masterBooks: 500,
     warlordFactionTokens: 1,
+    citadelMasterForgeInvestment: 0,
+    masterTreasureMaterials: {},
+    masterTreasures: [],
+    equippedMasterTreasures: {},
     citadelWorkshopMaterials: {},
     citadelAffairsUsed: {},
     citadelCouncilUsed: {},
@@ -818,6 +834,97 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
         parsed.commandSeals,
         new Set(Object.keys(hydratedRoster))
       ),
+      citadelMasterForgeInvestment:
+        typeof parsed.citadelMasterForgeInvestment === 'number' &&
+        Number.isFinite(parsed.citadelMasterForgeInvestment)
+          ? Math.max(
+              0,
+              Math.min(
+                MAX_CITADEL_MASTER_FORGE_INVESTMENT,
+                Math.floor(parsed.citadelMasterForgeInvestment)
+              )
+            )
+          : 0,
+      masterTreasureMaterials: (() => {
+        const raw = (parsed.masterTreasureMaterials ?? {}) as Record<string, unknown>;
+        const out: Partial<Record<MasterTreasureMaterialId, number>> = {};
+        for (const mid of Object.keys(MASTER_TREASURE_MATERIALS) as MasterTreasureMaterialId[]) {
+          const v = Number(raw[mid] ?? 0);
+          if (Number.isFinite(v) && v > 0) out[mid] = Math.floor(v);
+        }
+        return out;
+      })(),
+      masterTreasures: (() => {
+        const validSlots = new Set<MasterTreasureSlotId>(['myeonggeom', 'gitteol', 'bomu']);
+        const rawList = Array.isArray(parsed.masterTreasures) ? parsed.masterTreasures : [];
+        const out: MasterTreasureInstance[] = [];
+        for (const t of rawList) {
+          if (!t || typeof t !== 'object' || typeof t.instanceId !== 'string' || !validSlots.has(t.slotId)) {
+            continue;
+          }
+          const rawStats = (t.stats ?? {}) as Partial<MasterTreasureInstance['stats']>;
+          const rawTier = typeof t.qualityTier === 'number' && Number.isFinite(t.qualityTier)
+            ? Math.max(1, Math.min(5, Math.floor(t.qualityTier))) as 1 | 2 | 3 | 4 | 5
+            : 1;
+          out.push({
+            instanceId: t.instanceId,
+            slotId: t.slotId,
+            name: typeof t.name === 'string' && t.name ? t.name : '명장 보물',
+            qualityTier: rawTier,
+            qualityLabel: typeof t.qualityLabel === 'string' && t.qualityLabel ? t.qualityLabel : '정품 (正品)',
+            craftScore:
+              typeof t.craftScore === 'number' && Number.isFinite(t.craftScore)
+                ? Math.max(0, Math.floor(t.craftScore))
+                : 0,
+            enhancementLevel:
+              typeof t.enhancementLevel === 'number' && Number.isFinite(t.enhancementLevel)
+                ? Math.max(0, Math.min(MAX_MASTER_TREASURE_ENHANCE, Math.floor(t.enhancementLevel)))
+                : 0,
+            craftedAtCitadelLevel:
+              typeof t.craftedAtCitadelLevel === 'number' && Number.isFinite(t.craftedAtCitadelLevel)
+                ? Math.max(0, Math.floor(t.craftedAtCitadelLevel))
+                : 0,
+            craftedForgeInvestment:
+              typeof t.craftedForgeInvestment === 'number' && Number.isFinite(t.craftedForgeInvestment)
+                ? Math.max(0, Math.floor(t.craftedForgeInvestment))
+                : 0,
+            stats: {
+              atk: Number(rawStats.atk ?? 0) || 0,
+              mag: Number(rawStats.mag ?? 0) || 0,
+              def: Number(rawStats.def ?? 0) || 0,
+              hp: Number(rawStats.hp ?? 0) || 0,
+              str: Number(rawStats.str ?? 0) || 0,
+              int: Number(rawStats.int ?? 0) || 0,
+              ldr: Number(rawStats.ldr ?? 0) || 0,
+              agi: Number(rawStats.agi ?? 0) || 0,
+              crit: Number(rawStats.crit ?? 0) || 0,
+              evade: Number(rawStats.evade ?? 0) || 0,
+              move: Number(rawStats.move ?? 0) || 0,
+              startSp: Number(rawStats.startSp ?? 0) || 0,
+              defPiercePct: Number(rawStats.defPiercePct ?? 0) || 0,
+              dmgTakenReductionPct: Number(rawStats.dmgTakenReductionPct ?? 0) || 0,
+              counterDmgPct: Number(rawStats.counterDmgPct ?? 0) || 0,
+              lifestealPct: Number(rawStats.lifestealPct ?? 0) || 0,
+              specialSkillPct: Number(rawStats.specialSkillPct ?? 0) || 0,
+            },
+          });
+        }
+        return out;
+      })(),
+      equippedMasterTreasures: (() => {
+        const out: Partial<Record<MasterTreasureSlotId, string>> = {};
+        const rawEq = parsed.equippedMasterTreasures;
+        if (!rawEq || typeof rawEq !== 'object') return out;
+        const validSlots: MasterTreasureSlotId[] = ['myeonggeom', 'gitteol', 'bomu'];
+        const list = Array.isArray(parsed.masterTreasures) ? parsed.masterTreasures : [];
+        for (const sid of validSlots) {
+          const tid = (rawEq as Partial<Record<MasterTreasureSlotId, string>>)[sid];
+          if (typeof tid === 'string' && list.some((t) => t && t.instanceId === tid && t.slotId === sid)) {
+            out[sid] = tid;
+          }
+        }
+        return out;
+      })(),
       horses:
         parsed.horses === undefined
           ? base.horses
@@ -1099,10 +1206,10 @@ export default function App() {
   const [codexTab, setCodexTab] = useState<CodexSectionTab | null>(null);
   const [armorySkillGachaNonce, setArmorySkillGachaNonce] = useState(0);
   const [armoryTreasureShopNonce, setArmoryTreasureShopNonce] = useState(0);
-  const [troopHallInitialMode, setTroopHallInitialMode] = useState<'TROOP' | 'FLAG'>('TROOP');
+  const [troopHallInitialMode, setTroopHallInitialMode] = useState<'TROOP' | 'FLAG' | 'BOOK' | 'SEAL'>('TROOP');
   const [troopHallModeNonce, setTroopHallModeNonce] = useState(0);
-  const [relicHallInitialMode, setRelicHallInitialMode] = useState<'WAR_ART' | 'COMMAND_SEAL'>('WAR_ART');
-  const [relicHallModeNonce, setRelicHallModeNonce] = useState(0);
+  const [citadelInitialTab, setCitadelInitialTab] = useState<CitadelTab>('MAP');
+  const [citadelTabNonce, setCitadelTabNonce] = useState(0);
   const [viewportSize, setViewportSize] = useState(() => ({
     w: typeof window !== 'undefined' ? Math.round(window.visualViewport?.width ?? window.innerWidth) : 1280,
     h: typeof window !== 'undefined' ? Math.round(window.visualViewport?.height ?? window.innerHeight) : 720,
@@ -2425,24 +2532,33 @@ export default function App() {
     return true;
   };
 
-  const handleTrainSpecialRegiment = (regimentId: string, goldCost: number): boolean => {
-    if (save.gold < goldCost) return false;
+  const handleTrainSpecialRegiment = (regimentId: string, goldCost: number, steps = 1): boolean => {
+    const count = Math.max(1, Math.min(4, Math.floor(steps)));
+    const totalGold = goldCost * count;
+    if (save.gold < totalGold) return false;
     const initialCur = getSpecialRegimentState(regimentId, save.specialRegiments);
     if (!initialCur.unlocked) return false;
     if (initialCur.level >= MAX_REGIMENT_LEVEL && initialCur.progress >= 100) return false;
     playSfx('select');
     setSave((prev) => {
-      if (prev.gold < goldCost) return prev;
+      if (prev.gold < totalGold) return prev;
       const cur = getSpecialRegimentState(regimentId, prev.specialRegiments);
       if (!cur.unlocked) return prev;
       if (cur.level >= MAX_REGIMENT_LEVEL && cur.progress >= 100) return prev;
-      const rawNext = cur.progress + 25;
-      const leveledUp = rawNext >= 100 && cur.level < MAX_REGIMENT_LEVEL;
-      const nextLevel = leveledUp ? cur.level + 1 : cur.level;
-      const nextProgress = rawNext >= 100 ? (cur.level < MAX_REGIMENT_LEVEL ? 0 : 100) : rawNext;
+      const rawNext = cur.progress + 25 * count;
+      const nextLevel =
+        cur.level < MAX_REGIMENT_LEVEL
+          ? Math.min(MAX_REGIMENT_LEVEL, cur.level + Math.floor(rawNext / 100))
+          : cur.level;
+      const nextProgress =
+        nextLevel >= MAX_REGIMENT_LEVEL
+          ? cur.level >= MAX_REGIMENT_LEVEL
+            ? Math.min(100, rawNext)
+            : 0
+          : rawNext % 100;
       return {
         ...prev,
-        gold: prev.gold - goldCost,
+        gold: prev.gold - totalGold,
         specialRegiments: normalizeSpecialRegiments({
           ...(prev.specialRegiments ?? {}),
           [regimentId]: {
@@ -2543,24 +2659,33 @@ export default function App() {
     return true;
   };
 
-  const handleTrainStrategicFlag = (flagId: string, goldCost: number): boolean => {
-    if (save.gold < goldCost) return false;
+  const handleTrainStrategicFlag = (flagId: string, goldCost: number, steps = 1): boolean => {
+    const count = Math.max(1, Math.min(4, Math.floor(steps)));
+    const totalGold = goldCost * count;
+    if (save.gold < totalGold) return false;
     const initialCur = getStrategicFlagState(flagId, save.strategicFlags);
     if (!initialCur.unlocked) return false;
     if (initialCur.level >= MAX_FLAG_LEVEL && initialCur.progress >= 100) return false;
     playSfx('select');
     setSave((prev) => {
-      if (prev.gold < goldCost) return prev;
+      if (prev.gold < totalGold) return prev;
       const cur = getStrategicFlagState(flagId, prev.strategicFlags);
       if (!cur.unlocked) return prev;
       if (cur.level >= MAX_FLAG_LEVEL && cur.progress >= 100) return prev;
-      const rawNext = cur.progress + 25;
-      const leveledUp = rawNext >= 100 && cur.level < MAX_FLAG_LEVEL;
-      const nextLevel = leveledUp ? cur.level + 1 : cur.level;
-      const nextProgress = rawNext >= 100 ? (cur.level < MAX_FLAG_LEVEL ? 0 : 100) : rawNext;
+      const rawNext = cur.progress + 25 * count;
+      const nextLevel =
+        cur.level < MAX_FLAG_LEVEL
+          ? Math.min(MAX_FLAG_LEVEL, cur.level + Math.floor(rawNext / 100))
+          : cur.level;
+      const nextProgress =
+        nextLevel >= MAX_FLAG_LEVEL
+          ? cur.level >= MAX_FLAG_LEVEL
+            ? Math.min(100, rawNext)
+            : 0
+          : rawNext % 100;
       return {
         ...prev,
-        gold: prev.gold - goldCost,
+        gold: prev.gold - totalGold,
         strategicFlags: normalizeStrategicFlags({
           ...(prev.strategicFlags ?? {}),
           [flagId]: {
@@ -2659,24 +2784,33 @@ export default function App() {
     return true;
   };
 
-  const handleTrainWarArt = (artId: string, goldCost: number): boolean => {
-    if (save.gold < goldCost) return false;
+  const handleTrainWarArt = (artId: string, goldCost: number, steps = 1): boolean => {
+    const count = Math.max(1, Math.min(4, Math.floor(steps)));
+    const totalGold = goldCost * count;
+    if (save.gold < totalGold) return false;
     const initialCur = getWarArtState(artId, save.warArts);
     if (!initialCur.unlocked) return false;
     if (initialCur.level >= MAX_WAR_ART_LEVEL && initialCur.progress >= 100) return false;
     playSfx('select');
     setSave((prev) => {
-      if (prev.gold < goldCost) return prev;
+      if (prev.gold < totalGold) return prev;
       const cur = getWarArtState(artId, prev.warArts);
       if (!cur.unlocked) return prev;
       if (cur.level >= MAX_WAR_ART_LEVEL && cur.progress >= 100) return prev;
-      const rawNext = cur.progress + 25;
-      const leveledUp = rawNext >= 100 && cur.level < MAX_WAR_ART_LEVEL;
-      const nextLevel = leveledUp ? cur.level + 1 : cur.level;
-      const nextProgress = rawNext >= 100 ? (cur.level < MAX_WAR_ART_LEVEL ? 0 : 100) : rawNext;
+      const rawNext = cur.progress + 25 * count;
+      const nextLevel =
+        cur.level < MAX_WAR_ART_LEVEL
+          ? Math.min(MAX_WAR_ART_LEVEL, cur.level + Math.floor(rawNext / 100))
+          : cur.level;
+      const nextProgress =
+        nextLevel >= MAX_WAR_ART_LEVEL
+          ? cur.level >= MAX_WAR_ART_LEVEL
+            ? Math.min(100, rawNext)
+            : 0
+          : rawNext % 100;
       return {
         ...prev,
-        gold: prev.gold - goldCost,
+        gold: prev.gold - totalGold,
         warArts: normalizeWarArts({
           ...(prev.warArts ?? {}),
           [artId]: {
@@ -2776,24 +2910,33 @@ export default function App() {
     return true;
   };
 
-  const handleTrainCommandSeal = (sealId: string, goldCost: number): boolean => {
-    if (save.gold < goldCost) return false;
+  const handleTrainCommandSeal = (sealId: string, goldCost: number, steps = 1): boolean => {
+    const count = Math.max(1, Math.min(4, Math.floor(steps)));
+    const totalGold = goldCost * count;
+    if (save.gold < totalGold) return false;
     const initialCur = getCommandSealState(sealId, save.commandSeals);
     if (!initialCur.unlocked) return false;
     if (initialCur.level >= MAX_COMMAND_SEAL_LEVEL && initialCur.progress >= 100) return false;
     playSfx('select');
     setSave((prev) => {
-      if (prev.gold < goldCost) return prev;
+      if (prev.gold < totalGold) return prev;
       const cur = getCommandSealState(sealId, prev.commandSeals);
       if (!cur.unlocked) return prev;
       if (cur.level >= MAX_COMMAND_SEAL_LEVEL && cur.progress >= 100) return prev;
-      const rawNext = cur.progress + 25;
-      const leveledUp = rawNext >= 100 && cur.level < MAX_COMMAND_SEAL_LEVEL;
-      const nextLevel = leveledUp ? cur.level + 1 : cur.level;
-      const nextProgress = rawNext >= 100 ? (cur.level < MAX_COMMAND_SEAL_LEVEL ? 0 : 100) : rawNext;
+      const rawNext = cur.progress + 25 * count;
+      const nextLevel =
+        cur.level < MAX_COMMAND_SEAL_LEVEL
+          ? Math.min(MAX_COMMAND_SEAL_LEVEL, cur.level + Math.floor(rawNext / 100))
+          : cur.level;
+      const nextProgress =
+        nextLevel >= MAX_COMMAND_SEAL_LEVEL
+          ? cur.level >= MAX_COMMAND_SEAL_LEVEL
+            ? Math.min(100, rawNext)
+            : 0
+          : rawNext % 100;
       return {
         ...prev,
-        gold: prev.gold - goldCost,
+        gold: prev.gold - totalGold,
         commandSeals: normalizeCommandSeals({
           ...(prev.commandSeals ?? {}),
           [sealId]: {
@@ -2866,6 +3009,318 @@ export default function App() {
       };
     });
     return { ok: true };
+  };
+
+  // ============================================================
+  // 성채 독점 명장 보물 공방 (투자 · 제작 · 연마 · 승화 · 장착)
+  // ============================================================
+  const handleInvestMasterForge = (): string => {
+    const evalForge = evaluateCitadelMasterForge(
+      save.buildings,
+      save.citadelMasterForgeInvestment ?? 0
+    );
+    if (
+      evalForge.investmentLevel >= MAX_CITADEL_MASTER_FORGE_INVESTMENT ||
+      !evalForge.nextInvestCost
+    ) {
+      return '성채 명장 보물 공방 투자가 이미 최대 레벨입니다.';
+    }
+    const cost = evalForge.nextInvestCost;
+    if (
+      save.gold < cost.gold ||
+      save.wood < cost.wood ||
+      save.iron < cost.iron ||
+      save.stone < cost.stone
+    ) {
+      return `자원이 부족합니다. (필요: 은화 ${cost.gold.toLocaleString()} · 목재 ${cost.wood} · 철 ${cost.iron} · 석재 ${cost.stone})`;
+    }
+    playSfx('levelup');
+    const nextLv = evalForge.investmentLevel + 1;
+    setSave((prev) => {
+      const latest = evaluateCitadelMasterForge(
+        prev.buildings,
+        prev.citadelMasterForgeInvestment ?? 0
+      );
+      if (
+        latest.investmentLevel >= MAX_CITADEL_MASTER_FORGE_INVESTMENT ||
+        !latest.nextInvestCost
+      ) {
+        return prev;
+      }
+      const c = latest.nextInvestCost;
+      if (
+        prev.gold < c.gold ||
+        prev.wood < c.wood ||
+        prev.iron < c.iron ||
+        prev.stone < c.stone
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        gold: prev.gold - c.gold,
+        wood: prev.wood - c.wood,
+        iron: prev.iron - c.iron,
+        stone: prev.stone - c.stone,
+        citadelMasterForgeInvestment: latest.investmentLevel + 1,
+      };
+    });
+    const nextEval = evaluateCitadelMasterForge(save.buildings, nextLv);
+    return `명장 보물 공방 투자 Lv.${nextLv} 달성! (현재 단조 등급: ${nextEval.qualityLabel} · 배율 ×${nextEval.statMultiplier.toFixed(2)})`;
+  };
+
+  const handleCraftMasterTreasure = (slotId: MasterTreasureSlotId): string => {
+    const slotDef = MASTER_TREASURE_SLOT_DEFS[slotId];
+    if (!slotDef) return '알 수 없는 보물 슬롯입니다.';
+    const invLv = save.citadelMasterForgeInvestment ?? 0;
+    const cost = getMasterTreasureCraftCost(slotId, save.buildings, invLv);
+    if (
+      save.gold < cost.gold ||
+      save.wood < cost.wood ||
+      save.iron < cost.iron ||
+      save.stone < cost.stone
+    ) {
+      return `자원이 부족합니다. (필요: 은화 ${cost.gold.toLocaleString()} · 목재 ${cost.wood} · 철 ${cost.iron} · 석재 ${cost.stone})`;
+    }
+    const mats = save.masterTreasureMaterials ?? {};
+    for (const [mid, qty] of Object.entries(cost.materials) as [MasterTreasureMaterialId, number][]) {
+      if ((mats[mid] ?? 0) < qty) {
+        const matName = MASTER_TREASURE_MATERIALS[mid]?.name ?? mid;
+        return `${matName} 재료가 부족합니다. (고난이도 전장 5★+/비무탑 10층+/월드보스에서 획득)`;
+      }
+    }
+    const computed = computeMasterTreasureForgeStats(slotId, save.buildings, invLv);
+    const newId = `mt_${slotId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const craftedItem: MasterTreasureInstance = {
+      instanceId: newId,
+      slotId,
+      name: computed.name,
+      qualityTier: computed.forge.qualityTier,
+      qualityLabel: computed.forge.qualityLabel,
+      craftScore: computed.forge.forgeScore,
+      enhancementLevel: 0,
+      craftedAtCitadelLevel: computed.forge.citadelTotalLevel,
+      craftedForgeInvestment: computed.forge.investmentLevel,
+      stats: computed.stats,
+    };
+    playSfx('levelup');
+    setSave((prev) => {
+      const latestInv = prev.citadelMasterForgeInvestment ?? 0;
+      const latestCost = getMasterTreasureCraftCost(slotId, prev.buildings, latestInv);
+      if (
+        prev.gold < latestCost.gold ||
+        prev.wood < latestCost.wood ||
+        prev.iron < latestCost.iron ||
+        prev.stone < latestCost.stone
+      ) {
+        return prev;
+      }
+      const curMats = { ...(prev.masterTreasureMaterials ?? {}) };
+      for (const [mid, qty] of Object.entries(latestCost.materials) as [
+        MasterTreasureMaterialId,
+        number,
+      ][]) {
+        if ((curMats[mid] ?? 0) < qty) return prev;
+        curMats[mid] = Math.max(0, (curMats[mid] ?? 0) - qty);
+      }
+      const nextList = [craftedItem, ...(prev.masterTreasures ?? [])];
+      const nextEq = { ...(prev.equippedMasterTreasures ?? {}) };
+      if (!nextEq[slotId]) {
+        nextEq[slotId] = craftedItem.instanceId;
+      }
+      return {
+        ...prev,
+        gold: prev.gold - latestCost.gold,
+        wood: prev.wood - latestCost.wood,
+        iron: prev.iron - latestCost.iron,
+        stone: prev.stone - latestCost.stone,
+        masterTreasureMaterials: curMats,
+        masterTreasures: nextList,
+        equippedMasterTreasures: nextEq,
+      };
+    });
+    return `[${craftedItem.name}] 단조 완료!`;
+  };
+
+  const handleEnhanceMasterTreasure = (treasureId: string): string => {
+    const item = (save.masterTreasures ?? []).find((t) => t.instanceId === treasureId);
+    if (!item) return '대상 보물을 찾을 수 없습니다.';
+    const cost = getMasterTreasureEnhanceCost(item);
+    if (!cost) return `이미 최대 연마(+${MAX_MASTER_TREASURE_ENHANCE})에 도달했습니다.`;
+    const mats = save.masterTreasureMaterials ?? {};
+    const lackingMat = (Object.entries(cost.materials) as [MasterTreasureMaterialId, number][]).find(
+      ([mid, qty]) => (mats[mid] ?? 0) < qty
+    );
+    if (
+      save.gold < cost.gold ||
+      save.refinementStones < cost.stones ||
+      save.iron < cost.iron ||
+      lackingMat
+    ) {
+      const matSummary = (Object.entries(cost.materials) as [MasterTreasureMaterialId, number][])
+        .map(([mid, qty]) => `${MASTER_TREASURE_MATERIALS[mid]?.name ?? mid} ${qty}`)
+        .join(' · ');
+      return `연마 자원이 부족합니다. (은화 ${cost.gold.toLocaleString()} · 제련석 ${cost.stones} · 철 ${cost.iron} · ${matSummary})`;
+    }
+    playSfx('levelup');
+    setSave((prev) => {
+      const list = prev.masterTreasures ?? [];
+      const curItem = list.find((t) => t.instanceId === treasureId);
+      if (!curItem) return prev;
+      const latestCost = getMasterTreasureEnhanceCost(curItem);
+      if (!latestCost) return prev;
+      const curMats = { ...(prev.masterTreasureMaterials ?? {}) };
+      if (
+        prev.gold < latestCost.gold ||
+        prev.refinementStones < latestCost.stones ||
+        prev.iron < latestCost.iron
+      ) {
+        return prev;
+      }
+      for (const [mid, qty] of Object.entries(latestCost.materials) as [MasterTreasureMaterialId, number][]) {
+        if ((curMats[mid] ?? 0) < qty) return prev;
+        curMats[mid] = Math.max(0, (curMats[mid] ?? 0) - qty);
+      }
+      return {
+        ...prev,
+        gold: prev.gold - latestCost.gold,
+        refinementStones: prev.refinementStones - latestCost.stones,
+        iron: prev.iron - latestCost.iron,
+        masterTreasureMaterials: curMats,
+        masterTreasures: list.map((t) =>
+          t.instanceId === treasureId ? { ...t, enhancementLevel: t.enhancementLevel + 1 } : t
+        ),
+      };
+    });
+    return `${item.name} +${item.enhancementLevel + 1} 연마 성공!`;
+  };
+
+  const handleSublimateMasterTreasure = (treasureId: string): string => {
+    const item = (save.masterTreasures ?? []).find((t) => t.instanceId === treasureId);
+    if (!item) return '대상 보물을 찾을 수 없습니다.';
+    const info = getMasterTreasureSublimateInfo(
+      item,
+      save.buildings,
+      save.citadelMasterForgeInvestment ?? 0
+    );
+    if (!info.canSublimate) {
+      return '현재 성채 공방 수준보다 높은 잠재력이 이미 반영되어 있습니다.';
+    }
+    const mats = save.masterTreasureMaterials ?? {};
+    const lackingMat = (Object.entries(info.cost.materials) as [MasterTreasureMaterialId, number][]).find(
+      ([mid, qty]) => (mats[mid] ?? 0) < qty
+    );
+    if (save.gold < info.cost.gold || lackingMat) {
+      const matSummary = (Object.entries(info.cost.materials) as [MasterTreasureMaterialId, number][])
+        .map(([mid, qty]) => `${MASTER_TREASURE_MATERIALS[mid]?.name ?? mid} ${qty}`)
+        .join(' · ');
+      return `성채 승화 재료가 부족합니다. (은화 ${info.cost.gold.toLocaleString()} · ${matSummary})`;
+    }
+    playSfx('levelup');
+    setSave((prev) => {
+      const list = prev.masterTreasures ?? [];
+      const curItem = list.find((t) => t.instanceId === treasureId);
+      if (!curItem) return prev;
+      const latestInfo = getMasterTreasureSublimateInfo(
+        curItem,
+        prev.buildings,
+        prev.citadelMasterForgeInvestment ?? 0
+      );
+      if (!latestInfo.canSublimate) return prev;
+      const curMats = { ...(prev.masterTreasureMaterials ?? {}) };
+      if (prev.gold < latestInfo.cost.gold) return prev;
+      for (const [mid, qty] of Object.entries(latestInfo.cost.materials) as [MasterTreasureMaterialId, number][]) {
+        if ((curMats[mid] ?? 0) < qty) return prev;
+        curMats[mid] = Math.max(0, (curMats[mid] ?? 0) - qty);
+      }
+      return {
+        ...prev,
+        gold: prev.gold - latestInfo.cost.gold,
+        masterTreasureMaterials: curMats,
+        masterTreasures: list.map((t) =>
+          t.instanceId === treasureId
+            ? {
+                ...t,
+                name: latestInfo.nextName,
+                qualityTier: latestInfo.nextForge.qualityTier,
+                qualityLabel: latestInfo.nextForge.qualityLabel,
+                craftScore: latestInfo.nextForge.forgeScore,
+                craftedAtCitadelLevel: latestInfo.nextForge.citadelTotalLevel,
+                craftedForgeInvestment: latestInfo.nextForge.investmentLevel,
+                stats: latestInfo.nextBaseStats,
+              }
+            : t
+        ),
+      };
+    });
+    return `[${item.name}] 성채 수준 승화 완료! (${info.nextForge.qualityLabel} · 공방 지수 ${info.nextForge.forgeScore})`;
+  };
+
+  const handleEquipMasterTreasure = (
+    slotId: MasterTreasureSlotId,
+    treasureId: string | undefined
+  ): string => {
+    if (treasureId) {
+      const found = (save.masterTreasures ?? []).find(
+        (t) => t.instanceId === treasureId && t.slotId === slotId
+      );
+      if (!found) return '장착할 보물을 찾을 수 없습니다.';
+      playSfx('select');
+      setSave((prev) => ({
+        ...prev,
+        equippedMasterTreasures: {
+          ...(prev.equippedMasterTreasures ?? {}),
+          [slotId]: treasureId,
+        },
+      }));
+      return `[${found.name}] 장착 완료!`;
+    }
+    playSfx('select');
+    setSave((prev) => {
+      const nextEq = { ...(prev.equippedMasterTreasures ?? {}) };
+      delete nextEq[slotId];
+      return {
+        ...prev,
+        equippedMasterTreasures: nextEq,
+      };
+    });
+    return '보물 장착을 해제했습니다.';
+  };
+
+  const handleAutoEquipMasterTreasures = (): string => {
+    const owned = save.masterTreasures ?? [];
+    if (owned.length === 0) return '보유한 명장 보물이 없습니다.';
+    const scoreItem = (t: MasterTreasureInstance) => {
+      const s = getMasterTreasureEffectiveStats(t);
+      return (
+        s.atk +
+        s.mag +
+        s.def +
+        s.hp * 0.25 +
+        (s.str + s.int + s.ldr + s.agi) * 3 +
+        s.crit * 8 +
+        s.defPiercePct * 4 +
+        s.dmgTakenReductionPct * 5 +
+        s.startSp * 3 +
+        s.specialSkillPct * 4
+      );
+    };
+    const nextEq: Partial<Record<MasterTreasureSlotId, string>> = {};
+    let equippedCount = 0;
+    for (const slotId of ['myeonggeom', 'gitteol', 'bomu'] as MasterTreasureSlotId[]) {
+      const candidates = owned.filter((t) => t.slotId === slotId);
+      if (candidates.length > 0) {
+        candidates.sort((a, b) => scoreItem(b) - scoreItem(a));
+        nextEq[slotId] = candidates[0].instanceId;
+        equippedCount += 1;
+      }
+    }
+    playSfx('select');
+    setSave((prev) => ({
+      ...prev,
+      equippedMasterTreasures: nextEq,
+    }));
+    return `최적 명장 보물 ${equippedCount}종을 일괄 장착했습니다.`;
   };
 
   const handleChangeHeroConstellationPath = (
@@ -4587,6 +5042,12 @@ export default function App() {
         recruitTickets: prev.recruitTickets + (result.ticketsEarned ?? 0),
         promotionSeals: prev.promotionSeals + (result.sealsEarned ?? 0),
         masterBooks: (prev.masterBooks ?? 0) + (result.masterBooksEarned ?? 0),
+        masterTreasureMaterials: result.masterTreasureMaterials
+          ? mergeMasterTreasureMaterials(
+              prev.masterTreasureMaterials,
+              result.masterTreasureMaterials
+            )
+          : prev.masterTreasureMaterials,
         droppedMilitaryBooks: nextDroppedBooks,
         activeCitadelEdicts: [],
         activeCitadelStratagemOp: null,
@@ -4736,6 +5197,12 @@ export default function App() {
         iron: prev.iron + out.iron,
         stone: prev.stone + out.stoneMat,
         masterBooks: (prev.masterBooks ?? 0) + out.masterBooks,
+        masterTreasureMaterials: out.masterTreasureMaterials
+          ? mergeMasterTreasureMaterials(
+              prev.masterTreasureMaterials,
+              out.masterTreasureMaterials
+            )
+          : prev.masterTreasureMaterials,
         droppedMilitaryBooks: {
           ...prevBooks,
           [out.bookGrade]: (prevBooks[out.bookGrade] ?? 0) + out.bookCount,
@@ -4747,9 +5214,18 @@ export default function App() {
       };
     });
     const bkName = MILITARY_BOOK_DROPS[out.bookGrade]?.name ?? '병서';
+    const matLabel = out.masterTreasureMaterials
+      ? (Object.entries(out.masterTreasureMaterials) as [MasterTreasureMaterialId, number][])
+          .filter(([, q]) => q > 0)
+          .map(([mid, q]) => {
+            const mDef = MASTER_TREASURE_MATERIALS[mid];
+            return `${mDef?.name ?? mid}×${q}`;
+          })
+          .join(' ')
+      : '';
     return `[${mission.title}] 소탕 완료! 은화 +${out.gold} · 위명 +${out.fame} · 제련석 +${out.stones} · ${bkName} ×${out.bookCount}${
       out.masterBooks > 0 ? ` · 명장비결 +${out.masterBooks}` : ''
-    }`;
+    }${matLabel ? ` · 보물재료(${matLabel})` : ''}`;
   };
 
   const handleClaimDailyQuest = (questId: DailyQuestId) => {
@@ -4902,8 +5378,7 @@ export default function App() {
     { id: 'ROSTER', label: '장수 육성', compactLabel: '장수', icon: <Users className="w-4 h-4" /> },
     { id: 'WAREHOUSE', label: '창고', compactLabel: '창고', icon: <Package className="w-4 h-4" /> },
     { id: 'INTERACTION', label: '인연 교류', compactLabel: '인연', icon: <HeartHandshake className="w-4 h-4" /> },
-    { id: 'TROOP_HALL', label: '병종·군기', compactLabel: '병종', icon: <Shield className="w-4 h-4" /> },
-    { id: 'RELIC_HALL', label: '병법·병부', compactLabel: '병법', icon: <ScrollText className="w-4 h-4" /> },
+    { id: 'TROOP_HALL', label: '병종·신기', compactLabel: '신기', icon: <Shield className="w-4 h-4" /> },
     { id: 'ARMORY', label: '상점', compactLabel: '상점', icon: <Store className="w-4 h-4" /> },
   ];
 
@@ -5271,6 +5746,10 @@ export default function App() {
               activeCitadelEdicts={save.activeCitadelEdicts ?? []}
               specialRegiments={save.specialRegiments}
               strategicFlags={save.strategicFlags}
+              warArts={save.warArts}
+              commandSeals={save.commandSeals}
+              masterTreasures={save.masterTreasures ?? []}
+              equippedMasterTreasures={save.equippedMasterTreasures ?? {}}
               horses={save.horses ?? []}
               citadelReadinessStance={save.citadelReadinessStance ?? 'NORMAL_GARRISON'}
               activeCitadelStratagemOp={save.activeCitadelStratagemOp ?? null}
@@ -5307,6 +5786,12 @@ export default function App() {
                   warlordFactionTokens={save.warlordFactionTokens ?? 0}
                   refinementStones={save.refinementStones ?? 0}
                   citadelWorkshopMaterials={save.citadelWorkshopMaterials ?? {}}
+                  citadelMasterForgeInvestment={save.citadelMasterForgeInvestment ?? 0}
+                  masterTreasureMaterials={save.masterTreasureMaterials ?? {}}
+                  masterTreasures={save.masterTreasures ?? []}
+                  equippedMasterTreasures={save.equippedMasterTreasures ?? {}}
+                  initialTab={citadelInitialTab}
+                  tabNonce={citadelTabNonce}
                   citadelAffairsUsed={save.citadelAffairsUsed ?? {}}
                   citadelCouncilUsed={save.citadelCouncilUsed ?? {}}
                   citadelAssignments={save.citadelAssignments ?? {}}
@@ -5359,6 +5844,11 @@ export default function App() {
                   onCraftWorkshopRecipe={handleCraftWorkshopRecipe}
                   onSynthesizeMilitaryBook={handleSynthesizeMilitaryBook}
                   onProduceOrbs={handleProduceCitadelOrbs}
+                  onInvestMasterForge={handleInvestMasterForge}
+                  onCraftMasterTreasure={handleCraftMasterTreasure}
+                  onEnhanceMasterTreasure={handleEnhanceMasterTreasure}
+                  onSublimateMasterTreasure={handleSublimateMasterTreasure}
+                  onEquipMasterTreasure={handleEquipMasterTreasure}
                   onToggleCitadelEdict={handleToggleCitadelEdict}
                   onChangeCitadelReadinessStance={handleChangeCitadelReadinessStance}
                   onLaunchCitadelStratagemOp={handleLaunchCitadelStratagemOp}
@@ -5470,14 +5960,25 @@ export default function App() {
                     setActiveTab('TROOP_HALL');
                   }}
                   onOpenWarArtHall={() => {
-                    setRelicHallInitialMode('WAR_ART');
-                    setRelicHallModeNonce((n) => n + 1);
-                    setActiveTab('RELIC_HALL');
+                    setTroopHallInitialMode('BOOK');
+                    setTroopHallModeNonce((n) => n + 1);
+                    setActiveTab('TROOP_HALL');
                   }}
                   onOpenCommandSealHall={() => {
-                    setRelicHallInitialMode('COMMAND_SEAL');
-                    setRelicHallModeNonce((n) => n + 1);
-                    setActiveTab('RELIC_HALL');
+                    setTroopHallInitialMode('SEAL');
+                    setTroopHallModeNonce((n) => n + 1);
+                    setActiveTab('TROOP_HALL');
+                  }}
+                  citadelMasterForgeInvestment={save.citadelMasterForgeInvestment ?? 0}
+                  masterTreasureMaterials={save.masterTreasureMaterials ?? {}}
+                  masterTreasures={save.masterTreasures ?? []}
+                  equippedMasterTreasures={save.equippedMasterTreasures ?? {}}
+                  onEquipMasterTreasure={handleEquipMasterTreasure}
+                  onAutoEquipMasterTreasures={handleAutoEquipMasterTreasures}
+                  onOpenCitadelCraft={() => {
+                    setCitadelInitialTab('CRAFT');
+                    setCitadelTabNonce((n) => n + 1);
+                    setActiveTab('CITADEL');
                   }}
                   onChangeConstellationPath={handleChangeHeroConstellationPath}
                   onUpgradeConstellation={handleUpgradeHeroConstellation}
@@ -5563,6 +6064,8 @@ export default function App() {
                   inventory={save.inventory}
                   specialRegiments={save.specialRegiments}
                   strategicFlags={save.strategicFlags}
+                  warArts={save.warArts}
+                  commandSeals={save.commandSeals}
                   initialHallMode={troopHallInitialMode}
                   hallModeNonce={troopHallModeNonce}
                   compact={isPhoneViewport}
@@ -5572,21 +6075,6 @@ export default function App() {
                   onUnlockFlag={handleUnlockStrategicFlag}
                   onTrainFlag={handleTrainStrategicFlag}
                   onAssignFlag={handleAssignStrategicFlag}
-                />
-              )}
-
-              {activeTab === 'RELIC_HALL' && (
-                <RelicHallView
-                  gold={save.gold}
-                  classManuals={save.classManuals}
-                  roster={save.roster}
-                  specialRegiments={save.specialRegiments}
-                  strategicFlags={save.strategicFlags}
-                  warArts={save.warArts}
-                  commandSeals={save.commandSeals}
-                  initialHallMode={relicHallInitialMode}
-                  hallModeNonce={relicHallModeNonce}
-                  compact={isPhoneViewport}
                   onUnlockWarArt={handleUnlockWarArt}
                   onTrainWarArt={handleTrainWarArt}
                   onAssignWarArt={handleAssignWarArt}
@@ -5630,7 +6118,7 @@ export default function App() {
       {isNarrowMobile && save.started && !activeBattle && (
         <nav
           data-testid="mobile-bottom-nav"
-          className="shrink-0 grid grid-cols-8 border-t border-[#4B3926] bg-[#14100C] z-30 pb-[env(safe-area-inset-bottom)]"
+          className="shrink-0 grid grid-cols-7 border-t border-[#4B3926] bg-[#14100C] z-30 pb-[env(safe-area-inset-bottom)]"
         >
           {NAV_ITEMS.map((item) => {
             const active = activeTab === item.id;

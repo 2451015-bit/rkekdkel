@@ -32,6 +32,7 @@ import {
   GameSaveState,
   HeroInstance,
   ImperialRankDef,
+  MasterTreasureMaterialId,
   MilitaryBookGrade,
   MissionDef,
   MissionDifficulty,
@@ -52,6 +53,8 @@ import {
   getFormationMatchup,
   getHeroActiveTroopClass,
   getSquadSynergySummary,
+  getSweepMasterTreasureDrops,
+  mergeMasterTreasureMaterials,
   normalizeCommandSeals,
   normalizeHorseItems,
   normalizeSpecialRegiments,
@@ -139,6 +142,14 @@ export function applyProgressionReward(
       summonTicket: (prevBag.summonTicket ?? 0) + (reward.horseSummon ?? 0),
       feed: (prevBag.feed ?? 0) + (reward.horseFeed ?? 0),
     },
+    ...(reward.masterTreasureMaterials
+      ? {
+          masterTreasureMaterials: mergeMasterTreasureMaterials(
+            save.masterTreasureMaterials,
+            reward.masterTreasureMaterials
+          ),
+        }
+      : {}),
   };
 }
 
@@ -263,6 +274,8 @@ export function calculateHeroCombatPower(
     warArts: save.warArts,
     commandSeals: save.commandSeals,
     horses: save.horses,
+    masterTreasures: save.masterTreasures,
+    equippedMasterTreasures: save.equippedMasterTreasures,
     citadelGovernance: {
       assignments: save.citadelAssignments,
       roster: save.roster,
@@ -330,6 +343,8 @@ export function evaluateExpeditionMatchup(
       warArts: save.warArts,
       commandSeals: save.commandSeals,
       horses: save.horses,
+      masterTreasures: save.masterTreasures,
+      equippedMasterTreasures: save.equippedMasterTreasures,
       citadelGovernance: {
         assignments: save.citadelAssignments,
         roster: save.roster,
@@ -441,6 +456,7 @@ export function buildQuickSweepOutcome(params: {
   bookGrade: MilitaryBookGrade;
   bookCount: number;
   masterBooks: number;
+  masterTreasureMaterials: Partial<Record<MasterTreasureMaterialId, number>>;
 } {
   const { mission, activeCitadelEdicts = [], lootBonusPct = 0 } = params;
   const hasSpoilsEdict = activeCitadelEdicts.includes('SPOILS_HUNTER');
@@ -459,6 +475,7 @@ export function buildQuickSweepOutcome(params: {
     bookGrade,
     bookCount,
     masterBooks: mission.difficulty >= 5 ? 25 + (mission.difficulty - 5) * 10 : 0,
+    masterTreasureMaterials: getSweepMasterTreasureDrops(mission),
   };
 }
 
@@ -1202,6 +1219,8 @@ export function buildSparringPartyFromSave(save: GameSaveState): SimPartyPreset 
     readinessStanceId: save.citadelReadinessStance ?? 'NORMAL_GARRISON',
     activeStratagemOpId: save.activeCitadelStratagemOp ?? null,
     horses: save.horses ?? [],
+    masterTreasures: save.masterTreasures ?? [],
+    equippedMasterTreasures: save.equippedMasterTreasures ?? {},
     bondLevel: Math.max(0, Math.min(3, avgBondLv)) as 0 | 1 | 2 | 3,
   };
 }

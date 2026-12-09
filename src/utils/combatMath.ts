@@ -19,6 +19,8 @@ import {
   HERO_TEMPLATES,
   HISTORICAL_BONDS,
   ITEM_TEMPLATES,
+  MASTER_TREASURE_MATERIALS,
+  MASTER_TREASURE_SLOT_DEFS,
   ORB_CITADEL_CRAFT_COST,
   ORB_DEFS,
   ORB_GACHA_PRICES,
@@ -98,6 +100,10 @@ import {
   ItemInscriptionId,
   ItemSlot,
   ItemTemplate,
+  MasterTreasureInstance,
+  MasterTreasureMaterialId,
+  MasterTreasureSlotId,
+  MasterTreasureStats,
   MilitaryBookGrade,
   MissionCategory,
   MissionDifficulty,
@@ -4208,11 +4214,11 @@ export function canUnlockWarArt(
 } {
   const def = WAR_ART_MAP[artId];
   if (!def) {
-    return { ok: false, reason: '존재하지 않는 전술 병법입니다.' };
+    return { ok: false, reason: '존재하지 않는 전술 서책입니다.' };
   }
   const curState = getWarArtState(artId, warArts);
   if (curState.unlocked) {
-    return { ok: false, reason: `${def.name} 병법은 이미 해금되어 있습니다.` };
+    return { ok: false, reason: `${def.name} 서책은 이미 해금되어 있습니다.` };
   }
   if (def.requiredArtId) {
     const reqDef = WAR_ART_MAP[def.requiredArtId];
@@ -4377,13 +4383,13 @@ export function assignWarArtToHero(params: {
   const def = WAR_ART_MAP[artId];
   const normalized = normalizeWarArts(warArts);
   if (!def) {
-    return { ok: false, reason: '존재하지 않는 전술 병법입니다.', nextWarArts: normalized };
+    return { ok: false, reason: '존재하지 않는 전술 서책입니다.', nextWarArts: normalized };
   }
   const curState = normalized[artId] ?? getWarArtState(artId, normalized);
   if (!curState.unlocked) {
     return {
       ok: false,
-      reason: `${def.name} 병법을 먼저 해금해야 장수에게 전수할 수 있습니다.`,
+      reason: `${def.name} 서책을 먼저 해금해야 장수에게 전수할 수 있습니다.`,
       nextWarArts: normalized,
     };
   }
@@ -4411,7 +4417,7 @@ export function assignWarArtToHero(params: {
         const heroName = HERO_TEMPLATES[heroId]?.name ?? heroId;
         return {
           ok: false,
-          reason: `${heroName} 장수는 이미 [${otherArt.name}] 병법을 연마 중입니다. 장수당 1권, 병법당 1명만 전수할 수 있습니다.`,
+          reason: `${heroName} 장수는 이미 [${otherArt.name}] 서책을 연마 중입니다. 장수당 1권, 서책당 1명만 전수할 수 있습니다.`,
           nextWarArts: normalized,
         };
       }
@@ -4479,11 +4485,11 @@ export function canUnlockCommandSeal(
 } {
   const def = COMMAND_SEAL_MAP[sealId];
   if (!def) {
-    return { ok: false, reason: '존재하지 않는 군령 병부입니다.' };
+    return { ok: false, reason: '존재하지 않는 군령 도작입니다.' };
   }
   const curState = getCommandSealState(sealId, commandSeals);
   if (curState.unlocked) {
-    return { ok: false, reason: `${def.name} 병부는 이미 해금되어 있습니다.` };
+    return { ok: false, reason: `${def.name} 도작은 이미 해금되어 있습니다.` };
   }
   if (def.requiredSealId) {
     const reqDef = COMMAND_SEAL_MAP[def.requiredSealId];
@@ -4648,13 +4654,13 @@ export function assignCommandSealToHero(params: {
   const def = COMMAND_SEAL_MAP[sealId];
   const normalized = normalizeCommandSeals(commandSeals);
   if (!def) {
-    return { ok: false, reason: '존재하지 않는 군령 병부입니다.', nextCommandSeals: normalized };
+    return { ok: false, reason: '존재하지 않는 군령 도작입니다.', nextCommandSeals: normalized };
   }
   const curState = normalized[sealId] ?? getCommandSealState(sealId, normalized);
   if (!curState.unlocked) {
     return {
       ok: false,
-      reason: `${def.name} 병부를 먼저 해금해야 장수에게 수여할 수 있습니다.`,
+      reason: `${def.name} 도작을 먼저 해금해야 장수에게 수여할 수 있습니다.`,
       nextCommandSeals: normalized,
     };
   }
@@ -4682,7 +4688,7 @@ export function assignCommandSealToHero(params: {
         const heroName = HERO_TEMPLATES[heroId]?.name ?? heroId;
         return {
           ok: false,
-          reason: `${heroName} 장수는 이미 [${otherSeal.name}] 병부를 패용 중입니다. 병부는 장수당 1개, 종류당 1명만 패용 가능합니다.`,
+          reason: `${heroName} 장수는 이미 [${otherSeal.name}] 도작을 패용 중입니다. 도작은 장수당 1개, 종류당 1명만 패용 가능합니다.`,
           nextCommandSeals: normalized,
         };
       }
@@ -4822,7 +4828,7 @@ export function evaluateLegionResonance(params: {
     hasFlag,
     hasWarArt,
     hasCommandSeal,
-    summary: '병종·군기·병법·병부 중 2종 이상 장착 시 공명 발동',
+    summary: '병종·군기·서책·도작 중 2종 이상 장착 시 공명 발동',
     bonuses: {
       atkPct: 0,
       magPct: 0,
@@ -5586,6 +5592,8 @@ export function calculateHeroCoreAndDerived(
     readinessStanceId?: CitadelReadinessStanceId;
     horses?: HorseInstance[];
     citadelGovernance?: CitadelGovernanceOptions;
+    masterTreasures?: MasterTreasureInstance[];
+    equippedMasterTreasures?: Partial<Record<MasterTreasureSlotId, string>>;
   }
 ): {
   core: CoreStats;
@@ -5629,6 +5637,11 @@ export function calculateHeroCoreAndDerived(
   );
   const assignedHorse = getHeroAssignedHorse(hero.id, options?.horses);
   const horseBonuses = getHeroHorseBonuses(assignedHorse);
+  const masterTreasureEval = isMasterEligibleHero(hero.id)
+    ? evaluateMasterTreasureLoadout(options?.masterTreasures, options?.equippedMasterTreasures)
+    : null;
+  const mtStats = masterTreasureEval?.totals;
+  const mtRes = masterTreasureEval?.resonanceBonuses;
 
   const promotionTier = hero.promotionTier ?? 0;
   const promoCrit = getPromotionCritBonus(promotionTier);
@@ -5655,7 +5668,8 @@ export function calculateHeroCoreAndDerived(
       (artTotals.coreStr ?? 0) +
       (sealTotals.coreStr ?? 0) +
       constellationBonuses.coreStr +
-      horseBonuses.coreStr,
+      horseBonuses.coreStr +
+      (mtStats?.str ?? 0),
     int:
       trainedWithOrbs.int +
       (cls.statBonuses.int ?? 0) +
@@ -5666,7 +5680,8 @@ export function calculateHeroCoreAndDerived(
       (artTotals.coreInt ?? 0) +
       (sealTotals.coreInt ?? 0) +
       constellationBonuses.coreInt +
-      horseBonuses.coreInt,
+      horseBonuses.coreInt +
+      (mtStats?.int ?? 0),
     ldr:
       trainedWithOrbs.ldr +
       (cls.statBonuses.ldr ?? 0) +
@@ -5677,7 +5692,8 @@ export function calculateHeroCoreAndDerived(
       (artTotals.coreLdr ?? 0) +
       (sealTotals.coreLdr ?? 0) +
       constellationBonuses.coreLdr +
-      horseBonuses.coreLdr,
+      horseBonuses.coreLdr +
+      (mtStats?.ldr ?? 0),
     agi:
       trainedWithOrbs.agi +
       (cls.statBonuses.agi ?? 0) +
@@ -5688,13 +5704,14 @@ export function calculateHeroCoreAndDerived(
       (artTotals.coreAgi ?? 0) +
       (sealTotals.coreAgi ?? 0) +
       constellationBonuses.coreAgi +
-      horseBonuses.coreAgi,
+      horseBonuses.coreAgi +
+      (mtStats?.agi ?? 0),
   };
 
-  let bonusAtk = gongsunBonuses.archerAtkBonus;
-  let bonusMag = 0;
-  let bonusDef = gongsunBonuses.archerDefBonus;
-  let bonusHp = (cls.statBonuses.hpBonus ?? 0) + castleBuffs.hpFlat;
+  let bonusAtk = gongsunBonuses.archerAtkBonus + (mtStats?.atk ?? 0);
+  let bonusMag = mtStats?.mag ?? 0;
+  let bonusDef = gongsunBonuses.archerDefBonus + (mtStats?.def ?? 0);
+  let bonusHp = (cls.statBonuses.hpBonus ?? 0) + castleBuffs.hpFlat + (mtStats?.hp ?? 0);
   let bonusCrit =
     (cls.statBonuses.critBonus ?? 0) +
     promoCrit +
@@ -5708,7 +5725,9 @@ export function calculateHeroCoreAndDerived(
     resBonuses.critBonus +
     constellationBonuses.critBonus +
     stanceDef.critBonus +
-    horseBonuses.critBonus;
+    horseBonuses.critBonus +
+    (mtStats?.crit ?? 0) +
+    (mtRes?.critBonus ?? 0);
   let bonusMove =
     edictMove +
     (regTotals.moveBonus ?? 0) +
@@ -5716,7 +5735,8 @@ export function calculateHeroCoreAndDerived(
     (artTotals.moveBonus ?? 0) +
     (sealTotals.moveBonus ?? 0) +
     stanceDef.moveBonus +
-    horseBonuses.moveBonus;
+    horseBonuses.moveBonus +
+    (mtStats?.move ?? 0);
 
   // Apply aptitude bonus (+2 core class synergy if S)
   const apt = tpl.aptitude[cls.family];
@@ -5732,7 +5752,8 @@ export function calculateHeroCoreAndDerived(
     (flagTotals.evadeBonus ?? 0) +
     (artTotals.evadeBonus ?? 0) +
     (sealTotals.evadeBonus ?? 0) +
-    constellationBonuses.evadeBonus;
+    constellationBonuses.evadeBonus +
+    (mtStats?.evade ?? 0);
   if (techMobilityLv >= 2) {
     bonusMove += 1;
   }
@@ -5806,6 +5827,7 @@ export function calculateHeroCoreAndDerived(
         constellationBonuses.atkPct +
         stanceDef.atkPct +
         horseBonuses.atkPct +
+        (mtRes?.atkPct ?? 0) +
         (colBonuses?.atkPct ?? 0) +
         (options?.squadAtkPct ?? 0)) /
         100) *
@@ -5825,6 +5847,7 @@ export function calculateHeroCoreAndDerived(
         constellationBonuses.magPct +
         stanceDef.magPct +
         horseBonuses.magPct +
+        (mtRes?.magPct ?? 0) +
         (colBonuses?.magPct ?? 0) +
         (options?.squadMagPct ?? 0)) /
         100) *
@@ -5844,6 +5867,7 @@ export function calculateHeroCoreAndDerived(
         constellationBonuses.defPct +
         stanceDef.defPct +
         horseBonuses.defPct +
+        (mtRes?.defPct ?? 0) +
         (colBonuses?.defPct ?? 0) +
         (options?.squadDefPct ?? 0)) /
         100) *
@@ -5862,6 +5886,7 @@ export function calculateHeroCoreAndDerived(
         constellationBonuses.hpPct +
         stanceDef.hpPct +
         horseBonuses.hpPct +
+        (mtRes?.hpPct ?? 0) +
         (options?.squadHpPct ?? 0)) /
         100);
 
@@ -6588,7 +6613,8 @@ export function previewAttackDamage(params: {
     const gDef = getGongsunSkillLevelDef(gLv);
     const adaptive = isTerrainAdaptiveForTroop(attacker.troopClass, targetTerrain);
     const pct = adaptive ? gDef.adaptivePct : gDef.nonAdaptivePct;
-    skillScale = 1 + pct / 100;
+    const mtSkillBoost = attacker.masterTreasureBonuses?.specialSkillPct ?? 0;
+    skillScale = 1 + (pct + mtSkillBoost) / 100;
   }
 
   let atkBonusMult = 1.0;
@@ -7038,6 +7064,7 @@ export function previewAttackDamage(params: {
         (atkWarArtTotals?.defPiercePct ?? 0) +
         (atkSealTotals?.defPiercePct ?? 0) +
         (atkHorseBonuses?.defPiercePct ?? 0) +
+        (attacker.masterTreasureBonuses?.defPiercePct ?? 0) +
         (attacker.castleArmorPiercePct ?? 0) +
         (skill?.id === 'stg_simgong' ? getSkillStageDamagePct('stg_simgong', skillLv) : 0) +
         (unitHasWeapon(attacker, 'wpn_qinglong_guandao') ? 12 : 0) +
@@ -7181,6 +7208,7 @@ export function previewAttackDamage(params: {
   const relicDmgReduce =
     (defWarArtTotals?.dmgTakenReductionPct ?? 0) +
     (defSealTotals?.dmgTakenReductionPct ?? 0) +
+    (defender.masterTreasureBonuses?.dmgTakenReductionPct ?? 0) +
     (defender.legionResonanceTier === 3 ? 8 : defender.legionResonanceTier === 2 ? 4 : 0);
   if (relicDmgReduce > 0) {
     mitigationMult *= Math.max(0.55, 1 - Math.min(35, relicDmgReduce) / 100);
@@ -8605,6 +8633,547 @@ export function evaluateDuelExchange(params: {
     log: `${ally.name}[${stanceLabelMap[allyStance]}] vs ${enemy.name}[${stanceLabelMap[enemyStance]}] → ${outcomeKo}`,
   };
 }
+
+// ============================================================
+// 성채 독보 · 명장 전용 보물(명검·깃발·보무) 단조/투자 & 고난이도 드랍 엔진
+// ============================================================
+
+export const MAX_CITADEL_MASTER_FORGE_INVESTMENT = 20;
+export const MAX_MASTER_TREASURE_ENHANCE = 10;
+
+export interface CitadelMasterForgeEvaluation {
+  citadelTotalLevel: number;
+  forgeBuildingScore: number;
+  investmentLevel: number;
+  forgeScore: number;
+  qualityTier: 1 | 2 | 3 | 4 | 5;
+  qualityLabel: string;
+  qualityColor: string;
+  statMultiplier: number;
+  nextInvestCost: {
+    gold: number;
+    wood: number;
+    iron: number;
+    stone: number;
+  } | null;
+}
+
+const QUALITY_TIER_META: Record<1 | 2 | 3 | 4 | 5, { label: string; color: string }> = {
+  1: { label: '정품 (正品)', color: '#5ED098' },
+  2: { label: '명품 (名品)', color: '#60A5FA' },
+  3: { label: '보물 (寶物)', color: '#A78BFA' },
+  4: { label: '전설 (傳說)', color: '#F5B041' },
+  5: { label: '신화 (神話)', color: '#F472B6' },
+};
+
+export function evaluateCitadelMasterForge(
+  buildings?: Partial<Record<BuildingId, number>>,
+  investmentLevel = 0
+): CitadelMasterForgeEvaluation {
+  const citadelTotalLevel = getCitadelTotalLevel(buildings);
+  const inv = Math.max(0, Math.min(MAX_CITADEL_MASTER_FORGE_INVESTMENT, Math.floor(investmentLevel || 0)));
+  const b = buildings ?? {};
+  const forgeBuildingScore =
+    (b.imperial_forge ?? 0) * 3 +
+    (b.grand_citadel ?? 0) * 2 +
+    (b.war_shrine ?? 0) * 2 +
+    (b.factory ?? 0) * 2 +
+    (b.war_academy ?? 0);
+
+  const forgeScore = Math.round(citadelTotalLevel * 1.1 + forgeBuildingScore * 2 + inv * 6);
+  let qualityTier: 1 | 2 | 3 | 4 | 5 = 1;
+  if (forgeScore >= 160) qualityTier = 5;
+  else if (forgeScore >= 115) qualityTier = 4;
+  else if (forgeScore >= 75) qualityTier = 3;
+  else if (forgeScore >= 40) qualityTier = 2;
+
+  const statMultiplier = Number(
+    (1 + citadelTotalLevel * 0.012 + forgeBuildingScore * 0.014 + inv * 0.045 + (qualityTier - 1) * 0.08).toFixed(3)
+  );
+  const meta = QUALITY_TIER_META[qualityTier];
+
+  const nextInvestCost =
+    inv >= MAX_CITADEL_MASTER_FORGE_INVESTMENT
+      ? null
+      : {
+          gold: 380 + inv * 160,
+          wood: 28 + inv * 12,
+          iron: 36 + inv * 16,
+          stone: 28 + inv * 12,
+        };
+
+  return {
+    citadelTotalLevel,
+    forgeBuildingScore,
+    investmentLevel: inv,
+    forgeScore,
+    qualityTier,
+    qualityLabel: meta.label,
+    qualityColor: meta.color,
+    statMultiplier,
+    nextInvestCost,
+  };
+}
+
+export function computeMasterTreasureForgeStats(
+  slotId: MasterTreasureSlotId,
+  buildings?: Partial<Record<BuildingId, number>>,
+  investmentLevel = 0
+): {
+  forge: CitadelMasterForgeEvaluation;
+  name: string;
+  stats: MasterTreasureStats;
+} {
+  const forge = evaluateCitadelMasterForge(buildings, investmentLevel);
+  const def = MASTER_TREASURE_SLOT_DEFS[slotId];
+  const m = forge.statMultiplier;
+  const b = def.baseStats;
+
+  const scaleInt = (v: number, pct = false) => {
+    if (v <= 0) return 0;
+    const raw = v * (pct ? 1 + (m - 1) * 0.65 : m);
+    return Math.round(raw);
+  };
+
+  const stats: MasterTreasureStats = {
+    atk: scaleInt(b.atk),
+    mag: scaleInt(b.mag),
+    def: scaleInt(b.def),
+    hp: scaleInt(b.hp),
+    str: scaleInt(b.str, true),
+    int: scaleInt(b.int, true),
+    ldr: scaleInt(b.ldr, true),
+    agi: scaleInt(b.agi, true),
+    crit: scaleInt(b.crit, true),
+    evade: scaleInt(b.evade, true),
+    move: b.move,
+    startSp: scaleInt(b.startSp, true),
+    defPiercePct: scaleInt(b.defPiercePct, true),
+    dmgTakenReductionPct: scaleInt(b.dmgTakenReductionPct, true),
+    counterDmgPct: scaleInt(b.counterDmgPct, true),
+    lifestealPct: scaleInt(b.lifestealPct, true),
+    specialSkillPct: scaleInt(b.specialSkillPct, true),
+  };
+
+  return {
+    forge,
+    name: def.tierNames[forge.qualityTier],
+    stats,
+  };
+}
+
+export function getMasterTreasureEffectiveStats(treasure: MasterTreasureInstance): MasterTreasureStats {
+  const def = MASTER_TREASURE_SLOT_DEFS[treasure.slotId];
+  const enh = Math.max(0, Math.min(MAX_MASTER_TREASURE_ENHANCE, Math.floor(treasure.enhancementLevel || 0)));
+  const p = def.perEnhanceStats;
+  const s = treasure.stats;
+  return {
+    atk: s.atk + Math.round((p.atk ?? 0) * enh),
+    mag: s.mag + Math.round((p.mag ?? 0) * enh),
+    def: s.def + Math.round((p.def ?? 0) * enh),
+    hp: s.hp + Math.round((p.hp ?? 0) * enh),
+    str: s.str + Math.round((p.str ?? 0) * enh),
+    int: s.int + Math.round((p.int ?? 0) * enh),
+    ldr: s.ldr + Math.round((p.ldr ?? 0) * enh),
+    agi: s.agi + Math.round((p.agi ?? 0) * enh),
+    crit: s.crit + Math.round((p.crit ?? 0) * enh),
+    evade: s.evade + Math.round((p.evade ?? 0) * enh),
+    move: s.move + Math.round((p.move ?? 0) * enh),
+    startSp: s.startSp + Math.round((p.startSp ?? 0) * enh),
+    defPiercePct: s.defPiercePct + Math.round((p.defPiercePct ?? 0) * enh),
+    dmgTakenReductionPct: s.dmgTakenReductionPct + Math.round((p.dmgTakenReductionPct ?? 0) * enh),
+    counterDmgPct: s.counterDmgPct + Math.round((p.counterDmgPct ?? 0) * enh),
+    lifestealPct: s.lifestealPct + Math.round((p.lifestealPct ?? 0) * enh),
+    specialSkillPct: s.specialSkillPct + Math.round((p.specialSkillPct ?? 0) * enh),
+  };
+}
+
+export function getMasterTreasureCraftCost(
+  slotId: MasterTreasureSlotId,
+  buildings?: Partial<Record<BuildingId, number>>,
+  investmentLevel = 0
+): {
+  gold: number;
+  wood: number;
+  iron: number;
+  stone: number;
+  materials: Partial<Record<MasterTreasureMaterialId, number>>;
+} {
+  const forge = evaluateCitadelMasterForge(buildings, investmentLevel);
+  const t = forge.qualityTier;
+  const jadeNeed = t >= 4 || investmentLevel >= 8 ? 1 : 0;
+  const materials: Partial<Record<MasterTreasureMaterialId, number>> =
+    slotId === 'myeonggeom'
+      ? {
+          celestial_meteor_iron: 2 + (t >= 3 ? 1 : 0),
+          taiji_spirit_core: 1,
+          ...(jadeNeed > 0 ? { master_forge_jade: jadeNeed } : {}),
+        }
+      : slotId === 'gitteol'
+      ? {
+          crimson_cloud_silk: 2 + (t >= 3 ? 1 : 0),
+          taiji_spirit_core: 1,
+          ...(jadeNeed > 0 ? { master_forge_jade: jadeNeed } : {}),
+        }
+      : {
+          celestial_meteor_iron: 1,
+          crimson_cloud_silk: 1,
+          taiji_spirit_core: 2 + (t >= 3 ? 1 : 0),
+          ...(jadeNeed > 0 ? { master_forge_jade: jadeNeed } : {}),
+        };
+
+  return {
+    gold: 520 + t * 140,
+    wood: 45 + t * 12,
+    iron: 55 + t * 15,
+    stone: 45 + t * 12,
+    materials,
+  };
+}
+
+export function getMasterTreasureEnhanceCost(treasure: MasterTreasureInstance): {
+  gold: number;
+  stones: number;
+  iron: number;
+  materials: Partial<Record<MasterTreasureMaterialId, number>>;
+} | null {
+  const curLv = Math.max(0, Math.floor(treasure.enhancementLevel || 0));
+  if (curLv >= MAX_MASTER_TREASURE_ENHANCE) return null;
+  const step = curLv + 1;
+  const primaryMat: MasterTreasureMaterialId =
+    treasure.slotId === 'myeonggeom'
+      ? 'celestial_meteor_iron'
+      : treasure.slotId === 'gitteol'
+      ? 'crimson_cloud_silk'
+      : 'taiji_spirit_core';
+  const secondaryMat: MasterTreasureMaterialId =
+    treasure.slotId === 'bomu' ? 'celestial_meteor_iron' : 'taiji_spirit_core';
+
+  const materials: Partial<Record<MasterTreasureMaterialId, number>> = {
+    [primaryMat]: 1 + Math.floor(step / 4),
+  };
+  if (step >= 4) {
+    materials[secondaryMat] = 1;
+  }
+  if (step >= 7) {
+    materials.master_forge_jade = 1;
+  }
+
+  return {
+    gold: 320 + step * 130,
+    stones: 2 + Math.floor(step / 2),
+    iron: 18 + step * 6,
+    materials,
+  };
+}
+
+export function getMasterTreasureSublimateInfo(
+  treasure: MasterTreasureInstance,
+  buildings?: Partial<Record<BuildingId, number>>,
+  investmentLevel = 0
+): {
+  canSublimate: boolean;
+  nextForge: CitadelMasterForgeEvaluation;
+  nextName: string;
+  nextBaseStats: MasterTreasureStats;
+  cost: {
+    gold: number;
+    materials: Partial<Record<MasterTreasureMaterialId, number>>;
+  };
+} {
+  const computed = computeMasterTreasureForgeStats(treasure.slotId, buildings, investmentLevel);
+  const canSublimate = computed.forge.forgeScore > treasure.craftScore;
+  const materials: Partial<Record<MasterTreasureMaterialId, number>> = {
+    taiji_spirit_core: 1,
+  };
+  if (computed.forge.qualityTier >= 4) {
+    materials.master_forge_jade = 1;
+  }
+  return {
+    canSublimate,
+    nextForge: computed.forge,
+    nextName: computed.name,
+    nextBaseStats: computed.stats,
+    cost: {
+      gold: 420 + computed.forge.qualityTier * 150,
+      materials,
+    },
+  };
+}
+
+export interface MasterTreasureLoadoutEvaluation {
+  equippedBySlot: Partial<Record<MasterTreasureSlotId, MasterTreasureInstance>>;
+  equippedCount: 0 | 1 | 2 | 3;
+  resonanceTier: 0 | 2 | 3;
+  resonanceLabel: string;
+  resonanceSummary: string;
+  totals: MasterTreasureStats;
+  resonanceBonuses: {
+    atkPct: number;
+    magPct: number;
+    defPct: number;
+    hpPct: number;
+    critBonus: number;
+    defPiercePct: number;
+    dmgTakenReductionPct: number;
+    startSp: number;
+    specialSkillPct: number;
+  };
+}
+
+export function evaluateMasterTreasureLoadout(
+  masterTreasures: MasterTreasureInstance[] = [],
+  equippedMasterTreasures: Partial<Record<MasterTreasureSlotId, string>> = {}
+): MasterTreasureLoadoutEvaluation {
+  const byId = new Map(masterTreasures.map((t) => [t.instanceId, t]));
+  const equippedBySlot: Partial<Record<MasterTreasureSlotId, MasterTreasureInstance>> = {};
+  const totals: MasterTreasureStats = {
+    atk: 0,
+    mag: 0,
+    def: 0,
+    hp: 0,
+    str: 0,
+    int: 0,
+    ldr: 0,
+    agi: 0,
+    crit: 0,
+    evade: 0,
+    move: 0,
+    startSp: 0,
+    defPiercePct: 0,
+    dmgTakenReductionPct: 0,
+    counterDmgPct: 0,
+    lifestealPct: 0,
+    specialSkillPct: 0,
+  };
+
+  for (const slotId of ['myeonggeom', 'gitteol', 'bomu'] as MasterTreasureSlotId[]) {
+    const instId = equippedMasterTreasures[slotId];
+    if (!instId) continue;
+    const item = byId.get(instId);
+    if (!item || item.slotId !== slotId) continue;
+    equippedBySlot[slotId] = item;
+    const eff = getMasterTreasureEffectiveStats(item);
+    totals.atk += eff.atk;
+    totals.mag += eff.mag;
+    totals.def += eff.def;
+    totals.hp += eff.hp;
+    totals.str += eff.str;
+    totals.int += eff.int;
+    totals.ldr += eff.ldr;
+    totals.agi += eff.agi;
+    totals.crit += eff.crit;
+    totals.evade += eff.evade;
+    totals.move += eff.move;
+    totals.startSp += eff.startSp;
+    totals.defPiercePct += eff.defPiercePct;
+    totals.dmgTakenReductionPct += eff.dmgTakenReductionPct;
+    totals.counterDmgPct += eff.counterDmgPct;
+    totals.lifestealPct += eff.lifestealPct;
+    totals.specialSkillPct += eff.specialSkillPct;
+  }
+
+  const equippedCount = Object.keys(equippedBySlot).length as 0 | 1 | 2 | 3;
+  const resonanceTier: 0 | 2 | 3 = equippedCount >= 3 ? 3 : equippedCount === 2 ? 2 : 0;
+  const resonanceBonuses =
+    resonanceTier === 3
+      ? {
+          atkPct: 18,
+          magPct: 18,
+          defPct: 15,
+          hpPct: 16,
+          critBonus: 8,
+          defPiercePct: 8,
+          dmgTakenReductionPct: 6,
+          startSp: 16,
+          specialSkillPct: 20,
+        }
+      : resonanceTier === 2
+      ? {
+          atkPct: 8,
+          magPct: 8,
+          defPct: 8,
+          hpPct: 8,
+          critBonus: 4,
+          defPiercePct: 0,
+          dmgTakenReductionPct: 0,
+          startSp: 8,
+          specialSkillPct: 8,
+        }
+      : {
+          atkPct: 0,
+          magPct: 0,
+          defPct: 0,
+          hpPct: 0,
+          critBonus: 0,
+          defPiercePct: 0,
+          dmgTakenReductionPct: 0,
+          startSp: 0,
+          specialSkillPct: 0,
+        };
+
+  totals.startSp += resonanceBonuses.startSp;
+  totals.defPiercePct += resonanceBonuses.defPiercePct;
+  totals.dmgTakenReductionPct += resonanceBonuses.dmgTakenReductionPct;
+  totals.specialSkillPct += resonanceBonuses.specialSkillPct;
+
+  const resonanceLabel =
+    resonanceTier === 3
+      ? '명장 삼보 천명 공명 (3/3)'
+      : resonanceTier === 2
+      ? '명장 쌍보 공명 (2/3)'
+      : equippedCount === 1
+      ? '단일 보물 장착 (2종부터 공명)'
+      : '명장 보물 미장착';
+
+  const resonanceSummary =
+    resonanceTier === 3
+      ? '공·책 +18% · 방 +15% · 병력 +16% · 치명 +8% · 관통 +8% · 피격 -6% · 개전 SP +16 · 삭풍 +20%'
+      : resonanceTier === 2
+      ? '공·책·방·병력 +8% · 치명 +4% · 개전 SP +8 · 삭풍 +8%'
+      : '명검·깃발·보무 중 2종 이상 장착 시 명장 공명이 발동합니다.';
+
+  return {
+    equippedBySlot,
+    equippedCount,
+    resonanceTier,
+    resonanceLabel,
+    resonanceSummary,
+    totals,
+    resonanceBonuses,
+  };
+}
+
+export function isHighDifficultyMasterDropEligible(params: {
+  difficulty: number;
+  towerFloor?: number;
+  raidBossId?: string;
+}): boolean {
+  const { difficulty, towerFloor = 0, raidBossId } = params;
+  return Boolean(raidBossId) || difficulty >= 5 || towerFloor >= 10;
+}
+
+export function getMissionMasterTreasureDropInfo(params: {
+  difficulty: number;
+  towerFloor?: number;
+  raidBossId?: string;
+}): {
+  eligible: boolean;
+  jadeEligible: boolean;
+  materialIds: MasterTreasureMaterialId[];
+  label: string;
+} {
+  const { difficulty, towerFloor = 0, raidBossId } = params;
+  const eligible = isHighDifficultyMasterDropEligible({ difficulty, towerFloor, raidBossId });
+  if (!eligible) {
+    return {
+      eligible: false,
+      jadeEligible: false,
+      materialIds: [],
+      label: '고난이도(패업 5★ 이상 · 비무탑 10층+)에서만 보물 재료 습득 가능',
+    };
+  }
+  const jadeEligible = Boolean(raidBossId) || difficulty >= 7 || towerFloor >= 20;
+  const materialIds: MasterTreasureMaterialId[] = jadeEligible
+    ? ['celestial_meteor_iron', 'crimson_cloud_silk', 'taiji_spirit_core', 'master_forge_jade']
+    : ['celestial_meteor_iron', 'crimson_cloud_silk', 'taiji_spirit_core'];
+  const names = materialIds.map((id) => MASTER_TREASURE_MATERIALS[id].name).join('·');
+  return {
+    eligible: true,
+    jadeEligible,
+    materialIds,
+    label: `보물 재료 드랍: ${names}`,
+  };
+}
+
+export function rollMasterTreasureBattleDrops(params: {
+  victory: boolean;
+  difficulty: number;
+  towerFloor?: number;
+  raidBossId?: string;
+  lootBonusPct?: number;
+  rng?: () => number;
+}): Partial<Record<MasterTreasureMaterialId, number>> {
+  const { victory, difficulty, towerFloor = 0, raidBossId, lootBonusPct = 0, rng = Math.random } = params;
+  if (!victory) return {};
+  if (!isHighDifficultyMasterDropEligible({ difficulty, towerFloor, raidBossId })) {
+    return {};
+  }
+
+  const out: Partial<Record<MasterTreasureMaterialId, number>> = {};
+  const corePool: MasterTreasureMaterialId[] = [
+    'celestial_meteor_iron',
+    'crimson_cloud_silk',
+    'taiji_spirit_core',
+  ];
+
+  // 고난이도 기본 확정 드랍 수량 (패업 5★: 1~2개, 악몽 6~8★: 2~3개, 극한 9~10★/토벌전: 3~4개)
+  const effectiveDiff = raidBossId ? Math.max(8, difficulty) : Math.max(difficulty, towerFloor >= 20 ? 7 : 5);
+  const baseRolls = effectiveDiff >= 9 ? 3 : effectiveDiff >= 6 ? 2 : 1;
+  const bonusExtra = rng() < Math.min(0.65, 0.22 + (effectiveDiff - 5) * 0.08 + lootBonusPct / 400) ? 1 : 0;
+  const totalPicks = baseRolls + bonusExtra;
+
+  for (let i = 0; i < totalPicks; i++) {
+    const picked = corePool[Math.floor(rng() * corePool.length) % corePool.length];
+    out[picked] = (out[picked] ?? 0) + 1;
+  }
+
+  // 악몽 2단계(난이도 7★+) · 비무탑 20층+ · 군웅 토벌전 전용 명장선옥 드랍
+  if (effectiveDiff >= 7 || towerFloor >= 20 || raidBossId) {
+    const jadeChance = raidBossId
+      ? 0.9
+      : effectiveDiff >= 9
+      ? 0.85
+      : effectiveDiff >= 8
+      ? 0.65
+      : 0.45;
+    if (rng() < jadeChance) {
+      out.master_forge_jade = (out.master_forge_jade ?? 0) + (effectiveDiff >= 9 && rng() < 0.35 ? 2 : 1);
+    }
+  }
+
+  return out;
+}
+
+export function getSweepMasterTreasureDrops(mission: {
+  difficulty: number;
+  towerFloor?: number;
+  raidBossId?: string;
+}): Partial<Record<MasterTreasureMaterialId, number>> {
+  if (!isHighDifficultyMasterDropEligible(mission)) {
+    return {};
+  }
+  const diff = Math.max(mission.difficulty, (mission.towerFloor ?? 0) >= 20 ? 7 : 5);
+  const out: Partial<Record<MasterTreasureMaterialId, number>> = {
+    celestial_meteor_iron: diff >= 8 ? 2 : 1,
+    crimson_cloud_silk: diff >= 8 ? 2 : 1,
+    taiji_spirit_core: diff >= 7 ? 2 : 1,
+  };
+  if (diff >= 7 || (mission.towerFloor ?? 0) >= 20 || mission.raidBossId) {
+    out.master_forge_jade = diff >= 9 ? 2 : 1;
+  }
+  return out;
+}
+
+export function mergeMasterTreasureMaterials(
+  bag: Partial<Record<MasterTreasureMaterialId, number>> = {},
+  gained: Partial<Record<MasterTreasureMaterialId, number>> = {}
+): Partial<Record<MasterTreasureMaterialId, number>> {
+  const next: Partial<Record<MasterTreasureMaterialId, number>> = { ...bag };
+  for (const k of [
+    'celestial_meteor_iron',
+    'crimson_cloud_silk',
+    'taiji_spirit_core',
+    'master_forge_jade',
+  ] as MasterTreasureMaterialId[]) {
+    const add = gained[k] ?? 0;
+    if (add > 0) {
+      next[k] = (next[k] ?? 0) + add;
+    }
+  }
+  return next;
+}
+
 
 
 

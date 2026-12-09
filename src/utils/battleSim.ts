@@ -22,6 +22,8 @@ import {
   HeroPromotionTier,
   HorseInstance,
   InventoryItem,
+  MasterTreasureInstance,
+  MasterTreasureSlotId,
   MissionDef,
   SkillDef,
   SpecialRegimentState,
@@ -38,6 +40,7 @@ import {
   computeCitadelStratagemOpBonus,
   evaluateCollections,
   evaluateLegionResonance,
+  evaluateMasterTreasureLoadout,
   getBaekmaCounterBlockChance,
   getBingzhouCritMultiplier,
   getBingzhouCritSplashProfile,
@@ -184,6 +187,8 @@ export interface SimPartyPreset {
   readinessStanceId?: CitadelReadinessStanceId;
   activeStratagemOpId?: CitadelStratagemOpId | null;
   horses: HorseInstance[];
+  masterTreasures?: MasterTreasureInstance[];
+  equippedMasterTreasures?: Partial<Record<MasterTreasureSlotId, string>>;
   bondLevel: 0 | 1 | 2 | 3;
 }
 
@@ -579,8 +584,13 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       commandSeals: preset.commandSeals,
       readinessStanceId,
       horses: preset.horses,
+      masterTreasures: preset.masterTreasures,
+      equippedMasterTreasures: preset.equippedMasterTreasures,
     });
     const masterEligible = isMasterEligibleHero(slot.heroId);
+    const mtEval = masterEligible
+      ? evaluateMasterTreasureLoadout(preset.masterTreasures, preset.equippedMasterTreasures)
+      : null;
     const resolveSlotTemplateId = (slotKey: keyof NonNullable<HeroInstance['equippedItems']>) => {
       const instId = hero.equippedItems?.[slotKey];
       return instId ? preset.inventory.find((i) => i.instanceId === instId)?.templateId : undefined;
@@ -656,6 +666,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         legionRes.bonuses.startSp +
         constBonuses.startSp +
         horseBonuses.startSp +
+        (mtEval?.totals.startSp ?? 0) +
         weaponStartSp +
         bookStartSp +
         helmetStartSp +
@@ -784,6 +795,19 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       horseHoofLevel: assignedHorse?.hoofLevel,
       horseSkillIds: assignedHorse?.skillIds,
       castleArmorPiercePct: castleBuffs.armorPiercePct ?? 0,
+      ...(mtEval && mtEval.equippedCount > 0
+        ? {
+            masterTreasureIds: Object.keys(mtEval.equippedBySlot) as MasterTreasureSlotId[],
+            masterTreasureBonuses: {
+              defPiercePct: mtEval.totals.defPiercePct,
+              dmgTakenReductionPct: mtEval.totals.dmgTakenReductionPct,
+              counterDmgPct: mtEval.totals.counterDmgPct,
+              lifestealPct: mtEval.totals.lifestealPct,
+              specialSkillPct: mtEval.totals.specialSkillPct,
+              resonanceTier: mtEval.resonanceTier,
+            },
+          }
+        : {}),
     };
   });
 

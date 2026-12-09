@@ -259,12 +259,64 @@ export interface OrbDef {
 
 export type OrbBag = Record<OrbGrade, number>;
 
+export type MasterTreasureSlotId = 'myeonggeom' | 'gitteol' | 'bomu';
+
+export type MasterTreasureMaterialId =
+  | 'celestial_meteor_iron'
+  | 'crimson_cloud_silk'
+  | 'taiji_spirit_core'
+  | 'master_forge_jade';
+
+export interface MasterTreasureMaterialDef {
+  id: MasterTreasureMaterialId;
+  name: string;
+  hanja: string;
+  rarity: Rarity;
+  minDifficulty: number;
+  minTowerFloor: number;
+  sourceDesc: string;
+  description: string;
+}
+
+export interface MasterTreasureStats {
+  atk: number;
+  mag: number;
+  def: number;
+  hp: number;
+  str: number;
+  int: number;
+  ldr: number;
+  agi: number;
+  crit: number;
+  evade: number;
+  move: number;
+  startSp: number;
+  defPiercePct: number;
+  dmgTakenReductionPct: number;
+  counterDmgPct: number;
+  lifestealPct: number;
+  specialSkillPct: number;
+}
+
+export interface MasterTreasureInstance {
+  instanceId: string;
+  slotId: MasterTreasureSlotId;
+  name: string;
+  qualityTier: 1 | 2 | 3 | 4 | 5;
+  qualityLabel: string;
+  craftScore: number;
+  enhancementLevel: number; // 0..10
+  craftedAtCitadelLevel: number;
+  craftedForgeInvestment: number;
+  stats: MasterTreasureStats;
+}
+
 export interface MasterTreasurePreview {
-  id: 'myeonggeom' | 'gitteol' | 'bomu';
+  id: MasterTreasureSlotId;
   name: string;
   hanja: string;
   categoryLabel: string;
-  status: 'UNIMPLEMENTED';
+  status: 'IMPLEMENTED' | 'UNIMPLEMENTED';
   description: string;
   plannedRole: string;
 }
@@ -798,6 +850,15 @@ export interface BattleUnit {
   awakenedSkillId?: string;
   skillLevels: Record<string, number>;
   castleArmorPiercePct?: number;
+  masterTreasureIds?: MasterTreasureSlotId[];
+  masterTreasureBonuses?: {
+    defPiercePct: number;
+    dmgTakenReductionPct: number;
+    counterDmgPct: number;
+    lifestealPct: number;
+    specialSkillPct: number;
+    resonanceTier: 0 | 2 | 3;
+  };
 }
 
 export interface CombatLogEntry {
@@ -837,6 +898,7 @@ export interface BattleResultSummary {
   droppedBookGrade?: MilitaryBookGrade;
   droppedBookCount?: number;
   masterBooksEarned?: number;
+  masterTreasureMaterials?: Partial<Record<MasterTreasureMaterialId, number>>;
 }
 
 export interface CollectionDef {
@@ -1277,6 +1339,7 @@ export interface ProgressionRewardBundle {
   wood?: number;
   iron?: number;
   stoneMat?: number;
+  masterTreasureMaterials?: Partial<Record<MasterTreasureMaterialId, number>>;
 }
 
 export type StrategyTechBranch = 'MILITARY' | 'GOVERNANCE' | 'STRATAGEM';
@@ -1448,6 +1511,10 @@ export interface GameSaveState {
   masterBooks: number; // 명장비결 (공손찬 명장 스킬 강화 재료)
   warlordFactionTokens: number; // 동일 진영(군) 인장 (공손찬 명장 등급 승급 재료)
   citadelWorkshopMaterials?: Partial<Record<CitadelWorkshopMaterialId, number>>; // 성채 공방 전용 신화 제작 재료 (성채에서만 수급)
+  citadelMasterForgeInvestment?: number; // 성채 독보 보물 공방 투자 단계 (0~20)
+  masterTreasureMaterials?: Partial<Record<MasterTreasureMaterialId, number>>; // 고난이도 전장 전용 명장 보물 재료
+  masterTreasures?: MasterTreasureInstance[]; // 성채 공방 제작 명장 보물 (명검·깃발·보무)
+  equippedMasterTreasures?: Partial<Record<MasterTreasureSlotId, string>>; // 슬롯별 장착 instanceId
   citadelAffairsUsed?: Record<string, boolean>; // 성채 일일 내정 집무 완료 여부
   citadelCouncilUsed?: Record<string, boolean>; // 정청 특별 군의(연회/순찰/인재탐색) 완료 여부
   citadelAssignments?: Partial<Record<BuildingId, string>>; // 성채 시설별 담당 관원 heroId (1:1)

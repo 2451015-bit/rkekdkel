@@ -28,6 +28,7 @@ import {
   Feather,
   Gem,
   Award,
+  Hammer,
 } from 'lucide-react';
 import {
   ELEMENT_INFO,
@@ -39,7 +40,9 @@ import {
   HERO_PRIMARY_RIVAL,
   HERO_TEMPLATES,
   ITEM_TEMPLATES,
+  MASTER_TREASURE_MATERIALS,
   MASTER_TREASURE_PREVIEWS,
+  MASTER_TREASURE_SLOT_DEFS,
   MILITARY_BOOK_DROPS,
   ORB_DEFS,
   ORB_GRADES,
@@ -71,6 +74,9 @@ import {
   InventoryItem,
   ItemSlot,
   ItemTemplate,
+  MasterTreasureInstance,
+  MasterTreasureMaterialId,
+  MasterTreasureSlotId,
   MilitaryBookGrade,
   OrbBag,
   OrbGrade,
@@ -99,6 +105,7 @@ import {
   MAX_HOOF_LEVEL,
   MAX_ITEM_UPGRADE_LEVEL,
   evaluateCollections,
+  evaluateMasterTreasureLoadout,
   getCommandSealState,
   getConstellationUpgradeCost,
   getElementMasteryBonusPct,
@@ -121,6 +128,7 @@ import {
   getHeroAssignedWarArt,
   getHeroBaseTrainedStats,
   getHeroConstellationBonuses,
+  getMasterTreasureEffectiveStats,
   getStrategicFlagState,
   getHeroEquippedArmor,
   getHeroEquippedTreasure,
@@ -219,6 +227,13 @@ interface HeroRosterViewProps {
   onOpenFlagHall?: () => void;
   onOpenWarArtHall?: () => void;
   onOpenCommandSealHall?: () => void;
+  citadelMasterForgeInvestment?: number;
+  masterTreasureMaterials?: Partial<Record<MasterTreasureMaterialId, number>>;
+  masterTreasures?: MasterTreasureInstance[];
+  equippedMasterTreasures?: Partial<Record<MasterTreasureSlotId, string>>;
+  onEquipMasterTreasure?: (slotId: MasterTreasureSlotId, treasureId: string | undefined) => string;
+  onAutoEquipMasterTreasures?: () => string;
+  onOpenCitadelCraft?: () => void;
   onChangeConstellationPath?: (
     heroId: string,
     path: HeroConstellationPath
@@ -502,6 +517,13 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   onOpenFlagHall,
   onOpenWarArtHall,
   onOpenCommandSealHall,
+  citadelMasterForgeInvestment = 0,
+  masterTreasureMaterials = {},
+  masterTreasures = [],
+  equippedMasterTreasures = {},
+  onEquipMasterTreasure,
+  onAutoEquipMasterTreasures,
+  onOpenCitadelCraft,
   onChangeConstellationPath,
   onUpgradeConstellation,
   onOpenSkillCodex,
@@ -601,9 +623,15 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
       strategicFlags,
       warArts,
       commandSeals,
+      masterTreasures,
+      equippedMasterTreasures,
       horses,
       citadelGovernance,
     }
+  );
+  const masterLoadout = useMemo(
+    () => evaluateMasterTreasureLoadout(masterTreasures, equippedMasterTreasures),
+    [masterTreasures, equippedMasterTreasures]
   );
   const assignedSpecialReg = useMemo(
     () => getHeroAssignedSpecialRegiment(hero.id, specialRegiments),
@@ -1510,7 +1538,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         </div>
                       )}
 
-                      {/* 사대신기 (병종 · 군기 · 병법 · 병부) 장착 & 천명 공명 */}
+                      {/* 사대신기 (병종 · 군기 · 서책 · 도작) 장착 & 천명 공명 */}
                       <div
                         data-testid="hero-legion-resonance-card"
                         className={`px-2 py-1.5 rounded border space-y-1.5 ${
@@ -1530,16 +1558,27 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                               사대신기 공명 ({legionResonance.equippedCount}/4) · {legionResonance.tierLabel}
                             </span>
                           </span>
-                          {legionResonance.tier > 0 ? (
-                            <span className="font-mono-num text-[#7AE0AC] font-bold tabular-nums">
-                              공/책 +{legionResonance.bonuses.atkPct}% · 방/병력 +{legionResonance.bonuses.defPct}% · 개전SP +{legionResonance.bonuses.startSp}
-                              {legionResonance.bonuses.dmgTakenReductionPct > 0
-                                ? ` · 경감 -${legionResonance.bonuses.dmgTakenReductionPct}%`
-                                : ''}
-                            </span>
-                          ) : (
-                            <span className="text-[#9E8B74]">2종 이상 장착 시 공명 발동</span>
-                          )}
+                          <div className="flex items-center gap-2">
+                            {legionResonance.tier > 0 ? (
+                              <span className="font-mono-num text-[#7AE0AC] font-bold tabular-nums">
+                                공/책 +{legionResonance.bonuses.atkPct}% · 방/병력 +{legionResonance.bonuses.defPct}% · 개전SP +{legionResonance.bonuses.startSp}
+                                {legionResonance.bonuses.dmgTakenReductionPct > 0
+                                  ? ` · 경감 -${legionResonance.bonuses.dmgTakenReductionPct}%`
+                                  : ''}
+                              </span>
+                            ) : (
+                              <span className="text-[#9E8B74]">2종 이상 장착 시 공명 발동</span>
+                            )}
+                            {onOpenTroopHall && (
+                              <button
+                                type="button"
+                                onClick={onOpenTroopHall}
+                                className="px-1.5 py-0.5 rounded border border-[#6E563B] bg-[#241A11] hover:border-[#D4A853] text-[10px] font-bold text-[#E6CE9E] cursor-pointer whitespace-nowrap"
+                              >
+                                병종·신기 UI →
+                              </button>
+                            )}
+                          </div>
                         </div>
                         <div className="grid grid-cols-2 @sm:grid-cols-4 gap-1">
                           <button
@@ -1574,7 +1613,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                 : 'border-[#4B392A] bg-[#140E09] text-[#A8967E] hover:border-[#6AD19E]'
                             }`}
                           >
-                            병법: {assignedWarArt ? assignedWarArt.def.name : '미전수'}
+                            서책: {assignedWarArt ? assignedWarArt.def.name : '미전수'}
                           </button>
                           <button
                             type="button"
@@ -1586,7 +1625,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                 : 'border-[#4B392A] bg-[#140E09] text-[#A8967E] hover:border-[#E5BC66]'
                             }`}
                           >
-                            병부: {assignedCommandSeal ? assignedCommandSeal.def.name : '미패용'}
+                            도작: {assignedCommandSeal ? assignedCommandSeal.def.name : '미패용'}
                           </button>
                         </div>
                       </div>
@@ -2696,7 +2735,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       [
                         { id: 'SKILL', label: '명장 스킬' },
                         { id: 'RANK', label: '등급' },
-                        { id: 'TREASURE', label: '보물' },
+                        { id: 'TREASURE', label: `보물 (${masterLoadout.equippedCount}/3)` },
                       ] as const
                     ).map((m) => (
                       <button
@@ -2737,6 +2776,33 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       <span>초기화</span>
                     </button>
                   </div>
+                </div>
+
+                {/* Compact Master Overview Strip */}
+                <div className="shrink-0 px-2.5 py-1.5 rounded border border-[#4D3B28] bg-[#16100B] flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono-num">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[#F5D689] font-bold">
+                      명장 등급 {gongsunRank}/8
+                    </span>
+                    <span className="text-[#8E7C68]">·</span>
+                    <span className="text-[#88F0B4] font-bold">
+                      {GONGSUNZAN_MASTER_SKILL_META.name} Lv.{gongsunSkillLv}/{gongsunSkillCap}
+                    </span>
+                    <span className="text-[#8E7C68]">·</span>
+                    <span className="text-[#E5BC66] font-bold">
+                      전용 보물 {masterLoadout.equippedCount}/3 ({masterLoadout.resonanceLabel})
+                    </span>
+                  </div>
+                  {onOpenCitadelCraft && (
+                    <button
+                      type="button"
+                      onClick={onOpenCitadelCraft}
+                      className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#F5D689] hover:underline cursor-pointer"
+                    >
+                      <Hammer className="w-3 h-3" />
+                      <span>성채 보물 공방 (투자 Lv.{citadelMasterForgeInvestment}) →</span>
+                    </button>
+                  )}
                 </div>
 
                 {masterFeedback && (
@@ -3067,85 +3133,228 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                     data-testid="gongsun-master-treasure-panel"
                     className="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden"
                   >
-                    <div className="shrink-0 p-2 rounded border border-[#7D5E38] bg-[#211810] flex items-center justify-between gap-2">
-                      <div className="min-w-0">
+                    <div className="shrink-0 p-2.5 rounded border border-[#7D5E38] bg-[#211810] flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0 flex-1">
                         <div className="text-xs font-bold text-[#F5D689] flex items-center gap-1.5">
                           <Gem className="w-3.5 h-3.5 text-[#D4A853] shrink-0" />
-                          <span>명장 전용 보물 슬롯 (명검 · 깃털 · 보무)</span>
+                          <span>
+                            명장 전용 보물 ({masterLoadout.equippedCount}/3 장착 · {masterLoadout.resonanceLabel})
+                          </span>
                         </div>
-                        <div className="text-[11px] text-[#B8A58B] mt-0.5">
-                          명장의 잠재력을 극대화하는 3대 전용 보물 슬롯입니다. 현재 각 보물 아이템은 추후 업데이트를 위해 슬롯만 먼저 개설되어 있습니다.
+                        <div className="text-[11px] font-mono-num text-[#9ADCB6] mt-0.5">
+                          합산: 공 +{masterLoadout.totals.atk} · 책 +{masterLoadout.totals.mag} · 방 +{masterLoadout.totals.def} · 병력 +{masterLoadout.totals.hp} · 치명 +{masterLoadout.totals.crit + masterLoadout.resonanceBonuses.critBonus}% · 관통 +{masterLoadout.totals.defPiercePct}% · 경감 +{masterLoadout.totals.dmgTakenReductionPct}% · 개전SP +{masterLoadout.totals.startSp} · 삭풍 +{masterLoadout.totals.specialSkillPct}%
+                        </div>
+                        <div className="text-[10.5px] text-[#CBBBA0] mt-0.5">
+                          {masterLoadout.resonanceSummary}
                         </div>
                       </div>
-                      <span className="shrink-0 px-2 py-0.5 rounded border border-[#6E563B] bg-[#18120C] text-[10px] font-bold text-[#C8B498] whitespace-nowrap">
-                        3슬롯 · 미구현
-                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                        {onAutoEquipMasterTreasures && (
+                          <button
+                            type="button"
+                            data-testid="master-auto-equip-btn"
+                            disabled={masterTreasures.length === 0}
+                            onClick={() => setMasterFeedback(onAutoEquipMasterTreasures())}
+                            className={`px-2.5 py-1 rounded border text-[11px] font-bold whitespace-nowrap transition-colors ${
+                              masterTreasures.length > 0
+                                ? 'border-[#6AD19E] bg-[#153121] hover:brightness-110 text-[#9CF2C1] cursor-pointer'
+                                : 'border-[#3E3024] bg-[#1A140F] text-[#6E5C4A] cursor-not-allowed'
+                            }`}
+                          >
+                            최적 보물 일괄 장착
+                          </button>
+                        )}
+                        {onOpenCitadelCraft && (
+                          <button
+                            type="button"
+                            data-testid="master-goto-citadel-craft-btn"
+                            onClick={onOpenCitadelCraft}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#D4A853] bg-[#302312] hover:brightness-110 text-[11px] font-bold text-[#FFF2D4] whitespace-nowrap cursor-pointer"
+                          >
+                            <Hammer className="w-3 h-3" />
+                            <span>성채 보물 공방 이동</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Material Bag Summary */}
+                    <div className="shrink-0 px-2.5 py-1.5 rounded border border-[#443526] bg-[#140F0B] flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono-num">
+                      <span className="text-[#C8B8A0] font-semibold">고난이도 보물 재료 보유:</span>
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        {Object.values(MASTER_TREASURE_MATERIALS).map((mat) => {
+                          const matColor =
+                            mat.rarity === 'MYTHIC'
+                              ? '#F472B6'
+                              : mat.rarity === 'LEGENDARY'
+                              ? '#F5B041'
+                              : mat.rarity === 'EPIC'
+                              ? '#BA85E8'
+                              : '#60A5FA';
+                          return (
+                            <span key={mat.id} style={{ color: matColor }}>
+                              {mat.name} <strong>{masterTreasureMaterials[mat.id] ?? 0}</strong>
+                            </span>
+                          );
+                        })}
+                      </div>
                     </div>
 
                     <div className="flex-1 min-h-0 overflow-y-auto grid grid-cols-1 sm:grid-cols-3 gap-2.5 pr-0.5 content-start">
-                      {MASTER_TREASURE_PREVIEWS.map((item) => {
+                      {Object.values(MASTER_TREASURE_SLOT_DEFS).map((slotDef) => {
+                        const previewInfo = MASTER_TREASURE_PREVIEWS.find((p) => p.id === slotDef.slotId);
                         const iconNode =
-                          item.id === 'myeonggeom' ? (
+                          slotDef.slotId === 'myeonggeom' ? (
                             <Swords className="w-6 h-6 text-[#F5A87E]" />
-                          ) : item.id === 'gitteol' ? (
+                          ) : slotDef.slotId === 'gitteol' ? (
                             <Feather className="w-6 h-6 text-[#7CC4FA]" />
                           ) : (
                             <Gem className="w-6 h-6 text-[#C49BFF]" />
                           );
                         const accentClass =
-                          item.id === 'myeonggeom'
+                          slotDef.slotId === 'myeonggeom'
                             ? 'border-[#7E4A36] bg-gradient-to-b from-[#2A1A14] to-[#17110D]'
-                            : item.id === 'gitteol'
+                            : slotDef.slotId === 'gitteol'
                               ? 'border-[#3E6482] bg-gradient-to-b from-[#17232E] to-[#12161B]'
                               : 'border-[#654984] bg-gradient-to-b from-[#22182D] to-[#15111B]';
+                        const equippedItem = masterLoadout.equippedBySlot[slotDef.slotId];
+                        const equippedStats = equippedItem ? getMasterTreasureEffectiveStats(equippedItem) : null;
+                        const ownedCandidates = masterTreasures.filter((t) => t.slotId === slotDef.slotId);
+                        const eqQualityColor =
+                          equippedItem?.qualityTier === 5
+                            ? '#F472B6'
+                            : equippedItem?.qualityTier === 4
+                            ? '#F5B041'
+                            : equippedItem?.qualityTier === 3
+                            ? '#A78BFA'
+                            : equippedItem?.qualityTier === 2
+                            ? '#60A5FA'
+                            : '#5ED098';
                         return (
                           <div
-                            key={item.id}
-                            data-testid={`master-treasure-slot-${item.id}`}
+                            key={slotDef.slotId}
+                            data-testid={`master-treasure-slot-${slotDef.slotId}`}
                             className={`rounded border p-3 flex flex-col justify-between gap-2.5 ${accentClass}`}
                           >
                             <div className="space-y-2">
                               <div className="flex items-start justify-between gap-2">
                                 <div className="flex items-center gap-2 min-w-0">
-                                  <div className="w-11 h-11 rounded border border-dashed border-[#8E734E] bg-[#140F0A]/90 flex items-center justify-center shrink-0">
+                                  <div className="w-11 h-11 rounded border border-[#8E734E] bg-[#140F0A]/90 flex items-center justify-center shrink-0">
                                     {iconNode}
                                   </div>
                                   <div className="min-w-0">
                                     <div className="text-[10px] text-[#A89378] font-semibold">
-                                      {item.categoryLabel}
+                                      {previewInfo?.categoryLabel ?? '명장 전용 보물'}
                                     </div>
                                     <div className="text-sm font-black text-[#F5E6C8] flex items-center gap-1.5">
-                                      <span>{item.name}</span>
+                                      <span>{slotDef.name}</span>
                                       <span className="text-[11px] font-normal text-[#B89F7D]">
-                                        ({item.hanja})
+                                        ({slotDef.hanja})
                                       </span>
                                     </div>
                                   </div>
                                 </div>
-                                <span className="px-1.5 py-0.5 rounded border border-[#6E563B] bg-[#1B140E] text-[10px] font-bold text-[#D9B675] shrink-0">
-                                  미구현
-                                </span>
+                                {equippedItem ? (
+                                  <span
+                                    className="px-1.5 py-0.5 rounded border text-[10px] font-bold shrink-0"
+                                    style={{
+                                      color: eqQualityColor,
+                                      borderColor: `${eqQualityColor}80`,
+                                      backgroundColor: '#1B140E',
+                                    }}
+                                  >
+                                    {equippedItem.qualityLabel}
+                                    {equippedItem.enhancementLevel > 0 ? ` +${equippedItem.enhancementLevel}` : ''}
+                                  </span>
+                                ) : (
+                                  <span className="px-1.5 py-0.5 rounded border border-[#6E563B] bg-[#1B140E] text-[10px] font-bold text-[#A8967E] shrink-0">
+                                    미장착
+                                  </span>
+                                )}
                               </div>
 
                               <p className="text-[11px] text-[#CFC1A9] leading-relaxed">
-                                {item.description}
+                                {previewInfo?.description ?? slotDef.roleSummary}
                               </p>
 
-                              <div className="p-2 rounded border border-[#423224] bg-[#140F0B]/80 text-[10px] text-[#A89882] leading-snug">
-                                <span className="font-bold text-[#E5C687] block mb-0.5">
-                                  예정 효과
-                                </span>
-                                {item.plannedRole}
-                              </div>
+                              {equippedItem && equippedStats ? (
+                                <div className="p-2 rounded border border-[#5D8C6A]/65 bg-[#122017] text-[10.5px] font-mono-num text-[#8CF0B8] space-y-0.5">
+                                  <div className="font-bold text-[#FAF0DC]">
+                                    장착: {equippedItem.name} {equippedItem.enhancementLevel > 0 ? `+${equippedItem.enhancementLevel}` : ''}
+                                  </div>
+                                  <div>
+                                    공 +{equippedStats.atk} · 책 +{equippedStats.mag} · 방 +{equippedStats.def} · 병력 +{equippedStats.hp}
+                                  </div>
+                                  <div>
+                                    치명 +{equippedStats.crit}% · 관통 +{equippedStats.defPiercePct}% · 경감 +{equippedStats.dmgTakenReductionPct}% · 개전SP +{equippedStats.startSp} · 삭풍 +{equippedStats.specialSkillPct}%
+                                  </div>
+                                </div>
+                              ) : (
+                                <div className="p-2 rounded border border-[#423224] bg-[#140F0B]/80 text-[10px] text-[#A89882] leading-snug">
+                                  <span className="font-bold text-[#E5C687] block mb-0.5">
+                                    성채 공방 제작 전용
+                                  </span>
+                                  {previewInfo?.plannedRole ?? slotDef.roleSummary}
+                                </div>
+                              )}
                             </div>
 
-                            <button
-                              type="button"
-                              disabled
-                              className="w-full py-1.5 px-2 rounded border border-[#3E3024] bg-[#1A140F] text-[11px] font-bold text-[#7A6957] cursor-not-allowed"
-                            >
-                              아이템 미구현 (추후 업데이트)
-                            </button>
+                            <div className="space-y-1.5 pt-1">
+                              {ownedCandidates.length > 0 ? (
+                                <div className="space-y-1 max-h-28 overflow-y-auto pr-0.5">
+                                  {ownedCandidates.map((cand) => {
+                                    const isEq = equippedItem?.instanceId === cand.instanceId;
+                                    const cStats = getMasterTreasureEffectiveStats(cand);
+                                    const candColor =
+                                      cand.qualityTier === 5
+                                        ? '#F472B6'
+                                        : cand.qualityTier === 4
+                                        ? '#F5B041'
+                                        : cand.qualityTier === 3
+                                        ? '#A78BFA'
+                                        : cand.qualityTier === 2
+                                        ? '#60A5FA'
+                                        : '#5ED098';
+                                    return (
+                                      <button
+                                        key={cand.instanceId}
+                                        type="button"
+                                        disabled={!onEquipMasterTreasure}
+                                        onClick={() => {
+                                          if (!onEquipMasterTreasure) return;
+                                          setMasterFeedback(
+                                            onEquipMasterTreasure(slotDef.slotId, isEq ? undefined : cand.instanceId)
+                                          );
+                                        }}
+                                        className={`w-full px-2 py-1 rounded border text-left text-[10.5px] flex items-center justify-between gap-1.5 cursor-pointer transition-colors ${
+                                          isEq
+                                            ? 'border-[#D4A853] bg-[#2D2111] text-[#FFF2D4]'
+                                            : 'border-[#4B392A] bg-[#17110C] hover:border-[#D4A853] text-[#D8CAB3]'
+                                        }`}
+                                      >
+                                        <span className="truncate font-bold">
+                                          <span style={{ color: candColor }}>[{cand.qualityLabel}]</span>{' '}
+                                          {cand.enhancementLevel > 0 ? `+${cand.enhancementLevel} ` : ''}
+                                          (공+{cStats.atk}/책+{cStats.mag}/방+{cStats.def})
+                                        </span>
+                                        <span className="shrink-0 font-bold text-[10px]">
+                                          {isEq ? '해제' : '장착'}
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={!onOpenCitadelCraft}
+                                  onClick={() => onOpenCitadelCraft?.()}
+                                  className="w-full py-1.5 px-2 rounded border border-[#7E633B] bg-[#241B14] hover:bg-[#34261B] text-[11px] font-bold text-[#F5D689] cursor-pointer"
+                                >
+                                  성채 공방에서 {slotDef.name} 제작 →
+                                </button>
+                              )}
+                            </div>
                           </div>
                         );
                       })}
@@ -4600,7 +4809,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
               <div className="shrink-0 px-4 py-2.5 bg-gradient-to-r from-[#13261B] via-[#1B3726] to-[#13261B] border-b border-[#467755] flex items-center justify-between gap-2">
                 <span className="text-sm font-extrabold text-[#9CF2C1] flex items-center gap-1.5">
                   <BookOpen className="w-4 h-4 text-[#7AE0AC]" />
-                  {tpl.name} · 전술 병법 슬롯 관리 (1권 1인 전수)
+                  {tpl.name} · 전술 서책 슬롯 관리 (1권 1인 전수)
                 </span>
                 <button
                   type="button"
@@ -4626,7 +4835,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                     <span className="font-bold text-[#9CF2C1] flex items-center gap-1.5">
                       <BookOpen className="w-3.5 h-3.5 text-[#7AE0AC]" />
                       <span>
-                        현재 전수 병법:{' '}
+                        현재 전수 서책:{' '}
                         {assignedWarArt
                           ? `${assignedWarArt.def.name} (${assignedWarArt.def.hanja}) Lv.${assignedWarArt.state.level}`
                           : '미전수'}
@@ -4645,14 +4854,14 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                   <div className="text-[11px] text-[#C8B79E]">
                     {assignedWarArt
                       ? assignedWarArt.def.tacticalEffectSummary
-                      : '병법은 고유 진본 1권만 존재하며 1명에게만 전수 가능합니다. [병법·병부] 전당에서 해금·연마한 병법을 선택하세요.'}
+                      : '서책은 고유 진본 1권만 존재하며 1명에게만 전수 가능합니다. [병종·신기] 서책 UI에서 해금·연마한 서책을 선택하세요.'}
                   </div>
                 </div>
 
                 <div className="rounded-lg border border-[#5D4632] bg-[#18120D] p-3 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-extrabold text-[#9CF2C1]">
-                      [병법 UI] 해금 전술 병법 ({unlockedArts.length}종 해금)
+                      [서책 UI] 해금 전술 서책 ({unlockedArts.length}종 해금)
                     </span>
                     {onOpenWarArtHall && (
                       <button
@@ -4663,7 +4872,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         }}
                         className="text-[11px] font-bold text-[#7CE4AF] hover:underline cursor-pointer"
                       >
-                        병법 UI에서 해금/연마 →
+                        서책 UI에서 해금/연마 →
                       </button>
                     )}
                   </div>
@@ -4767,7 +4976,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
               <div className="shrink-0 px-4 py-2.5 bg-gradient-to-r from-[#2D2016] via-[#402D1E] to-[#2D2016] border-b border-[#6E5333] flex items-center justify-between gap-2">
                 <span className="text-sm font-extrabold text-[#F5D689] flex items-center gap-1.5">
                   <Award className="w-4 h-4 text-[#D4A853]" />
-                  {tpl.name} · 군령 병부 슬롯 관리 (1종 1인 수여)
+                  {tpl.name} · 군령 도작 슬롯 관리 (1종 1인 수여)
                 </span>
                 <button
                   type="button"
@@ -4793,7 +5002,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                     <span className="font-bold text-[#F3CA67] flex items-center gap-1.5">
                       <Award className="w-3.5 h-3.5 text-[#D4A853]" />
                       <span>
-                        현재 패용 병부:{' '}
+                        현재 패용 도작:{' '}
                         {assignedCommandSeal
                           ? `${assignedCommandSeal.def.name} (${assignedCommandSeal.def.hanja}) Lv.${assignedCommandSeal.state.level}`
                           : '미패용'}
@@ -4812,14 +5021,14 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                   <div className="text-[11px] text-[#C8B79E]">
                     {assignedCommandSeal
                       ? assignedCommandSeal.def.commandAuraSummary
-                      : '병부는 고유 1개만 존재하며 1명만 패용 가능합니다. [병법·병부] 전당에서 해금·강화한 병부를 수여하세요.'}
+                      : '도작은 고유 1개만 존재하며 1명만 패용 가능합니다. [병종·신기] 도작 UI에서 해금·강화한 도작을 수여하세요.'}
                   </div>
                 </div>
 
                 <div className="rounded-lg border border-[#5D4632] bg-[#18120D] p-3 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-extrabold text-[#F5D689]">
-                      [병부 UI] 해금 군령 병부 ({unlockedSeals.length}종 해금)
+                      [도작 UI] 해금 군령 도작 ({unlockedSeals.length}종 해금)
                     </span>
                     {onOpenCommandSealHall && (
                       <button
@@ -4830,7 +5039,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         }}
                         className="text-[11px] font-bold text-[#7CE4AF] hover:underline cursor-pointer"
                       >
-                        병부 UI에서 해금/강화 →
+                        도작 UI에서 해금/강화 →
                       </button>
                     )}
                   </div>

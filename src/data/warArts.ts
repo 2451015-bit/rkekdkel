@@ -16,7 +16,7 @@ export const WAR_ARTS: WarArtDef[] = [
     commanderHint: '장료 · 서황 · 장합',
     imageUrl: '/src/assets/images/war_art_vanguard_scroll_1796795026326.jpg',
     suitability: '정예 보병·균형 전열·반격 제압 지휘',
-    artRoleLabel: '기율 패도 병법',
+    artRoleLabel: '기율 패도 서책',
     description:
       '명장 오기가 남긴 엄정한 군율과 상벌 필행의 병서입니다. 병사의 사기와 규율을 극대화하여 전열 공격과 방어를 안정적으로 끌어올립니다.',
     bonusSummary: '공격/방어/병력↑ · 개전 SP+6 · 무력·통솔 상승',
@@ -106,9 +106,9 @@ export const WAR_ARTS: WarArtDef[] = [
     commanderHint: '조운 · 마초 · 공손찬',
     imageUrl: '/src/assets/images/war_art_vanguard_scroll_1796795026326.jpg',
     suitability: '기동 돌파·선제 강습·치명 연쇄 지휘',
-    artRoleLabel: '질풍 기동 병법',
+    artRoleLabel: '질풍 기동 서책',
     description:
-      '강태공 여상의 육도 중 용도와 호도를 집대성한 기동 타격 병법입니다. 기동력과 치명타, 방어 관통을 동시에 끌어올려 단기 결전을 이끕니다.',
+      '강태공 여상의 육도 중 용도와 호도를 집대성한 기동 타격 서책입니다. 기동력과 치명타, 방어 관통을 동시에 끌어올려 단기 결전을 이끕니다.',
     bonusSummary: '공격/방관/치명↑ · 이동 +1 · 민첩/무력 대폭 강화',
     tacticalEffectSummary: '기동 우회 돌파 — 선제 치명과 방어 관통으로 적 후열 핵심 붕괴',
     defaultUnlocked: false,
@@ -198,9 +198,9 @@ export const WAR_ARTS: WarArtDef[] = [
     commanderHint: '여포 · 관우 · 여령기',
     imageUrl: '/src/assets/images/war_art_vanguard_scroll_1796795026326.jpg',
     suitability: '결사 돌파·방어 관통·무쌍 일격 지휘',
-    artRoleLabel: '무쌍 결사 병법',
+    artRoleLabel: '무쌍 결사 서책',
     description:
-      '퇴로를 끊고 오직 일격 필살로 천하 정예를 꺾는 위료자의 결사 병법입니다. 압도적인 공격력과 방어 관통, 대기병·공성 화력을 부여합니다.',
+      '퇴로를 끊고 오직 일격 필살로 천하 정예를 꺾는 위료자의 결사 서책입니다. 압도적인 공격력과 방어 관통, 대기병·공성 화력을 부여합니다.',
     bonusSummary: '공격/관통/치명 극대 · 공성+15% · 개전 SP+14',
     tacticalEffectSummary: '배수 일격 — 성루와 중장 방진을 뚫는 극한 돌파 화력 부여',
     defaultUnlocked: false,
@@ -294,9 +294,9 @@ export const WAR_ARTS: WarArtDef[] = [
     commanderHint: '순욱 · 법정 · 가후',
     imageUrl: '/src/assets/images/war_art_scheme_scroll_1796795027124.jpg',
     suitability: '책략·지력·기력 순환·회피 기만 지휘',
-    artRoleLabel: '만고 책략 병법',
+    artRoleLabel: '만고 책략 서책',
     description:
-      '병법의 시조 손무의 허실과 궤도 이치를 담은 책략 비서입니다. 책략 위력과 기력 수급을 끌어올려 전장의 주도권을 장악합니다.',
+      '병법의 시조 손무의 허실과 궤도 이치를 담은 책략 서책입니다. 책략 위력과 기력 수급을 끌어올려 전장의 주도권을 장악합니다.',
     bonusSummary: '책략/회피↑ · 턴당 SP+3~8 · 지력·통솔 상승',
     tacticalEffectSummary: '허실 상전 — 적의 허점을 찌르는 책략 관통과 지속 기력 회전',
     defaultUnlocked: true,
@@ -359,7 +359,7 @@ export const WAR_ARTS: WarArtDef[] = [
     skillEffects: [
       {
         label: '기문 전법 · 허실변화',
-        text: '매 턴 기력 수급(+3~9)과 책략 위력·관통을 동시에 확보하는 정통 책사 병법입니다.',
+        text: '매 턴 기력 수급(+3~9)과 책략 위력·관통을 동시에 확보하는 정통 책사 서책입니다.',
       },
       {
         label: '전승 책사 시너지',
@@ -383,11 +383,11 @@ export const WAR_ARTS: WarArtDef[] = [
     commanderHint: '노숙 · 육손 · 왕원희',
     imageUrl: '/src/assets/images/war_art_scheme_scroll_1796795027124.jpg',
     suitability: '화공·수비 책략·아군 지원·기력 순환 지휘',
-    artRoleLabel: '상중하 삼략 병법',
+    artRoleLabel: '상중하 삼략 서책',
     description:
       '장량이 황석공에게 전수받은 삼략의 유능제강 이치입니다. 강함과 부드러움을 조화시켜 책략 화력과 전열 내구도를 동시에 보장합니다.',
     bonusSummary: '책략/화공/병력↑ · 피격 경감 · 턴당 SP+4~10',
-    tacticalEffectSummary: '유능제강 — 적의 맹공을 흘리며 책략·화공으로 반격하는 조화 병법',
+    tacticalEffectSummary: '유능제강 — 적의 맹공을 흘리며 책략·화공으로 반격하는 조화 서책',
     defaultUnlocked: false,
     defaultLevel: 1,
     requiredArtId: 'art_sunzi_deception',
@@ -476,7 +476,7 @@ export const WAR_ARTS: WarArtDef[] = [
     commanderHint: '제갈량 · 주유 · 사마의',
     imageUrl: '/src/assets/images/war_art_scheme_scroll_1796795027124.jpg',
     suitability: '천기 책략·광역 화공·선제 궁극기 회전 지휘',
-    artRoleLabel: '천명 비전 병법',
+    artRoleLabel: '천명 비전 서책',
     description:
       '천시와 지리, 팔문의 생사를 꿰뚫는 전설의 기문둔갑 천서입니다. 책략 위력과 개전 SP, 회피율과 치명타를 천명 수준으로 끌어올립니다.',
     bonusSummary: '책략/관통/화공 극대 · 개전 SP+22 · 지력+10',
@@ -573,7 +573,7 @@ export const WAR_ARTS: WarArtDef[] = [
     commanderHint: '유비 · 손권 · 조조',
     imageUrl: '/src/assets/images/war_art_royal_scroll_1796795027845.jpg',
     suitability: '군주 통솔·전군 내구·피해 경감·공방 균형 지휘',
-    artRoleLabel: '왕도 통솔 병법',
+    artRoleLabel: '왕도 통솔 서책',
     description:
       '예의와 인의로 군대를 다스려 백전 위기에서도 군심이 흩어지지 않게 하는 고대 사마법입니다. 통솔력과 병력·방어력을 크게 보강합니다.',
     bonusSummary: '병력/방어↑ · 피격 경감 · 공/책 균형 상승',
@@ -758,7 +758,7 @@ export const WAR_ARTS: WarArtDef[] = [
     commanderHint: '유비 · 조조 · 손권 · 여포',
     imageUrl: '/src/assets/images/war_art_royal_scroll_1796795027845.jpg',
     suitability: '총사령·전 스탯 극한 증폭·천하 패권 지휘',
-    artRoleLabel: '천명 일통 병법',
+    artRoleLabel: '천명 일통 서책',
     description:
       '난세를 종식하고 천하를 하나로 아우르는 제왕의 최종 병감입니다. 모든 전투 능력치와 핵심 4대 스탯을 최고 경지로 끌어올립니다.',
     bonusSummary: '공/책/방/병력 최상위 · 관통/치명/경감 완비 · 개전 SP+24',
@@ -833,7 +833,7 @@ export const WAR_ARTS: WarArtDef[] = [
     skillEffects: [
       {
         label: '제왕 전법 · 구주일통',
-        text: '물리·책략·방어·생명·이동·기력 모든 항목에서 최상위 수치를 제공하는 궁극의 병법서입니다.',
+        text: '물리·책략·방어·생명·이동·기력 모든 항목에서 최상위 수치를 제공하는 궁극의 전술 서책입니다.',
       },
       {
         label: '사대군주 전승 공명',
@@ -856,29 +856,29 @@ export const WAR_ART_MAP: Record<string, WarArtDef> = Object.fromEntries(
 export const WAR_ART_CAMPS: WarArtCampDef[] = [
   {
     id: 'vanguard_arts',
-    name: '패도 돌격 병법',
-    hanja: '霸道突擊兵法',
-    subtitle: '무력 · 방어 관통 · 치명 돌파 중심의 무장 병법',
+    name: '패도 돌격 서책',
+    hanja: '霸道突擊書冊',
+    subtitle: '무력 · 방어 관통 · 치명 돌파 중심의 무장 서책',
     systemOverview:
-      '장수당 1권의 전술 병법만 연마·장착할 수 있으며, 동일 병법은 1명에게만 전수할 수 있습니다. 선봉 돌격장과 무쌍 장수에게 배속해 파괴력을 극대화하세요.',
+      '장수당 1권의 전술 서책만 연마·장착할 수 있으며, 동일 서책은 1명에게만 전수할 수 있습니다. 선봉 돌격장과 무쌍 장수에게 배속해 파괴력을 극대화하세요.',
     arts: WAR_ARTS.filter((a) => a.campId === 'vanguard_arts'),
   },
   {
     id: 'stratagem_arts',
-    name: '기문 책략 병법',
-    hanja: '奇門策略兵法',
-    subtitle: '책략 증폭 · 화공 · 매 턴 SP 순환 중심의 책사 병법',
+    name: '기문 책략 서책',
+    hanja: '奇門策略書冊',
+    subtitle: '책략 증폭 · 화공 · 매 턴 SP 순환 중심의 책사 서책',
     systemOverview:
-      '손자병법과 삼략, 기문둔갑 천서를 익혀 책략 위력과 기력 수급을 끌어올리는 병법 진영입니다. 책략·화공 핵심 장수에게 우선 배속하세요.',
+      '손자병법과 삼략, 기문둔갑 천서를 익혀 책략 위력과 기력 수급을 끌어올리는 서책 진영입니다. 책략·화공 핵심 장수에게 우선 배속하세요.',
     arts: WAR_ARTS.filter((a) => a.campId === 'stratagem_arts'),
   },
   {
     id: 'sovereign_arts',
-    name: '제왕 통솔 병법',
-    hanja: '帝王統帥兵法',
-    subtitle: '통솔 · 방어 · 병력 · 전 능력치 균형의 패권 병법',
+    name: '제왕 통솔 서책',
+    hanja: '帝王統帥書冊',
+    subtitle: '통솔 · 방어 · 병력 · 전 능력치 균형의 패권 서책',
     systemOverview:
-      '사마법과 장원병서, 천하일통 병감을 통해 군주와 총사령의 내구도와 전 영역 능력치를 완성하는 최고위 병법 진영입니다.',
+      '사마법과 장원병서, 천하일통 병감을 통해 군주와 총사령의 내구도와 전 영역 능력치를 완성하는 최고위 서책 진영입니다.',
     arts: WAR_ARTS.filter((a) => a.campId === 'sovereign_arts'),
   },
 ];

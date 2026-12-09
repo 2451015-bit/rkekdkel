@@ -23,7 +23,11 @@ import {
   GongsunMasterSkillLevelDef,
   HeroTemplate,
   ItemTemplate,
+  MasterTreasureMaterialDef,
+  MasterTreasureMaterialId,
   MasterTreasurePreview,
+  MasterTreasureSlotId,
+  MasterTreasureStats,
   MilitaryBookDropDef,
   MilitaryBookGrade,
   MissionCategory,
@@ -140,7 +144,7 @@ export const FORMATION_GRADE_DEFS: {
 // === 공손찬(公孫瓚) 단독 전용 명장(名將) 시스템 ===
 export const GONGSUNZAN_BASE_MASTER_TRAIT = {
   title: '명장 특성',
-  description: '임의의 병부를 장착해도 주장 효과를 획득합니다.',
+  description: '임의의 병종을 장착해도 주장 효과를 획득합니다.',
 } as const;
 
 export const GONGSUNZAN_MASTER_SKILL_META = {
@@ -357,7 +361,7 @@ export const GONGSUNZAN_BIOGRAPHY = {
   era: '요서 영지 출신 · 유주 목 · 전장군(前將軍)',
   paragraphs: [
     '공손찬은 자가 백규(伯珪)로 요서군 영지현 출신이다. 풍채가 준수하고 목소리가 우렁차 태수 후보의 사위가 되었으며, 유주와 북방 변방에서 오환·선비족을 격파해 "백마를 탄 장군이 오면 도망쳐라"는 두려움 속에 백마의종(白馬義從)의 이름을 천하에 떨쳤다.',
-    '반동탁 연합군과 계교 전투에서 기마·궁기병의 속사 기동전으로 용명을 드높였고, 유비와 노식의 문하에서 동문수학한 인연으로 유비·조운과 깊은 교분을 맺었다. 명장 승급과 삭풍열진을 연마할수록 어떠한 병부에서도 주장 효과를 발휘하며 궁병·기병 양면의 정점을 이룬다.',
+    '반동탁 연합군과 계교 전투에서 기마·궁기병의 속사 기동전으로 용명을 드높였고, 유비와 노식의 문하에서 동문수학한 인연으로 유비·조운과 깊은 교분을 맺었다. 명장 승급과 삭풍열진을 연마할수록 어떠한 병종에서도 주장 효과를 발휘하며 궁병·기병 양면의 정점을 이룬다.',
   ],
 };
 
@@ -11414,36 +11418,217 @@ export const ORB_DEFS: Record<OrbGrade, OrbDef> = {
   },
 };
 
-// === 명장 전용 보물 슬롯 3종 (미구현 프리뷰) ===
+// === 명장 전용 보물 슬롯 3종 (성채 독보 공방 제작 · 고난이도 재료 습득) ===
 export const MASTER_TREASURE_PREVIEWS: MasterTreasurePreview[] = [
   {
     id: 'myeonggeom',
     name: '명검',
     hanja: '名劍',
     categoryLabel: '명장 보물 슬롯 I',
-    status: 'UNIMPLEMENTED',
-    description: '명장의 패도 무예와 급소 결전을 상징하는 전설의 명검 전용 슬롯입니다.',
-    plannedRole: '물리·치명·결전 특화 명장 전용 보물 (추후 업데이트 예정)',
+    status: 'IMPLEMENTED',
+    description: '성채 공방에서 천외운철과 고난이도 전리품으로 벼려내는 명장 전용 신검입니다.',
+    plannedRole: '무력 · 공격 · 방어 관통 · 치명타 · 흡혈 특화',
   },
   {
     id: 'gitteol',
-    name: '깃털',
-    hanja: '羽毛',
+    name: '깃발',
+    hanja: '寶旗',
     categoryLabel: '명장 보물 슬롯 II',
-    status: 'UNIMPLEMENTED',
-    description: '천기와 풍운, 백마의 깃발처럼 기민한 선견을 상징하는 명장 전용 깃털 보물 슬롯입니다.',
-    plannedRole: '선제·기동·지휘·책략 특화 명장 전용 보물 (추후 업데이트 예정)',
+    status: 'IMPLEMENTED',
+    description: '성채 공방에서 적운비단과 고난이도 정예 군기로 직조하는 명장 전용 대장기입니다.',
+    plannedRole: '지력 · 통솔 · 기동력 · 개전 SP · 책략/공격 증폭 특화',
   },
   {
     id: 'bomu',
     name: '보무',
     hanja: '寶武',
     categoryLabel: '명장 보물 슬롯 III',
-    status: 'UNIMPLEMENTED',
-    description: '명장의 내공·강철 보법과 수호 비전을 담는 명장 전용 보무 보물 슬롯입니다.',
-    plannedRole: '생존·반격·명장비결 시너지 특화 명장 전용 보물 (추후 업데이트 예정)',
+    status: 'IMPLEMENTED',
+    description: '성채 공방에서 태극내단과 비전 무경으로 제련하는 명장 전용 호신 비보입니다.',
+    plannedRole: '생명 · 방어 · 피격 경감 · 반격 · 삭풍열진 강화 특화',
   },
 ];
+
+export const MASTER_TREASURE_MATERIALS: Record<MasterTreasureMaterialId, MasterTreasureMaterialDef> = {
+  celestial_meteor_iron: {
+    id: 'celestial_meteor_iron',
+    name: '천외운철',
+    hanja: '天外隕鐵',
+    rarity: 'LEGENDARY',
+    minDifficulty: 5,
+    minTowerFloor: 10,
+    sourceDesc: '패업(난이도 5★) 이상 · 비무탑 10층+ · 군웅 토벌전',
+    description: '고난이도 강적을 제압해야만 회수되는 별똥별 정제 강철입니다. 명검·보무 단조에 필수입니다.',
+  },
+  crimson_cloud_silk: {
+    id: 'crimson_cloud_silk',
+    name: '적운비단',
+    hanja: '赤雲緋緞',
+    rarity: 'LEGENDARY',
+    minDifficulty: 5,
+    minTowerFloor: 10,
+    sourceDesc: '패업(난이도 5★) 이상 · 비무탑 10층+ · 군웅 토벌전',
+    description: '적진의 지휘기를 찢어 얻는 영험한 전장 비단입니다. 명장 깃발 직조와 연마에 쓰입니다.',
+  },
+  taiji_spirit_core: {
+    id: 'taiji_spirit_core',
+    name: '태극내단',
+    hanja: '太極內丹',
+    rarity: 'EPIC',
+    minDifficulty: 5,
+    minTowerFloor: 10,
+    sourceDesc: '패업(난이도 5★) 이상 · 비무탑 10층+ · 군웅 토벌전',
+    description: '고대 명장의 기백이 응축된 영단입니다. 세 보물 공통 각인 및 보무 비전 제련에 사용됩니다.',
+  },
+  master_forge_jade: {
+    id: 'master_forge_jade',
+    name: '명장선옥',
+    hanja: '名將仙玉',
+    rarity: 'MYTHIC',
+    minDifficulty: 7,
+    minTowerFloor: 20,
+    sourceDesc: '악몽 2단계(난이도 7★) 이상 · 비무탑 20층+ · 군웅 토벌전',
+    description: '최고난이도 전장에서만 희귀하게 출토되는 천년 비옥입니다. 고투자 보물 단조·고강화·승화에 필요합니다.',
+  },
+};
+
+export interface MasterTreasureSlotForgeDef {
+  slotId: MasterTreasureSlotId;
+  name: string;
+  hanja: string;
+  accentColor: string;
+  roleSummary: string;
+  tierNames: Record<1 | 2 | 3 | 4 | 5, string>;
+  baseStats: MasterTreasureStats;
+  perEnhanceStats: Partial<MasterTreasureStats>;
+}
+
+export const MASTER_TREASURE_SLOT_DEFS: Record<MasterTreasureSlotId, MasterTreasureSlotForgeDef> = {
+  myeonggeom: {
+    slotId: 'myeonggeom',
+    name: '명검',
+    hanja: '名劍',
+    accentColor: '#F29F58',
+    roleSummary: '무력 · 공격 · 치명 · 방어 관통 · 흡혈 극대화',
+    tierNames: {
+      1: '백마청강검 (白馬靑鋼劍)',
+      2: '요서파풍검 (遼西破風劍)',
+      3: '운룡칠성검 (雲龍七星劍)',
+      4: '의종성진검 (義從星辰劍)',
+      5: '천명백마신검 (天命白馬神劍)',
+    },
+    baseStats: {
+      atk: 54,
+      mag: 16,
+      def: 18,
+      hp: 140,
+      str: 7,
+      int: 2,
+      ldr: 3,
+      agi: 5,
+      crit: 7,
+      evade: 2,
+      move: 0,
+      startSp: 6,
+      defPiercePct: 10,
+      dmgTakenReductionPct: 0,
+      counterDmgPct: 6,
+      lifestealPct: 6,
+      specialSkillPct: 10,
+    },
+    perEnhanceStats: {
+      atk: 11,
+      str: 1.5,
+      crit: 1.2,
+      defPiercePct: 1.4,
+      lifestealPct: 0.8,
+      specialSkillPct: 2,
+    },
+  },
+  gitteol: {
+    slotId: 'gitteol',
+    name: '깃발',
+    hanja: '寶旗',
+    accentColor: '#E5BC66',
+    roleSummary: '지력 · 통솔 · 기동 +1 · 개전 SP · 화력 증폭',
+    tierNames: {
+      1: '유주백마기 (幽州白馬旗)',
+      2: '계교풍운기 (界橋風雲旗)',
+      3: '의종진법기 (義從陣法旗)',
+      4: '성천백위기 (盛天白威旗)',
+      5: '황천신위보무기 (皇天神威寶旗)',
+    },
+    baseStats: {
+      atk: 34,
+      mag: 42,
+      def: 26,
+      hp: 190,
+      str: 3,
+      int: 6,
+      ldr: 6,
+      agi: 5,
+      crit: 5,
+      evade: 4,
+      move: 1,
+      startSp: 16,
+      defPiercePct: 5,
+      dmgTakenReductionPct: 4,
+      counterDmgPct: 0,
+      lifestealPct: 0,
+      specialSkillPct: 14,
+    },
+    perEnhanceStats: {
+      atk: 7,
+      mag: 8,
+      int: 1.2,
+      ldr: 1.2,
+      startSp: 2,
+      specialSkillPct: 2.5,
+    },
+  },
+  bomu: {
+    slotId: 'bomu',
+    name: '보무',
+    hanja: '寶武',
+    accentColor: '#5ED098',
+    roleSummary: '생명 · 방어 · 피격 경감 · 반격 · 삭풍열진 강화',
+    tierNames: {
+      1: '백마강체보감 (白馬剛體寶鑑)',
+      2: '현무호신보무 (玄武護身寶武)',
+      3: '팔문금쇄비보 (八門金鎖秘寶)',
+      4: '불패전혼보무 (不敗戰魂寶武)',
+      5: '태극천수무쌍보무 (太極天壽無雙寶武)',
+    },
+    baseStats: {
+      atk: 26,
+      mag: 22,
+      def: 46,
+      hp: 340,
+      str: 3,
+      int: 3,
+      ldr: 7,
+      agi: 3,
+      crit: 3,
+      evade: 5,
+      move: 0,
+      startSp: 10,
+      defPiercePct: 0,
+      dmgTakenReductionPct: 8,
+      counterDmgPct: 14,
+      lifestealPct: 4,
+      specialSkillPct: 16,
+    },
+    perEnhanceStats: {
+      hp: 65,
+      def: 9,
+      ldr: 1.3,
+      dmgTakenReductionPct: 1.1,
+      counterDmgPct: 2,
+      specialSkillPct: 2.5,
+    },
+  },
+};
+
 
 
 
