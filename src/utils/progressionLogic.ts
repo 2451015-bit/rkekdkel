@@ -61,6 +61,7 @@ import {
   normalizeStrategicFlags,
   normalizeWarArts,
 } from './combatMath';
+import { evaluateFamilyUnion } from '../data/familyUnionData';
 import { SimPartyPreset, SimResult, simulateBattle } from './battleSim';
 
 export function createEmptyDailyQuestState(): DailyQuestState {
@@ -255,6 +256,7 @@ export function calculateHeroCombatPower(
   const synHpPct = squadSynergies.reduce((acc, s) => acc + s.hpPct, 0);
   const synCrit = squadSynergies.reduce((acc, s) => acc + s.critBonus, 0);
   const effectiveFormId: FormationId = hero.formationId ?? save.formationId;
+  const familyUnionBonuses = evaluateFamilyUnion(save).bonuses;
   const res = calculateHeroCoreAndDerived(hero, save.inventory, save.buildings, {
     formationId: effectiveFormId,
     formationLevel: save.formationLevels?.[effectiveFormId] ?? 1,
@@ -276,6 +278,9 @@ export function calculateHeroCombatPower(
     horses: save.horses,
     masterTreasures: save.masterTreasures,
     equippedMasterTreasures: save.equippedMasterTreasures,
+    rpgTraitLevels: save.rpgTraitLevels,
+    heroStatShopLevels: save.heroStatShopLevels,
+    familyUnionBonuses,
     citadelGovernance: {
       assignments: save.citadelAssignments,
       roster: save.roster,
@@ -318,6 +323,7 @@ export function evaluateExpeditionMatchup(
   let allyPower = 0;
   const allyFamilies = new Set<TroopFamily>();
   const allyForms = new Set<FormationId>();
+  const familyUnionBonuses = evaluateFamilyUnion(save).bonuses;
 
   for (const sl of slots) {
     const hero = save.roster[sl.heroId];
@@ -345,6 +351,11 @@ export function evaluateExpeditionMatchup(
       horses: save.horses,
       masterTreasures: save.masterTreasures,
       equippedMasterTreasures: save.equippedMasterTreasures,
+      rpgTraitLevels: save.rpgTraitLevels,
+      heroStatShopLevels: save.heroStatShopLevels,
+      familyUnionBonuses,
+      trainingBattlefieldBuffId: mission.trainingBattlefieldBuffId,
+      activeTrainingSupplyId: save.activeTrainingSupplyId,
       citadelGovernance: {
         assignments: save.citadelAssignments,
         roster: save.roster,
@@ -1221,6 +1232,10 @@ export function buildSparringPartyFromSave(save: GameSaveState): SimPartyPreset 
     horses: save.horses ?? [],
     masterTreasures: save.masterTreasures ?? [],
     equippedMasterTreasures: save.equippedMasterTreasures ?? {},
+    rpgTraitLevels: save.rpgTraitLevels,
+    heroStatShopLevels: save.heroStatShopLevels,
+    familyUnionBonuses: evaluateFamilyUnion(save).bonuses,
+    activeTrainingSupplyId: save.activeTrainingSupplyId,
     bondLevel: Math.max(0, Math.min(3, avgBondLv)) as 0 | 1 | 2 | 3,
   };
 }

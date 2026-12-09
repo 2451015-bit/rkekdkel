@@ -60,6 +60,10 @@ import {
   getSkillLevelSystem,
 } from '../utils/combatMath';
 import { MAX_WORLD_BOSS_ATTEMPTS_PER_DAY } from '../data/strategyExpansionData';
+import {
+  SPECIAL_ENEMY_ARCHETYPES,
+  resolveBossMechanicForMission,
+} from '../data/bossMechanicsData';
 import { canSweepMission, evaluateExpeditionMatchup } from '../utils/progressionLogic';
 import { HeroPortrait } from './HeroPortrait';
 import { TacticalGuideModal } from './TacticalGuideModal';
@@ -1032,6 +1036,38 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                     )}
                   </div>
                 </button>
+
+                {(() => {
+                  const bossMech = resolveBossMechanicForMission(selectedMission);
+                  if (!bossMech) return null;
+                  const eliteTags = Object.values(SPECIAL_ENEMY_ARCHETYPES)
+                    .map((a) => a.label)
+                    .join(' · ');
+                  return (
+                    <div
+                      data-testid="expedition-boss-mechanic-box"
+                      className="rounded border px-2 py-1.5 space-y-0.5 text-[10px]"
+                      style={{
+                        borderColor: `${bossMech.accentColor}77`,
+                        backgroundColor: 'rgba(28, 16, 15, 0.92)',
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-extrabold" style={{ color: bossMech.accentColor }}>
+                          ★ 보스 특수기: {bossMech.name} ({bossMech.hanja})
+                        </span>
+                        <span className="text-[#CBB89A] truncate">{bossMech.triggerLabel}</span>
+                      </div>
+                      <div className="text-[#E7D8C0] leading-snug">{bossMech.effectSummary}</div>
+                      {!compact && (
+                        <div className="text-[#9E8E78] flex flex-wrap items-center justify-between gap-1 pt-0.5">
+                          <span>정예 특화: {eliteTags}</span>
+                          <span className="text-[#5ED098]">{bossMech.counterTip}</span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             )}
 

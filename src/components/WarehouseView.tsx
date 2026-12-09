@@ -90,6 +90,7 @@ interface WarehouseViewProps {
   promotionSeals: number;
   masterBooks?: number;
   warlordFactionTokens?: number;
+  trainingTokens?: number;
   heroMaterials: Record<string, number>;
   droppedMilitaryBooks: Record<MilitaryBookGrade, number>;
   storedSkillBooks: Record<string, number>;
@@ -124,7 +125,7 @@ interface WarehouseViewProps {
 type LeftCategory = 'SUPPLIES' | 'GENERALS' | 'TREASURE';
 type GeneralFilter = 'ALL' | 'MASTER' | 'NORMAL';
 type SupplyFilter = 'ALL' | 'RESOURCES' | 'EXP_BOOKS' | 'SKILL_BOOKS';
-type TreasureFilter = 'ALL' | 'COMBAT' | 'RELIC' | 'MOUNT_FLAG';
+type TreasureFilter = 'ALL' | 'EQUIPMENT' | 'ACCESSORY' | 'MOUNT' | 'RELIC';
 
 const FACTION_EMBLEM: Record<Faction, { short: string; bg: string; border: string; text: string }> = {
   WEI: { short: '위', bg: '#1D4476', border: '#6DB0FF', text: '#EAF4FF' },
@@ -184,6 +185,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
   promotionSeals,
   masterBooks = 0,
   warlordFactionTokens = 0,
+  trainingTokens = 0,
   heroMaterials,
   droppedMilitaryBooks,
   storedSkillBooks,
@@ -331,14 +333,22 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
       .filter((item) => {
         const tpl = ITEM_TEMPLATES[item.templateId];
         if (!tpl) return false;
-        if (treasureFilter === 'COMBAT') {
-          return tpl.slot === 'WEAPON' || tpl.slot === 'ARMOR';
+        if (treasureFilter === 'EQUIPMENT') {
+          return (
+            tpl.slot === 'WEAPON' ||
+            tpl.slot === 'HELMET' ||
+            tpl.slot === 'ARMOR' ||
+            tpl.slot === 'GAUNTLET'
+          );
+        }
+        if (treasureFilter === 'ACCESSORY') {
+          return tpl.slot === 'RING' || tpl.slot === 'BOOK';
+        }
+        if (treasureFilter === 'MOUNT') {
+          return tpl.slot === 'HORSE' || tpl.slot === 'SHIP';
         }
         if (treasureFilter === 'RELIC') {
-          return tpl.slot === 'BOOK' || tpl.slot === 'HELMET' || tpl.slot === 'GAUNTLET' || tpl.slot === 'RING';
-        }
-        if (treasureFilter === 'MOUNT_FLAG') {
-          return tpl.slot === 'SHIP' || tpl.slot === 'HORSE' || tpl.slot === 'FLAG' || tpl.slot === 'TROOP';
+          return tpl.slot === 'FLAG' || tpl.slot === 'TROOP';
         }
         return true;
       })
@@ -607,9 +617,10 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                   {(
                     [
                       { id: 'ALL', label: `전체 (${inventory.length})` },
-                      { id: 'COMBAT', label: '무기 · 방어구' },
-                      { id: 'RELIC', label: '서적 · 투구 · 장갑 · 반지' },
-                      { id: 'MOUNT_FLAG', label: '배 · 전마 · 깃발' },
+                      { id: 'EQUIPMENT', label: '장비 (투구·무기·방어구)' },
+                      { id: 'ACCESSORY', label: '악세사리 (반지·서적)' },
+                      { id: 'MOUNT', label: '탈것 (전마·배)' },
+                      { id: 'RELIC', label: '신기 (병종·깃발)' },
                     ] as { id: TreasureFilter; label: string }[]
                   ).map((tab) => (
                     <button
@@ -769,6 +780,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                         { label: '공훈 인장', val: `${promotionSeals}개`, icon: <Medal className="w-4 h-4 text-[#F5B041]" />, color: '#F5B041' },
                         { label: '명장비결', val: `${masterBooks.toLocaleString()}권`, icon: <BookOpen className="w-4 h-4 text-[#F5D689]" />, color: '#F5D689' },
                         { label: '동일 진영(군)', val: `${warlordFactionTokens}개`, icon: <Flag className="w-4 h-4 text-[#FF7A59]" />, color: '#FF7A59' },
+                        { label: '연무 증표', val: `${trainingTokens}개`, icon: <Medal className="w-4 h-4 text-[#5ED098]" />, color: '#5ED098' },
                         { label: '수련석', val: `${stones}개`, icon: <Sparkles className="w-4 h-4 text-[#4F94D4]" />, color: '#4F94D4' },
                         { label: '병종 교본', val: `${classManuals}권`, icon: <BookOpen className="w-4 h-4 text-[#5ED098]" />, color: '#5ED098' },
                         { label: '두강주', val: `${giftWine}병`, icon: <Wine className="w-4 h-4 text-[#BA85E8]" />, color: '#BA85E8' },

@@ -13,6 +13,7 @@ import {
   PROVINCE_DEFS,
   buildProvinceSiegeMission,
 } from '../data/strategyExpansionData';
+import { resolveBossMechanicForMission } from '../data/bossMechanicsData';
 import { GameSaveState, MissionDef } from '../types/game';
 import {
   evaluateExpeditionMatchup,
@@ -297,6 +298,29 @@ export const UnificationMapPanel: React.FC<UnificationMapPanelProps> = ({
               <p className="text-[11px] text-[#C8B89A] italic">“{bossTpl.quote}”</p>
             </div>
           )}
+
+          {(() => {
+            const bossMech = resolveBossMechanicForMission(siegeMission);
+            if (!bossMech) return null;
+            return (
+              <div
+                className="rounded-lg border p-2.5 space-y-1 text-[11px]"
+                style={{
+                  borderColor: `${bossMech.accentColor}77`,
+                  backgroundColor: 'rgba(26, 16, 14, 0.92)',
+                }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-extrabold" style={{ color: bossMech.accentColor }}>
+                    수비 총수 특수기 · {bossMech.name} ({bossMech.hanja})
+                  </span>
+                  <span className="text-[10px] text-[#CBB89A]">{bossMech.triggerLabel}</span>
+                </div>
+                <p className="text-[#E5D5BC] leading-snug">{bossMech.effectSummary}</p>
+                <p className="text-[10px] text-[#5ED098]">{bossMech.counterTip}</p>
+              </div>
+            );
+          })()}
 
           {/* Matchup Report */}
           <div className="rounded-lg border border-[#4D3B29] bg-[#14100C] p-2.5 space-y-1.5 text-xs">

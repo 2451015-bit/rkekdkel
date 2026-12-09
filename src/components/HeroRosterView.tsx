@@ -47,9 +47,6 @@ import {
   MASTER_TREASURE_PREVIEWS,
   MASTER_TREASURE_SLOT_DEFS,
   MILITARY_BOOK_DROPS,
-  ORB_DEFS,
-  ORB_GRADES,
-  ORB_STAT_BONUS_CAP,
   SKILLS,
   TRAITS,
   TROOP_CLASSES,
@@ -72,12 +69,14 @@ import {
   CommandSealState,
   CoreStats,
   Faction,
+  FamilyUnionBonuses,
   FormationId,
   FormationPreset,
   FormationSlot,
   HeroConstellationPath,
   HeroInstance,
   HeroPromotionTier,
+  HeroStatShopKey,
   HorseInstance,
   InventoryItem,
   ItemSlot,
@@ -86,8 +85,7 @@ import {
   MasterTreasureMaterialId,
   MasterTreasureSlotId,
   MilitaryBookGrade,
-  OrbBag,
-  OrbGrade,
+  RpgTraitId,
   SkillDef,
   SpecialRegimentState,
   StrategicFlagState,
@@ -119,7 +117,6 @@ import {
   getElementMasteryBonusPct,
   getElementTrainCost,
   getFormationGradeDef,
-  getFormationUpgradeCost,
   getGongsunFastUpgradePlan,
   getGongsunMasterDerivedBonuses,
   getGongsunMasterRank,
@@ -167,11 +164,9 @@ import {
   getSkillScalingTable,
   getSquadSynergySummary,
   hasSkillLevelSystem,
-  normalizeOrbBag,
 } from '../utils/combatMath';
 import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
-import { OrbArt } from './OrbArt';
 import { TROOP_ART_BY_CLASS } from './TroopArt';
 import { PromotionTierBadge } from './PromotionTierBadge';
 import { TreasureDetailModal, TreasureSkillModal } from './TreasureModals';
@@ -221,17 +216,16 @@ interface HeroRosterViewProps {
   onAssignSlot: (heroId: string, row: 'FRONT' | 'BACK', lane: number) => void;
   onRemoveFromFormation: (heroId: string) => void;
   onAutoFillFormation: () => void;
-  onUpgradeFormationDoctrine: (id: FormationId) => void;
+  unlockedFormations?: FormationId[];
+  rpgTraitLevels?: Partial<Record<RpgTraitId, number>>;
+  heroStatShopLevels?: Partial<Record<HeroStatShopKey, number>>;
+  familyUnionBonuses?: FamilyUnionBonuses;
+  onAutoEquipHeroGear?: (heroId: string) => string;
+  onUnequipAllHeroGear?: (heroId: string) => void;
   onUpgradeGongsunSkill?: (mode: 'ONE' | 'FAST') => string;
   onPromoteGongsunRank?: () => string;
   onResetGongsunMaster?: () => string;
   onConsumeMilitaryBook?: (heroId: string, grade: MilitaryBookGrade) => string;
-  orbBag?: OrbBag;
-  onUseOrbOnHero?: (
-    heroId: string,
-    grade: OrbGrade,
-    stat: keyof CoreStats
-  ) => { ok: boolean; gain: number; reason?: string };
   onAssignRegiment?: (regimentId: string, heroId: string | undefined) => { ok: boolean; reason?: string };
   onAssignFlag?: (flagId: string, heroId: string | undefined) => { ok: boolean; reason?: string };
   onAssignWarArt?: (artId: string, heroId: string | undefined) => { ok: boolean; reason?: string };
@@ -310,6 +304,10 @@ const FORMATION_ORDER: FormationId[] = [
   'SNAKE',
   'ARROW',
   'CRESCENT',
+  'BAGUA',
+  'BAISHUI',
+  'HEXAGRAM',
+  'IRON_BUCKET',
 ];
 
 const FORMATION_SHORT_NAME: Record<FormationId, { label: string; glyph: string }> = {
@@ -321,6 +319,10 @@ const FORMATION_SHORT_NAME: Record<FormationId, { label: string; glyph: string }
   SNAKE: { label: '장사', glyph: '§' },
   ARROW: { label: '봉시', glyph: '⬆' },
   CRESCENT: { label: '언월', glyph: '☽' },
+  BAGUA: { label: '팔괘', glyph: '☯' },
+  BAISHUI: { label: '배수', glyph: '≈' },
+  HEXAGRAM: { label: '육망', glyph: '✡' },
+  IRON_BUCKET: { label: '철통', glyph: '⛨' },
 };
 
 const TREASURE_STAT_LABEL_KO: Record<string, string> = {
@@ -519,13 +521,16 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   onAssignSlot,
   onRemoveFromFormation,
   onAutoFillFormation,
-  onUpgradeFormationDoctrine,
+  unlockedFormations,
+  rpgTraitLevels,
+  heroStatShopLevels,
+  familyUnionBonuses,
+  onAutoEquipHeroGear,
+  onUnequipAllHeroGear,
   onUpgradeGongsunSkill,
   onPromoteGongsunRank,
   onResetGongsunMaster,
   onConsumeMilitaryBook,
-  orbBag,
-  onUseOrbOnHero,
   onAssignRegiment,
   onAssignFlag,
   onAssignWarArt,
@@ -553,8 +558,6 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   const [activeTab, setActiveTab] = useState<MainTab>('ABILITY');
   const [abilitySubTab, setAbilitySubTab] = useState<AbilitySubTab>('BASIC');
   const [masterSubView, setMasterSubView] = useState<MasterSubView>('SKILL');
-  const [selectedOrbStat, setSelectedOrbStat] = useState<keyof CoreStats>('str');
-  const [orbFeedback, setOrbFeedback] = useState<string | null>(null);
   const [showSkillPreviewModal, setShowSkillPreviewModal] = useState(false);
   const [skillPreviewPage, setSkillPreviewPage] = useState<number>(1);
   const [showRankPreviewModal, setShowRankPreviewModal] = useState(false);
@@ -581,14 +584,8 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
     skillId?: string;
   } | null>(null);
   const [justPromotedHeroId, setJustPromotedHeroId] = useState<string | null>(null);
-  const normalizedOrbBag = useMemo(() => normalizeOrbBag(orbBag), [orbBag]);
-  const totalOrbsOwned = useMemo(
-    () => ORB_GRADES.reduce((acc, g) => acc + normalizedOrbBag[g], 0),
-    [normalizedOrbBag]
-  );
 
   useEffect(() => {
-    setOrbFeedback(null);
     setConstellationFeedback(null);
     setNurtureFeedback(null);
   }, [selectedHeroId]);
@@ -627,7 +624,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   const heroSlot = formationSlots.find((s) => s.heroId === hero.id);
   const deployedIds = formationSlots.map((s) => s.heroId);
 
-  const { core, castleBuffs, rivalSynergy } = calculateHeroCoreAndDerived(
+  const { core, derived, castleBuffs, rivalSynergy } = calculateHeroCoreAndDerived(
     hero,
     inventory,
     buildings,
@@ -647,6 +644,9 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
       equippedMasterTreasures,
       horses,
       citadelGovernance,
+      rpgTraitLevels,
+      heroStatShopLevels,
+      familyUnionBonuses,
     }
   );
   const masterLoadout = useMemo(
@@ -1255,13 +1255,23 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
 
                 {abilitySubTab === 'BASIC' && (
                   <div className={`flex flex-col ${compact ? 'gap-1 pb-1' : 'flex-1 justify-between gap-2.5'}`}>
-                    {/* Section 1: 속성 (병서 EXP & 성혼보주 각인) */}
+                    {/* Section 1: 속성 (병서 EXP & 연무장 RPG 특성 요약) */}
                     <div className={compact ? 'space-y-1' : 'space-y-1.5'}>
                       <div className={`${compact ? 'px-1.5 py-0.5' : 'px-2 py-1'} bg-gradient-to-r from-[#453425] via-[#35281C] to-transparent border-b border-[#5C4532] flex items-center justify-between gap-2`}>
                         <span className={`${compact ? 'text-[10.5px]' : 'text-xs @2xl:text-sm'} font-bold text-[#E6CE9E]`}>속성</span>
-                        <span className="text-[10px] text-[#75D488] font-semibold">
-                          병서 EXP · 성혼보주 각인
-                        </span>
+                        {onOpenTrainingGround ? (
+                          <button
+                            type="button"
+                            onClick={onOpenTrainingGround}
+                            className="text-[10px] text-[#75D488] hover:underline font-semibold cursor-pointer whitespace-nowrap"
+                          >
+                            연무장 · 보주 각인/RPG 특성 →
+                          </button>
+                        ) : (
+                          <span className="text-[10px] text-[#75D488] font-semibold">
+                            병서 EXP · 연무장 각인
+                          </span>
+                        )}
                       </div>
 
                       <div className={`grid grid-cols-3 ${compact ? 'gap-x-1.5 gap-y-0.5 px-1.5 py-0 text-[10.5px]' : 'gap-x-3 gap-y-2 px-2 py-1 text-xs @2xl:text-sm'}`}>
@@ -1315,104 +1325,31 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         </div>
                       </div>
 
-                      {/* 성혼보주 각인 패널 (능력치 영구 강화 구슬 사용) */}
-                      <div
-                        data-testid="hero-orb-enhance-panel"
-                        className={`rounded-lg border border-[#5B4578]/70 bg-[#1A1524]/85 ${compact ? 'p-1.5 space-y-1' : 'p-2 space-y-1.5'}`}
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-1.5">
-                          <div className="flex items-center gap-1 text-[10.5px] font-bold text-[#E9D5FF]">
-                            <Sparkles className="w-3 h-3 text-[#C084FC]" />
-                            <span>성혼보주 각인</span>
-                            <span className="font-mono-num text-[10px] text-[#A5B4FC]">
-                              (보유 {totalOrbsOwned}개)
-                            </span>
-                          </div>
-
-                          <div className="flex items-center gap-1">
-                            {(
-                              [
-                                { key: 'str', label: '무력' },
-                                { key: 'int', label: '지력' },
-                                { key: 'ldr', label: '통솔' },
-                                { key: 'agi', label: '민첩' },
-                              ] as const
-                            ).map((st) => {
-                              const active = selectedOrbStat === st.key;
-                              const curOrbStat = heroOrbBonus[st.key];
-                              return (
-                                <button
-                                  key={st.key}
-                                  type="button"
-                                  data-testid={`hero-orb-stat-${st.key}`}
-                                  onClick={() => setSelectedOrbStat(st.key)}
-                                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold border cursor-pointer transition-colors whitespace-nowrap ${
-                                    active
-                                      ? 'bg-[#4C2C7A] border-[#C084FC] text-[#FAF5FF]'
-                                      : 'bg-[#14101D] border-[#372B4B] text-[#B8A9D1] hover:text-white'
-                                  }`}
-                                >
-                                  {st.label} {curOrbStat}/{ORB_STAT_BONUS_CAP}
-                                </button>
-                              );
-                            })}
-                          </div>
+                      {/* 전투 RPG 세부 특성 요약 */}
+                      <div className={`grid grid-cols-3 @sm:grid-cols-6 gap-1 px-1.5 py-1 rounded border border-[#493726] bg-[#16100C] font-mono-num tabular-nums ${compact ? 'text-[9.5px]' : 'text-[10.5px]'}`}>
+                        <div>
+                          <span className="text-[#9E8B74] mr-1">회피</span>
+                          <strong className="text-[#7DD3FC]">{derived.evadeRate}%</strong>
                         </div>
-
-                        {orbFeedback && (
-                          <div className="px-2 py-0.5 rounded bg-[#271C3B] border border-[#A855F7]/60 text-[10px] font-semibold text-[#F3E8FF]">
-                            {orbFeedback}
-                          </div>
-                        )}
-
-                        <div className="grid grid-cols-5 gap-1">
-                          {ORB_GRADES.map((grade) => {
-                            const def = ORB_DEFS[grade];
-                            const qty = normalizedOrbBag[grade];
-                            const headroom = ORB_STAT_BONUS_CAP - heroOrbBonus[selectedOrbStat];
-                            const canUse = Boolean(onUseOrbOnHero) && qty > 0 && headroom > 0;
-                            return (
-                              <button
-                                key={grade}
-                                type="button"
-                                data-testid={`hero-use-orb-${grade}`}
-                                disabled={!canUse}
-                                onClick={() => {
-                                  if (!onUseOrbOnHero) return;
-                                  const res = onUseOrbOnHero(hero.id, grade, selectedOrbStat);
-                                  const statKo =
-                                    selectedOrbStat === 'str'
-                                      ? '무력'
-                                      : selectedOrbStat === 'int'
-                                      ? '지력'
-                                      : selectedOrbStat === 'ldr'
-                                      ? '통솔'
-                                      : '민첩';
-                                  if (res.ok) {
-                                    setOrbFeedback(
-                                      `${tpl.name} ${statKo} +${res.gain} 영구 강화! (${def.name} 사용)`
-                                    );
-                                  } else {
-                                    setOrbFeedback(res.reason ?? '보주를 사용할 수 없습니다.');
-                                  }
-                                }}
-                                className={`p-1 rounded border flex flex-col items-center text-center gap-0.5 transition-colors ${
-                                  canUse
-                                    ? 'bg-[#231934] hover:bg-[#32234B] border-[#9333EA]/70 cursor-pointer'
-                                    : 'bg-[#15121D] border-[#2C243B] opacity-55 cursor-not-allowed'
-                                }`}
-                                title={`${def.name}: 선택 능력치 +${def.statGain} (보유 ${qty}개)`}
-                              >
-                                <OrbArt grade={grade} size="xs" />
-                                <span className="text-[9.5px] font-bold text-[#F3E8FF] leading-tight">
-                                  {def.name.replace(' 성혼보주', '')} +{def.statGain}
-                                </span>
-                                <span className="text-[9.5px] font-mono-num text-[#FDE047]">
-                                  {qty}개
-                                </span>
-                              </button>
-                            );
-                          })}
+                        <div>
+                          <span className="text-[#9E8B74] mr-1">치명</span>
+                          <strong className="text-[#F5C469]">{derived.critRate}%</strong>
+                        </div>
+                        <div>
+                          <span className="text-[#9E8B74] mr-1">치피</span>
+                          <strong className="text-[#F5B041]">{derived.critDmgPct}%</strong>
+                        </div>
+                        <div>
+                          <span className="text-[#9E8B74] mr-1">마방</span>
+                          <strong className="text-[#C794F0]">{derived.magDef}</strong>
+                        </div>
+                        <div>
+                          <span className="text-[#9E8B74] mr-1">리덕션</span>
+                          <strong className="text-[#5ED098]">{derived.dmgReductionPct}%</strong>
+                        </div>
+                        <div>
+                          <span className="text-[#9E8B74] mr-1">스턴</span>
+                          <strong className="text-[#86EFAC]">+{derived.stunAccuracyPct}/{derived.stunResistPct}%</strong>
                         </div>
                       </div>
                     </div>
@@ -1491,11 +1428,11 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Section 3: 진형 (2-Row Formation Tiles + 진형창 바로가기) */}
+                    {/* Section 3: 진형 (진형 선택만 가능 — 진형 Lv 승급은 연무장에서 진행) */}
                     <div className={compact ? 'space-y-0.5' : 'space-y-1.5'}>
                       <div className={`${compact ? 'px-1.5 py-0.5' : 'px-2 py-1'} bg-gradient-to-r from-[#453425] via-[#35281C] to-transparent border-b border-[#5C4532] flex items-center justify-between gap-2`}>
                         <span className={`${compact ? 'text-[10.5px]' : 'text-xs @2xl:text-sm'} font-bold text-[#E6CE9E]`}>
-                          진형 · {heroFormGrade.grade}등급
+                          진형 선택 · {heroFormGrade.grade}등급
                         </span>
                         <div className="flex items-center gap-1">
                           <button
@@ -1503,7 +1440,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             onClick={() => setAbilitySubTab('FORMATION')}
                             className="px-2 py-0.5 rounded border border-[#8F7043] bg-[#362718] hover:bg-[#4A3520] text-[10px] font-bold text-[#F5D689] cursor-pointer whitespace-nowrap"
                           >
-                            진형 등급 승급
+                            진형 목록
                           </button>
                           <button
                             type="button"
@@ -1516,7 +1453,10 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       </div>
 
                       <div className={`grid grid-cols-4 ${compact ? 'gap-1' : 'gap-1.5'} px-1`}>
-                        {FORMATION_ORDER.map((fid) => {
+                        {(unlockedFormations
+                          ? FORMATION_ORDER.filter((fid) => unlockedFormations.includes(fid))
+                          : FORMATION_ORDER.slice(0, 8)
+                        ).map((fid) => {
                           const f = FORMATIONS[fid];
                           const active = heroFormId === fid;
                           const meta = FORMATION_SHORT_NAME[fid];
@@ -1595,156 +1535,6 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           <span className="font-bold text-[#FF6B4A]">S등급 최고 등급 달성</span>
                         )}
                       </div>
-
-                      {assignedSpecialReg && (
-                        <div className={`px-1.5 py-1 rounded border flex flex-wrap items-center justify-between gap-1.5 ${compact ? 'text-[10px]' : 'text-[11px]'} ${assignedSpecialReg.isHeirloom ? 'border-[#55B985]/70 bg-[#122218]' : 'border-[#7E613B] bg-[#1C140F]'}`}>
-                          <span className="font-bold text-[#F3CA67] truncate">
-                            특수 병종: {assignedSpecialReg.def.name} Lv.{assignedSpecialReg.state.level}
-                          </span>
-                          <span className={assignedSpecialReg.isHeirloom ? 'text-[#75E2A6] font-semibold' : 'text-[#B7A68F]'}>
-                            {assignedSpecialReg.isHeirloom
-                              ? `전승 발동 · ${assignedSpecialReg.def.heirloomFeatureName}`
-                              : '전담 지휘 중 (능력치 적용)'}
-                          </span>
-                        </div>
-                      )}
-
-                      {/* 사대신기 (병종 · 군기 · 서책 · 도작) 장착 & 천명 공명 */}
-                      <div
-                        data-testid="hero-legion-resonance-card"
-                        className={`px-2 py-1.5 rounded border space-y-1.5 ${
-                          compact ? 'text-[10px]' : 'text-[11px]'
-                        } ${
-                          legionResonance.tier >= 3
-                            ? 'border-[#E5BC66]/80 bg-[#1E170D]'
-                            : legionResonance.tier >= 1
-                            ? 'border-[#588F68]/75 bg-[#122017]'
-                            : 'border-[#5D4632] bg-[#19120D]'
-                        }`}
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-1">
-                          <span className="font-bold text-[#F5D689] flex items-center gap-1">
-                            <Crown className="w-3.5 h-3.5 text-[#F3CA67]" />
-                            <span>
-                              사대신기 공명 ({legionResonance.equippedCount}/4) · {legionResonance.tierLabel}
-                            </span>
-                          </span>
-                          <div className="flex items-center gap-2">
-                            {legionResonance.tier > 0 ? (
-                              <span className="font-mono-num text-[#7AE0AC] font-bold tabular-nums">
-                                공/책 +{legionResonance.bonuses.atkPct}% · 방/병력 +{legionResonance.bonuses.defPct}% · 개전SP +{legionResonance.bonuses.startSp}
-                                {legionResonance.bonuses.dmgTakenReductionPct > 0
-                                  ? ` · 경감 -${legionResonance.bonuses.dmgTakenReductionPct}%`
-                                  : ''}
-                              </span>
-                            ) : (
-                              <span className="text-[#9E8B74]">2종 이상 장착 시 공명 발동</span>
-                            )}
-                            {onOpenTroopHall && (
-                              <button
-                                type="button"
-                                onClick={onOpenTroopHall}
-                                className="px-1.5 py-0.5 rounded border border-[#6E563B] bg-[#241A11] hover:border-[#D4A853] text-[10px] font-bold text-[#E6CE9E] cursor-pointer whitespace-nowrap"
-                              >
-                                병종·신기 UI →
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                        <div className="grid grid-cols-2 @sm:grid-cols-4 gap-1">
-                          <button
-                            type="button"
-                            onClick={() => setShowTroopManageModal(true)}
-                            className={`px-1.5 py-1 rounded border text-left truncate cursor-pointer transition-colors ${
-                              assignedSpecialReg
-                                ? 'border-[#588F68] bg-[#14261B] text-[#9CF2C1]'
-                                : 'border-[#4B392A] bg-[#140E09] text-[#A8967E] hover:border-[#D4A853]'
-                            }`}
-                          >
-                            병종: {assignedSpecialReg ? assignedSpecialReg.def.name : '미착용'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setShowFlagManageModal(true)}
-                            className={`px-1.5 py-1 rounded border text-left truncate cursor-pointer transition-colors ${
-                              assignedStrategicFlag
-                                ? 'border-[#588F68] bg-[#14261B] text-[#9CF2C1]'
-                                : 'border-[#4B392A] bg-[#140E09] text-[#A8967E] hover:border-[#D4A853]'
-                            }`}
-                          >
-                            군기: {assignedStrategicFlag ? assignedStrategicFlag.def.name : '미착용'}
-                          </button>
-                          <button
-                            type="button"
-                            data-testid="hero-war-art-slot-btn"
-                            onClick={() => setShowWarArtManageModal(true)}
-                            className={`px-1.5 py-1 rounded border text-left truncate cursor-pointer transition-colors ${
-                              assignedWarArt
-                                ? 'border-[#6AD19E] bg-[#13291E] text-[#9CF2C1]'
-                                : 'border-[#4B392A] bg-[#140E09] text-[#A8967E] hover:border-[#6AD19E]'
-                            }`}
-                          >
-                            서책: {assignedWarArt ? assignedWarArt.def.name : '미전수'}
-                          </button>
-                          <button
-                            type="button"
-                            data-testid="hero-command-seal-slot-btn"
-                            onClick={() => setShowCommandSealManageModal(true)}
-                            className={`px-1.5 py-1 rounded border text-left truncate cursor-pointer transition-colors ${
-                              assignedCommandSeal
-                                ? 'border-[#E5BC66] bg-[#251B0E] text-[#F7DC94]'
-                                : 'border-[#4B392A] bg-[#140E09] text-[#A8967E] hover:border-[#E5BC66]'
-                            }`}
-                          >
-                            도작: {assignedCommandSeal ? assignedCommandSeal.def.name : '미패용'}
-                          </button>
-                        </div>
-                      </div>
-
-                      {assignedHorse ? (
-                        <div
-                          data-testid="hero-assigned-horse"
-                          className={`px-1.5 py-1 rounded border border-[#7A5B32]/85 bg-[#1B140E] space-y-0.5 ${
-                            compact ? 'text-[10px]' : 'text-[11px]'
-                          }`}
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-1">
-                            <span className="font-bold text-[#F5D37E] truncate">
-                              군마: {assignedHorse.name} · {assignedHorse.breedName} (Lv.{assignedHorse.level} · 편자 +{assignedHorse.hoofLevel}/{MAX_HOOF_LEVEL})
-                            </span>
-                            <span
-                              className="text-[10px] font-bold"
-                              style={{ color: HORSE_GRADE_META[assignedHorse.grade].color }}
-                            >
-                              {HORSE_GRADE_META[assignedHorse.grade].label} · 공+{assignedHorseBonuses.atkPct}% 방+{assignedHorseBonuses.defPct}% 체+{assignedHorseBonuses.hpPct}%
-                            </span>
-                          </div>
-                          <div className="flex flex-wrap gap-1">
-                            {assignedHorse.skillIds.map((sid) => {
-                              const sk = HORSE_SKILL_MAP[sid];
-                              if (!sk) return null;
-                              return (
-                                <span
-                                  key={sid}
-                                  title={sk.summary}
-                                  className="px-1.5 py-0.5 rounded bg-[#2A1F15] border border-[#684F30] text-[10px] font-semibold text-[#EAD5AC]"
-                                >
-                                  {sk.name}
-                                </span>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      ) : (
-                        <div
-                          className={`px-1.5 py-1 rounded border border-dashed border-[#4B392A] bg-[#17110C] flex items-center justify-between gap-1.5 ${
-                            compact ? 'text-[10px]' : 'text-[11px]'
-                          }`}
-                        >
-                          <span className="text-[#9E8B74]">배치된 군마 없음</span>
-                          <span className="text-[#C8A464]">성채 경영 → 마구간에서 편성</span>
-                        </div>
-                      )}
                     </div>
                   </div>
                 )}
@@ -2529,15 +2319,9 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                     <div className="grid grid-cols-1 @xl:grid-cols-2 gap-2">
                       {FORMATION_ORDER.map((fid) => {
                         const f = FORMATIONS[fid];
+                        const isUnlocked = !unlockedFormations || unlockedFormations.includes(fid);
                         const fLv = formationLevels?.[fid] ?? 1;
                         const gradeDef = getFormationGradeDef(fLv);
-                        const nextGradeDef = fLv < MAX_FORMATION_LEVEL ? getFormationGradeDef(fLv + 1) : null;
-                        const upCost = getFormationUpgradeCost(fLv);
-                        const canUp =
-                          upCost !== null &&
-                          gold >= upCost.gold &&
-                          wood >= upCost.wood &&
-                          stone >= upCost.stone;
                         const isSelected = heroFormId === fid;
 
                         return (
@@ -2546,7 +2330,9 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             className={`p-2.5 rounded border flex flex-col justify-between gap-1.5 ${
                               isSelected
                                 ? 'bg-[#1A293B] border-[#66C7FF]'
-                                : 'bg-[#19120D] border-[#4A3829]'
+                                : isUnlocked
+                                ? 'bg-[#19120D] border-[#4A3829]'
+                                : 'bg-[#151117] border-[#3C2F4D] opacity-75'
                             }`}
                           >
                             <div className="space-y-1">
@@ -2580,32 +2366,21 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-white/10">
                               <button
                                 type="button"
+                                disabled={!isUnlocked}
                                 onClick={() => onChangeHeroFormation(hero.id, fid)}
-                                className={`px-2.5 py-1 rounded text-[10.5px] font-bold cursor-pointer ${
-                                  isSelected
-                                    ? 'bg-[#0E8AE0] text-white'
-                                    : 'bg-[#2C2117] hover:bg-[#3F2E1F] text-[#F3DFB1] border border-[#6E5333]'
+                                className={`px-2.5 py-1 rounded text-[10.5px] font-bold whitespace-nowrap ${
+                                  !isUnlocked
+                                    ? 'bg-[#221B29] text-[#8E7EA6] cursor-not-allowed'
+                                    : isSelected
+                                    ? 'bg-[#0E8AE0] text-white cursor-pointer'
+                                    : 'bg-[#2C2117] hover:bg-[#3F2E1F] text-[#F3DFB1] border border-[#6E5333] cursor-pointer'
                                 }`}
                               >
-                                {isSelected ? '적용 중' : '진형 선택'}
+                                {!isUnlocked ? '연무장 해금 필요' : isSelected ? '적용 중' : '진형 선택'}
                               </button>
-
-                              {upCost && nextGradeDef ? (
-                                <button
-                                  type="button"
-                                  disabled={!canUp}
-                                  onClick={() => onUpgradeFormationDoctrine(fid)}
-                                  className={`px-2.5 py-1 rounded text-[10px] font-bold whitespace-nowrap ${
-                                    canUp
-                                      ? 'bg-[#2E7D46] hover:bg-[#399756] text-white cursor-pointer'
-                                      : 'bg-[#261D15] text-[#6E5C4B] cursor-not-allowed'
-                                  }`}
-                                >
-                                  {nextGradeDef.grade}등급 승급 ({upCost.gold}은·{upCost.wood}목·{upCost.stone}석)
-                                </button>
-                              ) : (
-                                <span className="text-[10.5px] font-bold text-[#FF6B4A]">SS 최고등급</span>
-                              )}
+                              <span className="text-[10px] text-[#B5A184]">
+                                연마·해금은 연무장에서 진행
+                              </span>
                             </div>
                           </div>
                         );
@@ -2616,7 +2391,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
               </div>
             )}
 
-            {/* TAB 2: 보물 (무기·방어구·서적·투구·장갑·배·전마·군기 슬롯 장착 보드) */}
+            {/* TAB 2: 보물 (장비 · 악세사리 · 탈것 · 신기 4분류 장착 보드) */}
             {resolvedActiveTab === 'TREASURE' && (() => {
               const equippedSummaryEntries = ALL_TREASURE_SLOT_METAS.map((meta) => {
                 const instId = hero.equippedItems[meta.slot];
@@ -2662,6 +2437,21 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                   value: `${totalBonusMap[k]}${k === 'crit' ? '%' : ''}`,
                 }));
 
+              const equipmentSlotMetas: TreasureSlotMeta[] = [
+                TREASURE_SLOT_TOP_ROW.find((m) => m.slot === 'HELMET')!,
+                TREASURE_SLOT_BOTTOM_ROW.find((m) => m.slot === 'WEAPON')!,
+                TREASURE_SLOT_TOP_ROW.find((m) => m.slot === 'GAUNTLET')!,
+                TREASURE_SLOT_BOTTOM_ROW.find((m) => m.slot === 'ARMOR')!,
+              ];
+              const accessorySlotMetas: TreasureSlotMeta[] = [
+                TREASURE_SLOT_TOP_ROW.find((m) => m.slot === 'RING')!,
+                TREASURE_SLOT_BOTTOM_ROW.find((m) => m.slot === 'BOOK')!,
+              ];
+              const mountSlotMetas: TreasureSlotMeta[] = [
+                TREASURE_SLOT_BOTTOM_ROW.find((m) => m.slot === 'HORSE')!,
+                TREASURE_SLOT_BOTTOM_ROW.find((m) => m.slot === 'SHIP')!,
+              ];
+
               const renderSlotTile = (meta: TreasureSlotMeta) => {
                 const instId = hero.equippedItems[meta.slot];
                 const eqInst = instId ? inventory.find((i) => i.instanceId === instId) : undefined;
@@ -2676,14 +2466,12 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                     type="button"
                     data-testid={`hero-${meta.slot.toLowerCase()}-equip-section`}
                     onClick={() => setEquippingSlot(meta.slot)}
-                    className="group flex flex-col items-center gap-1.5 cursor-pointer focus:outline-none"
+                    className="group flex flex-col items-center gap-1 cursor-pointer focus:outline-none"
                     title={eqTpl ? `${eqTpl.name} (${meta.label}) 변경/해제` : `${meta.label} 장착`}
                   >
                     <div
                       className={`relative ${
-                        compact
-                          ? 'w-[58px] h-[58px]'
-                          : 'w-[66px] h-[66px] @sm:w-[76px] @sm:h-[76px] @2xl:w-[86px] @2xl:h-[86px]'
+                        compact ? 'w-[54px] h-[54px]' : 'w-[64px] h-[64px] @sm:w-[72px] @sm:h-[72px]'
                       } rounded-sm flex items-center justify-center overflow-hidden transition-all duration-150 group-hover:-translate-y-0.5 ${
                         eqTpl
                           ? 'bg-[#1F150E] shadow-[0_6px_16px_rgba(0,0,0,0.6)]'
@@ -2729,7 +2517,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         <>
                           <SlotSilhouetteIcon slot={meta.slot} />
                           <Plus
-                            className="absolute w-5 h-5 @sm:w-6 @sm:h-6 text-[#EFE0BE] drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)] transition-transform duration-150 group-hover:scale-110"
+                            className="absolute w-5 h-5 text-[#EFE0BE] drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)] transition-transform duration-150 group-hover:scale-110"
                             strokeWidth={2.4}
                           />
                           {ownedCount > 0 && (
@@ -2741,14 +2529,14 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       )}
                     </div>
 
-                    <div className="w-full max-w-[88px] text-center leading-tight">
+                    <div className="w-full max-w-[78px] text-center leading-tight">
                       <div
-                        className="text-[11px] @sm:text-xs font-bold truncate"
+                        className="text-[10.5px] font-bold truncate"
                         style={{
                           color: eqTpl ? RARITY_COLORS[eqTpl.rarity] ?? '#F5E6C8' : '#E3D3B8',
                         }}
                       >
-                        {eqTpl ? `${eqTpl.name}${(eqInst?.upgradeLevel ?? 0) > 0 ? ` +${eqInst?.upgradeLevel}` : ''}` : meta.label}
+                        {eqTpl ? eqTpl.name : meta.label}
                       </div>
                     </div>
                   </button>
@@ -2761,280 +2549,221 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
               const troopSlotImgSrc = assignedSpecialReg
                 ? assignedSpecialReg.def.imageUrl
                 : TROOP_ART_BY_CLASS[activeTroopClass];
-
-              const renderSingleTroopSlotTile = () => (
-                <button
-                  key="SINGLE_TROOP_SLOT"
-                  type="button"
-                  data-testid="hero-troop-equip-section"
-                  onClick={() => setShowTroopManageModal(true)}
-                  className="group flex flex-col items-center gap-1.5 cursor-pointer focus:outline-none"
-                  title={
-                    assignedSpecialReg
-                      ? `${assignedSpecialReg.def.name} Lv.${assignedSpecialReg.state.level} (병종 변경/해제)`
-                      : `${cls.name} (병종 UI 습득 병종 착용)`
-                  }
-                >
-                  <div
-                    className={`relative ${
-                      compact
-                        ? 'w-[58px] h-[58px]'
-                        : 'w-[66px] h-[66px] @sm:w-[76px] @sm:h-[76px] @2xl:w-[86px] @2xl:h-[86px]'
-                    } rounded-sm flex items-center justify-center overflow-hidden transition-all duration-150 group-hover:-translate-y-0.5 bg-[#1F150E] shadow-[0_6px_16px_rgba(0,0,0,0.6)]`}
-                    style={{
-                      border: assignedSpecialReg
-                        ? assignedSpecialReg.isHeirloom
-                          ? '2px solid #55B985'
-                          : '2px solid #E5BC66'
-                        : '2px solid #8F7043',
-                      boxShadow: assignedSpecialReg
-                        ? assignedSpecialReg.isHeirloom
-                          ? '0 0 14px rgba(85,185,133,0.32)'
-                          : '0 0 14px rgba(229,188,102,0.28)'
-                        : undefined,
-                    }}
-                  >
-                    {troopSlotImgSrc ? (
-                      <img
-                        src={troopSlotImgSrc}
-                        alt={assignedSpecialReg ? assignedSpecialReg.def.name : cls.name}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover object-top"
-                      />
-                    ) : (
-                      <SlotSilhouetteIcon slot="TROOP" />
-                    )}
-                    <span
-                      className="absolute top-0.5 left-0.5 px-1 py-[1px] rounded-xs text-[9px] font-black leading-none bg-black/80 border border-white/15"
-                      style={{
-                        color: assignedSpecialReg
-                          ? assignedSpecialReg.isHeirloom
-                            ? '#75E2A6'
-                            : '#F5D689'
-                          : '#D8C7A8',
-                      }}
-                    >
-                      {assignedSpecialReg
-                        ? assignedSpecialReg.isHeirloom
-                          ? '전승'
-                          : '특수'
-                        : cls.tier === 2
-                        ? '정예'
-                        : '정규'}
-                    </span>
-                    {assignedSpecialReg ? (
-                      <span className="absolute top-0.5 right-0.5 px-1 py-[1px] rounded-xs bg-black/80 border border-[#D4A853]/50 text-[8.5px] font-mono-num font-bold text-[#F5D689] leading-none">
-                        Lv.{assignedSpecialReg.state.level}
-                      </span>
-                    ) : (
-                      unlockedSpecialRegimentsCount > 0 && (
-                        <span className="absolute top-0.5 right-0.5 px-1 py-[1px] rounded-xs bg-[#2B2014]/90 border border-[#C89F54]/70 text-[9px] font-mono-num font-bold text-[#F5D689] leading-none">
-                          {unlockedSpecialRegimentsCount}
-                        </span>
-                      )
-                    )}
-                    <span className="absolute bottom-0.5 right-0.5 px-1 py-[1px] rounded-xs bg-black/80 text-[8.5px] font-bold text-[#EDE0C8] leading-none">
-                      병종
-                    </span>
-                  </div>
-
-                  <div className="w-full max-w-[88px] text-center leading-tight">
-                    <div
-                      className="text-[11px] @sm:text-xs font-bold truncate"
-                      style={{
-                        color: assignedSpecialReg
-                          ? assignedSpecialReg.isHeirloom
-                            ? '#75E2A6'
-                            : '#F5D689'
-                          : '#EFE2C6',
-                      }}
-                    >
-                      {assignedSpecialReg ? assignedSpecialReg.def.name : cls.name}
-                    </div>
-                  </div>
-                </button>
-              );
-
               const unlockedStrategicFlagsCount = STRATEGIC_FLAGS.filter(
                 (f) => getStrategicFlagState(f.id, strategicFlags).unlocked
               ).length;
-
-              const renderSingleFlagSlotTile = () => (
-                <button
-                  key="SINGLE_FLAG_SLOT"
-                  type="button"
-                  data-testid="hero-flag-equip-section"
-                  onClick={() => setShowFlagManageModal(true)}
-                  className="group flex flex-col items-center gap-1.5 cursor-pointer focus:outline-none"
-                  title={
-                    assignedStrategicFlag
-                      ? `${assignedStrategicFlag.def.name} Lv.${assignedStrategicFlag.state.level} (깃발 변경/해제)`
-                      : '깃발 UI 습득 전장 군기 착용 (1종 1인)'
-                  }
-                >
-                  <div
-                    className={`relative ${
-                      compact
-                        ? 'w-[58px] h-[58px]'
-                        : 'w-[66px] h-[66px] @sm:w-[76px] @sm:h-[76px] @2xl:w-[86px] @2xl:h-[86px]'
-                    } rounded-sm flex items-center justify-center overflow-hidden transition-all duration-150 group-hover:-translate-y-0.5 ${
-                      assignedStrategicFlag
-                        ? 'bg-[#1F150E] shadow-[0_6px_16px_rgba(0,0,0,0.6)]'
-                        : 'bg-[#1D1510]/90 border border-[#68523D] group-hover:border-[#D4A853] shadow-[inset_0_2px_10px_rgba(0,0,0,0.65)]'
-                    }`}
-                    style={
-                      assignedStrategicFlag
-                        ? {
-                            border: assignedStrategicFlag.isHeirloom
-                              ? '2px solid #55B985'
-                              : `2px solid ${assignedStrategicFlag.def.rarityColor}`,
-                            boxShadow: assignedStrategicFlag.isHeirloom
-                              ? '0 0 14px rgba(85,185,133,0.32)'
-                              : `0 0 14px ${assignedStrategicFlag.def.rarityColor}33`,
-                          }
-                        : undefined
-                    }
-                  >
-                    {assignedStrategicFlag ? (
-                      <>
-                        <img
-                          src={assignedStrategicFlag.def.imageUrl}
-                          alt={assignedStrategicFlag.def.name}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover object-top"
-                        />
-                        <span
-                          className="absolute top-0.5 left-0.5 px-1 py-[1px] rounded-xs text-[9px] font-black leading-none bg-black/80 border border-white/15"
-                          style={{
-                            color: assignedStrategicFlag.isHeirloom
-                              ? '#75E2A6'
-                              : assignedStrategicFlag.def.rarityColor,
-                          }}
-                        >
-                          {assignedStrategicFlag.isHeirloom ? '전승' : '군기'}
-                        </span>
-                        <span className="absolute top-0.5 right-0.5 px-1 py-[1px] rounded-xs bg-black/80 border border-[#D4A853]/50 text-[8.5px] font-mono-num font-bold text-[#F5D689] leading-none">
-                          Lv.{assignedStrategicFlag.state.level}
-                        </span>
-                        <span className="absolute bottom-0.5 right-0.5 px-1 py-[1px] rounded-xs bg-black/80 text-[8.5px] font-bold text-[#EDE0C8] leading-none">
-                          깃발
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <SlotSilhouetteIcon slot="FLAG" />
-                        <Plus
-                          className="absolute w-5 h-5 @sm:w-6 @sm:h-6 text-[#EFE0BE] drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)] transition-transform duration-150 group-hover:scale-110"
-                          strokeWidth={2.4}
-                        />
-                        {unlockedStrategicFlagsCount > 0 && (
-                          <span className="absolute top-0.5 right-0.5 px-1 py-[1px] rounded-xs bg-[#2B2014]/90 border border-[#C89F54]/70 text-[9px] font-mono-num font-bold text-[#F5D689] leading-none">
-                            {unlockedStrategicFlagsCount}
-                          </span>
-                        )}
-                      </>
-                    )}
-                  </div>
-
-                  <div className="w-full max-w-[88px] text-center leading-tight">
-                    <div
-                      className="text-[11px] @sm:text-xs font-bold truncate"
-                      style={{
-                        color: assignedStrategicFlag
-                          ? assignedStrategicFlag.isHeirloom
-                            ? '#75E2A6'
-                            : assignedStrategicFlag.def.rarityColor
-                          : '#E3D3B8',
-                      }}
-                    >
-                      {assignedStrategicFlag ? assignedStrategicFlag.def.name : '깃발'}
-                    </div>
-                  </div>
-                </button>
-              );
 
               return (
                 <div
                   data-testid="hero-treasure-board"
                   className={`flex-1 min-h-0 flex flex-col justify-between ${compact ? 'gap-1.5' : 'gap-2'} overflow-hidden`}
                 >
-                  {/* Top Header Strip */}
+                  {/* Header with Convenience Actions */}
                   <div className="shrink-0 px-2.5 py-1.5 bg-gradient-to-r from-[#433325] via-[#31241A] to-transparent border-b border-[#5C4532] flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <Swords className="w-3.5 h-3.5 text-[#D4A853]" />
                       <span className="text-xs @sm:text-[13px] font-extrabold text-[#EFE2C6] tracking-wide">
-                        병종 · 깃발 · 보물 장착
+                        보물 · 신기 무기고 ({equippedCount}/{ALL_TREASURE_SLOT_METAS.length})
                       </span>
-                      <span className="px-1.5 py-0.5 rounded bg-[#1B130D] border border-[#5B4532] text-[10px] font-mono-num font-bold text-[#D4A853]">
-                        보물 {equippedCount} / {ALL_TREASURE_SLOT_METAS.length}
+                      <span className="px-1.5 py-0.5 rounded bg-[#1B130D] border border-[#5B4532] text-[10px] font-mono-num font-bold text-[#9CF2C1]">
+                        사대신기 {legionResonance.equippedCount}/4 · {legionResonance.tierLabel}
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {onAutoEquipHeroGear && (
+                        <button
+                          type="button"
+                          data-testid="hero-auto-equip-btn"
+                          onClick={() => setEquipForgeFeedback(onAutoEquipHeroGear(hero.id))}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#5ED098]/70 bg-[#1B422E] hover:bg-[#23543B] text-[11px] font-bold text-[#C8FFE2] cursor-pointer whitespace-nowrap"
+                        >
+                          <Sparkles className="w-3 h-3" />
+                          <span>일괄 최적 장착</span>
+                        </button>
+                      )}
+                      {onUnequipAllHeroGear && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onUnequipAllHeroGear(hero.id);
+                            setEquipForgeFeedback(`${tpl.name}의 보물 장비를 모두 해제했습니다.`);
+                          }}
+                          className="px-2.5 py-1 rounded border border-[#7C6345] bg-[#281E16] hover:bg-[#38291E] text-[11px] font-bold text-[#E6CE9E] cursor-pointer whitespace-nowrap"
+                        >
+                          일괄 해제
+                        </button>
+                      )}
                       {onOpenTreasureShop && (
                         <button
                           type="button"
                           onClick={onOpenTreasureShop}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#7C6345] bg-[#281E16] hover:bg-[#38291E] hover:border-[#D4A853] text-[11px] font-bold text-[#F0D9AC] cursor-pointer whitespace-nowrap transition-colors"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#7C6345] bg-[#281E16] hover:bg-[#38291E] hover:border-[#D4A853] text-[11px] font-bold text-[#F0D9AC] cursor-pointer whitespace-nowrap"
                         >
                           <ShoppingBag className="w-3 h-3 text-[#E5BC66]" />
                           <span>보물 상점</span>
                         </button>
                       )}
-                      <button
-                        type="button"
-                        data-testid="hero-troop-manage-btn"
-                        onClick={() => setShowTroopManageModal(true)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#7C6345] bg-[#281E16] hover:bg-[#38291E] hover:border-[#D4A853] text-[11px] font-bold text-[#F0D9AC] cursor-pointer whitespace-nowrap transition-colors"
-                      >
-                        <Shield className="w-3 h-3 text-[#D4A853]" />
-                        <span>병종 장착</span>
-                      </button>
-                      <button
-                        type="button"
-                        data-testid="hero-flag-manage-btn"
-                        onClick={() => setShowFlagManageModal(true)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#7C6345] bg-[#281E16] hover:bg-[#38291E] hover:border-[#D4A853] text-[11px] font-bold text-[#F0D9AC] cursor-pointer whitespace-nowrap transition-colors"
-                      >
-                        <Flag className="w-3 h-3 text-[#E5BC66]" />
-                        <span>깃발 장착</span>
-                      </button>
                     </div>
                   </div>
 
-                  {/* Center 2-Row Equipment Slot Showcase (5x2: 병종 + 투구·장갑·반지 + 깃발 / 무기·방어구·서적·배·전마) */}
-                  <div className="relative flex-1 min-h-0 overflow-y-auto overscroll-contain rounded-lg border border-[#4E3B2B] bg-gradient-to-b from-[#2A1F17]/95 via-[#221913]/95 to-[#1B140F]/95 px-2 @sm:px-4 py-3 flex flex-col items-center justify-center gap-4 @2xl:gap-6">
-                    {/* Subtle Decorative Cloud/Wave Scrollwork in Bottom-Right */}
-                    <svg
-                      aria-hidden="true"
-                      viewBox="0 0 240 90"
-                      className="pointer-events-none absolute right-2 bottom-1 w-44 h-16 text-[#8F7043]/18"
-                      fill="none"
+                  {/* 4 Categorized Sections: 장비 / 악세사리 / 탈것 / 신기 */}
+                  <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain grid grid-cols-1 @lg:grid-cols-2 gap-2.5 pr-0.5">
+                    {/* 1. 장비 (투구 · 무기 · 장갑 · 방어구) */}
+                    <div
+                      data-testid="treasure-cat-equipment"
+                      className="rounded-lg border border-[#574230] bg-[#1C140F] p-2.5 space-y-2"
                     >
-                      <path
-                        d="M10 75 C40 60, 75 82, 105 64 C135 46, 165 70, 195 52 C210 42, 224 44, 234 52"
-                        stroke="currentColor"
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                      />
-                      <path
-                        d="M55 82 C85 68, 120 86, 155 68 C182 54, 206 66, 228 58"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                      />
-                    </svg>
-
-                    {/* Top Row: 병종(단일) · 투구 · 장갑 · 반지 · 깃발(단일) */}
-                    <div className="relative z-10 grid grid-cols-5 gap-2 @sm:gap-4 @2xl:gap-6 place-items-center">
-                      {renderSingleTroopSlotTile()}
-                      {TREASURE_SLOT_TOP_ROW.map(renderSlotTile)}
-                      {renderSingleFlagSlotTile()}
+                      <div className="flex items-center justify-between text-[11px] font-extrabold text-[#F5D689] border-b border-[#3D2E21] pb-1">
+                        <span>장비 (투구 · 무기 · 장갑 · 방어구)</span>
+                        <span className="text-[10px] font-mono-num text-[#B7A180]">전투 공방</span>
+                      </div>
+                      <div className="grid grid-cols-4 gap-2 place-items-center">
+                        {equipmentSlotMetas.map(renderSlotTile)}
+                      </div>
                     </div>
 
-                    {/* Bottom Row: 무기 · 방어구 · 서적 · 배 · 전마 */}
-                    <div className="relative z-10 grid grid-cols-5 gap-2 @sm:gap-4 @2xl:gap-6 place-items-center">
-                      {TREASURE_SLOT_BOTTOM_ROW.map(renderSlotTile)}
+                    {/* 2. 악세사리 (반지 · 서적) */}
+                    <div
+                      data-testid="treasure-cat-accessory"
+                      className="rounded-lg border border-[#574230] bg-[#1C140F] p-2.5 space-y-2"
+                    >
+                      <div className="flex items-center justify-between text-[11px] font-extrabold text-[#D8B4FE] border-b border-[#3D2E21] pb-1">
+                        <span>악세사리 (반지 · 서적)</span>
+                        <span className="text-[10px] font-mono-num text-[#B7A180]">지력 · 치명 · 회피</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 place-items-center">
+                        {accessorySlotMetas.map(renderSlotTile)}
+                      </div>
+                    </div>
+
+                    {/* 3. 탈것 (전마 · 배) */}
+                    <div
+                      data-testid="treasure-cat-mount"
+                      className="rounded-lg border border-[#574230] bg-[#1C140F] p-2.5 space-y-2"
+                    >
+                      <div className="flex items-center justify-between text-[11px] font-extrabold text-[#7DD3FC] border-b border-[#3D2E21] pb-1">
+                        <span>탈것 (전마 · 배)</span>
+                        <span className="text-[10px] font-mono-num text-[#B7A180]">기동 · 수전</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 place-items-center">
+                        {mountSlotMetas.map(renderSlotTile)}
+                      </div>
+                      <div className="rounded bg-[#140E0A] border border-[#3C2D20] px-2 py-1 text-[10px] flex items-center justify-between gap-1">
+                        {assignedHorse ? (
+                          <>
+                            <span className="font-bold text-[#F5D37E] truncate">
+                              마구간 군마: {assignedHorse.name} Lv.{assignedHorse.level}
+                            </span>
+                            <span className="text-[#86EFAC] shrink-0">
+                              공+{assignedHorseBonuses.atkPct}% 방+{assignedHorseBonuses.defPct}%
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-[#9E8B74]">마구간 배속 군마 없음 (성채 경영에서 배속)</span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* 4. 신기 (병종 · 깃발 · 서책 · 도작) */}
+                    <div
+                      data-testid="treasure-cat-relic"
+                      className="rounded-lg border border-[#588F68]/70 bg-[#131C16] p-2.5 space-y-2"
+                    >
+                      <div className="flex items-center justify-between text-[11px] font-extrabold text-[#86EFAC] border-b border-[#2C4534] pb-1">
+                        <span>신기 (병종 · 깃발 · 서책 · 도작)</span>
+                        {onOpenTroopHall && (
+                          <button
+                            type="button"
+                            onClick={onOpenTroopHall}
+                            className="text-[10px] text-[#F5D689] hover:underline cursor-pointer"
+                          >
+                            병종·신기 Hall →
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-4 gap-1.5 place-items-center">
+                        <button
+                          type="button"
+                          data-testid="hero-troop-equip-section"
+                          onClick={() => setShowTroopManageModal(true)}
+                          className="group flex flex-col items-center gap-1 cursor-pointer w-full"
+                        >
+                          <div className="relative w-14 h-14 rounded-sm overflow-hidden border-2 bg-[#1F150E]" style={{ borderColor: assignedSpecialReg ? '#55B985' : '#8F7043' }}>
+                            {troopSlotImgSrc ? (
+                              <img src={troopSlotImgSrc} alt={cls.name} referrerPolicy="no-referrer" className="w-full h-full object-cover object-top" />
+                            ) : (
+                              <SlotSilhouetteIcon slot="TROOP" />
+                            )}
+                            <span className="absolute bottom-0.5 right-0.5 px-1 rounded bg-black/80 text-[8.5px] font-bold text-[#EDE0C8]">
+                              병종({unlockedSpecialRegimentsCount})
+                            </span>
+                          </div>
+                          <span className="text-[10px] font-bold text-[#9CF2C1] truncate w-full text-center">
+                            {assignedSpecialReg ? assignedSpecialReg.def.name : cls.name}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          data-testid="hero-flag-equip-section"
+                          onClick={() => setShowFlagManageModal(true)}
+                          className="group flex flex-col items-center gap-1 cursor-pointer w-full"
+                        >
+                          <div className="relative w-14 h-14 rounded-sm overflow-hidden border bg-[#1B140F] flex items-center justify-center" style={{ borderColor: assignedStrategicFlag ? '#D4A853' : '#68523D' }}>
+                            {assignedStrategicFlag ? (
+                              <img src={assignedStrategicFlag.def.imageUrl} alt={assignedStrategicFlag.def.name} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                            ) : (
+                              <Flag className="w-6 h-6 text-[#A8967E]" />
+                            )}
+                            <span className="absolute bottom-0.5 right-0.5 px-1 rounded bg-black/80 text-[8.5px] font-bold text-[#EDE0C8]">
+                              깃발({unlockedStrategicFlagsCount})
+                            </span>
+                          </div>
+                          <span className="text-[10px] font-bold text-[#F5D689] truncate w-full text-center">
+                            {assignedStrategicFlag ? assignedStrategicFlag.def.name : '깃발 미착용'}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          data-testid="hero-war-art-slot-btn"
+                          onClick={() => setShowWarArtManageModal(true)}
+                          className="group flex flex-col items-center gap-1 cursor-pointer w-full"
+                        >
+                          <div className="relative w-14 h-14 rounded-sm border bg-[#14201A] flex items-center justify-center" style={{ borderColor: assignedWarArt ? '#6AD19E' : '#4B392A' }}>
+                            <BookOpen className={`w-6 h-6 ${assignedWarArt ? 'text-[#6AD19E]' : 'text-[#8C7B65]'}`} />
+                            <span className="absolute bottom-0.5 right-0.5 px-1 rounded bg-black/80 text-[8.5px] font-bold text-[#EDE0C8]">
+                              서책
+                            </span>
+                          </div>
+                          <span className="text-[10px] font-bold text-[#9CF2C1] truncate w-full text-center">
+                            {assignedWarArt ? assignedWarArt.def.name : '서책 미전수'}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          data-testid="hero-command-seal-slot-btn"
+                          onClick={() => setShowCommandSealManageModal(true)}
+                          className="group flex flex-col items-center gap-1 cursor-pointer w-full"
+                        >
+                          <div className="relative w-14 h-14 rounded-sm border bg-[#221A10] flex items-center justify-center" style={{ borderColor: assignedCommandSeal ? '#E5BC66' : '#4B392A' }}>
+                            <Crown className={`w-6 h-6 ${assignedCommandSeal ? 'text-[#E5BC66]' : 'text-[#8C7B65]'}`} />
+                            <span className="absolute bottom-0.5 right-0.5 px-1 rounded bg-black/80 text-[8.5px] font-bold text-[#EDE0C8]">
+                              도작
+                            </span>
+                          </div>
+                          <span className="text-[10px] font-bold text-[#F7DC94] truncate w-full text-center">
+                            {assignedCommandSeal ? assignedCommandSeal.def.name : '도작 미패용'}
+                          </span>
+                        </button>
+                      </div>
+                      <div className="rounded bg-[#0F1712] border border-[#2C4534] px-2 py-1 text-[10px] font-mono-num text-[#9CF2C1]">
+                        {legionResonance.tier > 0
+                          ? `사대신기 공명 발동: 공/책 +${legionResonance.bonuses.atkPct}% · 방/병력 +${legionResonance.bonuses.defPct}% · 개전SP +${legionResonance.bonuses.startSp}`
+                          : '병종·깃발·서책·도작 중 2종 이상 장착 시 사대신기 공명 발동'}
+                      </div>
                     </div>
                   </div>
 
@@ -3054,39 +2783,9 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           ))
                         ) : (
                           <span className="text-[#9E8B74]">
-                            상단 슬롯(+)을 눌러 보물을 장착하거나 [병종]·[깃발] 슬롯에서 습득한 편제를 착용하세요.
+                            상단 분류별 슬롯을 눌러 장비·악세사리·탈것·신기를 장착하거나 [일괄 최적 장착]을 누르세요.
                           </span>
                         )}
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => setShowTroopManageModal(true)}
-                          className={`px-2 py-0.5 rounded border text-[10px] font-bold cursor-pointer ${
-                            assignedSpecialReg?.isHeirloom
-                              ? 'border-[#55B985]/70 bg-[#13261B] text-[#75E2A6]'
-                              : 'border-[#5D4632] bg-[#241B14] text-[#D7C4A2] hover:border-[#D4A853]'
-                          }`}
-                        >
-                          {cls.name}
-                          {assignedSpecialReg ? ` · ${assignedSpecialReg.def.name}` : ''}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setShowFlagManageModal(true)}
-                          className={`px-2 py-0.5 rounded border text-[10px] font-bold cursor-pointer ${
-                            assignedStrategicFlag?.isHeirloom
-                              ? 'border-[#55B985]/70 bg-[#13261B] text-[#75E2A6]'
-                              : assignedStrategicFlag
-                              ? 'border-[#D4A853]/70 bg-[#261D12] text-[#F5D689]'
-                              : 'border-[#5D4632] bg-[#241B14] text-[#9E8B74] hover:border-[#D4A853]'
-                          }`}
-                        >
-                          {assignedStrategicFlag
-                            ? `깃발 · ${assignedStrategicFlag.def.name} Lv.${assignedStrategicFlag.state.level}`
-                            : '깃발 미착용'}
-                        </button>
                       </div>
                     </div>
 
@@ -4279,13 +3978,6 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                 {Object.values(FORMATIONS).map((f) => {
                   const fLv = formationLevels?.[f.id] ?? 1;
                   const fGrade = getFormationGradeDef(fLv);
-                  const nextGrade = fLv < MAX_FORMATION_LEVEL ? getFormationGradeDef(fLv + 1) : null;
-                  const upCost = getFormationUpgradeCost(fLv);
-                  const canUp =
-                    upCost !== null &&
-                    gold >= upCost.gold &&
-                    wood >= upCost.wood &&
-                    stone >= upCost.stone;
                   return (
                     <div
                       key={f.id}
@@ -4302,22 +3994,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           우위: {f.beatsList.map((id) => FORMATIONS[id].name).join('·')}
                         </div>
                       </div>
-                      {upCost && nextGrade ? (
-                        <button
-                          type="button"
-                          disabled={!canUp}
-                          onClick={() => onUpgradeFormationDoctrine(f.id)}
-                          className={`px-2 py-1 rounded text-[10px] font-bold whitespace-nowrap shrink-0 ${
-                            canUp
-                              ? 'bg-[#2E7D46] hover:bg-[#399756] text-white cursor-pointer'
-                              : 'bg-[#2A2018] text-[#6E5D4C] cursor-not-allowed'
-                          }`}
-                        >
-                          {nextGrade.grade} 승급 ({upCost.gold}은·{upCost.wood}목·{upCost.stone}석)
-                        </button>
-                      ) : (
-                        <span className="text-[10px] font-bold text-[#F5B041]">SS 최고등급</span>
-                      )}
+                      <span className="text-[10px] text-[#A8967A] shrink-0">연무장 연마</span>
                     </div>
                   );
                 })}

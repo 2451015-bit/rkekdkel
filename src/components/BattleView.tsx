@@ -55,6 +55,17 @@ import {
   makePairKey,
 } from '../data/gameData';
 import {
+  getArmyRpgTraitTotals,
+  TRAINING_BATTLEFIELD_BUFFS,
+  TRAINING_SUPPLIES,
+} from '../data/trainingOverhaulData';
+import {
+  BOSS_SKILL_MECHANICS,
+  resolveBossMechanicForMission,
+  resolveEnemySpecialArchetype,
+  SPECIAL_ENEMY_ARCHETYPES,
+} from '../data/bossMechanicsData';
+import {
   AutoBattleDoctrine,
   BattleResultSummary,
   BattleUnit,
@@ -68,9 +79,11 @@ import {
   CommanderTacticId,
   DuelStance,
   Faction,
+  FamilyUnionBonuses,
   FormationId,
   FormationSlot,
   HeroInstance,
+  HeroStatShopKey,
   HorseInstance,
   InventoryItem,
   MasterTreasureInstance,
@@ -78,11 +91,13 @@ import {
   MasterTreasureSlotId,
   MissionDef,
   Rarity,
+  RpgTraitId,
   SkillDef,
   SpecialRegimentState,
   StatusEffectType,
   StrategicFlagState,
   TerrainType,
+  TrainingSupplyId,
   WarArtState,
 } from '../types/game';
 import {
@@ -94,8 +109,10 @@ import {
   NEGATIVE_STATUS_TYPES,
   UnitTerrainModifiers,
   UnitThreatEnvelope,
+  applyEnemyArchetypeToStats,
   calculateEnemyDerived,
   calculateHeroCoreAndDerived,
+  computeEffectiveStatusChance,
   canTriggerHeroDuel,
   computeCitadelStratagemOpBonus,
   evaluateCollections,
@@ -210,6 +227,10 @@ interface BattleViewProps {
   citadelGovernance?: CitadelGovernanceOptions;
   citadelReadinessStance?: CitadelReadinessStanceId;
   activeCitadelStratagemOp?: CitadelStratagemOpId | null;
+  rpgTraitLevels?: Partial<Record<RpgTraitId, number>>;
+  heroStatShopLevels?: Partial<Record<HeroStatShopKey, number>>;
+  familyUnionBonuses?: FamilyUnionBonuses;
+  activeTrainingSupplyId?: TrainingSupplyId | null;
   compact?: boolean;
   forcedLandscape?: boolean;
   onToggleForcedLandscape?: () => void;
@@ -496,12 +517,23 @@ export const BattleView: React.FC<BattleViewProps> = ({
   citadelGovernance,
   citadelReadinessStance = 'NORMAL_GARRISON',
   activeCitadelStratagemOp = null,
+  rpgTraitLevels,
+  heroStatShopLevels,
+  familyUnionBonuses,
+  activeTrainingSupplyId = null,
   compact = false,
   forcedLandscape = true,
   onToggleForcedLandscape,
   onFinishBattle,
   onRetreat,
 }) => {
+  const rpgTraitTotals = useMemo(() => getArmyRpgTraitTotals(rpgTraitLevels), [rpgTraitLevels]);
+  const activeTrainingBuff = mission.trainingBattlefieldBuffId
+    ? TRAINING_BATTLEFIELD_BUFFS[mission.trainingBattlefieldBuffId]
+    : null;
+  const activeSupplyDef = activeTrainingSupplyId
+    ? TRAINING_SUPPLIES[activeTrainingSupplyId]
+    : null;
   const [tiles, setTiles] = useState<TerrainType[][]>(() => mission.tiles.map((row) => [...row]));
   const enemyFormationId: FormationId = mission.enemyFormationId ?? 'SQUARE';
   const enemyFormationLv = Math.min(5, Math.max(1, Math.ceil(mission.difficulty / 2)));
@@ -618,6 +650,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
           readinessStanceId: citadelReadinessStance,
           horses,
           citadelGovernance,
+          rpgTraitLevels,
+          heroStatShopLevels,
+          familyUnionBonuses,
+          trainingBattlefieldBuffId: mission.trainingBattlefieldBuffId,
+          activeTrainingSupplyId: activeTrainingSupplyId ?? undefined,
         });
 
         const masterEligible = isMasterEligibleHero(slot.heroId);
@@ -708,6 +745,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
             flagStartSp +
             readinessStanceDef.startSp +
             stratagemStartSp +
+            (activeTrainingBuff?.startSpBonus ?? 0) +
+            (activeSupplyDef?.startSpBonus ?? 0) +
             (castleBuffs.startSpBonus ?? 0) +
             (edictSet.has('SWIFT_MARCH') ? 25 : 0)
         );
@@ -903,11 +942,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
         enemyTraits.push('one_vs_thousand');
       }
 
-      const enemyStats = { ...baseDerived };
+      const archetypeDef = resolveEnemySpecialArchetype(mission, idx, e.isBoss);
+      const bossMechDef = e.isBoss ? resolveBossMechanicForMission(mission) : null;
+      const archetypeId = archetypeDef?.id;
+      const bossMechanicId = bossMechDef?.id;
+      const enemyStats = applyEnemyArchetypeToStats(baseDerived, archetypeId);
       const enemyStatuses: BattleUnit['statuses'] = [];
-      let enemyHp = baseDerived.maxHp;
+      let enemyHp = enemyStats.maxHp;
       let enemySp = Math.min(
-        baseDerived.maxSp,
+        enemyStats.maxSp,
         (e.isBoss ? 68 : 55) + (mission.difficulty >= 4 ? (mission.difficulty - 3) * 6 : 0)
       );
 
@@ -917,8 +960,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
         enemyStats.def = Math.max(1, Math.round(enemyStats.def * mult));
         enemyStatuses.push({ type: 'MORALE_DOWN', turns: 2 });
       } else if (activeCitadelStratagemOp === 'FIRE_AMBUSH') {
-        const ambushDmg = Math.round(baseDerived.maxHp * (stratagemEval.fireDamagePct / 100));
-        enemyHp = Math.max(1, baseDerived.maxHp - ambushDmg);
+        const ambushDmg = Math.round(enemyStats.maxHp * (stratagemEval.fireDamagePct / 100));
+        enemyHp = Math.max(1, enemyStats.maxHp - ambushDmg);
         enemyStatuses.push({ type: 'BURN', turns: 2 });
       } else if (activeCitadelStratagemOp === 'SUPPLY_RAID') {
         const mult = 1 - stratagemEval.enemyDebuffPct / 100;
@@ -937,6 +980,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
         row: e.x <= 6 ? 'FRONT' : 'BACK',
         formationId: enemyFormationId,
         isBoss: e.isBoss,
+        specialEnemyArchetypeId: archetypeId,
+        bossSkillMechanicId: bossMechanicId,
         level: e.level,
         troopClass: e.troopClass,
         element: e.element,
@@ -1047,6 +1092,46 @@ export const BattleView: React.FC<BattleViewProps> = ({
         turn: 1,
       });
     }
+    if (activeTrainingBuff) {
+      opening.push({
+        id: 'init_tb_buff_log',
+        text: `[연무 전장 버프] ${activeTrainingBuff.name} 적용 — ${activeTrainingBuff.summary}`,
+        tone: 'SYNERGY',
+        turn: 1,
+      });
+    }
+    if (activeSupplyDef) {
+      opening.push({
+        id: 'init_supply_log',
+        text: `[연무 보급품] ${activeSupplyDef.name} 투입 (${activeSupplyDef.description})`,
+        tone: 'SYNERGY',
+        turn: 1,
+      });
+    }
+    const bossUnitsWithMech = mission.enemies
+      .map((e, idx) => ({
+        name: e.name,
+        mech: e.isBoss ? resolveBossMechanicForMission(mission) : null,
+        arch: resolveEnemySpecialArchetype(mission, idx, e.isBoss),
+      }))
+      .filter((item) => item.mech || item.arch);
+    bossUnitsWithMech.forEach((item, idx) => {
+      if (item.mech) {
+        opening.push({
+          id: `init_boss_mech_${idx}`,
+          text: `[패업 보스 패턴] ${item.name} · ${item.mech.name} — ${item.mech.effectSummary}`,
+          tone: 'WARN',
+          turn: 1,
+        });
+      } else if (item.arch) {
+        opening.push({
+          id: `init_arch_${idx}`,
+          text: `[특수 정예] ${item.name} · ${item.arch.label} (${item.arch.summary})`,
+          tone: 'WARN',
+          turn: 1,
+        });
+      }
+    });
     return opening;
   });
   const [showLogModal, setShowLogModal] = useState(false);
@@ -1066,6 +1151,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
   const timersRef = useRef<number[]>([]);
   const endedRef = useRef(false);
+  const bossMechanicTurnUsedRef = useRef<Set<string>>(new Set());
   const continuousAutoRef = useRef(continuousAuto);
   continuousAutoRef.current = continuousAuto;
   const battleSpeedRef = useRef(battleSpeed);
@@ -1637,6 +1723,20 @@ export const BattleView: React.FC<BattleViewProps> = ({
           })
         : undefined;
 
+      const trainingTokenMult = activeSupplyDef?.tokenYieldBonusPct
+        ? 1 + activeSupplyDef.tokenYieldBonusPct / 100
+        : 1;
+      const trainingTokensEarned =
+        mission.isTrainingBattlefield && victory
+          ? Math.max(
+              10,
+              Math.round(
+                (mission.trainingTokenReward ?? 16 + mission.difficulty * 6) *
+                  trainingTokenMult
+              )
+            )
+          : 0;
+
       const builtSummary: BattleResultSummary = {
         victory,
         mission,
@@ -1649,6 +1749,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         stoneMatEarned: baseStoneMat,
         ticketsEarned,
         sealsEarned,
+        trainingTokensEarned,
         heroExpGains,
         bondGains,
         droppedItems,
@@ -1877,7 +1978,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
   };
 
   // Apply status effect cleanly
-  const applyStatusSafe = (unitRef: BattleUnit, statusType: StatusEffectType, turns: number): boolean => {
+  const applyStatusSafe = (
+    unitRef: BattleUnit,
+    statusType: StatusEffectType,
+    turns: number,
+    attacker?: BattleUnit
+  ): boolean => {
     if (NEGATIVE_STATUS_TYPES.includes(statusType)) {
       if (unitHasTreasure(unitRef, 'hlm_mythic_dragon_crown') && Math.random() < 0.48) {
         spawnPopup(unitRef.x, unitRef.y, '진룡 저항!', 'INFO');
@@ -1886,6 +1992,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
       if (unitHasTreasure(unitRef, 'hlm_fengchi_crown') && Math.random() < 0.4) {
         spawnPopup(unitRef.x, unitRef.y, '자금 저항!', 'INFO');
         return false;
+      }
+      if (statusType === 'STUN' || statusType === 'CONFUSION' || statusType === 'ROUT') {
+        const effChance = computeEffectiveStatusChance(1, attacker, unitRef, statusType);
+        if (Math.random() >= effChance) {
+          spawnPopup(unitRef.x, unitRef.y, '상태 저항!', 'INFO');
+          return false;
+        }
       }
     }
     unitRef.statuses = [
@@ -2156,20 +2269,21 @@ export const BattleView: React.FC<BattleViewProps> = ({
         }
         if (defRef.hp > 0 && Math.random() < 0.4) {
           const st = Math.random() < 0.5 ? 'STUN' : 'ROUT';
-          applyStatusSafe(defRef, st, 1);
-          addLog(`[선등사] 집중 노격으로 ${defRef.name}에게 ${STATUS_SHORT[st]} 부여!`, 'SYNERGY');
+          if (applyStatusSafe(defRef, st, 1, attRef)) {
+            addLog(`[선등사] 집중 노격으로 ${defRef.name}에게 ${STATUS_SHORT[st]} 부여!`, 'SYNERGY');
+          }
         }
       }
       if (attRef.specialRegimentId === 'hamjin' && defRef.hp > 0) {
         const stunChance = defenderWasGuarding || targetTerrain === 'FORTRESS' ? 0.75 : 0.35;
-        if (Math.random() < stunChance) {
-          applyStatusSafe(defRef, 'STUN', 1);
+        if (Math.random() < stunChance && applyStatusSafe(defRef, 'STUN', 1, attRef)) {
           addLog(`[함진영 · 함진 파성 돌격] ${defRef.name}이(가) 1턴 기절에 빠졌습니다!`, 'SYNERGY');
         }
       }
       if (attRef.specialRegimentId === 'xiliang_cavalry' && attRef.movedDistThisTurn >= 2 && defRef.hp > 0) {
-        applyStatusSafe(defRef, 'ROUT', 2);
-        addLog(`[서량철기 · 철갑 분습] 2칸 이상 질주 돌격으로 ${defRef.name}에게 2턴 궤주 부여!`, 'SYNERGY');
+        if (applyStatusSafe(defRef, 'ROUT', 2, attRef)) {
+          addLog(`[서량철기 · 철갑 분습] 2칸 이상 질주 돌격으로 ${defRef.name}에게 2턴 궤주 부여!`, 'SYNERGY');
+        }
       }
       if (attRef.specialRegimentId === 'wudang_flying') {
         if (defRef.hp > 0) {
@@ -2327,6 +2441,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
         spawnPopup(attRef.x, attRef.y, `군마 회복 ↑${healAmt}`, 'HEAL');
         addLog(`[${attRef.horseName ?? '군마'} · 선혈 구주혼] ${attRef.name} 병력 ${healAmt} 회복!`, 'HEAL');
       }
+    }
+    if (attRef.team === 'ALLY' && attRef.hp > 0 && dmg > 0 && rpgTraitTotals.lifeStealPct > 0) {
+      const traitHeal = Math.max(4, Math.round(dmg * (rpgTraitTotals.lifeStealPct / 100)));
+      attRef.hp = Math.min(attRef.stats.maxHp, attRef.hp + traitHeal);
+      spawnPopup(attRef.x, attRef.y, `연무 흡혈 ↑${traitHeal}`, 'HEAL');
     }
 
     // 1. Guardian Cleave Mechanic
@@ -3405,7 +3524,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           skill.id !== 'gnt_bawang_smash' &&
           skill.id !== 'gnt_mythic_qilin_breaker'
         ) {
-          applyStatusSafe(enemy, skill.statusEffect, skill.statusDuration ?? 2);
+          applyStatusSafe(enemy, skill.statusEffect, skill.statusDuration ?? 2, casterRef);
         }
 
         // 진수대영 / 서성·학소 스킬 적중 부가 효과
@@ -3416,8 +3535,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 ? 1.0
                 : 0.85
               : 0.5;
-          if (Math.random() < confChance) {
-            applyStatusSafe(enemy, 'CONFUSION', 1);
+          if (Math.random() < confChance && applyStatusSafe(enemy, 'CONFUSION', 1, casterRef)) {
             addLog(`[장판 뇌성 호통] ${enemy.name}이(가) 1턴 혼란에 빠졌습니다!`, 'SYNERGY');
           }
         }
@@ -3430,11 +3548,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
           }
         }
         if (enemy.hp > 0 && skill.id === 'reg_banseok_eungho') {
-          applyStatusSafe(enemy, 'SLOW', 2);
+          applyStatusSafe(enemy, 'SLOW', 2, casterRef);
         }
         if (skill.id === 'reg_cheonroe_nakroe') {
           if (enemy.hp > 0) {
-            applyStatusSafe(enemy, 'SLOW', 1);
+            applyStatusSafe(enemy, 'SLOW', 1, casterRef);
           }
           triggerCellVfx(enemy.x, enemy.y, 'SHOCKWAVE', '#FACC15');
         }
@@ -3443,32 +3561,33 @@ export const BattleView: React.FC<BattleViewProps> = ({
             casterRef.specialRegimentId === 'hyeonmu_cheolong' && casterRef.specialRegimentHeirloomActive
               ? 0.7
               : 0.45;
-          if (Math.random() < stunChance) {
-            applyStatusSafe(enemy, 'STUN', 1);
+          if (Math.random() < stunChance && applyStatusSafe(enemy, 'STUN', 1, casterRef)) {
             addLog(`[금성탕지 쇄파] ${enemy.name}에게 1턴 기절 부여!`, 'SYNERGY');
           }
         }
         if (enemy.hp > 0 && skill.id === 'awk_haozhao_iron_bastion') {
-          applyStatusSafe(enemy, 'MORALE_DOWN', 2);
+          applyStatusSafe(enemy, 'MORALE_DOWN', 2, casterRef);
         }
         if (enemy.hp > 0 && skill.id === 'wpn_taigong_decree') {
-          applyStatusSafe(enemy, 'MORALE_DOWN', 2);
-          if (Math.random() < 0.45) {
-            applyStatusSafe(enemy, 'CONFUSION', 1);
+          applyStatusSafe(enemy, 'MORALE_DOWN', 2, casterRef);
+          if (Math.random() < 0.45 && applyStatusSafe(enemy, 'CONFUSION', 1, casterRef)) {
             addLog(`[${skill.name}] ${enemy.name}에게 사기 저하 & 1턴 혼란 부여!`, 'SYNERGY');
           }
         }
         if (enemy.hp > 0 && skill.id === 'bk_taiping_storm' && Math.random() < 0.45) {
-          applyStatusSafe(enemy, 'CONFUSION', 1);
-          addLog(`[${skill.name}] ${enemy.name}에게 1턴 혼란 부여!`, 'SYNERGY');
+          if (applyStatusSafe(enemy, 'CONFUSION', 1, casterRef)) {
+            addLog(`[${skill.name}] ${enemy.name}에게 1턴 혼란 부여!`, 'SYNERGY');
+          }
         }
         if (enemy.hp > 0 && skill.id === 'gnt_bawang_smash' && Math.random() < 0.38) {
-          applyStatusSafe(enemy, 'STUN', 1);
-          addLog(`[패왕파쇄격] ${enemy.name}에게 1턴 기절 부여!`, 'SYNERGY');
+          if (applyStatusSafe(enemy, 'STUN', 1, casterRef)) {
+            addLog(`[패왕파쇄격] ${enemy.name}에게 1턴 기절 부여!`, 'SYNERGY');
+          }
         }
         if (enemy.hp > 0 && skill.id === 'gnt_mythic_qilin_breaker' && Math.random() < 0.5) {
-          applyStatusSafe(enemy, 'STUN', 1);
-          addLog(`[기린파쇄천격] ${enemy.name}에게 1턴 기절 부여!`, 'SYNERGY');
+          if (applyStatusSafe(enemy, 'STUN', 1, casterRef)) {
+            addLog(`[기린파쇄천격] ${enemy.name}에게 1턴 기절 부여!`, 'SYNERGY');
+          }
         }
         if (enemy.hp > 0 && skill.id === 'wpn_mythic_kunlun_tempest') {
           applyStatusSafe(enemy, 'BURN', 2);
@@ -4086,6 +4205,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
         casterRef.hp = Math.min(casterRef.stats.maxHp, casterRef.hp + bracerHeal);
         spawnPopup(casterRef.x, casterRef.y, `흡혼 ↑${bracerHeal}`, 'HEAL');
         addLog(`[청룡비수완갑 · 반격흡혼] ${casterRef.name} 병력 ${bracerHeal} 흡혈!`, 'HEAL');
+      }
+      if (rpgTraitTotals.lifeStealPct > 0) {
+        const traitSkillHeal = Math.max(5, Math.round(totalSkillDmg * (rpgTraitTotals.lifeStealPct / 100)));
+        casterRef.hp = Math.min(casterRef.stats.maxHp, casterRef.hp + traitSkillHeal);
+        spawnPopup(casterRef.x, casterRef.y, `연무 흡혈 ↑${traitSkillHeal}`, 'HEAL');
       }
     }
 
@@ -4891,6 +5015,83 @@ export const BattleView: React.FC<BattleViewProps> = ({
         triggerImpactBanner('적장 분노 각성!', `${enemy.name} · 전군 결사 돌격!`, '#E05A47');
         spawnPopup(enemy.x, enemy.y, '분노 각성!', 'CRIT');
         showCry(ENEMY_TEMPLATES[enemy.heroId]?.quote ?? `${enemy.name}: "물러서지 마라! 전원 돌파하라!"`);
+      }
+
+      // 0-B. Hegemony / Special Boss Skill Mechanic trigger on even turns
+      const bossMechKey = `${enemy.uid}_turn_${turn}`;
+      if (
+        enemy.isBoss &&
+        enemy.bossSkillMechanicId &&
+        turn % 2 === 0 &&
+        !bossMechanicTurnUsedRef.current.has(bossMechKey)
+      ) {
+        bossMechanicTurnUsedRef.current.add(bossMechKey);
+        const mechDef = BOSS_SKILL_MECHANICS[enemy.bossSkillMechanicId];
+        triggerImpactBanner(`보스 고유기 · ${mechDef.name}`, `${enemy.name}: ${mechDef.effectSummary}`, mechDef.accentColor);
+        triggerCellVfx(enemy.x, enemy.y, 'SHOCKWAVE', mechDef.accentColor);
+        playSfx('horn');
+        const aliveAllies = workingUnits.filter((u) => u.team === 'ALLY' && u.hp > 0);
+        if (enemy.bossSkillMechanicId === 'HEGEMON_BARRIER') {
+          applyStatusSafe(enemy, 'SHIELD', 2);
+          applyStatusSafe(enemy, 'DEF_UP', 2);
+          addLog(`[보스 패턴 · ${mechDef.name}] ${enemy.name}이(가) 2턴 패왕 방벽을 전개했습니다!`, 'WARN');
+        } else if (enemy.bossSkillMechanicId === 'INFERNO_DOMAIN') {
+          const targets = aliveAllies.filter((a) => manhattanDist(enemy.x, enemy.y, a.x, a.y) <= 2);
+          targets.forEach((a) => {
+            const burnDmg = Math.max(18, Math.round(a.stats.maxHp * 0.14 * (1 - (a.stats.dmgReductionPct ?? 0) / 100)));
+            a.hp = Math.max(0, a.hp - burnDmg);
+            triggerCellVfx(a.x, a.y, 'FIRE', '#EA580C');
+            spawnPopup(a.x, a.y, `업화 ↓${burnDmg}`, 'DAMAGE');
+            if (a.hp > 0) applyStatusSafe(a, 'BURN', 2, enemy);
+          });
+          addLog(`[보스 패턴 · ${mechDef.name}] ${enemy.name}의 업화 영역이 아군 ${targets.length}부대를 불태웠습니다!`, 'WARN');
+        } else if (enemy.bossSkillMechanicId === 'PHANTOM_DOPPEL') {
+          applyStatusSafe(enemy, 'SHIELD', 2);
+          applyStatusSafe(enemy, 'ATK_UP', 2);
+          enemy.sp = Math.min(enemy.stats.maxSp, enemy.sp + 25);
+          addLog(`[보스 패턴 · ${mechDef.name}] ${enemy.name}의 환영분신술 발동 (보호막·공격 상승, 기력+25)!`, 'WARN');
+        } else if (enemy.bossSkillMechanicId === 'THUNDER_JUDGMENT') {
+          const targets = aliveAllies.slice(0, 2);
+          targets.forEach((a) => {
+            const magDef = a.stats.magDef ?? 0;
+            const shockDmg = Math.max(20, Math.round(enemy.stats.mag * 0.85 * (1 - Math.min(0.6, magDef / (magDef + 140)))));
+            a.hp = Math.max(0, a.hp - shockDmg);
+            triggerCellVfx(a.x, a.y, 'METAL', '#FACC15');
+            spawnPopup(a.x, a.y, `천벌 ↓${shockDmg}`, 'CRIT');
+            if (a.hp > 0 && Math.random() < 0.45) applyStatusSafe(a, 'STUN', 1, enemy);
+          });
+          addLog(`[보스 패턴 · ${mechDef.name}] ${enemy.name}의 천벌 강림으로 전선 아군에 낙뢰 타격!`, 'WARN');
+        } else if (enemy.bossSkillMechanicId === 'BLOOD_BERSERK') {
+          let totalDrained = 0;
+          const nearAllies = aliveAllies.filter((a) => manhattanDist(enemy.x, enemy.y, a.x, a.y) <= 2);
+          nearAllies.forEach((a) => {
+            const drain = Math.max(14, Math.round(a.stats.maxHp * 0.12));
+            a.hp = Math.max(0, a.hp - drain);
+            totalDrained += drain;
+            spawnPopup(a.x, a.y, `혈겁 ↓${drain}`, 'DAMAGE');
+          });
+          if (totalDrained > 0) {
+            const heal = Math.round(totalDrained * 0.6);
+            enemy.hp = Math.min(enemy.stats.maxHp, enemy.hp + heal);
+            spawnPopup(enemy.x, enemy.y, `혈흡 ↑${heal}`, 'HEAL');
+          }
+          addLog(`[보스 패턴 · ${mechDef.name}] ${enemy.name}이(가) 주변 병력을 흡수했습니다!`, 'WARN');
+        } else if (enemy.bossSkillMechanicId === 'FROST_SHACKLE') {
+          const targets = aliveAllies.slice(0, 3);
+          targets.forEach((a) => {
+            applyStatusSafe(a, 'SLOW', 2, enemy);
+            a.sp = Math.max(0, a.sp - 15);
+            triggerCellVfx(a.x, a.y, 'WATER', '#38BDF8');
+            spawnPopup(a.x, a.y, '빙결·SP-15', 'INFO');
+          });
+          addLog(`[보스 패턴 · ${mechDef.name}] ${enemy.name}의 빙결 속박으로 아군 기력이 냉각되었습니다!`, 'WARN');
+        }
+        if (workingUnits.every((u) => u.team !== 'ALLY' || u.hp <= 0)) {
+          setKillTracker(workingKills);
+          setUnits([...workingUnits]);
+          checkBattleEnd(workingUnits, workingKills, turn);
+          return;
+        }
       }
 
       const readyEnemySkills = [enemy.signatureSkillId, ...enemy.equippedSkillIds]
@@ -9204,6 +9405,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   목재 +{summary.woodEarned} · 철광 +{summary.ironEarned} · 석재 +{summary.stoneMatEarned}
                   {(summary.masterBooksEarned ?? 0) > 0 && ` · 명장비결 +${summary.masterBooksEarned}`}
                   {summary.ticketsEarned > 0 && ` · 등용패 +${summary.ticketsEarned}`}
+                  {(summary.trainingTokensEarned ?? 0) > 0 && (
+                    <span className="text-[#5ED098] font-bold"> · 연무 증표 +{summary.trainingTokensEarned}</span>
+                  )}
                 </div>
               </div>
             </div>

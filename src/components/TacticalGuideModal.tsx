@@ -44,6 +44,10 @@ const FORMATION_LIST: FormationId[] = [
   'SNAKE',
   'ANHANG',
   'PURSUIT',
+  'BAGUA',
+  'BAISHUI',
+  'HEXAGRAM',
+  'IRON_BUCKET',
 ];
 
 const ELEMENT_CYCLE: ElementType[] = ['FIRE', 'METAL', 'WOOD', 'EARTH', 'WATER'];

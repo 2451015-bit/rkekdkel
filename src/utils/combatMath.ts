@@ -70,6 +70,15 @@ import {
   CITADEL_STRATAGEM_OPS,
 } from '../data/strategyExpansionData';
 import {
+  getArmyRpgTraitTotals,
+  HERO_STAT_SHOP_ITEMS,
+  TRAINING_BATTLEFIELD_BUFFS,
+  TRAINING_SUPPLIES,
+} from '../data/trainingOverhaulData';
+import {
+  SPECIAL_ENEMY_ARCHETYPES,
+} from '../data/bossMechanicsData';
+import {
   BattleUnit,
   BondState,
   BuildingId,
@@ -100,6 +109,7 @@ import {
   HeroConstellationPath,
   HeroInstance,
   HeroPromotionTier,
+  HeroStatShopKey,
   HorseGrade,
   HorseInstance,
   HorseItemBag,
@@ -120,6 +130,7 @@ import {
   OrbGrade,
   Rarity,
   RouletteSpinResult,
+  RpgTraitId,
   SkillDef,
   SkillBookGrade,
   SkillGachaPullResult,
@@ -137,7 +148,9 @@ import {
   StrategicFlagState,
   StatusEffectType,
   TerrainType,
+  TrainingBattlefieldBuffId,
   TrainingSkillGachaResult,
+  TrainingSupplyId,
   TroopClassId,
   TroopFamily,
   WarArtDef,
@@ -2023,6 +2036,12 @@ export interface FormationRowBonus {
   moveBonus: number;
   spPerTurn: number;
   skillMult: number;
+  evadeBonus?: number;
+  magDefBonus?: number;
+  dmgRedBonus?: number;
+  critDmgBonus?: number;
+  stunAccBonus?: number;
+  stunResBonus?: number;
 }
 
 export function getFormationRowBonus(
@@ -2040,6 +2059,12 @@ export function getFormationRowBonus(
     moveBonus: 0,
     spPerTurn: 0,
     skillMult: 1,
+    evadeBonus: 0,
+    magDefBonus: 0,
+    dmgRedBonus: 0,
+    critDmgBonus: 0,
+    stunAccBonus: 0,
+    stunResBonus: 0,
   };
 
   const docLv = Math.max(1, Math.min(MAX_FORMATION_LEVEL, doctrineLevel || 1));
@@ -2116,6 +2141,53 @@ export function getFormationRowBonus(
         base.atkMult = 1.12 * docScale;
       } else {
         base.skillMult = 1.12 * docScale;
+      }
+      break;
+    case 'BAGUA':
+      if (row === 'FRONT') {
+        base.defMult = 1.12 * docScale;
+        base.magDefBonus = 18 + (docLv - 1) * 4;
+        base.dmgRedBonus = 6 + (docLv - 1) * 1.5;
+      } else {
+        base.magMult = 1.18 * docScale;
+        base.skillMult = 1.12 * docScale;
+        base.spPerTurn = 5 + (docLv - 1);
+      }
+      break;
+    case 'BAISHUI':
+      if (row === 'FRONT') {
+        base.atkMult = 1.22 * docScale;
+        base.defMult = 0.94;
+        base.critDmgBonus = 20 + (docLv - 1) * 4;
+      } else {
+        base.atkMult = 1.16 * docScale;
+        base.magMult = 1.16 * docScale;
+        base.stunAccBonus = 8 + (docLv - 1) * 2;
+      }
+      break;
+    case 'HEXAGRAM':
+      if (row === 'FRONT') {
+        base.atkMult = 1.1 * docScale;
+        base.defMult = 1.1 * docScale;
+        base.hpMult = 1.1 * (1 + (docLv - 1) * 0.02);
+        base.evadeBonus = 6 + (docLv - 1);
+      } else {
+        base.atkMult = 1.12 * docScale;
+        base.magMult = 1.12 * docScale;
+        base.skillMult = 1.1 * docScale;
+        base.spPerTurn = 4 + (docLv - 1);
+      }
+      break;
+    case 'IRON_BUCKET':
+      if (row === 'FRONT') {
+        base.defMult = 1.2 * docScale;
+        base.hpMult = 1.12 * (1 + (docLv - 1) * 0.02);
+        base.dmgRedBonus = 10 + (docLv - 1) * 2;
+        base.stunResBonus = 15 + (docLv - 1) * 3;
+      } else {
+        base.dmgTakenMult = Math.max(0.72, 0.86 - (docLv - 1) * 0.02);
+        base.magDefBonus = 20 + (docLv - 1) * 4;
+        base.spPerTurn = 5 + (docLv - 1);
       }
       break;
     default:
@@ -3847,7 +3919,7 @@ export function getBingzhouCritMultiplier(
     | 'equippedHorseTemplateId'
     | 'equippedSkillIds'
     | 'equippedTemplateIds'
-  >,
+  > & { stats?: Partial<Pick<DerivedStats, 'critDmgPct'>> },
   formationId?: FormationId,
   defender?: Pick<BattleUnit, 'equippedHelmetTemplateId' | 'equippedTemplateIds'>
 ): number {
@@ -3883,6 +3955,10 @@ export function getBingzhouCritMultiplier(
     mult += 0.18;
   } else if (unitHasTreasure(unit, 'hrs_feidian_yellow')) {
     mult += 0.18;
+  }
+  const extraCritDmgPct = Math.max(0, (unit.stats?.critDmgPct ?? 155) - 155);
+  if (extraCritDmgPct > 0) {
+    mult += extraCritDmgPct / 100;
   }
   if (defender) {
     if (unitHasTreasure(defender, 'hlm_mythic_dragon_crown')) {
@@ -6040,6 +6116,23 @@ export function calculateHeroCoreAndDerived(
     citadelGovernance?: CitadelGovernanceOptions;
     masterTreasures?: MasterTreasureInstance[];
     equippedMasterTreasures?: Partial<Record<MasterTreasureSlotId, string>>;
+    rpgTraitLevels?: Partial<Record<RpgTraitId, number>>;
+    heroStatShopLevels?: Partial<Record<HeroStatShopKey, number>>;
+    familyUnionBonuses?: {
+      atkPct: number;
+      magPct: number;
+      defPct: number;
+      hpPct: number;
+      critRatePct: number;
+      critDmgPct: number;
+      evadePct: number;
+      magDef: number;
+      dmgReductionPct: number;
+      stunAccuracyPct: number;
+      stunResistPct: number;
+    };
+    trainingBattlefieldBuffId?: TrainingBattlefieldBuffId;
+    activeTrainingSupplyId?: TrainingSupplyId | null;
   }
 ): {
   core: CoreStats;
@@ -6089,6 +6182,20 @@ export function calculateHeroCoreAndDerived(
   const mtStats = masterTreasureEval?.totals;
   const mtRes = masterTreasureEval?.resonanceBonuses;
 
+  const rpgTotals = getArmyRpgTraitTotals(options?.rpgTraitLevels);
+  const statShopLv = options?.heroStatShopLevels ?? {};
+  const getShopAmt = (k: HeroStatShopKey) => {
+    const def = HERO_STAT_SHOP_ITEMS.find((i) => i.key === k);
+    return (statShopLv[k] ?? 0) * (def?.perLevelAmount ?? 0);
+  };
+  const unionBonuses = options?.familyUnionBonuses;
+  const tbBuff = options?.trainingBattlefieldBuffId
+    ? TRAINING_BATTLEFIELD_BUFFS[options.trainingBattlefieldBuffId]
+    : undefined;
+  const supBuff = options?.activeTrainingSupplyId
+    ? TRAINING_SUPPLIES[options.activeTrainingSupplyId]
+    : undefined;
+
   const promotionTier = hero.promotionTier ?? 0;
   const promoCrit = getPromotionCritBonus(promotionTier);
   const { capped: trainedCore } = getHeroBaseTrainedStats(hero, activeTroopClass);
@@ -6117,7 +6224,8 @@ export function calculateHeroCoreAndDerived(
       constellationBonuses.coreStr +
       horseBonuses.coreStr +
       (mtStats?.str ?? 0) +
-      passiveBonuses.str,
+      passiveBonuses.str +
+      getShopAmt('STR'),
     int:
       trainedWithOrbs.int +
       (cls.statBonuses.int ?? 0) +
@@ -6130,7 +6238,8 @@ export function calculateHeroCoreAndDerived(
       constellationBonuses.coreInt +
       horseBonuses.coreInt +
       (mtStats?.int ?? 0) +
-      passiveBonuses.int,
+      passiveBonuses.int +
+      getShopAmt('INT'),
     ldr:
       trainedWithOrbs.ldr +
       (cls.statBonuses.ldr ?? 0) +
@@ -6143,7 +6252,8 @@ export function calculateHeroCoreAndDerived(
       constellationBonuses.coreLdr +
       horseBonuses.coreLdr +
       (mtStats?.ldr ?? 0) +
-      passiveBonuses.ldr,
+      passiveBonuses.ldr +
+      getShopAmt('LDR'),
     agi:
       trainedWithOrbs.agi +
       (cls.statBonuses.agi ?? 0) +
@@ -6156,13 +6266,14 @@ export function calculateHeroCoreAndDerived(
       constellationBonuses.coreAgi +
       horseBonuses.coreAgi +
       (mtStats?.agi ?? 0) +
-      passiveBonuses.agi,
+      passiveBonuses.agi +
+      getShopAmt('AGI'),
   };
 
-  let bonusAtk = gongsunBonuses.archerAtkBonus + (mtStats?.atk ?? 0);
-  let bonusMag = mtStats?.mag ?? 0;
-  let bonusDef = gongsunBonuses.archerDefBonus + (mtStats?.def ?? 0);
-  let bonusHp = (cls.statBonuses.hpBonus ?? 0) + castleBuffs.hpFlat + (mtStats?.hp ?? 0);
+  let bonusAtk = gongsunBonuses.archerAtkBonus + (mtStats?.atk ?? 0) + getShopAmt('ATK');
+  let bonusMag = (mtStats?.mag ?? 0) + getShopAmt('MAG');
+  let bonusDef = gongsunBonuses.archerDefBonus + (mtStats?.def ?? 0) + getShopAmt('DEF');
+  let bonusHp = (cls.statBonuses.hpBonus ?? 0) + castleBuffs.hpFlat + (mtStats?.hp ?? 0) + getShopAmt('HP');
   let bonusCrit =
     (cls.statBonuses.critBonus ?? 0) +
     promoCrit +
@@ -6178,7 +6289,11 @@ export function calculateHeroCoreAndDerived(
     stanceDef.critBonus +
     horseBonuses.critBonus +
     (mtStats?.crit ?? 0) +
-    (mtRes?.critBonus ?? 0);
+    (mtRes?.critBonus ?? 0) +
+    rpgTotals.critRatePct +
+    (unionBonuses?.critRatePct ?? 0) +
+    (tbBuff?.critBonus ?? 0) +
+    (supBuff?.critBonus ?? 0);
   let bonusMove =
     edictMove +
     (regTotals.moveBonus ?? 0) +
@@ -6187,7 +6302,8 @@ export function calculateHeroCoreAndDerived(
     (sealTotals.moveBonus ?? 0) +
     stanceDef.moveBonus +
     horseBonuses.moveBonus +
-    (mtStats?.move ?? 0);
+    (mtStats?.move ?? 0) +
+    (tbBuff?.moveBonus ?? 0);
 
   // Apply aptitude bonus (+2 core class synergy if S)
   const apt = tpl.aptitude[cls.family];
@@ -6205,7 +6321,11 @@ export function calculateHeroCoreAndDerived(
     (sealTotals.evadeBonus ?? 0) +
     constellationBonuses.evadeBonus +
     (mtStats?.evade ?? 0) +
-    passiveBonuses.evadeBonus;
+    passiveBonuses.evadeBonus +
+    rpgTotals.evadePct +
+    (unionBonuses?.evadePct ?? 0) +
+    (tbBuff?.evadeBonus ?? 0) +
+    (supBuff?.evadeBonus ?? 0);
   if (techMobilityLv >= 2) {
     bonusMove += 1;
   }
@@ -6217,6 +6337,7 @@ export function calculateHeroCoreAndDerived(
   }
 
   // 장착한 깃발(TROOP/FLAG), 무기(WEAPON), 방어구(ARMOR), 서적(BOOK), 투구(HELMET), 장갑(GAUNTLET), 배(SHIP), 전마(HORSE), 반지(RING) 반영
+  let armorMagDefBonus = 0;
   for (const eqSlot of ['TROOP', 'WEAPON', 'ARMOR', 'HELMET', 'GAUNTLET', 'BOOK', 'SHIP', 'HORSE', 'RING', 'FLAG'] as const) {
     const eqInstId = hero.equippedItems?.[eqSlot];
     if (!eqInstId) continue;
@@ -6236,6 +6357,9 @@ export function calculateHeroCoreAndDerived(
     bonusCrit += (st.crit ?? 0) + insc.crit;
     bonusMove += st.move ?? 0;
     bonusEvade += insc.evade;
+    if (eqSlot === 'ARMOR' || eqSlot === 'BOOK' || eqSlot === 'RING') {
+      armorMagDefBonus += Math.round(((st.def ?? 0) + (st.mag ?? 0)) * 0.18);
+    }
     if (item.templateId === 'arm_baekeun_scale') {
       bonusEvade += 8;
     } else if (item.templateId === 'shp_zouge_skiff') {
@@ -6282,7 +6406,10 @@ export function calculateHeroCoreAndDerived(
         (mtRes?.atkPct ?? 0) +
         (colBonuses?.atkPct ?? 0) +
         (options?.squadAtkPct ?? 0) +
-        passiveBonuses.atkPct) /
+        passiveBonuses.atkPct +
+        (unionBonuses?.atkPct ?? 0) +
+        (tbBuff?.atkPct ?? 0) +
+        (supBuff?.atkPct ?? 0)) /
         100) *
     (fBonus?.atkMult ?? 1);
   const magMult =
@@ -6303,7 +6430,10 @@ export function calculateHeroCoreAndDerived(
         (mtRes?.magPct ?? 0) +
         (colBonuses?.magPct ?? 0) +
         (options?.squadMagPct ?? 0) +
-        passiveBonuses.magPct) /
+        passiveBonuses.magPct +
+        (unionBonuses?.magPct ?? 0) +
+        (tbBuff?.magPct ?? 0) +
+        (supBuff?.magPct ?? 0)) /
         100) *
     (fBonus?.magMult ?? 1);
   const defMult =
@@ -6324,7 +6454,10 @@ export function calculateHeroCoreAndDerived(
         (mtRes?.defPct ?? 0) +
         (colBonuses?.defPct ?? 0) +
         (options?.squadDefPct ?? 0) +
-        passiveBonuses.defPct) /
+        passiveBonuses.defPct +
+        (unionBonuses?.defPct ?? 0) +
+        (tbBuff?.defPct ?? 0) +
+        (supBuff?.defPct ?? 0)) /
         100) *
     (fBonus?.defMult ?? 1);
   const hpMult =
@@ -6343,7 +6476,8 @@ export function calculateHeroCoreAndDerived(
         horseBonuses.hpPct +
         (mtRes?.hpPct ?? 0) +
         (options?.squadHpPct ?? 0) +
-        passiveBonuses.hpPct) /
+        passiveBonuses.hpPct +
+        (unionBonuses?.hpPct ?? 0)) /
         100);
 
   const rawCrit =
@@ -6388,6 +6522,55 @@ export function calculateHeroCoreAndDerived(
     ? Math.max(100, baseMaxSp) + gongsunBonuses.maxSpBonus
     : baseMaxSp;
 
+  const magDef = Math.round(
+    core.int * 1.1 +
+      armorMagDefBonus +
+      (cls.family === 'STRATEGIST' ? 18 : 0) +
+      rpgTotals.magDef +
+      (unionBonuses?.magDef ?? 0) +
+      (fBonus?.magDefBonus ?? 0) +
+      (tbBuff?.magDefBonus ?? 0) +
+      (supBuff?.magDefBonus ?? 0)
+  );
+  const dmgReductionPct = Math.min(
+    45,
+    Math.round(
+      (rpgTotals.dmgReductionPct +
+        (unionBonuses?.dmgReductionPct ?? 0) +
+        (fBonus?.dmgRedBonus ?? 0) +
+        (tbBuff?.dmgRedBonus ?? 0) +
+        (supBuff?.dmgRedBonus ?? 0)) *
+        10
+    ) / 10
+  );
+  const critDmgPct = Math.round(
+    155 +
+      rpgTotals.critDmgPct +
+      (unionBonuses?.critDmgPct ?? 0) +
+      (fBonus?.critDmgBonus ?? 0) +
+      (tbBuff?.critDmgBonus ?? 0)
+  );
+  const stunAccuracyPct = Math.round(
+    (rpgTotals.stunAccuracyPct +
+      (unionBonuses?.stunAccuracyPct ?? 0) +
+      (fBonus?.stunAccBonus ?? 0) +
+      (tbBuff?.stunAccBonus ?? 0) +
+      (supBuff?.stunAccBonus ?? 0)) *
+      10
+  ) / 10;
+  const stunResistPct = Math.min(
+    75,
+    Math.round(
+      (promotionTier * 3 +
+        rpgTotals.stunResistPct +
+        (unionBonuses?.stunResistPct ?? 0) +
+        (fBonus?.stunResBonus ?? 0) +
+        (tbBuff?.stunResBonus ?? 0) +
+        (supBuff?.stunResBonus ?? 0)) *
+        10
+    ) / 10
+  );
+
   const derived: DerivedStats = {
     maxHp: Math.round((150 + core.ldr * 11 + hero.level * 18 + bonusHp) * hpMult) + gongsunBonuses.hpCapBonus,
     maxSp,
@@ -6400,11 +6583,23 @@ export function calculateHeroCoreAndDerived(
     critCap: critProfile.critCap,
     critRuleName: critProfile.critRuleName,
     evadeRate: Math.min(
-      55,
-      Math.round(4 + core.agi * 0.4 + (regTotals.evadeBonus ?? 0) + horseBonuses.evadeBonus + bonusEvade)
+      65,
+      Math.round(
+        4 +
+          core.agi * 0.4 +
+          (regTotals.evadeBonus ?? 0) +
+          horseBonuses.evadeBonus +
+          bonusEvade +
+          (fBonus?.evadeBonus ?? 0)
+      )
     ),
     moveRange: cls.moveRange + bonusMove + (fBonus?.moveBonus ?? 0),
     attackRange: baseAttackRange,
+    magDef,
+    dmgReductionPct,
+    critDmgPct,
+    stunAccuracyPct,
+    stunResistPct,
   };
 
   return { core, derived, castleBuffs, rivalSynergy };
@@ -6662,7 +6857,45 @@ export function calculateEnemyDerived(
     evadeRate: Math.max(2, Math.min(42, Math.round(4 + agi * 0.34 + cal.evadeBonus + (d >= 5 ? (d - 4) * 2 : 0)))),
     moveRange: cls.moveRange + (d >= 7 && isBoss ? 1 : 0),
     attackRange: cls.attackRange,
+    magDef:
+      d >= 4
+        ? Math.round(int * 0.85 + (cls.family === 'STRATEGIST' ? 16 : 4) + (isBoss ? 12 : 0) + (d - 3) * 8)
+        : 0,
+    dmgReductionPct: isBoss && d >= 5 ? Math.min(18, (d - 4) * 3) : 0,
+    critDmgPct: 155 + (d >= 5 ? (d - 4) * 6 : 0),
+    stunAccuracyPct: d >= 5 ? (d - 4) * 4 : 0,
+    stunResistPct: Math.min(50, (isBoss && d >= 4 ? 12 : 0) + (d >= 4 ? (d - 3) * 5 : 0)),
   };
+}
+
+export function applyEnemyArchetypeToStats(
+  stats: DerivedStats,
+  archetypeId?: string
+): DerivedStats {
+  if (!archetypeId || !SPECIAL_ENEMY_ARCHETYPES[archetypeId]) return stats;
+  const arch = SPECIAL_ENEMY_ARCHETYPES[archetypeId];
+  return {
+    ...stats,
+    atk: Math.round(stats.atk * (1 + arch.atkBonusPct / 100)),
+    magDef: (stats.magDef ?? 0) + arch.magDefBonus,
+    dmgReductionPct: Math.min(40, (stats.dmgReductionPct ?? 0) + arch.dmgRedPct),
+    stunAccuracyPct: (stats.stunAccuracyPct ?? 0) + arch.stunAccPct,
+    stunResistPct: Math.min(70, (stats.stunResistPct ?? 0) + arch.stunResPct),
+  };
+}
+
+export function computeEffectiveStatusChance(
+  baseChance: number,
+  attacker: { stats?: Partial<Pick<DerivedStats, 'stunAccuracyPct'>> } | undefined,
+  defender: { stats?: Partial<Pick<DerivedStats, 'stunResistPct'>> } | undefined,
+  statusType: StatusEffectType
+): number {
+  if (statusType !== 'STUN' && statusType !== 'CONFUSION' && statusType !== 'ROUT') {
+    return Math.max(0, Math.min(1, baseChance));
+  }
+  const acc = attacker?.stats?.stunAccuracyPct ?? 0;
+  const res = defender?.stats?.stunResistPct ?? 0;
+  return Math.max(0.08, Math.min(1, baseChance + (acc - res) / 100));
 }
 
 export function getEffectiveAttackRange(unit: BattleUnit, terrain: TerrainType): number {
@@ -7570,7 +7803,12 @@ export function previewAttackDamage(params: {
   }
   defReduction *= formMatchup.pierceFactor;
 
-  let raw = Math.max(12, basePower * skillScale * atkBonusMult - defReduction * (isMagic ? 0.42 : 0.62));
+  const magDefenseBonus = isMagic ? Math.max(0, defender.stats.magDef ?? 0) : 0;
+  let raw = Math.max(
+    12,
+    basePower * skillScale * atkBonusMult -
+      (defReduction * (isMagic ? 0.42 : 0.62) + magDefenseBonus * 0.65)
+  );
   raw *= troopCheck.mult * elemMult * formMatchup.mult;
 
   if (resolvedDefForm) {
@@ -7715,7 +7953,10 @@ export function previewAttackDamage(params: {
   if (passiveCombatEffects.dmgReductionPct > 0) {
     mitigationMult *= Math.max(0.65, 1 - Math.min(35, passiveCombatEffects.dmgReductionPct) / 100);
   }
-  raw *= Math.max(0.4, mitigationMult);
+  if ((defender.stats.dmgReductionPct ?? 0) > 0) {
+    mitigationMult *= Math.max(0.55, 1 - Math.min(45, defender.stats.dmgReductionPct ?? 0) / 100);
+  }
+  raw *= Math.max(0.36, mitigationMult);
 
   const assistNames: string[] = [];
 
@@ -9170,15 +9411,20 @@ export function getFormationTerrainLabel(formationId: FormationId): string {
     case 'PURSUIT':
     case 'CRANE':
     case 'SQUARE':
+    case 'HEXAGRAM':
       return '평지형';
     case 'FISH':
     case 'ARROW':
+    case 'BAISHUI':
       return '돌격형';
     case 'SNAKE':
     case 'ANHANG':
       return '기동형';
     case 'CRESCENT':
+    case 'BAGUA':
       return '기습형';
+    case 'IRON_BUCKET':
+      return '수성형';
     default:
       return '평지형';
   }

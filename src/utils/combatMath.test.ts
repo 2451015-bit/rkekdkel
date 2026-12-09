@@ -14,6 +14,7 @@ import {
   CITADEL_WORKSHOP_RECIPES,
   COLLECTIONS,
   DEFAULT_HERO_PORTRAIT,
+  DEFAULT_UNLOCKED_FORMATIONS,
   ENEMY_TEMPLATES,
   FORMATIONS,
   GONGSUNZAN_BASE_MASTER_TRAIT,
@@ -35,6 +36,7 @@ import {
   ORB_STAT_BONUS_CAP,
   SKILLS,
   TROOP_CLASSES,
+  UNLOCKABLE_FORMATIONS,
   createInitialBonds,
   generateSandboxMissions,
   getDecisiveSkillDialogue,
@@ -44,6 +46,30 @@ import {
   makePairKey,
   scaleMissionToDifficulty,
 } from '../data/gameData';
+import {
+  HERO_STAT_SHOP_ITEMS,
+  RPG_TRAIT_DEFS,
+  TRAINING_BATTLEFIELDS,
+  TRAINING_BATTLEFIELD_BUFFS,
+  TRAINING_SUPPLIES,
+  getArmyRpgTraitTotals,
+  getHeroStatShopCost,
+  getRpgTraitUpgradeCost,
+} from '../data/trainingOverhaulData';
+import {
+  BOSS_SKILL_MECHANICS,
+  SPECIAL_ENEMY_ARCHETYPES,
+  resolveBossMechanicForMission,
+  resolveEnemySpecialArchetype,
+} from '../data/bossMechanicsData';
+import {
+  FAMILY_LINEAGES,
+  UNION_SECTORS,
+  checkLineageFirstGenRequirements,
+  computeChildInheritedStats,
+  createInitialFamilyChronicle,
+  evaluateFamilyUnion,
+} from '../data/familyUnionData';
 import {
   MAX_REGIMENT_LEVEL,
   REGIMENT_TRAINING_MILESTONE_LEVELS,
@@ -277,6 +303,8 @@ import {
   rollTrainingGachaToWarehouse,
   applyStoredTrainingBookToHero,
   toggleHeroTrainingSkillEquip,
+  applyEnemyArchetypeToStats,
+  computeEffectiveStatusChance,
   getHeroPassiveSkillBonuses,
   getUnitPassiveSkillCombatEffects,
 } from './combatMath';
@@ -290,6 +318,10 @@ const ALL_FORMATIONS: FormationId[] = [
   'SNAKE',
   'ANHANG',
   'PURSUIT',
+  'BAGUA',
+  'BAISHUI',
+  'HEXAGRAM',
+  'IRON_BUCKET',
 ];
 
 const DEFAULT_BUILDINGS: Record<BuildingId, number> = {
@@ -379,15 +411,18 @@ function makeBattleUnitFixture(heroId: string, formationId: FormationId, team: '
   };
 }
 
-test('8 formations exist with a symmetric 3-beats / 3-weakTo counter web', () => {
-  assert.equal(Object.keys(FORMATIONS).length, 8);
+test('12 formations exist (8 base + 4 unlockable) with a mutually symmetric beats / weakTo counter web', () => {
+  assert.equal(Object.keys(FORMATIONS).length, 12);
+  assert.equal(DEFAULT_UNLOCKED_FORMATIONS.length, 8);
+  assert.equal(UNLOCKABLE_FORMATIONS.length, 4);
+
   for (const id of ALL_FORMATIONS) {
     const f = FORMATIONS[id];
     assert.ok(f, `Formation ${id} must exist`);
-    assert.equal(f.beatsList.length, 3, `${id} must beat exactly 3 formations`);
-    assert.equal(f.weakToList.length, 3, `${id} must be weak to exactly 3 formations`);
-    assert.equal(new Set(f.beatsList).size, 3);
-    assert.equal(new Set(f.weakToList).size, 3);
+    assert.ok(f.beatsList.length >= 3, `${id} must beat at least 3 formations`);
+    assert.ok(f.weakToList.length >= 2, `${id} must be weak to at least 2 formations`);
+    assert.equal(new Set(f.beatsList).size, f.beatsList.length);
+    assert.equal(new Set(f.weakToList).size, f.weakToList.length);
     assert.equal(f.beatsList.includes(id), false, `${id} cannot beat itself`);
     assert.equal(f.weakToList.includes(id), false, `${id} cannot be weak to itself`);
     for (const target of f.beatsList) {
@@ -395,7 +430,7 @@ test('8 formations exist with a symmetric 3-beats / 3-weakTo counter web', () =>
     }
   }
 
-  // Mutual symmetry across all 8x8 formation pairs
+  // Mutual symmetry across all 12x12 formation pairs
   for (const a of ALL_FORMATIONS) {
     for (const b of ALL_FORMATIONS) {
       const mAB = getFormationMatchup(a, b);
@@ -410,7 +445,7 @@ test('8 formations exist with a symmetric 3-beats / 3-weakTo counter web', () =>
         assert.equal(mBA.mult, 0.8);
         assert.equal(mBA.critMod, -5);
       } else if (FORMATIONS[a].weakToList.includes(b)) {
-        assert.equal(FORMATIONS[b].beatsList.includes(a), true);
+        assert.equal(FORMATIONS[b].beatsList.includes(a), true, `${a} weakTo ${b} so ${b} must beat ${a}`);
         assert.equal(mAB.relation, 'DISADVANTAGE');
         assert.equal(mBA.relation, 'ADVANTAGE');
       } else {
@@ -5118,6 +5153,147 @@ test('Korean skill names are intuitive while keeping stg_nancham and stg_simgong
   assert.equal(SKILLS.tac_aid_heal.name, '아군 전체 치료');
   assert.equal(SKILLS.wpn_qinglong_crescent.name, '방어 뚫는 일격');
 });
+
+test('Training Ground RPG traits (token-only), stat shop, supplies, and battlefield buffs propagate into derived combat stats', () => {
+  assert.equal(RPG_TRAIT_DEFS.length, 8);
+  for (const trait of RPG_TRAIT_DEFS) {
+    assert.ok(trait.baseTokenCost > 0);
+    assert.ok(getRpgTraitUpgradeCost(trait.id, 0)! > 0);
+    assert.equal(getRpgTraitUpgradeCost(trait.id, trait.maxLevel), null);
+  }
+
+  const rpgTotals = getArmyRpgTraitTotals({
+    EVADE: 4,
+    CRIT_RATE: 4,
+    CRIT_DMG: 3,
+    MAG_DEF: 5,
+    DMG_REDUCTION: 4,
+    STUN_ACCURACY: 4,
+    STUN_RESIST: 5,
+    LIFE_STEAL: 2,
+  });
+  assert.equal(rpgTotals.magDef, 60);
+  assert.equal(rpgTotals.critDmgPct, 12);
+  assert.equal(rpgTotals.stunResistPct, 15);
+  assert.equal(rpgTotals.lifeStealPct, 2);
+
+  assert.equal(HERO_STAT_SHOP_ITEMS.length, 8);
+  assert.ok((getHeroStatShopCost('STR', 0)?.gold ?? 0) > 0);
+
+  const hero = makeHeroFixture('zhaoyun', 2);
+  const baseEval = calculateHeroCoreAndDerived(hero, [], DEFAULT_BUILDINGS);
+  const upgradedEval = calculateHeroCoreAndDerived(hero, [], DEFAULT_BUILDINGS, {
+    rpgTraitLevels: { MAG_DEF: 5, DMG_REDUCTION: 4, CRIT_DMG: 3, STUN_ACCURACY: 4, STUN_RESIST: 5 },
+    heroStatShopLevels: { STR: 2, ATK: 2, HP: 2 },
+    trainingBattlefieldBuffId: 'BUFF_ARCANE_CONDUIT',
+    activeTrainingSupplyId: 'SUP_WARD_TALISMAN',
+  });
+
+  assert.equal(upgradedEval.core.str, baseEval.core.str + 4);
+  assert.ok(upgradedEval.derived.atk > baseEval.derived.atk);
+  assert.ok(upgradedEval.derived.maxHp > baseEval.derived.maxHp);
+  assert.ok((upgradedEval.derived.magDef ?? 0) > (baseEval.derived.magDef ?? 0));
+  assert.ok((upgradedEval.derived.dmgReductionPct ?? 0) > (baseEval.derived.dmgReductionPct ?? 0));
+  assert.ok((upgradedEval.derived.critDmgPct ?? 155) > (baseEval.derived.critDmgPct ?? 155));
+  assert.ok((upgradedEval.derived.stunAccuracyPct ?? 0) > (baseEval.derived.stunAccuracyPct ?? 0));
+  assert.ok((upgradedEval.derived.stunResistPct ?? 0) > (baseEval.derived.stunResistPct ?? 0));
+
+  for (const bf of TRAINING_BATTLEFIELDS) {
+    assert.ok(bf.buffId && TRAINING_BATTLEFIELD_BUFFS[bf.buffId]);
+    assert.ok(bf.tokenReward > 0);
+  }
+  assert.equal(TRAINING_SUPPLIES.SUP_WAR_RATIONS.startSpBonus, 15);
+});
+
+test('Hegemony Boss Mechanics and Special Enemy Archetypes apply cleanly to missions and stats', () => {
+  const baseMission = generateSandboxMissions(10, 7)[0];
+  const lowMission = scaleMissionToDifficulty(baseMission, 1);
+  const hegemonyMission = scaleMissionToDifficulty(baseMission, 6);
+
+  // Regular low difficulty mission should not trigger special enemy archetypes unless flagged
+  const lowArch = resolveEnemySpecialArchetype(lowMission, 0, false);
+  assert.equal(lowArch, null);
+
+  // Hegemony (D6) mission assigns a deterministic boss skill mechanic & special archetypes
+  const bossMech = resolveBossMechanicForMission(hegemonyMission);
+  assert.ok(bossMech && BOSS_SKILL_MECHANICS[bossMech.id]);
+
+  const eliteArch = resolveEnemySpecialArchetype(hegemonyMission, 0, false);
+  assert.ok(eliteArch && SPECIAL_ENEMY_ARCHETYPES[eliteArch.id]);
+
+  const dummyStats = makeBattleUnitFixture('caocao', 'CRANE', 'ENEMY', 6, 2).stats;
+  const boosted = applyEnemyArchetypeToStats(dummyStats, eliteArch.id);
+  assert.ok(boosted.atk > dummyStats.atk);
+  assert.ok((boosted.magDef ?? 0) > 0);
+
+  // Stun accuracy vs stun resistance check
+  const highAcc = { stats: { stunAccuracyPct: 30 } };
+  const highRes = { stats: { stunResistPct: 50 } };
+  assert.ok(computeEffectiveStatusChance(0.6, highAcc, undefined, 'STUN') > computeEffectiveStatusChance(0.6, undefined, highRes, 'STUN'));
+});
+
+test('Family Chronicle enforces mandatory 1st-gen requirements and Maple-Union board grants army bonuses', () => {
+  const lineage = FAMILY_LINEAGES[0]; // liubei + sunshangxiang
+  assert.ok(lineage.parentHeroIds.length >= 2);
+  assert.equal(UNION_SECTORS.length, 8);
+
+  // Under-leveled parents fail 1st-gen requirement gate
+  const weakRoster: Record<string, HeroInstance> = {
+    liubei: { ...makeHeroFixture('liubei', 0), level: 1, affection: 0 },
+    sunshangxiang: { ...makeHeroFixture('sunshangxiang', 0), level: 1, affection: 0 },
+  };
+  const failCheck = checkLineageFirstGenRequirements(lineage, { roster: weakRoster });
+  assert.equal(failCheck.metAll, false);
+
+  // Properly trained 1st-gen parents pass requirement gate
+  const strongRoster: Record<string, HeroInstance> = {
+    liubei: {
+      ...makeHeroFixture('liubei', lineage.requiredParentTier),
+      level: lineage.requiredParentLevel + 3,
+      affection: lineage.requiredAffection + 15,
+    },
+    sunshangxiang: {
+      ...makeHeroFixture('sunshangxiang', lineage.requiredParentTier),
+      level: lineage.requiredParentLevel + 3,
+      affection: lineage.requiredAffection + 15,
+    },
+  };
+  const passCheck = checkLineageFirstGenRequirements(lineage, { roster: strongRoster });
+  assert.equal(passCheck.metAll, true);
+
+  // Child stats inherit and scale with child level & growth stage
+  const lv1Stats = computeChildInheritedStats(lineage, { roster: strongRoster }, 1, 0);
+  const lv10Stats = computeChildInheritedStats(lineage, { roster: strongRoster }, 10, 2);
+  assert.ok(lv10Stats.str > lv1Stats.str);
+  assert.ok(lv10Stats.int > lv1Stats.int);
+
+  // Union evaluation counts both 1st-gen heroes + 2nd-gen children and applies board sector bonuses
+  const chronicle = createInitialFamilyChronicle();
+  chronicle.children[lineage.id] = {
+    lineageId: lineage.id,
+    unlocked: true,
+    name: lineage.childDefaultName,
+    stage: 2,
+    level: 15,
+    exp: 0,
+    potentialStats: lv10Stats,
+    specialty: lineage.specialty,
+    trainingSessionsCount: 4,
+  };
+  chronicle.unionBoardAssignments = {
+    ATK: ['liubei'],
+    CRIT: [`child_${lineage.id}`],
+    MAG_DEF: ['sunshangxiang'],
+  };
+
+  const evalRes = evaluateFamilyUnion({ roster: strongRoster, familyChronicle: chronicle });
+  assert.ok(evalRes.totalUnionLevel > evalRes.heroUnionLevel);
+  assert.ok(evalRes.childUnionLevel > 0);
+  assert.ok(evalRes.bonuses.atkPct > 0);
+  assert.ok(evalRes.bonuses.critRatePct > 0);
+  assert.ok(evalRes.bonuses.magDef > 0);
+});
+
 
 
 

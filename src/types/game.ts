@@ -142,6 +142,12 @@ export interface DerivedStats {
   evadeRate: number;
   moveRange: number;
   attackRange: number;
+  // 신규 RPG 전투 특성 (연무장 전용 재화·보물·유니온 반영)
+  magDef?: number; // 마법(책략) 방어력
+  dmgReductionPct?: number; // 받는 피해 % 리덕션
+  critDmgPct?: number; // 치명타 피해 배율 (%)
+  stunAccuracyPct?: number; // 스턴/상태이상 적중 보정 (%)
+  stunResistPct?: number; // 스턴/상태이상 저항 (%)
 }
 
 export type FormationId =
@@ -152,13 +158,17 @@ export type FormationId =
   | 'ARROW'
   | 'SNAKE'
   | 'ANHANG'
-  | 'PURSUIT';
+  | 'PURSUIT'
+  | 'BAGUA'
+  | 'BAISHUI'
+  | 'HEXAGRAM'
+  | 'IRON_BUCKET';
 
 export interface FormationDef {
   id: FormationId;
   name: string;
   subtitle: string;
-  roleTag: '공격형' | '돌파형' | '방어형' | '기습형' | '돌격형' | '기동형' | '견제형' | '추격형';
+  roleTag: '공격형' | '돌파형' | '방어형' | '기습형' | '돌격형' | '기동형' | '견제형' | '추격형' | '변칙형' | '결사형' | '균형형' | '철옹형';
   beats?: FormationId;
   weakTo?: FormationId;
   beatsList: FormationId[];
@@ -170,6 +180,9 @@ export interface FormationDef {
   critBonusFront: number;
   critBonusBack: number;
   critRuleNote: string;
+  isUnlockable?: boolean;
+  unlockCostTokens?: number;
+  unlockCostGold?: number;
 }
 
 export interface FormationSlot {
@@ -757,6 +770,89 @@ export interface GlobalCastleBuffs {
   activeSynergyLabels?: string[];
 }
 
+export type TrainingSupplyId =
+  | 'SUP_WAR_RATIONS'
+  | 'SUP_ELIXIR_FOCUS'
+  | 'SUP_WARD_TALISMAN'
+  | 'SUP_TACTICAL_SCROLL';
+
+export type TrainingBattlefieldBuffId =
+  | 'BUFF_BLITZ_VANGUARD'
+  | 'BUFF_ARCANE_CONDUIT'
+  | 'BUFF_IRON_CITADEL'
+  | 'BUFF_THUNDER_STRIKE';
+
+export type BossSkillMechanicId =
+  | 'HEGEMON_BARRIER'
+  | 'INFERNO_DOMAIN'
+  | 'PHANTOM_DOPPEL'
+  | 'THUNDER_JUDGMENT'
+  | 'BLOOD_BERSERK'
+  | 'FROST_SHACKLE';
+
+export type RpgTraitId =
+  | 'EVADE'
+  | 'CRIT_RATE'
+  | 'CRIT_DMG'
+  | 'MAG_DEF'
+  | 'DMG_REDUCTION'
+  | 'STUN_ACCURACY'
+  | 'STUN_RESIST'
+  | 'LIFE_STEAL';
+
+export type HeroStatShopKey = 'STR' | 'INT' | 'LDR' | 'AGI' | 'HP' | 'ATK' | 'MAG' | 'DEF';
+
+export type UnionSectorId =
+  | 'ATK'
+  | 'MAG'
+  | 'DEF'
+  | 'HP'
+  | 'CRIT'
+  | 'EVADE'
+  | 'MAG_DEF'
+  | 'DMG_RED';
+
+export interface FamilyChildState {
+  lineageId: string;
+  unlocked: boolean;
+  name: string;
+  stage: 0 | 1 | 2 | 3; // 0:유년기 1:소년기 2:청년기 3:성인전승
+  level: number; // 1..30
+  exp: number;
+  potentialStats: CoreStats;
+  specialty: 'VANGUARD' | 'STRATEGIST' | 'GUARDIAN' | 'RANGER';
+  trainingSessionsCount: number;
+}
+
+export type TrainingBattlefieldId =
+  | 'tb_baekma_blitz'
+  | 'tb_bagua_arcane'
+  | 'tb_iron_bastion'
+  | 'tb_hegemon_thunder'
+  | string;
+
+export interface FamilyUnionBonuses {
+  atkPct: number;
+  magPct: number;
+  defPct: number;
+  hpPct: number;
+  critRatePct: number;
+  critDmgPct: number;
+  evadePct: number;
+  magDef: number;
+  dmgReductionPct: number;
+  stunAccuracyPct: number;
+  stunResistPct: number;
+  goldBonusPct: number;
+}
+
+export interface FamilyChronicleState {
+  children: Record<string, FamilyChildState>;
+  unionBoardAssignments: Partial<Record<UnionSectorId, string[]>>;
+  unionCoins: number;
+  lastUnionSettleDay?: number;
+}
+
 export interface MissionDef {
   id: string;
   title: string;
@@ -771,6 +867,12 @@ export interface MissionDef {
   provinceId?: string;
   raidBossId?: string;
   isCitadelDefense?: boolean;
+  isTrainingBattlefield?: boolean;
+  trainingBattlefieldId?: string;
+  trainingBattlefieldBuffId?: TrainingBattlefieldBuffId;
+  trainingTokenReward?: number;
+  hegemonyBossMechanicId?: BossSkillMechanicId;
+  hegemonySpecialEnemyLabel?: string;
   enemyFormationId?: FormationId;
   tacticalDoctrine?: string;
   tacticalDoctrineDesc?: string;
@@ -796,6 +898,8 @@ export interface MissionDef {
     element: ElementType;
     level: number;
     isBoss?: boolean;
+    specialEnemyArchetypeId?: string;
+    bossSkillMechanicId?: BossSkillMechanicId;
     equippedSkillIds?: string[];
     skillGradeLevel?: number;
     x: number;
@@ -885,6 +989,8 @@ export interface BattleUnit {
   awakenedSkillId?: string;
   skillLevels: Record<string, number>;
   castleArmorPiercePct?: number;
+  specialEnemyArchetypeId?: string;
+  bossSkillMechanicId?: BossSkillMechanicId;
   masterTreasureIds?: MasterTreasureSlotId[];
   masterTreasureBonuses?: {
     defPiercePct: number;
@@ -915,6 +1021,7 @@ export interface BattleResultSummary {
   stoneMatEarned: number;
   ticketsEarned: number;
   sealsEarned: number;
+  trainingTokensEarned?: number;
   heroExpGains: {
     heroId: string;
     expGained: number;
@@ -1619,6 +1726,15 @@ export interface GameSaveState {
   lastArenaRewardDay?: number;
   claimedAffectionRewardKeys?: string[];
   lastJointTrainingDay?: number;
+  // 연무장 전면 개편: 전용 재화 · 보급품 · RPG 특성 · 추가 진형 해금 · 능력 강화 상점 · 가족 연대기/유니온
+  trainingTokens?: number; // 연무장 전장에서만 획득 가능한 전용 재화 (연무 증표)
+  trainingSupplies?: Partial<Record<TrainingSupplyId, number>>; // 연무장 전용 보급품 보유량
+  activeTrainingSupplyId?: TrainingSupplyId | null; // 출정/연무전 투입 대기 중인 보급품
+  trainingBattlefieldClears?: Record<string, number>; // 연무장 전장별 클리어 횟수
+  rpgTraitLevels?: Partial<Record<RpgTraitId, number>>; // 회피·치명타·마방·리덕션·스턴저항·스턴적중 등 (오직 trainingTokens로만 강화)
+  unlockedFormations?: FormationId[]; // 해금된 진형 목록 (기본 8종 + 연무장 해금 4종)
+  heroStatShopLevels?: Partial<Record<HeroStatShopKey, number>>; // 장수 능력 강화 상점 누적 단계
+  familyChronicle?: FamilyChronicleState; // 가족 연대기 · 2세 아이 육성 · 가문 유니온
   soundMuted: boolean;
   missionsSeed: number;
 }

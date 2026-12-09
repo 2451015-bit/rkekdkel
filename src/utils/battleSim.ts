@@ -10,6 +10,14 @@ import {
   isMasterEligibleHero,
 } from '../data/gameData';
 import {
+  getArmyRpgTraitTotals,
+  TRAINING_BATTLEFIELD_BUFFS,
+} from '../data/trainingOverhaulData';
+import {
+  resolveBossMechanicForMission,
+  resolveEnemySpecialArchetype,
+} from '../data/bossMechanicsData';
+import {
   BattleUnit,
   BuildingId,
   CitadelEdictId,
@@ -20,24 +28,29 @@ import {
   FormationSlot,
   HeroInstance,
   HeroPromotionTier,
+  HeroStatShopKey,
   HorseInstance,
   InventoryItem,
   MasterTreasureInstance,
   MasterTreasureSlotId,
   MissionDef,
+  RpgTraitId,
   SkillDef,
   SpecialRegimentState,
   StrategicFlagState,
   TerrainType,
+  TrainingSupplyId,
   TroopClassId,
   WarArtState,
 } from '../types/game';
 import {
   MAX_EQUIPPED_SKILLS,
   NEGATIVE_STATUS_TYPES,
+  applyEnemyArchetypeToStats,
   calculateEnemyDerived,
   calculateHeroCoreAndDerived,
   computeCitadelStratagemOpBonus,
+  computeEffectiveStatusChance,
   evaluateCollections,
   evaluateLegionResonance,
   evaluateMasterTreasureLoadout,
@@ -190,6 +203,22 @@ export interface SimPartyPreset {
   horses: HorseInstance[];
   masterTreasures?: MasterTreasureInstance[];
   equippedMasterTreasures?: Partial<Record<MasterTreasureSlotId, string>>;
+  rpgTraitLevels?: Partial<Record<RpgTraitId, number>>;
+  heroStatShopLevels?: Partial<Record<HeroStatShopKey, number>>;
+  familyUnionBonuses?: {
+    atkPct: number;
+    magPct: number;
+    defPct: number;
+    hpPct: number;
+    critRatePct: number;
+    critDmgPct: number;
+    evadePct: number;
+    magDef: number;
+    dmgReductionPct: number;
+    stunAccuracyPct: number;
+    stunResistPct: number;
+  };
+  activeTrainingSupplyId?: TrainingSupplyId | null;
   bondLevel: 0 | 1 | 2 | 3;
 }
 
@@ -527,7 +556,16 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     SNAKE: preset.formationLevel,
     ANHANG: preset.formationLevel,
     PURSUIT: preset.formationLevel,
+    BAGUA: preset.formationLevel,
+    BAISHUI: preset.formationLevel,
+    HEXAGRAM: preset.formationLevel,
+    IRON_BUCKET: preset.formationLevel,
   };
+  const rpgTotals = getArmyRpgTraitTotals(preset.rpgTraitLevels);
+  const tbBuff = mission.trainingBattlefieldBuffId
+    ? TRAINING_BATTLEFIELD_BUFFS[mission.trainingBattlefieldBuffId]
+    : undefined;
+  const resolvedBossMechanic = resolveBossMechanicForMission(mission);
   const readinessStanceId: CitadelReadinessStanceId = preset.readinessStanceId ?? 'NORMAL_GARRISON';
   const readinessStanceDef = getCitadelReadinessStanceDef(readinessStanceId);
   const stratagemEval = computeCitadelStratagemOpBonus({
@@ -587,6 +625,11 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       horses: preset.horses,
       masterTreasures: preset.masterTreasures,
       equippedMasterTreasures: preset.equippedMasterTreasures,
+      rpgTraitLevels: preset.rpgTraitLevels,
+      heroStatShopLevels: preset.heroStatShopLevels,
+      familyUnionBonuses: preset.familyUnionBonuses,
+      trainingBattlefieldBuffId: mission.trainingBattlefieldBuffId,
+      activeTrainingSupplyId: preset.activeTrainingSupplyId,
     });
     const masterEligible = isMasterEligibleHero(slot.heroId);
     const mtEval = masterEligible
@@ -677,7 +720,9 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         readinessStanceDef.startSp +
         (preset.activeStratagemOpId === 'COUNTER_INTEL' ? stratagemEval.allyStartSpBonus : 0) +
         (castleBuffs.startSpBonus ?? 0) +
-        (edictSet.has('SWIFT_MARCH') ? 25 : 0)
+        (edictSet.has('SWIFT_MARCH') ? 25 : 0) +
+        (tbBuff?.startSpBonus ?? 0) +
+        (preset.activeTrainingSupplyId === 'SUP_WAR_RATIONS' ? 15 : 0)
     );
     const initialStatuses: BattleUnit['statuses'] = [];
     const pushSimStatus = (type: BattleUnit['statuses'][number]['type'], turns: number) => {
@@ -827,7 +872,12 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
   const fallbackEnemy = Object.values(ENEMY_TEMPLATES)[0];
   const enemies: BattleUnit[] = mission.enemies.map((e, idx) => {
     const tpl = ENEMY_TEMPLATES[e.enemyTemplateId] ?? fallbackEnemy;
-    const baseDerived = calculateEnemyDerived(tpl.id, e.troopClass, e.level, e.isBoss, mission.difficulty);
+    const baseDerivedRaw = calculateEnemyDerived(tpl.id, e.troopClass, e.level, e.isBoss, mission.difficulty);
+    const specialArch = e.specialEnemyArchetypeId
+      ? undefined
+      : resolveEnemySpecialArchetype(mission, idx, e.isBoss);
+    const archId = e.specialEnemyArchetypeId ?? specialArch?.id;
+    const baseDerived = applyEnemyArchetypeToStats(baseDerivedRaw, archId);
     const eqSkills = e.equippedSkillIds ?? tpl.equippedSkillIds ?? [];
     const skLv = e.skillGradeLevel ?? (mission.difficulty >= 5 ? 5 : e.isBoss ? 3 : 2);
     const skillLevels: Record<string, number> = {};
@@ -868,6 +918,8 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       row: e.x <= 6 ? 'FRONT' : 'BACK',
       formationId: enemyFormationId,
       isBoss: e.isBoss,
+      specialEnemyArchetypeId: archId,
+      bossSkillMechanicId: e.isBoss ? (e.bossSkillMechanicId ?? resolvedBossMechanic?.id) : undefined,
       level: e.level,
       troopClass: e.troopClass,
       element: e.element,
@@ -895,10 +947,19 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
   let wonsaTurnUses = 0;
   const nanchamUsedUids = new Set<string>();
 
-  const applyStatus = (u: BattleUnit, type: BattleUnit['statuses'][number]['type'], turns: number) => {
+  const applyStatus = (
+    u: BattleUnit,
+    type: BattleUnit['statuses'][number]['type'],
+    turns: number,
+    attacker?: BattleUnit
+  ) => {
     if (NEGATIVE_STATUS_TYPES.includes(type)) {
       if (unitHasTreasure(u, 'hlm_mythic_dragon_crown') && rng() < 0.48) return;
       if (unitHasTreasure(u, 'hlm_fengchi_crown') && rng() < 0.4) return;
+      if (type === 'STUN' || type === 'CONFUSION' || type === 'ROUT') {
+        const eff = computeEffectiveStatusChance(1, attacker, u, type);
+        if (eff < 1 && rng() >= eff) return;
+      }
     }
     u.statuses = [...u.statuses.filter((s) => s.type !== type), { type, turns }];
   };
@@ -1225,6 +1286,9 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       } else if (unitHasTreasure(caster, 'gnt_qinglong_bracer')) {
         caster.hp = Math.min(caster.stats.maxHp, caster.hp + Math.max(5, Math.round(totalSkillDmg * 0.05)));
       }
+      if (rpgTotals.lifeStealPct > 0) {
+        caster.hp = Math.min(caster.stats.maxHp, caster.hp + Math.max(4, Math.round(totalSkillDmg * (rpgTotals.lifeStealPct / 100))));
+      }
     }
     if (skill.id === 'wpn_yitian_verdict' && (hadCrit || kills > 0) && caster.hp > 0) {
       applyStatus(caster, 'ATK_UP', 1);
@@ -1345,6 +1409,9 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         attacker.hp = Math.min(attacker.stats.maxHp, attacker.hp + Math.max(8, Math.round(dmg * 0.06)));
       } else if (unitHasTreasure(attacker, 'gnt_qinglong_bracer')) {
         attacker.hp = Math.min(attacker.stats.maxHp, attacker.hp + Math.max(5, Math.round(dmg * 0.05)));
+      }
+      if (rpgTotals.lifeStealPct > 0) {
+        attacker.hp = Math.min(attacker.stats.maxHp, attacker.hp + Math.max(4, Math.round(dmg * (rpgTotals.lifeStealPct / 100))));
       }
     }
     if (attacker.team === 'ALLY' && attacker.specialRegimentId === 'wudang_flying' && attacker.specialRegimentHeirloomActive) {
@@ -1619,6 +1686,46 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         applyStatus(enemy, 'ATK_UP', 2);
         if (mission.difficulty >= 5) applyStatus(enemy, 'SHIELD', 1);
         enemy.sp = mission.difficulty >= 7 ? enemy.stats.maxSp : Math.min(enemy.stats.maxSp, enemy.sp + 40);
+      }
+
+      if (enemy.isBoss && enemy.bossSkillMechanicId && turn % 2 === 0) {
+        const mech = enemy.bossSkillMechanicId;
+        if (mech === 'HEGEMON_BARRIER') {
+          applyStatus(enemy, 'SHIELD', 1);
+          applyStatus(enemy, 'DEF_UP', 1);
+        } else if (mech === 'INFERNO_DOMAIN') {
+          for (const a of units) {
+            if (a.team === 'ALLY' && a.hp > 0 && manhattanDist(enemy.x, enemy.y, a.x, a.y) <= 2) {
+              applyStatus(a, 'BURN', 2, enemy);
+              applyStatus(a, 'MORALE_DOWN', 1, enemy);
+            }
+          }
+        } else if (mech === 'PHANTOM_DOPPEL') {
+          const nearAlly = units
+            .filter((a) => a.team === 'ALLY' && a.hp > 0)
+            .sort((a, b) => manhattanDist(enemy.x, enemy.y, a.x, a.y) - manhattanDist(enemy.x, enemy.y, b.x, b.y))[0];
+          if (nearAlly) {
+            nearAlly.sp = Math.max(0, nearAlly.sp - 20);
+            if (rng() < 0.45) applyStatus(nearAlly, 'STUN', 1, enemy);
+          }
+        } else if (mech === 'THUNDER_JUDGMENT' && enemy.hp <= enemy.stats.maxHp * 0.65) {
+          for (const a of units) {
+            if (a.team === 'ALLY' && a.hp > 0) {
+              const magRed = (a.stats.magDef ?? 0) * 0.65;
+              const redMult = 1 - Math.min(0.45, (a.stats.dmgReductionPct ?? 0) / 100);
+              const lDmg = Math.max(12, Math.round((enemy.stats.mag * 0.55 - magRed) * redMult));
+              a.hp = Math.max(0, a.hp - lDmg);
+              if (a.hp > 0 && rng() < 0.35) applyStatus(a, 'STUN', 1, enemy);
+            }
+          }
+        } else if (mech === 'BLOOD_BERSERK') {
+          applyStatus(enemy, 'ATK_UP', 1);
+          enemy.hp = Math.min(enemy.stats.maxHp, enemy.hp + Math.round(enemy.stats.maxHp * 0.05));
+        } else if (mech === 'FROST_SHACKLE') {
+          for (const a of units) {
+            if (a.team === 'ALLY' && a.hp > 0) applyStatus(a, 'SLOW', 1, enemy);
+          }
+        }
       }
 
       const readyEnemySkills = [enemy.signatureSkillId, ...enemy.equippedSkillIds]

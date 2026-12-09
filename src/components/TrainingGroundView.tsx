@@ -5,14 +5,25 @@ import {
   Sparkles,
   BookOpen,
   ShieldCheck,
-  RotateCcw,
   CheckCircle2,
   ArrowUpCircle,
   Users,
   Layers,
+  Flame,
+  Compass,
+  Package,
+  ShoppingBag,
+  Lock,
+  Unlock,
+  Play,
 } from 'lucide-react';
 import {
+  ENEMY_TEMPLATES,
+  FORMATIONS,
   HERO_TEMPLATES,
+  ORB_DEFS,
+  ORB_GRADES,
+  ORB_STAT_BONUS_CAP,
   SKILLS,
   SUPPLY_ART,
 } from '../data/gameData';
@@ -22,15 +33,38 @@ import {
   TRAINING_GROUND_SKILLS,
 } from '../data/skillExpansionData';
 import {
+  HERO_STAT_SHOP_ITEMS,
+  RPG_TRAIT_DEFS,
+  TRAINING_BATTLEFIELDS,
+  TRAINING_BATTLEFIELD_BUFFS,
+  TRAINING_SUPPLIES,
+  getArmyRpgTraitTotals,
+  getHeroStatShopCost,
+  getRpgTraitUpgradeCost,
+} from '../data/trainingOverhaulData';
+import {
+  CoreStats,
+  FormationId,
   GameSaveState,
   HeroInstance,
+  HeroStatShopKey,
+  OrbBag,
+  OrbGrade,
+  RpgTraitId,
   SkillBookGrade,
   SkillDef,
+  TrainingBattlefieldId,
   TrainingSkillGachaResult,
+  TrainingSupplyId,
 } from '../types/game';
 import {
+  MAX_FORMATION_LEVEL,
   MAX_SKILL_LEVEL,
   TRAINING_GACHA_PRICES,
+  calculateHeroCoreAndDerived,
+  getFormationGradeDef,
+  getFormationUpgradeCost,
+  getHeroOrbBonusStats,
   getPromotionLabel,
   getSkillBookGradeColor,
   getSkillBookGradeLabel,
@@ -40,22 +74,46 @@ import {
   getSkillMaxLevel,
   getSkillPromoteCost,
   hasSkillLevelSystem,
+  normalizeOrbBag,
   parseSkillBookKey,
 } from '../utils/combatMath';
-import { SPARRING_SCENARIOS, runSparringAnalysis } from '../utils/progressionLogic';
+import { evaluateFamilyUnion } from '../data/familyUnionData';
 import { HeroPortrait } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
+import { OrbArt } from './OrbArt';
+import { FormationShapeIcon } from './BattleFormationSprite';
 
 interface TrainingGroundViewProps {
   roster: Record<string, HeroInstance>;
   gold: number;
+  fame?: number;
+  wood: number;
+  stone: number;
   stones: number;
-  day: number;
-  lastArenaRewardDay: number;
+  trainingTokens: number;
+  rpgTraitLevels: Partial<Record<RpgTraitId, number>>;
+  heroStatShopLevels: Partial<Record<HeroStatShopKey, number>>;
+  trainingSupplies: Partial<Record<TrainingSupplyId, number>>;
+  activeTrainingSupplyId: TrainingSupplyId | null;
+  unlockedFormations: FormationId[];
+  formationLevels: Record<FormationId, number>;
+  orbBag: OrbBag;
   storedTrainingSkillBooks: Record<string, number>;
   trainingGachaPullCount?: number;
   saveSnapshot: GameSaveState;
   compact?: boolean;
+  onLaunchTrainingBattle: (battlefieldId: TrainingBattlefieldId) => void;
+  onBuyTrainingSupply: (supplyId: TrainingSupplyId) => { ok: boolean; message: string };
+  onSelectTrainingSupply: (supplyId: TrainingSupplyId | null) => void;
+  onUpgradeRpgTrait: (traitId: RpgTraitId) => { ok: boolean; message: string };
+  onBuyHeroStatShopItem: (key: HeroStatShopKey) => { ok: boolean; message: string };
+  onUnlockFormation: (fid: FormationId) => { ok: boolean; message: string };
+  onUpgradeFormationDoctrine: (fid: FormationId) => void;
+  onUseOrbOnHero: (
+    heroId: string,
+    grade: OrbGrade,
+    stat: keyof CoreStats
+  ) => { ok: boolean; gain: number; reason?: string };
   onPullTrainingGacha: (count: 1 | 10) => {
     ok: boolean;
     reason?: string;
@@ -68,10 +126,9 @@ interface TrainingGroundViewProps {
   ) => string;
   onToggleTrainingSkill: (heroId: string, skillId: string) => void;
   onUpgradeSkill: (heroId: string, skillId: string) => void;
-  onClaimSparringReward?: (scenarioTitle: string) => string;
 }
 
-type TrainingSubTab = 'GACHA' | 'EQUIP' | 'ARENA';
+type TrainingSubTab = 'BATTLEFIELD' | 'RPG_TRAITS' | 'FORMATIONS' | 'ORB_SHOP' | 'SKILLS';
 
 const SKILL_TYPE_KO: Record<SkillDef['type'], string> = {
   PHYSICAL: '물리',
@@ -80,46 +137,108 @@ const SKILL_TYPE_KO: Record<SkillDef['type'], string> = {
   SUPPORT: '보조',
 };
 
+const TRAINING_SUPPLY_IDS = Object.keys(TRAINING_SUPPLIES) as TrainingSupplyId[];
+const ALL_FORMATION_IDS = Object.keys(FORMATIONS) as FormationId[];
+
 export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
   roster,
   gold,
+  fame = 0,
+  wood,
+  stone,
   stones,
-  day,
-  lastArenaRewardDay,
+  trainingTokens,
+  rpgTraitLevels,
+  heroStatShopLevels,
+  trainingSupplies,
+  activeTrainingSupplyId,
+  unlockedFormations,
+  formationLevels,
+  orbBag,
   storedTrainingSkillBooks,
   trainingGachaPullCount = 0,
   saveSnapshot,
   compact = false,
+  onLaunchTrainingBattle,
+  onBuyTrainingSupply,
+  onSelectTrainingSupply,
+  onUpgradeRpgTrait,
+  onBuyHeroStatShopItem,
+  onUnlockFormation,
+  onUpgradeFormationDoctrine,
+  onUseOrbOnHero,
   onPullTrainingGacha,
   onUseStoredTrainingBook,
   onToggleTrainingSkill,
   onUpgradeSkill,
-  onClaimSparringReward,
 }) => {
   const ownedHeroes = useMemo(() => Object.values(roster), [roster]);
-  const [subTab, setSubTab] = useState<TrainingSubTab>('GACHA');
+  const [subTab, setSubTab] = useState<TrainingSubTab>('BATTLEFIELD');
   const [selectedHeroId, setSelectedHeroId] = useState<string>(
     () => ownedHeroes[0]?.id ?? ''
   );
+  const [selectedOrbStat, setSelectedOrbStat] = useState<keyof CoreStats>('str');
   const [gachaResults, setGachaResults] = useState<TrainingSkillGachaResult[]>([]);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [teachModalBook, setTeachModalBook] = useState<{
     skillId: string;
     grade: SkillBookGrade;
   } | null>(null);
-  const [selectedScenarioId, setSelectedScenarioId] = useState<string>(
-    SPARRING_SCENARIOS[0].id
-  );
-  const [sparringSeed, setSparringSeed] = useState<number>(1);
 
-  const activeHero =
-    roster[selectedHeroId] ?? ownedHeroes[0] ?? null;
+  const activeHero = roster[selectedHeroId] ?? ownedHeroes[0] ?? null;
+  const normalizedOrbBag = useMemo(() => normalizeOrbBag(orbBag), [orbBag]);
+  const totalOrbsOwned = useMemo(
+    () => ORB_GRADES.reduce((sum, g) => sum + normalizedOrbBag[g], 0),
+    [normalizedOrbBag]
+  );
+
+  const rpgTotals = useMemo(
+    () => getArmyRpgTraitTotals(rpgTraitLevels),
+    [rpgTraitLevels]
+  );
+  const familyUnionEval = useMemo(
+    () => evaluateFamilyUnion(saveSnapshot),
+    [saveSnapshot]
+  );
+
+  const previewHeroDerived = useMemo(() => {
+    if (!activeHero) return null;
+    const fId = activeHero.formationId ?? saveSnapshot.formationId;
+    return calculateHeroCoreAndDerived(activeHero, saveSnapshot.inventory, saveSnapshot.buildings, {
+      formationId: fId,
+      formationLevel: formationLevels[fId] ?? 1,
+      roster,
+      bonds: saveSnapshot.bonds,
+      deployedIds: saveSnapshot.deployedIds,
+      activeCitadelEdicts: saveSnapshot.activeCitadelEdicts,
+      specialRegiments: saveSnapshot.specialRegiments,
+      strategicFlags: saveSnapshot.strategicFlags,
+      warArts: saveSnapshot.warArts,
+      commandSeals: saveSnapshot.commandSeals,
+      masterTreasures: saveSnapshot.masterTreasures,
+      equippedMasterTreasures: saveSnapshot.equippedMasterTreasures,
+      horses: saveSnapshot.horses,
+      rpgTraitLevels,
+      heroStatShopLevels,
+      familyUnionBonuses: familyUnionEval.bonuses,
+      activeTrainingSupplyId: activeTrainingSupplyId ?? undefined,
+    });
+  }, [
+    activeHero,
+    saveSnapshot,
+    formationLevels,
+    roster,
+    rpgTraitLevels,
+    heroStatShopLevels,
+    familyUnionEval.bonuses,
+    activeTrainingSupplyId,
+  ]);
 
   const trainingSkillCatalog = useMemo(
     () =>
-      TRAINING_GROUND_SKILL_IDS.map((id) => TRAINING_GROUND_SKILLS[id] ?? SKILLS[id]).filter(
-        Boolean
-      ),
+      TRAINING_GROUND_SKILL_IDS.map(
+        (id) => TRAINING_GROUND_SKILLS[id] ?? SKILLS[id]
+      ).filter(Boolean),
     []
   );
 
@@ -171,78 +290,74 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
   };
 
   return (
-    <div data-testid="training-ground-view" className={compact ? 'space-y-3' : 'space-y-4'}>
-      {/* Hero Banner */}
-      <div className="rounded-xl border-2 border-[#7C5A34] bg-gradient-to-r from-[#231712] via-[#341E15] to-[#231712] p-4 shadow-xl">
+    <div
+      data-testid="training-ground-view"
+      className={compact ? 'space-y-3' : 'space-y-4'}
+    >
+      {/* Top Banner */}
+      <div className="rounded-xl border border-[#7C5A34] bg-gradient-to-r from-[#231712] via-[#341E15] to-[#231712] p-4 shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <Swords className="w-5 h-5 text-[#F5B041]" />
               <h1 className="text-base @xl:text-xl font-extrabold text-[#FFF1D6]">
-                연무장 (전용 스킬 수련 · 모의 대련)
+                연무장 (특수 전장 · RPG 특성 · 진형 연마 · 보주 각인)
               </h1>
             </div>
             <p className="text-xs text-[#D7C3A3]">
-              연무장 전용 비전 스킬 18종을 뽑아 장수마다 최대 {MAX_TRAINING_SKILLS}개까지 추가 장착할 수 있습니다.
-              (영웅 육성 6개 · 아이템 스킬 무제한 · 룰렛 비서 6개와 별도 적용)
+              전장마다 다른 특수 버프가 걸린 연무 전장에서 [연무 증표]를 얻어 RPG 특성과 진형을 연마하고, 보주 각인·능력 상점·보급품까지 한 번에 정비하세요.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 text-xs font-mono-num">
-            <div className="rounded-lg bg-[#160F0B] border border-[#5B4329] px-3 py-1.5">
-              <span className="text-[#B7A180] mr-1.5">보유 비서</span>
-              <strong className="text-[#F5C469]">{totalStoredTrainingBooks}권</strong>
+          <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono-num">
+            <div
+              data-testid="training-tokens-badge"
+              className="rounded-lg bg-[#160F0B] border border-[#5ED098]/60 px-3 py-1.5"
+            >
+              <span className="text-[#9BE8BA] mr-1.5">연무 증표</span>
+              <strong className="text-[#5ED098] tabular-nums">{trainingTokens.toLocaleString()}</strong>
             </div>
             <div className="rounded-lg bg-[#160F0B] border border-[#5B4329] px-3 py-1.5">
-              <span className="text-[#B7A180] mr-1.5">누적 수련</span>
-              <strong className="text-[#7BE3B0]">{trainingGachaPullCount}회</strong>
+              <span className="text-[#B7A180] mr-1.5">성혼보주</span>
+              <strong className="text-[#D8B4FE] tabular-nums">{totalOrbsOwned}개</strong>
+            </div>
+            <div className="rounded-lg bg-[#160F0B] border border-[#5B4329] px-3 py-1.5">
+              <span className="text-[#B7A180] mr-1.5">연무 비서</span>
+              <strong className="text-[#F5C469] tabular-nums">{totalStoredTrainingBooks}권</strong>
             </div>
           </div>
         </div>
 
-        {/* Sub-tab Switcher */}
+        {/* Sub-tabs */}
         <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-[#5A3F27]">
-          <button
-            type="button"
-            data-testid="training-tab-gacha"
-            onClick={() => setSubTab('GACHA')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              subTab === 'GACHA'
-                ? 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] text-[#17110A] shadow'
-                : 'bg-[#19120D] border border-[#4E3A26] text-[#D7C4A5] hover:border-[#A47D44]'
-            }`}
-          >
-            <Dices className="w-3.5 h-3.5" />
-            연무장 스킬 뽑기
-          </button>
-
-          <button
-            type="button"
-            data-testid="training-tab-equip"
-            onClick={() => setSubTab('EQUIP')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              subTab === 'EQUIP'
-                ? 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] text-[#17110A] shadow'
-                : 'bg-[#19120D] border border-[#4E3A26] text-[#D7C4A5] hover:border-[#A47D44]'
-            }`}
-          >
-            <Layers className="w-3.5 h-3.5" />
-            장수별 편성 ({activeHero ? `${activeHero.equippedTrainingSkillIds?.length ?? 0}/${MAX_TRAINING_SKILLS}` : '0/6'})
-          </button>
-
-          <button
-            type="button"
-            data-testid="training-tab-arena"
-            onClick={() => setSubTab('ARENA')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              subTab === 'ARENA'
-                ? 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] text-[#17110A] shadow'
-                : 'bg-[#19120D] border border-[#4E3A26] text-[#D7C4A5] hover:border-[#A47D44]'
-            }`}
-          >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            모의 대련 & 전력 진단
-          </button>
+          {(
+            [
+              { id: 'BATTLEFIELD', label: '연무 전장 · 보급품', icon: Flame },
+              { id: 'RPG_TRAITS', label: 'RPG 특성 강화', icon: ShieldCheck },
+              { id: 'FORMATIONS', label: '진형 연마 · 해금', icon: Compass },
+              { id: 'ORB_SHOP', label: '보주 각인 · 능력 상점', icon: Sparkles },
+              { id: 'SKILLS', label: '비전 스킬 뽑기 · 편성', icon: Dices },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = subTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                data-testid={`training-tab-${tab.id.toLowerCase()}`}
+                onClick={() => setSubTab(tab.id)}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                  active
+                    ? 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] text-[#17110A] shadow'
+                    : 'bg-[#19120D] border border-[#4E3A26] text-[#D7C4A5] hover:border-[#A47D44]'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -252,35 +367,718 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
           <button
             type="button"
             onClick={() => setFeedback(null)}
-            className="text-[#B8A27E] hover:text-white cursor-pointer"
+            className="text-[#B8A27E] hover:text-white cursor-pointer shrink-0"
           >
             닫기
           </button>
         </div>
       )}
 
-      {/* SUB-TAB 1: TRAINING GROUND SKILL GACHA */}
-      {subTab === 'GACHA' && (
+      {/* TAB 1: TRAINING BATTLEFIELDS & EXCLUSIVE SUPPLIES */}
+      {subTab === 'BATTLEFIELD' && (
         <div className="space-y-4">
-          <div className="rounded-xl bg-[#1D130E] border-2 border-[#7A5934] p-4 space-y-3">
+          {/* Training Supplies Strip */}
+          <div
+            data-testid="training-supplies-panel"
+            className="rounded-xl bg-[#1A120D] border border-[#6E5333] p-4 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
+                  <Package className="w-4 h-4 text-[#F5B041]" />
+                  <span>연무장 전용 보급품 (출정 전 1종 장착)</span>
+                </h2>
+                <p className="text-[11px] text-[#CBB89A] mt-0.5">
+                  연무장 전장에서만 발동하는 전용 군수품입니다. 전투 종료 시 소모되며 다음 출정에 유리한 버프나 연무 증표 추가 획득을 부여합니다.
+                </p>
+              </div>
+              {activeTrainingSupplyId && (
+                <button
+                  type="button"
+                  onClick={() => onSelectTrainingSupply(null)}
+                  className="px-2.5 py-1 rounded border border-[#7C603A] bg-[#241A12] hover:bg-[#342519] text-[11px] font-bold text-[#F5D689] cursor-pointer whitespace-nowrap"
+                >
+                  장착 해제 ({TRAINING_SUPPLIES[activeTrainingSupplyId].name})
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 @md:grid-cols-2 @2xl:grid-cols-4 gap-2.5">
+              {TRAINING_SUPPLY_IDS.map((sid) => {
+                const sup = TRAINING_SUPPLIES[sid];
+                const qty = trainingSupplies[sid] ?? 0;
+                const isEquipped = activeTrainingSupplyId === sid;
+                const canBuy = gold >= sup.goldCost && trainingTokens >= sup.tokenCost;
+                return (
+                  <div
+                    key={sid}
+                    data-testid={`supply-card-${sid}`}
+                    className={`rounded-lg border p-3 flex flex-col justify-between gap-2 ${
+                      isEquipped
+                        ? 'bg-[#172B1F] border-[#5ED098]'
+                        : 'bg-[#120D0A] border-[#4A3825]'
+                    }`}
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-xs font-extrabold text-[#FAF0DC] truncate">
+                          {sup.name}
+                        </span>
+                        <span className="text-[10.5px] font-mono-num text-[#F5D689] shrink-0">
+                          보유 {qty}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#C8B598] leading-snug">{sup.description}</p>
+                    </div>
+                    <div className="flex items-center gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        disabled={!canBuy}
+                        onClick={() => {
+                          const res = onBuyTrainingSupply(sid);
+                          setFeedback(res.message);
+                        }}
+                        className={`flex-1 py-1.5 rounded text-[11px] font-bold whitespace-nowrap ${
+                          canBuy
+                            ? 'bg-[#2E2216] hover:bg-[#3F2E1E] border border-[#8F7043] text-[#F5D689] cursor-pointer'
+                            : 'bg-[#1B1510] text-[#6D5D4C] cursor-not-allowed'
+                        }`}
+                      >
+                        구매 ({sup.goldCost}은{sup.tokenCost > 0 ? ` · 증표 ${sup.tokenCost}` : ''})
+                      </button>
+                      <button
+                        type="button"
+                        disabled={qty <= 0 && !isEquipped}
+                        onClick={() => onSelectTrainingSupply(isEquipped ? null : sid)}
+                        className={`px-2.5 py-1.5 rounded text-[11px] font-bold whitespace-nowrap ${
+                          isEquipped
+                            ? 'bg-[#246141] text-[#D7FFE9] cursor-pointer'
+                            : qty > 0
+                            ? 'bg-[#28486B] hover:bg-[#335C8A] text-white cursor-pointer'
+                            : 'bg-[#1B1510] text-[#6D5D4C] cursor-not-allowed'
+                        }`}
+                      >
+                        {isEquipped ? '적용 중' : '장착'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Training Ground Battlefields with Unique Per-Field Buffs */}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
+                <Flame className="w-4 h-4 text-[#F5B041]" />
+                <span>연무장 특수 전장 (전장별 고유 버프 · 연무 증표 유일 수급처)</span>
+              </h2>
+              <span className="text-[11px] text-[#9BE8BA] font-semibold">
+                난이도 4 이상 전장에는 패업 특수 정예 및 보스 패턴 등장
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 @lg:grid-cols-2 gap-3">
+              {TRAINING_BATTLEFIELDS.map((bf) => {
+                const buff = TRAINING_BATTLEFIELD_BUFFS[bf.buffId];
+                const activeSup = activeTrainingSupplyId
+                  ? TRAINING_SUPPLIES[activeTrainingSupplyId]
+                  : null;
+                const bonusTokenPct = activeSup?.tokenYieldBonusPct ?? 0;
+                const estTokens = Math.round(
+                  bf.tokenReward * (1 + bonusTokenPct / 100)
+                );
+                const enemyNames = [bf.bossId, ...bf.escortIds]
+                  .map((eid) => ENEMY_TEMPLATES[eid]?.name ?? eid)
+                  .join(' · ');
+                return (
+                  <div
+                    key={bf.id}
+                    data-testid={`training-bf-${bf.id}`}
+                    className="rounded-xl overflow-hidden border border-[#6E5333] bg-[#18110C] flex flex-col justify-between shadow-lg"
+                  >
+                    <div className="relative h-28 overflow-hidden bg-[#120D0A]">
+                      <img
+                        src={bf.imageUrl}
+                        alt={bf.name}
+                        className="w-full h-full object-cover opacity-75"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#18110C] via-[#18110C]/45 to-transparent" />
+                      <div className="absolute top-2.5 left-3 right-3 flex items-center justify-between gap-2">
+                        <span className="px-2 py-0.5 rounded bg-black/75 border border-[#D4A853]/60 text-[10.5px] font-mono-num font-bold text-[#F5D689]">
+                          난이도 {bf.difficulty} · 권장 Lv.{bf.recommendedLv}
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-[#143322]/90 border border-[#5ED098]/70 text-[10.5px] font-mono-num font-bold text-[#86EFAC]">
+                          연무 증표 +{estTokens}
+                        </span>
+                      </div>
+                      <div className="absolute bottom-2 left-3 right-3">
+                        <h3 className="text-sm font-extrabold text-[#FFF3D8] drop-shadow">
+                          {bf.name}
+                        </h3>
+                      </div>
+                    </div>
+
+                    <div className="p-3.5 space-y-2.5 flex-1 flex flex-col justify-between">
+                      <div className="space-y-2">
+                        <p className="text-[11px] text-[#CBB89A]">{bf.subtitle}</p>
+                        <div className="rounded-lg bg-[#231912] border border-[#8A6736]/60 p-2.5 space-y-1">
+                          <div className="flex items-center justify-between gap-1 text-[11px] font-extrabold text-[#F5D689]">
+                            <span>전장 버프 · {buff.name}</span>
+                            <span className="text-[10px] font-mono-num text-[#7DD3FC]">
+                              {bf.weather}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[#E6DAC5]">{buff.summary}</p>
+                        </div>
+                        <div className="text-[10.5px] font-mono-num text-[#B5A082]">
+                          적 편성: {enemyNames}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        data-testid={`launch-tb-${bf.id}`}
+                        onClick={() => onLaunchTrainingBattle(bf.id)}
+                        className="w-full py-2 rounded-lg bg-gradient-to-b from-[#E5B85C] to-[#BC882E] hover:brightness-110 text-[#1A1108] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow"
+                      >
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                        <span>연무 전장 출정 ({bf.goldReward}은 · 증표 +{estTokens})</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: RPG TRAITS (EXCLUSIVELY UPGRADABLE WITH TRAINING TOKENS) */}
+      {subTab === 'RPG_TRAITS' && (
+        <div className="grid grid-cols-1 @xl:grid-cols-12 gap-4">
+          <div className="@xl:col-span-8 rounded-xl bg-[#1A120D] border border-[#5C4429] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4D3A27] pb-2.5">
+              <div>
+                <h2 className="text-sm font-extrabold text-[#FFF1D6] flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-[#5ED098]" />
+                  <span>전군 RPG 특성 연마 (전용 재화: 연무 증표 전용)</span>
+                </h2>
+                <p className="text-[11px] text-[#C8B598] mt-0.5">
+                  회피·치명타·마법방어력·피해 리덕션·스턴 저항·스턴 적중·전투 흡혈 등 RPG 특성은 오직 연무장 전장에서 얻는 [연무 증표]로만 올릴 수 있습니다.
+                </p>
+              </div>
+              <div className="rounded-lg bg-[#11241A] border border-[#5ED098]/70 px-3 py-1.5 text-xs font-mono-num">
+                보유 증표 <strong className="text-[#5ED098] tabular-nums">{trainingTokens}</strong>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 @md:grid-cols-2 gap-2.5">
+              {RPG_TRAIT_DEFS.map((def) => {
+                const tid = def.id;
+                const lv = rpgTraitLevels[tid] ?? 0;
+                const maxed = lv >= def.maxLevel;
+                const tokenCost = getRpgTraitUpgradeCost(tid, lv);
+                const canUp = tokenCost !== null && trainingTokens >= tokenCost;
+                const curVal = Math.round(lv * def.perLevelBonus * 10) / 10;
+
+                return (
+                  <div
+                    key={tid}
+                    data-testid={`rpg-trait-${tid}`}
+                    className="rounded-lg bg-[#120D0A] border border-[#4D3B28] p-3 flex flex-col justify-between gap-2"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-[#FFF1D6]">
+                          {def.name}
+                        </span>
+                        <span className="text-[11px] font-mono-num font-bold text-[#5ED098] tabular-nums">
+                          Lv.{lv}/{def.maxLevel} (+{curVal}
+                          {def.unitSuffix})
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#B9A486]">{def.description}</p>
+                      <div className="w-full h-1.5 rounded-full bg-[#241A12] overflow-hidden">
+                        <div
+                          className="h-full bg-gradient-to-r from-[#34D399] to-[#F5B041]"
+                          style={{ width: `${Math.min(100, (lv / def.maxLevel) * 100)}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <span className="text-[10.5px] font-mono-num text-[#DFC8AA]">
+                        단계당 +{def.perLevelBonus}
+                        {def.unitSuffix}
+                      </span>
+                      {maxed ? (
+                        <span className="px-2.5 py-1 rounded bg-[#23392D] text-[11px] font-bold text-[#86EFAC]">
+                          MAX 달성
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          data-testid={`upgrade-rpg-trait-${tid}`}
+                          disabled={!canUp}
+                          onClick={() => {
+                            const res = onUpgradeRpgTrait(tid);
+                            setFeedback(res.message);
+                          }}
+                          className={`px-3 py-1 rounded text-[11px] font-bold whitespace-nowrap cursor-pointer ${
+                            canUp
+                              ? 'bg-[#216141] hover:bg-[#2B7B53] border border-[#5ED098]/70 text-[#E6FFF1]'
+                              : 'bg-[#1D1611] text-[#6B5D4D] cursor-not-allowed'
+                          }`}
+                        >
+                          강화 (증표 {tokenCost})
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Live Hero RPG Stat Preview */}
+          <div className="@xl:col-span-4 rounded-xl bg-[#1A120D] border border-[#5C4429] p-4 space-y-3">
+            <div className="text-xs font-extrabold text-[#F5D689] flex items-center justify-between">
+              <span>실전 특성 적용 미리보기</span>
+              <select
+                value={activeHero?.id ?? ''}
+                onChange={(e) => setSelectedHeroId(e.target.value)}
+                className="rounded bg-[#120D0A] border border-[#5C4429] px-2 py-1 text-[11px] text-[#FAF0DC]"
+              >
+                {ownedHeroes.map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {HERO_TEMPLATES[h.id]?.name ?? h.id}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {activeHero && previewHeroDerived && (
+              <div className="space-y-2 text-xs font-mono-num">
+                <div className="flex items-center gap-2.5 p-2 rounded-lg bg-[#120D0A] border border-[#423222]">
+                  <HeroPortrait
+                    src={HERO_TEMPLATES[activeHero.id]?.portraitUrl ?? ''}
+                    name={HERO_TEMPLATES[activeHero.id]?.name ?? activeHero.id}
+                    promotionTier={activeHero.promotionTier}
+                    size="xs"
+                  />
+                  <div>
+                    <div className="font-bold text-[#FFF1D6]">
+                      {HERO_TEMPLATES[activeHero.id]?.name}
+                    </div>
+                    <div className="text-[10.5px] text-[#A99579]">
+                      공 {previewHeroDerived.derived.atk} · 책 {previewHeroDerived.derived.mag} · 방 {previewHeroDerived.derived.def}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5 text-[11px] tabular-nums">
+                  <div className="p-2 rounded bg-[#120D0A] border border-[#3C2D1F]">
+                    <div className="text-[#A89477]">회피율</div>
+                    <div className="font-bold text-[#7DD3FC]">
+                      {previewHeroDerived.derived.evadeRate}%
+                    </div>
+                  </div>
+                  <div className="p-2 rounded bg-[#120D0A] border border-[#3C2D1F]">
+                    <div className="text-[#A89477]">치명 확률 / 피해</div>
+                    <div className="font-bold text-[#F5C469]">
+                      {previewHeroDerived.derived.critRate}% / {previewHeroDerived.derived.critDmgPct}%
+                    </div>
+                  </div>
+                  <div className="p-2 rounded bg-[#120D0A] border border-[#3C2D1F]">
+                    <div className="text-[#A89477]">마법 방어력</div>
+                    <div className="font-bold text-[#C794F0]">
+                      {previewHeroDerived.derived.magDef}
+                    </div>
+                  </div>
+                  <div className="p-2 rounded bg-[#120D0A] border border-[#3C2D1F]">
+                    <div className="text-[#A89477]">피해 리덕션</div>
+                    <div className="font-bold text-[#5ED098]">
+                      {previewHeroDerived.derived.dmgReductionPct}%
+                    </div>
+                  </div>
+                  <div className="p-2 rounded bg-[#120D0A] border border-[#3C2D1F]">
+                    <div className="text-[#A89477]">스턴 적중</div>
+                    <div className="font-bold text-[#FFA598]">
+                      +{previewHeroDerived.derived.stunAccuracyPct}%
+                    </div>
+                  </div>
+                  <div className="p-2 rounded bg-[#120D0A] border border-[#3C2D1F]">
+                    <div className="text-[#A89477]">스턴 저항</div>
+                    <div className="font-bold text-[#86EFAC]">
+                      {previewHeroDerived.derived.stunResistPct}%
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-2 rounded bg-[#14231B] border border-[#447D5B] text-[11px] flex items-center justify-between">
+                  <span className="text-[#B8EAD0]">전투 피해 흡혈</span>
+                  <strong className="text-[#5ED098]">+{rpgTotals.lifeStealPct}%</strong>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: FORMATION LEVELING & NEW FORMATION UNLOCKING */}
+      {subTab === 'FORMATIONS' && (
+        <div
+          data-testid="training-formations-panel"
+          className="rounded-xl bg-[#1A120D] border border-[#5C4429] p-4 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4D3A27] pb-2.5">
+            <div>
+              <h2 className="text-sm font-extrabold text-[#FFF1D6] flex items-center gap-1.5">
+                <Compass className="w-4 h-4 text-[#F5B041]" />
+                <span>진형 Lv 연마 및 신규 4대 비전 진형 해금</span>
+              </h2>
+              <p className="text-[11px] text-[#C8B598] mt-0.5">
+                장수 육성 화면에서는 진형 선택만 가능하며, 진형 등급(C→SS) 승급과 신규 진형 해금은 연무장에서 진행합니다.
+              </p>
+            </div>
+            <div className="text-xs font-mono-num text-[#DFC8AA]">
+              은화 <strong className="text-[#F5C469]">{gold.toLocaleString()}</strong> · 목재{' '}
+              <strong className="text-[#9BE8BA]">{wood}</strong> · 석재{' '}
+              <strong className="text-[#B3D7FF]">{stone}</strong> · 증표{' '}
+              <strong className="text-[#5ED098]">{trainingTokens}</strong>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 gap-3">
+            {ALL_FORMATION_IDS.map((fid) => {
+              const f = FORMATIONS[fid];
+              const isUnlocked = unlockedFormations.includes(fid);
+              const fLv = formationLevels[fid] ?? 1;
+              const fGrade = getFormationGradeDef(fLv);
+              const nextGrade =
+                fLv < MAX_FORMATION_LEVEL ? getFormationGradeDef(fLv + 1) : null;
+              const upCost = getFormationUpgradeCost(fLv);
+              const canUpgrade =
+                isUnlocked &&
+                upCost !== null &&
+                gold >= upCost.gold &&
+                wood >= upCost.wood &&
+                stone >= upCost.stone;
+              const unlockGold = 1200;
+              const unlockTokens = 25;
+              const canUnlock = !isUnlocked && gold >= unlockGold && trainingTokens >= unlockTokens;
+
+              return (
+                <div
+                  key={fid}
+                  data-testid={`training-formation-${fid}`}
+                  className={`rounded-xl border p-3.5 flex flex-col justify-between gap-2.5 ${
+                    isUnlocked
+                      ? 'bg-[#120D0A] border-[#5E4730]'
+                      : 'bg-[#171215] border-[#5B4578]/75'
+                  }`}
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <FormationShapeIcon formationId={fid} className="w-7 h-7 shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-xs font-extrabold text-[#FFF1D6] flex items-center gap-1.5">
+                            <span className="truncate">{f.name}</span>
+                            {isUnlocked ? (
+                              <span
+                                className="text-[10.5px] font-mono-num font-black"
+                                style={{ color: fGrade.color }}
+                              >
+                                {fGrade.grade} (Lv.{fLv})
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-bold text-[#D8B4FE] inline-flex items-center gap-0.5">
+                                <Lock className="w-3 h-3" /> 미해금
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10.5px] text-[#E0B96B]">{f.roleTag}</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <p className="text-[11px] text-[#CBB89A] leading-snug">{f.description}</p>
+                    <div className="text-[10.5px] text-[#86EFAC]">
+                      상성 우위: {f.beatsList.map((id) => FORMATIONS[id].name).join(' · ')}
+                    </div>
+                    <div className="text-[10.5px] text-[#A8C9F0]">
+                      {f.frontBonusLabel} / {f.backBonusLabel}
+                    </div>
+                  </div>
+
+                  {!isUnlocked ? (
+                    <button
+                      type="button"
+                      data-testid={`unlock-formation-${fid}`}
+                      disabled={!canUnlock}
+                      onClick={() => {
+                        const res = onUnlockFormation(fid);
+                        setFeedback(res.message);
+                      }}
+                      className={`w-full py-1.5 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                        canUnlock
+                          ? 'bg-[#4C2C7A] hover:bg-[#5E3796] border border-[#C084FC] text-white cursor-pointer'
+                          : 'bg-[#1D1724] text-[#7D6E91] cursor-not-allowed'
+                      }`}
+                    >
+                      <Unlock className="w-3.5 h-3.5" />
+                      <span>해금 ({unlockGold}은 · 증표 {unlockTokens})</span>
+                    </button>
+                  ) : upCost && nextGrade ? (
+                    <button
+                      type="button"
+                      data-testid={`upgrade-formation-${fid}`}
+                      disabled={!canUpgrade}
+                      onClick={() => {
+                        onUpgradeFormationDoctrine(fid);
+                        setFeedback(`${f.name} 진형이 ${nextGrade.grade}등급(Lv.${fLv + 1})으로 승급했습니다.`);
+                      }}
+                      className={`w-full py-1.5 rounded-lg text-xs font-bold whitespace-nowrap ${
+                        canUpgrade
+                          ? 'bg-[#2E7D46] hover:bg-[#3A9A57] text-white cursor-pointer'
+                          : 'bg-[#1C1611] text-[#6E5D4C] cursor-not-allowed'
+                      }`}
+                    >
+                      {nextGrade.grade}등급 연마 ({upCost.gold}은 · {upCost.wood}목 · {upCost.stone}석)
+                    </button>
+                  ) : (
+                    <div className="w-full py-1.5 rounded-lg bg-[#2A2012] border border-[#E5BC66]/60 text-center text-xs font-extrabold text-[#F5C469]">
+                      SS 최고 등급 연마 완료
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: ORB ENGRAVING (MOVED FROM ROSTER) + HERO CAPABILITY SHOP */}
+      {subTab === 'ORB_SHOP' && (
+        <div className="grid grid-cols-1 @xl:grid-cols-12 gap-4">
+          {/* Orb Engraving Panel */}
+          <div
+            data-testid="training-orb-panel"
+            className="@xl:col-span-6 rounded-xl bg-[#1A1524] border border-[#6E4D99] p-4 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4B366B] pb-2.5">
+              <div>
+                <h2 className="text-sm font-extrabold text-[#F3E8FF] flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-[#C084FC]" />
+                  <span>성혼보주 각인 (장수 능력치 영구 강화)</span>
+                </h2>
+                <p className="text-[11px] text-[#C8B4E3] mt-0.5">
+                  보유한 성혼보주를 장수에게 각인해 무력·지력·통솔·민첩을 영구 강화합니다.
+                </p>
+              </div>
+              <span className="text-xs font-mono-num font-bold text-[#E9D5FF]">
+                보유 {totalOrbsOwned}개
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold text-[#D8B4FE]">각인 대상:</span>
+              <select
+                value={activeHero?.id ?? ''}
+                onChange={(e) => setSelectedHeroId(e.target.value)}
+                className="flex-1 rounded-lg bg-[#120E1A] border border-[#5B4578] px-2.5 py-1.5 text-xs font-bold text-[#FAF5FF]"
+              >
+                {ownedHeroes.map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {HERO_TEMPLATES[h.id]?.name ?? h.id} ({getPromotionLabel(h.promotionTier ?? 0)})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {activeHero && (() => {
+              const orbBonus = getHeroOrbBonusStats(activeHero);
+              const tpl = HERO_TEMPLATES[activeHero.id];
+              return (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {(
+                      [
+                        { key: 'str', label: '무력' },
+                        { key: 'int', label: '지력' },
+                        { key: 'ldr', label: '통솔' },
+                        { key: 'agi', label: '민첩' },
+                      ] as const
+                    ).map((st) => {
+                      const active = selectedOrbStat === st.key;
+                      return (
+                        <button
+                          key={st.key}
+                          type="button"
+                          data-testid={`training-orb-stat-${st.key}`}
+                          onClick={() => setSelectedOrbStat(st.key)}
+                          className={`py-2 px-2 rounded-lg border text-xs font-bold cursor-pointer whitespace-nowrap ${
+                            active
+                              ? 'bg-[#4C2C7A] border-[#C084FC] text-white'
+                              : 'bg-[#120E1A] border-[#3F2E59] text-[#C4B5DC]'
+                          }`}
+                        >
+                          {st.label} {orbBonus[st.key]}/{ORB_STAT_BONUS_CAP}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="grid grid-cols-5 gap-2">
+                    {ORB_GRADES.map((grade) => {
+                      const def = ORB_DEFS[grade];
+                      const qty = normalizedOrbBag[grade];
+                      const headroom = ORB_STAT_BONUS_CAP - orbBonus[selectedOrbStat];
+                      const canUse = qty > 0 && headroom > 0;
+                      return (
+                        <button
+                          key={grade}
+                          type="button"
+                          data-testid={`training-use-orb-${grade}`}
+                          disabled={!canUse}
+                          onClick={() => {
+                            const res = onUseOrbOnHero(
+                              activeHero.id,
+                              grade,
+                              selectedOrbStat
+                            );
+                            if (res.ok) {
+                              setFeedback(
+                                `${tpl?.name ?? activeHero.id} 능력치 +${res.gain} 영구 각인! (${def.name})`
+                              );
+                            } else {
+                              setFeedback(res.reason ?? '보주를 사용할 수 없습니다.');
+                            }
+                          }}
+                          className={`p-2 rounded-lg border flex flex-col items-center text-center gap-1 ${
+                            canUse
+                              ? 'bg-[#261B38] hover:bg-[#362750] border-[#A855F7]/75 cursor-pointer'
+                              : 'bg-[#14101D] border-[#2C243B] opacity-50 cursor-not-allowed'
+                          }`}
+                        >
+                          <OrbArt grade={grade} size="xs" />
+                          <span className="text-[10.5px] font-bold text-[#F3E8FF] leading-tight">
+                            {def.name.replace(' 성혼보주', '')} +{def.statGain}
+                          </span>
+                          <span className="text-[10px] font-mono-num text-[#FDE047]">
+                            {qty}개
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+
+          {/* Permanent Hero Stat Enhancement Shop */}
+          <div
+            data-testid="training-stat-shop-panel"
+            className="@xl:col-span-6 rounded-xl bg-[#1A120D] border border-[#6E5333] p-4 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4D3A27] pb-2.5">
+              <div>
+                <h2 className="text-sm font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
+                  <ShoppingBag className="w-4 h-4 text-[#F5B041]" />
+                  <span>장수 능력 영구 강화 상점</span>
+                </h2>
+                <p className="text-[11px] text-[#C8B598] mt-0.5">
+                  아군 모든 장수의 기본·전투 능력치를 영구적으로 끌어올리는 군부 비전 교본입니다.
+                </p>
+              </div>
+              <span className="text-xs font-mono-num text-[#F5C469]">
+                은화 {gold.toLocaleString()} · 위명 {fame.toLocaleString()}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 @sm:grid-cols-2 gap-2.5">
+              {HERO_STAT_SHOP_ITEMS.map((item) => {
+                const lv = heroStatShopLevels[item.key] ?? 0;
+                const cost = getHeroStatShopCost(item.key, lv);
+                const maxed = cost === null;
+                const canBuy =
+                  cost !== null &&
+                  gold >= cost.gold &&
+                  fame >= cost.fame;
+                return (
+                  <div
+                    key={item.key}
+                    data-testid={`stat-shop-${item.key}`}
+                    className="rounded-lg bg-[#120D0A] border border-[#4D3B28] p-3 flex flex-col justify-between gap-2"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-xs font-extrabold text-[#FFF1D6]">
+                          {item.name}
+                        </span>
+                        <span className="text-[10.5px] font-mono-num font-bold text-[#F5D689]">
+                          Lv.{lv}/{item.maxLevel}
+                        </span>
+                      </div>
+                      <div className="text-[10.5px] font-bold text-[#75D488]">
+                        {item.perLevelLabel} (누적 +{lv * item.perLevelAmount})
+                      </div>
+                      <p className="text-[11px] text-[#B9A486]">{item.description}</p>
+                    </div>
+                    {maxed ? (
+                      <div className="py-1 text-center rounded bg-[#23392D] text-[11px] font-bold text-[#86EFAC]">
+                        최대 강화 완료
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!canBuy}
+                        onClick={() => {
+                          const res = onBuyHeroStatShopItem(item.key);
+                          setFeedback(res.message);
+                        }}
+                        className={`w-full py-1.5 rounded text-[11px] font-bold whitespace-nowrap ${
+                          canBuy
+                            ? 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] text-[#17110A] cursor-pointer'
+                            : 'bg-[#1D1611] text-[#6B5D4D] cursor-not-allowed'
+                        }`}
+                      >
+                        구매 ({cost.gold}은 · 위명 {cost.fame})
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: EXISTING SKILL GACHA & LOADOUT */}
+      {subTab === 'SKILLS' && (
+        <div className="space-y-4">
+          <div className="rounded-xl bg-[#1D130E] border border-[#7A5934] p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-1">
                 <div className="text-sm font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4 text-[#F5B041]" />
-                  연무장 비전 스킬 뽑기 ({trainingSkillCatalog.length}종 전용 풀)
+                  연무장 비전 스킬 뽑기 ({trainingSkillCatalog.length}종 · 누적 {trainingGachaPullCount}회)
                 </div>
                 <p className="text-[11px] text-[#D2BEA0]">
-                  뽑은 연무장 비서는 아래 서고에 보관되며, 원하는 장수에게 전수해 최대 6슬롯까지 추가 장착할 수 있습니다.
+                  뽑은 연무장 비서는 서고에 보관되며 장수별로 최대 {MAX_TRAINING_SKILLS}슬롯까지 장착 가능합니다.
                 </p>
               </div>
-
-              <div className="flex flex-wrap items-center gap-2 w-full @sm:w-auto">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   data-testid="training-gacha-pull-1"
                   disabled={gold < TRAINING_GACHA_PRICES.SINGLE}
                   onClick={() => handleSpinGacha(1)}
-                  className={`flex-1 @sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap ${
+                  className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap ${
                     gold >= TRAINING_GACHA_PRICES.SINGLE
                       ? 'bg-[#28445E] hover:bg-[#325778] border border-[#6FB7F6]/70 text-[#EAF4FF] cursor-pointer'
                       : 'bg-[#271D18] text-[#7A6B60] cursor-not-allowed'
@@ -289,13 +1087,12 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                   <Sparkles className="w-3.5 h-3.5 text-[#7AC4FF]" />
                   1회 수련 ({TRAINING_GACHA_PRICES.SINGLE}은)
                 </button>
-
                 <button
                   type="button"
                   data-testid="training-gacha-pull-10"
                   disabled={gold < TRAINING_GACHA_PRICES.TEN}
                   onClick={() => handleSpinGacha(10)}
-                  className={`flex-1 @sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-extrabold whitespace-nowrap ${
+                  className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-extrabold whitespace-nowrap ${
                     gold >= TRAINING_GACHA_PRICES.TEN
                       ? 'bg-gradient-to-b from-[#E5B85C] to-[#BC882E] hover:brightness-110 text-[#1C1108] cursor-pointer shadow'
                       : 'bg-[#271D18] text-[#7A6B60] cursor-not-allowed'
@@ -307,41 +1104,8 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono-num text-[#DFC8AA] pt-2 border-t border-[#4B3623]">
-              <span>연무장 비서 확률:</span>
-              <span className="text-[#FF7862] font-bold">전설 4%</span>
-              <span className="text-[#F5C469] font-bold">S등급 16%</span>
-              <span className="text-[#C794F0] font-bold">A등급 28%</span>
-              <span className="text-[#6EB4F2] font-bold">B등급 28%</span>
-              <span className="text-[#B8BEC9] font-bold">C등급 24%</span>
-            </div>
-          </div>
-
-          {gachaResults.length > 0 && (
-            <div
-              data-testid="training-gacha-results"
-              className="rounded-xl border-2 border-[#E5B85C]/80 bg-[#231510] p-4 space-y-3"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[#FFE39C]">
-                <span>연무장 스킬 습득 결과 ({gachaResults.length}권 서고 보관)</span>
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setSubTab('EQUIP')}
-                    className="text-[#7CE4AF] hover:underline cursor-pointer"
-                  >
-                    장수에게 바로 장착하러 가기 →
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setGachaResults([])}
-                    className="text-[#C7B398] hover:text-white cursor-pointer"
-                  >
-                    닫기
-                  </button>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 @lg:grid-cols-5 gap-2">
+            {gachaResults.length > 0 && (
+              <div className="grid grid-cols-2 @lg:grid-cols-5 gap-2 pt-2 border-t border-[#4B3623]">
                 {gachaResults.map((res, idx) => {
                   const gradeColor = getSkillBookGradeColor(res.pulledGrade);
                   return (
@@ -351,17 +1115,11 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                       onClick={() =>
                         setTeachModalBook({ skillId: res.skillId, grade: res.pulledGrade })
                       }
-                      className="p-2.5 rounded-lg bg-[#160E0B] border text-left hover:brightness-110 transition-all cursor-pointer flex flex-col justify-between gap-1.5"
+                      className="p-2 rounded-lg bg-[#160E0B] border text-left hover:brightness-110 cursor-pointer"
                       style={{ borderColor: `${gradeColor}99` }}
                     >
-                      <div className="flex items-center justify-between gap-1">
-                        <span
-                          className="text-[10.5px] font-mono-num font-black"
-                          style={{ color: gradeColor }}
-                        >
-                          {getSkillBookGradeLabel(res.pulledGrade)}
-                        </span>
-                        <span className="text-[10px] text-[#7CE4AF] font-bold">전수 가능</span>
+                      <div className="text-[10.5px] font-mono-num font-black" style={{ color: gradeColor }}>
+                        {getSkillBookGradeLabel(res.pulledGrade)}
                       </div>
                       <div className="text-xs font-bold text-[#FFF3DD] truncate">
                         {res.skillName}
@@ -370,563 +1128,209 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                   );
                 })}
               </div>
-            </div>
-          )}
+            )}
+          </div>
 
-          {/* Stored Training Books Quick List */}
-          {storedBookEntries.length > 0 && (
-            <div className="rounded-xl bg-[#1A120D] border border-[#5C4429] p-4 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-extrabold text-[#F5D689] flex items-center gap-1.5">
-                  <BookOpen className="w-4 h-4 text-[#F5B041]" />
-                  보유 중인 연무장 비서 ({totalStoredTrainingBooks}권)
-                </h3>
-                <span className="text-[11px] text-[#B9A486]">클릭해 원하는 장수에게 즉시 전수</span>
+          <div className="grid grid-cols-1 @xl:grid-cols-12 gap-4">
+            <div className="@xl:col-span-4 rounded-xl bg-[#1A120D] border border-[#5C4429] p-3 space-y-2">
+              <div className="text-xs font-extrabold text-[#F5D689] flex items-center gap-1.5">
+                <Users className="w-4 h-4 text-[#D4A853]" />
+                편성 장수 선택 ({ownedHeroes.length}명)
               </div>
-              <div className="grid grid-cols-1 @md:grid-cols-2 @2xl:grid-cols-3 gap-2">
-                {storedBookEntries.map((entry) => {
-                  const color = getSkillBookGradeColor(entry.grade);
+              <div className="grid grid-cols-1 gap-1.5 max-h-[460px] overflow-y-auto pr-1">
+                {ownedHeroes.map((h) => {
+                  const tpl = HERO_TEMPLATES[h.id];
+                  if (!tpl) return null;
+                  const active = activeHero?.id === h.id;
                   return (
-                    <div
-                      key={entry.key}
-                      className="rounded-lg bg-[#120C09] border border-[#4E3A25] p-2.5 flex items-center justify-between gap-2"
+                    <button
+                      key={h.id}
+                      type="button"
+                      onClick={() => setSelectedHeroId(h.id)}
+                      className={`flex items-center gap-2.5 p-2 rounded-lg border text-left cursor-pointer ${
+                        active
+                          ? 'bg-[#312216] border-[#E5B85C] text-[#FFF4DC]'
+                          : 'bg-[#120D0A] border-[#3B2C1E] text-[#CBB89A] hover:border-[#8C6E42]'
+                      }`}
                     >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className="text-[10.5px] font-mono-num font-black"
-                            style={{ color }}
-                          >
-                            {getSkillBookGradeLabel(entry.grade)}
-                          </span>
-                          <span className="text-xs font-bold text-[#FAF0DC] truncate">
-                            {entry.skill.name}
-                          </span>
-                        </div>
-                        <div className="text-[10.5px] text-[#B7A180] truncate mt-0.5">
-                          {entry.skill.isPassive ? '상시 패시브' : SKILL_TYPE_KO[entry.skill.type]} · 보유{' '}
-                          <strong className="font-mono-num text-[#F5D689]">{entry.count}권</strong>
+                      <HeroPortrait
+                        src={tpl.portraitUrl}
+                        name={tpl.name}
+                        promotionTier={h.promotionTier}
+                        size="xs"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-bold truncate">{tpl.name}</div>
+                        <div className="text-[10.5px] font-mono-num text-[#A8967A]">
+                          장착 {h.equippedTrainingSkillIds?.length ?? 0}/{MAX_TRAINING_SKILLS} · 습득 {h.learnedTrainingSkillIds?.length ?? 0}종
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setTeachModalBook({ skillId: entry.skillId, grade: entry.grade })
-                        }
-                        className="px-2.5 py-1 rounded bg-[#2D4B3A] hover:bg-[#3A614B] border border-[#5ED098]/60 text-[11px] font-bold text-[#BFF7D8] shrink-0 cursor-pointer"
-                      >
-                        장수 전수
-                      </button>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
             </div>
-          )}
 
-          {/* 18 Training Ground Skill Pool */}
-          <div className="space-y-2">
-            <div className="text-xs font-bold text-[#F5D689]">
-              연무장 전용 비전 스킬 도감 ({trainingSkillCatalog.length}종)
-            </div>
-            <div className="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 gap-2.5">
-              {trainingSkillCatalog.map((sk) => {
-                const gradeColor = getSkillGradeColor(sk.baseGrade);
-                return (
-                  <div
-                    key={sk.id}
-                    className="p-3 rounded-lg bg-[#EBE2CC] border border-[#7A6645] flex items-start gap-2.5 text-[#2D2114]"
-                  >
-                    <ItemArt
-                      src={SUPPLY_ART.scroll}
-                      name={sk.name}
-                      rarity={sk.baseGrade === 'S' ? 'LEGENDARY' : sk.baseGrade === 'A' ? 'EPIC' : 'RARE'}
-                      size="xs"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-extrabold text-[#23170D] truncate">
-                          {sk.name}
-                        </span>
-                        <span
-                          className="text-[10px] font-mono-num font-black px-1.5 py-0.5 rounded bg-[#23160E] shrink-0"
-                          style={{ color: gradeColor }}
-                        >
-                          {sk.isPassive ? '패시브' : `${sk.baseGrade}등급`}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-[#4E3C2A] mt-0.5 line-clamp-2">
-                        {sk.description}
-                      </p>
-                      <div className="text-[10px] text-[#7A5423] font-semibold mt-1">
-                        {sk.scalingDetail}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* SUB-TAB 2: PER-HERO TRAINING SKILL LOADOUT (UP TO 6) */}
-      {subTab === 'EQUIP' && (
-        <div className="grid grid-cols-1 @xl:grid-cols-12 gap-4">
-          {/* Hero Selector */}
-          <div className="@xl:col-span-4 rounded-xl bg-[#1A120D] border border-[#5C4429] p-3 space-y-2.5">
-            <div className="text-xs font-extrabold text-[#F5D689] flex items-center gap-1.5">
-              <Users className="w-4 h-4 text-[#D4A853]" />
-              편성 장수 선택 ({ownedHeroes.length}명)
-            </div>
-            <div className="grid grid-cols-1 gap-1.5 max-h-[520px] overflow-y-auto pr-1">
-              {ownedHeroes.map((h) => {
-                const tpl = HERO_TEMPLATES[h.id];
-                if (!tpl) return null;
-                const active = activeHero?.id === h.id;
-                const eqCount = h.equippedTrainingSkillIds?.length ?? 0;
-                const learnedCount = h.learnedTrainingSkillIds?.length ?? 0;
-                return (
-                  <button
-                    key={h.id}
-                    type="button"
-                    onClick={() => setSelectedHeroId(h.id)}
-                    className={`flex items-center gap-2.5 p-2 rounded-lg border text-left transition-all cursor-pointer ${
-                      active
-                        ? 'bg-[#312216] border-[#E5B85C] text-[#FFF4DC]'
-                        : 'bg-[#120D0A] border-[#3B2C1E] text-[#CBB89A] hover:border-[#8C6E42]'
-                    }`}
-                  >
-                    <HeroPortrait
-                      src={tpl.portraitUrl}
-                      name={tpl.name}
-                      promotionTier={h.promotionTier}
-                      size="xs"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-bold truncate">
-                        {tpl.name}{' '}
-                        <span className="text-[10px] text-[#E0B96B] font-mono-num">
-                          {getPromotionLabel(h.promotionTier ?? 0)}
-                        </span>
-                      </div>
-                      <div className="text-[10.5px] font-mono-num text-[#A8967A]">
-                        장착 {eqCount}/{MAX_TRAINING_SKILLS} · 습득 {learnedCount}종
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Selected Hero's 6 Training Slots + Warehouse Training Books */}
-          <div className="@xl:col-span-8 space-y-3">
-            {activeHero && HERO_TEMPLATES[activeHero.id] ? (
-              <>
-                <div className="rounded-xl bg-[#1D140E] border-2 border-[#7A5934] p-4 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4E3A26] pb-2">
-                    <div className="flex items-center gap-2.5">
-                      <HeroPortrait
-                        src={HERO_TEMPLATES[activeHero.id].portraitUrl}
-                        name={HERO_TEMPLATES[activeHero.id].name}
-                        promotionTier={activeHero.promotionTier}
-                        size="sm"
-                      />
-                      <div>
-                        <h3 className="text-sm font-extrabold text-[#FFF1D6]">
-                          {HERO_TEMPLATES[activeHero.id].name} · 연무장 전용 슬롯 (
-                          {activeHero.equippedTrainingSkillIds?.length ?? 0} / {MAX_TRAINING_SKILLS})
-                        </h3>
-                        <p className="text-[11px] text-[#C7B396]">
-                          습득한 연무장 스킬 중 최대 6개를 활성화해 전투에 적용할 수 있습니다.
-                        </p>
-                      </div>
-                    </div>
+            <div className="@xl:col-span-8 space-y-3">
+              {activeHero && HERO_TEMPLATES[activeHero.id] && (
+                <div className="rounded-xl bg-[#1D140E] border border-[#7A5934] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2 border-b border-[#4E3A26] pb-2">
+                    <h3 className="text-sm font-extrabold text-[#FFF1D6] flex items-center gap-1.5">
+                      <Layers className="w-4 h-4 text-[#D4A853]" />
+                      <span>
+                        {HERO_TEMPLATES[activeHero.id].name} · 연무 스킬 (
+                        {activeHero.equippedTrainingSkillIds?.length ?? 0}/{MAX_TRAINING_SKILLS})
+                      </span>
+                    </h3>
                   </div>
 
-                  {/* 6 Active Slots */}
-                  <div className="grid grid-cols-2 @md:grid-cols-3 gap-2">
-                    {Array.from({ length: MAX_TRAINING_SKILLS }).map((_, idx) => {
-                      const sid = activeHero.equippedTrainingSkillIds?.[idx];
-                      const sk = sid ? SKILLS[sid] : null;
-                      const lv = sid ? activeHero.skillLevels[sid] ?? 1 : 1;
-                      return (
-                        <div
-                          key={idx}
-                          className={`rounded-lg border p-2.5 min-h-[72px] flex flex-col justify-between ${
-                            sk
-                              ? 'bg-[#291C12] border-[#D4A853]/70'
-                              : 'bg-[#120D09] border-dashed border-[#463626]'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between text-[10px] font-mono-num text-[#B59F80]">
-                            <span>연무 슬롯 {idx + 1}</span>
-                            {sk && (
-                              <span
-                                className="font-black"
-                                style={{ color: getSkillGradeColor(getSkillGradeBadgeLabel(lv) as never) }}
-                              >
-                                {getSkillGradeBadgeLabel(lv)}
-                              </span>
-                            )}
-                          </div>
-                          {sk ? (
-                            <div className="space-y-1 mt-1">
-                              <div className="text-xs font-bold text-[#FFF1D6] truncate">
-                                {sk.name}
+                  {(activeHero.learnedTrainingSkillIds?.length ?? 0) === 0 ? (
+                    <div className="rounded-lg bg-[#140E0A] border border-[#3E2E1F] p-3 text-xs text-[#A99579]">
+                      아직 전수받은 연무장 스킬이 없습니다. 위 뽑기 또는 서고 보유 비서로 전수하세요.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 @md:grid-cols-2 gap-2">
+                      {(activeHero.learnedTrainingSkillIds ?? []).map((sid) => {
+                        const sk = SKILLS[sid];
+                        if (!sk) return null;
+                        const equipped = activeHero.equippedTrainingSkillIds?.includes(sid) ?? false;
+                        const lv = activeHero.skillLevels[sid] ?? 1;
+                        const maxLv = getSkillMaxLevel(sk);
+                        const upCost = hasSkillLevelSystem(sk) ? getSkillPromoteCost(lv, sk) : null;
+                        const canUpgrade =
+                          Boolean(upCost) &&
+                          lv < maxLv &&
+                          gold >= (upCost?.gold ?? 0) &&
+                          stones >= (upCost?.books ?? 0);
+
+                        return (
+                          <div
+                            key={sid}
+                            className={`rounded-lg border p-2.5 space-y-1.5 ${
+                              equipped
+                                ? 'bg-[#261B12] border-[#6FE3A8]/60'
+                                : 'bg-[#140E0A] border-[#4A3825]'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="text-xs font-extrabold text-[#FFF1D6] truncate">
+                                  {sk.name}
+                                </div>
+                                <div className="text-[10.5px] text-[#B7A180] font-mono-num">
+                                  {getSkillGradeBadgeLabel(lv)} · {sk.isPassive ? '패시브' : SKILL_TYPE_KO[sk.type]}
+                                </div>
                               </div>
-                              <div className="flex items-center justify-between gap-1">
-                                <span className="text-[10px] text-[#9EE8C0]">
-                                  {sk.isPassive ? '패시브' : SKILL_TYPE_KO[sk.type]}
-                                </span>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {upCost && lv < maxLv && (
+                                  <button
+                                    type="button"
+                                    disabled={!canUpgrade}
+                                    onClick={() => onUpgradeSkill(activeHero.id, sid)}
+                                    className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[10.5px] font-bold ${
+                                      canUpgrade
+                                        ? 'bg-[#3C2B17] hover:bg-[#523B1F] border border-[#E5B85C]/60 text-[#FFE39C] cursor-pointer'
+                                        : 'bg-[#1D1610] text-[#6D5F4E] cursor-not-allowed'
+                                    }`}
+                                  >
+                                    <ArrowUpCircle className="w-3 h-3" />
+                                    승급
+                                  </button>
+                                )}
                                 <button
                                   type="button"
-                                  onClick={() => onToggleTrainingSkill(activeHero.id, sk.id)}
-                                  className="text-[10px] text-[#F7B6A8] hover:underline cursor-pointer"
+                                  onClick={() => onToggleTrainingSkill(activeHero.id, sid)}
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer ${
+                                    equipped
+                                      ? 'bg-[#1B422E] border border-[#5ED098] text-[#B7F9D7]'
+                                      : 'bg-[#283B52] hover:bg-[#334B69] border border-[#6FB7F6]/60 text-[#E5F2FF]'
+                                  }`}
                                 >
-                                  해제
+                                  {equipped ? (
+                                    <>
+                                      <CheckCircle2 className="w-3 h-3" />
+                                      장착중
+                                    </>
+                                  ) : (
+                                    '장착'
+                                  )}
                                 </button>
                               </div>
                             </div>
-                          ) : (
-                            <div className="text-[10.5px] text-[#786552] my-auto">빈 슬롯</div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {/* Learned Training Skills List */}
-                  <div className="space-y-2 pt-2 border-t border-[#4B3723]">
-                    <div className="text-xs font-bold text-[#F5D689]">
-                      습득한 연무장 비전 ({activeHero.learnedTrainingSkillIds?.length ?? 0}종)
-                    </div>
-                    {(activeHero.learnedTrainingSkillIds?.length ?? 0) === 0 ? (
-                      <div className="rounded-lg bg-[#140E0A] border border-[#3E2E1F] p-3 text-xs text-[#A99579]">
-                        아직 전수받은 연무장 스킬이 없습니다. 위 [연무장 스킬 뽑기]에서 획득한 비서를 전수해주세요!
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-1 @md:grid-cols-2 gap-2">
-                        {(activeHero.learnedTrainingSkillIds ?? []).map((sid) => {
-                          const sk = SKILLS[sid];
-                          if (!sk) return null;
-                          const equipped = activeHero.equippedTrainingSkillIds?.includes(sid) ?? false;
-                          const lv = activeHero.skillLevels[sid] ?? 1;
-                          const maxLv = getSkillMaxLevel(sk);
-                          const upCost = hasSkillLevelSystem(sk) ? getSkillPromoteCost(lv, sk) : null;
-                          const canUpgrade =
-                            Boolean(upCost) &&
-                            lv < maxLv &&
-                            gold >= (upCost?.gold ?? 0) &&
-                            stones >= (upCost?.books ?? 0);
-
-                          return (
-                            <div
-                              key={sid}
-                              className={`rounded-lg border p-2.5 space-y-1.5 ${
-                                equipped
-                                  ? 'bg-[#261B12] border-[#6FE3A8]/60'
-                                  : 'bg-[#140E0A] border-[#4A3825]'
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="min-w-0">
-                                  <div className="text-xs font-extrabold text-[#FFF1D6] truncate">
-                                    {sk.name}
-                                  </div>
-                                  <div className="text-[10.5px] text-[#B7A180] font-mono-num">
-                                    {getSkillGradeBadgeLabel(lv)} · {sk.isPassive ? '패시브' : `SP ${sk.spCost}`}
-                                  </div>
-                                </div>
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                  {upCost && lv < maxLv && (
-                                    <button
-                                      type="button"
-                                      disabled={!canUpgrade}
-                                      onClick={() => onUpgradeSkill(activeHero.id, sid)}
-                                      className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[10.5px] font-bold ${
-                                        canUpgrade
-                                          ? 'bg-[#3C2B17] hover:bg-[#523B1F] border border-[#E5B85C]/60 text-[#FFE39C] cursor-pointer'
-                                          : 'bg-[#1D1610] text-[#6D5F4E] cursor-not-allowed'
-                                      }`}
-                                      title={`승급 비용: 은화 ${upCost.gold}${upCost.books > 0 ? ` · 제련석 ${upCost.books}` : ''}`}
-                                    >
-                                      <ArrowUpCircle className="w-3 h-3" />
-                                      승급
-                                    </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={() => onToggleTrainingSkill(activeHero.id, sid)}
-                                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer ${
-                                      equipped
-                                        ? 'bg-[#1B422E] border border-[#5ED098] text-[#B7F9D7]'
-                                        : 'bg-[#283B52] hover:bg-[#334B69] border border-[#6FB7F6]/60 text-[#E5F2FF]'
-                                    }`}
-                                  >
-                                    {equipped ? (
-                                      <>
-                                        <CheckCircle2 className="w-3 h-3" />
-                                        장착중
-                                      </>
-                                    ) : (
-                                      '장착'
-                                    )}
-                                  </button>
-                                </div>
-                              </div>
-                              <p className="text-[11px] text-[#CBB89D] line-clamp-2">
-                                {sk.description}
-                              </p>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Direct Apply Stored Training Books */}
-                <div className="rounded-xl bg-[#1A120D] border border-[#5C4429] p-4 space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-xs font-extrabold text-[#F5D689]">
-                      서고 연무장 비서 → {HERO_TEMPLATES[activeHero.id].name}에게 바로 전수/승급
-                    </h4>
-                    <span className="text-[11px] font-mono-num text-[#B59F80]">
-                      {totalStoredTrainingBooks}권 보유
-                    </span>
-                  </div>
-                  {storedBookEntries.length === 0 ? (
-                    <p className="text-xs text-[#9C896E]">
-                      보유 중인 연무장 비서가 없습니다. [연무장 스킬 뽑기] 탭에서 뽑을 수 있습니다.
-                    </p>
-                  ) : (
-                    <div className="grid grid-cols-1 @md:grid-cols-2 gap-2">
-                      {storedBookEntries.map((entry) => {
-                        const alreadyLearned =
-                          activeHero.learnedTrainingSkillIds?.includes(entry.skillId) ?? false;
-                        const curLv = activeHero.skillLevels[entry.skillId] ?? 1;
-                        const maxed = alreadyLearned && curLv >= MAX_SKILL_LEVEL;
-                        return (
-                          <div
-                            key={entry.key}
-                            className="rounded-lg bg-[#120C09] border border-[#493724] p-2.5 flex items-center justify-between gap-2"
-                          >
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <span
-                                  className="text-[10px] font-mono-num font-black"
-                                  style={{ color: getSkillBookGradeColor(entry.grade) }}
-                                >
-                                  {getSkillBookGradeLabel(entry.grade)}
-                                </span>
-                                <span className="text-xs font-bold text-[#FAF0DC] truncate">
-                                  {entry.skill.name}
-                                </span>
-                              </div>
-                              <div className="text-[10.5px] text-[#A89477]">
-                                {alreadyLearned
-                                  ? maxed
-                                    ? '최고 등급 달성'
-                                    : `보유 ${entry.count}권 · 중복 승급 가능`
-                                  : `보유 ${entry.count}권 · 신규 전수`}
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              disabled={maxed}
-                              onClick={() => {
-                                const msg = onUseStoredTrainingBook(
-                                  entry.skillId,
-                                  entry.grade,
-                                  activeHero.id
-                                );
-                                setFeedback(msg);
-                              }}
-                              className={`px-2.5 py-1 rounded text-[11px] font-bold shrink-0 ${
-                                maxed
-                                  ? 'bg-[#221A13] text-[#6E604F] cursor-not-allowed'
-                                  : 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] text-[#17110A] cursor-pointer'
-                              }`}
-                            >
-                              {maxed ? 'MAX' : alreadyLearned ? '중복 승급' : '전수'}
-                            </button>
                           </div>
                         );
                       })}
                     </div>
                   )}
+
+                  {storedBookEntries.length > 0 && (
+                    <div className="pt-2 border-t border-[#4E3A26] space-y-2">
+                      <div className="text-xs font-bold text-[#F5D689] flex items-center gap-1.5">
+                        <BookOpen className="w-3.5 h-3.5 text-[#F5B041]" />
+                        서고 연무 비서 즉시 전수 ({totalStoredTrainingBooks}권)
+                      </div>
+                      <div className="grid grid-cols-1 @md:grid-cols-2 gap-2">
+                        {storedBookEntries.map((entry) => {
+                          const alreadyLearned =
+                            activeHero.learnedTrainingSkillIds?.includes(entry.skillId) ?? false;
+                          const curLv = activeHero.skillLevels[entry.skillId] ?? 1;
+                          const maxed = alreadyLearned && curLv >= MAX_SKILL_LEVEL;
+                          return (
+                            <div
+                              key={entry.key}
+                              className="rounded-lg bg-[#120C09] border border-[#493724] p-2 flex items-center justify-between gap-2"
+                            >
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold text-[#FAF0DC] truncate">
+                                  <span style={{ color: getSkillBookGradeColor(entry.grade) }}>
+                                    [{getSkillBookGradeLabel(entry.grade)}]
+                                  </span>{' '}
+                                  {entry.skill.name}
+                                </div>
+                                <div className="text-[10.5px] text-[#A89477]">보유 {entry.count}권</div>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={maxed}
+                                onClick={() =>
+                                  setFeedback(
+                                    onUseStoredTrainingBook(
+                                      entry.skillId,
+                                      entry.grade,
+                                      activeHero.id
+                                    )
+                                  )
+                                }
+                                className={`px-2.5 py-1 rounded text-[11px] font-bold shrink-0 ${
+                                  maxed
+                                    ? 'bg-[#221A13] text-[#6E604F] cursor-not-allowed'
+                                    : 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] text-[#17110A] cursor-pointer'
+                                }`}
+                              >
+                                {maxed ? 'MAX' : alreadyLearned ? '승급' : '전수'}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
-              </>
-            ) : null}
+              )}
+            </div>
           </div>
         </div>
       )}
 
-      {/* SUB-TAB 3: SPARRING ARENA */}
-      {subTab === 'ARENA' && (() => {
-        const sparringAnalysis = runSparringAnalysis(
-          saveSnapshot,
-          selectedScenarioId,
-          sparringSeed
-        );
-        const canClaimToday = lastArenaRewardDay < day;
-        return (
-          <div data-testid="training-arena-panel" className="rounded-xl bg-[#1F1711] border-2 border-[#7A5E39] p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4E3B29] pb-2.5">
-              <div>
-                <h2 className="text-sm @xl:text-base font-bold text-[#F7E6C4] flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-[#65D16E]" />
-                  모의 대련 · 진형 및 연무 스킬 실전 테스트
-                </h2>
-                <p className="text-[11px] text-[#CBBAA0] mt-0.5">
-                  연무장 스킬까지 적용된 실제 출정 부대로 5단계 정예 모의군과 모의전을 치러 전력을 검증하세요.
-                </p>
-              </div>
-              <span className="text-xs font-mono-num text-[#F5D689]">
-                금일 대련 보상: {canClaimToday ? '승리 시 수령 가능' : '수령 완료'}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 @md:grid-cols-3 @2xl:grid-cols-5 gap-2">
-              {SPARRING_SCENARIOS.map((sc) => {
-                const active = selectedScenarioId === sc.id;
-                return (
-                  <button
-                    key={sc.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedScenarioId(sc.id);
-                      setFeedback(null);
-                    }}
-                    className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
-                      active
-                        ? 'bg-[#332417] border-[#F5D689] text-[#FFF3D6]'
-                        : 'bg-[#15100C] border-[#423223] text-[#CBBAA0] hover:border-[#8F7043]'
-                    }`}
-                  >
-                    <div className="text-xs font-bold truncate">{sc.title}</div>
-                    <div className="text-[10.5px] font-mono-num text-[#E5BC66] mt-0.5">
-                      난이도 {sc.difficulty} · 권장 Lv.{sc.recommendedLevel}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="grid grid-cols-1 @xl:grid-cols-12 gap-3 pt-1">
-              <div className="@xl:col-span-7 rounded-lg bg-[#140F0B] border border-[#523E2A] p-3.5 space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sm font-bold text-[#FAF0DC]">
-                    {sparringAnalysis.scenario.title}
-                  </span>
-                  <span
-                    className={`px-2.5 py-0.5 rounded font-mono-num text-xs font-black ${
-                      sparringAnalysis.result.winner === 'ALLY'
-                        ? 'bg-[#193A28] border border-[#4CA97E] text-[#86EFAC]'
-                        : 'bg-[#3D1A18] border border-[#E05A47] text-[#FFA598]'
-                    }`}
-                  >
-                    {sparringAnalysis.result.winner === 'ALLY'
-                      ? '모의전 승전!'
-                      : sparringAnalysis.result.winner === 'DRAW'
-                      ? '무승부 접전'
-                      : '모의전 패퇴'}
-                  </span>
-                </div>
-                <p className="text-xs text-[#CBBAA0]">{sparringAnalysis.scenario.description}</p>
-                <div className="grid grid-cols-2 @sm:grid-cols-4 gap-2 text-xs font-mono-num">
-                  <div className="rounded bg-[#1C150F] border border-[#3B2D1F] p-2">
-                    <div className="text-[10px] text-[#9E8B6C]">소요 턴</div>
-                    <div className="font-bold text-[#F5E6C8]">{sparringAnalysis.result.turns}턴</div>
-                  </div>
-                  <div className="rounded bg-[#1C150F] border border-[#3B2D1F] p-2">
-                    <div className="text-[10px] text-[#9E8B6C]">아군 생존</div>
-                    <div className="font-bold text-[#6FE3A8]">
-                      {sparringAnalysis.result.aliveCount}/{sparringAnalysis.result.totalAllies}부대
-                    </div>
-                  </div>
-                  <div className="rounded bg-[#1C150F] border border-[#3B2D1F] p-2">
-                    <div className="text-[10px] text-[#9E8B6C]">잔여 병력</div>
-                    <div className="font-bold text-[#7CC3F7]">{sparringAnalysis.result.allyHpPct}%</div>
-                  </div>
-                  <div className="rounded bg-[#1C150F] border border-[#3B2D1F] p-2">
-                    <div className="text-[10px] text-[#9E8B6C]">적 주장</div>
-                    <div className="font-bold text-[#FFA598]">Lv.{sparringAnalysis.result.bossLv}</div>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setSparringSeed((s) => s + 1)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#2A2016] hover:bg-[#3A2C1E] border border-[#8F7043] text-xs font-bold text-[#F5E6C8] cursor-pointer"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    다시 대련하기 (#{sparringSeed + 1})
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={!canClaimToday || sparringAnalysis.result.winner !== 'ALLY' || !onClaimSparringReward}
-                    onClick={() => {
-                      if (!onClaimSparringReward) return;
-                      setFeedback(onClaimSparringReward(sparringAnalysis.scenario.title));
-                    }}
-                    className={`px-3 py-1.5 rounded text-xs font-bold ${
-                      canClaimToday && sparringAnalysis.result.winner === 'ALLY' && onClaimSparringReward
-                        ? 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] text-[#17110A] cursor-pointer shadow'
-                        : 'bg-[#1B1611] border border-[#362B20] text-[#7D6C58] cursor-not-allowed'
-                    }`}
-                  >
-                    {!canClaimToday
-                      ? '오늘 대련 보상 수령 완료'
-                      : sparringAnalysis.result.winner === 'ALLY'
-                      ? '일일 대련 보상 수령 (은화 180·위명 40·병서EXP)'
-                      : '승리 시 보상 수령'}
-                  </button>
-                </div>
-              </div>
-
-              <div className="@xl:col-span-5 rounded-lg bg-[#140F0B] border border-[#523E2A] p-3.5 space-y-2">
-                <div className="text-xs font-bold text-[#F5D689]">출정 전력 진단 & 진형 상성</div>
-                <div className="text-[11px] text-[#E6DAC5]">{sparringAnalysis.matchupLabel}</div>
-                <div className="space-y-1.5 pt-1">
-                  {sparringAnalysis.readinessWarnings.length === 0 ? (
-                    <div className="rounded bg-[#122017] border border-[#3E8F61] px-2.5 py-1.5 text-[11px] text-[#9BE8BA]">
-                      · 편성 균형이 안정적입니다. 지금 바로 실전 출정이 가능합니다!
-                    </div>
-                  ) : (
-                    sparringAnalysis.readinessWarnings.map((rec, i) => (
-                      <div
-                        key={i}
-                        className="rounded bg-[#1B140E] border border-[#3C2E20] px-2.5 py-1.5 text-[11px] text-[#D8C7AE]"
-                      >
-                        · {rec}
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-
-      {/* Target Hero Modal for Teaching Stored Training Book */}
+      {/* Teach Modal */}
       {teachModalBook && SKILLS[teachModalBook.skillId] && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
           <div className="w-full max-w-lg rounded-xl bg-[#1C140E] border-2 border-[#C89B4F] p-4 space-y-3 shadow-2xl">
             <div className="flex items-center justify-between border-b border-[#4D3A27] pb-2">
-              <div>
-                <h3 className="text-sm font-extrabold text-[#FFF1D6]">
-                  [{SKILLS[teachModalBook.skillId].name}] ({getSkillBookGradeLabel(teachModalBook.grade)}) 전수 대상
-                </h3>
-                <p className="text-[11px] text-[#C8B598]">
-                  장수별 연무장 스킬은 최대 {MAX_TRAINING_SKILLS}개까지 장착할 수 있습니다.
-                </p>
-              </div>
+              <h3 className="text-sm font-extrabold text-[#FFF1D6]">
+                [{SKILLS[teachModalBook.skillId].name}] (
+                {getSkillBookGradeLabel(teachModalBook.grade)}) 전수 대상 선택
+              </h3>
               <button
                 type="button"
                 onClick={() => setTeachModalBook(null)}
@@ -935,12 +1339,12 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                 닫기
               </button>
             </div>
-
             <div className="max-h-72 overflow-y-auto space-y-1.5 pr-1">
               {ownedHeroes.map((h) => {
                 const tpl = HERO_TEMPLATES[h.id];
                 if (!tpl) return null;
-                const alreadyLearned = h.learnedTrainingSkillIds?.includes(teachModalBook.skillId) ?? false;
+                const alreadyLearned =
+                  h.learnedTrainingSkillIds?.includes(teachModalBook.skillId) ?? false;
                 const curLv = h.skillLevels[teachModalBook.skillId] ?? 1;
                 const initLv = getSkillBookInitialLevel(teachModalBook.grade);
                 const nextLv = alreadyLearned
@@ -976,16 +1380,11 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                         promotionTier={h.promotionTier}
                         size="xs"
                       />
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold truncate">{tpl.name}</div>
-                        <div className="text-[10.5px] font-mono-num text-[#B5A184]">
-                          연무 슬롯 {h.equippedTrainingSkillIds?.length ?? 0}/{MAX_TRAINING_SKILLS}
-                        </div>
-                      </div>
+                      <span className="text-xs font-bold truncate">{tpl.name}</span>
                     </div>
                     <span className="text-[11px] font-bold text-[#F5C469] shrink-0">
                       {maxed
-                        ? '최고 등급'
+                        ? 'MAX'
                         : alreadyLearned
                         ? `승급 (${getSkillGradeBadgeLabel(curLv)} → ${getSkillGradeBadgeLabel(nextLv)})`
                         : `신규 (${getSkillGradeBadgeLabel(nextLv)})`}

@@ -112,6 +112,58 @@ const FORMATION_CLUSTERS: Record<FormationId, FormationCoords> = {
       { x: 25, y: 49 },
     ],
   },
+  // 팔괘진: octagon eight-gate tactical ring
+  BAGUA: {
+    soldiers: [
+      { x: 44, y: 19 },
+      { x: 61, y: 27 },
+      { x: 67, y: 42 },
+      { x: 61, y: 57 },
+      { x: 44, y: 65 },
+      { x: 27, y: 57 },
+      { x: 21, y: 42 },
+      { x: 27, y: 27 },
+    ],
+  },
+  // 배수진: forward all-out double wall
+  BAISHUI: {
+    soldiers: [
+      { x: 68, y: 22 },
+      { x: 68, y: 35 },
+      { x: 68, y: 49 },
+      { x: 68, y: 62 },
+      { x: 52, y: 28 },
+      { x: 52, y: 42 },
+      { x: 52, y: 56 },
+      { x: 35, y: 42 },
+    ],
+  },
+  // 육화진: six-petal balanced center formation
+  HEXAGRAM: {
+    soldiers: [
+      { x: 44, y: 42 },
+      { x: 61, y: 42 },
+      { x: 53, y: 24 },
+      { x: 35, y: 24 },
+      { x: 26, y: 42 },
+      { x: 35, y: 60 },
+      { x: 53, y: 60 },
+    ],
+  },
+  // 철통진: concentric impenetrable iron circle
+  IRON_BUCKET: {
+    soldiers: [
+      { x: 44, y: 42 },
+      { x: 44, y: 21 },
+      { x: 62, y: 30 },
+      { x: 64, y: 52 },
+      { x: 44, y: 63 },
+      { x: 24, y: 52 },
+      { x: 26, y: 30 },
+      { x: 52, y: 42 },
+      { x: 34, y: 42 },
+    ],
+  },
 };
 
 export const FormationShapeIcon: React.FC<{
@@ -149,6 +201,24 @@ export const FormationShapeIcon: React.FC<{
       )}
       {formationId === 'CRESCENT' && (
         <path d="M17 5 A8 8 0 1 0 17 19 A6 6 0 1 1 17 5 Z" fill={fill} stroke={stroke} strokeWidth="1.3" />
+      )}
+      {formationId === 'BAGUA' && (
+        <polygon points="12,3 18.5,6.5 21,12 18.5,17.5 12,21 5.5,17.5 3,12 5.5,6.5" fill="none" stroke={stroke} strokeWidth="1.9" />
+      )}
+      {formationId === 'BAISHUI' && (
+        <path d="M5 4 L5 20 M10 6 L19 12 L10 18 Z" fill={fill} stroke={stroke} strokeWidth="1.6" strokeLinejoin="round" />
+      )}
+      {formationId === 'HEXAGRAM' && (
+        <>
+          <polygon points="12,3 20,16 4,16" fill="none" stroke={stroke} strokeWidth="1.5" />
+          <polygon points="12,21 20,8 4,8" fill="none" stroke={stroke} strokeWidth="1.5" />
+        </>
+      )}
+      {formationId === 'IRON_BUCKET' && (
+        <>
+          <circle cx="12" cy="12" r="8.5" fill="none" stroke={stroke} strokeWidth="2.1" />
+          <circle cx="12" cy="12" r="3.5" fill={fill} />
+        </>
       )}
     </svg>
   );

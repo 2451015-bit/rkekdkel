@@ -1,5 +1,19 @@
 import React, { useMemo, useState } from 'react';
-import { Swords, BookOpen, Wine, Handshake, Sparkles, Library, UserPlus, MessageCircle, Gift, ShieldCheck, RotateCcw } from 'lucide-react';
+import {
+  Swords,
+  BookOpen,
+  Wine,
+  Handshake,
+  Sparkles,
+  Library,
+  UserPlus,
+  MessageCircle,
+  Gift,
+  Users,
+  Lock,
+  CheckCircle2,
+  X,
+} from 'lucide-react';
 import {
   COMBO_SKILLS,
   ELEMENT_INFO,
@@ -10,9 +24,23 @@ import {
   TROOP_CLASSES,
   makePairKey,
 } from '../data/gameData';
-import { BondState, GameSaveState, HeroInstance } from '../types/game';
-import { getAffectionLevel, getHeroAffectionCap } from '../utils/combatMath';
-import { SPARRING_SCENARIOS, runSparringAnalysis } from '../utils/progressionLogic';
+import {
+  CHILD_STAGE_NAMES,
+  FAMILY_LINEAGES,
+  UNION_SECTORS,
+  checkLineageFirstGenRequirements,
+  computeChildInheritedStats,
+  createInitialFamilyChronicle,
+  evaluateFamilyUnion,
+} from '../data/familyUnionData';
+import {
+  BondState,
+  FamilyChronicleState,
+  GameSaveState,
+  HeroInstance,
+  UnionSectorId,
+} from '../types/game';
+import { getAffectionLevel, getHeroAffectionCap, getPromotionLabel } from '../utils/combatMath';
 import { HeroPortrait } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
 
@@ -22,10 +50,10 @@ interface InteractionViewProps {
   gold: number;
   giftWine: number;
   day?: number;
-  lastArenaRewardDay?: number;
   lastJointTrainingDay?: number;
   claimedAffectionRewardKeys?: string[];
   saveSnapshot?: GameSaveState;
+  familyChronicle?: FamilyChronicleState;
   compact?: boolean;
   onPerformInteraction: (
     heroA: string,
@@ -35,7 +63,9 @@ interface InteractionViewProps {
   onTalkOrGiftHero: (heroId: string, kind: 'TALK' | 'GIFT') => string;
   onClaimAffectionReward?: (heroId: string, milestone: 30 | 60 | 90) => string;
   onJointTraining?: (heroA: string, heroB: string) => string;
-  onClaimSparringReward?: (scenarioTitle: string) => string;
+  onUnlockFamilyChild?: (lineageId: string) => { ok: boolean; message: string };
+  onTrainFamilyChild?: (lineageId: string) => { ok: boolean; message: string };
+  onAssignUnionMember?: (memberId: string, sectorId: UnionSectorId | null) => { ok: boolean; message: string };
   onOpenRecruit: () => void;
 }
 
@@ -145,29 +175,40 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
   gold,
   giftWine,
   day = 1,
-  lastArenaRewardDay = 0,
   lastJointTrainingDay = 0,
   claimedAffectionRewardKeys = [],
   saveSnapshot,
+  familyChronicle,
   compact = false,
   onPerformInteraction,
   onTalkOrGiftHero,
   onClaimAffectionReward,
   onJointTraining,
-  onClaimSparringReward,
+  onUnlockFamilyChild,
+  onTrainFamilyChild,
+  onAssignUnionMember,
   onOpenRecruit,
 }) => {
   const recruitedIds = useMemo(() => Object.keys(roster), [roster]);
-  const [subTab, setSubTab] = useState<'CAMP' | 'CODEX' | 'ARENA'>('CAMP');
+  const [subTab, setSubTab] = useState<'CAMP' | 'CODEX' | 'FAMILY'>('CAMP');
   const [codexHeroFilter, setCodexHeroFilter] = useState<string>('ALL');
   const [codexCatFilter, setCodexCatFilter] = useState<'ALL' | 'OATH_TRUST' | 'RIVAL' | 'COMBO'>('ALL');
-  const [selectedScenarioId, setSelectedScenarioId] = useState<string>(SPARRING_SCENARIOS[0].id);
-  const [sparringSeed, setSparringSeed] = useState<number>(1);
-  const [arenaFeedback, setArenaFeedback] = useState<string | null>(null);
+  const [rivalFilter, setRivalFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
+  const [selectedUnionSector, setSelectedUnionSector] = useState<UnionSectorId>('ATK');
+  const [familyFeedback, setFamilyFeedback] = useState<string | null>(null);
 
   const [heroA, setHeroA] = useState<string>(recruitedIds[0] ?? '');
   const [heroB, setHeroB] = useState<string>(recruitedIds[1] ?? recruitedIds[0] ?? '');
   const [lastDialogue, setLastDialogue] = useState<string | null>(null);
+
+  const liveChronicle = useMemo(
+    () => familyChronicle ?? saveSnapshot?.familyChronicle ?? createInitialFamilyChronicle(),
+    [familyChronicle, saveSnapshot?.familyChronicle]
+  );
+  const unionEval = useMemo(
+    () => evaluateFamilyUnion({ roster, familyChronicle: liveChronicle }),
+    [roster, liveChronicle]
+  );
 
   const validA = roster[heroA] ? heroA : recruitedIds[0];
   const validB =
@@ -272,18 +313,18 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
             인연·합동기 도감 ({discoveredCount}/{Object.keys(HISTORICAL_BONDS).length})
           </button>
           <button
-            data-testid="interaction-tab-arena"
-            onClick={() => setSubTab('ARENA')}
+            data-testid="interaction-tab-family"
+            onClick={() => setSubTab('FAMILY')}
             className={`inline-flex items-center gap-1.5 ${
               compact ? 'px-2.5 py-1.5 text-[11px]' : 'px-4 py-2 text-xs'
             } rounded font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-              subTab === 'ARENA'
+              subTab === 'FAMILY'
                 ? 'bg-gradient-to-b from-[#C99C4A] to-[#8F6B32] text-[#1A120A] shadow'
                 : 'text-[#CBBAA0] hover:text-[#FFF3D6]'
             }`}
           >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            전술 연무장 · 모의 대련
+            <Users className="w-3.5 h-3.5" />
+            가족 연대기 · 유니온 (Lv.{unionEval.totalUnionLevel})
           </button>
         </div>
 
@@ -824,42 +865,79 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
             </div>
           </div>
 
-          {/* Designated Primary Rivals (Off-field Permanent Synergy) Directory */}
-          <div className={`rounded-xl bg-[#1C2026] border border-[#2A303B] ${compact ? 'p-2.5 space-y-2.5' : 'p-3.5 @2xl:p-5 space-y-3 @2xl:space-y-4'}`}>
-            <div className="flex flex-col @lg:flex-row @lg:items-center justify-between gap-2 border-b border-[#2A303B] pb-2.5">
+          {/* Designated Primary Rivals (Simplified Quick-Scan Synergy Panel) */}
+          <div className={`rounded-xl bg-[#1C2026] border border-[#2A303B] ${compact ? 'p-2.5 space-y-2' : 'p-3.5 @2xl:p-5 space-y-3'}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2A303B] pb-2">
               <div>
-                <h2 className="text-sm @2xl:text-lg font-bold text-[#F3EFE8]">무장별 숙적 상시 시너지 (미출정 자동 발동)</h2>
-                <p className="text-[11px] @xl:text-xs text-[#9EA4B0] mt-0.5">
-                  각 무장에게 지정된 숙적을 막사에 보유하기만 하면, 숙적이 전장에 출정하지 않아도 핵심 스탯(+2~4)과 전투력(공/책 +8% · 방 +5% · 치명 +4%)이 상시 상승합니다.
+                <h2 className="text-sm @2xl:text-base font-bold text-[#F3EFE8]">
+                  무장별 숙적 상시 시너지
+                </h2>
+                <p className="text-[11px] text-[#9EA4B0] mt-0.5">
+                  숙적 쌍을 함께 보유하면 미출정 시에도 자동 적용 (+2~4 스탯 · 공/책 +8% · 방 +5% · 치명 +4%)
                 </p>
               </div>
+              <div className="flex items-center gap-1 p-0.5 bg-[#14171C] rounded-lg border border-[#2A303B]">
+                {(
+                  [
+                    { id: 'ALL', label: '전체' },
+                    { id: 'ACTIVE', label: '발동중' },
+                    { id: 'INACTIVE', label: '미발동' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setRivalFilter(tab.id)}
+                    className={`px-2.5 py-1 rounded text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer ${
+                      rivalFilter === tab.id
+                        ? 'bg-[#D4A853] text-[#17110A]'
+                        : 'text-[#9EA4B0] hover:text-[#F3EFE8]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-3 gap-2.5 @2xl:gap-3">
-              {Object.values(HERO_TEMPLATES).map((h) => {
-                const pr = HERO_PRIMARY_RIVAL[h.id];
-                const rivalTpl = pr ? HERO_TEMPLATES[pr.rivalId] : undefined;
-                if (!pr || !rivalTpl) return null;
-                const active = Boolean(roster[h.id] && roster[rivalTpl.id]);
-                return (
+            <div className="grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-4 gap-2">
+              {Object.values(HERO_TEMPLATES)
+                .map((h) => {
+                  const pr = HERO_PRIMARY_RIVAL[h.id];
+                  const rivalTpl = pr ? HERO_TEMPLATES[pr.rivalId] : undefined;
+                  if (!pr || !rivalTpl) return null;
+                  const active = Boolean(roster[h.id] && roster[rivalTpl.id]);
+                  return { h, pr, rivalTpl, active };
+                })
+                .filter((x): x is NonNullable<typeof x> => Boolean(x))
+                .filter((x) => {
+                  if (rivalFilter === 'ACTIVE') return x.active;
+                  if (rivalFilter === 'INACTIVE') return !x.active;
+                  return true;
+                })
+                .map(({ h, pr, rivalTpl, active }) => (
                   <div
                     key={h.id}
-                    className={`${compact ? 'p-2.5' : 'p-3.5'} rounded-lg border space-y-1 ${
+                    className={`px-2.5 py-2 rounded-lg border flex items-center justify-between gap-2 ${
                       active ? 'bg-[#211818] border-[#E05A47]/70' : 'bg-[#16191E] border-[#282E39]'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-bold text-[#F3EFE8]">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-[#F3EFE8] truncate">
                         {h.name} ↔ {rivalTpl.name}
-                      </span>
-                      <span className={`font-semibold ${active ? 'text-[#4CA97E]' : 'text-[#8E96A4]'}`}>
-                        {active ? '미출정 상시 발동 중' : roster[h.id] ? `${rivalTpl.name} 미보유` : '미등용'}
-                      </span>
+                      </div>
+                      <div className="text-[10.5px] text-[#D4A853] truncate">{pr.title}</div>
                     </div>
-                    <div className="text-[11px] font-semibold text-[#D4A853]">{pr.title}</div>
-                    <p className="text-[11px] text-[#9EA4B0] leading-snug">{pr.offFieldFlavor}</p>
+                    <span
+                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded whitespace-nowrap shrink-0 ${
+                        active
+                          ? 'bg-[#1B3A29] text-[#6EE7B7] border border-[#4CA97E]/50'
+                          : 'bg-[#1E232B] text-[#8E96A4] border border-[#343B47]'
+                      }`}
+                    >
+                      {active ? '상시 발동' : roster[h.id] ? `${rivalTpl.name} 필요` : '미등용'}
+                    </span>
                   </div>
-                );
-              })}
+                ))}
             </div>
           </div>
 
@@ -1004,159 +1082,411 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
         </div>
       )}
 
-      {subTab === 'ARENA' && (() => {
-        const sparringAnalysis = saveSnapshot
-          ? runSparringAnalysis(saveSnapshot, selectedScenarioId, sparringSeed)
-          : null;
-        const canClaimToday = lastArenaRewardDay < day;
+      {subTab === 'FAMILY' && (() => {
+        const currentSectorDef =
+          UNION_SECTORS.find((s) => s.id === selectedUnionSector) ?? UNION_SECTORS[0];
+        const assignedByMember = new Map<string, UnionSectorId>();
+        for (const sec of UNION_SECTORS) {
+          for (const mid of liveChronicle.unionBoardAssignments?.[sec.id] ?? []) {
+            assignedByMember.set(mid, sec.id);
+          }
+        }
+        const unlockedChildrenList = Object.values(liveChronicle.children ?? {}).filter(
+          (c) => c.unlocked
+        );
+        const stones = saveSnapshot?.refinementStones ?? 0;
+        const fame = saveSnapshot?.fame ?? 0;
+
         return (
-          <div data-testid="tactical-arena-panel" className={compact ? 'space-y-3' : 'space-y-4'}>
-            <div className="rounded-xl bg-[#1F1711] border-2 border-[#7A5E39] p-4 space-y-3">
+          <div data-testid="family-chronicle-panel" className={compact ? 'space-y-3' : 'space-y-4'}>
+            {familyFeedback && (
+              <div className="px-3.5 py-2 rounded-lg border border-[#E5BC66]/70 bg-[#241B12] text-xs font-semibold text-[#F7E5BC] flex items-center justify-between gap-2">
+                <span>{familyFeedback}</span>
+                <button
+                  type="button"
+                  onClick={() => setFamilyFeedback(null)}
+                  className="text-[#B7A68E] hover:text-white cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {/* Maple-Union Style Clan Mastery Board */}
+            <div className="rounded-xl bg-gradient-to-b from-[#241B13] to-[#17110C] border-2 border-[#7E613B] p-3.5 @2xl:p-4 space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4E3B29] pb-2.5">
                 <div>
-                  <h2 className="text-sm @xl:text-base font-bold text-[#F7E6C4] flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-[#65D16E]" />
-                    전술 연무장 · 모의 대련 및 진형 약점 진단
-                  </h2>
-                  <p className="text-[11px] text-[#CBBAA0] mt-0.5">
-                    현재 편성된 출정 부대로 5단계 정예 모의군과 실시간 모의전을 치러 승률·진형·병종 보완점을 진단합니다.
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="text-sm @2xl:text-base font-black"
+                      style={{ color: unionEval.currentRank.color }}
+                    >
+                      {unionEval.currentRank.title}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-[#140F0A] border border-[#5B4532] text-[11px] font-mono-num font-bold text-[#F5D689]">
+                      총 유니온 Lv.{unionEval.totalUnionLevel}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#C5B49C] mt-0.5">
+                    1세대 합산 Lv.{unionEval.heroUnionLevel} + 2세 후계 합산 Lv.{unionEval.childUnionLevel}
+                    {unionEval.nextRank
+                      ? ` · 다음 등급 [${unionEval.nextRank.title}]까지 ${Math.max(
+                          0,
+                          unionEval.nextRank.requiredUnionLevel - unionEval.totalUnionLevel
+                        )} Lv 남음`
+                      : ' · 최고 슈프림 등급 달성'}
                   </p>
                 </div>
-                <span className="text-xs font-mono-num text-[#F5D689]">
-                  금일 연무 보상: {canClaimToday ? '승리 시 수령 가능' : '수령 완료'}
+                <div className="text-xs font-mono-num text-[#DFD1BC] flex items-center gap-2">
+                  <span className="px-2.5 py-1 rounded bg-[#140F0A] border border-[#5B4532]">
+                    유니온 슬롯{' '}
+                    <strong className="text-[#65D16E]">
+                      {unionEval.totalAssignedCount}/{unionEval.maxBoardSlots}
+                    </strong>
+                  </span>
+                  <span className="px-2.5 py-1 rounded bg-[#140F0A] border border-[#5B4532]">
+                    전투 은화 <strong className="text-[#F5D689]">+{unionEval.bonuses.goldBonusPct}%</strong>
+                  </span>
+                </div>
+              </div>
+
+              {/* Active Union Global Stat Bar */}
+              <div className="grid grid-cols-2 @sm:grid-cols-4 @2xl:grid-cols-6 gap-1.5 text-[11px] font-mono-num">
+                <div className="px-2.5 py-1.5 rounded bg-[#130E0A] border border-[#3E2F21]">
+                  공·책·방·병력{' '}
+                  <strong className="text-[#F5D689]">
+                    +{unionEval.bonuses.atkPct}%/{unionEval.bonuses.magPct}%/{unionEval.bonuses.defPct}%/{unionEval.bonuses.hpPct}%
+                  </strong>
+                </div>
+                <div className="px-2.5 py-1.5 rounded bg-[#130E0A] border border-[#3E2F21]">
+                  치명·치피{' '}
+                  <strong className="text-[#FB7185]">
+                    +{unionEval.bonuses.critRatePct}% / +{unionEval.bonuses.critDmgPct}%
+                  </strong>
+                </div>
+                <div className="px-2.5 py-1.5 rounded bg-[#130E0A] border border-[#3E2F21]">
+                  회피·스턴적중{' '}
+                  <strong className="text-[#38BDF8]">
+                    +{unionEval.bonuses.evadePct}% / +{unionEval.bonuses.stunAccuracyPct}%
+                  </strong>
+                </div>
+                <div className="px-2.5 py-1.5 rounded bg-[#130E0A] border border-[#3E2F21]">
+                  마법방어 <strong className="text-[#C084FC]">+{unionEval.bonuses.magDef}</strong>
+                </div>
+                <div className="px-2.5 py-1.5 rounded bg-[#130E0A] border border-[#3E2F21]">
+                  스턴저항 <strong className="text-[#A78BFA]">+{unionEval.bonuses.stunResistPct}%</strong>
+                </div>
+                <div className="px-2.5 py-1.5 rounded bg-[#130E0A] border border-[#3E2F21]">
+                  피해 리덕션 <strong className="text-[#34D399]">+{unionEval.bonuses.dmgReductionPct}%</strong>
+                </div>
+              </div>
+
+              {/* 8 Union Sectors Grid + Member Assignment */}
+              <div className="grid grid-cols-1 @xl:grid-cols-12 gap-3">
+                <div className="@xl:col-span-7 grid grid-cols-2 @sm:grid-cols-4 gap-2">
+                  {UNION_SECTORS.map((sec) => {
+                    const isSel = sec.id === selectedUnionSector;
+                    const assignedIds = liveChronicle.unionBoardAssignments?.[sec.id] ?? [];
+                    const pwr = unionEval.sectorPower[sec.id] ?? 0;
+                    return (
+                      <button
+                        key={sec.id}
+                        type="button"
+                        onClick={() => setSelectedUnionSector(sec.id)}
+                        className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer space-y-1 ${
+                          isSel
+                            ? 'bg-[#2C2014] border-[#F5D689] shadow'
+                            : 'bg-[#140F0B] border-[#3F3122] hover:border-[#8F7043]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-xs font-extrabold" style={{ color: sec.accentColor }}>
+                            [{sec.hanja}] {sec.name.replace(' 구역', '')}
+                          </span>
+                          <span className="text-[10px] font-mono-num text-[#DFCAA2]">
+                            점령 {pwr}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-[#B8A68B] truncate">{sec.perPowerUnitLabel}</div>
+                        <div className="text-[10px] font-mono-num text-[#65D16E]">
+                          배치 {assignedIds.length}명
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="@xl:col-span-5 rounded-lg bg-[#130E0A] border border-[#4B392A] p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-extrabold" style={{ color: currentSectorDef.accentColor }}>
+                        {currentSectorDef.name} 배치 관리
+                      </div>
+                      <div className="text-[10.5px] text-[#B8A68B]">{currentSectorDef.perPowerUnitLabel}</div>
+                    </div>
+                    <span className="text-[10.5px] font-mono-num text-[#F5D689]">
+                      슬롯 {unionEval.totalAssignedCount}/{unionEval.maxBoardSlots}
+                    </span>
+                  </div>
+
+                  <div className="max-h-[190px] overflow-y-auto space-y-1 pr-1">
+                    {unlockedChildrenList.map((ch) => {
+                      const mid = `child_${ch.lineageId}`;
+                      const curSec = assignedByMember.get(mid);
+                      const inThis = curSec === selectedUnionSector;
+                      return (
+                        <div
+                          key={mid}
+                          className="flex items-center justify-between gap-2 px-2 py-1.5 rounded bg-[#1B150E] border border-[#4B3A28] text-xs"
+                        >
+                          <div className="min-w-0">
+                            <span className="font-bold text-[#F5D689]">[2세] {ch.name}</span>
+                            <span className="text-[10.5px] font-mono-num text-[#B8A68B] ml-1.5">
+                              Lv.{ch.level} · {CHILD_STAGE_NAMES[ch.stage].split(' ')[0]}
+                            </span>
+                          </div>
+                          {inThis ? (
+                            <button
+                              type="button"
+                              disabled={!onAssignUnionMember}
+                              onClick={() => {
+                                if (!onAssignUnionMember) return;
+                                setFamilyFeedback(onAssignUnionMember(mid, null).message);
+                              }}
+                              className="px-2 py-0.5 rounded bg-[#3A1E1B] border border-[#E05A47]/60 text-[10.5px] font-bold text-[#FFB4A8] cursor-pointer whitespace-nowrap shrink-0"
+                            >
+                              배치 해제
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={!onAssignUnionMember}
+                              onClick={() => {
+                                if (!onAssignUnionMember) return;
+                                setFamilyFeedback(onAssignUnionMember(mid, selectedUnionSector).message);
+                              }}
+                              className="px-2 py-0.5 rounded bg-[#223829] border border-[#54B974]/60 text-[10.5px] font-bold text-[#93F5B3] cursor-pointer whitespace-nowrap shrink-0"
+                            >
+                              {curSec ? '이 구역으로 이동' : '구역 배치'}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+
+                    {recruitedIds.map((hid) => {
+                      const h = roster[hid];
+                      const tpl = HERO_TEMPLATES[hid];
+                      if (!h || !tpl) return null;
+                      const curSec = assignedByMember.get(hid);
+                      const inThis = curSec === selectedUnionSector;
+                      return (
+                        <div
+                          key={hid}
+                          className="flex items-center justify-between gap-2 px-2 py-1.5 rounded bg-[#17120D] border border-[#3B2E21] text-xs"
+                        >
+                          <div className="min-w-0">
+                            <span className="font-bold text-[#F3E7D2]">{tpl.name}</span>
+                            <span className="text-[10.5px] font-mono-num text-[#9D8B72] ml-1.5">
+                              Lv.{h.level} · {getPromotionLabel(h.promotionTier ?? 0)}
+                            </span>
+                          </div>
+                          {inThis ? (
+                            <button
+                              type="button"
+                              disabled={!onAssignUnionMember}
+                              onClick={() => {
+                                if (!onAssignUnionMember) return;
+                                setFamilyFeedback(onAssignUnionMember(hid, null).message);
+                              }}
+                              className="px-2 py-0.5 rounded bg-[#3A1E1B] border border-[#E05A47]/60 text-[10.5px] font-bold text-[#FFB4A8] cursor-pointer whitespace-nowrap shrink-0"
+                            >
+                              배치 해제
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={!onAssignUnionMember}
+                              onClick={() => {
+                                if (!onAssignUnionMember) return;
+                                setFamilyFeedback(onAssignUnionMember(hid, selectedUnionSector).message);
+                              }}
+                              className="px-2 py-0.5 rounded bg-[#243242] border border-[#60A5FA]/60 text-[10.5px] font-bold text-[#BAE0FF] cursor-pointer whitespace-nowrap shrink-0"
+                            >
+                              {curSec ? '이 구역으로 이동' : '구역 배치'}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* 1st-Gen Mandatory Lineage & 2nd-Gen Child Raising */}
+            <div className="rounded-xl bg-[#1C1610] border border-[#6E5333] p-3.5 @2xl:p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4E3B29] pb-2">
+                <div>
+                  <h2 className="text-sm @2xl:text-base font-bold text-[#F7E6C4]">
+                    가문 연대기 · 2세 아이 육성 (1세대 필수 육성 조건)
+                  </h2>
+                  <p className="text-[11px] text-[#C5B49C] mt-0.5">
+                    각 가문의 1세대 부모 장수를 지정 레벨·등급·친화도까지 성장시켜야만 2세 후계를 해금하고 유니온 전력을 키울 수 있습니다.
+                  </p>
+                </div>
+                <span className="text-[11px] font-mono-num text-[#DFCAA2]">
+                  은화 {gold.toLocaleString()} · 수련석 {stones} · 위명 {fame}
                 </span>
               </div>
 
-              {/* Scenario Selector */}
-              <div className="grid grid-cols-1 @md:grid-cols-3 @2xl:grid-cols-5 gap-2">
-                {SPARRING_SCENARIOS.map((sc) => {
-                  const active = selectedScenarioId === sc.id;
+              <div className="grid grid-cols-1 @lg:grid-cols-2 gap-3">
+                {FAMILY_LINEAGES.map((lin) => {
+                  const req = checkLineageFirstGenRequirements(lin, { roster });
+                  const child = liveChronicle.children?.[lin.id];
+                  const portraitTpl = HERO_TEMPLATES[lin.portraitHeroId];
+                  const inherited = computeChildInheritedStats(
+                    lin,
+                    { roster },
+                    child?.level ?? 1,
+                    child?.stage ?? 0
+                  );
+                  const trainGoldCost = 250 + (child?.level ?? 1) * 60;
+                  const trainStoneCost = 2 + Math.floor((child?.level ?? 1) / 4);
+
                   return (
-                    <button
-                      key={sc.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedScenarioId(sc.id);
-                        setArenaFeedback(null);
-                      }}
-                      className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
-                        active
-                          ? 'bg-[#332417] border-[#F5D689] text-[#FFF3D6]'
-                          : 'bg-[#15100C] border-[#423223] text-[#CBBAA0] hover:border-[#8F7043]'
+                    <div
+                      key={lin.id}
+                      className={`p-3 rounded-xl border space-y-2.5 ${
+                        child?.unlocked
+                          ? 'bg-[#1D241C] border-[#54B974]/60'
+                          : req.metAll
+                          ? 'bg-[#261D13] border-[#E5BC66]'
+                          : 'bg-[#15110C] border-[#3F3122]'
                       }`}
                     >
-                      <div className="text-xs font-bold truncate">{sc.title}</div>
-                      <div className="text-[10.5px] font-mono-num text-[#E5BC66] mt-0.5">
-                        난이도 {sc.difficulty} · 권장 Lv.{sc.recommendedLevel}
+                      <div className="flex items-start justify-between gap-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {portraitTpl && (
+                            <HeroPortrait
+                              src={portraitTpl.portraitUrl}
+                              name={lin.childDefaultName}
+                              element={portraitTpl.element}
+                              size="sm"
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <div className="text-xs font-black text-[#F7E6C4] truncate">
+                              [{lin.hanja}] {lin.houseName}
+                            </div>
+                            <div className="text-xs font-bold text-[#E5BC66] mt-0.5">
+                              후계: {child?.name ?? lin.childDefaultName} · {lin.specialtyLabel}
+                            </div>
+                            <div className="text-[10.5px] text-[#B8A68B] mt-0.5">{lin.unionBonusNote}</div>
+                          </div>
+                        </div>
+
+                        {child?.unlocked ? (
+                          <span className="px-2 py-0.5 rounded bg-[#183524] border border-[#4CA97E] text-[10.5px] font-mono-num font-bold text-[#86EFAC] whitespace-nowrap shrink-0">
+                            Lv.{child.level} · {CHILD_STAGE_NAMES[child.stage]}
+                          </span>
+                        ) : req.metAll ? (
+                          <span className="px-2 py-0.5 rounded bg-[#3A2B14] border border-[#E5BC66] text-[10.5px] font-bold text-[#F5D689] whitespace-nowrap shrink-0">
+                            해금 가능
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#1F1914] border border-[#4D3D2D] text-[10.5px] font-bold text-[#A6957E] whitespace-nowrap shrink-0">
+                            <Lock className="w-3 h-3" />
+                            1세대 조건 필요
+                          </span>
+                        )}
                       </div>
-                    </button>
+
+                      {/* 1st-Gen Mandatory Checkboxes */}
+                      <div className="grid grid-cols-1 @sm:grid-cols-2 gap-1.5">
+                        {req.checks.map((chk) => (
+                          <div
+                            key={chk.heroId}
+                            className={`px-2 py-1.5 rounded border text-[10.5px] flex items-center justify-between gap-1 ${
+                              chk.passed
+                                ? 'bg-[#15251B] border-[#3F8E62] text-[#86EFAC]'
+                                : 'bg-[#14100B] border-[#3A2D20] text-[#CBB89A]'
+                            }`}
+                          >
+                            <span className="font-bold truncate flex items-center gap-1">
+                              {chk.passed && <CheckCircle2 className="w-3 h-3 shrink-0" />}
+                              {chk.heroName}
+                            </span>
+                            <span className="font-mono-num shrink-0">
+                              {!chk.owned
+                                ? '미등용'
+                                : `Lv.${chk.level}/${lin.requiredParentLevel} · ${getPromotionLabel(
+                                    chk.tier
+                                  )} · 호감 ${chk.affection}/${lin.requiredAffection}`}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Unlock or Child Training Action */}
+                      {child?.unlocked ? (
+                        <div className="pt-2 border-t border-[#3E3022] flex flex-wrap items-center justify-between gap-2">
+                          <div className="text-[11px] font-mono-num text-[#DFCAA2]">
+                            계승 스탯: 무 {inherited.str} · 지 {inherited.int} · 통 {inherited.ldr} · 민{' '}
+                            {inherited.agi}
+                          </div>
+                          <button
+                            type="button"
+                            disabled={
+                              !onTrainFamilyChild ||
+                              child.level >= 30 ||
+                              gold < trainGoldCost ||
+                              stones < trainStoneCost
+                            }
+                            onClick={() => {
+                              if (!onTrainFamilyChild) return;
+                              setFamilyFeedback(onTrainFamilyChild(lin.id).message);
+                            }}
+                            className={`px-3 py-1.5 rounded text-xs font-bold whitespace-nowrap shrink-0 ${
+                              child.level >= 30
+                                ? 'bg-[#193324] border border-[#4CA97E] text-[#86EFAC] cursor-default'
+                                : gold >= trainGoldCost && stones >= trainStoneCost && onTrainFamilyChild
+                                ? 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] text-[#17110A] cursor-pointer shadow'
+                                : 'bg-[#17120D] border border-[#3B2E21] text-[#7D6C58] cursor-not-allowed'
+                            }`}
+                          >
+                            {child.level >= 30
+                              ? '성인 전승 완성 (Lv.30)'
+                              : `아이 훈육 +1Lv (은화 ${trainGoldCost} · 수련석 ${trainStoneCost})`}
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="pt-2 border-t border-[#3E3022] flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[10.5px] text-[#9E8E78]">
+                            필수: Lv.{lin.requiredParentLevel} · {getPromotionLabel(lin.requiredParentTier)} 이상 · 친화{' '}
+                            {lin.requiredAffection}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={!req.metAll || !onUnlockFamilyChild || gold < 500}
+                            onClick={() => {
+                              if (!onUnlockFamilyChild) return;
+                              setFamilyFeedback(onUnlockFamilyChild(lin.id).message);
+                            }}
+                            className={`px-3 py-1.5 rounded text-xs font-bold whitespace-nowrap shrink-0 ${
+                              req.metAll && gold >= 500 && onUnlockFamilyChild
+                                ? 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] text-[#17110A] cursor-pointer shadow'
+                                : 'bg-[#17120D] border border-[#3B2E21] text-[#7D6C58] cursor-not-allowed'
+                            }`}
+                          >
+                            2세 해금 (은화 500)
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   );
                 })}
               </div>
-
-              {sparringAnalysis ? (
-                <div className="grid grid-cols-1 @xl:grid-cols-12 gap-3 pt-1">
-                  <div className="@xl:col-span-7 rounded-lg bg-[#140F0B] border border-[#523E2A] p-3.5 space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-sm font-bold text-[#FAF0DC]">
-                        {sparringAnalysis.scenario.title}
-                      </span>
-                      <span
-                        className={`px-2.5 py-0.5 rounded font-mono-num text-xs font-black ${
-                          sparringAnalysis.result.winner === 'ALLY'
-                            ? 'bg-[#193A28] border border-[#4CA97E] text-[#86EFAC]'
-                            : 'bg-[#3D1A18] border border-[#E05A47] text-[#FFA598]'
-                        }`}
-                      >
-                        {sparringAnalysis.result.winner === 'ALLY'
-                          ? '모의전 승전!'
-                          : sparringAnalysis.result.winner === 'DRAW'
-                          ? '무승부 접전'
-                          : '모의전 패퇴'}
-                      </span>
-                    </div>
-                    <p className="text-xs text-[#CBBAA0]">{sparringAnalysis.scenario.description}</p>
-                    <div className="grid grid-cols-2 @sm:grid-cols-4 gap-2 text-xs font-mono-num">
-                      <div className="rounded bg-[#1C150F] border border-[#3B2D1F] p-2">
-                        <div className="text-[10px] text-[#9E8B6C]">소요 턴</div>
-                        <div className="font-bold text-[#F5E6C8]">{sparringAnalysis.result.turns}턴</div>
-                      </div>
-                      <div className="rounded bg-[#1C150F] border border-[#3B2D1F] p-2">
-                        <div className="text-[10px] text-[#9E8B6C]">아군 생존</div>
-                        <div className="font-bold text-[#6FE3A8]">
-                          {sparringAnalysis.result.aliveCount}/{sparringAnalysis.result.totalAllies}부대
-                        </div>
-                      </div>
-                      <div className="rounded bg-[#1C150F] border border-[#3B2D1F] p-2">
-                        <div className="text-[10px] text-[#9E8B6C]">잔여 병력</div>
-                        <div className="font-bold text-[#7CC3F7]">{sparringAnalysis.result.allyHpPct}%</div>
-                      </div>
-                      <div className="rounded bg-[#1C150F] border border-[#3B2D1F] p-2">
-                        <div className="text-[10px] text-[#9E8B6C]">적 주장</div>
-                        <div className="font-bold text-[#FFA598]">Lv.{sparringAnalysis.result.bossLv}</div>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => setSparringSeed((s) => s + 1)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#2A2016] hover:bg-[#3A2C1E] border border-[#8F7043] text-xs font-bold text-[#F5E6C8] cursor-pointer"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        다른 난수로 모의 재대련 (#{sparringSeed + 1})
-                      </button>
-
-                      <button
-                        type="button"
-                        data-testid="arena-claim-reward-btn"
-                        disabled={!canClaimToday || sparringAnalysis.result.winner !== 'ALLY' || !onClaimSparringReward}
-                        onClick={() => {
-                          if (!onClaimSparringReward) return;
-                          setArenaFeedback(onClaimSparringReward(sparringAnalysis.scenario.title));
-                        }}
-                        className={`px-3 py-1.5 rounded text-xs font-bold ${
-                          canClaimToday && sparringAnalysis.result.winner === 'ALLY' && onClaimSparringReward
-                            ? 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] text-[#17110A] cursor-pointer shadow'
-                            : 'bg-[#1B1611] border border-[#362B20] text-[#7D6C58] cursor-not-allowed'
-                        }`}
-                      >
-                        {!canClaimToday
-                          ? '오늘 연무 보상 수령 완료'
-                          : sparringAnalysis.result.winner === 'ALLY'
-                          ? '일일 연무 보상 수령 (은화 180·위명 40·병서EXP)'
-                          : '모의전 승리 시 보상 수령'}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="@xl:col-span-5 rounded-lg bg-[#140F0B] border border-[#523E2A] p-3.5 space-y-2">
-                    <div className="text-xs font-bold text-[#F5D689]">출정 전력 진단 & 진형 상성</div>
-                    <div className="text-[11px] text-[#E6DAC5]">{sparringAnalysis.matchupLabel}</div>
-                    <div className="border-t border-[#362A1D] pt-2 space-y-1.5">
-                      {sparringAnalysis.readinessWarnings.length === 0 ? (
-                        <div className="text-xs text-[#65D16E] font-semibold">
-                          현재 출정 편성의 병종·전열·회복 균형이 매우 우수합니다!
-                        </div>
-                      ) : (
-                        sparringAnalysis.readinessWarnings.map((w, idx) => (
-                          <div key={idx} className="text-[11px] text-[#FFB8AE] leading-snug">
-                            • {w}
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="text-xs text-[#9E8B6C] py-4">연무장 시뮬레이션 데이터를 불러오는 중입니다.</div>
-              )}
-
-              {arenaFeedback && (
-                <div className="p-2.5 rounded-lg bg-[#17281F] border border-[#4CA97E] text-xs font-semibold text-[#86EFAC]">
-                  {arenaFeedback}
-                </div>
-              )}
             </div>
           </div>
         );
