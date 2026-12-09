@@ -50,7 +50,7 @@ import {
 } from './progressionLogic';
 
 const DEFAULT_BUILDINGS: Record<BuildingId, number> = {
-  lumber_mill: 1,
+  granary_mill: 1,
   iron_mine: 1,
   stone_quarry: 1,
   imperial_forge: 0,
@@ -58,11 +58,12 @@ const DEFAULT_BUILDINGS: Record<BuildingId, number> = {
   grand_citadel: 0,
   book_hall: 0,
   war_shrine: 0,
-  granary_mill: 0,
-  butcher_hall: 0,
   cathedral: 0,
-  factory: 0,
   windmill: 0,
+  royal_stable: 0,
+  apothecary_hall: 0,
+  shadow_pavilion: 0,
+  merchant_guild: 0,
 };
 
 function makeHero(id: string): HeroInstance {
@@ -434,7 +435,7 @@ test('CITADEL_MILESTONES, computeCitadelMilestoneProgress, and autoAssignBestCit
     grand_citadel: 5,
     imperial_forge: 4,
     war_academy: 4,
-    lumber_mill: 4,
+    granary_mill: 4,
     iron_mine: 4,
     stone_quarry: 4,
   };

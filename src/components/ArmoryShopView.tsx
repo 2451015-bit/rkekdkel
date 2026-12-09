@@ -951,7 +951,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                       <div className="rounded-xl border border-[#7E5A2F] bg-[#1E150F]/95 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
                         <div className="min-w-0">
                           <div className="text-xs font-extrabold text-[#F6D78A]">
-                            연무장 전용 보급품 · 능력 강화 상점 · RPG 특성
+                            연무장 전용 보급품 · 능력 강화 상점 · 특성강화
                           </div>
                           <div className="text-[11px] text-[#C8B89A]">
                             출정용 연무 보급품, 전군 스탯 상점 및 연무 증표 기반 회피·치명·마방·리덕션 특성은 연무장에서 이용할 수 있습니다.

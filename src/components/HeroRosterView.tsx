@@ -1265,7 +1265,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             onClick={onOpenTrainingGround}
                             className="text-[10px] text-[#75D488] hover:underline font-semibold cursor-pointer whitespace-nowrap"
                           >
-                            연무장 · 보주 각인/RPG 특성 →
+                            연무장 · 보주 각인/특성강화 →
                           </button>
                         ) : (
                           <span className="text-[10px] text-[#75D488] font-semibold">

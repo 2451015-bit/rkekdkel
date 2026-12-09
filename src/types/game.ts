@@ -698,22 +698,141 @@ export type MissionType = 'SKIRMISH' | 'CONVOY' | 'DUEL' | 'SIEGE';
 
 export type MissionCategory = 'STANDARD' | 'HERO_PATH' | 'PEOPLES_REBELLION' | 'HUNTING_GROUND';
 
-export type MissionDifficulty = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+export type MissionDifficulty = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
 
 export type BuildingId =
-  | 'lumber_mill'
+  | 'grand_citadel'
+  | 'war_academy'
+  | 'imperial_forge'
+  | 'granary_mill'
   | 'iron_mine'
   | 'stone_quarry'
-  | 'imperial_forge'
-  | 'war_academy'
-  | 'grand_citadel'
   | 'book_hall'
   | 'war_shrine'
-  | 'granary_mill'
-  | 'butcher_hall'
   | 'cathedral'
-  | 'factory'
-  | 'windmill';
+  | 'windmill'
+  | 'royal_stable'
+  | 'apothecary_hall'
+  | 'shadow_pavilion'
+  | 'merchant_guild';
+
+export type FormationWeaponId =
+  | 'chain_spear_spikes'
+  | 'iron_heavy_mace'
+  | 'caltrop_iron'
+  | 'repeating_crossbow_rack'
+  | 'chariot_ram'
+  | 'fire_oil_projector'
+  | 'pavise_iron_wall'
+  | 'thunder_catapult';
+
+export type WeaponCraftMaterialId =
+  | 'refined_steel'
+  | 'caltrop_shards'
+  | 'granite_blocks'
+  | 'black_obsidian'
+  | 'tempering_flux';
+
+export type ExpeditionRationMode = 'FRUGAL' | 'STANDARD' | 'ABUNDANT';
+
+export type TaehakCurriculumId =
+  | 'MARTIAL_DRILL'
+  | 'CLASSICS_STUDY'
+  | 'COMMAND_SCHOOL'
+  | 'SCOUT_AGILITY';
+
+export interface WeaponCraftMaterialDef {
+  id: WeaponCraftMaterialId;
+  name: string;
+  hanja: string;
+  sourceBuilding: 'iron_mine' | 'stone_quarry' | 'granary_mill';
+  accentColor: string;
+  description: string;
+  craftCost: {
+    gold: number;
+    iron?: number;
+    stone?: number;
+    wood?: number;
+  };
+}
+
+export interface FormationWeaponDef {
+  id: FormationWeaponId;
+  name: string;
+  hanja: string;
+  categoryLabel: string;
+  maxLevel: number;
+  matchedFormations: FormationId[];
+  accentColor: string;
+  description: string;
+  perLevelBonuses: {
+    atkPct?: number;
+    magPct?: number;
+    defPct?: number;
+    hpPct?: number;
+    critBonus?: number;
+    armorPiercePct?: number;
+    dmgReductionPct?: number;
+    speedBonus?: number;
+  };
+  primaryMatId: WeaponCraftMaterialId;
+  secondaryMatId: WeaponCraftMaterialId;
+}
+
+export interface TaehakCurriculumDef {
+  id: TaehakCurriculumId;
+  name: string;
+  hanja: string;
+  specialtyBonusLabel: string;
+  description: string;
+  statWeights: Partial<CoreStats>;
+  goldCost: number;
+  foodCost: number;
+}
+
+export interface CitadelIncidentChoice {
+  label: string;
+  effectSummary: string;
+  goldDelta?: number;
+  foodDelta?: number;
+  woodDelta?: number;
+  ironDelta?: number;
+  stoneDelta?: number;
+  orderDelta?: number;
+  supportDelta?: number;
+  fameDelta?: number;
+  stonesDelta?: number;
+  herbsDelta?: number;
+}
+
+export interface CitadelIncidentDef {
+  id: string;
+  title: string;
+  categoryLabel: string;
+  description: string;
+  optionA: CitadelIncidentChoice;
+  optionB: CitadelIncidentChoice;
+}
+
+export interface MerchantTradeOffer {
+  id: string;
+  title: string;
+  description: string;
+  giveLabel: string;
+  getLabel: string;
+  cost: { gold?: number; food?: number; wood?: number; iron?: number; stone?: number; herbs?: number };
+  reward: {
+    gold?: number;
+    food?: number;
+    wood?: number;
+    iron?: number;
+    stone?: number;
+    stones?: number;
+    herbs?: number;
+    horseFeed?: number;
+    seals?: number;
+  };
+}
 
 export type CitadelEdictId = 'WAR_FURY' | 'IRON_GUARD' | 'SPOILS_HUNTER' | 'SWIFT_MARCH';
 
@@ -760,6 +879,10 @@ export interface GlobalCastleBuffs {
   dailyStone: number;
   dailyGold: number;
   dailyBooks: number;
+  dailyFood?: number;
+  dailyHerbs?: number;
+  horsePowerPct?: number;
+  shopDiscountPct?: number;
   armorPiercePct?: number;
   hpRegenPct?: number;
   healBonusPct?: number;
@@ -822,6 +945,9 @@ export interface FamilyChildState {
   potentialStats: CoreStats;
   specialty: 'VANGUARD' | 'STRATEGIST' | 'GUARDIAN' | 'RANGER';
   trainingSessionsCount: number;
+  curriculumId?: TaehakCurriculumId;
+  scholarRank?: number; // 0..5 태학 품계
+  citadelStudyExp?: number;
 }
 
 export type TrainingBattlefieldId =
@@ -1446,6 +1572,14 @@ export interface HorseInstance {
   hoofLevel: number; // 0..5 (말굽/편자 강화)
   skillIds: string[]; // 4 skills randomly chosen from 10
   assignedHeroId?: string;
+  stamina?: number; // 0..100
+  mood?: number; // 0..100
+  drillBonuses?: { atk?: number; def?: number; spd?: number };
+  tack?: {
+    saddleLv: number; // 안장 (공격·명중)
+    bardingLv: number; // 마갑 (방어·병력)
+    stirrupLv: number; // 등자 (기동·치명)
+  };
 }
 
 export interface HorseItemBag {
@@ -1735,6 +1869,16 @@ export interface GameSaveState {
   unlockedFormations?: FormationId[]; // 해금된 진형 목록 (기본 8종 + 연무장 해금 4종)
   heroStatShopLevels?: Partial<Record<HeroStatShopKey, number>>; // 장수 능력 강화 상점 누적 단계
   familyChronicle?: FamilyChronicleState; // 가족 연대기 · 2세 아이 육성 · 가문 유니온
+  // 성채 RPG 개편: 군량·약초 · 출정 식량 배급 · 무기 재료 & 진형 무기 강도 · 시설 일일 가동/숙련 · 돌발 사건
+  food?: number;
+  herbs?: number;
+  expeditionRationMode?: ExpeditionRationMode;
+  weaponCraftMaterials?: Partial<Record<WeaponCraftMaterialId, number>>;
+  formationWeaponLevels?: Partial<Record<FormationWeaponId, number>>;
+  citadelFacilityOpsUsed?: Partial<Record<BuildingId, boolean>>;
+  citadelFacilityMastery?: Partial<Record<BuildingId, number>>;
+  citadelActiveIncidentId?: string | null;
+  citadelIncidentResolvedToday?: boolean;
   soundMuted: boolean;
   missionsSeed: number;
 }

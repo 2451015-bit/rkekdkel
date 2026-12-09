@@ -531,7 +531,7 @@ export const CitadelTownDiorama: React.FC<CitadelTownDioramaProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#11151C] border border-[#2C3442] px-3 py-2">
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="font-bold text-[#F5D689] whitespace-nowrap">
-            삼국 내성 3D 전경 ({totalBuilt}/13 시설 가동)
+            삼국 내성 3D 전경 ({totalBuilt}/{Object.keys(CASTLE_BUILDINGS).length} 시설 가동)
           </span>
           <span aria-hidden="true" className="text-[#525B6B]">·</span>
           <span className="text-[#C6CBD4] font-medium whitespace-nowrap">

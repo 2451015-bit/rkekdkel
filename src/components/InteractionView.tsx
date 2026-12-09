@@ -21,6 +21,7 @@ import {
   HERO_TEMPLATES,
   HISTORICAL_BONDS,
   SUPPLY_ART,
+  TAEHAK_CURRICULA,
   TROOP_CLASSES,
   makePairKey,
 } from '../data/gameData';
@@ -1387,9 +1388,14 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                         </div>
 
                         {child?.unlocked ? (
-                          <span className="px-2 py-0.5 rounded bg-[#183524] border border-[#4CA97E] text-[10.5px] font-mono-num font-bold text-[#86EFAC] whitespace-nowrap shrink-0">
-                            Lv.{child.level} · {CHILD_STAGE_NAMES[child.stage]}
-                          </span>
+                          <div className="flex flex-col items-end gap-1 shrink-0">
+                            <span className="px-2 py-0.5 rounded bg-[#183524] border border-[#4CA97E] text-[10.5px] font-mono-num font-bold text-[#86EFAC] whitespace-nowrap">
+                              Lv.{child.level} · {CHILD_STAGE_NAMES[child.stage]}
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded bg-[#152033] border border-[#4F94D4]/60 text-[9.5px] font-bold text-[#93C5FD] whitespace-nowrap">
+                              태학 {TAEHAK_CURRICULA[child.curriculumId ?? 'MARTIAL_DRILL']?.name ?? '무예 실전반'} · {child.scholarRank ?? 0}품
+                            </span>
+                          </div>
                         ) : req.metAll ? (
                           <span className="px-2 py-0.5 rounded bg-[#3A2B14] border border-[#E5BC66] text-[10.5px] font-bold text-[#F5D689] whitespace-nowrap shrink-0">
                             해금 가능

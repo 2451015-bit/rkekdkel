@@ -37,10 +37,12 @@ import {
   TROOP_CLASSES,
   TROOP_FAMILY_NAMES,
   WEATHER_INFO,
+  EXPEDITION_RATION_MODES,
   scaleMissionToDifficulty,
 } from '../data/gameData';
 import {
   CitadelEdictId,
+  ExpeditionRationMode,
   FormationId,
   FormationSlot,
   MissionCategory,
@@ -82,10 +84,12 @@ interface ExpeditionViewProps {
   onStartBattle: (mission: MissionDef) => void;
   onSweepMission?: (mission: MissionDef) => string;
   onClaimWorldBossMilestone?: (milestoneId: string) => string;
+  onChangeRationMode?: (mode: ExpeditionRationMode) => void;
 }
 
 const NORMAL_DIFFICULTIES: MissionDifficulty[] = [1, 2, 3, 4, 5];
 const NIGHTMARE_DIFFICULTIES: MissionDifficulty[] = [6, 7, 8, 9, 10];
+const MYTHIC_DIFFICULTIES: MissionDifficulty[] = [11, 12, 13, 14, 15];
 
 const DIFFICULTY_META: Record<
   MissionDifficulty,
@@ -170,6 +174,46 @@ const DIFFICULTY_META: Record<
     color: '#FF4D6D',
     pinBg: 'from-[#640D22] to-[#30040E]',
     ringColor: 'rgba(255, 77, 109, 0.85)',
+  },
+  11: {
+    roman: 'Ⅺ',
+    pinRoman: '신Ⅰ',
+    label: '신화Ⅰ',
+    color: '#A78BFA',
+    pinBg: 'from-[#3B1E66] to-[#1D0F36]',
+    ringColor: 'rgba(167, 139, 250, 0.85)',
+  },
+  12: {
+    roman: 'Ⅻ',
+    pinRoman: '신Ⅱ',
+    label: '신화Ⅱ',
+    color: '#C084FC',
+    pinBg: 'from-[#4C1D7A] to-[#260D40]',
+    ringColor: 'rgba(192, 132, 252, 0.85)',
+  },
+  13: {
+    roman: 'ⅩⅢ',
+    pinRoman: '신Ⅲ',
+    label: '신화Ⅲ',
+    color: '#E879F9',
+    pinBg: 'from-[#5D1A75] to-[#2D0B3B]',
+    ringColor: 'rgba(232, 121, 249, 0.85)',
+  },
+  14: {
+    roman: 'ⅩⅣ',
+    pinRoman: '초Ⅳ',
+    label: '초월Ⅳ',
+    color: '#FACC15',
+    pinBg: 'from-[#5C3D0E] to-[#2E1E04]',
+    ringColor: 'rgba(250, 204, 21, 0.88)',
+  },
+  15: {
+    roman: 'ⅩⅤ',
+    pinRoman: '극Ⅴ',
+    label: '절대극한Ⅴ',
+    color: '#FF6B4A',
+    pinBg: 'from-[#7A180D] to-[#3A0904]',
+    ringColor: 'rgba(255, 107, 74, 0.92)',
   },
 };
 
@@ -281,6 +325,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
   onStartBattle,
   onSweepMission,
   onClaimWorldBossMilestone,
+  onChangeRationMode,
 }) => {
   const [viewMode, setViewMode] = useState<'THEATER' | 'TOWER' | 'UNIFICATION' | 'WORLD_BOSS'>(
     initialViewMode ?? 'THEATER'
@@ -778,11 +823,15 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                 </span>
               </div>
 
-              {/* Per-Battlefield 10-Tier Difficulty Selector (일반 5단계 + 악몽 5단계) */}
+              {/* Per-Battlefield 15-Tier Difficulty Selector (일반 5 + 악몽 5 + 신화·초월·절대극한 5) */}
               <div className={`${compact ? 'pt-1' : 'pt-1.5'} space-y-1`}>
                 <div className="flex items-center justify-between text-[10px] text-[#C8B89A]">
-                  <span className="font-bold">전장 난이도 선택</span>
-                  {selectedMission.difficulty >= 6 ? (
+                  <span className="font-bold">전장 난이도 선택 (최대 15단계)</span>
+                  {selectedMission.difficulty >= 11 ? (
+                    <span className="font-bold text-[#FACC15]">
+                      {diffMeta.label} ({selectedMission.difficulty}단계) · 신화·초월 극한 보상
+                    </span>
+                  ) : selectedMission.difficulty >= 6 ? (
                     <span className="font-bold text-[#FB7185]">
                       악몽 {selectedMission.difficulty - 5}단계 · 초고난도 보상 배율
                     </span>
@@ -849,6 +898,41 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                             isSel
                               ? 'bg-[#361019] border shadow-sm'
                               : 'border border-[#3A1B22]/60 bg-[#1B0D11]/70 text-[#B87C88] hover:text-[#FFD6DE]'
+                          }`}
+                          style={
+                            isSel
+                              ? {
+                                  color: meta.color,
+                                  borderColor: meta.color,
+                                }
+                              : undefined
+                          }
+                        >
+                          {meta.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="grid grid-cols-5 gap-1 pt-0.5 border-t border-[#2E1E16]">
+                    {MYTHIC_DIFFICULTIES.map((d) => {
+                      const meta = DIFFICULTY_META[d];
+                      const isSel = chosenDifficulty === d;
+                      return (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() =>
+                            setDifficultyOverride((prev) => ({
+                              ...prev,
+                              [baseMission.id]: d,
+                            }))
+                          }
+                          className={`rounded font-bold transition-all cursor-pointer whitespace-nowrap text-center ${
+                            compact ? 'py-0.5 px-0.5 text-[9px]' : 'py-1 px-1 text-[10px]'
+                          } ${
+                            isSel
+                              ? 'bg-[#28153B] border shadow-sm'
+                              : 'border border-[#3E2459]/70 bg-[#180E24]/70 text-[#C4A8E8] hover:text-[#F5E8FF]'
                           }`}
                           style={
                             isSel
@@ -1161,8 +1245,47 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
             </div>
           </div>
 
-          {/* Sortie Launch CTA */}
+          {/* Sortie Launch CTA & Expedition Food Rations */}
           <div className={`shrink-0 border-t border-[#4A3828] ${compact ? 'pt-1.5 space-y-1' : 'pt-2 space-y-1.5'}`}>
+            {saveState && (() => {
+              const curFood = saveState.food ?? 0;
+              const activeMode = saveState.expeditionRationMode ?? 'STANDARD';
+              const activeRationDef = EXPEDITION_RATION_MODES[activeMode];
+              const enough = curFood >= activeRationDef.foodCostPerBattle;
+              return (
+                <div className="rounded border border-[#443525] bg-[#14100B] px-2 py-1.5 space-y-1 text-[10px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-[#E5B85C]">
+                      출정 군량 보급 (보유 식량 <span className={enough ? 'text-[#86EFAC]' : 'text-[#F06A59]'}>{curFood.toLocaleString()}</span>)
+                    </span>
+                    <span className="font-mono-num text-[#B7A68F]">
+                      {enough ? `출정 소모 ${activeRationDef.foodCostPerBattle}` : '군량 부족 (전투력 -8%)'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(['FRUGAL', 'STANDARD', 'ABUNDANT'] as ExpeditionRationMode[]).map((mode) => {
+                      const rd = EXPEDITION_RATION_MODES[mode];
+                      const isSel = activeMode === mode;
+                      return (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => onChangeRationMode?.(mode)}
+                          className={`px-1.5 py-1 rounded text-[9.5px] font-bold transition-colors cursor-pointer whitespace-nowrap text-center ${
+                            isSel
+                              ? 'bg-[#2C2014] border border-[#E5B85C] text-[#F5D689]'
+                              : 'bg-[#1A140E] border border-[#36291D] text-[#A8967E] hover:text-white'
+                          }`}
+                          title={rd.effectLabel}
+                        >
+                          {rd.name} (-{rd.foodCostPerBattle})
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
             {activeCitadelEdicts.length > 0 && (
               <div className="text-[10.5px] text-[#F2C15A] font-medium truncate text-center">
                 발동 군령:{' '}

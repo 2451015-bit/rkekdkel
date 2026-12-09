@@ -48,6 +48,7 @@ import {
   GameSaveState,
   HeroInstance,
   HeroStatShopKey,
+  MissionDifficulty,
   OrbBag,
   OrbGrade,
   RpgTraitId,
@@ -102,7 +103,10 @@ interface TrainingGroundViewProps {
   trainingGachaPullCount?: number;
   saveSnapshot: GameSaveState;
   compact?: boolean;
-  onLaunchTrainingBattle: (battlefieldId: TrainingBattlefieldId) => void;
+  onLaunchTrainingBattle: (
+    battlefieldId: TrainingBattlefieldId,
+    overrideDifficulty?: MissionDifficulty
+  ) => void;
   onBuyTrainingSupply: (supplyId: TrainingSupplyId) => { ok: boolean; message: string };
   onSelectTrainingSupply: (supplyId: TrainingSupplyId | null) => void;
   onUpgradeRpgTrait: (traitId: RpgTraitId) => { ok: boolean; message: string };
@@ -174,6 +178,8 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
 }) => {
   const ownedHeroes = useMemo(() => Object.values(roster), [roster]);
   const [subTab, setSubTab] = useState<TrainingSubTab>('BATTLEFIELD');
+  const [eraFilter, setEraFilter] = useState<'ALL' | 'THREE_KINGDOMS' | 'WORLD_HISTORY'>('ALL');
+  const [bfDiffOverride, setBfDiffOverride] = useState<Record<string, MissionDifficulty>>({});
   const [selectedHeroId, setSelectedHeroId] = useState<string>(
     () => ownedHeroes[0]?.id ?? ''
   );
@@ -301,11 +307,11 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
             <div className="flex items-center gap-2">
               <Swords className="w-5 h-5 text-[#F5B041]" />
               <h1 className="text-base @xl:text-xl font-extrabold text-[#FFF1D6]">
-                연무장 (특수 전장 · RPG 특성 · 진형 연마 · 보주 각인)
+                연무장 (특수 전장 · 특성강화 · 진형 연마 · 보주 각인)
               </h1>
             </div>
             <p className="text-xs text-[#D7C3A3]">
-              전장마다 다른 특수 버프가 걸린 연무 전장에서 [연무 증표]를 얻어 RPG 특성과 진형을 연마하고, 보주 각인·능력 상점·보급품까지 한 번에 정비하세요.
+              삼국지 및 세계사 명전투 기반의 연무 전장에서 [연무 증표]를 얻어 특성강화와 진형을 연마하고, 보주 각인·능력 상점·보급품까지 한 번에 정비하세요.
             </p>
           </div>
 
@@ -333,7 +339,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
           {(
             [
               { id: 'BATTLEFIELD', label: '연무 전장 · 보급품', icon: Flame },
-              { id: 'RPG_TRAITS', label: 'RPG 특성 강화', icon: ShieldCheck },
+              { id: 'RPG_TRAITS', label: '특성강화 (연마)', icon: ShieldCheck },
               { id: 'FORMATIONS', label: '진형 연마 · 해금', icon: Compass },
               { id: 'ORB_SHOP', label: '보주 각인 · 능력 상점', icon: Sparkles },
               { id: 'SKILLS', label: '비전 스킬 뽑기 · 편성', icon: Dices },
@@ -467,31 +473,74 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
             </div>
           </div>
 
-          {/* Training Ground Battlefields with Unique Per-Field Buffs */}
-          <div className="space-y-2">
+          {/* Training Ground Battlefields with Unique Per-Field Buffs & World History Eras */}
+          <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
                 <Flame className="w-4 h-4 text-[#F5B041]" />
-                <span>연무장 특수 전장 (전장별 고유 버프 · 연무 증표 유일 수급처)</span>
+                <span>연무장 특수 전장 · 삼국지 & 세계사 명전투 (연무 증표 유일 수급처)</span>
               </h2>
-              <span className="text-[11px] text-[#9BE8BA] font-semibold">
-                난이도 4 이상 전장에는 패업 특수 정예 및 보스 패턴 등장
-              </span>
+              <div className="flex items-center gap-1.5">
+                {(
+                  [
+                    { id: 'ALL', label: `전체 (${TRAINING_BATTLEFIELDS.length})` },
+                    {
+                      id: 'THREE_KINGDOMS',
+                      label: `삼국지 대전 (${TRAINING_BATTLEFIELDS.filter((b) => b.eraCategory === 'THREE_KINGDOMS').length})`,
+                    },
+                    {
+                      id: 'WORLD_HISTORY',
+                      label: `세계사 명전투 (${TRAINING_BATTLEFIELDS.filter((b) => b.eraCategory === 'WORLD_HISTORY').length})`,
+                    },
+                  ] as const
+                ).map((ef) => (
+                  <button
+                    key={ef.id}
+                    type="button"
+                    onClick={() => setEraFilter(ef.id)}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                      eraFilter === ef.id
+                        ? 'bg-[#D4A853] text-[#17110A]'
+                        : 'bg-[#1B130E] border border-[#4E3A26] text-[#D7C3A3] hover:border-[#A47D44]'
+                    }`}
+                  >
+                    {ef.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 @lg:grid-cols-2 gap-3">
-              {TRAINING_BATTLEFIELDS.map((bf) => {
+              {TRAINING_BATTLEFIELDS.filter((bf) => eraFilter === 'ALL' || bf.eraCategory === eraFilter).map((bf) => {
                 const buff = TRAINING_BATTLEFIELD_BUFFS[bf.buffId];
                 const activeSup = activeTrainingSupplyId
                   ? TRAINING_SUPPLIES[activeTrainingSupplyId]
                   : null;
                 const bonusTokenPct = activeSup?.tokenYieldBonusPct ?? 0;
+                const selectedDiff = (bfDiffOverride[bf.id] ?? bf.difficulty) as MissionDifficulty;
+                const scaleMult = selectedDiff > bf.difficulty ? 1 + (selectedDiff - bf.difficulty) * 0.14 : 1;
                 const estTokens = Math.round(
-                  bf.tokenReward * (1 + bonusTokenPct / 100)
+                  bf.tokenReward * scaleMult * (1 + bonusTokenPct / 100)
                 );
+                const estGold = Math.round(bf.goldReward * scaleMult);
                 const enemyNames = [bf.bossId, ...bf.escortIds]
-                  .map((eid) => ENEMY_TEMPLATES[eid]?.name ?? eid)
+                  .map((eid, idx) =>
+                    idx === 0
+                      ? bf.bossCustomName ?? (ENEMY_TEMPLATES[eid]?.name ?? eid)
+                      : bf.escortCustomNames?.[idx - 1] ?? (ENEMY_TEMPLATES[eid]?.name ?? eid)
+                  )
                   .join(' · ');
+                const diffOptions = Array.from(
+                  new Set<MissionDifficulty>([bf.difficulty, 11, 12, 13, 14, 15].filter((d) => d >= bf.difficulty) as MissionDifficulty[])
+                );
+                const diffBadgeLabel =
+                  selectedDiff >= 15
+                    ? '절대극한Ⅴ (Lv.15)'
+                    : selectedDiff === 14
+                    ? '초월Ⅳ (Lv.14)'
+                    : selectedDiff >= 11
+                    ? `신화${['Ⅰ', 'Ⅱ', 'Ⅲ'][selectedDiff - 11]} (Lv.${selectedDiff})`
+                    : `난이도 ${selectedDiff}`;
                 return (
                   <div
                     key={bf.id}
@@ -506,15 +555,32 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-[#18110C] via-[#18110C]/45 to-transparent" />
                       <div className="absolute top-2.5 left-3 right-3 flex items-center justify-between gap-2">
-                        <span className="px-2 py-0.5 rounded bg-black/75 border border-[#D4A853]/60 text-[10.5px] font-mono-num font-bold text-[#F5D689]">
-                          난이도 {bf.difficulty} · 권장 Lv.{bf.recommendedLv}
-                        </span>
-                        <span className="px-2 py-0.5 rounded bg-[#143322]/90 border border-[#5ED098]/70 text-[10.5px] font-mono-num font-bold text-[#86EFAC]">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-extrabold border whitespace-nowrap ${
+                              bf.eraCategory === 'WORLD_HISTORY'
+                                ? 'bg-[#1D1633]/90 border-[#A78BFA]/70 text-[#DDD6FE]'
+                                : 'bg-[#2C1B12]/90 border-[#D4A853]/70 text-[#FDE68A]'
+                            }`}
+                          >
+                            {bf.eraLabel}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded bg-black/75 border text-[10.5px] font-mono-num font-bold whitespace-nowrap ${
+                              selectedDiff >= 11
+                                ? 'border-[#FF6B4A]/80 text-[#FFA894]'
+                                : 'border-[#D4A853]/60 text-[#F5D689]'
+                            }`}
+                          >
+                            {diffBadgeLabel} · 권장 Lv.{bf.recommendedLv + Math.max(0, selectedDiff - bf.difficulty) * 2}
+                          </span>
+                        </div>
+                        <span className="px-2 py-0.5 rounded bg-[#143322]/90 border border-[#5ED098]/70 text-[10.5px] font-mono-num font-bold text-[#86EFAC] whitespace-nowrap">
                           연무 증표 +{estTokens}
                         </span>
                       </div>
                       <div className="absolute bottom-2 left-3 right-3">
-                        <h3 className="text-sm font-extrabold text-[#FFF3D8] drop-shadow">
+                        <h3 className="text-sm font-extrabold text-[#FFF3D8] drop-shadow truncate">
                           {bf.name}
                         </h3>
                       </div>
@@ -535,16 +601,46 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                         <div className="text-[10.5px] font-mono-num text-[#B5A082]">
                           적 편성: {enemyNames}
                         </div>
+                        {diffOptions.length > 1 && (
+                          <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                            <span className="text-[10px] text-[#9E8E78] mr-1">도전 난이도:</span>
+                            {diffOptions.map((d) => {
+                              const activeD = selectedDiff === d;
+                              const label =
+                                d === bf.difficulty
+                                  ? `기본 ${d}`
+                                  : d === 15
+                                  ? '절대극한Ⅴ'
+                                  : d === 14
+                                  ? '초월Ⅳ'
+                                  : `신화${['Ⅰ', 'Ⅱ', 'Ⅲ'][d - 11]}`;
+                              return (
+                                <button
+                                  key={d}
+                                  type="button"
+                                  onClick={() => setBfDiffOverride((prev) => ({ ...prev, [bf.id]: d }))}
+                                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                                    activeD
+                                      ? 'bg-[#A83A20] border border-[#FF9E87] text-white'
+                                      : 'bg-[#120D0A] border border-[#493725] text-[#B7A68F] hover:text-white'
+                                  }`}
+                                >
+                                  {label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
 
                       <button
                         type="button"
                         data-testid={`launch-tb-${bf.id}`}
-                        onClick={() => onLaunchTrainingBattle(bf.id)}
+                        onClick={() => onLaunchTrainingBattle(bf.id, selectedDiff)}
                         className="w-full py-2 rounded-lg bg-gradient-to-b from-[#E5B85C] to-[#BC882E] hover:brightness-110 text-[#1A1108] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow"
                       >
                         <Play className="w-3.5 h-3.5 fill-current" />
-                        <span>연무 전장 출정 ({bf.goldReward}은 · 증표 +{estTokens})</span>
+                        <span>연무 전장 출정 ({estGold}은 · 증표 +{estTokens})</span>
                       </button>
                     </div>
                   </div>
@@ -563,10 +659,10 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
               <div>
                 <h2 className="text-sm font-extrabold text-[#FFF1D6] flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4 text-[#5ED098]" />
-                  <span>전군 RPG 특성 연마 (전용 재화: 연무 증표 전용)</span>
+                  <span>전군 특성강화 연마 (전용 재화: 연무 증표 전용)</span>
                 </h2>
                 <p className="text-[11px] text-[#C8B598] mt-0.5">
-                  회피·치명타·마법방어력·피해 리덕션·스턴 저항·스턴 적중·전투 흡혈 등 RPG 특성은 오직 연무장 전장에서 얻는 [연무 증표]로만 올릴 수 있습니다.
+                  회피·치명타·마법방어력·피해 리덕션·스턴 저항·스턴 적중·전투 흡혈 등 전투 특성강화는 오직 연무장 전장에서 얻는 [연무 증표]로만 올릴 수 있습니다.
                 </p>
               </div>
               <div className="rounded-lg bg-[#11241A] border border-[#5ED098]/70 px-3 py-1.5 text-xs font-mono-num">

@@ -122,16 +122,17 @@ export interface BuildingWorldAnchor {
 export const CITADEL_3D_POSITIONS: Record<BuildingId, BuildingWorldAnchor> = {
   grand_citadel: { x: 0, z: -15.5, labelHeight: 6.8 },
   war_academy: { x: -18.5, z: -9.5, labelHeight: 5.2 },
-  imperial_forge: { x: 18.5, z: -9.5, labelHeight: 4.9 },
+  imperial_forge: { x: 18.5, z: -9.5, labelHeight: 5.2 },
   cathedral: { x: -8.6, z: -3.2, labelHeight: 5.0 },
   war_shrine: { x: 8.6, z: -3.2, labelHeight: 5.0 },
   book_hall: { x: -20.5, z: 3.4, labelHeight: 5.6 },
-  factory: { x: 20.5, z: 3.4, labelHeight: 5.2 },
-  granary_mill: { x: -9.2, z: 6.2, labelHeight: 4.5 },
-  butcher_hall: { x: 9.2, z: 6.2, labelHeight: 4.6 },
+  merchant_guild: { x: 20.5, z: 3.4, labelHeight: 4.9 },
+  granary_mill: { x: -9.2, z: 6.2, labelHeight: 4.6 },
+  royal_stable: { x: 9.2, z: 6.2, labelHeight: 4.7 },
   windmill: { x: -21.2, z: 14.6, labelHeight: 5.9 },
-  lumber_mill: { x: -9.8, z: 15.6, labelHeight: 4.4 },
-  stone_quarry: { x: 9.8, z: 15.6, labelHeight: 4.6 },
+  apothecary_hall: { x: -9.8, z: 15.6, labelHeight: 4.6 },
+  shadow_pavilion: { x: 0, z: 16.0, labelHeight: 5.4 },
+  stone_quarry: { x: 10.6, z: 15.6, labelHeight: 4.6 },
   iron_mine: { x: 21.2, z: 14.6, labelHeight: 4.9 },
 };
 
@@ -1344,7 +1345,7 @@ export function buildCitadel3DScene(
         ? matRoofGold
         : id === 'cathedral'
         ? matRoofAzure
-        : id === 'grand_citadel' || id === 'war_shrine' || id === 'butcher_hall'
+        : id === 'grand_citadel' || id === 'war_shrine' || id === 'merchant_guild'
         ? matRoofCrimson
         : matRoofSlate;
 
@@ -1564,11 +1565,11 @@ export function buildCitadel3DScene(
         g.add(wheel);
         animatedRotors.push({ object: wheel, axis: 'x', speed: 0.95 });
 
-        // Circular Grain Silo(s)
+        // Circular Grain Silo(s) + Farm Timber & Hay Plots
         const siloCount = tier >= 3 ? 2 : 1;
         for (let s = 0; s < siloCount; s++) {
           const sx = 1.65;
-          const sz = s === 0 ? -0.5 : 1.15;
+          const sz = s === 0 ? -0.55 : 1.05;
           const silo = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.85, 0.9, 1.85, 12)), matPlasterDark);
           silo.position.set(sx, 1.25, sz);
           g.add(silo);
@@ -1576,43 +1577,48 @@ export function buildCitadel3DScene(
           cone.position.set(sx, 2.6, sz);
           g.add(cone);
         }
+        // Timber log stack & golden grain bags
+        for (let l = 0; l < 2; l++) {
+          const log = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.16, 0.16, 1.4, 7)), matWood);
+          log.rotation.z = Math.PI / 2;
+          log.position.set(-0.7, 0.48, 1.6 + l * 0.34);
+          g.add(log);
+        }
         break;
       }
 
-      case 'imperial_forge':
-      case 'factory': {
-        const isFactory = id === 'factory';
-        const pad = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.6, 0.35, 4.6)), matStone);
-        pad.position.y = 0.18;
+      case 'imperial_forge': {
+        const pad = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.8, 0.38, 4.8)), matStone);
+        pad.position.y = 0.19;
         g.add(pad);
 
         const wall = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(3.8, tier >= 2 ? 2.1 : 1.7, 2.9)),
-          isFactory ? matStoneTrim : matPlasterDark
+          trackGeo(new THREE.BoxGeometry(4.0, tier >= 2 ? 2.2 : 1.8, 3.0)),
+          matPlasterDark
         );
-        wall.position.set(0, 0.35 + (tier >= 2 ? 1.05 : 0.85), -0.2);
+        wall.position.set(0, 0.38 + (tier >= 2 ? 1.1 : 0.9), -0.2);
         g.add(wall);
-        const roof = buildEaveRoof(4.7, 3.8, 1.35, roofByTier, tier >= 2);
-        roof.position.set(0, 0.35 + (tier >= 2 ? 2.1 : 1.7), -0.2);
+        const roof = buildEaveRoof(4.9, 3.9, 1.4, roofByTier, tier >= 2);
+        roof.position.set(0, 0.38 + (tier >= 2 ? 2.2 : 1.8), -0.2);
         g.add(roof);
 
         // Glowing Furnace Arch
-        const furnaceGlow = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.1, 0.85, 0.3)), matWarmGlow);
-        furnaceGlow.position.set(-0.7, 0.95, 1.25);
+        const furnaceGlow = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.15, 0.88, 0.3)), matWarmGlow);
+        furnaceGlow.position.set(-0.75, 0.98, 1.32);
         g.add(furnaceGlow);
 
-        // Smokestack(s) + Rising Smoke
-        const stackCount = isFactory || tier >= 2 ? 2 : 1;
+        // Twin Smokestacks + Rising Smoke
+        const stackCount = tier >= 2 ? 2 : 1;
         for (let st = 0; st < stackCount; st++) {
-          const sx = st === 0 ? 1.35 : -1.35;
-          const stackH = isFactory ? 3.5 : 2.9;
+          const sx = st === 0 ? 1.4 : -1.4;
+          const stackH = 3.3;
           const stack = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.28, 0.36, stackH, 8)), matIron);
-          stack.position.set(sx, 0.35 + stackH * 0.5, -1.0);
+          stack.position.set(sx, 0.38 + stackH * 0.5, -1.0);
           g.add(stack);
 
           for (let p = 0; p < 3; p++) {
             const puff = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.26, 6, 6)), matSmoke);
-            const origin = new THREE.Vector3(anchor.x + sx, baseElevation + stackH + 0.55, anchor.z - 1.0);
+            const origin = new THREE.Vector3(anchor.x + sx, baseElevation + stackH + 0.58, anchor.z - 1.0);
             puff.position.copy(origin);
             root.add(puff);
             animatedSmoke.push({
@@ -1625,23 +1631,20 @@ export function buildCitadel3DScene(
           }
         }
 
-        if (isFactory) {
-          // Rotating Bronze Cogwheel on front facade
-          const gear = new THREE.Group();
-          gear.position.set(1.05, 1.45, 1.35);
-          const ring = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.55, 0.11, 6, 12)), matGoldTrim);
-          gear.add(ring);
-          const bar1 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.3, 0.14, 0.1)), matGoldTrim);
-          const bar2 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 1.3, 0.1)), matGoldTrim);
-          gear.add(bar1, bar2);
-          g.add(gear);
-          animatedRotors.push({ object: gear, axis: 'z', speed: -0.65 });
-        } else {
-          // Forge Anvil & Weapon Rack
-          const anvil = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.65, 0.45, 0.42)), matIron);
-          anvil.position.set(1.2, 0.55, 1.65);
-          g.add(anvil);
-        }
+        // Rotating Bronze Cogwheel + Forge Anvil (Unified 병기창 + 공방)
+        const gear = new THREE.Group();
+        gear.position.set(1.05, 1.5, 1.42);
+        const ring = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.52, 0.11, 6, 12)), matGoldTrim);
+        gear.add(ring);
+        const bar1 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.25, 0.14, 0.1)), matGoldTrim);
+        const bar2 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 1.25, 0.1)), matGoldTrim);
+        gear.add(bar1, bar2);
+        g.add(gear);
+        animatedRotors.push({ object: gear, axis: 'z', speed: -0.65 });
+
+        const anvil = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.68, 0.45, 0.44)), matIron);
+        anvil.position.set(-1.35, 0.58, 1.75);
+        g.add(anvil);
         break;
       }
 
@@ -1731,59 +1734,130 @@ export function buildCitadel3DScene(
         break;
       }
 
-      case 'butcher_hall': {
+      case 'royal_stable': {
+        const pad = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(5.6, 0.25, 4.4)),
+          trackMat(new THREE.MeshStandardMaterial({ color: 0x6d5a3b, roughness: 0.94 }))
+        );
+        pad.position.y = 0.12;
+        g.add(pad);
+
+        // Timber Stable Barn
+        const barn = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.2, 1.7, 2.2)), matWoodLight);
+        barn.position.set(-0.7, 1.05, -0.5);
+        g.add(barn);
+        const barnRoof = buildEaveRoof(4.0, 2.9, 1.15, tier >= 3 ? matRoofGold : matRoofCrimson, tier >= 2);
+        barnRoof.position.set(-0.7, 1.9, -0.5);
+        g.add(barnRoof);
+
+        // Fenced Paddock + Steed Silhouette
+        const fenceMat = matWood;
+        const railF = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.4, 0.12, 0.12)), fenceMat);
+        railF.position.set(0.7, 0.65, 1.8);
+        const railR = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.12, 0.12, 2.2)), fenceMat);
+        railR.position.set(2.35, 0.65, 0.7);
+        g.add(railF, railR);
+
+        const horseBody = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(1.1, 0.58, 0.45)),
+          trackMat(new THREE.MeshStandardMaterial({ color: 0x9b3b24, roughness: 0.72 }))
+        );
+        horseBody.position.set(1.3, 0.78, 0.8);
+        const horseNeck = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.32, 0.55, 0.3)),
+          trackMat(new THREE.MeshStandardMaterial({ color: 0x9b3b24, roughness: 0.72 }))
+        );
+        horseNeck.position.set(0.82, 1.12, 0.8);
+        horseNeck.rotation.z = 0.32;
+        g.add(horseBody, horseNeck);
+        break;
+      }
+
+      case 'apothecary_hall': {
         const pad = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.2, 0.3, 4.2)), matStone);
         pad.position.y = 0.15;
         g.add(pad);
 
-        const hall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.4, tier >= 2 ? 2.6 : 1.85, 2.5)), matPlasterDark);
-        hall.position.y = tier >= 2 ? 1.6 : 1.22;
+        const hall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.1, 1.85, 2.5)), matPlaster);
+        hall.position.set(-0.4, 1.22, -0.2);
         g.add(hall);
-        const roof = buildEaveRoof(4.4, 3.4, 1.3, matRoofCrimson, tier >= 3);
-        roof.position.y = tier >= 2 ? 2.9 : 2.15;
+        const roof = buildEaveRoof(4.1, 3.3, 1.25, tier >= 3 ? matRoofGold : matRoofAzure, true);
+        roof.position.set(-0.4, 2.15, -0.2);
         g.add(roof);
 
-        // Front Orange Market Canopy & Hanging Glowing Lanterns
-        const awning = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(3.2, 0.14, 1.15)),
-          trackMat(new THREE.MeshStandardMaterial({ color: 0xc96c2e, roughness: 0.85 }))
+        // Medicinal Herb Plot & Jade Mortar
+        const herbBed = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(1.6, 0.25, 2.0)),
+          trackMat(new THREE.MeshStandardMaterial({ color: 0x2d6e4e, roughness: 0.88 }))
         );
-        awning.position.set(0, 1.45, 1.65);
-        awning.rotation.x = 0.24;
-        g.add(awning);
-
-        for (const lx of [-1.0, 1.0]) {
-          const lantern = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.22, 7, 7)), matWarmGlow);
-          lantern.position.set(lx, 1.2, 2.05);
-          g.add(lantern);
-        }
+        herbBed.position.set(1.65, 0.38, 0.3);
+        const cauldron = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.36, 0.28, 0.55, 8)), matGoldTrim);
+        cauldron.position.set(-0.4, 0.6, 1.45);
+        g.add(herbBed, cauldron);
         break;
       }
 
-      case 'lumber_mill': {
-        const pad = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(5.2, 0.22, 4.2)),
-          trackMat(new THREE.MeshStandardMaterial({ color: 0x62573c, roughness: 0.96 }))
-        );
-        pad.position.y = 0.11;
+      case 'shadow_pavilion': {
+        const pad = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.0, 0.35, 4.4)), matStoneTrim);
+        pad.position.y = 0.18;
         g.add(pad);
 
-        const cabin = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.8, 1.65, 2.2)), matWoodLight);
-        cabin.position.set(-0.6, 1.05, -0.3);
-        g.add(cabin);
-        const cabinRoof = buildEaveRoof(3.6, 2.9, 1.15, matRoofSlate, tier >= 3);
-        cabinRoof.position.set(-0.6, 1.88, -0.3);
-        g.add(cabinRoof);
+        const tower = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(2.5, tier >= 2 ? 3.2 : 2.5, 2.5)),
+          trackMat(new THREE.MeshStandardMaterial({ color: 0x2a2f3d, roughness: 0.78 }))
+        );
+        tower.position.y = (tier >= 2 ? 1.8 : 1.45);
+        g.add(tower);
+        const roof1 = buildEaveRoof(3.7, 3.7, 1.25, matRoofSlate, true);
+        roof1.position.y = tier >= 2 ? 3.35 : 2.65;
+        g.add(roof1);
 
-        // Stacked Cut Timber Logs
-        for (let r = 0; r < 2; r++) {
-          for (let c = 0; c < 3 - r; c++) {
-            const log = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.2, 0.2, 2.1, 7)), matWood);
-            log.rotation.z = Math.PI / 2;
-            log.position.set(1.1, 0.42 + r * 0.34, 0.9 + c * 0.42 + r * 0.21);
-            g.add(log);
-          }
+        if (tier >= 2) {
+          const upper = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(1.5, 1.15, 1.5)),
+            trackMat(new THREE.MeshStandardMaterial({ color: 0x1e222e, roughness: 0.78 }))
+          );
+          upper.position.y = 4.4;
+          g.add(upper);
+          const roof2 = buildEaveRoof(2.5, 2.5, 1.05, tier >= 3 ? matRoofGold : matRoofCrimson, true);
+          roof2.position.y = 4.95;
+          g.add(roof2);
         }
+        const lantern = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.24, 7, 7)), matWarmGlow);
+        lantern.position.set(0, 1.5, 1.38);
+        g.add(lantern);
+        break;
+      }
+
+      case 'merchant_guild': {
+        const pad = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.4, 0.32, 4.4)), matStone);
+        pad.position.y = 0.16;
+        g.add(pad);
+
+        const hall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.6, tier >= 2 ? 2.4 : 1.9, 2.6)), matPlasterDark);
+        hall.position.y = tier >= 2 ? 1.52 : 1.25;
+        g.add(hall);
+        const roof = buildEaveRoof(4.6, 3.5, 1.35, matRoofCrimson, tier >= 3);
+        roof.position.y = tier >= 2 ? 2.72 : 2.2;
+        g.add(roof);
+
+        // Bazaar Market Awning & Golden Lanterns
+        const awning = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(3.4, 0.14, 1.2)),
+          trackMat(new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.85 }))
+        );
+        awning.position.set(0, 1.48, 1.7);
+        awning.rotation.x = 0.24;
+        g.add(awning);
+
+        for (const lx of [-1.1, 1.1]) {
+          const lantern = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.22, 7, 7)), matWarmGlow);
+          lantern.position.set(lx, 1.22, 2.1);
+          g.add(lantern);
+        }
+        const crate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.7, 0.55, 0.7)), matGoldTrim);
+        crate.position.set(1.5, 0.55, 1.65);
+        g.add(crate);
         break;
       }
 

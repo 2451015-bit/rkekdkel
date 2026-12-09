@@ -78,10 +78,12 @@ import {
   CommandSealState,
   CommanderTacticId,
   DuelStance,
+  ExpeditionRationMode,
   Faction,
   FamilyUnionBonuses,
   FormationId,
   FormationSlot,
+  FormationWeaponId,
   HeroInstance,
   HeroStatShopKey,
   HorseInstance,
@@ -231,6 +233,9 @@ interface BattleViewProps {
   heroStatShopLevels?: Partial<Record<HeroStatShopKey, number>>;
   familyUnionBonuses?: FamilyUnionBonuses;
   activeTrainingSupplyId?: TrainingSupplyId | null;
+  formationWeaponLevels?: Partial<Record<FormationWeaponId, number>>;
+  expeditionRationMode?: ExpeditionRationMode;
+  food?: number;
   compact?: boolean;
   forcedLandscape?: boolean;
   onToggleForcedLandscape?: () => void;
@@ -521,6 +526,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
   heroStatShopLevels,
   familyUnionBonuses,
   activeTrainingSupplyId = null,
+  formationWeaponLevels,
+  expeditionRationMode = 'STANDARD',
+  food = 999,
   compact = false,
   forcedLandscape = true,
   onToggleForcedLandscape,
@@ -655,6 +663,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
           familyUnionBonuses,
           trainingBattlefieldBuffId: mission.trainingBattlefieldBuffId,
           activeTrainingSupplyId: activeTrainingSupplyId ?? undefined,
+          formationWeaponLevels,
+          expeditionRationMode,
+          food,
         });
 
         const masterEligible = isMasterEligibleHero(slot.heroId);
@@ -1182,7 +1193,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
     const id = `curtain_open_${Date.now()}`;
     setPhaseCurtain({
       id,
-      title: mission.difficulty >= 6 ? '악몽 전장 개전!' : '전군 개전!',
+      title:
+        mission.difficulty >= 11
+          ? '신화·극한 전장 개전!'
+          : mission.difficulty >= 6
+          ? '악몽 전장 개전!'
+          : '전군 개전!',
       subtitle: `${mission.title}${mission.tacticalDoctrine ? ` · ${mission.tacticalDoctrine}` : ''}`,
       accent: mission.difficulty >= 6 ? '#FB7185' : '#D4A853',
     });
@@ -5995,11 +6011,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
           readinessStanceId: citadelReadinessStance,
           horses,
           citadelGovernance,
+          formationWeaponLevels,
+          expeditionRationMode,
+          food,
         }),
       };
     }
     return null;
-  }, [infoUnit, roster, formationSlots, formationId, inventory, buildings, colEval.bonuses, bonds, activeHeroIds, activeCitadelEdicts, specialRegiments, strategicFlags, citadelReadinessStance, horses, citadelGovernance]);
+  }, [infoUnit, roster, formationSlots, formationId, inventory, buildings, colEval.bonuses, bonds, activeHeroIds, activeCitadelEdicts, specialRegiments, strategicFlags, citadelReadinessStance, horses, citadelGovernance, formationWeaponLevels, expeditionRationMode, food]);
 
   const infoUnitAvgAffinity = useMemo(() => {
     if (!infoUnit) return 0;

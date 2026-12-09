@@ -10,13 +10,16 @@ import {
   CITADEL_CASTLE_RANKS,
   CITADEL_COUNCIL_ORDERS,
   CITADEL_POLICIES,
+  CITADEL_RPG_INCIDENTS,
   CITADEL_WORKSHOP_MATERIALS,
   CITADEL_WORKSHOP_RECIPES,
   COLLECTIONS,
   DEFAULT_HERO_PORTRAIT,
   DEFAULT_UNLOCKED_FORMATIONS,
   ENEMY_TEMPLATES,
+  EXPEDITION_RATION_MODES,
   FORMATIONS,
+  FORMATION_WEAPON_DEFS,
   GONGSUNZAN_BASE_MASTER_TRAIT,
   GONGSUNZAN_MASTER_RANKS,
   GONGSUNZAN_MASTER_SKILL_META,
@@ -24,19 +27,24 @@ import {
   HERO_PRIMARY_RIVAL,
   HERO_TEMPLATES,
   HISTORICAL_BONDS,
+  HORSE_TACK_DEFS,
   ITEM_TEMPLATES,
   MASTER_ELIGIBLE_HERO_IDS,
   MASTER_TREASURE_MATERIALS,
   MASTER_TREASURE_PREVIEWS,
   MASTER_TREASURE_SLOT_DEFS,
+  MERCHANT_TRADE_OFFERS,
   ORB_CITADEL_CRAFT_COST,
   ORB_DEFS,
   ORB_GACHA_PRICES,
   ORB_GRADES,
   ORB_STAT_BONUS_CAP,
   SKILLS,
+  TAEHAK_CURRICULA,
   TROOP_CLASSES,
   UNLOCKABLE_FORMATIONS,
+  WEAPON_CRAFT_MATERIAL_IDS,
+  WEAPON_CRAFT_MATERIALS,
   createInitialBonds,
   generateSandboxMissions,
   getDecisiveSkillDialogue,
@@ -52,6 +60,7 @@ import {
   TRAINING_BATTLEFIELDS,
   TRAINING_BATTLEFIELD_BUFFS,
   TRAINING_SUPPLIES,
+  buildTrainingBattlefieldMission,
   getArmyRpgTraitTotals,
   getHeroStatShopCost,
   getRpgTraitUpgradeCost,
@@ -112,6 +121,7 @@ import {
   BuildingId,
   CommandSealState,
   FormationId,
+  GameSaveState,
   HeroInstance,
   HeroPromotionTier,
   InventoryItem,
@@ -157,6 +167,20 @@ import {
   getDailyWorkshopMaterialYields,
   getEnemyRoleCalibration,
   getUnlockedWorkshopMaterials,
+  ascendHorseGrade,
+  craftWeaponMaterial,
+  educateChildAtTaehak,
+  executeMerchantTrade,
+  feedHorseWithFarmFood,
+  getArmyFormationWeaponBonuses,
+  getExpeditionRationModifiers,
+  getFormationWeaponUpgradeCost,
+  getHorseTackUpgradeCost,
+  getMaxStableCapacity,
+  operateCitadelFacility,
+  resolveCitadelIncident,
+  trainHorseDrill,
+  upgradeHorseTack,
   getFormationGradeDef,
   getFormationMatchup,
   getFormationRowBonus,
@@ -325,7 +349,7 @@ const ALL_FORMATIONS: FormationId[] = [
 ];
 
 const DEFAULT_BUILDINGS: Record<BuildingId, number> = {
-  lumber_mill: 1,
+  granary_mill: 1,
   iron_mine: 1,
   stone_quarry: 1,
   imperial_forge: 0,
@@ -333,11 +357,12 @@ const DEFAULT_BUILDINGS: Record<BuildingId, number> = {
   grand_citadel: 0,
   book_hall: 0,
   war_shrine: 0,
-  granary_mill: 0,
-  butcher_hall: 0,
   cathedral: 0,
-  factory: 0,
   windmill: 0,
+  royal_stable: 0,
+  apothecary_hall: 0,
+  shadow_pavilion: 0,
+  merchant_guild: 0,
 };
 
 function makeHeroFixture(id: string, tier: HeroPromotionTier = 0): HeroInstance {
@@ -1179,7 +1204,7 @@ test('Nightmare difficulties 6..10, Hunting Grounds, Citadel buildings/edicts, a
   const baseTotal = getCitadelTotalLevel(DEFAULT_BUILDINGS);
   const highBuildings = {
     ...DEFAULT_BUILDINGS,
-    lumber_mill: 6,
+    granary_mill: 6,
     iron_mine: 6,
     stone_quarry: 6,
     war_academy: 4,
@@ -2780,9 +2805,15 @@ test('RTK Citadel governance: seasons, precinct metadata, 1:1 officer synergy, c
     'imperial_forge',
     'book_hall',
     'war_shrine',
-    'lumber_mill',
+    'granary_mill',
     'iron_mine',
     'stone_quarry',
+    'cathedral',
+    'windmill',
+    'royal_stable',
+    'apothecary_hall',
+    'shadow_pavilion',
+    'merchant_guild',
   ];
   for (const bid of buildingIds) {
     const govDef = CITADEL_BUILDING_GOVERNANCE[bid];
@@ -2824,7 +2855,7 @@ test('RTK Citadel governance: seasons, precinct metadata, 1:1 officer synergy, c
     imperial_forge: 3,
     book_hall: 3,
     war_shrine: 2,
-    lumber_mill: 4,
+    granary_mill: 4,
     iron_mine: 4,
     stone_quarry: 4,
   };
@@ -2847,7 +2878,7 @@ test('RTK Citadel governance: seasons, precinct metadata, 1:1 officer synergy, c
       war_academy: 'zhugeliang',
       imperial_forge: 'lubu',
       grand_citadel: 'liubei',
-      lumber_mill: 'guanyu',
+      granary_mill: 'guanyu',
     } as Partial<Record<BuildingId, string>>,
     councilStrategistId: 'zhugeliang',
     publicOrder: 95,
@@ -3439,13 +3470,20 @@ test('Updated recruit and Wang Yuanji hero portraits use bespoke jpg assets', ()
   }
 });
 
-test('Civilization-style Citadel facilities (방앗간, 표줏관, 성당, 공장, 풍차), adjacencies, policies, and cost discounts work strategically', () => {
+test('Civilization-style 14 Citadel facilities, legacy migration, adjacencies, policies, and cost discounts work strategically', () => {
   const allBuildings = Object.values(CASTLE_BUILDINGS);
-  assert.equal(allBuildings.length, 13);
-  assert.equal(CITADEL_ADJACENCY_LINKS.length, 8);
+  assert.equal(allBuildings.length, 14);
+  assert.equal(CITADEL_ADJACENCY_LINKS.length, 9);
   assert.equal(CITADEL_POLICIES.length, 4);
 
-  const civIds: BuildingId[] = ['granary_mill', 'butcher_hall', 'cathedral', 'factory', 'windmill'];
+  const civIds: BuildingId[] = [
+    'war_academy',
+    'imperial_forge',
+    'granary_mill',
+    'cathedral',
+    'windmill',
+    'merchant_guild',
+  ];
   for (const id of civIds) {
     const def = CASTLE_BUILDINGS[id];
     assert.ok(def, `Missing Civilization facility ${id}`);
@@ -3453,33 +3491,46 @@ test('Civilization-style Citadel facilities (방앗간, 표줏관, 성당, 공�
     assert.ok(CITADEL_BUILDING_GOVERNANCE[id], `Missing governance meta for ${id}`);
   }
 
-  // Legacy 8-key save normalizes safely to all 13 keys
-  const normalized = normalizeCitadelBuildings({ lumber_mill: 3, iron_mine: 2, stone_quarry: 2 });
-  assert.equal(normalized.lumber_mill, 3);
-  assert.equal(normalized.granary_mill, 0);
+  // Legacy 13-key save merges lumber_mill + butcher_hall -> granary_mill and factory -> imperial_forge safely
+  const normalized = normalizeCitadelBuildings({
+    lumber_mill: 3,
+    butcher_hall: 2,
+    granary_mill: 1,
+    factory: 4,
+    imperial_forge: 2,
+    iron_mine: 2,
+    stone_quarry: 2,
+  });
+  assert.equal(normalized.granary_mill, 3);
+  assert.equal(normalized.imperial_forge, 4);
   assert.equal(normalized.windmill, 0);
+  assert.equal(normalized.royal_stable, 0);
+  assert.equal((normalized as Record<string, number>).lumber_mill, undefined);
 
   // Civ facilities + adjacencies + policy perks flow into getCastleGlobalBuffs & hero derived HP
   const civBuildings: Record<BuildingId, number> = {
     ...DEFAULT_BUILDINGS,
-    lumber_mill: 3,
+    granary_mill: 4,
     iron_mine: 3,
     stone_quarry: 3,
-    imperial_forge: 2,
+    imperial_forge: 4,
     war_shrine: 2,
-    granary_mill: 3,
-    butcher_hall: 2,
     cathedral: 2,
-    factory: 3,
     windmill: 2,
+    royal_stable: 2,
+    apothecary_hall: 2,
+    shadow_pavilion: 2,
+    merchant_guild: 2,
   };
   const baseBuffs = getCastleGlobalBuffs(civBuildings, { policyId: 'BALANCED' });
-  assert.ok(baseBuffs.hpFlat > 0, 'granary_mill & butcher_hall boost hero HP flat');
-  assert.ok((baseBuffs.hpRegenPct ?? 0) > 0, 'granary_mill grants battlefield turn HP regen');
-  assert.ok((baseBuffs.armorPiercePct ?? 0) > 0, 'factory grants armor pierce');
-  assert.ok((baseBuffs.healBonusPct ?? 0) > 0, 'cathedral grants heal bonus');
+  assert.ok(baseBuffs.hpFlat > 0, 'granary_mill boosts hero HP flat');
+  assert.ok((baseBuffs.hpRegenPct ?? 0) > 0, 'granary_mill/apothecary grants battlefield turn HP regen');
+  assert.ok((baseBuffs.armorPiercePct ?? 0) > 0, 'imperial_forge grants armor pierce');
+  assert.ok((baseBuffs.healBonusPct ?? 0) > 0, 'cathedral/apothecary grants heal bonus');
   assert.ok((baseBuffs.startSpBonus ?? 0) > 0, 'cathedral/windmill grants starting SP');
-  assert.ok((baseBuffs.buildCostDiscountPct ?? 0) > 0, 'factory grants construction discount');
+  assert.ok((baseBuffs.buildCostDiscountPct ?? 0) > 0, 'imperial_forge grants construction discount');
+  assert.ok((baseBuffs.dailyFood ?? 0) > 0, 'granary_mill grants daily food');
+  assert.ok((baseBuffs.dailyHerbs ?? 0) > 0, 'apothecary_hall grants daily herbs');
   assert.ok((baseBuffs.activeSynergyCount ?? 0) >= 5, 'adjacent built facilities activate Civ district synergies');
 
   const agrarianBuffs = getCastleGlobalBuffs(civBuildings, { policyId: 'AGRARIAN' });
@@ -3507,7 +3558,7 @@ test('Civilization-style Citadel facilities (방앗간, 표줏관, 성당, 공�
   assert.ok(boosted.derived.maxHp > plain.derived.maxHp);
 
   const govMetrics = getCitadelGovernanceMetrics(civBuildings, { policyId: 'INDUSTRIAL' });
-  assert.equal(govMetrics.totalFacilities, 13);
+  assert.equal(govMetrics.totalFacilities, 14);
   assert.ok(govMetrics.activeAdjacencies.length >= 5);
   assert.equal(govMetrics.policyId, 'INDUSTRIAL');
 });
@@ -3639,7 +3690,7 @@ test('Ju Yi (국의) growth archer, Mythic bow (선등신궁) 연주 synergy, Ci
   // 3. Citadel Workshop: total-level gating & crafting wpn_seondeung_sinno
   assert.equal(CITADEL_WORKSHOP_MATERIALS.length, 4);
   assert.equal(getUnlockedWorkshopMaterials(DEFAULT_BUILDINGS).length, 0);
-  const lv8Buildings: Record<BuildingId, number> = { ...DEFAULT_BUILDINGS, grand_citadel: 3, lumber_mill: 3 };
+  const lv8Buildings: Record<BuildingId, number> = { ...DEFAULT_BUILDINGS, grand_citadel: 3, granary_mill: 3 };
   assert.equal(getUnlockedWorkshopMaterials(lv8Buildings).length, 1);
   assert.ok((getDailyWorkshopMaterialYields(lv8Buildings).mythic_bow_wood ?? 0) >= 1);
   assert.equal(getDailyWorkshopMaterialYields(lv8Buildings).imperial_jade_core, undefined);
@@ -3648,7 +3699,7 @@ test('Ju Yi (국의) growth archer, Mythic bow (선등신궁) 연주 synergy, Ci
     ...DEFAULT_BUILDINGS,
     grand_citadel: 5,
     imperial_forge: 5,
-    lumber_mill: 5,
+    granary_mill: 5,
     iron_mine: 3,
     stone_quarry: 2,
   };
@@ -4229,7 +4280,7 @@ test('Citadel orb production, Shop orb gacha, hero orb stat boost, and Master tr
     war_academy: 5,
     book_hall: 5,
     war_shrine: 5,
-    factory: 5,
+    merchant_guild: 5,
   };
   const highWeights = getCitadelOrbDropWeights(highBuildings);
   const lowHighGradePct =
@@ -4771,7 +4822,7 @@ test('Citadel Master Treasure Forge investment scaling, sublimation, resonance, 
     imperial_forge: 5,
     war_academy: 5,
     book_hall: 5,
-    factory: 5,
+    merchant_guild: 5,
     war_shrine: 5,
   };
   const highEval = evaluateCitadelMasterForge(highBuildings, 20);
@@ -5292,6 +5343,149 @@ test('Family Chronicle enforces mandatory 1st-gen requirements and Maple-Union b
   assert.ok(evalRes.bonuses.atkPct > 0);
   assert.ok(evalRes.bonuses.critRatePct > 0);
   assert.ok(evalRes.bonuses.magDef > 0);
+});
+
+test('Citadel RPG overhaul: formation weapons, mine/quarry craft materials, farm rations, Taehak education, stable overhaul, facility ops/incidents, and Diff 11-15 world scenarios', () => {
+  // 1. 8 Formation Weapons & 5 Craft Materials
+  assert.equal(FORMATION_WEAPON_DEFS.length, 8);
+  assert.equal(WEAPON_CRAFT_MATERIAL_IDS.length, 5);
+  assert.ok(FORMATION_WEAPON_DEFS.some((w) => w.name.includes('쇄창살')));
+  assert.ok(FORMATION_WEAPON_DEFS.some((w) => w.name.includes('철추')));
+  assert.ok(FORMATION_WEAPON_DEFS.some((w) => w.name.includes('마인철')));
+
+  const weaponLevels = { chain_spear_spikes: 4, iron_heavy_mace: 2 };
+  const plainWeaponBonus = getArmyFormationWeaponBonuses(weaponLevels, 'CRANE');
+  const squareResonanceBonus = getArmyFormationWeaponBonuses(weaponLevels, 'SQUARE');
+  assert.ok(squareResonanceBonus.atkPct > plainWeaponBonus.atkPct, 'Matched formation gives 1.5x resonance');
+  assert.ok(squareResonanceBonus.activeSynergyWeapons.length >= 1);
+
+  const craftRes = craftWeaponMaterial(
+    {
+      gold: 500,
+      wood: 100,
+      iron: 100,
+      stone: 100,
+      buildings: { ...DEFAULT_BUILDINGS, iron_mine: 4 },
+      weaponCraftMaterials: {},
+    },
+    'refined_steel',
+    1
+  );
+  assert.equal(craftRes.ok, true);
+  assert.equal(craftRes.craftedQty, 2, 'Lv.4+ source building yields double craft quantity');
+
+  // 2. Expedition Rations & Combat Hero Stat Flow
+  const zhaoyun = makeHeroFixture('zhaoyun', 2);
+  const baseHero = calculateHeroCoreAndDerived(zhaoyun, [], DEFAULT_BUILDINGS);
+  const armedHero = calculateHeroCoreAndDerived(zhaoyun, [], DEFAULT_BUILDINGS, {
+    formationId: 'SQUARE',
+    formationWeaponLevels: weaponLevels,
+    expeditionRationMode: 'ABUNDANT',
+    food: 200,
+  });
+  assert.ok(armedHero.derived.atk > baseHero.derived.atk);
+  assert.ok(armedHero.derived.maxHp > baseHero.derived.maxHp);
+  const hungryMod = getExpeditionRationModifiers('ABUNDANT', 10);
+  assert.equal(hungryMod.hasEnoughFood, false);
+  assert.equal(hungryMod.atkPct, -8);
+
+  // 3. Stable capacity, drills, tack, farm food feeding, ascension
+  const stableBuildings = { ...DEFAULT_BUILDINGS, royal_stable: 3 };
+  assert.equal(getMaxStableCapacity(stableBuildings), 10);
+  let horse = createRandomBasicHorse();
+  horse = feedHorseWithFarmFood(horse);
+  const drillRes = trainHorseDrill(horse, 'atk');
+  assert.equal(drillRes.ok, true);
+  assert.equal(drillRes.nextHorse.drillBonuses?.atk, 1);
+  const tackRes = upgradeHorseTack(drillRes.nextHorse, 'SADDLE');
+  assert.equal(tackRes.ok, true);
+  assert.equal(tackRes.nextHorse.tack?.saddleLv, 1);
+  assert.ok(getHeroHorseBonuses(tackRes.nextHorse).atkPct > getHeroHorseBonuses(horse).atkPct);
+  const ascRes = ascendHorseGrade([tackRes.nextHorse], tackRes.nextHorse.id);
+  assert.equal(ascRes.ok, true);
+
+  // 4. Taehak child education, daily facility operation, RPG incident, Merchant trade
+  const lineage = FAMILY_LINEAGES[0];
+  const chronicle = createInitialFamilyChronicle();
+  chronicle.children[lineage.id] = {
+    lineageId: lineage.id,
+    unlocked: true,
+    name: lineage.childDefaultName,
+    stage: 0,
+    level: 1,
+    exp: 0,
+    potentialStats: { str: 20, int: 18, ldr: 20, agi: 18 },
+    specialty: lineage.specialty,
+    trainingSessionsCount: 0,
+  };
+  const mockSave: GameSaveState = {
+    started: true,
+    day: 1,
+    canAdvanceDay: true,
+    gold: 2000,
+    fame: 100,
+    wood: 200,
+    iron: 200,
+    stone: 200,
+    food: 300,
+    herbs: 20,
+    refinementStones: 5,
+    classManuals: 2,
+    giftWine: 1,
+    recruitTickets: 1,
+    promotionSeals: 2,
+    masterBooks: 0,
+    warlordFactionTokens: 0,
+    lastSupplyCheckDate: '2026-01-01',
+    lastSupplyClaimDate: null,
+    accumulatedSupplyDays: 0,
+    heroMaterials: {},
+    buildings: { ...DEFAULT_BUILDINGS, war_academy: 4, merchant_guild: 2 },
+    formationLevels: {
+      FISH: 1, ARROW: 1, CRANE: 1, SQUARE: 1, CRESCENT: 1, SNAKE: 1,
+      ANHANG: 1, PURSUIT: 1, BAGUA: 1, BAISHUI: 1, HEXAGRAM: 1, IRON_BUCKET: 1,
+    },
+    roster: { zhaoyun },
+    deployedIds: ['zhaoyun'],
+    formationId: 'SQUARE',
+    formationSlots: [{ heroId: 'zhaoyun', row: 'FRONT', lane: 0 }],
+    inventory: [],
+    bonds: createInitialBonds(),
+    unlockedSkillBooks: [],
+    familyChronicle: chronicle,
+    citadelActiveIncidentId: CITADEL_RPG_INCIDENTS[0].id,
+    citadelIncidentResolvedToday: false,
+    soundMuted: false,
+    missionsSeed: 1,
+  };
+
+  const eduRes = educateChildAtTaehak(mockSave, lineage.id, 'MARTIAL_DRILL');
+  assert.equal(eduRes.ok, true);
+  assert.ok((eduRes.nextSave.familyChronicle?.children[lineage.id].potentialStats.str ?? 0) > 20);
+
+  const opRes = operateCitadelFacility(mockSave, 'granary_mill');
+  assert.equal(opRes.ok, true);
+  assert.ok((opRes.nextSave.food ?? 0) > (mockSave.food ?? 0));
+  assert.equal(opRes.nextSave.citadelFacilityMastery?.granary_mill, 1);
+
+  const incRes = resolveCitadelIncident(mockSave, 'A');
+  assert.equal(incRes.ok, true);
+  assert.equal(incRes.nextSave.citadelIncidentResolvedToday, true);
+
+  const tradeRes = executeMerchantTrade(mockSave, MERCHANT_TRADE_OFFERS[0].id);
+  assert.equal(tradeRes.ok, true);
+  assert.ok(tradeRes.nextSave.gold > mockSave.gold);
+
+  // 5. Training Ground World History battlefields & Difficulty 11..15 scaling
+  const worldFields = TRAINING_BATTLEFIELDS.filter((b) => b.eraCategory === 'WORLD_HISTORY');
+  assert.ok(worldFields.length >= 6, 'At least 6 World History battlefields exist');
+  const thermopylae = buildTrainingBattlefieldMission('tb_world_thermopylae', 20, 15);
+  assert.equal(thermopylae.difficulty, 15);
+  assert.ok(MILITARY_BOOK_GRADE_BY_DIFFICULTY[15] === 'LEGEND');
+  const diff10Enemy = calculateEnemyDerived('lubu', 'heavy_cavalry', 20, false, 10);
+  const diff15Enemy = calculateEnemyDerived('lubu', 'heavy_cavalry', 20, false, 15);
+  assert.ok(diff15Enemy.maxHp > diff10Enemy.maxHp);
+  assert.ok(diff15Enemy.atk > diff10Enemy.atk);
 });
 
 

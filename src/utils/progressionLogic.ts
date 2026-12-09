@@ -703,13 +703,14 @@ const PRIORITY_CITADEL_ASSIGN_ORDER: BuildingId[] = [
   'war_academy',
   'book_hall',
   'war_shrine',
-  'lumber_mill',
+  'granary_mill',
   'iron_mine',
   'stone_quarry',
-  'granary_mill',
-  'butcher_hall',
+  'royal_stable',
+  'apothecary_hall',
+  'shadow_pavilion',
+  'merchant_guild',
   'cathedral',
-  'factory',
   'windmill',
 ];
 

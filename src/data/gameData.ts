@@ -9,6 +9,7 @@ import {
   CitadelCastleRankDef,
   CitadelCouncilOrderDef,
   CitadelEdictDef,
+  CitadelIncidentDef,
   CitadelPolicyDef,
   CitadelSeason,
   CitadelWorkshopCraftRecipeDef,
@@ -17,8 +18,11 @@ import {
   ComboSkillDef,
   ElementType,
   EnemyTemplate,
+  ExpeditionRationMode,
   FormationDef,
   FormationId,
+  FormationWeaponDef,
+  FormationWeaponId,
   GongsunMasterRankDef,
   GongsunMasterSkillLevelDef,
   HeroTemplate,
@@ -28,6 +32,7 @@ import {
   MasterTreasurePreview,
   MasterTreasureSlotId,
   MasterTreasureStats,
+  MerchantTradeOffer,
   MilitaryBookDropDef,
   MilitaryBookGrade,
   MissionCategory,
@@ -39,11 +44,15 @@ import {
   Rarity,
   SkillDef,
   SkillGrade,
+  TaehakCurriculumDef,
+  TaehakCurriculumId,
   TerrainType,
   TraitDef,
   TroopClassDef,
   TroopClassId,
   TroopFamily,
+  WeaponCraftMaterialDef,
+  WeaponCraftMaterialId,
   WeatherType,
 } from '../types/game';
 import {
@@ -621,79 +630,82 @@ export const UNLOCKABLE_FORMATIONS: FormationId[] = [
 ];
 
 export const CASTLE_BUILDINGS: Record<BuildingId, CastleBuildingDef> = {
-  lumber_mill: {
-    id: 'lumber_mill',
-    name: '벌목장',
-    category: 'SUPPLY',
-    maxLevel: 10,
-    baseCost: { gold: 140, wood: 15, iron: 10, stone: 25 },
-    costScale: 1.45,
-    summary: '주변 산림에서 견고한 목재를 벌채하여 성채와 병법원 건설에 보급합니다.',
-    effectPerLevel: '레벨당 일일 목재 보급 +14 · 은화 세수 +20',
-  },
-  iron_mine: {
-    id: 'iron_mine',
-    name: '철광산',
-    category: 'SUPPLY',
-    maxLevel: 10,
-    baseCost: { gold: 160, wood: 25, iron: 10, stone: 20 },
-    costScale: 1.45,
-    summary: '철광석을 제련해 병기창 강화와 무기 제작에 필수적인 철광을 공급합니다.',
-    effectPerLevel: '레벨당 일일 철광 보급 +12 · 은화 세수 +20',
-  },
-  stone_quarry: {
-    id: 'stone_quarry',
-    name: '채석장',
-    category: 'SUPPLY',
-    maxLevel: 10,
-    baseCost: { gold: 150, wood: 25, iron: 15, stone: 10 },
-    costScale: 1.45,
-    summary: '화강암 석재를 채굴해 성벽과 연무장 증축 자재를 조달합니다.',
-    effectPerLevel: '레벨당 일일 석재 보급 +12 · 은화 세수 +20',
-  },
-  imperial_forge: {
-    id: 'imperial_forge',
-    name: '병기창 · 대장간',
-    category: 'MILITARY',
-    maxLevel: 10,
-    baseCost: { gold: 220, wood: 30, iron: 40, stone: 25 },
-    costScale: 1.5,
-    summary: '전군의 무구를 일괄 개량하여 모든 아군 영웅의 무력과 물리 화력을 영구 강화합니다.',
-    effectPerLevel: '레벨당 전체 장수 무력 +1 · 물리 공격력 +4%',
-  },
-  war_academy: {
-    id: 'war_academy',
-    name: '태학 · 병법원',
-    category: 'MILITARY',
-    maxLevel: 10,
-    baseCost: { gold: 220, wood: 40, iron: 20, stone: 30 },
-    costScale: 1.5,
-    summary: '장수들이 병서와 오행을 연구해 모든 아군 영웅의 지력·책략·기력을 끌어올립니다.',
-    effectPerLevel: '레벨당 전체 장수 지력 +1 · 책략 +4% · 최대 기력 +4',
-  },
   grand_citadel: {
     id: 'grand_citadel',
-    name: '주성 · 연무장',
+    name: '주성 · 대연무전',
     category: 'MILITARY',
     maxLevel: 10,
     baseCost: { gold: 250, wood: 35, iron: 30, stone: 45 },
     costScale: 1.5,
-    summary: '웅장한 성루와 대연무장을 증축해 전 장수의 통솔·민첩·병력·방어를 상시 향상시킵니다.',
+    summary: '웅장한 성루와 대연무전을 증축해 전 장수의 통솔·민첩·병력·방어를 상시 향상시킵니다.',
     effectPerLevel: '레벨당 전체 통솔 +1 · 민첩 +1 · 최대 병력 +28 · 방어 +3%',
+  },
+  war_academy: {
+    id: 'war_academy',
+    name: '태학 · 영재교육관',
+    category: 'MILITARY',
+    isCivilizationFacility: true,
+    maxLevel: 10,
+    baseCost: { gold: 210, wood: 38, iron: 18, stone: 28 },
+    costScale: 1.48,
+    summary: '가문 2세 자녀의 교육과 병법 연찬을 전담하는 최고 학부입니다. 자녀의 교과 수련·재능 각성·학위 승급과 전군 지력·책략·기력을 강화합니다.',
+    effectPerLevel: '레벨당 전체 지력 +1 · 책략 +4% · 최대 기력 +5 · 태학 자녀 수업 EXP +15%',
+  },
+  imperial_forge: {
+    id: 'imperial_forge',
+    name: '천공병기감 (병기창·공장)',
+    category: 'MILITARY',
+    isCivilizationFacility: true,
+    maxLevel: 10,
+    baseCost: { gold: 240, wood: 30, iron: 45, stone: 35 },
+    costScale: 1.5,
+    summary: '병기창과 대공장을 통합한 군수 병기총국입니다. 쇄창살·철추·마인철 등 진형 무기 강도 강화와 전군 물리·방어관통·증축 비용 할인을 담당합니다.',
+    effectPerLevel: '레벨당 전체 무력 +1 · 물리 +5% · 방어 관통 +1.5% · 증축 비용 -2%',
+  },
+  granary_mill: {
+    id: 'granary_mill',
+    name: '둔전 대농장',
+    category: 'SUPPLY',
+    isCivilizationFacility: true,
+    maxLevel: 10,
+    baseCost: { gold: 155, wood: 25, iron: 12, stone: 22 },
+    costScale: 1.42,
+    summary: '방앗간·표줏관·벌목장을 통합한 대규모 둔전 농장입니다. 출정 군량(식량)·목재·마구간 건초를 생산하고 전군 최대 병력·재생·공격력을 끌어올립니다.',
+    effectPerLevel: '레벨당 일일 식량 +45 · 목재 +15 · 은화 +35 · 전체 병력 +34 · 턴당 재생 +1.5% · 물리 +2%',
+  },
+  iron_mine: {
+    id: 'iron_mine',
+    name: '현철 야철광',
+    category: 'SUPPLY',
+    maxLevel: 10,
+    baseCost: { gold: 160, wood: 25, iron: 10, stone: 20 },
+    costScale: 1.45,
+    summary: '심층 현철을 채굴해 정련 강철·마인 철편 등 진형 무기체계 및 공방 제작 핵심 재료를 생산·정련합니다.',
+    effectPerLevel: '레벨당 일일 철광 +14 · 은화 +22 · 무기 금속 재료 채굴/정련 해금',
+  },
+  stone_quarry: {
+    id: 'stone_quarry',
+    name: '화강 석공소',
+    category: 'SUPPLY',
+    maxLevel: 10,
+    baseCost: { gold: 150, wood: 25, iron: 15, stone: 10 },
+    costScale: 1.45,
+    summary: '화강암과 흑요석을 채굴·가공해 연마석·화약핵·담금질제 등 무기 제작 재료와 성벽 자재를 공급합니다.',
+    effectPerLevel: '레벨당 일일 석재 +14 · 은화 +22 · 성방 +4% · 광물 제작 재료 가공 해금',
   },
   book_hall: {
     id: 'book_hall',
     name: '병서 수련각',
     category: 'MILITARY',
     maxLevel: 10,
-    baseCost: { gold: 240, wood: 45, iron: 20, stone: 35 },
-    costScale: 1.5,
+    baseCost: { gold: 230, wood: 42, iron: 20, stone: 32 },
+    costScale: 1.48,
     summary: '고금 병법서를 집대성해 전 장수의 치명타와 전술 스킬 위력을 끌어올리고 일일 병서를 보급합니다.',
     effectPerLevel: '레벨당 전체 치명타 +1% · 스킬 위력 +3% · 3레벨당 일일 초급병서 +1권',
   },
   war_shrine: {
     id: 'war_shrine',
-    name: '수성 · 전리사당',
+    name: '무묘 · 전공 사당',
     category: 'SUPPLY',
     maxLevel: 10,
     baseCost: { gold: 210, wood: 30, iron: 25, stone: 40 },
@@ -701,60 +713,68 @@ export const CASTLE_BUILDINGS: Record<BuildingId, CastleBuildingDef> = {
     summary: '출정 전 승전을 기원해 전군 병력과 일일 군자금, 전장 전리품·병서 보너스 수급량을 늘립니다.',
     effectPerLevel: '레벨당 전체 병력 +18 · 전장 보상 +5% · 일일 은화 +35',
   },
-  granary_mill: {
-    id: 'granary_mill',
-    name: '방앗간',
-    category: 'SUPPLY',
-    isCivilizationFacility: true,
-    maxLevel: 10,
-    baseCost: { gold: 170, wood: 35, iron: 10, stone: 25 },
-    costScale: 1.44,
-    summary: '곡물을 제분하고 군량을 비축하는 문명 둔전 시설입니다. 전군 최대 병력을 늘리고 전투 매 턴 병력 재생을 부여하며 풍차와 인접 시너지가 발동합니다.',
-    effectPerLevel: '레벨당 전체 병력 +24 · 전장 턴당 재생 +1.5% · 일일 은화 +25 · 일일 목재 +5',
-  },
-  butcher_hall: {
-    id: 'butcher_hall',
-    name: '표줏관 · 푸줏간',
-    category: 'MILITARY',
-    isCivilizationFacility: true,
-    maxLevel: 10,
-    baseCost: { gold: 190, wood: 30, iron: 22, stone: 22 },
-    costScale: 1.46,
-    summary: '육포 군량과 가죽 무구를 공급해 선봉 장병의 근력과 돌파 화력을 끌어올립니다. 주성과 인접 시 강력한 군량 보급 시너지를 냅니다.',
-    effectPerLevel: '레벨당 물리 공격 +3% · 전체 병력 +18 · 2레벨당 무력 +1 · 일일 은화 +18',
-  },
   cathedral: {
     id: 'cathedral',
-    name: '성당',
+    name: '성당 · 성화원',
     category: 'SUPPLY',
     isCivilizationFacility: true,
     maxLevel: 10,
-    baseCost: { gold: 230, wood: 35, iron: 15, stone: 45 },
+    baseCost: { gold: 225, wood: 35, iron: 15, stone: 42 },
     costScale: 1.48,
     summary: '백성의 마음을 모으고 장병의 사기와 치유 가호를 높이는 성소입니다. 민심·치안 자연 회복과 치유 효율·방어를 함께 끌어올립니다.',
     effectPerLevel: '레벨당 치유 효율 +4% · 방어 +2% · 최대 기력 +3 · 2레벨당 지력 +1 & 일일 민심·치안 회복',
   },
-  factory: {
-    id: 'factory',
-    name: '공장',
-    category: 'MILITARY',
-    isCivilizationFacility: true,
-    maxLevel: 10,
-    baseCost: { gold: 260, wood: 30, iron: 45, stone: 40 },
-    costScale: 1.5,
-    summary: '수력과 풀무를 동원해 병기와 공성 자재를 대량 생산하는 중공업 시설입니다. 전군 방어 관통을 높이고 모든 성체 시설 증축 비용을 할인합니다.',
-    effectPerLevel: '레벨당 물리 +3% · 책략 +2% · 방어 관통 +1.5% · 시설 증축 비용 -2% · 일일 철·석 +6',
-  },
   windmill: {
     id: 'windmill',
-    name: '풍차',
+    name: '풍차 · 수리동력탑',
     category: 'SUPPLY',
     isCivilizationFacility: true,
     maxLevel: 10,
-    baseCost: { gold: 185, wood: 45, iron: 18, stone: 25 },
+    baseCost: { gold: 185, wood: 42, iron: 18, stone: 25 },
     costScale: 1.45,
-    summary: '바람의 동력으로 방앗간 제분과 물자 수송을 가속하는 문명 동력탑입니다. 일일 자재 산출량을 증폭하고 전군 개전 기력·민첩을 끌어올립니다.',
-    effectPerLevel: '레벨당 일일 자재 보급 +4% · 2레벨당 민첩 +1 · 치명 +0.5% · 3레벨당 개전 기력 +6',
+    summary: '바람의 동력으로 농장 제분과 병기감 풀무를 가속하는 동력탑입니다. 일일 자재·식량 산출량을 증폭하고 전군 개전 기력·민첩을 끌어올립니다.',
+    effectPerLevel: '레벨당 일일 자재·식량 보급 +5% · 2레벨당 민첩 +1 · 치명 +0.5% · 3레벨당 개전 기력 +6',
+  },
+  royal_stable: {
+    id: 'royal_stable',
+    name: '명마 마정감',
+    category: 'MILITARY',
+    maxLevel: 10,
+    baseCost: { gold: 200, wood: 35, iron: 25, stone: 20 },
+    costScale: 1.46,
+    summary: '전속 명마의 조련, 안장·마갑·등자 제작 및 혈통 개량을 관장하는 마구간 본청입니다. 마구간 수용량과 명마 전투 효율을 극대화합니다.',
+    effectPerLevel: '레벨당 명마 위력 +6% · 전군 민첩 +0.5 · 일일 건초 수급 및 마구간 한도 +2필',
+  },
+  apothecary_hall: {
+    id: 'apothecary_hall',
+    name: '명의 약방',
+    category: 'SUPPLY',
+    maxLevel: 10,
+    baseCost: { gold: 180, wood: 32, iron: 12, stone: 24 },
+    costScale: 1.44,
+    summary: '전상 장병을 치료하고 영약·약초를 조제하는 군의소입니다. 일일 약초 보급과 전군 병력 재생·치유·생존력을 높입니다.',
+    effectPerLevel: '레벨당 일일 약초 +4 · 턴당 병력 재생 +1% · 치유 효율 +3% · 최대 병력 +16',
+  },
+  shadow_pavilion: {
+    id: 'shadow_pavilion',
+    name: '암영 첩보각',
+    category: 'MILITARY',
+    maxLevel: 10,
+    baseCost: { gold: 220, wood: 28, iron: 28, stone: 26 },
+    costScale: 1.48,
+    summary: '적진 동태를 파악하고 암습과 약점 간파를 연마하는 첩보 기관입니다. 치명타·방어 관통·기습 정보 및 일일 밀수 은화를 제공합니다.',
+    effectPerLevel: '레벨당 치명타 +1% · 방어 관통 +1.5% · 책략 +2% · 일일 은화 +30',
+  },
+  merchant_guild: {
+    id: 'merchant_guild',
+    name: '천하 상단 교역소',
+    category: 'SUPPLY',
+    isCivilizationFacility: true,
+    maxLevel: 10,
+    baseCost: { gold: 195, wood: 30, iron: 20, stone: 25 },
+    costScale: 1.45,
+    summary: '중원 각지 상단이 모이는 거대 교역소입니다. 식량·목재·철광·석재를 유연하게 교환하고 일일 세수 및 시설·공방 비용 할인 혜택을 제공합니다.',
+    effectPerLevel: '레벨당 일일 은화 +55 · 전리품 보상 +3% · 교역 보너스 증가',
   },
 };
 
@@ -764,30 +784,30 @@ export const CITADEL_POLICIES: CitadelPolicyDef[] = [
     name: '균형 자치',
     hanja: '均衡',
     subtitle: '문무·민생 균형 발전',
-    effectLabel: '일일 은화·자재 +8% · 일일 치안·민심 +1',
+    effectLabel: '일일 은화·자재·식량 +8% · 일일 치안·민심 +1',
     tradeoffLabel: '패널티 없음 (안정적 도시 운영)',
   },
   {
     id: 'AGRARIAN',
     name: '권농 보급',
     hanja: '勸農',
-    subtitle: '방앗간·풍차·표줏관 중심',
-    effectLabel: '전군 병력 +8% · 일일 목재·은화 +22% · 둔전 수확 +25%',
+    subtitle: '둔전 대농장·풍차·약방 중심',
+    effectLabel: '전군 병력 +8% · 일일 식량·목재·은화 +25% · 둔전 수확 +25%',
     tradeoffLabel: '전군 책략 -4%',
   },
   {
     id: 'INDUSTRIAL',
     name: '군수 총력',
     hanja: '軍需',
-    subtitle: '공장·병기창·철광산 중심',
+    subtitle: '천공병기감·야철광·석공소 중심',
     effectLabel: '전군 공격 +8% · 방어 관통 +6% · 시설 비용 -8% · 일일 철·석 +25%',
     tradeoffLabel: '일일 치안·민심 -1',
   },
   {
     id: 'DEVOTION',
-    name: '문치 신앙',
+    name: '문치 강학',
     hanja: '文治',
-    subtitle: '성당·태학·병서각 중심',
+    subtitle: '태학·성당·병서각 중심',
     effectLabel: '전군 책략 +8% · 스킬 피해 +8% · 개전 기력 +10 · 치안·민심 +3/일',
     tradeoffLabel: '전군 물리 공격 -4%',
   },
@@ -797,50 +817,56 @@ export const CITADEL_ADJACENCY_LINKS: CitadelAdjacencyDef[] = [
   {
     id: 'adj_wind_mill',
     pair: ['windmill', 'granary_mill'],
-    name: '풍력 제분 네트워크',
-    effectLabel: '일일 목재·은화 +18% · 전군 병력 +60 · 턴당 재생 +2%',
+    name: '풍력 대농장 수리망',
+    effectLabel: '일일 식량·목재·은화 +20% · 전군 병력 +70 · 턴당 재생 +2%',
   },
   {
-    id: 'adj_factory_iron',
-    pair: ['factory', 'iron_mine'],
-    name: '제철 중공업 단지',
-    effectLabel: '일일 철광 +25% · 전군 물리 +6% · 방어 관통 +4%',
+    id: 'adj_forge_iron',
+    pair: ['imperial_forge', 'iron_mine'],
+    name: '현철 병기 단조라인',
+    effectLabel: '일일 철광 +25% · 전군 물리 +7% · 방어 관통 +4%',
   },
   {
-    id: 'adj_factory_forge',
-    pair: ['factory', 'imperial_forge'],
-    name: '군수 대량 생산선',
+    id: 'adj_forge_quarry',
+    pair: ['imperial_forge', 'stone_quarry'],
+    name: '화강 공성 병기창',
     effectLabel: '증축 비용 추가 -5% · 전군 치명 +3% · 스킬 피해 +6%',
   },
   {
-    id: 'adj_butcher_citadel',
-    pair: ['butcher_hall', 'grand_citadel'],
-    name: '친위 군량 보급망',
-    effectLabel: '전군 병력 +80 · 방어 +5% · 연무 검열 공훈인장 +1',
+    id: 'adj_farm_citadel',
+    pair: ['granary_mill', 'grand_citadel'],
+    name: '친위 둔전 군량망',
+    effectLabel: '전군 병력 +85 · 방어 +5% · 연무 검열 공훈인장 +1',
   },
   {
     id: 'adj_cathedral_shrine',
     pair: ['cathedral', 'war_shrine'],
-    name: '성소·사당 신앙 결속',
+    name: '성소·무묘 신앙 결속',
     effectLabel: '전리품 보상 +10% · 전군 방어 +5% · 치유 효율 +10%',
   },
   {
     id: 'adj_cathedral_academy',
     pair: ['cathedral', 'war_academy'],
-    name: '학술·예법 부흥',
+    name: '태학·성화원 영재 육성',
     effectLabel: '전군 지력 +3 · 최대 기력 +12 · 일일 초급병서 +1권',
   },
   {
-    id: 'adj_wind_lumber',
-    pair: ['windmill', 'lumber_mill'],
-    name: '풍력 벌채 수송선',
-    effectLabel: '일일 목재 +22% · 개전 기력 +6',
+    id: 'adj_stable_farm',
+    pair: ['royal_stable', 'granary_mill'],
+    name: '목초 사료 직송선',
+    effectLabel: '명마 위력 +15% · 전군 민첩 +3 · 개전 기력 +8',
   },
   {
-    id: 'adj_quarry_citadel',
-    pair: ['stone_quarry', 'grand_citadel'],
-    name: '석조 성곽 공학',
-    effectLabel: '성방 내구 +25% · 전군 방어 +5%',
+    id: 'adj_apothecary_shadow',
+    pair: ['apothecary_hall', 'shadow_pavilion'],
+    name: '은밀 비약·첩보 결속',
+    effectLabel: '전군 치명 +4% · 방어 관통 +4% · 턴당 재생 +1.5%',
+  },
+  {
+    id: 'adj_merchant_citadel',
+    pair: ['merchant_guild', 'grand_citadel'],
+    name: '관영 천하 상단',
+    effectLabel: '일일 은화 +20% · 성방 내구 +20% · 교역 효율 상승',
   },
 ];
 
@@ -856,7 +882,7 @@ export const CITADEL_EDICTS: CitadelEdictDef[] = [
     id: 'IRON_GUARD',
     name: '철옹성 수성령',
     goldCost: 220,
-    summary: '중갑과 방패진을 보강해 폐업·악몽 전장의 강적 공세를 버텨냅니다.',
+    summary: '중갑과 방패진을 보강해 폐업·악몽·신화 전장의 강적 공세를 버텨냅니다.',
     effectLabel: '전군 방어 +18% · 최대병력 +12%',
   },
   {
@@ -886,7 +912,7 @@ export const CITADEL_CASTLE_RANKS: CitadelCastleRankDef[] = [
   },
   {
     rank: 2,
-    minTotalLevel: 8,
+    minTotalLevel: 10,
     title: '군수 관아',
     hanjaTitle: '郡守府',
     sealColor: '#54B974',
@@ -894,7 +920,7 @@ export const CITADEL_CASTLE_RANKS: CitadelCastleRankDef[] = [
   },
   {
     rank: 3,
-    minTotalLevel: 16,
+    minTotalLevel: 20,
     title: '주 자사부',
     hanjaTitle: '刺史府',
     sealColor: '#66A6E3',
@@ -902,7 +928,7 @@ export const CITADEL_CASTLE_RANKS: CitadelCastleRankDef[] = [
   },
   {
     rank: 4,
-    minTotalLevel: 26,
+    minTotalLevel: 32,
     title: '유주 주목부',
     hanjaTitle: '州牧府',
     sealColor: '#C58DF2',
@@ -910,7 +936,7 @@ export const CITADEL_CASTLE_RANKS: CitadelCastleRankDef[] = [
   },
   {
     rank: 5,
-    minTotalLevel: 36,
+    minTotalLevel: 44,
     title: '천하 대도독부',
     hanjaTitle: '大都督府',
     sealColor: '#F5B041',
@@ -921,23 +947,23 @@ export const CITADEL_CASTLE_RANKS: CitadelCastleRankDef[] = [
 export const CITADEL_AFFAIRS: CitadelAffairDef[] = [
   {
     id: 'HARVEST_SUPPLY',
-    name: '둔전 병량 수확',
-    subtitle: '1일 1회 · 자재 및 명성 확보',
-    description: '벌목장·철광산·채석장의 둔전 수확을 독려해 목재·철광·석재와 명성을 거둡니다.',
+    name: '둔전 대농장 수확',
+    subtitle: '1일 1회 · 식량 및 목·철·석 확보',
+    description: '둔전 대농장·야철광·석공소의 수확을 독려해 출정 군량(식량)과 목재·철광·석재·명성을 거둡니다.',
     goldCost: 0,
   },
   {
     id: 'TAX_PATROL',
-    name: '민심 순찰 · 징세',
+    name: '민심 순찰 · 교역 징세',
     subtitle: '1일 1회 · 은화 및 명장비결',
-    description: '성내 치안을 살피고 상단을 정비해 군자금(은화)과 명장비결·명성을 확보합니다.',
+    description: '성내 치안을 살피고 천하 상단을 정비해 군자금(은화)과 명장비결·명성을 확보합니다.',
     goldCost: 0,
   },
   {
     id: 'MILITARY_DRILL',
     name: '삼군 연무 검열',
     subtitle: '1일 1회 · 제련석·교본·인장',
-    description: '태학·병기창 장병들을 검열해 제련석·병종 교본·승급 인장과 전술 숙련도를 수급합니다.',
+    description: '태학·천공병기감·마정감 장병들을 검열해 제련석·병종 교본·승급 인장과 전술 숙련도를 수급합니다.',
     goldCost: 80,
   },
 ];
@@ -961,28 +987,28 @@ export const CITADEL_BUILDING_GOVERNANCE: Record<BuildingId, CitadelBuildingGove
     synergyTraits: ['divine_stratagem', 'cold_calculation', 'fire_master'],
     districtZone: 'INNER',
     mapX: 22,
-    mapY: 32,
+    mapY: 30,
     officerRoleTitle: '태학 제주',
-    officerBonusDesc: '지력·통솔 비례 전군 책략 위력·명장비결·삼군 연무 교본 성과 증가',
+    officerBonusDesc: '지력·통솔 비례 태학 자녀 교과 수련 효과·전군 책략 위력·명장비결 수급 증가',
   },
   imperial_forge: {
-    hanja: '兵器廠',
+    hanja: '天工監',
     primaryStat: 'str',
-    secondaryStat: 'ldr',
-    synergyTraits: ['one_vs_thousand', 'unstoppable_might', 'fighting_spirit'],
+    secondaryStat: 'int',
+    synergyTraits: ['one_vs_thousand', 'unstoppable_might', 'fire_master'],
     districtZone: 'INNER',
     mapX: 78,
-    mapY: 32,
-    officerRoleTitle: '군기 감관',
-    officerBonusDesc: '무력·통솔 비례 전군 물리 공격력·무력 보정·단조 제련 효율 상승',
+    mapY: 30,
+    officerRoleTitle: '병기 총감',
+    officerBonusDesc: '무력·지력 비례 전군 물리·방어 관통·진형 무기 강도 효율·증축 비용 할인 증가',
   },
   cathedral: {
-    hanja: '聖堂壇',
+    hanja: '聖火院',
     primaryStat: 'int',
     secondaryStat: 'ldr',
     synergyTraits: ['benevolent_aura', 'loyal_guardian', 'divine_stratagem'],
     districtZone: 'INNER',
-    mapX: 40,
+    mapX: 38,
     mapY: 42,
     officerRoleTitle: '성당 주교관',
     officerBonusDesc: '지력·통솔 비례 전군 치유 효율·방어력·민심 안정 및 상태 내성 강화',
@@ -993,7 +1019,7 @@ export const CITADEL_BUILDING_GOVERNANCE: Record<BuildingId, CitadelBuildingGove
     secondaryStat: 'int',
     synergyTraits: ['benevolent_aura', 'loyal_guardian', 'fighting_spirit'],
     districtZone: 'INNER',
-    mapX: 60,
+    mapX: 62,
     mapY: 42,
     officerRoleTitle: '제례 사관',
     officerBonusDesc: '통솔·지력 비례 전장 전리품·민심 안정·일일 은화 세수 증가',
@@ -1004,43 +1030,54 @@ export const CITADEL_BUILDING_GOVERNANCE: Record<BuildingId, CitadelBuildingGove
     secondaryStat: 'agi',
     synergyTraits: ['divine_stratagem', 'sharp_eye', 'cold_calculation'],
     districtZone: 'INNER',
-    mapX: 16,
-    mapY: 57,
+    mapX: 15,
+    mapY: 54,
     officerRoleTitle: '장서각 학사',
     officerBonusDesc: '지력·민첩 비례 치명타·스킬 피해·병서 편찬 및 명장비결 수급 증가',
   },
+  royal_stable: {
+    hanja: '馬政監',
+    primaryStat: 'agi',
+    secondaryStat: 'ldr',
+    synergyTraits: ['swift_raid', 'one_vs_thousand', 'unstoppable_might'],
+    districtZone: 'INNER',
+    mapX: 85,
+    mapY: 54,
+    officerRoleTitle: '태복 마정관',
+    officerBonusDesc: '민첩·통솔 비례 명마 능력 배율·기마 조련 성과·전군 기동력 상승',
+  },
   granary_mill: {
-    hanja: '磨坊倉',
+    hanja: '屯田農莊',
     primaryStat: 'ldr',
     secondaryStat: 'int',
     synergyTraits: ['benevolent_aura', 'loyal_guardian', 'swift_raid'],
     districtZone: 'OUTER',
-    mapX: 39,
-    mapY: 61,
-    officerRoleTitle: '조운 감관',
-    officerBonusDesc: '통솔·지력 비례 전군 병력·턴당 자가 재생·둔전 식량 수확량 상승',
+    mapX: 36,
+    mapY: 64,
+    officerRoleTitle: '둔전 대농관',
+    officerBonusDesc: '통솔·지력 비례 일일 군량(식량)·목재·병력·턴당 자가 재생 대폭 상승',
   },
-  butcher_hall: {
-    hanja: '屠宰肆',
-    primaryStat: 'str',
-    secondaryStat: 'ldr',
-    synergyTraits: ['one_vs_thousand', 'fighting_spirit', 'unstoppable_might'],
-    districtZone: 'OUTER',
-    mapX: 61,
-    mapY: 61,
-    officerRoleTitle: '군량 도위',
-    officerBonusDesc: '무력·통솔 비례 전군 물리 공격력·병력 및 삼군 연무 검열 보급 확대',
-  },
-  factory: {
-    hanja: '軍需工廠',
+  apothecary_hall: {
+    hanja: '名醫藥房',
     primaryStat: 'int',
-    secondaryStat: 'str',
-    synergyTraits: ['fire_master', 'cold_calculation', 'sharp_eye'],
+    secondaryStat: 'ldr',
+    synergyTraits: ['benevolent_aura', 'loyal_guardian', 'cold_calculation'],
+    districtZone: 'OUTER',
+    mapX: 54,
+    mapY: 64,
+    officerRoleTitle: '군의 태의',
+    officerBonusDesc: '지력·통솔 비례 일일 약초 생산·턴당 병력 재생·치유 효율 강화',
+  },
+  shadow_pavilion: {
+    hanja: '暗影閣',
+    primaryStat: 'agi',
+    secondaryStat: 'int',
+    synergyTraits: ['sharp_eye', 'cold_calculation', 'swift_raid'],
     districtZone: 'INNER',
-    mapX: 84,
-    mapY: 57,
-    officerRoleTitle: '대공장 총감',
-    officerBonusDesc: '지력·무력 비례 방어 관통·일일 철광/석재 산출·성채 증축 비용 절감 확대',
+    mapX: 72,
+    mapY: 64,
+    officerRoleTitle: '암영 도위',
+    officerBonusDesc: '민첩·지력 비례 치명타·방어 관통·밀수 은화 및 첩보 공작 효율 강화',
   },
   windmill: {
     hanja: '風車塔',
@@ -1048,43 +1085,512 @@ export const CITADEL_BUILDING_GOVERNANCE: Record<BuildingId, CitadelBuildingGove
     secondaryStat: 'int',
     synergyTraits: ['swift_raid', 'sharp_eye', 'divine_stratagem'],
     districtZone: 'OUTER',
-    mapX: 13,
-    mapY: 83,
+    mapX: 12,
+    mapY: 82,
     officerRoleTitle: '풍력 기사관',
     officerBonusDesc: '민첩·지력 비례 전군 개전 기력·일일 전 자원 보급 배율 및 둔전 효율 증폭',
   },
-  lumber_mill: {
-    hanja: '伐木場',
-    primaryStat: 'ldr',
-    secondaryStat: 'str',
-    synergyTraits: ['benevolent_aura', 'iron_bulwark', 'swift_raid'],
+  merchant_guild: {
+    hanja: '天下商團',
+    primaryStat: 'int',
+    secondaryStat: 'ldr',
+    synergyTraits: ['cold_calculation', 'benevolent_aura', 'sharp_eye'],
     districtZone: 'OUTER',
-    mapX: 35,
-    mapY: 85,
-    officerRoleTitle: '영림 도위',
-    officerBonusDesc: '통솔·무력 비례 일일 목재 보급 및 둔전 수확 목재 산출량 증가',
+    mapX: 36,
+    mapY: 84,
+    officerRoleTitle: '상단 도감',
+    officerBonusDesc: '지력·통솔 비례 일일 교역 은화·전리품 보너스 및 상단 환율 우대',
   },
   stone_quarry: {
-    hanja: '採石場',
+    hanja: '花崗石工',
     primaryStat: 'str',
     secondaryStat: 'ldr',
     synergyTraits: ['iron_bulwark', 'unstoppable_might', 'fighting_spirit'],
     districtZone: 'OUTER',
-    mapX: 60,
-    mapY: 85,
-    officerRoleTitle: '치수 석공관',
-    officerBonusDesc: '무력·통솔 비례 일일 석재 보급 및 둔전 수확 석재·성방 보강',
+    mapX: 62,
+    mapY: 84,
+    officerRoleTitle: '화강 석공관',
+    officerBonusDesc: '무력·통솔 비례 일일 석재·연마석/화약핵 가공 및 성방 보강',
   },
   iron_mine: {
-    hanja: '鐵礦山',
+    hanja: '玄鐵冶鐵',
     primaryStat: 'str',
     secondaryStat: 'int',
     synergyTraits: ['fire_master', 'unstoppable_might', 'sharp_eye'],
     districtZone: 'OUTER',
     mapX: 86,
-    mapY: 83,
-    officerRoleTitle: '야철 도위',
-    officerBonusDesc: '무력·지력 비례 일일 철광 보급 및 둔전 수확 철광 산출량 증가',
+    mapY: 82,
+    officerRoleTitle: '현철 야철장',
+    officerBonusDesc: '무력·지력 비례 일일 철광 및 정련 강철·마인 철편 생산량 대폭 증가',
+  },
+};
+
+export const WEAPON_CRAFT_MATERIALS: Record<WeaponCraftMaterialId, WeaponCraftMaterialDef> = {
+  refined_steel: {
+    id: 'refined_steel',
+    name: '정련 강철',
+    hanja: '精鋼',
+    sourceBuilding: 'iron_mine',
+    accentColor: '#93C5FD',
+    description: '현철 야철광에서 불순물을 제거해 벼려낸 고강도 강철입니다. 쇄창살·철추·파진충차 단조의 주재료입니다.',
+    craftCost: { gold: 90, iron: 18 },
+  },
+  caltrop_shards: {
+    id: 'caltrop_shards',
+    name: '마인 철편',
+    hanja: '馬鱗片',
+    sourceBuilding: 'iron_mine',
+    accentColor: '#FDBA74',
+    description: '기병 저지용 가시와 연노 기관 톱니를 가공하기 위한 예리한 파편 금속입니다.',
+    craftCost: { gold: 80, iron: 14, wood: 8 },
+  },
+  granite_blocks: {
+    id: 'granite_blocks',
+    name: '화강 연마석',
+    hanja: '花崗砥',
+    sourceBuilding: 'stone_quarry',
+    accentColor: '#CBD5E1',
+    description: '화강 석공소에서 깎아낸 투석기 중량추 및 대순 장갑 보강석입니다.',
+    craftCost: { gold: 85, stone: 18 },
+  },
+  black_obsidian: {
+    id: 'black_obsidian',
+    name: '현암 화약핵',
+    hanja: '玄火核',
+    sourceBuilding: 'stone_quarry',
+    accentColor: '#FB7185',
+    description: '고열을 머금은 화강·흑요석 광맥에서 정제한 화륜유기·벽력투석기용 고열 탄핵입니다.',
+    craftCost: { gold: 120, stone: 14, iron: 10 },
+  },
+  tempering_flux: {
+    id: 'tempering_flux',
+    name: '비전 담금질제',
+    hanja: '秘淬劑',
+    sourceBuilding: 'granary_mill',
+    accentColor: '#6EE7B7',
+    description: '둔전 농장과 석공소의 탄회·유지·광물을 배합한 담금질 촉매로 고단계 무기 강도 강화에 필수입니다.',
+    craftCost: { gold: 110, wood: 14, stone: 10 },
+  },
+};
+
+export const WEAPON_CRAFT_MATERIAL_IDS: WeaponCraftMaterialId[] = [
+  'refined_steel',
+  'caltrop_shards',
+  'granite_blocks',
+  'black_obsidian',
+  'tempering_flux',
+];
+
+export const FORMATION_WEAPON_DEFS: FormationWeaponDef[] = [
+  {
+    id: 'chain_spear_spikes',
+    name: '쇄창살 (鎖槍殺)',
+    hanja: '鎖槍',
+    categoryLabel: '대기병·창방진 쇄살무기',
+    maxLevel: 10,
+    matchedFormations: ['SQUARE', 'ANHANG'],
+    accentColor: '#60A5FA',
+    description: '긴 창끝에 갈고리와 연쇄 쇠살을 결합해 적 돌격을 꿰뚫고 방어를 찢는 천공병기감 핵심 무기입니다.',
+    perLevelBonuses: { atkPct: 2.5, armorPiercePct: 1.5 },
+    primaryMatId: 'refined_steel',
+    secondaryMatId: 'caltrop_shards',
+  },
+  {
+    id: 'iron_heavy_mace',
+    name: '파갑 철추 (破甲鐵錘)',
+    hanja: '鐵錘',
+    categoryLabel: '중갑 분쇄 타격무기',
+    maxLevel: 10,
+    matchedFormations: ['ARROW', 'SNAKE'],
+    accentColor: '#F59E0B',
+    description: '묵직한 현철 추 머리에 모서리를 벼려 중장갑 보병과 성문을 부수는 강타 병기입니다.',
+    perLevelBonuses: { atkPct: 2.2, critBonus: 1.2, armorPiercePct: 1.2 },
+    primaryMatId: 'refined_steel',
+    secondaryMatId: 'granite_blocks',
+  },
+  {
+    id: 'caltrop_iron',
+    name: '마인철 (馬鱗鐵)',
+    hanja: '馬鱗',
+    categoryLabel: '진형 차단·기습 철릉',
+    maxLevel: 10,
+    matchedFormations: ['CRANE', 'BAGUA', 'CRESCENT'],
+    accentColor: '#FDBA74',
+    description: '전장 요충지에 살포하는 사면초가형 가시 철구로, 적 기동과 후방 침투를 저지하며 반격 화력을 높입니다.',
+    perLevelBonuses: { defPct: 2.0, dmgReductionPct: 1.0, critBonus: 0.8 },
+    primaryMatId: 'caltrop_shards',
+    secondaryMatId: 'tempering_flux',
+  },
+  {
+    id: 'repeating_crossbow_rack',
+    name: '연노 기관 (連弩機關)',
+    hanja: '連弩',
+    categoryLabel: '원거리 연속 사격무기',
+    maxLevel: 10,
+    matchedFormations: ['CRANE', 'CRESCENT'],
+    accentColor: '#34D399',
+    description: '제갈량식 연노를 천공병기감 정밀 톱니로 개량해 발사 속도와 급소 명중을 끌어올립니다.',
+    perLevelBonuses: { atkPct: 1.8, critBonus: 1.5, speedBonus: 1 },
+    primaryMatId: 'caltrop_shards',
+    secondaryMatId: 'refined_steel',
+  },
+  {
+    id: 'chariot_ram',
+    name: '파진 충차 (破陣衝車)',
+    hanja: '衝車',
+    categoryLabel: '돌파·추진 공성무기',
+    maxLevel: 10,
+    matchedFormations: ['ARROW', 'PURSUIT', 'FISH'],
+    accentColor: '#FB7185',
+    description: '강철 뿔을 장착한 선봉 돌격 충차로 적 진형의 전면 대오를 붕괴시킵니다.',
+    perLevelBonuses: { atkPct: 2.4, hpPct: 2.0 },
+    primaryMatId: 'refined_steel',
+    secondaryMatId: 'tempering_flux',
+  },
+  {
+    id: 'fire_oil_projector',
+    name: '화륜 유기 (火輪油器)',
+    hanja: '火油',
+    categoryLabel: '화공·책략 증폭병기',
+    maxLevel: 10,
+    matchedFormations: ['BAGUA', 'ANHANG', 'PURSUIT'],
+    accentColor: '#F97316',
+    description: '고열 화약핵과 맹화유를 압축 분사해 책략 계책과 광역 화공 위력을 배가합니다.',
+    perLevelBonuses: { magPct: 2.8, armorPiercePct: 1.2 },
+    primaryMatId: 'black_obsidian',
+    secondaryMatId: 'tempering_flux',
+  },
+  {
+    id: 'pavise_iron_wall',
+    name: '철벽 대순 (鐵壁大盾)',
+    hanja: '大盾',
+    categoryLabel: '방진 수호 장갑체계',
+    maxLevel: 10,
+    matchedFormations: ['SQUARE', 'IRON_BUCKET', 'FISH'],
+    accentColor: '#94A3B8',
+    description: '화강 연마석과 정련 강철을 겹쳐 만든 이동식 성벽 대순으로 전군 생존력을 지켜냅니다.',
+    perLevelBonuses: { defPct: 2.8, hpPct: 2.2, dmgReductionPct: 1.1 },
+    primaryMatId: 'granite_blocks',
+    secondaryMatId: 'refined_steel',
+  },
+  {
+    id: 'thunder_catapult',
+    name: '벽력 투석기 (霹靂砲)',
+    hanja: '霹靂',
+    categoryLabel: '광역 포격·공성 무기체계',
+    maxLevel: 10,
+    matchedFormations: ['IRON_BUCKET', 'BAGUA', 'BAISHUI', 'HEXAGRAM'],
+    accentColor: '#C084FC',
+    description: '화강암 포탄과 현암 화약핵을 동시에 투사해 공·책 양면의 파괴력을 극대화합니다.',
+    perLevelBonuses: { atkPct: 1.8, magPct: 2.2, critBonus: 1.0 },
+    primaryMatId: 'granite_blocks',
+    secondaryMatId: 'black_obsidian',
+  },
+];
+
+export const EXPEDITION_RATION_MODES: Record<
+  ExpeditionRationMode,
+  {
+    id: ExpeditionRationMode;
+    name: string;
+    hanja: string;
+    foodCostPerBattle: number;
+    atkPct: number;
+    magPct: number;
+    defPct: number;
+    hpPct: number;
+    startSpBonus: number;
+    effectLabel: string;
+    description: string;
+  }
+> = {
+  FRUGAL: {
+    id: 'FRUGAL',
+    name: '절약 행군',
+    hanja: '節糧',
+    foodCostPerBattle: 15,
+    atkPct: 0,
+    magPct: 0,
+    defPct: 3,
+    hpPct: 0,
+    startSpBonus: 0,
+    effectLabel: '출정 식량 15 소모 · 방어 +3% (군량 비축용)',
+    description: '최소한의 건식만 휴대해 군량을 아낍니다. 방어 태세를 유지하며 소모를 줄입니다.',
+  },
+  STANDARD: {
+    id: 'STANDARD',
+    name: '정규 보급',
+    hanja: '正餉',
+    foodCostPerBattle: 35,
+    atkPct: 6,
+    magPct: 6,
+    defPct: 6,
+    hpPct: 5,
+    startSpBonus: 10,
+    effectLabel: '출정 식량 35 소모 · 공·책·방 +6% · 병력 +5% · 개전 SP +10',
+    description: '삼군 표준 군량을 지급해 안정적인 사기와 전투력을 발휘합니다.',
+  },
+  ABUNDANT: {
+    id: 'ABUNDANT',
+    name: '포식 총력군량',
+    hanja: '飽食',
+    foodCostPerBattle: 75,
+    atkPct: 15,
+    magPct: 15,
+    defPct: 12,
+    hpPct: 12,
+    startSpBonus: 25,
+    effectLabel: '출정 식량 75 소모 · 공·책 +15% · 방어·병력 +12% · 개전 SP +25',
+    description: '둔전 대농장의 육포와 곡식을 풍족히 배급해 사기가 하늘을 찌릅니다.',
+  },
+};
+
+export const TAEHAK_CURRICULA: Record<TaehakCurriculumId, TaehakCurriculumDef> = {
+  MARTIAL_DRILL: {
+    id: 'MARTIAL_DRILL',
+    name: '무예 실전반',
+    hanja: '武科',
+    specialtyBonusLabel: '무력·병력 집중 성장 (선봉/돌격 자녀 추천)',
+    description: '창술·검술·기마 기초를 집중 연마해 자녀의 무력과 잠재 공격력을 크게 끌어올립니다.',
+    statWeights: { str: 3, ldr: 1, agi: 1 },
+    goldCost: 120,
+    foodCost: 20,
+  },
+  CLASSICS_STUDY: {
+    id: 'CLASSICS_STUDY',
+    name: '경서·병법반',
+    hanja: '文科',
+    specialtyBonusLabel: '지력·책략 집중 성장 (책사 자녀 추천)',
+    description: '손자병법·사서오경을 강독해 지력과 계책 통찰력을 길러냅니다.',
+    statWeights: { int: 3, ldr: 1, agi: 1 },
+    goldCost: 120,
+    foodCost: 20,
+  },
+  COMMAND_SCHOOL: {
+    id: 'COMMAND_SCHOOL',
+    name: '제왕 군략반',
+    hanja: '統帥',
+    specialtyBonusLabel: '통솔·지휘 균형 성장 (수호/총수 자녀 추천)',
+    description: '모의 사판 진법 훈련으로 통솔력과 전군 지휘 감각을 두루 단련합니다.',
+    statWeights: { ldr: 3, str: 1, int: 1 },
+    goldCost: 140,
+    foodCost: 25,
+  },
+  SCOUT_AGILITY: {
+    id: 'SCOUT_AGILITY',
+    name: '척후·신법반',
+    hanja: '敏科',
+    specialtyBonusLabel: '민첩·정밀 사격 성장 (궁수/척후 자녀 추천)',
+    description: '신법과 궁술, 험지 주파 훈련으로 민첩성과 치명 급소 감각을 깨웁니다.',
+    statWeights: { agi: 3, str: 1, int: 1 },
+    goldCost: 120,
+    foodCost: 20,
+  },
+};
+
+export const CITADEL_RPG_INCIDENTS: CitadelIncidentDef[] = [
+  {
+    id: 'inc_merchant_caravan',
+    title: '서역 대상단 성문 도착',
+    categoryLabel: '상단 교역',
+    description: '사막을 건너온 서역 대상단이 군량과 희귀 강철·보석 거래를 청해왔습니다.',
+    optionA: {
+      label: '은화로 희귀 무기 재료 매입 (-180은)',
+      effectSummary: '은화 -180 · 제련석 +3 · 민심 +4',
+      goldDelta: -180,
+      stonesDelta: 3,
+      supportDelta: 4,
+    },
+    optionB: {
+      label: '둔전 곡식으로 관세 징수 (-30식량)',
+      effectSummary: '식량 -30 · 은화 +320 · 위명 +15',
+      foodDelta: -30,
+      goldDelta: 320,
+      fameDelta: 15,
+    },
+  },
+  {
+    id: 'inc_taehak_debate',
+    title: '태학 유생·무관 대논쟁',
+    categoryLabel: '태학 학사',
+    description: '태학에서 문치(경서)와 무치(병기 실전) 중 무엇을 우선할지 뜨거운 논쟁이 벌어졌습니다.',
+    optionA: {
+      label: '경서 장려 및 백성 교화',
+      effectSummary: '민심 +8 · 치안 +5 · 위명 +25',
+      supportDelta: 8,
+      orderDelta: 5,
+      fameDelta: 25,
+    },
+    optionB: {
+      label: '천공병기감과 실전 교련 합동',
+      effectSummary: '철광 +25 · 제련석 +2 · 은화 +140',
+      ironDelta: 25,
+      stonesDelta: 2,
+      goldDelta: 140,
+    },
+  },
+  {
+    id: 'inc_feral_steeds',
+    title: '야생 준마 떼 발견 보고',
+    categoryLabel: '마정감 첩보',
+    description: '외성 초원 끝에서 야생 준마 무리가 목격되었습니다. 마정감에서 포획 조련을 건의합니다.',
+    optionA: {
+      label: '식량을 풀어 유인 포획 (-40식량)',
+      effectSummary: '식량 -40 · 은화 +200 · 위명 +30 · 치안 +4',
+      foodDelta: -40,
+      goldDelta: 200,
+      fameDelta: 30,
+      orderDelta: 4,
+    },
+    optionB: {
+      label: '둔전 목초지 개간 우선',
+      effectSummary: '식량 +65 · 목재 +25',
+      foodDelta: 65,
+      woodDelta: 25,
+    },
+  },
+  {
+    id: 'inc_iron_vein',
+    title: '현철 야철광 신규 광맥 발견',
+    categoryLabel: '광산 사건',
+    description: '채굴 인부들이 지하에서 푸른 빛을 띠는 고순도 현철 광맥을 발견했습니다.',
+    optionA: {
+      label: '인부 포상 후 집중 채굴 (-140은)',
+      effectSummary: '은화 -140 · 철광 +45 · 석재 +35 · 민심 +4',
+      goldDelta: -140,
+      ironDelta: 45,
+      stoneDelta: 35,
+      supportDelta: 4,
+    },
+    optionB: {
+      label: '안전 보강 및 광산 정례 채굴',
+      effectSummary: '철광 +22 · 석재 +20 · 치안 +6',
+      ironDelta: 22,
+      stoneDelta: 20,
+      orderDelta: 6,
+    },
+  },
+  {
+    id: 'inc_plague_scare',
+    title: '유민촌 역병 의심 환자 발생',
+    categoryLabel: '명의 약방',
+    description: '전란을 피해 온 유민들 사이에서 열병이 돌기 시작했습니다. 명의 약방의 대응이 필요합니다.',
+    optionA: {
+      label: '약방 창고 개방·무료 시약 (-150은)',
+      effectSummary: '은화 -150 · 민심 +12 · 치안 +8 · 위명 +35',
+      goldDelta: -150,
+      supportDelta: 12,
+      orderDelta: 8,
+      fameDelta: 35,
+    },
+    optionB: {
+      label: '성문 검역 강화 및 식량 배급 (-25식량)',
+      effectSummary: '식량 -25 · 치안 +10 · 약초 +8',
+      foodDelta: -25,
+      orderDelta: 10,
+      herbsDelta: 8,
+    },
+  },
+  {
+    id: 'inc_shadow_intel',
+    title: '암영 첩보각 적국 밀사 포착',
+    categoryLabel: '첩보 사건',
+    description: '성내에 잠입한 인접 군벌의 밀사가 암영 첩보각의 그물에 걸려들었습니다.',
+    optionA: {
+      label: '비밀 심문으로 군자금·정보 탈취',
+      effectSummary: '은화 +280 · 제련석 +2 · 위명 +20',
+      goldDelta: 280,
+      stonesDelta: 2,
+      fameDelta: 20,
+    },
+    optionB: {
+      label: '공개 처단해 성내 기강 확립',
+      effectSummary: '치안 +12 · 민심 +5 · 철광 +18',
+      orderDelta: 12,
+      supportDelta: 5,
+      ironDelta: 18,
+    },
+  },
+];
+
+export const MERCHANT_TRADE_OFFERS: MerchantTradeOffer[] = [
+  {
+    id: 'tr_food_to_gold',
+    title: '군량 상단 매각',
+    description: '둔전 대농장의 잉여 식량을 상단에 판매해 은화를 확보합니다.',
+    giveLabel: '식량 80',
+    getLabel: '은화 +240',
+    cost: { food: 80 },
+    reward: { gold: 240 },
+  },
+  {
+    id: 'tr_gold_to_food',
+    title: '긴급 군량 조달',
+    description: '출정에 필요한 군량을 인근 상단에서 긴급 매입합니다.',
+    giveLabel: '은화 160',
+    getLabel: '식량 +110 · 건초 +1',
+    cost: { gold: 160 },
+    reward: { food: 110, horseFeed: 1 },
+  },
+  {
+    id: 'tr_wood_stone_to_iron',
+    title: '자재 ↔ 철광 교역',
+    description: '목재와 석재를 내어주고 병기 제작용 철광석을 들여옵니다.',
+    giveLabel: '목재 30 · 석재 20',
+    getLabel: '철광 +42',
+    cost: { wood: 30, stone: 20 },
+    reward: { iron: 42 },
+  },
+  {
+    id: 'tr_herbs_to_stones',
+    title: '진귀 약초 ↔ 제련석 교환',
+    description: '명의 약방에서 채집한 특산 약초를 도사들에게 팔아 제련석을 받습니다.',
+    giveLabel: '약초 10 · 은화 120',
+    getLabel: '제련석 +3',
+    cost: { herbs: 10, gold: 120 },
+    reward: { stones: 3 },
+  },
+  {
+    id: 'tr_imperial_seal_barter',
+    title: '상단 공훈 인장 특약',
+    description: '각종 성채 물자를 모아 공훈 인장을 교환합니다.',
+    giveLabel: '은화 360 · 식량 60',
+    getLabel: '공훈 인장 +2',
+    cost: { gold: 360, food: 60 },
+    reward: { seals: 2 },
+  },
+];
+
+export const HORSE_TACK_DEFS = {
+  SADDLE: {
+    id: 'SADDLE' as const,
+    name: '전술 기마 안장',
+    hanja: '戰鞍',
+    maxLevel: 5,
+    effectPerLvLabel: '레벨당 공격 +3% · 치명타 +1.5%',
+    baseGold: 180,
+    baseIron: 15,
+    baseFood: 20,
+  },
+  BARDING: {
+    id: 'BARDING' as const,
+    name: '현철 마갑',
+    hanja: '馬甲',
+    maxLevel: 5,
+    effectPerLvLabel: '레벨당 방어 +3% · 최대 병력 +3%',
+    baseGold: 200,
+    baseIron: 20,
+    baseFood: 15,
+  },
+  STIRRUP: {
+    id: 'STIRRUP' as const,
+    name: '비마 등자',
+    hanja: '馬鐙',
+    maxLevel: 5,
+    effectPerLvLabel: '레벨당 관통 +2% · 5레벨 도달 시 이동력 +1',
+    baseGold: 210,
+    baseIron: 18,
+    baseFood: 15,
   },
 };
 
@@ -10664,14 +11170,24 @@ function computeScaledRewardsPreview(params: {
   const fameMult = category === 'HERO_PATH' ? 1.35 : isHunt ? 1.1 : 1.0;
   const matMult = category === 'PEOPLES_REBELLION' ? 1.4 : isHunt ? 1.5 : 1.0;
   const nightmareMult =
-    difficulty >= 6
+    difficulty >= 11
+      ? 2.85 + (difficulty - 11) * 0.42
+      : difficulty >= 6
       ? 1.55 + (difficulty - 6) * 0.28
       : difficulty === 5
       ? 1.35
       : 1.0;
 
   const lootTier: Rarity =
-    difficulty >= 4 ? 'LEGENDARY' : difficulty === 3 ? 'EPIC' : difficulty === 2 ? 'RARE' : 'COMMON';
+    difficulty >= 11
+      ? 'MYTHIC'
+      : difficulty >= 4
+      ? 'LEGENDARY'
+      : difficulty === 3
+      ? 'EPIC'
+      : difficulty === 2
+      ? 'RARE'
+      : 'COMMON';
 
   return {
     gold: Math.round((200 + difficulty * 175 + recommendedLevel * 28) * goldMult * nightmareMult),
@@ -10697,7 +11213,7 @@ function computeScaledRewardsPreview(params: {
 }
 
 /**
- * 선택한 전장의 난이도(1:초급 ~ 5:폐업 · 6~10:악몽Ⅰ~Ⅴ)를 실시간 조정해 적 부대·레벨·스킬등급·전술편제·보상을 재계산합니다.
+ * 선택한 전장의 난이도(1:초급 ~ 5:폐업 · 6~10:악몽Ⅰ~Ⅴ · 11~15:신화/초월/절대극한)를 실시간 조정해 적 부대·레벨·스킬등급·전술편제·보상을 재계산합니다.
  */
 export function scaleMissionToDifficulty(
   mission: MissionDef,
@@ -10715,6 +11231,11 @@ export function scaleMissionToDifficulty(
     8: 10,
     9: 11,
     10: 13,
+    11: 15,
+    12: 17,
+    13: 19,
+    14: 22,
+    15: 25,
   };
   const lvShift = (DIFF_LV_ANCHOR[targetDifficulty] ?? 0) - (DIFF_LV_ANCHOR[mission.difficulty] ?? 0);
   const newRecommendedLv = Math.max(1, mission.recommendedLevel + lvShift);
@@ -10773,7 +11294,9 @@ export function scaleMissionToDifficulty(
 
   const scaledEnemies = baseEnemies.map((e, eIdx) => {
     const skLv =
-      targetDifficulty >= 9
+      targetDifficulty >= 11
+        ? 9
+        : targetDifficulty >= 9
         ? e.isBoss
           ? 9
           : 7
@@ -10826,8 +11349,8 @@ export function scaleMissionToDifficulty(
       }
     }
 
-    const prevBossBonus = mission.difficulty >= 6 ? 3 : mission.difficulty >= 5 ? 2 : 1;
-    const nextBossBonus = targetDifficulty >= 6 ? 3 : targetDifficulty >= 5 ? 2 : 1;
+    const prevBossBonus = mission.difficulty >= 11 ? 5 : mission.difficulty >= 6 ? 3 : mission.difficulty >= 5 ? 2 : 1;
+    const nextBossBonus = targetDifficulty >= 11 ? 5 : targetDifficulty >= 6 ? 3 : targetDifficulty >= 5 ? 2 : 1;
     const bossLvDelta = e.isBoss ? nextBossBonus - prevBossBonus : 0;
 
     return {
@@ -10838,9 +11361,13 @@ export function scaleMissionToDifficulty(
     };
   });
 
-  const baseDocName = (mission.tacticalDoctrine ?? '정규 공방 전열').replace(/^악몽 · /, '');
+  const baseDocName = (mission.tacticalDoctrine ?? '정규 공방 전열')
+    .replace(/^신화 · /, '')
+    .replace(/^악몽 · /, '');
   const updatedDoctrine =
-    targetDifficulty >= 6
+    targetDifficulty >= 11
+      ? `신화 · ${baseDocName}`
+      : targetDifficulty >= 6
       ? `악몽 · ${baseDocName}`
       : targetDifficulty <= 1
       ? '초입 정찰 전열'

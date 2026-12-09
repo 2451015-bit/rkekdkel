@@ -28,6 +28,7 @@ import {
   Store,
   RotateCw,
   Target,
+  Wheat,
 } from 'lucide-react';
 import {
   CASTLE_BUILDINGS,
@@ -35,13 +36,17 @@ import {
   CITADEL_COUNCIL_ORDERS,
   CITADEL_EDICTS,
   CITADEL_POLICIES,
+  CITADEL_RPG_INCIDENTS,
   CITADEL_WORKSHOP_MATERIALS,
   CITADEL_WORKSHOP_RECIPES,
   DEFAULT_UNLOCKED_FORMATIONS,
+  EXPEDITION_RATION_MODES,
   FORMATIONS,
+  FORMATION_WEAPON_DEFS,
   GONGSUNZAN_MASTER_SKILL_META,
   HERO_TEMPLATES,
   HISTORICAL_BONDS,
+  HORSE_TACK_DEFS,
   ITEM_TEMPLATES,
   MASTER_TREASURE_MATERIALS,
   MASTER_TREASURE_SLOT_DEFS,
@@ -50,6 +55,8 @@ import {
   ORB_DEFS,
   SKILLS,
   TROOP_CLASSES,
+  WEAPON_CRAFT_MATERIAL_IDS,
+  WEAPON_CRAFT_MATERIALS,
   createInitialBonds,
   generateSandboxMissions,
   getGongsunSkillLevelDef,
@@ -95,11 +102,13 @@ import {
   CitadelWorkshopMaterialId,
   CommandSealState,
   CoreStats,
+  ExpeditionRationMode,
   FamilyChildState,
   FamilyChronicleState,
   FormationId,
   FormationPreset,
   FormationSlot,
+  FormationWeaponId,
   GachaBannerId,
   GachaHistoryEntry,
   GameSaveState,
@@ -117,18 +126,21 @@ import {
   MasterTreasureSlotId,
   MilitaryBookGrade,
   MissionDef,
+  MissionDifficulty,
   OrbGrade,
   RouletteSpinResult,
   RpgTraitId,
   SkillBookGrade,
   SpecialRegimentState,
   StrategicFlagState,
+  TaehakCurriculumId,
   TrainingBattlefieldId,
   TrainingSkillGachaResult,
   TrainingSupplyId,
   TroopClassId,
   UnionSectorId,
   WarArtState,
+  WeaponCraftMaterialId,
   BattleHistoryRecord,
   DailyQuestId,
 } from './types/game';
@@ -282,6 +294,19 @@ import {
   toggleHeroTrainingSkillEquip,
   unlockNurtureSkillEarly,
   upgradeHorseHoof,
+  ascendHorseGrade,
+  craftWeaponMaterial,
+  educateChildAtTaehak,
+  executeMerchantTrade,
+  feedHorseWithFarmFood,
+  getFormationWeaponUpgradeCost,
+  getHorseTackUpgradeCost,
+  getMaxStableCapacity,
+  normalizeCitadelBuildings,
+  operateCitadelFacility,
+  resolveCitadelIncident,
+  trainHorseDrill,
+  upgradeHorseTack,
 } from './utils/combatMath';
 import { playSfx, setSoundMuted } from './utils/sound';
 import { CitadelTab, CitadelView } from './components/CitadelView';
@@ -313,7 +338,7 @@ type NavTab =
 const STORAGE_KEY = 'gunwoongjeon_save_v1';
 
 const DEFAULT_BUILDINGS: Record<BuildingId, number> = {
-  lumber_mill: 1,
+  granary_mill: 1,
   iron_mine: 1,
   stone_quarry: 1,
   imperial_forge: 0,
@@ -321,11 +346,12 @@ const DEFAULT_BUILDINGS: Record<BuildingId, number> = {
   grand_citadel: 0,
   book_hall: 0,
   war_shrine: 0,
-  granary_mill: 0,
-  butcher_hall: 0,
   cathedral: 0,
-  factory: 0,
   windmill: 0,
+  royal_stable: 0,
+  apothecary_hall: 0,
+  shadow_pavilion: 0,
+  merchant_guild: 0,
 };
 
 function getTodayDateKey(date = new Date()): string {
@@ -578,6 +604,15 @@ function createEmptySave(): GameSaveState {
     heroStatShopLevels: {},
     unlockedFormations: [...DEFAULT_UNLOCKED_FORMATIONS],
     familyChronicle: createInitialFamilyChronicle(),
+    food: 240,
+    herbs: 20,
+    expeditionRationMode: 'STANDARD',
+    weaponCraftMaterials: {},
+    formationWeaponLevels: {},
+    citadelFacilityOpsUsed: {},
+    citadelFacilityMastery: {},
+    citadelActiveIncidentId: CITADEL_RPG_INCIDENTS[0].id,
+    citadelIncidentResolvedToday: false,
     soundMuted: false,
     missionsSeed: 1,
   };
@@ -866,7 +901,7 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
         }
         return out;
       })(),
-      buildings: { ...DEFAULT_BUILDINGS, ...(parsed.buildings ?? {}) },
+      buildings: normalizeCitadelBuildings(parsed.buildings),
       citadelPolicy: CITADEL_POLICIES.some((p) => p.id === parsed.citadelPolicy)
         ? (parsed.citadelPolicy as CitadelPolicyId)
         : 'BALANCED',
@@ -1307,6 +1342,54 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
               lastUnionSettleDay: parsed.familyChronicle.lastUnionSettleDay,
             }
           : createInitialFamilyChronicle(),
+      food:
+        typeof parsed.food === 'number' && Number.isFinite(parsed.food)
+          ? Math.max(0, Math.floor(parsed.food))
+          : base.food ?? 240,
+      herbs:
+        typeof parsed.herbs === 'number' && Number.isFinite(parsed.herbs)
+          ? Math.max(0, Math.floor(parsed.herbs))
+          : base.herbs ?? 20,
+      expeditionRationMode:
+        parsed.expeditionRationMode === 'FRUGAL' ||
+        parsed.expeditionRationMode === 'STANDARD' ||
+        parsed.expeditionRationMode === 'ABUNDANT'
+          ? parsed.expeditionRationMode
+          : 'STANDARD',
+      weaponCraftMaterials: (() => {
+        const rawMats = (parsed.weaponCraftMaterials ?? {}) as Record<string, unknown>;
+        const out: Partial<Record<WeaponCraftMaterialId, number>> = {};
+        for (const mid of WEAPON_CRAFT_MATERIAL_IDS) {
+          const v = Number(rawMats[mid] ?? 0);
+          if (Number.isFinite(v) && v > 0) out[mid] = Math.floor(v);
+        }
+        return out;
+      })(),
+      formationWeaponLevels: (() => {
+        const rawLv = (parsed.formationWeaponLevels ?? {}) as Record<string, unknown>;
+        const out: Partial<Record<FormationWeaponId, number>> = {};
+        for (const def of FORMATION_WEAPON_DEFS) {
+          const v = Number(rawLv[def.id] ?? 0);
+          if (Number.isFinite(v) && v > 0) {
+            out[def.id] = Math.max(0, Math.min(def.maxLevel, Math.floor(v)));
+          }
+        }
+        return out;
+      })(),
+      citadelFacilityOpsUsed:
+        parsed.citadelFacilityOpsUsed && typeof parsed.citadelFacilityOpsUsed === 'object'
+          ? { ...parsed.citadelFacilityOpsUsed }
+          : {},
+      citadelFacilityMastery:
+        parsed.citadelFacilityMastery && typeof parsed.citadelFacilityMastery === 'object'
+          ? { ...parsed.citadelFacilityMastery }
+          : {},
+      citadelActiveIncidentId:
+        typeof parsed.citadelActiveIncidentId === 'string' &&
+        CITADEL_RPG_INCIDENTS.some((inc) => inc.id === parsed.citadelActiveIncidentId)
+          ? parsed.citadelActiveIncidentId
+          : CITADEL_RPG_INCIDENTS[0].id,
+      citadelIncidentResolvedToday: Boolean(parsed.citadelIncidentResolvedToday),
     };
 
   return syncDailySupplyState(merged);
@@ -1937,12 +2020,16 @@ export default function App() {
           workshopParts.push(`${mat.name} +${gain}`);
         }
       }
+      const dailyFoodGain = (buffs.dailyFood ?? 0) * daysToClaim;
+      const dailyHerbsGain = (buffs.dailyHerbs ?? 0) * daysToClaim;
       return {
         ...synced,
         wood: synced.wood + buffs.dailyWood * daysToClaim,
         iron: synced.iron + buffs.dailyIron * daysToClaim,
         stone: synced.stone + buffs.dailyStone * daysToClaim,
         gold: synced.gold + buffs.dailyGold * daysToClaim,
+        food: (synced.food ?? 0) + dailyFoodGain,
+        herbs: (synced.herbs ?? 0) + dailyHerbsGain,
         recruitTickets: synced.recruitTickets + daysToClaim,
         citadelWorkshopMaterials: nextWorkshopMats,
         droppedMilitaryBooks: {
@@ -1954,6 +2041,8 @@ export default function App() {
           synced.day,
           `일일 보급 수령 (${daysToClaim}일분)`,
           `목재 +${buffs.dailyWood * daysToClaim}, 철광 +${buffs.dailyIron * daysToClaim}, 석재 +${buffs.dailyStone * daysToClaim}, 은화 +${buffs.dailyGold * daysToClaim}${
+            dailyFoodGain > 0 ? `, 식량 +${dailyFoodGain}` : ''
+          }${dailyHerbsGain > 0 ? `, 약초 +${dailyHerbsGain}` : ''}${
             workshopParts.length > 0 ? ` · 성채 공방 재료(${workshopParts.join(', ')})` : ''
           }을 수령했습니다.`,
           'GOOD'
@@ -1998,6 +2087,7 @@ export default function App() {
     if (yields.promotionSeals > 0) parts.push(`공훈인장 +${yields.promotionSeals}`);
     const affairWorkshop = getAffairWorkshopMaterialYields(save.buildings, affairId);
     if (yields.fame > 0) parts.push(`명성 +${yields.fame}`);
+    if ((yields.food ?? 0) > 0) parts.push(`식량 +${yields.food}`);
     for (const mat of CITADEL_WORKSHOP_MATERIALS) {
       const gain = affairWorkshop[mat.id] ?? 0;
       if (gain > 0) parts.push(`${mat.name} +${gain}`);
@@ -2017,6 +2107,7 @@ export default function App() {
       return {
         ...prev,
         gold: prev.gold - yields.goldCost + yields.gold,
+        food: (prev.food ?? 0) + (yields.food ?? 0),
         wood: prev.wood + yields.wood,
         iron: prev.iron + yields.iron,
         stone: prev.stone + yields.stone,
@@ -2043,6 +2134,199 @@ export default function App() {
       };
     });
     return `[${def.name}] 집무 완료! (${parts.join(' · ')})`;
+  };
+
+  const handleOperateCitadelFacility = (buildingId: BuildingId): string => {
+    const preview = operateCitadelFacility(save, buildingId);
+    if (!preview.ok) return preview.message;
+    playSfx('heal');
+    setSave((prev) => {
+      const res = operateCitadelFacility(prev, buildingId);
+      if (!res.ok) return prev;
+      return {
+        ...res.nextSave,
+        dailyQuests: incrementDailyQuest(res.nextSave.dailyQuests, 'daily_citadel'),
+        citadelChronicle: appendCitadelChronicle(
+          res.nextSave.citadelChronicle,
+          res.nextSave.day,
+          `시설 가동 · ${CASTLE_BUILDINGS[buildingId].name.split(' · ')[0]}`,
+          res.message,
+          'GOOD'
+        ),
+      };
+    });
+    return preview.message;
+  };
+
+  const handleOperateAllCitadelFacilities = (): string => {
+    let cur = save;
+    let opsCount = 0;
+    const msgs: string[] = [];
+    for (const bid of Object.keys(CASTLE_BUILDINGS) as BuildingId[]) {
+      const res = operateCitadelFacility(cur, bid);
+      if (res.ok) {
+        cur = res.nextSave;
+        opsCount += 1;
+        msgs.push(CASTLE_BUILDINGS[bid].name.split(' · ')[0]);
+      }
+    }
+    if (opsCount === 0) {
+      return '오늘 가동 가능한 성채 시설이 모두 완료되었거나 아직 축조된 시설이 없습니다.';
+    }
+    playSfx('levelup');
+    setSave((prev) => {
+      let next = prev;
+      let count = 0;
+      for (const bid of Object.keys(CASTLE_BUILDINGS) as BuildingId[]) {
+        const res = operateCitadelFacility(next, bid);
+        if (res.ok) {
+          next = res.nextSave;
+          count += 1;
+        }
+      }
+      if (count === 0) return prev;
+      return {
+        ...next,
+        dailyQuests: incrementDailyQuest(next.dailyQuests, 'daily_citadel'),
+        citadelChronicle: appendCitadelChronicle(
+          next.citadelChronicle,
+          next.day,
+          `전 시설 일괄 가동 (${count}개)`,
+          `${msgs.join(', ')} 가동으로 보급·재료를 수확했습니다.`,
+          'GOOD'
+        ),
+      };
+    });
+    return `${opsCount}개 성채 시설 일괄 가동 완료! (${msgs.join(' · ')})`;
+  };
+
+  const handleResolveCitadelIncident = (choice: 'A' | 'B'): string => {
+    const preview = resolveCitadelIncident(save, choice);
+    if (!preview.ok) return preview.message;
+    playSfx('select');
+    setSave((prev) => {
+      const res = resolveCitadelIncident(prev, choice);
+      if (!res.ok) return prev;
+      return {
+        ...res.nextSave,
+        citadelChronicle: appendCitadelChronicle(
+          res.nextSave.citadelChronicle,
+          res.nextSave.day,
+          '성채 돌발 사건 결단',
+          res.message,
+          'INFO'
+        ),
+      };
+    });
+    return preview.message;
+  };
+
+  const handleCraftWeaponMaterial = (materialId: WeaponCraftMaterialId, qty = 1): string => {
+    const preview = craftWeaponMaterial(save, materialId, qty);
+    if (!preview.ok) return preview.reason ?? '재료 정련에 실패했습니다.';
+    const mDef = WEAPON_CRAFT_MATERIALS[materialId];
+    playSfx('combo');
+    setSave((prev) => {
+      const res = craftWeaponMaterial(prev, materialId, qty);
+      if (!res.ok) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - res.goldSpent,
+        wood: prev.wood - res.woodSpent,
+        iron: prev.iron - res.ironSpent,
+        stone: prev.stone - res.stoneSpent,
+        weaponCraftMaterials: res.nextMaterials,
+      };
+    });
+    return `[${mDef.name}] ${preview.craftedQty}개 정련 완료!`;
+  };
+
+  const handleUpgradeFormationWeapon = (weaponId: FormationWeaponId): string => {
+    const def = FORMATION_WEAPON_DEFS.find((w) => w.id === weaponId);
+    if (!def) return '진형 무기를 찾을 수 없습니다.';
+    if ((save.buildings.imperial_forge ?? 0) <= 0) {
+      return '천공병기감을 Lv.1 이상 축조해야 진형 무기를 강화할 수 있습니다.';
+    }
+    const curLv = save.formationWeaponLevels?.[weaponId] ?? 0;
+    if (curLv >= def.maxLevel) return `${def.name}은(는) 이미 최고 강도(Lv.${def.maxLevel})입니다.`;
+    const cost = getFormationWeaponUpgradeCost(weaponId, curLv);
+    const bag = save.weaponCraftMaterials ?? {};
+    if (save.gold < cost.gold) return `은화 ${cost.gold}이(가) 필요합니다.`;
+    if ((bag[cost.primaryMatId] ?? 0) < cost.primaryQty || (bag[cost.secondaryMatId] ?? 0) < cost.secondaryQty) {
+      return '필요한 무기 재료가 부족합니다. 야철광/석공소에서 정련하세요.';
+    }
+    playSfx('levelup');
+    setSave((prev) => {
+      const prevLv = prev.formationWeaponLevels?.[weaponId] ?? 0;
+      if (prevLv >= def.maxLevel || (prev.buildings.imperial_forge ?? 0) <= 0) return prev;
+      const c = getFormationWeaponUpgradeCost(weaponId, prevLv);
+      const b = prev.weaponCraftMaterials ?? {};
+      if (prev.gold < c.gold || (b[c.primaryMatId] ?? 0) < c.primaryQty || (b[c.secondaryMatId] ?? 0) < c.secondaryQty) {
+        return prev;
+      }
+      return {
+        ...prev,
+        gold: prev.gold - c.gold,
+        weaponCraftMaterials: {
+          ...b,
+          [c.primaryMatId]: Math.max(0, (b[c.primaryMatId] ?? 0) - c.primaryQty),
+          [c.secondaryMatId]: Math.max(0, (b[c.secondaryMatId] ?? 0) - c.secondaryQty),
+        },
+        formationWeaponLevels: {
+          ...(prev.formationWeaponLevels ?? {}),
+          [weaponId]: prevLv + 1,
+        },
+      };
+    });
+    return `[${def.name}] 강도 Lv.${curLv + 1} 강화 완료!`;
+  };
+
+  const handleEducateChildAtTaehak = (lineageId: string, curriculumId?: TaehakCurriculumId): string => {
+    const preview = educateChildAtTaehak(save, lineageId, curriculumId);
+    if (!preview.ok) return preview.message;
+    playSfx('levelup');
+    setSave((prev) => {
+      const res = educateChildAtTaehak(prev, lineageId, curriculumId);
+      return res.ok ? res.nextSave : prev;
+    });
+    return preview.message;
+  };
+
+  const handleChangeRationMode = (mode: ExpeditionRationMode) => {
+    playSfx('select');
+    setSave((prev) => ({
+      ...prev,
+      expeditionRationMode: mode,
+    }));
+  };
+
+  const handleConvertFoodToHorseFeed = (): string => {
+    if ((save.food ?? 0) < 30) return '둔전 식량 30이 필요합니다.';
+    playSfx('heal');
+    setSave((prev) => {
+      if ((prev.food ?? 0) < 30) return prev;
+      const bag = normalizeHorseItems(prev.horseItems);
+      return {
+        ...prev,
+        food: (prev.food ?? 0) - 30,
+        horseItems: {
+          ...bag,
+          feed: bag.feed + 2,
+        },
+      };
+    });
+    return '식량 30을 가공해 군마 건초 +2개를 비축했습니다!';
+  };
+
+  const handleExecuteMerchantTrade = (offerId: string): string => {
+    const preview = executeMerchantTrade(save, offerId);
+    if (!preview.ok) return preview.message;
+    playSfx('combo');
+    setSave((prev) => {
+      const res = executeMerchantTrade(prev, offerId);
+      return res.ok ? res.nextSave : prev;
+    });
+    return preview.message;
   };
 
   const handlePerformCitadelCouncilOrder = (orderId: CitadelCouncilOrderId): string => {
@@ -4367,7 +4651,10 @@ export default function App() {
     return `${HERO_TEMPLATES[heroA]?.name ?? heroA} · ${HERO_TEMPLATES[heroB]?.name ?? heroB} 합동 특훈 완료! (양측 병서EXP +1,500 · 친화 +8 · 인연 +20)`;
   };
 
-  const handleLaunchTrainingBattle = (battlefieldId: TrainingBattlefieldId) => {
+  const handleLaunchTrainingBattle = (
+    battlefieldId: TrainingBattlefieldId,
+    overrideDifficulty?: MissionDifficulty
+  ) => {
     const def = TRAINING_BATTLEFIELDS.find((b) => b.id === battlefieldId);
     if (!def) return;
     const partyLevels = save.formationSlots
@@ -4376,7 +4663,12 @@ export default function App() {
       partyLevels.length > 0
         ? partyLevels.reduce((sum, v) => sum + v, 0) / partyLevels.length
         : 5;
-    const mission = buildTrainingBattlefieldMission(def.id, avgLv);
+    const rationDef = EXPEDITION_RATION_MODES[save.expeditionRationMode ?? 'STANDARD'];
+    setSave((prev) => ({
+      ...prev,
+      food: Math.max(0, (prev.food ?? 0) - (rationDef?.foodCostPerBattle ?? 0)),
+    }));
+    const mission = buildTrainingBattlefieldMission(def.id, avgLv, overrideDifficulty);
     playSfx('skill');
     setActiveBattle(mission);
   };
@@ -5062,6 +5354,8 @@ export default function App() {
 
   const handleSummonHorse = () => {
     setSave((prev) => {
+      const cap = getMaxStableCapacity(prev.buildings);
+      if ((prev.horses ?? []).length >= cap) return prev;
       const bag = normalizeHorseItems(prev.horseItems);
       const useTicket = bag.summonTicket >= 1;
       const goldCost = 320;
@@ -5135,6 +5429,119 @@ export default function App() {
         horses: assignHorseToHero(list, horseId, heroId),
       };
     });
+  };
+
+  const handleFeedHorseWithFood = (horseId: string): string => {
+    if ((save.food ?? 0) < 25) return '둔전 식량 25가 필요합니다.';
+    const target = (save.horses ?? []).find((h) => h.id === horseId);
+    if (!target) return '군마를 찾을 수 없습니다.';
+    playSfx('heal');
+    setSave((prev) => {
+      if ((prev.food ?? 0) < 25) return prev;
+      return {
+        ...prev,
+        food: (prev.food ?? 0) - 25,
+        horses: (prev.horses ?? []).map((h) => (h.id === horseId ? feedHorseWithFarmFood(h) : h)),
+      };
+    });
+    return `[${target.name}] 둔전 식량 급여 완료! (체력 +45 · 컨디션 +12 · 경험치 +45)`;
+  };
+
+  const handleTrainHorseDrill = (horseId: string, drillType: 'atk' | 'def' | 'spd'): string => {
+    const target = (save.horses ?? []).find((h) => h.id === horseId);
+    if (!target) return '군마를 찾을 수 없습니다.';
+    const preview = trainHorseDrill(target, drillType);
+    if (!preview.ok) return preview.reason ?? '조련에 실패했습니다.';
+    playSfx('combo');
+    setSave((prev) => ({
+      ...prev,
+      horses: (prev.horses ?? []).map((h) => {
+        if (h.id !== horseId) return h;
+        const r = trainHorseDrill(h, drillType);
+        return r.ok ? r.nextHorse : h;
+      }),
+    }));
+    const label = drillType === 'atk' ? '돌격 조련' : drillType === 'def' ? '지구 조련' : '쾌속 조련';
+    return `[${target.name}] ${label} 완료!`;
+  };
+
+  const handleUpgradeHorseTack = (
+    horseId: string,
+    slot: 'SADDLE' | 'BARDING' | 'STIRRUP'
+  ): string => {
+    const target = (save.horses ?? []).find((h) => h.id === horseId);
+    if (!target) return '군마를 찾을 수 없습니다.';
+    const curLv =
+      slot === 'SADDLE'
+        ? target.tack?.saddleLv ?? 0
+        : slot === 'BARDING'
+        ? target.tack?.bardingLv ?? 0
+        : target.tack?.stirrupLv ?? 0;
+    const cost = getHorseTackUpgradeCost(slot, curLv);
+    if (save.gold < cost.gold || save.iron < cost.iron || (save.food ?? 0) < cost.food) {
+      return `마구 강화 비용이 부족합니다. (은화 ${cost.gold} · 철광 ${cost.iron} · 식량 ${cost.food})`;
+    }
+    const preview = upgradeHorseTack(target, slot);
+    if (!preview.ok) return preview.reason ?? '강화할 수 없습니다.';
+    playSfx('levelup');
+    setSave((prev) => {
+      const list = prev.horses ?? [];
+      const cur = list.find((h) => h.id === horseId);
+      if (!cur) return prev;
+      const lv =
+        slot === 'SADDLE'
+          ? cur.tack?.saddleLv ?? 0
+          : slot === 'BARDING'
+          ? cur.tack?.bardingLv ?? 0
+          : cur.tack?.stirrupLv ?? 0;
+      const c = getHorseTackUpgradeCost(slot, lv);
+      if (prev.gold < c.gold || prev.iron < c.iron || (prev.food ?? 0) < c.food) return prev;
+      const r = upgradeHorseTack(cur, slot);
+      if (!r.ok) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - c.gold,
+        iron: prev.iron - c.iron,
+        food: Math.max(0, (prev.food ?? 0) - c.food),
+        horses: list.map((h) => (h.id === horseId ? r.nextHorse : h)),
+      };
+    });
+    return `[${target.name}] ${HORSE_TACK_DEFS[slot].name} Lv.${curLv + 1} 강화 완료!`;
+  };
+
+  const handleAscendHorse = (horseId: string): string => {
+    if (save.gold < 600 || save.promotionSeals < 1) {
+      return '혈통 등급 승급에는 은화 600과 공훈 인장 1개가 필요합니다.';
+    }
+    const preview = ascendHorseGrade(save.horses ?? [], horseId);
+    if (!preview.ok) return preview.reason ?? '등급 승급할 수 없습니다.';
+    playSfx('levelup');
+    setSave((prev) => {
+      if (prev.gold < 600 || prev.promotionSeals < 1) return prev;
+      const r = ascendHorseGrade(prev.horses ?? [], horseId);
+      if (!r.ok) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - 600,
+        promotionSeals: prev.promotionSeals - 1,
+        horses: r.nextHorses,
+      };
+    });
+    return `군마 혈통 승급 성공! (${preview.nextGrade} 등급 달성)`;
+  };
+
+  const handleRetireHorse = (horseId: string): string => {
+    const target = (save.horses ?? []).find((h) => h.id === horseId);
+    if (!target) return '군마를 찾을 수 없습니다.';
+    const goldBonus = 180 + target.level * 45 + target.hoofLevel * 40;
+    playSfx('select');
+    setSave((prev) => ({
+      ...prev,
+      gold: prev.gold + goldBonus,
+      food: (prev.food ?? 0) + 40,
+      horses: (prev.horses ?? []).filter((h) => h.id !== horseId),
+    }));
+    return `[${target.name}] 명예 은퇴! 은화 +${goldBonus} · 식량 +40 환급`;
   };
 
   const handleSpinRoulette = (count: 1 | 10): {
@@ -5596,11 +6003,44 @@ export default function App() {
       }
     }
     const nextGold = Math.max(0, prev.gold + buffs.dailyGold + tribute.gold - stanceDef.dailyGoldCost);
+    const academyLv = prev.buildings.war_academy ?? 0;
+    const nextFamilyChronicle = (() => {
+      if (!prev.familyChronicle || academyLv <= 0) return prev.familyChronicle;
+      const passiveExp = 20 * academyLv;
+      const updatedChildren: Record<string, FamilyChildState> = {};
+      for (const [cid, ch] of Object.entries(prev.familyChronicle.children ?? {})) {
+        if (!ch.unlocked) {
+          updatedChildren[cid] = ch;
+          continue;
+        }
+        let nextLv = Math.max(1, ch.level);
+        let nextExp = (ch.exp ?? 0) + passiveExp;
+        while (nextLv < 30 && nextExp >= 100 + nextLv * 30) {
+          nextExp -= 100 + nextLv * 30;
+          nextLv += 1;
+        }
+        const nextStudyExp = (ch.citadelStudyExp ?? 0) + passiveExp;
+        updatedChildren[cid] = {
+          ...ch,
+          level: nextLv,
+          exp: nextExp,
+          citadelStudyExp: nextStudyExp,
+          scholarRank: Math.min(5, Math.floor(nextStudyExp / 160)),
+        };
+      }
+      return {
+        ...prev.familyChronicle,
+        children: updatedChildren,
+      };
+    })();
+
     const baseNextSave: GameSaveState = {
       ...prev,
       day: nextDay,
       canAdvanceDay: false,
       gold: nextGold,
+      food: (prev.food ?? 0) + (buffs.dailyFood ?? 0),
+      herbs: (prev.herbs ?? 0) + (buffs.dailyHerbs ?? 0),
       wood: prev.wood + buffs.dailyWood + tribute.wood,
       iron: prev.iron + buffs.dailyIron + tribute.iron,
       stone: prev.stone + buffs.dailyStone + tribute.stoneMat,
@@ -5611,6 +6051,9 @@ export default function App() {
       citadelWorkshopMaterials: nextWorkshopMats,
       citadelAffairsUsed: {},
       citadelCouncilUsed: {},
+      citadelFacilityOpsUsed: {},
+      citadelActiveIncidentId: CITADEL_RPG_INCIDENTS[nextDay % CITADEL_RPG_INCIDENTS.length].id,
+      citadelIncidentResolvedToday: false,
       citadelTaxLevyUsedToday: false,
       citadelReliefUsedToday: false,
       citadelDefenseDoneToday: false,
@@ -5621,11 +6064,12 @@ export default function App() {
       dailyQuests: createEmptyDailyQuestState(),
       citadelPublicOrder: nextOrder,
       citadelPopularSupport: nextSupport,
+      familyChronicle: nextFamilyChronicle,
       citadelChronicle: appendCitadelChronicle(
         prev.citadelChronicle,
         nextDay,
         `제 ${nextDay}일 · ${seasonInfo.calendarText} (${seasonInfo.hanja})`,
-        `일일 세수·자재 보급이 결산되고 정청 집무·군의·외교·일일 군무가 갱신되었습니다.${
+        `일일 세수·자재·군량(+${buffs.dailyFood ?? 0}) 보급이 결산되고 성채 시설 가동·돌발 사건·일일 군무가 갱신되었습니다.${
           stanceDef.id !== 'NORMAL_GARRISON' ? ` [군령: ${stanceDef.name}]` : ''
         }${
           conqueredIds.length > 0 ? ` 영토 ${conqueredIds.length}주 조공(은화 +${tribute.gold}) 수납` : ''
@@ -6344,6 +6788,10 @@ export default function App() {
                 <Mountain className={isPhoneViewport ? 'w-3 h-3 text-[#C6A278]' : 'w-3.5 h-3.5 text-[#C6A278]'} />
                 <strong className="text-[#EAE2D6]">{save.stone.toLocaleString()}</strong>
               </span>
+              <span className="inline-flex items-center gap-0.5" title="둔전 군량(식량)">
+                <Wheat className={isPhoneViewport ? 'w-3 h-3 text-[#E5B85C]' : 'w-3.5 h-3.5 text-[#E5B85C]'} />
+                <strong className="text-[#E5B85C]">{(save.food ?? 0).toLocaleString()}</strong>
+              </span>
             </div>
 
             <div className={`flex ${isNarrowMobile ? 'flex-wrap items-center gap-x-2.5 gap-y-1' : `items-center shrink-0 ${isPhoneViewport ? 'gap-2' : 'gap-3'}`}`}>
@@ -6504,6 +6952,9 @@ export default function App() {
               heroStatShopLevels={save.heroStatShopLevels}
               familyUnionBonuses={familyUnionEval.bonuses}
               activeTrainingSupplyId={save.activeTrainingSupplyId ?? null}
+              formationWeaponLevels={save.formationWeaponLevels}
+              expeditionRationMode={save.expeditionRationMode ?? 'STANDARD'}
+              food={save.food ?? 0}
               citadelGovernance={{
                 assignments: save.citadelAssignments,
                 roster: save.roster,
@@ -6611,6 +7062,31 @@ export default function App() {
                   onUpgradeHorseHoof={handleUpgradeHorseHoof}
                   onRetrainHorseSkills={handleRetrainHorseSkills}
                   onAssignHorse={handleAssignHorse}
+                  food={save.food ?? 0}
+                  herbs={save.herbs ?? 0}
+                  expeditionRationMode={save.expeditionRationMode ?? 'STANDARD'}
+                  weaponCraftMaterials={save.weaponCraftMaterials ?? {}}
+                  formationWeaponLevels={save.formationWeaponLevels ?? {}}
+                  formationId={save.formationId}
+                  citadelFacilityOpsUsed={save.citadelFacilityOpsUsed ?? {}}
+                  citadelFacilityMastery={save.citadelFacilityMastery ?? {}}
+                  citadelActiveIncidentId={save.citadelActiveIncidentId ?? null}
+                  citadelIncidentResolvedToday={Boolean(save.citadelIncidentResolvedToday)}
+                  familyChronicle={save.familyChronicle}
+                  onOperateCitadelFacility={handleOperateCitadelFacility}
+                  onOperateAllCitadelFacilities={handleOperateAllCitadelFacilities}
+                  onResolveCitadelIncident={handleResolveCitadelIncident}
+                  onCraftWeaponMaterial={handleCraftWeaponMaterial}
+                  onUpgradeFormationWeapon={handleUpgradeFormationWeapon}
+                  onEducateChildAtTaehak={handleEducateChildAtTaehak}
+                  onChangeRationMode={handleChangeRationMode}
+                  onConvertFoodToHorseFeed={handleConvertFoodToHorseFeed}
+                  onExecuteMerchantTrade={handleExecuteMerchantTrade}
+                  onFeedHorseWithFood={handleFeedHorseWithFood}
+                  onTrainHorseDrill={handleTrainHorseDrill}
+                  onUpgradeHorseTack={handleUpgradeHorseTack}
+                  onAscendHorse={handleAscendHorse}
+                  onRetireHorse={handleRetireHorse}
                 />
               )}
 
@@ -6622,11 +7098,17 @@ export default function App() {
                   saveState={save}
                   initialViewMode={expeditionViewMode}
                   compact={isPhoneViewport}
+                  onChangeRationMode={handleChangeRationMode}
                   onRefreshMissions={() => {
                     playSfx('select');
                     setSave((p) => ({ ...p, missionsSeed: p.missionsSeed + 1 }));
                   }}
                   onStartBattle={(m) => {
+                    const rationDef = EXPEDITION_RATION_MODES[save.expeditionRationMode ?? 'STANDARD'];
+                    setSave((prev) => ({
+                      ...prev,
+                      food: Math.max(0, (prev.food ?? 0) - (rationDef?.foodCostPerBattle ?? 0)),
+                    }));
                     playSfx('skill');
                     setActiveBattle(m);
                   }}

@@ -4,6 +4,7 @@ import {
   CITADEL_BUILDING_GOVERNANCE,
   CITADEL_CASTLE_RANKS,
   CITADEL_POLICIES,
+  CITADEL_RPG_INCIDENTS,
   CITADEL_SEASON_EFFECTS,
   CITADEL_WORKSHOP_MATERIALS,
   CITADEL_WORKSHOP_RECIPES,
@@ -11,16 +12,20 @@ import {
   COMBO_SKILLS,
   ELEMENT_INFO,
   ENEMY_TEMPLATES,
+  EXPEDITION_RATION_MODES,
   FORMATIONS,
+  FORMATION_WEAPON_DEFS,
   GONGSUNZAN_MASTER_RANKS,
   GONGSUNZAN_MASTER_SKILL_LEVELS,
   GONGSUNZAN_MASTER_SKILL_META,
   HERO_PRIMARY_RIVAL,
   HERO_TEMPLATES,
   HISTORICAL_BONDS,
+  HORSE_TACK_DEFS,
   ITEM_TEMPLATES,
   MASTER_TREASURE_MATERIALS,
   MASTER_TREASURE_SLOT_DEFS,
+  MERCHANT_TRADE_OFFERS,
   MILITARY_BOOK_DROPS,
   ORB_CITADEL_CRAFT_COST,
   ORB_DEFS,
@@ -28,9 +33,12 @@ import {
   ORB_GRADES,
   ORB_STAT_BONUS_CAP,
   SKILLS,
+  TAEHAK_CURRICULA,
   TERRAIN_INFO,
   TRAITS,
   TROOP_CLASSES,
+  WEAPON_CRAFT_MATERIALS,
+  WEAPON_CRAFT_MATERIAL_IDS,
   WEATHER_INFO,
   FORMATION_GRADE_DEFS,
   getGongsunSkillLevelDef,
@@ -86,6 +94,7 @@ import {
   CitadelAffairId,
   CitadelCastleRankDef,
   CitadelEdictId,
+  CitadelIncidentDef,
   CitadelPolicyId,
   CitadelReadinessStanceDef,
   CitadelReadinessStanceId,
@@ -103,7 +112,12 @@ import {
   CoreStats,
   DerivedStats,
   ElementType,
+  ExpeditionRationMode,
+  FamilyChildState,
   FormationId,
+  FormationWeaponDef,
+  FormationWeaponId,
+  GameSaveState,
   GlobalCastleBuffs,
   GongsunMasterRankDef,
   HeroConstellationPath,
@@ -147,6 +161,7 @@ import {
   StrategicFlagScalingStats,
   StrategicFlagState,
   StatusEffectType,
+  TaehakCurriculumId,
   TerrainType,
   TrainingBattlefieldBuffId,
   TrainingSkillGachaResult,
@@ -156,6 +171,7 @@ import {
   WarArtDef,
   WarArtId,
   WarArtState,
+  WeaponCraftMaterialId,
   WeatherType,
 } from '../types/game';
 
@@ -183,6 +199,11 @@ export const MILITARY_BOOK_GRADE_BY_DIFFICULTY: Record<MissionDifficulty, Milita
   8: 'LEGEND',
   9: 'LEGEND',
   10: 'LEGEND',
+  11: 'LEGEND',
+  12: 'LEGEND',
+  13: 'LEGEND',
+  14: 'LEGEND',
+  15: 'LEGEND',
 };
 
 export function getMilitaryBookDropCount(
@@ -191,7 +212,11 @@ export function getMilitaryBookDropCount(
   lootBonusPct = 0
 ): number {
   let base =
-    difficulty >= 9
+    difficulty >= 13
+      ? 7
+      : difficulty >= 11
+      ? 6
+      : difficulty >= 9
       ? 5
       : difficulty >= 7
       ? 4
@@ -2666,28 +2691,65 @@ export function getRequiredExpForNextLevel(level: number): number {
 }
 
 export const DEFAULT_CITADEL_BUILDINGS: Record<BuildingId, number> = {
-  lumber_mill: 1,
+  grand_citadel: 0,
+  war_academy: 0,
+  imperial_forge: 0,
+  granary_mill: 1,
   iron_mine: 1,
   stone_quarry: 1,
-  imperial_forge: 0,
-  war_academy: 0,
-  grand_citadel: 0,
   book_hall: 0,
   war_shrine: 0,
-  granary_mill: 0,
-  butcher_hall: 0,
   cathedral: 0,
-  factory: 0,
   windmill: 0,
+  royal_stable: 0,
+  apothecary_hall: 0,
+  shadow_pavilion: 0,
+  merchant_guild: 0,
 };
 
 export function normalizeCitadelBuildings(
-  buildings?: Partial<Record<BuildingId, number>>
+  buildings?: Partial<Record<BuildingId, number>> & Record<string, number | undefined>
 ): Record<BuildingId, number> {
-  return {
-    ...DEFAULT_CITADEL_BUILDINGS,
-    ...(buildings ?? {}),
+  const raw = (buildings ?? {}) as Record<string, number | undefined>;
+  const legacyLumber = typeof raw.lumber_mill === 'number' ? raw.lumber_mill : 0;
+  const legacyButcher = typeof raw.butcher_hall === 'number' ? raw.butcher_hall : 0;
+  const legacyFactory = typeof raw.factory === 'number' ? raw.factory : 0;
+
+  const out: Record<BuildingId, number> = {
+    grand_citadel: Math.max(0, Math.min(10, Math.round(raw.grand_citadel ?? DEFAULT_CITADEL_BUILDINGS.grand_citadel))),
+    war_academy: Math.max(0, Math.min(10, Math.round(raw.war_academy ?? DEFAULT_CITADEL_BUILDINGS.war_academy))),
+    imperial_forge: Math.max(
+      0,
+      Math.min(10, Math.round(Math.max(raw.imperial_forge ?? DEFAULT_CITADEL_BUILDINGS.imperial_forge, legacyFactory)))
+    ),
+    granary_mill: Math.max(
+      0,
+      Math.min(
+        10,
+        Math.round(Math.max(raw.granary_mill ?? DEFAULT_CITADEL_BUILDINGS.granary_mill, legacyLumber, legacyButcher))
+      )
+    ),
+    iron_mine: Math.max(0, Math.min(10, Math.round(raw.iron_mine ?? DEFAULT_CITADEL_BUILDINGS.iron_mine))),
+    stone_quarry: Math.max(0, Math.min(10, Math.round(raw.stone_quarry ?? DEFAULT_CITADEL_BUILDINGS.stone_quarry))),
+    book_hall: Math.max(0, Math.min(10, Math.round(raw.book_hall ?? DEFAULT_CITADEL_BUILDINGS.book_hall))),
+    war_shrine: Math.max(0, Math.min(10, Math.round(raw.war_shrine ?? DEFAULT_CITADEL_BUILDINGS.war_shrine))),
+    cathedral: Math.max(0, Math.min(10, Math.round(raw.cathedral ?? DEFAULT_CITADEL_BUILDINGS.cathedral))),
+    windmill: Math.max(0, Math.min(10, Math.round(raw.windmill ?? DEFAULT_CITADEL_BUILDINGS.windmill))),
+    royal_stable: Math.max(0, Math.min(10, Math.round(raw.royal_stable ?? DEFAULT_CITADEL_BUILDINGS.royal_stable))),
+    apothecary_hall: Math.max(
+      0,
+      Math.min(10, Math.round(raw.apothecary_hall ?? DEFAULT_CITADEL_BUILDINGS.apothecary_hall))
+    ),
+    shadow_pavilion: Math.max(
+      0,
+      Math.min(10, Math.round(raw.shadow_pavilion ?? DEFAULT_CITADEL_BUILDINGS.shadow_pavilion))
+    ),
+    merchant_guild: Math.max(
+      0,
+      Math.min(10, Math.round(raw.merchant_guild ?? DEFAULT_CITADEL_BUILDINGS.merchant_guild))
+    ),
   };
+  return out;
 }
 
 export function getActiveCitadelAdjacencies(
@@ -2705,10 +2767,10 @@ export function getCitadelBuildCostDiscountPct(
 ): number {
   const b = normalizeCitadelBuildings(buildings);
   const activeAdj = getActiveCitadelAdjacencies(b);
-  const factoryDiscount = Math.min(20, (b.factory ?? 0) * 2);
-  const forgeSynergyDiscount = activeAdj.some((a) => a.id === 'adj_factory_forge') ? 5 : 0;
+  const forgeDiscount = Math.min(20, (b.imperial_forge ?? 0) * 2);
+  const quarrySynergyDiscount = activeAdj.some((a) => a.id === 'adj_forge_quarry') ? 5 : 0;
   const policyDiscount = policyId === 'INDUSTRIAL' ? 8 : 0;
-  return Math.min(30, factoryDiscount + forgeSynergyDiscount + policyDiscount);
+  return Math.min(30, forgeDiscount + quarrySynergyDiscount + policyDiscount);
 }
 
 export function getBuildingUpgradeCost(
@@ -2872,17 +2934,19 @@ export function getCitadelGovernanceMetrics(
   const baseWall =
     600 +
     (b.grand_citadel ?? 0) * 160 +
-    (b.stone_quarry ?? 0) * 45 +
+    (b.stone_quarry ?? 0) * 50 +
     (b.war_shrine ?? 0) * 60 +
     (b.cathedral ?? 0) * 35 +
+    (b.merchant_guild ?? 0) * 25 +
     rankInfo.current.rank * 180;
   const officerWallBonus = Math.round(
     (b.grand_citadel ?? 0) * 80 * (keepSynergy.efficiencyPct / 100) +
       (b.stone_quarry ?? 0) * 25 * (quarrySynergy.efficiencyPct / 100) +
       (b.cathedral ?? 0) * 20 * (cathedralSynergy.efficiencyPct / 100)
   );
-  const hasQuarryCitadelAdj = activeAdjacencies.some((a) => a.id === 'adj_quarry_citadel');
-  const wallAdjMult = hasQuarryCitadelAdj ? 1.25 : 1;
+  const hasMerchantCitadelAdj = activeAdjacencies.some((a) => a.id === 'adj_merchant_citadel');
+  const hasFarmCitadelAdj = activeAdjacencies.some((a) => a.id === 'adj_farm_citadel');
+  const wallAdjMult = (hasMerchantCitadelAdj ? 1.2 : 1) * (hasFarmCitadelAdj ? 1.08 : 1);
   const seasonWallMult = seasonInfo.season === 'WINTER' ? 1.15 : 1;
   const wallDefense = Math.round((baseWall + officerWallBonus) * wallAdjMult * seasonWallMult);
 
@@ -2927,73 +2991,85 @@ export function getCastleGlobalBuffs(
   const adjSet = new Set(activeAdj.map((a) => a.id));
 
   const granaryLv = b.granary_mill ?? 0;
-  const butcherLv = b.butcher_hall ?? 0;
+  const forgeLv = b.imperial_forge ?? 0;
   const cathedralLv = b.cathedral ?? 0;
-  const factoryLv = b.factory ?? 0;
   const windmillLv = b.windmill ?? 0;
+  const stableLv = b.royal_stable ?? 0;
+  const apothecaryLv = b.apothecary_hall ?? 0;
+  const shadowLv = b.shadow_pavilion ?? 0;
+  const merchantLv = b.merchant_guild ?? 0;
 
-  let armorPiercePct = Number((factoryLv * 1.5).toFixed(1));
-  let hpRegenPct = Number((granaryLv * 1.5).toFixed(1));
-  let healBonusPct = cathedralLv * 4;
-  let startSpBonus = Math.floor(windmillLv / 3) * 6;
+  let armorPiercePct = Number((forgeLv * 1.5 + shadowLv * 1.2).toFixed(1));
+  let hpRegenPct = Number((granaryLv * 1.2 + apothecaryLv * 0.8).toFixed(1));
+  let healBonusPct = cathedralLv * 4 + apothecaryLv * 3;
+  let startSpBonus = Math.floor(windmillLv / 3) * 6 + stableLv * 2;
   let hpPct = 0;
 
-  const adjWoodMult =
-    1 +
-    windmillLv * 0.04 +
-    (adjSet.has('adj_wind_mill') ? 0.18 : 0) +
-    (adjSet.has('adj_wind_lumber') ? 0.22 : 0);
-  const adjIronMult = 1 + windmillLv * 0.04 + (adjSet.has('adj_factory_iron') ? 0.25 : 0);
+  const adjWoodMult = 1 + windmillLv * 0.04 + (adjSet.has('adj_wind_mill') ? 0.2 : 0);
+  const adjFoodMult = 1 + windmillLv * 0.05 + (adjSet.has('adj_wind_mill') ? 0.2 : 0);
+  const adjIronMult = 1 + windmillLv * 0.04 + (adjSet.has('adj_forge_iron') ? 0.25 : 0);
   const adjStoneMult = 1 + windmillLv * 0.04;
-  const adjGoldMult = 1 + (adjSet.has('adj_wind_mill') ? 0.18 : 0);
+  const adjGoldMult =
+    1 + (adjSet.has('adj_wind_mill') ? 0.2 : 0) + (adjSet.has('adj_merchant_citadel') ? 0.2 : 0);
 
   if (adjSet.has('adj_wind_mill')) hpRegenPct += 2;
-  if (adjSet.has('adj_factory_iron')) armorPiercePct += 4;
+  if (adjSet.has('adj_forge_iron')) armorPiercePct += 4;
+  if (adjSet.has('adj_apothecary_shadow')) {
+    armorPiercePct += 4;
+    hpRegenPct += 1.5;
+  }
   if (adjSet.has('adj_cathedral_shrine')) healBonusPct += 10;
-  if (adjSet.has('adj_wind_lumber')) startSpBonus += 6;
+  if (adjSet.has('adj_stable_farm')) startSpBonus += 8;
+
+  const horsePowerPct = stableLv * 6 + (adjSet.has('adj_stable_farm') ? 15 : 0);
+  const shopDiscountPct = Math.min(25, merchantLv * 2 + (adjSet.has('adj_merchant_citadel') ? 5 : 0));
 
   const baseBuffs: GlobalCastleBuffs = {
-    str: (b.imperial_forge ?? 0) + Math.floor(butcherLv / 2),
+    str: forgeLv + Math.floor(granaryLv / 3),
     int: (b.war_academy ?? 0) + Math.floor(cathedralLv / 2) + (adjSet.has('adj_cathedral_academy') ? 3 : 0),
     ldr: b.grand_citadel ?? 0,
-    agi: (b.grand_citadel ?? 0) + Math.floor(windmillLv / 2),
+    agi: (b.grand_citadel ?? 0) + Math.floor(windmillLv / 2) + (adjSet.has('adj_stable_farm') ? 3 : 0),
     hpFlat:
       (b.grand_citadel ?? 0) * 28 +
       (b.war_shrine ?? 0) * 18 +
-      granaryLv * 24 +
-      butcherLv * 18 +
-      (adjSet.has('adj_wind_mill') ? 60 : 0) +
-      (adjSet.has('adj_butcher_citadel') ? 80 : 0),
+      granaryLv * 32 +
+      apothecaryLv * 18 +
+      (adjSet.has('adj_wind_mill') ? 70 : 0) +
+      (adjSet.has('adj_farm_citadel') ? 85 : 0),
     spFlat: (b.war_academy ?? 0) * 4 + cathedralLv * 3 + (adjSet.has('adj_cathedral_academy') ? 12 : 0),
-    atkPct:
-      (b.imperial_forge ?? 0) * 4 +
-      butcherLv * 3 +
-      factoryLv * 3 +
-      (adjSet.has('adj_factory_iron') ? 6 : 0),
-    magPct: (b.war_academy ?? 0) * 4 + factoryLv * 2,
+    atkPct: forgeLv * 5 + Math.floor(granaryLv * 1.5) + (adjSet.has('adj_forge_iron') ? 7 : 0),
+    magPct: (b.war_academy ?? 0) * 4 + Math.floor(forgeLv * 1.5) + shadowLv * 2,
     defPct:
       (b.grand_citadel ?? 0) * 3 +
       cathedralLv * 2 +
-      (adjSet.has('adj_butcher_citadel') ? 5 : 0) +
-      (adjSet.has('adj_cathedral_shrine') ? 5 : 0) +
-      (adjSet.has('adj_quarry_citadel') ? 5 : 0),
-    critBonus: (b.book_hall ?? 0) + Math.floor(windmillLv / 2) + (adjSet.has('adj_factory_forge') ? 3 : 0),
-    skillDmgPct: (b.book_hall ?? 0) * 3 + (adjSet.has('adj_factory_forge') ? 6 : 0),
-    lootBonusPct: (b.war_shrine ?? 0) * 5 + (adjSet.has('adj_cathedral_shrine') ? 10 : 0),
-    dailyWood: Math.round((12 + (b.lumber_mill ?? 0) * 14 + granaryLv * 5) * adjWoodMult),
-    dailyIron: Math.round((10 + (b.iron_mine ?? 0) * 12 + factoryLv * 6) * adjIronMult),
-    dailyStone: Math.round((10 + (b.stone_quarry ?? 0) * 12 + factoryLv * 6) * adjStoneMult),
+      apothecaryLv * 1 +
+      (adjSet.has('adj_farm_citadel') ? 5 : 0) +
+      (adjSet.has('adj_cathedral_shrine') ? 5 : 0),
+    critBonus:
+      (b.book_hall ?? 0) +
+      Math.floor(windmillLv / 2) +
+      shadowLv +
+      (adjSet.has('adj_forge_quarry') ? 3 : 0) +
+      (adjSet.has('adj_apothecary_shadow') ? 4 : 0),
+    skillDmgPct: (b.book_hall ?? 0) * 3 + (adjSet.has('adj_forge_quarry') ? 6 : 0),
+    lootBonusPct: (b.war_shrine ?? 0) * 5 + shadowLv * 4 + (adjSet.has('adj_cathedral_shrine') ? 10 : 0),
+    dailyWood: Math.round((14 + granaryLv * 14 + windmillLv * 4) * adjWoodMult),
+    dailyIron: Math.round((10 + (b.iron_mine ?? 0) * 13 + forgeLv * 4) * adjIronMult),
+    dailyStone: Math.round((10 + (b.stone_quarry ?? 0) * 13 + forgeLv * 4) * adjStoneMult),
     dailyGold: Math.round(
-      (60 +
-        ((b.lumber_mill ?? 0) + (b.iron_mine ?? 0) + (b.stone_quarry ?? 0)) * 20 +
+      (70 +
+        (granaryLv + (b.iron_mine ?? 0) + (b.stone_quarry ?? 0)) * 20 +
         (b.war_shrine ?? 0) * 35 +
-        granaryLv * 25 +
-        butcherLv * 18) *
+        merchantLv * 45) *
         adjGoldMult
     ),
     dailyBooks: Math.floor((b.book_hall ?? 0) / 3) + (adjSet.has('adj_cathedral_academy') ? 1 : 0),
-    armorPiercePct,
-    hpRegenPct,
+    dailyFood: Math.round((35 + granaryLv * 24 + stableLv * 4) * adjFoodMult),
+    dailyHerbs: 3 + apothecaryLv * 4,
+    horsePowerPct,
+    shopDiscountPct,
+    armorPiercePct: Number(armorPiercePct.toFixed(1)),
+    hpRegenPct: Number(hpRegenPct.toFixed(1)),
     healBonusPct,
     startSpBonus,
     buildCostDiscountPct: getCitadelBuildCostDiscountPct(b),
@@ -3017,18 +3093,19 @@ export function getCastleGlobalBuffs(
   const citadelEff = eff('grand_citadel');
   const bookEff = eff('book_hall');
   const shrineEff = eff('war_shrine');
-  const lumberEff = eff('lumber_mill');
   const ironEff = eff('iron_mine');
   const quarryEff = eff('stone_quarry');
   const granaryEff = eff('granary_mill');
-  const butcherEff = eff('butcher_hall');
   const cathedralEff = eff('cathedral');
-  const factoryEff = eff('factory');
   const windmillEff = eff('windmill');
+  const stableEff = eff('royal_stable');
+  const apothecaryEff = eff('apothecary_hall');
+  const shadowEff = eff('shadow_pavilion');
+  const merchantEff = eff('merchant_guild');
 
   const strBonus =
-    ((b.imperial_forge ?? 0) > 0 && forgeEff > 0 ? Math.max(1, Math.floor(forgeEff * 4)) : 0) +
-    (butcherLv > 0 && butcherEff >= 0.35 ? 1 : 0);
+    (forgeLv > 0 && forgeEff > 0 ? Math.max(1, Math.floor(forgeEff * 4)) : 0) +
+    (granaryLv > 0 && granaryEff >= 0.4 ? 1 : 0);
   const intBonus =
     ((b.war_academy ?? 0) > 0 && academyEff > 0 ? Math.max(1, Math.floor(academyEff * 4)) : 0) +
     (cathedralLv > 0 && cathedralEff >= 0.35 ? 1 : 0);
@@ -3038,6 +3115,7 @@ export function getCastleGlobalBuffs(
   let policyIronMult = 1;
   let policyStoneMult = 1;
   let policyGoldMult = 1;
+  let policyFoodMult = 1;
   let policyAtk = 0;
   let policyMag = 0;
   let policySkillDmg = 0;
@@ -3048,9 +3126,11 @@ export function getCastleGlobalBuffs(
     policyIronMult = 1.08;
     policyStoneMult = 1.08;
     policyGoldMult = 1.08;
+    policyFoodMult = 1.08;
   } else if (options.policyId === 'AGRARIAN') {
     policyWoodMult = 1.22;
     policyGoldMult = 1.22;
+    policyFoodMult = 1.28;
     hpPct += 8;
     policyMag = -4;
   } else if (options.policyId === 'INDUSTRIAL') {
@@ -3067,35 +3147,41 @@ export function getCastleGlobalBuffs(
 
   const windSupplyBoost = 1 + windmillEff * (windmillLv > 0 ? 0.25 : 0);
   const rawWood =
-    (12 + ((b.lumber_mill ?? 0) * 14 * (1 + lumberEff * 0.7) + granaryLv * 5 * (1 + granaryEff * 0.6))) *
+    (14 + granaryLv * 14 * (1 + granaryEff * 0.7) + windmillLv * 4 * (1 + windmillEff * 0.5)) *
     adjWoodMult *
     windSupplyBoost *
     gov.governanceSupplyMult *
     (1 + season.woodBonusPct / 100) *
     policyWoodMult;
+  const rawFood =
+    (35 + granaryLv * 24 * (1 + granaryEff * 0.75) + stableLv * 4 * (1 + stableEff * 0.4)) *
+    adjFoodMult *
+    windSupplyBoost *
+    gov.governanceSupplyMult *
+    (1 + (season.woodBonusPct * 0.8) / 100) *
+    policyFoodMult;
   const rawIron =
-    (10 + ((b.iron_mine ?? 0) * 12 * (1 + ironEff * 0.7) + factoryLv * 6 * (1 + factoryEff * 0.6))) *
+    (10 + (b.iron_mine ?? 0) * 13 * (1 + ironEff * 0.7) + forgeLv * 4 * (1 + forgeEff * 0.6)) *
     adjIronMult *
     windSupplyBoost *
     gov.governanceSupplyMult *
     (1 + season.ironBonusPct / 100) *
     policyIronMult;
   const rawStone =
-    (10 + ((b.stone_quarry ?? 0) * 12 * (1 + quarryEff * 0.7) + factoryLv * 6 * (1 + factoryEff * 0.6))) *
+    (10 + (b.stone_quarry ?? 0) * 13 * (1 + quarryEff * 0.7) + forgeLv * 4 * (1 + forgeEff * 0.6)) *
     adjStoneMult *
     windSupplyBoost *
     gov.governanceSupplyMult *
     (1 + season.stoneBonusPct / 100) *
     policyStoneMult;
   const rawGold =
-    (60 +
-      ((b.lumber_mill ?? 0) * (1 + lumberEff * 0.5) +
+    (70 +
+      (granaryLv * (1 + granaryEff * 0.5) +
         (b.iron_mine ?? 0) * (1 + ironEff * 0.5) +
         (b.stone_quarry ?? 0) * (1 + quarryEff * 0.5)) *
         20 +
       (b.war_shrine ?? 0) * 35 * (1 + shrineEff * 0.6) +
-      granaryLv * 25 * (1 + granaryEff * 0.5) +
-      butcherLv * 18 * (1 + butcherEff * 0.5)) *
+      merchantLv * 45 * (1 + merchantEff * 0.6)) *
     adjGoldMult *
     gov.governanceSupplyMult *
     (1 + season.goldBonusPct / 100) *
@@ -3136,48 +3222,57 @@ export function getCastleGlobalBuffs(
       baseBuffs.agi +
       (citadelEff > 0.35 && (b.grand_citadel ?? 0) > 0 ? 1 : 0) +
       (windmillLv > 0 && windmillEff >= 0.4 ? 1 : 0) +
+      (stableLv > 0 && stableEff >= 0.35 ? 1 : 0) +
       techHegemonCore,
     hpFlat:
       baseBuffs.hpFlat +
       Math.round(
         (b.grand_citadel ?? 0) * 28 * citadelEff +
           (b.war_shrine ?? 0) * 18 * shrineEff +
-          granaryLv * 24 * granaryEff +
-          butcherLv * 18 * butcherEff
+          granaryLv * 28 * granaryEff +
+          apothecaryLv * 16 * apothecaryEff
       ),
     spFlat: baseBuffs.spFlat + Math.round((b.war_academy ?? 0) * 4 * academyEff + cathedralLv * 3 * cathedralEff),
     atkPct:
       baseBuffs.atkPct +
-      Math.round((b.imperial_forge ?? 0) * 4 * forgeEff + butcherLv * 3 * butcherEff + factoryLv * 3 * factoryEff) +
+      Math.round(forgeLv * 5 * forgeEff + granaryLv * 1.5 * granaryEff) +
       policyAtk +
       techAtkPct,
     magPct:
       baseBuffs.magPct +
-      Math.round((b.war_academy ?? 0) * 4 * academyEff + factoryLv * 2 * factoryEff) +
+      Math.round((b.war_academy ?? 0) * 4 * academyEff + forgeLv * 1.5 * forgeEff + shadowLv * 2 * shadowEff) +
       policyMag +
       techAtkPct,
     defPct:
       baseBuffs.defPct +
-      Math.round((b.grand_citadel ?? 0) * 3 * citadelEff + cathedralLv * 2 * cathedralEff) +
+      Math.round((b.grand_citadel ?? 0) * 3 * citadelEff + cathedralLv * 2 * cathedralEff + apothecaryLv * apothecaryEff) +
       techDefPct,
     critBonus:
       baseBuffs.critBonus +
       ((b.book_hall ?? 0) > 0 && bookEff >= 0.25 ? Math.max(1, Math.floor(bookEff * 3)) : 0) +
       (windmillLv > 0 && windmillEff >= 0.35 ? 1 : 0) +
+      (shadowLv > 0 && shadowEff >= 0.3 ? 1 : 0) +
       techCrit,
     skillDmgPct: baseBuffs.skillDmgPct + Math.round((b.book_hall ?? 0) * 3 * bookEff) + policySkillDmg + techSkillDmg,
-    lootBonusPct: baseBuffs.lootBonusPct + Math.round((b.war_shrine ?? 0) * 5 * shrineEff) + techLoot,
+    lootBonusPct:
+      baseBuffs.lootBonusPct + Math.round((b.war_shrine ?? 0) * 5 * shrineEff + shadowLv * 4 * shadowEff) + techLoot,
     dailyWood: Math.round(rawWood * techFarmMult),
     dailyIron: Math.round(rawIron * techFarmMult),
     dailyStone: Math.round(rawStone * techFarmMult),
     dailyGold: Math.round(rawGold * techCommMult),
     dailyBooks: baseBuffs.dailyBooks + (bookEff >= 0.4 && (b.book_hall ?? 0) >= 2 ? 1 : 0),
+    dailyFood: Math.round(rawFood * techFarmMult),
+    dailyHerbs: 3 + Math.round(apothecaryLv * 4 * (1 + apothecaryEff * 0.5)),
+    horsePowerPct: horsePowerPct + Math.round(stableLv * 3 * stableEff),
+    shopDiscountPct,
     armorPiercePct: Number(
-      (armorPiercePct + Number((factoryLv * 1.5 * factoryEff).toFixed(1)) + policyPierce).toFixed(1)
+      (armorPiercePct + Number((forgeLv * 1.5 * forgeEff + shadowLv * shadowEff).toFixed(1)) + policyPierce).toFixed(1)
     ),
-    hpRegenPct: Number((hpRegenPct + Number((granaryLv * 1.5 * granaryEff).toFixed(1))).toFixed(1)),
-    healBonusPct: healBonusPct + Math.round(cathedralLv * 4 * cathedralEff),
-    startSpBonus: startSpBonus + Math.round(windmillLv * windmillEff * 1.5) + policyStartSp + techStartSp,
+    hpRegenPct: Number(
+      (hpRegenPct + Number((granaryLv * 1.2 * granaryEff + apothecaryLv * 0.8 * apothecaryEff).toFixed(1))).toFixed(1)
+    ),
+    healBonusPct: healBonusPct + Math.round(cathedralLv * 4 * cathedralEff + apothecaryLv * 3 * apothecaryEff),
+    startSpBonus: startSpBonus + Math.round(windmillLv * windmillEff * 1.5 + stableLv * stableEff * 2) + policyStartSp + techStartSp,
     buildCostDiscountPct: getCitadelBuildCostDiscountPct(b, options.policyId),
     hpPct: hpPct + techHpPct,
     activeSynergyCount: activeAdj.length,
@@ -3207,13 +3302,13 @@ export function getDailyWorkshopMaterialYields(
   const totalLevel = getCitadelTotalLevel(b);
   const out: Partial<Record<CitadelWorkshopMaterialId, number>> = {};
   if (totalLevel >= 8) {
-    out.mythic_bow_wood = totalLevel >= 16 || b.lumber_mill >= 4 ? 2 : 1;
+    out.mythic_bow_wood = totalLevel >= 16 || b.granary_mill >= 4 ? 2 : 1;
   }
   if (totalLevel >= 12) {
     out.heavenly_iron_ingot = totalLevel >= 20 || b.iron_mine >= 4 || b.imperial_forge >= 4 ? 2 : 1;
   }
   if (totalLevel >= 16) {
-    out.dragon_sinew = totalLevel >= 24 || b.factory >= 3 ? 2 : 1;
+    out.dragon_sinew = totalLevel >= 24 || b.royal_stable >= 3 || b.imperial_forge >= 5 ? 2 : 1;
   }
   if (totalLevel >= 20) {
     out.imperial_jade_core = totalLevel >= 28 || b.grand_citadel >= 4 ? 2 : 1;
@@ -3337,6 +3432,7 @@ export function getCitadelAffairYields(
   wood: number;
   iron: number;
   stone: number;
+  food?: number;
   fame: number;
   masterBooks: number;
   refinementStones: number;
@@ -3355,6 +3451,7 @@ export function getCitadelAffairYields(
     wood: number;
     iron: number;
     stone: number;
+    food: number;
     fame: number;
     masterBooks: number;
     refinementStones: number;
@@ -3366,9 +3463,10 @@ export function getCitadelAffairYields(
     base = {
       goldCost: 0,
       gold: 0,
-      wood: 24 + b.lumber_mill * 12 + b.granary_mill * 6 + b.windmill * 4,
-      iron: 20 + b.iron_mine * 10 + b.factory * 5 + b.windmill * 3,
-      stone: 20 + b.stone_quarry * 10 + b.factory * 5 + b.windmill * 3,
+      wood: 24 + b.granary_mill * 12 + b.windmill * 4,
+      iron: 20 + b.iron_mine * 10 + b.imperial_forge * 5 + b.windmill * 3,
+      stone: 20 + b.stone_quarry * 10 + b.imperial_forge * 5 + b.windmill * 3,
+      food: 36 + b.granary_mill * 18 + b.windmill * 6,
       fame: 3,
       masterBooks: 0,
       refinementStones: 0,
@@ -3378,10 +3476,11 @@ export function getCitadelAffairYields(
   } else if (affairId === 'TAX_PATROL') {
     base = {
       goldCost: 0,
-      gold: 160 + b.grand_citadel * 45 + b.war_shrine * 30 + b.granary_mill * 20 + b.cathedral * 20,
+      gold: 160 + b.grand_citadel * 45 + b.war_shrine * 30 + b.granary_mill * 20 + b.cathedral * 20 + b.merchant_guild * 35,
       wood: 0,
       iron: 0,
       stone: 0,
+      food: 0,
       fame: 5,
       masterBooks: 120 + b.book_hall * 35 + b.cathedral * 15,
       refinementStones: 0,
@@ -3395,11 +3494,12 @@ export function getCitadelAffairYields(
       wood: 0,
       iron: 0,
       stone: 0,
+      food: 0,
       fame: 2,
-      masterBooks: 60 + b.war_academy * 20 + b.butcher_hall * 12,
-      refinementStones: 2 + Math.floor(b.imperial_forge / 3) + Math.floor(b.factory / 3),
-      classManuals: 1 + Math.floor(b.war_academy / 4) + Math.floor(b.butcher_hall / 4),
-      promotionSeals: (b.war_academy >= 2 ? 1 : 0) + (activeAdj.has('adj_butcher_citadel') ? 1 : 0),
+      masterBooks: 60 + b.war_academy * 20 + b.royal_stable * 10,
+      refinementStones: 2 + Math.floor(b.imperial_forge / 2),
+      classManuals: 1 + Math.floor(b.war_academy / 3) + Math.floor(b.granary_mill / 4),
+      promotionSeals: (b.war_academy >= 2 ? 1 : 0) + (activeAdj.has('adj_farm_citadel') ? 1 : 0),
     };
   }
 
@@ -3422,9 +3522,10 @@ export function getCitadelAffairYields(
   if (affairId === 'HARVEST_SUPPLY') {
     return {
       ...base,
-      wood: Math.round(base.wood * combinedMult * policySupplyMult * (1 + eff('lumber_mill') * 0.5) * (1 + season.woodBonusPct / 100)),
+      wood: Math.round(base.wood * combinedMult * policySupplyMult * (1 + eff('granary_mill') * 0.5) * (1 + season.woodBonusPct / 100)),
       iron: Math.round(base.iron * combinedMult * policySupplyMult * (1 + eff('iron_mine') * 0.5) * (1 + season.ironBonusPct / 100)),
       stone: Math.round(base.stone * combinedMult * policySupplyMult * (1 + eff('stone_quarry') * 0.5) * (1 + season.stoneBonusPct / 100)),
+      food: Math.round(base.food * combinedMult * policySupplyMult * (1 + eff('granary_mill') * 0.6)),
       fame: base.fame + (council.heroId ? 1 : 0),
       publicOrderDelta: 2,
       popularSupportDelta: 3,
@@ -3434,7 +3535,12 @@ export function getCitadelAffairYields(
   if (affairId === 'TAX_PATROL') {
     return {
       ...base,
-      gold: Math.round(base.gold * combinedMult * (1 + (eff('grand_citadel') + eff('war_shrine')) * 0.25) * (1 + season.goldBonusPct / 100)),
+      gold: Math.round(
+        base.gold *
+          combinedMult *
+          (1 + (eff('grand_citadel') + eff('war_shrine') + eff('merchant_guild')) * 0.22) *
+          (1 + season.goldBonusPct / 100)
+      ),
       masterBooks: Math.round(base.masterBooks * combinedMult * (1 + eff('book_hall') * 0.45)),
       fame: base.fame + (council.heroId ? 2 : 0),
       publicOrderDelta: 5,
@@ -5906,6 +6012,18 @@ export function normalizeHorses(
       exp: Math.max(0, Math.round(h.exp || 0)),
       hoofLevel: Math.max(0, Math.min(MAX_HOOF_LEVEL, Math.round(h.hoofLevel || 0))),
       skillIds: validSkills.slice(0, 4),
+      stamina: typeof h.stamina === 'number' ? Math.max(0, Math.min(100, Math.round(h.stamina))) : 100,
+      mood: typeof h.mood === 'number' ? Math.max(0, Math.min(100, Math.round(h.mood))) : 80,
+      drillBonuses: {
+        atk: Math.max(0, Math.min(10, Math.round(h.drillBonuses?.atk ?? 0))),
+        def: Math.max(0, Math.min(10, Math.round(h.drillBonuses?.def ?? 0))),
+        spd: Math.max(0, Math.min(10, Math.round(h.drillBonuses?.spd ?? 0))),
+      },
+      tack: {
+        saddleLv: Math.max(0, Math.min(5, Math.round(h.tack?.saddleLv ?? 0))),
+        bardingLv: Math.max(0, Math.min(5, Math.round(h.tack?.bardingLv ?? 0))),
+        stirrupLv: Math.max(0, Math.min(5, Math.round(h.tack?.stirrupLv ?? 0))),
+      },
       ...(assigned ? { assignedHeroId: assigned } : {}),
     });
   }
@@ -5920,7 +6038,13 @@ export function getHeroAssignedHorse(
   return horses.find((h) => h.assignedHeroId === heroId);
 }
 
-export function getHeroHorseBonuses(horse?: Pick<HorseInstance, 'grade' | 'level' | 'hoofLevel' | 'skillIds'> | null): {
+export function getHeroHorseBonuses(
+  horse?: Pick<
+    HorseInstance,
+    'grade' | 'level' | 'hoofLevel' | 'skillIds' | 'drillBonuses' | 'tack' | 'mood' | 'stamina'
+  > | null,
+  horsePowerBonusPct = 0
+): {
   coreStr: number;
   coreInt: number;
   coreLdr: number;
@@ -5989,6 +6113,28 @@ export function getHeroHorseBonuses(horse?: Pick<HorseInstance, 'grade' | 'level
     if (hoofLv >= 5) out.moveBonus += 1;
   }
 
+  // 집중 조련(공격/방어/민첩) & 3종 마구(안장/마갑/등자)
+  const drills = horse.drillBonuses;
+  if (drills) {
+    out.atkPct += (drills.atk ?? 0) * 1.5;
+    out.defPct += (drills.def ?? 0) * 1.5;
+    out.evadeBonus += (drills.spd ?? 0) * 0.8;
+    out.coreAgi += Math.floor((drills.spd ?? 0) / 3);
+  }
+  const tack = horse.tack;
+  if (tack) {
+    out.atkPct += (tack.saddleLv ?? 0) * 3;
+    out.critBonus += Number(((tack.saddleLv ?? 0) * 1.5).toFixed(1));
+    out.defPct += (tack.bardingLv ?? 0) * 3;
+    out.hpPct += (tack.bardingLv ?? 0) * 3;
+    out.defPiercePct += (tack.stirrupLv ?? 0) * 2;
+    if ((tack.stirrupLv ?? 0) >= 5) out.moveBonus += 1;
+  }
+  if ((horse.mood ?? 80) >= 85) {
+    out.atkPct += 2;
+    out.defPct += 2;
+  }
+
   // 4개 명마 스킬 보너스 합산
   for (const sid of horse.skillIds ?? []) {
     const def = HORSE_SKILL_MAP[sid];
@@ -6014,6 +6160,14 @@ export function getHeroHorseBonuses(horse?: Pick<HorseInstance, 'grade' | 'level
     out.startSp += b.startSp ?? 0;
     out.moveBonus += b.moveBonus ?? 0;
     if (b.ignoreRoughTerrainMove) out.ignoreRoughTerrainMove = true;
+  }
+
+  if (horsePowerBonusPct > 0) {
+    const scale = 1 + horsePowerBonusPct / 100;
+    out.atkPct = Math.round(out.atkPct * scale);
+    out.magPct = Math.round(out.magPct * scale);
+    out.defPct = Math.round(out.defPct * scale);
+    out.hpPct = Math.round(out.hpPct * scale);
   }
 
   return out;
@@ -6133,6 +6287,9 @@ export function calculateHeroCoreAndDerived(
     };
     trainingBattlefieldBuffId?: TrainingBattlefieldBuffId;
     activeTrainingSupplyId?: TrainingSupplyId | null;
+    formationWeaponLevels?: Partial<Record<FormationWeaponId, number>>;
+    expeditionRationMode?: ExpeditionRationMode;
+    food?: number;
   }
 ): {
   core: CoreStats;
@@ -6175,7 +6332,11 @@ export function calculateHeroCoreAndDerived(
     options?.readinessStanceId ?? options?.citadelGovernance?.readinessStanceId
   );
   const assignedHorse = getHeroAssignedHorse(hero.id, options?.horses);
-  const horseBonuses = getHeroHorseBonuses(assignedHorse);
+  const horseBonuses = getHeroHorseBonuses(assignedHorse, castleBuffs.horsePowerPct ?? 0);
+  const fwBonuses = getArmyFormationWeaponBonuses(options?.formationWeaponLevels, options?.formationId);
+  const rationMods = options?.expeditionRationMode
+    ? getExpeditionRationModifiers(options.expeditionRationMode, options.food)
+    : null;
   const masterTreasureEval = isMasterEligibleHero(hero.id)
     ? evaluateMasterTreasureLoadout(options?.masterTreasures, options?.equippedMasterTreasures)
     : null;
@@ -6291,6 +6452,7 @@ export function calculateHeroCoreAndDerived(
     (mtStats?.crit ?? 0) +
     (mtRes?.critBonus ?? 0) +
     rpgTotals.critRatePct +
+    fwBonuses.critBonus +
     (unionBonuses?.critRatePct ?? 0) +
     (tbBuff?.critBonus ?? 0) +
     (supBuff?.critBonus ?? 0);
@@ -6407,6 +6569,8 @@ export function calculateHeroCoreAndDerived(
         (colBonuses?.atkPct ?? 0) +
         (options?.squadAtkPct ?? 0) +
         passiveBonuses.atkPct +
+        fwBonuses.atkPct +
+        (rationMods?.atkPct ?? 0) +
         (unionBonuses?.atkPct ?? 0) +
         (tbBuff?.atkPct ?? 0) +
         (supBuff?.atkPct ?? 0)) /
@@ -6431,6 +6595,8 @@ export function calculateHeroCoreAndDerived(
         (colBonuses?.magPct ?? 0) +
         (options?.squadMagPct ?? 0) +
         passiveBonuses.magPct +
+        fwBonuses.magPct +
+        (rationMods?.magPct ?? 0) +
         (unionBonuses?.magPct ?? 0) +
         (tbBuff?.magPct ?? 0) +
         (supBuff?.magPct ?? 0)) /
@@ -6455,6 +6621,8 @@ export function calculateHeroCoreAndDerived(
         (colBonuses?.defPct ?? 0) +
         (options?.squadDefPct ?? 0) +
         passiveBonuses.defPct +
+        fwBonuses.defPct +
+        (rationMods?.defPct ?? 0) +
         (unionBonuses?.defPct ?? 0) +
         (tbBuff?.defPct ?? 0) +
         (supBuff?.defPct ?? 0)) /
@@ -6477,6 +6645,8 @@ export function calculateHeroCoreAndDerived(
         (mtRes?.hpPct ?? 0) +
         (options?.squadHpPct ?? 0) +
         passiveBonuses.hpPct +
+        fwBonuses.hpPct +
+        (rationMods?.hpPct ?? 0) +
         (unionBonuses?.hpPct ?? 0)) /
         100);
 
@@ -6536,6 +6706,7 @@ export function calculateHeroCoreAndDerived(
     45,
     Math.round(
       (rpgTotals.dmgReductionPct +
+        fwBonuses.dmgReductionPct +
         (unionBonuses?.dmgReductionPct ?? 0) +
         (fBonus?.dmgRedBonus ?? 0) +
         (tbBuff?.dmgRedBonus ?? 0) +
@@ -6577,7 +6748,7 @@ export function calculateHeroCoreAndDerived(
     atk: Math.round((core.str * 3.1 + bonusAtk) * atkMult),
     mag: Math.round((core.int * 3.2 + bonusMag) * magMult),
     def: Math.round((core.ldr * 1.85 + core.str * 0.35 + bonusDef) * defMult),
-    spd: Math.round(core.agi * 1.8 + hero.level),
+    spd: Math.round(core.agi * 1.8 + hero.level + fwBonuses.speedBonus),
     critRate: critProfile.critRate,
     rawCritRate: critProfile.rawCritRate,
     critCap: critProfile.critCap,
@@ -6637,7 +6808,7 @@ export function getEnemyRoleCalibration(
 ): EnemyRoleCalibration {
   const tpl = ENEMY_TEMPLATES[enemyTemplateId] ?? Object.values(ENEMY_TEMPLATES)[0];
   const cls = TROOP_CLASSES[troopClass];
-  const d = Math.max(1, Math.min(10, Math.floor(difficulty || 1)));
+  const d = Math.max(1, Math.min(15, Math.floor(difficulty || 1)));
 
   let archetype: EnemyRoleArchetype = 'TANK';
   if (cls.family === 'ARCHER') {
@@ -6716,8 +6887,13 @@ export function getEnemyRoleCalibration(
     8: { hp: 6.5, off: 3.74, def: 3.36 },
     9: { hp: 8.1, off: 4.38, def: 3.88 },
     10: { hp: 9.75, off: 4.98, def: 4.35 },
+    11: { hp: 11.8, off: 5.75, def: 4.9 },
+    12: { hp: 14.2, off: 6.65, def: 5.5 },
+    13: { hp: 17.0, off: 7.65, def: 6.15 },
+    14: { hp: 20.5, off: 8.85, def: 6.85 },
+    15: { hp: 25.0, off: 10.2, def: 7.65 },
   };
-  const dScale = diffTable[d] ?? diffTable[10];
+  const dScale = diffTable[d] ?? diffTable[15];
 
   const isAncient = tpl.era === 'ANCIENT_LEGEND';
   const tier2Lift = cls.tier === 2 && d >= 4 ? 0.05 : 0;
@@ -6778,7 +6954,7 @@ export function calculateEnemyDerived(
 ): DerivedStats {
   const tpl = ENEMY_TEMPLATES[enemyTemplateId] ?? Object.values(ENEMY_TEMPLATES)[0];
   const cls = TROOP_CLASSES[troopClass] ?? TROOP_CLASSES.spearman;
-  const d = Math.max(1, Math.min(10, Math.floor(difficulty || 1)));
+  const d = Math.max(1, Math.min(15, Math.floor(difficulty || 1)));
   const cal = getEnemyRoleCalibration(enemyTemplateId, troopClass, Boolean(isBoss), d);
 
   const rawLvDelta = Math.max(0, level - 1);
@@ -6799,7 +6975,9 @@ export function calculateEnemyDerived(
     )
   );
   const critCap =
-    d >= 8
+    d >= 11
+      ? 72
+      : d >= 8
       ? 65
       : d >= 6
       ? 55
@@ -6849,22 +7027,26 @@ export function calculateEnemyDerived(
     rawCritRate: rawCrit,
     critCap,
     critRuleName:
-      d >= 6
+      d >= 14
+        ? `초월 위압 · ${cal.roleLabel} (상한 ${critCap}%)`
+        : d >= 11
+        ? `신화 위압 · ${cal.roleLabel} (상한 ${critCap}%)`
+        : d >= 6
         ? `악몽 위압 · ${cal.roleLabel} (상한 ${critCap}%)`
         : isBoss
         ? `적장 위압 · ${cal.roleLabel} (상한 ${critCap}%)`
         : `${cal.roleLabel} (상한 ${critCap}%)`,
-    evadeRate: Math.max(2, Math.min(42, Math.round(4 + agi * 0.34 + cal.evadeBonus + (d >= 5 ? (d - 4) * 2 : 0)))),
+    evadeRate: Math.max(2, Math.min(48, Math.round(4 + agi * 0.34 + cal.evadeBonus + (d >= 5 ? (d - 4) * 2 : 0)))),
     moveRange: cls.moveRange + (d >= 7 && isBoss ? 1 : 0),
     attackRange: cls.attackRange,
     magDef:
       d >= 4
         ? Math.round(int * 0.85 + (cls.family === 'STRATEGIST' ? 16 : 4) + (isBoss ? 12 : 0) + (d - 3) * 8)
         : 0,
-    dmgReductionPct: isBoss && d >= 5 ? Math.min(18, (d - 4) * 3) : 0,
+    dmgReductionPct: isBoss && d >= 5 ? Math.min(28, (d - 4) * 3) : 0,
     critDmgPct: 155 + (d >= 5 ? (d - 4) * 6 : 0),
     stunAccuracyPct: d >= 5 ? (d - 4) * 4 : 0,
-    stunResistPct: Math.min(50, (isBoss && d >= 4 ? 12 : 0) + (d >= 4 ? (d - 3) * 5 : 0)),
+    stunResistPct: Math.min(65, (isBoss && d >= 4 ? 12 : 0) + (d >= 4 ? (d - 3) * 5 : 0)),
   };
 }
 
@@ -9649,10 +9831,11 @@ export function evaluateCitadelMasterForge(
   const inv = Math.max(0, Math.min(MAX_CITADEL_MASTER_FORGE_INVESTMENT, Math.floor(investmentLevel || 0)));
   const b = buildings ?? {};
   const forgeBuildingScore =
-    (b.imperial_forge ?? 0) * 3 +
+    (b.imperial_forge ?? 0) * 4 +
     (b.grand_citadel ?? 0) * 2 +
     (b.war_shrine ?? 0) * 2 +
-    (b.factory ?? 0) * 2 +
+    (b.iron_mine ?? 0) +
+    (b.merchant_guild ?? 0) +
     (b.war_academy ?? 0);
 
   const forgeScore = Math.round(citadelTotalLevel * 1.1 + forgeBuildingScore * 2 + inv * 6);
@@ -10148,6 +10331,643 @@ export function mergeMasterTreasureMaterials(
   }
   return next;
 }
+
+// ============================================================
+// 성채 RPG 개편 시스템 (진형 무기 · 둔전 식량 · 태학 교육 · 마정감 · 시설 가동 · 돌발 사건)
+// ============================================================
+
+export function getFormationWeaponUpgradeCost(weaponId: FormationWeaponId, currentLv: number): {
+  gold: number;
+  primaryMatId: WeaponCraftMaterialId;
+  primaryQty: number;
+  secondaryMatId: WeaponCraftMaterialId;
+  secondaryQty: number;
+} {
+  const def = FORMATION_WEAPON_DEFS.find((w) => w.id === weaponId) ?? FORMATION_WEAPON_DEFS[0];
+  const lv = Math.max(0, Math.min(def.maxLevel, Math.floor(currentLv || 0)));
+  return {
+    gold: 160 + lv * 95,
+    primaryMatId: def.primaryMatId,
+    primaryQty: 1 + Math.floor(lv / 2),
+    secondaryMatId: def.secondaryMatId,
+    secondaryQty: lv >= 3 ? 1 + Math.floor((lv - 2) / 3) : 1,
+  };
+}
+
+export function getArmyFormationWeaponBonuses(
+  levels?: Partial<Record<FormationWeaponId, number>>,
+  activeFormationId?: FormationId
+): {
+  atkPct: number;
+  magPct: number;
+  defPct: number;
+  hpPct: number;
+  critBonus: number;
+  armorPiercePct: number;
+  dmgReductionPct: number;
+  speedBonus: number;
+  activeSynergyWeapons: string[];
+  totalWeaponStrengthScore: number;
+} {
+  const out = {
+    atkPct: 0,
+    magPct: 0,
+    defPct: 0,
+    hpPct: 0,
+    critBonus: 0,
+    armorPiercePct: 0,
+    dmgReductionPct: 0,
+    speedBonus: 0,
+    activeSynergyWeapons: [] as string[],
+    totalWeaponStrengthScore: 0,
+  };
+  if (!levels) return out;
+  for (const def of FORMATION_WEAPON_DEFS) {
+    const lv = Math.max(0, Math.min(def.maxLevel, Math.floor(levels[def.id] ?? 0)));
+    if (lv <= 0) continue;
+    out.totalWeaponStrengthScore += lv;
+    const isMatched = Boolean(activeFormationId && def.matchedFormations.includes(activeFormationId));
+    if (isMatched) {
+      out.activeSynergyWeapons.push(def.name.split(' ')[0]);
+    }
+    const mult = isMatched ? 1.5 : 1.0;
+    out.atkPct += Number(((def.perLevelBonuses.atkPct ?? 0) * lv * mult).toFixed(1));
+    out.magPct += Number(((def.perLevelBonuses.magPct ?? 0) * lv * mult).toFixed(1));
+    out.defPct += Number(((def.perLevelBonuses.defPct ?? 0) * lv * mult).toFixed(1));
+    out.hpPct += Number(((def.perLevelBonuses.hpPct ?? 0) * lv * mult).toFixed(1));
+    out.critBonus += Number(((def.perLevelBonuses.critBonus ?? 0) * lv * mult).toFixed(1));
+    out.armorPiercePct += Number(((def.perLevelBonuses.armorPiercePct ?? 0) * lv * mult).toFixed(1));
+    out.dmgReductionPct += Number(((def.perLevelBonuses.dmgReductionPct ?? 0) * lv * mult).toFixed(1));
+    out.speedBonus += Math.round((def.perLevelBonuses.speedBonus ?? 0) * lv * mult);
+  }
+  return out;
+}
+
+export function getExpeditionRationModifiers(
+  mode: ExpeditionRationMode = 'STANDARD',
+  currentFood = 999
+): {
+  mode: ExpeditionRationMode;
+  foodCost: number;
+  hasEnoughFood: boolean;
+  atkPct: number;
+  magPct: number;
+  defPct: number;
+  hpPct: number;
+  startSpBonus: number;
+  label: string;
+} {
+  const def = EXPEDITION_RATION_MODES[mode] ?? EXPEDITION_RATION_MODES.STANDARD;
+  const hasEnoughFood = currentFood >= def.foodCostPerBattle;
+  if (!hasEnoughFood) {
+    return {
+      mode,
+      foodCost: def.foodCostPerBattle,
+      hasEnoughFood: false,
+      atkPct: -8,
+      magPct: -8,
+      defPct: -8,
+      hpPct: -8,
+      startSpBonus: 0,
+      label: '군량 부족 (전투력 -8%)',
+    };
+  }
+  return {
+    mode,
+    foodCost: def.foodCostPerBattle,
+    hasEnoughFood: true,
+    atkPct: def.atkPct,
+    magPct: def.magPct,
+    defPct: def.defPct,
+    hpPct: def.hpPct,
+    startSpBonus: def.startSpBonus,
+    label: def.name,
+  };
+}
+
+export function getMaxStableCapacity(buildings?: Partial<Record<BuildingId, number>>): number {
+  const b = normalizeCitadelBuildings(buildings);
+  return 4 + (b.royal_stable ?? 0) * 2;
+}
+
+export function getHorseTackUpgradeCost(
+  slot: 'SADDLE' | 'BARDING' | 'STIRRUP',
+  currentLv: number
+): { gold: number; iron: number; food: number } {
+  const def = HORSE_TACK_DEFS[slot];
+  const lv = Math.max(0, Math.min(def.maxLevel, Math.floor(currentLv || 0)));
+  return {
+    gold: def.baseGold + lv * 110,
+    iron: def.baseIron + lv * 8,
+    food: def.baseFood + lv * 10,
+  };
+}
+
+export function upgradeHorseTack(
+  horse: HorseInstance,
+  slot: 'SADDLE' | 'BARDING' | 'STIRRUP'
+): { ok: boolean; reason?: string; nextHorse: HorseInstance } {
+  const tack = {
+    saddleLv: horse.tack?.saddleLv ?? 0,
+    bardingLv: horse.tack?.bardingLv ?? 0,
+    stirrupLv: horse.tack?.stirrupLv ?? 0,
+  };
+  const key = slot === 'SADDLE' ? 'saddleLv' : slot === 'BARDING' ? 'bardingLv' : 'stirrupLv';
+  const def = HORSE_TACK_DEFS[slot];
+  if (tack[key] >= def.maxLevel) {
+    return { ok: false, reason: `${def.name}은(는) 이미 최고 단계(Lv.${def.maxLevel})입니다.`, nextHorse: horse };
+  }
+  tack[key] += 1;
+  return {
+    ok: true,
+    nextHorse: {
+      ...horse,
+      tack,
+      mood: Math.min(100, (horse.mood ?? 80) + 5),
+    },
+  };
+}
+
+export function trainHorseDrill(
+  horse: HorseInstance,
+  drillType: 'atk' | 'def' | 'spd'
+): { ok: boolean; reason?: string; nextHorse: HorseInstance } {
+  const stamina = horse.stamina ?? 100;
+  if (stamina < 25) {
+    return { ok: false, reason: '군마의 체력이 부족합니다. 둔전 식량이나 건초로 체력을 회복하세요.', nextHorse: horse };
+  }
+  const drills = {
+    atk: horse.drillBonuses?.atk ?? 0,
+    def: horse.drillBonuses?.def ?? 0,
+    spd: horse.drillBonuses?.spd ?? 0,
+  };
+  if (drills[drillType] >= 10) {
+    return { ok: false, reason: '해당 집중 조련 분야는 이미 최대치(+10)입니다.', nextHorse: horse };
+  }
+  drills[drillType] += 1;
+  return {
+    ok: true,
+    nextHorse: {
+      ...horse,
+      stamina: Math.max(0, stamina - 25),
+      mood: Math.min(100, (horse.mood ?? 80) + 4),
+      drillBonuses: drills,
+    },
+  };
+}
+
+export function feedHorseWithFarmFood(horse: HorseInstance): HorseInstance {
+  const fed = feedHorse(horse, 45);
+  return {
+    ...fed,
+    stamina: Math.min(100, (horse.stamina ?? 100) + 45),
+    mood: Math.min(100, (horse.mood ?? 80) + 12),
+  };
+}
+
+export function ascendHorseGrade(
+  horses: HorseInstance[],
+  targetHorseId: string
+): { ok: boolean; reason?: string; nextHorses: HorseInstance[]; nextGrade?: HorseGrade } {
+  const idx = horses.findIndex((h) => h.id === targetHorseId);
+  if (idx < 0) return { ok: false, reason: '대상 군마를 찾을 수 없습니다.', nextHorses: horses };
+  const target = horses[idx];
+  const order: HorseGrade[] = ['NORMAL', 'FINE', 'RARE', 'LEGENDARY'];
+  const gradeIdx = order.indexOf(target.grade);
+  if (gradeIdx < 0 || gradeIdx >= order.length - 1) {
+    return { ok: false, reason: '이미 최고 혈통(천하명마) 등급입니다.', nextHorses: horses };
+  }
+  const nextGrade = order[gradeIdx + 1];
+  const updated: HorseInstance = {
+    ...target,
+    grade: nextGrade,
+    mood: 100,
+    stamina: 100,
+  };
+  const nextHorses = horses.map((h, i) => (i === idx ? updated : h));
+  return { ok: true, nextHorses, nextGrade };
+}
+
+export function craftWeaponMaterial(
+  save: Pick<GameSaveState, 'gold' | 'wood' | 'iron' | 'stone' | 'buildings' | 'weaponCraftMaterials'>,
+  materialId: WeaponCraftMaterialId,
+  quantity = 1
+): {
+  ok: boolean;
+  reason?: string;
+  nextMaterials: Partial<Record<WeaponCraftMaterialId, number>>;
+  goldSpent: number;
+  woodSpent: number;
+  ironSpent: number;
+  stoneSpent: number;
+  craftedQty: number;
+} {
+  const def = WEAPON_CRAFT_MATERIALS[materialId];
+  if (!def) {
+    return {
+      ok: false,
+      reason: '알 수 없는 무기 재료입니다.',
+      nextMaterials: save.weaponCraftMaterials ?? {},
+      goldSpent: 0,
+      woodSpent: 0,
+      ironSpent: 0,
+      stoneSpent: 0,
+      craftedQty: 0,
+    };
+  }
+  const qty = Math.max(1, Math.min(10, Math.floor(quantity)));
+  const goldCost = (def.craftCost.gold ?? 0) * qty;
+  const woodCost = (def.craftCost.wood ?? 0) * qty;
+  const ironCost = (def.craftCost.iron ?? 0) * qty;
+  const stoneCost = (def.craftCost.stone ?? 0) * qty;
+  if (save.gold < goldCost) {
+    return {
+      ok: false,
+      reason: `은화 ${goldCost}이(가) 필요합니다.`,
+      nextMaterials: save.weaponCraftMaterials ?? {},
+      goldSpent: 0,
+      woodSpent: 0,
+      ironSpent: 0,
+      stoneSpent: 0,
+      craftedQty: 0,
+    };
+  }
+  if (save.wood < woodCost || save.iron < ironCost || save.stone < stoneCost) {
+    return {
+      ok: false,
+      reason: `기초 자재가 부족합니다. (목 ${woodCost} / 철 ${ironCost} / 석 ${stoneCost})`,
+      nextMaterials: save.weaponCraftMaterials ?? {},
+      goldSpent: 0,
+      woodSpent: 0,
+      ironSpent: 0,
+      stoneSpent: 0,
+      craftedQty: 0,
+    };
+  }
+  const b = normalizeCitadelBuildings(save.buildings);
+  const srcLv = b[def.sourceBuilding] ?? 0;
+  const bonusYield = srcLv >= 4 ? qty : 0;
+  const craftedQty = qty + bonusYield;
+  const prevBag = save.weaponCraftMaterials ?? {};
+  return {
+    ok: true,
+    nextMaterials: {
+      ...prevBag,
+      [materialId]: (prevBag[materialId] ?? 0) + craftedQty,
+    },
+    goldSpent: goldCost,
+    woodSpent: woodCost,
+    ironSpent: ironCost,
+    stoneSpent: stoneCost,
+    craftedQty,
+  };
+}
+
+export function operateCitadelFacility(
+  save: GameSaveState,
+  buildingId: BuildingId
+): { ok: boolean; nextSave: GameSaveState; message: string } {
+  const b = normalizeCitadelBuildings(save.buildings);
+  const lv = b[buildingId] ?? 0;
+  if (lv <= 0) {
+    return {
+      ok: false,
+      nextSave: save,
+      message: `${CASTLE_BUILDINGS[buildingId].name.split(' · ')[0]}을(를) 먼저 Lv.1 이상 축조해야 가동할 수 있습니다.`,
+    };
+  }
+  if (save.citadelFacilityOpsUsed?.[buildingId]) {
+    return {
+      ok: false,
+      nextSave: save,
+      message: `금일 [${CASTLE_BUILDINGS[buildingId].name.split(' · ')[0]}] 시설 가동을 이미 완료했습니다.`,
+    };
+  }
+  const officerId = save.citadelAssignments?.[buildingId];
+  const officer = officerId ? save.roster[officerId] : undefined;
+  const effPct = getBuildingOfficerSynergy(buildingId, officer).efficiencyPct;
+  const mastery = (save.citadelFacilityMastery?.[buildingId] ?? 0) + 1;
+  const mult = 1 + lv * 0.18 + effPct / 150 + Math.min(0.5, mastery * 0.03);
+
+  let nextGold = save.gold;
+  let nextFood = save.food ?? 240;
+  let nextWood = save.wood;
+  let nextIron = save.iron;
+  let nextStone = save.stone;
+  let nextHerbs = save.herbs ?? 20;
+  let nextStones = save.refinementStones;
+  let nextFame = save.fame;
+  let nextMasterBooks = save.masterBooks;
+  let nextOrder = save.citadelPublicOrder ?? 75;
+  let nextSupport = save.citadelPopularSupport ?? 75;
+  let nextMaterials = { ...(save.weaponCraftMaterials ?? {}) };
+  let nextBooks = { ...(save.droppedMilitaryBooks ?? { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 }) };
+  let nextHorses = save.horses ? [...save.horses] : [];
+  let detailMsg = '';
+
+  switch (buildingId) {
+    case 'grand_citadel': {
+      const g = Math.round(110 * mult);
+      nextGold += g;
+      nextOrder = Math.min(100, nextOrder + 4);
+      nextSupport = Math.min(100, nextSupport + 4);
+      nextFame += Math.round(12 * mult);
+      detailMsg = `은화 +${g} · 치안/민심 +4 · 위명 +${Math.round(12 * mult)}`;
+      break;
+    }
+    case 'war_academy': {
+      const mb = Math.round(45 * mult);
+      nextMasterBooks += mb;
+      nextFame += 10;
+      detailMsg = `태학 강론 완료 · 명장비결 +${mb} · 위명 +10`;
+      break;
+    }
+    case 'imperial_forge': {
+      const matId: WeaponCraftMaterialId = mastery % 2 === 0 ? 'caltrop_shards' : 'refined_steel';
+      const qty = Math.max(1, Math.floor(1 + lv / 3));
+      nextMaterials[matId] = (nextMaterials[matId] ?? 0) + qty;
+      nextStones += 1;
+      detailMsg = `${WEAPON_CRAFT_MATERIALS[matId].name} +${qty} · 제련석 +1 단조`;
+      break;
+    }
+    case 'granary_mill': {
+      const fd = Math.round(48 * mult);
+      const wd = Math.round(16 * mult);
+      nextFood += fd;
+      nextWood += wd;
+      detailMsg = `군량 +${fd} · 목재 +${wd} 수확`;
+      break;
+    }
+    case 'iron_mine': {
+      const ir = Math.round(22 * mult);
+      nextIron += ir;
+      nextMaterials.refined_steel = (nextMaterials.refined_steel ?? 0) + 1;
+      detailMsg = `철광 +${ir} · 정련 강철 +1 채굴`;
+      break;
+    }
+    case 'stone_quarry': {
+      const st = Math.round(22 * mult);
+      nextStone += st;
+      nextMaterials.granite_blocks = (nextMaterials.granite_blocks ?? 0) + 1;
+      detailMsg = `석재 +${st} · 화강 연마석 +1 채석`;
+      break;
+    }
+    case 'book_hall': {
+      const bQty = lv >= 4 ? 2 : 1;
+      nextBooks = { ...nextBooks, LOW: (nextBooks.LOW ?? 0) + bQty };
+      nextMasterBooks += Math.round(35 * mult);
+      detailMsg = `하급 병서 +${bQty} · 명장비결 +${Math.round(35 * mult)}`;
+      break;
+    }
+    case 'war_shrine': {
+      const fm = Math.round(20 * mult);
+      nextFame += fm;
+      nextOrder = Math.min(100, nextOrder + 3);
+      detailMsg = `무묘 제사 · 위명 +${fm} · 치안 +3`;
+      break;
+    }
+    case 'cathedral': {
+      nextSupport = Math.min(100, nextSupport + 5);
+      nextOrder = Math.min(100, nextOrder + 4);
+      nextMasterBooks += Math.round(25 * mult);
+      detailMsg = `축복 의식 · 민심 +5 · 치안 +4 · 명장비결 +${Math.round(25 * mult)}`;
+      break;
+    }
+    case 'windmill': {
+      const wd = Math.round(14 * mult);
+      const fd = Math.round(24 * mult);
+      nextWood += wd;
+      nextFood += fd;
+      detailMsg = `제분·풍력 가동 · 식량 +${fd} · 목재 +${wd}`;
+      break;
+    }
+    case 'royal_stable': {
+      nextHorses = nextHorses.map((h) => ({
+        ...h,
+        stamina: Math.min(100, (h.stamina ?? 100) + 35),
+        mood: Math.min(100, (h.mood ?? 80) + 15),
+      }));
+      const fd = Math.round(15 * mult);
+      nextFood += fd;
+      detailMsg = `전 군마 체력 +35 · 컨디션 +15 · 목초 군량 +${fd}`;
+      break;
+    }
+    case 'apothecary_hall': {
+      const hb = Math.round(8 * mult);
+      nextHerbs += hb;
+      nextSupport = Math.min(100, nextSupport + 3);
+      detailMsg = `진귀 약초 +${hb} 채집 · 민심 +3`;
+      break;
+    }
+    case 'shadow_pavilion': {
+      const g = Math.round(95 * mult);
+      nextGold += g;
+      nextStones += 1;
+      detailMsg = `첩보 포상 · 은화 +${g} · 제련석 +1`;
+      break;
+    }
+    case 'merchant_guild': {
+      const g = Math.round(150 * mult);
+      nextGold += g;
+      detailMsg = `상단 관세 결산 · 은화 +${g}`;
+      break;
+    }
+  }
+
+  return {
+    ok: true,
+    nextSave: {
+      ...save,
+      gold: nextGold,
+      food: nextFood,
+      wood: nextWood,
+      iron: nextIron,
+      stone: nextStone,
+      herbs: nextHerbs,
+      refinementStones: nextStones,
+      fame: nextFame,
+      masterBooks: nextMasterBooks,
+      citadelPublicOrder: nextOrder,
+      citadelPopularSupport: nextSupport,
+      weaponCraftMaterials: nextMaterials,
+      droppedMilitaryBooks: nextBooks,
+      horses: nextHorses,
+      citadelFacilityOpsUsed: {
+        ...(save.citadelFacilityOpsUsed ?? {}),
+        [buildingId]: true,
+      },
+      citadelFacilityMastery: {
+        ...(save.citadelFacilityMastery ?? {}),
+        [buildingId]: mastery,
+      },
+    },
+    message: `[${CASTLE_BUILDINGS[buildingId].name.split(' · ')[0]} 숙련 ${mastery}회] ${detailMsg}`,
+  };
+}
+
+export function resolveCitadelIncident(
+  save: GameSaveState,
+  choice: 'A' | 'B'
+): { ok: boolean; nextSave: GameSaveState; message: string } {
+  if (save.citadelIncidentResolvedToday) {
+    return { ok: false, nextSave: save, message: '오늘의 성채 돌발 사건은 이미 처리했습니다.' };
+  }
+  const inc: CitadelIncidentDef =
+    CITADEL_RPG_INCIDENTS.find((i) => i.id === save.citadelActiveIncidentId) ?? CITADEL_RPG_INCIDENTS[0];
+  const opt = choice === 'A' ? inc.optionA : inc.optionB;
+  const curFood = save.food ?? 0;
+  if ((opt.goldDelta ?? 0) < 0 && save.gold < Math.abs(opt.goldDelta!)) {
+    return { ok: false, nextSave: save, message: `은화 ${Math.abs(opt.goldDelta!)}이(가) 필요합니다.` };
+  }
+  if ((opt.foodDelta ?? 0) < 0 && curFood < Math.abs(opt.foodDelta!)) {
+    return { ok: false, nextSave: save, message: `군량(식량) ${Math.abs(opt.foodDelta!)}이(가) 필요합니다.` };
+  }
+  return {
+    ok: true,
+    nextSave: {
+      ...save,
+      gold: Math.max(0, save.gold + (opt.goldDelta ?? 0)),
+      food: Math.max(0, curFood + (opt.foodDelta ?? 0)),
+      wood: Math.max(0, save.wood + (opt.woodDelta ?? 0)),
+      iron: Math.max(0, save.iron + (opt.ironDelta ?? 0)),
+      stone: Math.max(0, save.stone + (opt.stoneDelta ?? 0)),
+      herbs: Math.max(0, (save.herbs ?? 0) + (opt.herbsDelta ?? 0)),
+      refinementStones: Math.max(0, save.refinementStones + (opt.stonesDelta ?? 0)),
+      fame: Math.max(0, save.fame + (opt.fameDelta ?? 0)),
+      citadelPublicOrder: Math.max(0, Math.min(100, (save.citadelPublicOrder ?? 75) + (opt.orderDelta ?? 0))),
+      citadelPopularSupport: Math.max(0, Math.min(100, (save.citadelPopularSupport ?? 75) + (opt.supportDelta ?? 0))),
+      citadelIncidentResolvedToday: true,
+    },
+    message: `[${inc.title}] ${opt.label} 완료 (${opt.effectSummary})`,
+  };
+}
+
+export function executeMerchantTrade(
+  save: GameSaveState,
+  offerId: string
+): { ok: boolean; nextSave: GameSaveState; message: string } {
+  const b = normalizeCitadelBuildings(save.buildings);
+  if ((b.merchant_guild ?? 0) <= 0) {
+    return { ok: false, nextSave: save, message: '천하 상단 교역소를 Lv.1 이상 축조해야 교역할 수 있습니다.' };
+  }
+  const offer = MERCHANT_TRADE_OFFERS.find((o) => o.id === offerId);
+  if (!offer) return { ok: false, nextSave: save, message: '존재하지 않는 교역 상품입니다.' };
+
+  const curFood = save.food ?? 0;
+  const curHerbs = save.herbs ?? 0;
+  if ((offer.cost.gold ?? 0) > save.gold) return { ok: false, nextSave: save, message: '은화가 부족합니다.' };
+  if ((offer.cost.food ?? 0) > curFood) return { ok: false, nextSave: save, message: '군량(식량)이 부족합니다.' };
+  if ((offer.cost.wood ?? 0) > save.wood) return { ok: false, nextSave: save, message: '목재가 부족합니다.' };
+  if ((offer.cost.stone ?? 0) > save.stone) return { ok: false, nextSave: save, message: '석재가 부족합니다.' };
+  if ((offer.cost.herbs ?? 0) > curHerbs) return { ok: false, nextSave: save, message: '약초가 부족합니다.' };
+
+  const prevHorseItems = normalizeHorseItems(save.horseItems);
+  const goldBonusMult = 1 + (b.merchant_guild ?? 0) * 0.05;
+  const earnedGold = offer.reward.gold ? Math.round(offer.reward.gold * goldBonusMult) : 0;
+
+  return {
+    ok: true,
+    nextSave: {
+      ...save,
+      gold: save.gold - (offer.cost.gold ?? 0) + earnedGold,
+      food: curFood - (offer.cost.food ?? 0) + (offer.reward.food ?? 0),
+      wood: save.wood - (offer.cost.wood ?? 0),
+      stone: save.stone - (offer.cost.stone ?? 0),
+      iron: save.iron + (offer.reward.iron ?? 0),
+      herbs: curHerbs - (offer.cost.herbs ?? 0),
+      refinementStones: save.refinementStones + (offer.reward.stones ?? 0),
+      promotionSeals: save.promotionSeals + (offer.reward.seals ?? 0),
+      horseItems: {
+        ...prevHorseItems,
+        feed: prevHorseItems.feed + (offer.reward.horseFeed ?? 0),
+      },
+    },
+    message: `[${offer.title}] 교역 체결 완료! (${offer.getLabel})`,
+  };
+}
+
+export function educateChildAtTaehak(
+  save: GameSaveState,
+  lineageId: string,
+  curriculumId?: TaehakCurriculumId
+): { ok: boolean; nextSave: GameSaveState; message: string } {
+  const b = normalizeCitadelBuildings(save.buildings);
+  const academyLv = b.war_academy ?? 0;
+  if (academyLv <= 0) {
+    return { ok: false, nextSave: save, message: '태학 · 영재교육관을 Lv.1 이상 축조해야 교육할 수 있습니다.' };
+  }
+  const fc = save.familyChronicle;
+  const child = fc?.children?.[lineageId];
+  if (!fc || !child || !child.unlocked) {
+    return { ok: false, nextSave: save, message: '해금된 후계자 자녀를 먼저 선택하세요.' };
+  }
+  const activeCurrId: TaehakCurriculumId = curriculumId ?? child.curriculumId ?? 'MARTIAL_DRILL';
+  const curr = TAEHAK_CURRICULA[activeCurrId] ?? TAEHAK_CURRICULA.MARTIAL_DRILL;
+  const curFood = save.food ?? 0;
+  if (save.gold < curr.goldCost) {
+    return { ok: false, nextSave: save, message: `수업 비용 은화 ${curr.goldCost}이(가) 필요합니다.` };
+  }
+  if (curFood < curr.foodCost) {
+    return { ok: false, nextSave: save, message: `태학 급식용 식량 ${curr.foodCost}이(가) 필요합니다.` };
+  }
+
+  const tutorId = save.citadelAssignments?.war_academy;
+  const tutor = tutorId ? save.roster[tutorId] : undefined;
+  const tutorEff = getBuildingOfficerSynergy('war_academy', tutor).efficiencyPct;
+  const expGain = Math.round(55 + academyLv * 18 + tutorEff * 0.7);
+
+  let nextLv = Math.max(1, child.level);
+  let nextExp = (child.exp ?? 0) + expGain;
+  let nextStage = child.stage;
+  let nextStudyExp = (child.citadelStudyExp ?? 0) + expGain;
+
+  while (nextLv < 30 && nextExp >= 100 + nextLv * 30) {
+    nextExp -= 100 + nextLv * 30;
+    nextLv += 1;
+  }
+  if (nextLv >= 20) nextStage = 3;
+  else if (nextLv >= 12 && nextStage < 2) nextStage = 2;
+  else if (nextLv >= 6 && nextStage < 1) nextStage = 1;
+
+  const scholarRank = Math.min(5, Math.floor(nextStudyExp / 160));
+  const statMul = academyLv >= 4 ? 2 : 1;
+  const nextPotential: CoreStats = {
+    str: child.potentialStats.str + (curr.statWeights.str ?? 0) * statMul,
+    int: child.potentialStats.int + (curr.statWeights.int ?? 0) * statMul,
+    ldr: child.potentialStats.ldr + (curr.statWeights.ldr ?? 0) * statMul,
+    agi: child.potentialStats.agi + (curr.statWeights.agi ?? 0) * statMul,
+  };
+
+  const updatedChild: FamilyChildState = {
+    ...child,
+    level: nextLv,
+    exp: nextExp,
+    stage: nextStage,
+    potentialStats: nextPotential,
+    trainingSessionsCount: (child.trainingSessionsCount ?? 0) + 1,
+    curriculumId: activeCurrId,
+    scholarRank,
+    citadelStudyExp: nextStudyExp,
+  };
+
+  return {
+    ok: true,
+    nextSave: {
+      ...save,
+      gold: save.gold - curr.goldCost,
+      food: curFood - curr.foodCost,
+      familyChronicle: {
+        ...fc,
+        children: {
+          ...fc.children,
+          [lineageId]: updatedChild,
+        },
+      },
+    },
+    message: `[태학 · ${curr.name}] ${child.name} 수업 완료! Lv.${nextLv} · 품계 ${scholarRank}품 (EXP +${expGain})`,
+  };
+}
+
 
 
 
