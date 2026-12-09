@@ -51,9 +51,15 @@ import {
   getDecisiveSkillDialogue,
   getGongsunSkillLevelDef,
   getHeroBattleDialogue,
+  getMasterBaseTrait,
+  getMasterRanksForHero,
+  getMasterSkillLevelDef,
+  getMasterSkillMeta,
   isMasterEligibleHero,
   makePairKey,
 } from '../data/gameData';
+import { getHeroMasterEmblemsSummary } from '../data/masterEmblems';
+import { getArmySpecialTalismanTotals } from '../data/specialTalismans';
 import {
   getArmyRpgTraitTotals,
   TRAINING_BATTLEFIELD_BUFFS,
@@ -88,6 +94,7 @@ import {
   HeroStatShopKey,
   HorseInstance,
   InventoryItem,
+  MasterEmblemState,
   MasterTreasureInstance,
   MasterTreasureMaterialId,
   MasterTreasureSlotId,
@@ -96,6 +103,7 @@ import {
   RpgTraitId,
   SkillDef,
   SpecialRegimentState,
+  SpecialTalismanState,
   StatusEffectType,
   StrategicFlagState,
   TerrainType,
@@ -117,6 +125,7 @@ import {
   computeEffectiveStatusChance,
   canTriggerHeroDuel,
   computeCitadelStratagemOpBonus,
+  computeYellowTurbanWoundedReturnPulse,
   evaluateCollections,
   evaluateDuelExchange,
   evaluateLegionResonance,
@@ -223,6 +232,8 @@ interface BattleViewProps {
   strategicFlags?: Record<string, StrategicFlagState>;
   warArts?: Record<string, WarArtState>;
   commandSeals?: Record<string, CommandSealState>;
+  masterEmblems?: Record<string, MasterEmblemState>;
+  specialTalismans?: Record<string, SpecialTalismanState>;
   masterTreasures?: MasterTreasureInstance[];
   equippedMasterTreasures?: Partial<Record<MasterTreasureSlotId, string>>;
   horses?: HorseInstance[];
@@ -516,6 +527,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
   strategicFlags = {},
   warArts = {},
   commandSeals = {},
+  masterEmblems = {},
+  specialTalismans = {},
   masterTreasures = [],
   equippedMasterTreasures = {},
   horses = [],
@@ -655,6 +668,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
           commandSeals,
           masterTreasures,
           equippedMasterTreasures,
+          masterEmblems,
+          specialTalismans,
           readinessStanceId: citadelReadinessStance,
           horses,
           citadelGovernance,
@@ -669,6 +684,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
         });
 
         const masterEligible = isMasterEligibleHero(slot.heroId);
+        const masterSkillId = masterEligible ? getMasterSkillMeta(slot.heroId).id : '';
+        const emblemSummary = masterEligible ? getHeroMasterEmblemsSummary(slot.heroId, masterEmblems) : null;
+        const talismanTotals = getArmySpecialTalismanTotals(specialTalismans);
         const mtEval = masterEligible
           ? evaluateMasterTreasureLoadout(masterTreasures, equippedMasterTreasures)
           : null;
@@ -755,6 +773,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
             ringStartSp +
             flagStartSp +
             readinessStanceDef.startSp +
+            Math.round(emblemSummary?.totals.startSp ?? 0) +
+            Math.round(talismanTotals?.startSp ?? 0) +
             stratagemStartSp +
             (activeTrainingBuff?.startSpBonus ?? 0) +
             (activeSupplyDef?.startSpBonus ?? 0) +
@@ -823,15 +843,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
             ...nurtureGrantedSkills,
             ...hero.equippedSkillIds,
             ...trainingGrantedSkills,
-            ...(masterEligible ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
+            ...(masterEligible ? [masterSkillId] : []),
             ...regGrantedSkills,
             ...flagGrantedSkills,
             ...treasureGrantedSkills,
           ]),
         ];
         const heroSkillLevels = { ...hero.skillLevels };
-        if (masterEligible) {
-          heroSkillLevels[GONGSUNZAN_MASTER_SKILL_META.id] = 1;
+        if (masterEligible && masterSkillId) {
+          heroSkillLevels[masterSkillId] = 1;
         }
         for (const rsid of [
           ...nurtureGrantedSkills,
@@ -918,6 +938,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
           horseHoofLevel: assignedHorse?.hoofLevel,
           horseSkillIds: assignedHorse?.skillIds,
           castleArmorPiercePct: castleBuffs.armorPiercePct ?? 0,
+          masterEmblemIds: emblemSummary?.equippedIds ?? [],
+          masterEmblemLevels: emblemSummary?.levels ?? {},
           ...(mtEval && mtEval.equippedCount > 0
             ? {
                 masterTreasureIds: Object.keys(mtEval.equippedBySlot) as MasterTreasureSlotId[],
@@ -1900,6 +1922,54 @@ export const BattleView: React.FC<BattleViewProps> = ({
     setUndoMove(null);
   };
 
+  // Helper: Yellow Turban / Zhang Liang Wounded-to-Allies Aura & Reaction Pulse
+  const triggerYellowTurbanPulse = (
+    caster: BattleUnit,
+    extraWoundedRef: number,
+    allUnits: BattleUnit[]
+  ) => {
+    const pulse = computeYellowTurbanWoundedReturnPulse(caster, allUnits, extraWoundedRef);
+    if (!pulse.active) return;
+    let totalReturned = 0;
+    for (const rec of pulse.recipients) {
+      const targetAlly = allUnits.find((u) => u.uid === rec.uid && u.hp > 0);
+      if (!targetAlly) continue;
+      if (rec.healAmount > 0) {
+        targetAlly.hp = Math.min(targetAlly.stats.maxHp, targetAlly.hp + rec.healAmount);
+        totalReturned += rec.healAmount;
+        triggerCellVfx(targetAlly.x, targetAlly.y, 'HEAL_AURA', '#EAB308');
+        spawnPopup(targetAlly.x, targetAlly.y, `태평 환원 ↑${rec.healAmount}`, 'HEAL');
+      }
+      if (pulse.grantsShield && rec.shieldFallback) {
+        targetAlly.statuses = [
+          ...targetAlly.statuses.filter((s) => s.type !== 'SHIELD'),
+          { type: 'SHIELD', turns: 2 },
+        ];
+      }
+      if (pulse.grantsDefUp) {
+        targetAlly.statuses = [
+          ...targetAlly.statuses.filter((s) => s.type !== 'DEF_UP'),
+          { type: 'DEF_UP', turns: 1 },
+        ];
+      }
+      if (pulse.grantsAtkUp) {
+        targetAlly.statuses = [
+          ...targetAlly.statuses.filter((s) => s.type !== 'ATK_UP'),
+          { type: 'ATK_UP', turns: 2 },
+        ];
+      }
+      if (pulse.spGain > 0) {
+        targetAlly.sp = Math.min(targetAlly.stats.maxSp, targetAlly.sp + pulse.spGain);
+      }
+    }
+    if (pulse.recipients.length > 0 && (totalReturned > 0 || pulse.grantsShield)) {
+      addLog(
+        `[황건 태평환원] ${caster.name}의 부상 병력 일부를 주변 아군 ${pulse.recipients.length}부대에 환원!${totalReturned > 0 ? ` (총 +${totalReturned} 회복)` : ''}`,
+        'HEAL'
+      );
+    }
+  };
+
   // Helper: Apply damage to a unit with Spearman / Heirloom Regiment adjacent cover
   const applyDamageWithSpearCover = (
     targetRef: BattleUnit,
@@ -1981,6 +2051,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
         spawnPopup(targetRef.x, targetRef.y, `사병 ↓${net}`, 'DAMAGE');
         spawnPopup(guard.x, guard.y, `${guardTag} ↓${absorbed}`, 'INFO');
         addLog(`${logPrefix} ${net} 피해! ([${guardTag}] ${guard.name}이(가) ${absorbed} 대신 감수)`, tone);
+        if (targetRef.hp > 0) {
+          triggerYellowTurbanPulse(targetRef, net, allUnits);
+        }
         if (guard.hp === 0) {
           triggerKillExplosion(guard.x, guard.y, guard.name, 'ENEMY', false);
           addLog(`${guard.name} 엄호 중 전사!`, 'WARN');
@@ -1991,6 +2064,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
     targetRef.hp = Math.max(0, targetRef.hp - rawDamage);
     spawnPopup(targetRef.x, targetRef.y, `사병 ↓${rawDamage}`, 'DAMAGE');
     addLog(`${logPrefix} ${rawDamage} 피해.`, tone);
+    if (targetRef.hp > 0 && targetRef.team === 'ALLY') {
+      triggerYellowTurbanPulse(targetRef, rawDamage, allUnits);
+    }
   };
 
   // Apply status effect cleanly
@@ -3136,6 +3212,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
         if (bonusSp > 0 && skill.id !== 'tac_spear_wall') {
           ally.sp = Math.min(ally.stats.maxSp, ally.sp + bonusSp);
         }
+        if (skill.id === 'reg_taepyeong_bujeok') {
+          ally.statuses = [
+            ...ally.statuses.filter((s) => s.type !== 'SHIELD'),
+            { type: 'SHIELD', turns: 2 },
+          ];
+          ally.sp = Math.min(ally.stats.maxSp, ally.sp + 10);
+        }
         if (skill.id !== 'reg_eumseong_gucho' && skill.id !== 'awk_xusheng_river_bastion' && skill.id !== 'arm_steady_guard') {
           spawnPopup(
             ally.x,
@@ -3146,6 +3229,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
               ? '철벽 수호!'
               : skill.id === 'sig_xusheng_false_wall'
               ? '의성 철벽!'
+              : skill.id === 'reg_taepyeong_bujeok'
+              ? '태평 부적!'
               : skill.statusEffect
               ? STATUS_SHORT[skill.statusEffect]
               : '강화!',
@@ -3153,6 +3238,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
           );
         }
       });
+      if (skill.id === 'reg_taepyeong_bujeok' && casterRef.team === 'ALLY' && casterRef.hp > 0) {
+        triggerYellowTurbanPulse(casterRef, Math.round(casterRef.stats.maxHp * 0.18), nextUnits);
+      }
       if (skill.id === 'arm_myeonggwang_bulwark' && casterRef.hp > 0) {
         const bulwarkHeal = Math.max(10, Math.round(casterRef.stats.maxHp * 0.1));
         casterRef.hp = Math.min(casterRef.stats.maxHp, casterRef.hp + bulwarkHeal);
@@ -3612,6 +3700,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
           applyStatusSafe(enemy, 'MORALE_DOWN', 2);
         }
 
+        // 황건적 / 장량 부상 환원 반응: 적 공격 스킬 피격 시
+        if (casterRef.team === 'ENEMY' && enemy.team === 'ALLY' && enemy.hp > 0) {
+          triggerYellowTurbanPulse(enemy, dmg, nextUnits);
+        }
+
         // 현무철옹위 [철옹 반탄 갑주]: 적 공격 스킬 피격 시에도 방어력 비례 반탄 & SP+5
         if (
           casterRef.team === 'ENEMY' &&
@@ -3901,6 +3994,57 @@ export const BattleView: React.FC<BattleViewProps> = ({
               addLog(`${wt.name} 격파!`, 'VICTORY');
             }
           });
+        }
+      }
+
+      // 장량 / 황건 태평군: 명장 전법 & 태평 스킬 발동 시 부상 환원 + 등급별 회복/보호막
+      if (
+        casterRef.team === 'ALLY' &&
+        casterRef.hp > 0 &&
+        (skill.id === 'tac_hwanggeon_taepyeong' ||
+          skill.id === 'sig_zhangliang_taiping_edict' ||
+          skill.id === 'awk_zhangliang_huangtian_rebirth' ||
+          skill.id === 'reg_changcheon_pokryeol')
+      ) {
+        const zhangRank = casterRef.heroId === 'zhangliang' ? getGongsunMasterRank(casterRef) : 0;
+        if (skill.id === 'tac_hwanggeon_taepyeong' && zhangRank >= 3) {
+          const selfHeal = Math.max(12, Math.round(casterRef.stats.maxHp * 0.12));
+          casterRef.hp = Math.min(casterRef.stats.maxHp, casterRef.hp + selfHeal);
+          casterRef.statuses = [
+            ...casterRef.statuses.filter((s) => s.type !== 'SHIELD'),
+            { type: 'SHIELD', turns: 2 },
+          ];
+          spawnPopup(casterRef.x, casterRef.y, `태평 자생 ↑${selfHeal}`, 'HEAL');
+        }
+        if (skill.id === 'awk_zhangliang_huangtian_rebirth') {
+          const awkHeal = Math.max(15, Math.round(casterRef.stats.maxHp * 0.15));
+          casterRef.hp = Math.min(casterRef.stats.maxHp, casterRef.hp + awkHeal);
+          casterRef.statuses = [
+            ...casterRef.statuses.filter((s) => s.type !== 'SHIELD'),
+            { type: 'SHIELD', turns: 2 },
+          ];
+          spawnPopup(casterRef.x, casterRef.y, `황천 갱생 ↑${awkHeal}`, 'HEAL');
+        }
+        triggerYellowTurbanPulse(casterRef, Math.round(casterRef.stats.maxHp * 0.22), nextUnits);
+        if (skill.id === 'tac_hwanggeon_taepyeong' && zhangRank >= 8) {
+          let alliesShielded = 0;
+          nextUnits.forEach((ua) => {
+            if (ua.team === 'ALLY' && ua.hp > 0) {
+              const allHeal = Math.max(15, Math.round(ua.stats.maxHp * 0.14));
+              ua.hp = Math.min(ua.stats.maxHp, ua.hp + allHeal);
+              ua.statuses = [
+                ...ua.statuses.filter((s) => s.type !== 'SHIELD'),
+                { type: 'SHIELD', turns: 2 },
+              ];
+              triggerCellVfx(ua.x, ua.y, 'HEAL_AURA', '#FACC15');
+              spawnPopup(ua.x, ua.y, `황천 대사면 ↑${allHeal}`, 'HEAL');
+              alliesShielded++;
+            }
+          });
+          if (alliesShielded > 0) {
+            addLog(`[장량 적2성 · 황천 대사면] 전 아군 ${alliesShielded}부대 14% 회복 + 2턴 보호막 전개!`, 'SYNERGY');
+          }
+          triggerYellowTurbanPulse(casterRef, Math.round(casterRef.stats.maxHp * 0.28), nextUnits);
         }
       }
 
@@ -4884,6 +5028,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
           const passiveSpRegen =
             u.team === 'ALLY' ? getUnitPassiveSkillCombatEffects(u).spRegenPerTurn : 0;
+          const talismanSpRegen =
+            u.team === 'ALLY' ? Math.round(getArmySpecialTalismanTotals(specialTalismans).spPerTurn) : 0;
+          const emblemSpRegen =
+            u.team === 'ALLY' && isMasterEligibleHero(u.heroId)
+              ? Math.round(getHeroMasterEmblemsSummary(u.heroId, masterEmblems).totals.spPerTurn ?? 0)
+              : 0;
 
           return {
             ...u,
@@ -4899,7 +5049,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 horseSpRegen +
                 weaponSpRegen +
                 conduitRegen +
-                passiveSpRegen
+                passiveSpRegen +
+                talismanSpRegen +
+                emblemSpRegen
             ),
             movedDistThisTurn: 0,
             hasMoved: false,
@@ -4961,6 +5113,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
             if (healedAllies > 0) {
               addLog(`[현무철옹위 · 진창 불락성] ${ally.name}의 수성 오라로 인접 아군 ${healedAllies}부대 병력을 8% 치유했습니다.`, 'HEAL');
             }
+          }
+        });
+
+        // Start-of-turn Yellow Turban / Zhang Liang Wounded-to-Allies Aura
+        workingUnits.forEach((ytUnit) => {
+          if (ytUnit.team === 'ALLY' && ytUnit.hp > 0) {
+            triggerYellowTurbanPulse(ytUnit, 0, workingUnits);
           }
         });
 
@@ -5513,7 +5672,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
               (unitHasTreasure(bestAlly, 'gnt_qinglong_bracer') ? 25 : 0);
             const counterBonusMult =
               1 +
-              ((allyRegTotals.counterDmgPct ?? 0) +
+              ((bestAlly.stats.counterDmgPct ?? 0) +
+                (allyRegTotals.counterDmgPct ?? 0) +
                 allyHorseCounterPct +
                 akraeCounterBonusPct +
                 twinSwordCounterBonusPct +
@@ -5650,7 +5810,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       setSelectedUid(ally.uid);
 
       const allyAllSkillIds = [
-        ...(isMasterEligibleHero(ally.heroId) ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
+        ...(isMasterEligibleHero(ally.heroId) ? [getMasterSkillMeta(ally.heroId).id] : []),
         ally.signatureSkillId,
         ...ally.equippedSkillIds,
         ...getHeroSpecialRegimentSkillIds(ally.specialRegimentId, ally.heroId),
@@ -5917,7 +6077,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const ringUnitSkills: SkillDef[] = useMemo(() => {
     if (!ringUnit) return [];
     const ids = [
-      ...(isMasterEligibleHero(ringUnit.heroId) ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
+      ...(isMasterEligibleHero(ringUnit.heroId) ? [getMasterSkillMeta(ringUnit.heroId).id] : []),
       ringUnit.signatureSkillId,
       ...ringUnit.equippedSkillIds,
       ...getHeroSpecialRegimentSkillIds(ringUnit.specialRegimentId, ringUnit.heroId),
@@ -5932,7 +6092,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const infoUnitSkills: SkillDef[] = useMemo(() => {
     if (!infoUnit) return [];
     const ids = [
-      ...(isMasterEligibleHero(infoUnit.heroId) ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
+      ...(isMasterEligibleHero(infoUnit.heroId) ? [getMasterSkillMeta(infoUnit.heroId).id] : []),
       infoUnit.signatureSkillId,
       ...infoUnit.equippedSkillIds,
       ...getHeroSpecialRegimentSkillIds(infoUnit.specialRegimentId, infoUnit.heroId),
@@ -6008,6 +6168,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
           activeCitadelEdicts,
           specialRegiments,
           strategicFlags,
+          masterEmblems,
+          specialTalismans,
           readinessStanceId: citadelReadinessStance,
           horses,
           citadelGovernance,
@@ -6018,7 +6180,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       };
     }
     return null;
-  }, [infoUnit, roster, formationSlots, formationId, inventory, buildings, colEval.bonuses, bonds, activeHeroIds, activeCitadelEdicts, specialRegiments, strategicFlags, citadelReadinessStance, horses, citadelGovernance, formationWeaponLevels, expeditionRationMode, food]);
+  }, [infoUnit, roster, formationSlots, formationId, inventory, buildings, colEval.bonuses, bonds, activeHeroIds, activeCitadelEdicts, specialRegiments, strategicFlags, masterEmblems, specialTalismans, citadelReadinessStance, horses, citadelGovernance, formationWeaponLevels, expeditionRationMode, food]);
 
   const infoUnitAvgAffinity = useMemo(() => {
     if (!infoUnit) return 0;
@@ -6337,7 +6499,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const displayUnitSkills: SkillDef[] = useMemo(() => {
     if (!displayUnit) return [];
     const ids = [
-      ...(isMasterEligibleHero(displayUnit.heroId) ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
+      ...(isMasterEligibleHero(displayUnit.heroId) ? [getMasterSkillMeta(displayUnit.heroId).id] : []),
       displayUnit.signatureSkillId,
       ...displayUnit.equippedSkillIds,
       ...getHeroSpecialRegimentSkillIds(displayUnit.specialRegimentId, displayUnit.heroId),
@@ -6491,9 +6653,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   이동소모 {previewMod.moveCost}
                 </span>
               </div>
-              <div className="grid grid-cols-3 gap-1 font-mono-num text-[10.5px] text-center">
+              <div className="grid grid-cols-3 gap-1 font-mono-num text-[11px] text-center">
                 <div className="rounded bg-[#19130D] border border-[#34271A] py-0.5 px-1">
-                  <div className="text-[9px] text-[#9E8B6C]">공격력 보정</div>
+                  <div className="text-[10px] text-[#9E8B6C]">공격력 보정</div>
                   <div
                     className={`font-bold ${
                       previewMod.atkModPct > 0
@@ -6511,7 +6673,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   </div>
                 </div>
                 <div className="rounded bg-[#19130D] border border-[#34271A] py-0.5 px-1">
-                  <div className="text-[9px] text-[#9E8B6C]">방어력 보정</div>
+                  <div className="text-[10px] text-[#9E8B6C]">방어력 보정</div>
                   <div
                     className={`font-bold ${
                       previewMod.defBonusPct > 0
@@ -6529,7 +6691,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   </div>
                 </div>
                 <div className="rounded bg-[#19130D] border border-[#34271A] py-0.5 px-1">
-                  <div className="text-[9px] text-[#9E8B6C]">회피 · 사거리</div>
+                  <div className="text-[10px] text-[#9E8B6C]">회피 · 사거리</div>
                   <div
                     className={`font-bold ${
                       previewMod.evadeBonusPct > 0 || previewMod.rangeBonus > 0
@@ -6545,7 +6707,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
               {previewMod.notes.length > 0 && (
                 <div className="space-y-0.5 pt-0.5 border-t border-[#2B2016]">
                   {previewMod.notes.map((n, i) => (
-                    <div key={i} className="text-[9.5px] text-[#DECBA8] leading-snug">
+                    <div key={i} className="text-[10.5px] text-[#DECBA8] leading-snug">
                       · {n}
                     </div>
                   ))}
@@ -6553,21 +6715,21 @@ export const BattleView: React.FC<BattleViewProps> = ({
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-3 gap-1 font-mono-num text-[10.5px] text-center">
+            <div className="grid grid-cols-3 gap-1 font-mono-num text-[11px] text-center">
               <div className="rounded bg-[#120D09] border border-[#34271A] py-0.5 px-1">
-                <div className="text-[9.5px] text-[#9E8B6C]">방어 보정</div>
+                <div className="text-[10px] text-[#9E8B6C]">방어 보정</div>
                 <div className={`font-bold ${activeTileInfo.defBonus > 0 ? 'text-[#6FE3A8]' : activeTileInfo.defBonus < 0 ? 'text-[#FF7664]' : 'text-[#D8CBB8]'}`}>
                   {activeTileInfo.defBonus > 0 ? `+${activeTileInfo.defBonus}%` : `${activeTileInfo.defBonus}%`}
                 </div>
               </div>
               <div className="rounded bg-[#120D09] border border-[#34271A] py-0.5 px-1">
-                <div className="text-[9.5px] text-[#9E8B6C]">회피 보정</div>
+                <div className="text-[10px] text-[#9E8B6C]">회피 보정</div>
                 <div className={`font-bold ${activeTileInfo.evadeBonus > 0 ? 'text-[#6FE3A8]' : 'text-[#D8CBB8]'}`}>
                   {activeTileInfo.evadeBonus > 0 ? `+${activeTileInfo.evadeBonus}%` : '0%'}
                 </div>
               </div>
               <div className="rounded bg-[#120D09] border border-[#34271A] py-0.5 px-1">
-                <div className="text-[9.5px] text-[#9E8B6C]">이동 소모</div>
+                <div className="text-[10px] text-[#9E8B6C]">이동 소모</div>
                 <div className={`font-bold ${activeTileInfo.moveCost > 1 ? 'text-[#F5B041]' : 'text-[#D8CBB8]'}`}>
                   {activeTileInfo.moveCost}
                 </div>
@@ -6575,7 +6737,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             </div>
           )}
 
-          <p className="text-[10px] text-[#A8967B] leading-snug">
+          <p className="text-[11px] text-[#A8967B] leading-snug">
             기상: {WEATHER_INFO[mission.weather].effectDesc}
           </p>
         </div>
@@ -6587,18 +6749,18 @@ export const BattleView: React.FC<BattleViewProps> = ({
             className="rounded-lg bg-[#141A16]/95 border border-[#3E6A52] p-2 space-y-1.5"
           >
             <div className="flex items-center justify-between gap-1 border-b border-[#294536] pb-1">
-              <span className="font-bold text-[#88F0BC] flex items-center gap-1 text-[11px]">
+              <span className="font-bold text-[#88F0BC] flex items-center gap-1 text-xs">
                 <Users className="w-3.5 h-3.5 text-[#5ED098]" />
                 {selectedUnit.name} · 협동·연계 현황
               </span>
-              <span className="font-mono-num text-[9.5px] text-[#B7DEC8]">
+              <span className="font-mono-num text-[10.5px] text-[#B7DEC8]">
                 {selectedAllyCoop.totalAdjacentBondAtkPct > 0
                   ? `인연 공+${selectedAllyCoop.totalAdjacentBondAtkPct}%`
                   : '인접 인연 없음'}
               </span>
             </div>
 
-            <div className="space-y-1 text-[10px]">
+            <div className="space-y-1 text-[11px]">
               {/* Adjacent Bond Passives */}
               <div className="flex items-start justify-between gap-1.5">
                 <span className="text-[#9AC2AD] shrink-0">인접 인연</span>
@@ -6698,12 +6860,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     type="button"
                     data-testid="unit-card-info-btn"
                     onClick={() => openUnitInfoModal(unit.uid)}
-                    className="px-1.5 py-0.5 rounded bg-[#3B2A1A] hover:bg-[#523A24] border border-[#C89F5D] text-[10px] font-bold text-[#FFE8B3] cursor-pointer whitespace-nowrap shrink-0"
+                    className="px-2 py-1 rounded bg-[#3B2A1A] hover:bg-[#523A24] border border-[#C89F5D] text-[11px] font-bold text-[#FFE8B3] cursor-pointer whitespace-nowrap shrink-0"
                   >
                     상세정보
                   </button>
                 </div>
-                <div className="flex items-center justify-between gap-1 text-[10px] font-mono-num">
+                <div className="flex items-center justify-between gap-1 text-[11px] font-mono-num">
                   <span className={isEnemyInspected ? 'text-[#FFB5AA] font-bold' : 'text-[#9CF0C4] font-bold'}>
                     {isEnemyInspected ? (unit.isBoss ? '적 주장' : '적 부대') : '아군'} Lv.{unit.level}
                   </span>
@@ -6711,7 +6873,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     병력 <strong className="text-[#F5D689]">{unit.hp.toLocaleString()}</strong>
                   </span>
                 </div>
-                <div className="text-[10px] text-[#D8CBB8] truncate">
+                <div className="text-[11px] text-[#D8CBB8] truncate">
                   {unitTroopDef.name} ·{' '}
                   <span style={{ color: unitElementInfo.color }}>{unitElementInfo.name}({unitElementInfo.hanja})</span>
                 </div>
@@ -6719,7 +6881,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             </div>
 
             {unitFormId && (
-              <div className="flex items-center justify-between rounded bg-[#120D09] border border-[#493725] px-2 py-1 text-[10.5px]">
+              <div className="flex items-center justify-between rounded bg-[#120D09] border border-[#493725] px-2 py-1 text-[11.5px]">
                 <span className="inline-flex items-center gap-1.5 font-bold text-[#F5D68E]">
                   <FormationShapeIcon formationId={unitFormId} active className="w-3.5 h-3.5" />
                   {FORMATIONS[unitFormId].name.replace(/\s*\(.*?\)/, '')}
@@ -6740,7 +6902,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   setShowRingSkills(false);
                   executeBasicAttack(selectedUnit, unit);
                 }}
-                className="w-full py-1 px-2 rounded-md bg-gradient-to-b from-[#9E2B22] to-[#6E1A13] hover:brightness-110 border border-[#F5B041] text-[11px] font-black text-[#FFF4DC] flex items-center justify-center gap-1.5 shadow cursor-pointer"
+                className="w-full py-1.5 px-2 rounded-md bg-gradient-to-b from-[#9E2B22] to-[#6E1A13] hover:brightness-110 border border-[#F5B041] text-xs font-black text-[#FFF4DC] flex items-center justify-center gap-1.5 shadow cursor-pointer"
               >
                 <Swords className="w-3.5 h-3.5 text-[#FDE047]" />
                 {selectedUnit.name} → {unit.name} 기본 공격
@@ -6754,7 +6916,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 className="rounded bg-[#2A1311] border border-[#E05A47]/70 px-2 py-1 space-y-0.5"
               >
                 <div className="flex items-center justify-between gap-1">
-                  <span className="text-[10px] font-bold text-[#FFB8AE] flex items-center gap-1">
+                  <span className="text-[11px] font-bold text-[#FFB8AE] flex items-center gap-1">
                     <Crosshair className="w-3 h-3 text-[#FF7664]" />
                     적 사거리 표시중
                   </span>
@@ -6764,12 +6926,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
                       setInspectedEnemyUid(null);
                       setRingUnitUid(null);
                     }}
-                    className="px-1.5 py-0.5 rounded bg-[#4A1C19] hover:bg-[#662622] border border-[#E05A47] text-[9.5px] font-bold text-[#FFDAD4] cursor-pointer whitespace-nowrap"
+                    className="px-2 py-0.5 rounded bg-[#4A1C19] hover:bg-[#662622] border border-[#E05A47] text-[10.5px] font-bold text-[#FFDAD4] cursor-pointer whitespace-nowrap"
                   >
                     해제
                   </button>
                 </div>
-                <div className="font-mono-num text-[9.5px] text-[#F5D6CE] flex flex-wrap gap-x-2">
+                <div className="font-mono-num text-[10.5px] text-[#F5D6CE] flex flex-wrap gap-x-2">
                   <span>이동 {unit.stats.moveRange}</span>
                   <span>기본 {inspectedEnemyEnvelope.maxBasicRange}</span>
                   <span>스킬 {inspectedEnemyEnvelope.maxReadySkillRange > 0 ? inspectedEnemyEnvelope.maxReadySkillRange : '-'}</span>
@@ -6778,7 +6940,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             )}
 
             {/* Matchup quick lines */}
-            <div className="rounded bg-[#120D09] border border-[#34271A] px-2 py-1 text-[10px] text-[#C7B390] space-y-0.5">
+            <div className="rounded bg-[#120D09] border border-[#34271A] px-2 py-1 text-[11px] text-[#C7B390] space-y-0.5">
               <div>
                 병종: 유리[{unitTroopDef.strongAgainst.map((f) => TROOP_FAMILY_NAMES[f]).join('·') || '없음'}] · 약세[
                 {unitTroopDef.weakAgainst.map((f) => TROOP_FAMILY_NAMES[f]).join('·') || '없음'}]
@@ -6790,43 +6952,43 @@ export const BattleView: React.FC<BattleViewProps> = ({
             </div>
 
             {/* 8 Live Combat Stats */}
-            <div className="grid grid-cols-4 gap-1 font-mono-num text-[10px]">
+            <div className="grid grid-cols-4 gap-1 font-mono-num text-[11px]">
               <div className="rounded bg-[#120D09] border border-[#322518] px-1.5 py-0.5">
-                <div className="text-[9px] text-[#9E8B6C]">병력</div>
+                <div className="text-[10px] text-[#9E8B6C]">병력</div>
                 <div className="font-bold text-[#FAF0DC]">
                   {unit.hp}/{unit.stats.maxHp}
                 </div>
               </div>
               <div className="rounded bg-[#120D09] border border-[#322518] px-1.5 py-0.5">
-                <div className="text-[9px] text-[#9E8B6C]">기력</div>
+                <div className="text-[10px] text-[#9E8B6C]">기력</div>
                 <div className="font-bold text-[#7CC3F7]">
                   {unit.sp}/{unit.stats.maxSp}
                 </div>
               </div>
               <div className="rounded bg-[#120D09] border border-[#322518] px-1.5 py-0.5">
-                <div className="text-[9px] text-[#9E8B6C]">공격</div>
+                <div className="text-[10px] text-[#9E8B6C]">공격</div>
                 <div className="font-bold text-[#FAF0DC]">{unit.stats.atk}</div>
               </div>
               <div className="rounded bg-[#120D09] border border-[#322518] px-1.5 py-0.5">
-                <div className="text-[9px] text-[#9E8B6C]">책략</div>
+                <div className="text-[10px] text-[#9E8B6C]">책략</div>
                 <div className="font-bold text-[#FAF0DC]">{unit.stats.mag}</div>
               </div>
               <div className="rounded bg-[#120D09] border border-[#322518] px-1.5 py-0.5">
-                <div className="text-[9px] text-[#9E8B6C]">방어</div>
+                <div className="text-[10px] text-[#9E8B6C]">방어</div>
                 <div className="font-bold text-[#FAF0DC]">{unit.stats.def}</div>
               </div>
               <div className="rounded bg-[#120D09] border border-[#322518] px-1.5 py-0.5">
-                <div className="text-[9px] text-[#9E8B6C]">속도</div>
+                <div className="text-[10px] text-[#9E8B6C]">속도</div>
                 <div className="font-bold text-[#FAF0DC]">{unit.stats.spd}</div>
               </div>
               <div className="rounded bg-[#120D09] border border-[#322518] px-1.5 py-0.5">
-                <div className="text-[9px] text-[#9E8B6C]">치명</div>
+                <div className="text-[10px] text-[#9E8B6C]">치명</div>
                 <div className="font-bold text-[#F5B041]">
                   {critProfile ? `${critProfile.critRate}%` : `${unit.stats.critRate}%`}
                 </div>
               </div>
               <div className="rounded bg-[#120D09] border border-[#322518] px-1.5 py-0.5">
-                <div className="text-[9px] text-[#9E8B6C]">회피</div>
+                <div className="text-[10px] text-[#9E8B6C]">회피</div>
                 <div className="font-bold text-[#6FE3A8]">{unit.stats.evadeRate}%</div>
               </div>
             </div>
@@ -6837,7 +6999,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 {unit.statuses.map((st, idx) => (
                   <span
                     key={`${st.type}_${idx}`}
-                    className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${
+                    className={`px-1.5 py-0.5 rounded border text-[11px] font-bold ${
                       NEGATIVE_STATUS_TYPES.includes(st.type)
                         ? 'bg-[#361513] border-[#E05A47]/70 text-[#FFA598]'
                         : 'bg-[#173226] border-[#4CA97E]/70 text-[#86F2BA]'
@@ -6851,7 +7013,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
             {/* Unit Skills List (Clickable for Ready Allies) */}
             <div className="space-y-1">
-              <div className="flex items-center justify-between text-[10px] font-bold text-[#CBB897]">
+              <div className="flex items-center justify-between text-[11px] font-bold text-[#CBB897]">
                 <span>보유 스킬 ({displayUnitSkills.length})</span>
                 {!isEnemyInspected && !unit.hasActed && phase === 'ALLY' && (
                   <span className="text-[#D4A853]">클릭 시 바로 조준</span>
@@ -6890,7 +7052,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         setShowRingSkills(false);
                         setShowMobileTacticalDrawer(false);
                       }}
-                      className={`w-full text-left px-2 py-1 rounded border transition-colors ${
+                      className={`w-full text-left px-2 py-1.5 rounded border transition-colors ${
                         isActiveMode
                           ? 'bg-[#4D3418] border-[#F5B041] text-[#FFF4D6]'
                           : canCastFromPanel
@@ -6898,14 +7060,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           : 'bg-[#140F0B] border-[#2E2216] text-[#9E8B6C]'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-1 text-[10.5px]">
+                      <div className="flex items-center justify-between gap-1 text-[11.5px]">
                         <span className="font-bold truncate text-[#FAF0DC]">
                           {getSkillDisplayName(sk, lv)}{' '}
                           {gradeBadge && getSkillLevelSystem(sk) !== 'STAGE' && (
                             <span className="font-mono-num text-[#D4A853]">[{gradeBadge}]</span>
                           )}
                         </span>
-                        <span className="font-mono-num text-[10px] shrink-0">
+                        <span className="font-mono-num text-[10.5px] shrink-0">
                           {sk.isPassive
                             ? '패시브'
                             : cd > 0
@@ -6913,7 +7075,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                             : `SP${effSp} · 사거리${sk.range}${sk.aoeRadius > 0 ? `·범${sk.aoeRadius}` : ''}`}
                         </span>
                       </div>
-                      <div className="text-[9.5px] text-[#B59D79] truncate">{sk.description}</div>
+                      <div className="text-[10.5px] text-[#B59D79] truncate">{sk.description}</div>
                     </button>
                   );
                 })}
@@ -6925,7 +7087,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
         {/* 3. Formation Matchup & Squad Synergies */}
         <div className="rounded-lg bg-[#19130D]/95 border border-[#56402A] p-2 space-y-1.5">
-          <div className="flex items-center justify-between gap-1 text-[10.5px]">
+          <div className="flex items-center justify-between gap-1 text-[11.5px]">
             <span className="font-bold text-[#D4A853]">진형 상성</span>
             <span
               className={`font-bold ${
@@ -6945,12 +7107,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
               )
             </span>
           </div>
-          <p className="text-[10px] text-[#B59D79] leading-snug">{formationMatchup.label}</p>
+          <p className="text-[11px] text-[#B59D79] leading-snug">{formationMatchup.label}</p>
           {squadSynergies.length > 0 && (
             <div className="border-t border-[#34271A] pt-1 space-y-0.5">
-              <div className="text-[10px] font-bold text-[#73D998]">활성 부대 시너지 ({squadSynergies.length})</div>
+              <div className="text-[11px] font-bold text-[#73D998]">활성 부대 시너지 ({squadSynergies.length})</div>
               {squadSynergies.map((syn) => (
-                <div key={syn.id} className="text-[9.5px] text-[#D7C4A3] truncate">
+                <div key={syn.id} className="text-[10.5px] text-[#D7C4A3] truncate">
                   · {syn.name}: {syn.desc}
                 </div>
               ))}
@@ -7037,7 +7199,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 })
               )}
             </div>
-            <div className="flex items-center justify-between gap-1 pt-0.5 text-[8.5px] font-mono-num leading-none">
+            <div className="flex items-center justify-between gap-1 pt-0.5 text-[10px] font-mono-num leading-none">
               <span className="font-bold text-[#F5D689] truncate max-w-[46px]">{mission.region}</span>
               <span className={phase === 'ALLY' ? 'text-[#6FE3A8] font-bold' : 'text-[#FF8C7A] font-bold'}>
                 {turn}턴·{phase === 'ALLY' ? '아' : '적'}
@@ -7049,9 +7211,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
           <div className="flex-1 min-w-0 flex flex-col justify-between gap-1">
             {/* Row 1: Faction Force Bars + Skill Aim / Battle Cry */}
             <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <div className="flex flex-wrap items-center gap-1.5 rounded-md bg-[#16110C]/94 border border-[#7A5E39]/85 px-2 py-0.5 shadow text-[10px]">
+              <div className="flex flex-wrap items-center gap-1.5 rounded-md bg-[#16110C]/94 border border-[#7A5E39]/85 px-2 py-0.5 shadow text-[11px]">
                 <div className="flex items-center gap-1.5 pr-2 border-r border-[#3B2D1F]">
-                  <span className="px-1.5 py-[1px] rounded bg-[#7C2118] border border-[#E07A5F]/70 text-[#FFE8D6] font-black text-[9.5px]">
+                  <span className="px-1.5 py-[1px] rounded bg-[#7C2118] border border-[#E07A5F]/70 text-[#FFE8D6] font-black text-[10.5px]">
                     아군 본대
                   </span>
                   <span className="text-[#B7A68E]">총병력</span>
@@ -7062,7 +7224,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   <strong className="hidden @lg:inline font-mono-num text-[#7CC3F7]">{avgAllySp}</strong>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <span className="px-1.5 py-[1px] rounded bg-[#18385C] border border-[#60A5FA]/70 text-[#E0F2FE] font-black text-[9.5px]">
+                  <span className="px-1.5 py-[1px] rounded bg-[#18385C] border border-[#60A5FA]/70 text-[#E0F2FE] font-black text-[10.5px]">
                     적군
                   </span>
                   <span className="text-[#B7A68E]">총병력</span>
@@ -7078,7 +7240,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
               {(actionMode.kind === 'SKILL' || actionMode.kind === 'COMBO' || actionMode.kind === 'COMMANDER_TACTIC') ? (
                 <div className="flex items-center gap-1.5 rounded-md bg-[#231911]/95 border border-[#D4A853] px-2 py-0.5 shadow">
                   <Sparkles className="w-3 h-3 text-[#F5B041] shrink-0" />
-                  <span className="text-[10.5px] font-bold text-[#F5E6C8] truncate">
+                  <span className="text-[11px] font-bold text-[#F5E6C8] truncate">
                     {actionMode.kind === 'COMMANDER_TACTIC'
                       ? COMMANDER_TACTICS.find((t) => t.id === actionMode.tacticId)?.name ?? '군주 책략'
                       : actionMode.kind === 'SKILL'
@@ -7091,17 +7253,17 @@ export const BattleView: React.FC<BattleViewProps> = ({
                       setActionMode({ kind: 'MOVE_OR_ATTACK' });
                       setShowRingSkills(false);
                     }}
-                    className="px-1.5 py-0.5 rounded bg-[#9E2B22] hover:bg-[#B8352B] border border-[#E7C673] text-[10px] font-bold text-[#FFF4D6] cursor-pointer whitespace-nowrap shrink-0"
+                    className="px-2 py-0.5 rounded bg-[#9E2B22] hover:bg-[#B8352B] border border-[#E7C673] text-[10.5px] font-bold text-[#FFF4D6] cursor-pointer whitespace-nowrap shrink-0"
                   >
                     조준 취소
                   </button>
                 </div>
               ) : battleCry ? (
-                <div className="px-2 py-0.5 rounded-md bg-[#221D15]/95 border border-[#D4A853] text-[10px] font-bold text-[#F5E6C8] truncate max-w-[260px] shadow">
+                <div className="px-2 py-0.5 rounded-md bg-[#221D15]/95 border border-[#D4A853] text-[11px] font-bold text-[#F5E6C8] truncate max-w-[260px] shadow">
                   {battleCry}
                 </div>
               ) : (
-                <div className="hidden @2xl:flex items-center gap-1.5 text-[10px] text-[#C6CBD4] truncate">
+                <div className="hidden @2xl:flex items-center gap-1.5 text-[11px] text-[#C6CBD4] truncate">
                   <span className="font-bold text-[#FAF0DC] truncate">{mission.title}</span>
                   <span
                     className={`font-semibold shrink-0 ${
@@ -7138,7 +7300,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         setShowRingSkills(false);
                         setActionMode({ kind: 'MOVE_OR_ATTACK' });
                       }}
-                      className={`px-1.5 py-[2px] rounded border text-[9.5px] font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`px-2 py-1 rounded border text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
                         isFocus || isSel
                           ? 'bg-[#1D4E39] border-[#6FE3A8] text-[#EEFFF6]'
                           : au.hasActed
@@ -7150,7 +7312,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     </button>
                   );
                 })}
-                <span className="text-[#4E3B28] text-[9px] shrink-0">|</span>
+                <span className="text-[#4E3B28] text-[10px] shrink-0">|</span>
                 {enemyUnits.map((eu) => {
                   const isFocus = displayUnit?.uid === eu.uid;
                   return (
@@ -7162,7 +7324,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         setFocusedUnitUid(eu.uid);
                         setInspectedEnemyUid((prev) => (prev === eu.uid ? null : eu.uid));
                       }}
-                      className={`px-1.5 py-[2px] rounded border text-[9.5px] font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`px-2 py-1 rounded border text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
                         isFocus
                           ? 'bg-[#74211A] border-[#FF7664] text-[#FFF1EE]'
                           : 'bg-[#221311]/90 border-[#5E2D27] text-[#E6B8B1]'
@@ -7188,14 +7350,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     onClick={onToggleForcedLandscape}
                     title="강제 가로모드 전환"
                     className={`inline-flex items-center gap-0.5 ${
-                      compact ? 'px-1 py-0.5 text-[9.5px]' : 'px-1.5 py-0.5 text-[10.5px]'
+                      compact ? 'px-1.5 py-1 text-[10.5px]' : 'px-2 py-1 text-[11px]'
                     } rounded border font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
                       forcedLandscape
                         ? 'bg-[#1D352B] border-[#4CA97E]/75 text-[#9CF0C4]'
                         : 'bg-[#20252E] border-transparent text-[#B8A890]'
                     }`}
                   >
-                    <RotateCw className="w-2.5 h-2.5" />
+                    <RotateCw className="w-3 h-3" />
                     가로
                   </button>
                 )}
@@ -7205,14 +7367,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   onClick={() => setInspectMode((v) => !v)}
                   data-testid="toggle-enemy-inspect-mode"
                   className={`inline-flex items-center gap-1 ${
-                    compact ? 'px-1.5 py-0.5 text-[9.5px]' : 'px-2 py-0.5 text-[10.5px]'
+                    compact ? 'px-1.5 py-1 text-[10.5px]' : 'px-2 py-1 text-[11px]'
                   } rounded font-semibold border cursor-pointer whitespace-nowrap shrink-0 ${
                     inspectMode
                       ? 'bg-[#6A2B1D] border-[#F5B041] text-[#FFF3D1]'
                       : 'bg-[#20252E] border-transparent text-[#D6C4A6] hover:bg-[#2B313D]'
                   }`}
                 >
-                  <Crosshair className="w-2.5 h-2.5" />
+                  <Crosshair className="w-3 h-3" />
                   정찰
                 </button>
 
@@ -7221,14 +7383,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   onClick={() => setShowAllEnemyThreat((v) => !v)}
                   data-testid="toggle-all-enemy-threat"
                   className={`inline-flex items-center gap-1 ${
-                    compact ? 'px-1.5 py-0.5 text-[9.5px]' : 'px-2 py-0.5 text-[10.5px]'
+                    compact ? 'px-1.5 py-1 text-[10.5px]' : 'px-2 py-1 text-[11px]'
                   } rounded font-semibold border cursor-pointer whitespace-nowrap shrink-0 ${
                     showAllEnemyThreat
                       ? 'bg-[#6E1F1B] border-[#FF7664] text-[#FFE4E0]'
                       : 'bg-[#20252E] border-transparent text-[#F0A095] hover:bg-[#2B313D]'
                   }`}
                 >
-                  <AlertTriangle className="w-2.5 h-2.5" />
+                  <AlertTriangle className="w-3 h-3" />
                   위험
                 </button>
 
@@ -7236,37 +7398,37 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   type="button"
                   onClick={() => setShowFieldGuideModal(true)}
                   className={`inline-flex items-center gap-1 ${
-                    compact ? 'px-1 py-0.5 text-[9.5px]' : 'px-1.5 py-0.5 text-[10.5px]'
+                    compact ? 'px-1.5 py-1 text-[10.5px]' : 'px-2 py-1 text-[11px]'
                   } rounded bg-[#20252E] hover:bg-[#2C3340] font-semibold text-[#D4A853] cursor-pointer whitespace-nowrap shrink-0`}
                   title="전장 도감"
                 >
-                  <BookOpen className="w-2.5 h-2.5" />
+                  <BookOpen className="w-3 h-3" />
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setShowMobileTacticalDrawer((v) => !v)}
                   className={`@xl:hidden inline-flex items-center gap-1 ${
-                    compact ? 'px-1.5 py-0.5 text-[9.5px]' : 'px-2 py-0.5 text-[10.5px]'
+                    compact ? 'px-1.5 py-1 text-[10.5px]' : 'px-2 py-1 text-[11px]'
                   } rounded font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
                     showMobileTacticalDrawer
                       ? 'bg-[#362916] border border-[#D4A853] text-[#FFE8B3]'
                       : 'bg-[#20252E] text-[#E6D6B8]'
                   }`}
                 >
-                  <Eye className="w-2.5 h-2.5" />
+                  <Eye className="w-3 h-3" />
                   정보
                 </button>
 
                 <button
                   onClick={() => setBattleSpeed((s) => (s === 1 ? 2 : 1))}
                   className={`inline-flex items-center gap-0.5 ${
-                    compact ? 'px-1 py-0.5 text-[9.5px]' : 'px-1.5 py-0.5 text-[10.5px]'
+                    compact ? 'px-1.5 py-1 text-[10.5px]' : 'px-2 py-1 text-[11px]'
                   } rounded font-mono-num font-bold cursor-pointer whitespace-nowrap shrink-0 ${
                     battleSpeed === 2 ? 'bg-[#362916] text-[#F5B041]' : 'bg-[#20252E] text-[#C6CBD4]'
                   }`}
                 >
-                  <Gauge className="w-2.5 h-2.5" />
+                  <Gauge className="w-3 h-3" />
                   {battleSpeed}x
                 </button>
 
@@ -7280,7 +7442,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   }
                   title="자동전투 전술 교리 전환 (균형 / 맹공 / 수비)"
                   className={`inline-flex items-center gap-1 ${
-                    compact ? 'px-1.5 py-0.5 text-[9.5px]' : 'px-2 py-0.5 text-[10.5px]'
+                    compact ? 'px-1.5 py-1 text-[10.5px]' : 'px-2 py-1 text-[11px]'
                   } rounded font-bold border cursor-pointer whitespace-nowrap shrink-0 ${
                     autoDoctrine === 'AGGRESSIVE'
                       ? 'bg-[#4E1B16] border-[#E05A47] text-[#FFD8D0]'
@@ -7295,12 +7457,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 <button
                   onClick={() => setContinuousAuto((v) => !v)}
                   className={`inline-flex items-center gap-1 ${
-                    compact ? 'px-1.5 py-0.5 text-[9.5px]' : 'px-2 py-0.5 text-[10.5px]'
+                    compact ? 'px-1.5 py-1 text-[10.5px]' : 'px-2 py-1 text-[11px]'
                   } rounded font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
                     continuousAuto ? 'bg-[#2E8B6E] text-white' : 'bg-[#20252E] text-[#4CA97E] hover:bg-[#27303D]'
                   }`}
                 >
-                  <Bot className="w-2.5 h-2.5" />
+                  <Bot className="w-3 h-3" />
                   {continuousAuto ? '자동ON' : '자동'}
                 </button>
 
@@ -7312,14 +7474,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     handleEndAllyPhase();
                   }}
                   className={`inline-flex items-center gap-1 ${
-                    compact ? 'px-1.5 py-0.5 text-[9.5px]' : 'px-2 py-0.5 text-[10.5px]'
+                    compact ? 'px-1.5 py-1 text-[10.5px]' : 'px-2 py-1 text-[11px]'
                   } rounded font-bold whitespace-nowrap shrink-0 ${
                     phase === 'ALLY' && !autoRunning
                       ? 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
                       : 'bg-[#252A33] text-[#666F7E] cursor-not-allowed'
                   }`}
                 >
-                  <SkipForward className="w-2.5 h-2.5" />
+                  <SkipForward className="w-3 h-3" />
                   턴종료
                 </button>
 
@@ -7331,10 +7493,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     onRetreat();
                   }}
                   className={`inline-flex items-center gap-1 ${
-                    compact ? 'px-1.5 py-0.5 text-[9.5px]' : 'px-2 py-0.5 text-[10.5px]'
+                    compact ? 'px-1.5 py-1 text-[10.5px]' : 'px-2 py-1 text-[11px]'
                   } rounded bg-[#232832] hover:bg-[#313846] font-medium text-[#C6CBD4] cursor-pointer whitespace-nowrap shrink-0`}
                 >
-                  <LogOut className="w-2.5 h-2.5" />
+                  <LogOut className="w-3 h-3" />
                   퇴각
                 </button>
               </div>
@@ -7342,8 +7504,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
             {/* Row 3: Commander Tactics Bar (군주 책략) */}
             {phase === 'ALLY' && !autoRunning && !endedRef.current && (
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar rounded-md bg-[#130F0B]/92 border border-[#5B452C]/80 px-2 py-0.5">
-                <span className="shrink-0 font-mono-num text-[10px] font-bold text-[#F5D689] pr-1.5 border-r border-[#3B2D1F]">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar rounded-md bg-[#130F0B]/92 border border-[#5B452C]/80 px-2 py-1">
+                <span className="shrink-0 font-mono-num text-[11px] font-bold text-[#F5D689] pr-1.5 border-r border-[#3B2D1F]">
                   군략 {commanderPoints}/100
                 </span>
                 {COMMANDER_TACTICS.map((t) => {
@@ -7368,7 +7530,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           setActionMode({ kind: 'COMMANDER_TACTIC', tacticId: t.id });
                         }
                       }}
-                      className={`inline-flex items-center gap-1 px-2 py-[2px] rounded border text-[9.5px] font-bold whitespace-nowrap shrink-0 transition-all ${
+                      className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-bold whitespace-nowrap shrink-0 transition-all ${
                         isAiming
                           ? 'bg-[#6A2B1D] border-[#FFE08A] text-[#FFF4DC] cursor-pointer'
                           : canAfford
@@ -7378,7 +7540,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     >
                       <span style={{ color: canAfford ? t.accentColor : '#6E6356' }}>[{t.hanja}]</span>
                       <span>{t.name}</span>
-                      <span className="font-mono-num text-[9px] text-[#C7B390]">{t.cpCost}</span>
+                      <span className="font-mono-num text-[10px] text-[#C7B390]">{t.cpCost}</span>
                     </button>
                   );
                 })}
@@ -7603,7 +7765,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   {/* Top Terrain Strip */}
                   <div
                     className={`relative z-[3] flex items-center justify-between w-full leading-none shrink-0 gap-0.5 ${
-                      compact ? 'text-[7px]' : 'text-[8px] @2xl:text-[8.5px]'
+                      compact ? 'text-[8.5px]' : 'text-[9.5px] @2xl:text-[10.5px]'
                     }`}
                   >
                     <span
@@ -7619,12 +7781,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
                     <div className="flex items-center gap-0.5 shrink-0">
                       {unit && unit.statuses.length > 0 ? (
-                        <span className="px-1 py-[1px] rounded bg-[#140F0B]/90 border border-[#6E5233]/70 text-[7px] font-bold text-[#F5B041] truncate max-w-[36px]">
+                        <span className="px-1 py-[1px] rounded bg-[#140F0B]/90 border border-[#6E5233]/70 text-[8.5px] @2xl:text-[9.5px] font-bold text-[#F5B041] truncate max-w-[42px]">
                           {STATUS_SHORT[unit.statuses[0].type] ?? unit.statuses[0].type}
                         </span>
                       ) : unit ? (
                         <span
-                          className="px-1 py-[1px] rounded bg-[#100C08]/85 border border-[#4D3A27] text-[7px] font-bold leading-none"
+                          className="px-1 py-[1px] rounded bg-[#100C08]/85 border border-[#4D3A27] text-[8.5px] @2xl:text-[9.5px] font-bold leading-none"
                           style={{ color: elemColor }}
                         >
                           {troopFamChar}·{ELEMENT_INFO[unit.element].hanja}
@@ -7642,7 +7804,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                       {isCoopLinkedUnit && coopBadge && (
                         <div
                           className={`pointer-events-none absolute top-0 left-0.5 right-0.5 z-[4] px-1 py-[1px] rounded border text-center font-bold truncate leading-none shadow ${
-                            compact ? 'text-[6.5px]' : 'text-[7.5px]'
+                            compact ? 'text-[8px]' : 'text-[9px] @2xl:text-[10px]'
                           } ${
                             coopBadge.tone === 'ASSIST' || coopBadge.tone === 'GEUK'
                               ? 'bg-[#5A2D0C]/92 border-[#F5B041] text-[#FFF4D1]'
@@ -7658,7 +7820,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                       {isAttackable && !coopBadge && (
                         <div
                           className={`pointer-events-none absolute top-0 right-0.5 z-[4] px-1 py-[1px] rounded bg-[#7A1D16]/92 border border-[#FF8C7A] font-bold text-[#FFE8E4] leading-none ${
-                            compact ? 'text-[6.5px]' : 'text-[7.5px]'
+                            compact ? 'text-[8px]' : 'text-[9px] @2xl:text-[10px]'
                           }`}
                         >
                           공격
@@ -7686,7 +7848,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           <div
                             data-testid="clicked-unit-name-badge"
                             className={`px-1.5 py-[1.5px] rounded border shadow-md font-black truncate max-w-full ${
-                              compact ? 'text-[8.5px]' : 'text-[9.5px] @2xl:text-[10.5px]'
+                              compact ? 'text-[9.5px]' : 'text-[10.5px] @2xl:text-xs'
                             } ${
                               unit.team === 'ALLY'
                                 ? 'bg-[#0F2C4C]/95 border-[#78D7FF] text-[#F0F9FF]'
@@ -7698,7 +7860,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           </div>
                         ) : (
                           <span
-                            className={`${compact ? 'text-[8px]' : 'text-[9px] @2xl:text-[10px]'} font-bold truncate max-w-full drop-shadow-[0_1px_2px_rgba(0,0,0,1)] ${
+                            className={`${compact ? 'text-[9px]' : 'text-[10px] @2xl:text-[11px]'} font-bold truncate max-w-full drop-shadow-[0_1px_2px_rgba(0,0,0,1)] ${
                               unit.team === 'ALLY'
                                 ? 'text-[#93C5FD]'
                                 : unit.isBoss || unit.era === 'ANCIENT_LEGEND'
@@ -7720,14 +7882,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
                               style={{ width: `${Math.max(2, Math.round((unit.hp / unit.stats.maxHp) * 100))}%` }}
                             />
                           </div>
-                          <span className="font-mono-num text-[7.5px] text-[#FAF0DC] font-bold leading-none shrink-0 drop-shadow-[0_1px_1px_rgba(0,0,0,1)]">
+                          <span className="font-mono-num text-[9px] @2xl:text-[10px] text-[#FAF0DC] font-bold leading-none shrink-0 drop-shadow-[0_1px_1px_rgba(0,0,0,1)]">
                             {unit.hp}
                           </span>
                         </div>
                       </div>
                     </div>
                   ) : (
-                    <div className={`relative z-[2] ${compact ? 'text-[7.5px]' : 'text-[8.5px]'} self-end font-mono-num leading-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.95)]`}>
+                    <div className={`relative z-[2] ${compact ? 'text-[8.5px]' : 'text-[9.5px] @2xl:text-[10.5px]'} self-end font-mono-num leading-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.95)]`}>
                       {isReachable ? (
                         <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#0D2E20]/88 border border-[#4CA97E]/70 font-sans font-bold text-[#7BE3B0]">
                           {isSelectedCantoActive ? '재이동' : hoveredEmptyMod ? `진격(${hoveredEmptyMod.shortBadge})` : '진격'}
@@ -8208,8 +8370,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     >
                       {/* General Illustration Frame */}
                       <div
-                        className={`relative shrink-0 -my-5 @xl:-my-7 rounded-xl overflow-hidden border-2 bg-[#140F0A] shadow-[0_12px_32px_rgba(0,0,0,0.9)] anim-battle-decisive-portrait ${
-                          compact ? 'w-20 h-26' : 'w-28 h-36 @xl:w-36 @xl:h-44'
+                        className={`relative shrink-0 -my-5 @xl:-my-7 rounded-xl overflow-hidden border-2 bg-[#140F0A] shadow-[0_12px_32px_rgba(0,0,0,0.9)] anim-battle-decisive-portrait aspect-[3/4] ${
+                          compact ? 'w-20' : 'w-28 @xl:w-36'
                         }`}
                         style={{
                           borderColor: bandAccent,
@@ -8219,14 +8381,23 @@ export const BattleView: React.FC<BattleViewProps> = ({
                       >
                         {skillDialogueCutIn.portraitUrl &&
                         failedCutInSrc !== skillDialogueCutIn.portraitUrl ? (
-                          <img
-                            src={skillDialogueCutIn.portraitUrl}
-                            alt={skillDialogueCutIn.heroName}
-                            referrerPolicy="no-referrer"
-                            onError={() => setFailedCutInSrc(skillDialogueCutIn.portraitUrl)}
-                            style={getPortraitImgStyle(skillDialogueCutIn.portraitUrl, 'square')}
-                            className="w-full h-full object-cover object-top"
-                          />
+                          <>
+                            <img
+                              src={skillDialogueCutIn.portraitUrl}
+                              alt=""
+                              aria-hidden="true"
+                              referrerPolicy="no-referrer"
+                              className="absolute inset-0 w-full h-full object-cover blur-md opacity-40 scale-110 pointer-events-none select-none"
+                            />
+                            <img
+                              src={skillDialogueCutIn.portraitUrl}
+                              alt={skillDialogueCutIn.heroName}
+                              referrerPolicy="no-referrer"
+                              onError={() => setFailedCutInSrc(skillDialogueCutIn.portraitUrl)}
+                              style={getPortraitImgStyle(skillDialogueCutIn.portraitUrl, 'square')}
+                              className="relative z-[1] w-full h-full object-contain"
+                            />
+                          </>
                         ) : (
                           <div className="w-full h-full flex items-center justify-center bg-[#1C140E] text-2xl font-display font-black text-[#F5E6C8]">
                             {skillDialogueCutIn.heroName.slice(0, 2)}
@@ -8234,14 +8405,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         )}
                         <div
                           aria-hidden="true"
-                          className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/85 via-black/35 to-transparent"
+                          className="absolute inset-x-0 bottom-0 z-[2] h-12 bg-gradient-to-t from-black/85 via-black/35 to-transparent"
                         />
-                        <div className="absolute inset-x-1.5 bottom-1.5 flex items-center justify-between gap-1">
-                          <span className="text-[11px] @xl:text-xs font-black text-[#FFF5DC] truncate drop-shadow">
+                        <div className="absolute inset-x-1.5 bottom-1.5 z-[3] flex items-center justify-between gap-1">
+                          <span className="text-xs @xl:text-sm font-black text-[#FFF5DC] truncate drop-shadow">
                             {skillDialogueCutIn.heroName}
                           </span>
                           <span
-                            className="px-1 py-[1px] rounded text-[9px] font-black shrink-0 border border-white/25"
+                            className="px-1.5 py-[1px] rounded text-[10.5px] font-black shrink-0 border border-white/25"
                             style={{ backgroundColor: `${elemColor}44`, color: '#FFF7E6' }}
                           >
                             {ELEMENT_INFO[skillDialogueCutIn.element].hanja}
@@ -8256,7 +8427,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                       >
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span
-                            className="px-2 py-0.5 rounded text-[10px] @xl:text-[11px] font-black tracking-wide border"
+                            className="px-2 py-0.5 rounded text-[11px] @xl:text-xs font-black tracking-wide border"
                             style={{
                               borderColor: bandAccent,
                               backgroundColor: `${bandAccent}28`,
@@ -8273,7 +8444,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                             {skillDialogueCutIn.skillGradeLabel ? ` · ${skillDialogueCutIn.skillGradeLabel}` : ''}
                           </span>
                           {skillDialogueCutIn.heroTitle && (
-                            <span className="text-[11px] font-semibold text-[#D9C6A3] truncate">
+                            <span className="text-xs font-semibold text-[#D9C6A3] truncate">
                               {skillDialogueCutIn.heroTitle} {skillDialogueCutIn.heroName}
                             </span>
                           )}
@@ -8316,7 +8487,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             >
               <div
                 className={`relative -translate-x-1/2 -translate-y-1/2 ${
-                  compact ? 'w-[124px] h-[124px]' : 'w-[156px] h-[156px] @2xl:w-[176px] @2xl:h-[176px]'
+                  compact ? 'w-[138px] h-[138px]' : 'w-[166px] h-[166px] @2xl:w-[180px] @2xl:h-[180px]'
                 }`}
               >
                 {/* Glowing cyan/gold outer aura circle */}
@@ -8336,11 +8507,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           setRingUnitUid(null);
                         }}
                         className={`pointer-events-auto absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1 ${
-                          compact ? 'w-10 h-10' : 'w-12 h-12'
+                          compact ? 'w-11 h-11' : 'w-12 h-12'
                         } rounded-full bg-gradient-to-b from-[#6B2318] to-[#3B110B] border-2 border-[#E7C673] shadow-[0_0_12px_rgba(231,198,115,0.6)] flex flex-col items-center justify-center text-[#FFF3D1] hover:scale-105 transition-transform cursor-pointer`}
                       >
-                        <Swords className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-[#F5B041]`} />
-                        <span className={`${compact ? 'text-[9px]' : 'text-[10px]'} font-bold leading-tight mt-0.5`}>
+                        <Swords className={`${compact ? 'w-3.5 h-3.5' : 'w-3.5 h-3.5'} text-[#F5B041]`} />
+                        <span className={`${compact ? 'text-[10px]' : 'text-[11px]'} font-bold leading-tight mt-0.5`}>
                           {cantoUnitUid === ringUnit.uid ? '재이동' : '일반'}
                         </span>
                       </button>
@@ -8355,15 +8526,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           setShowRingSkills((prev) => !prev);
                         }}
                         className={`pointer-events-auto absolute left-0 top-1/2 -translate-x-1 -translate-y-1/2 ${
-                          compact ? 'w-10 h-10' : 'w-12 h-12'
+                          compact ? 'w-11 h-11' : 'w-12 h-12'
                         } rounded-full bg-gradient-to-b border-2 shadow-[0_0_12px_rgba(231,198,115,0.6)] flex flex-col items-center justify-center hover:scale-105 transition-transform cursor-pointer ${
                           showRingSkills
                             ? 'from-[#A55A18] to-[#5E2E0A] border-[#FFF1B8] text-[#FFF8E1]'
                             : 'from-[#6B2318] to-[#3B110B] border-[#E7C673] text-[#FFF3D1]'
                         }`}
                       >
-                        <Star className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-[#F5B041] fill-[#F5B041]`} />
-                        <span className={`${compact ? 'text-[9px]' : 'text-[10px]'} font-bold leading-tight mt-0.5`}>스킬</span>
+                        <Star className="w-3.5 h-3.5 text-[#F5B041] fill-[#F5B041]" />
+                        <span className={`${compact ? 'text-[10px]' : 'text-[11px]'} font-bold leading-tight mt-0.5`}>스킬</span>
                       </button>
                     )}
 
@@ -8377,11 +8548,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           executeGuard(ringUnit);
                         }}
                         className={`pointer-events-auto absolute bottom-0 ${
-                          compact ? 'left-2 w-10 h-10' : 'left-3 w-12 h-12'
+                          compact ? 'left-2 w-11 h-11' : 'left-3 w-12 h-12'
                         } rounded-full bg-gradient-to-b from-[#6B2318] to-[#3B110B] border-2 border-[#E7C673] shadow-[0_0_12px_rgba(231,198,115,0.55)] flex flex-col items-center justify-center text-[#FFF3D1] hover:scale-105 transition-transform cursor-pointer`}
                       >
-                        <Shield className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-[#93C5FD]`} />
-                        <span className={`${compact ? 'text-[9px]' : 'text-[10px]'} font-bold leading-tight mt-0.5`}>방어</span>
+                        <Shield className="w-3.5 h-3.5 text-[#93C5FD]" />
+                        <span className={`${compact ? 'text-[10px]' : 'text-[11px]'} font-bold leading-tight mt-0.5`}>방어</span>
                       </button>
                     )}
 
@@ -8402,11 +8573,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
                             openHeroDuelModal(ringUnit, primaryDuelTarget);
                           }}
                           className={`pointer-events-auto absolute top-0 ${
-                            compact ? 'right-1 w-10 h-10' : 'right-2 w-12 h-12'
+                            compact ? 'right-1 w-11 h-11' : 'right-2 w-12 h-12'
                           } rounded-full bg-gradient-to-b from-[#9A3A15] to-[#521C07] border-2 border-[#F5B041] shadow-[0_0_14px_rgba(245,176,65,0.75)] flex flex-col items-center justify-center text-[#FFF6DC] hover:scale-105 transition-transform cursor-pointer`}
                         >
-                          <Swords className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-[#FDE047]`} />
-                          <span className={`${compact ? 'text-[8.5px]' : 'text-[9.5px]'} font-black leading-tight mt-0.5`}>일기토</span>
+                          <Swords className="w-3.5 h-3.5 text-[#FDE047]" />
+                          <span className={`${compact ? 'text-[9.5px]' : 'text-[10.5px]'} font-black leading-tight mt-0.5`}>일기토</span>
                         </button>
                       );
                     })()}
@@ -8419,11 +8590,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           handleUndoMove();
                         }}
                         className={`pointer-events-auto absolute bottom-0 ${
-                          compact ? 'right-2 w-10 h-10' : 'right-3 w-12 h-12'
+                          compact ? 'right-2 w-11 h-11' : 'right-3 w-12 h-12'
                         } rounded-full bg-gradient-to-b from-[#1D405F] to-[#112438] border-2 border-[#7CC3F7] shadow-[0_0_12px_rgba(124,195,247,0.5)] flex flex-col items-center justify-center text-[#E6F4FF] hover:scale-105 transition-transform cursor-pointer`}
                       >
-                        <Undo2 className={compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
-                        <span className={`${compact ? 'text-[8.5px]' : 'text-[9.5px]'} font-bold leading-tight mt-0.5`}>이동취소</span>
+                        <Undo2 className="w-3.5 h-3.5" />
+                        <span className={`${compact ? 'text-[9.5px]' : 'text-[10px]'} font-bold leading-tight mt-0.5`}>이동취소</span>
                       </button>
                     )}
 
@@ -8441,11 +8612,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         setShowRingSkills(false);
                       }}
                       className={`pointer-events-auto absolute right-0 top-1/2 translate-x-1 -translate-y-1/2 ${
-                        compact ? 'w-10 h-10' : 'w-12 h-12'
+                        compact ? 'w-11 h-11' : 'w-12 h-12'
                       } rounded-full bg-gradient-to-b from-[#6B2318] to-[#3B110B] border-2 border-[#E7C673] shadow-[0_0_12px_rgba(231,198,115,0.6)] flex flex-col items-center justify-center text-[#FFF3D1] hover:scale-105 transition-transform cursor-pointer`}
                     >
-                      <Info className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-[#F5E6C8]`} />
-                      <span className={`${compact ? 'text-[9px]' : 'text-[10px]'} font-bold leading-tight mt-0.5`}>정보</span>
+                      <Info className="w-3.5 h-3.5 text-[#F5E6C8]" />
+                      <span className={`${compact ? 'text-[10px]' : 'text-[11px]'} font-bold leading-tight mt-0.5`}>정보</span>
                     </button>
                   </>
                   );
@@ -8472,11 +8643,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
                             executeBasicAttack(selectedUnit, ringUnit);
                           }}
                           className={`pointer-events-auto absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1 ${
-                            compact ? 'w-10 h-10' : 'w-12 h-12'
+                            compact ? 'w-11 h-11' : 'w-12 h-12'
                           } rounded-full bg-gradient-to-b from-[#9E2B22] to-[#5E140E] border-2 border-[#FFE08A] shadow-[0_0_14px_rgba(245,176,65,0.7)] flex flex-col items-center justify-center text-[#FFF4DC] hover:scale-105 transition-transform cursor-pointer`}
                         >
-                          <Swords className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-[#FDE047]`} />
-                          <span className={`${compact ? 'text-[9px]' : 'text-[10px]'} font-black leading-tight mt-0.5`}>공격</span>
+                          <Swords className="w-3.5 h-3.5 text-[#FDE047]" />
+                          <span className={`${compact ? 'text-[10px]' : 'text-[11px]'} font-black leading-tight mt-0.5`}>공격</span>
                         </button>
                       )}
                       <button
@@ -8485,11 +8656,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           openUnitInfoModal(ringUnit.uid);
                         }}
                         className={`pointer-events-auto absolute right-0 top-1/2 translate-x-1 -translate-y-1/2 ${
-                          compact ? 'w-10 h-10' : 'w-12 h-12'
+                          compact ? 'w-11 h-11' : 'w-12 h-12'
                         } rounded-full bg-gradient-to-b from-[#6B2318] to-[#3B110B] border-2 border-[#E7C673] shadow-[0_0_12px_rgba(231,198,115,0.6)] flex flex-col items-center justify-center text-[#FFF3D1] hover:scale-105 transition-transform cursor-pointer`}
                       >
-                        <Info className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-[#F5E6C8]`} />
-                        <span className={`${compact ? 'text-[9px]' : 'text-[10px]'} font-bold leading-tight mt-0.5`}>정보</span>
+                        <Info className="w-3.5 h-3.5 text-[#F5E6C8]" />
+                        <span className={`${compact ? 'text-[10px]' : 'text-[11px]'} font-bold leading-tight mt-0.5`}>정보</span>
                       </button>
                       <button
                         onClick={(e) => {
@@ -8497,11 +8668,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           setRingUnitUid(null);
                         }}
                         className={`pointer-events-auto absolute left-0 top-1/2 -translate-x-1 -translate-y-1/2 ${
-                          compact ? 'w-9 h-9' : 'w-11 h-11'
+                          compact ? 'w-10 h-10' : 'w-11 h-11'
                         } rounded-full bg-[#241B15]/95 border border-[#8E734B] flex flex-col items-center justify-center text-[#E8DCC4] cursor-pointer`}
                       >
-                        <X className={compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
-                        <span className={`${compact ? 'text-[8.5px]' : 'text-[9.5px]'} font-bold`}>닫기</span>
+                        <X className="w-3.5 h-3.5" />
+                        <span className={`${compact ? 'text-[10px]' : 'text-[10.5px]'} font-bold`}>닫기</span>
                       </button>
                     </>
                   );
@@ -8640,7 +8811,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         {/* Bottom Slim Live Forecast, Cooperation Preview, Grid Legend & War Chronicle Ticker */}
         <div
           className={`relative z-30 shrink-0 flex items-center justify-between gap-2 border-t border-[#3E2F20] bg-[#120E0A]/94 rounded-b-lg ${
-            compact ? 'mt-0.5 px-2 py-0.5 text-[9.5px]' : 'mt-1 px-2.5 py-1 text-[11px]'
+            compact ? 'mt-0.5 px-2 py-1 text-[10.5px]' : 'mt-1 px-2.5 py-1 text-xs'
           }`}
         >
           <div className="min-w-0 flex-1 flex items-center gap-2 truncate">
@@ -8665,7 +8836,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   치명 {hoveredCombatForecast.estimatedCritRate}%
                 </span>
                 {hoveredCombatForecast.coop.supportingArchers.find((a) => a.willFire) && (
-                  <span className="font-sans px-1 py-0 rounded bg-[#3A2E0E] border border-[#FDE047]/60 text-[9.5px] text-[#FEF08A] shrink-0">
+                  <span className="font-sans px-1 py-0 rounded bg-[#3A2E0E] border border-[#FDE047]/60 text-[10.5px] text-[#FEF08A] shrink-0">
                     엄호:{hoveredCombatForecast.coop.supportingArchers.find((a) => a.willFire)!.name}
                   </span>
                 )}
@@ -8674,18 +8845,18 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   .map((a) => (
                     <span
                       key={a.uid}
-                      className="font-sans px-1 py-0 rounded bg-[#4A1C24] border border-[#FB7185]/70 text-[9.5px] text-[#FFE4E6] shrink-0"
+                      className="font-sans px-1 py-0 rounded bg-[#4A1C24] border border-[#FB7185]/70 text-[10.5px] text-[#FFE4E6] shrink-0"
                     >
                       도움:{a.name}
                     </span>
                   ))}
                 {hoveredCombatForecast.coop.totalAdjacentBondAtkPct > 0 && (
-                  <span className="font-sans text-[#7BE3B0] text-[9.5px] shrink-0">
+                  <span className="font-sans text-[#7BE3B0] text-[10.5px] shrink-0">
                     인연+{hoveredCombatForecast.coop.totalAdjacentBondAtkPct}%
                   </span>
                 )}
                 {hoveredCombatForecast.coop.enemyCounter && (
-                  <span className="font-sans text-[9.5px] text-[#C8BFB0] shrink-0">
+                  <span className="font-sans text-[10.5px] text-[#C8BFB0] shrink-0">
                     {hoveredCombatForecast.coop.enemyCounter.willCounter
                       ? `반격~${hoveredCombatForecast.coop.enemyCounter.estDmg}${
                           hoveredCombatForecast.coop.enemyCounter.spearCoveredBy
@@ -8889,7 +9060,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   <div className="flex items-start justify-center gap-1.5">
                     <div
                       className={`relative rounded-lg border-2 border-[#A67C46] bg-[#1A130D] overflow-hidden shadow-md ${
-                        compact ? 'w-[60px]' : 'w-[84px] @2xl:w-[96px]'
+                        compact ? 'w-[72px]' : 'w-[90px] @2xl:w-[100px]'
                       }`}
                     >
                       {(() => {
@@ -8900,7 +9071,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         const fb = FACTION_BADGE[fKey];
                         return (
                           <span
-                            className="absolute top-1 left-1 z-10 px-1 py-0.5 rounded text-[9px] font-black leading-none border"
+                            className="absolute top-1 left-1 z-10 px-1 py-0.5 rounded text-[10px] font-black leading-none border"
                             style={{ backgroundColor: fb.bg, borderColor: fb.border, color: fb.text }}
                           >
                             {fb.label}
@@ -8908,33 +9079,44 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         );
                       })()}
 
-                      {infoUnit.portraitUrl && failedInfoSrc !== infoUnit.portraitUrl ? (
-                        <img
-                          src={infoUnit.portraitUrl}
-                          alt={infoUnit.name}
-                          referrerPolicy="no-referrer"
-                          onError={() => setFailedInfoSrc(infoUnit.portraitUrl)}
-                          style={getPortraitImgStyle(infoUnit.portraitUrl, 'square')}
-                          className={`w-full ${compact ? 'h-[60px]' : 'h-[88px] @2xl:h-[98px]'} object-cover`}
-                        />
-                      ) : (
-                        <div className={`w-full ${compact ? 'h-[60px]' : 'h-[88px] @2xl:h-[98px]'} flex items-center justify-center bg-[#18120C] text-xs font-bold text-[#E8D5B3]`}>
-                          {infoUnit.name.slice(0, 2)}
-                        </div>
-                      )}
+                      <div className="relative w-full aspect-[3/4] overflow-hidden bg-[#140E0A]">
+                        {infoUnit.portraitUrl && failedInfoSrc !== infoUnit.portraitUrl ? (
+                          <>
+                            <img
+                              src={infoUnit.portraitUrl}
+                              alt=""
+                              aria-hidden="true"
+                              referrerPolicy="no-referrer"
+                              className="absolute inset-0 w-full h-full object-cover blur-md opacity-35 scale-110 pointer-events-none select-none"
+                            />
+                            <img
+                              src={infoUnit.portraitUrl}
+                              alt={infoUnit.name}
+                              referrerPolicy="no-referrer"
+                              onError={() => setFailedInfoSrc(infoUnit.portraitUrl)}
+                              style={getPortraitImgStyle(infoUnit.portraitUrl, 'square')}
+                              className="relative z-[1] w-full h-full object-contain"
+                            />
+                          </>
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center bg-[#18120C] text-xs font-bold text-[#E8D5B3]">
+                            {infoUnit.name.slice(0, 2)}
+                          </div>
+                        )}
 
-                      {/* Star Rating Overlay */}
-                      <div className="absolute bottom-[18px] inset-x-0 flex justify-center gap-0.5 pointer-events-none">
-                        {Array.from({
-                          length: Math.max(1, Math.min(3, (infoUnit.promotionTier ?? 0) >= 4 ? 3 : (infoUnit.promotionTier ?? 0) >= 2 ? 2 : 1)),
-                        }).map((_, idx) => (
-                          <Star key={idx} className="w-2.5 h-2.5 text-[#FACC15] fill-[#FACC15] drop-shadow" />
-                        ))}
+                        {/* Star Rating Overlay */}
+                        <div className="absolute bottom-1 inset-x-0 z-10 flex justify-center gap-0.5 pointer-events-none">
+                          {Array.from({
+                            length: Math.max(1, Math.min(3, (infoUnit.promotionTier ?? 0) >= 4 ? 3 : (infoUnit.promotionTier ?? 0) >= 2 ? 2 : 1)),
+                          }).map((_, idx) => (
+                            <Star key={idx} className="w-2.5 h-2.5 text-[#FACC15] fill-[#FACC15] drop-shadow" />
+                          ))}
+                        </div>
                       </div>
 
                       {/* Nameplate */}
                       <div className="bg-gradient-to-r from-[#8E3519] via-[#B44A24] to-[#8E3519] py-0.5 px-1 text-center border-t border-[#D69E56]">
-                        <span className="text-[10px] font-bold text-[#FFF5DC] truncate block">
+                        <span className="text-[11px] font-bold text-[#FFF5DC] truncate block">
                           {infoUnit.name}
                         </span>
                       </div>
@@ -8942,7 +9124,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
                     {/* Vertical Troop Tag */}
                     <div className="rounded-lg bg-gradient-to-b from-[#694E2C] to-[#46331B] border border-[#B3894E] px-1 py-1.5 flex flex-col items-center justify-center shadow">
-                      <span className="text-[9.5px] @2xl:text-[11px] font-bold text-[#F8E7C0] [writing-mode:vertical-rl] tracking-widest leading-none">
+                      <span className="text-[10.5px] @2xl:text-xs font-bold text-[#F8E7C0] [writing-mode:vertical-rl] tracking-widest leading-none">
                         {TROOP_CLASSES[infoUnit.troopClass].name}
                       </span>
                     </div>
@@ -9277,9 +9459,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           const gRank = getGongsunMasterRank(infoUnit);
                           const gSkillLv = getGongsunMasterSkillLevel(infoUnit);
                           const gSkillCap = getGongsunSkillCap(gRank);
-                          const gDef = getGongsunSkillLevelDef(gSkillLv);
+                          const mMeta = getMasterSkillMeta(infoUnit.heroId);
+                          const mBaseTrait = getMasterBaseTrait(infoUnit.heroId);
+                          const mRanks = getMasterRanksForHero(infoUnit.heroId);
+                          const gDef = getMasterSkillLevelDef(infoUnit.heroId, gSkillLv);
                           const maxSpBonus = Math.floor(gSkillLv / 10) * 10;
-                          const unlockedRanks = GONGSUNZAN_MASTER_RANKS.filter((r) => gRank >= r.rank);
+                          const unlockedRanks = mRanks.filter((r) => gRank >= r.rank);
                           return (
                             <>
                               <div className="flex items-center justify-between gap-2">
@@ -9287,11 +9472,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
                                   {infoUnit.name} · 명장 {gRank}/{GONGSUNZAN_MAX_RANK}등급
                                 </span>
                                 <span className="font-mono-num text-[11px] text-[#75D488] shrink-0">
-                                  삭풍열진 LV.{gSkillLv}/{gSkillCap}
+                                  {mMeta.name} LV.{gSkillLv}/{gSkillCap}
                                 </span>
                               </div>
                               <div className="rounded bg-[#2C2015] border border-[#8E6A38] px-2 py-1 text-[10.5px] text-[#E9DBC0] space-y-0.5">
-                                <div>{GONGSUNZAN_BASE_MASTER_TRAIT.description}</div>
+                                <div>{mBaseTrait.description}</div>
                                 <div className="font-mono-num text-[#75D488]">
                                   비적응 {gDef.nonAdaptivePct.toFixed(1)}% / 적응 {gDef.adaptivePct.toFixed(1)}% · 분노치 상한 +
                                   {maxSpBonus}
@@ -9671,7 +9856,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     className="py-2 px-2 rounded-lg bg-[#6B2318] hover:bg-[#842C1F] border border-[#E05A47] font-bold text-[#FFF3D1] cursor-pointer"
                   >
                     <div>맹공 강타</div>
-                    <div className="text-[9.5px] font-normal text-[#FFCAC0]">견수 제압</div>
+                    <div className="text-[11px] font-normal text-[#FFCAC0]">견수 제압</div>
                   </button>
                   <button
                     type="button"
@@ -9680,7 +9865,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     className="py-2 px-2 rounded-lg bg-[#1C3854] hover:bg-[#25496E] border border-[#6BB5F5] font-bold text-[#E6F4FF] cursor-pointer"
                   >
                     <div>견수 반격</div>
-                    <div className="text-[9.5px] font-normal text-[#B4DAFF]">허실 제압</div>
+                    <div className="text-[11px] font-normal text-[#B4DAFF]">허실 제압</div>
                   </button>
                   <button
                     type="button"
@@ -9689,7 +9874,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     className="py-2 px-2 rounded-lg bg-[#38274F] hover:bg-[#493469] border border-[#B277E0] font-bold text-[#F5EAFF] cursor-pointer"
                   >
                     <div>허실 간파</div>
-                    <div className="text-[9.5px] font-normal text-[#DEC2FF]">맹공 제압</div>
+                    <div className="text-[11px] font-normal text-[#DEC2FF]">맹공 제압</div>
                   </button>
                 </div>
               ) : (

@@ -6,7 +6,9 @@ import {
   SKILLS,
   TERRAIN_INFO,
   TROOP_CLASSES,
+  ZHANGLIANG_MASTER_SKILL_META,
   createInitialBonds,
+  getMasterSkillMeta,
   isMasterEligibleHero,
 } from '../data/gameData';
 import {
@@ -17,6 +19,13 @@ import {
   resolveBossMechanicForMission,
   resolveEnemySpecialArchetype,
 } from '../data/bossMechanicsData';
+import {
+  getHeroMasterEmblemsSummary,
+  getMasterEmblemBonusesForLevel,
+} from '../data/masterEmblems';
+import {
+  getArmySpecialTalismanTotals,
+} from '../data/specialTalismans';
 import {
   BattleUnit,
   BuildingId,
@@ -31,12 +40,14 @@ import {
   HeroStatShopKey,
   HorseInstance,
   InventoryItem,
+  MasterEmblemState,
   MasterTreasureInstance,
   MasterTreasureSlotId,
   MissionDef,
   RpgTraitId,
   SkillDef,
   SpecialRegimentState,
+  SpecialTalismanState,
   StrategicFlagState,
   TerrainType,
   TrainingSupplyId,
@@ -51,6 +62,7 @@ import {
   calculateHeroCoreAndDerived,
   computeCitadelStratagemOpBonus,
   computeEffectiveStatusChance,
+  computeYellowTurbanWoundedReturnPulse,
   evaluateCollections,
   evaluateLegionResonance,
   evaluateMasterTreasureLoadout,
@@ -160,8 +172,8 @@ function makeSimHero(
     allocatedStats: { str: 0, int: 0, ldr: 0, agi: 0 },
     bookBonusStats: { str: b, int: b, ldr: b, agi: b },
     promotionTier: opts.promo ?? 0,
-    gongsunMasterRank: id === 'gongsunzan' ? (opts.promo ?? 0) : undefined,
-    gongsunMasterSkillLevel: id === 'gongsunzan' ? skLv : undefined,
+    gongsunMasterRank: isMasterEligibleHero(id) ? (opts.promo ?? 0) : undefined,
+    gongsunMasterSkillLevel: isMasterEligibleHero(id) ? skLv : undefined,
     elementLevel: opts.elemLv ?? 1,
     affection: (opts.promo ?? 0) * 50,
     legendAwakened: (opts.promo ?? 0) >= 4,
@@ -220,6 +232,8 @@ export interface SimPartyPreset {
     stunResistPct: number;
   };
   activeTrainingSupplyId?: TrainingSupplyId | null;
+  masterEmblems?: Record<string, MasterEmblemState>;
+  specialTalismans?: Record<string, SpecialTalismanState>;
   bondLevel: 0 | 1 | 2 | 3;
 }
 
@@ -634,8 +648,17 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       familyUnionBonuses: preset.familyUnionBonuses,
       trainingBattlefieldBuffId: mission.trainingBattlefieldBuffId,
       activeTrainingSupplyId: preset.activeTrainingSupplyId,
+      masterEmblems: preset.masterEmblems,
+      specialTalismans: preset.specialTalismans,
     });
     const masterEligible = isMasterEligibleHero(slot.heroId);
+    const masterSkillId = masterEligible ? getMasterSkillMeta(slot.heroId).id : '';
+    const emblemSummary = masterEligible
+      ? getHeroMasterEmblemsSummary(slot.heroId, preset.masterEmblems)
+      : null;
+    const talismanTotals = preset.specialTalismans
+      ? getArmySpecialTalismanTotals(preset.specialTalismans)
+      : null;
     const mtEval = masterEligible
       ? evaluateMasterTreasureLoadout(preset.masterTreasures, preset.equippedMasterTreasures)
       : null;
@@ -722,6 +745,8 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         ringStartSp +
         flagStartSp +
         readinessStanceDef.startSp +
+        Math.round(emblemSummary?.totals.startSp ?? 0) +
+        Math.round(talismanTotals?.startSp ?? 0) +
         (preset.activeStratagemOpId === 'COUNTER_INTEL' ? stratagemEval.allyStartSpBonus : 0) +
         (castleBuffs.startSpBonus ?? 0) +
         (edictSet.has('SWIFT_MARCH') ? 25 : 0) +
@@ -769,14 +794,14 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         ...nurtureGrantedSkills,
         ...hero.equippedSkillIds,
         ...trainingGrantedSkills,
-        ...(masterEligible ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
+        ...(masterEligible && masterSkillId ? [masterSkillId] : []),
         ...regGrantedSkills,
         ...flagGrantedSkills,
         ...treasureGrantedSkills,
       ]),
     ];
     const heroSkillLevels = { ...hero.skillLevels };
-    if (masterEligible) heroSkillLevels[GONGSUNZAN_MASTER_SKILL_META.id] = 1;
+    if (masterEligible && masterSkillId) heroSkillLevels[masterSkillId] = 1;
     for (const rsid of [
       ...nurtureGrantedSkills,
       ...trainingGrantedSkills,
@@ -857,6 +882,14 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       horseHoofLevel: assignedHorse?.hoofLevel,
       horseSkillIds: assignedHorse?.skillIds,
       castleArmorPiercePct: castleBuffs.armorPiercePct ?? 0,
+      ...(emblemSummary && emblemSummary.equippedDefs.length > 0
+        ? {
+            masterEmblemIds: emblemSummary.equippedDefs.map((e) => e.def.id),
+            masterEmblemLevels: Object.fromEntries(
+              emblemSummary.equippedDefs.map((e) => [e.def.id, e.level])
+            ),
+          }
+        : {}),
       ...(mtEval && mtEval.equippedCount > 0
         ? {
             masterTreasureIds: Object.keys(mtEval.equippedBySlot) as MasterTreasureSlotId[],
@@ -968,7 +1001,32 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     u.statuses = [...u.statuses.filter((s) => s.type !== type), { type, turns }];
   };
 
+  const triggerYellowTurbanPulse = (caster: BattleUnit, extraWoundedRef = 0) => {
+    const pulse = computeYellowTurbanWoundedReturnPulse(caster, units, extraWoundedRef);
+    if (!pulse.active) return;
+    for (const rec of pulse.recipients) {
+      const targetAlly = units.find((u) => u.uid === rec.uid && u.hp > 0);
+      if (!targetAlly) continue;
+      if (rec.healAmount > 0) {
+        targetAlly.hp = Math.min(targetAlly.stats.maxHp, targetAlly.hp + rec.healAmount);
+      }
+      if (pulse.grantsShield && rec.shieldFallback) {
+        applyStatus(targetAlly, 'SHIELD', 2);
+      }
+      if (pulse.grantsDefUp) {
+        applyStatus(targetAlly, 'DEF_UP', 1);
+      }
+      if (pulse.grantsAtkUp) {
+        applyStatus(targetAlly, 'ATK_UP', 2);
+      }
+      if (pulse.spGain > 0) {
+        targetAlly.sp = Math.min(targetAlly.stats.maxSp, targetAlly.sp + pulse.spGain);
+      }
+    }
+  };
+
   const applyDamageWithCover = (targetRef: BattleUnit, rawDamage: number, isMelee: boolean) => {
+    let actualHit = rawDamage;
     if (targetRef.team === 'ALLY') {
       const baegibyeong = units.find(
         (u) =>
@@ -985,12 +1043,19 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         const absorbPct = baegibyeong ? 0.38 : spear!.troopClass === 'halberdier' ? 0.32 : 0.25;
         const absorbed = Math.max(4, Math.round(rawDamage * absorbPct));
         const net = Math.max(4, rawDamage - absorbed);
+        actualHit = net;
         targetRef.hp = Math.max(0, targetRef.hp - net);
         guard.hp = Math.max(0, guard.hp - absorbed);
+        if (targetRef.hp > 0) {
+          triggerYellowTurbanPulse(targetRef, actualHit);
+        }
         return;
       }
     }
     targetRef.hp = Math.max(0, targetRef.hp - rawDamage);
+    if (targetRef.hp > 0 && targetRef.team === 'ALLY') {
+      triggerYellowTurbanPulse(targetRef, actualHit);
+    }
   };
 
   const runSkill = (caster: BattleUnit, skill: SkillDef, tx: number, ty: number) => {
@@ -1086,6 +1151,13 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         if (skill.id === 'arm_steady_guard') {
           ally.hp = Math.min(ally.stats.maxHp, ally.hp + Math.max(10, Math.round(ally.stats.maxHp * 0.12)));
         }
+        if (skill.id === 'reg_taepyeong_bujeok') {
+          applyStatus(ally, 'SHIELD', 2);
+          ally.sp = Math.min(ally.stats.maxSp, ally.sp + 10);
+        }
+      }
+      if (skill.id === 'reg_taepyeong_bujeok' && caster.team === 'ALLY' && caster.hp > 0) {
+        triggerYellowTurbanPulse(caster, Math.round(caster.stats.maxHp * 0.18));
       }
       if (skill.id === 'arm_myeonggwang_bulwark' && caster.hp > 0) {
         caster.hp = Math.min(caster.stats.maxHp, caster.hp + Math.max(10, Math.round(caster.stats.maxHp * 0.1)));
@@ -1353,6 +1425,34 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         }
       }
     }
+    if (
+      caster.team === 'ALLY' &&
+      caster.hp > 0 &&
+      (skill.id === ZHANGLIANG_MASTER_SKILL_META.id ||
+        skill.id === 'sig_zhangliang_taiping_edict' ||
+        skill.id === 'awk_zhangliang_huangtian_rebirth' ||
+        skill.id === 'reg_changcheon_pokryeol')
+    ) {
+      const rank = caster.heroId === 'zhangliang' ? getGongsunMasterRank(caster) : 0;
+      if (skill.id === ZHANGLIANG_MASTER_SKILL_META.id && rank >= 3) {
+        caster.hp = Math.min(caster.stats.maxHp, caster.hp + Math.round(caster.stats.maxHp * 0.12));
+        applyStatus(caster, 'SHIELD', 2);
+      }
+      if (skill.id === 'awk_zhangliang_huangtian_rebirth') {
+        caster.hp = Math.min(caster.stats.maxHp, caster.hp + Math.round(caster.stats.maxHp * 0.15));
+        applyStatus(caster, 'SHIELD', 2);
+      }
+      triggerYellowTurbanPulse(caster, Math.round(caster.stats.maxHp * 0.22));
+      if (skill.id === ZHANGLIANG_MASTER_SKILL_META.id && rank >= 8) {
+        for (const ua of units) {
+          if (ua.team === 'ALLY' && ua.hp > 0) {
+            ua.hp = Math.min(ua.stats.maxHp, ua.hp + Math.max(15, Math.round(ua.stats.maxHp * 0.14)));
+            applyStatus(ua, 'SHIELD', 2);
+          }
+        }
+        triggerYellowTurbanPulse(caster, Math.round(caster.stats.maxHp * 0.28));
+      }
+    }
   };
 
   const runBasicAttack = (attacker: BattleUnit, defender: BattleUnit) => {
@@ -1543,7 +1643,8 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         const defCounterBonusMult =
           defender.team === 'ALLY'
             ? 1 +
-              ((unitHasTreasure(defender, 'gnt_mythic_qilin_gauntlet') ? 28 : 0) +
+              ((defender.stats.counterDmgPct ?? 0) +
+                (unitHasTreasure(defender, 'gnt_mythic_qilin_gauntlet') ? 28 : 0) +
                 (unitHasTreasure(defender, 'gnt_bawang_gauntlet') ? 22 : 0) +
                 (unitHasTreasure(defender, 'gnt_qinglong_bracer') ? 25 : 0)) /
                 100
@@ -1561,6 +1662,12 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     wonsaTurnUses = 0;
     nanchamUsedUids.clear();
 
+    for (const ytUnit of units) {
+      if (ytUnit.team === 'ALLY' && ytUnit.hp > 0) {
+        triggerYellowTurbanPulse(ytUnit);
+      }
+    }
+
     const readyAllies = units.filter(
       (u) => u.team === 'ALLY' && u.hp > 0 && !u.hasActed && !u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')
     );
@@ -1570,7 +1677,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       if (aliveEnemies.length === 0) break;
 
       const allyAllSkillIds = [
-        ...(isMasterEligibleHero(ally.heroId) ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
+        ...(isMasterEligibleHero(ally.heroId) ? [getMasterSkillMeta(ally.heroId).id] : []),
         ally.signatureSkillId,
         ...ally.equippedSkillIds,
         ...getHeroSpecialRegimentSkillIds(ally.specialRegimentId, ally.heroId),
@@ -1903,7 +2010,8 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
             unitHasWeapon(bestAlly, 'wpn_twin_swords') && hasAdjacentAllyForCounter ? 15 : 0;
           const treasureCounterBonus =
             1 +
-            (twinSwordCounterBonusPct +
+            ((bestAlly.stats.counterDmgPct ?? 0) +
+              twinSwordCounterBonusPct +
               (unitHasTreasure(bestAlly, 'gnt_mythic_qilin_gauntlet') ? 28 : 0) +
               (unitHasTreasure(bestAlly, 'gnt_bawang_gauntlet') ? 22 : 0) +
               (unitHasTreasure(bestAlly, 'gnt_qinglong_bracer') ? 25 : 0)) /
@@ -1926,6 +2034,9 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       break;
     }
 
+    const talismanSpRegen = preset.specialTalismans
+      ? Math.round(getArmySpecialTalismanTotals(preset.specialTalismans).spPerTurn)
+      : 0;
     const livingStrategists = units.filter(
       (u) =>
         u.team === 'ALLY' &&
@@ -1968,6 +2079,17 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       const flagSp = u.team === 'ALLY' && u.strategicFlagId ? getStrategicFlagBonusesForLevel(u.strategicFlagId, u.strategicFlagLevel ?? 1, Boolean(u.strategicFlagHeirloomActive)).totals.spPerTurn ?? 0 : 0;
       const artSp = u.team === 'ALLY' && u.warArtId ? getWarArtBonusesForLevel(u.warArtId, u.warArtLevel ?? 1, Boolean(u.warArtHeirloomActive)).totals.spPerTurn ?? 0 : 0;
       const sealSp = u.team === 'ALLY' && u.commandSealId ? getCommandSealBonusesForLevel(u.commandSealId, u.commandSealLevel ?? 1, Boolean(u.commandSealHeirloomActive)).totals.spPerTurn ?? 0 : 0;
+      const emblemSp =
+        u.team === 'ALLY' && u.masterEmblemIds?.length
+          ? Math.round(
+              u.masterEmblemIds.reduce(
+                (acc, eid) =>
+                  acc +
+                  (getMasterEmblemBonusesForLevel(eid, u.masterEmblemLevels?.[eid] ?? 1).spPerTurn ?? 0),
+                0
+              )
+            )
+          : 0;
       const horseSpRegen =
         u.team === 'ALLY' && u.horseSkillIds?.length
           ? getHeroHorseBonuses({
@@ -1999,7 +2121,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       return {
         ...u,
         hp,
-        sp: Math.min(u.stats.maxSp, u.sp + baseRegen + formRegen + regSp + flagSp + artSp + sealSp + horseSpRegen + weaponArmorSp + conduitRegen + passiveSpRegen),
+        sp: Math.min(u.stats.maxSp, u.sp + baseRegen + formRegen + regSp + flagSp + artSp + sealSp + emblemSp + (u.team === 'ALLY' ? talismanSpRegen : 0) + horseSpRegen + weaponArmorSp + conduitRegen + passiveSpRegen),
         movedDistThisTurn: 0,
         hasMoved: false,
         hasActed: false,

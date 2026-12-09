@@ -496,7 +496,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                   setSweepFeedback(null);
                 }}
                 className={`inline-flex items-center gap-1.5 rounded-lg border font-bold transition-all cursor-pointer whitespace-nowrap ${
-                  compact ? 'px-2.5 py-0.5 text-[11px]' : 'px-3.5 py-1.5 text-xs @2xl:text-sm'
+                  compact ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-1.5 text-xs @2xl:text-sm'
                 } ${
                   viewMode === 'TOWER'
                     ? 'border-[#F2C15A] bg-[#2D2010] text-[#FFF3D1]'
@@ -505,7 +505,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
               >
                 <Crown className="w-4 h-4 text-[#F2C15A]" />
                 <span>천하비무탑</span>
-                <span className="font-mono-num text-[10px] text-[#F2C15A]">
+                <span className="font-mono-num text-[11px] text-[#F2C15A]">
                   ({saveState.highestTowerFloor ?? 0}/30)
                 </span>
               </button>
@@ -518,7 +518,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                   setSweepFeedback(null);
                 }}
                 className={`inline-flex items-center gap-1.5 rounded-lg border font-bold transition-all cursor-pointer whitespace-nowrap ${
-                  compact ? 'px-2.5 py-0.5 text-[11px]' : 'px-3.5 py-1.5 text-xs @2xl:text-sm'
+                  compact ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-1.5 text-xs @2xl:text-sm'
                 } ${
                   viewMode === 'UNIFICATION'
                     ? 'border-[#5ED098] bg-[#162C21] text-[#E6FFF2]'
@@ -527,7 +527,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
               >
                 <Flag className="w-4 h-4 text-[#5ED098]" />
                 <span>천하통일</span>
-                <span className="font-mono-num text-[10px] text-[#5ED098]">
+                <span className="font-mono-num text-[11px] text-[#5ED098]">
                   ({(saveState.conqueredProvinceIds ?? []).length}/12)
                 </span>
               </button>
@@ -540,7 +540,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                   setSweepFeedback(null);
                 }}
                 className={`inline-flex items-center gap-1.5 rounded-lg border font-bold transition-all cursor-pointer whitespace-nowrap ${
-                  compact ? 'px-2.5 py-0.5 text-[11px]' : 'px-3.5 py-1.5 text-xs @2xl:text-sm'
+                  compact ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-1.5 text-xs @2xl:text-sm'
                 } ${
                   viewMode === 'WORLD_BOSS'
                     ? 'border-[#F06A59] bg-[#321513] text-[#FFE8E3]'
@@ -549,7 +549,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
               >
                 <Skull className="w-4 h-4 text-[#F06A59]" />
                 <span>패왕 토벌전</span>
-                <span className="font-mono-num text-[10px] text-[#F06A59]">
+                <span className="font-mono-num text-[11px] text-[#F06A59]">
                   ({Math.max(0, MAX_WORLD_BOSS_ATTEMPTS_PER_DAY - (saveState.worldBossAttemptsToday ?? 0))}/{MAX_WORLD_BOSS_ATTEMPTS_PER_DAY})
                 </span>
               </button>
@@ -560,7 +560,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <span
             className={`font-mono-num rounded border border-[#4A3B2B] bg-[#14110E] text-[#D8C5A6] ${
-              compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 text-xs'
+              compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'
             }`}
           >
             출정 <strong className="text-[#E5BC66]">{formationSlots.length}</strong>/8
@@ -748,7 +748,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                 {/* Compact Battlefield Banner Plate */}
                 <div
                   className={`mt-1.5 rounded border text-center backdrop-blur-sm transition-colors shadow-lg ${
-                    compact ? 'px-1.5 py-0.5 max-w-[116px]' : 'px-2.5 py-1 max-w-[154px]'
+                    compact ? 'px-2 py-0.5 max-w-[122px]' : 'px-2.5 py-1 max-w-[158px]'
                   } ${
                     active
                       ? 'bg-[#211710]/95 border-[#E5BC66]'
@@ -757,22 +757,22 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                 >
                   <div className="flex items-center justify-center gap-1 leading-none">
                     <span
-                      className="text-[9.5px] font-bold"
+                      className="text-[10.5px] font-bold"
                       style={{ color: dMeta.color }}
                     >
                       {dMeta.label}
                     </span>
-                    <span className="text-[9.5px] font-mono-num text-[#DFCAA2]">
+                    <span className="text-[10.5px] font-mono-num text-[#DFCAA2]">
                       Lv.{displayNodeMission.recommendedLevel}
                     </span>
                   </div>
                   <div
-                    className={`${compact ? 'text-[10.5px]' : 'text-xs'} font-bold text-[#F5ECD9] truncate mt-0.5`}
+                    className={`${compact ? 'text-[11px]' : 'text-xs'} font-bold text-[#F5ECD9] truncate mt-0.5`}
                   >
                     {m.title}
                   </div>
                   {!compact && nodeBossTpl && (
-                    <div className="text-[9.5px] text-[#B7A68F] truncate">
+                    <div className="text-[10.5px] text-[#B7A68F] truncate">
                       {m.region} · {nodeEnemy?.name ?? nodeBossTpl.name}
                     </div>
                   )}
@@ -785,15 +785,15 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
         {/* Right Compact Tactical Dossier (Only essentials, zero wall of text) */}
         <div
           className={`@xl:col-span-5 flex flex-col justify-between @xl:min-h-0 @xl:overflow-y-auto overscroll-contain bg-gradient-to-b from-[#231B14] via-[#1C1610] to-[#15110C] ${
-            compact ? 'p-2.5 gap-2' : 'p-4 @2xl:p-5 gap-3.5'
+            compact ? 'p-3 gap-2' : 'p-4 @2xl:p-5 gap-3.5'
           }`}
         >
           <div className={compact ? 'space-y-1.5' : 'space-y-3.5'}>
             {/* Mission Header */}
-            <div className={`border-b border-[#4A3828] ${compact ? 'space-y-0.5 pb-1.5' : 'space-y-1 pb-2.5'}`}>
+            <div className={`border-b border-[#4A3828] ${compact ? 'space-y-1 pb-1.5' : 'space-y-1 pb-2.5'}`}>
               <div className="flex items-center justify-between gap-2">
                 <span
-                  className={`rounded border font-bold ${compact ? 'px-1.5 py-0 text-[10px]' : 'px-2 py-0.5 text-[10.5px]'}`}
+                  className="rounded border font-bold px-2 py-0.5 text-[11px]"
                   style={{
                     color: diffMeta.color,
                     borderColor: `${diffMeta.color}66`,
@@ -802,30 +802,30 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                 >
                   {activeTheater.title} · {diffMeta.label} {diffMeta.roman}
                 </span>
-                <span className={`${compact ? 'text-[11px]' : 'text-xs'} font-mono-num font-bold text-[#E5BC66]`}>
+                <span className="text-xs font-mono-num font-bold text-[#E5BC66]">
                   권장 Lv.{selectedMission.recommendedLevel}
                 </span>
               </div>
 
-              <h2 className={`${compact ? 'text-[13px] leading-tight' : 'text-lg @2xl:text-xl'} font-bold text-[#F8EBD2] tracking-tight truncate`}>
+              <h2 className={`${compact ? 'text-sm leading-tight' : 'text-lg @2xl:text-xl'} font-bold text-[#F8EBD2] tracking-tight truncate`}>
                 {selectedMission.title}
               </h2>
 
-              <div className={`flex flex-wrap items-center gap-1.5 text-[#C4B49C] ${compact ? 'text-[10px] leading-none' : 'text-[11px] gap-2'}`}>
+              <div className={`flex flex-wrap items-center gap-1.5 text-[#C4B49C] ${compact ? 'text-[11px]' : 'text-xs gap-2'}`}>
                 <span className="inline-flex items-center gap-1">
-                  <MapPin className="w-3 h-3 text-[#D4A853]" />
+                  <MapPin className="w-3.5 h-3.5 text-[#D4A853]" />
                   {selectedMission.region}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="inline-flex items-center gap-1">
-                  <CloudSun className="w-3 h-3 text-[#6BB5F5]" />
+                  <CloudSun className="w-3.5 h-3.5 text-[#6BB5F5]" />
                   기상 {WEATHER_INFO[selectedMission.weather].name}
                 </span>
               </div>
 
               {/* Per-Battlefield 15-Tier Difficulty Selector (일반 5 + 악몽 5 + 신화·초월·절대극한 5) */}
               <div className={`${compact ? 'pt-1' : 'pt-1.5'} space-y-1`}>
-                <div className="flex items-center justify-between text-[10px] text-[#C8B89A]">
+                <div className="flex items-center justify-between text-[11px] text-[#C8B89A]">
                   <span className="font-bold">전장 난이도 선택 (최대 15단계)</span>
                   {selectedMission.difficulty >= 11 ? (
                     <span className="font-bold text-[#FACC15]">

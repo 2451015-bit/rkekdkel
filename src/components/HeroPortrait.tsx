@@ -10,6 +10,7 @@ interface HeroPortraitProps {
   gongsunMasterRank?: number;
   isMaster?: boolean;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+  fit?: 'cover' | 'contain';
   className?: string;
 }
 
@@ -56,6 +57,7 @@ export const PORTRAIT_FOCUS_MAP: Record<string, React.CSSProperties> = {
   '/src/assets/images/hero_zhangxingcai_1795974373206.jpg': { objectPosition: '50% 18%' },
   '/src/assets/images/hero_guanyinping_1795974374408.jpg': { objectPosition: '50% 20%' },
   '/src/assets/images/hero_wangyuanji_1795974376180.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_zhangliang_1796836302967.jpg': { objectPosition: '50% 18%' },
 };
 
 export function getPortraitImgStyle(
@@ -65,7 +67,7 @@ export function getPortraitImgStyle(
   if (!src) return undefined;
   if (PORTRAIT_FOCUS_MAP[src]) return PORTRAIT_FOCUS_MAP[src];
   return {
-    objectPosition: variant === 'tall' ? '50% 15%' : '50% 15%',
+    objectPosition: variant === 'tall' ? '50% 12%' : '50% 10%',
   };
 }
 
@@ -77,6 +79,7 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = ({
   gongsunMasterRank = 0,
   isMaster = false,
   size = 'md',
+  fit = 'cover',
   className = '',
 }) => {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -85,7 +88,7 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = ({
   const tierMeta = promotionTier !== undefined ? TIER_SHORT_LABEL[promotionTier] : null;
   const customImgStyle = getPortraitImgStyle(src, 'square');
   const gRank = Math.max(0, Math.min(8, Math.floor(gongsunMasterRank || 0)));
-  const masterHighlighted = isMaster || gRank >= 1 || name === '공손찬';
+  const masterHighlighted = isMaster || gRank >= 1 || name === '공손찬' || name === '장량';
 
   const borderStyle: React.CSSProperties = masterHighlighted
     ? {
@@ -113,8 +116,10 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = ({
           alt={name}
           referrerPolicy="no-referrer"
           onError={() => setFailedSrc(src)}
-          style={customImgStyle}
-          className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover/portrait:scale-[1.04]"
+          style={fit === 'contain' ? { objectPosition: '50% 50%' } : customImgStyle}
+          className={`w-full h-full ${
+            fit === 'contain' ? 'object-contain' : 'object-cover'
+          } transition-transform duration-300 ease-out group-hover/portrait:scale-[1.03]`}
         />
       ) : (
         <div
@@ -173,14 +178,14 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = ({
       />
 
       {masterHighlighted && size !== 'xs' && (
-        <div className="absolute top-1 left-1 px-1.5 py-[2px] rounded text-[8.5px] font-bold tracking-tight leading-none backdrop-blur-md border bg-[#6E4916]/90 border-[#E5BC66]/85 text-[#FFF5DD]">
+        <div className="absolute top-1 left-1 px-1.5 py-[2px] rounded text-[10px] font-bold tracking-tight leading-none backdrop-blur-md border bg-[#6E4916]/90 border-[#E5BC66]/85 text-[#FFF5DD]">
           {gRank >= 1 ? `명장 ${gRank}성` : '명장'}
         </div>
       )}
 
       {tierMeta && size !== 'xs' && (
         <div
-          className="absolute bottom-1 right-1 px-1.5 py-[2px] bg-[#0D0B09]/85 backdrop-blur-md border border-white/15 rounded text-[9px] font-bold font-mono-num leading-none shadow-sm"
+          className="absolute bottom-1 right-1 px-1.5 py-[2px] bg-[#0D0B09]/85 backdrop-blur-md border border-white/15 rounded text-[10px] font-bold font-mono-num leading-none shadow-sm"
           style={{ color: masterHighlighted ? '#F5D689' : tierMeta.color }}
         >
           {tierMeta.text}

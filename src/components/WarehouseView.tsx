@@ -404,13 +404,20 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
           boxShadow: `0 4px 14px ${borderMeta.glowColor}`,
         }}
       >
-        <div className="relative aspect-[4/4.3] w-full overflow-hidden bg-[#1B1510]">
+        <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#1B1510]">
+          <img
+            src={tpl.portraitUrl}
+            alt=""
+            aria-hidden="true"
+            referrerPolicy="no-referrer"
+            className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-35 scale-110"
+          />
           <img
             src={tpl.portraitUrl}
             alt={tpl.name}
             referrerPolicy="no-referrer"
             style={getPortraitImgStyle(tpl.portraitUrl, 'tall')}
-            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
+            className="relative z-0 w-full h-full object-contain transition-transform duration-300 group-hover:scale-[1.03]"
           />
           <div
             className="pointer-events-none absolute inset-0"
@@ -422,7 +429,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
 
           {/* Top-left Faction Emblem (like Reference Images 2 & 3) */}
           <span
-            className="absolute top-1.5 left-1.5 w-6 h-6 rounded-xs flex items-center justify-center text-[11px] font-black shadow-md border"
+            className="absolute top-1.5 left-1.5 w-6 h-6 rounded-xs flex items-center justify-center text-xs font-black shadow-md border"
             style={{
               backgroundColor: factionMeta.bg,
               borderColor: factionMeta.border,
@@ -434,7 +441,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
 
           {/* Top-right Grade Badge */}
           <span
-            className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded text-[10px] font-mono-num font-black border border-white/20 shadow"
+            className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded text-[11px] font-mono-num font-black border border-white/20 shadow"
             style={{
               background: borderMeta.badgeBg,
               color: borderMeta.badgeText,
@@ -446,14 +453,14 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
           {/* Promotion Ready Dot */}
           {canPromoteNow && (
             <span
-              className="absolute bottom-2 right-1.5 px-1.5 py-0.5 rounded bg-[#2E8B6E] border border-[#7EE8B8] text-[9.5px] font-bold text-white shadow"
+              className="absolute bottom-2 right-1.5 px-1.5 py-0.5 rounded bg-[#2E8B6E] border border-[#7EE8B8] text-[10.5px] font-bold text-white shadow"
             >
               승급 가능
             </span>
           )}
 
           {/* Bottom-left Lv & Shards */}
-          <div className="absolute bottom-1.5 left-1.5 text-[10px] font-mono-num text-[#EADBC2] leading-tight">
+          <div className="absolute bottom-1.5 left-1.5 text-[11px] font-mono-num text-[#EADBC2] leading-tight">
             <div>Lv.{hero.level}</div>
             <div className="text-[#F5D689] font-bold">조각 {mats}개</div>
           </div>
@@ -465,7 +472,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
           style={{ borderColor: `${borderMeta.borderColor}66` }}
         >
           <div
-            className="text-xs @sm:text-[13px] font-extrabold truncate"
+            className="text-[13px] @sm:text-sm font-extrabold truncate"
             style={{ color: borderMeta.isMaster ? '#F7D27A' : '#F4ECE0' }}
           >
             {tpl.name}

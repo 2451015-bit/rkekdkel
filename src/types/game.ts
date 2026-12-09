@@ -108,7 +108,7 @@ export type SkillGrade =
  */
 export type HeroPromotionTier = 0 | 1 | 2 | 3 | 4 | 5;
 
-export type GachaBannerId = 'PICKUP_GONGSUNZAN' | 'STANDARD';
+export type GachaBannerId = 'PICKUP_GONGSUNZAN' | 'PICKUP_ZHANGLIANG' | 'STANDARD';
 
 export interface GachaHistoryEntry {
   id: string;
@@ -148,6 +148,9 @@ export interface DerivedStats {
   critDmgPct?: number; // 치명타 피해 배율 (%)
   stunAccuracyPct?: number; // 스턴/상태이상 적중 보정 (%)
   stunResistPct?: number; // 스턴/상태이상 저항 (%)
+  masterEmblemWoundedReturnPct?: number; // 명장 증표 부상 환원 보정 (%)
+  defPiercePct?: number; // 탈리스만·명장 증표 방어 관통 (%)
+  counterDmgPct?: number; // 탈리스만·명장 증표 반격 피해 (%)
 }
 
 export type FormationId =
@@ -1077,6 +1080,8 @@ export interface BattleUnit {
   commandSealId?: CommandSealId;
   commandSealLevel?: number;
   commandSealHeirloomActive?: boolean;
+  masterEmblemIds?: MasterEmblemId[];
+  masterEmblemLevels?: Record<string, number>;
   legionResonanceTier?: 0 | 1 | 2 | 3;
   readinessStanceId?: CitadelReadinessStanceId;
   lubuBingzhouExtraActionUsed?: boolean;
@@ -1826,6 +1831,8 @@ export interface GameSaveState {
   strategicFlags?: Record<string, StrategicFlagState>;
   warArts?: Record<string, WarArtState>;
   commandSeals?: Record<string, CommandSealState>;
+  masterEmblems?: Record<string, MasterEmblemState>;
+  specialTalismans?: Record<string, SpecialTalismanState>;
   horses?: HorseInstance[];
   horseItems?: HorseItemBag;
   orbBag?: OrbBag;
@@ -1937,4 +1944,90 @@ export interface CitadelDispatchSlot {
   heroId: string;
   assignedDay: number;
 }
+
+export type MasterEmblemId =
+  | 'emblem_huangtian'
+  | 'emblem_baekma_sky'
+  | 'emblem_ren_gong'
+  | 'emblem_taiping_seal'
+  | 'emblem_northern_vanguard'
+  | 'emblem_three_lords';
+
+export interface MasterEmblemDef {
+  id: MasterEmblemId;
+  name: string;
+  hanja: string;
+  rarityLabel: '명장' | '신화';
+  accentColor: string;
+  roleTag: string;
+  recommendedMasterId: 'gongsunzan' | 'zhangliang';
+  unlockGold: number;
+  unlockManuals: number;
+  upgradeGoldBase: number;
+  maxLevel: number;
+  description: string;
+  effectSummary: string;
+  woundedReturnBonusPct?: number;
+  baseBonuses: SpecialRegimentScalingStats;
+  perLevelBonuses: SpecialRegimentScalingStats;
+}
+
+export interface MasterEmblemState {
+  unlocked: boolean;
+  level: number;
+  assignedHeroId?: string;
+}
+
+export type SpecialTalismanId =
+  | 'tal_taiping_heaven'
+  | 'tal_qinglong_breaker'
+  | 'tal_xuanwu_guardian';
+
+export interface SpecialTalismanBonusSet {
+  atkPct?: number;
+  magPct?: number;
+  defPct?: number;
+  hpPct?: number;
+  critBonus?: number;
+  critDmgPct?: number;
+  evadeBonus?: number;
+  defPiercePct?: number;
+  dmgTakenReductionPct?: number;
+  counterDmgPct?: number;
+  magDef?: number;
+  stunResistPct?: number;
+  startSp?: number;
+  spPerTurn?: number;
+}
+
+export interface SpecialTalismanMilestone {
+  level: number;
+  title: string;
+  summary: string;
+  bonuses: SpecialTalismanBonusSet;
+}
+
+export interface SpecialTalismanDef {
+  id: SpecialTalismanId;
+  name: string;
+  hanja: string;
+  subtitle: string;
+  imageUrl: string;
+  accentColor: string;
+  maxLevel: number;
+  unlockGold: number;
+  unlockManuals: number;
+  baseGoldCost: number;
+  goldCostStep: number;
+  description: string;
+  perLevelBonuses: SpecialTalismanBonusSet;
+  milestones: SpecialTalismanMilestone[];
+}
+
+export interface SpecialTalismanState {
+  unlocked: boolean;
+  level: number;
+  failBonusPct?: number;
+}
+
 

@@ -351,7 +351,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
               size={compact ? 'md' : 'lg'}
             />
             <div
-              className="absolute -top-1 -left-1 px-1 py-[1px] rounded-tl rounded-br text-[9px] font-black text-[#FFF5DC] border border-[#F5D27D]/60 shadow"
+              className="absolute -top-1 -left-1 px-1 py-[1px] rounded-tl rounded-br text-[10px] font-black text-[#FFF5DC] border border-[#F5D27D]/60 shadow"
               style={{ background: RARITY_RIBBON_BG[rarity] }}
             >
               {RARITY_KO[rarity].slice(0, 1)}
@@ -1260,7 +1260,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                                     {kindStyle.tag}
                                   </span>
                                   {res.isHighlight && (
-                                    <span className="px-1 rounded bg-[#9E2B20] text-[#FFF3D4] text-[9px] font-black">
+                                    <span className="px-1 rounded bg-[#9E2B20] text-[#FFF3D4] text-[10.5px] font-black">
                                       대박
                                     </span>
                                   )}
@@ -1311,7 +1311,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                                     {tpl.name}
                                   </span>
                                   {isFeatured && (
-                                    <span className="px-1 py-0.5 rounded bg-[#9E2B20] text-[9px] font-black text-[#FFE8B3] shrink-0">
+                                    <span className="px-1 py-0.5 rounded bg-[#9E2B20] text-[10.5px] font-black text-[#FFE8B3] shrink-0">
                                       출현중
                                     </span>
                                   )}
@@ -1347,7 +1347,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                                 <span className="text-[10px] font-mono-num text-[#86EFAC]">
                                   +{def.statGain}
                                 </span>
-                                <span className="text-[9.5px] font-mono-num text-[#FDE047]">
+                                <span className="text-[10.5px] font-mono-num text-[#FDE047]">
                                   {normalizedOrbBag[grade]}개
                                 </span>
                               </div>

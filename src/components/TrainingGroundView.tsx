@@ -547,17 +547,18 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                     data-testid={`training-bf-${bf.id}`}
                     className="rounded-xl overflow-hidden border border-[#6E5333] bg-[#18110C] flex flex-col justify-between shadow-lg"
                   >
-                    <div className="relative h-28 overflow-hidden bg-[#120D0A]">
+                    <div className="relative h-36 sm:h-40 overflow-hidden bg-[#120D0A]">
                       <img
                         src={bf.imageUrl}
                         alt={bf.name}
-                        className="w-full h-full object-cover opacity-75"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover object-[50%_25%] opacity-80"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-[#18110C] via-[#18110C]/45 to-transparent" />
                       <div className="absolute top-2.5 left-3 right-3 flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 min-w-0">
                           <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-extrabold border whitespace-nowrap ${
+                            className={`px-2 py-0.5 rounded text-[11px] font-extrabold border whitespace-nowrap ${
                               bf.eraCategory === 'WORLD_HISTORY'
                                 ? 'bg-[#1D1633]/90 border-[#A78BFA]/70 text-[#DDD6FE]'
                                 : 'bg-[#2C1B12]/90 border-[#D4A853]/70 text-[#FDE68A]'
@@ -566,7 +567,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                             {bf.eraLabel}
                           </span>
                           <span
-                            className={`px-2 py-0.5 rounded bg-black/75 border text-[10.5px] font-mono-num font-bold whitespace-nowrap ${
+                            className={`px-2 py-0.5 rounded bg-black/75 border text-[11px] font-mono-num font-bold whitespace-nowrap ${
                               selectedDiff >= 11
                                 ? 'border-[#FF6B4A]/80 text-[#FFA894]'
                                 : 'border-[#D4A853]/60 text-[#F5D689]'
@@ -575,12 +576,12 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                             {diffBadgeLabel} · 권장 Lv.{bf.recommendedLv + Math.max(0, selectedDiff - bf.difficulty) * 2}
                           </span>
                         </div>
-                        <span className="px-2 py-0.5 rounded bg-[#143322]/90 border border-[#5ED098]/70 text-[10.5px] font-mono-num font-bold text-[#86EFAC] whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded bg-[#143322]/90 border border-[#5ED098]/70 text-[11px] font-mono-num font-bold text-[#86EFAC] whitespace-nowrap">
                           연무 증표 +{estTokens}
                         </span>
                       </div>
                       <div className="absolute bottom-2 left-3 right-3">
-                        <h3 className="text-sm font-extrabold text-[#FFF3D8] drop-shadow truncate">
+                        <h3 className="text-base font-extrabold text-[#FFF3D8] drop-shadow truncate">
                           {bf.name}
                         </h3>
                       </div>
@@ -588,22 +589,22 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
 
                     <div className="p-3.5 space-y-2.5 flex-1 flex flex-col justify-between">
                       <div className="space-y-2">
-                        <p className="text-[11px] text-[#CBB89A]">{bf.subtitle}</p>
+                        <p className="text-xs text-[#CBB89A]">{bf.subtitle}</p>
                         <div className="rounded-lg bg-[#231912] border border-[#8A6736]/60 p-2.5 space-y-1">
-                          <div className="flex items-center justify-between gap-1 text-[11px] font-extrabold text-[#F5D689]">
+                          <div className="flex items-center justify-between gap-1 text-xs font-extrabold text-[#F5D689]">
                             <span>전장 버프 · {buff.name}</span>
-                            <span className="text-[10px] font-mono-num text-[#7DD3FC]">
+                            <span className="text-[11px] font-mono-num text-[#7DD3FC]">
                               {bf.weather}
                             </span>
                           </div>
-                          <p className="text-[11px] text-[#E6DAC5]">{buff.summary}</p>
+                          <p className="text-xs text-[#E6DAC5]">{buff.summary}</p>
                         </div>
-                        <div className="text-[10.5px] font-mono-num text-[#B5A082]">
+                        <div className="text-[11px] font-mono-num text-[#B5A082]">
                           적 편성: {enemyNames}
                         </div>
                         {diffOptions.length > 1 && (
                           <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                            <span className="text-[10px] text-[#9E8E78] mr-1">도전 난이도:</span>
+                            <span className="text-[11px] text-[#9E8E78] mr-1">도전 난이도:</span>
                             {diffOptions.map((d) => {
                               const activeD = selectedDiff === d;
                               const label =

@@ -50,10 +50,28 @@ import {
   getDecisiveSkillDialogue,
   getGongsunSkillLevelDef,
   getHeroBattleDialogue,
+  getMasterRanksForHero,
+  getMasterSkillLevelDef,
+  getMasterSkillMeta,
   isMasterEligibleHero,
   makePairKey,
   scaleMissionToDifficulty,
 } from '../data/gameData';
+import {
+  MASTER_EMBLEMS,
+  MAX_MASTER_EMBLEMS_PER_HERO,
+  YELLOW_TURBAN_REGIMENT,
+  getHeroMasterEmblemsSummary,
+  normalizeMasterEmblemsState,
+} from '../data/masterEmblems';
+import {
+  MAX_TALISMAN_LEVEL,
+  SPECIAL_TALISMANS,
+  getArmySpecialTalismanTotals,
+  getSpecialTalismanBonuses,
+  getTalismanUpgradeSuccessRate,
+  normalizeSpecialTalismansState,
+} from '../data/specialTalismans';
 import {
   HERO_STAT_SHOP_ITEMS,
   RPG_TRAIT_DEFS,
@@ -80,6 +98,7 @@ import {
   evaluateFamilyUnion,
 } from '../data/familyUnionData';
 import {
+  ALL_SPECIAL_REGIMENTS,
   MAX_REGIMENT_LEVEL,
   REGIMENT_TRAINING_MILESTONE_LEVELS,
   SPECIAL_REGIMENTS,
@@ -146,6 +165,7 @@ import {
   calculateHeroCoreAndDerived,
   canCraftWorkshopRecipe,
   computeMasterTreasureForgeStats,
+  computeYellowTurbanWoundedReturnPulse,
   evaluateCitadelMasterForge,
   evaluateCollections,
   evaluateMasterTreasureLoadout,
@@ -553,9 +573,9 @@ test('previewAttackDamage reflects 8-formation counter advantage vs disadvantage
   assert.equal(prevAdv.estimatedCritRate - prevDis.estimatedCritRate, 13, 'Advantage(+8) vs Disadvantage(-5) differs by +13% crit');
 });
 
-test('every hero in 42-hero HERO_TEMPLATES has 1 designated primary rival and activates passive stats even when off-field', () => {
+test('every hero in 43-hero HERO_TEMPLATES has 1 designated primary rival and activates passive stats even when off-field', () => {
   const heroIds = Object.keys(HERO_TEMPLATES);
-  assert.equal(heroIds.length, 42);
+  assert.equal(heroIds.length, 43);
 
   // Confirm all newly added generals, fictional sons/daughter & 5 popular female heroes exist
   for (const reqId of [
@@ -734,7 +754,9 @@ test('classic 18 basic tac_* skills exist cleanly and rollSkillGachaToWarehouse 
     'tac_rout_charge',
     'tac_ambush',
   ];
-  const actualTacIds = Object.keys(SKILLS).filter((id) => id.startsWith('tac_') && id !== 'tac_sakpung_yeoljin');
+  const actualTacIds = Object.keys(SKILLS).filter(
+    (id) => id.startsWith('tac_') && id !== 'tac_sakpung_yeoljin' && id !== 'tac_hwanggeon_taepyeong'
+  );
   assert.deepEqual(actualTacIds.sort(), [...expectedClassicIds].sort());
 
   const pulled = rollSkillGachaToWarehouse({
@@ -760,9 +782,10 @@ test('generateSandboxMissions outputs 24 missions across 4 battlefield categorie
   }
 });
 
-test('Legacy multi-hero Master / Zhao Yun awakening flags no longer alter stats; only gongsunzan is Master-eligible', () => {
-  assert.deepEqual([...MASTER_ELIGIBLE_HERO_IDS], ['gongsunzan']);
+test('Legacy multi-hero Master / Zhao Yun awakening flags no longer alter stats; only gongsunzan and zhangliang are Master-eligible', () => {
+  assert.deepEqual([...MASTER_ELIGIBLE_HERO_IDS], ['gongsunzan', 'zhangliang']);
   assert.equal(isMasterEligibleHero('gongsunzan'), true);
+  assert.equal(isMasterEligibleHero('zhangliang'), true);
   assert.equal(isMasterEligibleHero('zhaoyun'), false);
   assert.equal(isMasterEligibleHero('zhouyu'), false);
   assert.equal(isMasterEligibleHero('lubu'), false);
@@ -1283,8 +1306,9 @@ test('granular enemy calibration differentiates Tank, Shock, Ranged, Strategist 
   }
 });
 
-test('all 42 heroes, classic basic skills, new collections, and legendary flag exclusivity work properly', () => {
-  assert.equal(Object.keys(HERO_TEMPLATES).length, 42);
+test('all 43 heroes, classic basic skills, new collections, and legendary flag exclusivity work properly', () => {
+  assert.equal(Object.keys(HERO_TEMPLATES).length, 43);
+  assert.ok(HERO_TEMPLATES.zhangliang, 'Expected Master hero zhangliang');
   const newHeroIds = [
     'luxun',
     'lumeng',
@@ -1660,9 +1684,9 @@ test('getBattleCoopForecast accurately predicts adjacent bond ATK%, spear cover,
   assert.equal(lethalCoop.enemyCounter?.willCounter, false);
 });
 
-test('all 42 heroes have unique battle start/victory special dialogues and valid local portrait skins', () => {
+test('all 43 heroes have unique battle start/victory special dialogues and valid local portrait skins', () => {
   const heroIds = Object.keys(HERO_TEMPLATES);
-  assert.equal(heroIds.length, 42);
+  assert.equal(heroIds.length, 43);
 
   for (const hid of heroIds) {
     const tpl = HERO_TEMPLATES[hid];
@@ -2752,11 +2776,11 @@ test('6th camp jinsu (yeonin_hohyo, danyang, hyeonmu_cheolong) & xusheng/haozhao
   );
 });
 
-test('all 42 hero templates and 25 enemy templates have distinct, bespoke local portrait assets on disk', () => {
+test('all 43 hero templates and 25 enemy templates have distinct, bespoke local portrait assets on disk', () => {
   const heroes = Object.values(HERO_TEMPLATES);
   const enemies = Object.values(ENEMY_TEMPLATES);
 
-  assert.equal(heroes.length, 42);
+  assert.equal(heroes.length, 43);
   assert.equal(enemies.length, 25);
 
   for (const hero of heroes) {
@@ -5488,16 +5512,129 @@ test('Citadel RPG overhaul: formation weapons, mine/quarry craft materials, farm
   assert.ok(diff15Enemy.atk > diff10Enemy.atk);
 });
 
+test('Zhang Liang Master progression, Yellow Turban regiment, wounded-to-allies buff, 6 Master Emblems, 3 Talismans, and balance caps', () => {
+  // 1. Zhang Liang Master Hero config & 6 nurture skills
+  assert.equal(isMasterEligibleHero('zhangliang'), true);
+  assert.equal(HERO_TEMPLATES.zhangliang.baseGrade, 'S');
+  assert.equal(HERO_NURTURE_SKILL_SETS.zhangliang.length, 6);
+  assert.equal(getMasterSkillMeta('zhangliang').id, 'tac_hwanggeon_taepyeong');
+  assert.equal(getMasterRanksForHero('zhangliang').length, 8);
+  assert.ok(getMasterSkillLevelDef('zhangliang', 90).nonAdaptivePct > getMasterSkillLevelDef('zhangliang', 1).nonAdaptivePct);
 
+  // 2. General 18 regiments stay in SPECIAL_REGIMENTS while hwanggeon_taepyeong lives in SPECIAL / ALL_SPECIAL_REGIMENTS
+  assert.equal(SPECIAL_REGIMENTS.length, 18);
+  assert.equal(ALL_SPECIAL_REGIMENTS.length, 19);
+  assert.equal(YELLOW_TURBAN_REGIMENT.id, 'hwanggeon_taepyeong');
+  assert.equal(YELLOW_TURBAN_REGIMENT.defaultUnlocked, true);
+  assert.ok(SPECIAL_REGIMENT_MAP.hwanggeon_taepyeong);
 
+  // 3. 6 Master Emblems: strictly Master-only & capped at 3 slots per Master hero
+  assert.equal(MASTER_EMBLEMS.length, 6);
+  const rawEmblems = {
+    emblem_huangtian: { unlocked: true, level: 5, assignedHeroId: 'zhangliang' },
+    emblem_ren_gong: { unlocked: true, level: 4, assignedHeroId: 'zhangliang' },
+    emblem_taiping_seal: { unlocked: true, level: 3, assignedHeroId: 'zhangliang' },
+    emblem_three_lords: { unlocked: true, level: 3, assignedHeroId: 'zhangliang' }, // exceeds 3-slot cap
+    emblem_baekma_sky: { unlocked: true, level: 6, assignedHeroId: 'zhaoyun' }, // non-Master must be stripped
+    emblem_northern_vanguard: { unlocked: true, level: 2, assignedHeroId: 'gongsunzan' },
+  };
+  const normEmblems = normalizeMasterEmblemsState(rawEmblems);
+  assert.equal(normEmblems.emblem_baekma_sky.assignedHeroId, undefined);
+  assert.equal(normEmblems.emblem_three_lords.assignedHeroId, undefined);
+  assert.equal(getHeroMasterEmblemsSummary('zhaoyun', normEmblems).equippedIds.length, 0);
+  const zlEmblemSummary = getHeroMasterEmblemsSummary('zhangliang', normEmblems);
+  assert.equal(zlEmblemSummary.equippedIds.length, MAX_MASTER_EMBLEMS_PER_HERO);
+  assert.ok(zlEmblemSummary.woundedReturnBonusPct > 0);
 
+  // 4. 3 Special Talismans: Lv.1..20 milestones & cumulative army bonuses
+  assert.equal(SPECIAL_TALISMANS.length, 3);
+  const normTalismans = normalizeSpecialTalismansState({
+    tal_taiping_heaven: { unlocked: true, level: MAX_TALISMAN_LEVEL, failBonusPct: 0 },
+    tal_qinglong_breaker: { unlocked: true, level: 10, failBonusPct: 12 },
+    tal_xuanwu_guardian: { unlocked: true, level: 5, failBonusPct: 0 },
+  });
+  const taipingMax = getSpecialTalismanBonuses('tal_taiping_heaven', normTalismans.tal_taiping_heaven);
+  assert.ok(taipingMax.spPerTurn >= 8);
+  assert.ok(taipingMax.startSp >= 8);
+  assert.equal(getTalismanUpgradeSuccessRate(10, 12), 70);
+  const armyTal = getArmySpecialTalismanTotals(normTalismans);
+  assert.ok(armyTal.atkPct > 0 && armyTal.hpPct > 0 && armyTal.defPct > 0);
 
+  // 5. Master Emblems, Talismans, and balance caps propagate into calculateHeroCoreAndDerived
+  const zlBase = makeHeroFixture('zhangliang', 3);
+  const zlNoGear = calculateHeroCoreAndDerived(zlBase, [], DEFAULT_BUILDINGS);
+  const zlArmed = calculateHeroCoreAndDerived(zlBase, [], DEFAULT_BUILDINGS, {
+    masterEmblems: normEmblems,
+    specialTalismans: normTalismans,
+    specialRegiments: {
+      hwanggeon_taepyeong: { unlocked: true, level: 8, progress: 0, assignedHeroId: 'zhangliang' },
+    },
+  });
+  assert.ok(zlArmed.derived.maxHp > zlNoGear.derived.maxHp);
+  assert.ok(zlArmed.derived.mag > zlNoGear.derived.mag);
+  assert.ok((zlArmed.derived.dmgReductionPct ?? 0) <= 48, 'dmgReductionPct cap must stay <= 48%');
+  assert.ok((zlArmed.derived.defPiercePct ?? 0) <= 76, 'defPiercePct cap must stay <= 76%');
 
+  // 6. Yellow Turban wounded-to-allies pulse calculation & battleSim execution
+  const casterUnit = {
+    ...makeBattleUnitFixture('zhangliang', 'CRANE', 'ALLY', 1, 1),
+    hp: 1200,
+    stats: {
+      ...makeBattleUnitFixture('zhangliang', 'CRANE', 'ALLY', 1, 1).stats,
+      maxHp: 3200,
+      masterEmblemWoundedReturnPct: zlEmblemSummary.woundedReturnBonusPct,
+    },
+    specialRegimentId: 'hwanggeon_taepyeong' as const,
+    specialRegimentLevel: 8,
+    specialRegimentHeirloomActive: true,
+    masterEmblemIds: zlEmblemSummary.equippedIds,
+    masterEmblemLevels: zlEmblemSummary.levels,
+  };
+  const nearbyAllyUnit = {
+    ...makeBattleUnitFixture('liubei', 'CRANE', 'ALLY', 1, 2),
+    hp: 1000,
+    stats: { ...makeBattleUnitFixture('liubei', 'CRANE', 'ALLY', 1, 2).stats, maxHp: 2400 },
+  };
+  const pulse = computeYellowTurbanWoundedReturnPulse(casterUnit, [casterUnit, nearbyAllyUnit], 0);
+  assert.ok(pulse.active);
+  assert.equal(pulse.woundedHp, 2000);
+  assert.ok(pulse.totalPoolHeal > 0 && pulse.spGain > 0 && pulse.recipients.length === 1);
+  assert.ok(pulse.recipients[0].healAmount > 0 && pulse.grantsDefUp && pulse.grantsShield);
 
-
-
-
-
+  const zhangliangHero: HeroInstance = {
+    ...makeHeroFixture('zhangliang', 2),
+    level: 25,
+    gongsunMasterRank: 4,
+    gongsunMasterSkillLevel: 40,
+  };
+  const allyPartner: HeroInstance = {
+    ...makeHeroFixture('liubei', 2),
+    level: 25,
+  };
+  const baseSimSave = buildSimPreset('MID_LATE');
+  const ytPreset = {
+    ...baseSimSave,
+    roster: {
+      ...baseSimSave.roster,
+      zhangliang: zhangliangHero,
+      liubei: allyPartner,
+    },
+    slots: [
+      { heroId: 'zhangliang', row: 'FRONT' as const, lane: 1 },
+      { heroId: 'liubei', row: 'FRONT' as const, lane: 2 },
+    ],
+    specialRegiments: {
+      ...(baseSimSave.specialRegiments ?? {}),
+      hwanggeon_taepyeong: { unlocked: true, level: 8, progress: 0, assignedHeroId: 'zhangliang' },
+    },
+    masterEmblems: normEmblems,
+    specialTalismans: normTalismans,
+  };
+  const ytMission = scaleMissionToDifficulty(generateSandboxMissions(3, 1)[0], 3);
+  const simOut = simulateBattle(ytPreset, ytMission, 77);
+  assert.ok(simOut.turns >= 1);
+  assert.ok(simOut.allyAvgHp > 0);
+});
 
 
 

@@ -28,6 +28,9 @@ import {
   SKILLS,
   TRAITS,
   TROOP_CLASSES,
+  getMasterBaseTrait,
+  getMasterRanksForHero,
+  getMasterSkillMeta,
   isMasterEligibleHero,
 } from '../data/gameData';
 import {
@@ -135,36 +138,34 @@ export const StarterCampModal: React.FC<StarterModalProps> = ({
           </p>
         </div>
 
-        <div className={`grid grid-cols-3 ${compact ? 'gap-2' : 'gap-3 @xl:gap-5'}`}>
+        <div className={`grid ${compact ? 'grid-cols-3 gap-2' : 'grid-cols-1 @md:grid-cols-3 gap-3.5 @xl:gap-5'}`}>
           {STARTER_CAMPS.map((camp) => (
             <div
               key={camp.id}
               className={`flex flex-col justify-between rounded-lg bg-[#16110D]/95 border border-[#4E3B28] hover:border-[#D4A853] transition-colors min-w-0 ${
-                compact ? 'p-2' : 'p-3.5 @xl:p-5'
+                compact ? 'p-2.5' : 'p-4 @xl:p-5'
               }`}
             >
               <div className="min-w-0">
                 <div className="flex items-center justify-between gap-1.5 mb-1">
-                  <h3 className={`${compact ? 'text-xs' : 'text-base @xl:text-lg'} font-bold text-[#FAF0DC] truncate`}>
+                  <h3 className={`${compact ? 'text-sm' : 'text-base @xl:text-lg'} font-bold text-[#FAF0DC] truncate`}>
                     {camp.title}
                   </h3>
                   <span
-                    className={`shrink-0 rounded border border-[#E5BC66]/50 bg-gradient-to-b ${camp.sealBg} font-display font-black text-[#FFF3D6] ${
-                      compact ? 'px-1 py-0 text-[9px]' : 'px-1.5 py-0.5 text-[11px]'
-                    }`}
+                    className={`shrink-0 rounded border border-[#E5BC66]/50 bg-gradient-to-b ${camp.sealBg} font-display font-black text-[#FFF3D6] px-1.5 py-0.5 text-[11px]`}
                   >
                     {camp.hanja}
                   </span>
                 </div>
                 <p
-                  className={`${compact ? 'text-[10px] mb-1' : 'text-xs mb-2.5'} font-medium truncate`}
+                  className={`${compact ? 'text-[11px] mb-1' : 'text-xs mb-2.5'} font-medium truncate`}
                   style={{ color: camp.accent }}
                 >
                   {camp.subtitle}
                 </p>
                 <p
                   className={`${
-                    compact ? 'text-[10px] leading-tight mb-1.5 line-clamp-2' : 'text-xs leading-relaxed mb-3.5'
+                    compact ? 'text-[11px] leading-snug mb-1.5 line-clamp-2' : 'text-xs leading-relaxed mb-3.5'
                   } text-[#B7A68E]`}
                 >
                   {camp.desc}
@@ -172,7 +173,7 @@ export const StarterCampModal: React.FC<StarterModalProps> = ({
 
                 <div
                   className={`border-t border-[#3B2D1F] ${
-                    compact ? 'pt-1.5 mb-2 space-y-1' : 'pt-3 mb-4 space-y-2'
+                    compact ? 'pt-1.5 mb-2 space-y-1' : 'pt-3 mb-4 space-y-2.5'
                   }`}
                 >
                   {camp.heroes.map((hid) => {
@@ -187,25 +188,23 @@ export const StarterCampModal: React.FC<StarterModalProps> = ({
                           element={h.element}
                           promotionTier={0}
                           size="xs"
-                          className={compact ? '!w-6 !h-6' : ''}
+                          className={compact ? '!w-7 !h-7' : ''}
                         />
                         <div className="min-w-0 flex-1">
                           <div
                             className={`${
-                              compact ? 'text-[11px]' : 'text-xs @xl:text-sm'
+                              compact ? 'text-xs' : 'text-sm'
                             } font-semibold text-[#F5ECD9] flex items-center gap-1 truncate`}
                           >
                             <span className="truncate">{h.name}</span>
                             {!compact && (
-                              <span className="text-[10.5px] font-mono-num text-[#B7A68E] shrink-0">
+                              <span className="text-[11px] font-mono-num text-[#B7A68E] shrink-0">
                                 D등급
                               </span>
                             )}
                           </div>
                           <div
-                            className={`${
-                              compact ? 'text-[9.5px]' : 'text-[11px]'
-                            } text-[#A89780] flex items-center gap-1 truncate`}
+                            className="text-[11px] text-[#A89780] flex items-center gap-1 truncate"
                           >
                             <span className="truncate">{cls.name}</span>
                             <span aria-hidden="true">·</span>
@@ -224,7 +223,7 @@ export const StarterCampModal: React.FC<StarterModalProps> = ({
                 type="button"
                 onClick={() => onSelectStarter(camp.heroes, camp.title)}
                 className={`w-full rounded-lg bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] hover:brightness-110 text-[#17110A] border border-[#F5D68E]/60 font-bold transition-all whitespace-nowrap cursor-pointer ${
-                  compact ? 'py-1.5 px-2 text-[11px]' : 'py-2.5 px-3 text-xs @xl:text-sm'
+                  compact ? 'py-2 px-2 text-xs' : 'min-h-[44px] py-2.5 px-3 text-sm'
                 }`}
               >
                 {compact ? '출사표 올리기' : '이 진영으로 거병 (D등급)'}
@@ -264,9 +263,9 @@ interface RecruitModalProps {
     bannerId: GachaBannerId
   ) => GachaPullResult[];
   onPromoteHero: (heroId: string, useSeals?: boolean) => void;
-  onPromoteGongsunRank: () => string;
-  onUpgradeGongsunSkill?: (mode: 'ONE' | 'FAST') => string;
-  onResetGongsunMaster: () => string;
+  onPromoteGongsunRank: (heroId?: string) => string;
+  onUpgradeGongsunSkill?: (mode: 'ONE' | 'FAST', heroId?: string) => string;
+  onResetGongsunMaster: (heroId?: string) => string;
   onDismantleMasterShards?: (heroId: string, count: number) => string;
   onBuyRecruitTicket?: (count: 1 | 5) => string;
   onClose: () => void;
@@ -302,6 +301,15 @@ const BANNER_META: Record<
     fallbackUrl: '/src/assets/images/hero_gongsunzan_1795924985127.jpg',
     thumbUrl: '/src/assets/images/hero_gongsunzan_1795924985127.jpg',
     featuredHeroId: 'gongsunzan',
+  },
+  PICKUP_ZHANGLIANG: {
+    title: '태평인공',
+    subtitle: '남은 시간: 상시 픽업 · 장량',
+    verticalChars: ['장', '량'],
+    splashUrl: '/src/assets/images/hero_zhangliang_1796836302967.jpg',
+    fallbackUrl: '/src/assets/images/hero_zhangliang_1796836302967.jpg',
+    thumbUrl: '/src/assets/images/hero_zhangliang_1796836302967.jpg',
+    featuredHeroId: 'zhangliang',
   },
   STANDARD: {
     title: '상시 모집',
@@ -350,7 +358,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
   const [masterHallTab, setMasterHallTab] = useState<MasterHallTab>('PROMOTE');
   const [masterFactionFilter, setMasterFactionFilter] = useState<'ALL' | Faction>('ALL');
   const [selectedMasterHeroId, setSelectedMasterHeroId] = useState<string | null>(() =>
-    roster.gongsunzan ? 'gongsunzan' : null
+    roster.gongsunzan ? 'gongsunzan' : roster.zhangliang ? 'zhangliang' : null
   );
   const [masterFeedback, setMasterFeedback] = useState<string | null>(null);
   const [showMasterRankPreview, setShowMasterRankPreview] = useState(false);
@@ -433,13 +441,20 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
             : 'none',
         }}
       >
-        <div className="relative aspect-[4/4.3] w-full overflow-hidden bg-[#120E0B]">
+        <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#120E0B]">
+          <img
+            src={tpl.portraitUrl}
+            alt=""
+            aria-hidden="true"
+            referrerPolicy="no-referrer"
+            className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-35 scale-110"
+          />
           <img
             src={tpl.portraitUrl}
             alt={tpl.name}
             referrerPolicy="no-referrer"
             style={getPortraitImgStyle(tpl.portraitUrl, 'tall')}
-            className={`w-full h-full object-cover ${!owned ? 'opacity-85' : ''}`}
+            className={`relative z-0 w-full h-full object-contain ${!owned ? 'opacity-85' : ''}`}
           />
           <div
             className="pointer-events-none absolute inset-0"
@@ -449,7 +464,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
             }}
           />
           <span
-            className="absolute top-1 left-1 w-5 h-5 rounded-xs flex items-center justify-center text-[10px] font-black border shadow"
+            className="absolute top-1 left-1 w-5 h-5 rounded-xs flex items-center justify-center text-[11px] font-black border shadow"
             style={{
               backgroundColor: factionMeta.bg,
               borderColor: factionMeta.border,
@@ -459,7 +474,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
             {factionMeta.short}
           </span>
           <span
-            className="absolute top-1 right-1 px-1 py-[1px] rounded text-[9.5px] font-mono-num font-black border border-white/15"
+            className="absolute top-1 right-1 px-1.5 py-[1px] rounded text-[10.5px] font-mono-num font-black border border-white/15"
             style={{
               background: isMaster
                 ? 'linear-gradient(180deg, #8B6520 0%, #573C0E 100%)'
@@ -472,7 +487,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
             {isMaster ? '명장' : owned ? borderMeta.label : '미보유'}
           </span>
           {mats > 0 && (
-            <span className="absolute bottom-1 right-1 px-1 rounded bg-black/80 text-[9.5px] font-mono-num font-bold text-[#F5D689]">
+            <span className="absolute bottom-1 right-1 px-1.5 rounded bg-black/80 text-[10.5px] font-mono-num font-bold text-[#F5D689]">
               조각 {mats}
             </span>
           )}
@@ -482,7 +497,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
           style={{ borderColor: isMaster ? '#E5BC6666' : '#4A3929' }}
         >
           <div
-            className="text-[11px] font-extrabold truncate"
+            className="text-xs font-extrabold truncate"
             style={{ color: isMaster ? '#F7D27A' : '#EFE5D5' }}
           >
             {tpl.name}
@@ -507,14 +522,21 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
         }`}
       >
         {/* === Full-bleed Gacha Splash Artwork Background === */}
-        <div className="absolute inset-0 pointer-events-none overflow-hidden">
+        <div className="absolute inset-0 pointer-events-none overflow-hidden bg-[#120D09]">
+          <img
+            src={splashFailed[activeBanner] ? banner.fallbackUrl : banner.splashUrl}
+            alt=""
+            aria-hidden="true"
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 w-full h-full object-cover blur-2xl opacity-45 scale-110 @md:hidden"
+          />
           <img
             src={splashFailed[activeBanner] ? banner.fallbackUrl : banner.splashUrl}
             alt={banner.title}
             referrerPolicy="no-referrer"
             onError={() => setSplashFailed((prev) => ({ ...prev, [activeBanner]: true }))}
-            className={`w-full h-full object-cover opacity-95 ${
-              compact ? 'object-[56%_22%]' : 'object-[54%_24%]'
+            className={`relative w-full h-full opacity-95 ${
+              compact ? 'object-cover object-[56%_22%]' : 'object-contain object-center @md:object-cover @md:object-[54%_24%]'
             }`}
           />
           <div
@@ -533,10 +555,10 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
           />
         </div>
 
-        {/* === Top Bar (Matching Reference Image 2) === */}
+        {/* === Top Bar === */}
         <header
           className={`relative z-10 shrink-0 flex items-center justify-between border-b border-[#6C5236]/40 ${
-            compact ? 'px-3 py-1' : 'px-4 @sm:px-6 py-2.5'
+            compact ? 'px-3 py-1' : 'px-3.5 @sm:px-6 py-2.5'
           }`}
         >
           <div className="flex items-center gap-2">
@@ -551,21 +573,21 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
               type="button"
               onClick={() => setDockOverlay(dockOverlay === 'HELP' ? null : 'HELP')}
               className={`${
-                compact ? 'w-5 h-5' : 'w-6 h-6'
+                compact ? 'w-6 h-6' : 'w-7 h-7'
               } rounded-full bg-[#2B2219]/85 border border-[#7C6242] flex items-center justify-center text-[#E5C996] hover:text-white cursor-pointer shrink-0`}
               aria-label="모집 확률 안내"
             >
-              <HelpCircle className={compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+              <HelpCircle className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          <div className={`flex items-center ${compact ? 'gap-1.5' : 'gap-2.5 @sm:gap-4'}`}>
+          <div className={`flex items-center ${compact ? 'gap-1.5' : 'gap-2 @sm:gap-4'}`}>
             <div
               className={`flex items-center gap-1 rounded bg-[#1B140E]/85 border border-[#6E5438] font-mono-num whitespace-nowrap ${
-                compact ? 'px-2 py-0.5 text-[10.5px]' : 'px-3 py-1 text-xs'
+                compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'
               }`}
             >
-              <Ticket className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-[#E56B4E]`} />
+              <Ticket className="w-3.5 h-3.5 text-[#E56B4E]" />
               <span className="text-[#D8C5A5]">등용패</span>
               <strong className={`text-[#FFF3D6] ${compact ? 'text-xs' : 'text-sm'}`}>
                 {recruitTickets}
@@ -573,10 +595,10 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
             </div>
             <div
               className={`flex items-center gap-1 rounded bg-[#1B140E]/85 border border-[#6E5438] font-mono-num whitespace-nowrap ${
-                compact ? 'px-2 py-0.5 text-[10.5px]' : 'px-3 py-1 text-xs'
+                compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'
               }`}
             >
-              <Coins className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-[#E5BC66]`} />
+              <Coins className="w-3.5 h-3.5 text-[#E5BC66]" />
               <strong className={`text-[#F6D788] ${compact ? 'text-xs' : 'text-sm'}`}>
                 {gold.toLocaleString()}
               </strong>
@@ -586,7 +608,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
               onClick={onClose}
               aria-label="닫기"
               className={`rounded-lg bg-[#231A12]/80 border border-[#6C5236]/60 text-[#E6CE9E] hover:text-white hover:bg-[#332519] cursor-pointer shrink-0 ${
-                compact ? 'p-1' : 'p-1.5'
+                compact ? 'p-1.5' : 'p-2'
               }`}
             >
               <ArrowLeft className={compact ? 'w-4 h-4' : 'w-5 h-5'} />
@@ -594,19 +616,21 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
           </div>
         </header>
 
-        {/* === Middle Body: Left Banner Selector + Center Vertical Name Tag + Right 4-Icon Dock === */}
+        {/* === Middle Body: Responsive Portrait Stack OR 3-Column Desktop/Compact === */}
         <div
-          className={`relative z-10 flex-1 min-h-0 flex items-stretch justify-between ${
-            compact ? 'px-2.5 py-1 gap-1.5' : 'px-3 @sm:px-6 py-3 gap-2'
+          className={`relative z-10 flex-1 min-h-0 flex justify-between ${
+            compact ? 'flex-row items-stretch px-2.5 py-1 gap-1.5' : 'flex-col @md:flex-row items-stretch px-3 @sm:px-6 py-2.5 @md:py-3 gap-2'
           }`}
         >
-          {/* Left Banner Switcher */}
+          {/* Banner Switcher */}
           <div
-            className={`shrink-0 flex flex-col justify-start ${
-              compact ? 'w-[138px] gap-1.5 pt-1' : 'w-44 @sm:w-52 gap-2.5 pt-2'
+            className={`shrink-0 ${
+              compact
+                ? 'w-[144px] flex flex-col justify-start gap-1.5 pt-1'
+                : 'grid grid-cols-3 @md:flex @md:flex-col w-full @md:w-52 gap-1.5 @md:gap-2.5 @md:pt-2'
             }`}
           >
-            {(['PICKUP_GONGSUNZAN', 'STANDARD'] as GachaBannerId[]).map((bid) => {
+            {(['PICKUP_GONGSUNZAN', 'PICKUP_ZHANGLIANG', 'STANDARD'] as GachaBannerId[]).map((bid) => {
               const info = BANNER_META[bid];
               const isSelected = activeBanner === bid;
               return (
@@ -616,7 +640,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                   data-testid={`gacha-banner-${bid}`}
                   onClick={() => setActiveBanner(bid)}
                   className={`relative flex items-center justify-between text-left transition-all cursor-pointer backdrop-blur-xs border-2 ${
-                    compact ? 'p-1.5 gap-1.5 rounded-md' : 'p-2.5 gap-2 rounded-lg'
+                    compact ? 'p-1.5 gap-1.5 rounded-md' : 'p-2 @md:p-2.5 gap-1.5 @md:gap-2 rounded-lg'
                   } ${
                     isSelected
                       ? 'bg-[#2C1F12]/90 border-[#E5BC66] shadow-[0_0_14px_rgba(229,188,102,0.35)]'
@@ -626,17 +650,21 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                   <div className="min-w-0 flex-1">
                     <div
                       className={`font-black truncate ${
-                        compact ? 'text-xs' : 'text-sm @sm:text-base'
+                        compact ? 'text-xs' : 'text-xs @md:text-sm @lg:text-base'
                       } ${isSelected ? 'text-[#FFE9AF]' : 'text-[#DFD0B7]'}`}
                     >
                       {info.title}
                     </div>
                     <div
                       className={`font-medium text-[#75D488] truncate ${
-                        compact ? 'text-[9px] mt-0' : 'text-[10px] mt-0.5'
+                        compact ? 'text-[10.5px] mt-0' : 'text-[10.5px] @md:text-[11px] mt-0.5'
                       }`}
                     >
-                      {bid === 'PICKUP_GONGSUNZAN' ? '명장 픽업 · 공손찬' : '상시 · 일반/명장'}
+                      {bid === 'PICKUP_GONGSUNZAN'
+                        ? '픽업 · 공손찬'
+                        : bid === 'PICKUP_ZHANGLIANG'
+                        ? '픽업 · 장량'
+                        : '상시 · 일반/명장'}
                     </div>
                   </div>
                   <img
@@ -645,13 +673,15 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                     referrerPolicy="no-referrer"
                     style={getPortraitImgStyle(info.thumbUrl, 'square')}
                     className={`${
-                      compact ? 'w-9 h-9' : 'w-11 h-11'
+                      compact ? 'w-9 h-9' : 'w-8 h-8 @md:w-11 @md:h-11'
                     } rounded object-cover border border-[#A5814C] shrink-0`}
                   />
                   {isSelected && (
                     <span
                       aria-hidden="true"
-                      className="absolute -right-[7px] top-1/2 -translate-y-1/2 w-2.5 h-2.5 rotate-45 bg-[#E5BC66] border-t border-r border-[#FFF2C6]"
+                      className={`absolute -right-[7px] top-1/2 -translate-y-1/2 w-2.5 h-2.5 rotate-45 bg-[#E5BC66] border-t border-r border-[#FFF2C6] ${
+                        compact ? 'block' : 'hidden @md:block'
+                      }`}
                     />
                   )}
                 </button>
@@ -661,21 +691,21 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
 
           {/* Center Hero Overlay Label & Inspect Button */}
           <div
-            className={`flex-1 min-w-0 relative flex flex-col justify-end items-end pointer-events-none ${
-              compact ? 'pb-1 pr-1' : 'pb-3 pr-2 @sm:pr-8'
+            className={`flex-1 min-h-0 min-w-0 relative flex flex-col justify-end items-end pointer-events-none ${
+              compact ? 'pb-1 pr-1' : 'pb-2 @md:pb-3 pr-2 @sm:pr-8'
             }`}
           >
             {/* Vertical Crimson Name Placard */}
             <div
               className={`pointer-events-auto absolute flex flex-col items-center rounded border border-[#E5BC66]/80 bg-gradient-to-b from-[#9E2A22]/95 to-[#5C130E]/95 shadow-xl ${
-                compact ? 'top-1.5 right-2 px-1.5 py-1.5' : 'top-6 right-4 @sm:right-12 px-2 py-2.5'
+                compact ? 'top-1.5 right-2 px-1.5 py-1.5' : 'top-2 @md:top-6 right-2 @sm:right-12 px-2 py-2'
               }`}
             >
               {banner.verticalChars.map((ch, idx) => (
                 <span
                   key={idx}
                   className={`${
-                    compact ? 'text-xs leading-[1.15]' : 'text-sm @sm:text-base leading-tight'
+                    compact ? 'text-xs leading-[1.15]' : 'text-xs @md:text-sm @sm:text-base leading-tight'
                   } font-black text-[#FFF2D4]`}
                 >
                   {ch}
@@ -687,26 +717,28 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
               type="button"
               onClick={() => setDockOverlay('DETAIL')}
               className={`pointer-events-auto inline-flex items-center gap-1 rounded-full bg-[#1C150F]/85 border border-[#8D6E46] font-bold text-[#F5E6C8] hover:border-[#E5BC66] cursor-pointer shadow-lg whitespace-nowrap ${
-                compact ? 'px-2.5 py-0.5 text-[10px]' : 'px-3 py-1 text-xs'
+                compact ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1.5 text-xs'
               }`}
             >
-              <Search className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-[#E5BC66]`} />
+              <Search className="w-3.5 h-3.5 text-[#E5BC66]" />
               상세정보
             </button>
           </div>
 
-          {/* Right Vertical 4-Icon Dock */}
+          {/* 4-Icon Dock */}
           <div
-            className={`shrink-0 flex flex-col items-center ${
-              compact ? 'w-[74px] justify-center gap-1' : 'w-20 @sm:w-24 justify-start gap-2.5 pt-1'
+            className={`shrink-0 ${
+              compact
+                ? 'w-[78px] flex flex-col items-center justify-center gap-1'
+                : 'grid grid-cols-4 @md:flex @md:flex-col w-full @md:w-24 items-center @md:justify-start gap-1.5 @md:gap-2.5 @md:pt-1'
             }`}
           >
             {(
               [
                 { id: 'HISTORY', label: '모집 기록', icon: ScrollText },
-                { id: 'POOL', label: '카드 풀 미리보기', icon: Shield },
+                { id: 'POOL', label: '카드 풀', icon: Shield },
                 { id: 'MASTER_HALL', label: '명장각', icon: Crown },
-                { id: 'PROMOTE_PACK', label: '모집 패키지', icon: Package },
+                { id: 'PROMOTE_PACK', label: '패키지', icon: Package },
               ] as const
             ).map((btn) => {
               const Icon = btn.icon;
@@ -716,20 +748,20 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                   type="button"
                   data-testid={`gacha-dock-${btn.id}`}
                   onClick={() => setDockOverlay(btn.id)}
-                  className={`w-full flex flex-col items-center justify-center rounded-lg bg-[#1A140F]/75 hover:bg-[#2B2016]/90 border border-[#665037]/60 hover:border-[#E5BC66] transition-all cursor-pointer group ${
-                    compact ? 'gap-0.5 py-1 px-0.5' : 'gap-1 p-1.5 @sm:p-2'
+                  className={`w-full flex flex-col items-center justify-center rounded-lg bg-[#1A140F]/80 hover:bg-[#2B2016]/90 border border-[#665037]/60 hover:border-[#E5BC66] transition-all cursor-pointer group ${
+                    compact ? 'gap-0.5 py-1 px-0.5' : 'gap-1 py-1.5 px-1 @md:p-2'
                   }`}
                 >
                   <div
                     className={`rounded-md bg-gradient-to-b from-[#493622] to-[#261B11] border border-[#9E7C4C] flex items-center justify-center group-hover:scale-105 transition-transform ${
-                      compact ? 'w-6 h-6' : 'w-8 h-8 @sm:w-9 @sm:h-9'
+                      compact ? 'w-6 h-6' : 'w-7 h-7 @md:w-9 @md:h-9'
                     }`}
                   >
                     <Icon className={`${compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} text-[#F3D186]`} />
                   </div>
                   <span
                     className={`font-bold text-[#F3E6CE] text-center leading-none whitespace-nowrap tracking-tight ${
-                      compact ? 'text-[9px]' : 'text-[10px] @sm:text-[11px]'
+                      compact ? 'text-[10.5px]' : 'text-[11px]'
                     }`}
                   >
                     {btn.label}
@@ -740,18 +772,18 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
           </div>
         </div>
 
-        {/* === Bottom Pull Bar (Compact Mobile Landscape & Desktop) === */}
+        {/* === Bottom Pull Bar (Compact Mobile Landscape & Portrait & Desktop) === */}
         <footer
           className={`relative z-10 shrink-0 flex flex-col items-center ${
-            compact ? 'px-3 pb-1.5 pt-0.5 gap-1' : 'px-4 @sm:px-6 pb-3.5 pt-2 gap-2.5'
+            compact ? 'px-3 pb-1.5 pt-0.5 gap-1' : 'px-3.5 @sm:px-6 pb-3.5 pt-2 gap-2.5'
           }`}
         >
           {/* Pity Notice Banner */}
           <div
             className={`rounded-full bg-gradient-to-r from-transparent via-[#231911]/90 to-transparent border-y border-[#7D613D]/60 text-center font-semibold text-[#EADBC2] ${
               compact
-                ? 'px-3 py-0.5 text-[10px] leading-tight whitespace-nowrap max-w-full truncate'
-                : 'px-5 py-1.5 text-[11px] @sm:text-xs'
+                ? 'px-3 py-0.5 text-[11px] leading-tight whitespace-nowrap max-w-full truncate'
+                : 'px-4 py-1.5 text-[11.5px] @sm:text-xs leading-snug'
             }`}
           >
             5회 모집당 <strong className="text-[#BD94F5]">정예 장수</strong> 보장(
@@ -768,17 +800,17 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
             {/* Left Count & Currency Toggle */}
             <div
               className={`flex items-center shrink-0 ${
-                compact ? 'gap-1.5 text-[10.5px]' : 'gap-2.5 text-xs'
+                compact ? 'gap-1.5 text-[11px]' : 'gap-2 text-xs'
               }`}
             >
               <span className="font-mono-num text-[#B6E098] font-bold whitespace-nowrap">
                 보유 무장: {recruitedCount}/{allHeroes.length}
               </span>
-              <div className="flex items-center p-0.5 rounded bg-[#1C150F]/90 border border-[#5D4730] text-[10px] @sm:text-[11px] shrink-0">
+              <div className="flex items-center p-0.5 rounded bg-[#1C150F]/90 border border-[#5D4730] text-[11px] shrink-0">
                 <button
                   type="button"
                   onClick={() => setCurrencyMode('TICKET')}
-                  className={`px-1.5 @sm:px-2 py-0.5 rounded font-bold cursor-pointer whitespace-nowrap ${
+                  className={`px-2 py-0.5 rounded font-bold cursor-pointer whitespace-nowrap ${
                     effectiveCurrency === 'TICKET'
                       ? 'bg-[#D4A853] text-[#17110A]'
                       : 'text-[#B7A68E] hover:text-white'
@@ -789,7 +821,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setCurrencyMode('GOLD')}
-                  className={`px-1.5 @sm:px-2 py-0.5 rounded font-bold cursor-pointer whitespace-nowrap ${
+                  className={`px-2 py-0.5 rounded font-bold cursor-pointer whitespace-nowrap ${
                     effectiveCurrency === 'GOLD'
                       ? 'bg-[#D4A853] text-[#17110A]'
                       : 'text-[#B7A68E] hover:text-white'
@@ -860,7 +892,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
             {/* Right Checkboxes */}
             <div
               className={`flex flex-col items-end shrink-0 text-[#DED0B8] ${
-                compact ? 'gap-0.5 text-[9.5px]' : 'gap-1 text-[11px]'
+                compact ? 'gap-0.5 text-[10.5px]' : 'gap-1 text-xs'
               }`}
             >
               <label className="inline-flex items-center gap-1 cursor-pointer select-none whitespace-nowrap">
@@ -1104,7 +1136,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                         <Crown className="w-4 h-4 text-[#F5D689]" />
                         <span className="text-sm font-extrabold text-[#F5D689]">명장</span>
                         <span className="text-xs font-mono-num font-bold text-[#EFE5D1]">
-                          종합 확률: {activeBanner === 'PICKUP_GONGSUNZAN' ? '2.50%' : '1.50%'}
+                          종합 확률: {activeBanner !== 'STANDARD' ? '2.50%' : '1.50%'}
                         </span>
                       </div>
                       {visibleMasters.length === 0 ? (
@@ -1116,7 +1148,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                           className={`grid ${
                             compact
                               ? 'grid-cols-6 gap-2'
-                              : 'grid-cols-4 @sm:grid-cols-6 @md:grid-cols-7 gap-2.5'
+                              : 'grid-cols-3 @sm:grid-cols-5 @md:grid-cols-7 gap-2.5'
                           }`}
                         >
                           {visibleMasters.map((h) => renderPoolHeroCard(h.id, true))}
@@ -1140,14 +1172,14 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                           <Shield className="w-4 h-4 text-[#A97BE6]" />
                           <span className="text-sm font-extrabold text-[#EFE5D1]">일반 · 정예 장수</span>
                           <span className="text-xs font-mono-num font-bold text-[#DFD0B7]">
-                            종합 확률: {activeBanner === 'PICKUP_GONGSUNZAN' ? '33.82%' : '34.50%'}
+                            종합 확률: {activeBanner !== 'STANDARD' ? '33.82%' : '34.50%'}
                           </span>
                         </div>
                         <div
                           className={`grid ${
                             compact
                               ? 'grid-cols-6 gap-2'
-                              : 'grid-cols-4 @sm:grid-cols-6 @md:grid-cols-7 gap-2.5'
+                              : 'grid-cols-3 @sm:grid-cols-5 @md:grid-cols-7 gap-2.5'
                           }`}
                         >
                           {elitePool.map((h) => renderPoolHeroCard(h.id))}
@@ -1160,14 +1192,14 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                             <Shield className="w-4 h-4 text-[#4F94D4]" />
                             <span className="text-sm font-extrabold text-[#EFE5D1]">일반 · 편장</span>
                             <span className="text-xs font-mono-num font-bold text-[#DFD0B7]">
-                              종합 확률: {activeBanner === 'PICKUP_GONGSUNZAN' ? '63.68%' : '64.00%'}
+                              종합 확률: {activeBanner !== 'STANDARD' ? '63.68%' : '64.00%'}
                             </span>
                           </div>
                           <div
                             className={`grid ${
                               compact
                                 ? 'grid-cols-6 gap-2'
-                                : 'grid-cols-4 @sm:grid-cols-6 @md:grid-cols-7 gap-2.5'
+                                : 'grid-cols-3 @sm:grid-cols-5 @md:grid-cols-7 gap-2.5'
                             }`}
                           >
                             {standardPool.map((h) => renderPoolHeroCard(h.id))}
@@ -1213,9 +1245,9 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                 </button>
               </div>
 
-              <div className="flex-1 min-h-0 flex">
-                {/* Left Vertical Sub-Tabs: 승급 / 분해 / 되돌리기 (Image 4) */}
-                <div className="w-16 @sm:w-20 shrink-0 border-r border-[#5D4634] bg-[#2D2119] p-1.5 flex flex-col gap-2">
+              <div className="flex-1 min-h-0 flex flex-col @md:flex-row overflow-y-auto @md:overflow-hidden">
+                {/* Left Vertical Sub-Tabs on Desktop / Top Row on Mobile */}
+                <div className="w-full @md:w-20 shrink-0 border-b @md:border-b-0 @md:border-r border-[#5D4634] bg-[#2D2119] p-1.5 grid grid-cols-3 @md:flex @md:flex-col gap-1.5 @md:gap-2">
                   {(
                     [
                       { id: 'PROMOTE', label: '승급' },
@@ -1231,7 +1263,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                         setMasterHallTab(tab.id);
                         setMasterFeedback(null);
                       }}
-                      className={`py-3 px-1 rounded border text-xs font-extrabold transition-all cursor-pointer text-center ${
+                      className={`py-2 @md:py-3 px-1 rounded border text-xs font-extrabold transition-all cursor-pointer text-center ${
                         masterHallTab === tab.id
                           ? 'bg-gradient-to-b from-[#E0B04E] to-[#B07C25] border-[#FFE3A0] text-[#1A1006]'
                           : 'bg-[#3D2E23] border-[#664F3C] text-[#DFCEB3] hover:text-white'
@@ -1244,7 +1276,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
 
                 {/* Middle Selection Grid: 승급 무장 선택 (ONLY 명장; EMPTY if player owns none!) */}
                 <div
-                  className={`w-[44%] shrink-0 border-r border-[#5D4634] bg-[#33261E] flex flex-col justify-between ${
+                  className={`w-full @md:w-[44%] shrink-0 border-b @md:border-b-0 @md:border-r border-[#5D4634] bg-[#33261E] flex flex-col justify-between max-h-[240px] @md:max-h-none ${
                     compact ? 'p-2' : 'p-3'
                   }`}
                 >
@@ -1265,8 +1297,8 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                       >
                         <Crown className="w-7 h-7 text-[#8A704E] opacity-70" />
                         <div className="font-bold text-[#DFCEB3]">보유 중인 명장이 없습니다</div>
-                        <div className="text-[10.5px] text-[#A8967E]">
-                          명장각은 명장 전용 공간입니다. 명장 모집에서 공손찬을 영입하면 금색 테두리 초상화로 표시됩니다.
+                        <div className="text-[11px] text-[#A8967E]">
+                          명장각은 명장 전용 공간입니다. 명장 모집에서 공손찬·장량을 영입하면 금색 테두리 초상화로 표시됩니다.
                         </div>
                       </div>
                     ) : (
@@ -1294,16 +1326,23 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                                 boxShadow: '0 4px 12px rgba(229,188,102,0.4)',
                               }}
                             >
-                              <div className="relative aspect-[4/4.3] w-full overflow-hidden">
+                              <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#120E0B]">
+                                <img
+                                  src={tpl.portraitUrl}
+                                  alt=""
+                                  aria-hidden="true"
+                                  referrerPolicy="no-referrer"
+                                  className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-35 scale-110"
+                                />
                                 <img
                                   src={tpl.portraitUrl}
                                   alt={tpl.name}
                                   referrerPolicy="no-referrer"
                                   style={getPortraitImgStyle(tpl.portraitUrl, 'tall')}
-                                  className="w-full h-full object-cover"
+                                  className="relative z-0 w-full h-full object-contain"
                                 />
                                 <span
-                                  className="absolute top-1 left-1 w-5 h-5 rounded-xs flex items-center justify-center text-[10px] font-black border"
+                                  className="absolute top-1 left-1 w-5 h-5 rounded-xs flex items-center justify-center text-[11px] font-black border"
                                   style={{
                                     backgroundColor: factionMeta.bg,
                                     borderColor: factionMeta.border,
@@ -1313,13 +1352,13 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                                   {factionMeta.short}
                                 </span>
                                 {gRank > 0 && (
-                                  <span className="absolute bottom-1 left-1/2 -translate-x-1/2 px-1 rounded bg-black/80 text-[9px] font-bold text-[#F7D27A] whitespace-nowrap">
+                                  <span className="absolute bottom-1 left-1/2 -translate-x-1/2 px-1.5 rounded bg-black/80 text-[10.5px] font-bold text-[#F7D27A] whitespace-nowrap">
                                     ★{gRank}
                                   </span>
                                 )}
                               </div>
                               <div className="px-1 py-1 text-center bg-[#231A13] border-t border-[#E5BC66]/50">
-                                <div className="text-[11px] font-extrabold text-[#F7D27A] truncate">
+                                <div className="text-xs font-extrabold text-[#F7D27A] truncate">
                                   {tpl.name}
                                 </div>
                               </div>
@@ -1378,11 +1417,14 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                   ) : (
                     (() => {
                       const tpl = HERO_TEMPLATES[activeMasterHero.id];
+                      const masterMeta = getMasterSkillMeta(activeMasterHero.id);
+                      const masterBaseTrait = getMasterBaseTrait(activeMasterHero.id);
+                      const masterRanks = getMasterRanksForHero(activeMasterHero.id);
                       const gRank = getGongsunMasterRank(activeMasterHero);
                       const skillLv = getGongsunMasterSkillLevel(activeMasterHero);
                       const skillCap = getGongsunSkillCap(gRank);
-                      const nextRankDef = getNextGongsunMasterRankDef(gRank);
-                      const curRankDef = gRank > 0 ? GONGSUNZAN_MASTER_RANKS[gRank - 1] : null;
+                      const nextRankDef = getNextGongsunMasterRankDef(gRank, activeMasterHero.id);
+                      const curRankDef = gRank > 0 ? masterRanks[gRank - 1] : null;
                       const ownedShards = heroMaterials[activeMasterHero.id] ?? 0;
                       const fastPlan = getGongsunFastUpgradePlan(activeMasterHero, masterBooks);
                       const spent = getGongsunMasterSpentTotals(activeMasterHero);
@@ -1412,7 +1454,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                                   {curRankDef ? curRankDef.displayName : `${tpl.name} (명장 기본)`}
                                 </div>
                                 <div className="text-[11px] font-mono-num text-[#DED0B8]">
-                                  {GONGSUNZAN_MASTER_SKILL_META.name} Lv.{skillLv} / {skillCap}
+                                  {masterMeta.name} Lv.{skillLv} / {skillCap}
                                 </div>
                                 <div className="text-[10.5px] font-mono-num text-[#BFA882] mt-0.5">
                                   조각 <strong className="text-[#F5D689]">{ownedShards}</strong> · 동일 진영(군){' '}
@@ -1432,10 +1474,10 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                               <div className="space-y-2.5 text-xs">
                                 <div className="p-2.5 rounded bg-[#201711] border border-[#544130]">
                                   <div className="font-bold text-[#E5BC66] mb-0.5">
-                                    {GONGSUNZAN_BASE_MASTER_TRAIT.title}
+                                    {masterBaseTrait.title}
                                   </div>
                                   <div className="text-[11px] text-[#DED0B8]">
-                                    {GONGSUNZAN_BASE_MASTER_TRAIT.description}
+                                    {masterBaseTrait.description}
                                   </div>
                                 </div>
 
@@ -1467,7 +1509,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
 
                                 {showMasterRankPreview && (
                                   <div className="p-2 rounded bg-[#1B130E] border border-[#544130] space-y-1 max-h-36 overflow-y-auto">
-                                    {GONGSUNZAN_MASTER_RANKS.map((r) => (
+                                    {masterRanks.map((r) => (
                                       <div
                                         key={r.rank}
                                         className={`text-[10.5px] p-1 rounded ${
@@ -1533,7 +1575,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                                       spent.shardsSpent === 0 &&
                                       spent.factionTokensSpent === 0
                                     }
-                                    onClick={() => setMasterFeedback(onResetGongsunMaster())}
+                                    onClick={() => setMasterFeedback(onResetGongsunMaster(activeMasterHero.id))}
                                     className={`w-full py-2 rounded font-extrabold flex items-center justify-center gap-1.5 ${
                                       spent.booksSpent > 0 ||
                                       spent.shardsSpent > 0 ||
@@ -1558,7 +1600,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                                 disabled={fastPlan.levelsGained <= 0 || !onUpgradeGongsunSkill}
                                 onClick={() => {
                                   if (onUpgradeGongsunSkill) {
-                                    setMasterFeedback(onUpgradeGongsunSkill('FAST'));
+                                    setMasterFeedback(onUpgradeGongsunSkill('FAST', activeMasterHero.id));
                                   }
                                 }}
                                 className={`px-3 py-1.5 rounded border text-xs font-extrabold whitespace-nowrap ${
@@ -1574,7 +1616,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                                 type="button"
                                 data-testid="master-hall-promote-btn"
                                 disabled={!canPromoteNext}
-                                onClick={() => setMasterFeedback(onPromoteGongsunRank())}
+                                onClick={() => setMasterFeedback(onPromoteGongsunRank(activeMasterHero.id))}
                                 className={`flex-1 py-2 px-4 rounded border text-xs @sm:text-sm font-black whitespace-nowrap ${
                                   canPromoteNext
                                     ? 'bg-gradient-to-b from-[#E5BC66] to-[#B07D26] border-[#FFE4A0] text-[#171005] cursor-pointer shadow'
@@ -1660,7 +1702,12 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                               </span>
                             </div>
                             <div className="text-[10.5px] text-[#9E8B73]">
-                              {entry.bannerId === 'PICKUP_GONGSUNZAN' ? '백마질삭' : '상시 모집'} · {entry.day}일차
+                              {entry.bannerId === 'PICKUP_GONGSUNZAN'
+                                ? '백마질삭'
+                                : entry.bannerId === 'PICKUP_ZHANGLIANG'
+                                ? '태평인공'
+                                : '상시 모집'}{' '}
+                              · {entry.day}일차
                             </div>
                           </div>
                         </div>
@@ -1909,7 +1956,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                   <>
                     <div className="p-3 rounded bg-[#1E1610] border border-[#544130] space-y-1.5">
                       <div className="font-extrabold text-[#F5D689]">등급 및 뽑기 확률</div>
-                      <div>· 명장 (설정된 명장 공손찬 단독): 2.50% (백마질삭) / 1.50% (상시)</div>
+                      <div>· 명장 (공손찬 · 장량, 각 픽업 배너 70% 집중): 2.50% (명장 픽업) / 1.50% (상시)</div>
                       <div>· 일반 정예 장수 (S/A 풀): 33.82% · 편장 (B 풀): 63.68%</div>
                       <div>· 5회 모집마다 최소 정예 장수 1명 보장, 60회 모집 시 명장 확정!</div>
                     </div>
@@ -1950,7 +1997,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                         <p className="leading-relaxed text-[#DFD0B7]">{fTpl.bio}</p>
                         <div className="p-2.5 rounded bg-[#1E1610] border border-[#544130] text-[11px] text-[#F5D689]">
                           {isMasterEligibleHero(fTpl.id)
-                            ? '※ 현재 설정된 유일한 명장입니다. 영입 시 금색 테두리 및 명장각 전용 기능이 해금됩니다.'
+                            ? '※ 명장 등급 장수입니다. 영입 시 금색 테두리 및 명장각 · 명장 전용 증표 기능이 해금됩니다.'
                             : '※ 상시 모집에서는 모든 일반 장수와 설정된 명장을 확률적으로 영입할 수 있습니다.'}
                         </div>
                       </>

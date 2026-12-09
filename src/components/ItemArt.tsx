@@ -587,12 +587,19 @@ export const ItemArt: React.FC<ItemArtProps> = ({
         <>
           <img
             src={src}
+            alt=""
+            aria-hidden="true"
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 w-full h-full object-cover blur-sm opacity-35 scale-110 pointer-events-none select-none"
+          />
+          <img
+            src={src}
             alt={name}
             referrerPolicy="no-referrer"
             onError={() => setFailed(true)}
-            className={`w-full h-full object-cover ${isGearSlot ? 'scale-[1.13]' : 'scale-[1.06]'}`}
+            className="relative z-[1] w-full h-full object-contain"
           />
-          <div className="pointer-events-none absolute inset-0 rounded-[7px] ring-1 ring-inset ring-white/15 bg-gradient-to-b from-white/10 via-transparent to-black/25" />
+          <div className="pointer-events-none absolute inset-0 z-[2] rounded-[7px] ring-1 ring-inset ring-white/15 bg-gradient-to-b from-white/10 via-transparent to-black/25" />
         </>
       ) : showFlagFallback ? (
         <TroopFlagFallbackArt name={name} rarity={rarity} />

@@ -60,9 +60,24 @@ import {
   createInitialBonds,
   generateSandboxMissions,
   getGongsunSkillLevelDef,
+  getMasterSkillLevelDef,
+  getMasterSkillMeta,
   isMasterEligibleHero,
   makePairKey,
 } from './data/gameData';
+import {
+  MASTER_EMBLEM_MAP,
+  MAX_MASTER_EMBLEMS_PER_HERO,
+  MAX_MASTER_EMBLEM_LEVEL,
+  normalizeMasterEmblemsState,
+} from './data/masterEmblems';
+import {
+  MAX_TALISMAN_LEVEL,
+  SPECIAL_TALISMAN_MAP,
+  getTalismanUpgradeCosts,
+  getTalismanUpgradeSuccessRate,
+  normalizeSpecialTalismansState,
+} from './data/specialTalismans';
 import {
   HERO_STAT_SHOP_ITEMS,
   RPG_TRAIT_DEFS,
@@ -121,6 +136,8 @@ import {
   InventoryItem,
   ItemInscriptionId,
   ItemSlot,
+  MasterEmblemId,
+  MasterEmblemState,
   MasterTreasureInstance,
   MasterTreasureMaterialId,
   MasterTreasureSlotId,
@@ -132,6 +149,8 @@ import {
   RpgTraitId,
   SkillBookGrade,
   SpecialRegimentState,
+  SpecialTalismanId,
+  SpecialTalismanState,
   StrategicFlagState,
   TaehakCurriculumId,
   TrainingBattlefieldId,
@@ -420,8 +439,8 @@ function createHeroInstance(heroId: string): HeroInstance {
     unspentPoints: 0,
     allocatedStats: { str: 0, int: 0, ldr: 0, agi: 0 },
     promotionTier: STARTING_PROMOTION_TIER,
-    gongsunMasterRank: heroId === 'gongsunzan' ? 0 : undefined,
-    gongsunMasterSkillLevel: heroId === 'gongsunzan' ? 1 : undefined,
+    gongsunMasterRank: isMasterEligibleHero(heroId) ? 0 : undefined,
+    gongsunMasterSkillLevel: isMasterEligibleHero(heroId) ? 1 : undefined,
     elementLevel: 1,
     affection: 0,
     legendAwakened: false,
@@ -555,6 +574,8 @@ function createEmptySave(): GameSaveState {
     strategicFlags: normalizeStrategicFlags({}),
     warArts: normalizeWarArts({}),
     commandSeals: normalizeCommandSeals({}),
+    masterEmblems: normalizeMasterEmblemsState(undefined),
+    specialTalismans: normalizeSpecialTalismansState(undefined),
     horses: [
       createRandomBasicHorse({
         id: 'horse_starter_1',
@@ -688,18 +709,16 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
       }
       const rawTier = typeof h.promotionTier === 'number' ? h.promotionTier : 0;
       const safeTier = Math.max(0, Math.min(4, rawTier)) as HeroInstance['promotionTier'];
-      const gongsunMasterRank =
-        hid === 'gongsunzan'
-          ? getGongsunMasterRank({ id: hid, gongsunMasterRank: h.gongsunMasterRank })
-          : undefined;
-      const gongsunMasterSkillLevel =
-        hid === 'gongsunzan'
-          ? getGongsunMasterSkillLevel({
-              id: hid,
-              gongsunMasterRank,
-              gongsunMasterSkillLevel: h.gongsunMasterSkillLevel,
-            })
-          : undefined;
+      const gongsunMasterRank = isMasterEligibleHero(hid)
+        ? getGongsunMasterRank({ id: hid, gongsunMasterRank: h.gongsunMasterRank })
+        : undefined;
+      const gongsunMasterSkillLevel = isMasterEligibleHero(hid)
+        ? getGongsunMasterSkillLevel({
+            id: hid,
+            gongsunMasterRank,
+            gongsunMasterSkillLevel: h.gongsunMasterSkillLevel,
+          })
+        : undefined;
       const LEGACY_SKILL_MIGRATION: Record<string, string> = {
         tac_diamond: 'tac_iron_aegis',
         tac_barrier: 'tac_spear_wall',
@@ -926,6 +945,8 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
         parsed.commandSeals,
         new Set(Object.keys(hydratedRoster))
       ),
+      masterEmblems: normalizeMasterEmblemsState(parsed.masterEmblems),
+      specialTalismans: normalizeSpecialTalismansState(parsed.specialTalismans),
       citadelMasterForgeInvestment:
         typeof parsed.citadelMasterForgeInvestment === 'number' &&
         Number.isFinite(parsed.citadelMasterForgeInvestment)
@@ -1427,6 +1448,8 @@ export default function App() {
   const [armoryTreasureShopNonce, setArmoryTreasureShopNonce] = useState(0);
   const [troopHallInitialMode, setTroopHallInitialMode] = useState<'TROOP' | 'FLAG' | 'BOOK' | 'SEAL'>('TROOP');
   const [troopHallModeNonce, setTroopHallModeNonce] = useState(0);
+  const [troopHallInitialScope, setTroopHallInitialScope] = useState<'NORMAL' | 'SPECIAL'>('NORMAL');
+  const [troopHallScopeNonce, setTroopHallScopeNonce] = useState(0);
   const [citadelInitialTab, setCitadelInitialTab] = useState<CitadelTab>('MAP');
   const [citadelTabNonce, setCitadelTabNonce] = useState(0);
   const [viewportSize, setViewportSize] = useState(() => ({
@@ -1455,9 +1478,9 @@ export default function App() {
   const [forcedLandscape, setForcedLandscape] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem('samguk_forced_landscape_v1');
-      return saved === null ? true : saved === 'true';
+      return saved === 'true';
     } catch {
-      return true;
+      return false;
     }
   });
 
@@ -1576,8 +1599,9 @@ export default function App() {
     let pityCount = save.gachaPityCount ?? 0;
     let highPityCount = save.gachaHighPityCount ?? 0;
 
-    const masterRate = bannerId === 'PICKUP_GONGSUNZAN' ? 2.5 : 1.5;
-    const eliteRate = bannerId === 'PICKUP_GONGSUNZAN' ? 33.82 : 34.5;
+    const isPickupBanner = bannerId === 'PICKUP_GONGSUNZAN' || bannerId === 'PICKUP_ZHANGLIANG';
+    const masterRate = isPickupBanner ? 2.5 : 1.5;
+    const eliteRate = isPickupBanner ? 33.82 : 34.5;
 
     for (let i = 0; i < count; i++) {
       pityCount += 1;
@@ -1602,17 +1626,30 @@ export default function App() {
         highPityCount = 0;
       }
 
-      const candidatePool = pickedMaster
-        ? masterPool
-        : pickedElite
-        ? elitePool.length > 0
-          ? elitePool
-          : standardPool
-        : standardPool.length > 0
-        ? standardPool
-        : elitePool;
-
-      const picked = candidatePool[Math.floor(Math.random() * candidatePool.length)];
+      let picked = standardPool[0] ?? allHeroes[0];
+      if (pickedMaster) {
+        const featuredId =
+          bannerId === 'PICKUP_GONGSUNZAN'
+            ? 'gongsunzan'
+            : bannerId === 'PICKUP_ZHANGLIANG'
+            ? 'zhangliang'
+            : null;
+        const featuredHero = featuredId ? masterPool.find((m) => m.id === featuredId) : null;
+        if (featuredHero && Math.random() < 0.7) {
+          picked = featuredHero;
+        } else {
+          picked = masterPool[Math.floor(Math.random() * masterPool.length)];
+        }
+      } else {
+        const candidatePool = pickedElite
+          ? elitePool.length > 0
+            ? elitePool
+            : standardPool
+          : standardPool.length > 0
+          ? standardPool
+          : elitePool;
+        picked = candidatePool[Math.floor(Math.random() * candidatePool.length)];
+      }
       const alreadyOwned = Boolean(nextRoster[picked.id]);
       const isMaster = isMasterEligibleHero(picked.id);
 
@@ -3056,6 +3093,233 @@ export default function App() {
       };
     });
     return result;
+  };
+
+  const handleUnlockMasterEmblem = (emblemId: string): { ok: boolean; message: string } => {
+    const def = MASTER_EMBLEM_MAP[emblemId as MasterEmblemId];
+    if (!def) return { ok: false, message: '존재하지 않는 명장 증표입니다.' };
+    const norm = normalizeMasterEmblemsState(save.masterEmblems);
+    if (norm[emblemId]?.unlocked) {
+      return { ok: false, message: `${def.name}은(는) 이미 해금되어 있습니다.` };
+    }
+    if (save.gold < def.unlockGold || save.classManuals < def.unlockManuals) {
+      return {
+        ok: false,
+        message: `${def.name} 해금에는 은화 ${def.unlockGold} · 병종 교본 ${def.unlockManuals}개가 필요합니다.`,
+      };
+    }
+    playSfx('levelup');
+    setSave((prev) => {
+      const latest = normalizeMasterEmblemsState(prev.masterEmblems);
+      if (latest[emblemId]?.unlocked) return prev;
+      if (prev.gold < def.unlockGold || prev.classManuals < def.unlockManuals) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - def.unlockGold,
+        classManuals: prev.classManuals - def.unlockManuals,
+        masterEmblems: normalizeMasterEmblemsState({
+          ...latest,
+          [emblemId]: { unlocked: true, level: 1, assignedHeroId: undefined },
+        }),
+      };
+    });
+    return {
+      ok: true,
+      message: `${def.name} (${def.hanja}) 증표를 Lv.1로 해금했습니다. 명장에게 장착해 주세요!`,
+    };
+  };
+
+  const handleUpgradeMasterEmblem = (emblemId: string): { ok: boolean; message: string } => {
+    const def = MASTER_EMBLEM_MAP[emblemId as MasterEmblemId];
+    if (!def) return { ok: false, message: '존재하지 않는 명장 증표입니다.' };
+    const norm = normalizeMasterEmblemsState(save.masterEmblems);
+    const cur = norm[emblemId];
+    if (!cur?.unlocked) {
+      return { ok: false, message: `${def.name}을(를) 먼저 해금하세요.` };
+    }
+    if (cur.level >= MAX_MASTER_EMBLEM_LEVEL) {
+      return { ok: false, message: `${def.name}은(는) 이미 최고 Lv.${MAX_MASTER_EMBLEM_LEVEL}입니다.` };
+    }
+    const costGold = def.upgradeGoldBase + (cur.level - 1) * 90;
+    if (save.gold < costGold) {
+      return { ok: false, message: `증표 강화에는 은화 ${costGold.toLocaleString()}가 필요합니다.` };
+    }
+    playSfx('levelup');
+    const nextLv = cur.level + 1;
+    setSave((prev) => {
+      const latest = normalizeMasterEmblemsState(prev.masterEmblems);
+      const st = latest[emblemId];
+      if (!st?.unlocked || st.level >= MAX_MASTER_EMBLEM_LEVEL) return prev;
+      const needGold = def.upgradeGoldBase + (st.level - 1) * 90;
+      if (prev.gold < needGold) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - needGold,
+        masterEmblems: normalizeMasterEmblemsState({
+          ...latest,
+          [emblemId]: { ...st, level: st.level + 1 },
+        }),
+      };
+    });
+    return { ok: true, message: `${def.name} Lv.${nextLv} 강화 완료!` };
+  };
+
+  const handleAssignMasterEmblem = (
+    emblemId: string,
+    heroId: string | undefined
+  ): { ok: boolean; message: string } => {
+    const def = MASTER_EMBLEM_MAP[emblemId as MasterEmblemId];
+    if (!def) return { ok: false, message: '존재하지 않는 명장 증표입니다.' };
+    const norm = normalizeMasterEmblemsState(save.masterEmblems);
+    const cur = norm[emblemId];
+    if (!cur?.unlocked) {
+      return { ok: false, message: `${def.name}을(를) 먼저 해금해야 장착할 수 있습니다.` };
+    }
+    if (heroId) {
+      if (!isMasterEligibleHero(heroId)) {
+        const hName = HERO_TEMPLATES[heroId]?.name ?? heroId;
+        return {
+          ok: false,
+          message: `${hName} 장수는 명장이 아니므로 명장 전용 증표를 장착할 수 없습니다.`,
+        };
+      }
+      if (!save.roster[heroId]) {
+        return { ok: false, message: '보유하지 않은 명장에는 장착할 수 없습니다.' };
+      }
+      const equippedCount = Object.values(norm).filter(
+        (s) => s.unlocked && s.assignedHeroId === heroId
+      ).length;
+      if (cur.assignedHeroId !== heroId && equippedCount >= MAX_MASTER_EMBLEMS_PER_HERO) {
+        const mName = HERO_TEMPLATES[heroId]?.name ?? heroId;
+        return {
+          ok: false,
+          message: `${mName}은(는) 이미 명장 증표 ${MAX_MASTER_EMBLEMS_PER_HERO}개를 모두 장착했습니다.`,
+        };
+      }
+    }
+    playSfx('select');
+    setSave((prev) => {
+      const latest = normalizeMasterEmblemsState(prev.masterEmblems);
+      const st = latest[emblemId];
+      if (!st?.unlocked) return prev;
+      if (heroId && (!isMasterEligibleHero(heroId) || !prev.roster[heroId])) return prev;
+      if (heroId && st.assignedHeroId !== heroId) {
+        const cnt = Object.values(latest).filter(
+          (s) => s.unlocked && s.assignedHeroId === heroId
+        ).length;
+        if (cnt >= MAX_MASTER_EMBLEMS_PER_HERO) return prev;
+      }
+      return {
+        ...prev,
+        masterEmblems: normalizeMasterEmblemsState({
+          ...latest,
+          [emblemId]: { ...st, assignedHeroId: heroId },
+        }),
+      };
+    });
+    if (!heroId) {
+      return { ok: true, message: `${def.name} 장착을 해제했습니다.` };
+    }
+    const mName = HERO_TEMPLATES[heroId]?.name ?? heroId;
+    return { ok: true, message: `${mName}(명장)에게 ${def.name} 장착 완료!` };
+  };
+
+  const handleUnlockSpecialTalisman = (
+    talismanId: string
+  ): { ok: boolean; message: string } => {
+    const def = SPECIAL_TALISMAN_MAP[talismanId as SpecialTalismanId];
+    if (!def) return { ok: false, message: '존재하지 않는 탈리스만입니다.' };
+    const norm = normalizeSpecialTalismansState(save.specialTalismans);
+    if (norm[talismanId]?.unlocked) {
+      return { ok: false, message: `${def.name}은(는) 이미 개방되어 있습니다.` };
+    }
+    if (save.gold < def.unlockGold || save.classManuals < def.unlockManuals) {
+      return {
+        ok: false,
+        message: `${def.name} 개방에는 은화 ${def.unlockGold} · 병종 교본 ${def.unlockManuals}개가 필요합니다.`,
+      };
+    }
+    playSfx('levelup');
+    setSave((prev) => {
+      const latest = normalizeSpecialTalismansState(prev.specialTalismans);
+      if (latest[talismanId]?.unlocked) return prev;
+      if (prev.gold < def.unlockGold || prev.classManuals < def.unlockManuals) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - def.unlockGold,
+        classManuals: prev.classManuals - def.unlockManuals,
+        specialTalismans: normalizeSpecialTalismansState({
+          ...latest,
+          [talismanId]: { unlocked: true, level: 1, failBonusPct: 0 },
+        }),
+      };
+    });
+    return { ok: true, message: `${def.name} (+1강) 개방 완료! 전군에 효과가 즉시 누적됩니다.` };
+  };
+
+  const handleUpgradeSpecialTalisman = (
+    talismanId: string
+  ): { ok: boolean; message: string } => {
+    const def = SPECIAL_TALISMAN_MAP[talismanId as SpecialTalismanId];
+    if (!def) return { ok: false, message: '존재하지 않는 탈리스만입니다.' };
+    const norm = normalizeSpecialTalismansState(save.specialTalismans);
+    const cur = norm[talismanId];
+    if (!cur?.unlocked) {
+      return { ok: false, message: `${def.name}을(를) 먼저 개방하세요.` };
+    }
+    if (cur.level >= MAX_TALISMAN_LEVEL) {
+      return { ok: false, message: `${def.name}은(는) 이미 최고 +${MAX_TALISMAN_LEVEL}강입니다.` };
+    }
+    const { goldCost, manualCost } = getTalismanUpgradeCosts(def, cur.level);
+    if (save.gold < goldCost || save.classManuals < manualCost) {
+      return {
+        ok: false,
+        message: `강화에는 은화 ${goldCost.toLocaleString()}${
+          manualCost > 0 ? ` · 병종 교본 ${manualCost}개` : ''
+        }가 필요합니다.`,
+      };
+    }
+    const successRate = getTalismanUpgradeSuccessRate(cur.level, cur.failBonusPct);
+    const succeeded = Math.random() * 100 < successRate;
+    playSfx(succeeded ? 'combo' : 'select');
+
+    setSave((prev) => {
+      const latest = normalizeSpecialTalismansState(prev.specialTalismans);
+      const st = latest[talismanId];
+      if (!st?.unlocked || st.level >= MAX_TALISMAN_LEVEL) return prev;
+      const latestCost = getTalismanUpgradeCosts(def, st.level);
+      if (prev.gold < latestCost.goldCost || prev.classManuals < latestCost.manualCost) {
+        return prev;
+      }
+      const nextSt: SpecialTalismanState = succeeded
+        ? { unlocked: true, level: Math.min(MAX_TALISMAN_LEVEL, st.level + 1), failBonusPct: 0 }
+        : { unlocked: true, level: st.level, failBonusPct: Math.min(100, (st.failBonusPct ?? 0) + 12) };
+      return {
+        ...prev,
+        gold: prev.gold - latestCost.goldCost,
+        classManuals: prev.classManuals - latestCost.manualCost,
+        specialTalismans: normalizeSpecialTalismansState({
+          ...latest,
+          [talismanId]: nextSt,
+        }),
+      };
+    });
+
+    if (succeeded) {
+      const nextLv = cur.level + 1;
+      const milestone = def.milestones.find((m) => m.level === nextLv);
+      return {
+        ok: true,
+        message: milestone
+          ? `${def.name} +${nextLv}강 강화 성공! [${milestone.title}] 추가 개방!`
+          : `${def.name} +${nextLv}강 강화 성공! (확률 ${successRate}%)`,
+      };
+    }
+    const nextBonus = Math.min(100, (cur.failBonusPct ?? 0) + 12);
+    return {
+      ok: false,
+      message: `${def.name} 강화 실패 (+${cur.level}강 유지 · 다음 성공 확률 보정 +${nextBonus}%)`,
+    };
   };
 
   const handleUnlockStrategicFlag = (flagId: string, goldCost: number, manualCost: number): boolean => {
@@ -5025,9 +5289,15 @@ export default function App() {
     return `${tpl.name}에게 [${def.name}] 수련 적용! (병서 EXP +${def.expGain.toLocaleString()} · 현재 ${(outcome.nextHero.bookExp ?? 0).toLocaleString()}/10,000)`;
   };
 
-  const handleUpgradeGongsunSkill = (mode: 'ONE' | 'FAST'): string => {
-    const hero = save.roster.gongsunzan;
-    if (!hero) return '공손찬을 아직 등용하지 않았습니다.';
+  const handleUpgradeGongsunSkill = (
+    mode: 'ONE' | 'FAST',
+    heroId = 'gongsunzan'
+  ): string => {
+    if (!isMasterEligibleHero(heroId)) return '명장 등급 장수만 명장 스킬을 연마할 수 있습니다.';
+    const hero = save.roster[heroId];
+    const hName = HERO_TEMPLATES[heroId]?.name ?? heroId;
+    if (!hero) return `${hName}을(를) 아직 등용하지 않았습니다.`;
+    const masterMeta = getMasterSkillMeta(heroId);
     const rank = getGongsunMasterRank(hero);
     const cap = getGongsunSkillCap(rank);
     const curLv = getGongsunMasterSkillLevel(hero);
@@ -5038,47 +5308,47 @@ export default function App() {
 
     if (mode === 'ONE') {
       const nextLv = curLv + 1;
-      const cost = getGongsunSkillUpgradeCost(nextLv);
+      const cost = getGongsunSkillUpgradeCost(nextLv, heroId);
       if (available < cost) {
         return `명장비결이 부족합니다. (필요 ${cost} · 보유 ${available})`;
       }
       playSfx(nextLv % 10 === 0 ? 'combo' : 'levelup');
       setSave((prev) => {
-        const curHero = prev.roster.gongsunzan;
+        const curHero = prev.roster[heroId];
         if (!curHero) return prev;
         const r = getGongsunMasterRank(curHero);
         const c = getGongsunSkillCap(r);
         const lv = getGongsunMasterSkillLevel(curHero);
         if (lv >= c) return prev;
         const nLv = lv + 1;
-        const nCost = getGongsunSkillUpgradeCost(nLv);
+        const nCost = getGongsunSkillUpgradeCost(nLv, heroId);
         if ((prev.masterBooks ?? 0) < nCost) return prev;
         return {
           ...prev,
           masterBooks: (prev.masterBooks ?? 0) - nCost,
           roster: {
             ...prev.roster,
-            gongsunzan: {
+            [heroId]: {
               ...curHero,
               gongsunMasterSkillLevel: nLv,
             },
           },
         };
       });
-      const def = getGongsunSkillLevelDef(nextLv);
+      const def = getMasterSkillLevelDef(heroId, nextLv);
       return def.isMilestonePassive
-        ? `${GONGSUNZAN_MASTER_SKILL_META.name} Lv.${nextLv} 달성! (분노치 상한 +10 해금)`
-        : `${GONGSUNZAN_MASTER_SKILL_META.name} Lv.${nextLv} 업그레이드 완료! (비적응 ${def.nonAdaptivePct}% / 적응 ${def.adaptivePct}%)`;
+        ? `${masterMeta.name} Lv.${nextLv} 달성! (분노치 상한 +10 해금)`
+        : `${masterMeta.name} Lv.${nextLv} 업그레이드 완료! (비적응 ${def.nonAdaptivePct}% / 적응 ${def.adaptivePct}%)`;
     }
 
     const plan = getGongsunFastUpgradePlan(hero, available);
     if (plan.levelsGained <= 0) {
-      const needCost = getGongsunSkillUpgradeCost(curLv + 1);
+      const needCost = getGongsunSkillUpgradeCost(curLv + 1, heroId);
       return `명장비결이 부족하여 빠른 업그레이드를 진행할 수 없습니다. (다음 레벨 필요 ${needCost})`;
     }
     playSfx('combo');
     setSave((prev) => {
-      const curHero = prev.roster.gongsunzan;
+      const curHero = prev.roster[heroId];
       if (!curHero) return prev;
       const latestPlan = getGongsunFastUpgradePlan(curHero, prev.masterBooks ?? 0);
       if (latestPlan.levelsGained <= 0) return prev;
@@ -5087,27 +5357,29 @@ export default function App() {
         masterBooks: (prev.masterBooks ?? 0) - latestPlan.totalBooksCost,
         roster: {
           ...prev.roster,
-          gongsunzan: {
+          [heroId]: {
             ...curHero,
             gongsunMasterSkillLevel: latestPlan.targetLevel,
           },
         },
       };
     });
-    return `${GONGSUNZAN_MASTER_SKILL_META.name} 빠른 업그레이드! Lv.${curLv} → Lv.${plan.targetLevel} (명장비결 ${plan.totalBooksCost} 소모)`;
+    return `${masterMeta.name} 빠른 업그레이드! Lv.${curLv} → Lv.${plan.targetLevel} (명장비결 ${plan.totalBooksCost} 소모)`;
   };
 
-  const handlePromoteGongsunRank = (): string => {
-    const hero = save.roster.gongsunzan;
-    if (!hero) return '공손찬을 아직 등용하지 않았습니다.';
+  const handlePromoteGongsunRank = (heroId = 'gongsunzan'): string => {
+    if (!isMasterEligibleHero(heroId)) return '명장 등급 장수만 승급할 수 있습니다.';
+    const hero = save.roster[heroId];
+    const hName = HERO_TEMPLATES[heroId]?.name ?? heroId;
+    if (!hero) return `${hName}을(를) 아직 등용하지 않았습니다.`;
     const curRank = getGongsunMasterRank(hero);
-    const nextRankDef = getNextGongsunMasterRankDef(curRank);
-    if (!nextRankDef) return '공손찬 명장 등급이 이미 최고 단계(적 2성 · LV.90)에 도달했습니다.';
+    const nextRankDef = getNextGongsunMasterRankDef(curRank, heroId);
+    if (!nextRankDef) return `${hName} 명장 등급이 이미 최고 단계(적 2성 · LV.90)에 도달했습니다.`;
 
     if (nextRankDef.costType === 'SHARD') {
-      const ownedShards = save.heroMaterials.gongsunzan ?? 0;
+      const ownedShards = save.heroMaterials[heroId] ?? 0;
       if (ownedShards < nextRankDef.costCount) {
-        return `공손찬 조각이 부족합니다. (필요 ${nextRankDef.costCount}개 · 보유 ${ownedShards}개)`;
+        return `${hName} 조각이 부족합니다. (필요 ${nextRankDef.costCount}개 · 보유 ${ownedShards}개)`;
       }
     } else {
       const ownedTokens = save.warlordFactionTokens ?? 0;
@@ -5118,24 +5390,24 @@ export default function App() {
 
     playSfx('combo');
     setSave((prev) => {
-      const curHero = prev.roster.gongsunzan;
+      const curHero = prev.roster[heroId];
       if (!curHero) return prev;
       const r = getGongsunMasterRank(curHero);
-      const nextDef = getNextGongsunMasterRankDef(r);
+      const nextDef = getNextGongsunMasterRankDef(r, heroId);
       if (!nextDef) return prev;
 
       if (nextDef.costType === 'SHARD') {
-        const shards = prev.heroMaterials.gongsunzan ?? 0;
+        const shards = prev.heroMaterials[heroId] ?? 0;
         if (shards < nextDef.costCount) return prev;
         return {
           ...prev,
           heroMaterials: {
             ...prev.heroMaterials,
-            gongsunzan: shards - nextDef.costCount,
+            [heroId]: shards - nextDef.costCount,
           },
           roster: {
             ...prev.roster,
-            gongsunzan: {
+            [heroId]: {
               ...curHero,
               gongsunMasterRank: nextDef.rank,
             },
@@ -5150,7 +5422,7 @@ export default function App() {
         warlordFactionTokens: tokens - nextDef.costCount,
         roster: {
           ...prev.roster,
-          gongsunzan: {
+          [heroId]: {
             ...curHero,
             gongsunMasterRank: nextDef.rank,
           },
@@ -5161,16 +5433,18 @@ export default function App() {
     return `[${nextRankDef.displayName}] 승급 완료! (스킬 상한 LV.${nextRankDef.prevSkillCap} → LV.${nextRankDef.nextSkillCap})`;
   };
 
-  const handleResetGongsunMaster = (): string => {
-    const hero = save.roster.gongsunzan;
-    if (!hero) return '공손찬을 아직 등용하지 않았습니다.';
+  const handleResetGongsunMaster = (heroId = 'gongsunzan'): string => {
+    if (!isMasterEligibleHero(heroId)) return '명장 등급 장수만 초기화할 수 있습니다.';
+    const hero = save.roster[heroId];
+    const hName = HERO_TEMPLATES[heroId]?.name ?? heroId;
+    if (!hero) return `${hName}을(를) 아직 등용하지 않았습니다.`;
     const totals = getGongsunMasterSpentTotals(hero);
     if (totals.booksSpent === 0 && totals.shardsSpent === 0 && totals.factionTokensSpent === 0) {
-      return '초기화할 공손찬 명장 강화 내역이 없습니다.';
+      return `초기화할 ${hName} 명장 강화 내역이 없습니다.`;
     }
     playSfx('select');
     setSave((prev) => {
-      const curHero = prev.roster.gongsunzan;
+      const curHero = prev.roster[heroId];
       if (!curHero) return prev;
       const refund = getGongsunMasterSpentTotals(curHero);
       return {
@@ -5179,11 +5453,11 @@ export default function App() {
         warlordFactionTokens: (prev.warlordFactionTokens ?? 0) + refund.factionTokensSpent,
         heroMaterials: {
           ...prev.heroMaterials,
-          gongsunzan: (prev.heroMaterials.gongsunzan ?? 0) + refund.shardsSpent,
+          [heroId]: (prev.heroMaterials[heroId] ?? 0) + refund.shardsSpent,
         },
         roster: {
           ...prev.roster,
-          gongsunzan: {
+          [heroId]: {
             ...curHero,
             gongsunMasterRank: 0,
             gongsunMasterSkillLevel: 1,
@@ -5191,7 +5465,7 @@ export default function App() {
         },
       };
     });
-    return `공손찬 명장 초기화 완료! 명장비결 +${totals.booksSpent} · 공손찬 조각 +${totals.shardsSpent} · 동일 진영(군) +${totals.factionTokensSpent} 반환`;
+    return `${hName} 명장 초기화 완료! 명장비결 +${totals.booksSpent} · ${hName} 조각 +${totals.shardsSpent} · 동일 진영(군) +${totals.factionTokensSpent} 반환`;
   };
 
   const handlePerformInteraction = (
@@ -6683,7 +6957,7 @@ export default function App() {
                   })}
                 </nav>
               ) : (
-                <div className="flex items-center gap-1.5 text-[11px] font-mono-num text-[#DFCAA2] min-w-0 truncate">
+                <div className="flex items-center gap-1.5 text-xs font-mono-num text-[#DFCAA2] min-w-0 truncate">
                   <strong className="text-[#FAF0DC]">제{save.day}일</strong>
                   <span aria-hidden="true">·</span>
                   <span className="text-[#D4A853] truncate">{formationSummaryLabel}</span>
@@ -6698,28 +6972,28 @@ export default function App() {
                   onClick={() => setForcedLandscape((v) => !v)}
                   title="화면 비율이 세로일 때도 강제 가로모드로 전환합니다"
                   className={`inline-flex items-center gap-1 rounded-lg border font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                    isPhoneViewport ? 'px-2 py-1 text-[10.5px]' : 'px-2.5 py-1.5 text-xs'
+                    isPhoneViewport ? 'px-2.5 py-1.5 text-xs' : 'px-2.5 py-1.5 text-xs'
                   } ${
                     forcedLandscape
                       ? 'bg-[#1D352B] border-[#4CA97E]/80 text-[#9CF0C4]'
                       : 'bg-[#221C16] border-[#4B3926] text-[#B8A890] hover:text-[#FAF0DC]'
                   }`}
                 >
-                  <RotateCw className={isPhoneViewport ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                  <RotateCw className="w-3.5 h-3.5" />
                   <span>{forcedLandscape ? '가로고정' : '자동화면'}</span>
                 </button>
                 <button
                   disabled={Boolean(activeBattle)}
                   onClick={() => setShowRecruit(true)}
                   className={`inline-flex items-center rounded-lg font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    isPhoneViewport ? 'gap-1 px-2.5 py-1 text-[11px]' : 'gap-1.5 px-4 py-1.5 text-xs'
+                    isPhoneViewport ? 'gap-1 px-3 py-1.5 text-xs' : 'gap-1.5 px-4 py-1.5 text-xs'
                   } ${
                     activeBattle
                       ? 'bg-[#28211A] text-[#6E604F] cursor-not-allowed'
                       : 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] hover:brightness-110 text-[#17110A] border border-[#F5D68E]/60 cursor-pointer shadow'
                   }`}
                 >
-                  <UserPlus className={isPhoneViewport ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                  <UserPlus className="w-3.5 h-3.5" />
                   명장 등용
                 </button>
               </div>
@@ -6733,18 +7007,18 @@ export default function App() {
           <div
             className={`max-w-[1360px] mx-auto flex ${
               isNarrowMobile
-                ? 'flex-col items-stretch px-2.5 py-1.5 gap-1.5 text-[11px]'
+                ? 'flex-col items-stretch px-3 py-2 gap-1.5 text-xs'
                 : isCompactLandscape
-                ? 'items-center justify-between overflow-x-auto no-scrollbar px-4 py-1 gap-3 text-[11px]'
+                ? 'items-center justify-between overflow-x-auto no-scrollbar px-4 py-1.5 gap-3 text-xs'
                 : 'items-center justify-between overflow-x-auto no-scrollbar px-6 py-1.5 gap-3 text-xs'
             }`}
           >
             <div
               className={`flex flex-wrap items-center font-mono-num text-[#B7A68E] ${
                 isNarrowMobile
-                  ? 'gap-x-2.5 gap-y-1'
+                  ? 'gap-x-3 gap-y-1'
                   : isPhoneViewport
-                  ? 'gap-x-2 whitespace-nowrap shrink-0'
+                  ? 'gap-x-2.5 whitespace-nowrap shrink-0'
                   : 'gap-x-3.5 whitespace-nowrap shrink-0'
               }`}
             >
@@ -6761,48 +7035,46 @@ export default function App() {
                 </span>
               )}
               <span className="inline-flex items-center gap-0.5">
-                <Coins className={isPhoneViewport ? 'w-3 h-3 text-[#D4A853]' : 'w-3.5 h-3.5 text-[#D4A853]'} />
+                <Coins className="w-3.5 h-3.5 text-[#D4A853]" />
                 <strong className="text-[#D4A853]">{save.gold.toLocaleString()}</strong>
               </span>
               <span className="inline-flex items-center gap-0.5">
-                <Ticket className={isPhoneViewport ? 'w-3 h-3 text-[#4F94D4]' : 'w-3.5 h-3.5 text-[#4F94D4]'} />
+                <Ticket className="w-3.5 h-3.5 text-[#4F94D4]" />
                 <strong className="text-[#4F94D4]">{save.recruitTickets}</strong>
               </span>
               <span className="inline-flex items-center gap-0.5">
-                <Medal className={isPhoneViewport ? 'w-3 h-3 text-[#F5B041]' : 'w-3.5 h-3.5 text-[#F5B041]'} />
+                <Medal className="w-3.5 h-3.5 text-[#F5B041]" />
                 <strong className="text-[#F5B041]">{save.promotionSeals}</strong>
               </span>
               <span className="inline-flex items-center gap-0.5">
-                <Award className={isPhoneViewport ? 'w-3 h-3 text-[#4CA97E]' : 'w-3.5 h-3.5 text-[#4CA97E]'} />
+                <Award className="w-3.5 h-3.5 text-[#4CA97E]" />
                 <strong className="text-[#4CA97E]">{save.fame.toLocaleString()}</strong>
               </span>
               <span className="inline-flex items-center gap-0.5">
-                <Trees className={isPhoneViewport ? 'w-3 h-3 text-[#58B385]' : 'w-3.5 h-3.5 text-[#58B385]'} />
+                <Trees className="w-3.5 h-3.5 text-[#58B385]" />
                 <strong className="text-[#EAE2D6]">{save.wood.toLocaleString()}</strong>
               </span>
               <span className="inline-flex items-center gap-0.5">
-                <Pickaxe className={isPhoneViewport ? 'w-3 h-3 text-[#8DA2FB]' : 'w-3.5 h-3.5 text-[#8DA2FB]'} />
+                <Pickaxe className="w-3.5 h-3.5 text-[#8DA2FB]" />
                 <strong className="text-[#EAE2D6]">{save.iron.toLocaleString()}</strong>
               </span>
               <span className="inline-flex items-center gap-0.5">
-                <Mountain className={isPhoneViewport ? 'w-3 h-3 text-[#C6A278]' : 'w-3.5 h-3.5 text-[#C6A278]'} />
+                <Mountain className="w-3.5 h-3.5 text-[#C6A278]" />
                 <strong className="text-[#EAE2D6]">{save.stone.toLocaleString()}</strong>
               </span>
               <span className="inline-flex items-center gap-0.5" title="둔전 군량(식량)">
-                <Wheat className={isPhoneViewport ? 'w-3 h-3 text-[#E5B85C]' : 'w-3.5 h-3.5 text-[#E5B85C]'} />
+                <Wheat className="w-3.5 h-3.5 text-[#E5B85C]" />
                 <strong className="text-[#E5B85C]">{(save.food ?? 0).toLocaleString()}</strong>
               </span>
             </div>
 
-            <div className={`flex ${isNarrowMobile ? 'flex-wrap items-center gap-x-2.5 gap-y-1' : `items-center shrink-0 ${isPhoneViewport ? 'gap-2' : 'gap-3'}`}`}>
+            <div className={`flex ${isNarrowMobile ? 'flex-wrap items-center gap-x-3 gap-y-1.5' : `items-center shrink-0 ${isPhoneViewport ? 'gap-2.5' : 'gap-3'}`}`}>
               {save.canAdvanceDay && (
                 <button
                   onClick={handleAdvanceDay}
-                  className={`inline-flex items-center gap-1 rounded-md bg-[#4CA97E]/20 border border-[#4CA97E] text-[#7BE3B0] hover:bg-[#4CA97E]/30 font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
-                    isPhoneViewport ? 'px-1.5 py-0.5 text-[10px]' : 'px-2.5 py-1 text-[11px]'
-                  }`}
+                  className="inline-flex items-center gap-1 rounded-md bg-[#4CA97E]/20 border border-[#4CA97E] text-[#7BE3B0] hover:bg-[#4CA97E]/30 font-semibold whitespace-nowrap shrink-0 cursor-pointer px-2.5 py-1 text-xs"
                 >
-                  <SunMedium className="w-3 h-3" />
+                  <SunMedium className="w-3.5 h-3.5" />
                   <span>{isPhoneViewport ? '하루' : '하루 보내기'}</span>
                 </button>
               )}
@@ -6811,11 +7083,9 @@ export default function App() {
                 <button
                   onClick={() => setShowEventModal(true)}
                   data-testid="open-event-btn"
-                  className={`inline-flex items-center gap-1 rounded-md bg-[#A68148]/25 border border-[#D4A853] text-[#FFE4A0] hover:bg-[#A68148]/40 font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
-                    isPhoneViewport ? 'px-1.5 py-0.5 text-[10px]' : 'px-2.5 py-1 text-[11px]'
-                  }`}
+                  className="inline-flex items-center gap-1 rounded-md bg-[#A68148]/25 border border-[#D4A853] text-[#FFE4A0] hover:bg-[#A68148]/40 font-semibold whitespace-nowrap shrink-0 cursor-pointer px-2.5 py-1 text-xs"
                 >
-                  <ScrollText className="w-3 h-3" />
+                  <ScrollText className="w-3.5 h-3.5" />
                   <span>{isPhoneViewport ? '칙령' : '군주 결단'}</span>
                 </button>
               )}
@@ -6825,9 +7095,9 @@ export default function App() {
                 data-testid="open-tech-btn"
                 className="inline-flex items-center gap-1 text-[#F2C15A] hover:text-[#FFE39A] transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold"
               >
-                <Compass className={isPhoneViewport ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                <Compass className="w-3.5 h-3.5" />
                 <span>{isPhoneViewport ? '연구' : '패도 연구'}</span>
-                <span className="font-mono-num text-[10.5px] text-[#DFCAA2]">
+                <span className="font-mono-num text-[11px] text-[#DFCAA2]">
                   ({Object.values(save.strategyTechLevels ?? {}).reduce((s, lv) => s + (lv ?? 0), 0)}/{STRATEGY_TECH_DEFS.reduce((s, t) => s + t.maxLevel, 0)})
                 </span>
               </button>
@@ -6837,10 +7107,10 @@ export default function App() {
                 data-testid="open-quests-btn"
                 className="inline-flex items-center gap-1 text-[#F5DFAD] hover:text-[#FFF5DC] transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold"
               >
-                <ScrollText className={isPhoneViewport ? 'w-3 h-3 text-[#F2C15A]' : 'w-3.5 h-3.5 text-[#F2C15A]'} />
+                <ScrollText className="w-3.5 h-3.5 text-[#F2C15A]" />
                 <span>{isPhoneViewport ? '군무' : '군공·업적'}</span>
                 {claimableRewards.total > 0 && (
-                  <span className="font-mono-num text-[10.5px] font-bold text-[#5ED098]">
+                  <span className="font-mono-num text-[11px] font-bold text-[#5ED098]">
                     ({claimableRewards.total})
                   </span>
                 )}
@@ -6851,7 +7121,7 @@ export default function App() {
                 data-testid="open-ledger-btn"
                 className="inline-flex items-center gap-1 text-[#99D6FF] hover:text-[#D5EEFF] transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold"
               >
-                <Trophy className={isPhoneViewport ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                <Trophy className="w-3.5 h-3.5" />
                 <span>{isPhoneViewport ? '전적' : '군부 전적'}</span>
               </button>
 
@@ -6859,7 +7129,7 @@ export default function App() {
                 onClick={() => setCodexTab('WEAKNESS')}
                 className="inline-flex items-center gap-1 text-[#7BE3B0] hover:text-[#B9F6D6] transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold"
               >
-                <ShieldAlert className={isPhoneViewport ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                <ShieldAlert className="w-3.5 h-3.5" />
                 <span>{isPhoneViewport ? '설명' : '약점·전술 설명'}</span>
               </button>
 
@@ -6867,7 +7137,7 @@ export default function App() {
                 onClick={() => setCodexTab('SKILLS')}
                 className="inline-flex items-center gap-1 text-[#F5B041] hover:text-[#FFE094] transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold"
               >
-                <Zap className={isPhoneViewport ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                <Zap className="w-3.5 h-3.5" />
                 <span>{isPhoneViewport ? '스킬' : '스킬 도감'}</span>
               </button>
 
@@ -6875,7 +7145,7 @@ export default function App() {
                 onClick={() => setCodexTab('COLLECTION')}
                 className="inline-flex items-center gap-1 text-[#C6CBD4] hover:text-[#D4A853] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <BookOpen className={isPhoneViewport ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                <BookOpen className="w-3.5 h-3.5" />
                 <span>{isPhoneViewport ? '도감' : '컬렉션·도감'}</span>
               </button>
 
@@ -6884,9 +7154,9 @@ export default function App() {
                 className="inline-flex items-center gap-1 text-[#9EA4B0] hover:text-[#EAE6DF] whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {save.soundMuted ? (
-                  <VolumeX className={isPhoneViewport ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                  <VolumeX className="w-3.5 h-3.5" />
                 ) : (
-                  <Volume2 className={isPhoneViewport ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                  <Volume2 className="w-3.5 h-3.5" />
                 )}
                 <span>{save.soundMuted ? '음소거' : '효과음'}</span>
               </button>
@@ -6895,7 +7165,7 @@ export default function App() {
                 onClick={handleResetGame}
                 className="inline-flex items-center gap-1 text-[#8E96A4] hover:text-[#E05A47] whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <RotateCcw className={isPhoneViewport ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                <RotateCcw className="w-3.5 h-3.5" />
                 <span>{isPhoneViewport ? '새로시작' : '새로 시작'}</span>
               </button>
             </div>
@@ -6943,6 +7213,8 @@ export default function App() {
               strategicFlags={save.strategicFlags}
               warArts={save.warArts}
               commandSeals={save.commandSeals}
+              masterEmblems={save.masterEmblems}
+              specialTalismans={save.specialTalismans}
               masterTreasures={save.masterTreasures ?? []}
               equippedMasterTreasures={save.equippedMasterTreasures ?? {}}
               horses={save.horses ?? []}
@@ -7141,6 +7413,8 @@ export default function App() {
                   strategicFlags={save.strategicFlags}
                   warArts={save.warArts}
                   commandSeals={save.commandSeals}
+                  masterEmblems={save.masterEmblems}
+                  specialTalismans={save.specialTalismans}
                   horses={save.horses ?? []}
                   formationPresets={save.formationPresets}
                   unlockedFormations={save.unlockedFormations ?? DEFAULT_UNLOCKED_FORMATIONS}
@@ -7190,7 +7464,15 @@ export default function App() {
                   onAssignCommandSeal={handleEquipCommandSealFromRoster}
                   onOpenTroopHall={() => {
                     setTroopHallInitialMode('TROOP');
+                    setTroopHallInitialScope('NORMAL');
                     setTroopHallModeNonce((n) => n + 1);
+                    setActiveTab('TROOP_HALL');
+                  }}
+                  onOpenSpecialTroopHall={() => {
+                    setTroopHallInitialMode('TROOP');
+                    setTroopHallInitialScope('SPECIAL');
+                    setTroopHallModeNonce((n) => n + 1);
+                    setTroopHallScopeNonce((n) => n + 1);
                     setActiveTab('TROOP_HALL');
                   }}
                   onOpenFlagHall={() => {
@@ -7309,8 +7591,12 @@ export default function App() {
                   strategicFlags={save.strategicFlags}
                   warArts={save.warArts}
                   commandSeals={save.commandSeals}
+                  masterEmblems={save.masterEmblems}
+                  specialTalismans={save.specialTalismans}
                   initialHallMode={troopHallInitialMode}
                   hallModeNonce={troopHallModeNonce}
+                  initialTroopScope={troopHallInitialScope}
+                  troopScopeNonce={troopHallScopeNonce}
                   compact={isPhoneViewport}
                   onUnlockRegiment={handleUnlockSpecialRegiment}
                   onTrainRegiment={handleTrainSpecialRegiment}
@@ -7324,6 +7610,11 @@ export default function App() {
                   onUnlockCommandSeal={handleUnlockCommandSeal}
                   onTrainCommandSeal={handleTrainCommandSeal}
                   onAssignCommandSeal={handleAssignCommandSeal}
+                  onUnlockMasterEmblem={handleUnlockMasterEmblem}
+                  onUpgradeMasterEmblem={handleUpgradeMasterEmblem}
+                  onAssignMasterEmblem={handleAssignMasterEmblem}
+                  onUnlockSpecialTalisman={handleUnlockSpecialTalisman}
+                  onUpgradeSpecialTalisman={handleUpgradeSpecialTalisman}
                 />
               )}
 
@@ -7410,14 +7701,14 @@ export default function App() {
                   if (item.id === 'EXPEDITION') setExpeditionViewMode(undefined);
                   setActiveTab(item.id);
                 }}
-                className={`relative flex flex-col items-center justify-center py-1.5 px-0.5 text-[9.5px] font-semibold transition-colors cursor-pointer ${
-                  active ? 'text-[#F5D689] bg-[#241B12]' : 'text-[#9E8F7B] hover:text-[#EAE2D6]'
+                className={`relative flex flex-col items-center justify-center min-h-[50px] py-1.5 px-0.5 text-[11px] font-bold transition-colors cursor-pointer ${
+                  active ? 'text-[#F5D689] bg-[#241B12]' : 'text-[#A89882] hover:text-[#EAE2D6]'
                 }`}
               >
                 {item.icon}
-                <span className="mt-0.5 truncate max-w-full">{item.compactLabel}</span>
+                <span className="mt-0.5 truncate max-w-full leading-tight">{item.compactLabel}</span>
                 {item.id === 'CITADEL' && save.accumulatedSupplyDays > 0 && (
-                  <span className="absolute top-0.5 right-1.5 text-[9px] font-mono-num font-bold text-[#5ED098]">
+                  <span className="absolute top-1 right-1 text-[10px] font-mono-num font-bold text-[#5ED098] leading-none">
                     {save.accumulatedSupplyDays}
                   </span>
                 )}

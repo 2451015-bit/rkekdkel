@@ -462,7 +462,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                         </button>
                         <div className="flex items-center gap-1.5 shrink-0">
                           {tpl.rouletteOnly && (
-                            <span className="px-1.5 py-0.5 rounded bg-[#3A2714] border border-[#E6B85C]/50 text-[9.5px] font-bold text-[#F7D78C]">
+                            <span className="px-1.5 py-0.5 rounded bg-[#3A2714] border border-[#E6B85C]/50 text-[10.5px] font-bold text-[#F7D78C]">
                               룰렛 한정
                             </span>
                           )}
@@ -761,17 +761,17 @@ export const CodexView: React.FC<CodexViewProps> = ({
                             {getSkillDisplayName(sk, 1)}
                           </span>
                           {sk.isNewSkill && (
-                            <span className="px-1.5 py-0.5 rounded bg-[#D4A853] text-[#14100A] text-[9.5px] font-black">
+                            <span className="px-1.5 py-0.5 rounded bg-[#D4A853] text-[#14100A] text-[10.5px] font-black">
                               NEW
                             </span>
                           )}
                           {sk.isPassive && (
-                            <span className="px-1.5 py-0.5 rounded bg-[#1E3B56] text-[#8AC4FA] text-[9.5px] font-bold">
+                            <span className="px-1.5 py-0.5 rounded bg-[#1E3B56] text-[#8AC4FA] text-[10.5px] font-bold">
                               패시브
                             </span>
                           )}
                           {sk.isAwakenedUltimate && (
-                            <span className="px-1.5 py-0.5 rounded bg-[#4A2569] text-[#E6BFFF] text-[9.5px] font-bold">
+                            <span className="px-1.5 py-0.5 rounded bg-[#4A2569] text-[#E6BFFF] text-[10.5px] font-bold">
                               각성
                             </span>
                           )}

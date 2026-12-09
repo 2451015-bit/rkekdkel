@@ -1,0 +1,339 @@
+import {
+  MasterEmblemDef,
+  MasterEmblemId,
+  MasterEmblemState,
+  SpecialRegimentDef,
+  SpecialRegimentScalingStats,
+} from '../types/game';
+
+export const MAX_MASTER_EMBLEM_LEVEL = 10;
+export const MAX_MASTER_EMBLEMS_PER_HERO = 3;
+
+export function isMasterEligibleHeroId(heroId?: string | null): boolean {
+  return heroId === 'gongsunzan' || heroId === 'zhangliang';
+}
+
+export const YELLOW_TURBAN_REGIMENT: SpecialRegimentDef = {
+  id: 'hwanggeon_taepyeong',
+  campId: 'yellow_turban',
+  name: '황건 태평군',
+  hanja: '太平黃巾軍',
+  commanderHint: '장량 전승 지휘 · 황건적의 난 부상 환원',
+  imageUrl: '/src/assets/images/troop_yellow_turban_1796836304240.jpg',
+  suitability: '적합: 부상 환원 · 지속 전투 · 명장 보조',
+  troopFamilyLabel: '특수 황건 태평도 정예군',
+  systemRole: '부상 병력 주변 아군 환원 · 보호막·공격 버프 · 광역 도술',
+  description:
+    '태평도 인공장군 장량이 조련한 특수 정예 군단입니다. 전투 중 입은 자신의 부상 병력 일부를 매 턴과 피격 시 주변 2칸 아군의 병력 회복·보호막·공격 상승 버프로 되돌려주는 [황건적의 난] 오라를 발동합니다.',
+  bonusSummary: '체력 +10~38% · 책략 +8~28% · 방어 +8~26% · 부상 병력 아군 환원 오라',
+  defaultUnlocked: true,
+  defaultLevel: 1,
+  unlockGold: 420,
+  unlockManuals: 1,
+  trainGold: 185,
+  baseStatsLv1: {
+    hpPct: 10,
+    magPct: 8,
+    defPct: 8,
+    dmgTakenReductionPct: 5,
+    coreLdr: 2,
+    coreInt: 2,
+  },
+  perLevelGain: {
+    hpPct: 2.2,
+    magPct: 1.5,
+    defPct: 1.4,
+    dmgTakenReductionPct: 0.4,
+  },
+  trainingMilestones: [
+    {
+      level: 1,
+      title: 'Lv.1 황건 결집 · 부상 환원 개시',
+      description: '자신의 부상 병력 20%를 주위 2칸 아군 치유·기력 버프로 전환하고 황건 3대 비결 스킬을 습득합니다.',
+      bonuses: { spPerTurn: 3 },
+    },
+    {
+      level: 3,
+      title: 'Lv.3 태평 부적 호신진',
+      description: '최대 체력과 방어력이 크게 상승하여 전선 유지력이 강화됩니다.',
+      bonuses: { hpPct: 5, defPct: 5 },
+    },
+    {
+      level: 5,
+      title: 'Lv.5 인공장군 기적 진법',
+      description: '지력과 통솔, 책략 화력이 동시에 증가합니다.',
+      bonuses: { coreInt: 3, coreLdr: 3, magPct: 5 },
+    },
+    {
+      level: 7,
+      title: 'Lv.7 황천 수호 결속',
+      description: '피격 경감과 매 턴 SP 회복이 추가 상승합니다.',
+      bonuses: { dmgTakenReductionPct: 4, spPerTurn: 4 },
+    },
+    {
+      level: 10,
+      title: 'Lv.10 황건적의 난 · 태평 극의',
+      description: '개전 기력 +14, 턴당 SP+4, 최대 체력 +6%, 부상 환원 효율 극대화(32%)가 해방됩니다.',
+      bonuses: { startSp: 14, spPerTurn: 4, hpPct: 6, defPct: 4 },
+    },
+  ],
+  heirloomHeroIds: ['zhangliang'],
+  heirloomFeatureName: '황건적의 난 · 인공장군 부상 환원진',
+  heirloomFeatureDesc:
+    '장량 지휘 시 부상 병력 환원율이 20% → 32%(만렙 42%)로 증폭되며, 환원 치유를 받은 아군은 2턴 [보호막]과 [공격 상승], 기력 SP +6을 함께 획득합니다.',
+  heirloomStatBonuses: { coreInt: 3, coreLdr: 3, hpPct: 6, dmgTakenReductionPct: 4 },
+  grantedSkillIds: ['reg_hwanggeon_hwanwon', 'reg_taepyeong_bujeok', 'reg_changcheon_pokryeol'],
+  skillEffects: [
+    {
+      label: '황건적의 난 버프',
+      text: '턴 개시 및 피격 반동 시 자신의 잃은 병력(부상 병력)의 20~42%를 주위 2칸 내 아군에게 치유·보호막 버프로 되돌려줍니다.',
+    },
+    {
+      label: '태평 3대 비결',
+      text: '장착 시 [태평 부상 환원진](패시브)·[황천 태평 부적]·[창천 황건 폭렬진] 3종 특수 스킬을 즉시 구사합니다.',
+    },
+    {
+      label: '명장 전용 증표 연계',
+      text: '공손찬·장량 명장 전용 6종 증표를 함께 장착하면 부상 환원 효율과 명장 전투력이 비약적으로 상승합니다.',
+    },
+  ],
+  maxLevelTrainingEffects: [
+    '개전 기력 +14 · 턴당 SP+4 · 체력 +6% · 방어 +4%가 동시에 해방됩니다.',
+    '부상 병력 아군 환원 비율이 기본 20%에서 전승 만렙 기준 최대 42%까지 확장됩니다.',
+    '환원 버프 대상이 최대 HP 상태여도 초과 치유량만큼 2턴 [보호막]·[공격 상승]으로 전환됩니다.',
+  ],
+};
+
+export const MASTER_EMBLEMS: MasterEmblemDef[] = [
+  {
+    id: 'emblem_huangtian',
+    name: '황천태평 증표',
+    hanja: '黃天太平之證',
+    rarityLabel: '신화',
+    accentColor: '#F5C451',
+    roleTag: '부상 환원 · 치유 증폭',
+    recommendedMasterId: 'zhangliang',
+    unlockGold: 360,
+    unlockManuals: 1,
+    upgradeGoldBase: 170,
+    maxLevel: MAX_MASTER_EMBLEM_LEVEL,
+    description: '황건적의 난 태평도를 상징하는 명장 전용 첫 번째 증표입니다. 부상 환원 버프 효율과 최대 병력·책략을 높입니다.',
+    effectSummary: '체력 +8~26% · 책략 +6~18% · 부상 아군 환원율 +8~17%',
+    woundedReturnBonusPct: 8,
+    baseBonuses: { hpPct: 8, magPct: 6, coreInt: 2, spPerTurn: 2 },
+    perLevelBonuses: { hpPct: 2.0, magPct: 1.3, coreInt: 0.4, spPerTurn: 0.3 },
+  },
+  {
+    id: 'emblem_baekma_sky',
+    name: '백마천위 증표',
+    hanja: '白馬天威之證',
+    rarityLabel: '신화',
+    accentColor: '#E8B85B',
+    roleTag: '기동 · 원거리 극대화',
+    recommendedMasterId: 'gongsunzan',
+    unlockGold: 360,
+    unlockManuals: 1,
+    upgradeGoldBase: 170,
+    maxLevel: MAX_MASTER_EMBLEM_LEVEL,
+    description: '유주 정예 백마의종의 천위를 계승한 명장 전용 증표입니다. 물리 공격·치명·기동력을 크게 끌어올립니다.',
+    effectSummary: '공격 +8~26% · 치명 +4~13% · 민첩 +3~7 · 이동 +1',
+    baseBonuses: { atkPct: 8, critBonus: 4, coreAgi: 3, moveBonus: 1 },
+    perLevelBonuses: { atkPct: 2.0, critBonus: 1.0, coreAgi: 0.5 },
+  },
+  {
+    id: 'emblem_ren_gong',
+    name: '인공장군 인신',
+    hanja: '人公將軍印信',
+    rarityLabel: '명장',
+    accentColor: '#E58F4B',
+    roleTag: '수호 · 피해 경감',
+    recommendedMasterId: 'zhangliang',
+    unlockGold: 340,
+    unlockManuals: 1,
+    upgradeGoldBase: 160,
+    maxLevel: MAX_MASTER_EMBLEM_LEVEL,
+    description: '인공장군 장량의 지휘 권위를 새긴 증표입니다. 전열 유지력과 부상 환원 버프 빈도를 강화합니다.',
+    effectSummary: '방어 +8~24% · 피격 경감 +4~11% · 통솔 +3~7 · 부상 환원 +6%',
+    woundedReturnBonusPct: 6,
+    baseBonuses: { defPct: 8, dmgTakenReductionPct: 4, coreLdr: 3 },
+    perLevelBonuses: { defPct: 1.8, dmgTakenReductionPct: 0.75, coreLdr: 0.5 },
+  },
+  {
+    id: 'emblem_taiping_seal',
+    name: '태평도문 옥패',
+    hanja: '太平道紋玉佩',
+    rarityLabel: '명장',
+    accentColor: '#5ED098',
+    roleTag: '기력 · 명장 스킬 순환',
+    recommendedMasterId: 'zhangliang',
+    unlockGold: 380,
+    unlockManuals: 1,
+    upgradeGoldBase: 180,
+    maxLevel: MAX_MASTER_EMBLEM_LEVEL,
+    description: '태평도 비전의 기력을 응축한 옥패 증표입니다. 개전 기력과 매 턴 SP 수급을 가속해 명장 필살기 가동을 앞당깁니다.',
+    effectSummary: '개전 SP +12~30 · 턴당 SP +4~10 · 책략 +5~16% · 치명 +3~8%',
+    baseBonuses: { startSp: 12, spPerTurn: 4, magPct: 5, critBonus: 3 },
+    perLevelBonuses: { startSp: 2, spPerTurn: 0.65, magPct: 1.2, critBonus: 0.5 },
+  },
+  {
+    id: 'emblem_northern_vanguard',
+    name: '유주선봉 금패',
+    hanja: '幽州先鋒金牌',
+    rarityLabel: '명장',
+    accentColor: '#69B4F2',
+    roleTag: '관통 · 반격 파쇄',
+    recommendedMasterId: 'gongsunzan',
+    unlockGold: 380,
+    unlockManuals: 1,
+    upgradeGoldBase: 180,
+    maxLevel: MAX_MASTER_EMBLEM_LEVEL,
+    description: '북방 이민족과 군웅을 격파한 선봉 금패 증표입니다. 방어 관통과 반격 피해를 극대화합니다.',
+    effectSummary: '방어 관통 +6~18% · 반격 피해 +8~22% · 무력 +3~8 · 공격 +5~15%',
+    baseBonuses: { defPiercePct: 6, counterDmgPct: 8, coreStr: 3, atkPct: 5 },
+    perLevelBonuses: { defPiercePct: 1.3, counterDmgPct: 1.5, coreStr: 0.55, atkPct: 1.1 },
+  },
+  {
+    id: 'emblem_three_lords',
+    name: '천명명장 금인',
+    hanja: '天命名將金印',
+    rarityLabel: '신화',
+    accentColor: '#F37A5A',
+    roleTag: '전능력치 통합 강화',
+    recommendedMasterId: 'gongsunzan',
+    unlockGold: 440,
+    unlockManuals: 2,
+    upgradeGoldBase: 200,
+    maxLevel: MAX_MASTER_EMBLEM_LEVEL,
+    description: '명장 등급 장수에게만 허락된 지존 증표입니다. 무력·지력·통솔·민첩과 공·책·방·병력을 균형 있게 끌어올립니다.',
+    effectSummary: '무·지·통·민 +2~6 · 공/책/방/체 +5~16% · 피격 경감 +3~8%',
+    baseBonuses: {
+      coreStr: 2,
+      coreInt: 2,
+      coreLdr: 2,
+      coreAgi: 2,
+      atkPct: 5,
+      magPct: 5,
+      defPct: 5,
+      hpPct: 5,
+      dmgTakenReductionPct: 3,
+    },
+    perLevelBonuses: {
+      coreStr: 0.45,
+      coreInt: 0.45,
+      coreLdr: 0.45,
+      coreAgi: 0.45,
+      atkPct: 1.2,
+      magPct: 1.2,
+      defPct: 1.2,
+      hpPct: 1.2,
+      dmgTakenReductionPct: 0.55,
+    },
+  },
+];
+
+export const MASTER_EMBLEM_MAP: Record<MasterEmblemId, MasterEmblemDef> = Object.fromEntries(
+  MASTER_EMBLEMS.map((e) => [e.id, e])
+) as Record<MasterEmblemId, MasterEmblemDef>;
+
+export function createInitialMasterEmblemsState(): Record<string, MasterEmblemState> {
+  return Object.fromEntries(
+    MASTER_EMBLEMS.map((e, idx) => [
+      e.id,
+      {
+        unlocked: idx === 0, // 첫 번째 증표 '황천태평 증표' 기본 해금
+        level: 1,
+        assignedHeroId: undefined,
+      },
+    ])
+  );
+}
+
+export function normalizeMasterEmblemsState(
+  raw?: Record<string, Partial<MasterEmblemState>> | null
+): Record<string, MasterEmblemState> {
+  const base = createInitialMasterEmblemsState();
+  if (!raw || typeof raw !== 'object') return base;
+  const heroCounts: Record<string, number> = {};
+  for (const def of MASTER_EMBLEMS) {
+    const prev = raw[def.id];
+    if (!prev) continue;
+    const unlocked = Boolean(prev.unlocked);
+    const level = Math.max(1, Math.min(def.maxLevel, Math.floor(prev.level ?? 1)));
+    let assignedHeroId =
+      unlocked && prev.assignedHeroId && isMasterEligibleHeroId(prev.assignedHeroId)
+        ? prev.assignedHeroId
+        : undefined;
+    if (assignedHeroId) {
+      const cnt = heroCounts[assignedHeroId] ?? 0;
+      if (cnt >= MAX_MASTER_EMBLEMS_PER_HERO) {
+        assignedHeroId = undefined;
+      } else {
+        heroCounts[assignedHeroId] = cnt + 1;
+      }
+    }
+    base[def.id] = { unlocked, level, assignedHeroId };
+  }
+  return base;
+}
+
+export function getMasterEmblemBonusesForLevel(
+  emblemId: string,
+  level: number
+): SpecialRegimentScalingStats & { woundedReturnBonusPct: number } {
+  const def = MASTER_EMBLEM_MAP[emblemId as MasterEmblemId];
+  if (!def) return { woundedReturnBonusPct: 0 };
+  const lv = Math.max(1, Math.min(def.maxLevel, Math.floor(level || 1)));
+  const steps = lv - 1;
+  const totals: SpecialRegimentScalingStats & { woundedReturnBonusPct: number } = {
+    woundedReturnBonusPct:
+      (def.woundedReturnBonusPct ?? 0) > 0
+        ? Math.round((def.woundedReturnBonusPct ?? 0) + steps)
+        : 0,
+  };
+  const keys = new Set<keyof SpecialRegimentScalingStats>([
+    ...(Object.keys(def.baseBonuses) as (keyof SpecialRegimentScalingStats)[]),
+    ...(Object.keys(def.perLevelBonuses) as (keyof SpecialRegimentScalingStats)[]),
+  ]);
+  for (const k of keys) {
+    totals[k] = Number(
+      ((def.baseBonuses[k] ?? 0) + (def.perLevelBonuses[k] ?? 0) * steps).toFixed(1)
+    );
+  }
+  return totals;
+}
+
+export function getHeroMasterEmblemsSummary(
+  heroId: string,
+  masterEmblems?: Record<string, MasterEmblemState> | null
+): {
+  equippedDefs: { def: MasterEmblemDef; level: number }[];
+  equippedIds: MasterEmblemId[];
+  levels: Record<string, number>;
+  totals: SpecialRegimentScalingStats;
+  woundedReturnBonusPct: number;
+} {
+  if (!isMasterEligibleHeroId(heroId)) {
+    return { equippedDefs: [], equippedIds: [], levels: {}, totals: {}, woundedReturnBonusPct: 0 };
+  }
+  const norm = normalizeMasterEmblemsState(masterEmblems);
+  const totals: SpecialRegimentScalingStats = {};
+  const equippedDefs: { def: MasterEmblemDef; level: number }[] = [];
+  const equippedIds: MasterEmblemId[] = [];
+  const levels: Record<string, number> = {};
+  let woundedReturnBonusPct = 0;
+
+  for (const def of MASTER_EMBLEMS) {
+    const st = norm[def.id];
+    if (!st?.unlocked || st.assignedHeroId !== heroId) continue;
+    equippedDefs.push({ def, level: st.level });
+    equippedIds.push(def.id);
+    levels[def.id] = st.level;
+    const b = getMasterEmblemBonusesForLevel(def.id, st.level);
+    woundedReturnBonusPct += b.woundedReturnBonusPct;
+    for (const k of Object.keys(b) as (keyof SpecialRegimentScalingStats)[]) {
+      if ((k as string) === 'woundedReturnBonusPct') continue;
+      totals[k] = Number(((totals[k] ?? 0) + (b[k] ?? 0)).toFixed(1));
+    }
+  }
+  return { equippedDefs, equippedIds, levels, totals, woundedReturnBonusPct };
+}

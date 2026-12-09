@@ -634,7 +634,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                 }}
               >
                 <span className="text-sm font-black leading-none">{castleRankInfo.current.hanjaTitle.slice(0, 2)}</span>
-                <span className="text-[9.5px] font-mono-num opacity-85 mt-0.5">Lv.{totalBuildingLv}</span>
+                <span className="text-[10.5px] font-mono-num opacity-85 mt-0.5">Lv.{totalBuildingLv}</span>
               </div>
 
               <div className="space-y-1 min-w-0">
@@ -1148,7 +1148,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                           <div className="flex items-center gap-1 shrink-0">
                             {lv > 0 && (
                               <span
-                                className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold ${
+                                className={`px-1.5 py-0.5 rounded text-[10.5px] font-bold ${
                                   citadelFacilityOpsUsed[b.id]
                                     ? 'bg-[#1D242D] text-[#7D8596]'
                                     : 'bg-[#2D2212] border border-[#D4A853]/60 text-[#F5D689]'

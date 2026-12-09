@@ -1392,7 +1392,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                             <span className="px-2 py-0.5 rounded bg-[#183524] border border-[#4CA97E] text-[10.5px] font-mono-num font-bold text-[#86EFAC] whitespace-nowrap">
                               Lv.{child.level} · {CHILD_STAGE_NAMES[child.stage]}
                             </span>
-                            <span className="px-1.5 py-0.5 rounded bg-[#152033] border border-[#4F94D4]/60 text-[9.5px] font-bold text-[#93C5FD] whitespace-nowrap">
+                            <span className="px-1.5 py-0.5 rounded bg-[#152033] border border-[#4F94D4]/60 text-[10.5px] font-bold text-[#93C5FD] whitespace-nowrap">
                               태학 {TAEHAK_CURRICULA[child.curriculumId ?? 'MARTIAL_DRILL']?.name ?? '무예 실전반'} · {child.scholarRank ?? 0}품
                             </span>
                           </div>

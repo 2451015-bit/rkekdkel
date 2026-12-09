@@ -156,13 +156,22 @@ export const TroopCardArt: React.FC<TroopCardArtProps> = ({
       }}
     >
       {hasRealArt ? (
-        <img
-          src={artSrc}
-          alt={`${name} 병종 일러스트`}
-          referrerPolicy="no-referrer"
-          onError={() => setFailedSrc(artSrc)}
-          className="w-full h-full object-cover object-top scale-[1.06] block"
-        />
+        <>
+          <img
+            src={artSrc}
+            alt=""
+            aria-hidden="true"
+            referrerPolicy="no-referrer"
+            className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-40 scale-110"
+          />
+          <img
+            src={artSrc}
+            alt={`${name} 병종 일러스트`}
+            referrerPolicy="no-referrer"
+            onError={() => setFailedSrc(artSrc)}
+            className="relative z-0 w-full h-full object-contain block"
+          />
+        </>
       ) : (
         <svg
           viewBox="0 0 220 310"

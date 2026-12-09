@@ -136,10 +136,10 @@ export const MILITARY_BOOK_DROPS: Record<MilitaryBookGrade, MilitaryBookDropDef>
   },
 };
 
-export const MASTER_ELIGIBLE_HERO_IDS = ['gongsunzan'] as const;
+export const MASTER_ELIGIBLE_HERO_IDS = ['gongsunzan', 'zhangliang'] as const;
 
 export function isMasterEligibleHero(heroId: string): boolean {
-  return heroId === 'gongsunzan';
+  return heroId === 'gongsunzan' || heroId === 'zhangliang';
 }
 
 export const FORMATION_GRADE_DEFS: {
@@ -379,6 +379,219 @@ export const GONGSUNZAN_BIOGRAPHY = {
     '반동탁 연합군과 계교 전투에서 기마·궁기병의 속사 기동전으로 용명을 드높였고, 유비와 노식의 문하에서 동문수학한 인연으로 유비·조운과 깊은 교분을 맺었다. 명장 승급과 삭풍열진을 연마할수록 어떠한 병종에서도 주장 효과를 발휘하며 궁병·기병 양면의 정점을 이룬다.',
   ],
 };
+
+// === 장량(張梁 · 인공장군) 명장(名將) 시스템 ===
+export const ZHANGLIANG_BASE_MASTER_TRAIT = {
+  title: '황건적의 난 명장 특성',
+  description: '임의의 병종을 장착해도 주장 효과를 획득하며, 입은 부상 병력의 일부를 주위 2칸 아군에게 치유·보호막으로 환원합니다.',
+} as const;
+
+export const ZHANGLIANG_MASTER_SKILL_META = {
+  id: 'tac_hwanggeon_taepyeong',
+  name: '태평환원진',
+  spCost: 100,
+  range: 3,
+  aoeRadius: 2,
+  maxLevel: 90,
+  baseNonAdaptivePct: 24.0,
+  baseAdaptivePct: 16.0,
+} as const;
+
+export const ZHANGLIANG_MASTER_RANKS: GongsunMasterRankDef[] = [
+  {
+    rank: 1,
+    badgeLabel: '장량',
+    starCount: 1,
+    tierTone: 'COPPER',
+    displayName: '장량 ★ (동 1성)',
+    costType: 'SHARD',
+    costCount: 1,
+    prevSkillCap: 10,
+    nextSkillCap: 20,
+    traitTitle: '황건 환원 강화',
+    traitDescription: '황건적의 난 버프의 부상 병력 아군 환원 비율이 +6% 증가하고, 치유받은 아군에게 1턴 [방어 상승]을 부여합니다.',
+  },
+  {
+    rank: 2,
+    badgeLabel: '장량',
+    starCount: 2,
+    tierTone: 'COPPER',
+    displayName: '장량 ★★ (동 2성)',
+    costType: 'FACTION',
+    costCount: 1,
+    prevSkillCap: 20,
+    nextSkillCap: 30,
+    traitTitle: '태평도 기력 환류',
+    traitDescription: '자신의 부상 병력을 아군에게 환원할 때 주위 2칸 아군의 기력 SP를 +6 함께 회복시킵니다.',
+  },
+  {
+    rank: 3,
+    badgeLabel: '장량',
+    starCount: 0,
+    tierTone: 'GOLD',
+    displayName: '장량 (금 무별)',
+    costType: 'SHARD',
+    costCount: 2,
+    prevSkillCap: 30,
+    nextSkillCap: 40,
+    traitTitle: '태평환원진 비전',
+    traitDescription: '명장 스킬 [태평환원진] 시전 시 자신은 최대 체력의 12% 자가 치유와 2턴 [보호막]을 얻고, 아군에게 환원 치유를 즉시 발동합니다.',
+  },
+  {
+    rank: 4,
+    badgeLabel: '장량',
+    starCount: 1,
+    tierTone: 'GOLD',
+    displayName: '장량 ★ (금 1성)',
+    costType: 'FACTION',
+    costCount: 1,
+    prevSkillCap: 40,
+    nextSkillCap: 50,
+    traitTitle: '고통 전이 결계',
+    traitDescription: '부상 환원 버프 비율이 추가 +6% 증가하고, 피격 시 적에게 입은 피해 일부에 비례해 아군 즉시 환원 파동이 발동됩니다.',
+  },
+  {
+    rank: 5,
+    badgeLabel: '장량',
+    starCount: 2,
+    tierTone: 'GOLD',
+    displayName: '장량 ★★ (금 2성)',
+    costType: 'SHARD',
+    costCount: 2,
+    prevSkillCap: 50,
+    nextSkillCap: 60,
+    traitTitle: '황천 결의 축복',
+    traitDescription: '환원 치유를 받은 주변 아군에게 2턴 [공격 상승]과 [보호막]을 동시에 부여합니다.',
+  },
+  {
+    rank: 6,
+    badgeLabel: '장량',
+    starCount: 0,
+    tierTone: 'RED',
+    displayName: '장량 (적 무별)',
+    costType: 'SHARD',
+    costCount: 2,
+    prevSkillCap: 60,
+    nextSkillCap: 70,
+    traitTitle: '지력·통솔 동시 승화',
+    traitDescription: '추가 지력 1포인트당 책략 공격력 +1, 추가 통솔 1포인트당 최대 병력 +14가 추가로 증가합니다.',
+  },
+  {
+    rank: 7,
+    badgeLabel: '장량',
+    starCount: 1,
+    tierTone: 'RED',
+    displayName: '장량 ★ (적 1성)',
+    costType: 'FACTION',
+    costCount: 3,
+    prevSkillCap: 70,
+    nextSkillCap: 80,
+    traitTitle: '창천대길 불사 병력',
+    traitDescription: '추가 속성 2포인트당 최대 병력 상한이 +110(최대 +1760), 방어 경감 효율이 크게 상승합니다.',
+  },
+  {
+    rank: 8,
+    badgeLabel: '장량',
+    starCount: 2,
+    tierTone: 'RED',
+    displayName: '장량 ★★ (적 2성)',
+    costType: 'SHARD',
+    costCount: 2,
+    prevSkillCap: 80,
+    nextSkillCap: 90,
+    traitTitle: '황건적의 난 · 천명 극성',
+    traitDescription: '[태평환원진]으로 적을 강타한 뒤 아군 전원에게 부상 병력 기반 대치유와 1회 추가 황건 환원 진동을 발동합니다.',
+  },
+];
+
+export const ZHANGLIANG_MASTER_SKILL_LEVELS: GongsunMasterSkillLevelDef[] = (() => {
+  const list: GongsunMasterSkillLevelDef[] = [];
+  let nonAdapt = 24.0;
+  let adapt = 16.0;
+  let nonMileStep = 0;
+
+  for (let lv = 1; lv <= 90; lv++) {
+    if (lv === 1) {
+      list.push({
+        level: 1,
+        bookCost: 0,
+        nonAdaptivePct: 24.0,
+        adaptivePct: 16.0,
+        deltaNonAdaptivePct: 0,
+        deltaAdaptivePct: 0,
+        isMilestonePassive: false,
+        effectText:
+          '3칸 범위 내 적과 주위 2칸 적진에 태평도 법술을 쏟아붓고, 자신의 부상 병력 일부를 주변 아군에게 회복·보호막 버프로 환원합니다.',
+      });
+      continue;
+    }
+    const isMile = lv % 10 === 0;
+    const bookCost = computeGongsunBookCost(lv);
+    if (isMile) {
+      const milestoneText = '분노치 상한이 10 증가하고 부상 환원 치유 효율이 상승합니다.';
+      list.push({
+        level: lv,
+        bookCost,
+        nonAdaptivePct: Number(nonAdapt.toFixed(1)),
+        adaptivePct: Number(adapt.toFixed(1)),
+        deltaNonAdaptivePct: 0,
+        deltaAdaptivePct: 0,
+        isMilestonePassive: true,
+        milestoneText,
+        effectText: milestoneText,
+      });
+    } else {
+      nonMileStep += 1;
+      const dNon = 0.7;
+      const dAdapt = nonMileStep % 3 === 0 ? 0.5 : 0.4;
+      nonAdapt = Number((nonAdapt + dNon).toFixed(1));
+      adapt = Number((adapt + dAdapt).toFixed(1));
+      list.push({
+        level: lv,
+        bookCost,
+        nonAdaptivePct: nonAdapt,
+        adaptivePct: adapt,
+        deltaNonAdaptivePct: dNon,
+        deltaAdaptivePct: dAdapt,
+        isMilestonePassive: false,
+        effectText: `태평환원진 책략 피해율(비적응 +${dNon.toFixed(1)}% / 적응 +${dAdapt.toFixed(1)}%) 및 황건 아군 환원량이 강화됩니다.`,
+      });
+    }
+  }
+  return list;
+})();
+
+export const ZHANGLIANG_BIOGRAPHY = {
+  title: '인공장군 장량(張梁 · 황건적의 난) 열전',
+  era: '거록 출신 · 태평도 인공장군(人公將軍)',
+  paragraphs: [
+    '장량은 태평도의 창시자 장각의 막내 동생으로 천공장군 장각·지공장군 장보와 함께 황건적의 난을 일으켜 인공장군(人公將軍)이라 칭하였다.',
+    '광종에서 황보숭의 한군과 맞서 백성 병사들과 끝까지 항전하며 자신이 입은 상처마저 주변 동지들의 사기와 생기로 되돌려주는 태평도 비술을 펼쳤다. 황건 태평군과 6종의 명장 증표를 다루며 아군 전선을 지탱하는 명장이다.',
+  ],
+};
+
+export function getMasterBaseTrait(heroId: string) {
+  return heroId === 'zhangliang' ? ZHANGLIANG_BASE_MASTER_TRAIT : GONGSUNZAN_BASE_MASTER_TRAIT;
+}
+
+export function getMasterSkillMeta(heroId: string) {
+  return heroId === 'zhangliang' ? ZHANGLIANG_MASTER_SKILL_META : GONGSUNZAN_MASTER_SKILL_META;
+}
+
+export function getMasterRanksForHero(heroId: string): GongsunMasterRankDef[] {
+  return heroId === 'zhangliang' ? ZHANGLIANG_MASTER_RANKS : GONGSUNZAN_MASTER_RANKS;
+}
+
+export function getMasterSkillLevelDef(heroId: string, level: number): GongsunMasterSkillLevelDef {
+  const safe = Math.max(1, Math.min(90, Math.floor(level || 1)));
+  return heroId === 'zhangliang'
+    ? ZHANGLIANG_MASTER_SKILL_LEVELS[safe - 1]
+    : GONGSUNZAN_MASTER_SKILL_LEVELS[safe - 1];
+}
+
+export function getMasterBiography(heroId: string) {
+  return heroId === 'zhangliang' ? ZHANGLIANG_BIOGRAPHY : GONGSUNZAN_BIOGRAPHY;
+}
 
 export const FORMATIONS: Record<FormationId, FormationDef> = {
   CRANE: {
@@ -4286,6 +4499,109 @@ export const SKILLS: Record<string, SkillDef> = {
     scalingDetail: 'ATK × 2.28 (사거리 4 · 반경 1칸) · 2턴 [궤주]',
     learnableFamilies: 'ALL',
   },
+  sig_zhangliang_taiping_edict: {
+    id: 'sig_zhangliang_taiping_edict',
+    name: '태평요술 환원령',
+    baseGrade: 'S',
+    type: 'HEAL',
+    element: 'EARTH',
+    spCost: 26,
+    cooldown: 2,
+    range: 3,
+    aoeRadius: 1,
+    powerRatio: 1.38,
+    statusEffect: 'SHIELD',
+    statusDuration: 2,
+    isNewSkill: true,
+    description:
+      '장량 고유의 태평도 치유 비술. 범위 내 아군의 병력을 회복시키고 2턴 [보호막]을 부여하며 자신의 부상 병력 일부를 추가 환원합니다.',
+    scalingDetail: '치유 = MAG × 1.38 + 2턴 [보호막] + 부상 병력 환원 펄스',
+    learnableFamilies: 'ALL',
+  },
+  awk_zhangliang_huangtian_rebirth: {
+    id: 'awk_zhangliang_huangtian_rebirth',
+    name: '각성 · 황천대길 천명진',
+    baseGrade: '전설 Lv.1',
+    type: 'STRATAGEM',
+    element: 'EARTH',
+    spCost: 36,
+    cooldown: 2,
+    range: 3,
+    aoeRadius: 2,
+    powerRatio: 2.18,
+    statusEffect: 'MORALE_DOWN',
+    statusDuration: 2,
+    isAwakenedUltimate: true,
+    isNewSkill: true,
+    description:
+      '창천이 죽고 황천이 설 때 천하 백성을 일으킨 궁극의 태평도 진법. 반경 2칸 적에게 막대한 대지 책략 피해와 2턴 [사기 저하]를 가하고, 시전자 부상 병력의 35%를 주위 아군에게 환원합니다.',
+    scalingDetail: 'MAG × 2.18 (반경 2칸) + 2턴 [사기 저하] + 아군 부상 환원',
+    learnableFamilies: 'ALL',
+  },
+  reg_hwanggeon_hwanwon: {
+    id: 'reg_hwanggeon_hwanwon',
+    name: '태평 부상 환원진',
+    baseGrade: 'S',
+    gradeLabel: '특수 병종 패시브',
+    skillCategory: 'REGIMENT',
+    levelSystem: 'NONE',
+    isPassive: true,
+    passiveStatBonuses: { hpPct: 10, magPct: 8, dmgReductionPct: 5, spRegenPerTurn: 3 },
+    type: 'SUPPORT',
+    element: 'EARTH',
+    spCost: 0,
+    cooldown: 0,
+    range: 0,
+    aoeRadius: 0,
+    powerRatio: 0,
+    isNewSkill: true,
+    description:
+      '[황건 태평군] 고유 패시브. 최대 병력 +10% · 책략 +8% · 피격 경감 +5%를 부여하고 매 턴 개시 시 자신의 부상 병력 일부를 주위 2칸 아군 치유로 환원합니다.',
+    scalingDetail: '상시 패시브 + 턴 개시 [황건적의 난] 부상 환원 발동',
+    learnableFamilies: 'ALL',
+  },
+  reg_taepyeong_bujeok: {
+    id: 'reg_taepyeong_bujeok',
+    name: '황천 태평 부적',
+    baseGrade: 'S',
+    gradeLabel: '특수 병종 스킬',
+    skillCategory: 'REGIMENT',
+    type: 'HEAL',
+    element: 'EARTH',
+    spCost: 22,
+    cooldown: 2,
+    range: 2,
+    aoeRadius: 1,
+    powerRatio: 1.25,
+    statusEffect: 'ATK_UP',
+    statusDuration: 2,
+    isNewSkill: true,
+    description:
+      '황건 도술 부적을 태워 반경 1칸 아군의 병력을 회복시키고 2턴 [공격 상승]·[보호막]과 부상 환원 치유를 즉시 퍼뜨립니다.',
+    scalingDetail: '아군 치유 = MAG × 1.25 + 2턴 [공격 상승]·[보호막] + 부상 환원',
+    learnableFamilies: 'ALL',
+  },
+  reg_changcheon_pokryeol: {
+    id: 'reg_changcheon_pokryeol',
+    name: '창천 황건 폭렬진',
+    baseGrade: 'S',
+    gradeLabel: '특수 병종 스킬',
+    skillCategory: 'REGIMENT',
+    type: 'STRATAGEM',
+    element: 'FIRE',
+    spCost: 26,
+    cooldown: 2,
+    range: 3,
+    aoeRadius: 1,
+    powerRatio: 1.66,
+    statusEffect: 'BURN',
+    statusDuration: 2,
+    isNewSkill: true,
+    description:
+      '황건의 횃불과 천명을 담아 적진에 낙뢰와 화염을 퍼붓습니다. 적에게 2턴 [화상]을 입히고 주위 아군에게 부상 환원 파동을 일으킵니다.',
+    scalingDetail: '광역 책략 = MAG × 1.66 + 2턴 [화상] + 아군 부상 환원 파동',
+    learnableFamilies: 'ALL',
+  },
   wpn_seondeung_mythic_volley: {
     id: 'wpn_seondeung_mythic_volley',
     name: '만발 불화살 연사',
@@ -5279,6 +5595,26 @@ export const SKILLS: Record<string, SkillDef> = {
       '3칸 범위 내의 임의의 적군 1명을 선택해 타깃 및 타깃 주변 2칸 내의 모든 적에게 근접 공격을 발동합니다.',
     scalingDetail: '명장비결 레벨에 따라 비적응 지형 피해율(20%~) · 적응 지형 피해율(12%~) 강화',
     learnableFamilies: ['ARCHER', 'CAVALRY'],
+  },
+  tac_hwanggeon_taepyeong: {
+    id: 'tac_hwanggeon_taepyeong',
+    name: '태평환원진',
+    baseGrade: 'SS',
+    gradeLabel: '장량 명장 스킬',
+    levelSystem: 'NONE',
+    type: 'STRATAGEM',
+    element: 'EARTH',
+    spCost: 100,
+    cooldown: 0,
+    range: 3,
+    aoeRadius: 2,
+    powerRatio: 1.25,
+    statusEffect: 'MORALE_DOWN',
+    statusDuration: 2,
+    description:
+      '3칸 내 적진과 주변 2칸 내 적군 전체를 태평도 법술로 강타하고, 자신의 부상 병력 일부를 주변 아군에게 치유·보호막·사기 진작 버프로 환원합니다.',
+    scalingDetail: '명장비결 레벨에 따라 비적응(24%~) · 적응(16%~) 피해율 및 부상 아군 환원 비율 강화',
+    learnableFamilies: 'ALL',
   },
   stg_nancham: {
     id: 'stg_nancham',
@@ -9103,6 +9439,31 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     quote: '방패를 내려 방진을 굳히고 시위를 당겨라! 백마의종이라도 내 선등영 연주 화살 앞에선 서지 못한다!',
     bio: '원소 휘하 최정예 강노부대 선등영(先登營)을 이끌고 계교 전투에서 공손찬의 백마의종을 격파한 명사수. 자체 [연주] 스킬을 지녔으며 레벨과 승급이 오를수록 폭발적으로 강해지는 성장형 원거리 명장입니다.',
   },
+  zhangliang: {
+    id: 'zhangliang',
+    name: '장량',
+    courtesyName: '인공장군',
+    title: '황건적의 난 · 태평도 명장',
+    faction: 'WARLORD',
+    baseGrade: 'S',
+    portraitUrl: '/src/assets/images/hero_zhangliang_1796836302967.jpg',
+    element: 'EARTH',
+    defaultClass: 'strategist',
+    aptitude: { STRATEGIST: 'S', GUARDIAN: 'S', ARCHER: 'A', SPEAR: 'A', CAVALRY: 'B' },
+    baseStats: { str: 16, int: 23, ldr: 22, agi: 16 },
+    growthPerLevel: { str: 2, int: 5, ldr: 4, agi: 2 },
+    affectionCap: 90,
+    statCapBonus: { int: 14, ldr: 12 },
+    innateTraits: ['benevolent_aura', 'iron_bulwark'],
+    awakenableTraits: ['divine_stratagem', 'fighting_spirit'],
+    signatureSkillId: 'sig_zhangliang_taiping_edict',
+    awakenedSkillId: 'awk_zhangliang_huangtian_rebirth',
+    startingSkills: ['tac_rockfall', 'tac_battle_medic', 'tac_calm'],
+    recruitCostGold: 520,
+    recruitRequiredFame: 80,
+    quote: '창천은 이미 다하였으니 이제 황천이 설 때다! 내가 입은 상처마저 동지들의 힘으로 되돌리리라!',
+    bio: '황건적의 난을 이끈 인공장군(人公將軍) 명장. 자신의 부상 병력 일부를 주변 아군에게 치유·보호막·공격 버프로 환원하는 [황건적의 난] 고유 전술과 [황건 태평군]·명장 전용 증표를 지휘합니다.',
+  },
 };
 
 /**
@@ -9743,6 +10104,27 @@ export const HISTORICAL_BONDS: Record<
     bonusLabel: '변방 백마군과 서량 철기의 격돌 · 미출정 시에도 무력 +8%',
     isRival: true,
   },
+  // 장량 인연
+  [makePairKey('zhangliang', 'gongsunzan')]: {
+    category: 'RIVAL',
+    title: '청주 황건과 백마의종',
+    initialAffinity: 95,
+    bonusLabel: '쌍명장 대결 · 미출정 시에도 책략·통솔 상승',
+    isRival: true,
+  },
+  [makePairKey('zhangliang', 'liubei')]: {
+    category: 'RIVAL',
+    title: '거록과 누상촌의 초전',
+    initialAffinity: 90,
+    bonusLabel: '황건 반군과 한실 의병의 격돌 · 동시 편성 시 통솔·지력 강화',
+    isRival: true,
+  },
+  [makePairKey('zhangliang', 'caocao')]: {
+    category: 'TRUST',
+    title: '청주 황건 재편의 인연',
+    initialAffinity: 115,
+    bonusLabel: '전열 유지·공방 균형 강화 · 인접 시 방어 +8%',
+  },
   // === 신규 6영웅 인연 & 숙적 ===
   [makePairKey('guanyu', 'guanyinping')]: {
     category: 'OATH',
@@ -10288,6 +10670,7 @@ export const HERO_PRIMARY_RIVAL: Record<
   xusheng: { rivalId: 'zhangliao', title: '서릉 의성과 합비 소요진', offFieldFlavor: '위군 최정예 장료의 돌격을 막기 위해 강동 철벽진과 단양병의 방패 훈련을 상시 유지합니다.' },
   haozhao: { rivalId: 'zhugeliang', title: '진창 수성전 · 천 명 대 십만', offFieldFlavor: '와룡 제갈량의 북벌 대군에 맞서 성루를 지키는 극한의 수성 각오를 상시 다집니다.' },
   juyi: { rivalId: 'gongsunzan', title: '계교 전투 · 선등영 대 백마의종', offFieldFlavor: '공손찬 백마의종을 돌파하던 계교의 연주 사격을 되새기며 성장 잠재력을 끊임없이 끌어올립니다.' },
+  zhangliang: { rivalId: 'gongsunzan', title: '청주 황건과 백마 명장', offFieldFlavor: '유주의 백마 명장 공손찬을 의식하며 황건 태평도의 환원 술법과 전선 유지력을 끝없이 단련합니다.' },
 };
 
 export const COLLECTIONS: CollectionDef[] = [
@@ -11495,6 +11878,11 @@ export const DECISIVE_SKILL_DIALOGUES: Record<string, string> = {
   reg_eumseong_gucho: '현무철옹위 수성 고수진 전개! 전군 방진을 다지고 상처를 추슬러라!',
   reg_geumseong_tangji: '금성탕지의 철벽이 곧 창검이 되리라! 철옹 쇄파로 적진을 무너뜨려라!',
   reg_cheonroe_nakroe: '하늘의 벼락이여, 적진의 허점을 꿰뚫어라! 천뢰 강림!',
+  sig_zhangliang_taiping_edict: '태평도의 천명으로 상처를 아군의 생기로 바꾸노라! 부상 환원 개시!',
+  awk_zhangliang_huangtian_rebirth: '창천이 무너지고 황천이 설지니! 내 피와 기세로 전군을 일으켜 세워라!',
+  tac_hwanggeon_taepyeong: '인공장군 장량의 태평환원진! 적진을 무너뜨리고 모든 상처를 아군에게 돌리노라!',
+  reg_taepyeong_bujeok: '황천 태평 부적이여, 전선의 동지들을 감싸 안고 기세를 높여라!',
+  reg_changcheon_pokryeol: '황건의 횃불이 하늘을 붉게 물들인다! 창천 황건 폭렬진!',
 };
 
 export function getDecisiveSkillDialogue(params: {
@@ -11683,6 +12071,10 @@ export const HERO_BATTLE_DIALOGUES: Record<string, { start: string; victory: str
   juyi: {
     start: '전열은 방패를 세워라! 선등영의 연주 화살이 천 군을 뚫고 돌격로를 연다!',
     victory: '계교에서 백마의종을 꺾던 그날처럼, 내 활과 성장 앞엔 어떤 정예도 막아서지 못하지.',
+  },
+  zhangliang: {
+    start: '창천은 다하였다! 내가 입는 상처마저 동지들의 힘으로 되돌려 전장을 지배하겠다!',
+    victory: '보았느냐, 황건 태평군의 결속과 환원의 기적을! 동지들이 살아 있는 한 우리는 지지 않는다!',
   },
 };
 

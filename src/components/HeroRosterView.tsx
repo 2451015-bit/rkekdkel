@@ -52,8 +52,17 @@ import {
   TROOP_CLASSES,
   TROOP_FAMILY_NAMES,
   getGongsunSkillLevelDef,
+  getMasterBaseTrait,
+  getMasterBiography,
+  getMasterRanksForHero,
+  getMasterSkillLevelDef,
+  getMasterSkillMeta,
   isMasterEligibleHero,
 } from '../data/gameData';
+import {
+  MAX_MASTER_EMBLEMS_PER_HERO,
+  getHeroMasterEmblemsSummary,
+} from '../data/masterEmblems';
 import {
   HERO_NURTURE_SKILL_SETS,
   MAX_NURTURE_SKILLS,
@@ -81,6 +90,7 @@ import {
   InventoryItem,
   ItemSlot,
   ItemTemplate,
+  MasterEmblemState,
   MasterTreasureInstance,
   MasterTreasureMaterialId,
   MasterTreasureSlotId,
@@ -88,6 +98,7 @@ import {
   RpgTraitId,
   SkillDef,
   SpecialRegimentState,
+  SpecialTalismanState,
   StrategicFlagState,
   TroopClassId,
   WarArtState,
@@ -194,6 +205,8 @@ interface HeroRosterViewProps {
   strategicFlags?: Record<string, StrategicFlagState>;
   warArts?: Record<string, WarArtState>;
   commandSeals?: Record<string, CommandSealState>;
+  masterEmblems?: Record<string, MasterEmblemState>;
+  specialTalismans?: Record<string, SpecialTalismanState>;
   horses?: HorseInstance[];
   citadelGovernance?: CitadelGovernanceOptions;
   formationPresets?: Record<number, FormationPreset>;
@@ -222,15 +235,16 @@ interface HeroRosterViewProps {
   familyUnionBonuses?: FamilyUnionBonuses;
   onAutoEquipHeroGear?: (heroId: string) => string;
   onUnequipAllHeroGear?: (heroId: string) => void;
-  onUpgradeGongsunSkill?: (mode: 'ONE' | 'FAST') => string;
-  onPromoteGongsunRank?: () => string;
-  onResetGongsunMaster?: () => string;
+  onUpgradeGongsunSkill?: (mode: 'ONE' | 'FAST', heroId?: string) => string;
+  onPromoteGongsunRank?: (heroId?: string) => string;
+  onResetGongsunMaster?: (heroId?: string) => string;
   onConsumeMilitaryBook?: (heroId: string, grade: MilitaryBookGrade) => string;
   onAssignRegiment?: (regimentId: string, heroId: string | undefined) => { ok: boolean; reason?: string };
   onAssignFlag?: (flagId: string, heroId: string | undefined) => { ok: boolean; reason?: string };
   onAssignWarArt?: (artId: string, heroId: string | undefined) => { ok: boolean; reason?: string };
   onAssignCommandSeal?: (sealId: string, heroId: string | undefined) => { ok: boolean; reason?: string };
   onOpenTroopHall?: () => void;
+  onOpenSpecialTroopHall?: () => void;
   onOpenFlagHall?: () => void;
   onOpenWarArtHall?: () => void;
   onOpenCommandSealHall?: () => void;
@@ -536,9 +550,12 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   onAssignWarArt,
   onAssignCommandSeal,
   onOpenTroopHall,
+  onOpenSpecialTroopHall,
   onOpenFlagHall,
   onOpenWarArtHall,
   onOpenCommandSealHall,
+  masterEmblems,
+  specialTalismans,
   citadelMasterForgeInvestment = 0,
   masterTreasureMaterials = {},
   masterTreasures = [],
@@ -640,6 +657,8 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
       strategicFlags,
       warArts,
       commandSeals,
+      masterEmblems,
+      specialTalismans,
       masterTreasures,
       equippedMasterTreasures,
       horses,
@@ -731,16 +750,27 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
     agi: trained.capped.agi + heroOrbBonus.agi,
   };
   const masterEligible = isMasterEligibleHero(hero.id);
+  const masterMeta = getMasterSkillMeta(hero.id);
+  const masterBaseTrait = getMasterBaseTrait(hero.id);
+  const masterRanks = getMasterRanksForHero(hero.id);
+  const heroEmblemSummary = useMemo(
+    () => (masterEligible ? getHeroMasterEmblemsSummary(hero.id, masterEmblems) : null),
+    [masterEligible, hero.id, masterEmblems]
+  );
   const gongsunRank = masterEligible ? getGongsunMasterRank(hero) : 0;
   const gongsunSkillLv = masterEligible ? getGongsunMasterSkillLevel(hero) : 1;
   const gongsunSkillCap = masterEligible ? getGongsunSkillCap(gongsunRank) : 10;
-  const gongsunSkillDef = getGongsunSkillLevelDef(gongsunSkillLv);
-  const gongsunNextRankDef = masterEligible ? getNextGongsunMasterRankDef(gongsunRank) : null;
+  const gongsunSkillDef = getMasterSkillLevelDef(hero.id, gongsunSkillLv);
+  const gongsunNextRankDef = masterEligible
+    ? getNextGongsunMasterRankDef(gongsunRank, hero.id)
+    : null;
   const gongsunBonuses = masterEligible
     ? getGongsunMasterDerivedBonuses(hero, activeTroopClass, trainedWithOrbs)
     : null;
   const gongsunNextBookCost =
-    gongsunSkillLv < gongsunSkillCap ? getGongsunSkillUpgradeCost(gongsunSkillLv + 1) : 0;
+    gongsunSkillLv < gongsunSkillCap
+      ? getGongsunSkillUpgradeCost(gongsunSkillLv + 1, hero.id)
+      : 0;
   const gongsunFastPlan = masterEligible
     ? getGongsunFastUpgradePlan(hero, masterBooks)
     : { levelsGained: 0, targetLevel: gongsunSkillLv, totalBooksCost: 0 };
@@ -813,14 +843,14 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
 
   const tacticalSkillIds = [
     tpl.signatureSkillId,
-    ...(masterEligible ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
+    ...(masterEligible ? [masterMeta.id] : []),
     ...regimentSkillIds,
     ...hero.learnedSkillIds,
   ].filter((id, idx, arr) => Boolean(SKILLS[id]) && arr.indexOf(id) === idx);
 
   const heroSkillIds = [
     tpl.signatureSkillId,
-    ...(masterEligible ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
+    ...(masterEligible ? [masterMeta.id] : []),
     ...regimentSkillIds,
     ...equippedNurtureIds,
     ...hero.equippedSkillIds,
@@ -877,16 +907,16 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
         {/* Top Window Header Bar */}
         <div
           className={`shrink-0 bg-gradient-to-r from-[#241A13] via-[#3E2E20] to-[#241A13] border-b border-[#8F7043]/80 flex items-center justify-between ${
-            compact ? 'px-3 py-0.5' : 'px-4 py-1.5 @2xl:py-2'
+            compact ? 'px-3 py-1' : 'px-4 py-2 @2xl:py-2'
           }`}
         >
-          <span className={`${compact ? 'text-[10px]' : 'text-[11px]'} font-mono-num text-[#B7A68F]`}>
+          <span className="text-[11px] @sm:text-xs font-mono-num text-[#B7A68F]">
             휘하 {heroes.length}명
           </span>
           <h1 className={`${compact ? 'text-xs' : 'text-sm @2xl:text-base'} font-bold text-[#F3DFB1] tracking-[0.18em]`}>
             무장 정보
           </h1>
-          <span className={`${compact ? 'text-[10px]' : 'text-[11px]'} font-mono-num text-[#DFB658]`}>
+          <span className="text-[11px] @sm:text-xs font-mono-num text-[#DFB658]">
             {currentIndex + 1} / {heroes.length}
           </span>
         </div>
@@ -897,23 +927,23 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
           <aside
             data-testid="integrated-hero-list"
             className={`shrink-0 w-full ${
-              compact ? '@xl:w-[134px]' : '@xl:w-[164px] @2xl:w-[196px]'
+              compact ? '@xl:w-[140px]' : '@xl:w-[172px] @2xl:w-[200px]'
             } border-b @xl:border-b-0 @xl:border-r border-[#4B392A] bg-[#19120D] flex flex-col @xl:min-h-0`}
           >
             <div
               className={`shrink-0 flex items-center justify-between border-b border-[#3D2E21] bg-[#221912] ${
-                compact ? 'px-2 py-1' : 'px-2.5 py-1.5'
+                compact ? 'px-2.5 py-1' : 'px-3 py-1.5'
               }`}
             >
-              <span className={`${compact ? 'text-[10px]' : 'text-[11px] @2xl:text-xs'} font-bold text-[#EBD39D] tracking-wide`}>
+              <span className="text-xs font-bold text-[#EBD39D] tracking-wide">
                 휘하 무장 목록
               </span>
-              <span className="text-[10px] font-mono-num text-[#A89680]">{heroes.length}</span>
+              <span className="text-[11px] font-mono-num text-[#A89680]">{heroes.length}</span>
             </div>
 
             <div
               className={`flex flex-row overflow-x-auto no-scrollbar @xl:flex-col @xl:flex-1 @xl:min-h-0 @xl:overflow-y-auto overscroll-contain ${
-                compact ? 'p-1.5 gap-1.5 @xl:p-1 @xl:gap-1' : 'p-2 gap-1.5 @xl:p-1.5 @xl:gap-1'
+                compact ? 'p-1.5 gap-1.5 @xl:p-1 @xl:gap-1' : 'p-2 gap-2 @xl:p-1.5 @xl:gap-1'
               }`}
             >
               {heroes.map((h) => {
@@ -930,7 +960,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                     type="button"
                     onClick={() => handleSelectHero(h.id)}
                     aria-pressed={active}
-                    className={`shrink-0 w-[132px] @xl:w-full flex items-center ${compact ? 'gap-1 p-1' : 'gap-2 p-1.5'} rounded border text-left transition-colors cursor-pointer ${
+                    className={`shrink-0 w-[148px] @xl:w-full flex items-center ${compact ? 'gap-1.5 p-1.5' : 'gap-2 p-2 @xl:p-1.5'} rounded border text-left transition-colors cursor-pointer ${
                       active
                         ? 'bg-gradient-to-r from-[#4B3623] to-[#312317] border-[#D4A853] shadow-sm'
                         : 'bg-[#1F1711] border-[#35281D] hover:border-[#7B5F3C]'
@@ -943,16 +973,16 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       promotionTier={hTier}
                       gongsunMasterRank={hGongsunRank}
                       size="xs"
-                      className={compact ? '!w-6 !h-6' : '!w-8 !h-8'}
+                      className={compact ? '!w-7 !h-7' : '!w-8 !h-8'}
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-1 leading-tight">
-                        <span className={`${compact ? 'text-[10px]' : 'text-xs'} font-bold text-[#F5ECD9] truncate`}>
+                        <span className="text-xs font-bold text-[#F5ECD9] truncate">
                           {ht.name}
                         </span>
                         <PromotionTierBadge tier={hTier} variant="compact" compact={compact} />
                       </div>
-                      <div className="text-[10px] text-[#B7A68F] flex items-center justify-between gap-1 mt-0.5 leading-tight">
+                      <div className="text-[11px] text-[#B7A68F] flex items-center justify-between gap-1 mt-0.5 leading-tight">
                         <span className="truncate">
                           {hCls.name} · {FORMATIONS[h.formationId ?? formationId].name.split(' ')[0]}
                         </span>
@@ -969,13 +999,13 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
             </div>
           </aside>
 
-          {/* CENTER COLUMN: Large Edge-to-Edge Portrait Showcase */}
+          {/* CENTER COLUMN: Uncropped Mobile + Edge-to-Edge Desktop Portrait Showcase */}
           <div
             data-testid="hero-portrait-showcase"
             className={`${
               compact
-                ? 'w-full h-[215px] @xl:h-auto @xl:w-[34%] @xl:min-w-[180px] p-1.5 gap-1'
-                : 'w-full h-[230px] sm:h-[260px] @xl:h-auto @xl:w-[37%] @xl:min-w-[250px] @xl:max-w-[400px] p-2 @2xl:p-2.5 gap-1.5'
+                ? 'w-full h-[225px] @xl:h-auto @xl:w-[34%] @xl:min-w-[180px] p-1.5 gap-1'
+                : 'w-full h-[270px] sm:h-[310px] @xl:h-auto @xl:w-[37%] @xl:min-w-[250px] @xl:max-w-[400px] p-2 @2xl:p-2.5 gap-1.5'
             } shrink-0 flex flex-col justify-between border-b @xl:border-b-0 @xl:border-r border-[#4B392A] bg-gradient-to-b from-[#2B2017] via-[#211811] to-[#17110C] min-h-0 relative overflow-hidden`}
           >
             {(() => {
@@ -994,14 +1024,23 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                   className={`group/showcase relative flex-1 min-h-0 w-full rounded-lg border bg-[#100C09] overflow-hidden ${masterBorder}`}
                 >
                   {tpl.portraitUrl && failedPortraitSrc !== tpl.portraitUrl ? (
-                    <img
-                      src={tpl.portraitUrl}
-                      alt={tpl.name}
-                      referrerPolicy="no-referrer"
-                      onError={() => setFailedPortraitSrc(tpl.portraitUrl)}
-                      style={customTallStyle}
-                      className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover/showcase:scale-[1.025]"
-                    />
+                    <>
+                      <img
+                        src={tpl.portraitUrl}
+                        alt=""
+                        aria-hidden="true"
+                        referrerPolicy="no-referrer"
+                        className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-xl opacity-45 scale-110 @xl:hidden"
+                      />
+                      <img
+                        src={tpl.portraitUrl}
+                        alt={tpl.name}
+                        referrerPolicy="no-referrer"
+                        onError={() => setFailedPortraitSrc(tpl.portraitUrl)}
+                        style={customTallStyle}
+                        className="relative z-0 w-full h-full object-contain @xl:object-cover transition-transform duration-500 ease-out group-hover/showcase:scale-[1.02]"
+                      />
+                    </>
                   ) : (
                     <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-[#16110D]">
                       <Shield className="w-10 h-10 text-[#D4A853]" />
@@ -1118,7 +1157,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
 
                   {/* Bottom Minimal Class & Element Caption */}
                   <div className={`absolute bottom-2 inset-x-2 z-10 flex flex-col items-center ${compact ? 'gap-0.5' : 'gap-1'}`}>
-                    <div className="w-full flex items-center justify-between px-2 py-1 rounded-md bg-black/45 backdrop-blur-sm border border-white/10 text-[10px] text-[#EDE0C8]">
+                    <div className="w-full flex items-center justify-between px-2.5 py-1 rounded-md bg-black/55 backdrop-blur-sm border border-white/10 text-[11px] @sm:text-xs text-[#EDE0C8]">
                       <span className="font-semibold truncate">{cls.name}</span>
                       <span className="font-semibold shrink-0" style={{ color: elem.color }}>
                         {elem.name}({elem.hanja})
@@ -1135,11 +1174,9 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowBioModal(true)}
-                  className={`inline-flex items-center gap-1 rounded border border-[#6E5333] bg-[#241A13]/95 hover:bg-[#34261B] hover:border-[#C9A462] font-semibold text-[#E8D5B3] transition-colors cursor-pointer whitespace-nowrap ${
-                    compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-0.5 text-[11px]'
-                  }`}
+                  className="inline-flex items-center gap-1 rounded border border-[#6E5333] bg-[#241A13]/95 hover:bg-[#34261B] hover:border-[#C9A462] font-semibold text-[#E8D5B3] transition-colors cursor-pointer whitespace-nowrap px-2 py-1 text-[11px] @sm:text-xs"
                 >
-                  <Scroll className={compact ? 'w-3 h-3 text-[#D4A853]' : 'w-3.5 h-3.5 text-[#D4A853]'} />
+                  <Scroll className="w-3.5 h-3.5 text-[#D4A853]" />
                   <span>전기</span>
                 </button>
 
@@ -1147,11 +1184,9 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSwitchMainTab('MASTER')}
-                    className={`inline-flex items-center gap-1 rounded border border-[#8F7043] bg-gradient-to-r from-[#2B1F14] to-[#44301D] hover:brightness-110 font-bold text-[#F3DFB1] transition-colors cursor-pointer whitespace-nowrap ${
-                      compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2.5 py-0.5 text-[11px]'
-                    }`}
+                    className="inline-flex items-center gap-1 rounded border border-[#8F7043] bg-gradient-to-r from-[#2B1F14] to-[#44301D] hover:brightness-110 font-bold text-[#F3DFB1] transition-colors cursor-pointer whitespace-nowrap px-2.5 py-1 text-[11px] @sm:text-xs"
                   >
-                    <Crown className="w-3 h-3 text-[#E5BC66]" />
+                    <Crown className="w-3.5 h-3.5 text-[#E5BC66]" />
                     <span className="text-[#F5D689]">명장 정보로 이동</span>
                     {!compact && (
                       <span className="font-mono-num text-[#87D674]">
@@ -1161,26 +1196,18 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                     <ChevronRight className="w-3 h-3 text-[#D4A853]" />
                   </button>
                 ) : (
-                  <span
-                    className={`rounded border border-[#4E3C2A] bg-[#1F1711] font-semibold text-[#C8B8A0] ${
-                      compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-0.5 text-[11px]'
-                    }`}
-                  >
+                  <span className="rounded border border-[#4E3C2A] bg-[#1F1711] font-semibold text-[#C8B8A0] px-2 py-1 text-[11px] @sm:text-xs">
                     {getPromotionLabel(promoTier)} · 스킬 {hero.equippedSkillIds.length}/{MAX_EQUIPPED_SKILLS}
                   </span>
                 )}
               </div>
 
               {/* Book EXP Progress Bar (Attributes grow ONLY via Military Books) */}
-              <div
-                className={`rounded border border-[#6E5333] bg-gradient-to-r from-[#241A12] via-[#34261B] to-[#241A12] flex items-center gap-1.5 ${
-                  compact ? 'px-1.5 py-0.5' : 'px-2 py-1'
-                }`}
-              >
-                <span className={`${compact ? 'text-[10px]' : 'text-[11px]'} font-bold text-[#F3DFB1] whitespace-nowrap shrink-0`}>
+              <div className="rounded border border-[#6E5333] bg-gradient-to-r from-[#241A12] via-[#34261B] to-[#241A12] flex items-center gap-1.5 px-2 py-1">
+                <span className="text-[11px] @sm:text-xs font-bold text-[#F3DFB1] whitespace-nowrap shrink-0">
                   {compact ? '병서' : '병서 EXP'}
                 </span>
-                <div className="flex-1 h-1.5 rounded-sm bg-[#120D09] border border-[#54402C] overflow-hidden">
+                <div className="flex-1 h-2 rounded-sm bg-[#120D09] border border-[#54402C] overflow-hidden">
                   <div
                     className="h-full bg-gradient-to-r from-[#A67832] via-[#E9C162] to-[#65D16E] transition-all duration-200"
                     style={{ width: `${Math.max(bookExpCur > 0 ? 4 : 0, bookExpPct)}%` }}
@@ -1189,15 +1216,15 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowExpInfo((v) => !v)}
-                  className="w-4 h-4 rounded-full border border-[#8D6E42] bg-[#2B2017] hover:bg-[#3C2D21] flex items-center justify-center text-[#E5BC66] cursor-pointer shrink-0"
+                  className="w-5 h-5 rounded-full border border-[#8D6E42] bg-[#2B2017] hover:bg-[#3C2D21] flex items-center justify-center text-[#E5BC66] cursor-pointer shrink-0"
                   title={`병서 경험치 ${bookExpCur.toLocaleString()}/${BOOK_EXP_PER_GAIN.toLocaleString()}`}
                   aria-label="병서 경험치 상세"
                 >
-                  <Search className="w-2.5 h-2.5" />
+                  <Search className="w-3 h-3" />
                 </button>
               </div>
               {showExpInfo && (
-                <div className="text-center text-[10px] font-mono-num text-[#C8B8A0]">
+                <div className="text-center text-[11px] font-mono-num text-[#C8B8A0]">
                   병서 EXP {bookExpCur.toLocaleString()} / {BOOK_EXP_PER_GAIN.toLocaleString()} ({bookExpPct}%)
                 </div>
               )}
@@ -1207,14 +1234,14 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
           {/* RIGHT COLUMN: Workspace + Pinned Bottom 4-Tab Bar */}
           <div
             className={`flex-1 min-w-0 ${
-              compact ? 'p-2 gap-1.5' : 'p-2.5 @2xl:p-3.5 gap-2'
+              compact ? 'p-2.5 gap-2' : 'p-3 @2xl:p-3.5 gap-2.5'
             } flex flex-col justify-between @xl:min-h-0 @xl:overflow-hidden bg-[#231A13]/65`}
           >
             {/* TAB 1: 능력 ([기본 | 특성 | 스킬 | 진형]) */}
             {resolvedActiveTab === 'ABILITY' && (
-              <div className={`flex-1 min-h-0 flex flex-col ${compact ? 'gap-1' : 'gap-2.5'} overflow-y-auto pr-0.5 overscroll-contain`}>
+              <div className={`flex-1 min-h-0 flex flex-col ${compact ? 'gap-1.5' : 'gap-2.5'} overflow-y-auto pr-0.5 overscroll-contain`}>
                 {/* Top Row: 기본 | 특성 | 스킬 | 진형 */}
-                <div className={`shrink-0 flex flex-wrap items-center justify-between gap-1.5 border-b border-[#5C4532] ${compact ? 'pb-1' : 'pb-1.5'}`}>
+                <div className="shrink-0 flex flex-wrap items-center justify-between gap-1.5 border-b border-[#5C4532] pb-1.5">
                   <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
                     {(
                       [
@@ -1228,13 +1255,20 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         key={st.id}
                         type="button"
                         onClick={() => setAbilitySubTab(st.id)}
-                        className={`${
-                          compact ? 'px-2 py-0.5 text-[10.5px]' : 'px-3 py-1 text-xs @2xl:text-sm'
-                        } rounded-t border font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                        className="px-2.5 py-1 text-xs @2xl:text-sm rounded-t border font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        style={
                           abilitySubTab === st.id
-                            ? 'bg-gradient-to-b from-[#6B5434] to-[#4A3822] border-[#C89F54] text-[#FFF3D6]'
-                            : 'bg-[#2A2018] border-[#53402E] text-[#B7A68F] hover:text-[#EAE0D0]'
-                        }`}
+                            ? {
+                                background: 'linear-gradient(180deg, #6B5434 0%, #4A3822 100%)',
+                                borderColor: '#C89F54',
+                                color: '#FFF3D6',
+                              }
+                            : {
+                                backgroundColor: '#2A2018',
+                                borderColor: '#53402E',
+                                color: '#B7A68F',
+                              }
+                        }
                       >
                         {st.label}
                       </button>
@@ -1244,11 +1278,9 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSwitchMainTab('BOOK')}
-                    className={`inline-flex items-center gap-1 ${
-                      compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 text-[11px]'
-                    } rounded border border-[#8F7043] bg-[#2D2116] hover:bg-[#3F2E1F] font-bold text-[#F3DFB1] whitespace-nowrap cursor-pointer shrink-0`}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] @sm:text-xs rounded border border-[#8F7043] bg-[#2D2116] hover:bg-[#3F2E1F] font-bold text-[#F3DFB1] whitespace-nowrap cursor-pointer shrink-0"
                   >
-                    <BookOpen className="w-3 h-3 text-[#D4A853]" />
+                    <BookOpen className="w-3.5 h-3.5 text-[#D4A853]" />
                     <span>병서 수련</span>
                   </button>
                 </div>
@@ -1257,24 +1289,24 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                   <div className={`flex flex-col ${compact ? 'gap-1 pb-1' : 'flex-1 justify-between gap-2.5'}`}>
                     {/* Section 1: 속성 (병서 EXP & 연무장 RPG 특성 요약) */}
                     <div className={compact ? 'space-y-1' : 'space-y-1.5'}>
-                      <div className={`${compact ? 'px-1.5 py-0.5' : 'px-2 py-1'} bg-gradient-to-r from-[#453425] via-[#35281C] to-transparent border-b border-[#5C4532] flex items-center justify-between gap-2`}>
-                        <span className={`${compact ? 'text-[10.5px]' : 'text-xs @2xl:text-sm'} font-bold text-[#E6CE9E]`}>속성</span>
+                      <div className="px-2 py-1 bg-gradient-to-r from-[#453425] via-[#35281C] to-transparent border-b border-[#5C4532] flex items-center justify-between gap-2">
+                        <span className="text-xs @2xl:text-sm font-bold text-[#E6CE9E]">속성</span>
                         {onOpenTrainingGround ? (
                           <button
                             type="button"
                             onClick={onOpenTrainingGround}
-                            className="text-[10px] text-[#75D488] hover:underline font-semibold cursor-pointer whitespace-nowrap"
+                            className="text-[11px] @sm:text-xs text-[#75D488] hover:underline font-semibold cursor-pointer whitespace-nowrap"
                           >
                             연무장 · 보주 각인/특성강화 →
                           </button>
                         ) : (
-                          <span className="text-[10px] text-[#75D488] font-semibold">
+                          <span className="text-[11px] text-[#75D488] font-semibold">
                             병서 EXP · 연무장 각인
                           </span>
                         )}
                       </div>
 
-                      <div className={`grid grid-cols-3 ${compact ? 'gap-x-1.5 gap-y-0.5 px-1.5 py-0 text-[10.5px]' : 'gap-x-3 gap-y-2 px-2 py-1 text-xs @2xl:text-sm'}`}>
+                      <div className={`grid grid-cols-3 ${compact ? 'gap-x-2 gap-y-1 px-2 py-0.5 text-xs' : 'gap-x-3 gap-y-2 px-2 py-1 text-[13px] @2xl:text-sm'}`}>
                         {(
                           [
                             { key: 'ldr', label: '통솔', val: core.ldr },
@@ -1326,7 +1358,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       </div>
 
                       {/* 전투 RPG 세부 특성 요약 */}
-                      <div className={`grid grid-cols-3 @sm:grid-cols-6 gap-1 px-1.5 py-1 rounded border border-[#493726] bg-[#16100C] font-mono-num tabular-nums ${compact ? 'text-[9.5px]' : 'text-[10.5px]'}`}>
+                      <div className={`grid grid-cols-3 @sm:grid-cols-6 gap-1.5 px-2 py-1.5 rounded border border-[#493726] bg-[#16100C] font-mono-num tabular-nums ${compact ? 'text-[11px]' : 'text-xs'}`}>
                         <div>
                           <span className="text-[#9E8B74] mr-1">회피</span>
                           <strong className="text-[#7DD3FC]">{derived.evadeRate}%</strong>
@@ -1355,16 +1387,16 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                     </div>
 
                     {/* Section 2: 스킬 (4대 스킬 소스 장착 요약 + 스킬창 바로가기) */}
-                    <div className={compact ? 'space-y-0.5' : 'space-y-1.5'}>
-                      <div className={`${compact ? 'px-1.5 py-0.5' : 'px-2 py-1'} bg-gradient-to-r from-[#453425] via-[#35281C] to-transparent border-b border-[#5C4532] flex items-center justify-between gap-2`}>
-                        <span className={`${compact ? 'text-[10.5px]' : 'text-xs @2xl:text-sm'} font-bold text-[#E6CE9E]`}>
+                    <div className={compact ? 'space-y-1' : 'space-y-1.5'}>
+                      <div className="px-2 py-1 bg-gradient-to-r from-[#453425] via-[#35281C] to-transparent border-b border-[#5C4532] flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs @2xl:text-sm font-bold text-[#E6CE9E]">
                           스킬 (육성 {equippedNurtureIds.length}/{MAX_NURTURE_SKILLS} · 전술 {hero.equippedSkillIds.length}/{MAX_EQUIPPED_SKILLS} · 연무 {equippedTrainingIds.length}/{MAX_TRAINING_SKILLS} · 보물 {allItemSkillIds.length}∞)
                         </span>
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => setAbilitySubTab('SKILL')}
-                            className="px-2 py-0.5 rounded border border-[#8F7043] bg-[#362718] hover:bg-[#4A3520] text-[10px] font-bold text-[#F5D689] cursor-pointer whitespace-nowrap"
+                            className="px-2 py-1 rounded border border-[#8F7043] bg-[#362718] hover:bg-[#4A3520] text-[11px] font-bold text-[#F5D689] cursor-pointer whitespace-nowrap"
                           >
                             스킬창 편성
                           </button>
@@ -1372,7 +1404,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             <button
                               type="button"
                               onClick={onOpenSkillCodex}
-                              className="px-2 py-0.5 rounded border border-[#7C603A] bg-[#2D2117] hover:bg-[#3E2E20] text-[10px] font-bold text-[#F0D395] cursor-pointer whitespace-nowrap"
+                              className="px-2 py-1 rounded border border-[#7C603A] bg-[#2D2117] hover:bg-[#3E2E20] text-[11px] font-bold text-[#F0D395] cursor-pointer whitespace-nowrap"
                             >
                               스킬 도감
                             </button>
@@ -1380,12 +1412,12 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap gap-1 px-1">
+                      <div className="flex flex-wrap gap-1.5 px-1">
                         {heroSkillIds.map((sid) => {
                           const sk = SKILLS[sid];
                           if (!sk) return null;
                           const isSignature = sid === tpl.signatureSkillId;
-                          const isMasterSkill = masterEligible && sid === GONGSUNZAN_MASTER_SKILL_META.id;
+                          const isMasterSkill = masterEligible && sid === masterMeta.id;
                           const isRegimentSkill = regimentSkillIds.includes(sid);
                           const isNurture = equippedNurtureIds.includes(sid);
                           const isTraining = equippedTrainingIds.includes(sid);
@@ -1404,7 +1436,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                               key={sid}
                               type="button"
                               onClick={() => setSkillModalId(sid)}
-                              className={`${compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2.5 py-1 text-xs'} rounded border font-bold tracking-wide transition-all cursor-pointer shadow-sm ${
+                              className={`${compact ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1 text-xs'} rounded border font-bold tracking-wide transition-all cursor-pointer shadow-sm ${
                                 isMasterSkill
                                   ? 'bg-gradient-to-b from-[#A36D23] to-[#6B4111] border-[#F5D689] text-[#FFF5DC] hover:brightness-110'
                                   : isNurture
@@ -1429,30 +1461,30 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                     </div>
 
                     {/* Section 3: 진형 (진형 선택만 가능 — 진형 Lv 승급은 연무장에서 진행) */}
-                    <div className={compact ? 'space-y-0.5' : 'space-y-1.5'}>
-                      <div className={`${compact ? 'px-1.5 py-0.5' : 'px-2 py-1'} bg-gradient-to-r from-[#453425] via-[#35281C] to-transparent border-b border-[#5C4532] flex items-center justify-between gap-2`}>
-                        <span className={`${compact ? 'text-[10.5px]' : 'text-xs @2xl:text-sm'} font-bold text-[#E6CE9E]`}>
+                    <div className={compact ? 'space-y-1' : 'space-y-1.5'}>
+                      <div className="px-2 py-1 bg-gradient-to-r from-[#453425] via-[#35281C] to-transparent border-b border-[#5C4532] flex items-center justify-between gap-2">
+                        <span className="text-xs @2xl:text-sm font-bold text-[#E6CE9E]">
                           진형 선택 · {heroFormGrade.grade}등급
                         </span>
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => setAbilitySubTab('FORMATION')}
-                            className="px-2 py-0.5 rounded border border-[#8F7043] bg-[#362718] hover:bg-[#4A3520] text-[10px] font-bold text-[#F5D689] cursor-pointer whitespace-nowrap"
+                            className="px-2 py-1 rounded border border-[#8F7043] bg-[#362718] hover:bg-[#4A3520] text-[11px] font-bold text-[#F5D689] cursor-pointer whitespace-nowrap"
                           >
                             진형 목록
                           </button>
                           <button
                             type="button"
                             onClick={() => setShowSquadModal(true)}
-                            className="px-2 py-0.5 rounded border border-[#7C603A] bg-[#2D2117] hover:bg-[#3E2E20] text-[10px] font-bold text-[#F0D395] cursor-pointer whitespace-nowrap"
+                            className="px-2 py-1 rounded border border-[#7C603A] bg-[#2D2117] hover:bg-[#3E2E20] text-[11px] font-bold text-[#F0D395] cursor-pointer whitespace-nowrap"
                           >
                             출정 배치
                           </button>
                         </div>
                       </div>
 
-                      <div className={`grid grid-cols-4 ${compact ? 'gap-1' : 'gap-1.5'} px-1`}>
+                      <div className="grid grid-cols-4 gap-1.5 px-1">
                         {(unlockedFormations
                           ? FORMATION_ORDER.filter((fid) => unlockedFormations.includes(fid))
                           : FORMATION_ORDER.slice(0, 8)
@@ -1467,15 +1499,15 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                               type="button"
                               onClick={() => onChangeHeroFormation(hero.id, fid)}
                               title={`${f.name} [${fGrade.grade}등급] (${f.roleTag})`}
-                              className={`${compact ? 'px-1 py-0.5 text-[10px] gap-0.5' : 'px-2 py-1.5 text-xs gap-1'} rounded border font-bold flex items-center justify-center transition-all cursor-pointer ${
+                              className={`${compact ? 'px-1.5 py-1 text-[11px] gap-0.5' : 'px-2 py-1.5 text-xs gap-1'} rounded border font-bold flex items-center justify-center transition-all cursor-pointer ${
                                 active
                                   ? 'bg-gradient-to-b from-[#0E8AE0] to-[#0A5FA3] border-[#66C7FF] text-white shadow-[0_0_10px_rgba(40,178,255,0.45)]'
                                   : 'bg-gradient-to-b from-[#233E58] to-[#172B3F] border-[#385E84] text-[#98B4CE] hover:text-white hover:border-[#5D8EC0]'
                               }`}
                             >
-                              <span className="text-[10px] opacity-90">{meta.glyph}</span>
+                              <span className="text-[11px] opacity-90">{meta.glyph}</span>
                               <span>{meta.label}</span>
-                              <span className="text-[9px] font-mono-num opacity-90" style={{ color: active ? '#FFF4C8' : fGrade.color }}>
+                              <span className="text-[10.5px] font-mono-num opacity-90" style={{ color: active ? '#FFF4C8' : fGrade.color }}>
                                 {fGrade.grade}
                               </span>
                             </button>
@@ -2039,7 +2071,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           const sk = SKILLS[sid];
                           if (!sk) return null;
                           const isSig = sid === tpl.signatureSkillId;
-                          const isMasterSkill = masterEligible && sid === GONGSUNZAN_MASTER_SKILL_META.id;
+                          const isMasterSkill = masterEligible && sid === masterMeta.id;
                           const isRegSk = regimentSkillIds.includes(sid);
                           const lv = isMasterSkill ? 5 : hero.skillLevels[sid] ?? 1;
                           const levelMode = getSkillLevelSystem(sk);
@@ -2471,7 +2503,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                   >
                     <div
                       className={`relative ${
-                        compact ? 'w-[54px] h-[54px]' : 'w-[64px] h-[64px] @sm:w-[72px] @sm:h-[72px]'
+                        compact ? 'w-[58px] h-[58px]' : 'w-[66px] h-[66px] @sm:w-[74px] @sm:h-[74px]'
                       } rounded-sm flex items-center justify-center overflow-hidden transition-all duration-150 group-hover:-translate-y-0.5 ${
                         eqTpl
                           ? 'bg-[#1F150E] shadow-[0_6px_16px_rgba(0,0,0,0.6)]'
@@ -2499,17 +2531,17 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             className="!w-full !h-full !rounded-none !border-0"
                           />
                           <span
-                            className="absolute top-0.5 left-0.5 px-1 py-[1px] rounded-xs text-[9px] font-black leading-none bg-black/75 border border-white/15"
+                            className="absolute top-0.5 left-0.5 px-1 py-[1px] rounded-xs text-[10px] font-black leading-none bg-black/75 border border-white/15"
                             style={{ color: RARITY_COLORS[eqTpl.rarity] }}
                           >
                             {RARITY_KO[eqTpl.rarity].slice(0, 1)}
                           </span>
                           {(eqInst?.upgradeLevel ?? 0) > 0 && (
-                            <span className="absolute top-0.5 right-0.5 px-1 py-[1px] rounded-xs bg-[#9E2B20] border border-[#F2C96B] text-[9px] font-mono-num font-black text-[#FFF3D4] leading-none">
+                            <span className="absolute top-0.5 right-0.5 px-1 py-[1px] rounded-xs bg-[#9E2B20] border border-[#F2C96B] text-[10px] font-mono-num font-black text-[#FFF3D4] leading-none">
                               +{eqInst?.upgradeLevel}
                             </span>
                           )}
-                          <span className="absolute bottom-0.5 right-0.5 px-1 py-[1px] rounded-xs bg-black/75 text-[8.5px] font-bold text-[#EDE0C8] leading-none">
+                          <span className="absolute bottom-0.5 right-0.5 px-1 py-[1px] rounded-xs bg-black/75 text-[10px] font-bold text-[#EDE0C8] leading-none">
                             {meta.label}
                           </span>
                         </>
@@ -2521,7 +2553,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             strokeWidth={2.4}
                           />
                           {ownedCount > 0 && (
-                            <span className="absolute top-0.5 right-0.5 px-1 py-[1px] rounded-xs bg-[#2B2014]/90 border border-[#C89F54]/70 text-[9px] font-mono-num font-bold text-[#F5D689] leading-none">
+                            <span className="absolute top-0.5 right-0.5 px-1 py-[1px] rounded-xs bg-[#2B2014]/90 border border-[#C89F54]/70 text-[10px] font-mono-num font-bold text-[#F5D689] leading-none">
                               {ownedCount}
                             </span>
                           )}
@@ -2529,9 +2561,9 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       )}
                     </div>
 
-                    <div className="w-full max-w-[78px] text-center leading-tight">
+                    <div className="w-full max-w-[82px] text-center leading-tight">
                       <div
-                        className="text-[10.5px] font-bold truncate"
+                        className="text-[11px] @sm:text-xs font-bold truncate"
                         style={{
                           color: eqTpl ? RARITY_COLORS[eqTpl.rarity] ?? '#F5E6C8' : '#E3D3B8',
                         }}
@@ -2858,7 +2890,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       disabled={gongsunRank === 0 && gongsunSkillLv === 1}
                       onClick={() => {
                         if (!onResetGongsunMaster) return;
-                        setMasterFeedback(onResetGongsunMaster());
+                        setMasterFeedback(onResetGongsunMaster(hero.id));
                       }}
                       className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded border text-xs font-bold whitespace-nowrap transition-colors ${
                         gongsunRank > 0 || gongsunSkillLv > 1
@@ -2880,24 +2912,54 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                     </span>
                     <span className="text-[#8E7C68]">·</span>
                     <span className="text-[#88F0B4] font-bold">
-                      {GONGSUNZAN_MASTER_SKILL_META.name} Lv.{gongsunSkillLv}/{gongsunSkillCap}
+                      {masterMeta.name} Lv.{gongsunSkillLv}/{gongsunSkillCap}
                     </span>
                     <span className="text-[#8E7C68]">·</span>
                     <span className="text-[#E5BC66] font-bold">
                       전용 보물 {masterLoadout.equippedCount}/3 ({masterLoadout.resonanceLabel})
                     </span>
+                    <span className="text-[#8E7C68]">·</span>
+                    <span className="text-[#F5C451] font-bold">
+                      명장 증표 {heroEmblemSummary?.equippedDefs.length ?? 0}/{MAX_MASTER_EMBLEMS_PER_HERO}
+                    </span>
                   </div>
-                  {onOpenCitadelCraft && (
-                    <button
-                      type="button"
-                      onClick={onOpenCitadelCraft}
-                      className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#F5D689] hover:underline cursor-pointer"
-                    >
-                      <Hammer className="w-3 h-3" />
-                      <span>성채 보물 공방 (투자 Lv.{citadelMasterForgeInvestment}) →</span>
-                    </button>
-                  )}
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    {onOpenSpecialTroopHall && (
+                      <button
+                        type="button"
+                        onClick={onOpenSpecialTroopHall}
+                        className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#FFE28F] hover:underline cursor-pointer"
+                      >
+                        <Award className="w-3 h-3" />
+                        <span>증표 관리 →</span>
+                      </button>
+                    )}
+                    {onOpenCitadelCraft && (
+                      <button
+                        type="button"
+                        onClick={onOpenCitadelCraft}
+                        className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#F5D689] hover:underline cursor-pointer"
+                      >
+                        <Hammer className="w-3 h-3" />
+                        <span>성채 보물 공방 (투자 Lv.{citadelMasterForgeInvestment}) →</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
+
+                {heroEmblemSummary && heroEmblemSummary.equippedDefs.length > 0 && (
+                  <div className="shrink-0 px-2.5 py-1 rounded border border-[#73572C] bg-[#1F160D] flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                    <span className="font-bold text-[#F5C451]">장착 증표:</span>
+                    {heroEmblemSummary.equippedDefs.map(({ def, level }) => (
+                      <span
+                        key={def.id}
+                        className="px-1.5 py-0.5 rounded border border-[#8E6D3B] bg-[#2B1E10] text-[#FFF1C7] font-mono-num"
+                      >
+                        {def.name} Lv.{level}
+                      </span>
+                    ))}
+                  </div>
+                )}
 
                 {masterFeedback && (
                   <div className="shrink-0 px-3 py-1.5 rounded border border-[#D4A853]/65 bg-[#241B12] text-xs font-semibold text-[#F6E4BA]">
@@ -2914,7 +2976,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         <div className="flex items-center gap-2 text-sm font-bold text-[#F5D689] tracking-wide">
                           <span className="text-[#D4A853] text-[10px]">◆</span>
                           <span>
-                            {GONGSUNZAN_MASTER_SKILL_META.name} Lv.{gongsunSkillLv}
+                            {masterMeta.name} Lv.{gongsunSkillLv}
                           </span>
                           <span className="text-xs font-mono-num text-[#B7A68F]">/ {gongsunSkillCap}</span>
                           <span className="text-[#D4A853] text-[10px]">◆</span>
@@ -2925,18 +2987,34 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       {/* Skill Description Card */}
                       <div className="p-3.5 rounded-lg border border-[#5B4532] bg-[#18120D]/90 space-y-2 text-center">
                         <div className="text-xs font-semibold text-[#A89680]">
-                          (분노치 소모: {GONGSUNZAN_MASTER_SKILL_META.spCost})
+                          (분노치 소모: {masterMeta.spCost})
                         </div>
                         <p className="text-xs @2xl:text-[13px] text-[#EDE1CB] leading-relaxed">
-                          3칸 내 타깃에 시전하며 타깃 주변 2칸 내 적군에게 근접 공격(비적응 지형{' '}
-                          <span className="font-mono-num font-bold text-[#4BE07A]">
-                            {gongsunSkillDef.nonAdaptivePct.toFixed(1)}%
-                          </span>
-                          /적응 지형{' '}
-                          <span className="font-mono-num font-bold text-[#4BE07A]">
-                            {gongsunSkillDef.adaptivePct.toFixed(1)}%
-                          </span>
-                          )을 발동합니다.
+                          {hero.id === 'zhangliang' ? (
+                            <>
+                              3칸 내 타깃 주변 2칸 내 적군에게 태평 도술을 내려치고 아군에게 [황건적의 난] 부상 병력 환원 버프를 발동합니다(비적응 지형{' '}
+                              <span className="font-mono-num font-bold text-[#4BE07A]">
+                                {gongsunSkillDef.nonAdaptivePct.toFixed(1)}%
+                              </span>
+                              /적응 지형{' '}
+                              <span className="font-mono-num font-bold text-[#4BE07A]">
+                                {gongsunSkillDef.adaptivePct.toFixed(1)}%
+                              </span>
+                              ).
+                            </>
+                          ) : (
+                            <>
+                              3칸 내 타깃에 시전하며 타깃 주변 2칸 내 적군에게 근접 공격(비적응 지형{' '}
+                              <span className="font-mono-num font-bold text-[#4BE07A]">
+                                {gongsunSkillDef.nonAdaptivePct.toFixed(1)}%
+                              </span>
+                              /적응 지형{' '}
+                              <span className="font-mono-num font-bold text-[#4BE07A]">
+                                {gongsunSkillDef.adaptivePct.toFixed(1)}%
+                              </span>
+                              )을 발동합니다.
+                            </>
+                          )}
                         </p>
                         {gongsunSkillLv >= gongsunSkillCap && gongsunRank < GONGSUNZAN_MAX_RANK && (
                           <p className="text-[11px] font-semibold text-[#F5B041]">
@@ -3002,7 +3080,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           }
                           onClick={() => {
                             if (!onUpgradeGongsunSkill) return;
-                            setMasterFeedback(onUpgradeGongsunSkill('ONE'));
+                            setMasterFeedback(onUpgradeGongsunSkill('ONE', hero.id));
                           }}
                           className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded border text-xs font-bold whitespace-nowrap transition-colors ${
                             gongsunSkillLv < gongsunSkillCap && masterBooks >= gongsunNextBookCost
@@ -3025,7 +3103,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           disabled={!onUpgradeGongsunSkill || gongsunFastPlan.levelsGained <= 0}
                           onClick={() => {
                             if (!onUpgradeGongsunSkill) return;
-                            setMasterFeedback(onUpgradeGongsunSkill('FAST'));
+                            setMasterFeedback(onUpgradeGongsunSkill('FAST', hero.id));
                           }}
                           className={`px-3.5 py-1.5 rounded border text-xs font-bold whitespace-nowrap transition-colors ${
                             gongsunFastPlan.levelsGained > 0
@@ -3093,7 +3171,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                   gongsunMasterRank={gongsunRank}
                                   size="xs"
                                 />
-                                <div className="text-[10px] font-bold text-[#F3DFB1]">공손찬</div>
+                                <div className="text-[10px] font-bold text-[#F3DFB1]">{tpl.name}</div>
                                 <div
                                   className={`text-[10.5px] font-mono-num font-bold ${
                                     mats >= gongsunNextRankDef.costCount ? 'text-[#4BE07A]' : 'text-[#E06A5A]'
@@ -3123,7 +3201,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         </div>
                       ) : (
                         <div className="p-3 rounded-lg border border-[#D4A853]/70 bg-[#251C12] text-center text-xs font-bold text-[#F5D689]">
-                          공손찬 적 2성 (8/8단계 · 스킬 상한 LV.90) 최고 등급에 도달했습니다.
+                          {tpl.name} 적 2성 (8/8단계 · 스킬 상한 LV.90) 최고 등급에 도달했습니다.
                         </div>
                       )}
 
@@ -3140,13 +3218,13 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
 
                       <div className="space-y-1.5 text-xs">
                         <div className="p-2.5 rounded border border-[#D4A853]/65 bg-[#211811] text-[#F5ECD9] flex items-center justify-between gap-2">
-                          <span>{GONGSUNZAN_BASE_MASTER_TRAIT.description}</span>
+                          <span>{masterBaseTrait.description}</span>
                           <span className="px-1.5 py-0.5 rounded bg-[#1A2F20] text-[#4BE07A] text-[10px] font-bold shrink-0">
                             기본 활성
                           </span>
                         </div>
 
-                        {GONGSUNZAN_MASTER_RANKS.map((rk) => {
+                        {masterRanks.map((rk) => {
                           const unlocked = gongsunRank >= rk.rank;
                           return (
                             <div
@@ -3201,7 +3279,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                               disabled={!onPromoteGongsunRank || !canPromoteRank}
                               onClick={() => {
                                 if (!onPromoteGongsunRank) return;
-                                setMasterFeedback(onPromoteGongsunRank());
+                                setMasterFeedback(onPromoteGongsunRank(hero.id));
                               }}
                               className={`px-5 py-1.5 rounded border text-xs font-bold whitespace-nowrap transition-colors ${
                                 canPromoteRank
@@ -3580,7 +3658,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
             )}
 
             {/* Pinned Bottom Tab Bar (능력 / 장비 / [명장] / 병서) */}
-            <div className={`shrink-0 ${compact ? 'pt-1' : 'pt-1.5'} border-t border-[#4B392A] flex justify-end`}>
+            <div className={`shrink-0 ${compact ? 'pt-1' : 'pt-2'} border-t border-[#4B392A] flex justify-end`}>
               <div
                 className={`grid ${bottomTabs.length === 4 ? 'grid-cols-4' : 'grid-cols-3'} ${
                   compact ? 'w-full' : 'w-full @xl:w-[400px]'
@@ -3594,7 +3672,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       type="button"
                       onClick={() => handleSwitchMainTab(t.id)}
                       className={`${
-                        compact ? 'py-1 px-1.5 text-[11px]' : 'py-1.5 px-2 text-xs @2xl:text-sm'
+                        compact ? 'py-1.5 px-1.5 text-xs' : 'py-2 px-2 text-xs @2xl:text-sm'
                       } font-bold tracking-wider transition-all whitespace-nowrap cursor-pointer ${
                         idx > 0 ? 'border-l border-[#5D4632]' : ''
                       } ${
@@ -3619,7 +3697,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
           <div className="w-full max-w-md max-h-[92%] flex flex-col rounded-lg bg-[#271D15] border-2 border-[#8F7043] shadow-2xl overflow-hidden">
             {(() => {
               const isSig = inspectedSkill.id === tpl.signatureSkillId;
-              const isMasterSkill = masterEligible && inspectedSkill.id === GONGSUNZAN_MASTER_SKILL_META.id;
+              const isMasterSkill = masterEligible && inspectedSkill.id === masterMeta.id;
               const lv = isMasterSkill ? 5 : hero.skillLevels[inspectedSkill.id] ?? 1;
               const levelMode = getSkillLevelSystem(inspectedSkill);
               const hasLvSys = hasSkillLevelSystem(inspectedSkill);
@@ -3689,7 +3767,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       </span>
                       <span className="font-mono-num text-[#C5B49C]">
                         {isMasterSkill
-                          ? `분노치 ${GONGSUNZAN_MASTER_SKILL_META.spCost} · 사거리 3 · 범위 2칸 · 비적응 ${gongsunSkillDef.nonAdaptivePct.toFixed(1)}% / 적응 ${gongsunSkillDef.adaptivePct.toFixed(1)}%`
+                          ? `분노치 ${masterMeta.spCost} · 사거리 3 · 범위 2칸 · 비적응 ${gongsunSkillDef.nonAdaptivePct.toFixed(1)}% / 적응 ${gongsunSkillDef.adaptivePct.toFixed(1)}%`
                           : inspectedSkill.isPassive
                           ? `전투 자동 지원 · 위력 ${Math.round(inspectedSkill.powerRatio * 100)}% (치명타 없음)`
                           : `기력 ${effSp} · 쿨 ${inspectedSkill.cooldown}T · 사거리 ${inspectedSkill.range}${
@@ -4028,17 +4106,20 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                 “{tpl.quote}”
               </div>
               <p className="text-[#D8CBB8] leading-relaxed">{tpl.bio}</p>
-              {hero.id === 'gongsunzan' && (
-                <div className="p-3 rounded border border-[#8F7043]/80 bg-[#231910] space-y-1.5">
-                  <div className="font-bold text-[#F5D689]">{GONGSUNZAN_BIOGRAPHY.title}</div>
-                  <div className="text-[11px] text-[#C8B8A0]">{GONGSUNZAN_BIOGRAPHY.era}</div>
-                  {GONGSUNZAN_BIOGRAPHY.paragraphs.map((p, idx) => (
-                    <p key={idx} className="text-[#E3DAC8] leading-relaxed">
-                      {p}
-                    </p>
-                  ))}
-                </div>
-              )}
+              {masterEligible && (() => {
+                const bio = getMasterBiography(hero.id);
+                return (
+                  <div className="p-3 rounded border border-[#8F7043]/80 bg-[#231910] space-y-1.5">
+                    <div className="font-bold text-[#F5D689]">{bio.title}</div>
+                    <div className="text-[11px] text-[#C8B8A0]">{bio.era}</div>
+                    {bio.paragraphs.map((p, idx) => (
+                      <p key={idx} className="text-[#E3DAC8] leading-relaxed">
+                        {p}
+                      </p>
+                    ))}
+                  </div>
+                );
+              })()}
 
               {primaryRivalMeta && primaryRivalTpl && (
                 <div className="p-3 rounded border border-[#E05A47]/50 bg-[#231814] space-y-1">
@@ -5268,7 +5349,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                 const endLv = Math.min(GONGSUNZAN_MAX_SKILL_LEVEL, startLv + 9);
                 const rows = [];
                 for (let lv = startLv; lv <= endLv; lv++) {
-                  rows.push(getGongsunSkillLevelDef(lv));
+                  rows.push(getMasterSkillLevelDef(hero.id, lv));
                 }
                 return rows.map((row) => {
                   const reached = gongsunSkillLv >= row.level;
@@ -5397,7 +5478,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
             </div>
 
             <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-[#473626] px-2 overscroll-contain">
-              {GONGSUNZAN_MASTER_RANKS.map((rk) => {
+              {masterRanks.map((rk) => {
                 const unlocked = gongsunRank >= rk.rank;
                 const bannerBg =
                   rk.tierTone === 'RED'
@@ -5444,7 +5525,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                 size="xs"
                                 className="!w-8 !h-8"
                               />
-                              <span className="text-[9px] font-bold text-[#F3DFB1]">공손찬</span>
+                              <span className="text-[9px] font-bold text-[#F3DFB1]">{tpl.name}</span>
                             </>
                           ) : (
                             <>

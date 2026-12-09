@@ -41,7 +41,13 @@ import {
   WEAPON_CRAFT_MATERIAL_IDS,
   WEATHER_INFO,
   FORMATION_GRADE_DEFS,
+  ZHANGLIANG_MASTER_RANKS,
+  ZHANGLIANG_MASTER_SKILL_LEVELS,
+  ZHANGLIANG_MASTER_SKILL_META,
   getGongsunSkillLevelDef,
+  getMasterRanksForHero,
+  getMasterSkillLevelDef,
+  getMasterSkillMeta,
   isMasterEligibleHero,
   makePairKey,
 } from '../data/gameData';
@@ -54,10 +60,21 @@ import {
   TRAINING_GROUND_SKILL_IDS,
 } from '../data/skillExpansionData';
 import {
+  ALL_SPECIAL_REGIMENTS,
   MAX_REGIMENT_LEVEL,
   SPECIAL_REGIMENTS,
   SPECIAL_REGIMENT_MAP,
 } from '../data/specialRegiments';
+import {
+  getHeroMasterEmblemsSummary,
+  MASTER_EMBLEMS,
+  normalizeMasterEmblemsState,
+} from '../data/masterEmblems';
+import {
+  getArmySpecialTalismanTotals,
+  SPECIAL_TALISMANS,
+  normalizeSpecialTalismansState,
+} from '../data/specialTalismans';
 import {
   MAX_FLAG_LEVEL,
   STRATEGIC_FLAGS,
@@ -133,6 +150,7 @@ import {
   ItemInscriptionId,
   ItemSlot,
   ItemTemplate,
+  MasterEmblemState,
   MasterTreasureInstance,
   MasterTreasureMaterialId,
   MasterTreasureSlotId,
@@ -155,6 +173,7 @@ import {
   SpecialRegimentMilestone,
   SpecialRegimentScalingStats,
   SpecialRegimentState,
+  SpecialTalismanState,
   StrategicFlagDef,
   StrategicFlagId,
   StrategicFlagMilestone,
@@ -259,15 +278,19 @@ export function getGongsunMasterSkillLevel(
   return Math.max(1, Math.min(cap, Math.floor(hero.gongsunMasterSkillLevel ?? 1)));
 }
 
-export function getNextGongsunMasterRankDef(currentRank = 0): GongsunMasterRankDef | null {
+export function getNextGongsunMasterRankDef(
+  currentRank = 0,
+  heroId = 'gongsunzan'
+): GongsunMasterRankDef | null {
   const next = Math.floor(currentRank || 0) + 1;
   if (next < 1 || next > GONGSUNZAN_MAX_RANK) return null;
-  return GONGSUNZAN_MASTER_RANKS[next - 1] ?? null;
+  const ranks = getMasterRanksForHero(heroId);
+  return ranks[next - 1] ?? null;
 }
 
-export function getGongsunSkillUpgradeCost(nextLevel: number): number {
+export function getGongsunSkillUpgradeCost(nextLevel: number, heroId = 'gongsunzan'): number {
   if (nextLevel <= 1 || nextLevel > GONGSUNZAN_MAX_SKILL_LEVEL) return 0;
-  return getGongsunSkillLevelDef(nextLevel).bookCost;
+  return getMasterSkillLevelDef(heroId, nextLevel).bookCost;
 }
 
 export function getGongsunFastUpgradePlan(
@@ -285,7 +308,7 @@ export function getGongsunFastUpgradePlan(
   const books = Math.max(0, Math.floor(availableBooks || 0));
 
   for (let next = curLv + 1; next <= cap; next++) {
-    const cost = getGongsunSkillUpgradeCost(next);
+    const cost = getGongsunSkillUpgradeCost(next, hero.id);
     if (totalCost + cost > books) break;
     totalCost += cost;
     targetLevel = next;
@@ -309,16 +332,19 @@ export function getGongsunMasterSpentTotals(
   }
   const rank = getGongsunMasterRank(hero);
   const skillLv = getGongsunMasterSkillLevel(hero);
+  const levelDefs =
+    hero.id === 'zhangliang' ? ZHANGLIANG_MASTER_SKILL_LEVELS : GONGSUNZAN_MASTER_SKILL_LEVELS;
+  const rankDefs = getMasterRanksForHero(hero.id);
 
   let booksSpent = 0;
   for (let lv = 2; lv <= skillLv; lv++) {
-    booksSpent += GONGSUNZAN_MASTER_SKILL_LEVELS[lv - 1]?.bookCost ?? 0;
+    booksSpent += levelDefs[lv - 1]?.bookCost ?? 0;
   }
 
   let shardsSpent = 0;
   let factionTokensSpent = 0;
   for (let r = 1; r <= rank; r++) {
-    const def = GONGSUNZAN_MASTER_RANKS[r - 1];
+    const def = rankDefs[r - 1];
     if (!def) continue;
     if (def.costType === 'SHARD') shardsSpent += def.costCount;
     else factionTokensSpent += def.costCount;
@@ -329,7 +355,8 @@ export function getGongsunMasterSpentTotals(
 export function getGongsunMasterDerivedBonuses(
   hero: HeroInstance,
   activeTroopClass: TroopClassId,
-  trainedCore: CoreStats
+  trainedCore: CoreStats,
+  emblemWoundedBonusPct = 0
 ): {
   rank: number;
   skillLevel: number;
@@ -340,6 +367,10 @@ export function getGongsunMasterDerivedBonuses(
   nansaArcherDefBonus: number;
   hpCapBonus: number;
   staminaCapBonus: number;
+  strategistMagBonus: number;
+  zhangliangHpBonus: number;
+  zhangliangDmgRedBonus: number;
+  woundedReturnPctBonus: number;
 } {
   if (!isMasterEligibleHero(hero.id)) {
     return {
@@ -352,6 +383,10 @@ export function getGongsunMasterDerivedBonuses(
       nansaArcherDefBonus: 0,
       hpCapBonus: 0,
       staminaCapBonus: 0,
+      strategistMagBonus: 0,
+      zhangliangHpBonus: 0,
+      zhangliangDmgRedBonus: 0,
+      woundedReturnPctBonus: 0,
     };
   }
   const tpl = HERO_TEMPLATES[hero.id];
@@ -364,6 +399,30 @@ export function getGongsunMasterDerivedBonuses(
   const bonusLdr = Math.max(0, trainedCore.ldr - (tpl?.baseStats.ldr ?? 0));
   const bonusAgi = Math.max(0, trainedCore.agi - (tpl?.baseStats.agi ?? 0));
   const totalBonusCore = bonusStr + bonusInt + bonusLdr + bonusAgi;
+
+  if (hero.id === 'zhangliang') {
+    const strategistMagBonus = rank >= 6 ? bonusInt : 0;
+    const zhangliangHpBonus = rank >= 6 ? bonusLdr * 14 : 0;
+    const hpCapBonus = rank >= 7 ? Math.min(1760, Math.floor(totalBonusCore / 2) * 110) : 0;
+    const zhangliangDmgRedBonus = rank >= 7 ? 6 : 0;
+    const woundedReturnPctBonus =
+      (rank >= 1 ? 6 : 0) + (rank >= 4 ? 6 : 0) + Math.max(0, emblemWoundedBonusPct);
+    return {
+      rank,
+      skillLevel,
+      maxSpBonus,
+      archerAtkBonus: 0,
+      archerDefBonus: 0,
+      nansaArcherAtkBonus: 0,
+      nansaArcherDefBonus: 0,
+      hpCapBonus,
+      staminaCapBonus: 0,
+      strategistMagBonus,
+      zhangliangHpBonus,
+      zhangliangDmgRedBonus,
+      woundedReturnPctBonus,
+    };
+  }
 
   const isArcher = TROOP_CLASSES[activeTroopClass]?.family === 'ARCHER';
   const nansaArcherAtkBonus = rank >= 5 ? 20 : 0;
@@ -383,6 +442,10 @@ export function getGongsunMasterDerivedBonuses(
     nansaArcherDefBonus,
     hpCapBonus,
     staminaCapBonus,
+    strategistMagBonus: 0,
+    zhangliangHpBonus: 0,
+    zhangliangDmgRedBonus: 0,
+    woundedReturnPctBonus: Math.max(0, emblemWoundedBonusPct),
   };
 }
 
@@ -508,7 +571,10 @@ export function rollSkillGachaToWarehouse(params: {
 } {
   const { count, storedSkillBooks, rng = Math.random } = params;
   const tacticalPool = Object.values(SKILLS).filter(
-    (s) => s.id.startsWith('tac_') && s.id !== GONGSUNZAN_MASTER_SKILL_META.id
+    (s) =>
+      s.id.startsWith('tac_') &&
+      s.id !== GONGSUNZAN_MASTER_SKILL_META.id &&
+      s.id !== ZHANGLIANG_MASTER_SKILL_META.id
   );
   const nextStored: Record<string, number> = { ...(storedSkillBooks ?? {}) };
   const results: SkillGachaPullResult[] = [];
@@ -745,7 +811,10 @@ export function convertFragmentsToRandomSkillBook(params: {
     };
   }
   const tacticalPool = Object.values(SKILLS).filter(
-    (s) => s.id.startsWith('tac_') && s.id !== GONGSUNZAN_MASTER_SKILL_META.id
+    (s) =>
+      s.id.startsWith('tac_') &&
+      s.id !== GONGSUNZAN_MASTER_SKILL_META.id &&
+      s.id !== ZHANGLIANG_MASTER_SKILL_META.id
   );
   const r = rng() * 100;
   const grade: SkillBookGrade =
@@ -1204,7 +1273,10 @@ export function rollSkillGachaPulls(params: {
 } {
   const { count, hero, rng = Math.random } = params;
   const tacticalPool = Object.values(SKILLS).filter(
-    (s) => s.id.startsWith('tac_') && s.id !== GONGSUNZAN_MASTER_SKILL_META.id
+    (s) =>
+      s.id.startsWith('tac_') &&
+      s.id !== GONGSUNZAN_MASTER_SKILL_META.id &&
+      s.id !== ZHANGLIANG_MASTER_SKILL_META.id
   );
   let nextLearned = [...hero.learnedSkillIds];
   let nextEquipped = [...hero.equippedSkillIds];
@@ -1494,7 +1566,12 @@ export function getSkillGradeColor(grade: SkillGrade): string {
 export function getSkillLevelSystem(skill?: SkillDef): SkillLevelSystemMode {
   if (!skill) return 'NONE';
   if (skill.levelSystem) return skill.levelSystem;
-  if (skill.id === GONGSUNZAN_MASTER_SKILL_META.id) return 'NONE';
+  if (
+    skill.id === GONGSUNZAN_MASTER_SKILL_META.id ||
+    skill.id === ZHANGLIANG_MASTER_SKILL_META.id
+  ) {
+    return 'NONE';
+  }
   if (skill.id.startsWith('tac_')) return 'GRADE';
   if (
     skill.id.startsWith('reg_') ||
@@ -1549,7 +1626,10 @@ export function getSkillLevelBadgeText(
   level = 1,
   extra?: { gongsunSkillLv?: number }
 ): string | null {
-  if (skill.id === GONGSUNZAN_MASTER_SKILL_META.id && extra?.gongsunSkillLv) {
+  if (
+    (skill.id === GONGSUNZAN_MASTER_SKILL_META.id || skill.id === ZHANGLIANG_MASTER_SKILL_META.id) &&
+    extra?.gongsunSkillLv
+  ) {
     return `명장 LV.${extra.gongsunSkillLv}`;
   }
   const mode = getSkillLevelSystem(skill);
@@ -3760,8 +3840,8 @@ export function isSpecialRegimentHeirloomHero(regimentId?: string, heroId?: stri
   if (!regimentId || !heroId) return false;
   const def = SPECIAL_REGIMENT_MAP[regimentId];
   if (!def) return false;
-  // 공손찬 명장 기본 특성: 임의의 병부를 장착해도 주장 효과를 획득합니다.
-  if (heroId === 'gongsunzan') return true;
+  // 명장(공손찬·장량) 기본 특성: 임의의 병부를 장착해도 주장 효과를 획득합니다.
+  if (isMasterEligibleHero(heroId)) return true;
   return Boolean(def.heirloomHeroIds.includes(heroId));
 }
 
@@ -4334,7 +4414,7 @@ export function normalizeSpecialRegiments(
   const out: Record<string, SpecialRegimentState> = {};
   const seenHeroIds = new Set<string>();
 
-  for (const reg of SPECIAL_REGIMENTS) {
+  for (const reg of ALL_SPECIAL_REGIMENTS) {
     const st = getSpecialRegimentState(reg.id, specialRegiments);
     let assigned = st.assignedHeroId;
     if (!st.unlocked || !assigned) {
@@ -4367,11 +4447,11 @@ export function getHeroAssignedSpecialRegiment(
   isHeirloom: boolean;
 } | null {
   if (!heroId || !specialRegiments) return null;
-  for (const reg of SPECIAL_REGIMENTS) {
+  for (const reg of ALL_SPECIAL_REGIMENTS) {
     const st = getSpecialRegimentState(reg.id, specialRegiments);
     if (st.unlocked && st.assignedHeroId === heroId) {
-      // 공손찬 명장 특성: 어떤 특수 병종(병부)에 배속되어도 주장(전승) 효과 획득!
-      const isHeirloom = heroId === 'gongsunzan' || reg.heirloomHeroIds.includes(heroId);
+      // 명장(공손찬·장량) 기본 특성: 어떤 특수 병종(병부)에 배속되어도 주장(전승) 효과 획득!
+      const isHeirloom = isMasterEligibleHero(heroId) || reg.heirloomHeroIds.includes(heroId);
       return {
         def: reg,
         state: st,
@@ -4422,7 +4502,7 @@ export function assignSpecialRegimentToHero(params: {
   }
 
   // 이중 배속 차단: 대상 장수가 이미 다른 특수 병종을 지휘 중이면 거부
-  for (const otherReg of SPECIAL_REGIMENTS) {
+  for (const otherReg of ALL_SPECIAL_REGIMENTS) {
     if (otherReg.id === regimentId) continue;
     const otherSt = normalized[otherReg.id];
     if (otherSt?.unlocked && otherSt.assignedHeroId === heroId) {
@@ -6290,6 +6370,8 @@ export function calculateHeroCoreAndDerived(
     formationWeaponLevels?: Partial<Record<FormationWeaponId, number>>;
     expeditionRationMode?: ExpeditionRationMode;
     food?: number;
+    masterEmblems?: Record<string, MasterEmblemState>;
+    specialTalismans?: Record<string, SpecialTalismanState>;
   }
 ): {
   core: CoreStats;
@@ -6369,7 +6451,19 @@ export function calculateHeroCoreAndDerived(
   };
 
   const elemBonusPct = getElementMasteryBonusPct(hero.elementLevel ?? 1);
-  const gongsunBonuses = getGongsunMasterDerivedBonuses(hero, activeTroopClass, trainedWithOrbs);
+  const emblemSummary = isMasterEligibleHero(hero.id)
+    ? getHeroMasterEmblemsSummary(hero.id, options?.masterEmblems)
+    : null;
+  const emblemTotals = emblemSummary?.totals ?? {};
+  const talismanTotals = options?.specialTalismans
+    ? getArmySpecialTalismanTotals(options.specialTalismans)
+    : null;
+  const gongsunBonuses = getGongsunMasterDerivedBonuses(
+    hero,
+    activeTroopClass,
+    trainedWithOrbs,
+    emblemSummary?.woundedReturnBonusPct ?? 0
+  );
   const passiveBonuses = getHeroPassiveSkillBonuses(hero);
 
   const core: CoreStats = {
@@ -6382,6 +6476,7 @@ export function calculateHeroCoreAndDerived(
       (flagTotals.coreStr ?? 0) +
       (artTotals.coreStr ?? 0) +
       (sealTotals.coreStr ?? 0) +
+      Math.round(emblemTotals.coreStr ?? 0) +
       constellationBonuses.coreStr +
       horseBonuses.coreStr +
       (mtStats?.str ?? 0) +
@@ -6396,6 +6491,7 @@ export function calculateHeroCoreAndDerived(
       (flagTotals.coreInt ?? 0) +
       (artTotals.coreInt ?? 0) +
       (sealTotals.coreInt ?? 0) +
+      Math.round(emblemTotals.coreInt ?? 0) +
       constellationBonuses.coreInt +
       horseBonuses.coreInt +
       (mtStats?.int ?? 0) +
@@ -6410,6 +6506,7 @@ export function calculateHeroCoreAndDerived(
       (flagTotals.coreLdr ?? 0) +
       (artTotals.coreLdr ?? 0) +
       (sealTotals.coreLdr ?? 0) +
+      Math.round(emblemTotals.coreLdr ?? 0) +
       constellationBonuses.coreLdr +
       horseBonuses.coreLdr +
       (mtStats?.ldr ?? 0) +
@@ -6424,6 +6521,7 @@ export function calculateHeroCoreAndDerived(
       (flagTotals.coreAgi ?? 0) +
       (artTotals.coreAgi ?? 0) +
       (sealTotals.coreAgi ?? 0) +
+      Math.round(emblemTotals.coreAgi ?? 0) +
       constellationBonuses.coreAgi +
       horseBonuses.coreAgi +
       (mtStats?.agi ?? 0) +
@@ -6432,9 +6530,14 @@ export function calculateHeroCoreAndDerived(
   };
 
   let bonusAtk = gongsunBonuses.archerAtkBonus + (mtStats?.atk ?? 0) + getShopAmt('ATK');
-  let bonusMag = (mtStats?.mag ?? 0) + getShopAmt('MAG');
+  let bonusMag = gongsunBonuses.strategistMagBonus + (mtStats?.mag ?? 0) + getShopAmt('MAG');
   let bonusDef = gongsunBonuses.archerDefBonus + (mtStats?.def ?? 0) + getShopAmt('DEF');
-  let bonusHp = (cls.statBonuses.hpBonus ?? 0) + castleBuffs.hpFlat + (mtStats?.hp ?? 0) + getShopAmt('HP');
+  let bonusHp =
+    (cls.statBonuses.hpBonus ?? 0) +
+    castleBuffs.hpFlat +
+    gongsunBonuses.zhangliangHpBonus +
+    (mtStats?.hp ?? 0) +
+    getShopAmt('HP');
   let bonusCrit =
     (cls.statBonuses.critBonus ?? 0) +
     promoCrit +
@@ -6445,6 +6548,8 @@ export function calculateHeroCoreAndDerived(
     (flagTotals.critBonus ?? 0) +
     (artTotals.critBonus ?? 0) +
     (sealTotals.critBonus ?? 0) +
+    (emblemTotals.critBonus ?? 0) +
+    (talismanTotals?.critBonus ?? 0) +
     resBonuses.critBonus +
     constellationBonuses.critBonus +
     stanceDef.critBonus +
@@ -6462,6 +6567,7 @@ export function calculateHeroCoreAndDerived(
     (flagTotals.moveBonus ?? 0) +
     (artTotals.moveBonus ?? 0) +
     (sealTotals.moveBonus ?? 0) +
+    Math.round(emblemTotals.moveBonus ?? 0) +
     stanceDef.moveBonus +
     horseBonuses.moveBonus +
     (mtStats?.move ?? 0) +
@@ -6481,6 +6587,8 @@ export function calculateHeroCoreAndDerived(
     (flagTotals.evadeBonus ?? 0) +
     (artTotals.evadeBonus ?? 0) +
     (sealTotals.evadeBonus ?? 0) +
+    (emblemTotals.evadeBonus ?? 0) +
+    (talismanTotals?.evadeBonus ?? 0) +
     constellationBonuses.evadeBonus +
     (mtStats?.evade ?? 0) +
     passiveBonuses.evadeBonus +
@@ -6561,6 +6669,8 @@ export function calculateHeroCoreAndDerived(
         (flagTotals.atkPct ?? 0) +
         (artTotals.atkPct ?? 0) +
         (sealTotals.atkPct ?? 0) +
+        (emblemTotals.atkPct ?? 0) +
+        (talismanTotals?.atkPct ?? 0) +
         resBonuses.atkPct +
         constellationBonuses.atkPct +
         stanceDef.atkPct +
@@ -6587,6 +6697,8 @@ export function calculateHeroCoreAndDerived(
         (flagTotals.magPct ?? 0) +
         (artTotals.magPct ?? 0) +
         (sealTotals.magPct ?? 0) +
+        (emblemTotals.magPct ?? 0) +
+        (talismanTotals?.magPct ?? 0) +
         resBonuses.magPct +
         constellationBonuses.magPct +
         stanceDef.magPct +
@@ -6613,6 +6725,8 @@ export function calculateHeroCoreAndDerived(
         (flagTotals.defPct ?? 0) +
         (artTotals.defPct ?? 0) +
         (sealTotals.defPct ?? 0) +
+        (emblemTotals.defPct ?? 0) +
+        (talismanTotals?.defPct ?? 0) +
         resBonuses.defPct +
         constellationBonuses.defPct +
         stanceDef.defPct +
@@ -6638,6 +6752,8 @@ export function calculateHeroCoreAndDerived(
         (flagTotals.hpPct ?? 0) +
         (artTotals.hpPct ?? 0) +
         (sealTotals.hpPct ?? 0) +
+        (emblemTotals.hpPct ?? 0) +
+        (talismanTotals?.hpPct ?? 0) +
         resBonuses.hpPct +
         constellationBonuses.hpPct +
         stanceDef.hpPct +
@@ -6687,7 +6803,7 @@ export function calculateHeroCoreAndDerived(
   }
 
   const baseMaxSp = 80 + Math.round(core.int * 1.4) + castleBuffs.spFlat;
-  // 공손찬은 명장 스킬(삭풍열진, 분노치 100 소모)을 기본 구사할 수 있도록 최소 분노치 100 보장 + Lv.10 배수마다 +10 증가
+  // 명장(공손찬·장량)은 명장 스킬(분노치 100 소모)을 기본 구사할 수 있도록 최소 분노치 100 보장 + Lv.10 배수마다 +10 증가
   const maxSp = isMasterEligibleHero(hero.id)
     ? Math.max(100, baseMaxSp) + gongsunBonuses.maxSpBonus
     : baseMaxSp;
@@ -6697,16 +6813,20 @@ export function calculateHeroCoreAndDerived(
       armorMagDefBonus +
       (cls.family === 'STRATEGIST' ? 18 : 0) +
       rpgTotals.magDef +
+      (talismanTotals?.magDef ?? 0) +
       (unionBonuses?.magDef ?? 0) +
       (fBonus?.magDefBonus ?? 0) +
       (tbBuff?.magDefBonus ?? 0) +
       (supBuff?.magDefBonus ?? 0)
   );
   const dmgReductionPct = Math.min(
-    45,
+    48,
     Math.round(
       (rpgTotals.dmgReductionPct +
         fwBonuses.dmgReductionPct +
+        (emblemTotals.dmgTakenReductionPct ?? 0) +
+        (talismanTotals?.dmgTakenReductionPct ?? 0) +
+        gongsunBonuses.zhangliangDmgRedBonus +
         (unionBonuses?.dmgReductionPct ?? 0) +
         (fBonus?.dmgRedBonus ?? 0) +
         (tbBuff?.dmgRedBonus ?? 0) +
@@ -6717,6 +6837,7 @@ export function calculateHeroCoreAndDerived(
   const critDmgPct = Math.round(
     155 +
       rpgTotals.critDmgPct +
+      (talismanTotals?.critDmgPct ?? 0) +
       (unionBonuses?.critDmgPct ?? 0) +
       (fBonus?.critDmgBonus ?? 0) +
       (tbBuff?.critDmgBonus ?? 0)
@@ -6734,6 +6855,7 @@ export function calculateHeroCoreAndDerived(
     Math.round(
       (promotionTier * 3 +
         rpgTotals.stunResistPct +
+        (talismanTotals?.stunResistPct ?? 0) +
         (unionBonuses?.stunResistPct ?? 0) +
         (fBonus?.stunResBonus ?? 0) +
         (tbBuff?.stunResBonus ?? 0) +
@@ -6771,6 +6893,9 @@ export function calculateHeroCoreAndDerived(
     critDmgPct,
     stunAccuracyPct,
     stunResistPct,
+    masterEmblemWoundedReturnPct: gongsunBonuses.woundedReturnPctBonus,
+    defPiercePct: Math.round((emblemTotals.defPiercePct ?? 0) + (talismanTotals?.defPiercePct ?? 0)),
+    counterDmgPct: Math.round((emblemTotals.counterDmgPct ?? 0) + (talismanTotals?.counterDmgPct ?? 0)),
   };
 
   return { core, derived, castleBuffs, rivalSynergy };
@@ -6877,21 +7002,21 @@ export function getEnemyRoleCalibration(
   };
 
   const diffTable: Record<number, { hp: number; off: number; def: number }> = {
-    1: { hp: 0.94, off: 0.88, def: 0.9 },
-    2: { hp: 1.14, off: 1.02, def: 1.03 },
-    3: { hp: 1.32, off: 1.14, def: 1.14 },
-    4: { hp: 1.64, off: 1.32, def: 1.32 },
-    5: { hp: 2.35, off: 1.74, def: 1.7 },
-    6: { hp: 3.75, off: 2.52, def: 2.36 },
-    7: { hp: 5.05, off: 3.12, def: 2.86 },
-    8: { hp: 6.5, off: 3.74, def: 3.36 },
-    9: { hp: 8.1, off: 4.38, def: 3.88 },
-    10: { hp: 9.75, off: 4.98, def: 4.35 },
-    11: { hp: 11.8, off: 5.75, def: 4.9 },
-    12: { hp: 14.2, off: 6.65, def: 5.5 },
-    13: { hp: 17.0, off: 7.65, def: 6.15 },
-    14: { hp: 20.5, off: 8.85, def: 6.85 },
-    15: { hp: 25.0, off: 10.2, def: 7.65 },
+    1: { hp: 0.92, off: 0.86, def: 0.88 },
+    2: { hp: 1.12, off: 1.0, def: 1.01 },
+    3: { hp: 1.3, off: 1.12, def: 1.12 },
+    4: { hp: 1.68, off: 1.35, def: 1.34 },
+    5: { hp: 2.4, off: 1.78, def: 1.72 },
+    6: { hp: 3.8, off: 2.56, def: 2.4 },
+    7: { hp: 5.15, off: 3.18, def: 2.9 },
+    8: { hp: 6.65, off: 3.82, def: 3.42 },
+    9: { hp: 8.3, off: 4.48, def: 3.95 },
+    10: { hp: 10.0, off: 5.1, def: 4.45 },
+    11: { hp: 12.2, off: 5.9, def: 5.05 },
+    12: { hp: 14.8, off: 6.85, def: 5.68 },
+    13: { hp: 17.8, off: 7.9, def: 6.38 },
+    14: { hp: 21.6, off: 9.15, def: 7.12 },
+    15: { hp: 26.5, off: 10.6, def: 7.95 },
   };
   const dScale = diffTable[d] ?? diffTable[15];
 
@@ -7480,9 +7605,9 @@ export function previewAttackDamage(params: {
 
   const skillLv = skill ? attacker.skillLevels[skill.id] ?? 1 : 1;
   let skillScale = skill ? skill.powerRatio * getSkillPowerMultiplier(skillLv, skill) : 1.0;
-  if (skill?.id === GONGSUNZAN_MASTER_SKILL_META.id) {
+  if (skill?.id === GONGSUNZAN_MASTER_SKILL_META.id || skill?.id === ZHANGLIANG_MASTER_SKILL_META.id) {
     const gLv = getGongsunMasterSkillLevel(attacker);
-    const gDef = getGongsunSkillLevelDef(gLv);
+    const gDef = getMasterSkillLevelDef(attacker.heroId, gLv);
     const adaptive = isTerrainAdaptiveForTroop(attacker.troopClass, targetTerrain);
     const pct = adaptive ? gDef.adaptivePct : gDef.nonAdaptivePct;
     const mtSkillBoost = attacker.masterTreasureBonuses?.specialSkillPct ?? 0;
@@ -7929,7 +8054,7 @@ export function previewAttackDamage(params: {
   }
   if (attacker.team === 'ALLY') {
     const totalPierce = Math.min(
-      72,
+      76,
       (attacker.troopClass === 'crossbowman' ? 20 : 0) +
         (atkRegTotals?.defPiercePct ?? 0) +
         (atkFlagTotals?.defPiercePct ?? 0) +
@@ -7937,6 +8062,7 @@ export function previewAttackDamage(params: {
         (atkSealTotals?.defPiercePct ?? 0) +
         (atkHorseBonuses?.defPiercePct ?? 0) +
         (attacker.masterTreasureBonuses?.defPiercePct ?? 0) +
+        (attacker.stats.defPiercePct ?? 0) +
         (attacker.castleArmorPiercePct ?? 0) +
         (skill?.id === 'stg_simgong' ? getSkillStageDamagePct('stg_simgong', skillLv) : 0) +
         (unitHasWeapon(attacker, 'wpn_qinglong_guandao') ? 12 : 0) +
@@ -8136,7 +8262,7 @@ export function previewAttackDamage(params: {
     mitigationMult *= Math.max(0.65, 1 - Math.min(35, passiveCombatEffects.dmgReductionPct) / 100);
   }
   if ((defender.stats.dmgReductionPct ?? 0) > 0) {
-    mitigationMult *= Math.max(0.55, 1 - Math.min(45, defender.stats.dmgReductionPct ?? 0) / 100);
+    mitigationMult *= Math.max(0.52, 1 - Math.min(48, defender.stats.dmgReductionPct ?? 0) / 100);
   }
   raw *= Math.max(0.36, mitigationMult);
 
@@ -8344,7 +8470,7 @@ export function unitHasSkill(
     unit.equippedSkillIds.includes(skillId) ||
     unit.equippedNurtureSkillIds?.includes(skillId) ||
     unit.equippedTrainingSkillIds?.includes(skillId) ||
-    (isMasterEligibleHero(unit.heroId) && skillId === GONGSUNZAN_MASTER_SKILL_META.id) ||
+    (isMasterEligibleHero(unit.heroId) && skillId === getMasterSkillMeta(unit.heroId).id) ||
     getHeroSpecialRegimentSkillIds(unit.specialRegimentId, unit.heroId).includes(skillId) ||
     getUnitAllTreasureSkillIds(unit).includes(skillId)
   ) {
@@ -8422,7 +8548,7 @@ export function getUnitThreatEnvelope(params: {
     : getReachableTiles({ unit, units, tiles, cols, rows });
 
   const skillIds = [
-    ...(isMasterEligibleHero(unit.heroId) ? [GONGSUNZAN_MASTER_SKILL_META.id] : []),
+    ...(isMasterEligibleHero(unit.heroId) ? [getMasterSkillMeta(unit.heroId).id] : []),
     unit.signatureSkillId,
     ...unit.equippedSkillIds,
     ...getHeroSpecialRegimentSkillIds(unit.specialRegimentId, unit.heroId),
@@ -9338,7 +9464,10 @@ export function rollRandomRoulette(params: {
   }
 
   const tacticalPool = Object.values(SKILLS).filter(
-    (s) => s.id.startsWith('tac_') && s.id !== GONGSUNZAN_MASTER_SKILL_META.id
+    (s) =>
+      s.id.startsWith('tac_') &&
+      s.id !== GONGSUNZAN_MASTER_SKILL_META.id &&
+      s.id !== ZHANGLIANG_MASTER_SKILL_META.id
   );
   const orbWeights: Record<OrbGrade, number> = {
     COMMON: ORB_DEFS.COMMON.gachaWeight,
@@ -10967,6 +11096,143 @@ export function educateChildAtTaehak(
     message: `[태학 · ${curr.name}] ${child.name} 수업 완료! Lv.${nextLv} · 품계 ${scholarRank}품 (EXP +${expGain})`,
   };
 }
+
+export interface YellowTurbanWoundedReturnPulseResult {
+  active: boolean;
+  woundedHp: number;
+  returnRatioPct: number;
+  totalPoolHeal: number;
+  grantsDefUp: boolean;
+  grantsShield: boolean;
+  grantsAtkUp: boolean;
+  spGain: number;
+  recipients: {
+    uid: string;
+    name: string;
+    healAmount: number;
+    shieldFallback: boolean;
+  }[];
+}
+
+/**
+ * 황건적의 난 버프:
+ * 장량(명장) 또는 황건 태평군 특수 병종 보유 유닛이 입은 자신의 부상 병력(maxHp - hp) 일부를
+ * 주변 2칸 내 아군(자신 제외)에게 병력 치유 및 보호막·공격/방어 상승·SP 회복 버프로 환원합니다.
+ */
+export function computeYellowTurbanWoundedReturnPulse(
+  caster: Pick<
+    BattleUnit,
+    | 'uid'
+    | 'heroId'
+    | 'team'
+    | 'hp'
+    | 'x'
+    | 'y'
+    | 'stats'
+    | 'specialRegimentId'
+    | 'specialRegimentLevel'
+    | 'specialRegimentHeirloomActive'
+    | 'gongsunMasterRank'
+    | 'traits'
+    | 'equippedSkillIds'
+    | 'signatureSkillId'
+    | 'masterEmblemIds'
+    | 'masterEmblemLevels'
+  >,
+  allUnits: Pick<BattleUnit, 'uid' | 'name' | 'team' | 'hp' | 'x' | 'y' | 'stats'>[],
+  extraWoundedReference = 0
+): YellowTurbanWoundedReturnPulseResult {
+  const isYellowTurban =
+    caster.heroId === 'zhangliang' ||
+    caster.specialRegimentId === 'hwanggeon_taepyeong' ||
+    caster.traits.includes('yellow_turban_vow') ||
+    caster.equippedSkillIds.includes('reg_hwanggeon_hwanwon') ||
+    caster.signatureSkillId === 'sig_zhangliang_taiping_edict';
+
+  if (!isYellowTurban || caster.hp <= 0) {
+    return {
+      active: false,
+      woundedHp: 0,
+      returnRatioPct: 0,
+      totalPoolHeal: 0,
+      grantsDefUp: false,
+      grantsShield: false,
+      grantsAtkUp: false,
+      spGain: 0,
+      recipients: [],
+    };
+  }
+
+  const masterRank = caster.heroId === 'zhangliang' ? getGongsunMasterRank(caster) : 0;
+  const regLv = caster.specialRegimentId === 'hwanggeon_taepyeong' ? (caster.specialRegimentLevel ?? 1) : 0;
+  const isHeirloom = Boolean(
+    caster.specialRegimentId === 'hwanggeon_taepyeong' && caster.specialRegimentHeirloomActive
+  );
+  const emblemBonusPct = caster.stats.masterEmblemWoundedReturnPct ?? 0;
+
+  let returnRatioPct = 20; // 기본 부상 환원율 20%
+  if (regLv >= 10) returnRatioPct += 12;
+  else if (regLv >= 5) returnRatioPct += 6;
+  if (isHeirloom) returnRatioPct += 6;
+  if (masterRank >= 1) returnRatioPct += 6;
+  if (masterRank >= 4) returnRatioPct += 6;
+  returnRatioPct += Math.min(24, Math.max(0, Math.round(emblemBonusPct)));
+  returnRatioPct = Math.min(60, returnRatioPct);
+
+  const ownWounded = Math.max(0, caster.stats.maxHp - caster.hp);
+  const effectiveWounded = Math.max(ownWounded, Math.round(extraWoundedReference));
+  const nearbyAllies = allUnits.filter(
+    (u) =>
+      u.team === caster.team &&
+      u.uid !== caster.uid &&
+      u.hp > 0 &&
+      manhattanDist(u.x, u.y, caster.x, caster.y) <= 2
+  );
+
+  if (effectiveWounded <= 0 || nearbyAllies.length === 0) {
+    return {
+      active: false,
+      woundedHp: effectiveWounded,
+      returnRatioPct,
+      totalPoolHeal: 0,
+      grantsDefUp: false,
+      grantsShield: false,
+      grantsAtkUp: false,
+      spGain: 0,
+      recipients: [],
+    };
+  }
+
+  const totalPoolHeal = Math.max(12, Math.round(effectiveWounded * (returnRatioPct / 100)));
+  const perAllyRaw = Math.max(10, Math.round(totalPoolHeal / nearbyAllies.length));
+
+  const recipients = nearbyAllies.map((ally) => {
+    const capPerPulse = Math.max(18, Math.round(ally.stats.maxHp * 0.36));
+    const missing = Math.max(0, ally.stats.maxHp - ally.hp);
+    const desired = Math.min(capPerPulse, perAllyRaw);
+    const healAmount = Math.min(missing, desired);
+    const shieldFallback = missing < desired || healAmount > 0;
+    return {
+      uid: ally.uid,
+      name: ally.name,
+      healAmount,
+      shieldFallback,
+    };
+  });
+
+  return {
+    active: true,
+    woundedHp: effectiveWounded,
+    returnRatioPct,
+    totalPoolHeal,
+    grantsDefUp: masterRank >= 1 || isHeirloom,
+    grantsShield: isHeirloom || masterRank >= 5 || caster.heroId === 'zhangliang',
+    grantsAtkUp: masterRank >= 5 || isHeirloom,
+    spGain: masterRank >= 2 || isHeirloom ? 6 : 3,
+    recipients,
+  };
+}
+
 
 
 
