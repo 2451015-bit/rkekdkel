@@ -9,7 +9,15 @@ import {
   Swords,
   User,
 } from 'lucide-react';
-import { ITEM_TEMPLATES, SKILLS, SUPPLY_ART } from '../data/gameData';
+import {
+  ITEM_TEMPLATES,
+  ORB_DEFS,
+  ORB_GACHA_PRICES,
+  ORB_GRADES,
+  ORB_STAT_BONUS_CAP,
+  SKILLS,
+  SUPPLY_ART,
+} from '../data/gameData';
 import {
   EquipmentCategory,
   HorseItemBag,
@@ -17,6 +25,8 @@ import {
   InventoryItem,
   ItemSlot,
   ItemTemplate,
+  OrbBag,
+  OrbGrade,
   Rarity,
   SkillGachaPullResult,
   WeaponType,
@@ -26,8 +36,10 @@ import {
   getSkillBookGradeColor,
   getSkillBookGradeLabel,
   getSkillGradeColor,
+  normalizeOrbBag,
 } from '../utils/combatMath';
 import { ItemArt } from './ItemArt';
+import { OrbArt } from './OrbArt';
 import { TreasureDetailModal, TreasureSkillModal } from './TreasureModals';
 
 interface ArmoryShopViewProps {
@@ -36,17 +48,20 @@ interface ArmoryShopViewProps {
   inventory?: InventoryItem[];
   storedSkillBooks?: Record<string, number>;
   horseItems?: HorseItemBag;
+  orbBag?: OrbBag;
   openSkillGachaNonce?: number;
   openTreasureShopNonce?: number;
   onBuyItem?: (templateId: string) => void;
   onBuySupply: (type: 'MANUAL' | 'WINE' | 'STONES') => void;
   onBuyHorseItem?: (type: HorseItemType) => void;
   onPullSkillGacha: (count: 1 | 10) => SkillGachaPullResult[];
+  onPullOrbGacha?: (count: 1 | 10) => { ok: boolean; rolledGrades: OrbGrade[]; reason?: string };
   onOpenWarehouseSkillBooks?: () => void;
+  onOpenHeroRoster?: () => void;
   compact?: boolean;
 }
 
-type ShopPortalId = 'WEAPONS' | 'SUPPLIES' | 'SKILL_GACHA';
+type ShopPortalId = 'WEAPONS' | 'SUPPLIES' | 'SKILL_GACHA' | 'ORB_GACHA';
 type WeaponRarityFilter = 'ALL' | 'MYTHIC' | 'LEGENDARY' | 'EPIC' | 'RARE';
 type GearCategoryFilter = 'ALL' | Exclude<EquipmentCategory, 'FLAG'>;
 
@@ -107,13 +122,16 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   inventory = [],
   storedSkillBooks = {},
   horseItems = { feed: 0, hoof: 0, summonTicket: 0, retrainScroll: 0 },
+  orbBag,
   openSkillGachaNonce = 0,
   openTreasureShopNonce = 0,
   onBuyItem,
   onBuySupply,
   onBuyHorseItem,
   onPullSkillGacha,
+  onPullOrbGacha,
   onOpenWarehouseSkillBooks,
+  onOpenHeroRoster,
   compact = false,
 }) => {
   const [shopPortal, setShopPortal] = useState<ShopPortalId>(() =>
@@ -122,6 +140,8 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   const [weaponRarityFilter, setWeaponRarityFilter] = useState<WeaponRarityFilter>('ALL');
   const [gearCategoryFilter, setGearCategoryFilter] = useState<GearCategoryFilter>('ALL');
   const [gachaResults, setGachaResults] = useState<SkillGachaPullResult[]>([]);
+  const [orbGachaResults, setOrbGachaResults] = useState<OrbGrade[]>([]);
+  const [orbGachaFeedback, setOrbGachaFeedback] = useState<string | null>(null);
   const [detailTemplate, setDetailTemplate] = useState<ItemTemplate | null>(null);
   const [skillModalState, setSkillModalState] = useState<{
     template: ItemTemplate;
@@ -139,6 +159,12 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
       setShopPortal('WEAPONS');
     }
   }, [openTreasureShopNonce]);
+
+  const normalizedOrbBag = useMemo(() => normalizeOrbBag(orbBag), [orbBag]);
+  const totalOrbsOwned = useMemo(
+    () => ORB_GRADES.reduce((acc, g) => acc + normalizedOrbBag[g], 0),
+    [normalizedOrbBag]
+  );
 
   const totalStoredSkillBooks = useMemo(
     () => Object.values(storedSkillBooks).reduce((acc, n) => acc + (n || 0), 0),
@@ -204,6 +230,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
     { id: 'WEAPONS', label: '보물 상점', sub: `무기·방어구·서적·투구·장갑·반지·배·전마 ${treasureTemplates.length}종` },
     { id: 'SUPPLIES', label: '보급품 상점', sub: '교본 · 명주 · 수련석 · 마구간 물품' },
     { id: 'SKILL_GACHA', label: '비서 뽑기', sub: `기본 스킬 ${basicSkills.length}종` },
+    { id: 'ORB_GACHA', label: '보주 뽑기', sub: `성혼보주 5등급 · 보유 ${totalOrbsOwned}개` },
   ];
 
   const renderEventShopCard = (params: {
@@ -439,6 +466,8 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                       onClick={() => {
                         setShopPortal(tab.id);
                         setGachaResults([]);
+                        setOrbGachaResults([]);
+                        setOrbGachaFeedback(null);
                       }}
                       className={`relative px-3 py-2.5 rounded-lg text-left transition-all cursor-pointer flex items-center justify-between gap-2 whitespace-nowrap ${
                         active
@@ -1037,6 +1066,191 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                                   </span>
                                 </div>
                                 <p className="text-[11px] text-[#4E3C2A] mt-0.5 line-clamp-2">{sk.description}</p>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {shopPortal === 'ORB_GACHA' && (
+                  <div data-testid="orb-gacha-panel" className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 pb-2.5 border-b border-[#7D3A2A]/60">
+                      <div>
+                        <h3 className="text-sm @xl:text-base font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
+                          <Sparkles className="w-4 h-4 text-[#D8B4FE]" />
+                          성혼보주 뽑기 (장수 능력치 영구 강화 구슬 · 등급 랜덤)
+                        </h3>
+                        <p className="text-[11px] text-[#E6C7A3]">
+                          신비로운 구슬 형태의 성혼보주를 무작위 등급으로 소환합니다. 획득한 보주는 [장수 육성]에서 능력치(무력·지력·통솔·민첩)에 각인할 수 있습니다.
+                        </p>
+                      </div>
+
+                      {onOpenHeroRoster && (
+                        <button
+                          type="button"
+                          onClick={onOpenHeroRoster}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#A855F7]/80 bg-[#251335] hover:bg-[#361D4D] text-xs font-bold text-[#E9D5FF] cursor-pointer whitespace-nowrap"
+                        >
+                          <Sparkles className="w-3.5 h-3.5 text-[#D8B4FE]" />
+                          장수 능력치 각인하러 가기
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="rounded-xl bg-[#1D1126]/90 border border-[#6E4499] p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="space-y-1">
+                          <div className="text-[11px] text-[#C4B5FD]">보유 성혼보주</div>
+                          <div className="text-sm font-bold text-[#FAF5FF]">
+                            총 보유량:{' '}
+                            <span className="text-[#FDE047] font-mono-num">{totalOrbsOwned}개</span>
+                          </div>
+                          <div className="text-[11px] text-[#A5F3FC]">
+                            스탯별 최대 +{ORB_STAT_BONUS_CAP}까지 각인 가능 · 10연 뽑기 시 상급(영웅)+ 보주 최소 1개 확정
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 w-full @sm:w-auto">
+                          <button
+                            type="button"
+                            data-testid="orb-gacha-pull-1"
+                            disabled={!onPullOrbGacha || gold < ORB_GACHA_PRICES.SINGLE}
+                            onClick={() => {
+                              if (!onPullOrbGacha) return;
+                              const res = onPullOrbGacha(1);
+                              if (res.ok) {
+                                setOrbGachaResults(res.rolledGrades);
+                                setOrbGachaFeedback(
+                                  `${ORB_DEFS[res.rolledGrades[0]].name}(능력치 +${ORB_DEFS[res.rolledGrades[0]].statGain}) 소환 완료!`
+                                );
+                              } else {
+                                setOrbGachaFeedback(res.reason ?? '은화가 부족합니다.');
+                              }
+                            }}
+                            className={`flex-1 @sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 @sm:px-4 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
+                              onPullOrbGacha && gold >= ORB_GACHA_PRICES.SINGLE
+                                ? 'bg-[#3B2654] hover:bg-[#4D326E] border border-[#C084FC]/70 text-[#F5E9FF] cursor-pointer'
+                                : 'bg-[#2A1D1B] text-[#7E6B64] cursor-not-allowed'
+                            }`}
+                          >
+                            <Sparkles className="w-3.5 h-3.5 text-[#D8B4FE]" />
+                            1회 뽑기 ({ORB_GACHA_PRICES.SINGLE}은)
+                          </button>
+
+                          <button
+                            type="button"
+                            data-testid="orb-gacha-pull-10"
+                            disabled={!onPullOrbGacha || gold < ORB_GACHA_PRICES.TEN}
+                            onClick={() => {
+                              if (!onPullOrbGacha) return;
+                              const res = onPullOrbGacha(10);
+                              if (res.ok) {
+                                setOrbGachaResults(res.rolledGrades);
+                                setOrbGachaFeedback(`성혼보주 10연 소환 완료!`);
+                              } else {
+                                setOrbGachaFeedback(res.reason ?? '은화가 부족합니다.');
+                              }
+                            }}
+                            className={`flex-1 @sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 @sm:px-4 py-2 rounded-lg text-xs font-extrabold transition-all whitespace-nowrap ${
+                              onPullOrbGacha && gold >= ORB_GACHA_PRICES.TEN
+                                ? 'bg-gradient-to-b from-[#9333EA] to-[#6B21A8] hover:brightness-110 border border-[#E9D5FF]/70 text-[#FAF5FF] cursor-pointer shadow'
+                                : 'bg-[#2A1D1B] text-[#7E6B64] cursor-not-allowed'
+                            }`}
+                          >
+                            <Dices className="w-3.5 h-3.5" />
+                            10연 뽑기 ({ORB_GACHA_PRICES.TEN.toLocaleString()}은 · 상급+ 확정)
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono-num text-[#DFC8AA] pt-2 border-t border-[#4B2D63]">
+                        <span>보주 등급 확률:</span>
+                        <span className="text-[#FF7862] font-bold">신화 2% (+12)</span>
+                        <span className="text-[#FDE047] font-bold">전설 8% (+7)</span>
+                        <span className="text-[#D8B4FE] font-bold">상급 22% (+4)</span>
+                        <span className="text-[#7DD3FC] font-bold">중급 34% (+2)</span>
+                        <span className="text-[#CBD5E1] font-bold">하급 34% (+1)</span>
+                      </div>
+                    </div>
+
+                    {orbGachaFeedback && orbGachaResults.length > 0 && (
+                      <div
+                        data-testid="orb-gacha-results"
+                        className="rounded-xl border-2 border-[#C084FC]/80 bg-[#1B1026] p-4 space-y-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[#F3E8FF]">
+                          <span>{orbGachaFeedback} ({orbGachaResults.length}개 획득)</span>
+                          <div className="flex items-center gap-3">
+                            {onOpenHeroRoster && (
+                              <button
+                                type="button"
+                                onClick={onOpenHeroRoster}
+                                className="text-[#7CE4AF] hover:underline cursor-pointer"
+                              >
+                                장수 육성에서 각인하기 →
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOrbGachaResults([]);
+                                setOrbGachaFeedback(null);
+                              }}
+                              className="text-[#C4B5FD] hover:text-white cursor-pointer"
+                            >
+                              결과 닫기
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 @sm:grid-cols-5 gap-2">
+                          {orbGachaResults.map((grade, idx) => {
+                            const def = ORB_DEFS[grade];
+                            return (
+                              <div
+                                key={`${grade}_${idx}`}
+                                className="p-2.5 rounded-lg bg-[#120B1A] border border-[#5B3D7A] flex flex-col items-center text-center gap-1.5"
+                              >
+                                <OrbArt grade={grade} size="sm" />
+                                <div className="text-[11px] font-bold text-[#FAF5FF]">{def.name}</div>
+                                <div className="text-[10.5px] font-mono-num font-bold text-[#9EE493]">
+                                  능력치 +{def.statGain}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="space-y-2">
+                      <div className="text-xs font-bold text-[#F5D689]">
+                        성혼보주 등급 도감 & 현재 보유량
+                      </div>
+                      <div className="grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-5 gap-2.5">
+                        {ORB_GRADES.map((grade) => {
+                          const def = ORB_DEFS[grade];
+                          const qty = normalizedOrbBag[grade];
+                          return (
+                            <div
+                              key={grade}
+                              className="p-3 rounded-lg bg-[#1A1221] border border-[#4E3566] flex flex-col items-center text-center gap-2"
+                            >
+                              <OrbArt grade={grade} size="md" />
+                              <div>
+                                <div className="text-xs font-extrabold text-[#FAF5FF]">{def.name}</div>
+                                <div className="text-[10px] text-[#C4B5FD]">{def.hanja}</div>
+                              </div>
+                              <div className="text-xs font-mono-num font-bold text-[#86EFAC]">
+                                선택 능력치 +{def.statGain}
+                              </div>
+                              <p className="text-[10.5px] text-[#CDBEE0] leading-snug">{def.description}</p>
+                              <div className="mt-auto px-2 py-0.5 rounded bg-[#120B1A] border border-[#3E2A54] text-[11px] font-mono-num font-bold text-[#FDE047]">
+                                보유 {qty}개
                               </div>
                             </div>
                           );

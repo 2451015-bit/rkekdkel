@@ -25,6 +25,12 @@ import {
   HISTORICAL_BONDS,
   ITEM_TEMPLATES,
   MASTER_ELIGIBLE_HERO_IDS,
+  MASTER_TREASURE_PREVIEWS,
+  ORB_CITADEL_CRAFT_COST,
+  ORB_DEFS,
+  ORB_GACHA_PRICES,
+  ORB_GRADES,
+  ORB_STAT_BONUS_CAP,
   SKILLS,
   TROOP_CLASSES,
   createInitialBonds,
@@ -74,6 +80,7 @@ import {
   MAX_EQUIPPED_SKILLS,
   MILITARY_BOOK_GRADE_BY_DIFFICULTY,
   applyBookExpGain,
+  applyOrbToHero,
   calculateEnemyDerived,
   calculateHeroCoreAndDerived,
   canCraftWorkshopRecipe,
@@ -89,6 +96,7 @@ import {
   getCitadelAffairYields,
   getCitadelCastleRank,
   getCitadelGovernanceMetrics,
+  getCitadelOrbDropWeights,
   getCitadelSeason,
   getCitadelTotalLevel,
   getCouncilStrategistBonus,
@@ -98,6 +106,7 @@ import {
   getFormationGradeDef,
   getFormationMatchup,
   getFormationRowBonus,
+  getFormationTerrainLabel,
   getGongsunFastUpgradePlan,
   getGongsunMasterDerivedBonuses,
   getGongsunMasterRank,
@@ -105,9 +114,11 @@ import {
   getGongsunMasterSpentTotals,
   getGongsunSkillCap,
   getGongsunSkillUpgradeCost,
+  getHeroOrbBonusStats,
   getHeroWeaponSkillIds,
   getNextGongsunMasterRankDef,
   getSkillScalingTable,
+  getUnitBannerLabel,
   getUnitLiveCritProfile,
   getUnitTerrainModifiers,
   getHeroAffectionCap,
@@ -183,7 +194,10 @@ import {
   normalizeCitadelBuildings,
   normalizeHorseItems,
   normalizeHorses,
+  normalizeOrbBag,
+  produceCitadelOrbs,
   retrainHorseSkills,
+  rollOrbGacha,
   upgradeHorseHoof,
   isSpecialRegimentHeirloomHero,
   makeSkillBookKey,
@@ -191,6 +205,7 @@ import {
   previewAttackDamage,
   rollSkillGachaPulls,
   rollSkillGachaToWarehouse,
+  shouldShowUnitBanner,
   unitHasSkill,
   unitHasWeapon,
 } from './combatMath';
@@ -4073,6 +4088,207 @@ test('Rebalanced item upgrades, element mastery, SP floors, mitigation floor, du
   }).estimatedDamage;
   assert.equal(dmgVs7, dmgVs5, 'bingzhou_wolf Lv.10 enemy-count bonus must cap at 5 alive enemies');
 });
+
+test('Skill balance tuning preserves all items and skills with valid tuned values', () => {
+  assert.equal(Object.keys(ITEM_TEMPLATES).length, 59, 'All 59 ITEM_TEMPLATES must remain preserved');
+  assert.ok(Object.keys(SKILLS).length >= 70, 'All existing skills must remain intact');
+
+  for (const [skillId, sk] of Object.entries(SKILLS)) {
+    assert.ok(sk.spCost >= 0, `${skillId} spCost must be non-negative`);
+    assert.ok(sk.cooldown >= 0, `${skillId} cooldown must be non-negative`);
+    if (sk.type === 'SUPPORT') {
+      assert.ok(sk.powerRatio >= 0, `${skillId} SUPPORT powerRatio must be non-negative`);
+    } else {
+      assert.ok(sk.powerRatio > 0, `${skillId} powerRatio must remain positive`);
+    }
+  }
+
+  // Spot-check tuned skills exist and have sane tuned numbers
+  assert.ok(SKILLS.wpn_seondeung_mythic_volley.powerRatio > 0 && SKILLS.wpn_seondeung_mythic_volley.powerRatio <= 2.5);
+  assert.ok(SKILLS.awk_juyi_skyfall_barrage.powerRatio >= 1.5);
+  assert.ok(SKILLS.tac_iron_aegis.spCost >= 15);
+  assert.ok(SKILLS.sk_byeolmo.spCost >= 16);
+});
+
+test('Citadel orb production, Shop orb gacha, hero orb stat boost, and Master treasure previews', () => {
+  // 1. Citadel drop weights improve at higher Citadel total level
+  const lowWeights = getCitadelOrbDropWeights(DEFAULT_BUILDINGS);
+  const highBuildings: Record<BuildingId, number> = {
+    ...DEFAULT_BUILDINGS,
+    grand_citadel: 5,
+    imperial_forge: 5,
+    war_academy: 5,
+    book_hall: 5,
+    war_shrine: 5,
+    factory: 5,
+  };
+  const highWeights = getCitadelOrbDropWeights(highBuildings);
+  const lowHighGradePct =
+    lowWeights.EPIC.pct + lowWeights.LEGENDARY.pct + lowWeights.MYTHIC.pct;
+  const highHighGradePct =
+    highWeights.EPIC.pct + highWeights.LEGENDARY.pct + highWeights.MYTHIC.pct;
+  assert.ok(
+    highHighGradePct > lowHighGradePct,
+    'Higher Citadel level must increase EPIC+ orb drop probability'
+  );
+
+  // 2. Citadel orb crafting resource checks & bag updates
+  const failCraft = produceCitadelOrbs({
+    count: 1,
+    gold: 10,
+    wood: 0,
+    iron: 0,
+    stone: 0,
+    buildings: DEFAULT_BUILDINGS,
+    orbBag: normalizeOrbBag(),
+  });
+  assert.equal(failCraft.ok, false);
+
+  const craft5 = produceCitadelOrbs({
+    count: 5,
+    gold: ORB_CITADEL_CRAFT_COST.gold * 5 + 100,
+    wood: ORB_CITADEL_CRAFT_COST.wood * 5 + 20,
+    iron: ORB_CITADEL_CRAFT_COST.iron * 5 + 20,
+    stone: ORB_CITADEL_CRAFT_COST.stone * 5 + 20,
+    buildings: highBuildings,
+    orbBag: normalizeOrbBag(),
+    rng: () => 0.999,
+  });
+  assert.equal(craft5.ok, true);
+  assert.equal(craft5.rolledGrades.length, 5);
+  assert.equal(craft5.nextGold, 100);
+  const craftedTotal = ORB_GRADES.reduce((acc, g) => acc + craft5.nextOrbBag[g], 0);
+  assert.equal(craftedTotal, 5);
+
+  // 3. Shop orb gacha: 1-pull & 10-pull EPIC+ guarantee
+  const failGacha = rollOrbGacha({ count: 1, gold: ORB_GACHA_PRICES.SINGLE - 1 });
+  assert.equal(failGacha.ok, false);
+
+  const pull1 = rollOrbGacha({
+    count: 1,
+    gold: ORB_GACHA_PRICES.SINGLE + 50,
+    orbBag: normalizeOrbBag(),
+    rng: () => 0,
+  });
+  assert.equal(pull1.ok, true);
+  assert.equal(pull1.nextGold, 50);
+  assert.equal(pull1.rolledGrades.length, 1);
+
+  const pull10 = rollOrbGacha({
+    count: 10,
+    gold: ORB_GACHA_PRICES.TEN,
+    orbBag: normalizeOrbBag(),
+    rng: () => 0, // forces lowest roll on pulls 1..9, then guaranteed EPIC+ on 10th
+  });
+  assert.equal(pull10.ok, true);
+  assert.equal(pull10.nextGold, 0);
+  assert.equal(pull10.rolledGrades.length, 10);
+  assert.ok(
+    pull10.rolledGrades.some((g) => g === 'EPIC' || g === 'LEGENDARY' || g === 'MYTHIC'),
+    '10-pull orb gacha must guarantee at least one EPIC+ orb'
+  );
+
+  // 4. Applying orbs to hero raises core stats & derived combat stats, capped at ORB_STAT_BONUS_CAP
+  const heroBase = makeHeroFixture('zhaoyun', 2);
+  const baseComputed = calculateHeroCoreAndDerived(heroBase, [], DEFAULT_BUILDINGS);
+  const startBag = { ...normalizeOrbBag(), MYTHIC: 10, COMMON: 1 };
+  const useMythic = applyOrbToHero({
+    hero: heroBase,
+    grade: 'MYTHIC',
+    stat: 'str',
+    orbBag: startBag,
+  });
+  assert.equal(useMythic.ok, true);
+  assert.equal(useMythic.gain, ORB_DEFS.MYTHIC.statGain);
+  assert.equal(useMythic.nextOrbBag.MYTHIC, 9);
+  assert.equal(getHeroOrbBonusStats(useMythic.nextHero).str, ORB_DEFS.MYTHIC.statGain);
+
+  const boostedComputed = calculateHeroCoreAndDerived(
+    useMythic.nextHero,
+    [],
+    DEFAULT_BUILDINGS
+  );
+  assert.equal(
+    boostedComputed.core.str,
+    baseComputed.core.str + ORB_DEFS.MYTHIC.statGain,
+    'Orb str boost must propagate to hero core.str'
+  );
+  assert.ok(
+    boostedComputed.derived.atk > baseComputed.derived.atk,
+    'Orb str boost must raise derived ATK'
+  );
+
+  // Cap check at ORB_STAT_BONUS_CAP (60)
+  let cappedHero = heroBase;
+  let cappedBag = { ...normalizeOrbBag(), MYTHIC: 10 };
+  for (let i = 0; i < 6; i++) {
+    const step = applyOrbToHero({
+      hero: cappedHero,
+      grade: 'MYTHIC',
+      stat: 'agi',
+      orbBag: cappedBag,
+    });
+    if (step.ok) {
+      cappedHero = step.nextHero;
+      cappedBag = step.nextOrbBag;
+    }
+  }
+  assert.equal(getHeroOrbBonusStats(cappedHero).agi, ORB_STAT_BONUS_CAP);
+  const overflowAttempt = applyOrbToHero({
+    hero: cappedHero,
+    grade: 'MYTHIC',
+    stat: 'agi',
+    orbBag: cappedBag,
+  });
+  assert.equal(overflowAttempt.ok, false, 'Cannot exceed ORB_STAT_BONUS_CAP');
+
+  // 5. Master UI treasure previews: 명검, 깃털, 보무 individually marked UNIMPLEMENTED
+  assert.deepEqual(
+    MASTER_TREASURE_PREVIEWS.map((t) => t.name),
+    ['명검', '깃털', '보무']
+  );
+  for (const t of MASTER_TREASURE_PREVIEWS) {
+    assert.equal(t.status, 'UNIMPLEMENTED');
+  }
+});
+
+test('Battlefield regiment banner visibility and formation terrain labels', () => {
+  // Unequipped regular unit must NOT show a battlefield banner
+  assert.equal(shouldShowUnitBanner({}), false);
+  assert.equal(
+    shouldShowUnitBanner({
+      specialRegimentId: undefined,
+      equippedTroopTemplateId: undefined,
+      strategicFlagId: undefined,
+      equippedFlagTemplateId: undefined,
+    }),
+    false
+  );
+  assert.equal(getUnitBannerLabel({}), null);
+
+  // Equipped special regiment, troop relic, strategic flag, or flag equipment MUST show banner
+  assert.equal(shouldShowUnitBanner({ specialRegimentId: 'baekma' }), true);
+  assert.equal(shouldShowUnitBanner({ equippedTroopTemplateId: 'troop_white_horse' }), true);
+  assert.equal(shouldShowUnitBanner({ strategicFlagId: 'flag_baekma' }), true);
+  assert.equal(shouldShowUnitBanner({ equippedFlagTemplateId: 'flag_han_banner' }), true);
+
+  assert.equal(getUnitBannerLabel({ equippedTroopTemplateId: 'unknown_troop' }), '軍');
+  const regLabel = getUnitBannerLabel({ specialRegimentId: 'baekma' });
+  const flagLabel = getUnitBannerLabel({ strategicFlagId: 'flag_baekma' });
+  assert.ok(regLabel && regLabel.length >= 1);
+  assert.ok(flagLabel && flagLabel.length >= 1);
+
+  assert.equal(getFormationTerrainLabel('PURSUIT'), '평지형');
+  assert.equal(getFormationTerrainLabel('CRANE'), '평지형');
+  assert.equal(getFormationTerrainLabel('SQUARE'), '평지형');
+  assert.equal(getFormationTerrainLabel('FISH'), '돌격형');
+  assert.equal(getFormationTerrainLabel('ARROW'), '돌격형');
+  assert.equal(getFormationTerrainLabel('SNAKE'), '기동형');
+  assert.equal(getFormationTerrainLabel('ANHANG'), '기동형');
+  assert.equal(getFormationTerrainLabel('CRESCENT'), '기습형');
+});
+
+
 
 
 

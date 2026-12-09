@@ -25,6 +25,8 @@ import {
   Star,
   Plus,
   ShoppingBag,
+  Feather,
+  Gem,
 } from 'lucide-react';
 import {
   ELEMENT_INFO,
@@ -36,7 +38,11 @@ import {
   HERO_PRIMARY_RIVAL,
   HERO_TEMPLATES,
   ITEM_TEMPLATES,
+  MASTER_TREASURE_PREVIEWS,
   MILITARY_BOOK_DROPS,
+  ORB_DEFS,
+  ORB_GRADES,
+  ORB_STAT_BONUS_CAP,
   SKILLS,
   TRAITS,
   TROOP_CLASSES,
@@ -49,6 +55,7 @@ import { STRATEGIC_FLAGS } from '../data/strategicFlags';
 import {
   BondState,
   BuildingId,
+  CoreStats,
   Faction,
   FormationId,
   FormationSlot,
@@ -59,6 +66,8 @@ import {
   ItemSlot,
   ItemTemplate,
   MilitaryBookGrade,
+  OrbBag,
+  OrbGrade,
   SkillDef,
   SpecialRegimentState,
   StrategicFlagState,
@@ -101,6 +110,7 @@ import {
   getHeroEquippedTreasure,
   getHeroEquippedWeapon,
   getHeroHorseBonuses,
+  getHeroOrbBonusStats,
   getHeroTreasureSkillIds,
   getHeroSpecialRegimentSkillIds,
   getHeroWeaponSkillIds,
@@ -121,9 +131,11 @@ import {
   getSkillScalingTable,
   getSquadSynergySummary,
   hasSkillLevelSystem,
+  normalizeOrbBag,
 } from '../utils/combatMath';
 import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
+import { OrbArt } from './OrbArt';
 import { TROOP_ART_BY_CLASS } from './TroopArt';
 import { PromotionTierBadge } from './PromotionTierBadge';
 import { TreasureDetailModal, TreasureSkillModal } from './TreasureModals';
@@ -168,6 +180,12 @@ interface HeroRosterViewProps {
   onPromoteGongsunRank?: () => string;
   onResetGongsunMaster?: () => string;
   onConsumeMilitaryBook?: (heroId: string, grade: MilitaryBookGrade) => string;
+  orbBag?: OrbBag;
+  onUseOrbOnHero?: (
+    heroId: string,
+    grade: OrbGrade,
+    stat: keyof CoreStats
+  ) => { ok: boolean; gain: number; reason?: string };
   onAssignRegiment?: (regimentId: string, heroId: string | undefined) => { ok: boolean; reason?: string };
   onAssignFlag?: (flagId: string, heroId: string | undefined) => { ok: boolean; reason?: string };
   onOpenTroopHall?: () => void;
@@ -179,7 +197,7 @@ interface HeroRosterViewProps {
 
 type MainTab = 'ABILITY' | 'TREASURE' | 'MASTER' | 'BOOK';
 type AbilitySubTab = 'BASIC' | 'TRAIT' | 'SKILL' | 'FORMATION';
-type MasterSubView = 'SKILL' | 'RANK';
+type MasterSubView = 'SKILL' | 'RANK' | 'TREASURE';
 
 const RARITY_COLORS: Record<string, string> = {
   COMMON: '#B8B0A2',
@@ -433,6 +451,8 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   onPromoteGongsunRank,
   onResetGongsunMaster,
   onConsumeMilitaryBook,
+  orbBag,
+  onUseOrbOnHero,
   onAssignRegiment,
   onAssignFlag,
   onOpenTroopHall,
@@ -446,6 +466,8 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   const [activeTab, setActiveTab] = useState<MainTab>('ABILITY');
   const [abilitySubTab, setAbilitySubTab] = useState<AbilitySubTab>('BASIC');
   const [masterSubView, setMasterSubView] = useState<MasterSubView>('SKILL');
+  const [selectedOrbStat, setSelectedOrbStat] = useState<keyof CoreStats>('str');
+  const [orbFeedback, setOrbFeedback] = useState<string | null>(null);
   const [showSkillPreviewModal, setShowSkillPreviewModal] = useState(false);
   const [skillPreviewPage, setSkillPreviewPage] = useState<number>(1);
   const [showRankPreviewModal, setShowRankPreviewModal] = useState(false);
@@ -466,6 +488,15 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
     skillId?: string;
   } | null>(null);
   const [justPromotedHeroId, setJustPromotedHeroId] = useState<string | null>(null);
+  const normalizedOrbBag = useMemo(() => normalizeOrbBag(orbBag), [orbBag]);
+  const totalOrbsOwned = useMemo(
+    () => ORB_GRADES.reduce((acc, g) => acc + normalizedOrbBag[g], 0),
+    [normalizedOrbBag]
+  );
+
+  useEffect(() => {
+    setOrbFeedback(null);
+  }, [selectedHeroId]);
 
   useEffect(() => {
     if (!justPromotedHeroId) return;
@@ -560,6 +591,13 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   const affCap = getHeroAffectionCap(hero.id);
   const affVal = Math.min(affCap, hero.affection ?? 0);
   const trained = getHeroBaseTrainedStats(hero, activeTroopClass);
+  const heroOrbBonus = getHeroOrbBonusStats(hero);
+  const trainedWithOrbs: CoreStats = {
+    str: trained.capped.str + heroOrbBonus.str,
+    int: trained.capped.int + heroOrbBonus.int,
+    ldr: trained.capped.ldr + heroOrbBonus.ldr,
+    agi: trained.capped.agi + heroOrbBonus.agi,
+  };
   const masterEligible = isMasterEligibleHero(hero.id);
   const gongsunRank = masterEligible ? getGongsunMasterRank(hero) : 0;
   const gongsunSkillLv = masterEligible ? getGongsunMasterSkillLevel(hero) : 1;
@@ -567,7 +605,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   const gongsunSkillDef = getGongsunSkillLevelDef(gongsunSkillLv);
   const gongsunNextRankDef = masterEligible ? getNextGongsunMasterRankDef(gongsunRank) : null;
   const gongsunBonuses = masterEligible
-    ? getGongsunMasterDerivedBonuses(hero, activeTroopClass, trained.capped)
+    ? getGongsunMasterDerivedBonuses(hero, activeTroopClass, trainedWithOrbs)
     : null;
   const gongsunNextBookCost =
     gongsunSkillLv < gongsunSkillCap ? getGongsunSkillUpgradeCost(gongsunSkillLv + 1) : 0;
@@ -1046,12 +1084,12 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
 
                 {abilitySubTab === 'BASIC' && (
                   <div className={`flex flex-col ${compact ? 'gap-1 pb-1' : 'flex-1 justify-between gap-2.5'}`}>
-                    {/* Section 1: 속성 (병서 EXP 전용 성장) */}
-                    <div className={compact ? 'space-y-0.5' : 'space-y-1.5'}>
+                    {/* Section 1: 속성 (병서 EXP & 성혼보주 각인) */}
+                    <div className={compact ? 'space-y-1' : 'space-y-1.5'}>
                       <div className={`${compact ? 'px-1.5 py-0.5' : 'px-2 py-1'} bg-gradient-to-r from-[#453425] via-[#35281C] to-transparent border-b border-[#5C4532] flex items-center justify-between gap-2`}>
                         <span className={`${compact ? 'text-[10.5px]' : 'text-xs @2xl:text-sm'} font-bold text-[#E6CE9E]`}>속성</span>
                         <span className="text-[10px] text-[#75D488] font-semibold">
-                          병서 EXP 수련으로만 성장
+                          병서 EXP · 성혼보주 각인
                         </span>
                       </div>
 
@@ -1063,22 +1101,33 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             { key: 'int', label: '지력', val: core.int },
                             { key: 'agi', label: '민첩', val: core.agi },
                           ] as const
-                        ).map((item) => (
-                          <div key={item.key} className="flex items-center gap-1 min-w-0">
-                            <span className="text-[#C8B18B] font-semibold shrink-0">{item.label}</span>
-                            <span className="font-mono-num font-bold text-[#F5ECD9] tabular-nums">
-                              {item.val}
-                            </span>
-                            {!compact && (
-                              <span
-                                className="text-[10px] font-mono-num text-[#9F8F77] shrink-0"
-                                title={`기초 육성 ${trained.capped[item.key]} / 상한 ${trained.caps[item.key]} (병서 +${hero.bookBonusStats?.[item.key] ?? 0})`}
-                              >
-                                ({trained.capped[item.key]}/{trained.caps[item.key]})
+                        ).map((item) => {
+                          const orbVal = heroOrbBonus[item.key];
+                          return (
+                            <div key={item.key} className="flex items-center gap-1 min-w-0">
+                              <span className="text-[#C8B18B] font-semibold shrink-0">{item.label}</span>
+                              <span className="font-mono-num font-bold text-[#F5ECD9] tabular-nums">
+                                {item.val}
                               </span>
-                            )}
-                          </div>
-                        ))}
+                              {orbVal > 0 && (
+                                <span
+                                  className="text-[10px] font-mono-num font-bold text-[#D8B4FE] shrink-0"
+                                  title={`성혼보주 영구 강화 +${orbVal}`}
+                                >
+                                  +{orbVal}
+                                </span>
+                              )}
+                              {!compact && (
+                                <span
+                                  className="text-[10px] font-mono-num text-[#9F8F77] shrink-0"
+                                  title={`기초 육성 ${trained.capped[item.key]} / 상한 ${trained.caps[item.key]} (병서 +${hero.bookBonusStats?.[item.key] ?? 0} · 보주 +${orbVal})`}
+                                >
+                                  ({trained.capped[item.key]}/{trained.caps[item.key]})
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
 
                         <div className="flex items-center gap-1">
                           <span className="text-[#C8B18B] font-semibold shrink-0">친화</span>
@@ -1092,6 +1141,107 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           <span className="font-mono-num font-bold text-[#65D16E] tabular-nums">
                             {bookExpCur.toLocaleString()}
                           </span>
+                        </div>
+                      </div>
+
+                      {/* 성혼보주 각인 패널 (능력치 영구 강화 구슬 사용) */}
+                      <div
+                        data-testid="hero-orb-enhance-panel"
+                        className={`rounded-lg border border-[#5B4578]/70 bg-[#1A1524]/85 ${compact ? 'p-1.5 space-y-1' : 'p-2 space-y-1.5'}`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <div className="flex items-center gap-1 text-[10.5px] font-bold text-[#E9D5FF]">
+                            <Sparkles className="w-3 h-3 text-[#C084FC]" />
+                            <span>성혼보주 각인</span>
+                            <span className="font-mono-num text-[10px] text-[#A5B4FC]">
+                              (보유 {totalOrbsOwned}개)
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1">
+                            {(
+                              [
+                                { key: 'str', label: '무력' },
+                                { key: 'int', label: '지력' },
+                                { key: 'ldr', label: '통솔' },
+                                { key: 'agi', label: '민첩' },
+                              ] as const
+                            ).map((st) => {
+                              const active = selectedOrbStat === st.key;
+                              const curOrbStat = heroOrbBonus[st.key];
+                              return (
+                                <button
+                                  key={st.key}
+                                  type="button"
+                                  data-testid={`hero-orb-stat-${st.key}`}
+                                  onClick={() => setSelectedOrbStat(st.key)}
+                                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold border cursor-pointer transition-colors whitespace-nowrap ${
+                                    active
+                                      ? 'bg-[#4C2C7A] border-[#C084FC] text-[#FAF5FF]'
+                                      : 'bg-[#14101D] border-[#372B4B] text-[#B8A9D1] hover:text-white'
+                                  }`}
+                                >
+                                  {st.label} {curOrbStat}/{ORB_STAT_BONUS_CAP}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {orbFeedback && (
+                          <div className="px-2 py-0.5 rounded bg-[#271C3B] border border-[#A855F7]/60 text-[10px] font-semibold text-[#F3E8FF]">
+                            {orbFeedback}
+                          </div>
+                        )}
+
+                        <div className="grid grid-cols-5 gap-1">
+                          {ORB_GRADES.map((grade) => {
+                            const def = ORB_DEFS[grade];
+                            const qty = normalizedOrbBag[grade];
+                            const headroom = ORB_STAT_BONUS_CAP - heroOrbBonus[selectedOrbStat];
+                            const canUse = Boolean(onUseOrbOnHero) && qty > 0 && headroom > 0;
+                            return (
+                              <button
+                                key={grade}
+                                type="button"
+                                data-testid={`hero-use-orb-${grade}`}
+                                disabled={!canUse}
+                                onClick={() => {
+                                  if (!onUseOrbOnHero) return;
+                                  const res = onUseOrbOnHero(hero.id, grade, selectedOrbStat);
+                                  const statKo =
+                                    selectedOrbStat === 'str'
+                                      ? '무력'
+                                      : selectedOrbStat === 'int'
+                                      ? '지력'
+                                      : selectedOrbStat === 'ldr'
+                                      ? '통솔'
+                                      : '민첩';
+                                  if (res.ok) {
+                                    setOrbFeedback(
+                                      `${tpl.name} ${statKo} +${res.gain} 영구 강화! (${def.name} 사용)`
+                                    );
+                                  } else {
+                                    setOrbFeedback(res.reason ?? '보주를 사용할 수 없습니다.');
+                                  }
+                                }}
+                                className={`p-1 rounded border flex flex-col items-center text-center gap-0.5 transition-colors ${
+                                  canUse
+                                    ? 'bg-[#231934] hover:bg-[#32234B] border-[#9333EA]/70 cursor-pointer'
+                                    : 'bg-[#15121D] border-[#2C243B] opacity-55 cursor-not-allowed'
+                                }`}
+                                title={`${def.name}: 선택 능력치 +${def.statGain} (보유 ${qty}개)`}
+                              >
+                                <OrbArt grade={grade} size="xs" />
+                                <span className="text-[9.5px] font-bold text-[#F3E8FF] leading-tight">
+                                  {def.name.replace(' 성혼보주', '')} +{def.statGain}
+                                </span>
+                                <span className="text-[9.5px] font-mono-num text-[#FDE047]">
+                                  {qty}개
+                                </span>
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                     </div>
@@ -2281,18 +2431,20 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
             {/* TAB 3: 명장 (공손찬 전용 명장 시스템) */}
             {resolvedActiveTab === 'MASTER' && masterEligible && (
               <div data-testid="master-ui-panel" className="flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden">
-                {/* Top Sub-tabs ('명장 스킬' | '등급') + Book Count + '초기화' */}
+                {/* Top Sub-tabs ('명장 스킬' | '등급' | '보물') + Book Count + '초기화' */}
                 <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-[#5C4532]">
                   <div className="flex items-center gap-1 p-0.5 rounded bg-[#18120D] border border-[#4B392A]">
                     {(
                       [
                         { id: 'SKILL', label: '명장 스킬' },
                         { id: 'RANK', label: '등급' },
+                        { id: 'TREASURE', label: '보물' },
                       ] as const
                     ).map((m) => (
                       <button
                         key={m.id}
                         type="button"
+                        data-testid={`master-subtab-${m.id}`}
                         onClick={() => setMasterSubView(m.id)}
                         className={`px-3.5 py-1 rounded text-xs font-bold cursor-pointer whitespace-nowrap transition-colors ${
                           masterSubView === m.id
@@ -2648,6 +2800,97 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           최고 등급 완료
                         </span>
                       )}
+                    </div>
+                  </div>
+                )}
+
+                {masterSubView === 'TREASURE' && (
+                  <div
+                    data-testid="gongsun-master-treasure-panel"
+                    className="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden"
+                  >
+                    <div className="shrink-0 p-2 rounded border border-[#7D5E38] bg-[#211810] flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[#F5D689] flex items-center gap-1.5">
+                          <Gem className="w-3.5 h-3.5 text-[#D4A853] shrink-0" />
+                          <span>명장 전용 보물 슬롯 (명검 · 깃털 · 보무)</span>
+                        </div>
+                        <div className="text-[11px] text-[#B8A58B] mt-0.5">
+                          명장의 잠재력을 극대화하는 3대 전용 보물 슬롯입니다. 현재 각 보물 아이템은 추후 업데이트를 위해 슬롯만 먼저 개설되어 있습니다.
+                        </div>
+                      </div>
+                      <span className="shrink-0 px-2 py-0.5 rounded border border-[#6E563B] bg-[#18120C] text-[10px] font-bold text-[#C8B498] whitespace-nowrap">
+                        3슬롯 · 미구현
+                      </span>
+                    </div>
+
+                    <div className="flex-1 min-h-0 overflow-y-auto grid grid-cols-1 sm:grid-cols-3 gap-2.5 pr-0.5 content-start">
+                      {MASTER_TREASURE_PREVIEWS.map((item) => {
+                        const iconNode =
+                          item.id === 'myeonggeom' ? (
+                            <Swords className="w-6 h-6 text-[#F5A87E]" />
+                          ) : item.id === 'gitteol' ? (
+                            <Feather className="w-6 h-6 text-[#7CC4FA]" />
+                          ) : (
+                            <Gem className="w-6 h-6 text-[#C49BFF]" />
+                          );
+                        const accentClass =
+                          item.id === 'myeonggeom'
+                            ? 'border-[#7E4A36] bg-gradient-to-b from-[#2A1A14] to-[#17110D]'
+                            : item.id === 'gitteol'
+                              ? 'border-[#3E6482] bg-gradient-to-b from-[#17232E] to-[#12161B]'
+                              : 'border-[#654984] bg-gradient-to-b from-[#22182D] to-[#15111B]';
+                        return (
+                          <div
+                            key={item.id}
+                            data-testid={`master-treasure-slot-${item.id}`}
+                            className={`rounded border p-3 flex flex-col justify-between gap-2.5 ${accentClass}`}
+                          >
+                            <div className="space-y-2">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <div className="w-11 h-11 rounded border border-dashed border-[#8E734E] bg-[#140F0A]/90 flex items-center justify-center shrink-0">
+                                    {iconNode}
+                                  </div>
+                                  <div className="min-w-0">
+                                    <div className="text-[10px] text-[#A89378] font-semibold">
+                                      {item.categoryLabel}
+                                    </div>
+                                    <div className="text-sm font-black text-[#F5E6C8] flex items-center gap-1.5">
+                                      <span>{item.name}</span>
+                                      <span className="text-[11px] font-normal text-[#B89F7D]">
+                                        ({item.hanja})
+                                      </span>
+                                    </div>
+                                  </div>
+                                </div>
+                                <span className="px-1.5 py-0.5 rounded border border-[#6E563B] bg-[#1B140E] text-[10px] font-bold text-[#D9B675] shrink-0">
+                                  미구현
+                                </span>
+                              </div>
+
+                              <p className="text-[11px] text-[#CFC1A9] leading-relaxed">
+                                {item.description}
+                              </p>
+
+                              <div className="p-2 rounded border border-[#423224] bg-[#140F0B]/80 text-[10px] text-[#A89882] leading-snug">
+                                <span className="font-bold text-[#E5C687] block mb-0.5">
+                                  예정 효과
+                                </span>
+                                {item.plannedRole}
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              disabled
+                              className="w-full py-1.5 px-2 rounded border border-[#3E3024] bg-[#1A140F] text-[11px] font-bold text-[#7A6957] cursor-not-allowed"
+                            >
+                              아이템 미구현 (추후 업데이트)
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}

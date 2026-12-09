@@ -26,6 +26,7 @@ import {
   HeartHandshake,
   Shield,
   Store,
+  RotateCw,
 } from 'lucide-react';
 import {
   CASTLE_BUILDINGS,
@@ -41,6 +42,9 @@ import {
   HISTORICAL_BONDS,
   ITEM_TEMPLATES,
   MILITARY_BOOK_DROPS,
+  ORB_CITADEL_CRAFT_COST,
+  ORB_DEFS,
+  ORB_GACHA_PRICES,
   SKILLS,
   TROOP_CLASSES,
   createInitialBonds,
@@ -76,6 +80,7 @@ import {
   ItemSlot,
   MilitaryBookGrade,
   MissionDef,
+  OrbGrade,
   SkillBookGrade,
   SkillGachaPullResult,
   SpecialRegimentState,
@@ -134,6 +139,7 @@ import {
   SKILL_FRAGMENT_NAME,
   STARTING_PROMOTION_TIER,
   applyBookExpGain,
+  applyOrbToHero,
   applyStoredSkillBookToHero,
   assignHorseToHero,
   assignSpecialRegimentToHero,
@@ -168,6 +174,7 @@ import {
   getGongsunSkillUpgradeCost,
   getHeroActiveTroopClass,
   getHeroAffectionCap,
+  getHeroOrbBonusStats,
   getNextGongsunMasterRankDef,
   getNextPromotionCost,
   getPromotionLabel,
@@ -180,9 +187,12 @@ import {
   hasSkillLevelSystem,
   normalizeHorseItems,
   normalizeHorses,
+  normalizeOrbBag,
   normalizeSpecialRegiments,
   normalizeStrategicFlags,
+  produceCitadelOrbs,
   retrainHorseSkills,
+  rollOrbGacha,
   rollSkillGachaToWarehouse,
   upgradeHorseHoof,
 } from './utils/combatMath';
@@ -418,6 +428,7 @@ function createEmptySave(): GameSaveState {
       }),
     ],
     horseItems: normalizeHorseItems(undefined),
+    orbBag: normalizeOrbBag(),
     activeCitadelEdicts: [],
     citadelReadinessStance: 'NORMAL_GARRISON',
     activeCitadelStratagemOp: null,
@@ -616,6 +627,7 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
           ldr: h.bookBonusStats?.ldr ?? 0,
           agi: h.bookBonusStats?.agi ?? 0,
         },
+        orbBonusStats: getHeroOrbBonusStats(h),
         legendAwakened: false,
         equippedItems: eq,
         formationId: h.formationId ?? parsed.formationId ?? 'CRANE',
@@ -736,6 +748,7 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
           ? base.horses
           : normalizeHorses(parsed.horses, new Set(Object.keys(hydratedRoster))),
       horseItems: normalizeHorseItems(parsed.horseItems),
+      orbBag: normalizeOrbBag(parsed.orbBag),
       activeCitadelEdicts: Array.isArray(parsed.activeCitadelEdicts)
         ? parsed.activeCitadelEdicts
             .filter((id): id is CitadelEdictId => CITADEL_EDICTS.some((e) => e.id === id))
@@ -952,9 +965,42 @@ export default function App() {
     };
   }, []);
 
-  const isNarrowMobile = viewportSize.w < 768;
-  const isCompactLandscape = viewportSize.h < 520;
-  const isPhoneViewport = viewportSize.w < 960 || viewportSize.h < 520;
+  const [forcedLandscape, setForcedLandscape] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('samguk_forced_landscape_v1');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('samguk_forced_landscape_v1', forcedLandscape ? 'true' : 'false');
+    } catch {
+      // ignore storage errors
+    }
+    const orientationApi = typeof screen !== 'undefined'
+      ? (screen.orientation as { lock?: (orientation: string) => Promise<void>; unlock?: () => void } | undefined)
+      : undefined;
+    if (forcedLandscape) {
+      orientationApi?.lock?.('landscape').catch(() => {});
+    } else {
+      try {
+        orientationApi?.unlock?.();
+      } catch {
+        // ignore unsupported unlock
+      }
+    }
+  }, [forcedLandscape]);
+
+  const shouldRotateLandscape = forcedLandscape && viewportSize.h > viewportSize.w;
+  const logicalW = forcedLandscape ? Math.max(viewportSize.w, viewportSize.h) : viewportSize.w;
+  const logicalH = forcedLandscape ? Math.min(viewportSize.w, viewportSize.h) : viewportSize.h;
+
+  const isNarrowMobile = logicalW < 768;
+  const isCompactLandscape = logicalH < 520;
+  const isPhoneViewport = logicalW < 960 || logicalH < 520;
 
   useEffect(() => {
     setSoundMuted(save.soundMuted);
@@ -3084,6 +3130,144 @@ export default function App() {
     return outcome.results;
   };
 
+  const handleProduceCitadelOrbs = (
+    count: 1 | 5
+  ): { ok: boolean; rolledGrades: OrbGrade[]; reason?: string } => {
+    const res = produceCitadelOrbs({
+      count,
+      gold: save.gold,
+      wood: save.wood,
+      iron: save.iron,
+      stone: save.stone,
+      buildings: save.buildings,
+      orbBag: save.orbBag,
+    });
+    if (!res.ok) {
+      return { ok: false, rolledGrades: [], reason: res.reason };
+    }
+    const hasHigh = res.rolledGrades.some(
+      (g) => g === 'EPIC' || g === 'LEGENDARY' || g === 'MYTHIC'
+    );
+    playSfx(hasHigh ? 'levelup' : 'skill');
+
+    const needGold = ORB_CITADEL_CRAFT_COST.gold * count;
+    const needWood = ORB_CITADEL_CRAFT_COST.wood * count;
+    const needIron = ORB_CITADEL_CRAFT_COST.iron * count;
+    const needStone = ORB_CITADEL_CRAFT_COST.stone * count;
+    const summaryText = res.rolledGrades.map((g) => ORB_DEFS[g].name).join(', ');
+
+    setSave((prev) => {
+      if (
+        prev.gold < needGold ||
+        prev.wood < needWood ||
+        prev.iron < needIron ||
+        prev.stone < needStone
+      ) {
+        return prev;
+      }
+      const nextBag = normalizeOrbBag(prev.orbBag);
+      for (const g of res.rolledGrades) {
+        nextBag[g] += 1;
+      }
+      return {
+        ...prev,
+        gold: prev.gold - needGold,
+        wood: prev.wood - needWood,
+        iron: prev.iron - needIron,
+        stone: prev.stone - needStone,
+        orbBag: nextBag,
+        dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_citadel'),
+        citadelChronicle: appendCitadelChronicle(
+          prev.citadelChronicle,
+          prev.day,
+          `성혼보주 연성 (${count}회)`,
+          `연성단에서 [${summaryText}] 보주를 획득했습니다.`,
+          hasHigh ? 'GOOD' : 'INFO'
+        ),
+      };
+    });
+
+    return { ok: true, rolledGrades: res.rolledGrades };
+  };
+
+  const handlePullOrbGacha = (
+    count: 1 | 10
+  ): { ok: boolean; rolledGrades: OrbGrade[]; reason?: string } => {
+    const res = rollOrbGacha({
+      count,
+      gold: save.gold,
+      orbBag: save.orbBag,
+    });
+    if (!res.ok) {
+      return { ok: false, rolledGrades: [], reason: res.reason };
+    }
+    if (res.rolledGrades.some((g) => g === 'MYTHIC' || g === 'LEGENDARY')) {
+      playSfx('combo');
+    } else if (res.rolledGrades.some((g) => g === 'EPIC')) {
+      playSfx('levelup');
+    } else {
+      playSfx('skill');
+    }
+
+    const price = count === 10 ? ORB_GACHA_PRICES.TEN : ORB_GACHA_PRICES.SINGLE;
+    setSave((prev) => {
+      if (prev.gold < price) return prev;
+      const nextBag = normalizeOrbBag(prev.orbBag);
+      for (const g of res.rolledGrades) {
+        nextBag[g] += 1;
+      }
+      return {
+        ...prev,
+        gold: prev.gold - price,
+        orbBag: nextBag,
+      };
+    });
+
+    return { ok: true, rolledGrades: res.rolledGrades };
+  };
+
+  const handleUseOrbOnHero = (
+    heroId: string,
+    grade: OrbGrade,
+    stat: keyof CoreStats
+  ): { ok: boolean; gain: number; reason?: string } => {
+    const targetHero = save.roster[heroId];
+    if (!targetHero) {
+      return { ok: false, gain: 0, reason: '대상 장수를 찾을 수 없습니다.' };
+    }
+    const res = applyOrbToHero({
+      hero: targetHero,
+      grade,
+      stat,
+      orbBag: save.orbBag,
+    });
+    if (!res.ok) {
+      return { ok: false, gain: 0, reason: res.reason };
+    }
+    playSfx('levelup');
+    setSave((prev) => {
+      const latestHero = prev.roster[heroId];
+      if (!latestHero) return prev;
+      const latest = applyOrbToHero({
+        hero: latestHero,
+        grade,
+        stat,
+        orbBag: prev.orbBag,
+      });
+      if (!latest.ok) return prev;
+      return {
+        ...prev,
+        orbBag: latest.nextOrbBag,
+        dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_growth'),
+        roster: {
+          ...prev.roster,
+          [heroId]: latest.nextHero,
+        },
+      };
+    });
+    return { ok: true, gain: res.gain };
+  };
+
   const handleUseStoredSkillBook = (
     skillId: string,
     bookGrade: SkillBookGrade,
@@ -3752,10 +3936,20 @@ export default function App() {
     { id: 'ARMORY', label: '상점', compactLabel: '상점', icon: <Store className="w-4 h-4" /> },
   ];
 
-  const stageStyle: React.CSSProperties = {
-    width: '100%',
-    height: viewportSize.h ? `${viewportSize.h}px` : '100dvh',
-  };
+  const stageStyle: React.CSSProperties = shouldRotateLandscape
+    ? {
+        width: `${logicalW}px`,
+        height: `${logicalH}px`,
+        position: 'fixed',
+        top: '50%',
+        left: '50%',
+        transform: 'translate(-50%, -50%) rotate(90deg)',
+        transformOrigin: 'center center',
+      }
+    : {
+        width: '100%',
+        height: viewportSize.h ? `${viewportSize.h}px` : '100dvh',
+      };
 
   const formationSummaryLabel = (() => {
     const usedForms = new Set(
@@ -3780,99 +3974,121 @@ export default function App() {
   );
 
   return (
-    <div
-      style={stageStyle}
-      className="@container overflow-hidden bg-[#100D0A] text-[#EAE2D6] flex flex-col"
-    >
-      {/* Top Bar: Clean Brand + Desktop Nav + Primary Action (Mobile uses bottom tab bar) */}
-      <header className="border-b border-[#4B3926] bg-gradient-to-r from-[#17120E] via-[#1E1711] to-[#17120E] backdrop-blur shrink-0 z-30">
-        <div
-          className={`max-w-[1360px] mx-auto flex items-center justify-between ${
-            isPhoneViewport ? 'px-3 py-1.5 gap-2' : 'px-6 py-2.5 gap-6'
-          }`}
-        >
-          {/* Zone 1: Single-line Brand Wordmark */}
-          <button
-            onClick={() => {
-              if (!activeBattle) setActiveTab('CITADEL');
-            }}
-            className={`inline-flex items-center gap-2 ${
-              isPhoneViewport ? 'text-base' : 'text-xl'
-            } font-bold tracking-tight text-[#F6E8CC] font-display whitespace-nowrap shrink-0 cursor-pointer`}
-          >
-            <span
-              aria-hidden="true"
-              className={`inline-flex items-center justify-center rounded border border-[#E7B764]/80 bg-gradient-to-b from-[#A82A24] to-[#6E1713] font-display font-black text-[#FFF1D0] shadow-inner ${
-                isPhoneViewport ? 'w-5 h-5 text-[10px]' : 'w-6 h-6 text-xs'
+    <div className="fixed inset-0 overflow-hidden bg-[#100D0A]">
+      <div
+        data-testid="app-landscape-shell"
+        data-forced-landscape={forcedLandscape ? 'true' : 'false'}
+        data-rotated={shouldRotateLandscape ? 'true' : 'false'}
+        style={stageStyle}
+        className="@container overflow-hidden bg-[#100D0A] text-[#EAE2D6] flex flex-col"
+      >
+        {/* Top Bar: Clean Brand + Desktop Nav + Primary Action (hidden during compact landscape battle to maximize tactical map area) */}
+        {!(activeBattle && isCompactLandscape) && (
+          <header className="border-b border-[#4B3926] bg-gradient-to-r from-[#17120E] via-[#1E1711] to-[#17120E] backdrop-blur shrink-0 z-30">
+            <div
+              className={`max-w-[1360px] mx-auto flex items-center justify-between ${
+                isPhoneViewport ? 'px-3 py-1.5 gap-2' : 'px-6 py-2.5 gap-6'
               }`}
             >
-              漢
-            </span>
-            <span>군웅전</span>
-          </button>
+              {/* Zone 1: Single-line Brand Wordmark */}
+              <button
+                onClick={() => {
+                  if (!activeBattle) setActiveTab('CITADEL');
+                }}
+                className={`inline-flex items-center gap-2 ${
+                  isPhoneViewport ? 'text-base' : 'text-xl'
+                } font-bold tracking-tight text-[#F6E8CC] font-display whitespace-nowrap shrink-0 cursor-pointer`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`inline-flex items-center justify-center rounded border border-[#E7B764]/80 bg-gradient-to-b from-[#A82A24] to-[#6E1713] font-display font-black text-[#FFF1D0] shadow-inner ${
+                    isPhoneViewport ? 'w-5 h-5 text-[10px]' : 'w-6 h-6 text-xs'
+                  }`}
+                >
+                  漢
+                </span>
+                <span>군웅전</span>
+              </button>
 
-          {/* Zone 2: Horizontal Desktop/Tablet Nav Links (Moved to Bottom Tab Bar on <768px portrait mobile) */}
-          {!isNarrowMobile ? (
-            <nav
-              className={`flex items-center font-medium overflow-x-auto no-scrollbar min-w-0 py-0.5 ${
-                isPhoneViewport ? 'gap-2.5 text-xs' : 'gap-6 text-sm'
-              }`}
-            >
-              {NAV_ITEMS.map((item) => {
-                const active = !activeBattle && activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    disabled={Boolean(activeBattle)}
-                    onClick={() => {
-                      if (item.id === 'EXPEDITION') setExpeditionViewMode(undefined);
-                      setActiveTab(item.id);
-                    }}
-                    className={`pb-0.5 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-                      active
-                        ? 'border-[#D4A853] text-[#FAF0DC]'
-                        : activeBattle
-                        ? 'border-transparent text-[#5D5143] cursor-not-allowed'
-                        : 'border-transparent text-[#B4A38C] hover:text-[#FAF0DC] cursor-pointer'
-                    }`}
-                  >
-                    {isPhoneViewport ? item.compactLabel : item.label}
-                    {item.id === 'CITADEL' && save.accumulatedSupplyDays > 0 && (
-                      <span className="ml-0.5 text-[10px] font-mono-num text-[#5ED098]">
-                        ({save.accumulatedSupplyDays})
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
-          ) : (
-            <div className="flex items-center gap-1.5 text-[11px] font-mono-num text-[#DFCAA2] min-w-0 truncate">
-              <strong className="text-[#FAF0DC]">제{save.day}일</strong>
-              <span aria-hidden="true">·</span>
-              <span className="text-[#D4A853] truncate">{formationSummaryLabel}</span>
+              {/* Zone 2: Horizontal Desktop/Tablet Nav Links (Moved to Bottom Tab Bar on <768px portrait mobile) */}
+              {!isNarrowMobile ? (
+                <nav
+                  className={`flex items-center font-medium overflow-x-auto no-scrollbar min-w-0 py-0.5 ${
+                    isPhoneViewport ? 'gap-2.5 text-xs' : 'gap-6 text-sm'
+                  }`}
+                >
+                  {NAV_ITEMS.map((item) => {
+                    const active = !activeBattle && activeTab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        disabled={Boolean(activeBattle)}
+                        onClick={() => {
+                          if (item.id === 'EXPEDITION') setExpeditionViewMode(undefined);
+                          setActiveTab(item.id);
+                        }}
+                        className={`pb-0.5 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                          active
+                            ? 'border-[#D4A853] text-[#FAF0DC]'
+                            : activeBattle
+                            ? 'border-transparent text-[#5D5143] cursor-not-allowed'
+                            : 'border-transparent text-[#B4A38C] hover:text-[#FAF0DC] cursor-pointer'
+                        }`}
+                      >
+                        {isPhoneViewport ? item.compactLabel : item.label}
+                        {item.id === 'CITADEL' && save.accumulatedSupplyDays > 0 && (
+                          <span className="ml-0.5 text-[10px] font-mono-num text-[#5ED098]">
+                            ({save.accumulatedSupplyDays})
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </nav>
+              ) : (
+                <div className="flex items-center gap-1.5 text-[11px] font-mono-num text-[#DFCAA2] min-w-0 truncate">
+                  <strong className="text-[#FAF0DC]">제{save.day}일</strong>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-[#D4A853] truncate">{formationSummaryLabel}</span>
+                </div>
+              )}
+
+              {/* Zone 3: Forced Landscape Toggle + Primary Action */}
+              <div className="shrink-0 flex items-center gap-1.5">
+                <button
+                  type="button"
+                  data-testid="toggle-forced-landscape"
+                  onClick={() => setForcedLandscape((v) => !v)}
+                  title="화면 비율이 세로일 때도 강제 가로모드로 전환합니다"
+                  className={`inline-flex items-center gap-1 rounded-lg border font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                    isPhoneViewport ? 'px-2 py-1 text-[10.5px]' : 'px-2.5 py-1.5 text-xs'
+                  } ${
+                    forcedLandscape
+                      ? 'bg-[#1D352B] border-[#4CA97E]/80 text-[#9CF0C4]'
+                      : 'bg-[#221C16] border-[#4B3926] text-[#B8A890] hover:text-[#FAF0DC]'
+                  }`}
+                >
+                  <RotateCw className={isPhoneViewport ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                  <span>{forcedLandscape ? '가로고정' : '자동화면'}</span>
+                </button>
+                <button
+                  disabled={Boolean(activeBattle)}
+                  onClick={() => setShowRecruit(true)}
+                  className={`inline-flex items-center rounded-lg font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                    isPhoneViewport ? 'gap-1 px-2.5 py-1 text-[11px]' : 'gap-1.5 px-4 py-1.5 text-xs'
+                  } ${
+                    activeBattle
+                      ? 'bg-[#28211A] text-[#6E604F] cursor-not-allowed'
+                      : 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] hover:brightness-110 text-[#17110A] border border-[#F5D68E]/60 cursor-pointer shadow'
+                  }`}
+                >
+                  <UserPlus className={isPhoneViewport ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                  명장 등용
+                </button>
+              </div>
             </div>
-          )}
-
-          {/* Zone 3: 1 Primary Action */}
-          <div className="shrink-0">
-            <button
-              disabled={Boolean(activeBattle)}
-              onClick={() => setShowRecruit(true)}
-              className={`inline-flex items-center rounded-lg font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                isPhoneViewport ? 'gap-1 px-2.5 py-1 text-[11px]' : 'gap-1.5 px-4 py-1.5 text-xs'
-              } ${
-                activeBattle
-                  ? 'bg-[#28211A] text-[#6E604F] cursor-not-allowed'
-                  : 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] hover:brightness-110 text-[#17110A] border border-[#F5D68E]/60 cursor-pointer shadow'
-              }`}
-            >
-              <UserPlus className={isPhoneViewport ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
-              명장 등용
-            </button>
-          </div>
-        </div>
-      </header>
+          </header>
+        )}
 
       {/* Clean Economy & Utility Sub-bar (Wrap-safe on mobile portrait so NO buttons clip off screen!) */}
       {!activeBattle && (
@@ -4100,6 +4316,8 @@ export default function App() {
                 readinessStanceId: save.citadelReadinessStance ?? 'NORMAL_GARRISON',
               }}
               compact={isPhoneViewport}
+              forcedLandscape={forcedLandscape}
+              onToggleForcedLandscape={() => setForcedLandscape((v) => !v)}
               onFinishBattle={handleFinishBattle}
               onRetreat={() => setActiveBattle(null)}
             />
@@ -4131,6 +4349,7 @@ export default function App() {
                   roster={save.roster}
                   horses={save.horses ?? []}
                   horseItems={save.horseItems ?? normalizeHorseItems(undefined)}
+                  orbBag={save.orbBag ?? normalizeOrbBag()}
                   accumulatedSupplyDays={save.accumulatedSupplyDays}
                   lastSupplyClaimDate={save.lastSupplyClaimDate}
                   droppedMilitaryBooks={save.droppedMilitaryBooks}
@@ -4167,6 +4386,7 @@ export default function App() {
                   onExchangeMaterial={handleExchangeMaterial}
                   onCraftWorkshopRecipe={handleCraftWorkshopRecipe}
                   onSynthesizeMilitaryBook={handleSynthesizeMilitaryBook}
+                  onProduceOrbs={handleProduceCitadelOrbs}
                   onToggleCitadelEdict={handleToggleCitadelEdict}
                   onChangeCitadelReadinessStance={handleChangeCitadelReadinessStance}
                   onLaunchCitadelStratagemOp={handleLaunchCitadelStratagemOp}
@@ -4222,6 +4442,7 @@ export default function App() {
                   specialRegiments={save.specialRegiments}
                   strategicFlags={save.strategicFlags}
                   horses={save.horses ?? []}
+                  orbBag={save.orbBag ?? normalizeOrbBag()}
                   citadelGovernance={{
                     assignments: save.citadelAssignments,
                     roster: save.roster,
@@ -4252,6 +4473,7 @@ export default function App() {
                   onPromoteGongsunRank={handlePromoteGongsunRank}
                   onResetGongsunMaster={handleResetGongsunMaster}
                   onConsumeMilitaryBook={handleConsumeMilitaryBook}
+                  onUseOrbOnHero={handleUseOrbOnHero}
                   onAssignRegiment={handleEquipSpecialRegimentFromRoster}
                   onAssignFlag={handleEquipStrategicFlagFromRoster}
                   onOpenTroopHall={() => {
@@ -4349,6 +4571,7 @@ export default function App() {
                   inventory={save.inventory}
                   storedSkillBooks={save.storedSkillBooks ?? {}}
                   horseItems={save.horseItems ?? normalizeHorseItems(undefined)}
+                  orbBag={save.orbBag ?? normalizeOrbBag()}
                   openSkillGachaNonce={armorySkillGachaNonce}
                   openTreasureShopNonce={armoryTreasureShopNonce}
                   compact={isPhoneViewport}
@@ -4356,10 +4579,12 @@ export default function App() {
                   onBuySupply={handleBuySupply}
                   onBuyHorseItem={handleBuyHorseItem}
                   onPullSkillGacha={handlePullSkillGacha}
+                  onPullOrbGacha={handlePullOrbGacha}
                   onOpenWarehouseSkillBooks={() => {
                     setWarehouseTab('SKILL_BOOKS');
                     setActiveTab('WAREHOUSE');
                   }}
+                  onOpenHeroRoster={() => setActiveTab('ROSTER')}
                 />
               )}
             </>
@@ -4501,6 +4726,7 @@ export default function App() {
           onClose={() => setShowEventModal(false)}
         />
       )}
+      </div>
     </div>
   );
 }

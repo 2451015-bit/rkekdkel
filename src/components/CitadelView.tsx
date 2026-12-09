@@ -45,6 +45,9 @@ import {
   HERO_TEMPLATES,
   ITEM_TEMPLATES,
   MILITARY_BOOK_DROPS,
+  ORB_CITADEL_CRAFT_COST,
+  ORB_DEFS,
+  ORB_GRADES,
 } from '../data/gameData';
 import {
   LayoutGrid,
@@ -73,6 +76,8 @@ import {
   HorseItemBag,
   MilitaryBookGrade,
   MissionDef,
+  OrbBag,
+  OrbGrade,
 } from '../types/game';
 import { formatRewardBundleLabel } from '../data/progressionData';
 import {
@@ -102,6 +107,7 @@ import {
   getCitadelAffairYields,
   getCitadelCastleRank,
   getCitadelGovernanceMetrics,
+  getCitadelOrbDropWeights,
   getCitadelReadinessStanceDef,
   getCitadelTotalLevel,
   getCouncilStrategistBonus,
@@ -109,9 +115,11 @@ import {
   getHeroHorseBonuses,
   getHorseRequiredExp,
   getUnlockedWorkshopMaterials,
+  normalizeOrbBag,
 } from '../utils/combatMath';
 import { HeroPortrait } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
+import { OrbArt } from './OrbArt';
 import { CitadelTownDiorama } from './CitadelTownDiorama';
 
 interface CitadelViewProps {
@@ -183,6 +191,8 @@ interface CitadelViewProps {
   onUpgradeHorseHoof?: (horseId: string) => void;
   onRetrainHorseSkills?: (horseId: string) => void;
   onAssignHorse?: (horseId: string, heroId: string | undefined) => void;
+  orbBag?: OrbBag;
+  onProduceOrbs?: (count: 1 | 5) => { ok: boolean; rolledGrades: OrbGrade[]; reason?: string };
   citadelReadinessStance?: CitadelReadinessStanceId;
   activeCitadelStratagemOp?: CitadelStratagemOpId | null;
   citadelDiplomacyUsedToday?: boolean;
@@ -284,6 +294,8 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   onUpgradeHorseHoof,
   onRetrainHorseSkills,
   onAssignHorse,
+  orbBag,
+  onProduceOrbs,
   citadelReadinessStance = 'NORMAL_GARRISON',
   activeCitadelStratagemOp = null,
   citadelDiplomacyUsedToday = false,
@@ -300,12 +312,18 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   const [mapFeedback, setMapFeedback] = useState<string | null>(null);
   const [strategyFeedback, setStrategyFeedback] = useState<string | null>(null);
   const [workshopFeedback, setWorkshopFeedback] = useState<string | null>(null);
+  const [orbCraftResult, setOrbCraftResult] = useState<{
+    grades: OrbGrade[];
+    message: string;
+  } | null>(null);
   const [selectedHorseId, setSelectedHorseId] = useState<string>(horses[0]?.id ?? '');
   const [showHorseCodex, setShowHorseCodex] = useState(false);
 
   const citadelTotalLevel = useMemo(() => getCitadelTotalLevel(buildings), [buildings]);
   const unlockedWorkshopMats = useMemo(() => getUnlockedWorkshopMaterials(buildings), [buildings]);
   const dailyWorkshopYields = useMemo(() => getDailyWorkshopMaterialYields(buildings), [buildings]);
+  const normalizedOrbBag = useMemo(() => normalizeOrbBag(orbBag), [orbBag]);
+  const orbDropTable = useMemo(() => getCitadelOrbDropWeights(buildings), [buildings]);
 
   useEffect(() => {
     if (horses.length > 0 && !horses.some((h) => h.id === selectedHorseId)) {
@@ -1990,6 +2008,144 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                 </div>
               );
             })()}
+          </div>
+
+          {/* 성혼보주 연성단: 구슬 형태의 장수 능력치 영구 강화 보주 생산 */}
+          <div
+            data-testid="citadel-orb-forge"
+            className="rounded-xl bg-gradient-to-br from-[#191A24] via-[#171923] to-[#13151C] border border-[#5B4B8A]/80 p-4 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[#D8B4FE]" />
+                <h2 className="text-sm font-bold text-[#F3E8FF]">
+                  성혼보주 연성단 · 보주 생산 (능력치 강화 구슬)
+                </h2>
+              </div>
+              <span className="text-xs font-mono-num tabular-nums text-[#C4B5FD]">
+                성채 총 Lv.{citadelTotalLevel} 보정 적용 · 보유 총{' '}
+                <strong className="text-[#FDE047]">
+                  {ORB_GRADES.reduce((acc, g) => acc + normalizedOrbBag[g], 0)}개
+                </strong>
+              </span>
+            </div>
+
+            <p className="text-xs text-[#C7C2DC] leading-relaxed">
+              성혼보주는 장수 육성 화면에서 사용해 원하는 핵심 능력치(무력·지력·통솔·민첩)를 영구 상승시키는 영롱한 구슬입니다. 성채 시설 총 레벨이 높을수록 상급·전설·신화 보주 연성 확률이 상승합니다.
+            </p>
+
+            <div className="grid grid-cols-2 @md:grid-cols-5 gap-2">
+              {ORB_GRADES.map((grade) => {
+                const def = ORB_DEFS[grade];
+                const ratePct = orbDropTable[grade].pct;
+                const qty = normalizedOrbBag[grade];
+                return (
+                  <div
+                    key={grade}
+                    className="p-2.5 rounded-lg bg-[#12141B] border border-[#2D3244] flex items-center gap-2.5"
+                  >
+                    <OrbArt grade={grade} size="xs" />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[11px] font-bold text-[#F3EFE8] truncate">{def.name}</div>
+                      <div className="text-[10.5px] font-mono-num text-[#9EE493]">
+                        능력치 +{def.statGain} · {ratePct}%
+                      </div>
+                      <div className="text-[10px] font-mono-num text-[#CBD5E1]">보유 {qty}개</div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div className="text-[11px] font-mono-num tabular-nums text-[#C6CBD4]">
+                1회 연성 비용: 은화 {ORB_CITADEL_CRAFT_COST.gold} · 목재 {ORB_CITADEL_CRAFT_COST.wood} · 철광{' '}
+                {ORB_CITADEL_CRAFT_COST.iron} · 석재 {ORB_CITADEL_CRAFT_COST.stone}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {([1, 5] as const).map((cnt) => {
+                  const needGold = ORB_CITADEL_CRAFT_COST.gold * cnt;
+                  const needWood = ORB_CITADEL_CRAFT_COST.wood * cnt;
+                  const needIron = ORB_CITADEL_CRAFT_COST.iron * cnt;
+                  const needStone = ORB_CITADEL_CRAFT_COST.stone * cnt;
+                  const canCraft =
+                    Boolean(onProduceOrbs) &&
+                    gold >= needGold &&
+                    wood >= needWood &&
+                    iron >= needIron &&
+                    stone >= needStone;
+                  return (
+                    <button
+                      key={cnt}
+                      type="button"
+                      data-testid={`citadel-produce-orb-${cnt}`}
+                      disabled={!canCraft}
+                      onClick={() => {
+                        if (!onProduceOrbs) return;
+                        const res = onProduceOrbs(cnt);
+                        if (res.ok) {
+                          const label = res.rolledGrades
+                            .map((g) => `${ORB_DEFS[g].name}(+${ORB_DEFS[g].statGain})`)
+                            .join(', ');
+                          setOrbCraftResult({
+                            grades: res.rolledGrades,
+                            message: `성혼보주 ${cnt}개 연성 완료: ${label}`,
+                          });
+                        } else {
+                          setOrbCraftResult({
+                            grades: [],
+                            message: res.reason ?? '자원이 부족합니다.',
+                          });
+                        }
+                      }}
+                      className={`px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
+                        canCraft
+                          ? cnt === 5
+                            ? 'bg-gradient-to-b from-[#7C3AED] to-[#5B21B6] hover:brightness-110 border border-[#C4B5FD]/70 text-[#FAF5FF] cursor-pointer shadow'
+                            : 'bg-[#2C2447] hover:bg-[#3B3060] border border-[#9F7AEA]/65 text-[#F3E8FF] cursor-pointer'
+                          : 'bg-[#20242C] text-[#5C6473] cursor-not-allowed'
+                      }`}
+                    >
+                      {cnt === 1 ? '보주 1개 연성' : `보주 5개 일괄 연성 (${needGold}은)`}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {orbCraftResult && (
+              <div
+                data-testid="citadel-orb-result"
+                className="p-2.5 rounded-lg bg-[#141122] border border-[#8B5CF6]/60 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2 text-xs font-bold text-[#E9D5FF]">
+                  <span>{orbCraftResult.message}</span>
+                  <button
+                    type="button"
+                    onClick={() => setOrbCraftResult(null)}
+                    className="text-[11px] text-[#A5B4FC] hover:text-white cursor-pointer"
+                  >
+                    닫기
+                  </button>
+                </div>
+                {orbCraftResult.grades.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {orbCraftResult.grades.map((g, idx) => (
+                      <div
+                        key={`${g}_${idx}`}
+                        className="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-[#1E1A30] border border-[#4C3D75]"
+                      >
+                        <OrbArt grade={g} size="xs" />
+                        <span className="text-[11px] font-bold text-[#F5F3FF]">
+                          {ORB_DEFS[g].name} (+{ORB_DEFS[g].statGain})
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 space-y-3">

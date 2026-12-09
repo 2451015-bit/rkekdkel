@@ -19,6 +19,11 @@ import {
   HERO_TEMPLATES,
   HISTORICAL_BONDS,
   ITEM_TEMPLATES,
+  ORB_CITADEL_CRAFT_COST,
+  ORB_DEFS,
+  ORB_GACHA_PRICES,
+  ORB_GRADES,
+  ORB_STAT_BONUS_CAP,
   SKILLS,
   TERRAIN_INFO,
   TRAITS,
@@ -81,6 +86,8 @@ import {
   MilitaryBookGrade,
   MissionCategory,
   MissionDifficulty,
+  OrbBag,
+  OrbGrade,
   SkillDef,
   SkillBookGrade,
   SkillGachaPullResult,
@@ -4653,15 +4660,22 @@ export function calculateHeroCoreAndDerived(
   const promotionTier = hero.promotionTier ?? 0;
   const promoCrit = getPromotionCritBonus(promotionTier);
   const { capped: trainedCore } = getHeroBaseTrainedStats(hero, activeTroopClass);
+  const orbStats = getHeroOrbBonusStats(hero);
+  const trainedWithOrbs: CoreStats = {
+    str: trainedCore.str + orbStats.str,
+    int: trainedCore.int + orbStats.int,
+    ldr: trainedCore.ldr + orbStats.ldr,
+    agi: trainedCore.agi + orbStats.agi,
+  };
 
   const elemBonusPct = getElementMasteryBonusPct(hero.elementLevel ?? 1);
-  const gongsunBonuses = getGongsunMasterDerivedBonuses(hero, activeTroopClass, trainedCore);
+  const gongsunBonuses = getGongsunMasterDerivedBonuses(hero, activeTroopClass, trainedWithOrbs);
 
   const core: CoreStats = {
-    str: trainedCore.str + (cls.statBonuses.str ?? 0) + castleBuffs.str + rivalSynergy.coreBonus + (regTotals.coreStr ?? 0) + (flagTotals.coreStr ?? 0) + horseBonuses.coreStr,
-    int: trainedCore.int + (cls.statBonuses.int ?? 0) + castleBuffs.int + rivalSynergy.coreBonus + (regTotals.coreInt ?? 0) + (flagTotals.coreInt ?? 0) + horseBonuses.coreInt,
-    ldr: trainedCore.ldr + (cls.statBonuses.ldr ?? 0) + castleBuffs.ldr + rivalSynergy.coreBonus + (regTotals.coreLdr ?? 0) + (flagTotals.coreLdr ?? 0) + horseBonuses.coreLdr,
-    agi: trainedCore.agi + (cls.statBonuses.agi ?? 0) + castleBuffs.agi + rivalSynergy.coreBonus + (regTotals.coreAgi ?? 0) + (flagTotals.coreAgi ?? 0) + horseBonuses.coreAgi,
+    str: trainedWithOrbs.str + (cls.statBonuses.str ?? 0) + castleBuffs.str + rivalSynergy.coreBonus + (regTotals.coreStr ?? 0) + (flagTotals.coreStr ?? 0) + horseBonuses.coreStr,
+    int: trainedWithOrbs.int + (cls.statBonuses.int ?? 0) + castleBuffs.int + rivalSynergy.coreBonus + (regTotals.coreInt ?? 0) + (flagTotals.coreInt ?? 0) + horseBonuses.coreInt,
+    ldr: trainedWithOrbs.ldr + (cls.statBonuses.ldr ?? 0) + castleBuffs.ldr + rivalSynergy.coreBonus + (regTotals.coreLdr ?? 0) + (flagTotals.coreLdr ?? 0) + horseBonuses.coreLdr,
+    agi: trainedWithOrbs.agi + (cls.statBonuses.agi ?? 0) + castleBuffs.agi + rivalSynergy.coreBonus + (regTotals.coreAgi ?? 0) + (flagTotals.coreAgi ?? 0) + horseBonuses.coreAgi,
   };
 
   let bonusAtk = gongsunBonuses.archerAtkBonus;
@@ -7028,3 +7042,306 @@ export function getBattleCoopForecast(params: {
     enemyCounter,
   };
 }
+
+// === 성혼보주 (장수 영구 능력치 상승 구슬) 생산·뽑기·각인 유틸 ===
+export function normalizeOrbBag(bag?: Partial<OrbBag>): OrbBag {
+  return {
+    COMMON: Math.max(0, Math.floor(bag?.COMMON ?? 0)),
+    RARE: Math.max(0, Math.floor(bag?.RARE ?? 0)),
+    EPIC: Math.max(0, Math.floor(bag?.EPIC ?? 0)),
+    LEGENDARY: Math.max(0, Math.floor(bag?.LEGENDARY ?? 0)),
+    MYTHIC: Math.max(0, Math.floor(bag?.MYTHIC ?? 0)),
+  };
+}
+
+export function getHeroOrbBonusStats(hero?: Pick<HeroInstance, 'orbBonusStats'>): CoreStats {
+  const b = hero?.orbBonusStats;
+  return {
+    str: Math.max(0, Math.min(ORB_STAT_BONUS_CAP, Math.floor(b?.str ?? 0))),
+    int: Math.max(0, Math.min(ORB_STAT_BONUS_CAP, Math.floor(b?.int ?? 0))),
+    ldr: Math.max(0, Math.min(ORB_STAT_BONUS_CAP, Math.floor(b?.ldr ?? 0))),
+    agi: Math.max(0, Math.min(ORB_STAT_BONUS_CAP, Math.floor(b?.agi ?? 0))),
+  };
+}
+
+export function getCitadelOrbDropWeights(
+  buildings?: Partial<Record<BuildingId, number>>
+): Record<OrbGrade, { weight: number; pct: number }> {
+  const totalLv = getCitadelTotalLevel(buildings);
+  const boost = Math.min(20, Math.floor(totalLv / 2));
+  const rawWeights: Record<OrbGrade, number> = {
+    COMMON: Math.max(24, Number((ORB_DEFS.COMMON.citadelWeightBase - boost * 1.2).toFixed(2))),
+    RARE: Number((ORB_DEFS.RARE.citadelWeightBase + boost * 0.45).toFixed(2)),
+    EPIC: Number((ORB_DEFS.EPIC.citadelWeightBase + boost * 0.4).toFixed(2)),
+    LEGENDARY: Number((ORB_DEFS.LEGENDARY.citadelWeightBase + boost * 0.25).toFixed(2)),
+    MYTHIC: Number((ORB_DEFS.MYTHIC.citadelWeightBase + boost * 0.1).toFixed(2)),
+  };
+  const sum = ORB_GRADES.reduce((acc, g) => acc + rawWeights[g], 0) || 100;
+  return {
+    COMMON: { weight: rawWeights.COMMON, pct: Number(((rawWeights.COMMON / sum) * 100).toFixed(1)) },
+    RARE: { weight: rawWeights.RARE, pct: Number(((rawWeights.RARE / sum) * 100).toFixed(1)) },
+    EPIC: { weight: rawWeights.EPIC, pct: Number(((rawWeights.EPIC / sum) * 100).toFixed(1)) },
+    LEGENDARY: { weight: rawWeights.LEGENDARY, pct: Number(((rawWeights.LEGENDARY / sum) * 100).toFixed(1)) },
+    MYTHIC: { weight: rawWeights.MYTHIC, pct: Number(((rawWeights.MYTHIC / sum) * 100).toFixed(1)) },
+  };
+}
+
+function pickWeightedOrbGrade(
+  weights: Record<OrbGrade, number>,
+  rng: () => number = Math.random
+): OrbGrade {
+  const total = ORB_GRADES.reduce((acc, g) => acc + Math.max(0, weights[g] ?? 0), 0);
+  if (total <= 0) return 'COMMON';
+  let cursor = rng() * total;
+  let lastPositive: OrbGrade = 'COMMON';
+  for (const grade of ORB_GRADES) {
+    const w = Math.max(0, weights[grade] ?? 0);
+    if (w <= 0) continue;
+    lastPositive = grade;
+    cursor -= w;
+    if (cursor <= 0) return grade;
+  }
+  return lastPositive;
+}
+
+export function produceCitadelOrbs(params: {
+  count: 1 | 5;
+  gold: number;
+  wood: number;
+  iron: number;
+  stone: number;
+  buildings?: Partial<Record<BuildingId, number>>;
+  orbBag?: Partial<OrbBag>;
+  rng?: () => number;
+}): {
+  ok: boolean;
+  reason?: string;
+  rolledGrades: OrbGrade[];
+  nextGold: number;
+  nextWood: number;
+  nextIron: number;
+  nextStone: number;
+  nextOrbBag: OrbBag;
+} {
+  const { count, gold, wood, iron, stone, buildings, orbBag, rng = Math.random } = params;
+  const needGold = ORB_CITADEL_CRAFT_COST.gold * count;
+  const needWood = ORB_CITADEL_CRAFT_COST.wood * count;
+  const needIron = ORB_CITADEL_CRAFT_COST.iron * count;
+  const needStone = ORB_CITADEL_CRAFT_COST.stone * count;
+
+  if (gold < needGold || wood < needWood || iron < needIron || stone < needStone) {
+    return {
+      ok: false,
+      reason: `자원이 부족합니다 (필요: 은화 ${needGold} · 목재 ${needWood} · 철광 ${needIron} · 석재 ${needStone})`,
+      rolledGrades: [],
+      nextGold: gold,
+      nextWood: wood,
+      nextIron: iron,
+      nextStone: stone,
+      nextOrbBag: normalizeOrbBag(orbBag),
+    };
+  }
+
+  const dropTable = getCitadelOrbDropWeights(buildings);
+  const weightMap: Record<OrbGrade, number> = {
+    COMMON: dropTable.COMMON.weight,
+    RARE: dropTable.RARE.weight,
+    EPIC: dropTable.EPIC.weight,
+    LEGENDARY: dropTable.LEGENDARY.weight,
+    MYTHIC: dropTable.MYTHIC.weight,
+  };
+
+  const nextBag = normalizeOrbBag(orbBag);
+  const rolledGrades: OrbGrade[] = [];
+  for (let i = 0; i < count; i++) {
+    const grade = pickWeightedOrbGrade(weightMap, rng);
+    rolledGrades.push(grade);
+    nextBag[grade] += 1;
+  }
+
+  return {
+    ok: true,
+    rolledGrades,
+    nextGold: gold - needGold,
+    nextWood: wood - needWood,
+    nextIron: iron - needIron,
+    nextStone: stone - needStone,
+    nextOrbBag: nextBag,
+  };
+}
+
+export function rollOrbGacha(params: {
+  count: 1 | 10;
+  gold: number;
+  orbBag?: Partial<OrbBag>;
+  rng?: () => number;
+}): {
+  ok: boolean;
+  reason?: string;
+  rolledGrades: OrbGrade[];
+  nextGold: number;
+  nextOrbBag: OrbBag;
+} {
+  const { count, gold, orbBag, rng = Math.random } = params;
+  const price = count === 10 ? ORB_GACHA_PRICES.TEN : ORB_GACHA_PRICES.SINGLE;
+  if (gold < price) {
+    return {
+      ok: false,
+      reason: `은화가 부족합니다 (필요: ${price}은)`,
+      rolledGrades: [],
+      nextGold: gold,
+      nextOrbBag: normalizeOrbBag(orbBag),
+    };
+  }
+
+  const gachaWeights: Record<OrbGrade, number> = {
+    COMMON: ORB_DEFS.COMMON.gachaWeight,
+    RARE: ORB_DEFS.RARE.gachaWeight,
+    EPIC: ORB_DEFS.EPIC.gachaWeight,
+    LEGENDARY: ORB_DEFS.LEGENDARY.gachaWeight,
+    MYTHIC: ORB_DEFS.MYTHIC.gachaWeight,
+  };
+  const guaranteedHighWeights: Record<OrbGrade, number> = {
+    COMMON: 0,
+    RARE: 0,
+    EPIC: 72,
+    LEGENDARY: 22,
+    MYTHIC: 6,
+  };
+
+  const nextBag = normalizeOrbBag(orbBag);
+  const rolledGrades: OrbGrade[] = [];
+  let hasHighGrade = false;
+
+  for (let i = 0; i < count; i++) {
+    const isGuaranteedLast = count === 10 && i === 9 && !hasHighGrade;
+    const grade = pickWeightedOrbGrade(isGuaranteedLast ? guaranteedHighWeights : gachaWeights, rng);
+    if (grade === 'EPIC' || grade === 'LEGENDARY' || grade === 'MYTHIC') {
+      hasHighGrade = true;
+    }
+    rolledGrades.push(grade);
+    nextBag[grade] += 1;
+  }
+
+  return {
+    ok: true,
+    rolledGrades,
+    nextGold: gold - price,
+    nextOrbBag: nextBag,
+  };
+}
+
+export function applyOrbToHero(params: {
+  hero: HeroInstance;
+  grade: OrbGrade;
+  stat: keyof CoreStats;
+  orbBag?: Partial<OrbBag>;
+}): {
+  ok: boolean;
+  reason?: string;
+  gain: number;
+  nextHero: HeroInstance;
+  nextOrbBag: OrbBag;
+} {
+  const { hero, grade, stat, orbBag } = params;
+  const nextBag = normalizeOrbBag(orbBag);
+  if (nextBag[grade] <= 0) {
+    return {
+      ok: false,
+      reason: `${ORB_DEFS[grade].name} 보유 수량이 부족합니다.`,
+      gain: 0,
+      nextHero: hero,
+      nextOrbBag: nextBag,
+    };
+  }
+
+  const curBonus = getHeroOrbBonusStats(hero);
+  const headroom = ORB_STAT_BONUS_CAP - curBonus[stat];
+  if (headroom <= 0) {
+    return {
+      ok: false,
+      reason: `해당 능력치의 보주 각인 상한(+${ORB_STAT_BONUS_CAP})에 도달했습니다.`,
+      gain: 0,
+      nextHero: hero,
+      nextOrbBag: nextBag,
+    };
+  }
+
+  const rawGain = ORB_DEFS[grade].statGain;
+  const actualGain = Math.min(rawGain, headroom);
+  nextBag[grade] -= 1;
+
+  const nextOrbBonus: CoreStats = {
+    ...curBonus,
+    [stat]: curBonus[stat] + actualGain,
+  };
+
+  return {
+    ok: true,
+    gain: actualGain,
+    nextHero: {
+      ...hero,
+      orbBonusStats: nextOrbBonus,
+    },
+    nextOrbBag: nextBag,
+  };
+}
+
+export function shouldShowUnitBanner(unit: {
+  specialRegimentId?: string;
+  equippedTroopTemplateId?: string;
+  strategicFlagId?: string;
+  equippedFlagTemplateId?: string;
+}): boolean {
+  return Boolean(
+    unit.specialRegimentId ||
+      unit.equippedTroopTemplateId ||
+      unit.strategicFlagId ||
+      unit.equippedFlagTemplateId
+  );
+}
+
+export function getUnitBannerLabel(unit: {
+  specialRegimentId?: string;
+  equippedTroopTemplateId?: string;
+  strategicFlagId?: string;
+  equippedFlagTemplateId?: string;
+}): string | null {
+  if (!shouldShowUnitBanner(unit)) return null;
+  if (unit.specialRegimentId) {
+    const reg = SPECIAL_REGIMENT_MAP[unit.specialRegimentId];
+    if (reg?.hanja) return reg.hanja.slice(0, 2);
+    if (reg?.name) return reg.name.slice(0, 2);
+  }
+  if (unit.strategicFlagId) {
+    const flag = STRATEGIC_FLAG_MAP[unit.strategicFlagId];
+    if (flag?.hanja) return flag.hanja.slice(0, 2);
+    if (flag?.name) return flag.name.slice(0, 2);
+  }
+  const flagTplId = unit.equippedFlagTemplateId ?? unit.equippedTroopTemplateId;
+  if (flagTplId && ITEM_TEMPLATES[flagTplId]) {
+    return ITEM_TEMPLATES[flagTplId].name.slice(0, 2);
+  }
+  return '軍';
+}
+
+export function getFormationTerrainLabel(formationId: FormationId): string {
+  switch (formationId) {
+    case 'PURSUIT':
+    case 'CRANE':
+    case 'SQUARE':
+      return '평지형';
+    case 'FISH':
+    case 'ARROW':
+      return '돌격형';
+    case 'SNAKE':
+    case 'ANHANG':
+      return '기동형';
+    case 'CRESCENT':
+      return '기습형';
+    default:
+      return '평지형';
+  }
+}
+
+

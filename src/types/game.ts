@@ -243,6 +243,32 @@ export interface MilitaryBookDropDef {
   description: string;
 }
 
+export type OrbGrade = 'COMMON' | 'RARE' | 'EPIC' | 'LEGENDARY' | 'MYTHIC';
+
+export interface OrbDef {
+  grade: OrbGrade;
+  name: string;
+  hanja: string;
+  statGain: number;
+  citadelWeightBase: number;
+  gachaWeight: number;
+  accentColor: string;
+  badgeColor: string;
+  description: string;
+}
+
+export type OrbBag = Record<OrbGrade, number>;
+
+export interface MasterTreasurePreview {
+  id: 'myeonggeom' | 'gitteol' | 'bomu';
+  name: string;
+  hanja: string;
+  categoryLabel: string;
+  status: 'UNIMPLEMENTED';
+  description: string;
+  plannedRole: string;
+}
+
 export interface GongsunMasterRankDef {
   rank: number; // 1..8 (승급 단계)
   badgeLabel: string; // e.g. '공손찬'
@@ -550,6 +576,7 @@ export interface HeroInstance {
   formationId?: FormationId;
   bookExp?: number; // 0~9999 (10,000 도달 시 랜덤 속성 +1~2 상승)
   bookBonusStats?: CoreStats; // 병서 경험치 10,000 달성으로 얻은 영구 속성
+  orbBonusStats?: CoreStats; // 성혼보주 각인으로 얻은 영구 속성
 }
 
 export type BondCategory = 'OATH' | 'TRUST' | 'MENTOR' | 'RIVAL' | 'COMRADE';
@@ -1313,6 +1340,7 @@ export interface GameSaveState {
   strategicFlags?: Record<string, StrategicFlagState>;
   horses?: HorseInstance[];
   horseItems?: HorseItemBag;
+  orbBag?: OrbBag;
   citadelReadinessStance?: CitadelReadinessStanceId;
   activeCitadelStratagemOp?: CitadelStratagemOpId | null;
   citadelDiplomacyUsedToday?: boolean;
