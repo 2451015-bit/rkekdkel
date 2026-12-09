@@ -501,10 +501,13 @@ export interface CitadelWorkshopCraftRecipeDef {
   requiredWorkshopMaterials?: Partial<Record<CitadelWorkshopMaterialId, number>>;
 }
 
+export type ItemInscriptionId = 'MIGHT' | 'WISDOM' | 'BASTION' | 'SWIFT' | 'LETHAL';
+
 export interface InventoryItem {
   instanceId: string;
   templateId: string;
   upgradeLevel: number;
+  inscription?: ItemInscriptionId;
 }
 
 export interface HeroTemplate {
@@ -577,6 +580,7 @@ export interface HeroInstance {
   bookExp?: number; // 0~9999 (10,000 도달 시 랜덤 속성 +1~2 상승)
   bookBonusStats?: CoreStats; // 병서 경험치 10,000 달성으로 얻은 영구 속성
   orbBonusStats?: CoreStats; // 성혼보주 각인으로 얻은 영구 속성
+  constellation?: HeroConstellationState; // 성좌 잠재 각성 (파군·천기·무곡)
 }
 
 export type BondCategory = 'OATH' | 'TRUST' | 'MENTOR' | 'RIVAL' | 'COMRADE';
@@ -752,6 +756,13 @@ export interface BattleUnit {
   strategicFlagId?: StrategicFlagId;
   strategicFlagLevel?: number;
   strategicFlagHeirloomActive?: boolean;
+  warArtId?: WarArtId;
+  warArtLevel?: number;
+  warArtHeirloomActive?: boolean;
+  commandSealId?: CommandSealId;
+  commandSealLevel?: number;
+  commandSealHeirloomActive?: boolean;
+  legionResonanceTier?: 0 | 1 | 2 | 3;
   readinessStanceId?: CitadelReadinessStanceId;
   lubuBingzhouExtraActionUsed?: boolean;
   baekmaTempRangeBonus?: boolean;
@@ -996,6 +1007,135 @@ export interface StrategicFlagState {
   level: number;
   progress: number;
   assignedHeroId?: string;
+}
+
+export type WarArtId =
+  | 'art_wuzi_discipline'
+  | 'art_taigong_six_secret'
+  | 'art_weiliao_fury'
+  | 'art_sunzi_deception'
+  | 'art_huangshi_three_strat'
+  | 'art_dunjia_heaven'
+  | 'art_sima_benevolence'
+  | 'art_zhuge_eight_arrays'
+  | 'art_tianxia_unification';
+
+export type WarArtCampId = 'vanguard_arts' | 'stratagem_arts' | 'sovereign_arts';
+
+export interface WarArtDef {
+  id: WarArtId;
+  campId: WarArtCampId;
+  name: string;
+  hanja: string;
+  rarityLabel: '희귀' | '영웅' | '전설';
+  rarityColor: string;
+  commanderHint: string;
+  imageUrl: string;
+  suitability: string;
+  artRoleLabel: string;
+  description: string;
+  bonusSummary: string;
+  tacticalEffectSummary: string;
+  defaultUnlocked: boolean;
+  defaultLevel: number;
+  requiredArtId?: WarArtId;
+  requiredArtLevel?: number;
+  unlockGold: number;
+  unlockManuals: number;
+  trainGold: number;
+  baseStatsLv1: SpecialRegimentScalingStats;
+  perLevelGain: SpecialRegimentScalingStats;
+  trainingMilestones: SpecialRegimentMilestone[];
+  heirloomHeroIds: string[];
+  heirloomFeatureName: string;
+  heirloomFeatureDesc: string;
+  heirloomStatBonuses?: SpecialRegimentScalingStats;
+  skillEffects?: { label: string; text: string }[];
+  maxLevelTrainingEffects?: string[];
+}
+
+export interface WarArtCampDef {
+  id: WarArtCampId;
+  name: string;
+  hanja: string;
+  subtitle: string;
+  systemOverview: string;
+  arts: WarArtDef[];
+}
+
+export interface WarArtState {
+  unlocked: boolean;
+  level: number;
+  progress: number;
+  assignedHeroId?: string;
+}
+
+export type CommandSealId =
+  | 'seal_bronze_tiger'
+  | 'seal_imperial_general'
+  | 'seal_dragon_tiger'
+  | 'seal_chancellor_jade'
+  | 'seal_han_regent'
+  | 'seal_imperial_heshi'
+  | 'seal_azure_dragon'
+  | 'seal_vermilion_bird'
+  | 'seal_taiyi_xuanwu';
+
+export type CommandSealCampId = 'tiger_seals' | 'jade_seals' | 'mythic_seals';
+
+export interface CommandSealDef {
+  id: CommandSealId;
+  campId: CommandSealCampId;
+  name: string;
+  hanja: string;
+  rarityLabel: '희귀' | '영웅' | '전설';
+  rarityColor: string;
+  commanderHint: string;
+  imageUrl: string;
+  suitability: string;
+  sealRoleLabel: string;
+  description: string;
+  bonusSummary: string;
+  commandAuraSummary: string;
+  defaultUnlocked: boolean;
+  defaultLevel: number;
+  requiredSealId?: CommandSealId;
+  requiredSealLevel?: number;
+  unlockGold: number;
+  unlockManuals: number;
+  trainGold: number;
+  baseStatsLv1: SpecialRegimentScalingStats;
+  perLevelGain: SpecialRegimentScalingStats;
+  trainingMilestones: SpecialRegimentMilestone[];
+  heirloomHeroIds: string[];
+  heirloomFeatureName: string;
+  heirloomFeatureDesc: string;
+  heirloomStatBonuses?: SpecialRegimentScalingStats;
+  skillEffects?: { label: string; text: string }[];
+  maxLevelTrainingEffects?: string[];
+}
+
+export interface CommandSealCampDef {
+  id: CommandSealCampId;
+  name: string;
+  hanja: string;
+  subtitle: string;
+  systemOverview: string;
+  seals: CommandSealDef[];
+}
+
+export interface CommandSealState {
+  unlocked: boolean;
+  level: number;
+  progress: number;
+  assignedHeroId?: string;
+}
+
+export type HeroConstellationPath = 'POJUN' | 'TIANJI' | 'WUQU';
+
+export interface HeroConstellationState {
+  path: HeroConstellationPath;
+  rank: number; // 0..5
 }
 
 export type CitadelReadinessStanceId =
@@ -1338,6 +1478,8 @@ export interface GameSaveState {
   droppedMilitaryBooks?: Record<MilitaryBookGrade, number>;
   specialRegiments?: Record<string, SpecialRegimentState>;
   strategicFlags?: Record<string, StrategicFlagState>;
+  warArts?: Record<string, WarArtState>;
+  commandSeals?: Record<string, CommandSealState>;
   horses?: HorseInstance[];
   horseItems?: HorseItemBag;
   orbBag?: OrbBag;
@@ -1367,6 +1509,41 @@ export interface GameSaveState {
   citadelTaxLevyUsedToday?: boolean;
   citadelReliefUsedToday?: boolean;
   citadelDefenseDoneToday?: boolean;
+  formationPresets?: Record<number, FormationPreset>;
+  citadelDispatches?: CitadelDispatchSlot[];
+  lastArenaRewardDay?: number;
+  claimedAffectionRewardKeys?: string[];
+  lastJointTrainingDay?: number;
   soundMuted: boolean;
   missionsSeed: number;
 }
+
+export type AutoBattleDoctrine = 'BALANCED' | 'AGGRESSIVE' | 'DEFENSIVE';
+
+export type CommanderTacticId =
+  | 'CMD_WAR_DRUM'
+  | 'CMD_CHAIN_FIRE'
+  | 'CMD_IRON_WALL'
+  | 'CMD_AMBUSH_CHAOS';
+
+export type DuelStance = 'POWER' | 'GUARD' | 'FEINT';
+
+export interface FormationPreset {
+  name: string;
+  formationId: FormationId;
+  slots: FormationSlot[];
+  heroFormations: Record<string, FormationId>;
+}
+
+export type CitadelDispatchMissionId =
+  | 'RECLAIM_LAND'
+  | 'ESCORT_CARAVAN'
+  | 'BANDIT_PURGE'
+  | 'SCROLL_SEARCH';
+
+export interface CitadelDispatchSlot {
+  missionId: CitadelDispatchMissionId;
+  heroId: string;
+  assignedDay: number;
+}
+

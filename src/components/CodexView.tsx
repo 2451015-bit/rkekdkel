@@ -23,7 +23,11 @@ import {
   Rarity,
   SkillDef,
 } from '../types/game';
+import { WAR_ARTS } from '../data/warArts';
+import { COMMAND_SEALS } from '../data/commandSeals';
 import {
+  CONSTELLATION_PATH_DEFS,
+  ITEM_INSCRIPTION_DEFS,
   BOOK_EXP_PER_GAIN,
   evaluateCollections,
   getItemStatsWithUpgrade,
@@ -34,7 +38,7 @@ import {
 import { ItemArt } from './ItemArt';
 import { TreasureDetailModal, TreasureSkillModal } from './TreasureModals';
 
-export type CodexSectionTab = 'COLLECTION' | 'TREASURES' | 'SKILLS' | 'WEAKNESS' | 'TACTICS' | 'TROOPS' | 'BONDS';
+export type CodexSectionTab = 'COLLECTION' | 'TREASURES' | 'RELICS' | 'SKILLS' | 'WEAKNESS' | 'TACTICS' | 'TROOPS' | 'BONDS';
 
 interface CodexViewProps {
   roster?: Record<string, HeroInstance>;
@@ -194,6 +198,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
             [
               { id: 'COLLECTION', label: `컬렉션 전집 (${colEval.completedCount}/${colEval.totalCount})` },
               { id: 'TREASURES', label: `보물 · 군기 (${allItemsList.length})` },
+              { id: 'RELICS', label: `병법 · 병부 · 사대신기 (${WAR_ARTS.length + COMMAND_SEALS.length})` },
               { id: 'SKILLS', label: `전체 스킬 (${allSkillsList.length + COMBO_SKILLS.length})` },
               { id: 'WEAKNESS', label: '약점 · 지형 · 특징 설명' },
               { id: 'TACTICS', label: '진형 · 오행 · 치명' },
@@ -218,6 +223,106 @@ export const CodexView: React.FC<CodexViewProps> = ({
           {colEval.bonuses.defPct}% · 병력 +{colEval.bonuses.hpPct}% · 치명 +{colEval.bonuses.critBonus}%
         </div>
       </div>
+
+      {/* Section: War Arts, Command Seals, Legion Resonance, Constellation & Inscriptions */}
+      {sectionTab === 'RELICS' && (
+        <div data-testid="codex-relics-section" className="space-y-4">
+          <div className="rounded-xl bg-[#181C24] border border-[#D4A853]/45 p-4 space-y-2.5">
+            <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8] flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[#D4A853]" />
+              사대신기 천명 공명 · 성좌 잠재 각성 · 장비 명문 각인
+            </h2>
+            <p className="text-xs text-[#9EA4B0]">
+              장수에게 특수 병종 · 전장 군기 · 전술 병법 · 군령 병부 4종을 조합해 장착하면 사대신기 공명 세트 효과가 개방됩니다.
+            </p>
+            <div className="grid grid-cols-1 @md:grid-cols-3 gap-2.5 text-xs">
+              <div className="rounded-lg border border-[#3B4657] bg-[#13171E] p-3 space-y-1">
+                <div className="font-bold text-[#8FE0B5]">2세트 · 쌍신기 호응</div>
+                <div className="font-mono-num text-[#D7E0EC]">공/책 +5% · 방/병력 +5% · 개전 SP +6</div>
+              </div>
+              <div className="rounded-lg border border-[#4D5E78] bg-[#141A24] p-3 space-y-1">
+                <div className="font-bold text-[#74BAFF]">3세트 · 삼위일체 진세</div>
+                <div className="font-mono-num text-[#D7E0EC]">공/책 +10% · 방/병력 +10% · 치명 +4% · 경감 -4% · 개전 SP +12</div>
+              </div>
+              <div className="rounded-lg border border-[#D4A853]/65 bg-[#1E1A12] p-3 space-y-1">
+                <div className="font-bold text-[#F5D689]">4세트 · 사대신기 천명 공명</div>
+                <div className="font-mono-num text-[#FFF2D4]">공/책 +16% · 방/병력 +16% · 치명 +8% · 경감 -8% · 개전 SP +18</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 @xl:grid-cols-2 gap-4">
+            <div className="rounded-xl bg-[#16191E] border border-[#2A303B] p-4 space-y-2.5">
+              <h3 className="text-sm font-bold text-[#8AE8B8]">전술 병법 9종 (병법 UI)</h3>
+              <div className="space-y-2">
+                {WAR_ARTS.map((art) => (
+                  <div key={art.id} className="rounded-lg border border-[#2B3340] bg-[#12151A] p-2.5 space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-bold" style={{ color: art.rarityColor }}>
+                        {art.name} ({art.hanja})
+                      </span>
+                      <span className="text-[10.5px] text-[#9EA4B0]">{art.rarityLabel} · {art.commanderHint}</span>
+                    </div>
+                    <div className="text-[11px] text-[#4CA97E]">{art.bonusSummary}</div>
+                    <div className="text-[10.5px] text-[#9EA4B0]">{art.heirloomFeatureDesc}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-[#16191E] border border-[#2A303B] p-4 space-y-2.5">
+              <h3 className="text-sm font-bold text-[#F5D689]">군령 병부 9종 (병부 UI)</h3>
+              <div className="space-y-2">
+                {COMMAND_SEALS.map((seal) => (
+                  <div key={seal.id} className="rounded-lg border border-[#2B3340] bg-[#12151A] p-2.5 space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-bold" style={{ color: seal.rarityColor }}>
+                        {seal.name} ({seal.hanja})
+                      </span>
+                      <span className="text-[10.5px] text-[#9EA4B0]">{seal.rarityLabel} · {seal.commanderHint}</span>
+                    </div>
+                    <div className="text-[11px] text-[#E5BC66]">{seal.bonusSummary}</div>
+                    <div className="text-[10.5px] text-[#9EA4B0]">{seal.heirloomFeatureDesc}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 @xl:grid-cols-2 gap-4">
+            <div className="rounded-xl bg-[#16191E] border border-[#2A303B] p-4 space-y-2">
+              <h3 className="text-sm font-bold text-[#F5D689]">장수 성좌 잠재 각성 (1~5성)</h3>
+              <div className="space-y-1.5 text-xs">
+                {Object.values(CONSTELLATION_PATH_DEFS).map((c) => (
+                  <div key={c.id} className="rounded border border-[#2B3340] bg-[#12151A] p-2">
+                    <div className="font-bold" style={{ color: c.accentColor }}>
+                      {c.name} ({c.hanja}) · {c.roleLabel}
+                    </div>
+                    <div className="text-[11px] text-[#9EA4B0] mt-0.5">{c.summary}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-[#16191E] border border-[#2A303B] p-4 space-y-2">
+              <h3 className="text-sm font-bold text-[#8AE8B8]">장비 명문 각인 5종 (창고 제련)</h3>
+              <div className="space-y-1.5 text-xs">
+                {Object.values(ITEM_INSCRIPTION_DEFS).map((ins) => (
+                  <div key={ins.id} className="rounded border border-[#2B3340] bg-[#12151A] p-2 flex items-center justify-between gap-2">
+                    <div>
+                      <span className="font-bold text-[#F3EFE8]" style={{ color: ins.color }}>
+                        {ins.label}
+                      </span>
+                      <span className="text-[11px] text-[#9EA4B0] ml-2">{ins.hanja}</span>
+                    </div>
+                    <span className="font-mono-num text-[11px] text-[#6AD19E] shrink-0">{ins.summary}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Section: Treasures & Troop Flags Directory */}
       {sectionTab === 'TREASURES' && (

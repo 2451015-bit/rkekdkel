@@ -29,18 +29,25 @@ import {
   isMasterEligibleHero,
 } from '../data/gameData';
 import {
+  CommandSealState,
   Faction,
   HeroInstance,
   HeroPromotionTier,
   InventoryItem,
+  ItemInscriptionId,
   ItemSlot,
   ItemTemplate,
   MilitaryBookGrade,
   Rarity,
   SkillBookGrade,
+  SpecialRegimentState,
+  StrategicFlagState,
+  WarArtState,
 } from '../types/game';
 import {
   BOOK_EXP_PER_GAIN,
+  ITEM_INSCRIPTION_DEFS,
+  MAX_ITEM_UPGRADE_LEVEL,
   MAX_SKILL_LEVEL,
   SKILL_BOOK_GRADE_ORDER,
   SKILL_FRAGMENTS_PER_RANDOM_BOOK,
@@ -50,7 +57,11 @@ import {
   getGongsunMasterRank,
   getHeroActiveTroopClass,
   getHeroBorderMeta,
+  getItemInscriptionBonuses,
+  getItemInscriptionCost,
+  getItemSalvageYield,
   getItemStatsWithUpgrade,
+  getItemUpgradeCost,
   getNextPromotionCost,
   getPromotionLabel,
   getSkillBookGradeColor,
@@ -96,6 +107,17 @@ interface WarehouseViewProps {
     grade?: SkillBookGrade;
   };
   onPromoteHero?: (heroId: string, useSeals?: boolean) => void;
+  onUpgradeItem?: (instanceId: string) => { ok: boolean; message: string };
+  onEtchInscription?: (
+    instanceId: string,
+    inscription: ItemInscriptionId
+  ) => { ok: boolean; message: string };
+  onSalvageItem?: (instanceId: string) => { ok: boolean; message: string };
+  onSalvageBulkRare?: () => { ok: boolean; count: number; message: string };
+  specialRegiments?: Record<string, SpecialRegimentState>;
+  strategicFlags?: Record<string, StrategicFlagState>;
+  warArts?: Record<string, WarArtState>;
+  commandSeals?: Record<string, CommandSealState>;
   compact?: boolean;
 }
 
@@ -174,6 +196,14 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
   onDismantleAllNonLegendBooks,
   onConvertSkillFragments,
   onPromoteHero,
+  onUpgradeItem,
+  onEtchInscription,
+  onSalvageItem,
+  onSalvageBulkRare,
+  specialRegiments,
+  strategicFlags,
+  warArts,
+  commandSeals,
   compact = false,
 }) => {
   const heroList = useMemo(() => Object.values(roster), [roster]);
@@ -195,6 +225,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
     grade: SkillBookGrade;
   } | null>(null);
   const [supplyFeedback, setSupplyFeedback] = useState<string | null>(null);
+  const [treasureFeedback, setTreasureFeedback] = useState<string | null>(null);
 
   const [equipModalItem, setEquipModalItem] = useState<InventoryItem | null>(null);
   const [detailTemplate, setDetailTemplate] = useState<ItemTemplate | null>(null);
@@ -325,8 +356,13 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
   const inspectedTemplate = inspectedHero ? HERO_TEMPLATES[inspectedHero.id] : null;
   const inspectedDerived = useMemo(() => {
     if (!inspectedHero) return null;
-    return calculateHeroCoreAndDerived(inspectedHero, inventory);
-  }, [inspectedHero, inventory]);
+    return calculateHeroCoreAndDerived(inspectedHero, inventory, undefined, {
+      specialRegiments,
+      strategicFlags,
+      warArts,
+      commandSeals,
+    });
+  }, [inspectedHero, inventory, specialRegiments, strategicFlags, warArts, commandSeals]);
 
   const renderGeneralCard = (hero: HeroInstance) => {
     const tpl = HERO_TEMPLATES[hero.id];
@@ -590,8 +626,25 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                     </button>
                   ))}
                 </div>
-                <div className="text-[11px] text-[#B7A68E]">
-                  클릭하여 상세 정보 및 장수 장착
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-mono-num text-[#B7A68E]">
+                    수련석 <strong className="text-[#6EB5FF]">{stones}</strong> · 철광{' '}
+                    <strong className="text-[#D4A853]">{iron}</strong>
+                  </span>
+                  {onSalvageBulkRare && (
+                    <button
+                      type="button"
+                      data-testid="warehouse-bulk-salvage-btn"
+                      onClick={() => {
+                        const res = onSalvageBulkRare();
+                        setTreasureFeedback(res.message);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#8E4B46] bg-[#2D1816] hover:bg-[#3E201E] text-[11px] font-bold text-[#F5B0A8] cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>일반·희귀(+0) 일괄 분해</span>
+                    </button>
+                  )}
                 </div>
               </>
             )}
@@ -888,6 +941,18 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
             {/* === TAB 3: 보물 === */}
             {leftTab === 'TREASURE' && (
               <div className="space-y-3">
+                {treasureFeedback && (
+                  <div className="px-3 py-2 rounded-lg border border-[#D4A853]/70 bg-[#251C12] text-xs font-semibold text-[#F6E4BA] flex items-center justify-between gap-2">
+                    <span>{treasureFeedback}</span>
+                    <button
+                      type="button"
+                      onClick={() => setTreasureFeedback(null)}
+                      className="text-[#B7A68E] hover:text-white cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
                 {filteredTreasures.length === 0 ? (
                   <div className="py-12 rounded-lg border border-dashed border-[#4D3B28] bg-[#14100C]/80 text-center text-xs text-[#9D8B72]">
                     보유 중인 보물·장비가 없습니다.
@@ -897,9 +962,22 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                     {filteredTreasures.map((item) => {
                       const tpl = ITEM_TEMPLATES[item.templateId];
                       if (!tpl) return null;
-                      const stats = getItemStatsWithUpgrade(item.templateId);
+                      const upLv = item.upgradeLevel ?? 0;
+                      const stats = getItemStatsWithUpgrade(item.templateId, upLv);
                       const ownerId = ownerIdMap.get(item.instanceId);
                       const ownerName = ownerNameMap.get(item.instanceId);
+                      const upgradeCost = tpl.slot !== 'TROOP' ? getItemUpgradeCost(tpl.rarity, upLv) : null;
+                      const canAffordUpgrade = Boolean(
+                        upgradeCost &&
+                          onUpgradeItem &&
+                          gold >= upgradeCost.gold &&
+                          stones >= upgradeCost.stones &&
+                          iron >= upgradeCost.iron
+                      );
+                      const salvageYield = getItemSalvageYield(tpl.rarity, upLv);
+                      const canSalvage = Boolean(
+                        onSalvageItem && !ownerId && tpl.slot !== 'TROOP' && tpl.rarity !== 'MYTHIC'
+                      );
                       return (
                         <div
                           key={item.instanceId}
@@ -912,7 +990,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                             <button
                               type="button"
                               onClick={() => setDetailTemplate(tpl)}
-                              className="shrink-0 cursor-pointer hover:scale-[1.04] transition-transform"
+                              className="shrink-0 cursor-pointer hover:scale-[1.04] transition-transform relative"
                             >
                               <ItemArt
                                 src={tpl.imageUrl}
@@ -923,6 +1001,11 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                                 rarity={tpl.rarity}
                                 size="sm"
                               />
+                              {upLv > 0 && (
+                                <span className="absolute -top-1 -right-1 px-1 py-0.5 rounded bg-[#9E2B20] border border-[#F2C96B] text-[9.5px] font-mono-num font-black text-[#FFF3D4] leading-none shadow">
+                                  +{upLv}
+                                </span>
+                              )}
                             </button>
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center justify-between gap-2">
@@ -932,7 +1015,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                                   className="text-sm font-extrabold truncate hover:underline cursor-pointer text-left"
                                   style={{ color: RARITY_COLORS[tpl.rarity] }}
                                 >
-                                  {tpl.name}
+                                  {tpl.name}{upLv > 0 ? ` +${upLv}` : ''}
                                 </button>
                                 <span className="text-[10.5px] text-[#9D8B72] shrink-0">
                                   {SLOT_KO[tpl.slot]} · {RARITY_KO[tpl.rarity]}
@@ -945,6 +1028,12 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                                   </span>
                                 ))}
                               </div>
+                              {item.inscription && (
+                                <div className="mt-1 text-[10.5px] font-semibold text-[#7AE0AC]">
+                                  명문 [{ITEM_INSCRIPTION_DEFS[item.inscription].label}] ·{' '}
+                                  {ITEM_INSCRIPTION_DEFS[item.inscription].summary}
+                                </div>
+                              )}
                               {tpl.treasureSkills && tpl.treasureSkills.length > 0 && (
                                 <div className="flex flex-wrap gap-1 mt-1.5">
                                   {tpl.treasureSkills.map((sk) => (
@@ -967,21 +1056,112 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                             </div>
                           </div>
 
-                          <div className="pt-2 border-t border-[#2E251B] flex items-center justify-between gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setDetailTemplate(tpl)}
-                              className="px-2.5 py-1 rounded text-[11px] font-bold bg-[#241D15] hover:bg-[#31271C] border border-[#54422E] text-[#E6DFD2] cursor-pointer"
-                            >
-                              보물 정보
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setEquipModalItem(item)}
-                              className="px-3 py-1 rounded text-[11px] font-extrabold bg-[#D4A853] hover:bg-[#E4BB6B] text-[#17110A] cursor-pointer whitespace-nowrap"
-                            >
-                              {ownerName ? '장착 변경/해제' : '장수 장착'}
-                            </button>
+                          <div className="pt-2 border-t border-[#2E251B] space-y-1.5">
+                            {onEtchInscription && tpl.slot !== 'TROOP' && (() => {
+                              const inscCost = getItemInscriptionCost(tpl.rarity);
+                              const canAffordInsc = gold >= inscCost.gold && stones >= inscCost.stones;
+                              return (
+                                <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] pb-1 border-b border-[#251E16]">
+                                  <span className="text-[#B8A58C] font-semibold">
+                                    명문 각인 ({inscCost.gold}은·{inscCost.stones}석):
+                                  </span>
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    {(Object.keys(ITEM_INSCRIPTION_DEFS) as ItemInscriptionId[]).map(
+                                      (ik) => {
+                                        const idef = ITEM_INSCRIPTION_DEFS[ik];
+                                        const active = item.inscription === ik;
+                                        return (
+                                          <button
+                                            key={ik}
+                                            type="button"
+                                            data-testid={`etch-${item.instanceId}-${ik}`}
+                                            disabled={!active && !canAffordInsc}
+                                            title={`${idef.label}: ${idef.summary}`}
+                                            onClick={() => {
+                                              if (active) return;
+                                              const res = onEtchInscription(item.instanceId, ik);
+                                              setTreasureFeedback(res.message);
+                                            }}
+                                            className={`px-1.5 py-0.5 rounded border font-bold transition-colors ${
+                                              active
+                                                ? 'border-[#6AD19E] bg-[#143022] text-[#9CF2C1]'
+                                                : canAffordInsc
+                                                ? 'border-[#4B392A] bg-[#1B150F] text-[#D7C4A2] hover:border-[#D4A853] cursor-pointer'
+                                                : 'border-[#2D241C] bg-[#14100C] text-[#66594A] cursor-not-allowed'
+                                            }`}
+                                          >
+                                            {idef.label.replace(' 명문', '')}
+                                          </button>
+                                        );
+                                      }
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })()}
+                            <div className="flex items-center justify-between gap-1.5">
+                              {upgradeCost && onUpgradeItem ? (
+                                <button
+                                  type="button"
+                                  data-testid={`warehouse-forge-${item.instanceId}`}
+                                  disabled={!canAffordUpgrade}
+                                  onClick={() => {
+                                    const res = onUpgradeItem(item.instanceId);
+                                    setTreasureFeedback(res.message);
+                                  }}
+                                  title={`제련 +${upLv + 1}: 은화 ${upgradeCost.gold} · 수련석 ${upgradeCost.stones} · 철광 ${upgradeCost.iron}`}
+                                  className={`flex-1 inline-flex items-center justify-center gap-1 px-2 py-1 rounded text-[10.5px] font-bold whitespace-nowrap ${
+                                    canAffordUpgrade
+                                      ? 'bg-[#1D352A] hover:bg-[#274738] border border-[#4CA97E]/80 text-[#9AF0C4] cursor-pointer'
+                                      : 'bg-[#1D1813] border border-[#322920] text-[#736454] cursor-not-allowed'
+                                  }`}
+                                >
+                                  <ArrowUpCircle className="w-3 h-3 shrink-0" />
+                                  <span>
+                                    제련 +{upLv + 1} ({upgradeCost.gold}은·{upgradeCost.stones}석·{upgradeCost.iron}철)
+                                  </span>
+                                </button>
+                              ) : tpl.slot !== 'TROOP' && upLv >= MAX_ITEM_UPGRADE_LEVEL ? (
+                                <span className="text-[10.5px] font-bold text-[#F5B041]">+10 극강 완료</span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setDetailTemplate(tpl)}
+                                  className="px-2.5 py-1 rounded text-[10.5px] font-bold bg-[#241D15] hover:bg-[#31271C] border border-[#54422E] text-[#E6DFD2] cursor-pointer"
+                                >
+                                  보물 정보
+                                </button>
+                              )}
+                              {onSalvageItem && tpl.slot !== 'TROOP' && tpl.rarity !== 'MYTHIC' && (
+                                <button
+                                  type="button"
+                                  disabled={!canSalvage}
+                                  onClick={() => {
+                                    const res = onSalvageItem(item.instanceId);
+                                    setTreasureFeedback(res.message);
+                                  }}
+                                  title={
+                                    ownerId
+                                      ? '장착 해제 후 분해 가능'
+                                      : `분해 회수: 은화 +${salvageYield.gold} · 수련석 +${salvageYield.stones} · 철광 +${salvageYield.iron}`
+                                  }
+                                  className={`px-2 py-1 rounded text-[10.5px] font-bold whitespace-nowrap shrink-0 ${
+                                    canSalvage
+                                      ? 'bg-[#2C1716] hover:bg-[#3E201E] border border-[#8E4B46] text-[#F5ACA3] cursor-pointer'
+                                      : 'bg-[#1A1511] border border-[#2C231B] text-[#66594A] cursor-not-allowed'
+                                  }`}
+                                >
+                                  분해
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setEquipModalItem(item)}
+                                className="px-2.5 py-1 rounded text-[10.5px] font-extrabold bg-[#D4A853] hover:bg-[#E4BB6B] text-[#17110A] cursor-pointer whitespace-nowrap shrink-0"
+                              >
+                                {ownerName ? '변경/해제' : '장착'}
+                              </button>
+                            </div>
                           </div>
                         </div>
                       );

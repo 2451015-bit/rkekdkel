@@ -12,10 +12,22 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { HERO_TEMPLATES, TROOP_CLASSES } from '../data/gameData';
+import { ELEMENT_INFO, HERO_TEMPLATES, TROOP_CLASSES, TROOP_FAMILY_NAMES } from '../data/gameData';
+import { WAR_ARTS } from '../data/warArts';
+import { COMMAND_SEALS } from '../data/commandSeals';
 import { MAX_TOWER_FLOORS } from '../data/progressionData';
-import { GameSaveState } from '../types/game';
-import { getHeroActiveTroopClass, getPromotionLabel } from '../utils/combatMath';
+import { ElementType, GameSaveState, TroopFamily } from '../types/game';
+import {
+  evaluateLegionResonance,
+  getCommandSealState,
+  getHeroActiveTroopClass,
+  getHeroAssignedCommandSeal,
+  getHeroAssignedSpecialRegiment,
+  getHeroAssignedStrategicFlag,
+  getHeroAssignedWarArt,
+  getPromotionLabel,
+  getWarArtState,
+} from '../utils/combatMath';
 import { calculateHeroCombatPower } from '../utils/progressionLogic';
 import { HeroPortrait } from './HeroPortrait';
 
@@ -92,6 +104,71 @@ export const WarLedgerModal: React.FC<WarLedgerModalProps> = ({
   const highestDiff = save.highestDifficultyCleared ?? 0;
   const highestTower = save.highestTowerFloor ?? 0;
   const history = save.battleHistory ?? [];
+
+  const corpsAnalytics = useMemo(() => {
+    const familyCounts: Record<TroopFamily, number> = {
+      GUARDIAN: 0,
+      SPEAR: 0,
+      CAVALRY: 0,
+      ARCHER: 0,
+      STRATEGIST: 0,
+    };
+    const elementCounts: Record<ElementType, number> = {
+      FIRE: 0,
+      WATER: 0,
+      WOOD: 0,
+      EARTH: 0,
+      METAL: 0,
+    };
+    for (const hero of Object.values(save.roster)) {
+      const clsId = getHeroActiveTroopClass(hero, save.inventory);
+      const fam = TROOP_CLASSES[clsId]?.family;
+      if (fam) familyCounts[fam] += 1;
+      const el = HERO_TEMPLATES[hero.id]?.element;
+      if (el) elementCounts[el] += 1;
+    }
+    const wins = history.filter((h) => h.victory);
+    const avgWinTurns =
+      wins.length > 0
+        ? (wins.reduce((acc, h) => acc + h.turnsTaken, 0) / wins.length).toFixed(1)
+        : '-';
+    const mvpTallies: Record<string, number> = {};
+    for (const h of history) {
+      if (h.mvpHeroId) {
+        mvpTallies[h.mvpHeroId] = (mvpTallies[h.mvpHeroId] ?? 0) + 1;
+      }
+    }
+    const topMvpEntry = Object.entries(mvpTallies).sort((a, b) => b[1] - a[1])[0];
+    const topMvpName = topMvpEntry ? HERO_TEMPLATES[topMvpEntry[0]]?.name ?? topMvpEntry[0] : null;
+    const unlockedWarArts = WAR_ARTS.filter((a) => getWarArtState(a.id, save.warArts).unlocked).length;
+    const unlockedCommandSeals = COMMAND_SEALS.filter(
+      (s) => getCommandSealState(s.id, save.commandSeals).unlocked
+    ).length;
+    let resonanceActiveHeroes = 0;
+    let fullFourRelicHeroes = 0;
+    for (const hero of Object.values(save.roster)) {
+      const res = evaluateLegionResonance({
+        heroId: hero.id,
+        specialRegiments: save.specialRegiments,
+        strategicFlags: save.strategicFlags,
+        warArts: save.warArts,
+        commandSeals: save.commandSeals,
+      });
+      if (res.equippedCount >= 2) resonanceActiveHeroes += 1;
+      if (res.equippedCount >= 4) fullFourRelicHeroes += 1;
+    }
+    return {
+      familyCounts,
+      elementCounts,
+      avgWinTurns,
+      topMvpName,
+      topMvpCount: topMvpEntry?.[1] ?? 0,
+      unlockedWarArts,
+      unlockedCommandSeals,
+      resonanceActiveHeroes,
+      fullFourRelicHeroes,
+    };
+  }, [save.roster, save.inventory, save.specialRegiments, save.strategicFlags, save.warArts, save.commandSeals, history]);
 
   const handleCopySave = async () => {
     try {
@@ -241,6 +318,71 @@ export const WarLedgerModal: React.FC<WarLedgerModalProps> = ({
                   <div className="text-[11px] text-[#8F806C] mt-0.5">
                     위명 {save.fame.toLocaleString()} · 제 {save.day}일차
                   </div>
+                </div>
+              </div>
+
+              {/* Corps Troop, Element & Operational Analytics */}
+              <div className="rounded-xl border border-[#473625] bg-[#130F0B] p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-[#F5E6C8]">군단 전력 · 병종 · 오행 구성 통계</span>
+                  <span className="font-mono-num text-[11px] text-[#CBB897]">
+                    평균 승전 턴 <strong className="text-[#5ED098]">{corpsAnalytics.avgWinTurns}턴</strong>
+                    {corpsAnalytics.topMvpName ? (
+                      <>
+                        {' '}· 최다 수훈 <strong className="text-[#F5D689]">{corpsAnalytics.topMvpName}({corpsAnalytics.topMvpCount}회)</strong>
+                      </>
+                    ) : null}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 @xl:grid-cols-2 gap-3 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[#9E8E78] mr-1">병종:</span>
+                    {(Object.keys(corpsAnalytics.familyCounts) as TroopFamily[]).map((fam) => (
+                      <span
+                        key={fam}
+                        className="px-2 py-0.5 rounded bg-[#1B1610] border border-[#3B2E20] font-mono-num text-[#EDE0C9]"
+                      >
+                        {TROOP_FAMILY_NAMES[fam]} <strong>{corpsAnalytics.familyCounts[fam]}</strong>
+                      </span>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[#9E8E78] mr-1">오행:</span>
+                    {(Object.keys(corpsAnalytics.elementCounts) as ElementType[]).map((el) => (
+                      <span
+                        key={el}
+                        className="px-2 py-0.5 rounded bg-[#1B1610] border border-[#3B2E20] font-mono-num"
+                        style={{ color: ELEMENT_INFO[el].color }}
+                      >
+                        {ELEMENT_INFO[el].hanja} <strong>{corpsAnalytics.elementCounts[el]}</strong>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#2E2318] text-[11px] font-mono-num text-[#CBB897]">
+                  <span>
+                    전술 병법 해금{' '}
+                    <strong className="text-[#6AD19E] tabular-nums">
+                      {corpsAnalytics.unlockedWarArts}/{WAR_ARTS.length}
+                    </strong>
+                  </span>
+                  <span>·</span>
+                  <span>
+                    군령 병부 해금{' '}
+                    <strong className="text-[#F5D689] tabular-nums">
+                      {corpsAnalytics.unlockedCommandSeals}/{COMMAND_SEALS.length}
+                    </strong>
+                  </span>
+                  <span>·</span>
+                  <span>
+                    사대신기 공명 발동{' '}
+                    <strong className="text-[#7CE4AF] tabular-nums">
+                      {corpsAnalytics.resonanceActiveHeroes}명
+                    </strong>
+                    {corpsAnalytics.fullFourRelicHeroes > 0
+                      ? ` (4세트 완성 ${corpsAnalytics.fullFourRelicHeroes}명)`
+                      : ''}
+                  </span>
                 </div>
               </div>
 

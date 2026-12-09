@@ -23,6 +23,8 @@ import {
 import { getCastleGlobalBuffs } from './combatMath';
 import { BuildingId, GameSaveState, HeroInstance } from '../types/game';
 import {
+  CITADEL_DISPATCH_DEFS,
+  SPARRING_SCENARIOS,
   applyProgressionReward,
   applyResearchTech,
   autoAssignBestCitadelOfficers,
@@ -34,13 +36,16 @@ import {
   createEmptyDailyQuestState,
   evaluateExpeditionMatchup,
   executeCitadelCivicAction,
+  getCitadelDispatchRewards,
   getClaimableRewardsCount,
   getImperialRank,
   getMaxDailySweeps,
   getTotalDailyTribute,
   incrementDailyQuest,
   isProvinceAttackable,
+  resolveCitadelDispatchesOnAdvanceDay,
   resolveImperialEventChoice,
+  runSparringAnalysis,
   validateImportedSaveJson,
 } from './progressionLogic';
 
@@ -509,4 +514,44 @@ test('buildCitadelDefenseMission creates valid 5x8 FORTRESS defense stage and va
     assert.ok(en.x >= 0 && en.x <= 7);
     assert.ok(en.y >= 0 && en.y <= 4);
   }
+});
+
+test('Citadel hero dispatches resolve yields & bookExp on advance day and Sparring Arena simulates cleanly', () => {
+  assert.equal(CITADEL_DISPATCH_DEFS.length, 4);
+
+  const guanyu = makeHero('guanyu');
+  const strongYield = getCitadelDispatchRewards('BANDIT_PURGE', guanyu);
+  const baseYield = getCitadelDispatchRewards('BANDIT_PURGE', undefined);
+  assert.ok(strongYield.gold >= baseYield.gold);
+  assert.ok(strongYield.bookExp >= 1200);
+
+  const dispatchSave = makeTestSave({
+    gold: 500,
+    iron: 40,
+    fame: 100,
+    citadelDispatches: [
+      { missionId: 'BANDIT_PURGE', heroId: 'guanyu', assignedDay: 3 },
+      { missionId: 'SCROLL_SEARCH', heroId: 'liubei', assignedDay: 3 },
+    ],
+  });
+  const resolved = resolveCitadelDispatchesOnAdvanceDay(dispatchSave);
+  assert.equal(resolved.summaryLines.length, 2);
+  assert.equal(resolved.nextSave.citadelDispatches?.length, 0);
+  assert.ok(resolved.nextSave.gold > dispatchSave.gold);
+  assert.ok(resolved.nextSave.iron > dispatchSave.iron);
+  assert.ok(resolved.nextSave.fame > dispatchSave.fame);
+  assert.ok((resolved.nextSave.roster.guanyu.bookExp ?? 0) > (guanyu.bookExp ?? 0));
+
+  assert.ok(SPARRING_SCENARIOS.length >= 5);
+  for (const sc of SPARRING_SCENARIOS) {
+    for (const en of sc.enemies) {
+      assert.ok(ENEMY_TEMPLATES[en.enemyTemplateId], `Unknown enemy ${en.enemyTemplateId} in ${sc.id}`);
+    }
+  }
+  const analysis = runSparringAnalysis(dispatchSave, SPARRING_SCENARIOS[0].id);
+  assert.equal(analysis.scenario.id, SPARRING_SCENARIOS[0].id);
+  assert.ok(analysis.result.turns >= 1);
+  assert.ok(analysis.result.winner === 'ALLY' || analysis.result.winner === 'ENEMY');
+  assert.ok(analysis.matchupLabel.length > 0);
+  assert.ok(Array.isArray(analysis.readinessWarnings));
 });

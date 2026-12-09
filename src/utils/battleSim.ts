@@ -15,6 +15,7 @@ import {
   CitadelEdictId,
   CitadelReadinessStanceId,
   CitadelStratagemOpId,
+  CommandSealState,
   FormationId,
   FormationSlot,
   HeroInstance,
@@ -27,6 +28,7 @@ import {
   StrategicFlagState,
   TerrainType,
   TroopClassId,
+  WarArtState,
 } from '../types/game';
 import {
   MAX_EQUIPPED_SKILLS,
@@ -35,11 +37,13 @@ import {
   calculateHeroCoreAndDerived,
   computeCitadelStratagemOpBonus,
   evaluateCollections,
+  evaluateLegionResonance,
   getBaekmaCounterBlockChance,
   getBingzhouCritMultiplier,
   getBingzhouCritSplashProfile,
   getCastleGlobalBuffs,
   getCitadelReadinessStanceDef,
+  getCommandSealBonusesForLevel,
   getCoveringSpearman,
   getEffectiveAttackRange,
   getElementMultiplier,
@@ -47,9 +51,12 @@ import {
   getGongsunMasterRank,
   getGongsunMasterSkillLevel,
   getHeroActiveTroopClass,
+  getHeroAssignedCommandSeal,
   getHeroAssignedHorse,
   getHeroAssignedSpecialRegiment,
   getHeroAssignedStrategicFlag,
+  getHeroAssignedWarArt,
+  getHeroConstellationBonuses,
   getHeroHorseBonuses,
   getHeroSpecialRegimentSkillIds,
   getHeroStrategicFlagSkillIds,
@@ -64,6 +71,7 @@ import {
   getTroopMultiplier,
   getUnitAllTreasureSkillIds,
   getWangYuanjiCheonroeAoeDamage,
+  getWarArtBonusesForLevel,
   getWeaponHealBonusMult,
   getWonsaMaxAssistsPerTurn,
   getYeonjuArrowCount,
@@ -171,6 +179,8 @@ export interface SimPartyPreset {
   edicts: CitadelEdictId[];
   specialRegiments: Record<string, SpecialRegimentState>;
   strategicFlags?: Record<string, StrategicFlagState>;
+  warArts?: Record<string, WarArtState>;
+  commandSeals?: Record<string, CommandSealState>;
   readinessStanceId?: CitadelReadinessStanceId;
   activeStratagemOpId?: CitadelStratagemOpId | null;
   horses: HorseInstance[];
@@ -537,6 +547,16 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     const activeTroopClass = getHeroActiveTroopClass(hero, preset.inventory);
     const assignedReg = getHeroAssignedSpecialRegiment(slot.heroId, preset.specialRegiments);
     const assignedFlag = getHeroAssignedStrategicFlag(slot.heroId, preset.strategicFlags);
+    const assignedWarArt = getHeroAssignedWarArt(slot.heroId, preset.warArts);
+    const assignedSeal = getHeroAssignedCommandSeal(slot.heroId, preset.commandSeals);
+    const legionRes = evaluateLegionResonance({
+      heroId: slot.heroId,
+      specialRegiments: preset.specialRegiments,
+      strategicFlags: preset.strategicFlags,
+      warArts: preset.warArts,
+      commandSeals: preset.commandSeals,
+    });
+    const constBonuses = getHeroConstellationBonuses(hero);
     const assignedHorse = getHeroAssignedHorse(slot.heroId, preset.horses);
     const horseBonuses = getHeroHorseBonuses(assignedHorse);
     const { core, derived } = calculateHeroCoreAndDerived(hero, preset.inventory, preset.buildings, {
@@ -555,6 +575,8 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       activeCitadelEdicts: preset.edicts,
       specialRegiments: preset.specialRegiments,
       strategicFlags: preset.strategicFlags,
+      warArts: preset.warArts,
+      commandSeals: preset.commandSeals,
       readinessStanceId,
       horses: preset.horses,
     });
@@ -629,6 +651,10 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         colEval.bonuses.startSp +
         (assignedReg?.bonuses.totals.startSp ?? 0) +
         (assignedFlag?.bonuses.totals.startSp ?? 0) +
+        (assignedWarArt?.bonuses.totals.startSp ?? 0) +
+        (assignedSeal?.bonuses.totals.startSp ?? 0) +
+        legionRes.bonuses.startSp +
+        constBonuses.startSp +
         horseBonuses.startSp +
         weaponStartSp +
         bookStartSp +
@@ -743,6 +769,13 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       strategicFlagId: assignedFlag?.def.id,
       strategicFlagLevel: assignedFlag?.bonuses.level,
       strategicFlagHeirloomActive: assignedFlag?.isHeirloom,
+      warArtId: assignedWarArt?.def.id,
+      warArtLevel: assignedWarArt?.bonuses.level,
+      warArtHeirloomActive: assignedWarArt?.isHeirloom,
+      commandSealId: assignedSeal?.def.id,
+      commandSealLevel: assignedSeal?.bonuses.level,
+      commandSealHeirloomActive: assignedSeal?.isHeirloom,
+      legionResonanceTier: legionRes.tier,
       readinessStanceId,
       horseId: assignedHorse?.id,
       horseName: assignedHorse?.name,
@@ -1785,6 +1818,8 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       const formRegen = u.team === 'ALLY' ? getFormationRowBonus(formationId, u.row, preset.formationLevel).spPerTurn : 0;
       const regSp = u.team === 'ALLY' && u.specialRegimentId ? getSpecialRegimentBonusesForLevel(u.specialRegimentId, u.specialRegimentLevel ?? 1).totals.spPerTurn ?? 0 : 0;
       const flagSp = u.team === 'ALLY' && u.strategicFlagId ? getStrategicFlagBonusesForLevel(u.strategicFlagId, u.strategicFlagLevel ?? 1, Boolean(u.strategicFlagHeirloomActive)).totals.spPerTurn ?? 0 : 0;
+      const artSp = u.team === 'ALLY' && u.warArtId ? getWarArtBonusesForLevel(u.warArtId, u.warArtLevel ?? 1, Boolean(u.warArtHeirloomActive)).totals.spPerTurn ?? 0 : 0;
+      const sealSp = u.team === 'ALLY' && u.commandSealId ? getCommandSealBonusesForLevel(u.commandSealId, u.commandSealLevel ?? 1, Boolean(u.commandSealHeirloomActive)).totals.spPerTurn ?? 0 : 0;
       const horseSpRegen =
         u.team === 'ALLY' && u.horseSkillIds?.length
           ? getHeroHorseBonuses({
@@ -1815,7 +1850,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       return {
         ...u,
         hp,
-        sp: Math.min(u.stats.maxSp, u.sp + baseRegen + formRegen + regSp + flagSp + horseSpRegen + weaponArmorSp + conduitRegen),
+        sp: Math.min(u.stats.maxSp, u.sp + baseRegen + formRegen + regSp + flagSp + artSp + sealSp + horseSpRegen + weaponArmorSp + conduitRegen),
         movedDistThisTurn: 0,
         hasMoved: false,
         hasActed: false,

@@ -65,6 +65,8 @@ import {
   CitadelCivicActionId,
   CitadelCouncilOrderId,
   CitadelDiplomacyActionId,
+  CitadelDispatchMissionId,
+  CitadelDispatchSlot,
   CitadelEdictId,
   CitadelPolicyId,
   CitadelReadinessStanceId,
@@ -89,7 +91,9 @@ import {
   buildCitadelDefenseMission,
 } from '../data/strategyExpansionData';
 import {
+  CITADEL_DISPATCH_DEFS,
   computeCitadelMilestoneProgress,
+  getCitadelDispatchRewards,
   getImperialRank,
   getTotalDailyTribute,
 } from '../utils/progressionLogic';
@@ -199,6 +203,9 @@ interface CitadelViewProps {
   onChangeCitadelReadinessStance?: (stanceId: CitadelReadinessStanceId) => string;
   onLaunchCitadelStratagemOp?: (opId: CitadelStratagemOpId) => string;
   onPerformCitadelDiplomacy?: (actionId: CitadelDiplomacyActionId) => string;
+  citadelDispatches?: CitadelDispatchSlot[];
+  onAssignCitadelDispatch?: (missionId: CitadelDispatchMissionId, heroId: string) => string;
+  onCancelCitadelDispatch?: (heroId: string) => string;
   compact?: boolean;
 }
 
@@ -302,6 +309,9 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   onChangeCitadelReadinessStance,
   onLaunchCitadelStratagemOp,
   onPerformCitadelDiplomacy,
+  citadelDispatches = [],
+  onAssignCitadelDispatch,
+  onCancelCitadelDispatch,
   compact = false,
 }) => {
   const [activeTab, setActiveTab] = useState<CitadelTab>('MAP');
@@ -318,6 +328,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   } | null>(null);
   const [selectedHorseId, setSelectedHorseId] = useState<string>(horses[0]?.id ?? '');
   const [showHorseCodex, setShowHorseCodex] = useState(false);
+  const [dispatchHeroByMission, setDispatchHeroByMission] = useState<Partial<Record<CitadelDispatchMissionId, string>>>({});
 
   const citadelTotalLevel = useMemo(() => getCitadelTotalLevel(buildings), [buildings]);
   const unlockedWorkshopMats = useMemo(() => getUnlockedWorkshopMaterials(buildings), [buildings]);
@@ -1775,6 +1786,114 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                       >
                         {ready ? '목표 보상 수령' : `진행 중 (${pct}%)`}
                       </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 2G. 군현 장수 파견 임무 (최대 2분견대 · 일과 결산 시 자동 회군) */}
+          <div
+            data-testid="citadel-dispatch-section"
+            className="rounded-xl bg-[#1B1F26] border border-[#353C4A] p-4 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Compass className="w-4 h-4 text-[#5ED098]" />
+                <h2 className="text-sm font-bold text-[#F3EFE8]">군현 장수 파견 임무 (일과 결산 시 자동 회군)</h2>
+              </div>
+              <span className="text-xs font-mono-num text-[#DFCAA2]">
+                출동 분견대 <strong className="text-[#5ED098]">{citadelDispatches.length}</strong> / 2
+              </span>
+            </div>
+            <p className="text-[11px] text-[#9EA4B0]">
+              보유 장수를 군현 외곽 임무에 파견하면 다음 날(하루 보내기) 자동으로 자원·제련석·병서 수련 경험치를 획득하며 복귀합니다.
+            </p>
+            <div className="grid grid-cols-1 @md:grid-cols-2 gap-2.5">
+              {CITADEL_DISPATCH_DEFS.map((def) => {
+                const activeSlot = citadelDispatches.find((d) => d.missionId === def.id);
+                const dispatchedIds = new Set(citadelDispatches.map((d) => d.heroId));
+                const idleHeroes = Object.values(roster).filter((h) => !dispatchedIds.has(h.id));
+                const chosenHeroId =
+                  dispatchHeroByMission[def.id] && roster[dispatchHeroByMission[def.id]!] && !dispatchedIds.has(dispatchHeroByMission[def.id]!)
+                    ? dispatchHeroByMission[def.id]!
+                    : (idleHeroes[0]?.id ?? '');
+                const previewHero = activeSlot ? roster[activeSlot.heroId] : chosenHeroId ? roster[chosenHeroId] : undefined;
+                const reward = getCitadelDispatchRewards(def.id, previewHero);
+                return (
+                  <div
+                    key={def.id}
+                    className={`p-3 rounded-lg border space-y-2 ${
+                      activeSlot ? 'bg-[#172821] border-[#4CA97E]/80' : 'bg-[#15181F] border-[#2C3340]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[#FAF0DC]">
+                        [{def.hanja}] {def.name}
+                      </span>
+                      <span className="text-[10.5px] font-semibold text-[#D4A853]">{def.focusLabel}</span>
+                    </div>
+                    <p className="text-[11px] text-[#B8C0CE]">{def.summary}</p>
+                    <div className="text-[10.5px] font-mono-num text-[#86EFAC]">
+                      예상 성과: 은+{reward.gold}
+                      {reward.wood > 0 ? ` · 목+${reward.wood}` : ''}
+                      {reward.iron > 0 ? ` · 철+${reward.iron}` : ''}
+                      {reward.stone > 0 ? ` · 석+${reward.stone}` : ''}
+                      {reward.stones > 0 ? ` · 제련석+${reward.stones}` : ''}
+                      {reward.lowBooks > 0 ? ` · 하급병서+${reward.lowBooks}` : ''} · 병서EXP +{reward.bookExp}
+                    </div>
+
+                    {activeSlot ? (
+                      <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#2E4B3B]">
+                        <span className="text-xs font-bold text-[#9CF0C4]">
+                          파견 중: {HERO_TEMPLATES[activeSlot.heroId]?.name ?? activeSlot.heroId}
+                        </span>
+                        {onCancelCitadelDispatch && (
+                          <button
+                            type="button"
+                            onClick={() => setAffairFeedback(onCancelCitadelDispatch(activeSlot.heroId))}
+                            className="px-2.5 py-1 rounded bg-[#4A201D] hover:bg-[#662B26] border border-[#E05A47]/70 text-[11px] font-bold text-[#FFDAD4] cursor-pointer"
+                          >
+                            귀환 소환
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 pt-1">
+                        <select
+                          value={chosenHeroId}
+                          onChange={(e) =>
+                            setDispatchHeroByMission((prev) => ({ ...prev, [def.id]: e.target.value }))
+                          }
+                          className="flex-1 min-w-0 rounded bg-[#101318] border border-[#3E4656] px-2 py-1 text-xs text-[#F3EFE8]"
+                        >
+                          {idleHeroes.length === 0 ? (
+                            <option value="">가용 장수 없음</option>
+                          ) : (
+                            idleHeroes.map((h) => (
+                              <option key={h.id} value={h.id}>
+                                {HERO_TEMPLATES[h.id]?.name ?? h.id} (Lv.{h.level})
+                              </option>
+                            ))
+                          )}
+                        </select>
+                        <button
+                          type="button"
+                          disabled={citadelDispatches.length >= 2 || !chosenHeroId || !onAssignCitadelDispatch}
+                          onClick={() => {
+                            if (!onAssignCitadelDispatch || !chosenHeroId) return;
+                            setAffairFeedback(onAssignCitadelDispatch(def.id, chosenHeroId));
+                          }}
+                          className={`px-3 py-1 rounded text-xs font-bold whitespace-nowrap ${
+                            citadelDispatches.length < 2 && chosenHeroId && onAssignCitadelDispatch
+                              ? 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
+                              : 'bg-[#222730] text-[#666F7E] cursor-not-allowed'
+                          }`}
+                        >
+                          파견 출동
+                        </button>
+                      </div>
                     )}
                   </div>
                 );

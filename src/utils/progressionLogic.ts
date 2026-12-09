@@ -1,6 +1,8 @@
 import {
   CASTLE_BUILDINGS,
+  ENEMY_TEMPLATES,
   FORMATIONS,
+  HERO_TEMPLATES,
   TROOP_CLASSES,
   TROOP_FAMILY_NAMES,
 } from '../data/gameData';
@@ -19,6 +21,8 @@ import {
 import {
   BuildingId,
   CitadelCivicActionId,
+  CitadelDispatchMissionId,
+  CitadelDispatchSlot,
   CitadelEdictId,
   DailyQuestId,
   DailyQuestState,
@@ -30,22 +34,31 @@ import {
   ImperialRankDef,
   MilitaryBookGrade,
   MissionDef,
+  MissionDifficulty,
   ProgressionRewardBundle,
   StrategyTechDef,
+  TerrainType,
   TroopFamily,
   WorldBossDef,
 } from '../types/game';
 import {
   MILITARY_BOOK_GRADE_BY_DIFFICULTY,
+  applyBookExpGain,
   calculateEnemyDerived,
   calculateHeroCoreAndDerived,
   evaluateCollections,
   getBuildingOfficerSynergy,
   getCitadelTotalLevel,
   getFormationMatchup,
+  getHeroActiveTroopClass,
   getSquadSynergySummary,
+  normalizeCommandSeals,
   normalizeHorseItems,
+  normalizeSpecialRegiments,
+  normalizeStrategicFlags,
+  normalizeWarArts,
 } from './combatMath';
+import { SimPartyPreset, SimResult, simulateBattle } from './battleSim';
 
 export function createEmptyDailyQuestState(): DailyQuestState {
   return {
@@ -246,6 +259,9 @@ export function calculateHeroCombatPower(
     deployedIds: save.deployedIds,
     activeCitadelEdicts: save.activeCitadelEdicts,
     specialRegiments: save.specialRegiments,
+    strategicFlags: save.strategicFlags,
+    warArts: save.warArts,
+    commandSeals: save.commandSeals,
     horses: save.horses,
     citadelGovernance: {
       assignments: save.citadelAssignments,
@@ -310,6 +326,9 @@ export function evaluateExpeditionMatchup(
       deployedIds: save.deployedIds,
       activeCitadelEdicts: save.activeCitadelEdicts,
       specialRegiments: save.specialRegiments,
+      strategicFlags: save.strategicFlags,
+      warArts: save.warArts,
+      commandSeals: save.commandSeals,
       horses: save.horses,
       citadelGovernance: {
         assignments: save.citadelAssignments,
@@ -784,3 +803,460 @@ export function validateImportedSaveJson(
     return { ok: false, error: 'JSON 파싱에 실패했습니다. 세이브 텍스트가 손상되지 않았는지 확인하세요.' };
   }
 }
+
+// ---------------------------------------------------------------------------
+// Pillar 4: Citadel Hero Dispatch Missions (성채 장수 파견)
+// ---------------------------------------------------------------------------
+export interface CitadelDispatchDef {
+  id: CitadelDispatchMissionId;
+  name: string;
+  hanja: string;
+  focusStat: 'str' | 'int' | 'ldr';
+  focusLabel: string;
+  summary: string;
+  bookExpReward: number;
+}
+
+export const CITADEL_DISPATCH_DEFS: CitadelDispatchDef[] = [
+  {
+    id: 'RECLAIM_LAND',
+    name: '둔전 황무지 개간',
+    hanja: '屯田',
+    focusStat: 'ldr',
+    focusLabel: '통솔 보정',
+    summary: '목재·석재 대량 채집 및 군량 확충',
+    bookExpReward: 2000,
+  },
+  {
+    id: 'ESCORT_CARAVAN',
+    name: '관도 상단 호위',
+    hanja: '護衛',
+    focusStat: 'ldr',
+    focusLabel: '통솔 보정',
+    summary: '은화 및 제련석 수송 보수 확보',
+    bookExpReward: 2000,
+  },
+  {
+    id: 'BANDIT_PURGE',
+    name: '산적 잔당 토벌',
+    hanja: '討伐',
+    focusStat: 'str',
+    focusLabel: '무력 보정',
+    summary: '위명·철광·제련석 전리품 노획',
+    bookExpReward: 2200,
+  },
+  {
+    id: 'SCROLL_SEARCH',
+    name: '고대 병서 탐색',
+    hanja: '搜書',
+    focusStat: 'int',
+    focusLabel: '지력 보정',
+    summary: '하급 병서·지식 및 은화 발굴',
+    bookExpReward: 2400,
+  },
+];
+
+export function getCitadelDispatchRewards(
+  missionId: CitadelDispatchMissionId,
+  hero: HeroInstance | undefined
+): {
+  gold: number;
+  wood: number;
+  iron: number;
+  stone: number;
+  stones: number;
+  fame: number;
+  lowBooks: number;
+  bookExp: number;
+} {
+  const def = CITADEL_DISPATCH_DEFS.find((d) => d.id === missionId) ?? CITADEL_DISPATCH_DEFS[0];
+  const tpl = HERO_TEMPLATES[hero?.id ?? ''];
+  const statVal = hero
+    ? Math.max(
+        18,
+        (tpl?.baseStats?.[def.focusStat] ?? 18) +
+          (tpl?.growthPerLevel?.[def.focusStat] ?? 2) * Math.max(0, (hero.level ?? 1) - 1) +
+          (hero.allocatedStats?.[def.focusStat] ?? 0) +
+          (hero.bookBonusStats?.[def.focusStat] ?? 0)
+      )
+    : 15;
+  const scale = hero ? Math.max(1.0, Math.min(2.0, 0.85 + statVal / 50)) : 1.0;
+
+  switch (missionId) {
+    case 'RECLAIM_LAND':
+      return {
+        gold: Math.round(90 * scale),
+        wood: Math.round(32 * scale),
+        iron: Math.round(10 * scale),
+        stone: Math.round(28 * scale),
+        stones: 0,
+        fame: Math.round(12 * scale),
+        lowBooks: 0,
+        bookExp: def.bookExpReward,
+      };
+    case 'ESCORT_CARAVAN':
+      return {
+        gold: Math.round(240 * scale),
+        wood: 0,
+        iron: Math.round(8 * scale),
+        stone: 0,
+        stones: Math.max(1, Math.round(2 * scale)),
+        fame: Math.round(18 * scale),
+        lowBooks: 0,
+        bookExp: def.bookExpReward,
+      };
+    case 'BANDIT_PURGE':
+      return {
+        gold: Math.round(145 * scale),
+        wood: 0,
+        iron: Math.round(26 * scale),
+        stone: Math.round(12 * scale),
+        stones: Math.max(1, Math.round(3 * scale)),
+        fame: Math.round(34 * scale),
+        lowBooks: 0,
+        bookExp: def.bookExpReward,
+      };
+    case 'SCROLL_SEARCH':
+      return {
+        gold: Math.round(110 * scale),
+        wood: 0,
+        iron: 0,
+        stone: 0,
+        stones: 1,
+        fame: Math.round(22 * scale),
+        lowBooks: statVal >= 42 ? 2 : 1,
+        bookExp: def.bookExpReward,
+      };
+  }
+}
+
+export function resolveCitadelDispatchesOnAdvanceDay(save: GameSaveState): {
+  nextSave: GameSaveState;
+  summaryLines: string[];
+} {
+  const dispatches: CitadelDispatchSlot[] = Array.isArray(save.citadelDispatches)
+    ? save.citadelDispatches
+    : [];
+  if (dispatches.length === 0) {
+    return { nextSave: save, summaryLines: [] };
+  }
+
+  let addGold = 0;
+  let addWood = 0;
+  let addIron = 0;
+  let addStone = 0;
+  let addStones = 0;
+  let addFame = 0;
+  let addLowBooks = 0;
+  const nextRoster = { ...save.roster };
+  const summaryLines: string[] = [];
+
+  for (const slot of dispatches) {
+    const hero = nextRoster[slot.heroId];
+    if (!hero) continue;
+    const def = CITADEL_DISPATCH_DEFS.find((d) => d.id === slot.missionId) ?? CITADEL_DISPATCH_DEFS[0];
+    const r = getCitadelDispatchRewards(slot.missionId, hero);
+    addGold += r.gold;
+    addWood += r.wood;
+    addIron += r.iron;
+    addStone += r.stone;
+    addStones += r.stones;
+    addFame += r.fame;
+    addLowBooks += r.lowBooks;
+
+    const activeClass = getHeroActiveTroopClass(hero, save.inventory);
+    const { nextHero, gains } = applyBookExpGain(hero, r.bookExp, activeClass);
+    nextRoster[slot.heroId] = nextHero;
+    const tplName = HERO_TEMPLATES[slot.heroId]?.name ?? slot.heroId;
+    const gainText = gains.length > 0 ? ` · 병서 수련 ${gains.map((g) => `${g.stat.toUpperCase()}+${g.amount}`).join('/')}` : '';
+    summaryLines.push(
+      `[파견 회군] ${tplName}(${def.name}): 은화 +${r.gold}${r.wood > 0 ? ` · 목 +${r.wood}` : ''}${r.iron > 0 ? ` · 철 +${r.iron}` : ''}${r.stone > 0 ? ` · 석 +${r.stone}` : ''}${r.stones > 0 ? ` · 제련석 +${r.stones}` : ''}${r.lowBooks > 0 ? ` · 하급병서 +${r.lowBooks}` : ''} · 병서EXP +${r.bookExp}${gainText}`
+    );
+  }
+
+  const prevBooks = save.droppedMilitaryBooks ?? { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 };
+  return {
+    nextSave: {
+      ...save,
+      gold: save.gold + addGold,
+      wood: save.wood + addWood,
+      iron: save.iron + addIron,
+      stone: save.stone + addStone,
+      refinementStones: save.refinementStones + addStones,
+      fame: save.fame + addFame,
+      droppedMilitaryBooks: {
+        ...prevBooks,
+        LOW: (prevBooks.LOW ?? 0) + addLowBooks,
+      },
+      roster: nextRoster,
+      citadelDispatches: [],
+    },
+    summaryLines,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Pillar 5: Tactical Sparring Arena (전술 연무장 모의 대련 & 진단)
+// ---------------------------------------------------------------------------
+const SPARRING_PLAIN_GRID: TerrainType[][] = Array.from({ length: 5 }, () =>
+  Array.from({ length: 8 }, () => 'PLAIN' as TerrainType)
+);
+
+const SPARRING_FOREST_GRID: TerrainType[][] = [
+  ['PLAIN', 'PLAIN', 'FOREST', 'PLAIN', 'PLAIN', 'FOREST', 'PLAIN', 'PLAIN'],
+  ['PLAIN', 'FOREST', 'PLAIN', 'PLAIN', 'FOREST', 'PLAIN', 'FOREST', 'PLAIN'],
+  ['PLAIN', 'PLAIN', 'PLAIN', 'FORTRESS', 'PLAIN', 'PLAIN', 'PLAIN', 'PLAIN'],
+  ['PLAIN', 'FOREST', 'PLAIN', 'PLAIN', 'FOREST', 'PLAIN', 'FOREST', 'PLAIN'],
+  ['PLAIN', 'PLAIN', 'FOREST', 'PLAIN', 'PLAIN', 'FOREST', 'PLAIN', 'PLAIN'],
+];
+
+function makeSparringScenario(opts: {
+  id: string;
+  title: string;
+  difficulty: MissionDifficulty;
+  recommendedLevel: number;
+  enemyFormationId: FormationId;
+  weather: MissionDef['weather'];
+  terrainFocus: TerrainType;
+  tiles: TerrainType[][];
+  bossTplId: string;
+  bossName: string;
+  bossTroop: MissionDef['enemies'][number]['troopClass'];
+  escorts: { tplId: string; name: string; troop: MissionDef['enemies'][number]['troopClass']; x: number; y: number }[];
+  desc: string;
+}): MissionDef {
+  return {
+    id: opts.id,
+    title: opts.title,
+    region: '연무장 모의전',
+    category: 'STANDARD',
+    type: 'SKIRMISH',
+    difficulty: opts.difficulty,
+    recommendedLevel: opts.recommendedLevel,
+    weather: opts.weather,
+    terrainFocus: opts.terrainFocus,
+    enemyFormationId: opts.enemyFormationId,
+    tacticalDoctrine: '전술 검증 시험전',
+    description: opts.desc,
+    rewardsPreview: {
+      gold: 160 + opts.difficulty * 45,
+      fame: 35 + opts.difficulty * 10,
+      stones: 2 + Math.floor(opts.difficulty / 2),
+      wood: 0,
+      iron: 0,
+      stoneMat: 0,
+      exp: 0,
+      lootTier: 'RARE',
+    },
+    enemies: [
+      {
+        enemyTemplateId: opts.bossTplId,
+        name: opts.bossName,
+        troopClass: opts.bossTroop,
+        element: ENEMY_TEMPLATES[opts.bossTplId]?.element ?? 'FIRE',
+        level: opts.recommendedLevel,
+        isBoss: true,
+        x: 6,
+        y: 2,
+      },
+      ...opts.escorts.map((esc) => ({
+        enemyTemplateId: esc.tplId,
+        name: esc.name,
+        troopClass: esc.troop,
+        element: ENEMY_TEMPLATES[esc.tplId]?.element ?? 'EARTH',
+        level: Math.max(1, opts.recommendedLevel - 1),
+        isBoss: false,
+        x: esc.x,
+        y: esc.y,
+      })),
+    ],
+    tiles: opts.tiles,
+  };
+}
+
+export const SPARRING_SCENARIOS: MissionDef[] = [
+  makeSparringScenario({
+    id: 'spar_yellow_turban',
+    title: '제1연무 · 황건 평야 교전',
+    difficulty: 1,
+    recommendedLevel: 3,
+    enemyFormationId: 'CRANE',
+    weather: 'CLEAR',
+    terrainFocus: 'PLAIN',
+    tiles: SPARRING_PLAIN_GRID,
+    bossTplId: 'en_zhangjiao',
+    bossName: '모의 장각',
+    bossTroop: 'strategist',
+    escorts: [
+      { tplId: 'en_gaoshun', name: '황건 선봉대', troop: 'blade_infantry', x: 5, y: 1 },
+      { tplId: 'en_huangzhong', name: '황건 궁수대', troop: 'archer', x: 6, y: 3 },
+    ],
+    desc: '기초 부대 배치와 병종 상성·힐러 유지력을 검증하는 초급 연무.',
+  }),
+  makeSparringScenario({
+    id: 'spar_sishui_vanguard',
+    title: '제2연무 · 화웅 기병 돌파전',
+    difficulty: 3,
+    recommendedLevel: 7,
+    enemyFormationId: 'ARROW',
+    weather: 'CLEAR',
+    terrainFocus: 'PLAIN',
+    tiles: SPARRING_PLAIN_GRID,
+    bossTplId: 'en_huaxiong',
+    bossName: '모의 화웅',
+    bossTroop: 'heavy_cavalry',
+    escorts: [
+      { tplId: 'en_gaoshun', name: '서량 철기', troop: 'light_cavalry', x: 5, y: 1 },
+      { tplId: 'en_yanliang', name: '서량 창병', troop: 'spearman', x: 5, y: 3 },
+      { tplId: 'en_huangzhong', name: '서량 노병', troop: 'crossbowman', x: 7, y: 1 },
+    ],
+    desc: '화살형 진형의 중기병 돌격을 창병·방패병으로 저지하는 중급 연무.',
+  }),
+  makeSparringScenario({
+    id: 'spar_wei_ironwall',
+    title: '제3연무 · 하후돈 수비진 공략',
+    difficulty: 5,
+    recommendedLevel: 12,
+    enemyFormationId: 'SQUARE',
+    weather: 'WIND',
+    terrainFocus: 'FOREST',
+    tiles: SPARRING_FOREST_GRID,
+    bossTplId: 'en_xiahoudun',
+    bossName: '모의 하후돈',
+    bossTroop: 'shield_infantry',
+    escorts: [
+      { tplId: 'en_xuchu', name: '호위 중갑병', troop: 'halberdier', x: 5, y: 2 },
+      { tplId: 'en_guojia', name: '모사 책사대', troop: 'strategist', x: 7, y: 0 },
+      { tplId: 'en_caoren', name: '방패 수비대', troop: 'shield_infantry', x: 5, y: 4 },
+    ],
+    desc: '견고한 방진과 수풀 지형을 화공·책략·돌파력으로 뚫는 상급 연무.',
+  }),
+  makeSparringScenario({
+    id: 'spar_wind_stratagem',
+    title: '제4연무 · 방통 연환 화공 시험',
+    difficulty: 7,
+    recommendedLevel: 18,
+    enemyFormationId: 'CRESCENT',
+    weather: 'WIND',
+    terrainFocus: 'FOREST',
+    tiles: SPARRING_FOREST_GRID,
+    bossTplId: 'en_pangtong',
+    bossName: '모의 방통',
+    bossTroop: 'strategist',
+    escorts: [
+      { tplId: 'en_ganning', name: '금범 유격대', troop: 'light_cavalry', x: 5, y: 0 },
+      { tplId: 'en_taishici', name: '강동 신궁', troop: 'archer', x: 7, y: 2 },
+      { tplId: 'en_weiyan' in ENEMY_TEMPLATES ? 'en_weiyan' : 'en_dianwei', name: '돌격 친위대', troop: 'halberdier', x: 5, y: 3 },
+    ],
+    desc: '강풍 속 궁병·책사 연계 화력을 버티고 적 후열을 제압하는 고난도 연무.',
+  }),
+  makeSparringScenario({
+    id: 'spar_hanxin_legend',
+    title: '제5연무 · 명장 한신 배수진',
+    difficulty: 9,
+    recommendedLevel: 25,
+    enemyFormationId: 'ANHANG',
+    weather: 'CLEAR',
+    terrainFocus: 'FORTRESS',
+    tiles: SPARRING_FOREST_GRID,
+    bossTplId: 'en_hanxin',
+    bossName: '모의 한신',
+    bossTroop: 'halberdier',
+    escorts: [
+      { tplId: 'en_baiqi', name: '진국 중기병', troop: 'heavy_cavalry', x: 5, y: 1 },
+      { tplId: 'en_sunwu', name: '손자 병법대', troop: 'strategist', x: 7, y: 2 },
+      { tplId: 'en_limu', name: '조나라 장창대', troop: 'spearman', x: 5, y: 3 },
+      { tplId: 'en_huoqubing', name: '표기 기병대', troop: 'light_cavalry', x: 6, y: 4 },
+    ],
+    desc: '최상위 전술 완성도와 장비·진형·시너지를 총점검하는 종극 연무.',
+  }),
+];
+
+export function buildSparringPartyFromSave(save: GameSaveState): SimPartyPreset {
+  const slots =
+    save.formationSlots && save.formationSlots.length > 0
+      ? save.formationSlots.slice(0, 8)
+      : (save.deployedIds ?? []).slice(0, 8).map((heroId, idx) => ({
+          heroId,
+          row: (idx < 4 ? 'FRONT' : 'BACK') as 'FRONT' | 'BACK',
+          lane: idx % 4,
+        }));
+  const bondValues = Object.values(save.bonds ?? {});
+  const avgBondLv =
+    bondValues.length > 0
+      ? Math.round(bondValues.reduce((acc, b) => acc + b.level, 0) / bondValues.length)
+      : 0;
+  return {
+    name: '아군 출정 편제',
+    roster: save.roster,
+    slots,
+    inventory: save.inventory ?? [],
+    buildings: save.buildings,
+    formationId: save.formationId ?? 'CRANE',
+    formationLevel: save.formationLevels?.[save.formationId ?? 'CRANE'] ?? 1,
+    edicts: save.activeCitadelEdicts ?? [],
+    specialRegiments: normalizeSpecialRegiments(save.specialRegiments),
+    strategicFlags: normalizeStrategicFlags(save.strategicFlags),
+    warArts: normalizeWarArts(save.warArts),
+    commandSeals: normalizeCommandSeals(save.commandSeals),
+    readinessStanceId: save.citadelReadinessStance ?? 'NORMAL_GARRISON',
+    activeStratagemOpId: save.activeCitadelStratagemOp ?? null,
+    horses: save.horses ?? [],
+    bondLevel: Math.max(0, Math.min(3, avgBondLv)) as 0 | 1 | 2 | 3,
+  };
+}
+
+export function runSparringAnalysis(
+  save: GameSaveState,
+  scenarioId: string,
+  seed = 1
+): {
+  scenario: MissionDef;
+  result: SimResult;
+  readinessWarnings: string[];
+  matchupLabel: string;
+} {
+  const scenario = SPARRING_SCENARIOS.find((s) => s.id === scenarioId) ?? SPARRING_SCENARIOS[0];
+  const preset = buildSparringPartyFromSave(save);
+  const result = simulateBattle(preset, scenario, seed);
+
+  const deployedHeroes = preset.slots.map((s) => save.roster[s.heroId]).filter(Boolean);
+  const families = new Set(
+    deployedHeroes.map((h) => TROOP_CLASSES[getHeroActiveTroopClass(h, save.inventory)]?.family)
+  );
+  const hasHealer = deployedHeroes.some((h) =>
+    [HERO_TEMPLATES[h.id]?.signatureSkillId ?? '', ...(h.equippedSkillIds ?? [])].some(
+      (sid) => sid === 'tac_calm' || sid === 'tac_first_aid' || sid === 'bk_qingnang_heal' || sid.includes('heal')
+    )
+  );
+  const frontCount = preset.slots.filter((s) => s.row === 'FRONT').length;
+
+  const warnings: string[] = [];
+  if (deployedHeroes.length < 4) {
+    warnings.push(`현재 출정 편성이 ${deployedHeroes.length}인입니다. 최소 4~8인 진형 편성을 권장합니다.`);
+  }
+  if (frontCount === 0 && deployedHeroes.length > 0) {
+    warnings.push('전열(FRONT) 방어 무장이 없어 적 돌격에 후열이 즉시 노출됩니다.');
+  }
+  if (!hasHealer) {
+    warnings.push('회복(치료) 스킬 보유 장수가 없어 장기전 지구력이 떨어집니다.');
+  }
+  if (!families.has('SPEAR') && scenario.enemies.some((e) => TROOP_CLASSES[e.troopClass]?.family === 'CAVALRY')) {
+    warnings.push('적 기병 견제용 창병·극병 부대가 부족합니다.');
+  }
+  if (families.size <= 2 && deployedHeroes.length >= 4) {
+    warnings.push('병종 편성이 단조로워(2종 이하) 상성 역전 시 취약할 수 있습니다.');
+  }
+  const matchup = getFormationMatchup(preset.formationId, scenario.enemyFormationId ?? 'SQUARE');
+  if (matchup.relation === 'DISADVANTAGE') {
+    warnings.push(`진형 상성 열세: ${FORMATIONS[preset.formationId]?.name ?? preset.formationId} → ${FORMATIONS[scenario.enemyFormationId ?? 'SQUARE']?.name ?? ''}`);
+  }
+
+  return {
+    scenario,
+    result,
+    readinessWarnings: warnings,
+    matchupLabel: matchup.label,
+  };
+}
+

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Swords, BookOpen, Wine, Handshake, Sparkles, Library, UserPlus, MessageCircle, Gift } from 'lucide-react';
+import { Swords, BookOpen, Wine, Handshake, Sparkles, Library, UserPlus, MessageCircle, Gift, ShieldCheck, RotateCcw } from 'lucide-react';
 import {
   COMBO_SKILLS,
   ELEMENT_INFO,
@@ -10,8 +10,9 @@ import {
   TROOP_CLASSES,
   makePairKey,
 } from '../data/gameData';
-import { BondState, HeroInstance } from '../types/game';
+import { BondState, GameSaveState, HeroInstance } from '../types/game';
 import { getAffectionLevel, getHeroAffectionCap } from '../utils/combatMath';
+import { SPARRING_SCENARIOS, runSparringAnalysis } from '../utils/progressionLogic';
 import { HeroPortrait } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
 
@@ -20,6 +21,11 @@ interface InteractionViewProps {
   bonds: Record<string, BondState>;
   gold: number;
   giftWine: number;
+  day?: number;
+  lastArenaRewardDay?: number;
+  lastJointTrainingDay?: number;
+  claimedAffectionRewardKeys?: string[];
+  saveSnapshot?: GameSaveState;
   compact?: boolean;
   onPerformInteraction: (
     heroA: string,
@@ -27,6 +33,9 @@ interface InteractionViewProps {
     action: 'SPAR' | 'DEBATE' | 'BANQUET' | 'OATH'
   ) => string;
   onTalkOrGiftHero: (heroId: string, kind: 'TALK' | 'GIFT') => string;
+  onClaimAffectionReward?: (heroId: string, milestone: 30 | 60 | 90) => string;
+  onJointTraining?: (heroA: string, heroB: string) => string;
+  onClaimSparringReward?: (scenarioTitle: string) => string;
   onOpenRecruit: () => void;
 }
 
@@ -135,15 +144,26 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
   bonds,
   gold,
   giftWine,
+  day = 1,
+  lastArenaRewardDay = 0,
+  lastJointTrainingDay = 0,
+  claimedAffectionRewardKeys = [],
+  saveSnapshot,
   compact = false,
   onPerformInteraction,
   onTalkOrGiftHero,
+  onClaimAffectionReward,
+  onJointTraining,
+  onClaimSparringReward,
   onOpenRecruit,
 }) => {
   const recruitedIds = useMemo(() => Object.keys(roster), [roster]);
-  const [subTab, setSubTab] = useState<'CAMP' | 'CODEX'>('CAMP');
+  const [subTab, setSubTab] = useState<'CAMP' | 'CODEX' | 'ARENA'>('CAMP');
   const [codexHeroFilter, setCodexHeroFilter] = useState<string>('ALL');
   const [codexCatFilter, setCodexCatFilter] = useState<'ALL' | 'OATH_TRUST' | 'RIVAL' | 'COMBO'>('ALL');
+  const [selectedScenarioId, setSelectedScenarioId] = useState<string>(SPARRING_SCENARIOS[0].id);
+  const [sparringSeed, setSparringSeed] = useState<number>(1);
+  const [arenaFeedback, setArenaFeedback] = useState<string | null>(null);
 
   const [heroA, setHeroA] = useState<string>(recruitedIds[0] ?? '');
   const [heroB, setHeroB] = useState<string>(recruitedIds[1] ?? recruitedIds[0] ?? '');
@@ -250,6 +270,20 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
           >
             <Library className="w-3.5 h-3.5" />
             인연·합동기 도감 ({discoveredCount}/{Object.keys(HISTORICAL_BONDS).length})
+          </button>
+          <button
+            data-testid="interaction-tab-arena"
+            onClick={() => setSubTab('ARENA')}
+            className={`inline-flex items-center gap-1.5 ${
+              compact ? 'px-2.5 py-1.5 text-[11px]' : 'px-4 py-2 text-xs'
+            } rounded font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              subTab === 'ARENA'
+                ? 'bg-gradient-to-b from-[#C99C4A] to-[#8F6B32] text-[#1A120A] shadow'
+                : 'text-[#CBBAA0] hover:text-[#FFF3D6]'
+            }`}
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            전술 연무장 · 모의 대련
           </button>
         </div>
 
@@ -526,6 +560,38 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                           </span>
                         )}
                       </div>
+
+                      {/* Affection 30/60/90 Milestone Rewards */}
+                      <div className="pt-2 border-t border-[#3E2F20] flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-[#DFCAA2]">충의 답례 서신:</span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {([30, 60, 90] as const).map((milestone) => {
+                            const key = `${validA}::${milestone}`;
+                            const claimed = claimedAffectionRewardKeys.includes(key);
+                            const ready = !claimed && affA >= milestone && Boolean(onClaimAffectionReward);
+                            return (
+                              <button
+                                key={milestone}
+                                type="button"
+                                disabled={!ready}
+                                onClick={() => {
+                                  if (!onClaimAffectionReward) return;
+                                  setLastDialogue(onClaimAffectionReward(validA, milestone));
+                                }}
+                                className={`px-2 py-1 rounded border text-[10.5px] font-bold transition-all ${
+                                  claimed
+                                    ? 'bg-[#17281F] border-[#4CA97E]/60 text-[#65D16E] cursor-default'
+                                    : ready
+                                    ? 'bg-[#3D2C14] hover:bg-[#523A18] border-[#F5D689] text-[#FFF3D6] cursor-pointer shadow'
+                                    : 'bg-[#140F0B] border-[#382B1E] text-[#7D6C58] cursor-not-allowed'
+                                }`}
+                              >
+                                친화 {milestone} {claimed ? '수령됨' : ready ? '보상 수령' : '잠김'}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
                     </div>
                   );
                 })()}
@@ -660,6 +726,33 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                         </div>
                         <div className="text-[11px] @xl:text-xs text-[#CBBAA0] mt-0.5">
                           친밀도 220 이상 시 결의 성사 · 두 장수 영구 능력치 +3 및 인연 Lv.3 달성
+                        </div>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-testid="camp-joint-training-btn"
+                      disabled={lastJointTrainingDay >= day || gold < 100 || !onJointTraining}
+                      onClick={() => {
+                        if (!onJointTraining || !validA || !validB || validA === validB) return;
+                        setLastDialogue(onJointTraining(validA, validB));
+                      }}
+                      className={`@sm:col-span-2 flex items-start gap-2.5 ${compact ? 'p-2.5' : 'p-3'} rounded-lg border-2 text-left transition-all ${
+                        lastJointTrainingDay < day && gold >= 100 && onJointTraining
+                          ? 'bg-gradient-to-b from-[#242116] to-[#17150E] border-[#C99C4A] hover:border-[#F5D689] cursor-pointer shadow'
+                          : 'bg-[#16100C] border-[#382B1E] opacity-55 cursor-not-allowed'
+                      }`}
+                    >
+                      <Sparkles className="w-4 h-4 text-[#F5D689] mt-0.5 shrink-0" />
+                      <div>
+                        <div className={`${compact ? 'text-xs' : 'text-sm'} font-bold text-[#FFF3D6]`}>
+                          {lastJointTrainingDay >= day
+                            ? '금일 합동 특훈 완료 (내일 가능)'
+                            : '합동 특훈 (1일 1회 · 은화 100)'}
+                        </div>
+                        <div className="text-[11px] @xl:text-xs text-[#CBBAA0] mt-0.5">
+                          두 장수 모두 병서 EXP +1,500 · 인연도 +20 · 친화 +8 동시 수련
                         </div>
                       </div>
                     </button>
@@ -910,6 +1003,164 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
           </div>
         </div>
       )}
+
+      {subTab === 'ARENA' && (() => {
+        const sparringAnalysis = saveSnapshot
+          ? runSparringAnalysis(saveSnapshot, selectedScenarioId, sparringSeed)
+          : null;
+        const canClaimToday = lastArenaRewardDay < day;
+        return (
+          <div data-testid="tactical-arena-panel" className={compact ? 'space-y-3' : 'space-y-4'}>
+            <div className="rounded-xl bg-[#1F1711] border-2 border-[#7A5E39] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4E3B29] pb-2.5">
+                <div>
+                  <h2 className="text-sm @xl:text-base font-bold text-[#F7E6C4] flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4 text-[#65D16E]" />
+                    전술 연무장 · 모의 대련 및 진형 약점 진단
+                  </h2>
+                  <p className="text-[11px] text-[#CBBAA0] mt-0.5">
+                    현재 편성된 출정 부대로 5단계 정예 모의군과 실시간 모의전을 치러 승률·진형·병종 보완점을 진단합니다.
+                  </p>
+                </div>
+                <span className="text-xs font-mono-num text-[#F5D689]">
+                  금일 연무 보상: {canClaimToday ? '승리 시 수령 가능' : '수령 완료'}
+                </span>
+              </div>
+
+              {/* Scenario Selector */}
+              <div className="grid grid-cols-1 @md:grid-cols-3 @2xl:grid-cols-5 gap-2">
+                {SPARRING_SCENARIOS.map((sc) => {
+                  const active = selectedScenarioId === sc.id;
+                  return (
+                    <button
+                      key={sc.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedScenarioId(sc.id);
+                        setArenaFeedback(null);
+                      }}
+                      className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
+                        active
+                          ? 'bg-[#332417] border-[#F5D689] text-[#FFF3D6]'
+                          : 'bg-[#15100C] border-[#423223] text-[#CBBAA0] hover:border-[#8F7043]'
+                      }`}
+                    >
+                      <div className="text-xs font-bold truncate">{sc.title}</div>
+                      <div className="text-[10.5px] font-mono-num text-[#E5BC66] mt-0.5">
+                        난이도 {sc.difficulty} · 권장 Lv.{sc.recommendedLevel}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {sparringAnalysis ? (
+                <div className="grid grid-cols-1 @xl:grid-cols-12 gap-3 pt-1">
+                  <div className="@xl:col-span-7 rounded-lg bg-[#140F0B] border border-[#523E2A] p-3.5 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-[#FAF0DC]">
+                        {sparringAnalysis.scenario.title}
+                      </span>
+                      <span
+                        className={`px-2.5 py-0.5 rounded font-mono-num text-xs font-black ${
+                          sparringAnalysis.result.winner === 'ALLY'
+                            ? 'bg-[#193A28] border border-[#4CA97E] text-[#86EFAC]'
+                            : 'bg-[#3D1A18] border border-[#E05A47] text-[#FFA598]'
+                        }`}
+                      >
+                        {sparringAnalysis.result.winner === 'ALLY'
+                          ? '모의전 승전!'
+                          : sparringAnalysis.result.winner === 'DRAW'
+                          ? '무승부 접전'
+                          : '모의전 패퇴'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#CBBAA0]">{sparringAnalysis.scenario.description}</p>
+                    <div className="grid grid-cols-2 @sm:grid-cols-4 gap-2 text-xs font-mono-num">
+                      <div className="rounded bg-[#1C150F] border border-[#3B2D1F] p-2">
+                        <div className="text-[10px] text-[#9E8B6C]">소요 턴</div>
+                        <div className="font-bold text-[#F5E6C8]">{sparringAnalysis.result.turns}턴</div>
+                      </div>
+                      <div className="rounded bg-[#1C150F] border border-[#3B2D1F] p-2">
+                        <div className="text-[10px] text-[#9E8B6C]">아군 생존</div>
+                        <div className="font-bold text-[#6FE3A8]">
+                          {sparringAnalysis.result.aliveCount}/{sparringAnalysis.result.totalAllies}부대
+                        </div>
+                      </div>
+                      <div className="rounded bg-[#1C150F] border border-[#3B2D1F] p-2">
+                        <div className="text-[10px] text-[#9E8B6C]">잔여 병력</div>
+                        <div className="font-bold text-[#7CC3F7]">{sparringAnalysis.result.allyHpPct}%</div>
+                      </div>
+                      <div className="rounded bg-[#1C150F] border border-[#3B2D1F] p-2">
+                        <div className="text-[10px] text-[#9E8B6C]">적 주장</div>
+                        <div className="font-bold text-[#FFA598]">Lv.{sparringAnalysis.result.bossLv}</div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setSparringSeed((s) => s + 1)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#2A2016] hover:bg-[#3A2C1E] border border-[#8F7043] text-xs font-bold text-[#F5E6C8] cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        다른 난수로 모의 재대련 (#{sparringSeed + 1})
+                      </button>
+
+                      <button
+                        type="button"
+                        data-testid="arena-claim-reward-btn"
+                        disabled={!canClaimToday || sparringAnalysis.result.winner !== 'ALLY' || !onClaimSparringReward}
+                        onClick={() => {
+                          if (!onClaimSparringReward) return;
+                          setArenaFeedback(onClaimSparringReward(sparringAnalysis.scenario.title));
+                        }}
+                        className={`px-3 py-1.5 rounded text-xs font-bold ${
+                          canClaimToday && sparringAnalysis.result.winner === 'ALLY' && onClaimSparringReward
+                            ? 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] text-[#17110A] cursor-pointer shadow'
+                            : 'bg-[#1B1611] border border-[#362B20] text-[#7D6C58] cursor-not-allowed'
+                        }`}
+                      >
+                        {!canClaimToday
+                          ? '오늘 연무 보상 수령 완료'
+                          : sparringAnalysis.result.winner === 'ALLY'
+                          ? '일일 연무 보상 수령 (은화 180·위명 40·병서EXP)'
+                          : '모의전 승리 시 보상 수령'}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="@xl:col-span-5 rounded-lg bg-[#140F0B] border border-[#523E2A] p-3.5 space-y-2">
+                    <div className="text-xs font-bold text-[#F5D689]">출정 전력 진단 & 진형 상성</div>
+                    <div className="text-[11px] text-[#E6DAC5]">{sparringAnalysis.matchupLabel}</div>
+                    <div className="border-t border-[#362A1D] pt-2 space-y-1.5">
+                      {sparringAnalysis.readinessWarnings.length === 0 ? (
+                        <div className="text-xs text-[#65D16E] font-semibold">
+                          현재 출정 편성의 병종·전열·회복 균형이 매우 우수합니다!
+                        </div>
+                      ) : (
+                        sparringAnalysis.readinessWarnings.map((w, idx) => (
+                          <div key={idx} className="text-[11px] text-[#FFB8AE] leading-snug">
+                            • {w}
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="text-xs text-[#9E8B6C] py-4">연무장 시뮬레이션 데이터를 불러오는 중입니다.</div>
+              )}
+
+              {arenaFeedback && (
+                <div className="p-2.5 rounded-lg bg-[#17281F] border border-[#4CA97E] text-xs font-semibold text-[#86EFAC]">
+                  {arenaFeedback}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

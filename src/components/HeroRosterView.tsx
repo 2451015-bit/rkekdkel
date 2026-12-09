@@ -27,6 +27,7 @@ import {
   ShoppingBag,
   Feather,
   Gem,
+  Award,
 } from 'lucide-react';
 import {
   ELEMENT_INFO,
@@ -52,13 +53,18 @@ import {
 } from '../data/gameData';
 import { SPECIAL_REGIMENTS } from '../data/specialRegiments';
 import { STRATEGIC_FLAGS } from '../data/strategicFlags';
+import { WAR_ARTS } from '../data/warArts';
+import { COMMAND_SEALS } from '../data/commandSeals';
 import {
   BondState,
   BuildingId,
+  CommandSealState,
   CoreStats,
   Faction,
   FormationId,
+  FormationPreset,
   FormationSlot,
+  HeroConstellationPath,
   HeroInstance,
   HeroPromotionTier,
   HorseInstance,
@@ -72,22 +78,29 @@ import {
   SpecialRegimentState,
   StrategicFlagState,
   TroopClassId,
+  WarArtState,
 } from '../types/game';
 import {
   BOOK_EXP_PER_GAIN,
+  CONSTELLATION_PATH_DEFS,
   CitadelGovernanceOptions,
   GONGSUNZAN_MAX_RANK,
   GONGSUNZAN_MAX_SKILL_LEVEL,
+  MAX_CONSTELLATION_RANK,
   MAX_ELEMENT_LEVEL,
   MAX_EQUIPPED_SKILLS,
   MAX_FORMATION_LEVEL,
   calculateHeroCoreAndDerived,
   canHeroUseExclusiveItem,
   canHeroUseExclusiveTroopClass,
+  evaluateLegionResonance,
   HORSE_GRADE_META,
   HORSE_SKILL_MAP,
   MAX_HOOF_LEVEL,
+  MAX_ITEM_UPGRADE_LEVEL,
   evaluateCollections,
+  getCommandSealState,
+  getConstellationUpgradeCost,
   getElementMasteryBonusPct,
   getElementTrainCost,
   getFormationGradeDef,
@@ -101,10 +114,13 @@ import {
   getHeroActiveTroopClass,
   getHeroAffectionCap,
   getHeroArmorSkillIds,
+  getHeroAssignedCommandSeal,
   getHeroAssignedHorse,
   getHeroAssignedSpecialRegiment,
   getHeroAssignedStrategicFlag,
+  getHeroAssignedWarArt,
   getHeroBaseTrainedStats,
+  getHeroConstellationBonuses,
   getStrategicFlagState,
   getHeroEquippedArmor,
   getHeroEquippedTreasure,
@@ -115,7 +131,9 @@ import {
   getHeroSpecialRegimentSkillIds,
   getHeroWeaponSkillIds,
   getSpecialRegimentState,
+  getWarArtState,
   getItemStatsWithUpgrade,
+  getItemUpgradeCost,
   getNextGongsunMasterRankDef,
   getNextPromotionCost,
   getPromotionLabel,
@@ -150,6 +168,7 @@ interface HeroRosterViewProps {
   formationLevels: Record<FormationId, number>;
   gold: number;
   wood: number;
+  iron?: number;
   stone: number;
   stones: number;
   classManuals?: number;
@@ -160,12 +179,18 @@ interface HeroRosterViewProps {
   droppedMilitaryBooks?: Record<MilitaryBookGrade, number>;
   specialRegiments?: Record<string, SpecialRegimentState>;
   strategicFlags?: Record<string, StrategicFlagState>;
+  warArts?: Record<string, WarArtState>;
+  commandSeals?: Record<string, CommandSealState>;
   horses?: HorseInstance[];
   citadelGovernance?: CitadelGovernanceOptions;
+  formationPresets?: Record<number, FormationPreset>;
   compact?: boolean;
   onChangeOrPromoteClass: (heroId: string, classId: TroopClassId) => void;
   onPromoteHero: (heroId: string, useSeals?: boolean) => void;
   onEquipItem: (heroId: string, slot: ItemSlot, instanceId: string | undefined) => void;
+  onUpgradeItem?: (instanceId: string) => { ok: boolean; message: string };
+  onSaveFormationPreset?: (slotIdx: 0 | 1 | 2) => string;
+  onLoadFormationPreset?: (slotIdx: 0 | 1 | 2) => string;
   onTrainElement: (heroId: string) => void;
   onToggleSkill: (heroId: string, skillId: string) => void;
   onUpgradeSkill: (heroId: string, skillId: string) => void;
@@ -188,8 +213,17 @@ interface HeroRosterViewProps {
   ) => { ok: boolean; gain: number; reason?: string };
   onAssignRegiment?: (regimentId: string, heroId: string | undefined) => { ok: boolean; reason?: string };
   onAssignFlag?: (flagId: string, heroId: string | undefined) => { ok: boolean; reason?: string };
+  onAssignWarArt?: (artId: string, heroId: string | undefined) => { ok: boolean; reason?: string };
+  onAssignCommandSeal?: (sealId: string, heroId: string | undefined) => { ok: boolean; reason?: string };
   onOpenTroopHall?: () => void;
   onOpenFlagHall?: () => void;
+  onOpenWarArtHall?: () => void;
+  onOpenCommandSealHall?: () => void;
+  onChangeConstellationPath?: (
+    heroId: string,
+    path: HeroConstellationPath
+  ) => { ok: boolean; message: string };
+  onUpgradeConstellation?: (heroId: string) => { ok: boolean; message: string };
   onOpenSkillCodex?: () => void;
   onOpenSkillGacha?: () => void;
   onOpenTreasureShop?: () => void;
@@ -422,6 +456,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   formationLevels,
   gold,
   wood,
+  iron = 0,
   stone,
   stones,
   classManuals = 0,
@@ -432,12 +467,18 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   droppedMilitaryBooks = { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 },
   specialRegiments,
   strategicFlags,
+  warArts,
+  commandSeals,
   horses = [],
   citadelGovernance,
+  formationPresets,
   compact = false,
   onChangeOrPromoteClass,
   onPromoteHero,
   onEquipItem,
+  onUpgradeItem,
+  onSaveFormationPreset,
+  onLoadFormationPreset,
   onTrainElement,
   onToggleSkill,
   onUpgradeSkill,
@@ -455,8 +496,14 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   onUseOrbOnHero,
   onAssignRegiment,
   onAssignFlag,
+  onAssignWarArt,
+  onAssignCommandSeal,
   onOpenTroopHall,
   onOpenFlagHall,
+  onOpenWarArtHall,
+  onOpenCommandSealHall,
+  onChangeConstellationPath,
+  onUpgradeConstellation,
   onOpenSkillCodex,
   onOpenSkillGacha,
   onOpenTreasureShop,
@@ -473,15 +520,20 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   const [showRankPreviewModal, setShowRankPreviewModal] = useState(false);
   const [skillModalId, setSkillModalId] = useState<string | null>(null);
   const [showSquadModal, setShowSquadModal] = useState(false);
+  const [presetFeedback, setPresetFeedback] = useState<string | null>(null);
   const [pickingSlotCoord, setPickingSlotCoord] = useState<{ row: 'FRONT' | 'BACK'; lane: number } | null>(null);
   const [showBioModal, setShowBioModal] = useState(false);
   const [showExpInfo, setShowExpInfo] = useState(false);
   const [masterFeedback, setMasterFeedback] = useState<string | null>(null);
   const [bookFeedback, setBookFeedback] = useState<string | null>(null);
+  const [equipForgeFeedback, setEquipForgeFeedback] = useState<string | null>(null);
   const [failedPortraitSrc, setFailedPortraitSrc] = useState<string | null>(null);
   const [equippingSlot, setEquippingSlot] = useState<ItemSlot | null>(null);
   const [showTroopManageModal, setShowTroopManageModal] = useState(false);
   const [showFlagManageModal, setShowFlagManageModal] = useState(false);
+  const [showWarArtManageModal, setShowWarArtManageModal] = useState(false);
+  const [showCommandSealManageModal, setShowCommandSealManageModal] = useState(false);
+  const [constellationFeedback, setConstellationFeedback] = useState<string | null>(null);
   const [treasureDetailTpl, setTreasureDetailTpl] = useState<ItemTemplate | null>(null);
   const [treasureSkillState, setTreasureSkillState] = useState<{
     template: ItemTemplate;
@@ -496,6 +548,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
 
   useEffect(() => {
     setOrbFeedback(null);
+    setConstellationFeedback(null);
   }, [selectedHeroId]);
 
   useEffect(() => {
@@ -546,6 +599,8 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
       deployedIds,
       specialRegiments,
       strategicFlags,
+      warArts,
+      commandSeals,
       horses,
       citadelGovernance,
     }
@@ -558,6 +613,35 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
     () => getHeroAssignedStrategicFlag(hero.id, strategicFlags),
     [hero.id, strategicFlags]
   );
+  const assignedWarArt = useMemo(
+    () => getHeroAssignedWarArt(hero.id, warArts),
+    [hero.id, warArts]
+  );
+  const assignedCommandSeal = useMemo(
+    () => getHeroAssignedCommandSeal(hero.id, commandSeals),
+    [hero.id, commandSeals]
+  );
+  const legionResonance = useMemo(
+    () =>
+      evaluateLegionResonance({
+        heroId: hero.id,
+        specialRegiments,
+        strategicFlags,
+        warArts,
+        commandSeals,
+      }),
+    [hero.id, specialRegiments, strategicFlags, warArts, commandSeals]
+  );
+  const constellationPath: HeroConstellationPath = hero.constellation?.path ?? 'POJUN';
+  const constellationRank = hero.constellation?.rank ?? 0;
+  const constellationBonuses = useMemo(
+    () => getHeroConstellationBonuses(hero),
+    [hero]
+  );
+  const constellationCost =
+    constellationRank < MAX_CONSTELLATION_RANK
+      ? getConstellationUpgradeCost(constellationRank + 1)
+      : null;
   const assignedHorse = useMemo(
     () => getHeroAssignedHorse(hero.id, horses),
     [hero.id, horses]
@@ -1426,6 +1510,87 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         </div>
                       )}
 
+                      {/* 사대신기 (병종 · 군기 · 병법 · 병부) 장착 & 천명 공명 */}
+                      <div
+                        data-testid="hero-legion-resonance-card"
+                        className={`px-2 py-1.5 rounded border space-y-1.5 ${
+                          compact ? 'text-[10px]' : 'text-[11px]'
+                        } ${
+                          legionResonance.tier >= 3
+                            ? 'border-[#E5BC66]/80 bg-[#1E170D]'
+                            : legionResonance.tier >= 1
+                            ? 'border-[#588F68]/75 bg-[#122017]'
+                            : 'border-[#5D4632] bg-[#19120D]'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-1">
+                          <span className="font-bold text-[#F5D689] flex items-center gap-1">
+                            <Crown className="w-3.5 h-3.5 text-[#F3CA67]" />
+                            <span>
+                              사대신기 공명 ({legionResonance.equippedCount}/4) · {legionResonance.tierLabel}
+                            </span>
+                          </span>
+                          {legionResonance.tier > 0 ? (
+                            <span className="font-mono-num text-[#7AE0AC] font-bold tabular-nums">
+                              공/책 +{legionResonance.bonuses.atkPct}% · 방/병력 +{legionResonance.bonuses.defPct}% · 개전SP +{legionResonance.bonuses.startSp}
+                              {legionResonance.bonuses.dmgTakenReductionPct > 0
+                                ? ` · 경감 -${legionResonance.bonuses.dmgTakenReductionPct}%`
+                                : ''}
+                            </span>
+                          ) : (
+                            <span className="text-[#9E8B74]">2종 이상 장착 시 공명 발동</span>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-2 @sm:grid-cols-4 gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setShowTroopManageModal(true)}
+                            className={`px-1.5 py-1 rounded border text-left truncate cursor-pointer transition-colors ${
+                              assignedSpecialReg
+                                ? 'border-[#588F68] bg-[#14261B] text-[#9CF2C1]'
+                                : 'border-[#4B392A] bg-[#140E09] text-[#A8967E] hover:border-[#D4A853]'
+                            }`}
+                          >
+                            병종: {assignedSpecialReg ? assignedSpecialReg.def.name : '미착용'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowFlagManageModal(true)}
+                            className={`px-1.5 py-1 rounded border text-left truncate cursor-pointer transition-colors ${
+                              assignedStrategicFlag
+                                ? 'border-[#588F68] bg-[#14261B] text-[#9CF2C1]'
+                                : 'border-[#4B392A] bg-[#140E09] text-[#A8967E] hover:border-[#D4A853]'
+                            }`}
+                          >
+                            군기: {assignedStrategicFlag ? assignedStrategicFlag.def.name : '미착용'}
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="hero-war-art-slot-btn"
+                            onClick={() => setShowWarArtManageModal(true)}
+                            className={`px-1.5 py-1 rounded border text-left truncate cursor-pointer transition-colors ${
+                              assignedWarArt
+                                ? 'border-[#6AD19E] bg-[#13291E] text-[#9CF2C1]'
+                                : 'border-[#4B392A] bg-[#140E09] text-[#A8967E] hover:border-[#6AD19E]'
+                            }`}
+                          >
+                            병법: {assignedWarArt ? assignedWarArt.def.name : '미전수'}
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="hero-command-seal-slot-btn"
+                            onClick={() => setShowCommandSealManageModal(true)}
+                            className={`px-1.5 py-1 rounded border text-left truncate cursor-pointer transition-colors ${
+                              assignedCommandSeal
+                                ? 'border-[#E5BC66] bg-[#251B0E] text-[#F7DC94]'
+                                : 'border-[#4B392A] bg-[#140E09] text-[#A8967E] hover:border-[#E5BC66]'
+                            }`}
+                          >
+                            병부: {assignedCommandSeal ? assignedCommandSeal.def.name : '미패용'}
+                          </button>
+                        </div>
+                      </div>
+
                       {assignedHorse ? (
                         <div
                           data-testid="hero-assigned-horse"
@@ -1564,6 +1729,94 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         </div>
                       </div>
                     )}
+
+                    {/* 장수 성좌 잠재 각성 (파군성 · 천기성 · 무곡성 Rank 0~5) */}
+                    <div
+                      data-testid="hero-constellation-panel"
+                      className="p-2.5 rounded border border-[#6E5333] bg-[#1A130D] space-y-2"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-bold text-[#F5D689] flex items-center gap-1.5">
+                          <Star className="w-3.5 h-3.5 text-[#F3CA67]" />
+                          <span>
+                            성좌 잠재 각성 · {CONSTELLATION_PATH_DEFS[constellationPath].name} (
+                            {constellationRank}/{MAX_CONSTELLATION_RANK}성)
+                          </span>
+                        </span>
+                        <span className="font-mono-num text-[11px] text-[#7AE0AC] tabular-nums">
+                          {constellationRank > 0
+                            ? `주스탯 +${constellationBonuses.coreStr + constellationBonuses.coreInt + constellationBonuses.coreLdr + constellationBonuses.coreAgi} · 공/책 +${Math.max(constellationBonuses.atkPct, constellationBonuses.magPct)}% · 치명 +${constellationBonuses.critBonus}% · 개전SP +${constellationBonuses.startSp}`
+                            : '미각성 (성좌 선택 후 각성)'}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {(Object.keys(CONSTELLATION_PATH_DEFS) as HeroConstellationPath[]).map((pKey) => {
+                          const pDef = CONSTELLATION_PATH_DEFS[pKey];
+                          const isSelectedPath = constellationPath === pKey;
+                          return (
+                            <button
+                              key={pKey}
+                              type="button"
+                              data-testid={`constellation-path-${pKey}`}
+                              onClick={() => {
+                                if (!onChangeConstellationPath) return;
+                                const res = onChangeConstellationPath(hero.id, pKey);
+                                setConstellationFeedback(res.message);
+                              }}
+                              className={`p-1.5 rounded border text-left transition-colors cursor-pointer ${
+                                isSelectedPath
+                                  ? 'border-[#F3CA67] bg-[#281D10] text-[#FFF4CF]'
+                                  : 'border-[#4B392A] bg-[#140D08] text-[#B7A68F] hover:border-[#8F7043]'
+                              }`}
+                            >
+                              <div className="text-[11px] font-bold flex items-center justify-between gap-1">
+                                <span style={{ color: pDef.accentColor }}>{pDef.name}</span>
+                                <span className="text-[9.5px] opacity-80">{pDef.hanja}</span>
+                              </div>
+                              <div className="text-[9.5px] text-[#B7A68F] truncate mt-0.5">
+                                {pDef.roleLabel}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#3E2E20] text-[11px]">
+                        <span className="text-[#C5B6A2]">
+                          {constellationFeedback
+                            ? constellationFeedback
+                            : CONSTELLATION_PATH_DEFS[constellationPath].summary}
+                        </span>
+                        {constellationCost ? (
+                          <button
+                            type="button"
+                            data-testid="upgrade-constellation-btn"
+                            disabled={
+                              gold < constellationCost.gold ||
+                              stones < constellationCost.stones ||
+                              !onUpgradeConstellation
+                            }
+                            onClick={() => {
+                              if (!onUpgradeConstellation) return;
+                              const res = onUpgradeConstellation(hero.id);
+                              setConstellationFeedback(res.message);
+                            }}
+                            className={`px-2.5 py-1 rounded font-bold whitespace-nowrap ${
+                              gold >= constellationCost.gold &&
+                              stones >= constellationCost.stones &&
+                              onUpgradeConstellation
+                                ? 'bg-gradient-to-b from-[#E3B860] to-[#C29237] text-[#14100A] cursor-pointer hover:brightness-110'
+                                : 'bg-[#261D16] text-[#6A5A49] cursor-not-allowed'
+                            }`}
+                          >
+                            성좌 각성 {constellationRank + 1}성 ({constellationCost.gold}은 · {constellationCost.stones}석)
+                          </button>
+                        ) : (
+                          <span className="font-bold text-[#7AE0AC]">★ 성좌 5성 완성</span>
+                        )}
+                      </div>
+                    </div>
 
                     {/* Rival Synergy Card for All Generals */}
                     <div className="p-2 rounded border border-[#4B392A] bg-[#1C140F] space-y-1">
@@ -1950,7 +2203,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
 
               for (const entry of equippedSummaryEntries) {
                 if (!entry.itemTpl) continue;
-                const st = getItemStatsWithUpgrade(entry.itemTpl.id);
+                const st = getItemStatsWithUpgrade(entry.itemTpl.id, entry.invItem?.upgradeLevel ?? 0);
                 for (const [k, v] of Object.entries(st)) {
                   if (typeof v === 'number' && v !== 0) {
                     totalBonusMap[k] = (totalBonusMap[k] ?? 0) + v;
@@ -2029,6 +2282,11 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           >
                             {RARITY_KO[eqTpl.rarity].slice(0, 1)}
                           </span>
+                          {(eqInst?.upgradeLevel ?? 0) > 0 && (
+                            <span className="absolute top-0.5 right-0.5 px-1 py-[1px] rounded-xs bg-[#9E2B20] border border-[#F2C96B] text-[9px] font-mono-num font-black text-[#FFF3D4] leading-none">
+                              +{eqInst?.upgradeLevel}
+                            </span>
+                          )}
                           <span className="absolute bottom-0.5 right-0.5 px-1 py-[1px] rounded-xs bg-black/75 text-[8.5px] font-bold text-[#EDE0C8] leading-none">
                             {meta.label}
                           </span>
@@ -2056,7 +2314,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           color: eqTpl ? RARITY_COLORS[eqTpl.rarity] ?? '#F5E6C8' : '#E3D3B8',
                         }}
                       >
-                        {eqTpl ? eqTpl.name : meta.label}
+                        {eqTpl ? `${eqTpl.name}${(eqInst?.upgradeLevel ?? 0) > 0 ? ` +${eqInst?.upgradeLevel}` : ''}` : meta.label}
                       </div>
                     </div>
                   </button>
@@ -3239,6 +3497,67 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
             </div>
 
             <div className="flex-1 min-h-0 p-2.5 @xl:p-4 space-y-3 overflow-y-auto overscroll-contain">
+              {/* 3-Slot Formation Presets Strip */}
+              {(onSaveFormationPreset || onLoadFormationPreset) && (
+                <div className="rounded-lg border border-[#5C4530] bg-[#1C140E] p-2.5 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#F5D689]">출정 진형 프리셋 (1진 · 2진 · 3진)</span>
+                    {presetFeedback && (
+                      <span className="text-[11px] font-semibold text-[#75D488]">{presetFeedback}</span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 @sm:grid-cols-3 gap-2">
+                    {([0, 1, 2] as const).map((idx) => {
+                      const preset = formationPresets?.[idx];
+                      return (
+                        <div
+                          key={idx}
+                          className="p-2 rounded border border-[#453425] bg-[#140E0A] flex items-center justify-between gap-2 text-[11px]"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-bold text-[#F3E9D4] truncate">
+                              {preset ? preset.name : `제${idx + 1}진 (비어 있음)`}
+                            </div>
+                            <div className="text-[10px] text-[#A8967E] font-mono-num truncate">
+                              {preset
+                                ? `${preset.slots.length}인 · ${FORMATIONS[preset.formationId]?.name ?? preset.formationId}`
+                                : '현재 진형 저장 가능'}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {onSaveFormationPreset && (
+                              <button
+                                type="button"
+                                data-testid={`formation-preset-save-${idx}`}
+                                onClick={() => setPresetFeedback(onSaveFormationPreset(idx))}
+                                className="px-2 py-1 rounded bg-[#2B2014] hover:bg-[#3A2B1B] border border-[#7A5E3B] text-[10px] font-bold text-[#F5D689] cursor-pointer whitespace-nowrap"
+                              >
+                                저장
+                              </button>
+                            )}
+                            {onLoadFormationPreset && (
+                              <button
+                                type="button"
+                                data-testid={`formation-preset-load-${idx}`}
+                                disabled={!preset}
+                                onClick={() => setPresetFeedback(onLoadFormationPreset(idx))}
+                                className={`px-2 py-1 rounded border text-[10px] font-bold whitespace-nowrap ${
+                                  preset
+                                    ? 'bg-[#1D352A] hover:bg-[#274738] border-[#4CA97E] text-[#9AF0C4] cursor-pointer'
+                                    : 'bg-[#1A1511] border-[#2C231B] text-[#66594A] cursor-not-allowed'
+                                }`}
+                              >
+                                적용
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 @md:grid-cols-2 gap-3">
                 {(['FRONT', 'BACK'] as const).map((row) => (
                   <div key={row} className="space-y-1.5">
@@ -3490,7 +3809,9 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
         const eqInstId = hero.equippedItems[equippingSlot];
         const eqInst = eqInstId ? inventory.find((i) => i.instanceId === eqInstId) : undefined;
         const eqTpl = eqInst ? ITEM_TEMPLATES[eqInst.templateId] : undefined;
-        const eqStats = eqTpl ? getItemStatsWithUpgrade(eqTpl.id) : null;
+        const eqUpLv = eqInst?.upgradeLevel ?? 0;
+        const eqStats = eqTpl ? getItemStatsWithUpgrade(eqTpl.id, eqUpLv) : null;
+        const eqUpgradeCost = eqTpl && eqTpl.slot !== 'TROOP' ? getItemUpgradeCost(eqTpl.rarity, eqUpLv) : null;
         const ownedSlotItems = inventory.filter(
           (i) => ITEM_TEMPLATES[i.templateId]?.slot === equippingSlot
         );
@@ -3525,6 +3846,18 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
               </div>
 
               <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 space-y-3">
+                {equipForgeFeedback && (
+                  <div className="px-3 py-1.5 rounded border border-[#D4A853]/70 bg-[#2A1F14] text-xs font-semibold text-[#F6E4BA] flex items-center justify-between gap-2">
+                    <span>{equipForgeFeedback}</span>
+                    <button
+                      type="button"
+                      onClick={() => setEquipForgeFeedback(null)}
+                      className="text-[#B7A68E] hover:text-white cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
                 {/* Currently Equipped Block */}
                 {eqInst && eqTpl && eqStats ? (
                   <div className="rounded-lg border border-[#D4A853] bg-[#2C2014] p-3 space-y-2">
@@ -3553,7 +3886,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                               className="text-xs @sm:text-sm font-extrabold hover:underline cursor-pointer"
                               style={{ color: RARITY_COLORS[eqTpl.rarity] }}
                             >
-                              {eqTpl.name}
+                              {eqTpl.name}{eqUpLv > 0 ? ` +${eqUpLv}` : ''}
                             </button>
                             <span className="px-1.5 py-0.5 rounded bg-[#1A2F20] border border-[#4FA872]/60 text-[10px] font-bold text-[#7CE4AF]">
                               현재 장착 중
@@ -3589,6 +3922,28 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         </div>
                       </div>
                       <div className="flex flex-col gap-1 shrink-0">
+                        {onUpgradeItem && eqUpgradeCost ? (
+                          <button
+                            type="button"
+                            disabled={
+                              gold < eqUpgradeCost.gold ||
+                              stones < eqUpgradeCost.stones ||
+                              iron < eqUpgradeCost.iron
+                            }
+                            onClick={() => setEquipForgeFeedback(onUpgradeItem(eqInst.instanceId).message)}
+                            className={`px-2.5 py-1 rounded border text-[10.5px] font-bold whitespace-nowrap ${
+                              gold >= eqUpgradeCost.gold &&
+                              stones >= eqUpgradeCost.stones &&
+                              iron >= eqUpgradeCost.iron
+                                ? 'border-[#4CA97E] bg-[#1B3328] hover:bg-[#254537] text-[#9AF0C4] cursor-pointer'
+                                : 'border-[#332B23] bg-[#1B1510] text-[#726455] cursor-not-allowed'
+                            }`}
+                          >
+                            제련 +{eqUpLv + 1} ({eqUpgradeCost.gold}은·{eqUpgradeCost.stones}석·{eqUpgradeCost.iron}철)
+                          </button>
+                        ) : eqUpLv >= MAX_ITEM_UPGRADE_LEVEL ? (
+                          <span className="text-[10px] font-bold text-[#F5B041] text-center">+10 극강</span>
+                        ) : null}
                         <button
                           type="button"
                           onClick={() => setTreasureDetailTpl(eqTpl)}
@@ -3661,7 +4016,8 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         const ownerId = equippedOwnerMap.get(sItem.instanceId);
                         const isEquippedHere = ownerId === hero.id;
                         const ownerName = ownerId ? HERO_TEMPLATES[ownerId]?.name : null;
-                        const sStats = getItemStatsWithUpgrade(sTpl.id);
+                        const sUpLv = sItem.upgradeLevel ?? 0;
+                        const sStats = getItemStatsWithUpgrade(sTpl.id, sUpLv);
 
                         return (
                           <div
@@ -3698,7 +4054,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                     className="text-xs font-extrabold truncate hover:underline cursor-pointer"
                                     style={{ color: RARITY_COLORS[sTpl.rarity] }}
                                   >
-                                    {sTpl.name}
+                                    {sTpl.name}{sUpLv > 0 ? ` +${sUpLv}` : ''}
                                   </button>
                                   {ownerName && !isEquippedHere && (
                                     <span className="text-[10px] font-semibold text-[#E5BC66]">
@@ -4215,6 +4571,338 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                 : otherOwnerName || assignedStrategicFlag
                                 ? '교체 착용'
                                 : '착용'}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* War Art Manage Modal (1권 1인 전수 · 중복 불가) */}
+      {showWarArtManageModal && (() => {
+        const unlockedArts = WAR_ARTS.filter((a) => getWarArtState(a.id, warArts).unlocked);
+        return (
+          <div
+            className="fixed inset-0 z-[105] bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 @sm:p-4"
+            onClick={() => setShowWarArtManageModal(false)}
+          >
+            <div
+              data-testid="hero-war-art-manage-modal"
+              className="w-full max-w-2xl max-h-[90%] flex flex-col rounded-lg bg-[#241B14] border-2 border-[#588F68] shadow-2xl overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="shrink-0 px-4 py-2.5 bg-gradient-to-r from-[#13261B] via-[#1B3726] to-[#13261B] border-b border-[#467755] flex items-center justify-between gap-2">
+                <span className="text-sm font-extrabold text-[#9CF2C1] flex items-center gap-1.5">
+                  <BookOpen className="w-4 h-4 text-[#7AE0AC]" />
+                  {tpl.name} · 전술 병법 슬롯 관리 (1권 1인 전수)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowWarArtManageModal(false)}
+                  className="text-[#C8B18B] hover:text-white cursor-pointer"
+                  aria-label="닫기"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 @sm:p-4 space-y-3">
+                <div
+                  className={`rounded-lg border p-3 space-y-1.5 ${
+                    assignedWarArt?.isHeirloom
+                      ? 'border-[#6AD19E] bg-[#122218]'
+                      : assignedWarArt
+                      ? 'border-[#588F68] bg-[#16271C]'
+                      : 'border-[#5D4632] bg-[#18120D]/95'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-[#9CF2C1] flex items-center gap-1.5">
+                      <BookOpen className="w-3.5 h-3.5 text-[#7AE0AC]" />
+                      <span>
+                        현재 전수 병법:{' '}
+                        {assignedWarArt
+                          ? `${assignedWarArt.def.name} (${assignedWarArt.def.hanja}) Lv.${assignedWarArt.state.level}`
+                          : '미전수'}
+                      </span>
+                    </span>
+                    {assignedWarArt && onAssignWarArt && (
+                      <button
+                        type="button"
+                        onClick={() => onAssignWarArt(assignedWarArt.def.id, undefined)}
+                        className="px-2 py-0.5 rounded border border-[#6E3D3A] bg-[#2B1717] hover:bg-[#3E1F1F] text-[10.5px] font-bold text-[#F5A89D] cursor-pointer"
+                      >
+                        전수 해제
+                      </button>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-[#C8B79E]">
+                    {assignedWarArt
+                      ? assignedWarArt.def.tacticalEffectSummary
+                      : '병법은 고유 진본 1권만 존재하며 1명에게만 전수 가능합니다. [병법·병부] 전당에서 해금·연마한 병법을 선택하세요.'}
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-[#5D4632] bg-[#18120D] p-3 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-[#9CF2C1]">
+                      [병법 UI] 해금 전술 병법 ({unlockedArts.length}종 해금)
+                    </span>
+                    {onOpenWarArtHall && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowWarArtManageModal(false);
+                          onOpenWarArtHall();
+                        }}
+                        className="text-[11px] font-bold text-[#7CE4AF] hover:underline cursor-pointer"
+                      >
+                        병법 UI에서 해금/연마 →
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 @sm:grid-cols-2 gap-2">
+                    {unlockedArts.map((art) => {
+                      const st = getWarArtState(art.id, warArts);
+                      const isAssignedHere = st.assignedHeroId === hero.id;
+                      const otherOwnerName =
+                        st.assignedHeroId && st.assignedHeroId !== hero.id
+                          ? HERO_TEMPLATES[st.assignedHeroId]?.name ?? st.assignedHeroId
+                          : null;
+                      const isHeirloomForHero = art.heirloomHeroIds.includes(hero.id);
+
+                      return (
+                        <div
+                          key={art.id}
+                          className={`rounded-lg border p-2.5 flex items-center justify-between gap-2 transition-colors ${
+                            isAssignedHere
+                              ? 'bg-[#17281D] border-[#6AD19E]'
+                              : 'bg-[#1F1711] border-[#4A3828] hover:border-[#6AD19E]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <img
+                              src={art.imageUrl}
+                              alt={art.name}
+                              referrerPolicy="no-referrer"
+                              className="w-11 h-11 rounded border border-[#588F68] object-cover object-top shrink-0"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span
+                                  className="text-xs font-extrabold truncate"
+                                  style={{ color: art.rarityColor }}
+                                >
+                                  {art.name}
+                                </span>
+                                <span className="text-[10px] font-mono-num font-bold text-[#9AF2C4]">
+                                  Lv.{st.level}
+                                </span>
+                                {isHeirloomForHero && (
+                                  <span className="px-1 py-0.5 rounded bg-[#14301F] border border-[#4FA872] text-[9px] font-bold text-[#7CE4AF]">
+                                    전승 적성
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[10px] text-[#B8A58C] truncate">
+                                {otherOwnerName
+                                  ? `${otherOwnerName} 습득 중 · 교체 시 회수`
+                                  : art.bonusSummary}
+                              </div>
+                            </div>
+                          </div>
+
+                          {onAssignWarArt && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onAssignWarArt(art.id, isAssignedHere ? undefined : hero.id)
+                              }
+                              className={`px-2.5 py-1 rounded text-[11px] font-extrabold shrink-0 whitespace-nowrap cursor-pointer ${
+                                isAssignedHere
+                                  ? 'bg-[#3B1E1E] border border-[#8E4B46] text-[#F5ACA3] hover:brightness-110'
+                                  : 'bg-gradient-to-b from-[#6AD19E] to-[#3B9B6C] text-[#0B1C13] hover:brightness-110'
+                              }`}
+                            >
+                              {isAssignedHere
+                                ? '해제'
+                                : otherOwnerName || assignedWarArt
+                                ? '교체 전수'
+                                : '전수'}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Command Seal Manage Modal (1종 1인 패용 · 중복 불가) */}
+      {showCommandSealManageModal && (() => {
+        const unlockedSeals = COMMAND_SEALS.filter(
+          (s) => getCommandSealState(s.id, commandSeals).unlocked
+        );
+        return (
+          <div
+            className="fixed inset-0 z-[105] bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 @sm:p-4"
+            onClick={() => setShowCommandSealManageModal(false)}
+          >
+            <div
+              data-testid="hero-command-seal-manage-modal"
+              className="w-full max-w-2xl max-h-[90%] flex flex-col rounded-lg bg-[#241B14] border-2 border-[#D4A853] shadow-2xl overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="shrink-0 px-4 py-2.5 bg-gradient-to-r from-[#2D2016] via-[#402D1E] to-[#2D2016] border-b border-[#6E5333] flex items-center justify-between gap-2">
+                <span className="text-sm font-extrabold text-[#F5D689] flex items-center gap-1.5">
+                  <Award className="w-4 h-4 text-[#D4A853]" />
+                  {tpl.name} · 군령 병부 슬롯 관리 (1종 1인 수여)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowCommandSealManageModal(false)}
+                  className="text-[#C8B18B] hover:text-white cursor-pointer"
+                  aria-label="닫기"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 @sm:p-4 space-y-3">
+                <div
+                  className={`rounded-lg border p-3 space-y-1.5 ${
+                    assignedCommandSeal?.isHeirloom
+                      ? 'border-[#55B985]/80 bg-[#122218]'
+                      : assignedCommandSeal
+                      ? 'border-[#D4A853]/80 bg-[#231910]'
+                      : 'border-[#5D4632] bg-[#18120D]/95'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-[#F3CA67] flex items-center gap-1.5">
+                      <Award className="w-3.5 h-3.5 text-[#D4A853]" />
+                      <span>
+                        현재 패용 병부:{' '}
+                        {assignedCommandSeal
+                          ? `${assignedCommandSeal.def.name} (${assignedCommandSeal.def.hanja}) Lv.${assignedCommandSeal.state.level}`
+                          : '미패용'}
+                      </span>
+                    </span>
+                    {assignedCommandSeal && onAssignCommandSeal && (
+                      <button
+                        type="button"
+                        onClick={() => onAssignCommandSeal(assignedCommandSeal.def.id, undefined)}
+                        className="px-2 py-0.5 rounded border border-[#6E3D3A] bg-[#2B1717] hover:bg-[#3E1F1F] text-[10.5px] font-bold text-[#F5A89D] cursor-pointer"
+                      >
+                        수여 해제
+                      </button>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-[#C8B79E]">
+                    {assignedCommandSeal
+                      ? assignedCommandSeal.def.commandAuraSummary
+                      : '병부는 고유 1개만 존재하며 1명만 패용 가능합니다. [병법·병부] 전당에서 해금·강화한 병부를 수여하세요.'}
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-[#5D4632] bg-[#18120D] p-3 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-[#F5D689]">
+                      [병부 UI] 해금 군령 병부 ({unlockedSeals.length}종 해금)
+                    </span>
+                    {onOpenCommandSealHall && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowCommandSealManageModal(false);
+                          onOpenCommandSealHall();
+                        }}
+                        className="text-[11px] font-bold text-[#7CE4AF] hover:underline cursor-pointer"
+                      >
+                        병부 UI에서 해금/강화 →
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 @sm:grid-cols-2 gap-2">
+                    {unlockedSeals.map((seal) => {
+                      const st = getCommandSealState(seal.id, commandSeals);
+                      const isAssignedHere = st.assignedHeroId === hero.id;
+                      const otherOwnerName =
+                        st.assignedHeroId && st.assignedHeroId !== hero.id
+                          ? HERO_TEMPLATES[st.assignedHeroId]?.name ?? st.assignedHeroId
+                          : null;
+                      const isHeirloomForHero = seal.heirloomHeroIds.includes(hero.id);
+
+                      return (
+                        <div
+                          key={seal.id}
+                          className={`rounded-lg border p-2.5 flex items-center justify-between gap-2 transition-colors ${
+                            isAssignedHere
+                              ? 'bg-[#17281D] border-[#55B985]'
+                              : 'bg-[#1F1711] border-[#4A3828] hover:border-[#D4A853]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <img
+                              src={seal.imageUrl}
+                              alt={seal.name}
+                              referrerPolicy="no-referrer"
+                              className="w-11 h-11 rounded border border-[#7C603A] object-cover object-top shrink-0"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span
+                                  className="text-xs font-extrabold truncate"
+                                  style={{ color: seal.rarityColor }}
+                                >
+                                  {seal.name}
+                                </span>
+                                <span className="text-[10px] font-mono-num font-bold text-[#F5D689]">
+                                  Lv.{st.level}
+                                </span>
+                                {isHeirloomForHero && (
+                                  <span className="px-1 py-0.5 rounded bg-[#14301F] border border-[#4FA872] text-[9px] font-bold text-[#7CE4AF]">
+                                    전승 적성
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[10px] text-[#B8A58C] truncate">
+                                {otherOwnerName
+                                  ? `${otherOwnerName} 패용 중 · 교체 시 회수`
+                                  : seal.bonusSummary}
+                              </div>
+                            </div>
+                          </div>
+
+                          {onAssignCommandSeal && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onAssignCommandSeal(seal.id, isAssignedHere ? undefined : hero.id)
+                              }
+                              className={`px-2.5 py-1 rounded text-[11px] font-extrabold shrink-0 whitespace-nowrap cursor-pointer ${
+                                isAssignedHere
+                                  ? 'bg-[#3B1E1E] border border-[#8E4B46] text-[#F5ACA3] hover:brightness-110'
+                                  : 'bg-gradient-to-b from-[#D4A853] to-[#A67B2E] text-[#191109] hover:brightness-110'
+                              }`}
+                            >
+                              {isAssignedHere
+                                ? '해제'
+                                : otherOwnerName || assignedCommandSeal
+                                ? '교체 수여'
+                                : '수여'}
                             </button>
                           )}
                         </div>

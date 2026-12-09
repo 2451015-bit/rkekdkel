@@ -45,6 +45,16 @@ import {
   STRATEGIC_FLAG_MAP,
 } from '../data/strategicFlags';
 import {
+  MAX_WAR_ART_LEVEL,
+  WAR_ARTS,
+  WAR_ART_MAP,
+} from '../data/warArts';
+import {
+  COMMAND_SEALS,
+  COMMAND_SEAL_MAP,
+  MAX_COMMAND_SEAL_LEVEL,
+} from '../data/commandSeals';
+import {
   CITADEL_READINESS_STANCES,
   CITADEL_STRATAGEM_OPS,
 } from '../data/strategyExpansionData';
@@ -67,12 +77,16 @@ import {
   CitadelWorkshopMaterialId,
   CollectionDef,
   ComboSkillDef,
+  CommandSealDef,
+  CommandSealId,
+  CommandSealState,
   CoreStats,
   DerivedStats,
   ElementType,
   FormationId,
   GlobalCastleBuffs,
   GongsunMasterRankDef,
+  HeroConstellationPath,
   HeroInstance,
   HeroPromotionTier,
   HorseGrade,
@@ -81,6 +95,7 @@ import {
   HorseItemType,
   HorseSkillDef,
   InventoryItem,
+  ItemInscriptionId,
   ItemSlot,
   ItemTemplate,
   MilitaryBookGrade,
@@ -88,6 +103,7 @@ import {
   MissionDifficulty,
   OrbBag,
   OrbGrade,
+  Rarity,
   SkillDef,
   SkillBookGrade,
   SkillGachaPullResult,
@@ -106,6 +122,9 @@ import {
   TerrainType,
   TroopClassId,
   TroopFamily,
+  WarArtDef,
+  WarArtId,
+  WarArtState,
   WeatherType,
 } from '../types/game';
 
@@ -4118,6 +4137,944 @@ export function assignStrategicFlagToHero(params: {
   };
 }
 
+// ============================================================
+// 전술 병법 (War Arts) & 군령 병부 (Command Seals) & 사대신기 공명
+// & 장수 성좌 각성 (Constellations) & 장비 명문 각인 (Inscriptions)
+// ============================================================
+export { MAX_WAR_ART_LEVEL, MAX_COMMAND_SEAL_LEVEL };
+
+const RELIC_SCALING_KEYS: (keyof SpecialRegimentScalingStats)[] = [
+  'atkPct',
+  'magPct',
+  'defPct',
+  'hpPct',
+  'critBonus',
+  'evadeBonus',
+  'defPiercePct',
+  'counterDmgPct',
+  'dmgTakenReductionPct',
+  'antiCavPct',
+  'siegeDmgPct',
+  'fireDmgPct',
+  'spPerTurn',
+  'startSp',
+  'moveBonus',
+  'coreLdr',
+  'coreStr',
+  'coreInt',
+  'coreAgi',
+];
+
+export function getWarArtDef(artId?: string): WarArtDef | undefined {
+  if (!artId) return undefined;
+  return WAR_ART_MAP[artId];
+}
+
+export function getWarArtState(
+  artId: string,
+  warArts?: Record<string, WarArtState>
+): WarArtState {
+  const def = WAR_ART_MAP[artId];
+  const saved = warArts?.[artId];
+  const defaultUnlocked = def?.defaultUnlocked ?? false;
+  const defaultLevel = def?.defaultLevel ?? 1;
+  if (!saved) {
+    return {
+      unlocked: defaultUnlocked,
+      level: defaultLevel,
+      progress: 0,
+      assignedHeroId: undefined,
+    };
+  }
+  return {
+    unlocked: defaultUnlocked ? true : (saved.unlocked ?? false),
+    level: Math.max(1, Math.min(MAX_WAR_ART_LEVEL, Math.round(saved.level || defaultLevel))),
+    progress: Math.max(0, Math.min(100, Math.round(saved.progress || 0))),
+    assignedHeroId: saved.assignedHeroId,
+  };
+}
+
+export function canUnlockWarArt(
+  artId: string,
+  warArts?: Record<string, WarArtState>
+): {
+  ok: boolean;
+  reason?: string;
+  requiredArtId?: WarArtId;
+  requiredName?: string;
+  requiredLevel?: number;
+  currentLevel?: number;
+  requiredUnlocked?: boolean;
+} {
+  const def = WAR_ART_MAP[artId];
+  if (!def) {
+    return { ok: false, reason: '존재하지 않는 전술 병법입니다.' };
+  }
+  const curState = getWarArtState(artId, warArts);
+  if (curState.unlocked) {
+    return { ok: false, reason: `${def.name} 병법은 이미 해금되어 있습니다.` };
+  }
+  if (def.requiredArtId) {
+    const reqDef = WAR_ART_MAP[def.requiredArtId];
+    const reqLv = def.requiredArtLevel ?? MAX_WAR_ART_LEVEL;
+    const reqState = getWarArtState(def.requiredArtId, warArts);
+    if (!reqState.unlocked || reqState.level < reqLv) {
+      const reqName = reqDef?.name ?? def.requiredArtId;
+      return {
+        ok: false,
+        requiredArtId: def.requiredArtId,
+        requiredName: reqName,
+        requiredLevel: reqLv,
+        currentLevel: reqState.unlocked ? reqState.level : 0,
+        requiredUnlocked: reqState.unlocked,
+        reason: `${reqName} Lv.${reqLv}(만렙) 달성 후 ${def.name} 해금이 열립니다. (현재: ${
+          reqState.unlocked ? `Lv.${reqState.level}` : '미해금'
+        })`,
+      };
+    }
+  }
+  return { ok: true };
+}
+
+export function isWarArtHeirloomHero(artId?: string, heroId?: string): boolean {
+  if (!artId || !heroId) return false;
+  const def = WAR_ART_MAP[artId];
+  if (!def) return false;
+  return Boolean(def.heirloomHeroIds.includes(heroId));
+}
+
+export function getWarArtBonusesForLevel(
+  artId: string,
+  level: number,
+  isHeirloom = false
+): {
+  level: number;
+  baseAndGrowth: SpecialRegimentScalingStats;
+  milestoneTotals: SpecialRegimentScalingStats;
+  heirloomTotals: SpecialRegimentScalingStats;
+  totals: SpecialRegimentScalingStats;
+  unlockedMilestones: SpecialRegimentMilestone[];
+  nextMilestone: SpecialRegimentMilestone | null;
+} {
+  const def = WAR_ART_MAP[artId];
+  const clampedLv = Math.max(1, Math.min(MAX_WAR_ART_LEVEL, Math.round(level || 1)));
+  if (!def) {
+    return {
+      level: clampedLv,
+      baseAndGrowth: {},
+      milestoneTotals: {},
+      heirloomTotals: {},
+      totals: {},
+      unlockedMilestones: [],
+      nextMilestone: null,
+    };
+  }
+
+  const baseAndGrowth: SpecialRegimentScalingStats = {};
+  const milestoneTotals: SpecialRegimentScalingStats = {};
+  const heirloomTotals: SpecialRegimentScalingStats = {};
+  const totals: SpecialRegimentScalingStats = {};
+
+  const unlockedMilestones = def.trainingMilestones.filter((m) => clampedLv >= m.level);
+  const nextMilestone = def.trainingMilestones.find((m) => m.level > clampedLv) ?? null;
+
+  for (const key of RELIC_SCALING_KEYS) {
+    const rawBase = (def.baseStatsLv1[key] ?? 0) + (clampedLv - 1) * (def.perLevelGain[key] ?? 0);
+    const roundedBase = Math.round(rawBase);
+    if (roundedBase !== 0) baseAndGrowth[key] = roundedBase;
+
+    let mSum = 0;
+    for (const ms of unlockedMilestones) {
+      mSum += ms.bonuses[key] ?? 0;
+    }
+    const roundedMs = Math.round(mSum);
+    if (roundedMs !== 0) milestoneTotals[key] = roundedMs;
+
+    const hVal = isHeirloom ? def.heirloomStatBonuses?.[key] ?? 0 : 0;
+    const roundedHeir = Math.round(hVal);
+    if (roundedHeir !== 0) heirloomTotals[key] = roundedHeir;
+
+    const combined = Math.round(rawBase + mSum + hVal);
+    if (combined !== 0) totals[key] = combined;
+  }
+
+  return {
+    level: clampedLv,
+    baseAndGrowth,
+    milestoneTotals,
+    heirloomTotals,
+    totals,
+    unlockedMilestones,
+    nextMilestone,
+  };
+}
+
+export function normalizeWarArts(
+  warArts?: Record<string, WarArtState>,
+  validHeroIds?: Set<string>
+): Record<string, WarArtState> {
+  const out: Record<string, WarArtState> = {};
+  const seenHeroIds = new Set<string>();
+
+  for (const art of WAR_ARTS) {
+    const st = getWarArtState(art.id, warArts);
+    let assigned = st.assignedHeroId;
+    if (!st.unlocked || !assigned) {
+      assigned = undefined;
+    } else if (validHeroIds && !validHeroIds.has(assigned)) {
+      assigned = undefined;
+    } else if (seenHeroIds.has(assigned)) {
+      assigned = undefined;
+    } else {
+      seenHeroIds.add(assigned);
+    }
+    out[art.id] = {
+      unlocked: st.unlocked,
+      level: st.level,
+      progress: st.progress,
+      ...(assigned ? { assignedHeroId: assigned } : {}),
+    };
+  }
+  return out;
+}
+
+export function getHeroAssignedWarArt(
+  heroId: string,
+  warArts?: Record<string, WarArtState>
+): {
+  def: WarArtDef;
+  state: WarArtState;
+  bonuses: ReturnType<typeof getWarArtBonusesForLevel>;
+  isHeirloom: boolean;
+} | null {
+  if (!heroId || !warArts) return null;
+  for (const art of WAR_ARTS) {
+    const st = getWarArtState(art.id, warArts);
+    if (st.unlocked && st.assignedHeroId === heroId) {
+      const isHeirloom = art.heirloomHeroIds.includes(heroId);
+      return {
+        def: art,
+        state: st,
+        bonuses: getWarArtBonusesForLevel(art.id, st.level, isHeirloom),
+        isHeirloom,
+      };
+    }
+  }
+  return null;
+}
+
+export function assignWarArtToHero(params: {
+  warArts?: Record<string, WarArtState>;
+  artId: string;
+  heroId: string | undefined;
+  swapIfHeroBusy?: boolean;
+}): {
+  ok: boolean;
+  reason?: string;
+  nextWarArts: Record<string, WarArtState>;
+} {
+  const { warArts, artId, heroId, swapIfHeroBusy = false } = params;
+  const def = WAR_ART_MAP[artId];
+  const normalized = normalizeWarArts(warArts);
+  if (!def) {
+    return { ok: false, reason: '존재하지 않는 전술 병법입니다.', nextWarArts: normalized };
+  }
+  const curState = normalized[artId] ?? getWarArtState(artId, normalized);
+  if (!curState.unlocked) {
+    return {
+      ok: false,
+      reason: `${def.name} 병법을 먼저 해금해야 장수에게 전수할 수 있습니다.`,
+      nextWarArts: normalized,
+    };
+  }
+
+  if (!heroId) {
+    return {
+      ok: true,
+      nextWarArts: {
+        ...normalized,
+        [artId]: {
+          unlocked: curState.unlocked,
+          level: curState.level,
+          progress: curState.progress,
+        },
+      },
+    };
+  }
+
+  const nextMap: Record<string, WarArtState> = { ...normalized };
+  for (const otherArt of WAR_ARTS) {
+    if (otherArt.id === artId) continue;
+    const otherSt = nextMap[otherArt.id];
+    if (otherSt?.unlocked && otherSt.assignedHeroId === heroId) {
+      if (!swapIfHeroBusy) {
+        const heroName = HERO_TEMPLATES[heroId]?.name ?? heroId;
+        return {
+          ok: false,
+          reason: `${heroName} 장수는 이미 [${otherArt.name}] 병법을 연마 중입니다. 장수당 1권, 병법당 1명만 전수할 수 있습니다.`,
+          nextWarArts: normalized,
+        };
+      }
+      nextMap[otherArt.id] = {
+        unlocked: otherSt.unlocked,
+        level: otherSt.level,
+        progress: otherSt.progress,
+      };
+    }
+  }
+
+  nextMap[artId] = {
+    unlocked: curState.unlocked,
+    level: curState.level,
+    progress: curState.progress,
+    assignedHeroId: heroId,
+  };
+
+  return {
+    ok: true,
+    nextWarArts: nextMap,
+  };
+}
+
+export function getCommandSealDef(sealId?: string): CommandSealDef | undefined {
+  if (!sealId) return undefined;
+  return COMMAND_SEAL_MAP[sealId];
+}
+
+export function getCommandSealState(
+  sealId: string,
+  commandSeals?: Record<string, CommandSealState>
+): CommandSealState {
+  const def = COMMAND_SEAL_MAP[sealId];
+  const saved = commandSeals?.[sealId];
+  const defaultUnlocked = def?.defaultUnlocked ?? false;
+  const defaultLevel = def?.defaultLevel ?? 1;
+  if (!saved) {
+    return {
+      unlocked: defaultUnlocked,
+      level: defaultLevel,
+      progress: 0,
+      assignedHeroId: undefined,
+    };
+  }
+  return {
+    unlocked: defaultUnlocked ? true : (saved.unlocked ?? false),
+    level: Math.max(1, Math.min(MAX_COMMAND_SEAL_LEVEL, Math.round(saved.level || defaultLevel))),
+    progress: Math.max(0, Math.min(100, Math.round(saved.progress || 0))),
+    assignedHeroId: saved.assignedHeroId,
+  };
+}
+
+export function canUnlockCommandSeal(
+  sealId: string,
+  commandSeals?: Record<string, CommandSealState>
+): {
+  ok: boolean;
+  reason?: string;
+  requiredSealId?: CommandSealId;
+  requiredName?: string;
+  requiredLevel?: number;
+  currentLevel?: number;
+  requiredUnlocked?: boolean;
+} {
+  const def = COMMAND_SEAL_MAP[sealId];
+  if (!def) {
+    return { ok: false, reason: '존재하지 않는 군령 병부입니다.' };
+  }
+  const curState = getCommandSealState(sealId, commandSeals);
+  if (curState.unlocked) {
+    return { ok: false, reason: `${def.name} 병부는 이미 해금되어 있습니다.` };
+  }
+  if (def.requiredSealId) {
+    const reqDef = COMMAND_SEAL_MAP[def.requiredSealId];
+    const reqLv = def.requiredSealLevel ?? MAX_COMMAND_SEAL_LEVEL;
+    const reqState = getCommandSealState(def.requiredSealId, commandSeals);
+    if (!reqState.unlocked || reqState.level < reqLv) {
+      const reqName = reqDef?.name ?? def.requiredSealId;
+      return {
+        ok: false,
+        requiredSealId: def.requiredSealId,
+        requiredName: reqName,
+        requiredLevel: reqLv,
+        currentLevel: reqState.unlocked ? reqState.level : 0,
+        requiredUnlocked: reqState.unlocked,
+        reason: `${reqName} Lv.${reqLv}(만렙) 달성 후 ${def.name} 해금이 열립니다. (현재: ${
+          reqState.unlocked ? `Lv.${reqState.level}` : '미해금'
+        })`,
+      };
+    }
+  }
+  return { ok: true };
+}
+
+export function isCommandSealHeirloomHero(sealId?: string, heroId?: string): boolean {
+  if (!sealId || !heroId) return false;
+  const def = COMMAND_SEAL_MAP[sealId];
+  if (!def) return false;
+  return Boolean(def.heirloomHeroIds.includes(heroId));
+}
+
+export function getCommandSealBonusesForLevel(
+  sealId: string,
+  level: number,
+  isHeirloom = false
+): {
+  level: number;
+  baseAndGrowth: SpecialRegimentScalingStats;
+  milestoneTotals: SpecialRegimentScalingStats;
+  heirloomTotals: SpecialRegimentScalingStats;
+  totals: SpecialRegimentScalingStats;
+  unlockedMilestones: SpecialRegimentMilestone[];
+  nextMilestone: SpecialRegimentMilestone | null;
+} {
+  const def = COMMAND_SEAL_MAP[sealId];
+  const clampedLv = Math.max(1, Math.min(MAX_COMMAND_SEAL_LEVEL, Math.round(level || 1)));
+  if (!def) {
+    return {
+      level: clampedLv,
+      baseAndGrowth: {},
+      milestoneTotals: {},
+      heirloomTotals: {},
+      totals: {},
+      unlockedMilestones: [],
+      nextMilestone: null,
+    };
+  }
+
+  const baseAndGrowth: SpecialRegimentScalingStats = {};
+  const milestoneTotals: SpecialRegimentScalingStats = {};
+  const heirloomTotals: SpecialRegimentScalingStats = {};
+  const totals: SpecialRegimentScalingStats = {};
+
+  const unlockedMilestones = def.trainingMilestones.filter((m) => clampedLv >= m.level);
+  const nextMilestone = def.trainingMilestones.find((m) => m.level > clampedLv) ?? null;
+
+  for (const key of RELIC_SCALING_KEYS) {
+    const rawBase = (def.baseStatsLv1[key] ?? 0) + (clampedLv - 1) * (def.perLevelGain[key] ?? 0);
+    const roundedBase = Math.round(rawBase);
+    if (roundedBase !== 0) baseAndGrowth[key] = roundedBase;
+
+    let mSum = 0;
+    for (const ms of unlockedMilestones) {
+      mSum += ms.bonuses[key] ?? 0;
+    }
+    const roundedMs = Math.round(mSum);
+    if (roundedMs !== 0) milestoneTotals[key] = roundedMs;
+
+    const hVal = isHeirloom ? def.heirloomStatBonuses?.[key] ?? 0 : 0;
+    const roundedHeir = Math.round(hVal);
+    if (roundedHeir !== 0) heirloomTotals[key] = roundedHeir;
+
+    const combined = Math.round(rawBase + mSum + hVal);
+    if (combined !== 0) totals[key] = combined;
+  }
+
+  return {
+    level: clampedLv,
+    baseAndGrowth,
+    milestoneTotals,
+    heirloomTotals,
+    totals,
+    unlockedMilestones,
+    nextMilestone,
+  };
+}
+
+export function normalizeCommandSeals(
+  commandSeals?: Record<string, CommandSealState>,
+  validHeroIds?: Set<string>
+): Record<string, CommandSealState> {
+  const out: Record<string, CommandSealState> = {};
+  const seenHeroIds = new Set<string>();
+
+  for (const seal of COMMAND_SEALS) {
+    const st = getCommandSealState(seal.id, commandSeals);
+    let assigned = st.assignedHeroId;
+    if (!st.unlocked || !assigned) {
+      assigned = undefined;
+    } else if (validHeroIds && !validHeroIds.has(assigned)) {
+      assigned = undefined;
+    } else if (seenHeroIds.has(assigned)) {
+      assigned = undefined;
+    } else {
+      seenHeroIds.add(assigned);
+    }
+    out[seal.id] = {
+      unlocked: st.unlocked,
+      level: st.level,
+      progress: st.progress,
+      ...(assigned ? { assignedHeroId: assigned } : {}),
+    };
+  }
+  return out;
+}
+
+export function getHeroAssignedCommandSeal(
+  heroId: string,
+  commandSeals?: Record<string, CommandSealState>
+): {
+  def: CommandSealDef;
+  state: CommandSealState;
+  bonuses: ReturnType<typeof getCommandSealBonusesForLevel>;
+  isHeirloom: boolean;
+} | null {
+  if (!heroId || !commandSeals) return null;
+  for (const seal of COMMAND_SEALS) {
+    const st = getCommandSealState(seal.id, commandSeals);
+    if (st.unlocked && st.assignedHeroId === heroId) {
+      const isHeirloom = seal.heirloomHeroIds.includes(heroId);
+      return {
+        def: seal,
+        state: st,
+        bonuses: getCommandSealBonusesForLevel(seal.id, st.level, isHeirloom),
+        isHeirloom,
+      };
+    }
+  }
+  return null;
+}
+
+export function assignCommandSealToHero(params: {
+  commandSeals?: Record<string, CommandSealState>;
+  sealId: string;
+  heroId: string | undefined;
+  swapIfHeroBusy?: boolean;
+}): {
+  ok: boolean;
+  reason?: string;
+  nextCommandSeals: Record<string, CommandSealState>;
+} {
+  const { commandSeals, sealId, heroId, swapIfHeroBusy = false } = params;
+  const def = COMMAND_SEAL_MAP[sealId];
+  const normalized = normalizeCommandSeals(commandSeals);
+  if (!def) {
+    return { ok: false, reason: '존재하지 않는 군령 병부입니다.', nextCommandSeals: normalized };
+  }
+  const curState = normalized[sealId] ?? getCommandSealState(sealId, normalized);
+  if (!curState.unlocked) {
+    return {
+      ok: false,
+      reason: `${def.name} 병부를 먼저 해금해야 장수에게 수여할 수 있습니다.`,
+      nextCommandSeals: normalized,
+    };
+  }
+
+  if (!heroId) {
+    return {
+      ok: true,
+      nextCommandSeals: {
+        ...normalized,
+        [sealId]: {
+          unlocked: curState.unlocked,
+          level: curState.level,
+          progress: curState.progress,
+        },
+      },
+    };
+  }
+
+  const nextMap: Record<string, CommandSealState> = { ...normalized };
+  for (const otherSeal of COMMAND_SEALS) {
+    if (otherSeal.id === sealId) continue;
+    const otherSt = nextMap[otherSeal.id];
+    if (otherSt?.unlocked && otherSt.assignedHeroId === heroId) {
+      if (!swapIfHeroBusy) {
+        const heroName = HERO_TEMPLATES[heroId]?.name ?? heroId;
+        return {
+          ok: false,
+          reason: `${heroName} 장수는 이미 [${otherSeal.name}] 병부를 패용 중입니다. 병부는 장수당 1개, 종류당 1명만 패용 가능합니다.`,
+          nextCommandSeals: normalized,
+        };
+      }
+      nextMap[otherSeal.id] = {
+        unlocked: otherSt.unlocked,
+        level: otherSt.level,
+        progress: otherSt.progress,
+      };
+    }
+  }
+
+  nextMap[sealId] = {
+    unlocked: curState.unlocked,
+    level: curState.level,
+    progress: curState.progress,
+    assignedHeroId: heroId,
+  };
+
+  return {
+    ok: true,
+    nextCommandSeals: nextMap,
+  };
+}
+
+export interface LegionResonanceEvaluation {
+  equippedCount: 0 | 1 | 2 | 3 | 4;
+  tier: 0 | 1 | 2 | 3;
+  tierLabel: string;
+  tierHanja: string;
+  hasRegiment: boolean;
+  hasFlag: boolean;
+  hasWarArt: boolean;
+  hasCommandSeal: boolean;
+  summary: string;
+  bonuses: {
+    atkPct: number;
+    magPct: number;
+    defPct: number;
+    hpPct: number;
+    critBonus: number;
+    dmgTakenReductionPct: number;
+    startSp: number;
+  };
+}
+
+export function evaluateLegionResonance(params: {
+  heroId: string;
+  specialRegiments?: Record<string, SpecialRegimentState>;
+  strategicFlags?: Record<string, StrategicFlagState>;
+  warArts?: Record<string, WarArtState>;
+  commandSeals?: Record<string, CommandSealState>;
+}): LegionResonanceEvaluation {
+  const hasRegiment = Boolean(getHeroAssignedSpecialRegiment(params.heroId, params.specialRegiments));
+  const hasFlag = Boolean(getHeroAssignedStrategicFlag(params.heroId, params.strategicFlags));
+  const hasWarArt = Boolean(getHeroAssignedWarArt(params.heroId, params.warArts));
+  const hasCommandSeal = Boolean(getHeroAssignedCommandSeal(params.heroId, params.commandSeals));
+
+  const count = ([hasRegiment, hasFlag, hasWarArt, hasCommandSeal].filter(Boolean).length as
+    | 0
+    | 1
+    | 2
+    | 3
+    | 4);
+
+  if (count >= 4) {
+    return {
+      equippedCount: 4,
+      tier: 3,
+      tierLabel: '사대신기 천명 공명',
+      tierHanja: '四大神器 天命共鳴',
+      hasRegiment,
+      hasFlag,
+      hasWarArt,
+      hasCommandSeal,
+      summary: '공·책 +20% · 방·병력 +18% · 치명 +8% · 피격 -8% · 개전 SP +20',
+      bonuses: {
+        atkPct: 20,
+        magPct: 20,
+        defPct: 18,
+        hpPct: 18,
+        critBonus: 8,
+        dmgTakenReductionPct: 8,
+        startSp: 20,
+      },
+    };
+  }
+  if (count === 3) {
+    return {
+      equippedCount: 3,
+      tier: 2,
+      tierLabel: '삼위일체 진세',
+      tierHanja: '三位一體 陣勢',
+      hasRegiment,
+      hasFlag,
+      hasWarArt,
+      hasCommandSeal,
+      summary: '공·책·방·병력 +12% · 치명 +4% · 피격 -4% · 개전 SP +12',
+      bonuses: {
+        atkPct: 12,
+        magPct: 12,
+        defPct: 12,
+        hpPct: 12,
+        critBonus: 4,
+        dmgTakenReductionPct: 4,
+        startSp: 12,
+      },
+    };
+  }
+  if (count === 2) {
+    return {
+      equippedCount: 2,
+      tier: 1,
+      tierLabel: '쌍신기 호응',
+      tierHanja: '雙神器 呼應',
+      hasRegiment,
+      hasFlag,
+      hasWarArt,
+      hasCommandSeal,
+      summary: '공·책·방·병력 +6% · 개전 SP +6',
+      bonuses: {
+        atkPct: 6,
+        magPct: 6,
+        defPct: 6,
+        hpPct: 6,
+        critBonus: 0,
+        dmgTakenReductionPct: 0,
+        startSp: 6,
+      },
+    };
+  }
+  return {
+    equippedCount: count,
+    tier: 0,
+    tierLabel: count === 1 ? '단일 신기 장착 (2종부터 공명)' : '신기 미장착',
+    tierHanja: '未共鳴',
+    hasRegiment,
+    hasFlag,
+    hasWarArt,
+    hasCommandSeal,
+    summary: '병종·군기·병법·병부 중 2종 이상 장착 시 공명 발동',
+    bonuses: {
+      atkPct: 0,
+      magPct: 0,
+      defPct: 0,
+      hpPct: 0,
+      critBonus: 0,
+      dmgTakenReductionPct: 0,
+      startSp: 0,
+    },
+  };
+}
+
+// ============================================================
+// 장수 성좌 잠재 각성 (Constellations) & 장비 명문 각인 (Inscriptions)
+// ============================================================
+export const MAX_CONSTELLATION_RANK = 5;
+
+export const CONSTELLATION_PATH_DEFS: Record<
+  HeroConstellationPath,
+  {
+    id: HeroConstellationPath;
+    name: string;
+    hanja: string;
+    roleLabel: string;
+    accentColor: string;
+    summary: string;
+    perRank: {
+      coreStr: number;
+      coreInt: number;
+      coreLdr: number;
+      coreAgi: number;
+      atkPct: number;
+      magPct: number;
+      defPct: number;
+      hpPct: number;
+      critBonus: number;
+      evadeBonus: number;
+      startSp: number;
+    };
+  }
+> = {
+  POJUN: {
+    id: 'POJUN',
+    name: '파군성',
+    hanja: '破軍星',
+    roleLabel: '돌파 · 무쌍 · 치명 특화',
+    accentColor: '#E55A4A',
+    summary: '성좌 1단계당 무력 +2 · 민첩 +1 · 공격 +4% · 치명 +2%',
+    perRank: {
+      coreStr: 2,
+      coreInt: 0,
+      coreLdr: 0,
+      coreAgi: 1,
+      atkPct: 4,
+      magPct: 0,
+      defPct: 0,
+      hpPct: 0,
+      critBonus: 2,
+      evadeBonus: 0,
+      startSp: 1,
+    },
+  },
+  TIANJI: {
+    id: 'TIANJI',
+    name: '천기성',
+    hanja: '天機星',
+    roleLabel: '책략 · 지략 · 기력 순환 특화',
+    accentColor: '#56D6A7',
+    summary: '성좌 1단계당 지력 +2 · 민첩 +1 · 책략 +4% · 회피 +2% · 개전 SP +3',
+    perRank: {
+      coreStr: 0,
+      coreInt: 2,
+      coreLdr: 0,
+      coreAgi: 1,
+      atkPct: 0,
+      magPct: 4,
+      defPct: 0,
+      hpPct: 0,
+      critBonus: 1,
+      evadeBonus: 2,
+      startSp: 3,
+    },
+  },
+  WUQU: {
+    id: 'WUQU',
+    name: '무곡성',
+    hanja: '武曲星',
+    roleLabel: '통솔 · 철벽 · 군단 생존 특화',
+    accentColor: '#E5B85C',
+    summary: '성좌 1단계당 통솔 +2 · 무력 +1 · 방어 +4% · 병력 +4%',
+    perRank: {
+      coreStr: 1,
+      coreInt: 0,
+      coreLdr: 2,
+      coreAgi: 0,
+      atkPct: 0,
+      magPct: 0,
+      defPct: 4,
+      hpPct: 4,
+      critBonus: 0,
+      evadeBonus: 1,
+      startSp: 2,
+    },
+  },
+};
+
+export function getConstellationUpgradeCost(nextRank: number): {
+  gold: number;
+  fame: number;
+  stones: number;
+} {
+  const r = Math.max(1, Math.min(MAX_CONSTELLATION_RANK, Math.round(nextRank)));
+  return {
+    gold: 260 * r,
+    fame: 35 * r,
+    stones: 2 * r,
+  };
+}
+
+export function getHeroConstellationBonuses(hero: Pick<HeroInstance, 'constellation'>) {
+  const rank = Math.max(0, Math.min(MAX_CONSTELLATION_RANK, Math.round(hero.constellation?.rank ?? 0)));
+  const path = hero.constellation?.path;
+  if (!path || rank <= 0 || !CONSTELLATION_PATH_DEFS[path]) {
+    return {
+      path: path ?? ('POJUN' as HeroConstellationPath),
+      rank: 0,
+      coreStr: 0,
+      coreInt: 0,
+      coreLdr: 0,
+      coreAgi: 0,
+      atkPct: 0,
+      magPct: 0,
+      defPct: 0,
+      hpPct: 0,
+      critBonus: 0,
+      evadeBonus: 0,
+      startSp: 0,
+    };
+  }
+  const p = CONSTELLATION_PATH_DEFS[path].perRank;
+  return {
+    path,
+    rank,
+    coreStr: p.coreStr * rank,
+    coreInt: p.coreInt * rank,
+    coreLdr: p.coreLdr * rank,
+    coreAgi: p.coreAgi * rank,
+    atkPct: p.atkPct * rank,
+    magPct: p.magPct * rank,
+    defPct: p.defPct * rank,
+    hpPct: p.hpPct * rank,
+    critBonus: p.critBonus * rank,
+    evadeBonus: p.evadeBonus * rank,
+    startSp: p.startSp * rank,
+  };
+}
+
+export const ITEM_INSCRIPTION_DEFS: Record<
+  ItemInscriptionId,
+  {
+    id: ItemInscriptionId;
+    label: string;
+    hanja: string;
+    color: string;
+    summary: string;
+    stats: {
+      str?: number;
+      int?: number;
+      ldr?: number;
+      agi?: number;
+      atk?: number;
+      mag?: number;
+      def?: number;
+      hp?: number;
+      crit?: number;
+      evade?: number;
+    };
+  }
+> = {
+  MIGHT: {
+    id: 'MIGHT',
+    label: '패왕 명문',
+    hanja: '霸王銘',
+    color: '#E55A4A',
+    summary: '무력 +2 · 공격력 +18 · 치명 +2%',
+    stats: { str: 2, atk: 18, crit: 2 },
+  },
+  WISDOM: {
+    id: 'WISDOM',
+    label: '천기 명문',
+    hanja: '天機銘',
+    color: '#56D6A7',
+    summary: '지력 +2 · 책략력 +20 · 치명 +2%',
+    stats: { int: 2, mag: 20, crit: 2 },
+  },
+  BASTION: {
+    id: 'BASTION',
+    label: '철벽 명문',
+    hanja: '鐵壁銘',
+    color: '#69B5FF',
+    summary: '통솔 +2 · 방어력 +16 · 체력 +90',
+    stats: { ldr: 2, def: 16, hp: 90 },
+  },
+  SWIFT: {
+    id: 'SWIFT',
+    label: '질풍 명문',
+    hanja: '疾風銘',
+    color: '#A78BFA',
+    summary: '민첩 +3 · 공격 +10 · 회피 +4%',
+    stats: { agi: 3, atk: 10, evade: 4 },
+  },
+  LETHAL: {
+    id: 'LETHAL',
+    label: '필살 명문',
+    hanja: '必殺銘',
+    color: '#E5B85C',
+    summary: '치명 +5% · 공격 +12 · 책략 +12',
+    stats: { crit: 5, atk: 12, mag: 12 },
+  },
+};
+
+export function getItemInscriptionCost(rarity: Rarity): { gold: number; stones: number } {
+  switch (rarity) {
+    case 'MYTHIC':
+      return { gold: 760, stones: 10 };
+    case 'LEGENDARY':
+      return { gold: 560, stones: 7 };
+    case 'EPIC':
+      return { gold: 400, stones: 5 };
+    case 'RARE':
+      return { gold: 280, stones: 3 };
+    default:
+      return { gold: 180, stones: 2 };
+  }
+}
+
+export function getItemInscriptionBonuses(inscription?: ItemInscriptionId) {
+  const def = inscription ? ITEM_INSCRIPTION_DEFS[inscription] : undefined;
+  return {
+    str: def?.stats.str ?? 0,
+    int: def?.stats.int ?? 0,
+    ldr: def?.stats.ldr ?? 0,
+    agi: def?.stats.agi ?? 0,
+    atk: def?.stats.atk ?? 0,
+    mag: def?.stats.mag ?? 0,
+    def: def?.stats.def ?? 0,
+    hp: def?.stats.hp ?? 0,
+    crit: def?.stats.crit ?? 0,
+    evade: def?.stats.evade ?? 0,
+  };
+}
+
 export function getCitadelReadinessStanceDef(
   stanceId?: CitadelReadinessStanceId
 ): CitadelReadinessStanceDef {
@@ -4624,6 +5581,8 @@ export function calculateHeroCoreAndDerived(
     activeCitadelEdicts?: CitadelEdictId[];
     specialRegiments?: Record<string, SpecialRegimentState>;
     strategicFlags?: Record<string, StrategicFlagState>;
+    warArts?: Record<string, WarArtState>;
+    commandSeals?: Record<string, CommandSealState>;
     readinessStanceId?: CitadelReadinessStanceId;
     horses?: HorseInstance[];
     citadelGovernance?: CitadelGovernanceOptions;
@@ -4651,6 +5610,20 @@ export function calculateHeroCoreAndDerived(
   const regTotals = assignedReg?.bonuses.totals ?? {};
   const assignedFlag = getHeroAssignedStrategicFlag(hero.id, options?.strategicFlags);
   const flagTotals = assignedFlag?.bonuses.totals ?? {};
+  const assignedWarArt = getHeroAssignedWarArt(hero.id, options?.warArts);
+  const artTotals = assignedWarArt?.bonuses.totals ?? {};
+  const assignedSeal = getHeroAssignedCommandSeal(hero.id, options?.commandSeals);
+  const sealTotals = assignedSeal?.bonuses.totals ?? {};
+  const legionResonance = evaluateLegionResonance({
+    heroId: hero.id,
+    specialRegiments: options?.specialRegiments,
+    strategicFlags: options?.strategicFlags,
+    warArts: options?.warArts,
+    commandSeals: options?.commandSeals,
+  });
+  const resBonuses = legionResonance.bonuses;
+  const constellationBonuses = getHeroConstellationBonuses(hero);
+
   const stanceDef = getCitadelReadinessStanceDef(
     options?.readinessStanceId ?? options?.citadelGovernance?.readinessStanceId
   );
@@ -4672,10 +5645,50 @@ export function calculateHeroCoreAndDerived(
   const gongsunBonuses = getGongsunMasterDerivedBonuses(hero, activeTroopClass, trainedWithOrbs);
 
   const core: CoreStats = {
-    str: trainedWithOrbs.str + (cls.statBonuses.str ?? 0) + castleBuffs.str + rivalSynergy.coreBonus + (regTotals.coreStr ?? 0) + (flagTotals.coreStr ?? 0) + horseBonuses.coreStr,
-    int: trainedWithOrbs.int + (cls.statBonuses.int ?? 0) + castleBuffs.int + rivalSynergy.coreBonus + (regTotals.coreInt ?? 0) + (flagTotals.coreInt ?? 0) + horseBonuses.coreInt,
-    ldr: trainedWithOrbs.ldr + (cls.statBonuses.ldr ?? 0) + castleBuffs.ldr + rivalSynergy.coreBonus + (regTotals.coreLdr ?? 0) + (flagTotals.coreLdr ?? 0) + horseBonuses.coreLdr,
-    agi: trainedWithOrbs.agi + (cls.statBonuses.agi ?? 0) + castleBuffs.agi + rivalSynergy.coreBonus + (regTotals.coreAgi ?? 0) + (flagTotals.coreAgi ?? 0) + horseBonuses.coreAgi,
+    str:
+      trainedWithOrbs.str +
+      (cls.statBonuses.str ?? 0) +
+      castleBuffs.str +
+      rivalSynergy.coreBonus +
+      (regTotals.coreStr ?? 0) +
+      (flagTotals.coreStr ?? 0) +
+      (artTotals.coreStr ?? 0) +
+      (sealTotals.coreStr ?? 0) +
+      constellationBonuses.coreStr +
+      horseBonuses.coreStr,
+    int:
+      trainedWithOrbs.int +
+      (cls.statBonuses.int ?? 0) +
+      castleBuffs.int +
+      rivalSynergy.coreBonus +
+      (regTotals.coreInt ?? 0) +
+      (flagTotals.coreInt ?? 0) +
+      (artTotals.coreInt ?? 0) +
+      (sealTotals.coreInt ?? 0) +
+      constellationBonuses.coreInt +
+      horseBonuses.coreInt,
+    ldr:
+      trainedWithOrbs.ldr +
+      (cls.statBonuses.ldr ?? 0) +
+      castleBuffs.ldr +
+      rivalSynergy.coreBonus +
+      (regTotals.coreLdr ?? 0) +
+      (flagTotals.coreLdr ?? 0) +
+      (artTotals.coreLdr ?? 0) +
+      (sealTotals.coreLdr ?? 0) +
+      constellationBonuses.coreLdr +
+      horseBonuses.coreLdr,
+    agi:
+      trainedWithOrbs.agi +
+      (cls.statBonuses.agi ?? 0) +
+      castleBuffs.agi +
+      rivalSynergy.coreBonus +
+      (regTotals.coreAgi ?? 0) +
+      (flagTotals.coreAgi ?? 0) +
+      (artTotals.coreAgi ?? 0) +
+      (sealTotals.coreAgi ?? 0) +
+      constellationBonuses.coreAgi +
+      horseBonuses.coreAgi,
   };
 
   let bonusAtk = gongsunBonuses.archerAtkBonus;
@@ -4690,12 +5703,18 @@ export function calculateHeroCoreAndDerived(
     edictCritBonus +
     (regTotals.critBonus ?? 0) +
     (flagTotals.critBonus ?? 0) +
+    (artTotals.critBonus ?? 0) +
+    (sealTotals.critBonus ?? 0) +
+    resBonuses.critBonus +
+    constellationBonuses.critBonus +
     stanceDef.critBonus +
     horseBonuses.critBonus;
   let bonusMove =
     edictMove +
     (regTotals.moveBonus ?? 0) +
     (flagTotals.moveBonus ?? 0) +
+    (artTotals.moveBonus ?? 0) +
+    (sealTotals.moveBonus ?? 0) +
     stanceDef.moveBonus +
     horseBonuses.moveBonus;
 
@@ -4708,7 +5727,12 @@ export function calculateHeroCoreAndDerived(
   }
 
   const techMobilityLv = options?.citadelGovernance?.strategyTechLevels?.tech_tac_mobility ?? 0;
-  let bonusEvade = techMobilityLv * 4 + (flagTotals.evadeBonus ?? 0);
+  let bonusEvade =
+    techMobilityLv * 4 +
+    (flagTotals.evadeBonus ?? 0) +
+    (artTotals.evadeBonus ?? 0) +
+    (sealTotals.evadeBonus ?? 0) +
+    constellationBonuses.evadeBonus;
   if (techMobilityLv >= 2) {
     bonusMove += 1;
   }
@@ -4727,16 +5751,18 @@ export function calculateHeroCoreAndDerived(
     if (!item) continue;
     if (eqSlot === 'WEAPON') equippedWeaponId = item.templateId;
     const st = getItemStatsWithUpgrade(item.templateId, item.upgradeLevel ?? 0);
-    core.str += st.str ?? 0;
-    core.int += st.int ?? 0;
-    core.ldr += st.ldr ?? 0;
-    core.agi += st.agi ?? 0;
-    bonusAtk += st.atk ?? 0;
-    bonusMag += st.mag ?? 0;
-    bonusDef += st.def ?? 0;
-    bonusHp += st.hp ?? 0;
-    bonusCrit += st.crit ?? 0;
+    const insc = getItemInscriptionBonuses(item.inscription);
+    core.str += (st.str ?? 0) + insc.str;
+    core.int += (st.int ?? 0) + insc.int;
+    core.ldr += (st.ldr ?? 0) + insc.ldr;
+    core.agi += (st.agi ?? 0) + insc.agi;
+    bonusAtk += (st.atk ?? 0) + insc.atk;
+    bonusMag += (st.mag ?? 0) + insc.mag;
+    bonusDef += (st.def ?? 0) + insc.def;
+    bonusHp += (st.hp ?? 0) + insc.hp;
+    bonusCrit += (st.crit ?? 0) + insc.crit;
     bonusMove += st.move ?? 0;
+    bonusEvade += insc.evade;
     if (item.templateId === 'arm_baekeun_scale') {
       bonusEvade += 8;
     } else if (item.templateId === 'shp_zouge_skiff') {
@@ -4774,6 +5800,10 @@ export function calculateHeroCoreAndDerived(
         edictAtkPct +
         (regTotals.atkPct ?? 0) +
         (flagTotals.atkPct ?? 0) +
+        (artTotals.atkPct ?? 0) +
+        (sealTotals.atkPct ?? 0) +
+        resBonuses.atkPct +
+        constellationBonuses.atkPct +
         stanceDef.atkPct +
         horseBonuses.atkPct +
         (colBonuses?.atkPct ?? 0) +
@@ -4789,6 +5819,10 @@ export function calculateHeroCoreAndDerived(
         edictMagPct +
         (regTotals.magPct ?? 0) +
         (flagTotals.magPct ?? 0) +
+        (artTotals.magPct ?? 0) +
+        (sealTotals.magPct ?? 0) +
+        resBonuses.magPct +
+        constellationBonuses.magPct +
         stanceDef.magPct +
         horseBonuses.magPct +
         (colBonuses?.magPct ?? 0) +
@@ -4804,6 +5838,10 @@ export function calculateHeroCoreAndDerived(
         edictDefPct +
         (regTotals.defPct ?? 0) +
         (flagTotals.defPct ?? 0) +
+        (artTotals.defPct ?? 0) +
+        (sealTotals.defPct ?? 0) +
+        resBonuses.defPct +
+        constellationBonuses.defPct +
         stanceDef.defPct +
         horseBonuses.defPct +
         (colBonuses?.defPct ?? 0) +
@@ -4818,6 +5856,10 @@ export function calculateHeroCoreAndDerived(
         edictHpPct +
         (regTotals.hpPct ?? 0) +
         (flagTotals.hpPct ?? 0) +
+        (artTotals.hpPct ?? 0) +
+        (sealTotals.hpPct ?? 0) +
+        resBonuses.hpPct +
+        constellationBonuses.hpPct +
         stanceDef.hpPct +
         horseBonuses.hpPct +
         (options?.squadHpPct ?? 0)) /
@@ -5473,6 +6515,34 @@ export function previewAttackDamage(params: {
         Boolean(defender.strategicFlagHeirloomActive)
       ).totals
     : null;
+  const atkWarArtTotals = attacker.warArtId
+    ? getWarArtBonusesForLevel(
+        attacker.warArtId,
+        attacker.warArtLevel ?? 1,
+        Boolean(attacker.warArtHeirloomActive)
+      ).totals
+    : null;
+  const defWarArtTotals = defender.warArtId
+    ? getWarArtBonusesForLevel(
+        defender.warArtId,
+        defender.warArtLevel ?? 1,
+        Boolean(defender.warArtHeirloomActive)
+      ).totals
+    : null;
+  const atkSealTotals = attacker.commandSealId
+    ? getCommandSealBonusesForLevel(
+        attacker.commandSealId,
+        attacker.commandSealLevel ?? 1,
+        Boolean(attacker.commandSealHeirloomActive)
+      ).totals
+    : null;
+  const defSealTotals = defender.commandSealId
+    ? getCommandSealBonusesForLevel(
+        defender.commandSealId,
+        defender.commandSealLevel ?? 1,
+        Boolean(defender.commandSealHeirloomActive)
+      ).totals
+    : null;
   const atkHorseBonuses = attacker.horseSkillIds?.length
     ? getHeroHorseBonuses({
         grade: attacker.horseGrade ?? 'NORMAL',
@@ -5768,9 +6838,13 @@ export function previewAttackDamage(params: {
     );
   const equipFlagAtkBonus = hasMythicFlagAura ? 0.12 : hasImperialFlagAura ? 0.08 : 0;
 
-  // 전장 군기(Strategic Flag) 화속성 보너스 & 반경 내 아군 공격·책략 오라
-  if (attackElement === 'FIRE' && (atkFlagTotals?.fireDmgPct ?? 0) > 0) {
-    atkBonusMult += (atkFlagTotals?.fireDmgPct ?? 0) / 100;
+  // 전장 군기·전술 병법·군령 병부 화속성 보너스 & 반경 내 아군 공격·책략 오라
+  const extraFireBonus =
+    (atkFlagTotals?.fireDmgPct ?? 0) +
+    (atkWarArtTotals?.fireDmgPct ?? 0) +
+    (atkSealTotals?.fireDmgPct ?? 0);
+  if (attackElement === 'FIRE' && extraFireBonus > 0) {
+    atkBonusMult += extraFireBonus / 100;
   }
   const strategicFlagAtkAuraPct = allUnits.reduce((best, u) => {
     if (u.team === attacker.team && u.hp > 0 && u.strategicFlagId) {
@@ -5961,6 +7035,8 @@ export function previewAttackDamage(params: {
       (attacker.troopClass === 'crossbowman' ? 20 : 0) +
         (atkRegTotals?.defPiercePct ?? 0) +
         (atkFlagTotals?.defPiercePct ?? 0) +
+        (atkWarArtTotals?.defPiercePct ?? 0) +
+        (atkSealTotals?.defPiercePct ?? 0) +
         (atkHorseBonuses?.defPiercePct ?? 0) +
         (attacker.castleArmorPiercePct ?? 0) +
         (skill?.id === 'stg_simgong' ? getSkillStageDamagePct('stg_simgong', skillLv) : 0) +
@@ -6101,6 +7177,13 @@ export function previewAttackDamage(params: {
   }
   if ((defFlagTotals?.dmgTakenReductionPct ?? 0) > 0) {
     mitigationMult *= Math.max(0.55, 1 - (defFlagTotals?.dmgTakenReductionPct ?? 0) / 100);
+  }
+  const relicDmgReduce =
+    (defWarArtTotals?.dmgTakenReductionPct ?? 0) +
+    (defSealTotals?.dmgTakenReductionPct ?? 0) +
+    (defender.legionResonanceTier === 3 ? 8 : defender.legionResonanceTier === 2 ? 4 : 0);
+  if (relicDmgReduce > 0) {
+    mitigationMult *= Math.max(0.55, 1 - Math.min(35, relicDmgReduce) / 100);
   }
   const strategicFlagDefAuraPct = allUnits.reduce((best, u) => {
     if (u.team === defender.team && u.hp > 0 && u.strategicFlagId) {
@@ -7343,5 +8426,185 @@ export function getFormationTerrainLabel(formationId: FormationId): string {
       return '평지형';
   }
 }
+
+export const MAX_ITEM_UPGRADE_LEVEL = 10;
+
+export function getItemUpgradeCost(
+  rarity: Rarity,
+  currentLevel: number
+): { gold: number; stones: number; iron: number } | null {
+  const lv = Math.max(0, Math.floor(currentLevel || 0));
+  if (lv >= MAX_ITEM_UPGRADE_LEVEL) return null;
+  const rarityMult =
+    rarity === 'MYTHIC'
+      ? 2.2
+      : rarity === 'LEGENDARY'
+      ? 1.75
+      : rarity === 'EPIC'
+      ? 1.35
+      : rarity === 'RARE'
+      ? 1.05
+      : 0.8;
+  const step = lv + 1;
+  return {
+    gold: Math.round((85 + step * 55) * rarityMult),
+    stones: Math.max(1, Math.round((1 + Math.floor(step / 2)) * (rarity === 'MYTHIC' ? 2 : rarity === 'LEGENDARY' ? 1.5 : 1))),
+    iron: Math.round((8 + step * 5) * rarityMult),
+  };
+}
+
+export function getItemSalvageYield(
+  rarity: Rarity,
+  upgradeLevel = 0
+): { gold: number; stones: number; iron: number } {
+  const lv = Math.max(0, Math.min(MAX_ITEM_UPGRADE_LEVEL, Math.floor(upgradeLevel || 0)));
+  const baseMap: Record<Rarity, { gold: number; stones: number; iron: number }> = {
+    COMMON: { gold: 45, stones: 1, iron: 6 },
+    RARE: { gold: 95, stones: 2, iron: 12 },
+    EPIC: { gold: 185, stones: 4, iron: 22 },
+    LEGENDARY: { gold: 340, stones: 7, iron: 38 },
+    MYTHIC: { gold: 600, stones: 12, iron: 60 },
+  };
+  const base = baseMap[rarity] ?? baseMap.COMMON;
+  let investedGold = 0;
+  let investedStones = 0;
+  let investedIron = 0;
+  for (let i = 0; i < lv; i += 1) {
+    const c = getItemUpgradeCost(rarity, i);
+    if (c) {
+      investedGold += c.gold;
+      investedStones += c.stones;
+      investedIron += c.iron;
+    }
+  }
+  return {
+    gold: base.gold + Math.round(investedGold * 0.5),
+    stones: base.stones + Math.round(investedStones * 0.55),
+    iron: base.iron + Math.round(investedIron * 0.55),
+  };
+}
+
+export interface CommanderTacticDef {
+  id: 'CMD_WAR_DRUM' | 'CMD_IRON_WALL' | 'CMD_CHAIN_FIRE' | 'CMD_AMBUSH_CHAOS';
+  name: string;
+  hanja: string;
+  cpCost: number;
+  targetMode: 'INSTANT' | 'TILE_3X3';
+  summary: string;
+  accentColor: string;
+}
+
+export const COMMANDER_TACTICS: CommanderTacticDef[] = [
+  {
+    id: 'CMD_WAR_DRUM',
+    name: '고취 북소리',
+    hanja: '鼓吹',
+    cpCost: 30,
+    targetMode: 'INSTANT',
+    summary: '생존 전 아군 기력 +20 · 공격력 증가(2턴)',
+    accentColor: '#E5BC66',
+  },
+  {
+    id: 'CMD_IRON_WALL',
+    name: '철벽 방진령',
+    hanja: '鐵壁',
+    cpCost: 35,
+    targetMode: 'INSTANT',
+    summary: '전 아군 보호막·방어 강화(2턴) + 병력 14% 회복',
+    accentColor: '#6BB5F5',
+  },
+  {
+    id: 'CMD_CHAIN_FIRE',
+    name: '연환 화공',
+    hanja: '火攻',
+    cpCost: 45,
+    targetMode: 'TILE_3X3',
+    summary: '지정 3×3 지대에 화염 계략 타격 + 화상(2턴) + 초토화',
+    accentColor: '#E05A47',
+  },
+  {
+    id: 'CMD_AMBUSH_CHAOS',
+    name: '기습 혼란령',
+    hanja: '混亂',
+    cpCost: 40,
+    targetMode: 'TILE_3X3',
+    summary: '지정 3×3 적 사기저하·둔화(2턴) · 중심 적 1턴 혼란',
+    accentColor: '#B277E0',
+  },
+];
+
+export function getInitialCommanderPoints(
+  warAcademyLevel: number,
+  councilStrategistInt = 0
+): number {
+  const academyBonus = Math.max(0, warAcademyLevel) * 4;
+  const intBonus = councilStrategistInt >= 45 ? 12 : councilStrategistInt >= 30 ? 8 : councilStrategistInt >= 20 ? 4 : 0;
+  return Math.min(80, 25 + academyBonus + intBonus);
+}
+
+export function canTriggerHeroDuel(
+  ally: BattleUnit,
+  enemies: BattleUnit[],
+  alreadyUsedThisBattle: boolean
+): BattleUnit[] {
+  if (alreadyUsedThisBattle) return [];
+  if (ally.team !== 'ALLY' || ally.hp <= 0 || ally.hasActed) return [];
+  const incapacitated = ally.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION');
+  if (incapacitated) return [];
+  return enemies.filter((e) => {
+    if (e.hp <= 0) return false;
+    const dist = Math.abs(e.x - ally.x) + Math.abs(e.y - ally.y);
+    if (dist !== 1) return false;
+    return Boolean(e.isBoss || e.level >= ally.level);
+  });
+}
+
+export function evaluateDuelExchange(params: {
+  ally: { str: number; agi: number; ldr: number; name: string };
+  enemy: { str: number; agi: number; ldr: number; name: string };
+  allyStance: 'POWER' | 'GUARD' | 'FEINT';
+  enemyStance: 'POWER' | 'GUARD' | 'FEINT';
+}): {
+  allyDmgRatio: number;
+  enemyDmgRatio: number;
+  stanceOutcome: 'WIN' | 'LOSE' | 'DRAW';
+  log: string;
+} {
+  const { ally, enemy, allyStance, enemyStance } = params;
+  let stanceOutcome: 'WIN' | 'LOSE' | 'DRAW' = 'DRAW';
+  if (
+    (allyStance === 'POWER' && enemyStance === 'GUARD') ||
+    (allyStance === 'GUARD' && enemyStance === 'FEINT') ||
+    (allyStance === 'FEINT' && enemyStance === 'POWER')
+  ) {
+    stanceOutcome = 'WIN';
+  } else if (allyStance !== enemyStance) {
+    stanceOutcome = 'LOSE';
+  }
+
+  const allyScore = ally.str * 1.15 + ally.agi * 0.65 + ally.ldr * 0.45;
+  const enemyScore = enemy.str * 1.15 + enemy.agi * 0.65 + enemy.ldr * 0.45;
+  const diffFactor = Math.max(0.7, Math.min(1.45, allyScore / Math.max(40, enemyScore)));
+
+  const stanceMultEnemy = stanceOutcome === 'WIN' ? 1.45 : stanceOutcome === 'DRAW' ? 1.0 : 0.72;
+  const stanceMultAlly = stanceOutcome === 'WIN' ? 0.55 : stanceOutcome === 'DRAW' ? 0.92 : 1.32;
+
+  const enemyDmgRatio = Number(Math.min(0.42, Math.max(0.14, 0.22 * diffFactor * stanceMultEnemy)).toFixed(3));
+  const allyDmgRatio = Number(Math.min(0.32, Math.max(0.06, (0.14 / diffFactor) * stanceMultAlly)).toFixed(3));
+
+  const stanceLabelMap: Record<'POWER' | 'GUARD' | 'FEINT', string> = {
+    POWER: '맹공 강타',
+    GUARD: '견수 반격',
+    FEINT: '허실 간파',
+  };
+  const outcomeKo = stanceOutcome === 'WIN' ? '우세 제압!' : stanceOutcome === 'LOSE' ? '역습 허용' : '호각 교전';
+  return {
+    allyDmgRatio,
+    enemyDmgRatio,
+    stanceOutcome,
+    log: `${ally.name}[${stanceLabelMap[allyStance]}] vs ${enemy.name}[${stanceLabelMap[enemyStance]}] → ${outcomeKo}`,
+  };
+}
+
 
 

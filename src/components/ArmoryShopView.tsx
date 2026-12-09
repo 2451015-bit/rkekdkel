@@ -8,6 +8,7 @@ import {
   Coins,
   Swords,
   User,
+  Trophy,
 } from 'lucide-react';
 import {
   ITEM_TEMPLATES,
@@ -45,6 +46,7 @@ import { TreasureDetailModal, TreasureSkillModal } from './TreasureModals';
 interface ArmoryShopViewProps {
   gold: number;
   stones: number;
+  fame?: number;
   inventory?: InventoryItem[];
   storedSkillBooks?: Record<string, number>;
   horseItems?: HorseItemBag;
@@ -54,6 +56,7 @@ interface ArmoryShopViewProps {
   onBuyItem?: (templateId: string) => void;
   onBuySupply: (type: 'MANUAL' | 'WINE' | 'STONES') => void;
   onBuyHorseItem?: (type: HorseItemType) => void;
+  onBuyHonorBundle?: (bundleId: string) => { ok: boolean; message: string };
   onPullSkillGacha: (count: 1 | 10) => SkillGachaPullResult[];
   onPullOrbGacha?: (count: 1 | 10) => { ok: boolean; rolledGrades: OrbGrade[]; reason?: string };
   onOpenWarehouseSkillBooks?: () => void;
@@ -61,7 +64,7 @@ interface ArmoryShopViewProps {
   compact?: boolean;
 }
 
-type ShopPortalId = 'WEAPONS' | 'SUPPLIES' | 'SKILL_GACHA' | 'ORB_GACHA';
+type ShopPortalId = 'WEAPONS' | 'SUPPLIES' | 'SKILL_GACHA' | 'ORB_GACHA' | 'HONOR';
 type WeaponRarityFilter = 'ALL' | 'MYTHIC' | 'LEGENDARY' | 'EPIC' | 'RARE';
 type GearCategoryFilter = 'ALL' | Exclude<EquipmentCategory, 'FLAG'>;
 
@@ -119,6 +122,7 @@ const STAT_LABEL_KO: Record<string, string> = {
 export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   gold,
   stones,
+  fame = 0,
   inventory = [],
   storedSkillBooks = {},
   horseItems = { feed: 0, hoof: 0, summonTicket: 0, retrainScroll: 0 },
@@ -128,6 +132,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   onBuyItem,
   onBuySupply,
   onBuyHorseItem,
+  onBuyHonorBundle,
   onPullSkillGacha,
   onPullOrbGacha,
   onOpenWarehouseSkillBooks,
@@ -142,6 +147,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   const [gachaResults, setGachaResults] = useState<SkillGachaPullResult[]>([]);
   const [orbGachaResults, setOrbGachaResults] = useState<OrbGrade[]>([]);
   const [orbGachaFeedback, setOrbGachaFeedback] = useState<string | null>(null);
+  const [honorFeedback, setHonorFeedback] = useState<string | null>(null);
   const [detailTemplate, setDetailTemplate] = useState<ItemTemplate | null>(null);
   const [skillModalState, setSkillModalState] = useState<{
     template: ItemTemplate;
@@ -231,6 +237,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
     { id: 'SUPPLIES', label: '보급품 상점', sub: '교본 · 명주 · 수련석 · 마구간 물품' },
     { id: 'SKILL_GACHA', label: '비서 뽑기', sub: `기본 스킬 ${basicSkills.length}종` },
     { id: 'ORB_GACHA', label: '보주 뽑기', sub: `성혼보주 5등급 · 보유 ${totalOrbsOwned}개` },
+    { id: 'HONOR', label: '위명 공훈 교환소', sub: `보유 위명 ${fame.toLocaleString()} 교환` },
   ];
 
   const renderEventShopCard = (params: {
@@ -390,6 +397,9 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
         <div className={`flex flex-wrap items-center ${compact ? 'gap-1.5 text-[11px]' : 'gap-3 text-xs'} font-mono-num text-[#DFD1BA]`}>
           <span className="px-2 py-0.5 rounded bg-[#140E0C] border border-[#4E3824]">
             창고 비서 <strong className="text-[#FFF2D6]">{totalStoredSkillBooks}권</strong>
+          </span>
+          <span className="px-2 py-0.5 rounded bg-[#140E0C] border border-[#4E3824]">
+            위명 <strong className="text-[#5ED098]">{fame.toLocaleString()}</strong>
           </span>
           <span className="px-2 py-0.5 rounded bg-[#140E0C] border border-[#4E3824]">
             은화 <strong className="text-[#F2C15A]">{gold.toLocaleString()}</strong>
@@ -1256,6 +1266,123 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                           );
                         })}
                       </div>
+                    </div>
+                  </div>
+                )}
+
+                {shopPortal === 'HONOR' && (
+                  <div data-testid="honor-shop-panel" className={compact ? 'space-y-2.5' : 'space-y-4'}>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#7D3A2A]/60">
+                      <div>
+                        <h3 className="text-sm @xl:text-base font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
+                          <Trophy className="w-4 h-4 text-[#F5C469]" />
+                          위명 공훈 교환소 (천하 위명으로 정예 물자 조달)
+                        </h3>
+                        <p className="text-[11px] text-[#E6C7A3]">
+                          전장과 성채에서 쌓은 위명(名聲)을 승급 인장·명장비결·상급 병서·제련석 등 핵심 자원으로 교환합니다.
+                        </p>
+                      </div>
+                      <span className="px-2.5 py-1 rounded bg-[#190F0B] border border-[#7E5A35] text-xs font-mono-num font-bold text-[#5ED098]">
+                        보유 위명 {fame.toLocaleString()}
+                      </span>
+                    </div>
+
+                    {honorFeedback && (
+                      <div className="px-3 py-2 rounded-lg bg-[#231512] border border-[#D4A853]/70 text-xs font-semibold text-[#FFF2D6]">
+                        {honorFeedback}
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-3 gap-3">
+                      {[
+                        {
+                          id: 'honor_seals',
+                          title: '공훈 승급 인장 팩',
+                          rarity: 'LEGENDARY' as Rarity,
+                          cost: 120,
+                          desc: '무장 등급 승급에 필수적인 승급 인장 3개 조달',
+                          rewardLabel: '승급 인장 ×3',
+                        },
+                        {
+                          id: 'honor_master',
+                          title: '명장 비결 서고함',
+                          rarity: 'MYTHIC' as Rarity,
+                          cost: 150,
+                          desc: '공손찬 명장 스킬 레벨업에 필요한 명장비결 120권',
+                          rewardLabel: '명장비결 +120',
+                        },
+                        {
+                          id: 'honor_manuals',
+                          title: '병법 교본 보급함',
+                          rarity: 'EPIC' as Rarity,
+                          cost: 110,
+                          desc: '부대 전직 및 특수 병종 해금용 병종 교본 2개',
+                          rewardLabel: '병종 교본 ×2',
+                        },
+                        {
+                          id: 'honor_wine',
+                          title: '궁중 두강주 하사품',
+                          rarity: 'EPIC' as Rarity,
+                          cost: 100,
+                          desc: '장수 친화도 및 인연 결속을 크게 높이는 두강주 2병',
+                          rewardLabel: '두강주 ×2',
+                        },
+                        {
+                          id: 'honor_stones',
+                          title: '공방 제련 철강 팩',
+                          rarity: 'RARE' as Rarity,
+                          cost: 140,
+                          desc: '보물 제련 강화에 쓰이는 수련 제련석 12개 + 철광 45',
+                          rewardLabel: '제련석 ×12 · 철광 +45',
+                        },
+                        {
+                          id: 'honor_high_books',
+                          title: '상급 병서 고전함',
+                          rarity: 'LEGENDARY' as Rarity,
+                          cost: 180,
+                          desc: '장수 능력치를 영구 수련하는 상급 병서 2권',
+                          rewardLabel: '상급 병서 ×2',
+                        },
+                      ].map((bundle) => {
+                        const canAfford = fame >= bundle.cost && Boolean(onBuyHonorBundle);
+                        return (
+                          <div
+                            key={bundle.id}
+                            className="rounded-xl border border-[#7E5A35] bg-[#1E1012]/90 p-3.5 flex flex-col justify-between gap-2.5 shadow"
+                          >
+                            <div className="space-y-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-sm font-extrabold text-[#FFF3D6]">{bundle.title}</span>
+                                <span
+                                  className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-black/40 border border-white/10"
+                                  style={{ color: RARITY_COLORS[bundle.rarity] }}
+                                >
+                                  {RARITY_KO[bundle.rarity]}
+                                </span>
+                              </div>
+                              <div className="text-xs font-bold text-[#86EFAC]">{bundle.rewardLabel}</div>
+                              <p className="text-[11px] text-[#D8C7B0] leading-snug">{bundle.desc}</p>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={!canAfford}
+                              onClick={() => {
+                                if (!onBuyHonorBundle) return;
+                                const res = onBuyHonorBundle(bundle.id);
+                                setHonorFeedback(res.message);
+                              }}
+                              className={`w-full py-2 px-3 rounded-lg text-xs font-extrabold transition-all flex items-center justify-between ${
+                                canAfford
+                                  ? 'bg-gradient-to-b from-[#9E2B20] to-[#6E1A12] hover:brightness-110 border border-[#E7BC66] text-[#FFF3D4] cursor-pointer'
+                                  : 'bg-[#2A1D1B] border border-[#47332A] text-[#7E6B64] cursor-not-allowed'
+                              }`}
+                            >
+                              <span className="font-mono-num">위명 {bundle.cost}</span>
+                              <span>{canAfford ? '공훈 교환' : '위명 부족'}</span>
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}

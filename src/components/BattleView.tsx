@@ -54,6 +54,7 @@ import {
   makePairKey,
 } from '../data/gameData';
 import {
+  AutoBattleDoctrine,
   BattleResultSummary,
   BattleUnit,
   BondState,
@@ -62,6 +63,8 @@ import {
   CitadelReadinessStanceId,
   CitadelStratagemOpId,
   ComboSkillDef,
+  CommanderTacticId,
+  DuelStance,
   Faction,
   FormationId,
   FormationSlot,
@@ -78,6 +81,7 @@ import {
 } from '../types/game';
 import {
   BattleCoopForecast,
+  COMMANDER_TACTICS,
   CitadelGovernanceOptions,
   MAX_REGIMENT_LEVEL,
   MILITARY_BOOK_GRADE_BY_DIFFICULTY,
@@ -86,8 +90,10 @@ import {
   UnitThreatEnvelope,
   calculateEnemyDerived,
   calculateHeroCoreAndDerived,
+  canTriggerHeroDuel,
   computeCitadelStratagemOpBonus,
   evaluateCollections,
+  evaluateDuelExchange,
   getAdjacentBondedAllies,
   getAllEnemyThreatTiles,
   getBaekmaCounterBlockChance,
@@ -114,6 +120,7 @@ import {
   getHeroHorseBonuses,
   getHeroSpecialRegimentSkillIds,
   getHeroStrategicFlagSkillIds,
+  getInitialCommanderPoints,
   getMilitaryBookDropCount,
   getNansaArrowCount,
   getPromotionLabel,
@@ -201,7 +208,8 @@ const LANE_Y = [0, 1, 3, 4];
 type ActionMode =
   | { kind: 'MOVE_OR_ATTACK' }
   | { kind: 'SKILL'; skill: SkillDef }
-  | { kind: 'COMBO'; combo: ComboSkillDef; partner: BattleUnit };
+  | { kind: 'COMBO'; combo: ComboSkillDef; partner: BattleUnit }
+  | { kind: 'COMMANDER_TACTIC'; tacticId: CommanderTacticId };
 
 type InfoModalTab = 'ABILITY' | 'TREASURE' | 'MASTER';
 
@@ -897,6 +905,33 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const [battleSpeed, setBattleSpeed] = useState<1 | 2>(1);
   const [continuousAuto, setContinuousAuto] = useState(false);
   const [autoRunning, setAutoRunning] = useState(false);
+  const [autoDoctrine, setAutoDoctrine] = useState<AutoBattleDoctrine>('BALANCED');
+  const [commanderPoints, setCommanderPoints] = useState<number>(() => {
+    const stratId = citadelGovernance?.councilStrategistId;
+    const stratHero = stratId ? roster[stratId] : undefined;
+    const stratTpl = stratId ? HERO_TEMPLATES[stratId] : undefined;
+    const strategistInt = stratHero && stratTpl
+      ? (stratTpl.baseStats.int ?? 0) +
+        (stratTpl.growthPerLevel?.int ?? 2) * Math.max(0, (stratHero.level ?? 1) - 1) +
+        (stratHero.allocatedStats?.int ?? 0)
+      : 0;
+    return getInitialCommanderPoints(buildings?.war_academy ?? 0, strategistInt);
+  });
+  const [duelUsedThisBattle, setDuelUsedThisBattle] = useState(false);
+  const [duelModalState, setDuelModalState] = useState<{
+    allyUid: string;
+    enemyUid: string;
+    round: 1 | 2 | 3;
+    logs: string[];
+    allyHp: number;
+    allyMaxHp: number;
+    enemyHp: number;
+    enemyMaxHp: number;
+    allyWins: number;
+    enemyWins: number;
+    finished: boolean;
+    outcomeLabel?: string;
+  } | null>(null);
 
   const [actionMode, setActionMode] = useState<ActionMode>({ kind: 'MOVE_OR_ATTACK' });
   const [cantoUnitUid, setCantoUnitUid] = useState<string | null>(null);
@@ -2533,6 +2568,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
       if (!ended) advanceFocusToNextReadyAlly(nextUnits, attRef.uid);
     }
 
+    if (attRef.team === 'ALLY') {
+      const cpGain = 4 + (killedPrimaryByAttacker ? 6 : 0);
+      setCommanderPoints((cp) => Math.min(100, cp + cpGain));
+    }
+
     return { nextUnits, nextKills };
   };
 
@@ -4064,6 +4104,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
     setActionMode({ kind: 'MOVE_OR_ATTACK' });
     const ended = endedRef.current || checkBattleEnd(nextUnits, nextKills, turn);
     if (!ended && casterRef.team === 'ALLY') {
+      const cpGain = 4 + (killedBySkill > 0 ? 6 : 0);
+      setCommanderPoints((cp) => Math.min(100, cp + cpGain));
       if (skillHopyogiExtra || skillLubuBingzhouExtra) {
         setSelectedUid(casterRef.uid);
       } else {
@@ -4174,6 +4216,258 @@ export const BattleView: React.FC<BattleViewProps> = ({
     addLog(`${unit.name} 방어 태세 정비 (기력 +20).`, 'INFO');
     setActionMode({ kind: 'MOVE_OR_ATTACK' });
     advanceFocusToNextReadyAlly(nextUnits, unit.uid);
+  };
+
+  // Commander Tactic (군주 책략)
+  const executeCommanderTactic = (tacticId: CommanderTacticId, targetX?: number, targetY?: number) => {
+    if (endedRef.current || phase !== 'ALLY' || autoRunning) return;
+    const def = COMMANDER_TACTICS.find((t) => t.id === tacticId);
+    if (!def || commanderPoints < def.cpCost) return;
+
+    setUndoMove(null);
+    setRingUnitUid(null);
+    setShowRingSkills(false);
+    setCommanderPoints((cp) => Math.max(0, cp - def.cpCost));
+    playSfx('war_drum');
+
+    const nextUnits = units.map((u) => ({ ...u, statuses: [...u.statuses] }));
+    const nextTiles = tiles.map((r) => [...r]);
+    const nextKills = { ...killTracker };
+
+    if (tacticId === 'CMD_WAR_DRUM') {
+      nextUnits.forEach((u) => {
+        if (u.team === 'ALLY' && u.hp > 0) {
+          u.sp = Math.min(u.stats.maxSp, u.sp + 20);
+          applyStatusSafe(u, 'ATK_UP', 2);
+          triggerCellVfx(u.x, u.y, 'HEAL_AURA', '#E5BC66');
+          spawnPopup(u.x, u.y, '고취 SP+20', 'INFO');
+        }
+      });
+      triggerImpactBanner('군주 책략 · 고취 북소리', '생존 전 아군 기력 +20 · 공격력 증가(2턴)', '#E5BC66');
+      addLog('[군주 책략] 고취 북소리 발동 — 전 아군 기력 +20 · 공격력 증가(2턴)!', 'SYNERGY');
+    } else if (tacticId === 'CMD_IRON_WALL') {
+      nextUnits.forEach((u) => {
+        if (u.team === 'ALLY' && u.hp > 0) {
+          const heal = Math.max(12, Math.round(u.stats.maxHp * 0.14));
+          u.hp = Math.min(u.stats.maxHp, u.hp + heal);
+          applyStatusSafe(u, 'SHIELD', 2);
+          applyStatusSafe(u, 'DEF_UP', 2);
+          triggerCellVfx(u.x, u.y, 'SHIELD_CLASH', '#6BB5F5');
+          spawnPopup(u.x, u.y, `철벽 ↑${heal}`, 'HEAL');
+        }
+      });
+      triggerImpactBanner('군주 책략 · 철벽 방진령', '전 아군 보호막·방어 강화(2턴) + 병력 14% 회복', '#6BB5F5');
+      addLog('[군주 책략] 철벽 방진령 발동 — 전 아군 보호막·방어 강화(2턴) 및 병력 14% 회복!', 'HEAL');
+    } else if (tacticId === 'CMD_CHAIN_FIRE' && targetX !== undefined && targetY !== undefined) {
+      const livingAllies = nextUnits.filter((u) => u.team === 'ALLY' && u.hp > 0);
+      const avgInt =
+        livingAllies.length > 0
+          ? livingAllies.reduce((acc, u) => acc + (u.int ?? 70), 0) / livingAllies.length
+          : 70;
+      let hitCount = 0;
+      let killCount = 0;
+      for (let dy = -1; dy <= 1; dy += 1) {
+        for (let dx = -1; dx <= 1; dx += 1) {
+          const cx = targetX + dx;
+          const cy = targetY + dy;
+          if (cx < 0 || cx >= COLS || cy < 0 || cy >= ROWS) continue;
+          if (nextTiles[cy][cx] === 'PLAIN' || nextTiles[cy][cx] === 'FOREST') {
+            nextTiles[cy][cx] = 'SCORCHED';
+          }
+          triggerCellVfx(cx, cy, 'FIRE', '#E05A47');
+        }
+      }
+      nextUnits.forEach((u) => {
+        if (
+          u.team === 'ENEMY' &&
+          u.hp > 0 &&
+          Math.abs(u.x - targetX) <= 1 &&
+          Math.abs(u.y - targetY) <= 1
+        ) {
+          hitCount += 1;
+          const rawDmg = Math.round((110 + avgInt * 1.45) * (mission.weather === 'WIND' ? 1.2 : 1));
+          const dmg = Math.max(45, rawDmg - Math.round(u.stats.def * 0.2));
+          u.hp = Math.max(0, u.hp - dmg);
+          triggerHitFlash(u.uid, true);
+          spawnPopup(u.x, u.y, `연환 화공 ↓${dmg}`, 'CRIT');
+          if (u.hp > 0) {
+            applyStatusSafe(u, 'BURN', 2);
+          } else {
+            killCount += 1;
+            const leadAlly = livingAllies[0];
+            if (leadAlly) nextKills[leadAlly.heroId] = (nextKills[leadAlly.heroId] ?? 0) + 1;
+            triggerKillExplosion(u.x, u.y, u.name, 'ALLY', Boolean(u.isBoss));
+          }
+        }
+      });
+      triggerBoardShake(true);
+      triggerImpactBanner('군주 책략 · 연환 화공', `적 ${hitCount}부대 화염 강타${killCount > 0 ? ` · ${killCount}격파` : ''}`, '#E05A47');
+      addLog(`[군주 책략] 연환 화공 — 지정 3×3 초토화 및 적 ${hitCount}부대 화상 피해!`, 'CRIT');
+    } else if (tacticId === 'CMD_AMBUSH_CHAOS' && targetX !== undefined && targetY !== undefined) {
+      let affected = 0;
+      nextUnits.forEach((u) => {
+        if (
+          u.team === 'ENEMY' &&
+          u.hp > 0 &&
+          Math.abs(u.x - targetX) <= 1 &&
+          Math.abs(u.y - targetY) <= 1
+        ) {
+          affected += 1;
+          applyStatusSafe(u, 'MORALE_DOWN', 2);
+          applyStatusSafe(u, 'SLOW', 2);
+          if (u.x === targetX && u.y === targetY) {
+            applyStatusSafe(u, 'CONFUSION', 1);
+          }
+          triggerCellVfx(u.x, u.y, 'BAGUA_SEAL', '#B277E0');
+        }
+      });
+      triggerImpactBanner('군주 책략 · 기습 혼란령', `적 ${affected}부대 사기저하·둔화(2턴)`, '#B277E0');
+      addLog(`[군주 책략] 기습 혼란령 — 3×3 지대 적 ${affected}부대 사기저하·둔화${affected > 0 ? ' · 중심 적 혼란!' : ''}`, 'SYNERGY');
+    }
+
+    setTiles(nextTiles);
+    setKillTracker(nextKills);
+    setUnits(nextUnits);
+    setActionMode({ kind: 'MOVE_OR_ATTACK' });
+    checkBattleEnd(nextUnits, nextKills, turn);
+  };
+
+  // Interactive 3-Round Hero Duel (장수 일기토)
+  const openHeroDuelModal = (ally: BattleUnit, enemy: BattleUnit) => {
+    if (duelUsedThisBattle || endedRef.current) return;
+    setDuelUsedThisBattle(true);
+    setRingUnitUid(null);
+    setShowRingSkills(false);
+    setActionMode({ kind: 'MOVE_OR_ATTACK' });
+    playSfx('war_drum');
+    setDuelModalState({
+      allyUid: ally.uid,
+      enemyUid: enemy.uid,
+      round: 1,
+      logs: [`${ally.name}이(가) ${enemy.name}에게 일기토를 신청했습니다!`],
+      allyHp: ally.hp,
+      allyMaxHp: ally.stats.maxHp,
+      enemyHp: enemy.hp,
+      enemyMaxHp: enemy.stats.maxHp,
+      allyWins: 0,
+      enemyWins: 0,
+      finished: false,
+    });
+  };
+
+  const handleDuelStance = (allyStance: DuelStance) => {
+    if (!duelModalState || duelModalState.finished) return;
+    const allyUnit = units.find((u) => u.uid === duelModalState.allyUid);
+    const enemyUnit = units.find((u) => u.uid === duelModalState.enemyUid);
+    if (!allyUnit || !enemyUnit) {
+      setDuelModalState(null);
+      return;
+    }
+    const stances: DuelStance[] = ['POWER', 'GUARD', 'FEINT'];
+    const enemyStance = stances[Math.floor(Math.random() * stances.length)];
+    const ex = evaluateDuelExchange({
+      ally: {
+        str: allyUnit.str ?? Math.round(allyUnit.stats.atk * 0.45),
+        agi: Math.round(allyUnit.stats.spd * 0.7),
+        ldr: allyUnit.ldr ?? Math.round(allyUnit.stats.def * 0.5),
+        name: allyUnit.name,
+      },
+      enemy: {
+        str: Math.round(enemyUnit.stats.atk * 0.45),
+        agi: Math.round(enemyUnit.stats.spd * 0.7),
+        ldr: Math.round(enemyUnit.stats.def * 0.5),
+        name: enemyUnit.name,
+      },
+      allyStance,
+      enemyStance,
+    });
+    const dmgToEnemy = Math.max(25, Math.round(duelModalState.enemyMaxHp * ex.enemyDmgRatio));
+    const dmgToAlly = Math.max(10, Math.round(duelModalState.allyMaxHp * ex.allyDmgRatio));
+    const nextEnemyHp = Math.max(0, duelModalState.enemyHp - dmgToEnemy);
+    const nextAllyHp = Math.max(1, duelModalState.allyHp - dmgToAlly);
+    const nextAllyWins = duelModalState.allyWins + (ex.stanceOutcome === 'WIN' ? 1 : 0);
+    const nextEnemyWins = duelModalState.enemyWins + (ex.stanceOutcome === 'LOSE' ? 1 : 0);
+    const isLastRound = duelModalState.round >= 3 || nextEnemyHp === 0;
+    const roundLog = `[${duelModalState.round}합] ${ex.log} (적 -${dmgToEnemy} / 아군 -${dmgToAlly})`;
+
+    if (!isLastRound) {
+      playSfx(ex.stanceOutcome === 'WIN' ? 'crit' : 'hit');
+      setDuelModalState({
+        ...duelModalState,
+        round: (duelModalState.round + 1) as 1 | 2 | 3,
+        allyHp: nextAllyHp,
+        enemyHp: nextEnemyHp,
+        allyWins: nextAllyWins,
+        enemyWins: nextEnemyWins,
+        logs: [...duelModalState.logs, roundLog],
+      });
+      return;
+    }
+
+    const wonDuel = nextEnemyHp === 0 || nextAllyWins >= nextEnemyWins;
+    const outcomeLabel = nextEnemyHp === 0
+      ? `${enemyUnit.name} 일기토 격파!`
+      : wonDuel
+      ? `${allyUnit.name} 일기토 판정승! (사기 상승 · SP +25)`
+      : `${enemyUnit.name}과 호각 접전 (경험·기력 +15)`;
+
+    const nextUnits = units.map((u) => {
+      if (u.uid === allyUnit.uid) {
+        const nextStatuses = wonDuel
+          ? [...u.statuses.filter((s) => s.type !== 'ATK_UP'), { type: 'ATK_UP' as StatusEffectType, turns: 2 }]
+          : u.statuses;
+        return {
+          ...u,
+          hp: nextAllyHp,
+          sp: Math.min(u.stats.maxSp, u.sp + (wonDuel ? 25 : 15)),
+          hasActed: true,
+          hasMoved: true,
+          statuses: nextStatuses,
+        };
+      }
+      if (u.uid === enemyUnit.uid) {
+        const nextStatuses =
+          nextEnemyHp > 0 && wonDuel
+            ? [...u.statuses.filter((s) => s.type !== 'MORALE_DOWN'), { type: 'MORALE_DOWN' as StatusEffectType, turns: 2 }]
+            : u.statuses;
+        return {
+          ...u,
+          hp: nextEnemyHp,
+          statuses: nextStatuses,
+        };
+      }
+      return u;
+    });
+
+    const nextKills = { ...killTracker };
+    if (nextEnemyHp === 0) {
+      nextKills[allyUnit.heroId] = (nextKills[allyUnit.heroId] ?? 0) + 1;
+      triggerKillExplosion(enemyUnit.x, enemyUnit.y, enemyUnit.name, 'ALLY', Boolean(enemyUnit.isBoss));
+    } else {
+      triggerCellVfx(enemyUnit.x, enemyUnit.y, 'GOLDEN_CROSS_SLASH', '#F5B041');
+      playSfx(wonDuel ? 'victory' : 'hit');
+    }
+
+    setKillTracker(nextKills);
+    setUnits(nextUnits);
+    setCommanderPoints((cp) => Math.min(100, cp + (wonDuel ? 15 : 8)));
+    addLog(`[장수 일기토] ${outcomeLabel}`, wonDuel ? 'VICTORY' : 'INFO');
+
+    setDuelModalState({
+      ...duelModalState,
+      allyHp: nextAllyHp,
+      enemyHp: nextEnemyHp,
+      allyWins: nextAllyWins,
+      enemyWins: nextEnemyWins,
+      logs: [...duelModalState.logs, roundLog, outcomeLabel],
+      finished: true,
+      outcomeLabel,
+    });
+
+    const ended = checkBattleEnd(nextUnits, nextKills, turn);
+    if (!ended) {
+      advanceFocusToNextReadyAlly(nextUnits, allyUnit.uid);
+    }
   };
 
   // Run Enemy AI Phase (with active Enemy Skills, Boss Enrage & Role-Aware Positioning!)
@@ -4448,6 +4742,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           wonsaTurnUsesRef.current = 0;
           setWonsaTurnUses(0);
           nanchamUsedUnitUidsRef.current.clear();
+          setCommanderPoints((cp) => Math.min(100, cp + 8));
           setPhase('ALLY');
           setAutoRunning(false);
           const firstReady = workingUnits.find(
@@ -5064,12 +5359,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
           const lv = ally.skillLevels[sk.id] ?? 1;
           return (ally.cooldowns[sk.id] ?? 0) === 0 && ally.sp >= getSkillEffectiveSpCost(sk, lv);
         });
+      const healPctThreshold = autoDoctrine === 'AGGRESSIVE' ? 0.35 : autoDoctrine === 'DEFENSIVE' ? 0.78 : 0.58;
       if (healSk) {
         const injured = simUnits.find(
           (u) =>
             u.team === 'ALLY' &&
             u.hp > 0 &&
-            (u.hp <= u.stats.maxHp * 0.58 ||
+            (u.hp <= u.stats.maxHp * healPctThreshold ||
               ((healSk.id === 'tac_calm' || healSk.id === 'bk_qingnang_heal') &&
                 u.statuses.some((s) => NEGATIVE_STATUS_TYPES.includes(s.type)) &&
                 u.hp <= u.stats.maxHp * 0.9)) &&
@@ -5095,10 +5391,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
           const lv = ally.skillLevels[sk.id] ?? 1;
           return (ally.cooldowns[sk.id] ?? 0) === 0 && ally.sp >= getSkillEffectiveSpCost(sk, lv);
         });
+      const supportHpThreshold = autoDoctrine === 'DEFENSIVE' ? 0.92 : autoDoctrine === 'AGGRESSIVE' ? 0.45 : 0.72;
       if (
         supportSk &&
         ((supportSk.id === 'hlm_clear_mind' && ally.statuses.some((s) => NEGATIVE_STATUS_TYPES.includes(s.type))) ||
-          (ally.hp <= ally.stats.maxHp * 0.72 && !ally.statuses.some((s) => s.type === (supportSk.statusEffect ?? 'SHIELD'))))
+          (ally.hp <= ally.stats.maxHp * supportHpThreshold && !ally.statuses.some((s) => s.type === (supportSk.statusEffect ?? 'SHIELD'))))
       ) {
         const res = executeSkill(ally, supportSk, ally.x, ally.y, simUnits, simKills, simTiles);
         simUnits = res.nextUnits;
@@ -5111,13 +5408,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
         return;
       }
 
-      // Pick highest priority enemy
+      // Pick highest priority enemy modulated by autoDoctrine
       let bestTarget = enemies[0];
       let bestScore = -9999;
       for (const e of enemies) {
         const d = manhattanDist(ally.x, ally.y, e.x, e.y);
         const tm = getTroopMultiplier(ally.troopClass, e.troopClass).mult;
-        const sc = tm * 45 - d * 10 + (1 - e.hp / e.stats.maxHp) * 30;
+        const lowHpWeight = autoDoctrine === 'AGGRESSIVE' ? 45 : 30;
+        const bossBonus = autoDoctrine === 'AGGRESSIVE' && e.isBoss ? 18 : 0;
+        const distPenalty = autoDoctrine === 'AGGRESSIVE' ? d * 7 : autoDoctrine === 'DEFENSIVE' ? d * 13 : d * 10;
+        const sc = tm * 45 - distPenalty + (1 - e.hp / e.stats.maxHp) * lowHpWeight + bossBonus;
         if (sc > bestScore) {
           bestScore = sc;
           bestTarget = e;
@@ -5229,6 +5529,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
     }
 
     if (endedRef.current || phase !== 'ALLY' || autoRunning) return;
+
+    if (actionMode.kind === 'COMMANDER_TACTIC') {
+      executeCommanderTactic(actionMode.tacticId, x, y);
+      return;
+    }
 
     if (actionMode.kind === 'COMBO' && selectedUnit) {
       if (isSelectedIncapacitated) {
@@ -5351,7 +5656,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
   // AoE preview helper for hovered cell
   const activeAoeRadius =
-    actionMode.kind === 'SKILL'
+    actionMode.kind === 'COMMANDER_TACTIC'
+      ? 1
+      : actionMode.kind === 'SKILL'
       ? selectedUnit
         ? getEffectiveSkillAoeRadius(selectedUnit, actionMode.skill)
         : actionMode.skill.aoeRadius
@@ -5359,16 +5666,19 @@ export const BattleView: React.FC<BattleViewProps> = ({
       ? actionMode.combo.aoeRadius
       : 0;
   const activeCastRange =
-    actionMode.kind === 'SKILL'
+    actionMode.kind === 'COMMANDER_TACTIC'
+      ? 99
+      : actionMode.kind === 'SKILL'
       ? actionMode.skill.range
       : actionMode.kind === 'COMBO'
       ? actionMode.combo.range
       : 0;
   const isHoverCellValidTarget = Boolean(
     hoveredCell &&
-      selectedUnit &&
-      activeCastRange > 0 &&
-      manhattanDist(selectedUnit.x, selectedUnit.y, hoveredCell.x, hoveredCell.y) <= activeCastRange
+      (actionMode.kind === 'COMMANDER_TACTIC' ||
+        (selectedUnit &&
+          activeCastRange > 0 &&
+          manhattanDist(selectedUnit.x, selectedUnit.y, hoveredCell.x, hoveredCell.y) <= activeCastRange))
   );
 
   // Derived metadata for Screenshot 6 Modal (무장 정보)
@@ -5544,6 +5854,26 @@ export const BattleView: React.FC<BattleViewProps> = ({
         estimatedTotal: totalDmg,
         maxCritRate: 0,
         lethalCount,
+      };
+    }
+
+    if (actionMode.kind === 'COMMANDER_TACTIC') {
+      const tacticDef = COMMANDER_TACTICS.find((t) => t.id === actionMode.tacticId);
+      const targets = units.filter(
+        (u) =>
+          u.team === 'ENEMY' &&
+          u.hp > 0 &&
+          Math.abs(u.x - tx) <= 1 &&
+          Math.abs(u.y - ty) <= 1
+      );
+      return {
+        skillName: tacticDef?.name ?? '군주 책략',
+        kind: 'OFFENSE' as const,
+        targetCount: targets.length,
+        primaryName: targets[0]?.name ?? '지정 3×3 지대',
+        estimatedTotal: actionMode.tacticId === 'CMD_CHAIN_FIRE' ? targets.length * 185 : 0,
+        maxCritRate: 0,
+        lethalCount: 0,
       };
     }
 
@@ -6436,11 +6766,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 </div>
               </div>
 
-              {(actionMode.kind === 'SKILL' || actionMode.kind === 'COMBO') ? (
+              {(actionMode.kind === 'SKILL' || actionMode.kind === 'COMBO' || actionMode.kind === 'COMMANDER_TACTIC') ? (
                 <div className="flex items-center gap-1.5 rounded-md bg-[#231911]/95 border border-[#D4A853] px-2 py-0.5 shadow">
                   <Sparkles className="w-3 h-3 text-[#F5B041] shrink-0" />
                   <span className="text-[10.5px] font-bold text-[#F5E6C8] truncate">
-                    {actionMode.kind === 'SKILL' ? actionMode.skill.name : actionMode.combo.name} · 대상 선택
+                    {actionMode.kind === 'COMMANDER_TACTIC'
+                      ? COMMANDER_TACTICS.find((t) => t.id === actionMode.tacticId)?.name ?? '군주 책략'
+                      : actionMode.kind === 'SKILL'
+                      ? actionMode.skill.name
+                      : actionMode.combo.name}{' '}
+                    · 대상 선택
                   </span>
                   <button
                     onClick={() => {
@@ -6449,7 +6784,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     }}
                     className="px-1.5 py-0.5 rounded bg-[#9E2B22] hover:bg-[#B8352B] border border-[#E7C673] text-[10px] font-bold text-[#FFF4D6] cursor-pointer whitespace-nowrap shrink-0"
                   >
-                    스킬 종료
+                    조준 취소
                   </button>
                 </div>
               ) : battleCry ? (
@@ -6627,6 +6962,28 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 </button>
 
                 <button
+                  type="button"
+                  data-testid="battle-doctrine-btn"
+                  onClick={() =>
+                    setAutoDoctrine((prev) =>
+                      prev === 'BALANCED' ? 'AGGRESSIVE' : prev === 'AGGRESSIVE' ? 'DEFENSIVE' : 'BALANCED'
+                    )
+                  }
+                  title="자동전투 전술 교리 전환 (균형 / 맹공 / 수비)"
+                  className={`inline-flex items-center gap-1 ${
+                    compact ? 'px-1.5 py-0.5 text-[9.5px]' : 'px-2 py-0.5 text-[10.5px]'
+                  } rounded font-bold border cursor-pointer whitespace-nowrap shrink-0 ${
+                    autoDoctrine === 'AGGRESSIVE'
+                      ? 'bg-[#4E1B16] border-[#E05A47] text-[#FFD8D0]'
+                      : autoDoctrine === 'DEFENSIVE'
+                      ? 'bg-[#172F46] border-[#6BB5F5] text-[#DCEFFF]'
+                      : 'bg-[#20252E] border-[#4A3B28] text-[#E5BC66]'
+                  }`}
+                >
+                  {autoDoctrine === 'AGGRESSIVE' ? '맹공' : autoDoctrine === 'DEFENSIVE' ? '수비' : '균형'}
+                </button>
+
+                <button
                   onClick={() => setContinuousAuto((v) => !v)}
                   className={`inline-flex items-center gap-1 ${
                     compact ? 'px-1.5 py-0.5 text-[9.5px]' : 'px-2 py-0.5 text-[10.5px]'
@@ -6673,6 +7030,51 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 </button>
               </div>
             </div>
+
+            {/* Row 3: Commander Tactics Bar (군주 책략) */}
+            {phase === 'ALLY' && !autoRunning && !endedRef.current && (
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar rounded-md bg-[#130F0B]/92 border border-[#5B452C]/80 px-2 py-0.5">
+                <span className="shrink-0 font-mono-num text-[10px] font-bold text-[#F5D689] pr-1.5 border-r border-[#3B2D1F]">
+                  군략 {commanderPoints}/100
+                </span>
+                {COMMANDER_TACTICS.map((t) => {
+                  const isAiming = actionMode.kind === 'COMMANDER_TACTIC' && actionMode.tacticId === t.id;
+                  const canAfford = commanderPoints >= t.cpCost;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      data-testid={`cmd-tactic-${t.id}`}
+                      disabled={!canAfford}
+                      title={`${t.name} (${t.cpCost} 군략) — ${t.summary}`}
+                      onClick={() => {
+                        if (!canAfford) return;
+                        if (t.targetMode === 'INSTANT') {
+                          executeCommanderTactic(t.id);
+                        } else if (isAiming) {
+                          setActionMode({ kind: 'MOVE_OR_ATTACK' });
+                        } else {
+                          setRingUnitUid(null);
+                          setShowRingSkills(false);
+                          setActionMode({ kind: 'COMMANDER_TACTIC', tacticId: t.id });
+                        }
+                      }}
+                      className={`inline-flex items-center gap-1 px-2 py-[2px] rounded border text-[9.5px] font-bold whitespace-nowrap shrink-0 transition-all ${
+                        isAiming
+                          ? 'bg-[#6A2B1D] border-[#FFE08A] text-[#FFF4DC] cursor-pointer'
+                          : canAfford
+                          ? 'bg-[#221912] hover:bg-[#332417] border-[#7A5E39] text-[#EFE3CC] cursor-pointer'
+                          : 'bg-[#15110D] border-[#2C2319] text-[#6E6356] cursor-not-allowed'
+                      }`}
+                    >
+                      <span style={{ color: canAfford ? t.accentColor : '#6E6356' }}>[{t.hanja}]</span>
+                      <span>{t.name}</span>
+                      <span className="font-mono-num text-[9px] text-[#C7B390]">{t.cpCost}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
 
@@ -6736,14 +7138,17 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 manhattanDist(selectedUnit.x, selectedUnit.y, x, y) <= selectedEffRange;
 
               const isSkillRange =
-                (actionMode.kind === 'SKILL' || actionMode.kind === 'COMBO') &&
-                selectedUnit &&
-                manhattanDist(selectedUnit.x, selectedUnit.y, x, y) <= activeCastRange;
+                actionMode.kind === 'COMMANDER_TACTIC' ||
+                ((actionMode.kind === 'SKILL' || actionMode.kind === 'COMBO') &&
+                  selectedUnit &&
+                  manhattanDist(selectedUnit.x, selectedUnit.y, x, y) <= activeCastRange);
 
               const isAoePreview =
                 isHoverCellValidTarget &&
                 hoveredCell &&
-                manhattanDist(hoveredCell.x, hoveredCell.y, x, y) <= activeAoeRadius;
+                (actionMode.kind === 'COMMANDER_TACTIC'
+                  ? Math.max(Math.abs(hoveredCell.x - x), Math.abs(hoveredCell.y - y)) <= 1
+                  : manhattanDist(hoveredCell.x, hoveredCell.y, x, y) <= activeAoeRadius);
 
               const isFlashing = Boolean(unit && flashingUids[unit.uid]);
               const actingKind = unit ? actingAnims[unit.uid] : undefined;
@@ -7670,6 +8075,32 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         <span className={`${compact ? 'text-[9px]' : 'text-[10px]'} font-bold leading-tight mt-0.5`}>방어</span>
                       </button>
                     )}
+
+                    {/* TOP-RIGHT / BOTTOM-RIGHT: 일기토 (adjacent boss or equal+ enemy, once per battle) */}
+                    {(() => {
+                      const duelTargets = canTriggerHeroDuel(
+                        ringUnit,
+                        units.filter((u) => u.team === 'ENEMY'),
+                        duelUsedThisBattle
+                      );
+                      if (duelTargets.length === 0) return null;
+                      const primaryDuelTarget = duelTargets.find((e) => e.isBoss) ?? duelTargets[0];
+                      return (
+                        <button
+                          data-testid="radial-duel-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openHeroDuelModal(ringUnit, primaryDuelTarget);
+                          }}
+                          className={`pointer-events-auto absolute top-0 ${
+                            compact ? 'right-1 w-10 h-10' : 'right-2 w-12 h-12'
+                          } rounded-full bg-gradient-to-b from-[#9A3A15] to-[#521C07] border-2 border-[#F5B041] shadow-[0_0_14px_rgba(245,176,65,0.75)] flex flex-col items-center justify-center text-[#FFF6DC] hover:scale-105 transition-transform cursor-pointer`}
+                        >
+                          <Swords className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-[#FDE047]`} />
+                          <span className={`${compact ? 'text-[8.5px]' : 'text-[9.5px]'} font-black leading-tight mt-0.5`}>일기토</span>
+                        </button>
+                      );
+                    })()}
 
                     {/* BOTTOM-RIGHT: 이동취소 (when moved this turn) */}
                     {canUndoSelectedMove && undoMove?.uid === ringUnit.uid && (
@@ -8816,6 +9247,115 @@ export const BattleView: React.FC<BattleViewProps> = ({
           </div>
         </div>
       )}
+      {/* Hero Duel Modal (3합 장수 일기토 결전) */}
+      {duelModalState && (() => {
+        const dAlly = units.find((u) => u.uid === duelModalState.allyUid);
+        const dEnemy = units.find((u) => u.uid === duelModalState.enemyUid);
+        if (!dAlly || !dEnemy) return null;
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/82 p-3">
+            <div className="w-full max-w-lg rounded-xl bg-[#19130D] border-2 border-[#D4A853] p-4 shadow-2xl space-y-3 text-xs text-[#F2E7CF]">
+              <div className="flex items-center justify-between border-b border-[#493725] pb-2">
+                <div className="flex items-center gap-2 font-black text-sm text-[#F5D689]">
+                  <Swords className="w-4 h-4 text-[#F5B041]" />
+                  장수 일기토 결전 · {duelModalState.finished ? '결산 완료' : `제 ${duelModalState.round} / 3 합`}
+                </div>
+                <span className="font-mono-num text-[11px] text-[#CBB897]">
+                  승패 {duelModalState.allyWins} : {duelModalState.enemyWins}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-lg bg-[#142219] border border-[#4CA97E]/70 p-2.5 space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <HeroPortrait src={dAlly.portraitUrl} name={dAlly.name} element={dAlly.element} size="xs" />
+                    <div className="min-w-0">
+                      <div className="font-bold text-[#EEFFF6] truncate">{dAlly.name}</div>
+                      <div className="font-mono-num text-[10px] text-[#9CF0C4]">공 {dAlly.stats.atk} · 방 {dAlly.stats.def}</div>
+                    </div>
+                  </div>
+                  <div className="h-2 rounded bg-[#0E1611] overflow-hidden border border-[#2C4B38]">
+                    <div
+                      className="h-full bg-[#4CA97E] transition-all"
+                      style={{ width: `${Math.max(0, Math.round((duelModalState.allyHp / duelModalState.allyMaxHp) * 100))}%` }}
+                    />
+                  </div>
+                  <div className="font-mono-num text-[10px] text-right text-[#D7F5E5]">
+                    {duelModalState.allyHp} / {duelModalState.allyMaxHp}
+                  </div>
+                </div>
+
+                <div className="rounded-lg bg-[#2A1514] border border-[#E05A47]/70 p-2.5 space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <HeroPortrait src={dEnemy.portraitUrl} name={dEnemy.name} element={dEnemy.element} size="xs" />
+                    <div className="min-w-0">
+                      <div className="font-bold text-[#FFF0ED] truncate">{dEnemy.isBoss ? '★ ' : ''}{dEnemy.name}</div>
+                      <div className="font-mono-num text-[10px] text-[#FFB8AE]">공 {dEnemy.stats.atk} · 방 {dEnemy.stats.def}</div>
+                    </div>
+                  </div>
+                  <div className="h-2 rounded bg-[#180C0B] overflow-hidden border border-[#5C2922]">
+                    <div
+                      className="h-full bg-[#E05A47] transition-all"
+                      style={{ width: `${Math.max(0, Math.round((duelModalState.enemyHp / duelModalState.enemyMaxHp) * 100))}%` }}
+                    />
+                  </div>
+                  <div className="font-mono-num text-[10px] text-right text-[#FFD8D2]">
+                    {duelModalState.enemyHp} / {duelModalState.enemyMaxHp}
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-lg bg-[#110D09] border border-[#3B2D1F] p-2 max-h-28 overflow-y-auto space-y-1 text-[11px] text-[#E6D7BA]">
+                {duelModalState.logs.map((line, i) => (
+                  <div key={i}>{line}</div>
+                ))}
+              </div>
+
+              {!duelModalState.finished ? (
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    data-testid="duel-stance-power"
+                    onClick={() => handleDuelStance('POWER')}
+                    className="py-2 px-2 rounded-lg bg-[#6B2318] hover:bg-[#842C1F] border border-[#E05A47] font-bold text-[#FFF3D1] cursor-pointer"
+                  >
+                    <div>맹공 강타</div>
+                    <div className="text-[9.5px] font-normal text-[#FFCAC0]">견수 제압</div>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="duel-stance-guard"
+                    onClick={() => handleDuelStance('GUARD')}
+                    className="py-2 px-2 rounded-lg bg-[#1C3854] hover:bg-[#25496E] border border-[#6BB5F5] font-bold text-[#E6F4FF] cursor-pointer"
+                  >
+                    <div>견수 반격</div>
+                    <div className="text-[9.5px] font-normal text-[#B4DAFF]">허실 제압</div>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="duel-stance-feint"
+                    onClick={() => handleDuelStance('FEINT')}
+                    className="py-2 px-2 rounded-lg bg-[#38274F] hover:bg-[#493469] border border-[#B277E0] font-bold text-[#F5EAFF] cursor-pointer"
+                  >
+                    <div>허실 간파</div>
+                    <div className="text-[9.5px] font-normal text-[#DEC2FF]">맹공 제압</div>
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  data-testid="duel-close-btn"
+                  onClick={() => setDuelModalState(null)}
+                  className="w-full py-2 rounded-lg bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] text-[#17110A] font-black cursor-pointer"
+                >
+                  전장으로 복귀 ({duelModalState.outcomeLabel})
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Tactical Field Guide Modal (전장 도감) */}
       {showFieldGuideModal && (
         <div

@@ -56,6 +56,18 @@ import {
   STRATEGIC_FLAG_MAP,
 } from '../data/strategicFlags';
 import {
+  MAX_WAR_ART_LEVEL,
+  WAR_ARTS,
+  WAR_ART_CAMPS,
+  WAR_ART_MAP,
+} from '../data/warArts';
+import {
+  COMMAND_SEALS,
+  COMMAND_SEAL_CAMPS,
+  COMMAND_SEAL_MAP,
+  MAX_COMMAND_SEAL_LEVEL,
+} from '../data/commandSeals';
+import {
   CITADEL_DIPLOMACY_ACTIONS,
   CITADEL_READINESS_STANCES,
   CITADEL_STRATAGEM_OPS,
@@ -64,6 +76,7 @@ import {
   BattleUnit,
   BondState,
   BuildingId,
+  CommandSealState,
   FormationId,
   HeroInstance,
   HeroPromotionTier,
@@ -71,13 +84,16 @@ import {
   SpecialRegimentState,
   StrategicFlagState,
   TerrainType,
+  WarArtState,
 } from '../types/game';
 import { buildSimPreset, getSimAvgPartyLevel, simulateBattle } from './battleSim';
 import {
   BOOK_EXP_PER_GAIN,
+  COMMANDER_TACTICS,
   GONGSUNZAN_MAX_RANK,
   GONGSUNZAN_MAX_SKILL_LEVEL,
   MAX_EQUIPPED_SKILLS,
+  MAX_ITEM_UPGRADE_LEVEL,
   MILITARY_BOOK_GRADE_BY_DIFFICULTY,
   applyBookExpGain,
   applyOrbToHero,
@@ -136,6 +152,7 @@ import {
   assignStrategicFlagToHero,
   canHeroUseExclusiveItem,
   canHeroUseExclusiveTroopClass,
+  canTriggerHeroDuel,
   canUnlockSpecialRegiment,
   canUnlockStrategicFlag,
   computeCitadelStratagemOpBonus,
@@ -143,6 +160,7 @@ import {
   createRandomBasicHorse,
   dismantleAllNonLegendSkillBooks,
   dismantleStoredSkillBook,
+  evaluateDuelExchange,
   feedHorse,
   getAllEnemyThreatTiles,
   getBaekmaCounterBlockChance,
@@ -179,7 +197,10 @@ import {
   getSkillStageDamagePct,
   getElementMasteryBonusPct,
   getElementTrainCost,
+  getInitialCommanderPoints,
+  getItemSalvageYield,
   getItemStatsWithUpgrade,
+  getItemUpgradeCost,
   getBuildingUpgradeCost,
   getCitadelBuildCostDiscountPct,
   getSpecialRegimentBonusesForLevel,
@@ -208,6 +229,25 @@ import {
   shouldShowUnitBanner,
   unitHasSkill,
   unitHasWeapon,
+  canUnlockWarArt,
+  getWarArtState,
+  getWarArtBonusesForLevel,
+  normalizeWarArts,
+  getHeroAssignedWarArt,
+  assignWarArtToHero,
+  canUnlockCommandSeal,
+  getCommandSealState,
+  getCommandSealBonusesForLevel,
+  normalizeCommandSeals,
+  getHeroAssignedCommandSeal,
+  assignCommandSealToHero,
+  evaluateLegionResonance,
+  CONSTELLATION_PATH_DEFS,
+  getConstellationUpgradeCost,
+  getHeroConstellationBonuses,
+  ITEM_INSCRIPTION_DEFS,
+  getItemInscriptionCost,
+  getItemInscriptionBonuses,
 } from './combatMath';
 
 const ALL_FORMATIONS: FormationId[] = [
@@ -4287,6 +4327,366 @@ test('Battlefield regiment banner visibility and formation terrain labels', () =
   assert.equal(getFormationTerrainLabel('ANHANG'), '기동형');
   assert.equal(getFormationTerrainLabel('CRESCENT'), '기습형');
 });
+
+test('Item forge costs, salvage recovery, commander tactics CP, and hero duel evaluation work cleanly', () => {
+  const epicLv0 = getItemUpgradeCost('EPIC', 0);
+  const mythicLv0 = getItemUpgradeCost('MYTHIC', 0);
+  assert.ok(epicLv0 && mythicLv0);
+  assert.ok(mythicLv0.gold > epicLv0.gold && mythicLv0.stones > epicLv0.stones);
+  assert.equal(getItemUpgradeCost('LEGENDARY', MAX_ITEM_UPGRADE_LEVEL), null);
+
+  const salvage0 = getItemSalvageYield('LEGENDARY', 0);
+  const salvage4 = getItemSalvageYield('LEGENDARY', 4);
+  assert.ok(salvage4.gold > salvage0.gold);
+  assert.ok(salvage4.stones > salvage0.stones);
+  assert.ok(salvage4.iron > salvage0.iron);
+
+  assert.equal(COMMANDER_TACTICS.length, 4);
+  const initCp = getInitialCommanderPoints(3, 92);
+  assert.ok(initCp >= 45 && initCp <= 80);
+
+  const ally = makeBattleUnitFixture('guanyu', 'CRANE', 'ALLY', 2, 2);
+  const adjBoss: BattleUnit = {
+    ...makeBattleUnitFixture('lubu', 'FISH', 'ENEMY', 3, 2),
+    isBoss: true,
+    level: ally.level,
+  };
+  const farEnemy: BattleUnit = {
+    ...makeBattleUnitFixture('caocao', 'SQUARE', 'ENEMY', 5, 2),
+    isBoss: true,
+  };
+  const duelTargets = canTriggerHeroDuel(ally, [adjBoss, farEnemy], false);
+  assert.equal(duelTargets.length, 1);
+  assert.equal(duelTargets[0].uid, adjBoss.uid);
+  assert.equal(canTriggerHeroDuel(ally, [adjBoss], true).length, 0);
+
+  const winEx = evaluateDuelExchange({
+    ally: { str: 98, agi: 82, ldr: 88, name: '관우' },
+    enemy: { str: 90, agi: 80, ldr: 82, name: '여포' },
+    allyStance: 'POWER',
+    enemyStance: 'GUARD',
+  });
+  const loseEx = evaluateDuelExchange({
+    ally: { str: 98, agi: 82, ldr: 88, name: '관우' },
+    enemy: { str: 90, agi: 80, ldr: 82, name: '여포' },
+    allyStance: 'POWER',
+    enemyStance: 'FEINT',
+  });
+  assert.equal(winEx.stanceOutcome, 'WIN');
+  assert.equal(loseEx.stanceOutcome, 'LOSE');
+  assert.ok(winEx.enemyDmgRatio > loseEx.enemyDmgRatio);
+  assert.ok(winEx.allyDmgRatio < loseEx.allyDmgRatio);
+});
+
+test('War Arts (9) & Command Seals (9): camps, unlock gating, Lv.1..10 scaling, 1:1 non-duplicate assignment, and combat stats', () => {
+  // 1. Structure & catalog integrity (3 camps x 3 items each = 9 War Arts & 9 Command Seals)
+  assert.equal(WAR_ART_CAMPS.length, 3);
+  assert.equal(WAR_ARTS.length, 9);
+  assert.equal(MAX_WAR_ART_LEVEL, 10);
+  const warArtIds = new Set(WAR_ARTS.map((a) => a.id));
+  assert.equal(warArtIds.size, 9);
+
+  for (const camp of WAR_ART_CAMPS) {
+    assert.equal(camp.arts.length, 3, `WarArt camp ${camp.id} must have 3 tiered items`);
+    assert.equal(camp.arts[0].defaultUnlocked, true);
+    assert.equal(camp.arts[1].requiredArtId, camp.arts[0].id);
+    assert.equal(camp.arts[1].requiredArtLevel, 10);
+    assert.equal(camp.arts[2].requiredArtId, camp.arts[1].id);
+    assert.equal(camp.arts[2].requiredArtLevel, 10);
+  }
+  for (const art of WAR_ARTS) {
+    assert.ok(WAR_ART_MAP[art.id]);
+    assert.ok(art.heirloomHeroIds.length >= 1);
+    for (const hid of art.heirloomHeroIds) {
+      assert.ok(HERO_TEMPLATES[hid], `WarArt ${art.id} references invalid hero ${hid}`);
+    }
+    assert.deepEqual(
+      art.trainingMilestones.map((m) => m.level),
+      [1, 3, 5, 7, 10]
+    );
+  }
+
+  assert.equal(COMMAND_SEAL_CAMPS.length, 3);
+  assert.equal(COMMAND_SEALS.length, 9);
+  assert.equal(MAX_COMMAND_SEAL_LEVEL, 10);
+  const sealIds = new Set(COMMAND_SEALS.map((s) => s.id));
+  assert.equal(sealIds.size, 9);
+
+  for (const camp of COMMAND_SEAL_CAMPS) {
+    assert.equal(camp.seals.length, 3, `CommandSeal camp ${camp.id} must have 3 tiered items`);
+    assert.equal(camp.seals[0].defaultUnlocked, true);
+    assert.equal(camp.seals[1].requiredSealId, camp.seals[0].id);
+    assert.equal(camp.seals[1].requiredSealLevel, 10);
+    assert.equal(camp.seals[2].requiredSealId, camp.seals[1].id);
+    assert.equal(camp.seals[2].requiredSealLevel, 10);
+  }
+  for (const seal of COMMAND_SEALS) {
+    assert.ok(COMMAND_SEAL_MAP[seal.id]);
+    assert.ok(seal.heirloomHeroIds.length >= 1);
+    for (const hid of seal.heirloomHeroIds) {
+      assert.ok(HERO_TEMPLATES[hid], `CommandSeal ${seal.id} references invalid hero ${hid}`);
+    }
+    assert.deepEqual(
+      seal.trainingMilestones.map((m) => m.level),
+      [1, 3, 5, 7, 10]
+    );
+  }
+
+  // 2. Lv.10 prerequisite unlock gating
+  const initArts = normalizeWarArts();
+  assert.equal(canUnlockWarArt('art_taigong_six_secret', initArts).ok, false);
+  const artTier1Lv9: Record<string, WarArtState> = {
+    ...initArts,
+    art_wuzi_discipline: { ...getWarArtState('art_wuzi_discipline', initArts), level: 9 },
+  };
+  assert.equal(canUnlockWarArt('art_taigong_six_secret', artTier1Lv9).ok, false);
+  const artTier1Lv10: Record<string, WarArtState> = {
+    ...artTier1Lv9,
+    art_wuzi_discipline: { ...artTier1Lv9.art_wuzi_discipline, level: 10, progress: 100 },
+  };
+  assert.equal(canUnlockWarArt('art_taigong_six_secret', artTier1Lv10).ok, true);
+  assert.equal(canUnlockWarArt('art_weiliao_fury', artTier1Lv10).ok, false);
+
+  const initSeals = normalizeCommandSeals();
+  assert.equal(canUnlockCommandSeal('seal_imperial_general', initSeals).ok, false);
+  const sealTier1Lv10: Record<string, CommandSealState> = {
+    ...initSeals,
+    seal_bronze_tiger: { ...getCommandSealState('seal_bronze_tiger', initSeals), level: 10, progress: 100 },
+  };
+  assert.equal(canUnlockCommandSeal('seal_imperial_general', sealTier1Lv10).ok, true);
+  assert.equal(canUnlockCommandSeal('seal_dragon_tiger', sealTier1Lv10).ok, false);
+
+  // 3. Lv.1 -> Lv.10 milestone & heirloom scaling
+  const artLv1 = getWarArtBonusesForLevel('art_wuzi_discipline', 1, false);
+  const artLv10Heir = getWarArtBonusesForLevel('art_wuzi_discipline', 10, true);
+  assert.equal(artLv1.unlockedMilestones.length, 1);
+  assert.equal(artLv10Heir.unlockedMilestones.length, 5);
+  assert.ok((artLv10Heir.totals.atkPct ?? 0) > (artLv1.totals.atkPct ?? 0));
+  assert.ok((artLv10Heir.heirloomTotals.atkPct ?? 0) > 0);
+
+  const sealLv1 = getCommandSealBonusesForLevel('seal_bronze_tiger', 1, false);
+  const sealLv10Heir = getCommandSealBonusesForLevel('seal_bronze_tiger', 10, true);
+  assert.equal(sealLv1.unlockedMilestones.length, 1);
+  assert.equal(sealLv10Heir.unlockedMilestones.length, 5);
+  assert.ok((sealLv10Heir.totals.defPct ?? 0) > (sealLv1.totals.defPct ?? 0));
+  assert.ok((sealLv10Heir.heirloomTotals.defPct ?? 0) > 0);
+
+  // 4. 1:1 non-duplicate assignment & swapIfHeroBusy + deduplication
+  const unlockedArts: Record<string, WarArtState> = normalizeWarArts({
+    art_wuzi_discipline: { unlocked: true, level: 4, progress: 0 },
+    art_sunzi_deception: { unlocked: true, level: 2, progress: 0 },
+  });
+  const a1 = assignWarArtToHero({ warArts: unlockedArts, artId: 'art_wuzi_discipline', heroId: 'zhangliao' });
+  assert.equal(a1.ok, true);
+  assert.equal(getHeroAssignedWarArt('zhangliao', a1.nextWarArts)?.def.id, 'art_wuzi_discipline');
+  assert.equal(getHeroAssignedWarArt('zhangliao', a1.nextWarArts)?.isHeirloom, true);
+
+  const aDupBlocked = assignWarArtToHero({
+    warArts: a1.nextWarArts,
+    artId: 'art_sunzi_deception',
+    heroId: 'zhangliao',
+    swapIfHeroBusy: false,
+  });
+  assert.equal(aDupBlocked.ok, false);
+
+  const aSwapped = assignWarArtToHero({
+    warArts: a1.nextWarArts,
+    artId: 'art_sunzi_deception',
+    heroId: 'zhangliao',
+    swapIfHeroBusy: true,
+  });
+  assert.equal(aSwapped.ok, true);
+  assert.equal(getHeroAssignedWarArt('zhangliao', aSwapped.nextWarArts)?.def.id, 'art_sunzi_deception');
+  assert.equal(aSwapped.nextWarArts.art_wuzi_discipline.assignedHeroId, undefined);
+
+  const unlockedSeals: Record<string, CommandSealState> = normalizeCommandSeals({
+    seal_bronze_tiger: { unlocked: true, level: 4, progress: 0 },
+    seal_chancellor_jade: { unlocked: true, level: 2, progress: 0 },
+  });
+  const s1 = assignCommandSealToHero({ commandSeals: unlockedSeals, sealId: 'seal_bronze_tiger', heroId: 'zhangfei' });
+  assert.equal(s1.ok, true);
+  assert.equal(getHeroAssignedCommandSeal('zhangfei', s1.nextCommandSeals)?.isHeirloom, true);
+  const sDupBlocked = assignCommandSealToHero({
+    commandSeals: s1.nextCommandSeals,
+    sealId: 'seal_chancellor_jade',
+    heroId: 'zhangfei',
+    swapIfHeroBusy: false,
+  });
+  assert.equal(sDupBlocked.ok, false);
+  const sSwapped = assignCommandSealToHero({
+    commandSeals: s1.nextCommandSeals,
+    sealId: 'seal_chancellor_jade',
+    heroId: 'zhangfei',
+    swapIfHeroBusy: true,
+  });
+  assert.equal(sSwapped.ok, true);
+  assert.equal(getHeroAssignedCommandSeal('zhangfei', sSwapped.nextCommandSeals)?.def.id, 'seal_chancellor_jade');
+
+  const dedupedArts = normalizeWarArts({
+    art_wuzi_discipline: { unlocked: true, level: 2, progress: 0, assignedHeroId: 'caocao' },
+    art_sunzi_deception: { unlocked: true, level: 2, progress: 0, assignedHeroId: 'caocao' },
+  });
+  assert.equal(dedupedArts.art_wuzi_discipline.assignedHeroId, 'caocao');
+  assert.equal(dedupedArts.art_sunzi_deception.assignedHeroId, undefined);
+
+  const dedupedSeals = normalizeCommandSeals({
+    seal_bronze_tiger: { unlocked: true, level: 2, progress: 0, assignedHeroId: 'caocao' },
+    seal_chancellor_jade: { unlocked: true, level: 2, progress: 0, assignedHeroId: 'caocao' },
+  });
+  assert.equal(dedupedSeals.seal_bronze_tiger.assignedHeroId, 'caocao');
+  assert.equal(dedupedSeals.seal_chancellor_jade.assignedHeroId, undefined);
+});
+
+test('Four-Relic Legion Resonance, Hero Constellations, Equipment Inscriptions, and battleSim integration', () => {
+  const heroId = 'zhaoyun';
+  const regMap: Record<string, SpecialRegimentState> = {
+    baekma: { unlocked: true, level: 5, progress: 0, assignedHeroId: heroId },
+  };
+  const flagMap: Record<string, StrategicFlagState> = {
+    flag_baekma: { unlocked: true, level: 5, progress: 0, assignedHeroId: heroId },
+  };
+  const artMap: Record<string, WarArtState> = {
+    art_wuzi_discipline: { unlocked: true, level: 5, progress: 0, assignedHeroId: heroId },
+  };
+  const sealMap: Record<string, CommandSealState> = {
+    seal_bronze_tiger: { unlocked: true, level: 5, progress: 0, assignedHeroId: heroId },
+  };
+
+  // 1. Resonance tiers: 0 -> 1 -> 2 (쌍신기) -> 3 (삼위일체) -> 4 (사대신기 천명 공명)
+  const res0 = evaluateLegionResonance({ heroId });
+  assert.equal(res0.tier, 0);
+  assert.equal(res0.equippedCount, 0);
+
+  const res1 = evaluateLegionResonance({ heroId, specialRegiments: regMap });
+  assert.equal(res1.tier, 0);
+  assert.equal(res1.equippedCount, 1);
+
+  const res2 = evaluateLegionResonance({ heroId, specialRegiments: regMap, strategicFlags: flagMap });
+  assert.equal(res2.tier, 1);
+  assert.equal(res2.tierLabel, '쌍신기 호응');
+  assert.equal(res2.bonuses.atkPct, 6);
+
+  const res3 = evaluateLegionResonance({
+    heroId,
+    specialRegiments: regMap,
+    strategicFlags: flagMap,
+    warArts: artMap,
+  });
+  assert.equal(res3.tier, 2);
+  assert.equal(res3.tierLabel, '삼위일체 진세');
+  assert.equal(res3.bonuses.atkPct, 12);
+
+  const res4 = evaluateLegionResonance({
+    heroId,
+    specialRegiments: regMap,
+    strategicFlags: flagMap,
+    warArts: artMap,
+    commandSeals: sealMap,
+  });
+  assert.equal(res4.tier, 3);
+  assert.equal(res4.tierLabel, '사대신기 천명 공명');
+  assert.equal(res4.bonuses.atkPct, 20);
+  assert.equal(res4.bonuses.startSp, 20);
+
+  // 2. Hero Constellation paths (POJUN / TIANJI / WUQU) rank 0..5 & cost
+  assert.ok(CONSTELLATION_PATH_DEFS.POJUN && CONSTELLATION_PATH_DEFS.TIANJI && CONSTELLATION_PATH_DEFS.WUQU);
+  assert.deepEqual(getConstellationUpgradeCost(1), { gold: 260, fame: 35, stones: 2 });
+  assert.deepEqual(getConstellationUpgradeCost(5), { gold: 1300, fame: 175, stones: 10 });
+
+  const pojunRank0 = getHeroConstellationBonuses({ constellation: { path: 'POJUN', rank: 0 } });
+  assert.equal(pojunRank0.coreStr, 0);
+  const pojunRank5 = getHeroConstellationBonuses({ constellation: { path: 'POJUN', rank: 5 } });
+  assert.equal(pojunRank5.coreStr, 10);
+  assert.equal(pojunRank5.atkPct, 20);
+  assert.equal(pojunRank5.critBonus, 10);
+
+  const tianjiRank3 = getHeroConstellationBonuses({ constellation: { path: 'TIANJI', rank: 3 } });
+  assert.equal(tianjiRank3.coreInt, 6);
+  assert.equal(tianjiRank3.magPct, 12);
+  assert.equal(tianjiRank3.startSp, 9);
+
+  const wuquRank4 = getHeroConstellationBonuses({ constellation: { path: 'WUQU', rank: 4 } });
+  assert.equal(wuquRank4.coreLdr, 8);
+  assert.equal(wuquRank4.defPct, 16);
+  assert.equal(wuquRank4.hpPct, 16);
+
+  // 3. Equipment Inscription defs, costs & bonuses
+  for (const insId of ['MIGHT', 'WISDOM', 'BASTION', 'SWIFT', 'LETHAL'] as const) {
+    assert.ok(ITEM_INSCRIPTION_DEFS[insId]);
+  }
+  assert.deepEqual(getItemInscriptionCost('MYTHIC'), { gold: 760, stones: 10 });
+  assert.deepEqual(getItemInscriptionCost('COMMON'), { gold: 180, stones: 2 });
+  assert.equal(getItemInscriptionBonuses('MIGHT').atk, 18);
+  assert.equal(getItemInscriptionBonuses('BASTION').hp, 90);
+  assert.equal(getItemInscriptionBonuses(undefined).atk, 0);
+
+  // 4. Combined propagation into calculateHeroCoreAndDerived & simulateBattle
+  const baseHero = makeHeroFixture('zhaoyun', 4);
+  const bareCalc = calculateHeroCoreAndDerived(baseHero, [], DEFAULT_BUILDINGS);
+
+  const etchedWeapon: InventoryItem = {
+    instanceId: 'ins_wpn_test',
+    templateId: 'wpn_dragon_spear',
+    upgradeLevel: 2,
+    inscription: 'MIGHT',
+  };
+  const unEtchedWeapon: InventoryItem = {
+    instanceId: 'ins_wpn_test',
+    templateId: 'wpn_dragon_spear',
+    upgradeLevel: 2,
+  };
+  const weaponOnlyCalc = calculateHeroCoreAndDerived(
+    { ...baseHero, equippedItems: { WEAPON: 'ins_wpn_test' } },
+    [unEtchedWeapon],
+    DEFAULT_BUILDINGS
+  );
+  const inscribedCalc = calculateHeroCoreAndDerived(
+    { ...baseHero, equippedItems: { WEAPON: 'ins_wpn_test' } },
+    [etchedWeapon],
+    DEFAULT_BUILDINGS
+  );
+  assert.equal(inscribedCalc.core.str, weaponOnlyCalc.core.str + 2);
+  assert.ok(inscribedCalc.derived.atk > weaponOnlyCalc.derived.atk);
+
+  const constellationCalc = calculateHeroCoreAndDerived(
+    { ...baseHero, constellation: { path: 'POJUN', rank: 5 } },
+    [],
+    DEFAULT_BUILDINGS
+  );
+  assert.equal(constellationCalc.core.str, bareCalc.core.str + 10);
+  assert.ok(constellationCalc.derived.atk > bareCalc.derived.atk);
+
+  const resonantCalc = calculateHeroCoreAndDerived(
+    { ...baseHero, constellation: { path: 'POJUN', rank: 5 }, equippedItems: { WEAPON: 'ins_wpn_test' } },
+    [etchedWeapon],
+    DEFAULT_BUILDINGS,
+    {
+      specialRegiments: regMap,
+      strategicFlags: flagMap,
+      warArts: artMap,
+      commandSeals: sealMap,
+    }
+  );
+  assert.ok(resonantCalc.derived.atk > inscribedCalc.derived.atk);
+  assert.ok(resonantCalc.derived.def > bareCalc.derived.def);
+  assert.ok(resonantCalc.derived.maxHp > bareCalc.derived.maxHp);
+
+  // End-to-end simulateBattle with War Arts + Command Seals populated on SimPartyPreset
+  const preset = buildSimPreset('ENDGAME_NEW_GEAR');
+  const firstHeroId = preset.slots[0]?.heroId;
+  assert.ok(firstHeroId);
+  preset.warArts = {
+    art_wuzi_discipline: { unlocked: true, level: 8, progress: 0, assignedHeroId: firstHeroId },
+  };
+  preset.commandSeals = {
+    seal_bronze_tiger: { unlocked: true, level: 8, progress: 0, assignedHeroId: firstHeroId },
+  };
+  const simMission = scaleMissionToDifficulty(generateSandboxMissions(14, 1)[0], 4);
+  const simRes = simulateBattle(preset, simMission, 777);
+  assert.ok(['ALLY', 'ENEMY', 'DRAW'].includes(simRes.winner));
+  assert.ok(simRes.turns >= 1);
+});
+
 
 
 

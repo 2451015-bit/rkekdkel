@@ -61,22 +61,28 @@ import {
   CitadelCivicActionId,
   CitadelCouncilOrderId,
   CitadelDiplomacyActionId,
+  CitadelDispatchMissionId,
+  CitadelDispatchSlot,
   CitadelEdictId,
   CitadelPolicyId,
   CitadelReadinessStanceId,
   CitadelStratagemOpId,
   CitadelWorkshopMaterialId,
+  CommandSealState,
   CoreStats,
   FormationId,
+  FormationPreset,
   FormationSlot,
   GachaBannerId,
   GachaHistoryEntry,
   GameSaveState,
+  HeroConstellationPath,
   HeroInstance,
   HorseInstance,
   HorseItemBag,
   HorseItemType,
   InventoryItem,
+  ItemInscriptionId,
   ItemSlot,
   MilitaryBookGrade,
   MissionDef,
@@ -86,6 +92,7 @@ import {
   SpecialRegimentState,
   StrategicFlagState,
   TroopClassId,
+  WarArtState,
   BattleHistoryRecord,
   DailyQuestId,
 } from './types/game';
@@ -110,6 +117,14 @@ import {
   STRATEGIC_FLAG_MAP,
 } from './data/strategicFlags';
 import {
+  MAX_WAR_ART_LEVEL,
+  WAR_ART_MAP,
+} from './data/warArts';
+import {
+  COMMAND_SEAL_MAP,
+  MAX_COMMAND_SEAL_LEVEL,
+} from './data/commandSeals';
+import {
   applyProgressionReward,
   applyResearchTech,
   autoAssignBestCitadelOfficers,
@@ -125,15 +140,21 @@ import {
   incrementDailyQuest,
   normalizeDailyQuestState,
   pickNextImperialEventId,
+  resolveCitadelDispatchesOnAdvanceDay,
   resolveImperialEventChoice,
   validateImportedSaveJson,
+  CITADEL_DISPATCH_DEFS,
 } from './utils/progressionLogic';
 import {
+  CONSTELLATION_PATH_DEFS,
   HORSE_ITEM_DEFS,
+  ITEM_INSCRIPTION_DEFS,
+  MAX_CONSTELLATION_RANK,
   MAX_ELEMENT_LEVEL,
   MAX_EQUIPPED_SKILLS,
   MAX_FORMATION_LEVEL,
   MAX_HORSE_LEVEL,
+  MAX_ITEM_UPGRADE_LEVEL,
   MAX_REGIMENT_LEVEL,
   MAX_SKILL_LEVEL,
   SKILL_FRAGMENT_NAME,
@@ -141,13 +162,17 @@ import {
   applyBookExpGain,
   applyOrbToHero,
   applyStoredSkillBookToHero,
+  assignCommandSealToHero,
   assignHorseToHero,
   assignSpecialRegimentToHero,
   assignStrategicFlagToHero,
+  assignWarArtToHero,
   canHeroUseExclusiveItem,
   canHeroUseExclusiveTroopClass,
+  canUnlockCommandSeal,
   canUnlockSpecialRegiment,
   canUnlockStrategicFlag,
+  canUnlockWarArt,
   convertFragmentsToRandomSkillBook,
   createRandomBasicHorse,
   dismantleAllNonLegendSkillBooks,
@@ -162,6 +187,8 @@ import {
   getCitadelGovernanceMetrics,
   getCitadelReadinessStanceDef,
   getCitadelSeason,
+  getCommandSealState,
+  getConstellationUpgradeCost,
   getCouncilStrategistBonus,
   getDailyWorkshopMaterialYields,
   getElementTrainCost,
@@ -175,6 +202,9 @@ import {
   getHeroActiveTroopClass,
   getHeroAffectionCap,
   getHeroOrbBonusStats,
+  getItemInscriptionCost,
+  getItemSalvageYield,
+  getItemUpgradeCost,
   getNextGongsunMasterRankDef,
   getNextPromotionCost,
   getPromotionLabel,
@@ -184,12 +214,15 @@ import {
   getSkillPromoteCost,
   getSpecialRegimentState,
   getStrategicFlagState,
+  getWarArtState,
   hasSkillLevelSystem,
+  normalizeCommandSeals,
   normalizeHorseItems,
   normalizeHorses,
   normalizeOrbBag,
   normalizeSpecialRegiments,
   normalizeStrategicFlags,
+  normalizeWarArts,
   produceCitadelOrbs,
   retrainHorseSkills,
   rollOrbGacha,
@@ -203,6 +236,7 @@ import { HeroRosterView } from './components/HeroRosterView';
 import { WarehouseView } from './components/WarehouseView';
 import { InteractionView } from './components/InteractionView';
 import { TroopHallView } from './components/TroopHallView';
+import { RelicHallView } from './components/RelicHallView';
 import { ArmoryShopView } from './components/ArmoryShopView';
 import { CodexSectionTab, CodexView } from './components/CodexView';
 import { BattleView } from './components/BattleView';
@@ -212,7 +246,15 @@ import { WarLedgerModal } from './components/WarLedgerModal';
 import { StrategyTechModal } from './components/StrategyTechModal';
 import { ImperialEventModal } from './components/ImperialEventModal';
 
-type NavTab = 'CITADEL' | 'EXPEDITION' | 'ROSTER' | 'WAREHOUSE' | 'INTERACTION' | 'TROOP_HALL' | 'ARMORY';
+type NavTab =
+  | 'CITADEL'
+  | 'EXPEDITION'
+  | 'ROSTER'
+  | 'WAREHOUSE'
+  | 'INTERACTION'
+  | 'TROOP_HALL'
+  | 'RELIC_HALL'
+  | 'ARMORY';
 
 const STORAGE_KEY = 'gunwoongjeon_save_v1';
 
@@ -420,6 +462,8 @@ function createEmptySave(): GameSaveState {
     droppedMilitaryBooks: { LOW: 1, MID: 0, HIGH: 0, LEGEND: 0 },
     specialRegiments: normalizeSpecialRegiments({}),
     strategicFlags: normalizeStrategicFlags({}),
+    warArts: normalizeWarArts({}),
+    commandSeals: normalizeCommandSeals({}),
     horses: [
       createRandomBasicHorse({
         id: 'horse_starter_1',
@@ -456,6 +500,11 @@ function createEmptySave(): GameSaveState {
     citadelTaxLevyUsedToday: false,
     citadelReliefUsedToday: false,
     citadelDefenseDoneToday: false,
+    formationPresets: {},
+    citadelDispatches: [],
+    lastArenaRewardDay: 0,
+    claimedAffectionRewardKeys: [],
+    lastJointTrainingDay: 0,
     soundMuted: false,
     missionsSeed: 1,
   };
@@ -495,7 +544,16 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
         const slot = ITEM_TEMPLATES[it.templateId]?.slot;
         return Boolean(slot);
       })
-      .map((it) => ({ ...it, upgradeLevel: 0 }));
+      .map((it) => ({
+        ...it,
+        upgradeLevel:
+          typeof it.upgradeLevel === 'number' && Number.isFinite(it.upgradeLevel)
+            ? Math.max(0, Math.min(MAX_ITEM_UPGRADE_LEVEL, Math.floor(it.upgradeLevel)))
+            : 0,
+        ...(it.inscription && it.inscription in ITEM_INSCRIPTION_DEFS
+          ? { inscription: it.inscription }
+          : {}),
+      }));
     const validItemIds = new Set(nextInventory.map((it) => it.instanceId));
 
     const rawRoster = parsed.roster ?? {};
@@ -631,6 +689,18 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
         legendAwakened: false,
         equippedItems: eq,
         formationId: h.formationId ?? parsed.formationId ?? 'CRANE',
+        ...(h.constellation &&
+        h.constellation.path in CONSTELLATION_PATH_DEFS
+          ? {
+              constellation: {
+                path: h.constellation.path,
+                rank: Math.max(
+                  0,
+                  Math.min(MAX_CONSTELLATION_RANK, Math.floor(h.constellation.rank ?? 0))
+                ),
+              },
+            }
+          : {}),
       };
     }
 
@@ -741,6 +811,11 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
       ),
       strategicFlags: normalizeStrategicFlags(
         parsed.strategicFlags,
+        new Set(Object.keys(hydratedRoster))
+      ),
+      warArts: normalizeWarArts(parsed.warArts, new Set(Object.keys(hydratedRoster))),
+      commandSeals: normalizeCommandSeals(
+        parsed.commandSeals,
         new Set(Object.keys(hydratedRoster))
       ),
       horses:
@@ -909,9 +984,93 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
       citadelTaxLevyUsedToday: Boolean(parsed.citadelTaxLevyUsedToday),
       citadelReliefUsedToday: Boolean(parsed.citadelReliefUsedToday),
       citadelDefenseDoneToday: Boolean(parsed.citadelDefenseDoneToday),
+      formationPresets: (() => {
+        const out: Record<number, FormationPreset> = {};
+        const raw = parsed.formationPresets;
+        if (raw && typeof raw === 'object') {
+          for (const key of [0, 1, 2] as const) {
+            const p = (raw as Record<number, Partial<FormationPreset> | undefined>)[key];
+            if (!p || typeof p !== 'object') continue;
+            const fid = p.formationId && p.formationId in FORMATIONS ? p.formationId : mergedBaseFormationId(parsed.formationId);
+            const rawSlots = Array.isArray(p.slots) ? p.slots : [];
+            const validSlots = rawSlots
+              .filter(
+                (s): s is FormationSlot =>
+                  Boolean(
+                    s &&
+                      typeof s.heroId === 'string' &&
+                      hydratedRoster[s.heroId] &&
+                      (s.row === 'FRONT' || s.row === 'BACK') &&
+                      typeof s.lane === 'number'
+                  )
+              )
+              .slice(0, 8);
+            const heroFormations: Record<string, FormationId> = {};
+            if (p.heroFormations && typeof p.heroFormations === 'object') {
+              for (const [hid, hFid] of Object.entries(p.heroFormations)) {
+                if (hydratedRoster[hid] && hFid && hFid in FORMATIONS) {
+                  heroFormations[hid] = hFid;
+                }
+              }
+            }
+            out[key] = {
+              name: typeof p.name === 'string' && p.name.trim() ? p.name.trim() : `제${key + 1}진`,
+              formationId: fid,
+              slots: validSlots,
+              heroFormations,
+            };
+          }
+        }
+        return out;
+      })(),
+      citadelDispatches: (() => {
+        const validMissionIds = new Set(CITADEL_DISPATCH_DEFS.map((d) => d.id));
+        const rawList = Array.isArray(parsed.citadelDispatches) ? parsed.citadelDispatches : [];
+        const seenHeroes = new Set<string>();
+        const out: CitadelDispatchSlot[] = [];
+        for (const d of rawList) {
+          if (
+            !d ||
+            typeof d.heroId !== 'string' ||
+            !hydratedRoster[d.heroId] ||
+            seenHeroes.has(d.heroId) ||
+            !validMissionIds.has(d.missionId)
+          ) {
+            continue;
+          }
+          seenHeroes.add(d.heroId);
+          out.push({
+            missionId: d.missionId,
+            heroId: d.heroId,
+            assignedDay:
+              typeof d.assignedDay === 'number' && Number.isFinite(d.assignedDay)
+                ? Math.max(1, Math.floor(d.assignedDay))
+                : typeof parsed.day === 'number'
+                ? Math.max(1, Math.floor(parsed.day))
+                : 1,
+          });
+          if (out.length >= 2) break;
+        }
+        return out;
+      })(),
+      lastArenaRewardDay:
+        typeof parsed.lastArenaRewardDay === 'number' && Number.isFinite(parsed.lastArenaRewardDay)
+          ? Math.max(0, Math.floor(parsed.lastArenaRewardDay))
+          : 0,
+      claimedAffectionRewardKeys: Array.isArray(parsed.claimedAffectionRewardKeys)
+        ? parsed.claimedAffectionRewardKeys.filter((k): k is string => typeof k === 'string')
+        : [],
+      lastJointTrainingDay:
+        typeof parsed.lastJointTrainingDay === 'number' && Number.isFinite(parsed.lastJointTrainingDay)
+          ? Math.max(0, Math.floor(parsed.lastJointTrainingDay))
+          : 0,
     };
 
   return syncDailySupplyState(merged);
+}
+
+function mergedBaseFormationId(fid: FormationId | undefined): FormationId {
+  return fid && fid in FORMATIONS ? fid : 'FISH';
 }
 
 function loadSave(): GameSaveState {
@@ -942,6 +1101,8 @@ export default function App() {
   const [armoryTreasureShopNonce, setArmoryTreasureShopNonce] = useState(0);
   const [troopHallInitialMode, setTroopHallInitialMode] = useState<'TROOP' | 'FLAG'>('TROOP');
   const [troopHallModeNonce, setTroopHallModeNonce] = useState(0);
+  const [relicHallInitialMode, setRelicHallInitialMode] = useState<'WAR_ART' | 'COMMAND_SEAL'>('WAR_ART');
+  const [relicHallModeNonce, setRelicHallModeNonce] = useState(0);
   const [viewportSize, setViewportSize] = useState(() => ({
     w: typeof window !== 'undefined' ? Math.round(window.visualViewport?.width ?? window.innerWidth) : 1280,
     h: typeof window !== 'undefined' ? Math.round(window.visualViewport?.height ?? window.innerHeight) : 720,
@@ -2474,6 +2635,368 @@ export default function App() {
     return { ok: true };
   };
 
+  // ============================================================
+  // 전술 병법 (WAR_ART) · 군령 병부 (COMMAND_SEAL) · 성좌 각성 · 명문 각인
+  // ============================================================
+  const handleUnlockWarArt = (artId: string, goldCost: number, manualCost: number): boolean => {
+    if (!WAR_ART_MAP[artId]) return false;
+    if (!canUnlockWarArt(artId, save.warArts).ok) return false;
+    if (save.gold < goldCost || save.classManuals < manualCost) return false;
+    playSfx('levelup');
+    setSave((prev) => {
+      if (!canUnlockWarArt(artId, prev.warArts).ok) return prev;
+      if (prev.gold < goldCost || prev.classManuals < manualCost) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - goldCost,
+        classManuals: prev.classManuals - manualCost,
+        warArts: normalizeWarArts({
+          ...(prev.warArts ?? {}),
+          [artId]: { unlocked: true, level: 1, progress: 0 },
+        }),
+      };
+    });
+    return true;
+  };
+
+  const handleTrainWarArt = (artId: string, goldCost: number): boolean => {
+    if (save.gold < goldCost) return false;
+    const initialCur = getWarArtState(artId, save.warArts);
+    if (!initialCur.unlocked) return false;
+    if (initialCur.level >= MAX_WAR_ART_LEVEL && initialCur.progress >= 100) return false;
+    playSfx('select');
+    setSave((prev) => {
+      if (prev.gold < goldCost) return prev;
+      const cur = getWarArtState(artId, prev.warArts);
+      if (!cur.unlocked) return prev;
+      if (cur.level >= MAX_WAR_ART_LEVEL && cur.progress >= 100) return prev;
+      const rawNext = cur.progress + 25;
+      const leveledUp = rawNext >= 100 && cur.level < MAX_WAR_ART_LEVEL;
+      const nextLevel = leveledUp ? cur.level + 1 : cur.level;
+      const nextProgress = rawNext >= 100 ? (cur.level < MAX_WAR_ART_LEVEL ? 0 : 100) : rawNext;
+      return {
+        ...prev,
+        gold: prev.gold - goldCost,
+        warArts: normalizeWarArts({
+          ...(prev.warArts ?? {}),
+          [artId]: {
+            unlocked: true,
+            level: nextLevel,
+            progress: nextProgress,
+            ...(cur.assignedHeroId ? { assignedHeroId: cur.assignedHeroId } : {}),
+          },
+        }),
+      };
+    });
+    return true;
+  };
+
+  const handleAssignWarArt = (
+    artId: string,
+    heroId: string | undefined
+  ): { ok: boolean; reason?: string } => {
+    const check = assignWarArtToHero({
+      warArts: save.warArts,
+      artId,
+      heroId,
+      swapIfHeroBusy: false,
+    });
+    if (!check.ok) {
+      return { ok: false, reason: check.reason };
+    }
+    playSfx('select');
+    setSave((prev) => {
+      const latest = assignWarArtToHero({
+        warArts: prev.warArts,
+        artId,
+        heroId,
+        swapIfHeroBusy: false,
+      });
+      if (!latest.ok) return prev;
+      return {
+        ...prev,
+        warArts: latest.nextWarArts,
+      };
+    });
+    return { ok: true };
+  };
+
+  const handleEquipWarArtFromRoster = (
+    artId: string,
+    heroId: string | undefined
+  ): { ok: boolean; reason?: string } => {
+    const check = assignWarArtToHero({
+      warArts: save.warArts,
+      artId,
+      heroId,
+      swapIfHeroBusy: true,
+    });
+    if (!check.ok) {
+      return { ok: false, reason: check.reason };
+    }
+    playSfx('select');
+    setSave((prev) => {
+      const latest = assignWarArtToHero({
+        warArts: prev.warArts,
+        artId,
+        heroId,
+        swapIfHeroBusy: true,
+      });
+      if (!latest.ok) return prev;
+      return {
+        ...prev,
+        warArts: latest.nextWarArts,
+      };
+    });
+    return { ok: true };
+  };
+
+  const handleUnlockCommandSeal = (
+    sealId: string,
+    goldCost: number,
+    manualCost: number
+  ): boolean => {
+    if (!COMMAND_SEAL_MAP[sealId]) return false;
+    if (!canUnlockCommandSeal(sealId, save.commandSeals).ok) return false;
+    if (save.gold < goldCost || save.classManuals < manualCost) return false;
+    playSfx('levelup');
+    setSave((prev) => {
+      if (!canUnlockCommandSeal(sealId, prev.commandSeals).ok) return prev;
+      if (prev.gold < goldCost || prev.classManuals < manualCost) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - goldCost,
+        classManuals: prev.classManuals - manualCost,
+        commandSeals: normalizeCommandSeals({
+          ...(prev.commandSeals ?? {}),
+          [sealId]: { unlocked: true, level: 1, progress: 0 },
+        }),
+      };
+    });
+    return true;
+  };
+
+  const handleTrainCommandSeal = (sealId: string, goldCost: number): boolean => {
+    if (save.gold < goldCost) return false;
+    const initialCur = getCommandSealState(sealId, save.commandSeals);
+    if (!initialCur.unlocked) return false;
+    if (initialCur.level >= MAX_COMMAND_SEAL_LEVEL && initialCur.progress >= 100) return false;
+    playSfx('select');
+    setSave((prev) => {
+      if (prev.gold < goldCost) return prev;
+      const cur = getCommandSealState(sealId, prev.commandSeals);
+      if (!cur.unlocked) return prev;
+      if (cur.level >= MAX_COMMAND_SEAL_LEVEL && cur.progress >= 100) return prev;
+      const rawNext = cur.progress + 25;
+      const leveledUp = rawNext >= 100 && cur.level < MAX_COMMAND_SEAL_LEVEL;
+      const nextLevel = leveledUp ? cur.level + 1 : cur.level;
+      const nextProgress = rawNext >= 100 ? (cur.level < MAX_COMMAND_SEAL_LEVEL ? 0 : 100) : rawNext;
+      return {
+        ...prev,
+        gold: prev.gold - goldCost,
+        commandSeals: normalizeCommandSeals({
+          ...(prev.commandSeals ?? {}),
+          [sealId]: {
+            unlocked: true,
+            level: nextLevel,
+            progress: nextProgress,
+            ...(cur.assignedHeroId ? { assignedHeroId: cur.assignedHeroId } : {}),
+          },
+        }),
+      };
+    });
+    return true;
+  };
+
+  const handleAssignCommandSeal = (
+    sealId: string,
+    heroId: string | undefined
+  ): { ok: boolean; reason?: string } => {
+    const check = assignCommandSealToHero({
+      commandSeals: save.commandSeals,
+      sealId,
+      heroId,
+      swapIfHeroBusy: false,
+    });
+    if (!check.ok) {
+      return { ok: false, reason: check.reason };
+    }
+    playSfx('select');
+    setSave((prev) => {
+      const latest = assignCommandSealToHero({
+        commandSeals: prev.commandSeals,
+        sealId,
+        heroId,
+        swapIfHeroBusy: false,
+      });
+      if (!latest.ok) return prev;
+      return {
+        ...prev,
+        commandSeals: latest.nextCommandSeals,
+      };
+    });
+    return { ok: true };
+  };
+
+  const handleEquipCommandSealFromRoster = (
+    sealId: string,
+    heroId: string | undefined
+  ): { ok: boolean; reason?: string } => {
+    const check = assignCommandSealToHero({
+      commandSeals: save.commandSeals,
+      sealId,
+      heroId,
+      swapIfHeroBusy: true,
+    });
+    if (!check.ok) {
+      return { ok: false, reason: check.reason };
+    }
+    playSfx('select');
+    setSave((prev) => {
+      const latest = assignCommandSealToHero({
+        commandSeals: prev.commandSeals,
+        sealId,
+        heroId,
+        swapIfHeroBusy: true,
+      });
+      if (!latest.ok) return prev;
+      return {
+        ...prev,
+        commandSeals: latest.nextCommandSeals,
+      };
+    });
+    return { ok: true };
+  };
+
+  const handleChangeHeroConstellationPath = (
+    heroId: string,
+    path: HeroConstellationPath
+  ): { ok: boolean; message: string } => {
+    const hero = save.roster[heroId];
+    const tpl = HERO_TEMPLATES[heroId];
+    if (!hero || !tpl) return { ok: false, message: '장수를 찾을 수 없습니다.' };
+    const curRank = hero.constellation?.rank ?? 0;
+    playSfx('select');
+    setSave((prev) => {
+      const target = prev.roster[heroId];
+      if (!target) return prev;
+      return {
+        ...prev,
+        roster: {
+          ...prev.roster,
+          [heroId]: {
+            ...target,
+            constellation: {
+              path,
+              rank: target.constellation?.rank ?? 0,
+            },
+          },
+        },
+      };
+    });
+    const pName = CONSTELLATION_PATH_DEFS[path].name;
+    return {
+      ok: true,
+      message: `${tpl.name}의 성좌를 [${pName}] (${curRank}성)으로 전환했습니다.`,
+    };
+  };
+
+  const handleUpgradeHeroConstellation = (heroId: string): { ok: boolean; message: string } => {
+    const hero = save.roster[heroId];
+    const tpl = HERO_TEMPLATES[heroId];
+    if (!hero || !tpl) return { ok: false, message: '장수를 찾을 수 없습니다.' };
+    const curRank = hero.constellation?.rank ?? 0;
+    if (curRank >= MAX_CONSTELLATION_RANK) {
+      return { ok: false, message: `${tpl.name}은(는) 이미 성좌 5성 각성을 완료했습니다.` };
+    }
+    const cost = getConstellationUpgradeCost(curRank + 1);
+    if (save.gold < cost.gold || save.refinementStones < cost.stones) {
+      return {
+        ok: false,
+        message: `은화 ${cost.gold} 또는 제련석 ${cost.stones}개가 부족합니다.`,
+      };
+    }
+    const path = hero.constellation?.path ?? 'POJUN';
+    playSfx('levelup');
+    setSave((prev) => {
+      const target = prev.roster[heroId];
+      if (!target) return prev;
+      const latestRank = target.constellation?.rank ?? 0;
+      if (latestRank >= MAX_CONSTELLATION_RANK) return prev;
+      const latestCost = getConstellationUpgradeCost(latestRank + 1);
+      if (prev.gold < latestCost.gold || prev.refinementStones < latestCost.stones) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - latestCost.gold,
+        refinementStones: prev.refinementStones - latestCost.stones,
+        roster: {
+          ...prev.roster,
+          [heroId]: {
+            ...target,
+            constellation: {
+              path: target.constellation?.path ?? 'POJUN',
+              rank: Math.min(MAX_CONSTELLATION_RANK, latestRank + 1),
+            },
+          },
+        },
+        dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_growth'),
+      };
+    });
+    return {
+      ok: true,
+      message: `${tpl.name} [${CONSTELLATION_PATH_DEFS[path].name}] ${curRank + 1}성 각성 성공!`,
+    };
+  };
+
+  const handleEtchItemInscription = (
+    instanceId: string,
+    inscription: ItemInscriptionId
+  ): { ok: boolean; message: string } => {
+    const idx = save.inventory.findIndex((i) => i.instanceId === instanceId);
+    if (idx === -1) return { ok: false, message: '각인할 보물을 찾을 수 없습니다.' };
+    const item = save.inventory[idx];
+    const tpl = ITEM_TEMPLATES[item.templateId];
+    if (!tpl || tpl.slot === 'TROOP') {
+      return { ok: false, message: '각인할 수 없는 아이템입니다.' };
+    }
+    if (item.inscription === inscription) {
+      return {
+        ok: false,
+        message: `이미 [${ITEM_INSCRIPTION_DEFS[inscription].label}] 명문이 각인되어 있습니다.`,
+      };
+    }
+    const cost = getItemInscriptionCost(tpl.rarity);
+    if (save.gold < cost.gold || save.refinementStones < cost.stones) {
+      return {
+        ok: false,
+        message: `은화 ${cost.gold} 또는 제련석 ${cost.stones}개가 부족합니다.`,
+      };
+    }
+    playSfx('levelup');
+    setSave((prev) => {
+      const targetIdx = prev.inventory.findIndex((i) => i.instanceId === instanceId);
+      if (targetIdx === -1) return prev;
+      const target = prev.inventory[targetIdx];
+      const targetTpl = ITEM_TEMPLATES[target.templateId];
+      if (!targetTpl || targetTpl.slot === 'TROOP') return prev;
+      const latestCost = getItemInscriptionCost(targetTpl.rarity);
+      if (prev.gold < latestCost.gold || prev.refinementStones < latestCost.stones) return prev;
+      const nextInv = [...prev.inventory];
+      nextInv[targetIdx] = { ...target, inscription };
+      return {
+        ...prev,
+        gold: prev.gold - latestCost.gold,
+        refinementStones: prev.refinementStones - latestCost.stones,
+        inventory: nextInv,
+        dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_growth'),
+      };
+    });
+    return {
+      ok: true,
+      message: `${tpl.name}에 [${ITEM_INSCRIPTION_DEFS[inscription].label}] 명문 각인 완료!`,
+    };
+  };
+
   const handleEquipItem = (heroId: string, slot: ItemSlot, instanceId: string | undefined) => {
     if (instanceId) {
       const itemCheck = save.inventory.find((i) => i.instanceId === instanceId);
@@ -2653,6 +3176,438 @@ export default function App() {
   });
   return `${tpl.name}에게 귀한 두강주를 올렸습니다! 진심 어린 충의를 다짐합니다. (친화 +35 · 최대 ${cap})`;
 };
+
+  const handleUpgradeInventoryItem = (instanceId: string): { ok: boolean; message: string } => {
+    const item = save.inventory.find((i) => i.instanceId === instanceId);
+    if (!item) return { ok: false, message: '대상 보물을 찾을 수 없습니다.' };
+    const tpl = ITEM_TEMPLATES[item.templateId];
+    if (!tpl) return { ok: false, message: '보물 도감 정보를 찾을 수 없습니다.' };
+    const curLv = item.upgradeLevel ?? 0;
+    const cost = getItemUpgradeCost(tpl.rarity, curLv);
+    if (!cost) {
+      return { ok: false, message: `${tpl.name}은(는) 이미 최고 제련 단계(+${MAX_ITEM_UPGRADE_LEVEL})입니다.` };
+    }
+    if (save.gold < cost.gold || save.refinementStones < cost.stones || save.iron < cost.iron) {
+      return {
+        ok: false,
+        message: `제련 재료 부족 (은화 ${cost.gold} · 제련석 ${cost.stones} · 철광 ${cost.iron} 필요)`,
+      };
+    }
+    playSfx('levelup');
+    setSave((prev) => {
+      const idx = prev.inventory.findIndex((i) => i.instanceId === instanceId);
+      if (idx === -1) return prev;
+      const target = prev.inventory[idx];
+      const targetTpl = ITEM_TEMPLATES[target.templateId];
+      if (!targetTpl) return prev;
+      const targetCost = getItemUpgradeCost(targetTpl.rarity, target.upgradeLevel ?? 0);
+      if (!targetCost) return prev;
+      if (prev.gold < targetCost.gold || prev.refinementStones < targetCost.stones || prev.iron < targetCost.iron) {
+        return prev;
+      }
+      const nextInv = [...prev.inventory];
+      nextInv[idx] = { ...target, upgradeLevel: Math.min(MAX_ITEM_UPGRADE_LEVEL, (target.upgradeLevel ?? 0) + 1) };
+      return {
+        ...prev,
+        gold: prev.gold - targetCost.gold,
+        refinementStones: prev.refinementStones - targetCost.stones,
+        iron: prev.iron - targetCost.iron,
+        inventory: nextInv,
+        dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_growth'),
+      };
+    });
+    return { ok: true, message: `${tpl.name} 제련 +${curLv + 1} 강화 성공!` };
+  };
+
+  const handleSalvageInventoryItem = (instanceId: string): { ok: boolean; message: string } => {
+    const item = save.inventory.find((i) => i.instanceId === instanceId);
+    if (!item) return { ok: false, message: '분해할 보물을 찾을 수 없습니다.' };
+    const tpl = ITEM_TEMPLATES[item.templateId];
+    if (!tpl) return { ok: false, message: '보물 정보를 찾을 수 없습니다.' };
+    if (tpl.slot === 'TROOP' || tpl.rarity === 'MYTHIC') {
+      return { ok: false, message: '병종 영장 및 신화 보물은 분해할 수 없습니다.' };
+    }
+    const equippedOwner = Object.values(save.roster).find((h) =>
+      Object.values(h.equippedItems).includes(instanceId)
+    );
+    if (equippedOwner) {
+      return { ok: false, message: `${HERO_TEMPLATES[equippedOwner.id]?.name ?? equippedOwner.id}이(가) 장착 중인 장비입니다.` };
+    }
+    const yieldRes = getItemSalvageYield(tpl.rarity, item.upgradeLevel ?? 0);
+    playSfx('select');
+    setSave((prev) => {
+      const target = prev.inventory.find((i) => i.instanceId === instanceId);
+      if (!target) return prev;
+      const targetTpl = ITEM_TEMPLATES[target.templateId];
+      if (!targetTpl || targetTpl.slot === 'TROOP' || targetTpl.rarity === 'MYTHIC') return prev;
+      const busy = Object.values(prev.roster).some((h) =>
+        Object.values(h.equippedItems).includes(instanceId)
+      );
+      if (busy) return prev;
+      const y = getItemSalvageYield(targetTpl.rarity, target.upgradeLevel ?? 0);
+      return {
+        ...prev,
+        gold: prev.gold + y.gold,
+        refinementStones: prev.refinementStones + y.stones,
+        iron: prev.iron + y.iron,
+        inventory: prev.inventory.filter((i) => i.instanceId !== instanceId),
+      };
+    });
+    return {
+      ok: true,
+      message: `${tpl.name} 분해 완료! 은화 +${yieldRes.gold} · 제련석 +${yieldRes.stones} · 철광 +${yieldRes.iron}`,
+    };
+  };
+
+  const handleSalvageBulkNormalRare = (): { ok: boolean; count: number; message: string } => {
+    const equippedSet = new Set<string>();
+    for (const h of Object.values(save.roster)) {
+      for (const instId of Object.values(h.equippedItems)) {
+        if (instId) equippedSet.add(instId);
+      }
+    }
+    const targets = save.inventory.filter((it) => {
+      if (equippedSet.has(it.instanceId)) return false;
+      if ((it.upgradeLevel ?? 0) !== 0) return false;
+      const tpl = ITEM_TEMPLATES[it.templateId];
+      if (!tpl) return false;
+      if (tpl.slot === 'TROOP' || tpl.slot === 'FLAG') return false;
+      return tpl.rarity === 'COMMON' || tpl.rarity === 'RARE';
+    });
+    if (targets.length === 0) {
+      return { ok: false, count: 0, message: '미장착 일반·희귀(+0) 보물이 없습니다.' };
+    }
+    let addGold = 0;
+    let addStones = 0;
+    let addIron = 0;
+    for (const t of targets) {
+      const tpl = ITEM_TEMPLATES[t.templateId];
+      if (!tpl) continue;
+      const y = getItemSalvageYield(tpl.rarity, 0);
+      addGold += y.gold;
+      addStones += y.stones;
+      addIron += y.iron;
+    }
+    const removeIds = new Set(targets.map((t) => t.instanceId));
+    playSfx('select');
+    setSave((prev) => {
+      const prevEquipped = new Set<string>();
+      for (const h of Object.values(prev.roster)) {
+        for (const instId of Object.values(h.equippedItems)) {
+          if (instId) prevEquipped.add(instId);
+        }
+      }
+      let g = 0;
+      let s = 0;
+      let ir = 0;
+      const nextInv: InventoryItem[] = [];
+      for (const it of prev.inventory) {
+        const tpl = ITEM_TEMPLATES[it.templateId];
+        const canRemove =
+          removeIds.has(it.instanceId) &&
+          !prevEquipped.has(it.instanceId) &&
+          (it.upgradeLevel ?? 0) === 0 &&
+          tpl &&
+          tpl.slot !== 'TROOP' &&
+          tpl.slot !== 'FLAG' &&
+          (tpl.rarity === 'COMMON' || tpl.rarity === 'RARE');
+        if (canRemove && tpl) {
+          const y = getItemSalvageYield(tpl.rarity, 0);
+          g += y.gold;
+          s += y.stones;
+          ir += y.iron;
+        } else {
+          nextInv.push(it);
+        }
+      }
+      return {
+        ...prev,
+        gold: prev.gold + g,
+        refinementStones: prev.refinementStones + s,
+        iron: prev.iron + ir,
+        inventory: nextInv,
+      };
+    });
+    return {
+      ok: true,
+      count: targets.length,
+      message: `일반·희귀 ${targets.length}점 일괄 분해! 은화 +${addGold} · 제련석 +${addStones} · 철광 +${addIron}`,
+    };
+  };
+
+  const handleSaveFormationPreset = (slotIdx: 0 | 1 | 2): string => {
+    const formName = FORMATIONS[save.formationId]?.name.split(' ')[0] ?? save.formationId;
+    const presetName = `제${slotIdx + 1}진 · ${formName}`;
+    playSfx('select');
+    setSave((prev) => {
+      const heroFormations: Record<string, FormationId> = {};
+      for (const [hid, h] of Object.entries(prev.roster)) {
+        if (h.formationId) {
+          heroFormations[hid] = h.formationId;
+        }
+      }
+      return {
+        ...prev,
+        formationPresets: {
+          ...(prev.formationPresets ?? {}),
+          [slotIdx]: {
+            name: presetName,
+            formationId: prev.formationId,
+            slots: prev.formationSlots.map((s) => ({ ...s })),
+            heroFormations,
+          },
+        },
+      };
+    });
+    return `${presetName} 진형 프리셋 저장 완료 (${save.formationSlots.length}인)`;
+  };
+
+  const handleLoadFormationPreset = (slotIdx: 0 | 1 | 2): string => {
+    const preset = save.formationPresets?.[slotIdx];
+    if (!preset) return `제${slotIdx + 1}진 프리셋이 비어 있습니다.`;
+    const validSlots = preset.slots.filter((s) => Boolean(save.roster[s.heroId])).slice(0, 8);
+    if (validSlots.length === 0) return '프리셋에 유효한 출정 장수가 없습니다.';
+    playSfx('levelup');
+    setSave((prev) => {
+      const p = prev.formationPresets?.[slotIdx];
+      if (!p) return prev;
+      const filteredSlots = p.slots.filter((s) => Boolean(prev.roster[s.heroId])).slice(0, 8);
+      if (filteredSlots.length === 0) return prev;
+      const nextRoster: Record<string, HeroInstance> = { ...prev.roster };
+      for (const [hid, h] of Object.entries(nextRoster)) {
+        const savedHeroForm = p.heroFormations?.[hid];
+        if (savedHeroForm && savedHeroForm in FORMATIONS) {
+          nextRoster[hid] = { ...h, formationId: savedHeroForm };
+        }
+      }
+      return {
+        ...prev,
+        formationId: p.formationId in FORMATIONS ? p.formationId : prev.formationId,
+        formationSlots: filteredSlots.map((s) => ({ ...s })),
+        deployedIds: filteredSlots.map((s) => s.heroId),
+        roster: nextRoster,
+      };
+    });
+    return `${preset.name} 진형 적용 완료 (${validSlots.length}인 출정)`;
+  };
+
+  const handleAssignCitadelDispatch = (missionId: CitadelDispatchMissionId, heroId: string): string => {
+    const hero = save.roster[heroId];
+    const tpl = HERO_TEMPLATES[heroId];
+    const def = CITADEL_DISPATCH_DEFS.find((d) => d.id === missionId);
+    if (!hero || !tpl || !def) return '파견 대상 장수 또는 임무를 찾을 수 없습니다.';
+    const current = save.citadelDispatches ?? [];
+    if (current.length >= 2) return '일일 군현 파견은 최대 2명까지 동시 진행할 수 있습니다.';
+    if (current.some((d) => d.heroId === heroId)) return `${tpl.name} 장수는 이미 다른 파견 임무 중입니다.`;
+    playSfx('select');
+    setSave((prev) => {
+      const prevDispatches = prev.citadelDispatches ?? [];
+      if (prevDispatches.length >= 2 || prevDispatches.some((d) => d.heroId === heroId)) return prev;
+      if (!prev.roster[heroId]) return prev;
+      return {
+        ...prev,
+        citadelDispatches: [
+          ...prevDispatches,
+          { missionId, heroId, assignedDay: prev.day },
+        ],
+      };
+    });
+    return `${tpl.name} 장수를 [${def.name}] 임무에 파견했습니다. (다음 날 결산 시 회군)`;
+  };
+
+  const handleCancelCitadelDispatch = (heroId: string): string => {
+    const tpl = HERO_TEMPLATES[heroId];
+    const exists = (save.citadelDispatches ?? []).some((d) => d.heroId === heroId);
+    if (!exists) return '파견 중인 임무를 찾을 수 없습니다.';
+    playSfx('select');
+    setSave((prev) => ({
+      ...prev,
+      citadelDispatches: (prev.citadelDispatches ?? []).filter((d) => d.heroId !== heroId),
+    }));
+    return `${tpl?.name ?? heroId} 장수의 파견 임무를 철회했습니다.`;
+  };
+
+  const handleBuyHonorBundle = (bundleId: string): { ok: boolean; message: string } => {
+    const catalog: Record<
+      string,
+      { cost: number; label: string; apply: (prev: GameSaveState) => GameSaveState }
+    > = {
+      honor_seals: {
+        cost: 120,
+        label: '공훈 승급 인장 팩 (승급 인장 ×3)',
+        apply: (prev) => ({ ...prev, promotionSeals: prev.promotionSeals + 3 }),
+      },
+      honor_master: {
+        cost: 150,
+        label: '명장 비결 서고함 (명장비결 +120)',
+        apply: (prev) => ({ ...prev, masterBooks: (prev.masterBooks ?? 0) + 120 }),
+      },
+      honor_manuals: {
+        cost: 110,
+        label: '병법 교본 보급함 (병종 교본 ×2)',
+        apply: (prev) => ({ ...prev, classManuals: prev.classManuals + 2 }),
+      },
+      honor_wine: {
+        cost: 100,
+        label: '궁중 두강주 하사품 (두강주 ×2)',
+        apply: (prev) => ({ ...prev, giftWine: prev.giftWine + 2 }),
+      },
+      honor_stones: {
+        cost: 140,
+        label: '공방 제련 철강 팩 (제련석 ×12 · 철광 +45)',
+        apply: (prev) => ({
+          ...prev,
+          refinementStones: prev.refinementStones + 12,
+          iron: prev.iron + 45,
+        }),
+      },
+      honor_high_books: {
+        cost: 180,
+        label: '상급 병서 고전함 (상급 병서 ×2)',
+        apply: (prev) => {
+          const prevBooks = prev.droppedMilitaryBooks ?? { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 };
+          return {
+            ...prev,
+            droppedMilitaryBooks: { ...prevBooks, HIGH: (prevBooks.HIGH ?? 0) + 2 },
+          };
+        },
+      },
+    };
+    const item = catalog[bundleId];
+    if (!item) return { ok: false, message: '유효하지 않은 공훈 상품입니다.' };
+    if (save.fame < item.cost) {
+      return { ok: false, message: `위명이 부족합니다. (필요: ${item.cost}, 보유: ${save.fame})` };
+    }
+    playSfx('levelup');
+    setSave((prev) => {
+      if (prev.fame < item.cost) return prev;
+      return item.apply({ ...prev, fame: prev.fame - item.cost });
+    });
+    return { ok: true, message: `${item.label} 교환 완료!` };
+  };
+
+  const handleClaimAffectionReward = (heroId: string, milestone: 30 | 60 | 90): string => {
+    const hero = save.roster[heroId];
+    const tpl = HERO_TEMPLATES[heroId];
+    if (!hero || !tpl) return '장수를 찾을 수 없습니다.';
+    if ((hero.affection ?? 0) < milestone) {
+      return `${tpl.name} 친화도가 ${milestone} 미만입니다.`;
+    }
+    const key = `${heroId}::${milestone}`;
+    if ((save.claimedAffectionRewardKeys ?? []).includes(key)) {
+      return `${tpl.name} 친화 ${milestone} 답례는 이미 수령했습니다.`;
+    }
+    playSfx('levelup');
+    setSave((prev) => {
+      const target = prev.roster[heroId];
+      if (!target || (target.affection ?? 0) < milestone) return prev;
+      const keys = prev.claimedAffectionRewardKeys ?? [];
+      if (keys.includes(key)) return prev;
+      const prevBooks = prev.droppedMilitaryBooks ?? { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 };
+      if (milestone === 30) {
+        return {
+          ...prev,
+          gold: prev.gold + 150,
+          refinementStones: prev.refinementStones + 3,
+          claimedAffectionRewardKeys: [...keys, key],
+        };
+      }
+      if (milestone === 60) {
+        return {
+          ...prev,
+          gold: prev.gold + 300,
+          promotionSeals: prev.promotionSeals + 1,
+          droppedMilitaryBooks: { ...prevBooks, LOW: (prevBooks.LOW ?? 0) + 2 },
+          claimedAffectionRewardKeys: [...keys, key],
+        };
+      }
+      const activeCls = getHeroActiveTroopClass(target, prev.inventory);
+      const { nextHero } = applyBookExpGain(target, 2000, activeCls);
+      return {
+        ...prev,
+        gold: prev.gold + 500,
+        giftWine: prev.giftWine + 1,
+        droppedMilitaryBooks: { ...prevBooks, HIGH: (prevBooks.HIGH ?? 0) + 1 },
+        roster: { ...prev.roster, [heroId]: nextHero },
+        claimedAffectionRewardKeys: [...keys, key],
+      };
+    });
+    if (milestone === 30) return `${tpl.name} 친화 30 답례 서신 수령! (은화 +150 · 제련석 +3)`;
+    if (milestone === 60) return `${tpl.name} 친화 60 답례 서신 수령! (은화 +300 · 하급병서 +2 · 승급 인장 +1)`;
+    return `${tpl.name} 친화 90 충의 답례 수령! (은화 +500 · 상급병서 +1 · 두강주 +1 · 병서EXP +2,000)`;
+  };
+
+  const handleJointTraining = (heroA: string, heroB: string): string => {
+    if (heroA === heroB || !save.roster[heroA] || !save.roster[heroB]) {
+      return '서로 다른 두 명의 아군 장수를 선택해 주세요.';
+    }
+    if ((save.lastJointTrainingDay ?? 0) >= save.day) {
+      return '오늘의 합동 특훈은 이미 실시했습니다. (일일 1회)';
+    }
+    if (save.gold < 100) {
+      return '합동 특훈 비용 은화 100이 부족합니다.';
+    }
+    playSfx('combo');
+    setSave((prev) => {
+      if ((prev.lastJointTrainingDay ?? 0) >= prev.day || prev.gold < 100) return prev;
+      const hA = prev.roster[heroA];
+      const hB = prev.roster[heroB];
+      if (!hA || !hB) return prev;
+      const trainedA = applyBookExpGain(hA, 1500, getHeroActiveTroopClass(hA, prev.inventory)).nextHero;
+      const trainedB = applyBookExpGain(hB, 1500, getHeroActiveTroopClass(hB, prev.inventory)).nextHero;
+      const nextA: HeroInstance = {
+        ...trainedA,
+        affection: Math.min(getHeroAffectionCap(heroA), (trainedA.affection ?? 0) + 8),
+      };
+      const nextB: HeroInstance = {
+        ...trainedB,
+        affection: Math.min(getHeroAffectionCap(heroB), (trainedB.affection ?? 0) + 8),
+      };
+      const pairKey = makePairKey(heroA, heroB);
+      const existingBond = prev.bonds[pairKey] ?? {
+        pairKey,
+        heroes: [heroA, heroB] as [string, string],
+        affinity: 0,
+        level: 0 as const,
+        category: 'COMRADE' as const,
+        title: '전우 결속',
+        bonusLabel: '합동 수련',
+      };
+      const nextAff = Math.min(300, existingBond.affinity + 20);
+      const nextLv = (nextAff >= 220 ? 3 : nextAff >= 120 ? 2 : nextAff >= 60 ? 1 : 0) as 0 | 1 | 2 | 3;
+      return {
+        ...prev,
+        gold: prev.gold - 100,
+        lastJointTrainingDay: prev.day,
+        dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_bond'),
+        roster: { ...prev.roster, [heroA]: nextA, [heroB]: nextB },
+        bonds: {
+          ...prev.bonds,
+          [pairKey]: { ...existingBond, affinity: nextAff, level: nextLv },
+        },
+      };
+    });
+    return `${HERO_TEMPLATES[heroA]?.name ?? heroA} · ${HERO_TEMPLATES[heroB]?.name ?? heroB} 합동 특훈 완료! (양측 병서EXP +1,500 · 친화 +8 · 인연 +20)`;
+  };
+
+  const handleClaimSparringReward = (scenarioTitle: string): string => {
+    if ((save.lastArenaRewardDay ?? 0) >= save.day) {
+      return '오늘의 전술 연무장 모의 대련 포상은 이미 수령했습니다.';
+    }
+    playSfx('levelup');
+    setSave((prev) => {
+      if ((prev.lastArenaRewardDay ?? 0) >= prev.day) return prev;
+      const prevBooks = prev.droppedMilitaryBooks ?? { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 };
+      return {
+        ...prev,
+        gold: prev.gold + 180,
+        fame: prev.fame + 40,
+        lastArenaRewardDay: prev.day,
+        droppedMilitaryBooks: { ...prevBooks, LOW: (prevBooks.LOW ?? 0) + 2 },
+      };
+    });
+    return `[${scenarioTitle}] 연무장 모의 대련 승리 일일 포상 수령! (은화 +180 · 위명 +40 · 하급병서 +2)`;
+  };
 
   const handleConsumeMilitaryBook = (heroId: string, grade: MilitaryBookGrade): string => {
     const h = save.roster[heroId];
@@ -3465,7 +4420,7 @@ export default function App() {
       }
     }
     const nextGold = Math.max(0, prev.gold + buffs.dailyGold + tribute.gold - stanceDef.dailyGoldCost);
-    return {
+    const baseNextSave: GameSaveState = {
       ...prev,
       day: nextDay,
       canAdvanceDay: false,
@@ -3509,6 +4464,21 @@ export default function App() {
       },
       missionsSeed: prev.missionsSeed + 1,
     };
+    const dispatchOutcome = resolveCitadelDispatchesOnAdvanceDay(baseNextSave);
+    let finalNextSave = dispatchOutcome.nextSave;
+    if (dispatchOutcome.summaryLines.length > 0) {
+      finalNextSave = {
+        ...finalNextSave,
+        citadelChronicle: appendCitadelChronicle(
+          finalNextSave.citadelChronicle,
+          nextDay,
+          `군현 파견 회군 결산 (${dispatchOutcome.summaryLines.length}건)`,
+          dispatchOutcome.summaryLines.join(' | '),
+          'GOOD'
+        ),
+      };
+    }
+    return finalNextSave;
   };
 
   const handleAdvanceDay = () => {
@@ -3932,7 +4902,8 @@ export default function App() {
     { id: 'ROSTER', label: '장수 육성', compactLabel: '장수', icon: <Users className="w-4 h-4" /> },
     { id: 'WAREHOUSE', label: '창고', compactLabel: '창고', icon: <Package className="w-4 h-4" /> },
     { id: 'INTERACTION', label: '인연 교류', compactLabel: '인연', icon: <HeartHandshake className="w-4 h-4" /> },
-    { id: 'TROOP_HALL', label: '병종', compactLabel: '병종', icon: <Shield className="w-4 h-4" /> },
+    { id: 'TROOP_HALL', label: '병종·군기', compactLabel: '병종', icon: <Shield className="w-4 h-4" /> },
+    { id: 'RELIC_HALL', label: '병법·병부', compactLabel: '병법', icon: <ScrollText className="w-4 h-4" /> },
     { id: 'ARMORY', label: '상점', compactLabel: '상점', icon: <Store className="w-4 h-4" /> },
   ];
 
@@ -4364,6 +5335,7 @@ export default function App() {
                   citadelReadinessStance={save.citadelReadinessStance ?? 'NORMAL_GARRISON'}
                   activeCitadelStratagemOp={save.activeCitadelStratagemOp ?? null}
                   citadelDiplomacyUsedToday={Boolean(save.citadelDiplomacyUsedToday)}
+                  citadelDispatches={save.citadelDispatches ?? []}
                   compact={isPhoneViewport}
                   onUpgradeBuilding={handleUpgradeBuilding}
                   onChangeCitadelPolicy={handleChangeCitadelPolicy}
@@ -4391,6 +5363,8 @@ export default function App() {
                   onChangeCitadelReadinessStance={handleChangeCitadelReadinessStance}
                   onLaunchCitadelStratagemOp={handleLaunchCitadelStratagemOp}
                   onPerformCitadelDiplomacy={handlePerformCitadelDiplomacy}
+                  onAssignCitadelDispatch={handleAssignCitadelDispatch}
+                  onCancelCitadelDispatch={handleCancelCitadelDispatch}
                   onSummonHorse={handleSummonHorse}
                   onFeedHorse={handleFeedHorse}
                   onUpgradeHorseHoof={handleUpgradeHorseHoof}
@@ -4431,6 +5405,7 @@ export default function App() {
                   formationLevels={save.formationLevels}
                   gold={save.gold}
                   wood={save.wood}
+                  iron={save.iron}
                   stone={save.stone}
                   stones={save.refinementStones}
                   classManuals={save.classManuals}
@@ -4441,8 +5416,11 @@ export default function App() {
                   droppedMilitaryBooks={save.droppedMilitaryBooks}
                   specialRegiments={save.specialRegiments}
                   strategicFlags={save.strategicFlags}
+                  warArts={save.warArts}
+                  commandSeals={save.commandSeals}
                   horses={save.horses ?? []}
                   orbBag={save.orbBag ?? normalizeOrbBag()}
+                  formationPresets={save.formationPresets}
                   citadelGovernance={{
                     assignments: save.citadelAssignments,
                     roster: save.roster,
@@ -4459,6 +5437,9 @@ export default function App() {
                   onChangeOrPromoteClass={handleChangeOrPromoteClass}
                   onPromoteHero={handlePromoteHeroGrade}
                   onEquipItem={handleEquipItem}
+                  onUpgradeItem={handleUpgradeInventoryItem}
+                  onSaveFormationPreset={handleSaveFormationPreset}
+                  onLoadFormationPreset={handleLoadFormationPreset}
                   onTrainElement={handleTrainElement}
                   onToggleSkill={handleToggleSkill}
                   onUpgradeSkill={handleUpgradeSkill}
@@ -4476,6 +5457,8 @@ export default function App() {
                   onUseOrbOnHero={handleUseOrbOnHero}
                   onAssignRegiment={handleEquipSpecialRegimentFromRoster}
                   onAssignFlag={handleEquipStrategicFlagFromRoster}
+                  onAssignWarArt={handleEquipWarArtFromRoster}
+                  onAssignCommandSeal={handleEquipCommandSealFromRoster}
                   onOpenTroopHall={() => {
                     setTroopHallInitialMode('TROOP');
                     setTroopHallModeNonce((n) => n + 1);
@@ -4486,6 +5469,18 @@ export default function App() {
                     setTroopHallModeNonce((n) => n + 1);
                     setActiveTab('TROOP_HALL');
                   }}
+                  onOpenWarArtHall={() => {
+                    setRelicHallInitialMode('WAR_ART');
+                    setRelicHallModeNonce((n) => n + 1);
+                    setActiveTab('RELIC_HALL');
+                  }}
+                  onOpenCommandSealHall={() => {
+                    setRelicHallInitialMode('COMMAND_SEAL');
+                    setRelicHallModeNonce((n) => n + 1);
+                    setActiveTab('RELIC_HALL');
+                  }}
+                  onChangeConstellationPath={handleChangeHeroConstellationPath}
+                  onUpgradeConstellation={handleUpgradeHeroConstellation}
                   onOpenSkillCodex={() => setCodexTab('SKILLS')}
                   onOpenSkillGacha={() => {
                     setArmorySkillGachaNonce((n) => n + 1);
@@ -4519,6 +5514,10 @@ export default function App() {
                   }
                   storedSkillBooks={save.storedSkillBooks ?? {}}
                   dismantledSkillFragments={save.dismantledSkillFragments ?? 0}
+                  specialRegiments={save.specialRegiments}
+                  strategicFlags={save.strategicFlags}
+                  warArts={save.warArts}
+                  commandSeals={save.commandSeals}
                   initialSubTab={warehouseTab}
                   compact={isPhoneViewport}
                   onEquipItem={handleEquipItem}
@@ -4528,6 +5527,10 @@ export default function App() {
                   onDismantleAllNonLegendBooks={handleDismantleAllNonLegendBooks}
                   onConvertSkillFragments={handleConvertSkillFragments}
                   onPromoteHero={handlePromoteHeroGrade}
+                  onUpgradeItem={handleUpgradeInventoryItem}
+                  onEtchInscription={handleEtchItemInscription}
+                  onSalvageItem={handleSalvageInventoryItem}
+                  onSalvageBulkRare={handleSalvageBulkNormalRare}
                 />
               )}
 
@@ -4537,9 +5540,17 @@ export default function App() {
                   bonds={save.bonds}
                   gold={save.gold}
                   giftWine={save.giftWine}
+                  day={save.day}
+                  lastArenaRewardDay={save.lastArenaRewardDay ?? 0}
+                  lastJointTrainingDay={save.lastJointTrainingDay ?? 0}
+                  claimedAffectionRewardKeys={save.claimedAffectionRewardKeys ?? []}
+                  saveSnapshot={save}
                   compact={isPhoneViewport}
                   onPerformInteraction={handlePerformInteraction}
                   onTalkOrGiftHero={handleTalkOrGiftHero}
+                  onClaimAffectionReward={handleClaimAffectionReward}
+                  onJointTraining={handleJointTraining}
+                  onClaimSparringReward={handleClaimSparringReward}
                   onOpenRecruit={() => setShowRecruit(true)}
                 />
               )}
@@ -4564,10 +5575,32 @@ export default function App() {
                 />
               )}
 
+              {activeTab === 'RELIC_HALL' && (
+                <RelicHallView
+                  gold={save.gold}
+                  classManuals={save.classManuals}
+                  roster={save.roster}
+                  specialRegiments={save.specialRegiments}
+                  strategicFlags={save.strategicFlags}
+                  warArts={save.warArts}
+                  commandSeals={save.commandSeals}
+                  initialHallMode={relicHallInitialMode}
+                  hallModeNonce={relicHallModeNonce}
+                  compact={isPhoneViewport}
+                  onUnlockWarArt={handleUnlockWarArt}
+                  onTrainWarArt={handleTrainWarArt}
+                  onAssignWarArt={handleAssignWarArt}
+                  onUnlockCommandSeal={handleUnlockCommandSeal}
+                  onTrainCommandSeal={handleTrainCommandSeal}
+                  onAssignCommandSeal={handleAssignCommandSeal}
+                />
+              )}
+
               {activeTab === 'ARMORY' && (
                 <ArmoryShopView
                   gold={save.gold}
                   stones={save.refinementStones}
+                  fame={save.fame}
                   inventory={save.inventory}
                   storedSkillBooks={save.storedSkillBooks ?? {}}
                   horseItems={save.horseItems ?? normalizeHorseItems(undefined)}
@@ -4578,6 +5611,7 @@ export default function App() {
                   onBuyItem={handleBuyItem}
                   onBuySupply={handleBuySupply}
                   onBuyHorseItem={handleBuyHorseItem}
+                  onBuyHonorBundle={handleBuyHonorBundle}
                   onPullSkillGacha={handlePullSkillGacha}
                   onPullOrbGacha={handlePullOrbGacha}
                   onOpenWarehouseSkillBooks={() => {
@@ -4596,7 +5630,7 @@ export default function App() {
       {isNarrowMobile && save.started && !activeBattle && (
         <nav
           data-testid="mobile-bottom-nav"
-          className="shrink-0 grid grid-cols-7 border-t border-[#4B3926] bg-[#14100C] z-30 pb-[env(safe-area-inset-bottom)]"
+          className="shrink-0 grid grid-cols-8 border-t border-[#4B3926] bg-[#14100C] z-30 pb-[env(safe-area-inset-bottom)]"
         >
           {NAV_ITEMS.map((item) => {
             const active = activeTab === item.id;
