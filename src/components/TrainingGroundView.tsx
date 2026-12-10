@@ -87,6 +87,7 @@ import { HeroPortrait } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
 import { OrbArt } from './OrbArt';
 import { FormationShapeIcon } from './BattleFormationSprite';
+import { SmartImg } from './SmartImg';
 
 interface TrainingGroundViewProps {
   roster: Record<string, HeroInstance>;
@@ -314,10 +315,10 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
     >
       {/* Panoramic 연무장 Command Courtyard (IMG_8740 레퍼런스 기반) */}
       <div className="relative overflow-hidden rounded-2xl border-2 border-[#7C5A34] bg-[#1D150F] shadow-2xl">
-        <img
+        <SmartImg
           src={BACKDROP_WAR_MAP}
           alt="연무장 전경"
-          referrerPolicy="no-referrer"
+          loading="eager"
           className="absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none"
         />
         <div
@@ -665,10 +666,9 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                     {/* Top Split: Uncropped Portrait Hero Frame + Clean Scenario Identity */}
                     <div className="flex items-stretch gap-3 sm:gap-3.5">
                       <div className="relative w-28 sm:w-32 aspect-[3/4] shrink-0 rounded-xl overflow-hidden border-2 border-[#D4A853]/85 bg-[#120D0A] shadow-[0_10px_24px_rgba(0,0,0,0.75)]">
-                        <img
+                        <SmartImg
                           src={bf.imageUrl}
                           alt={bf.name}
-                          referrerPolicy="no-referrer"
                           className="w-full h-full object-cover object-top"
                         />
                         <div

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ELEMENT_INFO } from '../data/gameData';
 import { ElementType, HeroPromotionTier } from '../types/game';
+import { SmartImg } from './SmartImg';
 
 interface HeroPortraitProps {
   src: string;
@@ -71,7 +72,7 @@ export function getPortraitImgStyle(
   };
 }
 
-export const HeroPortrait: React.FC<HeroPortraitProps> = ({
+const HeroPortraitInner: React.FC<HeroPortraitProps> = ({
   src,
   name,
   element,
@@ -111,10 +112,9 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = ({
       className={`group/portrait relative shrink-0 overflow-hidden rounded-lg bg-[#14110E] ${SIZE_CLASSES[size]} ${className}`}
     >
       {!failed && src ? (
-        <img
+        <SmartImg
           src={src}
           alt={name}
-          referrerPolicy="no-referrer"
           onError={() => setFailedSrc(src)}
           style={fit === 'contain' ? { objectPosition: '50% 50%' } : customImgStyle}
           className={`w-full h-full ${
@@ -194,4 +194,6 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = ({
     </div>
   );
 };
+
+export const HeroPortrait = React.memo(HeroPortraitInner);
 

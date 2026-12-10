@@ -167,6 +167,7 @@ import {
 } from '../utils/combatMath';
 import { HeroPortrait } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
+import { SmartImg } from './SmartImg';
 import { OrbArt } from './OrbArt';
 import {
   ChisoGijingakModal,
@@ -626,23 +627,35 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
       ).length,
     [claimedCitadelMilestones, milestoneProgress]
   );
-  const totalBuildingLv = getCitadelTotalLevel(buildings);
-  const castleRankInfo = getCitadelCastleRank(buildings);
-  const buildingList = Object.values(CASTLE_BUILDINGS);
-  const filteredBuildings =
-    buildingFilter === 'ALL'
-      ? buildingList
-      : buildingFilter === 'CIV'
-      ? buildingList.filter((b) => Boolean(b.isCivilizationFacility))
-      : buildingList.filter((b) => b.category === buildingFilter);
+  const totalBuildingLv = citadelTotalLevel;
+  const castleRankInfo = useMemo(() => getCitadelCastleRank(buildings), [buildings]);
+  const buildingList = useMemo(() => Object.values(CASTLE_BUILDINGS), []);
+  const filteredBuildings = useMemo(
+    () =>
+      buildingFilter === 'ALL'
+        ? buildingList
+        : buildingFilter === 'CIV'
+        ? buildingList.filter((b) => Boolean(b.isCivilizationFacility))
+        : buildingList.filter((b) => b.category === buildingFilter),
+    [buildingFilter, buildingList]
+  );
 
   const selectedHorse = horses.find((h) => h.id === selectedHorseId) ?? horses[0];
   const heroList = useMemo(() => Object.values(roster), [roster]);
-  const completedAffairsCount = CITADEL_AFFAIRS.filter((a) => Boolean(citadelAffairsUsed[a.id])).length;
-  const completedCouncilCount = CITADEL_COUNCIL_ORDERS.filter((o) => Boolean(citadelCouncilUsed[o.id])).length;
+  const completedAffairsCount = useMemo(
+    () => CITADEL_AFFAIRS.filter((a) => Boolean(citadelAffairsUsed[a.id])).length,
+    [citadelAffairsUsed]
+  );
+  const completedCouncilCount = useMemo(
+    () => CITADEL_COUNCIL_ORDERS.filter((o) => Boolean(citadelCouncilUsed[o.id])).length,
+    [citadelCouncilUsed]
+  );
 
   const strategistHero = citadelCouncilStrategistId ? roster[citadelCouncilStrategistId] : undefined;
-  const councilBonus = getCouncilStrategistBonus(strategistHero);
+  const councilBonus = useMemo(
+    () => getCouncilStrategistBonus(strategistHero),
+    [strategistHero]
+  );
   const activeReadinessDef = useMemo(
     () => getCitadelReadinessStanceDef(citadelReadinessStance),
     [citadelReadinessStance]
@@ -669,10 +682,14 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   const selectedGovDef = CITADEL_BUILDING_GOVERNANCE[selectedBuilding.id];
   const selectedLv = buildings[selectedBuilding.id] ?? 0;
   const selectedIsMax = selectedLv >= selectedBuilding.maxLevel;
-  const selectedCost = getBuildingUpgradeCost(selectedBuilding.id, selectedLv, {
-    buildings,
-    policyId: citadelPolicy,
-  });
+  const selectedCost = useMemo(
+    () =>
+      getBuildingUpgradeCost(selectedBuilding.id, selectedLv, {
+        buildings,
+        policyId: citadelPolicy,
+      }),
+    [selectedBuilding.id, selectedLv, buildings, citadelPolicy]
+  );
   const selectedCanAfford =
     !selectedIsMax &&
     gold >= selectedCost.gold &&
@@ -681,7 +698,10 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
     stone >= selectedCost.stone;
   const selectedAssignedHeroId = citadelAssignments[selectedBuilding.id];
   const selectedOfficerHero = selectedAssignedHeroId ? roster[selectedAssignedHeroId] : undefined;
-  const selectedOfficerSynergy = getBuildingOfficerSynergy(selectedBuilding.id, selectedOfficerHero);
+  const selectedOfficerSynergy = useMemo(
+    () => getBuildingOfficerSynergy(selectedBuilding.id, selectedOfficerHero),
+    [selectedBuilding.id, selectedOfficerHero]
+  );
   const activeAdjacencyIds = useMemo(
     () => new Set(govMetrics.activeAdjacencies.map((a) => a.id)),
     [govMetrics.activeAdjacencies]
@@ -995,10 +1015,10 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             />
           )}
           {/* Full-bleed Panoramic Three Kingdoms Fortress Art */}
-          <img
+          <SmartImg
             src={BACKDROP_CITADEL}
             alt="치소 전경"
-            referrerPolicy="no-referrer"
+            loading="eager"
             className="absolute inset-0 w-full h-full object-cover object-center scale-[1.02]"
           />
           <div
@@ -1026,10 +1046,10 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                       : 'w-14 h-14 @xl:w-[70px] @xl:h-[70px]'
                   } rounded-full border-2 border-[#DFB464] bg-[#1C140E] overflow-hidden shadow-[0_6px_18px_rgba(0,0,0,0.75)]`}
                 >
-                  <img
+                  <SmartImg
                     src={commanderPortraitUrl}
                     alt={leadHeroTpl?.name ?? '주공'}
-                    referrerPolicy="no-referrer"
+                    loading="eager"
                     className="w-full h-full object-cover object-top"
                   />
                 </div>
@@ -1587,10 +1607,10 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
         <div className="space-y-4">
       {/* 1. 치소 정청 현황판 (Command Header + RTK Governance Telemetry Strip) */}
       <div className="relative overflow-hidden rounded-xl border border-[#4D3D2A] bg-[#16191F]">
-        <img
+        <SmartImg
           src={BACKDROP_CITADEL}
           alt="치소 전경"
-          referrerPolicy="no-referrer"
+          loading="eager"
           className="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none"
         />
         <div className="relative p-4 @xl:p-5 bg-gradient-to-r from-[#13161C]/96 via-[#171B23]/92 to-[#13161C]/90 space-y-4">
@@ -3213,17 +3233,18 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
               보유 장수를 군현 외곽 임무에 파견하면 다음 날(하루 보내기) 자동으로 자원·제련석·병서 수련 경험치를 획득하며 복귀합니다.
             </p>
             <div className="grid grid-cols-1 @md:grid-cols-2 gap-2.5">
-              {CITADEL_DISPATCH_DEFS.map((def) => {
-                const activeSlot = citadelDispatches.find((d) => d.missionId === def.id);
+              {(() => {
                 const dispatchedIds = new Set(citadelDispatches.map((d) => d.heroId));
-                const idleHeroes = Object.values(roster).filter((h) => !dispatchedIds.has(h.id));
-                const chosenHeroId =
-                  dispatchHeroByMission[def.id] && roster[dispatchHeroByMission[def.id]!] && !dispatchedIds.has(dispatchHeroByMission[def.id]!)
-                    ? dispatchHeroByMission[def.id]!
-                    : (idleHeroes[0]?.id ?? '');
-                const previewHero = activeSlot ? roster[activeSlot.heroId] : chosenHeroId ? roster[chosenHeroId] : undefined;
-                const reward = getCitadelDispatchRewards(def.id, previewHero);
-                return (
+                const idleHeroes = heroList.filter((h) => !dispatchedIds.has(h.id));
+                return CITADEL_DISPATCH_DEFS.map((def) => {
+                  const activeSlot = citadelDispatches.find((d) => d.missionId === def.id);
+                  const chosenHeroId =
+                    dispatchHeroByMission[def.id] && roster[dispatchHeroByMission[def.id]!] && !dispatchedIds.has(dispatchHeroByMission[def.id]!)
+                      ? dispatchHeroByMission[def.id]!
+                      : (idleHeroes[0]?.id ?? '');
+                  const previewHero = activeSlot ? roster[activeSlot.heroId] : chosenHeroId ? roster[chosenHeroId] : undefined;
+                  const reward = getCitadelDispatchRewards(def.id, previewHero);
+                  return (
                   <div
                     key={def.id}
                     className={`p-3 rounded-lg border space-y-2 ${
@@ -3299,7 +3320,8 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                     )}
                   </div>
                 );
-              })}
+              });
+              })()}
             </div>
           </div>
         </div>

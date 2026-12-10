@@ -180,7 +180,9 @@ import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
 import { TROOP_ART_BY_CLASS } from './TroopArt';
 import { PromotionTierBadge } from './PromotionTierBadge';
+import { SmartImg } from './SmartImg';
 import { TreasureDetailModal, TreasureSkillModal } from './TreasureModals';
+import { HeroCompareModal } from './HeroCompareModal';
 
 interface HeroRosterViewProps {
   roster: Record<string, HeroInstance>;
@@ -601,6 +603,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
     skillId?: string;
   } | null>(null);
   const [justPromotedHeroId, setJustPromotedHeroId] = useState<string | null>(null);
+  const [showCompareModal, setShowCompareModal] = useState(false);
 
   useEffect(() => {
     setConstellationFeedback(null);
@@ -638,18 +641,48 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
 
   const heroFormId: FormationId = hero.formationId ?? formationId;
   const docLv = formationLevels?.[heroFormId] ?? 1;
-  const heroSlot = formationSlots.find((s) => s.heroId === hero.id);
-  const deployedIds = formationSlots.map((s) => s.heroId);
+  const heroSlot = useMemo(
+    () => formationSlots.find((s) => s.heroId === hero.id),
+    [formationSlots, hero.id]
+  );
+  const deployedIds = useMemo(
+    () => formationSlots.map((s) => s.heroId),
+    [formationSlots]
+  );
 
-  const { core, derived, castleBuffs, rivalSynergy } = calculateHeroCoreAndDerived(
-    hero,
-    inventory,
-    buildings,
-    {
-      formationId: heroFormId,
-      formationLevel: docLv,
-      row: heroSlot?.row ?? cls.recommendedRow,
-      collectionBonuses: colEval.bonuses,
+  const { core, derived, castleBuffs, rivalSynergy } = useMemo(
+    () =>
+      calculateHeroCoreAndDerived(hero, inventory, buildings, {
+        formationId: heroFormId,
+        formationLevel: docLv,
+        row: heroSlot?.row ?? cls.recommendedRow,
+        collectionBonuses: colEval.bonuses,
+        roster,
+        bonds,
+        deployedIds,
+        specialRegiments,
+        strategicFlags,
+        warArts,
+        commandSeals,
+        masterEmblems,
+        specialTalismans,
+        masterTreasures,
+        equippedMasterTreasures,
+        horses,
+        citadelGovernance,
+        rpgTraitLevels,
+        heroStatShopLevels,
+        familyUnionBonuses,
+      }),
+    [
+      hero,
+      inventory,
+      buildings,
+      heroFormId,
+      docLv,
+      heroSlot?.row,
+      cls.recommendedRow,
+      colEval.bonuses,
       roster,
       bonds,
       deployedIds,
@@ -666,7 +699,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
       rpgTraitLevels,
       heroStatShopLevels,
       familyUnionBonuses,
-    }
+    ]
   );
   const masterLoadout = useMemo(
     () => evaluateMasterTreasureLoadout(masterTreasures, equippedMasterTreasures),
@@ -722,33 +755,72 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   const bookExpPct = Math.min(100, Math.round((bookExpCur / BOOK_EXP_PER_GAIN) * 100));
   const heroFormGrade = getFormationGradeDef(docLv);
 
-  const equippedOwnerMap = new Map<string, string>();
-  for (const h of heroes) {
-    for (const instId of Object.values(h.equippedItems)) {
-      if (instId) equippedOwnerMap.set(instId, h.id);
+  const inventoryById = useMemo(() => {
+    const map = new Map<string, InventoryItem>();
+    for (const item of inventory) {
+      map.set(item.instanceId, item);
     }
-  }
+    return map;
+  }, [inventory]);
 
-  const heroBonds = Object.values(bonds).filter(
-    (b) =>
-      (b.heroes[0] === hero.id || b.heroes[1] === hero.id) &&
-      (b.level >= 1 || b.isHistoricalRival) &&
-      roster[b.heroes[0]] &&
-      roster[b.heroes[1]]
+  const inventoryBySlot = useMemo(() => {
+    const map = new Map<ItemSlot, InventoryItem[]>();
+    for (const item of inventory) {
+      const slot = ITEM_TEMPLATES[item.templateId]?.slot;
+      if (!slot) continue;
+      let list = map.get(slot);
+      if (!list) {
+        list = [];
+        map.set(slot, list);
+      }
+      list.push(item);
+    }
+    return map;
+  }, [inventory]);
+
+  const equippedOwnerMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const h of heroes) {
+      for (const instId of Object.values(h.equippedItems)) {
+        if (instId) map.set(instId, h.id);
+      }
+    }
+    return map;
+  }, [heroes]);
+
+  const heroBonds = useMemo(
+    () =>
+      Object.values(bonds).filter(
+        (b) =>
+          (b.heroes[0] === hero.id || b.heroes[1] === hero.id) &&
+          (b.level >= 1 || b.isHistoricalRival) &&
+          roster[b.heroes[0]] &&
+          roster[b.heroes[1]]
+      ),
+    [bonds, hero.id, roster]
   );
 
-  const activeSynergies = getSquadSynergySummary(deployedIds);
+  const activeSynergies = useMemo(
+    () => getSquadSynergySummary(deployedIds),
+    [deployedIds]
+  );
 
   const affCap = getHeroAffectionCap(hero.id);
   const affVal = Math.min(affCap, hero.affection ?? 0);
-  const trained = getHeroBaseTrainedStats(hero, activeTroopClass);
-  const heroOrbBonus = getHeroOrbBonusStats(hero);
-  const trainedWithOrbs: CoreStats = {
-    str: trained.capped.str + heroOrbBonus.str,
-    int: trained.capped.int + heroOrbBonus.int,
-    ldr: trained.capped.ldr + heroOrbBonus.ldr,
-    agi: trained.capped.agi + heroOrbBonus.agi,
-  };
+  const trained = useMemo(
+    () => getHeroBaseTrainedStats(hero, activeTroopClass),
+    [hero, activeTroopClass]
+  );
+  const heroOrbBonus = useMemo(() => getHeroOrbBonusStats(hero), [hero]);
+  const trainedWithOrbs: CoreStats = useMemo(
+    () => ({
+      str: trained.capped.str + heroOrbBonus.str,
+      int: trained.capped.int + heroOrbBonus.int,
+      ldr: trained.capped.ldr + heroOrbBonus.ldr,
+      agi: trained.capped.agi + heroOrbBonus.agi,
+    }),
+    [trained, heroOrbBonus]
+  );
   const masterEligible = isMasterEligibleHero(hero.id);
   const masterMeta = getMasterSkillMeta(hero.id);
   const masterBaseTrait = getMasterBaseTrait(hero.id);
@@ -764,16 +836,24 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   const gongsunNextRankDef = masterEligible
     ? getNextGongsunMasterRankDef(gongsunRank, hero.id)
     : null;
-  const gongsunBonuses = masterEligible
-    ? getGongsunMasterDerivedBonuses(hero, activeTroopClass, trainedWithOrbs)
-    : null;
+  const gongsunBonuses = useMemo(
+    () =>
+      masterEligible
+        ? getGongsunMasterDerivedBonuses(hero, activeTroopClass, trainedWithOrbs)
+        : null,
+    [masterEligible, hero, activeTroopClass, trainedWithOrbs]
+  );
   const gongsunNextBookCost =
     gongsunSkillLv < gongsunSkillCap
       ? getGongsunSkillUpgradeCost(gongsunSkillLv + 1, hero.id)
       : 0;
-  const gongsunFastPlan = masterEligible
-    ? getGongsunFastUpgradePlan(hero, masterBooks)
-    : { levelsGained: 0, targetLevel: gongsunSkillLv, totalBooksCost: 0 };
+  const gongsunFastPlan = useMemo(
+    () =>
+      masterEligible
+        ? getGongsunFastUpgradePlan(hero, masterBooks)
+        : { levelsGained: 0, targetLevel: gongsunSkillLv, totalBooksCost: 0 },
+    [masterEligible, hero, masterBooks, gongsunSkillLv]
+  );
 
   const regimentSkillIds = useMemo(
     () => getHeroSpecialRegimentSkillIds(assignedSpecialReg?.def.id, hero.id),
@@ -841,22 +921,39 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   const learnedTrainingIds = hero.learnedTrainingSkillIds ?? [];
   const equippedTrainingIds = hero.equippedTrainingSkillIds ?? [];
 
-  const tacticalSkillIds = [
-    tpl.signatureSkillId,
-    ...(masterEligible ? [masterMeta.id] : []),
-    ...regimentSkillIds,
-    ...hero.learnedSkillIds,
-  ].filter((id, idx, arr) => Boolean(SKILLS[id]) && arr.indexOf(id) === idx);
+  const tacticalSkillIds = useMemo(
+    () =>
+      [
+        tpl.signatureSkillId,
+        ...(masterEligible ? [masterMeta.id] : []),
+        ...regimentSkillIds,
+        ...hero.learnedSkillIds,
+      ].filter((id, idx, arr) => Boolean(SKILLS[id]) && arr.indexOf(id) === idx),
+    [tpl.signatureSkillId, masterEligible, masterMeta.id, regimentSkillIds, hero.learnedSkillIds]
+  );
 
-  const heroSkillIds = [
-    tpl.signatureSkillId,
-    ...(masterEligible ? [masterMeta.id] : []),
-    ...regimentSkillIds,
-    ...equippedNurtureIds,
-    ...hero.equippedSkillIds,
-    ...equippedTrainingIds,
-    ...allItemSkillIds,
-  ].filter((id, idx, arr) => Boolean(SKILLS[id]) && arr.indexOf(id) === idx);
+  const heroSkillIds = useMemo(
+    () =>
+      [
+        tpl.signatureSkillId,
+        ...(masterEligible ? [masterMeta.id] : []),
+        ...regimentSkillIds,
+        ...equippedNurtureIds,
+        ...hero.equippedSkillIds,
+        ...equippedTrainingIds,
+        ...allItemSkillIds,
+      ].filter((id, idx, arr) => Boolean(SKILLS[id]) && arr.indexOf(id) === idx),
+    [
+      tpl.signatureSkillId,
+      masterEligible,
+      masterMeta.id,
+      regimentSkillIds,
+      equippedNurtureIds,
+      hero.equippedSkillIds,
+      equippedTrainingIds,
+      allItemSkillIds,
+    ]
+  );
 
   const inspectedSkill = skillModalId ? SKILLS[skillModalId] : null;
   const primaryRivalMeta = HERO_PRIMARY_RIVAL[hero.id];
@@ -906,7 +1003,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
       <div className="flex-1 min-h-0 h-full rounded-lg bg-gradient-to-b from-[#33261C] via-[#281E16] to-[#1F1711] border-2 border-[#8F7043] shadow-2xl overflow-hidden flex flex-col">
         {/* Top Window Header Bar */}
         <div
-          className={`shrink-0 bg-gradient-to-r from-[#241A13] via-[#3E2E20] to-[#241A13] border-b border-[#8F7043]/80 flex items-center justify-between ${
+          className={`shrink-0 bg-gradient-to-r from-[#241A13] via-[#3E2E20] to-[#241A13] border-b border-[#8F7043]/80 flex items-center justify-between gap-2 ${
             compact ? 'px-3 py-1' : 'px-4 py-2 @2xl:py-2'
           }`}
         >
@@ -916,9 +1013,22 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
           <h1 className={`${compact ? 'text-xs' : 'text-sm @2xl:text-base'} font-bold text-[#F3DFB1] tracking-[0.18em]`}>
             무장 정보
           </h1>
-          <span className="text-[11px] @sm:text-xs font-mono-num text-[#DFB658]">
-            {currentIndex + 1} / {heroes.length}
-          </span>
+          <div className="flex items-center gap-2">
+            {heroes.length >= 2 && (
+              <button
+                type="button"
+                data-testid="open-hero-compare-btn"
+                onClick={() => setShowCompareModal(true)}
+                className="inline-flex items-center gap-1 rounded border border-[#A68148] bg-[#2D2116] hover:bg-[#3D2D1E] px-2 py-0.5 text-[11px] font-bold text-[#F5D689] cursor-pointer"
+              >
+                <Swords className="w-3 h-3" />
+                <span>전력 비교</span>
+              </button>
+            )}
+            <span className="text-[11px] @sm:text-xs font-mono-num text-[#DFB658]">
+              {currentIndex + 1} / {heroes.length}
+            </span>
+          </div>
         </div>
 
         {/* 3-Zone Unified Interior: [휘하 무장 목록] | [큰 공백없는 초상화] | [능력/보물/명장/병서] */}
@@ -1025,17 +1135,17 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                 >
                   {tpl.portraitUrl && failedPortraitSrc !== tpl.portraitUrl ? (
                     <>
-                      <img
+                      <SmartImg
                         src={tpl.portraitUrl}
                         alt=""
                         aria-hidden="true"
-                        referrerPolicy="no-referrer"
+                        loading="eager"
                         className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-xl opacity-45 scale-110 @xl:hidden"
                       />
-                      <img
+                      <SmartImg
                         src={tpl.portraitUrl}
                         alt={tpl.name}
-                        referrerPolicy="no-referrer"
+                        loading="eager"
                         onError={() => setFailedPortraitSrc(tpl.portraitUrl)}
                         style={customTallStyle}
                         className="relative z-0 w-full h-full object-contain @xl:object-cover transition-transform duration-500 ease-out group-hover/showcase:scale-[1.02]"
@@ -2486,11 +2596,9 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
 
               const renderSlotTile = (meta: TreasureSlotMeta) => {
                 const instId = hero.equippedItems[meta.slot];
-                const eqInst = instId ? inventory.find((i) => i.instanceId === instId) : undefined;
+                const eqInst = instId ? inventoryById.get(instId) : undefined;
                 const eqTpl = eqInst ? ITEM_TEMPLATES[eqInst.templateId] : undefined;
-                const ownedCount = inventory.filter(
-                  (i) => ITEM_TEMPLATES[i.templateId]?.slot === meta.slot
-                ).length;
+                const ownedCount = inventoryBySlot.get(meta.slot)?.length ?? 0;
 
                 return (
                   <button
@@ -2723,7 +2831,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         >
                           <div className="relative w-14 h-14 rounded-sm overflow-hidden border-2 bg-[#1F150E]" style={{ borderColor: assignedSpecialReg ? '#55B985' : '#8F7043' }}>
                             {troopSlotImgSrc ? (
-                              <img src={troopSlotImgSrc} alt={cls.name} referrerPolicy="no-referrer" className="w-full h-full object-cover object-top" />
+                              <SmartImg src={troopSlotImgSrc} alt={cls.name} className="w-full h-full object-cover object-top" />
                             ) : (
                               <SlotSilhouetteIcon slot="TROOP" />
                             )}
@@ -2744,7 +2852,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         >
                           <div className="relative w-14 h-14 rounded-sm overflow-hidden border bg-[#1B140F] flex items-center justify-center" style={{ borderColor: assignedStrategicFlag ? '#D4A853' : '#68523D' }}>
                             {assignedStrategicFlag ? (
-                              <img src={assignedStrategicFlag.def.imageUrl} alt={assignedStrategicFlag.def.name} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                              <SmartImg src={assignedStrategicFlag.def.imageUrl} alt={assignedStrategicFlag.def.name} className="w-full h-full object-cover" />
                             ) : (
                               <Flag className="w-6 h-6 text-[#A8967E]" />
                             )}
@@ -4185,14 +4293,12 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
         const slotMeta = ALL_TREASURE_SLOT_METAS.find((m) => m.slot === equippingSlot);
         if (!slotMeta) return null;
         const eqInstId = hero.equippedItems[equippingSlot];
-        const eqInst = eqInstId ? inventory.find((i) => i.instanceId === eqInstId) : undefined;
+        const eqInst = eqInstId ? inventoryById.get(eqInstId) : undefined;
         const eqTpl = eqInst ? ITEM_TEMPLATES[eqInst.templateId] : undefined;
         const eqUpLv = eqInst?.upgradeLevel ?? 0;
         const eqStats = eqTpl ? getItemStatsWithUpgrade(eqTpl.id, eqUpLv) : null;
         const eqUpgradeCost = eqTpl && eqTpl.slot !== 'TROOP' ? getItemUpgradeCost(eqTpl.rarity, eqUpLv) : null;
-        const ownedSlotItems = inventory.filter(
-          (i) => ITEM_TEMPLATES[i.templateId]?.slot === equippingSlot
-        );
+        const ownedSlotItems = inventoryBySlot.get(equippingSlot) ?? [];
 
         return (
           <div
@@ -4659,10 +4765,9 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             }`}
                           >
                             <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                              <img
+                              <SmartImg
                                 src={reg.imageUrl}
                                 alt={reg.name}
-                                referrerPolicy="no-referrer"
                                 className="w-11 h-11 rounded border border-[#7C603A] object-cover object-top shrink-0"
                               />
                               <div className="min-w-0 flex-1">
@@ -4897,10 +5002,9 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           }`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                            <img
+                            <SmartImg
                               src={flag.imageUrl}
                               alt={flag.name}
-                              referrerPolicy="no-referrer"
                               className="w-11 h-11 rounded border border-[#7C603A] object-cover object-top shrink-0"
                             />
                             <div className="min-w-0 flex-1">
@@ -5066,10 +5170,9 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           }`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                            <img
+                            <SmartImg
                               src={art.imageUrl}
                               alt={art.name}
-                              referrerPolicy="no-referrer"
                               className="w-11 h-11 rounded border border-[#588F68] object-cover object-top shrink-0"
                             />
                             <div className="min-w-0 flex-1">
@@ -5233,10 +5336,9 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           }`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                            <img
+                            <SmartImg
                               src={seal.imageUrl}
                               alt={seal.name}
-                              referrerPolicy="no-referrer"
                               className="w-11 h-11 rounded border border-[#7C603A] object-cover object-top shrink-0"
                             />
                             <div className="min-w-0 flex-1">
@@ -5564,6 +5666,35 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {showCompareModal && (
+        <HeroCompareModal
+          heroes={heroes}
+          initialLeftId={hero.id}
+          roster={roster}
+          inventory={inventory}
+          buildings={buildings}
+          bonds={bonds}
+          formationId={formationId}
+          formationLevels={formationLevels}
+          formationSlots={formationSlots}
+          specialRegiments={specialRegiments}
+          strategicFlags={strategicFlags}
+          warArts={warArts}
+          commandSeals={commandSeals}
+          masterEmblems={masterEmblems}
+          specialTalismans={specialTalismans}
+          masterTreasures={masterTreasures}
+          equippedMasterTreasures={equippedMasterTreasures}
+          horses={horses}
+          citadelGovernance={citadelGovernance}
+          rpgTraitLevels={rpgTraitLevels}
+          heroStatShopLevels={heroStatShopLevels}
+          familyUnionBonuses={familyUnionBonuses}
+          onSelectHeroInRoster={handleSelectHero}
+          onClose={() => setShowCompareModal(false)}
+        />
       )}
     </div>
   );

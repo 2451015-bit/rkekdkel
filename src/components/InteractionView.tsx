@@ -170,6 +170,24 @@ const CODEX_SQUAD_SYNERGIES = [
   },
 ];
 
+const ALL_HERO_TEMPLATES_LIST = Object.values(HERO_TEMPLATES);
+const TOTAL_HERO_TEMPLATE_COUNT = ALL_HERO_TEMPLATES_LIST.length;
+const TOTAL_HISTORICAL_BOND_COUNT = Object.keys(HISTORICAL_BONDS).length;
+const HISTORICAL_BOND_ENTRIES = Object.entries(HISTORICAL_BONDS).map(([pairKey, meta]) => {
+  const [idA, idB] = pairKey.split('::');
+  const linkedCombo = COMBO_SKILLS.find(
+    (c) =>
+      (c.heroPair[0] === idA && c.heroPair[1] === idB) ||
+      (c.heroPair[1] === idA && c.heroPair[0] === idB)
+  );
+  return { pairKey, idA, idB, meta, linkedCombo };
+});
+const RIVAL_HERO_PAIRS = ALL_HERO_TEMPLATES_LIST.flatMap((h) => {
+  const pr = HERO_PRIMARY_RIVAL[h.id];
+  const rivalTpl = pr ? HERO_TEMPLATES[pr.rivalId] : undefined;
+  return pr && rivalTpl ? [{ h, pr, rivalTpl }] : [];
+});
+
 export const InteractionView: React.FC<InteractionViewProps> = ({
   roster,
   bonds,
@@ -228,15 +246,10 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
   );
 
   const codexEntries = useMemo(() => {
-    return Object.entries(HISTORICAL_BONDS)
-      .map(([pairKey, meta]) => {
-        const [idA, idB] = pairKey.split('::');
+    if (subTab !== 'CODEX') return [];
+    return HISTORICAL_BOND_ENTRIES
+      .map(({ pairKey, idA, idB, meta, linkedCombo }) => {
         const live = bonds[pairKey];
-        const linkedCombo = COMBO_SKILLS.find(
-          (c) =>
-            (c.heroPair[0] === idA && c.heroPair[1] === idB) ||
-            (c.heroPair[1] === idA && c.heroPair[0] === idB)
-        );
         const recruitedA = Boolean(roster[idA]);
         const recruitedB = Boolean(roster[idB]);
         return {
@@ -262,12 +275,32 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
         if (codexCatFilter === 'COMBO' && !entry.linkedCombo) return false;
         return true;
       });
-  }, [bonds, roster, codexHeroFilter, codexCatFilter]);
+  }, [subTab, bonds, roster, codexHeroFilter, codexCatFilter]);
 
-  const discoveredCount = Object.entries(HISTORICAL_BONDS).filter(([pairKey]) => {
-    const [a, b] = pairKey.split('::');
-    return Boolean(roster[a] && roster[b]);
-  }).length;
+  const filteredRivalPairs = useMemo(() => {
+    if (subTab !== 'CODEX') return [];
+    return RIVAL_HERO_PAIRS
+      .map(({ h, pr, rivalTpl }) => ({
+        h,
+        pr,
+        rivalTpl,
+        active: Boolean(roster[h.id] && roster[rivalTpl.id]),
+      }))
+      .filter((x) => {
+        if (rivalFilter === 'ACTIVE') return x.active;
+        if (rivalFilter === 'INACTIVE') return !x.active;
+        return true;
+      });
+  }, [subTab, roster, rivalFilter]);
+
+  const discoveredCount = useMemo(
+    () =>
+      HISTORICAL_BOND_ENTRIES.reduce(
+        (acc, entry) => (roster[entry.idA] && roster[entry.idB] ? acc + 1 : acc),
+        0
+      ),
+    [roster]
+  );
 
   const handleAction = (action: 'SPAR' | 'DEBATE' | 'BANQUET' | 'OATH') => {
     if (!validA || !validB || validA === validB) return;
@@ -311,7 +344,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
             }`}
           >
             <Library className="w-3.5 h-3.5" />
-            인연·합동기 도감 ({discoveredCount}/{Object.keys(HISTORICAL_BONDS).length})
+            인연·합동기 도감 ({discoveredCount}/{TOTAL_HISTORICAL_BOND_COUNT})
           </button>
           <button
             data-testid="interaction-tab-family"
@@ -336,7 +369,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
           <span className="px-2.5 py-1 rounded bg-[#16100C] border border-[#5B4532]">
             모집 영웅{' '}
             <strong className="text-[#65D16E]">
-              {recruitedIds.length}/{Object.keys(HERO_TEMPLATES).length}명
+              {recruitedIds.length}/{TOTAL_HERO_TEMPLATE_COUNT}명
             </strong>
           </span>
         </div>
@@ -901,21 +934,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
               </div>
             </div>
             <div className="grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-4 gap-2">
-              {Object.values(HERO_TEMPLATES)
-                .map((h) => {
-                  const pr = HERO_PRIMARY_RIVAL[h.id];
-                  const rivalTpl = pr ? HERO_TEMPLATES[pr.rivalId] : undefined;
-                  if (!pr || !rivalTpl) return null;
-                  const active = Boolean(roster[h.id] && roster[rivalTpl.id]);
-                  return { h, pr, rivalTpl, active };
-                })
-                .filter((x): x is NonNullable<typeof x> => Boolean(x))
-                .filter((x) => {
-                  if (rivalFilter === 'ACTIVE') return x.active;
-                  if (rivalFilter === 'INACTIVE') return !x.active;
-                  return true;
-                })
-                .map(({ h, pr, rivalTpl, active }) => (
+              {filteredRivalPairs.map(({ h, pr, rivalTpl, active }) => (
                   <div
                     key={h.id}
                     className={`px-2.5 py-2 rounded-lg border flex items-center justify-between gap-2 ${
@@ -949,7 +968,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                 <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">영웅 인연 · 합동기 도감</h2>
                 <p className="text-xs text-[#9EA4B0] mt-0.5">
                   등용된 명장 {recruitedIds.length}명 · 활성 인연 페어 {discoveredCount}쌍 / 총{' '}
-                  {Object.keys(HISTORICAL_BONDS).length}쌍
+                  {TOTAL_HISTORICAL_BOND_COUNT}쌍
                 </p>
               </div>
 
@@ -959,8 +978,8 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                   onChange={(e) => setCodexHeroFilter(e.target.value)}
                   className="bg-[#16191E] border border-[#2F3642] rounded-md px-2.5 py-1.5 text-xs text-[#F3EFE8]"
                 >
-                  <option value="ALL">전체 영웅 ({Object.keys(HERO_TEMPLATES).length}명)</option>
-                  {Object.values(HERO_TEMPLATES).map((h) => (
+                  <option value="ALL">전체 영웅 ({TOTAL_HERO_TEMPLATE_COUNT}명)</option>
+                  {ALL_HERO_TEMPLATES_LIST.map((h) => (
                     <option key={h.id} value={h.id}>
                       {h.name} ({roster[h.id] ? '보유' : '미등용'})
                     </option>

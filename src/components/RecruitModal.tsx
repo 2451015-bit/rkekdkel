@@ -53,6 +53,7 @@ import {
   getPromotionStatMult,
 } from '../utils/combatMath';
 import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
+import { SmartImg } from './SmartImg';
 
 interface StarterModalProps {
   compact?: boolean;
@@ -387,6 +388,11 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
     [roster, masterFactionFilter]
   );
 
+  const ownedNormalHeroes = useMemo(
+    () => Object.values(roster).filter((h) => !isMasterEligibleHero(h.id)),
+    [roster]
+  );
+
   const activeMasterHero =
     selectedMasterHeroId && roster[selectedMasterHeroId] && isMasterEligibleHero(selectedMasterHeroId)
       ? roster[selectedMasterHeroId]
@@ -442,17 +448,15 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
         }}
       >
         <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#120E0B]">
-          <img
+          <SmartImg
             src={tpl.portraitUrl}
             alt=""
             aria-hidden="true"
-            referrerPolicy="no-referrer"
             className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-35 scale-110"
           />
-          <img
+          <SmartImg
             src={tpl.portraitUrl}
             alt={tpl.name}
-            referrerPolicy="no-referrer"
             style={getPortraitImgStyle(tpl.portraitUrl, 'tall')}
             className={`relative z-0 w-full h-full object-contain ${!owned ? 'opacity-85' : ''}`}
           />
@@ -523,17 +527,17 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
       >
         {/* === Full-bleed Gacha Splash Artwork Background === */}
         <div className="absolute inset-0 pointer-events-none overflow-hidden bg-[#120D09]">
-          <img
+          <SmartImg
             src={splashFailed[activeBanner] ? banner.fallbackUrl : banner.splashUrl}
             alt=""
             aria-hidden="true"
-            referrerPolicy="no-referrer"
+            loading="eager"
             className="absolute inset-0 w-full h-full object-cover blur-2xl opacity-45 scale-110 @md:hidden"
           />
-          <img
+          <SmartImg
             src={splashFailed[activeBanner] ? banner.fallbackUrl : banner.splashUrl}
             alt={banner.title}
-            referrerPolicy="no-referrer"
+            loading="eager"
             onError={() => setSplashFailed((prev) => ({ ...prev, [activeBanner]: true }))}
             className={`relative w-full h-full opacity-95 ${
               compact ? 'object-cover object-[56%_22%]' : 'object-contain object-center @md:object-cover @md:object-[54%_24%]'
@@ -667,10 +671,9 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                         : '상시 · 일반/명장'}
                     </div>
                   </div>
-                  <img
+                  <SmartImg
                     src={info.thumbUrl}
                     alt={info.title}
-                    referrerPolicy="no-referrer"
                     style={getPortraitImgStyle(info.thumbUrl, 'square')}
                     className={`${
                       compact ? 'w-9 h-9' : 'w-8 h-8 @md:w-11 @md:h-11'
@@ -1327,17 +1330,15 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                               }}
                             >
                               <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#120E0B]">
-                                <img
+                                <SmartImg
                                   src={tpl.portraitUrl}
                                   alt=""
                                   aria-hidden="true"
-                                  referrerPolicy="no-referrer"
                                   className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-35 scale-110"
                                 />
-                                <img
+                                <SmartImg
                                   src={tpl.portraitUrl}
                                   alt={tpl.name}
-                                  referrerPolicy="no-referrer"
                                   style={getPortraitImgStyle(tpl.portraitUrl, 'tall')}
                                   className="relative z-0 w-full h-full object-contain"
                                 />
@@ -1787,9 +1788,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                       compact ? 'grid-cols-2 gap-2' : 'grid-cols-1 @sm:grid-cols-2 gap-2.5'
                     }`}
                   >
-                    {Object.values(roster)
-                      .filter((h) => !isMasterEligibleHero(h.id))
-                      .map((h) => {
+                    {ownedNormalHeroes.map((h) => {
                         const tpl = HERO_TEMPLATES[h.id];
                         const tier: HeroPromotionTier = h.promotionTier ?? 0;
                         const borderMeta = getHeroBorderMeta(h.id, tier, 0);

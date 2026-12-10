@@ -74,6 +74,7 @@ import {
 import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
 import { PromotionTierBadge } from './PromotionTierBadge';
+import { SmartImg } from './SmartImg';
 import { TreasureDetailModal, TreasureSkillModal } from './TreasureModals';
 
 interface WarehouseViewProps {
@@ -405,17 +406,15 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
         }}
       >
         <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#1B1510]">
-          <img
+          <SmartImg
             src={tpl.portraitUrl}
             alt=""
             aria-hidden="true"
-            referrerPolicy="no-referrer"
             className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-35 scale-110"
           />
-          <img
+          <SmartImg
             src={tpl.portraitUrl}
             alt={tpl.name}
-            referrerPolicy="no-referrer"
             style={getPortraitImgStyle(tpl.portraitUrl, 'tall')}
             className="relative z-0 w-full h-full object-contain transition-transform duration-300 group-hover:scale-[1.03]"
           />

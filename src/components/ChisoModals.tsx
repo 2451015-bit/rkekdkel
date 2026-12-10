@@ -20,6 +20,7 @@ import {
   Wine,
   X,
 } from 'lucide-react';
+import { SmartImg } from './SmartImg';
 import {
   CASTLE_BUILDINGS,
   CITADEL_AFFAIRS,
@@ -514,10 +515,9 @@ export const ChisoMarketModal: React.FC<ChisoMarketModalProps> = ({
                         {pack.name}
                       </div>
                       <div className="relative w-16 h-16 rounded-md border-2 border-[#B38849] bg-[#1C140E] overflow-hidden shrink-0">
-                        <img
+                        <SmartImg
                           src={pack.img}
                           alt={pack.name}
-                          referrerPolicy="no-referrer"
                           className="w-full h-full object-cover"
                         />
                         <span className="absolute top-0.5 left-0.5 px-1 rounded bg-[#B72C24] text-[9px] font-bold text-white">
@@ -653,10 +653,9 @@ export const ChisoMarketModal: React.FC<ChisoMarketModalProps> = ({
                       {card.name}
                     </div>
                     <div className="relative w-16 h-16 rounded-md border-2 border-[#B38849] bg-[#1C140E] overflow-hidden shrink-0">
-                      <img
+                      <SmartImg
                         src={card.img}
                         alt={card.name}
-                        referrerPolicy="no-referrer"
                         className="w-full h-full object-cover"
                       />
                       <span className="absolute bottom-0.5 right-1 text-xs font-black font-mono-num text-[#FFF7E2] drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
@@ -1564,10 +1563,9 @@ export const ChisoWarehouseModal: React.FC<ChisoWarehouseModalProps> = ({
                         ) : tile.orbGrade ? (
                           <OrbArt grade={tile.orbGrade} size="sm" />
                         ) : (
-                          <img
+                          <SmartImg
                             src={tile.img ?? SUPPLY_ART.jadeSeal}
                             alt={tile.name}
-                            referrerPolicy="no-referrer"
                             className="w-full h-full object-cover"
                           />
                         )}

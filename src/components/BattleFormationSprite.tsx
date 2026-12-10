@@ -170,7 +170,7 @@ export const FormationShapeIcon: React.FC<{
   formationId: FormationId;
   active?: boolean;
   className?: string;
-}> = ({ formationId, active = false, className = 'w-3.5 h-3.5' }) => {
+}> = React.memo(({ formationId, active = false, className = 'w-3.5 h-3.5' }) => {
   const stroke = active ? '#E0F7FF' : '#85C7E8';
   const fill = active ? '#78D7FF' : '#4E8FB2';
   return (
@@ -222,7 +222,7 @@ export const FormationShapeIcon: React.FC<{
       )}
     </svg>
   );
-};
+});
 
 interface BattleFormationSpriteProps {
   formationId: FormationId;
@@ -236,7 +236,7 @@ interface BattleFormationSpriteProps {
   compact?: boolean;
 }
 
-export const BattleFormationSprite: React.FC<BattleFormationSpriteProps> = ({
+export const BattleFormationSprite: React.FC<BattleFormationSpriteProps> = React.memo(({
   formationId,
   team,
   troopFamily,
@@ -419,4 +419,4 @@ export const BattleFormationSprite: React.FC<BattleFormationSpriteProps> = ({
       )}
     </svg>
   );
-};
+});

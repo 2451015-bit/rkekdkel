@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   Check,
@@ -62,6 +62,15 @@ export const WarLedgerModal: React.FC<WarLedgerModalProps> = ({
   const [copied, setCopied] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const copiedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+    };
+  }, []);
 
   const heroRankings = useMemo(() => {
     const deployedSet = new Set(save.deployedIds ?? []);
@@ -176,7 +185,13 @@ export const WarLedgerModal: React.FC<WarLedgerModalProps> = ({
       await navigator.clipboard.writeText(json);
       setCopied(true);
       setFeedback({ ok: true, text: '현재 세이브 데이터를 클립보드에 복사했습니다.' });
-      window.setTimeout(() => setCopied(false), 2200);
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+      copiedTimerRef.current = window.setTimeout(() => {
+        copiedTimerRef.current = null;
+        setCopied(false);
+      }, 2200);
     } catch {
       setFeedback({ ok: false, text: '클립보드 복사에 실패했습니다. 파일 다운로드를 이용하세요.' });
     }

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ItemSlot, Rarity, WeaponType } from '../types/game';
+import { SmartImg } from './SmartImg';
 
 interface ItemArtProps {
   src?: string;
@@ -552,7 +553,7 @@ const EquipmentFallbackArt: React.FC<{
   );
 };
 
-export const ItemArt: React.FC<ItemArtProps> = ({
+const ItemArtInner: React.FC<ItemArtProps> = ({
   src,
   name,
   rarity = 'COMMON',
@@ -585,17 +586,15 @@ export const ItemArt: React.FC<ItemArtProps> = ({
     >
       {hasValidExternalImg ? (
         <>
-          <img
+          <SmartImg
             src={src}
             alt=""
             aria-hidden="true"
-            referrerPolicy="no-referrer"
             className="absolute inset-0 w-full h-full object-cover blur-sm opacity-35 scale-110 pointer-events-none select-none"
           />
-          <img
+          <SmartImg
             src={src}
             alt={name}
-            referrerPolicy="no-referrer"
             onError={() => setFailed(true)}
             className="relative z-[1] w-full h-full object-contain"
           />
@@ -611,3 +610,5 @@ export const ItemArt: React.FC<ItemArtProps> = ({
     </div>
   );
 };
+
+export const ItemArt = React.memo(ItemArtInner);

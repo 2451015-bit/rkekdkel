@@ -42,6 +42,7 @@ import {
 } from '../data/gameData';
 import {
   CitadelEdictId,
+  DuelRewardPayload,
   ExpeditionRationMode,
   FormationId,
   FormationSlot,
@@ -62,29 +63,33 @@ import {
   getSkillLevelSystem,
 } from '../utils/combatMath';
 import { MAX_WORLD_BOSS_ATTEMPTS_PER_DAY } from '../data/strategyExpansionData';
+import { DUEL_STAGES } from '../data/duelArenaData';
 import {
   SPECIAL_ENEMY_ARCHETYPES,
   resolveBossMechanicForMission,
 } from '../data/bossMechanicsData';
 import { canSweepMission, evaluateExpeditionMatchup } from '../utils/progressionLogic';
 import { HeroPortrait } from './HeroPortrait';
+import { SmartImg } from './SmartImg';
 import { TacticalGuideModal } from './TacticalGuideModal';
 import { TowerArenaPanel } from './TowerArenaPanel';
 import { UnificationMapPanel } from './UnificationMapPanel';
 import { WorldBossPanel } from './WorldBossPanel';
+import { DuelArenaPanel } from './DuelArenaPanel';
 
 interface ExpeditionViewProps {
   missions: MissionDef[];
   formationSlots: FormationSlot[];
   activeCitadelEdicts?: CitadelEdictId[];
   saveState?: GameSaveState;
-  initialViewMode?: 'THEATER' | 'TOWER' | 'UNIFICATION' | 'WORLD_BOSS';
+  initialViewMode?: 'THEATER' | 'TOWER' | 'UNIFICATION' | 'WORLD_BOSS' | 'DUEL';
   compact?: boolean;
   onRefreshMissions: () => void;
   onStartBattle: (mission: MissionDef) => void;
   onSweepMission?: (mission: MissionDef) => string;
   onClaimWorldBossMilestone?: (milestoneId: string) => string;
   onChangeRationMode?: (mode: ExpeditionRationMode) => void;
+  onRecordDuelResult?: (payload: DuelRewardPayload) => void;
 }
 
 const NORMAL_DIFFICULTIES: MissionDifficulty[] = [1, 2, 3, 4, 5];
@@ -326,8 +331,9 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
   onSweepMission,
   onClaimWorldBossMilestone,
   onChangeRationMode,
+  onRecordDuelResult,
 }) => {
-  const [viewMode, setViewMode] = useState<'THEATER' | 'TOWER' | 'UNIFICATION' | 'WORLD_BOSS'>(
+  const [viewMode, setViewMode] = useState<'THEATER' | 'TOWER' | 'UNIFICATION' | 'WORLD_BOSS' | 'DUEL'>(
     initialViewMode ?? 'THEATER'
   );
   useEffect(() => {
@@ -553,6 +559,30 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                   ({Math.max(0, MAX_WORLD_BOSS_ATTEMPTS_PER_DAY - (saveState.worldBossAttemptsToday ?? 0))}/{MAX_WORLD_BOSS_ATTEMPTS_PER_DAY})
                 </span>
               </button>
+
+              {onRecordDuelResult && (
+                <button
+                  type="button"
+                  data-testid="expedition-duel-tab"
+                  onClick={() => {
+                    setViewMode('DUEL');
+                    setSweepFeedback(null);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border font-bold transition-all cursor-pointer whitespace-nowrap ${
+                    compact ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-1.5 text-xs @2xl:text-sm'
+                  } ${
+                    viewMode === 'DUEL'
+                      ? 'border-[#C882F5] bg-[#281838] text-[#F7EBFF]'
+                      : 'border-[#4D3666] bg-[#1A1324]/90 text-[#D6B8F2] hover:text-[#F7EBFF] hover:border-[#C882F5]'
+                  }`}
+                >
+                  <Swords className="w-4 h-4 text-[#C882F5]" />
+                  <span>천하 일기토</span>
+                  <span className="font-mono-num text-[11px] text-[#C882F5]">
+                    ({(saveState.duelClearedStages ?? []).length}/{DUEL_STAGES.length})
+                  </span>
+                </button>
+              )}
             </>
           )}
         </div>
@@ -612,6 +642,12 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
           onStartBattle={onStartBattle}
           onClaimMilestone={onClaimWorldBossMilestone}
         />
+      ) : viewMode === 'DUEL' && saveState && onRecordDuelResult ? (
+        <DuelArenaPanel
+          save={saveState}
+          compact={compact}
+          onRecordDuelResult={onRecordDuelResult}
+        />
       ) : (
       <div className="flex-1 min-h-0 flex flex-col overflow-y-auto overscroll-contain @xl:grid @xl:grid-cols-12 @xl:overflow-hidden">
         {/* Left War Map Canvas */}
@@ -619,10 +655,10 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
           data-testid={`battlefield-column-${selectedCategory}`}
           className="shrink-0 h-[270px] sm:h-[320px] @xl:h-full @xl:col-span-7 relative min-h-0 overflow-hidden border-b @xl:border-b-0 @xl:border-r border-[#57422B] bg-[#120F0C]"
         >
-          <img
+          <SmartImg
             src={BACKDROP_WAR_MAP}
             alt="삼국 전략 전장 지도"
-            referrerPolicy="no-referrer"
+            loading="eager"
             className="absolute inset-0 w-full h-full object-cover opacity-80"
           />
           <div
@@ -1385,10 +1421,9 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
 
                   {/* 8x5 Recon Grid */}
                   <div className="relative rounded-lg overflow-hidden border border-[#5A442C] p-1.5">
-                    <img
+                    <SmartImg
                       src={BACKDROP_WAR_MAP}
                       alt=""
-                      referrerPolicy="no-referrer"
                       className="absolute inset-0 w-full h-full object-cover opacity-80 pointer-events-none"
                     />
                     <div className="relative z-10 grid grid-cols-8 gap-1">

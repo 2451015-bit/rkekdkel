@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Rarity, TroopClassId, TroopFamily } from '../types/game';
+import { SmartImg } from './SmartImg';
 
 interface TroopCardArtProps {
   classId: TroopClassId;
@@ -129,7 +130,7 @@ function getTheme(classId: TroopClassId, family: TroopFamily) {
   };
 }
 
-export const TroopCardArt: React.FC<TroopCardArtProps> = ({
+const TroopCardArtInner: React.FC<TroopCardArtProps> = ({
   classId,
   family,
   name,
@@ -157,17 +158,15 @@ export const TroopCardArt: React.FC<TroopCardArtProps> = ({
     >
       {hasRealArt ? (
         <>
-          <img
+          <SmartImg
             src={artSrc}
             alt=""
             aria-hidden="true"
-            referrerPolicy="no-referrer"
             className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-40 scale-110"
           />
-          <img
+          <SmartImg
             src={artSrc}
             alt={`${name} 병종 일러스트`}
-            referrerPolicy="no-referrer"
             onError={() => setFailedSrc(artSrc)}
             className="relative z-0 w-full h-full object-contain block"
           />
@@ -273,3 +272,5 @@ export const TroopCardArt: React.FC<TroopCardArtProps> = ({
     </div>
   );
 };
+
+export const TroopCardArt = React.memo(TroopCardArtInner);

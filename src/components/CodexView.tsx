@@ -105,6 +105,33 @@ const FAMILY_KO: Record<string, string> = {
   GUARDIAN: '무장',
 };
 
+const SKILL_OWNER_HERO_NAMES_MAP: Map<string, string[]> = (() => {
+  const map = new Map<string, string[]>();
+  const add = (skillId: string | undefined, heroName: string) => {
+    if (!skillId) return;
+    let list = map.get(skillId);
+    if (!list) {
+      list = [];
+      map.set(skillId, list);
+    }
+    if (!list.includes(heroName)) list.push(heroName);
+  };
+  for (const h of Object.values(HERO_TEMPLATES)) {
+    add(h.signatureSkillId, h.name);
+    add(h.awakenedSkillId, h.name);
+    for (const sId of h.startingSkills) {
+      add(sId, h.name);
+    }
+  }
+  for (const sk of Object.values(SKILLS)) {
+    if (sk.exclusiveHeroId) {
+      const h = HERO_TEMPLATES[sk.exclusiveHeroId];
+      if (h) add(sk.id, h.name);
+    }
+  }
+  return map;
+})();
+
 export const CodexView: React.FC<CodexViewProps> = ({
   roster = {},
   inventory = [],
@@ -136,6 +163,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
   }, [inventory]);
 
   const filteredItems = useMemo(() => {
+    if (sectionTab !== 'TREASURES') return [];
     const q = treasureQuery.trim().toLowerCase();
     return allItemsList.filter((tpl) => {
       if (treasureSlotFilter !== 'ALL' && tpl.slot !== treasureSlotFilter) return false;
@@ -147,7 +175,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
       }
       return true;
     });
-  }, [allItemsList, treasureSlotFilter, treasureQuery]);
+  }, [sectionTab, allItemsList, treasureSlotFilter, treasureQuery]);
 
   const isTreasureSkillId = (id: string) =>
     id.startsWith('wpn_') ||
@@ -168,6 +196,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
   );
 
   const filteredSkills = useMemo(() => {
+    if (sectionTab !== 'SKILLS') return [];
     const q = skillQuery.trim().toLowerCase();
     return allSkillsList.filter((sk) => {
       if (skillCategory === 'NEW' && !sk.isNewSkill) return false;
@@ -188,9 +217,10 @@ export const CodexView: React.FC<CodexViewProps> = ({
       }
       return true;
     });
-  }, [allSkillsList, skillCategory, skillElementFilter, skillQuery]);
+  }, [sectionTab, allSkillsList, skillCategory, skillElementFilter, skillQuery]);
 
   const filteredCombos = useMemo(() => {
+    if (sectionTab !== 'SKILLS') return [];
     if (skillCategory !== 'ALL' && skillCategory !== 'COMBO') return [];
     const q = skillQuery.trim().toLowerCase();
     return COMBO_SKILLS.filter((c) => {
@@ -203,7 +233,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
       }
       return true;
     });
-  }, [skillCategory, skillElementFilter, skillQuery]);
+  }, [sectionTab, skillCategory, skillElementFilter, skillQuery]);
 
   return (
     <div className={compact ? 'space-y-4' : 'space-y-6'}>
@@ -725,15 +755,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                     : sk.gradeLabel
                     ? '#BA85E8'
                     : getSkillGradeColor(sk.baseGrade);
-                const ownerHeroes = Object.values(HERO_TEMPLATES)
-                  .filter(
-                    (h) =>
-                      h.id === sk.exclusiveHeroId ||
-                      h.signatureSkillId === sk.id ||
-                      h.awakenedSkillId === sk.id ||
-                      h.startingSkills.includes(sk.id)
-                  )
-                  .map((h) => h.name);
+                const ownerHeroes = SKILL_OWNER_HERO_NAMES_MAP.get(sk.id) ?? [];
                 const learnScope =
                   sk.learnableFamilies === 'ALL'
                     ? '전 병종'

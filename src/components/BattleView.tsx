@@ -215,6 +215,7 @@ import {
   getTroopAttackVfxProfile,
 } from './BattleVfxLayer';
 import { BattleDialoguePopup, BattleDialoguePopupEntry } from './BattleDialoguePopup';
+import { SmartImg } from './SmartImg';
 
 interface BattleViewProps {
   mission: MissionDef;
@@ -257,6 +258,14 @@ interface BattleViewProps {
 const COLS = 8;
 const ROWS = 5;
 const LANE_Y = [0, 1, 3, 4];
+const GRID_CELLS: readonly { x: number; y: number; tileKey: string }[] = Array.from(
+  { length: ROWS * COLS },
+  (_, idx) => {
+    const x = idx % COLS;
+    const y = Math.floor(idx / COLS);
+    return { x, y, tileKey: `${x},${y}` };
+  }
+);
 
 type ActionMode =
   | { kind: 'MOVE_OR_ATTACK' }
@@ -376,7 +385,7 @@ const TERRAIN_SHORT_BADGE: Record<TerrainType, string> = {
   SCORCHED: '화상-7%',
 };
 
-const TerrainTileArt: React.FC<{ terrain: TerrainType }> = ({ terrain }) => {
+const TerrainTileArt: React.FC<{ terrain: TerrainType }> = React.memo(({ terrain }) => {
   if (terrain === 'PLAIN') return null;
   if (terrain === 'FOREST') {
     return (
@@ -489,7 +498,7 @@ const TerrainTileArt: React.FC<{ terrain: TerrainType }> = ({ terrain }) => {
       </svg>
     </div>
   );
-};
+});
 
 const STATUS_SHORT: Record<string, string> = {
   BURN: '화상',
@@ -510,6 +519,257 @@ const FACTION_BADGE: Record<Faction | 'ENEMY', { label: string; bg: string; bord
   WARLORD: { label: '군', bg: '#5C451C', border: '#E4B85B', text: '#FFF4D6' },
   ENEMY: { label: '적', bg: '#5C1B1B', border: '#E05A47', text: '#FFE4E0' },
 };
+
+const AMBIENT_EMBER_INDICES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+const AMBIENT_RAIN_INDICES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+const AMBIENT_WIND_INDICES = [0, 1, 2, 3, 4, 5, 6, 7];
+
+const BattleAmbientOverlay: React.FC<{ weather: MissionDef['weather'] }> = React.memo(({ weather }) => (
+  <div className="pointer-events-none absolute inset-0 z-[15] overflow-hidden rounded-lg">
+    {AMBIENT_EMBER_INDICES.map((idx) => (
+      <span
+        key={`ember_${idx}`}
+        className="anim-battle-ember absolute rounded-full"
+        style={{
+          width: idx % 3 === 0 ? '3px' : '2px',
+          height: idx % 3 === 0 ? '3px' : '2px',
+          left: `${(idx * 19 + 5) % 96}%`,
+          bottom: `${(idx * 13) % 45}%`,
+          backgroundColor: idx % 2 === 0 ? '#F5B041' : '#FF7664',
+          boxShadow: '0 0 6px rgba(245,176,65,0.8)',
+          animationDelay: `${(idx * 310) % 3200}ms`,
+          animationDuration: `${2800 + (idx % 4) * 550}ms`,
+        }}
+      />
+    ))}
+
+    {weather === 'RAIN' && (
+      <>
+        <div className="absolute inset-0 bg-[#0D1E33]/20" />
+        {AMBIENT_RAIN_INDICES.map((idx) => (
+          <span
+            key={`rain_${idx}`}
+            className="anim-battle-rain absolute w-[1.5px] h-7 rounded-full bg-[#93C5FD]/50"
+            style={{
+              left: `${(idx * 13 + 3) % 98}%`,
+              top: `${(idx * 17) % 35}%`,
+              animationDelay: `${(idx * 120) % 900}ms`,
+            }}
+          />
+        ))}
+      </>
+    )}
+
+    {weather === 'WIND' &&
+      AMBIENT_WIND_INDICES.map((idx) => (
+        <span
+          key={`wind_${idx}`}
+          className="anim-battle-wind absolute h-[1.5px] w-20 rounded-full bg-gradient-to-r from-transparent via-[#E5D3B3]/45 to-transparent"
+          style={{
+            left: '-10%',
+            top: `${12 + idx * 11}%`,
+            animationDelay: `${idx * 260}ms`,
+          }}
+        />
+      ))}
+
+    {weather === 'FOG' && (
+      <div
+        className="anim-battle-fog absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(circle at 30% 45%, rgba(203,213,225,0.16), transparent 55%), radial-gradient(circle at 75% 60%, rgba(148,163,184,0.18), transparent 60%)',
+        }}
+      />
+    )}
+  </div>
+));
+
+interface UnitContributionStats {
+  uid: string;
+  heroId: string;
+  name: string;
+  team: 'ALLY' | 'ENEMY';
+  damageDealt: number;
+  healingDone: number;
+}
+
+const BattleLogModal: React.FC<{
+  missionTitle: string;
+  battleLogs: { id: string; text: string; tone: string; turn: number }[];
+  units: BattleUnit[];
+  contributions: Record<string, UnitContributionStats>;
+  killTracker: Record<string, number>;
+  onClose: () => void;
+}> = React.memo(({ missionTitle, battleLogs, units, contributions, killTracker, onClose }) => {
+  const [modalTab, setModalTab] = useState<'LOGS' | 'METER'>('LOGS');
+
+  const sortedAllies = useMemo(() => {
+    const seenHero = new Set<string>();
+    const list: {
+      uid: string;
+      heroId: string;
+      name: string;
+      damageDealt: number;
+      healingDone: number;
+      kills: number;
+      alive: boolean;
+    }[] = [];
+    for (const u of units) {
+      if (u.team !== 'ALLY' || seenHero.has(u.heroId)) continue;
+      seenHero.add(u.heroId);
+      const stat = contributions[u.uid];
+      list.push({
+        uid: u.uid,
+        heroId: u.heroId,
+        name: u.name,
+        damageDealt: stat?.damageDealt ?? 0,
+        healingDone: stat?.healingDone ?? 0,
+        kills: killTracker[u.heroId] ?? 0,
+        alive: u.hp > 0,
+      });
+    }
+    return list.sort((a, b) => b.damageDealt - a.damageDealt || b.healingDone - a.healingDone);
+  }, [units, contributions, killTracker]);
+
+  const maxDamage = Math.max(1, ...sortedAllies.map((a) => a.damageDealt));
+  const maxHeal = Math.max(1, ...sortedAllies.map((a) => a.healingDone));
+  const totalAllyDamage = sortedAllies.reduce((sum, a) => sum + a.damageDealt, 0);
+  const totalAllyHeal = sortedAllies.reduce((sum, a) => sum + a.healingDone, 0);
+
+  return (
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 @xl:p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-xl max-h-[82%] flex flex-col rounded-xl bg-[#19140F] border-2 border-[#7A5E39] shadow-2xl overflow-hidden"
+      >
+        <div className="flex items-center justify-between gap-2 px-4 py-2.5 border-b border-[#493725] bg-gradient-to-r from-[#241A12] via-[#312418] to-[#241A12]">
+          <h3 className="text-sm @xl:text-base font-bold text-[#F5E6C8] flex items-center gap-2 truncate">
+            <ScrollText className="w-4 h-4 text-[#D4A853] shrink-0" />
+            <span className="truncate">{missionTitle} · 전황 분석</span>
+          </h3>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setModalTab('LOGS')}
+              className={`px-2 py-1 rounded text-[11px] font-bold border cursor-pointer ${
+                modalTab === 'LOGS'
+                  ? 'bg-[#36281A] border-[#D4A853] text-[#FFF3D1]'
+                  : 'bg-[#17120D] border-[#3B2D1F] text-[#A89780]'
+              }`}
+            >
+              전황 기록
+            </button>
+            <button
+              type="button"
+              data-testid="battle-contribution-tab"
+              onClick={() => setModalTab('METER')}
+              className={`px-2 py-1 rounded text-[11px] font-bold border cursor-pointer ${
+                modalTab === 'METER'
+                  ? 'bg-[#36281A] border-[#D4A853] text-[#FFF3D1]'
+                  : 'bg-[#17120D] border-[#3B2D1F] text-[#A89780]'
+              }`}
+            >
+              부대 기여도
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1 rounded text-[#D4A853] hover:text-white cursor-pointer"
+              aria-label="닫기"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {modalTab === 'LOGS' ? (
+          <div className="p-3 @xl:p-4 overflow-y-auto space-y-1.5 text-xs">
+            {battleLogs.length === 0 ? (
+              <div className="text-center py-6 text-[#9E8E78]">아직 기록된 전황이 없습니다.</div>
+            ) : (
+              battleLogs.map((entry) => (
+                <div
+                  key={entry.id}
+                  className="flex items-baseline gap-2 px-2.5 py-1.5 rounded bg-[#130F0B] border border-[#322619]"
+                >
+                  <span className="font-mono-num text-[10.5px] font-bold text-[#D4A853] shrink-0">
+                    제{entry.turn}턴
+                  </span>
+                  <span
+                    className={
+                      entry.tone === 'VICTORY' || entry.tone === 'HEAL'
+                        ? 'text-[#6FE3A8]'
+                        : entry.tone === 'WARN'
+                        ? 'text-[#FF8C7A]'
+                        : entry.tone === 'CRIT' || entry.tone === 'SYNERGY'
+                        ? 'text-[#F5D689]'
+                        : 'text-[#E3D7C3]'
+                    }
+                  >
+                    {entry.text}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+        ) : (
+          <div
+            data-testid="battle-contribution-panel"
+            className="p-3 @xl:p-4 overflow-y-auto space-y-2.5 text-xs"
+          >
+            <div className="flex items-center justify-between text-[11px] font-mono-num text-[#C4B49C] border-b border-[#322619] pb-2">
+              <span>아군 총 피해 <strong className="text-[#FF8C7A]">{totalAllyDamage.toLocaleString()}</strong></span>
+              <span>총 회복 <strong className="text-[#6FE3A8]">{totalAllyHeal.toLocaleString()}</strong></span>
+            </div>
+            {sortedAllies.map((entry, idx) => {
+              const dmgPct = Math.round((entry.damageDealt / maxDamage) * 100);
+              const healPct = Math.round((entry.healingDone / maxHeal) * 100);
+              const sharePct =
+                totalAllyDamage > 0 ? Math.round((entry.damageDealt / totalAllyDamage) * 100) : 0;
+
+              return (
+                <div
+                  key={entry.uid}
+                  className="rounded-lg bg-[#130F0B] border border-[#322619] p-2.5 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-[#FAF0DC]">
+                      {idx + 1}. {entry.name}
+                      {!entry.alive && <span className="ml-1.5 text-[10px] text-[#E05A47]">(퇴각)</span>}
+                    </span>
+                    <span className="font-mono-num text-[11px] text-[#DFC48C]">
+                      피해 {entry.damageDealt.toLocaleString()} ({sharePct}%) · 치유 {entry.healingDone.toLocaleString()} · 격파 {entry.kills}
+                    </span>
+                  </div>
+                  <div className="space-y-1">
+                    <div className="h-1.5 rounded bg-[#221814] overflow-hidden">
+                      <div
+                        className="h-full bg-gradient-to-r from-[#C84B31] to-[#F06A59]"
+                        style={{ width: `${dmgPct}%` }}
+                      />
+                    </div>
+                    {entry.healingDone > 0 && (
+                      <div className="h-1 rounded bg-[#14221A] overflow-hidden">
+                        <div
+                          className="h-full bg-[#5ED098]"
+                          style={{ width: `${healPct}%` }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+});
 
 export const BattleView: React.FC<BattleViewProps> = ({
   mission,
@@ -1055,7 +1315,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const [selectedInfoSkillId, setSelectedInfoSkillId] = useState<string | null>(null);
   const [showInfoBio, setShowInfoBio] = useState(false);
 
-  const [battleSpeed, setBattleSpeed] = useState<1 | 2>(1);
+  const [battleSpeed, setBattleSpeed] = useState<1 | 2 | 3>(1);
   const [continuousAuto, setContinuousAuto] = useState(false);
   const [autoRunning, setAutoRunning] = useState(false);
   const [autoDoctrine, setAutoDoctrine] = useState<AutoBattleDoctrine>('BALANCED');
@@ -1174,6 +1434,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const [showAllEnemyThreat, setShowAllEnemyThreat] = useState(false);
   const [inspectMode, setInspectMode] = useState(false);
   const [killTracker, setKillTracker] = useState<Record<string, number>>({});
+  const contributionRef = useRef<Record<string, UnitContributionStats>>({});
+  const [contributionSnapshot, setContributionSnapshot] = useState<Record<string, UnitContributionStats>>({});
   const [summary, setSummary] = useState<BattleResultSummary | null>(null);
   const [pendingVictorySummary, setPendingVictorySummary] = useState<BattleResultSummary | null>(null);
   const [specialDialoguePopup, setSpecialDialoguePopup] = useState<{
@@ -1182,7 +1444,19 @@ export const BattleView: React.FC<BattleViewProps> = ({
     turnsTaken?: number;
   } | null>(null);
 
-  const timersRef = useRef<number[]>([]);
+  const timersRef = useRef<Set<number>>(new Set());
+  const scheduleTimeout = (fn: () => void, delayMs: number): number => {
+    const id = window.setTimeout(() => {
+      timersRef.current.delete(id);
+      fn();
+    }, delayMs);
+    timersRef.current.add(id);
+    return id;
+  };
+  const clearAllBattleTimers = () => {
+    timersRef.current.forEach((t) => window.clearTimeout(t));
+    timersRef.current.clear();
+  };
   const endedRef = useRef(false);
   const bossMechanicTurnUsedRef = useRef<Set<string>>(new Set());
   const continuousAutoRef = useRef(continuousAuto);
@@ -1198,6 +1472,57 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const [failedCutInSrc, setFailedCutInSrc] = useState<string | null>(null);
   const lastUnitTapRef = useRef<{ uid: string; ts: number } | null>(null);
 
+  const recordContributionDiff = (
+    beforeUnits: BattleUnit[],
+    afterUnits: BattleUnit[],
+    actor: BattleUnit | undefined,
+    counterTarget?: BattleUnit
+  ) => {
+    if (!actor) return;
+    const beforeMap = new Map(beforeUnits.map((u) => [u.uid, u]));
+    let oppHpLost = 0;
+    let sameHpGained = 0;
+    let sameHpLost = 0;
+    for (const afterU of afterUnits) {
+      const beforeU = beforeMap.get(afterU.uid);
+      if (!beforeU) continue;
+      const delta = afterU.hp - beforeU.hp;
+      if (afterU.team !== actor.team) {
+        if (delta < 0) oppHpLost += -delta;
+      } else {
+        if (delta > 0) sameHpGained += delta;
+        if (delta < 0) sameHpLost += -delta;
+      }
+    }
+    if (oppHpLost === 0 && sameHpGained === 0 && sameHpLost === 0) return;
+
+    const map = contributionRef.current;
+    const ensureEntry = (u: BattleUnit) => {
+      if (!map[u.uid]) {
+        map[u.uid] = {
+          uid: u.uid,
+          heroId: u.heroId,
+          name: u.name,
+          team: u.team,
+          damageDealt: 0,
+          healingDone: 0,
+        };
+      }
+      return map[u.uid];
+    };
+
+    if (oppHpLost > 0 || sameHpGained > 0) {
+      const entry = ensureEntry(actor);
+      entry.damageDealt += oppHpLost;
+      entry.healingDone += sameHpGained;
+    }
+    if (sameHpLost > 0 && counterTarget && counterTarget.team !== actor.team) {
+      const counterEntry = ensureEntry(counterTarget);
+      counterEntry.damageDealt += sameHpLost;
+    }
+    setContributionSnapshot({ ...map });
+  };
+
   const openUnitInfoModal = (uid: string) => {
     playSfx('select');
     setFailedInfoSrc(null);
@@ -1211,7 +1536,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
   useEffect(() => {
     playSfx('horn');
-    const drumId = window.setTimeout(() => playSfx('war_drum'), 180);
+    scheduleTimeout(() => playSfx('war_drum'), 180);
     const id = `curtain_open_${Date.now()}`;
     setPhaseCurtain({
       id,
@@ -1224,11 +1549,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
       subtitle: `${mission.title}${mission.tacticalDoctrine ? ` · ${mission.tacticalDoctrine}` : ''}`,
       accent: mission.difficulty >= 6 ? '#FB7185' : '#D4A853',
     });
-    const clearCurtainId = window.setTimeout(() => {
+    scheduleTimeout(() => {
       setPhaseCurtain((cur) => (cur?.id === id ? null : cur));
     }, 1050);
 
-    const startPopupId = window.setTimeout(() => {
+    scheduleTimeout(() => {
       if (endedRef.current) return;
       const startEntries: BattleDialoguePopupEntry[] = activeHeroIds
         .filter((hid) => Boolean(HERO_TEMPLATES[hid]))
@@ -1259,9 +1584,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
       }
     }, 1080);
 
-    timersRef.current.push(drumId, clearCurtainId, startPopupId);
     return () => {
-      timersRef.current.forEach((t) => window.clearTimeout(t));
+      clearAllBattleTimers();
     };
   }, []);
 
@@ -1278,45 +1602,45 @@ export const BattleView: React.FC<BattleViewProps> = ({
   };
 
   const spawnPopup = (x: number, y: number, text: string, tone: FloatingPopup['tone']) => {
+    if (endedRef.current) return;
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     setFloatingPopups((prev) => [...prev.slice(-14), { id, x, y, text, tone }]);
-    const tId = window.setTimeout(() => {
+    scheduleTimeout(() => {
       setFloatingPopups((prev) => prev.filter((p) => p.id !== id));
     }, 1050);
-    timersRef.current.push(tId);
   };
 
   const triggerActingAnim = (uid: string, kind: ActingAnimKind) => {
+    if (endedRef.current) return;
     setActingAnims((prev) => ({ ...prev, [uid]: kind }));
-    const tId = window.setTimeout(() => {
+    scheduleTimeout(() => {
       setActingAnims((prev) => {
         const next = { ...prev };
         delete next[uid];
         return next;
       });
     }, 420);
-    timersRef.current.push(tId);
   };
 
   const triggerHitAnim = (uid: string, kind: HitAnimKind) => {
+    if (endedRef.current) return;
     setHitAnims((prev) => ({ ...prev, [uid]: kind }));
-    const tId = window.setTimeout(() => {
+    scheduleTimeout(() => {
       setHitAnims((prev) => {
         const next = { ...prev };
         delete next[uid];
         return next;
       });
     }, 430);
-    timersRef.current.push(tId);
   };
 
   const triggerCellVfx = (x: number, y: number, kind: CellVfxKind, color: string) => {
+    if (endedRef.current) return;
     const id = `vfx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    setCellVfx((prev) => [...prev.slice(-28), { id, x, y, kind, color }]);
-    const tId = window.setTimeout(() => {
+    setCellVfx((prev) => [...prev.slice(-19), { id, x, y, kind, color }]);
+    scheduleTimeout(() => {
       setCellVfx((prev) => prev.filter((v) => v.id !== id));
     }, 620);
-    timersRef.current.push(tId);
   };
 
   const triggerBoardTrajectory = (
@@ -1328,19 +1652,18 @@ export const BattleView: React.FC<BattleViewProps> = ({
     color: string,
     isCrit = false
   ) => {
-    if (fromX === toX && fromY === toY) return;
+    if (endedRef.current || (fromX === toX && fromY === toY)) return;
     const id = `traj_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    setTrajectories((prev) => [...prev.slice(-14), { id, fromX, fromY, toX, toY, kind, color, isCrit }]);
-    const tId = window.setTimeout(() => {
+    setTrajectories((prev) => [...prev.slice(-10), { id, fromX, fromY, toX, toY, kind, color, isCrit }]);
+    scheduleTimeout(() => {
       setTrajectories((prev) => prev.filter((tr) => tr.id !== id));
     }, 460);
-    timersRef.current.push(tId);
   };
 
   const triggerBoardShake = (heavy = false) => {
+    if (endedRef.current) return;
     setBoardShake(heavy ? 'HEAVY' : 'LIGHT');
-    const tId = window.setTimeout(() => setBoardShake('NONE'), heavy ? 440 : 380);
-    timersRef.current.push(tId);
+    scheduleTimeout(() => setBoardShake('NONE'), heavy ? 440 : 380);
   };
 
   const triggerTroopStrikeVfx = (
@@ -1362,10 +1685,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
       );
     }
     triggerCellVfx(defender.x, defender.y, profile.primaryCellVfx, profile.accentColor);
-    const secId = window.setTimeout(() => {
+    scheduleTimeout(() => {
       triggerCellVfx(defender.x, defender.y, profile.secondaryCellVfx, profile.accentColor);
     }, 65);
-    timersRef.current.push(secId);
 
     const atkFamily = TROOP_CLASSES[attacker.troopClass]?.family;
     if (
@@ -1373,10 +1695,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
       defender.isGuarding &&
       atkFamily !== 'STRATEGIST'
     ) {
-      const defId = window.setTimeout(() => {
+      scheduleTimeout(() => {
         triggerCellVfx(defender.x, defender.y, 'ARMOR_DEFLECT', '#F5B041');
       }, 110);
-      timersRef.current.push(defId);
     }
 
     if (profile.heavyShake || isCrit) {
@@ -1388,37 +1709,33 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const triggerImpactBanner = (title: string, subtitle: string, color: string) => {
     const id = `banner_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
     setImpactBanner({ id, title, subtitle, color });
-    const tId = window.setTimeout(() => {
+    scheduleTimeout(() => {
       setImpactBanner((cur) => (cur?.id === id ? null : cur));
     }, 1250);
-    timersRef.current.push(tId);
   };
 
   const triggerScreenFlash = (kind: ScreenFlashKind) => {
     const id = `flash_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
     setScreenFlash({ id, kind });
-    const tId = window.setTimeout(() => {
+    scheduleTimeout(() => {
       setScreenFlash((cur) => (cur?.id === id ? null : cur));
     }, 460);
-    timersRef.current.push(tId);
   };
 
   const triggerPhaseCurtain = (title: string, subtitle: string, accent: string) => {
     const id = `curtain_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
     setPhaseCurtain({ id, title, subtitle, accent });
-    const tId = window.setTimeout(() => {
+    scheduleTimeout(() => {
       setPhaseCurtain((cur) => (cur?.id === id ? null : cur));
     }, 1550);
-    timersRef.current.push(tId);
   };
 
   const triggerActiveActorRibbon = (unitName: string, team: 'ALLY' | 'ENEMY') => {
     const id = `actor_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
     setActiveActorRibbon({ id, text: `${unitName} 행동중`, team });
-    const tId = window.setTimeout(() => {
+    scheduleTimeout(() => {
       setActiveActorRibbon((cur) => (cur?.id === id ? null : cur));
     }, 1150);
-    timersRef.current.push(tId);
   };
 
   const isDecisiveSkillCast = (
@@ -1475,7 +1792,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       isEnemy: caster.team === 'ENEMY',
       customQuote: opts?.customQuote,
     });
-    const durationMs = battleSpeedRef.current >= 2 ? 1100 : 1550;
+    const durationMs = battleSpeedRef.current >= 3 ? 720 : battleSpeedRef.current === 2 ? 1100 : 1550;
     setFailedCutInSrc(null);
     setSkillDialogueCutIn({
       id,
@@ -1491,28 +1808,25 @@ export const BattleView: React.FC<BattleViewProps> = ({
       quote,
       durationMs,
     });
-    const tId = window.setTimeout(() => {
+    scheduleTimeout(() => {
       setSkillDialogueCutIn((cur) => (cur?.id === id ? null : cur));
     }, durationMs);
-    timersRef.current.push(tId);
   };
 
   const triggerTroopBannerCutIn = (title: string, subtitle?: string) => {
     const id = `tcut_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
     setTroopBannerCutIn({ id, title, subtitle });
-    const tId = window.setTimeout(() => {
+    scheduleTimeout(() => {
       setTroopBannerCutIn((cur) => (cur?.id === id ? null : cur));
     }, 1250);
-    timersRef.current.push(tId);
   };
 
   const triggerHorseChargeCutIn = (title = '분습') => {
     const id = `hcut_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
     setHorseChargeCutIn({ id, title });
-    const tId = window.setTimeout(() => {
+    scheduleTimeout(() => {
       setHorseChargeCutIn((cur) => (cur?.id === id ? null : cur));
     }, 1150);
-    timersRef.current.push(tId);
   };
 
   const triggerKillExplosion = (x: number, y: number, defeatedName: string, killerTeam: 'ALLY' | 'ENEMY', isBoss = false) => {
@@ -1534,20 +1848,18 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const triggerHitFlash = (uid: string, isCrit = false) => {
     triggerHitAnim(uid, isCrit ? 'CRIT' : 'HIT');
     setFlashingUids((prev) => ({ ...prev, [uid]: true }));
-    const tId = window.setTimeout(() => {
+    scheduleTimeout(() => {
       setFlashingUids((prev) => {
         const next = { ...prev };
         delete next[uid];
         return next;
       });
     }, 280);
-    timersRef.current.push(tId);
   };
 
   const showCry = (text: string) => {
     setBattleCry(text);
-    const id = window.setTimeout(() => setBattleCry(null), 2200);
-    timersRef.current.push(id);
+    scheduleTimeout(() => setBattleCry(null), 2200);
   };
 
   const selectedUnit = useMemo(
@@ -1627,10 +1939,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
         !u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')
     );
     if (nextReady) {
-      const tId = window.setTimeout(() => {
+      scheduleTimeout(() => {
         setSelectedUid(nextReady.uid);
       }, 220);
-      timersRef.current.push(tId);
     }
   };
 
@@ -1775,6 +2086,23 @@ export const BattleView: React.FC<BattleViewProps> = ({
             )
           : 0;
 
+      const heroStatsAgg = new Map<string, { damageDealt: number; healingDone: number }>();
+      for (const stat of Object.values(contributionRef.current)) {
+        if (stat.team !== 'ALLY') continue;
+        const cur = heroStatsAgg.get(stat.heroId) ?? { damageDealt: 0, healingDone: 0 };
+        cur.damageDealt += stat.damageDealt;
+        cur.healingDone += stat.healingDone;
+        heroStatsAgg.set(stat.heroId, cur);
+      }
+      const heroDamageStats = activeHeroIds
+        .map((hid) => ({
+          heroId: hid,
+          damageDealt: heroStatsAgg.get(hid)?.damageDealt ?? 0,
+          healingDone: heroStatsAgg.get(hid)?.healingDone ?? 0,
+          kills: nextKills[hid] ?? 0,
+        }))
+        .sort((a, b) => b.damageDealt - a.damageDealt || b.kills - a.kills);
+
       const builtSummary: BattleResultSummary = {
         victory,
         mission,
@@ -1795,6 +2123,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         droppedBookCount,
         masterBooksEarned,
         masterTreasureMaterials,
+        heroDamageStats,
       };
 
       if (victory) {
@@ -2848,6 +3177,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       atkFamily === 'CAVALRY' &&
       (killedPrimaryByAttacker || attRef.troopClass === 'heavy_cavalry');
 
+    recordContributionDiff(snapshotUnits, nextUnits, attRef, defRef);
     setKillTracker(nextKills);
     setUnits(nextUnits);
     setActionMode({ kind: 'MOVE_OR_ATTACK' });
@@ -4467,6 +4797,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       }
     }
 
+    recordContributionDiff(snapshotUnits, nextUnits, casterRef);
     setTiles(nextTiles);
     setKillTracker(nextKills);
     setUnits(nextUnits);
@@ -4557,6 +4888,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       }
     });
 
+    recordContributionDiff(units, nextUnits, casterRef);
     setKillTracker(nextKills);
     setUnits(nextUnits);
     setActionMode({ kind: 'MOVE_OR_ATTACK' });
@@ -4694,6 +5026,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
       addLog(`[군주 책략] 기습 혼란령 — 3×3 지대 적 ${affected}부대 사기저하·둔화${affected > 0 ? ' · 중심 적 혼란!' : ''}`, 'SYNERGY');
     }
 
+    recordContributionDiff(
+      units,
+      nextUnits,
+      nextUnits.find((u) => u.team === 'ALLY' && u.hp > 0) ?? units[0]
+    );
     setTiles(nextTiles);
     setKillTracker(nextKills);
     setUnits(nextUnits);
@@ -4817,6 +5154,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       playSfx(wonDuel ? 'victory' : 'hit');
     }
 
+    recordContributionDiff(units, nextUnits, allyUnit, enemyUnit);
     setKillTracker(nextKills);
     setUnits(nextUnits);
     setCommanderPoints((cp) => Math.min(100, cp + (wonDuel ? 15 : 8)));
@@ -5067,6 +5405,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         });
 
         // Start-of-turn Special Regiment Heirloom auras (백이병 정화, 등갑군 위압)
+        const beforeTurnAuraUnits = workingUnits.map((u) => ({ ...u }));
         workingUnits.forEach((ally) => {
           if (ally.team !== 'ALLY' || ally.hp <= 0 || !ally.specialRegimentHeirloomActive) return;
           if (ally.specialRegimentId === 'baegibyeong') {
@@ -5122,6 +5461,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
             triggerYellowTurbanPulse(ytUnit, 0, workingUnits);
           }
         });
+        recordContributionDiff(
+          beforeTurnAuraUnits,
+          workingUnits,
+          workingUnits.find((u) => u.team === 'ALLY' && u.hp > 0)
+        );
 
         setUnits(workingUnits);
         setTurn(nextTurn);
@@ -5161,8 +5505,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const isConf = enemy.statuses.some((s) => s.type === 'CONFUSION');
         spawnPopup(enemy.x, enemy.y, isConf ? '혼란!' : '기절!', 'INFO');
         addLog(`적 ${enemy.name}은(는) ${isConf ? '혼란' : '기절'} 상태여 행동 불가.`, 'INFO');
-        const tId = window.setTimeout(() => stepEnemy(index + 1), delayMs);
-        timersRef.current.push(tId);
+        scheduleTimeout(() => stepEnemy(index + 1), delayMs);
         return;
       }
 
@@ -5200,6 +5543,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         turn % 2 === 0 &&
         !bossMechanicTurnUsedRef.current.has(bossMechKey)
       ) {
+        const beforeBossMechUnits = workingUnits.map((u) => ({ ...u }));
         bossMechanicTurnUsedRef.current.add(bossMechKey);
         const mechDef = BOSS_SKILL_MECHANICS[enemy.bossSkillMechanicId];
         triggerImpactBanner(`보스 고유기 · ${mechDef.name}`, `${enemy.name}: ${mechDef.effectSummary}`, mechDef.accentColor);
@@ -5261,6 +5605,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           });
           addLog(`[보스 패턴 · ${mechDef.name}] ${enemy.name}의 빙결 속박으로 아군 기력이 냉각되었습니다!`, 'WARN');
         }
+        recordContributionDiff(beforeBossMechUnits, workingUnits, enemy);
         if (workingUnits.every((u) => u.team !== 'ALLY' || u.hp <= 0)) {
           setKillTracker(workingKills);
           setUnits([...workingUnits]);
@@ -5303,8 +5648,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           workingTiles = res.nextTiles;
           if (endedRef.current) return;
           const skillPauseMs = Math.round(760 / battleSpeedRef.current);
-          const tId = window.setTimeout(() => stepEnemy(index + 1), skillPauseMs);
-          timersRef.current.push(tId);
+          scheduleTimeout(() => stepEnemy(index + 1), skillPauseMs);
           return;
         }
       }
@@ -5318,8 +5662,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         workingTiles = res.nextTiles;
         if (endedRef.current) return;
         const skillPauseMs = Math.round(760 / battleSpeedRef.current);
-        const tId = window.setTimeout(() => stepEnemy(index + 1), skillPauseMs);
-        timersRef.current.push(tId);
+        scheduleTimeout(() => stepEnemy(index + 1), skillPauseMs);
         return;
       }
 
@@ -5431,6 +5774,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         workingKills = res.nextKills;
         workingTiles = res.nextTiles;
       } else if (newDist <= getEffectiveAttackRange(enemy, workingTiles[enemy.y][enemy.x])) {
+        const beforeEnemyMeleeUnits = workingUnits.map((u) => ({ ...u }));
         const bestAllyForm: FormationId = bestAlly.formationId ?? formationId;
         const isEnemyMelee = TROOP_CLASSES[enemy.troopClass].attackRange === 1;
         const isEnemyCavalry = TROOP_CLASSES[enemy.troopClass].family === 'CAVALRY';
@@ -5738,6 +6082,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             }
           }
         }
+        recordContributionDiff(beforeEnemyMeleeUnits, workingUnits, enemy, bestAlly);
       }
 
       setKillTracker(workingKills);
@@ -5745,12 +6090,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
       if (endedRef.current || checkBattleEnd(workingUnits, workingKills, turn)) return;
 
       const nextPauseMs = castSkillFlag ? Math.round(760 / battleSpeedRef.current) : delayMs;
-      const tId = window.setTimeout(() => stepEnemy(index + 1), nextPauseMs);
-      timersRef.current.push(tId);
+      scheduleTimeout(() => stepEnemy(index + 1), nextPauseMs);
     };
 
-    const startId = window.setTimeout(() => stepEnemy(0), delayMs);
-    timersRef.current.push(startId);
+    scheduleTimeout(() => stepEnemy(0), delayMs);
   };
 
   // End Ally Turn -> Run Enemy AI Phase
@@ -5788,8 +6131,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         setUnits(simUnits);
         setKillTracker(simKills);
         if (!endedRef.current && !checkBattleEnd(simUnits, simKills, turn)) {
-          const endTimer = window.setTimeout(() => runEnemyAiPhase(simUnits, simKills), delayMs);
-          timersRef.current.push(endTimer);
+          scheduleTimeout(() => runEnemyAiPhase(simUnits, simKills), delayMs);
         }
         return;
       }
@@ -5844,8 +6186,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           simTiles = res.nextTiles;
           if (endedRef.current) return;
           const skillPauseMs = Math.round(760 / battleSpeedRef.current);
-          const tId = window.setTimeout(() => stepAlly(idx + 1), skillPauseMs);
-          timersRef.current.push(tId);
+          scheduleTimeout(() => stepAlly(idx + 1), skillPauseMs);
           return;
         }
       }
@@ -5869,8 +6210,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         simTiles = res.nextTiles;
         if (endedRef.current) return;
         const skillPauseMs = Math.round(760 / battleSpeedRef.current);
-        const tId = window.setTimeout(() => stepAlly(idx + 1), skillPauseMs);
-        timersRef.current.push(tId);
+        scheduleTimeout(() => stepAlly(idx + 1), skillPauseMs);
         return;
       }
 
@@ -5963,12 +6303,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
       if (endedRef.current || checkBattleEnd(simUnits, simKills, turn)) return;
 
       const nextPauseMs = castSkillFlag ? Math.round(760 / battleSpeedRef.current) : delayMs;
-      const tId = window.setTimeout(() => stepAlly(idx + 1), nextPauseMs);
-      timersRef.current.push(tId);
+      scheduleTimeout(() => stepAlly(idx + 1), nextPauseMs);
     };
 
-    const startTimer = window.setTimeout(() => stepAlly(0), Math.round(180 / battleSpeedRef.current));
-    timersRef.current.push(startTimer);
+    scheduleTimeout(() => stepAlly(0), Math.round(180 / battleSpeedRef.current));
   };
 
   latestAutoTurnRef.current = handleAutoAllyTurn;
@@ -6101,6 +6439,52 @@ export const BattleView: React.FC<BattleViewProps> = ({
     ];
     return [...new Set(ids)].map((id) => SKILLS[id]).filter(Boolean);
   }, [infoUnit]);
+
+  const aliveUnitByCoord = useMemo(() => {
+    const map = new Map<string, BattleUnit>();
+    for (const u of units) {
+      if (u.hp > 0) map.set(`${u.x},${u.y}`, u);
+    }
+    return map;
+  }, [units]);
+
+  const unitTerrainModByUid = useMemo(() => {
+    const map = new Map<string, UnitTerrainModifiers>();
+    for (const u of units) {
+      if (u.hp > 0) {
+        const t = tiles[u.y]?.[u.x] ?? 'PLAIN';
+        map.set(u.uid, getUnitTerrainModifiers(u, t, mission.weather));
+      }
+    }
+    return map;
+  }, [units, tiles, mission.weather]);
+
+  const cellVfxByCoord = useMemo(() => {
+    const map = new Map<string, CellVfx[]>();
+    for (const v of cellVfx) {
+      const k = `${v.x},${v.y}`;
+      const list = map.get(k);
+      if (list) list.push(v);
+      else map.set(k, [v]);
+    }
+    return map;
+  }, [cellVfx]);
+
+  const popupsByCoord = useMemo(() => {
+    const map = new Map<string, FloatingPopup[]>();
+    for (const p of floatingPopups) {
+      const k = `${p.x},${p.y}`;
+      const list = map.get(k);
+      if (list) list.push(p);
+      else map.set(k, [p]);
+    }
+    return map;
+  }, [floatingPopups]);
+
+  const selectedUnitEffRange = useMemo(
+    () => (selectedUnit ? getEffectiveAttackRange(selectedUnit, tiles[selectedUnit.y][selectedUnit.x]) : 1),
+    [selectedUnit, tiles]
+  );
 
   const allyUnits = useMemo(() => units.filter((u) => u.team === 'ALLY' && u.hp > 0), [units]);
   const enemyUnits = useMemo(() => units.filter((u) => u.team === 'ENEMY' && u.hp > 0), [units]);
@@ -7131,10 +7515,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
           compact ? 'p-1' : 'p-1.5 @2xl:p-2'
         } relative flex flex-col overflow-hidden shadow-2xl`}
       >
-        <img
+        <SmartImg
           src={BACKDROP_WAR_MAP}
           alt=""
-          referrerPolicy="no-referrer"
+          loading="eager"
           className="absolute inset-0 w-full h-full object-cover opacity-[0.90] pointer-events-none select-none"
         />
         <div
@@ -7421,11 +7805,17 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 </button>
 
                 <button
-                  onClick={() => setBattleSpeed((s) => (s === 1 ? 2 : 1))}
+                  type="button"
+                  data-testid="battle-speed-toggle"
+                  onClick={() => setBattleSpeed((s) => (s === 1 ? 2 : s === 2 ? 3 : 1))}
                   className={`inline-flex items-center gap-0.5 ${
                     compact ? 'px-1.5 py-1 text-[10.5px]' : 'px-2 py-1 text-[11px]'
                   } rounded font-mono-num font-bold cursor-pointer whitespace-nowrap shrink-0 ${
-                    battleSpeed === 2 ? 'bg-[#362916] text-[#F5B041]' : 'bg-[#20252E] text-[#C6CBD4]'
+                    battleSpeed === 3
+                      ? 'bg-[#4B2014] text-[#FFB26B] border border-[#E07A47]'
+                      : battleSpeed === 2
+                      ? 'bg-[#362916] text-[#F5B041]'
+                      : 'bg-[#20252E] text-[#C6CBD4]'
                   }`}
                 >
                   <Gauge className="w-3 h-3" />
@@ -7488,8 +7878,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 <button
                   onClick={() => {
                     endedRef.current = true;
-                    timersRef.current.forEach((t) => window.clearTimeout(t));
-                    timersRef.current = [];
+                    clearAllBattleTimers();
                     onRetreat();
                   }}
                   className={`inline-flex items-center gap-1 ${
@@ -7563,12 +7952,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 : ''
             }`}
           >
-          {Array.from({ length: ROWS }, (_, y) =>
-            Array.from({ length: COLS }, (_, x) => {
+          {GRID_CELLS.map(({ x, y, tileKey }) => {
               const terrain = tiles[y][x];
               const tInfo = TERRAIN_INFO[terrain];
-              const tileKey = `${x},${y}`;
-              const unit = units.find((u) => u.hp > 0 && u.x === x && u.y === y);
+              const unit = aliveUnitByCoord.get(tileKey);
               const isSelected = unit && unit.uid === selectedUid;
               const isReachable = !unit && reachableTiles.has(tileKey);
 
@@ -7596,17 +7983,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     allEnemyThreat.skillThreat.has(tileKey))
               );
 
-              const selectedEffRange = selectedUnit
-                ? getEffectiveAttackRange(selectedUnit, tiles[selectedUnit.y][selectedUnit.x])
-                : 1;
-
               const isAttackable =
                 actionMode.kind === 'MOVE_OR_ATTACK' &&
                 selectedUnit &&
                 !selectedUnit.hasActed &&
                 unit &&
                 unit.team === 'ENEMY' &&
-                manhattanDist(selectedUnit.x, selectedUnit.y, x, y) <= selectedEffRange;
+                manhattanDist(selectedUnit.x, selectedUnit.y, x, y) <= selectedUnitEffRange;
 
               const isSkillRange =
                 actionMode.kind === 'COMMANDER_TACTIC' ||
@@ -7640,18 +8023,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   : hitKind === 'HIT'
                   ? 'anim-battle-hit'
                   : '';
-              const cellVfxList = cellVfx.filter((v) => v.x === x && v.y === y);
-              const cellPopups = floatingPopups.filter((p) => p.x === x && p.y === y);
+              const cellVfxList = cellVfxByCoord.get(tileKey);
+              const cellPopups = popupsByCoord.get(tileKey);
 
               const isCoopLinkedUnit = Boolean(unit && coopGridBadgeMap.has(unit.uid));
               const coopBadge = unit ? coopGridBadgeMap.get(unit.uid) : undefined;
               const unitTerrainMod = unit
-                ? getUnitTerrainModifiers(unit, terrain, mission.weather)
+                ? unitTerrainModByUid.get(unit.uid) ?? null
                 : null;
               const isHoveredEmptyMove = Boolean(!unit && isReachable && hoveredCell?.x === x && hoveredCell?.y === y && selectedUnit);
-              const hoveredEmptyMod = isHoveredEmptyMove && selectedUnit
-                ? getUnitTerrainModifiers(selectedUnit, terrain, mission.weather)
-                : null;
+              const hoveredEmptyMod = isHoveredEmptyMove ? hoveredMoveTerrainMod : null;
               const cellTooltip = unitTerrainMod
                 ? `${unit!.name} · ${unitTerrainMod.tooltipText}${coopBadge ? ` | ${coopBadge.detail}` : ''}`
                 : hoveredEmptyMod
@@ -7728,7 +8109,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
               const isHoveredCell = hoveredCell?.x === x && hoveredCell?.y === y;
               return (
                 <button
-                  key={`${x}-${y}`}
+                  key={tileKey}
                   title={cellTooltip}
                   onClick={() => handleCellClick(x, y)}
                   onDoubleClick={(e) => {
@@ -7738,8 +8119,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
                       openUnitInfoModal(unit.uid);
                     }
                   }}
-                  onMouseEnter={() => setHoveredCell({ x, y })}
-                  onMouseLeave={() => setHoveredCell(null)}
+                  onMouseEnter={() => {
+                    if (!autoRunning) {
+                      setHoveredCell((prev) => (prev && prev.x === x && prev.y === y ? prev : { x, y }));
+                    }
+                  }}
+                  onMouseLeave={() => {
+                    setHoveredCell((prev) => (prev === null ? prev : null));
+                  }}
                   style={{ backgroundColor: cellBg }}
                   className={`relative border flex flex-col justify-between text-left transition-all duration-150 cursor-pointer min-h-0 overflow-hidden shadow-[inset_0_1px_0_rgba(255,244,214,0.12),inset_0_-2px_5px_rgba(0,0,0,0.42)] hover:border-[#D4A853]/80 ${
                     compact ? 'rounded-md p-0.5' : 'rounded-lg p-0.5 @xl:p-1'
@@ -7911,7 +8298,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   )}
 
                   {/* Troop-Specific / Skill / Arrow / Crit / Element Cell VFX Overlays */}
-                  {cellVfxList.length > 0 && (
+                  {cellVfxList && cellVfxList.length > 0 && (
                     <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-20 overflow-visible">
                       {cellVfxList.map((v) => (
                         <CellVfxRenderer key={v.id} v={v} />
@@ -7920,7 +8307,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   )}
 
                   {/* Floating Damage / Heal / Crit Popups (4_d82e031e.PNG / 5_1e6bf298.PNG / 14_29c6c800.PNG / 15_7c05d9db.PNG) */}
-                  {cellPopups.length > 0 && (
+                  {cellPopups && cellPopups.length > 0 && (
                     <div className="pointer-events-none absolute inset-x-0 -top-1 flex flex-col items-center z-30">
                       {cellPopups.slice(-2).map((p) => {
                         const match = p.text.match(/^([^\d↓↑+-]+)\s*([↓↑+-].+)$/);
@@ -7983,75 +8370,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   )}
                 </button>
               );
-            })
-          )}
+          })}
 
           {/* BOARD-WIDE ATTACK TRAJECTORIES (ARROW VOLLEYS, CAVALRY WAKES, SPEAR LANCES, BLADE WAVES, ARCANE BEAMS) */}
           <BoardTrajectoryOverlay trajectories={trajectories} />
 
           {/* AMBIENT WAR EMBERS & WEATHER ATMOSPHERE OVERLAYS */}
-          <div className="pointer-events-none absolute inset-0 z-[15] overflow-hidden rounded-lg">
-            {/* Subtle glowing battle embers drifting upwards */}
-            {Array.from({ length: 14 }, (_, idx) => (
-              <span
-                key={`ember_${idx}`}
-                className="anim-battle-ember absolute rounded-full"
-                style={{
-                  width: idx % 3 === 0 ? '3px' : '2px',
-                  height: idx % 3 === 0 ? '3px' : '2px',
-                  left: `${(idx * 17 + 5) % 96}%`,
-                  bottom: `${(idx * 13) % 45}%`,
-                  backgroundColor: idx % 2 === 0 ? '#F5B041' : '#FF7664',
-                  boxShadow: '0 0 6px rgba(245,176,65,0.8)',
-                  animationDelay: `${(idx * 290) % 3200}ms`,
-                  animationDuration: `${2800 + (idx % 4) * 550}ms`,
-                }}
-              />
-            ))}
-
-            {/* Rain weather atmosphere */}
-            {mission.weather === 'RAIN' && (
-              <>
-                <div className="absolute inset-0 bg-[#0D1E33]/20" />
-                {Array.from({ length: 18 }, (_, idx) => (
-                  <span
-                    key={`rain_${idx}`}
-                    className="anim-battle-rain absolute w-[1.5px] h-7 rounded-full bg-[#93C5FD]/50"
-                    style={{
-                      left: `${(idx * 11 + 3) % 98}%`,
-                      top: `${(idx * 17) % 35}%`,
-                      animationDelay: `${(idx * 110) % 900}ms`,
-                    }}
-                  />
-                ))}
-              </>
-            )}
-
-            {/* Wind weather atmosphere */}
-            {mission.weather === 'WIND' &&
-              Array.from({ length: 8 }, (_, idx) => (
-                <span
-                  key={`wind_${idx}`}
-                  className="anim-battle-wind absolute h-[1.5px] w-20 rounded-full bg-gradient-to-r from-transparent via-[#E5D3B3]/45 to-transparent"
-                  style={{
-                    left: '-10%',
-                    top: `${12 + idx * 11}%`,
-                    animationDelay: `${idx * 260}ms`,
-                  }}
-                />
-              ))}
-
-            {/* Fog weather atmosphere */}
-            {mission.weather === 'FOG' && (
-              <div
-                className="anim-battle-fog absolute inset-0"
-                style={{
-                  background:
-                    'radial-gradient(circle at 30% 45%, rgba(203,213,225,0.16), transparent 55%), radial-gradient(circle at 75% 60%, rgba(148,163,184,0.18), transparent 60%)',
-                }}
-              />
-            )}
-          </div>
+          <BattleAmbientOverlay weather={mission.weather} />
 
           {/* SCREEN-EDGE COMBAT IMPACT VIGNETTE FLASH */}
           {screenFlash && (
@@ -8382,17 +8707,17 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         {skillDialogueCutIn.portraitUrl &&
                         failedCutInSrc !== skillDialogueCutIn.portraitUrl ? (
                           <>
-                            <img
+                            <SmartImg
                               src={skillDialogueCutIn.portraitUrl}
                               alt=""
                               aria-hidden="true"
-                              referrerPolicy="no-referrer"
+                              loading="eager"
                               className="absolute inset-0 w-full h-full object-cover blur-md opacity-40 scale-110 pointer-events-none select-none"
                             />
-                            <img
+                            <SmartImg
                               src={skillDialogueCutIn.portraitUrl}
                               alt={skillDialogueCutIn.heroName}
-                              referrerPolicy="no-referrer"
+                              loading="eager"
                               onError={() => setFailedCutInSrc(skillDialogueCutIn.portraitUrl)}
                               style={getPortraitImgStyle(skillDialogueCutIn.portraitUrl, 'square')}
                               className="relative z-[1] w-full h-full object-contain"
@@ -8956,61 +9281,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
         </div>
       </div>
 
-      {/* Battle Chronicle Modal (전황록) */}
+      {/* Battle Chronicle & Contribution Modal (전황록 / 부대 기여도) */}
       {showLogModal && (
-        <div
-          onClick={() => setShowLogModal(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 @xl:p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl max-h-[82%] flex flex-col rounded-xl bg-[#19140F] border-2 border-[#7A5E39] shadow-2xl overflow-hidden"
-          >
-            <div className="flex items-center justify-between px-4 py-2.5 border-b border-[#493725] bg-gradient-to-r from-[#241A12] via-[#312418] to-[#241A12]">
-              <h3 className="text-sm @xl:text-base font-bold text-[#F5E6C8] flex items-center gap-2">
-                <ScrollText className="w-4 h-4 text-[#D4A853]" />
-                {mission.title} · 전황록
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowLogModal(false)}
-                className="p-1 rounded text-[#D4A853] hover:text-white cursor-pointer"
-                aria-label="닫기"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-3 @xl:p-4 overflow-y-auto space-y-1.5 text-xs">
-              {battleLogs.length === 0 ? (
-                <div className="text-center py-6 text-[#9E8E78]">아직 기록된 전황이 없습니다.</div>
-              ) : (
-                battleLogs.map((entry) => (
-                  <div
-                    key={entry.id}
-                    className="flex items-baseline gap-2 px-2.5 py-1.5 rounded bg-[#130F0B] border border-[#322619]"
-                  >
-                    <span className="font-mono-num text-[10.5px] font-bold text-[#D4A853] shrink-0">
-                      제{entry.turn}턴
-                    </span>
-                    <span
-                      className={
-                        entry.tone === 'VICTORY' || entry.tone === 'HEAL'
-                          ? 'text-[#6FE3A8]'
-                          : entry.tone === 'WARN'
-                          ? 'text-[#FF8C7A]'
-                          : entry.tone === 'CRIT' || entry.tone === 'SYNERGY'
-                          ? 'text-[#F5D689]'
-                          : 'text-[#E3D7C3]'
-                      }
-                    >
-                      {entry.text}
-                    </span>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
+        <BattleLogModal
+          missionTitle={mission.title}
+          battleLogs={battleLogs}
+          units={units}
+          contributions={contributionSnapshot}
+          killTracker={killTracker}
+          onClose={() => setShowLogModal(false)}
+        />
       )}
 
       {/* "무장 정보" MODAL (Landscape Two-Column Patch per IMG_8737) */}
@@ -9082,17 +9362,17 @@ export const BattleView: React.FC<BattleViewProps> = ({
                       <div className="relative w-full aspect-[3/4] overflow-hidden bg-[#140E0A]">
                         {infoUnit.portraitUrl && failedInfoSrc !== infoUnit.portraitUrl ? (
                           <>
-                            <img
+                            <SmartImg
                               src={infoUnit.portraitUrl}
                               alt=""
                               aria-hidden="true"
-                              referrerPolicy="no-referrer"
+                              loading="eager"
                               className="absolute inset-0 w-full h-full object-cover blur-md opacity-35 scale-110 pointer-events-none select-none"
                             />
-                            <img
+                            <SmartImg
                               src={infoUnit.portraitUrl}
                               alt={infoUnit.name}
-                              referrerPolicy="no-referrer"
+                              loading="eager"
                               onError={() => setFailedInfoSrc(infoUnit.portraitUrl)}
                               style={getPortraitImgStyle(infoUnit.portraitUrl, 'square')}
                               className="relative z-[1] w-full h-full object-contain"
@@ -9641,6 +9921,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   const heroRef = roster[g.heroId];
                   const topKill = Math.max(0, ...summary.heroExpGains.map((x) => x.kills));
                   const isMvp = topKill > 0 && g.kills === topKill;
+                  const dmgStat = summary.heroDamageStats?.find((s) => s.heroId === g.heroId);
+                  const maxSummaryDmg = Math.max(
+                    1,
+                    ...(summary.heroDamageStats ?? []).map((s) => s.damageDealt)
+                  );
+                  const dmgBarPct = dmgStat
+                    ? Math.round((dmgStat.damageDealt / maxSummaryDmg) * 100)
+                    : 0;
                   return (
                     <div
                       key={g.heroId}
@@ -9667,7 +9955,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           <span className="font-mono-num text-[#D4A853]">{getPromotionLabel(heroRef?.promotionTier ?? 0)}</span>
                         </div>
                         <div className="text-[11px] font-mono-num text-[#5ED098] mt-0.5">
-                          격파 {g.kills}부대 · 전공 기록
+                          격파 {g.kills} · 피해 {(dmgStat?.damageDealt ?? 0).toLocaleString()}
+                          {(dmgStat?.healingDone ?? 0) > 0 &&
+                            ` · 치유 ${(dmgStat?.healingDone ?? 0).toLocaleString()}`}
+                        </div>
+                        <div className="mt-1 h-1 rounded bg-[#231914] overflow-hidden">
+                          <div
+                            className="h-full bg-gradient-to-r from-[#D4A853] to-[#F06A59]"
+                            style={{ width: `${dmgBarPct}%` }}
+                          />
                         </div>
                       </div>
                     </div>

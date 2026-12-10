@@ -185,7 +185,7 @@ export function getTroopAttackVfxProfile(
   };
 }
 
-export const CellVfxRenderer: React.FC<{ v: CellVfx }> = ({ v }) => {
+export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
   const uid = v.id.replace(/[^a-zA-Z0-9_-]/g, '');
 
   if (v.kind === 'SHIELD_CLASH') {
@@ -630,9 +630,9 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = ({ v }) => {
       }}
     />
   );
-};
+});
 
-export const BoardTrajectoryOverlay: React.FC<{ trajectories: BoardTrajectory[] }> = ({
+export const BoardTrajectoryOverlay: React.FC<{ trajectories: BoardTrajectory[] }> = React.memo(({
   trajectories,
 }) => {
   if (trajectories.length === 0) return null;
@@ -798,4 +798,4 @@ export const BoardTrajectoryOverlay: React.FC<{ trajectories: BoardTrajectory[] 
       })}
     </svg>
   );
-};
+});

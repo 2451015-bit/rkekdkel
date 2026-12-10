@@ -3,6 +3,7 @@ import { Swords, Trophy, X, ChevronRight } from 'lucide-react';
 import { ELEMENT_INFO } from '../data/gameData';
 import { ElementType, Faction } from '../types/game';
 import { getPortraitImgStyle } from './HeroPortrait';
+import { SmartImg } from './SmartImg';
 
 const FACTION_META: Record<Faction, { name: string; color: string }> = {
   SHU: { name: '촉한(蜀)', color: '#5ED098' },
@@ -161,17 +162,17 @@ export const BattleDialoguePopup: React.FC<BattleDialoguePopupProps> = ({
           >
             {current.portraitUrl && failedSrc !== current.portraitUrl ? (
               <>
-                <img
+                <SmartImg
                   src={current.portraitUrl}
                   alt=""
                   aria-hidden="true"
-                  referrerPolicy="no-referrer"
+                  loading="eager"
                   className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-40 scale-110"
                 />
-                <img
+                <SmartImg
                   src={current.portraitUrl}
                   alt={current.heroName}
-                  referrerPolicy="no-referrer"
+                  loading="eager"
                   onError={() => setFailedSrc(current.portraitUrl)}
                   style={getPortraitImgStyle(current.portraitUrl, 'tall')}
                   className="relative z-0 w-full h-full object-contain"

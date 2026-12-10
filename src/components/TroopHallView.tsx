@@ -100,6 +100,7 @@ import {
   isStrategicFlagHeirloomHero,
   isWarArtHeirloomHero,
 } from '../utils/combatMath';
+import { SmartImg } from './SmartImg';
 
 export interface TroopHallViewProps {
   gold: number;
@@ -283,6 +284,32 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
     }
   }, [troopScopeNonce, initialTroopScope]);
 
+  const validRosterHeroes = useMemo(
+    () => Object.values(roster).filter((h) => Boolean(HERO_TEMPLATES[h.id])),
+    [roster]
+  );
+
+  const ownedMasterHeroes = useMemo(
+    () => validRosterHeroes.filter((h) => isMasterEligibleHeroId(h.id)),
+    [validRosterHeroes]
+  );
+
+  const nonMasterHeroesPreview = useMemo(
+    () => validRosterHeroes.filter((h) => !isMasterEligibleHeroId(h.id)).slice(0, 6),
+    [validRosterHeroes]
+  );
+
+  const ytSortedRosterHeroes = useMemo(
+    () =>
+      [...validRosterHeroes].sort((a, b) => {
+        const ah = a.id === 'zhangliang' ? 2 : isMasterEligibleHeroId(a.id) ? 1 : 0;
+        const bh = b.id === 'zhangliang' ? 2 : isMasterEligibleHeroId(b.id) ? 1 : 0;
+        if (ah !== bh) return bh - ah;
+        return b.level - a.level;
+      }),
+    [validRosterHeroes]
+  );
+
   const activeCamp = useMemo(
     () => SPECIAL_REGIMENT_CAMPS.find((c) => c.id === activeCampId) ?? SPECIAL_REGIMENT_CAMPS[0],
     [activeCampId]
@@ -362,14 +389,15 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
   ]);
 
   const sortedRosterHeroes = useMemo(() => {
-    const list = Object.values(roster).filter((h) => Boolean(HERO_TEMPLATES[h.id]));
-    return list.sort((a, b) => {
+    if (hallMode !== 'TROOP') return validRosterHeroes;
+    const heirloomSet = new Set(selectedRegiment.heirloomHeroIds);
+    return [...validRosterHeroes].sort((a, b) => {
       const aAssignedHere = a.id === assignedCommanderId ? 1 : 0;
       const bAssignedHere = b.id === assignedCommanderId ? 1 : 0;
       if (aAssignedHere !== bAssignedHere) return bAssignedHere - aAssignedHere;
 
-      const aHeir = selectedRegiment.heirloomHeroIds.includes(a.id) ? 1 : 0;
-      const bHeir = selectedRegiment.heirloomHeroIds.includes(b.id) ? 1 : 0;
+      const aHeir = heirloomSet.has(a.id) ? 1 : 0;
+      const bHeir = heirloomSet.has(b.id) ? 1 : 0;
       if (aHeir !== bHeir) return bHeir - aHeir;
 
       if (b.level !== a.level) return b.level - a.level;
@@ -378,7 +406,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
         'ko'
       );
     });
-  }, [roster, assignedCommanderId, selectedRegiment.heirloomHeroIds]);
+  }, [hallMode, validRosterHeroes, assignedCommanderId, selectedRegiment.heirloomHeroIds]);
 
   const handleSelectCamp = (camp: SpecialCampDef) => {
     setActiveCampId(camp.id);
@@ -571,13 +599,14 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
   ]);
 
   const sortedFlagRosterHeroes = useMemo(() => {
-    const list = Object.values(roster).filter((h) => Boolean(HERO_TEMPLATES[h.id]));
-    return list.sort((a, b) => {
+    if (hallMode !== 'FLAG') return validRosterHeroes;
+    const heirloomSet = new Set(selectedFlag.heirloomHeroIds);
+    return [...validRosterHeroes].sort((a, b) => {
       const aHere = a.id === flagWearerId ? 1 : 0;
       const bHere = b.id === flagWearerId ? 1 : 0;
       if (aHere !== bHere) return bHere - aHere;
-      const aHeir = selectedFlag.heirloomHeroIds.includes(a.id) ? 1 : 0;
-      const bHeir = selectedFlag.heirloomHeroIds.includes(b.id) ? 1 : 0;
+      const aHeir = heirloomSet.has(a.id) ? 1 : 0;
+      const bHeir = heirloomSet.has(b.id) ? 1 : 0;
       if (aHeir !== bHeir) return bHeir - aHeir;
       if (b.level !== a.level) return b.level - a.level;
       return (HERO_TEMPLATES[a.id]?.name ?? a.id).localeCompare(
@@ -585,7 +614,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
         'ko'
       );
     });
-  }, [roster, flagWearerId, selectedFlag.heirloomHeroIds]);
+  }, [hallMode, validRosterHeroes, flagWearerId, selectedFlag.heirloomHeroIds]);
 
   const handleSelectFlagCamp = (camp: StrategicFlagCampDef) => {
     setActiveFlagCampId(camp.id);
@@ -747,13 +776,14 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
   }, [selectedArtState.unlocked, isArtHeirloomActive, selectedArt.heirloomHeroIds, selectedArt.id, roster, warArts]);
 
   const sortedArtRosterHeroes = useMemo(() => {
-    const list = Object.values(roster).filter((h) => Boolean(HERO_TEMPLATES[h.id]));
-    return list.sort((a, b) => {
+    if (hallMode !== 'BOOK') return validRosterHeroes;
+    const heirloomSet = new Set(selectedArt.heirloomHeroIds);
+    return [...validRosterHeroes].sort((a, b) => {
       const aHere = a.id === artWearerId ? 1 : 0;
       const bHere = b.id === artWearerId ? 1 : 0;
       if (aHere !== bHere) return bHere - aHere;
-      const aHeir = selectedArt.heirloomHeroIds.includes(a.id) ? 1 : 0;
-      const bHeir = selectedArt.heirloomHeroIds.includes(b.id) ? 1 : 0;
+      const aHeir = heirloomSet.has(a.id) ? 1 : 0;
+      const bHeir = heirloomSet.has(b.id) ? 1 : 0;
       if (aHeir !== bHeir) return bHeir - aHeir;
       if (b.level !== a.level) return b.level - a.level;
       return (HERO_TEMPLATES[a.id]?.name ?? a.id).localeCompare(
@@ -761,7 +791,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
         'ko'
       );
     });
-  }, [roster, artWearerId, selectedArt.heirloomHeroIds]);
+  }, [hallMode, validRosterHeroes, artWearerId, selectedArt.heirloomHeroIds]);
 
   const handleSelectArtCamp = (camp: WarArtCampDef) => {
     setActiveArtCampId(camp.id);
@@ -919,13 +949,14 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
   }, [selectedSealState.unlocked, isSealHeirloomActive, selectedSeal.heirloomHeroIds, selectedSeal.id, roster, commandSeals]);
 
   const sortedSealRosterHeroes = useMemo(() => {
-    const list = Object.values(roster).filter((h) => Boolean(HERO_TEMPLATES[h.id]));
-    return list.sort((a, b) => {
+    if (hallMode !== 'SEAL') return validRosterHeroes;
+    const heirloomSet = new Set(selectedSeal.heirloomHeroIds);
+    return [...validRosterHeroes].sort((a, b) => {
       const aHere = a.id === sealWearerId ? 1 : 0;
       const bHere = b.id === sealWearerId ? 1 : 0;
       if (aHere !== bHere) return bHere - aHere;
-      const aHeir = selectedSeal.heirloomHeroIds.includes(a.id) ? 1 : 0;
-      const bHeir = selectedSeal.heirloomHeroIds.includes(b.id) ? 1 : 0;
+      const aHeir = heirloomSet.has(a.id) ? 1 : 0;
+      const bHeir = heirloomSet.has(b.id) ? 1 : 0;
       if (aHeir !== bHeir) return bHeir - aHeir;
       if (b.level !== a.level) return b.level - a.level;
       return (HERO_TEMPLATES[a.id]?.name ?? a.id).localeCompare(
@@ -933,7 +964,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
         'ko'
       );
     });
-  }, [roster, sealWearerId, selectedSeal.heirloomHeroIds]);
+  }, [hallMode, validRosterHeroes, sealWearerId, selectedSeal.heirloomHeroIds]);
 
   const handleSelectSealCamp = (camp: CommandSealCampDef) => {
     setActiveSealCampId(camp.id);
@@ -1289,17 +1320,15 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                     <div className="absolute inset-0 overflow-hidden bg-[#140E08]">
                       {!imgFailed ? (
                         <>
-                          <img
+                          <SmartImg
                             src={art.imageUrl}
                             alt=""
                             aria-hidden="true"
-                            referrerPolicy="no-referrer"
                             className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-40 scale-110 @xl:hidden"
                           />
-                          <img
+                          <SmartImg
                             src={art.imageUrl}
                             alt={`${art.name} 전술 서책 일러스트`}
-                            referrerPolicy="no-referrer"
                             onError={() => setFailedImages((p) => ({ ...p, [art.id]: true }))}
                             className={`relative z-0 w-full h-full object-contain @xl:object-cover @xl:object-top transition-transform duration-300 ease-out group-hover:scale-[1.03] ${
                               isLocked ? 'brightness-[0.72] saturate-[0.9]' : 'brightness-100'
@@ -2063,17 +2092,15 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                     <div className="absolute inset-0 overflow-hidden bg-[#140E08]">
                       {!imgFailed ? (
                         <>
-                          <img
+                          <SmartImg
                             src={seal.imageUrl}
                             alt=""
                             aria-hidden="true"
-                            referrerPolicy="no-referrer"
                             className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-40 scale-110 @xl:hidden"
                           />
-                          <img
+                          <SmartImg
                             src={seal.imageUrl}
                             alt={`${seal.name} 군령 도작 일러스트`}
-                            referrerPolicy="no-referrer"
                             onError={() => setFailedImages((p) => ({ ...p, [seal.id]: true }))}
                             className={`relative z-0 w-full h-full object-contain @xl:object-cover @xl:object-top transition-transform duration-300 ease-out group-hover:scale-[1.03] ${
                               isLocked ? 'brightness-[0.72] saturate-[0.9]' : 'brightness-100'
@@ -2834,17 +2861,15 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                     <div className="absolute inset-0 overflow-hidden bg-[#140E08]">
                       {!imgFailed ? (
                         <>
-                          <img
+                          <SmartImg
                             src={flag.imageUrl}
                             alt=""
                             aria-hidden="true"
-                            referrerPolicy="no-referrer"
                             className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-40 scale-110 @xl:hidden"
                           />
-                          <img
+                          <SmartImg
                             src={flag.imageUrl}
                             alt={`${flag.name} 전장 군기 일러스트`}
-                            referrerPolicy="no-referrer"
                             onError={() => setFailedImages((p) => ({ ...p, [flag.id]: true }))}
                             className={`relative z-0 w-full h-full object-contain @xl:object-cover @xl:object-top transition-transform duration-300 ease-out group-hover:scale-[1.03] ${
                               isLocked ? 'brightness-[0.72] saturate-[0.9]' : 'brightness-100'
@@ -3550,12 +3575,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
             selectedEmblemDef.id,
             selectedEmblemState.level
           );
-          const ownedMasterHeroes = Object.values(roster).filter((h) =>
-            isMasterEligibleHeroId(h.id)
-          );
-          const nonMasterHeroesPreview = Object.values(roster)
-            .filter((h) => !isMasterEligibleHeroId(h.id))
-            .slice(0, 6);
+          // uses memoized ownedMasterHeroes and nonMasterHeroesPreview
 
           const normTalismans = normalizeSpecialTalismansState(specialTalismans);
           const armyTalismanTotals = getArmySpecialTalismanTotals(normTalismans);
@@ -3666,17 +3686,15 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
 
                 <div className="grid grid-cols-1 @xl:grid-cols-[240px_1fr] gap-3">
                   <div className="relative rounded-lg overflow-hidden border-2 border-[#A47D3B] bg-[#140E08] aspect-[3/4] max-w-[260px] mx-auto @xl:max-w-none @xl:aspect-auto w-full min-h-[250px] flex flex-col justify-between">
-                    <img
+                    <SmartImg
                       src={ytReg.imageUrl}
                       alt=""
                       aria-hidden="true"
-                      referrerPolicy="no-referrer"
                       className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-40 scale-110 @xl:hidden"
                     />
-                    <img
+                    <SmartImg
                       src={ytReg.imageUrl}
                       alt={ytReg.name}
-                      referrerPolicy="no-referrer"
                       className="absolute inset-0 w-full h-full object-contain @xl:object-cover @xl:object-top"
                     />
                     <div className="relative z-10 m-2 px-2 py-1 rounded bg-[#140D07]/85 border border-[#8E6D3B] flex items-center justify-between text-xs font-bold text-[#F5DC93]">
@@ -3764,14 +3782,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                         )}
                       </div>
                       <div className="grid grid-cols-2 @md:grid-cols-4 gap-1.5 max-h-[120px] overflow-y-auto pr-1">
-                        {Object.values(roster)
-                          .sort((a, b) => {
-                            const ah = a.id === 'zhangliang' ? 2 : isMasterEligibleHeroId(a.id) ? 1 : 0;
-                            const bh = b.id === 'zhangliang' ? 2 : isMasterEligibleHeroId(b.id) ? 1 : 0;
-                            if (ah !== bh) return bh - ah;
-                            return b.level - a.level;
-                          })
-                          .map((hero) => {
+                        {ytSortedRosterHeroes.map((hero) => {
                             const hTpl = HERO_TEMPLATES[hero.id];
                             if (!hTpl) return null;
                             const isHere = ytAssignedId === hero.id;
@@ -4172,10 +4183,9 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                       >
                         <div className="space-y-2">
                           <div className="flex items-center gap-2.5">
-                            <img
+                            <SmartImg
                               src={tal.imageUrl}
                               alt={tal.name}
-                              referrerPolicy="no-referrer"
                               className="w-16 h-16 rounded-lg object-contain bg-[#18100A] p-0.5 border-2 shrink-0"
                               style={{ borderColor: tal.accentColor }}
                             />
@@ -4452,17 +4462,15 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                 <div className="absolute inset-0 overflow-hidden bg-[#140E08]">
                   {!imgFailed ? (
                     <>
-                      <img
+                      <SmartImg
                         src={reg.imageUrl}
                         alt=""
                         aria-hidden="true"
-                        referrerPolicy="no-referrer"
                         className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-40 scale-110 @xl:hidden"
                       />
-                      <img
+                      <SmartImg
                         src={reg.imageUrl}
                         alt={`${reg.name} 병종 일러스트`}
-                        referrerPolicy="no-referrer"
                         onError={() => setFailedImages((p) => ({ ...p, [reg.id]: true }))}
                         className={`relative z-0 w-full h-full object-contain @xl:object-cover @xl:object-top transition-transform duration-300 ease-out group-hover:scale-[1.03] ${
                           isLocked ? 'brightness-[0.72] saturate-[0.9]' : 'brightness-100'

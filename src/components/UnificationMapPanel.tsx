@@ -22,6 +22,7 @@ import {
   isProvinceAttackable,
 } from '../utils/progressionLogic';
 import { HeroPortrait } from './HeroPortrait';
+import { SmartImg } from './SmartImg';
 
 interface UnificationMapPanelProps {
   save: GameSaveState;
@@ -98,10 +99,10 @@ export const UnificationMapPanel: React.FC<UnificationMapPanelProps> = ({
     >
       {/* Left 7 Cols: 12-Province Conquest Map */}
       <div className="shrink-0 h-[310px] sm:h-[360px] @xl:h-full @xl:col-span-7 relative min-h-0 overflow-hidden border-b @xl:border-b-0 @xl:border-r border-[#57422B] bg-[#120F0C] flex flex-col">
-        <img
+        <SmartImg
           src={BACKDROP_WAR_MAP}
           alt="중원 12주 천하통일 지도"
-          referrerPolicy="no-referrer"
+          loading="eager"
           className="absolute inset-0 w-full h-full object-cover opacity-75"
         />
         <div

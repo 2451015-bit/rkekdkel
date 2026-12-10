@@ -1172,6 +1172,12 @@ export interface BattleResultSummary {
   droppedBookCount?: number;
   masterBooksEarned?: number;
   masterTreasureMaterials?: Partial<Record<MasterTreasureMaterialId, number>>;
+  heroDamageStats?: {
+    heroId: string;
+    damageDealt: number;
+    healingDone: number;
+    kills: number;
+  }[];
 }
 
 export interface CollectionDef {
@@ -1886,6 +1892,9 @@ export interface GameSaveState {
   citadelFacilityMastery?: Partial<Record<BuildingId, number>>;
   citadelActiveIncidentId?: string | null;
   citadelIncidentResolvedToday?: boolean;
+  duelClearedStages?: string[];
+  duelDailyWinsToday?: number;
+  duelTotalWins?: number;
   soundMuted: boolean;
   missionsSeed: number;
 }
@@ -2028,6 +2037,43 @@ export interface SpecialTalismanState {
   unlocked: boolean;
   level: number;
   failBonusPct?: number;
+}
+
+export type DuelStanceId = 'POWER' | 'STRATAGEM' | 'COUNTER' | 'ULTIMATE';
+
+export interface DuelStageDef {
+  id: string;
+  order: number;
+  title: string;
+  subtitle: string;
+  enemyTemplateId: string;
+  enemyLevel: number;
+  isBoss: boolean;
+  difficultyWeight: number;
+  loreQuote: string;
+  firstClearReward: ProgressionRewardBundle;
+  dailyRepeatReward: ProgressionRewardBundle;
+}
+
+export interface DuelPrestigeRank {
+  minCleared: number;
+  title: string;
+  hanja: string;
+  accentColor: string;
+  bonusDesc: string;
+  statPctBonus: number;
+}
+
+export interface DuelRewardPayload {
+  stageId: string;
+  stageTitle: string;
+  heroId: string;
+  victory: boolean;
+  isFirstClear: boolean;
+  turnsTaken: number;
+  reward: ProgressionRewardBundle;
+  heroExp: number;
+  bookExp: number;
 }
 
 
