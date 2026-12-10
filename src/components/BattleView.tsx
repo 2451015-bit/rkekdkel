@@ -178,6 +178,7 @@ import {
   getSquadSynergySummary,
   getStrategicFlagBonusesForLevel,
   getStrategicFlagDef,
+  getStrategyDebuffMitigation,
   getSupportingArchers,
   getTroopMultiplier,
   getUnitAllTreasureSkillIds,
@@ -191,8 +192,10 @@ import {
   getWonsaMaxAssistsPerTurn,
   getYeonjuArrowCount,
   isLubuBingzhouFullConditionActive,
+  isSimgongCampUnit,
   manhattanDist,
   previewAttackDamage,
+  resolveSimgongConsecutiveStrikes,
   rollMasterTreasureBattleDrops,
   shouldShowUnitBanner,
   unitHasArmor,
@@ -841,6 +844,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
       }),
     [buildings, citadelGovernance, citadelReadinessStance]
   );
+  const strategyDebuffMitigation = useMemo(
+    () => getStrategyDebuffMitigation(citadelGovernance?.strategyTechLevels),
+    [citadelGovernance?.strategyTechLevels]
+  );
   const edictSet = useMemo(() => new Set(activeCitadelEdicts), [activeCitadelEdicts]);
 
   const activeHeroIds = useMemo(() => {
@@ -1198,6 +1205,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           horseHoofLevel: assignedHorse?.hoofLevel,
           horseSkillIds: assignedHorse?.skillIds,
           castleArmorPiercePct: castleBuffs.armorPiercePct ?? 0,
+          debuffMitigation: strategyDebuffMitigation,
           masterEmblemIds: emblemSummary?.equippedIds ?? [],
           masterEmblemLevels: emblemSummary?.levels ?? {},
           ...(mtEval && mtEval.equippedCount > 0
@@ -2405,6 +2413,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     turns: number,
     attacker?: BattleUnit
   ): boolean => {
+    let effectiveTurns = turns;
     if (NEGATIVE_STATUS_TYPES.includes(statusType)) {
       if (unitHasTreasure(unitRef, 'hlm_mythic_dragon_crown') && Math.random() < 0.48) {
         spawnPopup(unitRef.x, unitRef.y, '진룡 저항!', 'INFO');
@@ -2414,17 +2423,23 @@ export const BattleView: React.FC<BattleViewProps> = ({
         spawnPopup(unitRef.x, unitRef.y, '자금 저항!', 'INFO');
         return false;
       }
-      if (statusType === 'STUN' || statusType === 'CONFUSION' || statusType === 'ROUT') {
-        const effChance = computeEffectiveStatusChance(1, attacker, unitRef, statusType);
-        if (Math.random() >= effChance) {
-          spawnPopup(unitRef.x, unitRef.y, '상태 저항!', 'INFO');
-          return false;
-        }
+      const effChance = computeEffectiveStatusChance(1, attacker, unitRef, statusType);
+      if (effChance < 1 && Math.random() >= effChance) {
+        spawnPopup(unitRef.x, unitRef.y, '상태 저항!', 'INFO');
+        return false;
+      }
+      if (
+        effectiveTurns > 1 &&
+        unitRef.team === 'ALLY' &&
+        (unitRef.debuffMitigation?.debuffDurationReduceChance ?? 0) > 0 &&
+        Math.random() < (unitRef.debuffMitigation?.debuffDurationReduceChance ?? 0)
+      ) {
+        effectiveTurns = Math.max(1, effectiveTurns - 1);
       }
     }
     unitRef.statuses = [
       ...unitRef.statuses.filter((s) => s.type !== statusType),
-      { type: statusType, turns },
+      { type: statusType, turns: effectiveTurns },
     ];
     spawnPopup(unitRef.x, unitRef.y, STATUS_SHORT[statusType] ?? '', 'INFO');
     return true;
@@ -2602,9 +2617,34 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
     let dmg = preview.estimatedDamage;
     let isCrit = false;
+    let simgongRes: ReturnType<typeof resolveSimgongConsecutiveStrikes> | null = null;
 
     const hitRoll = Math.random() * 100;
-    if (hitRoll < Math.max(0, Math.min(45, evadeChance - 12))) {
+    const evaded = hitRoll < Math.max(0, Math.min(45, evadeChance - 12));
+    if (attacker.team === 'ALLY' && isSimgongCampUnit(attacker)) {
+      const baseHitDamage = evaded ? Math.round(preview.estimatedDamage * 0.45) : preview.estimatedDamage;
+      const nearbyAlliesCount = snapshotUnits.filter(
+        (u) =>
+          u.team === attacker.team &&
+          u.uid !== attacker.uid &&
+          u.hp > 0 &&
+          manhattanDist(u.x, u.y, attacker.x, attacker.y) <= 2
+      ).length;
+      simgongRes = resolveSimgongConsecutiveStrikes({
+        attacker,
+        defender,
+        baseHitDamage,
+        critRate: evaded ? 0 : preview.estimatedCritRate,
+        critDmgPct: attacker.stats.critDmgPct,
+        nearbyAlliesCount,
+        isSkill: false,
+      });
+      dmg = simgongRes.totalDamage;
+      isCrit = simgongRes.critCount > 0;
+      if (evaded) {
+        addLog(`${attacker.name}의 공격을 ${defender.name}이(가) 회피 자세로 흘렸으나 심공 연격이 이어집니다!`, 'WARN');
+      }
+    } else if (evaded) {
       dmg = Math.round(dmg * 0.45);
       addLog(`${attacker.name}의 공격을 ${defender.name}이(가) 회피 자세로 흘렸습니다 (${dmg})`, 'WARN');
     } else {
@@ -2640,7 +2680,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       triggerScreenFlash('CRIT');
       triggerCellVfx(defRef.x, defRef.y, 'GOLDEN_CROSS_SLASH', '#F5B041');
       triggerImpactBanner(
-        troopVfxProfile.calloutText ?? '치명 일격!',
+        simgongRes ? `심공 ${simgongRes.hits.length}연격 치명!` : troopVfxProfile.calloutText ?? '치명 일격!',
         `${attRef.name} → ${defRef.name} (${dmg} 피해)`,
         troopVfxProfile.accentColor
       );
@@ -2653,7 +2693,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
     spawnPopup(
       defRef.x,
       defRef.y,
-      isCrit ? `치명타 ↓${dmg}` : `사병 ↓${dmg}`,
+      simgongRes
+        ? `심공 ${simgongRes.hits.length}연격 ↓${dmg}`
+        : isCrit
+        ? `치명타 ↓${dmg}`
+        : `사병 ↓${dmg}`,
       isCrit ? 'CRIT' : 'DAMAGE'
     );
 
@@ -2673,6 +2717,42 @@ export const BattleView: React.FC<BattleViewProps> = ({
         : '치명타 '
       : '';
     addLog(`${attRef.name} → ${defRef.name} ${critTag}${dmg} 피해${momLabel}`, isCrit ? 'CRIT' : 'DAMAGE');
+
+    if (simgongRes) {
+      if (simgongRes.totalHeal > 0 && attRef.hp > 0) {
+        attRef.hp = Math.min(attRef.stats.maxHp, attRef.hp + simgongRes.totalHeal);
+        spawnPopup(attRef.x, attRef.y, `심공 흡수 ↑${simgongRes.totalHeal}`, 'HEAL');
+      }
+      if (simgongRes.totalTianyuSpGain > 0) {
+        attRef.sp = Math.min(attRef.stats.maxSp, attRef.sp + simgongRes.totalTianyuSpGain);
+        spawnPopup(attRef.x, attRef.y, `심공 SP+${simgongRes.totalTianyuSpGain}`, 'INFO');
+      }
+      if (simgongRes.totalStolenSp > 0) {
+        defRef.sp = Math.max(0, defRef.sp - simgongRes.totalStolenSp);
+        const nearbyGrantEach = simgongRes.hits.reduce((sum, h) => sum + h.nearbyAllySpEach, 0);
+        if (nearbyGrantEach > 0) {
+          nextUnits.forEach((ally) => {
+            if (
+              ally.team === attRef.team &&
+              ally.uid !== attRef.uid &&
+              ally.hp > 0 &&
+              manhattanDist(attRef.x, attRef.y, ally.x, ally.y) <= 2
+            ) {
+              ally.sp = Math.min(ally.stats.maxSp, ally.sp + nearbyGrantEach);
+              spawnPopup(ally.x, ally.y, `기력 공명 +${nearbyGrantEach}`, 'INFO');
+            }
+          });
+        }
+      }
+      addLog(
+        `[심공유파 ${simgongRes.hits.length}연격] 친화 병력 흡수 +${simgongRes.totalHeal}${
+          simgongRes.critCount > 0 ? ` · 치명 ${simgongRes.critCount}회` : ''
+        }${simgongRes.totalTianyuSpGain > 0 ? ` · 전예 SP+${simgongRes.totalTianyuSpGain}` : ''}${
+          simgongRes.totalStolenSp > 0 ? ` · 적 SP ${simgongRes.totalStolenSp} 강탈(주변 아군 공급)` : ''
+        }`,
+        'SYNERGY'
+      );
+    }
 
     if (attRef.traits.includes('fire_master') && attRef.element === 'FIRE' && defRef.hp > 0) {
       applyStatusSafe(defRef, 'BURN', 2);
@@ -3949,6 +4029,68 @@ export const BattleView: React.FC<BattleViewProps> = ({
         );
         triggerHitFlash(enemy.uid, isCrit);
         spawnPopup(enemy.x, enemy.y, isCrit ? `폭격 ↓${dmg}` : `사병 ↓${dmg}`, isCrit ? 'CRIT' : 'DAMAGE');
+
+        if (casterRef.team === 'ALLY' && isSimgongCampUnit(casterRef) && enemy.hp > 0) {
+          const nearbyAlliesCount = nextUnits.filter(
+            (u) =>
+              u.team === casterRef.team &&
+              u.uid !== casterRef.uid &&
+              u.hp > 0 &&
+              manhattanDist(u.x, u.y, casterRef.x, casterRef.y) <= 2
+          ).length;
+          const sgSkillRes = resolveSimgongConsecutiveStrikes({
+            attacker: casterRef,
+            defender: enemy,
+            baseHitDamage: dmg,
+            critRate: preview.estimatedCritRate,
+            critDmgPct: casterRef.stats.critDmgPct,
+            nearbyAlliesCount,
+            isSkill: true,
+          });
+          if (sgSkillRes.totalDamage > 0) {
+            enemy.hp = Math.max(0, enemy.hp - sgSkillRes.totalDamage);
+            totalSkillDmg += sgSkillRes.totalDamage;
+            if (dmg + sgSkillRes.totalDamage > maxPrimaryDmg) {
+              maxPrimaryDmg = dmg + sgSkillRes.totalDamage;
+            }
+            if (sgSkillRes.critCount > 0) hadSkillCrit = true;
+            spawnPopup(
+              enemy.x,
+              enemy.y,
+              `심공 연격(${sgSkillRes.hits.length}회) ↓${sgSkillRes.totalDamage}`,
+              sgSkillRes.critCount > 0 ? 'CRIT' : 'DAMAGE'
+            );
+          }
+          if (sgSkillRes.totalHeal > 0 && casterRef.hp > 0) {
+            casterRef.hp = Math.min(casterRef.stats.maxHp, casterRef.hp + sgSkillRes.totalHeal);
+            spawnPopup(casterRef.x, casterRef.y, `심공 흡수 ↑${sgSkillRes.totalHeal}`, 'HEAL');
+          }
+          if (sgSkillRes.totalTianyuSpGain > 0) {
+            casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + sgSkillRes.totalTianyuSpGain);
+          }
+          if (sgSkillRes.totalStolenSp > 0) {
+            enemy.sp = Math.max(0, enemy.sp - sgSkillRes.totalStolenSp);
+            const nearbyGrantEach = sgSkillRes.hits.reduce((sum, h) => sum + h.nearbyAllySpEach, 0);
+            if (nearbyGrantEach > 0) {
+              nextUnits.forEach((ally) => {
+                if (
+                  ally.team === casterRef.team &&
+                  ally.uid !== casterRef.uid &&
+                  ally.hp > 0 &&
+                  manhattanDist(casterRef.x, casterRef.y, ally.x, ally.y) <= 2
+                ) {
+                  ally.sp = Math.min(ally.stats.maxSp, ally.sp + nearbyGrantEach);
+                }
+              });
+            }
+          }
+          addLog(
+            `[심공유파 스킬 연격] ${casterRef.name} ${sgSkillRes.hits.length}연격 · 흡수 +${sgSkillRes.totalHeal}${
+              sgSkillRes.totalTianyuSpGain > 0 ? ` · SP+${sgSkillRes.totalTianyuSpGain}` : ''
+            }${sgSkillRes.totalStolenSp > 0 ? ` · 적 SP ${sgSkillRes.totalStolenSp} 강탈` : ''}`,
+            'SYNERGY'
+          );
+        }
 
         if (
           enemy.hp > 0 &&
@@ -5227,18 +5369,24 @@ export const BattleView: React.FC<BattleViewProps> = ({
           if (tile === 'FORTRESS') {
             hp = Math.min(u.stats.maxHp, hp + Math.round(u.stats.maxHp * 0.06));
           } else if (tile === 'SCORCHED') {
-            hp = Math.max(0, hp - Math.round(u.stats.maxHp * 0.07));
+            const scorchScale = u.team === 'ALLY' ? (u.debuffMitigation?.scorchedDmgMult ?? 1) : 1;
+            hp = Math.max(0, hp - Math.round(u.stats.maxHp * 0.07 * scorchScale));
           }
 
           if (u.statuses.some((s) => s.type === 'BURN')) {
             const burnMult =
               mission.weather === 'WIND' ? 1.25 : mission.weather === 'RAIN' ? 0.65 : 1.0;
             const deunggapBurnScale = isDeunggapHeirloom ? 0.5 : 1.0;
-            hp = Math.max(0, hp - Math.round(u.stats.maxHp * 0.08 * burnMult * deunggapBurnScale));
+            const techBurnScale = u.team === 'ALLY' ? (u.debuffMitigation?.burnDmgMult ?? 1) : 1;
+            hp = Math.max(
+              0,
+              hp - Math.round(u.stats.maxHp * 0.08 * burnMult * deunggapBurnScale * techBurnScale)
+            );
           }
 
           if (u.statuses.some((s) => s.type === 'ROUT')) {
-            hp = Math.max(0, hp - Math.max(8, Math.round(u.stats.maxHp * 0.08)));
+            const routScale = u.team === 'ALLY' ? (u.debuffMitigation?.routDmgMult ?? 1) : 1;
+            hp = Math.max(0, hp - Math.max(4, Math.round(u.stats.maxHp * 0.08 * routScale)));
           }
 
           if (isDeunggapHeirloom && hp > 0 && hp < u.stats.maxHp) {
@@ -5310,9 +5458,34 @@ export const BattleView: React.FC<BattleViewProps> = ({
             if (v > 1) nextCd[k] = v - 1;
           }
 
-          const nextStatuses = u.statuses
+          let nextStatuses = u.statuses
             .map((s) => ({ ...s, turns: s.turns - 1 }))
             .filter((s) => s.turns > 0);
+          if (u.team === 'ALLY' && hp > 0 && u.debuffMitigation) {
+            if (
+              nextStatuses.some((s) => s.type === 'STUN') &&
+              u.debuffMitigation.stunEarlyClearChance > 0 &&
+              Math.random() < u.debuffMitigation.stunEarlyClearChance
+            ) {
+              nextStatuses = nextStatuses.filter((s) => s.type !== 'STUN');
+              spawnPopup(u.x, u.y, '진정 기절해제', 'INFO');
+            }
+            const negIdx = nextStatuses.findIndex((s) => NEGATIVE_STATUS_TYPES.includes(s.type));
+            if (
+              negIdx >= 0 &&
+              u.debuffMitigation.turnCleanseChance > 0 &&
+              Math.random() < u.debuffMitigation.turnCleanseChance
+            ) {
+              nextStatuses = nextStatuses.filter((_, sIdx) => sIdx !== negIdx);
+              if (u.debuffMitigation.turnCleanseHealRatio > 0) {
+                hp = Math.min(
+                  u.stats.maxHp,
+                  hp + Math.max(4, Math.round(u.stats.maxHp * u.debuffMitigation.turnCleanseHealRatio))
+                );
+              }
+              spawnPopup(u.x, u.y, '국기 만병정화', 'HEAL');
+            }
+          }
 
           const baseRegen = TROOP_CLASSES[u.troopClass].family === 'STRATEGIST' ? 18 : 12;
           const uForm: FormationId = u.formationId ?? formationId;
@@ -5372,6 +5545,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
             u.team === 'ALLY' && isMasterEligibleHero(u.heroId)
               ? Math.round(getHeroMasterEmblemsSummary(u.heroId, masterEmblems).totals.spPerTurn ?? 0)
               : 0;
+          const debuffRallySpRegen =
+            u.team === 'ALLY' ? (u.debuffMitigation?.moraleSpPerTurn ?? 0) : 0;
 
           return {
             ...u,
@@ -5389,7 +5564,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 conduitRegen +
                 passiveSpRegen +
                 talismanSpRegen +
-                emblemSpRegen
+                emblemSpRegen +
+                debuffRallySpRegen
             ),
             movedDistThisTurn: 0,
             hasMoved: false,
@@ -5557,7 +5733,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
         } else if (enemy.bossSkillMechanicId === 'INFERNO_DOMAIN') {
           const targets = aliveAllies.filter((a) => manhattanDist(enemy.x, enemy.y, a.x, a.y) <= 2);
           targets.forEach((a) => {
-            const burnDmg = Math.max(18, Math.round(a.stats.maxHp * 0.14 * (1 - (a.stats.dmgReductionPct ?? 0) / 100)));
+            const bossMit = 1 - (a.debuffMitigation?.bossMechanicMitigationRatio ?? 0);
+            const burnDmg = Math.max(
+              8,
+              Math.round(a.stats.maxHp * 0.14 * (1 - (a.stats.dmgReductionPct ?? 0) / 100) * bossMit)
+            );
             a.hp = Math.max(0, a.hp - burnDmg);
             triggerCellVfx(a.x, a.y, 'FIRE', '#EA580C');
             spawnPopup(a.x, a.y, `업화 ↓${burnDmg}`, 'DAMAGE');
@@ -5573,7 +5753,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
           const targets = aliveAllies.slice(0, 2);
           targets.forEach((a) => {
             const magDef = a.stats.magDef ?? 0;
-            const shockDmg = Math.max(20, Math.round(enemy.stats.mag * 0.85 * (1 - Math.min(0.6, magDef / (magDef + 140)))));
+            const bossMit = 1 - (a.debuffMitigation?.bossMechanicMitigationRatio ?? 0);
+            const shockDmg = Math.max(
+              10,
+              Math.round(enemy.stats.mag * 0.85 * (1 - Math.min(0.6, magDef / (magDef + 140))) * bossMit)
+            );
             a.hp = Math.max(0, a.hp - shockDmg);
             triggerCellVfx(a.x, a.y, 'METAL', '#FACC15');
             spawnPopup(a.x, a.y, `천벌 ↓${shockDmg}`, 'CRIT');
@@ -5584,7 +5768,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
           let totalDrained = 0;
           const nearAllies = aliveAllies.filter((a) => manhattanDist(enemy.x, enemy.y, a.x, a.y) <= 2);
           nearAllies.forEach((a) => {
-            const drain = Math.max(14, Math.round(a.stats.maxHp * 0.12));
+            const bossMit = 1 - (a.debuffMitigation?.bossMechanicMitigationRatio ?? 0);
+            const drain = Math.max(6, Math.round(a.stats.maxHp * 0.12 * bossMit));
             a.hp = Math.max(0, a.hp - drain);
             totalDrained += drain;
             spawnPopup(a.x, a.y, `혈겁 ↓${drain}`, 'DAMAGE');
@@ -5598,10 +5783,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
         } else if (enemy.bossSkillMechanicId === 'FROST_SHACKLE') {
           const targets = aliveAllies.slice(0, 3);
           targets.forEach((a) => {
+            const bossMit = 1 - (a.debuffMitigation?.bossMechanicMitigationRatio ?? 0);
+            const spDrain = Math.max(3, Math.round(15 * bossMit));
             applyStatusSafe(a, 'SLOW', 2, enemy);
-            a.sp = Math.max(0, a.sp - 15);
+            a.sp = Math.max(0, a.sp - spDrain);
             triggerCellVfx(a.x, a.y, 'WATER', '#38BDF8');
-            spawnPopup(a.x, a.y, '빙결·SP-15', 'INFO');
+            spawnPopup(a.x, a.y, `빙결·SP-${spDrain}`, 'INFO');
           });
           addLog(`[보스 패턴 · ${mechDef.name}] ${enemy.name}의 빙결 속박으로 아군 기력이 냉각되었습니다!`, 'WARN');
         }

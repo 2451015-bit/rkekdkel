@@ -892,8 +892,33 @@ export interface GlobalCastleBuffs {
   startSpBonus?: number;
   buildCostDiscountPct?: number;
   hpPct?: number;
+  expBonusPct?: number;
   activeSynergyCount?: number;
   activeSynergyLabels?: string[];
+}
+
+export interface StrategyDebuffMitigation {
+  burnDmgMult: number;
+  scorchedDmgMult: number;
+  burnApplyReduction: number;
+  stunEarlyClearChance: number;
+  confusionResistPct: number;
+  debuffDurationReduceChance: number;
+  routResistPct: number;
+  routDmgMult: number;
+  routDmgReductionBonusPct: number;
+  slowPenaltyIgnore: boolean;
+  slowApplyReduction: number;
+  moraleApplyReduction: number;
+  moralePenaltyReductionRatio: number;
+  moraleSpPerTurn: number;
+  weatherPenaltyReductionRatio: number;
+  roughTerrainCostDiscount: number;
+  terrainDefBonusPct: number;
+  bossMechanicMitigationRatio: number;
+  turnCleanseChance: number;
+  turnCleanseHealRatio: number;
+  isActive: boolean;
 }
 
 export type TrainingSupplyId =
@@ -1120,6 +1145,7 @@ export interface BattleUnit {
   awakenedSkillId?: string;
   skillLevels: Record<string, number>;
   castleArmorPiercePct?: number;
+  debuffMitigation?: StrategyDebuffMitigation;
   specialEnemyArchetypeId?: string;
   bossSkillMechanicId?: BossSkillMechanicId;
   masterTreasureIds?: MasterTreasureSlotId[];
@@ -1629,14 +1655,28 @@ export interface ProgressionRewardBundle {
   masterTreasureMaterials?: Partial<Record<MasterTreasureMaterialId, number>>;
 }
 
-export type StrategyTechBranch = 'MILITARY' | 'GOVERNANCE' | 'STRATAGEM';
+export type StrategyTechBranch = 'MILITARY' | 'GOVERNANCE' | 'STRATAGEM' | 'DEBUFF_CURE';
 
 export interface StrategyTechDef {
   id: string;
   branch: StrategyTechBranch;
-  tier: 1 | 2 | 3 | 4;
+  gukgiGroup: 'GUKGI1' | 'GUKGI2' | 'GUKGI3';
+  tier: number;
   title: string;
   hanja: string;
+  portraitUrl?: string;
+  statAttribute?: string;
+  debuffCategory?:
+    | 'BURN'
+    | 'STUN'
+    | 'CONFUSION'
+    | 'ROUT'
+    | 'SLOW'
+    | 'MORALE'
+    | 'WEATHER'
+    | 'TERRAIN'
+    | 'BOSS_AURA'
+    | 'CLEANSE';
   description: string;
   effectPerLevelLabel: string;
   maxLevel: number;

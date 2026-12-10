@@ -55,6 +55,7 @@ import {
   WarArtState,
 } from '../types/game';
 import {
+  CitadelGovernanceOptions,
   MAX_EQUIPPED_SKILLS,
   NEGATIVE_STATUS_TYPES,
   applyEnemyArchetypeToStats,
@@ -95,6 +96,7 @@ import {
   getSpecialRegimentBonusesForLevel,
   getSquadSynergySummary,
   getStrategicFlagBonusesForLevel,
+  getStrategyDebuffMitigation,
   getSupportingArchers,
   getTroopMultiplier,
   getUnitAllTreasureSkillIds,
@@ -104,9 +106,11 @@ import {
   getWeaponHealBonusMult,
   getWonsaMaxAssistsPerTurn,
   getYeonjuArrowCount,
+  isSimgongCampUnit,
   manhattanDist,
   normalizeSpecialRegiments,
   previewAttackDamage,
+  resolveSimgongConsecutiveStrikes,
   unitHasArmor,
   unitHasTreasure,
   unitHasWeapon,
@@ -234,6 +238,7 @@ export interface SimPartyPreset {
   activeTrainingSupplyId?: TrainingSupplyId | null;
   masterEmblems?: Record<string, MasterEmblemState>;
   specialTalismans?: Record<string, SpecialTalismanState>;
+  citadelGovernance?: CitadelGovernanceOptions;
   bondLevel: 0 | 1 | 2 | 3;
 }
 
@@ -590,7 +595,13 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     opId: preset.activeStratagemOpId,
     buildings: preset.buildings,
   });
-  const castleBuffs = getCastleGlobalBuffs(preset.buildings, { readinessStanceId });
+  const castleBuffs = getCastleGlobalBuffs(preset.buildings, {
+    ...(preset.citadelGovernance ?? {}),
+    readinessStanceId,
+  });
+  const strategyDebuffMitigation = getStrategyDebuffMitigation(
+    preset.citadelGovernance?.strategyTechLevels
+  );
   const edictSet = new Set(preset.edicts);
   const activeHeroIds = preset.slots.map((s) => s.heroId);
   const squadSynergies = getSquadSynergySummary(activeHeroIds);
@@ -650,6 +661,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       activeTrainingSupplyId: preset.activeTrainingSupplyId,
       masterEmblems: preset.masterEmblems,
       specialTalismans: preset.specialTalismans,
+      citadelGovernance: preset.citadelGovernance,
     });
     const masterEligible = isMasterEligibleHero(slot.heroId);
     const masterSkillId = masterEligible ? getMasterSkillMeta(slot.heroId).id : '';
@@ -839,6 +851,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       equippedRingTemplateId,
       equippedFlagTemplateId,
       equippedTemplateIds,
+      affection: hero.affection ?? 0,
       str: core.str,
       int: core.int,
       ldr: core.ldr,
@@ -882,6 +895,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       horseHoofLevel: assignedHorse?.hoofLevel,
       horseSkillIds: assignedHorse?.skillIds,
       castleArmorPiercePct: castleBuffs.armorPiercePct ?? 0,
+      debuffMitigation: strategyDebuffMitigation,
       ...(emblemSummary && emblemSummary.equippedDefs.length > 0
         ? {
             masterEmblemIds: emblemSummary.equippedDefs.map((e) => e.def.id),
@@ -990,15 +1004,22 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     turns: number,
     attacker?: BattleUnit
   ) => {
+    let effectiveTurns = turns;
     if (NEGATIVE_STATUS_TYPES.includes(type)) {
       if (unitHasTreasure(u, 'hlm_mythic_dragon_crown') && rng() < 0.48) return;
       if (unitHasTreasure(u, 'hlm_fengchi_crown') && rng() < 0.4) return;
-      if (type === 'STUN' || type === 'CONFUSION' || type === 'ROUT') {
-        const eff = computeEffectiveStatusChance(1, attacker, u, type);
-        if (eff < 1 && rng() >= eff) return;
+      const eff = computeEffectiveStatusChance(1, attacker, u, type);
+      if (eff < 1 && rng() >= eff) return;
+      if (
+        effectiveTurns > 1 &&
+        u.team === 'ALLY' &&
+        (u.debuffMitigation?.debuffDurationReduceChance ?? 0) > 0 &&
+        rng() < (u.debuffMitigation?.debuffDurationReduceChance ?? 0)
+      ) {
+        effectiveTurns = Math.max(1, effectiveTurns - 1);
       }
     }
-    u.statuses = [...u.statuses.filter((s) => s.type !== type), { type, turns }];
+    u.statuses = [...u.statuses.filter((s) => s.type !== type), { type, turns: effectiveTurns }];
   };
 
   const triggerYellowTurbanPulse = (caster: BattleUnit, extraWoundedRef = 0) => {
@@ -1281,6 +1302,52 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       totalSkillDmg += dmg;
       const prevHp = enemy.hp;
       enemy.hp = Math.max(0, enemy.hp - dmg);
+      if (caster.team === 'ALLY' && isSimgongCampUnit(caster) && enemy.hp > 0) {
+        const nearbyAlliesCount = units.filter(
+          (u) =>
+            u.team === caster.team &&
+            u.uid !== caster.uid &&
+            u.hp > 0 &&
+            manhattanDist(u.x, u.y, caster.x, caster.y) <= 2
+        ).length;
+        const sgSkillRes = resolveSimgongConsecutiveStrikes({
+          attacker: caster,
+          defender: enemy,
+          baseHitDamage: dmg,
+          critRate: preview.estimatedCritRate,
+          critDmgPct: caster.stats.critDmgPct,
+          nearbyAlliesCount,
+          rng,
+          isSkill: true,
+        });
+        if (sgSkillRes.totalDamage > 0) {
+          enemy.hp = Math.max(0, enemy.hp - sgSkillRes.totalDamage);
+          totalSkillDmg += sgSkillRes.totalDamage;
+          if (sgSkillRes.critCount > 0) hadCrit = true;
+        }
+        if (sgSkillRes.totalHeal > 0 && caster.hp > 0) {
+          caster.hp = Math.min(caster.stats.maxHp, caster.hp + sgSkillRes.totalHeal);
+        }
+        if (sgSkillRes.totalTianyuSpGain > 0) {
+          caster.sp = Math.min(caster.stats.maxSp, caster.sp + sgSkillRes.totalTianyuSpGain);
+        }
+        if (sgSkillRes.totalStolenSp > 0) {
+          enemy.sp = Math.max(0, enemy.sp - sgSkillRes.totalStolenSp);
+          const nearbyGrantEach = sgSkillRes.hits.reduce((sum, h) => sum + h.nearbyAllySpEach, 0);
+          if (nearbyGrantEach > 0) {
+            for (const ally of units) {
+              if (
+                ally.team === caster.team &&
+                ally.uid !== caster.uid &&
+                ally.hp > 0 &&
+                manhattanDist(caster.x, caster.y, ally.x, ally.y) <= 2
+              ) {
+                ally.sp = Math.min(ally.stats.maxSp, ally.sp + nearbyGrantEach);
+              }
+            }
+          }
+        }
+      }
       if (prevHp > 0 && enemy.hp === 0) kills++;
       if (
         enemy.hp > 0 &&
@@ -1483,7 +1550,30 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
 
     let dmg = preview.estimatedDamage;
     let isCrit = false;
-    if (rng() * 100 < Math.max(0, Math.min(45, evadeChance - 12))) {
+    const evaded = rng() * 100 < Math.max(0, Math.min(45, evadeChance - 12));
+    let simgongRes: ReturnType<typeof resolveSimgongConsecutiveStrikes> | null = null;
+    if (attacker.team === 'ALLY' && isSimgongCampUnit(attacker)) {
+      const baseHitDamage = evaded ? Math.round(preview.estimatedDamage * 0.45) : preview.estimatedDamage;
+      const nearbyAlliesCount = units.filter(
+        (u) =>
+          u.team === attacker.team &&
+          u.uid !== attacker.uid &&
+          u.hp > 0 &&
+          manhattanDist(u.x, u.y, attacker.x, attacker.y) <= 2
+      ).length;
+      simgongRes = resolveSimgongConsecutiveStrikes({
+        attacker,
+        defender,
+        baseHitDamage,
+        critRate: evaded ? 0 : preview.estimatedCritRate,
+        critDmgPct: attacker.stats.critDmgPct,
+        nearbyAlliesCount,
+        rng,
+        isSkill: false,
+      });
+      dmg = simgongRes.totalDamage;
+      isCrit = simgongRes.critCount > 0;
+    } else if (evaded) {
       dmg = Math.round(dmg * 0.45);
     } else if (rng() * 100 < preview.estimatedCritRate) {
       isCrit = true;
@@ -1494,6 +1584,30 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     attacker.hasActed = true;
     attacker.hasMoved = true;
     attacker.sp = Math.min(attacker.stats.maxSp, attacker.sp + 12);
+    if (simgongRes) {
+      if (simgongRes.totalHeal > 0 && attacker.hp > 0) {
+        attacker.hp = Math.min(attacker.stats.maxHp, attacker.hp + simgongRes.totalHeal);
+      }
+      if (simgongRes.totalTianyuSpGain > 0) {
+        attacker.sp = Math.min(attacker.stats.maxSp, attacker.sp + simgongRes.totalTianyuSpGain);
+      }
+      if (simgongRes.totalStolenSp > 0) {
+        defender.sp = Math.max(0, defender.sp - simgongRes.totalStolenSp);
+        const nearbyGrantEach = simgongRes.hits.reduce((sum, h) => sum + h.nearbyAllySpEach, 0);
+        if (nearbyGrantEach > 0) {
+          for (const ally of units) {
+            if (
+              ally.team === attacker.team &&
+              ally.uid !== attacker.uid &&
+              ally.hp > 0 &&
+              manhattanDist(attacker.x, attacker.y, ally.x, ally.y) <= 2
+            ) {
+              ally.sp = Math.min(ally.stats.maxSp, ally.sp + nearbyGrantEach);
+            }
+          }
+        }
+      }
+    }
 
     if (defender.hp === 0 && attacker.team === 'ALLY' && attacker.hp > 0) {
       if (unitHasWeapon(attacker, 'wpn_mythic_xuanyuan')) {
@@ -1668,6 +1782,31 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       }
     }
 
+    for (const u of units) {
+      if (u.team !== 'ALLY' || u.hp <= 0 || !u.debuffMitigation) continue;
+      if (
+        u.statuses.some((s) => s.type === 'STUN') &&
+        u.debuffMitigation.stunEarlyClearChance > 0 &&
+        rng() < u.debuffMitigation.stunEarlyClearChance
+      ) {
+        u.statuses = u.statuses.filter((s) => s.type !== 'STUN');
+      }
+      const negIdx = u.statuses.findIndex((s) => NEGATIVE_STATUS_TYPES.includes(s.type));
+      if (
+        negIdx >= 0 &&
+        u.debuffMitigation.turnCleanseChance > 0 &&
+        rng() < u.debuffMitigation.turnCleanseChance
+      ) {
+        u.statuses = u.statuses.filter((_, idx) => idx !== negIdx);
+        if (u.debuffMitigation.turnCleanseHealRatio > 0) {
+          u.hp = Math.min(
+            u.stats.maxHp,
+            u.hp + Math.max(4, Math.round(u.stats.maxHp * u.debuffMitigation.turnCleanseHealRatio))
+          );
+        }
+      }
+    }
+
     const readyAllies = units.filter(
       (u) => u.team === 'ALLY' && u.hp > 0 && !u.hasActed && !u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')
     );
@@ -1816,7 +1955,8 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
             .filter((a) => a.team === 'ALLY' && a.hp > 0)
             .sort((a, b) => manhattanDist(enemy.x, enemy.y, a.x, a.y) - manhattanDist(enemy.x, enemy.y, b.x, b.y))[0];
           if (nearAlly) {
-            nearAlly.sp = Math.max(0, nearAlly.sp - 20);
+            const bossMit = 1 - (nearAlly.debuffMitigation?.bossMechanicMitigationRatio ?? 0);
+            nearAlly.sp = Math.max(0, nearAlly.sp - Math.round(20 * bossMit));
             if (rng() < 0.45) applyStatus(nearAlly, 'STUN', 1, enemy);
           }
         } else if (mech === 'THUNDER_JUDGMENT' && enemy.hp <= enemy.stats.maxHp * 0.65) {
@@ -1824,7 +1964,8 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
             if (a.team === 'ALLY' && a.hp > 0) {
               const magRed = (a.stats.magDef ?? 0) * 0.65;
               const redMult = 1 - Math.min(0.45, (a.stats.dmgReductionPct ?? 0) / 100);
-              const lDmg = Math.max(12, Math.round((enemy.stats.mag * 0.55 - magRed) * redMult));
+              const bossMit = 1 - (a.debuffMitigation?.bossMechanicMitigationRatio ?? 0);
+              const lDmg = Math.max(6, Math.round((enemy.stats.mag * 0.55 - magRed) * redMult * bossMit));
               a.hp = Math.max(0, a.hp - lDmg);
               if (a.hp > 0 && rng() < 0.35) applyStatus(a, 'STUN', 1, enemy);
             }
@@ -2049,13 +2190,18 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       let hp = u.hp;
       const tile = tiles[u.y][u.x];
       if (tile === 'FORTRESS') hp = Math.min(u.stats.maxHp, hp + Math.round(u.stats.maxHp * 0.06));
-      else if (tile === 'SCORCHED') hp = Math.max(0, hp - Math.round(u.stats.maxHp * 0.07));
+      else if (tile === 'SCORCHED') {
+        const scorchScale = u.team === 'ALLY' ? (u.debuffMitigation?.scorchedDmgMult ?? 1) : 1;
+        hp = Math.max(0, hp - Math.round(u.stats.maxHp * 0.07 * scorchScale));
+      }
       if (u.statuses.some((s) => s.type === 'BURN')) {
         const burnMult = mission.weather === 'WIND' ? 1.25 : mission.weather === 'RAIN' ? 0.65 : 1.0;
-        hp = Math.max(0, hp - Math.round(u.stats.maxHp * 0.08 * burnMult));
+        const techBurnScale = u.team === 'ALLY' ? (u.debuffMitigation?.burnDmgMult ?? 1) : 1;
+        hp = Math.max(0, hp - Math.round(u.stats.maxHp * 0.08 * burnMult * techBurnScale));
       }
       if (u.statuses.some((s) => s.type === 'ROUT')) {
-        hp = Math.max(0, hp - Math.max(8, Math.round(u.stats.maxHp * 0.08)));
+        const routScale = u.team === 'ALLY' ? (u.debuffMitigation?.routDmgMult ?? 1) : 1;
+        hp = Math.max(0, hp - Math.max(4, Math.round(u.stats.maxHp * 0.08 * routScale)));
       }
       if (u.team === 'ALLY' && unitHasArmor(u, 'arm_mythic_xuanwu_mail') && hp > 0 && hp < u.stats.maxHp) {
         hp = Math.min(u.stats.maxHp, hp + Math.max(8, Math.round(u.stats.maxHp * 0.05)));
@@ -2118,10 +2264,11 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         if (nearbyStrat) conduitRegen = nearbyStrat.troopClass === 'siege' ? 12 : 10;
       }
       const passiveSpRegen = u.team === 'ALLY' ? getUnitPassiveSkillCombatEffects(u).spRegenPerTurn : 0;
+      const debuffRallySpRegen = u.team === 'ALLY' ? (u.debuffMitigation?.moraleSpPerTurn ?? 0) : 0;
       return {
         ...u,
         hp,
-        sp: Math.min(u.stats.maxSp, u.sp + baseRegen + formRegen + regSp + flagSp + artSp + sealSp + emblemSp + (u.team === 'ALLY' ? talismanSpRegen : 0) + horseSpRegen + weaponArmorSp + conduitRegen + passiveSpRegen),
+        sp: Math.min(u.stats.maxSp, u.sp + baseRegen + formRegen + regSp + flagSp + artSp + sealSp + emblemSp + (u.team === 'ALLY' ? talismanSpRegen : 0) + horseSpRegen + weaponArmorSp + conduitRegen + passiveSpRegen + debuffRallySpRegen),
         movedDistThisTurn: 0,
         hasMoved: false,
         hasActed: false,

@@ -5343,7 +5343,9 @@ export default function App() {
     if (owned <= 0) return `${def.name}가 부족합니다. 전장 승리를 통해 획득하세요.`;
 
     const activeCls = getHeroActiveTroopClass(h, save.inventory);
-    const outcome = applyBookExpGain(h, def.expGain, activeCls);
+    const techExpMult = 1 + ((save.strategyTechLevels?.tech_gov_academy ?? 0) * 8) / 100;
+    const boostedExpGain = Math.round(def.expGain * techExpMult);
+    const outcome = applyBookExpGain(h, boostedExpGain, activeCls);
     const STAT_KO: Record<keyof CoreStats, string> = {
       str: '무력',
       int: '지력',
@@ -5375,12 +5377,12 @@ export default function App() {
 
     if (outcome.gains.length > 0) {
       const gainText = outcome.gains.map((g) => `${STAT_KO[g.stat]} +${g.amount}`).join(', ');
-      return `${tpl.name}에게 [${def.name}] 수련 적용! (+${def.expGain.toLocaleString()} EXP) → 10,000 EXP 돌파로 [${gainText}] 상승!`;
+      return `${tpl.name}에게 [${def.name}] 수련 적용! (+${boostedExpGain.toLocaleString()} EXP) → 10,000 EXP 돌파로 [${gainText}] 상승!`;
     }
     if (outcome.allCapped) {
       return `${tpl.name}의 현재 병종·등급 속성 상한에 모두 도달했습니다. 장수 승급이나 상위 병종으로 상한을 열어주세요!`;
     }
-    return `${tpl.name}에게 [${def.name}] 수련 적용! (병서 EXP +${def.expGain.toLocaleString()} · 현재 ${(outcome.nextHero.bookExp ?? 0).toLocaleString()}/10,000)`;
+    return `${tpl.name}에게 [${def.name}] 수련 적용! (병서 EXP +${boostedExpGain.toLocaleString()} · 현재 ${(outcome.nextHero.bookExp ?? 0).toLocaleString()}/10,000)`;
   };
 
   const handleUpgradeGongsunSkill = (
@@ -6529,13 +6531,18 @@ export default function App() {
 
       const techLevels = prev.strategyTechLevels ?? {};
       const commerceLv = techLevels.tech_gov_commerce ?? 0;
+      const imperialTaxLv = techLevels.tech_gov_imperial_tax ?? 0;
+      const academyLvTech = techLevels.tech_gov_academy ?? 0;
       const fameLv = techLevels.tech_gov_fame ?? 0;
       const spoilsLv = techLevels.tech_tac_spoils ?? 0;
       const unionGoldPct = evaluateFamilyUnion(prev).bonuses.goldBonusPct ?? 0;
       const finalGoldEarned = Math.round(
-        result.goldEarned * (1 + commerceLv * 0.1 + unionGoldPct / 100)
+        result.goldEarned * (1 + commerceLv * 0.1 + imperialTaxLv * 0.06 + unionGoldPct / 100)
       );
       const finalFameEarned = Math.round(result.fameEarned * (1 + fameLv * 0.15));
+      const finalMasterBooksEarned = Math.round(
+        (result.masterBooksEarned ?? 0) * (1 + academyLvTech * 0.08)
+      );
       const bonusStones = result.victory ? Math.floor(spoilsLv / 2) : 0;
       const trainingTokensEarned = result.trainingTokensEarned ?? 0;
       const nextTrainingSupplies = { ...(prev.trainingSupplies ?? {}) };
@@ -6592,7 +6599,7 @@ export default function App() {
         refinementStones: prev.refinementStones + result.stonesEarned + bonusStones,
         recruitTickets: prev.recruitTickets + (result.ticketsEarned ?? 0),
         promotionSeals: prev.promotionSeals + (result.sealsEarned ?? 0),
-        masterBooks: (prev.masterBooks ?? 0) + (result.masterBooksEarned ?? 0),
+        masterBooks: (prev.masterBooks ?? 0) + finalMasterBooksEarned,
         trainingTokens: (prev.trainingTokens ?? 0) + trainingTokensEarned,
         trainingSupplies: nextTrainingSupplies,
         activeTrainingSupplyId: null,

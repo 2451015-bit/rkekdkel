@@ -492,7 +492,7 @@ export function buildQuickSweepOutcome(params: {
 
 export function getMaxDailySweeps(save: GameSaveState): number {
   const peaceLv = save.strategyTechLevels?.tech_gov_peace ?? 0;
-  return MAX_DAILY_SWEEPS + (peaceLv >= 2 ? 2 : peaceLv >= 1 ? 1 : 0);
+  return MAX_DAILY_SWEEPS + (peaceLv >= 4 ? 3 : peaceLv >= 2 ? 2 : peaceLv >= 1 ? 1 : 0);
 }
 
 export function canSweepMission(

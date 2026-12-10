@@ -180,6 +180,7 @@ import {
   StrategicFlagScalingStats,
   StrategicFlagState,
   StatusEffectType,
+  StrategyDebuffMitigation,
   TaehakCurriculumId,
   TerrainType,
   TrainingBattlefieldBuffId,
@@ -2749,6 +2750,21 @@ export function getSquadSynergySummary(heroIds: string[]): SquadSynergyBonus[] {
     });
   }
 
+  const xueClanCount = ['xuezong', 'xuexu', 'xueying', 'xuesolan'].filter((id) => set.has(id)).length;
+  if (xueClanCount >= 2) {
+    active.push({
+      id: 'syn_xue_clan',
+      name: '오군 설씨 문무명가',
+      desc: '설씨 집안(설종·설후·설영·설소란) 2인 이상 동시 출정 — 전 아군 공 +6% · 책 +8% · 방 +6% · 개전 기력 +8 · 치명 +4%',
+      atkPct: 6,
+      magPct: 8,
+      defPct: 6,
+      hpPct: 5,
+      startSp: 8,
+      critBonus: 4,
+    });
+  }
+
   if (heroIds.length >= 6) {
     active.push({
       id: 'syn_grand_army',
@@ -3283,7 +3299,7 @@ export function getCastleGlobalBuffs(
       : provCount >= 2
       ? 3
       : 0;
-  const techHpPct = (tech.tech_mil_hp ?? 0) * 5;
+  const techHpPct = (tech.tech_mil_hp ?? 0) * 5 + (tech.tech_gov_granary ?? 0) * 2;
   const techAtkPct = (tech.tech_mil_atk ?? 0) * 4 + rankStatPct;
   const techDefPct = (tech.tech_mil_def ?? 0) * 5 + rankStatPct;
   const techCrit = (tech.tech_mil_sp ?? 0) * 3;
@@ -3293,17 +3309,25 @@ export function getCastleGlobalBuffs(
   const techHegemonCore = (tech.tech_tac_hegemon ?? 0) * 2;
   const techFarmMult = 1 + (tech.tech_gov_farming ?? 0) * 0.15;
   const techCommMult = 1 + (tech.tech_gov_commerce ?? 0) * 0.1;
+  const techGranaryFoodMult = 1 + (tech.tech_gov_granary ?? 0) * 0.18;
+  const techAcademyLv = tech.tech_gov_academy ?? 0;
+  const techHerbsLv = tech.tech_gov_herbs ?? 0;
+  const techForgeLv = tech.tech_gov_forge ?? 0;
+  const techPosthorseLv = tech.tech_gov_posthorse ?? 0;
+  const techImperialTaxLv = tech.tech_gov_imperial_tax ?? 0;
+  const techMilPierceLv = tech.tech_mil_pierce ?? 0;
 
   return {
     str: baseBuffs.str + strBonus + techHegemonCore,
-    int: baseBuffs.int + intBonus + techHegemonCore,
-    ldr: baseBuffs.ldr + ldrBonus + techHegemonCore,
+    int: baseBuffs.int + intBonus + techHegemonCore + techAcademyLv,
+    ldr: baseBuffs.ldr + ldrBonus + techHegemonCore + techImperialTaxLv,
     agi:
       baseBuffs.agi +
       (citadelEff > 0.35 && (b.grand_citadel ?? 0) > 0 ? 1 : 0) +
       (windmillLv > 0 && windmillEff >= 0.4 ? 1 : 0) +
       (stableLv > 0 && stableEff >= 0.35 ? 1 : 0) +
-      techHegemonCore,
+      techHegemonCore +
+      techPosthorseLv,
     hpFlat:
       baseBuffs.hpFlat +
       Math.round(
@@ -3337,26 +3361,88 @@ export function getCastleGlobalBuffs(
     lootBonusPct:
       baseBuffs.lootBonusPct + Math.round((b.war_shrine ?? 0) * 5 * shrineEff + shadowLv * 4 * shadowEff) + techLoot,
     dailyWood: Math.round(rawWood * techFarmMult),
-    dailyIron: Math.round(rawIron * techFarmMult),
+    dailyIron: Math.round(rawIron * techFarmMult * (1 + techForgeLv * 0.06)),
     dailyStone: Math.round(rawStone * techFarmMult),
-    dailyGold: Math.round(rawGold * techCommMult),
+    dailyGold: Math.round(rawGold * techCommMult * (1 + techImperialTaxLv * 0.06)),
     dailyBooks: baseBuffs.dailyBooks + (bookEff >= 0.4 && (b.book_hall ?? 0) >= 2 ? 1 : 0),
-    dailyFood: Math.round(rawFood * techFarmMult),
-    dailyHerbs: 3 + Math.round(apothecaryLv * 4 * (1 + apothecaryEff * 0.5)),
-    horsePowerPct: horsePowerPct + Math.round(stableLv * 3 * stableEff),
-    shopDiscountPct,
+    dailyFood: Math.round(rawFood * techFarmMult * techGranaryFoodMult),
+    dailyHerbs: 3 + Math.round(apothecaryLv * 4 * (1 + apothecaryEff * 0.5)) + techHerbsLv * 3,
+    horsePowerPct: horsePowerPct + Math.round(stableLv * 3 * stableEff) + techPosthorseLv * 4,
+    shopDiscountPct: Math.min(35, shopDiscountPct + techImperialTaxLv * 2),
     armorPiercePct: Number(
-      (armorPiercePct + Number((forgeLv * 1.5 * forgeEff + shadowLv * shadowEff).toFixed(1)) + policyPierce).toFixed(1)
+      (
+        armorPiercePct +
+        Number((forgeLv * 1.5 * forgeEff + shadowLv * shadowEff).toFixed(1)) +
+        policyPierce +
+        techForgeLv * 1.5 +
+        techMilPierceLv * 2
+      ).toFixed(1)
     ),
     hpRegenPct: Number(
-      (hpRegenPct + Number((granaryLv * 1.2 * granaryEff + apothecaryLv * 0.8 * apothecaryEff).toFixed(1))).toFixed(1)
+      (
+        hpRegenPct +
+        Number((granaryLv * 1.2 * granaryEff + apothecaryLv * 0.8 * apothecaryEff).toFixed(1)) +
+        techHerbsLv * 0.4
+      ).toFixed(1)
     ),
-    healBonusPct: healBonusPct + Math.round(cathedralLv * 4 * cathedralEff + apothecaryLv * 3 * apothecaryEff),
+    healBonusPct: healBonusPct + Math.round(cathedralLv * 4 * cathedralEff + apothecaryLv * 3 * apothecaryEff) + techHerbsLv * 4,
     startSpBonus: startSpBonus + Math.round(windmillLv * windmillEff * 1.5 + stableLv * stableEff * 2) + policyStartSp + techStartSp,
     buildCostDiscountPct: getCitadelBuildCostDiscountPct(b, options.policyId),
     hpPct: hpPct + techHpPct,
+    expBonusPct: techAcademyLv * 8,
     activeSynergyCount: activeAdj.length,
     activeSynergyLabels: activeAdj.map((a) => a.name),
+  };
+}
+
+export function getStrategyDebuffMitigation(
+  strategyTechLevels?: Record<string, number>
+): StrategyDebuffMitigation {
+  const t = strategyTechLevels ?? {};
+  const burnLv = t.tech_debuff_burn_ward ?? 0;
+  const stunLv = t.tech_debuff_stun_clear ?? 0;
+  const confLv = t.tech_debuff_confusion_ward ?? 0;
+  const routLv = t.tech_debuff_rout_anchor ?? 0;
+  const slowLv = t.tech_debuff_slow_march ?? 0;
+  const moraleLv = t.tech_debuff_morale_rally ?? 0;
+  const weatherLv = t.tech_debuff_weather_adapt ?? 0;
+  const terrainLv = t.tech_debuff_terrain_tread ?? 0;
+  const bossLv = t.tech_debuff_boss_seal ?? 0;
+  const panaceaLv = t.tech_debuff_panacea ?? 0;
+
+  return {
+    burnDmgMult: Math.max(0.25, 1 - burnLv * 0.1),
+    scorchedDmgMult: Math.max(0.2, 1 - burnLv * 0.12),
+    burnApplyReduction: Math.min(0.6, burnLv * 0.05),
+    stunEarlyClearChance: Math.min(0.85, stunLv * 0.1),
+    confusionResistPct: confLv * 9,
+    debuffDurationReduceChance: Math.min(0.75, confLv * 0.12),
+    routResistPct: routLv * 8,
+    routDmgMult: Math.max(0.25, 1 - routLv * 0.12),
+    routDmgReductionBonusPct: routLv * 1.5,
+    slowApplyReduction: Math.min(0.7, slowLv * 0.1),
+    slowPenaltyIgnore: slowLv >= 3,
+    moraleApplyReduction: Math.min(0.75, moraleLv * 0.1),
+    moralePenaltyReductionRatio: Math.min(0.9, moraleLv * 0.15),
+    moraleSpPerTurn: Math.floor(moraleLv / 2),
+    weatherPenaltyReductionRatio: Math.min(0.9, weatherLv * 0.18),
+    terrainDefBonusPct: terrainLv * 3,
+    roughTerrainCostDiscount: terrainLv >= 5 ? 2 : terrainLv >= 3 ? 1 : 0,
+    bossMechanicMitigationRatio: Math.min(0.77, bossLv * 0.11),
+    turnCleanseChance: Math.min(0.75, panaceaLv * 0.08),
+    turnCleanseHealRatio: Math.min(0.12, panaceaLv * 0.01),
+    isActive:
+      burnLv +
+        stunLv +
+        confLv +
+        routLv +
+        slowLv +
+        moraleLv +
+        weatherLv +
+        terrainLv +
+        bossLv +
+        panaceaLv >
+      0,
   };
 }
 
@@ -6808,6 +6894,12 @@ export function calculateHeroCoreAndDerived(
     ? Math.max(100, baseMaxSp) + gongsunBonuses.maxSpBonus
     : baseMaxSp;
 
+  const techLevels = options?.citadelGovernance?.strategyTechLevels ?? {};
+  const techMilPierceLv = techLevels.tech_mil_pierce ?? 0;
+  const techTacInsightLv = techLevels.tech_tac_insight ?? 0;
+  const techDebuffStunLv = techLevels.tech_debuff_stun_clear ?? 0;
+  const techDebuffRoutLv = techLevels.tech_debuff_rout_anchor ?? 0;
+
   const magDef = Math.round(
     core.int * 1.1 +
       armorMagDefBonus +
@@ -6817,7 +6909,8 @@ export function calculateHeroCoreAndDerived(
       (unionBonuses?.magDef ?? 0) +
       (fBonus?.magDefBonus ?? 0) +
       (tbBuff?.magDefBonus ?? 0) +
-      (supBuff?.magDefBonus ?? 0)
+      (supBuff?.magDefBonus ?? 0) +
+      techTacInsightLv * 8
   );
   const dmgReductionPct = Math.min(
     48,
@@ -6830,7 +6923,8 @@ export function calculateHeroCoreAndDerived(
         (unionBonuses?.dmgReductionPct ?? 0) +
         (fBonus?.dmgRedBonus ?? 0) +
         (tbBuff?.dmgRedBonus ?? 0) +
-        (supBuff?.dmgRedBonus ?? 0)) *
+        (supBuff?.dmgRedBonus ?? 0) +
+        techDebuffRoutLv * 1.5) *
         10
     ) / 10
   );
@@ -6840,14 +6934,16 @@ export function calculateHeroCoreAndDerived(
       (talismanTotals?.critDmgPct ?? 0) +
       (unionBonuses?.critDmgPct ?? 0) +
       (fBonus?.critDmgBonus ?? 0) +
-      (tbBuff?.critDmgBonus ?? 0)
+      (tbBuff?.critDmgBonus ?? 0) +
+      techMilPierceLv * 6
   );
   const stunAccuracyPct = Math.round(
     (rpgTotals.stunAccuracyPct +
       (unionBonuses?.stunAccuracyPct ?? 0) +
       (fBonus?.stunAccBonus ?? 0) +
       (tbBuff?.stunAccBonus ?? 0) +
-      (supBuff?.stunAccBonus ?? 0)) *
+      (supBuff?.stunAccBonus ?? 0) +
+      techTacInsightLv * 4) *
       10
   ) / 10;
   const stunResistPct = Math.min(
@@ -6859,7 +6955,8 @@ export function calculateHeroCoreAndDerived(
         (unionBonuses?.stunResistPct ?? 0) +
         (fBonus?.stunResBonus ?? 0) +
         (tbBuff?.stunResBonus ?? 0) +
-        (supBuff?.stunResBonus ?? 0)) *
+        (supBuff?.stunResBonus ?? 0) +
+        techDebuffStunLv * 8) *
         10
     ) / 10
   );
@@ -7194,14 +7291,31 @@ export function applyEnemyArchetypeToStats(
 export function computeEffectiveStatusChance(
   baseChance: number,
   attacker: { stats?: Partial<Pick<DerivedStats, 'stunAccuracyPct'>> } | undefined,
-  defender: { stats?: Partial<Pick<DerivedStats, 'stunResistPct'>> } | undefined,
+  defender:
+    | {
+        stats?: Partial<Pick<DerivedStats, 'stunResistPct'>>;
+        debuffMitigation?: StrategyDebuffMitigation;
+      }
+    | undefined,
   statusType: StatusEffectType
 ): number {
+  const mit = defender?.debuffMitigation;
+  if (statusType === 'BURN') {
+    return Math.max(0.05, Math.min(1, baseChance - (mit?.burnApplyReduction ?? 0)));
+  }
+  if (statusType === 'SLOW') {
+    return Math.max(0.05, Math.min(1, baseChance - (mit?.slowApplyReduction ?? 0)));
+  }
+  if (statusType === 'MORALE_DOWN') {
+    return Math.max(0.05, Math.min(1, baseChance - (mit?.moraleApplyReduction ?? 0)));
+  }
   if (statusType !== 'STUN' && statusType !== 'CONFUSION' && statusType !== 'ROUT') {
     return Math.max(0, Math.min(1, baseChance));
   }
   const acc = attacker?.stats?.stunAccuracyPct ?? 0;
-  const res = defender?.stats?.stunResistPct ?? 0;
+  let res = defender?.stats?.stunResistPct ?? 0;
+  if (statusType === 'CONFUSION') res += mit?.confusionResistPct ?? 0;
+  if (statusType === 'ROUT') res += mit?.routResistPct ?? 0;
   return Math.max(0.08, Math.min(1, baseChance + (acc - res) / 100));
 }
 
@@ -7264,7 +7378,7 @@ export function getElementMultiplier(
   defenderElement: ElementType,
   weather: WeatherType,
   targetTerrain: TerrainType,
-  options?: { mitigateWeatherPenalty?: boolean }
+  options?: { mitigateWeatherPenalty?: boolean; weatherPenaltyReductionRatio?: number }
 ): { mult: number; relation: 'ADVANTAGE' | 'DISADVANTAGE' | 'NEUTRAL' } {
   const elem = ELEMENT_INFO[attackElement];
   let mult = 1.0;
@@ -7278,11 +7392,14 @@ export function getElementMultiplier(
     relation = 'DISADVANTAGE';
   }
 
-  // Weather modifiers (백우선 [기책] 등은 악천후 약화 패널티 50% 완화)
+  // Weather modifiers (백우선 [기책] 및 국기3 [천기 순응]으로 악천후 약화 패널티 완화)
   const w = WEATHER_INFO[weather];
-  const mitigate = Boolean(options?.mitigateWeatherPenalty);
+  const mitigationRatio = Math.max(
+    options?.mitigateWeatherPenalty ? 0.5 : 0,
+    Math.min(0.95, options?.weatherPenaltyReductionRatio ?? 0)
+  );
   const adjustWeatherMod = (mod: number) =>
-    mitigate && mod < 1 ? 1 - (1 - mod) * 0.5 : mod;
+    mitigationRatio > 0 && mod < 1 ? 1 - (1 - mod) * (1 - mitigationRatio) : mod;
   if (attackElement === 'FIRE') mult *= adjustWeatherMod(w.fireMod);
   if (attackElement === 'WATER') mult *= adjustWeatherMod(w.waterMod);
 
@@ -7616,7 +7733,10 @@ export function previewAttackDamage(params: {
 
   let atkBonusMult = 1.0;
   if (attacker.statuses.some((s) => s.type === 'ATK_UP')) atkBonusMult += 0.22;
-  if (attacker.statuses.some((s) => s.type === 'MORALE_DOWN')) atkBonusMult = Math.max(0.55, atkBonusMult - 0.2);
+  if (attacker.statuses.some((s) => s.type === 'MORALE_DOWN')) {
+    const moraleMitRatio = attacker.debuffMitigation?.moralePenaltyReductionRatio ?? 0;
+    atkBonusMult = Math.max(0.55, atkBonusMult - 0.2 * (1 - moraleMitRatio));
+  }
 
   // Formation bonuses (supports individual per-unit formation & enemy tactical formations)
   const resolvedAtkForm = attackerFormationId ?? (attacker.team === 'ALLY' ? attacker.formationId ?? formationId : undefined);
@@ -7979,22 +8099,24 @@ export function previewAttackDamage(params: {
   const hasRivalryBonus = Boolean(pairBond?.isHistoricalRival);
   if (hasRivalryBonus) atkBonusMult += 0.15;
 
-  // Weather fog & adverse-weather mitigation (명사수 특성 또는 백우선·곤륜태청선)
+  // Weather fog & adverse-weather mitigation (명사수 특성 · 백우선·곤륜태청선 · 국기3 천기순응)
   const hasFeatherFan =
     unitHasWeapon(attacker, 'wpn_feather_fan') ||
     unitHasWeapon(attacker, 'wpn_mythic_kunlun_fan');
+  const weatherReductionRatio = attacker.debuffMitigation?.weatherPenaltyReductionRatio ?? 0;
   if (
     weather === 'FOG' &&
     attacker.stats.attackRange >= 2 &&
     !attacker.traits.includes('sharp_eye') &&
     !hasFeatherFan
   ) {
-    atkBonusMult *= 0.9;
+    atkBonusMult *= 0.9 + 0.1 * weatherReductionRatio;
   }
 
   const troopCheck = getTroopMultiplier(attacker.troopClass, defender.troopClass);
   const elemCheck = getElementMultiplier(attackElement, defender.element, weather, targetTerrain, {
     mitigateWeatherPenalty: hasFeatherFan,
+    weatherPenaltyReductionRatio: weatherReductionRatio,
   });
   const formMatchup = getFormationMatchup(resolvedAtkForm, resolvedDefForm);
 
@@ -8009,11 +8131,22 @@ export function previewAttackDamage(params: {
 
   const isHamjinHeirloom =
     attacker.specialRegimentId === 'hamjin' && Boolean(attacker.specialRegimentHeirloomActive);
-  const terrainDef = TERRAIN_INFO[targetTerrain].defBonus * (isHamjinHeirloom ? 0.5 : 1);
+  const roughTerrainDefExtra =
+    targetTerrain === 'MOUNTAIN' ||
+    targetTerrain === 'RIVER' ||
+    targetTerrain === 'FOREST' ||
+    targetTerrain === 'SCORCHED'
+      ? defender.debuffMitigation?.terrainDefBonusPct ?? 0
+      : 0;
+  const terrainDef =
+    (TERRAIN_INFO[targetTerrain].defBonus + roughTerrainDefExtra) * (isHamjinHeirloom ? 0.5 : 1);
   let defReduction = defender.stats.def * (1 + terrainDef / 100);
   if (defender.statuses.some((s) => s.type === 'DEF_UP')) defReduction *= 1.25;
   if (defender.statuses.some((s) => s.type === 'ROUT')) defReduction *= 0.6; // 궤주: 방어력 -40%
-  if (defender.statuses.some((s) => s.type === 'MORALE_DOWN')) defReduction *= 0.8; // 사기 저하: 방어력 -20%
+  if (defender.statuses.some((s) => s.type === 'MORALE_DOWN')) {
+    const defMoraleMit = defender.debuffMitigation?.moralePenaltyReductionRatio ?? 0;
+    defReduction *= 1 - 0.2 * (1 - defMoraleMit); // 사기 저하: 방어력 -20% (국기3 완화 가능)
+  }
   const isSakpungIgnoreFacing = Boolean(
     attacker.team === 'ALLY' &&
       isMasterEligibleHero(attacker.heroId) &&
@@ -8333,6 +8466,7 @@ export function getReachableTiles(params: {
     | 'equippedShipTemplateId'
     | 'equippedHorseTemplateId'
     | 'equippedTemplateIds'
+    | 'debuffMitigation'
   >;
   units: Pick<BattleUnit, 'team' | 'hp' | 'x' | 'y'>[];
   tiles: TerrainType[][];
@@ -8344,7 +8478,8 @@ export function getReachableTiles(params: {
   const set = new Set<string>();
   if (unit.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) return set;
 
-  const slowPenalty = unit.statuses.some((s) => s.type === 'SLOW') ? 1 : 0;
+  const hasSlow = unit.statuses.some((s) => s.type === 'SLOW');
+  const slowPenalty = hasSlow && !unit.debuffMitigation?.slowPenaltyIgnore ? 1 : 0;
   const startTerrain = tiles[unit.y]?.[unit.x] ?? 'PLAIN';
   const xiliangPlainBonus =
     unit.specialRegimentId === 'xiliang_cavalry' &&
@@ -8402,10 +8537,13 @@ export function getReachableTiles(params: {
         Boolean(unit.specialRegimentHeirloomActive) &&
         terrain === 'RIVER';
       const isShipRiverFree = hasShipRiverMove && terrain === 'RIVER';
-      const stepCost =
+      const baseCost =
         isBaekmaFreeMove || isHorseRoughIgnore || hasRoughTreasureMove || isGeumbumRiverMove || isShipRiverFree
           ? 1
           : TERRAIN_INFO[terrain].moveCost;
+      const roughDiscount = unit.debuffMitigation?.roughTerrainCostDiscount ?? 0;
+      const stepCost =
+        roughDiscount > 0 && baseCost > 1 ? Math.max(1, baseCost - roughDiscount) : baseCost;
       const newCost = cur.cost + stepCost;
       if (newCost <= budget) {
         const key = `${nx},${ny}`;
@@ -8419,6 +8557,189 @@ export function getReachableTiles(params: {
   }
 
   return set;
+}
+
+export interface SimgongStrikeResult {
+  isSimgongSchool: boolean;
+  hitCount: number;
+  hits: {
+    hitIndex: number;
+    isCrit: boolean;
+    strikeDamage: number;
+    affectionDrain: number;
+    healAmount: number;
+    tianyuSpGain: number;
+    tianyuStealSp: number;
+    nearbyAllySpEach: number;
+  }[];
+  totalDamage: number;
+  totalDrain: number;
+  totalHeal: number;
+  totalTianyuSpGain: number;
+  totalStolenSp: number;
+  nearbyAlliesRewardedCount: number;
+  critCount: number;
+}
+
+export function isSimgongCampUnit(
+  unit: Pick<BattleUnit, 'specialRegimentId'>
+): boolean {
+  return (
+    unit.specialRegimentId === 'simgong_school' ||
+    unit.specialRegimentId === 'simgong_guixin' ||
+    unit.specialRegimentId === 'simgong_cheonsim'
+  );
+}
+
+export function resolveSimgongConsecutiveStrikes(params: {
+  attacker: BattleUnit;
+  defender: BattleUnit;
+  baseHitDamage: number;
+  critRate: number;
+  critDmgPct?: number;
+  nearbyAlliesCount: number;
+  rng?: () => number;
+  isSkill?: boolean;
+}): SimgongStrikeResult {
+  const {
+    attacker,
+    defender,
+    baseHitDamage,
+    critRate,
+    critDmgPct = 155,
+    nearbyAlliesCount,
+    rng = Math.random,
+    isSkill = false,
+  } = params;
+
+  const isSchool = isSimgongCampUnit(attacker);
+  if (!isSchool) {
+    return {
+      isSimgongSchool: false,
+      hitCount: 1,
+      hits: [],
+      totalDamage: 0,
+      totalDrain: 0,
+      totalHeal: 0,
+      totalTianyuSpGain: 0,
+      totalStolenSp: 0,
+      nearbyAlliesRewardedCount: 0,
+      critCount: 0,
+    };
+  }
+
+  const lv = Math.max(1, attacker.specialRegimentLevel ?? 1);
+  const isMaxLv = lv >= MAX_REGIMENT_LEVEL;
+  const affection = Math.max(0, attacker.affection ?? 0);
+  const critMult = 1.55 + Math.max(0, critDmgPct - 155) / 100;
+  // 심공유파: 기본 2연격, Lv.5+ 또는 전승(전예) 시 3연격, 전예 만렙 시 기본공격 3연격
+  const hitCount =
+    attacker.specialRegimentId === 'simgong_school'
+      ? lv >= 5 || attacker.heroId === 'tianyu'
+        ? 3
+        : 2
+      : 2;
+
+  const isTianyuPrimary =
+    attacker.heroId === 'tianyu' && attacker.specialRegimentId === 'simgong_school';
+
+  let remainingTargetHp = Math.max(0, defender.hp);
+  let remainingTargetSp = Math.max(0, defender.sp);
+  let totalDamage = 0;
+  let totalDrain = 0;
+  let totalHeal = 0;
+  let totalTianyuSpGain = 0;
+  let totalStolenSp = 0;
+  let critCount = 0;
+  let nearbyAlliesRewarded = 0;
+
+  const hits: SimgongStrikeResult['hits'] = [];
+
+  for (let i = 0; i < hitCount; i++) {
+    if (remainingTargetHp <= 0) break;
+    const hitCritRate = Math.min(100, Math.max(10, critRate + (i > 0 ? 5 : 0)));
+    const isCrit = rng() * 100 < hitCritRate;
+    if (isCrit) critCount += 1;
+
+    // 첫 타는 기본 피해 100% (스킬의 경우 추가 연격분은 42~48%로 스케일), 연속타는 58% + 레벨*2%
+    const strikeScale =
+      i === 0
+        ? isSkill
+          ? 0.45
+          : 1.0
+        : isSkill
+        ? 0.36 + lv * 0.015
+        : 0.56 + lv * 0.02;
+
+    const rawStrike = Math.max(8, Math.round(baseHitDamage * strikeScale * (isCrit ? critMult : 1)));
+    // 친화 스탯 비례 적 병력 감소 및 아군 흡수
+    const drainRatio = 0.018 + Math.min(120, affection) * 0.0007 + lv * 0.002;
+    const rawDrain = Math.round(
+      (defender.stats.maxHp * drainRatio + affection * (0.65 + lv * 0.08)) *
+        (isCrit ? Math.min(1.85, critMult * 0.85) : 1)
+    );
+    const actualStrike = Math.min(remainingTargetHp, rawStrike);
+    remainingTargetHp = Math.max(0, remainingTargetHp - actualStrike);
+    const actualDrain = Math.min(remainingTargetHp, rawDrain);
+    remainingTargetHp = Math.max(0, remainingTargetHp - actualDrain);
+    const healRatio = isMaxLv ? 1.0 : 0.8;
+    const healAmount = Math.max(actualDrain > 0 ? 1 : 0, Math.round(actualDrain * healRatio));
+
+    let tianyuSpGain = 0;
+    let tianyuStealSp = 0;
+    let nearbyAllySpEach = 0;
+
+    if (isTianyuPrimary) {
+      const spGainChance = Math.min(0.9, 0.65 + lv * 0.02);
+      if (rng() < spGainChance) {
+        tianyuSpGain = Math.floor(rng() * 4) + 1; // 1~4 SP
+      }
+      if (isMaxLv && remainingTargetSp > 0) {
+        const stealChance = 0.65;
+        if (rng() < stealChance) {
+          const desiredSteal = Math.max(1, Math.min(4, Math.max(1, nearbyAlliesCount)));
+          tianyuStealSp = Math.min(remainingTargetSp, desiredSteal);
+          remainingTargetSp = Math.max(0, remainingTargetSp - tianyuStealSp);
+          if (nearbyAlliesCount > 0 && tianyuStealSp > 0) {
+            nearbyAllySpEach = 1;
+            nearbyAlliesRewarded = Math.max(nearbyAlliesRewarded, nearbyAlliesCount);
+          } else if (tianyuStealSp > 0) {
+            tianyuSpGain += tianyuStealSp;
+          }
+        }
+      }
+    }
+
+    totalDamage += actualStrike + actualDrain;
+    totalDrain += actualDrain;
+    totalHeal += healAmount;
+    totalTianyuSpGain += tianyuSpGain;
+    totalStolenSp += tianyuStealSp;
+
+    hits.push({
+      hitIndex: i + 1,
+      isCrit,
+      strikeDamage: actualStrike,
+      affectionDrain: actualDrain,
+      healAmount,
+      tianyuSpGain,
+      tianyuStealSp,
+      nearbyAllySpEach,
+    });
+  }
+
+  return {
+    isSimgongSchool: true,
+    hitCount: hits.length,
+    hits,
+    totalDamage,
+    totalDrain,
+    totalHeal,
+    totalTianyuSpGain,
+    totalStolenSp,
+    nearbyAlliesRewardedCount: nearbyAlliesRewarded,
+    critCount,
+  };
 }
 
 export const NEGATIVE_STATUS_TYPES: StatusEffectType[] = [
@@ -8662,20 +8983,20 @@ export interface UnitTerrainModifiers {
 
 export function getUnitTerrainModifiers(
   unit: Pick<BattleUnit, 'troopClass' | 'element' | 'traits'> &
-    Partial<Pick<BattleUnit, 'equippedWeaponTemplateId' | 'equippedTemplateIds'>>,
+    Partial<Pick<BattleUnit, 'equippedWeaponTemplateId' | 'equippedTemplateIds' | 'debuffMitigation'>>,
   terrain: TerrainType,
   weather: WeatherType = 'CLEAR'
 ): UnitTerrainModifiers {
   const tInfo = TERRAIN_INFO[terrain];
   const fam = TROOP_CLASSES[unit.troopClass]?.family ?? 'SPEAR';
   let atkModPct = 0;
-  let defBonusPct = tInfo.defBonus;
+  let defBonusPct = tInfo.defBonus + ((terrain === 'MOUNTAIN' || terrain === 'RIVER' || terrain === 'FOREST' || terrain === 'SCORCHED') ? (unit.debuffMitigation?.terrainDefBonusPct ?? 0) : 0);
   let dmgTakenReductionPct = 0;
   let evadeBonusPct = tInfo.evadeBonus;
   let rangeBonus = 0;
-  const moveCost = tInfo.moveCost;
+  const moveCost = Math.max(1, tInfo.moveCost - (tInfo.moveCost > 1 ? (unit.debuffMitigation?.roughTerrainCostDiscount ?? 0) : 0));
   const turnHpRegenPct = terrain === 'FORTRESS' ? 6 : 0;
-  const turnHpBurnPct = terrain === 'SCORCHED' ? 7 : 0;
+  const turnHpBurnPct = terrain === 'SCORCHED' ? Math.max(1, Math.round(7 * (unit.debuffMitigation?.scorchedDmgMult ?? 1))) : 0;
   let elemTerrainBonusPct = 0;
   const notes: string[] = [];
 

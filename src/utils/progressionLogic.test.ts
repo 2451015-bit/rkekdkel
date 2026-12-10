@@ -20,7 +20,7 @@ import {
   buildProvinceSiegeMission,
   buildWorldBossMission,
 } from '../data/strategyExpansionData';
-import { getCastleGlobalBuffs } from './combatMath';
+import { getCastleGlobalBuffs, getStrategyDebuffMitigation } from './combatMath';
 import { BuildingId, GameSaveState, HeroInstance } from '../types/game';
 import {
   CITADEL_DISPATCH_DEFS,
@@ -390,7 +390,11 @@ test('isProvinceAttackable, getImperialRank, and getTotalDailyTribute scale clea
 });
 
 test('Strategy tech research, sweep scaling, imperial events, and citadel buffs work as expected', () => {
-  assert.equal(STRATEGY_TECH_DEFS.length, 12);
+  assert.equal(STRATEGY_TECH_DEFS.length, 30);
+  assert.equal(STRATEGY_TECH_DEFS.filter((t) => t.gukgiGroup === 'GUKGI1').length, 10);
+  assert.equal(STRATEGY_TECH_DEFS.filter((t) => t.gukgiGroup === 'GUKGI2').length, 10);
+  assert.equal(STRATEGY_TECH_DEFS.filter((t) => t.gukgiGroup === 'GUKGI3').length, 10);
+  assert.ok(STRATEGY_TECH_DEFS.every((t) => t.maxLevel >= 4 && Boolean(t.portraitUrl) && Boolean(t.statAttribute)));
 
   // Prerequisite lock check
   const lockedSave = makeTestSave({ gold: 5000, fame: 5000 });
@@ -405,11 +409,19 @@ test('Strategy tech research, sweep scaling, imperial events, and citadel buffs 
   assert.equal(getMaxDailySweeps(lockedSave), MAX_DAILY_SWEEPS);
   const peaceLv2 = makeTestSave({ strategyTechLevels: { tech_gov_peace: 2 } });
   assert.equal(getMaxDailySweeps(peaceLv2), MAX_DAILY_SWEEPS + 2);
+  const peaceLv4 = makeTestSave({ strategyTechLevels: { tech_gov_peace: 4 } });
+  assert.equal(getMaxDailySweeps(peaceLv4), MAX_DAILY_SWEEPS + 3);
 
   // Citadel buff parity when omitted vs boosted when supplied
   const baseGovBuffs = getCastleGlobalBuffs(DEFAULT_BUILDINGS, {});
   const techBuffs = getCastleGlobalBuffs(DEFAULT_BUILDINGS, {
-    strategyTechLevels: { tech_mil_hp: 2, tech_mil_atk: 1, tech_mil_sp: 1, tech_tac_skill: 2 },
+    strategyTechLevels: {
+      tech_mil_hp: 2,
+      tech_mil_atk: 1,
+      tech_mil_sp: 1,
+      tech_tac_skill: 2,
+      tech_gov_academy: 3,
+    },
     conqueredProvinceIds: ['youzhou', 'jizhou'],
   });
   assert.equal(techBuffs.hpPct, (baseGovBuffs.hpPct ?? 0) + 10);
@@ -417,6 +429,23 @@ test('Strategy tech research, sweep scaling, imperial events, and citadel buffs 
   assert.equal(techBuffs.defPct, baseGovBuffs.defPct + 3);
   assert.equal(techBuffs.startSpBonus, (baseGovBuffs.startSpBonus ?? 0) + 10);
   assert.equal(techBuffs.skillDmgPct, baseGovBuffs.skillDmgPct + 16);
+  assert.equal(techBuffs.expBonusPct, 24);
+
+  // 국기3 Debuff mitigation check
+  const debuffMit = getStrategyDebuffMitigation({
+    tech_debuff_burn_ward: 4,
+    tech_debuff_stun_clear: 5,
+    tech_debuff_slow_march: 3,
+    tech_debuff_morale_rally: 4,
+    tech_debuff_boss_seal: 5,
+    tech_debuff_panacea: 4,
+  });
+  assert.equal(debuffMit.isActive, true);
+  assert.equal(debuffMit.slowPenaltyIgnore, true);
+  assert.ok(debuffMit.burnDmgMult < 1);
+  assert.equal(debuffMit.stunEarlyClearChance, 0.5);
+  assert.equal(debuffMit.moraleSpPerTurn, 2);
+  assert.ok(debuffMit.bossMechanicMitigationRatio >= 0.5);
 
   // Imperial event resolution
   const evtSave = makeTestSave({ pendingImperialEventId: IMPERIAL_EVENT_DEFS[0].id, gold: 500 });

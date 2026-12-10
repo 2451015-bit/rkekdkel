@@ -229,7 +229,7 @@ export interface TrainingBattlefieldDef {
   id: string;
   name: string;
   subtitle: string;
-  eraCategory: 'THREE_KINGDOMS' | 'WORLD_HISTORY';
+  eraCategory: 'THREE_KINGDOMS' | 'GOGURYEO' | 'WORLD_HISTORY';
   eraLabel: string;
   difficulty: MissionDifficulty;
   recommendedLv: number;
@@ -476,6 +476,48 @@ export const TRAINING_BATTLEFIELDS: TrainingBattlefieldDef[] = [
     tokenReward: 420,
     goldReward: 6200,
     description: '절대극한 5단계(난이도 15)! 역사상 가장 치열했던 워털루의 포연 속에서 모든 특성강화와 병기강도를 증명하세요.',
+  },
+  {
+    id: 'tb_goguryeo_salsu',
+    name: '살수대첩 · 을지문덕',
+    subtitle: '수공 · 청야 · 개마무사 유인 섬멸전',
+    eraCategory: 'GOGURYEO',
+    eraLabel: '고구려 대전',
+    difficulty: 8,
+    recommendedLv: 15,
+    buffId: 'BUFF_ARCANE_CONDUIT',
+    imageUrl: '/src/assets/images/goguryeo_salsu_battle_1796915560133.jpg',
+    weather: 'RAIN',
+    terrainFocus: 'RIVER',
+    bossId: 'en_sunwu',
+    bossCustomName: '을지문덕 · 살수 총대장',
+    escortIds: ['en_huoqubing', 'en_limu', 'en_taishici', 'en_guojia'],
+    escortCustomNames: ['고구려 개마무사 선봉', '평양성 철갑 창병장', '맥궁 연사 대장', '청야 유격 참모'],
+    tokenReward: 120,
+    goldReward: 1780,
+    description:
+      '여수장우중문시로 적장을 유인한 뒤 살수의 물길을 터 대군을 수장시킨 고구려 불패의 명전투입니다.',
+  },
+  {
+    id: 'tb_goguryeo_ansi',
+    name: '안시성 혈전 · 양만춘',
+    subtitle: '토산 공방 · 철벽 수성 · 신시 결전',
+    eraCategory: 'GOGURYEO',
+    eraLabel: '고구려 대전',
+    difficulty: 11,
+    recommendedLv: 21,
+    buffId: 'BUFF_IRON_CITADEL',
+    imageUrl: '/src/assets/images/goguryeo_salsu_battle_1796915560133.jpg',
+    weather: 'CLEAR',
+    terrainFocus: 'FORTRESS',
+    bossId: 'en_lianpo',
+    bossCustomName: '양만춘 · 안시성주',
+    escortIds: ['en_huangzhong', 'en_gaoshun', 'en_caoren', 'en_pangde'],
+    escortCustomNames: ['안시성 신궁 총수', '철옹 수성 중갑대', '성루 토산 돌격장', '고구려 요동 철기군'],
+    tokenReward: 210,
+    goldReward: 3050,
+    description:
+      '요동의 철옹성 안시성 성루에서 제국의 총공세와 토산 축조를 끝까지 막아낸 고구려 최고의 수성전입니다.',
   },
 ];
 

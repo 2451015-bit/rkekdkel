@@ -738,33 +738,12 @@ interface ChisoNationalRelicModalProps {
   onClose: () => void;
 }
 
-const RELIC_TREE_GOVERNANCE_IDS = [
-  'tech_gov_farming',
-  'tech_gov_commerce',
-  'tech_gov_fame',
-  'tech_gov_peace',
-] as const;
-
 const RELIC_TREE_BUILDING_IDS: BuildingId[] = [
   'grand_citadel',
   'granary_mill',
   'imperial_forge',
   'merchant_guild',
 ];
-
-const RELIC_TREE_MILITARY_IDS = [
-  'tech_mil_hp',
-  'tech_mil_atk',
-  'tech_mil_def',
-  'tech_mil_sp',
-] as const;
-
-const RELIC_TREE_STRATAGEM_IDS = [
-  'tech_tac_mobility',
-  'tech_tac_spoils',
-  'tech_tac_skill',
-  'tech_tac_hegemon',
-] as const;
 
 export const ChisoNationalRelicModal: React.FC<ChisoNationalRelicModalProps> = ({
   gold,
@@ -785,10 +764,38 @@ export const ChisoNationalRelicModal: React.FC<ChisoNationalRelicModalProps> = (
   onOpenTroopHall,
   onClose,
 }) => {
-  const [relicTab, setRelicTab] = useState<'GUKGI1' | 'GUKGI2' | 'SINGI'>('GUKGI1');
+  const [relicTab, setRelicTab] = useState<'GUKGI1' | 'GUKGI2' | 'GUKGI3' | 'SINGI'>('GUKGI1');
   const [selectedTechId, setSelectedTechId] = useState<string>('tech_gov_farming');
   const [selectedBuildingId, setSelectedBuildingId] = useState<BuildingId | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  const gukgi1Techs = useMemo(
+    () => STRATEGY_TECH_DEFS.filter((t) => t.gukgiGroup === 'GUKGI1').sort((a, b) => a.tier - b.tier),
+    []
+  );
+  const gukgi2Techs = useMemo(
+    () => STRATEGY_TECH_DEFS.filter((t) => t.gukgiGroup === 'GUKGI2').sort((a, b) => a.tier - b.tier),
+    []
+  );
+  const gukgi3Techs = useMemo(
+    () => STRATEGY_TECH_DEFS.filter((t) => t.gukgiGroup === 'GUKGI3').sort((a, b) => a.tier - b.tier),
+    []
+  );
+
+  const activeGroupTechs =
+    relicTab === 'GUKGI1' ? gukgi1Techs : relicTab === 'GUKGI2' ? gukgi2Techs : gukgi3Techs;
+
+  const groupInvested = useMemo(() => {
+    const sumFor = (list: typeof STRATEGY_TECH_DEFS) => ({
+      cur: list.reduce((s, t) => s + (strategyTechLevels[t.id] ?? 0), 0),
+      max: list.reduce((s, t) => s + t.maxLevel, 0),
+    });
+    return {
+      GUKGI1: sumFor(gukgi1Techs),
+      GUKGI2: sumFor(gukgi2Techs),
+      GUKGI3: sumFor(gukgi3Techs),
+    };
+  }, [strategyTechLevels, gukgi1Techs, gukgi2Techs, gukgi3Techs]);
 
   const selectedTech = useMemo(
     () => STRATEGY_TECH_DEFS.find((t) => t.id === selectedTechId) ?? STRATEGY_TECH_DEFS[0],
@@ -824,70 +831,141 @@ export const ChisoNationalRelicModal: React.FC<ChisoNationalRelicModalProps> = (
   const unlockedArts = Object.values(warArts ?? {}).filter((s) => s.unlocked).length;
   const unlockedSeals = Object.values(commandSeals ?? {}).filter((s) => s.unlocked).length;
 
-  const renderTechColumn = (title: string, techIds: readonly string[], accent: string) => (
-    <div className="rounded-lg bg-[#241A12]/80 border border-[#5D452B] p-3 flex flex-col items-center gap-2">
-      <div className="text-xs font-extrabold tracking-wide" style={{ color: accent }}>
-        {title}
-      </div>
-      <div className="flex flex-col items-center w-full">
-        {techIds.map((tid, idx) => {
-          const def = STRATEGY_TECH_DEFS.find((t) => t.id === tid);
-          if (!def) return null;
-          const curLv = strategyTechLevels[tid] ?? 0;
-          const isSelected = !selectedBuildingId && selectedTechId === tid;
-          const unlocked = !def.prerequisiteId || (strategyTechLevels[def.prerequisiteId] ?? 0) >= 1;
-          return (
-            <React.Fragment key={tid}>
-              {idx > 0 && (
-                <div
-                  className="w-1.5 h-5 rounded-full"
-                  style={{
-                    background:
-                      curLv > 0 || unlocked
-                        ? 'linear-gradient(180deg, #F5D67B, #C89232)'
-                        : '#3B2F24',
-                  }}
+  const renderRpgStatBoard = (
+    techList: typeof STRATEGY_TECH_DEFS,
+    accent: string,
+    pipColor: string
+  ) => (
+    <div className="grid grid-cols-1 @lg:grid-cols-2 gap-2.5">
+      {techList.map((def) => {
+        const curLv = strategyTechLevels[def.id] ?? 0;
+        const isMax = curLv >= def.maxLevel;
+        const unlocked = !def.prerequisiteId || (strategyTechLevels[def.prerequisiteId] ?? 0) >= 1;
+        const cost = getTechUpgradeCost(def, curLv);
+        const canInvest =
+          !isMax &&
+          unlocked &&
+          fame >= cost.fameCost &&
+          gold >= cost.goldCost &&
+          Boolean(onResearchTech);
+        const isSelected = !selectedBuildingId && selectedTechId === def.id;
+        const preTitle = def.prerequisiteId
+          ? STRATEGY_TECH_DEFS.find((t) => t.id === def.prerequisiteId)?.title
+          : null;
+
+        return (
+          <div
+            key={def.id}
+            onClick={() => {
+              setSelectedBuildingId(null);
+              setSelectedTechId(def.id);
+            }}
+            className={`rounded-xl border-2 p-2.5 flex items-center gap-2.5 transition-all cursor-pointer ${
+              isSelected
+                ? 'bg-gradient-to-r from-[#3A2918] to-[#261C12] border-[#F6D36B] shadow-[0_0_16px_rgba(245,205,98,0.22)]'
+                : isMax
+                ? 'bg-[#17281F]/90 border-[#4A8B68]'
+                : unlocked
+                ? 'bg-[#261C14]/90 border-[#735636] hover:border-[#D9AE5E]'
+                : 'bg-[#19130E]/85 border-[#413224] opacity-75'
+            }`}
+          >
+            {/* RPG 관련 초상화 프레임 */}
+            <div className="relative w-14 h-14 rounded-lg overflow-hidden border-2 border-[#C89B4B] bg-[#130E0A] shrink-0 shadow-inner">
+              {def.portraitUrl ? (
+                <SmartImg
+                  src={def.portraitUrl}
+                  alt={def.title}
+                  className="w-full h-full object-cover"
                 />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center">
+                  <Compass className="w-6 h-6" style={{ color: accent }} />
+                </div>
               )}
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedBuildingId(null);
-                  setSelectedTechId(tid);
-                }}
-                className={`w-full max-w-[230px] p-2 rounded-lg border-2 flex items-center gap-2.5 text-left transition-all cursor-pointer ${
-                  isSelected
-                    ? 'bg-[#3C2B19] border-[#F6D36B] shadow-[0_0_16px_rgba(245,205,98,0.28)]'
-                    : unlocked
-                    ? 'bg-[#291F16] border-[#9B7743] hover:border-[#E2BA68]'
-                    : 'bg-[#1B1510] border-[#4A3B2B] opacity-75'
+              <span
+                className={`absolute bottom-0 right-0 px-1.5 py-0.2 rounded-tl text-[10px] font-mono-num font-black leading-tight ${
+                  isMax
+                    ? 'bg-[#1D4B34]/95 text-[#85F0BC]'
+                    : curLv > 0
+                    ? 'bg-[#4C3414]/95 text-[#FFE49A]'
+                    : 'bg-[#1B1510]/95 text-[#B7A68F]'
                 }`}
               >
-                <div className="relative w-11 h-11 rounded border border-[#D4A853] bg-[#140F0A] flex items-center justify-center shrink-0">
-                  <Compass className="w-5 h-5" style={{ color: accent }} />
+                {curLv}/{def.maxLevel}
+              </span>
+            </div>
+
+            {/* 중앙 RPG 스탯 정보 & 게이지 */}
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-xs font-extrabold text-[#FFF1D0] truncate">
+                  {def.title}
+                </span>
+                <span className="text-[10px] text-[#BFA988] shrink-0">({def.hanja})</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                <span
+                  className="px-1.5 py-0.5 rounded font-bold border border-white/10 bg-black/30"
+                  style={{ color: accent }}
+                >
+                  {def.statAttribute ?? '핵심 능력'}
+                </span>
+                {!unlocked && preTitle && (
+                  <span className="text-[#E08A7B] truncate">선행: {preTitle} Lv.1</span>
+                )}
+              </div>
+              <div className="text-[10.5px] text-[#D7C3A1] truncate">{def.effectPerLevelLabel}</div>
+
+              {/* RPG 랭크 스탯 바 */}
+              <div className="flex items-center gap-0.5 pt-0.5">
+                {Array.from({ length: def.maxLevel }).map((_, i) => (
                   <span
-                    className={`absolute -bottom-1 -right-1 px-1 rounded text-[10px] font-mono-num font-black ${
-                      curLv >= def.maxLevel
-                        ? 'bg-[#264E38] text-[#7BE3B0]'
-                        : curLv > 0
-                        ? 'bg-[#4E381A] text-[#FFE4A0]'
-                        : 'bg-[#272018] text-[#B7A68F]'
-                    }`}
-                  >
-                    {curLv}/{def.maxLevel}
-                  </span>
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-bold text-[#FFF0CE] truncate">
-                    {def.title} ({def.hanja})
-                  </div>
-                  <div className="text-[10.5px] text-[#D2BD99] truncate">{def.effectPerLevelLabel}</div>
-                </div>
-              </button>
-            </React.Fragment>
-          );
-        })}
-      </div>
+                    key={i}
+                    className="h-1.5 flex-1 rounded-sm transition-colors"
+                    style={{
+                      backgroundColor: i < curLv ? pipColor : '#34281D',
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {/* 직관적 RPG 스탯 +1 찍기 버튼 */}
+            <div className="shrink-0 flex flex-col items-end gap-1">
+              {isMax ? (
+                <span className="px-2 py-1 rounded bg-[#1E4430] border border-[#478A66] text-[10px] font-black text-[#84EDB9]">
+                  MAX
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!canInvest}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelectedBuildingId(null);
+                    setSelectedTechId(def.id);
+                    if (!onResearchTech) return;
+                    setFeedback(onResearchTech(def.id));
+                  }}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black whitespace-nowrap transition-all ${
+                    canInvest
+                      ? 'bg-gradient-to-b from-[#E3B75E] to-[#AE7E2B] hover:brightness-110 text-[#181108] cursor-pointer shadow'
+                      : 'bg-[#281F16] border border-[#493929] text-[#7D6C56] cursor-not-allowed'
+                  }`}
+                >
+                  +1 찍기
+                </button>
+              )}
+              {!isMax && (
+                <span className="text-[9.5px] font-mono-num text-[#BFA988]">
+                  위{cost.fameCost}·은{cost.goldCost}
+                </span>
+              )}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 
@@ -899,14 +977,20 @@ export const ChisoNationalRelicModal: React.FC<ChisoNationalRelicModalProps> = (
       <div
         data-testid="chiso-gukgi-modal"
         onClick={(e) => e.stopPropagation()}
-        className="@container w-full max-w-4xl max-h-[94dvh] flex flex-col rounded-xl bg-gradient-to-b from-[#2E2218] via-[#261C14] to-[#1D150F] border-2 border-[#8D6E45] shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden text-[#F4E6CE]"
+        className="@container w-full max-w-5xl max-h-[94dvh] flex flex-col rounded-xl bg-gradient-to-b from-[#2E2218] via-[#261C14] to-[#1D150F] border-2 border-[#8D6E45] shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden text-[#F4E6CE]"
       >
         {/* Header */}
         <div className="shrink-0 flex items-center justify-between px-3 py-2 sm:px-4 sm:py-2.5 bg-gradient-to-r from-[#2A1E15] via-[#3A2B1E] to-[#2A1E15] border-b border-[#7B5D38]">
-          <div className="w-7" />
+          <div className="flex items-center gap-2 text-[11px] font-mono-num text-[#DFCAA2]">
+            <span>총 투자:</span>
+            <strong className="text-[#FFE49E]">
+              {groupInvested.GUKGI1.cur + groupInvested.GUKGI2.cur + groupInvested.GUKGI3.cur} /{' '}
+              {groupInvested.GUKGI1.max + groupInvested.GUKGI2.max + groupInvested.GUKGI3.max}
+            </strong>
+          </div>
           <div className="flex items-center gap-2">
             <h2 className="text-sm sm:text-lg font-extrabold tracking-wide text-[#FFE9BE] font-display whitespace-nowrap">
-              국기 (國器)
+              국기 (國器) · RPG 능력 전수
             </h2>
           </div>
           <button
@@ -924,8 +1008,18 @@ export const ChisoNationalRelicModal: React.FC<ChisoNationalRelicModalProps> = (
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full">
             {(
               [
-                { id: 'GUKGI1', label: '국기(1) 내정·치소' },
-                { id: 'GUKGI2', label: '국기(2) 병법·계략' },
+                {
+                  id: 'GUKGI1',
+                  label: `국기(1) 내정·치세 (${groupInvested.GUKGI1.cur}/${groupInvested.GUKGI1.max})`,
+                },
+                {
+                  id: 'GUKGI2',
+                  label: `국기(2) 병법·계략 (${groupInvested.GUKGI2.cur}/${groupInvested.GUKGI2.max})`,
+                },
+                {
+                  id: 'GUKGI3',
+                  label: `국기(3) 디버프 해결 (${groupInvested.GUKGI3.cur}/${groupInvested.GUKGI3.max})`,
+                },
                 { id: 'SINGI', label: '신기·대군 전승' },
               ] as const
             ).map((tab) => {
@@ -940,8 +1034,9 @@ export const ChisoNationalRelicModal: React.FC<ChisoNationalRelicModalProps> = (
                     setSelectedBuildingId(null);
                     if (tab.id === 'GUKGI1') setSelectedTechId('tech_gov_farming');
                     if (tab.id === 'GUKGI2') setSelectedTechId('tech_mil_hp');
+                    if (tab.id === 'GUKGI3') setSelectedTechId('tech_debuff_burn_ward');
                   }}
-                  className={`px-3.5 py-1.5 rounded text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-all ${
+                  className={`px-3 py-1.5 rounded text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-all ${
                     active
                       ? 'bg-gradient-to-b from-[#6B502F] to-[#4A361E] border border-[#DFB468] text-[#FFF0CA] shadow'
                       : 'bg-[#2C2118] border border-[#5D472E] text-[#BEA581] hover:text-[#FFE9C2]'
@@ -971,54 +1066,52 @@ export const ChisoNationalRelicModal: React.FC<ChisoNationalRelicModalProps> = (
           </div>
         )}
 
-        {/* Tree Body (IMG_8743 golden tree aesthetic) */}
+        {/* RPG Board Body */}
         <div className="flex-1 min-h-0 overflow-y-auto p-3.5 @xl:p-4 space-y-3">
           {relicTab === 'GUKGI1' && (
-            <div className="grid grid-cols-1 @xl:grid-cols-2 gap-3">
-              {renderTechColumn('내정 · 치세 국기 계통', RELIC_TREE_GOVERNANCE_IDS, '#5ED098')}
+            <div className="space-y-3">
+              <div className="rounded-lg border border-[#3E6A52] bg-[#16231C]/80 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-bold text-[#7BE3B0]">
+                  국기 1 · 치세와 내정 ({gukgi1Techs.length}대 항목 · 스탯 직접 투자)
+                </span>
+                <span className="text-[11px] text-[#BEEAD1]">
+                  자재·세수·위명·약초·전마·경세 능력치를 단계별로 올려 전군 기반을 다지세요.
+                </span>
+              </div>
 
-              {/* 치소 핵심 시설 계통 */}
-              <div className="rounded-lg bg-[#241A12]/80 border border-[#5D452B] p-3 flex flex-col items-center gap-2">
-                <div className="text-xs font-extrabold tracking-wide text-[#F5D689]">
-                  치소 핵심 중추 시설 계통
+              {renderRpgStatBoard(gukgi1Techs, '#5ED098', '#5ED098')}
+
+              {/* 치소 핵심 중추 시설 빠른 증축 */}
+              <div className="rounded-lg bg-[#241A12]/80 border border-[#5D452B] p-2.5 space-y-2">
+                <div className="text-[11px] font-extrabold text-[#F5D689]">
+                  치소 핵심 중추 시설 빠른 증축
                 </div>
-                <div className="flex flex-col items-center w-full">
-                  {RELIC_TREE_BUILDING_IDS.map((bid, idx) => {
+                <div className="grid grid-cols-2 @xl:grid-cols-4 gap-2">
+                  {RELIC_TREE_BUILDING_IDS.map((bid) => {
                     const b = CASTLE_BUILDINGS[bid];
                     const lv = buildings[bid] ?? 0;
                     const isSelected = selectedBuildingId === bid;
                     return (
-                      <React.Fragment key={bid}>
-                        {idx > 0 && (
-                          <div
-                            className="w-1.5 h-5 rounded-full"
-                            style={{
-                              background:
-                                lv > 0 ? 'linear-gradient(180deg, #F5D67B, #C89232)' : '#3B2F24',
-                            }}
-                          />
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setSelectedBuildingId(bid)}
-                          className={`w-full max-w-[230px] p-2 rounded-lg border-2 flex items-center gap-2.5 text-left transition-all cursor-pointer ${
-                            isSelected
-                              ? 'bg-[#3C2B19] border-[#F6D36B] shadow-[0_0_16px_rgba(245,205,98,0.28)]'
-                              : 'bg-[#291F16] border-[#9B7743] hover:border-[#E2BA68]'
-                          }`}
-                        >
-                          <div className="relative w-11 h-11 rounded border border-[#D4A853] bg-[#140F0A] flex items-center justify-center shrink-0">
-                            <Crown className="w-5 h-5 text-[#F2C15A]" />
-                            <span className="absolute -bottom-1 -right-1 px-1 rounded bg-[#4E381A] text-[10px] font-mono-num font-black text-[#FFE4A0]">
-                              {lv}/{b.maxLevel}
-                            </span>
+                      <button
+                        key={bid}
+                        type="button"
+                        onClick={() => setSelectedBuildingId(bid)}
+                        className={`p-2 rounded-lg border flex items-center gap-2 text-left transition-all cursor-pointer ${
+                          isSelected
+                            ? 'bg-[#3C2B19] border-[#F6D36B]'
+                            : 'bg-[#291F16] border-[#6E5333] hover:border-[#E2BA68]'
+                        }`}
+                      >
+                        <Crown className="w-4 h-4 text-[#F2C15A] shrink-0" />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[11px] font-bold text-[#FFF0CE] truncate">
+                            {b.name} ({lv}/{b.maxLevel})
                           </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="text-xs font-bold text-[#FFF0CE] truncate">{b.name}</div>
-                            <div className="text-[10.5px] text-[#D2BD99] truncate">{b.effectPerLevel}</div>
+                          <div className="text-[10px] text-[#C8B290] truncate">
+                            {b.effectPerLevel}
                           </div>
-                        </button>
-                      </React.Fragment>
+                        </div>
+                      </button>
                     );
                   })}
                 </div>
@@ -1027,9 +1120,32 @@ export const ChisoNationalRelicModal: React.FC<ChisoNationalRelicModalProps> = (
           )}
 
           {relicTab === 'GUKGI2' && (
-            <div className="grid grid-cols-1 @xl:grid-cols-2 gap-3">
-              {renderTechColumn('군사 · 양병 국기 계통', RELIC_TREE_MILITARY_IDS, '#F06A59')}
-              {renderTechColumn('전술 · 계략 국기 계통', RELIC_TREE_STRATAGEM_IDS, '#6BB5F5')}
+            <div className="space-y-3">
+              <div className="rounded-lg border border-[#7A5430] bg-[#241A12]/80 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-bold text-[#F5B041]">
+                  국기 2 · 양병과 병법 계략 ({gukgi2Techs.length}대 항목 · 스탯 직접 투자)
+                </span>
+                <span className="text-[11px] text-[#DFCAA2]">
+                  병력·공격·방어·파갑·기동·스킬 위력·상태적중을 집중 육성합니다.
+                </span>
+              </div>
+
+              {renderRpgStatBoard(gukgi2Techs, '#F5B041', '#F5B041')}
+            </div>
+          )}
+
+          {relicTab === 'GUKGI3' && (
+            <div className="space-y-3">
+              <div className="rounded-lg border border-[#8A5A2B] bg-gradient-to-r from-[#2A1B12] via-[#221912] to-[#1E1A28] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-bold text-[#F7C66E]">
+                  국기 3 · 전체 시나리오 디버프 해결 요소 ({gukgi3Techs.length}대 항목)
+                </span>
+                <span className="text-[11px] text-[#DEC9A6]">
+                  화상·기절·혼란·궤주·둔화·사기저하·악천후·험지·보스 패턴·자동 정화를 전군에 영구 적용합니다.
+                </span>
+              </div>
+
+              {renderRpgStatBoard(gukgi3Techs, '#F7C66E', '#E8A84C')}
             </div>
           )}
 
@@ -1037,7 +1153,7 @@ export const ChisoNationalRelicModal: React.FC<ChisoNationalRelicModalProps> = (
             <div className="space-y-3">
               <div className="grid grid-cols-2 @xl:grid-cols-4 gap-2.5">
                 {[
-                  { label: '특수 군단', val: unlockedRegiments, desc: '백마의종 · 함진영 등 특수 병종', color: '#F5B041' },
+                  { label: '특수 군단', val: unlockedRegiments, desc: '심공유파 · 백마의종 · 함진영 등', color: '#F5B041' },
                   { label: '전장 군기', val: unlockedFlags, desc: '전군 가호 군기 전승', color: '#7BE3B0' },
                   { label: '전술 병법', val: unlockedArts, desc: '손자·오자 등 비전 병법', color: '#6BB5F5' },
                   { label: '명장 보물·병부', val: unlockedSeals + masterTreasures.length, desc: '명검·깃발·보무 & 병부', color: '#D8B4FE' },
@@ -1114,13 +1230,26 @@ export const ChisoNationalRelicModal: React.FC<ChisoNationalRelicModalProps> = (
                 </>
               ) : (
                 <>
-                  <div className="space-y-0.5 min-w-0">
-                    <div className="text-xs font-extrabold text-[#FFE6B0]">
-                      [{selectedTech.title} · {selectedTech.hanja}] Lv.{activeTechLv}/{selectedTech.maxLevel}
-                    </div>
-                    <div className="text-[11px] text-[#D7C2A0]">{selectedTech.description}</div>
-                    <div className="text-[11px] font-mono-num text-[#7BE3B0]">
-                      레벨당: {selectedTech.effectPerLevelLabel}
+                  <div className="flex items-center gap-3 min-w-0">
+                    {selectedTech.portraitUrl && (
+                      <div className="w-12 h-12 rounded-lg overflow-hidden border border-[#C89B4B] shrink-0">
+                        <SmartImg
+                          src={selectedTech.portraitUrl}
+                          alt={selectedTech.title}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    )}
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="text-xs font-extrabold text-[#FFE6B0]">
+                        [{selectedTech.title} · {selectedTech.hanja}] Lv.{activeTechLv}/{selectedTech.maxLevel}{' '}
+                        {selectedTech.statAttribute ? `· ${selectedTech.statAttribute}` : ''}
+                      </div>
+                      <div className="text-[11px] text-[#D7C2A0]">{selectedTech.description}</div>
+                      <div className="text-[11px] font-mono-num text-[#7BE3B0]">
+                        레벨당: {selectedTech.effectPerLevelLabel}
+                        {activeGroupTechs.some((t) => t.id === selectedTech.id) ? '' : ' (타 국기 탭 항목)'}
+                      </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
@@ -1144,7 +1273,7 @@ export const ChisoNationalRelicModal: React.FC<ChisoNationalRelicModalProps> = (
                       >
                         {!techPreMet
                           ? '선행 국기 Lv.1 필요'
-                          : `국기 연구 (위명 ${techCost.fameCost} · 은화 ${techCost.goldCost})`}
+                          : `스탯 +1 투자 (위명 ${techCost.fameCost} · 은화 ${techCost.goldCost})`}
                       </button>
                     )}
                     {onOpenTechModal && (

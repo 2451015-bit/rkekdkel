@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Award, CheckCircle2, Compass, Crown, Shield, Swords, X } from 'lucide-react';
+import { SmartImg } from './SmartImg';
 import { STRATEGY_TECH_DEFS } from '../data/strategyExpansionData';
 import { GameSaveState, StrategyTechBranch } from '../types/game';
 import {
@@ -39,6 +40,12 @@ const BRANCH_META: {
     label: '전장 계략',
     subtitle: '기동 · 회피 · 스킬 위력 · 핵심 능력치',
     accent: '#6BB5F5',
+  },
+  {
+    id: 'DEBUFF_CURE',
+    label: '디버프 해결',
+    subtitle: '화상 · 기절 · 혼란 · 악천후 · 보스 패턴 파훼',
+    accent: '#E8A84C',
   },
 ];
 
@@ -207,21 +214,37 @@ export const StrategyTechModal: React.FC<StrategyTechModalProps> = ({
                     : 'bg-[#16120E] border-[#382C20]'
                 }`}
               >
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[11px] font-mono-num font-bold text-[#BDA98B]">
-                      {tech.tier}단계
-                    </span>
-                    <span className="text-sm font-bold text-[#FAF0DC]">
-                      {tech.title} ({tech.hanja})
-                    </span>
-                    <span className="text-xs font-mono-num font-bold text-[#F2C15A]">
-                      Lv.{curLv} / {tech.maxLevel}
-                    </span>
-                  </div>
-                  <p className="text-xs text-[#B7A68F]">{tech.description}</p>
-                  <div className="text-xs font-semibold text-[#5ED098]">
-                    단계당 효과: {tech.effectPerLevelLabel}
+                <div className="min-w-0 flex-1 flex items-center gap-3">
+                  {tech.portraitUrl && (
+                    <div className="w-12 h-12 rounded-lg overflow-hidden border border-[#8D6C3E] bg-[#120D09] shrink-0">
+                      <SmartImg
+                        src={tech.portraitUrl}
+                        alt={tech.title}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] font-mono-num font-bold text-[#BDA98B]">
+                        {tech.tier}단계
+                      </span>
+                      <span className="text-sm font-bold text-[#FAF0DC]">
+                        {tech.title} ({tech.hanja})
+                      </span>
+                      {tech.statAttribute && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#2A2016] border border-[#5B452B] text-[10px] font-bold text-[#E8C57B]">
+                          {tech.statAttribute}
+                        </span>
+                      )}
+                      <span className="text-xs font-mono-num font-bold text-[#F2C15A]">
+                        Lv.{curLv} / {tech.maxLevel}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#B7A68F]">{tech.description}</p>
+                    <div className="text-xs font-semibold text-[#5ED098]">
+                      단계당 효과: {tech.effectPerLevelLabel}
+                    </div>
                   </div>
                 </div>
 

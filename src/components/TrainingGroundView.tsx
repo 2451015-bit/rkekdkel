@@ -191,7 +191,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
 }) => {
   const ownedHeroes = useMemo(() => Object.values(roster), [roster]);
   const [subTab, setSubTab] = useState<TrainingSubTab>('BATTLEFIELD');
-  const [eraFilter, setEraFilter] = useState<'ALL' | 'THREE_KINGDOMS' | 'WORLD_HISTORY'>('ALL');
+  const [eraFilter, setEraFilter] = useState<'ALL' | 'THREE_KINGDOMS' | 'GOGURYEO' | 'WORLD_HISTORY'>('ALL');
   const [bfDiffOverride, setBfDiffOverride] = useState<Record<string, MissionDifficulty>>({});
   const [selectedHeroId, setSelectedHeroId] = useState<string>(
     () => ownedHeroes[0]?.id ?? ''
@@ -593,7 +593,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
             <div className="flex flex-col @lg:flex-row @lg:items-center justify-between gap-2">
               <h2 className="text-sm font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
                 <Flame className="w-4 h-4 text-[#F5B041] shrink-0" />
-                <span>연무장 특수 전장 · 삼국지 & 세계사 명전투 (연무 증표 유일 수급처)</span>
+                <span>연무장 특수 전장 · 삼국지 · 고구려 & 세계사 명전투 (연무 증표 유일 수급처)</span>
               </h2>
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                 {(
@@ -602,6 +602,10 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                     {
                       id: 'THREE_KINGDOMS',
                       label: `삼국지 대전 (${TRAINING_BATTLEFIELDS.filter((b) => b.eraCategory === 'THREE_KINGDOMS').length})`,
+                    },
+                    {
+                      id: 'GOGURYEO',
+                      label: `고구려 (${TRAINING_BATTLEFIELDS.filter((b) => b.eraCategory === 'GOGURYEO').length})`,
                     },
                     {
                       id: 'WORLD_HISTORY',
@@ -682,7 +686,11 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-bold">
                             <span
                               className={
-                                bf.eraCategory === 'WORLD_HISTORY' ? 'text-[#C4B5FD]' : 'text-[#F5D689]'
+                                bf.eraCategory === 'WORLD_HISTORY'
+                                  ? 'text-[#C4B5FD]'
+                                  : bf.eraCategory === 'GOGURYEO'
+                                  ? 'text-[#7BE3B0]'
+                                  : 'text-[#F5D689]'
                               }
                             >
                               {bf.eraLabel}

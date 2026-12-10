@@ -3544,7 +3544,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
 
         <span className="text-[11px] text-[#C8B290]">
           {troopScope === 'NORMAL'
-            ? `삼국지 18대 명문 특수 병종을 훈련·전담 배속합니다.`
+            ? `삼국지 ${SPECIAL_REGIMENTS.length}대 명문 특수 병종을 훈련·전담 배속합니다.`
             : `황건적의 난 신규 병종 · 명장 전용 증표(6종) · 삼국지 천명부 탈리스만(3종)을 관리합니다.`}
         </span>
       </div>

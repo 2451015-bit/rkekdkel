@@ -296,17 +296,20 @@ import {
   getSpecialRegimentBonusesForLevel,
   getSpecialRegimentState,
   getSquadSynergySummary,
+  getStrategyDebuffMitigation,
   getUnitThreatEnvelope,
   getWonsaMaxAssistsPerTurn,
   getYeonjuArrowCount,
   hasSkillLevelSystem,
   isLubuBingzhouFullConditionActive,
+  isSimgongCampUnit,
   isTerrainAdaptiveForTroop,
   normalizeCitadelBuildings,
   normalizeHorseItems,
   normalizeHorses,
   normalizeOrbBag,
   produceCitadelOrbs,
+  resolveSimgongConsecutiveStrikes,
   retrainHorseSkills,
   rollOrbGacha,
   upgradeHorseHoof,
@@ -573,9 +576,9 @@ test('previewAttackDamage reflects 8-formation counter advantage vs disadvantage
   assert.equal(prevAdv.estimatedCritRate - prevDis.estimatedCritRate, 13, 'Advantage(+8) vs Disadvantage(-5) differs by +13% crit');
 });
 
-test('every hero in 43-hero HERO_TEMPLATES has 1 designated primary rival and activates passive stats even when off-field', () => {
+test('every hero in 48-hero HERO_TEMPLATES has 1 designated primary rival and activates passive stats even when off-field', () => {
   const heroIds = Object.keys(HERO_TEMPLATES);
-  assert.equal(heroIds.length, 43);
+  assert.equal(heroIds.length, 48);
 
   // Confirm all newly added generals, fictional sons/daughter & 5 popular female heroes exist
   for (const reqId of [
@@ -1306,8 +1309,8 @@ test('granular enemy calibration differentiates Tank, Shock, Ranged, Strategist 
   }
 });
 
-test('all 43 heroes, classic basic skills, new collections, and legendary flag exclusivity work properly', () => {
-  assert.equal(Object.keys(HERO_TEMPLATES).length, 43);
+test('all 48 heroes, classic basic skills, new collections, and legendary flag exclusivity work properly', () => {
+  assert.equal(Object.keys(HERO_TEMPLATES).length, 48);
   assert.ok(HERO_TEMPLATES.zhangliang, 'Expected Master hero zhangliang');
   const newHeroIds = [
     'luxun',
@@ -1684,9 +1687,9 @@ test('getBattleCoopForecast accurately predicts adjacent bond ATK%, spear cover,
   assert.equal(lethalCoop.enemyCounter?.willCounter, false);
 });
 
-test('all 43 heroes have unique battle start/victory special dialogues and valid local portrait skins', () => {
+test('all 48 heroes have unique battle start/victory special dialogues and valid local portrait skins', () => {
   const heroIds = Object.keys(HERO_TEMPLATES);
-  assert.equal(heroIds.length, 43);
+  assert.equal(heroIds.length, 48);
 
   for (const hid of heroIds) {
     const tpl = HERO_TEMPLATES[hid];
@@ -1714,9 +1717,9 @@ test('all 43 heroes have unique battle start/victory special dialogues and valid
   }
 });
 
-test('all 18 Special Regiments (6 camps x 3) start at Lv.1, expose Lv.1..10 training milestones, and scale hero stats cleanly', () => {
-  assert.equal(SPECIAL_REGIMENT_CAMPS.length, 6);
-  assert.equal(SPECIAL_REGIMENTS.length, 18);
+test('all 21 Special Regiments (7 camps x 3) start at Lv.1, expose Lv.1..10 training milestones, and scale hero stats cleanly', () => {
+  assert.equal(SPECIAL_REGIMENT_CAMPS.length, 7);
+  assert.equal(SPECIAL_REGIMENTS.length, 21);
   assert.equal(MAX_REGIMENT_LEVEL, 10);
 
   for (const camp of SPECIAL_REGIMENT_CAMPS) {
@@ -2776,11 +2779,11 @@ test('6th camp jinsu (yeonin_hohyo, danyang, hyeonmu_cheolong) & xusheng/haozhao
   );
 });
 
-test('all 43 hero templates and 25 enemy templates have distinct, bespoke local portrait assets on disk', () => {
+test('all 48 hero templates and 25 enemy templates have distinct, bespoke local portrait assets on disk', () => {
   const heroes = Object.values(HERO_TEMPLATES);
   const enemies = Object.values(ENEMY_TEMPLATES);
 
-  assert.equal(heroes.length, 43);
+  assert.equal(heroes.length, 48);
   assert.equal(enemies.length, 25);
 
   for (const hero of heroes) {
@@ -5521,9 +5524,9 @@ test('Zhang Liang Master progression, Yellow Turban regiment, wounded-to-allies 
   assert.equal(getMasterRanksForHero('zhangliang').length, 8);
   assert.ok(getMasterSkillLevelDef('zhangliang', 90).nonAdaptivePct > getMasterSkillLevelDef('zhangliang', 1).nonAdaptivePct);
 
-  // 2. General 18 regiments stay in SPECIAL_REGIMENTS while hwanggeon_taepyeong lives in SPECIAL / ALL_SPECIAL_REGIMENTS
-  assert.equal(SPECIAL_REGIMENTS.length, 18);
-  assert.equal(ALL_SPECIAL_REGIMENTS.length, 19);
+  // 2. General 21 regiments stay in SPECIAL_REGIMENTS while hwanggeon_taepyeong lives in SPECIAL / ALL_SPECIAL_REGIMENTS
+  assert.equal(SPECIAL_REGIMENTS.length, 21);
+  assert.equal(ALL_SPECIAL_REGIMENTS.length, 22);
   assert.equal(YELLOW_TURBAN_REGIMENT.id, 'hwanggeon_taepyeong');
   assert.equal(YELLOW_TURBAN_REGIMENT.defaultUnlocked, true);
   assert.ok(SPECIAL_REGIMENT_MAP.hwanggeon_taepyeong);
@@ -5635,6 +5638,74 @@ test('Zhang Liang Master progression, Yellow Turban regiment, wounded-to-allies 
   assert.ok(simOut.turns >= 1);
   assert.ok(simOut.allyAvgHp > 0);
 });
+
+test('Simgong camp (심공유파), Tianyu SP steal/gain, Xue clan 4 heroes, and Goguryeo battlefields work cleanly', () => {
+  const simgongCamp = SPECIAL_REGIMENT_CAMPS.find((c) => c.id === 'simgong');
+  assert.ok(simgongCamp, 'Expected 7th camp simgong');
+  assert.deepEqual(
+    simgongCamp.regiments.map((r) => r.id),
+    ['simgong_school', 'simgong_guixin', 'simgong_cheonsim']
+  );
+
+  // 1. Xue clan 4 heroes + Tianyu existence, skills, bonds, collections, and squad synergy
+  for (const hid of ['tianyu', 'xuezong', 'xuexu', 'xueying', 'xuesolan']) {
+    const h = HERO_TEMPLATES[hid];
+    assert.ok(h, `Expected hero ${hid}`);
+    assert.ok(SKILLS[h.signatureSkillId], `Expected signature skill for ${hid}`);
+    assert.ok(HERO_PRIMARY_RIVAL[hid], `Expected rival for ${hid}`);
+    assert.ok(HERO_BATTLE_DIALOGUES[hid], `Expected battle dialogue for ${hid}`);
+  }
+  const xueSynergies = getSquadSynergySummary(['xuezong', 'xuexu', 'xueying']);
+  assert.ok(xueSynergies.some((s) => s.id === 'syn_xue_clan'));
+  assert.ok(COLLECTIONS.some((c) => c.id === 'col_xue_clan'));
+  assert.ok(COLLECTIONS.some((c) => c.id === 'col_simgong_frontier'));
+
+  // 2. Simgong consecutive strikes: affection HP drain/absorb, crits, Tianyu 1~4 SP gain & Lv.10 enemy SP steal -> nearby allies +1 SP
+  const tianyuLv10: BattleUnit = {
+    ...makeBattleUnitFixture('tianyu', 'CRANE', 'ALLY', 1, 1),
+    affection: 90,
+    specialRegimentId: 'simgong_school',
+    specialRegimentLevel: 10,
+    specialRegimentHeirloomActive: true,
+  };
+  assert.equal(isSimgongCampUnit(tianyuLv10), true);
+  const enemyTarget: BattleUnit = {
+    ...makeBattleUnitFixture('caocao', 'SQUARE', 'ENEMY', 2, 1),
+    hp: 3000,
+    sp: 60,
+    stats: { ...makeBattleUnitFixture('caocao', 'SQUARE', 'ENEMY', 2, 1).stats, maxHp: 3000, maxSp: 100 },
+  };
+  // Deterministic rng returning 0.1 ensures hit crits, Tianyu SP gain triggers, and Lv.10 SP steal triggers on all 3 hits
+  const sgRes = resolveSimgongConsecutiveStrikes({
+    attacker: tianyuLv10,
+    defender: enemyTarget,
+    baseHitDamage: 200,
+    critRate: 50,
+    critDmgPct: 165,
+    nearbyAlliesCount: 2,
+    rng: () => 0.1,
+    isSkill: false,
+  });
+  assert.equal(sgRes.isSimgongSchool, true);
+  assert.equal(sgRes.hits.length, 3, 'Tianyu with simgong_school performs 3 consecutive hits');
+  assert.equal(sgRes.critCount, 3, 'Crits apply on each consecutive hit');
+  assert.ok(sgRes.totalDrain > 0 && sgRes.totalHeal > 0, 'Affection drains enemy HP and absorbs into attacker');
+  assert.ok(sgRes.totalTianyuSpGain >= 3, 'Tianyu gains 1~4 SP per consecutive hit');
+  assert.ok(sgRes.totalStolenSp >= 3, 'Lv.10 simgong steals enemy SP per hit');
+  assert.equal(sgRes.hits.every((h) => h.nearbyAllySpEach === 1), true, 'Grants +1 SP to nearby allies per steal hit');
+
+  // 3. Goguryeo training battlefields
+  const goguryeoFields = TRAINING_BATTLEFIELDS.filter((b) => b.eraCategory === 'GOGURYEO');
+  assert.equal(goguryeoFields.length, 2);
+  const salsuMission = buildTrainingBattlefieldMission('tb_goguryeo_salsu', 15);
+  assert.equal(salsuMission.weather, 'RAIN');
+  assert.equal(salsuMission.terrainFocus, 'RIVER');
+  assert.ok(salsuMission.enemies.length >= 5);
+  for (const en of salsuMission.enemies) {
+    assert.ok(ENEMY_TEMPLATES[en.enemyTemplateId]);
+  }
+});
+
 
 
 
