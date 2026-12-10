@@ -399,18 +399,18 @@ export const ChisoMarketModal: React.FC<ChisoMarketModalProps> = ({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 @xl:p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-1.5 sm:p-3 backdrop-blur-[2px]"
     >
       <div
         data-testid="chiso-market-modal"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-xl bg-gradient-to-b from-[#2E2218] via-[#261C14] to-[#1D150F] border-2 border-[#8D6E45] shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden text-[#F4E6CE]"
+        className="@container w-full max-w-4xl max-h-[94dvh] flex flex-col rounded-xl bg-gradient-to-b from-[#2E2218] via-[#261C14] to-[#1D150F] border-2 border-[#8D6E45] shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden text-[#F4E6CE]"
       >
-        {/* Header Bar (IMG_8742 bronze header) */}
-        <div className="shrink-0 relative flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-[#2A1E15] via-[#3A2B1E] to-[#2A1E15] border-b border-[#7B5D38]">
-          <div className="w-8" />
+        {/* Header Bar */}
+        <div className="shrink-0 relative flex items-center justify-between px-3 py-2 sm:px-4 sm:py-2.5 bg-gradient-to-r from-[#2A1E15] via-[#3A2B1E] to-[#2A1E15] border-b border-[#7B5D38]">
+          <div className="w-7" />
           <div className="flex items-center gap-2">
-            <h2 className="text-base @xl:text-lg font-extrabold tracking-wide text-[#FFE9BE] font-display">
+            <h2 className="text-sm sm:text-lg font-extrabold tracking-wide text-[#FFE9BE] font-display whitespace-nowrap">
               군사 시장
             </h2>
             <button
@@ -426,21 +426,21 @@ export const ChisoMarketModal: React.FC<ChisoMarketModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="닫기"
-            className="p-1 rounded-lg text-[#D1B890] hover:text-white hover:bg-[#423123] cursor-pointer"
+            className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-[#D1B890] hover:text-white hover:bg-[#423123] cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {showHelp && (
-          <div className="shrink-0 px-4 py-2 bg-[#1A130D] border-b border-[#5D462B] text-xs text-[#E2CDA6]">
+          <div className="shrink-0 px-3 sm:px-4 py-2 bg-[#1A130D] border-b border-[#5D462B] text-xs text-[#E2CDA6]">
             군사 시장에서는 매일 갱신되는 한정 군수품, 장수 장비, 그리고 전장과 치소에서 쌓은 위명으로 명장 보급품을 교환할 수 있습니다.
           </div>
         )}
 
         {/* Tabs + Currency Strip */}
-        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[#554028] bg-[#211811]">
-          <div className="flex items-center gap-1.5">
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-2.5 border-b border-[#554028] bg-[#211811]">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full">
             {(
               [
                 { id: 'LIMITED', label: '한정 상품' },
@@ -895,18 +895,18 @@ export const ChisoNationalRelicModal: React.FC<ChisoNationalRelicModalProps> = (
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 @xl:p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-1.5 sm:p-3 backdrop-blur-[2px]"
     >
       <div
         data-testid="chiso-gukgi-modal"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-xl bg-gradient-to-b from-[#2E2218] via-[#261C14] to-[#1D150F] border-2 border-[#8D6E45] shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden text-[#F4E6CE]"
+        className="@container w-full max-w-4xl max-h-[94dvh] flex flex-col rounded-xl bg-gradient-to-b from-[#2E2218] via-[#261C14] to-[#1D150F] border-2 border-[#8D6E45] shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden text-[#F4E6CE]"
       >
         {/* Header */}
-        <div className="shrink-0 flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-[#2A1E15] via-[#3A2B1E] to-[#2A1E15] border-b border-[#7B5D38]">
-          <div className="w-8" />
+        <div className="shrink-0 flex items-center justify-between px-3 py-2 sm:px-4 sm:py-2.5 bg-gradient-to-r from-[#2A1E15] via-[#3A2B1E] to-[#2A1E15] border-b border-[#7B5D38]">
+          <div className="w-7" />
           <div className="flex items-center gap-2">
-            <h2 className="text-base @xl:text-lg font-extrabold tracking-wide text-[#FFE9BE] font-display">
+            <h2 className="text-sm sm:text-lg font-extrabold tracking-wide text-[#FFE9BE] font-display whitespace-nowrap">
               국기 (國器)
             </h2>
           </div>
@@ -914,15 +914,15 @@ export const ChisoNationalRelicModal: React.FC<ChisoNationalRelicModalProps> = (
             type="button"
             onClick={onClose}
             aria-label="닫기"
-            className="p-1 rounded-lg text-[#D1B890] hover:text-white hover:bg-[#423123] cursor-pointer"
+            className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-[#D1B890] hover:text-white hover:bg-[#423123] cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Sub-Tabs & Currency */}
-        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[#554028] bg-[#211811]">
-          <div className="flex items-center gap-1.5">
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-2.5 border-b border-[#554028] bg-[#211811]">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full">
             {(
               [
                 { id: 'GUKGI1', label: '국기(1) 내정·치소' },
@@ -1450,32 +1450,32 @@ export const ChisoWarehouseModal: React.FC<ChisoWarehouseModalProps> = ({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 @xl:p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-1.5 sm:p-3 backdrop-blur-[2px]"
     >
       <div
         data-testid="chiso-warehouse-modal"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-xl bg-gradient-to-b from-[#2E2218] via-[#261C14] to-[#1D150F] border-2 border-[#8D6E45] shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden text-[#F4E6CE]"
+        className="@container w-full max-w-4xl max-h-[94dvh] flex flex-col rounded-xl bg-gradient-to-b from-[#2E2218] via-[#261C14] to-[#1D150F] border-2 border-[#8D6E45] shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden text-[#F4E6CE]"
       >
         {/* Title Bar */}
-        <div className="shrink-0 flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-[#2A1E15] via-[#3A2B1E] to-[#2A1E15] border-b border-[#7B5D38]">
-          <div className="w-8" />
-          <h2 className="text-base @xl:text-lg font-extrabold tracking-wide text-[#FFE9BE] font-display">
+        <div className="shrink-0 flex items-center justify-between px-3 py-2 sm:px-4 sm:py-2.5 bg-gradient-to-r from-[#2A1E15] via-[#3A2B1E] to-[#2A1E15] border-b border-[#7B5D38]">
+          <div className="w-7" />
+          <h2 className="text-sm sm:text-lg font-extrabold tracking-wide text-[#FFE9BE] font-display whitespace-nowrap">
             창고
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="닫기"
-            className="p-1 rounded-lg text-[#D1B890] hover:text-white hover:bg-[#423123] cursor-pointer"
+            className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-[#D1B890] hover:text-white hover:bg-[#423123] cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Top Category Tabs (IMG_8741: 치소 / 비치소 / 병서고) */}
-        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[#554028] bg-[#211811]">
-          <div className="flex items-center gap-1.5">
+        {/* Top Category Tabs (치소 / 비치소 / 병서고) */}
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-2.5 border-b border-[#554028] bg-[#211811]">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full">
             {(
               [
                 { id: 'CHISO', label: '치소' },
@@ -1829,17 +1829,17 @@ export const ChisoGijingakModal: React.FC<ChisoGijingakModalProps> = ({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 @xl:p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-1.5 sm:p-3 backdrop-blur-[2px]"
     >
       <div
         data-testid="chiso-gijingak-modal"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-xl bg-gradient-to-b from-[#2E2218] via-[#261C14] to-[#1D150F] border-2 border-[#8D6E45] shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden text-[#F4E6CE]"
+        className="@container w-full max-w-4xl max-h-[94dvh] flex flex-col rounded-xl bg-gradient-to-b from-[#2E2218] via-[#261C14] to-[#1D150F] border-2 border-[#8D6E45] shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden text-[#F4E6CE]"
       >
-        <div className="shrink-0 flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-[#2A1E15] via-[#3A2B1E] to-[#2A1E15] border-b border-[#7B5D38]">
-          <div className="flex items-center gap-2">
-            <Hammer className="w-4 h-4 text-[#F2C15A]" />
-            <h2 className="text-base @xl:text-lg font-extrabold text-[#FFE9BE] font-display">
+        <div className="shrink-0 flex items-center justify-between px-3 py-2 sm:px-4 sm:py-2.5 bg-gradient-to-r from-[#2A1E15] via-[#3A2B1E] to-[#2A1E15] border-b border-[#7B5D38]">
+          <div className="flex items-center gap-2 min-w-0">
+            <Hammer className="w-4 h-4 text-[#F2C15A] shrink-0" />
+            <h2 className="text-sm sm:text-lg font-extrabold text-[#FFE9BE] font-display truncate">
               기진각 · 보물창고 · 치소 정청
             </h2>
           </div>
@@ -1847,15 +1847,15 @@ export const ChisoGijingakModal: React.FC<ChisoGijingakModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="닫기"
-            className="p-1 rounded-lg text-[#D1B890] hover:text-white hover:bg-[#423123] cursor-pointer"
+            className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-[#D1B890] hover:text-white hover:bg-[#423123] cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Nested sub-menu tabs */}
-        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[#554028] bg-[#211811]">
-          <div className="flex items-center gap-1.5">
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-2.5 border-b border-[#554028] bg-[#211811]">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full">
             {(
               [
                 { id: 'TREASURE', label: '보물창고 · 명장보물' },
@@ -2339,17 +2339,17 @@ export const ChisoSeonoModal: React.FC<ChisoSeonoModalProps> = ({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 @xl:p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-1.5 sm:p-3 backdrop-blur-[2px]"
     >
       <div
         data-testid="chiso-seono-modal"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-xl bg-gradient-to-b from-[#2E2218] via-[#261C14] to-[#1D150F] border-2 border-[#8D6E45] shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden text-[#F4E6CE]"
+        className="@container w-full max-w-4xl max-h-[94dvh] flex flex-col rounded-xl bg-gradient-to-b from-[#2E2218] via-[#261C14] to-[#1D150F] border-2 border-[#8D6E45] shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden text-[#F4E6CE]"
       >
-        <div className="shrink-0 flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-[#2A1E15] via-[#3A2B1E] to-[#2A1E15] border-b border-[#7B5D38]">
-          <div className="flex items-center gap-2">
-            <BookOpen className="w-4 h-4 text-[#F2C15A]" />
-            <h2 className="text-base @xl:text-lg font-extrabold text-[#FFE9BE] font-display">
+        <div className="shrink-0 flex items-center justify-between px-3 py-2 sm:px-4 sm:py-2.5 bg-gradient-to-r from-[#2A1E15] via-[#3A2B1E] to-[#2A1E15] border-b border-[#7B5D38]">
+          <div className="flex items-center gap-2 min-w-0">
+            <BookOpen className="w-4 h-4 text-[#F2C15A] shrink-0" />
+            <h2 className="text-sm sm:text-lg font-extrabold text-[#FFE9BE] font-display truncate">
               선오 · 가문 태학 · 지휘 군령 · 마구간
             </h2>
           </div>
@@ -2357,14 +2357,14 @@ export const ChisoSeonoModal: React.FC<ChisoSeonoModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="닫기"
-            className="p-1 rounded-lg text-[#D1B890] hover:text-white hover:bg-[#423123] cursor-pointer"
+            className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-[#D1B890] hover:text-white hover:bg-[#423123] cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[#554028] bg-[#211811]">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-2.5 border-b border-[#554028] bg-[#211811]">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full">
             {(
               [
                 { id: 'TAEHAK', label: '선오 · 가문 태학' },

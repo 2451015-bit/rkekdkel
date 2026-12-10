@@ -6898,7 +6898,11 @@ export default function App() {
           <header className="border-b border-[#4B3926] bg-gradient-to-r from-[#17120E] via-[#1E1711] to-[#17120E] backdrop-blur shrink-0 z-30">
             <div
               className={`max-w-[1360px] mx-auto flex items-center justify-between ${
-                isPhoneViewport ? 'px-3 py-1.5 gap-2' : 'px-6 py-2.5 gap-6'
+                isCompactLandscape
+                  ? 'px-2.5 py-1 gap-2'
+                  : isPhoneViewport
+                  ? 'px-3 py-1.5 gap-2'
+                  : 'px-6 py-2.5 gap-6'
               }`}
             >
               {/* Zone 1: Single-line Brand Wordmark */}
@@ -7007,9 +7011,9 @@ export default function App() {
           <div
             className={`max-w-[1360px] mx-auto flex ${
               isNarrowMobile
-                ? 'flex-col items-stretch px-3 py-2 gap-1.5 text-xs'
+                ? 'flex-col items-stretch px-3 py-1.5 gap-1 text-xs'
                 : isCompactLandscape
-                ? 'items-center justify-between overflow-x-auto no-scrollbar px-4 py-1.5 gap-3 text-xs'
+                ? 'items-center justify-between overflow-x-auto no-scrollbar px-2.5 py-1 gap-2.5 text-[11px]'
                 : 'items-center justify-between overflow-x-auto no-scrollbar px-6 py-1.5 gap-3 text-xs'
             }`}
           >
@@ -7068,7 +7072,13 @@ export default function App() {
               </span>
             </div>
 
-            <div className={`flex ${isNarrowMobile ? 'flex-wrap items-center gap-x-3 gap-y-1.5' : `items-center shrink-0 ${isPhoneViewport ? 'gap-2.5' : 'gap-3'}`}`}>
+            <div
+              className={`flex items-center ${
+                isNarrowMobile
+                  ? 'overflow-x-auto no-scrollbar gap-3 py-0.5'
+                  : `shrink-0 ${isCompactLandscape ? 'gap-2' : isPhoneViewport ? 'gap-2.5' : 'gap-3'}`
+              }`}
+            >
               {save.canAdvanceDay && (
                 <button
                   onClick={handleAdvanceDay}
@@ -7190,7 +7200,11 @@ export default function App() {
                   isPhoneViewport ? 'px-1.5 py-1' : 'px-4 @3xl:px-6 py-3 @3xl:py-4'
                 }`
               : `w-full max-w-[1360px] mx-auto ${
-                  isPhoneViewport ? 'px-2.5 py-2' : 'px-4 @3xl:px-6 py-4 @3xl:py-5'
+                  isCompactLandscape
+                    ? 'px-2 py-1.5'
+                    : isPhoneViewport
+                    ? 'px-2.5 py-2'
+                    : 'px-4 @3xl:px-6 py-4 @3xl:py-5'
                 }`
           }
         >
@@ -7296,6 +7310,7 @@ export default function App() {
                   citadelDiplomacyUsedToday={Boolean(save.citadelDiplomacyUsedToday)}
                   citadelDispatches={save.citadelDispatches ?? []}
                   compact={isPhoneViewport}
+                  compactLandscape={isCompactLandscape}
                   onUpgradeBuilding={handleUpgradeBuilding}
                   onChangeCitadelPolicy={handleChangeCitadelPolicy}
                   onCollectDailySupply={handleCollectDailySupply}
