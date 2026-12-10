@@ -1112,7 +1112,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     if (citadelReadinessStance !== 'NORMAL_GARRISON') {
       opening.push({
         id: 'init_stance_log',
-        text: `[성채 군령] ${readinessStanceDef.name} 발동 (${readinessStanceDef.effectLabel})`,
+        text: `[치소 군령] ${readinessStanceDef.name} 발동 (${readinessStanceDef.effectLabel})`,
         tone: 'INFO',
         turn: 1,
       });
@@ -1120,7 +1120,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     if (stratagemEval.opDef) {
       opening.push({
         id: 'init_stratagem_log',
-        text: `[성채 모략] ${stratagemEval.opDef.name} 전장 발동! (${stratagemEval.opDef.effectDesc})`,
+        text: `[치소 모략] ${stratagemEval.opDef.name} 전장 발동! (${stratagemEval.opDef.effectDesc})`,
         tone: 'VICTORY',
         turn: 1,
       });
@@ -9696,7 +9696,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                       className="p-2.5 rounded-lg bg-[#1A140C] border border-[#D4A853]/65 space-y-1"
                     >
                       <div className="font-bold text-[#F5D689]">
-                        명장 보물 희귀 재료 획득 (성채 군기공방 전용)
+                        명장 보물 희귀 재료 획득 (치소 군기공방 전용)
                       </div>
                       <div className="flex flex-wrap gap-2 text-[11px] font-mono-num">
                         {(Object.entries(summary.masterTreasureMaterials) as [MasterTreasureMaterialId, number][])

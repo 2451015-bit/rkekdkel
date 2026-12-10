@@ -574,7 +574,7 @@ export const CitadelTownDiorama: React.FC<CitadelTownDioramaProps> = ({
           <div className="inline-flex items-center rounded-md border border-[#303846] bg-[#161B23] p-0.5">
             <button
               type="button"
-              aria-label="성채 축소"
+              aria-label="치소 축소"
               onClick={() => handleSetZoom(zoomScale - 0.15)}
               className="p-1.5 rounded text-[#B7C0CE] hover:text-white hover:bg-[#232A36] cursor-pointer"
             >
@@ -582,7 +582,7 @@ export const CitadelTownDiorama: React.FC<CitadelTownDioramaProps> = ({
             </button>
             <button
               type="button"
-              aria-label="성채 기본 배율"
+              aria-label="치소 기본 배율"
               onClick={() => handleSetZoom(1)}
               className="px-2 py-1 text-[11px] font-mono-num tabular-nums text-[#E2E8F0] hover:text-[#F5D689] cursor-pointer whitespace-nowrap"
             >
@@ -590,7 +590,7 @@ export const CitadelTownDiorama: React.FC<CitadelTownDioramaProps> = ({
             </button>
             <button
               type="button"
-              aria-label="성채 확대"
+              aria-label="치소 확대"
               onClick={() => handleSetZoom(zoomScale + 0.15)}
               className="p-1.5 rounded text-[#B7C0CE] hover:text-white hover:bg-[#232A36] cursor-pointer"
             >
@@ -857,7 +857,7 @@ export const CitadelTownDiorama: React.FC<CitadelTownDioramaProps> = ({
               ) : (
                 <Swords className="w-3.5 h-3.5 text-[#F87171]" />
               )}
-              <span>성채 외곽 방어</span>
+              <span>치소 외곽 방어</span>
             </span>
             <span className="text-[10px] font-mono-num text-[#F3B0A7]">
               {citadelDefenseDoneToday ? '금일 방어 완료' : '성벽 요격전 출격'}

@@ -267,18 +267,18 @@ export const CodexView: React.FC<CodexViewProps> = ({
             </div>
           </div>
 
-          {/* 명장 전용 보물 3종 · 성채 독점 제작 도감 */}
+          {/* 명장 전용 보물 3종 · 치소 독점 제작 도감 */}
           <div className="rounded-xl bg-[#181512] border border-[#D4A853]/45 p-4 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-[#F5D689]">
-                명장 전용 보물 3종 (명검 · 깃발 · 보무) — 성채 독점 공방 제작
+                명장 전용 보물 3종 (명검 · 깃발 · 보무) — 치소 독점 공방 제작
               </h3>
               <span className="text-[11px] font-mono-num text-[#B8A58B]">
                 고난이도 재료: {Object.values(MASTER_TREASURE_MATERIALS).map((m) => m.name).join(' · ')}
               </span>
             </div>
             <p className="text-xs text-[#9EA4B0]">
-              패업 정벌 5★ 이상 · 무한 비무탑 10층 이상 · 천하 거수(월드보스)에서 희귀 재료를 획득해 성채 군기공방에서 제작합니다. 성채 시설과 공방 투자에 비례해 품질이 강화되며 2종·3종 장착 시 명장 공명 효과가 발동합니다.
+              패업 정벌 5★ 이상 · 무한 비무탑 10층 이상 · 천하 거수(월드보스)에서 희귀 재료를 획득해 치소 군기공방에서 제작합니다. 치소 시설과 공방 투자에 비례해 품질이 강화되며 2종·3종 장착 시 명장 공명 효과가 발동합니다.
             </p>
             <div className="grid grid-cols-1 @md:grid-cols-3 gap-2.5">
               {MASTER_TREASURE_PREVIEWS.map((slotDef) => (
@@ -509,7 +509,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                         : tpl.rouletteOnly
                         ? '획득: 상점 랜덤 룰렛'
                         : tpl.craftOnly
-                        ? '획득: 성채 공방 제작'
+                        ? '획득: 치소 공방 제작'
                         : tpl.slot === 'TROOP'
                         ? '획득: 출정 전리품'
                         : `상점가 ${tpl.price.toLocaleString()} 금`}

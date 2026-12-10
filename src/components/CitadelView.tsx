@@ -28,6 +28,12 @@ import {
   Wind,
   Link2,
   Eye,
+  Settings,
+  Store,
+  Trophy,
+  Package,
+  Box,
+  Bell,
 } from 'lucide-react';
 import {
   BACKDROP_CITADEL,
@@ -41,6 +47,7 @@ import {
   CITADEL_RPG_INCIDENTS,
   CITADEL_WORKSHOP_MATERIALS,
   CITADEL_WORKSHOP_RECIPES,
+  DEFAULT_HERO_PORTRAIT,
   EXPEDITION_RATION_MODES,
   FORMATIONS,
   FORMATION_WEAPON_DEFS,
@@ -83,6 +90,7 @@ import {
   CitadelReadinessStanceId,
   CitadelStratagemOpId,
   CitadelWorkshopMaterialId,
+  CommandSealState,
   CoreStats,
   ExpeditionRationMode,
   FamilyChronicleState,
@@ -91,6 +99,9 @@ import {
   HeroInstance,
   HorseInstance,
   HorseItemBag,
+  HorseItemType,
+  InventoryItem,
+  ItemSlot,
   MasterTreasureInstance,
   MasterTreasureMaterialId,
   MasterTreasureSlotId,
@@ -98,7 +109,11 @@ import {
   MissionDef,
   OrbBag,
   OrbGrade,
+  SkillBookGrade,
+  SpecialRegimentState,
+  StrategicFlagState,
   TaehakCurriculumId,
+  WarArtState,
   WeaponCraftMaterialId,
 } from '../types/game';
 import { formatRewardBundleLabel } from '../data/progressionData';
@@ -157,6 +172,13 @@ import { HeroPortrait } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
 import { OrbArt } from './OrbArt';
 import { CitadelTownDiorama } from './CitadelTownDiorama';
+import {
+  ChisoGijingakModal,
+  ChisoMarketModal,
+  ChisoNationalRelicModal,
+  ChisoSeonoModal,
+  ChisoWarehouseModal,
+} from './ChisoModals';
 
 interface CitadelViewProps {
   day: number;
@@ -249,7 +271,49 @@ interface CitadelViewProps {
   onEnhanceMasterTreasure?: (treasureId: string) => string;
   onSublimateMasterTreasure?: (treasureId: string) => string;
   onEquipMasterTreasure?: (slotId: MasterTreasureSlotId, treasureId: string | undefined) => string;
-  // 성채 RPG 개편 props
+  // 치소 RPG 및 중첩 메뉴 연동 props
+  fame?: number;
+  recruitTickets?: number;
+  classManuals?: number;
+  giftWine?: number;
+  trainingTokens?: number;
+  inventory?: InventoryItem[];
+  heroMaterials?: Record<string, number>;
+  storedSkillBooks?: Record<string, number>;
+  dismantledSkillFragments?: number;
+  specialRegiments?: Record<string, SpecialRegimentState>;
+  strategicFlags?: Record<string, StrategicFlagState>;
+  warArts?: Record<string, WarArtState>;
+  commandSeals?: Record<string, CommandSealState>;
+  soundMuted?: boolean;
+  forcedLandscape?: boolean;
+  onToggleSoundMuted?: () => void;
+  onToggleForcedLandscape?: () => void;
+  onOpenTab?: (
+    tab:
+      | 'EXPEDITION'
+      | 'ROSTER'
+      | 'WAREHOUSE'
+      | 'INTERACTION'
+      | 'TROOP_HALL'
+      | 'TRAINING_GROUND'
+      | 'ARMORY'
+  ) => void;
+  onOpenWarehouse?: (subTab?: 'EQUIPMENT' | 'SKILL_BOOKS') => void;
+  onOpenRecruit?: () => void;
+  onOpenQuests?: () => void;
+  onOpenLedger?: () => void;
+  onOpenCodex?: (tab: 'COLLECTION' | 'SKILLS' | 'WEAKNESS') => void;
+  onResearchTech?: (techId: string) => string;
+  onBuyItem?: (templateId: string) => void;
+  onBuySupply?: (type: 'MANUAL' | 'WINE' | 'STONES') => void;
+  onBuyHorseItem?: (type: HorseItemType) => void;
+  onBuyHonorBundle?: (bundleId: string) => { ok: boolean; message: string };
+  onEquipItem?: (heroId: string, slot: ItemSlot, instanceId: string | undefined) => void;
+  onConsumeMilitaryBook?: (heroId: string, grade: MilitaryBookGrade) => string;
+  onUseStoredSkillBook?: (skillId: string, grade: SkillBookGrade, targetHeroId: string) => string;
+  onDismantleSkillBook?: (skillId: string, grade: SkillBookGrade, count?: number) => string;
+  onConvertSkillFragments?: () => { ok: boolean; message: string };
   food?: number;
   herbs?: number;
   expeditionRationMode?: ExpeditionRationMode;
@@ -393,6 +457,39 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   onEnhanceMasterTreasure,
   onSublimateMasterTreasure,
   onEquipMasterTreasure,
+  fame = 0,
+  recruitTickets = 0,
+  classManuals = 0,
+  giftWine = 0,
+  trainingTokens = 0,
+  inventory = [],
+  heroMaterials = {},
+  storedSkillBooks = {},
+  dismantledSkillFragments = 0,
+  specialRegiments,
+  strategicFlags,
+  warArts,
+  commandSeals,
+  soundMuted = false,
+  forcedLandscape = false,
+  onToggleSoundMuted,
+  onToggleForcedLandscape,
+  onOpenTab,
+  onOpenWarehouse,
+  onOpenRecruit,
+  onOpenQuests,
+  onOpenLedger,
+  onOpenCodex,
+  onResearchTech,
+  onBuyItem,
+  onBuySupply,
+  onBuyHorseItem,
+  onBuyHonorBundle,
+  onEquipItem,
+  onConsumeMilitaryBook,
+  onUseStoredSkillBook,
+  onDismantleSkillBook,
+  onConvertSkillFragments,
   food = 0,
   herbs = 0,
   expeditionRationMode = 'STANDARD',
@@ -420,6 +517,22 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   onRetireHorse,
   compact = false,
 }) => {
+  const [chisoViewMode, setChisoViewMode] = useState<'PANORAMA' | 'DIORAMA' | 'DETAIL'>(() =>
+    tabNonce > 0 && initialTab ? 'DETAIL' : 'PANORAMA'
+  );
+  const [activeChisoModal, setActiveChisoModal] = useState<
+    null | 'MARKET' | 'GUKGI' | 'WAREHOUSE' | 'GIJINGAK' | 'SEONO'
+  >(null);
+  const [gijingakInitialSection, setGijingakInitialSection] = useState<
+    'TREASURE' | 'WORKSHOP' | 'COUNCIL'
+  >('WORKSHOP');
+  const [seonoInitialSection, setSeonoInitialSection] = useState<
+    'TAEHAK' | 'DISPATCH' | 'COMMAND' | 'STABLE'
+  >('TAEHAK');
+  const [showSettingsMenu, setShowSettingsMenu] = useState(false);
+  const [showBenefitMenu, setShowBenefitMenu] = useState(false);
+  const [promoSlide, setPromoSlide] = useState(0);
+
   const [activeTab, setActiveTab] = useState<CitadelTab>(initialTab ?? 'MAP');
   const [buildingFilter, setBuildingFilter] = useState<BuildingCategoryFilter>('ALL');
   const [mapViewMode, setMapViewMode] = useState<'CARDS' | 'MAP'>('MAP');
@@ -441,6 +554,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
 
   useEffect(() => {
     if (tabNonce > 0 && initialTab) {
+      setChisoViewMode('DETAIL');
       setActiveTab(initialTab);
     }
   }, [tabNonce, initialTab]);
@@ -611,13 +725,828 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
       )
     : 100;
 
+  const leadHero = heroList[0];
+  const leadHeroTpl = leadHero ? HERO_TEMPLATES[leadHero.id] : undefined;
+  const commanderPortraitUrl = leadHeroTpl?.portraitUrl ?? DEFAULT_HERO_PORTRAIT;
+
+  const promoSlides = [
+    {
+      title: '군웅축록',
+      subtitle: `제 ${day}일 · 치소 방어전 & 12주 영토전`,
+      badge: `${conqueredProvinceIds.length}/12주`,
+      actionLabel: '방어전',
+      onClick: () => {
+        if (onStartCitadelDefense && !citadelDefenseDoneToday) {
+          onStartCitadelDefense(citadelDefenseMission);
+        } else {
+          onOpenUnification?.();
+        }
+      },
+    },
+    {
+      title: '치소 공방·국기',
+      subtitle: `총 치소 Lv.${totalBuildingLv} · 연구 ${totalTechLevel}/${maxTechLevel}`,
+      badge: `보물 ${masterTreasures.length}`,
+      actionLabel: '국기 열기',
+      onClick: () => setActiveChisoModal('GUKGI'),
+    },
+    {
+      title: '군사시장 특가',
+      subtitle: '교본·두강주·제련석·명장 보급',
+      badge: `위명 ${fame}`,
+      actionLabel: '시장 열기',
+      onClick: () => setActiveChisoModal('MARKET'),
+    },
+  ];
+  const activePromo = promoSlides[promoSlide % promoSlides.length];
+
+  const jumpToDetailTab = (tab: CitadelTab) => {
+    setChisoViewMode('DETAIL');
+    setActiveTab(tab);
+  };
+
+  const renderChisoModals = () => (
+    <>
+      {activeChisoModal === 'MARKET' && (
+        <ChisoMarketModal
+          day={day}
+          gold={gold}
+          fame={fame}
+          refinementStones={refinementStones}
+          classManuals={classManuals}
+          giftWine={giftWine}
+          horseItems={horseItems}
+          buildings={buildings}
+          onBuyItem={onBuyItem}
+          onBuySupply={onBuySupply}
+          onBuyHorseItem={onBuyHorseItem}
+          onBuyHonorBundle={onBuyHonorBundle}
+          onExecuteMerchantTrade={onExecuteMerchantTrade}
+          onOpenArmory={() => onOpenTab?.('ARMORY')}
+          onClose={() => setActiveChisoModal(null)}
+        />
+      )}
+
+      {activeChisoModal === 'GUKGI' && (
+        <ChisoNationalRelicModal
+          gold={gold}
+          fame={fame}
+          wood={wood}
+          iron={iron}
+          stone={stone}
+          buildings={buildings}
+          strategyTechLevels={strategyTechLevels}
+          specialRegiments={specialRegiments}
+          strategicFlags={strategicFlags}
+          warArts={warArts}
+          commandSeals={commandSeals}
+          masterTreasures={masterTreasures}
+          onResearchTech={onResearchTech}
+          onUpgradeBuilding={onUpgradeBuilding}
+          onOpenTechModal={onOpenTechModal}
+          onOpenTroopHall={() => onOpenTab?.('TROOP_HALL')}
+          onClose={() => setActiveChisoModal(null)}
+        />
+      )}
+
+      {activeChisoModal === 'WAREHOUSE' && (
+        <ChisoWarehouseModal
+          gold={gold}
+          wood={wood}
+          iron={iron}
+          stone={stone}
+          food={food}
+          herbs={herbs}
+          refinementStones={refinementStones}
+          promotionSeals={promotionSeals}
+          classManuals={classManuals}
+          giftWine={giftWine}
+          recruitTickets={recruitTickets}
+          masterBooks={masterBooks}
+          warlordFactionTokens={warlordFactionTokens}
+          trainingTokens={trainingTokens}
+          inventory={inventory}
+          roster={roster}
+          heroMaterials={heroMaterials}
+          citadelWorkshopMaterials={citadelWorkshopMaterials}
+          weaponCraftMaterials={weaponCraftMaterials}
+          masterTreasureMaterials={masterTreasureMaterials}
+          orbBag={normalizedOrbBag}
+          horseItems={horseItems}
+          droppedMilitaryBooks={droppedMilitaryBooks}
+          storedSkillBooks={storedSkillBooks}
+          dismantledSkillFragments={dismantledSkillFragments}
+          onEquipItem={onEquipItem}
+          onConsumeMilitaryBook={onConsumeMilitaryBook}
+          onUseStoredSkillBook={onUseStoredSkillBook}
+          onDismantleSkillBook={onDismantleSkillBook}
+          onConvertSkillFragments={onConvertSkillFragments}
+          onOpenWarehouse={(sub) =>
+            onOpenWarehouse ? onOpenWarehouse(sub) : onOpenTab?.('WAREHOUSE')
+          }
+          onClose={() => setActiveChisoModal(null)}
+        />
+      )}
+
+      {activeChisoModal === 'GIJINGAK' && (
+        <ChisoGijingakModal
+          initialSection={gijingakInitialSection}
+          gold={gold}
+          wood={wood}
+          iron={iron}
+          stone={stone}
+          refinementStones={refinementStones}
+          buildings={buildings}
+          roster={roster}
+          citadelMasterForgeInvestment={citadelMasterForgeInvestment}
+          masterTreasureMaterials={masterTreasureMaterials}
+          masterTreasures={masterTreasures}
+          equippedMasterTreasures={equippedMasterTreasures}
+          weaponCraftMaterials={weaponCraftMaterials}
+          formationWeaponLevels={formationWeaponLevels}
+          orbBag={normalizedOrbBag}
+          citadelAffairsUsed={citadelAffairsUsed}
+          citadelTaxLevyUsedToday={citadelTaxLevyUsedToday}
+          citadelReliefUsedToday={citadelReliefUsedToday}
+          citadelDefenseDoneToday={citadelDefenseDoneToday}
+          citadelActiveIncidentId={citadelActiveIncidentId}
+          citadelIncidentResolvedToday={citadelIncidentResolvedToday}
+          citadelDefenseMission={citadelDefenseMission}
+          citadelPublicOrder={govMetrics.publicOrder}
+          citadelPopularSupport={govMetrics.popularSupport}
+          onInvestMasterForge={onInvestMasterForge}
+          onCraftMasterTreasure={onCraftMasterTreasure}
+          onEnhanceMasterTreasure={onEnhanceMasterTreasure}
+          onEquipMasterTreasure={onEquipMasterTreasure}
+          onProduceOrbs={onProduceOrbs}
+          onCraftWeaponMaterial={onCraftWeaponMaterial}
+          onUpgradeFormationWeapon={onUpgradeFormationWeapon}
+          onPerformCitadelAffair={onPerformCitadelAffair}
+          onPerformCitadelCivicAction={onPerformCitadelCivicAction}
+          onResolveCitadelIncident={onResolveCitadelIncident}
+          onStartCitadelDefense={onStartCitadelDefense}
+          onJumpToCitadelTab={(tab) => jumpToDetailTab(tab)}
+          onClose={() => setActiveChisoModal(null)}
+        />
+      )}
+
+      {activeChisoModal === 'SEONO' && (
+        <ChisoSeonoModal
+          initialSection={seonoInitialSection}
+          gold={gold}
+          food={food}
+          buildings={buildings}
+          roster={roster}
+          horses={horses}
+          horseItems={horseItems}
+          familyChronicle={familyChronicle}
+          citadelDispatches={citadelDispatches}
+          expeditionRationMode={expeditionRationMode}
+          citadelPolicy={citadelPolicy}
+          citadelReadinessStance={citadelReadinessStance}
+          activeCitadelStratagemOp={activeCitadelStratagemOp}
+          onEducateChildAtTaehak={onEducateChildAtTaehak}
+          onAssignCitadelDispatch={onAssignCitadelDispatch}
+          onCancelCitadelDispatch={onCancelCitadelDispatch}
+          onChangeRationMode={onChangeRationMode}
+          onChangeCitadelPolicy={onChangeCitadelPolicy}
+          onChangeCitadelReadinessStance={onChangeCitadelReadinessStance}
+          onLaunchCitadelStratagemOp={onLaunchCitadelStratagemOp}
+          onSummonHorse={onSummonHorse}
+          onFeedHorse={onFeedHorse}
+          onFeedHorseWithFood={onFeedHorseWithFood}
+          onOpenInteraction={() => onOpenTab?.('INTERACTION')}
+          onJumpToCitadelTab={(tab) => jumpToDetailTab(tab)}
+          onClose={() => setActiveChisoModal(null)}
+        />
+      )}
+    </>
+  );
+
   return (
-    <div className="space-y-4">
-      {/* 1. 성채 정청 현황판 (Command Header + RTK Governance Telemetry Strip) */}
+    <div className="space-y-3">
+      {/* Top View Switcher: 치소 조감도 (기본) | 3D 입체 치소 | 치소 정청 상세 */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#18130E] border border-[#5D462B]">
+        <div className="flex items-center gap-1.5">
+          {(
+            [
+              { id: 'PANORAMA', label: '치소 조감도', icon: <Castle className="w-3.5 h-3.5" /> },
+              { id: 'DIORAMA', label: '3D 입체 치소', icon: <Box className="w-3.5 h-3.5" /> },
+              { id: 'DETAIL', label: '치소 정청 상세', icon: <Briefcase className="w-3.5 h-3.5" /> },
+            ] as const
+          ).map((mode) => {
+            const active = chisoViewMode === mode.id;
+            return (
+              <button
+                key={mode.id}
+                type="button"
+                data-testid={`chiso-mode-${mode.id.toLowerCase()}`}
+                onClick={() => setChisoViewMode(mode.id)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-all ${
+                  active
+                    ? 'bg-gradient-to-b from-[#DFB45C] to-[#AA7C2F] text-[#17110A] border border-[#F5D68E]/80 shadow'
+                    : 'bg-[#231B14] border border-[#4D3B28] text-[#CAB596] hover:text-[#FFF0CE]'
+                }`}
+              >
+                {mode.icon}
+                <span>{mode.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs font-mono-num text-[#DFCAA2]">
+          <span className="font-bold text-[#FFE4A0]">{castleRankInfo.current.title}</span>
+          <span aria-hidden="true">·</span>
+          <span>총 치소 Lv.{totalBuildingLv}</span>
+          <span aria-hidden="true">·</span>
+          <span style={{ color: govMetrics.seasonInfo.themeColor }}>{govMetrics.seasonInfo.label}</span>
+        </div>
+      </div>
+
+      {/* ===================================================================== */}
+      {/* VIEW 1: 치소 조감도 (IMG_8739 클래식 파노라마 치소 화면)               */}
+      {/* ===================================================================== */}
+      {chisoViewMode === 'PANORAMA' && (
+        <div
+          data-testid="chiso-panorama-stage"
+          className="relative overflow-hidden rounded-2xl border-2 border-[#7E613B] bg-[#16120E] shadow-[0_24px_60px_rgba(0,0,0,0.8)] select-none"
+          style={{ minHeight: compact ? '520px' : '610px' }}
+        >
+          {/* Full-bleed Panoramic Three Kingdoms Fortress Art */}
+          <img
+            src={BACKDROP_CITADEL}
+            alt="치소 전경"
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 w-full h-full object-cover object-center scale-[1.02]"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 pointer-events-none"
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(16,12,8,0.68) 0%, rgba(16,12,8,0.12) 26%, rgba(16,12,8,0.14) 72%, rgba(12,9,6,0.82) 100%)',
+            }}
+          />
+
+          {/* Top HUD Row */}
+          <div className="relative z-20 flex flex-col @2xl:flex-row items-stretch @2xl:items-start justify-between gap-2.5 p-3 @xl:p-4">
+            {/* Top-Left: Commander Portrait + Nameplate + 3 Quick Buttons */}
+            <div className="flex items-start gap-2.5 shrink-0">
+              <div className="relative">
+                <div className="w-16 h-16 @xl:w-[74px] @xl:h-[74px] rounded-full border-2 border-[#DFB464] bg-[#1C140E] overflow-hidden shadow-[0_6px_18px_rgba(0,0,0,0.75)]">
+                  <img
+                    src={commanderPortraitUrl}
+                    alt={leadHeroTpl?.name ?? '주공'}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover object-top"
+                  />
+                </div>
+                <button
+                  type="button"
+                  aria-label="치소 설정"
+                  onClick={() => setShowSettingsMenu((v) => !v)}
+                  className="absolute -bottom-1 -left-1 w-6 h-6 rounded-full bg-[#3A2B1D] hover:bg-[#523B26] border border-[#C89B54] text-[#FFE5A8] flex items-center justify-center cursor-pointer shadow"
+                >
+                  <Settings className="w-3.5 h-3.5" />
+                </button>
+
+                {showSettingsMenu && (
+                  <div className="absolute left-0 top-[76px] z-40 w-52 rounded-xl bg-[#241A12]/95 border border-[#8D6E45] p-2.5 shadow-2xl space-y-1.5 text-xs">
+                    <div className="font-bold text-[#FFE5A8] pb-1 border-b border-[#4D3B28]">
+                      치소 환경 설정
+                    </div>
+                    {onToggleSoundMuted && (
+                      <button
+                        type="button"
+                        onClick={onToggleSoundMuted}
+                        className="w-full px-2.5 py-1.5 rounded bg-[#33261A] hover:bg-[#463423] text-left flex items-center justify-between cursor-pointer"
+                      >
+                        <span>배경·효과음</span>
+                        <span className="font-bold text-[#7BE3B0]">
+                          {soundMuted ? '음소거' : '켜짐'}
+                        </span>
+                      </button>
+                    )}
+                    {onToggleForcedLandscape && (
+                      <button
+                        type="button"
+                        onClick={onToggleForcedLandscape}
+                        className="w-full px-2.5 py-1.5 rounded bg-[#33261A] hover:bg-[#463423] text-left flex items-center justify-between cursor-pointer"
+                      >
+                        <span>가로 고정 모드</span>
+                        <span className="font-bold text-[#F5D689]">
+                          {forcedLandscape ? '고정' : '자동'}
+                        </span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowSettingsMenu(false);
+                        setChisoViewMode('DIORAMA');
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded bg-[#33261A] hover:bg-[#463423] text-left text-[#FFE4A0] font-bold cursor-pointer"
+                    >
+                      3D 입체 치소 전환 →
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowSettingsMenu(false);
+                        setChisoViewMode('DETAIL');
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded bg-[#33261A] hover:bg-[#463423] text-left text-[#99D6FF] font-bold cursor-pointer"
+                    >
+                      정청 상세 관리 →
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-1.5 pt-0.5">
+                <div className="px-3 py-1 rounded-r-lg bg-gradient-to-r from-[#2D2116]/95 to-[#1E160E]/80 border border-[#8C6A3D]/80 shadow">
+                  <div className="flex items-center gap-2 text-xs font-extrabold text-[#FFF0CE]">
+                    <span>{leadHeroTpl ? `${leadHeroTpl.name} · 주공 치소` : '주공 치소'}</span>
+                    <span className="font-mono-num text-[#F2C15A]">Lv.{totalBuildingLv}</span>
+                  </div>
+                  <div className="text-[10.5px] text-[#DFCAA2] font-mono-num">
+                    {castleRankInfo.current.title} · 치안 {govMetrics.publicOrder} · 민심 {govMetrics.popularSupport}
+                  </div>
+                </div>
+
+                {/* 3 Quick Buttons under nameplate (IMG_8739) */}
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="chiso-quick-council"
+                    onClick={() => {
+                      setGijingakInitialSection('COUNCIL');
+                      setActiveChisoModal('GIJINGAK');
+                    }}
+                    className="px-2.5 py-1 rounded bg-[#2B2016]/90 hover:bg-[#3F2E1F] border border-[#8C6A3D] text-[11px] font-bold text-[#FFE7B3] inline-flex items-center gap-1 cursor-pointer shadow"
+                  >
+                    <Castle className="w-3 h-3 text-[#F2C15A]" />
+                    <span>정청</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="chiso-quick-ledger"
+                    onClick={() => onOpenLedger?.()}
+                    className="px-2.5 py-1 rounded bg-[#2B2016]/90 hover:bg-[#3F2E1F] border border-[#8C6A3D] text-[11px] font-bold text-[#99D6FF] inline-flex items-center gap-1 cursor-pointer shadow"
+                  >
+                    <Trophy className="w-3 h-3 text-[#6BB5F5]" />
+                    <span>전적</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="chiso-quick-codex"
+                    onClick={() => onOpenCodex?.('COLLECTION')}
+                    className="px-2.5 py-1 rounded bg-[#2B2016]/90 hover:bg-[#3F2E1F] border border-[#8C6A3D] text-[11px] font-bold text-[#7BE3B0] inline-flex items-center gap-1 cursor-pointer shadow"
+                  >
+                    <BookOpen className="w-3 h-3 text-[#5ED098]" />
+                    <span>도감</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Top-Right: Currencies + 6 Action Icons + 군웅축록 Banner */}
+            <div className="flex flex-col items-end gap-2 min-w-0">
+              {/* Resource Counter Bar */}
+              <div className="flex flex-wrap items-center justify-end gap-1.5">
+                {[
+                  { label: '은화', val: gold, icon: <Coins className="w-3.5 h-3.5 text-[#F2C15A]" />, plus: () => setActiveChisoModal('MARKET') },
+                  { label: '제련석', val: refinementStones, icon: <Sparkles className="w-3.5 h-3.5 text-[#7BE3B0]" />, plus: () => setActiveChisoModal('MARKET') },
+                  { label: '등용패', val: recruitTickets, icon: <ScrollText className="w-3.5 h-3.5 text-[#6BB5F5]" />, plus: () => onOpenRecruit?.() },
+                  { label: '군량', val: food, icon: <Wheat className="w-3.5 h-3.5 text-[#E5B85C]" />, plus: () => setActiveChisoModal('GIJINGAK') },
+                ].map((res) => (
+                  <div
+                    key={res.label}
+                    className="inline-flex items-center gap-1.5 pl-2 pr-1 py-1 rounded bg-[#211811]/90 border border-[#725737] text-xs font-mono-num text-[#FFF0CE] shadow"
+                  >
+                    {res.icon}
+                    <strong className="tabular-nums">{res.val.toLocaleString()}</strong>
+                    <button
+                      type="button"
+                      onClick={res.plus}
+                      aria-label={`${res.label} 이동`}
+                      className="w-4 h-4 rounded bg-[#4A3621] hover:bg-[#6B4E2F] text-[#FFE4A0] text-[11px] font-black leading-none flex items-center justify-center cursor-pointer"
+                    >
+                      +
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              {/* 6 Action Icons (IMG_8739: 서황편 / 혜택 / 전령 / 임무 / 이벤트 / 상점) */}
+              <div className="relative flex flex-wrap items-center justify-end gap-1.5">
+                {[
+                  {
+                    id: 'seohwang',
+                    label: '서황편',
+                    icon: <Compass className="w-4 h-4 text-[#F2C15A]" />,
+                    onClick: () => setActiveChisoModal('GUKGI'),
+                  },
+                  {
+                    id: 'benefit',
+                    label: '혜택',
+                    badge: accumulatedSupplyDays > 0 ? `${accumulatedSupplyDays}` : undefined,
+                    icon: <Gift className="w-4 h-4 text-[#7BE3B0]" />,
+                    onClick: () => setShowBenefitMenu((v) => !v),
+                  },
+                  {
+                    id: 'dispatch',
+                    label: '전령',
+                    badge:
+                      pendingImperialEventId || (citadelActiveIncidentId && !citadelIncidentResolvedToday)
+                        ? '!'
+                        : undefined,
+                    icon: <Bell className="w-4 h-4 text-[#FF9E7D]" />,
+                    onClick: () => {
+                      if (pendingImperialEventId && onOpenEventModal) {
+                        onOpenEventModal();
+                      } else {
+                        setGijingakInitialSection('COUNCIL');
+                        setActiveChisoModal('GIJINGAK');
+                      }
+                    },
+                  },
+                  {
+                    id: 'quest',
+                    label: '임무',
+                    icon: <ScrollText className="w-4 h-4 text-[#99D6FF]" />,
+                    onClick: () => onOpenQuests?.(),
+                  },
+                  {
+                    id: 'event',
+                    label: '이벤트',
+                    icon: <Flag className="w-4 h-4 text-[#F5B041]" />,
+                    onClick: () =>
+                      onOpenUnification ? onOpenUnification() : onOpenTab?.('EXPEDITION'),
+                  },
+                  {
+                    id: 'shop',
+                    label: '상점',
+                    icon: <Store className="w-4 h-4 text-[#FFE4A0]" />,
+                    onClick: () => setActiveChisoModal('MARKET'),
+                  },
+                ].map((btn) => (
+                  <button
+                    key={btn.id}
+                    type="button"
+                    data-testid={`chiso-topicon-${btn.id}`}
+                    onClick={btn.onClick}
+                    className="relative w-12 py-1.5 rounded-lg bg-[#251C14]/90 hover:bg-[#3A2B1D] border border-[#7E5F38] flex flex-col items-center gap-0.5 cursor-pointer shadow transition-transform hover:-translate-y-0.5"
+                  >
+                    {btn.badge && (
+                      <span className="absolute -top-1 -right-1 px-1 rounded-full bg-[#C7382C] text-[9px] font-black text-white">
+                        {btn.badge}
+                      </span>
+                    )}
+                    {btn.icon}
+                    <span className="text-[10px] font-bold text-[#F6E4BE] whitespace-nowrap">
+                      {btn.label}
+                    </span>
+                  </button>
+                ))}
+
+                {showBenefitMenu && (
+                  <div className="absolute right-0 top-14 z-40 w-64 rounded-xl bg-[#241A12]/95 border border-[#8D6E45] p-3 shadow-2xl space-y-2 text-xs">
+                    <div className="flex items-center justify-between font-bold text-[#FFE5A8]">
+                      <span>치소 일일 보급 & 시설 가동</span>
+                      <button
+                        type="button"
+                        onClick={() => setShowBenefitMenu(false)}
+                        className="text-[#BEA581] hover:text-white cursor-pointer"
+                      >
+                        닫기
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={accumulatedSupplyDays <= 0}
+                      onClick={() => {
+                        onCollectDailySupply();
+                        setShowBenefitMenu(false);
+                      }}
+                      className={`w-full py-1.5 px-2.5 rounded font-bold text-left ${
+                        accumulatedSupplyDays > 0
+                          ? 'bg-[#2E7D5B] hover:bg-[#38966E] text-white cursor-pointer'
+                          : 'bg-[#2E241B] text-[#7D6C56] cursor-not-allowed'
+                      }`}
+                    >
+                      {accumulatedSupplyDays > 0
+                        ? `일일 보급 수령 (${accumulatedSupplyDays}일분)`
+                        : '금일 보급 수령 완료'}
+                    </button>
+                    {onOperateAllCitadelFacilities && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMapFeedback(onOperateAllCitadelFacilities());
+                          setShowBenefitMenu(false);
+                        }}
+                        className="w-full py-1.5 px-2.5 rounded bg-[#7C5A2D] hover:bg-[#997039] text-[#FFF2D4] font-bold text-left cursor-pointer"
+                      >
+                        전 시설 일괄 가동
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={!canAdvanceDay}
+                      onClick={() => {
+                        onAdvanceDay();
+                        setShowBenefitMenu(false);
+                      }}
+                      className={`w-full py-1.5 px-2.5 rounded font-bold text-left ${
+                        canAdvanceDay
+                          ? 'bg-[#2C4766] hover:bg-[#385B82] text-[#E6F2FF] cursor-pointer'
+                          : 'bg-[#2E241B] text-[#7D6C56] cursor-not-allowed'
+                      }`}
+                    >
+                      {canAdvanceDay ? '하루 보내기 (결산·갱신)' : '전투 1회 후 하루 결산 가능'}
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Rotating Event Card (IMG_8739: 군웅축록) */}
+              <div className="w-44 rounded-lg bg-[#231911]/92 border border-[#8A6A3E] p-2 shadow-lg space-y-1">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-extrabold text-[#FFE5A8]">{activePromo.title}</span>
+                  <span className="font-mono-num text-[10px] text-[#7BE3B0]">{activePromo.badge}</span>
+                </div>
+                <div className="text-[10.5px] text-[#D7C2A0] truncate">{activePromo.subtitle}</div>
+                <div className="flex items-center justify-between pt-0.5">
+                  <div className="flex items-center gap-1">
+                    {promoSlides.map((s, idx) => (
+                      <button
+                        key={s.title}
+                        type="button"
+                        aria-label={s.title}
+                        onClick={() => setPromoSlide(idx)}
+                        className={`w-2 h-2 rounded-full cursor-pointer ${
+                          promoSlide === idx ? 'bg-[#F5CF6E]' : 'bg-[#5E4A32]'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={activePromo.onClick}
+                    className="px-2 py-0.5 rounded bg-[#6E5028] hover:bg-[#8A6533] text-[10px] font-bold text-[#FFF0CE] cursor-pointer"
+                  >
+                    {activePromo.actionLabel}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {mapFeedback && (
+            <div className="relative z-20 mx-4 px-3 py-1.5 rounded-lg bg-[#241A11]/92 border border-[#D4A853]/75 text-xs font-semibold text-[#FFE9B8]">
+              {mapFeedback}
+            </div>
+          )}
+
+          {/* Middle Panoramic City Interactive Vertical Banners (IMG_8739) */}
+          <div className="relative z-10 min-h-[260px] @xl:min-h-[300px] w-full">
+            {[
+              {
+                id: 'treasure_vault',
+                label: '보물창고',
+                posClass: 'left-[7%] top-[44%]',
+                onClick: () => {
+                  setGijingakInitialSection('TREASURE');
+                  setActiveChisoModal('GIJINGAK');
+                },
+              },
+              {
+                id: 'market',
+                label: '군사시장',
+                posClass: 'left-[22%] top-[30%]',
+                onClick: () => setActiveChisoModal('MARKET'),
+              },
+              {
+                id: 'training',
+                label: '연무장',
+                posClass: 'left-[35%] top-[18%]',
+                onClick: () => onOpenTab?.('TRAINING_GROUND'),
+              },
+              {
+                id: 'gukgi',
+                label: '국기',
+                posClass: 'left-[50%] top-[48%]',
+                onClick: () => setActiveChisoModal('GUKGI'),
+              },
+              {
+                id: 'gijingak',
+                label: '기진각',
+                posClass: 'left-[63%] top-[24%]',
+                onClick: () => {
+                  setGijingakInitialSection('WORKSHOP');
+                  setActiveChisoModal('GIJINGAK');
+                },
+              },
+              {
+                id: 'seono',
+                label: '선오',
+                posClass: 'left-[77%] top-[40%]',
+                onClick: () => {
+                  setSeonoInitialSection('TAEHAK');
+                  setActiveChisoModal('SEONO');
+                },
+              },
+              {
+                id: 'recruit',
+                label: '모집',
+                posClass: 'right-[6%] top-[46%]',
+                onClick: () => onOpenRecruit?.(),
+              },
+            ].map((b) => (
+              <button
+                key={b.id}
+                type="button"
+                data-testid={`chiso-banner-${b.id}`}
+                onClick={b.onClick}
+                className={`group absolute ${b.posClass} -translate-x-1/2 -translate-y-1/2 flex flex-col items-center cursor-pointer transition-transform hover:scale-105`}
+              >
+                <span className="px-2 py-2.5 rounded-md bg-gradient-to-b from-[#2A1D13]/92 via-[#38271A]/95 to-[#1F150D]/92 border border-[#C69952] text-[#FFF0CE] font-display font-black text-xs @xl:text-sm tracking-widest [writing-mode:vertical-rl] shadow-[0_10px_24px_rgba(0,0,0,0.85)] group-hover:border-[#FFE18C] group-hover:text-white">
+                  {b.label}
+                </span>
+                <span className="w-2 h-2 rotate-45 bg-[#C69952] -mt-1 border-r border-b border-[#FFF0CE]/40" />
+              </button>
+            ))}
+          </div>
+
+          {/* Bottom Control Dock (IMG_8739: 좌측 극본 메달리온 / 중앙 5대 메뉴 / 우측 녹색 출정 메달리온) */}
+          <div className="relative z-20 flex items-end justify-between gap-2 px-3 @xl:px-5 pb-3 pt-2">
+            {/* Bottom-Left Circular Medallion: 극본 / 정청 */}
+            <button
+              type="button"
+              data-testid="chiso-bottom-chronicle"
+              onClick={() => setChisoViewMode('DETAIL')}
+              className="w-16 h-16 @xl:w-[74px] @xl:h-[74px] rounded-full bg-gradient-to-b from-[#4F3B27] via-[#3A2A1B] to-[#23180F] hover:brightness-110 border-2 border-[#D4A853] shadow-[0_8px_22px_rgba(0,0,0,0.85)] flex flex-col items-center justify-center gap-0.5 shrink-0 cursor-pointer"
+            >
+              <ScrollText className="w-5 h-5 text-[#F5D689]" />
+              <span className="text-[11px] font-extrabold text-[#FFF0CE]">정청·극본</span>
+            </button>
+
+            {/* Bottom-Center 5 Bronze Plates */}
+            <div className="flex flex-wrap items-center justify-center gap-1.5 @xl:gap-2.5 px-2.5 py-2 rounded-xl bg-[#1E160F]/92 border border-[#725737] shadow-xl">
+              {[
+                {
+                  id: 'command',
+                  label: '지휘 스킬',
+                  icon: <Flame className="w-3.5 h-3.5 text-[#F5B041]" />,
+                  onClick: () => {
+                    setSeonoInitialSection('COMMAND');
+                    setActiveChisoModal('SEONO');
+                  },
+                },
+                {
+                  id: 'stable',
+                  label: '마구',
+                  icon: <Shield className="w-3.5 h-3.5 text-[#F2C15A]" />,
+                  onClick: () => {
+                    setSeonoInitialSection('STABLE');
+                    setActiveChisoModal('SEONO');
+                  },
+                },
+                {
+                  id: 'troophall',
+                  label: '병영',
+                  icon: <Swords className="w-3.5 h-3.5 text-[#FF8A70]" />,
+                  onClick: () =>
+                    onOpenTab ? onOpenTab('TROOP_HALL') : setActiveChisoModal('GUKGI'),
+                },
+                {
+                  id: 'roster',
+                  label: '점장대',
+                  icon: <Users className="w-3.5 h-3.5 text-[#99D6FF]" />,
+                  onClick: () =>
+                    onOpenTab ? onOpenTab('ROSTER') : jumpToDetailTab('COUNCIL'),
+                },
+                {
+                  id: 'warehouse',
+                  label: '창고',
+                  icon: <Package className="w-3.5 h-3.5 text-[#7BE3B0]" />,
+                  onClick: () => setActiveChisoModal('WAREHOUSE'),
+                },
+              ].map((btn) => (
+                <button
+                  key={btn.id}
+                  type="button"
+                  data-testid={`chiso-dock-${btn.id}`}
+                  onClick={btn.onClick}
+                  className="inline-flex items-center gap-1.5 px-3 @xl:px-4 py-2 rounded-lg bg-gradient-to-b from-[#453322] to-[#2B1F14] hover:from-[#59412C] hover:to-[#3A2A1B] border border-[#9E7B48] text-xs font-extrabold text-[#FFF0CE] whitespace-nowrap shrink-0 cursor-pointer shadow"
+                >
+                  {btn.icon}
+                  <span>{btn.label}</span>
+                </button>
+              ))}
+            </div>
+
+            {/* Bottom-Right Green Circular Medallion: 출정 */}
+            <button
+              type="button"
+              data-testid="chiso-bottom-expedition"
+              onClick={() => onOpenTab?.('EXPEDITION')}
+              className="w-16 h-16 @xl:w-[74px] @xl:h-[74px] rounded-full bg-gradient-to-b from-[#3E8F64] via-[#286846] to-[#19452D] hover:brightness-110 border-2 border-[#7CE2AC] shadow-[0_8px_22px_rgba(0,0,0,0.85)] flex flex-col items-center justify-center gap-0.5 shrink-0 cursor-pointer"
+            >
+              <Swords className="w-5 h-5 text-[#E8FFF2]" />
+              <span className="text-xs font-black text-white">출정</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* VIEW 2: 3D 입체 치소 (Three.js 3D Diorama 직접 보기)                  */}
+      {/* ===================================================================== */}
+      {chisoViewMode === 'DIORAMA' && (
+        <div data-testid="chiso-diorama-stage" className="space-y-3">
+          <div className="rounded-xl bg-[#181C23] border border-[#4D3D2A] p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-[#F3EFE8] flex items-center gap-1.5">
+                  <Castle className="w-4 h-4 text-[#D4A853]" />
+                  <span>3D 입체 치소 조감 · 시설 클릭 및 내정 관리</span>
+                </h2>
+                <p className="text-xs text-[#9EA4B0]">
+                  3D 치소 내 시설을 클릭하면 즉시 증축하거나 치소 내정·방어전을 수행할 수 있습니다.
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setActiveChisoModal('WAREHOUSE')}
+                  className="px-2.5 py-1 rounded bg-[#2A2117] hover:bg-[#3B2E20] border border-[#7C5E37] text-xs font-bold text-[#F5D689] cursor-pointer"
+                >
+                  치소 창고
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChisoViewMode('DETAIL')}
+                  className="px-2.5 py-1 rounded bg-[#263245] hover:bg-[#31425B] border border-[#5B8FD6]/60 text-xs font-bold text-[#B8D9FF] cursor-pointer"
+                >
+                  정청 상세 보기
+                </button>
+              </div>
+            </div>
+
+            {mapFeedback && (
+              <div className="px-3 py-2 rounded-lg border border-[#D4A853]/70 bg-[#241D14] text-xs font-semibold text-[#F6E4BA]">
+                {mapFeedback}
+              </div>
+            )}
+
+            <CitadelTownDiorama
+              buildings={buildings}
+              citadelAssignments={citadelAssignments}
+              roster={roster}
+              citadelPolicy={citadelPolicy}
+              selectedBuildingId={selectedBuildingId}
+              buildingFilter={buildingFilter}
+              gold={gold}
+              wood={wood}
+              iron={iron}
+              stone={stone}
+              season={govMetrics.seasonInfo.season}
+              seasonLabel={`${govMetrics.seasonInfo.calendarText} (${govMetrics.seasonInfo.label})`}
+              publicOrder={govMetrics.publicOrder}
+              popularSupport={govMetrics.popularSupport}
+              activeAdjacencyIds={activeAdjacencyIds}
+              govOptions={govOptions}
+              citadelAffairsUsed={citadelAffairsUsed}
+              citadelTaxLevyUsedToday={citadelTaxLevyUsedToday}
+              citadelReliefUsedToday={citadelReliefUsedToday}
+              citadelDefenseDoneToday={citadelDefenseDoneToday}
+              onSelectBuilding={setSelectedBuildingId}
+              onUpgradeBuilding={onUpgradeBuilding}
+              onPerformCitadelAffair={onPerformCitadelAffair}
+              onPerformCitadelCivicAction={onPerformCitadelCivicAction}
+              onStartCitadelDefense={
+                onStartCitadelDefense ? () => onStartCitadelDefense(citadelDefenseMission) : undefined
+              }
+              onTownActionFeedback={(msg) => setMapFeedback(msg)}
+              compact={compact}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* VIEW 3: 치소 정청 상세 (기존 치소 내정/공방/군령/마구간 풀 패널)       */}
+      {/* ===================================================================== */}
+      {chisoViewMode === 'DETAIL' && (
+        <div className="space-y-4">
+      {/* 1. 치소 정청 현황판 (Command Header + RTK Governance Telemetry Strip) */}
       <div className="relative overflow-hidden rounded-xl border border-[#4D3D2A] bg-[#16191F]">
         <img
           src={BACKDROP_CITADEL}
-          alt="성채 전경"
+          alt="치소 전경"
           referrerPolicy="no-referrer"
           className="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none"
         />
@@ -650,7 +1579,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                   <span className="font-mono-num tabular-nums">휘하 장수 {heroCount}명</span>
                 </div>
                 <h1 className="text-lg @xl:text-xl font-bold text-[#F3EFE8] flex items-center gap-2 text-balance">
-                  <span>주공 성채 정청</span>
+                  <span>주공 치소 정청</span>
                 </h1>
                 <p className="text-xs text-[#AEB5C2]">
                   {castleRankInfo.current.subtitle} — 계절 시정 [{govMetrics.seasonInfo.edictName}]:{' '}
@@ -845,7 +1774,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             </div>
           </div>
 
-          {/* 6th Strip: 성채 군량·약초 보유량 & 금일 성채 돌발 사건 */}
+          {/* 6th Strip: 치소 군량·약초 보유량 & 금일 치소 돌발 사건 */}
           <div className="pt-2.5 border-t border-white/10 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex flex-wrap items-center gap-3 font-mono-num tabular-nums">
@@ -881,7 +1810,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                     <div className="space-y-0.5 min-w-0">
                       <div className="flex items-center gap-2 text-xs font-bold text-[#FFE4A0]">
                         <ScrollText className="w-3.5 h-3.5 text-[#F5B041]" />
-                        <span>[금일 성채 돌발 사건 · {activeIncident.categoryLabel}] {activeIncident.title}</span>
+                        <span>[금일 치소 돌발 사건 · {activeIncident.categoryLabel}] {activeIncident.title}</span>
                       </div>
                       <p className="text-[11px] text-[#DFD5C5] leading-snug">{activeIncident.description}</p>
                     </div>
@@ -916,7 +1845,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
           [
             {
               id: 'MAP',
-              label: `성채 구획 · 문명 시설 (${govMetrics.assignedCount}/${govMetrics.totalFacilities})`,
+              label: `치소 구획 · 문명 시설 (${govMetrics.assignedCount}/${govMetrics.totalFacilities})`,
               icon: <MapPin className="w-3.5 h-3.5" />,
             },
             {
@@ -936,7 +1865,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             },
             {
               id: 'STABLE',
-              label: `성채 마구간 (${horses.length}필)`,
+              label: `치소 마구간 (${horses.length}필)`,
               icon: <Sparkles className="w-3.5 h-3.5" />,
             },
           ] as const
@@ -959,7 +1888,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
       </div>
 
       {/* ===================================================================== */}
-      {/* DISTRICT 1 (DEFAULT): 문명식 성채 구획 조감도 · 정책 · 인접 시너지 · 관원 */}
+      {/* DISTRICT 1 (DEFAULT): 문명식 치소 구획 조감도 · 정책 · 인접 시너지 · 관원 */}
       {/* ===================================================================== */}
       {activeTab === 'MAP' && (
         <div className="space-y-4">
@@ -968,7 +1897,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs font-bold text-[#F3EFE8] flex items-center gap-1.5">
                 <Crown className="w-4 h-4 text-[#D4A853]" />
-                <span>성채 문명 운영 방침 (정책 선택 · 전략적 트레이드오프)</span>
+                <span>치소 문명 운영 방침 (정책 선택 · 전략적 트레이드오프)</span>
               </div>
               <div className="text-[11px] font-mono-num tabular-nums text-[#9EA4B0]">
                 활성 시너지 {govMetrics.activeAdjacencies.length}/{CITADEL_ADJACENCY_LINKS.length}
@@ -1050,7 +1979,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                       }`}
                     >
                       <MapIcon className="w-3.5 h-3.5" />
-                      <span>2.5D 성채</span>
+                      <span>3D 치소</span>
                     </button>
                   </div>
 
@@ -1823,7 +2752,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             </div>
           </div>
 
-          {/* 2B. 금일 성채 내정 집무 (3종) */}
+          {/* 2B. 금일 치소 내정 집무 (3종) */}
           <div className="rounded-xl bg-[#1B1F26] border border-[#353C4A] p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -1991,7 +2920,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Swords className="w-4 h-4 text-[#E05A47]" />
-                  <h2 className="text-sm font-bold text-[#F3EFE8]">성채 출정 군령 (최대 2개 동시 발령)</h2>
+                  <h2 className="text-sm font-bold text-[#F3EFE8]">치소 출정 군령 (최대 2개 동시 발령)</h2>
                 </div>
                 <span className="text-xs font-mono-num text-[#D4A853]">발령 중 {activeCitadelEdicts.length}/2</span>
               </div>
@@ -2049,7 +2978,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
 
               {citadelChronicle.length === 0 ? (
                 <div className="p-4 rounded-lg bg-[#14171D] text-xs text-[#8E96A4] text-center">
-                  아직 기록된 성채 정무 내역이 없습니다.
+                  아직 기록된 치소 정무 내역이 없습니다.
                 </div>
               ) : (
                 <div className="space-y-2 max-h-[260px] overflow-y-auto pr-1">
@@ -2079,9 +3008,9 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
               )}
             </div>
           </div>
-          {/* 2E. 성채 외곽 방어전 + 민생 긴급 시정 (징수 vs 진휼) */}
+          {/* 2E. 치소 외곽 방어전 + 민생 긴급 시정 (징수 vs 진휼) */}
           <div className="grid grid-cols-1 @3xl:grid-cols-2 gap-4">
-            {/* 성채 외곽 방어전 카드 */}
+            {/* 치소 외곽 방어전 카드 */}
             <div
               data-testid="citadel-defense-card"
               className="rounded-xl bg-gradient-to-br from-[#241614] via-[#1B171B] to-[#14171D] border border-[#7D3A30] p-4 flex flex-col justify-between gap-3"
@@ -2090,7 +3019,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[#FFE3DB]">
                     <Shield className="w-4 h-4 text-[#F06A59]" />
-                    <span>금일 성채 외곽 방어전</span>
+                    <span>금일 치소 외곽 방어전</span>
                   </span>
                   <span className="text-xs font-mono-num text-[#F5D689]">
                     권장 Lv.{citadelDefenseMission.recommendedLevel}
@@ -2116,7 +3045,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                     : 'bg-[#222730] text-[#6B7280] cursor-not-allowed'
                 }`}
               >
-                {citadelDefenseDoneToday ? '금일 성채 방어 완료 (내일 재개)' : '요새 성벽 출격 (방어전 개시)'}
+                {citadelDefenseDoneToday ? '금일 치소 방어 완료 (내일 재개)' : '요새 성벽 출격 (방어전 개시)'}
               </button>
             </div>
 
@@ -2210,7 +3139,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Gift className="w-4 h-4 text-[#F5D689]" />
-                <h2 className="text-sm font-bold text-[#F3EFE8]">성채 발전 목표 (축성 · 내정 6단계 업적)</h2>
+                <h2 className="text-sm font-bold text-[#F3EFE8]">치소 발전 목표 (축성 · 내정 6단계 업적)</h2>
               </div>
               <span className="text-xs font-mono-num text-[#DFCAA2]">
                 달성 {claimedCitadelMilestones.length}/{CITADEL_MILESTONES.length}
@@ -2593,7 +3522,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
               <div className="flex items-center gap-2">
                 <Crown className="w-4 h-4 text-[#F5D689]" />
                 <h2 className="text-sm font-bold text-[#FAF0DC]">
-                  [성채 독점] 명장 보물 공방 · 명검 · 깃발 · 보무 단조
+                  [치소 독점] 명장 보물 공방 · 명검 · 깃발 · 보무 단조
                 </h2>
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs font-mono-num tabular-nums">
@@ -2617,8 +3546,8 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             <div className="rounded-lg border border-[#4D3B26] bg-[#13100C] p-3 flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-1 text-xs min-w-0 flex-1">
                 <p className="text-[#E6DAC5] leading-relaxed">
-                  명장(공손찬) 전용 3대 보물은 <strong>오직 성채 공방</strong>에서만 제작·연마·승화할 수 있습니다.
-                  성채 시설 레벨(본진·철공소·서고·대장간)과 <strong>공방 투자</strong>가 높을수록 보물의 등급과 능력치가 상승합니다.
+                  명장(공손찬) 전용 3대 보물은 <strong>오직 치소 공방</strong>에서만 제작·연마·승화할 수 있습니다.
+                  치소 시설 레벨(본진·철공소·서고·대장간)과 <strong>공방 투자</strong>가 높을수록 보물의 등급과 능력치가 상승합니다.
                 </p>
                 <div className="text-[11px] text-[#B8A58B] font-mono-num">
                   고난이도 전용 재료 수급처: <strong className="text-[#F5B041]">패업 정벌 5★ 이상 · 무한 비무탑 10층 이상 · 천하 거수(월드보스)</strong> 승리 또는 소탕
@@ -2804,7 +3733,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                   보유 명장 보물 ({masterTreasures.length}점) · 공손찬 장착 {Object.values(equippedMasterTreasures).filter(Boolean).length}/3
                 </span>
                 <span className="text-[11px] text-[#A8967E]">
-                  공방 지수 상승 시 [성채 승화]로 기존 보물 기본 성능을 현재 성채 수준으로 끌어올릴 수 있습니다.
+                  공방 지수 상승 시 [치소 승화]로 기존 보물 기본 성능을 현재 치소 수준으로 끌어올릴 수 있습니다.
                 </span>
               </div>
               {masterTreasures.length === 0 ? (
@@ -2941,7 +3870,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                                   : 'border-[#3D2E4D] bg-[#191420] text-[#7D6E8F] cursor-not-allowed'
                               }`}
                             >
-                              성채 승화 (은화 {sublimate.cost.gold.toLocaleString()} · {subMatLabel})
+                              치소 승화 (은화 {sublimate.cost.gold.toLocaleString()} · {subMatLabel})
                             </button>
                           )}
                         </div>
@@ -2953,7 +3882,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             </div>
           </div>
 
-          {/* 신화 공방: 성채 레벨 연동 전용 재료 수급 및 신화 원거리 무기 단조 */}
+          {/* 신화 공방: 치소 레벨 연동 전용 재료 수급 및 신화 원거리 무기 단조 */}
           <div
             data-testid="citadel-mythic-workshop"
             className="rounded-xl bg-[#1A1618] border border-[#8F3527]/80 p-4 space-y-3.5"
@@ -2962,11 +3891,11 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
               <div className="flex items-center gap-2">
                 <Flame className="w-4 h-4 text-[#FF6B4A]" />
                 <h2 className="text-sm font-bold text-[#FFE8DF]">
-                  성채 신화 공방 · 성채 레벨 해금 재료 & 제작 전용 신화 병기
+                  치소 신화 공방 · 치소 레벨 해금 재료 & 제작 전용 신화 병기
                 </h2>
               </div>
               <div className="text-xs font-mono-num tabular-nums text-[#E5C9BE]">
-                성채 총 레벨 <strong className="text-[#FF8566]">Lv.{citadelTotalLevel}</strong> · 개방 재료{' '}
+                치소 총 레벨 <strong className="text-[#FF8566]">Lv.{citadelTotalLevel}</strong> · 개방 재료{' '}
                 <strong className="text-[#F5D689]">
                   {unlockedWorkshopMats.length}/{CITADEL_WORKSHOP_MATERIALS.length}종
                 </strong>{' '}
@@ -2975,7 +3904,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             </div>
 
             <p className="text-xs text-[#C7B3AC] leading-relaxed">
-              신화 등급 재료 4종은 성채 총 레벨 도달 시 순차 해금되며 <strong>오직 성채</strong>(공방 정제 · 일일 보급 · 정청 집무)에서만 수급됩니다. 상점과 전리품으로는 얻을 수 없습니다.
+              신화 등급 재료 4종은 치소 총 레벨 도달 시 순차 해금되며 <strong>오직 치소</strong>(공방 정제 · 일일 보급 · 정청 집무)에서만 수급됩니다. 상점과 전리품으로는 얻을 수 없습니다.
             </p>
 
             {workshopFeedback && (
@@ -3030,8 +3959,8 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
 
                       <div className="text-[11px] font-mono-num tabular-nums text-[#B4A39D]">
                         {unlocked
-                          ? `해금 완료 · 성채 일일 수급 +${dailyYield}/일`
-                          : `잠금 · 성채 총 Lv.${mat.requiredCitadelLevel} 필요 (현재 Lv.${citadelTotalLevel})`}
+                          ? `해금 완료 · 치소 일일 수급 +${dailyYield}/일`
+                          : `잠금 · 치소 총 Lv.${mat.requiredCitadelLevel} 필요 (현재 Lv.${citadelTotalLevel})`}
                       </div>
 
                       <p className="text-[11px] text-[#9EA4B0] leading-snug">{mat.description}</p>
@@ -3120,7 +4049,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                                 [신화 · 제작 전용] {mythicItem.name}
                               </span>
                               <span className="text-[11px] font-mono-num tabular-nums text-[#FF9E87]">
-                                성채 총 Lv.{mythicRecipe.requiredCitadelLevel} (현재 Lv.{citadelTotalLevel})
+                                치소 총 Lv.{mythicRecipe.requiredCitadelLevel} (현재 Lv.{citadelTotalLevel})
                               </span>
                             </div>
                             <p className="text-xs text-[#DFC4BC] leading-relaxed">
@@ -3161,7 +4090,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                           }`}
                         >
                           {citadelTotalLevel < mythicRecipe.requiredCitadelLevel
-                            ? `성채 총 Lv.${mythicRecipe.requiredCitadelLevel} 필요`
+                            ? `치소 총 Lv.${mythicRecipe.requiredCitadelLevel} 필요`
                             : mythicCheck.ok
                             ? `${mythicItem.name} 단조하기`
                             : '제작 재료 부족'}
@@ -3187,7 +4116,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                 </h2>
               </div>
               <span className="text-xs font-mono-num tabular-nums text-[#C4B5FD]">
-                성채 총 Lv.{citadelTotalLevel} 보정 적용 · 보유 총{' '}
+                치소 총 Lv.{citadelTotalLevel} 보정 적용 · 보유 총{' '}
                 <strong className="text-[#FDE047]">
                   {ORB_GRADES.reduce((acc, g) => acc + normalizedOrbBag[g], 0)}개
                 </strong>
@@ -3195,7 +4124,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             </div>
 
             <p className="text-xs text-[#C7C2DC] leading-relaxed">
-              성혼보주는 장수 육성 화면에서 사용해 원하는 핵심 능력치(무력·지력·통솔·민첩)를 영구 상승시키는 영롱한 구슬입니다. 성채 시설 총 레벨이 높을수록 상급·전설·신화 보주 연성 확률이 상승합니다.
+              성혼보주는 장수 육성 화면에서 사용해 원하는 핵심 능력치(무력·지력·통솔·민첩)를 영구 상승시키는 영롱한 구슬입니다. 치소 시설 총 레벨이 높을수록 상급·전설·신화 보주 연성 확률이 상승합니다.
             </p>
 
             <div className="grid grid-cols-2 @md:grid-cols-5 gap-2">
@@ -3564,7 +4493,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                   <span>① 전군 군령 동원 태세 (전투 보정 · 일일 내정 트레이드오프)</span>
                 </h2>
                 <p className="text-xs text-[#9EA4B0] mt-0.5">
-                  성채에서 발령한 군령 태세에 따라 전 아군의 스탯·기동·개전 기력이 달라지며, 하루 결산 시 내정 치안·민심·군비가 변동합니다.
+                  치소에서 발령한 군령 태세에 따라 전 아군의 스탯·기동·개전 기력이 달라지며, 하루 결산 시 내정 치안·민심·군비가 변동합니다.
                 </p>
               </div>
               <span className="text-xs font-mono-num text-[#F5D689] font-bold">
@@ -3778,7 +4707,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-[#F5D689]" />
                 <h2 className="text-sm font-bold text-[#F5ECD9]">
-                  성채 마정감(馬政監) · 수용 {horses.length}/{getMaxStableCapacity(buildings)}필
+                  치소 마정감(馬政監) · 수용 {horses.length}/{getMaxStableCapacity(buildings)}필
                 </h2>
               </div>
               <p className="text-xs text-[#A9B1BE] mt-0.5">
@@ -4146,6 +5075,10 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
           )}
         </div>
       )}
+        </div>
+      )}
+
+      {renderChisoModals()}
     </div>
   );
 };

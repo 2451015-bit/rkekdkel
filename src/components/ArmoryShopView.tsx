@@ -813,7 +813,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                                 }}
                               >
                                 <span className="text-[11px] font-extrabold text-[#FFD7C8] whitespace-nowrap">
-                                  성채 공방 제작 전용 (상점 구매 불가)
+                                  치소 공방 제작 전용 (상점 구매 불가)
                                 </span>
                               </div>
                             ) : (
@@ -913,10 +913,10 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
                             <h4 className="text-xs @xl:text-sm font-extrabold text-[#FFEBC4]">
-                              성채 마구간 물품 · 먹이 · 발굽(편자) · 마패
+                              치소 마구간 물품 · 먹이 · 발굽(편자) · 마패
                             </h4>
                             <p className="text-[11px] text-[#E6C7A3]">
-                              구입한 물품은 [성채 경영 → 마구간]에서 군마 소환·레벨업·말굽 단련·스킬 재부여에 사용합니다.
+                              구입한 물품은 [치소 경영 → 마구간]에서 군마 소환·레벨업·말굽 단련·스킬 재부여에 사용합니다.
                             </p>
                           </div>
                         </div>
@@ -1435,7 +1435,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                           위명 공훈 교환소 (천하 위명으로 정예 물자 조달)
                         </h3>
                         <p className="text-[11px] text-[#E6C7A3]">
-                          전장과 성채에서 쌓은 위명(名聲)을 승급 인장·명장비결·상급 병서·제련석 등 핵심 자원으로 교환합니다.
+                          전장과 치소에서 쌓은 위명(名聲)을 승급 인장·명장비결·상급 병서·제련석 등 핵심 자원으로 교환합니다.
                         </p>
                       </div>
                       <span className="px-2.5 py-1 rounded bg-[#190F0B] border border-[#7E5A35] text-xs font-mono-num font-bold text-[#5ED098]">

@@ -25,7 +25,7 @@ const CATEGORY_TABS: { id: 'ALL' | AchievementCategory; label: string }[] = [
   { id: 'ALL', label: '전체 업적' },
   { id: 'COMBAT', label: '전투 · 비무탑' },
   { id: 'GROWTH', label: '장수 육성' },
-  { id: 'CITADEL', label: '성채 경영' },
+  { id: 'CITADEL', label: '치소 경영' },
   { id: 'COLLECTION', label: '인연 · 수집' },
 ];
 

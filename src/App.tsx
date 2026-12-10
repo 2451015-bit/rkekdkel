@@ -549,8 +549,8 @@ function createEmptySave(): GameSaveState {
       {
         id: 'init_citadel_1',
         day: 1,
-        title: '성채 정청 개청',
-        detail: '성채 내정과 삼군 군비 정비를 개시했습니다. 각 시설에 관원을 배속하면 효율이 크게 오릅니다.',
+        title: '치소 정청 개청',
+        detail: '치소 내정과 삼군 군비 정비를 개시했습니다. 각 시설에 관원을 배속하면 효율이 크게 오릅니다.',
         tone: 'INFO',
       },
     ],
@@ -1907,7 +1907,7 @@ export default function App() {
 
   const handleClaimCitadelMilestone = (milestoneId: string): string => {
     const ms = CITADEL_MILESTONES.find((m) => m.id === milestoneId);
-    if (!ms) return '유효하지 않은 성채 발전 목표입니다.';
+    if (!ms) return '유효하지 않은 치소 발전 목표입니다.';
     if ((save.claimedCitadelMilestones ?? []).includes(milestoneId)) {
       return '이미 수령한 목표 보상입니다.';
     }
@@ -1949,13 +1949,13 @@ export default function App() {
         citadelChronicle: appendCitadelChronicle(
           rewarded.citadelChronicle,
           prev.day,
-          `성채 발전 목표 달성 · ${ms.title}`,
+          `치소 발전 목표 달성 · ${ms.title}`,
           `${formatRewardBundleLabel(ms.reward)} 수령 완료`,
           'GOOD'
         ),
       };
     });
-    return `[${ms.title}] 성채 발전 보상 수령 완료! (${formatRewardBundleLabel(ms.reward)})`;
+    return `[${ms.title}] 치소 발전 보상 수령 완료! (${formatRewardBundleLabel(ms.reward)})`;
   };
 
   const handleStartCitadelDefense = (mission: MissionDef) => {
@@ -2080,7 +2080,7 @@ export default function App() {
           `목재 +${buffs.dailyWood * daysToClaim}, 철광 +${buffs.dailyIron * daysToClaim}, 석재 +${buffs.dailyStone * daysToClaim}, 은화 +${buffs.dailyGold * daysToClaim}${
             dailyFoodGain > 0 ? `, 식량 +${dailyFoodGain}` : ''
           }${dailyHerbsGain > 0 ? `, 약초 +${dailyHerbsGain}` : ''}${
-            workshopParts.length > 0 ? ` · 성채 공방 재료(${workshopParts.join(', ')})` : ''
+            workshopParts.length > 0 ? ` · 치소 공방 재료(${workshopParts.join(', ')})` : ''
           }을 수령했습니다.`,
           'GOOD'
         ),
@@ -2208,7 +2208,7 @@ export default function App() {
       }
     }
     if (opsCount === 0) {
-      return '오늘 가동 가능한 성채 시설이 모두 완료되었거나 아직 축조된 시설이 없습니다.';
+      return '오늘 가동 가능한 치소 시설이 모두 완료되었거나 아직 축조된 시설이 없습니다.';
     }
     playSfx('levelup');
     setSave((prev) => {
@@ -2234,7 +2234,7 @@ export default function App() {
         ),
       };
     });
-    return `${opsCount}개 성채 시설 일괄 가동 완료! (${msgs.join(' · ')})`;
+    return `${opsCount}개 치소 시설 일괄 가동 완료! (${msgs.join(' · ')})`;
   };
 
   const handleResolveCitadelIncident = (choice: 'A' | 'B'): string => {
@@ -2249,7 +2249,7 @@ export default function App() {
         citadelChronicle: appendCitadelChronicle(
           res.nextSave.citadelChronicle,
           res.nextSave.day,
-          '성채 돌발 사건 결단',
+          '치소 돌발 사건 결단',
           res.message,
           'INFO'
         ),
@@ -2434,7 +2434,7 @@ export default function App() {
           citadelPopularSupport: Math.min(100, curSupport + supportGain),
           citadelCouncilUsed: { ...(prev.citadelCouncilUsed ?? {}), [orderId]: true },
           dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_citadel'),
-          citadelChronicle: appendCitadelChronicle(prev.citadelChronicle, prev.day, '성채 대연회 개최', summary, 'GOOD'),
+          citadelChronicle: appendCitadelChronicle(prev.citadelChronicle, prev.day, '치소 대연회 개최', summary, 'GOOD'),
         };
       }
       // SCOUT_TALENT
@@ -2463,7 +2463,7 @@ export default function App() {
       return `[성내 치안 순찰] 집행 완료! (치안 +${10 + (councilBonus.heroId ? 3 : 0)} · 민심 +${5 + (councilBonus.heroId ? 2 : 0)} · 명성 +4)`;
     }
     if (orderId === 'HOST_BANQUET') {
-      return `[성채 대연회] 성료! (민심 +${12 + (councilBonus.heroId ? 3 : 0)} · 휘하 장수 호감도 +4 · 인연 결속 강화)`;
+      return `[치소 대연회] 성료! (민심 +${12 + (councilBonus.heroId ? 3 : 0)} · 휘하 장수 호감도 +4 · 인연 결속 강화)`;
     }
     return `[재야 인재 탐색] 보고 도착! (등용패 +1 · 공훈인장 +1 · 제련석 +${2 + councilBonus.extraScoutStones} · 초급병서 +${councilBonus.affairBonusPct >= 18 ? 2 : 1})`;
   };
@@ -2607,8 +2607,8 @@ export default function App() {
           prev.day,
           recipe.kind === 'EQUIPMENT' ? `신화 병기 단조 · ${outputLabel}` : `공방 재료 정제 · ${outputLabel}`,
           recipe.kind === 'EQUIPMENT'
-            ? `성채 공방에서 [${outputLabel}]을(를) 단조해 보물 창고에 보관했습니다.`
-            : `성채 전용 재료 [${outputLabel}]을(를) 정제했습니다.`,
+            ? `치소 공방에서 [${outputLabel}]을(를) 단조해 보물 창고에 보관했습니다.`
+            : `치소 전용 재료 [${outputLabel}]을(를) 정제했습니다.`,
           'GOOD'
         ),
       };
@@ -3707,7 +3707,7 @@ export default function App() {
       evalForge.investmentLevel >= MAX_CITADEL_MASTER_FORGE_INVESTMENT ||
       !evalForge.nextInvestCost
     ) {
-      return '성채 명장 보물 공방 투자가 이미 최대 레벨입니다.';
+      return '치소 명장 보물 공방 투자가 이미 최대 레벨입니다.';
     }
     const cost = evalForge.nextInvestCost;
     if (
@@ -3888,7 +3888,7 @@ export default function App() {
       save.citadelMasterForgeInvestment ?? 0
     );
     if (!info.canSublimate) {
-      return '현재 성채 공방 수준보다 높은 잠재력이 이미 반영되어 있습니다.';
+      return '현재 치소 공방 수준보다 높은 잠재력이 이미 반영되어 있습니다.';
     }
     const mats = save.masterTreasureMaterials ?? {};
     const lackingMat = (Object.entries(info.cost.materials) as [MasterTreasureMaterialId, number][]).find(
@@ -3898,7 +3898,7 @@ export default function App() {
       const matSummary = (Object.entries(info.cost.materials) as [MasterTreasureMaterialId, number][])
         .map(([mid, qty]) => `${MASTER_TREASURE_MATERIALS[mid]?.name ?? mid} ${qty}`)
         .join(' · ');
-      return `성채 승화 재료가 부족합니다. (은화 ${info.cost.gold.toLocaleString()} · ${matSummary})`;
+      return `치소 승화 재료가 부족합니다. (은화 ${info.cost.gold.toLocaleString()} · ${matSummary})`;
     }
     playSfx('levelup');
     setSave((prev) => {
@@ -3937,7 +3937,7 @@ export default function App() {
         ),
       };
     });
-    return `[${item.name}] 성채 수준 승화 완료! (${info.nextForge.qualityLabel} · 공방 지수 ${info.nextForge.forgeScore})`;
+    return `[${item.name}] 치소 수준 승화 완료! (${info.nextForge.qualityLabel} · 공방 지수 ${info.nextForge.forgeScore})`;
   };
 
   const handleEquipMasterTreasure = (
@@ -6343,12 +6343,12 @@ export default function App() {
         prev.citadelChronicle,
         nextDay,
         `제 ${nextDay}일 · ${seasonInfo.calendarText} (${seasonInfo.hanja})`,
-        `일일 세수·자재·군량(+${buffs.dailyFood ?? 0}) 보급이 결산되고 성채 시설 가동·돌발 사건·일일 군무가 갱신되었습니다.${
+        `일일 세수·자재·군량(+${buffs.dailyFood ?? 0}) 보급이 결산되고 치소 시설 가동·돌발 사건·일일 군무가 갱신되었습니다.${
           stanceDef.id !== 'NORMAL_GARRISON' ? ` [군령: ${stanceDef.name}]` : ''
         }${
           conqueredIds.length > 0 ? ` 영토 ${conqueredIds.length}주 조공(은화 +${tribute.gold}) 수납` : ''
         }${
-          workshopParts.length > 0 ? ` · 성채 공방 수급: ${workshopParts.join(', ')}` : ''
+          workshopParts.length > 0 ? ` · 치소 공방 수급: ${workshopParts.join(', ')}` : ''
         }`,
         'INFO'
       ),
@@ -6586,10 +6586,10 @@ export default function App() {
           citadelChronicle: appendCitadelChronicle(
             afterBattle.citadelChronicle,
             prev.day,
-            result.victory ? '성채 외곽 방어전 승리' : '성채 방어전 교전 종료',
+            result.victory ? '치소 외곽 방어전 승리' : '치소 방어전 교전 종료',
             result.victory
-              ? '성채 성벽에서 침략군을 격퇴해 치안(+6)·민심(+4)과 성채 자재를 수호했습니다.'
-              : '성채 외곽에서 적의 공세를 저지하고 군세를 정비했습니다.',
+              ? '치소 성벽에서 침략군을 격퇴해 치안(+6)·민심(+4)과 치소 자재를 수호했습니다.'
+              : '치소 외곽에서 적의 공세를 저지하고 군세를 정비했습니다.',
             result.victory ? 'GOOD' : 'WARN'
           ),
         };
@@ -6833,7 +6833,7 @@ export default function App() {
   };
 
   const NAV_ITEMS: { id: NavTab; label: string; compactLabel: string; icon: React.ReactNode }[] = [
-    { id: 'CITADEL', label: '성채 경영', compactLabel: '성채', icon: <Castle className="w-4 h-4" /> },
+    { id: 'CITADEL', label: '치소 경영', compactLabel: '치소', icon: <Castle className="w-4 h-4" /> },
     { id: 'EXPEDITION', label: '출정 작전', compactLabel: '출정', icon: <Swords className="w-4 h-4" /> },
     { id: 'ROSTER', label: '장수 육성', compactLabel: '장수', icon: <Users className="w-4 h-4" /> },
     { id: 'WAREHOUSE', label: '창고', compactLabel: '창고', icon: <Package className="w-4 h-4" /> },
@@ -7359,6 +7359,42 @@ export default function App() {
                   onUpgradeHorseTack={handleUpgradeHorseTack}
                   onAscendHorse={handleAscendHorse}
                   onRetireHorse={handleRetireHorse}
+                  fame={save.fame}
+                  recruitTickets={save.recruitTickets}
+                  classManuals={save.classManuals}
+                  giftWine={save.giftWine}
+                  trainingTokens={save.trainingTokens ?? 0}
+                  inventory={save.inventory}
+                  heroMaterials={save.heroMaterials}
+                  storedSkillBooks={save.storedSkillBooks ?? {}}
+                  dismantledSkillFragments={save.dismantledSkillFragments ?? 0}
+                  specialRegiments={save.specialRegiments}
+                  strategicFlags={save.strategicFlags}
+                  warArts={save.warArts}
+                  commandSeals={save.commandSeals}
+                  soundMuted={save.soundMuted}
+                  forcedLandscape={forcedLandscape}
+                  onToggleSoundMuted={() => setSave((p) => ({ ...p, soundMuted: !p.soundMuted }))}
+                  onToggleForcedLandscape={() => setForcedLandscape((v) => !v)}
+                  onOpenTab={(tab) => setActiveTab(tab)}
+                  onOpenWarehouse={(subTab) => {
+                    if (subTab) setWarehouseTab(subTab);
+                    setActiveTab('WAREHOUSE');
+                  }}
+                  onOpenRecruit={() => setShowRecruit(true)}
+                  onOpenQuests={() => setShowQuestsModal(true)}
+                  onOpenLedger={() => setShowLedgerModal(true)}
+                  onOpenCodex={(tab) => setCodexTab(tab)}
+                  onResearchTech={handleResearchTech}
+                  onBuyItem={handleBuyItem}
+                  onBuySupply={handleBuySupply}
+                  onBuyHorseItem={handleBuyHorseItem}
+                  onBuyHonorBundle={handleBuyHonorBundle}
+                  onEquipItem={handleEquipItem}
+                  onConsumeMilitaryBook={handleConsumeMilitaryBook}
+                  onUseStoredSkillBook={handleUseStoredSkillBook}
+                  onDismantleSkillBook={handleDismantleSkillBook}
+                  onConvertSkillFragments={handleConvertSkillFragments}
                 />
               )}
 
@@ -7650,6 +7686,10 @@ export default function App() {
                   onUseStoredTrainingBook={handleUseStoredTrainingBook}
                   onToggleTrainingSkill={handleToggleTrainingSkill}
                   onUpgradeSkill={handleUpgradeSkill}
+                  onBackToCitadel={() => setActiveTab('CITADEL')}
+                  onOpenHeroRoster={() => setActiveTab('ROSTER')}
+                  onOpenMarket={() => setActiveTab('ARMORY')}
+                  onOpenExpedition={() => setActiveTab('EXPEDITION')}
                 />
               )}
 

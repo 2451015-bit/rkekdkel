@@ -89,7 +89,7 @@ export const StrategyTechModal: React.FC<StrategyTechModalProps> = ({
               <span>군주의 길 · 패도 연구 · 군주 작위</span>
             </h2>
             <p className="text-xs text-[#BDA98B] mt-0.5 truncate">
-              전장에서 모은 위명과 은화를 투자해 전군 영구 패시브와 성채 내정 효율을 끌어올리세요.
+              전장에서 모은 위명과 은화를 투자해 전군 영구 패시브와 치소 내정 효율을 끌어올리세요.
             </p>
           </div>
           <button

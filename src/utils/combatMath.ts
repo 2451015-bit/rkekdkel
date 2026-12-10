@@ -3438,7 +3438,7 @@ export function canCraftWorkshopRecipe(
   if (totalLevel < recipe.requiredCitadelLevel) {
     return {
       ok: false,
-      reason: `성채 총 레벨 Lv.${recipe.requiredCitadelLevel} 달성 시 해금됩니다. (현재 Lv.${totalLevel})`,
+      reason: `치소 총 레벨 Lv.${recipe.requiredCitadelLevel} 달성 시 해금됩니다. (현재 Lv.${totalLevel})`,
       recipe,
       totalLevel,
     };
@@ -3465,7 +3465,7 @@ export function canCraftWorkshopRecipe(
   ][]) {
     if ((bag[matId] ?? 0) < qty) {
       const matName = CITADEL_WORKSHOP_MATERIALS.find((m) => m.id === matId)?.name ?? matId;
-      return { ok: false, reason: `성채 전용 재료 [${matName}] ${qty}개가 필요합니다.`, recipe, totalLevel };
+      return { ok: false, reason: `치소 전용 재료 [${matName}] ${qty}개가 필요합니다.`, recipe, totalLevel };
     }
   }
   return { ok: true, recipe, totalLevel };
@@ -10939,7 +10939,7 @@ export function resolveCitadelIncident(
   choice: 'A' | 'B'
 ): { ok: boolean; nextSave: GameSaveState; message: string } {
   if (save.citadelIncidentResolvedToday) {
-    return { ok: false, nextSave: save, message: '오늘의 성채 돌발 사건은 이미 처리했습니다.' };
+    return { ok: false, nextSave: save, message: '오늘의 치소 돌발 사건은 이미 처리했습니다.' };
   }
   const inc: CitadelIncidentDef =
     CITADEL_RPG_INCIDENTS.find((i) => i.id === save.citadelActiveIncidentId) ?? CITADEL_RPG_INCIDENTS[0];

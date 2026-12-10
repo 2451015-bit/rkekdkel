@@ -77,7 +77,7 @@ export const STRATEGY_TECH_DEFS: StrategyTechDef[] = [
     tier: 1,
     title: '둔전 개간',
     hanja: '屯田開墾',
-    description: '군사와 백성이 함께 황무지를 일구어 매일 산출되는 성채 자재를 늘립니다.',
+    description: '군사와 백성이 함께 황무지를 일구어 매일 산출되는 치소 자재를 늘립니다.',
     effectPerLevelLabel: '일일 목재·철광·석재 +15%',
     maxLevel: 3,
     fameCostBase: 40,
@@ -531,7 +531,7 @@ export const IMPERIAL_EVENT_DEFS: ImperialEventDef[] = [
     id: 'evt_refugees',
     title: '성문 앞 유랑 민초의 청원',
     categoryLabel: '내정 · 민심',
-    description: '전란을 피해 성채 밖으로 피난민 행렬이 당도했습니다. 어떻게 조치하시겠습니까?',
+    description: '전란을 피해 치소 밖으로 피난민 행렬이 당도했습니다. 어떻게 조치하시겠습니까?',
     optionA: {
       label: '관창을 열어 수용 (은화 -120)',
       summary: '민심 +10 · 위명 +40 · 병종교본 +1',
@@ -603,7 +603,7 @@ export const IMPERIAL_EVENT_DEFS: ImperialEventDef[] = [
     id: 'evt_hermit_scholar',
     title: '산중 은사의 병법 강론',
     categoryLabel: '학문 · 인재',
-    description: '명성이 높은 은거 선비가 성채 장수들의 무예와 병법을 시험하고자 찾아왔습니다.',
+    description: '명성이 높은 은거 선비가 치소 장수들의 무예와 병법을 시험하고자 찾아왔습니다.',
     optionA: {
       label: '전군 연무 대회 개최 (은화 -150)',
       summary: '명장비결 +90 · 병서 잔편 +6 · 위명 +35',
@@ -621,7 +621,7 @@ export const IMPERIAL_EVENT_DEFS: ImperialEventDef[] = [
     id: 'evt_rich_harvest',
     title: '성내 풍년과 군량 잉여',
     categoryLabel: '내정 · 경제',
-    description: '올가을 기상이 순조로워 성채 일대에 넉넉한 수확이 거두어졌습니다.',
+    description: '올가을 기상이 순조로워 치소 일대에 넉넉한 수확이 거두어졌습니다.',
     optionA: {
       label: '백성에게 감세하고 성대히 베품',
       summary: '민심 +12 · 위명 +45 · 등용패 +1',
@@ -636,9 +636,9 @@ export const IMPERIAL_EVENT_DEFS: ImperialEventDef[] = [
   },
   {
     id: 'evt_blacksmith_master',
-    title: '명장 야철공의 성채 방문',
+    title: '명장 야철공의 치소 방문',
     categoryLabel: '공방 · 단조',
-    description: '강동의 명장 대장장이가 성채를 지나며 제련 비법을 전수하겠다고 합니다.',
+    description: '강동의 명장 대장장이가 치소를 지나며 제련 비법을 전수하겠다고 합니다.',
     optionA: {
       label: '대장간 가동 지원 (은화 -160)',
       summary: '제련석 +5 · 철광 +40 · 석재 +35',
@@ -655,7 +655,7 @@ export const IMPERIAL_EVENT_DEFS: ImperialEventDef[] = [
     id: 'evt_bandit_raid',
     title: '산적 무리의 보급로 출몰',
     categoryLabel: '치안 · 토벌',
-    description: '성채 외곽 산적들이 상단을 위협하고 있습니다.',
+    description: '치소 외곽 산적들이 상단을 위협하고 있습니다.',
     optionA: {
       label: '기병대 토벌 출격',
       summary: '치안 +12 · 은화 +240 · 초급병서 +2',
@@ -845,7 +845,7 @@ export const CITADEL_MILESTONES: CitadelMilestoneDef[] = [
   {
     id: 'cm_lv10',
     title: '성곽 요새화 기틀',
-    description: '성채 13개 시설 총합 레벨 Lv.10 달성',
+    description: '치소 13개 시설 총합 레벨 Lv.10 달성',
     metric: 'TOTAL_LEVEL',
     target: 10,
     reward: { gold: 450, wood: 45, iron: 45, stoneMat: 45, tickets: 1 },
@@ -853,7 +853,7 @@ export const CITADEL_MILESTONES: CitadelMilestoneDef[] = [
   {
     id: 'cm_officers4',
     title: '백관 분담 정무',
-    description: '성채 시설 관원 4명 이상 동시 배속',
+    description: '치소 시설 관원 4명 이상 동시 배속',
     metric: 'ASSIGNED_OFFICERS',
     target: 4,
     reward: { gold: 500, fame: 40, stones: 3, lowBooks: 2 },
@@ -861,7 +861,7 @@ export const CITADEL_MILESTONES: CitadelMilestoneDef[] = [
   {
     id: 'cm_adj3',
     title: '문명 구획 연계망',
-    description: '성채 문명 인접 시너지 3개 이상 동시 활성화',
+    description: '치소 문명 인접 시너지 3개 이상 동시 활성화',
     metric: 'ACTIVE_SYNERGY',
     target: 3,
     reward: { gold: 700, seals: 3, classManuals: 2, horseSummon: 1 },
@@ -869,7 +869,7 @@ export const CITADEL_MILESTONES: CitadelMilestoneDef[] = [
   {
     id: 'cm_lv25',
     title: '중원 거점 웅성',
-    description: '성채 13개 시설 총합 레벨 Lv.25 달성',
+    description: '치소 13개 시설 총합 레벨 Lv.25 달성',
     metric: 'TOTAL_LEVEL',
     target: 25,
     reward: { gold: 950, wood: 80, iron: 80, stoneMat: 80, masterBooks: 60, tickets: 2 },
@@ -877,7 +877,7 @@ export const CITADEL_MILESTONES: CitadelMilestoneDef[] = [
   {
     id: 'cm_wall2500',
     title: '철옹성 성방 축성',
-    description: '성채 총 성방력 2,500 이상 달성',
+    description: '치소 총 성방력 2,500 이상 달성',
     metric: 'WALL_DEFENSE',
     target: 2500,
     reward: { gold: 1200, stones: 6, seals: 4, midBooks: 2 },
@@ -885,7 +885,7 @@ export const CITADEL_MILESTONES: CitadelMilestoneDef[] = [
   {
     id: 'cm_lv45',
     title: '패업 왕도 완성',
-    description: '성채 13개 시설 총합 레벨 Lv.45 달성',
+    description: '치소 13개 시설 총합 레벨 Lv.45 달성',
     metric: 'TOTAL_LEVEL',
     target: 45,
     reward: { gold: 2000, fame: 150, masterBooks: 150, tickets: 3, legendBooks: 1 },
@@ -962,8 +962,8 @@ export function buildCitadelDefenseMission(day: number, castleTotalLv: number): 
 
   return {
     id: `citadel_defense_d${day}`,
-    title: `[성채 방어전] ${bossName} 약탈대 격퇴`,
-    region: '주공 성채 외곽',
+    title: `[치소 방어전] ${bossName} 약탈대 격퇴`,
+    region: '주공 치소 외곽',
     category: 'PEOPLES_REBELLION',
     type: 'SIEGE',
     difficulty,
@@ -974,8 +974,8 @@ export function buildCitadelDefenseMission(day: number, castleTotalLv: number): 
     enemyFormationId: 'ARROW',
     tacticalDoctrine: '아군 성벽 방어전 · 치안/민심 사수',
     tacticalDoctrineDesc: '아군 시작 진영이 모두 [요새] 지형으로 배치되어 방어·회피·지형 회복 혜택을 받습니다.',
-    bonusDropHint: '승리 시 치안 +6 · 민심 +4 · 성채 자재 대량 확보',
-    description: `성채 보급로를 노리고 침공한 ${bossName}의 기습 부대를 요새 성벽에서 요격하고 백성과 군량을 지켜내세요.`,
+    bonusDropHint: '승리 시 치안 +6 · 민심 +4 · 치소 자재 대량 확보',
+    description: `치소 보급로를 노리고 침공한 ${bossName}의 기습 부대를 요새 성벽에서 요격하고 백성과 군량을 지켜내세요.`,
     rewardsPreview: {
       gold: 360 + difficulty * 90,
       fame: 45 + difficulty * 12,

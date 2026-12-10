@@ -16,8 +16,12 @@ import {
   Lock,
   Unlock,
   Play,
+  Castle,
+  Store,
+  RotateCcw,
 } from 'lucide-react';
 import {
+  BACKDROP_WAR_MAP,
   ENEMY_TEMPLATES,
   FORMATIONS,
   HERO_TEMPLATES,
@@ -130,6 +134,10 @@ interface TrainingGroundViewProps {
   ) => string;
   onToggleTrainingSkill: (heroId: string, skillId: string) => void;
   onUpgradeSkill: (heroId: string, skillId: string) => void;
+  onBackToCitadel?: () => void;
+  onOpenHeroRoster?: () => void;
+  onOpenMarket?: () => void;
+  onOpenExpedition?: () => void;
 }
 
 type TrainingSubTab = 'BATTLEFIELD' | 'RPG_TRAITS' | 'FORMATIONS' | 'ORB_SHOP' | 'SKILLS';
@@ -175,6 +183,10 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
   onUseStoredTrainingBook,
   onToggleTrainingSkill,
   onUpgradeSkill,
+  onBackToCitadel,
+  onOpenHeroRoster,
+  onOpenMarket,
+  onOpenExpedition,
 }) => {
   const ownedHeroes = useMemo(() => Object.values(roster), [roster]);
   const [subTab, setSubTab] = useState<TrainingSubTab>('BATTLEFIELD');
@@ -300,70 +312,170 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
       data-testid="training-ground-view"
       className={compact ? 'space-y-3' : 'space-y-4'}
     >
-      {/* Top Banner */}
-      <div className="rounded-xl border border-[#7C5A34] bg-gradient-to-r from-[#231712] via-[#341E15] to-[#231712] p-4 shadow-xl">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <Swords className="w-5 h-5 text-[#F5B041]" />
-              <h1 className="text-base @xl:text-xl font-extrabold text-[#FFF1D6]">
-                연무장 (특수 전장 · 특성강화 · 진형 연마 · 보주 각인)
-              </h1>
-            </div>
-            <p className="text-xs text-[#D7C3A3]">
-              삼국지 및 세계사 명전투 기반의 연무 전장에서 [연무 증표]를 얻어 특성강화와 진형을 연마하고, 보주 각인·능력 상점·보급품까지 한 번에 정비하세요.
-            </p>
-          </div>
+      {/* Panoramic 연무장 Command Courtyard (IMG_8740 레퍼런스 기반) */}
+      <div className="relative overflow-hidden rounded-2xl border-2 border-[#7C5A34] bg-[#1D150F] shadow-2xl">
+        <img
+          src={BACKDROP_WAR_MAP}
+          alt="연무장 전경"
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(24,16,11,0.78) 0%, rgba(30,20,13,0.62) 55%, rgba(20,14,10,0.92) 100%)',
+          }}
+        />
 
-          <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono-num">
-            <div
-              data-testid="training-tokens-badge"
-              className="rounded-lg bg-[#160F0B] border border-[#5ED098]/60 px-3 py-1.5"
-            >
-              <span className="text-[#9BE8BA] mr-1.5">연무 증표</span>
-              <strong className="text-[#5ED098] tabular-nums">{trainingTokens.toLocaleString()}</strong>
+        <div className="relative z-10 p-3.5 @xl:p-4 space-y-3">
+          {/* Top Bar: 시즌 효과 + 우측 회수/상점/점장대/치소로 */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1A120D]/90 border border-[#8E6A3D] text-xs font-extrabold text-[#FFE6B0]">
+                <Swords className="w-4 h-4 text-[#F5B041]" />
+                <span>연무장 · 이번 시즌 효과</span>
+              </div>
+              <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#160F0B]/85 border border-[#5B4329] text-[11px] font-mono-num text-[#DFCAA2]">
+                <span>회피+{rpgTotals.evadePct}%</span>
+                <span>·</span>
+                <span>치명+{rpgTotals.critRatePct}%</span>
+                <span>·</span>
+                <span>경감+{rpgTotals.dmgReductionPct}%</span>
+                {activeTrainingSupplyId && (
+                  <>
+                    <span>·</span>
+                    <span className="text-[#7BE3B0] font-bold">
+                      {TRAINING_SUPPLIES[activeTrainingSupplyId].name} 장착
+                    </span>
+                  </>
+                )}
+              </div>
             </div>
-            <div className="rounded-lg bg-[#160F0B] border border-[#5B4329] px-3 py-1.5">
-              <span className="text-[#B7A180] mr-1.5">성혼보주</span>
-              <strong className="text-[#D8B4FE] tabular-nums">{totalOrbsOwned}개</strong>
-            </div>
-            <div className="rounded-lg bg-[#160F0B] border border-[#5B4329] px-3 py-1.5">
-              <span className="text-[#B7A180] mr-1.5">연무 비서</span>
-              <strong className="text-[#F5C469] tabular-nums">{totalStoredTrainingBooks}권</strong>
-            </div>
-          </div>
-        </div>
 
-        {/* Sub-tabs */}
-        <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-[#5A3F27]">
-          {(
-            [
-              { id: 'BATTLEFIELD', label: '연무 전장 · 보급품', icon: Flame },
-              { id: 'RPG_TRAITS', label: '특성강화 (연마)', icon: ShieldCheck },
-              { id: 'FORMATIONS', label: '진형 연마 · 해금', icon: Compass },
-              { id: 'ORB_SHOP', label: '보주 각인 · 능력 상점', icon: Sparkles },
-              { id: 'SKILLS', label: '비전 스킬 뽑기 · 편성', icon: Dices },
-            ] as const
-          ).map((tab) => {
-            const Icon = tab.icon;
-            const active = subTab === tab.id;
-            return (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
               <button
-                key={tab.id}
                 type="button"
-                data-testid={`training-tab-${tab.id.toLowerCase()}`}
-                onClick={() => setSubTab(tab.id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                  active
-                    ? 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] text-[#17110A] shadow'
-                    : 'bg-[#19120D] border border-[#4E3A26] text-[#D7C4A5] hover:border-[#A47D44]'
-                }`}
+                onClick={() => {
+                  onSelectTrainingSupply(null);
+                  setFeedback('장착된 연무 보급품을 회수했습니다.');
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#2B1F15]/90 hover:bg-[#3F2E1F] border border-[#7C5E37] text-[#F5D689] font-bold cursor-pointer"
               >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{tab.label}</span>
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>회수</span>
               </button>
-            );
-          })}
+              <button
+                type="button"
+                onClick={() => (onOpenMarket ? onOpenMarket() : setSubTab('ORB_SHOP'))}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#2B1F15]/90 hover:bg-[#3F2E1F] border border-[#7C5E37] text-[#FFE4A0] font-bold cursor-pointer"
+              >
+                <Store className="w-3.5 h-3.5" />
+                <span>상점</span>
+              </button>
+              {onOpenHeroRoster && (
+                <button
+                  type="button"
+                  onClick={onOpenHeroRoster}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#2B1F15]/90 hover:bg-[#3F2E1F] border border-[#7C5E37] text-[#99D6FF] font-bold cursor-pointer"
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>점장대</span>
+                </button>
+              )}
+              {onBackToCitadel && (
+                <button
+                  type="button"
+                  data-testid="training-back-to-chiso"
+                  onClick={onBackToCitadel}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gradient-to-b from-[#6E502A] to-[#4A351B] hover:brightness-110 border border-[#DFB468] text-[#FFF1CF] font-extrabold cursor-pointer shadow"
+                >
+                  <Castle className="w-3.5 h-3.5" />
+                  <span>치소로</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Center Courtyard Callouts (편대 방안 / 육성 방안 / 화수분 보상 & 보유 재화) */}
+          <div className="grid grid-cols-1 @md:grid-cols-3 gap-2.5">
+            <button
+              type="button"
+              onClick={() => setSubTab('FORMATIONS')}
+              className="p-2.5 rounded-xl bg-[#20160F]/88 hover:bg-[#2E2015]/95 border border-[#8E6A3D]/80 text-left flex items-center justify-between gap-2 cursor-pointer transition-colors"
+            >
+              <div>
+                <div className="text-xs font-extrabold text-[#FFE5A8]">편대 방안 · 진형 연마</div>
+                <div className="text-[11px] text-[#CEB896]">
+                  해금 진형 {unlockedFormations.length}종 · 진형 강화·도해
+                </div>
+              </div>
+              <Compass className="w-5 h-5 text-[#F2C15A] shrink-0" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSubTab('RPG_TRAITS')}
+              className="p-2.5 rounded-xl bg-[#20160F]/88 hover:bg-[#2E2015]/95 border border-[#8E6A3D]/80 text-left flex items-center justify-between gap-2 cursor-pointer transition-colors"
+            >
+              <div>
+                <div className="text-xs font-extrabold text-[#FFE5A8]">육성 방안 · 특성 강화</div>
+                <div className="text-[11px] text-[#CEB896]">
+                  보유 장수 {ownedHeroes.length}명 · 연무 특성 영구 성장
+                </div>
+              </div>
+              <ShieldCheck className="w-5 h-5 text-[#7BE3B0] shrink-0" />
+            </button>
+
+            <div className="p-2.5 rounded-xl bg-[#1A130D]/90 border border-[#6E5436] flex items-center justify-between gap-2 text-xs font-mono-num">
+              <div>
+                <div className="text-[11px] font-bold text-[#9BE8BA]">화수분 · 연무 증표</div>
+                <div
+                  data-testid="training-tokens-badge"
+                  className="text-sm font-black text-[#5ED098] tabular-nums"
+                >
+                  {trainingTokens.toLocaleString()} 증표
+                </div>
+              </div>
+              <div className="text-right text-[11px] text-[#D7C3A3]">
+                <div>보주 {totalOrbsOwned}개</div>
+                <div>비서 {totalStoredTrainingBooks}권</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Sub-tabs */}
+          <div className="flex flex-wrap gap-2 pt-2 border-t border-[#5A3F27]">
+            {(
+              [
+                { id: 'BATTLEFIELD', label: '연무 전장 · 보급품', icon: Flame },
+                { id: 'RPG_TRAITS', label: '특성강화 (연마)', icon: ShieldCheck },
+                { id: 'FORMATIONS', label: '진형 연마 · 해금', icon: Compass },
+                { id: 'ORB_SHOP', label: '보주 각인 · 능력 상점', icon: Sparkles },
+                { id: 'SKILLS', label: '비전 스킬 뽑기 · 편성', icon: Dices },
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon;
+              const active = subTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  data-testid={`training-tab-${tab.id.toLowerCase()}`}
+                  onClick={() => setSubTab(tab.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                    active
+                      ? 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] text-[#17110A] shadow'
+                      : 'bg-[#19120D] border border-[#4E3A26] text-[#D7C4A5] hover:border-[#A47D44]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -1493,6 +1605,59 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* Bottom 연무장 Action Dock (IMG_8740: 무장 / 육성 / 군사시장 / 진형·모의전 / 녹색 출정) */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#1A130D] border border-[#6E5436] shadow-lg">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => (onOpenHeroRoster ? onOpenHeroRoster() : setSubTab('ORB_SHOP'))}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-gradient-to-b from-[#453322] to-[#2B1F14] hover:brightness-110 border border-[#9E7B48] text-xs font-extrabold text-[#FFF0CE] cursor-pointer"
+          >
+            <Users className="w-3.5 h-3.5 text-[#99D6FF]" />
+            <span>무장</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('RPG_TRAITS')}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-gradient-to-b from-[#453322] to-[#2B1F14] hover:brightness-110 border border-[#9E7B48] text-xs font-extrabold text-[#FFF0CE] cursor-pointer"
+          >
+            <ArrowUpCircle className="w-3.5 h-3.5 text-[#7BE3B0]" />
+            <span>육성</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => (onOpenMarket ? onOpenMarket() : setSubTab('ORB_SHOP'))}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-gradient-to-b from-[#453322] to-[#2B1F14] hover:brightness-110 border border-[#9E7B48] text-xs font-extrabold text-[#FFF0CE] cursor-pointer"
+          >
+            <ShoppingBag className="w-3.5 h-3.5 text-[#F2C15A]" />
+            <span>군사시장</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('FORMATIONS')}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-gradient-to-b from-[#453322] to-[#2B1F14] hover:brightness-110 border border-[#9E7B48] text-xs font-extrabold text-[#FFF0CE] cursor-pointer"
+          >
+            <Compass className="w-3.5 h-3.5 text-[#F5B041]" />
+            <span>진형·모의전</span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (TRAINING_BATTLEFIELDS[0]) {
+              onLaunchTrainingBattle(TRAINING_BATTLEFIELDS[0].id);
+            } else {
+              onOpenExpedition?.();
+            }
+          }}
+          className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-gradient-to-b from-[#3E8F64] to-[#1D5234] hover:brightness-110 border-2 border-[#7CE2AC] text-xs font-black text-white shadow cursor-pointer"
+        >
+          <Play className="w-3.5 h-3.5 fill-current" />
+          <span>연무 출정</span>
+        </button>
+      </div>
     </div>
   );
 };

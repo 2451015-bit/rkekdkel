@@ -2692,7 +2692,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             </span>
                           </>
                         ) : (
-                          <span className="text-[#9E8B74]">마구간 배속 군마 없음 (성채 경영에서 배속)</span>
+                          <span className="text-[#9E8B74]">마구간 배속 군마 없음 (치소 경영에서 배속)</span>
                         )}
                       </div>
                     </div>
@@ -2941,7 +2941,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#F5D689] hover:underline cursor-pointer"
                       >
                         <Hammer className="w-3 h-3" />
-                        <span>성채 보물 공방 (투자 Lv.{citadelMasterForgeInvestment}) →</span>
+                        <span>치소 보물 공방 (투자 Lv.{citadelMasterForgeInvestment}) →</span>
                       </button>
                     )}
                   </div>
@@ -3344,7 +3344,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#D4A853] bg-[#302312] hover:brightness-110 text-[11px] font-bold text-[#FFF2D4] whitespace-nowrap cursor-pointer"
                           >
                             <Hammer className="w-3 h-3" />
-                            <span>성채 보물 공방 이동</span>
+                            <span>치소 보물 공방 이동</span>
                           </button>
                         )}
                       </div>
@@ -3464,7 +3464,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                               ) : (
                                 <div className="p-2 rounded border border-[#423224] bg-[#140F0B]/80 text-[10px] text-[#A89882] leading-snug">
                                   <span className="font-bold text-[#E5C687] block mb-0.5">
-                                    성채 공방 제작 전용
+                                    치소 공방 제작 전용
                                   </span>
                                   {previewInfo?.plannedRole ?? slotDef.roleSummary}
                                 </div>
@@ -3523,7 +3523,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                   onClick={() => onOpenCitadelCraft?.()}
                                   className="w-full py-1.5 px-2 rounded border border-[#7E633B] bg-[#241B14] hover:bg-[#34261B] text-[11px] font-bold text-[#F5D689] cursor-pointer"
                                 >
-                                  성채 공방에서 {slotDef.name} 제작 →
+                                  치소 공방에서 {slotDef.name} 제작 →
                                 </button>
                               )}
                             </div>
