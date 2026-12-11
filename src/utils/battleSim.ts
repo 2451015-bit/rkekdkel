@@ -77,6 +77,9 @@ import {
   evaluateCollections,
   evaluateLegionResonance,
   evaluateMasterTreasureLoadout,
+  executeUnifiedBossMechanicTurn,
+  executeUnifiedComboSkill,
+  getAvailableComboSkillsForUnit,
   getBaekmaCounterBlockChance,
   getBingzhouCritMultiplier,
   getBingzhouCritSplashProfile,
@@ -1020,14 +1023,15 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     u: BattleUnit,
     type: BattleUnit['statuses'][number]['type'],
     turns: number,
-    attacker?: BattleUnit
-  ) => {
+    attacker?: BattleUnit,
+    baseChance = 1
+  ): boolean => {
     let effectiveTurns = turns;
     if (NEGATIVE_STATUS_TYPES.includes(type)) {
-      if (unitHasTreasure(u, 'hlm_mythic_dragon_crown') && rng() < 0.48) return;
-      if (unitHasTreasure(u, 'hlm_fengchi_crown') && rng() < 0.4) return;
-      const eff = computeEffectiveStatusChance(1, attacker, u, type, units);
-      if (eff < 1 && rng() >= eff) return;
+      if (unitHasTreasure(u, 'hlm_mythic_dragon_crown') && rng() < 0.48) return false;
+      if (unitHasTreasure(u, 'hlm_fengchi_crown') && rng() < 0.4) return false;
+      const eff = computeEffectiveStatusChance(baseChance, attacker, u, type, units);
+      if (eff < 1 && rng() >= eff) return false;
       if (
         attacker &&
         attacker.specialRegimentId === 'simgong_guixin' &&
@@ -1046,6 +1050,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       }
     }
     u.statuses = [...u.statuses.filter((s) => s.type !== type), { type, turns: effectiveTurns }];
+    return true;
   };
 
   // 현무철옹위 학소 전승 개전 수호: 자신 및 반경 3칸 후방지원 아군에게 2턴 SHIELD + DEF_UP
@@ -1247,7 +1252,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
 
   const runSkill = (caster: BattleUnit, skill: SkillDef, tx: number, ty: number) => {
     const skillLv = caster.skillLevels[skill.id] ?? 1;
-    caster.sp = Math.max(0, caster.sp - getSkillEffectiveSpCost(skill, skillLv));
+    caster.sp = skill.consumesAllSp ? 0 : Math.max(0, caster.sp - getSkillEffectiveSpCost(skill, skillLv));
     caster.cooldowns = { ...caster.cooldowns, [skill.id]: skill.cooldown };
     caster.hasActed = true;
     caster.hasMoved = true;
@@ -2158,6 +2163,15 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       }
 
       const distAfterMove = manhattanDist(ally.x, ally.y, bestTarget.x, bestTarget.y);
+      const readyCombos = getAvailableComboSkillsForUnit({
+        caster: ally,
+        allUnits: units,
+        bonds,
+      });
+      const chosenCombo = readyCombos
+        .filter(({ combo }) => distAfterMove <= combo.range)
+        .sort((a, b) => b.combo.powerRatio - a.combo.powerRatio)[0];
+
       const allySkills = allyAllSkillIds
         .map((sid) => SKILLS[sid])
         .filter((sk): sk is SkillDef => {
@@ -2167,7 +2181,21 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         });
 
       const newEffRange = getEffectiveAttackRange(ally, tiles[ally.y][ally.x]);
-      if (allySkills.length > 0) {
+      if (chosenCombo) {
+        executeUnifiedComboSkill({
+          caster: ally,
+          partner: chosenCombo.partner,
+          combo: chosenCombo.combo,
+          tx: bestTarget.x,
+          ty: bestTarget.y,
+          allUnits: units,
+          tiles,
+          weather: mission.weather,
+          formationId,
+          formationDocLv: preset.formationLevel,
+          applyStatus,
+        });
+      } else if (allySkills.length > 0) {
         const chosen = [...allySkills].sort((a, b) => (b.powerRatio * 100 + b.aoeRadius * 20) - (a.powerRatio * 100 + a.aoeRadius * 20))[0];
         runSkill(ally, chosen, bestTarget.x, bestTarget.y);
       } else if (distAfterMove <= newEffRange) {
@@ -2198,45 +2226,13 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       }
 
       if (enemy.isBoss && enemy.bossSkillMechanicId && turn % 2 === 0) {
-        const mech = enemy.bossSkillMechanicId;
-        if (mech === 'HEGEMON_BARRIER') {
-          applyStatus(enemy, 'SHIELD', 1);
-          applyStatus(enemy, 'DEF_UP', 1);
-        } else if (mech === 'INFERNO_DOMAIN') {
-          for (const a of units) {
-            if (a.team === 'ALLY' && a.hp > 0 && manhattanDist(enemy.x, enemy.y, a.x, a.y) <= 2) {
-              applyStatus(a, 'BURN', 2, enemy);
-              applyStatus(a, 'MORALE_DOWN', 1, enemy);
-            }
-          }
-        } else if (mech === 'PHANTOM_DOPPEL') {
-          const nearAlly = units
-            .filter((a) => a.team === 'ALLY' && a.hp > 0)
-            .sort((a, b) => manhattanDist(enemy.x, enemy.y, a.x, a.y) - manhattanDist(enemy.x, enemy.y, b.x, b.y))[0];
-          if (nearAlly) {
-            const bossMit = 1 - (nearAlly.debuffMitigation?.bossMechanicMitigationRatio ?? 0);
-            nearAlly.sp = Math.max(0, nearAlly.sp - Math.round(20 * bossMit));
-            if (rng() < 0.45) applyStatus(nearAlly, 'STUN', 1, enemy);
-          }
-        } else if (mech === 'THUNDER_JUDGMENT' && enemy.hp <= enemy.stats.maxHp * 0.65) {
-          for (const a of units) {
-            if (a.team === 'ALLY' && a.hp > 0) {
-              const magRed = (a.stats.magDef ?? 0) * 0.65;
-              const redMult = 1 - Math.min(0.45, (a.stats.dmgReductionPct ?? 0) / 100);
-              const bossMit = 1 - (a.debuffMitigation?.bossMechanicMitigationRatio ?? 0);
-              const lDmg = Math.max(6, Math.round((enemy.stats.mag * 0.55 - magRed) * redMult * bossMit));
-              a.hp = Math.max(0, a.hp - lDmg);
-              if (a.hp > 0 && rng() < 0.35) applyStatus(a, 'STUN', 1, enemy);
-            }
-          }
-        } else if (mech === 'BLOOD_BERSERK') {
-          applyStatus(enemy, 'ATK_UP', 1);
-          enemy.hp = Math.min(enemy.stats.maxHp, enemy.hp + Math.round(enemy.stats.maxHp * 0.05));
-        } else if (mech === 'FROST_SHACKLE') {
-          for (const a of units) {
-            if (a.team === 'ALLY' && a.hp > 0) applyStatus(a, 'SLOW', 1, enemy);
-          }
-        }
+        executeUnifiedBossMechanicTurn({
+          boss: enemy,
+          turn,
+          units,
+          tiles,
+          applyStatus,
+        });
       }
 
       const readyEnemySkills = [enemy.signatureSkillId, ...enemy.equippedSkillIds]

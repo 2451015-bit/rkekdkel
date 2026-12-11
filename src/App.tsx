@@ -321,6 +321,7 @@ import {
   rollTrainingGachaToWarehouse,
   sanitizeHeroSkillIsolation,
   syncAutoUnlockedNurtureSkills,
+  toggleHeroGeneralSkillEquip,
   toggleHeroNurtureSkillEquip,
   toggleHeroTrainingSkillEquip,
   unlockNurtureSkillEarly,
@@ -4336,20 +4337,11 @@ export default function App() {
     setSave((prev) => {
       const h = prev.roster[heroId];
       if (!h) return prev;
-      const equipped = h.equippedSkillIds.includes(skillId);
-      let nextIds: string[];
-      if (equipped) {
-        nextIds = h.equippedSkillIds.filter((id) => id !== skillId);
-      } else {
-        if (h.equippedSkillIds.length >= MAX_EQUIPPED_SKILLS) {
-          nextIds = [...h.equippedSkillIds.slice(1), skillId];
-        } else {
-          nextIds = [...h.equippedSkillIds, skillId];
-        }
-      }
+      const nextHero = toggleHeroGeneralSkillEquip(h, skillId);
+      if (nextHero === h) return prev;
       return {
         ...prev,
-        roster: { ...prev.roster, [heroId]: { ...h, equippedSkillIds: nextIds } },
+        roster: { ...prev.roster, [heroId]: nextHero },
       };
     });
   };

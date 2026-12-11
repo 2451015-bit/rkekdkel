@@ -118,6 +118,9 @@ export const EXTRA_EFFECTS_BY_SKILL_ID: Record<string, SkillExtraEffect[]> = {
       if (id === 'bk_mythic_hetu_oracle') {
         base.push({ kind: 'ALLY_SP', amount: 12, targetScope: 'AFFECTED' });
       }
+      if (id === 'tg_cleanse_rain') {
+        base.push({ kind: 'ALLY_STATUS', status: 'DEF_UP', turns: 1, targetScope: 'AFFECTED' });
+      }
       return [id, base];
     })
   ),
@@ -130,6 +133,15 @@ export const EXTRA_EFFECTS_BY_SKILL_ID: Record<string, SkillExtraEffect[]> = {
   awk_peach_sanctuary: [
     { kind: 'ALLY_STATUS', status: 'ATK_UP', turns: 2, targetScope: 'AFFECTED' },
     { kind: 'ALLY_SP', amount: 20, targetScope: 'AFFECTED', popupLabel: '도원 SP+20' },
+  ],
+  awk_grand_coalition_array: [
+    { kind: 'ALLY_SP', amount: 16, targetScope: 'AFFECTED', popupLabel: '합종 SP+16' },
+  ],
+  awk_twin_qiao_lotus: [
+    { kind: 'ALLY_SP', amount: 14, targetScope: 'AFFECTED', popupLabel: '연화 SP+14' },
+  ],
+  tg_field_surgery: [
+    { kind: 'ALLY_STATUS', status: 'SHIELD', turns: 2, targetScope: 'AFFECTED' },
   ],
 
   // === SUPPORT ===
@@ -177,7 +189,11 @@ export const EXTRA_EFFECTS_BY_SKILL_ID: Record<string, SkillExtraEffect[]> = {
     { kind: 'ALLY_STATUS', status: 'ATK_UP', turns: 2, targetScope: 'AFFECTED' },
   ],
   tac_iron_aegis: [{ kind: 'ALLY_STATUS', status: 'DEF_UP', turns: 2, targetScope: 'AFFECTED' }],
-  tg_iron_fortress: [{ kind: 'ALLY_STATUS', status: 'DEF_UP', turns: 2, targetScope: 'AFFECTED' }],
+  tg_iron_fortress: [
+    { kind: 'ALLY_STATUS', status: 'DEF_UP', turns: 2, targetScope: 'AFFECTED' },
+    { kind: 'SELF_GUARD' },
+  ],
+  tg_battle_cry: [{ kind: 'NEARBY_ENEMY_STATUS', status: 'MORALE_DOWN', turns: 1, radius: 1 }],
   rlt_sk_golden_wall: [{ kind: 'ALLY_STATUS', status: 'DEF_UP', turns: 2, targetScope: 'AFFECTED' }],
   bk_sunzi_stratagem: [{ kind: 'ALLY_STATUS', status: 'DEF_UP', turns: 2, targetScope: 'AFFECTED' }],
   shp_swift_oar: [{ kind: 'ALLY_STATUS', status: 'DEF_UP', turns: 2, targetScope: 'AFFECTED' }],
@@ -286,9 +302,21 @@ export const EXTRA_EFFECTS_BY_SKILL_ID: Record<string, SkillExtraEffect[]> = {
   ],
   shp_dragon_ram: [{ kind: 'SELF_STATUS', status: 'SHIELD', turns: 2 }],
   awk_xuezong_mandate_scroll: [
-    { kind: 'ALLY_STATUS', status: 'ATK_UP', turns: 2, targetScope: 'AFFECTED', popupLabel: '공방↑' },
-    { kind: 'ALLY_STATUS', status: 'DEF_UP', turns: 2, targetScope: 'AFFECTED' },
+    { kind: 'ALLY_STATUS', status: 'ATK_UP', turns: 2, radius: 2, targetScope: 'AROUND_CASTER', popupLabel: '공방↑' },
+    { kind: 'ALLY_STATUS', status: 'DEF_UP', turns: 2, radius: 2, targetScope: 'AROUND_CASTER' },
   ],
+  awk_sage_sovereign_array: [
+    { kind: 'ENEMY_STATUS', status: 'CONFUSION', turns: 1, chance: 0.55, logLabel: '수화 교란(1턴 혼란)' },
+    { kind: 'ALLY_SP', amount: 8, radius: 2, targetScope: 'AROUND_CASTER', popupLabel: '수화 +8SP' },
+  ],
+  awk_wancheng_phantom: [
+    { kind: 'DISPEL_ENEMY_BUFFS' },
+    { kind: 'ENEMY_STATUS', status: 'MORALE_DOWN', turns: 2 },
+  ],
+  awk_moon_goddess_requiem: [
+    { kind: 'ENEMY_STATUS', status: 'SLOW', turns: 2 },
+  ],
+  tg_wind_disrupt: [{ kind: 'DISPEL_ENEMY_BUFFS' }],
   sig_xuezong_wu_chronicle: [
     { kind: 'ALLY_SP', amount: 6, radius: 2, targetScope: 'AROUND_CASTER', popupLabel: 'SP+6' },
     { kind: 'ALLY_HEAL_PCT', pct: 0.06, minAmt: 6, radius: 2, targetScope: 'AROUND_CASTER' },
@@ -704,11 +732,16 @@ export function auditSkillDuplicationSummary(
   const comboBySig = new Map<string, ComboSkillDef[]>();
   for (const c of comboList) {
     const key = JSON.stringify({
+      type: c.type ?? 'PHYSICAL',
       element: c.element,
       spCost: c.spCost,
+      cooldown: c.cooldown ?? 3,
       range: c.range,
       aoeRadius: c.aoeRadius,
       powerRatio: c.powerRatio,
+      statusEffect: c.statusEffect ?? null,
+      statusDuration: c.statusDuration ?? 0,
+      statusChance: c.statusChance ?? 1,
     });
     const list = comboBySig.get(key);
     if (list) list.push(c);

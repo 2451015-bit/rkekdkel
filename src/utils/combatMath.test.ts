@@ -263,13 +263,21 @@ import {
   evaluateDuelExchange,
   computeEffectiveStatusChance,
   feedHorse,
+  COMBO_PARTNER_SP_COST,
+  applySkillHealExtraEffects,
+  applySkillOffensePostCastExtraEffects,
+  executeUnifiedBossMechanicTurn,
+  executeUnifiedComboSkill,
   getAllEnemyThreatTiles,
+  getAvailableComboSkillsForUnit,
   getBaekmaCounterBlockChance,
   getBaekmaReflectDmgReduction,
+  getBossMechanicTelegraphs,
   getCheonsimHealConvertRatio,
   getCheonsimSanctuaryAura,
   getCheonsimTalismanStrikeBonus,
   getCitadelReadinessStanceDef,
+  getComboSkillOptionsForUnit,
   getEffectiveAttackRange,
   getElementMultiplier,
   getGuixinDebuffBonus,
@@ -389,6 +397,7 @@ import {
   resolveSkillAcquisitionSource,
   resolveSkillEffectFamily,
   sanitizeHeroSkillIsolation,
+  toggleHeroGeneralSkillEquip,
 } from './combatMath';
 
 const ALL_FORMATIONS: FormationId[] = [
@@ -6297,10 +6306,10 @@ test('Skill duplication audit verifies zero general/equipment/combo duplicates a
   assert.equal(audit.comboExactDuplicateGroups.length, 0);
 
   // 템플릿 공유 및 고유/보호 스킬 보존 수치 정확성 검증
-  assert.equal(audit.templateSharingTotalCount, 168);
-  assert.equal(audit.exactIdenticalTotalCount, 42);
-  assert.equal(audit.sharedTemplateOnlyCount, 126);
-  assert.equal(audit.awakenedExactDuplicateGroups.length, 1);
+  assert.equal(audit.templateSharingTotalCount, 163);
+  assert.equal(audit.exactIdenticalTotalCount, 40);
+  assert.equal(audit.sharedTemplateOnlyCount, 123);
+  assert.equal(audit.awakenedExactDuplicateGroups.length, 0);
   assert.equal(audit.nurtureExactDuplicateGroups.length, 17);
   assert.equal(audit.regimentExactDuplicateGroups.length, 2);
   assert.equal(audit.heroUniquePreservedCount, 416);
@@ -6341,6 +6350,337 @@ test('Centralized legacy skill ID migration safely preserves books, skill levels
     tac_calm__B: 4,
   });
 });
+
+test('Awakened heals restore ally SP, mandate scroll buffs around caster, and non-protected cooldowns avoid 1-turn infinite loops', () => {
+  const caster = makeBattleUnitFixture('liubei', 'CRANE', 'ALLY', 2, 2);
+  const ally1 = makeBattleUnitFixture('guanyu', 'CRANE', 'ALLY', 3, 2);
+  ally1.sp = 30;
+  const ally2 = makeBattleUnitFixture('zhangfei', 'CRANE', 'ALLY', 2, 3);
+  ally2.sp = 40;
+  const farEnemy = makeBattleUnitFixture('caocao', 'SQUARE', 'ENEMY', 4, 2);
+
+  applySkillHealExtraEffects({
+    caster,
+    skill: SKILLS.awk_grand_coalition_array,
+    affectedAllies: [caster, ally1, ally2],
+    callbacks: {
+      applyStatus: (target, st, turns) => {
+        target.statuses = [...target.statuses.filter((s) => s.type !== st), { type: st, turns }];
+      },
+    },
+  });
+  assert.equal(ally1.sp, 46);
+  assert.equal(ally2.sp, 56);
+
+  const daqiao = makeBattleUnitFixture('daqiao', 'CRANE', 'ALLY', 2, 2);
+  const ally3 = makeBattleUnitFixture('xiaoqiao', 'CRANE', 'ALLY', 2, 3);
+  ally3.sp = 25;
+  applySkillHealExtraEffects({
+    caster: daqiao,
+    skill: SKILLS.awk_twin_qiao_lotus,
+    affectedAllies: [daqiao, ally3],
+    callbacks: {
+      applyStatus: (target, st, turns) => {
+        target.statuses = [...target.statuses.filter((s) => s.type !== st), { type: st, turns }];
+      },
+    },
+  });
+  assert.equal(ally3.sp, 39);
+
+  // awk_xuezong_mandate_scroll buffs allies AROUND_CASTER within radius 2 without buffing enemies
+  const xuezong = makeBattleUnitFixture('xuezong', 'CRANE', 'ALLY', 1, 2);
+  const nearAlly = makeBattleUnitFixture('tianyu', 'CRANE', 'ALLY', 2, 2);
+  nearAlly.statuses = [];
+  farEnemy.statuses = [];
+  applySkillOffensePostCastExtraEffects({
+    caster: xuezong,
+    skill: SKILLS.awk_xuezong_mandate_scroll,
+    tx: 4,
+    ty: 2,
+    affectedAllies: [],
+    allUnits: [xuezong, nearAlly, farEnemy],
+    hadCrit: false,
+    kills: 0,
+    callbacks: {
+      applyStatus: (target, st, turns) => {
+        target.statuses = [...target.statuses.filter((s) => s.type !== st), { type: st, turns }];
+      },
+    },
+  });
+  assert.ok(nearAlly.statuses.some((s) => s.type === 'ATK_UP'));
+  assert.ok(nearAlly.statuses.some((s) => s.type === 'DEF_UP'));
+  assert.equal(farEnemy.statuses.length, 0);
+
+  // Non-protected offensive/support skills no longer use cooldown: 1 (0 real turn wait), except rapid stg_nancham & protected reg_*
+  const cooldown1SafeSet = new Set(['stg_nancham']);
+  for (const sk of Object.values(SKILLS)) {
+    if (sk.isPassive || sk.id.startsWith('reg_')) continue;
+    if (cooldown1SafeSet.has(sk.id)) continue;
+    assert.ok(sk.cooldown === 0 || sk.cooldown >= 2, `Non-protected skill ${sk.id} should not have cooldown=${sk.cooldown}`);
+  }
+  assert.ok(SKILLS.stg_simgong.cooldown >= 2);
+  assert.ok(SKILLS.sig_tianyu_frontier_pacify.cooldown >= 2);
+});
+
+test('COMBO_SKILLS normalize type/cooldown/partner SP/status effects across options and unified execution', () => {
+  assert.equal(COMBO_SKILLS.length, 32);
+  for (const c of COMBO_SKILLS) {
+    assert.ok(c.type === 'PHYSICAL' || c.type === 'STRATAGEM', `Combo ${c.id} missing type`);
+    assert.ok((c.cooldown ?? 0) >= 3, `Combo ${c.id} missing cooldown >= 3`);
+    assert.ok(Boolean(c.statusEffect), `Combo ${c.id} missing statusEffect`);
+    assert.ok((c.statusChance ?? 0) > 0 && (c.statusChance ?? 0) <= 1, `Combo ${c.id} invalid statusChance`);
+  }
+
+  const bonds = createInitialBonds();
+  const key = makePairKey('zhugeliang', 'zhouyu');
+  bonds[key] = { ...bonds[key], affinity: 200, level: 3 };
+
+  const zhuge = makeBattleUnitFixture('zhugeliang', 'BAGUA', 'ALLY', 2, 2);
+  zhuge.stats.mag = 240;
+  zhuge.stats.atk = 90;
+  zhuge.sp = 100;
+  const zhouyu = makeBattleUnitFixture('zhouyu', 'BAGUA', 'ALLY', 3, 2);
+  zhouyu.stats.mag = 220;
+  zhouyu.sp = 10; // Below COMBO_PARTNER_SP_COST (15)
+
+  const enemy = makeBattleUnitFixture('caocao', 'SQUARE', 'ENEMY', 4, 2);
+  enemy.stats.maxHp = 2000;
+  enemy.hp = 2000;
+  enemy.stats.def = 180;
+  enemy.stats.magDef = 60;
+
+  const optsLowSp = getComboSkillOptionsForUnit({ caster: zhuge, allUnits: [zhuge, zhouyu, enemy], bonds });
+  assert.ok(optsLowSp.length >= 1);
+  assert.equal(optsLowSp[0].partnerSpOk, false);
+  assert.equal(optsLowSp[0].ready, false);
+  assert.equal(getAvailableComboSkillsForUnit({ caster: zhuge, allUnits: [zhuge, zhouyu, enemy], bonds }).length, 0);
+
+  zhouyu.sp = 50;
+  const avail = getAvailableComboSkillsForUnit({ caster: zhuge, allUnits: [zhuge, zhouyu, enemy], bonds });
+  assert.ok(avail.length >= 1);
+  const combo = avail[0].combo;
+  assert.equal(combo.type, 'STRATAGEM');
+
+  const tiles: TerrainType[][] = Array.from({ length: 5 }, () => Array<TerrainType>(8).fill('PLAIN'));
+  const execRes = executeUnifiedComboSkill({
+    caster: zhuge,
+    partner: zhouyu,
+    combo,
+    tx: enemy.x,
+    ty: enemy.y,
+    allUnits: [zhuge, zhouyu, enemy],
+    tiles,
+    weather: 'CLEAR',
+    formationId: 'BAGUA',
+    formationDocLv: 1,
+    applyStatus: (target, st, turns) => {
+      target.statuses = [...target.statuses.filter((s) => s.type !== st), { type: st, turns }];
+      return true;
+    },
+  });
+
+  assert.equal(execRes.hits.length, 1);
+  assert.ok(execRes.hits[0].dmg > 40);
+  assert.equal(zhuge.sp, 100 - combo.spCost);
+  assert.equal(zhouyu.sp, 50 - COMBO_PARTNER_SP_COST);
+  assert.equal(zhuge.cooldowns[combo.id], combo.cooldown);
+  assert.equal(zhouyu.cooldowns[combo.id], combo.cooldown);
+  assert.ok(enemy.statuses.some((s) => s.type === combo.statusEffect));
+
+  // Cooldown prevents immediate re-use even if SP restored
+  zhuge.hasActed = false;
+  zhuge.sp = 100;
+  zhouyu.sp = 100;
+  assert.equal(getAvailableComboSkillsForUnit({ caster: zhuge, allUnits: [zhuge, zhouyu, enemy], bonds }).length, 0);
+});
+
+test('BOSS_SKILL_MECHANICS provide telegraphs, HP/CC counterplay, and unified execution', () => {
+  const tiles: TerrainType[][] = Array.from({ length: 5 }, () => Array<TerrainType>(8).fill('PLAIN'));
+  tiles[2][4] = 'RIVER';
+
+  const boss = makeBattleUnitFixture('lubu', 'SQUARE', 'ENEMY', 5, 2);
+  boss.isBoss = true;
+  boss.bossSkillMechanicId = 'INFERNO_DOMAIN';
+  boss.stats.maxHp = 1000;
+  boss.hp = 1000;
+
+  const nearAlly = makeBattleUnitFixture('guanyu', 'CRANE', 'ALLY', 4, 2);
+  nearAlly.stats.maxHp = 600;
+  nearAlly.hp = 600;
+  const farAlly = makeBattleUnitFixture('sunshangxiang', 'CRANE', 'ALLY', 0, 0);
+  farAlly.stats.maxHp = 500;
+  farAlly.hp = 500;
+
+  const teleTurn2 = getBossMechanicTelegraphs([boss, nearAlly, farAlly], 2);
+  assert.equal(teleTurn2.length, 1);
+  assert.equal(teleTurn2[0].triggersThisEnemyPhase, true);
+  assert.equal(teleTurn2[0].dangerRadius, 2);
+  assert.ok(teleTurn2[0].mechanic.counterTip.length > 0);
+
+  // STUN blocks boss mechanic trigger and updates telegraph
+  boss.statuses = [{ type: 'STUN', turns: 1 }];
+  const teleStunned = getBossMechanicTelegraphs([boss, nearAlly, farAlly], 2);
+  assert.equal(teleStunned[0].isInterrupted, true);
+  assert.equal(teleStunned[0].triggersThisEnemyPhase, false);
+  const blockedRes = executeUnifiedBossMechanicTurn({
+    boss,
+    turn: 2,
+    units: [boss, nearAlly, farAlly],
+    tiles,
+    applyStatus: () => true,
+  });
+  assert.equal(blockedRes, null);
+
+  // Clear STUN -> triggers Inferno Domain on turn 2, scorching plain tiles around boss while preserving RIVER
+  boss.statuses = [];
+  const res = executeUnifiedBossMechanicTurn({
+    boss,
+    turn: 2,
+    units: [boss, nearAlly, farAlly],
+    tiles,
+    applyStatus: (target, st, turns) => {
+      target.statuses = [...target.statuses.filter((s) => s.type !== st), { type: st, turns }];
+      return true;
+    },
+  });
+  assert.ok(res && res.triggered);
+  assert.equal(tiles[2][4], 'RIVER');
+  assert.equal(tiles[2][5], 'SCORCHED');
+  assert.ok(nearAlly.hp < 600);
+  assert.equal(farAlly.hp, 500);
+  assert.ok(nearAlly.statuses.some((s) => s.type === 'BURN'));
+
+  // THUNDER_JUDGMENT only activates at <= 65% HP
+  const thunderBoss = makeBattleUnitFixture('simayi', 'BAGUA', 'ENEMY', 6, 2);
+  thunderBoss.isBoss = true;
+  thunderBoss.bossSkillMechanicId = 'THUNDER_JUDGMENT';
+  thunderBoss.stats.maxHp = 1000;
+  thunderBoss.hp = 900;
+  assert.equal(
+    executeUnifiedBossMechanicTurn({
+      boss: thunderBoss,
+      turn: 2,
+      units: [thunderBoss, nearAlly],
+      tiles,
+      applyStatus: () => true,
+    }),
+    null
+  );
+  thunderBoss.hp = 600;
+  const thunderRes = executeUnifiedBossMechanicTurn({
+    boss: thunderBoss,
+    turn: 2,
+    units: [thunderBoss, nearAlly],
+    tiles,
+    applyStatus: () => true,
+  });
+  assert.ok(thunderRes && thunderRes.triggered && thunderRes.affectedAllies.length === 1);
+});
+
+test('Training Ground vs Gacha differentiation and toggleHeroGeneralSkillEquip isolation rules hold', () => {
+  // Strategic differentiation between tg_* and tac_* pairs
+  assert.equal(SKILLS.tg_field_surgery.aoeRadius, 0);
+  assert.ok(SKILLS.tg_field_surgery.powerRatio > SKILLS.tac_aid_heal.powerRatio);
+  assert.equal(SKILLS.tg_battle_cry.range, 0);
+  assert.equal(SKILLS.tg_iron_fortress.range, 0);
+  assert.ok(SKILLS.tg_wind_disrupt.powerRatio > SKILLS.tac_weaken_ploy.powerRatio);
+  assert.ok(SKILLS.tg_cleanse_rain.cooldown > SKILLS.tac_calm.cooldown);
+
+  // Skill equip/unequip isolation via toggleHeroGeneralSkillEquip
+  let hero = makeHeroFixture('guanyu', 2);
+  hero.learnedSkillIds = [
+    ...hero.learnedSkillIds,
+    'tac_cavalry_charge',
+    'tac_spear_wall',
+    'tg_ambush_snipe',
+  ];
+
+  // Compatible learned gacha skill (CAVALRY) equips cleanly
+  hero = toggleHeroGeneralSkillEquip(hero, 'tac_cavalry_charge');
+  assert.ok(hero.equippedSkillIds.includes('tac_cavalry_charge'));
+
+  // Toggling again unequips cleanly
+  hero = toggleHeroGeneralSkillEquip(hero, 'tac_cavalry_charge');
+  assert.equal(hero.equippedSkillIds.includes('tac_cavalry_charge'), false);
+
+  // Blocked: tg_* training skill, reg_* regiment skill, equipment skill, unlearned gacha skill, family-incompatible skill
+  const beforeBlocked = hero.equippedSkillIds.length;
+  hero = toggleHeroGeneralSkillEquip(hero, 'tg_ambush_snipe');
+  hero = toggleHeroGeneralSkillEquip(hero, 'reg_nansa');
+  hero = toggleHeroGeneralSkillEquip(hero, 'wpn_qinglong_slash');
+  hero = toggleHeroGeneralSkillEquip(hero, 'tac_iron_aegis'); // unlearned
+  hero = toggleHeroGeneralSkillEquip(hero, 'tac_spear_wall'); // incompatible with CAVALRY
+  assert.equal(hero.equippedSkillIds.length, beforeBlocked);
+});
+
+test('Full 20v20 battle simulation runs cleanly with combo skills, awakened heals, and boss mechanics', () => {
+  const base = buildSimPreset('MID_LATE');
+  const allyIds = Object.keys(HERO_TEMPLATES).slice(0, 20);
+  assert.equal(allyIds.length, 20);
+
+  const roster20: Record<string, HeroInstance> = { ...base.roster };
+  const slots20 = allyIds.map((hid, idx) => {
+    const baseHero = base.roster[hid] ?? makeHeroFixture(hid, 3);
+    roster20[hid] = {
+      ...baseHero,
+      level: 18,
+      promotionTier: 3,
+      equippedSkillIds: [
+        ...(baseHero.learnedSkillIds.filter((id) => Boolean(SKILLS[id])).slice(0, 2)),
+      ],
+    };
+    return {
+      heroId: hid,
+      row: (idx < 10 ? 'FRONT' : 'BACK') as 'FRONT' | 'BACK',
+      lane: idx % 4,
+    };
+  });
+
+  const templateMission = scaleMissionToDifficulty(generateSandboxMissions(6, 1)[0], 3);
+  const enemyTemplateKeys = Object.keys(ENEMY_TEMPLATES);
+  const enemies20 = Array.from({ length: 20 }, (_, i) => {
+    const etId = enemyTemplateKeys[i % enemyTemplateKeys.length];
+    const tpl = ENEMY_TEMPLATES[etId];
+    return {
+      enemyTemplateId: etId,
+      name: i === 0 ? `${tpl.name}(패왕)` : `${tpl.name} 부대${i}`,
+      troopClass: tpl.defaultClass,
+      element: tpl.element,
+      level: 14,
+      x: 4 + Math.floor(i / 5),
+      y: i % 5,
+      isBoss: i === 0,
+      equippedSkillIds: tpl.equippedSkillIds,
+    };
+  });
+
+  const mission20 = {
+    ...templateMission,
+    bossSkillMechanicId: 'INFERNO_DOMAIN' as const,
+    enemies: enemies20,
+  };
+
+  const result = simulateBattle(
+    {
+      ...base,
+      roster: roster20,
+      slots: slots20,
+      bondLevel: 3,
+    },
+    mission20,
+    2026
+  );
+
+  assert.ok(['ALLY', 'ENEMY', 'DRAW'].includes(result.winner));
+  assert.ok(result.turns >= 1 && result.turns <= 30);
+  assert.equal(result.totalAllies, 20);
+  assert.equal(result.enemyCount, 20);
+  assert.ok(Number.isFinite(result.allyAvgHp) && result.allyAvgHp > 0);
+  assert.ok(Number.isFinite(result.allyAvgAtk) && result.allyAvgAtk > 0);
+  assert.ok(result.aliveCount >= 0 && result.aliveCount <= 20);
+  assert.ok(result.allyHpPct >= 0 && result.allyHpPct <= 100);
+});
+
 
 
 

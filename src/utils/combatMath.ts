@@ -101,6 +101,8 @@ import {
   TRAINING_SUPPLIES,
 } from '../data/trainingOverhaulData';
 import {
+  BOSS_SKILL_MECHANICS,
+  BossSkillMechanicDef,
   SPECIAL_ENEMY_ARCHETYPES,
 } from '../data/bossMechanicsData';
 import {
@@ -119,6 +121,7 @@ import {
 import {
   BattleUnit,
   BondState,
+  BossSkillMechanicId,
   BuildingId,
   CitadelAdjacencyDef,
   CitadelAffairId,
@@ -12728,6 +12731,531 @@ export function applySkillOffensePostCastExtraEffects(params: {
     }
   }
 }
+
+export function toggleHeroGeneralSkillEquip(hero: HeroInstance, skillId: string): HeroInstance {
+  const isEquipped = hero.equippedSkillIds.includes(skillId);
+  if (isEquipped) {
+    return {
+      ...hero,
+      equippedSkillIds: hero.equippedSkillIds.filter((id) => id !== skillId),
+    };
+  }
+  const sk = SKILLS[skillId];
+  if (!sk) return hero;
+
+  const tpl = HERO_TEMPLATES[hero.id];
+  const isStarting = Boolean(tpl?.startingSkills.includes(skillId));
+  const acq = resolveSkillAcquisitionSource(sk);
+  const allowedCategory =
+    acq === 'GACHA' || acq === 'BASIC' || acq === 'MASTER' || isStarting;
+  if (!allowedCategory) return hero;
+
+  if (!hero.learnedSkillIds.includes(skillId) && !isStarting) {
+    return hero;
+  }
+
+  const cls = TROOP_CLASSES[hero.troopClass];
+  if (!cls) return hero;
+  const compatible =
+    sk.learnableFamilies === 'ALL' || sk.learnableFamilies.includes(cls.family);
+  if (!compatible) return hero;
+
+  const nextIds =
+    hero.equippedSkillIds.length >= MAX_EQUIPPED_SKILLS
+      ? [...hero.equippedSkillIds.slice(1), skillId]
+      : [...hero.equippedSkillIds, skillId];
+
+  return {
+    ...hero,
+    equippedSkillIds: nextIds,
+  };
+}
+
+export const COMBO_PARTNER_SP_COST = 15;
+
+export interface ComboSkillOption {
+  combo: ComboSkillDef;
+  partner: BattleUnit;
+  ready: boolean;
+  cooldownLeft: number;
+  partnerSpOk: boolean;
+}
+
+export function getComboSkillOptionsForUnit(params: {
+  caster: BattleUnit | null | undefined;
+  allUnits: BattleUnit[];
+  bonds: Record<string, BondState>;
+}): ComboSkillOption[] {
+  const { caster, allUnits, bonds } = params;
+  if (!caster || caster.team !== 'ALLY' || caster.hp <= 0 || caster.hasActed) return [];
+  if (caster.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) return [];
+
+  const options: ComboSkillOption[] = [];
+  for (const combo of COMBO_SKILLS) {
+    if (!combo.heroPair.includes(caster.heroId)) continue;
+    const partnerId = combo.heroPair[0] === caster.heroId ? combo.heroPair[1] : combo.heroPair[0];
+    const partner = allUnits.find(
+      (u) =>
+        u.team === 'ALLY' &&
+        u.heroId === partnerId &&
+        u.hp > 0 &&
+        !u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION') &&
+        manhattanDist(u.x, u.y, caster.x, caster.y) <= 2
+    );
+    if (!partner) continue;
+    const bond = bonds[makePairKey(caster.heroId, partnerId)];
+    if (!bond || bond.level < combo.requiredBondLevel) continue;
+
+    const cooldownLeft = Math.max(
+      caster.cooldowns[combo.id] ?? 0,
+      partner.cooldowns[combo.id] ?? 0
+    );
+    const partnerSpOk = partner.sp >= COMBO_PARTNER_SP_COST;
+    const ready =
+      cooldownLeft === 0 &&
+      caster.sp >= combo.spCost &&
+      partnerSpOk;
+    options.push({ combo, partner, ready, cooldownLeft, partnerSpOk });
+  }
+  return options;
+}
+
+export function getAvailableComboSkillsForUnit(params: {
+  caster: BattleUnit | null | undefined;
+  allUnits: BattleUnit[];
+  bonds: Record<string, BondState>;
+}): { combo: ComboSkillDef; partner: BattleUnit }[] {
+  return getComboSkillOptionsForUnit(params)
+    .filter((o) => o.ready)
+    .map(({ combo, partner }) => ({ combo, partner }));
+}
+
+export interface ComboExecutionHit {
+  enemyUid: string;
+  x: number;
+  y: number;
+  dmg: number;
+  defeated: boolean;
+  statusApplied: StatusEffectType | null;
+}
+
+export function executeUnifiedComboSkill(params: {
+  caster: BattleUnit;
+  partner: BattleUnit;
+  combo: ComboSkillDef;
+  tx: number;
+  ty: number;
+  allUnits: BattleUnit[];
+  tiles: TerrainType[][];
+  weather: WeatherType;
+  formationId: FormationId;
+  formationDocLv: number;
+  applyStatus: (
+    target: BattleUnit,
+    status: StatusEffectType,
+    turns: number,
+    attacker?: BattleUnit,
+    baseChance?: number
+  ) => boolean;
+}): { hits: ComboExecutionHit[]; kills: number } {
+  const {
+    caster,
+    partner,
+    combo,
+    tx,
+    ty,
+    allUnits,
+    tiles,
+    weather,
+    formationId,
+    formationDocLv,
+    applyStatus,
+  } = params;
+
+  const comboType = combo.type ?? 'PHYSICAL';
+  const comboCd = combo.cooldown ?? 3;
+  caster.sp = Math.max(0, caster.sp - combo.spCost);
+  caster.cooldowns = { ...caster.cooldowns, [combo.id]: comboCd };
+  caster.hasActed = true;
+  caster.hasMoved = true;
+
+  partner.sp = Math.max(0, partner.sp - COMBO_PARTNER_SP_COST);
+  partner.cooldowns = { ...partner.cooldowns, [combo.id]: comboCd };
+
+  const fBonus = getFormationRowBonus(caster.formationId ?? formationId, caster.row, formationDocLv);
+  const casterPower = comboType === 'STRATAGEM' ? caster.stats.mag : caster.stats.atk;
+  const partnerPower =
+    comboType === 'STRATAGEM'
+      ? Math.max(partner.stats.mag, partner.stats.atk * 0.75)
+      : Math.max(partner.stats.atk, partner.stats.mag * 0.75);
+  const combinedPower = (casterPower + partnerPower * 0.48) * fBonus.skillMult;
+
+  const enemies = allUnits.filter(
+    (u) => u.team === 'ENEMY' && u.hp > 0 && manhattanDist(u.x, u.y, tx, ty) <= combo.aoeRadius
+  );
+
+  const hits: ComboExecutionHit[] = [];
+  let kills = 0;
+
+  for (const enemy of enemies) {
+    const elemMult = getElementMultiplier(
+      combo.element,
+      enemy.element,
+      weather,
+      tiles[enemy.y]?.[enemy.x] ?? 'PLAIN'
+    ).mult;
+    const defTerm =
+      comboType === 'STRATAGEM'
+        ? enemy.stats.def * 0.35 + (enemy.stats.magDef ?? 0) * 0.55
+        : enemy.stats.def * 0.48;
+    const dmgRedMult = 1 - Math.min(0.45, (enemy.stats.dmgReductionPct ?? 0) / 100);
+    const shieldMult = enemy.statuses.some((s) => s.type === 'SHIELD') ? 0.75 : 1;
+    const dmg = Math.max(
+      40,
+      Math.round(
+        (combinedPower * combo.powerRatio * 0.72 - defTerm) *
+          elemMult *
+          dmgRedMult *
+          shieldMult
+      )
+    );
+    enemy.hp = Math.max(0, enemy.hp - dmg);
+    let statusApplied: StatusEffectType | null = null;
+    if (enemy.hp === 0) {
+      kills += 1;
+    } else if (combo.statusEffect) {
+      const chance = combo.statusChance ?? 1;
+      const applied = applyStatus(
+        enemy,
+        combo.statusEffect,
+        combo.statusDuration ?? 1,
+        caster,
+        chance
+      );
+      if (applied) statusApplied = combo.statusEffect;
+    }
+    hits.push({
+      enemyUid: enemy.uid,
+      x: enemy.x,
+      y: enemy.y,
+      dmg,
+      defeated: enemy.hp === 0,
+      statusApplied,
+    });
+  }
+
+  return { hits, kills };
+}
+
+export interface BossTelegraphInfo {
+  bossUid: string;
+  bossName: string;
+  bossX: number;
+  bossY: number;
+  mechanic: BossSkillMechanicDef;
+  triggersThisEnemyPhase: boolean;
+  conditionMet: boolean;
+  isInterrupted: boolean;
+  dangerRadius: number;
+  telegraphText: string;
+}
+
+export function getBossMechanicTelegraphs(
+  units: BattleUnit[],
+  currentTurn: number
+): BossTelegraphInfo[] {
+  const out: BossTelegraphInfo[] = [];
+  const triggersThisTurn = currentTurn % 2 === 0;
+
+  for (const boss of units) {
+    if (boss.team !== 'ENEMY' || boss.hp <= 0 || !boss.isBoss || !boss.bossSkillMechanicId) {
+      continue;
+    }
+    const mechanic = BOSS_SKILL_MECHANICS[boss.bossSkillMechanicId];
+    if (!mechanic) continue;
+
+    const hpRatio = boss.hp / Math.max(1, boss.stats.maxHp);
+    const isInterrupted = boss.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION');
+    let conditionMet = true;
+    let dangerRadius = 0;
+
+    if (boss.bossSkillMechanicId === 'HEGEMON_BARRIER') {
+      conditionMet = true;
+      dangerRadius = hpRatio <= 0.6 ? 2 : 0;
+    } else if (boss.bossSkillMechanicId === 'INFERNO_DOMAIN') {
+      dangerRadius = 2;
+    } else if (boss.bossSkillMechanicId === 'PHANTOM_DOPPEL') {
+      dangerRadius = 4;
+    } else if (boss.bossSkillMechanicId === 'THUNDER_JUDGMENT') {
+      conditionMet = hpRatio <= 0.65;
+      dangerRadius = conditionMet ? 99 : 0;
+    } else if (boss.bossSkillMechanicId === 'BLOOD_BERSERK') {
+      conditionMet = hpRatio <= 0.75;
+      dangerRadius = conditionMet ? 2 : 0;
+    } else if (boss.bossSkillMechanicId === 'FROST_SHACKLE') {
+      dangerRadius = 5;
+    }
+
+    const timingLabel = isInterrupted
+      ? '행동 불가 상태 — 패턴 봉쇄됨'
+      : triggersThisTurn
+      ? conditionMet
+        ? '이번 적 턴 발동 예고!'
+        : '짝수 턴 · HP 조건 미충족(대기)'
+      : '다음 짝수 턴 발동 예고';
+
+    const rangeLabel =
+      dangerRadius >= 99
+        ? '전장 전체'
+        : dangerRadius > 0
+        ? `보스 반경 ${dangerRadius}칸`
+        : '자가 결계';
+
+    out.push({
+      bossUid: boss.uid,
+      bossName: boss.name,
+      bossX: boss.x,
+      bossY: boss.y,
+      mechanic,
+      triggersThisEnemyPhase: triggersThisTurn && conditionMet && !isInterrupted,
+      conditionMet,
+      isInterrupted,
+      dangerRadius,
+      telegraphText: `[${mechanic.name}] ${timingLabel} (${rangeLabel}) · 대응: ${mechanic.counterTip}`,
+    });
+  }
+  return out;
+}
+
+export interface BossMechanicExecutionResult {
+  triggered: boolean;
+  mechanicId: BossSkillMechanicId;
+  logMessage: string;
+  scorchCoords: { x: number; y: number }[];
+  affectedAllies: {
+    uid: string;
+    x: number;
+    y: number;
+    dmg: number;
+    spDrain: number;
+    popup?: string;
+    popupKind?: 'INFO' | 'DAMAGE' | 'CRIT';
+  }[];
+  bossHealAmt: number;
+  bossSpGain: number;
+}
+
+export function executeUnifiedBossMechanicTurn(params: {
+  boss: BattleUnit;
+  turn: number;
+  units: BattleUnit[];
+  tiles: TerrainType[][];
+  applyStatus: (
+    target: BattleUnit,
+    status: StatusEffectType,
+    turns: number,
+    attacker?: BattleUnit,
+    baseChance?: number
+  ) => boolean;
+}): BossMechanicExecutionResult | null {
+  const { boss, turn, units, tiles, applyStatus } = params;
+  if (!boss.isBoss || !boss.bossSkillMechanicId || boss.hp <= 0 || turn % 2 !== 0) {
+    return null;
+  }
+  if (boss.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) {
+    return null;
+  }
+
+  const mech = boss.bossSkillMechanicId;
+  const mechDef = BOSS_SKILL_MECHANICS[mech];
+  const aliveAllies = units.filter((u) => u.team === 'ALLY' && u.hp > 0);
+  const hpRatio = boss.hp / Math.max(1, boss.stats.maxHp);
+
+  const scorchCoords: { x: number; y: number }[] = [];
+  const affectedAllies: BossMechanicExecutionResult['affectedAllies'] = [];
+  let bossHealAmt = 0;
+  let bossSpGain = 0;
+  let logMessage = '';
+
+  if (mech === 'HEGEMON_BARRIER') {
+    applyStatus(boss, 'SHIELD', 2);
+    applyStatus(boss, 'DEF_UP', 2);
+    if (hpRatio <= 0.6) {
+      for (const a of aliveAllies) {
+        if (manhattanDist(boss.x, boss.y, a.x, a.y) <= 2) {
+          const bossMit = 1 - (a.debuffMitigation?.bossMechanicMitigationRatio ?? 0);
+          const redMult = 1 - Math.min(0.45, (a.stats.dmgReductionPct ?? 0) / 100);
+          const shockDmg = Math.max(
+            8,
+            Math.round((boss.stats.def * 0.65 - (a.stats.magDef ?? 0) * 0.25) * redMult * bossMit)
+          );
+          a.hp = Math.max(0, a.hp - shockDmg);
+          affectedAllies.push({
+            uid: a.uid,
+            x: a.x,
+            y: a.y,
+            dmg: shockDmg,
+            spDrain: 0,
+            popup: `패왕충격 ↓${shockDmg}`,
+            popupKind: 'DAMAGE',
+          });
+        }
+      }
+    }
+    logMessage = `[보스 패턴 · ${mechDef.name}] ${boss.name}이(가) 2턴 패왕 결계를 전개${
+      affectedAllies.length > 0 ? `하고 충격파로 ${affectedAllies.length}부대를 타격` : ''
+    }했습니다!`;
+  } else if (mech === 'INFERNO_DOMAIN') {
+    for (let y = 0; y < tiles.length; y++) {
+      for (let x = 0; x < (tiles[y]?.length ?? 0); x++) {
+        if (manhattanDist(boss.x, boss.y, x, y) <= 2) {
+          const cur = tiles[y][x];
+          if (cur !== 'RIVER' && cur !== 'FORTRESS' && cur !== 'SCORCHED') {
+            tiles[y][x] = 'SCORCHED';
+            scorchCoords.push({ x, y });
+          }
+        }
+      }
+    }
+    for (const a of aliveAllies) {
+      if (manhattanDist(boss.x, boss.y, a.x, a.y) <= 2) {
+        const bossMit = 1 - (a.debuffMitigation?.bossMechanicMitigationRatio ?? 0);
+        const redMult = 1 - Math.min(0.45, (a.stats.dmgReductionPct ?? 0) / 100);
+        const burnDmg = Math.max(
+          8,
+          Math.round(a.stats.maxHp * 0.12 * redMult * bossMit)
+        );
+        a.hp = Math.max(0, a.hp - burnDmg);
+        if (a.hp > 0) {
+          applyStatus(a, 'BURN', 2, boss);
+          applyStatus(a, 'MORALE_DOWN', 1, boss);
+        }
+        affectedAllies.push({
+          uid: a.uid,
+          x: a.x,
+          y: a.y,
+          dmg: burnDmg,
+          spDrain: 0,
+          popup: `업화 ↓${burnDmg}`,
+          popupKind: 'DAMAGE',
+        });
+      }
+    }
+    logMessage = `[보스 패턴 · ${mechDef.name}] ${boss.name}의 업화 영역이 반경 2칸을 불태워 아군 ${affectedAllies.length}부대에 화상을 입혔습니다!`;
+  } else if (mech === 'PHANTOM_DOPPEL') {
+    applyStatus(boss, 'SHIELD', 1);
+    applyStatus(boss, 'ATK_UP', 2);
+    bossSpGain = 20;
+    boss.sp = Math.min(boss.stats.maxSp, boss.sp + bossSpGain);
+    const nearAlly = aliveAllies
+      .filter((a) => manhattanDist(boss.x, boss.y, a.x, a.y) <= 4)
+      .sort((a, b) => manhattanDist(boss.x, boss.y, a.x, a.y) - manhattanDist(boss.x, boss.y, b.x, b.y))[0];
+    if (nearAlly) {
+      const bossMit = 1 - (nearAlly.debuffMitigation?.bossMechanicMitigationRatio ?? 0);
+      const spDrain = Math.max(4, Math.min(nearAlly.sp, Math.round(20 * bossMit)));
+      nearAlly.sp = Math.max(0, nearAlly.sp - spDrain);
+      if (nearAlly.hp > 0) applyStatus(nearAlly, 'STUN', 1, boss, 0.45);
+      affectedAllies.push({
+        uid: nearAlly.uid,
+        x: nearAlly.x,
+        y: nearAlly.y,
+        dmg: 0,
+        spDrain,
+        popup: `기력탈취 -${spDrain}`,
+        popupKind: 'INFO',
+      });
+    }
+    logMessage = `[보스 패턴 · ${mechDef.name}] ${boss.name}의 환영분신술 발동 (보호막·공격↑·SP+20${
+      nearAlly ? `, ${nearAlly.name} SP 탈취` : ''
+    })!`;
+  } else if (mech === 'THUNDER_JUDGMENT') {
+    if (hpRatio > 0.65) {
+      return null;
+    }
+    for (const a of aliveAllies) {
+      const magDef = a.stats.magDef ?? 0;
+      const bossMit = 1 - (a.debuffMitigation?.bossMechanicMitigationRatio ?? 0);
+      const redMult = 1 - Math.min(0.45, (a.stats.dmgReductionPct ?? 0) / 100);
+      const shockDmg = Math.max(
+        8,
+        Math.round(boss.stats.mag * 0.58 * (1 - Math.min(0.6, magDef / (magDef + 140))) * redMult * bossMit)
+      );
+      a.hp = Math.max(0, a.hp - shockDmg);
+      if (a.hp > 0) {
+        applyStatus(a, 'STUN', 1, boss, 0.35);
+        applyStatus(a, 'MORALE_DOWN', 1, boss, 0.5);
+      }
+      affectedAllies.push({
+        uid: a.uid,
+        x: a.x,
+        y: a.y,
+        dmg: shockDmg,
+        spDrain: 0,
+        popup: `뇌벌 ↓${shockDmg}`,
+        popupKind: 'CRIT',
+      });
+    }
+    logMessage = `[보스 패턴 · ${mechDef.name}] ${boss.name}의 천벌 강림으로 전 아군에게 낙뢰 타격!`;
+  } else if (mech === 'BLOOD_BERSERK') {
+    if (hpRatio > 0.75) {
+      return null;
+    }
+    applyStatus(boss, 'ATK_UP', 2);
+    const drainRate = hpRatio <= 0.4 ? 0.14 : 0.1;
+    let totalDrained = 0;
+    for (const a of aliveAllies) {
+      if (manhattanDist(boss.x, boss.y, a.x, a.y) <= 2) {
+        const bossMit = 1 - (a.debuffMitigation?.bossMechanicMitigationRatio ?? 0);
+        const drain = Math.max(6, Math.round(a.stats.maxHp * drainRate * bossMit));
+        a.hp = Math.max(0, a.hp - drain);
+        totalDrained += drain;
+        affectedAllies.push({
+          uid: a.uid,
+          x: a.x,
+          y: a.y,
+          dmg: drain,
+          spDrain: 0,
+          popup: `혈흡 ↓${drain}`,
+          popupKind: 'DAMAGE',
+        });
+      }
+    }
+    bossHealAmt = totalDrained > 0 ? Math.round(totalDrained * 0.6) : Math.round(boss.stats.maxHp * 0.04);
+    boss.hp = Math.min(boss.stats.maxHp, boss.hp + bossHealAmt);
+    logMessage = `[보스 패턴 · ${mechDef.name}] ${boss.name}의 혈전 광기 발동 (공격↑, 병력 +${bossHealAmt} 회복)!`;
+  } else if (mech === 'FROST_SHACKLE') {
+    applyStatus(boss, 'DEF_UP', 2);
+    for (const a of aliveAllies) {
+      if (manhattanDist(boss.x, boss.y, a.x, a.y) <= 5) {
+        const bossMit = 1 - (a.debuffMitigation?.bossMechanicMitigationRatio ?? 0);
+        const spDrain = Math.max(3, Math.round(12 * bossMit));
+        applyStatus(a, 'SLOW', 2, boss);
+        a.sp = Math.max(0, a.sp - spDrain);
+        affectedAllies.push({
+          uid: a.uid,
+          x: a.x,
+          y: a.y,
+          dmg: 0,
+          spDrain,
+          popup: `빙결·SP-${spDrain}`,
+          popupKind: 'INFO',
+        });
+      }
+    }
+    logMessage = `[보스 패턴 · ${mechDef.name}] ${boss.name}의 빙결 속박으로 반경 5칸 아군 ${affectedAllies.length}부대가 둔화·냉각되었습니다!`;
+  }
+
+  return {
+    triggered: true,
+    mechanicId: mech,
+    logMessage,
+    scorchCoords,
+    affectedAllies,
+    bossHealAmt,
+    bossSpGain,
+  };
+}
+
 
 
 

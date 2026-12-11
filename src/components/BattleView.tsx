@@ -129,6 +129,7 @@ import {
   applySkillOffenseTargetExtraEffects,
   applySkillSupportAllyExtraEffects,
   applySkillSupportPostCastExtraEffects,
+  COMBO_PARTNER_SP_COST,
   calculateEnemyDerived,
   calculateHeroCoreAndDerived,
   computeEffectiveStatusChance,
@@ -140,15 +141,20 @@ import {
   evaluateDuelExchange,
   evaluateLegionResonance,
   evaluateMasterTreasureLoadout,
+  executeUnifiedBossMechanicTurn,
+  executeUnifiedComboSkill,
   getAdjacentBondedAllies,
   getAllEnemyThreatTiles,
+  getAvailableComboSkillsForUnit,
   getBaekmaCounterBlockChance,
   getBaekmaReflectDmgReduction,
   getBattleCoopForecast,
   getBingzhouCritMultiplier,
   getBingzhouCritSplashProfile,
+  getBossMechanicTelegraphs,
   getCastleGlobalBuffs,
   getCitadelReadinessStanceDef,
+  getComboSkillOptionsForUnit,
   getCoveringSpearman,
   getEffectiveAttackRange,
   getElementMultiplier,
@@ -2017,29 +2023,47 @@ export const BattleView: React.FC<BattleViewProps> = ({
     });
   }, [selectedUnit, phase, actionMode, units, tiles, cantoUnitUid]);
 
-  // Available Combo Skills for currently selected unit
-  const availableCombosForSelected = useMemo(() => {
-    if (!selectedUnit || selectedUnit.team !== 'ALLY' || selectedUnit.hasActed) return [];
-    const results: { combo: ComboSkillDef; partner: BattleUnit }[] = [];
-    for (const combo of COMBO_SKILLS) {
-      if (!combo.heroPair.includes(selectedUnit.heroId)) continue;
-      const partnerId = combo.heroPair[0] === selectedUnit.heroId ? combo.heroPair[1] : combo.heroPair[0];
-      const partner = units.find(
-        (u) =>
-          u.team === 'ALLY' &&
-          u.heroId === partnerId &&
-          u.hp > 0 &&
-          !u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION') &&
-          manhattanDist(u.x, u.y, selectedUnit.x, selectedUnit.y) <= 2
-      );
-      if (!partner) continue;
-      const bond = bonds[makePairKey(selectedUnit.heroId, partnerId)];
-      if (bond && bond.level >= combo.requiredBondLevel && selectedUnit.sp >= combo.spCost) {
-        results.push({ combo, partner });
+  // Combo Skill Options & Available Combo Skills for currently selected unit
+  const comboOptionsForSelected = useMemo(
+    () =>
+      getComboSkillOptionsForUnit({
+        caster: selectedUnit,
+        allUnits: units,
+        bonds,
+      }),
+    [selectedUnit, units, bonds]
+  );
+
+  const availableCombosForSelected = useMemo(
+    () => comboOptionsForSelected.filter((o) => o.ready).map(({ combo, partner }) => ({ combo, partner })),
+    [comboOptionsForSelected]
+  );
+
+  // Boss Skill Mechanic Telegraphs & Danger Tiles (for counterplay visibility)
+  const bossTelegraphs = useMemo(
+    () => getBossMechanicTelegraphs(units, turn),
+    [units, turn]
+  );
+
+  const hasGlobalBossTelegraph = useMemo(
+    () => bossTelegraphs.some((t) => t.triggersThisEnemyPhase && t.dangerRadius >= 99),
+    [bossTelegraphs]
+  );
+
+  const bossDangerTileKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const t of bossTelegraphs) {
+      if (!t.triggersThisEnemyPhase || t.dangerRadius <= 0 || t.dangerRadius >= 99) continue;
+      for (let ty = 0; ty < ROWS; ty++) {
+        for (let tx = 0; tx < COLS; tx++) {
+          if (manhattanDist(tx, ty, t.bossX, t.bossY) <= t.dangerRadius) {
+            keys.add(`${tx}_${ty}`);
+          }
+        }
       }
     }
-    return results;
-  }, [selectedUnit, units, bonds]);
+    return keys;
+  }, [bossTelegraphs]);
 
   // Auto-advance focus to next ready ally after acting
   const advanceFocusToNextReadyAlly = (nextUnits: BattleUnit[], justActedUid: string) => {
@@ -2604,7 +2628,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
     statusType: StatusEffectType,
     turns: number,
     attacker?: BattleUnit,
-    allUnits?: BattleUnit[]
+    allUnits?: BattleUnit[],
+    baseChance = 1
   ): boolean => {
     let effectiveTurns = turns;
     if (NEGATIVE_STATUS_TYPES.includes(statusType)) {
@@ -2616,7 +2641,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         spawnPopup(unitRef.x, unitRef.y, '자금 저항!', 'INFO');
         return false;
       }
-      const effChance = computeEffectiveStatusChance(1, attacker, unitRef, statusType, allUnits ?? units);
+      const effChance = computeEffectiveStatusChance(baseChance, attacker, unitRef, statusType, allUnits ?? units);
       if (effChance < 1 && Math.random() >= effChance) {
         spawnPopup(unitRef.x, unitRef.y, '상태 저항!', 'INFO');
         return false;
@@ -3649,7 +3674,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         : skillDisplayName;
     const effSpCost = getSkillEffectiveSpCost(skill, skillLv);
 
-    casterRef.sp = Math.max(0, casterRef.sp - effSpCost);
+    casterRef.sp = skill.consumesAllSp ? 0 : Math.max(0, casterRef.sp - effSpCost);
     casterRef.cooldowns = { ...casterRef.cooldowns, [skill.id]: skill.cooldown };
     casterRef.hasActed = true;
     casterRef.hasMoved = true;
@@ -3695,8 +3720,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         });
       } else if (
         skill.id === 'tac_cavalry_charge' ||
-        skill.id === 'sig_crimson_charge' ||
-        skill.id === 'sig_war_god'
+        skill.id === 'sig_dragon_phoenix_spear'
       ) {
         triggerHorseChargeCutIn(skillDisplayName);
       } else if (
@@ -5190,28 +5214,46 @@ export const BattleView: React.FC<BattleViewProps> = ({
     return { nextUnits, nextKills, nextTiles };
   };
 
-  // Handle Combo Bond Ultimate
+  // Handle Combo Bond Ultimate (Unified across manual, auto, and battleSim)
   const executeComboSkill = (
     caster: BattleUnit,
     partner: BattleUnit,
     combo: ComboSkillDef,
     tx: number,
-    ty: number
+    ty: number,
+    snapshotUnits: BattleUnit[] = units,
+    snapshotKills: Record<string, number> = killTracker,
+    snapshotTiles: TerrainType[][] = tiles
   ) => {
-    if (endedRef.current) return;
+    if (endedRef.current) {
+      return { nextUnits: snapshotUnits, nextKills: snapshotKills };
+    }
     setUndoMove(null);
     playSfx('combo');
     showCry(combo.battleCry);
     setCantoUnitUid(null);
 
-    const nextUnits = units.map((u) => ({ ...u }));
+    const nextUnits = snapshotUnits.map((u) => ({ ...u }));
+    const nextKills = { ...snapshotKills };
     const casterRef = nextUnits.find((u) => u.uid === caster.uid)!;
     const partnerRef = nextUnits.find((u) => u.uid === partner.uid)!;
+    const comboType = combo.type ?? 'PHYSICAL';
 
-    casterRef.sp = Math.max(0, casterRef.sp - combo.spCost);
-    casterRef.hasActed = true;
-    casterRef.hasMoved = true;
-    partnerRef.sp = Math.max(0, partnerRef.sp - 15);
+    const { hits } = executeUnifiedComboSkill({
+      caster: casterRef,
+      partner: partnerRef,
+      combo,
+      tx,
+      ty,
+      allUnits: nextUnits,
+      tiles: snapshotTiles,
+      weather: mission.weather,
+      formationId,
+      formationDocLv: getDocLv(casterRef.formationId ?? formationId),
+      applyStatus: (target, st, turns, src, baseChance = 1) =>
+        applyStatusSafe(target, st, turns, src, nextUnits, baseChance),
+    });
+
     triggerActiveActorRibbon(casterRef.name, 'ALLY');
     setTroopBannerCutIn(null);
     setHorseChargeCutIn(null);
@@ -5219,7 +5261,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       skillId: combo.id,
       skillGradeLabel: '합동기',
       isCombo: true,
-      skillType: 'PHYSICAL',
+      skillType: comboType,
       element: combo.element,
       troopFamily: TROOP_CLASSES[casterRef.troopClass]?.family,
       partnerName: partnerRef.name,
@@ -5233,48 +5275,49 @@ export const BattleView: React.FC<BattleViewProps> = ({
     triggerScreenFlash('ULT');
     triggerImpactBanner(
       `인연 합동기 · ${combo.name}`,
-      `${casterRef.name} · ${partnerRef.name} 동시 일격`,
+      `${casterRef.name} · ${partnerRef.name} ${comboType === 'STRATAGEM' ? '합동 책략' : '동시 일격'}`,
       ELEMENT_INFO[combo.element].color
     );
-    triggerBoardTrajectory(casterRef.x, casterRef.y, tx, ty, 'BLADE_WAVE', ELEMENT_INFO[combo.element].color, true);
+    triggerBoardTrajectory(
+      casterRef.x,
+      casterRef.y,
+      tx,
+      ty,
+      comboType === 'STRATAGEM' ? 'STRATAGEM_BEAM' : 'BLADE_WAVE',
+      ELEMENT_INFO[combo.element].color,
+      true
+    );
     triggerBoardTrajectory(partnerRef.x, partnerRef.y, tx, ty, 'STRATAGEM_BEAM', '#F5B041', true);
-    triggerCellVfx(tx, ty, 'GOLDEN_CROSS_SLASH', '#F5B041');
+    triggerCellVfx(tx, ty, comboType === 'STRATAGEM' ? 'BAGUA_SEAL' : 'GOLDEN_CROSS_SLASH', '#F5B041');
     triggerCellVfx(tx, ty, 'GOLDEN_RING_SLASH', '#F5B041');
 
-    const enemies = nextUnits.filter(
-      (u) => u.team === 'ENEMY' && u.hp > 0 && manhattanDist(u.x, u.y, tx, ty) <= combo.aoeRadius
-    );
-
-    const castForm: FormationId = casterRef.formationId ?? formationId;
-    const fBonus = getFormationRowBonus(castForm, casterRef.row, getDocLv(castForm));
-    const combinedPower =
-      (Math.max(casterRef.stats.atk, casterRef.stats.mag) +
-        Math.max(partnerRef.stats.atk, partnerRef.stats.mag) * 0.48) *
-      fBonus.skillMult;
-    const nextKills = { ...killTracker };
-
-    enemies.forEach((enemy) => {
-      const elemMult = getElementMultiplier(combo.element, enemy.element, mission.weather, tiles[enemy.y][enemy.x]).mult;
-      const dmg = Math.max(40, Math.round((combinedPower * combo.powerRatio * 0.72 - enemy.stats.def * 0.45) * elemMult));
-      enemy.hp = Math.max(0, enemy.hp - dmg);
-      triggerTroopStrikeVfx(casterRef, enemy, true, { skipTrajectory: true });
-      triggerCellVfx(enemy.x, enemy.y, 'CRIT_SLASH', ELEMENT_INFO[combo.element].color);
-      triggerHitFlash(enemy.uid, true);
-      spawnPopup(enemy.x, enemy.y, `합동 ↓${dmg}!`, 'CRIT');
-      addLog(`[합동기 · ${combo.name}] → ${enemy.name}에게 ${dmg} 폭발 피해!`, 'CRIT');
-      if (enemy.hp === 0) {
-        nextKills[casterRef.heroId] = (nextKills[casterRef.heroId] ?? 0) + 1;
-        triggerKillExplosion(enemy.x, enemy.y, enemy.name, 'ALLY', Boolean(enemy.isBoss));
-        addLog(`${enemy.name} 격파!`, 'VICTORY');
+    for (const hit of hits) {
+      const enemyRef = nextUnits.find((u) => u.uid === hit.enemyUid);
+      if (enemyRef) {
+        triggerTroopStrikeVfx(casterRef, enemyRef, true, { skipTrajectory: true });
       }
-    });
+      triggerCellVfx(hit.x, hit.y, 'CRIT_SLASH', ELEMENT_INFO[combo.element].color);
+      triggerHitFlash(hit.enemyUid, true);
+      spawnPopup(hit.x, hit.y, `합동 ↓${hit.dmg}!`, 'CRIT');
+      const statusText = hit.statusApplied ? ` (${STATUS_SHORT[hit.statusApplied] ?? hit.statusApplied})` : '';
+      addLog(
+        `[합동기 · ${combo.name}] → ${enemyRef?.name ?? '적군'}에게 ${hit.dmg} 폭발 피해${statusText}!`,
+        'CRIT'
+      );
+      if (hit.defeated) {
+        nextKills[casterRef.heroId] = (nextKills[casterRef.heroId] ?? 0) + 1;
+        triggerKillExplosion(hit.x, hit.y, enemyRef?.name ?? '적군', 'ALLY', Boolean(enemyRef?.isBoss));
+        addLog(`${enemyRef?.name ?? '적군'} 격파!`, 'VICTORY');
+      }
+    }
 
-    recordContributionDiff(units, nextUnits, casterRef);
+    recordContributionDiff(snapshotUnits, nextUnits, casterRef);
     setKillTracker(nextKills);
     setUnits(nextUnits);
     setActionMode({ kind: 'MOVE_OR_ATTACK' });
     const ended = endedRef.current || checkBattleEnd(nextUnits, nextKills, turn);
     if (!ended) advanceFocusToNextReadyAlly(nextUnits, casterRef.uid);
+    return { nextUnits, nextKills };
   };
 
   // Guard / Wait
@@ -6008,7 +6051,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         showCry(ENEMY_TEMPLATES[enemy.heroId]?.quote ?? `${enemy.name}: "물러서지 마라! 전원 돌파하라!"`);
       }
 
-      // 0-B. Hegemony / Special Boss Skill Mechanic trigger on even turns
+      // 0-B. Unified Boss Skill Mechanic trigger on even turns (counterplay & telegraph aligned)
       const bossMechKey = `${enemy.uid}_turn_${turn}`;
       if (
         enemy.isBoss &&
@@ -6017,84 +6060,57 @@ export const BattleView: React.FC<BattleViewProps> = ({
         !bossMechanicTurnUsedRef.current.has(bossMechKey)
       ) {
         const beforeBossMechUnits = workingUnits.map((u) => ({ ...u }));
-        bossMechanicTurnUsedRef.current.add(bossMechKey);
-        const mechDef = BOSS_SKILL_MECHANICS[enemy.bossSkillMechanicId];
-        triggerImpactBanner(`보스 고유기 · ${mechDef.name}`, `${enemy.name}: ${mechDef.effectSummary}`, mechDef.accentColor);
-        triggerCellVfx(enemy.x, enemy.y, 'SHOCKWAVE', mechDef.accentColor);
-        playSfx('horn');
-        const aliveAllies = workingUnits.filter((u) => u.team === 'ALLY' && u.hp > 0);
-        if (enemy.bossSkillMechanicId === 'HEGEMON_BARRIER') {
-          applyStatusSafe(enemy, 'SHIELD', 2);
-          applyStatusSafe(enemy, 'DEF_UP', 2);
-          addLog(`[보스 패턴 · ${mechDef.name}] ${enemy.name}이(가) 2턴 패왕 방벽을 전개했습니다!`, 'WARN');
-        } else if (enemy.bossSkillMechanicId === 'INFERNO_DOMAIN') {
-          const targets = aliveAllies.filter((a) => manhattanDist(enemy.x, enemy.y, a.x, a.y) <= 2);
-          targets.forEach((a) => {
-            const bossMit = 1 - (a.debuffMitigation?.bossMechanicMitigationRatio ?? 0);
-            const burnDmg = Math.max(
-              8,
-              Math.round(a.stats.maxHp * 0.14 * (1 - (a.stats.dmgReductionPct ?? 0) / 100) * bossMit)
-            );
-            a.hp = Math.max(0, a.hp - burnDmg);
-            triggerCellVfx(a.x, a.y, 'FIRE', '#EA580C');
-            spawnPopup(a.x, a.y, `업화 ↓${burnDmg}`, 'DAMAGE');
-            if (a.hp > 0) applyStatusSafe(a, 'BURN', 2, enemy);
-          });
-          addLog(`[보스 패턴 · ${mechDef.name}] ${enemy.name}의 업화 영역이 아군 ${targets.length}부대를 불태웠습니다!`, 'WARN');
-        } else if (enemy.bossSkillMechanicId === 'PHANTOM_DOPPEL') {
-          applyStatusSafe(enemy, 'SHIELD', 2);
-          applyStatusSafe(enemy, 'ATK_UP', 2);
-          enemy.sp = Math.min(enemy.stats.maxSp, enemy.sp + 25);
-          addLog(`[보스 패턴 · ${mechDef.name}] ${enemy.name}의 환영분신술 발동 (보호막·공격 상승, 기력+25)!`, 'WARN');
-        } else if (enemy.bossSkillMechanicId === 'THUNDER_JUDGMENT') {
-          const targets = aliveAllies.slice(0, 2);
-          targets.forEach((a) => {
-            const magDef = a.stats.magDef ?? 0;
-            const bossMit = 1 - (a.debuffMitigation?.bossMechanicMitigationRatio ?? 0);
-            const shockDmg = Math.max(
-              10,
-              Math.round(enemy.stats.mag * 0.85 * (1 - Math.min(0.6, magDef / (magDef + 140))) * bossMit)
-            );
-            a.hp = Math.max(0, a.hp - shockDmg);
-            triggerCellVfx(a.x, a.y, 'METAL', '#FACC15');
-            spawnPopup(a.x, a.y, `천벌 ↓${shockDmg}`, 'CRIT');
-            if (a.hp > 0 && Math.random() < 0.45) applyStatusSafe(a, 'STUN', 1, enemy);
-          });
-          addLog(`[보스 패턴 · ${mechDef.name}] ${enemy.name}의 천벌 강림으로 전선 아군에 낙뢰 타격!`, 'WARN');
-        } else if (enemy.bossSkillMechanicId === 'BLOOD_BERSERK') {
-          let totalDrained = 0;
-          const nearAllies = aliveAllies.filter((a) => manhattanDist(enemy.x, enemy.y, a.x, a.y) <= 2);
-          nearAllies.forEach((a) => {
-            const bossMit = 1 - (a.debuffMitigation?.bossMechanicMitigationRatio ?? 0);
-            const drain = Math.max(6, Math.round(a.stats.maxHp * 0.12 * bossMit));
-            a.hp = Math.max(0, a.hp - drain);
-            totalDrained += drain;
-            spawnPopup(a.x, a.y, `혈겁 ↓${drain}`, 'DAMAGE');
-          });
-          if (totalDrained > 0) {
-            const heal = Math.round(totalDrained * 0.6);
-            enemy.hp = Math.min(enemy.stats.maxHp, enemy.hp + heal);
-            spawnPopup(enemy.x, enemy.y, `혈흡 ↑${heal}`, 'HEAL');
+        const mechResult = executeUnifiedBossMechanicTurn({
+          boss: enemy,
+          turn,
+          units: workingUnits,
+          tiles: workingTiles,
+          applyStatus: (target, st, turns, src, baseChance = 1) =>
+            applyStatusSafe(target, st, turns, src, workingUnits, baseChance),
+        });
+        if (mechResult) {
+          bossMechanicTurnUsedRef.current.add(bossMechKey);
+          const mechDef = BOSS_SKILL_MECHANICS[mechResult.mechanicId];
+          triggerImpactBanner(`보스 고유기 · ${mechDef.name}`, `${enemy.name}: ${mechDef.effectSummary}`, mechDef.accentColor);
+          triggerCellVfx(enemy.x, enemy.y, 'SHOCKWAVE', mechDef.accentColor);
+          playSfx('horn');
+
+          if (mechResult.scorchCoords.length > 0) {
+            mechResult.scorchCoords.forEach((sc) => triggerCellVfx(sc.x, sc.y, 'FIRE', '#EA580C'));
+            setTiles(workingTiles.map((r) => [...r]));
           }
-          addLog(`[보스 패턴 · ${mechDef.name}] ${enemy.name}이(가) 주변 병력을 흡수했습니다!`, 'WARN');
-        } else if (enemy.bossSkillMechanicId === 'FROST_SHACKLE') {
-          const targets = aliveAllies.slice(0, 3);
-          targets.forEach((a) => {
-            const bossMit = 1 - (a.debuffMitigation?.bossMechanicMitigationRatio ?? 0);
-            const spDrain = Math.max(3, Math.round(15 * bossMit));
-            applyStatusSafe(a, 'SLOW', 2, enemy);
-            a.sp = Math.max(0, a.sp - spDrain);
-            triggerCellVfx(a.x, a.y, 'WATER', '#38BDF8');
-            spawnPopup(a.x, a.y, `빙결·SP-${spDrain}`, 'INFO');
+
+          const mechVfx =
+            mechResult.mechanicId === 'INFERNO_DOMAIN'
+              ? 'FIRE'
+              : mechResult.mechanicId === 'THUNDER_JUDGMENT'
+              ? 'METAL'
+              : mechResult.mechanicId === 'FROST_SHACKLE'
+              ? 'WATER'
+              : 'SHOCKWAVE';
+
+          mechResult.affectedAllies.forEach((aff) => {
+            triggerCellVfx(aff.x, aff.y, mechVfx, mechDef.accentColor);
+            if (aff.popup) spawnPopup(aff.x, aff.y, aff.popup, aff.popupKind ?? 'DAMAGE');
+            const allyRef = workingUnits.find((u) => u.uid === aff.uid);
+            if (allyRef && allyRef.hp === 0) {
+              triggerKillExplosion(allyRef.x, allyRef.y, allyRef.name, 'ENEMY', false);
+              addLog(`${allyRef.name} 격파!`, 'WARN');
+            }
           });
-          addLog(`[보스 패턴 · ${mechDef.name}] ${enemy.name}의 빙결 속박으로 아군 기력이 냉각되었습니다!`, 'WARN');
-        }
-        recordContributionDiff(beforeBossMechUnits, workingUnits, enemy);
-        if (workingUnits.every((u) => u.team !== 'ALLY' || u.hp <= 0)) {
-          setKillTracker(workingKills);
-          setUnits([...workingUnits]);
-          checkBattleEnd(workingUnits, workingKills, turn);
-          return;
+
+          if (mechResult.bossHealAmt > 0) {
+            spawnPopup(enemy.x, enemy.y, `혈흡 ↑${mechResult.bossHealAmt}`, 'HEAL');
+          }
+          addLog(mechResult.logMessage, 'WARN');
+
+          recordContributionDiff(beforeBossMechUnits, workingUnits, enemy);
+          if (workingUnits.every((u) => u.team !== 'ALLY' || u.hp <= 0)) {
+            setKillTracker(workingKills);
+            setUnits([...workingUnits]);
+            checkBattleEnd(workingUnits, workingKills, turn);
+            return;
+          }
         }
       }
 
@@ -6791,8 +6807,28 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
       const newEffRange = getEffectiveAttackRange(ally, simTiles[ally.y][ally.x]);
 
+      const readyCombo = getAvailableComboSkillsForUnit({
+        caster: ally,
+        allUnits: simUnits,
+        bonds,
+      }).find((c) => distAfterMove <= c.combo.range);
+
       let castSkillFlag = false;
-      if (allySkills.length > 0) {
+      if (readyCombo) {
+        castSkillFlag = true;
+        const res = executeComboSkill(
+          ally,
+          readyCombo.partner,
+          readyCombo.combo,
+          bestTarget.x,
+          bestTarget.y,
+          simUnits,
+          simKills,
+          simTiles
+        );
+        simUnits = res.nextUnits;
+        simKills = res.nextKills;
+      } else if (allySkills.length > 0) {
         castSkillFlag = true;
         const rankedSkills = [...allySkills].sort(
           (a, b) => (b.powerRatio * 100 + b.aoeRadius * 20) - (a.powerRatio * 100 + a.aoeRadius * 20)
@@ -8459,6 +8495,50 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 })}
               </div>
             )}
+
+            {/* Row 4: Boss Pattern Telegraph Warning Strip (Counterplay visibility) */}
+            {phase === 'ALLY' && bossTelegraphs.length > 0 && !endedRef.current && (
+              <div
+                data-testid="boss-telegraph-strip"
+                className="flex items-center gap-1.5 overflow-x-auto no-scrollbar rounded-md bg-[#24110D]/95 border border-[#C94B38]/80 px-2 py-0.5 shadow"
+              >
+                <AlertTriangle className="w-3.5 h-3.5 text-[#FF9B6A] shrink-0" />
+                {bossTelegraphs.map((t) => (
+                  <div
+                    key={t.bossUid}
+                    title={t.telegraphText}
+                    className={`inline-flex items-center gap-1.5 text-[10.5px] whitespace-nowrap shrink-0 pr-2 border-r border-[#4E231C] last:border-r-0 ${
+                      t.isInterrupted
+                        ? 'text-[#6FE3A8]'
+                        : t.triggersThisEnemyPhase
+                        ? 'text-[#FFD1C4] font-bold'
+                        : 'text-[#D6B89C]'
+                    }`}
+                  >
+                    <span
+                      className="px-1 py-[1px] rounded text-[9.5px] font-bold border"
+                      style={{
+                        borderColor: t.mechanic.accentColor,
+                        color: t.mechanic.accentColor,
+                        backgroundColor: 'rgba(18, 12, 10, 0.85)',
+                      }}
+                    >
+                      {t.bossName} · {t.mechanic.name}
+                    </span>
+                    <span>
+                      {t.isInterrupted
+                        ? '봉쇄됨'
+                        : t.triggersThisEnemyPhase
+                        ? '이번 적 턴 발동!'
+                        : t.conditionMet
+                        ? '다음 짝수 턴 예고'
+                        : 'HP 조건 대기'}
+                    </span>
+                    <span className="text-[10px] text-[#E6C7A3]">({t.mechanic.counterTip})</span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
@@ -8569,6 +8649,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 ? `${selectedUnit!.name} 이동 시: ${hoveredEmptyMod.tooltipText}`
                 : `${tInfo.name} (${TERRAIN_SHORT_BADGE[terrain]}) — ${tInfo.desc}`;
 
+              const isBossDangerTile = Boolean(
+                phase === 'ALLY' && (bossDangerTileKeys.has(tileKey) || hasGlobalBossTelegraph)
+              );
+
               let borderClass =
                 terrain === 'RIVER'
                   ? 'border-[#3B6D8C]/80'
@@ -8596,6 +8680,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
               else if (isEnemyMoveOnly) borderClass = 'border-[#F5B041]/80';
               else if (isReachable) borderClass = 'border-[#4CA97E]';
               else if (isGlobalThreat) borderClass = 'border-[#E05A47]/75';
+              else if (isBossDangerTile) borderClass = 'border-[#F97316]/80';
 
               const isCriticalLow = Boolean(unit && unit.hp > 0 && unit.hp <= unit.stats.maxHp * 0.35);
 
@@ -8611,6 +8696,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 ? 'rgba(245, 176, 65, 0.18)'
                 : isGlobalThreat
                 ? 'rgba(201, 59, 59, 0.20)'
+                : isBossDangerTile
+                ? 'rgba(234, 88, 12, 0.14)'
                 : isSkillRange
                 ? 'rgba(212, 168, 83, 0.14)'
                 : tInfo.tileBg;
@@ -8819,6 +8906,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         <span className="px-1 py-0.5 rounded bg-[#3B2A0C]/80 font-sans font-bold text-[#FDE68A]">적이동</span>
                       ) : isGlobalThreat ? (
                         <span className="px-1 py-0.5 rounded bg-[#4A1412]/80 font-sans font-bold text-[#FCA5A5]">위험</span>
+                      ) : isBossDangerTile ? (
+                        <span className="px-1 py-0.5 rounded bg-[#4A210B]/80 font-sans font-bold text-[#FDBA74]">보스예고</span>
                       ) : isHoveredCell ? (
                         <span className="px-1 py-0.5 rounded bg-[#140F0A]/85 border border-[#5B452C]/70 text-[#F5D689]">
                           {TERRAIN_SHORT_BADGE[terrain]}
@@ -9738,21 +9827,33 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         );
                       })}
 
-                      {availableCombosForSelected.map(({ combo, partner }) => (
+                      {comboOptionsForSelected.map(({ combo, partner, ready, cooldownLeft, partnerSpOk }) => (
                         <button
                           key={combo.id}
+                          disabled={!ready}
                           onClick={() => {
+                            if (!ready) return;
                             setActionMode({ kind: 'COMBO', combo, partner });
                             setRingUnitUid(null);
                             setShowRingSkills(false);
                           }}
-                          className="w-full flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg border bg-[#3D2C14] hover:bg-[#523A18] border-[#D4A853] text-[11px] font-bold text-[#FFF1D6] cursor-pointer"
+                          className={`w-full flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg border text-[11px] font-bold transition-colors ${
+                            ready
+                              ? 'bg-[#3D2C14] hover:bg-[#523A18] border-[#D4A853] text-[#FFF1D6] cursor-pointer'
+                              : 'bg-[#191410] border-[#2E251C] text-[#706455] cursor-not-allowed'
+                          }`}
                         >
                           <span className="truncate flex items-center gap-1">
-                            <Sparkles className="w-3 h-3 text-[#F5B041]" />
+                            <Sparkles className={`w-3 h-3 ${ready ? 'text-[#F5B041]' : 'text-[#6A5C4B]'}`} />
                             {combo.name}
                           </span>
-                          <span className="text-[10px] font-mono-num">SP{combo.spCost}</span>
+                          <span className="text-[10px] font-mono-num shrink-0">
+                            {cooldownLeft > 0
+                              ? `쿨${cooldownLeft}`
+                              : !partnerSpOk
+                              ? `동료SP<${COMBO_PARTNER_SP_COST}`
+                              : `SP${combo.spCost}`}
+                          </span>
                         </button>
                       ))}
                     </div>

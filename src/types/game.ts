@@ -642,11 +642,16 @@ export interface ComboSkillDef {
   name: string;
   heroPair: [string, string];
   requiredBondLevel: number;
+  type?: 'PHYSICAL' | 'STRATAGEM';
   element: ElementType;
   spCost: number;
+  cooldown?: number;
   range: number;
   aoeRadius: number;
   powerRatio: number;
+  statusEffect?: StatusEffectType;
+  statusDuration?: number;
+  statusChance?: number;
   description: string;
   battleCry: string;
 }
