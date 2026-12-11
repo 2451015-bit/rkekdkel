@@ -7293,27 +7293,38 @@ export function computeEffectiveStatusChance(
   attacker: { stats?: Partial<Pick<DerivedStats, 'stunAccuracyPct'>> } | undefined,
   defender:
     | {
+        team?: BattleUnit['team'];
+        x?: number;
+        y?: number;
         stats?: Partial<Pick<DerivedStats, 'stunResistPct'>>;
         debuffMitigation?: StrategyDebuffMitigation;
       }
     | undefined,
-  statusType: StatusEffectType
+  statusType: StatusEffectType,
+  allUnits?: Pick<BattleUnit, 'team' | 'hp' | 'x' | 'y' | 'statuses' | 'specialRegimentId' | 'specialRegimentLevel'>[]
 ): number {
+  const cheonsimAuraResRatio =
+    allUnits && defender && defender.team && typeof defender.x === 'number' && typeof defender.y === 'number'
+      ? getCheonsimSanctuaryAura(
+          { team: defender.team, x: defender.x, y: defender.y },
+          allUnits
+        ).statusResistPct / 100
+      : 0;
   const mit = defender?.debuffMitigation;
   if (statusType === 'BURN') {
-    return Math.max(0.05, Math.min(1, baseChance - (mit?.burnApplyReduction ?? 0)));
+    return Math.max(0.05, Math.min(1, baseChance - (mit?.burnApplyReduction ?? 0) - cheonsimAuraResRatio));
   }
   if (statusType === 'SLOW') {
-    return Math.max(0.05, Math.min(1, baseChance - (mit?.slowApplyReduction ?? 0)));
+    return Math.max(0.05, Math.min(1, baseChance - (mit?.slowApplyReduction ?? 0) - cheonsimAuraResRatio));
   }
   if (statusType === 'MORALE_DOWN') {
-    return Math.max(0.05, Math.min(1, baseChance - (mit?.moraleApplyReduction ?? 0)));
+    return Math.max(0.05, Math.min(1, baseChance - (mit?.moraleApplyReduction ?? 0) - cheonsimAuraResRatio));
   }
   if (statusType !== 'STUN' && statusType !== 'CONFUSION' && statusType !== 'ROUT') {
     return Math.max(0, Math.min(1, baseChance));
   }
   const acc = attacker?.stats?.stunAccuracyPct ?? 0;
-  let res = defender?.stats?.stunResistPct ?? 0;
+  let res = (defender?.stats?.stunResistPct ?? 0) + cheonsimAuraResRatio * 100;
   if (statusType === 'CONFUSION') res += mit?.confusionResistPct ?? 0;
   if (statusType === 'ROUT') res += mit?.routResistPct ?? 0;
   return Math.max(0.08, Math.min(1, baseChance + (acc - res) / 100));
@@ -7380,7 +7391,7 @@ export function getElementMultiplier(
   targetTerrain: TerrainType,
   options?: { mitigateWeatherPenalty?: boolean; weatherPenaltyReductionRatio?: number }
 ): { mult: number; relation: 'ADVANTAGE' | 'DISADVANTAGE' | 'NEUTRAL' } {
-  const elem = ELEMENT_INFO[attackElement];
+  const elem = ELEMENT_INFO[attackElement] ?? ELEMENT_INFO.FIRE;
   let mult = 1.0;
   let relation: 'ADVANTAGE' | 'DISADVANTAGE' | 'NEUTRAL' = 'NEUTRAL';
 
@@ -7517,7 +7528,7 @@ export function getUnitLiveCritProfile(unit: BattleUnit, formationId?: Formation
   if (unitHasTreasure(unit, 'hrs_jueying_shadow')) {
     raw += 7;
   }
-  if (skill?.id === 'tac_crit_focus') {
+  if (skill?.id === 'tac_crit_focus' || skill?.id === 'tg_ambush_snipe') {
     raw += 15;
   } else if (skill?.id === 'wpn_yitian_verdict') {
     raw += 15;
@@ -7815,6 +7826,20 @@ export function previewAttackDamage(params: {
     );
     if (haebeonLeader) {
       atkBonusMult += (haebeonLeader.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL ? 0.28 : 0.22;
+    }
+  }
+
+  // 귀심영 (도심대영 2군단): 상태이상 적 디버프 처형 특공 (기본 +18~40% + 중첩당 +12%, 최대 +76%)
+  const guixinBonus = getGuixinDebuffBonus(attacker, defender);
+  if (guixinBonus.active && guixinBonus.dmgBonusPct > 0) {
+    atkBonusMult += guixinBonus.dmgBonusPct / 100;
+  }
+
+  // 천심도사단 (도심대영 3군단): 2칸 아군 스킬·책략 위력 결계 (+14~23%)
+  if (skill) {
+    const cheonsimAura = getCheonsimSanctuaryAura(attacker, allUnits);
+    if (cheonsimAura.skillBonusPct > 0) {
+      atkBonusMult += cheonsimAura.skillBonusPct / 100;
     }
   }
 
@@ -8225,7 +8250,8 @@ export function previewAttackDamage(params: {
         isLubuBingzhouFullConditionActive(attacker, resolvedAtkForm ?? formationId)
           ? 28
           : 0) +
-        hopyogiHeirloomBonus
+        hopyogiHeirloomBonus +
+        guixinBonus.extraPiercePct
     );
     if (totalPierce > 0) {
       defReduction *= 1 - totalPierce / 100;
@@ -8245,9 +8271,11 @@ export function previewAttackDamage(params: {
   defReduction *= formMatchup.pierceFactor;
 
   const magDefenseBonus = isMagic ? Math.max(0, defender.stats.magDef ?? 0) : 0;
+  const cheonsimTalismanBonus = getCheonsimTalismanStrikeBonus(attacker);
   let raw = Math.max(
     12,
-    basePower * skillScale * atkBonusMult -
+    basePower * skillScale * atkBonusMult +
+      cheonsimTalismanBonus -
       (defReduction * (isMagic ? 0.42 : 0.62) + magDefenseBonus * 0.65)
   );
   raw *= troopCheck.mult * elemMult * formMatchup.mult;
@@ -8379,7 +8407,7 @@ export function previewAttackDamage(params: {
   ) {
     mitigationMult *= 0.8;
   }
-  // 현무철옹위 전승: 성채/산악 지형 또는 보호막/방어상승/방어태세 시 받는 피해 -20%(만렙 -26%)
+  // 현무철옹위 자체 피격 경감 + 반경 2~3칸 후방지원 아군 보호 경감 (-18%, 학소 -28%, 만렙 -35%)
   if (
     defender.specialRegimentId === 'hyeonmu_cheolong' &&
     defender.specialRegimentHeirloomActive &&
@@ -8388,7 +8416,11 @@ export function previewAttackDamage(params: {
       defender.isGuarding ||
       defender.statuses.some((s) => s.type === 'SHIELD' || s.type === 'DEF_UP'))
   ) {
-    mitigationMult *= (defender.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL ? 0.74 : 0.8;
+    mitigationMult *= (defender.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL ? 0.72 : 0.78;
+  }
+  const hyeonmuRearGuard = getHyeonmuRearGuardForUnit(defender, allUnits);
+  if (hyeonmuRearGuard && hyeonmuRearGuard.rearDmgReductionPct > 0) {
+    mitigationMult *= 1 - hyeonmuRearGuard.rearDmgReductionPct / 100;
   }
   const passiveCombatEffects = getUnitPassiveSkillCombatEffects(defender);
   if (passiveCombatEffects.dmgReductionPct > 0) {
@@ -8584,11 +8616,173 @@ export interface SimgongStrikeResult {
 export function isSimgongCampUnit(
   unit: Pick<BattleUnit, 'specialRegimentId'>
 ): boolean {
+  return unit.specialRegimentId === 'simgong_school';
+}
+
+export function isGuixinRegimentUnit(
+  unit: Pick<BattleUnit, 'specialRegimentId'>
+): boolean {
+  return unit.specialRegimentId === 'simgong_guixin';
+}
+
+export function isCheonsimRegimentUnit(
+  unit: Pick<BattleUnit, 'specialRegimentId'>
+): boolean {
+  return unit.specialRegimentId === 'simgong_cheonsim';
+}
+
+export function getGuixinDebuffBonus(
+  attacker: Pick<BattleUnit, 'specialRegimentId' | 'specialRegimentLevel' | 'specialRegimentHeirloomActive'>,
+  defender: Pick<BattleUnit, 'statuses'>
+): { active: boolean; negCount: number; dmgBonusPct: number; extraPiercePct: number } {
+  if (attacker.specialRegimentId !== 'simgong_guixin') {
+    return { active: false, negCount: 0, dmgBonusPct: 0, extraPiercePct: 0 };
+  }
+  const negCount = defender.statuses.filter((s) => NEGATIVE_STATUS_TYPES.includes(s.type)).length;
+  if (negCount <= 0) {
+    return { active: false, negCount: 0, dmgBonusPct: 0, extraPiercePct: 0 };
+  }
+  const capped = Math.min(3, negCount);
+  const lv = Math.min(MAX_REGIMENT_LEVEL, Math.max(1, attacker.specialRegimentLevel ?? 1));
+  const basePct = 18 + Math.round(((lv - 1) * 22) / (MAX_REGIMENT_LEVEL - 1)); // Lv1: +18%, Lv10: +40%
+  const dmgBonusPct = basePct + capped * 12; // Max at Lv10 with 3 stacks = +76%
+  const extraPiercePct = attacker.specialRegimentHeirloomActive ? 25 : 0;
+  return { active: true, negCount: capped, dmgBonusPct, extraPiercePct };
+}
+
+export function getCheonsimSanctuaryAura(
+  unit: Pick<BattleUnit, 'team' | 'x' | 'y'>,
+  allUnits: Pick<BattleUnit, 'team' | 'hp' | 'x' | 'y' | 'statuses' | 'specialRegimentId' | 'specialRegimentLevel'>[]
+): { active: boolean; skillBonusPct: number; statusResistPct: number } {
+  let bestLv = 0;
+  for (const u of allUnits) {
+    if (
+      u.team === unit.team &&
+      u.hp > 0 &&
+      u.specialRegimentId === 'simgong_cheonsim' &&
+      !u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION') &&
+      manhattanDist(u.x, u.y, unit.x, unit.y) <= 2
+    ) {
+      const lv = Math.min(MAX_REGIMENT_LEVEL, Math.max(1, u.specialRegimentLevel ?? 1));
+      if (lv > bestLv) bestLv = lv;
+    }
+  }
+  if (bestLv <= 0) {
+    return { active: false, skillBonusPct: 0, statusResistPct: 0 };
+  }
+  return {
+    active: true,
+    skillBonusPct: 14 + (bestLv - 1), // Lv1: +14%, Lv10: +23%
+    statusResistPct: 15 + Math.round(((bestLv - 1) * 10) / (MAX_REGIMENT_LEVEL - 1)), // Lv1: +15%, Lv10: +25%
+  };
+}
+
+export function getCheonsimTalismanStrikeBonus(
+  attacker: Pick<BattleUnit, 'specialRegimentId' | 'specialRegimentLevel' | 'stats' | 'affection'>
+): number {
+  if (attacker.specialRegimentId !== 'simgong_cheonsim') return 0;
+  const lv = Math.min(MAX_REGIMENT_LEVEL, Math.max(1, attacker.specialRegimentLevel ?? 1));
+  const aff = Math.max(0, attacker.affection ?? 0);
+  return Math.round((attacker.stats.mag * 0.24 + aff * 0.55) * (1 + lv * 0.05));
+}
+
+export function getCheonsimHealConvertRatio(
+  attacker: Pick<BattleUnit, 'specialRegimentLevel'>
+): number {
+  const lv = Math.min(MAX_REGIMENT_LEVEL, Math.max(1, attacker.specialRegimentLevel ?? 1));
+  return 0.35 + ((lv - 1) * 0.15) / (MAX_REGIMENT_LEVEL - 1); // 35% -> 50%
+}
+
+export function isRearSupportAllyUnit(
+  unit: Pick<BattleUnit, 'troopClass' | 'row'>
+): boolean {
+  const cls = TROOP_CLASSES[unit.troopClass];
+  if (!cls) return unit.row === 'BACK';
   return (
-    unit.specialRegimentId === 'simgong_school' ||
-    unit.specialRegimentId === 'simgong_guixin' ||
-    unit.specialRegimentId === 'simgong_cheonsim'
+    cls.family === 'ARCHER' ||
+    cls.family === 'STRATEGIST' ||
+    unit.troopClass === 'siege' ||
+    unit.row === 'BACK'
   );
+}
+
+export interface HyeonmuRearGuardResult<T = BattleUnit> {
+  guardian: T;
+  absorbPct: number;
+  guardianTakenMitigationRatio: number;
+  rearDmgReductionPct: number;
+  reflectDefRatio: number;
+  spGrantEach: number;
+  isHeirloom: boolean;
+}
+
+export function getHyeonmuRearGuardForUnit<
+  T extends Pick<
+    BattleUnit,
+    | 'uid'
+    | 'name'
+    | 'team'
+    | 'hp'
+    | 'x'
+    | 'y'
+    | 'row'
+    | 'troopClass'
+    | 'statuses'
+    | 'specialRegimentId'
+    | 'specialRegimentLevel'
+    | 'specialRegimentHeirloomActive'
+    | 'equippedSkillIds'
+    | 'equippedNurtureSkillIds'
+    | 'equippedTrainingSkillIds'
+    | 'signatureSkillId'
+    | 'awakenedSkillId'
+    | 'legendAwakened'
+    | 'heroId'
+    | 'equippedTroopTemplateId'
+    | 'equippedWeaponTemplateId'
+    | 'equippedArmorTemplateId'
+    | 'equippedHelmetTemplateId'
+    | 'equippedGauntletTemplateId'
+    | 'equippedBookTemplateId'
+    | 'equippedShipTemplateId'
+    | 'equippedHorseTemplateId'
+    | 'equippedRingTemplateId'
+    | 'equippedFlagTemplateId'
+    | 'equippedTemplateIds'
+  >
+>(defender: Pick<BattleUnit, 'uid' | 'team' | 'x' | 'y' | 'row' | 'troopClass'>, allUnits: T[]): HyeonmuRearGuardResult<T> | null {
+  if (!isRearSupportAllyUnit(defender)) return null;
+  let bestGuardian: T | null = null;
+  let bestScore = -1;
+  for (const u of allUnits) {
+    if (u.team !== defender.team || u.uid === defender.uid || u.hp <= 0) continue;
+    if (u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) continue;
+    const hasHyeonmu = u.specialRegimentId === 'hyeonmu_cheolong' || unitHasSkill(u, 'reg_cheolong_boho');
+    if (!hasHyeonmu) continue;
+    const isHeirloom = u.specialRegimentId === 'hyeonmu_cheolong' && Boolean(u.specialRegimentHeirloomActive);
+    const radius = isHeirloom ? 3 : 2;
+    const dist = manhattanDist(u.x, u.y, defender.x, defender.y);
+    if (dist > radius) continue;
+    const score = (isHeirloom ? 100 : 0) + (u.specialRegimentLevel ?? 1) * 5 - dist;
+    if (score > bestScore) {
+      bestScore = score;
+      bestGuardian = u;
+    }
+  }
+  if (!bestGuardian) return null;
+  const isHeirloom =
+    bestGuardian.specialRegimentId === 'hyeonmu_cheolong' &&
+    Boolean(bestGuardian.specialRegimentHeirloomActive);
+  const isLv10 = (bestGuardian.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL;
+  return {
+    guardian: bestGuardian,
+    absorbPct: isHeirloom ? (isLv10 ? 75 : 60) : 40,
+    guardianTakenMitigationRatio: isHeirloom ? (isLv10 ? 0.45 : 0.35) : 0.15,
+    rearDmgReductionPct: isHeirloom ? (isLv10 ? 35 : 28) : 18,
+    reflectDefRatio: isHeirloom ? (isLv10 ? 0.75 : 0.55) : 0.35,
+    spGrantEach: isHeirloom ? (isLv10 ? 8 : 6) : 5,
+    isHeirloom,
+  };
 }
 
 export function resolveSimgongConsecutiveStrikes(params: {
@@ -8742,6 +8936,12 @@ export function resolveSimgongConsecutiveStrikes(params: {
   };
 }
 
+export const POSITIVE_STATUS_TYPES: StatusEffectType[] = [
+  'ATK_UP',
+  'DEF_UP',
+  'SHIELD',
+];
+
 export const NEGATIVE_STATUS_TYPES: StatusEffectType[] = [
   'BURN',
   'CONFUSION',
@@ -8750,6 +8950,46 @@ export const NEGATIVE_STATUS_TYPES: StatusEffectType[] = [
   'SLOW',
   'MORALE_DOWN',
 ];
+
+export const FULL_CLEANSE_SKILL_IDS = new Set<string>([
+  'tac_calm',
+  'bk_mythic_hetu_oracle',
+  'tg_cleanse_rain',
+  'rlt_sk_secret_manual',
+  'nur_zhugeliang_3',
+  'nur_diaochan_4',
+  'nur_wangyun_4',
+  'nur_luxun_4',
+  'nur_xunyu_1',
+  'nur_daqiao_3',
+  'nur_zhenji_3',
+]);
+
+export const SINGLE_CLEANSE_SKILL_IDS = new Set<string>([
+  'wpn_starlight_mend',
+  'bk_qingnang_heal',
+]);
+
+export function getEffectiveSkillAoeRadius(
+  unit: BattleUnit,
+  sk: SkillDef,
+  unitFormationId?: FormationId
+): number {
+  if (
+    sk.id === 'reg_musang_pokryeol' &&
+    isLubuBingzhouFullConditionActive(unit, unitFormationId ?? unit.formationId)
+  ) {
+    return 1;
+  }
+  if (
+    sk.id === 'reg_eumseong_gucho' &&
+    unit.specialRegimentId === 'hyeonmu_cheolong' &&
+    unit.specialRegimentHeirloomActive
+  ) {
+    return 3;
+  }
+  return sk.aoeRadius;
+}
 
 export function unitHasItem(
   unit: Pick<BattleUnit, 'equippedTroopTemplateId' | 'equippedTemplateIds'>,
@@ -9074,7 +9314,7 @@ export function getUnitTerrainModifiers(
   if (dmgTakenReductionPct > 0) parts.push(`피격-${dmgTakenReductionPct}%`);
   if (evadeBonusPct > 0) parts.push(`회+${evadeBonusPct}%`);
   if (rangeBonus > 0) parts.push(`사+${rangeBonus}`);
-  if (elemTerrainBonusPct > 0) parts.push(`${ELEMENT_INFO[unit.element].hanja}+${elemTerrainBonusPct}%`);
+  if (elemTerrainBonusPct > 0) parts.push(`${(ELEMENT_INFO[unit.element] ?? ELEMENT_INFO.FIRE).hanja}+${elemTerrainBonusPct}%`);
   if (turnHpRegenPct > 0) parts.push(`회복+${turnHpRegenPct}%`);
   if (turnHpBurnPct > 0) parts.push(`화상-${turnHpBurnPct}%`);
 
@@ -9208,7 +9448,8 @@ export function getBattleCoopForecast(params: {
     }
   }
 
-  // 2. Spearman / Heirloom Regiment Cover (getCoveringSpearman + danyang / baegibyeong / cheongju heirloom)
+  // 2. Spearman / Heirloom Regiment Cover (hyeonmu_cheolong rear-support + danyang / baegibyeong / spear / cheongju heirloom)
+  const hyeonmuRear = getHyeonmuRearGuardForUnit(unit, allUnits);
   const spear = getCoveringSpearman(unit, allUnits);
   const danyangGuard = allUnits.find(
     (u) =>
@@ -9240,8 +9481,15 @@ export function getBattleCoopForecast(params: {
       Boolean(u.specialRegimentHeirloomActive) &&
       manhattanDist(u.x, u.y, unit.x, unit.y) <= 1
   );
-  const coveringUnit = danyangGuard ?? baegibyeongGuard ?? spear ?? cheongjuGuard;
-  const coveringAbsorbPct = danyangGuard
+  const coveringUnit =
+    (hyeonmuRear ? hyeonmuRear.guardian : null) ??
+    danyangGuard ??
+    baegibyeongGuard ??
+    spear ??
+    cheongjuGuard;
+  const coveringAbsorbPct = hyeonmuRear
+    ? hyeonmuRear.absorbPct
+    : danyangGuard
     ? danyangGuard.specialRegimentHeirloomActive
       ? (danyangGuard.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL
         ? 65

@@ -626,7 +626,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   const factionMeta = FACTION_BADGE[tpl.faction];
   const activeTroopClass = getHeroActiveTroopClass(hero, inventory);
   const cls = TROOP_CLASSES[activeTroopClass];
-  const elem = ELEMENT_INFO[tpl.element];
+  const elem = ELEMENT_INFO[tpl.element] ?? ELEMENT_INFO.FIRE;
   const elemLv = hero.elementLevel ?? 1;
   const elemBonusPct = getElementMasteryBonusPct(elemLv);
   const elemCost = getElementTrainCost(elemLv);
@@ -3843,7 +3843,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
               const compatible =
                 inspectedSkill.learnableFamilies === 'ALL' ||
                 inspectedSkill.learnableFamilies.includes(cls.family);
-              const elemS = ELEMENT_INFO[inspectedSkill.element];
+              const elemS = ELEMENT_INFO[inspectedSkill.element] ?? ELEMENT_INFO.FIRE;
               const scalingRows = getSkillScalingTable(inspectedSkill);
 
               return (

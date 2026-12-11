@@ -14,8 +14,10 @@ import {
   CITADEL_WORKSHOP_MATERIALS,
   CITADEL_WORKSHOP_RECIPES,
   COLLECTIONS,
+  COMBO_SKILLS,
   DEFAULT_HERO_PORTRAIT,
   DEFAULT_UNLOCKED_FORMATIONS,
+  ELEMENT_INFO,
   ENEMY_TEMPLATES,
   EXPEDITION_RATION_MODES,
   FORMATIONS,
@@ -251,13 +253,18 @@ import {
   dismantleAllNonLegendSkillBooks,
   dismantleStoredSkillBook,
   evaluateDuelExchange,
+  computeEffectiveStatusChance,
   feedHorse,
   getAllEnemyThreatTiles,
   getBaekmaCounterBlockChance,
   getBaekmaReflectDmgReduction,
+  getCheonsimHealConvertRatio,
+  getCheonsimSanctuaryAura,
+  getCheonsimTalismanStrikeBonus,
   getCitadelReadinessStanceDef,
   getEffectiveAttackRange,
   getElementMultiplier,
+  getGuixinDebuffBonus,
   getHeroArmorSkillIds,
   getHeroAssignedHorse,
   getHeroAssignedSpecialRegiment,
@@ -267,6 +274,7 @@ import {
   getHeroHorseBonuses,
   getHeroSpecialRegimentSkillIds,
   getHeroStrategicFlagSkillIds,
+  getHyeonmuRearGuardForUnit,
   getStrategicFlagBonusesForLevel,
   getStrategicFlagState,
   getUnitAllTreasureSkillIds,
@@ -301,7 +309,10 @@ import {
   getWonsaMaxAssistsPerTurn,
   getYeonjuArrowCount,
   hasSkillLevelSystem,
+  isCheonsimRegimentUnit,
+  isGuixinRegimentUnit,
   isLubuBingzhouFullConditionActive,
+  isRearSupportAllyUnit,
   isSimgongCampUnit,
   isTerrainAdaptiveForTroop,
   normalizeCitadelBuildings,
@@ -351,9 +362,12 @@ import {
   applyStoredTrainingBookToHero,
   toggleHeroTrainingSkillEquip,
   applyEnemyArchetypeToStats,
-  computeEffectiveStatusChance,
   getHeroPassiveSkillBonuses,
   getUnitPassiveSkillCombatEffects,
+  POSITIVE_STATUS_TYPES,
+  NEGATIVE_STATUS_TYPES,
+  FULL_CLEANSE_SKILL_IDS,
+  SINGLE_CLEANSE_SKILL_IDS,
 } from './combatMath';
 
 const ALL_FORMATIONS: FormationId[] = [
@@ -5705,6 +5719,279 @@ test('Simgong camp (심공유파), Tianyu SP steal/gain, Xue clan 4 heroes, and 
     assert.ok(ENEMY_TEMPLATES[en.enemyTemplateId]);
   }
 });
+
+test('도심대영 camp renaming, differentiated 귀심영 & 천심도사단 abilities, and 현무철옹위 rear-support guardian + Hao Zhao heirloom', () => {
+  // 1. 7th camp renamed to 도심대영 & strict separation of the 3 regiment mechanics
+  const dosimCamp = SPECIAL_REGIMENT_CAMPS.find((c) => c.id === 'simgong');
+  assert.ok(dosimCamp);
+  assert.equal(dosimCamp.name, '도심대영');
+
+  const schoolUnit: BattleUnit = {
+    ...makeBattleUnitFixture('tianyu', 'CRANE', 'ALLY', 1, 1),
+    specialRegimentId: 'simgong_school',
+  };
+  const guixinUnit: BattleUnit = {
+    ...makeBattleUnitFixture('xuezong', 'CRANE', 'ALLY', 1, 1),
+    specialRegimentId: 'simgong_guixin',
+    specialRegimentLevel: 10,
+    specialRegimentHeirloomActive: true,
+  };
+  const cheonsimUnit: BattleUnit = {
+    ...makeBattleUnitFixture('daqiao', 'CRANE', 'ALLY', 1, 2),
+    affection: 80,
+    specialRegimentId: 'simgong_cheonsim',
+    specialRegimentLevel: 10,
+    specialRegimentHeirloomActive: true,
+  };
+  assert.equal(isSimgongCampUnit(schoolUnit), true);
+  assert.equal(isSimgongCampUnit(guixinUnit), false);
+  assert.equal(isSimgongCampUnit(cheonsimUnit), false);
+  assert.equal(isGuixinRegimentUnit(guixinUnit), true);
+  assert.equal(isCheonsimRegimentUnit(cheonsimUnit), true);
+
+  // 2. 귀심영: morale collapse & debuff execution (+18~40% +12%/stack up to 3 stacks = +76%, heirloom +25% pierce)
+  const cleanEnemy = makeBattleUnitFixture('caocao', 'SQUARE', 'ENEMY', 2, 1);
+  const tripleDebuffedEnemy: BattleUnit = {
+    ...cleanEnemy,
+    statuses: [
+      { type: 'MORALE_DOWN', turns: 2 },
+      { type: 'SLOW', turns: 2 },
+      { type: 'ROUT', turns: 2 },
+    ],
+  };
+  const guixinClean = getGuixinDebuffBonus(guixinUnit, cleanEnemy);
+  const guixinTriple = getGuixinDebuffBonus(guixinUnit, tripleDebuffedEnemy);
+  assert.equal(guixinClean.active, false);
+  assert.equal(guixinClean.dmgBonusPct, 0);
+  assert.equal(guixinClean.extraPiercePct, 0);
+  assert.equal(guixinTriple.active, true);
+  assert.equal(guixinTriple.negCount, 3);
+  assert.equal(guixinTriple.dmgBonusPct, 76);
+  assert.equal(guixinTriple.extraPiercePct, 25);
+
+  const guixinPrevClean = previewAttackDamage({
+    attacker: guixinUnit,
+    defender: cleanEnemy,
+    allUnits: [guixinUnit, cleanEnemy],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+  });
+  const guixinPrevDebuffed = previewAttackDamage({
+    attacker: guixinUnit,
+    defender: tripleDebuffedEnemy,
+    allUnits: [guixinUnit, tripleDebuffedEnemy],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+  });
+  assert.ok(guixinPrevDebuffed.estimatedDamage > guixinPrevClean.estimatedDamage);
+
+  // 3. 천심도사단: sanctuary aura (+14~23% skill dmg & +15~25% status resist), talisman strike bonus & heal ratio
+  const allyInSanctuary = makeBattleUnitFixture('zhaoyun', 'CRANE', 'ALLY', 1, 1);
+  const auraBuff = getCheonsimSanctuaryAura(allyInSanctuary, [allyInSanctuary, cheonsimUnit]);
+  assert.equal(auraBuff.active, true);
+  assert.equal(auraBuff.skillBonusPct, 23);
+  assert.equal(auraBuff.statusResistPct, 25);
+  assert.equal(getCheonsimHealConvertRatio(cheonsimUnit), 0.5);
+  assert.ok(getCheonsimTalismanStrikeBonus(cheonsimUnit) > 0);
+
+  const baseStatusChance = computeEffectiveStatusChance(1, cleanEnemy, allyInSanctuary, 'STUN', [
+    cleanEnemy,
+    allyInSanctuary,
+  ]);
+  const auraStatusChance = computeEffectiveStatusChance(1, cleanEnemy, allyInSanctuary, 'STUN', [
+    cleanEnemy,
+    allyInSanctuary,
+    cheonsimUnit,
+  ]);
+  assert.ok(auraStatusChance < baseStatusChance, 'Cheonsim sanctuary reduces incoming status chance');
+
+  // 4. 현무철옹위: sole heirloom Hao Zhao + rear-support ally protection (radius 2 -> 3, absorb 40% -> 60% -> 75%)
+  assert.deepEqual(SPECIAL_REGIMENT_MAP.hyeonmu_cheolong.heirloomHeroIds, ['haozhao']);
+  assert.equal(SPECIAL_REGIMENT_MAP.hyeonmu_cheolong.grantedSkillIds?.includes('reg_cheolong_boho'), true);
+  assert.equal(SKILLS.reg_cheolong_boho.name, '현무 후방 수호갑');
+
+  const rearArcher: BattleUnit = {
+    ...makeBattleUnitFixture('sunshangxiang', 'CRANE', 'ALLY', 0, 0),
+    troopClass: 'archer',
+    row: 'BACK',
+  };
+  const frontCavalry: BattleUnit = {
+    ...makeBattleUnitFixture('zhaoyun', 'ARROW', 'ALLY', 1, 0),
+    troopClass: 'heavy_cavalry',
+    row: 'FRONT',
+  };
+  assert.equal(isRearSupportAllyUnit(rearArcher), true);
+  assert.equal(isRearSupportAllyUnit(frontCavalry), false);
+
+  const haozhaoGuardLv10: BattleUnit = {
+    ...makeBattleUnitFixture('haozhao', 'SQUARE', 'ALLY', 2, 1), // distance 3 from (0,0)
+    specialRegimentId: 'hyeonmu_cheolong',
+    specialRegimentHeirloomActive: true,
+    specialRegimentLevel: 10,
+  };
+  const genericGuard: BattleUnit = {
+    ...makeBattleUnitFixture('xuhuang', 'SQUARE', 'ALLY', 2, 1), // distance 3 (> radius 2)
+    specialRegimentId: 'hyeonmu_cheolong',
+    specialRegimentHeirloomActive: false,
+    specialRegimentLevel: 5,
+  };
+
+  assert.equal(getHyeonmuRearGuardForUnit(rearArcher, [rearArcher, genericGuard]), null);
+  const haoCover = getHyeonmuRearGuardForUnit(rearArcher, [rearArcher, haozhaoGuardLv10]);
+  assert.ok(haoCover, 'Hao Zhao heirloom protects rear-support allies up to 3 tiles');
+  assert.equal(haoCover.absorbPct, 75);
+  assert.equal(haoCover.rearDmgReductionPct, 35);
+  assert.equal(haoCover.guardianTakenMitigationRatio, 0.45);
+  assert.equal(haoCover.spGrantEach, 8);
+  assert.equal(haoCover.reflectDefRatio, 0.75);
+  assert.equal(getHyeonmuRearGuardForUnit(frontCavalry, [frontCavalry, haozhaoGuardLv10]), null);
+
+  const dmgRearUnprotected = previewAttackDamage({
+    attacker: cleanEnemy,
+    defender: rearArcher,
+    allUnits: [cleanEnemy, rearArcher],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+  }).estimatedDamage;
+  const dmgRearProtected = previewAttackDamage({
+    attacker: cleanEnemy,
+    defender: rearArcher,
+    allUnits: [cleanEnemy, rearArcher, haozhaoGuardLv10],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+  }).estimatedDamage;
+  assert.ok(dmgRearProtected < dmgRearUnprotected);
+
+  const flatTiles: TerrainType[][] = Array.from({ length: 5 }, () => Array(8).fill('PLAIN'));
+  const adjacentMeleeEnemy: BattleUnit = {
+    ...cleanEnemy,
+    x: 1,
+    y: 0,
+    hp: 99999,
+    stats: { ...cleanEnemy.stats, maxHp: 99999 },
+  };
+  const rearCoop = getBattleCoopForecast({
+    unit: rearArcher,
+    defender: adjacentMeleeEnemy,
+    allUnits: [rearArcher, haozhaoGuardLv10, adjacentMeleeEnemy],
+    tiles: flatTiles,
+    bonds: {},
+    weather: 'CLEAR',
+  });
+  assert.equal(rearCoop.coveringSpearman?.name, '학소');
+  assert.equal(rearCoop.coveringSpearman?.absorbPct, 75);
+  assert.equal(rearCoop.enemyCounter?.spearCoveredBy, '학소');
+
+  // 5. End-to-end simulateBattle smoke verification for redesigned regiments
+  const baseSimSave = buildSimPreset('MID_LATE');
+  const testPreset = {
+    ...baseSimSave,
+    roster: {
+      ...baseSimSave.roster,
+      haozhao: { ...makeHeroFixture('haozhao', 3), level: 22 },
+      xuezong: { ...makeHeroFixture('xuezong', 3), level: 22 },
+      daqiao: { ...makeHeroFixture('daqiao', 3), level: 22 },
+      sunshangxiang: { ...makeHeroFixture('sunshangxiang', 3), level: 22 },
+    },
+    slots: [
+      { heroId: 'haozhao', row: 'FRONT' as const, lane: 1 },
+      { heroId: 'xuezong', row: 'FRONT' as const, lane: 2 },
+      { heroId: 'daqiao', row: 'BACK' as const, lane: 1 },
+      { heroId: 'sunshangxiang', row: 'BACK' as const, lane: 2 },
+    ],
+    specialRegiments: {
+      ...(baseSimSave.specialRegiments ?? {}),
+      hyeonmu_cheolong: { unlocked: true, level: 10, progress: 0, assignedHeroId: 'haozhao' },
+      simgong_guixin: { unlocked: true, level: 7, progress: 0, assignedHeroId: 'xuezong' },
+      simgong_cheonsim: { unlocked: true, level: 7, progress: 0, assignedHeroId: 'daqiao' },
+    },
+  };
+  const simMission = scaleMissionToDifficulty(generateSandboxMissions(3, 1)[0], 3);
+  const simResult = simulateBattle(testPreset, simMission, 109);
+  assert.ok(simResult.turns >= 1);
+  assert.ok(simResult.allyAvgHp > 0);
+});
+
+test('Skill integrity audit: valid ELEMENT_INFO keys, rebalanced ratios, tg_ambush_snipe crit, cleanse sets, and sim parity', () => {
+  const validElements = new Set(['FIRE', 'WATER', 'WOOD', 'EARTH', 'METAL']);
+  for (const sk of Object.values(SKILLS)) {
+    assert.ok(validElements.has(sk.element), `Skill ${sk.id} has invalid element: ${sk.element}`);
+    assert.ok(ELEMENT_INFO[sk.element], `Missing ELEMENT_INFO entry for skill ${sk.id}`);
+    if (!sk.isPassive && sk.type !== 'SUPPORT') {
+      assert.ok(sk.powerRatio > 0, `Active skill ${sk.id} must have positive powerRatio`);
+    }
+  }
+  for (const csk of Object.values(COMBO_SKILLS)) {
+    assert.ok(validElements.has(csk.element), `Combo skill ${csk.id} has invalid element: ${csk.element}`);
+    assert.ok(ELEMENT_INFO[csk.element], `Missing ELEMENT_INFO entry for combo skill ${csk.id}`);
+  }
+
+  // Rebalanced kunlun fan storm & tactical / awakened band checks
+  assert.equal(SKILLS.wpn_mythic_kunlun_tempest.element, 'WOOD');
+  assert.ok(SKILLS.tac_confusion_ploy.powerRatio >= 1.35);
+  assert.ok(SKILLS.tac_weaken_ploy.spCost <= 18);
+  assert.ok(SKILLS.tac_rain_arrows.powerRatio >= 1.4);
+
+  const awkPowerRatios = Object.values(SKILLS)
+    .filter((sk) => sk.id.startsWith('awk_') && !sk.isPassive && sk.type !== 'HEAL' && sk.type !== 'SUPPORT')
+    .map((sk) => sk.powerRatio);
+  assert.ok(awkPowerRatios.length >= 20);
+  for (const ratio of awkPowerRatios) {
+    assert.ok(ratio >= 1.9 && ratio <= 2.35, `Awakened powerRatio ${ratio} should stay inside balanced [1.9, 2.35] band`);
+  }
+
+  // getElementMultiplier safely falls back on unknown element strings
+  const safeFallback = getElementMultiplier('WIND' as any, 'EARTH', 'CLEAR', 'PLAIN');
+  assert.ok(Number.isFinite(safeFallback.mult) && safeFallback.mult > 0);
+
+  // tg_ambush_snipe grants +15% live crit rate just like tac_crit_focus
+  const archerUnit = makeBattleUnitFixture('sunshangxiang', 'CRANE', 'ALLY', 1, 1);
+  const baseCrit = getUnitLiveCritProfile(archerUnit, 'CRANE', SKILLS.tac_arrow_volley).critRate;
+  const snipeCrit = getUnitLiveCritProfile(archerUnit, 'CRANE', SKILLS.tg_ambush_snipe).critRate;
+  assert.equal(snipeCrit, Math.min(100, baseCrit + 15));
+
+  // Status direction & cleanse classification checks
+  assert.ok(POSITIVE_STATUS_TYPES.includes('ATK_UP'));
+  assert.ok(POSITIVE_STATUS_TYPES.includes('DEF_UP'));
+  assert.ok(POSITIVE_STATUS_TYPES.includes('SHIELD'));
+  assert.ok(NEGATIVE_STATUS_TYPES.includes('MORALE_DOWN'));
+  assert.ok(FULL_CLEANSE_SKILL_IDS.has('tg_cleanse_rain'));
+  assert.ok(FULL_CLEANSE_SKILL_IDS.has('rlt_sk_secret_manual'));
+  assert.ok(FULL_CLEANSE_SKILL_IDS.has('nur_zhugeliang_3'));
+  assert.ok(SINGLE_CLEANSE_SKILL_IDS.has('wpn_starlight_mend'));
+  assert.ok(SINGLE_CLEANSE_SKILL_IDS.has('bk_qingnang_heal'));
+
+  // Deterministic battleSim runs cleanly when units equip cleanse, self-buff offensive, debuff support, and range:0 skills
+  const baseSim = buildSimPreset('MID_LATE');
+  const firstHeroId = baseSim.slots[0]?.heroId ?? 'guanyu';
+  const secondHeroId = baseSim.slots[1]?.heroId ?? 'zhangfei';
+  const simPreset = {
+    ...baseSim,
+    roster: {
+      ...baseSim.roster,
+      [firstHeroId]: {
+        ...baseSim.roster[firstHeroId],
+        equippedSkillIds: ['sig_green_dragon', 'tg_ambush_snipe', 'tg_cleanse_rain'],
+        skillLevels: { ...baseSim.roster[firstHeroId].skillLevels, sig_green_dragon: 2, tg_ambush_snipe: 2, tg_cleanse_rain: 2 },
+      },
+      [secondHeroId]: {
+        ...baseSim.roster[secondHeroId],
+        equippedSkillIds: ['nur_zhangfei_1', 'sk_byeolmo', 'tac_spear_wall'],
+        skillLevels: { ...baseSim.roster[secondHeroId].skillLevels, nur_zhangfei_1: 1, sk_byeolmo: 1, tac_spear_wall: 2 },
+      },
+    },
+  };
+  const mission = scaleMissionToDifficulty(generateSandboxMissions(10, 2)[0], 4);
+  const simOutcome = simulateBattle(simPreset, mission, 777);
+  assert.ok(['ALLY', 'ENEMY', 'DRAW'].includes(simOutcome.winner));
+  assert.ok(simOutcome.turns >= 1 && simOutcome.turns <= 30);
+});
+
+
 
 
 

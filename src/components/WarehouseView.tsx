@@ -922,7 +922,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                                     <span className="text-xs font-mono-num font-bold text-[#F5D689]">x{count}</span>
                                   </div>
                                   <div className="text-[10.5px] font-mono-num mt-0.5" style={{ color: gradeColor }}>
-                                    {getSkillBookGradeLabel(grade)} · {ELEMENT_INFO[sk.element].name}
+                                    {getSkillBookGradeLabel(grade)} · {(ELEMENT_INFO[sk.element] ?? ELEMENT_INFO.FIRE).name}
                                   </div>
                                   <p className="text-[11px] text-[#9E927F] mt-1 line-clamp-2">{sk.description}</p>
                                 </div>
@@ -1230,7 +1230,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                 const mats = heroMaterials[inspectedHero.id] ?? 0;
                 const nextCost = borderMeta.isMaster ? null : getNextPromotionCost(tier);
                 const cls = TROOP_CLASSES[getHeroActiveTroopClass(inspectedHero, inventory)];
-                const elem = ELEMENT_INFO[inspectedTemplate.element];
+                const elem = ELEMENT_INFO[inspectedTemplate.element] ?? ELEMENT_INFO.FIRE;
                 const canMat =
                   nextCost !== null && mats >= nextCost.materialCost && gold >= nextCost.goldCost;
                 const canSeal =

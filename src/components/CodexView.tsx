@@ -725,9 +725,9 @@ export const CodexView: React.FC<CodexViewProps> = ({
                     className={`px-2 py-1 rounded text-[11px] font-bold cursor-pointer ${
                       skillElementFilter === el ? 'bg-[#2C3442]' : 'opacity-70 hover:opacity-100'
                     }`}
-                    style={{ color: ELEMENT_INFO[el].color }}
+                    style={{ color: (ELEMENT_INFO[el] ?? ELEMENT_INFO.FIRE).color }}
                   >
-                    {ELEMENT_INFO[el].name}
+                    {(ELEMENT_INFO[el] ?? ELEMENT_INFO.FIRE).name}
                   </button>
                 ))}
               </div>
@@ -737,7 +737,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
           {filteredSkills.length > 0 && (
             <div className="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 gap-3">
               {filteredSkills.map((sk) => {
-                const elem = ELEMENT_INFO[sk.element];
+                const elem = ELEMENT_INFO[sk.element] ?? ELEMENT_INFO.FIRE;
                 const levelMode = getSkillLevelSystem(sk);
                 const gradeText =
                   levelMode === 'STAGE'
@@ -848,7 +848,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
               <h3 className="text-sm font-bold text-[#F5D68E]">인연 합동 궁극기 ({filteredCombos.length}종)</h3>
               <div className="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 gap-3">
                 {filteredCombos.map((c) => {
-                  const elem = ELEMENT_INFO[c.element];
+                  const elem = ELEMENT_INFO[c.element] ?? ELEMENT_INFO.FIRE;
                   return (
                     <div
                       key={c.id}
