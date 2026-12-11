@@ -67,6 +67,9 @@ export const BACKDROP_WAR_MAP = '/src/assets/images/battlefield_terrain_realisti
 export const BACKDROP_CITADEL = '/src/assets/images/backdrop_citadel_1794960463660.jpg';
 
 export const DEFAULT_HERO_PORTRAIT = '/src/assets/images/default_hero_skin_1795750221761.jpg';
+export const GUOJIA_REJUVENATED_PORTRAIT_URL = '/src/assets/images/hero_guojia_young_1797000110891.jpg';
+export const GUOJIA_REJUVENATION_ITEM_ID = 'bk_guojia_hwanhon_book';
+export const GUOJIA_REJUVENATION_SKILL_ID = 'bk_cheongi_hoechun';
 
 export const FLAG_ART: Record<TroopClassId, string> = {
   spearman: '/src/assets/images/item_flag_spearman_1795745217766.jpg',
@@ -5441,6 +5444,146 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     scalingDetail: '자신 [방어 상승] 2턴 + 최대 병력 12% 회복',
     learnableFamilies: 'ALL',
   },
+  arm_xuanhuang_bastion: {
+    id: 'arm_xuanhuang_bastion',
+    name: '현황 금강수호진',
+    baseGrade: 'LEGENDARY' as unknown as SkillDef['baseGrade'],
+    gradeLabel: '방어구 전용 스킬',
+    acquisitionSource: 'EQUIPMENT',
+    type: 'SUPPORT',
+    element: 'EARTH',
+    spCost: 24,
+    cooldown: 2,
+    range: 0,
+    aoeRadius: 1,
+    powerRatio: 0,
+    statusEffect: 'SHIELD',
+    statusDuration: 2,
+    description:
+      '[현황천위갑] 아이템 전용 비술! 자신과 반경 1칸 아군에게 2턴 [보호막]·[방어 상승]과 최대 병력 12% 치유를 부여하고 시전자는 방어 태세로 전환합니다.',
+    scalingDetail: '반경 1칸 2턴 [보호막]+[방어↑]+HP 12% 회복 · 시전자 방어 자세 (아이템 전용)',
+    learnableFamilies: 'ALL',
+  },
+  arm_xuanhuang_countershock: {
+    id: 'arm_xuanhuang_countershock',
+    name: '진각 반탄충격',
+    baseGrade: 'S',
+    gradeLabel: '방어구 전용 스킬',
+    acquisitionSource: 'EQUIPMENT',
+    type: 'PHYSICAL',
+    element: 'METAL',
+    spCost: 25,
+    cooldown: 2,
+    range: 1,
+    aoeRadius: 1,
+    powerRatio: 1.54,
+    statusEffect: 'MORALE_DOWN',
+    statusDuration: 2,
+    description:
+      '[현황천위갑] 아이템 전용 반탄 일격! 중갑의 육중한 충격파로 반경 1칸 적진을 강타해 2턴 [사기 저하]를 걸고 자신에게 2턴 [방어 상승]·[보호막]을 펼칩니다.',
+    scalingDetail: 'ATK × 1.54 (반경 1칸) + 2턴 [사기 저하] + 자신 [방어↑]·[보호막] (아이템 전용)',
+    learnableFamilies: 'ALL',
+  },
+  arm_xuanhuang_immortal: {
+    id: 'arm_xuanhuang_immortal',
+    name: '불굴 철벽심법',
+    baseGrade: 'S',
+    gradeLabel: '방어구 전용 패시브',
+    acquisitionSource: 'EQUIPMENT',
+    isPassive: true,
+    passiveStatBonuses: { ldr: 4, defPct: 12, hpPct: 10, dmgReductionPct: 8 },
+    type: 'SUPPORT',
+    element: 'EARTH',
+    spCost: 0,
+    cooldown: 0,
+    range: 0,
+    aoeRadius: 0,
+    powerRatio: 0,
+    description:
+      '[현황천위갑] 아이템 전용 패시브. 통솔 +4, 방어 +12%, 최대 병력 +10%, 받는 피해 8% 추가 경감이 상시 활성화됩니다.',
+    scalingDetail: '상시 패시브 · 통솔 +4 · 방어 +12% · 병력 +10% · 피격 -8% (아이템 전용)',
+    learnableFamilies: 'ALL',
+  },
+  arm_qingluan_gale_veil: {
+    id: 'arm_qingluan_gale_veil',
+    name: '청란 풍운결계',
+    baseGrade: 'S',
+    gradeLabel: '방어구 전용 스킬',
+    acquisitionSource: 'EQUIPMENT',
+    type: 'SUPPORT',
+    element: 'WOOD',
+    spCost: 22,
+    cooldown: 2,
+    range: 2,
+    aoeRadius: 1,
+    powerRatio: 0,
+    statusEffect: 'DEF_UP',
+    statusDuration: 2,
+    description:
+      '[청란비운의] 아이템 전용 결계술! 사거리 2 반경 1칸 아군의 모든 해로운 상태이상을 정화하고 2턴 [방어 상승]·[보호막]과 SP +8을 부여합니다.',
+    scalingDetail: '반경 1칸 전체 정화 + 2턴 [방어↑]·[보호막] + SP +8 (아이템 전용)',
+    learnableFamilies: 'ALL',
+  },
+  arm_qingluan_tempest_seal: {
+    id: 'arm_qingluan_tempest_seal',
+    name: '비운 뇌풍진',
+    baseGrade: 'S',
+    gradeLabel: '방어구 전용 스킬',
+    acquisitionSource: 'EQUIPMENT',
+    type: 'STRATAGEM',
+    element: 'WATER',
+    spCost: 24,
+    cooldown: 2,
+    range: 3,
+    aoeRadius: 1,
+    powerRatio: 1.5,
+    statusEffect: 'SLOW',
+    statusDuration: 2,
+    description:
+      '[청란비운의] 아이템 전용 책략진! 3칸 거리 반경 1칸 적의 강화 버프를 전부 해제하며 2턴 [둔화]를 걸고 시전자 SP +10을 회수합니다.',
+    scalingDetail: 'MAG × 1.50 (반경 1칸) + 적 버프 해제 + 2턴 [둔화] + SP +10 (아이템 전용)',
+    learnableFamilies: 'ALL',
+  },
+  arm_qingluan_serenity: {
+    id: 'arm_qingluan_serenity',
+    name: '청란 선풍보법',
+    baseGrade: 'A',
+    gradeLabel: '방어구 전용 패시브',
+    acquisitionSource: 'EQUIPMENT',
+    isPassive: true,
+    passiveStatBonuses: { int: 4, agi: 4, magPct: 10, evadeBonus: 9, spRegenPerTurn: 5 },
+    type: 'SUPPORT',
+    element: 'WOOD',
+    spCost: 0,
+    cooldown: 0,
+    range: 0,
+    aoeRadius: 0,
+    powerRatio: 0,
+    description:
+      '[청란비운의] 아이템 전용 패시브. 지력 +4, 민첩 +4, 책략 +10%, 회피 +9%, 매 턴 SP +5 재생이 상시 발동합니다.',
+    scalingDetail: '상시 패시브 · 지력/민첩 +4 · 책략 +10% · 회피 +9% · 매턴 SP+5 (아이템 전용)',
+    learnableFamilies: 'ALL',
+  },
+  bk_cheongi_hoechun: {
+    id: 'bk_cheongi_hoechun',
+    name: '천기 회춘 비책',
+    baseGrade: 'S',
+    gradeLabel: '곽가 회춘 비보',
+    acquisitionSource: 'EQUIPMENT',
+    type: 'SUPPORT',
+    element: 'WATER',
+    spCost: 20,
+    cooldown: 2,
+    range: 2,
+    aoeRadius: 1,
+    powerRatio: 0,
+    statusEffect: 'ATK_UP',
+    statusDuration: 2,
+    description:
+      '[회춘천기비록] 아이템 전용 비술! 반경 1칸 아군의 해로운 상태이상을 전부 정화하고 최대 병력 16% 회복 + 2턴 [공격 상승]·자신 SP +12를 부여합니다. 곽가가 [봉효 천기군]과 함께 장착 시 젊은 시절로 회춘합니다.',
+    scalingDetail: '반경 1칸 전원 정화 + HP 16% + 2턴 [공격↑] + 자신 SP +12 · 곽가 전용 병종 회춘 조건 스킬',
+    learnableFamilies: 'ALL',
+  },
   bk_taiping_storm: {
     id: 'bk_taiping_storm',
     name: '광역 혼란 폭풍',
@@ -7329,7 +7472,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     rarity: 'LEGENDARY',
     imageUrl: '/src/assets/images/wpn_fangtian_halberd_1795913690663.jpg',
     elementAffinity: 'FIRE',
-    grantedSkillIds: ['wpn_musang_halberd_strike'],
+    grantedSkillIds: ['wpn_musang_halberd_strike', 'tg_passive_vanguard'],
     treasureSkills: [
       {
         id: 'ts_musang',
@@ -7352,13 +7495,24 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
         maxPreviewDescription:
           '난전 및 선봉 개시 타격 시 항상 피해 +15%와 치명타 +10% 보정이 활성화되어 일격 격파 확률이 대폭 상승합니다.',
       },
+      {
+        id: 'ts_fangtian_vanguard',
+        name: '선봉 공격력 단련',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        linkedSkillId: 'tg_passive_vanguard',
+        description:
+          '연무장 상위 비전 [선봉 공격력 단련](무력 +4 · 공격 +10%)을 장비 착용만으로도 함께 활성화합니다. (연무장/보물 다중 획득 경로)',
+        maxPreviewDescription:
+          '연무장에서 직접 습득하거나 방천화극을 장착해 무력 +4와 물리 공격 +10%를 확보할 수 있습니다.',
+      },
     ],
     baseStats: { str: 12, agi: 6, atk: 38, crit: 12 },
     price: 1680,
     weaponFeatureTitle: '주변 휩쓸기 & 진형 부수기',
     weaponFeatureDesc:
-      '[주변 휩쓸기] 전용 광역 극술 개방 · 치명타 배율 +20% 증폭 · [진형 부수기] 병력 80%+ 적 공격 또는 2인+ 포위 시 피해 +15% · 치명 +10%',
-    specialEffect: '근접 전설 · [주변 휩쓸기 일격] 스킬 개방 · 치명타 배율 +0.20 · 진형 부수기 +15%',
+      '[주변 휩쓸기] 전용 광역 극술 개방 · 치명타 배율 +20% 증폭 · [진형 부수기] 병력 80%+ 적 공격 또는 2인+ 포위 시 피해 +15% · 치명 +10% · [선봉 공격력 단련] 공용',
+    specialEffect: '근접 전설 · [주변 휩쓸기 일격]·[선봉 공격력 단련] · 치명타 배율 +0.20',
     description:
       '날 선 초승달 칼날이 양쪽에 달린 천하제일 무장의 장병기입니다. 홀로 적진 한가운데를 돌파할수록 치명타의 파괴력이 극한까지 치솟습니다.',
   },
@@ -7371,7 +7525,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     rarity: 'LEGENDARY',
     imageUrl: '/src/assets/images/wpn_qinglong_guandao_1795913690251.jpg',
     elementAffinity: 'WOOD',
-    grantedSkillIds: ['wpn_qinglong_crescent'],
+    grantedSkillIds: ['wpn_qinglong_crescent', 'tg_whirlwind_sweep'],
     treasureSkills: [
       {
         id: 'ts_qinglong',
@@ -7394,13 +7548,24 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
         maxPreviewDescription:
           '단일 교전 격파 시마다 병력 10% + 기력 SP +10을 끊임없이 수급해 장기전에서 압도적인 유지력을 발휘합니다.',
       },
+      {
+        id: 'ts_qinglong_whirlwind',
+        name: '주변 휩쓸기 돌격',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'tg_whirlwind_sweep',
+        description:
+          '연무장 상위 비전 [주변 휩쓸기 돌격](반경 1칸 물리 강타 + 2턴 궤주)을 청룡언월도 장착만으로도 사용할 수 있습니다. (연무장/보물 공용 경로)',
+        maxPreviewDescription:
+          '연무장 고등급 비전 [주변 휩쓸기 돌격]을 아이템 경로로도 개방해 광역 궤주 콤보를 즉시 구사합니다.',
+      },
     ],
     baseStats: { str: 10, ldr: 6, atk: 35, hp: 90, crit: 8 },
     price: 1520,
     weaponFeatureTitle: '방어 뚫기 & 처치 회복',
     weaponFeatureDesc:
-      '[방어 뚫기] 전용 도술 개방 · 적 방어력 12% 관통 · 방어/보호막 적 추가 +25% · [처치 회복] 적 격파 시 병력 10% 및 SP +10 회복',
-    specialEffect: '근접 전설 · [방어 뚫는 일격] 스킬 개방 · 방어 12% 관통 · 격파 시 회복',
+      '[방어 뚫기] 전용 도술 개방 · 적 방어력 12% 관통 · 방어/보호막 적 추가 +25% · [처치 회복] 적 격파 시 병력 10% 및 SP +10 회복 · [주변 휩쓸기 돌격] 공용',
+    specialEffect: '근접 전설 · [방어 뚫는 일격]·[주변 휩쓸기 돌격] · 방어 12% 관통',
     description:
       '여든두 근 무게의 칼날에 푸른 용이 새겨진 명도입니다. 한 번 베어낼 때마다 중갑과 방진을 가르고 적장을 쓰러뜨릴수록 기세가 살아납니다.',
   },
@@ -7458,7 +7623,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     rarity: 'EPIC',
     imageUrl: '/src/assets/images/wpn_feather_fan_1795913692112.jpg',
     elementAffinity: 'WATER',
-    grantedSkillIds: ['wpn_feather_gale'],
+    grantedSkillIds: ['wpn_feather_gale', 'tg_blaze_column'],
     treasureSkills: [
       {
         id: 'ts_hotong',
@@ -7481,13 +7646,24 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
         maxPreviewDescription:
           '매 턴 SP +6 자동 수급과 책략 치명타 +8% 개방으로 비책사 장수도 고위력 책략 치명타를 연속 전개할 수 있습니다.',
       },
+      {
+        id: 'ts_feather_blaze',
+        name: '거대 불기둥',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'tg_blaze_column',
+        description:
+          '연무장 상위 비전 [거대 불기둥](반경 1칸 화염 책략 + 3턴 화상)을 백우선 장착으로도 구사합니다. (연무장/보물 공용 경로)',
+        maxPreviewDescription:
+          '연무장에서 배운 [거대 불기둥]을 백우선 장착을 통해서도 확보할 수 있어 책사의 화공 전개가 한층 빨라집니다.',
+      },
     ],
     baseStats: { int: 11, ldr: 5, mag: 34, crit: 7 },
     price: 1180,
     weaponFeatureTitle: '바람 책략 & 기력 비책',
     weaponFeatureDesc:
-      '[바람 책략] 책략 피해 +12% · 광역 디버프 & 아군 보조 치료 · [기력 비책] 매 턴 SP+6 회복 · 책략 치명 +8% 개방',
-    specialEffect: '지력 영웅 · [바람 책략 & 아군 치료] 개방 · 책략 +12% · 매 턴 SP+6 · 책략 치명 +8%',
+      '[바람 책략] 책략 피해 +12% · 광역 디버프 & 아군 보조 치료 · [기력 비책] 매 턴 SP+6 회복 · 책략 치명 +8% 개방 · [거대 불기둥] 공용',
+    specialEffect: '지력 영웅 · [바람 책략]·[거대 불기둥] 개방 · 책략 +12% · 매 턴 SP+6',
     description:
       '백학의 깃털로 엮어 동남풍과 팔진도를 지휘하던 군사의 부채입니다. 부채를 한 번 부칠 때마다 기력이 솟아오르고 적진에 혼란의 돌풍이 붑니다.',
   },
@@ -7543,7 +7719,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     rarity: 'LEGENDARY',
     imageUrl: '/src/assets/images/wpn_kaishan_axe_1795964719518.jpg',
     elementAffinity: 'EARTH',
-    grantedSkillIds: ['wpn_kaishan_cleave'],
+    grantedSkillIds: ['wpn_kaishan_cleave', 'tg_shield_crush'],
     treasureSkills: [
       {
         id: 'ts_kaishan',
@@ -7566,13 +7742,24 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
         maxPreviewDescription:
           '상시 방어 관통 15%와 수비 적 +15% 파괴가 합쳐져 철옹성 방진 적장과 보스에게도 묵직한 타격을 꽂아 넣습니다.',
       },
+      {
+        id: 'ts_kaishan_crush',
+        name: '방패 부수기',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'tg_shield_crush',
+        description:
+          '연무장 상위 비전 [방패 부수기](단일 ATK × 1.78 + 1턴 기절)를 개산대부 장착 시에도 사용할 수 있습니다. (연무장/보물 공용 경로)',
+        maxPreviewDescription:
+          '단일 강타와 확정 1턴 [기절]을 아이템 경로로도 확보해 보스·선봉 제압력이 한층 높아집니다.',
+      },
     ],
     baseStats: { str: 11, ldr: 6, atk: 36, hp: 100, crit: 9 },
     price: 1560,
     weaponFeatureTitle: '도끼 내려찍기 & 갑옷 부수기',
     weaponFeatureDesc:
-      '[개산벽력] 광역 대부술 + 사기저하 2턴 · [쇄갑] 상시 적 방어 15% 관통 · 수비/보호막 적 피해 +15%',
-    specialEffect: '근접 전설 · [개산벽력참] 개방 · 방어 15% 관통 · 수비 적 +15% 피해',
+      '[개산벽력] 광역 대부술 + 사기저하 2턴 · [쇄갑] 상시 적 방어 15% 관통 · 수비/보호막 적 피해 +15% · [방패 부수기] 공용',
+    specialEffect: '근접 전설 · [개산벽력참]·[방패 부수기] 개방 · 방어 15% 관통',
     description:
       '산악도 단칼에 가른다는 전설의 중량 대부입니다. 두꺼운 갑주와 방패 방진조차 도끼날 한 번에 부서집니다.',
   },
@@ -7923,7 +8110,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     rarity: 'EPIC',
     imageUrl: '',
     elementAffinity: 'EARTH',
-    grantedSkillIds: ['arm_iron_thorns'],
+    grantedSkillIds: ['arm_iron_thorns', 'tg_iron_fortress'],
     treasureSkills: [
       {
         id: 'ts_iron_thorns',
@@ -7946,13 +8133,24 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
         maxPreviewDescription:
           '물리 피해 -18% 경감 + DEF 35% 반탄이 발동해 적 맹장·기병의 연쇄 돌격을 역으로 분쇄합니다.',
       },
+      {
+        id: 'ts_rattan_fortress',
+        name: '철통 방어 진형',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'tg_iron_fortress',
+        description:
+          '연무장 상위 비전 [철통 방어 진형](반경 1칸 아군 2턴 [보호막]+[방어↑] · 시전자 방어 자세)을 등갑철순갑 장착 시에도 구사합니다. (연무장/보물 공용 경로)',
+        maxPreviewDescription:
+          '연무장 또는 등갑철순갑으로 철통 방어 진형을 확보해 아군 전열 전체를 단단히 수호합니다.',
+      },
     ],
     baseStats: { ldr: 9, def: 32, hp: 190 },
     price: 980,
     weaponFeatureTitle: '가시 방패 & 피해 반사',
     weaponFeatureDesc:
-      '[가시 방패] 방어↑·보호막·인접 적 둔화 · [피해 반사] 물리 피격 -18% · 근접 피격 시 DEF 35% 반탄',
-    specialEffect: '방어구 영웅 · 물리 피격 -18% · 근접 DEF 35% 반탄',
+      '[가시 방패] 방어↑·보호막·인접 적 둔화 · [피해 반사] 물리 피격 -18% · 근접 피격 시 DEF 35% 반탄 · [철통 방어 진형] 공용',
+    specialEffect: '방어구 영웅 · 물리 피격 -18% · 근접 DEF 35% 반탄 · [철통 방어 진형] 공용',
     description:
       '남만 등나무 껍질에 동유를 먹이고 철순으로 보강한 특수 방어구입니다. 도검과 화살을 튕겨내는 극강의 물리 방어력을 자랑합니다.',
   },
@@ -7997,8 +8195,124 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     description:
       '단단한 현철 편을 가죽에 촘촘히 엮어 만든 실전용 군용 찰갑입니다. 초·중반 원정에서 전열의 생존율을 확실히 높여 줍니다.',
   },
+  arm_xuanhuang_sacred_plate: {
+    id: 'arm_xuanhuang_sacred_plate',
+    name: '현황천위갑',
+    slot: 'ARMOR',
+    weaponType: 'HEAVY_ARMOR',
+    equipmentCategory: 'ARMOR',
+    rarity: 'LEGENDARY',
+    imageUrl: '/src/assets/images/arm_xuanhuang_sacred_plate_1797000110729.jpg',
+    elementAffinity: 'EARTH',
+    grantedSkillIds: [
+      'arm_xuanhuang_bastion',
+      'arm_xuanhuang_countershock',
+      'arm_xuanhuang_immortal',
+    ],
+    treasureSkills: [
+      {
+        id: 'ts_xuanhuang_bastion',
+        name: '현황 금강수호진',
+        typeLabel: '아이템 전용',
+        kind: 'ACTIVE',
+        linkedSkillId: 'arm_xuanhuang_bastion',
+        description:
+          '[아이템 전용] 반경 1칸 아군에게 2턴 [보호막]·[방어 상승]·병력 12% 회복을 펼치고 시전자는 방어 자세에 들어갑니다.',
+        maxPreviewDescription:
+          '오직 [현황천위갑] 장착으로만 획득 가능한 전용 수호 스킬로 전열 전체의 방어와 회복을 동시에 책임집니다.',
+      },
+      {
+        id: 'ts_xuanhuang_countershock',
+        name: '진각 반탄충격',
+        typeLabel: '아이템 전용',
+        kind: 'ACTIVE',
+        linkedSkillId: 'arm_xuanhuang_countershock',
+        description:
+          '[아이템 전용] 반경 1칸 적진을 강타해 2턴 [사기 저하]를 걸고 시전자는 2턴 [방어 상승]·[보호막]을 전개합니다.',
+        maxPreviewDescription:
+          '피격 반탄과 공세 충격파를 겸비한 아이템 전용 광역 반격기입니다.',
+      },
+      {
+        id: 'ts_xuanhuang_immortal',
+        name: '불굴 철벽심법',
+        typeLabel: '아이템 전용',
+        kind: 'PASSIVE',
+        linkedSkillId: 'arm_xuanhuang_immortal',
+        description:
+          '[아이템 전용 패시브] 통솔 +4 · 방어 +12% · 최대 병력 +10% · 받는 피해 -8%가 상시 적용되며, 보갑 자체 효과로 모든 피격 -15% 및 근접 피격 시 DEF 28% 반탄이 발동합니다.',
+        maxPreviewDescription:
+          '3대 아이템 전용 스킬이 결합된 전설 중갑으로 모든 물리·책략 공세를 튕겨냅니다.',
+      },
+    ],
+    baseStats: { ldr: 11, str: 6, def: 42, hp: 240 },
+    price: 1620,
+    weaponFeatureTitle: '3중 전용 비술 · 금강 수호 & 반탄충격',
+    weaponFeatureDesc:
+      '[아이템 전용 3스킬 방어구] [현황 금강수호진] + [진각 반탄충격] + [불굴 철벽심법] · 모든 피격 -15% · 근접 피격 DEF 28% 반탄',
+    specialEffect: '방어구 전설 · 아이템 전용 3스킬 · 피격 -15% · 근접 DEF 28% 반탄',
+    description:
+      '대지의 정기를 품은 황동과 현철을 삼중으로 벼려낸 전설 중갑입니다. 이 갑옷에서만 깨달을 수 있는 세 가지 비전이 갑주 전체에 새겨져 있습니다.',
+  },
+  arm_qingluan_cloud_cloak: {
+    id: 'arm_qingluan_cloud_cloak',
+    name: '청란비운의',
+    slot: 'ARMOR',
+    weaponType: 'ROBE',
+    equipmentCategory: 'ARMOR',
+    rarity: 'EPIC',
+    imageUrl: '/src/assets/images/arm_qingluan_cloud_cloak_1797000109378.jpg',
+    elementAffinity: 'WOOD',
+    grantedSkillIds: [
+      'arm_qingluan_gale_veil',
+      'arm_qingluan_tempest_seal',
+      'arm_qingluan_serenity',
+    ],
+    treasureSkills: [
+      {
+        id: 'ts_qingluan_gale_veil',
+        name: '청란 풍운결계',
+        typeLabel: '아이템 전용',
+        kind: 'ACTIVE',
+        linkedSkillId: 'arm_qingluan_gale_veil',
+        description:
+          '[아이템 전용] 반경 1칸 아군의 상태이상을 전부 정화하고 2턴 [방어 상승]·[보호막]과 SP +8을 부여합니다.',
+        maxPreviewDescription:
+          '오직 [청란비운의] 장착으로만 개방되는 아이템 전용 정화·방어 결계입니다.',
+      },
+      {
+        id: 'ts_qingluan_tempest_seal',
+        name: '비운 뇌풍진',
+        typeLabel: '아이템 전용',
+        kind: 'ACTIVE',
+        linkedSkillId: 'arm_qingluan_tempest_seal',
+        description:
+          '[아이템 전용] 사거리 3 반경 1칸 적의 강화 버프를 전부 해제하며 2턴 [둔화]를 걸고 시전자 SP +10을 회수합니다.',
+        maxPreviewDescription:
+          '적 강화 효과를 지우며 기력을 순환시키는 아이템 전용 원거리 제어 책략입니다.',
+      },
+      {
+        id: 'ts_qingluan_serenity',
+        name: '청란 선풍보법',
+        typeLabel: '아이템 전용',
+        kind: 'PASSIVE',
+        linkedSkillId: 'arm_qingluan_serenity',
+        description:
+          '[아이템 전용 패시브] 지력 +4 · 민첩 +4 · 책략 +10% · 회피 +9% · 매 턴 SP +5 재생이 발동하며, 도포 자체 효과로 책략 피격 -20%(물리 -10%)가 적용됩니다.',
+        maxPreviewDescription:
+          '3대 아이템 전용 스킬이 부여된 비단 도포로 지략·기동·생존력을 동시에 끌어올립니다.',
+      },
+    ],
+    baseStats: { int: 10, agi: 8, def: 24, mag: 22, hp: 145, move: 1 },
+    price: 1380,
+    weaponFeatureTitle: '3중 전용 비술 · 풍운결계 & 선풍보법',
+    weaponFeatureDesc:
+      '[아이템 전용 3스킬 도포] [청란 풍운결계] + [비운 뇌풍진] + [청란 선풍보법] · 이동 +1 · 책략 피격 -20%(물리 -10%)',
+    specialEffect: '방어구 영웅 · 아이템 전용 3스킬 · 이동 +1 · 책략 피격 -20%',
+    description:
+      '청란새의 깃털과 비단 운문을 수놓은 영험한 학창의입니다. 이 도포를 두른 자만이 세 가지 선풍 비술을 모두 전개할 수 있습니다.',
+  },
 
-  // === 신규 보물 5개 분야: 서적(3) · 투구(3) · 장갑(3) · 배(3) · 전마(4) ===
+  // === 신규 보물 5개 분야: 서적(4) · 투구(3) · 장갑(3) · 배(3) · 전마(4) ===
   bk_taiping_yao: {
     id: 'bk_taiping_yao',
     name: '태평요술서',
@@ -8008,7 +8322,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     rarity: 'LEGENDARY',
     imageUrl: '/src/assets/images/tr_book_taiping_1795968392591.jpg',
     elementAffinity: 'WATER',
-    grantedSkillIds: ['bk_taiping_storm'],
+    grantedSkillIds: ['bk_taiping_storm', 'tg_thunder_strike'],
     treasureSkills: [
       {
         id: 'ts_taiping_storm',
@@ -8031,15 +8345,68 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
         maxPreviewDescription:
           '무기와 별도 슬롯으로 장착해 책사·지휘관의 기력과 책략 화력을 동시에 비약적으로 끌어올립니다.',
       },
+      {
+        id: 'ts_taiping_thunder',
+        name: '하늘 벼락치기',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'tg_thunder_strike',
+        description:
+          '연무장 상위 비전 [하늘 벼락치기](사거리 3 단일 낙뢰 + 1턴 혼란)를 태평요술서 장착으로도 사용할 수 있습니다. (연무장/보물 공용 경로)',
+        maxPreviewDescription:
+          '광역 폭풍과 단일 뇌격 [하늘 벼락치기]를 번갈아 전개해 적 핵심 장수를 확실히 제어합니다.',
+      },
     ],
     baseStats: { int: 12, ldr: 6, mag: 34, hp: 90, crit: 7 },
     price: 1580,
     weaponFeatureTitle: '혼란 폭풍 & 기력 증폭',
     weaponFeatureDesc:
-      '[혼란 폭풍] 반경 1칸 책략 + 혼란 + SP+10 · [기력 증폭] 책략/치유 +15% · 개전 SP+18 · 턴 SP+5',
-    specialEffect: '서적 전설 · [광역 혼란 폭풍] 개방 · 책략/치유 +15% · 개전 SP+18/턴 SP+5',
+      '[혼란 폭풍] 반경 1칸 책략 + 혼란 + SP+10 · [기력 증폭] 책략/치유 +15% · 개전 SP+18 · 턴 SP+5 · [하늘 벼락치기] 공용',
+    specialEffect: '서적 전설 · [광역 혼란 폭풍]·[하늘 벼락치기] · 책략/치유 +15%',
     description:
       '남화노선이 장각에게 전했다는 천하 제1의 도가 비전서입니다. 구름과 바람을 부르는 신비한 비술이 담겨 있습니다.',
+  },
+  bk_guojia_hwanhon_book: {
+    id: 'bk_guojia_hwanhon_book',
+    name: '회춘천기비록',
+    slot: 'BOOK',
+    weaponType: 'BOOK_RELIC',
+    equipmentCategory: 'BOOK',
+    rarity: 'EPIC',
+    imageUrl: '/src/assets/images/tr_guojia_young_scroll_1797000112191.jpg',
+    elementAffinity: 'WATER',
+    grantedSkillIds: ['bk_cheongi_hoechun'],
+    treasureSkills: [
+      {
+        id: 'ts_cheongi_hoechun',
+        name: '천기 회춘 비책',
+        typeLabel: '아이템 전용',
+        kind: 'ACTIVE',
+        linkedSkillId: 'bk_cheongi_hoechun',
+        description:
+          '[아이템 전용] 반경 1칸 아군의 상태이상을 전부 정화하고 최대 병력 16% 회복 + 2턴 [공격 상승]·자신 SP +12를 부여합니다.',
+        maxPreviewDescription:
+          '오직 [회춘천기비록] 장착으로만 얻을 수 있는 비책이며, 곽가가 [봉효 천기군]과 함께 장착 시 젊은 시절 모습으로 회춘합니다.',
+      },
+      {
+        id: 'ts_guojia_rejuvenation_bond',
+        name: '곽가 전용 병종 회춘 각성',
+        typeLabel: '특수 조건',
+        kind: 'PASSIVE',
+        description:
+          '곽가에게 [봉효 천기군]이 배속된 상태에서 본 보물을 장착해 [천기 회춘 비책]을 보유하면, 곽가가 젊은 시절의 모습으로 회춘(초상화 자동 변경)하며 책략 +15% · 치명 +8% · 이동 +1 · 개전 SP +12 · [천기예단] +15%가 발동합니다.',
+        maxPreviewDescription:
+          '병약했던 천재 모사 곽가가 전성기의 기력을 되찾아 전장에서 초고속·초고화력 지휘를 펼칩니다.',
+      },
+    ],
+    baseStats: { int: 11, ldr: 6, agi: 5, mag: 28, hp: 110, crit: 7 },
+    price: 1280,
+    weaponFeatureTitle: '회춘 비책 & 곽가 천기군 각성',
+    weaponFeatureDesc:
+      '[아이템 전용] [천기 회춘 비책] 개방 · 곽가+[봉효 천기군] 장착 시 젊은 시절 회춘(초상화 자동 변경 · 책략+15% · 치명+8% · 이동+1 · 개전 SP+12)',
+    specialEffect: '서적 영웅 · 아이템 전용 [천기 회춘 비책] · 곽가+천기군 회춘 각성',
+    description:
+      '북해와 형주의 기이한 양생술과 천기 연산을 엮은 밀서입니다. 병약함을 이겨낸 젊은 봉효의 기세가 담긴 이 비록이 있을 때만 곽가의 회춘이 발현됩니다.',
   },
   bk_sunzi_bingfa: {
     id: 'bk_sunzi_bingfa',
@@ -8135,7 +8502,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     rarity: 'LEGENDARY',
     imageUrl: '/src/assets/images/tr_helm_fengchi_1795968393229.jpg',
     elementAffinity: 'FIRE',
-    grantedSkillIds: ['hlm_fengchi_roar'],
+    grantedSkillIds: ['hlm_fengchi_roar', 'tg_iron_fortress'],
     treasureSkills: [
       {
         id: 'ts_fengchi_roar',
@@ -8158,13 +8525,24 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
         maxPreviewDescription:
           '고난도 적장의 치명타 급습을 버텨내며 선제 투기 스킬을 안정적으로 발동할 수 있습니다.',
       },
+      {
+        id: 'ts_fengchi_fortress',
+        name: '철통 방어 진형',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'tg_iron_fortress',
+        description:
+          '연무장 상위 비전 [철통 방어 진형](반경 1칸 [보호막]+[방어↑] · 시전자 방어 자세)을 봉황자금관 착용으로도 구사합니다. (연무장/보물 공용 경로)',
+        maxPreviewDescription:
+          '투구 장착만으로도 [철통 방어 진형]을 열어 아군 전열 수비와 공세를 동시에 조율할 수 있습니다.',
+      },
     ],
     baseStats: { str: 7, ldr: 9, agi: 6, def: 26, hp: 180, crit: 6 },
     price: 1460,
     weaponFeatureTitle: '투기 함성 & 치명 방어',
     weaponFeatureDesc:
-      '[투기 함성] 아군 공격↑·적 사기↓ · [치명 방어] 치명 피격 -25% · 개전 SP +12 · 상태이상 저항↑',
-    specialEffect: '투구 전설 · [아군 공격 강화 함성] 개방 · 치명 피격 -25% · 개전 SP+12',
+      '[투기 함성] 아군 공격↑·적 사기↓ · [치명 방어] 치명 피격 -25% · 개전 SP +12 · 상태이상 저항↑ · [철통 방어 진형] 공용',
+    specialEffect: '투구 전설 · [아군 공격 강화 함성]·[철통 방어 진형] · 치명 피격 -25%',
     description:
       '두 가닥 붉은 꿩 깃털이 나부끼는 천하무쌍의 황금 투구입니다. 전장을 호령하는 장수의 위엄이 적을 압도합니다.',
   },
@@ -8261,7 +8639,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     rarity: 'LEGENDARY',
     imageUrl: '/src/assets/images/tr_gauntlet_bawang_1795968393594.jpg',
     elementAffinity: 'FIRE',
-    grantedSkillIds: ['gnt_bawang_smash'],
+    grantedSkillIds: ['gnt_bawang_smash', 'tg_shield_crush'],
     treasureSkills: [
       {
         id: 'ts_bawang_smash',
@@ -8284,13 +8662,24 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
         maxPreviewDescription:
           '무기와 별도 슬롯에서 방어 관통 14%, 치명타 피해 +20%, 반격 +22%를 더해 극한의 화력을 냅니다.',
       },
+      {
+        id: 'ts_bawang_shield_crush',
+        name: '방패 부수기',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'tg_shield_crush',
+        description:
+          '연무장 상위 비전 [방패 부수기](단일 ATK × 1.78 + 1턴 기절)를 패왕철권갑 착용으로도 사용할 수 있습니다. (연무장/보물 공용 경로)',
+        maxPreviewDescription:
+          '철권 기절과 연무장 [방패 부수기]를 번갈아 운용해 적 핵심 무장의 행동을 연속 봉쇄할 수 있습니다.',
+      },
     ],
     baseStats: { str: 11, agi: 7, atk: 30, def: 16, crit: 10 },
     price: 1480,
     weaponFeatureTitle: '철권 기절타 & 관통 반격',
     weaponFeatureDesc:
-      '[철권 기절타] 방어 25% 관통 + 38% 기절 · [관통 반격] 방어 관통 14% · 치명 피해 +20% · 반격 +22%',
-    specialEffect: '장갑 전설 · [방패 뚫는 철권 기절] 개방 · 관통 +14% · 치명 피해 +20%',
+      '[철권 기절타] 방어 25% 관통 + 38% 기절 · [관통 반격] 방어 관통 14% · 치명 피해 +20% · 반격 +22% · [방패 부수기] 공용',
+    specialEffect: '장갑 전설 · [방패 뚫는 철권 기절]·[방패 부수기] 개방 · 관통 +14%',
     description:
       '용 비늘 문양이 새겨진 순금 철권갑입니다. 묵직한 병기를 한 손으로 다루며 적의 방패마저 꺾어버릴 악력을 불어넣습니다.',
   },

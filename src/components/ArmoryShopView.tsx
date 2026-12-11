@@ -108,19 +108,90 @@ const EQUIPMENT_CATEGORY_KO: Record<GearCategoryFilter, string> = {
 };
 
 const RARITY_COLORS: Record<Rarity, string> = {
-  COMMON: '#9EA4B0',
-  RARE: '#4F94D4',
-  EPIC: '#B277E0',
-  LEGENDARY: '#D4A853',
-  MYTHIC: '#FF5E3A',
+  COMMON: '#B8C0CC',
+  RARE: '#60A5FA',
+  EPIC: '#C084FC',
+  LEGENDARY: '#FBBF24',
+  MYTHIC: '#FF6B4A',
 };
 
 const RARITY_RIBBON_BG: Record<Rarity, string> = {
   COMMON: 'linear-gradient(135deg, #525B69 0%, #313740 100%)',
-  RARE: 'linear-gradient(135deg, #2B6CB0 0%, #1A4373 100%)',
-  EPIC: 'linear-gradient(135deg, #8B3EC9 0%, #562185 100%)',
-  LEGENDARY: 'linear-gradient(135deg, #D9821E 0%, #9E3019 100%)',
-  MYTHIC: 'linear-gradient(135deg, #E53E3E 0%, #7B1113 100%)',
+  RARE: 'linear-gradient(135deg, #2563EB 0%, #1E40AF 100%)',
+  EPIC: 'linear-gradient(135deg, #9333EA 0%, #581C87 100%)',
+  LEGENDARY: 'linear-gradient(135deg, #F59E0B 0%, #B45309 100%)',
+  MYTHIC: 'linear-gradient(135deg, #EF4444 0%, #7F1D1D 100%)',
+};
+
+const RARITY_CARD_THEME: Record<
+  Rarity,
+  {
+    borderColor: string;
+    headerBg: string;
+    headerBorder: string;
+    glowShadow: string;
+    artFrameBorder: string;
+    cardTint: string;
+    ribbonBg: string;
+    badgeBg: string;
+    badgeText: string;
+  }
+> = {
+  COMMON: {
+    borderColor: '#7A8392',
+    headerBg: 'linear-gradient(180deg, #565F6D 0%, #3C424D 100%)',
+    headerBorder: '#697281',
+    glowShadow: '0 8px 18px rgba(0, 0, 0, 0.45)',
+    artFrameBorder: '#8D96A5',
+    cardTint: 'linear-gradient(180deg, #ECEAE5 0%, #DCD8CF 100%)',
+    ribbonBg: 'linear-gradient(180deg, #5C6675 0%, #363C46 100%)',
+    badgeBg: '#374151',
+    badgeText: '#E5E7EB',
+  },
+  RARE: {
+    borderColor: '#3B82F6',
+    headerBg: 'linear-gradient(180deg, #255AA3 0%, #173B6E 100%)',
+    headerBorder: '#60A5FA',
+    glowShadow: '0 8px 22px rgba(37, 99, 235, 0.34)',
+    artFrameBorder: '#4D9EF0',
+    cardTint: 'linear-gradient(180deg, #E8EFFA 0%, #D5E2F4 100%)',
+    ribbonBg: 'linear-gradient(180deg, #2563EB 0%, #173E91 100%)',
+    badgeBg: '#1D4ED8',
+    badgeText: '#DBEAFE',
+  },
+  EPIC: {
+    borderColor: '#A855F7',
+    headerBg: 'linear-gradient(180deg, #742EB0 0%, #4C1B78 100%)',
+    headerBorder: '#C084FC',
+    glowShadow: '0 8px 24px rgba(147, 51, 234, 0.38)',
+    artFrameBorder: '#B975F5',
+    cardTint: 'linear-gradient(180deg, #F1E8FA 0%, #E1D1F2 100%)',
+    ribbonBg: 'linear-gradient(180deg, #9333EA 0%, #581C87 100%)',
+    badgeBg: '#7E22CE',
+    badgeText: '#F3E8FF',
+  },
+  LEGENDARY: {
+    borderColor: '#F59E0B',
+    headerBg: 'linear-gradient(180deg, #C27B12 0%, #854E08 100%)',
+    headerBorder: '#FCD34D',
+    glowShadow: '0 8px 26px rgba(245, 158, 11, 0.42)',
+    artFrameBorder: '#F5B841',
+    cardTint: 'linear-gradient(180deg, #F7ECD3 0%, #EAD6AE 100%)',
+    ribbonBg: 'linear-gradient(180deg, #D97706 0%, #92400E 100%)',
+    badgeBg: '#B45309',
+    badgeText: '#FEF3C7',
+  },
+  MYTHIC: {
+    borderColor: '#EF4444',
+    headerBg: 'linear-gradient(180deg, #BD1E1E 0%, #6E0F0F 100%)',
+    headerBorder: '#FCA5A5',
+    glowShadow: '0 10px 28px rgba(239, 68, 68, 0.5)',
+    artFrameBorder: '#FF5E3A',
+    cardTint: 'linear-gradient(180deg, #F8E2DD 0%, #ECC6BE 100%)',
+    ribbonBg: 'linear-gradient(180deg, #DC2626 0%, #7F1D1D 100%)',
+    badgeBg: '#991B1B',
+    badgeText: '#FEE2E2',
+  },
 };
 
 const RARITY_KO: Record<Rarity, string> = {
@@ -338,33 +409,45 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
       buyLabel,
     } = params;
 
+    const cardTheme = RARITY_CARD_THEME[rarity];
+
     return (
       <div
         key={key}
-        className="rounded-[6px] overflow-hidden border border-[#6B5738] shadow-[0_6px_16px_rgba(0,0,0,0.45)] flex flex-col justify-between"
+        className="rounded-[8px] overflow-hidden border-2 flex flex-col justify-between transition-transform hover:-translate-y-0.5"
         style={{
-          background: 'linear-gradient(180deg, #EDE4CF 0%, #DFD3B6 100%)',
+          borderColor: cardTheme.borderColor,
+          boxShadow: cardTheme.glowShadow,
+          background: cardTheme.cardTint,
         }}
       >
         <div
-          className="px-3 py-1.5 flex items-center justify-between gap-2 border-b border-[#635235]"
+          className="px-3 py-1.5 flex items-center justify-between gap-2 border-b"
           style={{
-            background: 'linear-gradient(180deg, #8A764F 0%, #6D5B3C 100%)',
+            background: cardTheme.headerBg,
+            borderColor: cardTheme.headerBorder,
           }}
         >
           <span className="text-[13px] font-extrabold text-[#FFF7E2] truncate drop-shadow-sm">
             {title}
           </span>
           <span
-            className="text-[10px] font-black px-1.5 py-0.5 rounded bg-black/35 border border-white/15 shrink-0"
-            style={{ color: rarity === 'COMMON' ? '#EAE6DF' : RARITY_COLORS[rarity] }}
+            className="text-[10px] font-black px-1.5 py-0.5 rounded border shrink-0 shadow-xs"
+            style={{
+              backgroundColor: cardTheme.badgeBg,
+              color: cardTheme.badgeText,
+              borderColor: cardTheme.headerBorder,
+            }}
           >
             {RARITY_KO[rarity]}
           </span>
         </div>
 
         <div className={`${compact ? 'px-2.5 pt-2 pb-1.5 gap-1.5' : 'px-3 pt-3 pb-2 gap-2'} flex flex-col items-center text-center flex-1`}>
-          <div className="relative p-1 rounded-lg bg-[#2A1D12] border-2 border-[#B38E4B] shadow-inner">
+          <div
+            className="relative p-1 rounded-lg bg-[#2A1D12] border-2 shadow-inner"
+            style={{ borderColor: cardTheme.artFrameBorder }}
+          >
             <ItemArt
               src={imageUrl}
               name={title}
@@ -618,11 +701,11 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                         <div className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full">
                           {(
                             [
-                              { id: 'ALL', label: '전체' },
-                              { id: 'MYTHIC', label: '신화' },
-                              { id: 'LEGENDARY', label: '전설' },
-                              { id: 'EPIC', label: '영웅' },
-                              { id: 'RARE', label: '희귀' },
+                              { id: 'ALL', label: '전체', activeBg: '#6F2A22', border: '#F2C96B', text: '#FFF3D6' },
+                              { id: 'MYTHIC', label: '신화', activeBg: '#8E1919', border: '#FF6B4A', text: '#FFE2DC' },
+                              { id: 'LEGENDARY', label: '전설', activeBg: '#8F530B', border: '#FBBF24', text: '#FEF3C7' },
+                              { id: 'EPIC', label: '영웅', activeBg: '#5C1F94', border: '#C084FC', text: '#F3E8FF' },
+                              { id: 'RARE', label: '희귀', activeBg: '#1D4D8C', border: '#60A5FA', text: '#DBEAFE' },
                             ] as const
                           ).map((tab) => {
                             const active = weaponRarityFilter === tab.id;
@@ -631,10 +714,15 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                                 key={tab.id}
                                 type="button"
                                 onClick={() => setWeaponRarityFilter(tab.id)}
-                                className={`px-2.5 py-1 rounded text-[11px] font-bold border transition-colors whitespace-nowrap cursor-pointer ${
+                                style={
                                   active
-                                    ? 'bg-[#6F2A22] border-[#F2C96B] text-[#FFF3D6]'
-                                    : 'bg-[#28110F]/80 border-[#644230] text-[#CFB69A] hover:text-[#FFF0D6]'
+                                    ? { backgroundColor: tab.activeBg, borderColor: tab.border, color: tab.text }
+                                    : { borderColor: `${tab.border}66` }
+                                }
+                                className={`px-2.5 py-1 rounded text-[11px] font-extrabold border transition-colors whitespace-nowrap cursor-pointer ${
+                                  active
+                                    ? 'shadow-sm'
+                                    : 'bg-[#28110F]/80 text-[#CFB69A] hover:text-[#FFF0D6]'
                                 }`}
                               >
                                 {tab.label}
@@ -694,42 +782,57 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                               `${STAT_LABEL_KO[k] ?? k.toUpperCase()}+${v}${k === 'crit' ? '%' : ''}`
                           );
 
+                        const theme = RARITY_CARD_THEME[wpn.rarity];
+                        const hasSharedTrainingSkill = treasureSkills.some((sk) =>
+                          Boolean(sk.linkedSkillId?.startsWith('tg_'))
+                        );
+                        const hasItemExclusiveSkill = treasureSkills.some(
+                          (sk) => !sk.linkedSkillId?.startsWith('tg_')
+                        );
+
                         return (
                           <div
                             key={wpn.id}
                             data-testid={`treasure-card-${wpn.id}`}
-                            className="relative rounded-[6px] overflow-hidden border border-[#6B5738] shadow-[0_8px_20px_rgba(0,0,0,0.5)] flex flex-col justify-between"
+                            className="relative rounded-[8px] overflow-hidden border-2 flex flex-col justify-between transition-transform hover:-translate-y-0.5"
                             style={{
-                              background: 'linear-gradient(180deg, #EFE6D3 0%, #DED2B7 100%)',
+                              borderColor: theme.borderColor,
+                              boxShadow: theme.glowShadow,
+                              background: theme.cardTint,
                             }}
                           >
-                            {/* Top Bronze Header Bar + Hanging "보물" Ribbon */}
+                            {/* Top Rarity Header Bar + Hanging "보물" Ribbon */}
                             <div
-                              className="relative px-3 py-1.5 flex items-center justify-center border-b border-[#635235]"
+                              className="relative px-3 py-1.5 flex items-center justify-between gap-2 border-b"
                               style={{
-                                background: 'linear-gradient(180deg, #8B764F 0%, #6B583A 100%)',
+                                background: theme.headerBg,
+                                borderColor: theme.headerBorder,
                               }}
                             >
+                              <span
+                                className="px-1.5 py-0.5 rounded text-[10px] font-black border shrink-0 shadow-xs"
+                                style={{
+                                  backgroundColor: theme.badgeBg,
+                                  color: theme.badgeText,
+                                  borderColor: theme.headerBorder,
+                                }}
+                              >
+                                {RARITY_KO[wpn.rarity]}
+                              </span>
                               <button
                                 type="button"
                                 onClick={() => setDetailTemplate(wpn)}
-                                className="text-[13px] @sm:text-sm font-extrabold text-[#FFF8E6] tracking-wide truncate pr-6 hover:underline cursor-pointer"
+                                className="text-[13px] @sm:text-sm font-extrabold text-[#FFF8E6] tracking-wide truncate pr-7 hover:underline cursor-pointer text-center flex-1"
                               >
                                 {wpn.name}
                               </button>
 
-                              {/* Vertical "보물" corner ribbon matching IMG_8600 */}
+                              {/* Vertical "보물" corner ribbon colored unmistakably per rarity */}
                               <div
-                                className="absolute top-0 right-1.5 px-1.5 pt-1 pb-1.5 text-[10px] leading-tight font-black text-[#FFF3D8] rounded-b-xs border-x border-b border-[#E5B85C]/50 shadow-md flex flex-col items-center"
+                                className="absolute top-0 right-1.5 px-1.5 pt-1 pb-1.5 text-[10px] leading-tight font-black text-[#FFF7E6] rounded-b-xs border-x border-b shadow-md flex flex-col items-center"
                                 style={{
-                                  background:
-                                    wpn.rarity === 'MYTHIC'
-                                      ? 'linear-gradient(180deg, #B91C1C 0%, #6D0F0F 100%)'
-                                      : wpn.rarity === 'LEGENDARY'
-                                      ? 'linear-gradient(180deg, #8E2C22 0%, #611711 100%)'
-                                      : wpn.rarity === 'EPIC'
-                                      ? 'linear-gradient(180deg, #6A3394 0%, #441C63 100%)'
-                                      : 'linear-gradient(180deg, #2D5C94 0%, #1B3B63 100%)',
+                                  background: theme.ribbonBg,
+                                  borderColor: theme.headerBorder,
                                 }}
                               >
                                 <span>보</span>
@@ -744,7 +847,8 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                                 type="button"
                                 onClick={() => setDetailTemplate(wpn)}
                                 title={`${wpn.name} 보물 상세 보기`}
-                                className="relative group p-1 rounded-lg bg-[#27190E] border-2 border-[#C79C4A] shadow-[0_4px_12px_rgba(0,0,0,0.45)] cursor-pointer transition-transform hover:scale-[1.03] active:scale-95"
+                                className="relative group p-1 rounded-lg bg-[#27190E] border-2 shadow-[0_4px_12px_rgba(0,0,0,0.45)] cursor-pointer transition-transform hover:scale-[1.03] active:scale-95"
+                                style={{ borderColor: theme.artFrameBorder }}
                               >
                                 <ItemArt
                                   src={wpn.imageUrl}
@@ -768,11 +872,11 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                               {/* Core Stat Chips */}
                               <div className="flex flex-wrap items-center justify-center gap-1">
                                 <span
-                                  className="px-1.5 py-0.5 rounded text-[10px] font-black border"
+                                  className="px-1.5 py-0.5 rounded text-[10px] font-black border shadow-xs"
                                   style={{
-                                    color: '#FFF6E0',
-                                    background: RARITY_RIBBON_BG[wpn.rarity],
-                                    borderColor: '#C79C4A',
+                                    color: theme.badgeText,
+                                    background: theme.ribbonBg,
+                                    borderColor: theme.borderColor,
                                   }}
                                 >
                                   {RARITY_KO[wpn.rarity]}
@@ -787,31 +891,51 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                                 ))}
                               </div>
 
-                              {/* "스킬 정보" Divider + Green Clickable Skill Pills matching IMG_8600 */}
+                              {/* "스킬 정보" Divider + Green Clickable Skill Pills + Source Tags */}
                               <div className="w-full space-y-1.5 pt-0.5">
-                                <div className="flex items-center gap-2 text-[11px] font-bold text-[#4A3B2B]">
+                                <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-[#4A3B2B]">
                                   <span className="flex-1 h-px bg-[#C4B493]" />
-                                  <span>스킬 정보</span>
+                                  <span>스킬 정보 ({treasureSkills.length}종)</span>
+                                  {hasItemExclusiveSkill && (
+                                    <span className="px-1.5 py-[1px] rounded bg-[#5D1C14] text-[#FFE0B5] text-[9.5px] font-black">
+                                      아이템 전용
+                                    </span>
+                                  )}
+                                  {hasSharedTrainingSkill && (
+                                    <span className="px-1.5 py-[1px] rounded bg-[#1E3A5F] text-[#DBEAFE] text-[9.5px] font-black">
+                                      연무 호환
+                                    </span>
+                                  )}
                                   <span className="flex-1 h-px bg-[#C4B493]" />
                                 </div>
 
                                 <div className="w-full rounded bg-[#D6CAB0] border border-[#BEB091] px-2 py-2 flex flex-wrap items-center justify-center gap-1.5 min-h-[38px]">
-                                  {treasureSkills.map((sk) => (
-                                    <button
-                                      key={sk.id}
-                                      type="button"
-                                      data-testid={`treasure-skill-pill-${wpn.id}-${sk.id}`}
-                                      onClick={() =>
-                                        setSkillModalState({ template: wpn, skillId: sk.id })
-                                      }
-                                      className="px-2.5 py-0.5 rounded text-[11px] font-extrabold text-[#F5FFF7] border border-[#4FA872] shadow-xs hover:brightness-115 active:scale-95 cursor-pointer transition-all"
-                                      style={{
-                                        background: 'linear-gradient(180deg, #277346 0%, #194F30 100%)',
-                                      }}
-                                    >
-                                      {sk.name}
-                                    </button>
-                                  ))}
+                                  {treasureSkills.map((sk) => {
+                                    const isTgSkill = Boolean(sk.linkedSkillId?.startsWith('tg_'));
+                                    return (
+                                      <button
+                                        key={sk.id}
+                                        type="button"
+                                        data-testid={`treasure-skill-pill-${wpn.id}-${sk.id}`}
+                                        onClick={() =>
+                                          setSkillModalState({ template: wpn, skillId: sk.id })
+                                        }
+                                        className={`px-2 py-0.5 rounded text-[10.5px] font-extrabold shadow-xs hover:brightness-115 active:scale-95 cursor-pointer transition-all border ${
+                                          isTgSkill
+                                            ? 'text-[#EFF6FF] border-[#60A5FA]'
+                                            : 'text-[#F5FFF7] border-[#4FA872]'
+                                        }`}
+                                        style={{
+                                          background: isTgSkill
+                                            ? 'linear-gradient(180deg, #1E4E8C 0%, #143561 100%)'
+                                            : 'linear-gradient(180deg, #277346 0%, #194F30 100%)',
+                                        }}
+                                      >
+                                        {sk.name}
+                                        {isTgSkill ? ' · 연무' : ''}
+                                      </button>
+                                    );
+                                  })}
                                 </div>
                               </div>
 
@@ -830,13 +954,13 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                             {/* Bottom Purchase Bar matching IMG_8600 */}
                             {wpn.craftOnly ? (
                               <div
-                                className="w-full px-3 py-2 flex items-center justify-center gap-1.5 border-t border-[#7F2A22]"
+                                className="w-full px-3 py-2 flex items-center justify-center gap-1.5 border-t border-[#EF4444]/70"
                                 style={{
-                                  background: 'linear-gradient(180deg, #5C1A16 0%, #3A0E0C 100%)',
+                                  background: 'linear-gradient(180deg, #7A1A16 0%, #420C0A 100%)',
                                 }}
                               >
-                                <span className="text-[11px] font-extrabold text-[#FFD7C8] whitespace-nowrap">
-                                  치소 공방 제작 전용 (상점 구매 불가)
+                                <span className="text-[11px] font-extrabold text-[#FFE2DA] whitespace-nowrap">
+                                  신화 제작 전용 · 치소 공방 단조
                                 </span>
                               </div>
                             ) : (

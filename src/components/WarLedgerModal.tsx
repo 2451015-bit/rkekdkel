@@ -27,6 +27,7 @@ import {
   getHeroAssignedWarArt,
   getPromotionLabel,
   getWarArtState,
+  resolveHeroPortraitUrl,
 } from '../utils/combatMath';
 import { calculateHeroCombatPower } from '../utils/progressionLogic';
 import { HeroPortrait } from './HeroPortrait';
@@ -437,7 +438,11 @@ export const WarLedgerModal: React.FC<WarLedgerModalProps> = ({
                               {idx + 1}
                             </span>
                             <HeroPortrait
-                              src={row.tpl.portraitUrl}
+                              src={resolveHeroPortraitUrl(row.hero, {
+                                inventory: save.inventory,
+                                specialRegiments: save.specialRegiments,
+                                fallbackUrl: row.tpl.portraitUrl,
+                              })}
                               name={row.tpl.name}
                               element={row.tpl.element}
                               promotionTier={row.hero.promotionTier}

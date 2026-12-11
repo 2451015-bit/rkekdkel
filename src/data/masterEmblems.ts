@@ -169,9 +169,9 @@ export const GUOJIA_ORACLE_REGIMENT: SpecialRegimentDef = {
     },
   ],
   heirloomHeroIds: ['guojia'],
-  heirloomFeatureName: '십승십패 · 봉효 전장 통찰진',
+  heirloomFeatureName: '십승십패 · 봉효 전장 통찰진 & 회춘 비책',
   heirloomFeatureDesc:
-    '곽가 지휘 시 지력·통솔·방어 관통이 추가 상승하며, 적군 밀집·전열 붕괴·사기 저하 포착 시 책략 피해 증폭(+12%, 만렙 +20%)과 아군 SP 환류가 발동합니다.',
+    '곽가 지휘 시 지력·통솔·방어 관통이 추가 상승하며, 적군 밀집·전열 붕괴·사기 저하 포착 시 책략 피해 증폭(+12%, 만렙 +20%)과 아군 SP 환류가 발동합니다. [추가 조건] 서적 보물 [회춘천기비록]을 보유·장착해 전용 비책 [천기 회춘 비책]이 활성화된 경우 곽가가 젊은 시절의 모습으로 회춘하여 책략·기동·치명타·초기 기력이 비약적으로 상승합니다.',
   heirloomStatBonuses: { coreInt: 3, coreLdr: 2, magPct: 6, defPiercePct: 5 },
   grantedSkillIds: ['reg_cheongi_tongchal', 'reg_cheongi_heosil', 'reg_cheongi_pajin'],
   skillEffects: [
@@ -182,6 +182,10 @@ export const GUOJIA_ORACLE_REGIMENT: SpecialRegimentDef = {
     {
       label: '천기 3대 비책',
       text: '장착 시 [십승 통찰진](패시브)·[허실 분석책]·[천기 파진격] 3종의 전속 책략을 즉시 사용할 수 있습니다.',
+    },
+    {
+      label: '추가 조건 · 젊은 시절 회춘',
+      text: '곽가에게 [봉효 천기군]을 배속하고 아이템으로만 획득 가능한 [회춘천기비록] 장착 시 [천기 회춘 비책]과 함께 초상화가 젊은 시절로 자동 전환되며 책략 +15% · 치명 +8% · 이동 +1 · 개전 SP +12 · [천기예단] +15%가 발동합니다.',
     },
     {
       label: '만렙 전승 효과',

@@ -21,11 +21,11 @@ const SIZE_MAP: Record<NonNullable<ItemArtProps['size']>, string> = {
 };
 
 const RARITY_BORDER: Record<Rarity, string> = {
-  COMMON: 'border-[#656C78]',
-  RARE: 'border-[#4F94D4]',
-  EPIC: 'border-[#B277E0]',
-  LEGENDARY: 'border-[#E5B85C]',
-  MYTHIC: 'border-[#FF5E3A]',
+  COMMON: 'border-[#7C8594]',
+  RARE: 'border-[#4D9EF0]',
+  EPIC: 'border-[#B975F5]',
+  LEGENDARY: 'border-[#F5B841]',
+  MYTHIC: 'border-[#FF5638]',
 };
 
 const RARITY_BG: Record<Rarity, string> = {
@@ -37,11 +37,11 @@ const RARITY_BG: Record<Rarity, string> = {
 };
 
 const RARITY_GLOW: Record<Rarity, string> = {
-  COMMON: 'rgba(158, 164, 176, 0.2)',
-  RARE: 'rgba(79, 148, 212, 0.45)',
-  EPIC: 'rgba(178, 119, 224, 0.5)',
-  LEGENDARY: 'rgba(245, 184, 72, 0.58)',
-  MYTHIC: 'rgba(255, 94, 58, 0.68)',
+  COMMON: 'rgba(158, 164, 176, 0.25)',
+  RARE: 'rgba(77, 158, 240, 0.5)',
+  EPIC: 'rgba(185, 117, 245, 0.58)',
+  LEGENDARY: 'rgba(245, 184, 65, 0.65)',
+  MYTHIC: 'rgba(255, 86, 56, 0.78)',
 };
 
 function getFlagPalette(name: string, rarity: Rarity) {
@@ -580,7 +580,8 @@ const ItemArtInner: React.FC<ItemArtProps> = ({
 
   return (
     <div
-      className={`relative shrink-0 overflow-hidden rounded-lg border ${RARITY_BORDER[rarity]} ${
+      style={{ boxShadow: `0 0 10px ${RARITY_GLOW[rarity]}` }}
+      className={`relative shrink-0 overflow-hidden rounded-lg border-2 ${RARITY_BORDER[rarity]} ${
         isGearSlot ? 'bg-[#19110B]' : RARITY_BG[rarity]
       } ${SIZE_MAP[size]} ${className}`}
     >

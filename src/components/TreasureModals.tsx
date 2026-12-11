@@ -13,12 +13,42 @@ const RARITY_KO: Record<Rarity, string> = {
   MYTHIC: '신화',
 };
 
-const RARITY_BADGE_STYLE: Record<Rarity, { text: string; border: string; bg: string }> = {
-  COMMON: { text: '#D8DDE6', border: '#6C7380', bg: 'rgba(60, 66, 77, 0.45)' },
-  RARE: { text: '#7CC0FF', border: '#4F94D4', bg: 'rgba(28, 66, 110, 0.45)' },
-  EPIC: { text: '#DDA7FF', border: '#B277E0', bg: 'rgba(72, 34, 108, 0.5)' },
-  LEGENDARY: { text: '#F7C96B', border: '#E5B85C', bg: 'rgba(116, 72, 22, 0.5)' },
-  MYTHIC: { text: '#FF9E87', border: '#FF5E3A', bg: 'rgba(130, 26, 18, 0.6)' },
+const RARITY_BADGE_STYLE: Record<Rarity, { text: string; border: string; bg: string; headerBg: string; glow: string }> = {
+  COMMON: {
+    text: '#E2E8F0',
+    border: '#7C8594',
+    bg: 'rgba(60, 66, 77, 0.65)',
+    headerBg: 'linear-gradient(180deg, #4E5663 0%, #343A44 100%)',
+    glow: '0 24px 60px rgba(0,0,0,0.85)',
+  },
+  RARE: {
+    text: '#8ACAFF',
+    border: '#3B82F6',
+    bg: 'rgba(29, 78, 216, 0.45)',
+    headerBg: 'linear-gradient(180deg, #245396 0%, #173766 100%)',
+    glow: '0 24px 60px rgba(37,99,235,0.28)',
+  },
+  EPIC: {
+    text: '#E9C2FF',
+    border: '#A855F7',
+    bg: 'rgba(107, 33, 168, 0.55)',
+    headerBg: 'linear-gradient(180deg, #68299E 0%, #45186B 100%)',
+    glow: '0 24px 60px rgba(147,51,234,0.34)',
+  },
+  LEGENDARY: {
+    text: '#FFE08A',
+    border: '#F59E0B',
+    bg: 'rgba(146, 64, 14, 0.6)',
+    headerBg: 'linear-gradient(180deg, #9C6214 0%, #6A3E0A 100%)',
+    glow: '0 24px 60px rgba(245,158,11,0.34)',
+  },
+  MYTHIC: {
+    text: '#FFB3A4',
+    border: '#EF4444',
+    bg: 'rgba(153, 27, 27, 0.68)',
+    headerBg: 'linear-gradient(180deg, #9E1C1C 0%, #631010 100%)',
+    glow: '0 24px 64px rgba(239,68,68,0.42)',
+  },
 };
 
 const STAT_LABEL_KO: Record<string, string> = {
@@ -85,6 +115,8 @@ export const TreasureSkillModal: React.FC<TreasureSkillModalProps> = ({
     ? SKILLS[selectedSkill.linkedSkillId]
     : undefined;
 
+  const rarityStyle = RARITY_BADGE_STYLE[template.rarity];
+
   return (
     <div
       className="fixed inset-0 z-[130] bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 @sm:p-4"
@@ -92,21 +124,33 @@ export const TreasureSkillModal: React.FC<TreasureSkillModalProps> = ({
     >
       <div
         data-testid="treasure-skill-modal"
-        className="relative w-full max-w-[680px] max-h-[88vh] flex flex-col rounded-md overflow-hidden border-2 border-[#8A6D4A] shadow-[0_24px_60px_rgba(0,0,0,0.85)]"
+        className="relative w-full max-w-[680px] max-h-[88vh] flex flex-col rounded-md overflow-hidden border-2"
         style={{
+          borderColor: rarityStyle.border,
+          boxShadow: rarityStyle.glow,
           background: 'linear-gradient(180deg, #433429 0%, #33261E 100%)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header Bar */}
         <div
-          className="flex items-center justify-between px-4 py-2 border-b border-[#6C543D] shrink-0"
+          className="flex items-center justify-between px-4 py-2 border-b shrink-0"
           style={{
-            background: 'linear-gradient(180deg, #564233 0%, #3E2F24 100%)',
+            background: rarityStyle.headerBg,
+            borderColor: rarityStyle.border,
           }}
         >
-          <div className="w-6" />
-          <h3 className="text-sm @sm:text-[15px] font-extrabold text-[#EFE5D1] tracking-wide">
+          <span
+            className="px-1.5 py-0.5 rounded text-[10px] font-black border shrink-0"
+            style={{
+              color: rarityStyle.text,
+              borderColor: rarityStyle.border,
+              background: rarityStyle.bg,
+            }}
+          >
+            {RARITY_KO[template.rarity]}
+          </span>
+          <h3 className="text-sm @sm:text-[15px] font-extrabold text-[#FFF7E6] tracking-wide truncate px-2">
             보물 스킬 · {template.name}
           </h3>
           <button
@@ -152,6 +196,7 @@ export const TreasureSkillModal: React.FC<TreasureSkillModalProps> = ({
                   const desc = maxPreview ? sk.maxPreviewDescription : sk.description;
                   const stageNum = maxPreview ? sk.maxStage ?? 5 : 1;
                   const displayName = sk.hasLevelSystem ? `${sk.name}(${stageNum}단계)` : sk.name;
+                  const isSharedTrainingSkill = Boolean(sk.linkedSkillId?.startsWith('tg_'));
                   return (
                     <button
                       key={sk.id}
@@ -170,6 +215,17 @@ export const TreasureSkillModal: React.FC<TreasureSkillModalProps> = ({
                         <div className="text-[10px] text-[#E6C99E]/85 mt-0.5">
                           {sk.kind === 'ACTIVE' ? '전용 액티브' : '고유 패시브'}
                           {sk.hasLevelSystem ? ` · 최대 ${sk.maxStage ?? 5}단계` : ' · 레벨 없음'}
+                        </div>
+                        <div className="mt-1 flex justify-center">
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[9.5px] font-black border ${
+                              isSharedTrainingSkill
+                                ? 'bg-[#1D3552] border-[#60A5FA]/70 text-[#BFDBFE]'
+                                : 'bg-[#4E2318] border-[#F5B841]/70 text-[#FFE29A]'
+                            }`}
+                          >
+                            {isSharedTrainingSkill ? '연무·보물 공용' : '아이템 전용'}
+                          </span>
                         </div>
                       </div>
                       <div className="col-span-2 text-center text-xs font-bold text-[#F3DFC1]">
@@ -267,22 +323,35 @@ export const TreasureDetailModal: React.FC<TreasureDetailModalProps> = ({
     >
       <div
         data-testid="treasure-detail-modal"
-        className="relative w-full max-w-[440px] max-h-[88vh] flex flex-col rounded-md overflow-hidden border-2 border-[#8A6D4A] shadow-[0_24px_64px_rgba(0,0,0,0.85)]"
+        className="relative w-full max-w-[440px] max-h-[88vh] flex flex-col rounded-md overflow-hidden border-2"
         style={{
+          borderColor: rarityMeta.border,
+          boxShadow: rarityMeta.glow,
           background: 'linear-gradient(180deg, #423328 0%, #2F231B 100%)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Ornate Bar */}
         <div
-          className="flex items-center justify-between px-3.5 py-2 border-b border-[#6C543D] shrink-0"
+          className="flex items-center justify-between px-3.5 py-2 border-b shrink-0"
           style={{
-            background: 'linear-gradient(180deg, #574334 0%, #3E2F24 100%)',
+            background: rarityMeta.headerBg,
+            borderColor: rarityMeta.border,
           }}
         >
-          <div className="w-6" />
-          <h3 className="text-sm font-extrabold text-[#EFE5D1] tracking-wide">
+          <span
+            className="px-1.5 py-0.5 rounded text-[10px] font-black border"
+            style={{
+              color: rarityMeta.text,
+              borderColor: rarityMeta.border,
+              background: rarityMeta.bg,
+            }}
+          >
+            {RARITY_KO[template.rarity]}
+          </span>
+          <h3 className="text-sm font-extrabold text-[#FFF6E5] tracking-wide">
             {template.slot === 'TROOP' ? '군기' : template.slot === 'FLAG' ? '깃발' : template.slot === 'RING' ? '반지' : '보물'}
+            {template.craftOnly ? ' · 제작 전용' : ''}
           </h3>
           <button
             type="button"
@@ -438,7 +507,11 @@ export const TreasureDetailModal: React.FC<TreasureDetailModalProps> = ({
             </button>
           </div>
 
-          {onBuy ? (
+          {template.craftOnly ? (
+            <span className="px-3 py-1 rounded bg-[#5C1A16] border border-[#EF4444]/70 text-[11px] font-extrabold text-[#FFD7C8]">
+              신화 · 치소 공방 제작 전용
+            </span>
+          ) : onBuy ? (
             <button
               type="button"
               disabled={!canBuy}

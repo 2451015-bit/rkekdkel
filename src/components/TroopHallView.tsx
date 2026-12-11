@@ -15,7 +15,14 @@ import {
   UserCheck,
   UserX,
 } from 'lucide-react';
-import { HERO_TEMPLATES, SKILLS, TROOP_CLASSES } from '../data/gameData';
+import {
+  GUOJIA_REJUVENATED_PORTRAIT_URL,
+  GUOJIA_REJUVENATION_ITEM_ID,
+  HERO_TEMPLATES,
+  ITEM_TEMPLATES,
+  SKILLS,
+  TROOP_CLASSES,
+} from '../data/gameData';
 import {
   MAX_REGIMENT_LEVEL,
   SPECIAL_REGIMENT_CAMPS,
@@ -63,6 +70,7 @@ import {
   CommandSealState,
   HeroInstance,
   InventoryItem,
+  ItemSlot,
   MasterEmblemState,
   SpecialCampDef,
   SpecialRegimentDef,
@@ -82,6 +90,7 @@ import {
   canUnlockSpecialRegiment,
   canUnlockStrategicFlag,
   canUnlockWarArt,
+  evaluateGuojiaRegimentRejuvenation,
   evaluateLegionResonance,
   getCommandSealBonusesForLevel,
   getCommandSealState,
@@ -100,6 +109,7 @@ import {
   isSpecialRegimentHeirloomHero,
   isStrategicFlagHeirloomHero,
   isWarArtHeirloomHero,
+  resolveHeroPortraitUrl,
 } from '../utils/combatMath';
 import { SmartImg } from './SmartImg';
 
@@ -112,6 +122,7 @@ export interface TroopHallViewProps {
   onUnlockRegiment?: (regimentId: string, goldCost: number, manualCost: number) => boolean;
   onTrainRegiment?: (regimentId: string, goldCost: number, steps?: number) => boolean;
   onAssignRegiment?: (regimentId: string, heroId: string | undefined) => { ok: boolean; reason?: string };
+  onEquipItem?: (heroId: string, slot: ItemSlot, instanceId: string | undefined) => void;
   initialHallMode?: 'TROOP' | 'FLAG' | 'BOOK' | 'SEAL';
   hallModeNonce?: number;
   initialTroopScope?: 'NORMAL' | 'SPECIAL';
@@ -208,6 +219,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
   onUnlockRegiment,
   onTrainRegiment,
   onAssignRegiment,
+  onEquipItem,
   initialHallMode = 'TROOP',
   hallModeNonce = 0,
   initialTroopScope = 'NORMAL',
@@ -3996,6 +4008,115 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                         })}
                       </div>
                     )}
+
+                    {/* 곽가 젊은 시절 회춘 비전 조건 패널 */}
+                    {(() => {
+                      const guojiaHero = roster.guojia;
+                      const rejuvStatus = evaluateGuojiaRegimentRejuvenation(
+                        guojiaHero ?? 'guojia',
+                        inventory,
+                        specialRegiments
+                      );
+                      const relicTpl = ITEM_TEMPLATES[GUOJIA_REJUVENATION_ITEM_ID];
+                      const ownedRelicInst = inventory.find(
+                        (i) => i.templateId === GUOJIA_REJUVENATION_ITEM_ID
+                      );
+                      const guojiaPortrait = guojiaHero
+                        ? resolveHeroPortraitUrl(guojiaHero, {
+                            inventory,
+                            specialRegiments,
+                            fallbackUrl: HERO_TEMPLATES.guojia?.portraitUrl,
+                          })
+                        : HERO_TEMPLATES.guojia?.portraitUrl;
+                      return (
+                        <div
+                          data-testid="guojia-rejuvenation-box"
+                          className={`p-2.5 rounded-lg border space-y-2 ${
+                            rejuvStatus.active
+                              ? 'border-[#38BDF8] bg-gradient-to-r from-[#0E263A] via-[#102033] to-[#1A1A36]'
+                              : 'border-[#3A5A78] bg-[#0B1722]'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <img
+                                src={rejuvStatus.active ? GUOJIA_REJUVENATED_PORTRAIT_URL : guojiaPortrait}
+                                alt="곽가 초상화"
+                                className="w-9 h-9 rounded-md object-cover border border-[#7DD3FC]/80 shrink-0"
+                              />
+                              <div>
+                                <div className="text-xs font-extrabold text-[#BAE6FD] flex items-center gap-1.5">
+                                  <span>회춘 비전 · 소년 천재 모사 각성</span>
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                      rejuvStatus.active
+                                        ? 'bg-[#164E63] border border-[#38BDF8] text-[#7DD3FC]'
+                                        : 'bg-[#1B2634] border border-[#3E556B] text-[#9EB7CE]'
+                                    }`}
+                                  >
+                                    {rejuvStatus.active ? '회춘 발동 중' : '조건 미충족'}
+                                  </span>
+                                </div>
+                                <p className="text-[10.5px] text-[#B8D7EA]">
+                                  곽가에게 [봉효 천기군] 배속 + 서적 [{relicTpl?.name ?? '회춘천기비록'}] 장착 시 젊은 시절 초상화로 자동 변경되고 책략 +15% · 치명 +8% · 이동 +1 · 개전 SP +12 · 천기예단 피해 +15%가 발동합니다.
+                                </p>
+                              </div>
+                            </div>
+
+                            {guojiaHero &&
+                              ownedRelicInst &&
+                              !rejuvStatus.hasEquippedRelic &&
+                              onEquipItem && (
+                                <button
+                                  type="button"
+                                  data-testid="equip-guojia-relic-btn"
+                                  onClick={() => {
+                                    onEquipItem('guojia', 'BOOK', ownedRelicInst.instanceId);
+                                    setSpecialRegFeedback({
+                                      text: `${relicTpl?.name ?? '회춘천기비록'}을(를) 곽가에게 즉시 장착했습니다!`,
+                                      tone: 'INFO',
+                                    });
+                                  }}
+                                  className="px-2.5 py-1 rounded border border-[#7DD3FC] bg-[#164E63] hover:bg-[#1E6782] text-[10.5px] font-extrabold text-[#E0F2FE] cursor-pointer shrink-0"
+                                >
+                                  회춘천기비록 즉시 장착
+                                </button>
+                              )}
+                          </div>
+
+                          <div className="grid grid-cols-1 @sm:grid-cols-2 gap-1.5 text-[10.5px]">
+                            <div
+                              className={`px-2 py-1 rounded border flex items-center justify-between ${
+                                rejuvStatus.hasRegiment
+                                  ? 'border-[#4CA97E] bg-[#13291F] text-[#86EFAC]'
+                                  : 'border-[#334A61] bg-[#0D1620] text-[#9BB2C7]'
+                              }`}
+                            >
+                              <span>조건 1 · 봉효 천기군 곽가 배속</span>
+                              <span className="font-bold">
+                                {rejuvStatus.hasRegiment ? '달성' : '미배속'}
+                              </span>
+                            </div>
+                            <div
+                              className={`px-2 py-1 rounded border flex items-center justify-between ${
+                                rejuvStatus.hasEquippedRelic
+                                  ? 'border-[#4CA97E] bg-[#13291F] text-[#86EFAC]'
+                                  : 'border-[#334A61] bg-[#0D1620] text-[#9BB2C7]'
+                              }`}
+                            >
+                              <span>조건 2 · 서적 [{relicTpl?.name ?? '회춘천기비록'}] 장착</span>
+                              <span className="font-bold">
+                                {rejuvStatus.hasEquippedRelic
+                                  ? '장착됨'
+                                  : rejuvStatus.ownsRelicInInventory
+                                  ? '보유 (미장착)'
+                                  : '상점/치소에서 획득'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     <div className="p-2.5 rounded border border-[#2F526D] bg-[#0D1A26] space-y-1.5">
                       <div className="flex items-center justify-between">

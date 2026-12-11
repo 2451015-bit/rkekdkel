@@ -144,12 +144,14 @@ import {
   evaluateCollections,
   evaluateDuelExchange,
   evaluateGuojiaMasterTacticCondition,
+  evaluateGuojiaRegimentRejuvenation,
   evaluateLegionResonance,
   evaluateMasterTreasureLoadout,
   executeUnifiedBossMechanicTurn,
   executeUnifiedComboSkill,
   getAdjacentBondedAllies,
   getAllEnemyThreatTiles,
+  getAoeDamageBalanceMultiplier,
   getBaekmaCounterBlockChance,
   getBaekmaReflectDmgReduction,
   getBattleCoopForecast,
@@ -224,6 +226,7 @@ import {
   previewAttackDamage,
   resolveBattleSpawnPositions,
   resolveHeroEffectiveFormation,
+  resolveHeroPortraitUrl,
   resolvePhysicalLinkAttackCandidates,
   resolveSimgongConsecutiveStrikes,
   rollMasterTreasureBattleDrops,
@@ -1135,6 +1138,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             ? 10
             : 0;
         const stratagemStartSp = activeCitadelStratagemOp === 'COUNTER_INTEL' ? stratagemEval.allyStartSpBonus : 0;
+        const guojiaRejuv = evaluateGuojiaRegimentRejuvenation(hero, inventory, specialRegiments);
         const startSp = Math.min(
           derived.maxSp,
           50 +
@@ -1163,7 +1167,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
             (castleBuffs.startSpBonus ?? 0) +
             (diplomacyBonuses?.startSp ?? 0) +
             (edictSet.has('SWIFT_MARCH') ? 25 : 0) +
-            (slot.heroId === 'guojia' && gongsunRank >= 2 ? 15 : 0)
+            (slot.heroId === 'guojia' && gongsunRank >= 2 ? 15 : 0) +
+            (guojiaRejuv.active ? 12 : 0)
         );
 
         const initialStatuses: BattleUnit['statuses'] = [];
@@ -1182,7 +1187,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
         if (equippedArmorTemplateId === 'arm_mythic_xuanwu_mail') {
           pushInitStatus('SHIELD', 2);
           pushInitStatus('DEF_UP', 2);
-        } else if (equippedArmorTemplateId === 'arm_myeonggwang_plate') {
+        } else if (
+          equippedArmorTemplateId === 'arm_myeonggwang_plate' ||
+          equippedArmorTemplateId === 'arm_xuanhuang_sacred_plate'
+        ) {
           pushInitStatus('DEF_UP', 2);
         }
         if (citadelReadinessStance === 'IRON_PHALANX') {
@@ -1252,7 +1260,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
           heroId: slot.heroId,
           name: tpl.name,
           title: tpl.title,
-          portraitUrl: tpl.portraitUrl,
+          portraitUrl: resolveHeroPortraitUrl(hero, {
+            inventory,
+            specialRegiments,
+            fallbackUrl: tpl.portraitUrl,
+          }),
           team: 'ALLY',
           row: slot.row,
           formationId: hero.formationId ?? formationId,
@@ -1553,6 +1565,18 @@ export const BattleView: React.FC<BattleViewProps> = ({
       opening.push({
         id: 'init_supply_log',
         text: `[연무 보급품] ${activeSupplyDef.name} 투입 (${activeSupplyDef.description})`,
+        tone: 'SYNERGY',
+        turn: 1,
+      });
+    }
+    const deployedGuojiaHero = activeHeroIds.includes('guojia') ? roster.guojia : undefined;
+    if (
+      deployedGuojiaHero &&
+      evaluateGuojiaRegimentRejuvenation(deployedGuojiaHero, inventory, specialRegiments).active
+    ) {
+      opening.push({
+        id: 'init_guojia_rejuv_log',
+        text: '[십승십패 · 회춘 천기군] 곽가가 회춘천기비록과 봉효 천기군을 동시 장착해 젊은 천재 모사로 각성 참전! (책략 +15% · 치명 +8% · 이동 +1 · 초기 SP +12)',
         tone: 'SYNERGY',
         turn: 1,
       });
@@ -4256,10 +4280,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
           formationGrades,
         });
 
-        let dmg =
-          casterRef.team === 'ALLY' && castleBuffs.skillDmgPct > 0
-            ? Math.round(preview.estimatedDamage * (1 + castleBuffs.skillDmgPct / 100))
-            : preview.estimatedDamage;
+        const aoeBalanceMult = getAoeDamageBalanceMultiplier(skill, enemy.x, enemy.y, tx, ty);
+        let dmg = Math.max(
+          8,
+          Math.round(
+            (casterRef.team === 'ALLY' && castleBuffs.skillDmgPct > 0
+              ? preview.estimatedDamage * (1 + castleBuffs.skillDmgPct / 100)
+              : preview.estimatedDamage) * aoeBalanceMult
+          )
+        );
         let isCrit = false;
         if (preview.estimatedCritRate > 0 && Math.random() * 100 < preview.estimatedCritRate) {
           isCrit = true;
@@ -6555,10 +6584,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
             }
           }
 
-          // 방어구 반탄: 명광황금갑 (DEF 25%), 등갑철순갑 (DEF 35%)
+          // 방어구 반탄: 등갑철순갑 (DEF 35%), 현황곤륜성갑 (DEF 28%), 명광황금갑 (DEF 25%)
           if (bestAlly.hp > 0 && enemy.hp > 0 && isEnemyMelee) {
             const armorReflectRatio = unitHasArmor(bestAlly, 'arm_rattan_bulwark')
               ? 0.35
+              : unitHasArmor(bestAlly, 'arm_xuanhuang_sacred_plate')
+              ? 0.28
               : unitHasArmor(bestAlly, 'arm_myeonggwang_plate')
               ? 0.25
               : 0;
@@ -7486,10 +7517,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
         formationLevels,
         formationGrades,
       });
-      const dmg =
-        castleBuffs.skillDmgPct > 0
-          ? Math.round(preview.estimatedDamage * (1 + castleBuffs.skillDmgPct / 100))
-          : preview.estimatedDamage;
+      const aoeBalanceMult = getAoeDamageBalanceMultiplier(sk, enemy.x, enemy.y, tx, ty);
+      const dmg = Math.max(
+        8,
+        Math.round(
+          (castleBuffs.skillDmgPct > 0
+            ? preview.estimatedDamage * (1 + castleBuffs.skillDmgPct / 100)
+            : preview.estimatedDamage) * aoeBalanceMult
+        )
+      );
       totalDmg += dmg;
       if (preview.estimatedCritRate > maxCrit) maxCrit = preview.estimatedCritRate;
       if (dmg >= enemy.hp) lethalCount += 1;
@@ -11023,7 +11059,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
                       }`}
                     >
                       <HeroPortrait
-                        src={tpl.portraitUrl}
+                        src={resolveHeroPortraitUrl(heroRef ?? g.heroId, {
+                          inventory,
+                          specialRegiments,
+                          fallbackUrl: tpl.portraitUrl,
+                        })}
                         name={tpl.name}
                         element={tpl.element}
                         promotionTier={heroRef?.promotionTier ?? 0}

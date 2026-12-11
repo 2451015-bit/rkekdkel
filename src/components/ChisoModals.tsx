@@ -142,12 +142,12 @@ function saveMarketLimits(currentDay: number, counts: Record<string, number>) {
   }
 }
 
-const RARITY_BADGE: Record<Rarity, { label: string; color: string; bg: string }> = {
-  COMMON: { label: '일반', color: '#CBD5E1', bg: '#2A303C' },
-  RARE: { label: '희귀', color: '#7CC4FA', bg: '#1D334D' },
-  EPIC: { label: '영웅', color: '#D8B4FE', bg: '#38224F' },
-  LEGENDARY: { label: '전설', color: '#FDE047', bg: '#4A3416' },
-  MYTHIC: { label: '신화', color: '#FCA5A5', bg: '#4E1A18' },
+const RARITY_BADGE: Record<Rarity, { label: string; color: string; bg: string; border: string; glow: string }> = {
+  COMMON: { label: '일반', color: '#CBD5E1', bg: '#2A303C', border: '#7A8392', glow: '0 4px 12px rgba(0,0,0,0.35)' },
+  RARE: { label: '희귀', color: '#93C5FD', bg: '#1E3A8A', border: '#3B82F6', glow: '0 4px 14px rgba(59,130,246,0.32)' },
+  EPIC: { label: '영웅', color: '#E9D5FF', bg: '#581C87', border: '#A855F7', glow: '0 4px 16px rgba(168,85,247,0.36)' },
+  LEGENDARY: { label: '전설', color: '#FEF08A', bg: '#92400E', border: '#F59E0B', glow: '0 4px 18px rgba(245,158,11,0.42)' },
+  MYTHIC: { label: '신화', color: '#FECACA', bg: '#7F1D1D', border: '#EF4444', glow: '0 4px 20px rgba(239,68,68,0.48)' },
 };
 
 /* ============================================================================
@@ -597,13 +597,14 @@ export const ChisoMarketModal: React.FC<ChisoMarketModalProps> = ({
                 return (
                   <div
                     key={tpl.id}
-                    className="rounded-lg bg-[#382B1E] border border-[#6E5436] p-2.5 flex flex-col items-center justify-between gap-2"
+                    className="rounded-lg bg-[#2E2318] border-2 p-2.5 flex flex-col items-center justify-between gap-2"
+                    style={{ borderColor: rarityInfo.border, boxShadow: rarityInfo.glow }}
                   >
                     <div className="w-full text-center">
                       <div className="text-xs font-bold text-[#F9E7C4] truncate">{tpl.name}</div>
                       <span
-                        className="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold"
-                        style={{ color: rarityInfo.color, backgroundColor: rarityInfo.bg }}
+                        className="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-extrabold border"
+                        style={{ color: rarityInfo.color, backgroundColor: rarityInfo.bg, borderColor: rarityInfo.border }}
                       >
                         {rarityInfo.label} · {tpl.slot}
                       </span>
@@ -2024,6 +2025,21 @@ export const ChisoGijingakModal: React.FC<ChisoGijingakModalProps> = ({
         )}
 
         <div className="flex-1 min-h-0 overflow-y-auto p-3.5 @xl:p-4 space-y-3">
+          <div className="rounded-lg bg-gradient-to-r from-[#3D1614] via-[#2A1414] to-[#1E1312] border border-[#EF4444]/65 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-[#FFE4DC]">
+              <strong className="text-[#FF8566]">신화(MYTHIC) 보물 제작 전용 안내:</strong> 신화 등급 장비는 치소 공방 탭에서 치소 전용 재료로 직접 단조합니다.
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onJumpToCitadelTab('CRAFT');
+              }}
+              className="px-2.5 py-1 rounded bg-[#991B1B] hover:bg-[#B91C1C] border border-[#FCA5A5]/70 text-[11px] font-extrabold text-[#FFF1EE] cursor-pointer whitespace-nowrap"
+            >
+              치소 신화 공방 열기 →
+            </button>
+          </div>
           {section === 'TREASURE' && (
             <div className="space-y-3">
               <div className="rounded-lg bg-[#231A12] border border-[#6E5436] p-3 flex flex-wrap items-center justify-between gap-3">

@@ -36,6 +36,7 @@ import {
   getElementMultiplier,
   getHeroActiveTroopClass,
   getPromotionLabel,
+  resolveHeroPortraitUrl,
 } from '../utils/combatMath';
 import { scoreUnitPower } from '../utils/progressionLogic';
 import { HeroPortrait } from './HeroPortrait';
@@ -364,7 +365,11 @@ export const HeroCompareModal: React.FC<HeroCompareModalProps> = ({
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <HeroPortrait
-                      src={data.tpl.portraitUrl}
+                      src={resolveHeroPortraitUrl(data.hero, {
+                        inventory,
+                        specialRegiments,
+                        fallbackUrl: data.tpl.portraitUrl,
+                      })}
                       name={data.tpl.name}
                       element={data.tpl.element}
                       promotionTier={data.hero.promotionTier ?? 0}

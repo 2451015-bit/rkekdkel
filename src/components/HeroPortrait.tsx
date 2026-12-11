@@ -61,6 +61,7 @@ export const PORTRAIT_FOCUS_MAP: Record<string, React.CSSProperties> = {
   '/src/assets/images/hero_zhangliang_1796836302967.jpg': { objectPosition: '50% 18%' },
   '/src/assets/images/en_guojia_1796747249673.jpg': { objectPosition: '50% 18%' },
   '/src/assets/images/en_guojia_1796747249673.webp': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_guojia_young_1797000110891.jpg': { objectPosition: '50% 18%' },
 };
 
 export function getPortraitImgStyle(

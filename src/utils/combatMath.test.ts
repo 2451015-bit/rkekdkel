@@ -947,16 +947,16 @@ test('strictly 10 regular RTK troop classes and 8 flag-only TROOP items exist (7
   const horseItems = items.filter((it) => it.slot === 'HORSE');
   assert.equal(troopItems.length, 8);
   assert.equal(weaponItems.length, 17);
-  assert.equal(armorItems.length, 8);
-  assert.equal(bookItems.length, 5);
+  assert.equal(armorItems.length, 10);
+  assert.equal(bookItems.length, 6);
   assert.equal(helmetItems.length, 5);
   assert.equal(gauntletItems.length, 5);
   assert.equal(ringItems.length, 4);
   assert.equal(flagItems.length, 4);
   assert.equal(shipItems.length, 4);
   assert.equal(horseItems.length, 7);
-  assert.equal(items.length, 67);
-  assert.equal(items.filter((it) => !it.rouletteOnly).length, 59);
+  assert.equal(items.length, 70);
+  assert.equal(items.filter((it) => !it.rouletteOnly).length, 62);
   assert.ok(HERO_TEMPLATES.gongsunzan.startingSkills.includes('tac_rain_arrows'));
 });
 
@@ -2634,7 +2634,7 @@ test('armory weapons (13), 연주 3~6 arrow scaling, and 원사 max-3 turn react
     for (const skId of wpn.grantedSkillIds ?? []) {
       assert.ok(SKILLS[skId], `${skId} exists in SKILLS`);
     }
-    assert.equal(wpn.treasureSkills?.length, 2, `${wpn.id} has 2 treasureSkills`);
+    assert.ok((wpn.treasureSkills?.length ?? 0) >= 2, `${wpn.id} has at least 2 treasureSkills`);
   }
 
   // 파진(wpn_fangtian_halberd) boosts damage vs full-HP enemy, 기책(wpn_feather_fan) unlocks stratagem crit
@@ -3002,7 +3002,7 @@ test('diverse equipment categories (MELEE, RANGED, INTELLECT, ARMOR) grant skill
   assert.equal(weapons.filter((w) => w.equipmentCategory === 'MELEE').length, 7);
   assert.equal(weapons.filter((w) => w.equipmentCategory === 'RANGED').length, 4);
   assert.equal(weapons.filter((w) => w.equipmentCategory === 'INTELLECT').length, 4);
-  assert.equal(armors.filter((a) => a.equipmentCategory === 'ARMOR').length, 6);
+  assert.equal(armors.filter((a) => a.equipmentCategory === 'ARMOR').length, 8);
 
   for (const gear of [...weapons, ...armors]) {
     for (const skId of gear.grantedSkillIds ?? []) {
@@ -3324,7 +3324,7 @@ test('5 new treasure categories (BOOK, HELMET, GAUNTLET, SHIP, HORSE) each inclu
 
 test('all ITEM_TEMPLATES have valid skill links, asset paths, and battleSim treasure parity holds', () => {
   const allItems = Object.values(ITEM_TEMPLATES);
-  assert.equal(allItems.length, 67);
+  assert.equal(allItems.length, 70);
 
   for (const tpl of allItems) {
     assert.ok(tpl.id.length > 0);
@@ -4332,7 +4332,7 @@ test('Rebalanced item upgrades, element mastery, SP floors, mitigation floor, du
 });
 
 test('Skill balance tuning preserves all items and skills with valid tuned values', () => {
-  assert.equal(Object.keys(ITEM_TEMPLATES).length, 67, 'All 67 ITEM_TEMPLATES (59 classic + 8 roulette) must remain preserved');
+  assert.equal(Object.keys(ITEM_TEMPLATES).length, 70, 'All 70 ITEM_TEMPLATES (62 classic + 8 roulette) must remain preserved');
   assert.ok(Object.keys(SKILLS).length >= 70, 'All existing skills must remain intact');
 
   for (const [skillId, sk] of Object.entries(SKILLS)) {
@@ -5177,8 +5177,9 @@ test('Treasure item skills apply without slot cap and deduplicate identical skil
   assert.ok(deduped.includes('rlt_sk_swift_steed'));
   assert.ok(deduped.includes('rlt_sk_crimson_cleave'));
   assert.ok(deduped.includes('rlt_sk_frost_bow'));
+  assert.ok(deduped.includes('tg_whirlwind_sweep'));
   assert.equal(deduped.filter((id) => id === 'wpn_qinglong_crescent').length, 1);
-  assert.equal(deduped.length, 8);
+  assert.equal(deduped.length, 9);
 });
 
 test('Training Ground gacha pulls 18 tg_* skills, learns all, and caps equipped at 6', () => {
@@ -6034,9 +6035,9 @@ test('Skill integrity audit: valid ELEMENT_INFO keys, rebalanced ratios, tg_ambu
   assert.ok(simOutcome.turns >= 1 && simOutcome.turns <= 30);
 });
 
-test('Unified 21-family skill taxonomy covers all 522 SKILLS and builds complete shared effect groups', () => {
+test('Unified 21-family skill taxonomy covers all 529 SKILLS and builds complete shared effect groups', () => {
   const allSkills = Object.values(SKILLS);
-  assert.equal(allSkills.length, 522);
+  assert.equal(allSkills.length, 529);
   assert.equal(SKILL_EFFECT_FAMILY_ORDER.length, 21);
 
   const familySet = new Set(SKILL_EFFECT_FAMILY_ORDER);
@@ -6306,11 +6307,11 @@ test('Rebalanced STRATAGEM attack skills stay tuned while protected regiments, f
   assert.equal(Object.values(SKILLS).filter((s) => s.id.startsWith('reg_')).length, 29);
 });
 
-test('Skill duplication audit verifies zero general/equipment/combo duplicates and exact 554-skill accounting', () => {
+test('Skill duplication audit verifies zero general/equipment/combo duplicates and exact 561-skill accounting', () => {
   const audit = auditSkillDuplicationSummary(SKILLS, COMBO_SKILLS);
-  assert.equal(audit.totalSkillsRecordCount, 522);
+  assert.equal(audit.totalSkillsRecordCount, 529);
   assert.equal(audit.totalComboSkillsCount, 32);
-  assert.equal(audit.totalCombinedCount, 554);
+  assert.equal(audit.totalCombinedCount, 561);
 
   // 일반/장비/고유기/합동기에는 실제 완전 중복 스킬 0건
   assert.equal(audit.generalExactDuplicateGroups.length, 0);

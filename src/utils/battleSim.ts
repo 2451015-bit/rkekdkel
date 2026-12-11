@@ -79,10 +79,12 @@ import {
   evaluateAndApplyUnitStatus,
   evaluateCollections,
   evaluateGuojiaMasterTacticCondition,
+  evaluateGuojiaRegimentRejuvenation,
   evaluateLegionResonance,
   evaluateMasterTreasureLoadout,
   executeUnifiedBossMechanicTurn,
   executeUnifiedComboSkill,
+  getAoeDamageBalanceMultiplier,
   getBaekmaCounterBlockChance,
   getBingzhouCritMultiplier,
   getBingzhouCritSplashProfile,
@@ -136,6 +138,7 @@ import {
   normalizeSpecialRegiments,
   previewAttackDamage,
   resolveBattleSpawnPositions,
+  resolveHeroPortraitUrl,
   resolvePhysicalLinkAttackCandidates,
   resolveSimgongConsecutiveStrikes,
   selectBestComboActionForUnit,
@@ -772,6 +775,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         : equippedFlagTemplateId === 'flg_dragon_standard'
         ? 10
         : 0;
+    const guojiaRejuv = evaluateGuojiaRegimentRejuvenation(hero, preset.inventory, preset.specialRegiments);
     const startSp = Math.min(
       derived.maxSp,
       50 +
@@ -800,7 +804,8 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         (edictSet.has('SWIFT_MARCH') ? 25 : 0) +
         (tbBuff?.startSpBonus ?? 0) +
         (preset.activeTrainingSupplyId === 'SUP_WAR_RATIONS' ? 15 : 0) +
-        (slot.heroId === 'guojia' && getGongsunMasterRank(hero) >= 2 ? 15 : 0)
+        (slot.heroId === 'guojia' && getGongsunMasterRank(hero) >= 2 ? 15 : 0) +
+        (guojiaRejuv.active ? 12 : 0)
     );
     const initialStatuses: BattleUnit['statuses'] = [];
     const pushSimStatus = (type: BattleUnit['statuses'][number]['type'], turns: number) => {
@@ -811,7 +816,10 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     if (equippedArmorTemplateId === 'arm_mythic_xuanwu_mail') {
       pushSimStatus('SHIELD', 2);
       pushSimStatus('DEF_UP', 2);
-    } else if (equippedArmorTemplateId === 'arm_myeonggwang_plate') {
+    } else if (
+      equippedArmorTemplateId === 'arm_myeonggwang_plate' ||
+      equippedArmorTemplateId === 'arm_xuanhuang_sacred_plate'
+    ) {
       pushSimStatus('DEF_UP', 2);
     }
     if (readinessStanceId === 'IRON_PHALANX') {
@@ -866,7 +874,11 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       heroId: slot.heroId,
       name: tpl.name,
       title: tpl.title,
-      portraitUrl: tpl.portraitUrl,
+      portraitUrl: resolveHeroPortraitUrl(hero, {
+        inventory: preset.inventory,
+        specialRegiments: preset.specialRegiments,
+        fallbackUrl: tpl.portraitUrl,
+      }),
       team: 'ALLY',
       row: slot.row,
       formationId,
@@ -1478,10 +1490,15 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         formationLevel: castForm === formationId ? preset.formationLevel : enemyFormationLv,
         formationLevels,
       });
-      let dmg =
-        caster.team === 'ALLY' && castleBuffs.skillDmgPct > 0
-          ? Math.round(preview.estimatedDamage * (1 + castleBuffs.skillDmgPct / 100))
-          : preview.estimatedDamage;
+      const aoeMult = getAoeDamageBalanceMultiplier(skill, enemy.x, enemy.y, tx, ty);
+      let dmg = Math.max(
+        8,
+        Math.round(
+          (caster.team === 'ALLY' && castleBuffs.skillDmgPct > 0
+            ? preview.estimatedDamage * (1 + castleBuffs.skillDmgPct / 100)
+            : preview.estimatedDamage) * aoeMult
+        )
+      );
       if (preview.estimatedCritRate > 0 && rng() * 100 < preview.estimatedCritRate) {
         hadCrit = true;
         dmg = Math.round(dmg * getBingzhouCritMultiplier(caster, caster.team === 'ALLY' ? castForm : undefined, enemy));
@@ -2504,6 +2521,8 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         if (bestAlly.hp > 0 && enemy.hp > 0 && isEnemyMelee) {
           const armorReflectRatio = unitHasArmor(bestAlly, 'arm_rattan_bulwark')
             ? 0.35
+            : unitHasArmor(bestAlly, 'arm_xuanhuang_sacred_plate')
+            ? 0.28
             : unitHasArmor(bestAlly, 'arm_myeonggwang_plate')
             ? 0.25
             : 0;

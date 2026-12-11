@@ -190,6 +190,8 @@ import {
   getSkillScalingTable,
   getSquadSynergySummary,
   hasSkillLevelSystem,
+  evaluateGuojiaRegimentRejuvenation,
+  resolveHeroPortraitUrl,
 } from '../utils/combatMath';
 import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
@@ -995,6 +997,16 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
     [allItemSkillEntries]
   );
 
+  const guojiaRejuv = useMemo(
+    () => evaluateGuojiaRegimentRejuvenation(hero, inventory, specialRegiments),
+    [hero, inventory, specialRegiments]
+  );
+  const heroPortraitSrc = resolveHeroPortraitUrl(hero, {
+    inventory,
+    specialRegiments,
+    fallbackUrl: tpl.portraitUrl,
+  });
+
   const nurtureSkillIds = useMemo(() => getHeroNurtureSkillIds(hero.id), [hero.id]);
   const unlockedNurtureIds = hero.unlockedNurtureSkillIds ?? [];
   const equippedNurtureIds = hero.equippedNurtureSkillIds ?? [];
@@ -1157,7 +1169,11 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                     }`}
                   >
                     <HeroPortrait
-                      src={ht.portraitUrl}
+                      src={resolveHeroPortraitUrl(h, {
+                        inventory,
+                        specialRegiments,
+                        fallbackUrl: ht.portraitUrl,
+                      })}
                       name={ht.name}
                       element={ht.element}
                       promotionTier={hTier}
@@ -1206,27 +1222,27 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                 : gongsunRank >= 4
                 ? 'border-[#E5BC66]/90 shadow-[0_10px_28px_rgba(229,188,102,0.28)]'
                 : 'border-[#C8844A]/85 shadow-[0_10px_24px_rgba(200,132,74,0.22)]';
-              const customTallStyle = getPortraitImgStyle(tpl.portraitUrl, 'tall');
+              const customTallStyle = getPortraitImgStyle(heroPortraitSrc, 'tall');
 
               return (
                 <div
                   data-testid="hero-portrait-card"
                   className={`group/showcase relative flex-1 min-h-0 w-full rounded-lg border bg-[#100C09] overflow-hidden ${masterBorder}`}
                 >
-                  {tpl.portraitUrl && failedPortraitSrc !== tpl.portraitUrl ? (
+                  {heroPortraitSrc && failedPortraitSrc !== heroPortraitSrc ? (
                     <>
                       <SmartImg
-                        src={tpl.portraitUrl}
+                        src={heroPortraitSrc}
                         alt=""
                         aria-hidden="true"
                         loading="eager"
                         className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-xl opacity-45 scale-110 @xl:hidden"
                       />
                       <SmartImg
-                        src={tpl.portraitUrl}
+                        src={heroPortraitSrc}
                         alt={tpl.name}
                         loading="eager"
-                        onError={() => setFailedPortraitSrc(tpl.portraitUrl)}
+                        onError={() => setFailedPortraitSrc(heroPortraitSrc)}
                         style={customTallStyle}
                         className="relative z-0 w-full h-full object-contain @xl:object-cover transition-transform duration-500 ease-out group-hover/showcase:scale-[1.02]"
                       />
@@ -1347,6 +1363,15 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
 
                   {/* Bottom Minimal Class & Element Caption */}
                   <div className={`absolute bottom-2 inset-x-2 z-10 flex flex-col items-center ${compact ? 'gap-0.5' : 'gap-1'}`}>
+                    {hero.id === 'guojia' && guojiaRejuv.active && (
+                      <div
+                        data-testid="guojia-rejuvenation-badge"
+                        className="w-full flex items-center justify-center gap-1 px-2 py-0.5 rounded-md bg-gradient-to-r from-[#0F2C40]/95 via-[#184361]/95 to-[#252452]/95 border border-[#7DD3FC]/80 text-[10.5px] font-extrabold text-[#BAE6FD] shadow"
+                      >
+                        <Sparkles className="w-3 h-3 text-[#7DD3FC] shrink-0" />
+                        <span>회춘 각성 · 소년 천재 모사</span>
+                      </div>
+                    )}
                     <div className="w-full flex items-center justify-between px-2.5 py-1 rounded-md bg-black/55 backdrop-blur-sm border border-white/10 text-[11px] @sm:text-xs text-[#EDE0C8]">
                       <span className="font-semibold truncate">{cls.name}</span>
                       <span className="font-semibold shrink-0" style={{ color: elem.color }}>
@@ -2250,10 +2275,15 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           {allItemSkillEntries.map(({ skillId, itemNames }) => {
                             const sk = SKILLS[skillId];
                             if (!sk) return null;
+                            const isTrainingShared = skillId.startsWith('tg_');
                             return (
                               <div
                                 key={skillId}
-                                className="p-2 rounded border border-[#B08338]/75 bg-[#261C12] flex flex-col justify-between gap-1"
+                                className={`p-2 rounded border flex flex-col justify-between gap-1 ${
+                                  isTrainingShared
+                                    ? 'border-[#5CA6E6]/75 bg-[#122030]'
+                                    : 'border-[#4FA872]/75 bg-[#15241B]'
+                                }`}
                               >
                                 <div className="flex items-center justify-between gap-1.5 text-xs">
                                   <button
@@ -2263,11 +2293,21 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                   >
                                     {sk.name}
                                   </button>
-                                  <span className="px-1.5 py-0.5 rounded bg-[#3B2A15] text-[10px] font-bold text-[#F5D689] shrink-0">
-                                    상시 적용 (무제한)
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                                      isTrainingShared
+                                        ? 'bg-[#1D3552] border border-[#6EB4F2]/60 text-[#BAE0FF]'
+                                        : 'bg-[#1B3A26] border border-[#4FA872]/60 text-[#9AF0C4]'
+                                    }`}
+                                  >
+                                    {isTrainingShared ? '연무·보물 공용' : '아이템 전용'}
                                   </span>
                                 </div>
-                                <div className="text-[10px] text-[#86EFAC] truncate">
+                                <div
+                                  className={`text-[10px] truncate ${
+                                    isTrainingShared ? 'text-[#9ED2FF]' : 'text-[#86EFAC]'
+                                  }`}
+                                >
                                   출처: {itemNames.join(', ')}
                                   {itemNames.length > 1 ? ' (중복 1회만 적용)' : ''}
                                 </div>
@@ -2555,6 +2595,11 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                       {getSkillDisplayName(sk, lv)}
                                     </button>
                                     <div className="flex items-center gap-1 shrink-0">
+                                      {allItemSkillIds.includes(sid) && (
+                                        <span className="px-1 rounded bg-[#1A3826] border border-[#4FA872]/60 text-[#86EFAC] text-[9.5px] font-bold">
+                                          보물 겸용
+                                        </span>
+                                      )}
                                       {sk.isPassive && (
                                         <span className="px-1 rounded bg-[#2A1D3D] text-[#D7BDF2] text-[10px] font-bold">
                                           패시브
@@ -3137,24 +3182,32 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         <span className="text-[10px] font-bold text-[#C8B290] shrink-0">
                           보물 스킬:
                         </span>
-                        {activeTreasureSkillButtons.map((skBtn) => (
-                          <button
-                            key={skBtn.key}
-                            type="button"
-                            onClick={() =>
-                              setTreasureSkillState({
-                                template: skBtn.template,
-                                skillId: skBtn.skillId,
-                              })
-                            }
-                            className="px-2 py-0.5 rounded text-[10px] font-extrabold text-[#F5FFF7] border border-[#4FA872] hover:brightness-110 cursor-pointer"
-                            style={{
-                              background: 'linear-gradient(180deg, #277346 0%, #194F30 100%)',
-                            }}
-                          >
-                            {skBtn.name}
-                          </button>
-                        ))}
+                        {activeTreasureSkillButtons.map((skBtn) => {
+                          const isTrainingShared = skBtn.skillId.startsWith('tg_');
+                          return (
+                            <button
+                              key={skBtn.key}
+                              type="button"
+                              onClick={() =>
+                                setTreasureSkillState({
+                                  template: skBtn.template,
+                                  skillId: skBtn.skillId,
+                                })
+                              }
+                              className={`px-2 py-0.5 rounded text-[10px] font-extrabold text-[#F5FFF7] border hover:brightness-110 cursor-pointer ${
+                                isTrainingShared ? 'border-[#5CA6E6]' : 'border-[#4FA872]'
+                              }`}
+                              style={{
+                                background: isTrainingShared
+                                  ? 'linear-gradient(180deg, #275885 0%, #173859 100%)'
+                                  : 'linear-gradient(180deg, #277346 0%, #194F30 100%)',
+                              }}
+                            >
+                              {skBtn.name}
+                              {isTrainingShared ? ' · 연무' : ''}
+                            </button>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
@@ -3344,6 +3397,27 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             현재 등급 레벨 상한(LV.{gongsunSkillCap}) 도달 — [등급] 승급 시 상한 확장
                           </p>
                         )}
+                        {hero.id === 'guojia' && (
+                          <div
+                            className={`mt-2 p-2 rounded border text-[11px] text-left ${
+                              guojiaRejuv.active
+                                ? 'border-[#38BDF8] bg-[#0E263A] text-[#BAE6FD]'
+                                : 'border-[#35526B] bg-[#0D1722] text-[#B7CCE0]'
+                            }`}
+                          >
+                            <div className="font-extrabold flex items-center justify-between gap-2">
+                              <span>회춘 비전 · 봉효 천기군 + 회춘천기비록</span>
+                              <span className={guojiaRejuv.active ? 'text-[#7DD3FC]' : 'text-[#94A3B8]'}>
+                                {guojiaRejuv.active ? '각성 발동 중' : '미각성'}
+                              </span>
+                            </div>
+                            <div className="text-[10.5px] opacity-90 mt-0.5">
+                              {guojiaRejuv.active
+                                ? '젊은 시절 초상화 적용 · 책략 +15% · 치명 +8% · 이동 +1 · 개전 SP +12 · 천기예단 피해 +15%'
+                                : `조건: 봉효 천기군 배속(${guojiaRejuv.hasRegiment ? '완료' : '미배속'}) + 회춘천기비록 장착(${guojiaRejuv.hasEquippedRelic ? '완료' : '미장착'})`}
+                            </div>
+                          </div>
+                        )}
                       </div>
 
                       {/* Ornamental Passive Divider */}
@@ -3487,7 +3561,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             {gongsunNextRankDef.costType === 'SHARD' ? (
                               <>
                                 <HeroPortrait
-                                  src={tpl.portraitUrl}
+                                  src={heroPortraitSrc}
                                   name={tpl.name}
                                   element={tpl.element}
                                   promotionTier={promoTier}
@@ -4631,21 +4705,29 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           </div>
                           {eqTpl.treasureSkills && eqTpl.treasureSkills.length > 0 && (
                             <div className="flex flex-wrap gap-1 pt-0.5">
-                              {eqTpl.treasureSkills.map((sk) => (
-                                <button
-                                  key={sk.id}
-                                  type="button"
-                                  onClick={() =>
-                                    setTreasureSkillState({ template: eqTpl, skillId: sk.id })
-                                  }
-                                  className="px-2 py-0.5 rounded text-[10px] font-extrabold text-[#F5FFF7] border border-[#4FA872] hover:brightness-110 cursor-pointer"
-                                  style={{
-                                    background: 'linear-gradient(180deg, #277346 0%, #194F30 100%)',
-                                  }}
-                                >
-                                  {sk.name}
-                                </button>
-                              ))}
+                              {eqTpl.treasureSkills.map((sk) => {
+                                const isTrainingShared = sk.id.startsWith('tg_');
+                                return (
+                                  <button
+                                    key={sk.id}
+                                    type="button"
+                                    onClick={() =>
+                                      setTreasureSkillState({ template: eqTpl, skillId: sk.id })
+                                    }
+                                    className={`px-2 py-0.5 rounded text-[10px] font-extrabold text-[#F5FFF7] border hover:brightness-110 cursor-pointer ${
+                                      isTrainingShared ? 'border-[#5CA6E6]' : 'border-[#4FA872]'
+                                    }`}
+                                    style={{
+                                      background: isTrainingShared
+                                        ? 'linear-gradient(180deg, #275885 0%, #173859 100%)'
+                                        : 'linear-gradient(180deg, #277346 0%, #194F30 100%)',
+                                    }}
+                                  >
+                                    {sk.name}
+                                    {isTrainingShared ? ' · 연무' : ''}
+                                  </button>
+                                );
+                              })}
                             </div>
                           )}
                         </div>
@@ -4801,21 +4883,29 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                 </div>
                                 {sTpl.treasureSkills && sTpl.treasureSkills.length > 0 ? (
                                   <div className="flex flex-wrap gap-1">
-                                    {sTpl.treasureSkills.map((sk) => (
-                                      <button
-                                        key={sk.id}
-                                        type="button"
-                                        onClick={() =>
-                                          setTreasureSkillState({ template: sTpl, skillId: sk.id })
-                                        }
-                                        className="px-2 py-0.5 rounded text-[10px] font-extrabold text-[#F5FFF7] border border-[#4FA872] hover:brightness-110 cursor-pointer"
-                                        style={{
-                                          background: 'linear-gradient(180deg, #277346 0%, #194F30 100%)',
-                                        }}
-                                      >
-                                        {sk.name}
-                                      </button>
-                                    ))}
+                                    {sTpl.treasureSkills.map((sk) => {
+                                      const isTrainingShared = sk.id.startsWith('tg_');
+                                      return (
+                                        <button
+                                          key={sk.id}
+                                          type="button"
+                                          onClick={() =>
+                                            setTreasureSkillState({ template: sTpl, skillId: sk.id })
+                                          }
+                                          className={`px-2 py-0.5 rounded text-[10px] font-extrabold text-[#F5FFF7] border hover:brightness-110 cursor-pointer ${
+                                            isTrainingShared ? 'border-[#5CA6E6]' : 'border-[#4FA872]'
+                                          }`}
+                                          style={{
+                                            background: isTrainingShared
+                                              ? 'linear-gradient(180deg, #275885 0%, #173859 100%)'
+                                              : 'linear-gradient(180deg, #277346 0%, #194F30 100%)',
+                                          }}
+                                        >
+                                          {sk.name}
+                                          {isTrainingShared ? ' · 연무' : ''}
+                                        </button>
+                                      );
+                                    })}
                                   </div>
                                 ) : (
                                   sTpl.specialEffect && (
@@ -5865,7 +5955,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           {rk.costType === 'SHARD' ? (
                             <>
                               <HeroPortrait
-                                src={tpl.portraitUrl}
+                                src={heroPortraitSrc}
                                 name={tpl.name}
                                 element={tpl.element}
                                 promotionTier={promoTier}

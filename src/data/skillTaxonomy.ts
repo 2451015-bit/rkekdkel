@@ -259,8 +259,31 @@ export const EXTRA_EFFECTS_BY_SKILL_ID: Record<string, SkillExtraEffect[]> = {
     { kind: 'ALLY_STATUS', status: 'ATK_UP', turns: 2, targetScope: 'AFFECTED' },
     { kind: 'ALLY_HEAL_PCT', pct: 0.2, minAmt: 12, targetScope: 'AFFECTED', popupLabel: '불침 방루' },
   ],
+  arm_xuanhuang_bastion: [
+    { kind: 'ALLY_STATUS', status: 'DEF_UP', turns: 2, targetScope: 'AFFECTED' },
+    { kind: 'ALLY_HEAL_PCT', pct: 0.12, minAmt: 12, targetScope: 'AFFECTED', popupLabel: '현황 치유' },
+    { kind: 'SELF_GUARD' },
+  ],
+  arm_qingluan_gale_veil: [
+    { kind: 'CLEANSE_ALLY', mode: 'FULL' },
+    { kind: 'ALLY_STATUS', status: 'SHIELD', turns: 2, targetScope: 'AFFECTED' },
+    { kind: 'ALLY_SP', amount: 8, targetScope: 'AFFECTED', popupLabel: '풍운 SP+8' },
+  ],
+  bk_cheongi_hoechun: [
+    { kind: 'CLEANSE_ALLY', mode: 'FULL' },
+    { kind: 'ALLY_HEAL_PCT', pct: 0.16, minAmt: 16, targetScope: 'AFFECTED', popupLabel: '회춘 치유' },
+    { kind: 'SELF_SP', amount: 12, popupLabel: '천기 SP+12' },
+  ],
 
   // === OFFENSIVE (PHYSICAL & STRATAGEM) ===
+  arm_xuanhuang_countershock: [
+    { kind: 'SELF_STATUS', status: 'DEF_UP', turns: 2, popupLabel: '반탄 방어↑' },
+    { kind: 'SELF_STATUS', status: 'SHIELD', turns: 2, popupLabel: '금강 보호막' },
+  ],
+  arm_qingluan_tempest_seal: [
+    { kind: 'DISPEL_ENEMY_BUFFS' },
+    { kind: 'SELF_SP', amount: 10, popupLabel: '청란 SP+10' },
+  ],
   wpn_zhuge_burst: [
     { kind: 'MULTI_HIT', fixedHits: 3, shotLabel: '연발노', postStatus: 'SLOW', postStatusTurns: 1 },
   ],

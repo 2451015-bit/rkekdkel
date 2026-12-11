@@ -8082,6 +8082,7 @@ export default function App() {
                   onUnlockRegiment={handleUnlockSpecialRegiment}
                   onTrainRegiment={handleTrainSpecialRegiment}
                   onAssignRegiment={handleAssignSpecialRegiment}
+                  onEquipItem={handleEquipItem}
                   onUnlockFlag={handleUnlockStrategicFlag}
                   onTrainFlag={handleTrainStrategicFlag}
                   onAssignFlag={handleAssignStrategicFlag}

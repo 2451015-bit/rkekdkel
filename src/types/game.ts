@@ -659,7 +659,7 @@ export interface ComboSkillDef {
 export interface TreasureSkillDef {
   id: string;
   name: string;
-  typeLabel?: '보물';
+  typeLabel?: '보물' | '아이템 전용' | '특수 조건' | '연무 호환';
   kind: 'ACTIVE' | 'PASSIVE';
   linkedSkillId?: string;
   hasLevelSystem?: boolean;

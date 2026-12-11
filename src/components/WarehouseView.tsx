@@ -70,6 +70,7 @@ import {
   getSkillDismantleYield,
   getSkillGradeBadgeLabel,
   parseSkillBookKey,
+  resolveHeroPortraitUrl,
 } from '../utils/combatMath';
 import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
@@ -406,18 +407,29 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
         }}
       >
         <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#1B1510]">
-          <SmartImg
-            src={tpl.portraitUrl}
-            alt=""
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-35 scale-110"
-          />
-          <SmartImg
-            src={tpl.portraitUrl}
-            alt={tpl.name}
-            style={getPortraitImgStyle(tpl.portraitUrl, 'tall')}
-            className="relative z-0 w-full h-full object-contain transition-transform duration-300 group-hover:scale-[1.03]"
-          />
+          {(() => {
+            const portraitSrc = resolveHeroPortraitUrl(hero, {
+              inventory,
+              specialRegiments,
+              fallbackUrl: tpl.portraitUrl,
+            });
+            return (
+              <>
+                <SmartImg
+                  src={portraitSrc}
+                  alt=""
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-35 scale-110"
+                />
+                <SmartImg
+                  src={portraitSrc}
+                  alt={tpl.name}
+                  style={getPortraitImgStyle(portraitSrc, 'tall')}
+                  className="relative z-0 w-full h-full object-contain transition-transform duration-300 group-hover:scale-[1.03]"
+                />
+              </>
+            );
+          })()}
           <div
             className="pointer-events-none absolute inset-0"
             style={{
@@ -1242,7 +1254,11 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                   <>
                     <div className="flex items-start gap-3.5">
                       <HeroPortrait
-                        src={inspectedTemplate.portraitUrl}
+                        src={resolveHeroPortraitUrl(inspectedHero, {
+                          inventory,
+                          specialRegiments,
+                          fallbackUrl: inspectedTemplate.portraitUrl,
+                        })}
                         name={inspectedTemplate.name}
                         element={inspectedTemplate.element}
                         promotionTier={tier}
@@ -1427,7 +1443,11 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <HeroPortrait
-                        src={tpl.portraitUrl}
+                        src={resolveHeroPortraitUrl(h, {
+                          inventory,
+                          specialRegiments,
+                          fallbackUrl: tpl.portraitUrl,
+                        })}
                         name={tpl.name}
                         element={tpl.element}
                         promotionTier={h.promotionTier ?? 0}
@@ -1505,7 +1525,11 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <HeroPortrait
-                        src={tpl.portraitUrl}
+                        src={resolveHeroPortraitUrl(h, {
+                          inventory,
+                          specialRegiments,
+                          fallbackUrl: tpl.portraitUrl,
+                        })}
                         name={tpl.name}
                         element={tpl.element}
                         promotionTier={h.promotionTier ?? 0}
@@ -1591,7 +1615,11 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
                             <HeroPortrait
-                              src={hTpl.portraitUrl}
+                              src={resolveHeroPortraitUrl(h, {
+                                inventory,
+                                specialRegiments,
+                                fallbackUrl: hTpl.portraitUrl,
+                              })}
                               name={hTpl.name}
                               element={hTpl.element}
                               promotionTier={h.promotionTier ?? 0}

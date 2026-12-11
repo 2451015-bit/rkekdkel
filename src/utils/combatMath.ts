@@ -58,6 +58,10 @@ import {
   GUOJIA_MASTER_RANKS,
   GUOJIA_MASTER_SKILL_LEVELS,
   GUOJIA_MASTER_SKILL_META,
+  GUOJIA_REJUVENATED_PORTRAIT_URL,
+  GUOJIA_REJUVENATION_ITEM_ID,
+  GUOJIA_REJUVENATION_SKILL_ID,
+  DEFAULT_HERO_PORTRAIT,
   getGongsunSkillLevelDef,
   getMasterRanksForHero,
   getMasterSkillLevelDef,
@@ -1157,8 +1161,9 @@ export function toggleHeroTrainingSkillEquip(hero: HeroInstance, skillId: string
 export function getHeroPassiveSkillBonuses(
   hero: Pick<
     HeroInstance,
-    'equippedNurtureSkillIds' | 'equippedTrainingSkillIds' | 'equippedSkillIds' | 'skillLevels'
-  >
+    'equippedNurtureSkillIds' | 'equippedTrainingSkillIds' | 'equippedSkillIds' | 'skillLevels' | 'equippedItems'
+  >,
+  inventory: InventoryItem[] = []
 ): Required<SkillPassiveStatBonuses> {
   const out: Required<SkillPassiveStatBonuses> = {
     str: 0,
@@ -1174,10 +1179,23 @@ export function getHeroPassiveSkillBonuses(
     spRegenPerTurn: 0,
     dmgReductionPct: 0,
   };
+  const itemGrantedIds: string[] = [];
+  if (hero.equippedItems && inventory.length > 0) {
+    for (const instId of Object.values(hero.equippedItems)) {
+      if (!instId) continue;
+      const inv = inventory.find((item) => item.instanceId === instId);
+      if (!inv) continue;
+      const tpl = ITEM_TEMPLATES[inv.templateId];
+      if (tpl?.grantedSkillIds?.length) {
+        itemGrantedIds.push(...tpl.grantedSkillIds);
+      }
+    }
+  }
   const activeIds = new Set<string>([
     ...(hero.equippedNurtureSkillIds ?? []),
     ...(hero.equippedTrainingSkillIds ?? []),
     ...(hero.equippedSkillIds ?? []),
+    ...itemGrantedIds,
   ]);
   for (const sid of activeIds) {
     const sk = SKILLS[sid];
@@ -4732,6 +4750,105 @@ export function getHeroAssignedSpecialRegiment(
   return null;
 }
 
+export const GUOJIA_REJUVENATION_REGIMENT_ID = 'wei_cheongi_corps';
+
+export interface GuojiaRejuvenationStatus {
+  active: boolean;
+  hasRegiment: boolean;
+  hasEquippedRelic: boolean;
+  ownsRelicInInventory: boolean;
+}
+
+export function evaluateGuojiaRegimentRejuvenation(
+  heroOrId: string | Pick<HeroInstance, 'id' | 'equippedItems'> | null | undefined,
+  inventory: InventoryItem[] = [],
+  specialRegiments?: Record<string, SpecialRegimentState>
+): GuojiaRejuvenationStatus {
+  const heroId = typeof heroOrId === 'string' ? heroOrId : heroOrId?.id;
+  if (heroId !== 'guojia') {
+    return { active: false, hasRegiment: false, hasEquippedRelic: false, ownsRelicInInventory: false };
+  }
+  const assignedReg = getHeroAssignedSpecialRegiment('guojia', specialRegiments);
+  const hasRegiment = assignedReg?.def.id === GUOJIA_REJUVENATION_REGIMENT_ID;
+  const ownsRelicInInventory = inventory.some((i) => i.templateId === GUOJIA_REJUVENATION_ITEM_ID);
+  let hasEquippedRelic = false;
+  if (typeof heroOrId === 'object' && heroOrId && heroOrId.equippedItems) {
+    for (const instId of Object.values(heroOrId.equippedItems)) {
+      if (!instId) continue;
+      const inv = inventory.find((i) => i.instanceId === instId);
+      if (inv?.templateId === GUOJIA_REJUVENATION_ITEM_ID) {
+        hasEquippedRelic = true;
+        break;
+      }
+    }
+  }
+  return {
+    active: hasRegiment && hasEquippedRelic,
+    hasRegiment,
+    hasEquippedRelic,
+    ownsRelicInInventory,
+  };
+}
+
+export function evaluateGuojiaUnitRejuvenation(
+  unit:
+    | Pick<
+        BattleUnit,
+        'heroId' | 'specialRegimentId' | 'equippedBookTemplateId' | 'equippedTemplateIds' | 'equippedSkillIds'
+      >
+    | null
+    | undefined
+): boolean {
+  if (!unit || unit.heroId !== 'guojia') return false;
+  const hasRegiment = unit.specialRegimentId === GUOJIA_REJUVENATION_REGIMENT_ID;
+  const hasRelic =
+    unit.equippedBookTemplateId === GUOJIA_REJUVENATION_ITEM_ID ||
+    Boolean(unit.equippedTemplateIds?.includes(GUOJIA_REJUVENATION_ITEM_ID)) ||
+    Boolean(unit.equippedSkillIds?.includes(GUOJIA_REJUVENATION_SKILL_ID));
+  return hasRegiment && hasRelic;
+}
+
+export function resolveHeroPortraitUrl(
+  heroOrId: string | Pick<HeroInstance, 'id' | 'equippedItems'> | null | undefined,
+  ctx?: {
+    inventory?: InventoryItem[];
+    specialRegiments?: Record<string, SpecialRegimentState>;
+    fallbackUrl?: string;
+  }
+): string {
+  const heroId = typeof heroOrId === 'string' ? heroOrId : heroOrId?.id;
+  if (!heroId) return ctx?.fallbackUrl ?? DEFAULT_HERO_PORTRAIT;
+  const rejuv = evaluateGuojiaRegimentRejuvenation(
+    heroOrId,
+    ctx?.inventory ?? [],
+    ctx?.specialRegiments
+  );
+  if (rejuv.active) {
+    return GUOJIA_REJUVENATED_PORTRAIT_URL;
+  }
+  return (
+    HERO_TEMPLATES[heroId]?.portraitUrl ??
+    ENEMY_TEMPLATES[heroId]?.portraitUrl ??
+    ctx?.fallbackUrl ??
+    DEFAULT_HERO_PORTRAIT
+  );
+}
+
+export function getAoeDamageBalanceMultiplier(
+  skill: Pick<SkillDef, 'id' | 'aoeRadius'> | undefined,
+  targetX: number,
+  targetY: number,
+  centerX: number,
+  centerY: number
+): number {
+  if (!skill || skill.aoeRadius <= 0 || skill.id === 'reg_nansa') return 1.0;
+  const dist = manhattanDist(targetX, targetY, centerX, centerY);
+  if (skill.aoeRadius === 1) {
+    return dist === 0 ? 0.94 : 0.78;
+  }
+  return dist === 0 ? 0.88 : dist === 1 ? 0.74 : 0.62;
+}
+
 export function assignSpecialRegimentToHero(params: {
   specialRegiments?: Record<string, SpecialRegimentState>;
   regimentId: string;
@@ -6749,7 +6866,8 @@ export function calculateHeroCoreAndDerived(
     trainedWithOrbs,
     emblemSummary?.woundedReturnBonusPct ?? 0
   );
-  const passiveBonuses = getHeroPassiveSkillBonuses(hero);
+  const passiveBonuses = getHeroPassiveSkillBonuses(hero, inventory);
+  const guojiaRejuv = evaluateGuojiaRegimentRejuvenation(hero, inventory, options?.specialRegiments);
 
   const core: CoreStats = {
     str:
@@ -6845,7 +6963,8 @@ export function calculateHeroCoreAndDerived(
     fwBonuses.critBonus +
     (unionBonuses?.critRatePct ?? 0) +
     (tbBuff?.critBonus ?? 0) +
-    (supBuff?.critBonus ?? 0);
+    (supBuff?.critBonus ?? 0) +
+    (guojiaRejuv.active ? 8 : 0);
   let bonusMove =
     edictMove +
     (regTotals.moveBonus ?? 0) +
@@ -6856,7 +6975,8 @@ export function calculateHeroCoreAndDerived(
     stanceDef.moveBonus +
     horseBonuses.moveBonus +
     (mtStats?.move ?? 0) +
-    (tbBuff?.moveBonus ?? 0);
+    (tbBuff?.moveBonus ?? 0) +
+    (guojiaRejuv.active ? 1 : 0);
 
   // Apply aptitude bonus (+2 core class synergy if S)
   const apt = tpl.aptitude[cls.family];
@@ -7005,7 +7125,8 @@ export function calculateHeroCoreAndDerived(
         (rationMods?.magPct ?? 0) +
         (unionBonuses?.magPct ?? 0) +
         (tbBuff?.magPct ?? 0) +
-        (supBuff?.magPct ?? 0)) /
+        (supBuff?.magPct ?? 0) +
+        (guojiaRejuv.active ? 15 : 0)) /
         100) *
     (fBonus?.magMult ?? 1);
   const defMult =
@@ -7959,7 +8080,11 @@ export function previewAttackDamage(params: {
     const adaptive = isTerrainAdaptiveForTroop(attacker.troopClass, targetTerrain);
     const pct = adaptive ? gDef.adaptivePct : gDef.nonAdaptivePct;
     const mtSkillBoost = attacker.masterTreasureBonuses?.specialSkillPct ?? 0;
-    skillScale = 1 + (pct + mtSkillBoost) / 100;
+    const rejuvSkillBoost =
+      skill?.id === GUOJIA_MASTER_SKILL_META.id && evaluateGuojiaUnitRejuvenation(attacker)
+        ? 15
+        : 0;
+    skillScale = 1 + (pct + mtSkillBoost + rejuvSkillBoost) / 100;
   }
 
   let atkBonusMult = 1.0;
@@ -8557,8 +8682,14 @@ export function previewAttackDamage(params: {
   if (unitHasArmor(defender, 'arm_mythic_xuanwu_mail')) {
     mitigationMult *= 0.84;
   }
+  if (unitHasArmor(defender, 'arm_xuanhuang_sacred_plate')) {
+    mitigationMult *= 0.85;
+  }
   if (unitHasArmor(defender, 'arm_myeonggwang_plate')) {
     mitigationMult *= 0.86;
+  }
+  if (unitHasArmor(defender, 'arm_qingluan_cloud_cloak')) {
+    mitigationMult *= isMagic ? 0.8 : 0.9;
   }
   if (unitHasArmor(defender, 'arm_bagua_robe')) {
     mitigationMult *= isMagic ? 0.78 : 0.9;

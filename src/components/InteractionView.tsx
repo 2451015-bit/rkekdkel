@@ -58,6 +58,7 @@ import {
   getDiplomacyActiveBonuses,
   getHeroAffectionCap,
   getPromotionLabel,
+  resolveHeroPortraitUrl,
 } from '../utils/combatMath';
 import { HeroPortrait } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
@@ -485,7 +486,11 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                           }`}
                         >
                           <HeroPortrait
-                            src={t.portraitUrl}
+                            src={resolveHeroPortraitUrl(roster[id] ?? id, {
+                              inventory: saveSnapshot?.inventory,
+                              specialRegiments: saveSnapshot?.specialRegiments,
+                              fallbackUrl: t.portraitUrl,
+                            })}
                             name={t.name}
                             element={t.element}
                             promotionTier={roster[id]?.promotionTier ?? 0}
@@ -531,7 +536,11 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                             }`}
                           >
                             <HeroPortrait
-                              src={t.portraitUrl}
+                              src={resolveHeroPortraitUrl(roster[id] ?? id, {
+                                inventory: saveSnapshot?.inventory,
+                                specialRegiments: saveSnapshot?.specialRegiments,
+                                fallbackUrl: t.portraitUrl,
+                              })}
                               name={t.name}
                               element={t.element}
                               promotionTier={roster[id]?.promotionTier ?? 0}
@@ -566,7 +575,11 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="p-0.5 rounded-lg border-2 border-[#D4A853] bg-[#16100B] shadow-md shrink-0">
                       <HeroPortrait
-                        src={tplA.portraitUrl}
+                        src={resolveHeroPortraitUrl(roster[validA] ?? validA, {
+                          inventory: saveSnapshot?.inventory,
+                          specialRegiments: saveSnapshot?.specialRegiments,
+                          fallbackUrl: tplA.portraitUrl,
+                        })}
                         name={tplA.name}
                         element={tplA.element}
                         promotionTier={roster[validA].promotionTier ?? 0}
@@ -616,7 +629,11 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                     </div>
                     <div className="p-0.5 rounded-lg border-2 border-[#65D16E] bg-[#16100B] shadow-md shrink-0">
                       <HeroPortrait
-                        src={tplB.portraitUrl}
+                        src={resolveHeroPortraitUrl(roster[validB] ?? validB, {
+                          inventory: saveSnapshot?.inventory,
+                          specialRegiments: saveSnapshot?.specialRegiments,
+                          fallbackUrl: tplB.portraitUrl,
+                        })}
                         name={tplB.name}
                         element={tplB.element}
                         promotionTier={roster[validB].promotionTier ?? 0}
@@ -944,7 +961,16 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                               owned ? 'border-[#8F7043] bg-[#251C14]' : 'border-[#382B1E] bg-[#140F0B] opacity-55'
                             }`}
                           >
-                            <HeroPortrait src={h.portraitUrl} name={h.name} element={h.element} size="xs" />
+                            <HeroPortrait
+                              src={resolveHeroPortraitUrl(roster[id] ?? id, {
+                                inventory: saveSnapshot?.inventory,
+                                specialRegiments: saveSnapshot?.specialRegiments,
+                                fallbackUrl: h.portraitUrl,
+                              })}
+                              name={h.name}
+                              element={h.element}
+                              size="xs"
+                            />
                             <span className="text-xs text-[#F5E8CE]">{h.name}</span>
                           </div>
                         );
@@ -1087,13 +1113,31 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2.5">
                         <div className={recruitedA ? '' : 'opacity-45 grayscale'}>
-                          <HeroPortrait src={hA.portraitUrl} name={hA.name} element={hA.element} size="xs" />
+                          <HeroPortrait
+                            src={resolveHeroPortraitUrl(roster[idA] ?? idA, {
+                              inventory: saveSnapshot?.inventory,
+                              specialRegiments: saveSnapshot?.specialRegiments,
+                              fallbackUrl: hA.portraitUrl,
+                            })}
+                            name={hA.name}
+                            element={hA.element}
+                            size="xs"
+                          />
                         </div>
                         <div className="text-xs font-bold text-[#F3EFE8]">
                           {hA.name} · {hB.name}
                         </div>
                         <div className={recruitedB ? '' : 'opacity-45 grayscale'}>
-                          <HeroPortrait src={hB.portraitUrl} name={hB.name} element={hB.element} size="xs" />
+                          <HeroPortrait
+                            src={resolveHeroPortraitUrl(roster[idB] ?? idB, {
+                              inventory: saveSnapshot?.inventory,
+                              specialRegiments: saveSnapshot?.specialRegiments,
+                              fallbackUrl: hB.portraitUrl,
+                            })}
+                            name={hB.name}
+                            element={hB.element}
+                            size="xs"
+                          />
                         </div>
                       </div>
 
@@ -1447,7 +1491,11 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                         <div className="flex items-center gap-2.5 min-w-0">
                           {portraitTpl && (
                             <HeroPortrait
-                              src={portraitTpl.portraitUrl}
+                              src={resolveHeroPortraitUrl(roster[portraitTpl.id] ?? portraitTpl.id, {
+                                inventory: saveSnapshot?.inventory,
+                                specialRegiments: saveSnapshot?.specialRegiments,
+                                fallbackUrl: portraitTpl.portraitUrl,
+                              })}
                               name={lin.childDefaultName}
                               element={portraitTpl.element}
                               size="sm"

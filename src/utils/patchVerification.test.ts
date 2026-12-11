@@ -3,9 +3,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  CITADEL_WORKSHOP_RECIPES,
   COMBO_SKILLS,
   ENEMY_TEMPLATES,
+  GUOJIA_REJUVENATED_PORTRAIT_URL,
+  GUOJIA_REJUVENATION_ITEM_ID,
+  GUOJIA_REJUVENATION_SKILL_ID,
   HERO_TEMPLATES,
+  ITEM_TEMPLATES,
   SKILLS,
   TROOP_CLASSES,
   createInitialBonds,
@@ -30,14 +35,20 @@ import {
 import {
   COMBO_PARTNER_SP_COST,
   MAX_DEPLOY_UNITS,
+  calculateHeroCoreAndDerived,
   evaluateAndApplyUnitStatus,
+  evaluateGuojiaRegimentRejuvenation,
+  evaluateGuojiaUnitRejuvenation,
   executeUnifiedBossMechanicTurn,
   executeUnifiedComboSkill,
+  getAoeDamageBalanceMultiplier,
   getBossMechanicTelegraphs,
+  getHeroPassiveSkillBonuses,
   getReachableTiles,
   isHpAtOrBelowPct,
   previewAttackDamage,
   resolveBattleSpawnPositions,
+  resolveHeroPortraitUrl,
   sanitizeHeroSkillIsolation,
   selectBestComboActionForUnit,
   syncAutoUnlockedNurtureSkills,
@@ -49,11 +60,31 @@ import { buildSimPreset, simulateBattle, SimPartyPreset } from './battleSim';
 import { validateImportedSaveJson } from './progressionLogic';
 import {
   BattleUnit,
+  BuildingId,
   FormationSlot,
   HeroInstance,
+  InventoryItem,
   MissionDef,
+  SpecialRegimentState,
   TerrainType,
 } from '../types/game';
+
+const DEFAULT_BUILDINGS: Record<BuildingId, number> = {
+  granary_mill: 1,
+  iron_mine: 1,
+  stone_quarry: 1,
+  imperial_forge: 0,
+  war_academy: 0,
+  grand_citadel: 0,
+  book_hall: 0,
+  war_shrine: 0,
+  cathedral: 0,
+  windmill: 0,
+  royal_stable: 0,
+  apothecary_hall: 0,
+  shadow_pavilion: 0,
+  merchant_guild: 0,
+};
 
 function makeHero(id: string, level = 10): HeroInstance {
   const tpl = HERO_TEMPLATES[id];
@@ -740,9 +771,9 @@ test('9. Unified Combo AI evaluates all 32 COMBO_SKILLS consistently between Bat
 test('10. Legacy save import, equipment-skill isolation, and protected data invariants remain intact', () => {
   // Protected counts check
   const audit = auditSkillDuplicationSummary(SKILLS, COMBO_SKILLS);
-  assert.equal(audit.totalSkillsRecordCount, 522);
+  assert.equal(audit.totalSkillsRecordCount, 529);
   assert.equal(audit.totalComboSkillsCount, 32);
-  assert.equal(audit.totalCombinedCount, 554);
+  assert.equal(audit.totalCombinedCount, 561);
   assert.equal(audit.heroUniquePreservedCount, 424);
   assert.equal(audit.regimentPreservedCount, 29);
   assert.equal(audit.generalExactDuplicateGroups.length, 0);
@@ -753,7 +784,7 @@ test('10. Legacy save import, equipment-skill isolation, and protected data inva
   assert.equal(WAR_ARTS.length, 9);
   assert.equal(COMMAND_SEALS.length, 9);
   const equipSkillCount = Object.values(SKILLS).filter((s) => s.acquisitionSource === 'EQUIPMENT').length;
-  assert.equal(equipSkillCount, 59);
+  assert.equal(equipSkillCount, 66);
 
   // Legacy <= 8 save payload validation & skill migration
   const legacySavePayload = JSON.stringify({
@@ -818,4 +849,243 @@ test('11. Guo Jia master tactic tac_cheongi_yedan has MASTER taxonomy, cooldown/
     rng: () => 0.5,
   });
   assert.equal(confCheck.applied, false, 'Boss resistance prevents guaranteed confusion');
+});
+
+test('12. New 3-skill armors are item-exclusive, grant 3 skills each, apply passives and mitigate damage', () => {
+  const plate = ITEM_TEMPLATES.arm_xuanhuang_sacred_plate;
+  const cloak = ITEM_TEMPLATES.arm_qingluan_cloud_cloak;
+  assert.ok(plate && cloak);
+  assert.equal(plate.slot, 'ARMOR');
+  assert.equal(cloak.slot, 'ARMOR');
+  assert.equal(plate.grantedSkillIds?.length, 3);
+  assert.equal(cloak.grantedSkillIds?.length, 3);
+  assert.equal(plate.treasureSkills?.length, 3);
+  assert.equal(cloak.treasureSkills?.length, 3);
+
+  for (const sid of [...(plate.grantedSkillIds ?? []), ...(cloak.grantedSkillIds ?? [])]) {
+    assert.ok(SKILLS[sid], `Skill ${sid} must exist`);
+    assert.equal(SKILLS[sid].acquisitionSource, 'EQUIPMENT', `Skill ${sid} must be EQUIPMENT-exclusive`);
+    assert.equal(resolveSkillAcquisitionSource(SKILLS[sid]), 'EQUIPMENT');
+  }
+
+  const plateInv: InventoryItem = { instanceId: 'inv_plate_1', templateId: plate.id, upgradeLevel: 0 };
+  const cloakInv: InventoryItem = { instanceId: 'inv_cloak_1', templateId: cloak.id, upgradeLevel: 0 };
+  const heroPlate: HeroInstance = {
+    ...makeHero('zhaoyun', 20),
+    equippedItems: { ARMOR: plateInv.instanceId },
+  };
+  const heroCloak: HeroInstance = {
+    ...makeHero('guojia', 20),
+    equippedItems: { ARMOR: cloakInv.instanceId },
+  };
+
+  const platePassives = getHeroPassiveSkillBonuses(heroPlate, [plateInv]);
+  assert.ok(platePassives.dmgReductionPct >= 8);
+  assert.ok(platePassives.defPct >= 12);
+  const cloakPassives = getHeroPassiveSkillBonuses(heroCloak, [cloakInv]);
+  assert.ok(cloakPassives.evadeBonus >= 9);
+  assert.ok(cloakPassives.magPct >= 10);
+  assert.ok(cloakPassives.spRegenPerTurn >= 5);
+
+  const attacker = makeTestUnit('lubu', 'ALLY', 2, 2);
+  const baseDef = makeTestUnit('guanyu', 'ENEMY', 3, 2);
+  const plateDef = { ...baseDef, equippedArmorTemplateId: plate.id };
+  const cloakDef = { ...baseDef, equippedArmorTemplateId: cloak.id };
+
+  const baseDmg = previewAttackDamage({
+    attacker,
+    defender: baseDef,
+    allUnits: [attacker, baseDef],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    attackerTerrain: 'PLAIN',
+  }).estimatedDamage;
+  const plateDmg = previewAttackDamage({
+    attacker,
+    defender: plateDef,
+    allUnits: [attacker, plateDef],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    attackerTerrain: 'PLAIN',
+  }).estimatedDamage;
+  const cloakDmg = previewAttackDamage({
+    attacker,
+    defender: cloakDef,
+    allUnits: [attacker, cloakDef],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    attackerTerrain: 'PLAIN',
+  }).estimatedDamage;
+  assert.ok(plateDmg < baseDmg, 'arm_xuanhuang_sacred_plate must reduce incoming damage');
+  assert.ok(cloakDmg < baseDmg, 'arm_qingluan_cloud_cloak must reduce incoming damage');
+});
+
+test('13. Selected Training Ground tg_* skills are also granted by high-grade items without breaking isolation or double-counting', () => {
+  const sharedPairs: [string, string][] = [
+    ['wpn_fangtian_halberd', 'tg_passive_vanguard'],
+    ['wpn_qinglong_guandao', 'tg_whirlwind_sweep'],
+    ['wpn_feather_fan', 'tg_blaze_column'],
+    ['wpn_kaishan_axe', 'tg_shield_crush'],
+    ['arm_rattan_bulwark', 'tg_iron_fortress'],
+    ['bk_taiping_yao', 'tg_thunder_strike'],
+    ['hlm_fengchi_crown', 'tg_iron_fortress'],
+    ['gnt_bawang_gauntlet', 'tg_shield_crush'],
+  ];
+  for (const [itemId, tgSkillId] of sharedPairs) {
+    const tpl = ITEM_TEMPLATES[itemId];
+    assert.ok(tpl, `Missing item ${itemId}`);
+    assert.ok(SKILLS[tgSkillId], `Missing training skill ${tgSkillId}`);
+    assert.equal(resolveSkillAcquisitionSource(SKILLS[tgSkillId]), 'TRAINING');
+    assert.ok(
+      tpl.grantedSkillIds?.includes(tgSkillId),
+      `${itemId} must also grant multi-path skill ${tgSkillId}`
+    );
+  }
+
+  // Hero with BOTH equipped tg_passive_vanguard AND wpn_fangtian_halberd must only apply passive once
+  const halberdInv: InventoryItem = { instanceId: 'inv_halberd_1', templateId: 'wpn_fangtian_halberd', upgradeLevel: 0 };
+  const baseHero: HeroInstance = {
+    ...makeHero('lubu', 20),
+    equippedItems: { WEAPON: halberdInv.instanceId },
+    learnedTrainingSkillIds: [],
+    equippedTrainingSkillIds: [],
+  };
+  const bothHero: HeroInstance = {
+    ...baseHero,
+    learnedTrainingSkillIds: ['tg_passive_vanguard'],
+    equippedTrainingSkillIds: ['tg_passive_vanguard'],
+  };
+  const bonusOnce = getHeroPassiveSkillBonuses(baseHero, [halberdInv]);
+  const bonusBoth = getHeroPassiveSkillBonuses(bothHero, [halberdInv]);
+  assert.deepEqual(bonusBoth, bonusOnce, 'Duplicate tg_* skill from item + training must not double-count');
+
+  // Isolation check still allows tg_* in learnedTrainingSkillIds while stripping item-exclusive skills
+  const dirty = {
+    ...makeHero('guanyu', 20),
+    learnedSkillIds: ['wpn_azure_wave'],
+    learnedTrainingSkillIds: ['tg_whirlwind_sweep'],
+  };
+  const clean = sanitizeHeroSkillIsolation(dirty);
+  assert.equal(clean.learnedSkillIds.includes('wpn_azure_wave'), false);
+  assert.equal(clean.learnedTrainingSkillIds?.includes('tg_whirlwind_sweep'), true);
+});
+
+test('14. All MYTHIC items are strictly craft-only and backed by valid Citadel workshop recipes', () => {
+  const mythicItems = Object.values(ITEM_TEMPLATES).filter((it) => it.rarity === 'MYTHIC');
+  assert.ok(mythicItems.length >= 6);
+  const recipeTargets = new Set(
+    CITADEL_WORKSHOP_RECIPES.map((r) => r.outputItemTemplateId).filter(Boolean)
+  );
+  for (const item of mythicItems) {
+    assert.equal(item.craftOnly, true, `MYTHIC item ${item.id} must be craftOnly: true`);
+    assert.ok(recipeTargets.has(item.id), `MYTHIC item ${item.id} must have a Citadel workshop recipe`);
+  }
+});
+
+test('15. Guo Jia rejuvenation activates ONLY with both wei_cheongi_corps and bk_guojia_hwanhon_book, swapping portrait and stats', () => {
+  const basePortrait = HERO_TEMPLATES.guojia.portraitUrl;
+  assert.notEqual(basePortrait, GUOJIA_REJUVENATED_PORTRAIT_URL);
+  assert.ok(fs.existsSync(GUOJIA_REJUVENATED_PORTRAIT_URL.replace(/^\//, '')));
+
+  const relicInv: InventoryItem = {
+    instanceId: 'inv_gj_relic',
+    templateId: GUOJIA_REJUVENATION_ITEM_ID,
+    upgradeLevel: 0,
+  };
+  const guojiaBase = makeHero('guojia', 5);
+  const guojiaWithRelic: HeroInstance = {
+    ...guojiaBase,
+    equippedItems: { BOOK: relicInv.instanceId },
+  };
+  const regActive: Record<string, SpecialRegimentState> = {
+    wei_cheongi_corps: { unlocked: true, level: 1, progress: 0, assignedHeroId: 'guojia' },
+  };
+  const regOther: Record<string, SpecialRegimentState> = {
+    wei_cheongi_corps: { unlocked: true, level: 1, progress: 0, assignedHeroId: 'caocao' },
+  };
+
+  // Neither / only one condition -> inactive, base portrait
+  assert.equal(evaluateGuojiaRegimentRejuvenation(guojiaBase, [relicInv], regOther).active, false);
+  assert.equal(evaluateGuojiaRegimentRejuvenation(guojiaBase, [relicInv], regActive).active, false);
+  assert.equal(evaluateGuojiaRegimentRejuvenation(guojiaWithRelic, [relicInv], regOther).active, false);
+  assert.equal(
+    resolveHeroPortraitUrl(guojiaWithRelic, { inventory: [relicInv], specialRegiments: regOther }),
+    basePortrait
+  );
+
+  // Both conditions met -> active, young portrait, enhanced MAG/CRIT/MOVE & tac_cheongi_yedan
+  const status = evaluateGuojiaRegimentRejuvenation(guojiaWithRelic, [relicInv], regActive);
+  assert.equal(status.active, true);
+  assert.equal(
+    resolveHeroPortraitUrl(guojiaWithRelic, { inventory: [relicInv], specialRegiments: regActive }),
+    GUOJIA_REJUVENATED_PORTRAIT_URL
+  );
+
+  const withoutRelicStats = calculateHeroCoreAndDerived(guojiaBase, [relicInv], DEFAULT_BUILDINGS, {
+    specialRegiments: regActive,
+  }).derived;
+  const withRejuvStats = calculateHeroCoreAndDerived(guojiaWithRelic, [relicInv], DEFAULT_BUILDINGS, {
+    specialRegiments: regActive,
+  }).derived;
+  assert.ok(withRejuvStats.mag > withoutRelicStats.mag);
+  assert.ok(withRejuvStats.rawCritRate >= withoutRelicStats.rawCritRate + 8);
+  assert.ok(withRejuvStats.moveRange >= withoutRelicStats.moveRange + 1);
+
+  // Unit-level rejuvenation boosts tac_cheongi_yedan damage
+  const gjUnitBase = makeTestUnit('guojia', 'ALLY', 2, 2, {
+    stats: { mag: 320 } as BattleUnit['stats'],
+    specialRegimentId: 'wei_cheongi_corps',
+  });
+  const gjUnitRejuv = {
+    ...gjUnitBase,
+    equippedBookTemplateId: GUOJIA_REJUVENATION_ITEM_ID,
+    equippedTemplateIds: [GUOJIA_REJUVENATION_ITEM_ID],
+    equippedSkillIds: [GUOJIA_REJUVENATION_SKILL_ID],
+  };
+  assert.equal(evaluateGuojiaUnitRejuvenation(gjUnitBase), false);
+  assert.equal(evaluateGuojiaUnitRejuvenation(gjUnitRejuv), true);
+
+  const enemy = makeTestUnit('yuanshao', 'ENEMY', 3, 2);
+  const dmgNormal = previewAttackDamage({
+    attacker: gjUnitBase,
+    defender: enemy,
+    allUnits: [gjUnitBase, enemy],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    attackerTerrain: 'PLAIN',
+    skill: SKILLS.tac_cheongi_yedan,
+  }).estimatedDamage;
+  const dmgRejuv = previewAttackDamage({
+    attacker: gjUnitRejuv,
+    defender: enemy,
+    allUnits: [gjUnitRejuv, enemy],
+    bonds: {},
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    attackerTerrain: 'PLAIN',
+    skill: SKILLS.tac_cheongi_yedan,
+  }).estimatedDamage;
+  assert.ok(dmgRejuv > dmgNormal, 'Rejuvenated Guo Jia must deal boosted tac_cheongi_yedan damage');
+});
+
+test('16. AoE damage balance multiplier scales down splash distance and multi-target bursts safely', () => {
+  const aoeRad2 = { id: 'tac_fire_sea', aoeRadius: 2 };
+  const aoeRad1 = { id: 'tac_wind_blade', aoeRadius: 1 };
+  const singleSkill = { id: 'tac_fire_arrow', aoeRadius: 0 };
+
+  assert.equal(getAoeDamageBalanceMultiplier(singleSkill, 3, 3, 3, 3), 1);
+  assert.equal(getAoeDamageBalanceMultiplier(aoeRad1, 3, 3, 3, 3), 0.94);
+  assert.equal(getAoeDamageBalanceMultiplier(aoeRad1, 4, 3, 3, 3), 0.78);
+
+  const center2 = getAoeDamageBalanceMultiplier(aoeRad2, 3, 3, 3, 3);
+  const ring1 = getAoeDamageBalanceMultiplier(aoeRad2, 4, 3, 3, 3);
+  const ring2 = getAoeDamageBalanceMultiplier(aoeRad2, 5, 3, 3, 3);
+
+  assert.ok(center2 < 1.0 && center2 > ring1);
+  assert.ok(ring2 < ring1, 'Outer splash ring (dist=2) should deal less than inner ring (dist=1)');
+  assert.ok(ring2 >= 0.6, 'AoE balance multiplier should preserve meaningful floor damage');
 });
