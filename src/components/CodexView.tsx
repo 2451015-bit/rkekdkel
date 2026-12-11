@@ -24,6 +24,7 @@ import {
   MilitaryBookGrade,
   Rarity,
   SkillDef,
+  SkillEffectFamily,
 } from '../types/game';
 import { WAR_ARTS } from '../data/warArts';
 import { COMMAND_SEALS } from '../data/commandSeals';
@@ -31,11 +32,16 @@ import {
   CONSTELLATION_PATH_DEFS,
   ITEM_INSCRIPTION_DEFS,
   BOOK_EXP_PER_GAIN,
+  SKILL_EFFECT_FAMILY_LABELS,
+  SKILL_EFFECT_FAMILY_ORDER,
+  buildSharedEffectGroups,
   evaluateCollections,
   getItemStatsWithUpgrade,
   getSkillDisplayName,
+  getSkillEffectDetails,
   getSkillGradeColor,
   getSkillLevelSystem,
+  resolveSkillEffectFamily,
 } from '../utils/combatMath';
 import { ItemArt } from './ItemArt';
 import { TreasureDetailModal, TreasureSkillModal } from './TreasureModals';
@@ -141,6 +147,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
   const elementOrder: ElementType[] = ['FIRE', 'METAL', 'WOOD', 'EARTH', 'WATER'];
   const [sectionTab, setSectionTab] = useState<CodexSectionTab>(initialTab);
   const [skillCategory, setSkillCategory] = useState<SkillCategoryFilter>('ALL');
+  const [skillFamilyFilter, setSkillFamilyFilter] = useState<SkillEffectFamily | 'ALL'>('ALL');
   const [skillElementFilter, setSkillElementFilter] = useState<ElementType | 'ALL'>('ALL');
   const [skillQuery, setSkillQuery] = useState('');
   const [treasureSlotFilter, setTreasureSlotFilter] = useState<TreasureSlotFilter>('ALL');
@@ -194,6 +201,22 @@ export const CodexView: React.FC<CodexViewProps> = ({
     () => allSkillsList.filter((s) => s.isNewSkill).length,
     [allSkillsList]
   );
+  const sharedEffectGroups = useMemo(() => buildSharedEffectGroups(SKILLS), []);
+  const sharedGroupCountByTemplate = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const [tplId, groupSkills] of sharedEffectGroups.entries()) {
+      map.set(tplId, groupSkills.length);
+    }
+    return map;
+  }, [sharedEffectGroups]);
+  const skillFamilyCounts = useMemo(() => {
+    const counts: Partial<Record<SkillEffectFamily, number>> = {};
+    for (const sk of allSkillsList) {
+      const fam = resolveSkillEffectFamily(sk);
+      counts[fam] = (counts[fam] ?? 0) + 1;
+    }
+    return counts;
+  }, [allSkillsList]);
 
   const filteredSkills = useMemo(() => {
     if (sectionTab !== 'SKILLS') return [];
@@ -210,14 +233,18 @@ export const CodexView: React.FC<CodexViewProps> = ({
         return false;
       if (skillCategory === 'TREASURE' && !isTreasureSkillId(sk.id)) return false;
       if (skillCategory === 'COMBO') return false;
+      if (skillFamilyFilter !== 'ALL' && resolveSkillEffectFamily(sk) !== skillFamilyFilter)
+        return false;
       if (skillElementFilter !== 'ALL' && sk.element !== skillElementFilter) return false;
       if (q) {
-        const hay = `${sk.name} ${sk.description} ${sk.scalingDetail}`.toLowerCase();
+        const details = getSkillEffectDetails(sk);
+        const statusText = details.statuses.map((st) => st.label).join(' ');
+        const hay = `${sk.name} ${sk.description} ${sk.scalingDetail} ${details.familyLabel} ${details.acquisitionLabel} ${details.damageTypeLabel} ${statusText}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [sectionTab, allSkillsList, skillCategory, skillElementFilter, skillQuery]);
+  }, [sectionTab, allSkillsList, skillCategory, skillFamilyFilter, skillElementFilter, skillQuery]);
 
   const filteredCombos = useMemo(() => {
     if (sectionTab !== 'SKILLS') return [];
@@ -641,10 +668,10 @@ export const CodexView: React.FC<CodexViewProps> = ({
               <div>
                 <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8] flex items-center gap-2">
                   <Zap className="w-4 h-4 text-[#F5B041]" />
-                  전체 스킬 도감 ({allSkillsList.length + COMBO_SKILLS.length}종)
+                  전체 스킬 도감 ({allSkillsList.length + COMBO_SKILLS.length}종 · 공통 효과 {sharedEffectGroups.size}군)
                 </h2>
                 <p className="text-xs text-[#9EA4B0] mt-0.5">
-                  삼국지 기본 스킬(화계·수계·낙석·풍계·혼란·허보·치료·진정·철벽·필살 등)과 장수 고유기·각성기·합동기를 한눈에 비교하고 검색할 수 있습니다.
+                  피해 유형(물리·책략·치유·지원), 21종 효과군, 상태이상·지속시간, 획득 경로, 성장 배율 및 유사 효과 템플릿을 한눈에 비교·검색할 수 있습니다.
                 </p>
               </div>
               <div className="relative w-full @lg:w-64">
@@ -653,7 +680,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                   type="text"
                   value={skillQuery}
                   onChange={(e) => setSkillQuery(e.target.value)}
-                  placeholder="스킬명, 효과 검색..."
+                  placeholder="스킬명, 효과군, 상태이상, 획득처..."
                   className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#11141A] border border-[#2C3340] text-xs text-[#F3EFE8] placeholder:text-[#6E7685] focus:outline-none focus:border-[#D4A853]"
                 />
               </div>
@@ -675,7 +702,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                     },
                     {
                       id: 'TACTICAL',
-                      label: `룰렛 전술 (${allSkillsList.filter((s) => s.id.startsWith('tac_')).length})`,
+                      label: `일반 전술 (${allSkillsList.filter((s) => s.id.startsWith('tac_')).length})`,
                     },
                     {
                       id: 'SIGNATURE',
@@ -732,6 +759,41 @@ export const CodexView: React.FC<CodexViewProps> = ({
                 ))}
               </div>
             </div>
+
+            {/* 21-category Effect Family Filter */}
+            <div className="flex flex-wrap items-center gap-1 p-1.5 rounded-lg bg-[#0E1117] border border-[#242B37]">
+              <button
+                type="button"
+                data-testid="codex-family-ALL"
+                onClick={() => setSkillFamilyFilter('ALL')}
+                className={`px-2 py-0.5 rounded text-[10.5px] font-semibold cursor-pointer ${
+                  skillFamilyFilter === 'ALL'
+                    ? 'bg-[#4CA97E] text-[#0E1411] font-bold'
+                    : 'text-[#9EA4B0] hover:text-[#EAE6DF]'
+                }`}
+              >
+                전 효과군 ({allSkillsList.length})
+              </button>
+              {SKILL_EFFECT_FAMILY_ORDER.map((fam) => {
+                const cnt = skillFamilyCounts[fam] ?? 0;
+                if (cnt === 0) return null;
+                return (
+                  <button
+                    key={fam}
+                    type="button"
+                    data-testid={`codex-family-${fam}`}
+                    onClick={() => setSkillFamilyFilter(fam)}
+                    className={`px-2 py-0.5 rounded text-[10.5px] font-semibold whitespace-nowrap cursor-pointer ${
+                      skillFamilyFilter === fam
+                        ? 'bg-[#4CA97E] text-[#0E1411] font-bold'
+                        : 'text-[#9EA4B0] hover:text-[#EAE6DF]'
+                    }`}
+                  >
+                    {SKILL_EFFECT_FAMILY_LABELS[fam]} ({cnt})
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {filteredSkills.length > 0 && (
@@ -739,6 +801,8 @@ export const CodexView: React.FC<CodexViewProps> = ({
               {filteredSkills.map((sk) => {
                 const elem = ELEMENT_INFO[sk.element] ?? ELEMENT_INFO.FIRE;
                 const levelMode = getSkillLevelSystem(sk);
+                const details = getSkillEffectDetails(sk);
+                const sharedCount = sharedGroupCountByTemplate.get(details.sharedTemplateId) ?? 1;
                 const gradeText =
                   levelMode === 'STAGE'
                     ? `1~${sk.maxStage ?? 5}단계`
@@ -813,8 +877,11 @@ export const CodexView: React.FC<CodexViewProps> = ({
                         >
                           {elem.name}({elem.hanja})
                         </span>
-                        <span className="px-1.5 py-0.5 rounded bg-black/35 text-[#D8CFC2]">
-                          {SKILL_TYPE_LABEL[sk.type]}
+                        <span className="px-1.5 py-0.5 rounded bg-black/35 text-[#F5D689] font-semibold">
+                          {details.damageTypeLabel || SKILL_TYPE_LABEL[sk.type]}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-[#1B2C24] text-[#8CE6B4]">
+                          {details.familyLabel}
                         </span>
                         <span className="px-1.5 py-0.5 rounded bg-black/35 text-[#7CC3F7]">
                           {sk.consumesAllSp ? `SP 전체 소모(최소${sk.spCost})` : `SP ${sk.spCost}`}
@@ -826,16 +893,53 @@ export const CodexView: React.FC<CodexViewProps> = ({
                       </div>
 
                       <p className="text-xs text-[#C6CBD4] leading-relaxed">{sk.description}</p>
+
+                      {(details.statuses.length > 0 || details.extraNotes.length > 0) && (
+                        <div className="flex flex-wrap items-center gap-1">
+                          {details.statuses.map((st) => (
+                            <span
+                              key={st.key}
+                              className="px-1.5 py-0.5 rounded bg-[#231B15] border border-[#6E5333]/70 text-[10px] font-semibold text-[#F6D68B]"
+                            >
+                              {st.target === 'SELF' ? '자신 ' : st.target === 'ALLY' ? '아군 ' : ''}
+                              {st.label}
+                              {st.turns ? ` ${st.turns}턴` : ''}
+                              {st.chancePct ? ` (${st.chancePct}%)` : ''}
+                            </span>
+                          ))}
+                          {details.extraNotes.map((note, idx) => (
+                            <span
+                              key={idx}
+                              className="px-1.5 py-0.5 rounded bg-[#16232D] border border-[#3E6385]/60 text-[10px] text-[#9ED2FF]"
+                            >
+                              {note}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
                       <div className="text-[11px] text-[#6AD19E] leading-snug">{sk.scalingDetail}</div>
                     </div>
 
                     <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[#9EA4B0]">
-                      <span>습득: {learnScope}</span>
-                      {ownerHeroes.length > 0 && (
-                        <span className="text-[#D4A853] truncate max-w-[180px]" title={ownerHeroes.join(', ')}>
-                          보유: {ownerHeroes.join('·')}
-                        </span>
-                      )}
+                      <span>
+                        획득: <strong className="text-[#EAE6DF]">{details.acquisitionLabel}</strong> · 대상: {learnScope}
+                      </span>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        {sharedCount > 1 && (
+                          <span
+                            className="px-1.5 py-0.5 rounded bg-[#222834] text-[#B7C7DF] text-[10px] shrink-0"
+                            title={`공통 효과군: ${details.sharedTemplateId}`}
+                          >
+                            유사 {sharedCount}종
+                          </span>
+                        )}
+                        {ownerHeroes.length > 0 && (
+                          <span className="text-[#D4A853] truncate max-w-[140px]" title={ownerHeroes.join(', ')}>
+                            보유: {ownerHeroes.join('·')}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 );

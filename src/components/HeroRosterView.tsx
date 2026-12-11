@@ -164,6 +164,7 @@ import {
   getNextPromotionCost,
   getPromotionLabel,
   getSkillDisplayName,
+  getSkillEffectDetails,
   getSkillEffectiveSpCost,
   getSkillGrade,
   getSkillGradeBadgeLabel,
@@ -2324,7 +2325,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             ④ 연무장 비전 스킬 ({equippedTrainingIds.length} / {MAX_TRAINING_SKILLS}슬롯 장착)
                           </div>
                           <div className="text-[10.5px] text-[#A8C1DA]">
-                            연무장 전용 스킬 뽑기에서 획득해 전수한 비전 스킬을 최대 6개까지 추가 장착할 수 있습니다.
+                            연무장에서 은화+연무 증표로 제시된 미보유 3종 중 1종을 직접 선택해 습득한 비전 스킬을 최대 6개까지 추가 장착할 수 있습니다.
                           </div>
                         </div>
                         {onOpenTrainingGround && (
@@ -3845,6 +3846,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                 inspectedSkill.learnableFamilies.includes(cls.family);
               const elemS = ELEMENT_INFO[inspectedSkill.element] ?? ELEMENT_INFO.FIRE;
               const scalingRows = getSkillScalingTable(inspectedSkill);
+              const details = getSkillEffectDetails(inspectedSkill);
 
               return (
                 <>
@@ -3869,21 +3871,50 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                   </div>
 
                   <div className="flex-1 min-h-0 overflow-y-auto p-3 @xl:p-4 space-y-2.5 text-xs overscroll-contain">
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span style={{ color: elemS.color }} className="font-semibold">
-                        {elemS.name}({elemS.hanja}) · {inspectedSkill.isPassive ? '지원 패시브' : SKILL_TYPE_KO[inspectedSkill.type]}
+                        {elemS.name}({elemS.hanja}) · {details.damageTypeLabel}
                       </span>
-                      <span className="font-mono-num text-[#C5B49C]">
-                        {isMasterSkill
-                          ? `분노치 ${masterMeta.spCost} · 사거리 3 · 범위 2칸 · 비적응 ${gongsunSkillDef.nonAdaptivePct.toFixed(1)}% / 적응 ${gongsunSkillDef.adaptivePct.toFixed(1)}%`
-                          : inspectedSkill.isPassive
-                          ? `전투 자동 지원 · 위력 ${Math.round(inspectedSkill.powerRatio * 100)}% (치명타 없음)`
-                          : `기력 ${effSp} · 쿨 ${inspectedSkill.cooldown}T · 사거리 ${inspectedSkill.range}${
-                              inspectedSkill.powerRatio > 0 ? ` · 위력 ${multPct}%` : ''
-                            }`}
+                      <span className="px-1.5 py-0.5 rounded bg-[#1B2C24] text-[#8CE6B4] text-[10.5px] font-semibold">
+                        {details.familyLabel}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-[#221A13] border border-[#6E5333]/70 text-[#F5D689] text-[10.5px]">
+                        획득: {details.acquisitionLabel}
                       </span>
                     </div>
+                    <div className="font-mono-num text-[11px] text-[#C5B49C]">
+                      {isMasterSkill
+                        ? `분노치 ${masterMeta.spCost} · 사거리 3 · 범위 2칸 · 비적응 ${gongsunSkillDef.nonAdaptivePct.toFixed(1)}% / 적응 ${gongsunSkillDef.adaptivePct.toFixed(1)}%`
+                        : inspectedSkill.isPassive
+                        ? `전투 자동 지원 · 위력 ${Math.round(inspectedSkill.powerRatio * 100)}% (치명타 없음)`
+                        : `기력 ${effSp} · 쿨 ${inspectedSkill.cooldown}T · 사거리 ${inspectedSkill.range}${
+                            inspectedSkill.aoeRadius > 0 ? ` · 범위 ${inspectedSkill.aoeRadius}` : ' · 단일'
+                          }${inspectedSkill.powerRatio > 0 ? ` · 위력 ${multPct}%` : ''}`}
+                    </div>
                     <p className="text-[#E3DAC8] leading-relaxed">{inspectedSkill.description}</p>
+                    {(details.statuses.length > 0 || details.extraNotes.length > 0) && (
+                      <div className="flex flex-wrap items-center gap-1">
+                        {details.statuses.map((st) => (
+                          <span
+                            key={st.key}
+                            className="px-1.5 py-0.5 rounded bg-[#211811] border border-[#735432] text-[10.5px] font-semibold text-[#F6D68B]"
+                          >
+                            {st.target === 'SELF' ? '자신 ' : st.target === 'ALLY' ? '아군 ' : ''}
+                            {st.label}
+                            {st.turns ? ` ${st.turns}턴` : ''}
+                            {st.chancePct ? ` (${st.chancePct}%)` : ''}
+                          </span>
+                        ))}
+                        {details.extraNotes.map((note, idx) => (
+                          <span
+                            key={idx}
+                            className="px-1.5 py-0.5 rounded bg-[#15222D] border border-[#3E6385] text-[10.5px] text-[#9ED2FF]"
+                          >
+                            {note}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                     {inspectedSkill.isPassive ? (
                       <div className="p-2 rounded bg-[#1E1629] border border-[#6E4A8C] text-[11px] text-[#D7BDF2]">
                         {inspectedSkill.scalingDetail}
@@ -3903,7 +3934,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                     <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#4B392A]">
                       {isItemSk ? (
                         <span className="text-xs font-bold text-[#F5D689]">
-                          장착 보물 스킬 (무제한 · 중복 자동 제외)
+                          장비 장착 전용 스킬 (장착 해제 시 자동 비활성 · 비서 습득 불가)
                         </span>
                       ) : !isSig && !isMasterSkill && !isRegimentSk && (
                         <button

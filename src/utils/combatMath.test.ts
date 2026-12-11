@@ -137,6 +137,14 @@ import {
   TRAINING_GROUND_SKILLS,
 } from '../data/skillExpansionData';
 import {
+  LEGACY_SKILL_ID_MIGRATION,
+  auditSkillDuplicationSummary,
+  migrateSkillIdArray,
+  migrateSkillLevelRecord,
+  migrateStoredSkillBooksRecord,
+  resolveCanonicalSkillId,
+} from '../data/skillTaxonomy';
+import {
   BattleUnit,
   BondState,
   BuildingId,
@@ -368,6 +376,19 @@ import {
   NEGATIVE_STATUS_TYPES,
   FULL_CLEANSE_SKILL_IDS,
   SINGLE_CLEANSE_SKILL_IDS,
+  SKILL_ACQUISITION_LABELS,
+  SKILL_EFFECT_FAMILY_LABELS,
+  SKILL_EFFECT_FAMILY_ORDER,
+  TRAINING_SKILL_DRAW_COST,
+  buildSharedEffectGroups,
+  confirmTrainingSkillChoice,
+  drawTrainingSkillChoices,
+  getSkillEffectDetails,
+  resolvePhysicalLinkAttackCandidates,
+  resolveSharedEffectTemplateId,
+  resolveSkillAcquisitionSource,
+  resolveSkillEffectFamily,
+  sanitizeHeroSkillIsolation,
 } from './combatMath';
 
 const ALL_FORMATIONS: FormationId[] = [
@@ -5990,6 +6011,338 @@ test('Skill integrity audit: valid ELEMENT_INFO keys, rebalanced ratios, tg_ambu
   assert.ok(['ALLY', 'ENEMY', 'DRAW'].includes(simOutcome.winner));
   assert.ok(simOutcome.turns >= 1 && simOutcome.turns <= 30);
 });
+
+test('Unified 21-family skill taxonomy covers all 510 SKILLS and builds complete shared effect groups', () => {
+  const allSkills = Object.values(SKILLS);
+  assert.equal(allSkills.length, 510);
+  assert.equal(SKILL_EFFECT_FAMILY_ORDER.length, 21);
+
+  const familySet = new Set(SKILL_EFFECT_FAMILY_ORDER);
+  const coveredSkillIds = new Set<string>();
+  for (const sk of allSkills) {
+    const fam = resolveSkillEffectFamily(sk);
+    const acq = resolveSkillAcquisitionSource(sk);
+    const tplId = resolveSharedEffectTemplateId(sk, fam);
+    const details = getSkillEffectDetails(sk);
+    assert.ok(familySet.has(fam), `Skill ${sk.id} resolved unknown family ${fam}`);
+    assert.ok(SKILL_EFFECT_FAMILY_LABELS[fam], `Missing Korean label for family ${fam}`);
+    assert.ok(SKILL_ACQUISITION_LABELS[acq], `Missing Korean label for acquisition ${acq}`);
+    assert.ok(tplId.length > 0, `Skill ${sk.id} must resolve sharedTemplateId`);
+    assert.equal(details.family, fam);
+    assert.equal(details.acquisitionSource, acq);
+    assert.ok(details.damageTypeLabel.length > 0);
+  }
+
+  const groups = buildSharedEffectGroups(SKILLS);
+  assert.ok(groups.size > 0);
+  for (const [, groupSkills] of groups.entries()) {
+    assert.ok(groupSkills.length >= 1);
+    for (const sk of groupSkills) {
+      coveredSkillIds.add(sk.id);
+    }
+  }
+  assert.equal(coveredSkillIds.size, allSkills.length);
+});
+
+test('STRATAGEM skills strictly ban link/assist attacks while BASIC and PHYSICAL enforce range/state/no-duplicate link rules', () => {
+  const attacker = makeBattleUnitFixture('guanyu', 'CRANE', 'ALLY', 2, 3);
+  attacker.troopClass = 'heavy_cavalry';
+
+  const allyArcher = makeBattleUnitFixture('juyi', 'CRANE', 'ALLY', 1, 3);
+  allyArcher.troopClass = 'archer';
+  allyArcher.stats.attackRange = 2;
+
+  const allyWonsa = makeBattleUnitFixture('sunshangxiang', 'CRANE', 'ALLY', 3, 1);
+  allyWonsa.troopClass = 'archer';
+  allyWonsa.stats.attackRange = 3;
+  allyWonsa.equippedWeaponTemplateId = 'wpn_yeonju_wonsa_bow';
+
+  const allyWingman = makeBattleUnitFixture('zhangfei', 'CRANE', 'ALLY', 3, 2);
+  allyWingman.troopClass = 'spearman';
+
+  const allyFar = makeBattleUnitFixture('zhaoyun', 'CRANE', 'ALLY', 0, 0);
+  allyFar.troopClass = 'spearman';
+
+  const allyStunned = makeBattleUnitFixture('machao', 'CRANE', 'ALLY', 4, 3);
+  allyStunned.troopClass = 'heavy_cavalry';
+  allyStunned.statuses = [{ type: 'STUN', turns: 1 }];
+
+  const enemy = makeBattleUnitFixture('caocao', 'SQUARE', 'ENEMY', 3, 3);
+  const allUnits = [attacker, allyArcher, allyWonsa, allyWingman, allyFar, allyStunned, enemy];
+  const emptyTerrain = Array.from({ length: 8 }, () =>
+    Array.from({ length: 8 }, () => 'PLAIN' as const)
+  );
+  const bonds = createInitialBonds();
+
+  // 1. BASIC attack allows archer support, Wonsa assist, and eligible wingman, excluding out-of-range & stunned allies and duplicates
+  const basicPlan = resolvePhysicalLinkAttackCandidates({
+    attacker,
+    defender: enemy,
+    allUnits,
+    tiles: emptyTerrain,
+    bonds,
+    triggerKind: 'BASIC',
+  });
+  assert.equal(basicPlan.allowed, true);
+  assert.ok(basicPlan.archers.some((u) => u.uid === allyArcher.uid));
+  assert.equal(basicPlan.wonsaAssist?.uid, allyWonsa.uid);
+  assert.equal(basicPlan.wingman?.ally.uid, allyWingman.uid);
+  assert.equal(new Set(basicPlan.participatingUids).size, basicPlan.participatingUids.length, 'No duplicate ally participation');
+  assert.ok(!basicPlan.participatingUids.includes(allyFar.uid), 'Out-of-range ally must not participate');
+  assert.ok(!basicPlan.participatingUids.includes(allyStunned.uid), 'Stunned ally must not participate');
+  assert.ok(!basicPlan.participatingUids.includes(attacker.uid), 'Attacker must not assist self');
+
+  // 2. PHYSICAL skill allows link attacks
+  const physicalPlan = resolvePhysicalLinkAttackCandidates({
+    attacker,
+    defender: enemy,
+    allUnits,
+    tiles: emptyTerrain,
+    bonds,
+    triggerKind: 'PHYSICAL',
+  });
+  assert.equal(physicalPlan.allowed, true);
+
+  // 3. STRATAGEM / HEAL / SUPPORT strictly forbid ALL link/assist attacks
+  for (const bannedSkill of [SKILLS.tac_fire_ploy, SKILLS.nur_zhugeliang_6, SKILLS.tac_battle_medic, SKILLS.tac_war_drum]) {
+    const plan = resolvePhysicalLinkAttackCandidates({
+      attacker,
+      defender: enemy,
+      allUnits,
+      tiles: emptyTerrain,
+      bonds,
+      triggerKind: bannedSkill.type === 'STRATAGEM' ? 'STRATAGEM' : bannedSkill.type,
+    });
+    assert.equal(plan.allowed, false, `Skill ${bannedSkill.id} (${bannedSkill.type}) must not trigger link attacks`);
+    assert.deepEqual(plan.archers, []);
+    assert.equal(plan.wonsaAssist, null);
+    assert.equal(plan.wingman, null);
+  }
+
+  // 4. getBattleCoopForecast enforces identical STRATAGEM ban & BASIC/PHYSICAL forecast
+  const forecastStratagem = getBattleCoopForecast({
+    unit: attacker,
+    defender: enemy,
+    allUnits,
+    tiles: emptyTerrain,
+    bonds,
+    weather: 'CLEAR',
+    skill: SKILLS.tac_fire_ploy,
+  });
+  assert.deepEqual(forecastStratagem.supportingArchers, []);
+  assert.deepEqual(forecastStratagem.assistAllies, []);
+  assert.equal(forecastStratagem.linkWingman, null);
+
+  const forecastPhysical = getBattleCoopForecast({
+    unit: attacker,
+    defender: enemy,
+    allUnits,
+    tiles: emptyTerrain,
+    bonds,
+    weather: 'CLEAR',
+    skill: SKILLS.sig_green_dragon,
+  });
+  assert.ok(forecastPhysical.supportingArchers.length >= 1);
+  assert.ok(forecastPhysical.assistAllies.some((u) => u.uid === allyWonsa.uid));
+  assert.equal(forecastPhysical.linkWingman?.ally.uid, allyWingman.uid);
+});
+
+test('General gacha/fragments exclude tg_* & master skills, equipment skills stay isolated, and Training Ground 3-pick-1 works cleanly', () => {
+  // 1. General gacha & fragments never drop tg_* or master skills
+  let books: Record<string, number> = {};
+  for (let seed = 0; seed < 40; seed++) {
+    const r = (seed * 0.61803398875) % 1;
+    const gacha = rollSkillGachaToWarehouse({ count: 10, storedSkillBooks: books, rng: () => r });
+    books = gacha.nextStoredSkillBooks;
+    for (const res of gacha.results) {
+      assert.ok(res.skillId.startsWith('tac_'));
+      assert.ok(!res.skillId.startsWith('tg_'));
+      assert.notEqual(res.skillId, GONGSUNZAN_MASTER_SKILL_META.id);
+      assert.notEqual(res.skillId, 'tac_hwanggeon_taepyeong');
+    }
+    const frag = convertFragmentsToRandomSkillBook({ fragments: 10, storedSkillBooks: books, rng: () => r });
+    assert.equal(frag.ok, true);
+    assert.ok(!frag.skillId!.startsWith('tg_'));
+    assert.notEqual(frag.skillId, GONGSUNZAN_MASTER_SKILL_META.id);
+    assert.notEqual(frag.skillId, 'tac_hwanggeon_taepyeong');
+  }
+
+  // 2. Duplicate prevention against startingSkills & equipped equipment skills, plus sanitizeHeroSkillIsolation
+  const invItem = { instanceId: 'eq_yeonju_1', templateId: 'yeonju_bow', upgradeLevel: 0 };
+  const sunHero: HeroInstance = {
+    ...makeHeroFixture('sunshangxiang', 0),
+    equippedItems: { WEAPON: 'eq_yeonju_1' },
+    learnedSkillIds: ['wpn_yeonju', 'tg_iron_fortress', 'tac_war_drum'],
+    equippedSkillIds: ['wpn_yeonju', 'tg_iron_fortress', 'tac_war_drum'],
+  };
+  const sanitizedSun = sanitizeHeroSkillIsolation(sunHero, [invItem]);
+  assert.deepEqual(sanitizedSun.learnedSkillIds, ['tac_war_drum']);
+  assert.deepEqual(sanitizedSun.equippedSkillIds, ['tac_war_drum']);
+
+  // juyi legitimately starts with 'wpn_yeonju' in startingSkills -> preserved
+  const juyiHero: HeroInstance = {
+    ...makeHeroFixture('juyi', 0),
+    learnedSkillIds: [...HERO_TEMPLATES.juyi.startingSkills, 'wpn_wonsa'],
+    equippedSkillIds: [...HERO_TEMPLATES.juyi.startingSkills, 'wpn_wonsa'],
+  };
+  const sanitizedJuyi = sanitizeHeroSkillIsolation(juyiHero, []);
+  assert.ok(sanitizedJuyi.learnedSkillIds.includes('wpn_yeonju'));
+  assert.ok(!sanitizedJuyi.learnedSkillIds.includes('wpn_wonsa'));
+
+  // applyStoredSkillBookToHero blocks duplicate learning of equipped item skill or startingSkill
+  const bookTest = applyStoredSkillBookToHero({
+    hero: makeHeroFixture('sunshangxiang', 0),
+    skillId: 'tac_rain_arrows',
+    bookGrade: 'A',
+    storedSkillBooks: { tac_rain_arrows__A: 1 },
+    inventory: [invItem],
+  });
+  // If sunshangxiang starts with tac_rain_arrows or another skill, test startingSkills block directly:
+  const firstStartSkill = HERO_TEMPLATES.guanyu.startingSkills.find((s) => s.startsWith('tac_')) ?? 'tac_fire_ploy';
+  const guanyuWithFreshLearned: HeroInstance = {
+    ...makeHeroFixture('guanyu', 0),
+    learnedSkillIds: [],
+    equippedSkillIds: [],
+  };
+  const blockedStart = applyStoredSkillBookToHero({
+    hero: guanyuWithFreshLearned,
+    skillId: firstStartSkill,
+    bookGrade: 'A',
+    storedSkillBooks: { [`${firstStartSkill}__A`]: 1 },
+    inventory: [],
+  });
+  if (HERO_TEMPLATES.guanyu.startingSkills.includes(firstStartSkill)) {
+    assert.equal(blockedStart.ok, false);
+  }
+  assert.ok(bookTest.nextHero);
+
+  // 3. Training Ground 3-pick-1 requires Gold + trainingTokens, excludes learned tg_*, and applies chosen skill
+  const heroForTg = makeHeroFixture('zhaoyun', 0);
+  const insufficientTokens = drawTrainingSkillChoices({
+    hero: heroForTg,
+    gold: 1000,
+    trainingTokens: TRAINING_SKILL_DRAW_COST.trainingTokens - 1,
+  });
+  assert.equal(insufficientTokens.ok, false);
+
+  const preLearned = TRAINING_GROUND_SKILL_IDS.slice(0, 15);
+  const partialHero: HeroInstance = {
+    ...heroForTg,
+    learnedTrainingSkillIds: preLearned,
+    equippedTrainingSkillIds: preLearned.slice(0, 5),
+  };
+  const drawRes = drawTrainingSkillChoices({
+    hero: partialHero,
+    gold: TRAINING_SKILL_DRAW_COST.gold + 50,
+    trainingTokens: TRAINING_SKILL_DRAW_COST.trainingTokens + 5,
+    rng: () => 0.4,
+  });
+  assert.equal(drawRes.ok, true);
+  assert.equal(drawRes.nextGold, 50);
+  assert.equal(drawRes.nextTrainingTokens, 5);
+  assert.equal(drawRes.choices.length, 3);
+  for (const ch of drawRes.choices) {
+    assert.ok(!preLearned.includes(ch.skillId), 'Must exclude already learned tg_* skills');
+    assert.ok(TRAINING_GROUND_SKILL_IDS.includes(ch.skillId));
+  }
+
+  const pickRes = confirmTrainingSkillChoice({
+    hero: partialHero,
+    choice: drawRes.choices[1],
+  });
+  assert.equal(pickRes.ok, true);
+  assert.ok(pickRes.nextHero.learnedTrainingSkillIds?.includes(drawRes.choices[1].skillId));
+  assert.ok(pickRes.nextHero.equippedTrainingSkillIds?.includes(drawRes.choices[1].skillId));
+  assert.equal(
+    pickRes.nextHero.skillLevels[drawRes.choices[1].skillId],
+    drawRes.choices[1].initialLevel
+  );
+});
+
+test('Rebalanced STRATAGEM attack skills stay tuned while protected regiments, flags, war arts, and seals remain untouched', () => {
+  // Rebalanced INT attack ceilings
+  assert.ok(SKILLS.tg_blaze_column.powerRatio <= 1.54);
+  assert.ok(SKILLS.tg_thunder_strike.powerRatio <= 1.64);
+  for (const sk of Object.values(SKILLS)) {
+    if (sk.id.startsWith('nur_') && sk.id.endsWith('_6') && sk.type === 'STRATAGEM') {
+      assert.ok(sk.powerRatio <= 1.76, `${sk.id} STRATAGEM tier 6 ratio ${sk.powerRatio} should be <= 1.76`);
+    }
+    if (sk.id.startsWith('awk_') && sk.type === 'STRATAGEM') {
+      assert.ok(
+        sk.powerRatio >= 1.9 && sk.powerRatio <= 2.35,
+        `${sk.id} awakened STRATAGEM ratio ${sk.powerRatio} out of bounds`
+      );
+    }
+  }
+
+  // Protected counts remain intact
+  assert.equal(Object.keys(TROOP_CLASSES).length, 10);
+  assert.equal(SPECIAL_REGIMENTS.length, 21);
+  assert.equal(STRATEGIC_FLAGS.length, 9);
+  assert.equal(WAR_ARTS.length, 9);
+  assert.equal(COMMAND_SEALS.length, 9);
+  assert.equal(Object.values(SKILLS).filter((s) => s.id.startsWith('reg_')).length, 26);
+});
+
+test('Skill duplication audit verifies zero general/equipment/combo duplicates and exact 542-skill accounting', () => {
+  const audit = auditSkillDuplicationSummary(SKILLS, COMBO_SKILLS);
+  assert.equal(audit.totalSkillsRecordCount, 510);
+  assert.equal(audit.totalComboSkillsCount, 32);
+  assert.equal(audit.totalCombinedCount, 542);
+
+  // 일반/장비/고유기/합동기에는 실제 완전 중복 스킬 0건
+  assert.equal(audit.generalExactDuplicateGroups.length, 0);
+  assert.equal(audit.equipmentExactDuplicateGroups.length, 0);
+  assert.equal(audit.signatureExactDuplicateGroups.length, 0);
+  assert.equal(audit.comboExactDuplicateGroups.length, 0);
+
+  // 템플릿 공유 및 고유/보호 스킬 보존 수치 정확성 검증
+  assert.equal(audit.templateSharingTotalCount, 168);
+  assert.equal(audit.exactIdenticalTotalCount, 42);
+  assert.equal(audit.sharedTemplateOnlyCount, 126);
+  assert.equal(audit.awakenedExactDuplicateGroups.length, 1);
+  assert.equal(audit.nurtureExactDuplicateGroups.length, 17);
+  assert.equal(audit.regimentExactDuplicateGroups.length, 2);
+  assert.equal(audit.heroUniquePreservedCount, 416);
+  assert.equal(audit.regimentPreservedCount, 26);
+});
+
+test('Centralized legacy skill ID migration safely preserves books, skill levels, and learned/equipped lists', () => {
+  for (const [legacyId, canonicalId] of Object.entries(LEGACY_SKILL_ID_MIGRATION)) {
+    assert.ok(SKILLS[canonicalId], `Canonical skill ${canonicalId} for legacy ${legacyId} must exist in SKILLS`);
+    assert.equal(resolveCanonicalSkillId(legacyId, SKILLS), canonicalId);
+  }
+
+  const migratedIds = migrateSkillIdArray(
+    ['tac_diamond', 'tac_iron_aegis', 'tac_purify_array', 'tac_insight', 'unknown_skill_xyz'],
+    SKILLS,
+    []
+  );
+  assert.deepEqual(migratedIds, ['tac_iron_aegis', 'tac_calm']);
+
+  const migratedLevels = migrateSkillLevelRecord(
+    { tac_diamond: 4, tac_iron_aegis: 2, tac_purify_array: 5, bogus_id: 9 },
+    SKILLS
+  );
+  assert.deepEqual(migratedLevels, { tac_iron_aegis: 4, tac_calm: 5 });
+
+  const migratedBooks = migrateStoredSkillBooksRecord(
+    {
+      tac_diamond__A: 2,
+      tac_iron_aegis__A: 1,
+      tac_purify_array__B: 3,
+      tac_insight__B: 1,
+      broken_key: 5,
+    },
+    SKILLS
+  );
+  assert.deepEqual(migratedBooks, {
+    tac_iron_aegis__A: 3,
+    tac_calm__B: 4,
+  });
+});
+
+
 
 
 

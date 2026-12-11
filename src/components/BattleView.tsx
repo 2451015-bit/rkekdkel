@@ -124,11 +124,17 @@ import {
   UnitTerrainModifiers,
   UnitThreatEnvelope,
   applyEnemyArchetypeToStats,
+  applySkillHealExtraEffects,
+  applySkillOffensePostCastExtraEffects,
+  applySkillOffenseTargetExtraEffects,
+  applySkillSupportAllyExtraEffects,
+  applySkillSupportPostCastExtraEffects,
   calculateEnemyDerived,
   calculateHeroCoreAndDerived,
   computeEffectiveStatusChance,
   canTriggerHeroDuel,
   computeCitadelStratagemOpBonus,
+  computeSupportSkillSpBonuses,
   computeYellowTurbanWoundedReturnPulse,
   evaluateCollections,
   evaluateDuelExchange,
@@ -204,6 +210,7 @@ import {
   isSimgongCampUnit,
   manhattanDist,
   previewAttackDamage,
+  resolvePhysicalLinkAttackCandidates,
   resolveSimgongConsecutiveStrikes,
   rollMasterTreasureBattleDrops,
   shouldShowUnitBanner,
@@ -2760,87 +2767,147 @@ export const BattleView: React.FC<BattleViewProps> = ({
     return sk.aoeRadius;
   };
 
-  // Helper: Trigger 원사 (연주원사궁) reaction arrow assist when an ally attacks an enemy
-  const triggerWonsaAssist = (
+  // Helper: Condition-based physical link attacks (Archer Support, 원사 Assist, Physical Wingman).
+  // Strictly prohibited for STRATAGEM / HEAL / SUPPORT and non-recursive.
+  const triggerPhysicalLinkAttacks = (
     actingUnit: BattleUnit,
     targetEnemy: BattleUnit,
     allUnits: BattleUnit[],
     nextKills: Record<string, number>,
-    tileMap: TerrainType[][]
+    tileMap: TerrainType[][],
+    triggerKind: 'BASIC' | 'PHYSICAL'
   ) => {
-    if (actingUnit.team !== 'ALLY' || targetEnemy.team !== 'ENEMY' || targetEnemy.hp <= 0) {
+    if (targetEnemy.hp <= 0 || actingUnit.hp <= 0 || actingUnit.team === targetEnemy.team) {
       return;
     }
-    const bowHelpers = allUnits.filter((u) => {
-      if (u.team !== 'ALLY' || u.uid === actingUnit.uid || u.hp <= 0) return false;
-      if (u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) return false;
-      const hasWonsaBow = unitHasWeapon(u, 'wpn_yeonju_wonsa_bow');
-      const hasSeondeungWonsa =
-        unitHasWeapon(u, 'wpn_seondeung_sinno') &&
-        (unitHasSkill(u, 'wpn_yeonju') || u.equippedSkillIds.includes('wpn_yeonju'));
-      if (!hasWonsaBow && !hasSeondeungWonsa) return false;
-      const effRange = Math.max(3, getEffectiveAttackRange(u, tileMap[u.y]?.[u.x] ?? 'PLAIN'));
-      if (manhattanDist(u.x, u.y, targetEnemy.x, targetEnemy.y) > effRange) return false;
-      const maxUses = getWonsaMaxAssistsPerTurn(u.str ?? 18);
-      return wonsaTurnUsesRef.current < maxUses;
+    const linkPlan = resolvePhysicalLinkAttackCandidates({
+      attacker: actingUnit,
+      defender: targetEnemy,
+      allUnits,
+      tiles: tileMap,
+      bonds,
+      triggerKind,
+      wonsaTurnUses: wonsaTurnUsesRef.current,
     });
-    if (bowHelpers.length === 0) return;
+    if (!linkPlan.allowed) return;
 
-    const bowHelper = bowHelpers[0];
-    const maxUses = getWonsaMaxAssistsPerTurn(bowHelper.str ?? 18);
-    if (wonsaTurnUsesRef.current >= maxUses) return;
-
-    wonsaTurnUsesRef.current += 1;
-    setWonsaTurnUses(wonsaTurnUsesRef.current);
-
-    const isMythicWonsa = unitHasWeapon(bowHelper, 'wpn_seondeung_sinno');
-    let assistDmg = Math.max(12, Math.round(bowHelper.stats.atk * (isMythicWonsa ? 0.52 : 0.48)));
-    const critChance = getUnitLiveCritProfile(bowHelper, bowHelper.formationId ?? formationId).critRate;
-    const assistCrit = Math.random() * 100 < critChance;
-    if (assistCrit) {
-      const critMult = getBingzhouCritMultiplier(bowHelper, bowHelper.formationId ?? formationId, targetEnemy);
-      assistDmg = Math.round(assistDmg * critMult);
-      playSfx('crit');
-    } else {
-      playSfx('hit');
+    // 1. Archer support crossfire
+    for (const archer of linkPlan.archers) {
+      if (targetEnemy.hp <= 0) break;
+      const isGongyaojiArcher =
+        archer.specialRegimentId === 'gongyaoji_guard' && Boolean(archer.specialRegimentHeirloomActive);
+      const ratio = isGongyaojiArcher
+        ? (archer.specialRegimentLevel ?? 1) >= 10
+          ? 0.6
+          : 0.5
+        : archer.troopClass === 'crossbowman'
+        ? 0.38
+        : 0.32;
+      const volleyDmg = Math.max(10, Math.round(archer.stats.atk * ratio));
+      targetEnemy.hp = Math.max(0, targetEnemy.hp - volleyDmg);
+      triggerActingAnim(archer.uid, getDirectionalLunge(archer.x, archer.y, targetEnemy.x, targetEnemy.y));
+      triggerTroopStrikeVfx(archer, targetEnemy, isGongyaojiArcher);
+      spawnPopup(
+        targetEnemy.x,
+        targetEnemy.y,
+        isGongyaojiArcher ? `궁요희 합공 ↓${volleyDmg}` : `화살 엄호 ↓${volleyDmg}`,
+        'DAMAGE'
+      );
+      addLog(
+        `[${isGongyaojiArcher ? '궁요희 십자 지원사격' : '궁병 지원 사격'}] ${archer.name} → ${targetEnemy.name} ${volleyDmg} 추가 피해!`,
+        'SYNERGY'
+      );
+      if (isGongyaojiArcher) {
+        if (targetEnemy.hp > 0) applyStatusSafe(targetEnemy, 'BURN', 2);
+        applyStatusSafe(archer, 'SHIELD', 1);
+      }
+      if (targetEnemy.hp === 0) {
+        nextKills[archer.heroId] = (nextKills[archer.heroId] ?? 0) + 1;
+        triggerKillExplosion(targetEnemy.x, targetEnemy.y, targetEnemy.name, 'ALLY', Boolean(targetEnemy.isBoss));
+        spawnPopup(targetEnemy.x, targetEnemy.y, '격파!', 'CRIT');
+        addLog(`[궁병 지원 사격] ${archer.name}이(가) ${targetEnemy.name} 격파!`, 'VICTORY');
+      }
     }
 
-    targetEnemy.hp = Math.max(0, targetEnemy.hp - assistDmg);
-    triggerActingAnim(bowHelper.uid, getDirectionalLunge(bowHelper.x, bowHelper.y, targetEnemy.x, targetEnemy.y));
-    triggerBoardTrajectory(
-      bowHelper.x,
-      bowHelper.y,
-      targetEnemy.x,
-      targetEnemy.y,
-      'ARROW_VOLLEY',
-      '#34D399',
-      assistCrit
-    );
-    triggerCellVfx(
-      targetEnemy.x,
-      targetEnemy.y,
-      assistCrit ? 'GOLDEN_CROSS_SLASH' : 'ARROW_RAIN',
-      '#34D399'
-    );
-    triggerHitFlash(targetEnemy.uid, assistCrit);
-    spawnPopup(
-      targetEnemy.x,
-      targetEnemy.y,
-      assistCrit ? `원사 치명 ↓${assistDmg}` : `원사 지원 ↓${assistDmg}`,
-      assistCrit ? 'CRIT' : 'INFO'
-    );
-    addLog(
-      `[원사 반응 사격 (${wonsaTurnUsesRef.current}/${maxUses})] ${bowHelper.name} → ${targetEnemy.name} ${
-        assistCrit ? '치명타 ' : ''
-      }${assistDmg} 추가 피해!`,
-      assistCrit ? 'CRIT' : 'SYNERGY'
-    );
+    // 2. 원사 (연주원사궁) assist reaction
+    if (targetEnemy.hp > 0 && linkPlan.wonsaAssist) {
+      const bowHelper = linkPlan.wonsaAssist;
+      const maxUses = getWonsaMaxAssistsPerTurn(bowHelper.str ?? 18);
+      if (wonsaTurnUsesRef.current < maxUses) {
+        wonsaTurnUsesRef.current += 1;
+        setWonsaTurnUses(wonsaTurnUsesRef.current);
 
-    if (targetEnemy.hp === 0) {
-      nextKills[bowHelper.heroId] = (nextKills[bowHelper.heroId] ?? 0) + 1;
-      triggerKillExplosion(targetEnemy.x, targetEnemy.y, targetEnemy.name, 'ALLY', Boolean(targetEnemy.isBoss));
-      spawnPopup(targetEnemy.x, targetEnemy.y, '격파!', 'CRIT');
-      addLog(`[원사] ${bowHelper.name}이(가) ${targetEnemy.name} 격파!`, 'VICTORY');
+        const isMythicWonsa = unitHasWeapon(bowHelper, 'wpn_seondeung_sinno');
+        let assistDmg = Math.max(12, Math.round(bowHelper.stats.atk * (isMythicWonsa ? 0.52 : 0.48)));
+        const critChance = getUnitLiveCritProfile(bowHelper, bowHelper.formationId ?? formationId).critRate;
+        const assistCrit = Math.random() * 100 < critChance;
+        if (assistCrit) {
+          const critMult = getBingzhouCritMultiplier(bowHelper, bowHelper.formationId ?? formationId, targetEnemy);
+          assistDmg = Math.round(assistDmg * critMult);
+          playSfx('crit');
+        } else {
+          playSfx('hit');
+        }
+
+        targetEnemy.hp = Math.max(0, targetEnemy.hp - assistDmg);
+        triggerActingAnim(bowHelper.uid, getDirectionalLunge(bowHelper.x, bowHelper.y, targetEnemy.x, targetEnemy.y));
+        triggerBoardTrajectory(
+          bowHelper.x,
+          bowHelper.y,
+          targetEnemy.x,
+          targetEnemy.y,
+          'ARROW_VOLLEY',
+          '#34D399',
+          assistCrit
+        );
+        triggerCellVfx(
+          targetEnemy.x,
+          targetEnemy.y,
+          assistCrit ? 'GOLDEN_CROSS_SLASH' : 'ARROW_RAIN',
+          '#34D399'
+        );
+        triggerHitFlash(targetEnemy.uid, assistCrit);
+        spawnPopup(
+          targetEnemy.x,
+          targetEnemy.y,
+          assistCrit ? `원사 치명 ↓${assistDmg}` : `원사 지원 ↓${assistDmg}`,
+          assistCrit ? 'CRIT' : 'INFO'
+        );
+        addLog(
+          `[원사 반응 사격 (${wonsaTurnUsesRef.current}/${maxUses})] ${bowHelper.name} → ${targetEnemy.name} ${
+            assistCrit ? '치명타 ' : ''
+          }${assistDmg} 추가 피해!`,
+          assistCrit ? 'CRIT' : 'SYNERGY'
+        );
+
+        if (targetEnemy.hp === 0) {
+          nextKills[bowHelper.heroId] = (nextKills[bowHelper.heroId] ?? 0) + 1;
+          triggerKillExplosion(targetEnemy.x, targetEnemy.y, targetEnemy.name, 'ALLY', Boolean(targetEnemy.isBoss));
+          spawnPopup(targetEnemy.x, targetEnemy.y, '격파!', 'CRIT');
+          addLog(`[원사] ${bowHelper.name}이(가) ${targetEnemy.name} 격파!`, 'VICTORY');
+        }
+      }
+    }
+
+    // 3. Conditional Physical Wingman Link (max 1 per primary attack, never recursive)
+    if (targetEnemy.hp > 0 && linkPlan.wingman) {
+      const { ally: wingAlly, dmgRatio, reason } = linkPlan.wingman;
+      const wingDmg = Math.max(10, Math.round(wingAlly.stats.atk * dmgRatio));
+      targetEnemy.hp = Math.max(0, targetEnemy.hp - wingDmg);
+      triggerActingAnim(wingAlly.uid, getDirectionalLunge(wingAlly.x, wingAlly.y, targetEnemy.x, targetEnemy.y));
+      triggerTroopStrikeVfx(wingAlly, targetEnemy, false);
+      triggerHitFlash(targetEnemy.uid, false);
+      spawnPopup(targetEnemy.x, targetEnemy.y, `연계 합공 ↓${wingDmg}`, 'DAMAGE');
+      addLog(
+        `[${reason}] ${wingAlly.name} → ${targetEnemy.name} 물리 연계 공격 ${wingDmg} 피해!`,
+        'SYNERGY'
+      );
+      if (targetEnemy.hp === 0) {
+        nextKills[wingAlly.heroId] = (nextKills[wingAlly.heroId] ?? 0) + 1;
+        triggerKillExplosion(targetEnemy.x, targetEnemy.y, targetEnemy.name, 'ALLY', Boolean(targetEnemy.isBoss));
+        spawnPopup(targetEnemy.x, targetEnemy.y, '격파!', 'CRIT');
+        addLog(`[연계 합공] ${wingAlly.name}이(가) ${targetEnemy.name} 격파!`, 'VICTORY');
+      }
     }
   };
 
@@ -3454,51 +3521,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
     // 용담은창 [난참]: 매 턴 첫 교전 직후 주변 1칸 적에게 15% 회전 피해
     triggerDragonSpearNancham(attRef, nextUnits, nextKills);
 
-    // 2. Archer Support Crossfire & 연주원사궁 [원사] Assist Reaction
+    // 2. Condition-based Physical Link Attacks (Archer Support + 원사 Assist + Physical Wingman)
     if (defRef.hp > 0) {
-      const archers = getSupportingArchers(attRef, defRef, nextUnits, tiles);
-      const hasGongyaojiSupport = nextUnits.some(
-        (u) =>
-          u.team === attRef.team &&
-          u.hp > 0 &&
-          u.specialRegimentId === 'gongyaoji_guard' &&
-          Boolean(u.specialRegimentHeirloomActive)
-      );
-      const maxArchers = hasGongyaojiSupport ? 2 : 1;
-      for (const archer of archers.slice(0, maxArchers)) {
-        if (defRef.hp <= 0) break;
-        const isGongyaojiArcher =
-          archer.specialRegimentId === 'gongyaoji_guard' && Boolean(archer.specialRegimentHeirloomActive);
-        const ratio = isGongyaojiArcher
-          ? (archer.specialRegimentLevel ?? 1) >= 10
-            ? 0.6
-            : 0.5
-          : archer.troopClass === 'crossbowman'
-          ? 0.38
-          : 0.32;
-        const volleyDmg = Math.max(10, Math.round(archer.stats.atk * ratio));
-        defRef.hp = Math.max(0, defRef.hp - volleyDmg);
-        triggerActingAnim(archer.uid, getDirectionalLunge(archer.x, archer.y, defRef.x, defRef.y));
-        triggerTroopStrikeVfx(archer, defRef, isGongyaojiArcher);
-        spawnPopup(defRef.x, defRef.y, isGongyaojiArcher ? `궁요희 합공 ↓${volleyDmg}` : `화살 엄호 ↓${volleyDmg}`, 'DAMAGE');
-        addLog(
-          `[${isGongyaojiArcher ? '궁요희 십자 지원사격' : '궁병 지원 사격'}] ${archer.name} → ${defRef.name} ${volleyDmg} 추가 피해!`,
-          'SYNERGY'
-        );
-        if (isGongyaojiArcher) {
-          if (defRef.hp > 0) applyStatusSafe(defRef, 'BURN', 2);
-          applyStatusSafe(archer, 'SHIELD', 1);
-        }
-        if (defRef.hp === 0) {
-          nextKills[archer.heroId] = (nextKills[archer.heroId] ?? 0) + 1;
-          triggerKillExplosion(defRef.x, defRef.y, defRef.name, 'ALLY', Boolean(defRef.isBoss));
-          spawnPopup(defRef.x, defRef.y, '격파!', 'CRIT');
-          addLog(`[궁병 지원 사격] ${archer.name}이(가) ${defRef.name} 격파!`, 'VICTORY');
-        }
-      }
-      if (defRef.hp > 0) {
-        triggerWonsaAssist(attRef, defRef, nextUnits, nextKills, tiles);
-      }
+      triggerPhysicalLinkAttacks(attRef, defRef, nextUnits, nextKills, tiles, 'BASIC');
     }
 
     // 3. Enemy Counterattack (subject to 백마의종 counter-block chance)
@@ -3719,38 +3744,18 @@ export const BattleView: React.FC<BattleViewProps> = ({
         ally.hp = Math.min(ally.stats.maxHp, ally.hp + healAmt);
         triggerCellVfx(ally.x, ally.y, 'HEAL_AURA', '#4CA97E');
         spawnPopup(ally.x, ally.y, `사병 ↑${healAmt}`, 'HEAL');
-        if (FULL_CLEANSE_SKILL_IDS.has(skill.id)) {
-          const debuffs = ally.statuses.filter((s) => NEGATIVE_STATUS_TYPES.includes(s.type)).length;
-          if (debuffs > 0) {
-            ally.statuses = ally.statuses.filter((s) => !NEGATIVE_STATUS_TYPES.includes(s.type));
-            cleansedCount += debuffs;
-            spawnPopup(ally.x, ally.y, `정화(${debuffs})`, 'INFO');
-          }
-        } else if (SINGLE_CLEANSE_SKILL_IDS.has(skill.id)) {
-          const negIdx = ally.statuses.findIndex((s) => NEGATIVE_STATUS_TYPES.includes(s.type));
-          if (negIdx >= 0) {
-            ally.statuses = ally.statuses.filter((_, idx) => idx !== negIdx);
-            cleansedCount += 1;
-            spawnPopup(ally.x, ally.y, '정화(1)', 'INFO');
-          }
-        }
-        if (skill.id === 'bk_mythic_hetu_oracle') {
-          ally.sp = Math.min(ally.stats.maxSp, ally.sp + 12);
-        }
-        if (skill.statusEffect && !NEGATIVE_STATUS_TYPES.includes(skill.statusEffect)) {
-          ally.statuses = [
-            ...ally.statuses.filter((s) => s.type !== skill.statusEffect),
-            { type: skill.statusEffect, turns: skill.statusDuration ?? 2 },
-          ];
-        }
-        if (skill.id === 'awk_peach_sanctuary') {
-          ally.statuses = [
-            ...ally.statuses.filter((s) => s.type !== 'ATK_UP'),
-            { type: 'ATK_UP', turns: 2 },
-          ];
-          ally.sp = Math.min(ally.stats.maxSp, ally.sp + 20);
-        }
       });
+      const healExtraRes = applySkillHealExtraEffects({
+        caster: casterRef,
+        skill,
+        affectedAllies: allies,
+        callbacks: {
+          applyStatus: (target, st, turns, src) => applyStatusSafe(target, st, turns, src, nextUnits),
+          onPopup: (x, y, text, kind) => spawnPopup(x, y, text, kind),
+          onLog: (msg, kind) => addLog(msg, kind ?? 'INFO'),
+        },
+      });
+      cleansedCount += healExtraRes.cleansedCount;
       if (isCheonsimRegimentUnit(casterRef)) {
         const cLv = Math.max(1, casterRef.specialRegimentLevel ?? 1);
         const healPct = (8 + (cLv - 1)) / 100;
@@ -3815,27 +3820,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
           )
         : [];
       const allies = isNegativeSupport ? [] : affected.filter((u) => u.team === casterRef.team);
-      const bonusSp =
-        skill.id === 'awk_imperial_expedition'
-          ? 25
-          : skill.id === 'awk_imperial_purge'
-          ? 20
-          : skill.id === 'sig_hegemon_command' || skill.id === 'sig_minister_scheme'
-          ? (skillLv - 1) * 6
-          : skill.id === 'tac_spear_wall'
-          ? (skillLv - 1) * 5
-          : (skillLv - 1) * 4;
-      const flatAllySp =
-        skill.id === 'sk_byeolmo'
-          ? 6
-          : skill.id === 'tg_sp_supply' ||
-            skill.id === 'rlt_sk_shadow_cloak' ||
-            skill.id === 'sig_king_maker_edict' ||
-            skill.id === 'sig_wu_sovereign_banner'
-          ? 10
-          : skill.id === 'rlt_sk_crown_order' || skill.id === 'sig_wu_alliance_pact'
-          ? 8
-          : 0;
+      const { allyBonusSp, casterBonusSp, flatAllySp } = computeSupportSkillSpBonuses(skill, skillLv);
+      const supportCallbacks = {
+        applyStatus: (target: BattleUnit, st: StatusEffectType, turns: number, src?: BattleUnit) =>
+          applyStatusSafe(target, st, turns, src, nextUnits),
+        onPopup: (x: number, y: number, text: string, kind: 'INFO' | 'HEAL' | 'DAMAGE' | 'CRIT') =>
+          spawnPopup(x, y, text, kind),
+        onLog: (msg: string, kind?: 'INFO' | 'HEAL' | 'SYNERGY' | 'WARN' | 'DAMAGE' | 'CRIT') =>
+          addLog(msg, kind ?? 'INFO'),
+      };
 
       if (isNegativeSupport && skill.statusEffect) {
         const negType = skill.statusEffect;
@@ -3869,157 +3862,33 @@ export const BattleView: React.FC<BattleViewProps> = ({
           triggerCellVfx(ally.x, ally.y, 'SHIELD_CLASH', '#7DD3FC');
           triggerCellVfx(ally.x, ally.y, 'ARMOR_DEFLECT', '#93C5FD');
         }
-        if (skill.id === 'hlm_clear_mind' || skill.id === 'rng_dragon_sovereign') {
-          const negIdx = ally.statuses.findIndex((s) => NEGATIVE_STATUS_TYPES.includes(s.type));
-          if (negIdx >= 0) {
-            ally.statuses = ally.statuses.filter((_, idx) => idx !== negIdx);
-            spawnPopup(ally.x, ally.y, '정화(1)', 'INFO');
-          }
-        }
-        if (skill.id === 'rng_mythic_taiji_harmony') {
-          ally.statuses = ally.statuses.filter((s) => !NEGATIVE_STATUS_TYPES.includes(s.type));
-          const taijiHeal = Math.max(12, Math.round(ally.stats.maxHp * 0.12));
-          ally.hp = Math.min(ally.stats.maxHp, ally.hp + taijiHeal);
-          ally.sp = Math.min(ally.stats.maxSp, ally.sp + 12);
-        }
-        if (skill.statusEffect && !NEGATIVE_STATUS_TYPES.includes(skill.statusEffect)) {
-          ally.statuses = [
-            ...ally.statuses.filter((s) => s.type !== skill.statusEffect),
-            { type: skill.statusEffect, turns: skill.statusDuration ?? 2 },
-          ];
-        }
-        if (
-          skill.id === 'tac_iron_aegis' ||
-          skill.id === 'tg_iron_fortress' ||
-          skill.id === 'rlt_sk_golden_wall' ||
-          skill.id === 'sig_xusheng_false_wall' ||
-          skill.id === 'arm_myeonggwang_bulwark' ||
-          skill.id === 'arm_mythic_xuanwu_aegis' ||
-          skill.id === 'arm_iron_thorns' ||
-          skill.id === 'bk_sunzi_stratagem' ||
-          skill.id === 'shp_swift_oar' ||
-          skill.id === 'hlm_mythic_sovereign_gaze' ||
-          skill.id === 'flg_mythic_sky_command' ||
-          skill.id === 'nur_xunyu_6'
-        ) {
-          ally.statuses = [
-            ...ally.statuses.filter((s) => s.type !== 'DEF_UP'),
-            { type: 'DEF_UP', turns: skill.id === 'nur_xunyu_6' ? 3 : 2 },
-          ];
-        }
-        if (
-          skill.id === 'sig_hegemon_command' ||
-          skill.id === 'sig_minister_scheme' ||
-          skill.id === 'awk_imperial_expedition' ||
-          skill.id === 'awk_imperial_purge' ||
-          skill.id === 'reg_suho_bangpae' ||
-          skill.id === 'awk_xusheng_river_bastion' ||
-          skill.id === 'arm_myeonggwang_bulwark' ||
-          skill.id === 'arm_mythic_xuanwu_aegis' ||
-          skill.id === 'arm_bagua_sanctum' ||
-          skill.id === 'arm_iron_thorns' ||
-          skill.id === 'hlm_tiger_guard' ||
-          skill.id === 'hrs_dilu_leap_skill' ||
-          skill.id === 'rng_mythic_taiji_harmony' ||
-          skill.id === 'flg_imperial_mandate' ||
-          skill.id === 'flg_mythic_sky_command' ||
-          skill.id === 'nur_wangyun_6'
-        ) {
-          ally.statuses = [
-            ...ally.statuses.filter((s) => s.type !== 'SHIELD'),
-            { type: 'SHIELD', turns: skill.id === 'nur_wangyun_6' ? 3 : 2 },
-          ];
-        }
-        if (
-          skill.id === 'rng_dragon_sovereign' ||
-          skill.id === 'rng_mythic_taiji_harmony' ||
-          skill.id === 'sig_wu_alliance_pact' ||
-          skill.id === 'nur_caocao_6'
-        ) {
-          ally.statuses = [
-            ...ally.statuses.filter((s) => s.type !== 'ATK_UP'),
-            { type: 'ATK_UP', turns: 2 },
-          ];
-        }
-        if (skill.id === 'flg_imperial_mandate') {
-          const flgHeal = Math.max(10, Math.round(ally.stats.maxHp * 0.12));
-          ally.hp = Math.min(ally.stats.maxHp, ally.hp + flgHeal);
-        }
-        if (skill.id === 'flg_mythic_sky_command') {
-          ally.sp = Math.min(ally.stats.maxSp, ally.sp + 12);
-        }
-        if (skill.id === 'arm_gale_evasion' || skill.id === 'gnt_steady_aim') {
-          if (skill.id === 'arm_gale_evasion') {
-            ally.statuses = [
-              ...ally.statuses.filter((s) => s.type !== 'SHIELD'),
-              { type: 'SHIELD', turns: 1 },
-            ];
-          }
-          ally.sp = Math.min(ally.stats.maxSp, ally.sp + 8);
-        }
-        if (skill.id === 'rng_jade_focus') {
-          ally.sp = Math.min(ally.stats.maxSp, ally.sp + 10);
-        }
-        if (skill.id === 'arm_bagua_sanctum') {
-          const negIdx = ally.statuses.findIndex((s) => NEGATIVE_STATUS_TYPES.includes(s.type));
-          if (negIdx >= 0) {
-            ally.statuses = ally.statuses.filter((_, idx) => idx !== negIdx);
-          }
-          ally.sp = Math.min(ally.stats.maxSp, ally.sp + 10);
-        }
-        if (skill.id === 'arm_steady_guard') {
-          const healAmt = Math.max(10, Math.round(ally.stats.maxHp * 0.12));
-          ally.hp = Math.min(ally.stats.maxHp, ally.hp + healAmt);
-          spawnPopup(ally.x, ally.y, `철갑 ↑${healAmt}`, 'HEAL');
+        applySkillSupportAllyExtraEffects({
+          caster: casterRef,
+          skill,
+          ally,
+          allyBonusSp,
+          flatAllySp,
+          callbacks: supportCallbacks,
+        });
+        if (skill.id === 'reg_suho_bangpae') {
+          applyStatusSafe(ally, 'SHIELD', 2, casterRef, nextUnits);
         }
         if (skill.id === 'reg_eumseong_gucho') {
-          ally.statuses = [
-            ...ally.statuses.filter((s) => s.type !== 'ATK_UP'),
-            { type: 'ATK_UP', turns: 2 },
-          ];
+          applyStatusSafe(ally, 'ATK_UP', 2, casterRef, nextUnits);
           if (
             casterRef.specialRegimentHeirloomActive ||
             (casterRef.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL ||
             skillLv >= 10
           ) {
-            ally.statuses = [
-              ...ally.statuses.filter((s) => s.type !== 'SHIELD'),
-              { type: 'SHIELD', turns: 2 },
-            ];
+            applyStatusSafe(ally, 'SHIELD', 2, casterRef, nextUnits);
           }
           const guchoPct = isRearSupportAllyUnit(ally) ? 0.22 : 0.15;
           const healAmt = Math.max(12, Math.round(ally.stats.maxHp * guchoPct));
           ally.hp = Math.min(ally.stats.maxHp, ally.hp + healAmt);
           spawnPopup(ally.x, ally.y, `고수진 ↑${healAmt}`, 'HEAL');
         }
-        if (skill.id === 'awk_xusheng_river_bastion') {
-          ally.statuses = [
-            ...ally.statuses.filter((s) => s.type !== 'ATK_UP'),
-            { type: 'ATK_UP', turns: 2 },
-          ];
-          const healAmt = Math.max(12, Math.round(ally.stats.maxHp * 0.2));
-          ally.hp = Math.min(ally.stats.maxHp, ally.hp + healAmt);
-          spawnPopup(ally.x, ally.y, `불침 방루 ↑${healAmt}`, 'HEAL');
-        }
-        if (skill.id === 'awk_imperial_purge') {
-          ally.statuses = [
-            ...ally.statuses.filter((s) => s.type !== 'DEF_UP'),
-            { type: 'DEF_UP', turns: 2 },
-          ];
-          const healAmt = Math.round(ally.stats.maxHp * 0.15);
-          ally.hp = Math.min(ally.stats.maxHp, ally.hp + healAmt);
-        }
-        if (flatAllySp > 0) {
-          ally.sp = Math.min(ally.stats.maxSp, ally.sp + flatAllySp);
-        }
-        if (bonusSp > 0 && skill.id !== 'tac_spear_wall') {
-          ally.sp = Math.min(ally.stats.maxSp, ally.sp + bonusSp);
-        }
         if (skill.id === 'reg_taepyeong_bujeok') {
-          ally.statuses = [
-            ...ally.statuses.filter((s) => s.type !== 'SHIELD'),
-            { type: 'SHIELD', turns: 2 },
-          ];
+          applyStatusSafe(ally, 'SHIELD', 2, casterRef, nextUnits);
           ally.sp = Math.min(ally.stats.maxSp, ally.sp + 10);
         }
         if (skill.id !== 'reg_eumseong_gucho' && skill.id !== 'awk_xusheng_river_bastion' && skill.id !== 'arm_steady_guard') {
@@ -4043,56 +3912,18 @@ export const BattleView: React.FC<BattleViewProps> = ({
           );
         }
       });
+      applySkillSupportPostCastExtraEffects({
+        caster: casterRef,
+        skill,
+        casterBonusSp,
+        allUnits: nextUnits,
+        callbacks: supportCallbacks,
+      });
       if (skill.id === 'reg_taepyeong_bujeok' && casterRef.team === 'ALLY' && casterRef.hp > 0) {
         triggerYellowTurbanPulse(casterRef, Math.round(casterRef.stats.maxHp * 0.18), nextUnits);
       }
-      if (skill.id === 'arm_myeonggwang_bulwark' && casterRef.hp > 0) {
-        const bulwarkHeal = Math.max(10, Math.round(casterRef.stats.maxHp * 0.1));
-        casterRef.hp = Math.min(casterRef.stats.maxHp, casterRef.hp + bulwarkHeal);
-        spawnPopup(casterRef.x, casterRef.y, `명광 ↑${bulwarkHeal}`, 'HEAL');
-      }
-      if (skill.id === 'arm_mythic_xuanwu_aegis' && casterRef.hp > 0) {
-        casterRef.statuses = casterRef.statuses.filter((s) => !NEGATIVE_STATUS_TYPES.includes(s.type));
-        const xuanwuHeal = Math.max(15, Math.round(casterRef.stats.maxHp * 0.18));
-        casterRef.hp = Math.min(casterRef.stats.maxHp, casterRef.hp + xuanwuHeal);
-        spawnPopup(casterRef.x, casterRef.y, `현무 ↑${xuanwuHeal}`, 'HEAL');
-      }
-      if (skill.id === 'flg_commander_charge' && casterRef.hp > 0) {
-        casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + 10);
-      }
-      if (skill.id === 'hrs_dilu_leap_skill' && casterRef.hp > 0) {
-        const leapHeal = Math.max(10, Math.round(casterRef.stats.maxHp * 0.1));
-        casterRef.hp = Math.min(casterRef.stats.maxHp, casterRef.hp + leapHeal);
-        spawnPopup(casterRef.x, casterRef.y, `적로 ↑${leapHeal}`, 'HEAL');
-      }
-      if (skill.id === 'arm_iron_thorns') {
-        nextUnits.forEach((enemyUnit) => {
-          if (
-            enemyUnit.team !== casterRef.team &&
-            enemyUnit.hp > 0 &&
-            manhattanDist(enemyUnit.x, enemyUnit.y, casterRef.x, casterRef.y) <= 1
-          ) {
-            applyStatusSafe(enemyUnit, 'SLOW', 1);
-          }
-        });
-      }
-      if (skill.id === 'hlm_fengchi_roar' || skill.id === 'hlm_mythic_sovereign_gaze') {
-        const radius = skill.id === 'hlm_mythic_sovereign_gaze' ? 2 : 1;
-        nextUnits.forEach((enemyUnit) => {
-          if (
-            enemyUnit.team !== casterRef.team &&
-            enemyUnit.hp > 0 &&
-            manhattanDist(enemyUnit.x, enemyUnit.y, casterRef.x, casterRef.y) <= radius
-          ) {
-            applyStatusSafe(enemyUnit, 'MORALE_DOWN', 2);
-          }
-        });
-      }
-      if (skill.id === 'reg_suho_bangpae' || skill.id === 'sig_xusheng_false_wall') {
+      if (skill.id === 'reg_suho_bangpae') {
         casterRef.isGuarding = true;
-      }
-      if (skill.id === 'tac_spear_wall' && bonusSp > 0) {
-        casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + bonusSp);
       }
       if (isCheonsimRegimentUnit(casterRef)) {
         const cLv = Math.max(1, casterRef.specialRegimentLevel ?? 1);
@@ -4516,31 +4347,23 @@ export const BattleView: React.FC<BattleViewProps> = ({
           );
         }
 
-        if (
-          enemy.hp > 0 &&
-          skill.statusEffect &&
-          !POSITIVE_STATUS_TYPES.includes(skill.statusEffect) &&
-          skill.id !== 'wpn_taigong_decree' &&
-          skill.id !== 'bk_taiping_storm' &&
-          skill.id !== 'gnt_bawang_smash' &&
-          skill.id !== 'gnt_mythic_qilin_breaker'
-        ) {
-          applyStatusSafe(enemy, skill.statusEffect, skill.statusDuration ?? 2, casterRef, nextUnits);
-        }
-        if (enemy.hp > 0 && skill.id === 'awk_dongfeng_cataclysm') {
-          if (nextTiles[enemy.y]?.[enemy.x] && nextTiles[enemy.y][enemy.x] !== 'RIVER' && nextTiles[enemy.y][enemy.x] !== 'FORTRESS') {
-            nextTiles[enemy.y][enemy.x] = 'SCORCHED';
-          }
-        }
+        applySkillOffenseTargetExtraEffects({
+          caster: casterRef,
+          skill,
+          enemy,
+          tiles: nextTiles,
+          callbacks: {
+            applyStatus: (target, st, turns, src) => applyStatusSafe(target, st, turns, src, nextUnits),
+            onPopup: (x, y, text, kind) => spawnPopup(x, y, text, kind),
+            onLog: (msg, kind) => addLog(msg, kind ?? 'INFO'),
+          },
+        });
         if (enemy.hp > 0 && skill.id === 'reg_cheonsim_cataclysm') {
           const hadBuffs = enemy.statuses.some((s) => POSITIVE_STATUS_TYPES.includes(s.type));
           if (hadBuffs) {
             enemy.statuses = enemy.statuses.filter((s) => !POSITIVE_STATUS_TYPES.includes(s.type));
             spawnPopup(enemy.x, enemy.y, '버프 해제!', 'INFO');
           }
-        }
-        if (enemy.hp > 0 && skill.id === 'awk_xuexu_dragon_formation') {
-          applyStatusSafe(enemy, 'MORALE_DOWN', 2, casterRef, nextUnits);
         }
 
         // 진수대영 / 도심대영 스킬 적중 부가 효과
@@ -4593,36 +4416,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
         }
         if (casterRef.team === 'ALLY' && isCheonsimRegimentUnit(casterRef)) {
           applyCheonsimPostHitUI(casterRef, enemy, dmg, nextUnits, nextKills);
-        }
-        if (enemy.hp > 0 && skill.id === 'awk_haozhao_iron_bastion') {
-          applyStatusSafe(enemy, 'MORALE_DOWN', 2, casterRef, nextUnits);
-        }
-        if (enemy.hp > 0 && skill.id === 'wpn_taigong_decree') {
-          applyStatusSafe(enemy, 'MORALE_DOWN', 2, casterRef, nextUnits);
-          if (Math.random() < 0.45 && applyStatusSafe(enemy, 'CONFUSION', 1, casterRef, nextUnits)) {
-            addLog(`[${skill.name}] ${enemy.name}에게 사기 저하 & 1턴 혼란 부여!`, 'SYNERGY');
-          }
-        }
-        if (enemy.hp > 0 && skill.id === 'bk_taiping_storm' && Math.random() < 0.45) {
-          if (applyStatusSafe(enemy, 'CONFUSION', 1, casterRef, nextUnits)) {
-            addLog(`[${skill.name}] ${enemy.name}에게 1턴 혼란 부여!`, 'SYNERGY');
-          }
-        }
-        if (enemy.hp > 0 && skill.id === 'gnt_bawang_smash' && Math.random() < 0.38) {
-          if (applyStatusSafe(enemy, 'STUN', 1, casterRef, nextUnits)) {
-            addLog(`[패왕파쇄격] ${enemy.name}에게 1턴 기절 부여!`, 'SYNERGY');
-          }
-        }
-        if (enemy.hp > 0 && skill.id === 'gnt_mythic_qilin_breaker' && Math.random() < 0.5) {
-          if (applyStatusSafe(enemy, 'STUN', 1, casterRef, nextUnits)) {
-            addLog(`[기린파쇄천격] ${enemy.name}에게 1턴 기절 부여!`, 'SYNERGY');
-          }
-        }
-        if (enemy.hp > 0 && skill.id === 'wpn_mythic_kunlun_tempest') {
-          applyStatusSafe(enemy, 'BURN', 2, casterRef, nextUnits);
-        }
-        if (enemy.hp > 0 && skill.id === 'shp_mythic_tidal_cataclysm') {
-          applyStatusSafe(enemy, 'MORALE_DOWN', 2, casterRef, nextUnits);
         }
 
         // 황건적 / 장량 부상 환원 반응: 적 공격 스킬 피격 시
@@ -4774,36 +4567,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
         }
       }
 
-      // 설종 각성 문무지략: 반경 2칸 아군 공격/방어 상승
-      if (skill.id === 'awk_xuezong_mandate_scroll' && casterRef.hp > 0) {
-        affected
-          .filter((u) => u.team === casterRef.team)
-          .forEach((ally) => {
-            applyStatusSafe(ally, 'ATK_UP', 2);
-            applyStatusSafe(ally, 'DEF_UP', 2);
-            spawnPopup(ally.x, ally.y, '공방↑', 'INFO');
-          });
-      }
-
-      // 설종 / 전예 / 심공유파 주변 아군 SP/치유 보조 효과
-      if (skill.id === 'sig_xuezong_wu_chronicle' && casterRef.hp > 0) {
-        nextUnits.forEach((ally) => {
-          if (ally.team === casterRef.team && ally.hp > 0 && manhattanDist(ally.x, ally.y, casterRef.x, casterRef.y) <= 2) {
-            ally.sp = Math.min(ally.stats.maxSp, ally.sp + 6);
-            const hAmt = Math.max(6, Math.round(ally.stats.maxHp * 0.06));
-            ally.hp = Math.min(ally.stats.maxHp, ally.hp + hAmt);
-            spawnPopup(ally.x, ally.y, `SP+6 ↑${hAmt}`, 'HEAL');
-          }
-        });
-      }
-      if (skill.id === 'awk_tianyu_hearts_unified' && casterRef.hp > 0) {
-        nextUnits.forEach((ally) => {
-          if (ally.team === casterRef.team && ally.hp > 0 && manhattanDist(ally.x, ally.y, casterRef.x, casterRef.y) <= 2) {
-            ally.sp = Math.min(ally.stats.maxSp, ally.sp + 8);
-            spawnPopup(ally.x, ally.y, '만민 SP+8', 'INFO');
-          }
-        });
-      }
       if (skill.id === 'reg_simgong_harmony' && casterRef.hp > 0) {
         nextUnits.forEach((ally) => {
           if (ally.team === casterRef.team && ally.hp > 0 && manhattanDist(ally.x, ally.y, casterRef.x, casterRef.y) <= 2) {
@@ -4811,13 +4574,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
             ally.hp = Math.min(ally.stats.maxHp, ally.hp + hAmt);
             ally.sp = Math.min(ally.stats.maxSp, ally.sp + 8);
             spawnPopup(ally.x, ally.y, `동심 ↑${hAmt} SP+8`, 'HEAL');
-          }
-        });
-      }
-      if (skill.id === 'awk_xuexu_dragon_formation' && casterRef.hp > 0) {
-        nextUnits.forEach((ally) => {
-          if (ally.team === casterRef.team && ally.hp > 0 && manhattanDist(ally.x, ally.y, casterRef.x, casterRef.y) <= 1) {
-            applyStatusSafe(ally, 'ATK_UP', 2);
           }
         });
       }
@@ -4896,7 +4652,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             }
           }
         }
-        if (skill.id === 'reg_jangpan_hohyo' || skill.id === 'sig_haozhao_chencang_wall') {
+        if (skill.id === 'reg_jangpan_hohyo') {
           applyStatusSafe(casterRef, 'DEF_UP', 2);
         }
         if (skill.id === 'reg_banseok_eungho') {
@@ -4904,13 +4660,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
           casterRef.hp = Math.min(casterRef.stats.maxHp, casterRef.hp + healAmt);
           spawnPopup(casterRef.x, casterRef.y, `반석 회복 ↑${healAmt}`, 'HEAL');
           addLog(`[반석 철벽 반격] ${casterRef.name}이(가) 자가 병력 ${healAmt}을 회복했습니다.`, 'HEAL');
-        }
-        if (skill.id === 'awk_haozhao_iron_bastion') {
-          applyStatusSafe(casterRef, 'SHIELD', 2);
-          const healAmt = Math.max(10, Math.round(casterRef.stats.maxHp * 0.18));
-          casterRef.hp = Math.min(casterRef.stats.maxHp, casterRef.hp + healAmt);
-          spawnPopup(casterRef.x, casterRef.y, `철옹 회복 ↑${healAmt}`, 'HEAL');
-          addLog(`[진창 철옹 대반격] ${casterRef.name} 보호막 전개 & 병력 ${healAmt} 회복!`, 'SYNERGY');
         }
       }
 
@@ -5294,13 +5043,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
       });
     }
 
-    // 아군 공격 스킬 적중 후 생존 적 대상 [원사] 반응 사격
-    if (casterRef.team === 'ALLY') {
+    // 조건부 물리 연계: 물리 공격 스킬(PHYSICAL)에 한해서만 연계 공격 발동 (책략 STRATAGEM 전면 금지)
+    if (skill.type === 'PHYSICAL' && casterRef.team === 'ALLY' && casterRef.hp > 0) {
       const survivingEnemy = nextUnits.find(
         (u) => u.team === 'ENEMY' && u.hp > 0 && hitUids.has(u.uid)
       );
       if (survivingEnemy) {
-        triggerWonsaAssist(casterRef, survivingEnemy, nextUnits, nextKills, nextTiles);
+        triggerPhysicalLinkAttacks(casterRef, survivingEnemy, nextUnits, nextKills, nextTiles, 'PHYSICAL');
       }
     }
 
@@ -5375,102 +5124,22 @@ export const BattleView: React.FC<BattleViewProps> = ({
       }
     }
 
-    // 공격 스킬의 시전자 자기 버프/회복 처리 (statusEffect 방향 역전 방지)
-    if (
-      casterRef.hp > 0 &&
-      skill.statusEffect &&
-      POSITIVE_STATUS_TYPES.includes(skill.statusEffect) &&
-      skill.id !== 'reg_cheonsim_cataclysm'
-    ) {
-      applyStatusSafe(casterRef, skill.statusEffect, skill.statusDuration ?? 2);
-      spawnPopup(casterRef.x, casterRef.y, STATUS_SHORT[skill.statusEffect], 'INFO');
-    }
-    if (skill.id === 'awk_white_dragon_tempest' && casterRef.hp > 0) {
-      applyStatusSafe(casterRef, 'SHIELD', 2);
-      spawnPopup(casterRef.x, casterRef.y, '신창 보호막!', 'INFO');
-    }
-    if (skill.id === 'sig_xuexu_southern_pike' && casterRef.hp > 0) {
-      applyStatusSafe(casterRef, 'DEF_UP', 2);
-      spawnPopup(casterRef.x, casterRef.y, '방어↑', 'INFO');
-    }
-    if (skill.id === 'sig_tianyu_frontier_pacify' && casterRef.hp > 0) {
-      casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + 10);
-      spawnPopup(casterRef.x, casterRef.y, '안민 SP+10', 'INFO');
-    }
-    if (skill.id === 'sig_xuesolan_plum_blade' && casterRef.hp > 0) {
-      casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + 8);
-      spawnPopup(casterRef.x, casterRef.y, '홍매 SP+8', 'INFO');
-    }
-    if (skill.id === 'awk_xuesolan_lunar_tempest' && casterRef.hp > 0) {
-      const lunarHeal = Math.max(12, Math.round(casterRef.stats.maxHp * 0.18));
-      casterRef.hp = Math.min(casterRef.stats.maxHp, casterRef.hp + lunarHeal);
-      spawnPopup(casterRef.x, casterRef.y, `화접 ↑${lunarHeal}`, 'HEAL');
-    }
-    if (
-      (skill.id === 'gnt_bracer_strike' ||
-        skill.id === 'hrs_chitu_charge_skill' ||
-        skill.id === 'hrs_mythic_celestial_rush' ||
-        skill.id === 'wpn_mythic_xuanyuan_slash') &&
-      casterRef.hp > 0
-    ) {
-      applyStatusSafe(casterRef, 'ATK_UP', skill.id === 'wpn_mythic_xuanyuan_slash' ? 2 : 1);
-    }
-    if ((skill.id === 'shp_dragon_ram' || skill.id === 'shp_mythic_tidal_cataclysm') && casterRef.hp > 0) {
-      applyStatusSafe(casterRef, 'SHIELD', 2);
-    }
-    if (skill.id === 'bk_taiping_storm' && casterRef.hp > 0) {
-      casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + 10);
-      spawnPopup(casterRef.x, casterRef.y, '태평 SP+10', 'INFO');
-    }
-
-    if (skill.id === 'wpn_feather_gale' && casterRef.team === 'ALLY') {
-      const woundedAllies = nextUnits.filter(
-        (u) =>
-          u.team === 'ALLY' &&
-          u.hp > 0 &&
-          u.hp < u.stats.maxHp &&
-          (manhattanDist(u.x, u.y, tx, ty) <= 1 || manhattanDist(u.x, u.y, casterRef.x, casterRef.y) <= 1)
-      );
-      if (woundedAllies.length > 0) {
-        const healAmt = Math.max(14, Math.round(casterRef.stats.mag * 0.25));
-        woundedAllies.forEach((wa) => {
-          wa.hp = Math.min(wa.stats.maxHp, wa.hp + healAmt);
-          spawnPopup(wa.x, wa.y, `호통 치료 ↑${healAmt}`, 'HEAL');
-        });
-        addLog(`[백우선 · 팔진호통] 주변 아군 ${woundedAllies.length}부대 병력 ${healAmt} 보조 치료!`, 'HEAL');
-      }
-    }
-
-    if (skill.id === 'wpn_twin_oath_slash' && casterRef.team === 'ALLY' && casterRef.hp > 0) {
-      applyStatusSafe(casterRef, 'DEF_UP', 1);
-      const adjAlly = nextUnits.find(
-        (u) =>
-          u.team === 'ALLY' &&
-          u.uid !== casterRef.uid &&
-          u.hp > 0 &&
-          manhattanDist(u.x, u.y, casterRef.x, casterRef.y) <= 1
-      );
-      if (adjAlly) {
-        const oathHeal = Math.max(12, Math.round(adjAlly.stats.maxHp * 0.08));
-        adjAlly.hp = Math.min(adjAlly.stats.maxHp, adjAlly.hp + oathHeal);
-        spawnPopup(adjAlly.x, adjAlly.y, `인의 ↑${oathHeal}`, 'HEAL');
-        addLog(`[자웅일대검 · 인의] ${casterRef.name} 방어 상승 & 인접 아군 ${adjAlly.name} 병력 ${oathHeal} 회복!`, 'HEAL');
-      } else {
-        spawnPopup(casterRef.x, casterRef.y, '인의 방어↑', 'INFO');
-        addLog(`[자웅일대검 · 인의] ${casterRef.name} 1턴 [방어 상승] 획득!`, 'SYNERGY');
-      }
-    }
-
-    if (skill.id === 'wpn_yitian_verdict' && (hadSkillCrit || killedBySkill > 0) && casterRef.hp > 0) {
-      applyStatusSafe(casterRef, 'ATK_UP', 1);
-      spawnPopup(casterRef.x, casterRef.y, '의천 공격↑', 'INFO');
-      addLog(`[의천검 · 의천단죄] ${casterRef.name} 치명/격파 발동으로 1턴 [공격 상승] 획득!`, 'SYNERGY');
-    }
-
-    if (skill.id === 'wpn_taigong_decree' && casterRef.hp > 0) {
-      casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + 12);
-      spawnPopup(casterRef.x, casterRef.y, '삼략 SP+12', 'INFO');
-    }
+    // 선언형 후처리 (시전자/주변 아군 버프·SP·회복 통합 처리)
+    applySkillOffensePostCastExtraEffects({
+      caster: casterRef,
+      skill,
+      tx,
+      ty,
+      affectedAllies: affected.filter((u) => u.team === casterRef.team),
+      allUnits: nextUnits,
+      hadCrit: hadSkillCrit,
+      kills: killedBySkill,
+      callbacks: {
+        applyStatus: (target, st, turns, src) => applyStatusSafe(target, st, turns, src, nextUnits),
+        onPopup: (x, y, text, kind) => spawnPopup(x, y, text, kind),
+        onLog: (msg, kind) => addLog(msg, kind ?? 'INFO'),
+      },
+    });
 
     if (skill.type === 'PHYSICAL' && casterRef.team === 'ALLY') {
       triggerDragonSpearNancham(casterRef, nextUnits, nextKills);

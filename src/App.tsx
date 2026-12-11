@@ -100,6 +100,11 @@ import {
   ROULETTE_EXCLUSIVE_ITEM_IDS,
   TRAINING_GROUND_SKILL_IDS,
 } from './data/skillExpansionData';
+import {
+  migrateSkillIdArray,
+  migrateSkillLevelRecord,
+  migrateStoredSkillBooksRecord,
+} from './data/skillTaxonomy';
 import { DUEL_STAGES, MAX_DAILY_DUEL_WINS } from './data/duelArenaData';
 import {
   BattleResultSummary,
@@ -156,6 +161,7 @@ import {
   StrategicFlagState,
   TaehakCurriculumId,
   TrainingBattlefieldId,
+  TrainingSkillChoiceOption,
   TrainingSkillGachaResult,
   TrainingSupplyId,
   TroopClassId,
@@ -305,11 +311,15 @@ import {
   produceCitadelOrbs,
   retrainHorseSkills,
   ROULETTE_PRICES,
+  TRAINING_SKILL_DRAW_COST,
   applyStoredTrainingBookToHero,
+  confirmTrainingSkillChoice,
+  drawTrainingSkillChoices,
   parseSkillBookKey,
   pickRouletteFeaturedItems,
   rollRandomRoulette,
   rollTrainingGachaToWarehouse,
+  sanitizeHeroSkillIsolation,
   syncAutoUnlockedNurtureSkills,
   toggleHeroNurtureSkillEquip,
   toggleHeroTrainingSkillEquip,
@@ -738,54 +748,12 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
             gongsunMasterSkillLevel: h.gongsunMasterSkillLevel,
           })
         : undefined;
-      const LEGACY_SKILL_MIGRATION: Record<string, string> = {
-        tac_diamond: 'tac_iron_aegis',
-        tac_barrier: 'tac_spear_wall',
-        tac_insight: 'tac_calm',
-        tac_assist: 'tac_war_drum',
-        tac_fame: 'tac_weaken_ploy',
-        tac_healing: 'tac_battle_medic',
-        tac_purify_array: 'tac_calm',
-        tac_armor_pierce: 'tac_iron_breaker',
-        tac_flame_brand: 'tac_fire_ploy',
-        tac_frost_snare: 'tac_water_flood',
-        tac_sp_siphon: 'tac_confusion_ploy',
-        tac_ambush_trap: 'tac_ambush',
-        tac_blood_reap: 'tac_rout_charge',
-        tac_boss_breaker: 'tac_crit_focus',
-        tac_tactical_tempo: 'tac_war_drum',
-        tac_barrage: 'tac_rain_arrows',
-        tac_coop_strike: 'tac_rout_charge',
-        tac_mind_absorb: 'tac_weaken_ploy',
-        tac_snipe: 'tac_rain_arrows',
-        tac_charge: 'tac_cavalry_charge',
-        tac_eight_trigrams: 'tac_wind_ploy',
-      };
-      const normalizeSkillId = (sid: string): string | null => {
-        const mapped = LEGACY_SKILL_MIGRATION[sid] ?? sid;
-        return SKILLS[mapped] ? mapped : null;
-      };
-      const nextLearned = Array.from(
-        new Set(
-          (Array.isArray(h.learnedSkillIds) ? h.learnedSkillIds : tpl.startingSkills)
-            .map(normalizeSkillId)
-            .filter((id): id is string => Boolean(id))
-        )
+      const nextLearned = migrateSkillIdArray(h.learnedSkillIds, SKILLS, tpl.startingSkills);
+      const nextEquipped = migrateSkillIdArray(h.equippedSkillIds, SKILLS, []).slice(
+        0,
+        MAX_EQUIPPED_SKILLS
       );
-      const nextEquipped = Array.from(
-        new Set(
-          (Array.isArray(h.equippedSkillIds) ? h.equippedSkillIds : [])
-            .map(normalizeSkillId)
-            .filter((id): id is string => Boolean(id))
-        )
-      ).slice(0, MAX_EQUIPPED_SKILLS);
-      const nextSkillLevels: Record<string, number> = {};
-      for (const [rawId, lv] of Object.entries(h.skillLevels ?? {})) {
-        const normId = normalizeSkillId(rawId);
-        if (normId && typeof lv === 'number') {
-          nextSkillLevels[normId] = Math.max(nextSkillLevels[normId] ?? 1, lv);
-        }
-      }
+      const nextSkillLevels = migrateSkillLevelRecord(h.skillLevels, SKILLS);
 
       const {
         classVariantLevels: _legacyVar,
@@ -808,46 +776,49 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
         unlockedMasterFeatureIds?: unknown;
       };
 
-      hydratedRoster[hid] = syncAutoUnlockedNurtureSkills({
-        ...cleanHeroFields,
-        troopClass: safeTroopClass,
-        unlockedClasses: safeUnlockedClasses,
-        unspentPoints: 0,
-        learnedSkillIds: nextLearned,
-        equippedSkillIds: nextEquipped,
-        skillLevels: nextSkillLevels,
-        promotionTier: safeTier,
-        gongsunMasterRank,
-        gongsunMasterSkillLevel,
-        elementLevel: typeof h.elementLevel === 'number' ? Math.max(1, Math.min(5, h.elementLevel)) : 1,
-        affection:
-          typeof h.affection === 'number'
-            ? Math.max(0, Math.min(getHeroAffectionCap(hid), h.affection))
-            : 0,
-        bookExp: typeof h.bookExp === 'number' ? Math.max(0, h.bookExp) : 0,
-        bookBonusStats: {
-          str: h.bookBonusStats?.str ?? 0,
-          int: h.bookBonusStats?.int ?? 0,
-          ldr: h.bookBonusStats?.ldr ?? 0,
-          agi: h.bookBonusStats?.agi ?? 0,
-        },
-        orbBonusStats: getHeroOrbBonusStats(h),
-        legendAwakened: false,
-        equippedItems: eq,
-        formationId: h.formationId ?? parsed.formationId ?? 'CRANE',
-        ...(h.constellation &&
-        h.constellation.path in CONSTELLATION_PATH_DEFS
-          ? {
-              constellation: {
-                path: h.constellation.path,
-                rank: Math.max(
-                  0,
-                  Math.min(MAX_CONSTELLATION_RANK, Math.floor(h.constellation.rank ?? 0))
-                ),
-              },
-            }
-          : {}),
-      });
+      hydratedRoster[hid] = sanitizeHeroSkillIsolation(
+        syncAutoUnlockedNurtureSkills({
+          ...cleanHeroFields,
+          troopClass: safeTroopClass,
+          unlockedClasses: safeUnlockedClasses,
+          unspentPoints: 0,
+          learnedSkillIds: nextLearned,
+          equippedSkillIds: nextEquipped,
+          skillLevels: nextSkillLevels,
+          promotionTier: safeTier,
+          gongsunMasterRank,
+          gongsunMasterSkillLevel,
+          elementLevel: typeof h.elementLevel === 'number' ? Math.max(1, Math.min(5, h.elementLevel)) : 1,
+          affection:
+            typeof h.affection === 'number'
+              ? Math.max(0, Math.min(getHeroAffectionCap(hid), h.affection))
+              : 0,
+          bookExp: typeof h.bookExp === 'number' ? Math.max(0, h.bookExp) : 0,
+          bookBonusStats: {
+            str: h.bookBonusStats?.str ?? 0,
+            int: h.bookBonusStats?.int ?? 0,
+            ldr: h.bookBonusStats?.ldr ?? 0,
+            agi: h.bookBonusStats?.agi ?? 0,
+          },
+          orbBonusStats: getHeroOrbBonusStats(h),
+          legendAwakened: false,
+          equippedItems: eq,
+          formationId: h.formationId ?? parsed.formationId ?? 'CRANE',
+          ...(h.constellation &&
+          h.constellation.path in CONSTELLATION_PATH_DEFS
+            ? {
+                constellation: {
+                  path: h.constellation.path,
+                  rank: Math.max(
+                    0,
+                    Math.min(MAX_CONSTELLATION_RANK, Math.floor(h.constellation.rank ?? 0))
+                  ),
+                },
+              }
+            : {}),
+        }),
+        nextInventory
+      );
     }
 
     const formationSlots =
@@ -1075,44 +1046,7 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
         ? (parsed.activeCitadelStratagemOp as CitadelStratagemOpId)
         : null,
       citadelDiplomacyUsedToday: Boolean(parsed.citadelDiplomacyUsedToday),
-      storedSkillBooks: (() => {
-        const LEGACY_BOOK_MIGRATION: Record<string, string> = {
-          tac_diamond: 'tac_iron_aegis',
-          tac_barrier: 'tac_spear_wall',
-          tac_insight: 'tac_calm',
-          tac_assist: 'tac_war_drum',
-          tac_fame: 'tac_weaken_ploy',
-          tac_healing: 'tac_battle_medic',
-          tac_purify_array: 'tac_calm',
-          tac_armor_pierce: 'tac_iron_breaker',
-          tac_flame_brand: 'tac_fire_ploy',
-          tac_frost_snare: 'tac_water_flood',
-          tac_sp_siphon: 'tac_confusion_ploy',
-          tac_ambush_trap: 'tac_ambush',
-          tac_blood_reap: 'tac_rout_charge',
-          tac_boss_breaker: 'tac_crit_focus',
-          tac_tactical_tempo: 'tac_war_drum',
-          tac_barrage: 'tac_rain_arrows',
-          tac_coop_strike: 'tac_rout_charge',
-          tac_mind_absorb: 'tac_weaken_ploy',
-          tac_snipe: 'tac_rain_arrows',
-          tac_charge: 'tac_cavalry_charge',
-          tac_eight_trigrams: 'tac_wind_ploy',
-        };
-        const out: Record<string, number> = {};
-        for (const [key, qty] of Object.entries(parsed.storedSkillBooks ?? {})) {
-          if (typeof qty !== 'number' || qty <= 0) continue;
-          const sep = key.lastIndexOf('__');
-          if (sep === -1) continue;
-          const rawSkillId = key.slice(0, sep);
-          const grade = key.slice(sep + 2);
-          const mappedSkillId = LEGACY_BOOK_MIGRATION[rawSkillId] ?? rawSkillId;
-          if (!SKILLS[mappedSkillId]) continue;
-          const nextKey = `${mappedSkillId}__${grade}`;
-          out[nextKey] = (out[nextKey] ?? 0) + qty;
-        }
-        return out;
-      })(),
+      storedSkillBooks: migrateStoredSkillBooksRecord(parsed.storedSkillBooks, SKILLS),
       storedTrainingSkillBooks: (() => {
         const out: Record<string, number> = {};
         const validSet = new Set(TRAINING_GROUND_SKILL_IDS);
@@ -1141,38 +1075,7 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
         typeof parsed.trainingGachaPullCount === 'number' && Number.isFinite(parsed.trainingGachaPullCount)
           ? Math.max(0, Math.floor(parsed.trainingGachaPullCount))
           : 0,
-      unlockedSkillBooks: Array.from(
-        new Set(
-          (Array.isArray(parsed.unlockedSkillBooks) ? parsed.unlockedSkillBooks : [])
-            .map((sid) => {
-              const map: Record<string, string> = {
-                tac_diamond: 'tac_iron_aegis',
-                tac_barrier: 'tac_spear_wall',
-                tac_insight: 'tac_calm',
-                tac_assist: 'tac_war_drum',
-                tac_fame: 'tac_weaken_ploy',
-                tac_healing: 'tac_battle_medic',
-                tac_purify_array: 'tac_calm',
-                tac_armor_pierce: 'tac_iron_breaker',
-                tac_flame_brand: 'tac_fire_ploy',
-                tac_frost_snare: 'tac_water_flood',
-                tac_sp_siphon: 'tac_confusion_ploy',
-                tac_ambush_trap: 'tac_ambush',
-                tac_blood_reap: 'tac_rout_charge',
-                tac_boss_breaker: 'tac_crit_focus',
-                tac_tactical_tempo: 'tac_war_drum',
-                tac_barrage: 'tac_rain_arrows',
-                tac_coop_strike: 'tac_rout_charge',
-                tac_mind_absorb: 'tac_weaken_ploy',
-                tac_snipe: 'tac_rain_arrows',
-                tac_charge: 'tac_cavalry_charge',
-                tac_eight_trigrams: 'tac_wind_ploy',
-              };
-              return map[sid] ?? sid;
-            })
-            .filter((sid) => Boolean(SKILLS[sid]))
-        )
-      ),
+      unlockedSkillBooks: migrateSkillIdArray(parsed.unlockedSkillBooks, SKILLS, []),
       dismantledSkillFragments:
         typeof parsed.dismantledSkillFragments === 'number'
           ? Math.max(0, parsed.dismantledSkillFragments)
@@ -4249,11 +4152,14 @@ export default function App() {
           if (h.equippedItems[slot] === instanceId) {
             const copy = { ...h.equippedItems };
             delete copy[slot];
-            nextRoster[hid] = {
-              ...h,
-              equippedItems: copy,
-              troopClass: slot === 'TROOP' ? HERO_TEMPLATES[hid].defaultClass : h.troopClass,
-            };
+            nextRoster[hid] = sanitizeHeroSkillIsolation(
+              {
+                ...h,
+                equippedItems: copy,
+                troopClass: slot === 'TROOP' ? HERO_TEMPLATES[hid].defaultClass : h.troopClass,
+              },
+              prev.inventory
+            );
           }
         }
       }
@@ -4282,12 +4188,15 @@ export default function App() {
         }
       }
 
-      nextRoster[heroId] = {
-        ...target,
-        equippedItems: nextEq,
-        troopClass: nextTroopClass,
-        unlockedClasses: nextUnlocked,
-      };
+      nextRoster[heroId] = sanitizeHeroSkillIsolation(
+        {
+          ...target,
+          equippedItems: nextEq,
+          troopClass: nextTroopClass,
+          unlockedClasses: nextUnlocked,
+        },
+        prev.inventory
+      );
       return { ...prev, roster: nextRoster };
     });
   };
@@ -4382,12 +4291,15 @@ export default function App() {
         ...prev,
         roster: {
           ...prev.roster,
-          [heroId]: {
-            ...h,
-            equippedItems: nextEq,
-            troopClass: nextTroopClass,
-            unlockedClasses: nextUnlocked,
-          },
+          [heroId]: sanitizeHeroSkillIsolation(
+            {
+              ...h,
+              equippedItems: nextEq,
+              troopClass: nextTroopClass,
+              unlockedClasses: nextUnlocked,
+            },
+            prev.inventory
+          ),
         },
       };
     });
@@ -4406,11 +4318,14 @@ export default function App() {
         ...prev,
         roster: {
           ...prev.roster,
-          [heroId]: {
-            ...h,
-            equippedItems: {},
-            troopClass: heroTpl.defaultClass,
-          },
+          [heroId]: sanitizeHeroSkillIsolation(
+            {
+              ...h,
+              equippedItems: {},
+              troopClass: heroTpl.defaultClass,
+            },
+            prev.inventory
+          ),
         },
       };
     });
@@ -6074,6 +5989,78 @@ export default function App() {
     return `${tpl.name}의 연무장 비전 [${sk.name}] 중복 강화! (${prevLabel} → ${newLabel})`;
   };
 
+  const handleDrawTrainingSkillChoices = (
+    heroId: string
+  ): {
+    ok: boolean;
+    reason?: string;
+    choices: TrainingSkillChoiceOption[];
+  } => {
+    const targetHero = save.roster[heroId];
+    if (!targetHero) {
+      return { ok: false, reason: '대상 장수를 찾을 수 없습니다.', choices: [] };
+    }
+    const res = drawTrainingSkillChoices({
+      hero: targetHero,
+      gold: save.gold,
+      trainingTokens: save.trainingTokens ?? 0,
+    });
+    if (!res.ok) {
+      return { ok: false, reason: res.reason, choices: [] };
+    }
+    playSfx('skill');
+    setSave((prev) => {
+      if (
+        prev.gold < TRAINING_SKILL_DRAW_COST.gold ||
+        (prev.trainingTokens ?? 0) < TRAINING_SKILL_DRAW_COST.trainingTokens
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        gold: prev.gold - TRAINING_SKILL_DRAW_COST.gold,
+        trainingTokens: (prev.trainingTokens ?? 0) - TRAINING_SKILL_DRAW_COST.trainingTokens,
+        trainingGachaPullCount: (prev.trainingGachaPullCount ?? 0) + 1,
+      };
+    });
+    return { ok: true, choices: res.choices };
+  };
+
+  const handleConfirmTrainingSkillChoice = (
+    heroId: string,
+    choice: TrainingSkillChoiceOption
+  ): { ok: boolean; message: string } => {
+    const targetHero = save.roster[heroId];
+    const tpl = HERO_TEMPLATES[heroId];
+    const sk = SKILLS[choice.skillId];
+    if (!targetHero || !tpl || !sk) {
+      return { ok: false, message: '습득할 장수 또는 스킬 정보를 찾을 수 없습니다.' };
+    }
+    const preview = confirmTrainingSkillChoice({ hero: targetHero, choice });
+    if (!preview.ok) {
+      return { ok: false, message: preview.reason ?? '연무장 스킬 습득에 실패했습니다.' };
+    }
+    playSfx(choice.initialLevel >= 5 ? 'combo' : 'levelup');
+    setSave((prev) => {
+      const latestHero = prev.roster[heroId];
+      if (!latestHero) return prev;
+      const latest = confirmTrainingSkillChoice({ hero: latestHero, choice });
+      if (!latest.ok) return prev;
+      return {
+        ...prev,
+        roster: {
+          ...prev.roster,
+          [heroId]: latest.nextHero,
+        },
+      };
+    });
+    const gradeLabel = getSkillGradeBadgeLabel(choice.initialLevel);
+    return {
+      ok: true,
+      message: `${tpl.name}에게 연무장 비전 [${sk.name}] (${gradeLabel}) 직접 전수 완료!`,
+    };
+  };
+
   const handleProduceCitadelOrbs = (
     count: 1 | 5
   ): { ok: boolean; rolledGrades: OrbGrade[]; reason?: string } => {
@@ -6191,6 +6178,7 @@ export default function App() {
       skillId,
       bookGrade,
       storedSkillBooks: save.storedSkillBooks ?? {},
+      inventory: save.inventory,
     });
     if (!res.ok) return res.reason ?? '스킬 전수에 실패했습니다.';
 
@@ -6203,6 +6191,7 @@ export default function App() {
         skillId,
         bookGrade,
         storedSkillBooks: prev.storedSkillBooks ?? {},
+        inventory: prev.inventory,
       });
       if (!latest.ok) return prev;
       return {
@@ -7854,6 +7843,8 @@ export default function App() {
                   onUpgradeFormationDoctrine={handleUpgradeFormationDoctrine}
                   onUseOrbOnHero={handleUseOrbOnHero}
                   onPullTrainingGacha={handlePullTrainingGacha}
+                  onDrawTrainingSkillChoices={handleDrawTrainingSkillChoices}
+                  onConfirmTrainingSkillChoice={handleConfirmTrainingSkillChoice}
                   onUseStoredTrainingBook={handleUseStoredTrainingBook}
                   onToggleTrainingSkill={handleToggleTrainingSkill}
                   onUpgradeSkill={handleUpgradeSkill}

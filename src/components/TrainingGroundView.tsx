@@ -59,6 +59,7 @@ import {
   SkillBookGrade,
   SkillDef,
   TrainingBattlefieldId,
+  TrainingSkillChoiceOption,
   TrainingSkillGachaResult,
   TrainingSupplyId,
 } from '../types/game';
@@ -66,6 +67,7 @@ import {
   MAX_FORMATION_LEVEL,
   MAX_SKILL_LEVEL,
   TRAINING_GACHA_PRICES,
+  TRAINING_SKILL_DRAW_COST,
   calculateHeroCoreAndDerived,
   getFormationGradeDef,
   getFormationUpgradeCost,
@@ -74,6 +76,7 @@ import {
   getSkillBookGradeColor,
   getSkillBookGradeLabel,
   getSkillBookInitialLevel,
+  getSkillEffectDetails,
   getSkillGradeBadgeLabel,
   getSkillGradeColor,
   getSkillMaxLevel,
@@ -128,6 +131,15 @@ interface TrainingGroundViewProps {
     reason?: string;
     results: TrainingSkillGachaResult[];
   };
+  onDrawTrainingSkillChoices?: (heroId: string) => {
+    ok: boolean;
+    reason?: string;
+    choices: TrainingSkillChoiceOption[];
+  };
+  onConfirmTrainingSkillChoice?: (
+    heroId: string,
+    choice: TrainingSkillChoiceOption
+  ) => { ok: boolean; message: string };
   onUseStoredTrainingBook: (
     skillId: string,
     bookGrade: SkillBookGrade,
@@ -181,6 +193,8 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
   onUpgradeFormationDoctrine,
   onUseOrbOnHero,
   onPullTrainingGacha,
+  onDrawTrainingSkillChoices,
+  onConfirmTrainingSkillChoice,
   onUseStoredTrainingBook,
   onToggleTrainingSkill,
   onUpgradeSkill,
@@ -198,6 +212,10 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
   );
   const [selectedOrbStat, setSelectedOrbStat] = useState<keyof CoreStats>('str');
   const [gachaResults, setGachaResults] = useState<TrainingSkillGachaResult[]>([]);
+  const [pendingSkillChoices, setPendingSkillChoices] = useState<{
+    heroId: string;
+    choices: TrainingSkillChoiceOption[];
+  } | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [teachModalBook, setTeachModalBook] = useState<{
     skillId: string;
@@ -306,6 +324,28 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
     setFeedback(
       `연무장 비전 스킬 ${res.results.length}권을 획득해 연무장 서고에 보관했습니다!`
     );
+  };
+
+  const handleDrawThreeChoices = () => {
+    if (!activeHero || !onDrawTrainingSkillChoices) return;
+    const res = onDrawTrainingSkillChoices(activeHero.id);
+    if (!res.ok) {
+      setFeedback(res.reason ?? '연무장 비전 선택지 생성에 실패했습니다.');
+      return;
+    }
+    setPendingSkillChoices({ heroId: activeHero.id, choices: res.choices });
+    setFeedback(
+      `${HERO_TEMPLATES[activeHero.id]?.name ?? activeHero.id}에게 미보유 연무장 비전 ${res.choices.length}종이 제시되었습니다. 원하는 1종을 직접 선택해 습득하세요.`
+    );
+  };
+
+  const handlePickTrainingChoice = (choice: TrainingSkillChoiceOption) => {
+    if (!pendingSkillChoices || !onConfirmTrainingSkillChoice) return;
+    const res = onConfirmTrainingSkillChoice(pendingSkillChoices.heroId, choice);
+    setFeedback(res.message);
+    if (res.ok) {
+      setPendingSkillChoices(null);
+    }
   };
 
   return (
@@ -1305,76 +1345,211 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
         </div>
       )}
 
-      {/* TAB 5: EXISTING SKILL GACHA & LOADOUT */}
+      {/* TAB 5: TRAINING GROUND SKILL 3-PICK-1 & LOADOUT */}
       {subTab === 'SKILLS' && (
         <div className="space-y-4">
           <div className="rounded-xl bg-[#1D130E] border border-[#7A5934] p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="space-y-1">
-                <div className="text-sm font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4 text-[#F5B041]" />
-                  연무장 비전 스킬 뽑기 ({trainingSkillCatalog.length}종 · 누적 {trainingGachaPullCount}회)
-                </div>
-                <p className="text-[11px] text-[#D2BEA0]">
-                  뽑은 연무장 비서는 서고에 보관되며 장수별로 최대 {MAX_TRAINING_SKILLS}슬롯까지 장착 가능합니다.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  data-testid="training-gacha-pull-1"
-                  disabled={gold < TRAINING_GACHA_PRICES.SINGLE}
-                  onClick={() => handleSpinGacha(1)}
-                  className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap ${
-                    gold >= TRAINING_GACHA_PRICES.SINGLE
-                      ? 'bg-[#28445E] hover:bg-[#325778] border border-[#6FB7F6]/70 text-[#EAF4FF] cursor-pointer'
-                      : 'bg-[#271D18] text-[#7A6B60] cursor-not-allowed'
-                  }`}
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-[#7AC4FF]" />
-                  1회 수련 ({TRAINING_GACHA_PRICES.SINGLE}은)
-                </button>
-                <button
-                  type="button"
-                  data-testid="training-gacha-pull-10"
-                  disabled={gold < TRAINING_GACHA_PRICES.TEN}
-                  onClick={() => handleSpinGacha(10)}
-                  className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-extrabold whitespace-nowrap ${
-                    gold >= TRAINING_GACHA_PRICES.TEN
-                      ? 'bg-gradient-to-b from-[#E5B85C] to-[#BC882E] hover:brightness-110 text-[#1C1108] cursor-pointer shadow'
-                      : 'bg-[#271D18] text-[#7A6B60] cursor-not-allowed'
-                  }`}
-                >
-                  <Dices className="w-3.5 h-3.5" />
-                  10연 수련 ({TRAINING_GACHA_PRICES.TEN.toLocaleString()}은 · A+ 확정)
-                </button>
-              </div>
-            </div>
+            {onDrawTrainingSkillChoices ? (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="text-sm font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-[#F5B041]" />
+                      연무장 실전 비전 수련 ({trainingSkillCatalog.length}종 · 누적 {trainingGachaPullCount}회)
+                    </div>
+                    <p className="text-[11px] text-[#D2BEA0]">
+                      은화 {TRAINING_SKILL_DRAW_COST.gold.toLocaleString()} + 연무 증표 {TRAINING_SKILL_DRAW_COST.trainingTokens}개를 소모해 선택 장수가 미보유한 연무장 스킬 3종을 제시받고 1종을 직접 선택해 습득합니다. (최대 {MAX_TRAINING_SKILLS}슬롯 장착)
+                    </p>
+                  </div>
 
-            {gachaResults.length > 0 && (
-              <div className="grid grid-cols-2 @lg:grid-cols-5 gap-2 pt-2 border-t border-[#4B3623]">
-                {gachaResults.map((res, idx) => {
-                  const gradeColor = getSkillBookGradeColor(res.pulledGrade);
-                  return (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="rounded-lg bg-[#120D0A] border border-[#5A422B] px-2.5 py-1.5 text-[11px] font-mono-num text-[#DFCAA2]">
+                      은화 <strong className={gold >= TRAINING_SKILL_DRAW_COST.gold ? 'text-[#F5C469]' : 'text-[#FF8A80]'}>{gold.toLocaleString()}</strong>/{TRAINING_SKILL_DRAW_COST.gold} · 증표{' '}
+                      <strong className={trainingTokens >= TRAINING_SKILL_DRAW_COST.trainingTokens ? 'text-[#5ED098]' : 'text-[#FF8A80]'}>{trainingTokens}</strong>/{TRAINING_SKILL_DRAW_COST.trainingTokens}
+                    </div>
+                    {(() => {
+                      const learnedSet = new Set(activeHero?.learnedTrainingSkillIds ?? []);
+                      const unlearnedCount = TRAINING_GROUND_SKILL_IDS.filter(
+                        (id) => !learnedSet.has(id) && Boolean(SKILLS[id])
+                      ).length;
+                      const canDraw =
+                        Boolean(activeHero) &&
+                        pendingSkillChoices === null &&
+                        unlearnedCount > 0 &&
+                        gold >= TRAINING_SKILL_DRAW_COST.gold &&
+                        trainingTokens >= TRAINING_SKILL_DRAW_COST.trainingTokens;
+                      return (
+                        <button
+                          type="button"
+                          data-testid="training-draw-choices"
+                          disabled={!canDraw}
+                          onClick={handleDrawThreeChoices}
+                          className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-extrabold whitespace-nowrap ${
+                            canDraw
+                              ? 'bg-gradient-to-b from-[#E5B85C] to-[#BC882E] hover:brightness-110 text-[#1C1108] cursor-pointer shadow'
+                              : 'bg-[#271D18] text-[#7A6B60] cursor-not-allowed'
+                          }`}
+                        >
+                          <Dices className="w-3.5 h-3.5" />
+                          {unlearnedCount === 0
+                            ? '전부 습득 완료'
+                            : pendingSkillChoices
+                            ? '아래 3종 중 1개 선택 중'
+                            : `${HERO_TEMPLATES[activeHero?.id ?? '']?.name ?? '장수'} 비전 3종 제시`}
+                        </button>
+                      );
+                    })()}
+                  </div>
+                </div>
+
+                {pendingSkillChoices && (
+                  <div
+                    data-testid="training-choices-panel"
+                    className="pt-3 border-t border-[#4B3623] space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs font-extrabold text-[#FFE5A8]">
+                        {HERO_TEMPLATES[pendingSkillChoices.heroId]?.name ?? pendingSkillChoices.heroId} 전수 후보 ({pendingSkillChoices.choices.length}종 중 1개 선택)
+                      </div>
+                      <span className="text-[11px] text-[#B9A486]">
+                        선택 즉시 습득 · 빈 연무 슬롯이 있으면 자동 장착됩니다
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 @lg:grid-cols-3 gap-2.5">
+                      {pendingSkillChoices.choices.map((choice) => {
+                        const sk = SKILLS[choice.skillId];
+                        if (!sk) return null;
+                        const details = getSkillEffectDetails(sk);
+                        const gradeColor = getSkillBookGradeColor(choice.grade);
+                        return (
+                          <div
+                            key={choice.skillId}
+                            data-testid={`training-choice-card-${choice.skillId}`}
+                            className="rounded-xl bg-[#140E0A] border p-3 flex flex-col justify-between gap-2.5 shadow"
+                            style={{ borderColor: `${gradeColor}99` }}
+                          >
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between gap-1.5">
+                                <span
+                                  className="text-[10.5px] font-mono-num font-black"
+                                  style={{ color: gradeColor }}
+                                >
+                                  {getSkillBookGradeLabel(choice.grade)} · {getSkillGradeBadgeLabel(choice.initialLevel)}
+                                </span>
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#261C14] border border-[#5C4429] text-[#E6D6BC]">
+                                  {details.familyLabel}
+                                </span>
+                              </div>
+                              <div className="text-sm font-extrabold text-[#FFF3DD]">
+                                {sk.name}
+                              </div>
+                              <div className="text-[10.5px] font-mono-num text-[#B7C9D9]">
+                                {details.damageTypeLabel} · 사거리 {sk.range === 0 ? '자신/전군' : sk.range} · 범위 {sk.aoeRadius === 0 ? '단일' : `주위 ${sk.aoeRadius}칸`}
+                              </div>
+                              <p className="text-[11px] text-[#D4C3A8] leading-snug">
+                                {sk.description}
+                              </p>
+                              {details.statuses.length > 0 && (
+                                <div className="flex flex-wrap gap-1 pt-0.5">
+                                  {details.statuses.map((st) => (
+                                    <span
+                                      key={st.key}
+                                      className="text-[10px] px-1.5 py-0.5 rounded bg-[#221912] border border-[#6E5333]/70 text-[#F5D689]"
+                                    >
+                                      {st.label}
+                                      {st.turns ? ` ${st.turns}턴` : ''}
+                                      {st.chancePct ? ` (${st.chancePct}%)` : ''}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+
+                            <button
+                              type="button"
+                              data-testid={`training-pick-choice-${choice.skillId}`}
+                              onClick={() => handlePickTrainingChoice(choice)}
+                              className="w-full py-2 rounded-lg bg-gradient-to-b from-[#3E8F64] to-[#21593A] hover:brightness-110 border border-[#7CE2AC]/70 text-xs font-extrabold text-white cursor-pointer"
+                            >
+                              이 스킬 습득
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="text-sm font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-[#F5B041]" />
+                      연무장 비전 스킬 뽑기 ({trainingSkillCatalog.length}종 · 누적 {trainingGachaPullCount}회)
+                    </div>
+                    <p className="text-[11px] text-[#D2BEA0]">
+                      뽑은 연무장 비서는 서고에 보관되며 장수별로 최대 {MAX_TRAINING_SKILLS}슬롯까지 장착 가능합니다.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
-                      key={`${res.skillId}_${idx}`}
                       type="button"
-                      onClick={() =>
-                        setTeachModalBook({ skillId: res.skillId, grade: res.pulledGrade })
-                      }
-                      className="p-2 rounded-lg bg-[#160E0B] border text-left hover:brightness-110 cursor-pointer"
-                      style={{ borderColor: `${gradeColor}99` }}
+                      data-testid="training-gacha-pull-1"
+                      disabled={gold < TRAINING_GACHA_PRICES.SINGLE}
+                      onClick={() => handleSpinGacha(1)}
+                      className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap ${
+                        gold >= TRAINING_GACHA_PRICES.SINGLE
+                          ? 'bg-[#28445E] hover:bg-[#325778] border border-[#6FB7F6]/70 text-[#EAF4FF] cursor-pointer'
+                          : 'bg-[#271D18] text-[#7A6B60] cursor-not-allowed'
+                      }`}
                     >
-                      <div className="text-[10.5px] font-mono-num font-black" style={{ color: gradeColor }}>
-                        {getSkillBookGradeLabel(res.pulledGrade)}
-                      </div>
-                      <div className="text-xs font-bold text-[#FFF3DD] truncate">
-                        {res.skillName}
-                      </div>
+                      <Sparkles className="w-3.5 h-3.5 text-[#7AC4FF]" />
+                      1회 수련 ({TRAINING_GACHA_PRICES.SINGLE}은)
                     </button>
-                  );
-                })}
-              </div>
+                    <button
+                      type="button"
+                      data-testid="training-gacha-pull-10"
+                      disabled={gold < TRAINING_GACHA_PRICES.TEN}
+                      onClick={() => handleSpinGacha(10)}
+                      className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-extrabold whitespace-nowrap ${
+                        gold >= TRAINING_GACHA_PRICES.TEN
+                          ? 'bg-gradient-to-b from-[#E5B85C] to-[#BC882E] hover:brightness-110 text-[#1C1108] cursor-pointer shadow'
+                          : 'bg-[#271D18] text-[#7A6B60] cursor-not-allowed'
+                      }`}
+                    >
+                      <Dices className="w-3.5 h-3.5" />
+                      10연 수련 ({TRAINING_GACHA_PRICES.TEN.toLocaleString()}은 · A+ 확정)
+                    </button>
+                  </div>
+                </div>
+
+                {gachaResults.length > 0 && (
+                  <div className="grid grid-cols-2 @lg:grid-cols-5 gap-2 pt-2 border-t border-[#4B3623]">
+                    {gachaResults.map((res, idx) => {
+                      const gradeColor = getSkillBookGradeColor(res.pulledGrade);
+                      return (
+                        <button
+                          key={`${res.skillId}_${idx}`}
+                          type="button"
+                          onClick={() =>
+                            setTeachModalBook({ skillId: res.skillId, grade: res.pulledGrade })
+                          }
+                          className="p-2 rounded-lg bg-[#160E0B] border text-left hover:brightness-110 cursor-pointer"
+                          style={{ borderColor: `${gradeColor}99` }}
+                        >
+                          <div className="text-[10.5px] font-mono-num font-black" style={{ color: gradeColor }}>
+                            {getSkillBookGradeLabel(res.pulledGrade)}
+                          </div>
+                          <div className="text-xs font-bold text-[#FFF3DD] truncate">
+                            {res.skillName}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
             )}
           </div>
 

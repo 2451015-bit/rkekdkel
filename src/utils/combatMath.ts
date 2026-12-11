@@ -104,6 +104,19 @@ import {
   SPECIAL_ENEMY_ARCHETYPES,
 } from '../data/bossMechanicsData';
 import {
+  EXTRA_EFFECTS_BY_SKILL_ID,
+  FULL_CLEANSE_IDS_LIST,
+  RANGED_ATTACK_SKILL_IDS,
+  SINGLE_CLEANSE_IDS_LIST,
+  SKILL_ACQUISITION_LABELS,
+  SKILL_EFFECT_FAMILY_LABELS,
+  SKILL_EFFECT_FAMILY_ORDER,
+  buildSharedEffectGroups,
+  resolveSharedEffectTemplateId,
+  resolveSkillAcquisitionSource,
+  resolveSkillEffectFamily,
+} from '../data/skillTaxonomy';
+import {
   BattleUnit,
   BondState,
   BuildingId,
@@ -163,8 +176,11 @@ import {
   Rarity,
   RouletteSpinResult,
   RpgTraitId,
+  SkillAcquisitionSource,
   SkillDef,
   SkillBookGrade,
+  SkillEffectFamily,
+  SkillExtraEffect,
   SkillGachaPullResult,
   SkillGrade,
   SkillLevelSystemMode,
@@ -184,6 +200,7 @@ import {
   TaehakCurriculumId,
   TerrainType,
   TrainingBattlefieldBuffId,
+  TrainingSkillChoiceOption,
   TrainingSkillGachaResult,
   TrainingSupplyId,
   TroopClassId,
@@ -194,6 +211,18 @@ import {
   WeaponCraftMaterialId,
   WeatherType,
 } from '../types/game';
+
+export {
+  EXTRA_EFFECTS_BY_SKILL_ID,
+  RANGED_ATTACK_SKILL_IDS,
+  SKILL_ACQUISITION_LABELS,
+  SKILL_EFFECT_FAMILY_LABELS,
+  SKILL_EFFECT_FAMILY_ORDER,
+  buildSharedEffectGroups,
+  resolveSharedEffectTemplateId,
+  resolveSkillAcquisitionSource,
+  resolveSkillEffectFamily,
+};
 
 export const MAX_ELEMENT_LEVEL = 5;
 export const MAX_FORMATION_LEVEL = 5;
@@ -574,8 +603,10 @@ export function rollSkillGachaToWarehouse(params: {
   const tacticalPool = Object.values(SKILLS).filter(
     (s) =>
       s.id.startsWith('tac_') &&
+      !s.id.startsWith('tg_') &&
       s.id !== GONGSUNZAN_MASTER_SKILL_META.id &&
-      s.id !== ZHANGLIANG_MASTER_SKILL_META.id
+      s.id !== ZHANGLIANG_MASTER_SKILL_META.id &&
+      resolveSkillAcquisitionSource(s) === 'GACHA'
   );
   const nextStored: Record<string, number> = { ...(storedSkillBooks ?? {}) };
   const results: SkillGachaPullResult[] = [];
@@ -623,6 +654,7 @@ export function applyStoredSkillBookToHero(params: {
   skillId: string;
   bookGrade: SkillBookGrade;
   storedSkillBooks: Record<string, number>;
+  inventory?: InventoryItem[];
 }): {
   ok: boolean;
   reason?: string;
@@ -632,12 +664,32 @@ export function applyStoredSkillBookToHero(params: {
   nextHero: HeroInstance;
   nextStoredSkillBooks: Record<string, number>;
 } {
-  const { hero, skillId, bookGrade, storedSkillBooks } = params;
+  const { hero, skillId, bookGrade, storedSkillBooks, inventory = [] } = params;
   const skill = SKILLS[skillId];
   if (!skill) {
     return {
       ok: false,
       reason: '존재하지 않는 스킬입니다.',
+      prevLevel: 0,
+      newLevel: 0,
+      nextHero: hero,
+      nextStoredSkillBooks: storedSkillBooks,
+    };
+  }
+  if (skill.id.startsWith('tg_') || resolveSkillAcquisitionSource(skill) === 'TRAINING') {
+    return {
+      ok: false,
+      reason: '연무장 전용 스킬은 연무장에서만 습득할 수 있습니다.',
+      prevLevel: 0,
+      newLevel: 0,
+      nextHero: hero,
+      nextStoredSkillBooks: storedSkillBooks,
+    };
+  }
+  if (resolveSkillAcquisitionSource(skill) === 'EQUIPMENT' && !hero.learnedSkillIds.includes(skillId)) {
+    return {
+      ok: false,
+      reason: '장비 착용 전용 스킬은 비서로 습득할 수 없습니다.',
       prevLevel: 0,
       newLevel: 0,
       nextHero: hero,
@@ -657,10 +709,21 @@ export function applyStoredSkillBookToHero(params: {
     };
   }
 
+  const ownedMap = getHeroOwnedSkillMap(hero, inventory);
   const alreadyLearned = hero.learnedSkillIds.includes(skillId);
   const initLv = getSkillBookInitialLevel(bookGrade);
 
   if (!alreadyLearned) {
+    if (ownedMap.startingIds.has(skillId) || ownedMap.equippedItemIds.has(skillId)) {
+      return {
+        ok: false,
+        reason: `${skill.name}은(는) 이미 기본 전술 또는 장착 장비로 보유 중입니다.`,
+        prevLevel: 0,
+        newLevel: 0,
+        nextHero: hero,
+        nextStoredSkillBooks: storedSkillBooks,
+      };
+    }
     const nextLearned = [...hero.learnedSkillIds, skillId];
     const nextEquipped =
       hero.equippedSkillIds.length < MAX_EQUIPPED_SKILLS && !skill.isAwakenedUltimate
@@ -814,8 +877,10 @@ export function convertFragmentsToRandomSkillBook(params: {
   const tacticalPool = Object.values(SKILLS).filter(
     (s) =>
       s.id.startsWith('tac_') &&
+      !s.id.startsWith('tg_') &&
       s.id !== GONGSUNZAN_MASTER_SKILL_META.id &&
-      s.id !== ZHANGLIANG_MASTER_SKILL_META.id
+      s.id !== ZHANGLIANG_MASTER_SKILL_META.id &&
+      resolveSkillAcquisitionSource(s) === 'GACHA'
   );
   const r = rng() * 100;
   const grade: SkillBookGrade =
@@ -1265,6 +1330,7 @@ export function applyStoredTrainingBookToHero(params: {
 export function rollSkillGachaPulls(params: {
   count: 1 | 10;
   hero: HeroInstance;
+  inventory?: InventoryItem[];
   rng?: () => number;
 }): {
   results: SkillGachaPullResult[];
@@ -1272,15 +1338,25 @@ export function rollSkillGachaPulls(params: {
   totalBonusStones: number;
   totalBonusGold: number;
 } {
-  const { count, hero, rng = Math.random } = params;
-  const tacticalPool = Object.values(SKILLS).filter(
+  const { count, hero, inventory = [], rng = Math.random } = params;
+  const ownedMap = getHeroOwnedSkillMap(hero, inventory);
+  const externalBlocked = new Set<string>([
+    ...ownedMap.startingIds,
+    ...ownedMap.equippedItemIds,
+  ]);
+  const fullTacticalPool = Object.values(SKILLS).filter(
     (s) =>
       s.id.startsWith('tac_') &&
+      !s.id.startsWith('tg_') &&
       s.id !== GONGSUNZAN_MASTER_SKILL_META.id &&
-      s.id !== ZHANGLIANG_MASTER_SKILL_META.id
+      s.id !== ZHANGLIANG_MASTER_SKILL_META.id &&
+      resolveSkillAcquisitionSource(s) === 'GACHA'
   );
-  let nextLearned = [...hero.learnedSkillIds];
-  let nextEquipped = [...hero.equippedSkillIds];
+  const eligiblePool = fullTacticalPool.filter((s) => !externalBlocked.has(s.id));
+  const tacticalPool = eligiblePool.length > 0 ? eligiblePool : fullTacticalPool;
+
+  const nextLearned = [...hero.learnedSkillIds];
+  const nextEquipped = [...hero.equippedSkillIds];
   const nextLevels = { ...hero.skillLevels };
   let totalBonusStones = 0;
   let totalBonusGold = 0;
@@ -7528,7 +7604,9 @@ export function getUnitLiveCritProfile(unit: BattleUnit, formationId?: Formation
   if (unitHasTreasure(unit, 'hrs_jueying_shadow')) {
     raw += 7;
   }
-  if (skill?.id === 'tac_crit_focus' || skill?.id === 'tg_ambush_snipe') {
+  if (skill?.critRateBonus) {
+    raw += skill.critRateBonus;
+  } else if (skill?.id === 'tac_crit_focus' || skill?.id === 'tg_ambush_snipe') {
     raw += 15;
   } else if (skill?.id === 'wpn_yitian_verdict') {
     raw += 15;
@@ -8951,24 +9029,9 @@ export const NEGATIVE_STATUS_TYPES: StatusEffectType[] = [
   'MORALE_DOWN',
 ];
 
-export const FULL_CLEANSE_SKILL_IDS = new Set<string>([
-  'tac_calm',
-  'bk_mythic_hetu_oracle',
-  'tg_cleanse_rain',
-  'rlt_sk_secret_manual',
-  'nur_zhugeliang_3',
-  'nur_diaochan_4',
-  'nur_wangyun_4',
-  'nur_luxun_4',
-  'nur_xunyu_1',
-  'nur_daqiao_3',
-  'nur_zhenji_3',
-]);
+export const FULL_CLEANSE_SKILL_IDS = new Set<string>(FULL_CLEANSE_IDS_LIST);
 
-export const SINGLE_CLEANSE_SKILL_IDS = new Set<string>([
-  'wpn_starlight_mend',
-  'bk_qingnang_heal',
-]);
+export const SINGLE_CLEANSE_SKILL_IDS = new Set<string>(SINGLE_CLEANSE_IDS_LIST);
 
 export function getEffectiveSkillAoeRadius(
   unit: BattleUnit,
@@ -9047,21 +9110,14 @@ export function hasNegativeStatus(unit: Pick<BattleUnit, 'statuses'>): boolean {
 export function isRangedIncomingAttack(
   attacker: Pick<BattleUnit, 'x' | 'y' | 'troopClass'>,
   defender: Pick<BattleUnit, 'x' | 'y'>,
-  skill?: Pick<SkillDef, 'id' | 'range'>
+  skill?: Pick<SkillDef, 'id' | 'range' | 'isRangedAttackSkill' | 'extraEffects'>
 ): boolean {
   const dist = manhattanDist(attacker.x, attacker.y, defender.x, defender.y);
   if (skill) {
     if (
-      skill.id === 'tac_rain_arrows' ||
-      skill.id === 'sig_phoenix_volley' ||
-      skill.id === 'awk_crimson_bowstorm' ||
-      skill.id === 'sig_white_horse_raid' ||
-      skill.id === 'awk_white_horse_storm' ||
-      skill.id === 'sig_jiangdong_phoenix_bow' ||
-      skill.id === 'sig_juyi_seondeung_volley' ||
-      skill.id === 'awk_juyi_skyfall_barrage' ||
-      skill.id === 'wpn_yeonju' ||
-      skill.id === 'wpn_seondeung_mythic_volley'
+      skill.isRangedAttackSkill ||
+      skill.extraEffects?.some((e) => e.kind === 'MULTI_HIT') ||
+      RANGED_ATTACK_SKILL_IDS.has(skill.id)
     ) {
       return true;
     }
@@ -9380,6 +9436,7 @@ export interface BattleCoopForecast {
   coveringSpearman: { uid: string; name: string; absorbPct: number } | null;
   supportingArchers: SupportArcherPreview[];
   assistAllies: AssistAllyPreview[];
+  linkWingman?: PhysicalLinkWingmanCandidate | null;
   availableCombos: AvailableComboPreview[];
   estimatedCoopBonusDmg: number;
   enemyCounter: {
@@ -9397,6 +9454,7 @@ export function getBattleCoopForecast(params: {
   tiles: TerrainType[][];
   bonds: Record<string, BondState>;
   weather: WeatherType;
+  skill?: SkillDef;
   formationId?: FormationId;
   enemyFormationId?: FormationId;
   formationLevel?: number;
@@ -9412,6 +9470,7 @@ export function getBattleCoopForecast(params: {
     tiles,
     bonds,
     weather,
+    skill,
     formationId,
     enemyFormationId,
     formationLevel,
@@ -9419,6 +9478,7 @@ export function getBattleCoopForecast(params: {
     wonsaUsedThisTurn = 0,
     primaryEstimatedDamage,
   } = params;
+  const linkAllowedForAction = !skill || skill.type === 'PHYSICAL';
 
   // 1. Adjacent bond passives
   const adjacentBondAllies: AdjacentBondAllyInfo[] = [];
@@ -9539,18 +9599,26 @@ export function getBattleCoopForecast(params: {
       }).estimatedDamage;
   }
 
-  // 4. Supporting Archers (궁병 32% / 노병 38%, 궁요희 친위대 전승 시 최대 2발 합공, 만렙 60%)
-  const hasGongyaojiSupport = allUnits.some(
-    (u) =>
-      u.team === unit.team &&
-      u.hp > 0 &&
-      u.specialRegimentId === 'gongyaoji_guard' &&
-      Boolean(u.specialRegimentHeirloomActive)
-  );
+  // 4. Supporting Archers & Physical Link Candidates (strictly blocked for STRATAGEM / HEAL / SUPPORT)
+  const linkPlan =
+    defender && defender.hp > 0
+      ? resolvePhysicalLinkAttackCandidates({
+          attacker: unit,
+          defender,
+          allUnits,
+          tiles,
+          bonds,
+          triggerKind: skill ? skill.type : 'BASIC',
+          wonsaTurnUses: wonsaUsedThisTurn,
+        })
+      : null;
+
   let supportingArchers: SupportArcherPreview[] = [];
-  if (defender && defender.hp > 0) {
+  if (!linkAllowedForAction) {
+    supportingArchers = [];
+  } else if (defender && defender.hp > 0) {
     const rawArchers = getSupportingArchers(unit, defender, allUnits, tiles);
-    const maxFires = hasGongyaojiSupport ? 2 : 1;
+    const maxFires = linkPlan?.maxArchers ?? 1;
     supportingArchers = rawArchers.map((arch, idx) => {
       const ratio =
         arch.specialRegimentId === 'gongyaoji_guard' && arch.specialRegimentHeirloomActive
@@ -9599,31 +9667,38 @@ export function getBattleCoopForecast(params: {
   }
 
   const assistAllies: AssistAllyPreview[] = [];
-  for (const ally of allUnits) {
-    if (ally.team !== unit.team || ally.uid === unit.uid || ally.hp <= 0) continue;
-    if (ally.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) continue;
-    const hasWonsaBow = unitHasWeapon(ally, 'wpn_yeonju_wonsa_bow');
-    const hasSeondeungWonsa =
-      unitHasWeapon(ally, 'wpn_seondeung_sinno') &&
-      (unitHasSkill(ally, 'wpn_yeonju') || ally.equippedSkillIds.includes('wpn_yeonju'));
-    if (!hasWonsaBow && !hasSeondeungWonsa) continue;
-    const maxWonsa = getWonsaMaxAssistsPerTurn(ally.str ?? 18);
-    const remainingUses = Math.max(0, maxWonsa - wonsaUsedThisTurn);
-    const effRange = Math.max(3, getEffectiveAttackRange(ally, tiles[ally.y]?.[ally.x] ?? 'PLAIN'));
-    const inRangeOfTarget = defender
-      ? manhattanDist(ally.x, ally.y, defender.x, defender.y) <= effRange
-      : true;
-    assistAllies.push({
-      uid: ally.uid,
-      name: ally.name,
-      kind: 'ASSIST',
-      label: hasSeondeungWonsa ? `신궁 원사 (${remainingUses}/${maxWonsa}회)` : `원사 (${remainingUses}/${maxWonsa}회)`,
-      remainingUses,
-      inRangeOfTarget,
-      estDmg: Math.max(12, Math.round(ally.stats.atk * (hasSeondeungWonsa ? 0.56 : 0.48))),
-      guaranteedCrit: false,
-    });
+  if (linkAllowedForAction) {
+    for (const ally of allUnits) {
+      if (ally.team !== unit.team || ally.uid === unit.uid || ally.hp <= 0) continue;
+      if (ally.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) continue;
+      const hasWonsaBow = unitHasWeapon(ally, 'wpn_yeonju_wonsa_bow');
+      const hasSeondeungWonsa =
+        unitHasWeapon(ally, 'wpn_seondeung_sinno') &&
+        (unitHasSkill(ally, 'wpn_yeonju') || ally.equippedSkillIds.includes('wpn_yeonju'));
+      if (!hasWonsaBow && !hasSeondeungWonsa) continue;
+      const maxWonsa = getWonsaMaxAssistsPerTurn(ally.str ?? 18);
+      const remainingUses = Math.max(0, maxWonsa - wonsaUsedThisTurn);
+      const effRange = Math.max(3, getEffectiveAttackRange(ally, tiles[ally.y]?.[ally.x] ?? 'PLAIN'));
+      const inRangeOfTarget = defender
+        ? manhattanDist(ally.x, ally.y, defender.x, defender.y) <= effRange
+        : true;
+      assistAllies.push({
+        uid: ally.uid,
+        name: ally.name,
+        kind: 'ASSIST',
+        label: hasSeondeungWonsa ? `신궁 원사 (${remainingUses}/${maxWonsa}회)` : `원사 (${remainingUses}/${maxWonsa}회)`,
+        remainingUses,
+        inRangeOfTarget,
+        estDmg: Math.max(12, Math.round(ally.stats.atk * (hasSeondeungWonsa ? 0.56 : 0.48))),
+        guaranteedCrit: false,
+      });
+    }
   }
+
+  const linkWingman =
+    linkAllowedForAction && defender && directTotalEstDmg < defender.hp
+      ? linkPlan?.wingman ?? null
+      : null;
 
   // 6. Available Combo Skills
   const availableCombos: AvailableComboPreview[] = [];
@@ -9659,6 +9734,9 @@ export function getBattleCoopForecast(params: {
   }
   for (const a of assistAllies) {
     if (a.inRangeOfTarget && (a.remainingUses ?? 0) > 0) estimatedCoopBonusDmg += a.estDmg;
+  }
+  if (linkWingman) {
+    estimatedCoopBonusDmg += Math.max(10, Math.round(linkWingman.ally.stats.atk * linkWingman.dmgRatio));
   }
 
   let enemyCounter: BattleCoopForecast['enemyCounter'] = null;
@@ -9731,6 +9809,7 @@ export function getBattleCoopForecast(params: {
     coveringSpearman,
     supportingArchers,
     assistAllies,
+    linkWingman,
     availableCombos,
     estimatedCoopBonusDmg,
     enemyCounter,
@@ -10035,8 +10114,10 @@ export function rollRandomRoulette(params: {
   const tacticalPool = Object.values(SKILLS).filter(
     (s) =>
       s.id.startsWith('tac_') &&
+      !s.id.startsWith('tg_') &&
       s.id !== GONGSUNZAN_MASTER_SKILL_META.id &&
-      s.id !== ZHANGLIANG_MASTER_SKILL_META.id
+      s.id !== ZHANGLIANG_MASTER_SKILL_META.id &&
+      resolveSkillAcquisitionSource(s) === 'GACHA'
   );
   const orbWeights: Record<OrbGrade, number> = {
     COMMON: ORB_DEFS.COMMON.gachaWeight,
@@ -11801,6 +11882,853 @@ export function computeYellowTurbanWoundedReturnPulse(
     recipients,
   };
 }
+
+// ============================================================================
+// 스킬 통합 시스템: 소유권 분리 · 연무장 3택1 · 조건부 물리 연계 · 선언형 효과 실행기
+// ============================================================================
+
+export const TRAINING_SKILL_DRAW_COST = {
+  gold: 300,
+  trainingTokens: 15,
+} as const;
+
+const ALL_EQUIPMENT_GRANTED_SKILL_IDS: Set<string> = (() => {
+  const out = new Set<string>();
+  for (const tpl of Object.values(ITEM_TEMPLATES)) {
+    for (const sid of tpl.grantedSkillIds ?? []) {
+      out.add(sid);
+    }
+  }
+  return out;
+})();
+
+export function getHeroOwnedSkillMap(
+  hero: HeroInstance,
+  inventory: InventoryItem[] = []
+): {
+  startingIds: Set<string>;
+  gachaIds: Set<string>;
+  trainingIds: Set<string>;
+  equippedItemIds: Set<string>;
+  allOwnedIds: Set<string>;
+} {
+  const tpl = HERO_TEMPLATES[hero.id];
+  const startingIds = new Set<string>(tpl?.startingSkills ?? []);
+  const gachaIds = new Set<string>(hero.learnedSkillIds ?? []);
+  const trainingIds = new Set<string>(hero.learnedTrainingSkillIds ?? []);
+  const equippedItemIds = new Set<string>();
+
+  for (const instId of Object.values(hero.equippedItems ?? {})) {
+    if (!instId) continue;
+    const item = inventory.find((it) => it.instanceId === instId);
+    if (!item) continue;
+    const itemTpl = ITEM_TEMPLATES[item.templateId];
+    for (const sid of itemTpl?.grantedSkillIds ?? []) {
+      equippedItemIds.add(sid);
+    }
+  }
+
+  const allOwnedIds = new Set<string>([
+    ...startingIds,
+    ...gachaIds,
+    ...trainingIds,
+    ...equippedItemIds,
+  ]);
+
+  return {
+    startingIds,
+    gachaIds,
+    trainingIds,
+    equippedItemIds,
+    allOwnedIds,
+  };
+}
+
+export function sanitizeHeroSkillIsolation(
+  hero: HeroInstance,
+  inventory: InventoryItem[] = []
+): HeroInstance {
+  const tpl = HERO_TEMPLATES[hero.id];
+  const startingSet = new Set<string>(tpl?.startingSkills ?? []);
+  const trainingSet = new Set<string>(TRAINING_GROUND_SKILL_IDS);
+  const masterSet = new Set<string>([
+    GONGSUNZAN_MASTER_SKILL_META.id,
+    ZHANGLIANG_MASTER_SKILL_META.id,
+  ]);
+  const ownedByEquip = getHeroOwnedSkillMap(hero, inventory).equippedItemIds;
+
+  const isDisallowedInLearned = (sid: string): boolean => {
+    if (!SKILLS[sid]) return true;
+    if (trainingSet.has(sid) && !startingSet.has(sid)) return true;
+    if (masterSet.has(sid) && !startingSet.has(sid)) return true;
+    if ((ALL_EQUIPMENT_GRANTED_SKILL_IDS.has(sid) || ownedByEquip.has(sid)) && !startingSet.has(sid)) {
+      return true;
+    }
+    return false;
+  };
+
+  const prevLearned = hero.learnedSkillIds ?? [];
+  const prevEquipped = hero.equippedSkillIds ?? [];
+  const nextLearned = prevLearned.filter((sid) => !isDisallowedInLearned(sid));
+  const nextEquipped = prevEquipped.filter((sid) => !isDisallowedInLearned(sid));
+
+  if (
+    nextLearned.length === prevLearned.length &&
+    nextEquipped.length === prevEquipped.length
+  ) {
+    return hero;
+  }
+
+  return {
+    ...hero,
+    learnedSkillIds: nextLearned,
+    equippedSkillIds: nextEquipped,
+  };
+}
+
+export function drawTrainingSkillChoices(params: {
+  hero: HeroInstance;
+  gold: number;
+  trainingTokens: number;
+  rng?: () => number;
+}): {
+  ok: boolean;
+  reason?: string;
+  choices: TrainingSkillChoiceOption[];
+  nextGold: number;
+  nextTrainingTokens: number;
+} {
+  const { hero, gold, trainingTokens, rng = Math.random } = params;
+  if (gold < TRAINING_SKILL_DRAW_COST.gold) {
+    return {
+      ok: false,
+      reason: `은화가 부족합니다. (필요: ${TRAINING_SKILL_DRAW_COST.gold.toLocaleString()}은)`,
+      choices: [],
+      nextGold: gold,
+      nextTrainingTokens: trainingTokens,
+    };
+  }
+  if (trainingTokens < TRAINING_SKILL_DRAW_COST.trainingTokens) {
+    return {
+      ok: false,
+      reason: `연무 증표가 부족합니다. (필요: ${TRAINING_SKILL_DRAW_COST.trainingTokens}개)`,
+      choices: [],
+      nextGold: gold,
+      nextTrainingTokens: trainingTokens,
+    };
+  }
+
+  const learnedSet = new Set<string>(hero.learnedTrainingSkillIds ?? []);
+  const unlearnedPool = TRAINING_GROUND_SKILL_IDS.filter(
+    (id) => !learnedSet.has(id) && Boolean(SKILLS[id])
+  );
+  if (unlearnedPool.length === 0) {
+    return {
+      ok: false,
+      reason: '해당 장수는 이미 모든 연무장 전용 스킬을 습득했습니다.',
+      choices: [],
+      nextGold: gold,
+      nextTrainingTokens: trainingTokens,
+    };
+  }
+
+  const shuffled = [...unlearnedPool];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = shuffled[i];
+    shuffled[i] = shuffled[j];
+    shuffled[j] = tmp;
+  }
+
+  const pickedIds = shuffled.slice(0, Math.min(3, shuffled.length));
+  const choices: TrainingSkillChoiceOption[] = pickedIds.map((skillId) => {
+    const r = rng() * 100;
+    const pulledGrade: SkillBookGrade =
+      r < 8 ? 'LEGEND' : r < 30 ? 'S' : r < 62 ? 'A' : r < 86 ? 'B' : 'C';
+    const initialLevel = getSkillBookInitialLevel(pulledGrade);
+    return {
+      skillId,
+      grade: pulledGrade,
+      initialLevel,
+    };
+  });
+
+  return {
+    ok: true,
+    choices,
+    nextGold: gold - TRAINING_SKILL_DRAW_COST.gold,
+    nextTrainingTokens: trainingTokens - TRAINING_SKILL_DRAW_COST.trainingTokens,
+  };
+}
+
+export function confirmTrainingSkillChoice(params: {
+  hero: HeroInstance;
+  choice: TrainingSkillChoiceOption;
+}): {
+  ok: boolean;
+  reason?: string;
+  nextHero: HeroInstance;
+} {
+  const { hero, choice } = params;
+  if (!TRAINING_GROUND_SKILL_IDS.includes(choice.skillId) || !SKILLS[choice.skillId]) {
+    return {
+      ok: false,
+      reason: '유효한 연무장 전용 스킬이 아닙니다.',
+      nextHero: hero,
+    };
+  }
+  const prevLearned = hero.learnedTrainingSkillIds ?? [];
+  if (prevLearned.includes(choice.skillId)) {
+    return {
+      ok: false,
+      reason: '이미 습득한 연무장 스킬입니다.',
+      nextHero: hero,
+    };
+  }
+
+  const prevEquipped = hero.equippedTrainingSkillIds ?? [];
+  const nextLearned = [...prevLearned, choice.skillId];
+  const nextEquipped =
+    prevEquipped.length < MAX_TRAINING_SKILLS
+      ? [...prevEquipped, choice.skillId]
+      : [...prevEquipped];
+  const nextLevels = {
+    ...(hero.skillLevels ?? {}),
+    [choice.skillId]: Math.max(1, Math.min(MAX_SKILL_LEVEL, choice.initialLevel)),
+  };
+
+  return {
+    ok: true,
+    nextHero: {
+      ...hero,
+      learnedTrainingSkillIds: nextLearned,
+      equippedTrainingSkillIds: nextEquipped,
+      skillLevels: nextLevels,
+    },
+  };
+}
+
+export const STATUS_KOREAN_NAMES: Record<StatusEffectType, string> = {
+  BURN: '화상',
+  CONFUSION: '혼란',
+  ROUT: '궤주',
+  STUN: '기절',
+  SLOW: '둔화',
+  MORALE_DOWN: '사기 저하',
+  ATK_UP: '공격 상승',
+  DEF_UP: '방어 상승',
+  SHIELD: '보호막',
+};
+
+export function getSkillEffectDetails(skill: SkillDef): {
+  damageTypeLabel: string;
+  family: SkillEffectFamily;
+  familyLabel: string;
+  acquisitionSource: SkillAcquisitionSource;
+  acquisitionLabel: string;
+  sharedTemplateId: string;
+  statuses: Array<{
+    key: string;
+    label: string;
+    turns?: number;
+    chancePct?: number;
+    target: 'ENEMY' | 'ALLY' | 'SELF';
+  }>;
+  extraNotes: string[];
+} {
+  const family = resolveSkillEffectFamily(skill);
+  const acquisitionSource = resolveSkillAcquisitionSource(skill);
+  const sharedTemplateId = resolveSharedEffectTemplateId(skill, family);
+  const extras = skill.extraEffects ?? EXTRA_EFFECTS_BY_SKILL_ID[skill.id] ?? [];
+
+  const damageTypeLabel = skill.isPassive
+    ? '패시브 (상시)'
+    : skill.type === 'PHYSICAL'
+    ? '물리 공격 (ATK)'
+    : skill.type === 'STRATAGEM'
+    ? '책략 공격 (MAG)'
+    : skill.type === 'HEAL'
+    ? '회복술 (MAG)'
+    : '전술 지원';
+
+  const statuses: Array<{
+    key: string;
+    label: string;
+    turns?: number;
+    chancePct?: number;
+    target: 'ENEMY' | 'ALLY' | 'SELF';
+  }> = [];
+  const extraNotes: string[] = [];
+
+  const replacesPrimary = extras.some(
+    (e) => e.kind === 'ENEMY_STATUS' && e.replacesPrimaryStatus
+  );
+
+  if (skill.statusEffect && !replacesPrimary) {
+    const isPos = POSITIVE_STATUS_TYPES.includes(skill.statusEffect);
+    const target: 'ENEMY' | 'ALLY' | 'SELF' =
+      skill.type === 'HEAL' || (skill.type === 'SUPPORT' && isPos)
+        ? 'ALLY'
+        : isPos
+        ? 'SELF'
+        : 'ENEMY';
+    statuses.push({
+      key: `primary_${skill.statusEffect}`,
+      label: STATUS_KOREAN_NAMES[skill.statusEffect],
+      turns: skill.statusDuration ?? 2,
+      target,
+    });
+  }
+
+  for (let i = 0; i < extras.length; i++) {
+    const ef = extras[i];
+    if (ef.kind === 'ENEMY_STATUS') {
+      statuses.push({
+        key: `ex_en_${i}_${ef.status}`,
+        label: STATUS_KOREAN_NAMES[ef.status],
+        turns: ef.turns,
+        chancePct: ef.chance ? Math.round(ef.chance * 100) : undefined,
+        target: 'ENEMY',
+      });
+    } else if (ef.kind === 'NEARBY_ENEMY_STATUS') {
+      statuses.push({
+        key: `ex_nen_${i}_${ef.status}`,
+        label: `주변 ${ef.radius}칸 ${STATUS_KOREAN_NAMES[ef.status]}`,
+        turns: ef.turns,
+        target: 'ENEMY',
+      });
+    } else if (ef.kind === 'ALLY_STATUS') {
+      statuses.push({
+        key: `ex_al_${i}_${ef.status}`,
+        label: STATUS_KOREAN_NAMES[ef.status],
+        turns: ef.turns,
+        target: 'ALLY',
+      });
+    } else if (ef.kind === 'SELF_STATUS') {
+      statuses.push({
+        key: `ex_sf_${i}_${ef.status}`,
+        label: `${STATUS_KOREAN_NAMES[ef.status]}${ef.condition === 'ON_CRIT_OR_KILL' ? ' (치명/격파 시)' : ''}`,
+        turns: ef.turns,
+        target: 'SELF',
+      });
+    } else if (ef.kind === 'CLEANSE_ALLY') {
+      statuses.push({
+        key: `ex_cl_${i}`,
+        label: ef.mode === 'FULL' ? '전체 상태이상 정화' : '상태이상 1건 정화',
+        target: 'ALLY',
+      });
+    } else if (ef.kind === 'SELF_CLEANSE_FULL') {
+      statuses.push({
+        key: `ex_scl_${i}`,
+        label: '자가 전체 정화',
+        target: 'SELF',
+      });
+    } else if (ef.kind === 'DISPEL_ENEMY_BUFFS') {
+      statuses.push({
+        key: `ex_dsp_${i}`,
+        label: '적 강화 효과 해제',
+        target: 'ENEMY',
+      });
+    } else if (ef.kind === 'ALLY_SP') {
+      extraNotes.push(`아군 SP +${ef.amount}`);
+    } else if (ef.kind === 'SELF_SP') {
+      extraNotes.push(`시전자 SP +${ef.amount}`);
+    } else if (ef.kind === 'ALLY_HEAL_PCT') {
+      extraNotes.push(`아군 최대병력 ${Math.round(ef.pct * 100)}% 회복`);
+    } else if (ef.kind === 'ALLY_HEAL_MAG') {
+      extraNotes.push(`부상 아군 지력 ${Math.round(ef.ratio * 100)}% 보조 치료`);
+    } else if (ef.kind === 'SELF_HEAL_PCT') {
+      extraNotes.push(`자가 병력 ${Math.round(ef.pct * 100)}% 회복`);
+    } else if (ef.kind === 'ADJACENT_ALLY_HEAL_PCT') {
+      extraNotes.push(`인접 아군 ${Math.round(ef.pct * 100)}% 회복`);
+    } else if (ef.kind === 'MULTI_HIT') {
+      extraNotes.push(ef.useYeonjuFormula ? '무력 비례 다단 연사' : `${ef.fixedHits ?? 3}연발 사격`);
+    } else if (ef.kind === 'SCORCH_TILE') {
+      extraNotes.push('피격 지형 화염 지대화');
+    } else if (ef.kind === 'SELF_GUARD') {
+      extraNotes.push('시전자 방어 자세 전환');
+    }
+  }
+
+  return {
+    damageTypeLabel,
+    family,
+    familyLabel: SKILL_EFFECT_FAMILY_LABELS[family],
+    acquisitionSource,
+    acquisitionLabel: SKILL_ACQUISITION_LABELS[acquisitionSource],
+    sharedTemplateId,
+    statuses,
+    extraNotes,
+  };
+}
+
+export type LinkAttackTriggerKind = 'BASIC' | 'PHYSICAL' | 'STRATAGEM' | 'HEAL' | 'SUPPORT';
+
+export interface PhysicalLinkWingmanCandidate {
+  ally: BattleUnit;
+  dmgRatio: number;
+  reason: string;
+}
+
+export interface PhysicalLinkAttackPlan {
+  allowed: boolean;
+  archers: BattleUnit[];
+  maxArchers: number;
+  wonsaAssist: BattleUnit | null;
+  wingman: PhysicalLinkWingmanCandidate | null;
+  participatingUids: string[];
+}
+
+export function resolvePhysicalLinkAttackCandidates(params: {
+  attacker: BattleUnit;
+  defender: BattleUnit;
+  allUnits: BattleUnit[];
+  tiles: TerrainType[][];
+  bonds: Record<string, BondState>;
+  triggerKind: LinkAttackTriggerKind;
+  wonsaTurnUses?: number;
+  isAlreadyLinkAttack?: boolean;
+}): PhysicalLinkAttackPlan {
+  const {
+    attacker,
+    defender,
+    allUnits,
+    tiles,
+    bonds,
+    triggerKind,
+    wonsaTurnUses = 0,
+    isAlreadyLinkAttack = false,
+  } = params;
+
+  // 책략(STRATAGEM), 회복(HEAL), 지원(SUPPORT) 및 연계의 연쇄 발동 전면 금지
+  if (
+    isAlreadyLinkAttack ||
+    (triggerKind !== 'BASIC' && triggerKind !== 'PHYSICAL') ||
+    attacker.hp <= 0 ||
+    defender.hp <= 0 ||
+    attacker.team === defender.team
+  ) {
+    return {
+      allowed: false,
+      archers: [],
+      maxArchers: 0,
+      wonsaAssist: null,
+      wingman: null,
+      participatingUids: [],
+    };
+  }
+
+  const participated = new Set<string>();
+
+  const hasGongyaojiSupport = allUnits.some(
+    (u) =>
+      u.team === attacker.team &&
+      u.hp > 0 &&
+      u.specialRegimentId === 'gongyaoji_guard' &&
+      Boolean(u.specialRegimentHeirloomActive)
+  );
+  const maxArchers = hasGongyaojiSupport ? 2 : 1;
+  const rawArchers = getSupportingArchers(attacker, defender, allUnits, tiles);
+  const archers = rawArchers.slice(0, maxArchers);
+  for (const a of archers) {
+    participated.add(a.uid);
+  }
+
+  let wonsaAssist: BattleUnit | null = null;
+  if (attacker.team === 'ALLY') {
+    const bowHelpers = allUnits.filter((u) => {
+      if (u.team !== attacker.team || u.uid === attacker.uid || u.hp <= 0) return false;
+      if (participated.has(u.uid)) return false;
+      if (u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) return false;
+      const hasWonsaBow = unitHasWeapon(u, 'wpn_yeonju_wonsa_bow');
+      const hasSeondeungWonsa =
+        unitHasWeapon(u, 'wpn_seondeung_sinno') &&
+        (unitHasSkill(u, 'wpn_yeonju') || u.equippedSkillIds.includes('wpn_yeonju'));
+      if (!hasWonsaBow && !hasSeondeungWonsa) return false;
+      const effRange = Math.max(3, getEffectiveAttackRange(u, tiles[u.y]?.[u.x] ?? 'PLAIN'));
+      if (manhattanDist(u.x, u.y, defender.x, defender.y) > effRange) return false;
+      const maxUses = getWonsaMaxAssistsPerTurn(u.str ?? 18);
+      return wonsaTurnUses < maxUses;
+    });
+    if (bowHelpers.length > 0) {
+      wonsaAssist = bowHelpers[0];
+      participated.add(wonsaAssist.uid);
+    }
+  }
+
+  // 조건부 물리 연계 참전 (생존, 행동 가능, 사거리 내 위치, 인연 또는 협공 대형, 중복 참여 방지, 1회 제한)
+  let wingman: PhysicalLinkWingmanCandidate | null = null;
+  if (attacker.team === 'ALLY') {
+    const candidates: Array<{ ally: BattleUnit; score: number; dmgRatio: number; reason: string }> = [];
+    for (const u of allUnits) {
+      if (u.team !== attacker.team || u.uid === attacker.uid || u.hp <= 0) continue;
+      if (participated.has(u.uid)) continue;
+      if (u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) continue;
+      const effRange = getEffectiveAttackRange(u, tiles[u.y]?.[u.x] ?? 'PLAIN');
+      const distToTarget = manhattanDist(u.x, u.y, defender.x, defender.y);
+      if (distToTarget > effRange) continue;
+
+      const bondLevel = bonds[makePairKey(attacker.heroId, u.heroId)]?.level ?? 0;
+      const nearAttacker = manhattanDist(u.x, u.y, attacker.x, attacker.y) <= 1;
+      const flankingTarget = distToTarget <= 1 && effRange <= 1;
+      if (bondLevel < 1 && !nearAttacker && !flankingTarget) continue;
+
+      const dmgRatio = bondLevel >= 2 ? 0.42 : bondLevel >= 1 ? 0.36 : 0.3;
+      const reason =
+        bondLevel >= 1
+          ? `인연 Lv.${bondLevel} 연계`
+          : flankingTarget
+          ? '근접 협공 연계'
+          : '전열 연계';
+      const score = bondLevel * 1000 + u.stats.atk;
+      candidates.push({ ally: u, score, dmgRatio, reason });
+    }
+    if (candidates.length > 0) {
+      candidates.sort((a, b) => b.score - a.score);
+      const best = candidates[0];
+      wingman = { ally: best.ally, dmgRatio: best.dmgRatio, reason: best.reason };
+      participated.add(best.ally.uid);
+    }
+  }
+
+  return {
+    allowed: true,
+    archers,
+    maxArchers,
+    wonsaAssist,
+    wingman,
+    participatingUids: Array.from(participated),
+  };
+}
+
+export interface ExtraEffectCallbacks {
+  applyStatus: (target: BattleUnit, status: StatusEffectType, turns: number, source?: BattleUnit) => void;
+  rng?: () => number;
+  onPopup?: (x: number, y: number, text: string, kind: 'INFO' | 'HEAL' | 'DAMAGE' | 'CRIT') => void;
+  onLog?: (msg: string, kind?: 'INFO' | 'HEAL' | 'SYNERGY' | 'WARN' | 'DAMAGE' | 'CRIT') => void;
+}
+
+export function getSkillExtraEffects(skill: SkillDef): SkillExtraEffect[] {
+  return skill.extraEffects ?? EXTRA_EFFECTS_BY_SKILL_ID[skill.id] ?? [];
+}
+
+export function applySkillHealExtraEffects(params: {
+  caster: BattleUnit;
+  skill: SkillDef;
+  affectedAllies: BattleUnit[];
+  callbacks: ExtraEffectCallbacks;
+}): { cleansedCount: number } {
+  const { caster, skill, affectedAllies, callbacks } = params;
+  const extras = getSkillExtraEffects(skill);
+  let cleansedCount = 0;
+
+  for (const ally of affectedAllies) {
+    for (const ef of extras) {
+      if (ef.kind === 'CLEANSE_ALLY') {
+        if (ef.mode === 'FULL') {
+          const debuffs = ally.statuses.filter((s) => NEGATIVE_STATUS_TYPES.includes(s.type)).length;
+          if (debuffs > 0) {
+            ally.statuses = ally.statuses.filter((s) => !NEGATIVE_STATUS_TYPES.includes(s.type));
+            cleansedCount += debuffs;
+            callbacks.onPopup?.(ally.x, ally.y, `정화(${debuffs})`, 'INFO');
+          }
+        } else {
+          const negIdx = ally.statuses.findIndex((s) => NEGATIVE_STATUS_TYPES.includes(s.type));
+          if (negIdx >= 0) {
+            ally.statuses = ally.statuses.filter((_, idx) => idx !== negIdx);
+            cleansedCount += 1;
+            callbacks.onPopup?.(ally.x, ally.y, '정화(1)', 'INFO');
+          }
+        }
+      } else if (ef.kind === 'ALLY_SP') {
+        ally.sp = Math.min(ally.stats.maxSp, ally.sp + ef.amount);
+        if (ef.popupLabel) callbacks.onPopup?.(ally.x, ally.y, ef.popupLabel, 'INFO');
+      } else if (ef.kind === 'ALLY_STATUS') {
+        callbacks.applyStatus(ally, ef.status, ef.turns, caster);
+      }
+    }
+    if (skill.statusEffect && !NEGATIVE_STATUS_TYPES.includes(skill.statusEffect)) {
+      callbacks.applyStatus(ally, skill.statusEffect, skill.statusDuration ?? 2, caster);
+    }
+  }
+  return { cleansedCount };
+}
+
+export function computeSupportSkillSpBonuses(skill: SkillDef, skillLv: number): {
+  allyBonusSp: number;
+  casterBonusSp: number;
+  flatAllySp: number;
+} {
+  const extras = getSkillExtraEffects(skill);
+  const spRule = extras.find(
+    (e): e is Extract<SkillExtraEffect, { kind: 'SUPPORT_LEVEL_SP_BONUS' }> =>
+      e.kind === 'SUPPORT_LEVEL_SP_BONUS'
+  );
+  let allyBonusSp = 0;
+  let casterBonusSp = 0;
+  if (spRule) {
+    const val =
+      spRule.fixedAmount !== undefined ? spRule.fixedAmount : (skillLv - 1) * spRule.perLevel;
+    if (spRule.target === 'CASTER') casterBonusSp = val;
+    else allyBonusSp = val;
+  } else {
+    allyBonusSp = (skillLv - 1) * 4;
+  }
+
+  let flatAllySp = 0;
+  for (const ef of extras) {
+    if (ef.kind === 'ALLY_SP' && ef.targetScope === 'AFFECTED') {
+      flatAllySp += ef.amount;
+    }
+  }
+  return { allyBonusSp, casterBonusSp, flatAllySp };
+}
+
+export function applySkillSupportAllyExtraEffects(params: {
+  caster: BattleUnit;
+  skill: SkillDef;
+  ally: BattleUnit;
+  allyBonusSp: number;
+  flatAllySp: number;
+  callbacks: ExtraEffectCallbacks;
+}) {
+  const { caster, skill, ally, allyBonusSp, flatAllySp, callbacks } = params;
+  const extras = getSkillExtraEffects(skill);
+
+  for (const ef of extras) {
+    if (ef.kind === 'CLEANSE_ALLY') {
+      if (ef.mode === 'FULL') {
+        ally.statuses = ally.statuses.filter((s) => !NEGATIVE_STATUS_TYPES.includes(s.type));
+      } else {
+        const negIdx = ally.statuses.findIndex((s) => NEGATIVE_STATUS_TYPES.includes(s.type));
+        if (negIdx >= 0) {
+          ally.statuses = ally.statuses.filter((_, idx) => idx !== negIdx);
+          callbacks.onPopup?.(ally.x, ally.y, '정화(1)', 'INFO');
+        }
+      }
+    } else if (ef.kind === 'ALLY_HEAL_PCT' && ef.targetScope === 'AFFECTED') {
+      const amt = Math.max(ef.minAmt ?? 1, Math.round(ally.stats.maxHp * ef.pct));
+      ally.hp = Math.min(ally.stats.maxHp, ally.hp + amt);
+      if (ef.popupLabel) callbacks.onPopup?.(ally.x, ally.y, `${ef.popupLabel} ↑${amt}`, 'HEAL');
+    } else if (ef.kind === 'ALLY_STATUS' && ef.targetScope === 'AFFECTED') {
+      callbacks.applyStatus(ally, ef.status, ef.turns, caster);
+    }
+  }
+  if (skill.statusEffect && !NEGATIVE_STATUS_TYPES.includes(skill.statusEffect)) {
+    callbacks.applyStatus(ally, skill.statusEffect, skill.statusDuration ?? 2, caster);
+  }
+  if (flatAllySp > 0) {
+    ally.sp = Math.min(ally.stats.maxSp, ally.sp + flatAllySp);
+  }
+  if (allyBonusSp > 0) {
+    ally.sp = Math.min(ally.stats.maxSp, ally.sp + allyBonusSp);
+  }
+}
+
+export function applySkillSupportPostCastExtraEffects(params: {
+  caster: BattleUnit;
+  skill: SkillDef;
+  casterBonusSp: number;
+  allUnits: BattleUnit[];
+  callbacks: ExtraEffectCallbacks;
+}) {
+  const { caster, skill, casterBonusSp, allUnits, callbacks } = params;
+  const extras = getSkillExtraEffects(skill);
+
+  for (const ef of extras) {
+    if (ef.kind === 'SELF_CLEANSE_FULL' && caster.hp > 0) {
+      caster.statuses = caster.statuses.filter((s) => !NEGATIVE_STATUS_TYPES.includes(s.type));
+    } else if (ef.kind === 'SELF_HEAL_PCT' && caster.hp > 0) {
+      const amt = Math.max(ef.minAmt ?? 10, Math.round(caster.stats.maxHp * ef.pct));
+      caster.hp = Math.min(caster.stats.maxHp, caster.hp + amt);
+      if (ef.popupLabel) callbacks.onPopup?.(caster.x, caster.y, `${ef.popupLabel} ↑${amt}`, 'HEAL');
+    } else if (ef.kind === 'SELF_SP' && caster.hp > 0) {
+      caster.sp = Math.min(caster.stats.maxSp, caster.sp + ef.amount);
+      if (ef.popupLabel) callbacks.onPopup?.(caster.x, caster.y, ef.popupLabel, 'INFO');
+    } else if (ef.kind === 'SELF_GUARD' && caster.hp > 0) {
+      caster.isGuarding = true;
+    } else if (ef.kind === 'NEARBY_ENEMY_STATUS') {
+      for (const e of allUnits) {
+        if (
+          e.team !== caster.team &&
+          e.hp > 0 &&
+          manhattanDist(e.x, e.y, caster.x, caster.y) <= ef.radius
+        ) {
+          callbacks.applyStatus(e, ef.status, ef.turns, caster);
+        }
+      }
+    }
+  }
+  if (casterBonusSp > 0 && caster.hp > 0) {
+    caster.sp = Math.min(caster.stats.maxSp, caster.sp + casterBonusSp);
+  }
+}
+
+export function applySkillOffenseTargetExtraEffects(params: {
+  caster: BattleUnit;
+  skill: SkillDef;
+  enemy: BattleUnit;
+  tiles: TerrainType[][];
+  callbacks: ExtraEffectCallbacks;
+}) {
+  const { caster, skill, enemy, tiles, callbacks } = params;
+  const rng = callbacks.rng ?? Math.random;
+  const extras = getSkillExtraEffects(skill);
+  const replacesPrimary = extras.some(
+    (e) => e.kind === 'ENEMY_STATUS' && e.replacesPrimaryStatus
+  );
+
+  if (
+    enemy.hp > 0 &&
+    skill.statusEffect &&
+    !POSITIVE_STATUS_TYPES.includes(skill.statusEffect) &&
+    !replacesPrimary
+  ) {
+    callbacks.applyStatus(enemy, skill.statusEffect, skill.statusDuration ?? 2, caster);
+  }
+
+  for (const ef of extras) {
+    if (ef.kind === 'ENEMY_STATUS' && enemy.hp > 0) {
+      if (ef.chance === undefined || rng() < ef.chance) {
+        callbacks.applyStatus(enemy, ef.status, ef.turns, caster);
+        if (ef.logLabel) {
+          callbacks.onLog?.(`[${skill.name}] ${enemy.name}에게 ${ef.logLabel} 부여!`, 'SYNERGY');
+        }
+      }
+    } else if (ef.kind === 'SCORCH_TILE' && enemy.hp > 0) {
+      const cur = tiles[enemy.y]?.[enemy.x];
+      if (cur && (!ef.preserveProtected || (cur !== 'RIVER' && cur !== 'FORTRESS'))) {
+        tiles[enemy.y][enemy.x] = 'SCORCHED';
+      }
+    } else if (ef.kind === 'DISPEL_ENEMY_BUFFS' && enemy.hp > 0) {
+      const had = enemy.statuses.some((s) => POSITIVE_STATUS_TYPES.includes(s.type));
+      if (had) {
+        enemy.statuses = enemy.statuses.filter((s) => !POSITIVE_STATUS_TYPES.includes(s.type));
+        callbacks.onPopup?.(enemy.x, enemy.y, '버프 해제!', 'INFO');
+      }
+    }
+  }
+}
+
+export function applySkillOffensePostCastExtraEffects(params: {
+  caster: BattleUnit;
+  skill: SkillDef;
+  tx: number;
+  ty: number;
+  affectedAllies: BattleUnit[];
+  allUnits: BattleUnit[];
+  hadCrit: boolean;
+  kills: number;
+  callbacks: ExtraEffectCallbacks;
+}) {
+  const { caster, skill, tx, ty, affectedAllies, allUnits, hadCrit, kills, callbacks } = params;
+  if (caster.hp <= 0) return;
+  const extras = getSkillExtraEffects(skill);
+
+  if (
+    skill.statusEffect &&
+    POSITIVE_STATUS_TYPES.includes(skill.statusEffect) &&
+    skill.id !== 'reg_cheonsim_cataclysm'
+  ) {
+    callbacks.applyStatus(caster, skill.statusEffect, skill.statusDuration ?? 2, caster);
+  }
+
+  for (const ef of extras) {
+    if (ef.kind === 'ALLY_STATUS') {
+      const targets =
+        ef.targetScope === 'AROUND_CASTER'
+          ? allUnits.filter(
+              (u) =>
+                u.team === caster.team &&
+                u.hp > 0 &&
+                manhattanDist(u.x, u.y, caster.x, caster.y) <= (ef.radius ?? 1)
+            )
+          : affectedAllies;
+      for (const ally of targets) {
+        callbacks.applyStatus(ally, ef.status, ef.turns, caster);
+        if (ef.popupLabel) callbacks.onPopup?.(ally.x, ally.y, ef.popupLabel, 'INFO');
+      }
+    } else if (ef.kind === 'ALLY_SP') {
+      const targets =
+        ef.targetScope === 'AROUND_CASTER'
+          ? allUnits.filter(
+              (u) =>
+                u.team === caster.team &&
+                u.hp > 0 &&
+                manhattanDist(u.x, u.y, caster.x, caster.y) <= (ef.radius ?? 2)
+            )
+          : affectedAllies;
+      for (const ally of targets) {
+        ally.sp = Math.min(ally.stats.maxSp, ally.sp + ef.amount);
+        if (ef.popupLabel) callbacks.onPopup?.(ally.x, ally.y, ef.popupLabel, 'INFO');
+      }
+    } else if (ef.kind === 'ALLY_HEAL_PCT') {
+      const targets =
+        ef.targetScope === 'AROUND_CASTER'
+          ? allUnits.filter(
+              (u) =>
+                u.team === caster.team &&
+                u.hp > 0 &&
+                manhattanDist(u.x, u.y, caster.x, caster.y) <= (ef.radius ?? 2)
+            )
+          : affectedAllies;
+      for (const ally of targets) {
+        const amt = Math.max(ef.minAmt ?? 6, Math.round(ally.stats.maxHp * ef.pct));
+        ally.hp = Math.min(ally.stats.maxHp, ally.hp + amt);
+        if (ef.popupLabel) callbacks.onPopup?.(ally.x, ally.y, `${ef.popupLabel} ↑${amt}`, 'HEAL');
+      }
+    } else if (ef.kind === 'ALLY_HEAL_MAG' && caster.team === 'ALLY') {
+      const radius = ef.radius ?? 2;
+      const minAmt = ef.minAmt ?? 10;
+      const wounded = allUnits.filter(
+        (u) =>
+          u.team === 'ALLY' &&
+          u.hp > 0 &&
+          (!ef.woundedOnly || u.hp < u.stats.maxHp) &&
+          (manhattanDist(u.x, u.y, tx, ty) <= radius ||
+            (Boolean(ef.aroundTargetOrCaster) &&
+              manhattanDist(u.x, u.y, caster.x, caster.y) <= radius))
+      );
+      if (wounded.length > 0) {
+        const healAmt = Math.max(minAmt, Math.round(caster.stats.mag * ef.ratio));
+        for (const wa of wounded) {
+          wa.hp = Math.min(wa.stats.maxHp, wa.hp + healAmt);
+          callbacks.onPopup?.(wa.x, wa.y, `${ef.popupLabel ?? '치료'} ↑${healAmt}`, 'HEAL');
+        }
+        callbacks.onLog?.(
+          `[${skill.name}] 주변 아군 ${wounded.length}부대 병력 ${healAmt} 보조 치료!`,
+          'HEAL'
+        );
+      }
+    } else if (ef.kind === 'ADJACENT_ALLY_HEAL_PCT' && caster.team === 'ALLY') {
+      const adjAlly = allUnits.find(
+        (u) =>
+          u.team === 'ALLY' &&
+          u.uid !== caster.uid &&
+          u.hp > 0 &&
+          manhattanDist(u.x, u.y, caster.x, caster.y) <= 1
+      );
+      if (adjAlly) {
+        const amt = Math.max(ef.minAmt ?? 10, Math.round(adjAlly.stats.maxHp * ef.pct));
+        adjAlly.hp = Math.min(adjAlly.stats.maxHp, adjAlly.hp + amt);
+        callbacks.onPopup?.(adjAlly.x, adjAlly.y, `인의 ↑${amt}`, 'HEAL');
+      }
+    } else if (ef.kind === 'SELF_STATUS') {
+      if (ef.condition === 'ON_CRIT_OR_KILL' && !hadCrit && kills <= 0) continue;
+      callbacks.applyStatus(caster, ef.status, ef.turns, caster);
+      if (ef.popupLabel) callbacks.onPopup?.(caster.x, caster.y, ef.popupLabel, 'INFO');
+      if (ef.logLabel) callbacks.onLog?.(ef.logLabel, 'SYNERGY');
+    } else if (ef.kind === 'SELF_HEAL_PCT') {
+      const amt = Math.max(ef.minAmt ?? 10, Math.round(caster.stats.maxHp * ef.pct));
+      caster.hp = Math.min(caster.stats.maxHp, caster.hp + amt);
+      callbacks.onPopup?.(caster.x, caster.y, `${ef.popupLabel ?? '회복'} ↑${amt}`, 'HEAL');
+    } else if (ef.kind === 'SELF_SP') {
+      caster.sp = Math.min(caster.stats.maxSp, caster.sp + ef.amount);
+      if (ef.popupLabel) callbacks.onPopup?.(caster.x, caster.y, ef.popupLabel, 'INFO');
+    }
+  }
+}
+
 
 
 

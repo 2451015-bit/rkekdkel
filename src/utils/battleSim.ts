@@ -63,10 +63,16 @@ import {
   POSITIVE_STATUS_TYPES,
   SINGLE_CLEANSE_SKILL_IDS,
   applyEnemyArchetypeToStats,
+  applySkillHealExtraEffects,
+  applySkillOffensePostCastExtraEffects,
+  applySkillOffenseTargetExtraEffects,
+  applySkillSupportAllyExtraEffects,
+  applySkillSupportPostCastExtraEffects,
   calculateEnemyDerived,
   calculateHeroCoreAndDerived,
   computeCitadelStratagemOpBonus,
   computeEffectiveStatusChance,
+  computeSupportSkillSpBonuses,
   computeYellowTurbanWoundedReturnPulse,
   evaluateCollections,
   evaluateLegionResonance,
@@ -121,6 +127,7 @@ import {
   unitHasSkill,
   normalizeSpecialRegiments,
   previewAttackDamage,
+  resolvePhysicalLinkAttackCandidates,
   resolveSimgongConsecutiveStrikes,
   unitHasArmor,
   unitHasTreasure,
@@ -1252,26 +1259,20 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       const scaleMult = getSkillPowerMultiplier(skillLv, skill);
       const weaponHealMult = getWeaponHealBonusMult(caster);
       const castleHealMult = caster.team === 'ALLY' ? 1 + (castleBuffs.healBonusPct ?? 0) / 100 : 1;
-      for (const ally of affected.filter((u) => u.team === caster.team)) {
+      const healAllies = affected.filter((u) => u.team === caster.team);
+      for (const ally of healAllies) {
         const healAmt = Math.round((caster.stats.mag * skill.powerRatio * scaleMult * 0.9 + 45) * weaponHealMult * castleHealMult);
         ally.hp = Math.min(ally.stats.maxHp, ally.hp + healAmt);
-        if (FULL_CLEANSE_SKILL_IDS.has(skill.id)) {
-          ally.statuses = ally.statuses.filter((s) => !NEGATIVE_STATUS_TYPES.includes(s.type));
-        } else if (SINGLE_CLEANSE_SKILL_IDS.has(skill.id)) {
-          const negIdx = ally.statuses.findIndex((s) => NEGATIVE_STATUS_TYPES.includes(s.type));
-          if (negIdx >= 0) ally.statuses = ally.statuses.filter((_, i) => i !== negIdx);
-        }
-        if (skill.id === 'bk_mythic_hetu_oracle') {
-          ally.sp = Math.min(ally.stats.maxSp, ally.sp + 12);
-        }
-        if (skill.statusEffect && !NEGATIVE_STATUS_TYPES.includes(skill.statusEffect)) {
-          applyStatus(ally, skill.statusEffect, skill.statusDuration ?? 2);
-        }
-        if (skill.id === 'awk_peach_sanctuary') {
-          applyStatus(ally, 'ATK_UP', 2);
-          ally.sp = Math.min(ally.stats.maxSp, ally.sp + 20);
-        }
       }
+      applySkillHealExtraEffects({
+        caster,
+        skill,
+        affectedAllies: healAllies,
+        callbacks: {
+          applyStatus: (target, st, turns, src) => applyStatus(target, st, turns, src),
+          rng,
+        },
+      });
       if (isCheonsimRegimentUnit(caster)) {
         const cLv = Math.max(1, caster.specialRegimentLevel ?? 1);
         const healPct = (8 + (cLv - 1)) / 100;
@@ -1289,27 +1290,12 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
 
     if (skill.type === 'SUPPORT') {
       const isNegativeSupport = Boolean(skill.statusEffect && NEGATIVE_STATUS_TYPES.includes(skill.statusEffect));
-      const bonusSp =
-        skill.id === 'awk_imperial_expedition'
-          ? 25
-          : skill.id === 'awk_imperial_purge'
-          ? 20
-          : skill.id === 'sig_hegemon_command' || skill.id === 'sig_minister_scheme'
-          ? (skillLv - 1) * 6
-          : skill.id === 'tac_spear_wall'
-          ? (skillLv - 1) * 5
-          : (skillLv - 1) * 4;
-      const flatAllySp =
-        skill.id === 'sk_byeolmo'
-          ? 6
-          : skill.id === 'tg_sp_supply' ||
-            skill.id === 'rlt_sk_shadow_cloak' ||
-            skill.id === 'sig_king_maker_edict' ||
-            skill.id === 'sig_wu_sovereign_banner'
-          ? 10
-          : skill.id === 'rlt_sk_crown_order' || skill.id === 'sig_wu_alliance_pact'
-          ? 8
-          : 0;
+      const { allyBonusSp, casterBonusSp, flatAllySp } = computeSupportSkillSpBonuses(skill, skillLv);
+      const extraCallbacks = {
+        applyStatus: (target: BattleUnit, st: BattleUnit['statuses'][number]['type'], turns: number, src?: BattleUnit) =>
+          applyStatus(target, st, turns, src),
+        rng,
+      };
 
       if (isNegativeSupport && skill.statusEffect) {
         const negDur = skill.statusDuration ?? 2;
@@ -1324,96 +1310,16 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         }
       } else {
         for (const ally of affected.filter((u) => u.team === caster.team)) {
-          if (skill.id === 'hlm_clear_mind' || skill.id === 'rng_dragon_sovereign') {
-            const negIdx = ally.statuses.findIndex((s) => NEGATIVE_STATUS_TYPES.includes(s.type));
-            if (negIdx >= 0) ally.statuses = ally.statuses.filter((_, i) => i !== negIdx);
-          }
-          if (skill.id === 'rng_mythic_taiji_harmony') {
-            ally.statuses = ally.statuses.filter((s) => !NEGATIVE_STATUS_TYPES.includes(s.type));
-            ally.hp = Math.min(ally.stats.maxHp, ally.hp + Math.max(12, Math.round(ally.stats.maxHp * 0.12)));
-            ally.sp = Math.min(ally.stats.maxSp, ally.sp + 12);
-          }
-          if (skill.statusEffect && !NEGATIVE_STATUS_TYPES.includes(skill.statusEffect)) {
-            applyStatus(ally, skill.statusEffect, skill.statusDuration ?? 2);
-          }
-          if (
-            skill.id === 'tac_iron_aegis' ||
-            skill.id === 'tg_iron_fortress' ||
-            skill.id === 'rlt_sk_golden_wall' ||
-            skill.id === 'sig_xusheng_false_wall' ||
-            skill.id === 'arm_myeonggwang_bulwark' ||
-            skill.id === 'arm_mythic_xuanwu_aegis' ||
-            skill.id === 'arm_iron_thorns' ||
-            skill.id === 'bk_sunzi_stratagem' ||
-            skill.id === 'shp_swift_oar' ||
-            skill.id === 'hlm_mythic_sovereign_gaze' ||
-            skill.id === 'flg_mythic_sky_command' ||
-            skill.id === 'awk_imperial_purge' ||
-            skill.id === 'nur_xunyu_6'
-          ) {
-            applyStatus(ally, 'DEF_UP', skill.id === 'nur_xunyu_6' ? 3 : 2);
-          }
-          if (
-            skill.id === 'sig_hegemon_command' ||
-            skill.id === 'sig_minister_scheme' ||
-            skill.id === 'awk_imperial_expedition' ||
-            skill.id === 'awk_imperial_purge' ||
-            skill.id === 'reg_suho_bangpae' ||
-            skill.id === 'awk_xusheng_river_bastion' ||
-            skill.id === 'arm_myeonggwang_bulwark' ||
-            skill.id === 'arm_mythic_xuanwu_aegis' ||
-            skill.id === 'arm_bagua_sanctum' ||
-            skill.id === 'arm_iron_thorns' ||
-            skill.id === 'hlm_tiger_guard' ||
-            skill.id === 'hrs_dilu_leap_skill' ||
-            skill.id === 'rng_mythic_taiji_harmony' ||
-            skill.id === 'flg_imperial_mandate' ||
-            skill.id === 'flg_mythic_sky_command' ||
-            skill.id === 'nur_wangyun_6'
-          ) {
-            applyStatus(ally, 'SHIELD', skill.id === 'nur_wangyun_6' ? 3 : 2);
-          }
-          if (
-            skill.id === 'rng_dragon_sovereign' ||
-            skill.id === 'rng_mythic_taiji_harmony' ||
-            skill.id === 'sig_wu_alliance_pact' ||
-            skill.id === 'awk_xusheng_river_bastion' ||
-            skill.id === 'nur_caocao_6'
-          ) {
-            applyStatus(ally, 'ATK_UP', 2);
-          }
-          if (skill.id === 'flg_imperial_mandate') {
-            ally.hp = Math.min(ally.stats.maxHp, ally.hp + Math.max(10, Math.round(ally.stats.maxHp * 0.12)));
-          }
-          if (skill.id === 'flg_mythic_sky_command') {
-            ally.sp = Math.min(ally.stats.maxSp, ally.sp + 12);
-          }
-          if (skill.id === 'arm_gale_evasion' || skill.id === 'gnt_steady_aim') {
-            if (skill.id === 'arm_gale_evasion') applyStatus(ally, 'SHIELD', 1);
-            ally.sp = Math.min(ally.stats.maxSp, ally.sp + 8);
-          }
-          if (skill.id === 'rng_jade_focus') {
-            ally.sp = Math.min(ally.stats.maxSp, ally.sp + 10);
-          }
-          if (skill.id === 'arm_bagua_sanctum') {
-            const negIdx = ally.statuses.findIndex((s) => NEGATIVE_STATUS_TYPES.includes(s.type));
-            if (negIdx >= 0) ally.statuses = ally.statuses.filter((_, i) => i !== negIdx);
-            ally.sp = Math.min(ally.stats.maxSp, ally.sp + 10);
-          }
-          if (skill.id === 'arm_steady_guard') {
-            ally.hp = Math.min(ally.stats.maxHp, ally.hp + Math.max(10, Math.round(ally.stats.maxHp * 0.12)));
-          }
-          if (skill.id === 'awk_xusheng_river_bastion') {
-            ally.hp = Math.min(ally.stats.maxHp, ally.hp + Math.max(12, Math.round(ally.stats.maxHp * 0.2)));
-          }
-          if (skill.id === 'awk_imperial_purge') {
-            ally.hp = Math.min(ally.stats.maxHp, ally.hp + Math.round(ally.stats.maxHp * 0.15));
-          }
-          if (flatAllySp > 0) {
-            ally.sp = Math.min(ally.stats.maxSp, ally.sp + flatAllySp);
-          }
-          if (bonusSp > 0 && skill.id !== 'tac_spear_wall') {
-            ally.sp = Math.min(ally.stats.maxSp, ally.sp + bonusSp);
+          applySkillSupportAllyExtraEffects({
+            caster,
+            skill,
+            ally,
+            allyBonusSp,
+            flatAllySp,
+            callbacks: extraCallbacks,
+          });
+          if (skill.id === 'reg_suho_bangpae') {
+            applyStatus(ally, 'SHIELD', 2);
           }
           if (skill.id === 'reg_taepyeong_bujeok') {
             applyStatus(ally, 'SHIELD', 2);
@@ -1421,48 +1327,18 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
           }
         }
       }
+      applySkillSupportPostCastExtraEffects({
+        caster,
+        skill,
+        casterBonusSp,
+        allUnits: units,
+        callbacks: extraCallbacks,
+      });
       if (skill.id === 'reg_taepyeong_bujeok' && caster.team === 'ALLY' && caster.hp > 0) {
         triggerYellowTurbanPulse(caster, Math.round(caster.stats.maxHp * 0.18));
       }
-      if (skill.id === 'arm_myeonggwang_bulwark' && caster.hp > 0) {
-        caster.hp = Math.min(caster.stats.maxHp, caster.hp + Math.max(10, Math.round(caster.stats.maxHp * 0.1)));
-      }
-      if (skill.id === 'arm_mythic_xuanwu_aegis' && caster.hp > 0) {
-        caster.statuses = caster.statuses.filter((s) => !NEGATIVE_STATUS_TYPES.includes(s.type));
-        caster.hp = Math.min(caster.stats.maxHp, caster.hp + Math.max(15, Math.round(caster.stats.maxHp * 0.18)));
-      }
-      if (skill.id === 'flg_commander_charge' && caster.hp > 0) {
-        caster.sp = Math.min(caster.stats.maxSp, caster.sp + 10);
-      }
-      if (skill.id === 'hrs_dilu_leap_skill' && caster.hp > 0) {
-        caster.hp = Math.min(caster.stats.maxHp, caster.hp + Math.max(10, Math.round(caster.stats.maxHp * 0.1)));
-      }
-      if (skill.id === 'arm_iron_thorns') {
-        for (const e of units) {
-          if (e.team !== caster.team && e.hp > 0 && manhattanDist(e.x, e.y, caster.x, caster.y) <= 1) {
-            applyStatus(e, 'SLOW', 1);
-          }
-        }
-      }
-      if (skill.id === 'hlm_fengchi_roar') {
-        for (const e of units) {
-          if (e.team !== caster.team && e.hp > 0 && manhattanDist(e.x, e.y, caster.x, caster.y) <= 1) {
-            applyStatus(e, 'MORALE_DOWN', 2);
-          }
-        }
-      }
-      if (skill.id === 'hlm_mythic_sovereign_gaze') {
-        for (const e of units) {
-          if (e.team !== caster.team && e.hp > 0 && manhattanDist(e.x, e.y, caster.x, caster.y) <= 2) {
-            applyStatus(e, 'MORALE_DOWN', 2);
-          }
-        }
-      }
-      if (skill.id === 'reg_suho_bangpae' || skill.id === 'sig_xusheng_false_wall') {
+      if (skill.id === 'reg_suho_bangpae') {
         caster.isGuarding = true;
-      }
-      if (skill.id === 'tac_spear_wall' && bonusSp > 0) {
-        caster.sp = Math.min(caster.stats.maxSp, caster.sp + bonusSp);
       }
       if (skill.id === 'reg_eumseong_gucho') {
         const guchoRadius =
@@ -1549,6 +1425,12 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       return;
     }
 
+    const offCallbacks = {
+      applyStatus: (target: BattleUnit, st: BattleUnit['statuses'][number]['type'], turns: number, src?: BattleUnit) =>
+        applyStatus(target, st, turns, src),
+      rng,
+    };
+
     let hadCrit = false;
     let kills = 0;
     let totalSkillDmg = 0;
@@ -1628,27 +1510,15 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         }
       }
       if (prevHp > 0 && enemy.hp === 0) kills++;
-      if (
-        enemy.hp > 0 &&
-        skill.statusEffect &&
-        !POSITIVE_STATUS_TYPES.includes(skill.statusEffect) &&
-        skill.id !== 'wpn_taigong_decree' &&
-        skill.id !== 'bk_taiping_storm' &&
-        skill.id !== 'gnt_bawang_smash' &&
-        skill.id !== 'gnt_mythic_qilin_breaker'
-      ) {
-        applyStatus(enemy, skill.statusEffect, skill.statusDuration ?? 2);
-      }
-      if (enemy.hp > 0 && skill.id === 'awk_dongfeng_cataclysm') {
-        if (tiles[enemy.y]?.[enemy.x] && tiles[enemy.y][enemy.x] !== 'RIVER' && tiles[enemy.y][enemy.x] !== 'FORTRESS') {
-          tiles[enemy.y][enemy.x] = 'SCORCHED';
-        }
-      }
+      applySkillOffenseTargetExtraEffects({
+        caster,
+        skill,
+        enemy,
+        tiles,
+        callbacks: offCallbacks,
+      });
       if (enemy.hp > 0 && skill.id === 'reg_cheonsim_cataclysm') {
         enemy.statuses = enemy.statuses.filter((s) => !POSITIVE_STATUS_TYPES.includes(s.type));
-      }
-      if (enemy.hp > 0 && skill.id === 'awk_xuexu_dragon_formation') {
-        applyStatus(enemy, 'MORALE_DOWN', 2);
       }
       if (enemy.hp > 0 && skill.id === 'reg_jangpan_hohyo') {
         const confChance =
@@ -1669,30 +1539,6 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         const stunChance =
           caster.specialRegimentId === 'hyeonmu_cheolong' && caster.specialRegimentHeirloomActive ? 0.75 : 0.45;
         if (rng() < stunChance) applyStatus(enemy, 'STUN', 1, caster);
-      }
-      if (enemy.hp > 0 && skill.id === 'awk_haozhao_iron_bastion') {
-        applyStatus(enemy, 'MORALE_DOWN', 2, caster);
-      }
-      if (enemy.hp > 0 && skill.id === 'wpn_taigong_decree') {
-        applyStatus(enemy, 'MORALE_DOWN', 2);
-        if (rng() < 0.45) {
-          applyStatus(enemy, 'CONFUSION', 1);
-        }
-      }
-      if (enemy.hp > 0 && skill.id === 'bk_taiping_storm' && rng() < 0.45) {
-        applyStatus(enemy, 'CONFUSION', 1);
-      }
-      if (enemy.hp > 0 && skill.id === 'gnt_bawang_smash' && rng() < 0.38) {
-        applyStatus(enemy, 'STUN', 1);
-      }
-      if (enemy.hp > 0 && skill.id === 'gnt_mythic_qilin_breaker' && rng() < 0.5) {
-        applyStatus(enemy, 'STUN', 1);
-      }
-      if (enemy.hp > 0 && skill.id === 'wpn_mythic_kunlun_tempest') {
-        applyStatus(enemy, 'BURN', 2);
-      }
-      if (enemy.hp > 0 && skill.id === 'shp_mythic_tidal_cataclysm') {
-        applyStatus(enemy, 'MORALE_DOWN', 2);
       }
       if (enemy.hp > 0 && skill.id === 'reg_cheonroe_nakroe') {
         applyStatus(enemy, 'SLOW', 1);
@@ -1730,39 +1576,11 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         ally.hp = Math.min(ally.stats.maxHp, ally.hp + Math.max(14, Math.round(ally.stats.maxHp * 0.14)));
       }
     }
-    if (skill.id === 'awk_xuezong_mandate_scroll' && caster.hp > 0) {
-      for (const ally of affected.filter((u) => u.team === caster.team)) {
-        applyStatus(ally, 'ATK_UP', 2);
-        applyStatus(ally, 'DEF_UP', 2);
-      }
-    }
-    if (skill.id === 'sig_xuezong_wu_chronicle' && caster.hp > 0) {
-      for (const ally of units) {
-        if (ally.team === caster.team && ally.hp > 0 && manhattanDist(ally.x, ally.y, caster.x, caster.y) <= 2) {
-          ally.sp = Math.min(ally.stats.maxSp, ally.sp + 6);
-          ally.hp = Math.min(ally.stats.maxHp, ally.hp + Math.max(6, Math.round(ally.stats.maxHp * 0.06)));
-        }
-      }
-    }
-    if (skill.id === 'awk_tianyu_hearts_unified' && caster.hp > 0) {
-      for (const ally of units) {
-        if (ally.team === caster.team && ally.hp > 0 && manhattanDist(ally.x, ally.y, caster.x, caster.y) <= 2) {
-          ally.sp = Math.min(ally.stats.maxSp, ally.sp + 8);
-        }
-      }
-    }
     if (skill.id === 'reg_simgong_harmony' && caster.hp > 0) {
       for (const ally of units) {
         if (ally.team === caster.team && ally.hp > 0 && manhattanDist(ally.x, ally.y, caster.x, caster.y) <= 2) {
           ally.hp = Math.min(ally.stats.maxHp, ally.hp + Math.max(10, Math.round(ally.stats.maxHp * 0.1)));
           ally.sp = Math.min(ally.stats.maxSp, ally.sp + 8);
-        }
-      }
-    }
-    if (skill.id === 'awk_xuexu_dragon_formation' && caster.hp > 0) {
-      for (const ally of units) {
-        if (ally.team === caster.team && ally.hp > 0 && manhattanDist(ally.x, ally.y, caster.x, caster.y) <= 1) {
-          applyStatus(ally, 'ATK_UP', 2);
         }
       }
     }
@@ -1802,78 +1620,23 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         caster.hp = Math.min(caster.stats.maxHp, caster.hp + Math.max(4, Math.round(totalSkillDmg * (rpgTotals.lifeStealPct / 100))));
       }
     }
-    if (
-      caster.hp > 0 &&
-      skill.statusEffect &&
-      POSITIVE_STATUS_TYPES.includes(skill.statusEffect) &&
-      skill.id !== 'reg_cheonsim_cataclysm'
-    ) {
-      applyStatus(caster, skill.statusEffect, skill.statusDuration ?? 2);
-    }
-    if ((skill.id === 'reg_jangpan_hohyo' || skill.id === 'sig_haozhao_chencang_wall' || skill.id === 'sig_xuexu_southern_pike') && caster.hp > 0) {
+
+    applySkillOffensePostCastExtraEffects({
+      caster,
+      skill,
+      tx,
+      ty,
+      affectedAllies: affected.filter((u) => u.team === caster.team),
+      allUnits: units,
+      hadCrit,
+      kills,
+      callbacks: offCallbacks,
+    });
+    if (skill.id === 'reg_jangpan_hohyo' && caster.hp > 0) {
       applyStatus(caster, 'DEF_UP', 2);
     }
     if (skill.id === 'reg_banseok_eungho' && caster.hp > 0) {
       caster.hp = Math.min(caster.stats.maxHp, caster.hp + Math.max(8, Math.round(caster.stats.maxHp * 0.14)));
-    }
-    if (skill.id === 'awk_haozhao_iron_bastion' && caster.hp > 0) {
-      applyStatus(caster, 'SHIELD', 2);
-      caster.hp = Math.min(caster.stats.maxHp, caster.hp + Math.max(10, Math.round(caster.stats.maxHp * 0.18)));
-    }
-    if (skill.id === 'awk_white_dragon_tempest' && caster.hp > 0) {
-      applyStatus(caster, 'SHIELD', 2);
-    }
-    if (skill.id === 'sig_tianyu_frontier_pacify' && caster.hp > 0) {
-      caster.sp = Math.min(caster.stats.maxSp, caster.sp + 10);
-    }
-    if (skill.id === 'sig_xuesolan_plum_blade' && caster.hp > 0) {
-      caster.sp = Math.min(caster.stats.maxSp, caster.sp + 8);
-    }
-    if (skill.id === 'awk_xuesolan_lunar_tempest' && caster.hp > 0) {
-      caster.hp = Math.min(caster.stats.maxHp, caster.hp + Math.max(12, Math.round(caster.stats.maxHp * 0.18)));
-    }
-    if (skill.id === 'wpn_yitian_verdict' && (hadCrit || kills > 0) && caster.hp > 0) {
-      applyStatus(caster, 'ATK_UP', 1);
-    }
-    if (
-      (skill.id === 'gnt_bracer_strike' ||
-        skill.id === 'hrs_chitu_charge_skill' ||
-        skill.id === 'hrs_mythic_celestial_rush' ||
-        skill.id === 'wpn_mythic_xuanyuan_slash') &&
-      caster.hp > 0
-    ) {
-      applyStatus(caster, 'ATK_UP', skill.id === 'wpn_mythic_xuanyuan_slash' ? 2 : 1);
-    }
-    if ((skill.id === 'shp_dragon_ram' || skill.id === 'shp_mythic_tidal_cataclysm') && caster.hp > 0) {
-      applyStatus(caster, 'SHIELD', 2);
-    }
-    if (skill.id === 'wpn_taigong_decree' && caster.hp > 0) {
-      caster.sp = Math.min(caster.stats.maxSp, caster.sp + 12);
-    }
-    if (skill.id === 'bk_taiping_storm' && caster.hp > 0) {
-      caster.sp = Math.min(caster.stats.maxSp, caster.sp + 10);
-    }
-    if (skill.id === 'wpn_feather_gale' && caster.team === 'ALLY') {
-      const healAmt = Math.max(14, Math.round(caster.stats.mag * 0.25));
-      for (const wa of units) {
-        if (
-          wa.team === 'ALLY' &&
-          wa.hp > 0 &&
-          wa.hp < wa.stats.maxHp &&
-          (manhattanDist(wa.x, wa.y, tx, ty) <= 1 || manhattanDist(wa.x, wa.y, caster.x, caster.y) <= 1)
-        ) {
-          wa.hp = Math.min(wa.stats.maxHp, wa.hp + healAmt);
-        }
-      }
-    }
-    if (skill.id === 'wpn_twin_oath_slash' && caster.team === 'ALLY' && caster.hp > 0) {
-      applyStatus(caster, 'DEF_UP', 1);
-      const adjAlly = units.find(
-        (u) => u.team === 'ALLY' && u.uid !== caster.uid && u.hp > 0 && manhattanDist(u.x, u.y, caster.x, caster.y) <= 1
-      );
-      if (adjAlly) {
-        adjAlly.hp = Math.min(adjAlly.stats.maxHp, adjAlly.hp + Math.max(12, Math.round(adjAlly.stats.maxHp * 0.08)));
-      }
     }
     if (
       skill.type === 'PHYSICAL' &&
@@ -1888,6 +1651,39 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         const nDmg = Math.max(10, Math.round(caster.stats.atk * 0.15));
         for (const adj of adjEnemies) {
           adj.hp = Math.max(0, adj.hp - nDmg);
+        }
+      }
+    }
+    // 조건부 물리 연계: 물리 스킬(PHYSICAL)에 한해서만 연계 공격 발동 (책략 STRATAGEM 전면 금지)
+    if (skill.type === 'PHYSICAL' && caster.team === 'ALLY' && caster.hp > 0) {
+      const survivingEnemy = targets.find((e) => e.hp > 0);
+      if (survivingEnemy) {
+        const linkPlan = resolvePhysicalLinkAttackCandidates({
+          attacker: caster,
+          defender: survivingEnemy,
+          allUnits: units,
+          tiles,
+          bonds,
+          triggerKind: 'PHYSICAL',
+          wonsaTurnUses,
+        });
+        for (const archer of linkPlan.archers) {
+          if (survivingEnemy.hp <= 0) break;
+          const isGong = archer.specialRegimentId === 'gongyaoji_guard' && archer.specialRegimentHeirloomActive;
+          const ratio = isGong ? 0.6 : archer.troopClass === 'crossbowman' ? 0.38 : 0.32;
+          survivingEnemy.hp = Math.max(0, survivingEnemy.hp - Math.max(10, Math.round(archer.stats.atk * ratio)));
+        }
+        if (survivingEnemy.hp > 0 && linkPlan.wonsaAssist) {
+          wonsaTurnUses++;
+          const isMythicWonsa = linkPlan.wonsaAssist.equippedWeaponTemplateId === 'wpn_seondeung_sinno';
+          survivingEnemy.hp = Math.max(
+            0,
+            survivingEnemy.hp - Math.max(12, Math.round(linkPlan.wonsaAssist.stats.atk * (isMythicWonsa ? 0.52 : 0.48)))
+          );
+        }
+        if (survivingEnemy.hp > 0 && linkPlan.wingman) {
+          const wDmg = Math.max(10, Math.round(linkPlan.wingman.ally.stats.atk * linkPlan.wingman.dmgRatio));
+          survivingEnemy.hp = Math.max(0, survivingEnemy.hp - wDmg);
         }
       }
     }
@@ -2095,36 +1891,33 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         adj.hp = Math.max(0, adj.hp - nDmg);
       }
     }
-    if (defender.hp > 0 && attacker.team === 'ALLY') {
-      const archers = getSupportingArchers(attacker, defender, units, tiles);
-      for (const archer of archers.slice(0, 2)) {
+    if (defender.hp > 0) {
+      const linkPlan = resolvePhysicalLinkAttackCandidates({
+        attacker,
+        defender,
+        allUnits: units,
+        tiles,
+        bonds,
+        triggerKind: 'BASIC',
+        wonsaTurnUses,
+      });
+      for (const archer of linkPlan.archers) {
         if (defender.hp <= 0) break;
         const isGong = archer.specialRegimentId === 'gongyaoji_guard' && archer.specialRegimentHeirloomActive;
         const ratio = isGong ? 0.6 : archer.troopClass === 'crossbowman' ? 0.38 : 0.32;
         defender.hp = Math.max(0, defender.hp - Math.max(10, Math.round(archer.stats.atk * ratio)));
       }
-      if (defender.hp > 0) {
-        const bowHelper = units.find((u) => {
-          if (u.team !== 'ALLY' || u.uid === attacker.uid || u.hp <= 0) return false;
-          const hasWonsaBow = u.equippedWeaponTemplateId === 'wpn_yeonju_wonsa_bow';
-          const hasSeondeungWonsa =
-            u.equippedWeaponTemplateId === 'wpn_seondeung_sinno' &&
-            (u.equippedSkillIds?.includes('wpn_yeonju') ?? false);
-          if (!hasWonsaBow && !hasSeondeungWonsa) return false;
-          return (
-            manhattanDist(u.x, u.y, defender.x, defender.y) <=
-              Math.max(3, getEffectiveAttackRange(u, tiles[u.y][u.x])) &&
-            wonsaTurnUses < getWonsaMaxAssistsPerTurn(u.str ?? 18)
-          );
-        });
-        if (bowHelper) {
-          wonsaTurnUses++;
-          const isMythicWonsa = bowHelper.equippedWeaponTemplateId === 'wpn_seondeung_sinno';
-          defender.hp = Math.max(
-            0,
-            defender.hp - Math.max(12, Math.round(bowHelper.stats.atk * (isMythicWonsa ? 0.52 : 0.48)))
-          );
-        }
+      if (defender.hp > 0 && linkPlan.wonsaAssist) {
+        wonsaTurnUses++;
+        const isMythicWonsa = linkPlan.wonsaAssist.equippedWeaponTemplateId === 'wpn_seondeung_sinno';
+        defender.hp = Math.max(
+          0,
+          defender.hp - Math.max(12, Math.round(linkPlan.wonsaAssist.stats.atk * (isMythicWonsa ? 0.52 : 0.48)))
+        );
+      }
+      if (defender.hp > 0 && linkPlan.wingman) {
+        const wDmg = Math.max(10, Math.round(linkPlan.wingman.ally.stats.atk * linkPlan.wingman.dmgRatio));
+        defender.hp = Math.max(0, defender.hp - wDmg);
       }
     }
 

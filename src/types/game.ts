@@ -480,6 +480,128 @@ export interface SkillPassiveStatBonuses {
   dmgReductionPct?: number;
 }
 
+export type SkillEffectFamily =
+  | 'FIRE_BURN'
+  | 'FREEZE_SLOW'
+  | 'LIGHTNING_STUN'
+  | 'AOE_CONFUSION'
+  | 'SINGLE_CONFUSION'
+  | 'MORALE_DOWN'
+  | 'ROUT'
+  | 'AOE_PHYSICAL'
+  | 'SINGLE_PHYSICAL'
+  | 'RANGED_ATTACK'
+  | 'HEAL'
+  | 'CLEANSE'
+  | 'SHIELD'
+  | 'ATK_UP'
+  | 'DEF_UP'
+  | 'COUNTER'
+  | 'EVADE'
+  | 'SP_RESTORE'
+  | 'DOT'
+  | 'BONUS_DAMAGE'
+  | 'PASSIVE_STAT';
+
+export type SkillAcquisitionSource =
+  | 'BASIC'
+  | 'GACHA'
+  | 'SIGNATURE'
+  | 'NURTURE'
+  | 'AWAKENED'
+  | 'TRAINING'
+  | 'EQUIPMENT'
+  | 'MASTER'
+  | 'REGIMENT';
+
+export type SkillExtraEffect =
+  | {
+      kind: 'MULTI_HIT';
+      fixedHits?: number;
+      useYeonjuFormula?: boolean;
+      shotLabel: string;
+      postStatus?: StatusEffectType;
+      postStatusTurns?: number;
+    }
+  | { kind: 'CLEANSE_ALLY'; mode: 'FULL' | 'ONE' }
+  | { kind: 'DISPEL_ENEMY_BUFFS' }
+  | {
+      kind: 'ENEMY_STATUS';
+      status: StatusEffectType;
+      turns: number;
+      chance?: number;
+      replacesPrimaryStatus?: boolean;
+      logLabel?: string;
+    }
+  | { kind: 'SCORCH_TILE'; preserveProtected?: boolean }
+  | {
+      kind: 'ALLY_HEAL_PCT';
+      pct: number;
+      minAmt?: number;
+      radius?: number;
+      targetScope?: 'AFFECTED' | 'AROUND_CASTER';
+      popupLabel?: string;
+    }
+  | {
+      kind: 'ALLY_HEAL_MAG';
+      ratio: number;
+      minAmt?: number;
+      radius?: number;
+      woundedOnly?: boolean;
+      aroundTargetOrCaster?: boolean;
+      popupLabel?: string;
+    }
+  | {
+      kind: 'ALLY_SP';
+      amount: number;
+      radius?: number;
+      targetScope?: 'AFFECTED' | 'AROUND_CASTER';
+      popupLabel?: string;
+    }
+  | {
+      kind: 'ALLY_STATUS';
+      status: StatusEffectType;
+      turns: number;
+      radius?: number;
+      targetScope?: 'AFFECTED' | 'AROUND_CASTER';
+      popupLabel?: string;
+    }
+  | {
+      kind: 'NEARBY_ENEMY_STATUS';
+      status: StatusEffectType;
+      turns: number;
+      radius: number;
+    }
+  | {
+      kind: 'SELF_STATUS';
+      status: StatusEffectType;
+      turns: number;
+      condition?: 'ALWAYS' | 'ON_CRIT_OR_KILL';
+      popupLabel?: string;
+      logLabel?: string;
+    }
+  | {
+      kind: 'SELF_HEAL_PCT';
+      pct: number;
+      minAmt?: number;
+      popupLabel?: string;
+    }
+  | {
+      kind: 'SELF_SP';
+      amount: number;
+      popupLabel?: string;
+    }
+  | { kind: 'SELF_CLEANSE_FULL' }
+  | { kind: 'SELF_GUARD' }
+  | { kind: 'ADJACENT_ALLY_HEAL_PCT'; pct: number; minAmt?: number }
+  | { kind: 'SUPPORT_LEVEL_SP_BONUS'; perLevel: number; fixedAmount?: number; target: 'ALLY' | 'CASTER' };
+
+export interface TrainingSkillChoiceOption {
+  skillId: string;
+  grade: SkillBookGrade;
+  initialLevel: number;
+}
+
 export interface SkillDef {
   id: string;
   name: string;
@@ -488,6 +610,12 @@ export interface SkillDef {
   levelSystem?: SkillLevelSystemMode;
   maxStage?: number;
   skillCategory?: SkillCategory;
+  effectFamily?: SkillEffectFamily;
+  acquisitionSource?: SkillAcquisitionSource;
+  sharedEffectTemplateId?: string;
+  extraEffects?: SkillExtraEffect[];
+  critRateBonus?: number;
+  isRangedAttackSkill?: boolean;
   exclusiveHeroId?: string;
   unlockLevel?: number;
   passiveStatBonuses?: SkillPassiveStatBonuses;
