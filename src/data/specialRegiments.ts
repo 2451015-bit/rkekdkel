@@ -1,5 +1,5 @@
 import { SpecialCampDef, SpecialRegimentDef } from '../types/game';
-import { YELLOW_TURBAN_REGIMENT } from './masterEmblems';
+import { GUOJIA_ORACLE_REGIMENT, YELLOW_TURBAN_REGIMENT } from './masterEmblems';
 
 export const MAX_REGIMENT_LEVEL = 10;
 export const REGIMENT_TRAINING_MILESTONE_LEVELS = [1, 3, 5, 7, 10] as const;
@@ -1942,7 +1942,10 @@ export const SPECIAL_REGIMENTS: SpecialRegimentDef[] = SPECIAL_REGIMENT_CAMPS.fl
   (c) => c.regiments
 );
 
-export const SPECIAL_EXTENSION_REGIMENTS: SpecialRegimentDef[] = [YELLOW_TURBAN_REGIMENT];
+export const SPECIAL_EXTENSION_REGIMENTS: SpecialRegimentDef[] = [
+  YELLOW_TURBAN_REGIMENT,
+  GUOJIA_ORACLE_REGIMENT,
+];
 
 export const ALL_SPECIAL_REGIMENTS: SpecialRegimentDef[] = [
   ...SPECIAL_REGIMENTS,

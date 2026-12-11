@@ -55,6 +55,9 @@ import {
   ZHANGLIANG_MASTER_RANKS,
   ZHANGLIANG_MASTER_SKILL_LEVELS,
   ZHANGLIANG_MASTER_SKILL_META,
+  GUOJIA_MASTER_RANKS,
+  GUOJIA_MASTER_SKILL_LEVELS,
+  GUOJIA_MASTER_SKILL_META,
   getGongsunSkillLevelDef,
   getMasterRanksForHero,
   getMasterSkillLevelDef,
@@ -390,7 +393,11 @@ export function getGongsunMasterSpentTotals(
   const rank = getGongsunMasterRank(hero);
   const skillLv = getGongsunMasterSkillLevel(hero);
   const levelDefs =
-    hero.id === 'zhangliang' ? ZHANGLIANG_MASTER_SKILL_LEVELS : GONGSUNZAN_MASTER_SKILL_LEVELS;
+    hero.id === 'zhangliang'
+      ? ZHANGLIANG_MASTER_SKILL_LEVELS
+      : hero.id === 'guojia'
+      ? GUOJIA_MASTER_SKILL_LEVELS
+      : GONGSUNZAN_MASTER_SKILL_LEVELS;
   const rankDefs = getMasterRanksForHero(hero.id);
 
   let booksSpent = 0;
@@ -428,6 +435,10 @@ export function getGongsunMasterDerivedBonuses(
   zhangliangHpBonus: number;
   zhangliangDmgRedBonus: number;
   woundedReturnPctBonus: number;
+  guojiaSpdBonus: number;
+  guojiaCritBonus: number;
+  guojiaMagDefBonus: number;
+  guojiaDmgRedBonus: number;
 } {
   if (!isMasterEligibleHero(hero.id)) {
     return {
@@ -444,6 +455,10 @@ export function getGongsunMasterDerivedBonuses(
       zhangliangHpBonus: 0,
       zhangliangDmgRedBonus: 0,
       woundedReturnPctBonus: 0,
+      guojiaSpdBonus: 0,
+      guojiaCritBonus: 0,
+      guojiaMagDefBonus: 0,
+      guojiaDmgRedBonus: 0,
     };
   }
   const tpl = HERO_TEMPLATES[hero.id];
@@ -478,6 +493,38 @@ export function getGongsunMasterDerivedBonuses(
       zhangliangHpBonus,
       zhangliangDmgRedBonus,
       woundedReturnPctBonus,
+      guojiaSpdBonus: 0,
+      guojiaCritBonus: 0,
+      guojiaMagDefBonus: 0,
+      guojiaDmgRedBonus: 0,
+    };
+  }
+
+  if (hero.id === 'guojia') {
+    const strategistMagBonus = rank >= 6 ? bonusInt : 0;
+    const guojiaSpdBonus = rank >= 6 ? Math.round(bonusAgi * 0.6) : 0;
+    const guojiaCritBonus = rank >= 6 ? Number((bonusAgi * 0.2).toFixed(1)) : 0;
+    const hpCapBonus = rank >= 7 ? Math.min(1520, Math.floor(totalBonusCore / 2) * 95) : 0;
+    const guojiaMagDefBonus = rank >= 7 ? 24 : 0;
+    const guojiaDmgRedBonus = rank >= 7 ? 5 : 0;
+    return {
+      rank,
+      skillLevel,
+      maxSpBonus,
+      archerAtkBonus: 0,
+      archerDefBonus: 0,
+      nansaArcherAtkBonus: 0,
+      nansaArcherDefBonus: 0,
+      hpCapBonus,
+      staminaCapBonus: 0,
+      strategistMagBonus,
+      zhangliangHpBonus: 0,
+      zhangliangDmgRedBonus: 0,
+      woundedReturnPctBonus: Math.max(0, emblemWoundedBonusPct),
+      guojiaSpdBonus,
+      guojiaCritBonus,
+      guojiaMagDefBonus,
+      guojiaDmgRedBonus,
     };
   }
 
@@ -503,6 +550,10 @@ export function getGongsunMasterDerivedBonuses(
     zhangliangHpBonus: 0,
     zhangliangDmgRedBonus: 0,
     woundedReturnPctBonus: Math.max(0, emblemWoundedBonusPct),
+    guojiaSpdBonus: 0,
+    guojiaCritBonus: 0,
+    guojiaMagDefBonus: 0,
+    guojiaDmgRedBonus: 0,
   };
 }
 
@@ -633,6 +684,7 @@ export function rollSkillGachaToWarehouse(params: {
       !s.id.startsWith('tg_') &&
       s.id !== GONGSUNZAN_MASTER_SKILL_META.id &&
       s.id !== ZHANGLIANG_MASTER_SKILL_META.id &&
+      s.id !== GUOJIA_MASTER_SKILL_META.id &&
       resolveSkillAcquisitionSource(s) === 'GACHA'
   );
   const nextStored: Record<string, number> = { ...(storedSkillBooks ?? {}) };
@@ -907,6 +959,7 @@ export function convertFragmentsToRandomSkillBook(params: {
       !s.id.startsWith('tg_') &&
       s.id !== GONGSUNZAN_MASTER_SKILL_META.id &&
       s.id !== ZHANGLIANG_MASTER_SKILL_META.id &&
+      s.id !== GUOJIA_MASTER_SKILL_META.id &&
       resolveSkillAcquisitionSource(s) === 'GACHA'
   );
   const r = rng() * 100;
@@ -1377,6 +1430,7 @@ export function rollSkillGachaPulls(params: {
       !s.id.startsWith('tg_') &&
       s.id !== GONGSUNZAN_MASTER_SKILL_META.id &&
       s.id !== ZHANGLIANG_MASTER_SKILL_META.id &&
+      s.id !== GUOJIA_MASTER_SKILL_META.id &&
       resolveSkillAcquisitionSource(s) === 'GACHA'
   );
   const eligiblePool = fullTacticalPool.filter((s) => !externalBlocked.has(s.id));
@@ -1672,7 +1726,8 @@ export function getSkillLevelSystem(skill?: SkillDef): SkillLevelSystemMode {
   if (skill.levelSystem) return skill.levelSystem;
   if (
     skill.id === GONGSUNZAN_MASTER_SKILL_META.id ||
-    skill.id === ZHANGLIANG_MASTER_SKILL_META.id
+    skill.id === ZHANGLIANG_MASTER_SKILL_META.id ||
+    skill.id === GUOJIA_MASTER_SKILL_META.id
   ) {
     return 'NONE';
   }
@@ -1731,7 +1786,9 @@ export function getSkillLevelBadgeText(
   extra?: { gongsunSkillLv?: number }
 ): string | null {
   if (
-    (skill.id === GONGSUNZAN_MASTER_SKILL_META.id || skill.id === ZHANGLIANG_MASTER_SKILL_META.id) &&
+    (skill.id === GONGSUNZAN_MASTER_SKILL_META.id ||
+      skill.id === ZHANGLIANG_MASTER_SKILL_META.id ||
+      skill.id === GUOJIA_MASTER_SKILL_META.id) &&
     extra?.gongsunSkillLv
   ) {
     return `명장 LV.${extra.gongsunSkillLv}`;
@@ -4713,6 +4770,14 @@ export function assignSpecialRegimentToHero(params: {
     };
   }
 
+  if (regimentId === 'wei_cheongi_corps' && heroId !== 'guojia') {
+    return {
+      ok: false,
+      reason: `[${def.name}]은(는) 명장 곽가 전용 특수 병종입니다. 곽가만 배속할 수 있습니다.`,
+      nextSpecialRegiments: normalized,
+    };
+  }
+
   // 이중 배속 차단: 대상 장수가 이미 다른 특수 병종을 지휘 중이면 거부
   for (const otherReg of ALL_SPECIAL_REGIMENTS) {
     if (otherReg.id === regimentId) continue;
@@ -7049,6 +7114,7 @@ export function calculateHeroCoreAndDerived(
       armorMagDefBonus +
       (cls.family === 'STRATEGIST' ? 18 : 0) +
       rpgTotals.magDef +
+      gongsunBonuses.guojiaMagDefBonus +
       (talismanTotals?.magDef ?? 0) +
       (unionBonuses?.magDef ?? 0) +
       (fBonus?.magDefBonus ?? 0) +
@@ -7064,6 +7130,7 @@ export function calculateHeroCoreAndDerived(
         (emblemTotals.dmgTakenReductionPct ?? 0) +
         (talismanTotals?.dmgTakenReductionPct ?? 0) +
         gongsunBonuses.zhangliangDmgRedBonus +
+        gongsunBonuses.guojiaDmgRedBonus +
         (unionBonuses?.dmgReductionPct ?? 0) +
         (fBonus?.dmgRedBonus ?? 0) +
         (tbBuff?.dmgRedBonus ?? 0) +
@@ -7111,8 +7178,8 @@ export function calculateHeroCoreAndDerived(
     atk: Math.round((core.str * 3.1 + bonusAtk) * atkMult),
     mag: Math.round((core.int * 3.2 + bonusMag) * magMult),
     def: Math.round((core.ldr * 1.85 + core.str * 0.35 + bonusDef) * defMult),
-    spd: Math.round(core.agi * 1.8 + hero.level + fwBonuses.speedBonus),
-    critRate: critProfile.critRate,
+    spd: Math.round(core.agi * 1.8 + hero.level + fwBonuses.speedBonus + gongsunBonuses.guojiaSpdBonus),
+    critRate: Math.min(critProfile.critCap, Number((critProfile.critRate + gongsunBonuses.guojiaCritBonus).toFixed(1))),
     rawCritRate: critProfile.rawCritRate,
     critCap: critProfile.critCap,
     critRuleName: critProfile.critRuleName,
@@ -7870,18 +7937,23 @@ export function previewAttackDamage(params: {
   } else if (skill?.id === 'awk_haozhao_iron_bastion') {
     basePower = Math.round(attacker.stats.atk * 1.0 + attacker.stats.def * 1.1);
   }
-  const gongsunRank = attacker.team === 'ALLY' ? getGongsunMasterRank(attacker) : 0;
+  const gongsunRank = attacker.team === 'ALLY' && attacker.heroId === 'gongsunzan' ? getGongsunMasterRank(attacker) : 0;
+  const guojiaRank = attacker.team === 'ALLY' && attacker.heroId === 'guojia' ? getGongsunMasterRank(attacker) : 0;
   const isNansaSkill = skill?.id === 'tac_rain_arrows' || skill?.id === 'reg_nansa';
   if (gongsunRank >= 5 && isNansaSkill) {
     basePower += 20;
   }
-  if (!isMagic && attacker.team === 'ALLY' && isMasterEligibleHero(attacker.heroId) && attacker.sakpungBuffThisTurn) {
+  if (!isMagic && attacker.team === 'ALLY' && attacker.heroId === 'gongsunzan' && attacker.sakpungBuffThisTurn) {
     basePower += 20;
   }
 
   const skillLv = skill ? attacker.skillLevels[skill.id] ?? 1 : 1;
   let skillScale = skill ? skill.powerRatio * getSkillPowerMultiplier(skillLv, skill) : 1.0;
-  if (skill?.id === GONGSUNZAN_MASTER_SKILL_META.id || skill?.id === ZHANGLIANG_MASTER_SKILL_META.id) {
+  if (
+    skill?.id === GONGSUNZAN_MASTER_SKILL_META.id ||
+    skill?.id === ZHANGLIANG_MASTER_SKILL_META.id ||
+    skill?.id === GUOJIA_MASTER_SKILL_META.id
+  ) {
     const gLv = getGongsunMasterSkillLevel(attacker);
     const gDef = getMasterSkillLevelDef(attacker.heroId, gLv);
     const adaptive = isTerrainAdaptiveForTroop(attacker.troopClass, targetTerrain);
@@ -8094,6 +8166,24 @@ export function previewAttackDamage(params: {
   ) {
     atkBonusMult +=
       attacker.specialRegimentId === 'yeonin_hohyo' && attacker.specialRegimentHeirloomActive ? 0.55 : 0.35;
+  }
+
+  // 봉효 천기군 & 곽가 명장 등급 4: 방어 취약·사기 저하 적 대상 책략 피해 증폭
+  const defenderVulnerable =
+    hasNegativeStatus(defender) ||
+    (!defender.isGuarding &&
+      !defender.statuses.some((s) => s.type === 'DEF_UP' || s.type === 'SHIELD') &&
+      defender.hp <= defender.stats.maxHp * 0.65);
+  if (
+    isMagic &&
+    attacker.specialRegimentId === 'wei_cheongi_corps' &&
+    attacker.specialRegimentHeirloomActive &&
+    defenderVulnerable
+  ) {
+    atkBonusMult += (attacker.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL ? 0.2 : 0.12;
+  }
+  if (isMagic && guojiaRank >= 4 && defenderVulnerable) {
+    atkBonusMult += 0.14;
   }
 
   // 명마 스킬 보너스: 평지 돌격(적토 질풍) 및 보물 전마·배·서적·장갑 공격 보정
@@ -8324,7 +8414,7 @@ export function previewAttackDamage(params: {
   }
   const isSakpungIgnoreFacing = Boolean(
     attacker.team === 'ALLY' &&
-      isMasterEligibleHero(attacker.heroId) &&
+      attacker.heroId === 'gongsunzan' &&
       attacker.sakpungBuffThisTurn &&
       getGongsunMasterRank(attacker) >= 3
   );
@@ -8335,7 +8425,7 @@ export function previewAttackDamage(params: {
   // 공손찬 5등급: 난사 발동 시 궁병 방어 +20
   if (
     defender.team === 'ALLY' &&
-    isMasterEligibleHero(defender.heroId) &&
+    defender.heroId === 'gongsunzan' &&
     getGongsunMasterRank(defender) >= 5 &&
     TROOP_CLASSES[defender.troopClass]?.family === 'ARCHER'
   ) {
@@ -8348,7 +8438,7 @@ export function previewAttackDamage(params: {
     atkBonusMult += ratioBonus;
   }
 
-  // 노병(20% 관통) · 특수 병종 관통 · 호표기 전승 · 신화 보물 관통을 통합 상한(최대 72%) 내 합산
+  // 노병(20% 관통) · 특수 병종 관통 · 호표기 전승 · 신화 보물 관통을 통합 상한(최대 76%) 내 합산
   const hopyogiHeirloomBonus =
     attacker.specialRegimentId === 'hopyogi' &&
     attacker.specialRegimentHeirloomActive &&
@@ -8361,6 +8451,8 @@ export function previewAttackDamage(params: {
     else if (unitHasTreasure(defender, 'shp_mengchong_ram')) defReduction *= 1.14;
   }
   if (attacker.team === 'ALLY') {
+    const guojiaSkillPierce =
+      skill?.id === GUOJIA_MASTER_SKILL_META.id && guojiaRank >= 1 ? 12 : 0;
     const totalPierce = Math.min(
       76,
       (attacker.troopClass === 'crossbowman' ? 20 : 0) +
@@ -8372,6 +8464,7 @@ export function previewAttackDamage(params: {
         (attacker.masterTreasureBonuses?.defPiercePct ?? 0) +
         (attacker.stats.defPiercePct ?? 0) +
         (attacker.castleArmorPiercePct ?? 0) +
+        guojiaSkillPierce +
         (skill?.id === 'stg_simgong' ? getSkillStageDamagePct('stg_simgong', skillLv) : 0) +
         (unitHasWeapon(attacker, 'wpn_qinglong_guandao') ? 12 : 0) +
         (!isMagic && unitHasWeapon(attacker, 'wpn_mythic_xuanyuan') ? 16 : 0) +
@@ -10189,6 +10282,7 @@ export function rollRandomRoulette(params: {
       !s.id.startsWith('tg_') &&
       s.id !== GONGSUNZAN_MASTER_SKILL_META.id &&
       s.id !== ZHANGLIANG_MASTER_SKILL_META.id &&
+      s.id !== GUOJIA_MASTER_SKILL_META.id &&
       resolveSkillAcquisitionSource(s) === 'GACHA'
   );
   const orbWeights: Record<OrbGrade, number> = {
@@ -11964,6 +12058,301 @@ export function computeYellowTurbanWoundedReturnPulse(
     grantsAtkUp: masterRank >= 5 || isHeirloom,
     spGain: masterRank >= 2 || isHeirloom ? 6 : 3,
     recipients,
+  };
+}
+
+export interface GuojiaTacticConditionItem {
+  id: 'CLUSTERED' | 'FRONTLINE_COLLAPSE' | 'MORALE_BROKEN';
+  label: string;
+  detail: string;
+  met: boolean;
+  progressText: string;
+}
+
+export interface GuojiaTacticEvaluation {
+  isConditionalSkill: boolean;
+  ready: boolean;
+  metCount: number;
+  conditions: GuojiaTacticConditionItem[];
+  bestClusterCount: number;
+  vulnerableCount: number;
+  disruptedCount: number;
+  frontlineRemaining: number;
+  recommendedTarget: { x: number; y: number } | null;
+  blockReason: string | null;
+}
+
+/**
+ * 곽가 전용 조건부 광역 지력 전술 [십승십패 · 천기예단] 발동 조건 평가:
+ * 1) 적군 3명 이상이 반경 2칸 내 밀집
+ * 2) 적 전열이 전멸(후열 노출)하거나 2명 이상이 방어 취약 상태
+ * 3) 적군 사기 저하·진형 동요 상태가 2명 이상이거나 생존 적의 40% 이상
+ * 단순 생존 적 존재만으로는 절대 발동하지 않으며, 조건이 사라지면 즉시 비활성화됩니다.
+ */
+export function evaluateGuojiaMasterTacticCondition(
+  caster: Pick<BattleUnit, 'uid' | 'team' | 'heroId' | 'x' | 'y' | 'sp' | 'cooldowns' | 'skillLevels'>,
+  allUnits: Pick<BattleUnit, 'uid' | 'team' | 'hp' | 'x' | 'y' | 'row' | 'isGuarding' | 'statuses' | 'stats'>[],
+  skillId: string = GUOJIA_MASTER_SKILL_META.id
+): GuojiaTacticEvaluation {
+  if (skillId !== GUOJIA_MASTER_SKILL_META.id) {
+    return {
+      isConditionalSkill: false,
+      ready: true,
+      metCount: 0,
+      conditions: [],
+      bestClusterCount: 0,
+      vulnerableCount: 0,
+      disruptedCount: 0,
+      frontlineRemaining: 0,
+      recommendedTarget: null,
+      blockReason: null,
+    };
+  }
+
+  const enemies = allUnits.filter((u) => u.team !== caster.team && u.hp > 0);
+  const range = GUOJIA_MASTER_SKILL_META.range;
+  const aoe = GUOJIA_MASTER_SKILL_META.aoeRadius;
+
+  if (enemies.length === 0) {
+    return {
+      isConditionalSkill: true,
+      ready: false,
+      metCount: 0,
+      conditions: [
+        { id: 'CLUSTERED', label: '적 3인+ 밀집', detail: '반경 2칸 내 적군 3부대 이상 집결', met: false, progressText: '0/3' },
+        { id: 'FRONTLINE_COLLAPSE', label: '전열 붕괴·방어 취약', detail: '전열 전멸 또는 방어 취약 2부대+', met: false, progressText: '0/2' },
+        { id: 'MORALE_BROKEN', label: '사기 저하·진형 동요', detail: '사기 저하·혼란·둔화 2부대+ (또는 40%+)', met: false, progressText: '0%' },
+      ],
+      bestClusterCount: 0,
+      vulnerableCount: 0,
+      disruptedCount: 0,
+      frontlineRemaining: 0,
+      recommendedTarget: null,
+      blockReason: '생존한 적이 없습니다.',
+    };
+  }
+
+  let bestClusterCount = 0;
+  let bestTargetInRange: { x: number; y: number; score: number } | null = null;
+  let bestClusterOverallTarget: { x: number; y: number; count: number } | null = null;
+
+  for (const e of enemies) {
+    const clusterHits = enemies.filter((o) => manhattanDist(o.x, o.y, e.x, e.y) <= aoe).length;
+    if (clusterHits > bestClusterCount) {
+      bestClusterCount = clusterHits;
+      bestClusterOverallTarget = { x: e.x, y: e.y, count: clusterHits };
+    }
+    const dist = manhattanDist(caster.x, caster.y, e.x, e.y);
+    if (dist <= range) {
+      const hasDebuff = e.statuses.some((s) => NEGATIVE_STATUS_TYPES.includes(s.type));
+      const score = clusterHits * 100 + (hasDebuff ? 15 : 0) - dist;
+      if (!bestTargetInRange || score > bestTargetInRange.score) {
+        bestTargetInRange = { x: e.x, y: e.y, score };
+      }
+    }
+  }
+
+  const frontlineRemaining = enemies.filter((e) => e.row === 'FRONT').length;
+  const backlineExposed = frontlineRemaining === 0 && enemies.some((e) => e.row === 'BACK');
+  const vulnerableCount = enemies.filter((e) => {
+    const hasDefenseBuff = e.isGuarding || e.statuses.some((s) => s.type === 'DEF_UP' || s.type === 'SHIELD');
+    const hasBreakDebuff = e.statuses.some(
+      (s) => s.type === 'ROUT' || s.type === 'MORALE_DOWN' || s.type === 'STUN' || s.type === 'CONFUSION'
+    );
+    return hasBreakDebuff || (!hasDefenseBuff && e.hp <= e.stats.maxHp * 0.65);
+  }).length;
+
+  const disruptedCount = enemies.filter((e) =>
+    e.statuses.some(
+      (s) =>
+        s.type === 'MORALE_DOWN' ||
+        s.type === 'ROUT' ||
+        s.type === 'CONFUSION' ||
+        s.type === 'STUN' ||
+        s.type === 'SLOW'
+    )
+  ).length;
+  const disruptedPct = Math.round((disruptedCount / enemies.length) * 100);
+
+  const clusterMet = bestClusterCount >= 3;
+  const collapseMet = backlineExposed || vulnerableCount >= 2;
+  const moraleMet =
+    disruptedCount >= 2 ||
+    (enemies.length >= 2 && disruptedCount / enemies.length >= 0.4) ||
+    (enemies.length === 1 && disruptedCount === 1);
+
+  const conditions: GuojiaTacticConditionItem[] = [
+    {
+      id: 'CLUSTERED',
+      label: '적군 밀집 대형',
+      detail: '반경 2칸 내에 적 3부대 이상 밀집',
+      met: clusterMet,
+      progressText: `${bestClusterCount}/3부대`,
+    },
+    {
+      id: 'FRONTLINE_COLLAPSE',
+      label: '전열 붕괴·방어 취약',
+      detail: '전열 붕괴(후열 노출) 또는 방어 취약 적 2부대+',
+      met: collapseMet,
+      progressText: backlineExposed ? '전열 붕괴' : `취약 ${vulnerableCount}/2`,
+    },
+    {
+      id: 'MORALE_BROKEN',
+      label: '사기 저하·진형 동요',
+      detail: '사기저하·둔화·제어 2부대+ 또는 40% 이상',
+      met: moraleMet,
+      progressText: `${disruptedCount}부대 (${disruptedPct}%)`,
+    },
+  ];
+
+  const metCount = conditions.filter((c) => c.met).length;
+  const cd = caster.cooldowns?.[GUOJIA_MASTER_SKILL_META.id] ?? 0;
+  const effSp = GUOJIA_MASTER_SKILL_META.spCost;
+  const hasEnemyInCastSpan = enemies.some((e) => manhattanDist(caster.x, caster.y, e.x, e.y) <= range + aoe);
+  const conditionsReady = metCount > 0;
+
+  let blockReason: string | null = null;
+  if (!conditionsReady) {
+    blockReason = '발동 조건 미충족 (적 밀집 3+ / 전열 붕괴·방어 취약 / 사기 저하 중 1개 이상 필요)';
+  } else if (cd > 0) {
+    blockReason = `재사용 대기 중 (${cd}턴 남음)`;
+  } else if (caster.sp < effSp) {
+    blockReason = `기력 부족 (SP ${caster.sp}/${effSp})`;
+  } else if (!hasEnemyInCastSpan) {
+    blockReason = `사거리(${range}칸+범위${aoe}) 내 타격 가능한 적이 없습니다.`;
+  }
+
+  return {
+    isConditionalSkill: true,
+    ready: conditionsReady && hasEnemyInCastSpan,
+    metCount,
+    conditions,
+    bestClusterCount,
+    vulnerableCount,
+    disruptedCount,
+    frontlineRemaining,
+    recommendedTarget:
+      bestTargetInRange
+        ? { x: bestTargetInRange.x, y: bestTargetInRange.y }
+        : bestClusterOverallTarget
+        ? { x: bestClusterOverallTarget.x, y: bestClusterOverallTarget.y }
+        : null,
+    blockReason,
+  };
+}
+
+export function canCastConditionalMasterSkill(
+  caster: Pick<BattleUnit, 'uid' | 'team' | 'heroId' | 'x' | 'y' | 'sp' | 'cooldowns' | 'skillLevels'>,
+  skill: SkillDef,
+  allUnits: Pick<BattleUnit, 'uid' | 'team' | 'hp' | 'x' | 'y' | 'row' | 'isGuarding' | 'statuses' | 'stats'>[]
+): { ok: boolean; reason: string | null; evaluation: GuojiaTacticEvaluation } {
+  const lv = caster.skillLevels?.[skill.id] ?? 1;
+  const cd = caster.cooldowns?.[skill.id] ?? 0;
+  const effSp = getSkillEffectiveSpCost(skill, lv);
+  const evaluation = evaluateGuojiaMasterTacticCondition(caster, allUnits, skill.id);
+
+  if (skill.id === GUOJIA_MASTER_SKILL_META.id && !evaluation.ready) {
+    return { ok: false, reason: evaluation.blockReason, evaluation };
+  }
+  if (cd > 0) {
+    return { ok: false, reason: `재사용 대기 중 (${cd}턴)`, evaluation };
+  }
+  if (caster.sp < effSp) {
+    return { ok: false, reason: `기력 부족 (SP ${caster.sp}/${effSp})`, evaluation };
+  }
+  return { ok: true, reason: null, evaluation };
+}
+
+export interface HeroRadarDatum {
+  statKey: 'str' | 'int' | 'ldr' | 'agi';
+  subject: string;
+  heroValue: number;
+  partyAvg: number;
+  fullMark: number;
+}
+
+/**
+ * 영웅 목록 보기 레이더 차트용: 선택한 장수의 4대 핵심 능력치(무력·지력·통솔·민첩)와
+ * 출전 파티(미출전 시 전체 보유 장수) 평균 비교 데이터를 계산합니다.
+ */
+export function computeHeroRadarAndPartyAverage(params: {
+  selectedHeroId: string;
+  roster: Record<string, HeroInstance>;
+  deployedIds: string[];
+  inventory: InventoryItem[];
+  castleBuildings: Record<BuildingId, number>;
+  calcOptions?: Parameters<typeof calculateHeroCoreAndDerived>[3];
+}): {
+  data: HeroRadarDatum[];
+  partyCount: number;
+  partySourceLabel: string;
+  heroCore: CoreStats;
+  avgCore: CoreStats;
+} {
+  const { selectedHeroId, roster, deployedIds, inventory, castleBuildings, calcOptions } = params;
+  const validDeployed = deployedIds.filter((id) => Boolean(roster[id]));
+  const partyIds = validDeployed.length > 0 ? validDeployed : Object.keys(roster);
+  const partySourceLabel = validDeployed.length > 0 ? '출전 파티' : '보유 장수단';
+
+  const coreByHero = new Map<string, CoreStats>();
+  const allCalcIds = new Set<string>([...partyIds, selectedHeroId]);
+  for (const id of allCalcIds) {
+    const h = roster[id];
+    if (!h) continue;
+    coreByHero.set(
+      id,
+      calculateHeroCoreAndDerived(h, inventory, castleBuildings, calcOptions).core
+    );
+  }
+
+  const heroCore = coreByHero.get(selectedHeroId) ?? { str: 0, int: 0, ldr: 0, agi: 0 };
+  const partyCores = partyIds
+    .map((id) => coreByHero.get(id))
+    .filter((c): c is CoreStats => Boolean(c));
+  const cnt = Math.max(1, partyCores.length);
+  const sum = partyCores.reduce(
+    (acc, c) => ({
+      str: acc.str + c.str,
+      int: acc.int + c.int,
+      ldr: acc.ldr + c.ldr,
+      agi: acc.agi + c.agi,
+    }),
+    { str: 0, int: 0, ldr: 0, agi: 0 }
+  );
+
+  const avgCore: CoreStats = {
+    str: Number((sum.str / cnt).toFixed(1)),
+    int: Number((sum.int / cnt).toFixed(1)),
+    ldr: Number((sum.ldr / cnt).toFixed(1)),
+    agi: Number((sum.agi / cnt).toFixed(1)),
+  };
+
+  const rawMax = Math.max(
+    40,
+    heroCore.str,
+    heroCore.int,
+    heroCore.ldr,
+    heroCore.agi,
+    avgCore.str,
+    avgCore.int,
+    avgCore.ldr,
+    avgCore.agi
+  );
+  const fullMark = Math.ceil(rawMax / 10) * 10;
+
+  const data: HeroRadarDatum[] = [
+    { statKey: 'str', subject: '무력 (힘)', heroValue: heroCore.str, partyAvg: avgCore.str, fullMark },
+    { statKey: 'int', subject: '지력 (지능)', heroValue: heroCore.int, partyAvg: avgCore.int, fullMark },
+    { statKey: 'ldr', subject: '통솔 (지휘)', heroValue: heroCore.ldr, partyAvg: avgCore.ldr, fullMark },
+    { statKey: 'agi', subject: '민첩', heroValue: heroCore.agi, partyAvg: avgCore.agi, fullMark },
+  ];
+
+  return {
+    data,
+    partyCount: partyCores.length,
+    partySourceLabel,
+    heroCore,
+    avgCore,
   };
 }
 

@@ -312,6 +312,15 @@ const BANNER_META: Record<
     thumbUrl: '/src/assets/images/hero_zhangliang_1796836302967.jpg',
     featuredHeroId: 'zhangliang',
   },
+  PICKUP_GUOJIA: {
+    title: '천기봉효',
+    subtitle: '남은 시간: 상시 픽업 · 곽가',
+    verticalChars: ['곽', '가', '봉', '효'],
+    splashUrl: '/src/assets/images/en_guojia_1796747249673.jpg',
+    fallbackUrl: '/src/assets/images/en_guojia_1796747249673.jpg',
+    thumbUrl: '/src/assets/images/en_guojia_1796747249673.jpg',
+    featuredHeroId: 'guojia',
+  },
   STANDARD: {
     title: '상시 모집',
     subtitle: '전 진영 장수 및 조각 모집',
@@ -359,7 +368,13 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
   const [masterHallTab, setMasterHallTab] = useState<MasterHallTab>('PROMOTE');
   const [masterFactionFilter, setMasterFactionFilter] = useState<'ALL' | Faction>('ALL');
   const [selectedMasterHeroId, setSelectedMasterHeroId] = useState<string | null>(() =>
-    roster.gongsunzan ? 'gongsunzan' : roster.zhangliang ? 'zhangliang' : null
+    roster.gongsunzan
+      ? 'gongsunzan'
+      : roster.zhangliang
+      ? 'zhangliang'
+      : roster.guojia
+      ? 'guojia'
+      : null
   );
   const [masterFeedback, setMasterFeedback] = useState<string | null>(null);
   const [showMasterRankPreview, setShowMasterRankPreview] = useState(false);
@@ -416,8 +431,9 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
     const res = onGachaPull(count, useCur, activeBanner);
     if (res.length > 0) {
       setPullResults(res);
-      if (res.some((r) => isMasterEligibleHero(r.heroId))) {
-        setSelectedMasterHeroId('gongsunzan');
+      const pulledMaster = res.find((r) => isMasterEligibleHero(r.heroId));
+      if (pulledMaster) {
+        setSelectedMasterHeroId(pulledMaster.heroId);
       }
     }
   };
@@ -630,11 +646,11 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
           <div
             className={`shrink-0 ${
               compact
-                ? 'w-[144px] flex flex-col justify-start gap-1.5 pt-1'
-                : 'grid grid-cols-3 @md:flex @md:flex-col w-full @md:w-52 gap-1.5 @md:gap-2.5 @md:pt-2'
+                ? 'w-[144px] flex flex-col justify-start gap-1 pt-1'
+                : 'grid grid-cols-2 @sm:grid-cols-4 @md:flex @md:flex-col w-full @md:w-52 gap-1.5 @md:gap-2 @md:pt-2'
             }`}
           >
-            {(['PICKUP_GONGSUNZAN', 'PICKUP_ZHANGLIANG', 'STANDARD'] as GachaBannerId[]).map((bid) => {
+            {(['PICKUP_GONGSUNZAN', 'PICKUP_ZHANGLIANG', 'PICKUP_GUOJIA', 'STANDARD'] as GachaBannerId[]).map((bid) => {
               const info = BANNER_META[bid];
               const isSelected = activeBanner === bid;
               return (
@@ -668,6 +684,8 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                         ? '픽업 · 공손찬'
                         : bid === 'PICKUP_ZHANGLIANG'
                         ? '픽업 · 장량'
+                        : bid === 'PICKUP_GUOJIA'
+                        ? '픽업 · 곽가'
                         : '상시 · 일반/명장'}
                     </div>
                   </div>
@@ -1707,6 +1725,8 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                                 ? '백마질삭'
                                 : entry.bannerId === 'PICKUP_ZHANGLIANG'
                                 ? '태평인공'
+                                : entry.bannerId === 'PICKUP_GUOJIA'
+                                ? '천기봉효'
                                 : '상시 모집'}{' '}
                               · {entry.day}일차
                             </div>

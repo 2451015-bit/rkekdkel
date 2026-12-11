@@ -59,6 +59,8 @@ export const PORTRAIT_FOCUS_MAP: Record<string, React.CSSProperties> = {
   '/src/assets/images/hero_guanyinping_1795974374408.jpg': { objectPosition: '50% 20%' },
   '/src/assets/images/hero_wangyuanji_1795974376180.jpg': { objectPosition: '50% 18%' },
   '/src/assets/images/hero_zhangliang_1796836302967.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/en_guojia_1796747249673.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/en_guojia_1796747249673.webp': { objectPosition: '50% 18%' },
 };
 
 export function getPortraitImgStyle(
@@ -89,7 +91,8 @@ const HeroPortraitInner: React.FC<HeroPortraitProps> = ({
   const tierMeta = promotionTier !== undefined ? TIER_SHORT_LABEL[promotionTier] : null;
   const customImgStyle = getPortraitImgStyle(src, 'square');
   const gRank = Math.max(0, Math.min(8, Math.floor(gongsunMasterRank || 0)));
-  const masterHighlighted = isMaster || gRank >= 1 || name === '공손찬' || name === '장량';
+  const masterHighlighted =
+    isMaster || gRank >= 1 || name === '공손찬' || name === '장량' || name === '곽가';
 
   const borderStyle: React.CSSProperties = masterHighlighted
     ? {

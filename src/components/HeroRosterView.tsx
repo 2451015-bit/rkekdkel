@@ -1,5 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Legend,
+  PolarAngleAxis,
+  PolarGrid,
+  PolarRadiusAxis,
+  Radar,
+  RadarChart,
+  ResponsiveContainer,
+  Tooltip,
+} from 'recharts';
+import {
   BookOpen,
   Sparkles,
   Swords,
@@ -117,6 +127,7 @@ import {
   calculateHeroCoreAndDerived,
   canHeroUseExclusiveItem,
   canHeroUseExclusiveTroopClass,
+  computeHeroRadarAndPartyAverage,
   evaluateLegionResonance,
   HORSE_GRADE_META,
   HORSE_SKILL_MAP,
@@ -697,6 +708,64 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
       roster,
       bonds,
       deployedIds,
+      specialRegiments,
+      strategicFlags,
+      warArts,
+      commandSeals,
+      masterEmblems,
+      specialTalismans,
+      masterTreasures,
+      equippedMasterTreasures,
+      horses,
+      citadelGovernance,
+      rpgTraitLevels,
+      heroStatShopLevels,
+      familyUnionBonuses,
+    ]
+  );
+  const radarInfo = useMemo(
+    () =>
+      computeHeroRadarAndPartyAverage({
+        selectedHeroId: hero.id,
+        roster,
+        deployedIds,
+        inventory,
+        castleBuildings: buildings,
+        calcOptions: {
+          formationId: heroFormId,
+          formationLevel: docLv,
+          formationGrades,
+          row: heroSlot?.row ?? cls.recommendedRow,
+          collectionBonuses: colEval.bonuses,
+          bonds,
+          specialRegiments,
+          strategicFlags,
+          warArts,
+          commandSeals,
+          masterEmblems,
+          specialTalismans,
+          masterTreasures,
+          equippedMasterTreasures,
+          horses,
+          citadelGovernance,
+          rpgTraitLevels,
+          heroStatShopLevels,
+          familyUnionBonuses,
+        },
+      }),
+    [
+      hero.id,
+      roster,
+      deployedIds,
+      inventory,
+      buildings,
+      heroFormId,
+      docLv,
+      formationGrades,
+      heroSlot?.row,
+      cls.recommendedRow,
+      colEval.bonuses,
+      bonds,
       specialRegiments,
       strategicFlags,
       warArts,
@@ -1503,6 +1572,97 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         <div>
                           <span className="text-[#9E8B74] mr-1">스턴</span>
                           <strong className="text-[#86EFAC]">+{derived.stunAccuracyPct}/{derived.stunResistPct}%</strong>
+                        </div>
+                      </div>
+
+                      {/* 핵심 능력치 비교 레이더 차트 (선택 장수 vs 파티 평균) */}
+                      <div
+                        data-testid="hero-core-radar-card"
+                        className="rounded-lg border border-[#5B4532] bg-[#16100C]/95 p-2.5 space-y-2"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3A2B1D] pb-1.5">
+                          <span className="text-xs font-bold text-[#E6CE9E]">
+                            핵심 능력치 레이더 비교
+                          </span>
+                          <span className="text-[11px] font-mono-num text-[#B7A68F] tabular-nums">
+                            {tpl.name} vs {radarInfo.partySourceLabel} ({radarInfo.partyCount}인 평균)
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-1 @lg:grid-cols-[minmax(0,1fr)_175px] gap-2 items-center">
+                          <div className={`w-full min-w-0 ${compact ? 'h-[195px]' : 'h-[230px]'}`}>
+                            <ResponsiveContainer width="100%" height={compact ? 195 : 230}>
+                              <RadarChart cx="50%" cy="50%" outerRadius="72%" data={radarInfo.data}>
+                                <PolarGrid stroke="#4B392A" />
+                                <PolarAngleAxis
+                                  dataKey="subject"
+                                  tick={{ fill: '#EDE0C8', fontSize: 11, fontWeight: 700 }}
+                                />
+                                <PolarRadiusAxis
+                                  angle={90}
+                                  domain={[0, radarInfo.data[0]?.fullMark ?? 120]}
+                                  tick={{ fill: '#9E8B74', fontSize: 9 }}
+                                  tickCount={4}
+                                />
+                                <Radar
+                                  name={tpl.name}
+                                  dataKey="heroValue"
+                                  stroke="#E5BC66"
+                                  strokeWidth={2}
+                                  fill="#E5BC66"
+                                  fillOpacity={0.34}
+                                />
+                                <Radar
+                                  name={`${radarInfo.partySourceLabel} 평균`}
+                                  dataKey="partyAvg"
+                                  stroke="#5ED098"
+                                  strokeWidth={2}
+                                  fill="#5ED098"
+                                  fillOpacity={0.2}
+                                />
+                                <Tooltip
+                                  contentStyle={{
+                                    backgroundColor: '#1A130D',
+                                    borderColor: '#7A5B32',
+                                    borderRadius: '6px',
+                                    fontSize: '11px',
+                                    color: '#F5ECD9',
+                                  }}
+                                />
+                                <Legend
+                                  wrapperStyle={{ fontSize: '11px', paddingTop: '2px' }}
+                                />
+                              </RadarChart>
+                            </ResponsiveContainer>
+                          </div>
+                          <div className="grid grid-cols-2 @lg:grid-cols-1 gap-1.5 text-[11px] font-mono-num tabular-nums">
+                            {radarInfo.data.map((row) => {
+                              const diff = Number((row.heroValue - row.partyAvg).toFixed(1));
+                              return (
+                                <div
+                                  key={row.statKey}
+                                  className="px-2 py-1 rounded border border-[#3E2E20] bg-[#1D150F] flex items-center justify-between gap-2"
+                                >
+                                  <span className="text-[#C8B18B] font-semibold">{row.subject}</span>
+                                  <span className="flex items-center gap-1.5">
+                                    <strong className="text-[#F5ECD9]">{row.heroValue}</strong>
+                                    <span className="text-[#8E7C68]">/</span>
+                                    <span className="text-[#7DE0AE]">{row.partyAvg}</span>
+                                    <span
+                                      className={`text-[10px] font-bold ${
+                                        diff > 0
+                                          ? 'text-[#65D16E]'
+                                          : diff < 0
+                                          ? 'text-[#F07C67]'
+                                          : 'text-[#B7A68F]'
+                                      }`}
+                                    >
+                                      ({diff > 0 ? `+${diff}` : diff})
+                                    </span>
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -3153,6 +3313,18 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                               </span>
                               ).
                             </>
+                          ) : hero.id === 'guojia' ? (
+                            <>
+                              전장에서 적 밀집(3인+)·전열 붕괴(방어취약 2인+)·사기 저하(2인+) 중 1개 이상 조건 충족 시 플레이어가 직접 활성화하는 조건부 광역 책략입니다. 3칸 내 타깃 주변 2칸에 수계 피해를 가하고 방어 버프 해제·사기 저하·둔화·제한적 혼란을 부여합니다(비적응 지형{' '}
+                              <span className="font-mono-num font-bold text-[#4BE07A]">
+                                {gongsunSkillDef.nonAdaptivePct.toFixed(1)}%
+                              </span>
+                              /적응 지형{' '}
+                              <span className="font-mono-num font-bold text-[#4BE07A]">
+                                {gongsunSkillDef.adaptivePct.toFixed(1)}%
+                              </span>
+                              ).
+                            </>
                           ) : (
                             <>
                               3칸 내 타깃에 시전하며 타깃 주변 2칸 내 적군에게 근접 공격(비적응 지형{' '}
@@ -3465,7 +3637,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           </span>
                         </div>
                         <div className="text-[11px] font-mono-num text-[#9ADCB6] mt-0.5">
-                          합산: 공 +{masterLoadout.totals.atk} · 책 +{masterLoadout.totals.mag} · 방 +{masterLoadout.totals.def} · 병력 +{masterLoadout.totals.hp} · 치명 +{masterLoadout.totals.crit + masterLoadout.resonanceBonuses.critBonus}% · 관통 +{masterLoadout.totals.defPiercePct}% · 경감 +{masterLoadout.totals.dmgTakenReductionPct}% · 개전SP +{masterLoadout.totals.startSp} · 삭풍 +{masterLoadout.totals.specialSkillPct}%
+                          합산: 공 +{masterLoadout.totals.atk} · 책 +{masterLoadout.totals.mag} · 방 +{masterLoadout.totals.def} · 병력 +{masterLoadout.totals.hp} · 치명 +{masterLoadout.totals.crit + masterLoadout.resonanceBonuses.critBonus}% · 관통 +{masterLoadout.totals.defPiercePct}% · 경감 +{masterLoadout.totals.dmgTakenReductionPct}% · 개전SP +{masterLoadout.totals.startSp} · {masterMeta.name} +{masterLoadout.totals.specialSkillPct}%
                         </div>
                         <div className="text-[10.5px] text-[#CBBBA0] mt-0.5">
                           {masterLoadout.resonanceSummary}
@@ -3926,7 +4098,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                     </div>
                     <div className="font-mono-num text-[11px] text-[#C5B49C]">
                       {isMasterSkill
-                        ? `분노치 ${masterMeta.spCost} · 사거리 3 · 범위 2칸 · 비적응 ${gongsunSkillDef.nonAdaptivePct.toFixed(1)}% / 적응 ${gongsunSkillDef.adaptivePct.toFixed(1)}%`
+                        ? `분노치 ${masterMeta.spCost}${inspectedSkill.cooldown > 0 ? ` · 쿨 ${inspectedSkill.cooldown}T` : ''} · 사거리 3 · 범위 2칸 · 비적응 ${gongsunSkillDef.nonAdaptivePct.toFixed(1)}% / 적응 ${gongsunSkillDef.adaptivePct.toFixed(1)}%`
                         : inspectedSkill.isPassive
                         ? `전투 자동 지원 · 위력 ${Math.round(inspectedSkill.powerRatio * 100)}% (치명타 없음)`
                         : `기력 ${effSp} · 쿨 ${inspectedSkill.cooldown}T · 사거리 ${inspectedSkill.range}${

@@ -381,7 +381,12 @@ export function resolveSkillAcquisitionSource(sk: SkillDef): SkillAcquisitionSou
   if (sk.id.startsWith('nur_') || sk.skillCategory === 'NURTURE') return 'NURTURE';
   if (sk.id.startsWith('awk_') || sk.isAwakenedUltimate) return 'AWAKENED';
   if (sk.id.startsWith('sig_')) return 'SIGNATURE';
-  if (sk.id === 'tac_sakpung_yeoljin' || sk.id === 'tac_hwanggeon_taepyeong' || sk.id.startsWith('stg_')) {
+  if (
+    sk.id === 'tac_sakpung_yeoljin' ||
+    sk.id === 'tac_hwanggeon_taepyeong' ||
+    sk.id === 'tac_cheongi_yedan' ||
+    sk.id.startsWith('stg_')
+  ) {
     return 'MASTER';
   }
   if (EQUIPMENT_PREFIXES.some((p) => sk.id.startsWith(p))) return 'EQUIPMENT';

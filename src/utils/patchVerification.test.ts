@@ -25,6 +25,7 @@ import {
   migrateSkillIdArray,
   migrateSkillLevelRecord,
   migrateStoredSkillBooksRecord,
+  resolveSkillAcquisitionSource,
 } from '../data/skillTaxonomy';
 import {
   COMBO_PARTNER_SP_COST,
@@ -739,11 +740,11 @@ test('9. Unified Combo AI evaluates all 32 COMBO_SKILLS consistently between Bat
 test('10. Legacy save import, equipment-skill isolation, and protected data invariants remain intact', () => {
   // Protected counts check
   const audit = auditSkillDuplicationSummary(SKILLS, COMBO_SKILLS);
-  assert.equal(audit.totalSkillsRecordCount, 510);
+  assert.equal(audit.totalSkillsRecordCount, 522);
   assert.equal(audit.totalComboSkillsCount, 32);
-  assert.equal(audit.totalCombinedCount, 542);
-  assert.equal(audit.heroUniquePreservedCount, 416);
-  assert.equal(audit.regimentPreservedCount, 26);
+  assert.equal(audit.totalCombinedCount, 554);
+  assert.equal(audit.heroUniquePreservedCount, 424);
+  assert.equal(audit.regimentPreservedCount, 29);
   assert.equal(audit.generalExactDuplicateGroups.length, 0);
   assert.equal(audit.equipmentExactDuplicateGroups.length, 0);
   assert.equal(Object.keys(TROOP_CLASSES).length, 10);
@@ -795,4 +796,26 @@ test('10. Legacy save import, equipment-skill isolation, and protected data inva
   );
   assert.deepEqual(migrateSkillLevelRecord({ tac_charge: 3 }, SKILLS), { tac_cavalry_charge: 3 });
   assert.deepEqual(migrateStoredSkillBooksRecord({ tac_charge__A: 2 }, SKILLS), { tac_cavalry_charge__A: 2 });
+});
+
+test('11. Guo Jia master tactic tac_cheongi_yedan has MASTER taxonomy, cooldown/SP limits, and boss CC cap', () => {
+  const guojiaSkill = SKILLS.tac_cheongi_yedan;
+  assert.ok(guojiaSkill);
+  assert.equal(resolveSkillAcquisitionSource(guojiaSkill), 'MASTER');
+  assert.equal(guojiaSkill.spCost, 100);
+  assert.equal(guojiaSkill.cooldown, 4);
+
+  const gjHero = makeHero('guojia', 20);
+  assert.equal(gjHero.id, 'guojia');
+  assert.ok(ENEMY_TEMPLATES.en_guojia, 'Enemy template en_guojia remains preserved');
+
+  const bossUnit = makeTestUnit('yuanshao', 'ENEMY', 5, 2, { isBoss: true });
+  const confCheck = evaluateAndApplyUnitStatus({
+    unit: bossUnit,
+    statusType: 'CONFUSION',
+    turns: 1,
+    baseChance: 0.14,
+    rng: () => 0.5,
+  });
+  assert.equal(confCheck.applied, false, 'Boss resistance prevents guaranteed confusion');
 });

@@ -37,6 +37,7 @@ import {
   MAX_COMMAND_SEAL_LEVEL,
 } from '../data/commandSeals';
 import {
+  GUOJIA_ORACLE_REGIMENT,
   MASTER_EMBLEMS,
   MASTER_EMBLEM_MAP,
   MAX_MASTER_EMBLEMS_PER_HERO,
@@ -304,6 +305,17 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
       [...validRosterHeroes].sort((a, b) => {
         const ah = a.id === 'zhangliang' ? 2 : isMasterEligibleHeroId(a.id) ? 1 : 0;
         const bh = b.id === 'zhangliang' ? 2 : isMasterEligibleHeroId(b.id) ? 1 : 0;
+        if (ah !== bh) return bh - ah;
+        return b.level - a.level;
+      }),
+    [validRosterHeroes]
+  );
+
+  const gjSortedRosterHeroes = useMemo(
+    () =>
+      [...validRosterHeroes].sort((a, b) => {
+        const ah = a.id === 'guojia' ? 2 : isMasterEligibleHeroId(a.id) ? 1 : 0;
+        const bh = b.id === 'guojia' ? 2 : isMasterEligibleHeroId(b.id) ? 1 : 0;
         if (ah !== bh) return bh - ah;
         return b.level - a.level;
       }),
@@ -3537,7 +3549,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
             <Crown className="w-3.5 h-3.5 text-[#F5C451]" />
             <span>특수</span>
             <span className="font-mono-num text-[10px] opacity-85 tabular-nums">
-              (황건적 · 증표 6 · 탈리스만 3)
+              (황건·천기군 · 증표 6 · 탈리스만 3)
             </span>
           </button>
         </div>
@@ -3545,7 +3557,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
         <span className="text-[11px] text-[#C8B290]">
           {troopScope === 'NORMAL'
             ? `삼국지 ${SPECIAL_REGIMENTS.length}대 명문 특수 병종을 훈련·전담 배속합니다.`
-            : `황건적의 난 신규 병종 · 명장 전용 증표(6종) · 삼국지 천명부 탈리스만(3종)을 관리합니다.`}
+            : `명장 전용 특수 병종(황건 태평군 · 봉효 천기군) · 명장 증표(6종) · 탈리스만(3종)을 관리합니다.`}
         </span>
       </div>
 
@@ -3560,6 +3572,16 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
           const ytBonusRows = formatRegimentStats(ytBonuses.totals);
           const ytTrainGold = ytReg.trainGold ?? 185;
           const ytLvUpSteps = Math.max(1, Math.ceil((100 - ytState.progress) / 25));
+
+          const gjReg = GUOJIA_ORACLE_REGIMENT;
+          const gjState = getSpecialRegimentState(gjReg.id, specialRegiments);
+          const gjAssignedId = gjState.unlocked ? gjState.assignedHeroId : undefined;
+          const gjAssignedTpl = gjAssignedId ? HERO_TEMPLATES[gjAssignedId] : undefined;
+          const gjHeirloomActive = isSpecialRegimentHeirloomHero(gjReg.id, gjAssignedId);
+          const gjBonuses = getSpecialRegimentBonusesForLevel(gjReg.id, gjState.level, gjHeirloomActive);
+          const gjBonusRows = formatRegimentStats(gjBonuses.totals);
+          const gjTrainGold = gjReg.trainGold ?? 195;
+          const gjLvUpSteps = Math.max(1, Math.ceil((100 - gjState.progress) / 25));
 
           const normEmblems = normalizeMasterEmblemsState(masterEmblems);
           const selectedEmblemDef =
@@ -3828,6 +3850,223 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                 </div>
               </section>
 
+              {/* 1-B. 곽가 명장 전용 특수 병종 (봉효 천기군) */}
+              <section
+                data-testid="guojia-special-regiment"
+                className="rounded-lg border-2 border-[#4B8DB5] bg-gradient-to-br from-[#0F1E2B] via-[#0B151F] to-[#080F16] p-3 @xl:p-4 space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#294A63]">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-[#7DD3FC]" />
+                    <h3 className="font-display text-sm @xl:text-base font-bold text-[#CBEBFF]">
+                      곽가 명장 전용 병종 · {gjReg.name} ({gjReg.hanja})
+                    </h3>
+                    <span className="px-2 py-0.5 rounded border border-[#3E7296] bg-[#122638] text-[10.5px] font-mono-num text-[#7DD3FC]">
+                      Lv.{gjState.level} / {MAX_REGIMENT_LEVEL}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    {gjState.level >= MAX_REGIMENT_LEVEL && gjState.progress >= 100 ? (
+                      <span className="px-3 py-1 rounded border border-[#55B985] bg-[#163022] text-[#87E6B0] font-bold">
+                        정예 훈련 완수
+                      </span>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (gold < gjTrainGold) {
+                              setSpecialRegFeedback({
+                                text: `${gjReg.name} 훈련에는 은화 ${gjTrainGold.toLocaleString()}가 필요합니다.`,
+                                tone: 'WARN',
+                              });
+                              return;
+                            }
+                            const ok = onTrainRegiment?.(gjReg.id, gjTrainGold, 1) ?? false;
+                            if (ok) {
+                              setSpecialRegFeedback({
+                                text: `${gjReg.name} 훈련 완료 (+25%)`,
+                                tone: 'INFO',
+                              });
+                            }
+                          }}
+                          className="px-3 py-1.5 rounded bg-gradient-to-b from-[#246A99] to-[#174666] hover:brightness-110 border border-[#7DD3FC]/80 text-[#EBF7FF] font-bold cursor-pointer"
+                        >
+                          훈련 +25% (은화 {gjTrainGold})
+                        </button>
+                        {gjLvUpSteps > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const need = gjTrainGold * gjLvUpSteps;
+                              if (gold < need) {
+                                setSpecialRegFeedback({
+                                  text: `일괄 훈련에는 은화 ${need.toLocaleString()}가 필요합니다.`,
+                                  tone: 'WARN',
+                                });
+                                return;
+                              }
+                              const ok = onTrainRegiment?.(gjReg.id, gjTrainGold, gjLvUpSteps) ?? false;
+                              if (ok) {
+                                setSpecialRegFeedback({
+                                  text: `${gjReg.name} +1레벨 일괄 훈련 완료!`,
+                                  tone: 'INFO',
+                                });
+                              }
+                            }}
+                            className="px-3 py-1.5 rounded border border-[#6EB4F2] bg-[#13293D] hover:brightness-110 text-[#CBEBFF] font-bold cursor-pointer"
+                          >
+                            +1레벨 (은화 {(gjTrainGold * gjLvUpSteps).toLocaleString()})
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 @xl:grid-cols-[240px_1fr] gap-3">
+                  <div className="relative rounded-lg overflow-hidden border-2 border-[#4B8DB5] bg-[#0B151F] aspect-[3/4] max-w-[260px] mx-auto @xl:max-w-none @xl:aspect-auto w-full min-h-[250px] flex flex-col justify-between">
+                    <SmartImg
+                      src={gjReg.imageUrl}
+                      alt=""
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-40 scale-110 @xl:hidden"
+                    />
+                    <SmartImg
+                      src={gjReg.imageUrl}
+                      alt={gjReg.name}
+                      className="absolute inset-0 w-full h-full object-contain @xl:object-cover @xl:object-top"
+                    />
+                    <div className="relative z-10 m-2 px-2 py-1 rounded bg-[#0A131C]/85 border border-[#4B8DB5] flex items-center justify-between text-xs font-bold text-[#CBEBFF]">
+                      <span>위 · 천기 모사</span>
+                      <span className="font-mono-num">진도 {gjState.progress}%</span>
+                    </div>
+                    <div className="relative z-10 mt-auto p-2.5 bg-gradient-to-t from-[#080F16] via-[#080F16]/90 to-transparent text-center">
+                      <div className="text-xs font-bold text-[#7DD3FC]">
+                        {gjAssignedTpl
+                          ? `${gjHeirloomActive ? '★전승 지휘' : '전담 지휘'} · ${gjAssignedTpl.name}`
+                          : '미배속 (지휘 장수 선택 가능)'}
+                      </div>
+                      <div className="text-[11px] text-[#B8D7EA] mt-0.5">{gjReg.suitability}</div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2.5 text-xs">
+                    <p className="text-[#DDEBF5] leading-relaxed">{gjReg.description}</p>
+                    <div className="p-2.5 rounded border border-[#345E7D] bg-[#0D1A26] space-y-1">
+                      <div className="font-bold text-[#7DD3FC]">
+                        {gjReg.heirloomFeatureName} ({gjHeirloomActive ? '곽가 전승 각성 발동 중' : '곽가 배속 시 전승 개방'})
+                      </div>
+                      <p className="text-[11px] text-[#C8DFEE] leading-relaxed">
+                        {gjReg.heirloomFeatureDesc}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {gjBonusRows.map((r) => (
+                          <span
+                            key={r.label}
+                            className="px-2 py-0.5 rounded border border-[#355A75] bg-[#0A141E] font-mono-num text-[11px] text-[#8AE8B8]"
+                          >
+                            {r.label} {r.value}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    {gjReg.grantedSkillIds && (
+                      <div className="grid grid-cols-1 @md:grid-cols-3 gap-1.5">
+                        {gjReg.grantedSkillIds.map((sid) => {
+                          const sk = SKILLS[sid];
+                          if (!sk) return null;
+                          return (
+                            <div
+                              key={sid}
+                              className="p-2 rounded border border-[#345A78] bg-[#0B1621] space-y-0.5"
+                            >
+                              <div className="flex items-center justify-between font-bold text-[11px]">
+                                <span className="text-[#7DD3FC]">{sk.name}</span>
+                                <span className="text-[#C89CF2]">
+                                  {sk.isPassive ? '패시브' : `SP ${sk.spCost}`}
+                                </span>
+                              </div>
+                              <p className="text-[10px] text-[#B8CEDF] leading-snug">
+                                {sk.scalingDetail}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div className="p-2.5 rounded border border-[#2F526D] bg-[#0D1A26] space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-[#9ED2FF]">
+                          전담 지휘 장수 배속 (곽가 전승 전용 추천)
+                        </span>
+                        {gjAssignedTpl && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const res = onAssignRegiment?.(gjReg.id, undefined);
+                              if (res?.ok) {
+                                setSpecialRegFeedback({
+                                  text: `${gjReg.name} 지휘 배속을 해제했습니다.`,
+                                  tone: 'INFO',
+                                });
+                              }
+                            }}
+                            className="px-2 py-0.5 rounded border border-[#73423C] bg-[#2B1715] text-[10.5px] font-bold text-[#F5ABA2] cursor-pointer"
+                          >
+                            {gjAssignedTpl.name} 배속 해제
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-2 @md:grid-cols-4 gap-1.5 max-h-[120px] overflow-y-auto pr-1">
+                        {gjSortedRosterHeroes.map((hero) => {
+                          const hTpl = HERO_TEMPLATES[hero.id];
+                          if (!hTpl) return null;
+                          const isHere = gjAssignedId === hero.id;
+                          const isGJ = hero.id === 'guojia';
+                          return (
+                            <button
+                              key={hero.id}
+                              type="button"
+                              data-testid={`assign-gj-${hero.id}`}
+                              onClick={() => {
+                                const res = onAssignRegiment?.(gjReg.id, isHere ? undefined : hero.id);
+                                if (!res) return;
+                                setSpecialRegFeedback({
+                                  text: res.ok
+                                    ? isHere
+                                      ? `${gjReg.name} 배속 해제`
+                                      : `${hTpl.name}에게 ${gjReg.name} 배속 완료!`
+                                    : res.reason ?? '배속할 수 없습니다.',
+                                  tone: res.ok ? 'INFO' : 'WARN',
+                                });
+                              }}
+                              className={`px-2 py-1.5 rounded border text-left text-xs font-bold cursor-pointer flex items-center justify-between gap-1 ${
+                                isHere
+                                  ? 'border-[#6AD19E] bg-[#173021] text-[#E6FFF0]'
+                                  : isGJ
+                                  ? 'border-[#7DD3FC] bg-[#142D42] text-[#E0F4FF]'
+                                  : 'border-[#2E4D66] bg-[#0B151F] text-[#D2E2EE] hover:border-[#6EB4F2]'
+                              }`}
+                            >
+                              <span className="truncate">
+                                {hTpl.name}
+                                {isGJ ? ' ★' : ''}
+                              </span>
+                              <span className="text-[11px] shrink-0">
+                                {isHere ? '해제' : '배속'}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
               {/* 2. 명장 전용 증표 UI (총 6개) */}
               <section
                 data-testid="master-emblems-panel"
@@ -3840,11 +4079,11 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                       명장 전용 증표 UI (6종)
                     </h3>
                     <span className="px-2 py-0.5 rounded border border-[#8E6D3B] bg-[#2A1D0E] text-[11px] font-bold text-[#FFE29A]">
-                      명장(공손찬·장량) 전용 · 1인당 최대 {MAX_MASTER_EMBLEMS_PER_HERO}슬롯 · 비명장 장착 불가
+                      명장(공손찬·장량·곽가) 전용 · 1인당 최대 {MAX_MASTER_EMBLEMS_PER_HERO}슬롯 · 비명장 장착 불가
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 text-xs font-mono-num">
-                    {(['gongsunzan', 'zhangliang'] as const).map((mid) => {
+                    {(['gongsunzan', 'zhangliang', 'guojia'] as const).map((mid) => {
                       const mName = HERO_TEMPLATES[mid]?.name ?? mid;
                       const owned = Boolean(roster[mid]);
                       const sum = getHeroMasterEmblemsSummary(mid, normEmblems);
@@ -4009,7 +4248,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-[#F3CA67]">
-                        명장 전용 장착 (공손찬 · 장량 전용 · 최대 3개)
+                        명장 전용 장착 (공손찬 · 장량 · 곽가 전용 · 최대 3개)
                       </span>
                       {selectedEmblemState.assignedHeroId && (
                         <button
@@ -4036,7 +4275,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                       </div>
                     ) : ownedMasterHeroes.length === 0 ? (
                       <div className="p-3 rounded border border-dashed border-[#543D24] text-center text-[#A59277]">
-                        보유 중인 명장(공손찬 · 장량)이 없습니다. 장수 모집에서 명장을 영입하세요.
+                        보유 중인 명장(공손찬 · 장량 · 곽가)이 없습니다. 장수 모집에서 명장을 영입하세요.
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 @sm:grid-cols-2 gap-1.5">

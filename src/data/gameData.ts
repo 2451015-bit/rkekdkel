@@ -137,10 +137,10 @@ export const MILITARY_BOOK_DROPS: Record<MilitaryBookGrade, MilitaryBookDropDef>
   },
 };
 
-export const MASTER_ELIGIBLE_HERO_IDS = ['gongsunzan', 'zhangliang'] as const;
+export const MASTER_ELIGIBLE_HERO_IDS = ['gongsunzan', 'zhangliang', 'guojia'] as const;
 
 export function isMasterEligibleHero(heroId: string): boolean {
-  return heroId === 'gongsunzan' || heroId === 'zhangliang';
+  return heroId === 'gongsunzan' || heroId === 'zhangliang' || heroId === 'guojia';
 }
 
 export const FORMATION_GRADE_DEFS: {
@@ -571,27 +571,235 @@ export const ZHANGLIANG_BIOGRAPHY = {
   ],
 };
 
+// === 곽가(郭嘉 · 봉효) 전략형 명장(名將) 시스템 ===
+export const GUOJIA_BASE_MASTER_TRAIT = {
+  title: '십승십패의 통찰',
+  description:
+    '임의의 병종을 장착해도 주장 효과를 획득하며, 적군의 밀집 진형·전열 붕괴·사기 저하를 분석해 조건 충족 시 전용 광역 전술 [십승십패 · 천기예단]을 해금합니다.',
+} as const;
+
+export const GUOJIA_MASTER_SKILL_META = {
+  id: 'tac_cheongi_yedan',
+  name: '십승십패 · 천기예단',
+  spCost: 100,
+  cooldown: 4,
+  range: 3,
+  aoeRadius: 2,
+  maxLevel: 90,
+  baseNonAdaptivePct: 26.0,
+  baseAdaptivePct: 18.0,
+} as const;
+
+export const GUOJIA_MASTER_RANKS: GongsunMasterRankDef[] = [
+  {
+    rank: 1,
+    badgeLabel: '곽가',
+    starCount: 1,
+    tierTone: 'COPPER',
+    displayName: '곽가 ★ (동 1성)',
+    costType: 'SHARD',
+    costCount: 1,
+    prevSkillCap: 10,
+    nextSkillCap: 20,
+    traitTitle: '십승 전황 분석',
+    traitDescription:
+      '명장 전술 [십승십패 · 천기예단]의 방어 관통력이 +12% 증가하고 적의 [방어 상승] 버프를 해제합니다.',
+  },
+  {
+    rank: 2,
+    badgeLabel: '곽가',
+    starCount: 2,
+    tierTone: 'COPPER',
+    displayName: '곽가 ★★ (동 2성)',
+    costType: 'FACTION',
+    costCount: 1,
+    prevSkillCap: 20,
+    nextSkillCap: 30,
+    traitTitle: '기선 제압 개전',
+    traitDescription:
+      '전투 개시 시 개전 기력 +15를 추가로 확보하며, 적군 밀집·사기 저하 포착 시 책략 치명타가 +6% 상승합니다.',
+  },
+  {
+    rank: 3,
+    badgeLabel: '곽가',
+    starCount: 0,
+    tierTone: 'GOLD',
+    displayName: '곽가 (금 무별)',
+    costType: 'SHARD',
+    costCount: 2,
+    prevSkillCap: 30,
+    nextSkillCap: 40,
+    traitTitle: '천기 간파 호신',
+    traitDescription:
+      '[십승십패 · 천기예단] 시전 후 자신은 2턴 [보호막]을 얻고, 아군 진영 사기를 가다듬어 기력 SP +12를 즉시 환원받습니다.',
+  },
+  {
+    rank: 4,
+    badgeLabel: '곽가',
+    starCount: 1,
+    tierTone: 'GOLD',
+    displayName: '곽가 ★ (금 1성)',
+    costType: 'FACTION',
+    costCount: 1,
+    prevSkillCap: 40,
+    nextSkillCap: 50,
+    traitTitle: '허실 역전 계책',
+    traitDescription:
+      '방어 취약 또는 부정적 상태이상에 걸린 적에게 가하는 책략 피해량이 +14% 증가합니다.',
+  },
+  {
+    rank: 5,
+    badgeLabel: '곽가',
+    starCount: 2,
+    tierTone: 'GOLD',
+    displayName: '곽가 ★★ (금 2성)',
+    costType: 'SHARD',
+    costCount: 2,
+    prevSkillCap: 50,
+    nextSkillCap: 60,
+    traitTitle: '연환 방진 파쇄',
+    traitDescription:
+      '[십승십패 · 천기예단]이 적의 [보호막]과 [방어 상승]을 동시에 무효화하고 2턴 [둔화]를 전파해 진형 재정비를 차단합니다.',
+  },
+  {
+    rank: 6,
+    badgeLabel: '곽가',
+    starCount: 0,
+    tierTone: 'RED',
+    displayName: '곽가 (적 무별)',
+    costType: 'SHARD',
+    costCount: 2,
+    prevSkillCap: 60,
+    nextSkillCap: 70,
+    traitTitle: '귀재 지모 승화',
+    traitDescription:
+      '추가 지력 1포인트당 책략 공격력 +1, 추가 민첩 1포인트당 속도 +0.6·치명타 +0.2%가 추가로 상승합니다.',
+  },
+  {
+    rank: 7,
+    badgeLabel: '곽가',
+    starCount: 1,
+    tierTone: 'RED',
+    displayName: '곽가 ★ (적 1성)',
+    costType: 'FACTION',
+    costCount: 3,
+    prevSkillCap: 70,
+    nextSkillCap: 80,
+    traitTitle: '봉효의 원모 결계',
+    traitDescription:
+      '추가 속성 2포인트당 최대 병력 상한이 +95(최대 +1520) 증가하고, 마법 방어 및 책략 경감 효율이 크게 향상됩니다.',
+  },
+  {
+    rank: 8,
+    badgeLabel: '곽가',
+    starCount: 2,
+    tierTone: 'RED',
+    displayName: '곽가 ★★ (적 2성)',
+    costType: 'SHARD',
+    costCount: 2,
+    prevSkillCap: 80,
+    nextSkillCap: 90,
+    traitTitle: '십승십패 · 천명 극의',
+    traitDescription:
+      '[십승십패 · 천기예단] 적중 후 방어 취약·사기 저하 적진 중심으로 반경 1칸 2차 파진 연쇄(45% 위력)를 가하고 일반 적 제한 확률 혼란을 증폭합니다.',
+  },
+];
+
+export const GUOJIA_MASTER_SKILL_LEVELS: GongsunMasterSkillLevelDef[] = (() => {
+  const list: GongsunMasterSkillLevelDef[] = [];
+  let nonAdapt = 26.0;
+  let adapt = 18.0;
+  let nonMileStep = 0;
+
+  for (let lv = 1; lv <= 90; lv++) {
+    if (lv === 1) {
+      list.push({
+        level: 1,
+        bookCost: 0,
+        nonAdaptivePct: 26.0,
+        adaptivePct: 18.0,
+        deltaNonAdaptivePct: 0,
+        deltaAdaptivePct: 0,
+        isMilestonePassive: false,
+        effectText:
+          '적군의 밀집(3인+)·전열 붕괴(방어 취약)·사기 저하 조건 중 1개 이상이 충족될 때 3칸 내 반경 2칸을 타격해 광역 책략 피해·공방 약화·제한 확률 혼란을 가합니다.',
+      });
+      continue;
+    }
+    const isMile = lv % 10 === 0;
+    const bookCost = computeGongsunBookCost(lv);
+    if (isMile) {
+      const milestoneText = '분노치 상한이 10 증가하고 천기예단 방어 관통·전장 통찰력이 상승합니다.';
+      list.push({
+        level: lv,
+        bookCost,
+        nonAdaptivePct: Number(nonAdapt.toFixed(1)),
+        adaptivePct: Number(adapt.toFixed(1)),
+        deltaNonAdaptivePct: 0,
+        deltaAdaptivePct: 0,
+        isMilestonePassive: true,
+        milestoneText,
+        effectText: milestoneText,
+      });
+    } else {
+      nonMileStep += 1;
+      const dNon = 0.7;
+      const dAdapt = nonMileStep % 3 === 0 ? 0.5 : 0.4;
+      nonAdapt = Number((nonAdapt + dNon).toFixed(1));
+      adapt = Number((adapt + dAdapt).toFixed(1));
+      list.push({
+        level: lv,
+        bookCost,
+        nonAdaptivePct: nonAdapt,
+        adaptivePct: adapt,
+        deltaNonAdaptivePct: dNon,
+        deltaAdaptivePct: dAdapt,
+        isMilestonePassive: false,
+        effectText: `십승십패 · 천기예단 책략 피해율(비적응 +${dNon.toFixed(1)}% / 적응 +${dAdapt.toFixed(1)}%) 및 적군 약화·진형 와해 효과가 강화됩니다.`,
+      });
+    }
+  }
+  return list;
+})();
+
+export const GUOJIA_BIOGRAPHY = {
+  title: '귀재 모사 곽가(郭嘉 · 봉효) 열전',
+  era: '영천 양책 출신 · 조위 사공군좨주(司空軍祭酒)',
+  paragraphs: [
+    '곽가는 자가 봉효(奉孝)로 영천군 양책현 출신이며, 조조가 천하를 다투던 시절 가장 깊이 신뢰한 희대의 전략가다. 관도 대전을 앞두고 원소의 10패와 조조의 10승을 설파한 [십승십패론(十勝十敗論)]으로 전군의 의구심을 단번에 씻어냈다.',
+    '병사의 기질과 지형, 적 진형의 허점을 꿰뚫어 보는 안목으로 관도 대전·기주 평정·오환 원정을 연달아 승리로 이끌었다. 전장에서는 적이 허점을 드러낸 결정적 순간에만 [십승십패 · 천기예단]을 발동해 적의 진형과 사기를 일거에 붕괴시킨다.',
+  ],
+};
+
 export function getMasterBaseTrait(heroId: string) {
-  return heroId === 'zhangliang' ? ZHANGLIANG_BASE_MASTER_TRAIT : GONGSUNZAN_BASE_MASTER_TRAIT;
+  if (heroId === 'zhangliang') return ZHANGLIANG_BASE_MASTER_TRAIT;
+  if (heroId === 'guojia') return GUOJIA_BASE_MASTER_TRAIT;
+  return GONGSUNZAN_BASE_MASTER_TRAIT;
 }
 
 export function getMasterSkillMeta(heroId: string) {
-  return heroId === 'zhangliang' ? ZHANGLIANG_MASTER_SKILL_META : GONGSUNZAN_MASTER_SKILL_META;
+  if (heroId === 'zhangliang') return ZHANGLIANG_MASTER_SKILL_META;
+  if (heroId === 'guojia') return GUOJIA_MASTER_SKILL_META;
+  return GONGSUNZAN_MASTER_SKILL_META;
 }
 
 export function getMasterRanksForHero(heroId: string): GongsunMasterRankDef[] {
-  return heroId === 'zhangliang' ? ZHANGLIANG_MASTER_RANKS : GONGSUNZAN_MASTER_RANKS;
+  if (heroId === 'zhangliang') return ZHANGLIANG_MASTER_RANKS;
+  if (heroId === 'guojia') return GUOJIA_MASTER_RANKS;
+  return GONGSUNZAN_MASTER_RANKS;
 }
 
 export function getMasterSkillLevelDef(heroId: string, level: number): GongsunMasterSkillLevelDef {
   const safe = Math.max(1, Math.min(90, Math.floor(level || 1)));
-  return heroId === 'zhangliang'
-    ? ZHANGLIANG_MASTER_SKILL_LEVELS[safe - 1]
-    : GONGSUNZAN_MASTER_SKILL_LEVELS[safe - 1];
+  if (heroId === 'zhangliang') return ZHANGLIANG_MASTER_SKILL_LEVELS[safe - 1];
+  if (heroId === 'guojia') return GUOJIA_MASTER_SKILL_LEVELS[safe - 1];
+  return GONGSUNZAN_MASTER_SKILL_LEVELS[safe - 1];
 }
 
 export function getMasterBiography(heroId: string) {
-  return heroId === 'zhangliang' ? ZHANGLIANG_BIOGRAPHY : GONGSUNZAN_BIOGRAPHY;
+  if (heroId === 'zhangliang') return ZHANGLIANG_BIOGRAPHY;
+  if (heroId === 'guojia') return GUOJIA_BIOGRAPHY;
+  return GONGSUNZAN_BIOGRAPHY;
 }
 
 export const FORMATIONS: Record<FormationId, FormationDef> = {
@@ -4809,6 +5017,109 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     scalingDetail: '광역 책략 = MAG × 1.66 + 2턴 [화상] + 아군 부상 환원 파동',
     learnableFamilies: 'ALL',
   },
+  sig_guojia_ten_victories: {
+    id: 'sig_guojia_ten_victories',
+    name: '십승십패 · 허실간파',
+    baseGrade: 'S',
+    type: 'STRATAGEM',
+    element: 'WATER',
+    spCost: 24,
+    cooldown: 2,
+    range: 3,
+    aoeRadius: 1,
+    powerRatio: 1.54,
+    statusEffect: 'MORALE_DOWN',
+    statusDuration: 2,
+    isNewSkill: true,
+    description:
+      '곽가 고유의 전장 분석 책략. 반경 1칸 적진의 허점을 찔러 수계 피해를 입히고 2턴 [사기 저하]를 부여합니다.',
+    scalingDetail: '책략 = MAG × 1.54 (반경 1칸) + 2턴 [사기 저하]',
+    learnableFamilies: 'ALL',
+  },
+  awk_guojia_heavenly_foresight: {
+    id: 'awk_guojia_heavenly_foresight',
+    name: '각성 · 유주신산 천기결',
+    baseGrade: '전설 Lv.1',
+    type: 'STRATAGEM',
+    element: 'WATER',
+    spCost: 38,
+    cooldown: 3,
+    range: 3,
+    aoeRadius: 2,
+    powerRatio: 2.08,
+    statusEffect: 'SLOW',
+    statusDuration: 2,
+    isAwakenedUltimate: true,
+    isNewSkill: true,
+    description:
+      '오환과 원씨 잔존 세력을 단숨에 간파한 봉효의 궁극 각성 책략. 반경 2칸 적진에 거대한 수계 책략 피해를 가하고 2턴 [둔화] 및 [사기 저하]로 진형을 묶습니다.',
+    scalingDetail: 'MAG × 2.08 (반경 2칸) + 2턴 [둔화] · [사기 저하]',
+    learnableFamilies: 'ALL',
+  },
+  reg_cheongi_tongchal: {
+    id: 'reg_cheongi_tongchal',
+    name: '십승 통찰진',
+    baseGrade: 'S',
+    gradeLabel: '특수 병종 패시브',
+    skillCategory: 'REGIMENT',
+    levelSystem: 'NONE',
+    isPassive: true,
+    passiveStatBonuses: { int: 4, magPct: 12, evadeBonus: 6, spRegenPerTurn: 4 },
+    type: 'SUPPORT',
+    element: 'WATER',
+    spCost: 0,
+    cooldown: 0,
+    range: 0,
+    aoeRadius: 0,
+    powerRatio: 0,
+    isNewSkill: true,
+    description:
+      '[봉효 천기군] 고유 패시브. 지력 +4 · 책략 +12% · 회피 +6% · 턴당 SP +4를 부여하고, 약화·사기저하 적군에게 추가 책략 화력을 가합니다.',
+    scalingDetail: '상시 패시브 + 취약 적 대상 책략 추가 피해·기력 순환',
+    learnableFamilies: 'ALL',
+  },
+  reg_cheongi_heosil: {
+    id: 'reg_cheongi_heosil',
+    name: '허실 분석책',
+    baseGrade: 'S',
+    gradeLabel: '특수 병종 스킬',
+    skillCategory: 'REGIMENT',
+    type: 'SUPPORT',
+    element: 'WATER',
+    spCost: 22,
+    cooldown: 3,
+    range: 3,
+    aoeRadius: 1,
+    powerRatio: 0,
+    statusEffect: 'MORALE_DOWN',
+    statusDuration: 2,
+    isNewSkill: true,
+    description:
+      '적 진형의 허실을 짚어내 반경 1칸 적에게 2턴 [사기 저하]와 [둔화]를 걸고 [방어 상승]을 해제해 천기예단 발동 여건을 조성합니다.',
+    scalingDetail: '적 방해 = 반경 1칸 2턴 [사기 저하]·[둔화] + 방어 버프 해제',
+    learnableFamilies: 'ALL',
+  },
+  reg_cheongi_pajin: {
+    id: 'reg_cheongi_pajin',
+    name: '천기 파진격',
+    baseGrade: 'S',
+    gradeLabel: '특수 병종 스킬',
+    skillCategory: 'REGIMENT',
+    type: 'STRATAGEM',
+    element: 'WATER',
+    spCost: 28,
+    cooldown: 3,
+    range: 3,
+    aoeRadius: 1,
+    powerRatio: 1.68,
+    statusEffect: 'SLOW',
+    statusDuration: 2,
+    isNewSkill: true,
+    description:
+      '무너진 적 전열을 향해 정밀한 수계 파진 책략을 쏟아부어 큰 피해와 2턴 [둔화]를 입히고, 약화 상태의 적을 추가 압박합니다.',
+    scalingDetail: '광역 책략 = MAG × 1.68 + 2턴 [둔화] + 약화 적 SP 감소',
+    learnableFamilies: 'ALL',
+  },
   wpn_seondeung_mythic_volley: {
     id: 'wpn_seondeung_mythic_volley',
     name: '만발 불화살 연사',
@@ -5821,6 +6132,27 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     description:
       '3칸 내 적진과 주변 2칸 내 적군 전체를 태평도 법술로 강타하고, 자신의 부상 병력 일부를 주변 아군에게 치유·보호막·사기 진작 버프로 환원합니다.',
     scalingDetail: '명장비결 레벨에 따라 비적응(24%~) · 적응(16%~) 피해율 및 부상 아군 환원 비율 강화',
+    learnableFamilies: 'ALL',
+  },
+  tac_cheongi_yedan: {
+    id: 'tac_cheongi_yedan',
+    name: '십승십패 · 천기예단',
+    baseGrade: 'SS',
+    gradeLabel: '곽가 명장 스킬',
+    levelSystem: 'NONE',
+    type: 'STRATAGEM',
+    element: 'WATER',
+    spCost: 100,
+    cooldown: 4,
+    range: 3,
+    aoeRadius: 2,
+    powerRatio: 1.38,
+    statusEffect: 'MORALE_DOWN',
+    statusDuration: 2,
+    isNewSkill: true,
+    description:
+      '곽가 전용 조건부 광역 지력 전술. 적 3인 이상 밀집 · 전열 붕괴(방어 취약) · 적군 사기 저하/진형 동요 중 하나 이상이 충족될 때만 활성화되며, 밀집 지역에 수계 책략 피해·공방 약화([사기 저하]·[둔화])·제한 확률 [혼란]을 가합니다.',
+    scalingDetail: '조건부 발동(SP 100 · 재사용 4턴) · 반경 2칸 수계 책략 + 진형 와해(보스 제어 저항)',
     learnableFamilies: 'ALL',
   },
   stg_nancham: {
@@ -10157,6 +10489,31 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     quote: '창천은 이미 다하였으니 이제 황천이 설 때다! 내가 입은 상처마저 동지들의 힘으로 되돌리리라!',
     bio: '황건적의 난을 이끈 인공장군(人公將軍) 명장. 자신의 부상 병력 일부를 주변 아군에게 치유·보호막·공격 버프로 환원하는 [황건적의 난] 고유 전술과 [황건 태평군]·명장 전용 증표를 지휘합니다.',
   },
+  guojia: {
+    id: 'guojia',
+    name: '곽가',
+    courtesyName: '봉효',
+    title: '십승십패 · 조위의 귀재 책사',
+    faction: 'WEI',
+    baseGrade: 'S',
+    portraitUrl: '/src/assets/images/en_guojia_1796747249673.webp',
+    element: 'WATER',
+    defaultClass: 'strategist',
+    aptitude: { STRATEGIST: 'S', ARCHER: 'A', GUARDIAN: 'A', SPEAR: 'B', CAVALRY: 'B' },
+    baseStats: { str: 8, int: 24, ldr: 20, agi: 20 },
+    growthPerLevel: { str: 1, int: 5, ldr: 3, agi: 3 },
+    affectionCap: 95,
+    statCapBonus: { int: 16, ldr: 10, agi: 10 },
+    innateTraits: ['divine_stratagem', 'cold_calculation'],
+    awakenableTraits: ['sharp_eye', 'iron_bulwark'],
+    signatureSkillId: 'sig_guojia_ten_victories',
+    awakenedSkillId: 'awk_guojia_heavenly_foresight',
+    startingSkills: ['tac_water_flood', 'tac_weaken_ploy', 'tac_calm'],
+    recruitCostGold: 520,
+    recruitRequiredFame: 80,
+    quote: '원소에게 열 가지 패인이 있고 주공께 열 가지 승산이 있으니, 허점이 드러난 순간 천기를 끊어내겠습니다.',
+    bio: '조위의 귀재 모사 봉효(奉孝) 명장. 적군의 병종·진형·사기 상태를 실시간으로 분석해 조건 충족 시 전용 광역 전술 [십승십패 · 천기예단]을 해방하며, 전속 특수 병종 [봉효 천기군]을 지휘합니다.',
+  },
   tianyu: {
     id: 'tianyu',
     name: '전예',
@@ -10943,6 +11300,32 @@ export const HISTORICAL_BONDS: Record<
     initialAffinity: 115,
     bonusLabel: '전열 유지·공방 균형 강화 · 인접 시 방어 +8%',
   },
+  // 곽가 인연
+  [makePairKey('guojia', 'caocao')]: {
+    category: 'OATH',
+    title: '십승십패의 지기 (조조·곽가)',
+    initialAffinity: 185,
+    bonusLabel: '동시 출정 시 지력·책략 +10% · 인접 시 치명 +8%',
+  },
+  [makePairKey('guojia', 'xunyu')]: {
+    category: 'COMRADE',
+    title: '영천의 쌍벽 모사 (순욱·곽가)',
+    initialAffinity: 155,
+    bonusLabel: '내정·전장 계책 공명 · 인접 시 지력·개전 기력 상승',
+  },
+  [makePairKey('guojia', 'jiaxu')]: {
+    category: 'TRUST',
+    title: '관도 · 산무유책의 독사 모략',
+    initialAffinity: 135,
+    bonusLabel: '적 진형 교란 시너지 · 책략 관통 및 방해 효율 증가',
+  },
+  [makePairKey('guojia', 'simayi')]: {
+    category: 'RIVAL',
+    title: '귀재 모사와 낭고의 계승',
+    initialAffinity: 95,
+    bonusLabel: '미출정 시에도 지력·통솔 상승 · 책략 대결 감각 단련',
+    isRival: true,
+  },
   // === 신규 6영웅 인연 & 숙적 ===
   [makePairKey('guanyu', 'guanyinping')]: {
     category: 'OATH',
@@ -11543,6 +11926,7 @@ export const HERO_PRIMARY_RIVAL: Record<
   haozhao: { rivalId: 'zhugeliang', title: '진창 수성전 · 천 명 대 십만', offFieldFlavor: '와룡 제갈량의 북벌 대군에 맞서 성루를 지키는 극한의 수성 각오를 상시 다집니다.' },
   juyi: { rivalId: 'gongsunzan', title: '계교 전투 · 선등영 대 백마의종', offFieldFlavor: '공손찬 백마의종을 돌파하던 계교의 연주 사격을 되새기며 성장 잠재력을 끊임없이 끌어올립니다.' },
   zhangliang: { rivalId: 'gongsunzan', title: '청주 황건과 백마 명장', offFieldFlavor: '유주의 백마 명장 공손찬을 의식하며 황건 태평도의 환원 술법과 전선 유지력을 끝없이 단련합니다.' },
+  guojia: { rivalId: 'zhugeliang', title: '귀재 봉효와 와룡 공명', offFieldFlavor: '촉한의 와룡 제갈량을 가상의 호적수로 상정해 적 진형의 허실을 꿰뚫는 십승십패 연산을 갈고닦습니다.' },
   tianyu: { rivalId: 'juyi', title: '유주의 맹장 · 원소군 대 공손찬', offFieldFlavor: '유주를 위협하던 하북 정예 국의를 상정해 심공유파의 방어와 기력 순환을 끊임없이 연마합니다.' },
   xuezong: { rivalId: 'simayi', title: '강동 유학자와 조위 권신', offFieldFlavor: '위진의 냉혹한 모사 사마의의 침공에 대비해 남방 경세의 계책을 갈고닦습니다.' },
   xuexu: { rivalId: 'zhanghe', title: '남방 평정 · 변진 대극 대결', offFieldFlavor: '중원의 노련한 창장 장합을 가상의 적수로 삼아 위남장군의 창극을 단련합니다.' },
@@ -12778,6 +13162,11 @@ export const DECISIVE_SKILL_DIALOGUES: Record<string, string> = {
   tac_hwanggeon_taepyeong: '인공장군 장량의 태평환원진! 적진을 무너뜨리고 모든 상처를 아군에게 돌리노라!',
   reg_taepyeong_bujeok: '황천 태평 부적이여, 전선의 동지들을 감싸 안고 기세를 높여라!',
   reg_changcheon_pokryeol: '황건의 횃불이 하늘을 붉게 물들인다! 창천 황건 폭렬진!',
+  sig_guojia_ten_victories: '적의 허점이 이미 드러났으니, 십승십패의 이치로 진형을 꺾어놓으리라!',
+  awk_guojia_heavenly_foresight: '천 리 밖의 승패마저 내 손바닥 안이다! 유주신산 천기결, 전군 와해하라!',
+  tac_cheongi_yedan: '바로 이 순간이다! 무너진 적진의 틈을 향해, 십승십패 · 천기예단 발동!',
+  reg_cheongi_heosil: '봉효 천기군의 허실 간파! 방비를 풀고 스스로 무너져 내릴 것이다!',
+  reg_cheongi_pajin: '균열이 생긴 전열을 그대로 두지 않겠다! 천기 파진격!',
   sig_tianyu_frontier_pacify: '무위보다 먼저 백성의 마음을 얻으라! 북방 안민검 일섬!',
   awk_tianyu_hearts_unified: '사방의 마음이 하나로 모였으니 적은 이미 무너졌다! 귀심만민진!',
   sig_xuezong_wu_chronicle: '오서의 법도와 경륜으로 적진의 어지러움을 가라앉히리라!',
@@ -12984,6 +13373,10 @@ export const HERO_BATTLE_DIALOGUES: Record<string, { start: string; victory: str
   zhangliang: {
     start: '창천은 다하였다! 내가 입는 상처마저 동지들의 힘으로 되돌려 전장을 지배하겠다!',
     victory: '보았느냐, 황건 태평군의 결속과 환원의 기적을! 동지들이 살아 있는 한 우리는 지지 않는다!',
+  },
+  guojia: {
+    start: '적의 진형과 병종, 사기의 균열을 지켜보십시오. 결정적 틈이 열리는 순간 전장을 끝내겠습니다.',
+    victory: '계산한 그대로의 승리군요. 주공과 아군이 흐트러짐 없이 싸워준 덕분입니다.',
   },
   tianyu: {
     start: '변경에서 잔뼈가 굵은 전예, 말보다 신의와 심공의 수련으로 아군을 뒷받침하겠습니다.',

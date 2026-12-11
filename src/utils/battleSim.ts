@@ -1,6 +1,7 @@
 import {
   ENEMY_TEMPLATES,
   GONGSUNZAN_MASTER_SKILL_META,
+  GUOJIA_MASTER_SKILL_META,
   HERO_TEMPLATES,
   ITEM_TEMPLATES,
   SKILLS,
@@ -71,11 +72,13 @@ import {
   applySkillSupportPostCastExtraEffects,
   calculateEnemyDerived,
   calculateHeroCoreAndDerived,
+  canCastConditionalMasterSkill,
   computeCitadelStratagemOpBonus,
   computeSupportSkillSpBonuses,
   computeYellowTurbanWoundedReturnPulse,
   evaluateAndApplyUnitStatus,
   evaluateCollections,
+  evaluateGuojiaMasterTacticCondition,
   evaluateLegionResonance,
   evaluateMasterTreasureLoadout,
   executeUnifiedBossMechanicTurn,
@@ -796,7 +799,8 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         (castleBuffs.startSpBonus ?? 0) +
         (edictSet.has('SWIFT_MARCH') ? 25 : 0) +
         (tbBuff?.startSpBonus ?? 0) +
-        (preset.activeTrainingSupplyId === 'SUP_WAR_RATIONS' ? 15 : 0)
+        (preset.activeTrainingSupplyId === 'SUP_WAR_RATIONS' ? 15 : 0) +
+        (slot.heroId === 'guojia' && getGongsunMasterRank(hero) >= 2 ? 15 : 0)
     );
     const initialStatuses: BattleUnit['statuses'] = [];
     const pushSimStatus = (type: BattleUnit['statuses'][number]['type'], turns: number) => {
@@ -1319,6 +1323,10 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
             manhattanDist(enemyUnit.x, enemyUnit.y, tx, ty) <= Math.max(1, effectiveSkillAoe)
           ) {
             applyStatus(enemyUnit, skill.statusEffect, negDur, caster);
+            if (skill.id === 'reg_cheongi_heosil') {
+              enemyUnit.statuses = enemyUnit.statuses.filter((s) => s.type !== 'DEF_UP');
+              applyStatus(enemyUnit, 'SLOW', 2, caster);
+            }
           }
         }
       } else {
@@ -1452,6 +1460,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     let kills = 0;
     let totalSkillDmg = 0;
     let wudangDrainedThisCast = false;
+    let cheongiLv10SpGranted = false;
     for (const enemy of targets) {
       const defForm: FormationId = enemy.team === 'ALLY' ? formationId : enemyFormationId;
       const preview = previewAttackDamage({
@@ -1562,6 +1571,43 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       }
       if (enemy.hp > 0 && skill.id === 'reg_guixin_seal') {
         enemy.sp = Math.max(0, enemy.sp - 15);
+      }
+      if (enemy.hp > 0 && skill.id === 'reg_cheongi_pajin') {
+        const spDrain = caster.specialRegimentId === 'wei_cheongi_corps' && caster.specialRegimentHeirloomActive ? 18 : 12;
+        enemy.sp = Math.max(0, enemy.sp - spDrain);
+        if (
+          caster.specialRegimentId === 'wei_cheongi_corps' &&
+          caster.specialRegimentHeirloomActive &&
+          (caster.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL &&
+          enemy.statuses.some((s) => NEGATIVE_STATUS_TYPES.includes(s.type))
+        ) {
+          caster.sp = Math.min(caster.stats.maxSp, caster.sp + 8);
+        }
+      }
+      if (enemy.hp > 0 && skill.id === GUOJIA_MASTER_SKILL_META.id) {
+        const gRank = caster.heroId === 'guojia' ? getGongsunMasterRank(caster) : 0;
+        enemy.statuses = enemy.statuses.filter((s) =>
+          gRank >= 5 ? s.type !== 'DEF_UP' && s.type !== 'SHIELD' : s.type !== 'DEF_UP'
+        );
+        applyStatus(enemy, 'MORALE_DOWN', 2, caster);
+        applyStatus(enemy, 'SLOW', 2, caster);
+        const confChance = enemy.isBoss ? (gRank >= 8 ? 0.14 : 0.1) : gRank >= 8 ? 0.36 : 0.28;
+        applyStatus(enemy, 'CONFUSION', 1, caster, confChance);
+      }
+      if (
+        caster.team === 'ALLY' &&
+        caster.specialRegimentId === 'wei_cheongi_corps' &&
+        caster.specialRegimentHeirloomActive &&
+        (caster.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL &&
+        skill.type === 'STRATAGEM' &&
+        enemy.hp > 0 &&
+        enemy.statuses.some((s) => NEGATIVE_STATUS_TYPES.includes(s.type))
+      ) {
+        applyStatus(enemy, 'MORALE_DOWN', 1, caster);
+        if (!cheongiLv10SpGranted) {
+          cheongiLv10SpGranted = true;
+          caster.sp = Math.min(caster.stats.maxSp, caster.sp + 6);
+        }
       }
       if (caster.team === 'ALLY' && isGuixinRegimentUnit(caster)) {
         applyGuixinPostHit(caster, enemy, prevHp);
@@ -1734,6 +1780,41 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
           }
         }
         triggerYellowTurbanPulse(caster, Math.round(caster.stats.maxHp * 0.28));
+      }
+    }
+    if (caster.team === 'ALLY' && caster.hp > 0 && skill.id === GUOJIA_MASTER_SKILL_META.id) {
+      const gRank = caster.heroId === 'guojia' ? getGongsunMasterRank(caster) : 0;
+      if (gRank >= 3) {
+        applyStatus(caster, 'SHIELD', 2);
+        caster.sp = Math.min(caster.stats.maxSp, caster.sp + 12);
+      }
+      if (gRank >= 8) {
+        const secondWaveTargets = units.filter(
+          (u) =>
+            u.team !== caster.team &&
+            u.hp > 0 &&
+            manhattanDist(u.x, u.y, tx, ty) <= 1 &&
+            (u.statuses.some((s) => NEGATIVE_STATUS_TYPES.includes(s.type)) || u.hp <= Math.round(u.stats.maxHp * 0.65))
+        );
+        for (const sw of secondWaveTargets) {
+          const swPrev = previewAttackDamage({
+            attacker: caster,
+            defender: sw,
+            allUnits: units,
+            bonds,
+            weather: mission.weather,
+            targetTerrain: tiles[sw.y][sw.x],
+            attackerTerrain: casterTerrain,
+            skill,
+            formationId: castForm,
+            attackerFormationId: castForm,
+            defenderFormationId: enemyFormationId,
+            formationLevel: castForm === formationId ? preset.formationLevel : enemyFormationLv,
+            formationLevels,
+          });
+          const swDmg = Math.max(8, Math.round(swPrev.estimatedDamage * 0.45));
+          sw.hp = Math.max(0, sw.hp - swDmg);
+        }
       }
     }
   };
@@ -2205,7 +2286,13 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         .filter((sk): sk is SkillDef => {
           if (!sk || sk.isPassive || (sk.type !== 'PHYSICAL' && sk.type !== 'STRATAGEM')) return false;
           const lv = ally.skillLevels[sk.id] ?? 1;
-          return (ally.cooldowns[sk.id] ?? 0) === 0 && ally.sp >= getSkillEffectiveSpCost(sk, lv) && distAfterMove <= sk.range;
+          if ((ally.cooldowns[sk.id] ?? 0) !== 0 || ally.sp < getSkillEffectiveSpCost(sk, lv)) return false;
+          const condCheck = canCastConditionalMasterSkill(ally, sk, units);
+          if (!condCheck.ok) return false;
+          if (sk.id === GUOJIA_MASTER_SKILL_META.id && condCheck.evaluation?.recommendedTarget) {
+            return manhattanDist(ally.x, ally.y, condCheck.evaluation.recommendedTarget.x, condCheck.evaluation.recommendedTarget.y) <= sk.range;
+          }
+          return distAfterMove <= sk.range;
         });
 
       const newEffRange = getEffectiveAttackRange(ally, tiles[ally.y][ally.x]);
@@ -2225,7 +2312,16 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         });
       } else if (allySkills.length > 0) {
         const chosen = [...allySkills].sort((a, b) => (b.powerRatio * 100 + b.aoeRadius * 20) - (a.powerRatio * 100 + a.aoeRadius * 20))[0];
-        runSkill(ally, chosen, bestTarget.x, bestTarget.y);
+        let castTx = bestTarget.x;
+        let castTy = bestTarget.y;
+        if (chosen.id === GUOJIA_MASTER_SKILL_META.id) {
+          const condEval = evaluateGuojiaMasterTacticCondition(ally, units, chosen.id);
+          if (condEval.recommendedTarget) {
+            castTx = condEval.recommendedTarget.x;
+            castTy = condEval.recommendedTarget.y;
+          }
+        }
+        runSkill(ally, chosen, castTx, castTy);
       } else if (distAfterMove <= newEffRange) {
         runBasicAttack(ally, bestTarget);
       } else {

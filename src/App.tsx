@@ -1670,7 +1670,10 @@ export default function App() {
     let pityCount = save.gachaPityCount ?? 0;
     let highPityCount = save.gachaHighPityCount ?? 0;
 
-    const isPickupBanner = bannerId === 'PICKUP_GONGSUNZAN' || bannerId === 'PICKUP_ZHANGLIANG';
+    const isPickupBanner =
+      bannerId === 'PICKUP_GONGSUNZAN' ||
+      bannerId === 'PICKUP_ZHANGLIANG' ||
+      bannerId === 'PICKUP_GUOJIA';
     const masterRate = isPickupBanner ? 2.5 : 1.5;
     const eliteRate = isPickupBanner ? 33.82 : 34.5;
 
@@ -1704,6 +1707,8 @@ export default function App() {
             ? 'gongsunzan'
             : bannerId === 'PICKUP_ZHANGLIANG'
             ? 'zhangliang'
+            : bannerId === 'PICKUP_GUOJIA'
+            ? 'guojia'
             : null;
         const featuredHero = featuredId ? masterPool.find((m) => m.id === featuredId) : null;
         if (featuredHero && Math.random() < 0.7) {

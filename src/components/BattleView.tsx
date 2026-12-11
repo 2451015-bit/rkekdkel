@@ -38,6 +38,7 @@ import {
   GONGSUNZAN_BASE_MASTER_TRAIT,
   GONGSUNZAN_MASTER_RANKS,
   GONGSUNZAN_MASTER_SKILL_META,
+  GUOJIA_MASTER_SKILL_META,
   HERO_TEMPLATES,
   ITEM_TEMPLATES,
   MASTER_TREASURE_MATERIALS,
@@ -134,6 +135,7 @@ import {
   COMBO_PARTNER_SP_COST,
   calculateEnemyDerived,
   calculateHeroCoreAndDerived,
+  canCastConditionalMasterSkill,
   canTriggerHeroDuel,
   computeCitadelStratagemOpBonus,
   computeSupportSkillSpBonuses,
@@ -141,6 +143,7 @@ import {
   evaluateAndApplyUnitStatus,
   evaluateCollections,
   evaluateDuelExchange,
+  evaluateGuojiaMasterTacticCondition,
   evaluateLegionResonance,
   evaluateMasterTreasureLoadout,
   executeUnifiedBossMechanicTurn,
@@ -1159,7 +1162,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
             (activeSupplyDef?.startSpBonus ?? 0) +
             (castleBuffs.startSpBonus ?? 0) +
             (diplomacyBonuses?.startSp ?? 0) +
-            (edictSet.has('SWIFT_MARCH') ? 25 : 0)
+            (edictSet.has('SWIFT_MARCH') ? 25 : 0) +
+            (slot.heroId === 'guojia' && gongsunRank >= 2 ? 15 : 0)
         );
 
         const initialStatuses: BattleUnit['statuses'] = [];
@@ -1877,7 +1881,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
     if (skill.isAwakenedUltimate) return true;
     if (skill.id === caster.signatureSkillId || skill.id === caster.awakenedSkillId) return true;
     if (skill.id.startsWith('sig_') || skill.id.startsWith('awk_')) return true;
-    if (skill.id === 'tac_sakpung_yeoljin' || skill.id === 'tac_taiping_tianshu') return true;
+    if (
+      skill.id === 'tac_sakpung_yeoljin' ||
+      skill.id === 'tac_taiping_tianshu' ||
+      skill.id === 'tac_hwanggeon_taepyeong' ||
+      skill.id === 'tac_cheongi_yedan'
+    )
+      return true;
     if (skill.id.startsWith('reg_') || skill.skillCategory === 'REGIMENT') return true;
     return false;
   };
@@ -3820,6 +3830,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
         supportHostileTargets.forEach((enemyUnit) => {
           triggerCellVfx(enemyUnit.x, enemyUnit.y, skillVfxKind, skillElemInfo.color);
           applyStatusSafe(enemyUnit, negType, negDur, casterRef, nextUnits);
+          if (skill.id === 'reg_cheongi_heosil') {
+            const hadDef = enemyUnit.statuses.some((s) => s.type === 'DEF_UP');
+            if (hadDef) {
+              enemyUnit.statuses = enemyUnit.statuses.filter((s) => s.type !== 'DEF_UP');
+            }
+            applyStatusSafe(enemyUnit, 'SLOW', 2, casterRef, nextUnits);
+            spawnPopup(enemyUnit.x, enemyUnit.y, hadDef ? '방버프 해제·둔화' : '허실 간파', 'INFO');
+          }
         });
       }
 
@@ -4400,6 +4418,59 @@ export const BattleView: React.FC<BattleViewProps> = ({
             spawnPopup(enemy.x, enemy.y, `귀심 SP-${drained}`, 'INFO');
           }
         }
+        if (enemy.hp > 0 && skill.id === 'reg_cheongi_pajin') {
+          const spDrain =
+            casterRef.specialRegimentId === 'wei_cheongi_corps' && casterRef.specialRegimentHeirloomActive
+              ? 18
+              : 12;
+          const drained = Math.min(enemy.sp, spDrain);
+          enemy.sp = Math.max(0, enemy.sp - spDrain);
+          if (drained > 0) {
+            spawnPopup(enemy.x, enemy.y, `파진 SP-${drained}`, 'INFO');
+          }
+          if (
+            casterRef.specialRegimentId === 'wei_cheongi_corps' &&
+            casterRef.specialRegimentHeirloomActive &&
+            (casterRef.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL &&
+            enemy.statuses.some((s) => NEGATIVE_STATUS_TYPES.includes(s.type))
+          ) {
+            casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + 8);
+            spawnPopup(casterRef.x, casterRef.y, '천기 환류 SP+8', 'INFO');
+          }
+        }
+        if (enemy.hp > 0 && skill.id === GUOJIA_MASTER_SKILL_META.id) {
+          const gRank = casterRef.heroId === 'guojia' ? getGongsunMasterRank(casterRef) : 0;
+          const hadShieldOrDef = enemy.statuses.some((s) =>
+            gRank >= 5 ? s.type === 'DEF_UP' || s.type === 'SHIELD' : s.type === 'DEF_UP'
+          );
+          if (hadShieldOrDef) {
+            enemy.statuses = enemy.statuses.filter((s) =>
+              gRank >= 5 ? s.type !== 'DEF_UP' && s.type !== 'SHIELD' : s.type !== 'DEF_UP'
+            );
+            spawnPopup(enemy.x, enemy.y, '방어 해제!', 'INFO');
+          }
+          applyStatusSafe(enemy, 'MORALE_DOWN', 2, casterRef, nextUnits);
+          applyStatusSafe(enemy, 'SLOW', 2, casterRef, nextUnits);
+          const confChance = enemy.isBoss ? (gRank >= 8 ? 0.14 : 0.1) : gRank >= 8 ? 0.36 : 0.28;
+          if (applyStatusSafe(enemy, 'CONFUSION', 1, casterRef, nextUnits, confChance)) {
+            addLog(`[천기예단 · 진형 붕괴] ${enemy.name}이(가) 제한적 혼란(1턴)에 빠졌습니다!`, 'SYNERGY');
+          }
+        }
+        if (
+          casterRef.team === 'ALLY' &&
+          casterRef.specialRegimentId === 'wei_cheongi_corps' &&
+          casterRef.specialRegimentHeirloomActive &&
+          (casterRef.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL &&
+          skill.type === 'STRATAGEM' &&
+          enemy.hp > 0 &&
+          enemy.statuses.some((s) => NEGATIVE_STATUS_TYPES.includes(s.type))
+        ) {
+          applyStatusSafe(enemy, 'MORALE_DOWN', 1, casterRef, nextUnits);
+          if (!wudangDrainedThisCast) {
+            wudangDrainedThisCast = true;
+            casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + 6);
+          }
+        }
         if (casterRef.team === 'ALLY' && isGuixinRegimentUnit(casterRef)) {
           applyGuixinPostHitUI(casterRef, enemy, prevEnemyHp, nextUnits);
         }
@@ -4788,6 +4859,59 @@ export const BattleView: React.FC<BattleViewProps> = ({
             addLog(`[장량 적2성 · 황천 대사면] 전 아군 ${alliesShielded}부대 14% 회복 + 2턴 보호막 전개!`, 'SYNERGY');
           }
           triggerYellowTurbanPulse(casterRef, Math.round(casterRef.stats.maxHp * 0.28), nextUnits);
+        }
+      }
+
+      // 곽가: 십승십패 · 천기예단 명장 등급 효과 (3등급 보호막/SP환류, 8등급 적2성 후속 정밀 책략)
+      if (casterRef.team === 'ALLY' && casterRef.hp > 0 && skill.id === GUOJIA_MASTER_SKILL_META.id) {
+        const gRank = casterRef.heroId === 'guojia' ? getGongsunMasterRank(casterRef) : 0;
+        if (gRank >= 3) {
+          applyStatusSafe(casterRef, 'SHIELD', 2, casterRef, nextUnits);
+          casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + 12);
+          spawnPopup(casterRef.x, casterRef.y, '천기 방진 · SP+12', 'INFO');
+          addLog(`[곽가 명장 · 선견 보호막] ${casterRef.name} 2턴 보호막 전개 및 기력 +12 회수!`, 'SYNERGY');
+        }
+        if (gRank >= 8) {
+          const secondWaveTargets = nextUnits.filter(
+            (u) =>
+              u.team !== casterRef.team &&
+              u.hp > 0 &&
+              manhattanDist(u.x, u.y, tx, ty) <= 1 &&
+              (u.statuses.some((s) => NEGATIVE_STATUS_TYPES.includes(s.type)) || u.hp <= Math.round(u.stats.maxHp * 0.65))
+          );
+          if (secondWaveTargets.length > 0) {
+            addLog(`[곽가 적2성 · 십승십패 예단] 취약 적 ${secondWaveTargets.length}부대에 2차 천기 책략(45%) 발동!`, 'SYNERGY');
+            secondWaveTargets.forEach((sw) => {
+              const swPrev = previewAttackDamage({
+                attacker: casterRef,
+                defender: sw,
+                allUnits: nextUnits,
+                bonds,
+                weather: mission.weather,
+                targetTerrain: nextTiles[sw.y][sw.x],
+                attackerTerrain: casterTerrain,
+                skill,
+                formationId: castFormation,
+                attackerFormationId: castFormation,
+                defenderFormationId: enemyFormationId,
+                formationLevel: getDocLv(castFormation),
+                formationLevels,
+                formationGrades,
+              });
+              const swDmg = Math.max(8, Math.round(swPrev.estimatedDamage * 0.45));
+              sw.hp = Math.max(0, sw.hp - swDmg);
+              totalSkillDmg += swDmg;
+              triggerCellVfx(sw.x, sw.y, 'BAGUA_SEAL', '#38BDF8');
+              triggerHitFlash(sw.uid, true);
+              spawnPopup(sw.x, sw.y, `천기 2차 ↓${swDmg}`, 'CRIT');
+              if (sw.hp === 0) {
+                killedBySkill += 1;
+                nextKills[casterRef.heroId] = (nextKills[casterRef.heroId] ?? 0) + 1;
+                triggerKillExplosion(sw.x, sw.y, sw.name, casterRef.team, Boolean(sw.isBoss));
+                addLog(`${sw.name} 격파!`, 'VICTORY');
+              }
+            });
+          }
         }
       }
 
@@ -6780,6 +6904,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
           if (!sk || sk.isPassive || (sk.type !== 'PHYSICAL' && sk.type !== 'STRATAGEM')) return false;
           const lv = ally.skillLevels[sk.id] ?? 1;
           if ((ally.cooldowns[sk.id] ?? 0) !== 0 || ally.sp < getSkillEffectiveSpCost(sk, lv)) return false;
+          const condCheck = canCastConditionalMasterSkill(ally, sk, simUnits);
+          if (!condCheck.ok) return false;
+          if (sk.id === GUOJIA_MASTER_SKILL_META.id && condCheck.evaluation?.recommendedTarget) {
+            return manhattanDist(ally.x, ally.y, condCheck.evaluation.recommendedTarget.x, condCheck.evaluation.recommendedTarget.y) <= sk.range;
+          }
           if (distAfterMove > sk.range) return false;
           return true;
         });
@@ -6821,7 +6950,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
           (a, b) => (b.powerRatio * 100 + b.aoeRadius * 20) - (a.powerRatio * 100 + a.aoeRadius * 20)
         );
         const chosenSkill = rankedSkills[0];
-        const res = executeSkill(ally, chosenSkill, bestTarget.x, bestTarget.y, simUnits, simKills, simTiles);
+        let castTx = bestTarget.x;
+        let castTy = bestTarget.y;
+        if (chosenSkill.id === GUOJIA_MASTER_SKILL_META.id) {
+          const condEval = evaluateGuojiaMasterTacticCondition(ally, simUnits, chosenSkill.id);
+          if (condEval.recommendedTarget) {
+            castTx = condEval.recommendedTarget.x;
+            castTy = condEval.recommendedTarget.y;
+          }
+        }
+        const res = executeSkill(ally, chosenSkill, castTx, castTy, simUnits, simKills, simTiles);
         simUnits = res.nextUnits;
         simKills = res.nextKills;
         simTiles = res.nextTiles;
@@ -6895,6 +7033,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
     if (actionMode.kind === 'SKILL' && selectedUnit) {
       if (isSelectedIncapacitated) {
+        setActionMode({ kind: 'MOVE_OR_ATTACK' });
+        return;
+      }
+      const condCheck = canCastConditionalMasterSkill(selectedUnit, actionMode.skill, units);
+      if (!condCheck.ok) {
+        addLog(`[조건 미충족] ${condCheck.reason ?? '전술 조건을 충족해야 사용할 수 있습니다.'}`, 'WARN');
         setActionMode({ kind: 'MOVE_OR_ATTACK' });
         return;
       }
@@ -7439,6 +7583,19 @@ export const BattleView: React.FC<BattleViewProps> = ({
     return [...new Set(ids)].map((id) => SKILLS[id]).filter(Boolean);
   }, [displayUnit]);
 
+  const guojiaAllyUnit = useMemo(
+    () => units.find((u) => u.team === 'ALLY' && u.hp > 0 && u.heroId === 'guojia') ?? null,
+    [units]
+  );
+
+  const guojiaConditionEval = useMemo(
+    () =>
+      guojiaAllyUnit
+        ? evaluateGuojiaMasterTacticCondition(guojiaAllyUnit, units, GUOJIA_MASTER_SKILL_META.id)
+        : null,
+    [guojiaAllyUnit, units]
+  );
+
   // Radial ring percentage coordinates clamped within grid
   const ringPos = ringUnit
     ? {
@@ -7752,6 +7909,115 @@ export const BattleView: React.FC<BattleViewProps> = ({
           </div>
         )}
 
+        {/* 2-B. 곽가 명장 조건부 전술 발동 현황 패널 (자동 발동 금지 · 수동 활성화) */}
+        {guojiaAllyUnit && guojiaConditionEval && (() => {
+          const gjSkill = SKILLS[GUOJIA_MASTER_SKILL_META.id];
+          if (!gjSkill) return null;
+          const gjCd = guojiaAllyUnit.cooldowns[gjSkill.id] ?? 0;
+          const gjCastCheck = canCastConditionalMasterSkill(guojiaAllyUnit, gjSkill, units);
+          const gjIncapacitated = guojiaAllyUnit.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION');
+          const canActivateNow =
+            phase === 'ALLY' &&
+            !autoRunning &&
+            !guojiaAllyUnit.hasActed &&
+            !gjIncapacitated &&
+            gjCastCheck.ok;
+          const isAimingGuojia =
+            actionMode.kind === 'SKILL' &&
+            actionMode.skill.id === gjSkill.id &&
+            selectedUnit?.uid === guojiaAllyUnit.uid;
+
+          return (
+            <div
+              data-testid="guojia-tactic-condition-panel"
+              className={`rounded-lg p-2 space-y-1.5 border ${
+                gjCastCheck.ok
+                  ? 'bg-[#0F1E2B]/95 border-[#4FA8D9]'
+                  : 'bg-[#161311]/95 border-[#5B4532]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1 border-b border-[#2C475E] pb-1">
+                <span className="font-bold text-[#88D8FF] flex items-center gap-1 text-xs">
+                  <Sparkles className="w-3.5 h-3.5 text-[#38BDF8]" />
+                  십승십패 · 천기예단
+                </span>
+                <span
+                  className={`px-1.5 py-0.5 rounded font-mono-num text-[10px] font-bold border ${
+                    gjCastCheck.ok
+                      ? 'bg-[#123326] border-[#5ED098] text-[#86F2BA]'
+                      : gjCd > 0
+                      ? 'bg-[#2C1814] border-[#E05A47] text-[#FFA598]'
+                      : 'bg-[#241D16] border-[#785E3D] text-[#D8C6A8]'
+                  }`}
+                >
+                  {gjCastCheck.ok
+                    ? '활성화 가능'
+                    : gjCd > 0
+                    ? `쿨다운 ${gjCd}턴`
+                    : guojiaAllyUnit.sp < gjSkill.spCost
+                    ? `SP 부족 (${guojiaAllyUnit.sp}/${gjSkill.spCost})`
+                    : '조건 미충족'}
+                </span>
+              </div>
+
+              <div className="space-y-1 text-[10.5px]">
+                {guojiaConditionEval.conditions.map((cond) => (
+                  <div
+                    key={cond.id}
+                    className={`flex items-center justify-between gap-1.5 px-1.5 py-0.5 rounded border ${
+                      cond.met
+                        ? 'bg-[#112A22] border-[#3E8E68] text-[#C8FCE0]'
+                        : 'bg-[#14100D] border-[#33271D] text-[#A8967B]'
+                    }`}
+                  >
+                    <span className="font-semibold truncate">
+                      {cond.met ? '✓ ' : '· '}
+                      {cond.label}
+                    </span>
+                    <span className="font-mono-num shrink-0">{cond.progressText}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 text-[10.5px] font-mono-num text-[#B7C9D9]">
+                <span>필요 SP {gjSkill.spCost} (현재 {guojiaAllyUnit.sp})</span>
+                <span>재사용 대기 {gjSkill.cooldown}턴</span>
+              </div>
+
+              <button
+                type="button"
+                data-testid="activate-guojia-tactic-btn"
+                disabled={!canActivateNow}
+                onClick={() => {
+                  if (!canActivateNow) return;
+                  setSelectedUid(guojiaAllyUnit.uid);
+                  setFocusedUnitUid(guojiaAllyUnit.uid);
+                  setActionMode({ kind: 'SKILL', skill: gjSkill });
+                  if (guojiaConditionEval.recommendedTarget) {
+                    setHoveredCell(guojiaConditionEval.recommendedTarget);
+                  }
+                  setRingUnitUid(null);
+                  setShowRingSkills(false);
+                  setShowMobileTacticalDrawer(false);
+                }}
+                className={`w-full py-1.5 px-2 rounded border text-[11px] font-bold transition-all ${
+                  isAimingGuojia
+                    ? 'bg-[#1E5C85] border-[#7DD3FC] text-white'
+                    : canActivateNow
+                    ? 'bg-gradient-to-b from-[#236A96] to-[#174666] hover:brightness-110 border-[#6EB4F2] text-[#E8F7FF] cursor-pointer'
+                    : 'bg-[#17120E] border-[#3B2E22] text-[#7D6D5C] cursor-not-allowed'
+                }`}
+              >
+                {isAimingGuojia
+                  ? '전장 목표 지점을 클릭해 발동'
+                  : canActivateNow
+                  ? '십승십패 · 천기예단 수동 활성화'
+                  : gjCastCheck.reason ?? '전장 조건 충족 시 수동 활성화'}
+              </button>
+            </div>
+          );
+        })()}
+
         {/* 2. Selected Ally / Inspected Enemy Quick Dossier Card (IMG_8738 Top-Right Style) */}
         {unit && unitElementInfo && unitTroopDef && (() => {
           const canSelectedAttackUnit = Boolean(
@@ -7958,6 +8224,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     }) ?? sk.gradeLabel;
                   const effSp = getSkillEffectiveSpCost(sk, lv);
                   const cd = unit.cooldowns[sk.id] ?? 0;
+                  const condCheck = canCastConditionalMasterSkill(unit, sk, units);
                   const canCastFromPanel =
                     !isEnemyInspected &&
                     !sk.isPassive &&
@@ -7965,8 +8232,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     !autoRunning &&
                     !unit.hasActed &&
                     !unit.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION') &&
-                    cd === 0 &&
-                    unit.sp >= effSp;
+                    condCheck.ok;
                   const isActiveMode = actionMode.kind === 'SKILL' && actionMode.skill.id === sk.id;
 
                   return (
@@ -9857,7 +10123,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
                               }) ?? sk.gradeLabel;
                         const effSp = getSkillEffectiveSpCost(sk, lv);
                         const cd = ringUnit.cooldowns[sk.id] ?? 0;
-                        const canCast = cd === 0 && ringUnit.sp >= effSp;
+                        const condCheck = canCastConditionalMasterSkill(ringUnit, sk, units);
+                        const canCast = condCheck.ok;
                         return (
                           <button
                             key={sk.id}

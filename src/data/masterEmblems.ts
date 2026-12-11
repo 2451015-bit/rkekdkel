@@ -10,7 +10,7 @@ export const MAX_MASTER_EMBLEM_LEVEL = 10;
 export const MAX_MASTER_EMBLEMS_PER_HERO = 3;
 
 export function isMasterEligibleHeroId(heroId?: string | null): boolean {
-  return heroId === 'gongsunzan' || heroId === 'zhangliang';
+  return heroId === 'gongsunzan' || heroId === 'zhangliang' || heroId === 'guojia';
 }
 
 export const YELLOW_TURBAN_REGIMENT: SpecialRegimentDef = {
@@ -101,6 +101,97 @@ export const YELLOW_TURBAN_REGIMENT: SpecialRegimentDef = {
     '개전 기력 +14 · 턴당 SP+4 · 체력 +6% · 방어 +4%가 동시에 해방됩니다.',
     '부상 병력 아군 환원 비율이 기본 20%에서 전승 만렙 기준 최대 42%까지 확장됩니다.',
     '환원 버프 대상이 최대 HP 상태여도 초과 치유량만큼 2턴 [보호막]·[공격 상승]으로 전환됩니다.',
+  ],
+};
+
+export const GUOJIA_ORACLE_REGIMENT: SpecialRegimentDef = {
+  id: 'wei_cheongi_corps',
+  campId: 'wei_oracle',
+  name: '봉효 천기군',
+  hanja: '奉孝天機軍',
+  commanderHint: '곽가 전승 지휘 · 십승십패 전장 분석·방진 와해',
+  imageUrl: '/src/assets/images/troop_strategist_rtk_1795745202785.jpg',
+  suitability: '적합: 책략 지휘 · 진형 와해 · 조건부 광역 책략',
+  troopFamilyLabel: '특수 조위 기모 책사단',
+  systemRole: '적진 허점 분석 · 방어 관통 · 기력 순환 · 전열 붕괴 추격',
+  description:
+    '조위의 귀재 모사 곽가가 조련한 전속 참모 책사단입니다. 적군의 밀집 대형과 방어 취약·사기 저하 상태를 실시간으로 포착하여 지력 화력과 방어 관통을 끌어올리고, 조건부 명장 전술 [십승십패 · 천기예단]의 순환을 가속합니다.',
+  bonusSummary: '책략 +10~38% · 지력 +3~8 · 민첩 +2~6 · 방어 관통 +8~24% · 턴당 SP +4~11',
+  defaultUnlocked: true,
+  defaultLevel: 1,
+  unlockGold: 420,
+  unlockManuals: 1,
+  trainGold: 185,
+  baseStatsLv1: {
+    magPct: 10,
+    hpPct: 6,
+    evadeBonus: 4,
+    defPiercePct: 8,
+    coreInt: 3,
+    coreAgi: 2,
+  },
+  perLevelGain: {
+    magPct: 2.3,
+    hpPct: 1.2,
+    defPiercePct: 1.2,
+    evadeBonus: 0.4,
+  },
+  trainingMilestones: [
+    {
+      level: 1,
+      title: 'Lv.1 십승 정찰망 · 기모 개시',
+      description: '개전 기력 +8 · 턴당 SP +4를 얻고 [십승 통찰진]·[허실 분석책]·[천기 파진격] 3대 비책을 습득합니다.',
+      bonuses: { startSp: 8, spPerTurn: 4 },
+    },
+    {
+      level: 3,
+      title: 'Lv.3 허실 간파 · 방진 침투',
+      description: '책략 화력과 방어 관통력이 상승해 견고한 전열을 꿰뚫습니다.',
+      bonuses: { magPct: 5, defPiercePct: 4 },
+    },
+    {
+      level: 5,
+      title: 'Lv.5 유주 원정 연산진',
+      description: '지력과 통솔, 치명타 확률이 크게 오릅니다.',
+      bonuses: { coreInt: 3, coreLdr: 2, critBonus: 4 },
+    },
+    {
+      level: 7,
+      title: 'Lv.7 기선 제압 · 신산 기동',
+      description: '민첩과 회피, 매 턴 기력 수급이 강화됩니다.',
+      bonuses: { coreAgi: 3, evadeBonus: 4, spPerTurn: 3 },
+    },
+    {
+      level: 10,
+      title: 'Lv.10 십승십패 · 천기 극성',
+      description: '개전 기력 +14 · 턴당 SP +4 · 책략 +8% · 치명 +5%가 해방되어 [천기예단] 적중 시 약화 적진 추가 방진 붕괴가 발동합니다.',
+      bonuses: { startSp: 14, spPerTurn: 4, magPct: 8, critBonus: 5 },
+    },
+  ],
+  heirloomHeroIds: ['guojia'],
+  heirloomFeatureName: '십승십패 · 봉효 전장 통찰진',
+  heirloomFeatureDesc:
+    '곽가 지휘 시 지력·통솔·방어 관통이 추가 상승하며, 적군 밀집·전열 붕괴·사기 저하 포착 시 책략 피해 증폭(+12%, 만렙 +20%)과 아군 SP 환류가 발동합니다.',
+  heirloomStatBonuses: { coreInt: 3, coreLdr: 2, magPct: 6, defPiercePct: 5 },
+  grantedSkillIds: ['reg_cheongi_tongchal', 'reg_cheongi_heosil', 'reg_cheongi_pajin'],
+  skillEffects: [
+    {
+      label: '십승 통찰 오라',
+      text: '지력·책략·회피·기력 순환을 강화하고 약화된 적 대상에게 가하는 책략 피해와 방어 관통을 끌어올립니다.',
+    },
+    {
+      label: '천기 3대 비책',
+      text: '장착 시 [십승 통찰진](패시브)·[허실 분석책]·[천기 파진격] 3종의 전속 책략을 즉시 사용할 수 있습니다.',
+    },
+    {
+      label: '만렙 전승 효과',
+      text: '곽가 지휘 Lv.10 도달 시 책략 공격 적중 후 약화 상태의 적에게 사기 저하·SP 압박을 퍼뜨리고 자신의 재사용 순환을 돕습니다.',
+    },
+  ],
+  maxLevelTrainingEffects: [
+    '개전 기력 +14 · 턴당 SP +4 · 책략 +8% · 치명 +5%가 동시에 해방됩니다.',
+    '곽가 전승 만렙 시 취약 적군 대상 책략 추가 피해(+20%) 및 조건부 전술 발동 효율이 극대화됩니다.',
+    '명장 전용 증표(최대 3슬롯)와 결합 시 개전 SP와 지력·방어 관통이 크게 상승합니다.',
   ],
 };
 

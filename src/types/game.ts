@@ -108,7 +108,7 @@ export type SkillGrade =
  */
 export type HeroPromotionTier = 0 | 1 | 2 | 3 | 4 | 5;
 
-export type GachaBannerId = 'PICKUP_GONGSUNZAN' | 'PICKUP_ZHANGLIANG' | 'STANDARD';
+export type GachaBannerId = 'PICKUP_GONGSUNZAN' | 'PICKUP_ZHANGLIANG' | 'PICKUP_GUOJIA' | 'STANDARD';
 
 export interface GachaHistoryEntry {
   id: string;
@@ -2152,7 +2152,7 @@ export interface MasterEmblemDef {
   rarityLabel: '명장' | '신화';
   accentColor: string;
   roleTag: string;
-  recommendedMasterId: 'gongsunzan' | 'zhangliang';
+  recommendedMasterId: 'gongsunzan' | 'zhangliang' | 'guojia';
   unlockGold: number;
   unlockManuals: number;
   upgradeGoldBase: number;

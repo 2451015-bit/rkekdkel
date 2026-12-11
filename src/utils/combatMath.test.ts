@@ -60,6 +60,7 @@ import {
   scaleMissionToDifficulty,
 } from '../data/gameData';
 import {
+  GUOJIA_ORACLE_REGIMENT,
   MASTER_EMBLEMS,
   MAX_MASTER_EMBLEMS_PER_HERO,
   YELLOW_TURBAN_REGIMENT,
@@ -173,11 +174,14 @@ import {
   applyOrbToHero,
   calculateEnemyDerived,
   calculateHeroCoreAndDerived,
+  canCastConditionalMasterSkill,
   canCraftWorkshopRecipe,
+  computeHeroRadarAndPartyAverage,
   computeMasterTreasureForgeStats,
   computeYellowTurbanWoundedReturnPulse,
   evaluateCitadelMasterForge,
   evaluateCollections,
+  evaluateGuojiaMasterTacticCondition,
   evaluateMasterTreasureLoadout,
   getAdjacentBondedAllies,
   getAffairWorkshopMaterialYields,
@@ -620,9 +624,9 @@ test('previewAttackDamage reflects 8-formation counter advantage vs disadvantage
   assert.equal(prevAdv.estimatedCritRate - prevDis.estimatedCritRate, 13, 'Advantage(+8) vs Disadvantage(-5) differs by +13% crit');
 });
 
-test('every hero in 48-hero HERO_TEMPLATES has 1 designated primary rival and activates passive stats even when off-field', () => {
+test('every hero in 49-hero HERO_TEMPLATES has 1 designated primary rival and activates passive stats even when off-field', () => {
   const heroIds = Object.keys(HERO_TEMPLATES);
-  assert.equal(heroIds.length, 48);
+  assert.equal(heroIds.length, 49);
 
   // Confirm all newly added generals, fictional sons/daughter & 5 popular female heroes exist
   for (const reqId of [
@@ -697,6 +701,7 @@ test('every hero in 48-hero HERO_TEMPLATES has 1 designated primary rival and ac
 
   const heroNames = new Set(Object.values(HERO_TEMPLATES).map((h) => h.name));
   for (const enemy of enemyList) {
+    if (enemy.id === 'en_guojia') continue; // Recruitable guojia (곽가) intentionally coexists while preserving enemy template en_guojia
     assert.equal(heroNames.has(enemy.name), false, `Enemy ${enemy.name} must not duplicate a recruitable hero`);
   }
 
@@ -802,7 +807,11 @@ test('classic 18 basic tac_* skills exist cleanly and rollSkillGachaToWarehouse 
     'tac_ambush',
   ];
   const actualTacIds = Object.keys(SKILLS).filter(
-    (id) => id.startsWith('tac_') && id !== 'tac_sakpung_yeoljin' && id !== 'tac_hwanggeon_taepyeong'
+    (id) =>
+      id.startsWith('tac_') &&
+      id !== 'tac_sakpung_yeoljin' &&
+      id !== 'tac_hwanggeon_taepyeong' &&
+      id !== 'tac_cheongi_yedan'
   );
   assert.deepEqual(actualTacIds.sort(), [...expectedClassicIds].sort());
 
@@ -829,10 +838,11 @@ test('generateSandboxMissions outputs 24 missions across 4 battlefield categorie
   }
 });
 
-test('Legacy multi-hero Master / Zhao Yun awakening flags no longer alter stats; only gongsunzan and zhangliang are Master-eligible', () => {
-  assert.deepEqual([...MASTER_ELIGIBLE_HERO_IDS], ['gongsunzan', 'zhangliang']);
+test('Legacy multi-hero Master / Zhao Yun awakening flags no longer alter stats; only gongsunzan, zhangliang, and guojia are Master-eligible', () => {
+  assert.deepEqual([...MASTER_ELIGIBLE_HERO_IDS], ['gongsunzan', 'zhangliang', 'guojia']);
   assert.equal(isMasterEligibleHero('gongsunzan'), true);
   assert.equal(isMasterEligibleHero('zhangliang'), true);
+  assert.equal(isMasterEligibleHero('guojia'), true);
   assert.equal(isMasterEligibleHero('zhaoyun'), false);
   assert.equal(isMasterEligibleHero('zhouyu'), false);
   assert.equal(isMasterEligibleHero('lubu'), false);
@@ -1353,9 +1363,10 @@ test('granular enemy calibration differentiates Tank, Shock, Ranged, Strategist 
   }
 });
 
-test('all 48 heroes, classic basic skills, new collections, and legendary flag exclusivity work properly', () => {
-  assert.equal(Object.keys(HERO_TEMPLATES).length, 48);
+test('all 49 heroes, classic basic skills, new collections, and legendary flag exclusivity work properly', () => {
+  assert.equal(Object.keys(HERO_TEMPLATES).length, 49);
   assert.ok(HERO_TEMPLATES.zhangliang, 'Expected Master hero zhangliang');
+  assert.ok(HERO_TEMPLATES.guojia, 'Expected Master hero guojia');
   const newHeroIds = [
     'luxun',
     'lumeng',
@@ -1731,9 +1742,9 @@ test('getBattleCoopForecast accurately predicts adjacent bond ATK%, spear cover,
   assert.equal(lethalCoop.enemyCounter?.willCounter, false);
 });
 
-test('all 48 heroes have unique battle start/victory special dialogues and valid local portrait skins', () => {
+test('all 49 heroes have unique battle start/victory special dialogues and valid local portrait skins', () => {
   const heroIds = Object.keys(HERO_TEMPLATES);
-  assert.equal(heroIds.length, 48);
+  assert.equal(heroIds.length, 49);
 
   for (const hid of heroIds) {
     const tpl = HERO_TEMPLATES[hid];
@@ -2823,11 +2834,11 @@ test('6th camp jinsu (yeonin_hohyo, danyang, hyeonmu_cheolong) & xusheng/haozhao
   );
 });
 
-test('all 48 hero templates and 25 enemy templates have distinct, bespoke local portrait assets on disk', () => {
+test('all 49 hero templates and 25 enemy templates have distinct, bespoke local portrait assets on disk', () => {
   const heroes = Object.values(HERO_TEMPLATES);
   const enemies = Object.values(ENEMY_TEMPLATES);
 
-  assert.equal(heroes.length, 48);
+  assert.equal(heroes.length, 49);
   assert.equal(enemies.length, 25);
 
   for (const hero of heroes) {
@@ -5568,12 +5579,14 @@ test('Zhang Liang Master progression, Yellow Turban regiment, wounded-to-allies 
   assert.equal(getMasterRanksForHero('zhangliang').length, 8);
   assert.ok(getMasterSkillLevelDef('zhangliang', 90).nonAdaptivePct > getMasterSkillLevelDef('zhangliang', 1).nonAdaptivePct);
 
-  // 2. General 21 regiments stay in SPECIAL_REGIMENTS while hwanggeon_taepyeong lives in SPECIAL / ALL_SPECIAL_REGIMENTS
+  // 2. General 21 regiments stay in SPECIAL_REGIMENTS while Master-exclusive regiments live in SPECIAL / ALL_SPECIAL_REGIMENTS
   assert.equal(SPECIAL_REGIMENTS.length, 21);
-  assert.equal(ALL_SPECIAL_REGIMENTS.length, 22);
+  assert.equal(ALL_SPECIAL_REGIMENTS.length, 23);
   assert.equal(YELLOW_TURBAN_REGIMENT.id, 'hwanggeon_taepyeong');
+  assert.equal(GUOJIA_ORACLE_REGIMENT.id, 'wei_cheongi_corps');
   assert.equal(YELLOW_TURBAN_REGIMENT.defaultUnlocked, true);
   assert.ok(SPECIAL_REGIMENT_MAP.hwanggeon_taepyeong);
+  assert.ok(SPECIAL_REGIMENT_MAP.wei_cheongi_corps);
 
   // 3. 6 Master Emblems: strictly Master-only & capped at 3 slots per Master hero
   assert.equal(MASTER_EMBLEMS.length, 6);
@@ -6021,9 +6034,9 @@ test('Skill integrity audit: valid ELEMENT_INFO keys, rebalanced ratios, tg_ambu
   assert.ok(simOutcome.turns >= 1 && simOutcome.turns <= 30);
 });
 
-test('Unified 21-family skill taxonomy covers all 510 SKILLS and builds complete shared effect groups', () => {
+test('Unified 21-family skill taxonomy covers all 522 SKILLS and builds complete shared effect groups', () => {
   const allSkills = Object.values(SKILLS);
-  assert.equal(allSkills.length, 510);
+  assert.equal(allSkills.length, 522);
   assert.equal(SKILL_EFFECT_FAMILY_ORDER.length, 21);
 
   const familySet = new Set(SKILL_EFFECT_FAMILY_ORDER);
@@ -6290,14 +6303,14 @@ test('Rebalanced STRATAGEM attack skills stay tuned while protected regiments, f
   assert.equal(STRATEGIC_FLAGS.length, 9);
   assert.equal(WAR_ARTS.length, 9);
   assert.equal(COMMAND_SEALS.length, 9);
-  assert.equal(Object.values(SKILLS).filter((s) => s.id.startsWith('reg_')).length, 26);
+  assert.equal(Object.values(SKILLS).filter((s) => s.id.startsWith('reg_')).length, 29);
 });
 
-test('Skill duplication audit verifies zero general/equipment/combo duplicates and exact 542-skill accounting', () => {
+test('Skill duplication audit verifies zero general/equipment/combo duplicates and exact 554-skill accounting', () => {
   const audit = auditSkillDuplicationSummary(SKILLS, COMBO_SKILLS);
-  assert.equal(audit.totalSkillsRecordCount, 510);
+  assert.equal(audit.totalSkillsRecordCount, 522);
   assert.equal(audit.totalComboSkillsCount, 32);
-  assert.equal(audit.totalCombinedCount, 542);
+  assert.equal(audit.totalCombinedCount, 554);
 
   // 일반/장비/고유기/합동기에는 실제 완전 중복 스킬 0건
   assert.equal(audit.generalExactDuplicateGroups.length, 0);
@@ -6306,14 +6319,14 @@ test('Skill duplication audit verifies zero general/equipment/combo duplicates a
   assert.equal(audit.comboExactDuplicateGroups.length, 0);
 
   // 템플릿 공유 및 고유/보호 스킬 보존 수치 정확성 검증
-  assert.equal(audit.templateSharingTotalCount, 162);
+  assert.equal(audit.templateSharingTotalCount, 164);
   assert.equal(audit.exactIdenticalTotalCount, 40);
-  assert.equal(audit.sharedTemplateOnlyCount, 122);
+  assert.equal(audit.sharedTemplateOnlyCount, 124);
   assert.equal(audit.awakenedExactDuplicateGroups.length, 0);
   assert.equal(audit.nurtureExactDuplicateGroups.length, 17);
   assert.equal(audit.regimentExactDuplicateGroups.length, 2);
-  assert.equal(audit.heroUniquePreservedCount, 416);
-  assert.equal(audit.regimentPreservedCount, 26);
+  assert.equal(audit.heroUniquePreservedCount, 424);
+  assert.equal(audit.regimentPreservedCount, 29);
 });
 
 test('Centralized legacy skill ID migration safely preserves books, skill levels, and learned/equipped lists', () => {
@@ -6680,6 +6693,176 @@ test('Full 20v20 battle simulation runs cleanly with combo skills, awakened heal
   assert.ok(result.aliveCount >= 0 && result.aliveCount <= 20);
   assert.ok(result.allyHpPct >= 0 && result.allyHpPct <= 100);
 });
+
+test('Master hero Guo Jia (guojia), wei_cheongi_corps regiment, conditional AoE tac_cheongi_yedan, and Hero Roster radar average work cleanly', () => {
+  // 1. Guo Jia recruitable template & preserved enemy en_guojia
+  assert.equal(HERO_TEMPLATES.guojia.name, '곽가');
+  assert.equal(HERO_TEMPLATES.guojia.courtesyName, '봉효');
+  assert.equal(HERO_TEMPLATES.guojia.faction, 'WEI');
+  assert.equal(HERO_TEMPLATES.guojia.baseGrade, 'S');
+  assert.equal(HERO_TEMPLATES.guojia.defaultClass, 'strategist');
+  assert.equal(HERO_TEMPLATES.guojia.element, 'WATER');
+  assert.ok(ENEMY_TEMPLATES.en_guojia, 'ENEMY_TEMPLATES.en_guojia must remain intact');
+  assert.equal(HERO_NURTURE_SKILL_SETS.guojia.length, 6);
+  assert.equal(getMasterSkillMeta('guojia').id, 'tac_cheongi_yedan');
+  assert.equal(getMasterRanksForHero('guojia').length, 8);
+  assert.ok(getMasterSkillLevelDef('guojia', 90).nonAdaptivePct > getMasterSkillLevelDef('guojia', 1).nonAdaptivePct);
+
+  // 2. Dedicated special regiment wei_cheongi_corps (봉효 천기군)
+  assert.deepEqual(GUOJIA_ORACLE_REGIMENT.heirloomHeroIds, ['guojia']);
+  assert.deepEqual(GUOJIA_ORACLE_REGIMENT.grantedSkillIds, [
+    'reg_cheongi_tongchal',
+    'reg_cheongi_heosil',
+    'reg_cheongi_pajin',
+  ]);
+  const nonGuojiaRegimentAttempt = assignSpecialRegimentToHero({
+    specialRegiments: {
+      wei_cheongi_corps: { unlocked: true, level: 5, progress: 0 },
+    },
+    regimentId: 'wei_cheongi_corps',
+    heroId: 'caocao',
+  });
+  assert.equal(nonGuojiaRegimentAttempt.ok, false, 'Non-GuoJia hero cannot command wei_cheongi_corps');
+  const guojiaRegimentAttempt = assignSpecialRegimentToHero({
+    specialRegiments: {
+      wei_cheongi_corps: { unlocked: true, level: 5, progress: 0 },
+    },
+    regimentId: 'wei_cheongi_corps',
+    heroId: 'guojia',
+  });
+  assert.equal(guojiaRegimentAttempt.ok, true);
+
+  const gjBase = makeHeroFixture('guojia', 4);
+  const gjNoMaster = calculateHeroCoreAndDerived(gjBase, [], DEFAULT_BUILDINGS);
+  const gjRankedHero = { ...gjBase, gongsunMasterRank: 8, gongsunMasterSkillLevel: 60 };
+  const gjWithMaster = calculateHeroCoreAndDerived(
+    gjRankedHero,
+    [],
+    DEFAULT_BUILDINGS,
+    {
+      specialRegiments: {
+        wei_cheongi_corps: { unlocked: true, level: 10, progress: 0, assignedHeroId: 'guojia' },
+      },
+    }
+  );
+  assert.ok(gjWithMaster.derived.mag > gjNoMaster.derived.mag);
+  assert.ok(gjWithMaster.derived.maxSp > gjNoMaster.derived.maxSp);
+  const gjMasterBonuses = getGongsunMasterDerivedBonuses(gjRankedHero, 'strategist', gjWithMaster.core);
+  assert.ok(gjMasterBonuses.maxSpBonus > 0);
+
+  // Verify Gongsun Zan and Zhang Liang regression untouched
+  const gszBaseArcher: HeroInstance = { ...makeHeroFixture('gongsunzan', 4), troopClass: 'archer' };
+  const gszCalc = calculateHeroCoreAndDerived(
+    { ...gszBaseArcher, gongsunMasterRank: 7, gongsunMasterSkillLevel: 70 },
+    [],
+    DEFAULT_BUILDINGS
+  );
+  assert.equal(getMasterSkillMeta('gongsunzan').id, 'tac_sakpung_yeoljin');
+  assert.equal(getMasterSkillMeta('zhangliang').id, 'tac_hwanggeon_taepyeong');
+  assert.ok(gszCalc.derived.atk > calculateHeroCoreAndDerived(gszBaseArcher, [], DEFAULT_BUILDINGS).derived.atk);
+
+  // 3. Conditional AoE tac_cheongi_yedan gating: locked when sparse & healthy, unlocked only on cluster/front-collapse/morale-broken
+  const gjUnit: BattleUnit = {
+    ...makeBattleUnitFixture('guojia', 'CRANE', 'ALLY', 2, 2),
+    sp: 100,
+    gongsunMasterRank: 5,
+    cooldowns: {},
+  };
+  const sparseFront1 = { ...makeBattleUnitFixture('xuhuang', 'SQUARE', 'ENEMY', 4, 0), row: 'FRONT' as const, x: 4, y: 0 };
+  const sparseFront2 = { ...makeBattleUnitFixture('zhanghe', 'SQUARE', 'ENEMY', 7, 4), row: 'FRONT' as const, x: 7, y: 4 };
+  const sparseEval = evaluateGuojiaMasterTacticCondition(gjUnit, [gjUnit, sparseFront1, sparseFront2]);
+  assert.equal(sparseEval.ready, false, 'Must NOT unlock simply because enemies exist');
+  assert.equal(canCastConditionalMasterSkill(gjUnit, SKILLS.tac_cheongi_yedan, [gjUnit, sparseFront1, sparseFront2]).ok, false);
+
+  // Condition A: Clustered (>= 3 within Manhattan radius 2)
+  const c1 = { ...makeBattleUnitFixture('xuhuang', 'SQUARE', 'ENEMY', 5, 2), row: 'FRONT' as const, x: 5, y: 2 };
+  const c2 = { ...makeBattleUnitFixture('zhanghe', 'SQUARE', 'ENEMY', 5, 3), row: 'FRONT' as const, x: 5, y: 3 };
+  const c3 = { ...makeBattleUnitFixture('xunyu', 'SQUARE', 'ENEMY', 6, 2), row: 'BACK' as const, x: 6, y: 2 };
+  const clusterEval = evaluateGuojiaMasterTacticCondition(gjUnit, [gjUnit, c1, c2, c3]);
+  assert.equal(clusterEval.ready, true);
+  assert.ok(clusterEval.conditions.some((c) => c.id === 'CLUSTERED' && c.met));
+  assert.ok(clusterEval.recommendedTarget);
+  assert.equal(canCastConditionalMasterSkill(gjUnit, SKILLS.tac_cheongi_yedan, [gjUnit, c1, c2, c3]).ok, true);
+
+  // Re-locks immediately when cooldown > 0 or SP < 100
+  assert.equal(
+    canCastConditionalMasterSkill({ ...gjUnit, cooldowns: { tac_cheongi_yedan: 3 } }, SKILLS.tac_cheongi_yedan, [gjUnit, c1, c2, c3]).ok,
+    false
+  );
+  assert.equal(
+    canCastConditionalMasterSkill({ ...gjUnit, sp: 80 }, SKILLS.tac_cheongi_yedan, [gjUnit, c1, c2, c3]).ok,
+    false
+  );
+
+  // Condition B: Frontline collapsed (no living FRONT, living BACK exposed)
+  const exposedBack1 = { ...makeBattleUnitFixture('xunyu', 'SQUARE', 'ENEMY', 6, 1), row: 'BACK' as const, x: 6, y: 1 };
+  const exposedBack2 = { ...makeBattleUnitFixture('jiaxu', 'SQUARE', 'ENEMY', 7, 4), row: 'BACK' as const, x: 7, y: 4 };
+  const frontCollapseEval = evaluateGuojiaMasterTacticCondition(gjUnit, [gjUnit, exposedBack1, exposedBack2]);
+  assert.equal(frontCollapseEval.ready, true);
+  assert.ok(frontCollapseEval.conditions.some((c) => c.id === 'FRONTLINE_COLLAPSE' && c.met));
+
+  // Condition C: Morale broken (>= 2 enemies with MORALE_DOWN/SLOW/CONFUSION/etc.)
+  const shaken1 = { ...sparseFront1, statuses: [{ type: 'MORALE_DOWN' as const, turns: 2 }] };
+  const shaken2 = { ...sparseFront2, statuses: [{ type: 'SLOW' as const, turns: 2 }] };
+  const moraleEval = evaluateGuojiaMasterTacticCondition(gjUnit, [gjUnit, shaken1, shaken2]);
+  assert.equal(moraleEval.ready, true);
+  assert.ok(moraleEval.conditions.some((c) => c.id === 'MORALE_BROKEN' && c.met));
+
+  // 4. End-to-end simulateBattle with Guo Jia & wei_cheongi_corps
+  const baseSim = buildSimPreset('MID_LATE');
+  const guojiaSimSave = {
+    ...baseSim,
+    roster: {
+      ...baseSim.roster,
+      guojia: { ...makeHeroFixture('guojia', 3), level: 24, gongsunMasterRank: 6, gongsunMasterSkillLevel: 60 },
+      caocao: { ...makeHeroFixture('caocao', 3), level: 24 },
+    },
+    slots: [
+      { heroId: 'caocao', row: 'FRONT' as const, lane: 1 },
+      { heroId: 'guojia', row: 'BACK' as const, lane: 1 },
+    ],
+    specialRegiments: {
+      ...(baseSim.specialRegiments ?? {}),
+      wei_cheongi_corps: { unlocked: true, level: 10, progress: 0, assignedHeroId: 'guojia' },
+    },
+  };
+  const gjSimResult = simulateBattle(guojiaSimSave, scaleMissionToDifficulty(generateSandboxMissions(3, 1)[0], 3), 88);
+  assert.ok(gjSimResult.turns >= 1);
+  assert.ok(gjSimResult.allyAvgHp > 0);
+
+  // 5. Hero Roster Radar Chart comparison helper (deployed party avg vs fallback roster avg)
+  const h1 = makeHeroFixture('guojia', 5);
+  const h2 = makeHeroFixture('guanyu', 5);
+  const h3 = makeHeroFixture('zhaoyun', 5);
+  const rosterForRadar: Record<string, HeroInstance> = { guojia: h1, guanyu: h2, zhaoyun: h3 };
+  const radarDeployed = computeHeroRadarAndPartyAverage({
+    selectedHeroId: 'guojia',
+    roster: rosterForRadar,
+    deployedIds: ['guojia', 'guanyu'],
+    inventory: [],
+    castleBuildings: DEFAULT_BUILDINGS,
+  });
+  assert.equal(radarDeployed.partySourceLabel, '출전 파티');
+  assert.equal(radarDeployed.partyCount, 2);
+  assert.equal(radarDeployed.data.length, 4);
+  assert.deepEqual(
+    radarDeployed.data.map((d) => d.statKey),
+    ['str', 'int', 'ldr', 'agi']
+  );
+  assert.equal(radarDeployed.data[1].heroValue, radarDeployed.heroCore.int);
+  assert.equal(radarDeployed.data[1].partyAvg, radarDeployed.avgCore.int);
+
+  const radarFallback = computeHeroRadarAndPartyAverage({
+    selectedHeroId: 'guojia',
+    roster: rosterForRadar,
+    deployedIds: [],
+    inventory: [],
+    castleBuildings: DEFAULT_BUILDINGS,
+  });
+  assert.equal(radarFallback.partySourceLabel, '보유 장수단');
+  assert.equal(radarFallback.partyCount, 3);
+});
+
 
 
 
