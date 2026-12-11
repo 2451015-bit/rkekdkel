@@ -13,9 +13,16 @@ import {
   Lock,
   CheckCircle2,
   X,
+  Globe,
+  ShieldCheck,
+  AlertTriangle,
+  Coins,
 } from 'lucide-react';
 import {
   COMBO_SKILLS,
+  DIPLOMACY_FACTIONS,
+  DIPLOMACY_NEGOTIATION_ACTIONS,
+  DIPLOMACY_TREATY_DEFS,
   ELEMENT_INFO,
   HERO_PRIMARY_RIVAL,
   HERO_TEMPLATES,
@@ -36,12 +43,22 @@ import {
 } from '../data/familyUnionData';
 import {
   BondState,
+  DiplomacyActionId,
+  DiplomacyFactionId,
+  DiplomacyState,
   FamilyChronicleState,
   GameSaveState,
   HeroInstance,
+  TreatyType,
   UnionSectorId,
 } from '../types/game';
-import { getAffectionLevel, getHeroAffectionCap, getPromotionLabel } from '../utils/combatMath';
+import {
+  createInitialDiplomacyState,
+  getAffectionLevel,
+  getDiplomacyActiveBonuses,
+  getHeroAffectionCap,
+  getPromotionLabel,
+} from '../utils/combatMath';
 import { HeroPortrait } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
 
@@ -49,8 +66,11 @@ interface InteractionViewProps {
   roster: Record<string, HeroInstance>;
   bonds: Record<string, BondState>;
   gold: number;
+  food?: number;
+  fame?: number;
   giftWine: number;
   day?: number;
+  diplomacy?: DiplomacyState;
   lastJointTrainingDay?: number;
   claimedAffectionRewardKeys?: string[];
   saveSnapshot?: GameSaveState;
@@ -67,6 +87,15 @@ interface InteractionViewProps {
   onUnlockFamilyChild?: (lineageId: string) => { ok: boolean; message: string };
   onTrainFamilyChild?: (lineageId: string) => { ok: boolean; message: string };
   onAssignUnionMember?: (memberId: string, sectorId: UnionSectorId | null) => { ok: boolean; message: string };
+  onDiplomacyNegotiate?: (
+    factionId: DiplomacyFactionId,
+    actionId: DiplomacyActionId
+  ) => { ok: boolean; message: string };
+  onDiplomacySignTreaty?: (
+    factionId: DiplomacyFactionId,
+    treatyType: Exclude<TreatyType, 'NONE'>
+  ) => { ok: boolean; message: string };
+  onDiplomacyBreakTreaty?: (factionId: DiplomacyFactionId) => { ok: boolean; message: string };
   onOpenRecruit: () => void;
 }
 
@@ -192,8 +221,11 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
   roster,
   bonds,
   gold,
+  food = 0,
+  fame = 0,
   giftWine,
   day = 1,
+  diplomacy,
   lastJointTrainingDay = 0,
   claimedAffectionRewardKeys = [],
   saveSnapshot,
@@ -206,15 +238,19 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
   onUnlockFamilyChild,
   onTrainFamilyChild,
   onAssignUnionMember,
+  onDiplomacyNegotiate,
+  onDiplomacySignTreaty,
+  onDiplomacyBreakTreaty,
   onOpenRecruit,
 }) => {
   const recruitedIds = useMemo(() => Object.keys(roster), [roster]);
-  const [subTab, setSubTab] = useState<'CAMP' | 'CODEX' | 'FAMILY'>('CAMP');
+  const [subTab, setSubTab] = useState<'CAMP' | 'CODEX' | 'FAMILY' | 'DIPLOMACY'>('CAMP');
   const [codexHeroFilter, setCodexHeroFilter] = useState<string>('ALL');
   const [codexCatFilter, setCodexCatFilter] = useState<'ALL' | 'OATH_TRUST' | 'RIVAL' | 'COMBO'>('ALL');
   const [rivalFilter, setRivalFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
   const [selectedUnionSector, setSelectedUnionSector] = useState<UnionSectorId>('ATK');
   const [familyFeedback, setFamilyFeedback] = useState<string | null>(null);
+  const [diplomacyFeedback, setDiplomacyFeedback] = useState<string | null>(null);
 
   const [heroA, setHeroA] = useState<string>(recruitedIds[0] ?? '');
   const [heroB, setHeroB] = useState<string>(recruitedIds[1] ?? recruitedIds[0] ?? '');
@@ -227,6 +263,14 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
   const unionEval = useMemo(
     () => evaluateFamilyUnion({ roster, familyChronicle: liveChronicle }),
     [roster, liveChronicle]
+  );
+  const liveDiplomacy = useMemo(
+    () => diplomacy ?? saveSnapshot?.diplomacy ?? createInitialDiplomacyState(day),
+    [diplomacy, saveSnapshot?.diplomacy, day]
+  );
+  const diplomacyBonuses = useMemo(
+    () => getDiplomacyActiveBonuses(liveDiplomacy),
+    [liveDiplomacy]
   );
 
   const validA = roster[heroA] ? heroA : recruitedIds[0];
@@ -359,6 +403,20 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
           >
             <Users className="w-3.5 h-3.5" />
             가족 연대기 · 유니온 (Lv.{unionEval.totalUnionLevel})
+          </button>
+          <button
+            data-testid="interaction-tab-diplomacy"
+            onClick={() => setSubTab('DIPLOMACY')}
+            className={`inline-flex items-center gap-1.5 ${
+              compact ? 'px-2.5 py-1.5 text-[11px]' : 'px-4 py-2 text-xs'
+            } rounded font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              subTab === 'DIPLOMACY'
+                ? 'bg-gradient-to-b from-[#C99C4A] to-[#8F6B32] text-[#1A120A] shadow'
+                : 'text-[#CBBAA0] hover:text-[#FFF3D6]'
+            }`}
+          >
+            <Globe className="w-3.5 h-3.5" />
+            주변 세력 · 외교 조약 ({diplomacyBonuses.activeTreatiesCount}/6)
           </button>
         </div>
 
@@ -1513,6 +1571,282 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                 })}
               </div>
             </div>
+          </div>
+        );
+      })()}
+
+      {subTab === 'DIPLOMACY' && (() => {
+        const remainingNegotiations = Math.max(
+          0,
+          liveDiplomacy.maxDailyActions - liveDiplomacy.dailyActionsUsed
+        );
+        return (
+          <div data-testid="interaction-diplomacy-panel" className="space-y-4">
+            {/* Active Diplomacy & Treaty Overview */}
+            <div className="rounded-xl bg-gradient-to-r from-[#261D14] via-[#1C140E] to-[#261D14] border-2 border-[#7E613B] p-4 shadow-lg space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4B392A] pb-2.5">
+                <div>
+                  <h2 className="text-sm @2xl:text-base font-extrabold text-[#F7E6C4] flex items-center gap-2">
+                    <Globe className="w-4 h-4 text-[#E5BC66]" />
+                    <span>주변 세력 일일 외교 협상 · 동맹 조약</span>
+                  </h2>
+                  <p className="text-[11px] text-[#C8B598] mt-0.5">
+                    매일 주변 세력과 외교 협상을 진행해 우호도를 쌓고, 불가침 · 교역 협정 · 군사 동맹 조약을 체결하세요.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-xs font-mono-num">
+                  <span className="px-2.5 py-1 rounded bg-[#140F0B] border border-[#6E5333] text-[#F5D689]">
+                    남은 일일 협상 <strong>{remainingNegotiations}/{liveDiplomacy.maxDailyActions}회</strong>
+                  </span>
+                  <span className="px-2.5 py-1 rounded bg-[#140F0B] border border-[#5B4532] text-[#E6CE9E]">
+                    은화 <strong>{gold.toLocaleString()}</strong> · 군량 <strong>{food.toLocaleString()}</strong> · 위명 <strong>{fame.toLocaleString()}</strong>
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 @xl:grid-cols-2 gap-2.5 text-xs">
+                <div className="rounded-lg bg-[#140F0B] border border-[#4D3B28] p-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[#DFC8AA] font-bold flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4 text-[#75D488]" />
+                    <span>체결 조약 전투 가호 ({diplomacyBonuses.activeTreatiesCount}개)</span>
+                  </div>
+                  <div className="font-mono-num text-[#86EFAC] flex flex-wrap gap-2.5">
+                    <span>공격 +{diplomacyBonuses.atkPct}%</span>
+                    <span>방어 +{diplomacyBonuses.defPct}%</span>
+                    <span>책략 +{diplomacyBonuses.magPct}%</span>
+                    <span>개전 SP +{diplomacyBonuses.startSp}</span>
+                  </div>
+                </div>
+                <div className="rounded-lg bg-[#140F0B] border border-[#4D3B28] p-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[#DFC8AA] font-bold flex items-center gap-1.5">
+                    <Coins className="w-4 h-4 text-[#F5C469]" />
+                    <span>일일 교역·조공 정산 (다음 날 수령)</span>
+                  </div>
+                  <div className="font-mono-num text-[#F5D689] flex flex-wrap gap-2.5">
+                    <span>은화 +{diplomacyBonuses.dailyGold}</span>
+                    <span>군량 +{diplomacyBonuses.dailyFood}</span>
+                    <span>목재 +{diplomacyBonuses.dailyWood}</span>
+                  </div>
+                </div>
+              </div>
+
+              {diplomacyFeedback && (
+                <div
+                  data-testid="diplomacy-feedback"
+                  className="rounded-lg bg-[#241D12] border border-[#D4A853]/70 px-3 py-2 text-xs text-[#F7E6C4]"
+                >
+                  {diplomacyFeedback}
+                </div>
+              )}
+            </div>
+
+            {/* 6 Surrounding Faction Cards */}
+            <div className="grid grid-cols-1 @xl:grid-cols-2 gap-3.5">
+              {DIPLOMACY_FACTIONS.map((fDef) => {
+                const fState = liveDiplomacy.factions[fDef.id];
+                const activeTreatyDef =
+                  fState && fState.treaty !== 'NONE'
+                    ? DIPLOMACY_TREATY_DEFS.find((t) => t.id === fState.treaty)
+                    : null;
+                const rel = fState?.relation ?? 42;
+                const relColor =
+                  rel >= 80 ? '#4ADE80' : rel >= 60 ? '#60A5FA' : rel >= 40 ? '#F5C469' : '#F87171';
+
+                return (
+                  <div
+                    key={fDef.id}
+                    data-testid={`diplomacy-faction-${fDef.id}`}
+                    className="rounded-xl bg-gradient-to-b from-[#231A13] to-[#17110C] border-2 border-[#6B5133] p-3.5 space-y-3 shadow-md"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-extrabold text-[#FFF3D6]">{fDef.name}</span>
+                          <span className="text-[11px] font-bold text-[#E5BC66]">
+                            군주: {fDef.leaderName} · {fDef.regionLabel}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#CBB89A] mt-0.5">{fDef.description}</p>
+                        <div className="text-[10.5px] text-[#9BE8BA] mt-1">
+                          조공: {fDef.dailyTributeLabel} · 전투: {fDef.combatBonusLabel}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="text-[11px] text-[#DFC8AA]">우호도</div>
+                        <div
+                          className="text-base font-black font-mono-num"
+                          style={{ color: relColor }}
+                        >
+                          {rel}/100
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Relation Meter */}
+                    <div className="space-y-1">
+                      <div className="h-2 rounded-full bg-[#120D09] border border-[#453424] overflow-hidden">
+                        <div
+                          className="h-full transition-all duration-300"
+                          style={{ width: `${rel}%`, backgroundColor: relColor }}
+                        />
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <span className="text-[#D4C3AA]">
+                          현재 조약:{' '}
+                          <strong className={activeTreatyDef ? 'text-[#6FE3A8]' : 'text-[#A0907A]'}>
+                            {activeTreatyDef
+                              ? `${activeTreatyDef.name} (${fState.treatyRemainingDays}일 남음)`
+                              : '미체결'}
+                          </strong>
+                        </span>
+                        <span
+                          className={`font-bold ${
+                            fState?.negotiatedToday ? 'text-[#9E8E78]' : 'text-[#F5C469]'
+                          }`}
+                        >
+                          {fState?.negotiatedToday ? '금일 협상 완료' : '금일 협상 가능'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Daily Negotiation Actions */}
+                    <div className="space-y-1.5 pt-2 border-t border-[#3E2F21]">
+                      <div className="text-[11px] font-bold text-[#F5D689]">일일 외교 협상</div>
+                      <div className="grid grid-cols-1 @sm:grid-cols-3 gap-1.5">
+                        {DIPLOMACY_NEGOTIATION_ACTIONS.map((act) => {
+                          const canAfford = gold >= act.goldCost && food >= act.foodCost;
+                          const canAct =
+                            Boolean(onDiplomacyNegotiate) &&
+                            remainingNegotiations > 0 &&
+                            !fState?.negotiatedToday &&
+                            canAfford;
+                          return (
+                            <button
+                              key={act.id}
+                              type="button"
+                              data-testid={`diplomacy-neg-${fDef.id}-${act.id}`}
+                              disabled={!canAct}
+                              onClick={() => {
+                                if (!onDiplomacyNegotiate) return;
+                                const res = onDiplomacyNegotiate(fDef.id, act.id);
+                                setDiplomacyFeedback(res.message);
+                              }}
+                              title={act.description}
+                              className={`min-h-[42px] px-2 py-1.5 rounded-lg border text-left transition-all flex flex-col justify-between ${
+                                canAct
+                                  ? 'bg-[#2C2117] hover:bg-[#3B2C1E] border-[#8F7043] text-[#FAF0DC] cursor-pointer'
+                                  : 'bg-[#15100C] border-[#33271B] text-[#7D6C58] cursor-not-allowed'
+                              }`}
+                            >
+                              <div className="text-[11px] font-bold flex items-center justify-between gap-1">
+                                <span className="truncate">{act.name}</span>
+                                <span className="text-[#86EFAC] font-mono-num shrink-0">+{act.relationGain}</span>
+                              </div>
+                              <div className="text-[10px] font-mono-num text-[#DFC48C]">
+                                {act.goldCost > 0 ? `${act.goldCost}은` : '무료'}
+                                {act.foodCost > 0 ? ` · 량${act.foodCost}` : ''}
+                                {` · 위명+${act.fameGain}`}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Treaty Signing / Breaking */}
+                    <div className="space-y-1.5 pt-2 border-t border-[#3E2F21]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-[#93C5FD]">조약 체결 · 갱신</span>
+                        {activeTreatyDef && onDiplomacyBreakTreaty && (
+                          <button
+                            type="button"
+                            data-testid={`diplomacy-break-${fDef.id}`}
+                            onClick={() => {
+                              const res = onDiplomacyBreakTreaty(fDef.id);
+                              setDiplomacyFeedback(res.message);
+                            }}
+                            className="px-2 py-0.5 rounded bg-[#3A1B18] hover:bg-[#522420] border border-[#B91C1C]/70 text-[10.5px] font-bold text-[#FCA5A5] cursor-pointer inline-flex items-center gap-1"
+                          >
+                            <AlertTriangle className="w-3 h-3" />
+                            조약 파기
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 @sm:grid-cols-3 gap-1.5">
+                        {DIPLOMACY_TREATY_DEFS.map((tDef) => {
+                          const isSameTreaty = fState?.treaty === tDef.id;
+                          const meetsRel = rel >= tDef.minRelation;
+                          const canAfford = gold >= tDef.goldCost && fame >= tDef.fameCost;
+                          const canSign = Boolean(onDiplomacySignTreaty) && meetsRel && canAfford;
+                          return (
+                            <button
+                              key={tDef.id}
+                              type="button"
+                              data-testid={`diplomacy-treaty-${fDef.id}-${tDef.id}`}
+                              disabled={!canSign}
+                              onClick={() => {
+                                if (!onDiplomacySignTreaty) return;
+                                const res = onDiplomacySignTreaty(fDef.id, tDef.id);
+                                setDiplomacyFeedback(res.message);
+                              }}
+                              title={tDef.summary}
+                              className={`min-h-[44px] px-2 py-1.5 rounded-lg border text-left transition-all flex flex-col justify-between ${
+                                isSameTreaty
+                                  ? 'bg-[#183324] border-[#4ADE80] text-[#E7FFF0] cursor-pointer'
+                                  : canSign
+                                  ? 'bg-[#1D2534] hover:bg-[#273348] border-[#4F94D4]/70 text-[#E6F1FF] cursor-pointer'
+                                  : 'bg-[#141118] border-[#332A3A] text-[#7D6E8A] cursor-not-allowed'
+                              }`}
+                            >
+                              <div className="text-[11px] font-bold flex items-center justify-between gap-1">
+                                <span className="truncate">{tDef.name}</span>
+                                <span className="text-[10px] font-mono-num shrink-0">
+                                  {tDef.durationDays}일
+                                </span>
+                              </div>
+                              <div className="text-[10px] font-mono-num opacity-90">
+                                우호{tDef.minRelation}+ · {tDef.goldCost}은
+                                {tDef.fameCost > 0 ? ` · 위명${tDef.fameCost}` : ''}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Diplomacy Chronicle Logs */}
+            {liveDiplomacy.logs.length > 0 && (
+              <div className="rounded-xl bg-[#18120D] border border-[#5B4532] p-3.5 space-y-2">
+                <div className="text-xs font-bold text-[#F5D689]">최근 외교 서신 · 조약 기록</div>
+                <div className="space-y-1 max-h-44 overflow-y-auto pr-1 text-[11px]">
+                  {liveDiplomacy.logs.map((log) => (
+                    <div
+                      key={log.id}
+                      className="flex items-baseline gap-2 px-2.5 py-1.5 rounded bg-[#120D09] border border-[#322619]"
+                    >
+                      <span className="font-mono-num font-bold text-[#D4A853] shrink-0">
+                        제{log.day}일
+                      </span>
+                      <span
+                        className={
+                          log.tone === 'GOOD'
+                            ? 'text-[#86EFAC]'
+                            : log.tone === 'WARN'
+                            ? 'text-[#FCA5A5]'
+                            : 'text-[#DFD1BC]'
+                        }
+                      >
+                        {log.text}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         );
       })()}

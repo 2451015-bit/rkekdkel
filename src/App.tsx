@@ -40,6 +40,7 @@ import {
   CITADEL_WORKSHOP_MATERIALS,
   CITADEL_WORKSHOP_RECIPES,
   DEFAULT_UNLOCKED_FORMATIONS,
+  STARTER_UNLOCKED_FORMATIONS,
   EXPEDITION_RATION_MODES,
   FORMATIONS,
   FORMATION_WEAPON_DEFS,
@@ -123,10 +124,14 @@ import {
   CitadelWorkshopMaterialId,
   CommandSealState,
   CoreStats,
+  DiplomacyActionId,
+  DiplomacyFactionId,
   DuelRewardPayload,
   ExpeditionRationMode,
   FamilyChildState,
   FamilyChronicleState,
+  FormationGachaResult,
+  FormationGradeTier,
   FormationId,
   FormationPreset,
   FormationSlot,
@@ -164,6 +169,7 @@ import {
   TrainingSkillChoiceOption,
   TrainingSkillGachaResult,
   TrainingSupplyId,
+  TreatyType,
   TroopClassId,
   UnionSectorId,
   WarArtState,
@@ -340,6 +346,19 @@ import {
   resolveCitadelIncident,
   trainHorseDrill,
   upgradeHorseTack,
+  advanceDiplomacyOnNewDay,
+  assignHeroExtraFormation,
+  breakDiplomacyTreaty,
+  convertFormationWeaponToGeuksal,
+  craftFormationWithFragments,
+  createInitialDiplomacyState,
+  getDiplomacyActiveBonuses,
+  normalizeDiplomacyState,
+  performDiplomacyNegotiation,
+  resolveHeroEffectiveFormation,
+  rollFormationGacha,
+  signDiplomacyTreaty,
+  unlockOrToggleFormationGrade,
 } from './utils/combatMath';
 import { playSfx, setSoundMuted } from './utils/sound';
 import { CitadelTab, CitadelView } from './components/CitadelView';
@@ -485,7 +504,7 @@ function createHeroInstance(heroId: string): HeroInstance {
     awakenedTraitUnlocked: false,
     battlesWon: 0,
     kills: 0,
-    formationId: 'CRANE',
+    formationId: 'PURSUIT',
   });
 }
 
@@ -588,7 +607,7 @@ function createEmptySave(): GameSaveState {
     formationLevels: { ...DEFAULT_FORMATION_LEVELS },
     roster: {},
     deployedIds: [],
-    formationId: 'CRANE',
+    formationId: 'PURSUIT',
     formationSlots: [],
     inventory: [],
     bonds: createInitialBonds(),
@@ -652,7 +671,12 @@ function createEmptySave(): GameSaveState {
     trainingBattlefieldClears: {},
     rpgTraitLevels: {},
     heroStatShopLevels: {},
-    unlockedFormations: [...DEFAULT_UNLOCKED_FORMATIONS],
+    unlockedFormations: [...STARTER_UNLOCKED_FORMATIONS],
+    formationFragments: 0,
+    formationGrades: {},
+    geukUnlockedFormations: [],
+    formationWeaponGeuksal: {},
+    diplomacy: createInitialDiplomacyState(1),
     familyChronicle: createInitialFamilyChronicle(),
     food: 240,
     herbs: 20,
@@ -806,7 +830,17 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
           orbBonusStats: getHeroOrbBonusStats(h),
           legendAwakened: false,
           equippedItems: eq,
-          formationId: h.formationId ?? parsed.formationId ?? 'CRANE',
+          extraFormationId:
+            h.extraFormationId && h.extraFormationId !== 'PURSUIT' && h.extraFormationId in FORMATIONS
+              ? h.extraFormationId
+              : undefined,
+          formationId: resolveHeroEffectiveFormation({
+            formationId: h.formationId,
+            extraFormationId:
+              h.extraFormationId && h.extraFormationId !== 'PURSUIT' && h.extraFormationId in FORMATIONS
+                ? h.extraFormationId
+                : undefined,
+          }),
           ...(h.constellation &&
           h.constellation.path in CONSTELLATION_PATH_DEFS
             ? {
@@ -1086,7 +1120,12 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
       inventory: nextInventory,
       roster: hydratedRoster,
       bonds: mergedBonds,
-      formationId: parsed.formationId ?? 'CRANE',
+      formationId:
+        parsed.formationId &&
+        parsed.formationId in FORMATIONS &&
+        (!Array.isArray(parsed.unlockedFormations) || parsed.unlockedFormations.includes(parsed.formationId))
+          ? parsed.formationId
+          : 'PURSUIT',
       formationSlots,
       deployedIds: formationSlots.map((s) => s.heroId),
       highestTowerFloor:
@@ -1262,13 +1301,45 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
           ? { ...parsed.heroStatShopLevels }
           : {},
       unlockedFormations: Array.from(
-        new Set([
-          ...DEFAULT_UNLOCKED_FORMATIONS,
+        new Set<FormationId>([
+          ...STARTER_UNLOCKED_FORMATIONS,
           ...(Array.isArray(parsed.unlockedFormations)
             ? parsed.unlockedFormations.filter((fid): fid is FormationId => fid in FORMATIONS)
             : []),
         ])
       ),
+      formationFragments:
+        typeof parsed.formationFragments === 'number' && Number.isFinite(parsed.formationFragments)
+          ? Math.max(0, Math.floor(parsed.formationFragments))
+          : 0,
+      formationGrades: (() => {
+        const out: Partial<Record<FormationId, FormationGradeTier>> = {};
+        if (parsed.formationGrades && typeof parsed.formationGrades === 'object') {
+          for (const [k, v] of Object.entries(parsed.formationGrades)) {
+            if (k in FORMATIONS && (v === 'JIN' || v === 'GEUK')) {
+              out[k as FormationId] = v;
+            }
+          }
+        }
+        return out;
+      })(),
+      geukUnlockedFormations: Array.isArray(parsed.geukUnlockedFormations)
+        ? Array.from(
+            new Set(
+              parsed.geukUnlockedFormations.filter((fid): fid is FormationId => fid in FORMATIONS)
+            )
+          )
+        : [],
+      formationWeaponGeuksal: (() => {
+        const out: Partial<Record<FormationWeaponId, boolean>> = {};
+        if (parsed.formationWeaponGeuksal && typeof parsed.formationWeaponGeuksal === 'object') {
+          for (const def of FORMATION_WEAPON_DEFS) {
+            if (parsed.formationWeaponGeuksal[def.id]) out[def.id] = true;
+          }
+        }
+        return out;
+      })(),
+      diplomacy: normalizeDiplomacyState(parsed.diplomacy, parsed.day ?? 1),
       familyChronicle:
         parsed.familyChronicle && typeof parsed.familyChronicle === 'object'
           ? {
@@ -1360,7 +1431,7 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
 }
 
 function mergedBaseFormationId(fid: FormationId | undefined): FormationId {
-  return fid && fid in FORMATIONS ? fid : 'FISH';
+  return fid && fid in FORMATIONS ? fid : 'PURSUIT';
 }
 
 function loadSave(): GameSaveState {
@@ -2812,9 +2883,17 @@ export default function App() {
   const handleChangeFormation = (id: FormationId) => {
     playSfx('select');
     setSave((prev) => {
+      const unlocked = prev.unlockedFormations ?? STARTER_UNLOCKED_FORMATIONS;
+      if (id !== 'PURSUIT' && !unlocked.includes(id)) return prev;
       const nextRoster: Record<string, HeroInstance> = {};
       for (const [hid, h] of Object.entries(prev.roster)) {
-        nextRoster[hid] = { ...h, formationId: id };
+        if (id === 'PURSUIT') {
+          nextRoster[hid] = { ...h, formationId: 'PURSUIT' };
+        } else if (h.extraFormationId === id) {
+          nextRoster[hid] = { ...h, formationId: id };
+        } else {
+          nextRoster[hid] = h;
+        }
       }
       return { ...prev, formationId: id, roster: nextRoster };
     });
@@ -2825,14 +2904,44 @@ export default function App() {
     setSave((prev) => {
       const h = prev.roster[heroId];
       if (!h) return prev;
+      const unlocked = prev.unlockedFormations ?? STARTER_UNLOCKED_FORMATIONS;
+      const res = assignHeroExtraFormation(h, id, unlocked);
+      if (!res.ok) return prev;
       return {
         ...prev,
         roster: {
           ...prev.roster,
-          [heroId]: { ...h, formationId: id },
+          [heroId]: res.nextHero,
         },
       };
     });
+  };
+
+  const handleAssignHeroExtraFormation = (
+    heroId: string,
+    id: FormationId
+  ): { ok: boolean; message: string } => {
+    const h = save.roster[heroId];
+    if (!h) return { ok: false, message: '장수를 찾을 수 없습니다.' };
+    const unlocked = save.unlockedFormations ?? STARTER_UNLOCKED_FORMATIONS;
+    const res = assignHeroExtraFormation(h, id, unlocked);
+    if (!res.ok) return { ok: false, message: res.message };
+    playSfx('select');
+    setSave((prev) => {
+      const curHero = prev.roster[heroId];
+      if (!curHero) return prev;
+      const curUnlocked = prev.unlockedFormations ?? STARTER_UNLOCKED_FORMATIONS;
+      const r = assignHeroExtraFormation(curHero, id, curUnlocked);
+      if (!r.ok) return prev;
+      return {
+        ...prev,
+        roster: {
+          ...prev.roster,
+          [heroId]: r.nextHero,
+        },
+      };
+    });
+    return { ok: true, message: res.message };
   };
 
   const handleUpgradeFormationDoctrine = (formationId: FormationId) => {
@@ -5054,7 +5163,7 @@ export default function App() {
   const handleUnlockFormation = (fid: FormationId): { ok: boolean; message: string } => {
     const fDef = FORMATIONS[fid];
     if (!fDef) return { ok: false, message: '알 수 없는 진형입니다.' };
-    const curUnlocked = save.unlockedFormations ?? DEFAULT_UNLOCKED_FORMATIONS;
+    const curUnlocked = save.unlockedFormations ?? STARTER_UNLOCKED_FORMATIONS;
     if (curUnlocked.includes(fid)) {
       return { ok: false, message: `[${fDef.name}]은(는) 이미 해금되었습니다.` };
     }
@@ -5068,7 +5177,7 @@ export default function App() {
     }
     playSfx('combo');
     setSave((prev) => {
-      const list = prev.unlockedFormations ?? DEFAULT_UNLOCKED_FORMATIONS;
+      const list = prev.unlockedFormations ?? STARTER_UNLOCKED_FORMATIONS;
       if (list.includes(fid) || prev.gold < goldCost || (prev.trainingTokens ?? 0) < tokenCost) {
         return prev;
       }
@@ -5084,6 +5193,157 @@ export default function App() {
       };
     });
     return { ok: true, message: `신규 진형 [${fDef.name}] 해금 완료! 장수 육성에서 선택할 수 있습니다.` };
+  };
+
+  const handlePullFormationGacha = (pullCount: 1 | 10): FormationGachaResult => {
+    const previewRes = rollFormationGacha({
+      pullCount,
+      gold: save.gold,
+      unlockedFormations: save.unlockedFormations ?? STARTER_UNLOCKED_FORMATIONS,
+      formationFragments: save.formationFragments ?? 0,
+    });
+    if (!previewRes.ok) return previewRes;
+    playSfx('combo');
+    setSave((prev) => ({
+      ...prev,
+      gold: previewRes.nextGold,
+      unlockedFormations: previewRes.nextUnlockedFormations,
+      formationFragments: previewRes.nextFormationFragments,
+    }));
+    return previewRes;
+  };
+
+  const handleCraftFormationWithFragments = (
+    fid: FormationId
+  ): { ok: boolean; message: string } => {
+    const res = craftFormationWithFragments({
+      formationId: fid,
+      unlockedFormations: save.unlockedFormations ?? STARTER_UNLOCKED_FORMATIONS,
+      formationFragments: save.formationFragments ?? 0,
+    });
+    if (!res.ok) return { ok: false, message: res.message };
+    playSfx('levelup');
+    setSave((prev) => ({
+      ...prev,
+      unlockedFormations: res.nextUnlockedFormations,
+      formationFragments: res.nextFormationFragments,
+      formationLevels: {
+        ...prev.formationLevels,
+        [fid]: Math.max(1, prev.formationLevels?.[fid] ?? 1),
+      },
+    }));
+    return { ok: true, message: res.message };
+  };
+
+  const handleSetFormationGradeTier = (
+    fid: FormationId,
+    targetGrade: FormationGradeTier
+  ): { ok: boolean; message: string } => {
+    const res = unlockOrToggleFormationGrade({
+      formationId: fid,
+      targetGrade,
+      gold: save.gold,
+      formationFragments: save.formationFragments ?? 0,
+      geukUnlockedFormations: save.geukUnlockedFormations ?? [],
+      formationGrades: save.formationGrades ?? {},
+    });
+    if (!res.ok) return { ok: false, message: res.message };
+    playSfx('levelup');
+    setSave((prev) => ({
+      ...prev,
+      gold: res.nextGold,
+      formationFragments: res.nextFormationFragments,
+      geukUnlockedFormations: res.nextGeukUnlockedFormations,
+      formationGrades: res.nextFormationGrades,
+    }));
+    return { ok: true, message: res.message };
+  };
+
+  const handleConvertFormationWeaponGeuksal = (
+    weaponId: FormationWeaponId | 'ALL'
+  ): { ok: boolean; message: string } => {
+    const res = convertFormationWeaponToGeuksal({
+      weaponId,
+      gold: save.gold,
+      formationFragments: save.formationFragments ?? 0,
+      formationWeaponGeuksal: save.formationWeaponGeuksal ?? {},
+    });
+    if (!res.ok) return { ok: false, message: res.message };
+    playSfx('combo');
+    setSave((prev) => ({
+      ...prev,
+      gold: res.nextGold,
+      formationFragments: res.nextFormationFragments,
+      formationWeaponGeuksal: res.nextFormationWeaponGeuksal,
+    }));
+    return { ok: true, message: res.message };
+  };
+
+  const handleDiplomacyNegotiate = (
+    factionId: DiplomacyFactionId,
+    actionId: DiplomacyActionId
+  ): { ok: boolean; message: string } => {
+    const curDip = normalizeDiplomacyState(save.diplomacy, save.day);
+    const res = performDiplomacyNegotiation({
+      diplomacy: curDip,
+      factionId,
+      actionId,
+      gold: save.gold,
+      food: save.food ?? 0,
+      fame: save.fame,
+      day: save.day,
+    });
+    if (!res.ok) return { ok: false, message: res.message };
+    playSfx('select');
+    setSave((prev) => ({
+      ...prev,
+      diplomacy: res.nextDiplomacy,
+      gold: res.nextGold,
+      food: res.nextFood,
+      fame: res.nextFame,
+    }));
+    return { ok: true, message: res.message };
+  };
+
+  const handleDiplomacySignTreaty = (
+    factionId: DiplomacyFactionId,
+    treatyType: Exclude<TreatyType, 'NONE'>
+  ): { ok: boolean; message: string } => {
+    const curDip = normalizeDiplomacyState(save.diplomacy, save.day);
+    const res = signDiplomacyTreaty({
+      diplomacy: curDip,
+      factionId,
+      treatyType,
+      gold: save.gold,
+      fame: save.fame,
+      day: save.day,
+    });
+    if (!res.ok) return { ok: false, message: res.message };
+    playSfx('combo');
+    setSave((prev) => ({
+      ...prev,
+      diplomacy: res.nextDiplomacy,
+      gold: res.nextGold,
+      fame: res.nextFame,
+    }));
+    return { ok: true, message: res.message };
+  };
+
+  const handleDiplomacyBreakTreaty = (
+    factionId: DiplomacyFactionId
+  ): { ok: boolean; message: string } => {
+    const curDip = normalizeDiplomacyState(save.diplomacy, save.day);
+    const res = breakDiplomacyTreaty({
+      diplomacy: curDip,
+      factionId,
+      day: save.day,
+    });
+    playSfx('select');
+    setSave((prev) => ({
+      ...prev,
+      diplomacy: res.nextDiplomacy,
+    }));
+    return { ok: true, message: res.message };
   };
 
   const handleUnlockFamilyChild = (lineageId: string): { ok: boolean; message: string } => {
@@ -6355,7 +6615,11 @@ export default function App() {
         workshopParts.push(`${mat.name} +${gain}`);
       }
     }
-    const nextGold = Math.max(0, prev.gold + buffs.dailyGold + tribute.gold - stanceDef.dailyGoldCost);
+    const dipAdvance = advanceDiplomacyOnNewDay(prev.diplomacy, nextDay);
+    const nextGold = Math.max(
+      0,
+      prev.gold + buffs.dailyGold + tribute.gold + dipAdvance.tributeGold - stanceDef.dailyGoldCost
+    );
     const academyLv = prev.buildings.war_academy ?? 0;
     const nextFamilyChronicle = (() => {
       if (!prev.familyChronicle || academyLv <= 0) return prev.familyChronicle;
@@ -6392,9 +6656,9 @@ export default function App() {
       day: nextDay,
       canAdvanceDay: false,
       gold: nextGold,
-      food: (prev.food ?? 0) + (buffs.dailyFood ?? 0),
+      food: (prev.food ?? 0) + (buffs.dailyFood ?? 0) + dipAdvance.tributeFood,
       herbs: (prev.herbs ?? 0) + (buffs.dailyHerbs ?? 0),
-      wood: prev.wood + buffs.dailyWood + tribute.wood,
+      wood: prev.wood + buffs.dailyWood + tribute.wood + dipAdvance.tributeWood,
       iron: prev.iron + buffs.dailyIron + tribute.iron,
       stone: prev.stone + buffs.dailyStone + tribute.stoneMat,
       fame: prev.fame + tribute.fame,
@@ -6419,14 +6683,19 @@ export default function App() {
       citadelPublicOrder: nextOrder,
       citadelPopularSupport: nextSupport,
       familyChronicle: nextFamilyChronicle,
+      diplomacy: dipAdvance.nextDiplomacy,
       citadelChronicle: appendCitadelChronicle(
         prev.citadelChronicle,
         nextDay,
         `제 ${nextDay}일 · ${seasonInfo.calendarText} (${seasonInfo.hanja})`,
-        `일일 세수·자재·군량(+${buffs.dailyFood ?? 0}) 보급이 결산되고 치소 시설 가동·돌발 사건·일일 군무가 갱신되었습니다.${
+        `일일 세수·자재·군량(+${buffs.dailyFood ?? 0}) 보급이 결산되고 치소 시설 가동·돌발 사건·일일 군무·외교 협상 횟수가 갱신되었습니다.${
           stanceDef.id !== 'NORMAL_GARRISON' ? ` [군령: ${stanceDef.name}]` : ''
         }${
           conqueredIds.length > 0 ? ` 영토 ${conqueredIds.length}주 조공(은화 +${tribute.gold}) 수납` : ''
+        }${
+          dipAdvance.tributeGold > 0
+            ? ` · 외교 조약 지원(은화 +${dipAdvance.tributeGold}, 군량 +${dipAdvance.tributeFood})`
+            : ''
         }${
           workshopParts.length > 0 ? ` · 치소 공방 수급: ${workshopParts.join(', ')}` : ''
         }`,
@@ -7006,6 +7275,11 @@ export default function App() {
     return isPhoneViewport ? rawName.replace(/\s*\(.*?\)/, '') : rawName;
   }, [save.formationSlots, save.roster, save.formationId, isPhoneViewport]);
 
+  const diplomacyBonuses = useMemo(
+    () => getDiplomacyActiveBonuses(save.diplomacy),
+    [save.diplomacy]
+  );
+
   const citadelGovernance = useMemo(
     () => ({
       assignments: save.citadelAssignments,
@@ -7399,6 +7673,9 @@ export default function App() {
               familyUnionBonuses={familyUnionEval.bonuses}
               activeTrainingSupplyId={save.activeTrainingSupplyId ?? null}
               formationWeaponLevels={save.formationWeaponLevels}
+              formationWeaponGeuksal={save.formationWeaponGeuksal}
+              formationGrades={save.formationGrades}
+              diplomacyBonuses={diplomacyBonuses}
               expeditionRationMode={save.expeditionRationMode ?? 'STANDARD'}
               food={save.food ?? 0}
               citadelGovernance={citadelGovernance}
@@ -7503,6 +7780,7 @@ export default function App() {
                   expeditionRationMode={save.expeditionRationMode ?? 'STANDARD'}
                   weaponCraftMaterials={save.weaponCraftMaterials ?? {}}
                   formationWeaponLevels={save.formationWeaponLevels ?? {}}
+                  formationWeaponGeuksal={save.formationWeaponGeuksal ?? {}}
                   formationId={save.formationId}
                   citadelFacilityOpsUsed={save.citadelFacilityOpsUsed ?? {}}
                   citadelFacilityMastery={save.citadelFacilityMastery ?? {}}
@@ -7618,7 +7896,8 @@ export default function App() {
                   specialTalismans={save.specialTalismans}
                   horses={save.horses ?? []}
                   formationPresets={save.formationPresets}
-                  unlockedFormations={save.unlockedFormations ?? DEFAULT_UNLOCKED_FORMATIONS}
+                  unlockedFormations={save.unlockedFormations ?? STARTER_UNLOCKED_FORMATIONS}
+                  formationGrades={save.formationGrades ?? {}}
                   rpgTraitLevels={save.rpgTraitLevels}
                   heroStatShopLevels={save.heroStatShopLevels}
                   familyUnionBonuses={familyUnionEval.bonuses}
@@ -7641,6 +7920,7 @@ export default function App() {
                   onAwakenTrait={handleAwakenTrait}
                   onChangeFormation={handleChangeFormation}
                   onChangeHeroFormation={handleChangeHeroFormation}
+                  onAssignHeroExtraFormation={handleAssignHeroExtraFormation}
                   onAssignSlot={handleAssignSlot}
                   onRemoveFromFormation={handleRemoveFromFormation}
                   onAutoFillFormation={handleAutoFillFormation}
@@ -7753,8 +8033,11 @@ export default function App() {
                   roster={save.roster}
                   bonds={save.bonds}
                   gold={save.gold}
+                  food={save.food ?? 0}
+                  fame={save.fame}
                   giftWine={save.giftWine}
                   day={save.day}
+                  diplomacy={normalizeDiplomacyState(save.diplomacy, save.day)}
                   lastJointTrainingDay={save.lastJointTrainingDay ?? 0}
                   claimedAffectionRewardKeys={save.claimedAffectionRewardKeys ?? []}
                   saveSnapshot={save}
@@ -7767,6 +8050,9 @@ export default function App() {
                   onUnlockFamilyChild={handleUnlockFamilyChild}
                   onTrainFamilyChild={handleTrainFamilyChild}
                   onAssignUnionMember={handleAssignUnionMember}
+                  onDiplomacyNegotiate={handleDiplomacyNegotiate}
+                  onDiplomacySignTreaty={handleDiplomacySignTreaty}
+                  onDiplomacyBreakTreaty={handleDiplomacyBreakTreaty}
                   onOpenRecruit={() => setShowRecruit(true)}
                 />
               )}
@@ -7821,8 +8107,13 @@ export default function App() {
                   heroStatShopLevels={save.heroStatShopLevels ?? {}}
                   trainingSupplies={save.trainingSupplies ?? {}}
                   activeTrainingSupplyId={save.activeTrainingSupplyId ?? null}
-                  unlockedFormations={save.unlockedFormations ?? DEFAULT_UNLOCKED_FORMATIONS}
+                  unlockedFormations={save.unlockedFormations ?? STARTER_UNLOCKED_FORMATIONS}
                   formationLevels={save.formationLevels}
+                  formationFragments={save.formationFragments ?? 0}
+                  formationGrades={save.formationGrades ?? {}}
+                  geukUnlockedFormations={save.geukUnlockedFormations ?? []}
+                  formationWeaponLevels={save.formationWeaponLevels ?? {}}
+                  formationWeaponGeuksal={save.formationWeaponGeuksal ?? {}}
                   orbBag={save.orbBag ?? normalizeOrbBag()}
                   storedTrainingSkillBooks={save.storedTrainingSkillBooks ?? {}}
                   trainingGachaPullCount={save.trainingGachaPullCount ?? 0}
@@ -7835,6 +8126,9 @@ export default function App() {
                   onBuyHeroStatShopItem={handleBuyHeroStatShopItem}
                   onUnlockFormation={handleUnlockFormation}
                   onUpgradeFormationDoctrine={handleUpgradeFormationDoctrine}
+                  onCraftFormationWithFragments={handleCraftFormationWithFragments}
+                  onSetFormationGradeTier={handleSetFormationGradeTier}
+                  onConvertFormationWeaponGeuksal={handleConvertFormationWeaponGeuksal}
                   onUseOrbOnHero={handleUseOrbOnHero}
                   onPullTrainingGacha={handlePullTrainingGacha}
                   onDrawTrainingSkillChoices={handleDrawTrainingSkillChoices}
@@ -7860,6 +8154,8 @@ export default function App() {
                   orbBag={save.orbBag ?? normalizeOrbBag()}
                   rouletteFeaturedItemIds={save.rouletteFeaturedItemIds}
                   droppedMilitaryBooks={save.droppedMilitaryBooks}
+                  unlockedFormations={save.unlockedFormations ?? STARTER_UNLOCKED_FORMATIONS}
+                  formationFragments={save.formationFragments ?? 0}
                   openSkillGachaNonce={armorySkillGachaNonce}
                   openTreasureShopNonce={armoryTreasureShopNonce}
                   compact={isPhoneViewport}
@@ -7868,6 +8164,7 @@ export default function App() {
                   onBuyHorseItem={handleBuyHorseItem}
                   onBuyHonorBundle={handleBuyHonorBundle}
                   onSpinRoulette={handleSpinRoulette}
+                  onPullFormationGacha={handlePullFormationGacha}
                   onOpenWarehouseSkillBooks={() => {
                     setWarehouseTab('SKILL_BOOKS');
                     setActiveTab('WAREHOUSE');

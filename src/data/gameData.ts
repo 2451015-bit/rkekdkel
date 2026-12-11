@@ -843,6 +843,31 @@ export const UNLOCKABLE_FORMATIONS: FormationId[] = [
   'IRON_BUCKET',
 ];
 
+export const STARTER_UNLOCKED_FORMATIONS: FormationId[] = ['PURSUIT'];
+
+export const FORMATION_GACHA_POOL: FormationId[] = [
+  'CRANE',
+  'FISH',
+  'SQUARE',
+  'CRESCENT',
+  'ARROW',
+  'SNAKE',
+  'ANHANG',
+  'BAGUA',
+  'BAISHUI',
+  'HEXAGRAM',
+  'IRON_BUCKET',
+];
+
+export const FORMATION_GACHA_SINGLE_COST = 400;
+export const FORMATION_GACHA_TEN_COST = 3600;
+export const FORMATION_CRAFT_FRAGMENT_COST = 20;
+export const GEUK_GRADE_UNLOCK_GOLD = 900;
+export const GEUK_GRADE_UNLOCK_FRAGMENTS = 8;
+export const GEUKSAL_WEAPON_FRAGMENT_COST = 15;
+export const GEUKSAL_WEAPON_GOLD_COST = 1000;
+
+
 export const CASTLE_BUILDINGS: Record<BuildingId, CastleBuildingDef> = {
   grand_citadel: {
     id: 'grand_citadel',
@@ -1501,6 +1526,187 @@ export const FORMATION_WEAPON_DEFS: FormationWeaponDef[] = [
     secondaryMatId: 'black_obsidian',
   },
 ];
+
+export const DIPLOMACY_FACTIONS: import('../types/game').DiplomacyFactionDef[] = [
+  {
+    id: 'wei_cao',
+    name: '조위 · 연예 도독부',
+    leaderName: '조조',
+    regionLabel: '중원 · 허창',
+    accentColor: '#60A5FA',
+    doctrineTag: '패업 정병',
+    description: '허창을 거점으로 둔 중원 최대 세력. 군비 교류와 불가침 조약으로 전군 무력을 보강합니다.',
+    dailyTributeLabel: '은화 +220 · 군량 +30',
+    combatBonusLabel: '아군 물리공격·방어 상승',
+    dailyGold: 220,
+    dailyFood: 30,
+    dailyWood: 10,
+    combatAtkPct: 3,
+    combatDefPct: 3,
+    combatMagPct: 0,
+    combatStartSp: 0,
+  },
+  {
+    id: 'wu_sun',
+    name: '동오 · 강동 수군부',
+    leaderName: '손권',
+    regionLabel: '강동 · 건업',
+    accentColor: '#F87171',
+    doctrineTag: '수군 교역',
+    description: '장강 남안의 부유한 교역국. 수로 물자와 화공·책략 비술 교류에 강점을 지닙니다.',
+    dailyTributeLabel: '은화 +180 · 목재 +28',
+    combatBonusLabel: '아군 책략·개전 기력 상승',
+    dailyGold: 180,
+    dailyFood: 20,
+    dailyWood: 28,
+    combatAtkPct: 0,
+    combatDefPct: 2,
+    combatMagPct: 4,
+    combatStartSp: 4,
+  },
+  {
+    id: 'xiliang_ma',
+    name: '서량 · 맹기 철기군',
+    leaderName: '마등',
+    regionLabel: '서북 · 양주',
+    accentColor: '#FBBF24',
+    doctrineTag: '철기 맹약',
+    description: '정예 기병과 군마를 육성하는 서북 강호. 동맹 체결 시 아군 돌파 공격력이 크게 오릅니다.',
+    dailyTributeLabel: '은화 +160 · 군량 +40',
+    combatBonusLabel: '아군 물리공격·개전 기력 상승',
+    dailyGold: 160,
+    dailyFood: 40,
+    dailyWood: 8,
+    combatAtkPct: 4,
+    combatDefPct: 1,
+    combatMagPct: 0,
+    combatStartSp: 5,
+  },
+  {
+    id: 'youzhou_gongsun',
+    name: '유주 · 백마 변방부',
+    leaderName: '공손찬',
+    regionLabel: '북방 · 유주',
+    accentColor: '#34D399',
+    doctrineTag: '북방 수비',
+    description: '북방 기마 군단과 견고한 보루를 지키는 변방 세력. 우호 유지 시 방어와 기동 기력이 안정됩니다.',
+    dailyTributeLabel: '은화 +150 · 목재 +22 · 군량 +25',
+    combatBonusLabel: '아군 방어·개전 기력 상승',
+    dailyGold: 150,
+    dailyFood: 25,
+    dailyWood: 22,
+    combatAtkPct: 2,
+    combatDefPct: 4,
+    combatMagPct: 0,
+    combatStartSp: 4,
+  },
+  {
+    id: 'jingzhou_liu',
+    name: '형주 · 양양 명사부',
+    leaderName: '유표',
+    regionLabel: '남방 · 양양',
+    accentColor: '#C084FC',
+    doctrineTag: '명사 문치',
+    description: '천하의 모사와 문인이 모이는 형주의 비옥한 요충지. 조약 시 군량과 책략 위력이 강화됩니다.',
+    dailyTributeLabel: '은화 +200 · 군량 +45',
+    combatBonusLabel: '아군 책략·방어 상승',
+    dailyGold: 200,
+    dailyFood: 45,
+    dailyWood: 12,
+    combatAtkPct: 0,
+    combatDefPct: 2,
+    combatMagPct: 5,
+    combatStartSp: 2,
+  },
+  {
+    id: 'nanman_meng',
+    name: '남만 · 등갑 부족연맹',
+    leaderName: '맹획',
+    regionLabel: '서남 · 남중',
+    accentColor: '#FB923C',
+    doctrineTag: '용맹 결맹',
+    description: '거친 밀림과 등갑병을 거느린 서남 대부족. 신의를 얻으면 전선에 압도적 강공 기세를 보탭니다.',
+    dailyTributeLabel: '은화 +140 · 목재 +30 · 군량 +25',
+    combatBonusLabel: '아군 물리공격·방어 상승',
+    dailyGold: 140,
+    dailyFood: 25,
+    dailyWood: 30,
+    combatAtkPct: 5,
+    combatDefPct: 3,
+    combatMagPct: 0,
+    combatStartSp: 0,
+  },
+];
+
+export const DIPLOMACY_TREATY_DEFS: import('../types/game').DiplomacyTreatyDef[] = [
+  {
+    id: 'NON_AGGRESSION',
+    name: '상호 불가침 조약',
+    hanja: '不可侵',
+    minRelation: 50,
+    goldCost: 300,
+    fameCost: 0,
+    durationDays: 5,
+    summary: '5일간 국경 분쟁 중단 · 조공 60% & 전투 보너스 50% 적용',
+    tributeMultiplier: 0.6,
+    combatMultiplier: 0.5,
+  },
+  {
+    id: 'TRADE_PACT',
+    name: '군수 교역 협정',
+    hanja: '通商盟',
+    minRelation: 65,
+    goldCost: 500,
+    fameCost: 15,
+    durationDays: 6,
+    summary: '6일간 정기 상단 개설 · 조공 115% & 전투 보너스 75% 적용',
+    tributeMultiplier: 1.15,
+    combatMultiplier: 0.75,
+  },
+  {
+    id: 'MILITARY_ALLIANCE',
+    name: '혈맹 군사 동맹',
+    hanja: '軍事同盟',
+    minRelation: 80,
+    goldCost: 850,
+    fameCost: 40,
+    durationDays: 8,
+    summary: '8일간 최상위 군사 동맹 · 조공 135% & 전투 보너스 120% 적용',
+    tributeMultiplier: 1.35,
+    combatMultiplier: 1.2,
+  },
+];
+
+export const DIPLOMACY_NEGOTIATION_ACTIONS: import('../types/game').DiplomacyActionDef[] = [
+  {
+    id: 'ENVOY_LETTER',
+    name: '친서·사신 파견',
+    goldCost: 120,
+    foodCost: 0,
+    relationGain: 10,
+    fameGain: 6,
+    description: '예의를 갖춘 사신을 파견해 우호도 +10 · 위명 +6을 확보합니다.',
+  },
+  {
+    id: 'GIFT_TRIBUTE',
+    name: '군량·예물 증정',
+    goldCost: 240,
+    foodCost: 30,
+    relationGain: 16,
+    fameGain: 10,
+    description: '은화와 군량을 보내 우호도 +16 · 위명 +10을 크게 끌어올립니다.',
+  },
+  {
+    id: 'JOINT_DRILL_PACT',
+    name: '합동 군사 회담',
+    goldCost: 380,
+    foodCost: 20,
+    relationGain: 22,
+    fameGain: 18,
+    description: '고위 장수 회담으로 우호도 +22 · 위명 +18을 대폭 향상합니다.',
+  },
+];
+
 
 export const EXPEDITION_RATION_MODES: Record<
   ExpeditionRationMode,

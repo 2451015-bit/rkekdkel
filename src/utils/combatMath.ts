@@ -10,11 +10,22 @@ import {
   CITADEL_WORKSHOP_RECIPES,
   COLLECTIONS,
   COMBO_SKILLS,
+  DIPLOMACY_FACTIONS,
+  DIPLOMACY_NEGOTIATION_ACTIONS,
+  DIPLOMACY_TREATY_DEFS,
   ELEMENT_INFO,
   ENEMY_TEMPLATES,
   EXPEDITION_RATION_MODES,
   FORMATIONS,
+  FORMATION_CRAFT_FRAGMENT_COST,
+  FORMATION_GACHA_POOL,
+  FORMATION_GACHA_SINGLE_COST,
+  FORMATION_GACHA_TEN_COST,
   FORMATION_WEAPON_DEFS,
+  GEUK_GRADE_UNLOCK_FRAGMENTS,
+  GEUK_GRADE_UNLOCK_GOLD,
+  GEUKSAL_WEAPON_FRAGMENT_COST,
+  GEUKSAL_WEAPON_GOLD_COST,
   GONGSUNZAN_MASTER_RANKS,
   GONGSUNZAN_MASTER_SKILL_LEVELS,
   GONGSUNZAN_MASTER_SKILL_META,
@@ -145,9 +156,18 @@ import {
   CommandSealState,
   CoreStats,
   DerivedStats,
+  DiplomacyActionId,
+  DiplomacyActiveBonuses,
+  DiplomacyFactionId,
+  DiplomacyFactionState,
+  DiplomacyLogEntry,
+  DiplomacyState,
   ElementType,
   ExpeditionRationMode,
   FamilyChildState,
+  FormationGachaPullEntry,
+  FormationGachaResult,
+  FormationGradeTier,
   FormationId,
   FormationSlot,
   FormationWeaponDef,
@@ -157,6 +177,7 @@ import {
   GongsunMasterRankDef,
   HeroConstellationPath,
   HeroInstance,
+  TreatyType,
   HeroPromotionTier,
   HeroStatShopKey,
   HorseGrade,
@@ -2235,7 +2256,8 @@ export interface FormationRowBonus {
 export function getFormationRowBonus(
   formationId: FormationId | undefined,
   row: 'FRONT' | 'BACK',
-  doctrineLevel = 1
+  doctrineLevel = 1,
+  gradeTier: FormationGradeTier = 'JIN'
 ): FormationRowBonus {
   const base: FormationRowBonus = {
     atkMult: 1,
@@ -2380,6 +2402,28 @@ export function getFormationRowBonus(
       break;
     default:
       break;
+  }
+
+  // 극(極) 등급 진형: 기존 진(眞) 등급보다 아주 약간 높은 미세 강화
+  if (gradeTier === 'GEUK' && form) {
+    if (base.atkMult > 1) base.atkMult = Number((base.atkMult * 1.025).toFixed(4));
+    if (base.magMult > 1) base.magMult = Number((base.magMult * 1.025).toFixed(4));
+    if (base.defMult > 1) base.defMult = Number((base.defMult * 1.025).toFixed(4));
+    if (base.hpMult > 1) base.hpMult = Number((base.hpMult * 1.02).toFixed(4));
+    if (base.skillMult > 1) base.skillMult = Number((base.skillMult * 1.025).toFixed(4));
+    if (base.dmgTakenMult < 1) {
+      base.dmgTakenMult = Math.max(0.7, Number((base.dmgTakenMult - 0.015).toFixed(4)));
+    }
+    base.critBonus += 1;
+    if (base.spPerTurn > 0) base.spPerTurn += 1;
+    if ((base.magDefBonus ?? 0) > 0) base.magDefBonus = (base.magDefBonus ?? 0) + 2;
+    if ((base.dmgRedBonus ?? 0) > 0) {
+      base.dmgRedBonus = Number(((base.dmgRedBonus ?? 0) + 0.5).toFixed(1));
+    }
+    if ((base.critDmgBonus ?? 0) > 0) base.critDmgBonus = (base.critDmgBonus ?? 0) + 2;
+    if ((base.evadeBonus ?? 0) > 0) base.evadeBonus = (base.evadeBonus ?? 0) + 1;
+    if ((base.stunAccBonus ?? 0) > 0) base.stunAccBonus = (base.stunAccBonus ?? 0) + 1;
+    if ((base.stunResBonus ?? 0) > 0) base.stunResBonus = (base.stunResBonus ?? 0) + 1;
   }
 
   return base;
@@ -6536,6 +6580,9 @@ export function calculateHeroCoreAndDerived(
     trainingBattlefieldBuffId?: TrainingBattlefieldBuffId;
     activeTrainingSupplyId?: TrainingSupplyId | null;
     formationWeaponLevels?: Partial<Record<FormationWeaponId, number>>;
+    formationWeaponGeuksal?: Partial<Record<FormationWeaponId, boolean>>;
+    formationGrades?: Partial<Record<FormationId, FormationGradeTier>>;
+    diplomacyBonuses?: DiplomacyActiveBonuses;
     expeditionRationMode?: ExpeditionRationMode;
     food?: number;
     masterEmblems?: Record<string, MasterEmblemState>;
@@ -6583,7 +6630,12 @@ export function calculateHeroCoreAndDerived(
   );
   const assignedHorse = getHeroAssignedHorse(hero.id, options?.horses);
   const horseBonuses = getHeroHorseBonuses(assignedHorse, castleBuffs.horsePowerPct ?? 0);
-  const fwBonuses = getArmyFormationWeaponBonuses(options?.formationWeaponLevels, options?.formationId);
+  const fwBonuses = getArmyFormationWeaponBonuses(
+    options?.formationWeaponLevels,
+    options?.formationId,
+    options?.formationWeaponGeuksal
+  );
+  const dipBonuses = options?.diplomacyBonuses;
   const rationMods = options?.expeditionRationMode
     ? getExpeditionRationModifiers(options.expeditionRationMode, options.food)
     : null;
@@ -6822,8 +6874,15 @@ export function calculateHeroCoreAndDerived(
   }
 
   const colBonuses = options?.collectionBonuses;
+  const formGradeTier: FormationGradeTier =
+    options?.formationId && options?.formationGrades?.[options.formationId] === 'GEUK' ? 'GEUK' : 'JIN';
   const fBonus = options?.formationId
-    ? getFormationRowBonus(options.formationId, options.row ?? cls.recommendedRow, options.formationLevel ?? 1)
+    ? getFormationRowBonus(
+        options.formationId,
+        options.row ?? cls.recommendedRow,
+        options.formationLevel ?? 1,
+        formGradeTier
+      )
     : null;
 
   const atkMult =
@@ -6848,6 +6907,7 @@ export function calculateHeroCoreAndDerived(
         (options?.squadAtkPct ?? 0) +
         passiveBonuses.atkPct +
         fwBonuses.atkPct +
+        (dipBonuses?.atkPct ?? 0) +
         (rationMods?.atkPct ?? 0) +
         (unionBonuses?.atkPct ?? 0) +
         (tbBuff?.atkPct ?? 0) +
@@ -6876,6 +6936,7 @@ export function calculateHeroCoreAndDerived(
         (options?.squadMagPct ?? 0) +
         passiveBonuses.magPct +
         fwBonuses.magPct +
+        (dipBonuses?.magPct ?? 0) +
         (rationMods?.magPct ?? 0) +
         (unionBonuses?.magPct ?? 0) +
         (tbBuff?.magPct ?? 0) +
@@ -6904,6 +6965,7 @@ export function calculateHeroCoreAndDerived(
         (options?.squadDefPct ?? 0) +
         passiveBonuses.defPct +
         fwBonuses.defPct +
+        (dipBonuses?.defPct ?? 0) +
         (rationMods?.defPct ?? 0) +
         (unionBonuses?.defPct ?? 0) +
         (tbBuff?.defPct ?? 0) +
@@ -7687,6 +7749,7 @@ export function previewAttackDamage(params: {
   formationId?: FormationId;
   formationLevel?: number;
   formationLevels?: Record<FormationId, number>;
+  formationGrades?: Partial<Record<FormationId, FormationGradeTier>>;
   attackerFormationId?: FormationId;
   defenderFormationId?: FormationId;
 }): {
@@ -7714,6 +7777,7 @@ export function previewAttackDamage(params: {
     formationId,
     formationLevel,
     formationLevels,
+    formationGrades,
     attackerFormationId,
     defenderFormationId,
   } = params;
@@ -7838,9 +7902,11 @@ export function previewAttackDamage(params: {
   const resolvedDefForm = defenderFormationId ?? (defender.team === 'ALLY' ? defender.formationId ?? formationId : undefined);
   const atkDocLv = resolvedAtkForm ? (formationLevels?.[resolvedAtkForm] ?? formationLevel ?? 1) : (formationLevel ?? 1);
   const defDocLv = resolvedDefForm ? (formationLevels?.[resolvedDefForm] ?? formationLevel ?? 1) : (formationLevel ?? 1);
+  const atkFormGrade = resolvedAtkForm ? (formationGrades?.[resolvedAtkForm] ?? 'JIN') : 'JIN';
+  const defFormGrade = resolvedDefForm ? (formationGrades?.[resolvedDefForm] ?? 'JIN') : 'JIN';
 
   if (resolvedAtkForm) {
-    const fAtk = getFormationRowBonus(resolvedAtkForm, attacker.row, atkDocLv);
+    const fAtk = getFormationRowBonus(resolvedAtkForm, attacker.row, atkDocLv, atkFormGrade);
     if (skill) {
       atkBonusMult *= fAtk.skillMult;
     } else if (attacker.team === 'ENEMY') {
@@ -8365,7 +8431,7 @@ export function previewAttackDamage(params: {
   raw *= troopCheck.mult * elemMult * formMatchup.mult;
 
   if (resolvedDefForm) {
-    raw *= getFormationRowBonus(resolvedDefForm, defender.row, defDocLv).dmgTakenMult;
+    raw *= getFormationRowBonus(resolvedDefForm, defender.row, defDocLv, defFormGrade).dmgTakenMult;
   }
   if (defCls.family === 'SPEAR' && atkCls.family === 'CAVALRY') {
     raw *= 0.85;
@@ -11141,7 +11207,8 @@ export function getFormationWeaponUpgradeCost(weaponId: FormationWeaponId, curre
 
 export function getArmyFormationWeaponBonuses(
   levels?: Partial<Record<FormationWeaponId, number>>,
-  activeFormationId?: FormationId
+  activeFormationId?: FormationId,
+  formationWeaponGeuksal?: Partial<Record<FormationWeaponId, boolean>>
 ): {
   atkPct: number;
   magPct: number;
@@ -11153,6 +11220,7 @@ export function getArmyFormationWeaponBonuses(
   speedBonus: number;
   activeSynergyWeapons: string[];
   totalWeaponStrengthScore: number;
+  geuksalCount: number;
 } {
   const out = {
     atkPct: 0,
@@ -11165,25 +11233,35 @@ export function getArmyFormationWeaponBonuses(
     speedBonus: 0,
     activeSynergyWeapons: [] as string[],
     totalWeaponStrengthScore: 0,
+    geuksalCount: 0,
   };
-  if (!levels) return out;
+  const hasLevels = Boolean(levels);
+  const hasGeuksal = Boolean(formationWeaponGeuksal && Object.values(formationWeaponGeuksal).some(Boolean));
+  if (!hasLevels && !hasGeuksal) return out;
+
   for (const def of FORMATION_WEAPON_DEFS) {
-    const lv = Math.max(0, Math.min(def.maxLevel, Math.floor(levels[def.id] ?? 0)));
-    if (lv <= 0) continue;
-    out.totalWeaponStrengthScore += lv;
+    const lv = Math.max(0, Math.min(def.maxLevel, Math.floor(levels?.[def.id] ?? 0)));
+    const isGeuksal = Boolean(formationWeaponGeuksal?.[def.id]);
+    if (lv <= 0 && !isGeuksal) continue;
+    if (isGeuksal) {
+      out.geuksalCount += 1;
+    }
+    out.totalWeaponStrengthScore += lv + (isGeuksal ? 2 : 0);
     const isMatched = Boolean(activeFormationId && def.matchedFormations.includes(activeFormationId));
     if (isMatched) {
-      out.activeSynergyWeapons.push(def.name.split(' ')[0]);
+      const baseShort = def.name.split(' ')[0];
+      out.activeSynergyWeapons.push(isGeuksal ? `극살·${baseShort}` : baseShort);
     }
-    const mult = isMatched ? 1.5 : 1.0;
-    out.atkPct += Number(((def.perLevelBonuses.atkPct ?? 0) * lv * mult).toFixed(1));
-    out.magPct += Number(((def.perLevelBonuses.magPct ?? 0) * lv * mult).toFixed(1));
-    out.defPct += Number(((def.perLevelBonuses.defPct ?? 0) * lv * mult).toFixed(1));
-    out.hpPct += Number(((def.perLevelBonuses.hpPct ?? 0) * lv * mult).toFixed(1));
-    out.critBonus += Number(((def.perLevelBonuses.critBonus ?? 0) * lv * mult).toFixed(1));
-    out.armorPiercePct += Number(((def.perLevelBonuses.armorPiercePct ?? 0) * lv * mult).toFixed(1));
-    out.dmgReductionPct += Number(((def.perLevelBonuses.dmgReductionPct ?? 0) * lv * mult).toFixed(1));
-    out.speedBonus += Math.round((def.perLevelBonuses.speedBonus ?? 0) * lv * mult);
+    const mult = (isMatched ? 1.5 : 1.0) * (isGeuksal ? 1.28 : 1.0);
+    const effectiveLv = lv > 0 ? lv : 0.6;
+    out.atkPct += Number(((def.perLevelBonuses.atkPct ?? 0) * effectiveLv * mult).toFixed(1));
+    out.magPct += Number(((def.perLevelBonuses.magPct ?? 0) * effectiveLv * mult).toFixed(1));
+    out.defPct += Number(((def.perLevelBonuses.defPct ?? 0) * effectiveLv * mult).toFixed(1));
+    out.hpPct += Number(((def.perLevelBonuses.hpPct ?? 0) * effectiveLv * mult).toFixed(1));
+    out.critBonus += Number(((def.perLevelBonuses.critBonus ?? 0) * effectiveLv * mult + (isGeuksal ? 1.0 : 0)).toFixed(1));
+    out.armorPiercePct += Number(((def.perLevelBonuses.armorPiercePct ?? 0) * effectiveLv * mult + (isGeuksal ? 1.5 : 0)).toFixed(1));
+    out.dmgReductionPct += Number(((def.perLevelBonuses.dmgReductionPct ?? 0) * effectiveLv * mult).toFixed(1));
+    out.speedBonus += Math.round((def.perLevelBonuses.speedBonus ?? 0) * effectiveLv * mult);
   }
   return out;
 }
@@ -13769,6 +13847,749 @@ export function selectBestComboActionForUnit(params: {
 
   return best;
 }
+
+// =====================================================================
+// 1. 장수 추행진 통일 & 타 진형 최대 1개 추가 시스템
+// =====================================================================
+
+export function getHeroSelectableFormations(hero?: Pick<HeroInstance, 'extraFormationId'>): FormationId[] {
+  if (hero?.extraFormationId && hero.extraFormationId !== 'PURSUIT' && hero.extraFormationId in FORMATIONS) {
+    return ['PURSUIT', hero.extraFormationId];
+  }
+  return ['PURSUIT'];
+}
+
+export function resolveHeroEffectiveFormation(
+  hero?: Pick<HeroInstance, 'formationId' | 'extraFormationId'>
+): FormationId {
+  if (!hero) return 'PURSUIT';
+  if (hero.formationId === 'PURSUIT') return 'PURSUIT';
+  if (hero.extraFormationId && hero.formationId === hero.extraFormationId && hero.extraFormationId in FORMATIONS) {
+    return hero.extraFormationId;
+  }
+  return 'PURSUIT';
+}
+
+export function assignHeroExtraFormation(
+  hero: HeroInstance,
+  targetFormationId: FormationId,
+  unlockedFormations: FormationId[]
+): { ok: boolean; message: string; nextHero: HeroInstance } {
+  if (targetFormationId === 'PURSUIT') {
+    return {
+      ok: true,
+      message: '기본 진형 추행진(錐行陣)으로 전환했습니다.',
+      nextHero: { ...hero, formationId: 'PURSUIT' },
+    };
+  }
+  if (!unlockedFormations.includes(targetFormationId)) {
+    return {
+      ok: false,
+      message: `${FORMATIONS[targetFormationId]?.name ?? targetFormationId} 진형은 군수상점 진형 뽑기 또는 연무장 제작으로 먼저 해금해야 합니다.`,
+      nextHero: hero,
+    };
+  }
+  const replacedOld = hero.extraFormationId && hero.extraFormationId !== targetFormationId;
+  const fName = FORMATIONS[targetFormationId]?.name ?? targetFormationId;
+  return {
+    ok: true,
+    message: replacedOld
+      ? `추가 진형을 [${fName}](으)로 교체·장착했습니다. (추행진 외 최대 1개)`
+      : `추가 진형 슬롯에 [${fName}]을(를) 장착했습니다.`,
+    nextHero: {
+      ...hero,
+      extraFormationId: targetFormationId,
+      formationId: targetFormationId,
+    },
+  };
+}
+
+// =====================================================================
+// 2. 군수상점 진형 뽑기 · 진형 조각 제작 · 진/극 등급 · 극살류 무기 변환
+// =====================================================================
+
+const ARCANE_FORMATION_SET = new Set<FormationId>(['BAGUA', 'BAISHUI', 'HEXAGRAM', 'IRON_BUCKET']);
+
+export function rollFormationGacha(params: {
+  pullCount: 1 | 10;
+  gold: number;
+  unlockedFormations: FormationId[];
+  formationFragments: number;
+  rng?: () => number;
+}): FormationGachaResult & {
+  nextGold: number;
+  nextUnlockedFormations: FormationId[];
+  nextFormationFragments: number;
+} {
+  const { pullCount, gold, unlockedFormations, formationFragments, rng = Math.random } = params;
+  const cost = pullCount === 10 ? FORMATION_GACHA_TEN_COST : FORMATION_GACHA_SINGLE_COST;
+  if (gold < cost) {
+    return {
+      ok: false,
+      message: `은화 ${cost.toLocaleString()}량이 필요합니다.`,
+      pullCount,
+      totalFragmentsGained: 0,
+      newlyUnlockedFormations: [],
+      entries: [],
+      nextGold: gold,
+      nextUnlockedFormations: unlockedFormations,
+      nextFormationFragments: formationFragments,
+    };
+  }
+
+  const nextUnlocked = Array.from(new Set<FormationId>(['PURSUIT', ...unlockedFormations]));
+  const newlyUnlocked: FormationId[] = [];
+  const entries: FormationGachaPullEntry[] = [];
+  let totalFragmentsGained = 0;
+
+  for (let i = 0; i < pullCount; i++) {
+    // 24% 비전 진형, 76% 일반 7대 진형
+    const isArcaneRoll = rng() < 0.24;
+    const pool = isArcaneRoll
+      ? FORMATION_GACHA_POOL.filter((f) => ARCANE_FORMATION_SET.has(f))
+      : FORMATION_GACHA_POOL.filter((f) => !ARCANE_FORMATION_SET.has(f));
+    const fid = pool[Math.floor(rng() * pool.length) % pool.length] ?? 'CRANE';
+    const fName = FORMATIONS[fid]?.name ?? fid;
+
+    // 확률적 진형 조각 드롭 (약 60% 확률로 2~5조각 획득)
+    const fragRoll = rng();
+    const dropFragments = fragRoll < 0.6 ? 2 + Math.floor(rng() * 4) : 0;
+
+    let isNewUnlock = false;
+    let bonusFragments = 0;
+    if (!nextUnlocked.includes(fid)) {
+      nextUnlocked.push(fid);
+      newlyUnlocked.push(fid);
+      isNewUnlock = true;
+    } else {
+      // 이미 해금된 진형 중복 시 진형 조각으로 전환
+      bonusFragments = ARCANE_FORMATION_SET.has(fid) ? 6 : 4;
+    }
+
+    const rowTotal = dropFragments + bonusFragments;
+    totalFragmentsGained += rowTotal;
+
+    entries.push({
+      index: i + 1,
+      formationId: fid,
+      formationName: fName,
+      isNewUnlock,
+      fragmentsGained: dropFragments,
+      bonusFragments,
+      rarityLabel: isNewUnlock
+        ? ARCANE_FORMATION_SET.has(fid)
+          ? '비전 진형'
+          : '정예 진형'
+        : '조각 입수',
+    });
+  }
+
+  // 10연 보정: 신규 진형도 없고 조각 합계가 18 미만이면 보너스 조각 지급
+  if (pullCount === 10 && newlyUnlocked.length === 0 && totalFragmentsGained < 18) {
+    const pad = 18 - totalFragmentsGained;
+    totalFragmentsGained += pad;
+    if (entries[0]) entries[0].bonusFragments += pad;
+  }
+
+  const msgParts: string[] = [];
+  if (newlyUnlocked.length > 0) {
+    msgParts.push(
+      `신규 진형 해금: ${newlyUnlocked.map((id) => FORMATIONS[id]?.name ?? id).join(', ')}`
+    );
+  }
+  if (totalFragmentsGained > 0) {
+    msgParts.push(`진형 조각 +${totalFragmentsGained}`);
+  }
+
+  return {
+    ok: true,
+    message: msgParts.length > 0 ? msgParts.join(' · ') : '진형 소환 완료!',
+    pullCount,
+    totalFragmentsGained,
+    newlyUnlockedFormations: newlyUnlocked,
+    entries,
+    nextGold: gold - cost,
+    nextUnlockedFormations: nextUnlocked,
+    nextFormationFragments: formationFragments + totalFragmentsGained,
+  };
+}
+
+export function craftFormationWithFragments(params: {
+  formationId: FormationId;
+  unlockedFormations: FormationId[];
+  formationFragments: number;
+}): {
+  ok: boolean;
+  message: string;
+  nextUnlockedFormations: FormationId[];
+  nextFormationFragments: number;
+} {
+  const { formationId, unlockedFormations, formationFragments } = params;
+  const fDef = FORMATIONS[formationId];
+  if (!fDef) {
+    return {
+      ok: false,
+      message: '알 수 없는 진형입니다.',
+      nextUnlockedFormations: unlockedFormations,
+      nextFormationFragments: formationFragments,
+    };
+  }
+  if (unlockedFormations.includes(formationId)) {
+    return {
+      ok: false,
+      message: `[${fDef.name}]은(는) 이미 해금되어 있습니다.`,
+      nextUnlockedFormations: unlockedFormations,
+      nextFormationFragments: formationFragments,
+    };
+  }
+  const cost = ARCANE_FORMATION_SET.has(formationId)
+    ? FORMATION_CRAFT_FRAGMENT_COST + 10
+    : FORMATION_CRAFT_FRAGMENT_COST;
+  if (formationFragments < cost) {
+    return {
+      ok: false,
+      message: `진형 조각 ${cost}개가 필요합니다. (보유 ${formationFragments}개)`,
+      nextUnlockedFormations: unlockedFormations,
+      nextFormationFragments: formationFragments,
+    };
+  }
+  return {
+    ok: true,
+    message: `진형 조각 ${cost}개로 [${fDef.name}] 제작 완료! 장수의 추가 진형 슬롯에 장착할 수 있습니다.`,
+    nextUnlockedFormations: Array.from(new Set([...unlockedFormations, formationId])),
+    nextFormationFragments: formationFragments - cost,
+  };
+}
+
+export function unlockOrToggleFormationGrade(params: {
+  formationId: FormationId;
+  targetGrade: FormationGradeTier;
+  gold: number;
+  formationFragments: number;
+  geukUnlockedFormations: FormationId[];
+  formationGrades: Partial<Record<FormationId, FormationGradeTier>>;
+}): {
+  ok: boolean;
+  message: string;
+  nextGold: number;
+  nextFormationFragments: number;
+  nextGeukUnlockedFormations: FormationId[];
+  nextFormationGrades: Partial<Record<FormationId, FormationGradeTier>>;
+} {
+  const {
+    formationId,
+    targetGrade,
+    gold,
+    formationFragments,
+    geukUnlockedFormations,
+    formationGrades,
+  } = params;
+  const fDef = FORMATIONS[formationId];
+  if (!fDef) {
+    return {
+      ok: false,
+      message: '유효하지 않은 진형입니다.',
+      nextGold: gold,
+      nextFormationFragments: formationFragments,
+      nextGeukUnlockedFormations: geukUnlockedFormations,
+      nextFormationGrades: formationGrades,
+    };
+  }
+
+  if (targetGrade === 'JIN') {
+    return {
+      ok: true,
+      message: `[${fDef.name}]을(를) 진(眞) 등급으로 전환했습니다.`,
+      nextGold: gold,
+      nextFormationFragments: formationFragments,
+      nextGeukUnlockedFormations: geukUnlockedFormations,
+      nextFormationGrades: { ...formationGrades, [formationId]: 'JIN' },
+    };
+  }
+
+  const alreadyUnlocked = geukUnlockedFormations.includes(formationId);
+  if (alreadyUnlocked) {
+    return {
+      ok: true,
+      message: `[${fDef.name}]을(를) 극(極) 등급으로 전환했습니다. (기존 진형 대비 소폭 상승)`,
+      nextGold: gold,
+      nextFormationFragments: formationFragments,
+      nextGeukUnlockedFormations: geukUnlockedFormations,
+      nextFormationGrades: { ...formationGrades, [formationId]: 'GEUK' },
+    };
+  }
+
+  if (gold < GEUK_GRADE_UNLOCK_GOLD || formationFragments < GEUK_GRADE_UNLOCK_FRAGMENTS) {
+    return {
+      ok: false,
+      message: `극(極) 등급 개방에는 은화 ${GEUK_GRADE_UNLOCK_GOLD.toLocaleString()} · 진형 조각 ${GEUK_GRADE_UNLOCK_FRAGMENTS}개가 필요합니다.`,
+      nextGold: gold,
+      nextFormationFragments: formationFragments,
+      nextGeukUnlockedFormations: geukUnlockedFormations,
+      nextFormationGrades: formationGrades,
+    };
+  }
+
+  return {
+    ok: true,
+    message: `[${fDef.name} · 극(極)] 등급 개방 및 적용 완료!`,
+    nextGold: gold - GEUK_GRADE_UNLOCK_GOLD,
+    nextFormationFragments: formationFragments - GEUK_GRADE_UNLOCK_FRAGMENTS,
+    nextGeukUnlockedFormations: [...geukUnlockedFormations, formationId],
+    nextFormationGrades: { ...formationGrades, [formationId]: 'GEUK' },
+  };
+}
+
+export function convertFormationWeaponToGeuksal(params: {
+  weaponId: FormationWeaponId | 'ALL';
+  gold: number;
+  formationFragments: number;
+  formationWeaponGeuksal: Partial<Record<FormationWeaponId, boolean>>;
+}): {
+  ok: boolean;
+  message: string;
+  nextGold: number;
+  nextFormationFragments: number;
+  nextFormationWeaponGeuksal: Partial<Record<FormationWeaponId, boolean>>;
+  convertedCount: number;
+} {
+  const { weaponId, gold, formationFragments, formationWeaponGeuksal } = params;
+
+  if (weaponId === 'ALL') {
+    const remaining = FORMATION_WEAPON_DEFS.filter((w) => !formationWeaponGeuksal[w.id]);
+    if (remaining.length === 0) {
+      return {
+        ok: false,
+        message: '모든 진형 무기가 이미 극살(極殺) 형태로 변환되어 있습니다.',
+        nextGold: gold,
+        nextFormationFragments: formationFragments,
+        nextFormationWeaponGeuksal: formationWeaponGeuksal,
+        convertedCount: 0,
+      };
+    }
+    const fragCost = remaining.length * Math.max(10, GEUKSAL_WEAPON_FRAGMENT_COST - 3);
+    const goldCost = remaining.length * Math.max(750, GEUKSAL_WEAPON_GOLD_COST - 200);
+    if (formationFragments < fragCost || gold < goldCost) {
+      return {
+        ok: false,
+        message: `전체 극살류 변환에는 진형 조각 ${fragCost}개 · 은화 ${goldCost.toLocaleString()}량이 필요합니다.`,
+        nextGold: gold,
+        nextFormationFragments: formationFragments,
+        nextFormationWeaponGeuksal: formationWeaponGeuksal,
+        convertedCount: 0,
+      };
+    }
+    const nextMap: Partial<Record<FormationWeaponId, boolean>> = { ...formationWeaponGeuksal };
+    for (const w of remaining) {
+      nextMap[w.id] = true;
+    }
+    return {
+      ok: true,
+      message: `진형 무기 ${remaining.length}종을 모두 극살류(極殺流) 형태로 변환했습니다!`,
+      nextGold: gold - goldCost,
+      nextFormationFragments: formationFragments - fragCost,
+      nextFormationWeaponGeuksal: nextMap,
+      convertedCount: remaining.length,
+    };
+  }
+
+  const def = FORMATION_WEAPON_DEFS.find((w) => w.id === weaponId);
+  if (!def) {
+    return {
+      ok: false,
+      message: '알 수 없는 진형 무기입니다.',
+      nextGold: gold,
+      nextFormationFragments: formationFragments,
+      nextFormationWeaponGeuksal: formationWeaponGeuksal,
+      convertedCount: 0,
+    };
+  }
+  if (formationWeaponGeuksal[weaponId]) {
+    return {
+      ok: false,
+      message: `극살 · ${def.name}은(는) 이미 변환 완료되었습니다.`,
+      nextGold: gold,
+      nextFormationFragments: formationFragments,
+      nextFormationWeaponGeuksal: formationWeaponGeuksal,
+      convertedCount: 0,
+    };
+  }
+  if (formationFragments < GEUKSAL_WEAPON_FRAGMENT_COST || gold < GEUKSAL_WEAPON_GOLD_COST) {
+    return {
+      ok: false,
+      message: `극살류 변환에는 진형 조각 ${GEUKSAL_WEAPON_FRAGMENT_COST}개 · 은화 ${GEUKSAL_WEAPON_GOLD_COST.toLocaleString()}량이 필요합니다.`,
+      nextGold: gold,
+      nextFormationFragments: formationFragments,
+      nextFormationWeaponGeuksal: formationWeaponGeuksal,
+      convertedCount: 0,
+    };
+  }
+  return {
+    ok: true,
+    message: `[극살 · ${def.name}] 극살류 형태로 변환 완료! (공명·관통·치명타 대폭 강화)`,
+    nextGold: gold - GEUKSAL_WEAPON_GOLD_COST,
+    nextFormationFragments: formationFragments - GEUKSAL_WEAPON_FRAGMENT_COST,
+    nextFormationWeaponGeuksal: { ...formationWeaponGeuksal, [weaponId]: true },
+    convertedCount: 1,
+  };
+}
+
+// =====================================================================
+// 3. 주변 세력 일일 외교 협상 & 동맹 조약 시스템
+// =====================================================================
+
+export function createInitialDiplomacyState(day = 1): DiplomacyState {
+  const factions = {} as Record<DiplomacyFactionId, DiplomacyFactionState>;
+  for (const def of DIPLOMACY_FACTIONS) {
+    factions[def.id] = {
+      factionId: def.id,
+      relation: 42,
+      treaty: 'NONE',
+      treatyRemainingDays: 0,
+      negotiatedToday: false,
+    };
+  }
+  return {
+    factions,
+    dailyActionsUsed: 0,
+    maxDailyActions: 3,
+    lastResetDay: day,
+    logs: [
+      {
+        id: `dip_init_${day}`,
+        day,
+        factionId: DIPLOMACY_FACTIONS[0].id,
+        text: '주변 6대 세력과 외교 창구가 개설되었습니다. 일일 협상과 동맹 조약으로 군수·전투 지원을 확보하세요.',
+        tone: 'INFO',
+      },
+    ],
+  };
+}
+
+export function normalizeDiplomacyState(raw: DiplomacyState | undefined, currentDay = 1): DiplomacyState {
+  const base = createInitialDiplomacyState(currentDay);
+  if (!raw || typeof raw !== 'object') return base;
+  const factions = { ...base.factions };
+  for (const def of DIPLOMACY_FACTIONS) {
+    const src = raw.factions?.[def.id];
+    if (src) {
+      const treaty: TreatyType =
+        src.treaty === 'NON_AGGRESSION' ||
+        src.treaty === 'TRADE_PACT' ||
+        src.treaty === 'MILITARY_ALLIANCE'
+          ? src.treaty
+          : 'NONE';
+      factions[def.id] = {
+        factionId: def.id,
+        relation: Math.max(0, Math.min(100, Math.round(src.relation ?? 42))),
+        treaty,
+        treatyRemainingDays: treaty === 'NONE' ? 0 : Math.max(1, Math.floor(src.treatyRemainingDays ?? 1)),
+        negotiatedToday: Boolean(src.negotiatedToday),
+      };
+    }
+  }
+  return {
+    factions,
+    dailyActionsUsed: Math.max(0, Math.floor(raw.dailyActionsUsed ?? 0)),
+    maxDailyActions: Math.max(1, Math.floor(raw.maxDailyActions ?? 3)),
+    lastResetDay: typeof raw.lastResetDay === 'number' ? raw.lastResetDay : currentDay,
+    logs: Array.isArray(raw.logs) ? raw.logs.slice(0, 18) : base.logs,
+  };
+}
+
+export function getDiplomacyActiveBonuses(diplomacy?: DiplomacyState): DiplomacyActiveBonuses {
+  const out: DiplomacyActiveBonuses = {
+    dailyGold: 0,
+    dailyFood: 0,
+    dailyWood: 0,
+    atkPct: 0,
+    defPct: 0,
+    magPct: 0,
+    startSp: 0,
+    activeTreatiesCount: 0,
+    allianceCount: 0,
+  };
+  if (!diplomacy) return out;
+  for (const def of DIPLOMACY_FACTIONS) {
+    const st = diplomacy.factions?.[def.id];
+    if (!st || st.treaty === 'NONE') continue;
+    const tDef = DIPLOMACY_TREATY_DEFS.find((t) => t.id === st.treaty);
+    if (!tDef) continue;
+    out.activeTreatiesCount += 1;
+    if (st.treaty === 'MILITARY_ALLIANCE') out.allianceCount += 1;
+    out.dailyGold += Math.round(def.dailyGold * tDef.tributeMultiplier);
+    out.dailyFood += Math.round(def.dailyFood * tDef.tributeMultiplier);
+    out.dailyWood += Math.round(def.dailyWood * tDef.tributeMultiplier);
+    out.atkPct = Number((out.atkPct + def.combatAtkPct * tDef.combatMultiplier).toFixed(1));
+    out.defPct = Number((out.defPct + def.combatDefPct * tDef.combatMultiplier).toFixed(1));
+    out.magPct = Number((out.magPct + def.combatMagPct * tDef.combatMultiplier).toFixed(1));
+    out.startSp += Math.round(def.combatStartSp * tDef.combatMultiplier);
+  }
+  return out;
+}
+
+export function performDiplomacyNegotiation(params: {
+  diplomacy: DiplomacyState;
+  factionId: DiplomacyFactionId;
+  actionId: DiplomacyActionId;
+  gold: number;
+  food: number;
+  fame: number;
+  day: number;
+}): {
+  ok: boolean;
+  message: string;
+  nextDiplomacy: DiplomacyState;
+  nextGold: number;
+  nextFood: number;
+  nextFame: number;
+} {
+  const { diplomacy, factionId, actionId, gold, food, fame, day } = params;
+  const fDef = DIPLOMACY_FACTIONS.find((f) => f.id === factionId);
+  const aDef = DIPLOMACY_NEGOTIATION_ACTIONS.find((a) => a.id === actionId);
+  const fState = diplomacy.factions[factionId];
+  if (!fDef || !aDef || !fState) {
+    return {
+      ok: false,
+      message: '외교 대상을 찾을 수 없습니다.',
+      nextDiplomacy: diplomacy,
+      nextGold: gold,
+      nextFood: food,
+      nextFame: fame,
+    };
+  }
+  if (diplomacy.dailyActionsUsed >= diplomacy.maxDailyActions) {
+    return {
+      ok: false,
+      message: `오늘의 일일 외교 협상 횟수(${diplomacy.maxDailyActions}회)를 모두 사용했습니다.`,
+      nextDiplomacy: diplomacy,
+      nextGold: gold,
+      nextFood: food,
+      nextFame: fame,
+    };
+  }
+  if (fState.negotiatedToday) {
+    return {
+      ok: false,
+      message: `[${fDef.name}]와는 오늘 이미 협상을 진행했습니다.`,
+      nextDiplomacy: diplomacy,
+      nextGold: gold,
+      nextFood: food,
+      nextFame: fame,
+    };
+  }
+  if (gold < aDef.goldCost || food < aDef.foodCost) {
+    return {
+      ok: false,
+      message: `은화 ${aDef.goldCost}량${aDef.foodCost > 0 ? ` · 군량 ${aDef.foodCost}` : ''}이 필요합니다.`,
+      nextDiplomacy: diplomacy,
+      nextGold: gold,
+      nextFood: food,
+      nextFame: fame,
+    };
+  }
+
+  const nextRel = Math.min(100, fState.relation + aDef.relationGain);
+  const logEntry: DiplomacyLogEntry = {
+    id: `dip_neg_${day}_${factionId}_${Date.now()}`,
+    day,
+    factionId,
+    text: `[${fDef.name}] ${aDef.name} 성사 — 우호도 ${fState.relation}→${nextRel}, 위명 +${aDef.fameGain}`,
+    tone: 'GOOD',
+  };
+
+  return {
+    ok: true,
+    message: logEntry.text,
+    nextDiplomacy: {
+      ...diplomacy,
+      dailyActionsUsed: diplomacy.dailyActionsUsed + 1,
+      factions: {
+        ...diplomacy.factions,
+        [factionId]: {
+          ...fState,
+          relation: nextRel,
+          negotiatedToday: true,
+        },
+      },
+      logs: [logEntry, ...diplomacy.logs].slice(0, 18),
+    },
+    nextGold: gold - aDef.goldCost,
+    nextFood: food - aDef.foodCost,
+    nextFame: fame + aDef.fameGain,
+  };
+}
+
+export function signDiplomacyTreaty(params: {
+  diplomacy: DiplomacyState;
+  factionId: DiplomacyFactionId;
+  treatyType: Exclude<TreatyType, 'NONE'>;
+  gold: number;
+  fame: number;
+  day: number;
+}): {
+  ok: boolean;
+  message: string;
+  nextDiplomacy: DiplomacyState;
+  nextGold: number;
+  nextFame: number;
+} {
+  const { diplomacy, factionId, treatyType, gold, fame, day } = params;
+  const fDef = DIPLOMACY_FACTIONS.find((f) => f.id === factionId);
+  const tDef = DIPLOMACY_TREATY_DEFS.find((t) => t.id === treatyType);
+  const fState = diplomacy.factions[factionId];
+  if (!fDef || !tDef || !fState) {
+    return {
+      ok: false,
+      message: '조약 정보를 찾을 수 없습니다.',
+      nextDiplomacy: diplomacy,
+      nextGold: gold,
+      nextFame: fame,
+    };
+  }
+  if (fState.relation < tDef.minRelation) {
+    return {
+      ok: false,
+      message: `[${tDef.name}] 체결에는 우호도 ${tDef.minRelation} 이상이 필요합니다. (현재 ${fState.relation})`,
+      nextDiplomacy: diplomacy,
+      nextGold: gold,
+      nextFame: fame,
+    };
+  }
+  if (gold < tDef.goldCost || fame < tDef.fameCost) {
+    return {
+      ok: false,
+      message: `은화 ${tDef.goldCost}량${tDef.fameCost > 0 ? ` · 위명 ${tDef.fameCost}` : ''}이 필요합니다.`,
+      nextDiplomacy: diplomacy,
+      nextGold: gold,
+      nextFame: fame,
+    };
+  }
+
+  const logEntry: DiplomacyLogEntry = {
+    id: `dip_tr_${day}_${factionId}_${Date.now()}`,
+    day,
+    factionId,
+    text: `[${fDef.name}]와(과) ${tDef.name}(${tDef.durationDays}일간) 체결 완료!`,
+    tone: 'GOOD',
+  };
+
+  return {
+    ok: true,
+    message: logEntry.text,
+    nextDiplomacy: {
+      ...diplomacy,
+      factions: {
+        ...diplomacy.factions,
+        [factionId]: {
+          ...fState,
+          treaty: treatyType,
+          treatyRemainingDays: tDef.durationDays,
+        },
+      },
+      logs: [logEntry, ...diplomacy.logs].slice(0, 18),
+    },
+    nextGold: gold - tDef.goldCost,
+    nextFame: fame - tDef.fameCost,
+  };
+}
+
+export function breakDiplomacyTreaty(params: {
+  diplomacy: DiplomacyState;
+  factionId: DiplomacyFactionId;
+  day: number;
+}): { nextDiplomacy: DiplomacyState; message: string } {
+  const { diplomacy, factionId, day } = params;
+  const fDef = DIPLOMACY_FACTIONS.find((f) => f.id === factionId);
+  const fState = diplomacy.factions[factionId];
+  if (!fDef || !fState || fState.treaty === 'NONE') {
+    return { nextDiplomacy: diplomacy, message: '파기할 조약이 없습니다.' };
+  }
+  const nextRel = Math.max(0, fState.relation - 12);
+  const logEntry: DiplomacyLogEntry = {
+    id: `dip_brk_${day}_${factionId}_${Date.now()}`,
+    day,
+    factionId,
+    text: `[${fDef.name}]와의 조약을 파기했습니다. (우호도 -12)`,
+    tone: 'WARN',
+  };
+  return {
+    message: logEntry.text,
+    nextDiplomacy: {
+      ...diplomacy,
+      factions: {
+        ...diplomacy.factions,
+        [factionId]: {
+          ...fState,
+          relation: nextRel,
+          treaty: 'NONE',
+          treatyRemainingDays: 0,
+        },
+      },
+      logs: [logEntry, ...diplomacy.logs].slice(0, 18),
+    },
+  };
+}
+
+export function advanceDiplomacyOnNewDay(
+  diplomacy: DiplomacyState | undefined,
+  nextDay: number
+): {
+  nextDiplomacy: DiplomacyState;
+  tributeGold: number;
+  tributeFood: number;
+  tributeWood: number;
+  expiredNames: string[];
+} {
+  const cur = normalizeDiplomacyState(diplomacy, nextDay - 1);
+  const activeBonuses = getDiplomacyActiveBonuses(cur);
+  const nextFactions = { ...cur.factions };
+  const expiredNames: string[] = [];
+  const nextLogs = [...cur.logs];
+
+  for (const def of DIPLOMACY_FACTIONS) {
+    const st = nextFactions[def.id];
+    if (!st) continue;
+    let treaty = st.treaty;
+    let rem = st.treatyRemainingDays;
+    if (treaty !== 'NONE') {
+      rem -= 1;
+      if (rem <= 0) {
+        expiredNames.push(def.name);
+        nextLogs.unshift({
+          id: `dip_exp_${nextDay}_${def.id}`,
+          day: nextDay,
+          factionId: def.id,
+          text: `[${def.name}]와의 조약 기간이 만료되었습니다.`,
+          tone: 'WARN',
+        });
+        treaty = 'NONE';
+        rem = 0;
+      }
+    }
+    nextFactions[def.id] = {
+      ...st,
+      treaty,
+      treatyRemainingDays: rem,
+      negotiatedToday: false,
+    };
+  }
+
+  return {
+    nextDiplomacy: {
+      ...cur,
+      factions: nextFactions,
+      dailyActionsUsed: 0,
+      lastResetDay: nextDay,
+      logs: nextLogs.slice(0, 18),
+    },
+    tributeGold: activeBonuses.dailyGold,
+    tributeFood: activeBonuses.dailyFood,
+    tributeWood: activeBonuses.dailyWood,
+    expiredNames,
+  };
+}
+
 
 
 

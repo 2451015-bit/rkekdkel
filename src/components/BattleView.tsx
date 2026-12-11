@@ -50,7 +50,6 @@ import {
   WEATHER_INFO,
   getDecisiveSkillDialogue,
   getGongsunSkillLevelDef,
-  getHeroBattleDialogue,
   getMasterBaseTrait,
   getMasterRanksForHero,
   getMasterSkillLevelDef,
@@ -83,10 +82,12 @@ import {
   ComboSkillDef,
   CommandSealState,
   CommanderTacticId,
+  DiplomacyActiveBonuses,
   DuelStance,
   ExpeditionRationMode,
   Faction,
   FamilyUnionBonuses,
+  FormationGradeTier,
   FormationId,
   FormationSlot,
   FormationWeaponId,
@@ -219,6 +220,7 @@ import {
   manhattanDist,
   previewAttackDamage,
   resolveBattleSpawnPositions,
+  resolveHeroEffectiveFormation,
   resolvePhysicalLinkAttackCandidates,
   resolveSimgongConsecutiveStrikes,
   rollMasterTreasureBattleDrops,
@@ -245,7 +247,6 @@ import {
   CellVfxRenderer,
   getTroopAttackVfxProfile,
 } from './BattleVfxLayer';
-import { BattleDialoguePopup, BattleDialoguePopupEntry } from './BattleDialoguePopup';
 import { SmartImg } from './SmartImg';
 
 interface BattleViewProps {
@@ -277,6 +278,9 @@ interface BattleViewProps {
   familyUnionBonuses?: FamilyUnionBonuses;
   activeTrainingSupplyId?: TrainingSupplyId | null;
   formationWeaponLevels?: Partial<Record<FormationWeaponId, number>>;
+  formationWeaponGeuksal?: Partial<Record<FormationWeaponId, boolean>>;
+  formationGrades?: Partial<Record<FormationId, FormationGradeTier>>;
+  diplomacyBonuses?: DiplomacyActiveBonuses;
   expeditionRationMode?: ExpeditionRationMode;
   food?: number;
   compact?: boolean;
@@ -421,7 +425,24 @@ const TERRAIN_SHORT_BADGE: Record<TerrainType, string> = {
 };
 
 const TerrainTileArt: React.FC<{ terrain: TerrainType }> = React.memo(({ terrain }) => {
-  if (terrain === 'PLAIN') return null;
+  if (terrain === 'PLAIN') {
+    return (
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+        style={{
+          background:
+            'radial-gradient(ellipse at 35% 30%, rgba(168, 152, 102, 0.12) 0%, rgba(74, 66, 40, 0.08) 65%, rgba(16, 14, 10, 0.18) 100%)',
+        }}
+      >
+        <svg viewBox="0 0 80 60" preserveAspectRatio="none" className="w-full h-full opacity-25">
+          <path d="M8 46 Q12 40 16 47 M13 47 Q17 42 21 48" fill="none" stroke="#8C9A63" strokeWidth="0.9" strokeLinecap="round" />
+          <path d="M56 22 Q60 17 64 23 M61 23 Q65 18 69 24" fill="none" stroke="#9B8D63" strokeWidth="0.8" strokeLinecap="round" />
+          <ellipse cx="42" cy="50" rx="18" ry="3.5" fill="#2A2417" opacity="0.28" />
+        </svg>
+      </div>
+    );
+  }
   if (terrain === 'FOREST') {
     return (
       <div
@@ -429,17 +450,21 @@ const TerrainTileArt: React.FC<{ terrain: TerrainType }> = React.memo(({ terrain
         className="pointer-events-none absolute inset-0 overflow-hidden"
         style={{
           background:
-            'radial-gradient(circle at 22% 82%, rgba(34, 118, 72, 0.28) 0%, rgba(16, 56, 35, 0.14) 52%, transparent 78%)',
+            'radial-gradient(circle at 28% 76%, rgba(44, 128, 76, 0.34) 0%, rgba(18, 56, 33, 0.22) 55%, rgba(8, 22, 14, 0.28) 100%)',
         }}
       >
         <svg
           viewBox="0 0 80 60"
           preserveAspectRatio="none"
-          className="w-full h-full opacity-40"
+          className="w-full h-full opacity-60"
         >
-          <path d="M5 58 L13 38 L21 58 Z" fill="#174E31" />
-          <path d="M13 58 L22 33 L31 58 Z" fill="#216B43" />
-          <path d="M58 58 L65 40 L72 58 Z" fill="#174E31" />
+          <ellipse cx="18" cy="56" rx="15" ry="4" fill="#091B10" opacity="0.55" />
+          <ellipse cx="64" cy="56" rx="12" ry="3.5" fill="#091B10" opacity="0.5" />
+          <path d="M4 57 L12 36 L20 57 Z" fill="#144329" />
+          <path d="M12 57 L21 30 L30 57 Z" fill="#1E603B" />
+          <path d="M15 44 L21 30 L27 44 Z" fill="#2F8354" opacity="0.7" />
+          <path d="M53 57 L61 36 L69 57 Z" fill="#15472B" />
+          <path d="M60 57 L68 39 L76 57 Z" fill="#226841" />
         </svg>
       </div>
     );
@@ -451,17 +476,20 @@ const TerrainTileArt: React.FC<{ terrain: TerrainType }> = React.memo(({ terrain
         className="pointer-events-none absolute inset-0 overflow-hidden"
         style={{
           background:
-            'linear-gradient(155deg, rgba(164, 134, 96, 0.14) 0%, rgba(74, 58, 40, 0.28) 100%)',
+            'linear-gradient(155deg, rgba(176, 146, 106, 0.20) 0%, rgba(82, 64, 44, 0.34) 60%, rgba(28, 22, 16, 0.42) 100%)',
         }}
       >
         <svg
           viewBox="0 0 80 60"
           preserveAspectRatio="none"
-          className="w-full h-full opacity-42"
+          className="w-full h-full opacity-58"
         >
-          <path d="M4 58 L24 27 L42 58" fill="none" stroke="#B6956B" strokeWidth="1.2" />
-          <path d="M32 58 L54 22 L76 58" fill="none" stroke="#CFB084" strokeWidth="1.4" />
-          <polygon points="35,58 54,23 73,58" fill="#4E3D2B" opacity="0.55" />
+          <polygon points="3,58 24,24 44,58" fill="#5D4934" opacity="0.7" />
+          <polygon points="24,24 31,37 22,42 15,38" fill="#B6956B" opacity="0.45" />
+          <polygon points="31,58 54,18 77,58" fill="#463626" opacity="0.82" />
+          <polygon points="54,18 64,36 53,40 45,35" fill="#DFC092" opacity="0.45" />
+          <path d="M4 58 L24 24 L43 58" fill="none" stroke="#C6A67B" strokeWidth="1.1" />
+          <path d="M31 58 L54 18 L76 58" fill="none" stroke="#E5C89B" strokeWidth="1.2" />
         </svg>
       </div>
     );
@@ -473,16 +501,18 @@ const TerrainTileArt: React.FC<{ terrain: TerrainType }> = React.memo(({ terrain
         className="pointer-events-none absolute inset-0 overflow-hidden"
         style={{
           background:
-            'linear-gradient(180deg, rgba(31, 93, 136, 0.22) 0%, rgba(18, 61, 94, 0.34) 100%)',
+            'linear-gradient(180deg, rgba(34, 102, 148, 0.28) 0%, rgba(18, 66, 104, 0.42) 60%, rgba(12, 42, 70, 0.46) 100%)',
         }}
       >
         <svg
           viewBox="0 0 80 60"
           preserveAspectRatio="none"
-          className="w-full h-full opacity-48"
+          className="w-full h-full opacity-62"
         >
-          <path d="M0 28 Q20 22, 40 28 T80 28" fill="none" stroke="#7CC3F7" strokeWidth="1.4" />
-          <path d="M4 42 Q24 36, 46 42 T80 42" fill="none" stroke="#93C5FD" strokeWidth="1.1" opacity="0.8" />
+          <path d="M0 16 Q20 11, 40 16 T80 16" fill="none" stroke="#BAE6FD" strokeWidth="0.9" opacity="0.45" />
+          <path d="M0 29 Q20 23, 40 29 T80 29" fill="none" stroke="#7CC3F7" strokeWidth="1.4" />
+          <path d="M3 43 Q24 37, 46 43 T80 43" fill="none" stroke="#93C5FD" strokeWidth="1.1" opacity="0.8" />
+          <path d="M10 53 Q32 49, 55 53 T78 52" fill="none" stroke="#38BDF8" strokeWidth="0.8" opacity="0.6" />
         </svg>
       </div>
     );
@@ -494,22 +524,25 @@ const TerrainTileArt: React.FC<{ terrain: TerrainType }> = React.memo(({ terrain
         className="pointer-events-none absolute inset-0 overflow-hidden"
         style={{
           background:
-            'radial-gradient(circle at 50% 60%, rgba(212, 168, 83, 0.16) 0%, rgba(72, 52, 29, 0.24) 75%)',
+            'radial-gradient(circle at 50% 58%, rgba(222, 174, 86, 0.20) 0%, rgba(74, 54, 30, 0.34) 75%, rgba(24, 17, 10, 0.44) 100%)',
         }}
       >
         <svg
           viewBox="0 0 80 60"
           preserveAspectRatio="none"
-          className="w-full h-full opacity-45"
+          className="w-full h-full opacity-60"
         >
           <path
-            d="M8 58 V34 H16 V40 H24 V34 H32 V40 H48 V34 H56 V40 H64 V34 H72 V58"
-            fill="#4E3B23"
-            fillOpacity="0.45"
-            stroke="#D4A853"
+            d="M7 58 V33 H16 V39 H25 V33 H34 V39 H46 V33 H55 V39 H64 V33 H73 V58 Z"
+            fill="#4B3822"
+            fillOpacity="0.68"
+            stroke="#DFB45C"
             strokeWidth="1.2"
           />
-          <path d="M35 58 V46 A5 5 0 0 1 45 46 V58 Z" fill="#1F160E" />
+          <line x1="8" y1="45" x2="72" y2="45" stroke="#8C6B42" strokeWidth="0.7" opacity="0.6" />
+          <path d="M34 58 V46 A6 6 0 0 1 46 46 V58 Z" fill="#18100A" stroke="#A67C46" strokeWidth="0.8" />
+          <circle cx="29" cy="44" r="2.2" fill="#FBBF24" opacity="0.65" />
+          <circle cx="51" cy="44" r="2.2" fill="#FBBF24" opacity="0.65" />
         </svg>
       </div>
     );
@@ -520,16 +553,18 @@ const TerrainTileArt: React.FC<{ terrain: TerrainType }> = React.memo(({ terrain
       className="pointer-events-none absolute inset-0 overflow-hidden"
       style={{
         background:
-          'radial-gradient(circle at 50% 70%, rgba(239, 68, 68, 0.26) 0%, rgba(69, 20, 14, 0.34) 75%)',
+          'radial-gradient(circle at 50% 70%, rgba(239, 68, 68, 0.30) 0%, rgba(69, 20, 14, 0.42) 72%, rgba(20, 8, 6, 0.5) 100%)',
       }}
     >
       <svg
         viewBox="0 0 80 60"
         preserveAspectRatio="none"
-        className="w-full h-full opacity-55"
+        className="w-full h-full opacity-65"
       >
-        <path d="M14 55 L28 40 L24 28" fill="none" stroke="#FB923C" strokeWidth="1.4" />
-        <path d="M48 56 L58 39 L67 46" fill="none" stroke="#F87171" strokeWidth="1.5" />
+        <path d="M12 56 L26 41 L21 26 L31 20" fill="none" stroke="#FB923C" strokeWidth="1.4" />
+        <path d="M46 57 L57 38 L69 47" fill="none" stroke="#F87171" strokeWidth="1.5" />
+        <circle cx="26" cy="41" r="2" fill="#FDE047" opacity="0.7" />
+        <circle cx="57" cy="38" r="1.8" fill="#FB923C" opacity="0.75" />
       </svg>
     </div>
   );
@@ -546,6 +581,27 @@ const STATUS_SHORT: Record<string, string> = {
   DEF_UP: '방↑',
   SHIELD: '보호막',
 };
+
+const STATUS_TILE_COMPACT: Record<string, string> = {
+  BURN: '화상',
+  CONFUSION: '혼란',
+  ROUT: '궤주',
+  STUN: '기절',
+  SLOW: '둔화',
+  MORALE_DOWN: '사↓',
+  ATK_UP: '공↑',
+  DEF_UP: '방↑',
+  SHIELD: '보호',
+};
+
+function formatTileStatusLabel(statuses: BattleUnit['statuses'], isCompactTile: boolean): string {
+  if (statuses.length === 0) return '';
+  const firstType = statuses[0].type;
+  const base = isCompactTile
+    ? STATUS_TILE_COMPACT[firstType] ?? STATUS_SHORT[firstType] ?? firstType
+    : STATUS_SHORT[firstType] ?? firstType;
+  return statuses.length > 1 ? `${base}+${statuses.length - 1}` : base;
+}
 
 const FACTION_BADGE: Record<Faction | 'ENEMY', { label: string; bg: string; border: string; text: string }> = {
   SHU: { label: '촉', bg: '#1F4F37', border: '#55B985', text: '#DFFFEA' },
@@ -835,6 +891,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
   familyUnionBonuses,
   activeTrainingSupplyId = null,
   formationWeaponLevels,
+  formationWeaponGeuksal,
+  formationGrades,
+  diplomacyBonuses,
   expeditionRationMode = 'STANDARD',
   food = 999,
   compact = false,
@@ -949,7 +1008,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const hero = roster[slot.heroId];
         const tpl = HERO_TEMPLATES[slot.heroId];
         const activeTroopClass = getHeroActiveTroopClass(hero, inventory);
-        const unitFormId: FormationId = hero.formationId ?? formationId;
+        const unitFormId: FormationId = resolveHeroEffectiveFormation(hero);
         const unitDocLv = getDocLv(unitFormId);
         const assignedReg = getHeroAssignedSpecialRegiment(slot.heroId, specialRegiments);
         const assignedFlag = getHeroAssignedStrategicFlag(slot.heroId, strategicFlags);
@@ -968,6 +1027,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const { core, derived } = calculateHeroCoreAndDerived(hero, inventory, buildings, {
           formationId: unitFormId,
           formationLevel: unitDocLv,
+          formationGrades,
           row: slot.row,
           collectionBonuses: colEval.bonuses,
           squadCritBonus: synCrit,
@@ -996,6 +1056,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
           trainingBattlefieldBuffId: mission.trainingBattlefieldBuffId,
           activeTrainingSupplyId: activeTrainingSupplyId ?? undefined,
           formationWeaponLevels,
+          formationWeaponGeuksal,
+          diplomacyBonuses,
           expeditionRationMode,
           food,
         });
@@ -1096,6 +1158,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             (activeTrainingBuff?.startSpBonus ?? 0) +
             (activeSupplyDef?.startSpBonus ?? 0) +
             (castleBuffs.startSpBonus ?? 0) +
+            (diplomacyBonuses?.startSp ?? 0) +
             (edictSet.has('SWIFT_MARCH') ? 25 : 0)
         );
 
@@ -1530,12 +1593,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const contributionRef = useRef<Record<string, UnitContributionStats>>({});
   const [contributionSnapshot, setContributionSnapshot] = useState<Record<string, UnitContributionStats>>({});
   const [summary, setSummary] = useState<BattleResultSummary | null>(null);
-  const [pendingVictorySummary, setPendingVictorySummary] = useState<BattleResultSummary | null>(null);
-  const [specialDialoguePopup, setSpecialDialoguePopup] = useState<{
-    mode: 'START' | 'VICTORY';
-    entries: BattleDialoguePopupEntry[];
-    turnsTaken?: number;
-  } | null>(null);
 
   const timersRef = useRef<Set<number>>(new Set());
   const scheduleTimeout = (fn: () => void, delayMs: number): number => {
@@ -1645,37 +1702,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
     scheduleTimeout(() => {
       setPhaseCurtain((cur) => (cur?.id === id ? null : cur));
     }, 1050);
-
-    scheduleTimeout(() => {
-      if (endedRef.current) return;
-      const startEntries: BattleDialoguePopupEntry[] = activeHeroIds
-        .filter((hid) => Boolean(HERO_TEMPLATES[hid]))
-        .map((hid, idx) => {
-          const tpl = HERO_TEMPLATES[hid];
-          return {
-            heroId: hid,
-            heroName: tpl.name,
-            courtesyName: tpl.courtesyName,
-            heroTitle: tpl.title,
-            portraitUrl: tpl.portraitUrl,
-            element: tpl.element,
-            faction: tpl.faction,
-            quote: getHeroBattleDialogue({
-              heroId: hid,
-              heroName: tpl.name,
-              phase: 'START',
-              isBossStage: mission.difficulty >= 4,
-            }),
-            isLeader: idx === 0,
-          };
-        });
-      if (startEntries.length > 0) {
-        setSpecialDialoguePopup({
-          mode: 'START',
-          entries: startEntries,
-        });
-      }
-    }, 1080);
 
     return () => {
       clearAllBattleTimers();
@@ -1844,34 +1870,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const isDecisiveSkillCast = (
     caster: BattleUnit,
     skill: SkillDef,
-    skillLv: number,
-    opts?: { hadCrit?: boolean; killCount?: number; hitCount?: number }
+    _skillLv: number,
+    _opts?: { hadCrit?: boolean; killCount?: number; hitCount?: number }
   ) => {
+    // 장수 대사 컷인은 궁극기(각성기·고유 궁극기) 또는 특수 병종 스킬(reg_*) 발동 시에만 적용
     if (skill.isAwakenedUltimate) return true;
-    if (skill.id === caster.signatureSkillId || skill.id.startsWith('sig_')) return true;
-    if (
-      skill.id === 'tac_iron_aegis' ||
-      skill.id === 'tac_crit_focus' ||
-      skill.id === 'tac_rout_charge' ||
-      skill.id === 'tac_ambush' ||
-      skill.id === 'tac_rockfall' ||
-      skill.id === 'tac_confusion_ploy' ||
-      skill.id === 'tac_wind_ploy' ||
-      skill.id === 'tac_weaken_ploy' ||
-      skill.id === 'tac_fire_ploy'
-    ) {
-      return true;
-    }
-    if (
-      skill.baseGrade === 'A' ||
-      skill.baseGrade === 'S' ||
-      skill.baseGrade === 'SS' ||
-      skillLv >= 3 ||
-      caster.isBoss
-    ) {
-      return true;
-    }
-    if (opts?.hadCrit || (opts?.killCount ?? 0) > 0 || (opts?.hitCount ?? 0) >= 2) return true;
+    if (skill.id === caster.signatureSkillId || skill.id === caster.awakenedSkillId) return true;
+    if (skill.id.startsWith('sig_') || skill.id.startsWith('awk_')) return true;
+    if (skill.id === 'tac_sakpung_yeoljin' || skill.id === 'tac_taiping_tianshu') return true;
+    if (skill.id.startsWith('reg_') || skill.skillCategory === 'REGIMENT') return true;
     return false;
   };
 
@@ -2287,56 +2294,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         heroDamageStats,
       };
 
-      if (victory) {
-        const allyUnitsByHeroId = new Map(
-          nextUnits.filter((u) => u.team === 'ALLY').map((u) => [u.heroId, u])
-        );
-        const sortedHeroIds = [...activeHeroIds]
-          .filter((hid) => Boolean(HERO_TEMPLATES[hid]))
-          .sort((a, b) => {
-            const killDiff = (nextKills[b] ?? 0) - (nextKills[a] ?? 0);
-            if (killDiff !== 0) return killDiff;
-            const aliveA = (allyUnitsByHeroId.get(a)?.hp ?? 0) > 0 ? 1 : 0;
-            const aliveB = (allyUnitsByHeroId.get(b)?.hp ?? 0) > 0 ? 1 : 0;
-            return aliveB - aliveA;
-          });
-
-        const victoryEntries: BattleDialoguePopupEntry[] = sortedHeroIds.map((hid, idx) => {
-          const tpl = HERO_TEMPLATES[hid];
-          const kills = nextKills[hid] ?? 0;
-          return {
-            heroId: hid,
-            heroName: tpl.name,
-            courtesyName: tpl.courtesyName,
-            heroTitle: tpl.title,
-            portraitUrl: tpl.portraitUrl,
-            element: tpl.element,
-            faction: tpl.faction,
-            quote: getHeroBattleDialogue({
-              heroId: hid,
-              heroName: tpl.name,
-              phase: 'VICTORY',
-              kills,
-            }),
-            kills,
-            isMvp: idx === 0,
-          };
-        });
-
-        if (victoryEntries.length > 0) {
-          addLog(`[승전 대사] ${victoryEntries[0].heroName}: "${victoryEntries[0].quote}"`, 'VICTORY', currentTurn);
-          setPendingVictorySummary(builtSummary);
-          setSpecialDialoguePopup({
-            mode: 'VICTORY',
-            entries: victoryEntries,
-            turnsTaken: currentTurn,
-          });
-        } else {
-          setSummary(builtSummary);
-        }
-      } else {
-        setSummary(builtSummary);
-      }
+      setSummary(builtSummary);
       return true;
     }
     return false;
@@ -3000,6 +2958,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       defenderFormationId: defFormation,
       formationLevel: getDocLv(attFormation),
       formationLevels,
+      formationGrades,
     });
 
     const evadeChance =
@@ -3101,10 +3060,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
     attRef.hasActed = true;
     attRef.hasMoved = true;
     attRef.sp = Math.min(attRef.stats.maxSp, attRef.sp + spReward);
-
-    if (preview.hasRivalryBonus) {
-      showCry(`${attRef.name}: "숙적 ${defRef.name}, 여기서 결판을 내자!"`);
-    }
 
     const momLabel = preview.momentumPct > 0 ? ` [돌격 +${preview.momentumPct}%]` : preview.cavalryIntercepted ? ' [창진 저지]' : '';
     const critTag = isCrit
@@ -3582,6 +3537,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           defenderFormationId: attFormation,
           formationLevel: getDocLv(defFormation),
           formationLevels,
+          formationGrades,
         });
         const defIsSpearVsCav =
           TROOP_CLASSES[defRef.troopClass].family === 'SPEAR' && atkFamily === 'CAVALRY';
@@ -4068,6 +4024,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           defenderFormationId: defFormation,
           formationLevel: getDocLv(castFormation),
           formationLevels,
+          formationGrades,
         });
         let dmg = Math.max(
           8,
@@ -4190,6 +4147,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             defenderFormationId: defFormation,
             formationLevel: getDocLv(castFormation),
             formationLevels,
+            formationGrades,
           });
           let arrowDmg =
             casterRef.team === 'ALLY' && castleBuffs.skillDmgPct > 0
@@ -4277,6 +4235,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           defenderFormationId: defFormation,
           formationLevel: getDocLv(castFormation),
           formationLevels,
+          formationGrades,
         });
 
         let dmg =
@@ -4763,6 +4722,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
               defenderFormationId: defForm,
               formationLevel: getDocLv(castFormation),
               formationLevels,
+              formationGrades,
             });
             const wDmg = Math.max(8, Math.round(wPrev.estimatedDamage * factor));
             wt.hp = Math.max(0, wt.hp - wDmg);
@@ -4887,6 +4847,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
               defenderFormationId: castFormation,
               formationLevel: enemyFormationLv,
               formationLevels,
+              formationGrades,
             });
             const reflectRed = getBaekmaReflectDmgReduction(casterRef);
             const rawReflect = Math.max(8, Math.round(cPreview.estimatedDamage * 0.48));
@@ -5238,7 +5199,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
     }
     setUndoMove(null);
     playSfx('combo');
-    showCry(combo.battleCry);
     setCantoUnitUid(null);
 
     const nextUnits = snapshotUnits.map((u) => ({ ...u }));
@@ -5781,7 +5741,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
           const baseRegen = TROOP_CLASSES[u.troopClass].family === 'STRATEGIST' ? 18 : 12;
           const uForm: FormationId = u.formationId ?? formationId;
-          const formRegen = u.team === 'ALLY' ? getFormationRowBonus(uForm, u.row, getDocLv(uForm)).spPerTurn : 0;
+          const formRegen = u.team === 'ALLY' ? getFormationRowBonus(uForm, u.row, getDocLv(uForm), formationGrades?.[uForm] ?? 'JIN').spPerTurn : 0;
           const masterRegen = 0;
           const regimentSpRegen =
             u.team === 'ALLY' && u.specialRegimentId
@@ -6065,7 +6025,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
         triggerCellVfx(enemy.x, enemy.y, 'SHOCKWAVE', '#E05A47');
         triggerImpactBanner('적장 분노 각성!', `${enemy.name} · 전군 결사 돌격!`, '#E05A47');
         spawnPopup(enemy.x, enemy.y, '분노 각성!', 'CRIT');
-        showCry(ENEMY_TEMPLATES[enemy.heroId]?.quote ?? `${enemy.name}: "물러서지 마라! 전원 돌파하라!"`);
       }
 
       // 0-B. Unified Boss Skill Mechanic trigger on even turns (counterplay & telegraph aligned)
@@ -6332,6 +6291,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             defenderFormationId: enemyFormationId,
             formationLevel: getDocLv(bestAllyForm),
             formationLevels,
+            formationGrades,
           });
           const preMult = (bestAlly.specialRegimentLevel ?? 1) >= 10 ? 0.8 : 0.65;
           const preDmg = Math.max(10, Math.round(preForecast.estimatedDamage * preMult));
@@ -6362,6 +6322,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             defenderFormationId: bestAllyForm,
             formationLevel: enemyFormationLv,
             formationLevels,
+            formationGrades,
           });
           let dmg = forecast.estimatedDamage;
           let enemyCrit = false;
@@ -6517,6 +6478,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
               defenderFormationId: enemyFormationId,
               formationLevel: getDocLv(bestAllyForm),
               formationLevels,
+              formationGrades,
             });
             const isSpearVsCav =
               TROOP_CLASSES[bestAlly.troopClass].family === 'SPEAR' &&
@@ -7184,6 +7146,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       defenderFormationId: enemyFormationId,
       formationLevel: getDocLv(attForm),
       formationLevels,
+      formationGrades,
     });
     const coop = getBattleCoopForecast({
       unit: selectedUnit,
@@ -7264,7 +7227,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         (u) => u.team === 'ENEMY' && u.hp > 0 && manhattanDist(u.x, u.y, tx, ty) <= combo.aoeRadius
       );
       if (targets.length === 0) return null;
-      const fBonus = getFormationRowBonus(attForm, selectedUnit.row, getDocLv(attForm));
+      const fBonus = getFormationRowBonus(attForm, selectedUnit.row, getDocLv(attForm), formationGrades?.[attForm] ?? 'JIN');
       const combinedPower =
         (Math.max(selectedUnit.stats.atk, selectedUnit.stats.mag) +
           Math.max(partner.stats.atk, partner.stats.mag) * 0.48) *
@@ -7377,6 +7340,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         defenderFormationId: enemyFormationId,
         formationLevel: getDocLv(attForm),
         formationLevels,
+        formationGrades,
       });
       const dmg =
         castleBuffs.skillDmgPct > 0
@@ -8104,11 +8068,19 @@ export const BattleView: React.FC<BattleViewProps> = ({
           src={BACKDROP_WAR_MAP}
           alt=""
           loading="eager"
-          className="absolute inset-0 w-full h-full object-cover opacity-[0.90] pointer-events-none select-none"
+          className="absolute inset-0 w-full h-full object-cover opacity-[0.92] saturate-[1.08] contrast-[1.06] pointer-events-none select-none"
         />
         <div
           aria-hidden="true"
-          className="absolute inset-0 pointer-events-none bg-gradient-to-b from-[#0E0B08]/32 via-transparent to-[#0B0906]/42"
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              'radial-gradient(ellipse at 50% 42%, rgba(255, 224, 158, 0.08) 0%, rgba(16, 12, 8, 0.24) 65%, rgba(8, 6, 4, 0.56) 100%)',
+          }}
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none bg-gradient-to-b from-[#0E0B08]/36 via-transparent to-[#0B0906]/48"
         />
 
         {/* Landscape Battle Top HUD: Minimap (Left) + Faction Clash Header & Tactical Controls (Center/Right) */}
@@ -8258,9 +8230,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
             </div>
 
             {/* Row 2: Tactical Toggles + Quick Select Unit Chips + Turn/Auto Controls */}
-            <div className="flex items-center justify-between gap-1.5">
+            <div className="flex flex-col @xl:flex-row @xl:items-center @xl:justify-between gap-1 @xl:gap-1.5 min-w-0">
               {/* Quick Unit Focus Chips */}
-              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0 flex-1">
+              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0 w-full @xl:w-auto @xl:flex-1">
                 {allyUnits.map((au) => {
                   const isSel = selectedUid === au.uid;
                   const isFocus = displayUnit?.uid === au.uid;
@@ -8316,7 +8288,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
               {/* Right Control Strip */}
               <div
-                className={`shrink-0 flex items-center ${
+                className={`min-w-0 w-full @xl:w-auto @xl:shrink-0 flex flex-wrap @xl:flex-nowrap items-center justify-between @xl:justify-end ${
                   compact ? 'gap-1 px-1.5 py-0.5' : 'gap-1.5 px-2 py-0.5'
                 } rounded-md bg-[#130F0B]/95 border border-[#4E3B28] shadow`}
               >
@@ -8384,6 +8356,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
                 <button
                   type="button"
+                  data-testid="mobile-tactical-drawer-btn"
                   onClick={() => setShowMobileTacticalDrawer((v) => !v)}
                   className={`@xl:hidden inline-flex items-center gap-1 ${
                     compact ? 'px-1.5 py-1 text-[10.5px]' : 'px-2 py-1 text-[11px]'
@@ -8450,6 +8423,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 </button>
 
                 <button
+                  type="button"
+                  data-testid="battle-end-turn-btn"
                   disabled={phase !== 'ALLY' || autoRunning}
                   onClick={() => {
                     setRingUnitUid(null);
@@ -8786,7 +8761,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     setHoveredCell((prev) => (prev === null ? prev : null));
                   }}
                   style={{ backgroundColor: cellBg }}
-                  className={`relative border flex flex-col justify-between text-left transition-all duration-150 cursor-pointer min-h-0 overflow-hidden shadow-[inset_0_1px_0_rgba(255,244,214,0.12),inset_0_-2px_5px_rgba(0,0,0,0.42)] hover:border-[#D4A853]/80 ${
+                  className={`relative border flex flex-col justify-between text-left transition-all duration-150 cursor-pointer min-h-0 overflow-hidden shadow-[inset_0_1px_0_rgba(255,244,214,0.16),inset_0_-3px_7px_rgba(0,0,0,0.52)] hover:border-[#D4A853]/80 ${
                     compact ? 'rounded-md p-0.5' : 'rounded-lg p-0.5 @xl:p-1'
                   } ${borderClass} ${
                     isFlashing ? 'brightness-150 scale-[1.03]' : ''
@@ -8808,42 +8783,88 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   )}
 
                   {/* Top Terrain Strip */}
-                  <div
-                    className={`relative z-[3] flex items-center justify-between w-full leading-none shrink-0 gap-0.5 ${
-                      compact ? 'text-[8.5px]' : 'text-[9.5px] @2xl:text-[10.5px]'
-                    }`}
-                  >
-                    <span
-                      className={`inline-flex items-center gap-0.5 truncate px-1 py-[1px] rounded border ${
-                        isUnitFocused && unitTerrainMod
-                          ? 'bg-[#261A0E]/95 border-[#D4A853] text-[#FFE8B3] font-bold shadow'
-                          : 'bg-[#100C08]/72 border-[#3E3021]/75 text-[#EDE4D3] font-semibold'
-                      }`}
-                    >
-                      {TERRAIN_ICONS[terrain]}
-                      <span className="truncate">{tInfo.name}</span>
-                    </span>
-
-                    <div className="flex items-center gap-0.5 shrink-0">
-                      {unit && unit.statuses.length > 0 ? (
-                        <span className="px-1 py-[1px] rounded bg-[#140F0B]/90 border border-[#6E5233]/70 text-[8.5px] @2xl:text-[9.5px] font-bold text-[#F5B041] truncate max-w-[42px]">
-                          {STATUS_SHORT[unit.statuses[0].type] ?? unit.statuses[0].type}
-                        </span>
-                      ) : unit ? (
+                  {(() => {
+                    const isNarrowTile = compact && !forcedLandscape;
+                    const primaryStatus = unit && unit.statuses.length > 0 ? unit.statuses[0] : null;
+                    const isPrimaryNeg = primaryStatus ? NEGATIVE_STATUS_TYPES.includes(primaryStatus.type) : false;
+                    const statusBadgeLabel = unit ? formatTileStatusLabel(unit.statuses, isNarrowTile) : '';
+                    const statusSummaryTitle =
+                      unit && unit.statuses.length > 0
+                        ? unit.statuses
+                            .map((st) => `${STATUS_SHORT[st.type] ?? st.type}(${st.turns}턴)`)
+                            .join(', ')
+                        : undefined;
+                    return (
+                      <div
+                        className={`relative z-[3] flex w-full min-w-0 leading-none shrink-0 ${
+                          isNarrowTile
+                            ? 'flex-col items-stretch gap-[1px] text-[7.5px]'
+                            : `items-center justify-between gap-0.5 ${
+                                compact ? 'text-[8.5px]' : 'text-[9.5px] @2xl:text-[10.5px]'
+                              }`
+                        }`}
+                      >
                         <span
-                          className="px-1 py-[1px] rounded bg-[#100C08]/85 border border-[#4D3A27] text-[8.5px] @2xl:text-[9.5px] font-bold leading-none"
-                          style={{ color: elemColor }}
+                          className={`inline-flex items-center min-w-0 max-w-full overflow-hidden rounded border ${
+                            isNarrowTile
+                              ? 'justify-center gap-[1px] px-[2px] py-[1px] [&>svg]:w-2.5 [&>svg]:h-2.5 [&>svg]:shrink-0'
+                              : 'gap-0.5 px-1 py-[1px] [&>svg]:shrink-0'
+                          } ${
+                            isUnitFocused && unitTerrainMod
+                              ? 'bg-[#261A0E]/95 border-[#D4A853] text-[#FFE8B3] font-bold shadow'
+                              : 'bg-[#100C08]/72 border-[#3E3021]/75 text-[#EDE4D3] font-semibold'
+                          }`}
                         >
-                          {troopFamChar}·{ELEMENT_INFO[unit.element].hanja}
+                          {TERRAIN_ICONS[terrain]}
+                          <span className="truncate">{tInfo.name}</span>
                         </span>
-                      ) : null}
-                    </div>
-                  </div>
+
+                        {unit && (
+                          <div
+                            className={`flex items-center min-w-0 overflow-hidden ${
+                              isNarrowTile
+                                ? 'w-full justify-center'
+                                : 'gap-0.5 shrink-0 max-w-[58%] justify-end'
+                            }`}
+                          >
+                            {primaryStatus ? (
+                              <span
+                                data-testid="tile-status-badge"
+                                title={statusSummaryTitle}
+                                className={`inline-block max-w-full min-w-0 truncate whitespace-nowrap rounded border font-bold leading-none ${
+                                  isNarrowTile
+                                    ? 'px-[2px] py-[1px] text-[7.5px] tracking-tighter'
+                                    : 'px-1 py-[1px] text-[8.5px] @2xl:text-[9.5px]'
+                                } ${
+                                  isPrimaryNeg
+                                    ? 'bg-[#2A110E]/92 border-[#A84A3A]/80 text-[#FFB4A6]'
+                                    : 'bg-[#140F0B]/90 border-[#6E5233]/75 text-[#F5B041]'
+                                }`}
+                              >
+                                {statusBadgeLabel}
+                              </span>
+                            ) : (
+                              <span
+                                className={`inline-block max-w-full min-w-0 truncate whitespace-nowrap rounded bg-[#100C08]/85 border border-[#4D3A27] font-bold leading-none ${
+                                  isNarrowTile
+                                    ? 'px-[2px] py-[1px] text-[7.5px] tracking-tighter'
+                                    : 'px-1 py-[1px] text-[8.5px] @2xl:text-[9.5px]'
+                                }`}
+                                style={{ color: elemColor }}
+                              >
+                                {troopFamChar}·{ELEMENT_INFO[unit.element].hanja}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {unit ? (
                     /* Formation Troop Cluster Unit View (Portrait-free + Conditional Regiment Banner + Click Nameplate) */
                     <div
-                      className={`relative z-[2] flex-1 min-h-0 w-full flex flex-col items-center justify-end overflow-visible ${unitAnimClass}`}
+                      className={`relative z-[2] flex-1 min-h-0 w-full min-w-0 flex flex-col items-center justify-end overflow-visible ${unitAnimClass}`}
                     >
                       {/* Cooperation / Attackable Tag */}
                       {isCoopLinkedUnit && coopBadge && (
@@ -8864,7 +8885,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
                       {isAttackable && !coopBadge && (
                         <div
-                          className={`pointer-events-none absolute top-0 right-0.5 z-[4] px-1 py-[1px] rounded bg-[#7A1D16]/92 border border-[#FF8C7A] font-bold text-[#FFE8E4] leading-none ${
+                          className={`pointer-events-none absolute top-0 right-0.5 z-[4] max-w-[calc(100%-4px)] truncate px-1 py-[1px] rounded bg-[#7A1D16]/92 border border-[#FF8C7A] font-bold text-[#FFE8E4] leading-none ${
                             compact ? 'text-[8px]' : 'text-[9px] @2xl:text-[10px]'
                           }`}
                         >
@@ -8888,7 +8909,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                       </div>
 
                       {/* Bottom Unit Name & HP Label (Prominent Highlighted Nameplate on Click for both Ally & Enemy) */}
-                      <div className="relative z-[4] w-full flex flex-col items-center leading-none pb-[1px]">
+                      <div className="relative z-[4] w-full min-w-0 flex flex-col items-center leading-none pb-[1px]">
                         {isUnitFocused ? (
                           <div
                             data-testid="clicked-unit-name-badge"
@@ -8918,8 +8939,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           </span>
                         )}
 
-                        <div className="w-full flex items-center gap-1 px-0.5 mt-[1px]">
-                          <div className="flex-1 h-1 rounded-[2px] bg-[#0B0D11]/90 border border-white/10 overflow-hidden">
+                        <div className={`w-full min-w-0 flex items-center mt-[1px] ${compact ? 'gap-0.5 px-0' : 'gap-1 px-0.5'}`}>
+                          <div className="flex-1 min-w-[6px] h-1 rounded-[2px] bg-[#0B0D11]/90 border border-white/10 overflow-hidden">
                             <div
                               className={`h-full transition-all duration-200 ${
                                 unit.team === 'ALLY' ? 'bg-[#38A883]' : 'bg-[#D94646]'
@@ -8927,30 +8948,38 @@ export const BattleView: React.FC<BattleViewProps> = ({
                               style={{ width: `${Math.max(2, Math.round((unit.hp / unit.stats.maxHp) * 100))}%` }}
                             />
                           </div>
-                          <span className="font-mono-num text-[9px] @2xl:text-[10px] text-[#FAF0DC] font-bold leading-none shrink-0 drop-shadow-[0_1px_1px_rgba(0,0,0,1)]">
+                          <span
+                            className={`font-mono-num text-[#FAF0DC] font-bold leading-none shrink-0 drop-shadow-[0_1px_1px_rgba(0,0,0,1)] ${
+                              compact ? 'text-[8px]' : 'text-[9px] @2xl:text-[10px]'
+                            }`}
+                          >
                             {unit.hp}
                           </span>
                         </div>
                       </div>
                     </div>
                   ) : (
-                    <div className={`relative z-[2] ${compact ? 'text-[8.5px]' : 'text-[9.5px] @2xl:text-[10.5px]'} self-end font-mono-num leading-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.95)]`}>
+                    <div
+                      className={`relative z-[2] w-full min-w-0 flex justify-end ${
+                        compact ? 'text-[7.5px]' : 'text-[9.5px] @2xl:text-[10.5px]'
+                      } self-end font-mono-num leading-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.95)]`}
+                    >
                       {isReachable ? (
-                        <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#0D2E20]/88 border border-[#4CA97E]/70 font-sans font-bold text-[#7BE3B0]">
+                        <span className="inline-block max-w-full truncate px-1 py-0.5 rounded bg-[#0D2E20]/88 border border-[#4CA97E]/70 font-sans font-bold text-[#7BE3B0]">
                           {isSelectedCantoActive ? '재이동' : hoveredEmptyMod ? `진격(${hoveredEmptyMod.shortBadge})` : '진격'}
                         </span>
                       ) : isEnemyDirectRange ? (
-                        <span className="px-1 py-0.5 rounded bg-[#4A120E]/85 font-sans font-bold text-[#FFB0A6]">사거리</span>
+                        <span className="inline-block max-w-full truncate px-1 py-0.5 rounded bg-[#4A120E]/85 font-sans font-bold text-[#FFB0A6]">사거리</span>
                       ) : isEnemyMoveThreat ? (
-                        <span className="px-1 py-0.5 rounded bg-[#45210A]/85 font-sans font-bold text-[#FDBA74]">위협</span>
+                        <span className="inline-block max-w-full truncate px-1 py-0.5 rounded bg-[#45210A]/85 font-sans font-bold text-[#FDBA74]">위협</span>
                       ) : isEnemyMoveOnly ? (
-                        <span className="px-1 py-0.5 rounded bg-[#3B2A0C]/80 font-sans font-bold text-[#FDE68A]">적이동</span>
+                        <span className="inline-block max-w-full truncate px-1 py-0.5 rounded bg-[#3B2A0C]/80 font-sans font-bold text-[#FDE68A]">적이동</span>
                       ) : isGlobalThreat ? (
-                        <span className="px-1 py-0.5 rounded bg-[#4A1412]/80 font-sans font-bold text-[#FCA5A5]">위험</span>
+                        <span className="inline-block max-w-full truncate px-1 py-0.5 rounded bg-[#4A1412]/80 font-sans font-bold text-[#FCA5A5]">위험</span>
                       ) : isBossDangerTile ? (
-                        <span className="px-1 py-0.5 rounded bg-[#4A210B]/80 font-sans font-bold text-[#FDBA74]">보스예고</span>
+                        <span className="inline-block max-w-full truncate px-1 py-0.5 rounded bg-[#4A210B]/80 font-sans font-bold text-[#FDBA74]">보스예고</span>
                       ) : isHoveredCell ? (
-                        <span className="px-1 py-0.5 rounded bg-[#140F0A]/85 border border-[#5B452C]/70 text-[#F5D689]">
+                        <span className="inline-block max-w-full truncate px-1 py-0.5 rounded bg-[#140F0A]/85 border border-[#5B452C]/70 text-[#F5D689]">
                           {TERRAIN_SHORT_BADGE[terrain]}
                         </span>
                       ) : null}
@@ -10345,15 +10374,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
                             <span className="text-[#BEA884]">책략</span>
                             <span className="font-mono-num font-bold text-[#FAF0DC]">{infoUnit.stats.mag}</span>
                           </div>
-                          <div className="flex items-center justify-between">
-                            <span className="text-[#BEA884]">상태</span>
+                          <div className="flex items-center justify-between gap-1 min-w-0">
+                            <span className="text-[#BEA884] shrink-0">상태</span>
                             <span
-                              className={`font-bold ${
+                              className={`font-bold truncate ${
                                 infoUnit.statuses.length > 0 ? 'text-[#F5B041]' : 'text-[#73D998]'
                               }`}
                             >
                               {infoUnit.statuses.length > 0
-                                ? STATUS_SHORT[infoUnit.statuses[0].type] ?? '이상'
+                                ? formatTileStatusLabel(infoUnit.statuses, false)
                                 : '건강'}
                             </span>
                           </div>
@@ -10642,26 +10671,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
             </div>
           </div>
         </div>
-      )}
-
-      {/* Battle Start & Victory General Special Dialogue Animated Popup */}
-      {specialDialoguePopup && !summary && (
-        <BattleDialoguePopup
-          mode={specialDialoguePopup.mode}
-          entries={specialDialoguePopup.entries}
-          missionTitle={mission.title}
-          turnsTaken={specialDialoguePopup.turnsTaken}
-          compact={compact}
-          autoDismissMs={specialDialoguePopup.mode === 'VICTORY' ? 3800 : 4200}
-          onDismiss={() => {
-            const wasVictory = specialDialoguePopup.mode === 'VICTORY';
-            setSpecialDialoguePopup(null);
-            if (wasVictory && pendingVictorySummary) {
-              setSummary(pendingVictorySummary);
-              setPendingVictorySummary(null);
-            }
-          }}
-        />
       )}
 
       {/* Post-Battle RPG Result Summary Modal (승전보 / 철수 보고) */}

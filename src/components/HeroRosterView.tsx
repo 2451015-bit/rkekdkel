@@ -79,6 +79,7 @@ import {
   CoreStats,
   Faction,
   FamilyUnionBonuses,
+  FormationGradeTier,
   FormationId,
   FormationPreset,
   FormationSlot,
@@ -145,8 +146,10 @@ import {
   getHeroBaseTrainedStats,
   getHeroConstellationBonuses,
   getHeroNurtureSkillIds,
+  getHeroSelectableFormations,
   getNurtureSkillUnlockRequirement,
   getMasterTreasureEffectiveStats,
+  resolveHeroEffectiveFormation,
   getStrategicFlagState,
   getHeroEquippedArmor,
   getHeroEquippedTreasure,
@@ -229,10 +232,12 @@ interface HeroRosterViewProps {
   onAwakenTrait: (heroId: string, traitId: string) => void;
   onChangeFormation: (id: FormationId) => void;
   onChangeHeroFormation: (heroId: string, id: FormationId) => void;
+  onAssignHeroExtraFormation?: (heroId: string, id: FormationId) => { ok: boolean; message: string };
   onAssignSlot: (heroId: string, row: 'FRONT' | 'BACK', lane: number) => void;
   onRemoveFromFormation: (heroId: string) => void;
   onAutoFillFormation: () => void;
   unlockedFormations?: FormationId[];
+  formationGrades?: Partial<Record<FormationId, FormationGradeTier>>;
   rpgTraitLevels?: Partial<Record<RpgTraitId, number>>;
   heroStatShopLevels?: Partial<Record<HeroStatShopKey, number>>;
   familyUnionBonuses?: FamilyUnionBonuses;
@@ -535,10 +540,12 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   onUpgradeSkill,
   onAwakenTrait,
   onChangeHeroFormation,
+  onAssignHeroExtraFormation,
   onAssignSlot,
   onRemoveFromFormation,
   onAutoFillFormation,
   unlockedFormations,
+  formationGrades = {},
   rpgTraitLevels,
   heroStatShopLevels,
   familyUnionBonuses,
@@ -640,7 +647,8 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   const canPromoteSeal =
     nextPromoCost !== null && promotionSeals >= nextPromoCost.sealCost && gold >= nextPromoCost.goldCost;
 
-  const heroFormId: FormationId = hero.formationId ?? formationId;
+  const heroFormId: FormationId = resolveHeroEffectiveFormation(hero);
+  const selectableFormations = useMemo(() => getHeroSelectableFormations(hero), [hero]);
   const docLv = formationLevels?.[heroFormId] ?? 1;
   const heroSlot = useMemo(
     () => formationSlots.find((s) => s.heroId === hero.id),
@@ -656,6 +664,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
       calculateHeroCoreAndDerived(hero, inventory, buildings, {
         formationId: heroFormId,
         formationLevel: docLv,
+        formationGrades,
         row: heroSlot?.row ?? cls.recommendedRow,
         collectionBonuses: colEval.bonuses,
         roster,
@@ -681,6 +690,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
       buildings,
       heroFormId,
       docLv,
+      formationGrades,
       heroSlot?.row,
       cls.recommendedRow,
       colEval.bonuses,
@@ -1571,11 +1581,12 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Section 3: 진형 (진형 선택만 가능 — 진형 Lv 승급은 연무장에서 진행) */}
+                    {/* Section 3: 기본 추행진 + 추가 진형 최대 1개 슬롯 */}
                     <div className={compact ? 'space-y-1' : 'space-y-1.5'}>
                       <div className="px-2 py-1 bg-gradient-to-r from-[#453425] via-[#35281C] to-transparent border-b border-[#5C4532] flex items-center justify-between gap-2">
                         <span className="text-xs @2xl:text-sm font-bold text-[#E6CE9E]">
-                          진형 선택 · {heroFormGrade.grade}등급
+                          진형 (추행 기본 · 추가 1종) · {heroFormGrade.grade}
+                          {formationGrades[heroFormId] === 'GEUK' ? ' · 극' : ' · 진'}
                         </span>
                         <div className="flex items-center gap-1.5">
                           <button
@@ -1583,7 +1594,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             onClick={() => setAbilitySubTab('FORMATION')}
                             className="px-2 py-1 rounded border border-[#8F7043] bg-[#362718] hover:bg-[#4A3520] text-[11px] font-bold text-[#F5D689] cursor-pointer whitespace-nowrap"
                           >
-                            진형 목록
+                            추가 진형 설정
                           </button>
                           <button
                             type="button"
@@ -1595,35 +1606,44 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-4 gap-1.5 px-1">
-                        {(unlockedFormations
-                          ? FORMATION_ORDER.filter((fid) => unlockedFormations.includes(fid))
-                          : FORMATION_ORDER.slice(0, 8)
-                        ).map((fid) => {
+                      <div className="grid grid-cols-2 gap-1.5 px-1">
+                        {selectableFormations.map((fid) => {
                           const f = FORMATIONS[fid];
                           const active = heroFormId === fid;
                           const meta = FORMATION_SHORT_NAME[fid];
                           const fGrade = getFormationGradeDef(formationLevels?.[fid] ?? 1);
+                          const gradeTier = formationGrades[fid] ?? 'JIN';
                           return (
                             <button
                               key={fid}
                               type="button"
                               onClick={() => onChangeHeroFormation(hero.id, fid)}
-                              title={`${f.name} [${fGrade.grade}등급] (${f.roleTag})`}
-                              className={`${compact ? 'px-1.5 py-1 text-[11px] gap-0.5' : 'px-2 py-1.5 text-xs gap-1'} rounded border font-bold flex items-center justify-center transition-all cursor-pointer ${
+                              title={`${f.name} [${fGrade.grade}등급 · ${gradeTier === 'GEUK' ? '극' : '진'}] (${f.roleTag})`}
+                              className={`${compact ? 'px-2 py-1.5 text-[11px] gap-1' : 'px-2.5 py-2 text-xs gap-1.5'} rounded border font-bold flex items-center justify-between transition-all cursor-pointer ${
                                 active
                                   ? 'bg-gradient-to-b from-[#0E8AE0] to-[#0A5FA3] border-[#66C7FF] text-white shadow-[0_0_10px_rgba(40,178,255,0.45)]'
                                   : 'bg-gradient-to-b from-[#233E58] to-[#172B3F] border-[#385E84] text-[#98B4CE] hover:text-white hover:border-[#5D8EC0]'
                               }`}
                             >
-                              <span className="text-[11px] opacity-90">{meta.glyph}</span>
-                              <span>{meta.label}</span>
-                              <span className="text-[10.5px] font-mono-num opacity-90" style={{ color: active ? '#FFF4C8' : fGrade.color }}>
-                                {fGrade.grade}
+                              <span className="inline-flex items-center gap-1 truncate">
+                                <span className="text-[11px] opacity-90">{meta.glyph}</span>
+                                <span>{fid === 'PURSUIT' ? '기본·추행' : `추가·${meta.label}`}</span>
+                              </span>
+                              <span className="text-[10.5px] font-mono-num opacity-95 shrink-0" style={{ color: active ? '#FFF4C8' : fGrade.color }}>
+                                {fGrade.grade}·{gradeTier === 'GEUK' ? '극' : '진'}
                               </span>
                             </button>
                           );
                         })}
+                        {!hero.extraFormationId && (
+                          <button
+                            type="button"
+                            onClick={() => setAbilitySubTab('FORMATION')}
+                            className="px-2 py-1.5 rounded border border-dashed border-[#6E5333] bg-[#19130D] hover:border-[#D4A853] text-[11px] font-bold text-[#C8B598] hover:text-[#F5D689] cursor-pointer text-center"
+                          >
+                            + 추가 진형 1종 장착
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -2430,24 +2450,21 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                 )}
 
                 {abilitySubTab === 'FORMATION' && (
-                  /* ABILITY -> '진형' Sub-Tab (8 Formations + Grade System C -> B -> A -> S -> SS) */
+                  /* ABILITY -> '진형' Sub-Tab (PURSUIT Base + Max 1 Extra Formation) */
                   <div data-testid="hero-formation-tab" className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto pr-1 overscroll-contain">
                     <div className="p-2.5 rounded border border-[#6E5333] bg-[#1C140F] flex flex-wrap items-center justify-between gap-2">
                       <div className="space-y-0.5">
-                        <div className="text-xs font-bold text-[#F5D689] flex items-center gap-1.5">
+                        <div className="text-xs font-bold text-[#F5D689] flex items-center gap-1.5 flex-wrap">
                           <span>현재 진형: {FORMATIONS[heroFormId].name}</span>
                           <span
                             className="px-1.5 py-0.5 rounded bg-[#140F0B] border text-[10px] font-mono-num"
                             style={{ color: heroFormGrade.color, borderColor: `${heroFormGrade.color}88` }}
                           >
-                            {heroFormGrade.label}
+                            {heroFormGrade.label} · {(formationGrades[heroFormId] ?? 'JIN') === 'GEUK' ? '극(極)' : '진(眞)'}
                           </span>
                         </div>
                         <div className="text-[10.5px] text-[#C8B8A0]">
-                          {heroSlot?.row === 'BACK'
-                            ? FORMATIONS[heroFormId].backBonusLabel
-                            : FORMATIONS[heroFormId].frontBonusLabel}{' '}
-                          · {heroFormGrade.bonusDesc}
+                          기본 진형 추행진 외에 뽑기·조각 제작으로 해금한 진형 중 <strong>최대 1개</strong>만 추가 장착할 수 있습니다.
                         </div>
                       </div>
                       <button
@@ -2455,17 +2472,20 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         onClick={() => setShowSquadModal(true)}
                         className="px-2.5 py-1 rounded border border-[#8F7043] bg-[#2D2117] hover:bg-[#3E2E20] text-[11px] font-bold text-[#F0D395] cursor-pointer whitespace-nowrap"
                       >
-                        8인 출정 배치판
+                        출정 배치판
                       </button>
                     </div>
 
                     <div className="grid grid-cols-1 @xl:grid-cols-2 gap-2">
                       {FORMATION_ORDER.map((fid) => {
                         const f = FORMATIONS[fid];
-                        const isUnlocked = !unlockedFormations || unlockedFormations.includes(fid);
+                        const isPursuit = fid === 'PURSUIT';
+                        const isUnlocked = isPursuit || Boolean(unlockedFormations?.includes(fid));
                         const fLv = formationLevels?.[fid] ?? 1;
                         const gradeDef = getFormationGradeDef(fLv);
+                        const gradeTier = formationGrades[fid] ?? 'JIN';
                         const isSelected = heroFormId === fid;
+                        const isAssignedExtra = hero.extraFormationId === fid;
 
                         return (
                           <div
@@ -2473,6 +2493,8 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             className={`p-2.5 rounded border flex flex-col justify-between gap-1.5 ${
                               isSelected
                                 ? 'bg-[#1A293B] border-[#66C7FF]'
+                                : isAssignedExtra
+                                ? 'bg-[#16271C] border-[#5ED098]'
                                 : isUnlocked
                                 ? 'bg-[#19120D] border-[#4A3829]'
                                 : 'bg-[#151117] border-[#3C2F4D] opacity-75'
@@ -2488,10 +2510,12 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                     className="px-1.5 py-0.5 rounded bg-[#120D09] border text-[10px] font-mono-num font-bold shrink-0"
                                     style={{ color: gradeDef.color, borderColor: `${gradeDef.color}88` }}
                                   >
-                                    {gradeDef.grade}등급
+                                    {gradeDef.grade} · {gradeTier === 'GEUK' ? '극' : '진'}
                                   </span>
                                 </div>
-                                <span className="text-[10px] text-[#D4A853] shrink-0">{f.roleTag}</span>
+                                <span className="text-[10px] text-[#D4A853] shrink-0">
+                                  {isPursuit ? '전 장수 기본' : isAssignedExtra ? '추가 장착' : f.roleTag}
+                                </span>
                               </div>
                               <div className="text-[10px] text-[#B7A68F]">{f.subtitle}</div>
                               <div className="text-[10px] font-mono-num text-[#75D488]">
@@ -2510,7 +2534,15 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                               <button
                                 type="button"
                                 disabled={!isUnlocked}
-                                onClick={() => onChangeHeroFormation(hero.id, fid)}
+                                onClick={() => {
+                                  if (isPursuit) {
+                                    onChangeHeroFormation(hero.id, 'PURSUIT');
+                                  } else if (onAssignHeroExtraFormation) {
+                                    onAssignHeroExtraFormation(hero.id, fid);
+                                  } else {
+                                    onChangeHeroFormation(hero.id, fid);
+                                  }
+                                }}
                                 className={`px-2.5 py-1 rounded text-[10.5px] font-bold whitespace-nowrap ${
                                   !isUnlocked
                                     ? 'bg-[#221B29] text-[#8E7EA6] cursor-not-allowed'
@@ -2519,10 +2551,20 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                     : 'bg-[#2C2117] hover:bg-[#3F2E1F] text-[#F3DFB1] border border-[#6E5333] cursor-pointer'
                                 }`}
                               >
-                                {!isUnlocked ? '연무장 해금 필요' : isSelected ? '적용 중' : '진형 선택'}
+                                {!isUnlocked
+                                  ? '뽑기 · 연무장 제작 필요'
+                                  : isSelected
+                                  ? '적용 중'
+                                  : isPursuit
+                                  ? '추행진 적용'
+                                  : isAssignedExtra
+                                  ? '추가 진형 적용'
+                                  : hero.extraFormationId
+                                  ? '추가 진형 교체 장착'
+                                  : '추가 진형 장착'}
                               </button>
                               <span className="text-[10px] text-[#B5A184]">
-                                연마·해금은 연무장에서 진행
+                                진/극·연마는 연무장
                               </span>
                             </div>
                           </div>

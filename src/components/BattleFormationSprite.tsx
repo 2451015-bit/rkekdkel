@@ -300,15 +300,22 @@ export const BattleFormationSprite: React.FC<BattleFormationSpriteProps> = React
       } ${hasActed ? 'opacity-80' : ''}`}
       aria-hidden="true"
     >
-      {/* Subtle ground tactical formation shadow disc */}
+      {/* Ground tactical formation depth shadow + selection ring */}
+      <ellipse
+        cx="46"
+        cy="49"
+        rx="36"
+        ry="21.5"
+        fill="rgba(0, 0, 0, 0.34)"
+      />
       <ellipse
         cx="46"
         cy="47"
         rx="34"
-        ry="21"
-        fill={team === 'ALLY' ? 'rgba(37, 99, 235, 0.16)' : 'rgba(200, 50, 45, 0.16)'}
-        stroke={isSelected ? '#FFE08A' : 'rgba(255,255,255,0.08)'}
-        strokeWidth={isSelected ? '1.4' : '0.8'}
+        ry="20.5"
+        fill={team === 'ALLY' ? 'rgba(37, 99, 235, 0.18)' : 'rgba(200, 50, 45, 0.18)'}
+        stroke={isSelected ? '#FFE08A' : 'rgba(255,255,255,0.12)'}
+        strokeWidth={isSelected ? '1.5' : '0.8'}
       />
 
       {/* Soldier cluster positioned by formation geometry */}
@@ -322,8 +329,8 @@ export const BattleFormationSprite: React.FC<BattleFormationSpriteProps> = React
                 key={idx}
                 transform={`translate(${pt.x}, ${pt.y}) scale(${scale})`}
               >
-                {/* Ground shadow */}
-                <ellipse cx="0" cy="6.2" rx="4.2" ry="1.8" fill="rgba(0,0,0,0.48)" />
+                {/* Realistic cast ground shadow */}
+                <ellipse cx="0.6" cy="6.5" rx="4.7" ry="2.0" fill="rgba(0,0,0,0.58)" />
 
                 {/* Cavalry horse base if mounted */}
                 {troopFamily === 'CAVALRY' && (

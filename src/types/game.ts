@@ -811,6 +811,7 @@ export interface HeroInstance {
   battlesWon: number;
   kills: number;
   formationId?: FormationId;
+  extraFormationId?: FormationId; // 추행진 외 뽑기·제작 진형 중 장수당 최대 1개 추가 장착 가능
   bookExp?: number; // 0~9999 (10,000 도달 시 랜덤 속성 +1~2 상승)
   bookBonusStats?: CoreStats; // 병서 경험치 10,000 달성으로 얻은 영구 속성
   orbBonusStats?: CoreStats; // 성혼보주 각인으로 얻은 영구 속성
@@ -2071,6 +2072,12 @@ export interface GameSaveState {
   duelClearedStages?: string[];
   duelDailyWinsToday?: number;
   duelTotalWins?: number;
+  // 진형 뽑기 · 진형 등급(진/극) · 진형 조각 · 극살류 무기 · 주변 세력 일일 외교 & 동맹
+  formationFragments?: number;
+  formationGrades?: Partial<Record<FormationId, FormationGradeTier>>;
+  geukUnlockedFormations?: FormationId[];
+  formationWeaponGeuksal?: Partial<Record<FormationWeaponId, boolean>>;
+  diplomacy?: DiplomacyState;
   soundMuted: boolean;
   missionsSeed: number;
 }
@@ -2252,4 +2259,114 @@ export interface DuelRewardPayload {
   bookExp: number;
 }
 
+export type FormationGradeTier = 'JIN' | 'GEUK';
+
+export interface FormationGachaPullEntry {
+  index: number;
+  formationId: FormationId;
+  formationName: string;
+  isNewUnlock: boolean;
+  fragmentsGained: number;
+  bonusFragments: number;
+  rarityLabel: '비전 진형' | '정예 진형' | '조각 입수';
+}
+
+export interface FormationGachaResult {
+  ok: boolean;
+  message: string;
+  pullCount: number;
+  totalFragmentsGained: number;
+  newlyUnlockedFormations: FormationId[];
+  entries: FormationGachaPullEntry[];
+}
+
+export type DiplomacyFactionId =
+  | 'wei_cao'
+  | 'wu_sun'
+  | 'xiliang_ma'
+  | 'youzhou_gongsun'
+  | 'jingzhou_liu'
+  | 'nanman_meng';
+
+export type TreatyType = 'NONE' | 'NON_AGGRESSION' | 'TRADE_PACT' | 'MILITARY_ALLIANCE';
+
+export type DiplomacyActionId = 'ENVOY_LETTER' | 'GIFT_TRIBUTE' | 'JOINT_DRILL_PACT';
+
+export interface DiplomacyFactionDef {
+  id: DiplomacyFactionId;
+  name: string;
+  leaderName: string;
+  regionLabel: string;
+  accentColor: string;
+  doctrineTag: string;
+  description: string;
+  dailyTributeLabel: string;
+  combatBonusLabel: string;
+  dailyGold: number;
+  dailyFood: number;
+  dailyWood: number;
+  combatAtkPct: number;
+  combatDefPct: number;
+  combatMagPct: number;
+  combatStartSp: number;
+}
+
+export interface DiplomacyTreatyDef {
+  id: Exclude<TreatyType, 'NONE'>;
+  name: string;
+  hanja: string;
+  minRelation: number;
+  goldCost: number;
+  fameCost: number;
+  durationDays: number;
+  summary: string;
+  tributeMultiplier: number;
+  combatMultiplier: number;
+}
+
+export interface DiplomacyActionDef {
+  id: DiplomacyActionId;
+  name: string;
+  goldCost: number;
+  foodCost: number;
+  relationGain: number;
+  fameGain: number;
+  description: string;
+}
+
+export interface DiplomacyFactionState {
+  factionId: DiplomacyFactionId;
+  relation: number; // 0..100
+  treaty: TreatyType;
+  treatyRemainingDays: number;
+  negotiatedToday: boolean;
+}
+
+export interface DiplomacyLogEntry {
+  id: string;
+  day: number;
+  factionId: DiplomacyFactionId;
+  text: string;
+  tone: 'GOOD' | 'INFO' | 'WARN';
+}
+
+export interface DiplomacyActiveBonuses {
+  dailyGold: number;
+  dailyFood: number;
+  dailyWood: number;
+  atkPct: number;
+  defPct: number;
+  magPct: number;
+  startSp: number;
+  activeTreatiesCount: number;
+  allianceCount: number;
+}
+
+export interface DiplomacyState {
+  factions: Record<DiplomacyFactionId, DiplomacyFactionState>;
+  dailyActionsUsed: number;
+  maxDailyActions: number;
+  lastResetDay: number;
+  logs: DiplomacyLogEntry[];
+}
 

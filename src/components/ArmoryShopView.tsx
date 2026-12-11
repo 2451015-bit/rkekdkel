@@ -12,18 +12,27 @@ import {
   BookOpen,
   Target,
   User,
+  Compass,
+  Layers,
 } from 'lucide-react';
 import {
+  FORMATIONS,
+  FORMATION_GACHA_POOL,
+  FORMATION_GACHA_SINGLE_COST,
+  FORMATION_GACHA_TEN_COST,
   ITEM_TEMPLATES,
   MILITARY_BOOK_DROPS,
   ORB_DEFS,
   ORB_GRADES,
   SKILLS,
+  STARTER_UNLOCKED_FORMATIONS,
   SUPPLY_ART,
 } from '../data/gameData';
 import { ROULETTE_EXCLUSIVE_ITEM_IDS } from '../data/skillExpansionData';
 import {
   EquipmentCategory,
+  FormationGachaResult,
+  FormationId,
   HorseItemBag,
   HorseItemType,
   InventoryItem,
@@ -43,6 +52,7 @@ import {
   normalizeOrbBag,
   pickRouletteFeaturedItems,
 } from '../utils/combatMath';
+import { FormationShapeIcon } from './BattleFormationSprite';
 import { ItemArt } from './ItemArt';
 import { OrbArt } from './OrbArt';
 import { TreasureDetailModal, TreasureSkillModal } from './TreasureModals';
@@ -57,6 +67,8 @@ interface ArmoryShopViewProps {
   orbBag?: OrbBag;
   rouletteFeaturedItemIds?: [string, string];
   droppedMilitaryBooks?: Partial<Record<MilitaryBookGrade, number>>;
+  unlockedFormations?: FormationId[];
+  formationFragments?: number;
   openSkillGachaNonce?: number;
   openTreasureShopNonce?: number;
   onBuyItem?: (templateId: string) => void;
@@ -70,13 +82,14 @@ interface ArmoryShopViewProps {
     usedFeaturedItemIds: [string, string];
     nextRouletteFeaturedItemIds: [string, string];
   };
+  onPullFormationGacha?: (count: 1 | 10) => FormationGachaResult;
   onOpenWarehouseSkillBooks?: () => void;
   onOpenHeroRoster?: () => void;
   onOpenTrainingGround?: () => void;
   compact?: boolean;
 }
 
-type ShopPortalId = 'WEAPONS' | 'SUPPLIES' | 'ROULETTE' | 'HONOR';
+type ShopPortalId = 'WEAPONS' | 'SUPPLIES' | 'ROULETTE' | 'FORMATION_GACHA' | 'HONOR';
 type WeaponRarityFilter = 'ALL' | 'MYTHIC' | 'LEGENDARY' | 'EPIC' | 'RARE';
 type GearCategoryFilter = 'ALL' | Exclude<EquipmentCategory, 'FLAG'>;
 
@@ -141,6 +154,8 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   orbBag,
   rouletteFeaturedItemIds,
   droppedMilitaryBooks = {},
+  unlockedFormations = STARTER_UNLOCKED_FORMATIONS,
+  formationFragments = 0,
   openSkillGachaNonce = 0,
   openTreasureShopNonce = 0,
   onBuyItem,
@@ -148,6 +163,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   onBuyHorseItem,
   onBuyHonorBundle,
   onSpinRoulette,
+  onPullFormationGacha,
   onOpenWarehouseSkillBooks,
   onOpenHeroRoster,
   onOpenTrainingGround,
@@ -160,6 +176,8 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   const [gearCategoryFilter, setGearCategoryFilter] = useState<GearCategoryFilter>('ALL');
   const [rouletteResults, setRouletteResults] = useState<RouletteSpinResult[]>([]);
   const [rouletteFeedback, setRouletteFeedback] = useState<string | null>(null);
+  const [formationGachaResult, setFormationGachaResult] = useState<FormationGachaResult | null>(null);
+  const [formationGachaFeedback, setFormationGachaFeedback] = useState<string | null>(null);
   const [honorFeedback, setHonorFeedback] = useState<string | null>(null);
   const [detailTemplate, setDetailTemplate] = useState<ItemTemplate | null>(null);
   const [skillModalState, setSkillModalState] = useState<{
@@ -276,6 +294,11 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
       id: 'ROULETTE',
       label: '랜덤 룰렛',
       sub: `한정 보물 2종 · 전술 비서 · 성혼보주 · 병서`,
+    },
+    {
+      id: 'FORMATION_GACHA',
+      label: '진형 뽑기',
+      sub: `해금 ${unlockedFormations.length}/12 · 조각 ${formationFragments}개`,
     },
     { id: 'HONOR', label: '위명 공훈 교환소', sub: `보유 위명 ${fame.toLocaleString()} 교환` },
   ];
@@ -1417,6 +1440,184 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                                   </span>
                                 </div>
                                 <p className="text-[11px] text-[#4E3C2A] mt-0.5 line-clamp-2">{sk.description}</p>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {shopPortal === 'FORMATION_GACHA' && (
+                  <div data-testid="formation-gacha-panel" className={compact ? 'space-y-2.5' : 'space-y-4'}>
+                    <div className="rounded-xl bg-gradient-to-r from-[#231B13] via-[#1B140E] to-[#231B13] border-2 border-[#8F7043] p-4 space-y-3 shadow-lg">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4A3826] pb-2.5">
+                        <div>
+                          <h2 className="text-sm @2xl:text-base font-extrabold text-[#FFF3D6] flex items-center gap-2">
+                            <Compass className="w-4 h-4 text-[#F5C469]" />
+                            <span>진형 소환 · 진형 조각 획득</span>
+                          </h2>
+                          <p className="text-[11px] text-[#CBB89A] mt-0.5">
+                            모든 장수는 기본적으로 추행진(錐行陣)을 사용합니다. 뽑기로 해금한 진형은 장수당 최대 1개까지 추가 장착 가능하며, 확률적으로 진형 조각을 획득해 연무장에서 진형 제작 및 극살류 무기 변환에 사용합니다.
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 text-xs font-mono-num">
+                          <span className="px-2.5 py-1 rounded bg-[#140F0B] border border-[#6E5333] text-[#F5D689]">
+                            진형 조각 <strong data-testid="formation-fragment-count">{formationFragments}</strong>개
+                          </span>
+                          <span className="px-2.5 py-1 rounded bg-[#140F0B] border border-[#4F94D4]/60 text-[#93C5FD]">
+                            해금 진형 <strong>{unlockedFormations.length}/12</strong>종
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 @sm:grid-cols-2 gap-2.5">
+                        <button
+                          type="button"
+                          data-testid="formation-gacha-1"
+                          disabled={!onPullFormationGacha || gold < FORMATION_GACHA_SINGLE_COST}
+                          onClick={() => {
+                            if (!onPullFormationGacha) return;
+                            const res = onPullFormationGacha(1);
+                            setFormationGachaResult(res);
+                            setFormationGachaFeedback(res.message);
+                          }}
+                          className={`min-h-[46px] px-4 py-2.5 rounded-lg border font-extrabold text-xs flex items-center justify-between transition-all ${
+                            onPullFormationGacha && gold >= FORMATION_GACHA_SINGLE_COST
+                              ? 'bg-gradient-to-b from-[#3B2A1A] to-[#261B10] hover:brightness-110 border-[#D4A853] text-[#FFF3D6] cursor-pointer shadow'
+                              : 'bg-[#17120E] border-[#382C20] text-[#7D6C58] cursor-not-allowed'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <Dices className="w-4 h-4 text-[#F5C469]" />
+                            <span>1회 진형 뽑기</span>
+                          </span>
+                          <span className="font-mono-num text-[#F5D689]">
+                            은화 {FORMATION_GACHA_SINGLE_COST.toLocaleString()}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          data-testid="formation-gacha-10"
+                          disabled={!onPullFormationGacha || gold < FORMATION_GACHA_TEN_COST}
+                          onClick={() => {
+                            if (!onPullFormationGacha) return;
+                            const res = onPullFormationGacha(10);
+                            setFormationGachaResult(res);
+                            setFormationGachaFeedback(res.message);
+                          }}
+                          className={`min-h-[46px] px-4 py-2.5 rounded-lg border font-extrabold text-xs flex items-center justify-between transition-all ${
+                            onPullFormationGacha && gold >= FORMATION_GACHA_TEN_COST
+                              ? 'bg-gradient-to-b from-[#C99C4A] to-[#8F6B32] hover:brightness-110 border-[#FFE08A] text-[#1A120A] cursor-pointer shadow'
+                              : 'bg-[#17120E] border-[#382C20] text-[#7D6C58] cursor-not-allowed'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <Sparkles className="w-4 h-4" />
+                            <span>10연 진형 뽑기 (10% 할인 · 조각 보정)</span>
+                          </span>
+                          <span className="font-mono-num">
+                            은화 {FORMATION_GACHA_TEN_COST.toLocaleString()}
+                          </span>
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#DFC8AA]">
+                        <span>
+                          배출 확률: 정예 7대 진형 76% · 비전 4대 진형 24% · 60% 확률 진형 조각(2~5개) 드롭 · 중복 시 조각 전환
+                        </span>
+                        {onOpenTrainingGround && (
+                          <button
+                            type="button"
+                            onClick={onOpenTrainingGround}
+                            className="px-2.5 py-1 rounded bg-[#272019] hover:bg-[#382E23] border border-[#8F7043] text-[#F5D689] font-bold cursor-pointer inline-flex items-center gap-1"
+                          >
+                            <Layers className="w-3.5 h-3.5" />
+                            연무장 진형·극살 제작소 이동
+                          </button>
+                        )}
+                      </div>
+
+                      {formationGachaFeedback && (
+                        <div
+                          data-testid="formation-gacha-feedback"
+                          className="rounded-lg bg-[#1A261C] border border-[#5ED098]/70 px-3 py-2 text-xs font-bold text-[#B8F7D0]"
+                        >
+                          {formationGachaFeedback}
+                        </div>
+                      )}
+                    </div>
+
+                    {formationGachaResult && formationGachaResult.entries.length > 0 && (
+                      <div className="rounded-xl bg-[#18120D] border border-[#6E5333] p-3.5 space-y-2.5">
+                        <div className="text-xs font-bold text-[#F5D689]">
+                          소환 결과 ({formationGachaResult.pullCount}회 · 획득 조각 +{formationGachaResult.totalFragmentsGained})
+                        </div>
+                        <div className="grid grid-cols-2 @sm:grid-cols-5 gap-2">
+                          {formationGachaResult.entries.map((entry) => {
+                            const totalFrags = entry.fragmentsGained + entry.bonusFragments;
+                            return (
+                              <div
+                                key={`${entry.index}-${entry.formationId}`}
+                                className={`rounded-lg border p-2 flex flex-col gap-1 ${
+                                  entry.isNewUnlock
+                                    ? 'bg-[#251E10] border-[#F5C469]'
+                                    : 'bg-[#120E0A] border-[#453424]'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-1">
+                                  <FormationShapeIcon formationId={entry.formationId} active={entry.isNewUnlock} className="w-4 h-4 shrink-0" />
+                                  <span
+                                    className={`text-[10px] font-bold ${
+                                      entry.isNewUnlock ? 'text-[#F5D689]' : 'text-[#A89780]'
+                                    }`}
+                                  >
+                                    {entry.isNewUnlock ? '신규 해금' : entry.rarityLabel}
+                                  </span>
+                                </div>
+                                <div className="text-xs font-extrabold text-[#FFF3D6] truncate">
+                                  {entry.formationName}
+                                </div>
+                                {totalFrags > 0 && (
+                                  <div className="text-[10.5px] font-mono-num text-[#86EFAC]">
+                                    조각 +{totalFrags}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="rounded-xl bg-[#16110C] border border-[#4E3B29] p-3.5 space-y-2">
+                      <div className="text-xs font-bold text-[#E6CE9E]">
+                        소환 진형 풀 ({FORMATION_GACHA_POOL.length}종 · 추행진은 전 장수 기본 보유)
+                      </div>
+                      <div className="grid grid-cols-2 @sm:grid-cols-3 @2xl:grid-cols-4 gap-2">
+                        {FORMATION_GACHA_POOL.map((fid) => {
+                          const f = FORMATIONS[fid];
+                          const unlocked = unlockedFormations.includes(fid);
+                          return (
+                            <div
+                              key={fid}
+                              className={`rounded-lg border p-2.5 flex items-start gap-2 ${
+                                unlocked
+                                  ? 'bg-[#16221A] border-[#4D8F63]'
+                                  : 'bg-[#120E0B] border-[#3B2E22] opacity-85'
+                              }`}
+                            >
+                              <FormationShapeIcon formationId={fid} active={unlocked} className="w-5 h-5 shrink-0 mt-0.5" />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-1">
+                                  <span className="text-xs font-bold text-[#FFF3D6] truncate">{f.name}</span>
+                                  <span className={`text-[10px] font-bold shrink-0 ${unlocked ? 'text-[#6FE3A8]' : 'text-[#A0907A]'}`}>
+                                    {unlocked ? '보유' : '미보유'}
+                                  </span>
+                                </div>
+                                <div className="text-[10px] text-[#C8B598] truncate">{f.roleTag}</div>
                               </div>
                             </div>
                           );

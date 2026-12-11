@@ -316,6 +316,7 @@ interface CitadelViewProps {
   expeditionRationMode?: ExpeditionRationMode;
   weaponCraftMaterials?: Partial<Record<WeaponCraftMaterialId, number>>;
   formationWeaponLevels?: Partial<Record<FormationWeaponId, number>>;
+  formationWeaponGeuksal?: Partial<Record<FormationWeaponId, boolean>>;
   formationId?: FormationId;
   citadelFacilityOpsUsed?: Partial<Record<BuildingId, boolean>>;
   citadelFacilityMastery?: Partial<Record<BuildingId, number>>;
@@ -493,6 +494,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   expeditionRationMode = 'STANDARD',
   weaponCraftMaterials = {},
   formationWeaponLevels = {},
+  formationWeaponGeuksal = {},
   formationId,
   citadelFacilityOpsUsed = {},
   citadelFacilityMastery = {},
@@ -3334,7 +3336,11 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
         <div className="space-y-4">
           {/* 천공병기감: 진형 연계 무기 강도 체계 (쇄창살 · 파갑 철추 · 마인철 등 8종) */}
           {(() => {
-            const activeFormationWeaponBonuses = getArmyFormationWeaponBonuses(formationWeaponLevels, formationId);
+            const activeFormationWeaponBonuses = getArmyFormationWeaponBonuses(
+              formationWeaponLevels,
+              formationId,
+              formationWeaponGeuksal
+            );
             const activeFormationName = formationId ? FORMATIONS[formationId]?.name : undefined;
             return (
               <div
@@ -3352,6 +3358,11 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                     <span className="px-2 py-0.5 rounded bg-[#1B2536] border border-[#4F94D4]/60 text-[#93C5FD]">
                       총 병기 강도 Lv.{activeFormationWeaponBonuses.totalWeaponStrengthScore}
                     </span>
+                    {activeFormationWeaponBonuses.geuksalCount > 0 && (
+                      <span className="px-2 py-0.5 rounded bg-[#361A16] border border-[#E86D52]/70 text-[#FFA896]">
+                        극살류 {activeFormationWeaponBonuses.geuksalCount}/8종 적용
+                      </span>
+                    )}
                     {activeFormationName && (
                       <span className="px-2 py-0.5 rounded bg-[#1A2A22] border border-[#5ED098]/60 text-[#86EFAC]">
                         현재 진형 [{activeFormationName}] 공명: {activeFormationWeaponBonuses.activeSynergyWeapons.length > 0 ? `${activeFormationWeaponBonuses.activeSynergyWeapons.join('·')} (+50%)` : '기본 적용'}

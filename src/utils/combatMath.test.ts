@@ -6306,9 +6306,9 @@ test('Skill duplication audit verifies zero general/equipment/combo duplicates a
   assert.equal(audit.comboExactDuplicateGroups.length, 0);
 
   // 템플릿 공유 및 고유/보호 스킬 보존 수치 정확성 검증
-  assert.equal(audit.templateSharingTotalCount, 163);
+  assert.equal(audit.templateSharingTotalCount, 162);
   assert.equal(audit.exactIdenticalTotalCount, 40);
-  assert.equal(audit.sharedTemplateOnlyCount, 123);
+  assert.equal(audit.sharedTemplateOnlyCount, 122);
   assert.equal(audit.awakenedExactDuplicateGroups.length, 0);
   assert.equal(audit.nurtureExactDuplicateGroups.length, 17);
   assert.equal(audit.regimentExactDuplicateGroups.length, 2);

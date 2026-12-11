@@ -19,11 +19,18 @@ import {
   Castle,
   Store,
   RotateCcw,
+  Hammer,
 } from 'lucide-react';
 import {
   BACKDROP_WAR_MAP,
   ENEMY_TEMPLATES,
   FORMATIONS,
+  FORMATION_CRAFT_FRAGMENT_COST,
+  FORMATION_WEAPON_DEFS,
+  GEUKSAL_WEAPON_FRAGMENT_COST,
+  GEUKSAL_WEAPON_GOLD_COST,
+  GEUK_GRADE_UNLOCK_FRAGMENTS,
+  GEUK_GRADE_UNLOCK_GOLD,
   HERO_TEMPLATES,
   ORB_DEFS,
   ORB_GRADES,
@@ -48,7 +55,9 @@ import {
 } from '../data/trainingOverhaulData';
 import {
   CoreStats,
+  FormationGradeTier,
   FormationId,
+  FormationWeaponId,
   GameSaveState,
   HeroInstance,
   HeroStatShopKey,
@@ -69,6 +78,7 @@ import {
   TRAINING_GACHA_PRICES,
   TRAINING_SKILL_DRAW_COST,
   calculateHeroCoreAndDerived,
+  getArmyFormationWeaponBonuses,
   getFormationGradeDef,
   getFormationUpgradeCost,
   getHeroOrbBonusStats,
@@ -106,6 +116,11 @@ interface TrainingGroundViewProps {
   activeTrainingSupplyId: TrainingSupplyId | null;
   unlockedFormations: FormationId[];
   formationLevels: Record<FormationId, number>;
+  formationFragments?: number;
+  formationGrades?: Partial<Record<FormationId, FormationGradeTier>>;
+  geukUnlockedFormations?: FormationId[];
+  formationWeaponLevels?: Partial<Record<FormationWeaponId, number>>;
+  formationWeaponGeuksal?: Partial<Record<FormationWeaponId, boolean>>;
   orbBag: OrbBag;
   storedTrainingSkillBooks: Record<string, number>;
   trainingGachaPullCount?: number;
@@ -121,6 +136,14 @@ interface TrainingGroundViewProps {
   onBuyHeroStatShopItem: (key: HeroStatShopKey) => { ok: boolean; message: string };
   onUnlockFormation: (fid: FormationId) => { ok: boolean; message: string };
   onUpgradeFormationDoctrine: (fid: FormationId) => void;
+  onCraftFormationWithFragments?: (fid: FormationId) => { ok: boolean; message: string };
+  onSetFormationGradeTier?: (
+    fid: FormationId,
+    targetGrade: FormationGradeTier
+  ) => { ok: boolean; message: string };
+  onConvertFormationWeaponGeuksal?: (
+    weaponId: FormationWeaponId | 'ALL'
+  ) => { ok: boolean; message: string };
   onUseOrbOnHero: (
     heroId: string,
     grade: OrbGrade,
@@ -179,6 +202,11 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
   activeTrainingSupplyId,
   unlockedFormations,
   formationLevels,
+  formationFragments = 0,
+  formationGrades = {},
+  geukUnlockedFormations = [],
+  formationWeaponLevels = {},
+  formationWeaponGeuksal = {},
   orbBag,
   storedTrainingSkillBooks,
   trainingGachaPullCount = 0,
@@ -191,6 +219,9 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
   onBuyHeroStatShopItem,
   onUnlockFormation,
   onUpgradeFormationDoctrine,
+  onCraftFormationWithFragments,
+  onSetFormationGradeTier,
+  onConvertFormationWeaponGeuksal,
   onUseOrbOnHero,
   onPullTrainingGacha,
   onDrawTrainingSkillChoices,
@@ -258,12 +289,18 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
       rpgTraitLevels,
       heroStatShopLevels,
       familyUnionBonuses: familyUnionEval.bonuses,
+      formationGrades,
+      formationWeaponLevels,
+      formationWeaponGeuksal,
       activeTrainingSupplyId: activeTrainingSupplyId ?? undefined,
     });
   }, [
     activeHero,
     saveSnapshot,
     formationLevels,
+    formationGrades,
+    formationWeaponLevels,
+    formationWeaponGeuksal,
     roster,
     rpgTraitLevels,
     heroStatShopLevels,
@@ -1014,27 +1051,28 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
         </div>
       )}
 
-      {/* TAB 3: FORMATION LEVELING & NEW FORMATION UNLOCKING */}
+      {/* TAB 3: FORMATION LEVELING, JIN/GEUK GRADE, FRAGMENT CRAFTING & GEUKSAL WEAPONS */}
       {subTab === 'FORMATIONS' && (
         <div
           data-testid="training-formations-panel"
-          className="rounded-xl bg-[#1A120D] border border-[#5C4429] p-4 space-y-3"
+          className="rounded-xl bg-[#1A120D] border border-[#5C4429] p-4 space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4D3A27] pb-2.5">
             <div>
               <h2 className="text-sm font-extrabold text-[#FFF1D6] flex items-center gap-1.5">
                 <Compass className="w-4 h-4 text-[#F5B041]" />
-                <span>진형 Lv 연마 및 신규 4대 비전 진형 해금</span>
+                <span>진형 진(眞)·극(極) 등급 전환 · 조각 제작 · Lv 연마</span>
               </h2>
               <p className="text-[11px] text-[#C8B598] mt-0.5">
-                장수 육성 화면에서는 진형 선택만 가능하며, 진형 등급(C→SS) 승급과 신규 진형 해금은 연무장에서 진행합니다.
+                뽑기에서 얻은 진형 조각으로 미해금 진형을 제작하고, 극(極) 등급 개방 시 기존 진(眞) 진형보다 소폭(+2.5%·치명+1) 강화됩니다.
               </p>
             </div>
             <div className="text-xs font-mono-num text-[#DFC8AA]">
               은화 <strong className="text-[#F5C469]">{gold.toLocaleString()}</strong> · 목재{' '}
               <strong className="text-[#9BE8BA]">{wood}</strong> · 석재{' '}
               <strong className="text-[#B3D7FF]">{stone}</strong> · 증표{' '}
-              <strong className="text-[#5ED098]">{trainingTokens}</strong>
+              <strong className="text-[#5ED098]">{trainingTokens}</strong> · 진형 조각{' '}
+              <strong data-testid="training-formation-fragments" className="text-[#FDE047]">{formationFragments}</strong>개
             </div>
           </div>
 
@@ -1044,6 +1082,17 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
               const isUnlocked = unlockedFormations.includes(fid);
               const fLv = formationLevels[fid] ?? 1;
               const fGrade = getFormationGradeDef(fLv);
+              const gradeTier: FormationGradeTier = formationGrades[fid] ?? 'JIN';
+              const isGeukUnlocked = geukUnlockedFormations.includes(fid);
+              const isArcane =
+                fid === 'BAGUA' ||
+                fid === 'BAISHUI' ||
+                fid === 'HEXAGRAM' ||
+                fid === 'IRON_BUCKET';
+              const craftFragCost = isArcane
+                ? FORMATION_CRAFT_FRAGMENT_COST + 10
+                : FORMATION_CRAFT_FRAGMENT_COST;
+              const canCraftWithFrags = !isUnlocked && formationFragments >= craftFragCost;
               const nextGrade =
                 fLv < MAX_FORMATION_LEVEL ? getFormationGradeDef(fLv + 1) : null;
               const upCost = getFormationUpgradeCost(fLv);
@@ -1056,6 +1105,11 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
               const unlockGold = 1200;
               const unlockTokens = 25;
               const canUnlock = !isUnlocked && gold >= unlockGold && trainingTokens >= unlockTokens;
+              const canUnlockOrSwitchGeuk =
+                isUnlocked &&
+                (isGeukUnlocked ||
+                  (gold >= GEUK_GRADE_UNLOCK_GOLD &&
+                    formationFragments >= GEUK_GRADE_UNLOCK_FRAGMENTS));
 
               return (
                 <div
@@ -1063,24 +1117,37 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                   data-testid={`training-formation-${fid}`}
                   className={`rounded-xl border p-3.5 flex flex-col justify-between gap-2.5 ${
                     isUnlocked
-                      ? 'bg-[#120D0A] border-[#5E4730]'
+                      ? gradeTier === 'GEUK'
+                        ? 'bg-[#17120C] border-[#D4A853]'
+                        : 'bg-[#120D0A] border-[#5E4730]'
                       : 'bg-[#171215] border-[#5B4578]/75'
                   }`}
                 >
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
-                        <FormationShapeIcon formationId={fid} className="w-7 h-7 shrink-0" />
+                        <FormationShapeIcon formationId={fid} active={gradeTier === 'GEUK'} className="w-7 h-7 shrink-0" />
                         <div className="min-w-0">
-                          <div className="text-xs font-extrabold text-[#FFF1D6] flex items-center gap-1.5">
+                          <div className="text-xs font-extrabold text-[#FFF1D6] flex items-center gap-1.5 flex-wrap">
                             <span className="truncate">{f.name}</span>
                             {isUnlocked ? (
-                              <span
-                                className="text-[10.5px] font-mono-num font-black"
-                                style={{ color: fGrade.color }}
-                              >
-                                {fGrade.grade} (Lv.{fLv})
-                              </span>
+                              <>
+                                <span
+                                  className="text-[10.5px] font-mono-num font-black"
+                                  style={{ color: fGrade.color }}
+                                >
+                                  {fGrade.grade} (Lv.{fLv})
+                                </span>
+                                <span
+                                  className={`text-[10px] font-black px-1.5 py-0.5 rounded border ${
+                                    gradeTier === 'GEUK'
+                                      ? 'bg-[#362510] border-[#F5C469] text-[#FFE08A]'
+                                      : 'bg-[#1A1612] border-[#6E5333] text-[#DFC8AA]'
+                                  }`}
+                                >
+                                  {gradeTier === 'GEUK' ? '극(極)' : '진(眞)'}
+                                </span>
+                              </>
                             ) : (
                               <span className="text-[10px] font-bold text-[#D8B4FE] inline-flex items-center gap-0.5">
                                 <Lock className="w-3 h-3" /> 미해금
@@ -1102,49 +1169,246 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                   </div>
 
                   {!isUnlocked ? (
-                    <button
-                      type="button"
-                      data-testid={`unlock-formation-${fid}`}
-                      disabled={!canUnlock}
-                      onClick={() => {
-                        const res = onUnlockFormation(fid);
-                        setFeedback(res.message);
-                      }}
-                      className={`w-full py-1.5 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
-                        canUnlock
-                          ? 'bg-[#4C2C7A] hover:bg-[#5E3796] border border-[#C084FC] text-white cursor-pointer'
-                          : 'bg-[#1D1724] text-[#7D6E91] cursor-not-allowed'
-                      }`}
-                    >
-                      <Unlock className="w-3.5 h-3.5" />
-                      <span>해금 ({unlockGold}은 · 증표 {unlockTokens})</span>
-                    </button>
-                  ) : upCost && nextGrade ? (
-                    <button
-                      type="button"
-                      data-testid={`upgrade-formation-${fid}`}
-                      disabled={!canUpgrade}
-                      onClick={() => {
-                        onUpgradeFormationDoctrine(fid);
-                        setFeedback(`${f.name} 진형이 ${nextGrade.grade}등급(Lv.${fLv + 1})으로 승급했습니다.`);
-                      }}
-                      className={`w-full py-1.5 rounded-lg text-xs font-bold whitespace-nowrap ${
-                        canUpgrade
-                          ? 'bg-[#2E7D46] hover:bg-[#3A9A57] text-white cursor-pointer'
-                          : 'bg-[#1C1611] text-[#6E5D4C] cursor-not-allowed'
-                      }`}
-                    >
-                      {nextGrade.grade}등급 연마 ({upCost.gold}은 · {upCost.wood}목 · {upCost.stone}석)
-                    </button>
+                    <div className="space-y-1.5">
+                      <button
+                        type="button"
+                        data-testid={`craft-formation-${fid}`}
+                        disabled={!canCraftWithFrags || !onCraftFormationWithFragments}
+                        onClick={() => {
+                          if (!onCraftFormationWithFragments) return;
+                          const res = onCraftFormationWithFragments(fid);
+                          setFeedback(res.message);
+                        }}
+                        className={`w-full py-1.5 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                          canCraftWithFrags && onCraftFormationWithFragments
+                            ? 'bg-gradient-to-b from-[#C99C4A] to-[#8F6B32] text-[#1A120A] cursor-pointer shadow'
+                            : 'bg-[#1B1510] border border-[#3E3022] text-[#7D6C58] cursor-not-allowed'
+                        }`}
+                      >
+                        <Hammer className="w-3.5 h-3.5" />
+                        <span>조각 제작 (조각 {craftFragCost}개)</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`unlock-formation-${fid}`}
+                        disabled={!canUnlock}
+                        onClick={() => {
+                          const res = onUnlockFormation(fid);
+                          setFeedback(res.message);
+                        }}
+                        className={`w-full py-1.5 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                          canUnlock
+                            ? 'bg-[#4C2C7A] hover:bg-[#5E3796] border border-[#C084FC] text-white cursor-pointer'
+                            : 'bg-[#1D1724] text-[#7D6E91] cursor-not-allowed'
+                        }`}
+                      >
+                        <Unlock className="w-3.5 h-3.5" />
+                        <span>증표 해금 ({unlockGold}은 · 증표 {unlockTokens})</span>
+                      </button>
+                    </div>
                   ) : (
-                    <div className="w-full py-1.5 rounded-lg bg-[#2A2012] border border-[#E5BC66]/60 text-center text-xs font-extrabold text-[#F5C469]">
-                      SS 최고 등급 연마 완료
+                    <div className="space-y-1.5">
+                      {/* 진 / 극 등급 전환 */}
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          data-testid={`formation-grade-jin-${fid}`}
+                          disabled={!onSetFormationGradeTier || gradeTier === 'JIN'}
+                          onClick={() => {
+                            if (!onSetFormationGradeTier) return;
+                            const res = onSetFormationGradeTier(fid, 'JIN');
+                            setFeedback(res.message);
+                          }}
+                          className={`py-1 px-2 rounded text-[11px] font-bold border whitespace-nowrap ${
+                            gradeTier === 'JIN'
+                              ? 'bg-[#2C2117] border-[#D4A853] text-[#FFF3D6]'
+                              : 'bg-[#15100C] hover:bg-[#241B13] border-[#4A3828] text-[#CBB89A] cursor-pointer'
+                          }`}
+                        >
+                          진(眞) 등급
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`formation-grade-geuk-${fid}`}
+                          disabled={!onSetFormationGradeTier || gradeTier === 'GEUK' || !canUnlockOrSwitchGeuk}
+                          onClick={() => {
+                            if (!onSetFormationGradeTier) return;
+                            const res = onSetFormationGradeTier(fid, 'GEUK');
+                            setFeedback(res.message);
+                          }}
+                          className={`py-1 px-2 rounded text-[11px] font-bold border whitespace-nowrap ${
+                            gradeTier === 'GEUK'
+                              ? 'bg-[#422D12] border-[#F5C469] text-[#FFE08A]'
+                              : canUnlockOrSwitchGeuk
+                              ? 'bg-[#2B1F11] hover:bg-[#3F2C17] border-[#B88635] text-[#F5D689] cursor-pointer'
+                              : 'bg-[#15110E] border-[#33271D] text-[#70604E] cursor-not-allowed'
+                          }`}
+                        >
+                          {isGeukUnlocked
+                            ? gradeTier === 'GEUK'
+                              ? '극(極) 적용 중'
+                              : '극(極) 전환'
+                            : `극 개방 (${GEUK_GRADE_UNLOCK_GOLD}은·조각${GEUK_GRADE_UNLOCK_FRAGMENTS})`}
+                        </button>
+                      </div>
+
+                      {upCost && nextGrade ? (
+                        <button
+                          type="button"
+                          data-testid={`upgrade-formation-${fid}`}
+                          disabled={!canUpgrade}
+                          onClick={() => {
+                            onUpgradeFormationDoctrine(fid);
+                            setFeedback(`${f.name} 진형이 ${nextGrade.grade}등급(Lv.${fLv + 1})으로 승급했습니다.`);
+                          }}
+                          className={`w-full py-1.5 rounded-lg text-xs font-bold whitespace-nowrap ${
+                            canUpgrade
+                              ? 'bg-[#2E7D46] hover:bg-[#3A9A57] text-white cursor-pointer'
+                              : 'bg-[#1C1611] text-[#6E5D4C] cursor-not-allowed'
+                          }`}
+                        >
+                          {nextGrade.grade}등급 연마 ({upCost.gold}은 · {upCost.wood}목 · {upCost.stone}석)
+                        </button>
+                      ) : (
+                        <div className="w-full py-1.5 rounded-lg bg-[#2A2012] border border-[#E5BC66]/60 text-center text-xs font-extrabold text-[#F5C469]">
+                          SS 최고 등급 연마 완료
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
               );
             })}
           </div>
+
+          {/* 진형 극살류 무기 제작/변환 공방 */}
+          {(() => {
+            const weaponBonusSummary = getArmyFormationWeaponBonuses(
+              formationWeaponLevels,
+              saveSnapshot.formationId,
+              formationWeaponGeuksal
+            );
+            const remainingGeuksal = FORMATION_WEAPON_DEFS.filter(
+              (w) => !formationWeaponGeuksal[w.id]
+            );
+            const allFragCost =
+              remainingGeuksal.length * Math.max(10, GEUKSAL_WEAPON_FRAGMENT_COST - 3);
+            const allGoldCost =
+              remainingGeuksal.length * Math.max(750, GEUKSAL_WEAPON_GOLD_COST - 200);
+            const canConvertAll =
+              Boolean(onConvertFormationWeaponGeuksal) &&
+              remainingGeuksal.length > 0 &&
+              formationFragments >= allFragCost &&
+              gold >= allGoldCost;
+
+            return (
+              <div
+                data-testid="training-geuksal-weapons"
+                className="rounded-xl bg-[#14100C] border-2 border-[#7E5333] p-4 space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4A3222] pb-2.5">
+                  <div>
+                    <h3 className="text-sm font-extrabold text-[#FFE4B5] flex items-center gap-1.5">
+                      <Hammer className="w-4 h-4 text-[#FF8C5A]" />
+                      <span>진형 극살류(極殺流) 무기 변환 공방 ({weaponBonusSummary.geuksalCount}/{FORMATION_WEAPON_DEFS.length}종)</span>
+                    </h3>
+                    <p className="text-[11px] text-[#CBB89A] mt-0.5">
+                      진형 조각을 소모해 모든 진형 무기를 극살류 형태로 변환합니다. 변환된 무기는 공명 위력이 1.28배 강화되고 치명 +1.0% · 방관 +1.5%가 추가됩니다.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="convert-geuksal-all"
+                    disabled={!canConvertAll}
+                    onClick={() => {
+                      if (!onConvertFormationWeaponGeuksal) return;
+                      const res = onConvertFormationWeaponGeuksal('ALL');
+                      setFeedback(res.message);
+                    }}
+                    className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-extrabold whitespace-nowrap border ${
+                      remainingGeuksal.length === 0
+                        ? 'bg-[#251E12] border-[#E5BC66]/70 text-[#F5D689] cursor-default'
+                        : canConvertAll
+                        ? 'bg-gradient-to-b from-[#B93C2C] to-[#7A2016] hover:brightness-110 border-[#FCA5A5] text-[#FFF3EC] cursor-pointer shadow'
+                        : 'bg-[#1D1514] border-[#3F2B28] text-[#7D6662] cursor-not-allowed'
+                    }`}
+                  >
+                    {remainingGeuksal.length === 0
+                      ? '전 진형 무기 극살류 변환 완료'
+                      : `전 종 일괄 극살 변환 (조각 ${allFragCost} · ${allGoldCost.toLocaleString()}은)`}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 @sm:grid-cols-2 @2xl:grid-cols-4 gap-2.5">
+                  {FORMATION_WEAPON_DEFS.map((w) => {
+                    const isConverted = Boolean(formationWeaponGeuksal[w.id]);
+                    const wLv = formationWeaponLevels[w.id] ?? 0;
+                    const canConvert =
+                      Boolean(onConvertFormationWeaponGeuksal) &&
+                      !isConverted &&
+                      formationFragments >= GEUKSAL_WEAPON_FRAGMENT_COST &&
+                      gold >= GEUKSAL_WEAPON_GOLD_COST;
+                    const matchedLabels = w.matchedFormations
+                      .map((fid) => FORMATIONS[fid]?.name.split(' ')[0] ?? fid)
+                      .join('·');
+
+                    return (
+                      <div
+                        key={w.id}
+                        data-testid={`geuksal-weapon-${w.id}`}
+                        className={`rounded-lg border p-3 flex flex-col justify-between gap-2 ${
+                          isConverted
+                            ? 'bg-gradient-to-b from-[#2A1715] to-[#1A100F] border-[#E86D52]'
+                            : 'bg-[#19130E] border-[#4A3828]'
+                        }`}
+                      >
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="text-xs font-extrabold text-[#FFF3D6] truncate">
+                              {isConverted ? `극살 · ${w.name}` : w.name}
+                            </span>
+                            <span
+                              className={`text-[10px] font-mono-num font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                                isConverted
+                                  ? 'bg-[#4E1E17] text-[#FFA896]'
+                                  : 'bg-[#120D09] text-[#A89780]'
+                              }`}
+                            >
+                              {isConverted ? `극살 Lv.${wLv}` : `일반 Lv.${wLv}`}
+                            </span>
+                          </div>
+                          <div className="text-[10.5px] text-[#E5BC66]">공명 진형: {matchedLabels}</div>
+                          <p className="text-[10.5px] text-[#C8B598] leading-snug">{w.description}</p>
+                        </div>
+
+                        <button
+                          type="button"
+                          data-testid={`convert-geuksal-${w.id}`}
+                          disabled={!canConvert}
+                          onClick={() => {
+                            if (!onConvertFormationWeaponGeuksal) return;
+                            const res = onConvertFormationWeaponGeuksal(w.id);
+                            setFeedback(res.message);
+                          }}
+                          className={`w-full py-1.5 px-2 rounded-lg text-[11px] font-bold border whitespace-nowrap ${
+                            isConverted
+                              ? 'bg-[#2B1B18] border-[#E86D52]/70 text-[#FFB8A8] cursor-default'
+                              : canConvert
+                              ? 'bg-[#8F2B1E] hover:bg-[#B03526] border-[#FCA5A5]/70 text-white cursor-pointer'
+                              : 'bg-[#171210] border-[#382C26] text-[#7D6C58] cursor-not-allowed'
+                          }`}
+                        >
+                          {isConverted
+                            ? '극살류 형태 적용 중'
+                            : `극살류 변환 (조각 ${GEUKSAL_WEAPON_FRAGMENT_COST} · ${GEUKSAL_WEAPON_GOLD_COST.toLocaleString()}은)`}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
         </div>
       )}
 
