@@ -4008,7 +4008,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
             <div className="shrink-0 px-4 py-2.5 bg-[#36281C] border-b border-[#6E5333] flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-[#F3DFB1] flex items-center gap-1.5">
                 <Layers className="w-4 h-4 text-[#D4A853]" />
-                출정 8인 진형 배치 · 8대 진법 연마
+                출정 최대 20인 진형 배치 · 8대 진법 연마
               </h3>
               <div className="flex items-center gap-2">
                 <button
@@ -4102,11 +4102,11 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         {row === 'FRONT' ? '전열 (선봉)' : '후열 (지원)'}
                       </span>
                       <span className="font-mono-num text-[#A3917B]">
-                        {formationSlots.filter((s) => s.row === row).length}/4
+                        {formationSlots.filter((s) => s.row === row).length}/10
                       </span>
                     </div>
                     <div className="grid grid-cols-2 gap-1.5">
-                      {[0, 1, 2, 3].map((lane) => {
+                      {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((lane) => {
                         const slot = formationSlots.find((s) => s.row === row && s.lane === lane);
                         const slotHero = slot ? roster[slot.heroId] : undefined;
                         const slotTpl = slotHero ? HERO_TEMPLATES[slotHero.id] : undefined;

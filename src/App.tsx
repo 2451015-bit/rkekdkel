@@ -226,6 +226,7 @@ import {
   ITEM_INSCRIPTION_DEFS,
   MAX_CITADEL_MASTER_FORGE_INVESTMENT,
   MAX_CONSTELLATION_RANK,
+  MAX_DEPLOY_UNITS,
   MAX_ELEMENT_LEVEL,
   MAX_EQUIPPED_SKILLS,
   MAX_FORMATION_LEVEL,
@@ -494,10 +495,11 @@ function buildAutoFormationSlots(roster: Record<string, HeroInstance>, priorityI
     : Object.keys(roster);
 
   const slots: FormationSlot[] = [];
-  const frontTaken = [false, false, false, false];
-  const backTaken = [false, false, false, false];
+  const halfSlots = Math.ceil(MAX_DEPLOY_UNITS / 2);
+  const frontTaken = Array.from({ length: halfSlots }, () => false);
+  const backTaken = Array.from({ length: halfSlots }, () => false);
 
-  for (const hid of allIds.slice(0, 8)) {
+  for (const hid of allIds.slice(0, MAX_DEPLOY_UNITS)) {
     const hero = roster[hid];
     if (!hero) continue;
     const pref = TROOP_CLASSES[hero.troopClass].recommendedRow;
@@ -824,7 +826,7 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
 
     const formationSlots =
       Array.isArray(parsed.formationSlots) && parsed.formationSlots.length > 0
-        ? parsed.formationSlots.filter((s) => Boolean(hydratedRoster[s.heroId]))
+        ? parsed.formationSlots.filter((s) => Boolean(hydratedRoster[s.heroId])).slice(0, MAX_DEPLOY_UNITS)
         : buildAutoFormationSlots(hydratedRoster, parsed.deployedIds);
 
     const mergedBonds = { ...createInitialBonds(), ...parsed.bonds };
@@ -1175,7 +1177,7 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
                       typeof s.lane === 'number'
                   )
               )
-              .slice(0, 8);
+              .slice(0, MAX_DEPLOY_UNITS);
             const heroFormations: Record<string, FormationId> = {};
             if (p.heroFormations && typeof p.heroFormations === 'object') {
               for (const [hid, hFid] of Object.entries(p.heroFormations)) {
@@ -1658,7 +1660,7 @@ export default function App() {
         nextRoster[picked.id] = createHeroInstance(picked.id);
         sealGain = isMaster ? 3 : picked.baseGrade === 'S' ? 2 : picked.baseGrade === 'A' ? 1 : 0;
         bonusSeals += sealGain;
-        if (nextSlots.length < 8) {
+        if (nextSlots.length < MAX_DEPLOY_UNITS) {
           nextSlots = buildAutoFormationSlots(nextRoster, [
             ...nextSlots.map((s) => s.heroId),
             picked.id,
@@ -2898,7 +2900,7 @@ export default function App() {
         });
       }
 
-      const capped = nextSlots.slice(0, 8);
+      const capped = nextSlots.slice(0, MAX_DEPLOY_UNITS);
       return {
         ...prev,
         formationSlots: capped,
@@ -4691,13 +4693,13 @@ export default function App() {
   const handleLoadFormationPreset = (slotIdx: 0 | 1 | 2): string => {
     const preset = save.formationPresets?.[slotIdx];
     if (!preset) return `제${slotIdx + 1}진 프리셋이 비어 있습니다.`;
-    const validSlots = preset.slots.filter((s) => Boolean(save.roster[s.heroId])).slice(0, 8);
+    const validSlots = preset.slots.filter((s) => Boolean(save.roster[s.heroId])).slice(0, MAX_DEPLOY_UNITS);
     if (validSlots.length === 0) return '프리셋에 유효한 출정 장수가 없습니다.';
     playSfx('levelup');
     setSave((prev) => {
       const p = prev.formationPresets?.[slotIdx];
       if (!p) return prev;
-      const filteredSlots = p.slots.filter((s) => Boolean(prev.roster[s.heroId])).slice(0, 8);
+      const filteredSlots = p.slots.filter((s) => Boolean(prev.roster[s.heroId])).slice(0, MAX_DEPLOY_UNITS);
       if (filteredSlots.length === 0) return prev;
       const nextRoster: Record<string, HeroInstance> = { ...prev.roster };
       for (const [hid, h] of Object.entries(nextRoster)) {

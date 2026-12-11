@@ -119,6 +119,7 @@ import {
   resolveSkillEffectFamily,
 } from '../data/skillTaxonomy';
 import {
+  AutoBattleDoctrine,
   BattleUnit,
   BondState,
   BossSkillMechanicId,
@@ -148,6 +149,7 @@ import {
   ExpeditionRationMode,
   FamilyChildState,
   FormationId,
+  FormationSlot,
   FormationWeaponDef,
   FormationWeaponId,
   GameSaveState,
@@ -168,6 +170,7 @@ import {
   ItemTemplate,
   MasterEmblemState,
   MasterTreasureInstance,
+  MissionDef,
   MasterTreasureMaterialId,
   MasterTreasureSlotId,
   MasterTreasureStats,
@@ -12428,10 +12431,12 @@ export function applySkillHealExtraEffects(params: {
   for (const ally of affectedAllies) {
     for (const ef of extras) {
       if (ef.kind === 'CLEANSE_ALLY') {
+        const hadHardCcBefore = ally.statuses.some((s) => isHardCcStatus(s.type));
         if (ef.mode === 'FULL') {
           const debuffs = ally.statuses.filter((s) => NEGATIVE_STATUS_TYPES.includes(s.type)).length;
           if (debuffs > 0) {
             ally.statuses = ally.statuses.filter((s) => !NEGATIVE_STATUS_TYPES.includes(s.type));
+            syncPostHardCcImmunityOnStatusClear(ally, hadHardCcBefore);
             cleansedCount += debuffs;
             callbacks.onPopup?.(ally.x, ally.y, `정화(${debuffs})`, 'INFO');
           }
@@ -12439,6 +12444,7 @@ export function applySkillHealExtraEffects(params: {
           const negIdx = ally.statuses.findIndex((s) => NEGATIVE_STATUS_TYPES.includes(s.type));
           if (negIdx >= 0) {
             ally.statuses = ally.statuses.filter((_, idx) => idx !== negIdx);
+            syncPostHardCcImmunityOnStatusClear(ally, hadHardCcBefore);
             cleansedCount += 1;
             callbacks.onPopup?.(ally.x, ally.y, '정화(1)', 'INFO');
           }
@@ -12500,12 +12506,15 @@ export function applySkillSupportAllyExtraEffects(params: {
 
   for (const ef of extras) {
     if (ef.kind === 'CLEANSE_ALLY') {
+      const hadHardCcBefore = ally.statuses.some((s) => isHardCcStatus(s.type));
       if (ef.mode === 'FULL') {
         ally.statuses = ally.statuses.filter((s) => !NEGATIVE_STATUS_TYPES.includes(s.type));
+        syncPostHardCcImmunityOnStatusClear(ally, hadHardCcBefore);
       } else {
         const negIdx = ally.statuses.findIndex((s) => NEGATIVE_STATUS_TYPES.includes(s.type));
         if (negIdx >= 0) {
           ally.statuses = ally.statuses.filter((_, idx) => idx !== negIdx);
+          syncPostHardCcImmunityOnStatusClear(ally, hadHardCcBefore);
           callbacks.onPopup?.(ally.x, ally.y, '정화(1)', 'INFO');
         }
       }
@@ -12540,7 +12549,9 @@ export function applySkillSupportPostCastExtraEffects(params: {
 
   for (const ef of extras) {
     if (ef.kind === 'SELF_CLEANSE_FULL' && caster.hp > 0) {
+      const hadHardCcBefore = caster.statuses.some((s) => isHardCcStatus(s.type));
       caster.statuses = caster.statuses.filter((s) => !NEGATIVE_STATUS_TYPES.includes(s.type));
+      syncPostHardCcImmunityOnStatusClear(caster, hadHardCcBefore);
     } else if (ef.kind === 'SELF_HEAL_PCT' && caster.hp > 0) {
       const amt = Math.max(ef.minAmt ?? 10, Math.round(caster.stats.maxHp * ef.pct));
       caster.hp = Math.min(caster.stats.maxHp, caster.hp + amt);
@@ -12974,23 +12985,22 @@ export function getBossMechanicTelegraphs(
     const mechanic = BOSS_SKILL_MECHANICS[boss.bossSkillMechanicId];
     if (!mechanic) continue;
 
-    const hpRatio = boss.hp / Math.max(1, boss.stats.maxHp);
     const isInterrupted = boss.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION');
     let conditionMet = true;
     let dangerRadius = 0;
 
     if (boss.bossSkillMechanicId === 'HEGEMON_BARRIER') {
       conditionMet = true;
-      dangerRadius = hpRatio <= 0.6 ? 2 : 0;
+      dangerRadius = isHpAtOrBelowPct(boss.hp, boss.stats.maxHp, 60) ? 2 : 0;
     } else if (boss.bossSkillMechanicId === 'INFERNO_DOMAIN') {
       dangerRadius = 2;
     } else if (boss.bossSkillMechanicId === 'PHANTOM_DOPPEL') {
       dangerRadius = 4;
     } else if (boss.bossSkillMechanicId === 'THUNDER_JUDGMENT') {
-      conditionMet = hpRatio <= 0.65;
+      conditionMet = isHpAtOrBelowPct(boss.hp, boss.stats.maxHp, 65);
       dangerRadius = conditionMet ? 99 : 0;
     } else if (boss.bossSkillMechanicId === 'BLOOD_BERSERK') {
-      conditionMet = hpRatio <= 0.75;
+      conditionMet = isHpAtOrBelowPct(boss.hp, boss.stats.maxHp, 75);
       dangerRadius = conditionMet ? 2 : 0;
     } else if (boss.bossSkillMechanicId === 'FROST_SHACKLE') {
       dangerRadius = 5;
@@ -13069,7 +13079,6 @@ export function executeUnifiedBossMechanicTurn(params: {
   const mech = boss.bossSkillMechanicId;
   const mechDef = BOSS_SKILL_MECHANICS[mech];
   const aliveAllies = units.filter((u) => u.team === 'ALLY' && u.hp > 0);
-  const hpRatio = boss.hp / Math.max(1, boss.stats.maxHp);
 
   const scorchCoords: { x: number; y: number }[] = [];
   const affectedAllies: BossMechanicExecutionResult['affectedAllies'] = [];
@@ -13080,7 +13089,7 @@ export function executeUnifiedBossMechanicTurn(params: {
   if (mech === 'HEGEMON_BARRIER') {
     applyStatus(boss, 'SHIELD', 2);
     applyStatus(boss, 'DEF_UP', 2);
-    if (hpRatio <= 0.6) {
+    if (isHpAtOrBelowPct(boss.hp, boss.stats.maxHp, 60)) {
       for (const a of aliveAllies) {
         if (manhattanDist(boss.x, boss.y, a.x, a.y) <= 2) {
           const bossMit = 1 - (a.debuffMitigation?.bossMechanicMitigationRatio ?? 0);
@@ -13169,7 +13178,7 @@ export function executeUnifiedBossMechanicTurn(params: {
       nearAlly ? `, ${nearAlly.name} SP 탈취` : ''
     })!`;
   } else if (mech === 'THUNDER_JUDGMENT') {
-    if (hpRatio > 0.65) {
+    if (!isHpAtOrBelowPct(boss.hp, boss.stats.maxHp, 65)) {
       return null;
     }
     for (const a of aliveAllies) {
@@ -13197,11 +13206,11 @@ export function executeUnifiedBossMechanicTurn(params: {
     }
     logMessage = `[보스 패턴 · ${mechDef.name}] ${boss.name}의 천벌 강림으로 전 아군에게 낙뢰 타격!`;
   } else if (mech === 'BLOOD_BERSERK') {
-    if (hpRatio > 0.75) {
+    if (!isHpAtOrBelowPct(boss.hp, boss.stats.maxHp, 75)) {
       return null;
     }
     applyStatus(boss, 'ATK_UP', 2);
-    const drainRate = hpRatio <= 0.4 ? 0.14 : 0.1;
+    const drainRate = isHpAtOrBelowPct(boss.hp, boss.stats.maxHp, 40) ? 0.14 : 0.1;
     let totalDrained = 0;
     for (const a of aliveAllies) {
       if (manhattanDist(boss.x, boss.y, a.x, a.y) <= 2) {
@@ -13255,6 +13264,512 @@ export function executeUnifiedBossMechanicTurn(params: {
     bossSpGain,
   };
 }
+
+export const MAX_DEPLOY_UNITS = 20;
+
+export function isHpAtOrBelowPct(hp: number, maxHp: number, pct: number): boolean {
+  if (maxHp <= 0) return hp <= 0;
+  return Math.max(0, hp) * 100 <= maxHp * pct;
+}
+
+const CLASSIC_ALLY_LANE_Y = [0, 1, 3, 4];
+
+export function resolveBattleSpawnPositions(params: {
+  allySlots: FormationSlot[];
+  enemies: Pick<MissionDef['enemies'][number], 'x' | 'y'>[];
+  cols?: number;
+  rows?: number;
+}): {
+  allyCoords: { x: number; y: number }[];
+  enemyCoords: { x: number; y: number; row: 'FRONT' | 'BACK' }[];
+} {
+  const cols = Math.max(2, params.cols ?? 8);
+  const rows = Math.max(2, params.rows ?? 5);
+  const occupied = new Set<string>();
+  const isInBounds = (x: number, y: number) => x >= 0 && x < cols && y >= 0 && y < rows;
+  const keyOf = (x: number, y: number) => `${x},${y}`;
+
+  // Reserve enemy coordinates first so enemy formation is preserved and allies never overlap enemies.
+  const rightHalfStart = Math.floor(cols / 2);
+  const enemyColOrder: number[] = [];
+  for (let x = cols - 1; x >= rightHalfStart; x--) enemyColOrder.push(x);
+  for (let x = rightHalfStart - 1; x >= 0; x--) enemyColOrder.push(x);
+
+  const frontLineThreshold = Math.floor(cols / 2) + 2;
+  const enemyCoords: { x: number; y: number; row: 'FRONT' | 'BACK' }[] = [];
+
+  for (let i = 0; i < params.enemies.length; i++) {
+    const e = params.enemies[i];
+    const ex = Math.trunc(e.x);
+    const ey = Math.trunc(e.y);
+    let chosen: { x: number; y: number } | null = null;
+    if (isInBounds(ex, ey) && !occupied.has(keyOf(ex, ey))) {
+      chosen = { x: ex, y: ey };
+    } else {
+      const clampedX = Math.max(0, Math.min(cols - 1, ex));
+      const clampedY = Math.max(0, Math.min(rows - 1, ey));
+      const candidates: { x: number; y: number; dist: number; rightSide: number }[] = [];
+      for (let y = 0; y < rows; y++) {
+        for (const x of enemyColOrder) {
+          if (occupied.has(keyOf(x, y))) continue;
+          candidates.push({
+            x,
+            y,
+            dist: Math.abs(x - clampedX) + Math.abs(y - clampedY),
+            rightSide: x >= rightHalfStart ? 0 : 1,
+          });
+        }
+      }
+      candidates.sort((a, b) => a.rightSide - b.rightSide || a.dist - b.dist || b.x - a.x || a.y - b.y);
+      if (candidates[0]) {
+        chosen = { x: candidates[0].x, y: candidates[0].y };
+      } else {
+        chosen = { x: clampedX, y: clampedY };
+      }
+    }
+    occupied.add(keyOf(chosen.x, chosen.y));
+    enemyCoords.push({
+      x: chosen.x,
+      y: chosen.y,
+      row: chosen.x <= frontLineThreshold ? 'FRONT' : 'BACK',
+    });
+  }
+
+  const leftHalfEnd = Math.max(0, rightHalfStart - 1);
+  const frontCols: number[] = [];
+  for (let x = Math.min(1, leftHalfEnd); x >= 0; x--) frontCols.push(x);
+  for (let x = 2; x <= leftHalfEnd; x++) frontCols.push(x);
+  for (let x = leftHalfEnd + 1; x < cols; x++) frontCols.push(x);
+  const dedupFrontCols = [...new Set(frontCols)];
+
+  const backCols: number[] = [];
+  for (let x = 0; x <= leftHalfEnd; x++) backCols.push(x);
+  for (let x = leftHalfEnd + 1; x < cols; x++) backCols.push(x);
+  const dedupBackCols = [...new Set(backCols)];
+
+  const allyCoords: { x: number; y: number }[] = [];
+  for (let i = 0; i < params.allySlots.length; i++) {
+    const slot = params.allySlots[i];
+    const lane = Math.max(0, Math.floor(slot.lane));
+    let chosen: { x: number; y: number } | null = null;
+
+    // Preserve classic 8-slot LANE_Y coordinates whenever lane < 4 and slot is free.
+    if (lane < CLASSIC_ALLY_LANE_Y.length && rows >= 5) {
+      const prefX = slot.row === 'FRONT' ? Math.min(1, cols - 1) : 0;
+      const prefY = CLASSIC_ALLY_LANE_Y[lane];
+      if (isInBounds(prefX, prefY) && !occupied.has(keyOf(prefX, prefY))) {
+        chosen = { x: prefX, y: prefY };
+      }
+    }
+
+    if (!chosen) {
+      const colPref = slot.row === 'FRONT' ? dedupFrontCols : dedupBackCols;
+      const preferredStartY = lane < CLASSIC_ALLY_LANE_Y.length && rows >= 5
+        ? CLASSIC_ALLY_LANE_Y[lane]
+        : lane % rows;
+      const yOrder: number[] = [];
+      for (let off = 0; off < rows; off++) {
+        yOrder.push((preferredStartY + off) % rows);
+      }
+
+      outer: for (const x of colPref) {
+        for (const y of yOrder) {
+          if (!occupied.has(keyOf(x, y))) {
+            chosen = { x, y };
+            break outer;
+          }
+        }
+      }
+      if (!chosen) {
+        chosen = {
+          x: Math.max(0, Math.min(cols - 1, slot.row === 'FRONT' ? 1 : 0)),
+          y: i % rows,
+        };
+      }
+    }
+
+    occupied.add(keyOf(chosen.x, chosen.y));
+    allyCoords.push(chosen);
+  }
+
+  return { allyCoords, enemyCoords };
+}
+
+export const HARD_CC_STATUS_TYPES: readonly StatusEffectType[] = ['STUN', 'CONFUSION'];
+
+export function isHardCcStatus(statusType: StatusEffectType): boolean {
+  return statusType === 'STUN' || statusType === 'CONFUSION';
+}
+
+export function syncPostHardCcImmunityOnStatusClear(
+  unit: BattleUnit,
+  hadHardCcBefore: boolean
+): void {
+  if (!hadHardCcBefore) return;
+  const hasHardCcNow = unit.statuses.some((s) => isHardCcStatus(s.type));
+  if (!hasHardCcNow) {
+    unit.hardCcImmunityTurns = Math.max(unit.hardCcImmunityTurns ?? 0, unit.isBoss ? 2 : 1);
+  }
+}
+
+export function evaluateAndApplyUnitStatus(params: {
+  unit: BattleUnit;
+  statusType: StatusEffectType;
+  turns: number;
+  attacker?: BattleUnit;
+  allUnits?: BattleUnit[];
+  baseChance?: number;
+  rng?: () => number;
+}): {
+  applied: boolean;
+  effectiveTurns: number;
+  reason?: 'DEAD' | 'CC_IMMUNE' | 'CC_DR_BLOCKED' | 'TREASURE_RESIST' | 'RESISTED';
+  popupText?: string;
+} {
+  const {
+    unit,
+    statusType,
+    turns,
+    attacker,
+    allUnits,
+    baseChance = 1,
+    rng = Math.random,
+  } = params;
+
+  if (unit.hp <= 0) {
+    return { applied: false, effectiveTurns: 0, reason: 'DEAD' };
+  }
+
+  let effectiveTurns = Math.max(1, Math.floor(turns));
+  if (!NEGATIVE_STATUS_TYPES.includes(statusType)) {
+    unit.statuses = [
+      ...unit.statuses.filter((s) => s.type !== statusType),
+      { type: statusType, turns: effectiveTurns },
+    ];
+    return { applied: true, effectiveTurns };
+  }
+
+  const hardCc = isHardCcStatus(statusType);
+  const chain = Math.max(0, unit.hardCcChainCount ?? 0);
+
+  if (hardCc) {
+    if ((unit.hardCcImmunityTurns ?? 0) > 0) {
+      return {
+        applied: false,
+        effectiveTurns: 0,
+        reason: 'CC_IMMUNE',
+        popupText: '제어 면역!',
+      };
+    }
+    if (chain >= 2) {
+      unit.hardCcImmunityTurns = Math.max(unit.hardCcImmunityTurns ?? 0, unit.isBoss ? 2 : 1);
+      return {
+        applied: false,
+        effectiveTurns: 0,
+        reason: 'CC_DR_BLOCKED',
+        popupText: '제어 내성!',
+      };
+    }
+  }
+
+  if (unitHasTreasure(unit, 'hlm_mythic_dragon_crown') && rng() < 0.48) {
+    return {
+      applied: false,
+      effectiveTurns: 0,
+      reason: 'TREASURE_RESIST',
+      popupText: '진룡 저항!',
+    };
+  }
+  if (unitHasTreasure(unit, 'hlm_fengchi_crown') && rng() < 0.4) {
+    return {
+      applied: false,
+      effectiveTurns: 0,
+      reason: 'TREASURE_RESIST',
+      popupText: '자금 저항!',
+    };
+  }
+
+  let effChance = computeEffectiveStatusChance(baseChance, attacker, unit, statusType, allUnits);
+
+  // Boss resistance & consecutive hard CC diminishing returns (SLOW stays completely separate)
+  if (hardCc) {
+    if (unit.isBoss) {
+      effChance = Math.max(0.08, effChance * (chain === 0 ? 0.72 : 0.35));
+    } else if (chain === 1) {
+      effChance = Math.max(0.08, effChance * 0.5);
+    }
+  }
+
+  if (effChance < 1 && rng() >= effChance) {
+    return {
+      applied: false,
+      effectiveTurns: 0,
+      reason: 'RESISTED',
+      popupText: '상태 저항!',
+    };
+  }
+
+  if (
+    attacker &&
+    attacker.specialRegimentId === 'simgong_guixin' &&
+    attacker.specialRegimentHeirloomActive &&
+    (statusType === 'MORALE_DOWN' || statusType === 'ROUT' || statusType === 'CONFUSION')
+  ) {
+    effectiveTurns += 1;
+  }
+  if (
+    effectiveTurns > 1 &&
+    unit.team === 'ALLY' &&
+    (unit.debuffMitigation?.debuffDurationReduceChance ?? 0) > 0 &&
+    rng() < (unit.debuffMitigation?.debuffDurationReduceChance ?? 0)
+  ) {
+    effectiveTurns = Math.max(1, effectiveTurns - 1);
+  }
+
+  if (hardCc) {
+    if (chain >= 1) {
+      effectiveTurns = Math.max(1, Math.floor(effectiveTurns * 0.5));
+    }
+    if (unit.isBoss) {
+      effectiveTurns = 1;
+    }
+    const existingHardCc = unit.statuses.find((s) => isHardCcStatus(s.type));
+    if (existingHardCc && unit.isBoss) {
+      // Prevent locking a boss beyond 1 turn via chained re-application
+      effectiveTurns = 1;
+    }
+    unit.hardCcChainCount = chain + 1;
+    unit.hardCcDrResetTurns = 2;
+  }
+
+  unit.statuses = [
+    ...unit.statuses.filter((s) => s.type !== statusType),
+    { type: statusType, turns: effectiveTurns },
+  ];
+  return { applied: true, effectiveTurns };
+}
+
+export function tickUnitCcStateOnTurnEnd(params: {
+  unit: BattleUnit;
+  prevStatuses: BattleUnit['statuses'];
+  nextStatuses: BattleUnit['statuses'];
+}): {
+  hardCcImmunityTurns: number;
+  hardCcChainCount: number;
+  hardCcDrResetTurns: number;
+} {
+  const { unit, prevStatuses, nextStatuses } = params;
+  let immunity = Math.max(0, (unit.hardCcImmunityTurns ?? 0) - 1);
+  let chain = Math.max(0, unit.hardCcChainCount ?? 0);
+  let drReset = Math.max(0, unit.hardCcDrResetTurns ?? 0);
+
+  const hadHardCcBefore = prevStatuses.some((s) => isHardCcStatus(s.type));
+  const hasHardCcNow = nextStatuses.some((s) => isHardCcStatus(s.type));
+
+  if (hadHardCcBefore && !hasHardCcNow) {
+    immunity = Math.max(immunity, unit.isBoss ? 2 : 1);
+  }
+
+  if (!hasHardCcNow) {
+    if (drReset > 0) {
+      drReset -= 1;
+    }
+    if (drReset <= 0) {
+      chain = 0;
+    }
+  }
+
+  return {
+    hardCcImmunityTurns: immunity,
+    hardCcChainCount: chain,
+    hardCcDrResetTurns: drReset,
+  };
+}
+
+export interface ComboActionCandidate {
+  combo: ComboSkillDef;
+  partner: BattleUnit;
+  tx: number;
+  ty: number;
+  hitCount: number;
+  totalExpectedDamage: number;
+  expectedKills: number;
+  score: number;
+}
+
+export function selectBestComboActionForUnit(params: {
+  caster: BattleUnit;
+  allUnits: BattleUnit[];
+  tiles: TerrainType[][];
+  bonds: Record<string, BondState>;
+  weather: WeatherType;
+  formationId: FormationId;
+  formationLevels?: Record<FormationId, number>;
+  formationLevel?: number;
+  doctrine?: AutoBattleDoctrine;
+  cols?: number;
+  rows?: number;
+}): ComboActionCandidate | null {
+  const {
+    caster,
+    allUnits,
+    tiles,
+    bonds,
+    weather,
+    formationId,
+    formationLevels,
+    formationLevel = 1,
+    doctrine = 'BALANCED',
+    cols = tiles[0]?.length ?? 8,
+    rows = tiles.length || 5,
+  } = params;
+
+  const readyCombos = getAvailableComboSkillsForUnit({
+    caster,
+    allUnits,
+    bonds,
+  });
+  if (readyCombos.length === 0) return null;
+
+  const aliveEnemies = allUnits.filter((u) => u.team === 'ENEMY' && u.hp > 0);
+  if (aliveEnemies.length === 0) return null;
+
+  const resolvedForm = caster.formationId ?? formationId;
+  const docLv = formationLevels?.[resolvedForm] ?? formationLevel;
+  const fBonus = getFormationRowBonus(resolvedForm, caster.row, docLv);
+
+  let best: ComboActionCandidate | null = null;
+
+  for (const { combo, partner } of readyCombos) {
+    const comboType = combo.type ?? 'PHYSICAL';
+    const casterPower = comboType === 'STRATAGEM' ? caster.stats.mag : caster.stats.atk;
+    const partnerPower =
+      comboType === 'STRATAGEM'
+        ? Math.max(partner.stats.mag, partner.stats.atk * 0.75)
+        : Math.max(partner.stats.atk, partner.stats.mag * 0.75);
+    const combinedPower = (casterPower + partnerPower * 0.48) * fBonus.skillMult;
+
+    for (let cy = 0; cy < rows; cy++) {
+      for (let cx = 0; cx < cols; cx++) {
+        if (manhattanDist(caster.x, caster.y, cx, cy) > combo.range) continue;
+        const hitEnemies = aliveEnemies.filter(
+          (e) => manhattanDist(e.x, e.y, cx, cy) <= combo.aoeRadius
+        );
+        if (hitEnemies.length === 0) continue;
+
+        let totalExpectedDamage = 0;
+        let expectedKills = 0;
+        let statusScore = 0;
+        let bossHitBonus = 0;
+
+        for (const enemy of hitEnemies) {
+          const elemMult = getElementMultiplier(
+            combo.element,
+            enemy.element,
+            weather,
+            tiles[enemy.y]?.[enemy.x] ?? 'PLAIN'
+          ).mult;
+          const defTerm =
+            comboType === 'STRATAGEM'
+              ? enemy.stats.def * 0.35 + (enemy.stats.magDef ?? 0) * 0.55
+              : enemy.stats.def * 0.48;
+          const dmgRedMult = 1 - Math.min(0.45, (enemy.stats.dmgReductionPct ?? 0) / 100);
+          const shieldMult = enemy.statuses.some((s) => s.type === 'SHIELD') ? 0.75 : 1;
+          const estDmg = Math.max(
+            40,
+            Math.round(
+              (combinedPower * combo.powerRatio * 0.72 - defTerm) *
+                elemMult *
+                dmgRedMult *
+                shieldMult
+            )
+          );
+          const effectiveDmg = Math.min(enemy.hp, estDmg);
+          totalExpectedDamage += effectiveDmg;
+          if (enemy.hp <= estDmg) {
+            expectedKills += 1;
+          }
+          if (enemy.isBoss) {
+            bossHitBonus += doctrine === 'AGGRESSIVE' ? 35 : 22;
+          }
+          if (combo.statusEffect && enemy.hp > estDmg) {
+            const chance = combo.statusChance ?? 1;
+            const alreadyHas = enemy.statuses.some((s) => s.type === combo.statusEffect);
+            const ccBlocked =
+              isHardCcStatus(combo.statusEffect) && (enemy.hardCcImmunityTurns ?? 0) > 0;
+            if (!alreadyHas && !ccBlocked) {
+              const baseUtility =
+                combo.statusEffect === 'STUN' || combo.statusEffect === 'CONFUSION'
+                  ? enemy.isBoss
+                    ? 72
+                    : 54
+                  : combo.statusEffect === 'ROUT' || combo.statusEffect === 'MORALE_DOWN'
+                  ? 32
+                  : combo.statusEffect === 'BURN'
+                  ? 28
+                  : 22;
+              const docMult = doctrine === 'DEFENSIVE' ? 1.25 : 1.0;
+              statusScore += baseUtility * chance * docMult;
+            }
+          }
+        }
+
+        const casterSpAfter = caster.sp - combo.spCost;
+        const partnerSpAfter = partner.sp - COMBO_PARTNER_SP_COST;
+        const spConservWeight = doctrine === 'DEFENSIVE' ? 1.2 : 0.9;
+        const spPenalty =
+          (combo.spCost + COMBO_PARTNER_SP_COST * 0.5) * spConservWeight +
+          (casterSpAfter < 15 ? 18 : 0) +
+          (partnerSpAfter < 15 ? 24 : 0);
+        const cdPenalty = (combo.cooldown ?? 3) * 6;
+        const dmgWeight = doctrine === 'AGGRESSIVE' ? 0.55 : 0.45;
+        const killWeight = doctrine === 'AGGRESSIVE' ? 185 : 155;
+
+        const score =
+          totalExpectedDamage * dmgWeight +
+          expectedKills * killWeight +
+          hitEnemies.length * 42 +
+          bossHitBonus +
+          statusScore -
+          spPenalty -
+          cdPenalty +
+          combo.range * 3;
+
+        const cand: ComboActionCandidate = {
+          combo,
+          partner,
+          tx: cx,
+          ty: cy,
+          hitCount: hitEnemies.length,
+          totalExpectedDamage,
+          expectedKills,
+          score,
+        };
+
+        if (
+          !best ||
+          cand.score > best.score ||
+          (cand.score === best.score &&
+            (cand.expectedKills > best.expectedKills ||
+              (cand.expectedKills === best.expectedKills &&
+                (cand.hitCount > best.hitCount ||
+                  (cand.hitCount === best.hitCount &&
+                    (cand.combo.spCost < best.combo.spCost ||
+                      (cand.combo.spCost === best.combo.spCost &&
+                        (cand.combo.id.localeCompare(best.combo.id) < 0 ||
+                          (cand.combo.id === best.combo.id &&
+                            (cand.ty < best.ty ||
+                              (cand.ty === best.ty && cand.tx < best.tx)))))))))))
+        ) {
+          best = cand;
+        }
+      }
+    }
+  }
+
+  return best;
+}
+
 
 
 

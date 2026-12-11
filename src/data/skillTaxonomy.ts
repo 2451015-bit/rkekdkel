@@ -316,6 +316,8 @@ export const EXTRA_EFFECTS_BY_SKILL_ID: Record<string, SkillExtraEffect[]> = {
   awk_moon_goddess_requiem: [
     { kind: 'ENEMY_STATUS', status: 'SLOW', turns: 2 },
   ],
+  tac_cavalry_charge: [{ kind: 'SELF_SP', amount: 6, popupLabel: '돌격 SP+6' }],
+  tg_ice_prison: [{ kind: 'ENEMY_STATUS', status: 'MORALE_DOWN', turns: 2, logLabel: '빙결 사기 저하(2턴)' }],
   tg_wind_disrupt: [{ kind: 'DISPEL_ENEMY_BUFFS' }],
   sig_xuezong_wu_chronicle: [
     { kind: 'ALLY_SP', amount: 6, radius: 2, targetScope: 'AROUND_CASTER', popupLabel: 'SP+6' },

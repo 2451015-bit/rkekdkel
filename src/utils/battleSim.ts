@@ -16,7 +16,7 @@ import {
   TRAINING_BATTLEFIELD_BUFFS,
 } from '../data/trainingOverhaulData';
 import {
-  resolveBossMechanicForMission,
+  resolveEnemyBossMechanicId,
   resolveEnemySpecialArchetype,
 } from '../data/bossMechanicsData';
 import {
@@ -58,6 +58,7 @@ import {
 import {
   CitadelGovernanceOptions,
   FULL_CLEANSE_SKILL_IDS,
+  MAX_DEPLOY_UNITS,
   MAX_EQUIPPED_SKILLS,
   NEGATIVE_STATUS_TYPES,
   POSITIVE_STATUS_TYPES,
@@ -71,15 +72,14 @@ import {
   calculateEnemyDerived,
   calculateHeroCoreAndDerived,
   computeCitadelStratagemOpBonus,
-  computeEffectiveStatusChance,
   computeSupportSkillSpBonuses,
   computeYellowTurbanWoundedReturnPulse,
+  evaluateAndApplyUnitStatus,
   evaluateCollections,
   evaluateLegionResonance,
   evaluateMasterTreasureLoadout,
   executeUnifiedBossMechanicTurn,
   executeUnifiedComboSkill,
-  getAvailableComboSkillsForUnit,
   getBaekmaCounterBlockChance,
   getBingzhouCritMultiplier,
   getBingzhouCritSplashProfile,
@@ -124,22 +124,24 @@ import {
   getYeonjuArrowCount,
   isCheonsimRegimentUnit,
   isGuixinRegimentUnit,
+  isHardCcStatus,
+  isHpAtOrBelowPct,
   isRearSupportAllyUnit,
   isSimgongCampUnit,
   manhattanDist,
   unitHasSkill,
   normalizeSpecialRegiments,
   previewAttackDamage,
+  resolveBattleSpawnPositions,
   resolvePhysicalLinkAttackCandidates,
   resolveSimgongConsecutiveStrikes,
+  selectBestComboActionForUnit,
+  syncPostHardCcImmunityOnStatusClear,
+  tickUnitCcStateOnTurnEnd,
   unitHasArmor,
   unitHasTreasure,
   unitHasWeapon,
 } from './combatMath';
-
-const COLS = 8;
-const ROWS = 5;
-const LANE_Y = [0, 1, 3, 4];
 
 const DEFAULT_BUILDINGS: Record<BuildingId, number> = {
   grand_citadel: 0,
@@ -588,6 +590,8 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
   }
 
   const tiles: TerrainType[][] = mission.tiles.map((r) => [...r]);
+  const rows = tiles.length || 5;
+  const cols = tiles[0]?.length ?? 8;
   const enemyFormationId: FormationId = mission.enemyFormationId ?? 'SQUARE';
   const enemyFormationLv = Math.min(5, Math.max(1, Math.ceil(mission.difficulty / 2)));
   const formationId = preset.formationId;
@@ -609,7 +613,6 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
   const tbBuff = mission.trainingBattlefieldBuffId
     ? TRAINING_BATTLEFIELD_BUFFS[mission.trainingBattlefieldBuffId]
     : undefined;
-  const resolvedBossMechanic = resolveBossMechanicForMission(mission);
   const readinessStanceId: CitadelReadinessStanceId = preset.readinessStanceId ?? 'NORMAL_GARRISON';
   const readinessStanceDef = getCitadelReadinessStanceDef(readinessStanceId);
   const stratagemEval = computeCitadelStratagemOpBonus({
@@ -624,7 +627,16 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     preset.citadelGovernance?.strategyTechLevels
   );
   const edictSet = new Set(preset.edicts);
-  const activeHeroIds = preset.slots.map((s) => s.heroId);
+  const activeSlots = preset.slots
+    .filter((s) => Boolean(preset.roster[s.heroId] && HERO_TEMPLATES[s.heroId]))
+    .slice(0, MAX_DEPLOY_UNITS);
+  const spawnPositions = resolveBattleSpawnPositions({
+    allySlots: activeSlots,
+    enemies: mission.enemies,
+    cols,
+    rows,
+  });
+  const activeHeroIds = activeSlots.map((s) => s.heroId);
   const squadSynergies = getSquadSynergySummary(activeHeroIds);
   const synAtkPct = squadSynergies.reduce((acc, s) => acc + s.atkPct, 0);
   const synMagPct = squadSynergies.reduce((acc, s) => acc + s.magPct, 0);
@@ -633,9 +645,9 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
   const synStartSp = squadSynergies.reduce((acc, s) => acc + s.startSp, 0);
   const synCrit = squadSynergies.reduce((acc, s) => acc + s.critBonus, 0);
   const colEval = evaluateCollections(preset.roster, preset.inventory);
-  const hasAuraTeam = preset.slots.some((s) => preset.roster[s.heroId]?.activeTraits.includes('benevolent_aura'));
+  const hasAuraTeam = activeSlots.some((s) => preset.roster[s.heroId]?.activeTraits.includes('benevolent_aura'));
 
-  const allies: BattleUnit[] = preset.slots.map((slot) => {
+  const allies: BattleUnit[] = activeSlots.map((slot, allyIdx) => {
     const hero = preset.roster[slot.heroId];
     const tpl = HERO_TEMPLATES[slot.heroId];
     const activeTroopClass = getHeroActiveTroopClass(hero, preset.inventory);
@@ -882,8 +894,8 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       stats: derived,
       hp: derived.maxHp,
       sp: startSp,
-      x: slot.row === 'FRONT' ? 1 : 0,
-      y: LANE_Y[slot.lane % 4],
+      x: spawnPositions.allyCoords[allyIdx]?.x ?? (slot.row === 'FRONT' ? 1 : 0),
+      y: spawnPositions.allyCoords[allyIdx]?.y ?? (allyIdx % rows),
       movedDistThisTurn: 0,
       hasMoved: false,
       hasActed: false,
@@ -942,6 +954,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
   });
 
   const fallbackEnemy = Object.values(ENEMY_TEMPLATES)[0];
+  let bossOrderCounter = 0;
   const enemies: BattleUnit[] = mission.enemies.map((e, idx) => {
     const tpl = ENEMY_TEMPLATES[e.enemyTemplateId] ?? fallbackEnemy;
     const baseDerivedRaw = calculateEnemyDerived(tpl.id, e.troopClass, e.level, e.isBoss, mission.difficulty);
@@ -979,6 +992,13 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       enemySp = Math.max(0, enemySp - 25);
     }
 
+    const spawnPos = spawnPositions.enemyCoords[idx] ?? {
+      x: e.x,
+      y: e.y,
+      row: (e.x <= 6 ? 'FRONT' : 'BACK') as 'FRONT' | 'BACK',
+    };
+    const bossMechId = e.isBoss ? resolveEnemyBossMechanicId(mission, e, bossOrderCounter++) : undefined;
+
     return {
       uid: `enemy_${idx}_${tpl.id}`,
       heroId: tpl.id,
@@ -987,11 +1007,11 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       era: e.era ?? tpl.era,
       portraitUrl: tpl.portraitUrl,
       team: 'ENEMY',
-      row: e.x <= 6 ? 'FRONT' : 'BACK',
+      row: spawnPos.row,
       formationId: enemyFormationId,
       isBoss: e.isBoss,
       specialEnemyArchetypeId: archId,
-      bossSkillMechanicId: e.isBoss ? (e.bossSkillMechanicId ?? resolvedBossMechanic?.id) : undefined,
+      bossSkillMechanicId: bossMechId,
       level: e.level,
       troopClass: e.troopClass,
       element: e.element,
@@ -1000,8 +1020,8 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       stats: enemyStats,
       hp: enemyHp,
       sp: enemySp,
-      x: e.x,
-      y: e.y,
+      x: spawnPos.x,
+      y: spawnPos.y,
       movedDistThisTurn: 0,
       hasMoved: false,
       hasActed: false,
@@ -1026,31 +1046,15 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     attacker?: BattleUnit,
     baseChance = 1
   ): boolean => {
-    let effectiveTurns = turns;
-    if (NEGATIVE_STATUS_TYPES.includes(type)) {
-      if (unitHasTreasure(u, 'hlm_mythic_dragon_crown') && rng() < 0.48) return false;
-      if (unitHasTreasure(u, 'hlm_fengchi_crown') && rng() < 0.4) return false;
-      const eff = computeEffectiveStatusChance(baseChance, attacker, u, type, units);
-      if (eff < 1 && rng() >= eff) return false;
-      if (
-        attacker &&
-        attacker.specialRegimentId === 'simgong_guixin' &&
-        attacker.specialRegimentHeirloomActive &&
-        (type === 'MORALE_DOWN' || type === 'ROUT' || type === 'CONFUSION')
-      ) {
-        effectiveTurns += 1;
-      }
-      if (
-        effectiveTurns > 1 &&
-        u.team === 'ALLY' &&
-        (u.debuffMitigation?.debuffDurationReduceChance ?? 0) > 0 &&
-        rng() < (u.debuffMitigation?.debuffDurationReduceChance ?? 0)
-      ) {
-        effectiveTurns = Math.max(1, effectiveTurns - 1);
-      }
-    }
-    u.statuses = [...u.statuses.filter((s) => s.type !== type), { type, turns: effectiveTurns }];
-    return true;
+    return evaluateAndApplyUnitStatus({
+      unit: u,
+      statusType: type,
+      turns,
+      attacker,
+      allUnits: units,
+      baseChance,
+      rng,
+    }).applied;
   };
 
   // 현무철옹위 학소 전승 개전 수호: 자신 및 반경 3칸 후방지원 아군에게 2턴 SHIELD + DEF_UP
@@ -1284,7 +1288,11 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         for (const ally of units) {
           if (ally.team === caster.team && ally.hp > 0 && manhattanDist(ally.x, ally.y, caster.x, caster.y) <= 2) {
             const negIdx = ally.statuses.findIndex((s) => NEGATIVE_STATUS_TYPES.includes(s.type));
-            if (negIdx >= 0) ally.statuses = ally.statuses.filter((_, i) => i !== negIdx);
+            if (negIdx >= 0) {
+              const hadHardCcBefore = ally.statuses.some((s) => isHardCcStatus(s.type));
+              ally.statuses = ally.statuses.filter((_, i) => i !== negIdx);
+              syncPostHardCcImmunityOnStatusClear(ally, hadHardCcBefore);
+            }
             applyStatus(ally, 'SHIELD', 2);
             ally.hp = Math.min(ally.stats.maxHp, ally.hp + Math.max(8, Math.round(ally.stats.maxHp * healPct)));
           }
@@ -1368,7 +1376,11 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         for (const ally of units) {
           if (ally.team === caster.team && ally.hp > 0 && manhattanDist(ally.x, ally.y, caster.x, caster.y) <= 2) {
             const negIdx = ally.statuses.findIndex((s) => NEGATIVE_STATUS_TYPES.includes(s.type));
-            if (negIdx >= 0) ally.statuses = ally.statuses.filter((_, i) => i !== negIdx);
+            if (negIdx >= 0) {
+              const hadHardCcBefore = ally.statuses.some((s) => isHardCcStatus(s.type));
+              ally.statuses = ally.statuses.filter((_, i) => i !== negIdx);
+              syncPostHardCcImmunityOnStatusClear(ally, hadHardCcBefore);
+            }
             applyStatus(ally, 'SHIELD', 2);
             ally.hp = Math.min(ally.stats.maxHp, ally.hp + Math.max(8, Math.round(ally.stats.maxHp * healPct)));
           }
@@ -1575,7 +1587,11 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     if (skill.id === 'reg_cheonsim_cataclysm' && caster.hp > 0) {
       for (const ally of affected.filter((u) => u.team === caster.team)) {
         const negIdx = ally.statuses.findIndex((s) => NEGATIVE_STATUS_TYPES.includes(s.type));
-        if (negIdx >= 0) ally.statuses = ally.statuses.filter((_, i) => i !== negIdx);
+        if (negIdx >= 0) {
+          const hadHardCcBefore = ally.statuses.some((s) => isHardCcStatus(s.type));
+          ally.statuses = ally.statuses.filter((_, i) => i !== negIdx);
+          syncPostHardCcImmunityOnStatusClear(ally, hadHardCcBefore);
+        }
         applyStatus(ally, 'ATK_UP', 2);
         applyStatus(ally, 'SHIELD', 2);
         ally.hp = Math.min(ally.stats.maxHp, ally.hp + Math.max(14, Math.round(ally.stats.maxHp * 0.14)));
@@ -2026,7 +2042,11 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         for (const ally of triageAllies) {
           ally.hp = Math.min(ally.stats.maxHp, ally.hp + Math.max(8, Math.round(ally.stats.maxHp * healPct)));
           const negIdx = ally.statuses.findIndex((s) => NEGATIVE_STATUS_TYPES.includes(s.type));
-          if (negIdx >= 0) ally.statuses = ally.statuses.filter((_, i) => i !== negIdx);
+          if (negIdx >= 0) {
+            const hadHardCcBefore = ally.statuses.some((s) => isHardCcStatus(s.type));
+            ally.statuses = ally.statuses.filter((_, i) => i !== negIdx);
+            syncPostHardCcImmunityOnStatusClear(ally, hadHardCcBefore);
+          }
           ally.sp = Math.min(ally.stats.maxSp, ally.sp + 6);
         }
       }
@@ -2039,7 +2059,9 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         u.debuffMitigation.stunEarlyClearChance > 0 &&
         rng() < u.debuffMitigation.stunEarlyClearChance
       ) {
+        const hadHardCcBefore = u.statuses.some((s) => isHardCcStatus(s.type));
         u.statuses = u.statuses.filter((s) => s.type !== 'STUN');
+        syncPostHardCcImmunityOnStatusClear(u, hadHardCcBefore);
       }
       const negIdx = u.statuses.findIndex((s) => NEGATIVE_STATUS_TYPES.includes(s.type));
       if (
@@ -2047,7 +2069,9 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         u.debuffMitigation.turnCleanseChance > 0 &&
         rng() < u.debuffMitigation.turnCleanseChance
       ) {
+        const hadHardCcBefore = u.statuses.some((s) => isHardCcStatus(s.type));
         u.statuses = u.statuses.filter((_, idx) => idx !== negIdx);
+        syncPostHardCcImmunityOnStatusClear(u, hadHardCcBefore);
         if (u.debuffMitigation.turnCleanseHealRatio > 0) {
           u.hp = Math.min(
             u.stats.maxHp,
@@ -2087,10 +2111,10 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
           (u) =>
             u.team === 'ALLY' &&
             u.hp > 0 &&
-            (u.hp <= u.stats.maxHp * 0.58 ||
+            (isHpAtOrBelowPct(u.hp, u.stats.maxHp, 58) ||
               (isCleanseHeal &&
                 u.statuses.some((s) => NEGATIVE_STATUS_TYPES.includes(s.type)) &&
-                u.hp <= u.stats.maxHp * 0.9)) &&
+                isHpAtOrBelowPct(u.hp, u.stats.maxHp, 90))) &&
             manhattanDist(ally.x, ally.y, u.x, u.y) <= healSk.range
         );
         if (injured) {
@@ -2142,7 +2166,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       if (curDist > curEffRange && !ally.hasMoved) {
         let bestPos = { x: ally.x, y: ally.y };
         let bestD = curDist;
-        const reach = getReachableTiles({ unit: ally, units, tiles, cols: COLS, rows: ROWS });
+        const reach = getReachableTiles({ unit: ally, units, tiles, cols, rows });
         for (const key of reach) {
           const [x, y] = key.split(',').map(Number);
           const dToEnemy = manhattanDist(x, y, bestTarget.x, bestTarget.y);
@@ -2163,14 +2187,18 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       }
 
       const distAfterMove = manhattanDist(ally.x, ally.y, bestTarget.x, bestTarget.y);
-      const readyCombos = getAvailableComboSkillsForUnit({
+      const chosenCombo = selectBestComboActionForUnit({
         caster: ally,
         allUnits: units,
+        tiles,
         bonds,
+        weather: mission.weather,
+        formationId,
+        formationLevels,
+        formationLevel: preset.formationLevel,
+        cols,
+        rows,
       });
-      const chosenCombo = readyCombos
-        .filter(({ combo }) => distAfterMove <= combo.range)
-        .sort((a, b) => b.combo.powerRatio - a.combo.powerRatio)[0];
 
       const allySkills = allyAllSkillIds
         .map((sid) => SKILLS[sid])
@@ -2186,8 +2214,8 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
           caster: ally,
           partner: chosenCombo.partner,
           combo: chosenCombo.combo,
-          tx: bestTarget.x,
-          ty: bestTarget.y,
+          tx: chosenCombo.tx,
+          ty: chosenCombo.ty,
           allUnits: units,
           tiles,
           weather: mission.weather,
@@ -2218,7 +2246,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       if (enemy.hp <= 0) continue;
       if (enemy.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) continue;
 
-      if (enemy.isBoss && mission.difficulty >= 3 && enemy.hp <= enemy.stats.maxHp * 0.58 && !enragedBossUids.has(enemy.uid)) {
+      if (enemy.isBoss && mission.difficulty >= 3 && isHpAtOrBelowPct(enemy.hp, enemy.stats.maxHp, 58) && !enragedBossUids.has(enemy.uid)) {
         enragedBossUids.add(enemy.uid);
         applyStatus(enemy, 'ATK_UP', 2);
         if (mission.difficulty >= 5) applyStatus(enemy, 'SHIELD', 1);
@@ -2335,7 +2363,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         };
         let bestPos = { x: enemy.x, y: enemy.y };
         let bestPosScore = scorePos(enemy.x, enemy.y);
-        const reach = getReachableTiles({ unit: enemy, units, tiles, cols: COLS, rows: ROWS });
+        const reach = getReachableTiles({ unit: enemy, units, tiles, cols, rows });
         for (const key of reach) {
           const [x, y] = key.split(',').map(Number);
           const sc = scorePos(x, y);
@@ -2487,7 +2515,9 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
 
       const nextCd: Record<string, number> = {};
       for (const [k, v] of Object.entries(u.cooldowns)) if (v > 1) nextCd[k] = v - 1;
+      const prevStatuses = u.statuses;
       const nextStatuses = u.statuses.map((s) => ({ ...s, turns: s.turns - 1 })).filter((s) => s.turns > 0);
+      const ccTick = tickUnitCcStateOnTurnEnd({ unit: u, prevStatuses, nextStatuses });
       const baseRegen = TROOP_CLASSES[u.troopClass].family === 'STRATEGIST' ? 18 : 12;
       const formRegen = u.team === 'ALLY' ? getFormationRowBonus(formationId, u.row, preset.formationLevel).spPerTurn : 0;
       const regSp = u.team === 'ALLY' && u.specialRegimentId ? getSpecialRegimentBonusesForLevel(u.specialRegimentId, u.specialRegimentLevel ?? 1).totals.spPerTurn ?? 0 : 0;
@@ -2544,6 +2574,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         isGuarding: false,
         cooldowns: nextCd,
         statuses: nextStatuses,
+        ...ccTick,
       };
     });
 

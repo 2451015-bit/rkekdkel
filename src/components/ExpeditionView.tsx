@@ -593,7 +593,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
               compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'
             }`}
           >
-            출정 <strong className="text-[#E5BC66]">{formationSlots.length}</strong>/8
+            출정 <strong className="text-[#E5BC66]">{formationSlots.length}</strong>/20
           </span>
           <button
             type="button"
@@ -1350,7 +1350,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                 }`}
               >
                 <Swords className="w-4 h-4" />
-                <span>출정 개시 ({formationSlots.length}/8)</span>
+                <span>출정 개시 ({formationSlots.length}/20)</span>
               </button>
 
               {onSweepMission && sweepStatus && (
@@ -1781,7 +1781,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                 className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-gradient-to-r from-[#B83232] via-[#D64242] to-[#B83232] hover:brightness-110 border border-[#E8A559]/75 text-xs font-bold text-[#FFF7E8] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Swords className="w-3.5 h-3.5" />
-                <span>출정 개시 ({formationSlots.length}/8)</span>
+                <span>출정 개시 ({formationSlots.length}/20)</span>
               </button>
             </div>
           </div>

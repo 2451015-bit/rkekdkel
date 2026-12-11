@@ -1204,11 +1204,11 @@ export const SPARRING_SCENARIOS: MissionDef[] = [
 export function buildSparringPartyFromSave(save: GameSaveState): SimPartyPreset {
   const slots =
     save.formationSlots && save.formationSlots.length > 0
-      ? save.formationSlots.slice(0, 8)
-      : (save.deployedIds ?? []).slice(0, 8).map((heroId, idx) => ({
+      ? save.formationSlots.slice(0, 20)
+      : (save.deployedIds ?? []).slice(0, 20).map((heroId, idx) => ({
           heroId,
-          row: (idx < 4 ? 'FRONT' : 'BACK') as 'FRONT' | 'BACK',
-          lane: idx % 4,
+          row: (idx < 10 ? 'FRONT' : 'BACK') as 'FRONT' | 'BACK',
+          lane: idx % 10,
         }));
   const bondValues = Object.values(save.bonds ?? {});
   const avgBondLv =

@@ -130,13 +130,20 @@ const ALL_BOSS_MECHANIC_IDS: BossSkillMechanicId[] = [
   'FROST_SHACKLE',
 ];
 
-export function resolveBossMechanicForMission(mission: MissionDef): BossSkillMechanicDef | null {
-  if (mission.hegemonyBossMechanicId && BOSS_SKILL_MECHANICS[mission.hegemonyBossMechanicId]) {
-    return BOSS_SKILL_MECHANICS[mission.hegemonyBossMechanicId];
+export function resolveBossMechanicForMission(
+  mission: MissionDef,
+  bossEnemy?: MissionDef['enemies'][number],
+  bossOrderIndex = 0
+): BossSkillMechanicDef | null {
+  if (bossEnemy?.bossSkillMechanicId && BOSS_SKILL_MECHANICS[bossEnemy.bossSkillMechanicId]) {
+    return BOSS_SKILL_MECHANICS[bossEnemy.bossSkillMechanicId];
   }
-  const boss = mission.enemies.find((e) => e.isBoss);
+  const boss = bossEnemy ?? mission.enemies.find((e) => e.isBoss);
   if (boss?.bossSkillMechanicId && BOSS_SKILL_MECHANICS[boss.bossSkillMechanicId]) {
     return BOSS_SKILL_MECHANICS[boss.bossSkillMechanicId];
+  }
+  if (mission.hegemonyBossMechanicId && BOSS_SKILL_MECHANICS[mission.hegemonyBossMechanicId]) {
+    return BOSS_SKILL_MECHANICS[mission.hegemonyBossMechanicId];
   }
   // 패업(난이도 4+)·천하통일·패왕토벌전·무한등반(3층+)에서는 보스 전용 특수 스킬 시스템 자동 가동
   const qualifies =
@@ -147,12 +154,27 @@ export function resolveBossMechanicForMission(mission: MissionDef): BossSkillMec
   if (!qualifies || !boss) return null;
 
   let hash = 0;
-  const seedStr = `${mission.id}_${boss.enemyTemplateId}_${mission.difficulty}`;
+  const seedStr =
+    bossOrderIndex > 0
+      ? `${mission.id}_${boss.enemyTemplateId}_${mission.difficulty}_b${bossOrderIndex}`
+      : `${mission.id}_${boss.enemyTemplateId}_${mission.difficulty}`;
   for (let i = 0; i < seedStr.length; i++) {
     hash = (hash * 31 + seedStr.charCodeAt(i)) >>> 0;
   }
   const mechId = ALL_BOSS_MECHANIC_IDS[hash % ALL_BOSS_MECHANIC_IDS.length];
   return BOSS_SKILL_MECHANICS[mechId];
+}
+
+export function resolveEnemyBossMechanicId(
+  mission: MissionDef,
+  enemy: MissionDef['enemies'][number],
+  bossOrderIndex = 0
+): BossSkillMechanicId | undefined {
+  if (!enemy.isBoss) return undefined;
+  if (enemy.bossSkillMechanicId && BOSS_SKILL_MECHANICS[enemy.bossSkillMechanicId]) {
+    return enemy.bossSkillMechanicId;
+  }
+  return resolveBossMechanicForMission(mission, enemy, bossOrderIndex)?.id;
 }
 
 export function resolveEnemySpecialArchetype(

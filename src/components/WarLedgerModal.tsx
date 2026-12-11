@@ -301,7 +301,7 @@ export const WarLedgerModal: React.FC<WarLedgerModalProps> = ({
                     {deployedTotalPower.toLocaleString()}
                   </div>
                   <div className="text-[11px] text-[#8F806C] mt-0.5">
-                    편성 {save.formationSlots.length}/8명 · 보유 {heroRankings.length}명
+                    편성 {save.formationSlots.length}/20명 · 보유 {heroRankings.length}명
                   </div>
                 </div>
 

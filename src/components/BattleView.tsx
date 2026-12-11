@@ -67,7 +67,7 @@ import {
 } from '../data/trainingOverhaulData';
 import {
   BOSS_SKILL_MECHANICS,
-  resolveBossMechanicForMission,
+  resolveEnemyBossMechanicId,
   resolveEnemySpecialArchetype,
   SPECIAL_ENEMY_ARCHETYPES,
 } from '../data/bossMechanicsData';
@@ -116,6 +116,7 @@ import {
   COMMANDER_TACTICS,
   CitadelGovernanceOptions,
   FULL_CLEANSE_SKILL_IDS,
+  MAX_DEPLOY_UNITS,
   MAX_REGIMENT_LEVEL,
   MILITARY_BOOK_GRADE_BY_DIFFICULTY,
   NEGATIVE_STATUS_TYPES,
@@ -132,11 +133,11 @@ import {
   COMBO_PARTNER_SP_COST,
   calculateEnemyDerived,
   calculateHeroCoreAndDerived,
-  computeEffectiveStatusChance,
   canTriggerHeroDuel,
   computeCitadelStratagemOpBonus,
   computeSupportSkillSpBonuses,
   computeYellowTurbanWoundedReturnPulse,
+  evaluateAndApplyUnitStatus,
   evaluateCollections,
   evaluateDuelExchange,
   evaluateLegionResonance,
@@ -145,7 +146,6 @@ import {
   executeUnifiedComboSkill,
   getAdjacentBondedAllies,
   getAllEnemyThreatTiles,
-  getAvailableComboSkillsForUnit,
   getBaekmaCounterBlockChance,
   getBaekmaReflectDmgReduction,
   getBattleCoopForecast,
@@ -211,15 +211,21 @@ import {
   getYeonjuArrowCount,
   isCheonsimRegimentUnit,
   isGuixinRegimentUnit,
+  isHardCcStatus,
+  isHpAtOrBelowPct,
   isLubuBingzhouFullConditionActive,
   isRearSupportAllyUnit,
   isSimgongCampUnit,
   manhattanDist,
   previewAttackDamage,
+  resolveBattleSpawnPositions,
   resolvePhysicalLinkAttackCandidates,
   resolveSimgongConsecutiveStrikes,
   rollMasterTreasureBattleDrops,
+  selectBestComboActionForUnit,
   shouldShowUnitBanner,
+  syncPostHardCcImmunityOnStatusClear,
+  tickUnitCcStateOnTurnEnd,
   unitHasArmor,
   unitHasSkill,
   unitHasTreasure,
@@ -279,18 +285,6 @@ interface BattleViewProps {
   onFinishBattle: (result: BattleResultSummary, advanceDayNow?: boolean) => void;
   onRetreat: () => void;
 }
-
-const COLS = 8;
-const ROWS = 5;
-const LANE_Y = [0, 1, 3, 4];
-const GRID_CELLS: readonly { x: number; y: number; tileKey: string }[] = Array.from(
-  { length: ROWS * COLS },
-  (_, idx) => {
-    const x = idx % COLS;
-    const y = Math.floor(idx / COLS);
-    return { x, y, tileKey: `${x},${y}` };
-  }
-);
 
 type ActionMode =
   | { kind: 'MOVE_OR_ATTACK' }
@@ -857,6 +851,17 @@ export const BattleView: React.FC<BattleViewProps> = ({
     ? TRAINING_SUPPLIES[activeTrainingSupplyId]
     : null;
   const [tiles, setTiles] = useState<TerrainType[][]>(() => mission.tiles.map((row) => [...row]));
+  const rows = tiles.length || 5;
+  const cols = tiles[0]?.length ?? 8;
+  const gridCells = useMemo(
+    () =>
+      Array.from({ length: rows * cols }, (_, idx) => {
+        const x = idx % cols;
+        const y = Math.floor(idx / cols);
+        return { x, y, tileKey: `${x},${y}` };
+      }),
+    [cols, rows]
+  );
   const enemyFormationId: FormationId = mission.enemyFormationId ?? 'SQUARE';
   const enemyFormationLv = Math.min(5, Math.max(1, Math.ceil(mission.difficulty / 2)));
   const getDocLv = (fid: FormationId) => formationLevels?.[fid] ?? formationLevel;
@@ -889,8 +894,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const edictSet = useMemo(() => new Set(activeCitadelEdicts), [activeCitadelEdicts]);
 
   const activeHeroIds = useMemo(() => {
-    if (formationSlots.length > 0) return formationSlots.map((s) => s.heroId);
-    return deployedIds.slice(0, 8);
+    if (formationSlots.length > 0) return formationSlots.slice(0, MAX_DEPLOY_UNITS).map((s) => s.heroId);
+    return deployedIds.slice(0, MAX_DEPLOY_UNITS);
   }, [formationSlots, deployedIds]);
 
   const squadSynergies = useMemo(() => getSquadSynergySummary(activeHeroIds), [activeHeroIds]);
@@ -909,14 +914,23 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
   // Initialize battle units
   const [units, setUnits] = useState<BattleUnit[]>(() => {
-    const slotsToSpawn: FormationSlot[] =
+    const initRows = mission.tiles.length || 5;
+    const initCols = mission.tiles[0]?.length ?? 8;
+    const slotsToSpawnRaw: FormationSlot[] =
       formationSlots.length > 0
-        ? formationSlots.slice(0, 8)
-        : deployedIds.slice(0, 8).map((hid, idx) => ({
+        ? formationSlots.slice(0, MAX_DEPLOY_UNITS)
+        : deployedIds.slice(0, MAX_DEPLOY_UNITS).map((hid, idx) => ({
             heroId: hid,
-            row: idx < 4 ? 'FRONT' : 'BACK',
-            lane: idx % 4,
+            row: idx < 10 ? 'FRONT' : 'BACK',
+            lane: idx % 10,
           }));
+    const slotsToSpawn = slotsToSpawnRaw.filter((s) => Boolean(roster[s.heroId] && HERO_TEMPLATES[s.heroId]));
+    const spawnPositions = resolveBattleSpawnPositions({
+      allySlots: slotsToSpawn,
+      enemies: mission.enemies,
+      cols: initCols,
+      rows: initRows,
+    });
 
     const {
       atkPct: synAtkPct,
@@ -931,9 +945,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       roster[s.heroId]?.activeTraits.includes('benevolent_aura')
     );
 
-    const allies: BattleUnit[] = slotsToSpawn
-      .filter((s) => Boolean(roster[s.heroId]))
-      .map((slot) => {
+    const allies: BattleUnit[] = slotsToSpawn.map((slot, allyIdx) => {
         const hero = roster[slot.heroId];
         const tpl = HERO_TEMPLATES[slot.heroId];
         const activeTroopClass = getHeroActiveTroopClass(hero, inventory);
@@ -1206,8 +1218,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
           stats: derived,
           hp: derived.maxHp,
           sp: startSp,
-          x: slot.row === 'FRONT' ? 1 : 0,
-          y: LANE_Y[slot.lane % 4],
+          x: spawnPositions.allyCoords[allyIdx]?.x ?? (slot.row === 'FRONT' ? 1 : 0),
+          y: spawnPositions.allyCoords[allyIdx]?.y ?? (allyIdx % initRows),
           movedDistThisTurn: 0,
           hasMoved: false,
           hasActed: false,
@@ -1263,6 +1275,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       });
 
     const fallbackEnemy = Object.values(ENEMY_TEMPLATES)[0];
+    let bossOrderCounter = 0;
     const enemies: BattleUnit[] = mission.enemies.map((e, idx) => {
       const tpl = ENEMY_TEMPLATES[e.enemyTemplateId] ?? fallbackEnemy;
       const baseDerived = calculateEnemyDerived(tpl.id, e.troopClass, e.level, e.isBoss, mission.difficulty);
@@ -1282,9 +1295,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
       }
 
       const archetypeDef = resolveEnemySpecialArchetype(mission, idx, e.isBoss);
-      const bossMechDef = e.isBoss ? resolveBossMechanicForMission(mission) : null;
       const archetypeId = archetypeDef?.id;
-      const bossMechanicId = bossMechDef?.id;
+      const bossMechanicId = e.isBoss
+        ? resolveEnemyBossMechanicId(mission, e, bossOrderCounter++)
+        : undefined;
+      const spawnPos = spawnPositions.enemyCoords[idx] ?? {
+        x: e.x,
+        y: e.y,
+        row: (e.x <= 6 ? 'FRONT' : 'BACK') as 'FRONT' | 'BACK',
+      };
       const enemyStats = applyEnemyArchetypeToStats(baseDerived, archetypeId);
       const enemyStatuses: BattleUnit['statuses'] = [];
       let enemyHp = enemyStats.maxHp;
@@ -1316,7 +1335,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         era: e.era ?? tpl.era,
         portraitUrl: tpl.portraitUrl,
         team: 'ENEMY',
-        row: e.x <= 6 ? 'FRONT' : 'BACK',
+        row: spawnPos.row,
         formationId: enemyFormationId,
         isBoss: e.isBoss,
         specialEnemyArchetypeId: archetypeId,
@@ -1329,8 +1348,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
         stats: enemyStats,
         hp: enemyHp,
         sp: enemySp,
-        x: e.x,
-        y: e.y,
+        x: spawnPos.x,
+        y: spawnPos.y,
         movedDistThisTurn: 0,
         hasMoved: false,
         hasActed: false,
@@ -1471,12 +1490,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
         turn: 1,
       });
     }
+    let logBossIdx = 0;
     const bossUnitsWithMech = mission.enemies
-      .map((e, idx) => ({
-        name: e.name,
-        mech: e.isBoss ? resolveBossMechanicForMission(mission) : null,
-        arch: resolveEnemySpecialArchetype(mission, idx, e.isBoss),
-      }))
+      .map((e, idx) => {
+        const bMechId = e.isBoss ? resolveEnemyBossMechanicId(mission, e, logBossIdx++) : undefined;
+        return {
+          name: e.name,
+          mech: bMechId ? BOSS_SKILL_MECHANICS[bMechId] : null,
+          arch: resolveEnemySpecialArchetype(mission, idx, e.isBoss),
+        };
+      })
       .filter((item) => item.mech || item.arch);
     bossUnitsWithMech.forEach((item, idx) => {
       if (item.mech) {
@@ -2017,11 +2040,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
       unit: selectedUnit,
       units,
       tiles,
-      cols: COLS,
-      rows: ROWS,
+      cols,
+      rows,
       budgetOverride: cantoMode ? cantoBudget : undefined,
     });
-  }, [selectedUnit, phase, actionMode, units, tiles, cantoUnitUid]);
+  }, [selectedUnit, phase, actionMode, units, tiles, cantoUnitUid, cols, rows]);
 
   // Combo Skill Options & Available Combo Skills for currently selected unit
   const comboOptionsForSelected = useMemo(
@@ -2054,8 +2077,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
     const keys = new Set<string>();
     for (const t of bossTelegraphs) {
       if (!t.triggersThisEnemyPhase || t.dangerRadius <= 0 || t.dangerRadius >= 99) continue;
-      for (let ty = 0; ty < ROWS; ty++) {
-        for (let tx = 0; tx < COLS; tx++) {
+      for (let ty = 0; ty < rows; ty++) {
+        for (let tx = 0; tx < cols; tx++) {
           if (manhattanDist(tx, ty, t.bossX, t.bossY) <= t.dangerRadius) {
             keys.add(`${tx}_${ty}`);
           }
@@ -2063,7 +2086,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       }
     }
     return keys;
-  }, [bossTelegraphs]);
+  }, [bossTelegraphs, cols, rows]);
 
   // Auto-advance focus to next ready ally after acting
   const advanceFocusToNextReadyAlly = (nextUnits: BattleUnit[], justActedUid: string) => {
@@ -2631,42 +2654,21 @@ export const BattleView: React.FC<BattleViewProps> = ({
     allUnits?: BattleUnit[],
     baseChance = 1
   ): boolean => {
-    let effectiveTurns = turns;
-    if (NEGATIVE_STATUS_TYPES.includes(statusType)) {
-      if (unitHasTreasure(unitRef, 'hlm_mythic_dragon_crown') && Math.random() < 0.48) {
-        spawnPopup(unitRef.x, unitRef.y, '진룡 저항!', 'INFO');
-        return false;
+    const res = evaluateAndApplyUnitStatus({
+      unit: unitRef,
+      statusType,
+      turns,
+      attacker,
+      allUnits: allUnits ?? units,
+      baseChance,
+      rng: Math.random,
+    });
+    if (!res.applied) {
+      if (res.popupText) {
+        spawnPopup(unitRef.x, unitRef.y, res.popupText, 'INFO');
       }
-      if (unitHasTreasure(unitRef, 'hlm_fengchi_crown') && Math.random() < 0.4) {
-        spawnPopup(unitRef.x, unitRef.y, '자금 저항!', 'INFO');
-        return false;
-      }
-      const effChance = computeEffectiveStatusChance(baseChance, attacker, unitRef, statusType, allUnits ?? units);
-      if (effChance < 1 && Math.random() >= effChance) {
-        spawnPopup(unitRef.x, unitRef.y, '상태 저항!', 'INFO');
-        return false;
-      }
-      if (
-        attacker &&
-        attacker.specialRegimentId === 'simgong_guixin' &&
-        attacker.specialRegimentHeirloomActive &&
-        (statusType === 'MORALE_DOWN' || statusType === 'ROUT' || statusType === 'CONFUSION')
-      ) {
-        effectiveTurns += 1;
-      }
-      if (
-        effectiveTurns > 1 &&
-        unitRef.team === 'ALLY' &&
-        (unitRef.debuffMitigation?.debuffDurationReduceChance ?? 0) > 0 &&
-        Math.random() < (unitRef.debuffMitigation?.debuffDurationReduceChance ?? 0)
-      ) {
-        effectiveTurns = Math.max(1, effectiveTurns - 1);
-      }
+      return false;
     }
-    unitRef.statuses = [
-      ...unitRef.statuses.filter((s) => s.type !== statusType),
-      { type: statusType, turns: effectiveTurns },
-    ];
     spawnPopup(unitRef.x, unitRef.y, STATUS_SHORT[statusType] ?? '', 'INFO');
     return true;
   };
@@ -3788,7 +3790,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
           if (ally.team === casterRef.team && ally.hp > 0 && manhattanDist(ally.x, ally.y, casterRef.x, casterRef.y) <= 2) {
             const negIdx = ally.statuses.findIndex((s) => NEGATIVE_STATUS_TYPES.includes(s.type));
             if (negIdx >= 0) {
+              const hadHardCcBefore = ally.statuses.some((s) => isHardCcStatus(s.type));
               ally.statuses = ally.statuses.filter((_, idx) => idx !== negIdx);
+              syncPostHardCcImmunityOnStatusClear(ally, hadHardCcBefore);
               cleansedCount += 1;
             }
             ally.statuses = [...ally.statuses.filter((s) => s.type !== 'SHIELD'), { type: 'SHIELD', turns: 2 }];
@@ -3957,7 +3961,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
           if (ally.team === casterRef.team && ally.hp > 0 && manhattanDist(ally.x, ally.y, casterRef.x, casterRef.y) <= 2) {
             const negIdx = ally.statuses.findIndex((s) => NEGATIVE_STATUS_TYPES.includes(s.type));
             if (negIdx >= 0) {
+              const hadHardCcBefore = ally.statuses.some((s) => isHardCcStatus(s.type));
               ally.statuses = ally.statuses.filter((_, idx) => idx !== negIdx);
+              syncPostHardCcImmunityOnStatusClear(ally, hadHardCcBefore);
             }
             ally.statuses = [...ally.statuses.filter((s) => s.type !== 'SHIELD'), { type: 'SHIELD', turns: 2 }];
             const sancHeal = Math.max(8, Math.round(ally.stats.maxHp * healPct));
@@ -4573,7 +4579,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
           .forEach((ally) => {
             const negIdx = ally.statuses.findIndex((s) => NEGATIVE_STATUS_TYPES.includes(s.type));
             if (negIdx >= 0) {
+              const hadHardCcBefore = ally.statuses.some((s) => isHardCcStatus(s.type));
               ally.statuses = ally.statuses.filter((_, idx) => idx !== negIdx);
+              syncPostHardCcImmunityOnStatusClear(ally, hadHardCcBefore);
             }
             ally.statuses = [
               ...ally.statuses.filter((s) => s.type !== 'ATK_UP' && s.type !== 'SHIELD'),
@@ -5395,7 +5403,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         for (let dx = -1; dx <= 1; dx += 1) {
           const cx = targetX + dx;
           const cy = targetY + dy;
-          if (cx < 0 || cx >= COLS || cy < 0 || cy >= ROWS) continue;
+          if (cx < 0 || cx >= cols || cy < 0 || cy >= rows) continue;
           if (nextTiles[cy][cx] === 'PLAIN' || nextTiles[cy][cx] === 'FOREST') {
             nextTiles[cy][cx] = 'SCORCHED';
           }
@@ -5740,6 +5748,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             if (v > 1) nextCd[k] = v - 1;
           }
 
+          const prevStatuses = u.statuses;
           let nextStatuses = u.statuses
             .map((s) => ({ ...s, turns: s.turns - 1 }))
             .filter((s) => s.turns > 0);
@@ -5768,6 +5777,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
               spawnPopup(u.x, u.y, '국기 만병정화', 'HEAL');
             }
           }
+          const ccTick = tickUnitCcStateOnTurnEnd({ unit: u, prevStatuses, nextStatuses });
 
           const baseRegen = TROOP_CLASSES[u.troopClass].family === 'STRATEGIST' ? 18 : 12;
           const uForm: FormationId = u.formationId ?? formationId;
@@ -5859,6 +5869,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             baekmaTempRangeBonus: false,
             cooldowns: nextCd,
             statuses: nextStatuses,
+            ...ccTick,
           };
         });
 
@@ -5873,7 +5884,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
               if (adj.team === 'ALLY' && adj.hp > 0 && manhattanDist(ally.x, ally.y, adj.x, adj.y) <= 1) {
                 const negIdx = adj.statuses.findIndex((s) => NEGATIVE_STATUS_TYPES.includes(s.type));
                 if (negIdx >= 0) {
+                  const hadHardCcBefore = adj.statuses.some((s) => isHardCcStatus(s.type));
                   adj.statuses = adj.statuses.filter((_, sIdx) => sIdx !== negIdx);
+                  syncPostHardCcImmunityOnStatusClear(adj, hadHardCcBefore);
                   cleansedAny++;
                   spawnPopup(adj.x, adj.y, '백이 정화', 'INFO');
                 }
@@ -5955,7 +5968,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
               const healAmt = Math.max(8, Math.round(tAlly.stats.maxHp * healPct));
               tAlly.hp = Math.min(tAlly.stats.maxHp, tAlly.hp + healAmt);
               const negIdx = tAlly.statuses.findIndex((s) => NEGATIVE_STATUS_TYPES.includes(s.type));
-              if (negIdx >= 0) tAlly.statuses = tAlly.statuses.filter((_, i) => i !== negIdx);
+              if (negIdx >= 0) {
+                const hadHardCcBefore = tAlly.statuses.some((s) => isHardCcStatus(s.type));
+                tAlly.statuses = tAlly.statuses.filter((_, i) => i !== negIdx);
+                syncPostHardCcImmunityOnStatusClear(tAlly, hadHardCcBefore);
+              }
               tAlly.sp = Math.min(tAlly.stats.maxSp, tAlly.sp + 6);
               triggerCellVfx(tAlly.x, tAlly.y, 'HEAL_AURA', '#38BDF8');
               spawnPopup(tAlly.x, tAlly.y, `천심 구휼 ↑${healAmt}`, 'HEAL');
@@ -6029,7 +6046,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       if (
         enemy.isBoss &&
         mission.difficulty >= 3 &&
-        enemy.hp <= enemy.stats.maxHp * 0.58 &&
+        isHpAtOrBelowPct(enemy.hp, enemy.stats.maxHp, 58) &&
         !enragedBossUidsRef.current.has(enemy.uid)
       ) {
         enragedBossUidsRef.current.add(enemy.uid);
@@ -6255,8 +6272,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
           unit: enemy,
           units: workingUnits,
           tiles: workingTiles,
-          cols: COLS,
-          rows: ROWS,
+          cols,
+          rows,
         });
         for (const key of enemyReach) {
           const [x, y] = key.split(',').map(Number);
@@ -6686,17 +6703,17 @@ export const BattleView: React.FC<BattleViewProps> = ({
           const lv = ally.skillLevels[sk.id] ?? 1;
           return (ally.cooldowns[sk.id] ?? 0) === 0 && ally.sp >= getSkillEffectiveSpCost(sk, lv);
         });
-      const healPctThreshold = autoDoctrine === 'AGGRESSIVE' ? 0.35 : autoDoctrine === 'DEFENSIVE' ? 0.78 : 0.58;
+      const healPct = autoDoctrine === 'AGGRESSIVE' ? 35 : autoDoctrine === 'DEFENSIVE' ? 78 : 58;
       if (healSk) {
         const isCleanseHeal = FULL_CLEANSE_SKILL_IDS.has(healSk.id) || SINGLE_CLEANSE_SKILL_IDS.has(healSk.id);
         const injured = simUnits.find(
           (u) =>
             u.team === 'ALLY' &&
             u.hp > 0 &&
-            (u.hp <= u.stats.maxHp * healPctThreshold ||
+            (isHpAtOrBelowPct(u.hp, u.stats.maxHp, healPct) ||
               (isCleanseHeal &&
                 u.statuses.some((s) => NEGATIVE_STATUS_TYPES.includes(s.type)) &&
-                u.hp <= u.stats.maxHp * 0.9)) &&
+                isHpAtOrBelowPct(u.hp, u.stats.maxHp, 90))) &&
             manhattanDist(ally.x, ally.y, u.x, u.y) <= healSk.range
         );
         if (injured) {
@@ -6771,8 +6788,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
           unit: ally,
           units: simUnits,
           tiles: simTiles,
-          cols: COLS,
-          rows: ROWS,
+          cols,
+          rows,
         });
         for (const key of allyReach) {
           const [x, y] = key.split(',').map(Number);
@@ -6807,11 +6824,19 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
       const newEffRange = getEffectiveAttackRange(ally, simTiles[ally.y][ally.x]);
 
-      const readyCombo = getAvailableComboSkillsForUnit({
+      const readyCombo = selectBestComboActionForUnit({
         caster: ally,
         allUnits: simUnits,
+        tiles: simTiles,
         bonds,
-      }).find((c) => distAfterMove <= c.combo.range);
+        weather: mission.weather,
+        formationId,
+        formationLevels,
+        formationLevel,
+        doctrine: autoDoctrine,
+        cols,
+        rows,
+      });
 
       let castSkillFlag = false;
       if (readyCombo) {
@@ -6820,8 +6845,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
           ally,
           readyCombo.partner,
           readyCombo.combo,
-          bestTarget.x,
-          bestTarget.y,
+          readyCombo.tx,
+          readyCombo.ty,
           simUnits,
           simKills,
           simTiles
@@ -7399,15 +7424,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
       unit: inspectedEnemy,
       units,
       tiles,
-      cols: COLS,
-      rows: ROWS,
+      cols,
+      rows,
     });
-  }, [inspectedEnemy, units, tiles]);
+  }, [inspectedEnemy, units, tiles, cols, rows]);
 
   const allEnemyThreat = useMemo(() => {
     if (!showAllEnemyThreat) return null;
-    return getAllEnemyThreatTiles({ units, tiles, cols: COLS, rows: ROWS });
-  }, [showAllEnemyThreat, units, tiles]);
+    return getAllEnemyThreatTiles({ units, tiles, cols, rows });
+  }, [showAllEnemyThreat, units, tiles, cols, rows]);
 
   const formationMatchup = useMemo(
     () => getFormationMatchup(selectedUnit?.formationId ?? formationId, enemyFormationId),
@@ -7453,9 +7478,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
   // Radial ring percentage coordinates clamped within grid
   const ringPos = ringUnit
     ? {
-        leftPct: Math.min(82, Math.max(18, ((ringUnit.x + 0.5) / COLS) * 100)),
-        topPct: Math.min(76, Math.max(24, ((ringUnit.y + 0.5) / ROWS) * 100)),
-        openLeft: ringUnit.x >= 5,
+        leftPct: Math.min(82, Math.max(18, ((ringUnit.x + 0.5) / cols) * 100)),
+        topPct: Math.min(76, Math.max(24, ((ringUnit.y + 0.5) / rows) * 100)),
+        openLeft: ringUnit.x >= Math.ceil(cols / 2),
       }
     : null;
 
@@ -8101,9 +8126,17 @@ export const BattleView: React.FC<BattleViewProps> = ({
               className={`grid grid-cols-8 grid-rows-5 gap-[1px] rounded overflow-hidden border border-[#3E2E1D] bg-[#0B0907] ${
                 compact ? 'w-[76px] h-[44px]' : 'w-[104px] h-[58px]'
               }`}
+              style={
+                cols !== 8 || rows !== 5
+                  ? {
+                      gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+                      gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
+                    }
+                  : undefined
+              }
             >
-              {Array.from({ length: ROWS }, (_, my) =>
-                Array.from({ length: COLS }, (_, mx) => {
+              {Array.from({ length: rows }, (_, my) =>
+                Array.from({ length: cols }, (_, mx) => {
                   const mTerrain = tiles[my][mx];
                   const mUnit = units.find((u) => u.hp > 0 && u.x === mx && u.y === my);
                   const isFocus = Boolean(mUnit && displayUnit?.uid === mUnit.uid);
@@ -8561,8 +8594,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 ? 'anim-battle-board-shake'
                 : ''
             }`}
+            style={
+              cols !== 8 || rows !== 5
+                ? {
+                    gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+                    gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
+                  }
+                : undefined
+            }
           >
-          {GRID_CELLS.map(({ x, y, tileKey }) => {
+          {gridCells.map(({ x, y, tileKey }) => {
               const terrain = tiles[y][x];
               const tInfo = TERRAIN_INFO[terrain];
               const unit = aliveUnitByCoord.get(tileKey);

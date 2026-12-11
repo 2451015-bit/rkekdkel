@@ -1281,6 +1281,9 @@ export interface BattleUnit {
   debuffMitigation?: StrategyDebuffMitigation;
   specialEnemyArchetypeId?: string;
   bossSkillMechanicId?: BossSkillMechanicId;
+  hardCcChainCount?: number;
+  hardCcImmunityTurns?: number;
+  hardCcDrResetTurns?: number;
   masterTreasureIds?: MasterTreasureSlotId[];
   masterTreasureBonuses?: {
     defPiercePct: number;
