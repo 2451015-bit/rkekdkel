@@ -39,6 +39,7 @@ import {
   resolveHeroPortraitUrl,
 } from '../utils/combatMath';
 import { scoreUnitPower } from '../utils/progressionLogic';
+import { useDetailInspect } from '../context/DetailInspectContext';
 import { HeroPortrait } from './HeroPortrait';
 
 interface HeroCompareModalProps {
@@ -94,6 +95,7 @@ export const HeroCompareModal: React.FC<HeroCompareModalProps> = ({
   onSelectHeroInRoster,
   onClose,
 }) => {
+  const { inspectHero, inspectComboSkill } = useDetailInspect();
   const defaultRightId =
     heroes.find((h) => h.id !== initialLeftId)?.id ?? initialLeftId;
   const [leftId, setLeftId] = useState<string>(initialLeftId);
@@ -374,6 +376,8 @@ export const HeroCompareModal: React.FC<HeroCompareModalProps> = ({
                       element={data.tpl.element}
                       promotionTier={data.hero.promotionTier ?? 0}
                       size="xs"
+                      onClick={() => inspectHero(data.hero.id)}
+                      title={`${data.tpl.name} 상세정보 보기`}
                     />
                     <div className="min-w-0">
                       <div className="font-bold text-[#FAF0DC] truncate">
@@ -447,7 +451,11 @@ export const HeroCompareModal: React.FC<HeroCompareModalProps> = ({
                   </div>
                 )}
                 {comboSkill && (
-                  <div className="flex items-center gap-1.5 text-[#F5D689]">
+                  <div
+                    onClick={() => inspectComboSkill(comboSkill.id)}
+                    title={`${comboSkill.name} 상세정보 보기`}
+                    className="flex items-center gap-1.5 text-[#F5D689] hover:underline cursor-pointer"
+                  >
                     <Shield className="w-3.5 h-3.5 shrink-0" />
                     <span>
                       전용 합동기 해금 대상: <strong>{comboSkill.name}</strong> (필요 인연 Lv.{comboSkill.requiredBondLevel})

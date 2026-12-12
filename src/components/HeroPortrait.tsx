@@ -10,9 +10,12 @@ interface HeroPortraitProps {
   promotionTier?: HeroPromotionTier;
   gongsunMasterRank?: number;
   isMaster?: boolean;
+  isEnemy?: boolean;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   fit?: 'cover' | 'contain';
   className?: string;
+  onClick?: (e: React.MouseEvent<HTMLDivElement>) => void;
+  title?: string;
 }
 
 const SIZE_CLASSES: Record<NonNullable<HeroPortraitProps['size']>, string> = {
@@ -33,15 +36,13 @@ const TIER_SHORT_LABEL: Record<HeroPromotionTier, { text: string; color: string;
 };
 
 export const PORTRAIT_FOCUS_MAP: Record<string, React.CSSProperties> = {
+  // Core & Starter Heroes
   '/src/assets/images/hero_zhouyu_1795863799347.jpg': { objectPosition: '50% 18%' },
   '/src/assets/images/hero_sunshangxiang_1795863799928.jpg': { objectPosition: '50% 24%' },
   '/src/assets/images/hero_zhaoyun_1795863800090.jpg': { objectPosition: '50% 22%' },
   '/src/assets/images/hero_liubei_1795863800504.jpg': { objectPosition: '50% 18%' },
   '/src/assets/images/hero_guanyu_1795863801776.jpg': { objectPosition: '50% 15%' },
   '/src/assets/images/hero_zhangfei_1795863802643.jpg': { objectPosition: '50% 20%' },
-  '/src/assets/images/enemy_zhangjiao_1795868625447.jpg': { objectPosition: '50% 20%' },
-  '/src/assets/images/enemy_xiahoudun_1795868626602.jpg': { objectPosition: '50% 18%' },
-  '/src/assets/images/enemy_xiangyu_1795868626645.jpg': { objectPosition: '50% 18%' },
   '/src/assets/images/hero_female_dian_1795879314878.jpg': { objectPosition: '50% 18%' },
   '/src/assets/images/hero_xusheng_1795921288912.jpg': { objectPosition: '50% 18%' },
   '/src/assets/images/hero_haozhao_1795921288159.jpg': { objectPosition: '50% 18%' },
@@ -59,9 +60,78 @@ export const PORTRAIT_FOCUS_MAP: Record<string, React.CSSProperties> = {
   '/src/assets/images/hero_guanyinping_1795974374408.jpg': { objectPosition: '50% 20%' },
   '/src/assets/images/hero_wangyuanji_1795974376180.jpg': { objectPosition: '50% 18%' },
   '/src/assets/images/hero_zhangliang_1796836302967.jpg': { objectPosition: '50% 18%' },
-  '/src/assets/images/en_guojia_1796747249673.jpg': { objectPosition: '50% 18%' },
-  '/src/assets/images/en_guojia_1796747249673.webp': { objectPosition: '50% 18%' },
-  '/src/assets/images/hero_guojia_young_1797000110891.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/en_guojia_1796747249673.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/en_guojia_1796747249673.webp': { objectPosition: '50% 20%' },
+  '/src/assets/images/hero_guojia_young_1797000110891.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/tr_guojia_young_scroll_1797000112191.jpg': { objectPosition: '50% 24%' },
+
+  // Expanded Three Kingdoms Heroes
+  '/src/assets/images/hero_dongzhuo_1796747145118.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/hero_sunquan_1796747142979.jpg': { objectPosition: '50% 22%' },
+  '/src/assets/images/hero_zhangliao_1796747154652.jpg': { objectPosition: '50% 22%' },
+  '/src/assets/images/hero_lyujun_1796747145905.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/hero_lyulin_1796747145476.jpg': { objectPosition: '50% 22%' },
+  '/src/assets/images/hero_luxun_1796747146927.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/hero_lumeng_1796747148491.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/hero_lusu_1796747147332.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/hero_zhoutai_1796747149889.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/hero_xuhuang_1796747168693.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/hero_xunyu_1796747147728.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/hero_jiaxu_1796747186024.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/hero_weiyan_1796747188687.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/hero_fazheng_1796747188291.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/hero_xiaoqiao_1796747189470.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/hero_daqiao_1796747190116.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/hero_zhenji_1796747190720.jpg': { objectPosition: '50% 24%' },
+  '/src/assets/images/hero_huangyueying_1796747189827.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/hero_lvlingqi_1796747191323.jpg': { objectPosition: '50% 22%' },
+  '/src/assets/images/hero_juyi_1796004456806.jpg': { objectPosition: '50% 20%' },
+
+  // Goguryeo & Seol Lineage Heroes
+  '/src/assets/images/hero_tianyu_1796915559081.jpg': { objectPosition: '50% 22%' },
+  '/src/assets/images/hero_xuezong_1796915559651.jpg': { objectPosition: '50% 24%' },
+  '/src/assets/images/hero_xuexu_1796915559606.jpg': { objectPosition: '50% 26%' },
+  '/src/assets/images/hero_xueying_1796915559758.jpg': { objectPosition: '50% 24%' },
+  '/src/assets/images/hero_xuesolan_1796915559419.jpg': { objectPosition: '50% 24%' },
+
+  // Newly Added Regular Generals (Full-Body / Tall Plumes / Mounted)
+  '/src/assets/images/hero_jiangwan_portrait_1797055331424.jpg': { objectPosition: '50% 22%' },
+  '/src/assets/images/hero_feiyi_portrait_1797055331655.jpg': { objectPosition: '50% 22%' },
+  '/src/assets/images/hero_guanping_portrait_1797055332172.jpg': { objectPosition: '50% 24%' },
+  '/src/assets/images/hero_zhoucang_portrait_1797055333409.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/hero_yuejin_portrait_1797055335187.jpg': { objectPosition: '50% 22%' },
+  '/src/assets/images/hero_yujin_portrait_1797055349495.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_manchong_portrait_1797055348431.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/hero_dingfeng_portrait_1797055348047.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/hero_chengpu_portrait_1797055350073.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/hero_chengong_portrait_1797055350695.jpg': { objectPosition: '50% 22%' },
+
+  // Enemy Bosses & Generals
+  '/src/assets/images/enemy_zhangjiao_1795868625447.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/enemy_xiahoudun_1795868626602.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/enemy_xiangyu_1795868626645.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/en_huaxiong_1796747194153.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/en_yanliang_1796747194906.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/en_wenchou_1796747195345.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/en_yuanshao_1796747227270.jpg': { objectPosition: '50% 22%' },
+  '/src/assets/images/en_caoren_1796747247218.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/en_xuchu_1796747250046.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/en_dianwei_1796747247580.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/en_taishici_1796747248670.jpg': { objectPosition: '50% 22%' },
+  '/src/assets/images/en_ganning_1796747246879.jpg': { objectPosition: '50% 22%' },
+  '/src/assets/images/en_pangde_1796747250061.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/en_huangzhong_1796747249302.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/en_jiangwei_1796747252469.jpg': { objectPosition: '50% 22%' },
+  '/src/assets/images/en_pangtong_1796747251251.jpg': { objectPosition: '50% 22%' },
+  '/src/assets/images/en_gaoshun_1796747253567.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/en_menghuo_1796747252619.jpg': { objectPosition: '50% 22%' },
+  '/src/assets/images/en_hanxin_1796747273983.jpg': { objectPosition: '50% 24%' },
+  '/src/assets/images/en_baiqi_1796747273475.jpg': { objectPosition: '50% 22%' },
+  '/src/assets/images/en_limu_1796747272614.jpg': { objectPosition: '50% 22%' },
+  '/src/assets/images/en_sunwu_1796747275350.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/en_huoqubing_1796747275056.jpg': { objectPosition: '50% 22%' },
+  '/src/assets/images/en_lianpo_1796747274909.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/goguryeo_salsu_battle_1796915560133.jpg': { objectPosition: '60% 22%' },
 };
 
 export function getPortraitImgStyle(
@@ -69,9 +139,12 @@ export function getPortraitImgStyle(
   variant: 'square' | 'tall' = 'square'
 ): React.CSSProperties | undefined {
   if (!src) return undefined;
-  if (PORTRAIT_FOCUS_MAP[src]) return PORTRAIT_FOCUS_MAP[src];
+  const normalized = src.endsWith('.webp')
+    ? PORTRAIT_FOCUS_MAP[src] ?? PORTRAIT_FOCUS_MAP[src.replace(/\.webp$/, '.jpg')]
+    : PORTRAIT_FOCUS_MAP[src];
+  if (normalized) return normalized;
   return {
-    objectPosition: variant === 'tall' ? '50% 12%' : '50% 10%',
+    objectPosition: variant === 'tall' ? '50% 18%' : '50% 18%',
   };
 }
 
@@ -82,9 +155,12 @@ const HeroPortraitInner: React.FC<HeroPortraitProps> = ({
   promotionTier,
   gongsunMasterRank = 0,
   isMaster = false,
+  isEnemy = false,
   size = 'md',
   fit = 'cover',
   className = '',
+  onClick,
+  title,
 }) => {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const failed = failedSrc === src;
@@ -93,7 +169,7 @@ const HeroPortraitInner: React.FC<HeroPortraitProps> = ({
   const customImgStyle = getPortraitImgStyle(src, 'square');
   const gRank = Math.max(0, Math.min(8, Math.floor(gongsunMasterRank || 0)));
   const masterHighlighted =
-    isMaster || gRank >= 1 || name === '공손찬' || name === '장량' || name === '곽가';
+    isMaster || (!isEnemy && (gRank >= 1 || name === '공손찬' || name === '장량' || name === '곽가'));
 
   const borderStyle: React.CSSProperties = masterHighlighted
     ? {
@@ -113,7 +189,11 @@ const HeroPortraitInner: React.FC<HeroPortraitProps> = ({
   return (
     <div
       style={borderStyle}
-      className={`group/portrait relative shrink-0 overflow-hidden rounded-lg bg-[#14110E] ${SIZE_CLASSES[size]} ${className}`}
+      onClick={onClick}
+      title={title ?? (onClick ? `${name} 상세정보 보기` : undefined)}
+      className={`group/portrait relative shrink-0 overflow-hidden rounded-lg bg-[#14110E] ${SIZE_CLASSES[size]} ${
+        onClick ? 'cursor-pointer hover:brightness-110 hover:ring-2 hover:ring-[#E5BC66]/80 transition-all' : ''
+      } ${className}`}
     >
       {!failed && src ? (
         <SmartImg

@@ -36,6 +36,7 @@ import {
   resolveHeroPortraitUrl,
 } from '../utils/combatMath';
 import { calculateHeroCombatPower } from '../utils/progressionLogic';
+import { useDetailInspect } from '../context/DetailInspectContext';
 import { HeroPortrait } from './HeroPortrait';
 import { SmartImg } from './SmartImg';
 
@@ -65,6 +66,7 @@ export const WarLedgerModal: React.FC<WarLedgerModalProps> = ({
   onImportSaveJson,
   onClose,
 }) => {
+  const { inspectHero } = useDetailInspect();
   const [tab, setTab] = useState<'LEDGER' | 'CHRONICLE' | 'BACKUP'>('LEDGER');
   const [chronicleFilter, setChronicleFilter] = useState<'ALL' | 'BATTLE' | 'GROWTH' | 'GOV'>('ALL');
   const [importText, setImportText] = useState('');
@@ -474,7 +476,9 @@ export const WarLedgerModal: React.FC<WarLedgerModalProps> = ({
                       {heroRankings.slice(0, 12).map((row, idx) => (
                         <div
                           key={row.hero.id}
-                          className="flex items-center justify-between gap-2 p-2 rounded-lg border border-[#32261A] bg-[#18130E]"
+                          onClick={() => inspectHero(row.hero.id)}
+                          title={`${row.tpl.name} 상세정보 보기`}
+                          className="flex items-center justify-between gap-2 p-2 rounded-lg border border-[#32261A] hover:border-[#D4A853] bg-[#18130E] cursor-pointer transition-colors"
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <span
@@ -573,7 +577,18 @@ export const WarLedgerModal: React.FC<WarLedgerModalProps> = ({
                               <div className="text-[11px] text-[#9E8E78] truncate mt-0.5">
                                 제 {rec.day}일 · {DIFF_LABEL[rec.difficulty] ?? `${rec.difficulty}단계`} ·{' '}
                                 {rec.turnsTaken}턴
-                                {mvpName ? ` · 수훈 ${mvpName}(${rec.mvpKills}격파)` : ''}
+                                {mvpName && rec.mvpHeroId ? (
+                                  <>
+                                    {' '}·{' '}
+                                    <button
+                                      type="button"
+                                      onClick={() => inspectHero(rec.mvpHeroId!)}
+                                      className="text-[#F5D689] hover:underline cursor-pointer"
+                                    >
+                                      수훈 {mvpName}({rec.mvpKills}격파)
+                                    </button>
+                                  </>
+                                ) : null}
                               </div>
                             </div>
                             <div className="text-xs font-mono-num font-semibold text-[#D4A853] shrink-0">

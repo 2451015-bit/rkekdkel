@@ -46,7 +46,9 @@ import {
   getSkillLevelSystem,
   resolveSkillEffectFamily,
 } from '../utils/combatMath';
+import { useDetailInspect } from '../context/DetailInspectContext';
 import { FormationShapeIcon } from './BattleFormationSprite';
+import { getPortraitImgStyle } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
 import { SmartImg } from './SmartImg';
 import { TROOP_ART_BY_CLASS } from './TroopArt';
@@ -150,6 +152,15 @@ export const CodexView: React.FC<CodexViewProps> = ({
   initialTab = 'COLLECTION',
   compact = false,
 }) => {
+  const {
+    inspectSkill,
+    inspectComboSkill,
+    inspectFormation,
+    inspectTroopClass,
+    inspectWarArt,
+    inspectCommandSeal,
+    inspectGeneric,
+  } = useDetailInspect();
   const elementOrder: ElementType[] = ['FIRE', 'METAL', 'WOOD', 'EARTH', 'WATER'];
   const [sectionTab, setSectionTab] = useState<CodexSectionTab>(initialTab);
   const [skillCategory, setSkillCategory] = useState<SkillCategoryFilter>('ALL');
@@ -353,23 +364,41 @@ export const CodexView: React.FC<CodexViewProps> = ({
               패업 정벌 5★ 이상 · 무한 비무탑 10층 이상 · 천하 거수(월드보스)에서 희귀 재료를 획득해 치소 군기공방에서 제작합니다. 치소 시설과 공방 투자에 비례해 품질이 강화되며 2종·3종 장착 시 명장 공명 효과가 발동합니다.
             </p>
             <div className="grid grid-cols-1 @md:grid-cols-3 gap-2.5">
-              {MASTER_TREASURE_PREVIEWS.map((slotDef, idx) => (
-                <div key={slotDef.id} className="rounded-lg border border-[#5B4532] bg-[#140F0B] p-3 flex items-start gap-2.5">
-                  <ItemArt
-                    src={idx === 0 ? SUPPLY_ART.jadeSeal : idx === 1 ? SUPPLY_ART.flagHeavyCav : SUPPLY_ART.scroll}
-                    name={slotDef.name}
-                    rarity="LEGENDARY"
-                    size="xs"
-                  />
-                  <div className="min-w-0 space-y-1">
-                    <div className="text-xs font-bold text-[#F5E6C8]">
-                      {slotDef.name} ({slotDef.hanja}) · <span className="text-[#D4A853]">{slotDef.categoryLabel}</span>
+              {MASTER_TREASURE_PREVIEWS.map((slotDef, idx) => {
+                const previewImg =
+                  idx === 0 ? SUPPLY_ART.jadeSeal : idx === 1 ? SUPPLY_ART.flagHeavyCav : SUPPLY_ART.scroll;
+                return (
+                  <div
+                    key={slotDef.id}
+                    onClick={() =>
+                      inspectGeneric({
+                        title: `${slotDef.name} (${slotDef.hanja})`,
+                        subtitle: `명장 전용 보물 · ${slotDef.categoryLabel}`,
+                        badge: '명장 전용 보물',
+                        imageUrl: previewImg,
+                        summary: slotDef.description,
+                        details: [slotDef.plannedRole],
+                      })
+                    }
+                    title={`${slotDef.name} 상세정보 보기`}
+                    className="rounded-lg border border-[#5B4532] hover:border-[#D4A853] bg-[#140F0B] p-3 flex items-start gap-2.5 cursor-pointer transition-colors"
+                  >
+                    <ItemArt
+                      src={previewImg}
+                      name={slotDef.name}
+                      rarity="LEGENDARY"
+                      size="xs"
+                    />
+                    <div className="min-w-0 space-y-1">
+                      <div className="text-xs font-bold text-[#F5E6C8]">
+                        {slotDef.name} ({slotDef.hanja}) · <span className="text-[#D4A853]">{slotDef.categoryLabel}</span>
+                      </div>
+                      <div className="text-[11px] text-[#B8A890]">{slotDef.description}</div>
+                      <div className="text-[10.5px] text-[#7CE4AF]">{slotDef.plannedRole}</div>
                     </div>
-                    <div className="text-[11px] text-[#B8A890]">{slotDef.description}</div>
-                    <div className="text-[10.5px] text-[#7CE4AF]">{slotDef.plannedRole}</div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
@@ -378,7 +407,12 @@ export const CodexView: React.FC<CodexViewProps> = ({
               <h3 className="text-sm font-bold text-[#8AE8B8]">전술 서책 9종 (서책 UI)</h3>
               <div className="space-y-2">
                 {WAR_ARTS.map((art) => (
-                  <div key={art.id} className="rounded-lg border border-[#4B392A] bg-[#140F0B] p-2.5 flex items-start gap-2.5">
+                  <div
+                    key={art.id}
+                    onClick={() => inspectWarArt(art.id)}
+                    title={`${art.name} 상세정보 보기`}
+                    className="rounded-lg border border-[#4B392A] hover:border-[#8AE8B8] bg-[#140F0B] p-2.5 flex items-start gap-2.5 cursor-pointer transition-colors"
+                  >
                     <div className="w-11 h-11 rounded-lg overflow-hidden border border-[#7E613B] bg-[#0F0B08] shrink-0">
                       <SmartImg src={art.imageUrl} alt={art.name} className="w-full h-full object-cover" />
                     </div>
@@ -401,7 +435,12 @@ export const CodexView: React.FC<CodexViewProps> = ({
               <h3 className="text-sm font-bold text-[#F5D689]">군령 도작 9종 (도작 UI)</h3>
               <div className="space-y-2">
                 {COMMAND_SEALS.map((seal) => (
-                  <div key={seal.id} className="rounded-lg border border-[#4B392A] bg-[#140F0B] p-2.5 flex items-start gap-2.5">
+                  <div
+                    key={seal.id}
+                    onClick={() => inspectCommandSeal(seal.id)}
+                    title={`${seal.name} 상세정보 보기`}
+                    className="rounded-lg border border-[#4B392A] hover:border-[#F5D689] bg-[#140F0B] p-2.5 flex items-start gap-2.5 cursor-pointer transition-colors"
+                  >
                     <div className="w-11 h-11 rounded-lg overflow-hidden border border-[#7E613B] bg-[#0F0B08] shrink-0">
                       <SmartImg src={seal.imageUrl} alt={seal.name} className="w-full h-full object-cover" />
                     </div>
@@ -953,7 +992,9 @@ export const CodexView: React.FC<CodexViewProps> = ({
                 return (
                   <div
                     key={sk.id}
-                    className={`rounded-xl border flex flex-col justify-between overflow-hidden ${
+                    onClick={() => inspectSkill(sk.id, 1)}
+                    title={`${getSkillDisplayName(sk, 1)} 상세정보 보기`}
+                    className={`rounded-xl border flex flex-col justify-between overflow-hidden cursor-pointer hover:brightness-110 transition-all ${
                       sk.isNewSkill
                         ? 'bg-[#1D150D] border-[#D4A853]/80'
                         : sk.isAwakenedUltimate
@@ -1074,7 +1115,9 @@ export const CodexView: React.FC<CodexViewProps> = ({
                   return (
                     <div
                       key={c.id}
-                      className="p-3.5 rounded-xl bg-gradient-to-b from-[#2A2013] to-[#17110C] border border-[#D4A853]/65 space-y-1.5"
+                      onClick={() => inspectComboSkill(c.id)}
+                      title={`${c.name} 합동기 상세정보 보기`}
+                      className="p-3.5 rounded-xl bg-gradient-to-b from-[#2A2013] to-[#17110C] border border-[#D4A853]/65 hover:border-[#F5D68E] space-y-1.5 cursor-pointer transition-colors"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-sm font-bold text-[#F5D68E]">{c.name}</span>
@@ -1282,7 +1325,12 @@ export const CodexView: React.FC<CodexViewProps> = ({
             </div>
             <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-4 gap-3.5">
               {Object.values(FORMATIONS).map((f) => (
-                <div key={f.id} className="p-4 rounded-lg bg-[#140F0B] border border-[#4E3B29] space-y-2">
+                <div
+                  key={f.id}
+                  onClick={() => inspectFormation(f.id)}
+                  title={`${f.name} 상세정보 보기`}
+                  className="p-4 rounded-lg bg-[#140F0B] border border-[#4E3B29] hover:border-[#D4A853] space-y-2 cursor-pointer transition-colors"
+                >
                   <div className="flex items-center gap-2.5">
                     <div className="w-10 h-10 rounded-lg bg-[#0F161D] border border-[#4A759E]/70 flex items-center justify-center shrink-0">
                       <FormationShapeIcon formationId={f.id} active className="w-6 h-6" />
@@ -1388,7 +1436,9 @@ export const CodexView: React.FC<CodexViewProps> = ({
               {Object.values(TROOP_CLASSES).map((c) => (
                 <div
                   key={c.id}
-                  className={`p-3.5 rounded-lg border flex items-start gap-3 ${
+                  onClick={() => inspectTroopClass(c.id)}
+                  title={`${c.name} 병종 상세정보 보기`}
+                  className={`p-3.5 rounded-lg border flex items-start gap-3 cursor-pointer hover:brightness-110 transition-all ${
                     c.tier === 2
                       ? 'bg-[#221A11] border-[#D4A853]/65'
                       : 'bg-[#140F0B] border-[#4B392A]'
@@ -1398,6 +1448,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                     <SmartImg
                       src={TROOP_ART_BY_CLASS[c.id]}
                       alt={c.name}
+                      style={getPortraitImgStyle(TROOP_ART_BY_CLASS[c.id], 'tall')}
                       className="w-full h-full object-cover"
                     />
                   </div>
@@ -1433,7 +1484,21 @@ export const CodexView: React.FC<CodexViewProps> = ({
               {(['LOW', 'MID', 'HIGH', 'LEGEND'] as MilitaryBookGrade[]).map((g) => {
                 const bk = MILITARY_BOOK_DROPS[g];
                 return (
-                  <div key={bk.grade} className="p-3.5 rounded-lg bg-[#140F0B] border border-[#D4A853]/45 flex items-start gap-3">
+                  <div
+                    key={bk.grade}
+                    onClick={() =>
+                      inspectGeneric({
+                        title: `병서 · ${bk.name}`,
+                        subtitle: `경험치 병서 · +${bk.expGain.toLocaleString()} EXP`,
+                        badge: '육성 병서',
+                        imageUrl: SUPPLY_ART.book,
+                        summary: bk.description,
+                        details: ['10,000 EXP 달성 시 상한에 도달하지 않은 핵심 속성(무력·지력·통솔·민첩)이 +1~2 성장합니다.'],
+                      })
+                    }
+                    title={`병서 · ${bk.name} 상세정보 보기`}
+                    className="p-3.5 rounded-lg bg-[#140F0B] border border-[#D4A853]/45 hover:border-[#D4A853] flex items-start gap-3 cursor-pointer transition-colors"
+                  >
                     <ItemArt src={SUPPLY_ART.book} name={bk.name} rarity={bk.rarity} size="sm" />
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center justify-between text-sm font-bold" style={{ color: bk.color }}>
@@ -1461,7 +1526,12 @@ export const CodexView: React.FC<CodexViewProps> = ({
             </p>
             <div className="space-y-2.5 pt-1">
               {COMBO_SKILLS.map((c) => (
-                <div key={c.id} className="p-3.5 rounded-lg bg-[#140F0B] border border-[#4B392A] flex items-start gap-2.5">
+                <div
+                  key={c.id}
+                  onClick={() => inspectComboSkill(c.id)}
+                  title={`${c.name} 상세정보 보기`}
+                  className="p-3.5 rounded-lg bg-[#140F0B] border border-[#4B392A] hover:border-[#D4A853] flex items-start gap-2.5 cursor-pointer transition-colors"
+                >
                   <ItemArt src={SUPPLY_ART.scroll} name={c.name} rarity="LEGENDARY" size="xs" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between text-xs gap-2">

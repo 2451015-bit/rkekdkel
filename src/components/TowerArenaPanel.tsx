@@ -30,6 +30,7 @@ import {
   canSweepMission,
   evaluateExpeditionMatchup,
 } from '../utils/progressionLogic';
+import { useDetailInspect } from '../context/DetailInspectContext';
 import { HeroPortrait } from './HeroPortrait';
 import { SmartImg } from './SmartImg';
 
@@ -46,6 +47,7 @@ export const TowerArenaPanel: React.FC<TowerArenaPanelProps> = ({
   onStartBattle,
   onSweepMission,
 }) => {
+  const { inspectEnemy, inspectGeneric } = useDetailInspect();
   const highestCleared = save.highestTowerFloor ?? 0;
   const nextChallengeFloor = Math.min(MAX_TOWER_FLOORS, highestCleared + 1);
   const [selectedFloor, setSelectedFloor] = useState<number>(nextChallengeFloor);
@@ -176,6 +178,16 @@ export const TowerArenaPanel: React.FC<TowerArenaPanelProps> = ({
                       name={tpl.name}
                       element={tpl.element}
                       size="xs"
+                      isEnemy
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        inspectEnemy({
+                          enemyId: spec.bossId,
+                          level: spec.recommendedLevel,
+                          isBoss: isBossFloor,
+                        });
+                      }}
+                      title={`${tpl.name} 상세정보`}
                       className={isBossFloor ? 'border-[#F2C15A]' : 'border-[#6E4F32]'}
                     />
                   )}
@@ -271,6 +283,15 @@ export const TowerArenaPanel: React.FC<TowerArenaPanelProps> = ({
                   name={bossTpl.name}
                   element={bossTpl.element}
                   size={compact ? 'sm' : 'md'}
+                  isEnemy
+                  onClick={() =>
+                    inspectEnemy({
+                      enemyId: selectedSpec.bossId,
+                      level: selectedSpec.recommendedLevel,
+                      isBoss: selectedSpec.floor % 5 === 0,
+                    })
+                  }
+                  title={`${bossTpl.name} 상세정보`}
                   className="border-[#F2C15A] shrink-0 shadow-lg"
                 />
                 <div className="min-w-0 flex-1 space-y-0.5">
@@ -355,9 +376,30 @@ export const TowerArenaPanel: React.FC<TowerArenaPanelProps> = ({
               )}
             </div>
             <div className="p-3 flex items-center gap-2.5">
-              <div className="w-11 h-11 rounded-lg overflow-hidden border border-[#D4A853]/80 bg-[#0F0B08] shrink-0 shadow">
+              <button
+                type="button"
+                onClick={() =>
+                  inspectGeneric({
+                    title: `천하비무탑 제 ${selectedSpec.floor}층 보상`,
+                    subtitle: `${selectedSpec.title} · 권장 Lv.${selectedSpec.recommendedLevel}`,
+                    badge: isFirstClearClaimed ? '수령 완료' : '최초 돌파 1회 보상',
+                    accentColor: '#F2C15A',
+                    imageUrl: SUPPLY_ART.jadeSeal,
+                    summary: `${formatRewardBundleLabel(selectedSpec.firstClearReward)}`,
+                    details: [
+                      `최초 돌파 보상: ${formatRewardBundleLabel(selectedSpec.firstClearReward)}`,
+                      `반복/소탕 기본 전리품: 은화 +${selectedMission.rewardsPreview.gold} · 위명 +${selectedMission.rewardsPreview.fame} · 제련석 +${selectedMission.rewardsPreview.stones}`,
+                      selectedSpec.floor % 5 === 0
+                        ? '5의 배수 수호 보스 층으로 등용패·명장비결 등 상위 전리품이 포함됩니다.'
+                        : '매 층 첫 돌파 시 누적 전력이 크게 상승하는 특전 보상이 지급됩니다.',
+                    ],
+                  })
+                }
+                title="비무탑 보상 상세보기"
+                className="w-11 h-11 rounded-lg overflow-hidden border border-[#D4A853]/80 hover:border-[#FFE49A] bg-[#0F0B08] shrink-0 shadow cursor-pointer transition-transform hover:scale-105"
+              >
                 <SmartImg src={SUPPLY_ART.jadeSeal} alt="비무탑 보상" className="w-full h-full object-cover" />
-              </div>
+              </button>
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="text-xs font-extrabold text-[#FFEBC4] truncate">
                   {formatRewardBundleLabel(selectedSpec.firstClearReward)}

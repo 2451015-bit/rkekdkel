@@ -51,7 +51,9 @@ import {
   getNextPromotionCost,
   getPromotionLabel,
   getPromotionStatMult,
+  resolveHeroPortraitUrl,
 } from '../utils/combatMath';
+import { useDetailInspect } from '../context/DetailInspectContext';
 import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
 import { SmartImg } from './SmartImg';
 
@@ -97,6 +99,7 @@ export const StarterCampModal: React.FC<StarterModalProps> = ({
   compact = false,
   onSelectStarter,
 }) => {
+  const { inspectHero } = useDetailInspect();
   return (
     <div className="fixed inset-0 z-50 flex justify-center bg-[#0B0907]/95 p-2 @xl:p-4 overflow-y-auto">
       <div
@@ -182,7 +185,12 @@ export const StarterCampModal: React.FC<StarterModalProps> = ({
                     const elem = ELEMENT_INFO[h.element];
                     const cls = TROOP_CLASSES[h.defaultClass];
                     return (
-                      <div key={hid} className={`flex items-center ${compact ? 'gap-1.5' : 'gap-2.5'}`}>
+                      <div
+                        key={hid}
+                        onClick={() => inspectHero(hid)}
+                        title={`${h.name} 상세정보 보기`}
+                        className={`flex items-center cursor-pointer rounded-md hover:bg-white/[0.04] p-0.5 transition-colors ${compact ? 'gap-1.5' : 'gap-2.5'}`}
+                      >
                         <HeroPortrait
                           src={h.portraitUrl}
                           name={h.name}
@@ -353,6 +361,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
   onBuyRecruitTicket,
   onClose,
 }) => {
+  const { inspectHero, save } = useDetailInspect();
   const [activeBanner, setActiveBanner] = useState<GachaBannerId>('PICKUP_GONGSUNZAN');
   const [currencyMode, setCurrencyMode] = useState<'TICKET' | 'GOLD'>(() =>
     recruitTickets >= 1 ? 'TICKET' : 'GOLD'
@@ -442,6 +451,13 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
     const tpl = HERO_TEMPLATES[heroId];
     if (!tpl) return null;
     const owned = roster[heroId];
+    const resolvedPortrait = owned
+      ? resolveHeroPortraitUrl(owned, {
+          inventory: save?.inventory,
+          specialRegiments: save?.specialRegiments,
+          fallbackUrl: tpl.portraitUrl,
+        })
+      : tpl.portraitUrl;
     const isMaster = forceMasterBorder || isMasterEligibleHero(heroId);
     const tier: HeroPromotionTier = owned ? owned.promotionTier ?? 0 : 0;
     const gRank = owned ? getGongsunMasterRank(owned) : 0;
@@ -453,7 +469,9 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
       <div
         key={heroId}
         data-testid={`pool-card-${heroId}`}
-        className="relative flex flex-col rounded-md overflow-hidden bg-[#17120E]"
+        onClick={() => inspectHero(heroId)}
+        title={`${tpl.name} 상세정보 보기`}
+        className="relative flex flex-col rounded-md overflow-hidden bg-[#17120E] cursor-pointer hover:brightness-110 hover:scale-[1.02] transition-all"
         style={{
           border: `2px solid ${isMaster ? '#E5BC66' : owned ? borderMeta.borderColor : '#534538'}`,
           boxShadow: isMaster
@@ -465,15 +483,15 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
       >
         <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#120E0B]">
           <SmartImg
-            src={tpl.portraitUrl}
+            src={resolvedPortrait}
             alt=""
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-35 scale-110"
           />
           <SmartImg
-            src={tpl.portraitUrl}
+            src={resolvedPortrait}
             alt={tpl.name}
-            style={getPortraitImgStyle(tpl.portraitUrl, 'tall')}
+            style={getPortraitImgStyle(resolvedPortrait, 'tall')}
             className={`relative z-0 w-full h-full object-contain ${!owned ? 'opacity-85' : ''}`}
           />
           <div
@@ -996,7 +1014,9 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                     return (
                       <div
                         key={`${res.heroId}_${idx}`}
-                        className="rounded-lg p-2.5 flex flex-col items-center text-center gap-2 bg-[#140F0B]"
+                        onClick={() => inspectHero(res.heroId)}
+                        title={`${tpl.name} 상세정보 보기`}
+                        className="rounded-lg p-2.5 flex flex-col items-center text-center gap-2 bg-[#140F0B] cursor-pointer hover:brightness-110 transition-all"
                         style={{
                           border: `2px solid ${res.isMaster ? '#E5BC66' : borderMeta.borderColor}`,
                           boxShadow: res.isMaster
@@ -1006,7 +1026,13 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                       >
                         <div className="relative">
                           <HeroPortrait
-                            src={tpl.portraitUrl}
+                            src={inst
+                              ? resolveHeroPortraitUrl(inst, {
+                                  inventory: save?.inventory,
+                                  specialRegiments: save?.specialRegiments,
+                                  fallbackUrl: tpl.portraitUrl,
+                                })
+                              : tpl.portraitUrl}
                             name={tpl.name}
                             element={tpl.element}
                             promotionTier={currentTier}
@@ -1458,9 +1484,17 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                         <>
                           <div className="flex-1 min-h-0 overflow-y-auto space-y-3">
                             {/* Top Hero Summary */}
-                            <div className="flex items-center gap-3 p-2.5 rounded-lg bg-[#201711] border border-[#6E563E]">
+                            <div
+                              onClick={() => inspectHero(activeMasterHero.id)}
+                              title={`${tpl.name} 상세정보 보기`}
+                              className="flex items-center gap-3 p-2.5 rounded-lg bg-[#201711] border border-[#6E563E] hover:border-[#E5BC66] cursor-pointer transition-colors"
+                            >
                               <HeroPortrait
-                                src={tpl.portraitUrl}
+                                src={resolveHeroPortraitUrl(activeMasterHero, {
+                                  inventory: save?.inventory,
+                                  specialRegiments: save?.specialRegiments,
+                                  fallbackUrl: tpl.portraitUrl,
+                                })}
                                 name={tpl.name}
                                 element={tpl.element}
                                 promotionTier={activeMasterHero.promotionTier ?? 0}
@@ -1700,11 +1734,19 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                     return (
                       <div
                         key={entry.id}
-                        className="px-3 py-2 rounded-lg bg-[#1F1711] border border-[#4E3B2B] flex items-center justify-between gap-3 text-xs"
+                        onClick={() => inspectHero(entry.heroId)}
+                        title={`${tpl.name} 상세정보 보기`}
+                        className="px-3 py-2 rounded-lg bg-[#1F1711] border border-[#4E3B2B] hover:border-[#D4A853] flex items-center justify-between gap-3 text-xs cursor-pointer transition-colors"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <HeroPortrait
-                            src={tpl.portraitUrl}
+                            src={roster[entry.heroId]
+                              ? resolveHeroPortraitUrl(roster[entry.heroId], {
+                                  inventory: save?.inventory,
+                                  specialRegiments: save?.specialRegiments,
+                                  fallbackUrl: tpl.portraitUrl,
+                                })
+                              : tpl.portraitUrl}
                             name={tpl.name}
                             element={tpl.element}
                             isMaster={entry.isMaster}
@@ -1828,9 +1870,17 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                             className="p-3 rounded-lg bg-[#1F1711] flex flex-col justify-between gap-2"
                             style={{ border: `1.5px solid ${borderMeta.borderColor}` }}
                           >
-                            <div className="flex items-center gap-2.5">
+                            <div
+                              onClick={() => inspectHero(h.id)}
+                              title={`${tpl.name} 상세정보 보기`}
+                              className="flex items-center gap-2.5 cursor-pointer hover:bg-white/[0.03] rounded p-0.5 transition-colors"
+                            >
                               <HeroPortrait
-                                src={tpl.portraitUrl}
+                                src={resolveHeroPortraitUrl(h, {
+                                  inventory: save?.inventory,
+                                  specialRegiments: save?.specialRegiments,
+                                  fallbackUrl: tpl.portraitUrl,
+                                })}
                                 name={tpl.name}
                                 element={tpl.element}
                                 promotionTier={tier}
@@ -1995,11 +2045,19 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                       <>
                         <div className="flex items-center gap-3">
                           <HeroPortrait
-                            src={fTpl.portraitUrl}
+                            src={roster[fTpl.id]
+                              ? resolveHeroPortraitUrl(roster[fTpl.id], {
+                                  inventory: save?.inventory,
+                                  specialRegiments: save?.specialRegiments,
+                                  fallbackUrl: fTpl.portraitUrl,
+                                })
+                              : fTpl.portraitUrl}
                             name={fTpl.name}
                             element={fTpl.element}
                             isMaster={isMasterEligibleHero(fTpl.id)}
                             size="lg"
+                            onClick={() => inspectHero(fTpl.id)}
+                            title={`${fTpl.name} 전체 도감 상세보기`}
                           />
                           <div className="space-y-1">
                             <div className="text-base font-black text-[#F7D27A]">

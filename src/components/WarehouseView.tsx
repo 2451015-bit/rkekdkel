@@ -78,6 +78,7 @@ import { ItemArt } from './ItemArt';
 import { PromotionTierBadge } from './PromotionTierBadge';
 import { SmartImg } from './SmartImg';
 import { TreasureDetailModal, TreasureSkillModal } from './TreasureModals';
+import { useDetailInspect } from '../context/DetailInspectContext';
 
 interface WarehouseViewProps {
   inventory: InventoryItem[];
@@ -211,6 +212,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
   commandSeals,
   compact = false,
 }) => {
+  const { inspectHero, inspectSkill, inspectGeneric } = useDetailInspect();
   const heroList = useMemo(() => Object.values(roster), [roster]);
   const [leftTab, setLeftTab] = useState<LeftCategory>(() =>
     initialSubTab === 'SKILL_BOOKS' ? 'SUPPLIES' : 'GENERALS'
@@ -759,11 +761,14 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                         const tpl = HERO_TEMPLATES[hid];
                         if (!tpl) return null;
                         return (
-                          <div
+                          <button
                             key={hid}
-                            className="p-2 rounded-lg bg-gradient-to-b from-[#1B140E] to-[#120D09] border border-[#5B452C] flex items-center gap-2 text-xs shadow-sm"
+                            type="button"
+                            onClick={() => inspectHero(hid)}
+                            title={`${tpl.name} 무장 상세 정보 보기`}
+                            className="p-2 rounded-lg bg-gradient-to-b from-[#1B140E] to-[#120D09] border border-[#5B452C] hover:border-[#D4A853] flex items-center gap-2 text-xs text-left shadow-sm cursor-pointer transition-colors"
                           >
-                            <div className="relative opacity-70 grayscale-[40%] shrink-0">
+                            <div className="relative opacity-80 grayscale-[25%] shrink-0">
                               <HeroPortrait
                                 src={tpl.portraitUrl}
                                 name={tpl.name}
@@ -777,7 +782,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                                 조각 {cnt}개
                               </div>
                             </div>
-                          </div>
+                          </button>
                         );
                       })}
                     </div>
@@ -813,26 +818,40 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                     </h2>
                     <div className="grid grid-cols-2 @sm:grid-cols-4 @2xl:grid-cols-5 gap-2.5 text-xs">
                       {[
-                        { label: '은화', hanja: '銀', val: gold.toLocaleString(), art: SUPPLY_ART.jadeSeal, color: '#E5BC66', ribbon: 'from-[#4A3416] to-[#261A0A]' },
-                        { label: '등용패', hanja: '召', val: `${recruitTickets}장`, art: SUPPLY_ART.scroll, color: '#6EB5FF', ribbon: 'from-[#1B334E] to-[#101C2B]' },
-                        { label: '공훈 인장', hanja: '勳', val: `${promotionSeals}개`, art: SUPPLY_ART.jadeSeal, color: '#F5B041', ribbon: 'from-[#4D2E14] to-[#26160A]' },
-                        { label: '명장비결', hanja: '秘', val: `${masterBooks.toLocaleString()}권`, art: SUPPLY_ART.book, color: '#F5D689', ribbon: 'from-[#523916] to-[#291C0B]' },
-                        { label: '동일 진영(군)', hanja: '軍', val: `${warlordFactionTokens}개`, art: SUPPLY_ART.flagBlade, color: '#FF7A59', ribbon: 'from-[#4A2018] to-[#25100C]' },
-                        { label: '연무 증표', hanja: '武', val: `${trainingTokens}개`, art: SUPPLY_ART.jadeSeal, color: '#5ED098', ribbon: 'from-[#1A3E2D] to-[#0E2219]' },
-                        { label: '수련석', hanja: '石', val: `${stones}개`, art: SUPPLY_ART.supply, color: '#4F94D4', ribbon: 'from-[#1A2F47] to-[#0E1926]' },
-                        { label: '병종 교본', hanja: '兵', val: `${classManuals}권`, art: SUPPLY_ART.book, color: '#5ED098', ribbon: 'from-[#193A2B] to-[#0D1E17]' },
-                        { label: '두강주', hanja: '酒', val: `${giftWine}병`, art: SUPPLY_ART.supply, color: '#BA85E8', ribbon: 'from-[#35204D] to-[#1B1028]' },
-                        { label: '목재', hanja: '木', val: `${wood}`, art: SUPPLY_ART.supply, color: '#75D488', ribbon: 'from-[#1B3723] to-[#0E1E13]' },
-                        { label: '철광', hanja: '鐵', val: `${iron}`, art: SUPPLY_ART.supply, color: '#B8C2D1', ribbon: 'from-[#2A313D] to-[#161A21]' },
-                        { label: '석재', hanja: '巖', val: `${stone}`, art: SUPPLY_ART.supply, color: '#C6A278', ribbon: 'from-[#3B2E20] to-[#1E1710]' },
-                        { label: SKILL_FRAGMENT_NAME, hanja: '片', val: `${dismantledSkillFragments}개`, art: SUPPLY_ART.scroll, color: '#BA85E8', ribbon: 'from-[#35204D] to-[#1B1028]' },
+                        { label: '은화', hanja: '銀', val: gold.toLocaleString(), art: SUPPLY_ART.jadeSeal, color: '#E5BC66', ribbon: 'from-[#4A3416] to-[#261A0A]', summary: '군영 전반의 장비 구매·제련·승급·치소 건설·뽑기 등에 통용되는 기본 화폐입니다.', source: '전역 승리, 치소 세수, 일일 임무, 연무장' },
+                        { label: '등용패', hanja: '召', val: `${recruitTickets}장`, art: SUPPLY_ART.scroll, color: '#6EB5FF', ribbon: 'from-[#1B334E] to-[#101C2B]', summary: '영웅 모집(가챠)에서 신규 무장과 무혼 조각을 소환하는 등용 인장패입니다.', source: '임무 보상, 공훈 교환, 일일 출석 및 전역 보상' },
+                        { label: '공훈 인장', hanja: '勳', val: `${promotionSeals}개`, art: SUPPLY_ART.jadeSeal, color: '#F5B041', ribbon: 'from-[#4D2E14] to-[#26160A]', summary: '장수의 등급 승급(C→B→A→S→SS→SSS) 시 무혼 조각을 대신해 사용할 수 있는 공훈 인장입니다.', source: '천하 쟁패, 일기토, 위명 공훈 교환소' },
+                        { label: '명장비결', hanja: '秘', val: `${masterBooks.toLocaleString()}권`, art: SUPPLY_ART.book, color: '#F5D689', ribbon: 'from-[#523916] to-[#291C0B]', summary: '명장 자질 장수의 각성·전용 신기·명장 보물 제작 등에 쓰이는 비전 병법서입니다.', source: '명장 연무, 세계 보스, 공훈 교환소' },
+                        { label: '동일 진영(군)', hanja: '軍', val: `${warlordFactionTokens}개`, art: SUPPLY_ART.flagBlade, color: '#FF7A59', ribbon: 'from-[#4A2018] to-[#25100C]', summary: '군웅(WARLORD) 세력 장수의 진영 돌파 및 전용 육성에 쓰이는 징표입니다.', source: '전역 정예 보스, 상점 및 업적 보상' },
+                        { label: '연무 증표', hanja: '武', val: `${trainingTokens}개`, art: SUPPLY_ART.jadeSeal, color: '#5ED098', ribbon: 'from-[#1A3E2D] to-[#0E2219]', summary: '연무장의 RPG 특성 강화(회피·치명·마방·리덕션 등)와 전군 능력 해금에 사용합니다.', source: '연무장 전장 토벌 및 연무 임무' },
+                        { label: '수련석', hanja: '石', val: `${stones}개`, art: SUPPLY_ART.supply, color: '#4F94D4', ribbon: 'from-[#1A2F47] to-[#0E1926]', summary: '장비 제련 강화와 오행 단련, S/SS 전술 스킬 승급 및 2세 훈육에 사용하는 핵심 재화입니다.', source: '전역 드롭, 상점 구매, 장비 분해' },
+                        { label: '병종 교본', hanja: '兵', val: `${classManuals}권`, art: SUPPLY_ART.book, color: '#5ED098', ribbon: 'from-[#193A2B] to-[#0D1E17]', summary: '장수의 상위 병종(극병·중기병·노병·공성병 등) 전직과 특수 병종 해금에 필요합니다.', source: '군사 시장, 상점 보급, 병종 전당 임무' },
+                        { label: '두강주', hanja: '酒', val: `${giftWine}병`, art: SUPPLY_ART.supply, color: '#BA85E8', ribbon: 'from-[#35204D] to-[#1B1028]', summary: '인연 교류 막사에서 장수에게 헌주해 친화도와 인연 결속을 크게 높이는 명주입니다.', source: '상점 보급, 치소 행사, 일일 업적' },
+                        { label: '목재', hanja: '木', val: `${wood}`, art: SUPPLY_ART.supply, color: '#75D488', ribbon: 'from-[#1B3723] to-[#0E1E13]', summary: '치소 건물 증축 및 성혼보주·진형 병기 제작에 쓰이는 기본 목재입니다.', source: '치소 벌목장, 천하 거점 징세, 정무 집행' },
+                        { label: '철광', hanja: '鐵', val: `${iron}`, art: SUPPLY_ART.supply, color: '#B8C2D1', ribbon: 'from-[#2A313D] to-[#161A21]', summary: '장비 단조, 공방 신화 보물 제작 및 성혼보주 연성에 쓰이는 철광 자원입니다.', source: '치소 대장간, 공훈 철강 팩, 전역 노획' },
+                        { label: '석재', hanja: '巖', val: `${stone}`, art: SUPPLY_ART.supply, color: '#C6A278', ribbon: 'from-[#3B2E20] to-[#1E1710]', summary: '치소 성벽 증축 및 중추 시설 건축에 사용되는 화강 석재입니다.', source: '치소 채석장, 천하 영토 조공' },
+                        { label: SKILL_FRAGMENT_NAME, hanja: '片', val: `${dismantledSkillFragments}개`, art: SUPPLY_ART.scroll, color: '#BA85E8', ribbon: 'from-[#35204D] to-[#1B1028]', summary: `전술 비서를 분해해 얻는 잔편입니다. ${SKILL_FRAGMENTS_PER_RANDOM_BOOK}개를 모으면 랜덤 전술 비서 1권으로 변환됩니다.`, source: '창고 전술 스킬 비서 분해' },
                       ].map((item) => (
-                        <div
+                        <button
                           key={item.label}
-                          className="rounded-lg border-2 bg-[#140F0B] overflow-hidden shadow-md flex flex-col"
+                          type="button"
+                          onClick={() =>
+                            inspectGeneric({
+                              title: item.label,
+                              hanja: item.hanja,
+                              subtitle: `현재 보유: ${item.val}`,
+                              badge: '보급 자원',
+                              accentColor: item.color,
+                              imageUrl: item.art,
+                              summary: item.summary,
+                              sourceText: item.source,
+                            })
+                          }
+                          title={`${item.label} 상세 정보 보기`}
+                          className="rounded-lg border-2 bg-[#140F0B] hover:brightness-110 overflow-hidden shadow-md flex flex-col text-left cursor-pointer transition-all"
                           style={{ borderColor: `${item.color}66` }}
                         >
-                          <div className={`px-2.5 py-1 bg-gradient-to-r ${item.ribbon} border-b border-black/40 flex items-center justify-between gap-1`}>
+                          <div className={`w-full px-2.5 py-1 bg-gradient-to-r ${item.ribbon} border-b border-black/40 flex items-center justify-between gap-1`}>
                             <span className="text-[10.5px] font-extrabold text-[#F5ECD9] truncate">{item.label}</span>
                             <span
                               className="font-display text-[10px] font-black px-1 rounded bg-black/45 border border-white/15 shrink-0"
@@ -854,7 +873,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                               </div>
                             </div>
                           </div>
-                        </div>
+                        </button>
                       ))}
                     </div>
                   </div>
@@ -867,7 +886,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                         <BookOpen className="w-4 h-4 text-[#E5BC66]" />
                         경험치 병서 ({totalBooks}권)
                       </h2>
-                      <span className="text-[11px] text-[#9D8B72]">병서 클릭 시 대상 장수에게 수련 적용</span>
+                      <span className="text-[11px] text-[#9D8B72]">병서 클릭 시 대상 장수 수련 · 그림 클릭 시 상세 보기</span>
                     </div>
                     <div className="grid grid-cols-2 @2xl:grid-cols-4 gap-2.5">
                       {(['LOW', 'MID', 'HIGH', 'LEGEND'] as MilitaryBookGrade[]).map((grade) => {
@@ -881,16 +900,43 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                             : grade === 'MID'
                             ? 'RARE'
                             : 'COMMON';
+                        const openBookInspect = () =>
+                          inspectGeneric({
+                            title: def.name,
+                            subtitle: `능력치 수련 병서 · 보유 ${count}권`,
+                            badge: `+${def.expGain.toLocaleString()} EXP`,
+                            accentColor: def.color,
+                            imageUrl: SUPPLY_ART.book,
+                            summary: def.description,
+                            details: [
+                              `장수 1명에게 사용 시 병서 경험치 +${def.expGain.toLocaleString()} EXP를 부여합니다.`,
+                              `병서 경험치가 ${BOOK_EXP_PER_GAIN.toLocaleString()} 누적될 때마다 영구 핵심 능력치가 상승합니다.`,
+                            ],
+                            sourceText: '전역 승리 드롭, 군웅 통합 랜덤 룰렛, 위명 공훈 교환소',
+                          });
                         return (
-                          <button
+                          <div
                             key={grade}
-                            type="button"
-                            disabled={count <= 0 || heroList.length === 0}
-                            onClick={() => setBookTargetModal(grade)}
-                            className={`rounded-lg border-2 text-left transition-all flex flex-col justify-between overflow-hidden ${
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => {
+                              if (count > 0 && heroList.length > 0) {
+                                setBookTargetModal(grade);
+                              } else {
+                                openBookInspect();
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                if (count > 0 && heroList.length > 0) setBookTargetModal(grade);
+                                else openBookInspect();
+                              }
+                            }}
+                            className={`rounded-lg border-2 text-left transition-all flex flex-col justify-between overflow-hidden cursor-pointer ${
                               count > 0
-                                ? 'bg-[#17110C] hover:brightness-110 cursor-pointer shadow-md'
-                                : 'bg-[#120E0B] opacity-55 cursor-not-allowed'
+                                ? 'bg-[#17110C] hover:brightness-110 shadow-md'
+                                : 'bg-[#120E0B] opacity-75 hover:opacity-95'
                             }`}
                             style={{ borderColor: count > 0 ? `${def.color}88` : '#2C231A' }}
                           >
@@ -913,6 +959,11 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                                 name={def.name}
                                 rarity={bookRarity}
                                 size="xs"
+                                title={`${def.name} 상세 보기`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openBookInspect();
+                                }}
                               />
                               <div className="min-w-0 flex-1 space-y-1">
                                 <div className="text-xs font-mono-num font-extrabold text-[#65D16E] tabular-nums">
@@ -921,7 +972,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                                 <p className="text-[10.5px] text-[#B8A68B] line-clamp-2 leading-snug">{def.description}</p>
                               </div>
                             </div>
-                          </button>
+                          </div>
                         );
                       })}
                     </div>
@@ -1002,11 +1053,17 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                                     name={sk.name}
                                     rarity={isLegend ? 'LEGENDARY' : grade === 'S' ? 'EPIC' : 'RARE'}
                                     size="xs"
+                                    title={`${sk.name} 스킬 상세 보기`}
+                                    onClick={() => inspectSkill(skillId, getSkillBookInitialLevel(grade))}
                                   />
-                                  <div className="min-w-0 flex-1">
-                                    <div className="text-sm font-extrabold text-[#FFF1D6] truncate">{sk.name}</div>
+                                  <button
+                                    type="button"
+                                    onClick={() => inspectSkill(skillId, getSkillBookInitialLevel(grade))}
+                                    className="min-w-0 flex-1 text-left cursor-pointer hover:opacity-90"
+                                  >
+                                    <div className="text-sm font-extrabold text-[#FFF1D6] truncate hover:underline">{sk.name}</div>
                                     <p className="text-[11px] text-[#A89A84] mt-0.5 line-clamp-2">{sk.description}</p>
-                                  </div>
+                                  </button>
                                 </div>
                                 <div className="pt-2 border-t border-[#2E251B] flex items-center gap-1.5">
                                   <button
@@ -1539,6 +1596,11 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                         gongsunMasterRank={h.gongsunMasterRank}
                         isMaster={isMasterEligibleHero(h.id)}
                         size="xs"
+                        title={`${tpl.name} 상세 보기`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          inspectHero(h.id);
+                        }}
                       />
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-[#F5EFE4] truncate">{tpl.name}</div>
@@ -1621,6 +1683,11 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                         gongsunMasterRank={h.gongsunMasterRank}
                         isMaster={isMasterEligibleHero(h.id)}
                         size="xs"
+                        title={`${tpl.name} 상세 보기`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          inspectHero(h.id);
+                        }}
                       />
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-[#F5EFE4] truncate">{tpl.name}</div>
@@ -1711,6 +1778,11 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                               gongsunMasterRank={h.gongsunMasterRank}
                               isMaster={isMasterEligibleHero(h.id)}
                               size="xs"
+                              title={`${hTpl.name} 상세 보기`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                inspectHero(h.id);
+                              }}
                             />
                             <div className="min-w-0">
                               <div className="text-xs font-bold text-[#F5EFE4] truncate">

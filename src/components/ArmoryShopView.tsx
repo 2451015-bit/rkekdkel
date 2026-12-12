@@ -56,6 +56,7 @@ import { FormationShapeIcon } from './BattleFormationSprite';
 import { ItemArt } from './ItemArt';
 import { OrbArt } from './OrbArt';
 import { TreasureDetailModal, TreasureSkillModal } from './TreasureModals';
+import { useDetailInspect } from '../context/DetailInspectContext';
 
 interface ArmoryShopViewProps {
   gold: number;
@@ -240,6 +241,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   onOpenTrainingGround,
   compact = false,
 }) => {
+  const { inspectItem, inspectSkill, inspectOrb, inspectFormation, inspectGeneric } = useDetailInspect();
   const [shopPortal, setShopPortal] = useState<ShopPortalId>(() =>
     openSkillGachaNonce > 0 ? 'ROULETTE' : 'WEAPONS'
   );
@@ -390,6 +392,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
     canBuy: boolean;
     onBuy: () => void;
     buyLabel?: string;
+    onInspectArt?: () => void;
   }) => {
     const {
       key,
@@ -407,6 +410,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
       canBuy,
       onBuy,
       buyLabel,
+      onInspectArt,
     } = params;
 
     const cardTheme = RARITY_CARD_THEME[rarity];
@@ -455,6 +459,8 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
               slot={slot}
               weaponType={weaponType}
               size={compact ? 'md' : 'lg'}
+              title={`${title} 상세 보기`}
+              onClick={onInspectArt ? () => onInspectArt() : undefined}
             />
             <div
               className="absolute -top-1 -left-1 px-1 py-[1px] rounded-tl rounded-br text-[10px] font-black text-[#FFF5DC] border border-[#F5D27D]/60 shadow"
@@ -1026,6 +1032,17 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                         price: 220,
                         canBuy: gold >= 220,
                         onBuy: () => onBuySupply('MANUAL'),
+                        onInspectArt: () =>
+                          inspectGeneric({
+                            title: '병종 훈련 교본',
+                            hanja: '兵',
+                            subtitle: '군수 보급품 · 은화 220',
+                            badge: '상위 병종 해금',
+                            accentColor: '#60A5FA',
+                            imageUrl: SUPPLY_ART.scroll,
+                            summary: '장수의 상위 병종(극병·중기병·노병·도보병·공성병) 전직 및 특수 병종 해금에 사용합니다.',
+                            sourceText: '보물·군수 상점, 치소 시장, 공훈 교환소',
+                          }),
                       })}
 
                       {renderEventShopCard({
@@ -1039,6 +1056,17 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                         price: 180,
                         canBuy: gold >= 180,
                         onBuy: () => onBuySupply('WINE'),
+                        onInspectArt: () =>
+                          inspectGeneric({
+                            title: '두강주 명주',
+                            hanja: '酒',
+                            subtitle: '군수 보급품 · 은화 180',
+                            badge: '친밀도·인연↑',
+                            accentColor: '#C084FC',
+                            imageUrl: SUPPLY_ART.supply,
+                            summary: '인연 교류 화면에서 장수에게 헌주해 친화도와 인연 결속을 크게 높이는 명주입니다.',
+                            sourceText: '보물·군수 상점, 치소 시장, 공훈 교환소',
+                          }),
                       })}
 
                       {renderEventShopCard({
@@ -1052,6 +1080,17 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                         price: 240,
                         canBuy: gold >= 240,
                         onBuy: () => onBuySupply('STONES'),
+                        onInspectArt: () =>
+                          inspectGeneric({
+                            title: '백련 수련석',
+                            hanja: '石',
+                            subtitle: '군수 보급품 · 은화 240 (3개)',
+                            badge: '제련·승급 재화',
+                            accentColor: '#F5B041',
+                            imageUrl: SUPPLY_ART.jadeSeal,
+                            summary: '장비 제련 강화, 오행 단련, 전술 스킬 승급 및 2세 훈육에 두루 사용되는 핵심 수련 재화입니다.',
+                            sourceText: '보물·군수 상점, 치소 시장, 전역 노획',
+                          }),
                       })}
                     </div>
 
@@ -1089,6 +1128,18 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                               price: def.price,
                               canBuy: gold >= def.price,
                               onBuy: () => onBuyHorseItem(type),
+                              onInspectArt: () =>
+                                inspectGeneric({
+                                  title: def.name,
+                                  hanja: '馬',
+                                  subtitle: `치소 마구간 물품 · 보유 ${owned}개 · 은화 ${def.price}`,
+                                  badge: chips[0],
+                                  accentColor: '#F5C469',
+                                  imageUrl: SUPPLY_ART.supply,
+                                  summary: def.summary,
+                                  details: chips,
+                                  sourceText: '보물·군수 상점, 치소 시장',
+                                }),
                             });
                           })}
                         </div>
@@ -1391,15 +1442,34 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                                 ? { tag: '성혼보주', border: '#C084FC', text: '#F0DBFF', bg: '#1D1229' }
                                 : { tag: '능력 병서', border: '#5ED098', text: '#D4FFE8', bg: '#10241A' };
                             return (
-                              <div
+                              <button
                                 key={`${res.kind}_${res.title}_${idx}`}
-                                className="p-2.5 rounded-lg border flex flex-col justify-between gap-1"
+                                type="button"
+                                onClick={() => {
+                                  if (res.itemTemplateId) {
+                                    inspectItem(res.itemTemplateId);
+                                  } else if (res.skillId) {
+                                    inspectSkill(res.skillId);
+                                  } else if (res.orbGrade) {
+                                    inspectOrb(res.orbGrade);
+                                  } else {
+                                    inspectGeneric({
+                                      title: res.title,
+                                      subtitle: kindStyle.tag,
+                                      accentColor: kindStyle.border,
+                                      imageUrl: SUPPLY_ART.book,
+                                      summary: res.subtitle,
+                                      sourceText: '군웅 통합 랜덤 룰렛 획득',
+                                    });
+                                  }
+                                }}
+                                className="p-2.5 rounded-lg border flex flex-col justify-between gap-1 text-left cursor-pointer hover:brightness-115 transition-all"
                                 style={{
                                   borderColor: kindStyle.border,
                                   backgroundColor: kindStyle.bg,
                                 }}
                               >
-                                <div className="flex items-center justify-between gap-1">
+                                <div className="flex items-center justify-between gap-1 w-full">
                                   <span
                                     className="text-[10px] font-extrabold"
                                     style={{ color: kindStyle.border }}
@@ -1412,11 +1482,11 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                                     </span>
                                   )}
                                 </div>
-                                <div className="text-xs font-bold truncate" style={{ color: kindStyle.text }}>
+                                <div className="text-xs font-bold truncate w-full" style={{ color: kindStyle.text }}>
                                   {res.title}
                                 </div>
-                                <div className="text-[10px] text-[#D2C2AD] truncate">{res.subtitle}</div>
-                              </div>
+                                <div className="text-[10px] text-[#D2C2AD] truncate w-full">{res.subtitle}</div>
+                              </button>
                             );
                           })}
                         </div>
@@ -1483,9 +1553,12 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                           {ORB_GRADES.map((grade) => {
                             const def = ORB_DEFS[grade];
                             return (
-                              <div
+                              <button
                                 key={grade}
-                                className="p-2 rounded bg-[#120B1A] border border-[#3E2A54] flex flex-col items-center text-center gap-1"
+                                type="button"
+                                onClick={() => inspectOrb(grade)}
+                                title={`${def.name} 상세 보기`}
+                                className="p-2 rounded bg-[#120B1A] border border-[#3E2A54] hover:border-[#C084FC] flex flex-col items-center text-center gap-1 cursor-pointer transition-colors"
                               >
                                 <OrbArt grade={grade} size="xs" />
                                 <span className="text-[10px] font-bold text-[#FAF5FF]">
@@ -1497,7 +1570,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                                 <span className="text-[10.5px] font-mono-num text-[#FDE047]">
                                   {normalizedOrbBag[grade]}개
                                 </span>
-                              </div>
+                              </button>
                             );
                           })}
                         </div>
@@ -1513,9 +1586,21 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                             const def = MILITARY_BOOK_DROPS[grade];
                             const cnt = droppedMilitaryBooks[grade] ?? 0;
                             return (
-                              <div
+                              <button
                                 key={grade}
-                                className="p-2 rounded bg-[#0D1712] border border-[#2A4E3B] space-y-0.5"
+                                type="button"
+                                onClick={() =>
+                                  inspectGeneric({
+                                    title: def.name,
+                                    subtitle: `능력치 수련 병서 · 보유 ${cnt}권`,
+                                    badge: `+${def.expGain.toLocaleString()} EXP`,
+                                    accentColor: def.color,
+                                    imageUrl: SUPPLY_ART.book,
+                                    summary: def.description,
+                                    sourceText: '군웅 통합 랜덤 룰렛, 전역 승리 드롭',
+                                  })
+                                }
+                                className="p-2 rounded bg-[#0D1712] border border-[#2A4E3B] hover:border-[#5ED098] space-y-0.5 text-left cursor-pointer transition-colors"
                               >
                                 <div className="text-[11px] font-extrabold" style={{ color: def.color }}>
                                   {def.name}
@@ -1526,7 +1611,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                                 <div className="text-[10px] font-mono-num text-[#FDE047]">
                                   보유 {cnt}권
                                 </div>
-                              </div>
+                              </button>
                             );
                           })}
                         </div>
@@ -1541,9 +1626,11 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                         {basicSkills.map((sk) => {
                           const gradeColor = getSkillGradeColor(sk.baseGrade);
                           return (
-                            <div
+                            <button
                               key={sk.id}
-                              className="p-2.5 rounded-lg bg-[#EBE2CC] border border-[#7A6645] flex items-start gap-2.5 text-[#2D2114]"
+                              type="button"
+                              onClick={() => inspectSkill(sk.id)}
+                              className="p-2.5 rounded-lg bg-[#EBE2CC] border border-[#7A6645] hover:border-[#D4A853] flex items-start gap-2.5 text-[#2D2114] text-left cursor-pointer transition-colors"
                             >
                               <ItemArt
                                 src={SUPPLY_ART.scroll}
@@ -1565,7 +1652,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                                 </div>
                                 <p className="text-[11px] text-[#4E3C2A] mt-0.5 line-clamp-2">{sk.description}</p>
                               </div>
-                            </div>
+                            </button>
                           );
                         })}
                       </div>
@@ -1683,15 +1770,17 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                           {formationGachaResult.entries.map((entry) => {
                             const totalFrags = entry.fragmentsGained + entry.bonusFragments;
                             return (
-                              <div
+                              <button
                                 key={`${entry.index}-${entry.formationId}`}
-                                className={`rounded-lg border p-2 flex flex-col gap-1 ${
+                                type="button"
+                                onClick={() => inspectFormation(entry.formationId)}
+                                className={`rounded-lg border p-2 flex flex-col gap-1 text-left cursor-pointer hover:border-[#F5D689] transition-colors ${
                                   entry.isNewUnlock
                                     ? 'bg-[#251E10] border-[#F5C469]'
                                     : 'bg-[#120E0A] border-[#453424]'
                                 }`}
                               >
-                                <div className="flex items-center justify-between gap-1">
+                                <div className="flex items-center justify-between gap-1 w-full">
                                   <FormationShapeIcon formationId={entry.formationId} active={entry.isNewUnlock} className="w-4 h-4 shrink-0" />
                                   <span
                                     className={`text-[10px] font-bold ${
@@ -1701,7 +1790,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                                     {entry.isNewUnlock ? '신규 해금' : entry.rarityLabel}
                                   </span>
                                 </div>
-                                <div className="text-xs font-extrabold text-[#FFF3D6] truncate">
+                                <div className="text-xs font-extrabold text-[#FFF3D6] truncate w-full">
                                   {entry.formationName}
                                 </div>
                                 {totalFrags > 0 && (
@@ -1709,7 +1798,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                                     조각 +{totalFrags}
                                   </div>
                                 )}
-                              </div>
+                              </button>
                             );
                           })}
                         </div>
@@ -1725,9 +1814,11 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                           const f = FORMATIONS[fid];
                           const unlocked = unlockedFormations.includes(fid);
                           return (
-                            <div
+                            <button
                               key={fid}
-                              className={`rounded-lg border p-2.5 flex items-start gap-2 ${
+                              type="button"
+                              onClick={() => inspectFormation(fid)}
+                              className={`rounded-lg border p-2.5 flex items-start gap-2 text-left cursor-pointer hover:border-[#E5BC66] transition-colors ${
                                 unlocked
                                   ? 'bg-[#16221A] border-[#4D8F63]'
                                   : 'bg-[#120E0B] border-[#3B2E22] opacity-85'
@@ -1743,7 +1834,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                                 </div>
                                 <div className="text-[10px] text-[#C8B598] truncate">{f.roleTag}</div>
                               </div>
-                            </div>
+                            </button>
                           );
                         })}
                       </div>
@@ -1831,9 +1922,23 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                             key={bundle.id}
                             className="rounded-xl border border-[#7E5A35] bg-[#1E1012]/90 p-3.5 flex flex-col justify-between gap-2.5 shadow"
                           >
-                            <div className="space-y-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                inspectGeneric({
+                                  title: bundle.title,
+                                  subtitle: `위명 공훈 교환소 · 위명 ${bundle.cost}`,
+                                  badge: bundle.rewardLabel,
+                                  accentColor: RARITY_COLORS[bundle.rarity],
+                                  imageUrl: SUPPLY_ART.jadeSeal,
+                                  summary: bundle.desc,
+                                  sourceText: '위명 공훈 교환소',
+                                })
+                              }
+                              className="space-y-1 text-left cursor-pointer hover:opacity-90"
+                            >
                               <div className="flex items-center justify-between gap-2">
-                                <span className="text-sm font-extrabold text-[#FFF3D6]">{bundle.title}</span>
+                                <span className="text-sm font-extrabold text-[#FFF3D6] hover:underline">{bundle.title}</span>
                                 <span
                                   className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-black/40 border border-white/10"
                                   style={{ color: RARITY_COLORS[bundle.rarity] }}
@@ -1843,7 +1948,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                               </div>
                               <div className="text-xs font-bold text-[#86EFAC]">{bundle.rewardLabel}</div>
                               <p className="text-[11px] text-[#D8C7B0] leading-snug">{bundle.desc}</p>
-                            </div>
+                            </button>
                             <button
                               type="button"
                               disabled={!canAfford}

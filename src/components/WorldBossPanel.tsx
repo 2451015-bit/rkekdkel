@@ -22,6 +22,7 @@ import {
   evaluateExpeditionMatchup,
   getTodayWorldBoss,
 } from '../utils/progressionLogic';
+import { useDetailInspect } from '../context/DetailInspectContext';
 import { HeroPortrait } from './HeroPortrait';
 import { SmartImg } from './SmartImg';
 
@@ -38,6 +39,7 @@ export const WorldBossPanel: React.FC<WorldBossPanelProps> = ({
   onStartBattle,
   onClaimMilestone,
 }) => {
+  const { inspectEnemy, inspectGeneric } = useDetailInspect();
   const todayBoss = useMemo(() => getTodayWorldBoss(save.day), [save.day]);
   const [selectedTier, setSelectedTier] = useState<1 | 2 | 3>(1);
   const [notice, setNotice] = useState<string | null>(null);
@@ -123,6 +125,18 @@ export const WorldBossPanel: React.FC<WorldBossPanelProps> = ({
                 name={bossTpl.name}
                 element={bossTpl.element}
                 size={compact ? 'sm' : 'md'}
+                isEnemy
+                onClick={() =>
+                  inspectEnemy({
+                    enemyId: todayBoss.bossTemplateId,
+                    customName: todayBoss.name,
+                    customTitle: todayBoss.title,
+                    level: selectedTier === 1 ? 10 : selectedTier === 2 ? 20 : 30,
+                    isBoss: true,
+                    bossMechanicId: resolveBossMechanicForMission(mission)?.id,
+                  })
+                }
+                title={`${todayBoss.name} 상세정보`}
                 className="relative z-10 border-[#F2C15A] shrink-0 shadow-2xl"
               />
               <div className="relative z-10 min-w-0 flex-1 space-y-1">
@@ -146,10 +160,20 @@ export const WorldBossPanel: React.FC<WorldBossPanelProps> = ({
               return (
                 <div
                   key={b.id}
-                  className={`rounded-xl border-2 p-2 flex flex-col items-center text-center gap-1.5 ${
+                  onClick={() =>
+                    inspectEnemy({
+                      enemyId: b.bossTemplateId,
+                      customName: b.name,
+                      customTitle: b.title,
+                      level: selectedTier === 1 ? 10 : selectedTier === 2 ? 20 : 30,
+                      isBoss: true,
+                    })
+                  }
+                  title={`${b.name} 상세정보`}
+                  className={`rounded-xl border-2 p-2 flex flex-col items-center text-center gap-1.5 cursor-pointer transition-all hover:brightness-110 ${
                     isToday
                       ? 'bg-gradient-to-b from-[#331915] to-[#1F110F] border-[#E05A47] text-[#FFE8E0] shadow-md'
-                      : 'bg-[#14100D] border-[#382B1F] text-[#9E8E78] opacity-80'
+                      : 'bg-[#14100D] border-[#382B1F] text-[#9E8E78] opacity-85 hover:opacity-100 hover:border-[#8D6C3E]'
                   }`}
                 >
                   {rotTpl && (
@@ -158,6 +182,7 @@ export const WorldBossPanel: React.FC<WorldBossPanelProps> = ({
                       name={rotTpl.name}
                       element={rotTpl.element}
                       size="xs"
+                      isEnemy
                       className={isToday ? 'border-[#F2C15A]' : 'border-[#4A3828]'}
                     />
                   )}
@@ -201,9 +226,28 @@ export const WorldBossPanel: React.FC<WorldBossPanelProps> = ({
                         : 'bg-[#16120E] border-[#4A3828]'
                     }`}
                   >
-                    <div className="w-10 h-10 rounded-lg overflow-hidden border border-[#C89B4F]/75 bg-[#0F0B08] shrink-0 shadow">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        inspectGeneric({
+                          title: ms.label,
+                          subtitle: `필요 토벌 전공 ${ms.pointsRequired.toLocaleString()} pt`,
+                          badge: claimed ? '수령 완료' : ready ? '수령 가능' : `${pct}% 달성`,
+                          accentColor: '#F2C15A',
+                          imageUrl: SUPPLY_ART.jadeSeal,
+                          summary: formatRewardBundleLabel(ms.reward),
+                          details: [
+                            `누적 토벌 전공 점수: ${points.toLocaleString()} / ${ms.pointsRequired.toLocaleString()} pt`,
+                            `마일스톤 보상: ${formatRewardBundleLabel(ms.reward)}`,
+                            '패왕 토벌전에서 승패와 무관하게 처치한 적 부대에 비례해 전공 점수가 누적됩니다.',
+                          ],
+                        })
+                      }
+                      title={`${ms.label} 보상 상세보기`}
+                      className="w-10 h-10 rounded-lg overflow-hidden border border-[#C89B4F]/75 hover:border-[#FFE49A] bg-[#0F0B08] shrink-0 shadow cursor-pointer transition-transform hover:scale-105"
+                    >
                       <SmartImg src={SUPPLY_ART.jadeSeal} alt={ms.label} className="w-full h-full object-cover" />
-                    </div>
+                    </button>
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="font-bold text-[#FAF0DC]">{ms.label}</span>

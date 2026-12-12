@@ -101,9 +101,11 @@ import {
   hasSkillLevelSystem,
   normalizeOrbBag,
   parseSkillBookKey,
+  resolveHeroPortraitUrl,
 } from '../utils/combatMath';
 import { evaluateFamilyUnion } from '../data/familyUnionData';
-import { HeroPortrait } from './HeroPortrait';
+import { useDetailInspect } from '../context/DetailInspectContext';
+import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
 import { OrbArt } from './OrbArt';
 import { FormationShapeIcon } from './BattleFormationSprite';
@@ -241,6 +243,19 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
   onOpenMarket,
   onOpenExpedition,
 }) => {
+  const {
+    inspectHero,
+    inspectEnemy,
+    inspectSupply,
+    inspectBattlefield,
+    inspectOrb,
+    inspectFormation,
+    inspectFormationWeapon,
+    inspectRpgTrait,
+    inspectStatShop,
+    inspectSkill,
+    inspectGeneric,
+  } = useDetailInspect();
   const ownedHeroes = useMemo(() => Object.values(roster), [roster]);
   const [subTab, setSubTab] = useState<TrainingSubTab>('BATTLEFIELD');
   const [eraFilter, setEraFilter] = useState<'ALL' | 'THREE_KINGDOMS' | 'GOGURYEO' | 'WORLD_HISTORY'>('ALL');
@@ -492,7 +507,24 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
               onClick={() => setSubTab('FORMATIONS')}
               className={`${compact ? 'p-2' : 'p-2.5'} rounded-xl bg-gradient-to-r from-[#22170F]/92 to-[#17100B]/92 hover:border-[#E5B85C] border border-[#8E6A3D]/85 text-left flex items-center gap-2.5 cursor-pointer transition-all shadow-lg`}
             >
-              <div className="w-10 h-10 rounded-lg overflow-hidden border border-[#C89B4F]/80 bg-[#120D09] shrink-0 shadow">
+              <div
+                onClick={(e) => {
+                  e.stopPropagation();
+                  inspectGeneric({
+                    title: '편대 방안 · 진형 연마 & 극살 공방',
+                    subtitle: '진(眞)·극(極) 등급 · 조각 제작 · 진형 병기',
+                    badge: '연무장 안내',
+                    imageUrl: SUPPLY_ART.flagHeavyCav,
+                    summary: '해금한 진형을 Lv.20까지 연마하고 진형 조각으로 미해금 진형 제작, 극(極) 등급 개방 및 극살류 병기 변환을 수행하는 병법 공방입니다.',
+                    details: [
+                      `해금 진형: ${unlockedFormations.length}/${ALL_FORMATION_IDS.length}종`,
+                      `보유 조각: ${formationFragments}개`,
+                    ],
+                  });
+                }}
+                title="클릭하여 진형 연마 상세 안내 보기"
+                className="w-10 h-10 rounded-lg overflow-hidden border border-[#C89B4F]/80 bg-[#120D09] shrink-0 shadow cursor-pointer hover:ring-2 hover:ring-[#E5B85C]"
+              >
                 <SmartImg src={SUPPLY_ART.flagHeavyCav} alt="진형 연마" className="w-full h-full object-cover" />
               </div>
               <div className="min-w-0 flex-1">
@@ -509,7 +541,24 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
               onClick={() => setSubTab('RPG_TRAITS')}
               className={`${compact ? 'p-2' : 'p-2.5'} rounded-xl bg-gradient-to-r from-[#22170F]/92 to-[#17100B]/92 hover:border-[#7BE3B0] border border-[#8E6A3D]/85 text-left flex items-center gap-2.5 cursor-pointer transition-all shadow-lg`}
             >
-              <div className="w-10 h-10 rounded-lg overflow-hidden border border-[#5ED098]/70 bg-[#120D09] shrink-0 shadow">
+              <div
+                onClick={(e) => {
+                  e.stopPropagation();
+                  inspectGeneric({
+                    title: '육성 방안 · 전군 영구 특성',
+                    subtitle: '연무 증표 전용 패시브 연마',
+                    badge: '연무장 안내',
+                    imageUrl: SUPPLY_ART.scroll,
+                    summary: '연무 전장에서 획득한 연무 증표로 회피율, 치명 확률/피해, 마법 방어, 피해 경감, 스턴 적중/저항, 전투 흡혈을 전군 영구 강화합니다.',
+                    details: [
+                      `보유 장수: ${ownedHeroes.length}명`,
+                      `회피 / 치명: +${rpgTotals.evadePct}% / +${rpgTotals.critRatePct}%`,
+                    ],
+                  });
+                }}
+                title="클릭하여 특성 강화 상세 안내 보기"
+                className="w-10 h-10 rounded-lg overflow-hidden border border-[#5ED098]/70 bg-[#120D09] shrink-0 shadow cursor-pointer hover:ring-2 hover:ring-[#7BE3B0]"
+              >
                 <SmartImg src={SUPPLY_ART.scroll} alt="특성 강화" className="w-full h-full object-cover" />
               </div>
               <div className="min-w-0 flex-1">
@@ -521,7 +570,24 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
               <ShieldCheck className="w-4 h-4 text-[#7BE3B0] shrink-0" />
             </button>
 
-            <div className={`${compact ? 'p-2' : 'p-2.5'} rounded-xl bg-gradient-to-r from-[#1A211B]/92 to-[#14110D]/92 border border-[#5E8D6F]/80 flex items-center gap-2.5 text-xs font-mono-num shadow-lg`}>
+            <div
+              onClick={() =>
+                inspectGeneric({
+                  title: '화수분 · 연무 증표 & 보유 수련 자원',
+                  subtitle: '연무 전장 유일 수급 재화',
+                  badge: '연무 자원',
+                  imageUrl: SUPPLY_ART.jadeSeal,
+                  summary: '연무 전장을 돌파하여 얻는 연무 증표는 전군 특성강화, 미해금 진형 해금, 연무 보급품 구매, 실전 비전 수련에 사용됩니다.',
+                  details: [
+                    `연무 증표: ${trainingTokens.toLocaleString()}개`,
+                    `보유 보주: ${totalOrbsOwned}개`,
+                    `보관 비서: ${totalStoredTrainingBooks}권`,
+                  ],
+                })
+              }
+              title="클릭하여 연무 증표 상세 보기"
+              className={`${compact ? 'p-2' : 'p-2.5'} rounded-xl bg-gradient-to-r from-[#1A211B]/92 to-[#14110D]/92 border border-[#5E8D6F]/80 hover:border-[#7BE3B0] flex items-center gap-2.5 text-xs font-mono-num shadow-lg cursor-pointer transition-all`}
+            >
               <div className="w-10 h-10 rounded-lg overflow-hidden border border-[#5ED098]/75 bg-[#101812] shrink-0 shadow">
                 <SmartImg src={SUPPLY_ART.jadeSeal} alt="연무 증표" className="w-full h-full object-cover" />
               </div>
@@ -598,7 +664,19 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4D3A26] pb-2.5">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-lg overflow-hidden border border-[#D4A853]/80 bg-[#120D09] shrink-0">
+                <div
+                  onClick={() =>
+                    inspectGeneric({
+                      title: '연무장 전용 보급품',
+                      subtitle: '출정 전 1종 장착 소모성 군수품',
+                      badge: '군수 보급 안내',
+                      imageUrl: SUPPLY_ART.supply,
+                      summary: '각 연무 보급품 카드를 누르면 공격력·책략·방어·치명·회피·마법방어·연무 증표 추가 획득 등 상세 효과를 확인할 수 있습니다.',
+                    })
+                  }
+                  title="클릭하여 연무 보급품 안내 보기"
+                  className="w-9 h-9 rounded-lg overflow-hidden border border-[#D4A853]/80 bg-[#120D09] shrink-0 cursor-pointer hover:ring-2 hover:ring-[#E5B85C]"
+                >
                   <SmartImg src={SUPPLY_ART.supply} alt="연무 보급품" className="w-full h-full object-cover" />
                 </div>
                 <div>
@@ -606,7 +684,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                     <span>연무장 전용 보급품 (출정 전 1종 장착)</span>
                   </h2>
                   <p className="text-[11px] text-[#CBB89A]">
-                    연무 전장 전용 군수품 · 전투 후 소모되어 출정 버프·연무 증표 추가 획득 부여
+                    연무 전장 전용 군수품 · 그림이나 이름을 누르면 상세 효과를 확인합니다
                   </p>
                 </div>
               </div>
@@ -655,7 +733,9 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                   >
                     {/* Military-Market Rarity Header Strip */}
                     <div
-                      className="px-2.5 py-1.5 flex items-center justify-between gap-1.5 border-b border-black/35"
+                      onClick={() => inspectSupply(sid)}
+                      title={`${sup.name} 상세정보 보기`}
+                      className="px-2.5 py-1.5 flex items-center justify-between gap-1.5 border-b border-black/35 cursor-pointer hover:brightness-110"
                       style={{
                         background: isEquipped
                           ? 'linear-gradient(135deg, #1E5A3A 0%, #103522 100%)'
@@ -673,8 +753,12 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                       </span>
                     </div>
 
-                    <div className="p-2.5 flex items-center gap-2.5 flex-1">
-                      <div className="w-14 h-14 rounded-lg overflow-hidden border-2 border-[#C89B4F]/75 bg-[#0F0B08] shrink-0 shadow">
+                    <div
+                      onClick={() => inspectSupply(sid)}
+                      title={`${sup.name} 상세정보 보기`}
+                      className="p-2.5 flex items-center gap-2.5 flex-1 cursor-pointer hover:bg-white/[0.03] transition-colors"
+                    >
+                      <div className="w-14 h-14 rounded-lg overflow-hidden border-2 border-[#C89B4F]/75 hover:border-[#F5D689] bg-[#0F0B08] shrink-0 shadow transition-colors">
                         <SmartImg src={sup.imageUrl} alt={sup.name} className="w-full h-full object-cover" />
                       </div>
                       <div className="min-w-0 flex-1 space-y-1">
@@ -779,13 +863,14 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                 );
                 const estGold = Math.round(bf.goldReward * scaleMult);
                 const recommendedLv = bf.recommendedLv + Math.max(0, selectedDiff - bf.difficulty) * 2;
-                const enemyNames = [bf.bossId, ...bf.escortIds]
-                  .map((eid, idx) =>
+                const enemyRosterItems = [bf.bossId, ...bf.escortIds].map((eid, idx) => ({
+                  id: eid,
+                  isBoss: idx === 0,
+                  name:
                     idx === 0
                       ? bf.bossCustomName ?? (ENEMY_TEMPLATES[eid]?.name ?? eid)
-                      : bf.escortCustomNames?.[idx - 1] ?? (ENEMY_TEMPLATES[eid]?.name ?? eid)
-                  )
-                  .join(' · ');
+                      : bf.escortCustomNames?.[idx - 1] ?? (ENEMY_TEMPLATES[eid]?.name ?? eid),
+                }));
                 const diffOptions = Array.from(
                   new Set<MissionDifficulty>([bf.difficulty, 11, 12, 13, 14, 15].filter((d) => d >= bf.difficulty) as MissionDifficulty[])
                 );
@@ -805,16 +890,24 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                   >
                     {/* Top Split: Uncropped Portrait Hero Frame + Clean Scenario Identity */}
                     <div className="flex items-stretch gap-3 sm:gap-3.5">
-                      <div className="relative w-28 sm:w-32 aspect-[3/4] shrink-0 rounded-xl overflow-hidden border-2 border-[#D4A853]/85 bg-[#120D0A] shadow-[0_10px_24px_rgba(0,0,0,0.75)]">
+                      <div
+                        onClick={() => inspectBattlefield(bf.id, selectedDiff)}
+                        title={`${bf.name} 전장·적 편성 상세보기`}
+                        className="relative w-28 sm:w-32 aspect-[3/4] shrink-0 rounded-xl overflow-hidden border-2 border-[#D4A853]/85 hover:border-[#FFE5A8] bg-[#120D0A] shadow-[0_10px_24px_rgba(0,0,0,0.75)] cursor-pointer transition-all group"
+                      >
                         <SmartImg
                           src={bf.imageUrl}
                           alt={bf.name}
-                          className="w-full h-full object-cover object-top"
+                          style={getPortraitImgStyle(bf.imageUrl, 'tall')}
+                          className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform"
                         />
                         <div
                           aria-hidden="true"
-                          className="absolute inset-0 pointer-events-none bg-gradient-to-t from-black/30 via-transparent to-transparent"
+                          className="absolute inset-0 pointer-events-none bg-gradient-to-t from-black/45 via-transparent to-transparent"
                         />
+                        <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/70 border border-[#D4A853]/60 text-[9.5px] font-bold text-[#FFE5A8]">
+                          상세
+                        </span>
                       </div>
 
                       <div className="min-w-0 flex-1 flex flex-col justify-between gap-1.5 py-0.5">
@@ -855,7 +948,10 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                             </span>
                           </div>
 
-                          <h3 className="text-sm sm:text-base font-extrabold text-[#FFF3D8] leading-snug">
+                          <h3
+                            onClick={() => inspectBattlefield(bf.id, selectedDiff)}
+                            className="text-sm sm:text-base font-extrabold text-[#FFF3D8] hover:text-[#FFE099] leading-snug cursor-pointer"
+                          >
                             {bf.name}
                           </h3>
                           <p className="text-xs font-semibold text-[#E5B85C] leading-snug">
@@ -866,16 +962,42 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                           </p>
                         </div>
 
-                        <div className="text-[11px] font-mono-num text-[#B5A082] leading-snug pt-0.5">
-                          <span className="text-[#9E8B70]">적 편성:</span>{' '}
-                          <span className="text-[#E6D6BC]">{enemyNames}</span>
+                        <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                          <span className="text-[10.5px] font-mono-num text-[#9E8B70] mr-0.5">적 편성:</span>
+                          {enemyRosterItems.map((enItem, idx) => (
+                            <button
+                              key={`${enItem.id}_${idx}`}
+                              type="button"
+                              onClick={() =>
+                                inspectEnemy({
+                                  enemyId: enItem.id,
+                                  customName: enItem.name,
+                                  isBoss: enItem.isBoss,
+                                  level: recommendedLv,
+                                  difficulty: selectedDiff,
+                                })
+                              }
+                              title={`${enItem.name} 상세정보 보기`}
+                              className={`px-1.5 py-0.5 rounded text-[10.5px] font-bold border transition-colors cursor-pointer ${
+                                enItem.isBoss
+                                  ? 'bg-[#351713] border-[#D4755E]/70 text-[#FFC6B8] hover:border-[#FFA996]'
+                                  : 'bg-[#1D150F] border-[#5E4933]/70 text-[#E6D6BC] hover:border-[#D4A853]'
+                              }`}
+                            >
+                              {enItem.isBoss ? `★${enItem.name}` : enItem.name}
+                            </button>
+                          ))}
                         </div>
                       </div>
                     </div>
 
                     {/* Battlefield Buff, Single-Row Difficulty Picker & 44px CTA */}
                     <div className="space-y-2.5">
-                      <div className="rounded-lg bg-[#231912] border border-[#8A6736]/60 px-2.5 py-2 space-y-0.5">
+                      <div
+                        onClick={() => inspectBattlefield(bf.id, selectedDiff)}
+                        title="클릭하여 전장 버프 및 지형 상세 보기"
+                        className="rounded-lg bg-[#231912] hover:bg-[#2C1F16] border border-[#8A6736]/60 hover:border-[#D4A853]/80 px-2.5 py-2 space-y-0.5 cursor-pointer transition-colors"
+                      >
                         <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-[#F5D689]">
                           <span className="truncate">전장 버프 · {buff.name}</span>
                           <span className="text-[11px] font-mono-num text-[#7DD3FC] shrink-0">
@@ -949,7 +1071,19 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                 className="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none"
               />
               <div className="relative z-10 flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-lg overflow-hidden border border-[#5ED098]/75 bg-[#111D16] shrink-0 shadow">
+                <div
+                  onClick={() =>
+                    inspectGeneric({
+                      title: '전군 특성강화 연마 비전',
+                      subtitle: '연무 증표 전용 영구 전투 패시브',
+                      badge: '특성강화 안내',
+                      imageUrl: SUPPLY_ART.scroll,
+                      summary: '개별 특성 카드를 클릭하면 단계별 수치 상승폭과 소모 증표 상세 정보를 볼 수 있습니다.',
+                    })
+                  }
+                  title="클릭하여 특성강화 상세 안내 보기"
+                  className="w-10 h-10 rounded-lg overflow-hidden border border-[#5ED098]/75 bg-[#111D16] shrink-0 shadow cursor-pointer hover:ring-2 hover:ring-[#7BE3B0]"
+                >
                   <SmartImg src={SUPPLY_ART.scroll} alt="특성 비전" className="w-full h-full object-cover" />
                 </div>
                 <div>
@@ -995,7 +1129,9 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                     className="rounded-xl bg-[#140E0A] border-2 border-[#59412A] overflow-hidden flex flex-col justify-between shadow-md"
                   >
                     <div
-                      className="px-3 py-1.5 flex items-center justify-between gap-2 border-b border-black/35"
+                      onClick={() => inspectRpgTrait(tid)}
+                      title={`${def.name} 상세정보 보기`}
+                      className="px-3 py-1.5 flex items-center justify-between gap-2 border-b border-black/35 cursor-pointer hover:brightness-110"
                       style={{
                         background: maxed
                           ? 'linear-gradient(135deg, #215739 0%, #123320 100%)'
@@ -1012,8 +1148,12 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                     </div>
 
                     <div className="p-3 space-y-2 flex-1 flex flex-col justify-between">
-                      <div className="flex items-start gap-2.5">
-                        <div className="w-10 h-10 rounded-lg border border-[#8E6A3D]/80 bg-gradient-to-b from-[#2A1D12] to-[#17100A] flex flex-col items-center justify-center shrink-0">
+                      <div
+                        onClick={() => inspectRpgTrait(tid)}
+                        title={`${def.name} 상세정보 보기`}
+                        className="flex items-start gap-2.5 cursor-pointer hover:bg-white/[0.02] rounded-lg transition-colors"
+                      >
+                        <div className="w-10 h-10 rounded-lg border border-[#8E6A3D]/80 hover:border-[#F5C469] bg-gradient-to-b from-[#2A1D12] to-[#17100A] flex flex-col items-center justify-center shrink-0">
                           <TraitIcon className="w-4 h-4 text-[#F5C469]" />
                           <span className="text-[9px] font-mono-num font-black text-[#5ED098] tabular-nums">
                             +{curVal}{def.unitSuffix}
@@ -1088,9 +1228,17 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
 
             {activeHero && previewHeroDerived && (
               <div className="space-y-2.5 text-xs font-mono-num">
-                <div className="relative overflow-hidden flex items-center gap-3 p-2.5 rounded-xl bg-[#120D0A] border border-[#7E5D36]/80">
+                <div
+                  onClick={() => inspectHero(activeHero.id)}
+                  title={`${HERO_TEMPLATES[activeHero.id]?.name ?? activeHero.id} 상세정보 보기`}
+                  className="relative overflow-hidden flex items-center gap-3 p-2.5 rounded-xl bg-[#120D0A] border border-[#7E5D36]/80 hover:border-[#E5B85C] cursor-pointer transition-colors"
+                >
                   <HeroPortrait
-                    src={HERO_TEMPLATES[activeHero.id]?.portraitUrl ?? ''}
+                    src={resolveHeroPortraitUrl(activeHero, {
+                      inventory: saveSnapshot.inventory,
+                      specialRegiments: saveSnapshot.specialRegiments,
+                      fallbackUrl: HERO_TEMPLATES[activeHero.id]?.portraitUrl ?? '',
+                    })}
                     name={HERO_TEMPLATES[activeHero.id]?.name ?? activeHero.id}
                     promotionTier={activeHero.promotionTier}
                     size="sm"
@@ -1167,7 +1315,19 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
               className="absolute inset-0 w-full h-full object-cover opacity-30 pointer-events-none"
             />
             <div className="relative z-10 flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-lg overflow-hidden border border-[#D4A853]/80 bg-[#120D09] shrink-0 shadow">
+              <div
+                onClick={() =>
+                  inspectGeneric({
+                    title: '진형 연마 · 도해·극살 공방',
+                    subtitle: '진(眞)·극(極) 등급 · 조각 제작',
+                    badge: '병법 진형 안내',
+                    imageUrl: SUPPLY_ART.flagHeavyCav,
+                    summary: '각 진형 도해나 극살류 무기 카드를 클릭하면 전열/후열 보너스, 상성 우위 진형, 극(極) 등급 강화폭을 확인할 수 있습니다.',
+                  })
+                }
+                title="클릭하여 진형 공방 안내 보기"
+                className="w-10 h-10 rounded-lg overflow-hidden border border-[#D4A853]/80 bg-[#120D09] shrink-0 shadow cursor-pointer hover:ring-2 hover:ring-[#E5B85C]"
+              >
                 <SmartImg src={SUPPLY_ART.flagHeavyCav} alt="진형 군기" className="w-full h-full object-cover" />
               </div>
               <div>
@@ -1238,7 +1398,9 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                   }`}
                 >
                   <div
-                    className="px-3 py-1.5 flex items-center justify-between gap-2 border-b border-black/40"
+                    onClick={() => inspectFormation(fid)}
+                    title={`${f.name} 상세정보 보기`}
+                    className="px-3 py-1.5 flex items-center justify-between gap-2 border-b border-black/40 cursor-pointer hover:brightness-110"
                     style={{
                       background: !isUnlocked
                         ? 'linear-gradient(135deg, #4B2A73 0%, #2B1745 100%)'
@@ -1261,9 +1423,13 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                     )}
                   </div>
 
-                  <div className="p-3 space-y-2 flex-1">
+                  <div
+                    onClick={() => inspectFormation(fid)}
+                    title={`${f.name} 진형 상세 보기`}
+                    className="p-3 space-y-2 flex-1 cursor-pointer hover:bg-white/[0.02] transition-colors"
+                  >
                     <div className="flex items-center gap-2.5">
-                      <div className="w-12 h-12 rounded-xl border border-[#8E6A3D]/80 bg-gradient-to-b from-[#281C12] to-[#140E09] flex items-center justify-center shrink-0 shadow">
+                      <div className="w-12 h-12 rounded-xl border border-[#8E6A3D]/80 hover:border-[#F5D689] bg-gradient-to-b from-[#281C12] to-[#140E09] flex items-center justify-center shrink-0 shadow">
                         <FormationShapeIcon formationId={fid} active={gradeTier === 'GEUK'} className="w-8 h-8" />
                       </div>
                       <div className="min-w-0 flex-1 space-y-0.5">
@@ -1476,7 +1642,9 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                         }`}
                       >
                         <div
-                          className="px-2.5 py-1.5 flex items-center justify-between gap-1.5 border-b border-black/40"
+                          onClick={() => inspectFormationWeapon(w.id)}
+                          title={`${w.name} 상세정보 보기`}
+                          className="px-2.5 py-1.5 flex items-center justify-between gap-1.5 border-b border-black/40 cursor-pointer hover:brightness-110"
                           style={{
                             background: isConverted
                               ? 'linear-gradient(135deg, #B93224 0%, #681810 100%)'
@@ -1491,7 +1659,11 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                           </span>
                         </div>
 
-                        <div className="p-2.5 flex items-start gap-2.5 flex-1">
+                        <div
+                          onClick={() => inspectFormationWeapon(w.id)}
+                          title={`${w.name} 상세정보 보기`}
+                          className="p-2.5 flex items-start gap-2.5 flex-1 cursor-pointer hover:bg-white/[0.02] transition-colors"
+                        >
                           <ItemArt
                             name={w.name}
                             slot="WEAPON"
@@ -1555,7 +1727,11 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
             />
             <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-[#4B366B] pb-2.5">
               <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-lg border border-[#C084FC]/70 bg-[#1B1228] flex items-center justify-center shrink-0">
+                <div
+                  onClick={() => inspectOrb('MYTHIC')}
+                  title="성혼보주 상세정보 보기"
+                  className="w-10 h-10 rounded-lg border border-[#C084FC]/70 hover:border-[#F3E8FF] bg-[#1B1228] flex items-center justify-center shrink-0 cursor-pointer"
+                >
                   <OrbArt grade="MYTHIC" size="xs" />
                 </div>
                 <div>
@@ -1563,7 +1739,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                     <span>성혼보주 각인 (영구 능력치 승화)</span>
                   </h2>
                   <p className="text-[11px] text-[#C8B4E3] mt-0.5">
-                    성혼보주를 각인해 무력·지력·통솔·민첩을 영구 강화
+                    보주 그림 또는 장수 초상화를 누르면 상세 정보를 확인할 수 있습니다
                   </p>
                 </div>
               </div>
@@ -1573,6 +1749,20 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
             </div>
 
             <div className="relative z-10 flex flex-wrap items-center gap-2">
+              {activeHero && HERO_TEMPLATES[activeHero.id] && (
+                <HeroPortrait
+                  src={resolveHeroPortraitUrl(activeHero, {
+                    inventory: saveSnapshot.inventory,
+                    specialRegiments: saveSnapshot.specialRegiments,
+                    fallbackUrl: HERO_TEMPLATES[activeHero.id].portraitUrl,
+                  })}
+                  name={HERO_TEMPLATES[activeHero.id].name}
+                  promotionTier={activeHero.promotionTier}
+                  size="xs"
+                  onClick={() => inspectHero(activeHero.id)}
+                  title={`${HERO_TEMPLATES[activeHero.id].name} 상세정보 보기`}
+                />
+              )}
               <span className="text-xs font-bold text-[#D8B4FE]">각인 대상:</span>
               <select
                 value={activeHero?.id ?? ''}
@@ -1652,7 +1842,15 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                               : 'bg-[#14101D] border-[#2C243B] opacity-50 cursor-not-allowed'
                           }`}
                         >
-                          <OrbArt grade={grade} size="sm" />
+                          <OrbArt
+                            grade={grade}
+                            size="sm"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              inspectOrb(grade);
+                            }}
+                            title={`${def.name} 상세정보 보기`}
+                          />
                           <span className="text-[10.5px] font-extrabold text-[#F3E8FF] leading-tight">
                             {def.name.replace(' 성혼보주', '')} +{def.statGain}
                           </span>
@@ -1675,7 +1873,19 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4D3A27] pb-2.5">
               <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-lg overflow-hidden border border-[#D4A853]/80 bg-[#120D09] shrink-0">
+                <div
+                  onClick={() =>
+                    inspectGeneric({
+                      title: '장수 능력 영구 강화 상점',
+                      subtitle: '전 장수 기본·전투 능력치 군부 비전 교본',
+                      badge: '군부 교본 상점',
+                      imageUrl: SUPPLY_ART.book,
+                      summary: '은화와 위명으로 각 교본을 구매하면 현재 보유한 장수와 향후 등용하는 모든 장수의 능력치가 영구히 상승합니다.',
+                    })
+                  }
+                  title="클릭하여 군부 교본 상점 상세 보기"
+                  className="w-10 h-10 rounded-lg overflow-hidden border border-[#D4A853]/80 hover:border-[#FFE5A8] bg-[#120D09] shrink-0 cursor-pointer"
+                >
                   <SmartImg src={SUPPLY_ART.book} alt="군부 교본" className="w-full h-full object-cover" />
                 </div>
                 <div>
@@ -1709,7 +1919,9 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                     className="rounded-xl bg-[#140E0A] border-2 border-[#684C2C] overflow-hidden flex flex-col justify-between shadow"
                   >
                     <div
-                      className="px-2.5 py-1.5 flex items-center justify-between gap-1 border-b border-black/40"
+                      onClick={() => inspectStatShop(item.key)}
+                      title={`${item.name} 상세정보 보기`}
+                      className="px-2.5 py-1.5 flex items-center justify-between gap-1 border-b border-black/40 cursor-pointer hover:brightness-110"
                       style={{
                         background: maxed
                           ? 'linear-gradient(135deg, #215739 0%, #123320 100%)'
@@ -1724,8 +1936,12 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                       </span>
                     </div>
 
-                    <div className="p-2.5 flex items-center gap-2.5 flex-1">
-                      <div className="w-11 h-11 rounded-lg overflow-hidden border border-[#C89B4F]/75 bg-[#0F0B08] shrink-0 shadow">
+                    <div
+                      onClick={() => inspectStatShop(item.key)}
+                      title={`${item.name} 상세정보 보기`}
+                      className="p-2.5 flex items-center gap-2.5 flex-1 cursor-pointer hover:bg-white/[0.02] transition-colors"
+                    >
+                      <div className="w-11 h-11 rounded-lg overflow-hidden border border-[#C89B4F]/75 hover:border-[#F5D689] bg-[#0F0B08] shrink-0 shadow">
                         <SmartImg src={thumbSrc} alt={item.name} className="w-full h-full object-cover" />
                       </div>
                       <div className="min-w-0 flex-1 space-y-0.5">
@@ -1781,7 +1997,19 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
               <>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-11 h-11 rounded-lg overflow-hidden border border-[#D4A853]/85 bg-[#120D09] shrink-0 shadow">
+                    <div
+                      onClick={() =>
+                        inspectGeneric({
+                          title: '연무장 실전 비전 수련',
+                          subtitle: `연무 전용 비전 ${trainingSkillCatalog.length}종`,
+                          badge: '비전 수련 안내',
+                          imageUrl: SUPPLY_ART.book,
+                          summary: '미보유 연무장 비전 3종 중 1종을 직접 선택해 습득하거나 서고의 비서를 장수에게 전수합니다. 비서나 장수 초상화를 누르면 상세 정보를 볼 수 있습니다.',
+                        })
+                      }
+                      title="클릭하여 연무 비전 수련 안내 보기"
+                      className="w-11 h-11 rounded-lg overflow-hidden border border-[#D4A853]/85 hover:border-[#FFE5A8] bg-[#120D09] shrink-0 shadow cursor-pointer"
+                    >
                       <SmartImg src={SUPPLY_ART.book} alt="비전 병서" className="w-full h-full object-cover" />
                     </div>
                     <div className="space-y-0.5">
@@ -1878,9 +2106,13 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                               </span>
                             </div>
 
-                            <div className="p-3 space-y-2 flex-1">
+                            <div
+                              onClick={() => inspectSkill(choice.skillId, choice.initialLevel, pendingSkillChoices.heroId)}
+                              title={`${sk.name} 상세정보 보기`}
+                              className="p-3 space-y-2 flex-1 cursor-pointer hover:bg-white/[0.02] transition-colors"
+                            >
                               <div className="flex items-center gap-2.5">
-                                <div className="w-11 h-11 rounded-lg overflow-hidden border border-[#C89B4F]/75 bg-[#0F0B08] shrink-0 shadow">
+                                <div className="w-11 h-11 rounded-lg overflow-hidden border border-[#C89B4F]/75 hover:border-[#FFE5A8] bg-[#0F0B08] shrink-0 shadow">
                                   <SmartImg src={SUPPLY_ART.book} alt={sk.name} className="w-full h-full object-cover" />
                                 </div>
                                 <div className="min-w-0 flex-1">
@@ -1983,15 +2215,27 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                           onClick={() =>
                             setTeachModalBook({ skillId: res.skillId, grade: res.pulledGrade })
                           }
-                          className="p-2 rounded-lg bg-[#160E0B] border text-left hover:brightness-110 cursor-pointer"
+                          className="p-2 rounded-lg bg-[#160E0B] border text-left hover:brightness-110 cursor-pointer flex items-center justify-between gap-1.5"
                           style={{ borderColor: `${gradeColor}99` }}
                         >
-                          <div className="text-[10.5px] font-mono-num font-black" style={{ color: gradeColor }}>
-                            {getSkillBookGradeLabel(res.pulledGrade)}
+                          <div className="min-w-0">
+                            <div className="text-[10.5px] font-mono-num font-black" style={{ color: gradeColor }}>
+                              {getSkillBookGradeLabel(res.pulledGrade)}
+                            </div>
+                            <div className="text-xs font-bold text-[#FFF3DD] truncate">
+                              {res.skillName}
+                            </div>
                           </div>
-                          <div className="text-xs font-bold text-[#FFF3DD] truncate">
-                            {res.skillName}
-                          </div>
+                          <span
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              inspectSkill(res.skillId, getSkillBookInitialLevel(res.pulledGrade));
+                            }}
+                            title={`${res.skillName} 상세 보기`}
+                            className="px-1.5 py-0.5 rounded bg-black/50 border border-[#785936] text-[10px] font-bold text-[#FFE5A8] hover:border-[#F5D689] shrink-0"
+                          >
+                            상세
+                          </span>
                         </button>
                       );
                     })}
@@ -2025,10 +2269,20 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                       }`}
                     >
                       <HeroPortrait
-                        src={tpl.portraitUrl}
+                        src={resolveHeroPortraitUrl(h, {
+                          inventory: saveSnapshot.inventory,
+                          specialRegiments: saveSnapshot.specialRegiments,
+                          fallbackUrl: tpl.portraitUrl,
+                        })}
                         name={tpl.name}
                         promotionTier={h.promotionTier}
                         size="xs"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedHeroId(h.id);
+                          inspectHero(h.id);
+                        }}
+                        title={`${tpl.name} 상세정보 보기`}
                       />
                       <div className="min-w-0 flex-1">
                         <div className="text-xs font-bold truncate">{tpl.name}</div>
@@ -2084,7 +2338,11 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                             }`}
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <div className="min-w-0">
+                              <div
+                                onClick={() => inspectSkill(sid, lv, activeHero.id)}
+                                title={`${sk.name} 상세정보 보기`}
+                                className="min-w-0 cursor-pointer hover:underline"
+                              >
                                 <div className="text-xs font-extrabold text-[#FFF1D6] truncate">
                                   {sk.name}
                                 </div>
@@ -2151,7 +2409,17 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                               key={entry.key}
                               className="rounded-lg bg-[#120C09] border border-[#493724] p-2 flex items-center justify-between gap-2"
                             >
-                              <div className="min-w-0">
+                              <div
+                                onClick={() =>
+                                  inspectSkill(
+                                    entry.skillId,
+                                    getSkillBookInitialLevel(entry.grade),
+                                    activeHero.id
+                                  )
+                                }
+                                title={`${entry.skill.name} 상세정보 보기`}
+                                className="min-w-0 cursor-pointer hover:underline"
+                              >
                                 <div className="text-xs font-bold text-[#FAF0DC] truncate">
                                   <span style={{ color: getSkillBookGradeColor(entry.grade) }}>
                                     [{getSkillBookGradeLabel(entry.grade)}]
@@ -2204,7 +2472,13 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
             className="w-full max-w-lg max-h-[90dvh] flex flex-col rounded-xl bg-[#1C140E] border-2 border-[#C89B4F] p-4 space-y-3 shadow-2xl"
           >
             <div className="flex items-center justify-between border-b border-[#4D3A27] pb-2 shrink-0">
-              <h3 className="text-sm font-extrabold text-[#FFF1D6]">
+              <h3
+                onClick={() =>
+                  inspectSkill(teachModalBook.skillId, getSkillBookInitialLevel(teachModalBook.grade))
+                }
+                title="비전 스킬 상세정보 보기"
+                className="text-sm font-extrabold text-[#FFF1D6] hover:text-[#FFE099] cursor-pointer"
+              >
                 [{SKILLS[teachModalBook.skillId].name}] (
                 {getSkillBookGradeLabel(teachModalBook.grade)}) 전수 대상 선택
               </h3>
@@ -2252,10 +2526,19 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <HeroPortrait
-                        src={tpl.portraitUrl}
+                        src={resolveHeroPortraitUrl(h, {
+                          inventory: saveSnapshot.inventory,
+                          specialRegiments: saveSnapshot.specialRegiments,
+                          fallbackUrl: tpl.portraitUrl,
+                        })}
                         name={tpl.name}
                         promotionTier={h.promotionTier}
                         size="xs"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          inspectHero(h.id);
+                        }}
+                        title={`${tpl.name} 상세정보 보기`}
                       />
                       <span className="text-xs font-bold truncate">{tpl.name}</span>
                     </div>

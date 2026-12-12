@@ -65,6 +65,7 @@ import {
 import { HeroPortrait } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
 import { SmartImg } from './SmartImg';
+import { useDetailInspect } from '../context/DetailInspectContext';
 
 interface InteractionViewProps {
   roster: Record<string, HeroInstance>;
@@ -267,6 +268,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
   onDiplomacyBreakTreaty,
   onOpenRecruit,
 }) => {
+  const { inspectHero, inspectComboSkill, inspectGeneric } = useDetailInspect();
   const recruitedIds = useMemo(() => Object.keys(roster), [roster]);
   const [subTab, setSubTab] = useState<'CAMP' | 'CODEX' | 'FAMILY' | 'DIPLOMACY'>('CAMP');
   const [codexHeroFilter, setCodexHeroFilter] = useState<string>('ALL');
@@ -526,6 +528,11 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                             promotionTier={roster[id]?.promotionTier ?? 0}
                             gongsunMasterRank={roster[id]?.gongsunMasterRank}
                             size="xs"
+                            title={`${t.name} 상세 보기`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              inspectHero(id);
+                            }}
                           />
                           <div className="min-w-0">
                             <div className="text-xs font-bold text-[#FFF3D6] truncate">{t.name}</div>
@@ -576,6 +583,11 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                               promotionTier={roster[id]?.promotionTier ?? 0}
                               gongsunMasterRank={roster[id]?.gongsunMasterRank}
                               size="xs"
+                              title={`${t.name} 상세 보기`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                inspectHero(id);
+                              }}
                             />
                             <div className="min-w-0 flex-1">
                               <div className="text-xs font-bold text-[#FFF3D6] truncate">{t.name}</div>
@@ -623,6 +635,8 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                         promotionTier={roster[validA].promotionTier ?? 0}
                         gongsunMasterRank={roster[validA]?.gongsunMasterRank}
                         size={compact ? 'sm' : 'md'}
+                        title={`${tplA.name} 상세 보기`}
+                        onClick={() => inspectHero(validA)}
                       />
                     </div>
                     <div className="min-w-0">
@@ -680,6 +694,8 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                         promotionTier={roster[validB].promotionTier ?? 0}
                         gongsunMasterRank={roster[validB]?.gongsunMasterRank}
                         size={compact ? 'sm' : 'md'}
+                        title={`${tplB.name} 상세 보기`}
+                        onClick={() => inspectHero(validB)}
                       />
                     </div>
                   </div>
@@ -817,7 +833,11 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                     </div>
 
                     {combo && (
-                      <div className="p-3.5 rounded-lg bg-gradient-to-r from-[#2D2114] to-[#1D160F] border border-[#D4A853]/70 space-y-1 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => inspectComboSkill(combo.id)}
+                        className="w-full text-left p-3.5 rounded-lg bg-gradient-to-r from-[#2D2114] to-[#1D160F] border border-[#D4A853]/70 hover:border-[#F5D689] space-y-1 text-xs cursor-pointer transition-colors"
+                      >
                         <div className="flex items-center justify-between">
                           <span className="font-bold text-[#F5D689] flex items-center gap-1.5">
                             <Sparkles className="w-3.5 h-3.5" /> 전용 합동 궁극기: {combo.name}
@@ -829,7 +849,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                           </span>
                         </div>
                         <p className="text-[#E6DAC5]">{combo.description}</p>
-                      </div>
+                      </button>
                     )}
                   </div>
                 )}
@@ -853,7 +873,26 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                           : 'bg-[#16100C] border-[#382B1E] opacity-55 cursor-not-allowed'
                       }`}
                     >
-                      <ItemArt src={SUPPLY_ART.jadeSeal} name="비무 대련" rarity="RARE" size="xs" />
+                      <ItemArt
+                        src={SUPPLY_ART.jadeSeal}
+                        name="비무 대련"
+                        rarity="RARE"
+                        size="xs"
+                        title="비무 대련 상세 보기"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          inspectGeneric({
+                            title: '비무 대련',
+                            hanja: '武',
+                            subtitle: '진영 교류 · 은화 120',
+                            badge: '인연 +20',
+                            accentColor: '#E87664',
+                            imageUrl: SUPPLY_ART.jadeSeal,
+                            summary: '두 장수가 연무장에서 실전 비무를 겨루며 인연도와 무력·민첩 전투 호흡을 높입니다.',
+                            sourceText: '인연 교류 · 막사 연회',
+                          });
+                        }}
+                      />
                       <div>
                         <div className={`${compact ? 'text-xs' : 'text-sm'} font-bold text-[#FFF3D6] flex items-center gap-1.5`}>
                           <Swords className="w-3.5 h-3.5 text-[#E87664] shrink-0" />
@@ -874,7 +913,26 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                           : 'bg-[#16100C] border-[#382B1E] opacity-55 cursor-not-allowed'
                       }`}
                     >
-                      <ItemArt src={SUPPLY_ART.book} name="병법 토론" rarity="RARE" size="xs" />
+                      <ItemArt
+                        src={SUPPLY_ART.book}
+                        name="병법 토론"
+                        rarity="RARE"
+                        size="xs"
+                        title="병법 토론 상세 보기"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          inspectGeneric({
+                            title: '병법 토론',
+                            hanja: '策',
+                            subtitle: '진영 교류 · 은화 120',
+                            badge: '인연 +20',
+                            accentColor: '#7CC4FA',
+                            imageUrl: SUPPLY_ART.book,
+                            summary: '두 장수가 병법과 오행 계략을 논하며 인연도와 지력·통솔 전술 통찰을 높입니다.',
+                            sourceText: '인연 교류 · 막사 연회',
+                          });
+                        }}
+                      />
                       <div>
                         <div className={`${compact ? 'text-xs' : 'text-sm'} font-bold text-[#FFF3D6] flex items-center gap-1.5`}>
                           <BookOpen className="w-3.5 h-3.5 text-[#7CC4FA] shrink-0" />
@@ -895,7 +953,26 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                           : 'bg-[#16100C] border-[#382B1E] opacity-55 cursor-not-allowed'
                       }`}
                     >
-                      <ItemArt src={SUPPLY_ART.supply} name="두강주" rarity="EPIC" size="xs" />
+                      <ItemArt
+                        src={SUPPLY_ART.supply}
+                        name="두강주"
+                        rarity="EPIC"
+                        size="xs"
+                        title="두강주 주연 상세 보기"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          inspectGeneric({
+                            title: '두강주 헌주 주연',
+                            hanja: '酒',
+                            subtitle: `보유 두강주 ${giftWine}병`,
+                            badge: '인연 +45',
+                            accentColor: '#F5D689',
+                            imageUrl: SUPPLY_ART.supply,
+                            summary: '천하 명주 두강주를 나누며 인연도를 +45 대폭 상승시키고 친화도와 협공 호흡을 극대화합니다.',
+                            sourceText: '상점 보급 · 일일 임무 · 치소 시장',
+                          });
+                        }}
+                      />
                       <div>
                         <div className={`${compact ? 'text-xs' : 'text-sm'} font-bold text-[#FFF3D6] flex items-center gap-1.5`}>
                           <Wine className="w-3.5 h-3.5 text-[#F5D689]" />
@@ -916,7 +993,26 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                           : 'bg-[#16100C] border-[#382B1E] opacity-55 cursor-not-allowed'
                       }`}
                     >
-                      <ItemArt src={SUPPLY_ART.scroll} name="천하 결의" rarity="LEGENDARY" size="xs" />
+                      <ItemArt
+                        src={SUPPLY_ART.scroll}
+                        name="천하 결의"
+                        rarity="LEGENDARY"
+                        size="xs"
+                        title="천하 결의 상세 보기"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          inspectGeneric({
+                            title: '의형제 · 지음 결의',
+                            hanja: '盟',
+                            subtitle: '친밀도 220 이상 성사',
+                            badge: '영구 +3 · Lv.3',
+                            accentColor: '#65D16E',
+                            imageUrl: SUPPLY_ART.scroll,
+                            summary: '결속 친밀도가 220에 도달한 두 장수가 천하 결의를 맺어 영구 능력치 +3과 인연 Lv.3(합동기 최대 활용)을 달성합니다.',
+                            sourceText: '인연 교류 · 막사 연회',
+                          });
+                        }}
+                      />
                       <div>
                         <div className={`${compact ? 'text-xs' : 'text-sm'} font-bold text-[#FFF3D6] flex items-center gap-1.5`}>
                           <Handshake className="w-3.5 h-3.5 text-[#65D16E] shrink-0" />
@@ -942,7 +1038,26 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                           : 'bg-[#16100C] border-[#382B1E] opacity-55 cursor-not-allowed'
                       }`}
                     >
-                      <ItemArt src={SUPPLY_ART.scroll} name="합동 특훈" rarity="EPIC" size="xs" />
+                      <ItemArt
+                        src={SUPPLY_ART.scroll}
+                        name="합동 특훈"
+                        rarity="EPIC"
+                        size="xs"
+                        title="합동 특훈 상세 보기"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          inspectGeneric({
+                            title: '일일 합동 특훈',
+                            hanja: '訓',
+                            subtitle: '1일 1회 · 은화 100',
+                            badge: 'EXP +1,500',
+                            accentColor: '#F5D689',
+                            imageUrl: SUPPLY_ART.scroll,
+                            summary: '두 장수가 하루 한 번 합동 특훈을 진행해 양측 모두 병서 EXP +1,500, 인연도 +20, 친화 +8을 동시에 얻습니다.',
+                            sourceText: '인연 교류 · 막사 연회',
+                          });
+                        }}
+                      />
                       <div>
                         <div className={`${compact ? 'text-xs' : 'text-sm'} font-bold text-[#FFF3D6] flex items-center gap-1.5`}>
                           <Sparkles className="w-3.5 h-3.5 text-[#F5D689] shrink-0" />
@@ -1006,10 +1121,13 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                         if (!h) return null;
                         const owned = Boolean(roster[id]);
                         return (
-                          <div
+                          <button
                             key={id}
-                            className={`flex items-center gap-1.5 pr-2 rounded-md border ${
-                              owned ? 'border-[#8F7043] bg-[#251C14]' : 'border-[#382B1E] bg-[#140F0B] opacity-55'
+                            type="button"
+                            onClick={() => inspectHero(id)}
+                            title={`${h.name} 무장 상세 보기`}
+                            className={`flex items-center gap-1.5 pr-2 rounded-md border cursor-pointer hover:border-[#E5BC66] transition-colors ${
+                              owned ? 'border-[#8F7043] bg-[#251C14]' : 'border-[#382B1E] bg-[#140F0B] opacity-70'
                             }`}
                           >
                             <HeroPortrait
@@ -1023,7 +1141,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                               size="xs"
                             />
                             <span className="text-xs text-[#F5E8CE]">{h.name}</span>
-                          </div>
+                          </button>
                         );
                       })}
                     </div>
@@ -1078,7 +1196,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <div className="flex items-center -space-x-1.5 shrink-0">
-                        <div className={roster[h.id] ? '' : 'opacity-45 grayscale'}>
+                        <div className={roster[h.id] ? '' : 'opacity-55 grayscale-[40%]'}>
                           <HeroPortrait
                             src={resolveHeroPortraitUrl(roster[h.id] ?? h.id, {
                               inventory: saveSnapshot?.inventory,
@@ -1088,9 +1206,11 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                             name={h.name}
                             element={h.element}
                             size="xs"
+                            title={`${h.name} 상세 보기`}
+                            onClick={() => inspectHero(h.id)}
                           />
                         </div>
-                        <div className={roster[rivalTpl.id] ? '' : 'opacity-45 grayscale'}>
+                        <div className={roster[rivalTpl.id] ? '' : 'opacity-55 grayscale-[40%]'}>
                           <HeroPortrait
                             src={resolveHeroPortraitUrl(roster[rivalTpl.id] ?? rivalTpl.id, {
                               inventory: saveSnapshot?.inventory,
@@ -1100,6 +1220,8 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                             name={rivalTpl.name}
                             element={rivalTpl.element}
                             size="xs"
+                            title={`${rivalTpl.name} 상세 보기`}
+                            onClick={() => inspectHero(rivalTpl.id)}
                           />
                         </div>
                       </div>
@@ -1203,7 +1325,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                   >
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2.5">
-                        <div className={recruitedA ? '' : 'opacity-45 grayscale'}>
+                        <div className={recruitedA ? '' : 'opacity-55 grayscale-[40%]'}>
                           <HeroPortrait
                             src={resolveHeroPortraitUrl(roster[idA] ?? idA, {
                               inventory: saveSnapshot?.inventory,
@@ -1213,12 +1335,14 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                             name={hA.name}
                             element={hA.element}
                             size="xs"
+                            title={`${hA.name} 상세 보기`}
+                            onClick={() => inspectHero(idA)}
                           />
                         </div>
                         <div className="text-xs font-bold text-[#FFF3D6]">
                           {hA.name} · {hB.name}
                         </div>
-                        <div className={recruitedB ? '' : 'opacity-45 grayscale'}>
+                        <div className={recruitedB ? '' : 'opacity-55 grayscale-[40%]'}>
                           <HeroPortrait
                             src={resolveHeroPortraitUrl(roster[idB] ?? idB, {
                               inventory: saveSnapshot?.inventory,
@@ -1228,6 +1352,8 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                             name={hB.name}
                             element={hB.element}
                             size="xs"
+                            title={`${hB.name} 상세 보기`}
+                            onClick={() => inspectHero(idB)}
                           />
                         </div>
                       </div>
@@ -1245,7 +1371,11 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                     <p className="text-xs text-[#DFD1BC] leading-relaxed">{meta.bonusLabel}</p>
 
                     {linkedCombo && (
-                      <div className="p-2.5 rounded bg-[#140F0A] border border-[#D4A853]/45 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => inspectComboSkill(linkedCombo.id)}
+                        className="w-full text-left p-2.5 rounded bg-[#140F0A] border border-[#D4A853]/45 hover:border-[#F5D689] text-xs cursor-pointer transition-colors"
+                      >
                         <div className="flex items-center justify-between">
                           <span className="font-bold text-[#F5D689] flex items-center gap-1">
                             <Sparkles className="w-3.5 h-3.5" /> 합동기: {linkedCombo.name}
@@ -1255,7 +1385,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                           </span>
                         </div>
                         <p className="text-[11px] text-[#C5B49C] mt-1">{linkedCombo.description}</p>
-                      </div>
+                      </button>
                     )}
 
                     <div className="pt-2 border-t border-[#3E3022] flex items-center justify-between gap-2 text-xs">
@@ -1510,12 +1640,16 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                           key={hid}
                           className="flex items-center justify-between gap-2 px-2 py-1.5 rounded bg-[#17120D] border border-[#3B2E21] text-xs"
                         >
-                          <div className="min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => inspectHero(hid)}
+                            className="min-w-0 text-left hover:underline cursor-pointer"
+                          >
                             <span className="font-bold text-[#F3E7D2]">{tpl.name}</span>
                             <span className="text-[10.5px] font-mono-num text-[#9D8B72] ml-1.5">
                               Lv.{h.level} · {getPromotionLabel(h.promotionTier ?? 0)}
                             </span>
-                          </div>
+                          </button>
                           {inThis ? (
                             <button
                               type="button"
@@ -1602,6 +1736,8 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                               name={lin.childDefaultName}
                               element={portraitTpl.element}
                               size="sm"
+                              title={`${portraitTpl.name} 상세 보기`}
+                              onClick={() => inspectHero(portraitTpl.id)}
                             />
                           )}
                           <div className="min-w-0">
@@ -1639,9 +1775,11 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                       {/* 1st-Gen Mandatory Checkboxes */}
                       <div className="grid grid-cols-1 @sm:grid-cols-2 gap-1.5">
                         {req.checks.map((chk) => (
-                          <div
+                          <button
                             key={chk.heroId}
-                            className={`px-2 py-1.5 rounded border text-[10.5px] flex items-center justify-between gap-1 ${
+                            type="button"
+                            onClick={() => inspectHero(chk.heroId)}
+                            className={`px-2 py-1.5 rounded border text-[10.5px] flex items-center justify-between gap-1 text-left cursor-pointer hover:border-[#D4A853] transition-colors ${
                               chk.passed
                                 ? 'bg-[#15251B] border-[#3F8E62] text-[#86EFAC]'
                                 : 'bg-[#14100B] border-[#3A2D20] text-[#CBB89A]'
@@ -1658,7 +1796,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                                     chk.tier
                                   )} · 호감 ${chk.affection}/${lin.requiredAffection}`}
                             </span>
-                          </div>
+                          </button>
                         ))}
                       </div>
 

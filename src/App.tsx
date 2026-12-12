@@ -389,6 +389,8 @@ import { WarLedgerModal } from './components/WarLedgerModal';
 import { StrategyTechModal } from './components/StrategyTechModal';
 import { ImperialEventModal } from './components/ImperialEventModal';
 import { SmartImg } from './components/SmartImg';
+import { DetailInspectProvider } from './context/DetailInspectContext';
+import { GlobalDetailModal } from './components/GlobalDetailModal';
 import { shouldFlushSaveImmediately, writeSaveToStorage } from './utils/savePersistence';
 
 type NavTab =
@@ -7585,7 +7587,13 @@ export default function App() {
   );
 
   return (
-    <div className="fixed inset-0 overflow-hidden bg-[#100D0A]">
+    <DetailInspectProvider
+      save={save}
+      onSelectHeroInRoster={() => {
+        if (!activeBattle) setActiveTab('ROSTER');
+      }}
+    >
+      <div className="fixed inset-0 overflow-hidden bg-[#100D0A]">
       <div
         data-testid="app-landscape-shell"
         data-forced-landscape={forcedLandscape ? 'true' : 'false'}
@@ -8606,5 +8614,7 @@ export default function App() {
       )}
       </div>
     </div>
+    <GlobalDetailModal />
+    </DetailInspectProvider>
   );
 }

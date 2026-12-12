@@ -69,6 +69,7 @@ import {
   resolveBossMechanicForMission,
 } from '../data/bossMechanicsData';
 import { canSweepMission, evaluateExpeditionMatchup } from '../utils/progressionLogic';
+import { useDetailInspect } from '../context/DetailInspectContext';
 import { HeroPortrait } from './HeroPortrait';
 import { SmartImg } from './SmartImg';
 import { TacticalGuideModal } from './TacticalGuideModal';
@@ -333,6 +334,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
   onChangeRationMode,
   onRecordDuelResult,
 }) => {
+  const { inspectEnemy, inspectSkill, inspectGeneric } = useDetailInspect();
   const [viewMode, setViewMode] = useState<'THEATER' | 'TOWER' | 'UNIFICATION' | 'WORLD_BOSS' | 'DUEL'>(
     initialViewMode ?? 'THEATER'
   );
@@ -1030,6 +1032,23 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                           name={en.name}
                           element={en.element}
                           size="xs"
+                          isEnemy
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setInspectedEnemyIdx(eIdx);
+                            inspectEnemy({
+                              enemyId: en.enemyTemplateId,
+                              customName: en.name,
+                              customTitle: en.title,
+                              level: en.level,
+                              difficulty: selectedMission.difficulty,
+                              isBoss: en.isBoss,
+                              bossMechanicId: resolveBossMechanicForMission(selectedMission, en)?.id,
+                              troopClass: en.troopClass,
+                              element: en.element,
+                            });
+                          }}
+                          title={`${en.name} 상세정보`}
                           className={`!w-5 !h-5 ${en.isBoss ? 'border-[#F2C15A]' : 'border-[#7A443B]'}`}
                         />
                         <span className="text-[10px] font-bold whitespace-nowrap">
@@ -1048,6 +1067,21 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                     name={inspectedEnemy.name}
                     element={inspectedTpl.element}
                     size={compact ? 'xs' : 'sm'}
+                    isEnemy
+                    onClick={() =>
+                      inspectEnemy({
+                        enemyId: inspectedEnemy.enemyTemplateId,
+                        customName: inspectedEnemy.name,
+                        customTitle: inspectedEnemy.title,
+                        level: inspectedEnemy.level,
+                        difficulty: selectedMission.difficulty,
+                        isBoss: inspectedEnemy.isBoss,
+                        bossMechanicId: resolveBossMechanicForMission(selectedMission, inspectedEnemy)?.id,
+                        troopClass: inspectedEnemy.troopClass,
+                        element: inspectedEnemy.element,
+                      })
+                    }
+                    title={`${inspectedEnemy.name} 상세정보`}
                     className="border-[#A65143] shrink-0"
                   />
                   <div className="min-w-0 flex-1 space-y-1">
@@ -1246,13 +1280,28 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                   .map((id) => MASTER_TREASURE_MATERIALS[id]?.name ?? id)
                   .join(' · ');
                 return (
-                  <div
+                  <button
+                    type="button"
                     data-testid="expedition-master-material-drop"
-                    className="px-2 py-1 rounded border border-[#9B7238] bg-[#21180D] text-[10px] font-semibold text-[#F5D689] truncate"
+                    onClick={() =>
+                      inspectGeneric({
+                        title: '명장 보물 희귀 재료',
+                        subtitle: `${selectedMission.title} · 고난이도 드랍`,
+                        badge: masterDrop.jadeEligible ? '선옥+ 제작 재료' : '명장 보물 재료',
+                        accentColor: '#F5D689',
+                        summary: `출현 재료: ${matNames}`,
+                        details: masterDrop.materialIds.map((id) => {
+                          const mat = MASTER_TREASURE_MATERIALS[id];
+                          return `${mat?.name ?? id}: ${mat?.description ?? '치소 군기공방에서 명장 보물 제작에 사용'}`;
+                        }),
+                        sourceText: masterDrop.label,
+                      })
+                    }
+                    className="w-full text-left px-2 py-1 rounded border border-[#9B7238] bg-[#21180D] hover:bg-[#2E2112] text-[10px] font-semibold text-[#F5D689] truncate cursor-pointer"
                     title={masterDrop.label}
                   >
                     {masterDrop.jadeEligible ? '고난이도(선옥+) ' : '고난이도 '}보물 재료: {matNames}
-                  </div>
+                  </button>
                 );
               })()}
 
@@ -1468,6 +1517,24 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                                     name={enemyAt.name}
                                     element={enemyAt.element}
                                     size="xs"
+                                    isEnemy
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setReconTile({ x, y });
+                                      if (enemyAtIdx >= 0) setInspectedEnemyIdx(enemyAtIdx);
+                                      inspectEnemy({
+                                        enemyId: enemyAt.enemyTemplateId,
+                                        customName: enemyAt.name,
+                                        customTitle: enemyAt.title,
+                                        level: enemyAt.level,
+                                        difficulty: selectedMission.difficulty,
+                                        isBoss: enemyAt.isBoss,
+                                        bossMechanicId: resolveBossMechanicForMission(selectedMission, enemyAt)?.id,
+                                        troopClass: enemyAt.troopClass,
+                                        element: enemyAt.element,
+                                      });
+                                    }}
+                                    title={`${enemyAt.name} 상세정보`}
                                     className={`!w-5 !h-5 ${enemyAt.isBoss ? 'border-[#F2C15A]' : 'border-[#E05A47]'}`}
                                   />
                                   <span className="text-[8.5px] font-bold text-[#FFD5CE] truncate w-full leading-tight">
@@ -1584,6 +1651,23 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                             name={en.name}
                             element={en.element}
                             size="xs"
+                            isEnemy
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setInspectedEnemyIdx(idx);
+                              inspectEnemy({
+                                enemyId: en.enemyTemplateId,
+                                customName: en.name,
+                                customTitle: en.title,
+                                level: en.level,
+                                difficulty: selectedMission.difficulty,
+                                isBoss: en.isBoss,
+                                bossMechanicId: resolveBossMechanicForMission(selectedMission, en)?.id,
+                                troopClass: en.troopClass,
+                                element: en.element,
+                              });
+                            }}
+                            title={`${en.name} 상세정보`}
                             className={en.isBoss ? 'border-[#F2C15A]' : 'border-[#A65143]'}
                           />
                           <div className="min-w-0 flex-1">
@@ -1613,6 +1697,21 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                         name={inspectedEnemy.name}
                         element={inspectedTpl.element}
                         size="md"
+                        isEnemy
+                        onClick={() =>
+                          inspectEnemy({
+                            enemyId: inspectedEnemy.enemyTemplateId,
+                            customName: inspectedEnemy.name,
+                            customTitle: inspectedEnemy.title,
+                            level: inspectedEnemy.level,
+                            difficulty: selectedMission.difficulty,
+                            isBoss: inspectedEnemy.isBoss,
+                            bossMechanicId: resolveBossMechanicForMission(selectedMission, inspectedEnemy)?.id,
+                            troopClass: inspectedEnemy.troopClass,
+                            element: inspectedEnemy.element,
+                          })
+                        }
+                        title={`${inspectedEnemy.name} 상세정보`}
                         className={inspectedEnemy.isBoss ? 'border-[#F2C15A]' : 'border-[#A65143]'}
                       />
                       <div className="min-w-0 flex-1 space-y-0.5">
@@ -1720,9 +1819,11 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                               ? null
                               : getSkillLevelBadgeText(sk, enemySkillLv);
                           return (
-                            <div
+                            <button
                               key={sk.id}
-                              className="rounded bg-[#110D0A] border border-[#3B2C1E] px-2 py-1.5 space-y-0.5"
+                              type="button"
+                              onClick={() => inspectSkill(sk.id, enemySkillLv)}
+                              className="w-full text-left rounded bg-[#110D0A] hover:bg-[#1C1510] border border-[#3B2C1E] hover:border-[#8D6C3E] px-2 py-1.5 space-y-0.5 transition-colors cursor-pointer"
                             >
                               <div className="flex items-center justify-between gap-2 text-[11px]">
                                 <span className="font-bold text-[#FFF2D6]">
@@ -1736,7 +1837,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                                 </span>
                               </div>
                               <p className="text-[10.5px] text-[#C8B89A] leading-snug">{sk.description}</p>
-                            </div>
+                            </button>
                           );
                         })}
                       </div>

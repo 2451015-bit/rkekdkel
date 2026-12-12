@@ -27,6 +27,7 @@ import {
 } from '../types/game';
 import { getElementMasteryBonusPct } from '../utils/combatMath';
 import { computeTacticalInteractionPreview } from '../utils/tacticalGuideHelpers';
+import { useDetailInspect } from '../context/DetailInspectContext';
 
 interface TacticalGuideModalProps {
   onClose: () => void;
@@ -58,6 +59,7 @@ export const TacticalGuideModal: React.FC<TacticalGuideModalProps> = ({
   onClose,
   compact = false,
 }) => {
+  const { inspectFormation, inspectComboSkill, inspectHero } = useDetailInspect();
   const [activeTab, setActiveTab] = useState<GuideTab>('OVERVIEW');
 
   // Interactive simulator inputs
@@ -552,7 +554,17 @@ export const TacticalGuideModal: React.FC<TacticalGuideModalProps> = ({
                   return (
                     <div
                       key={fid}
-                      className="rounded-lg border border-[#55422D] bg-[#1B1510] p-3 space-y-1.5"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => inspectFormation(fid)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          inspectFormation(fid);
+                        }
+                      }}
+                      title={`${f.name} 상세정보`}
+                      className="rounded-lg border border-[#55422D] hover:border-[#D4A853] bg-[#1B1510] hover:bg-[#231B14] p-3 space-y-1.5 cursor-pointer transition-colors"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-sm font-bold text-[#F5E3BC]">{f.name}</span>
@@ -624,7 +636,17 @@ export const TacticalGuideModal: React.FC<TacticalGuideModalProps> = ({
                     return (
                       <div
                         key={combo.id}
-                        className="rounded-lg border border-[#4E3C29] bg-[#19140F] p-2.5 space-y-1"
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => inspectComboSkill(combo.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            inspectComboSkill(combo.id);
+                          }
+                        }}
+                        title={`${combo.name} 합동기 상세정보`}
+                        className="rounded-lg border border-[#4E3C29] hover:border-[#D4A853] bg-[#19140F] hover:bg-[#221A13] p-2.5 space-y-1 cursor-pointer transition-colors"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-bold text-[#FFF1D0]">{combo.name}</span>
@@ -636,7 +658,46 @@ export const TacticalGuideModal: React.FC<TacticalGuideModalProps> = ({
                           </span>
                         </div>
                         <div className="text-[10.5px] font-semibold text-[#63B3ED]">
-                          {h1} × {h2} · 필요 인연 Lv.{combo.requiredBondLevel} · SP {combo.spCost} · 사거리 {combo.range}
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              inspectHero(combo.heroPair[0]);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                inspectHero(combo.heroPair[0]);
+                              }
+                            }}
+                            className="hover:underline hover:text-[#90CDF4] cursor-pointer"
+                            title={`${h1} 상세정보`}
+                          >
+                            {h1}
+                          </span>{' '}
+                          ×{' '}
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              inspectHero(combo.heroPair[1]);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                inspectHero(combo.heroPair[1]);
+                              }
+                            }}
+                            className="hover:underline hover:text-[#90CDF4] cursor-pointer"
+                            title={`${h2} 상세정보`}
+                          >
+                            {h2}
+                          </span>{' '}
+                          · 필요 인연 Lv.{combo.requiredBondLevel} · SP {combo.spCost} · 사거리 {combo.range}
                         </div>
                         <p className="text-[11px] text-[#C5B398] leading-snug">{combo.description}</p>
                       </div>

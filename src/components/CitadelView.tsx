@@ -183,7 +183,7 @@ import {
   normalizeOrbBag,
   resolveHeroPortraitUrl,
 } from '../utils/combatMath';
-import { HeroPortrait } from './HeroPortrait';
+import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
 import { SmartImg } from './SmartImg';
 import { OrbArt } from './OrbArt';
@@ -195,6 +195,7 @@ import {
   ChisoSeonoModal,
   ChisoWarehouseModal,
 } from './ChisoModals';
+import { useDetailInspect } from '../context/DetailInspectContext';
 
 const CRAFT_STAT_LABEL_KO: Record<string, string> = {
   str: '무력',
@@ -595,6 +596,16 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   compact = false,
   compactLandscape = false,
 }) => {
+  const {
+    inspectHero,
+    inspectItem,
+    inspectOrb,
+    inspectFormationWeapon,
+    inspectHorse,
+    inspectMasterTreasure,
+    inspectBuilding,
+    inspectGeneric,
+  } = useDetailInspect();
   const [chisoViewMode, setChisoViewMode] = useState<'PANORAMA' | 'DETAIL'>(() =>
     tabNonce > 0 && initialTab ? 'DETAIL' : 'PANORAMA'
   );
@@ -1145,20 +1156,27 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             {/* Top-Left: Commander Portrait + Nameplate + 3 Quick Buttons */}
             <div className="flex items-start gap-2 @xl:gap-2.5 shrink-0">
               <div className="relative shrink-0">
-                <div
+                <button
+                  type="button"
+                  onClick={() => leadHero && inspectHero(leadHero.id)}
+                  disabled={!leadHero}
+                  title={leadHeroTpl ? `${leadHeroTpl.name} 상세 정보 보기` : undefined}
                   className={`${
                     compactLandscape
                       ? 'w-12 h-12'
                       : 'w-14 h-14 @xl:w-[70px] @xl:h-[70px]'
-                  } rounded-full border-2 border-[#DFB464] bg-[#1C140E] overflow-hidden shadow-[0_6px_18px_rgba(0,0,0,0.75)]`}
+                  } rounded-full border-2 border-[#DFB464] hover:border-[#FFF0B8] bg-[#1C140E] overflow-hidden shadow-[0_6px_18px_rgba(0,0,0,0.75)] ${
+                    leadHero ? 'cursor-pointer transition-transform hover:scale-105' : ''
+                  }`}
                 >
                   <SmartImg
                     src={commanderPortraitUrl}
                     alt={leadHeroTpl?.name ?? '주공'}
                     loading="eager"
-                    className="w-full h-full object-cover object-top"
+                    style={getPortraitImgStyle(commanderPortraitUrl, 'square')}
+                    className="w-full h-full object-cover"
                   />
-                </div>
+                </button>
                 <button
                   type="button"
                   aria-label="치소 설정"
@@ -2243,6 +2261,10 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                               })}
                               name={assignedTpl.name}
                               size="xs"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                inspectHero(assignedTpl.id);
+                              }}
                               className="!w-5 !h-5 rounded border border-[#5ED098]/60"
                             />
                             <span className="truncate">{assignedTpl.name} +{synergy.efficiencyPct}%</span>
@@ -2358,7 +2380,9 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                 <SmartImg
                   src={BUILDING_ART[selectedBuilding.id]}
                   alt={selectedBuilding.name}
-                  className="w-full h-full object-cover opacity-65"
+                  onClick={() => inspectBuilding(selectedBuilding.id)}
+                  title={`${selectedBuilding.name} 상세 정보 보기`}
+                  className="w-full h-full object-cover opacity-65 hover:opacity-80 cursor-pointer transition-opacity"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#1A120B] via-[#1B130C]/65 to-transparent" />
                 <div className="absolute inset-x-4 bottom-3 flex items-end justify-between gap-3">
@@ -2734,12 +2758,17 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                       element={HERO_TEMPLATES[selectedOfficerHero.id].element}
                       promotionTier={selectedOfficerHero.promotionTier}
                       size="md"
+                      onClick={() => inspectHero(selectedOfficerHero.id)}
                     />
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-bold text-[#F3EFE8]">
+                        <button
+                          type="button"
+                          onClick={() => inspectHero(selectedOfficerHero.id)}
+                          className="text-sm font-bold text-[#F3EFE8] hover:text-[#F5D689] hover:underline cursor-pointer"
+                        >
                           {HERO_TEMPLATES[selectedOfficerHero.id].name}
-                        </span>
+                        </button>
                         <span className="text-xs font-mono-num tabular-nums font-bold text-[#65D16E]">
                           효율 +{selectedOfficerSynergy.efficiencyPct}%
                         </span>
@@ -2873,6 +2902,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                     element={HERO_TEMPLATES[strategistHero.id].element}
                     promotionTier={strategistHero.promotionTier}
                     size="md"
+                    onClick={() => inspectHero(strategistHero.id)}
                   />
                 ) : (
                   <div className="w-16 h-16 rounded-lg bg-[#21170E] border-2 border-dashed border-[#7E603A] flex items-center justify-center shrink-0">
@@ -2995,11 +3025,16 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                         {hero && tpl ? (
                           <div className="w-10 h-10 rounded-lg overflow-hidden border border-[#8D6C3E] shrink-0">
                             <HeroPortrait
-                              src={resolveHeroPortraitUrl(hero)}
+                              src={resolveHeroPortraitUrl(hero, {
+                                inventory,
+                                specialRegiments,
+                                fallbackUrl: tpl.portraitUrl,
+                              })}
                               name={tpl.name}
                               element={tpl.element}
                               promotionTier={hero.promotionTier}
-                              className="w-full h-full object-cover"
+                              onClick={() => inspectHero(hero.id)}
+                              className="!w-full !h-full"
                             />
                           </div>
                         ) : (
@@ -3135,9 +3170,24 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                     </div>
 
                     <div className="p-3 flex items-start gap-2.5 flex-1">
-                      <div className="w-11 h-11 rounded-lg border border-[#8A6A3E] bg-[#21160C] overflow-hidden shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          inspectGeneric({
+                            title: affair.name,
+                            subtitle: affair.subtitle,
+                            badge: '치소 내정 집무',
+                            imageUrl: artSrc,
+                            accentColor: '#E5B85C',
+                            summary: affair.description,
+                            details: rewardList,
+                          })
+                        }
+                        title={`${affair.name} 상세 정보`}
+                        className="w-11 h-11 rounded-lg border border-[#8A6A3E] hover:border-[#F5D689] bg-[#21160C] overflow-hidden shrink-0 cursor-pointer transition-transform hover:scale-105"
+                      >
                         <SmartImg src={artSrc} alt={affair.name} className="w-full h-full object-cover" />
-                      </div>
+                      </button>
                       <div className="min-w-0 space-y-1 flex-1">
                         <div className="text-[11px] text-[#E5B85C] font-bold">{affair.subtitle}</div>
                         <div className="text-xs font-mono-num tabular-nums font-bold text-[#75E29C]">
@@ -3864,7 +3914,44 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                           : 'bg-[#15151A] border-[#2E323D] opacity-80'
                       }`}
                     >
-                      <div className="px-3 py-1.5 bg-black/35 border-b border-white/10 flex items-center justify-between gap-1.5">
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() =>
+                          inspectGeneric({
+                            title: mat.name,
+                            hanja: mat.hanja,
+                            badge: '치소 신화 재료',
+                            accentColor: mat.accentColor,
+                            summary: mat.description,
+                            details: [
+                              `보유 수량: ${ownedQty}개`,
+                              unlocked
+                                ? `해금 완료 · 치소 일일 수급 +${dailyYield}/일`
+                                : `해금 조건: 치소 총 Lv.${mat.requiredCitadelLevel} 필요`,
+                            ],
+                          })
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            inspectGeneric({
+                              title: mat.name,
+                              hanja: mat.hanja,
+                              badge: '치소 신화 재료',
+                              accentColor: mat.accentColor,
+                              summary: mat.description,
+                              details: [
+                                `보유 수량: ${ownedQty}개`,
+                                unlocked
+                                  ? `해금 완료 · 치소 일일 수급 +${dailyYield}/일`
+                                  : `해금 조건: 치소 총 Lv.${mat.requiredCitadelLevel} 필요`,
+                              ],
+                            });
+                          }
+                        }}
+                        className="px-3 py-1.5 bg-black/35 hover:bg-black/50 border-b border-white/10 flex items-center justify-between gap-1.5 cursor-pointer"
+                      >
                         <span className="text-xs font-extrabold truncate" style={{ color: unlocked ? mat.accentColor : '#8A92A0' }}>
                           {mat.name} ({mat.hanja})
                         </span>
@@ -4283,10 +4370,22 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                       ? '#BA85E8'
                       : '#60A5FA';
                   return (
-                    <div
+                    <button
                       key={mat.id}
+                      type="button"
                       data-testid={`master-mat-${mat.id}`}
-                      className="rounded-lg border border-[#5D462C] bg-[#16110C] p-2.5 space-y-1"
+                      onClick={() =>
+                        inspectGeneric({
+                          title: mat.name,
+                          hanja: mat.hanja,
+                          badge: '명장 전용 보물 재료',
+                          accentColor: matColor,
+                          summary: mat.description,
+                          details: [`보유 수량: ${owned}개`, `등급: ${mat.rarity}`],
+                          sourceText: mat.sourceDesc,
+                        })
+                      }
+                      className="text-left rounded-lg border border-[#5D462C] hover:border-[#D4A853] bg-[#16110C] p-2.5 space-y-1 cursor-pointer transition-colors"
                     >
                       <div className="flex items-center justify-between gap-1.5">
                         <span className="text-xs font-bold" style={{ color: matColor }}>
@@ -4298,7 +4397,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                       </div>
                       <div className="text-[10.5px] text-[#B7A68F]">{mat.description}</div>
                       <div className="text-[10px] text-[#8F7F6B]">수급: {mat.sourceDesc}</div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
@@ -4332,9 +4431,13 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                     >
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-extrabold text-[#F5E6C8]">
+                          <button
+                            type="button"
+                            onClick={() => inspectMasterTreasure(undefined, slotDef.slotId)}
+                            className="text-sm font-extrabold text-[#F5E6C8] hover:text-[#FFF1CF] hover:underline cursor-pointer text-left"
+                          >
                             {slotDef.name} <span className="text-[11px] font-normal text-[#B89F7D]">({slotDef.hanja})</span>
-                          </span>
+                          </button>
                           <span
                             className="px-1.5 py-0.5 rounded text-[10px] font-bold border"
                             style={{
@@ -4478,9 +4581,13 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                               >
                                 {item.qualityLabel}
                               </span>
-                              <span className="text-xs font-extrabold text-[#F5E6C8] truncate">
+                              <button
+                                type="button"
+                                onClick={() => inspectMasterTreasure(item, item.slotId)}
+                                className="text-xs font-extrabold text-[#F5E6C8] hover:text-[#FFF1CF] hover:underline truncate cursor-pointer text-left"
+                              >
                                 {item.name} {item.enhancementLevel > 0 ? `+${item.enhancementLevel}` : ''}
-                              </span>
+                              </button>
                             </div>
                             {isEquipped && (
                               <span className="px-1.5 py-0.5 rounded bg-[#193322] border border-[#4EA770] text-[10px] font-bold text-[#88F0B4]">
@@ -4638,9 +4745,22 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                             >
                               <div className="space-y-1">
                                 <div className="flex items-center justify-between gap-1 text-xs">
-                                  <span className="font-bold truncate" style={{ color: mDef.accentColor }}>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      inspectGeneric({
+                                        title: mDef.name,
+                                        badge: '병기 정련 재료',
+                                        accentColor: mDef.accentColor,
+                                        summary: mDef.description,
+                                        details: [`보유 수량: ${owned}개`],
+                                      })
+                                    }
+                                    className="font-bold truncate hover:underline cursor-pointer text-left"
+                                    style={{ color: mDef.accentColor }}
+                                  >
                                     {mDef.name}
-                                  </span>
+                                  </button>
                                   <span className="font-mono-num font-bold text-white shrink-0">보유 {owned}</span>
                                 </div>
                                 <p className="text-[10px] text-[#9EA4B0] leading-snug">{mDef.description}</p>
@@ -4700,9 +4820,14 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                           >
                             <div className="space-y-1">
                               <div className="flex items-center justify-between gap-1">
-                                <span className="text-xs font-bold truncate" style={{ color: wDef.accentColor }}>
+                                <button
+                                  type="button"
+                                  onClick={() => inspectFormationWeapon(wDef.id)}
+                                  className="text-xs font-bold truncate hover:underline cursor-pointer text-left"
+                                  style={{ color: wDef.accentColor }}
+                                >
                                   {wDef.name}
-                                </span>
+                                </button>
                                 <span className="text-xs font-mono-num font-bold text-[#F5D689] shrink-0">
                                   Lv.{lv}/{wDef.maxLevel}
                                 </span>
@@ -4791,7 +4916,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                         key={grade}
                         className="p-2.5 rounded-lg bg-[#12141B] border border-[#3B3558] flex items-center gap-2.5"
                       >
-                        <OrbArt grade={grade} size="xs" />
+                        <OrbArt grade={grade} size="xs" onClick={() => inspectOrb(grade)} />
                         <div className="min-w-0 flex-1">
                           <div className="text-[11px] font-bold text-[#F3EFE8] truncate">{def.name}</div>
                           <div className="text-[10.5px] font-mono-num text-[#9EE493]">
@@ -4883,7 +5008,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                             key={`${g}_${idx}`}
                             className="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-[#1E1A30] border border-[#4C3D75]"
                           >
-                            <OrbArt grade={g} size="xs" />
+                            <OrbArt grade={g} size="xs" onClick={() => inspectOrb(g)} />
                             <span className="text-[11px] font-bold text-[#F5F3FF]">
                               {ORB_DEFS[g].name} (+{ORB_DEFS[g].statGain})
                             </span>
@@ -5009,9 +5134,23 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                       </div>
 
                       <div className="p-3 flex items-center gap-2.5 flex-1">
-                        <div className="w-12 h-12 rounded-lg border-2 border-[#7E5A2F] bg-[#24160D] overflow-hidden shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            inspectGeneric({
+                              title: card.title,
+                              badge: card.tag,
+                              imageUrl: card.img,
+                              accentColor: card.accent,
+                              summary: card.desc,
+                              details: [`제작 비용: ${card.costText}`, `보상: ${card.badge}`],
+                            })
+                          }
+                          title={`${card.title} 상세 정보`}
+                          className="w-12 h-12 rounded-lg border-2 border-[#7E5A2F] hover:border-[#D4A853] bg-[#24160D] overflow-hidden shrink-0 cursor-pointer transition-transform hover:scale-105"
+                        >
                           <SmartImg src={card.img} alt={card.title} className="w-full h-full object-cover" />
-                        </div>
+                        </button>
                         <div className="min-w-0 flex-1 space-y-1">
                           <p className="text-[11px] text-[#3F2E1E] leading-snug">{card.desc}</p>
                           <div className="text-[10.5px] font-mono-num font-bold text-[#6E441A]">{card.costText}</div>
@@ -5350,9 +5489,14 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             />
             <div className={`relative bg-gradient-to-r from-[#1A120B]/92 via-[#231910]/85 to-[#140E09]/92 ${compact ? 'p-3' : 'p-4'} flex flex-wrap items-center justify-between gap-2`}>
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-lg border-2 border-[#D4A853] bg-[#24170E] overflow-hidden shrink-0 shadow">
+                <button
+                  type="button"
+                  onClick={() => (selectedHorse ? inspectHorse(selectedHorse) : inspectItem('tr_red_hare'))}
+                  title="명마 상세 정보 보기"
+                  className="w-11 h-11 rounded-lg border-2 border-[#D4A853] hover:border-[#FFF0B8] bg-[#24170E] overflow-hidden shrink-0 shadow cursor-pointer transition-transform hover:scale-105"
+                >
                   <SmartImg src={ITEM_TEMPLATES.tr_red_hare?.imageUrl ?? SUPPLY_ART.flagLightCav} alt="명마" className="w-full h-full object-cover" />
-                </div>
+                </button>
                 <div>
                   <div className="flex items-center gap-2">
                     <h2 className="text-sm @sm:text-base font-extrabold text-[#FFEBC4] font-display">
@@ -5415,13 +5559,26 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
           {showHorseCodex && (
             <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-5 gap-2 p-2.5 rounded-lg bg-[#14171D] border border-[#323947]">
               {HORSE_SKILLS.map((hs) => (
-                <div key={hs.id} className="p-2 rounded bg-[#1A1F28] border border-[#2C3442] space-y-1">
+                <button
+                  key={hs.id}
+                  type="button"
+                  onClick={() =>
+                    inspectGeneric({
+                      title: hs.name,
+                      hanja: hs.hanja,
+                      badge: `명마 고유 스킬 (${hs.originHorse})`,
+                      accentColor: '#F5D689',
+                      summary: hs.summary,
+                    })
+                  }
+                  className="text-left p-2 rounded bg-[#1A1F28] border border-[#2C3442] hover:border-[#D4A853] space-y-1 cursor-pointer transition-colors"
+                >
                   <div className="flex items-center justify-between text-xs font-bold">
                     <span className="text-[#F5D689]">{hs.name}</span>
                     <span className="text-[10px] text-[#75D488]">{hs.originHorse}</span>
                   </div>
                   <p className="text-[10.5px] text-[#9EA4B0] leading-snug">{hs.summary}</p>
-                </div>
+                </button>
               ))}
             </div>
           )}
@@ -5481,7 +5638,14 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <div className="flex items-center gap-2 text-sm font-bold">
-                            <span style={{ color: gMeta.color }}>{selectedHorse.name}</span>
+                            <button
+                              type="button"
+                              onClick={() => inspectHorse(selectedHorse)}
+                              className="hover:underline cursor-pointer text-left"
+                              style={{ color: gMeta.color }}
+                            >
+                              {selectedHorse.name}
+                            </button>
                             <span className="text-xs font-mono-num text-[#F3EFE8]">
                               {gMeta.label} · Lv.{selectedHorse.level}/{MAX_HORSE_LEVEL}
                             </span>
@@ -5613,7 +5777,20 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                           const hs = HORSE_SKILL_MAP[sid];
                           if (!hs) return null;
                           return (
-                            <div key={sid} className="p-2 rounded bg-[#1B202A] border border-[#2F3747] text-xs">
+                            <button
+                              key={sid}
+                              type="button"
+                              onClick={() =>
+                                inspectGeneric({
+                                  title: hs.name,
+                                  hanja: hs.hanja,
+                                  badge: `군마 스킬 (${hs.originHorse})`,
+                                  accentColor: '#F5D689',
+                                  summary: hs.summary,
+                                })
+                              }
+                              className="text-left p-2 rounded bg-[#1B202A] border border-[#2F3747] hover:border-[#D4A853] text-xs cursor-pointer transition-colors"
+                            >
                               <div className="flex items-center justify-between font-bold">
                                 <span className="text-[#F5D689]">{hs.name}</span>
                                 <span className="text-[10px] text-[#75D488]">
@@ -5621,7 +5798,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                                 </span>
                               </div>
                               <p className="text-[10.5px] text-[#9EA4B0] mt-0.5">{hs.summary}</p>
-                            </div>
+                            </button>
                           );
                         })}
                       </div>

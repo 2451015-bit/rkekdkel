@@ -4,6 +4,7 @@ import { ELEMENT_INFO } from '../data/gameData';
 import { ElementType, Faction } from '../types/game';
 import { getPortraitImgStyle } from './HeroPortrait';
 import { SmartImg } from './SmartImg';
+import { useDetailInspect } from '../context/DetailInspectContext';
 
 const FACTION_META: Record<Faction, { name: string; color: string }> = {
   SHU: { name: '촉한(蜀)', color: '#5ED098' },
@@ -45,6 +46,7 @@ export const BattleDialoguePopup: React.FC<BattleDialoguePopupProps> = ({
   autoDismissMs = 4200,
   onDismiss,
 }) => {
+  const { inspectHero } = useDetailInspect();
   const [activeIndex, setActiveIndex] = useState(0);
   const [userInteracted, setUserInteracted] = useState(false);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -151,8 +153,14 @@ export const BattleDialoguePopup: React.FC<BattleDialoguePopupProps> = ({
           className={`flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col @sm:flex-row items-stretch ${compact ? 'gap-3 p-3' : 'gap-4 p-4 @xl:p-5'}`}
         >
           {/* Portrait Frame (3:4 uncropped with ambient backdrop) */}
-          <div
-            className={`relative shrink-0 mx-auto @sm:mx-0 rounded-xl overflow-hidden border bg-[#120E0A] shadow-xl anim-battle-special-portrait aspect-[3/4] ${
+          <button
+            type="button"
+            onClick={() => {
+              setUserInteracted(true);
+              inspectHero(current.heroId);
+            }}
+            title={`${current.heroName} 상세정보`}
+            className={`relative shrink-0 mx-auto @sm:mx-0 rounded-xl overflow-hidden border bg-[#120E0A] shadow-xl anim-battle-special-portrait aspect-[3/4] cursor-pointer hover:brightness-110 transition-all ${
               compact ? 'w-24 @sm:w-28' : 'w-32 @xl:w-40'
             }`}
             style={{
@@ -198,7 +206,7 @@ export const BattleDialoguePopup: React.FC<BattleDialoguePopupProps> = ({
                 {elemInfo.hanja}
               </span>
             </div>
-          </div>
+          </button>
 
           {/* Right: Metadata, Name, Special Dialogue */}
           <div className={`flex-1 min-w-0 flex flex-col justify-between ${compact ? 'gap-2.5' : 'gap-3'} anim-battle-special-quote`}>

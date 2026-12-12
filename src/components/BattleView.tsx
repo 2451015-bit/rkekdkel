@@ -243,6 +243,7 @@ import {
   getFormationTerrainLabel,
 } from '../utils/combatMath';
 import { playSfx } from '../utils/sound';
+import { useDetailInspect } from '../context/DetailInspectContext';
 import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
 import { BattleFormationSprite, FormationShapeIcon } from './BattleFormationSprite';
@@ -912,6 +913,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   onFinishBattle,
   onRetreat,
 }) => {
+  const { inspectHero, inspectEnemy, inspectItem, inspectGeneric } = useDetailInspect();
   const rpgTraitTotals = useMemo(() => getArmyRpgTraitTotals(rpgTraitLevels), [rpgTraitLevels]);
   const activeTrainingBuff = mission.trainingBattlefieldBuffId
     ? TRAINING_BATTLEFIELD_BUFFS[mission.trainingBattlefieldBuffId]
@@ -8218,6 +8220,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 promotionTier={unit.promotionTier}
                 gongsunMasterRank={unit.gongsunMasterRank}
                 size="sm"
+                isEnemy={isEnemyInspected}
+                onClick={() => openUnitInfoModal(unit.uid)}
+                title={`${unit.name} 상세정보`}
                 className={isEnemyInspected ? 'border-[#E05A47]' : 'border-[#4CA97E]'}
               />
               <div className="min-w-0 flex-1 space-y-1">
@@ -11207,6 +11212,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         promotionTier={heroRef?.promotionTier ?? 0}
                         gongsunMasterRank={heroRef?.gongsunMasterRank}
                         size="xs"
+                        onClick={() => inspectHero(g.heroId)}
+                        title={`${tpl.name} 상세정보`}
                       />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between text-xs">
@@ -11270,13 +11277,24 @@ export const BattleView: React.FC<BattleViewProps> = ({
                                 ? '#BA85E8'
                                 : '#F5D689';
                             return (
-                              <span
+                              <button
                                 key={mid}
-                                className="px-2 py-0.5 rounded bg-[#140F0A] border border-[#5D482A]"
+                                type="button"
+                                onClick={() =>
+                                  inspectGeneric({
+                                    title: mat?.name ?? mid,
+                                    subtitle: `명장 보물 희귀 재료 · 획득 ${qty}개`,
+                                    badge: mat?.rarity ?? 'RARE',
+                                    accentColor: matColor,
+                                    summary: mat?.description ?? '치소 군기공방에서 명장 보물 제작에 사용되는 재료입니다.',
+                                    sourceText: '고난이도 전장 승전 전리품',
+                                  })
+                                }
+                                className="px-2 py-0.5 rounded bg-[#140F0A] hover:bg-[#231B12] border border-[#5D482A] hover:border-[#D4A853] cursor-pointer transition-colors"
                                 style={{ color: matColor }}
                               >
                                 {mat?.name ?? mid} ×{qty}
-                              </span>
+                              </button>
                             );
                           })}
                       </div>
@@ -11285,8 +11303,18 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 {summary.droppedBookGrade && (summary.droppedBookCount ?? 0) > 0 && (() => {
                   const bkDrop = MILITARY_BOOK_DROPS[summary.droppedBookGrade];
                   return (
-                    <div
-                      className="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-[#16120E] border"
+                    <button
+                      type="button"
+                      onClick={() =>
+                        inspectGeneric({
+                          title: `${bkDrop.name} ×${summary.droppedBookCount}권`,
+                          subtitle: `병서 수련 소모품 · 권당 EXP +${bkDrop.expGain.toLocaleString()}`,
+                          badge: '병서 전리품',
+                          accentColor: bkDrop.color,
+                          summary: '장수 육성 > 병서 수련 또는 창고에서 사용해 병서 경험치를 쌓고 10,000 달성 시 무작위 기본 능력을 +1~2 상승시킵니다.',
+                        })
+                      }
+                      className="w-full text-left flex items-center justify-between gap-3 p-2.5 rounded-lg bg-[#16120E] hover:bg-[#211A13] border transition-colors cursor-pointer"
                       style={{ borderColor: `${bkDrop.color}88` }}
                     >
                       <div className="flex items-center gap-2.5">
@@ -11300,7 +11328,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           </div>
                         </div>
                       </div>
-                    </div>
+                    </button>
                   );
                 })()}
                 {summary.droppedItems.map((it) => {
@@ -11308,7 +11336,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   return (
                     <div
                       key={it.instanceId}
-                      className="flex items-center gap-3 p-2.5 rounded-lg bg-[#17120D] border border-[#D4A853]/45"
+                      onClick={() => inspectItem(it.templateId, it)}
+                      className="flex items-center gap-3 p-2.5 rounded-lg bg-[#17120D] hover:bg-[#221A12] border border-[#D4A853]/45 hover:border-[#F2C15A] cursor-pointer transition-colors"
                     >
                       <ItemArt src={itTpl.imageUrl} slot={itTpl.slot} name={itTpl.name} rarity={itTpl.rarity} size="xs" />
                       <div>
@@ -11362,7 +11391,19 @@ export const BattleView: React.FC<BattleViewProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-lg bg-[#142219] border border-[#4CA97E]/70 p-2.5 space-y-1.5">
                   <div className="flex items-center gap-2">
-                    <HeroPortrait src={dAlly.portraitUrl} name={dAlly.name} element={dAlly.element} size="xs" />
+                    <HeroPortrait
+                      src={dAlly.portraitUrl}
+                      name={dAlly.name}
+                      element={dAlly.element}
+                      promotionTier={dAlly.promotionTier}
+                      gongsunMasterRank={dAlly.gongsunMasterRank}
+                      size="xs"
+                      onClick={() => {
+                        if (dAlly.heroId) inspectHero(dAlly.heroId);
+                        else openUnitInfoModal(dAlly.uid);
+                      }}
+                      title={`${dAlly.name} 상세정보`}
+                    />
                     <div className="min-w-0">
                       <div className="font-bold text-[#EEFFF6] truncate">{dAlly.name}</div>
                       <div className="font-mono-num text-[10px] text-[#9CF0C4]">공 {dAlly.stats.atk} · 방 {dAlly.stats.def}</div>
@@ -11381,7 +11422,26 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
                 <div className="rounded-lg bg-[#2A1514] border border-[#E05A47]/70 p-2.5 space-y-1.5">
                   <div className="flex items-center gap-2">
-                    <HeroPortrait src={dEnemy.portraitUrl} name={dEnemy.name} element={dEnemy.element} size="xs" />
+                    <HeroPortrait
+                      src={dEnemy.portraitUrl}
+                      name={dEnemy.name}
+                      element={dEnemy.element}
+                      size="xs"
+                      isEnemy
+                      onClick={() => {
+                        if (dEnemy.heroId && ENEMY_TEMPLATES[dEnemy.heroId]) {
+                          inspectEnemy({
+                            enemyId: dEnemy.heroId,
+                            customName: dEnemy.name,
+                            level: dEnemy.level,
+                            isBoss: dEnemy.isBoss,
+                          });
+                        } else {
+                          openUnitInfoModal(dEnemy.uid);
+                        }
+                      }}
+                      title={`${dEnemy.name} 상세정보`}
+                    />
                     <div className="min-w-0">
                       <div className="font-bold text-[#FFF0ED] truncate">{dEnemy.isBoss ? '★ ' : ''}{dEnemy.name}</div>
                       <div className="font-mono-num text-[10px] text-[#FFB8AE]">공 {dEnemy.stats.atk} · 방 {dEnemy.stats.def}</div>

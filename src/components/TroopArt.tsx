@@ -10,6 +10,8 @@ interface TroopCardArtProps {
   level: number;
   rarity?: Rarity;
   className?: string;
+  onClick?: (e: React.MouseEvent<HTMLDivElement>) => void;
+  title?: string;
 }
 
 const HANJA_BY_CLASS: Record<TroopClassId, [string, string]> = {
@@ -138,6 +140,8 @@ const TroopCardArtInner: React.FC<TroopCardArtProps> = ({
   level,
   rarity = 'EPIC',
   className = '',
+  onClick,
+  title,
 }) => {
   const uid = React.useId().replace(/:/g, '');
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -148,7 +152,11 @@ const TroopCardArtInner: React.FC<TroopCardArtProps> = ({
 
   return (
     <div
-      className={`relative flex flex-col justify-between overflow-hidden rounded-lg border-2 border-[#9B7B42] bg-[#16120D] shadow-[0_10px_28px_rgba(0,0,0,0.7)] select-none ${className}`}
+      onClick={onClick}
+      title={title ?? (onClick ? `${name} 병종 상세정보 보기` : undefined)}
+      className={`relative flex flex-col justify-between overflow-hidden rounded-lg border-2 border-[#9B7B42] bg-[#16120D] shadow-[0_10px_28px_rgba(0,0,0,0.7)] select-none ${
+        onClick ? 'cursor-pointer hover:brightness-110 hover:ring-2 hover:ring-[#E5BC66]/80 transition-all' : ''
+      } ${className}`}
       style={{
         boxShadow:
           rarity === 'LEGENDARY'

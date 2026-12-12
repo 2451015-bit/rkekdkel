@@ -26,6 +26,8 @@ import { BACKDROP_DUEL_ARENA, ELEMENT_INFO, TROOP_CLASSES } from '../data/gameDa
 import { formatRewardBundleLabel } from '../data/progressionData';
 import { DuelRewardPayload, DuelStanceId, GameSaveState } from '../types/game';
 import { getElementMultiplier } from '../utils/combatMath';
+import { resolveHeroPortraitUrl } from '../utils/combatMath';
+import { useDetailInspect } from '../context/DetailInspectContext';
 import { HeroPortrait } from './HeroPortrait';
 import { SmartImg } from './SmartImg';
 
@@ -57,6 +59,7 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
   compact = false,
   onRecordDuelResult,
 }) => {
+  const { inspectHero, inspectEnemy } = useDetailInspect();
   const clearedSet = useMemo(
     () => new Set(save.duelClearedStages ?? []),
     [save.duelClearedStages]
@@ -344,6 +347,17 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
                     name={eProfile.name}
                     element={eProfile.element}
                     size="xs"
+                    isEnemy
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      inspectEnemy({
+                        enemyId: stage.enemyTemplateId,
+                        customName: eProfile.name,
+                        level: stage.enemyLevel,
+                        isBoss: stage.isBoss,
+                      });
+                    }}
+                    title={`${eProfile.name} 상세정보`}
                     className={stage.isBoss ? 'border-[#F2C15A]' : 'border-[#6E4F32]'}
                   />
 
@@ -458,11 +472,22 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
                       }`}
                     >
                       <HeroPortrait
-                        src={profile.portraitUrl}
+                        src={resolveHeroPortraitUrl(hero, {
+                          inventory: save.inventory,
+                          specialRegiments: save.specialRegiments,
+                          fallbackUrl: profile.portraitUrl,
+                        })}
                         name={profile.name}
                         element={profile.element}
                         promotionTier={hero.promotionTier ?? 0}
+                        gongsunMasterRank={hero.gongsunMasterRank}
                         size="xs"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleSelectHero(hero.id);
+                          inspectHero(hero.id);
+                        }}
+                        title={`${profile.name} 상세정보`}
                       />
                       <div className="min-w-0">
                         <div className="text-[11px] font-bold truncate">{profile.name}</div>
@@ -495,11 +520,18 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
                 <div className="rounded-xl border border-[#3E7E58] bg-[#101C15]/90 p-2.5 space-y-1.5">
                   <div className="flex items-center gap-2">
                     <HeroPortrait
-                      src={activeCandidate.profile.portraitUrl}
+                      src={resolveHeroPortraitUrl(activeCandidate.hero, {
+                        inventory: save.inventory,
+                        specialRegiments: save.specialRegiments,
+                        fallbackUrl: activeCandidate.profile.portraitUrl,
+                      })}
                       name={activeCandidate.profile.name}
                       element={activeCandidate.profile.element}
                       promotionTier={activeCandidate.hero.promotionTier ?? 0}
+                      gongsunMasterRank={activeCandidate.hero.gongsunMasterRank}
                       size={compact ? 'xs' : 'sm'}
+                      onClick={() => inspectHero(activeCandidate.hero.id)}
+                      title={`${activeCandidate.profile.name} 상세정보`}
                     />
                     <div className="min-w-0">
                       <div className="text-xs font-extrabold text-[#E6FFF2] truncate">
@@ -535,6 +567,16 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
                       name={enemyProfile.name}
                       element={enemyProfile.element}
                       size={compact ? 'xs' : 'sm'}
+                      isEnemy
+                      onClick={() =>
+                        inspectEnemy({
+                          enemyId: selectedStage.enemyTemplateId,
+                          customName: enemyProfile.name,
+                          level: selectedStage.enemyLevel,
+                          isBoss: selectedStage.isBoss,
+                        })
+                      }
+                      title={`${enemyProfile.name} 상세정보`}
                     />
                     <div className="min-w-0">
                       <div className="text-xs font-extrabold text-[#FFE8E3] truncate">
@@ -599,10 +641,18 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
                 <div className="rounded-lg bg-[#101C15]/92 border border-[#3E7E58] p-2.5 space-y-1.5">
                   <div className="flex items-center gap-2">
                     <HeroPortrait
-                      src={activeCandidate.profile.portraitUrl}
+                      src={resolveHeroPortraitUrl(activeCandidate.hero, {
+                        inventory: save.inventory,
+                        specialRegiments: save.specialRegiments,
+                        fallbackUrl: activeCandidate.profile.portraitUrl,
+                      })}
                       name={activeCandidate.profile.name}
                       element={activeCandidate.profile.element}
+                      promotionTier={activeCandidate.hero.promotionTier ?? 0}
+                      gongsunMasterRank={activeCandidate.hero.gongsunMasterRank}
                       size="xs"
+                      onClick={() => inspectHero(activeCandidate.hero.id)}
+                      title={`${activeCandidate.profile.name} 상세정보`}
                     />
                     <div className="min-w-0 flex-1">
                       <div className="text-xs font-bold text-[#E6FFF2] truncate">
@@ -654,6 +704,16 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
                       name={enemyProfile.name}
                       element={enemyProfile.element}
                       size="xs"
+                      isEnemy
+                      onClick={() =>
+                        inspectEnemy({
+                          enemyId: selectedStage.enemyTemplateId,
+                          customName: enemyProfile.name,
+                          level: selectedStage.enemyLevel,
+                          isBoss: selectedStage.isBoss,
+                        })
+                      }
+                      title={`${enemyProfile.name} 상세정보`}
                     />
                     <div className="min-w-0 flex-1">
                       <div className="text-xs font-bold text-[#FFE8E3] truncate">

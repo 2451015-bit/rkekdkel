@@ -13,6 +13,7 @@ import {
   normalizeDailyQuestState,
 } from '../utils/progressionLogic';
 import { SmartImg } from './SmartImg';
+import { useDetailInspect } from '../context/DetailInspectContext';
 
 interface QuestsAchievementsModalProps {
   save: GameSaveState;
@@ -39,6 +40,7 @@ export const QuestsAchievementsModal: React.FC<QuestsAchievementsModalProps> = (
   onClaimAllRewards,
   onClose,
 }) => {
+  const { inspectGeneric } = useDetailInspect();
   const [tab, setTab] = useState<'DAILY' | 'ACHIEVEMENTS'>('DAILY');
   const [achCategory, setAchCategory] = useState<'ALL' | AchievementCategory>('ALL');
   const [notice, setNotice] = useState<string | null>(null);
@@ -213,13 +215,32 @@ export const QuestsAchievementsModal: React.FC<QuestsAchievementsModalProps> = (
                     }`}
                   >
                     <div className="min-w-0 flex-1 flex items-start gap-3">
-                      <div className={`w-11 h-11 rounded-lg overflow-hidden border-2 shrink-0 bg-[#120D09] ${ready || isFinal ? 'border-[#D4A853]' : 'border-[#4D3B28]'}`}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          inspectGeneric({
+                            title: q.title,
+                            subtitle: '군공 일일 군무',
+                            badge: claimed ? '수령 완료' : ready ? '보상 수령 가능' : `진행 ${cur}/${q.target}`,
+                            accentColor: ready ? '#F2C15A' : claimed ? '#5ED098' : '#5897D4',
+                            imageUrl: isFinal || ready ? SUPPLY_ART.jadeSeal : SUPPLY_ART.scroll,
+                            summary: q.description,
+                            details: [
+                              `현재 진행도: ${cur} / ${q.target} (${pct}%)`,
+                              `완료 보상: ${formatRewardBundleLabel(q.reward)}`,
+                            ],
+                            sourceText: '일일 군무는 매일 0시/하루 보내기 시 초기화됩니다.',
+                          })
+                        }
+                        title={`${q.title} 상세정보`}
+                        className={`w-11 h-11 rounded-lg overflow-hidden border-2 shrink-0 bg-[#120D09] cursor-pointer hover:brightness-110 transition-all ${ready || isFinal ? 'border-[#D4A853] hover:border-[#FFF0CA]' : 'border-[#4D3B28] hover:border-[#D4A853]'}`}
+                      >
                         <SmartImg
                           src={isFinal || ready ? SUPPLY_ART.jadeSeal : SUPPLY_ART.scroll}
                           alt={q.title}
                           className="w-full h-full object-cover"
                         />
-                      </div>
+                      </button>
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex items-center gap-2">
                           <span className="text-sm font-bold text-[#FAF0DC]">
@@ -315,13 +336,32 @@ export const QuestsAchievementsModal: React.FC<QuestsAchievementsModalProps> = (
                       }`}
                     >
                       <div className="flex items-start gap-2.5">
-                        <div className={`w-10 h-10 rounded-lg overflow-hidden border shrink-0 bg-[#120D09] ${ready ? 'border-[#D4A853]' : 'border-[#4D3B28]'}`}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            inspectGeneric({
+                              title: ach.title,
+                              subtitle: CATEGORY_TABS.find((c) => c.id === ach.category)?.label ?? '천하 업적',
+                              badge: claimed ? '달성 완료' : ready ? '보상 수령 가능' : `달성률 ${pct}%`,
+                              accentColor: ready ? '#F2C15A' : claimed ? '#5ED098' : '#BA85E8',
+                              imageUrl: ach.category === 'COMBAT' ? SUPPLY_ART.jadeSeal : SUPPLY_ART.book,
+                              summary: ach.description,
+                              details: [
+                                `누적 진행도: ${cur} / ${ach.target} (${pct}%)`,
+                                `업적 보상: ${formatRewardBundleLabel(ach.reward)}`,
+                              ],
+                              sourceText: '천하 영구 누적 업적',
+                            })
+                          }
+                          title={`${ach.title} 상세정보`}
+                          className={`w-10 h-10 rounded-lg overflow-hidden border shrink-0 bg-[#120D09] cursor-pointer hover:brightness-110 transition-all ${ready ? 'border-[#D4A853] hover:border-[#FFF0CA]' : 'border-[#4D3B28] hover:border-[#D4A853]'}`}
+                        >
                           <SmartImg
                             src={ach.category === 'COMBAT' ? SUPPLY_ART.jadeSeal : SUPPLY_ART.book}
                             alt={ach.title}
                             className="w-full h-full object-cover"
                           />
-                        </div>
+                        </button>
                         <div className="min-w-0 flex-1 space-y-1.5">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-sm font-bold text-[#FAF0DC] truncate">

@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { Award, CheckCircle2, Compass, Crown, Shield, Swords, X } from 'lucide-react';
 import { BACKDROP_IMPERIAL_SCROLL } from '../data/gameData';
 import { SmartImg } from './SmartImg';
+import { getPortraitImgStyle } from './HeroPortrait';
+import { useDetailInspect } from '../context/DetailInspectContext';
 import { STRATEGY_TECH_DEFS } from '../data/strategyExpansionData';
 import { GameSaveState, StrategyTechBranch } from '../types/game';
 import {
@@ -56,6 +58,7 @@ export const StrategyTechModal: React.FC<StrategyTechModalProps> = ({
   onResearchTech,
   onClose,
 }) => {
+  const { inspectGeneric } = useDetailInspect();
   const [branch, setBranch] = useState<StrategyTechBranch>('MILITARY');
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -244,13 +247,36 @@ export const StrategyTechModal: React.FC<StrategyTechModalProps> = ({
                 <div className="p-3.5 flex flex-col @sm:flex-row @sm:items-center justify-between gap-3">
                   <div className="min-w-0 flex-1 flex items-center gap-3">
                     {tech.portraitUrl && (
-                      <div className="w-14 h-14 rounded-lg overflow-hidden border-2 border-[#8D6C3E] bg-[#120D09] shrink-0 shadow">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          inspectGeneric({
+                            title: tech.title,
+                            hanja: tech.hanja,
+                            subtitle: tech.statAttribute ?? `${tech.tier}단계 패도 연구`,
+                            badge: `패도 연구 · Lv.${curLv}/${tech.maxLevel}`,
+                            accentColor: branchAccent,
+                            imageUrl: tech.portraitUrl,
+                            summary: tech.description,
+                            details: [
+                              `단계당 효과: ${tech.effectPerLevelLabel}`,
+                              isMax
+                                ? '연구 마스터 완료'
+                                : `다음 단계 비용: 위명 ${fameCost.toLocaleString()} · 은화 ${goldCost.toLocaleString()}`,
+                            ],
+                            sourceText: '군주의 길 · 패도 연구',
+                          })
+                        }
+                        title={`${tech.title} 상세정보`}
+                        className="w-14 h-14 rounded-lg overflow-hidden border-2 border-[#8D6C3E] hover:border-[#FFE08A] bg-[#120D09] shrink-0 shadow cursor-pointer transition-colors"
+                      >
                         <SmartImg
                           src={tech.portraitUrl}
                           alt={tech.title}
+                          style={getPortraitImgStyle(tech.portraitUrl, 'square')}
                           className="w-full h-full object-cover"
                         />
-                      </div>
+                      </button>
                     )}
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">

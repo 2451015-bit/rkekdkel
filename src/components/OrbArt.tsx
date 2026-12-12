@@ -6,6 +6,8 @@ interface OrbArtProps {
   grade: OrbGrade;
   size?: 'xs' | 'sm' | 'md' | 'lg';
   className?: string;
+  onClick?: (e: React.MouseEvent<HTMLDivElement>) => void;
+  title?: string;
 }
 
 const SIZE_CLASSES: Record<NonNullable<OrbArtProps['size']>, string> = {
@@ -76,15 +78,18 @@ const PALETTE: Record<
   },
 };
 
-export const OrbArt: React.FC<OrbArtProps> = ({ grade, size = 'md', className = '' }) => {
+export const OrbArt: React.FC<OrbArtProps> = ({ grade, size = 'md', className = '', onClick, title }) => {
   const uid = React.useId().replace(/:/g, '');
   const pal = PALETTE[grade];
   const def = ORB_DEFS[grade];
 
   return (
     <div
-      className={`relative shrink-0 rounded-xl border p-0.5 flex items-center justify-center overflow-hidden shadow-inner ${SIZE_CLASSES[size]} ${FRAME_CLASSES[grade]} ${className}`}
-      title={`${def.name} (${def.hanja}) · 능력치 +${def.statGain}`}
+      onClick={onClick}
+      className={`relative shrink-0 rounded-xl border p-0.5 flex items-center justify-center overflow-hidden shadow-inner ${SIZE_CLASSES[size]} ${FRAME_CLASSES[grade]} ${
+        onClick ? 'cursor-pointer hover:brightness-110 hover:ring-2 hover:ring-[#E5BC66]/80 transition-all' : ''
+      } ${className}`}
+      title={title ?? `${def.name} (${def.hanja}) · 능력치 +${def.statGain}${onClick ? ' (클릭 시 상세정보)' : ''}`}
     >
       <svg viewBox="0 0 64 64" className="w-full h-full select-none" aria-label={def.name}>
         <defs>

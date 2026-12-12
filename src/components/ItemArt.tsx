@@ -11,6 +11,8 @@ interface ItemArtProps {
   isFlag?: boolean;
   size?: 'xs' | 'sm' | 'md' | 'lg';
   className?: string;
+  onClick?: (e: React.MouseEvent<HTMLDivElement>) => void;
+  title?: string;
 }
 
 const SIZE_MAP: Record<NonNullable<ItemArtProps['size']>, string> = {
@@ -562,8 +564,11 @@ const ItemArtInner: React.FC<ItemArtProps> = ({
   isFlag = false,
   size = 'md',
   className = '',
+  onClick,
+  title,
 }) => {
-  const [failed, setFailed] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const failed = failedSrc === src;
   const hasValidExternalImg = Boolean(src && !failed);
   const showFlagFallback =
     isFlag || slot === 'TROOP' || slot === 'FLAG' || name.includes('군기') || name.includes('깃발');
@@ -581,9 +586,13 @@ const ItemArtInner: React.FC<ItemArtProps> = ({
   return (
     <div
       style={{ boxShadow: `0 0 10px ${RARITY_GLOW[rarity]}` }}
+      onClick={onClick}
+      title={title ?? (onClick ? `${name} 상세정보 보기` : undefined)}
       className={`relative shrink-0 overflow-hidden rounded-lg border-2 ${RARITY_BORDER[rarity]} ${
         isGearSlot ? 'bg-[#19110B]' : RARITY_BG[rarity]
-      } ${SIZE_MAP[size]} ${className}`}
+      } ${SIZE_MAP[size]} ${
+        onClick ? 'cursor-pointer hover:brightness-110 hover:ring-2 hover:ring-[#E5BC66]/80 transition-all' : ''
+      } ${className}`}
     >
       {hasValidExternalImg ? (
         <>
@@ -596,7 +605,7 @@ const ItemArtInner: React.FC<ItemArtProps> = ({
           <SmartImg
             src={src}
             alt={name}
-            onError={() => setFailed(true)}
+            onError={() => setFailedSrc(src ?? null)}
             className="relative z-[1] w-full h-full object-contain"
           />
           <div className="pointer-events-none absolute inset-0 z-[2] rounded-[7px] ring-1 ring-inset ring-white/15 bg-gradient-to-b from-white/10 via-transparent to-black/25" />

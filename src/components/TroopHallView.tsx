@@ -114,6 +114,8 @@ import {
   resolveHeroPortraitUrl,
 } from '../utils/combatMath';
 import { SmartImg } from './SmartImg';
+import { useDetailInspect } from '../context/DetailInspectContext';
+import { getPortraitImgStyle } from './HeroPortrait';
 
 export interface TroopHallViewProps {
   gold: number;
@@ -247,6 +249,17 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
   onUpgradeSpecialTalisman,
   compact = false,
 }) => {
+  const {
+    inspectHero,
+    inspectItem,
+    inspectSkill,
+    inspectRegiment,
+    inspectFlag,
+    inspectWarArt,
+    inspectCommandSeal,
+    inspectEmblem,
+    inspectTalisman,
+  } = useDetailInspect();
   const [hallMode, setHallMode] = useState<'TROOP' | 'FLAG' | 'BOOK' | 'SEAL'>(initialHallMode);
   const [troopScope, setTroopScope] = useState<'NORMAL' | 'SPECIAL'>(initialTroopScope);
   const [activeCampId, setActiveCampId] = useState<string>(SPECIAL_REGIMENT_CAMPS[0].id);
@@ -1339,6 +1352,10 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                     type="button"
                     data-testid={`art-card-${art.id}`}
                     onClick={() => {
+                      if (isSelected) {
+                        inspectWarArt(art.id);
+                        return;
+                      }
                       setSelectedArtId(art.id);
                       setArtFeedback(null);
                     }}
@@ -1482,13 +1499,29 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
             className="rounded border border-[#6B512B] bg-[#160F08]/95 p-3 @xl:p-4 space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-3 pb-2.5 border-b border-[#4B3721]">
+              <button
+                type="button"
+                onClick={() => inspectWarArt(selectedArt.id)}
+                title={`${selectedArt.name} 상세 정보`}
+                className="w-12 h-14 rounded overflow-hidden border border-[#6AD19E]/75 bg-[#120B06] shrink-0 cursor-pointer hover:border-[#A5F5CB] hover:scale-105 transition-all"
+              >
+                <SmartImg
+                  src={selectedArt.imageUrl}
+                  alt={selectedArt.name}
+                  className="w-full h-full object-cover object-top"
+                />
+              </button>
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex flex-wrap items-center gap-2 text-xs @xl:text-sm font-bold text-[#F5E4BC]">
                   <span>{activeArtCamp.name}</span>
                   <span aria-hidden="true" className="text-[#786042]">·</span>
-                  <span className="text-[#8AE8B8] font-display text-base">
+                  <button
+                    type="button"
+                    onClick={() => inspectWarArt(selectedArt.id)}
+                    className="text-[#8AE8B8] hover:underline font-display text-base cursor-pointer text-left"
+                  >
                     {selectedArt.name} ({selectedArt.hanja})
-                  </span>
+                  </button>
                   <span className="px-2 py-0.5 rounded border border-[#518569] bg-[#13241B] text-[11px] font-mono-num text-[#9AF2C4] tabular-nums">
                     {selectedArtState.unlocked
                       ? `Lv.${selectedArtState.level} / ${MAX_WAR_ART_LEVEL}`
@@ -1626,11 +1659,17 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
               <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#C8B290]">
                 <span>
                   전수 장수:{' '}
-                  <strong className={isArtHeirloomActive ? 'text-[#6AD19E]' : 'text-[#F3CA67]'}>
-                    {artWearerTpl
-                      ? `${artWearerTpl.name}${isArtHeirloomActive ? ' (전승 가호 발동 중)' : ' (전수 중)'}`
-                      : '미전수'}
-                  </strong>
+                  {artWearerTpl && artWearerId ? (
+                    <button
+                      type="button"
+                      onClick={() => inspectHero(artWearerId)}
+                      className={`font-bold hover:underline cursor-pointer ${isArtHeirloomActive ? 'text-[#6AD19E]' : 'text-[#F3CA67]'}`}
+                    >
+                      {`${artWearerTpl.name}${isArtHeirloomActive ? ' (전승 가호 발동 중)' : ' (전수 중)'}`}
+                    </button>
+                  ) : (
+                    <strong className="text-[#F3CA67]">미전수</strong>
+                  )}
                 </span>
                 <span aria-hidden="true" className="text-[#6E5632]">·</span>
                 <span className="text-[#BFA988]">{selectedArt.tacticalEffectSummary}</span>
@@ -1800,9 +1839,12 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                           const owned = Boolean(roster[hid]);
                           const here = artWearerId === hid;
                           return (
-                            <span
+                            <button
                               key={hid}
-                              className={`px-1.5 py-0.5 rounded border font-semibold ${
+                              type="button"
+                              onClick={() => inspectHero(hid)}
+                              title={`${hTpl?.name ?? hid} 상세 정보`}
+                              className={`px-1.5 py-0.5 rounded border font-semibold cursor-pointer hover:brightness-110 transition-all ${
                                 here
                                   ? 'border-[#6AD19E] bg-[#1E3B29] text-[#9CF2C1]'
                                   : owned
@@ -1812,7 +1854,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                             >
                               {hTpl?.name ?? hid}
                               {here ? ' (전수 중)' : owned ? ' (보유)' : ' (미보유)'}
-                            </span>
+                            </button>
                           );
                         })}
                       </div>
@@ -1889,21 +1931,49 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                                   : 'border-[#4B3721] bg-[#140D07] hover:border-[#C2974B] text-[#E7DAC4]'
                               }`}
                             >
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5 text-xs font-bold">
-                                  <span className="truncate">{tpl?.name ?? hero.id}</span>
-                                  <span className="font-mono-num text-[10px] text-[#C8B290] tabular-nums">
-                                    Lv.{hero.level}
-                                  </span>
-                                  {res.equippedCount > 0 && (
-                                    <span className="text-[9.5px] font-mono-num text-[#7AE0AC] tabular-nums">
-                                      공명 {res.equippedCount}/4
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  role="button"
+                                  tabIndex={0}
+                                  title={`${tpl?.name ?? hero.id} 상세 정보`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    inspectHero(hero.id);
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      inspectHero(hero.id);
+                                    }
+                                  }}
+                                  className="w-7 h-7 rounded overflow-hidden border border-[#7A5B32]/80 hover:border-[#F3CA67] shrink-0 bg-[#120B06]"
+                                >
+                                  <SmartImg
+                                    src={resolveHeroPortraitUrl(hero, { inventory, specialRegiments })}
+                                    alt={tpl?.name ?? hero.id}
+                                    className="w-full h-full object-cover"
+                                    style={getPortraitImgStyle(
+                                      resolveHeroPortraitUrl(hero, { inventory, specialRegiments }),
+                                      'square'
+                                    )}
+                                  />
+                                </span>
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5 text-xs font-bold">
+                                    <span className="truncate">{tpl?.name ?? hero.id}</span>
+                                    <span className="font-mono-num text-[10px] text-[#C8B290] tabular-nums">
+                                      Lv.{hero.level}
                                     </span>
-                                  )}
-                                  {isHeir && (
-                                    <span className="text-[10px] text-[#F3CA67] font-bold">★전승</span>
-                                  )}
-                                </div>
+                                    {res.equippedCount > 0 && (
+                                      <span className="text-[9.5px] font-mono-num text-[#7AE0AC] tabular-nums">
+                                        공명 {res.equippedCount}/4
+                                      </span>
+                                    )}
+                                    {isHeir && (
+                                      <span className="text-[10px] text-[#F3CA67] font-bold">★전승</span>
+                                    )}
+                                  </div>
                                 <div className="text-[10px] truncate text-[#B7A489]">
                                   {isHere
                                     ? '전수 중 (클릭 시 해제)'
@@ -1913,6 +1983,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                                     ? `${selectedArt.heirloomFeatureName} 발동`
                                     : '전수 가능 (능력치 · 사대신기 공명)'}
                                 </div>
+                              </div>
                               </div>
                               <span
                                 className={`text-[10px] font-bold shrink-0 px-1.5 py-0.5 rounded border ${
@@ -2111,6 +2182,10 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                     type="button"
                     data-testid={`seal-card-${seal.id}`}
                     onClick={() => {
+                      if (isSelected) {
+                        inspectCommandSeal(seal.id);
+                        return;
+                      }
                       setSelectedSealId(seal.id);
                       setSealFeedback(null);
                     }}
@@ -2254,13 +2329,29 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
             className="rounded border border-[#6B512B] bg-[#160F08]/95 p-3 @xl:p-4 space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-3 pb-2.5 border-b border-[#4B3721]">
+              <button
+                type="button"
+                onClick={() => inspectCommandSeal(selectedSeal.id)}
+                title={`${selectedSeal.name} 상세 정보`}
+                className="w-12 h-14 rounded overflow-hidden border border-[#C89E4C]/75 bg-[#120B06] shrink-0 cursor-pointer hover:border-[#F7E09E] hover:scale-105 transition-all"
+              >
+                <SmartImg
+                  src={selectedSeal.imageUrl}
+                  alt={selectedSeal.name}
+                  className="w-full h-full object-cover object-top"
+                />
+              </button>
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex flex-wrap items-center gap-2 text-xs @xl:text-sm font-bold text-[#F5E4BC]">
                   <span>{activeSealCamp.name}</span>
                   <span aria-hidden="true" className="text-[#786042]">·</span>
-                  <span className="text-[#F3CA67] font-display text-base">
+                  <button
+                    type="button"
+                    onClick={() => inspectCommandSeal(selectedSeal.id)}
+                    className="text-[#F3CA67] hover:underline font-display text-base cursor-pointer text-left"
+                  >
                     {selectedSeal.name} ({selectedSeal.hanja})
-                  </span>
+                  </button>
                   <span className="px-2 py-0.5 rounded border border-[#7A5B32] bg-[#24180D] text-[11px] font-mono-num text-[#F7DC94] tabular-nums">
                     {selectedSealState.unlocked
                       ? `Lv.${selectedSealState.level} / ${MAX_COMMAND_SEAL_LEVEL}`
@@ -2398,11 +2489,17 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
               <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#C8B290]">
                 <span>
                   패용 장수:{' '}
-                  <strong className={isSealHeirloomActive ? 'text-[#6AD19E]' : 'text-[#F3CA67]'}>
-                    {sealWearerTpl
-                      ? `${sealWearerTpl.name}${isSealHeirloomActive ? ' (전승 가호 발동 중)' : ' (패용 중)'}`
-                      : '미착장'}
-                  </strong>
+                  {sealWearerTpl && sealWearerId ? (
+                    <button
+                      type="button"
+                      onClick={() => inspectHero(sealWearerId)}
+                      className={`font-bold hover:underline cursor-pointer ${isSealHeirloomActive ? 'text-[#6AD19E]' : 'text-[#F3CA67]'}`}
+                    >
+                      {`${sealWearerTpl.name}${isSealHeirloomActive ? ' (전승 가호 발동 중)' : ' (패용 중)'}`}
+                    </button>
+                  ) : (
+                    <strong className="text-[#F3CA67]">미착장</strong>
+                  )}
                 </span>
                 <span aria-hidden="true" className="text-[#6E5632]">·</span>
                 <span className="text-[#BFA988]">{selectedSeal.commandAuraSummary}</span>
@@ -2572,9 +2669,12 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                           const owned = Boolean(roster[hid]);
                           const here = sealWearerId === hid;
                           return (
-                            <span
+                            <button
                               key={hid}
-                              className={`px-1.5 py-0.5 rounded border font-semibold ${
+                              type="button"
+                              onClick={() => inspectHero(hid)}
+                              title={`${hTpl?.name ?? hid} 상세 정보`}
+                              className={`px-1.5 py-0.5 rounded border font-semibold cursor-pointer hover:brightness-110 transition-all ${
                                 here
                                   ? 'border-[#6AD19E] bg-[#1E3B29] text-[#9CF2C1]'
                                   : owned
@@ -2584,7 +2684,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                             >
                               {hTpl?.name ?? hid}
                               {here ? ' (패용 중)' : owned ? ' (보유)' : ' (미보유)'}
-                            </span>
+                            </button>
                           );
                         })}
                       </div>
@@ -2661,29 +2761,58 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                                   : 'border-[#4B3721] bg-[#140D07] hover:border-[#C2974B] text-[#E7DAC4]'
                               }`}
                             >
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5 text-xs font-bold">
-                                  <span className="truncate">{tpl?.name ?? hero.id}</span>
-                                  <span className="font-mono-num text-[10px] text-[#C8B290] tabular-nums">
-                                    Lv.{hero.level}
-                                  </span>
-                                  {res.equippedCount > 0 && (
-                                    <span className="text-[9.5px] font-mono-num text-[#7AE0AC] tabular-nums">
-                                      공명 {res.equippedCount}/4
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  role="button"
+                                  tabIndex={0}
+                                  title={`${tpl?.name ?? hero.id} 상세 정보`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    inspectHero(hero.id);
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      inspectHero(hero.id);
+                                    }
+                                  }}
+                                  className="w-7 h-7 rounded overflow-hidden border border-[#7A5B32]/80 hover:border-[#F3CA67] shrink-0 bg-[#120B06]"
+                                >
+                                  <SmartImg
+                                    src={resolveHeroPortraitUrl(hero, { inventory, specialRegiments })}
+                                    alt={tpl?.name ?? hero.id}
+                                    className="w-full h-full object-cover"
+                                    style={getPortraitImgStyle(
+                                      resolveHeroPortraitUrl(hero, { inventory, specialRegiments }),
+                                      'square'
+                                    )}
+                                  />
+                                </span>
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5 text-xs font-bold">
+                                    <span className="truncate">{tpl?.name ?? hero.id}</span>
+                                    <span className="font-mono-num text-[10px] text-[#C8B290] tabular-nums">
+                                      Lv.{hero.level}
                                     </span>
-                                  )}
-                                  {isHeir && (
-                                    <span className="text-[10px] text-[#F3CA67] font-bold">★전승</span>
-                                  )}
-                                </div>
-                                <div className="text-[10px] truncate text-[#B7A489]">
-                                  {isHere
-                                    ? '패용 중 (클릭 시 해제)'
-                                    : assignedElsewhere
-                                    ? `${assignedElsewhere.name} 패용 중 · 중복 불가`
-                                    : isHeir
-                                    ? `${selectedSeal.heirloomFeatureName} 발동`
-                                    : '수여 가능 (능력치 · 사대신기 공명)'}
+                                    {res.equippedCount > 0 && (
+                                      <span className="text-[9.5px] font-mono-num text-[#7AE0AC] tabular-nums">
+                                        공명 {res.equippedCount}/4
+                                      </span>
+                                    )}
+                                    {isHeir && (
+                                      <span className="text-[10px] text-[#F3CA67] font-bold">★전승</span>
+                                    )}
+                                  </div>
+                                  <div className="text-[10px] truncate text-[#B7A489]">
+                                    {isHere
+                                      ? '패용 중 (클릭 시 해제)'
+                                      : assignedElsewhere
+                                      ? `${assignedElsewhere.name} 패용 중 · 중복 불가`
+                                      : isHeir
+                                      ? `${selectedSeal.heirloomFeatureName} 발동`
+                                      : '수여 가능 (능력치 · 사대신기 공명)'}
+                                  </div>
                                 </div>
                               </div>
                               <span
@@ -2882,6 +3011,10 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                     type="button"
                     data-testid={`flag-card-${flag.id}`}
                     onClick={() => {
+                      if (isSelected) {
+                        inspectFlag(flag.id);
+                        return;
+                      }
                       setSelectedFlagId(flag.id);
                       setFlagFeedback(null);
                     }}
@@ -3024,13 +3157,29 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
             className="rounded border border-[#6B512B] bg-[#160F08]/95 p-3 @xl:p-4 space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-3 pb-2.5 border-b border-[#4B3721]">
+              <button
+                type="button"
+                onClick={() => inspectFlag(selectedFlag.id)}
+                title={`${selectedFlag.name} 상세 정보`}
+                className="w-12 h-14 rounded overflow-hidden border border-[#C89E4C]/75 bg-[#120B06] shrink-0 cursor-pointer hover:border-[#F7E09E] hover:scale-105 transition-all"
+              >
+                <SmartImg
+                  src={selectedFlag.imageUrl}
+                  alt={selectedFlag.name}
+                  className="w-full h-full object-cover object-top"
+                />
+              </button>
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex flex-wrap items-center gap-2 text-xs @xl:text-sm font-bold text-[#F5E4BC]">
                   <span>{activeFlagCamp.name}</span>
                   <span aria-hidden="true" className="text-[#786042]">·</span>
-                  <span className="text-[#F3CA67] font-display text-base">
+                  <button
+                    type="button"
+                    onClick={() => inspectFlag(selectedFlag.id)}
+                    className="text-[#F3CA67] hover:underline font-display text-base cursor-pointer text-left"
+                  >
                     {selectedFlag.name} ({selectedFlag.hanja})
-                  </span>
+                  </button>
                   <span className="px-2 py-0.5 rounded border border-[#7A5B32] bg-[#24180D] text-[11px] font-mono-num text-[#F7DC94] tabular-nums">
                     {selectedFlagState.unlocked
                       ? `Lv.${selectedFlagState.level} / ${MAX_FLAG_LEVEL}`
@@ -3164,11 +3313,17 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
               <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#C8B290]">
                 <span>
                   착용 장수:{' '}
-                  <strong className={isFlagHeirloomActive ? 'text-[#6AD19E]' : 'text-[#F3CA67]'}>
-                    {flagWearerTpl
-                      ? `${flagWearerTpl.name}${isFlagHeirloomActive ? ' (전승 가호 발동 중)' : ' (착용 중)'}`
-                      : '미착용'}
-                  </strong>
+                  {flagWearerTpl && flagWearerId ? (
+                    <button
+                      type="button"
+                      onClick={() => inspectHero(flagWearerId)}
+                      className={`font-bold hover:underline cursor-pointer ${isFlagHeirloomActive ? 'text-[#6AD19E]' : 'text-[#F3CA67]'}`}
+                    >
+                      {`${flagWearerTpl.name}${isFlagHeirloomActive ? ' (전승 가호 발동 중)' : ' (착용 중)'}`}
+                    </button>
+                  ) : (
+                    <strong className="text-[#F3CA67]">미착용</strong>
+                  )}
                 </span>
                 <span aria-hidden="true" className="text-[#6E5632]">·</span>
                 <span className="font-mono-num text-[#BFA988]">
@@ -3326,9 +3481,12 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                           const owned = Boolean(roster[hid]);
                           const here = flagWearerId === hid;
                           return (
-                            <span
+                            <button
                               key={hid}
-                              className={`px-1.5 py-0.5 rounded border font-semibold ${
+                              type="button"
+                              onClick={() => inspectHero(hid)}
+                              title={`${hTpl?.name ?? hid} 상세 정보`}
+                              className={`px-1.5 py-0.5 rounded border font-semibold cursor-pointer hover:brightness-110 transition-all ${
                                 here
                                   ? 'border-[#6AD19E] bg-[#1E3B29] text-[#9CF2C1]'
                                   : owned
@@ -3338,7 +3496,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                             >
                               {hTpl?.name ?? hid}
                               {here ? ' (착용 중)' : owned ? ' (보유)' : ' (미보유)'}
-                            </span>
+                            </button>
                           );
                         })}
                       </div>
@@ -3415,22 +3573,51 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                                   : 'border-[#4B3721] bg-[#140D07] hover:border-[#C2974B] text-[#E7DAC4]'
                               }`}
                             >
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5 text-xs font-bold">
-                                  <span className="truncate">{tpl?.name ?? hero.id}</span>
-                                  <span className="font-mono-num text-[10px] text-[#C8B290]">
-                                    Lv.{hero.level}
-                                  </span>
-                                  {isHeir && <span className="text-[10px] text-[#F3CA67] font-bold">★전승</span>}
-                                </div>
-                                <div className="text-[10px] truncate text-[#B7A489]">
-                                  {isHere
-                                    ? '착용 중 (클릭 시 해제)'
-                                    : assignedElsewhere
-                                    ? `${assignedElsewhere.name} 착용 중 · 중복 불가`
-                                    : isHeir
-                                    ? `${selectedFlag.heirloomFeatureName} 발동`
-                                    : '착용 가능 (오라·능력치 적용)'}
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  role="button"
+                                  tabIndex={0}
+                                  title={`${tpl?.name ?? hero.id} 상세 정보`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    inspectHero(hero.id);
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      inspectHero(hero.id);
+                                    }
+                                  }}
+                                  className="w-7 h-7 rounded overflow-hidden border border-[#7A5B32]/80 hover:border-[#F3CA67] shrink-0 bg-[#120B06]"
+                                >
+                                  <SmartImg
+                                    src={resolveHeroPortraitUrl(hero, { inventory, specialRegiments })}
+                                    alt={tpl?.name ?? hero.id}
+                                    className="w-full h-full object-cover"
+                                    style={getPortraitImgStyle(
+                                      resolveHeroPortraitUrl(hero, { inventory, specialRegiments }),
+                                      'square'
+                                    )}
+                                  />
+                                </span>
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5 text-xs font-bold">
+                                    <span className="truncate">{tpl?.name ?? hero.id}</span>
+                                    <span className="font-mono-num text-[10px] text-[#C8B290]">
+                                      Lv.{hero.level}
+                                    </span>
+                                    {isHeir && <span className="text-[10px] text-[#F3CA67] font-bold">★전승</span>}
+                                  </div>
+                                  <div className="text-[10px] truncate text-[#B7A489]">
+                                    {isHere
+                                      ? '착용 중 (클릭 시 해제)'
+                                      : assignedElsewhere
+                                      ? `${assignedElsewhere.name} 착용 중 · 중복 불가`
+                                      : isHeir
+                                      ? `${selectedFlag.heirloomFeatureName} 발동`
+                                      : '착용 가능 (오라·능력치 적용)'}
+                                  </div>
                                 </div>
                               </div>
                               <span
@@ -3480,7 +3667,12 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                       const sk = SKILLS[sid];
                       if (!sk) return null;
                       return (
-                        <div key={sid} className="rounded border border-[#6C502B] bg-[#130D07] px-2.5 py-2 space-y-1">
+                        <button
+                          key={sid}
+                          type="button"
+                          onClick={() => inspectSkill(sid, selectedFlagState.level, flagWearerId)}
+                          className="w-full text-left rounded border border-[#6C502B] bg-[#130D07] hover:border-[#F3CA67] px-2.5 py-2 space-y-1 cursor-pointer transition-colors"
+                        >
                           <div className="flex items-center justify-between text-xs font-bold">
                             <span className="text-[#F3CA67]">{sk.name}</span>
                             <span className="text-[10.5px] text-[#C89CF2]">
@@ -3488,7 +3680,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                             </span>
                           </div>
                           <p className="text-[11px] text-[#DFD1BA]">{sk.scalingDetail}</p>
-                        </div>
+                        </button>
                       );
                     })}
                     {selectedFlag.skillEffects && (
@@ -3728,7 +3920,19 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                 )}
 
                 <div className="grid grid-cols-1 @xl:grid-cols-[240px_1fr] gap-3">
-                  <div className="relative rounded-lg overflow-hidden border-2 border-[#A47D3B] bg-[#140E08] aspect-[3/4] max-w-[260px] mx-auto @xl:max-w-none @xl:aspect-auto w-full min-h-[250px] flex flex-col justify-between">
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => inspectRegiment(ytReg.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        inspectRegiment(ytReg.id);
+                      }
+                    }}
+                    title={`${ytReg.name} 상세 정보`}
+                    className="relative rounded-lg overflow-hidden border-2 border-[#A47D3B] hover:border-[#F5C451] bg-[#140E08] aspect-[3/4] max-w-[260px] mx-auto @xl:max-w-none @xl:aspect-auto w-full min-h-[250px] flex flex-col justify-between cursor-pointer transition-colors"
+                  >
                     <SmartImg
                       src={ytReg.imageUrl}
                       alt=""
@@ -3746,9 +3950,28 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                     </div>
                     <div className="relative z-10 mt-auto p-2.5 bg-gradient-to-t from-[#120C07] via-[#120C07]/90 to-transparent text-center">
                       <div className="text-xs font-bold text-[#FFE28F]">
-                        {ytAssignedTpl
-                          ? `${ytHeirloomActive ? '★전승 지휘' : '전담 지휘'} · ${ytAssignedTpl.name}`
-                          : '미배속 (지휘 장수 선택 가능)'}
+                        {ytAssignedTpl && ytAssignedId ? (
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              inspectHero(ytAssignedId);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                inspectHero(ytAssignedId);
+                              }
+                            }}
+                            className="hover:underline cursor-pointer"
+                          >
+                            {`${ytHeirloomActive ? '★전승 지휘' : '전담 지휘'} · ${ytAssignedTpl.name}`}
+                          </span>
+                        ) : (
+                          '미배속 (지휘 장수 선택 가능)'
+                        )}
                       </div>
                       <div className="text-[11px] text-[#D2BF9A] mt-0.5">{ytReg.suitability}</div>
                     </div>
@@ -3781,9 +4004,11 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                           const sk = SKILLS[sid];
                           if (!sk) return null;
                           return (
-                            <div
+                            <button
                               key={sid}
-                              className="p-2 rounded border border-[#614829] bg-[#140E08] space-y-0.5"
+                              type="button"
+                              onClick={() => inspectSkill(sid, ytState.level, ytAssignedId)}
+                              className="p-2 rounded border border-[#614829] hover:border-[#F5C451] bg-[#140E08] text-left space-y-0.5 cursor-pointer transition-colors"
                             >
                               <div className="flex items-center justify-between font-bold text-[11px]">
                                 <span className="text-[#F5C451]">{sk.name}</span>
@@ -3794,7 +4019,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                               <p className="text-[10px] text-[#C8B79E] leading-snug">
                                 {sk.scalingDetail}
                               </p>
-                            </div>
+                            </button>
                           );
                         })}
                       </div>
@@ -3855,9 +4080,38 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                                     : 'border-[#4B3721] bg-[#140D07] text-[#DFD1BA] hover:border-[#A47D3B]'
                                 }`}
                               >
-                                <span className="truncate">
-                                  {hTpl.name}
-                                  {isZL ? ' ★' : ''}
+                                <span className="flex items-center gap-1.5 min-w-0">
+                                  <span
+                                    role="button"
+                                    tabIndex={0}
+                                    title={`${hTpl.name} 상세 정보`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      inspectHero(hero.id);
+                                    }}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        inspectHero(hero.id);
+                                      }
+                                    }}
+                                    className="w-5 h-5 rounded overflow-hidden border border-[#7A5B32]/80 hover:border-[#F5C451] shrink-0 bg-[#120B06]"
+                                  >
+                                    <SmartImg
+                                      src={resolveHeroPortraitUrl(hero, { inventory, specialRegiments })}
+                                      alt={hTpl.name}
+                                      className="w-full h-full object-cover"
+                                      style={getPortraitImgStyle(
+                                        resolveHeroPortraitUrl(hero, { inventory, specialRegiments }),
+                                        'square'
+                                      )}
+                                    />
+                                  </span>
+                                  <span className="truncate">
+                                    {hTpl.name}
+                                    {isZL ? ' ★' : ''}
+                                  </span>
                                 </span>
                                 <span className="text-[11px] shrink-0">
                                   {isHere ? '해제' : '배속'}
@@ -3946,7 +4200,19 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                 </div>
 
                 <div className="grid grid-cols-1 @xl:grid-cols-[240px_1fr] gap-3">
-                  <div className="relative rounded-lg overflow-hidden border-2 border-[#4B8DB5] bg-[#0B151F] aspect-[3/4] max-w-[260px] mx-auto @xl:max-w-none @xl:aspect-auto w-full min-h-[250px] flex flex-col justify-between">
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => inspectRegiment(gjReg.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        inspectRegiment(gjReg.id);
+                      }
+                    }}
+                    title={`${gjReg.name} 상세 정보`}
+                    className="relative rounded-lg overflow-hidden border-2 border-[#4B8DB5] hover:border-[#7DD3FC] bg-[#0B151F] aspect-[3/4] max-w-[260px] mx-auto @xl:max-w-none @xl:aspect-auto w-full min-h-[250px] flex flex-col justify-between cursor-pointer transition-colors"
+                  >
                     <SmartImg
                       src={gjReg.imageUrl}
                       alt=""
@@ -3964,9 +4230,28 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                     </div>
                     <div className="relative z-10 mt-auto p-2.5 bg-gradient-to-t from-[#080F16] via-[#080F16]/90 to-transparent text-center">
                       <div className="text-xs font-bold text-[#7DD3FC]">
-                        {gjAssignedTpl
-                          ? `${gjHeirloomActive ? '★전승 지휘' : '전담 지휘'} · ${gjAssignedTpl.name}`
-                          : '미배속 (지휘 장수 선택 가능)'}
+                        {gjAssignedTpl && gjAssignedId ? (
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              inspectHero(gjAssignedId);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                inspectHero(gjAssignedId);
+                              }
+                            }}
+                            className="hover:underline cursor-pointer"
+                          >
+                            {`${gjHeirloomActive ? '★전승 지휘' : '전담 지휘'} · ${gjAssignedTpl.name}`}
+                          </span>
+                        ) : (
+                          '미배속 (지휘 장수 선택 가능)'
+                        )}
                       </div>
                       <div className="text-[11px] text-[#B8D7EA] mt-0.5">{gjReg.suitability}</div>
                     </div>
@@ -3999,9 +4284,11 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                           const sk = SKILLS[sid];
                           if (!sk) return null;
                           return (
-                            <div
+                            <button
                               key={sid}
-                              className="p-2 rounded border border-[#345A78] bg-[#0B1621] space-y-0.5"
+                              type="button"
+                              onClick={() => inspectSkill(sid, gjState.level, gjAssignedId)}
+                              className="p-2 rounded border border-[#345A78] hover:border-[#7DD3FC] bg-[#0B1621] text-left space-y-0.5 cursor-pointer transition-colors"
                             >
                               <div className="flex items-center justify-between font-bold text-[11px]">
                                 <span className="text-[#7DD3FC]">{sk.name}</span>
@@ -4012,7 +4299,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                               <p className="text-[10px] text-[#B8CEDF] leading-snug">
                                 {sk.scalingDetail}
                               </p>
-                            </div>
+                            </button>
                           );
                         })}
                       </div>
@@ -4048,11 +4335,22 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
-                              <img
-                                src={rejuvStatus.active ? GUOJIA_REJUVENATED_PORTRAIT_URL : guojiaPortrait}
-                                alt="곽가 초상화"
-                                className="w-9 h-9 rounded-md object-cover border border-[#7DD3FC]/80 shrink-0"
-                              />
+                              <button
+                                type="button"
+                                onClick={() => inspectHero('guojia')}
+                                title="곽가 상세 정보"
+                                className="w-10 h-10 rounded-md overflow-hidden border border-[#7DD3FC]/80 hover:border-[#E0F2FE] shrink-0 cursor-pointer"
+                              >
+                                <SmartImg
+                                  src={rejuvStatus.active ? GUOJIA_REJUVENATED_PORTRAIT_URL : guojiaPortrait}
+                                  alt="곽가 초상화"
+                                  className="w-full h-full object-cover"
+                                  style={getPortraitImgStyle(
+                                    rejuvStatus.active ? GUOJIA_REJUVENATED_PORTRAIT_URL : guojiaPortrait,
+                                    'square'
+                                  )}
+                                />
+                              </button>
                               <div>
                                 <div className="text-xs font-extrabold text-[#BAE6FD] flex items-center gap-1.5">
                                   <span>회춘 비전 · 소년 천재 모사 각성</span>
@@ -4106,8 +4404,17 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                                 {rejuvStatus.hasRegiment ? '달성' : '미배속'}
                               </span>
                             </div>
-                            <div
-                              className={`px-2 py-1 rounded border flex items-center justify-between ${
+                            <button
+                              type="button"
+                              onClick={() =>
+                                inspectItem(
+                                  GUOJIA_REJUVENATION_ITEM_ID,
+                                  ownedRelicInst,
+                                  roster.guojia ? 'guojia' : undefined
+                                )
+                              }
+                              title="회춘천기비록 상세 정보"
+                              className={`px-2 py-1 rounded border flex items-center justify-between cursor-pointer hover:brightness-110 transition-all text-left ${
                                 rejuvStatus.hasEquippedRelic
                                   ? 'border-[#4CA97E] bg-[#13291F] text-[#86EFAC]'
                                   : 'border-[#334A61] bg-[#0D1620] text-[#9BB2C7]'
@@ -4121,7 +4428,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                                   ? '보유 (미장착)'
                                   : '상점/치소에서 획득'}
                               </span>
-                            </div>
+                            </button>
                           </div>
                         </div>
                       );
@@ -4181,9 +4488,38 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                                   : 'border-[#2E4D66] bg-[#0B151F] text-[#D2E2EE] hover:border-[#6EB4F2]'
                               }`}
                             >
-                              <span className="truncate">
-                                {hTpl.name}
-                                {isGJ ? ' ★' : ''}
+                              <span className="flex items-center gap-1.5 min-w-0">
+                                <span
+                                  role="button"
+                                  tabIndex={0}
+                                  title={`${hTpl.name} 상세 정보`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    inspectHero(hero.id);
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      inspectHero(hero.id);
+                                    }
+                                  }}
+                                  className="w-5 h-5 rounded overflow-hidden border border-[#4B8DB5]/80 hover:border-[#7DD3FC] shrink-0 bg-[#0B151F]"
+                                >
+                                  <SmartImg
+                                    src={resolveHeroPortraitUrl(hero, { inventory, specialRegiments })}
+                                    alt={hTpl.name}
+                                    className="w-full h-full object-cover"
+                                    style={getPortraitImgStyle(
+                                      resolveHeroPortraitUrl(hero, { inventory, specialRegiments }),
+                                      'square'
+                                    )}
+                                  />
+                                </span>
+                                <span className="truncate">
+                                  {hTpl.name}
+                                  {isGJ ? ' ★' : ''}
+                                </span>
                               </span>
                               <span className="text-[11px] shrink-0">
                                 {isHere ? '해제' : '배속'}
@@ -4218,16 +4554,19 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                       const owned = Boolean(roster[mid]);
                       const sum = getHeroMasterEmblemsSummary(mid, normEmblems);
                       return (
-                        <span
+                        <button
                           key={mid}
-                          className={`px-2 py-0.5 rounded border ${
+                          type="button"
+                          onClick={() => inspectHero(mid)}
+                          title={`${mName} 상세 정보`}
+                          className={`px-2 py-0.5 rounded border cursor-pointer hover:brightness-110 transition-all ${
                             owned
                               ? 'border-[#8E6D3B] bg-[#261B0D] text-[#FFE8A6]'
                               : 'border-[#46331F] bg-[#140E08] text-[#8D7A62]'
                           }`}
                         >
                           {mName} {owned ? `${sum.equippedDefs.length}/${MAX_MASTER_EMBLEMS_PER_HERO}` : '미보유'}
-                        </span>
+                        </button>
                       );
                     })}
                   </div>
@@ -4282,7 +4621,23 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                         </div>
                         <div className="p-2.5 flex flex-col items-center text-center gap-1.5">
                           <div
-                            className="w-11 h-11 rounded-lg border-2 bg-[#120B06] overflow-hidden shadow-inner relative"
+                            role="button"
+                            tabIndex={0}
+                            title={`${em.name} 상세 정보`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedEmblemId(em.id);
+                              inspectEmblem(em.id);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setSelectedEmblemId(em.id);
+                                inspectEmblem(em.id);
+                              }
+                            }}
+                            className="w-11 h-11 rounded-lg border-2 bg-[#120B06] overflow-hidden shadow-inner relative cursor-pointer hover:scale-105 transition-transform"
                             style={{ borderColor: em.accentColor }}
                           >
                             <SmartImg
@@ -4322,14 +4677,33 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                 <div className="rounded border border-[#5D4529] bg-[#140E08] p-3 grid grid-cols-1 @xl:grid-cols-2 gap-3 text-xs">
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <div className="font-bold text-sm text-[#F5C451]">
-                          {selectedEmblemDef.name}{' '}
-                          <span className="text-[11px] font-normal text-[#C8B290]">
-                            ({selectedEmblemDef.hanja})
-                          </span>
+                      <div className="flex items-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => inspectEmblem(selectedEmblemDef.id)}
+                          title={`${selectedEmblemDef.name} 상세 정보`}
+                          className="w-10 h-10 rounded-lg border-2 bg-[#120B06] overflow-hidden relative shrink-0 cursor-pointer hover:scale-105 transition-transform"
+                          style={{ borderColor: selectedEmblemDef.accentColor }}
+                        >
+                          <SmartImg
+                            src={SUPPLY_ART.jadeSeal}
+                            alt={selectedEmblemDef.name}
+                            className="w-full h-full object-cover"
+                          />
+                        </button>
+                        <div>
+                          <button
+                            type="button"
+                            onClick={() => inspectEmblem(selectedEmblemDef.id)}
+                            className="font-bold text-sm text-[#F5C451] hover:underline cursor-pointer text-left"
+                          >
+                            {selectedEmblemDef.name}{' '}
+                            <span className="text-[11px] font-normal text-[#C8B290]">
+                              ({selectedEmblemDef.hanja})
+                            </span>
+                          </button>
+                          <div className="text-[11px] text-[#BFA988]">{selectedEmblemDef.roleTag}</div>
                         </div>
-                        <div className="text-[11px] text-[#BFA988]">{selectedEmblemDef.roleTag}</div>
                       </div>
                       <div className="flex items-center gap-2">
                         {!selectedEmblemState.unlocked ? (
@@ -4455,10 +4829,39 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                                   : 'border-[#8E6D3B] bg-[#241A0D] hover:border-[#F5C451] text-[#FFF1C7]'
                               }`}
                             >
-                              <div>
-                                <div className="font-bold">{mTpl?.name ?? mh.id} (명장)</div>
-                                <div className="text-[10px] text-[#C8B290]">
-                                  슬롯 {slotCount}/{MAX_MASTER_EMBLEMS_PER_HERO}
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  role="button"
+                                  tabIndex={0}
+                                  title={`${mTpl?.name ?? mh.id} 상세 정보`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    inspectHero(mh.id);
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      inspectHero(mh.id);
+                                    }
+                                  }}
+                                  className="w-7 h-7 rounded overflow-hidden border border-[#8E6D3B] hover:border-[#F5C451] shrink-0 bg-[#120B06]"
+                                >
+                                  <SmartImg
+                                    src={resolveHeroPortraitUrl(mh, { inventory, specialRegiments })}
+                                    alt={mTpl?.name ?? mh.id}
+                                    className="w-full h-full object-cover"
+                                    style={getPortraitImgStyle(
+                                      resolveHeroPortraitUrl(mh, { inventory, specialRegiments }),
+                                      'square'
+                                    )}
+                                  />
+                                </span>
+                                <div>
+                                  <div className="font-bold">{mTpl?.name ?? mh.id} (명장)</div>
+                                  <div className="text-[10px] text-[#C8B290]">
+                                    슬롯 {slotCount}/{MAX_MASTER_EMBLEMS_PER_HERO}
+                                  </div>
                                 </div>
                               </div>
                               <span className="px-2 py-0.5 rounded border border-current text-[10px] font-bold">
@@ -4568,20 +4971,29 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                       >
                         <div className="space-y-2">
                           <div className="flex items-center gap-2.5">
-                            <SmartImg
-                              src={tal.imageUrl}
-                              alt={tal.name}
-                              className="w-16 h-16 rounded-lg object-contain bg-[#18100A] p-0.5 border-2 shrink-0"
+                            <button
+                              type="button"
+                              onClick={() => inspectTalisman(tal.id)}
+                              title={`${tal.name} 상세 정보`}
+                              className="w-16 h-16 rounded-lg overflow-hidden bg-[#18100A] p-0.5 border-2 shrink-0 cursor-pointer hover:scale-105 transition-transform"
                               style={{ borderColor: tal.accentColor }}
-                            />
+                            >
+                              <SmartImg
+                                src={tal.imageUrl}
+                                alt={tal.name}
+                                className="w-full h-full object-contain"
+                              />
+                            </button>
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center justify-between gap-1">
-                                <span
-                                  className="font-display text-sm font-bold truncate"
+                                <button
+                                  type="button"
+                                  onClick={() => inspectTalisman(tal.id)}
+                                  className="font-display text-sm font-bold truncate hover:underline cursor-pointer text-left"
                                   style={{ color: tal.accentColor }}
                                 >
                                   {tal.name}
-                                </span>
+                                </button>
                                 <span className="px-2 py-0.5 rounded border border-[#6E5330] bg-[#22170C] font-mono-num text-xs font-bold text-[#FFE8A6]">
                                   {st.unlocked ? `+${st.level} / ${tal.maxLevel}` : '미개봉'}
                                 </span>
@@ -4834,6 +5246,10 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                 type="button"
                 data-testid={`regiment-card-${reg.id}`}
                 onClick={() => {
+                  if (isSelected) {
+                    inspectRegiment(reg.id);
+                    return;
+                  }
                   setSelectedCardId(reg.id);
                   setFeedback(null);
                 }}
@@ -4986,13 +5402,29 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
       >
         {/* Top Shared Header + Unlock/Train Action */}
         <div className="flex flex-wrap items-center justify-between gap-3 pb-2.5 border-b border-[#4B3721]">
+          <button
+            type="button"
+            onClick={() => inspectRegiment(selectedRegiment.id)}
+            title={`${selectedRegiment.name} 상세 정보`}
+            className="w-12 h-14 rounded overflow-hidden border border-[#C89E4C]/75 bg-[#120B06] shrink-0 cursor-pointer hover:border-[#F7E09E] hover:scale-105 transition-all"
+          >
+            <SmartImg
+              src={selectedRegiment.imageUrl}
+              alt={selectedRegiment.name}
+              className="w-full h-full object-cover object-top"
+            />
+          </button>
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-2 text-xs @xl:text-sm font-bold text-[#F5E4BC]">
               <span>{activeCamp.name}</span>
               <span aria-hidden="true" className="text-[#786042]">·</span>
-              <span className="text-[#F3CA67] font-display text-base">
+              <button
+                type="button"
+                onClick={() => inspectRegiment(selectedRegiment.id)}
+                className="text-[#F3CA67] hover:underline font-display text-base cursor-pointer text-left"
+              >
                 {selectedRegiment.name} ({selectedRegiment.hanja})
-              </span>
+              </button>
               <span className="px-2 py-0.5 rounded border border-[#7A5B32] bg-[#24180D] text-[11px] font-mono-num text-[#F7DC94] tabular-nums">
                 {selectedState.unlocked ? `Lv.${selectedState.level} / ${MAX_REGIMENT_LEVEL}` : '미해금 (Lv.1 시작)'}
               </span>
@@ -5135,11 +5567,17 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
           <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#C8B290]">
             <span>
               지휘관:{' '}
-              <strong className={isHeirloomActive ? 'text-[#6AD19E]' : 'text-[#F3CA67]'}>
-                {assignedCommanderTpl
-                  ? `${assignedCommanderTpl.name}${isHeirloomActive ? ' (전승 명장 각성 중)' : ' (공용 지휘 중)'}`
-                  : '미배속'}
-              </strong>
+              {assignedCommanderTpl && assignedCommanderId ? (
+                <button
+                  type="button"
+                  onClick={() => inspectHero(assignedCommanderId)}
+                  className={`font-bold hover:underline cursor-pointer ${isHeirloomActive ? 'text-[#6AD19E]' : 'text-[#F3CA67]'}`}
+                >
+                  {`${assignedCommanderTpl.name}${isHeirloomActive ? ' (전승 명장 각성 중)' : ' (공용 지휘 중)'}`}
+                </button>
+              ) : (
+                <strong className="text-[#F3CA67]">미배속</strong>
+              )}
             </span>
             <span aria-hidden="true" className="text-[#6E5632]">·</span>
             <span className="font-mono-num text-[#BFA988]">{selectedRegiment.bonusSummary}</span>
@@ -5320,9 +5758,12 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                       const owned = Boolean(roster[hid]);
                       const isAssignedHere = assignedCommanderId === hid;
                       return (
-                        <span
+                        <button
                           key={hid}
-                          className={`px-1.5 py-0.5 rounded border font-semibold ${
+                          type="button"
+                          onClick={() => inspectHero(hid)}
+                          title={`${hTpl?.name ?? hid} 상세 정보`}
+                          className={`px-1.5 py-0.5 rounded border font-semibold cursor-pointer hover:brightness-110 transition-all ${
                             isAssignedHere
                               ? 'border-[#6AD19E] bg-[#1E3B29] text-[#9CF2C1]'
                               : owned
@@ -5332,7 +5773,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                         >
                           {hTpl?.name ?? hid}
                           {isAssignedHere ? ' (지휘 중)' : owned ? ' (보유)' : ' (미보유)'}
-                        </span>
+                        </button>
                       );
                     })}
                   </div>
@@ -5423,28 +5864,57 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                               : 'border-[#4B3721] bg-[#140D07] hover:border-[#C2974B] text-[#E7DAC4]'
                           }`}
                         >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5 text-xs font-bold">
-                              <span className="truncate">{tpl?.name ?? hero.id}</span>
-                              <span className="font-mono-num text-[10px] text-[#C8B290]">
-                                Lv.{hero.level}
-                              </span>
-                              {isHeir && (
-                                <span className="text-[10px] text-[#F3CA67] font-bold">
-                                  ★전승
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              role="button"
+                              tabIndex={0}
+                              title={`${tpl?.name ?? hero.id} 상세 정보`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                inspectHero(hero.id);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  inspectHero(hero.id);
+                                }
+                              }}
+                              className="w-7 h-7 rounded overflow-hidden border border-[#7A5B32]/80 hover:border-[#F3CA67] shrink-0 bg-[#120B06]"
+                            >
+                              <SmartImg
+                                src={resolveHeroPortraitUrl(hero, { inventory, specialRegiments })}
+                                alt={tpl?.name ?? hero.id}
+                                className="w-full h-full object-cover"
+                                style={getPortraitImgStyle(
+                                  resolveHeroPortraitUrl(hero, { inventory, specialRegiments }),
+                                  'square'
+                                )}
+                              />
+                            </span>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 text-xs font-bold">
+                                <span className="truncate">{tpl?.name ?? hero.id}</span>
+                                <span className="font-mono-num text-[10px] text-[#C8B290]">
+                                  Lv.{hero.level}
                                 </span>
-                              )}
-                            </div>
-                            <div className="text-[10px] truncate text-[#B7A489]">
-                              {isHere
-                                ? isHeir
-                                  ? '전승 특수 전략 발동 중 (클릭 시 해제)'
-                                  : '지휘 배속 중 (클릭 시 해제)'
-                                : assignedElsewhere
-                                ? `${assignedElsewhere.name} 배속 중 · 이중 불가`
-                                : isHeir
-                                ? `${selectedRegiment.heirloomFeatureName} 발동 가능`
-                                : '전담 배속 가능 (기본·훈련 보너스 적용)'}
+                                {isHeir && (
+                                  <span className="text-[10px] text-[#F3CA67] font-bold">
+                                    ★전승
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[10px] truncate text-[#B7A489]">
+                                {isHere
+                                  ? isHeir
+                                    ? '전승 특수 전략 발동 중 (클릭 시 해제)'
+                                    : '지휘 배속 중 (클릭 시 해제)'
+                                  : assignedElsewhere
+                                  ? `${assignedElsewhere.name} 배속 중 · 이중 불가`
+                                  : isHeir
+                                  ? `${selectedRegiment.heirloomFeatureName} 발동 가능`
+                                  : '전담 배속 가능 (기본·훈련 보너스 적용)'}
+                              </div>
                             </div>
                           </div>
                           <span
@@ -5586,18 +6056,20 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                     return (
                       <span key={hid} className="inline-flex items-center gap-1">
                         {idx > 0 && <span className="text-[#6B5436]">/</span>}
-                        <strong
-                          className={
+                        <button
+                          type="button"
+                          onClick={() => inspectHero(hid)}
+                          className={`font-bold hover:underline cursor-pointer ${
                             isAssignedHere
                               ? 'text-[#87E6B0]'
                               : owned
                               ? 'text-[#F5DC93]'
                               : 'text-[#9F8B6D]'
-                          }
+                          }`}
                         >
                           {hName}
                           {isAssignedHere ? '(지휘 중)' : owned ? '(보유)' : ''}
-                        </strong>
+                        </button>
                       </span>
                     );
                   })}
@@ -5663,9 +6135,11 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                         !restrictedHeroIds ||
                         Boolean(assignedCommanderId && restrictedHeroIds.includes(assignedCommanderId));
                       return (
-                        <div
+                        <button
                           key={sid}
-                          className={`rounded border px-2.5 py-1.5 space-y-0.5 ${
+                          type="button"
+                          onClick={() => inspectSkill(sid, selectedState.level, assignedCommanderId)}
+                          className={`rounded border px-2.5 py-1.5 space-y-0.5 text-left cursor-pointer hover:border-[#F3CA67] transition-colors ${
                             restrictedHeroIds && !isSkillUnlockedForCommander
                               ? 'border-[#6E4936] bg-[#18100B]'
                               : 'border-[#6C502B] bg-[#130D07]'
@@ -5688,7 +6162,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                           <p className="text-[10px] text-[#C8B79E] leading-snug">
                             {sk.scalingDetail}
                           </p>
-                        </div>
+                        </button>
                       );
                     })}
                   </div>

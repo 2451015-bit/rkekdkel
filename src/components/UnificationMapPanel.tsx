@@ -22,6 +22,7 @@ import {
   getTotalDailyTribute,
   isProvinceAttackable,
 } from '../utils/progressionLogic';
+import { useDetailInspect } from '../context/DetailInspectContext';
 import { HeroPortrait } from './HeroPortrait';
 import { SmartImg } from './SmartImg';
 
@@ -36,6 +37,7 @@ export const UnificationMapPanel: React.FC<UnificationMapPanelProps> = ({
   compact = false,
   onStartBattle,
 }) => {
+  const { inspectEnemy, inspectGeneric } = useDetailInspect();
   const conqueredIds = save.conqueredProvinceIds ?? [];
   const conqueredSet = useMemo(() => new Set(conqueredIds), [conqueredIds]);
   const rankInfo = useMemo(() => getImperialRank(conqueredIds), [conqueredIds]);
@@ -287,6 +289,16 @@ export const UnificationMapPanel: React.FC<UnificationMapPanelProps> = ({
                   name={bossTpl.name}
                   element={bossTpl.element}
                   size={compact ? 'sm' : 'md'}
+                  isEnemy
+                  onClick={() =>
+                    inspectEnemy({
+                      enemyId: selectedProv.governorBossId,
+                      level: selectedProv.recommendedLevel,
+                      isBoss: true,
+                      bossMechanicId: resolveBossMechanicForMission(siegeMission)?.id,
+                    })
+                  }
+                  title={`${bossTpl.name} 상세정보`}
                   className="border-[#F2C15A] shrink-0 shadow"
                 />
                 <div className="min-w-0 flex-1 space-y-0.5">
@@ -372,9 +384,28 @@ export const UnificationMapPanel: React.FC<UnificationMapPanelProps> = ({
               )}
             </div>
             <div className="p-3 flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-lg overflow-hidden border border-[#5ED098]/70 bg-[#0F0B08] shrink-0 shadow">
+              <button
+                type="button"
+                onClick={() =>
+                  inspectGeneric({
+                    title: `${selectedProv.name} (${selectedProv.hanja}) 조공 특전`,
+                    subtitle: `${selectedProv.factionName} · ${selectedProv.regionLabel}`,
+                    badge: isConquered ? '점령 완료 · 매일 조공' : '미점령 영지',
+                    accentColor: '#5ED098',
+                    imageUrl: SUPPLY_ART.scroll,
+                    summary: selectedProv.dailyTributeLabel,
+                    details: [
+                      `일일 조공 혜택: ${selectedProv.dailyTributeLabel}`,
+                      `최초 점령 보상 (${isConquered ? '수령 완료' : '미수령'}): ${formatRewardBundleLabel(selectedProv.captureReward)}`,
+                      `현재 작위: ${rankInfo.current.title} (${rankInfo.current.hanja}) — 전군 공방 +${rankInfo.current.allStatsPct}%`,
+                    ],
+                  })
+                }
+                title={`${selectedProv.name} 조공 상세보기`}
+                className="w-10 h-10 rounded-lg overflow-hidden border border-[#5ED098]/70 hover:border-[#9AF0C5] bg-[#0F0B08] shrink-0 shadow cursor-pointer transition-transform hover:scale-105"
+              >
                 <SmartImg src={SUPPLY_ART.scroll} alt="영지 조공" className="w-full h-full object-cover" />
-              </div>
+              </button>
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="text-xs font-bold text-[#FAF0DC] truncate">
                   {selectedProv.dailyTributeLabel}

@@ -4,6 +4,7 @@ import { SKILLS } from '../data/gameData';
 import { ItemTemplate, Rarity, TreasureSkillDef } from '../types/game';
 import { getSkillDisplayName } from '../utils/combatMath';
 import { ItemArt } from './ItemArt';
+import { useDetailInspect } from '../context/DetailInspectContext';
 
 const RARITY_KO: Record<Rarity, string> = {
   COMMON: '일반',
@@ -309,6 +310,7 @@ export const TreasureDetailModal: React.FC<TreasureDetailModalProps> = ({
   onClose,
   compact = false,
 }) => {
+  const { inspectItem } = useDetailInspect();
   const [showStatHelp, setShowStatHelp] = useState(false);
   const rarityMeta = RARITY_BADGE_STYLE[template.rarity];
   const treasureSkills = template.treasureSkills ?? [];
@@ -374,6 +376,8 @@ export const TreasureDetailModal: React.FC<TreasureDetailModalProps> = ({
                 slot={template.slot}
                 weaponType={template.weaponType}
                 size="lg"
+                onClick={() => inspectItem(template.id)}
+                title={`${template.name} 상세정보`}
               />
               <span
                 title="장수 장착 가능"

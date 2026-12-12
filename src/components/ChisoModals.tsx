@@ -111,6 +111,8 @@ import {
 } from '../utils/combatMath';
 import { ItemArt } from './ItemArt';
 import { OrbArt } from './OrbArt';
+import { getPortraitImgStyle } from './HeroPortrait';
+import { useDetailInspect } from '../context/DetailInspectContext';
 
 const MARKET_LIMIT_STORAGE_KEY = 'chiso_market_purchase_limits_v1';
 
@@ -251,6 +253,7 @@ export const ChisoMarketModal: React.FC<ChisoMarketModalProps> = ({
   onOpenArmory,
   onClose,
 }) => {
+  const { inspectItem, inspectGeneric } = useDetailInspect();
   const [marketTab, setMarketTab] = useState<'LIMITED' | 'GENERAL' | 'HONOR'>('LIMITED');
   const [showHelp, setShowHelp] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -514,7 +517,22 @@ export const ChisoMarketModal: React.FC<ChisoMarketModalProps> = ({
                       <div className="text-xs font-bold text-[#F9E7C4] text-center truncate w-full">
                         {pack.name}
                       </div>
-                      <div className="relative w-16 h-16 rounded-md border-2 border-[#B38849] bg-[#1C140E] overflow-hidden shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          inspectGeneric({
+                            title: pack.name,
+                            subtitle: `${pack.period} (${used}/${pack.cap}) · 보유 ${pack.owned}개`,
+                            badge: `은화 ${pack.price.toLocaleString()}`,
+                            accentColor: '#DFB468',
+                            imageUrl: pack.img,
+                            summary: `군사 시장 한정 보급품입니다. 1회 구매 시 ${pack.qty}개 지급됩니다.`,
+                            sourceText: '치소 군사 시장 (한정 상품)',
+                          })
+                        }
+                        title={`${pack.name} 상세 보기`}
+                        className="relative w-16 h-16 rounded-md border-2 border-[#B38849] hover:border-[#FFE08A] bg-[#1C140E] overflow-hidden shrink-0 cursor-pointer"
+                      >
                         <SmartImg
                           src={pack.img}
                           alt={pack.name}
@@ -526,7 +544,7 @@ export const ChisoMarketModal: React.FC<ChisoMarketModalProps> = ({
                         <span className="absolute bottom-0.5 right-1 text-xs font-black font-mono-num text-[#FFF7E2] drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
                           {pack.qty}
                         </span>
-                      </div>
+                      </button>
                       <div className="text-[10.5px] font-mono-num text-[#D6C19F]">
                         {pack.period} {used}/{pack.cap}
                       </div>
@@ -616,6 +634,8 @@ export const ChisoMarketModal: React.FC<ChisoMarketModalProps> = ({
                       slot={tpl.slot}
                       weaponType={tpl.weaponType}
                       size="md"
+                      title={`${tpl.name} 상세 보기`}
+                      onClick={() => inspectItem(tpl.id)}
                     />
                     <button
                       type="button"
@@ -653,7 +673,22 @@ export const ChisoMarketModal: React.FC<ChisoMarketModalProps> = ({
                     <div className="text-xs font-bold text-[#F9E7C4] text-center truncate w-full">
                       {card.name}
                     </div>
-                    <div className="relative w-16 h-16 rounded-md border-2 border-[#B38849] bg-[#1C140E] overflow-hidden shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        inspectGeneric({
+                          title: card.name,
+                          subtitle: `${card.capLabel} (${used}/${card.cap}) · 위명 ${card.cost}`,
+                          badge: card.qtyLabel,
+                          accentColor: '#7BE3B0',
+                          imageUrl: card.img,
+                          summary: card.desc,
+                          sourceText: '치소 군사 시장 · 위명 상점',
+                        })
+                      }
+                      title={`${card.name} 상세 보기`}
+                      className="relative w-16 h-16 rounded-md border-2 border-[#B38849] hover:border-[#7BE3B0] bg-[#1C140E] overflow-hidden shrink-0 cursor-pointer"
+                    >
                       <SmartImg
                         src={card.img}
                         alt={card.name}
@@ -662,7 +697,7 @@ export const ChisoMarketModal: React.FC<ChisoMarketModalProps> = ({
                       <span className="absolute bottom-0.5 right-1 text-xs font-black font-mono-num text-[#FFF7E2] drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
                         {card.qtyLabel}
                       </span>
-                    </div>
+                    </button>
                     <div className="text-[10.5px] font-mono-num text-[#D6C19F]">
                       {card.capLabel} {used}/{card.cap}
                     </div>
@@ -765,6 +800,7 @@ export const ChisoNationalRelicModal: React.FC<ChisoNationalRelicModalProps> = (
   onOpenTroopHall,
   onClose,
 }) => {
+  const { inspectBuilding, inspectGeneric } = useDetailInspect();
   const [relicTab, setRelicTab] = useState<'GUKGI1' | 'GUKGI2' | 'GUKGI3' | 'SINGI'>('GUKGI1');
   const [selectedTechId, setSelectedTechId] = useState<string>('tech_gov_farming');
   const [selectedBuildingId, setSelectedBuildingId] = useState<BuildingId | null>(null);
@@ -872,12 +908,34 @@ export const ChisoNationalRelicModal: React.FC<ChisoNationalRelicModalProps> = (
             }`}
           >
             {/* RPG 관련 초상화 프레임 */}
-            <div className="relative w-14 h-14 rounded-lg overflow-hidden border-2 border-[#C89B4B] bg-[#130E0A] shrink-0 shadow-inner">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                inspectGeneric({
+                  title: def.title,
+                  hanja: def.hanja,
+                  subtitle: `${def.statAttribute ?? '핵심 국기'} · Lv.${curLv}/${def.maxLevel}`,
+                  badge: def.effectPerLevelLabel,
+                  accentColor: accent,
+                  imageUrl: def.portraitUrl,
+                  summary: def.description,
+                  details: [
+                    `레벨당 효과: ${def.effectPerLevelLabel}`,
+                    preTitle ? `선행 조건: ${preTitle} Lv.1 이상` : '선행 조건 없음',
+                  ],
+                  sourceText: '치소 국기(國器) 패도 연구',
+                });
+              }}
+              title={`${def.title} 상세 보기`}
+              className="relative w-14 h-14 rounded-lg overflow-hidden border-2 border-[#C89B4B] hover:border-[#FFF0CA] bg-[#130E0A] shrink-0 shadow-inner cursor-pointer"
+            >
               {def.portraitUrl ? (
                 <SmartImg
                   src={def.portraitUrl}
                   alt={def.title}
                   className="w-full h-full object-cover"
+                  style={getPortraitImgStyle(def.portraitUrl, 'square')}
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center">
@@ -895,7 +953,7 @@ export const ChisoNationalRelicModal: React.FC<ChisoNationalRelicModalProps> = (
               >
                 {curLv}/{def.maxLevel}
               </span>
-            </div>
+            </button>
 
             {/* 중앙 RPG 스탯 정보 & 게이지 */}
             <div className="min-w-0 flex-1 space-y-1">
@@ -1103,7 +1161,25 @@ export const ChisoNationalRelicModal: React.FC<ChisoNationalRelicModalProps> = (
                             : 'bg-[#291F16] border-[#6E5333] hover:border-[#E2BA68]'
                         }`}
                       >
-                        <Crown className="w-4 h-4 text-[#F2C15A] shrink-0" />
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            inspectBuilding(bid);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              inspectBuilding(bid);
+                            }
+                          }}
+                          title={`${b.name} 건물 상세 보기`}
+                          className="p-1 rounded bg-[#18120C] border border-[#6E5333] hover:border-[#FFE08A] shrink-0 cursor-pointer"
+                        >
+                          <Crown className="w-4 h-4 text-[#F2C15A]" />
+                        </span>
                         <div className="min-w-0 flex-1">
                           <div className="text-[11px] font-bold text-[#FFF0CE] truncate">
                             {b.name} ({lv}/{b.maxLevel})
@@ -1233,13 +1309,34 @@ export const ChisoNationalRelicModal: React.FC<ChisoNationalRelicModalProps> = (
                 <>
                   <div className="flex items-center gap-3 min-w-0">
                     {selectedTech.portraitUrl && (
-                      <div className="w-12 h-12 rounded-lg overflow-hidden border border-[#C89B4B] shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          inspectGeneric({
+                            title: selectedTech.title,
+                            hanja: selectedTech.hanja,
+                            subtitle: `${selectedTech.statAttribute ?? '핵심 국기'} · Lv.${activeTechLv}/${selectedTech.maxLevel}`,
+                            badge: selectedTech.effectPerLevelLabel,
+                            accentColor: '#F2C15A',
+                            imageUrl: selectedTech.portraitUrl,
+                            summary: selectedTech.description,
+                            details: [
+                              `레벨당 효과: ${selectedTech.effectPerLevelLabel}`,
+                              !techPreMet ? '선행 조건: 선행 국기 Lv.1 이상 필요' : '연구 조건 충족',
+                            ],
+                            sourceText: '치소 국기(國器) 패도 연구',
+                          })
+                        }
+                        title={`${selectedTech.title} 상세 보기`}
+                        className="w-12 h-12 rounded-lg overflow-hidden border border-[#C89B4B] hover:border-[#FFF0CA] shrink-0 cursor-pointer transition-colors"
+                      >
                         <SmartImg
                           src={selectedTech.portraitUrl}
                           alt={selectedTech.title}
+                          style={getPortraitImgStyle(selectedTech.portraitUrl, 'square')}
                           className="w-full h-full object-cover"
                         />
-                      </div>
+                      </button>
                     )}
                     <div className="space-y-0.5 min-w-0">
                       <div className="text-xs font-extrabold text-[#FFE6B0]">
@@ -1389,6 +1486,7 @@ export const ChisoWarehouseModal: React.FC<ChisoWarehouseModalProps> = ({
   onOpenWarehouse,
   onClose,
 }) => {
+  const { inspectItem, inspectOrb, inspectSkill, inspectHero, inspectGeneric } = useDetailInspect();
   const [topTab, setTopTab] = useState<'CHISO' | 'NON_CHISO' | 'BOOK_HALL'>('CHISO');
   const [rightFilter, setRightFilter] = useState<WarehouseCategoryFilter>('ALL');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -1666,6 +1764,28 @@ export const ChisoWarehouseModal: React.FC<ChisoWarehouseModalProps> = ({
                 {tiles.map((tile) => {
                   const isSel = selectedTile?.id === tile.id;
                   const tpl = tile.templateId ? ITEM_TEMPLATES[tile.templateId] : null;
+                  const openTileDetail = () => {
+                    if (tile.inventoryItem) {
+                      inspectItem(tile.inventoryItem.templateId, tile.inventoryItem);
+                    } else if (tpl) {
+                      inspectItem(tpl.id);
+                    } else if (tile.orbGrade) {
+                      inspectOrb(tile.orbGrade);
+                    } else if (tile.skillBook) {
+                      inspectSkill(tile.skillBook.skillId);
+                    } else if (tile.id.startsWith('hmat_')) {
+                      inspectHero(tile.id.slice(5));
+                    } else {
+                      inspectGeneric({
+                        title: tile.name,
+                        subtitle: `보유 ${tile.qty.toLocaleString()}개`,
+                        accentColor: '#E5BC66',
+                        imageUrl: tile.img ?? SUPPLY_ART.jadeSeal,
+                        summary: tile.desc,
+                        sourceText: '치소 창고 보관함',
+                      });
+                    }
+                  };
                   return (
                     <button
                       key={tile.id}
@@ -1680,7 +1800,24 @@ export const ChisoWarehouseModal: React.FC<ChisoWarehouseModalProps> = ({
                       <div className="text-[11px] font-bold text-[#F8E7C5] truncate w-full text-center">
                         {tile.name}
                       </div>
-                      <div className="relative w-14 h-14 rounded border border-[#A88046] bg-[#1B130C] flex items-center justify-center overflow-hidden">
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedId(tile.id);
+                          openTileDetail();
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            openTileDetail();
+                          }
+                        }}
+                        title={`${tile.name} 상세 보기`}
+                        className="relative w-14 h-14 rounded border border-[#A88046] hover:border-[#FFE08A] bg-[#1B130C] flex items-center justify-center overflow-hidden cursor-pointer"
+                      >
                         {tpl ? (
                           <ItemArt
                             src={tpl.imageUrl}
@@ -1697,6 +1834,7 @@ export const ChisoWarehouseModal: React.FC<ChisoWarehouseModalProps> = ({
                             src={tile.img ?? SUPPLY_ART.jadeSeal}
                             alt={tile.name}
                             className="w-full h-full object-cover"
+                            style={tile.id.startsWith('hmat_') && tile.img ? getPortraitImgStyle(tile.img, 'square') : undefined}
                           />
                         )}
                         <span className="absolute bottom-0.5 right-1 text-[11px] font-black font-mono-num text-[#FFF8E6] drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
@@ -1944,6 +2082,7 @@ export const ChisoGijingakModal: React.FC<ChisoGijingakModalProps> = ({
   onJumpToCitadelTab,
   onClose,
 }) => {
+  const { inspectMasterTreasure, inspectOrb, inspectFormationWeapon, inspectGeneric } = useDetailInspect();
   const [section, setSection] = useState<'TREASURE' | 'WORKSHOP' | 'COUNCIL'>(initialSection);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -2081,14 +2220,18 @@ export const ChisoGijingakModal: React.FC<ChisoGijingakModalProps> = ({
                       className="rounded-lg bg-[#2A1F16] border border-[#664E33] p-3 flex flex-col justify-between gap-2.5"
                     >
                       <div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-extrabold" style={{ color: def.accentColor }}>
+                        <button
+                          type="button"
+                          onClick={() => inspectMasterTreasure(undefined, slotId)}
+                          className="w-full flex items-center justify-between cursor-pointer hover:opacity-90"
+                        >
+                          <span className="text-xs font-extrabold underline decoration-dotted" style={{ color: def.accentColor }}>
                             {def.name} ({def.hanja})
                           </span>
                           <span className="text-[10.5px] font-mono-num text-[#DFCAA2]">
                             보유 {ownedSlot.length}점
                           </span>
-                        </div>
+                        </button>
                         <p className="text-[11px] text-[#BFA885] mt-1">{def.roleSummary}</p>
                         {ownedSlot.slice(0, 2).map((mt) => {
                           const isEq = equippedId === mt.instanceId;
@@ -2099,14 +2242,18 @@ export const ChisoGijingakModal: React.FC<ChisoGijingakModalProps> = ({
                               key={mt.instanceId}
                               className="mt-2 p-2 rounded bg-[#1B130C] border border-[#4D3B28] space-y-1"
                             >
-                              <div className="flex items-center justify-between text-[11px]">
+                              <button
+                                type="button"
+                                onClick={() => inspectMasterTreasure(mt, slotId)}
+                                className="w-full flex items-center justify-between text-[11px] text-left cursor-pointer hover:underline"
+                              >
                                 <span className="font-bold text-[#FFF0CE] truncate">
                                   {mt.name} +{mt.enhancementLevel}
                                 </span>
                                 <span className="text-[#7BE3B0] font-mono-num">
                                   {isEq ? '장착 중' : '보관'}
                                 </span>
-                              </div>
+                              </button>
                               <div className="text-[10px] text-[#C8B290]">
                                 공+{st.atk} · 방+{st.def} · 병력+{st.hp}
                               </div>
@@ -2157,48 +2304,63 @@ export const ChisoGijingakModal: React.FC<ChisoGijingakModalProps> = ({
           {section === 'WORKSHOP' && (
             <div className="space-y-3">
               {/* 성혼보주 생산 */}
-              <div className="rounded-lg bg-[#231A12] border border-[#6E5436] p-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="space-y-1">
-                  <div className="text-xs font-extrabold text-[#D8B4FE]">
-                    치소 성혼보주 연성 (보유 총 {ORB_GRADES.reduce((s, g) => s + normOrbs[g], 0)}개)
+              <div className="rounded-lg bg-[#231A12] border border-[#6E5436] p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="space-y-1">
+                    <div className="text-xs font-extrabold text-[#D8B4FE]">
+                      치소 성혼보주 연성 (보유 총 {ORB_GRADES.reduce((s, g) => s + normOrbs[g], 0)}개)
+                    </div>
+                    <div className="text-[11px] font-mono-num text-[#C8B290]">
+                      1회 비용: 은화 {ORB_CITADEL_CRAFT_COST.gold} · 목{ORB_CITADEL_CRAFT_COST.wood} · 철
+                      {ORB_CITADEL_CRAFT_COST.iron} · 석{ORB_CITADEL_CRAFT_COST.stone}
+                    </div>
                   </div>
-                  <div className="text-[11px] font-mono-num text-[#C8B290]">
-                    1회 비용: 은화 {ORB_CITADEL_CRAFT_COST.gold} · 목{ORB_CITADEL_CRAFT_COST.wood} · 철
-                    {ORB_CITADEL_CRAFT_COST.iron} · 석{ORB_CITADEL_CRAFT_COST.stone}
-                  </div>
+                  {onProduceOrbs && (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const res = onProduceOrbs(1);
+                          setFeedback(
+                            res.ok
+                              ? `성혼보주 [${ORB_DEFS[res.rolledGrades[0]]?.name}] 1개 연성 완료!`
+                              : res.reason ?? '자원이 부족합니다.'
+                          );
+                        }}
+                        className="px-3 py-1.5 rounded bg-[#4A2E66] hover:bg-[#613C87] border border-[#A875D9] text-xs font-bold text-[#F3E2FF] cursor-pointer"
+                      >
+                        1회 연성
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const res = onProduceOrbs(5);
+                          setFeedback(
+                            res.ok
+                              ? `성혼보주 ${res.rolledGrades.length}개 일괄 연성 완료!`
+                              : res.reason ?? '자원이 부족합니다.'
+                          );
+                        }}
+                        className="px-3 py-1.5 rounded bg-[#6E4499] hover:bg-[#8554B8] border border-[#C596F5] text-xs font-bold text-white cursor-pointer"
+                      >
+                        5회 연성
+                      </button>
+                    </div>
+                  )}
                 </div>
-                {onProduceOrbs && (
-                  <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[#4B3A29]">
+                  {ORB_GRADES.map((g) => (
                     <button
+                      key={g}
                       type="button"
-                      onClick={() => {
-                        const res = onProduceOrbs(1);
-                        setFeedback(
-                          res.ok
-                            ? `성혼보주 [${ORB_DEFS[res.rolledGrades[0]]?.name}] 1개 연성 완료!`
-                            : res.reason ?? '자원이 부족합니다.'
-                        );
-                      }}
-                      className="px-3 py-1.5 rounded bg-[#4A2E66] hover:bg-[#613C87] border border-[#A875D9] text-xs font-bold text-[#F3E2FF] cursor-pointer"
+                      onClick={() => inspectOrb(g)}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#18111E] border border-[#4E3566] hover:border-[#C084FC] text-[10.5px] font-bold text-[#E9D5FF] cursor-pointer"
                     >
-                      1회 연성
+                      <OrbArt grade={g} size="xs" />
+                      <span>{normOrbs[g]}</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const res = onProduceOrbs(5);
-                        setFeedback(
-                          res.ok
-                            ? `성혼보주 ${res.rolledGrades.length}개 일괄 연성 완료!`
-                            : res.reason ?? '자원이 부족합니다.'
-                        );
-                      }}
-                      className="px-3 py-1.5 rounded bg-[#6E4499] hover:bg-[#8554B8] border border-[#C596F5] text-xs font-bold text-white cursor-pointer"
-                    >
-                      5회 연성
-                    </button>
-                  </div>
-                )}
+                  ))}
+                </div>
               </div>
 
               {/* 진형 무기 제작 */}
@@ -2211,13 +2373,27 @@ export const ChisoGijingakModal: React.FC<ChisoGijingakModalProps> = ({
                       key={mid}
                       className="rounded-lg bg-[#2A1F16] border border-[#5D452B] p-2.5 flex flex-col justify-between gap-2"
                     >
-                      <div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          inspectGeneric({
+                            title: def.name,
+                            hanja: def.hanja,
+                            subtitle: `단조 자재 · 보유 ${qty}개`,
+                            accentColor: '#FFE5A8',
+                            imageUrl: SUPPLY_ART.jadeSeal,
+                            summary: def.description,
+                            sourceText: '치소 병기감 제작 · 전역 드롭',
+                          })
+                        }
+                        className="text-left cursor-pointer hover:opacity-90"
+                      >
                         <div className="text-xs font-bold text-[#FFE5A8] flex items-center justify-between">
-                          <span>{def.name}</span>
+                          <span className="hover:underline">{def.name}</span>
                           <span className="font-mono-num text-[#7BE3B0]">x{qty}</span>
                         </div>
                         <div className="text-[10.5px] text-[#BEA581] mt-0.5">{def.hanja}</div>
-                      </div>
+                      </button>
                       {onCraftWeaponMaterial && (
                         <button
                           type="button"
@@ -2241,12 +2417,16 @@ export const ChisoGijingakModal: React.FC<ChisoGijingakModalProps> = ({
                       key={fw.id}
                       className="rounded-lg bg-[#231A12] border border-[#5D452B] p-2.5 flex items-center justify-between gap-2"
                     >
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-[#F8E7C2] truncate">
+                      <button
+                        type="button"
+                        onClick={() => inspectFormationWeapon(fw.id)}
+                        className="min-w-0 text-left cursor-pointer hover:opacity-90"
+                      >
+                        <div className="text-xs font-bold text-[#F8E7C2] truncate hover:underline">
                           {fw.name} <span className="font-mono-num text-[#F2C15A]">Lv.{curLv}/{fw.maxLevel}</span>
                         </div>
                         <div className="text-[10.5px] text-[#7BE3B0] truncate">{fw.categoryLabel}</div>
-                      </div>
+                      </button>
                       {onUpgradeFormationWeapon && curLv < fw.maxLevel && (
                         <button
                           type="button"
@@ -2469,6 +2649,7 @@ export const ChisoSeonoModal: React.FC<ChisoSeonoModalProps> = ({
   onJumpToCitadelTab,
   onClose,
 }) => {
+  const { inspectHorse } = useDetailInspect();
   const [section, setSection] = useState<'TAEHAK' | 'DISPATCH' | 'COMMAND' | 'STABLE'>(
     initialSection
   );
@@ -2882,14 +3063,18 @@ export const ChisoSeonoModal: React.FC<ChisoSeonoModalProps> = ({
                         className="rounded-lg bg-[#2A1F16] border border-[#664E33] p-3 flex flex-col justify-between gap-2"
                       >
                         <div className="flex items-center justify-between">
-                          <div>
-                            <div className="text-xs font-extrabold" style={{ color: gm.color }}>
+                          <button
+                            type="button"
+                            onClick={() => inspectHorse(h)}
+                            className="text-left cursor-pointer hover:opacity-90"
+                          >
+                            <div className="text-xs font-extrabold hover:underline" style={{ color: gm.color }}>
                               {h.name} ({gm.label} Lv.{h.level})
                             </div>
                             <div className="text-[11px] text-[#C8B290]">
                               {riderName ? `탑승 장수: ${riderName}` : '미배치 군마'}
                             </div>
-                          </div>
+                          </button>
                           <div className="flex items-center gap-1.5">
                             {onFeedHorse && (
                               <button
