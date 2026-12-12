@@ -32,7 +32,7 @@ const TIER_SHORT_LABEL: Record<HeroPromotionTier, { text: string; color: string;
   2: { text: 'B', color: '#6CB7F7', border: '#4F94D4', glow: 'rgba(79,148,212,0.38)' },
   3: { text: 'A', color: '#BD94F5', border: '#9B72CF', glow: 'rgba(155,114,207,0.44)' },
   4: { text: 'S', color: '#FF7D5F', border: '#FF6B4A', glow: 'rgba(255,107,74,0.52)' },
-  5: { text: 'S', color: '#FF7D5F', border: '#FF6B4A', glow: 'rgba(255,107,74,0.52)' },
+  5: { text: 'EX', color: '#22D3EE', border: '#22D3EE', glow: 'rgba(34,211,238,0.56)' },
 };
 
 export const PORTRAIT_FOCUS_MAP: Record<string, React.CSSProperties> = {
@@ -109,6 +109,12 @@ export const PORTRAIT_FOCUS_MAP: Record<string, React.CSSProperties> = {
   '/src/assets/images/hero_xuchu_1797068787365.jpg': { objectPosition: '50% 20%' },
   '/src/assets/images/hero_suyeonhwa_1797068786731.jpg': { objectPosition: '50% 18%' },
 
+  // Celestial Mandate (EX) Generals
+  '/src/assets/images/hero_cheonmyeong_baekli_1797088487392.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_cheonmyeong_seolcheonga_1797088487608.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/hero_cheonmyeong_wimugeuk_1797088489421.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_cheonmyeong_yeohwa_1797088489096.jpg': { objectPosition: '50% 20%' },
+
   // Enemy Bosses & Generals
   '/src/assets/images/enemy_zhangjiao_1795868625447.jpg': { objectPosition: '50% 20%' },
   '/src/assets/images/enemy_xiahoudun_1795868626602.jpg': { objectPosition: '50% 18%' },
@@ -172,7 +178,8 @@ const HeroPortraitInner: React.FC<HeroPortraitProps> = ({
   const customImgStyle = getPortraitImgStyle(src, 'square');
   const gRank = Math.max(0, Math.min(8, Math.floor(gongsunMasterRank || 0)));
   const masterHighlighted =
-    isMaster || (!isEnemy && (gRank >= 1 || name === '공손찬' || name === '장량' || name === '곽가'));
+    isMaster ||
+    (!isEnemy && (gRank >= 1 || name === '공손찬' || name === '장량' || name === '곽가' || name === '소연화'));
 
   const borderStyle: React.CSSProperties = masterHighlighted
     ? {

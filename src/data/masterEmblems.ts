@@ -199,6 +199,98 @@ export const GUOJIA_ORACLE_REGIMENT: SpecialRegimentDef = {
   ],
 };
 
+export const SUYEONHWA_LOTUS_REGIMENT: SpecialRegimentDef = {
+  id: 'wu_cheongyeon_corps',
+  campId: 'wu_lotus',
+  name: '청련비창군',
+  hanja: '靑蓮飛槍軍',
+  commanderHint: '소연화 전용 지휘 · 화염 창무 · 연쇄 연화돌격',
+  imageUrl: '/src/assets/images/troop_suyeonhwa_cheongyeon_1797088490379.jpg',
+  suitability: '적합: 소연화 전속 · 기동 창진 · 화상 연쇄 폭발',
+  troopFamilyLabel: '특수 강동 비련 화창대',
+  systemRole: '선봉 창무 돌격 · 화상 적 대상 추가 피해 · 치명/연격 순환',
+  description:
+    '청련여장군 소연화가 직접 조련한 강동 정예 홍련 화창대입니다. 붉은 연꽃 창기를 앞세워 적 방진을 정면에서 관통하고, 불타는 적을 베어 넘길 때마다 기력과 이동 탄력을 되돌려받습니다.',
+  bonusSummary: '물리 +11~40% · 무력 +3~8 · 민첩 +3~8 · 방관 +8~24% · 치명 +6~16% · 이동 +1',
+  defaultUnlocked: true,
+  defaultLevel: 1,
+  unlockGold: 420,
+  unlockManuals: 1,
+  trainGold: 185,
+  baseStatsLv1: {
+    atkPct: 11,
+    hpPct: 6,
+    critBonus: 6,
+    defPiercePct: 8,
+    moveBonus: 1,
+    coreStr: 3,
+    coreAgi: 3,
+  },
+  perLevelGain: {
+    atkPct: 2.3,
+    hpPct: 1.3,
+    defPiercePct: 1.2,
+    critBonus: 0.6,
+  },
+  trainingMilestones: [
+    {
+      level: 1,
+      title: 'Lv.1 청련 개진 · 홍련 창무',
+      description: '개전 SP +10 · 턴당 SP +3을 얻고 [청련 염화창]·[홍련 비보진]·[만화 연격살] 3대 비기를 습득합니다.',
+      bonuses: { startSp: 10, spPerTurn: 3 },
+    },
+    {
+      level: 3,
+      title: 'Lv.3 열화 돌관 · 철갑 분쇄',
+      description: '물리 공격과 방어 관통력이 상승해 전열 중갑을 꿰뚫습니다.',
+      bonuses: { atkPct: 5, defPiercePct: 4 },
+    },
+    {
+      level: 5,
+      title: 'Lv.5 월영 비련 · 선봉 맹진',
+      description: '무력과 민첩, 치명타 확률이 크게 강화됩니다.',
+      bonuses: { coreStr: 3, coreAgi: 3, critBonus: 4 },
+    },
+    {
+      level: 7,
+      title: 'Lv.7 비화 연환 · 붉은 소용돌이',
+      description: '통솔과 화염 피해, 매 턴 기력 수급이 상승합니다.',
+      bonuses: { coreLdr: 2, fireDmgPct: 14, spPerTurn: 3 },
+    },
+    {
+      level: 10,
+      title: 'Lv.10 청련월화 · 불패여신강림',
+      description: '개전 SP +14 · 턴당 SP +4 · 물리 +8% · 치명 +5%가 해방되어 [만화파진] 및 화창 공격 시 추가 폭발이 발동합니다.',
+      bonuses: { startSp: 14, spPerTurn: 4, atkPct: 8, critBonus: 5 },
+    },
+  ],
+  heirloomHeroIds: ['suyeonhwa'],
+  heirloomFeatureName: '청련비화 · 화상 적 추가타 & 만화파진 연쇄',
+  heirloomFeatureDesc:
+    '소연화 전용 지휘 시 무력·민첩·화염 위력이 추가 상승하며, [화상]·[사기 저하] 상태의 적 공격 시 물리/창술 피해 증폭(+14%, 만렙 +24%)과 처치·치명 시 반경 1칸 홍련 화염 파동이 연쇄 발동합니다.',
+  heirloomStatBonuses: { coreStr: 3, coreAgi: 3, atkPct: 7, fireDmgPct: 12 },
+  grantedSkillIds: ['reg_cheongyeon_yeomhwa', 'reg_cheongyeon_bibo', 'reg_cheongyeon_yeongyeok'],
+  skillEffects: [
+    {
+      label: '청련 비화 오라',
+      text: '물리 공격·민첩·화염 피해·이동력을 강화하고 화상 상태 적을 상대로 한 창술 돌파 피해를 극대화합니다.',
+    },
+    {
+      label: '청련 3대 비기',
+      text: '배속 시 [청련 염화창]·[홍련 비보진]·[만화 연격살] 3종의 전속 비기를 즉시 사용할 수 있습니다.',
+    },
+    {
+      label: '만렙 전승 효과',
+      text: '소연화 지휘 Lv.10 도달 시 치명 또는 화상 적 공격 후 반경 1칸 적에게 추가 화염 창기 피해를 퍼붓고 SP를 회수합니다.',
+    },
+  ],
+  maxLevelTrainingEffects: [
+    '개전 SP +14 · 턴당 SP +4 · 물리 +8% · 치명 +5%가 동시에 해방됩니다.',
+    '소연화 전승 만렙 시 화상/사기저하 적 대상 물리 피해 증폭(+24%) 및 1칸 화염 여파가 발동합니다.',
+    '전용 신화 무기 [청련비화창] 및 명장 증표와 결합 시 강동 최강의 선봉 돌파 병종으로 완성됩니다.',
+  ],
+};
+
 export const MASTER_EMBLEMS: MasterEmblemDef[] = [
   {
     id: 'emblem_huangtian',

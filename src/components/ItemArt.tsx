@@ -341,6 +341,44 @@ const EquipmentFallbackArt: React.FC<{
         </g>
       )}
 
+      {resolvedType === 'SPEAR' && (
+        <g>
+          <line x1="13" y1="53" x2="42" y2="24" stroke="#E2E8F0" strokeWidth="2.8" strokeLinecap="round" />
+          <line x1="13" y1="53" x2="42" y2="24" stroke={`url(#eq-gold-${uid})`} strokeWidth="1" strokeDasharray="3 3" />
+          <polygon
+            points="53,11 45,27 38,20"
+            fill={`url(#eq-steel-${uid})`}
+            stroke="#FFFFFF"
+            strokeWidth="1.2"
+          />
+          <path d="M35 23 L41 29 L38 32 L32 26 Z" fill={`url(#eq-gold-${uid})`} />
+          <path d="M36 27 Q31 35 26 39" fill="none" stroke="#F8FAFC" strokeWidth="1.8" strokeLinecap="round" />
+          <circle cx="13" cy="53" r="2.2" fill={`url(#eq-gold-${uid})`} />
+        </g>
+      )}
+
+      {resolvedType === 'HALBERD' && (
+        <g>
+          <line x1="13" y1="53" x2="42" y2="24" stroke="#7F1D1D" strokeWidth="3.2" strokeLinecap="round" />
+          <line x1="13" y1="53" x2="42" y2="24" stroke={`url(#eq-gold-${uid})`} strokeWidth="1" />
+          <polygon
+            points="54,10 44,27 37,20"
+            fill={`url(#eq-steel-${uid})`}
+            stroke="#FFE4E6"
+            strokeWidth="1.2"
+          />
+          <path
+            d="M36 20 C42 15 51 19 52 29 C46 28 41 26 37 25 Z"
+            fill="#FB7185"
+            fillOpacity="0.88"
+            stroke={`url(#eq-gold-${uid})`}
+            strokeWidth="1.3"
+          />
+          <path d="M33 24 L40 31" stroke={`url(#eq-gold-${uid})`} strokeWidth="2.4" strokeLinecap="round" />
+          <circle cx="13" cy="53" r="2.5" fill={`url(#eq-gold-${uid})`} />
+        </g>
+      )}
+
       {resolvedType === 'THROWING_KNIFE' && (
         <g>
           <g transform="rotate(-18 26 28)">

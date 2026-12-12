@@ -63,6 +63,7 @@ import {
   GUOJIA_ORACLE_REGIMENT,
   MASTER_EMBLEMS,
   MAX_MASTER_EMBLEMS_PER_HERO,
+  SUYEONHWA_LOTUS_REGIMENT,
   YELLOW_TURBAN_REGIMENT,
   getHeroMasterEmblemsSummary,
   isMasterEligibleHeroId,
@@ -236,8 +237,13 @@ import {
   getUnitTerrainModifiers,
   getHeroAffectionCap,
   getHeroAttributeCaps,
+  getHeroBorderMeta,
   getHeroRivalSynergies,
   getMilitaryBookDropCount,
+  getNextPromotionCost,
+  getPromotionCritBonus,
+  getPromotionLabel,
+  getPromotionStatMult,
   HORSE_SKILLS,
   MAX_HOOF_LEVEL,
   MAX_HORSE_LEVEL,
@@ -625,9 +631,9 @@ test('previewAttackDamage reflects 8-formation counter advantage vs disadvantage
   assert.equal(prevAdv.estimatedCritRate - prevDis.estimatedCritRate, 13, 'Advantage(+8) vs Disadvantage(-5) differs by +13% crit');
 });
 
-test('every hero in 62-hero HERO_TEMPLATES has 1 designated primary rival and activates passive stats even when off-field', () => {
+test('every hero in 73-hero HERO_TEMPLATES has 1 designated primary rival and activates passive stats even when off-field', () => {
   const heroIds = Object.keys(HERO_TEMPLATES);
-  assert.equal(heroIds.length, 62);
+  assert.equal(heroIds.length, 73);
 
   // Confirm all newly added generals, fictional sons/daughter & 5 popular female heroes exist
   for (const reqId of [
@@ -700,9 +706,21 @@ test('every hero in 62-hero HERO_TEMPLATES has 1 designated primary rival and ac
     );
   }
 
+  const recruitableCoexistEnemyIds = new Set([
+    'en_guojia',
+    'en_huangzhong',
+    'en_xuchu',
+    'en_caoren',
+    'en_dianwei',
+    'en_taishici',
+    'en_ganning',
+    'en_pangde',
+    'en_jiangwei',
+    'en_pangtong',
+  ]);
   const heroNames = new Set(Object.values(HERO_TEMPLATES).map((h) => h.name));
   for (const enemy of enemyList) {
-    if (enemy.id === 'en_guojia' || enemy.id === 'en_huangzhong' || enemy.id === 'en_xuchu') continue; // Recruitable guojia/huangzhong/xuchu coexist while preserving enemy templates
+    if (recruitableCoexistEnemyIds.has(enemy.id)) continue; // Recruitable generals coexist while preserving historical stage enemy templates
     assert.equal(heroNames.has(enemy.name), false, `Enemy ${enemy.name} must not duplicate a recruitable hero`);
   }
 
@@ -951,7 +969,7 @@ test('strictly 10 regular RTK troop classes and 8 flag-only TROOP items exist (7
   const shipItems = items.filter((it) => it.slot === 'SHIP');
   const horseItems = items.filter((it) => it.slot === 'HORSE');
   assert.equal(troopItems.length, 8);
-  assert.equal(weaponItems.length, 17);
+  assert.equal(weaponItems.length, 19);
   assert.equal(armorItems.length, 10);
   assert.equal(bookItems.length, 6);
   assert.equal(helmetItems.length, 5);
@@ -960,8 +978,8 @@ test('strictly 10 regular RTK troop classes and 8 flag-only TROOP items exist (7
   assert.equal(flagItems.length, 4);
   assert.equal(shipItems.length, 4);
   assert.equal(horseItems.length, 7);
-  assert.equal(items.length, 70);
-  assert.equal(items.filter((it) => !it.rouletteOnly).length, 62);
+  assert.equal(items.length, 72);
+  assert.equal(items.filter((it) => !it.rouletteOnly).length, 64);
   assert.ok(HERO_TEMPLATES.gongsunzan.startingSkills.includes('tac_rain_arrows'));
 });
 
@@ -1368,8 +1386,8 @@ test('granular enemy calibration differentiates Tank, Shock, Ranged, Strategist 
   }
 });
 
-test('all 62 heroes, classic basic skills, new collections, and legendary flag exclusivity work properly', () => {
-  assert.equal(Object.keys(HERO_TEMPLATES).length, 62);
+test('all 73 heroes, classic basic skills, new collections, and legendary flag exclusivity work properly', () => {
+  assert.equal(Object.keys(HERO_TEMPLATES).length, 73);
   assert.ok(HERO_TEMPLATES.zhangliang, 'Expected Master hero zhangliang');
   assert.ok(HERO_TEMPLATES.guojia, 'Expected Master hero guojia');
   assert.ok(HERO_TEMPLATES.suyeonhwa, 'Expected Master hero suyeonhwa');
@@ -1748,9 +1766,9 @@ test('getBattleCoopForecast accurately predicts adjacent bond ATK%, spear cover,
   assert.equal(lethalCoop.enemyCounter?.willCounter, false);
 });
 
-test('all 62 heroes have unique battle start/victory special dialogues and valid local portrait skins', () => {
+test('all 73 heroes have unique battle start/victory special dialogues and valid local portrait skins', () => {
   const heroIds = Object.keys(HERO_TEMPLATES);
-  assert.equal(heroIds.length, 62);
+  assert.equal(heroIds.length, 73);
 
   for (const hid of heroIds) {
     const tpl = HERO_TEMPLATES[hid];
@@ -2540,8 +2558,8 @@ test('bingzhou_wolf grants universal crit-AoE skills and unlocks Lu Bu full-cond
 test('armory weapons (13), 연주 3~6 arrow scaling, and 원사 max-3 turn reaction forecast work properly', () => {
   const allWeapons = Object.values(ITEM_TEMPLATES).filter((it) => it.slot === 'WEAPON');
   const weapons = allWeapons.filter((it) => !it.rouletteOnly);
-  assert.equal(weapons.length, 15);
-  assert.equal(allWeapons.length, 17);
+  assert.equal(weapons.length, 17);
+  assert.equal(allWeapons.length, 19);
   const bowTpl = ITEM_TEMPLATES.wpn_yeonju_wonsa_bow;
   assert.ok(bowTpl);
   assert.equal(bowTpl.weaponType, 'BOW');
@@ -2840,11 +2858,11 @@ test('6th camp jinsu (yeonin_hohyo, danyang, hyeonmu_cheolong) & xusheng/haozhao
   );
 });
 
-test('all 62 hero templates and 25 enemy templates have distinct, bespoke local portrait assets on disk', () => {
+test('all 73 hero templates and 25 enemy templates have distinct, bespoke local portrait assets on disk', () => {
   const heroes = Object.values(HERO_TEMPLATES);
   const enemies = Object.values(ENEMY_TEMPLATES);
 
-  assert.equal(heroes.length, 62);
+  assert.equal(heroes.length, 73);
   assert.equal(enemies.length, 25);
 
   for (const hero of heroes) {
@@ -3005,7 +3023,7 @@ test('diverse equipment categories (MELEE, RANGED, INTELLECT, ARMOR) grant skill
   const weapons = Object.values(ITEM_TEMPLATES).filter((i) => !i.rouletteOnly && i.slot === 'WEAPON');
   const armors = Object.values(ITEM_TEMPLATES).filter((i) => !i.rouletteOnly && i.slot === 'ARMOR');
 
-  assert.equal(weapons.filter((w) => w.equipmentCategory === 'MELEE').length, 7);
+  assert.equal(weapons.filter((w) => w.equipmentCategory === 'MELEE').length, 9);
   assert.equal(weapons.filter((w) => w.equipmentCategory === 'RANGED').length, 4);
   assert.equal(weapons.filter((w) => w.equipmentCategory === 'INTELLECT').length, 4);
   assert.equal(armors.filter((a) => a.equipmentCategory === 'ARMOR').length, 8);
@@ -3330,7 +3348,7 @@ test('5 new treasure categories (BOOK, HELMET, GAUNTLET, SHIP, HORSE) each inclu
 
 test('all ITEM_TEMPLATES have valid skill links, asset paths, and battleSim treasure parity holds', () => {
   const allItems = Object.values(ITEM_TEMPLATES);
-  assert.equal(allItems.length, 70);
+  assert.equal(allItems.length, 72);
 
   for (const tpl of allItems) {
     assert.ok(tpl.id.length > 0);
@@ -3895,17 +3913,24 @@ test('every non-RANGED category has 1 Mythic craftable item, and RING & FLAG slo
   ] as const;
 
   const equipmentRecipes = CITADEL_WORKSHOP_RECIPES.filter((r) => r.kind === 'EQUIPMENT');
-  assert.equal(equipmentRecipes.length, 11);
+  assert.equal(equipmentRecipes.length, 13);
 
   for (const cat of nonRangedCats) {
     const mythics = Object.values(ITEM_TEMPLATES).filter(
-      (it) => it.rarity === 'MYTHIC' && it.equipmentCategory === cat
+      (it) => it.rarity === 'MYTHIC' && it.equipmentCategory === cat && !it.masterUiOnly
     );
-    assert.equal(mythics.length, 1, `Expected 1 MYTHIC item for category ${cat}`);
+    assert.equal(mythics.length, 1, `Expected 1 shared MYTHIC item for category ${cat}`);
     const m = mythics[0];
     assert.equal(m.craftOnly, true, `${m.id} must be craftOnly`);
     const recipe = equipmentRecipes.find((r) => r.outputItemTemplateId === m.id);
     assert.ok(recipe, `Missing workshop recipe for ${m.id}`);
+  }
+  for (const masterWpnId of ['wpn_gongsun_baekma_spear', 'wpn_suyeonhwa_biryeon_spear']) {
+    const m = ITEM_TEMPLATES[masterWpnId];
+    assert.ok(m, `Missing ${masterWpnId}`);
+    assert.equal(m.craftOnly, true);
+    assert.equal(m.masterUiOnly, true);
+    assert.ok(equipmentRecipes.some((r) => r.outputItemTemplateId === masterWpnId));
   }
 
   // RANGED still has exactly 1 MYTHIC (wpn_seondeung_sinno)
@@ -4338,7 +4363,7 @@ test('Rebalanced item upgrades, element mastery, SP floors, mitigation floor, du
 });
 
 test('Skill balance tuning preserves all items and skills with valid tuned values', () => {
-  assert.equal(Object.keys(ITEM_TEMPLATES).length, 70, 'All 70 ITEM_TEMPLATES (62 classic + 8 roulette) must remain preserved');
+  assert.equal(Object.keys(ITEM_TEMPLATES).length, 72, 'All 72 ITEM_TEMPLATES (64 classic + 8 roulette) must remain preserved');
   assert.ok(Object.keys(SKILLS).length >= 70, 'All existing skills must remain intact');
 
   for (const [skillId, sk] of Object.entries(SKILLS)) {
@@ -5592,12 +5617,14 @@ test('Zhang Liang Master progression, Yellow Turban regiment, wounded-to-allies 
 
   // 2. General 21 regiments stay in SPECIAL_REGIMENTS while Master-exclusive regiments live in SPECIAL / ALL_SPECIAL_REGIMENTS
   assert.equal(SPECIAL_REGIMENTS.length, 21);
-  assert.equal(ALL_SPECIAL_REGIMENTS.length, 23);
+  assert.equal(ALL_SPECIAL_REGIMENTS.length, 24);
   assert.equal(YELLOW_TURBAN_REGIMENT.id, 'hwanggeon_taepyeong');
   assert.equal(GUOJIA_ORACLE_REGIMENT.id, 'wei_cheongi_corps');
+  assert.equal(SUYEONHWA_LOTUS_REGIMENT.id, 'wu_cheongyeon_corps');
   assert.equal(YELLOW_TURBAN_REGIMENT.defaultUnlocked, true);
   assert.ok(SPECIAL_REGIMENT_MAP.hwanggeon_taepyeong);
   assert.ok(SPECIAL_REGIMENT_MAP.wei_cheongi_corps);
+  assert.ok(SPECIAL_REGIMENT_MAP.wu_cheongyeon_corps);
 
   // 3. 6 Master Emblems: strictly Master-only & capped at 3 slots per Master hero
   assert.equal(MASTER_EMBLEMS.length, 6);
@@ -6045,9 +6072,9 @@ test('Skill integrity audit: valid ELEMENT_INFO keys, rebalanced ratios, tg_ambu
   assert.ok(simOutcome.turns >= 1 && simOutcome.turns <= 30);
 });
 
-test('Unified 21-family skill taxonomy covers all 634 SKILLS and builds complete shared effect groups', () => {
+test('Unified 21-family skill taxonomy covers all 729 SKILLS and builds complete shared effect groups', () => {
   const allSkills = Object.values(SKILLS);
-  assert.equal(allSkills.length, 634);
+  assert.equal(allSkills.length, 729);
   assert.equal(SKILL_EFFECT_FAMILY_ORDER.length, 21);
 
   const familySet = new Set(SKILL_EFFECT_FAMILY_ORDER);
@@ -6314,14 +6341,14 @@ test('Rebalanced STRATAGEM attack skills stay tuned while protected regiments, f
   assert.equal(STRATEGIC_FLAGS.length, 9);
   assert.equal(WAR_ARTS.length, 9);
   assert.equal(COMMAND_SEALS.length, 9);
-  assert.equal(Object.values(SKILLS).filter((s) => s.id.startsWith('reg_')).length, 29);
+  assert.equal(Object.values(SKILLS).filter((s) => s.id.startsWith('reg_')).length, 32);
 });
 
-test('Skill duplication audit verifies zero general/equipment/combo duplicates and exact 666-skill accounting', () => {
+test('Skill duplication audit verifies zero general/equipment/combo duplicates and exact 761-skill accounting', () => {
   const audit = auditSkillDuplicationSummary(SKILLS, COMBO_SKILLS);
-  assert.equal(audit.totalSkillsRecordCount, 634);
+  assert.equal(audit.totalSkillsRecordCount, 729);
   assert.equal(audit.totalComboSkillsCount, 32);
-  assert.equal(audit.totalCombinedCount, 666);
+  assert.equal(audit.totalCombinedCount, 761);
 
   // 일반/장비/고유기/합동기에는 실제 완전 중복 스킬 0건
   assert.equal(audit.generalExactDuplicateGroups.length, 0);
@@ -6330,14 +6357,14 @@ test('Skill duplication audit verifies zero general/equipment/combo duplicates a
   assert.equal(audit.comboExactDuplicateGroups.length, 0);
 
   // 템플릿 공유 및 고유/보호 스킬 보존 수치 정확성 검증
-  assert.equal(audit.templateSharingTotalCount, 186);
+  assert.equal(audit.templateSharingTotalCount, 203);
   assert.equal(audit.exactIdenticalTotalCount, 46);
-  assert.equal(audit.sharedTemplateOnlyCount, 140);
+  assert.equal(audit.sharedTemplateOnlyCount, 157);
   assert.equal(audit.awakenedExactDuplicateGroups.length, 0);
   assert.equal(audit.nurtureExactDuplicateGroups.length, 20);
   assert.equal(audit.regimentExactDuplicateGroups.length, 2);
-  assert.equal(audit.heroUniquePreservedCount, 528);
-  assert.equal(audit.regimentPreservedCount, 29);
+  assert.equal(audit.heroUniquePreservedCount, 616);
+  assert.equal(audit.regimentPreservedCount, 32);
 });
 
 test('Centralized legacy skill ID migration safely preserves books, skill levels, and learned/equipped lists', () => {
@@ -6991,6 +7018,121 @@ test('New regular S-grade heroes 황충/허저 and new female Master hero 소연
   };
   const simResult = simulateBattle(simSave, scaleMissionToDifficulty(generateSandboxMissions(3, 1)[0], 3), 99);
   assert.ok(['ALLY', 'ENEMY', 'DRAW'].includes(simResult.winner));
+});
+
+test('Suyeonhwa lotus regiment, craft-only master UI exclusive weapons, 7 regular + 4 EX (천명) heroes, and full collection coverage', () => {
+  // 1. Suyeonhwa exclusive Master Regiment (wu_cheongyeon_corps)
+  assert.equal(SUYEONHWA_LOTUS_REGIMENT.id, 'wu_cheongyeon_corps');
+  assert.deepEqual(SUYEONHWA_LOTUS_REGIMENT.heirloomHeroIds, ['suyeonhwa']);
+  const regState: Record<string, SpecialRegimentState> = {
+    wu_cheongyeon_corps: { unlocked: true, level: 10, progress: 0 },
+  };
+  const blockedAssign = assignSpecialRegimentToHero({
+    specialRegiments: regState,
+    regimentId: 'wu_cheongyeon_corps',
+    heroId: 'zhaoyun',
+  });
+  assert.equal(blockedAssign.ok, false, 'Non-Suyeonhwa heroes must not equip wu_cheongyeon_corps');
+  const okAssign = assignSpecialRegimentToHero({
+    specialRegiments: regState,
+    regimentId: 'wu_cheongyeon_corps',
+    heroId: 'suyeonhwa',
+  });
+  assert.equal(okAssign.ok, true, 'Suyeonhwa can equip wu_cheongyeon_corps');
+  assert.equal(okAssign.nextSpecialRegiments.wu_cheongyeon_corps.assignedHeroId, 'suyeonhwa');
+
+  // 2. Craft-only, Master-UI-only exclusive weapons for Gongsun Zan & Suyeonhwa
+  const gongsunWpn = ITEM_TEMPLATES.wpn_gongsun_baekma_spear;
+  const suyeonhwaWpn = ITEM_TEMPLATES.wpn_suyeonhwa_biryeon_spear;
+  assert.equal(gongsunWpn.craftOnly, true);
+  assert.equal(gongsunWpn.masterUiOnly, true);
+  assert.equal(gongsunWpn.exclusiveHeroId, 'gongsunzan');
+  assert.equal(suyeonhwaWpn.craftOnly, true);
+  assert.equal(suyeonhwaWpn.masterUiOnly, true);
+  assert.equal(suyeonhwaWpn.exclusiveHeroId, 'suyeonhwa');
+
+  assert.equal(canHeroUseExclusiveItem('gongsunzan', 'wpn_gongsun_baekma_spear'), true);
+  assert.equal(canHeroUseExclusiveItem('suyeonhwa', 'wpn_gongsun_baekma_spear'), false);
+  assert.equal(canHeroUseExclusiveItem('suyeonhwa', 'wpn_suyeonhwa_biryeon_spear'), true);
+  assert.equal(canHeroUseExclusiveItem('gongsunzan', 'wpn_suyeonhwa_biryeon_spear'), false);
+  assert.equal(canHeroUseExclusiveItem('zhaoyun', 'wpn_suyeonhwa_biryeon_spear'), false);
+
+  const gInv: InventoryItem[] = [{ instanceId: 'g_wpn', templateId: 'wpn_gongsun_baekma_spear', upgradeLevel: 3 }];
+  const gBare = calculateHeroCoreAndDerived(makeHeroFixture('gongsunzan', 4), [], DEFAULT_BUILDINGS);
+  const gWithWpn = calculateHeroCoreAndDerived(
+    { ...makeHeroFixture('gongsunzan', 4), equippedItems: { WEAPON: 'g_wpn' } },
+    gInv,
+    DEFAULT_BUILDINGS
+  );
+  assert.ok(gWithWpn.derived.atk > gBare.derived.atk + 80);
+
+  // 3. 7 new regular generals (D->S capped) & 4 new EX (천명) generals (D->S->EX unlocked)
+  const regularIds = ['caoren', 'dianwei', 'taishici', 'ganning', 'pangde', 'jiangwei', 'pangtong'] as const;
+  for (const id of regularIds) {
+    const tpl = HERO_TEMPLATES[id];
+    assert.ok(tpl, `Missing regular hero ${id}`);
+    assert.notEqual(tpl.baseGrade, 'EX');
+    assert.equal(getNextPromotionCost(4, tpl.baseGrade), null, `${id} must cap at S등급 (tier 4)`);
+  }
+
+  const exIds = ['baekli', 'seolcheonga', 'wimugeuk', 'hwaryeonhui'] as const;
+  assert.equal(getPromotionLabel(5), '천명(EX)');
+  assert.equal(getPromotionStatMult(5), 1.78);
+  assert.equal(getPromotionCritBonus(5), 12);
+  for (const id of exIds) {
+    const tpl = HERO_TEMPLATES[id];
+    assert.ok(tpl, `Missing EX hero ${id}`);
+    assert.equal(tpl.baseGrade, 'EX');
+    const promo5Cost = getNextPromotionCost(4, tpl.baseGrade);
+    assert.equal(promo5Cost?.nextTier, 5, `${id} can promote from S(4) to 천명(EX)(5)`);
+    assert.equal(getNextPromotionCost(5, tpl.baseGrade), null);
+    assert.equal(getHeroBorderMeta(id, 5).label, '천명(EX)');
+    const tier4Calc = calculateHeroCoreAndDerived(makeHeroFixture(id, 4), [], DEFAULT_BUILDINGS);
+    const tier5Calc = calculateHeroCoreAndDerived(makeHeroFixture(id, 5), [], DEFAULT_BUILDINGS);
+    assert.ok(tier5Calc.derived.atk > tier4Calc.derived.atk || tier5Calc.derived.mag > tier4Calc.derived.mag);
+  }
+
+  // 4. Full COLLECTIONS coverage for every recruitable hero (including juyi, zhangliang, guojia & all 11 new generals)
+  const coveredInCollections = new Set(COLLECTIONS.flatMap((c) => c.requiredHeroIds ?? []));
+  for (const hid of Object.keys(HERO_TEMPLATES)) {
+    assert.ok(coveredInCollections.has(hid), `Hero ${hid} should belong to at least one collection in COLLECTIONS`);
+  }
+
+  // 5. Battle simulation check featuring Suyeonhwa (with wu_cheongyeon_corps & exclusive spear) + EX generals
+  const basePreset = buildSimPreset('MID_LATE');
+  const exPreset = {
+    ...basePreset,
+    inventory: [
+      ...basePreset.inventory,
+      { instanceId: 'sim_sy_wpn', templateId: 'wpn_suyeonhwa_biryeon_spear', upgradeLevel: 2 },
+      { instanceId: 'sim_gz_wpn', templateId: 'wpn_gongsun_baekma_spear', upgradeLevel: 2 },
+    ],
+    roster: {
+      ...basePreset.roster,
+      suyeonhwa: {
+        ...makeHeroFixture('suyeonhwa', 4),
+        level: 20,
+        gongsunMasterRank: 8,
+        gongsunMasterSkillLevel: 70,
+        equippedItems: { WEAPON: 'sim_sy_wpn' },
+      },
+      wimugeuk: { ...makeHeroFixture('wimugeuk', 5), level: 20 },
+      baekli: { ...makeHeroFixture('baekli', 5), level: 20 },
+      seolcheonga: { ...makeHeroFixture('seolcheonga', 5), level: 20 },
+    },
+    slots: [
+      { heroId: 'suyeonhwa', row: 'FRONT' as const, lane: 0 },
+      { heroId: 'wimugeuk', row: 'FRONT' as const, lane: 1 },
+      { heroId: 'baekli', row: 'BACK' as const, lane: 0 },
+      { heroId: 'seolcheonga', row: 'BACK' as const, lane: 1 },
+    ],
+    specialRegiments: {
+      ...(basePreset.specialRegiments ?? {}),
+      wu_cheongyeon_corps: { unlocked: true, level: 10, progress: 0, assignedHeroId: 'suyeonhwa' },
+    },
+  };
+  const simRes = simulateBattle(exPreset, scaleMissionToDifficulty(generateSandboxMissions(8, 2)[0], 3), 314);
+  assert.ok(['ALLY', 'ENEMY', 'DRAW'].includes(simRes.winner));
 });
 
 

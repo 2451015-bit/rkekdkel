@@ -99,6 +99,10 @@ export const RANGED_ATTACK_SKILL_IDS = new Set<string>([
   'wpn_zhuge_burst',
   'tg_piercing_volley',
   'tg_ambush_snipe',
+  'sig_taishici_piercing_draw',
+  'awk_taishici_storm_arrow_rain',
+  'sig_seolcheonga_frost_arrow',
+  'awk_seolcheonga_aurora_volley',
 ]);
 
 export const SKILL_CRIT_BONUS_MAP: Record<string, number> = {
@@ -108,6 +112,11 @@ export const SKILL_CRIT_BONUS_MAP: Record<string, number> = {
   hrs_jueying_dash: 15,
   reg_hwageuk_hoengso: 25,
   reg_musang_pokryeol: 35,
+  wpn_baekma_silver_thrust: 14,
+  wpn_biryeon_crimson_bloom: 14,
+  sig_seolcheonga_frost_arrow: 16,
+  awk_seolcheonga_aurora_volley: 20,
+  awk_hwaryeonhui_vermilion_rebirth: 18,
 };
 
 export const EXTRA_EFFECTS_BY_SKILL_ID: Record<string, SkillExtraEffect[]> = {
@@ -381,6 +390,107 @@ export const EXTRA_EFFECTS_BY_SKILL_ID: Record<string, SkillExtraEffect[]> = {
   wpn_twin_oath_slash: [
     { kind: 'SELF_STATUS', status: 'DEF_UP', turns: 1, popupLabel: '인의 방어↑' },
     { kind: 'ADJACENT_ALLY_HEAL_PCT', pct: 0.08, minAmt: 12 },
+  ],
+  // === 소연화 청련비창군 & 공손찬/소연화 전용무기 & 신규 장수 11인 고유·각성·육성 보너스 ===
+  reg_cheongyeon_yeongyeok: [
+    { kind: 'ENEMY_STATUS', status: 'BURN', turns: 2, logLabel: '청련 화염 2턴 [화상]' },
+    { kind: 'SELF_SP', amount: 10, popupLabel: '청련 SP+10' },
+  ],
+  wpn_baekma_silver_thrust: [
+    { kind: 'DISPEL_ENEMY_BUFFS' },
+    { kind: 'SELF_SP', amount: 12, popupLabel: '은룡 SP+12' },
+  ],
+  wpn_biryeon_crimson_bloom: [
+    { kind: 'ENEMY_STATUS', status: 'MORALE_DOWN', turns: 2, logLabel: '홍련 강타 [사기 저하]' },
+    { kind: 'SELF_STATUS', status: 'ATK_UP', turns: 2, popupLabel: '비화 공격↑' },
+  ],
+  sig_caoren_fancheng_bastion: [
+    { kind: 'SELF_GUARD' },
+    { kind: 'ALLY_HEAL_PCT', pct: 0.12, minAmt: 14, targetScope: 'AFFECTED', popupLabel: '번성 수호' },
+  ],
+  awk_caoren_iron_bulwark_counter: [
+    { kind: 'ALLY_STATUS', status: 'SHIELD', turns: 2, radius: 1, targetScope: 'AROUND_CASTER', popupLabel: '팔문 보호막' },
+    { kind: 'SELF_STATUS', status: 'DEF_UP', turns: 2 },
+  ],
+  sig_dianwei_twin_halberd: [
+    { kind: 'SELF_SP', amount: 6, popupLabel: '쌍철극 SP+6' },
+  ],
+  awk_dianwei_wancheng_last_stand: [
+    { kind: 'SELF_STATUS', status: 'ATK_UP', turns: 2, popupLabel: '악래 각성↑' },
+    { kind: 'SELF_SP', amount: 14, popupLabel: '악래 SP+14' },
+  ],
+  sig_taishici_piercing_draw: [
+    { kind: 'SELF_SP', amount: 6, popupLabel: '강궁 SP+6' },
+  ],
+  awk_taishici_storm_arrow_rain: [
+    { kind: 'ENEMY_STATUS', status: 'MORALE_DOWN', turns: 2 },
+    { kind: 'SELF_SP', amount: 10, popupLabel: '신정 SP+10' },
+  ],
+  sig_ganning_midnight_raid: [
+    { kind: 'SELF_SP', amount: 12, popupLabel: '백기 SP+12' },
+  ],
+  awk_ganning_golden_bell_storm: [
+    { kind: 'DISPEL_ENEMY_BUFFS' },
+    { kind: 'SELF_STATUS', status: 'ATK_UP', turns: 2, popupLabel: '금범 격노' },
+  ],
+  sig_pangde_coffin_charge: [
+    { kind: 'SELF_STATUS', status: 'SHIELD', turns: 2, popupLabel: '여관 결사' },
+  ],
+  awk_pangde_white_horse_break: [
+    { kind: 'ENEMY_STATUS', status: 'MORALE_DOWN', turns: 2 },
+    { kind: 'SELF_STATUS', status: 'ATK_UP', turns: 2 },
+  ],
+  sig_jiangwei_qishan_maneuver: [
+    { kind: 'ALLY_STATUS', status: 'ATK_UP', turns: 2, radius: 1, targetScope: 'AROUND_CASTER' },
+  ],
+  awk_jiangwei_qilin_grand_plan: [
+    { kind: 'ENEMY_STATUS', status: 'MORALE_DOWN', turns: 2 },
+    { kind: 'ALLY_SP', amount: 12, radius: 2, targetScope: 'AROUND_CASTER', popupLabel: '기린 SP+12' },
+  ],
+  sig_pangtong_chain_ploy: [
+    { kind: 'ENEMY_STATUS', status: 'SLOW', turns: 2, logLabel: '연환 결박 2턴 [둔화]' },
+  ],
+  awk_pangtong_phoenix_eclipse: [
+    { kind: 'SCORCH_TILE', preserveProtected: true },
+    { kind: 'ENEMY_STATUS', status: 'BURN', turns: 2 },
+  ],
+  sig_baekli_astral_decree: [
+    { kind: 'DISPEL_ENEMY_BUFFS' },
+    { kind: 'ALLY_SP', amount: 10, radius: 2, targetScope: 'AROUND_CASTER', popupLabel: '성수 SP+10' },
+  ],
+  awk_baekli_celestial_reversal: [
+    { kind: 'CLEANSE_ALLY', mode: 'FULL' },
+    { kind: 'ALLY_STATUS', status: 'SHIELD', turns: 2, radius: 2, targetScope: 'AROUND_CASTER' },
+    { kind: 'ALLY_HEAL_PCT', pct: 0.14, minAmt: 16, radius: 2, targetScope: 'AROUND_CASTER', popupLabel: '천명 회춘' },
+  ],
+  sig_seolcheonga_frost_arrow: [
+    { kind: 'DISPEL_ENEMY_BUFFS' },
+    { kind: 'SELF_SP', amount: 10, popupLabel: '설화 SP+10' },
+  ],
+  awk_seolcheonga_aurora_volley: [
+    { kind: 'DISPEL_ENEMY_BUFFS' },
+    { kind: 'ENEMY_STATUS', status: 'SLOW', turns: 2 },
+  ],
+  sig_wimugeuk_dragon_lance: [
+    { kind: 'SELF_STATUS', status: 'DEF_UP', turns: 2, popupLabel: '패체 방어↑' },
+    { kind: 'SELF_SP', amount: 10, popupLabel: '현천 SP+10' },
+  ],
+  awk_wimugeuk_sovereign_breaker: [
+    { kind: 'DISPEL_ENEMY_BUFFS' },
+    { kind: 'SELF_STATUS', status: 'SHIELD', turns: 2, popupLabel: '천명 수호' },
+    { kind: 'SELF_STATUS', status: 'ATK_UP', turns: 2, popupLabel: '천명 무위' },
+  ],
+  sig_hwaryeonhui_crimson_dance: [
+    { kind: 'ENEMY_STATUS', status: 'MORALE_DOWN', turns: 2 },
+    { kind: 'SELF_SP', amount: 10, popupLabel: '주작 SP+10' },
+  ],
+  awk_hwaryeonhui_vermilion_rebirth: [
+    { kind: 'SCORCH_TILE', preserveProtected: true },
+    { kind: 'SELF_HEAL_PCT', pct: 0.16, minAmt: 16, popupLabel: '주작 재생' },
+    { kind: 'SELF_STATUS', status: 'ATK_UP', turns: 2, popupLabel: '화신 각성' },
+  ],
+  nur_baekli_4: [
+    { kind: 'CLEANSE_ALLY', mode: 'ONE' },
   ],
 };
 

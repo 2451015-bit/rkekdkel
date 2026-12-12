@@ -3539,6 +3539,18 @@ export const BattleView: React.FC<BattleViewProps> = ({
           attRef.sp = Math.min(attRef.stats.maxSp, attRef.sp + 15);
           spawnPopup(attRef.x, attRef.y, `헌원 ↑${xuanyuanHeal} SP+15`, 'HEAL');
           addLog(`[헌원파천극] ${attRef.name} 적 격파로 병력 ${xuanyuanHeal} · SP+15 회복!`, 'SYNERGY');
+        } else if (unitHasWeapon(attRef, 'wpn_gongsun_baekma_spear')) {
+          const baekmaHeal = Math.max(12, Math.round(attRef.stats.maxHp * 0.1));
+          attRef.hp = Math.min(attRef.stats.maxHp, attRef.hp + baekmaHeal);
+          attRef.sp = Math.min(attRef.stats.maxSp, attRef.sp + 12);
+          spawnPopup(attRef.x, attRef.y, `백마창 ↑${baekmaHeal} SP+12`, 'HEAL');
+          addLog(`[백마은룡창] ${attRef.name} 적 격파로 병력 ${baekmaHeal} · SP+12 회복!`, 'SYNERGY');
+        } else if (unitHasWeapon(attRef, 'wpn_suyeonhwa_biryeon_spear')) {
+          const biryeonHeal = Math.max(12, Math.round(attRef.stats.maxHp * 0.1));
+          attRef.hp = Math.min(attRef.stats.maxHp, attRef.hp + biryeonHeal);
+          attRef.sp = Math.min(attRef.stats.maxSp, attRef.sp + 12);
+          spawnPopup(attRef.x, attRef.y, `청련창 ↑${biryeonHeal} SP+12`, 'HEAL');
+          addLog(`[청련비화창] ${attRef.name} 적 격파로 병력 ${biryeonHeal} · SP+12 회복!`, 'SYNERGY');
         } else if (unitHasWeapon(attRef, 'wpn_qinglong_guandao')) {
           const danwolHeal = Math.max(12, Math.round(attRef.stats.maxHp * 0.1));
           attRef.hp = Math.min(attRef.stats.maxHp, attRef.hp + danwolHeal);
@@ -4531,6 +4543,21 @@ export const BattleView: React.FC<BattleViewProps> = ({
             casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + 6);
           }
         }
+        if (
+          casterRef.team === 'ALLY' &&
+          casterRef.specialRegimentId === 'wu_cheongyeon_corps' &&
+          casterRef.specialRegimentHeirloomActive &&
+          (casterRef.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL &&
+          enemy.hp > 0 &&
+          enemy.statuses.some((s) => s.type === 'BURN' || s.type === 'MORALE_DOWN')
+        ) {
+          applyStatusSafe(enemy, 'BURN', 1, casterRef, nextUnits);
+          if (!wudangDrainedThisCast) {
+            wudangDrainedThisCast = true;
+            casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + 6);
+            spawnPopup(casterRef.x, casterRef.y, '청련 환류 SP+6', 'INFO');
+          }
+        }
         if (casterRef.team === 'ALLY' && isGuixinRegimentUnit(casterRef)) {
           applyGuixinPostHitUI(casterRef, enemy, prevEnemyHp, nextUnits);
         }
@@ -5337,6 +5364,18 @@ export const BattleView: React.FC<BattleViewProps> = ({
         casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + 15);
         spawnPopup(casterRef.x, casterRef.y, `헌원 ↑${xuanyuanHeal} SP+15`, 'HEAL');
         addLog(`[헌원파천극] ${casterRef.name} 적 격파로 병력 ${xuanyuanHeal} · SP+15 회복!`, 'SYNERGY');
+      } else if (unitHasWeapon(casterRef, 'wpn_gongsun_baekma_spear')) {
+        const baekmaHeal = Math.max(12, Math.round(casterRef.stats.maxHp * 0.1));
+        casterRef.hp = Math.min(casterRef.stats.maxHp, casterRef.hp + baekmaHeal);
+        casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + 12);
+        spawnPopup(casterRef.x, casterRef.y, `백마창 ↑${baekmaHeal} SP+12`, 'HEAL');
+        addLog(`[백마은룡창] ${casterRef.name} 적 격파로 병력 ${baekmaHeal} · SP+12 회복!`, 'SYNERGY');
+      } else if (unitHasWeapon(casterRef, 'wpn_suyeonhwa_biryeon_spear')) {
+        const biryeonHeal = Math.max(12, Math.round(casterRef.stats.maxHp * 0.1));
+        casterRef.hp = Math.min(casterRef.stats.maxHp, casterRef.hp + biryeonHeal);
+        casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + 12);
+        spawnPopup(casterRef.x, casterRef.y, `청련창 ↑${biryeonHeal} SP+12`, 'HEAL');
+        addLog(`[청련비화창] ${casterRef.name} 적 격파로 병력 ${biryeonHeal} · SP+12 회복!`, 'SYNERGY');
       } else if (unitHasWeapon(casterRef, 'wpn_qinglong_guandao')) {
         const danwolHeal = Math.max(12, Math.round(casterRef.stats.maxHp * 0.1));
         casterRef.hp = Math.min(casterRef.stats.maxHp, casterRef.hp + danwolHeal);

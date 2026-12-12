@@ -693,6 +693,7 @@ export interface ItemTemplate {
   };
   price: number;
   craftOnly?: boolean;
+  masterUiOnly?: boolean;
   rouletteOnly?: boolean;
   specialEffect?: string;
   description: string;
@@ -746,7 +747,7 @@ export interface HeroTemplate {
   courtesyName: string;
   title: string;
   faction: Faction;
-  baseGrade: 'B' | 'A' | 'S';
+  baseGrade: 'B' | 'A' | 'S' | 'EX';
   portraitUrl: string;
   element: ElementType;
   defaultClass: TroopClassId;

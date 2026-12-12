@@ -261,8 +261,8 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
       heroList
         .filter((h) => !isMasterEligibleHero(h.id))
         .sort((a, b) => {
-          const ta = Math.min(4, a.promotionTier ?? 0);
-          const tb = Math.min(4, b.promotionTier ?? 0);
+          const ta = Math.min(5, a.promotionTier ?? 0);
+          const tb = Math.min(5, b.promotionTier ?? 0);
           if (tb !== ta) return tb - ta;
           if (b.level !== a.level) return b.level - a.level;
           return (HERO_TEMPLATES[a.id]?.name ?? a.id).localeCompare(
@@ -387,7 +387,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
     const borderMeta = getHeroBorderMeta(hero.id, tier, gRank);
     const factionMeta = FACTION_EMBLEM[tpl.faction];
     const mats = heroMaterials[hero.id] ?? 0;
-    const nextCost = getNextPromotionCost(tier);
+    const nextCost = getNextPromotionCost(tier, tpl.baseGrade);
     const canPromoteNow =
       !borderMeta.isMaster &&
       nextCost !== null &&
@@ -1382,7 +1382,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                 const gRank = getGongsunMasterRank(inspectedHero);
                 const borderMeta = getHeroBorderMeta(inspectedHero.id, tier, gRank);
                 const mats = heroMaterials[inspectedHero.id] ?? 0;
-                const nextCost = borderMeta.isMaster ? null : getNextPromotionCost(tier);
+                const nextCost = borderMeta.isMaster ? null : getNextPromotionCost(tier, inspectedTemplate.baseGrade);
                 const cls = TROOP_CLASSES[getHeroActiveTroopClass(inspectedHero, inventory)];
                 const elem = ELEMENT_INFO[inspectedTemplate.element] ?? ELEMENT_INFO.FIRE;
                 const canMat =
@@ -1479,7 +1479,12 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                       </div>
                     ) : (
                       <>
-                        <PromotionTierBadge tier={tier} variant="ladder" compact />
+                        <PromotionTierBadge
+                          tier={tier}
+                          variant="ladder"
+                          allowExTier={inspectedTemplate.baseGrade === 'EX'}
+                          compact
+                        />
                         {promoFeedback && (
                           <div className="px-3 py-1.5 rounded bg-[#231B12] border border-[#E5BC66]/60 text-xs text-[#F6E4BA]">
                             {promoFeedback}
@@ -1527,8 +1532,17 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                                 </button>
                               </>
                             ) : (
-                              <div className="w-full text-center py-2 rounded-lg bg-[#2B1612] border border-[#FF6B4A]/60 text-xs font-extrabold text-[#FF8C73]">
-                                일반 장수 최고 등급 (S등급) 달성 완료
+                              <div
+                                className="w-full text-center py-2 rounded-lg border text-xs font-extrabold"
+                                style={{
+                                  backgroundColor: tier >= 5 ? '#0B2B38' : '#2B1612',
+                                  borderColor: tier >= 5 ? 'rgba(34,211,238,0.6)' : 'rgba(255,107,74,0.6)',
+                                  color: tier >= 5 ? '#67E8F9' : '#FF8C73',
+                                }}
+                              >
+                                {tier >= 5
+                                  ? '천명(EX) 최고 등급 달성 완료'
+                                  : '일반 장수 최고 등급 (S등급) 달성 완료'}
                               </div>
                             )}
                           </div>
@@ -1743,7 +1757,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                     {heroList.map((h) => {
                       const hTpl = HERO_TEMPLATES[h.id];
                       const isEquippedHere = ownerId === h.id;
-                      const allowed = canHeroUseExclusiveItem(h.id, equipModalItem.templateId);
+                      const allowed = !tpl.masterUiOnly && canHeroUseExclusiveItem(h.id, equipModalItem.templateId);
                       return (
                         <button
                           key={h.id}
@@ -1791,6 +1805,8 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                               <div className="text-[10.5px] text-[#B7A68E]">
                                 {isEquippedHere
                                   ? '현재 장착 중 (클릭 시 해제)'
+                                  : tpl.masterUiOnly
+                                  ? '명장 UI > 전용무기에서만 장착 가능'
                                   : !allowed
                                   ? '전용 장비 조건 불일치'
                                   : getPromotionLabel(h.promotionTier ?? 0)}

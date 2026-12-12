@@ -1651,7 +1651,7 @@ export const ALL_TROOP_CLASS_IDS: TroopClassId[] = [
   'siege',
 ];
 
-export function gradeToTier(_grade?: 'B' | 'A' | 'S'): HeroPromotionTier {
+export function gradeToTier(_grade?: 'B' | 'A' | 'S' | 'EX'): HeroPromotionTier {
   // 모든 아군 영웅은 무조건 D등급(0)부터 시작하여 성장합니다.
   return 0;
 }
@@ -1667,8 +1667,9 @@ export function getPromotionLabel(tier: HeroPromotionTier): string {
     case 3:
       return 'A등급';
     case 4:
-    case 5:
       return 'S등급';
+    case 5:
+      return '천명(EX)';
     default:
       return 'D등급';
   }
@@ -1685,23 +1686,26 @@ export function getPromotionStatMult(tier: HeroPromotionTier): number {
     case 3:
       return 1.36;
     case 4:
-    case 5:
       return 1.55;
+    case 5:
+      return 1.78;
     default:
       return 1.0;
   }
 }
 
 export function getPromotionCritBonus(tier: HeroPromotionTier): number {
-  if (tier === 1) return 1;
-  if (tier === 2) return 3;
+  if (tier >= 5) return 12;
+  if (tier === 4) return 8;
   if (tier === 3) return 5;
-  if (tier >= 4) return 8;
+  if (tier === 2) return 3;
+  if (tier === 1) return 1;
   return 0;
 }
 
 export function getNextPromotionCost(
-  currentTier: HeroPromotionTier
+  currentTier: HeroPromotionTier,
+  baseGrade?: 'B' | 'A' | 'S' | 'EX'
 ): { nextTier: HeroPromotionTier; materialCost: number; sealCost: number; goldCost: number } | null {
   switch (currentTier) {
     case 0:
@@ -1712,6 +1716,10 @@ export function getNextPromotionCost(
       return { nextTier: 3, materialCost: 2, sealCost: 5, goldCost: 560 };
     case 3:
       return { nextTier: 4, materialCost: 2, sealCost: 7, goldCost: 820 };
+    case 4:
+      return baseGrade === 'EX'
+        ? { nextTier: 5, materialCost: 3, sealCost: 10, goldCost: 1200 }
+        : null;
     default:
       return null;
   }
@@ -1719,7 +1727,7 @@ export function getNextPromotionCost(
 
 export interface HeroBorderMeta {
   isMaster: boolean;
-  code: '명장' | 'D' | 'C' | 'B' | 'A' | 'S';
+  code: '명장' | '천명' | 'D' | 'C' | 'B' | 'A' | 'S';
   label: string;
   borderColor: string;
   glowColor: string;
@@ -1745,8 +1753,17 @@ export function getHeroBorderMeta(
     };
   }
   switch (promotionTier) {
-    case 4:
     case 5:
+      return {
+        isMaster: false,
+        code: '천명',
+        label: '천명(EX)',
+        borderColor: '#22D3EE',
+        glowColor: 'rgba(34, 211, 238, 0.58)',
+        badgeBg: 'linear-gradient(180deg, #0E7490 0%, #083344 100%)',
+        badgeText: '#CFFAFE',
+      };
+    case 4:
       return {
         isMaster: false,
         code: 'S',
@@ -4650,6 +4667,12 @@ export function getBingzhouCritMultiplier(
   if (unitHasWeapon(unit, 'wpn_mythic_xuanyuan')) {
     mult += 0.22;
   }
+  if (unitHasWeapon(unit, 'wpn_gongsun_baekma_spear')) {
+    mult += 0.24;
+  }
+  if (unitHasWeapon(unit, 'wpn_suyeonhwa_biryeon_spear')) {
+    mult += 0.24;
+  }
   if (
     unitHasWeapon(unit, 'wpn_seondeung_sinno') &&
     Boolean(unit.equippedSkillIds?.includes('wpn_yeonju'))
@@ -5128,6 +5151,14 @@ export function assignSpecialRegimentToHero(params: {
     return {
       ok: false,
       reason: `[${def.name}]은(는) 명장 곽가 전용 특수 병종입니다. 곽가만 배속할 수 있습니다.`,
+      nextSpecialRegiments: normalized,
+    };
+  }
+
+  if (regimentId === 'wu_cheongyeon_corps' && heroId !== 'suyeonhwa') {
+    return {
+      ok: false,
+      reason: `[${def.name}]은(는) 명장 소연화 전용 특수 병종입니다. 소연화만 배속할 수 있습니다.`,
       nextSpecialRegiments: normalized,
     };
   }
@@ -8615,6 +8646,28 @@ export function previewAttackDamage(params: {
   ) {
     atkBonusMult += 0.14;
   }
+  if (
+    !isMagic &&
+    attacker.specialRegimentId === 'wu_cheongyeon_corps' &&
+    attacker.specialRegimentHeirloomActive &&
+    defender.statuses.some((s) => s.type === 'BURN' || s.type === 'MORALE_DOWN')
+  ) {
+    atkBonusMult += (attacker.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL ? 0.24 : 0.14;
+  }
+  if (
+    !isMagic &&
+    unitHasWeapon(attacker, 'wpn_gongsun_baekma_spear') &&
+    defender.statuses.some((s) => s.type === 'MORALE_DOWN' || s.type === 'ROUT')
+  ) {
+    atkBonusMult += 0.14;
+  }
+  if (
+    !isMagic &&
+    unitHasWeapon(attacker, 'wpn_suyeonhwa_biryeon_spear') &&
+    defender.statuses.some((s) => s.type === 'BURN' || s.type === 'MORALE_DOWN')
+  ) {
+    atkBonusMult += 0.16;
+  }
 
   // 명마 스킬 보너스: 평지 돌격(적토 질풍) 및 보물 전마·배·서적·장갑 공격 보정
   if (atkHorseBonuses && attackerTerrain === 'PLAIN' && atkHorseBonuses.plainAtkPct > 0) {
@@ -8902,6 +8955,10 @@ export function previewAttackDamage(params: {
         (unitHasWeapon(attacker, 'wpn_qinglong_guandao') ? 12 : 0) +
         (!isMagic && unitHasWeapon(attacker, 'wpn_mythic_xuanyuan') ? 16 : 0) +
         (skill?.id === 'wpn_mythic_xuanyuan_slash' ? 25 : 0) +
+        (!isMagic && unitHasWeapon(attacker, 'wpn_gongsun_baekma_spear') ? 18 : 0) +
+        (skill?.id === 'wpn_baekma_silver_thrust' ? 25 : 0) +
+        (!isMagic && unitHasWeapon(attacker, 'wpn_suyeonhwa_biryeon_spear') ? 18 : 0) +
+        (skill?.id === 'wpn_biryeon_crimson_bloom' ? 25 : 0) +
         (!isMagic && unitHasWeapon(attacker, 'wpn_kaishan_axe') ? 15 : 0) +
         (skill?.id === 'wpn_kaishan_cleave' ? 18 : 0) +
         (!isMagic && unitHasWeapon(attacker, 'wpn_zhuge_crossbow') ? 16 : 0) +
@@ -11629,9 +11686,9 @@ export function evaluateMasterTreasureLoadout(
 
   const resonanceSummary =
     resonanceTier === 3
-      ? '공·책 +18% · 방 +15% · 병력 +16% · 치명 +8% · 관통 +8% · 피격 -6% · 개전 SP +16 · 삭풍 +20%'
+      ? '공·책 +18% · 방 +15% · 병력 +16% · 치명 +8% · 관통 +8% · 피격 -6% · 개전 SP +16 · 명장 비전 +20%'
       : resonanceTier === 2
-      ? '공·책·방·병력 +8% · 치명 +4% · 개전 SP +8 · 삭풍 +8%'
+      ? '공·책·방·병력 +8% · 치명 +4% · 개전 SP +8 · 명장 비전 +8%'
       : '명검·깃발·보무 중 2종 이상 장착 시 명장 공명이 발동합니다.';
 
   return {

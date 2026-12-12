@@ -476,7 +476,7 @@ export function buildSimPreset(tier: SimTier): SimPartyPreset {
   specs.forEach(([id, cls, wpn, arm, regId], idx) => {
     const h = makeSimHero(id, {
       level: 12,
-      promo: 5,
+      promo: HERO_TEMPLATES[id]?.baseGrade === 'EX' ? 5 : 4,
       elemLv: 10,
       bookEach,
       skillLv: 9,
@@ -1638,6 +1638,20 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
           caster.sp = Math.min(caster.stats.maxSp, caster.sp + 6);
         }
       }
+      if (
+        caster.team === 'ALLY' &&
+        caster.specialRegimentId === 'wu_cheongyeon_corps' &&
+        caster.specialRegimentHeirloomActive &&
+        (caster.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL &&
+        enemy.hp > 0 &&
+        enemy.statuses.some((s) => s.type === 'BURN' || s.type === 'MORALE_DOWN')
+      ) {
+        applyStatus(enemy, 'BURN', 1, caster);
+        if (!cheongiLv10SpGranted) {
+          cheongiLv10SpGranted = true;
+          caster.sp = Math.min(caster.stats.maxSp, caster.sp + 6);
+        }
+      }
       if (caster.team === 'ALLY' && isGuixinRegimentUnit(caster)) {
         applyGuixinPostHit(caster, enemy, prevHp);
       }
@@ -1701,6 +1715,12 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       if (unitHasWeapon(caster, 'wpn_mythic_xuanyuan')) {
         caster.hp = Math.min(caster.stats.maxHp, caster.hp + Math.max(15, Math.round(caster.stats.maxHp * 0.12)));
         caster.sp = Math.min(caster.stats.maxSp, caster.sp + 15);
+      } else if (unitHasWeapon(caster, 'wpn_gongsun_baekma_spear')) {
+        caster.hp = Math.min(caster.stats.maxHp, caster.hp + Math.max(12, Math.round(caster.stats.maxHp * 0.1)));
+        caster.sp = Math.min(caster.stats.maxSp, caster.sp + 12);
+      } else if (unitHasWeapon(caster, 'wpn_suyeonhwa_biryeon_spear')) {
+        caster.hp = Math.min(caster.stats.maxHp, caster.hp + Math.max(12, Math.round(caster.stats.maxHp * 0.1)));
+        caster.sp = Math.min(caster.stats.maxSp, caster.sp + 12);
       } else if (unitHasWeapon(caster, 'wpn_qinglong_guandao')) {
         caster.hp = Math.min(caster.stats.maxHp, caster.hp + Math.max(12, Math.round(caster.stats.maxHp * 0.1)));
         caster.sp = Math.min(caster.stats.maxSp, caster.sp + 10);
@@ -1986,6 +2006,12 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       if (unitHasWeapon(attacker, 'wpn_mythic_xuanyuan')) {
         attacker.hp = Math.min(attacker.stats.maxHp, attacker.hp + Math.max(15, Math.round(attacker.stats.maxHp * 0.12)));
         attacker.sp = Math.min(attacker.stats.maxSp, attacker.sp + 15);
+      } else if (unitHasWeapon(attacker, 'wpn_gongsun_baekma_spear')) {
+        attacker.hp = Math.min(attacker.stats.maxHp, attacker.hp + Math.max(12, Math.round(attacker.stats.maxHp * 0.1)));
+        attacker.sp = Math.min(attacker.stats.maxSp, attacker.sp + 12);
+      } else if (unitHasWeapon(attacker, 'wpn_suyeonhwa_biryeon_spear')) {
+        attacker.hp = Math.min(attacker.stats.maxHp, attacker.hp + Math.max(12, Math.round(attacker.stats.maxHp * 0.1)));
+        attacker.sp = Math.min(attacker.stats.maxSp, attacker.sp + 12);
       } else if (unitHasWeapon(attacker, 'wpn_qinglong_guandao')) {
         attacker.hp = Math.min(attacker.stats.maxHp, attacker.hp + Math.max(12, Math.round(attacker.stats.maxHp * 0.1)));
         attacker.sp = Math.min(attacker.stats.maxSp, attacker.sp + 10);

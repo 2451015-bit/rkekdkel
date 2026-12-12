@@ -298,7 +298,7 @@ interface HeroRosterViewProps {
 
 type MainTab = 'ABILITY' | 'TREASURE' | 'MASTER' | 'BOOK';
 type AbilitySubTab = 'BASIC' | 'TRAIT' | 'SKILL' | 'FORMATION';
-type MasterSubView = 'SKILL' | 'RANK' | 'TREASURE';
+type MasterSubView = 'SKILL' | 'RANK' | 'TREASURE' | 'WEAPON';
 
 const RARITY_COLORS: Record<string, string> = {
   COMMON: '#B8B0A2',
@@ -329,7 +329,7 @@ const TIER_COLORS: Record<HeroPromotionTier, string> = {
   2: '#B589F2',
   3: '#E2B75B',
   4: '#F5B041',
-  5: '#FF6B4A',
+  5: '#22D3EE',
 };
 
 const FACTION_BADGE: Record<Faction, { label: string; bg: string; border: string; text: string }> = {
@@ -677,7 +677,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
 
   const promoTier: HeroPromotionTier = hero.promotionTier ?? 0;
   const mats = heroMaterials[hero.id] ?? 0;
-  const nextPromoCost = getNextPromotionCost(promoTier);
+  const nextPromoCost = getNextPromotionCost(promoTier, tpl.baseGrade);
   const canPromoteMat =
     nextPromoCost !== null && mats >= nextPromoCost.materialCost && gold >= nextPromoCost.goldCost;
   const canPromoteSeal =
@@ -877,8 +877,9 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   const inventoryBySlot = useMemo(() => {
     const map = new Map<ItemSlot, InventoryItem[]>();
     for (const item of inventory) {
-      const slot = ITEM_TEMPLATES[item.templateId]?.slot;
-      if (!slot) continue;
+      const itemTpl = ITEM_TEMPLATES[item.templateId];
+      if (!itemTpl || itemTpl.masterUiOnly) continue;
+      const slot = itemTpl.slot;
       let list = map.get(slot);
       if (!list) {
         list = [];
@@ -1888,6 +1889,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         variant="ladder"
                         justPromoted={justPromotedHeroId === hero.id}
                         canPromote={canPromoteMat || canPromoteSeal}
+                        allowExTier={tpl.baseGrade === 'EX'}
                         compact={compact}
                       />
 
@@ -1929,7 +1931,9 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             </button>
                           </div>
                         ) : (
-                          <span className="font-bold text-[#FF6B4A]">S등급 최고 등급 달성</span>
+                          <span className="font-bold" style={{ color: TIER_COLORS[promoTier] }}>
+                            {getPromotionLabel(promoTier)} 최고 등급 달성
+                          </span>
                         )}
                       </div>
                     </div>
@@ -3415,17 +3419,18 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
               );
             })()}
 
-            {/* TAB 3: 명장 (공손찬 전용 명장 시스템) */}
+            {/* TAB 3: 명장 전용 시스템 */}
             {resolvedActiveTab === 'MASTER' && masterEligible && (
               <div data-testid="master-ui-panel" className="flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden">
-                {/* Top Sub-tabs ('명장 스킬' | '등급' | '보물') + Book Count + '초기화' */}
+                {/* Top Sub-tabs ('명장 스킬' | '등급' | '보물' | '전용무기') + Book Count + '초기화' */}
                 <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-[#5C4532]">
-                  <div className="flex items-center gap-1 p-0.5 rounded bg-[#18120D] border border-[#4B392A]">
+                  <div className="flex items-center gap-1 p-0.5 rounded bg-[#18120D] border border-[#4B392A] flex-wrap">
                     {(
                       [
                         { id: 'SKILL', label: '명장 스킬' },
                         { id: 'RANK', label: '등급' },
                         { id: 'TREASURE', label: `보물 (${masterLoadout.equippedCount}/3)` },
+                        { id: 'WEAPON', label: '전용무기' },
                       ] as const
                     ).map((m) => (
                       <button
@@ -4098,7 +4103,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                                     공 +{equippedStats.atk} · 책 +{equippedStats.mag} · 방 +{equippedStats.def} · 병력 +{equippedStats.hp}
                                   </div>
                                   <div>
-                                    치명 +{equippedStats.crit}% · 관통 +{equippedStats.defPiercePct}% · 경감 +{equippedStats.dmgTakenReductionPct}% · 개전SP +{equippedStats.startSp} · 삭풍 +{equippedStats.specialSkillPct}%
+                                    치명 +{equippedStats.crit}% · 관통 +{equippedStats.defPiercePct}% · 경감 +{equippedStats.dmgTakenReductionPct}% · 개전SP +{equippedStats.startSp} · {masterMeta.name} +{equippedStats.specialSkillPct}%
                                   </div>
                                 </button>
                               ) : (
@@ -4173,6 +4178,283 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                     </div>
                   </div>
                 )}
+
+                {masterSubView === 'WEAPON' && (() => {
+                  const exclusiveWeaponTpl = Object.values(ITEM_TEMPLATES).find(
+                    (it) => it.slot === 'WEAPON' && it.masterUiOnly && it.exclusiveHeroId === hero.id
+                  );
+                  const ownedExclusiveWeapons = exclusiveWeaponTpl
+                    ? inventory.filter((i) => i.templateId === exclusiveWeaponTpl.id)
+                    : [];
+                  const curEquippedWeaponId = hero.equippedItems.WEAPON;
+                  const curEquippedWeaponInst = curEquippedWeaponId
+                    ? inventoryById.get(curEquippedWeaponId)
+                    : undefined;
+                  const isExclusiveEquipped = Boolean(
+                    exclusiveWeaponTpl &&
+                      curEquippedWeaponInst &&
+                      curEquippedWeaponInst.templateId === exclusiveWeaponTpl.id
+                  );
+
+                  if (!exclusiveWeaponTpl) {
+                    return (
+                      <div
+                        data-testid="master-weapon-empty-panel"
+                        className="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col gap-3"
+                      >
+                        <div className="p-4 rounded-lg border border-[#5D492E] bg-[#16100B] space-y-2">
+                          <div className="flex items-center gap-2 text-sm font-extrabold text-[#F5D689]">
+                            <Swords className="w-4 h-4 text-[#E5BC66]" />
+                            <span>{tpl.name} 명장 전용 무구 안내</span>
+                          </div>
+                          <p className="text-xs text-[#CBBAA0] leading-relaxed">
+                            제작 전용 명장 전용무기 슬롯은 창병·기창 명장(공손찬·소연화)에게 배정되어 있습니다.{' '}
+                            {tpl.name} 장수는 [보물] 탭의 명장 삼보 공명과 전용 병종·명장 보물·전속 책략을 중심으로 운용합니다.
+                          </p>
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => setMasterSubView('TREASURE')}
+                              className="px-3 py-1.5 rounded border border-[#D4A853] bg-[#2D2111] hover:bg-[#3B2B17] text-xs font-bold text-[#F5D689] cursor-pointer"
+                            >
+                              명장 보물 탭으로 이동
+                            </button>
+                            {onOpenCitadelCraft && (
+                              <button
+                                type="button"
+                                onClick={onOpenCitadelCraft}
+                                className="px-3 py-1.5 rounded border border-[#7E633B] bg-[#241B14] hover:bg-[#34261B] text-xs font-bold text-[#F3DFB1] cursor-pointer"
+                              >
+                                치소 공방 바로가기 →
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  const baseStats = getItemStatsWithUpgrade(exclusiveWeaponTpl.id, 0);
+
+                  return (
+                    <div
+                      data-testid="master-weapon-panel"
+                      className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-3"
+                    >
+                      <div className="p-3 rounded-lg border-2 border-[#E5BC66]/80 bg-gradient-to-br from-[#23180F] via-[#17110B] to-[#110D08] space-y-2.5">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="flex items-start gap-3 min-w-0 flex-1">
+                            <button
+                              type="button"
+                              onClick={() => setTreasureDetailTpl(exclusiveWeaponTpl)}
+                              className="shrink-0 cursor-pointer hover:scale-105 transition-transform"
+                            >
+                              <ItemArt
+                                src={exclusiveWeaponTpl.imageUrl}
+                                slot="WEAPON"
+                                weaponType={exclusiveWeaponTpl.weaponType}
+                                name={exclusiveWeaponTpl.name}
+                                rarity={exclusiveWeaponTpl.rarity}
+                                size="md"
+                              />
+                            </button>
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                  className="text-sm font-black"
+                                  style={{ color: RARITY_COLORS[exclusiveWeaponTpl.rarity] }}
+                                >
+                                  {exclusiveWeaponTpl.name}
+                                </span>
+                                <span className="px-1.5 py-0.5 rounded bg-[#4D1D14] border border-[#FF7D5F]/70 text-[10px] font-bold text-[#FFD5C8]">
+                                  제작 전용 · {tpl.name} 명장 UI 전용
+                                </span>
+                                {isExclusiveEquipped && (
+                                  <span className="px-1.5 py-0.5 rounded bg-[#183322] border border-[#4FA872] text-[10px] font-bold text-[#8CF0B8]">
+                                    장착 중
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-[#CBBAA0] leading-relaxed">
+                                {exclusiveWeaponTpl.description}
+                              </p>
+                              <div className="flex flex-wrap gap-1 text-[10px] font-mono-num text-[#EFE2C6]">
+                                {Object.entries(baseStats).map(([k, v]) => (
+                                  <span key={k} className="px-1.5 py-0.5 rounded bg-black/40 border border-white/10">
+                                    {TREASURE_STAT_LABEL_KO[k] ?? k.toUpperCase()}+{v}
+                                    {k === 'crit' ? '%' : ''}
+                                  </span>
+                                ))}
+                              </div>
+                              {exclusiveWeaponTpl.specialEffect && (
+                                <div className="text-[10.5px] font-semibold text-[#8CF0B8]">
+                                  고유 효과: {exclusiveWeaponTpl.specialEffect}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-col gap-1.5 shrink-0">
+                            {onOpenCitadelCraft && (
+                              <button
+                                type="button"
+                                onClick={onOpenCitadelCraft}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-[#D4A853] bg-[#2D2111] hover:bg-[#3B2B17] text-[11px] font-bold text-[#F5D689] cursor-pointer"
+                              >
+                                <Hammer className="w-3.5 h-3.5" />
+                                <span>치소 제작 →</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setTreasureDetailTpl(exclusiveWeaponTpl)}
+                              className="px-2.5 py-1 rounded border border-[#6E5333] bg-[#1F1711] hover:bg-[#2B2017] text-[11px] font-bold text-[#E6CE9E] cursor-pointer"
+                            >
+                              무구 상세
+                            </button>
+                          </div>
+                        </div>
+
+                        {exclusiveWeaponTpl.treasureSkills && exclusiveWeaponTpl.treasureSkills.length > 0 && (
+                          <div className="pt-1 border-t border-[#4B392A] flex flex-wrap items-center gap-1.5">
+                            <span className="text-[10.5px] font-bold text-[#D4A853]">전용 무구 스킬:</span>
+                            {exclusiveWeaponTpl.treasureSkills.map((sk) => (
+                              <button
+                                key={sk.id}
+                                type="button"
+                                onClick={() =>
+                                  setTreasureSkillState({ template: exclusiveWeaponTpl, skillId: sk.id })
+                                }
+                                className="px-2 py-0.5 rounded border border-[#4FA872] bg-gradient-to-b from-[#277346] to-[#194F30] hover:brightness-110 text-[10.5px] font-extrabold text-[#F5FFF7] cursor-pointer"
+                              >
+                                {sk.name}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="p-3 rounded-lg border border-[#4D3B28] bg-[#15100B] space-y-2">
+                        <div className="flex items-center justify-between text-xs font-bold text-[#E6CE9E]">
+                          <span>보유 {exclusiveWeaponTpl.name} ({ownedExclusiveWeapons.length}자루)</span>
+                          <span className="text-[10.5px] font-normal text-[#A8967E]">
+                            일반 장비창에서는 장착할 수 없으며 명장 UI 안에서만 장착·제련됩니다.
+                          </span>
+                        </div>
+
+                        {ownedExclusiveWeapons.length === 0 ? (
+                          <div className="py-5 px-3 rounded border border-dashed border-[#5A442E] bg-[#110D09] text-center space-y-2">
+                            <p className="text-xs text-[#BDA98B]">
+                              아직 [{exclusiveWeaponTpl.name}]을(를) 제작하지 않았습니다. 치소 공방에서 제작 후 이곳에서 장착하세요.
+                            </p>
+                            {onOpenCitadelCraft && (
+                              <button
+                                type="button"
+                                onClick={onOpenCitadelCraft}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded border border-[#D4A853] bg-gradient-to-b from-[#7E5D30] to-[#563D1C] hover:brightness-110 text-xs font-extrabold text-[#FFF5DC] cursor-pointer"
+                              >
+                                <Hammer className="w-3.5 h-3.5" />
+                                치소 공방에서 제작하기
+                              </button>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="space-y-2">
+                            {ownedExclusiveWeapons.map((inst) => {
+                              const upLv = inst.upgradeLevel ?? 0;
+                              const curStats = getItemStatsWithUpgrade(exclusiveWeaponTpl.id, upLv);
+                              const upCost = getItemUpgradeCost(exclusiveWeaponTpl.rarity, upLv);
+                              const isEqHere = curEquippedWeaponId === inst.instanceId;
+                              return (
+                                <div
+                                  key={inst.instanceId}
+                                  data-testid={`master-weapon-inst-${inst.instanceId}`}
+                                  className={`p-2.5 rounded-lg border flex flex-wrap items-center justify-between gap-2 ${
+                                    isEqHere
+                                      ? 'border-[#D4A853] bg-[#281D11]'
+                                      : 'border-[#4B392A] bg-[#19130D]'
+                                  }`}
+                                >
+                                  <div className="space-y-1 min-w-0 flex-1">
+                                    <div className="flex items-center gap-2 text-xs font-extrabold text-[#FAF0DC]">
+                                      <span>
+                                        {exclusiveWeaponTpl.name} {upLv > 0 ? `+${upLv}` : ''}
+                                      </span>
+                                      {isEqHere && (
+                                        <span className="px-1.5 py-0.5 rounded bg-[#183322] border border-[#4FA872] text-[10px] text-[#8CF0B8]">
+                                          장착 중
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="flex flex-wrap gap-1 text-[10px] font-mono-num text-[#C8B79E]">
+                                      {Object.entries(curStats).map(([k, v]) => (
+                                        <span key={k} className="px-1 py-0.5 rounded bg-black/35 border border-white/10">
+                                          {TREASURE_STAT_LABEL_KO[k] ?? k.toUpperCase()}+{v}
+                                          {k === 'crit' ? '%' : ''}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                    <button
+                                      type="button"
+                                      data-testid={`master-weapon-equip-${inst.instanceId}`}
+                                      onClick={() => {
+                                        onEquipItem(
+                                          hero.id,
+                                          'WEAPON',
+                                          isEqHere ? undefined : inst.instanceId
+                                        );
+                                        setMasterFeedback(
+                                          isEqHere
+                                            ? `${exclusiveWeaponTpl.name} 장착을 해제했습니다.`
+                                            : `${tpl.name}에게 ${exclusiveWeaponTpl.name}을(를) 장착했습니다!`
+                                        );
+                                      }}
+                                      className={`px-3 py-1 rounded border text-[11px] font-extrabold cursor-pointer ${
+                                        isEqHere
+                                          ? 'border-[#8D4B46] bg-[#361C1B] text-[#F5ACA3]'
+                                          : 'border-[#58916C] bg-[#173021] text-[#9CF2C1]'
+                                      }`}
+                                    >
+                                      {isEqHere ? '해제' : '명장 장착'}
+                                    </button>
+                                    {onUpgradeItem && upCost ? (
+                                      <button
+                                        type="button"
+                                        disabled={
+                                          gold < upCost.gold ||
+                                          stones < upCost.stones ||
+                                          iron < upCost.iron
+                                        }
+                                        onClick={() =>
+                                          setMasterFeedback(onUpgradeItem(inst.instanceId).message)
+                                        }
+                                        className={`px-2.5 py-1 rounded border text-[10.5px] font-bold whitespace-nowrap ${
+                                          gold >= upCost.gold &&
+                                          stones >= upCost.stones &&
+                                          iron >= upCost.iron
+                                            ? 'border-[#D4A853] bg-[#302312] text-[#F5D689] cursor-pointer hover:brightness-110'
+                                            : 'border-[#332B23] bg-[#1B1510] text-[#726455] cursor-not-allowed'
+                                        }`}
+                                      >
+                                        제련 +{upLv + 1} ({upCost.gold}은·{upCost.stones}석·{upCost.iron}철)
+                                      </button>
+                                    ) : upLv >= MAX_ITEM_UPGRADE_LEVEL ? (
+                                      <span className="px-2 py-0.5 rounded border border-[#5D4927] bg-[#211A10] text-[10px] font-bold text-[#F5B041]">
+                                        +10 극강
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             )}
 
@@ -4323,7 +4605,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                     <div className="font-bold text-[#E6CE9E]">속성 육성 안내</div>
                     <p>
                       장수의 통솔·무력·지력·민첩 속성은 전장이나 대화로 오르지 않으며 오직 <strong>병서</strong> 수련으로만 상승합니다.
-                      승급(D→S등급)과 상위 병종 장착으로 최대 상한을 넓힐 수 있습니다.
+                      승급(D→S/EX)과 상위 병종 장착으로 최대 상한을 넓힐 수 있습니다.
                     </p>
                   </div>
 
@@ -4542,7 +4824,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           }}
                           className="px-3 py-1.5 rounded text-xs font-bold whitespace-nowrap bg-[#C8943A] text-[#1A120A] cursor-pointer"
                         >
-                          공손찬 명장 스킬 강화로 이동
+                          {tpl.name} 명장 스킬 강화로 이동
                         </button>
                       ) : !hasLvSys ? (
                         <span className="text-xs font-bold text-[#8FD1A9]">
@@ -5076,6 +5358,11 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
 
                 {/* Owned Inventory Items for this Slot */}
                 <div className="space-y-1.5">
+                  {equippingSlot === 'WEAPON' && masterEligible && (
+                    <div className="px-2.5 py-1.5 rounded border border-[#7E613B] bg-[#211810] text-[10.5px] text-[#F5D689]">
+                      명장 전용 제작 무구(백마은룡창·청련비화창)는 [명장 UI &gt; 전용무기] 탭에서 장착·제련합니다.
+                    </div>
+                  )}
                   <div className="flex items-center justify-between text-xs font-bold text-[#E6CE9E]">
                     <span>보유 {slotMeta.label} 목록 ({ownedSlotItems.length})</span>
                     {onOpenTreasureShop && equippingSlot !== 'TROOP' && (

@@ -15,11 +15,11 @@ import {
   getPromotionStatMult,
 } from './combatMath';
 
-export type PromotionCrestKind = 'IRON' | 'EMERALD' | 'COBALT' | 'AMETHYST' | 'SUPREME';
+export type PromotionCrestKind = 'IRON' | 'EMERALD' | 'COBALT' | 'AMETHYST' | 'SUPREME' | 'CELESTIAL';
 
 export interface PromotionTierVisualSpec {
   tier: HeroPromotionTier;
-  code: 'D' | 'C' | 'B' | 'A' | 'S';
+  code: 'D' | 'C' | 'B' | 'A' | 'S' | 'EX';
   label: string;
   rankTitle: string;
   litStars: number;
@@ -38,6 +38,7 @@ export interface PromotionTierVisualSpec {
 }
 
 export const PROMOTION_TIER_ORDER: HeroPromotionTier[] = [0, 1, 2, 3, 4];
+export const EX_PROMOTION_TIER_ORDER: HeroPromotionTier[] = [0, 1, 2, 3, 4, 5];
 
 export const PROMOTION_TIER_VISUALS: Record<HeroPromotionTier, PromotionTierVisualSpec> = {
   0: {
@@ -136,28 +137,28 @@ export const PROMOTION_TIER_VISUALS: Record<HeroPromotionTier, PromotionTierVisu
     crestKind: 'SUPREME',
   },
   5: {
-    tier: 4,
-    code: 'S',
-    label: getPromotionLabel(4),
-    rankTitle: '천하 무쌍',
-    litStars: 4,
-    maxStars: 4,
-    color: '#FF6B4A',
-    accentColor: '#FFD1B8',
-    bgGradient: 'from-[#5A1D15] via-[#3E130E] to-[#230907]',
-    borderColor: '#FF6B4A',
-    glowColor: 'rgba(255, 107, 74, 0.62)',
-    statMult: getPromotionStatMult(4),
-    critBonus: getPromotionCritBonus(4),
-    attrCapBonus: 40,
+    tier: 5,
+    code: 'EX',
+    label: getPromotionLabel(5),
+    rankTitle: '천명 강림',
+    litStars: 5,
+    maxStars: 5,
+    color: '#22D3EE',
+    accentColor: '#A5F3FC',
+    bgGradient: 'from-[#0D4A5E] via-[#092C3D] to-[#051620]',
+    borderColor: '#22D3EE',
+    glowColor: 'rgba(34, 211, 238, 0.68)',
+    statMult: getPromotionStatMult(5),
+    critBonus: getPromotionCritBonus(5),
+    attrCapBonus: 55,
     unlocksTraitAwakening: true,
     unlocksCrescentCritCap: true,
-    crestKind: 'SUPREME',
+    crestKind: 'CELESTIAL',
   },
 };
 
 export function getPromotionTierVisualMeta(tier?: HeroPromotionTier | number): PromotionTierVisualSpec {
-  const safe = Math.max(0, Math.min(4, Math.floor(tier ?? 0))) as HeroPromotionTier;
+  const safe = Math.max(0, Math.min(5, Math.floor(tier ?? 0))) as HeroPromotionTier;
   return PROMOTION_TIER_VISUALS[safe];
 }
 

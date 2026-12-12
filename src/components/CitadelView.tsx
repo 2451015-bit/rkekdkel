@@ -4131,6 +4131,11 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                               >
                                 치소 Lv.{mythicRecipe.requiredCitadelLevel}
                               </span>
+                              {mythicItem.masterUiOnly && (
+                                <span className="px-1.5 py-0.5 rounded bg-[#5C3D0E] border border-[#E5BC66] text-[10px] font-black text-[#FFF2CE]">
+                                  명장 UI 전용 · {HERO_TEMPLATES[mythicItem.exclusiveHeroId ?? '']?.name ?? '명장'}
+                                </span>
+                              )}
                               {statChips.map((chip) => (
                                 <span
                                   key={chip}
@@ -4308,7 +4313,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
               <div className="rounded-lg border border-[#4D3B26] bg-[#13100C] p-3 flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-1 text-xs min-w-0 flex-1">
                   <p className="text-[#E6DAC5] leading-relaxed">
-                    명장(공손찬) 전용 3대 보물은 <strong>오직 치소 공방</strong>에서만 제작·연마·승화할 수 있습니다.
+                    명장 전용 3대 보물은 <strong>오직 치소 공방</strong>에서만 제작·연마·승화할 수 있습니다.
                     치소 시설 레벨(본진·철공소·서고·대장간)과 <strong>공방 투자</strong>가 높을수록 보물의 등급과 능력치가 상승합니다.
                   </p>
                   <div className="text-[11px] text-[#B8A58B] font-mono-num">
@@ -4458,7 +4463,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                             공 +{previewStats.atk} · 책 +{previewStats.mag} · 방 +{previewStats.def} · 병력 +{previewStats.hp}
                           </div>
                           <div>
-                            치명 +{previewStats.crit}% · 관통 +{previewStats.defPiercePct}% · 경감 +{previewStats.dmgTakenReductionPct}% · 개전SP +{previewStats.startSp} · 삭풍 +{previewStats.specialSkillPct}%
+                            치명 +{previewStats.crit}% · 관통 +{previewStats.defPiercePct}% · 경감 +{previewStats.dmgTakenReductionPct}% · 개전SP +{previewStats.startSp} · 명장 비전 +{previewStats.specialSkillPct}%
                           </div>
                         </div>
                         <div className="flex flex-wrap gap-1.5 text-[10.5px] font-mono-num">
@@ -4508,7 +4513,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
               <div className="pt-2 border-t border-[#3E3022] space-y-2">
                 <div className="flex items-center justify-between text-xs flex-wrap gap-1">
                   <span className="font-bold text-[#F5D689]">
-                    보유 명장 보물 ({masterTreasures.length}점) · 공손찬 장착 {Object.values(equippedMasterTreasures).filter(Boolean).length}/3
+                    보유 명장 보물 ({masterTreasures.length}점) · 명장 장착 {Object.values(equippedMasterTreasures).filter(Boolean).length}/3
                   </span>
                   <span className="text-[11px] text-[#A8967E]">
                     공방 지수 상승 시 [치소 승화]로 기존 보물 기본 성능을 현재 치소 수준으로 끌어올릴 수 있습니다.
@@ -4591,12 +4596,12 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                             </div>
                             {isEquipped && (
                               <span className="px-1.5 py-0.5 rounded bg-[#193322] border border-[#4EA770] text-[10px] font-bold text-[#88F0B4]">
-                                공손찬 장착 중
+                                명장 장착 중
                               </span>
                             )}
                           </div>
                           <div className="text-[11px] font-mono-num text-[#9ADCB6]">
-                            공 +{effStats.atk} · 책 +{effStats.mag} · 방 +{effStats.def} · 병력 +{effStats.hp} · 치명 +{effStats.crit}% · 관통 +{effStats.defPiercePct}% · 경감 +{effStats.dmgTakenReductionPct}% · 개전SP +{effStats.startSp} · 삭풍 +{effStats.specialSkillPct}%
+                            공 +{effStats.atk} · 책 +{effStats.mag} · 방 +{effStats.def} · 병력 +{effStats.hp} · 치명 +{effStats.crit}% · 관통 +{effStats.defPiercePct}% · 경감 +{effStats.dmgTakenReductionPct}% · 개전SP +{effStats.startSp} · 명장 비전 +{effStats.specialSkillPct}%
                           </div>
                           <div className="flex flex-wrap items-center gap-1.5 pt-1">
                             {onEquipMasterTreasure && (
@@ -4613,7 +4618,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                                     : 'border-[#58916C] bg-[#173021] text-[#9CF2C1]'
                                 }`}
                               >
-                                {isEquipped ? '장착 해제' : '공손찬 장착'}
+                                {isEquipped ? '장착 해제' : '명장 장착'}
                               </button>
                             )}
                             {enhCost ? (

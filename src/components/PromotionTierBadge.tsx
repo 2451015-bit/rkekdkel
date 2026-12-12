@@ -1,6 +1,7 @@
 import React from 'react';
 import { HeroPromotionTier } from '../types/game';
 import {
+  EX_PROMOTION_TIER_ORDER,
   PROMOTION_TIER_ORDER,
   PromotionCrestKind,
   getPromotionTierVisualMeta,
@@ -122,6 +123,26 @@ export const PromotionCrestIcon: React.FC<CrestIconProps> = ({
           <circle cx="17" cy="13.8" r="1" fill="#FFF7D6" />
         </>
       )}
+
+      {kind === 'CELESTIAL' && (
+        <>
+          <polygon
+            points="12,1.5 14.8,7.4 21,8.5 16.5,13.1 17.6,19.4 12,16.4 6.4,19.4 7.5,13.1 3,8.5 9.2,7.4"
+            fill={color}
+            fillOpacity="0.72"
+            stroke={accentColor}
+            strokeWidth="1.35"
+            strokeLinejoin="round"
+          />
+          <polygon
+            points="12,5.6 14.4,10.2 12,14.8 9.6,10.2"
+            fill="#E0F9FF"
+            stroke={color}
+            strokeWidth="0.9"
+          />
+          <circle cx="12" cy="10.2" r="1.3" fill="#FFFFFF" />
+        </>
+      )}
     </svg>
   );
 };
@@ -174,6 +195,7 @@ interface PromotionTierBadgeProps {
   variant?: 'compact' | 'showcase' | 'ladder';
   justPromoted?: boolean;
   canPromote?: boolean;
+  allowExTier?: boolean;
   compact?: boolean;
   className?: string;
 }
@@ -183,6 +205,7 @@ export const PromotionTierBadge: React.FC<PromotionTierBadgeProps> = ({
   variant = 'showcase',
   justPromoted = false,
   canPromote = false,
+  allowExTier = false,
   compact = false,
   className = '',
 }) => {
@@ -287,8 +310,11 @@ export const PromotionTierBadge: React.FC<PromotionTierBadgeProps> = ({
   }
 
   // variant === 'ladder'
-  const clampedTier = Math.min(4, tier) as HeroPromotionTier;
-  const nextMeta = clampedTier < 4 ? getPromotionTierVisualMeta((clampedTier + 1) as HeroPromotionTier) : null;
+  const showExRail = allowExTier || tier >= 5;
+  const maxLadderTier: HeroPromotionTier = showExRail ? 5 : 4;
+  const clampedTier = Math.min(maxLadderTier, tier) as HeroPromotionTier;
+  const nextMeta = clampedTier < maxLadderTier ? getPromotionTierVisualMeta((clampedTier + 1) as HeroPromotionTier) : null;
+  const ladderSteps = showExRail ? EX_PROMOTION_TIER_ORDER : PROMOTION_TIER_ORDER;
 
   return (
     <div
@@ -359,9 +385,9 @@ export const PromotionTierBadge: React.FC<PromotionTierBadgeProps> = ({
         </div>
       </div>
 
-      {/* 5-Stage Progression Rail (D -> C -> B -> A -> S) */}
-      <div className="relative z-10 grid grid-cols-5 gap-1 pt-0.5">
-        {PROMOTION_TIER_ORDER.map((stepTier) => {
+      {/* 5- or 6-Stage Progression Rail (D -> C -> B -> A -> S [-> EX]) */}
+      <div className={`relative z-10 grid ${showExRail ? 'grid-cols-6' : 'grid-cols-5'} gap-1 pt-0.5`}>
+        {ladderSteps.map((stepTier) => {
           const step = getPromotionTierVisualMeta(stepTier);
           const isCurrent = stepTier === clampedTier;
           const isReached = stepTier <= clampedTier;
@@ -419,6 +445,9 @@ export const PromotionTierBadge: React.FC<PromotionTierBadgeProps> = ({
           )}
           {clampedTier === 3 && (
             <span className="text-[#FF6B4A] font-semibold">S등급 시 언월진 치명상한 55% 해금</span>
+          )}
+          {clampedTier === 4 && showExRail && (
+            <span className="text-[#22D3EE] font-semibold">천명(EX) 시 성장 ×1.78 · 치명 +12% 개방</span>
           )}
         </div>
       )}

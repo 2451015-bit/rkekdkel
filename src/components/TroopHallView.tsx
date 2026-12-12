@@ -51,6 +51,7 @@ import {
   MASTER_EMBLEM_MAP,
   MAX_MASTER_EMBLEMS_PER_HERO,
   MAX_MASTER_EMBLEM_LEVEL,
+  SUYEONHWA_LOTUS_REGIMENT,
   YELLOW_TURBAN_REGIMENT,
   getHeroMasterEmblemsSummary,
   getMasterEmblemBonusesForLevel,
@@ -343,6 +344,17 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
       [...validRosterHeroes].sort((a, b) => {
         const ah = a.id === 'guojia' ? 2 : isMasterEligibleHeroId(a.id) ? 1 : 0;
         const bh = b.id === 'guojia' ? 2 : isMasterEligibleHeroId(b.id) ? 1 : 0;
+        if (ah !== bh) return bh - ah;
+        return b.level - a.level;
+      }),
+    [validRosterHeroes]
+  );
+
+  const sySortedRosterHeroes = useMemo(
+    () =>
+      [...validRosterHeroes].sort((a, b) => {
+        const ah = a.id === 'suyeonhwa' ? 2 : isMasterEligibleHeroId(a.id) ? 1 : 0;
+        const bh = b.id === 'suyeonhwa' ? 2 : isMasterEligibleHeroId(b.id) ? 1 : 0;
         if (ah !== bh) return bh - ah;
         return b.level - a.level;
       }),
@@ -3762,7 +3774,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
             <Crown className="w-3.5 h-3.5 text-[#F5C451]" />
             <span>특수</span>
             <span className="font-mono-num text-[10px] opacity-85 tabular-nums">
-              (황건·천기군 · 증표 6 · 탈리스만 3)
+              (황건·천기·청련군 · 증표 6 · 탈리스만 3)
             </span>
           </button>
         </div>
@@ -3770,7 +3782,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
         <span className="text-[11px] text-[#C8B290]">
           {troopScope === 'NORMAL'
             ? `삼국지 ${SPECIAL_REGIMENTS.length}대 명문 특수 병종을 훈련·전담 배속합니다.`
-            : `명장 전용 특수 병종(황건 태평군 · 봉효 천기군) · 명장 증표(6종) · 탈리스만(3종)을 관리합니다.`}
+            : `명장 전용 특수 병종(황건 태평군 · 봉효 천기군 · 청련비창군) · 명장 증표(6종) · 탈리스만(3종)을 관리합니다.`}
         </span>
       </div>
 
@@ -3795,6 +3807,16 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
           const gjBonusRows = formatRegimentStats(gjBonuses.totals);
           const gjTrainGold = gjReg.trainGold ?? 195;
           const gjLvUpSteps = Math.max(1, Math.ceil((100 - gjState.progress) / 25));
+
+          const syReg = SUYEONHWA_LOTUS_REGIMENT;
+          const syState = getSpecialRegimentState(syReg.id, specialRegiments);
+          const syAssignedId = syState.unlocked ? syState.assignedHeroId : undefined;
+          const syAssignedTpl = syAssignedId ? HERO_TEMPLATES[syAssignedId] : undefined;
+          const syHeirloomActive = isSpecialRegimentHeirloomHero(syReg.id, syAssignedId);
+          const syBonuses = getSpecialRegimentBonusesForLevel(syReg.id, syState.level, syHeirloomActive);
+          const syBonusRows = formatRegimentStats(syBonuses.totals);
+          const syTrainGold = syReg.trainGold ?? 195;
+          const syLvUpSteps = Math.max(1, Math.ceil((100 - syState.progress) / 25));
 
           const normEmblems = normalizeMasterEmblemsState(masterEmblems);
           const selectedEmblemDef =
@@ -4533,6 +4555,285 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                 </div>
               </section>
 
+              {/* 1-C. 소연화 명장 전용 특수 병종 (청련비창군) */}
+              <section
+                data-testid="suyeonhwa-special-regiment"
+                className="rounded-lg border-2 border-[#E06A6A] bg-gradient-to-br from-[#2B1115] via-[#1C0C0F] to-[#12080A] p-3 @xl:p-4 space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#6E2C36]">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-[#FCA5A5]" />
+                    <h3 className="font-display text-sm @xl:text-base font-bold text-[#FFE2E2]">
+                      소연화 명장 전용 병종 · {syReg.name} ({syReg.hanja})
+                    </h3>
+                    <span className="px-2 py-0.5 rounded border border-[#9E424F] bg-[#36151B] text-[10.5px] font-mono-num text-[#FCA5A5]">
+                      Lv.{syState.level} / {MAX_REGIMENT_LEVEL}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    {syState.level >= MAX_REGIMENT_LEVEL && syState.progress >= 100 ? (
+                      <span className="px-3 py-1 rounded border border-[#55B985] bg-[#163022] text-[#87E6B0] font-bold">
+                        정예 훈련 완수
+                      </span>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (gold < syTrainGold) {
+                              setSpecialRegFeedback({
+                                text: `${syReg.name} 훈련에는 은화 ${syTrainGold.toLocaleString()}가 필요합니다.`,
+                                tone: 'WARN',
+                              });
+                              return;
+                            }
+                            const ok = onTrainRegiment?.(syReg.id, syTrainGold, 1) ?? false;
+                            if (ok) {
+                              setSpecialRegFeedback({
+                                text: `${syReg.name} 훈련 완료 (+25%)`,
+                                tone: 'INFO',
+                              });
+                            }
+                          }}
+                          className="px-3 py-1.5 rounded bg-gradient-to-b from-[#A83848] to-[#72202C] hover:brightness-110 border border-[#FCA5A5]/80 text-[#FFF0F0] font-bold cursor-pointer"
+                        >
+                          훈련 +25% (은화 {syTrainGold})
+                        </button>
+                        {syLvUpSteps > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const need = syTrainGold * syLvUpSteps;
+                              if (gold < need) {
+                                setSpecialRegFeedback({
+                                  text: `일괄 훈련에는 은화 ${need.toLocaleString()}가 필요합니다.`,
+                                  tone: 'WARN',
+                                });
+                                return;
+                              }
+                              const ok = onTrainRegiment?.(syReg.id, syTrainGold, syLvUpSteps) ?? false;
+                              if (ok) {
+                                setSpecialRegFeedback({
+                                  text: `${syReg.name} +1레벨 일괄 훈련 완료!`,
+                                  tone: 'INFO',
+                                });
+                              }
+                            }}
+                            className="px-3 py-1.5 rounded border border-[#FCA5A5] bg-[#36151B] hover:brightness-110 text-[#FFE2E2] font-bold cursor-pointer"
+                          >
+                            +1레벨 (은화 {(syTrainGold * syLvUpSteps).toLocaleString()})
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 @xl:grid-cols-[240px_1fr] gap-3">
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => inspectRegiment(syReg.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        inspectRegiment(syReg.id);
+                      }
+                    }}
+                    title={`${syReg.name} 상세 정보`}
+                    className="relative rounded-lg overflow-hidden border-2 border-[#E06A6A] hover:border-[#FCA5A5] bg-[#1A0B0E] aspect-[3/4] max-w-[260px] mx-auto @xl:max-w-none @xl:aspect-auto w-full min-h-[250px] flex flex-col justify-between cursor-pointer transition-colors"
+                  >
+                    <SmartImg
+                      src={syReg.imageUrl}
+                      alt=""
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-40 scale-110 @xl:hidden"
+                    />
+                    <SmartImg
+                      src={syReg.imageUrl}
+                      alt={syReg.name}
+                      className="absolute inset-0 w-full h-full object-contain @xl:object-cover @xl:object-top"
+                    />
+                    <div className="relative z-10 m-2 px-2 py-1 rounded bg-[#1A0A0D]/85 border border-[#E06A6A] flex items-center justify-between text-xs font-bold text-[#FFE2E2]">
+                      <span>오 · 청련 비창</span>
+                      <span className="font-mono-num">진도 {syState.progress}%</span>
+                    </div>
+                    <div className="relative z-10 mt-auto p-2.5 bg-gradient-to-t from-[#120709] via-[#120709]/90 to-transparent text-center">
+                      <div className="text-xs font-bold text-[#FCA5A5]">
+                        {syAssignedTpl && syAssignedId ? (
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              inspectHero(syAssignedId);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                inspectHero(syAssignedId);
+                              }
+                            }}
+                            className="hover:underline cursor-pointer"
+                          >
+                            {`${syHeirloomActive ? '★전승 지휘' : '전담 지휘'} · ${syAssignedTpl.name}`}
+                          </span>
+                        ) : (
+                          '미배속 (소연화 전용)'
+                        )}
+                      </div>
+                      <div className="text-[11px] text-[#F5C5C5] mt-0.5">{syReg.suitability}</div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2.5 text-xs">
+                    <p className="text-[#F5E0E0] leading-relaxed">{syReg.description}</p>
+                    <div className="p-2.5 rounded border border-[#6E3039] bg-[#1A0C0F] space-y-1">
+                      <div className="font-bold text-[#FCA5A5]">
+                        {syReg.heirloomFeatureName} ({syHeirloomActive ? '소연화 전승 각성 발동 중' : '소연화 배속 시 전승 개방'})
+                      </div>
+                      <p className="text-[11px] text-[#EBC8C8] leading-relaxed">
+                        {syReg.heirloomFeatureDesc}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {syBonusRows.map((r) => (
+                          <span
+                            key={r.label}
+                            className="px-2 py-0.5 rounded border border-[#7D3A44] bg-[#140A0C] font-mono-num text-[11px] text-[#8AE8B8]"
+                          >
+                            {r.label} {r.value}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    {syReg.grantedSkillIds && (
+                      <div className="grid grid-cols-1 @md:grid-cols-3 gap-1.5">
+                        {syReg.grantedSkillIds.map((sid) => {
+                          const sk = SKILLS[sid];
+                          if (!sk) return null;
+                          return (
+                            <button
+                              key={sid}
+                              type="button"
+                              onClick={() => inspectSkill(sid, syState.level, syAssignedId)}
+                              className="p-2 rounded border border-[#73353E] hover:border-[#FCA5A5] bg-[#170A0D] text-left space-y-0.5 cursor-pointer transition-colors"
+                            >
+                              <div className="flex items-center justify-between font-bold text-[11px]">
+                                <span className="text-[#FCA5A5]">{sk.name}</span>
+                                <span className="text-[#F5B041]">
+                                  {sk.isPassive ? '패시브' : `SP ${sk.spCost}`}
+                                </span>
+                              </div>
+                              <p className="text-[10px] text-[#DFB8B8] leading-snug">
+                                {sk.scalingDetail}
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div className="p-2.5 rounded border border-[#6E3039] bg-[#1A0C0F] space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-[#FECACA]">
+                          전담 지휘 장수 배속 (명장 소연화 전용)
+                        </span>
+                        {syAssignedTpl && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const res = onAssignRegiment?.(syReg.id, undefined);
+                              if (res?.ok) {
+                                setSpecialRegFeedback({
+                                  text: `${syReg.name} 지휘 배속을 해제했습니다.`,
+                                  tone: 'INFO',
+                                });
+                              }
+                            }}
+                            className="px-2 py-0.5 rounded border border-[#73423C] bg-[#2B1715] text-[10.5px] font-bold text-[#F5ABA2] cursor-pointer"
+                          >
+                            {syAssignedTpl.name} 배속 해제
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-2 @md:grid-cols-4 gap-1.5 max-h-[120px] overflow-y-auto pr-1">
+                        {sySortedRosterHeroes.map((hero) => {
+                          const hTpl = HERO_TEMPLATES[hero.id];
+                          if (!hTpl) return null;
+                          const isHere = syAssignedId === hero.id;
+                          const isSY = hero.id === 'suyeonhwa';
+                          return (
+                            <button
+                              key={hero.id}
+                              type="button"
+                              data-testid={`assign-sy-${hero.id}`}
+                              onClick={() => {
+                                const res = onAssignRegiment?.(syReg.id, isHere ? undefined : hero.id);
+                                if (!res) return;
+                                setSpecialRegFeedback({
+                                  text: res.ok
+                                    ? isHere
+                                      ? `${syReg.name} 배속 해제`
+                                      : `${hTpl.name}에게 ${syReg.name} 배속 완료!`
+                                    : res.reason ?? '배속할 수 없습니다.',
+                                  tone: res.ok ? 'INFO' : 'WARN',
+                                });
+                              }}
+                              className={`px-2 py-1.5 rounded border text-left text-xs font-bold cursor-pointer flex items-center justify-between gap-1 ${
+                                isHere
+                                  ? 'border-[#6AD19E] bg-[#173021] text-[#E6FFF0]'
+                                  : isSY
+                                  ? 'border-[#FCA5A5] bg-[#36151B] text-[#FFE2E2]'
+                                  : 'border-[#592930] bg-[#170A0D] text-[#D8BEBE] hover:border-[#FCA5A5]'
+                              }`}
+                            >
+                              <span className="flex items-center gap-1.5 min-w-0">
+                                <span
+                                  role="button"
+                                  tabIndex={0}
+                                  title={`${hTpl.name} 상세 정보`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    inspectHero(hero.id);
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      inspectHero(hero.id);
+                                    }
+                                  }}
+                                  className="w-5 h-5 rounded overflow-hidden border border-[#E06A6A]/80 hover:border-[#FCA5A5] shrink-0 bg-[#170A0D]"
+                                >
+                                  <SmartImg
+                                    src={resolveHeroPortraitUrl(hero, { inventory, specialRegiments })}
+                                    alt={hTpl.name}
+                                    className="w-full h-full object-cover"
+                                    style={getPortraitImgStyle(
+                                      resolveHeroPortraitUrl(hero, { inventory, specialRegiments }),
+                                      'square'
+                                    )}
+                                  />
+                                </span>
+                                <span className="truncate">
+                                  {hTpl.name}
+                                  {isSY ? ' ★' : ''}
+                                </span>
+                              </span>
+                              <span className="text-[11px] shrink-0">
+                                {isHere ? '해제' : '배속'}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
               {/* 2. 명장 전용 증표 UI (총 6개) */}
               <section
                 data-testid="master-emblems-panel"
@@ -4768,7 +5069,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-[#F3CA67]">
-                        명장 전용 장착 (공손찬 · 장량 · 곽가 전용 · 최대 3개)
+                        명장 전용 장착 (공손찬 · 장량 · 곽가 · 소연화 전용 · 최대 3개)
                       </span>
                       {selectedEmblemState.assignedHeroId && (
                         <button
@@ -4795,7 +5096,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                       </div>
                     ) : ownedMasterHeroes.length === 0 ? (
                       <div className="p-3 rounded border border-dashed border-[#543D24] text-center text-[#A59277]">
-                        보유 중인 명장(공손찬 · 장량 · 곽가)이 없습니다. 장수 모집에서 명장을 영입하세요.
+                        보유 중인 명장(공손찬 · 장량 · 곽가 · 소연화)이 없습니다. 장수 모집에서 명장을 영입하세요.
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 @sm:grid-cols-2 gap-1.5">

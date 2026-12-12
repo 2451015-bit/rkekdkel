@@ -251,7 +251,7 @@ export interface GachaPullResult {
   isMaster: boolean;
   materialGain: number;
   sealGain: number;
-  baseGrade: 'B' | 'A' | 'S';
+  baseGrade: 'B' | 'A' | 'S' | 'EX';
 }
 
 interface RecruitModalProps {
@@ -1072,7 +1072,13 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                             {tpl.name}
                           </div>
                           <div className="text-[11px] font-mono-num text-[#B7A68E]">
-                            {res.isMaster ? '명장' : '신규 D등급'}
+                            {res.isMaster ? (
+                              '명장'
+                            ) : res.baseGrade === 'EX' ? (
+                              <span className="text-[#22D3EE] font-bold">천명(EX) · 신규 D등급</span>
+                            ) : (
+                              '신규 D등급'
+                            )}
                           </div>
                         </div>
                         {res.isNew ? (
@@ -1218,21 +1224,43 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                   );
                 })()}
 
-                {/* 일반 (양장 / 편장) Section */}
+                {/* 일반 (천명 EX / 정예 / 편장) Section */}
                 {(() => {
                   const visibleNormals = normalPoolHeroes.filter(
                     (h) => poolFaction === 'ALL' || h.faction === poolFaction
                   );
+                  const exPool = visibleNormals.filter((h) => h.baseGrade === 'EX');
                   const elitePool = visibleNormals.filter((h) => h.baseGrade === 'S' || h.baseGrade === 'A');
                   const standardPool = visibleNormals.filter((h) => h.baseGrade === 'B');
                   return (
                     <>
+                      {exPool.length > 0 && (
+                        <div className="space-y-2">
+                          <div className="flex items-center gap-3 pb-1 border-b border-[#255A6B]">
+                            <Crown className="w-4 h-4 text-[#22D3EE]" />
+                            <span className="text-sm font-extrabold text-[#A5F3FC]">천명(EX) 영웅</span>
+                            <span className="text-xs font-mono-num font-bold text-[#67E8F9]">
+                              종합 확률: {activeBanner !== 'STANDARD' ? '3.50%' : '4.00%'} · EX 승급 해금
+                            </span>
+                          </div>
+                          <div
+                            className={`grid ${
+                              compact
+                                ? 'grid-cols-6 gap-2'
+                                : 'grid-cols-3 @sm:grid-cols-5 @md:grid-cols-7 gap-2.5'
+                            }`}
+                          >
+                            {exPool.map((h) => renderPoolHeroCard(h.id))}
+                          </div>
+                        </div>
+                      )}
+
                       <div className="space-y-2">
                         <div className="flex items-center gap-3 pb-1 border-b border-[#5C4633]">
                           <Shield className="w-4 h-4 text-[#A97BE6]" />
                           <span className="text-sm font-extrabold text-[#EFE5D1]">일반 · 정예 장수</span>
                           <span className="text-xs font-mono-num font-bold text-[#DFD0B7]">
-                            종합 확률: {activeBanner !== 'STANDARD' ? '33.82%' : '34.50%'}
+                            종합 확률: {activeBanner !== 'STANDARD' ? '30.32%' : '30.50%'}
                           </span>
                         </div>
                         <div
@@ -1358,7 +1386,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                         <Crown className="w-7 h-7 text-[#8A704E] opacity-70" />
                         <div className="font-bold text-[#DFCEB3]">보유 중인 명장이 없습니다</div>
                         <div className="text-[11px] text-[#A8967E]">
-                          명장각은 명장 전용 공간입니다. 명장 모집에서 공손찬·장량을 영입하면 금색 테두리 초상화로 표시됩니다.
+                          명장각은 명장 전용 공간입니다. 명장 모집에서 공손찬·장량·곽가·소연화를 영입하면 금색 테두리 초상화로 표시됩니다.
                         </div>
                       </div>
                     ) : (
@@ -1870,7 +1898,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                         const tier: HeroPromotionTier = h.promotionTier ?? 0;
                         const borderMeta = getHeroBorderMeta(h.id, tier, 0);
                         const mats = heroMaterials[h.id] ?? 0;
-                        const nextCost = getNextPromotionCost(tier);
+                        const nextCost = getNextPromotionCost(tier, tpl.baseGrade);
                         const canMat =
                           nextCost !== null &&
                           mats >= nextCost.materialCost &&
@@ -1952,8 +1980,8 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                                 </button>
                               </div>
                             ) : (
-                              <div className="text-[11px] font-bold text-[#FF7D5F]">
-                                S등급 최고 달성
+                              <div className="text-[11px] font-bold" style={{ color: borderMeta.borderColor }}>
+                                {tier >= 5 ? '천명(EX) 최고 달성' : 'S등급 최고 달성'}
                               </div>
                             )}
                           </div>
@@ -2040,14 +2068,15 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                   <>
                     <div className="p-3 rounded bg-[#1E1610] border border-[#544130] space-y-1.5">
                       <div className="font-extrabold text-[#F5D689]">등급 및 뽑기 확률</div>
-                      <div>· 명장 (공손찬 · 장량, 각 픽업 배너 70% 집중): 2.50% (명장 픽업) / 1.50% (상시)</div>
-                      <div>· 일반 정예 장수 (S/A 풀): 33.82% · 편장 (B 풀): 63.68%</div>
+                      <div>· 명장 (공손찬·장량·곽가·소연화, 각 픽업 배너 70% 집중): 2.50% (명장 픽업) / 1.50% (상시)</div>
+                      <div>· 천명(EX) 영웅 (EX 풀): 3.50% (픽업) / 4.00% (상시)</div>
+                      <div>· 일반 정예 장수 (S/A 풀): 30.32% (픽업) / 30.50% (상시) · 편장 (B 풀): 63.68%</div>
                       <div>· 5회 모집마다 최소 정예 장수 1명 보장, 60회 모집 시 명장 확정!</div>
                     </div>
                     <div className="p-3 rounded bg-[#1E1610] border border-[#544130] space-y-1.5">
-                      <div className="font-extrabold text-[#5FD397]">D → C → B → A → S 승급 규칙</div>
-                      <div>· 일반 장수는 처음 모집 시 모두 D등급으로 합류합니다.</div>
-                      <div>· 중복 모집 시 해당 장수의 조각(+1)을 얻어 S등급까지 승급합니다.</div>
+                      <div className="font-extrabold text-[#5FD397]">D → C → B → A → S → 천명(EX) 승급 규칙</div>
+                      <div>· 모든 장수는 처음 모집 시 D등급으로 합류합니다.</div>
+                      <div>· 일반 장수는 S등급까지, 천명(EX) 영웅은 S등급 이후 천명(EX)까지 추가 승급이 개방됩니다.</div>
                       <div>· 명장은 금색 테두리로 구분되며 명장각에서 성급을 승급합니다.</div>
                     </div>
                   </>

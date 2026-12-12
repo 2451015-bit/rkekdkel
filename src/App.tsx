@@ -793,7 +793,8 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
         }
       }
       const rawTier = typeof h.promotionTier === 'number' ? h.promotionTier : 0;
-      const safeTier = Math.max(0, Math.min(4, rawTier)) as HeroInstance['promotionTier'];
+      const maxTier = tpl.baseGrade === 'EX' ? 5 : 4;
+      const safeTier = Math.max(0, Math.min(maxTier, rawTier)) as HeroInstance['promotionTier'];
       const gongsunMasterRank = isMasterEligibleHero(hid)
         ? getGongsunMasterRank({ id: hid, gongsunMasterRank: h.gongsunMasterRank })
         : undefined;
@@ -1713,6 +1714,9 @@ export default function App() {
 
     const allHeroes = Object.values(HERO_TEMPLATES);
     const masterPool = allHeroes.filter((h) => isMasterEligibleHero(h.id));
+    const exPool = allHeroes.filter(
+      (h) => !isMasterEligibleHero(h.id) && h.baseGrade === 'EX'
+    );
     const elitePool = allHeroes.filter(
       (h) => !isMasterEligibleHero(h.id) && (h.baseGrade === 'S' || h.baseGrade === 'A')
     );
@@ -1735,7 +1739,8 @@ export default function App() {
       bannerId === 'PICKUP_GUOJIA' ||
       bannerId === 'PICKUP_SUYEONHWA';
     const masterRate = isPickupBanner ? 2.5 : 1.5;
-    const eliteRate = isPickupBanner ? 33.82 : 34.5;
+    const exRate = isPickupBanner ? 3.5 : 4.0;
+    const eliteRate = isPickupBanner ? 30.32 : 30.5;
 
     for (let i = 0; i < count; i++) {
       pityCount += 1;
@@ -1743,20 +1748,23 @@ export default function App() {
 
       const roll = Math.random() * 100;
       let pickedMaster = false;
+      let pickedEx = false;
       let pickedElite = false;
 
       if (pityCount >= 60 && masterPool.length > 0) {
         pickedMaster = true;
       } else if (roll < masterRate && masterPool.length > 0) {
         pickedMaster = true;
-      } else if (highPityCount >= 5 || roll < masterRate + eliteRate) {
+      } else if (roll < masterRate + exRate && exPool.length > 0) {
+        pickedEx = true;
+      } else if (highPityCount >= 5 || roll < masterRate + exRate + eliteRate) {
         pickedElite = true;
       }
 
       if (pickedMaster) {
         pityCount = 0;
         highPityCount = 0;
-      } else if (pickedElite) {
+      } else if (pickedEx || pickedElite) {
         highPityCount = 0;
       }
 
@@ -1778,6 +1786,8 @@ export default function App() {
         } else {
           picked = masterPool[Math.floor(Math.random() * masterPool.length)];
         }
+      } else if (pickedEx && exPool.length > 0) {
+        picked = exPool[Math.floor(Math.random() * exPool.length)];
       } else {
         const candidatePool = pickedElite
           ? elitePool.length > 0
@@ -1796,7 +1806,7 @@ export default function App() {
 
       if (!alreadyOwned) {
         nextRoster[picked.id] = createHeroInstance(picked.id);
-        sealGain = isMaster ? 3 : picked.baseGrade === 'S' ? 2 : picked.baseGrade === 'A' ? 1 : 0;
+        sealGain = isMaster ? 3 : picked.baseGrade === 'EX' ? 3 : picked.baseGrade === 'S' ? 2 : picked.baseGrade === 'A' ? 1 : 0;
         bonusSeals += sealGain;
         if (nextSlots.length < MAX_DEPLOY_UNITS) {
           nextSlots = buildAutoFormationSlots(nextRoster, [
@@ -1832,21 +1842,26 @@ export default function App() {
       });
     }
 
-    playSfx(results.some((r) => r.isMaster || r.isNew) ? 'levelup' : 'skill');
+    playSfx(results.some((r) => r.isMaster || r.baseGrade === 'EX' || r.isNew) ? 'levelup' : 'skill');
 
     setSave((prev) => {
       let nextChronicle: WarChronicleEntry[] = prev.warChronicle ?? [];
       for (const r of results) {
-        if (r.isNew && (r.isMaster || r.baseGrade === 'S')) {
+        if (r.isNew && (r.isMaster || r.baseGrade === 'EX' || r.baseGrade === 'S')) {
           const tpl = HERO_TEMPLATES[r.heroId];
+          const heroTitle = r.isMaster
+            ? '천하 명장'
+            : r.baseGrade === 'EX'
+            ? '천명(EX) 영웅'
+            : 'S급 명장';
           nextChronicle = appendWarChronicleEntry(
             nextChronicle,
             createWarChronicleEntry({
               day: prev.day,
               category: 'RECRUIT',
               title: `${tpl?.name ?? r.heroId} 등용`,
-              detail: `${r.isMaster ? '천하 명장' : 'S급 명장'} ${tpl?.name ?? r.heroId} 장수가 막하에 합류했습니다.`,
-              eraBadge: r.isMaster ? '명장 등용' : '호걸 귀순',
+              detail: `${heroTitle} ${tpl?.name ?? r.heroId} 장수가 막하에 합류했습니다.`,
+              eraBadge: r.isMaster ? '명장 등용' : r.baseGrade === 'EX' ? '천명 강림' : '호걸 귀순',
               milestoneKey: `recruit_${r.heroId}`,
             })
           );
@@ -1920,7 +1935,7 @@ export default function App() {
       const tpl = HERO_TEMPLATES[heroId];
       if (!h || !tpl) return prev;
       const currentTier = h.promotionTier ?? 0;
-      const cost = getNextPromotionCost(currentTier);
+      const cost = getNextPromotionCost(currentTier, tpl.baseGrade);
       if (!cost || prev.gold < cost.goldCost) return prev;
 
       const mats = prev.heroMaterials[heroId] ?? 0;
@@ -4573,7 +4588,7 @@ export default function App() {
       const candidates = save.inventory.filter((item) => {
         if (occupiedByOthers.has(item.instanceId)) return false;
         const tpl = ITEM_TEMPLATES[item.templateId];
-        if (!tpl || tpl.slot !== slot) return false;
+        if (!tpl || tpl.slot !== slot || tpl.masterUiOnly) return false;
         return canHeroUseExclusiveItem(heroId, item.templateId);
       });
       if (candidates.length === 0) continue;
