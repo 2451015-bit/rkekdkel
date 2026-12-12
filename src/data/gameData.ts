@@ -146,10 +146,10 @@ export const MILITARY_BOOK_DROPS: Record<MilitaryBookGrade, MilitaryBookDropDef>
   },
 };
 
-export const MASTER_ELIGIBLE_HERO_IDS = ['gongsunzan', 'zhangliang', 'guojia'] as const;
+export const MASTER_ELIGIBLE_HERO_IDS = ['gongsunzan', 'zhangliang', 'guojia', 'suyeonhwa'] as const;
 
 export function isMasterEligibleHero(heroId: string): boolean {
-  return heroId === 'gongsunzan' || heroId === 'zhangliang' || heroId === 'guojia';
+  return heroId === 'gongsunzan' || heroId === 'zhangliang' || heroId === 'guojia' || heroId === 'suyeonhwa';
 }
 
 export const FORMATION_GRADE_DEFS: {
@@ -780,21 +780,224 @@ export const GUOJIA_BIOGRAPHY = {
   ],
 };
 
+// === 소연화(蘇蓮華 · 청월) 오나라 화염 창극 명장(名將) 시스템 ===
+export const SUYEONHWA_BASE_MASTER_TRAIT = {
+  title: '청련만화의 기백',
+  description:
+    '임의의 병종을 장착해도 주장 효과를 획득하며, 창·기병 운용과 화염 연화 창무로 전열을 꿰뚫고 아군 사기를 고취시키는 전용 광역 전술 [청련월화 · 만화파진]을 발휘합니다.',
+} as const;
+
+export const SUYEONHWA_MASTER_SKILL_META = {
+  id: 'tac_cheongyeon_pajin',
+  name: '청련월화 · 만화파진',
+  spCost: 100,
+  cooldown: 3,
+  range: 2,
+  aoeRadius: 2,
+  maxLevel: 90,
+  baseNonAdaptivePct: 24.0,
+  baseAdaptivePct: 16.0,
+} as const;
+
+export const SUYEONHWA_MASTER_RANKS: GongsunMasterRankDef[] = [
+  {
+    rank: 1,
+    badgeLabel: '소연화',
+    starCount: 1,
+    tierTone: 'COPPER',
+    displayName: '소연화 ★ (동 1성)',
+    costType: 'SHARD',
+    costCount: 1,
+    prevSkillCap: 10,
+    nextSkillCap: 20,
+    traitTitle: '청련 파갑 섬격',
+    traitDescription:
+      '명장 전술 [청련월화 · 만화파진]의 방어 관통력이 +10% 증가하고 피격 적의 [공격 상승] 버프를 해제합니다.',
+  },
+  {
+    rank: 2,
+    badgeLabel: '소연화',
+    starCount: 2,
+    tierTone: 'COPPER',
+    displayName: '소연화 ★★ (동 2성)',
+    costType: 'FACTION',
+    costCount: 1,
+    prevSkillCap: 20,
+    nextSkillCap: 30,
+    traitTitle: '유성 신법 개전',
+    traitDescription:
+      '전투 개시 시 개전 기력 SP +15와 상시 회피율 +5%를 획득합니다.',
+  },
+  {
+    rank: 3,
+    badgeLabel: '소연화',
+    starCount: 0,
+    tierTone: 'GOLD',
+    displayName: '소연화 (금 무별)',
+    costType: 'SHARD',
+    costCount: 2,
+    prevSkillCap: 30,
+    nextSkillCap: 40,
+    traitTitle: '홍련 호신 창무',
+    traitDescription:
+      '[청련월화 · 만화파진] 시전 후 자신은 잃은 병력 15% 회복과 2턴 [공격 상승] · [보호막]을 얻습니다.',
+  },
+  {
+    rank: 4,
+    badgeLabel: '소연화',
+    starCount: 1,
+    tierTone: 'GOLD',
+    displayName: '소연화 ★ (금 1성)',
+    costType: 'FACTION',
+    costCount: 1,
+    prevSkillCap: 40,
+    nextSkillCap: 50,
+    traitTitle: '업화 연화 특공',
+    traitDescription:
+      '[화상] 또는 [사기 저하] 상태의 적에게 가하는 물리 공격 피해량이 +14% 증가합니다.',
+  },
+  {
+    rank: 5,
+    badgeLabel: '소연화',
+    starCount: 2,
+    tierTone: 'GOLD',
+    displayName: '소연화 ★★ (금 2성)',
+    costType: 'SHARD',
+    costCount: 2,
+    prevSkillCap: 50,
+    nextSkillCap: 60,
+    traitTitle: '창해선봉 대진',
+    traitDescription:
+      '창병 또는 기병 계열 병종 편성 시 물리 공격 +20 · 방어 +16을 얻고 [청련월화 · 만화파진]이 적 [보호막]을 관통 해제합니다.',
+  },
+  {
+    rank: 6,
+    badgeLabel: '소연화',
+    starCount: 0,
+    tierTone: 'RED',
+    displayName: '소연화 (적 무별)',
+    costType: 'SHARD',
+    costCount: 2,
+    prevSkillCap: 60,
+    nextSkillCap: 70,
+    traitTitle: '만화 신창 승화',
+    traitDescription:
+      '추가 무력 1포인트당 물리 공격력 +1, 추가 민첩 1포인트당 속도 +0.8·치명타 +0.25%가 추가로 상승합니다.',
+  },
+  {
+    rank: 7,
+    badgeLabel: '소연화',
+    starCount: 1,
+    tierTone: 'RED',
+    displayName: '소연화 ★ (적 1성)',
+    costType: 'FACTION',
+    costCount: 3,
+    prevSkillCap: 70,
+    nextSkillCap: 80,
+    traitTitle: '청월 불굴 갑주',
+    traitDescription:
+      '추가 속성 2포인트당 최대 병력 상한이 +100(최대 +1600) 증가하고, 피격 피해 경감 +6%를 획득합니다.',
+  },
+  {
+    rank: 8,
+    badgeLabel: '소연화',
+    starCount: 2,
+    tierTone: 'RED',
+    displayName: '소연화 ★★ (적 2성)',
+    costType: 'SHARD',
+    costCount: 2,
+    prevSkillCap: 80,
+    nextSkillCap: 90,
+    traitTitle: '만화파진 · 백련연무 극의',
+    traitDescription:
+      '[청련월화 · 만화파진] 적중 후 반경 1칸 내 적에게 45% 위력의 2차 [연화 회선참]을 추가 발동하고 주위 2칸 아군에게 2턴 [공격 상승]·기력 SP +10을 전파합니다.',
+  },
+];
+
+export const SUYEONHWA_MASTER_SKILL_LEVELS: GongsunMasterSkillLevelDef[] = (() => {
+  const list: GongsunMasterSkillLevelDef[] = [];
+  let nonAdapt = 24.0;
+  let adapt = 16.0;
+  let nonMileStep = 0;
+
+  for (let lv = 1; lv <= 90; lv++) {
+    if (lv === 1) {
+      list.push({
+        level: 1,
+        bookCost: 0,
+        nonAdaptivePct: 24.0,
+        adaptivePct: 16.0,
+        deltaNonAdaptivePct: 0,
+        deltaAdaptivePct: 0,
+        isMilestonePassive: false,
+        effectText:
+          '2칸 사거리 내 적진 반경 2칸을 화염 연화 창무로 휩쓸어 광역 물리 피해와 2턴 [화상]·[사기 저하]를 부여합니다.',
+      });
+      continue;
+    }
+    const isMile = lv % 10 === 0;
+    const bookCost = computeGongsunBookCost(lv);
+    if (isMile) {
+      const milestoneText = '분노치 상한이 10 증가하고 청련월화 창격 관통력과 전선 돌격력이 상승합니다.';
+      list.push({
+        level: lv,
+        bookCost,
+        nonAdaptivePct: Number(nonAdapt.toFixed(1)),
+        adaptivePct: Number(adapt.toFixed(1)),
+        deltaNonAdaptivePct: 0,
+        deltaAdaptivePct: 0,
+        isMilestonePassive: true,
+        milestoneText,
+        effectText: milestoneText,
+      });
+    } else {
+      nonMileStep += 1;
+      const dNon = 0.7;
+      const dAdapt = nonMileStep % 3 === 0 ? 0.5 : 0.4;
+      nonAdapt = Number((nonAdapt + dNon).toFixed(1));
+      adapt = Number((adapt + dAdapt).toFixed(1));
+      list.push({
+        level: lv,
+        bookCost,
+        nonAdaptivePct: nonAdapt,
+        adaptivePct: adapt,
+        deltaNonAdaptivePct: dNon,
+        deltaAdaptivePct: dAdapt,
+        isMilestonePassive: false,
+        effectText: `청련월화 · 만화파진 물리 피해율(비적응 +${dNon.toFixed(1)}% / 적응 +${dAdapt.toFixed(1)}%) 및 연화 화염 강타 위력이 강화됩니다.`,
+      });
+    }
+  }
+  return list;
+})();
+
+export const SUYEONHWA_BIOGRAPHY = {
+  title: '청련여장군 소연화(蘇蓮華 · 청월) 열전',
+  era: '오군 여항 출신 · 강동 비련창(飛蓮槍) 여걸 명장',
+  paragraphs: [
+    '소연화는 자가 청월(靑月)로 강동의 무예 명가 소씨 가문에서 태어나 일찍이 장창과 선봉 기마술을 통달한 신규 여걸 명장이다. 강동 수군과 육상 선봉대를 오가며 붉은 연꽃 문양의 용극(龍戟)을 휘둘러 전열을 꿰뚫어 “청련여장군”이라 불렸다.',
+    '전장에서는 뜨거운 화염 창무 [청련월화 · 만화파진]으로 적의 대형과 전의를 단번에 무너뜨리고, 아군의 투지를 끌어올려 강동의 깃발을 지켜내는 천하 명장이다.',
+  ],
+};
+
 export function getMasterBaseTrait(heroId: string) {
   if (heroId === 'zhangliang') return ZHANGLIANG_BASE_MASTER_TRAIT;
   if (heroId === 'guojia') return GUOJIA_BASE_MASTER_TRAIT;
+  if (heroId === 'suyeonhwa') return SUYEONHWA_BASE_MASTER_TRAIT;
   return GONGSUNZAN_BASE_MASTER_TRAIT;
 }
 
 export function getMasterSkillMeta(heroId: string) {
   if (heroId === 'zhangliang') return ZHANGLIANG_MASTER_SKILL_META;
   if (heroId === 'guojia') return GUOJIA_MASTER_SKILL_META;
+  if (heroId === 'suyeonhwa') return SUYEONHWA_MASTER_SKILL_META;
   return GONGSUNZAN_MASTER_SKILL_META;
 }
 
 export function getMasterRanksForHero(heroId: string): GongsunMasterRankDef[] {
   if (heroId === 'zhangliang') return ZHANGLIANG_MASTER_RANKS;
   if (heroId === 'guojia') return GUOJIA_MASTER_RANKS;
+  if (heroId === 'suyeonhwa') return SUYEONHWA_MASTER_RANKS;
   return GONGSUNZAN_MASTER_RANKS;
 }
 
@@ -802,12 +1005,14 @@ export function getMasterSkillLevelDef(heroId: string, level: number): GongsunMa
   const safe = Math.max(1, Math.min(90, Math.floor(level || 1)));
   if (heroId === 'zhangliang') return ZHANGLIANG_MASTER_SKILL_LEVELS[safe - 1];
   if (heroId === 'guojia') return GUOJIA_MASTER_SKILL_LEVELS[safe - 1];
+  if (heroId === 'suyeonhwa') return SUYEONHWA_MASTER_SKILL_LEVELS[safe - 1];
   return GONGSUNZAN_MASTER_SKILL_LEVELS[safe - 1];
 }
 
 export function getMasterBiography(heroId: string) {
   if (heroId === 'zhangliang') return ZHANGLIANG_BIOGRAPHY;
   if (heroId === 'guojia') return GUOJIA_BIOGRAPHY;
+  if (heroId === 'suyeonhwa') return SUYEONHWA_BIOGRAPHY;
   return GONGSUNZAN_BIOGRAPHY;
 }
 
@@ -6304,6 +6509,27 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     scalingDetail: '조건부 발동(SP 100 · 재사용 4턴) · 반경 2칸 수계 책략 + 진형 와해(보스 제어 저항)',
     learnableFamilies: 'ALL',
   },
+  tac_cheongyeon_pajin: {
+    id: 'tac_cheongyeon_pajin',
+    name: '청련월화 · 만화파진',
+    baseGrade: 'SS',
+    gradeLabel: '소연화 명장 스킬',
+    levelSystem: 'NONE',
+    type: 'PHYSICAL',
+    element: 'FIRE',
+    spCost: 100,
+    cooldown: 3,
+    range: 2,
+    aoeRadius: 2,
+    powerRatio: 1.36,
+    statusEffect: 'BURN',
+    statusDuration: 2,
+    isNewSkill: true,
+    description:
+      '소연화 전용 명장 전술. 2칸 내 적진과 반경 2칸을 화염 연화 창무로 강타하여 막대한 물리 피해와 2턴 [화상]·[사기 저하]를 가하고 명장 등급에 따라 자가 회복 및 연쇄 파진을 발동합니다.',
+    scalingDetail: '명장비결 레벨에 따라 비적응(24%~) · 적응(16%~) 피해율 강화 · 반경 2칸 화상/사기저하',
+    learnableFamilies: 'ALL',
+  },
   stg_nancham: {
     id: 'stg_nancham',
     name: '난참',
@@ -6991,6 +7217,144 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     description:
       '죽음 앞에서도 고개를 숙이지 않았던 진궁의 마지막 각성 계책! 반경 2칸 적의 버프를 모조리 해제하고 2턴 [혼란]과 대피해를 입히며 SP +14를 회복합니다.',
     scalingDetail: 'MAG × 2.06 (반경 2칸) + 적 버프 해제 + 2턴 [혼란] + SP +14',
+    learnableFamilies: 'ALL',
+  },
+  sig_huangzhong_hundred_pace: {
+    id: 'sig_huangzhong_hundred_pace',
+    name: '백보천양 · 금궁필중',
+    baseGrade: 'S',
+    isNewSkill: true,
+    type: 'PHYSICAL',
+    element: 'METAL',
+    spCost: 22,
+    cooldown: 2,
+    range: 4,
+    aoeRadius: 0,
+    powerRatio: 1.82,
+    statusEffect: 'ROUT',
+    statusDuration: 1,
+    critRateBonus: 20,
+    isRangedAttackSkill: true,
+    description:
+      '백 발 백중의 노익장 황충이 사거리 4칸에서 쏘아 올리는 필중 신시. 치명타 +20% 보정과 함께 1턴 [궤주]를 가합니다.',
+    scalingDetail: 'ATK × 1.82 (사거리 4 · 치명 +20%) + 1턴 [궤주]',
+    learnableFamilies: ['ARCHER', 'CAVALRY'],
+  },
+  awk_huangzhong_dingjun_sunfall: {
+    id: 'awk_huangzhong_dingjun_sunfall',
+    name: '각성 · 정군산 낙일신시',
+    baseGrade: 'SS',
+    isAwakenedUltimate: true,
+    isNewSkill: true,
+    type: 'PHYSICAL',
+    element: 'METAL',
+    spCost: 36,
+    cooldown: 2,
+    range: 4,
+    aoeRadius: 1,
+    powerRatio: 2.22,
+    statusEffect: 'STUN',
+    statusDuration: 1,
+    critRateBonus: 22,
+    isRangedAttackSkill: true,
+    extraEffects: [
+      { kind: 'DISPEL_ENEMY_BUFFS' },
+      { kind: 'SELF_STATUS', status: 'ATK_UP', turns: 2, popupLabel: '노익장' },
+    ],
+    description:
+      '정군산의 하늘을 갈라 하후연을 베어 넘긴 황충의 각성 궁술! 적 진영 버프를 해제하고 반경 1칸 적을 1턴 [기절]시키며 자신은 2턴 [공격 상승]을 얻습니다.',
+    scalingDetail: 'ATK × 2.22 (사거리 4 · 반경 1 · 치명 +22%) + 적 버프 해제 + 1턴 [기절]',
+    learnableFamilies: 'ALL',
+  },
+  sig_xuchu_tiger_fury: {
+    id: 'sig_xuchu_tiger_fury',
+    name: '호치 파쇄대도',
+    baseGrade: 'S',
+    isNewSkill: true,
+    type: 'PHYSICAL',
+    element: 'EARTH',
+    spCost: 23,
+    cooldown: 2,
+    range: 1,
+    aoeRadius: 1,
+    powerRatio: 1.78,
+    statusEffect: 'MORALE_DOWN',
+    statusDuration: 2,
+    extraEffects: [{ kind: 'SELF_STATUS', status: 'DEF_UP', turns: 2, popupLabel: '호치 철갑' }],
+    description:
+      '조조의 곁을 지키는 호치 허저의 호쾌한 대도 회전참. 반경 1칸 적에게 2턴 [사기 저하]를 가하고 자신은 2턴 [방어 상승]을 획득합니다.',
+    scalingDetail: 'ATK × 1.78 (반경 1칸) + 2턴 [사기 저하] + 자가 2턴 [방어 상승]',
+    learnableFamilies: ['GUARDIAN', 'SPEAR', 'CAVALRY'],
+  },
+  awk_xuchu_naked_duel: {
+    id: 'awk_xuchu_naked_duel',
+    name: '각성 · 나체혈전 호치파천',
+    baseGrade: 'SS',
+    isAwakenedUltimate: true,
+    isNewSkill: true,
+    type: 'PHYSICAL',
+    element: 'EARTH',
+    spCost: 37,
+    cooldown: 2,
+    range: 1,
+    aoeRadius: 1,
+    powerRatio: 2.26,
+    statusEffect: 'STUN',
+    statusDuration: 1,
+    critRateBonus: 16,
+    extraEffects: [
+      { kind: 'SELF_STATUS', status: 'ATK_UP', turns: 2, popupLabel: '호치 각성' },
+      { kind: 'SELF_STATUS', status: 'SHIELD', turns: 2 },
+    ],
+    description:
+      '동관에서 갑옷마저 벗어던지고 맞섰던 허저의 각성 무쌍참! 반경 1칸 적을 1턴 [기절]시키고 자신에게 2턴 [공격 상승]·[보호막]을 전개합니다.',
+    scalingDetail: 'ATK × 2.26 (반경 1칸 · 치명 +16%) + 1턴 [기절] + 자가 공↑/보호막',
+    learnableFamilies: 'ALL',
+  },
+  sig_suyeonhwa_lotus_spear: {
+    id: 'sig_suyeonhwa_lotus_spear',
+    name: '홍련비무창',
+    baseGrade: 'S',
+    isNewSkill: true,
+    type: 'PHYSICAL',
+    element: 'FIRE',
+    spCost: 22,
+    cooldown: 2,
+    range: 2,
+    aoeRadius: 1,
+    powerRatio: 1.74,
+    statusEffect: 'BURN',
+    statusDuration: 2,
+    critRateBonus: 14,
+    extraEffects: [{ kind: 'SELF_SP', amount: 10, popupLabel: '연화 SP+10' }],
+    description:
+      '청련여장군 소연화의 유려한 화염 비창 연무! 2칸 사거리 반경 1칸 적에게 2턴 [화상]과 치명 강타를 입히고 기력 SP +10을 회수합니다.',
+    scalingDetail: 'ATK × 1.74 (사거리 2 · 반경 1 · 치명 +14%) + 2턴 [화상] + SP +10',
+    learnableFamilies: ['SPEAR', 'CAVALRY', 'GUARDIAN'],
+  },
+  awk_suyeonhwa_phoenix_lotus: {
+    id: 'awk_suyeonhwa_phoenix_lotus',
+    name: '각성 · 연화무쌍 파천무',
+    baseGrade: 'SS',
+    isAwakenedUltimate: true,
+    isNewSkill: true,
+    type: 'PHYSICAL',
+    element: 'FIRE',
+    spCost: 36,
+    cooldown: 2,
+    range: 2,
+    aoeRadius: 2,
+    powerRatio: 2.16,
+    statusEffect: 'BURN',
+    statusDuration: 3,
+    critRateBonus: 16,
+    extraEffects: [
+      { kind: 'SELF_STATUS', status: 'ATK_UP', turns: 2, popupLabel: '만화 각성' },
+      { kind: 'SELF_HEAL_PCT', pct: 0.16, minAmt: 16, popupLabel: '연화 회복' },
+    ],
+    description:
+      '소연화의 각성 극의! 반경 2칸 적진에 붉은 연꽃 창격을 몰아쳐 3턴 [화상]과 대피해를 입히고 자신은 병력 16% 회복과 2턴 [공격 상승]을 얻습니다.',
+    scalingDetail: 'ATK × 2.16 (반경 2칸 · 치명 +16%) + 3턴 [화상] + 자가 HP 16% 회복 & 공격↑',
     learnableFamilies: 'ALL',
   },
   reg_simgong_passive: {
@@ -11718,6 +12082,81 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     quote: '여포 장군이 내 계책 하나만 따랐어도 서주의 판도는 달라졌을 것이오. 이번 전장에선 내 수를 믿으시오.',
     bio: '조조의 진정한 본색을 보고 결별한 뒤 여포의 군사로 활약했던 실존 지략가 진궁. 화계와 교란 책략으로 적 진형을 무너뜨리는 전술에 능합니다.',
   },
+  huangzhong: {
+    id: 'huangzhong',
+    name: '황충',
+    courtesyName: '한승',
+    title: '촉한 오호대장군 · 노익장 신궁',
+    faction: 'SHU',
+    baseGrade: 'S',
+    portraitUrl: '/src/assets/images/hero_huangzhong_1797068787571.jpg',
+    element: 'METAL',
+    defaultClass: 'archer',
+    aptitude: { ARCHER: 'S', GUARDIAN: 'A', CAVALRY: 'A', SPEAR: 'A', STRATEGIST: 'B' },
+    baseStats: { str: 24, int: 13, ldr: 20, agi: 21 },
+    growthPerLevel: { str: 4, int: 2, ldr: 3, agi: 4 },
+    affectionCap: 98,
+    statCapBonus: { str: 16, agi: 12, ldr: 8 },
+    innateTraits: ['sharp_eye', 'unstoppable_might'],
+    awakenableTraits: ['one_vs_thousand', 'phantom_step'],
+    signatureSkillId: 'sig_huangzhong_hundred_pace',
+    awakenedSkillId: 'awk_huangzhong_dingjun_sunfall',
+    startingSkills: ['tac_rain_arrows', 'tac_crit_focus'],
+    recruitCostGold: 520,
+    recruitRequiredFame: 80,
+    quote: '백발이라 하여 내 활시위가 무딜 줄 알았느냐! 정군산을 울린 노익장의 신시를 보아라!',
+    bio: '촉한의 오호대장군 중 한 명으로 장사성에서 관우와 백합을 겨루고 한중 정군산에서 위군 명장 하후연을 베어 넘긴 불세출의 노장 신궁입니다.',
+  },
+  xuchu: {
+    id: 'xuchu',
+    name: '허저',
+    courtesyName: '중강',
+    title: '호치 · 조위 무위대장군',
+    faction: 'WEI',
+    baseGrade: 'S',
+    portraitUrl: '/src/assets/images/hero_xuchu_1797068787365.jpg',
+    element: 'EARTH',
+    defaultClass: 'blade_infantry',
+    aptitude: { GUARDIAN: 'S', SPEAR: 'A', CAVALRY: 'A', ARCHER: 'B', STRATEGIST: 'B' },
+    baseStats: { str: 25, int: 8, ldr: 22, agi: 16 },
+    growthPerLevel: { str: 5, int: 1, ldr: 4, agi: 3 },
+    affectionCap: 98,
+    statCapBonus: { str: 18, ldr: 14 },
+    innateTraits: ['one_vs_thousand', 'loyal_guardian'],
+    awakenableTraits: ['iron_bulwark', 'unstoppable_might'],
+    signatureSkillId: 'sig_xuchu_tiger_fury',
+    awakenedSkillId: 'awk_xuchu_naked_duel',
+    startingSkills: ['tac_iron_breaker', 'tac_iron_aegis'],
+    recruitCostGold: 520,
+    recruitRequiredFame: 80,
+    quote: '주공의 앞을 막아서는 놈은 누구든 내 대도로 두 동강 내주마! 호치 허저 나간다!',
+    bio: '맨손으로 소 두 마리를 끌던 천하장사이자 조조의 최측근 친위 무장. 동관 전투에서 마초와 나체 혈전을 벌이며 위군 진영을 지켜낸 호치(虎癡) 맹장입니다.',
+  },
+  suyeonhwa: {
+    id: 'suyeonhwa',
+    name: '소연화',
+    courtesyName: '청월',
+    title: '청련여장군 · 창해의 월영명장',
+    faction: 'WU',
+    baseGrade: 'S',
+    portraitUrl: '/src/assets/images/hero_suyeonhwa_1797068786731.jpg',
+    element: 'FIRE',
+    defaultClass: 'halberdier',
+    aptitude: { SPEAR: 'S', CAVALRY: 'S', GUARDIAN: 'A', ARCHER: 'A', STRATEGIST: 'A' },
+    baseStats: { str: 24, int: 17, ldr: 20, agi: 23 },
+    growthPerLevel: { str: 4, int: 3, ldr: 3, agi: 4 },
+    affectionCap: 100,
+    statCapBonus: { str: 18, agi: 16, ldr: 10 },
+    innateTraits: ['unstoppable_might', 'swift_raid'],
+    awakenableTraits: ['one_vs_thousand', 'phantom_step'],
+    signatureSkillId: 'sig_suyeonhwa_lotus_spear',
+    awakenedSkillId: 'awk_suyeonhwa_phoenix_lotus',
+    startingSkills: ['tac_spear_wall', 'tac_cavalry_charge'],
+    recruitCostGold: 620,
+    recruitRequiredFame: 95,
+    quote: '붉은 연꽃이 피는 곳에 적의 방진은 없다! 청련여장군 소연화, 전군을 이끌고 돌파하리라!',
+    bio: '강동의 무예 명가에서 탄생한 신규 여성 명장. 임의의 병종을 장착해도 주장 효과를 얻고, 전용 화염 창무 [청련월화 · 만화파진]으로 적진을 붕괴시키는 선봉 여걸입니다.',
+  },
 };
 
 /**
@@ -13090,6 +13529,87 @@ export const HISTORICAL_BONDS: Record<
     bonusLabel: '숙적 의식으로 책략 +10% · 동시 편성 시 기력 +6',
     isRival: true,
   },
+  [makePairKey('huangzhong', 'guanyu')]: {
+    category: 'RIVAL',
+    title: '장사 공방전 · 청룡과 금궁의 백합 승부',
+    initialAffinity: 135,
+    bonusLabel: '오호대장군 동시 출정 시 물리공격·치명타 +10%',
+    isRival: true,
+  },
+  [makePairKey('huangzhong', 'liubei')]: {
+    category: 'TRUST',
+    title: '한중왕의 신임 · 노익장의 충성',
+    initialAffinity: 165,
+    bonusLabel: '동시 출정 시 물리공격·통솔 +9% · 개전 기력 +6',
+  },
+  [makePairKey('huangzhong', 'zhaoyun')]: {
+    category: 'COMRADE',
+    title: '정군산의 협공 · 노장과 백룡',
+    initialAffinity: 160,
+    bonusLabel: '동시 전열 배치 시 원거리·돌격 치명타 +8%',
+  },
+  [makePairKey('huangzhong', 'fazheng')]: {
+    category: 'COMRADE',
+    title: '정군산 승전의 지모와 신시',
+    initialAffinity: 155,
+    bonusLabel: '동시 출정 시 물리공격 +8% · 책략 +8%',
+  },
+  [makePairKey('xuchu', 'caocao')]: {
+    category: 'OATH',
+    title: '조위의 불패 호위 · 패왕과 호치',
+    initialAffinity: 190,
+    bonusLabel: '인접 시 물리공격·방어 +12% · 반격 위력 상승',
+  },
+  [makePairKey('xuchu', 'machao')]: {
+    category: 'RIVAL',
+    title: '동관 나체혈전 · 금마초 대 호치 (숙적)',
+    initialAffinity: 90,
+    bonusLabel: '숙적 투지로 물리공격·치명타 상시 강화',
+    isRival: true,
+  },
+  [makePairKey('xuchu', 'dianling')]: {
+    category: 'COMRADE',
+    title: '전위와 허저 · 조위 호위무사의 계보',
+    initialAffinity: 160,
+    bonusLabel: '전열 동시 배치 시 방어 +10% · 물리공격 +8%',
+  },
+  [makePairKey('xuchu', 'xuhuang')]: {
+    category: 'COMRADE',
+    title: '조위 쌍맹장 · 호치와 장구직입',
+    initialAffinity: 145,
+    bonusLabel: '동시 출정 시 공격·방어 +8%',
+  },
+  [makePairKey('suyeonhwa', 'sunshangxiang')]: {
+    category: 'OATH',
+    title: '강동 쌍화 · 청련과 궁요희',
+    initialAffinity: 175,
+    bonusLabel: '동시 출정 시 물리공격 +10% · 치명타 +7%',
+  },
+  [makePairKey('suyeonhwa', 'zhouyu')]: {
+    category: 'TRUST',
+    title: '적벽의 창희 · 대도독과의 전선 결속',
+    initialAffinity: 165,
+    bonusLabel: '동시 출정 시 공격·책략 +9% · 개전 기력 +6',
+  },
+  [makePairKey('suyeonhwa', 'sunquan')]: {
+    category: 'TRUST',
+    title: '강동 명장 임명 · 동오 군신지의',
+    initialAffinity: 165,
+    bonusLabel: '동시 출정 시 최대병력·공격 +9% · 치명타 +4%',
+  },
+  [makePairKey('suyeonhwa', 'lvlingqi')]: {
+    category: 'RIVAL',
+    title: '천하 여걸 쌍벽 · 비련창 대 십자극 (숙적)',
+    initialAffinity: 95,
+    bonusLabel: '숙적 의식으로 물리공격·치명타 상시 상승',
+    isRival: true,
+  },
+  [makePairKey('suyeonhwa', 'xuesolan')]: {
+    category: 'COMRADE',
+    title: '오군 여무사 · 청련과 홍매',
+    initialAffinity: 160,
+    bonusLabel: '동시 전열 시 회피 +6% · 연속 기동 공격 상승',
+  },
 };
 
 export const HERO_PRIMARY_RIVAL: Record<
@@ -13155,6 +13675,9 @@ export const HERO_PRIMARY_RIVAL: Record<
   dingfeng: { rivalId: 'zhangliao', title: '합비와 동흥 · 강동의 반격', offFieldFlavor: '위군 최정예 장료와 비견될 설중단도 기습검을 매일 밤 연마합니다.' },
   chengpu: { rivalId: 'caocao', title: '적벽 화공 · 삼대 원로의 각오', offFieldFlavor: '조조의 80만 대군을 맞아 손씨 삼대의 영광을 지키려는 노장의 투지가 불타오릅니다.' },
   chengong: { rivalId: 'caocao', title: '중모현의 결별 · 옛 지기의 숙적', offFieldFlavor: '조조의 속내를 누구보다 잘 알기에 그 계책을 깨뜨릴 화계를 끊임없이 벼릅니다.' },
+  huangzhong: { rivalId: 'guanyu', title: '장사의 호적수 · 백합 대결', offFieldFlavor: '무신 관우와 칼끝과 화살을 맞대던 장사의 기억이 노익장의 신궁을 더욱 예리하게 벼립니다.' },
+  xuchu: { rivalId: 'machao', title: '동관 나체혈전 · 호치 대 금마초', offFieldFlavor: '서량의 맹장 마초와 맨몸으로 맞붙었던 동관의 기백이 호치의 괴력을 상시 깨웁니다.' },
+  suyeonhwa: { rivalId: 'lvlingqi', title: '천하 여걸 쌍벽 · 비련창 대 십자극', offFieldFlavor: '여포의 여식 여령기와의 자존심 어린 대결을 상정하며 청련여장군의 창술을 극한으로 다듬습니다.' },
 };
 
 export const COLLECTIONS: CollectionDef[] = [
@@ -13368,6 +13891,33 @@ export const COLLECTIONS: CollectionDef[] = [
     rewardLabel: '전 아군 물리공격 +7% · 책략 +7% · 치명타 +4% · 개전 기력 +8',
     requiredHeroIds: ['lubu', 'diaochan', 'chengong', 'caocao'],
     bonuses: { atkPct: 7, magPct: 7, critBonus: 4, startSp: 8 },
+  },
+  {
+    id: 'col_shu_five_tigers',
+    title: '촉한 오호대장군 완전체 전집',
+    category: 'HERO_SET',
+    description: '관우·장비·조운·마초·황충 5대 명장을 모두 휘하에 모아 천하 무쌍의 촉한 오호대장군을 완성합니다.',
+    rewardLabel: '전 아군 물리공격 +10% · 치명타 +6% · 최대병력 +6% · 개전 기력 +8',
+    requiredHeroIds: ['guanyu', 'zhangfei', 'zhaoyun', 'machao', 'huangzhong'],
+    bonuses: { atkPct: 10, critBonus: 6, hpPct: 6, startSp: 8 },
+  },
+  {
+    id: 'col_wei_tiger_vanguard',
+    title: '위왕의 호위 · 호치와 무위대 전집',
+    category: 'HERO_SET',
+    description: '조조·허저·전령·서황 4인을 모두 등용해 위왕을 수호하는 철벽 호위와 맹장 전열을 완성합니다.',
+    rewardLabel: '전 아군 물리공격 +8% · 방어 +8% · 최대병력 +7% · 개전 기력 +6',
+    requiredHeroIds: ['caocao', 'xuchu', 'dianling', 'xuhuang'],
+    bonuses: { atkPct: 8, defPct: 8, hpPct: 7, startSp: 6 },
+  },
+  {
+    id: 'col_wu_crimson_lotus',
+    title: '청련월화 · 강동 여걸 명장 전집',
+    category: 'HERO_SET',
+    description: '신규 여성 명장 소연화와 손상향·대교·소교 4인을 모두 등용해 강동의 빛나는 여걸 진용을 완성합니다.',
+    rewardLabel: '전 아군 물리공격 +8% · 책략 +8% · 치명타 +6% · 개전 기력 +8',
+    requiredHeroIds: ['suyeonhwa', 'sunshangxiang', 'daqiao', 'xiaoqiao'],
+    bonuses: { atkPct: 8, magPct: 8, critBonus: 6, startSp: 8 },
   },
 ];
 
@@ -14461,6 +15011,13 @@ export const DECISIVE_SKILL_DIALOGUES: Record<string, string> = {
   awk_chengpu_red_cliff_oath: '도독과 뜻을 함께한 이 충혼의 창, 적벽의 불길처럼 적진을 집어삼켜라!',
   sig_chengong_baekmun_ploy: '어설픈 진형으로 내 앞을 막으려 들다니! 백문루의 불길을 맛보시오!',
   awk_chengong_unyielding_mind: '굽히지 않는 지략가의 마지막 한 수! 적진의 계책과 사기를 불태워버리리라!',
+  sig_huangzhong_hundred_pace: '백 보 밖의 버들잎도 꿰뚫는 내 화살이다! 피할 수 있을 것 같으냐!',
+  awk_huangzhong_dingjun_sunfall: '정군산의 해가 지기 전에 적장의 숨통을 끊어놓으리라! 낙일신시, 일발 필중!',
+  sig_xuchu_tiger_fury: '크오오! 호치 허저의 대도가 날아간다! 감히 내 앞을 막지 마라!',
+  awk_xuchu_naked_duel: '갑옷 따윈 거추장스러울 뿐! 이 몸과 대도로 천하 호걸을 모두 꺾어주마!',
+  sig_suyeonhwa_lotus_spear: '붉은 연꽃 창끝이 춤춘다! 강동 청련의 무예 앞에 무릎을 꿇어라!',
+  awk_suyeonhwa_phoenix_lotus: '타오르는 연꽃의 기세로 적진을 가르리라! 연화무쌍 파천무 발동!',
+  tac_cheongyeon_pajin: '청련의 달빛 아래 만 화살과 창격이 피어오른다! 청련월화 · 만화파진!',
 };
 
 export function getDecisiveSkillDialogue(params: {
@@ -14717,6 +15274,18 @@ export const HERO_BATTLE_DIALOGUES: Record<string, { start: string; victory: str
   chengong: {
     start: '장수들의 무용만 믿지 말고 내 계책대로 적을 몰아넣으시오. 빈틈이 보일 것이오.',
     victory: '생각대로 적들이 그물에 걸려들었군요. 지략이 무력을 이끄니 승리는 당연합니다.',
+  },
+  huangzhong: {
+    start: '이 백발을 우습게 보았다간 큰코다칠 것이오. 한 발 한 발이 백발백중일지니!',
+    victory: '허허, 젊은 장수들 못지않게 손맛이 살아 있군! 정군산의 기세가 바로 이것이지!',
+  },
+  xuchu: {
+    start: '주공의 곁을 노리는 놈들은 내가 다 때려눕히겠다! 호치 허저, 출격한다!',
+    victory: '크하하! 간만에 손에 힘 좀 썼더니 속이 다 시원하군! 다음 놈은 누구냐!',
+  },
+  suyeonhwa: {
+    start: '붉은 연꽃 창끝이 향하는 곳에 패배란 없습니다. 저를 따라 전열을 돌파하세요!',
+    victory: '오늘의 승리는 전우들과 함께 빚어낸 한 송이 청련입니다. 모두 수고 많으셨어요!',
   },
 };
 

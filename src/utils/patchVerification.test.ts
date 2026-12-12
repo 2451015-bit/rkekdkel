@@ -19,6 +19,7 @@ import {
   TROOP_CLASSES,
   createInitialBonds,
   generateSandboxMissions,
+  isMasterEligibleHero,
   makePairKey,
 } from '../data/gameData';
 import { ACHIEVEMENT_DEFS } from '../data/progressionData';
@@ -796,10 +797,10 @@ test('9. Unified Combo AI evaluates all 32 COMBO_SKILLS consistently between Bat
 test('10. Legacy save import, equipment-skill isolation, and protected data invariants remain intact', () => {
   // Protected counts check
   const audit = auditSkillDuplicationSummary(SKILLS, COMBO_SKILLS);
-  assert.equal(audit.totalSkillsRecordCount, 609);
+  assert.equal(audit.totalSkillsRecordCount, 634);
   assert.equal(audit.totalComboSkillsCount, 32);
-  assert.equal(audit.totalCombinedCount, 641);
-  assert.equal(audit.heroUniquePreservedCount, 504);
+  assert.equal(audit.totalCombinedCount, 666);
+  assert.equal(audit.heroUniquePreservedCount, 528);
   assert.equal(audit.regimentPreservedCount, 29);
   assert.equal(audit.generalExactDuplicateGroups.length, 0);
   assert.equal(audit.equipmentExactDuplicateGroups.length, 0);
@@ -1451,4 +1452,15 @@ test('22. Achievement expansion (39 total) evaluates Samgong, Equipment Sets, Ch
   assert.equal(progress.ach_chronicle_10, 7);
   assert.equal(progress.ach_cmd_tactic_20, 14);
 });
+
+test('23. New generals huangzhong/xuchu (non-Master S) and female Master suyeonhwa integrate with taxonomy & roster invariants', () => {
+  assert.equal(HERO_TEMPLATES.huangzhong.baseGrade, 'S');
+  assert.equal(HERO_TEMPLATES.xuchu.baseGrade, 'S');
+  assert.equal(HERO_TEMPLATES.suyeonhwa.baseGrade, 'S');
+  assert.equal(isMasterEligibleHero('huangzhong'), false);
+  assert.equal(isMasterEligibleHero('xuchu'), false);
+  assert.equal(isMasterEligibleHero('suyeonhwa'), true);
+  assert.equal(resolveSkillAcquisitionSource(SKILLS.tac_cheongyeon_pajin), 'MASTER');
+});
+
 

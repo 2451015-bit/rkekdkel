@@ -25,6 +25,10 @@ import {
   Shield,
   Target,
   Zap,
+  Crosshair,
+  Trophy,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import {
   BACKDROP_BARRACKS_ARMORY,
@@ -55,13 +59,21 @@ import {
   RPG_TRAIT_DEFS,
   TRAINING_BATTLEFIELDS,
   TRAINING_BATTLEFIELD_BUFFS,
+  TRAINING_DAILY_DRILLS,
+  TRAINING_MASTERY_RANKS,
   TRAINING_SUPPLIES,
+  evaluateBattlefieldReadiness,
+  evaluateTrainingMasteryRank,
   getArmyRpgTraitTotals,
+  getDailyTrainingDrillProgress,
   getHeroStatShopCost,
   getRpgTraitUpgradeCost,
+  getTrainingBattlefieldMastery,
+  normalizeDailyTrainingDrills,
 } from '../data/trainingOverhaulData';
 import {
   CoreStats,
+  DailyTrainingDrillState,
   FormationGradeTier,
   FormationId,
   FormationWeaponId,
@@ -75,6 +87,8 @@ import {
   SkillBookGrade,
   SkillDef,
   TrainingBattlefieldId,
+  TrainingDrillId,
+  TrainingDummyRecordState,
   TrainingSkillChoiceOption,
   TrainingSkillGachaResult,
   TrainingSupplyId,
@@ -110,6 +124,7 @@ import { ItemArt } from './ItemArt';
 import { OrbArt } from './OrbArt';
 import { FormationShapeIcon } from './BattleFormationSprite';
 import { SmartImg } from './SmartImg';
+import { TrainingSparringArena } from './TrainingSparringArena';
 
 interface TrainingGroundViewProps {
   roster: Record<string, HeroInstance>;
@@ -133,6 +148,10 @@ interface TrainingGroundViewProps {
   orbBag: OrbBag;
   storedTrainingSkillBooks: Record<string, number>;
   trainingGachaPullCount?: number;
+  trainingBattlefieldClears?: Record<string, number>;
+  trainingMasteryClaims?: string[];
+  dailyTrainingDrills?: DailyTrainingDrillState;
+  trainingDummyRecords?: TrainingDummyRecordState;
   saveSnapshot: GameSaveState;
   compact?: boolean;
   onLaunchTrainingBattle: (
@@ -156,8 +175,9 @@ interface TrainingGroundViewProps {
   onUseOrbOnHero: (
     heroId: string,
     grade: OrbGrade,
-    stat: keyof CoreStats
-  ) => { ok: boolean; gain: number; reason?: string };
+    stat: keyof CoreStats,
+    count?: number
+  ) => { ok: boolean; gain: number; usedCount?: number; reason?: string };
   onPullTrainingGacha: (count: 1 | 10) => {
     ok: boolean;
     reason?: string;
@@ -179,13 +199,27 @@ interface TrainingGroundViewProps {
   ) => string;
   onToggleTrainingSkill: (heroId: string, skillId: string) => void;
   onUpgradeSkill: (heroId: string, skillId: string) => void;
+  onClaimBattlefieldMilestone?: (
+    bfId: string,
+    tier: 'FIRST' | 'MASTER'
+  ) => { ok: boolean; message: string };
+  onClaimTrainingRankReward?: (rankId: string) => { ok: boolean; message: string };
+  onRecordDummyStrike?: (damageDealt: number, knockedDown: boolean) => void;
+  onRecordSimRun?: () => void;
+  onClaimDailyTrainingDrill?: (drillId: TrainingDrillId) => { ok: boolean; message: string };
   onBackToCitadel?: () => void;
   onOpenHeroRoster?: () => void;
   onOpenMarket?: () => void;
   onOpenExpedition?: () => void;
 }
 
-type TrainingSubTab = 'BATTLEFIELD' | 'RPG_TRAITS' | 'FORMATIONS' | 'ORB_SHOP' | 'SKILLS';
+type TrainingSubTab =
+  | 'BATTLEFIELD'
+  | 'SPARRING'
+  | 'RPG_TRAITS'
+  | 'FORMATIONS'
+  | 'ORB_SHOP'
+  | 'SKILLS';
 
 const SKILL_TYPE_KO: Record<SkillDef['type'], string> = {
   PHYSICAL: '물리',
@@ -219,6 +253,10 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
   orbBag,
   storedTrainingSkillBooks,
   trainingGachaPullCount = 0,
+  trainingBattlefieldClears = {},
+  trainingMasteryClaims = [],
+  dailyTrainingDrills,
+  trainingDummyRecords,
   saveSnapshot,
   compact = false,
   onLaunchTrainingBattle,
@@ -238,6 +276,11 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
   onUseStoredTrainingBook,
   onToggleTrainingSkill,
   onUpgradeSkill,
+  onClaimBattlefieldMilestone,
+  onClaimTrainingRankReward,
+  onRecordDummyStrike,
+  onRecordSimRun,
+  onClaimDailyTrainingDrill,
   onBackToCitadel,
   onOpenHeroRoster,
   onOpenMarket,
@@ -259,7 +302,17 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
   const ownedHeroes = useMemo(() => Object.values(roster), [roster]);
   const [subTab, setSubTab] = useState<TrainingSubTab>('BATTLEFIELD');
   const [eraFilter, setEraFilter] = useState<'ALL' | 'THREE_KINGDOMS' | 'GOGURYEO' | 'WORLD_HISTORY'>('ALL');
+  const [bfSpecialFilter, setBfSpecialFilter] = useState<'ALL' | 'CLAIMABLE' | 'UNCLEARED'>('ALL');
   const [bfDiffOverride, setBfDiffOverride] = useState<Record<string, MissionDifficulty>>({});
+  const [selectedBattlefieldId, setSelectedBattlefieldId] = useState<string>(
+    () => TRAINING_BATTLEFIELDS[0]?.id ?? 'tb_baekma_blitz'
+  );
+  const [showMasteryDrawer, setShowMasteryDrawer] = useState(false);
+  const [traitCategoryFilter, setTraitCategoryFilter] = useState<'ALL' | 'OFFENSE' | 'DEFENSE' | 'CONTROL'>('ALL');
+  const [formationFilter, setFormationFilter] = useState<'ALL' | 'UNLOCKED' | 'LOCKED'>('ALL');
+  const [orbUseCount, setOrbUseCount] = useState<1 | 5 | 'MAX'>(1);
+  const [statShopFilter, setStatShopFilter] = useState<'ALL' | 'CORE' | 'COMBAT'>('ALL');
+  const [skillCatalogFilter, setSkillCatalogFilter] = useState<'ALL' | 'PHYSICAL' | 'STRATAGEM' | 'SUPPORT' | 'UNLEARNED'>('ALL');
   const [selectedHeroId, setSelectedHeroId] = useState<string>(
     () => ownedHeroes[0]?.id ?? ''
   );
@@ -281,6 +334,76 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
     () => ORB_GRADES.reduce((sum, g) => sum + normalizedOrbBag[g], 0),
     [normalizedOrbBag]
   );
+
+  const normalizedDrills = useMemo(
+    () => normalizeDailyTrainingDrills(dailyTrainingDrills),
+    [dailyTrainingDrills]
+  );
+
+  const masteryRankEval = useMemo(
+    () =>
+      evaluateTrainingMasteryRank({
+        trainingBattlefieldClears,
+        rpgTraitLevels,
+        unlockedFormations,
+        roster,
+        heroStatShopLevels,
+        trainingDummyRecords,
+      }),
+    [
+      trainingBattlefieldClears,
+      rpgTraitLevels,
+      unlockedFormations,
+      roster,
+      heroStatShopLevels,
+      trainingDummyRecords,
+    ]
+  );
+
+  const unclaimedRankCount = useMemo(
+    () =>
+      TRAINING_MASTERY_RANKS.filter(
+        (r) =>
+          masteryRankEval.score >= r.minScore &&
+          !trainingMasteryClaims.includes(`rank_${r.id}`)
+      ).length,
+    [masteryRankEval.score, trainingMasteryClaims]
+  );
+
+  const unclaimedDrillCount = useMemo(
+    () =>
+      TRAINING_DAILY_DRILLS.filter(
+        (d) =>
+          !normalizedDrills.claimed[d.id] &&
+          getDailyTrainingDrillProgress(normalizedDrills, d.id) >= d.target
+      ).length,
+    [normalizedDrills]
+  );
+
+  const unclaimedBfMilestoneCount = useMemo(
+    () =>
+      TRAINING_BATTLEFIELDS.reduce((sum, bf) => {
+        const m = getTrainingBattlefieldMastery(
+          bf,
+          trainingBattlefieldClears[bf.id] ?? 0,
+          trainingMasteryClaims
+        );
+        return sum + (m.canClaimFirst ? 1 : 0) + (m.canClaimMaster ? 1 : 0);
+      }, 0),
+    [trainingBattlefieldClears, trainingMasteryClaims]
+  );
+
+  const partyAvgLv = useMemo(() => {
+    const deployedHeroes = saveSnapshot.deployedIds
+      .map((id) => roster[id])
+      .filter((h): h is HeroInstance => Boolean(h));
+    const pool =
+      deployedHeroes.length > 0
+        ? deployedHeroes
+        : [...ownedHeroes].sort((a, b) => b.level - a.level).slice(0, 4);
+    if (pool.length === 0) return 5;
+    return Math.round((pool.reduce((s, h) => s + h.level, 0) / pool.length) * 10) / 10;
+  }, [saveSnapshot.deployedIds, roster, ownedHeroes]);
 
   const rpgTotals = useMemo(
     () => getArmyRpgTraitTotals(rpgTraitLevels),
@@ -607,11 +730,211 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
             </div>
           </div>
 
+          {/* Mastery Rank & Daily Drills Command Strip */}
+          <div className="rounded-xl bg-[#140F0B]/92 border border-[#7A5B36]/85 px-3 py-2.5 space-y-2 shadow-lg">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div
+                  className="px-2 py-1 rounded-lg border text-xs font-black whitespace-nowrap shrink-0"
+                  style={{
+                    borderColor: `${masteryRankEval.currentRank.accentColor}99`,
+                    backgroundColor: `${masteryRankEval.currentRank.accentColor}22`,
+                    color: masteryRankEval.currentRank.accentColor,
+                  }}
+                >
+                  {masteryRankEval.currentRank.hanja} · {masteryRankEval.currentRank.title}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-mono-num text-[#EFE2C8] tabular-nums flex flex-wrap items-center gap-x-2">
+                    <span>
+                      연무 숙련도 <strong className="text-[#F5D689]">{masteryRankEval.score}점</strong>
+                      {masteryRankEval.nextRank && (
+                        <span className="text-[#B8A589]"> / {masteryRankEval.nextRank.minScore} ({masteryRankEval.nextRank.title})</span>
+                      )}
+                    </span>
+                    <span className="text-[#6B5439]" aria-hidden="true">·</span>
+                    <span>제패 {masteryRankEval.uniqueCleared}/{TRAINING_BATTLEFIELDS.length}전장 ({masteryRankEval.totalClears}승)</span>
+                  </div>
+                  <div className="w-48 sm:w-64 h-1.5 rounded-full bg-[#241A12] overflow-hidden mt-1">
+                    <div
+                      className="h-full bg-gradient-to-r from-[#5ED098] to-[#F5B041] transition-all"
+                      style={{ width: `${masteryRankEval.progressPct}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  data-testid="training-toggle-mastery"
+                  onClick={() => setShowMasteryDrawer((prev) => !prev)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                    unclaimedRankCount + unclaimedDrillCount > 0
+                      ? 'bg-gradient-to-b from-[#2A6345] to-[#1A432D] border-[#7CE2AC] text-[#E6FFF2] shadow'
+                      : 'bg-[#1D150F] border-[#6B5133] text-[#EFE0C4] hover:border-[#C89B4F]'
+                  }`}
+                >
+                  <Trophy className="w-3.5 h-3.5 text-[#F5D689]" />
+                  <span>
+                    단위 · 일일 교련
+                    {unclaimedRankCount + unclaimedDrillCount > 0
+                      ? ` (수령 ${unclaimedRankCount + unclaimedDrillCount})`
+                      : ''}
+                  </span>
+                  {showMasteryDrawer ? (
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {showMasteryDrawer && (
+              <div
+                data-testid="training-mastery-panel"
+                className="pt-2.5 border-t border-[#4B3723] grid grid-cols-1 @xl:grid-cols-12 gap-3"
+              >
+                {/* Daily Drills */}
+                <div className="@xl:col-span-6 space-y-2">
+                  <div className="flex items-center justify-between text-xs font-extrabold text-[#FFE5A8]">
+                    <span>일일 연무 교련 임무 (매일 갱신)</span>
+                    <span className="text-[10.5px] font-mono-num text-[#9BE8BA]">
+                      완료 {TRAINING_DAILY_DRILLS.filter((d) => normalizedDrills.claimed[d.id]).length}/{TRAINING_DAILY_DRILLS.length}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 @sm:grid-cols-2 gap-2">
+                    {TRAINING_DAILY_DRILLS.map((drill) => {
+                      const progress = Math.min(
+                        drill.target,
+                        getDailyTrainingDrillProgress(normalizedDrills, drill.id)
+                      );
+                      const isClaimed = Boolean(normalizedDrills.claimed[drill.id]);
+                      const canClaim = !isClaimed && progress >= drill.target;
+                      return (
+                        <div
+                          key={drill.id}
+                          className={`rounded-lg border p-2.5 flex flex-col justify-between gap-2 ${
+                            isClaimed
+                              ? 'bg-[#132219]/80 border-[#4A7D5E]/60'
+                              : canClaim
+                              ? 'bg-[#1E2E21] border-[#7CE2AC]'
+                              : 'bg-[#120D09] border-[#453322]'
+                          }`}
+                        >
+                          <div className="space-y-0.5">
+                            <div className="flex items-center justify-between gap-1 text-xs font-bold text-[#FFF3D8]">
+                              <span className="truncate">{drill.title}</span>
+                              <span className="font-mono-num tabular-nums text-[11px] text-[#7BE3B0] shrink-0">
+                                {progress}/{drill.target}
+                              </span>
+                            </div>
+                            <p className="text-[10.5px] text-[#BFB096] leading-snug">
+                              {drill.description}
+                            </p>
+                            <div className="text-[10px] font-mono-num text-[#F5D689]">
+                              보상: 증표+{drill.reward.tokens} · 은+{drill.reward.gold} · 조각+{drill.reward.formationFragments}
+                              {drill.reward.orbGrade ? ` · 보주+1` : ''}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            data-testid={`claim-drill-${drill.id}`}
+                            disabled={!canClaim || !onClaimDailyTrainingDrill}
+                            onClick={() => {
+                              if (!onClaimDailyTrainingDrill) return;
+                              const res = onClaimDailyTrainingDrill(drill.id);
+                              setFeedback(res.message);
+                            }}
+                            className={`w-full py-1 rounded text-[11px] font-bold whitespace-nowrap ${
+                              isClaimed
+                                ? 'bg-[#1C3526] text-[#86EFAC] cursor-default'
+                                : canClaim
+                                ? 'bg-gradient-to-b from-[#3E8F64] to-[#21593A] hover:brightness-110 text-white cursor-pointer'
+                                : 'bg-[#1A140F] text-[#766653] cursor-not-allowed'
+                            }`}
+                          >
+                            {isClaimed ? '수령 완료' : canClaim ? '교련 보상 수령' : '진행 중'}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Mastery Rank Ladder */}
+                <div className="@xl:col-span-6 space-y-2">
+                  <div className="flex items-center justify-between text-xs font-extrabold text-[#FFE5A8]">
+                    <span>연무 총사범 단위 승급 포상</span>
+                    <span className="text-[10.5px] font-mono-num text-[#C4B5DC]">
+                      돌파·특성·진형·목인장 합산
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 @sm:grid-cols-2 gap-1.5 max-h-[210px] overflow-y-auto pr-1">
+                    {TRAINING_MASTERY_RANKS.map((rank) => {
+                      const unlocked = masteryRankEval.score >= rank.minScore;
+                      const isClaimed = trainingMasteryClaims.includes(`rank_${rank.id}`);
+                      const canClaim = unlocked && !isClaimed;
+                      return (
+                        <div
+                          key={rank.id}
+                          className={`rounded-lg border p-2 flex items-center justify-between gap-2 ${
+                            canClaim
+                              ? 'bg-[#291E12] border-[#E5B85C]'
+                              : unlocked
+                              ? 'bg-[#142019] border-[#446B53]'
+                              : 'bg-[#120D09] border-[#38291C]'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-extrabold flex items-center gap-1" style={{ color: rank.accentColor }}>
+                              <span>{rank.title}</span>
+                              <span className="text-[10px] text-[#C8B496]">({rank.minScore}점)</span>
+                            </div>
+                            <div className="text-[10px] font-mono-num text-[#D2C1A3] truncate">
+                              증표+{rank.reward.tokens} · 은+{rank.reward.gold.toLocaleString()} · 조각+{rank.reward.formationFragments}
+                              {rank.reward.orbGrade ? ` · 보주` : ''}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            data-testid={`claim-rank-${rank.id}`}
+                            disabled={!canClaim || !onClaimTrainingRankReward}
+                            onClick={() => {
+                              if (!onClaimTrainingRankReward) return;
+                              const res = onClaimTrainingRankReward(rank.id);
+                              setFeedback(res.message);
+                            }}
+                            className={`px-2.5 py-1 rounded text-[10.5px] font-bold whitespace-nowrap shrink-0 ${
+                              isClaimed
+                                ? 'bg-[#1D3425] text-[#86EFAC] cursor-default'
+                                : canClaim
+                                ? 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] text-[#17110A] cursor-pointer shadow'
+                                : 'bg-[#1B140E] text-[#726351] cursor-not-allowed'
+                            }`}
+                          >
+                            {isClaimed ? '수령 완료' : canClaim ? '포상 수령' : '미달성'}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* Sub-tabs */}
           <div className="flex items-center gap-1.5 sm:gap-2 pt-2 border-t border-[#5A3F27] overflow-x-auto no-scrollbar">
             {(
               [
-                { id: 'BATTLEFIELD', label: '연무 전장 · 보급품', icon: Flame },
+                {
+                  id: 'BATTLEFIELD',
+                  label: unclaimedBfMilestoneCount > 0 ? `연무 전장 (${unclaimedBfMilestoneCount})` : '연무 전장 · 보급품',
+                  icon: Flame,
+                },
+                { id: 'SPARRING', label: '실전 목인장 · 모의전', icon: Crosshair },
                 { id: 'RPG_TRAITS', label: '특성강화 (연마)', icon: ShieldCheck },
                 { id: 'FORMATIONS', label: '진형 연마 · 해금', icon: Compass },
                 { id: 'ORB_SHOP', label: '보주 각인 · 능력 상점', icon: Sparkles },
@@ -626,7 +949,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                   type="button"
                   data-testid={`training-tab-${tab.id.toLowerCase()}`}
                   onClick={() => setSubTab(tab.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                     active
                       ? 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] text-[#17110A] shadow'
                       : 'bg-[#19120D] border border-[#4E3A26] text-[#D7C4A5] hover:border-[#A47D44]'
@@ -808,7 +1131,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
             </div>
           </div>
 
-          {/* Training Ground Battlefields with Portrait-First Cards, Per-Field Buffs & World History Eras */}
+          {/* Training Ground Battlefields with Portrait-First Cards, Mastery Stars, Readiness & World History Eras */}
           <div className="space-y-3">
             <div className="flex flex-col @lg:flex-row @lg:items-center justify-between gap-2">
               <h2 className="text-sm font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
@@ -846,11 +1169,47 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                     {ef.label}
                   </button>
                 ))}
+                {(
+                  [
+                    { id: 'ALL', label: '전체 보기' },
+                    {
+                      id: 'CLAIMABLE',
+                      label: `포상 가능 (${unclaimedBfMilestoneCount})`,
+                    },
+                    {
+                      id: 'UNCLEARED',
+                      label: `미돌파 (${TRAINING_BATTLEFIELDS.filter((b) => (trainingBattlefieldClears[b.id] ?? 0) === 0).length})`,
+                    },
+                  ] as const
+                ).map((sf) => (
+                  <button
+                    key={sf.id}
+                    type="button"
+                    onClick={() => setBfSpecialFilter(sf.id)}
+                    className={`px-2.5 py-1.5 rounded-md text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                      bfSpecialFilter === sf.id
+                        ? 'bg-[#2C6B4B] border border-[#7BE3B0] text-[#E6FFF2]'
+                        : 'bg-[#15110C] border border-[#3E3122] text-[#B8A589] hover:border-[#7A6344]'
+                    }`}
+                  >
+                    {sf.label}
+                  </button>
+                ))}
               </div>
             </div>
 
             <div className="grid grid-cols-1 @xl:grid-cols-2 gap-3.5">
-              {TRAINING_BATTLEFIELDS.filter((bf) => eraFilter === 'ALL' || bf.eraCategory === eraFilter).map((bf) => {
+              {TRAINING_BATTLEFIELDS.filter((bf) => {
+                if (eraFilter !== 'ALL' && bf.eraCategory !== eraFilter) return false;
+                const m = getTrainingBattlefieldMastery(
+                  bf,
+                  trainingBattlefieldClears[bf.id] ?? 0,
+                  trainingMasteryClaims
+                );
+                if (bfSpecialFilter === 'CLAIMABLE') return m.canClaimFirst || m.canClaimMaster;
+                if (bfSpecialFilter === 'UNCLEARED') return m.clears === 0;
+                return true;
+              }).map((bf) => {
                 const buff = TRAINING_BATTLEFIELD_BUFFS[bf.buffId];
                 const activeSup = activeTrainingSupplyId
                   ? TRAINING_SUPPLIES[activeTrainingSupplyId]
@@ -862,7 +1221,14 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                   bf.tokenReward * scaleMult * (1 + bonusTokenPct / 100)
                 );
                 const estGold = Math.round(bf.goldReward * scaleMult);
-                const recommendedLv = bf.recommendedLv + Math.max(0, selectedDiff - bf.difficulty) * 2;
+                const mastery = getTrainingBattlefieldMastery(
+                  bf,
+                  trainingBattlefieldClears[bf.id] ?? 0,
+                  trainingMasteryClaims
+                );
+                const readiness = evaluateBattlefieldReadiness(bf, selectedDiff, partyAvgLv);
+                const recommendedLv = readiness.recommendedLv;
+                const isSelectedCard = selectedBattlefieldId === bf.id;
                 const enemyRosterItems = [bf.bossId, ...bf.escortIds].map((eid, idx) => ({
                   id: eid,
                   isBoss: idx === 0,
@@ -886,12 +1252,19 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                   <div
                     key={bf.id}
                     data-testid={`training-bf-${bf.id}`}
-                    className="rounded-xl border border-[#6E5333] bg-gradient-to-b from-[#1D140E] to-[#130D09] p-3 sm:p-3.5 flex flex-col justify-between gap-3 shadow-lg"
+                    onClick={() => setSelectedBattlefieldId(bf.id)}
+                    className={`rounded-xl border bg-gradient-to-b from-[#1D140E] to-[#130D09] p-3 sm:p-3.5 flex flex-col justify-between gap-3 shadow-lg transition-colors ${
+                      isSelectedCard ? 'border-[#E5B85C]' : 'border-[#6E5333]'
+                    }`}
                   >
                     {/* Top Split: Uncropped Portrait Hero Frame + Clean Scenario Identity */}
                     <div className="flex items-stretch gap-3 sm:gap-3.5">
                       <div
-                        onClick={() => inspectBattlefield(bf.id, selectedDiff)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedBattlefieldId(bf.id);
+                          inspectBattlefield(bf.id, selectedDiff);
+                        }}
                         title={`${bf.name} 전장·적 편성 상세보기`}
                         className="relative w-28 sm:w-32 aspect-[3/4] shrink-0 rounded-xl overflow-hidden border-2 border-[#D4A853]/85 hover:border-[#FFE5A8] bg-[#120D0A] shadow-[0_10px_24px_rgba(0,0,0,0.75)] cursor-pointer transition-all group"
                       >
@@ -903,8 +1276,11 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                         />
                         <div
                           aria-hidden="true"
-                          className="absolute inset-0 pointer-events-none bg-gradient-to-t from-black/45 via-transparent to-transparent"
+                          className="absolute inset-0 pointer-events-none bg-gradient-to-t from-black/55 via-transparent to-transparent"
                         />
+                        <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 border border-[#D4A853]/60 text-[9.5px] font-mono-num font-black text-[#F5D689]">
+                          {'★'.repeat(mastery.stars)}{'☆'.repeat(3 - mastery.stars)}
+                        </span>
                         <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/70 border border-[#D4A853]/60 text-[9.5px] font-bold text-[#FFE5A8]">
                           상세
                         </span>
@@ -924,9 +1300,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                             >
                               {bf.eraLabel}
                             </span>
-                            <span className="text-[#6E5940]" aria-hidden="true">
-                              ·
-                            </span>
+                            <span className="text-[#6E5940]" aria-hidden="true">·</span>
                             <span
                               className={`font-mono-num tabular-nums ${
                                 selectedDiff >= 11 ? 'text-[#FF9E87]' : 'text-[#E7C278]'
@@ -934,22 +1308,35 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                             >
                               {diffBadgeLabel}
                             </span>
-                            <span className="text-[#6E5940]" aria-hidden="true">
-                              ·
-                            </span>
+                            <span className="text-[#6E5940]" aria-hidden="true">·</span>
                             <span className="font-mono-num tabular-nums text-[#DFCAA2]">
                               권장 Lv.{recommendedLv}
                             </span>
-                            <span className="text-[#6E5940]" aria-hidden="true">
-                              ·
+                            <span className="text-[#6E5940]" aria-hidden="true">·</span>
+                            <span
+                              className={`font-mono-num px-1.5 py-0.2 rounded border text-[10px] ${
+                                readiness.verdictTone === 'DOMINANT'
+                                  ? 'bg-[#173022] border-[#5ED098]/70 text-[#86EFAC]'
+                                  : readiness.verdictTone === 'EVEN'
+                                  ? 'bg-[#1D2A38] border-[#6FB7F6]/70 text-[#93C5FD]'
+                                  : readiness.verdictTone === 'TOUGH'
+                                  ? 'bg-[#352613] border-[#F5B041]/70 text-[#FCD34D]'
+                                  : 'bg-[#361715] border-[#F87171]/70 text-[#FCA5A5]'
+                              }`}
+                            >
+                              {readiness.verdictLabel}
                             </span>
-                            <span className="font-mono-num tabular-nums text-[#7BE3B0]">
-                              연무 증표 +{estTokens}
+                            <span className="text-[#6E5940]" aria-hidden="true">·</span>
+                            <span className="font-mono-num tabular-nums text-[#9BE8BA]">
+                              {mastery.clears > 0 ? `${mastery.clears}회 돌파` : '미돌파'}
                             </span>
                           </div>
 
                           <h3
-                            onClick={() => inspectBattlefield(bf.id, selectedDiff)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              inspectBattlefield(bf.id, selectedDiff);
+                            }}
                             className="text-sm sm:text-base font-extrabold text-[#FFF3D8] hover:text-[#FFE099] leading-snug cursor-pointer"
                           >
                             {bf.name}
@@ -968,15 +1355,16 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                             <button
                               key={`${enItem.id}_${idx}`}
                               type="button"
-                              onClick={() =>
+                              onClick={(e) => {
+                                e.stopPropagation();
                                 inspectEnemy({
                                   enemyId: enItem.id,
                                   customName: enItem.name,
                                   isBoss: enItem.isBoss,
                                   level: recommendedLv,
                                   difficulty: selectedDiff,
-                                })
-                              }
+                                });
+                              }}
                               title={`${enItem.name} 상세정보 보기`}
                               className={`px-1.5 py-0.5 rounded text-[10.5px] font-bold border transition-colors cursor-pointer ${
                                 enItem.isBoss
@@ -991,10 +1379,13 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Battlefield Buff, Single-Row Difficulty Picker & 44px CTA */}
+                    {/* Battlefield Buff, Milestones, Difficulty Picker & CTAs */}
                     <div className="space-y-2.5">
                       <div
-                        onClick={() => inspectBattlefield(bf.id, selectedDiff)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          inspectBattlefield(bf.id, selectedDiff);
+                        }}
                         title="클릭하여 전장 버프 및 지형 상세 보기"
                         className="rounded-lg bg-[#231912] hover:bg-[#2C1F16] border border-[#8A6736]/60 hover:border-[#D4A853]/80 px-2.5 py-2 space-y-0.5 cursor-pointer transition-colors"
                       >
@@ -1005,6 +1396,58 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                           </span>
                         </div>
                         <p className="text-xs text-[#E6DAC5] leading-snug">{buff.summary}</p>
+                      </div>
+
+                      {/* Breakthrough Milestones */}
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          data-testid={`claim-bf-first-${bf.id}`}
+                          disabled={!mastery.canClaimFirst || !onClaimBattlefieldMilestone}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (!onClaimBattlefieldMilestone) return;
+                            const res = onClaimBattlefieldMilestone(bf.id, 'FIRST');
+                            setFeedback(res.message);
+                          }}
+                          className={`px-2 py-1.5 rounded-lg border text-[10.5px] font-bold whitespace-nowrap truncate ${
+                            mastery.firstClaimed
+                              ? 'bg-[#16271D] border-[#426D52] text-[#86EFAC] cursor-default'
+                              : mastery.canClaimFirst
+                              ? 'bg-gradient-to-b from-[#3E8F64] to-[#21593A] border-[#7CE2AC] text-white cursor-pointer shadow'
+                              : 'bg-[#130E0A] border-[#382B1E] text-[#7D6C58] cursor-not-allowed'
+                          }`}
+                        >
+                          {mastery.firstClaimed
+                            ? '초회 돌파 완료'
+                            : mastery.canClaimFirst
+                            ? `초회 포상 (+${mastery.firstReward.tokens}증표)`
+                            : `초회 목표 (0/1승)`}
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`claim-bf-master-${bf.id}`}
+                          disabled={!mastery.canClaimMaster || !onClaimBattlefieldMilestone}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (!onClaimBattlefieldMilestone) return;
+                            const res = onClaimBattlefieldMilestone(bf.id, 'MASTER');
+                            setFeedback(res.message);
+                          }}
+                          className={`px-2 py-1.5 rounded-lg border text-[10.5px] font-bold whitespace-nowrap truncate ${
+                            mastery.masterClaimed
+                              ? 'bg-[#261D10] border-[#967335] text-[#FDE68A] cursor-default'
+                              : mastery.canClaimMaster
+                              ? 'bg-gradient-to-b from-[#D4A853] to-[#9B6F22] border-[#FFE5A8] text-[#181007] cursor-pointer shadow'
+                              : 'bg-[#130E0A] border-[#382B1E] text-[#7D6C58] cursor-not-allowed'
+                          }`}
+                        >
+                          {mastery.masterClaimed
+                            ? '10회 제패 완료'
+                            : mastery.canClaimMaster
+                            ? `10회 제패 (+${mastery.masterReward.tokens}증표·보주)`
+                            : `10회 제패 (${Math.min(10, mastery.clears)}/10)`}
+                        </button>
                       </div>
 
                       {diffOptions.length > 1 && (
@@ -1026,7 +1469,11 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                               <button
                                 key={d}
                                 type="button"
-                                onClick={() => setBfDiffOverride((prev) => ({ ...prev, [bf.id]: d }))}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedBattlefieldId(bf.id);
+                                  setBfDiffOverride((prev) => ({ ...prev, [bf.id]: d }));
+                                }}
                                 className={`px-2.5 py-1 min-h-[30px] rounded-md text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                                   activeD
                                     ? 'bg-[#A83A20] border border-[#FF9E87] text-white'
@@ -1040,23 +1487,61 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                         </div>
                       )}
 
-                      <button
-                        type="button"
-                        data-testid={`launch-tb-${bf.id}`}
-                        onClick={() => onLaunchTrainingBattle(bf.id, selectedDiff)}
-                        className="w-full min-h-[44px] py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#E5B85C] to-[#BC882E] hover:brightness-110 active:scale-[0.99] text-[#1A1108] text-xs sm:text-[13px] font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer shadow"
-                      >
-                        <Play className="w-3.5 h-3.5 fill-current shrink-0" />
-                        <span className="font-mono-num tabular-nums">
-                          연무 전장 출정 ({estGold.toLocaleString()}은 · 증표 +{estTokens})
-                        </span>
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          data-testid={`sim-tb-${bf.id}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedBattlefieldId(bf.id);
+                            setSubTab('SPARRING');
+                          }}
+                          className="min-h-[44px] px-3 py-2.5 rounded-xl bg-[#241A12] hover:bg-[#35261A] border border-[#8E6A3D] text-xs font-extrabold text-[#FFE5A8] inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          <Crosshair className="w-3.5 h-3.5 text-[#7BE3B0]" />
+                          <span>모의전</span>
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`launch-tb-${bf.id}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedBattlefieldId(bf.id);
+                            onLaunchTrainingBattle(bf.id, selectedDiff);
+                          }}
+                          className="flex-1 min-h-[44px] py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#E5B85C] to-[#BC882E] hover:brightness-110 active:scale-[0.99] text-[#1A1108] text-xs sm:text-[13px] font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer shadow"
+                        >
+                          <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                          <span className="font-mono-num tabular-nums truncate">
+                            출정 ({estGold.toLocaleString()}은 · 증표 +{estTokens})
+                          </span>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
               })}
             </div>
           </div>
+        </div>
+      )}
+
+      {/* TAB 1.5: INTERACTIVE WOODEN DUMMY & SQUAD SIMULATOR */}
+      {subTab === 'SPARRING' && (
+        <div data-testid="training-sparring-panel">
+          <TrainingSparringArena
+            roster={roster}
+            activeHero={activeHero}
+            onSelectHero={setSelectedHeroId}
+            saveSnapshot={saveSnapshot}
+            activeTrainingSupplyId={activeTrainingSupplyId}
+            dummyRecords={trainingDummyRecords}
+            initialBattlefieldId={selectedBattlefieldId}
+            initialDifficulty={bfDiffOverride[selectedBattlefieldId]}
+            onRecordDummyStrike={(dmg, knockedDown) => onRecordDummyStrike?.(dmg, knockedDown)}
+            onRecordSimRun={() => onRecordSimRun?.()}
+            onLaunchTrainingBattle={onLaunchTrainingBattle}
+          />
         </div>
       )}
 
@@ -1101,8 +1586,34 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
               </div>
             </div>
 
+            <div className="px-4 pt-3 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {(
+                [
+                  { id: 'ALL', label: `전체 (${RPG_TRAIT_DEFS.length})` },
+                  { id: 'OFFENSE', label: '공격 · 치명 · 흡혈' },
+                  { id: 'DEFENSE', label: '방어 · 회피 · 경감' },
+                  { id: 'CONTROL', label: '제어 · 스턴 저항' },
+                ] as const
+              ).map((cf) => (
+                <button
+                  key={cf.id}
+                  type="button"
+                  onClick={() => setTraitCategoryFilter(cf.id)}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer ${
+                    traitCategoryFilter === cf.id
+                      ? 'bg-[#5ED098] text-[#0D1E15]'
+                      : 'bg-[#140E0A] border border-[#4D3A27] text-[#CBB89A] hover:border-[#8E6A3D]'
+                  }`}
+                >
+                  {cf.label}
+                </button>
+              ))}
+            </div>
+
             <div className="p-4 grid grid-cols-1 @md:grid-cols-2 gap-3">
-              {RPG_TRAIT_DEFS.map((def) => {
+              {RPG_TRAIT_DEFS.filter(
+                (def) => traitCategoryFilter === 'ALL' || def.category === traitCategoryFilter
+              ).map((def) => {
                 const tid = def.id;
                 const lv = rpgTraitLevels[tid] ?? 0;
                 const maxed = lv >= def.maxLevel;
@@ -1350,8 +1861,35 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
           </div>
 
           <div className="p-4 space-y-4">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {(
+              [
+                { id: 'ALL', label: `전체 진형 (${ALL_FORMATION_IDS.length})` },
+                { id: 'UNLOCKED', label: `해금 완료 (${unlockedFormations.length})` },
+                { id: 'LOCKED', label: `미해금 (${ALL_FORMATION_IDS.length - unlockedFormations.length})` },
+              ] as const
+            ).map((ff) => (
+              <button
+                key={ff.id}
+                type="button"
+                onClick={() => setFormationFilter(ff.id)}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer ${
+                  formationFilter === ff.id
+                    ? 'bg-[#D4A853] text-[#17110A]'
+                    : 'bg-[#120D0A] border border-[#4D3A27] text-[#CBB89A] hover:border-[#8E6A3D]'
+                }`}
+              >
+                {ff.label}
+              </button>
+            ))}
+          </div>
           <div className="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 gap-3">
-            {ALL_FORMATION_IDS.map((fid) => {
+            {ALL_FORMATION_IDS.filter((fid) => {
+              const isUnl = unlockedFormations.includes(fid);
+              if (formationFilter === 'UNLOCKED') return isUnl;
+              if (formationFilter === 'LOCKED') return !isUnl;
+              return true;
+            }).map((fid) => {
               const f = FORMATIONS[fid];
               const isUnlocked = unlockedFormations.includes(fid);
               const fLv = formationLevels[fid] ?? 1;
@@ -1780,6 +2318,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
             {activeHero && (() => {
               const orbBonus = getHeroOrbBonusStats(activeHero);
               const tpl = HERO_TEMPLATES[activeHero.id];
+              const headroom = Math.max(0, ORB_STAT_BONUS_CAP - orbBonus[selectedOrbStat]);
               return (
                 <div className="relative z-10 space-y-3">
                   <div className="grid grid-cols-2 @sm:grid-cols-4 gap-1.5">
@@ -1810,11 +2349,60 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                     })}
                   </div>
 
+                  {/* Batch Use Selector + Live Before/After Stat Preview */}
+                  <div className="rounded-lg bg-[#140E1E]/90 border border-[#5B3E85] p-2.5 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-[#D8B4FE]">일괄 각인 수량:</span>
+                      <div className="flex items-center gap-1">
+                        {([1, 5, 'MAX'] as const).map((cnt) => (
+                          <button
+                            key={cnt}
+                            type="button"
+                            data-testid={`training-orb-batch-${cnt}`}
+                            onClick={() => setOrbUseCount(cnt)}
+                            className={`px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer whitespace-nowrap ${
+                              orbUseCount === cnt
+                                ? 'bg-[#7C4DFF] text-white border border-[#E9D5FF]'
+                                : 'bg-[#1C142B] border border-[#4A356B] text-[#C4B5DC] hover:text-white'
+                            }`}
+                          >
+                            {cnt === 'MAX' ? '최대 일괄' : `${cnt}개씩`}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    {previewHeroDerived && (
+                      <div className="grid grid-cols-4 gap-1.5 text-[10.5px] font-mono-num tabular-nums text-center">
+                        <div className="rounded bg-[#0F0A17] px-1.5 py-1 border border-[#3B2A57]">
+                          <div className="text-[#9E88C2]">병력</div>
+                          <div className="font-bold text-[#86EFAC]">{previewHeroDerived.derived.maxHp}</div>
+                        </div>
+                        <div className="rounded bg-[#0F0A17] px-1.5 py-1 border border-[#3B2A57]">
+                          <div className="text-[#9E88C2]">물공</div>
+                          <div className="font-bold text-[#F5C469]">{previewHeroDerived.derived.atk}</div>
+                        </div>
+                        <div className="rounded bg-[#0F0A17] px-1.5 py-1 border border-[#3B2A57]">
+                          <div className="text-[#9E88C2]">책략</div>
+                          <div className="font-bold text-[#C4B5FD]">{previewHeroDerived.derived.mag}</div>
+                        </div>
+                        <div className="rounded bg-[#0F0A17] px-1.5 py-1 border border-[#3B2A57]">
+                          <div className="text-[#9E88C2]">방어</div>
+                          <div className="font-bold text-[#7DD3FC]">{previewHeroDerived.derived.def}</div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
                   <div className="grid grid-cols-3 @sm:grid-cols-5 gap-2">
                     {ORB_GRADES.map((grade) => {
                       const def = ORB_DEFS[grade];
                       const qty = normalizedOrbBag[grade];
-                      const headroom = ORB_STAT_BONUS_CAP - orbBonus[selectedOrbStat];
+                      const maxNeeded = def.statGain > 0 ? Math.ceil(headroom / def.statGain) : 0;
+                      const requestedCount =
+                        orbUseCount === 'MAX'
+                          ? Math.min(qty, maxNeeded)
+                          : Math.min(qty, orbUseCount);
+                      const expectedGain = Math.min(headroom, requestedCount * def.statGain);
                       const canUse = qty > 0 && headroom > 0;
                       return (
                         <button
@@ -1823,14 +2411,16 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                           data-testid={`training-use-orb-${grade}`}
                           disabled={!canUse}
                           onClick={() => {
+                            const countArg = orbUseCount === 'MAX' ? Math.max(1, Math.min(qty, maxNeeded)) : orbUseCount;
                             const res = onUseOrbOnHero(
                               activeHero.id,
                               grade,
-                              selectedOrbStat
+                              selectedOrbStat,
+                              countArg
                             );
                             if (res.ok) {
                               setFeedback(
-                                `${tpl?.name ?? activeHero.id} 능력치 +${res.gain} 영구 각인! (${def.name})`
+                                `${tpl?.name ?? activeHero.id} 능력치 +${res.gain} 영구 각인! (${def.name} ${res.usedCount ?? 1}개 사용)`
                               );
                             } else {
                               setFeedback(res.reason ?? '보주를 사용할 수 없습니다.');
@@ -1855,7 +2445,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                             {def.name.replace(' 성혼보주', '')} +{def.statGain}
                           </span>
                           <span className="text-[10px] font-mono-num font-bold text-[#FDE047] px-1.5 py-0.5 rounded bg-black/40">
-                            {qty}개
+                            {qty}개{canUse && requestedCount > 1 ? ` (→+${expectedGain})` : ''}
                           </span>
                         </button>
                       );
@@ -1902,8 +2492,36 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
               </span>
             </div>
 
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {(
+                [
+                  { id: 'ALL', label: `전체 (${HERO_STAT_SHOP_ITEMS.length})` },
+                  { id: 'CORE', label: '기본 능력 (무·지·통·민)' },
+                  { id: 'COMBAT', label: '전투 능력 (병·공·책·방)' },
+                ] as const
+              ).map((sf) => (
+                <button
+                  key={sf.id}
+                  type="button"
+                  onClick={() => setStatShopFilter(sf.id)}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer ${
+                    statShopFilter === sf.id
+                      ? 'bg-[#D4A853] text-[#17110A]'
+                      : 'bg-[#140E0A] border border-[#4D3A27] text-[#CBB89A] hover:border-[#8E6A3D]'
+                  }`}
+                >
+                  {sf.label}
+                </button>
+              ))}
+            </div>
+
             <div className="grid grid-cols-1 @sm:grid-cols-2 gap-2.5">
-              {HERO_STAT_SHOP_ITEMS.map((item, idx) => {
+              {HERO_STAT_SHOP_ITEMS.filter((item) => {
+                const isCore = item.key === 'STR' || item.key === 'INT' || item.key === 'LDR' || item.key === 'AGI';
+                if (statShopFilter === 'CORE') return isCore;
+                if (statShopFilter === 'COMBAT') return !isCore;
+                return true;
+              }).map((item, idx) => {
                 const lv = heroStatShopLevels[item.key] ?? 0;
                 const cost = getHeroStatShopCost(item.key, lv);
                 const maxed = cost === null;
@@ -2456,6 +3074,123 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                   )}
                 </div>
               )}
+
+              {/* Active Hero Full Combat Loadout + Full 35-Skill Codex */}
+              {activeHero && HERO_TEMPLATES[activeHero.id] && (
+                <div className="rounded-xl bg-[#16100B] border border-[#5D4428] p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#443220] pb-2">
+                    <h3 className="text-xs font-extrabold text-[#F5D689] flex items-center gap-1.5">
+                      <BookOpen className="w-3.5 h-3.5 text-[#F5B041]" />
+                      <span>
+                        {HERO_TEMPLATES[activeHero.id].name} 보유 무공 & 연무 비전 35종 도감
+                      </span>
+                    </h3>
+                    <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+                      {(
+                        [
+                          { id: 'ALL', label: `전체 (${trainingSkillCatalog.length})` },
+                          { id: 'PHYSICAL', label: '물리' },
+                          { id: 'STRATAGEM', label: '책략' },
+                          { id: 'SUPPORT', label: '치유·보조' },
+                          { id: 'UNLEARNED', label: '미습득' },
+                        ] as const
+                      ).map((cf) => (
+                        <button
+                          key={cf.id}
+                          type="button"
+                          onClick={() => setSkillCatalogFilter(cf.id)}
+                          className={`px-2 py-1 rounded text-[10.5px] font-bold whitespace-nowrap shrink-0 cursor-pointer ${
+                            skillCatalogFilter === cf.id
+                              ? 'bg-[#D4A853] text-[#17110A]'
+                              : 'bg-[#120D09] border border-[#453322] text-[#C4B297]'
+                          }`}
+                        >
+                          {cf.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Hero Equipped Non-Training Summary */}
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                    <span className="font-bold text-[#B8A27E] mr-1">기존 무공:</span>
+                    {[
+                      HERO_TEMPLATES[activeHero.id].signatureSkillId,
+                      ...(activeHero.awakenedTraitUnlocked || (activeHero.promotionTier ?? 0) >= 3
+                        ? [HERO_TEMPLATES[activeHero.id].awakenedSkillId]
+                        : []),
+                      ...activeHero.equippedSkillIds,
+                    ]
+                      .filter(Boolean)
+                      .map((sid) => {
+                        const sk = SKILLS[sid];
+                        if (!sk) return null;
+                        return (
+                          <button
+                            key={sid}
+                            type="button"
+                            onClick={() => inspectSkill(sid, activeHero.skillLevels[sid] ?? 1, activeHero.id)}
+                            className="px-2 py-0.5 rounded bg-[#231912] border border-[#6E5333]/80 text-[#FFE5A8] hover:border-[#E5B85C] cursor-pointer"
+                          >
+                            {sk.name}
+                          </button>
+                        );
+                      })}
+                  </div>
+
+                  {/* Filterable 35-Skill Training Ground Codex */}
+                  <div className="grid grid-cols-1 @sm:grid-cols-2 @2xl:grid-cols-3 gap-2 max-h-[300px] overflow-y-auto pr-1">
+                    {trainingSkillCatalog
+                      .filter((sk) => {
+                        const learned = activeHero.learnedTrainingSkillIds?.includes(sk.id) ?? false;
+                        if (skillCatalogFilter === 'UNLEARNED') return !learned;
+                        if (skillCatalogFilter === 'PHYSICAL') return sk.type === 'PHYSICAL';
+                        if (skillCatalogFilter === 'STRATAGEM') return sk.type === 'STRATAGEM';
+                        if (skillCatalogFilter === 'SUPPORT') return sk.type === 'HEAL' || sk.type === 'SUPPORT';
+                        return true;
+                      })
+                      .map((sk) => {
+                        const learned = activeHero.learnedTrainingSkillIds?.includes(sk.id) ?? false;
+                        const equipped = activeHero.equippedTrainingSkillIds?.includes(sk.id) ?? false;
+                        const lv = activeHero.skillLevels[sk.id] ?? 1;
+                        return (
+                          <button
+                            key={sk.id}
+                            type="button"
+                            onClick={() => inspectSkill(sk.id, lv, activeHero.id)}
+                            className={`rounded-lg border p-2 text-left transition-colors cursor-pointer ${
+                              equipped
+                                ? 'bg-[#192920] border-[#5ED098]/80'
+                                : learned
+                                ? 'bg-[#221811] border-[#D4A853]/70'
+                                : 'bg-[#120D09] border-[#3B2C1E] hover:border-[#785C3C]'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="text-xs font-extrabold text-[#FFF1D6] truncate">
+                                {sk.name}
+                              </span>
+                              <span
+                                className={`text-[10px] font-bold px-1.5 py-0.2 rounded shrink-0 ${
+                                  equipped
+                                    ? 'bg-[#21593A] text-[#A7F3D0]'
+                                    : learned
+                                    ? 'bg-[#422F16] text-[#FDE68A]'
+                                    : 'bg-[#1D150F] text-[#9E8B70]'
+                                }`}
+                              >
+                                {equipped ? '장착 중' : learned ? `습득 ${getSkillGradeBadgeLabel(lv)}` : '미습득'}
+                              </span>
+                            </div>
+                            <div className="text-[10.5px] text-[#B8A589] mt-0.5 line-clamp-1">
+                              {sk.isPassive ? '패시브' : SKILL_TYPE_KO[sk.type]} · {sk.description}
+                            </div>
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -2586,19 +3321,22 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => setSubTab('FORMATIONS')}
+            onClick={() => setSubTab('SPARRING')}
             className="inline-flex items-center gap-1.5 px-3 min-h-[40px] py-2 rounded-lg bg-gradient-to-b from-[#453322] to-[#2B1F14] hover:brightness-110 border border-[#9E7B48] text-xs font-extrabold text-[#FFF0CE] whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Compass className="w-3.5 h-3.5 text-[#F5B041]" />
-            <span>진형·모의전</span>
+            <Crosshair className="w-3.5 h-3.5 text-[#F5B041]" />
+            <span>목인장 · 모의전</span>
           </button>
         </div>
 
         <button
           type="button"
           onClick={() => {
-            if (TRAINING_BATTLEFIELDS[0]) {
-              onLaunchTrainingBattle(TRAINING_BATTLEFIELDS[0].id);
+            const targetBf =
+              TRAINING_BATTLEFIELDS.find((b) => b.id === selectedBattlefieldId) ??
+              TRAINING_BATTLEFIELDS[0];
+            if (targetBf) {
+              onLaunchTrainingBattle(targetBf.id, bfDiffOverride[targetBf.id]);
             } else {
               onOpenExpedition?.();
             }
@@ -2606,7 +3344,11 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
           className="inline-flex items-center gap-1.5 px-4 sm:px-5 min-h-[40px] py-2 rounded-full bg-gradient-to-b from-[#3E8F64] to-[#1D5234] hover:brightness-110 border-2 border-[#7CE2AC] text-xs font-black text-white shadow whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Play className="w-3.5 h-3.5 fill-current" />
-          <span>연무 출정</span>
+          <span className="truncate max-w-[160px] sm:max-w-[220px]">
+            {(TRAINING_BATTLEFIELDS.find((b) => b.id === selectedBattlefieldId)?.name.split('·')[0].trim() ??
+              '연무')}{' '}
+            출정
+          </span>
         </button>
       </div>
     </div>

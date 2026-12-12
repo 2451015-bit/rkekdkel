@@ -119,8 +119,18 @@ const CODEX_SQUAD_SYNERGIES = [
   },
   {
     name: '오호대장군의 기개',
-    members: ['guanyu', 'zhangfei', 'zhaoyun', 'machao'],
-    effect: '관우·장비·조운·마초 중 2인 이상 출정 시 전 아군 공격 +8% · 치명타 +5%',
+    members: ['guanyu', 'zhangfei', 'zhaoyun', 'machao', 'huangzhong'],
+    effect: '관우·장비·조운·마초·황충 중 2인 이상 출정 시 전 아군 공격 +8% · 치명타 +5%',
+  },
+  {
+    name: '조위 호위 무위대',
+    members: ['caocao', 'xuchu'],
+    effect: '조조·허저 동시 출정 — 전 아군 공격 +7% · 방어 +9% · 최대병력 +6% · 개전 기력 +4',
+  },
+  {
+    name: '강동 청련화진',
+    members: ['suyeonhwa', 'sunshangxiang', 'daqiao', 'xiaoqiao', 'sunquan', 'xuesolan'],
+    effect: '소연화와 손상향·대교·소교·손권·설소란 중 1인 이상 출정 — 전 아군 공 +7% · 책 +5% · 치명 +5% · 개전 기력 +6',
   },
   {
     name: '위나라 패업군',

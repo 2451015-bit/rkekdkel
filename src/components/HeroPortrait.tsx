@@ -105,6 +105,9 @@ export const PORTRAIT_FOCUS_MAP: Record<string, React.CSSProperties> = {
   '/src/assets/images/hero_dingfeng_portrait_1797055348047.jpg': { objectPosition: '50% 20%' },
   '/src/assets/images/hero_chengpu_portrait_1797055350073.jpg': { objectPosition: '50% 20%' },
   '/src/assets/images/hero_chengong_portrait_1797055350695.jpg': { objectPosition: '50% 22%' },
+  '/src/assets/images/hero_huangzhong_1797068787571.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_xuchu_1797068787365.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/hero_suyeonhwa_1797068786731.jpg': { objectPosition: '50% 18%' },
 
   // Enemy Bosses & Generals
   '/src/assets/images/enemy_zhangjiao_1795868625447.jpg': { objectPosition: '50% 20%' },

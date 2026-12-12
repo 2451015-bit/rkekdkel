@@ -3580,6 +3580,18 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                               </span>
                               ).
                             </>
+                          ) : hero.id === 'suyeonhwa' ? (
+                            <>
+                              2칸 사거리 내 적진 반경 2칸을 화염 연화 창무로 휩쓸어 광역 물리 피해와 2턴 [화상]·[사기 저하]를 부여하고 등급 승급에 따라 버프 해제·자가 회복·2차 회선참·아군 사기 전파를 발동합니다(비적응 지형{' '}
+                              <span className="font-mono-num font-bold text-[#4BE07A]">
+                                {gongsunSkillDef.nonAdaptivePct.toFixed(1)}%
+                              </span>
+                              /적응 지형{' '}
+                              <span className="font-mono-num font-bold text-[#4BE07A]">
+                                {gongsunSkillDef.adaptivePct.toFixed(1)}%
+                              </span>
+                              ).
+                            </>
                           ) : (
                             <>
                               3칸 내 타깃에 시전하며 타깃 주변 2칸 내 적군에게 근접 공격(비적응 지형{' '}

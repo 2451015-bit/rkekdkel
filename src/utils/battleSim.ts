@@ -2,6 +2,7 @@ import {
   ENEMY_TEMPLATES,
   GONGSUNZAN_MASTER_SKILL_META,
   GUOJIA_MASTER_SKILL_META,
+  SUYEONHWA_MASTER_SKILL_META,
   HERO_TEMPLATES,
   ITEM_TEMPLATES,
   SKILLS,
@@ -805,6 +806,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         (tbBuff?.startSpBonus ?? 0) +
         (preset.activeTrainingSupplyId === 'SUP_WAR_RATIONS' ? 15 : 0) +
         (slot.heroId === 'guojia' && getGongsunMasterRank(hero) >= 2 ? 15 : 0) +
+        (slot.heroId === 'suyeonhwa' && getGongsunMasterRank(hero) >= 2 ? 15 : 0) +
         (guojiaRejuv.active ? 12 : 0)
     );
     const initialStatuses: BattleUnit['statuses'] = [];
@@ -1611,6 +1613,16 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         const confChance = enemy.isBoss ? (gRank >= 8 ? 0.14 : 0.1) : gRank >= 8 ? 0.36 : 0.28;
         applyStatus(enemy, 'CONFUSION', 1, caster, confChance);
       }
+      if (enemy.hp > 0 && skill.id === SUYEONHWA_MASTER_SKILL_META.id) {
+        const syRank = caster.heroId === 'suyeonhwa' ? getGongsunMasterRank(caster) : 0;
+        if (syRank >= 1) {
+          enemy.statuses = enemy.statuses.filter((s) =>
+            syRank >= 5 ? s.type !== 'ATK_UP' && s.type !== 'SHIELD' : s.type !== 'ATK_UP'
+          );
+        }
+        applyStatus(enemy, 'BURN', 2, caster);
+        applyStatus(enemy, 'MORALE_DOWN', 2, caster);
+      }
       if (
         caster.team === 'ALLY' &&
         caster.specialRegimentId === 'wei_cheongi_corps' &&
@@ -1831,6 +1843,46 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
           });
           const swDmg = Math.max(8, Math.round(swPrev.estimatedDamage * 0.45));
           sw.hp = Math.max(0, sw.hp - swDmg);
+        }
+      }
+    }
+    if (caster.team === 'ALLY' && caster.hp > 0 && skill.id === SUYEONHWA_MASTER_SKILL_META.id) {
+      const syRank = caster.heroId === 'suyeonhwa' ? getGongsunMasterRank(caster) : 0;
+      if (syRank >= 3) {
+        const lostHp = Math.max(0, caster.stats.maxHp - caster.hp);
+        const healAmt = Math.max(12, Math.round(lostHp * 0.15));
+        caster.hp = Math.min(caster.stats.maxHp, caster.hp + healAmt);
+        applyStatus(caster, 'ATK_UP', 2);
+        applyStatus(caster, 'SHIELD', 2);
+      }
+      if (syRank >= 8) {
+        const secondWaveTargets = units.filter(
+          (u) => u.team !== caster.team && u.hp > 0 && manhattanDist(u.x, u.y, tx, ty) <= 1
+        );
+        for (const sw of secondWaveTargets) {
+          const swPrev = previewAttackDamage({
+            attacker: caster,
+            defender: sw,
+            allUnits: units,
+            bonds,
+            weather: mission.weather,
+            targetTerrain: tiles[sw.y][sw.x],
+            attackerTerrain: casterTerrain,
+            skill,
+            formationId: castForm,
+            attackerFormationId: castForm,
+            defenderFormationId: enemyFormationId,
+            formationLevel: castForm === formationId ? preset.formationLevel : enemyFormationLv,
+            formationLevels,
+          });
+          const swDmg = Math.max(8, Math.round(swPrev.estimatedDamage * 0.45));
+          sw.hp = Math.max(0, sw.hp - swDmg);
+        }
+        for (const ally of units) {
+          if (ally.team === caster.team && ally.hp > 0 && manhattanDist(ally.x, ally.y, caster.x, caster.y) <= 2) {
+            applyStatus(ally, 'ATK_UP', 2);
+            ally.sp = Math.min(ally.stats.maxSp, ally.sp + 10);
+          }
         }
       }
     }

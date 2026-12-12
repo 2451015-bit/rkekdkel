@@ -108,7 +108,7 @@ export type SkillGrade =
  */
 export type HeroPromotionTier = 0 | 1 | 2 | 3 | 4 | 5;
 
-export type GachaBannerId = 'PICKUP_GONGSUNZAN' | 'PICKUP_ZHANGLIANG' | 'PICKUP_GUOJIA' | 'STANDARD';
+export type GachaBannerId = 'PICKUP_GONGSUNZAN' | 'PICKUP_ZHANGLIANG' | 'PICKUP_GUOJIA' | 'PICKUP_SUYEONHWA' | 'STANDARD';
 
 export interface GachaHistoryEntry {
   id: string;
@@ -1066,6 +1066,28 @@ export type TrainingBattlefieldBuffId =
   | 'BUFF_ARCANE_CONDUIT'
   | 'BUFF_IRON_CITADEL'
   | 'BUFF_THUNDER_STRIKE';
+
+export type TrainingDrillId =
+  | 'drill_dummy'
+  | 'drill_sim'
+  | 'drill_battle'
+  | 'drill_upgrade';
+
+export type TrainingDummyTierId = 'WOOD' | 'IRON' | 'STRATEGIST' | 'HEGEMON';
+
+export interface DailyTrainingDrillState {
+  dummyHits: number;
+  simRuns: number;
+  trainingWins: number;
+  upgradesDone: number;
+  claimed: Partial<Record<TrainingDrillId, boolean>>;
+}
+
+export interface TrainingDummyRecordState {
+  totalHits: number;
+  bestSingleHit: number;
+  totalKnockdowns: number;
+}
 
 export type BossSkillMechanicId =
   | 'HEGEMON_BARRIER'
@@ -2056,6 +2078,9 @@ export interface GameSaveState {
   trainingSupplies?: Partial<Record<TrainingSupplyId, number>>; // 연무장 전용 보급품 보유량
   activeTrainingSupplyId?: TrainingSupplyId | null; // 출정/연무전 투입 대기 중인 보급품
   trainingBattlefieldClears?: Record<string, number>; // 연무장 전장별 클리어 횟수
+  trainingMasteryClaims?: string[]; // 연무장 전장 초회/제패 및 총사범 단위 포상 수령 키
+  dailyTrainingDrills?: DailyTrainingDrillState; // 일일 연무 교련 임무 진행도
+  trainingDummyRecords?: TrainingDummyRecordState; // 목인장 무예 시연 누적 기록
   rpgTraitLevels?: Partial<Record<RpgTraitId, number>>; // 회피·치명타·마방·리덕션·스턴저항·스턴적중 등 (오직 trainingTokens로만 강화)
   unlockedFormations?: FormationId[]; // 해금된 진형 목록 (기본 8종 + 연무장 해금 4종)
   heroStatShopLevels?: Partial<Record<HeroStatShopKey, number>>; // 장수 능력 강화 상점 누적 단계
@@ -2160,7 +2185,7 @@ export interface MasterEmblemDef {
   rarityLabel: '명장' | '신화';
   accentColor: string;
   roleTag: string;
-  recommendedMasterId: 'gongsunzan' | 'zhangliang' | 'guojia';
+  recommendedMasterId: 'gongsunzan' | 'zhangliang' | 'guojia' | 'suyeonhwa';
   unlockGold: number;
   unlockManuals: number;
   upgradeGoldBase: number;

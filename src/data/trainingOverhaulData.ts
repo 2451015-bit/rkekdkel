@@ -1,12 +1,19 @@
 import { ENEMY_TEMPLATES } from './gameData';
 import {
+  DailyTrainingDrillState,
+  ElementType,
+  GameSaveState,
   HeroStatShopKey,
   MissionDef,
   MissionDifficulty,
+  OrbGrade,
   RpgTraitId,
   TerrainType,
   TrainingBattlefieldBuffId,
+  TrainingDrillId,
+  TrainingDummyTierId,
   TrainingSupplyId,
+  TroopClassId,
   WeatherType,
 } from '../types/game';
 
@@ -892,3 +899,455 @@ export function getHeroStatShopCost(
     fame: Math.round(def.fameCostBase * (1 + currentLv * 0.18)),
   };
 }
+
+// ---------------------------------------------------------------------------
+// 연무장 목인장 무예 시연 · 총사범 단위 · 전장 숙련 · 일일 교련
+// ---------------------------------------------------------------------------
+
+export interface TrainingDummyTierDef {
+  id: TrainingDummyTierId;
+  name: string;
+  hanja: string;
+  subtitle: string;
+  level: number;
+  troopClass: TroopClassId;
+  element: ElementType;
+  maxHp: number;
+  def: number;
+  magDef: number;
+  evadeRate: number;
+  dmgReductionPct: number;
+  stunResistPct: number;
+  accentColor: string;
+  description: string;
+}
+
+export const TRAINING_DUMMY_TIERS: Record<TrainingDummyTierId, TrainingDummyTierDef> = {
+  WOOD: {
+    id: 'WOOD',
+    name: '일반 오동 목인장',
+    hanja: '木人',
+    subtitle: '기본 화력 및 콤보 측정용',
+    level: 10,
+    troopClass: 'shield_infantry',
+    element: 'WOOD',
+    maxHp: 3200,
+    def: 75,
+    magDef: 55,
+    evadeRate: 3,
+    dmgReductionPct: 0,
+    stunResistPct: 0,
+    accentColor: '#7BE3B0',
+    description: '단단한 오동나무로 깎은 기본 교련 목인입니다. 기본 공격과 스킬 피해량을 쾌적하게 측정합니다.',
+  },
+  IRON: {
+    id: 'IRON',
+    name: '철갑 중방패 목인',
+    hanja: '鐵壁',
+    subtitle: '방어 관통 · 물리 돌파 시험',
+    level: 18,
+    troopClass: 'shield_infantry',
+    element: 'METAL',
+    maxHp: 6800,
+    def: 175,
+    magDef: 95,
+    evadeRate: 5,
+    dmgReductionPct: 12,
+    stunResistPct: 12,
+    accentColor: '#93C5FD',
+    description: '두꺼운 현철 판금을 두른 중장갑 목인입니다. 방어 관통과 치명타 피해 세팅을 검증합니다.',
+  },
+  STRATEGIST: {
+    id: 'STRATEGIST',
+    name: '팔진 성좌 허수아비',
+    hanja: '星陣',
+    subtitle: '책략 적중 · 마방 돌파 · 회피 시험',
+    level: 22,
+    troopClass: 'strategist',
+    element: 'WATER',
+    maxHp: 8500,
+    def: 115,
+    magDef: 195,
+    evadeRate: 14,
+    dmgReductionPct: 8,
+    stunResistPct: 18,
+    accentColor: '#C4B5FD',
+    description: '기문둔갑 진기가 깃든 허수아비입니다. 높은 마법 방어와 회피율 상대로 계략·제어 적중을 시험합니다.',
+  },
+  HEGEMON: {
+    id: 'HEGEMON',
+    name: '패왕 무신 목인상',
+    hanja: '覇王',
+    subtitle: '초월Ⅳ~극한Ⅴ 실전 보스 기준',
+    level: 28,
+    troopClass: 'heavy_cavalry',
+    element: 'FIRE',
+    maxHp: 16000,
+    def: 225,
+    magDef: 185,
+    evadeRate: 10,
+    dmgReductionPct: 18,
+    stunResistPct: 30,
+    accentColor: '#F59E0B',
+    description: '역대 패왕 보스의 내구와 저항을 본뜬 최상급 목인상입니다. 극한 빌드 완성도를 시험하십시오.',
+  },
+};
+
+export const TRAINING_DUMMY_ORDER: TrainingDummyTierId[] = [
+  'WOOD',
+  'IRON',
+  'STRATEGIST',
+  'HEGEMON',
+];
+
+export interface TrainingMasteryRewardBundle {
+  tokens: number;
+  gold: number;
+  formationFragments: number;
+  fame?: number;
+  orbGrade?: OrbGrade;
+}
+
+export interface TrainingMasteryRankDef {
+  id: string;
+  rankIndex: number;
+  title: string;
+  hanja: string;
+  minScore: number;
+  accentColor: string;
+  summary: string;
+  reward: TrainingMasteryRewardBundle;
+}
+
+export const TRAINING_MASTERY_RANKS: TrainingMasteryRankDef[] = [
+  {
+    id: 'rank_1',
+    rankIndex: 1,
+    title: '입문 수련생',
+    hanja: '初學',
+    minScore: 0,
+    accentColor: '#A8A29E',
+    summary: '연무장 병법 수련의 첫걸음을 내디딘 단계',
+    reward: { tokens: 15, gold: 400, formationFragments: 2 },
+  },
+  {
+    id: 'rank_2',
+    rankIndex: 2,
+    title: '정예 교련병',
+    hanja: '精銳',
+    minScore: 15,
+    accentColor: '#7BE3B0',
+    summary: '전장 돌파와 특성 연마의 기초를 다진 무인',
+    reward: { tokens: 25, gold: 800, formationFragments: 4, orbGrade: 'COMMON' },
+  },
+  {
+    id: 'rank_3',
+    rankIndex: 3,
+    title: '연무 교두',
+    hanja: '敎頭',
+    minScore: 40,
+    accentColor: '#60A5FA',
+    summary: '각 병종과 진형 상성을 실전에 녹여낸 지휘관',
+    reward: { tokens: 40, gold: 1400, formationFragments: 6, orbGrade: 'RARE' },
+  },
+  {
+    id: 'rank_4',
+    rankIndex: 4,
+    title: '팔진 사범',
+    hanja: '師範',
+    minScore: 80,
+    accentColor: '#C084FC',
+    summary: '고구려·삼국지 명전투를 섭렵하고 비전을 통달한 사범',
+    reward: { tokens: 65, gold: 2400, formationFragments: 10, orbGrade: 'EPIC' },
+  },
+  {
+    id: 'rank_5',
+    rankIndex: 5,
+    title: '선봉 대도독',
+    hanja: '都督',
+    minScore: 135,
+    accentColor: '#F5B041',
+    summary: '세계사 명전투까지 제패하며 전군을 이끄는 대도독',
+    reward: { tokens: 95, gold: 3600, formationFragments: 15, orbGrade: 'EPIC' },
+  },
+  {
+    id: 'rank_6',
+    rankIndex: 6,
+    title: '천하 총사범',
+    hanja: '總師',
+    minScore: 210,
+    accentColor: '#FB7185',
+    summary: '극(極) 진형과 극살 병기를 자유자재로 다루는 대가',
+    reward: { tokens: 140, gold: 5200, formationFragments: 22, orbGrade: 'LEGENDARY' },
+  },
+  {
+    id: 'rank_7',
+    rankIndex: 7,
+    title: '무신 지존',
+    hanja: '武神',
+    minScore: 300,
+    accentColor: '#FDE047',
+    summary: '천하와 시대를 초월한 연무장 궁극의 경지',
+    reward: { tokens: 220, gold: 8500, formationFragments: 35, orbGrade: 'MYTHIC' },
+  },
+];
+
+export function evaluateTrainingMasteryRank(save: Pick<
+  GameSaveState,
+  | 'trainingBattlefieldClears'
+  | 'rpgTraitLevels'
+  | 'unlockedFormations'
+  | 'roster'
+  | 'heroStatShopLevels'
+  | 'trainingDummyRecords'
+>): {
+  score: number;
+  currentRank: TrainingMasteryRankDef;
+  nextRank: TrainingMasteryRankDef | null;
+  progressPct: number;
+  totalClears: number;
+  uniqueCleared: number;
+  totalTraitLevels: number;
+  totalTgSkillsLearned: number;
+} {
+  const clearsMap = save.trainingBattlefieldClears ?? {};
+  const totalClears = Object.values(clearsMap).reduce((sum, n) => sum + Math.max(0, n || 0), 0);
+  const uniqueCleared = Object.values(clearsMap).filter((n) => (n || 0) > 0).length;
+  const totalTraitLevels = Object.values(save.rpgTraitLevels ?? {}).reduce(
+    (sum, n) => sum + Math.max(0, n || 0),
+    0
+  );
+  const totalShopLevels = Object.values(save.heroStatShopLevels ?? {}).reduce(
+    (sum, n) => sum + Math.max(0, n || 0),
+    0
+  );
+  const totalTgSkillsLearned = Object.values(save.roster ?? {}).reduce(
+    (sum, h) => sum + (h.learnedTrainingSkillIds?.length ?? 0),
+    0
+  );
+  const formationCount = Math.max(0, (save.unlockedFormations?.length ?? 1) - 1);
+  const dummyKnockdowns = save.trainingDummyRecords?.totalKnockdowns ?? 0;
+
+  const score =
+    totalClears * 3 +
+    uniqueCleared * 8 +
+    totalTraitLevels * 2 +
+    totalShopLevels +
+    totalTgSkillsLearned * 2 +
+    formationCount * 4 +
+    Math.min(20, dummyKnockdowns * 2);
+
+  let currentRank = TRAINING_MASTERY_RANKS[0];
+  for (const r of TRAINING_MASTERY_RANKS) {
+    if (score >= r.minScore) {
+      currentRank = r;
+    }
+  }
+  const nextRank =
+    TRAINING_MASTERY_RANKS.find((r) => r.rankIndex === currentRank.rankIndex + 1) ?? null;
+  const progressPct = nextRank
+    ? Math.min(
+        100,
+        Math.max(
+          0,
+          Math.round(
+            ((score - currentRank.minScore) / Math.max(1, nextRank.minScore - currentRank.minScore)) *
+              100
+          )
+        )
+      )
+    : 100;
+
+  return {
+    score,
+    currentRank,
+    nextRank,
+    progressPct,
+    totalClears,
+    uniqueCleared,
+    totalTraitLevels,
+    totalTgSkillsLearned,
+  };
+}
+
+export function getTrainingBattlefieldMastery(
+  bf: TrainingBattlefieldDef,
+  clearsCount: number,
+  claims: string[] = []
+): {
+  clears: number;
+  stars: 0 | 1 | 2 | 3;
+  firstClaimKey: string;
+  masterClaimKey: string;
+  firstCleared: boolean;
+  firstClaimed: boolean;
+  canClaimFirst: boolean;
+  masterCleared: boolean;
+  masterClaimed: boolean;
+  canClaimMaster: boolean;
+  firstReward: TrainingMasteryRewardBundle;
+  masterReward: TrainingMasteryRewardBundle;
+} {
+  const clears = Math.max(0, Math.floor(clearsCount || 0));
+  const stars: 0 | 1 | 2 | 3 = clears >= 10 ? 3 : clears >= 3 ? 2 : clears >= 1 ? 1 : 0;
+  const firstClaimKey = `bf_first_${bf.id}`;
+  const masterClaimKey = `bf_master_${bf.id}`;
+  const firstCleared = clears >= 1;
+  const masterCleared = clears >= 10;
+  const firstClaimed = claims.includes(firstClaimKey);
+  const masterClaimed = claims.includes(masterClaimKey);
+
+  return {
+    clears,
+    stars,
+    firstClaimKey,
+    masterClaimKey,
+    firstCleared,
+    firstClaimed,
+    canClaimFirst: firstCleared && !firstClaimed,
+    masterCleared,
+    masterClaimed,
+    canClaimMaster: masterCleared && !masterClaimed,
+    firstReward: {
+      tokens: Math.max(12, Math.round(bf.tokenReward * 0.45)),
+      gold: Math.max(250, Math.round(bf.goldReward * 0.5)),
+      formationFragments: bf.difficulty >= 10 ? 4 : 2,
+    },
+    masterReward: {
+      tokens: Math.max(25, Math.round(bf.tokenReward * 0.8)),
+      gold: Math.max(600, Math.round(bf.goldReward * 0.9)),
+      formationFragments: bf.difficulty >= 10 ? 8 : 5,
+      orbGrade: bf.difficulty >= 11 ? 'EPIC' : 'RARE',
+    },
+  };
+}
+
+export function evaluateBattlefieldReadiness(
+  bf: TrainingBattlefieldDef,
+  selectedDiff: MissionDifficulty,
+  partyAvgLv: number
+): {
+  recommendedLv: number;
+  lvGap: number;
+  verdictLabel: string;
+  verdictTone: 'DOMINANT' | 'EVEN' | 'TOUGH' | 'DANGER';
+} {
+  const recommendedLv =
+    bf.recommendedLv + Math.max(0, selectedDiff - bf.difficulty) * 2;
+  const lvGap = Math.round((partyAvgLv - recommendedLv) * 10) / 10;
+  if (lvGap >= 4) {
+    return {
+      recommendedLv,
+      lvGap,
+      verdictLabel: '압도 · 유리',
+      verdictTone: 'DOMINANT',
+    };
+  }
+  if (lvGap >= -1) {
+    return {
+      recommendedLv,
+      lvGap,
+      verdictLabel: '적정 · 호각',
+      verdictTone: 'EVEN',
+    };
+  }
+  if (lvGap >= -5) {
+    return {
+      recommendedLv,
+      lvGap,
+      verdictLabel: '격전 · 주의',
+      verdictTone: 'TOUGH',
+    };
+  }
+  return {
+    recommendedLv,
+    lvGap,
+    verdictLabel: '위험 · 극한',
+    verdictTone: 'DANGER',
+  };
+}
+
+export interface TrainingDailyDrillDef {
+  id: TrainingDrillId;
+  title: string;
+  hanja: string;
+  target: number;
+  description: string;
+  reward: TrainingMasteryRewardBundle;
+}
+
+export const TRAINING_DAILY_DRILLS: TrainingDailyDrillDef[] = [
+  {
+    id: 'drill_dummy',
+    title: '목인장 무예 시연',
+    hanja: '打木',
+    target: 5,
+    description: '목인장 무예 시연장에서 5회 이상 타격 연습을 완료하세요.',
+    reward: { tokens: 15, gold: 350, formationFragments: 1 },
+  },
+  {
+    id: 'drill_sim',
+    title: '병법 모의 전술 분석',
+    hanja: '模擬',
+    target: 1,
+    description: '편제 모의 전장 시뮬레이터를 1회 실행해 전력을 점검하세요.',
+    reward: { tokens: 15, gold: 300, formationFragments: 2 },
+  },
+  {
+    id: 'drill_upgrade',
+    title: '연무 병법 연마',
+    hanja: '研磨',
+    target: 1,
+    description: '특성강화, 진형 연마, 능력 상점, 보주 각인 중 1회를 실행하세요.',
+    reward: { tokens: 15, gold: 300, formationFragments: 1, fame: 40 },
+  },
+  {
+    id: 'drill_battle',
+    title: '연무 실전 돌파',
+    hanja: '實戰',
+    target: 1,
+    description: '연무장 특수 전장에 출정해 1회 이상 승리를 거두세요.',
+    reward: { tokens: 25, gold: 650, formationFragments: 3, orbGrade: 'COMMON' },
+  },
+];
+
+export function createEmptyDailyTrainingDrills(): DailyTrainingDrillState {
+  return {
+    dummyHits: 0,
+    simRuns: 0,
+    trainingWins: 0,
+    upgradesDone: 0,
+    claimed: {},
+  };
+}
+
+export function normalizeDailyTrainingDrills(
+  raw?: Partial<DailyTrainingDrillState> | null
+): DailyTrainingDrillState {
+  const base = createEmptyDailyTrainingDrills();
+  if (!raw || typeof raw !== 'object') return base;
+  return {
+    dummyHits: typeof raw.dummyHits === 'number' && Number.isFinite(raw.dummyHits) ? Math.max(0, Math.floor(raw.dummyHits)) : 0,
+    simRuns: typeof raw.simRuns === 'number' && Number.isFinite(raw.simRuns) ? Math.max(0, Math.floor(raw.simRuns)) : 0,
+    trainingWins: typeof raw.trainingWins === 'number' && Number.isFinite(raw.trainingWins) ? Math.max(0, Math.floor(raw.trainingWins)) : 0,
+    upgradesDone: typeof raw.upgradesDone === 'number' && Number.isFinite(raw.upgradesDone) ? Math.max(0, Math.floor(raw.upgradesDone)) : 0,
+    claimed: raw.claimed && typeof raw.claimed === 'object' ? { ...raw.claimed } : {},
+  };
+}
+
+export function getDailyTrainingDrillProgress(
+  drills: DailyTrainingDrillState,
+  drillId: TrainingDrillId
+): number {
+  switch (drillId) {
+    case 'drill_dummy':
+      return drills.dummyHits;
+    case 'drill_sim':
+      return drills.simRuns;
+    case 'drill_battle':
+      return drills.trainingWins;
+    case 'drill_upgrade':
+      return drills.upgradesDone;
+  }
+}
+

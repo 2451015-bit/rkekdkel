@@ -58,6 +58,8 @@ import {
   GUOJIA_MASTER_RANKS,
   GUOJIA_MASTER_SKILL_LEVELS,
   GUOJIA_MASTER_SKILL_META,
+  SUYEONHWA_MASTER_SKILL_LEVELS,
+  SUYEONHWA_MASTER_SKILL_META,
   GUOJIA_REJUVENATED_PORTRAIT_URL,
   GUOJIA_REJUVENATION_ITEM_ID,
   GUOJIA_REJUVENATION_SKILL_ID,
@@ -412,6 +414,8 @@ export function getGongsunMasterSpentTotals(
       ? ZHANGLIANG_MASTER_SKILL_LEVELS
       : hero.id === 'guojia'
       ? GUOJIA_MASTER_SKILL_LEVELS
+      : hero.id === 'suyeonhwa'
+      ? SUYEONHWA_MASTER_SKILL_LEVELS
       : GONGSUNZAN_MASTER_SKILL_LEVELS;
   const rankDefs = getMasterRanksForHero(hero.id);
 
@@ -454,6 +458,12 @@ export function getGongsunMasterDerivedBonuses(
   guojiaCritBonus: number;
   guojiaMagDefBonus: number;
   guojiaDmgRedBonus: number;
+  suyeonhwaAtkBonus: number;
+  suyeonhwaDefBonus: number;
+  suyeonhwaSpdBonus: number;
+  suyeonhwaCritBonus: number;
+  suyeonhwaEvadeBonus: number;
+  suyeonhwaDmgRedBonus: number;
 } {
   if (!isMasterEligibleHero(hero.id)) {
     return {
@@ -474,6 +484,12 @@ export function getGongsunMasterDerivedBonuses(
       guojiaCritBonus: 0,
       guojiaMagDefBonus: 0,
       guojiaDmgRedBonus: 0,
+      suyeonhwaAtkBonus: 0,
+      suyeonhwaDefBonus: 0,
+      suyeonhwaSpdBonus: 0,
+      suyeonhwaCritBonus: 0,
+      suyeonhwaEvadeBonus: 0,
+      suyeonhwaDmgRedBonus: 0,
     };
   }
   const tpl = HERO_TEMPLATES[hero.id];
@@ -512,6 +528,12 @@ export function getGongsunMasterDerivedBonuses(
       guojiaCritBonus: 0,
       guojiaMagDefBonus: 0,
       guojiaDmgRedBonus: 0,
+      suyeonhwaAtkBonus: 0,
+      suyeonhwaDefBonus: 0,
+      suyeonhwaSpdBonus: 0,
+      suyeonhwaCritBonus: 0,
+      suyeonhwaEvadeBonus: 0,
+      suyeonhwaDmgRedBonus: 0,
     };
   }
 
@@ -540,6 +562,49 @@ export function getGongsunMasterDerivedBonuses(
       guojiaCritBonus,
       guojiaMagDefBonus,
       guojiaDmgRedBonus,
+      suyeonhwaAtkBonus: 0,
+      suyeonhwaDefBonus: 0,
+      suyeonhwaSpdBonus: 0,
+      suyeonhwaCritBonus: 0,
+      suyeonhwaEvadeBonus: 0,
+      suyeonhwaDmgRedBonus: 0,
+    };
+  }
+
+  if (hero.id === 'suyeonhwa') {
+    const troopFamily = TROOP_CLASSES[activeTroopClass]?.family;
+    const isSpearOrCav = troopFamily === 'SPEAR' || troopFamily === 'CAVALRY';
+    const suyeonhwaAtkBonus = (rank >= 5 && isSpearOrCav ? 20 : 0) + (rank >= 6 ? bonusStr : 0);
+    const suyeonhwaDefBonus = rank >= 5 && isSpearOrCav ? 16 : 0;
+    const suyeonhwaSpdBonus = rank >= 6 ? Math.round(bonusAgi * 0.8) : 0;
+    const suyeonhwaCritBonus = rank >= 6 ? Number((bonusAgi * 0.25).toFixed(1)) : 0;
+    const suyeonhwaEvadeBonus = rank >= 2 ? 5 : 0;
+    const hpCapBonus = rank >= 7 ? Math.min(1600, Math.floor(totalBonusCore / 2) * 100) : 0;
+    const suyeonhwaDmgRedBonus = rank >= 7 ? 6 : 0;
+    return {
+      rank,
+      skillLevel,
+      maxSpBonus,
+      archerAtkBonus: 0,
+      archerDefBonus: 0,
+      nansaArcherAtkBonus: 0,
+      nansaArcherDefBonus: 0,
+      hpCapBonus,
+      staminaCapBonus: 0,
+      strategistMagBonus: 0,
+      zhangliangHpBonus: 0,
+      zhangliangDmgRedBonus: 0,
+      woundedReturnPctBonus: Math.max(0, emblemWoundedBonusPct),
+      guojiaSpdBonus: 0,
+      guojiaCritBonus: 0,
+      guojiaMagDefBonus: 0,
+      guojiaDmgRedBonus: 0,
+      suyeonhwaAtkBonus,
+      suyeonhwaDefBonus,
+      suyeonhwaSpdBonus,
+      suyeonhwaCritBonus,
+      suyeonhwaEvadeBonus,
+      suyeonhwaDmgRedBonus,
     };
   }
 
@@ -569,6 +634,12 @@ export function getGongsunMasterDerivedBonuses(
     guojiaCritBonus: 0,
     guojiaMagDefBonus: 0,
     guojiaDmgRedBonus: 0,
+    suyeonhwaAtkBonus: 0,
+    suyeonhwaDefBonus: 0,
+    suyeonhwaSpdBonus: 0,
+    suyeonhwaCritBonus: 0,
+    suyeonhwaEvadeBonus: 0,
+    suyeonhwaDmgRedBonus: 0,
   };
 }
 
@@ -700,6 +771,7 @@ export function rollSkillGachaToWarehouse(params: {
       s.id !== GONGSUNZAN_MASTER_SKILL_META.id &&
       s.id !== ZHANGLIANG_MASTER_SKILL_META.id &&
       s.id !== GUOJIA_MASTER_SKILL_META.id &&
+      s.id !== SUYEONHWA_MASTER_SKILL_META.id &&
       resolveSkillAcquisitionSource(s) === 'GACHA'
   );
   const nextStored: Record<string, number> = { ...(storedSkillBooks ?? {}) };
@@ -975,6 +1047,7 @@ export function convertFragmentsToRandomSkillBook(params: {
       s.id !== GONGSUNZAN_MASTER_SKILL_META.id &&
       s.id !== ZHANGLIANG_MASTER_SKILL_META.id &&
       s.id !== GUOJIA_MASTER_SKILL_META.id &&
+      s.id !== SUYEONHWA_MASTER_SKILL_META.id &&
       resolveSkillAcquisitionSource(s) === 'GACHA'
   );
   const r = rng() * 100;
@@ -1460,6 +1533,7 @@ export function rollSkillGachaPulls(params: {
       s.id !== GONGSUNZAN_MASTER_SKILL_META.id &&
       s.id !== ZHANGLIANG_MASTER_SKILL_META.id &&
       s.id !== GUOJIA_MASTER_SKILL_META.id &&
+      s.id !== SUYEONHWA_MASTER_SKILL_META.id &&
       resolveSkillAcquisitionSource(s) === 'GACHA'
   );
   const eligiblePool = fullTacticalPool.filter((s) => !externalBlocked.has(s.id));
@@ -1756,7 +1830,8 @@ export function getSkillLevelSystem(skill?: SkillDef): SkillLevelSystemMode {
   if (
     skill.id === GONGSUNZAN_MASTER_SKILL_META.id ||
     skill.id === ZHANGLIANG_MASTER_SKILL_META.id ||
-    skill.id === GUOJIA_MASTER_SKILL_META.id
+    skill.id === GUOJIA_MASTER_SKILL_META.id ||
+    skill.id === SUYEONHWA_MASTER_SKILL_META.id
   ) {
     return 'NONE';
   }
@@ -1817,7 +1892,8 @@ export function getSkillLevelBadgeText(
   if (
     (skill.id === GONGSUNZAN_MASTER_SKILL_META.id ||
       skill.id === ZHANGLIANG_MASTER_SKILL_META.id ||
-      skill.id === GUOJIA_MASTER_SKILL_META.id) &&
+      skill.id === GUOJIA_MASTER_SKILL_META.id ||
+      skill.id === SUYEONHWA_MASTER_SKILL_META.id) &&
     extra?.gongsunSkillLv
   ) {
     return `명장 LV.${extra.gongsunSkillLv}`;
@@ -2666,17 +2742,54 @@ export function getSquadSynergySummary(heroIds: string[]): SquadSynergyBonus[] {
     });
   }
 
-  const shuVanguardCount = ['guanyu', 'zhangfei', 'zhaoyun', 'machao'].filter((id) => set.has(id)).length;
+  const shuVanguardCount = ['guanyu', 'zhangfei', 'zhaoyun', 'machao', 'huangzhong'].filter((id) =>
+    set.has(id)
+  ).length;
   if (shuVanguardCount >= 2) {
     active.push({
       id: 'syn_five_tigers',
       name: '오호대장군의 기개',
-      desc: '관우·장비·조운·마초 중 2인 이상 편성 — 전 아군 공격 +8% · 치명타 +5%',
+      desc: '관우·장비·조운·마초·황충 중 2인 이상 편성 — 전 아군 공격 +8% · 치명타 +5%',
       atkPct: 8,
       magPct: 0,
       defPct: 0,
       hpPct: 0,
       startSp: 0,
+      critBonus: 5,
+    });
+  }
+
+  if (set.has('caocao') && set.has('xuchu')) {
+    active.push({
+      id: 'syn_wei_tiger_guards',
+      name: '조위 호위 무위대',
+      desc: '조조·허저 동시 출정 — 전 아군 공격 +7% · 방어 +9% · 최대병력 +6% · 개전 기력 +4',
+      atkPct: 7,
+      magPct: 0,
+      defPct: 9,
+      hpPct: 6,
+      startSp: 4,
+      critBonus: 3,
+    });
+  }
+
+  if (
+    set.has('suyeonhwa') &&
+    (set.has('sunshangxiang') ||
+      set.has('daqiao') ||
+      set.has('xiaoqiao') ||
+      set.has('sunquan') ||
+      set.has('xuesolan'))
+  ) {
+    active.push({
+      id: 'syn_wu_crimson_lotus',
+      name: '강동 청련화진',
+      desc: '소연화와 손상향·대교·소교·손권·설소란 중 1인 이상 출정 — 전 아군 공격 +7% · 책략 +5% · 치명타 +5% · 개전 기력 +6',
+      atkPct: 7,
+      magPct: 5,
+      defPct: 0,
+      hpPct: 4,
+      startSp: 6,
       critBonus: 5,
     });
   }
@@ -7066,9 +7179,17 @@ export function calculateHeroCoreAndDerived(
       getShopAmt('AGI'),
   };
 
-  let bonusAtk = gongsunBonuses.archerAtkBonus + (mtStats?.atk ?? 0) + getShopAmt('ATK');
+  let bonusAtk =
+    gongsunBonuses.archerAtkBonus +
+    gongsunBonuses.suyeonhwaAtkBonus +
+    (mtStats?.atk ?? 0) +
+    getShopAmt('ATK');
   let bonusMag = gongsunBonuses.strategistMagBonus + (mtStats?.mag ?? 0) + getShopAmt('MAG');
-  let bonusDef = gongsunBonuses.archerDefBonus + (mtStats?.def ?? 0) + getShopAmt('DEF');
+  let bonusDef =
+    gongsunBonuses.archerDefBonus +
+    gongsunBonuses.suyeonhwaDefBonus +
+    (mtStats?.def ?? 0) +
+    getShopAmt('DEF');
   let bonusHp =
     (cls.statBonuses.hpBonus ?? 0) +
     castleBuffs.hpFlat +
@@ -7137,6 +7258,7 @@ export function calculateHeroCoreAndDerived(
     (unionBonuses?.evadePct ?? 0) +
     (tbBuff?.evadeBonus ?? 0) +
     (supBuff?.evadeBonus ?? 0) +
+    gongsunBonuses.suyeonhwaEvadeBonus +
     equipSetEval.bonuses.evadeBonus;
   if (techMobilityLv >= 2) {
     bonusMove += 1;
@@ -7399,6 +7521,7 @@ export function calculateHeroCoreAndDerived(
         (talismanTotals?.dmgTakenReductionPct ?? 0) +
         gongsunBonuses.zhangliangDmgRedBonus +
         gongsunBonuses.guojiaDmgRedBonus +
+        gongsunBonuses.suyeonhwaDmgRedBonus +
         (unionBonuses?.dmgReductionPct ?? 0) +
         (fBonus?.dmgRedBonus ?? 0) +
         (tbBuff?.dmgRedBonus ?? 0) +
@@ -7451,8 +7574,20 @@ export function calculateHeroCoreAndDerived(
     atk: Math.round((core.str * 3.1 + bonusAtk) * atkMult),
     mag: Math.round((core.int * 3.2 + bonusMag) * magMult),
     def: Math.round((core.ldr * 1.85 + core.str * 0.35 + bonusDef) * defMult),
-    spd: Math.round(core.agi * 1.8 + hero.level + fwBonuses.speedBonus + gongsunBonuses.guojiaSpdBonus + equipSetEval.bonuses.spdBonus),
-    critRate: Math.min(critProfile.critCap, Number((critProfile.critRate + gongsunBonuses.guojiaCritBonus).toFixed(1))),
+    spd: Math.round(
+      core.agi * 1.8 +
+        hero.level +
+        fwBonuses.speedBonus +
+        gongsunBonuses.guojiaSpdBonus +
+        gongsunBonuses.suyeonhwaSpdBonus +
+        equipSetEval.bonuses.spdBonus
+    ),
+    critRate: Math.min(
+      critProfile.critCap,
+      Number(
+        (critProfile.critRate + gongsunBonuses.guojiaCritBonus + gongsunBonuses.suyeonhwaCritBonus).toFixed(1)
+      )
+    ),
     rawCritRate: critProfile.rawCritRate,
     critCap: critProfile.critCap,
     critRuleName: critProfile.critRuleName,
@@ -8221,6 +8356,7 @@ export function previewAttackDamage(params: {
   }
   const gongsunRank = attacker.team === 'ALLY' && attacker.heroId === 'gongsunzan' ? getGongsunMasterRank(attacker) : 0;
   const guojiaRank = attacker.team === 'ALLY' && attacker.heroId === 'guojia' ? getGongsunMasterRank(attacker) : 0;
+  const suyeonhwaRank = attacker.team === 'ALLY' && attacker.heroId === 'suyeonhwa' ? getGongsunMasterRank(attacker) : 0;
   const isNansaSkill = skill?.id === 'tac_rain_arrows' || skill?.id === 'reg_nansa';
   if (gongsunRank >= 5 && isNansaSkill) {
     basePower += 20;
@@ -8234,7 +8370,8 @@ export function previewAttackDamage(params: {
   if (
     skill?.id === GONGSUNZAN_MASTER_SKILL_META.id ||
     skill?.id === ZHANGLIANG_MASTER_SKILL_META.id ||
-    skill?.id === GUOJIA_MASTER_SKILL_META.id
+    skill?.id === GUOJIA_MASTER_SKILL_META.id ||
+    skill?.id === SUYEONHWA_MASTER_SKILL_META.id
   ) {
     const gLv = getGongsunMasterSkillLevel(attacker);
     const gDef = getMasterSkillLevelDef(attacker.heroId, gLv);
@@ -8469,6 +8606,13 @@ export function previewAttackDamage(params: {
     atkBonusMult += (attacker.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL ? 0.2 : 0.12;
   }
   if (isMagic && guojiaRank >= 4 && defenderVulnerable) {
+    atkBonusMult += 0.14;
+  }
+  if (
+    !isMagic &&
+    suyeonhwaRank >= 4 &&
+    defender.statuses.some((s) => s.type === 'BURN' || s.type === 'MORALE_DOWN')
+  ) {
     atkBonusMult += 0.14;
   }
 
@@ -8739,6 +8883,8 @@ export function previewAttackDamage(params: {
   if (attacker.team === 'ALLY') {
     const guojiaSkillPierce =
       skill?.id === GUOJIA_MASTER_SKILL_META.id && guojiaRank >= 1 ? 12 : 0;
+    const suyeonhwaSkillPierce =
+      skill?.id === SUYEONHWA_MASTER_SKILL_META.id && suyeonhwaRank >= 1 ? 10 : 0;
     const totalPierce = Math.min(
       76,
       (attacker.troopClass === 'crossbowman' ? 20 : 0) +
@@ -8751,6 +8897,7 @@ export function previewAttackDamage(params: {
         (attacker.stats.defPiercePct ?? 0) +
         (attacker.castleArmorPiercePct ?? 0) +
         guojiaSkillPierce +
+        suyeonhwaSkillPierce +
         (skill?.id === 'stg_simgong' ? getSkillStageDamagePct('stg_simgong', skillLv) : 0) +
         (unitHasWeapon(attacker, 'wpn_qinglong_guandao') ? 12 : 0) +
         (!isMagic && unitHasWeapon(attacker, 'wpn_mythic_xuanyuan') ? 16 : 0) +
@@ -10575,6 +10722,7 @@ export function rollRandomRoulette(params: {
       s.id !== GONGSUNZAN_MASTER_SKILL_META.id &&
       s.id !== ZHANGLIANG_MASTER_SKILL_META.id &&
       s.id !== GUOJIA_MASTER_SKILL_META.id &&
+      s.id !== SUYEONHWA_MASTER_SKILL_META.id &&
       resolveSkillAcquisitionSource(s) === 'GACHA'
   );
   const orbWeights: Record<OrbGrade, number> = {
@@ -10736,49 +10884,62 @@ export function applyOrbToHero(params: {
   grade: OrbGrade;
   stat: keyof CoreStats;
   orbBag?: Partial<OrbBag>;
+  count?: number;
 }): {
   ok: boolean;
   reason?: string;
   gain: number;
+  usedCount: number;
   nextHero: HeroInstance;
   nextOrbBag: OrbBag;
 } {
-  const { hero, grade, stat, orbBag } = params;
+  const { hero, grade, stat, orbBag, count = 1 } = params;
   const nextBag = normalizeOrbBag(orbBag);
   if (nextBag[grade] <= 0) {
     return {
       ok: false,
       reason: `${ORB_DEFS[grade].name} 보유 수량이 부족합니다.`,
       gain: 0,
+      usedCount: 0,
       nextHero: hero,
       nextOrbBag: nextBag,
     };
   }
 
   const curBonus = getHeroOrbBonusStats(hero);
-  const headroom = ORB_STAT_BONUS_CAP - curBonus[stat];
+  let headroom = ORB_STAT_BONUS_CAP - curBonus[stat];
   if (headroom <= 0) {
     return {
       ok: false,
       reason: `해당 능력치의 보주 각인 상한(+${ORB_STAT_BONUS_CAP})에 도달했습니다.`,
       gain: 0,
+      usedCount: 0,
       nextHero: hero,
       nextOrbBag: nextBag,
     };
   }
 
+  const targetCount = Math.max(1, Math.min(Math.floor(count), nextBag[grade]));
   const rawGain = ORB_DEFS[grade].statGain;
-  const actualGain = Math.min(rawGain, headroom);
-  nextBag[grade] -= 1;
+  let totalGain = 0;
+  let usedCount = 0;
+  while (usedCount < targetCount && headroom > 0) {
+    const stepGain = Math.min(rawGain, headroom);
+    totalGain += stepGain;
+    headroom -= stepGain;
+    usedCount += 1;
+    nextBag[grade] -= 1;
+  }
 
   const nextOrbBonus: CoreStats = {
     ...curBonus,
-    [stat]: curBonus[stat] + actualGain,
+    [stat]: curBonus[stat] + totalGain,
   };
 
   return {
     ok: true,
-    gain: actualGain,
+    gain: totalGain,
+    usedCount,
     nextHero: {
       ...hero,
       orbBonusStats: nextOrbBonus,
@@ -12764,6 +12925,8 @@ export function sanitizeHeroSkillIsolation(
   const masterSet = new Set<string>([
     GONGSUNZAN_MASTER_SKILL_META.id,
     ZHANGLIANG_MASTER_SKILL_META.id,
+    GUOJIA_MASTER_SKILL_META.id,
+    SUYEONHWA_MASTER_SKILL_META.id,
   ]);
   const ownedByEquip = getHeroOwnedSkillMap(hero, inventory).equippedItemIds;
 

@@ -65,6 +65,7 @@ import {
   MAX_MASTER_EMBLEMS_PER_HERO,
   YELLOW_TURBAN_REGIMENT,
   getHeroMasterEmblemsSummary,
+  isMasterEligibleHeroId,
   normalizeMasterEmblemsState,
 } from '../data/masterEmblems';
 import {
@@ -624,9 +625,9 @@ test('previewAttackDamage reflects 8-formation counter advantage vs disadvantage
   assert.equal(prevAdv.estimatedCritRate - prevDis.estimatedCritRate, 13, 'Advantage(+8) vs Disadvantage(-5) differs by +13% crit');
 });
 
-test('every hero in 59-hero HERO_TEMPLATES has 1 designated primary rival and activates passive stats even when off-field', () => {
+test('every hero in 62-hero HERO_TEMPLATES has 1 designated primary rival and activates passive stats even when off-field', () => {
   const heroIds = Object.keys(HERO_TEMPLATES);
-  assert.equal(heroIds.length, 59);
+  assert.equal(heroIds.length, 62);
 
   // Confirm all newly added generals, fictional sons/daughter & 5 popular female heroes exist
   for (const reqId of [
@@ -701,7 +702,7 @@ test('every hero in 59-hero HERO_TEMPLATES has 1 designated primary rival and ac
 
   const heroNames = new Set(Object.values(HERO_TEMPLATES).map((h) => h.name));
   for (const enemy of enemyList) {
-    if (enemy.id === 'en_guojia') continue; // Recruitable guojia (곽가) intentionally coexists while preserving enemy template en_guojia
+    if (enemy.id === 'en_guojia' || enemy.id === 'en_huangzhong' || enemy.id === 'en_xuchu') continue; // Recruitable guojia/huangzhong/xuchu coexist while preserving enemy templates
     assert.equal(heroNames.has(enemy.name), false, `Enemy ${enemy.name} must not duplicate a recruitable hero`);
   }
 
@@ -811,7 +812,8 @@ test('classic 18 basic tac_* skills exist cleanly and rollSkillGachaToWarehouse 
       id.startsWith('tac_') &&
       id !== 'tac_sakpung_yeoljin' &&
       id !== 'tac_hwanggeon_taepyeong' &&
-      id !== 'tac_cheongi_yedan'
+      id !== 'tac_cheongi_yedan' &&
+      id !== 'tac_cheongyeon_pajin'
   );
   assert.deepEqual(actualTacIds.sort(), [...expectedClassicIds].sort());
 
@@ -838,11 +840,14 @@ test('generateSandboxMissions outputs 24 missions across 4 battlefield categorie
   }
 });
 
-test('Legacy multi-hero Master / Zhao Yun awakening flags no longer alter stats; only gongsunzan, zhangliang, and guojia are Master-eligible', () => {
-  assert.deepEqual([...MASTER_ELIGIBLE_HERO_IDS], ['gongsunzan', 'zhangliang', 'guojia']);
+test('Legacy multi-hero Master / Zhao Yun awakening flags no longer alter stats; only gongsunzan, zhangliang, guojia, and suyeonhwa are Master-eligible', () => {
+  assert.deepEqual([...MASTER_ELIGIBLE_HERO_IDS], ['gongsunzan', 'zhangliang', 'guojia', 'suyeonhwa']);
   assert.equal(isMasterEligibleHero('gongsunzan'), true);
   assert.equal(isMasterEligibleHero('zhangliang'), true);
   assert.equal(isMasterEligibleHero('guojia'), true);
+  assert.equal(isMasterEligibleHero('suyeonhwa'), true);
+  assert.equal(isMasterEligibleHero('huangzhong'), false);
+  assert.equal(isMasterEligibleHero('xuchu'), false);
   assert.equal(isMasterEligibleHero('zhaoyun'), false);
   assert.equal(isMasterEligibleHero('zhouyu'), false);
   assert.equal(isMasterEligibleHero('lubu'), false);
@@ -1363,10 +1368,11 @@ test('granular enemy calibration differentiates Tank, Shock, Ranged, Strategist 
   }
 });
 
-test('all 59 heroes, classic basic skills, new collections, and legendary flag exclusivity work properly', () => {
-  assert.equal(Object.keys(HERO_TEMPLATES).length, 59);
+test('all 62 heroes, classic basic skills, new collections, and legendary flag exclusivity work properly', () => {
+  assert.equal(Object.keys(HERO_TEMPLATES).length, 62);
   assert.ok(HERO_TEMPLATES.zhangliang, 'Expected Master hero zhangliang');
   assert.ok(HERO_TEMPLATES.guojia, 'Expected Master hero guojia');
+  assert.ok(HERO_TEMPLATES.suyeonhwa, 'Expected Master hero suyeonhwa');
   const newHeroIds = [
     'luxun',
     'lumeng',
@@ -1742,9 +1748,9 @@ test('getBattleCoopForecast accurately predicts adjacent bond ATK%, spear cover,
   assert.equal(lethalCoop.enemyCounter?.willCounter, false);
 });
 
-test('all 59 heroes have unique battle start/victory special dialogues and valid local portrait skins', () => {
+test('all 62 heroes have unique battle start/victory special dialogues and valid local portrait skins', () => {
   const heroIds = Object.keys(HERO_TEMPLATES);
-  assert.equal(heroIds.length, 59);
+  assert.equal(heroIds.length, 62);
 
   for (const hid of heroIds) {
     const tpl = HERO_TEMPLATES[hid];
@@ -2834,11 +2840,11 @@ test('6th camp jinsu (yeonin_hohyo, danyang, hyeonmu_cheolong) & xusheng/haozhao
   );
 });
 
-test('all 59 hero templates and 25 enemy templates have distinct, bespoke local portrait assets on disk', () => {
+test('all 62 hero templates and 25 enemy templates have distinct, bespoke local portrait assets on disk', () => {
   const heroes = Object.values(HERO_TEMPLATES);
   const enemies = Object.values(ENEMY_TEMPLATES);
 
-  assert.equal(heroes.length, 59);
+  assert.equal(heroes.length, 62);
   assert.equal(enemies.length, 25);
 
   for (const hero of heroes) {
@@ -6039,9 +6045,9 @@ test('Skill integrity audit: valid ELEMENT_INFO keys, rebalanced ratios, tg_ambu
   assert.ok(simOutcome.turns >= 1 && simOutcome.turns <= 30);
 });
 
-test('Unified 21-family skill taxonomy covers all 609 SKILLS and builds complete shared effect groups', () => {
+test('Unified 21-family skill taxonomy covers all 634 SKILLS and builds complete shared effect groups', () => {
   const allSkills = Object.values(SKILLS);
-  assert.equal(allSkills.length, 609);
+  assert.equal(allSkills.length, 634);
   assert.equal(SKILL_EFFECT_FAMILY_ORDER.length, 21);
 
   const familySet = new Set(SKILL_EFFECT_FAMILY_ORDER);
@@ -6311,11 +6317,11 @@ test('Rebalanced STRATAGEM attack skills stay tuned while protected regiments, f
   assert.equal(Object.values(SKILLS).filter((s) => s.id.startsWith('reg_')).length, 29);
 });
 
-test('Skill duplication audit verifies zero general/equipment/combo duplicates and exact 641-skill accounting', () => {
+test('Skill duplication audit verifies zero general/equipment/combo duplicates and exact 666-skill accounting', () => {
   const audit = auditSkillDuplicationSummary(SKILLS, COMBO_SKILLS);
-  assert.equal(audit.totalSkillsRecordCount, 609);
+  assert.equal(audit.totalSkillsRecordCount, 634);
   assert.equal(audit.totalComboSkillsCount, 32);
-  assert.equal(audit.totalCombinedCount, 641);
+  assert.equal(audit.totalCombinedCount, 666);
 
   // 일반/장비/고유기/합동기에는 실제 완전 중복 스킬 0건
   assert.equal(audit.generalExactDuplicateGroups.length, 0);
@@ -6330,7 +6336,7 @@ test('Skill duplication audit verifies zero general/equipment/combo duplicates a
   assert.equal(audit.awakenedExactDuplicateGroups.length, 0);
   assert.equal(audit.nurtureExactDuplicateGroups.length, 20);
   assert.equal(audit.regimentExactDuplicateGroups.length, 2);
-  assert.equal(audit.heroUniquePreservedCount, 504);
+  assert.equal(audit.heroUniquePreservedCount, 528);
   assert.equal(audit.regimentPreservedCount, 29);
 });
 
@@ -6867,6 +6873,126 @@ test('Master hero Guo Jia (guojia), wei_cheongi_corps regiment, conditional AoE 
   assert.equal(radarFallback.partySourceLabel, '보유 장수단');
   assert.equal(radarFallback.partyCount, 3);
 });
+
+test('New regular S-grade heroes 황충/허저 and new female Master hero 소연화 work cleanly across templates, stats, synergies, and combat', () => {
+  // 1. 황충 & 허저: regular S-grade heroes (explicitly NOT Master-eligible), preserving enemy templates
+  for (const regId of ['huangzhong', 'xuchu'] as const) {
+    const tpl = HERO_TEMPLATES[regId];
+    assert.ok(tpl, `Expected ${regId} in HERO_TEMPLATES`);
+    assert.equal(tpl.baseGrade, 'S');
+    assert.equal(isMasterEligibleHero(regId), false, `${regId} must NOT be Master-eligible`);
+    assert.equal(isMasterEligibleHeroId(regId), false);
+    assert.equal(HERO_NURTURE_SKILL_SETS[regId].length, 6);
+    assert.ok(SKILLS[tpl.signatureSkillId], `Missing signature skill for ${regId}`);
+    assert.ok(SKILLS[tpl.awakenedSkillId], `Missing awakened skill for ${regId}`);
+    assert.ok(HERO_PRIMARY_RIVAL[regId], `Missing rival for ${regId}`);
+    assert.ok(HERO_BATTLE_DIALOGUES[regId], `Missing dialogues for ${regId}`);
+  }
+  assert.ok(ENEMY_TEMPLATES.en_huangzhong, 'Enemy en_huangzhong preserved');
+  assert.ok(ENEMY_TEMPLATES.en_xuchu, 'Enemy en_xuchu preserved');
+
+  // 2. 소연화 (suyeonhwa): female Master hero in WU with 8 ranks, 90-level tac_cheongyeon_pajin, and derived scaling
+  const syTpl = HERO_TEMPLATES.suyeonhwa;
+  assert.ok(syTpl);
+  assert.equal(syTpl.name, '소연화');
+  assert.equal(syTpl.faction, 'WU');
+  assert.equal(syTpl.baseGrade, 'S');
+  assert.equal(syTpl.defaultClass, 'halberdier');
+  assert.equal(syTpl.element, 'FIRE');
+  assert.equal(isMasterEligibleHero('suyeonhwa'), true);
+  assert.equal(isMasterEligibleHeroId('suyeonhwa'), true);
+  assert.equal(HERO_NURTURE_SKILL_SETS.suyeonhwa.length, 6);
+  assert.equal(getMasterSkillMeta('suyeonhwa').id, 'tac_cheongyeon_pajin');
+  assert.equal(getMasterRanksForHero('suyeonhwa').length, 8);
+  assert.ok(
+    getMasterSkillLevelDef('suyeonhwa', 90).nonAdaptivePct >
+      getMasterSkillLevelDef('suyeonhwa', 1).nonAdaptivePct
+  );
+  assert.equal(resolveSkillAcquisitionSource(SKILLS.tac_cheongyeon_pajin), 'MASTER');
+
+  // Derived bonuses from Suyeonhwa master ranks (Rank 2 evade, Rank 5 spear/cavalry atk+def, Rank 7 hp/dmgRed)
+  const syRank0: HeroInstance = {
+    ...makeHeroFixture('suyeonhwa', 4),
+    gongsunMasterRank: 0,
+    gongsunMasterSkillLevel: 1,
+  };
+  const syRank7: HeroInstance = {
+    ...syRank0,
+    gongsunMasterRank: 7,
+    gongsunMasterSkillLevel: 80,
+    allocatedStats: { str: 20, int: 4, ldr: 10, agi: 16 },
+  };
+  const baseCalc = calculateHeroCoreAndDerived(syRank0, [], DEFAULT_BUILDINGS);
+  const rank7Calc = calculateHeroCoreAndDerived(syRank7, [], DEFAULT_BUILDINGS);
+  assert.ok(rank7Calc.derived.atk > baseCalc.derived.atk);
+  assert.ok(rank7Calc.derived.def > baseCalc.derived.def);
+  assert.ok(rank7Calc.derived.spd > baseCalc.derived.spd);
+  assert.ok(rank7Calc.derived.evadeRate > baseCalc.derived.evadeRate);
+  assert.ok((rank7Calc.derived.dmgReductionPct ?? 0) >= (baseCalc.derived.dmgReductionPct ?? 0) + 6);
+  assert.ok(rank7Calc.derived.maxSp >= 180);
+
+  // Master Skill execution + Rank 4 bonus against BURN/MORALE_DOWN + Rank 1 pierce
+  const syUnit = {
+    ...makeBattleUnitFixture('suyeonhwa', 'CRANE', 'ALLY', 2, 2),
+    gongsunMasterRank: 8,
+    gongsunMasterSkillLevel: 90,
+  };
+  const targetClean = makeBattleUnitFixture('caocao', 'SQUARE', 'ENEMY', 3, 2);
+  const targetBurn: BattleUnit = {
+    ...targetClean,
+    statuses: [{ type: 'BURN', turns: 2 }],
+  };
+  const prevClean = previewAttackDamage({
+    attacker: syUnit,
+    defender: targetClean,
+    allUnits: [syUnit, targetClean],
+    bonds: createInitialBonds(),
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    attackerTerrain: 'PLAIN',
+    skill: SKILLS.tac_cheongyeon_pajin,
+    formationId: 'CRANE',
+    formationLevel: 1,
+  });
+  const prevBurn = previewAttackDamage({
+    attacker: syUnit,
+    defender: targetBurn,
+    allUnits: [syUnit, targetBurn],
+    bonds: createInitialBonds(),
+    weather: 'CLEAR',
+    targetTerrain: 'PLAIN',
+    attackerTerrain: 'PLAIN',
+    skill: SKILLS.tac_cheongyeon_pajin,
+    formationId: 'CRANE',
+    formationLevel: 1,
+  });
+  assert.ok(prevBurn.estimatedDamage > prevClean.estimatedDamage, 'Suyeonhwa Rank 4 deals extra physical dmg against BURN enemies');
+
+  // New squad synergies
+  assert.ok(getSquadSynergySummary(['huangzhong', 'guanyu']).some((s) => s.id === 'syn_five_tigers'));
+  assert.ok(getSquadSynergySummary(['caocao', 'xuchu']).some((s) => s.id === 'syn_wei_tiger_guards'));
+  assert.ok(getSquadSynergySummary(['suyeonhwa', 'sunshangxiang']).some((s) => s.id === 'syn_wu_crimson_lotus'));
+
+  // Full battle simulation with all 3 new heroes
+  const baseSim = buildSimPreset('MID_LATE');
+  const simSave = {
+    ...baseSim,
+    roster: {
+      ...baseSim.roster,
+      huangzhong: { ...makeHeroFixture('huangzhong', 2), level: 24 },
+      xuchu: { ...makeHeroFixture('xuchu', 2), level: 24 },
+      suyeonhwa: { ...makeHeroFixture('suyeonhwa', 3), level: 24, gongsunMasterRank: 6, gongsunMasterSkillLevel: 60 },
+    },
+    slots: [
+      { heroId: 'xuchu', row: 'FRONT' as const, lane: 0 },
+      { heroId: 'suyeonhwa', row: 'FRONT' as const, lane: 1 },
+      { heroId: 'huangzhong', row: 'BACK' as const, lane: 0 },
+    ],
+  };
+  const simResult = simulateBattle(simSave, scaleMissionToDifficulty(generateSandboxMissions(3, 1)[0], 3), 99);
+  assert.ok(['ALLY', 'ENEMY', 'DRAW'].includes(simResult.winner));
+});
+
 
 
 

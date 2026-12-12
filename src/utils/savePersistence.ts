@@ -29,6 +29,21 @@ export function shouldFlushSaveImmediately(
   if ((prev.warChronicle?.length ?? 0) !== (next.warChronicle?.length ?? 0)) {
     return true;
   }
+  if ((prev.trainingMasteryClaims?.length ?? 0) !== (next.trainingMasteryClaims?.length ?? 0)) {
+    return true;
+  }
+  if (prev.dailyTrainingDrills?.claimed !== next.dailyTrainingDrills?.claimed) {
+    const pd = prev.dailyTrainingDrills?.claimed;
+    const nd = next.dailyTrainingDrills?.claimed;
+    if (
+      Boolean(pd?.drill_dummy) !== Boolean(nd?.drill_dummy) ||
+      Boolean(pd?.drill_sim) !== Boolean(nd?.drill_sim) ||
+      Boolean(pd?.drill_battle) !== Boolean(nd?.drill_battle) ||
+      Boolean(pd?.drill_upgrade) !== Boolean(nd?.drill_upgrade)
+    ) {
+      return true;
+    }
+  }
   if (prev.threeExcellencies !== next.threeExcellencies) {
     return true;
   }

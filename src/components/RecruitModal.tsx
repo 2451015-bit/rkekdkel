@@ -329,6 +329,15 @@ const BANNER_META: Record<
     thumbUrl: '/src/assets/images/en_guojia_1796747249673.jpg',
     featuredHeroId: 'guojia',
   },
+  PICKUP_SUYEONHWA: {
+    title: '청련만화',
+    subtitle: '남은 시간: 상시 픽업 · 소연화',
+    verticalChars: ['소', '연', '화'],
+    splashUrl: '/src/assets/images/hero_suyeonhwa_1797068786731.jpg',
+    fallbackUrl: '/src/assets/images/hero_suyeonhwa_1797068786731.jpg',
+    thumbUrl: '/src/assets/images/hero_suyeonhwa_1797068786731.jpg',
+    featuredHeroId: 'suyeonhwa',
+  },
   STANDARD: {
     title: '상시 모집',
     subtitle: '전 진영 장수 및 조각 모집',
@@ -383,6 +392,8 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
       ? 'zhangliang'
       : roster.guojia
       ? 'guojia'
+      : roster.suyeonhwa
+      ? 'suyeonhwa'
       : null
   );
   const [masterFeedback, setMasterFeedback] = useState<string | null>(null);
@@ -668,7 +679,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                 : 'grid grid-cols-2 @sm:grid-cols-4 @md:flex @md:flex-col w-full @md:w-52 gap-1.5 @md:gap-2 @md:pt-2'
             }`}
           >
-            {(['PICKUP_GONGSUNZAN', 'PICKUP_ZHANGLIANG', 'PICKUP_GUOJIA', 'STANDARD'] as GachaBannerId[]).map((bid) => {
+            {(['PICKUP_GONGSUNZAN', 'PICKUP_ZHANGLIANG', 'PICKUP_GUOJIA', 'PICKUP_SUYEONHWA', 'STANDARD'] as GachaBannerId[]).map((bid) => {
               const info = BANNER_META[bid];
               const isSelected = activeBanner === bid;
               return (
@@ -704,6 +715,8 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                         ? '픽업 · 장량'
                         : bid === 'PICKUP_GUOJIA'
                         ? '픽업 · 곽가'
+                        : bid === 'PICKUP_SUYEONHWA'
+                        ? '픽업 · 소연화'
                         : '상시 · 일반/명장'}
                     </div>
                   </div>
@@ -1769,6 +1782,8 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                                 ? '태평인공'
                                 : entry.bannerId === 'PICKUP_GUOJIA'
                                 ? '천기봉효'
+                                : entry.bannerId === 'PICKUP_SUYEONHWA'
+                                ? '청련만화'
                                 : '상시 모집'}{' '}
                               · {entry.day}일차
                             </div>

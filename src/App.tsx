@@ -84,10 +84,17 @@ import {
   HERO_STAT_SHOP_ITEMS,
   RPG_TRAIT_DEFS,
   TRAINING_BATTLEFIELDS,
+  TRAINING_DAILY_DRILLS,
+  TRAINING_MASTERY_RANKS,
   TRAINING_SUPPLIES,
   buildTrainingBattlefieldMission,
+  createEmptyDailyTrainingDrills,
+  evaluateTrainingMasteryRank,
+  getDailyTrainingDrillProgress,
   getHeroStatShopCost,
   getRpgTraitUpgradeCost,
+  getTrainingBattlefieldMastery,
+  normalizeDailyTrainingDrills,
 } from './data/trainingOverhaulData';
 import {
   CHILD_STAGE_NAMES,
@@ -168,6 +175,7 @@ import {
   TaehakCurriculumId,
   ThreeExcellencySeatId,
   TrainingBattlefieldId,
+  TrainingDrillId,
   TrainingSkillChoiceOption,
   TrainingSkillGachaResult,
   TrainingSupplyId,
@@ -684,6 +692,9 @@ function createEmptySave(): GameSaveState {
     trainingSupplies: {},
     activeTrainingSupplyId: null,
     trainingBattlefieldClears: {},
+    trainingMasteryClaims: [],
+    dailyTrainingDrills: createEmptyDailyTrainingDrills(),
+    trainingDummyRecords: { totalHits: 0, bestSingleHit: 0, totalKnockdowns: 0 },
     rpgTraitLevels: {},
     heroStatShopLevels: {},
     unlockedFormations: [...STARTER_UNLOCKED_FORMATIONS],
@@ -1310,6 +1321,18 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
         parsed.trainingBattlefieldClears && typeof parsed.trainingBattlefieldClears === 'object'
           ? { ...parsed.trainingBattlefieldClears }
           : {},
+      trainingMasteryClaims: Array.isArray(parsed.trainingMasteryClaims)
+        ? parsed.trainingMasteryClaims.filter((k): k is string => typeof k === 'string')
+        : [],
+      dailyTrainingDrills: normalizeDailyTrainingDrills(parsed.dailyTrainingDrills),
+      trainingDummyRecords:
+        parsed.trainingDummyRecords && typeof parsed.trainingDummyRecords === 'object'
+          ? {
+              totalHits: Math.max(0, Math.floor(parsed.trainingDummyRecords.totalHits ?? 0)),
+              bestSingleHit: Math.max(0, Math.floor(parsed.trainingDummyRecords.bestSingleHit ?? 0)),
+              totalKnockdowns: Math.max(0, Math.floor(parsed.trainingDummyRecords.totalKnockdowns ?? 0)),
+            }
+          : { totalHits: 0, bestSingleHit: 0, totalKnockdowns: 0 },
       rpgTraitLevels:
         parsed.rpgTraitLevels && typeof parsed.rpgTraitLevels === 'object'
           ? { ...parsed.rpgTraitLevels }
@@ -1709,7 +1732,8 @@ export default function App() {
     const isPickupBanner =
       bannerId === 'PICKUP_GONGSUNZAN' ||
       bannerId === 'PICKUP_ZHANGLIANG' ||
-      bannerId === 'PICKUP_GUOJIA';
+      bannerId === 'PICKUP_GUOJIA' ||
+      bannerId === 'PICKUP_SUYEONHWA';
     const masterRate = isPickupBanner ? 2.5 : 1.5;
     const eliteRate = isPickupBanner ? 33.82 : 34.5;
 
@@ -1745,6 +1769,8 @@ export default function App() {
             ? 'zhangliang'
             : bannerId === 'PICKUP_GUOJIA'
             ? 'guojia'
+            : bannerId === 'PICKUP_SUYEONHWA'
+            ? 'suyeonhwa'
             : null;
         const featuredHero = featuredId ? masterPool.find((m) => m.id === featuredId) : null;
         if (featuredHero && Math.random() < 0.7) {
@@ -3138,6 +3164,7 @@ export default function App() {
       const cost = getFormationUpgradeCost(curLv);
       if (!cost || prev.gold < cost.gold || prev.wood < cost.wood || prev.stone < cost.stone) return prev;
       playSfx('levelup');
+      const curDrills = normalizeDailyTrainingDrills(prev.dailyTrainingDrills);
       return {
         ...prev,
         gold: prev.gold - cost.gold,
@@ -3146,6 +3173,10 @@ export default function App() {
         formationLevels: {
           ...prev.formationLevels,
           [formationId]: curLv + 1,
+        },
+        dailyTrainingDrills: {
+          ...curDrills,
+          upgradesDone: curDrills.upgradesDone + 1,
         },
       };
     });
@@ -5299,6 +5330,7 @@ export default function App() {
       const lvNow = prev.rpgTraitLevels?.[traitId] ?? 0;
       const req = getRpgTraitUpgradeCost(traitId, lvNow);
       if (req === null || (prev.trainingTokens ?? 0) < req) return prev;
+      const curDrills = normalizeDailyTrainingDrills(prev.dailyTrainingDrills);
       return {
         ...prev,
         trainingTokens: (prev.trainingTokens ?? 0) - req,
@@ -5307,6 +5339,10 @@ export default function App() {
           [traitId]: lvNow + 1,
         },
         dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_growth'),
+        dailyTrainingDrills: {
+          ...curDrills,
+          upgradesDone: curDrills.upgradesDone + 1,
+        },
       };
     });
     return {
@@ -5334,6 +5370,7 @@ export default function App() {
       const lvNow = prev.heroStatShopLevels?.[key] ?? 0;
       const req = getHeroStatShopCost(key, lvNow);
       if (!req || prev.gold < req.gold || prev.fame < req.fame) return prev;
+      const curDrills = normalizeDailyTrainingDrills(prev.dailyTrainingDrills);
       return {
         ...prev,
         gold: prev.gold - req.gold,
@@ -5343,6 +5380,10 @@ export default function App() {
           [key]: lvNow + 1,
         },
         dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_growth'),
+        dailyTrainingDrills: {
+          ...curDrills,
+          upgradesDone: curDrills.upgradesDone + 1,
+        },
       };
     });
     return {
@@ -5468,6 +5509,163 @@ export default function App() {
       formationWeaponGeuksal: res.nextFormationWeaponGeuksal,
     }));
     return { ok: true, message: res.message };
+  };
+
+  const handleClaimBattlefieldMilestone = (
+    bfId: string,
+    tier: 'FIRST' | 'MASTER'
+  ): { ok: boolean; message: string } => {
+    const bf = TRAINING_BATTLEFIELDS.find((b) => b.id === bfId);
+    if (!bf) return { ok: false, message: '전장 정보를 찾을 수 없습니다.' };
+    const clears = save.trainingBattlefieldClears?.[bfId] ?? 0;
+    const claims = save.trainingMasteryClaims ?? [];
+    const mastery = getTrainingBattlefieldMastery(bf, clears, claims);
+    const eligible = tier === 'FIRST' ? mastery.canClaimFirst : mastery.canClaimMaster;
+    if (!eligible) {
+      return { ok: false, message: '이미 수령했거나 돌파 조건을 아직 충족하지 못했습니다.' };
+    }
+    const reward = tier === 'FIRST' ? mastery.firstReward : mastery.masterReward;
+    const claimKey = tier === 'FIRST' ? mastery.firstClaimKey : mastery.masterClaimKey;
+    playSfx(tier === 'MASTER' ? 'combo' : 'victory');
+    setSave((prev) => {
+      const curClaims = prev.trainingMasteryClaims ?? [];
+      if (curClaims.includes(claimKey)) return prev;
+      const nextBag = normalizeOrbBag(prev.orbBag);
+      if (reward.orbGrade) {
+        nextBag[reward.orbGrade] = (nextBag[reward.orbGrade] ?? 0) + 1;
+      }
+      return {
+        ...prev,
+        trainingTokens: (prev.trainingTokens ?? 0) + reward.tokens,
+        gold: prev.gold + reward.gold,
+        formationFragments: (prev.formationFragments ?? 0) + reward.formationFragments,
+        orbBag: nextBag,
+        trainingMasteryClaims: [...curClaims, claimKey],
+      };
+    });
+    return {
+      ok: true,
+      message: `[${bf.name}] ${tier === 'FIRST' ? '초회 돌파' : '10회 제패'} 포상 수령! (증표 +${reward.tokens} · 은화 +${reward.gold.toLocaleString()} · 조각 +${reward.formationFragments}${
+        reward.orbGrade ? ` · ${ORB_DEFS[reward.orbGrade].name} +1` : ''
+      })`,
+    };
+  };
+
+  const handleClaimTrainingRankReward = (rankId: string): { ok: boolean; message: string } => {
+    const rank = TRAINING_MASTERY_RANKS.find((r) => r.id === rankId);
+    if (!rank) return { ok: false, message: '알 수 없는 연무 단위입니다.' };
+    const evalRank = evaluateTrainingMasteryRank(save);
+    const claimKey = `rank_${rank.id}`;
+    if (evalRank.score < rank.minScore) {
+      return { ok: false, message: `${rank.title} 단위 점수(${rank.minScore}점)에 아직 도달하지 못했습니다.` };
+    }
+    if ((save.trainingMasteryClaims ?? []).includes(claimKey)) {
+      return { ok: false, message: '이미 수령한 단위 승급 포상입니다.' };
+    }
+    playSfx('combo');
+    setSave((prev) => {
+      const curClaims = prev.trainingMasteryClaims ?? [];
+      if (curClaims.includes(claimKey)) return prev;
+      const nextBag = normalizeOrbBag(prev.orbBag);
+      if (rank.reward.orbGrade) {
+        nextBag[rank.reward.orbGrade] = (nextBag[rank.reward.orbGrade] ?? 0) + 1;
+      }
+      return {
+        ...prev,
+        trainingTokens: (prev.trainingTokens ?? 0) + rank.reward.tokens,
+        gold: prev.gold + rank.reward.gold,
+        formationFragments: (prev.formationFragments ?? 0) + rank.reward.formationFragments,
+        orbBag: nextBag,
+        trainingMasteryClaims: [...curClaims, claimKey],
+      };
+    });
+    return {
+      ok: true,
+      message: `연무 [${rank.title} (${rank.hanja})] 승급 포상 수령! (증표 +${rank.reward.tokens} · 은화 +${rank.reward.gold.toLocaleString()} · 조각 +${rank.reward.formationFragments}${
+        rank.reward.orbGrade ? ` · ${ORB_DEFS[rank.reward.orbGrade].name} +1` : ''
+      })`,
+    };
+  };
+
+  const handleRecordDummyStrike = (damageDealt: number, knockedDown: boolean) => {
+    setSave((prev) => {
+      const curDrills = normalizeDailyTrainingDrills(prev.dailyTrainingDrills);
+      const curRec = prev.trainingDummyRecords ?? {
+        totalHits: 0,
+        bestSingleHit: 0,
+        totalKnockdowns: 0,
+      };
+      return {
+        ...prev,
+        dailyTrainingDrills: {
+          ...curDrills,
+          dummyHits: curDrills.dummyHits + 1,
+        },
+        trainingDummyRecords: {
+          totalHits: curRec.totalHits + 1,
+          bestSingleHit: Math.max(curRec.bestSingleHit, Math.round(damageDealt)),
+          totalKnockdowns: curRec.totalKnockdowns + (knockedDown ? 1 : 0),
+        },
+      };
+    });
+  };
+
+  const handleRecordSimRun = () => {
+    setSave((prev) => {
+      const curDrills = normalizeDailyTrainingDrills(prev.dailyTrainingDrills);
+      return {
+        ...prev,
+        dailyTrainingDrills: {
+          ...curDrills,
+          simRuns: curDrills.simRuns + 1,
+        },
+      };
+    });
+  };
+
+  const handleClaimDailyTrainingDrill = (
+    drillId: TrainingDrillId
+  ): { ok: boolean; message: string } => {
+    const def = TRAINING_DAILY_DRILLS.find((d) => d.id === drillId);
+    if (!def) return { ok: false, message: '유효하지 않은 연무 일과입니다.' };
+    const drills = normalizeDailyTrainingDrills(save.dailyTrainingDrills);
+    if (drills.claimed[drillId]) {
+      return { ok: false, message: '이미 수령한 일일 연무 교련 보상입니다.' };
+    }
+    const progress = getDailyTrainingDrillProgress(drills, drillId);
+    if (progress < def.target) {
+      return { ok: false, message: `교련 목표(${progress}/${def.target})를 먼저 달성하세요.` };
+    }
+    playSfx('victory');
+    setSave((prev) => {
+      const latestDrills = normalizeDailyTrainingDrills(prev.dailyTrainingDrills);
+      if (latestDrills.claimed[drillId]) return prev;
+      const nextBag = normalizeOrbBag(prev.orbBag);
+      if (def.reward.orbGrade) {
+        nextBag[def.reward.orbGrade] = (nextBag[def.reward.orbGrade] ?? 0) + 1;
+      }
+      return {
+        ...prev,
+        trainingTokens: (prev.trainingTokens ?? 0) + def.reward.tokens,
+        gold: prev.gold + def.reward.gold,
+        fame: prev.fame + (def.reward.fame ?? 0),
+        formationFragments: (prev.formationFragments ?? 0) + def.reward.formationFragments,
+        orbBag: nextBag,
+        dailyTrainingDrills: {
+          ...latestDrills,
+          claimed: {
+            ...latestDrills.claimed,
+            [drillId]: true,
+          },
+        },
+      };
+    });
+    return {
+      ok: true,
+      message: `[${def.title}] 완료 보상 수령! (증표 +${def.reward.tokens} · 은화 +${def.reward.gold.toLocaleString()} · 조각 +${def.reward.formationFragments}${
+        def.reward.orbGrade ? ` · ${ORB_DEFS[def.reward.orbGrade].name} +1` : ''
+      })`,
+    };
   };
 
   const handleDiplomacyNegotiate = (
@@ -6586,8 +6784,9 @@ export default function App() {
   const handleUseOrbOnHero = (
     heroId: string,
     grade: OrbGrade,
-    stat: keyof CoreStats
-  ): { ok: boolean; gain: number; reason?: string } => {
+    stat: keyof CoreStats,
+    count = 1
+  ): { ok: boolean; gain: number; usedCount?: number; reason?: string } => {
     const targetHero = save.roster[heroId];
     if (!targetHero) {
       return { ok: false, gain: 0, reason: '대상 장수를 찾을 수 없습니다.' };
@@ -6597,11 +6796,12 @@ export default function App() {
       grade,
       stat,
       orbBag: save.orbBag,
+      count,
     });
     if (!res.ok) {
       return { ok: false, gain: 0, reason: res.reason };
     }
-    playSfx('levelup');
+    playSfx(res.usedCount >= 3 ? 'combo' : 'levelup');
     setSave((prev) => {
       const latestHero = prev.roster[heroId];
       if (!latestHero) return prev;
@@ -6610,19 +6810,25 @@ export default function App() {
         grade,
         stat,
         orbBag: prev.orbBag,
+        count,
       });
       if (!latest.ok) return prev;
+      const curDrills = normalizeDailyTrainingDrills(prev.dailyTrainingDrills);
       return {
         ...prev,
         orbBag: latest.nextOrbBag,
         dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_growth'),
+        dailyTrainingDrills: {
+          ...curDrills,
+          upgradesDone: curDrills.upgradesDone + 1,
+        },
         roster: {
           ...prev.roster,
           [heroId]: latest.nextHero,
         },
       };
     });
-    return { ok: true, gain: res.gain };
+    return { ok: true, gain: res.gain, usedCount: res.usedCount };
   };
 
   const handleUseStoredSkillBook = (
@@ -6889,6 +7095,7 @@ export default function App() {
       duelDailyWinsToday: 0,
       pendingImperialEventId: pickNextImperialEventId(nextDay),
       dailyQuests: createEmptyDailyQuestState(),
+      dailyTrainingDrills: createEmptyDailyTrainingDrills(),
       citadelPublicOrder: nextOrder,
       citadelPopularSupport: nextSupport,
       familyChronicle: nextFamilyChronicle,
@@ -7017,9 +7224,15 @@ export default function App() {
         );
       }
       const nextBfClears = { ...(prev.trainingBattlefieldClears ?? {}) };
+      const curTrainingDrills = normalizeDailyTrainingDrills(prev.dailyTrainingDrills);
+      let nextTrainingDrills = curTrainingDrills;
       if (result.victory && result.mission.trainingBattlefieldId) {
         nextBfClears[result.mission.trainingBattlefieldId] =
           (nextBfClears[result.mission.trainingBattlefieldId] ?? 0) + 1;
+        nextTrainingDrills = {
+          ...curTrainingDrills,
+          trainingWins: curTrainingDrills.trainingWins + 1,
+        };
       }
 
       const historyEntry: BattleHistoryRecord = {
@@ -7068,6 +7281,7 @@ export default function App() {
         trainingSupplies: nextTrainingSupplies,
         activeTrainingSupplyId: null,
         trainingBattlefieldClears: nextBfClears,
+        dailyTrainingDrills: nextTrainingDrills,
         masterTreasureMaterials: result.masterTreasureMaterials
           ? mergeMasterTreasureMaterials(
               prev.masterTreasureMaterials,
@@ -8405,6 +8619,10 @@ export default function App() {
                   orbBag={save.orbBag ?? normalizeOrbBag()}
                   storedTrainingSkillBooks={save.storedTrainingSkillBooks ?? {}}
                   trainingGachaPullCount={save.trainingGachaPullCount ?? 0}
+                  trainingBattlefieldClears={save.trainingBattlefieldClears ?? {}}
+                  trainingMasteryClaims={save.trainingMasteryClaims ?? []}
+                  dailyTrainingDrills={normalizeDailyTrainingDrills(save.dailyTrainingDrills)}
+                  trainingDummyRecords={save.trainingDummyRecords}
                   saveSnapshot={save}
                   compact={isPhoneViewport}
                   onLaunchTrainingBattle={handleLaunchTrainingBattle}
@@ -8424,6 +8642,11 @@ export default function App() {
                   onUseStoredTrainingBook={handleUseStoredTrainingBook}
                   onToggleTrainingSkill={handleToggleTrainingSkill}
                   onUpgradeSkill={handleUpgradeSkill}
+                  onClaimBattlefieldMilestone={handleClaimBattlefieldMilestone}
+                  onClaimTrainingRankReward={handleClaimTrainingRankReward}
+                  onRecordDummyStrike={handleRecordDummyStrike}
+                  onRecordSimRun={handleRecordSimRun}
+                  onClaimDailyTrainingDrill={handleClaimDailyTrainingDrill}
                   onBackToCitadel={() => setActiveTab('CITADEL')}
                   onOpenHeroRoster={() => setActiveTab('ROSTER')}
                   onOpenMarket={() => setActiveTab('ARMORY')}

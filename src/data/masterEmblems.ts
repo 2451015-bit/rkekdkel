@@ -10,7 +10,7 @@ export const MAX_MASTER_EMBLEM_LEVEL = 10;
 export const MAX_MASTER_EMBLEMS_PER_HERO = 3;
 
 export function isMasterEligibleHeroId(heroId?: string | null): boolean {
-  return heroId === 'gongsunzan' || heroId === 'zhangliang' || heroId === 'guojia';
+  return heroId === 'gongsunzan' || heroId === 'zhangliang' || heroId === 'guojia' || heroId === 'suyeonhwa';
 }
 
 export const YELLOW_TURBAN_REGIMENT: SpecialRegimentDef = {

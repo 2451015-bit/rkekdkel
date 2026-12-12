@@ -4545,11 +4545,11 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                       명장 전용 증표 UI (6종)
                     </h3>
                     <span className="px-2 py-0.5 rounded border border-[#8E6D3B] bg-[#2A1D0E] text-[11px] font-bold text-[#FFE29A]">
-                      명장(공손찬·장량·곽가) 전용 · 1인당 최대 {MAX_MASTER_EMBLEMS_PER_HERO}슬롯 · 비명장 장착 불가
+                      명장(공손찬·장량·곽가·소연화) 전용 · 1인당 최대 {MAX_MASTER_EMBLEMS_PER_HERO}슬롯 · 비명장 장착 불가
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 text-xs font-mono-num">
-                    {(['gongsunzan', 'zhangliang', 'guojia'] as const).map((mid) => {
+                    {(['gongsunzan', 'zhangliang', 'guojia', 'suyeonhwa'] as const).map((mid) => {
                       const mName = HERO_TEMPLATES[mid]?.name ?? mid;
                       const owned = Boolean(roster[mid]);
                       const sum = getHeroMasterEmblemsSummary(mid, normEmblems);

@@ -12,11 +12,27 @@ import {
   GEUK_GRADE_UNLOCK_FRAGMENTS,
   GEUK_GRADE_UNLOCK_GOLD,
   HERO_TEMPLATES,
+  ORB_STAT_BONUS_CAP,
   STARTER_UNLOCKED_FORMATIONS,
 } from '../data/gameData';
+import {
+  TRAINING_BATTLEFIELDS,
+  TRAINING_DAILY_DRILLS,
+  TRAINING_DUMMY_ORDER,
+  TRAINING_DUMMY_TIERS,
+  TRAINING_MASTERY_RANKS,
+  buildTrainingBattlefieldMission,
+  createEmptyDailyTrainingDrills,
+  evaluateBattlefieldReadiness,
+  evaluateTrainingMasteryRank,
+  getDailyTrainingDrillProgress,
+  getTrainingBattlefieldMastery,
+  normalizeDailyTrainingDrills,
+} from '../data/trainingOverhaulData';
 import { BuildingId, HeroInstance } from '../types/game';
 import {
   advanceDiplomacyOnNewDay,
+  applyOrbToHero,
   assignHeroExtraFormation,
   breakDiplomacyTreaty,
   calculateHeroCoreAndDerived,
@@ -27,6 +43,7 @@ import {
   getDiplomacyActiveBonuses,
   getFormationRowBonus,
   getHeroSelectableFormations,
+  normalizeOrbBag,
   performDiplomacyNegotiation,
   resolveHeroEffectiveFormation,
   rollFormationGacha,
@@ -368,3 +385,103 @@ test('daily diplomacy negotiations, treaty signing, day rollover tribute, and co
   assert.equal(brk.nextDiplomacy.factions[f1].treaty, 'NONE');
   assert.equal(brk.nextDiplomacy.factions[f1].relation, 58 - 12);
 });
+
+test('batch applyOrbToHero consumes requested count and clamps safely at ORB_STAT_BONUS_CAP', () => {
+  const hero = makeTestHero('liubei');
+  const bag = normalizeOrbBag({ COMMON: 10, RARE: 0, EPIC: 0, LEGENDARY: 0, MYTHIC: 2 });
+
+  const batch5 = applyOrbToHero({
+    hero,
+    grade: 'COMMON',
+    stat: 'str',
+    orbBag: bag,
+    count: 5,
+  });
+  assert.equal(batch5.ok, true);
+  assert.equal(batch5.usedCount, 5);
+  assert.equal(batch5.gain, 5);
+  assert.equal(batch5.nextOrbBag.COMMON, 5);
+  assert.equal(batch5.nextHero.orbBonusStats?.str, 5);
+
+  // Near-cap clamping: MYTHIC gives +10 per orb; headroom is 15 -> 2 MYTHIC uses 2 orbs for +15
+  const nearCapHero: HeroInstance = {
+    ...batch5.nextHero,
+    orbBonusStats: { str: ORB_STAT_BONUS_CAP - 15, int: 0, ldr: 0, agi: 0 },
+  };
+  const clamped = applyOrbToHero({
+    hero: nearCapHero,
+    grade: 'MYTHIC',
+    stat: 'str',
+    orbBag: batch5.nextOrbBag,
+    count: 5,
+  });
+  assert.equal(clamped.ok, true);
+  assert.equal(clamped.usedCount, 2);
+  assert.equal(clamped.gain, 15);
+  assert.equal(clamped.nextHero.orbBonusStats?.str, ORB_STAT_BONUS_CAP);
+  assert.equal(clamped.nextOrbBag.MYTHIC, 0);
+});
+
+test('training ground mastery ranks, battlefield stars/readiness, dummy tiers, and daily drills work consistently', () => {
+  const hero = makeTestHero('liubei');
+  hero.learnedTrainingSkillIds = ['tg_dragon_cleave', 'tg_iron_phalanx'];
+
+  const freshRank = evaluateTrainingMasteryRank({
+    trainingBattlefieldClears: {},
+    rpgTraitLevels: {},
+    unlockedFormations: ['PURSUIT'],
+    roster: { liubei: hero },
+    heroStatShopLevels: {},
+    trainingDummyRecords: undefined,
+  });
+  assert.equal(freshRank.currentRank.id, TRAINING_MASTERY_RANKS[0].id);
+  assert.ok(freshRank.nextRank !== null);
+
+  const highRank = evaluateTrainingMasteryRank({
+    trainingBattlefieldClears: { tb_baekma_blitz: 10, tb_goguryeo_salsu: 5, tb_waterloo: 3 },
+    rpgTraitLevels: { CRIT_RATE: 10, EVADE: 10, DMG_REDUCTION: 10 },
+    unlockedFormations: ['PURSUIT', 'CRANE', 'SQUARE', 'BAGUA'],
+    roster: { liubei: hero },
+    heroStatShopLevels: { STR: 10, HP: 10 },
+    trainingDummyRecords: { totalHits: 40, bestSingleHit: 2500, totalKnockdowns: 5 },
+  });
+  assert.ok(highRank.score > freshRank.score);
+  assert.ok(highRank.currentRank.rankIndex >= 5);
+
+  const bf = TRAINING_BATTLEFIELDS[0];
+  const m0 = getTrainingBattlefieldMastery(bf, 0, []);
+  assert.equal(m0.stars, 0);
+  assert.equal(m0.canClaimFirst, false);
+
+  const m1 = getTrainingBattlefieldMastery(bf, 1, []);
+  assert.equal(m1.stars, 1);
+  assert.equal(m1.canClaimFirst, true);
+  assert.equal(m1.canClaimMaster, false);
+
+  const m10 = getTrainingBattlefieldMastery(bf, 10, [m1.firstClaimKey]);
+  assert.equal(m10.stars, 3);
+  assert.equal(m10.firstClaimed, true);
+  assert.equal(m10.canClaimFirst, false);
+  assert.equal(m10.canClaimMaster, true);
+
+  const dom = evaluateBattlefieldReadiness(bf, bf.difficulty, bf.recommendedLv + 6);
+  const tough = evaluateBattlefieldReadiness(bf, bf.difficulty, 1);
+  const danger = evaluateBattlefieldReadiness(TRAINING_BATTLEFIELDS[1], TRAINING_BATTLEFIELDS[1].difficulty, 1);
+  assert.equal(dom.verdictTone, 'DOMINANT');
+  assert.equal(tough.verdictTone, 'TOUGH');
+  assert.equal(danger.verdictTone, 'DANGER');
+
+  const emptyDrills = createEmptyDailyTrainingDrills();
+  const normalized = normalizeDailyTrainingDrills({ ...emptyDrills, dummyHits: 5, simRuns: -3 });
+  assert.equal(getDailyTrainingDrillProgress(normalized, 'drill_dummy'), 5);
+  assert.equal(getDailyTrainingDrillProgress(normalized, 'drill_sim'), 0);
+  assert.equal(TRAINING_DAILY_DRILLS.length, 4);
+
+  for (const tid of TRAINING_DUMMY_ORDER) {
+    assert.ok(TRAINING_DUMMY_TIERS[tid].maxHp > 0);
+  }
+  const mission = buildTrainingBattlefieldMission(bf.id, 12);
+  assert.equal(mission.trainingBattlefieldId, bf.id);
+  assert.ok(mission.enemies.length >= 2);
+});
+

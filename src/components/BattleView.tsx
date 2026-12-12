@@ -39,6 +39,7 @@ import {
   GONGSUNZAN_MASTER_RANKS,
   GONGSUNZAN_MASTER_SKILL_META,
   GUOJIA_MASTER_SKILL_META,
+  SUYEONHWA_MASTER_SKILL_META,
   HERO_TEMPLATES,
   ITEM_TEMPLATES,
   MASTER_TREASURE_MATERIALS,
@@ -1178,6 +1179,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             (diplomacyBonuses?.startSp ?? 0) +
             (edictSet.has('SWIFT_MARCH') ? 25 : 0) +
             (slot.heroId === 'guojia' && gongsunRank >= 2 ? 15 : 0) +
+            (slot.heroId === 'suyeonhwa' && gongsunRank >= 2 ? 15 : 0) +
             (guojiaRejuv.active ? 12 : 0)
         );
 
@@ -1920,7 +1922,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
       skill.id === 'tac_sakpung_yeoljin' ||
       skill.id === 'tac_taiping_tianshu' ||
       skill.id === 'tac_hwanggeon_taepyeong' ||
-      skill.id === 'tac_cheongi_yedan'
+      skill.id === 'tac_cheongi_yedan' ||
+      skill.id === 'tac_cheongyeon_pajin'
     )
       return true;
     if (skill.id.startsWith('reg_') || skill.skillCategory === 'REGIMENT') return true;
@@ -4497,6 +4500,22 @@ export const BattleView: React.FC<BattleViewProps> = ({
             addLog(`[천기예단 · 진형 붕괴] ${enemy.name}이(가) 제한적 혼란(1턴)에 빠졌습니다!`, 'SYNERGY');
           }
         }
+        if (enemy.hp > 0 && skill.id === SUYEONHWA_MASTER_SKILL_META.id) {
+          const syRank = casterRef.heroId === 'suyeonhwa' ? getGongsunMasterRank(casterRef) : 0;
+          const hadRemovableBuff =
+            syRank >= 1 &&
+            enemy.statuses.some((s) =>
+              syRank >= 5 ? s.type === 'ATK_UP' || s.type === 'SHIELD' : s.type === 'ATK_UP'
+            );
+          if (hadRemovableBuff) {
+            enemy.statuses = enemy.statuses.filter((s) =>
+              syRank >= 5 ? s.type !== 'ATK_UP' && s.type !== 'SHIELD' : s.type !== 'ATK_UP'
+            );
+            spawnPopup(enemy.x, enemy.y, syRank >= 5 ? '공격·보호막 해제!' : '공격 버프 해제!', 'INFO');
+          }
+          applyStatusSafe(enemy, 'BURN', 2, casterRef, nextUnits);
+          applyStatusSafe(enemy, 'MORALE_DOWN', 2, casterRef, nextUnits);
+        }
         if (
           casterRef.team === 'ALLY' &&
           casterRef.specialRegimentId === 'wei_cheongi_corps' &&
@@ -4952,6 +4971,70 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 addLog(`${sw.name} 격파!`, 'VICTORY');
               }
             });
+          }
+        }
+      }
+
+      // 소연화: 청련월화 · 만화파진 명장 등급 효과 (3등급 회복/공격상승/보호막, 8등급 적2성 연화 회선참 + 아군 사기 고취)
+      if (casterRef.team === 'ALLY' && casterRef.hp > 0 && skill.id === SUYEONHWA_MASTER_SKILL_META.id) {
+        const syRank = casterRef.heroId === 'suyeonhwa' ? getGongsunMasterRank(casterRef) : 0;
+        if (syRank >= 3) {
+          const lostHp = Math.max(0, casterRef.stats.maxHp - casterRef.hp);
+          const healAmt = Math.max(12, Math.round(lostHp * 0.15));
+          casterRef.hp = Math.min(casterRef.stats.maxHp, casterRef.hp + healAmt);
+          applyStatusSafe(casterRef, 'ATK_UP', 2, casterRef, nextUnits);
+          applyStatusSafe(casterRef, 'SHIELD', 2, casterRef, nextUnits);
+          spawnPopup(casterRef.x, casterRef.y, `홍련 창무 ↑${healAmt}`, 'HEAL');
+          addLog(`[소연화 명장 · 홍련 호신 창무] ${casterRef.name} 병력 ${healAmt} 회복 및 2턴 공격 상승·보호막 획득!`, 'SYNERGY');
+        }
+        if (syRank >= 8) {
+          const secondWaveTargets = nextUnits.filter(
+            (u) => u.team !== casterRef.team && u.hp > 0 && manhattanDist(u.x, u.y, tx, ty) <= 1
+          );
+          if (secondWaveTargets.length > 0) {
+            addLog(`[소연화 적2성 · 백련연무 극의] 적진 반경 1칸 내 ${secondWaveTargets.length}부대에 2차 연화 회선참(45%) 발동!`, 'SYNERGY');
+            secondWaveTargets.forEach((sw) => {
+              const swPrev = previewAttackDamage({
+                attacker: casterRef,
+                defender: sw,
+                allUnits: nextUnits,
+                bonds,
+                weather: mission.weather,
+                targetTerrain: nextTiles[sw.y][sw.x],
+                attackerTerrain: casterTerrain,
+                skill,
+                formationId: castFormation,
+                attackerFormationId: castFormation,
+                defenderFormationId: enemyFormationId,
+                formationLevel: getDocLv(castFormation),
+                formationLevels,
+                formationGrades,
+              });
+              const swDmg = Math.max(8, Math.round(swPrev.estimatedDamage * 0.45));
+              sw.hp = Math.max(0, sw.hp - swDmg);
+              totalSkillDmg += swDmg;
+              triggerCellVfx(sw.x, sw.y, 'GOLDEN_CROSS_SLASH', '#F43F5E');
+              triggerHitFlash(sw.uid, true);
+              spawnPopup(sw.x, sw.y, `연화 회선 ↓${swDmg}`, 'CRIT');
+              if (sw.hp === 0) {
+                killedBySkill += 1;
+                nextKills[casterRef.heroId] = (nextKills[casterRef.heroId] ?? 0) + 1;
+                triggerKillExplosion(sw.x, sw.y, sw.name, casterRef.team, Boolean(sw.isBoss));
+                addLog(`${sw.name} 격파!`, 'VICTORY');
+              }
+            });
+          }
+          let bolsteredAllies = 0;
+          nextUnits.forEach((ally) => {
+            if (ally.team === casterRef.team && ally.hp > 0 && manhattanDist(ally.x, ally.y, casterRef.x, casterRef.y) <= 2) {
+              applyStatusSafe(ally, 'ATK_UP', 2, casterRef, nextUnits);
+              ally.sp = Math.min(ally.stats.maxSp, ally.sp + 10);
+              spawnPopup(ally.x, ally.y, '연화 고무 SP+10', 'INFO');
+              bolsteredAllies++;
+            }
+          });
+          if (bolsteredAllies > 0) {
+            addLog(`[소연화 적2성 · 연화 사기 전파] 반경 2칸 아군 ${bolsteredAllies}부대 2턴 공격 상승 및 SP+10 부여!`, 'SYNERGY');
           }
         }
       }

@@ -408,6 +408,7 @@ export function resolveSkillAcquisitionSource(sk: SkillDef): SkillAcquisitionSou
     sk.id === 'tac_sakpung_yeoljin' ||
     sk.id === 'tac_hwanggeon_taepyeong' ||
     sk.id === 'tac_cheongi_yedan' ||
+    sk.id === 'tac_cheongyeon_pajin' ||
     sk.id.startsWith('stg_')
   ) {
     return 'MASTER';
