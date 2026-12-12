@@ -26,6 +26,12 @@ export function shouldFlushSaveImmediately(
   if ((prev.claimedAchievementIds?.length ?? 0) !== (next.claimedAchievementIds?.length ?? 0)) {
     return true;
   }
+  if ((prev.warChronicle?.length ?? 0) !== (next.warChronicle?.length ?? 0)) {
+    return true;
+  }
+  if (prev.threeExcellencies !== next.threeExcellencies) {
+    return true;
+  }
   if (prev.dailyQuests?.claimed !== next.dailyQuests?.claimed) {
     const pc = prev.dailyQuests?.claimed;
     const nc = next.dailyQuests?.claimed;

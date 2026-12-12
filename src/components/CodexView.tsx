@@ -32,6 +32,7 @@ import { WAR_ARTS } from '../data/warArts';
 import { COMMAND_SEALS } from '../data/commandSeals';
 import {
   CONSTELLATION_PATH_DEFS,
+  EQUIPMENT_SET_DEFS,
   ITEM_INSCRIPTION_DEFS,
   BOOK_EXP_PER_GAIN,
   SKILL_EFFECT_FAMILY_LABELS,
@@ -520,6 +521,66 @@ export const CodexView: React.FC<CodexViewProps> = ({
                   {tab.label}
                 </button>
               ))}
+            </div>
+          </div>
+
+          {/* 6 Equipment Sets Reference */}
+          <div className="rounded-xl bg-[#18110C] border border-[#5B4429] p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-extrabold text-[#F5D689]">
+                장비 세트 공명 도감 ({EQUIPMENT_SET_DEFS.length}종)
+              </div>
+              <div className="text-[11px] text-[#B8A58C]">
+                장수 1명에게 동일 세트 보물을 2/3/4개 이상 동시 장착하면 세트 공명 효과가 누적 발동됩니다.
+              </div>
+            </div>
+            <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-3 gap-2.5">
+              {EQUIPMENT_SET_DEFS.map((setDef) => {
+                const ownedPieces = setDef.itemIds.filter((id) => (ownedTemplateCounts[id] ?? 0) > 0).length;
+                return (
+                  <div
+                    key={setDef.id}
+                    className="rounded-lg bg-[#120D09] border border-[#443321] p-2.5 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold" style={{ color: setDef.accentColor }}>
+                        [{setDef.hanja}] {setDef.name}
+                      </span>
+                      <span className="text-[10.5px] font-mono-num text-[#E5C890]">
+                        보유 {ownedPieces}/{setDef.itemIds.length}종
+                      </span>
+                    </div>
+                    <div className="text-[10.5px] text-[#AA9881]">{setDef.subtitle}</div>
+                    <div className="space-y-0.5 text-[10px] text-[#DFD1B9]">
+                      {setDef.tiers.map((tier) => {
+                        const chips = [
+                          tier.bonuses.atkPct ? `공+${tier.bonuses.atkPct}%` : null,
+                          tier.bonuses.magPct ? `책+${tier.bonuses.magPct}%` : null,
+                          tier.bonuses.defPct ? `방+${tier.bonuses.defPct}%` : null,
+                          tier.bonuses.hpPct ? `병력+${tier.bonuses.hpPct}%` : null,
+                          tier.bonuses.critBonus ? `치명+${tier.bonuses.critBonus}%` : null,
+                          tier.bonuses.critDmgPct ? `치피+${tier.bonuses.critDmgPct}%` : null,
+                          tier.bonuses.spdBonus ? `속도+${tier.bonuses.spdBonus}` : null,
+                          tier.bonuses.evadeBonus ? `회피+${tier.bonuses.evadeBonus}%` : null,
+                          tier.bonuses.magDef ? `마방+${tier.bonuses.magDef}` : null,
+                          tier.bonuses.dmgReductionPct ? `피감+${tier.bonuses.dmgReductionPct}%` : null,
+                          tier.bonuses.defPiercePct ? `방관+${tier.bonuses.defPiercePct}%` : null,
+                          tier.bonuses.counterDmgPct ? `반격+${tier.bonuses.counterDmgPct}%` : null,
+                          tier.bonuses.startSp ? `개전SP+${tier.bonuses.startSp}` : null,
+                        ].filter(Boolean);
+                        return (
+                          <div key={tier.piecesRequired} className="flex items-start gap-1.5">
+                            <span className="font-bold text-[#F5D689] shrink-0">
+                              {tier.piecesRequired}점:
+                            </span>
+                            <span className="font-mono-num">{chips.join(' · ')}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
 

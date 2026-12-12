@@ -109,6 +109,7 @@ import {
   StatusEffectType,
   StrategicFlagState,
   TerrainType,
+  ThreeExcellenciesState,
   TrainingSupplyId,
   TroopFamily,
   WarArtState,
@@ -143,6 +144,7 @@ import {
   evaluateAndApplyUnitStatus,
   evaluateCollections,
   evaluateDuelExchange,
+  evaluateEquipmentSetResonance,
   evaluateGuojiaMasterTacticCondition,
   evaluateGuojiaRegimentRejuvenation,
   evaluateLegionResonance,
@@ -289,6 +291,7 @@ interface BattleViewProps {
   diplomacyBonuses?: DiplomacyActiveBonuses;
   expeditionRationMode?: ExpeditionRationMode;
   food?: number;
+  threeExcellencies?: ThreeExcellenciesState;
   compact?: boolean;
   forcedLandscape?: boolean;
   onToggleForcedLandscape?: () => void;
@@ -902,6 +905,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   diplomacyBonuses,
   expeditionRationMode = 'STANDARD',
   food = 999,
+  threeExcellencies,
   compact = false,
   forcedLandscape = true,
   onToggleForcedLandscape,
@@ -948,9 +952,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
     () =>
       getCastleGlobalBuffs(buildings, {
         ...(citadelGovernance ?? {}),
+        threeExcellencies: threeExcellencies ?? citadelGovernance?.threeExcellencies,
         readinessStanceId: citadelReadinessStance,
       }),
-    [buildings, citadelGovernance, citadelReadinessStance]
+    [buildings, citadelGovernance, citadelReadinessStance, threeExcellencies]
   );
   const strategyDebuffMitigation = useMemo(
     () => getStrategyDebuffMitigation(citadelGovernance?.strategyTechLevels),
@@ -1066,6 +1071,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           diplomacyBonuses,
           expeditionRationMode,
           food,
+          threeExcellencies,
         });
 
         const masterEligible = isMasterEligibleHero(slot.heroId);
@@ -1139,6 +1145,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             : 0;
         const stratagemStartSp = activeCitadelStratagemOp === 'COUNTER_INTEL' ? stratagemEval.allyStartSpBonus : 0;
         const guojiaRejuv = evaluateGuojiaRegimentRejuvenation(hero, inventory, specialRegiments);
+        const equipSetEval = evaluateEquipmentSetResonance(hero, inventory);
         const startSp = Math.min(
           derived.maxSp,
           50 +
@@ -1158,6 +1165,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             horseTreasureStartSp +
             ringStartSp +
             flagStartSp +
+            equipSetEval.bonuses.startSp +
             readinessStanceDef.startSp +
             Math.round(emblemSummary?.totals.startSp ?? 0) +
             Math.round(talismanTotals?.startSp ?? 0) +
@@ -1498,6 +1506,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       : 0;
     return getInitialCommanderPoints(buildings?.war_academy ?? 0, strategistInt);
   });
+  const commanderTacticsUsedRef = useRef(0);
   const [duelUsedThisBattle, setDuelUsedThisBattle] = useState(false);
   const [duelModalState, setDuelModalState] = useState<{
     allyUid: string;
@@ -2326,6 +2335,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         masterBooksEarned,
         masterTreasureMaterials,
         heroDamageStats,
+        commanderTacticsUsed: commanderTacticsUsedRef.current,
       };
 
       setSummary(builtSummary);
@@ -5474,6 +5484,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     setRingUnitUid(null);
     setShowRingSkills(false);
     setCommanderPoints((cp) => Math.max(0, cp - def.cpCost));
+    commanderTacticsUsedRef.current += 1;
     playSfx('war_drum');
 
     const nextUnits = units.map((u) => ({ ...u, statuses: [...u.statuses] }));
@@ -5504,6 +5515,61 @@ export const BattleView: React.FC<BattleViewProps> = ({
       });
       triggerImpactBanner('군주 책략 · 철벽 방진령', '전 아군 보호막·방어 강화(2턴) + 병력 14% 회복', '#6BB5F5');
       addLog('[군주 책략] 철벽 방진령 발동 — 전 아군 보호막·방어 강화(2턴) 및 병력 14% 회복!', 'HEAL');
+    } else if (tacticId === 'CMD_SWIFT_MARCH') {
+      let refreshedCount = 0;
+      nextUnits.forEach((u) => {
+        if (u.team === 'ALLY' && u.hp > 0) {
+          u.sp = Math.min(u.stats.maxSp, u.sp + 15);
+          applyStatusSafe(u, 'ATK_UP', 1);
+          if (!u.hasActed && u.hasMoved) {
+            u.hasMoved = false;
+            u.movedDistThisTurn = 0;
+            refreshedCount += 1;
+          }
+          triggerCellVfx(u.x, u.y, 'HEAL_AURA', '#5ED39B');
+          spawnPopup(u.x, u.y, '질행 SP+15', 'INFO');
+        }
+      });
+      triggerImpactBanner(
+        '군주 책략 · 신속 행군령',
+        `전 아군 기력 +15 · 공격(1턴)${refreshedCount > 0 ? ` · ${refreshedCount}부대 이동 재정비` : ''}`,
+        '#5ED39B'
+      );
+      addLog('[군주 책략] 신속 행군령 발동 — 전 아군 기력 +15 · 기동 태세 재정비!', 'SYNERGY');
+    } else if (tacticId === 'CMD_TACTICAL_RAIN' && targetX !== undefined && targetY !== undefined) {
+      let healedAllies = 0;
+      for (let dy = -1; dy <= 1; dy += 1) {
+        for (let dx = -1; dx <= 1; dx += 1) {
+          const cx = targetX + dx;
+          const cy = targetY + dy;
+          if (cx < 0 || cx >= cols || cy < 0 || cy >= rows) continue;
+          if (nextTiles[cy][cx] === 'SCORCHED') {
+            nextTiles[cy][cx] = 'PLAIN';
+          }
+          triggerCellVfx(cx, cy, 'HEAL_AURA', '#48C4E8');
+        }
+      }
+      nextUnits.forEach((u) => {
+        if (
+          u.team === 'ALLY' &&
+          u.hp > 0 &&
+          Math.abs(u.x - targetX) <= 1 &&
+          Math.abs(u.y - targetY) <= 1
+        ) {
+          healedAllies += 1;
+          const heal = Math.max(20, Math.round(u.stats.maxHp * 0.2));
+          u.hp = Math.min(u.stats.maxHp, u.hp + heal);
+          u.sp = Math.min(u.stats.maxSp, u.sp + 12);
+          u.statuses = u.statuses.filter((s) => !NEGATIVE_STATUS_TYPES.includes(s.type));
+          spawnPopup(u.x, u.y, `감우 ↑${heal}`, 'HEAL');
+        }
+      });
+      triggerImpactBanner(
+        '군주 책략 · 감우 기우령',
+        `지정 3×3 아군 ${healedAllies}부대 상태이상 정화 · 병력 20% 회복`,
+        '#48C4E8'
+      );
+      addLog(`[군주 책략] 감우 기우령 — 3×3 내 아군 ${healedAllies}부대 해독 및 병력 20% 회복!`, 'HEAL');
     } else if (tacticId === 'CMD_CHAIN_FIRE' && targetX !== undefined && targetY !== undefined) {
       const livingAllies = nextUnits.filter((u) => u.team === 'ALLY' && u.hp > 0);
       const avgInt =
@@ -5569,6 +5635,69 @@ export const BattleView: React.FC<BattleViewProps> = ({
       });
       triggerImpactBanner('군주 책략 · 기습 혼란령', `적 ${affected}부대 사기저하·둔화(2턴)`, '#B277E0');
       addLog(`[군주 책략] 기습 혼란령 — 3×3 지대 적 ${affected}부대 사기저하·둔화${affected > 0 ? ' · 중심 적 혼란!' : ''}`, 'SYNERGY');
+    } else if (tacticId === 'CMD_THUNDER_STRIKE' && targetX !== undefined && targetY !== undefined) {
+      const livingAllies = nextUnits.filter((u) => u.team === 'ALLY' && u.hp > 0);
+      const avgInt =
+        livingAllies.length > 0
+          ? livingAllies.reduce((acc, u) => acc + (u.int ?? 70), 0) / livingAllies.length
+          : 70;
+      let hitCount = 0;
+      let killCount = 0;
+      for (let dy = -1; dy <= 1; dy += 1) {
+        for (let dx = -1; dx <= 1; dx += 1) {
+          const cx = targetX + dx;
+          const cy = targetY + dy;
+          if (cx < 0 || cx >= cols || cy < 0 || cy >= rows) continue;
+          triggerCellVfx(cx, cy, 'SPARK_SHATTER', '#F3D25B');
+        }
+      }
+      nextUnits.forEach((u) => {
+        if (
+          u.team === 'ENEMY' &&
+          u.hp > 0 &&
+          Math.abs(u.x - targetX) <= 1 &&
+          Math.abs(u.y - targetY) <= 1
+        ) {
+          hitCount += 1;
+          const rawDmg = Math.round((135 + avgInt * 1.65) * (mission.weather === 'RAIN' ? 1.2 : 1));
+          const dmg = Math.max(60, rawDmg - Math.round((u.stats.magDef ?? 20) * 0.15));
+          u.hp = Math.max(0, u.hp - dmg);
+          triggerHitFlash(u.uid, true);
+          spawnPopup(u.x, u.y, `낙뢰 ↓${dmg}`, 'CRIT');
+          if (u.hp > 0) {
+            if (u.x === targetX && u.y === targetY) {
+              applyStatusSafe(u, 'STUN', 1);
+            }
+          } else {
+            killCount += 1;
+            const leadAlly = livingAllies[0];
+            if (leadAlly) nextKills[leadAlly.heroId] = (nextKills[leadAlly.heroId] ?? 0) + 1;
+            triggerKillExplosion(u.x, u.y, u.name, 'ALLY', Boolean(u.isBoss));
+          }
+        }
+      });
+      triggerBoardShake(true);
+      triggerImpactBanner('군주 책략 · 구천 낙뢰진', `적 ${hitCount}부대 방무 뇌전 타격${killCount > 0 ? ` · ${killCount}격파` : ''}`, '#F3D25B');
+      addLog(`[군주 책략] 구천 낙뢰진 — 적 ${hitCount}부대 뇌전 강타 및 중심부 기절!`, 'CRIT');
+    } else if (tacticId === 'CMD_MORALE_SHATTER' && targetX !== undefined && targetY !== undefined) {
+      let affected = 0;
+      nextUnits.forEach((u) => {
+        if (
+          u.team === 'ENEMY' &&
+          u.hp > 0 &&
+          Math.abs(u.x - targetX) <= 1 &&
+          Math.abs(u.y - targetY) <= 1
+        ) {
+          affected += 1;
+          u.sp = Math.max(0, u.sp - 25);
+          applyStatusSafe(u, 'MORALE_DOWN', 2);
+          applyStatusSafe(u, 'ROUT', 2);
+          triggerCellVfx(u.x, u.y, 'BAGUA_SEAL', '#E48264');
+          spawnPopup(u.x, u.y, '사면초가 SP-25', 'INFO');
+        }
+      });
+      triggerImpactBanner('군주 책략 · 사면초가 공성계', `적 ${affected}부대 사기붕괴·와해(2턴) · 기력 -25`, '#E48264');
+      addLog(`[군주 책략] 사면초가 공성계 — 적 ${affected}부대 와해 및 기력 -25!`, 'SYNERGY');
     }
 
     recordContributionDiff(
@@ -7273,11 +7402,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
           formationWeaponLevels,
           expeditionRationMode,
           food,
+          threeExcellencies,
         }),
       };
     }
     return null;
-  }, [infoUnit, roster, formationSlots, formationId, inventory, buildings, colEval.bonuses, bonds, activeHeroIds, activeCitadelEdicts, specialRegiments, strategicFlags, masterEmblems, specialTalismans, citadelReadinessStance, horses, citadelGovernance, formationWeaponLevels, expeditionRationMode, food]);
+  }, [infoUnit, roster, formationSlots, formationId, inventory, buildings, colEval.bonuses, bonds, activeHeroIds, activeCitadelEdicts, specialRegiments, strategicFlags, masterEmblems, specialTalismans, citadelReadinessStance, horses, citadelGovernance, formationWeaponLevels, expeditionRationMode, food, threeExcellencies]);
 
   const infoUnitAvgAffinity = useMemo(() => {
     if (!infoUnit) return 0;
@@ -7428,19 +7558,27 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
     if (actionMode.kind === 'COMMANDER_TACTIC') {
       const tacticDef = COMMANDER_TACTICS.find((t) => t.id === actionMode.tacticId);
+      const isAllyTactic = tacticDef?.targetTeam === 'ALLY';
       const targets = units.filter(
         (u) =>
-          u.team === 'ENEMY' &&
+          u.team === (isAllyTactic ? 'ALLY' : 'ENEMY') &&
           u.hp > 0 &&
           Math.abs(u.x - tx) <= 1 &&
           Math.abs(u.y - ty) <= 1
       );
       return {
         skillName: tacticDef?.name ?? '군주 책략',
-        kind: 'OFFENSE' as const,
+        kind: isAllyTactic ? ('HEAL' as const) : ('OFFENSE' as const),
         targetCount: targets.length,
         primaryName: targets[0]?.name ?? '지정 3×3 지대',
-        estimatedTotal: actionMode.tacticId === 'CMD_CHAIN_FIRE' ? targets.length * 185 : 0,
+        estimatedTotal:
+          actionMode.tacticId === 'CMD_THUNDER_STRIKE'
+            ? targets.length * 225
+            : actionMode.tacticId === 'CMD_CHAIN_FIRE'
+            ? targets.length * 185
+            : actionMode.tacticId === 'CMD_TACTICAL_RAIN'
+            ? targets.reduce((s, u) => s + Math.round(u.stats.maxHp * 0.2), 0)
+            : 0,
         maxCritRate: 0,
         lethalCount: 0,
       };

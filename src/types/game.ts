@@ -1341,6 +1341,7 @@ export interface BattleResultSummary {
     healingDone: number;
     kills: number;
   }[];
+  commanderTacticsUsed?: number;
 }
 
 export interface CollectionDef {
@@ -2078,6 +2079,9 @@ export interface GameSaveState {
   geukUnlockedFormations?: FormationId[];
   formationWeaponGeuksal?: Partial<Record<FormationWeaponId, boolean>>;
   diplomacy?: DiplomacyState;
+  threeExcellencies?: ThreeExcellenciesState;
+  warChronicle?: WarChronicleEntry[];
+  commanderTacticUsageCount?: number;
   soundMuted: boolean;
   missionsSeed: number;
 }
@@ -2114,7 +2118,11 @@ export type CommanderTacticId =
   | 'CMD_WAR_DRUM'
   | 'CMD_CHAIN_FIRE'
   | 'CMD_IRON_WALL'
-  | 'CMD_AMBUSH_CHAOS';
+  | 'CMD_AMBUSH_CHAOS'
+  | 'CMD_SWIFT_MARCH'
+  | 'CMD_TACTICAL_RAIN'
+  | 'CMD_THUNDER_STRIKE'
+  | 'CMD_MORALE_SHATTER';
 
 export type DuelStance = 'POWER' | 'GUARD' | 'FEINT';
 
@@ -2369,4 +2377,107 @@ export interface DiplomacyState {
   lastResetDay: number;
   logs: DiplomacyLogEntry[];
 }
+
+export type EquipmentSetId =
+  | 'set_oath_peach'
+  | 'set_celestial_strategist'
+  | 'set_unrivaled_vanguard'
+  | 'set_xuanwu_bastion'
+  | 'set_jiangdong_phoenix'
+  | 'set_imperial_mandate';
+
+export interface EquipmentSetBonus {
+  atkPct?: number;
+  magPct?: number;
+  defPct?: number;
+  hpPct?: number;
+  critBonus?: number;
+  critDmgPct?: number;
+  evadeBonus?: number;
+  spdBonus?: number;
+  magDef?: number;
+  dmgReductionPct?: number;
+  defPiercePct?: number;
+  counterDmgPct?: number;
+  stunAccuracyPct?: number;
+  stunResistPct?: number;
+  startSp?: number;
+}
+
+export interface EquipmentSetTierDef {
+  piecesRequired: 2 | 3 | 4;
+  label: string;
+  bonuses: EquipmentSetBonus;
+}
+
+export interface EquipmentSetDef {
+  id: EquipmentSetId;
+  name: string;
+  hanja: string;
+  subtitle: string;
+  accentColor: string;
+  itemIds: string[];
+  tiers: EquipmentSetTierDef[];
+}
+
+export interface EquipmentSetActiveEntry {
+  def: EquipmentSetDef;
+  equippedItemIds: string[];
+  equippedCount: number;
+  activeTiers: EquipmentSetTierDef[];
+  nextTier: EquipmentSetTierDef | null;
+}
+
+export interface EquipmentSetEvaluation {
+  entries: EquipmentSetActiveEntry[];
+  activeSets: EquipmentSetActiveEntry[];
+  totalActivePieces: number;
+  maxActiveTierPieces: number;
+  bonuses: Required<EquipmentSetBonus>;
+}
+
+export type ThreeExcellencySeatId = 'TAIWEI' | 'SITU' | 'SIKONG';
+
+export interface ThreeExcellencySeatDef {
+  id: ThreeExcellencySeatId;
+  title: string;
+  hanja: string;
+  subtitle: string;
+  primaryStat: 'str' | 'int' | 'ldr';
+  secondaryStat: 'str' | 'int' | 'ldr';
+  accentColor: string;
+  armySummary: string;
+  civicSummary: string;
+}
+
+export interface ThreeExcellencySeatState {
+  seatId: ThreeExcellencySeatId;
+  heroId?: string | null;
+  rank: number; // 1..5품
+}
+
+export interface ThreeExcellenciesState {
+  seats: Record<ThreeExcellencySeatId, ThreeExcellencySeatState>;
+}
+
+export type WarChronicleCategory =
+  | 'RECRUIT'
+  | 'PROMOTE'
+  | 'CONQUEST'
+  | 'TOWER'
+  | 'BOSS'
+  | 'GOVERNANCE'
+  | 'DIPLOMACY'
+  | 'MILESTONE';
+
+export interface WarChronicleEntry {
+  id: string;
+  day: number;
+  category: WarChronicleCategory;
+  title: string;
+  detail: string;
+  eraBadge?: string;
+  milestoneKey?: string;
+}
+
 

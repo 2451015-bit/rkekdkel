@@ -115,6 +115,7 @@ import {
   SpecialRegimentState,
   SpecialTalismanState,
   StrategicFlagState,
+  ThreeExcellenciesState,
   TroopClassId,
   WarArtState,
 } from '../types/game';
@@ -138,6 +139,7 @@ import {
   MAX_HOOF_LEVEL,
   MAX_ITEM_UPGRADE_LEVEL,
   evaluateCollections,
+  evaluateEquipmentSetResonance,
   evaluateMasterTreasureLoadout,
   getCommandSealState,
   getConstellationUpgradeCost,
@@ -233,6 +235,7 @@ interface HeroRosterViewProps {
   specialTalismans?: Record<string, SpecialTalismanState>;
   horses?: HorseInstance[];
   citadelGovernance?: CitadelGovernanceOptions;
+  threeExcellencies?: ThreeExcellenciesState;
   formationPresets?: Record<number, FormationPreset>;
   compact?: boolean;
   onChangeOrPromoteClass: (heroId: string, classId: TroopClassId) => void;
@@ -542,6 +545,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   commandSeals,
   horses = [],
   citadelGovernance,
+  threeExcellencies,
   formationPresets,
   compact = false,
   onChangeOrPromoteClass,
@@ -698,6 +702,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
         equippedMasterTreasures,
         horses,
         citadelGovernance,
+        threeExcellencies,
         rpgTraitLevels,
         heroStatShopLevels,
         familyUnionBonuses,
@@ -725,10 +730,15 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
       equippedMasterTreasures,
       horses,
       citadelGovernance,
+      threeExcellencies,
       rpgTraitLevels,
       heroStatShopLevels,
       familyUnionBonuses,
     ]
+  );
+  const equipSetEval = useMemo(
+    () => evaluateEquipmentSetResonance(hero, inventory),
+    [hero, inventory]
   );
   const radarInfo = useMemo(
     () =>
@@ -3197,6 +3207,54 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                           ? `사대신기 공명 발동: 공/책 +${legionResonance.bonuses.atkPct}% · 방/병력 +${legionResonance.bonuses.defPct}% · 개전SP +${legionResonance.bonuses.startSp}`
                           : '병종·깃발·서책·도작 중 2종 이상 장착 시 사대신기 공명 발동'}
                       </div>
+                    </div>
+                  </div>
+
+                  {/* Equipment Set Resonance (장비 세트 공명) */}
+                  <div
+                    data-testid="hero-equipment-set-resonance"
+                    className="shrink-0 rounded-md border border-[#5B452C] bg-[#16110B]/95 px-2.5 py-2 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-extrabold text-[#F5D689]">
+                        장비 세트 공명 ({equipSetEval.activeSets.length}종 발동)
+                      </span>
+                      <span className="text-[10px] text-[#B8A58C]">
+                        동일 세트 2/3/4점 장착 시 추가 전투 공명 발동
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 @lg:grid-cols-3 gap-1.5">
+                      {equipSetEval.entries.map((entry) => {
+                        const isActive = entry.activeTiers.length > 0;
+                        const activeLabel = entry.activeTiers[entry.activeTiers.length - 1]?.label;
+                        return (
+                          <div
+                            key={entry.def.id}
+                            className={`rounded border px-2 py-1.5 text-[10px] space-y-0.5 ${
+                              isActive
+                                ? 'bg-[#251A10] border-[#D4A853]/80'
+                                : 'bg-[#120E0A] border-[#33271B]'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <span
+                                className="font-extrabold truncate"
+                                style={{ color: isActive ? entry.def.accentColor : '#C7B8A2' }}
+                              >
+                                [{entry.def.hanja}] {entry.def.name}
+                              </span>
+                              <span className="font-mono-num font-bold text-[#F5DEB0] shrink-0">
+                                {entry.equippedCount}점
+                              </span>
+                            </div>
+                            <div className="text-[9.5px] text-[#9E8B74] truncate">
+                              {isActive
+                                ? `발동 중: ${activeLabel}`
+                                : `다음 단계: ${entry.nextTier?.piecesRequired ?? 2}점 필요`}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
 

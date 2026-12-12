@@ -40,6 +40,8 @@ import {
   StrategyTechDef,
   TerrainType,
   TroopFamily,
+  WarChronicleCategory,
+  WarChronicleEntry,
   WorldBossDef,
 } from '../types/game';
 import {
@@ -48,6 +50,8 @@ import {
   calculateEnemyDerived,
   calculateHeroCoreAndDerived,
   evaluateCollections,
+  evaluateEquipmentSetResonance,
+  evaluateThreeExcellencies,
   getBuildingOfficerSynergy,
   getCitadelTotalLevel,
   getFormationMatchup,
@@ -176,6 +180,21 @@ export function computeAchievementProgress(save: GameSaveState): Record<string, 
   const totalTechLv = Object.values(save.strategyTechLevels ?? {}).reduce((s, lv) => s + (lv ?? 0), 0);
   const wbWins = save.worldBossWins ?? 0;
   const eventsResolved = save.imperialEventsResolved ?? 0;
+  const samgongEval = evaluateThreeExcellencies(save.threeExcellencies, save.roster);
+  const colEval = evaluateCollections(save.roster, save.inventory ?? []);
+  let hasAnyEquipSet = 0;
+  let maxEquipSetTier = 0;
+  for (const h of heroes) {
+    const res = evaluateEquipmentSetResonance(h, save.inventory ?? []);
+    if (res.activeSets.length > 0) hasAnyEquipSet = 1;
+    if (res.maxActiveTierPieces > maxEquipSetTier) maxEquipSetTier = res.maxActiveTierPieces;
+  }
+  const chronicleCount = (save.warChronicle ?? []).length;
+  const cmdTacticUses = save.commanderTacticUsageCount ?? 0;
+  const unionAssignedCount = Object.values(save.familyChronicle?.unionBoardAssignments ?? {}).filter(
+    (v) => Array.isArray(v) && v.length > 0
+  ).length;
+  const unlockedWarArtCount = Object.values(normalizeWarArts(save.warArts)).filter((w) => w.unlocked).length;
 
   return {
     ach_win_1: totalWins,
@@ -185,11 +204,14 @@ export function computeAchievementProgress(save: GameSaveState): Record<string, 
     ach_kills_200: totalKills,
     ach_diff_5: maxDiff,
     ach_diff_8: maxDiff,
+    ach_diff_12: maxDiff,
     ach_tower_5: maxTower,
     ach_tower_15: maxTower,
     ach_tower_30: maxTower,
     ach_hero_6: heroCount,
     ach_hero_15: heroCount,
+    ach_hero_30: heroCount,
+    ach_hero_45: heroCount,
     ach_promo_b: maxPromoTier,
     ach_promo_s: maxPromoTier,
     ach_citadel_12: totalBuildingLv,
@@ -205,6 +227,15 @@ export function computeAchievementProgress(save: GameSaveState): Record<string, 
     ach_tech_24: totalTechLv,
     ach_wb_win_1: wbWins,
     ach_event_5: eventsResolved,
+    ach_samgong_3: samgongEval.appointedCount,
+    ach_samgong_rank: samgongEval.totalRank,
+    ach_equip_set_1: hasAnyEquipSet,
+    ach_equip_set_full: maxEquipSetTier,
+    ach_collection_8: colEval.completedCount,
+    ach_chronicle_10: chronicleCount,
+    ach_cmd_tactic_20: cmdTacticUses,
+    ach_union_all: unionAssignedCount,
+    ach_war_art_5: unlockedWarArtCount,
   };
 }
 
@@ -281,6 +312,7 @@ export function calculateHeroCombatPower(
     rpgTraitLevels: save.rpgTraitLevels,
     heroStatShopLevels: save.heroStatShopLevels,
     familyUnionBonuses,
+    threeExcellencies: save.threeExcellencies,
     citadelGovernance: {
       assignments: save.citadelAssignments,
       roster: save.roster,
@@ -291,6 +323,7 @@ export function calculateHeroCombatPower(
       policyId: save.citadelPolicy ?? 'BALANCED',
       strategyTechLevels: save.strategyTechLevels,
       conqueredProvinceIds: save.conqueredProvinceIds,
+      threeExcellencies: save.threeExcellencies,
     },
   });
   return scoreUnitPower(res.derived);
@@ -356,6 +389,7 @@ export function evaluateExpeditionMatchup(
       familyUnionBonuses,
       trainingBattlefieldBuffId: mission.trainingBattlefieldBuffId,
       activeTrainingSupplyId: save.activeTrainingSupplyId,
+      threeExcellencies: save.threeExcellencies,
       citadelGovernance: {
         assignments: save.citadelAssignments,
         roster: save.roster,
@@ -366,6 +400,7 @@ export function evaluateExpeditionMatchup(
         policyId: save.citadelPolicy ?? 'BALANCED',
         strategyTechLevels: save.strategyTechLevels,
         conqueredProvinceIds: save.conqueredProvinceIds,
+        threeExcellencies: save.threeExcellencies,
       },
     });
     allyPower += scoreUnitPower(res.derived);
@@ -1294,4 +1329,137 @@ export function runSparringAnalysis(
     matchupLabel: matchup.label,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Grand War Chronicle Helpers (천하 전쟁 연대기)
+// ---------------------------------------------------------------------------
+export const MAX_WAR_CHRONICLE_ENTRIES = 80;
+
+export function createWarChronicleEntry(params: {
+  day: number;
+  category: WarChronicleCategory;
+  title: string;
+  detail: string;
+  eraBadge?: string;
+  milestoneKey?: string;
+}): WarChronicleEntry {
+  const safeKey = params.milestoneKey
+    ? `wc_${params.milestoneKey}`
+    : `wc_${params.day}_${params.category}_${Math.random().toString(36).slice(2, 7)}`;
+  return {
+    id: safeKey,
+    day: Math.max(1, Math.round(params.day)),
+    category: params.category,
+    title: params.title,
+    detail: params.detail,
+    eraBadge: params.eraBadge,
+    milestoneKey: params.milestoneKey,
+  };
+}
+
+export function appendWarChronicleEntry(
+  entries: WarChronicleEntry[] | undefined,
+  nextEntry: WarChronicleEntry
+): WarChronicleEntry[] {
+  const list = Array.isArray(entries) ? [...entries] : [];
+  if (nextEntry.milestoneKey) {
+    if (list.some((e) => e.milestoneKey === nextEntry.milestoneKey || e.id === nextEntry.id)) {
+      return list;
+    }
+  } else if (list.some((e) => e.id === nextEntry.id)) {
+    return list;
+  }
+  return [nextEntry, ...list].slice(0, MAX_WAR_CHRONICLE_ENTRIES);
+}
+
+export function syncWarChronicleMilestones(save: GameSaveState): WarChronicleEntry[] {
+  let list = Array.isArray(save.warChronicle) ? [...save.warChronicle] : [];
+  const day = save.day ?? 1;
+
+  if (save.started) {
+    list = appendWarChronicleEntry(
+      list,
+      createWarChronicleEntry({
+        day: 1,
+        category: 'MILESTONE',
+        title: '군웅 거병 · 난세의 서막',
+        detail: '성채의 군기를 높이 올리고 천하 평정의 대업을 시작했습니다.',
+        eraBadge: '거병 원년',
+        milestoneKey: 'ms_campaign_start',
+      })
+    );
+  }
+
+  const heroCount = Object.keys(save.roster ?? {}).length;
+  for (const milestone of [10, 25, 40, 50]) {
+    if (heroCount >= milestone) {
+      list = appendWarChronicleEntry(
+        list,
+        createWarChronicleEntry({
+          day,
+          category: 'RECRUIT',
+          title: `휘하 장수 ${milestone}인 집결`,
+          detail: `각지의 영웅호걸 ${milestone}명 이상이 막하에 모여 대군의 기틀을 다졌습니다.`,
+          eraBadge: `군세 ${milestone}인`,
+          milestoneKey: `ms_roster_${milestone}`,
+        })
+      );
+    }
+  }
+
+  const samgongEval = evaluateThreeExcellencies(save.threeExcellencies, save.roster);
+  if (samgongEval.appointedCount >= 3) {
+    list = appendWarChronicleEntry(
+      list,
+      createWarChronicleEntry({
+        day,
+        category: 'GOVERNANCE',
+        title: '삼공 체제(태위·사도·사공) 확립',
+        detail: '군사·민정·토목을 총괄하는 조정 삼공 내각을 모두 임명하여 국가 체제를 완비했습니다.',
+        eraBadge: '조정 개창',
+        milestoneKey: 'ms_samgong_full',
+      })
+    );
+  }
+
+  const provCount = (save.conqueredProvinceIds ?? []).length;
+  for (const milestone of [3, 6, 12]) {
+    if (provCount >= milestone) {
+      list = appendWarChronicleEntry(
+        list,
+        createWarChronicleEntry({
+          day,
+          category: 'CONQUEST',
+          title: milestone === 12 ? '중원 12주 완전 통일' : `중원 ${milestone}주 평정`,
+          detail:
+            milestone === 12
+              ? '천하 12주를 모두 평정하고 만인의 추대를 받아 패업을 완성했습니다.'
+              : `천하통일 영지 ${milestone}주를 점령하여 강성한 세력으로 도약했습니다.`,
+          eraBadge: milestone === 12 ? '천하일통' : `${milestone}주 제패`,
+          milestoneKey: `ms_prov_${milestone}`,
+        })
+      );
+    }
+  }
+
+  const maxTower = save.highestTowerFloor ?? 0;
+  for (const floor of [5, 10, 15, 20, 25, 30]) {
+    if (maxTower >= floor) {
+      list = appendWarChronicleEntry(
+        list,
+        createWarChronicleEntry({
+          day,
+          category: 'TOWER',
+          title: `천하비무탑 ${floor}층 돌파`,
+          detail: `무인들의 성지 천하비무탑 제${floor}층 수호군을 격파하고 위명을 떨쳤습니다.`,
+          eraBadge: `비무 ${floor}층`,
+          milestoneKey: `ms_tower_${floor}`,
+        })
+      );
+    }
+  }
+
+  return list;
+}
+
 

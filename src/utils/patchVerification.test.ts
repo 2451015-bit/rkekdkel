@@ -9,14 +9,19 @@ import {
   GUOJIA_REJUVENATED_PORTRAIT_URL,
   GUOJIA_REJUVENATION_ITEM_ID,
   GUOJIA_REJUVENATION_SKILL_ID,
+  COLLECTIONS,
+  HERO_PRIMARY_RIVAL,
   HERO_TEMPLATES,
+  HISTORICAL_BONDS,
   ITEM_TEMPLATES,
+  MASTER_ELIGIBLE_HERO_IDS,
   SKILLS,
   TROOP_CLASSES,
   createInitialBonds,
   generateSandboxMissions,
   makePairKey,
 } from '../data/gameData';
+import { ACHIEVEMENT_DEFS } from '../data/progressionData';
 import { SPECIAL_REGIMENTS } from '../data/specialRegiments';
 import { STRATEGIC_FLAGS } from '../data/strategicFlags';
 import { WAR_ARTS } from '../data/warArts';
@@ -33,20 +38,33 @@ import {
   resolveSkillAcquisitionSource,
 } from '../data/skillTaxonomy';
 import {
+  COMMANDER_TACTICS,
   COMBO_PARTNER_SP_COST,
+  EQUIPMENT_SET_DEFS,
   MAX_DEPLOY_UNITS,
+  MAX_SAMGONG_RANK,
+  THREE_EXCELLENCY_DEFS,
+  appointThreeExcellency,
   calculateHeroCoreAndDerived,
+  createDefaultThreeExcellencies,
   evaluateAndApplyUnitStatus,
+  evaluateEquipmentSetResonance,
   evaluateGuojiaRegimentRejuvenation,
   evaluateGuojiaUnitRejuvenation,
+  evaluateThreeExcellencies,
   executeUnifiedBossMechanicTurn,
   executeUnifiedComboSkill,
   getAoeDamageBalanceMultiplier,
   getBossMechanicTelegraphs,
+  getBuildingUpgradeCost,
+  getCastleGlobalBuffs,
   getHeroPassiveSkillBonuses,
   getReachableTiles,
+  getSquadSynergySummary,
   isHpAtOrBelowPct,
+  normalizeThreeExcellencies,
   previewAttackDamage,
+  promoteThreeExcellencyRank,
   resolveBattleSpawnPositions,
   resolveHeroPortraitUrl,
   sanitizeHeroSkillIsolation,
@@ -57,11 +75,18 @@ import {
   toggleHeroGeneralSkillEquip,
 } from './combatMath';
 import { buildSimPreset, simulateBattle, SimPartyPreset } from './battleSim';
-import { validateImportedSaveJson } from './progressionLogic';
+import {
+  appendWarChronicleEntry,
+  computeAchievementProgress,
+  createWarChronicleEntry,
+  syncWarChronicleMilestones,
+  validateImportedSaveJson,
+} from './progressionLogic';
 import {
   BattleUnit,
   BuildingId,
   FormationSlot,
+  GameSaveState,
   HeroInstance,
   InventoryItem,
   MissionDef,
@@ -771,10 +796,10 @@ test('9. Unified Combo AI evaluates all 32 COMBO_SKILLS consistently between Bat
 test('10. Legacy save import, equipment-skill isolation, and protected data invariants remain intact', () => {
   // Protected counts check
   const audit = auditSkillDuplicationSummary(SKILLS, COMBO_SKILLS);
-  assert.equal(audit.totalSkillsRecordCount, 529);
+  assert.equal(audit.totalSkillsRecordCount, 609);
   assert.equal(audit.totalComboSkillsCount, 32);
-  assert.equal(audit.totalCombinedCount, 561);
-  assert.equal(audit.heroUniquePreservedCount, 424);
+  assert.equal(audit.totalCombinedCount, 641);
+  assert.equal(audit.heroUniquePreservedCount, 504);
   assert.equal(audit.regimentPreservedCount, 29);
   assert.equal(audit.generalExactDuplicateGroups.length, 0);
   assert.equal(audit.equipmentExactDuplicateGroups.length, 0);
@@ -1089,3 +1114,341 @@ test('16. AoE damage balance multiplier scales down splash distance and multi-ta
   assert.ok(ring2 < ring1, 'Outer splash ring (dist=2) should deal less than inner ring (dist=1)');
   assert.ok(ring2 >= 0.6, 'AoE balance multiplier should preserve meaningful floor damage');
 });
+
+test('17. 10 new regular-grade historical generals have portraits, skills, bonds, collections, and squad synergies', () => {
+  const newHeroIds = [
+    'jiangwan',
+    'feiyi',
+    'guanping',
+    'zhoucang',
+    'yuejin',
+    'yujin',
+    'manchong',
+    'dingfeng',
+    'chengpu',
+    'chengong',
+  ];
+  for (const id of newHeroIds) {
+    const tpl = HERO_TEMPLATES[id];
+    assert.ok(tpl, `Missing new hero template ${id}`);
+    assert.equal(
+      (MASTER_ELIGIBLE_HERO_IDS as readonly string[]).includes(id),
+      false,
+      `${id} must remain regular-grade (not master-eligible)`
+    );
+    assert.ok(
+      tpl.portraitUrl.startsWith('/src/assets/images/hero_'),
+      `${id} needs custom portraitUrl`
+    );
+    const diskPath = tpl.portraitUrl.replace(/^\//, '');
+    assert.ok(fs.existsSync(diskPath), `Portrait JPG missing on disk for ${id}: ${diskPath}`);
+    assert.ok(
+      fs.existsSync(diskPath.replace(/\.jpg$/, '.webp')),
+      `Portrait WEBP missing on disk for ${id}`
+    );
+    assert.ok(SKILLS[tpl.signatureSkillId], `Missing signatureSkillId for ${id}`);
+    assert.ok(SKILLS[tpl.awakenedSkillId], `Missing awakenedSkillId for ${id}`);
+    assert.ok(HERO_PRIMARY_RIVAL[id]?.rivalId, `Missing HERO_PRIMARY_RIVAL on ${id}`);
+  }
+
+  // Verify new historical bonds & collections exist
+  const newBonds = [
+    makePairKey('jiangwan', 'feiyi'),
+    makePairKey('guanping', 'zhoucang'),
+    makePairKey('yuejin', 'yujin'),
+    makePairKey('chengpu', 'zhouyu'),
+    makePairKey('dingfeng', 'xusheng'),
+    makePairKey('chengong', 'lubu'),
+  ];
+  for (const bk of newBonds) {
+    assert.ok(HISTORICAL_BONDS[bk], `Missing historical bond ${bk}`);
+  }
+
+  for (const colId of [
+    'col_shu_four_chancellors',
+    'col_wei_five_generals',
+    'col_wu_veterans',
+    'col_xiapi_tragedy',
+  ]) {
+    assert.ok(
+      COLLECTIONS.some((c) => c.id === colId),
+      `Missing collection ${colId}`
+    );
+  }
+
+  // Squad synergies activate cleanly
+  const shuSyns = getSquadSynergySummary(['zhugeliang', 'jiangwan', 'feiyi', 'jiangwei']);
+  assert.ok(shuSyns.some((s) => s.id === 'syn_shu_four_chancellors'));
+  const weiSyns = getSquadSynergySummary(['zhangliao', 'yuejin', 'yujin', 'xuhuang', 'zhanghe']);
+  assert.ok(weiSyns.some((s) => s.id === 'syn_wei_five_generals'));
+  const wuSyns = getSquadSynergySummary(['chengpu', 'dingfeng', 'xusheng']);
+  assert.ok(wuSyns.some((s) => s.id === 'syn_wu_veterans'));
+  const heirSyns = getSquadSynergySummary(['guanyu', 'guanping', 'zhoucang']);
+  assert.ok(heirSyns.some((s) => s.id === 'syn_azure_heirs'));
+});
+
+test('18. Commander Tactics expanded to 8 tactical orders supporting ALLY/ENEMY cast targets', () => {
+  assert.equal(COMMANDER_TACTICS.length, 8);
+  const byId = Object.fromEntries(COMMANDER_TACTICS.map((t) => [t.id, t]));
+  assert.equal(byId.CMD_SWIFT_MARCH.targetMode, 'INSTANT');
+  assert.equal(byId.CMD_SWIFT_MARCH.targetTeam, 'ALLY');
+  assert.equal(byId.CMD_TACTICAL_RAIN.targetMode, 'TILE_3X3');
+  assert.equal(byId.CMD_TACTICAL_RAIN.targetTeam, 'ALLY');
+  assert.equal(byId.CMD_THUNDER_STRIKE.targetMode, 'TILE_3X3');
+  assert.equal(byId.CMD_THUNDER_STRIKE.targetTeam, 'ENEMY');
+  assert.equal(byId.CMD_MORALE_SHATTER.targetMode, 'TILE_3X3');
+  assert.equal(byId.CMD_MORALE_SHATTER.targetTeam, 'ENEMY');
+});
+
+test('19. Equipment Set Resonance (6 sets) stacks tiers and boosts hero derived combat stats', () => {
+  assert.equal(EQUIPMENT_SET_DEFS.length, 6);
+  const invItems: InventoryItem[] = [
+    { instanceId: 'set_i1', templateId: 'wpn_twin_swords', upgradeLevel: 0 },
+    { instanceId: 'set_i2', templateId: 'gnt_qinglong_bracer', upgradeLevel: 0 },
+    { instanceId: 'set_i3', templateId: 'hrs_dilu_white', upgradeLevel: 0 },
+    { instanceId: 'set_i4', templateId: 'trp_flag_azure_dragon', upgradeLevel: 0 },
+  ];
+
+  const baseHero = makeHero('liubei', 20);
+  const twoPieceHero: HeroInstance = {
+    ...baseHero,
+    equippedItems: { WEAPON: 'set_i1', GAUNTLET: 'set_i2' },
+  };
+  const fourPieceHero: HeroInstance = {
+    ...baseHero,
+    equippedItems: {
+      WEAPON: 'set_i1',
+      GAUNTLET: 'set_i2',
+      HORSE: 'set_i3',
+      TROOP: 'set_i4',
+    },
+  };
+
+  const eval0 = evaluateEquipmentSetResonance(baseHero, invItems);
+  const eval2 = evaluateEquipmentSetResonance(twoPieceHero, invItems);
+  const eval4 = evaluateEquipmentSetResonance(fourPieceHero, invItems);
+
+  assert.equal(eval0.activeSets.length, 0);
+  assert.equal(eval2.activeSets[0]?.activeTiers.length, 1);
+  assert.equal(eval4.activeSets[0]?.activeTiers.length, 3);
+  assert.ok(eval4.bonuses.atkPct > eval2.bonuses.atkPct);
+  assert.ok(eval4.bonuses.startSp >= 8);
+
+  const statsWithoutSet = calculateHeroCoreAndDerived(
+    { ...fourPieceHero, equippedItems: {} },
+    invItems,
+    DEFAULT_BUILDINGS
+  ).derived;
+  const statsWith4Set = calculateHeroCoreAndDerived(fourPieceHero, invItems, DEFAULT_BUILDINGS)
+    .derived;
+  assert.ok(statsWith4Set.atk > statsWithoutSet.atk);
+});
+
+test('20. Three Excellencies Cabinet (Samgong) enforces seat exclusivity, rank promotion, army & civic bonuses', () => {
+  assert.equal(THREE_EXCELLENCY_DEFS.length, 3);
+  const roster: Record<string, HeroInstance> = {
+    lubu: makeHero('lubu', 30),
+    zhugeliang: makeHero('zhugeliang', 30),
+    caocao: makeHero('caocao', 30),
+  };
+
+  let state = createDefaultThreeExcellencies();
+  state = appointThreeExcellency(state, 'TAIWEI', 'lubu', roster);
+  state = appointThreeExcellency(state, 'SITU', 'zhugeliang', roster);
+  state = appointThreeExcellency(state, 'SIKONG', 'caocao', roster);
+  // Appointing lubu to SITU removes him from TAIWEI automatically
+  const moved = appointThreeExcellency(state, 'SITU', 'lubu', roster);
+  assert.equal(moved.seats.TAIWEI.heroId, null);
+  assert.equal(moved.seats.SITU.heroId, 'lubu');
+
+  // Promote up to MAX_SAMGONG_RANK (5)
+  let promotedState = normalizeThreeExcellencies(state);
+  let gold = 20000;
+  let fame = 5000;
+  for (let r = 1; r < MAX_SAMGONG_RANK; r++) {
+    const res = promoteThreeExcellencyRank(promotedState, 'SIKONG', gold, fame);
+    assert.equal(res.ok, true);
+    if (res.ok) {
+      promotedState = res.nextState;
+      gold -= res.goldCost;
+      fame -= res.fameCost;
+    }
+  }
+  const overCap = promoteThreeExcellencyRank(promotedState, 'SIKONG', gold, fame);
+  assert.equal(overCap.ok, false);
+
+  const evalSamgong = evaluateThreeExcellencies(promotedState, roster);
+  assert.equal(evalSamgong.appointedCount, 3);
+  assert.ok(evalSamgong.armyBonuses.atkPct > 0);
+  assert.ok(evalSamgong.armyBonuses.magPct > 0);
+  assert.ok(evalSamgong.civicBonuses.buildingDiscountPct > 0);
+  assert.ok(evalSamgong.civicBonuses.dailyGoldPct > 0);
+
+  // Civic discount & buffs + Hero derived scaling
+  const normalCost = getBuildingUpgradeCost('grand_citadel', 4, { buildings: DEFAULT_BUILDINGS });
+  const samgongCost = getBuildingUpgradeCost('grand_citadel', 4, {
+    buildings: DEFAULT_BUILDINGS,
+    threeExcellencies: promotedState,
+    roster,
+  });
+  assert.ok(samgongCost.gold < normalCost.gold);
+
+  const baseBuffs = getCastleGlobalBuffs(DEFAULT_BUILDINGS);
+  const samgongBuffs = getCastleGlobalBuffs(DEFAULT_BUILDINGS, {
+    roster,
+    threeExcellencies: promotedState,
+  });
+  assert.ok(samgongBuffs.dailyGold > baseBuffs.dailyGold);
+
+  const heroBase = calculateHeroCoreAndDerived(roster.lubu, [], DEFAULT_BUILDINGS).derived;
+  const heroSamgong = calculateHeroCoreAndDerived(roster.lubu, [], DEFAULT_BUILDINGS, {
+    roster,
+    threeExcellencies: promotedState,
+  }).derived;
+  assert.ok(heroSamgong.atk > heroBase.atk);
+});
+
+test('21. Grand War Chronicle records milestones without duplication and imports legacy saves safely', () => {
+  let entries = appendWarChronicleEntry(
+    [],
+    createWarChronicleEntry({
+      day: 3,
+      category: 'RECRUIT',
+      title: '장완 합류',
+      detail: '촉한의 명재상 장완이 합류했습니다.',
+      milestoneKey: 'ms_jw',
+    })
+  );
+  entries = appendWarChronicleEntry(
+    entries,
+    createWarChronicleEntry({
+      day: 4,
+      category: 'RECRUIT',
+      title: '중복 장완',
+      detail: '중복 키는 무시되어야 합니다.',
+      milestoneKey: 'ms_jw',
+    })
+  );
+  assert.equal(entries.length, 1);
+
+  const roster: Record<string, HeroInstance> = {};
+  for (const id of Object.keys(HERO_TEMPLATES).slice(0, 12)) {
+    roster[id] = makeHero(id, 15);
+  }
+  const samgong = appointThreeExcellency(
+    appointThreeExcellency(
+      appointThreeExcellency(createDefaultThreeExcellencies(), 'TAIWEI', Object.keys(roster)[0], roster),
+      'SITU',
+      Object.keys(roster)[1],
+      roster
+    ),
+    'SIKONG',
+    Object.keys(roster)[2],
+    roster
+  );
+  const mockSave = {
+    version: 8,
+    started: true,
+    day: 10,
+    roster,
+    threeExcellencies: samgong,
+    conqueredProvinceIds: ['p1', 'p2', 'p3'],
+    highestTowerFloor: 10,
+    warChronicle: entries,
+  } as unknown as GameSaveState;
+
+  const synced = syncWarChronicleMilestones(mockSave);
+  const keys = new Set(synced.map((e) => e.milestoneKey).filter(Boolean));
+  assert.ok(keys.has('ms_campaign_start'));
+  assert.ok(keys.has('ms_roster_10'));
+  assert.ok(keys.has('ms_samgong_full'));
+  assert.ok(keys.has('ms_prov_3'));
+  assert.ok(keys.has('ms_tower_5'));
+  assert.ok(keys.has('ms_tower_10'));
+
+  const imp = validateImportedSaveJson(
+    JSON.stringify({
+      version: 9,
+      day: 1,
+      roster: { liubei: roster.liubei },
+      bonds: {},
+      formationSlots: [{ heroId: 'liubei', row: 'FRONT', lane: 0 }],
+      deployedIds: ['liubei'],
+      gold: 500,
+    })
+  );
+  assert.equal(imp.ok, true);
+});
+
+test('22. Achievement expansion (39 total) evaluates Samgong, Equipment Sets, Chronicle, and Tactics counts', () => {
+  assert.equal(ACHIEVEMENT_DEFS.length, 39);
+  for (const newAchId of [
+    'ach_hero_30',
+    'ach_hero_45',
+    'ach_samgong_3',
+    'ach_samgong_rank',
+    'ach_equip_set_1',
+    'ach_equip_set_full',
+    'ach_collection_8',
+    'ach_chronicle_10',
+    'ach_diff_12',
+    'ach_cmd_tactic_20',
+    'ach_union_all',
+    'ach_war_art_5',
+  ]) {
+    assert.ok(
+      ACHIEVEMENT_DEFS.some((a) => a.id === newAchId),
+      `Missing new achievement ${newAchId}`
+    );
+  }
+
+  const inv: InventoryItem[] = [
+    { instanceId: 'a1', templateId: 'wpn_twin_swords', upgradeLevel: 0 },
+    { instanceId: 'a2', templateId: 'gnt_qinglong_bracer', upgradeLevel: 0 },
+    { instanceId: 'a3', templateId: 'hrs_dilu_white', upgradeLevel: 0 },
+    { instanceId: 'a4', templateId: 'trp_flag_azure_dragon', upgradeLevel: 0 },
+  ];
+  const heroSet: HeroInstance = {
+    ...makeHero('liubei', 20),
+    equippedItems: { WEAPON: 'a1', GAUNTLET: 'a2', HORSE: 'a3', TROOP: 'a4' },
+  };
+  const h2 = makeHero('guanyu', 20);
+  const h3 = makeHero('zhangfei', 20);
+  const roster = { liubei: heroSet, guanyu: h2, zhangfei: h3 };
+  const samgong = appointThreeExcellency(
+    appointThreeExcellency(
+      appointThreeExcellency(createDefaultThreeExcellencies(), 'TAIWEI', 'guanyu', roster),
+      'SITU',
+      'liubei',
+      roster
+    ),
+    'SIKONG',
+    'zhangfei',
+    roster
+  );
+  const sampleSave = {
+    roster,
+    inventory: inv,
+    threeExcellencies: samgong,
+    commanderTacticUsageCount: 14,
+    warChronicle: Array.from({ length: 7 }, (_, i) =>
+      createWarChronicleEntry({
+        day: i + 1,
+        category: 'MILESTONE',
+        title: `T${i}`,
+        detail: `D${i}`,
+      })
+    ),
+    bonds: {},
+    buildings: DEFAULT_BUILDINGS,
+  } as unknown as GameSaveState;
+
+  const progress = computeAchievementProgress(sampleSave);
+  assert.equal(progress.ach_samgong_3, 3);
+  assert.equal(progress.ach_samgong_rank, 3);
+  assert.equal(progress.ach_equip_set_1, 1);
+  assert.equal(progress.ach_equip_set_full, 4);
+  assert.equal(progress.ach_chronicle_10, 7);
+  assert.equal(progress.ach_cmd_tactic_20, 14);
+});
+

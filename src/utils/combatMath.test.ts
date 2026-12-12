@@ -624,9 +624,9 @@ test('previewAttackDamage reflects 8-formation counter advantage vs disadvantage
   assert.equal(prevAdv.estimatedCritRate - prevDis.estimatedCritRate, 13, 'Advantage(+8) vs Disadvantage(-5) differs by +13% crit');
 });
 
-test('every hero in 49-hero HERO_TEMPLATES has 1 designated primary rival and activates passive stats even when off-field', () => {
+test('every hero in 59-hero HERO_TEMPLATES has 1 designated primary rival and activates passive stats even when off-field', () => {
   const heroIds = Object.keys(HERO_TEMPLATES);
-  assert.equal(heroIds.length, 49);
+  assert.equal(heroIds.length, 59);
 
   // Confirm all newly added generals, fictional sons/daughter & 5 popular female heroes exist
   for (const reqId of [
@@ -1363,8 +1363,8 @@ test('granular enemy calibration differentiates Tank, Shock, Ranged, Strategist 
   }
 });
 
-test('all 49 heroes, classic basic skills, new collections, and legendary flag exclusivity work properly', () => {
-  assert.equal(Object.keys(HERO_TEMPLATES).length, 49);
+test('all 59 heroes, classic basic skills, new collections, and legendary flag exclusivity work properly', () => {
+  assert.equal(Object.keys(HERO_TEMPLATES).length, 59);
   assert.ok(HERO_TEMPLATES.zhangliang, 'Expected Master hero zhangliang');
   assert.ok(HERO_TEMPLATES.guojia, 'Expected Master hero guojia');
   const newHeroIds = [
@@ -1742,9 +1742,9 @@ test('getBattleCoopForecast accurately predicts adjacent bond ATK%, spear cover,
   assert.equal(lethalCoop.enemyCounter?.willCounter, false);
 });
 
-test('all 49 heroes have unique battle start/victory special dialogues and valid local portrait skins', () => {
+test('all 59 heroes have unique battle start/victory special dialogues and valid local portrait skins', () => {
   const heroIds = Object.keys(HERO_TEMPLATES);
-  assert.equal(heroIds.length, 49);
+  assert.equal(heroIds.length, 59);
 
   for (const hid of heroIds) {
     const tpl = HERO_TEMPLATES[hid];
@@ -2834,11 +2834,11 @@ test('6th camp jinsu (yeonin_hohyo, danyang, hyeonmu_cheolong) & xusheng/haozhao
   );
 });
 
-test('all 49 hero templates and 25 enemy templates have distinct, bespoke local portrait assets on disk', () => {
+test('all 59 hero templates and 25 enemy templates have distinct, bespoke local portrait assets on disk', () => {
   const heroes = Object.values(HERO_TEMPLATES);
   const enemies = Object.values(ENEMY_TEMPLATES);
 
-  assert.equal(heroes.length, 49);
+  assert.equal(heroes.length, 59);
   assert.equal(enemies.length, 25);
 
   for (const hero of heroes) {
@@ -4543,7 +4543,11 @@ test('Item forge costs, salvage recovery, commander tactics CP, and hero duel ev
   assert.ok(salvage4.stones > salvage0.stones);
   assert.ok(salvage4.iron > salvage0.iron);
 
-  assert.equal(COMMANDER_TACTICS.length, 4);
+  assert.equal(COMMANDER_TACTICS.length, 8);
+  assert.ok(COMMANDER_TACTICS.some((t) => t.id === 'CMD_SWIFT_MARCH'));
+  assert.ok(COMMANDER_TACTICS.some((t) => t.id === 'CMD_TACTICAL_RAIN'));
+  assert.ok(COMMANDER_TACTICS.some((t) => t.id === 'CMD_THUNDER_STRIKE'));
+  assert.ok(COMMANDER_TACTICS.some((t) => t.id === 'CMD_MORALE_SHATTER'));
   const initCp = getInitialCommanderPoints(3, 92);
   assert.ok(initCp >= 45 && initCp <= 80);
 
@@ -6035,9 +6039,9 @@ test('Skill integrity audit: valid ELEMENT_INFO keys, rebalanced ratios, tg_ambu
   assert.ok(simOutcome.turns >= 1 && simOutcome.turns <= 30);
 });
 
-test('Unified 21-family skill taxonomy covers all 529 SKILLS and builds complete shared effect groups', () => {
+test('Unified 21-family skill taxonomy covers all 609 SKILLS and builds complete shared effect groups', () => {
   const allSkills = Object.values(SKILLS);
-  assert.equal(allSkills.length, 529);
+  assert.equal(allSkills.length, 609);
   assert.equal(SKILL_EFFECT_FAMILY_ORDER.length, 21);
 
   const familySet = new Set(SKILL_EFFECT_FAMILY_ORDER);
@@ -6307,11 +6311,11 @@ test('Rebalanced STRATAGEM attack skills stay tuned while protected regiments, f
   assert.equal(Object.values(SKILLS).filter((s) => s.id.startsWith('reg_')).length, 29);
 });
 
-test('Skill duplication audit verifies zero general/equipment/combo duplicates and exact 561-skill accounting', () => {
+test('Skill duplication audit verifies zero general/equipment/combo duplicates and exact 641-skill accounting', () => {
   const audit = auditSkillDuplicationSummary(SKILLS, COMBO_SKILLS);
-  assert.equal(audit.totalSkillsRecordCount, 529);
+  assert.equal(audit.totalSkillsRecordCount, 609);
   assert.equal(audit.totalComboSkillsCount, 32);
-  assert.equal(audit.totalCombinedCount, 561);
+  assert.equal(audit.totalCombinedCount, 641);
 
   // 일반/장비/고유기/합동기에는 실제 완전 중복 스킬 0건
   assert.equal(audit.generalExactDuplicateGroups.length, 0);
@@ -6320,13 +6324,13 @@ test('Skill duplication audit verifies zero general/equipment/combo duplicates a
   assert.equal(audit.comboExactDuplicateGroups.length, 0);
 
   // 템플릿 공유 및 고유/보호 스킬 보존 수치 정확성 검증
-  assert.equal(audit.templateSharingTotalCount, 164);
-  assert.equal(audit.exactIdenticalTotalCount, 40);
-  assert.equal(audit.sharedTemplateOnlyCount, 124);
+  assert.equal(audit.templateSharingTotalCount, 186);
+  assert.equal(audit.exactIdenticalTotalCount, 46);
+  assert.equal(audit.sharedTemplateOnlyCount, 140);
   assert.equal(audit.awakenedExactDuplicateGroups.length, 0);
-  assert.equal(audit.nurtureExactDuplicateGroups.length, 17);
+  assert.equal(audit.nurtureExactDuplicateGroups.length, 20);
   assert.equal(audit.regimentExactDuplicateGroups.length, 2);
-  assert.equal(audit.heroUniquePreservedCount, 424);
+  assert.equal(audit.heroUniquePreservedCount, 504);
   assert.equal(audit.regimentPreservedCount, 29);
 });
 

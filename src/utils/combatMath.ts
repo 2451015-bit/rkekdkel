@@ -161,6 +161,7 @@ import {
   CommandSealDef,
   CommandSealId,
   CommandSealState,
+  CommanderTacticId,
   CoreStats,
   DerivedStats,
   DiplomacyActionId,
@@ -170,6 +171,12 @@ import {
   DiplomacyLogEntry,
   DiplomacyState,
   ElementType,
+  EquipmentSetActiveEntry,
+  EquipmentSetBonus,
+  EquipmentSetDef,
+  EquipmentSetEvaluation,
+  EquipmentSetId,
+  EquipmentSetTierDef,
   ExpeditionRationMode,
   FamilyChildState,
   FormationGachaPullEntry,
@@ -233,6 +240,10 @@ import {
   StrategyDebuffMitigation,
   TaehakCurriculumId,
   TerrainType,
+  ThreeExcellenciesState,
+  ThreeExcellencySeatDef,
+  ThreeExcellencySeatId,
+  ThreeExcellencySeatState,
   TrainingBattlefieldBuffId,
   TrainingSkillChoiceOption,
   TrainingSkillGachaResult,
@@ -2980,6 +2991,65 @@ export function getSquadSynergySummary(heroIds: string[]): SquadSynergyBonus[] {
     });
   }
 
+  const shuChancellorsCount = ['zhugeliang', 'jiangwan', 'feiyi'].filter((id) => set.has(id)).length;
+  if (shuChancellorsCount >= 2) {
+    active.push({
+      id: 'syn_shu_four_chancellors',
+      name: '촉한 사상의 명맥',
+      desc: '제갈량·장완·비의 중 2인 이상 출정 — 전 아군 책략 +9% · 방 +6% · 병력 +6% · 기력 +8 · 치명 +3%',
+      atkPct: 4,
+      magPct: 9,
+      defPct: 6,
+      hpPct: 6,
+      startSp: 8,
+      critBonus: 3,
+    });
+  }
+
+  if (set.has('guanyu') && (set.has('guanping') || set.has('zhoucang'))) {
+    active.push({
+      id: 'syn_azure_heirs',
+      name: '청룡의 후예 · 관씨 호위대',
+      desc: '관우와 관평/주창 동시 출정 — 전 아군 물리공격 +8% · 방 +6% · 병력 +6% · 기력 +6 · 치명 +5%',
+      atkPct: 8,
+      magPct: 0,
+      defPct: 6,
+      hpPct: 6,
+      startSp: 6,
+      critBonus: 5,
+    });
+  }
+
+  const weiFiveCount = ['zhangliao', 'xuhuang', 'zhanghe', 'yuejin', 'yujin'].filter((id) => set.has(id)).length;
+  if (weiFiveCount >= 3) {
+    active.push({
+      id: 'syn_wei_five_generals',
+      name: '조위 오자양장 진군',
+      desc: '장료·서황·장합·악진·우금 중 3인 이상 출정 — 전 아군 공격 +9% · 방 +8% · 병력 +6% · 기력 +6 · 치명 +6%',
+      atkPct: 9,
+      magPct: 0,
+      defPct: 8,
+      hpPct: 6,
+      startSp: 6,
+      critBonus: 6,
+    });
+  }
+
+  const wuVeteransCount = ['zhouyu', 'chengpu', 'dingfeng', 'xusheng'].filter((id) => set.has(id)).length;
+  if (wuVeteransCount >= 2) {
+    active.push({
+      id: 'syn_wu_veterans',
+      name: '강동 노장 백전군단',
+      desc: '주유·정보·정봉·서성 중 2인 이상 출정 — 전 아군 공·책 +7% · 방 +5% · 병력 +5% · 기력 +6 · 치명 +5%',
+      atkPct: 7,
+      magPct: 7,
+      defPct: 5,
+      hpPct: 5,
+      startSp: 6,
+      critBonus: 5,
+    });
+  }
+
   return active;
 }
 
@@ -3076,14 +3146,23 @@ export function getBuildingUpgradeCost(
   options?: {
     buildings?: Partial<Record<BuildingId, number>>;
     policyId?: CitadelPolicyId;
+    extraDiscountPct?: number;
+    threeExcellencies?: ThreeExcellenciesState;
+    roster?: Record<string, HeroInstance>;
   }
 ) {
   const def = CASTLE_BUILDINGS[id];
   const factor = Math.pow(def.costScale, currentLevel);
-  const discountPct = options
+  const baseDiscountPct = options
     ? getCitadelBuildCostDiscountPct(options.buildings, options.policyId)
     : 0;
-  const costMult = Math.max(0.7, 1 - discountPct / 100);
+  const samgongDiscount =
+    options?.extraDiscountPct ??
+    (options?.threeExcellencies
+      ? evaluateThreeExcellencies(options.threeExcellencies, options.roster).civicBonuses.buildingDiscountPct
+      : 0);
+  const discountPct = Math.min(45, baseDiscountPct + Math.max(0, samgongDiscount));
+  const costMult = Math.max(0.55, 1 - discountPct / 100);
   return {
     gold: Math.max(1, Math.round(def.baseCost.gold * factor * costMult)),
     wood: Math.max(1, Math.round(def.baseCost.wood * factor * costMult)),
@@ -3103,6 +3182,7 @@ export interface CitadelGovernanceOptions {
   strategyTechLevels?: Record<string, number>;
   conqueredProvinceIds?: string[];
   readinessStanceId?: CitadelReadinessStanceId;
+  threeExcellencies?: ThreeExcellenciesState;
 }
 
 export function getCitadelSeason(day: number) {
@@ -3561,12 +3641,50 @@ export function getCastleGlobalBuffs(
     skillDmgPct: baseBuffs.skillDmgPct + Math.round((b.book_hall ?? 0) * 3 * bookEff) + policySkillDmg + techSkillDmg,
     lootBonusPct:
       baseBuffs.lootBonusPct + Math.round((b.war_shrine ?? 0) * 5 * shrineEff + shadowLv * 4 * shadowEff) + techLoot,
-    dailyWood: Math.round(rawWood * techFarmMult),
-    dailyIron: Math.round(rawIron * techFarmMult * (1 + techForgeLv * 0.06)),
-    dailyStone: Math.round(rawStone * techFarmMult),
-    dailyGold: Math.round(rawGold * techCommMult * (1 + techImperialTaxLv * 0.06)),
+    dailyWood: Math.round(
+      rawWood *
+        techFarmMult *
+        (1 +
+          (options.threeExcellencies
+            ? evaluateThreeExcellencies(options.threeExcellencies, options.roster).civicBonuses.dailyResourcePct / 100
+            : 0))
+    ),
+    dailyIron: Math.round(
+      rawIron *
+        techFarmMult *
+        (1 + techForgeLv * 0.06) *
+        (1 +
+          (options.threeExcellencies
+            ? evaluateThreeExcellencies(options.threeExcellencies, options.roster).civicBonuses.dailyResourcePct / 100
+            : 0))
+    ),
+    dailyStone: Math.round(
+      rawStone *
+        techFarmMult *
+        (1 +
+          (options.threeExcellencies
+            ? evaluateThreeExcellencies(options.threeExcellencies, options.roster).civicBonuses.dailyResourcePct / 100
+            : 0))
+    ),
+    dailyGold: Math.round(
+      rawGold *
+        techCommMult *
+        (1 + techImperialTaxLv * 0.06) *
+        (1 +
+          (options.threeExcellencies
+            ? evaluateThreeExcellencies(options.threeExcellencies, options.roster).civicBonuses.dailyGoldPct / 100
+            : 0))
+    ),
     dailyBooks: baseBuffs.dailyBooks + (bookEff >= 0.4 && (b.book_hall ?? 0) >= 2 ? 1 : 0),
-    dailyFood: Math.round(rawFood * techFarmMult * techGranaryFoodMult),
+    dailyFood: Math.round(
+      rawFood *
+        techFarmMult *
+        techGranaryFoodMult *
+        (1 +
+          (options.threeExcellencies
+            ? evaluateThreeExcellencies(options.threeExcellencies, options.roster).civicBonuses.dailyResourcePct / 100
+            : 0))
+    ),
     dailyHerbs: 3 + Math.round(apothecaryLv * 4 * (1 + apothecaryEff * 0.5)) + techHerbsLv * 3,
     horsePowerPct: horsePowerPct + Math.round(stableLv * 3 * stableEff) + techPosthorseLv * 4,
     shopDiscountPct: Math.min(35, shopDiscountPct + techImperialTaxLv * 2),
@@ -3588,7 +3706,13 @@ export function getCastleGlobalBuffs(
     ),
     healBonusPct: healBonusPct + Math.round(cathedralLv * 4 * cathedralEff + apothecaryLv * 3 * apothecaryEff) + techHerbsLv * 4,
     startSpBonus: startSpBonus + Math.round(windmillLv * windmillEff * 1.5 + stableLv * stableEff * 2) + policyStartSp + techStartSp,
-    buildCostDiscountPct: getCitadelBuildCostDiscountPct(b, options.policyId),
+    buildCostDiscountPct: Math.min(
+      45,
+      getCitadelBuildCostDiscountPct(b, options.policyId) +
+        (options.threeExcellencies
+          ? evaluateThreeExcellencies(options.threeExcellencies, options.roster).civicBonuses.buildingDiscountPct
+          : 0)
+    ),
     hpPct: hpPct + techHpPct,
     expBonusPct: techAcademyLv * 8,
     activeSynergyCount: activeAdj.length,
@@ -6769,6 +6893,7 @@ export function calculateHeroCoreAndDerived(
     food?: number;
     masterEmblems?: Record<string, MasterEmblemState>;
     specialTalismans?: Record<string, SpecialTalismanState>;
+    threeExcellencies?: ThreeExcellenciesState;
   }
 ): {
   core: CoreStats;
@@ -6868,6 +6993,15 @@ export function calculateHeroCoreAndDerived(
   );
   const passiveBonuses = getHeroPassiveSkillBonuses(hero, inventory);
   const guojiaRejuv = evaluateGuojiaRegimentRejuvenation(hero, inventory, options?.specialRegiments);
+  const equipSetEval = evaluateEquipmentSetResonance(hero, inventory);
+  const effectiveThreeExcellencies =
+    options?.threeExcellencies ?? options?.citadelGovernance?.threeExcellencies;
+  const samgongEval = effectiveThreeExcellencies
+    ? evaluateThreeExcellencies(
+        effectiveThreeExcellencies,
+        options?.roster ?? options?.citadelGovernance?.roster
+      )
+    : null;
 
   const core: CoreStats = {
     str:
@@ -6964,7 +7098,9 @@ export function calculateHeroCoreAndDerived(
     (unionBonuses?.critRatePct ?? 0) +
     (tbBuff?.critBonus ?? 0) +
     (supBuff?.critBonus ?? 0) +
-    (guojiaRejuv.active ? 8 : 0);
+    (guojiaRejuv.active ? 8 : 0) +
+    equipSetEval.bonuses.critBonus +
+    (samgongEval?.armyBonuses.critBonus ?? 0);
   let bonusMove =
     edictMove +
     (regTotals.moveBonus ?? 0) +
@@ -7000,7 +7136,8 @@ export function calculateHeroCoreAndDerived(
     rpgTotals.evadePct +
     (unionBonuses?.evadePct ?? 0) +
     (tbBuff?.evadeBonus ?? 0) +
-    (supBuff?.evadeBonus ?? 0);
+    (supBuff?.evadeBonus ?? 0) +
+    equipSetEval.bonuses.evadeBonus;
   if (techMobilityLv >= 2) {
     bonusMove += 1;
   }
@@ -7096,7 +7233,9 @@ export function calculateHeroCoreAndDerived(
         (rationMods?.atkPct ?? 0) +
         (unionBonuses?.atkPct ?? 0) +
         (tbBuff?.atkPct ?? 0) +
-        (supBuff?.atkPct ?? 0)) /
+        (supBuff?.atkPct ?? 0) +
+        equipSetEval.bonuses.atkPct +
+        (samgongEval?.armyBonuses.atkPct ?? 0)) /
         100) *
     (fBonus?.atkMult ?? 1);
   const magMult =
@@ -7126,7 +7265,9 @@ export function calculateHeroCoreAndDerived(
         (unionBonuses?.magPct ?? 0) +
         (tbBuff?.magPct ?? 0) +
         (supBuff?.magPct ?? 0) +
-        (guojiaRejuv.active ? 15 : 0)) /
+        (guojiaRejuv.active ? 15 : 0) +
+        equipSetEval.bonuses.magPct +
+        (samgongEval?.armyBonuses.magPct ?? 0)) /
         100) *
     (fBonus?.magMult ?? 1);
   const defMult =
@@ -7155,7 +7296,9 @@ export function calculateHeroCoreAndDerived(
         (rationMods?.defPct ?? 0) +
         (unionBonuses?.defPct ?? 0) +
         (tbBuff?.defPct ?? 0) +
-        (supBuff?.defPct ?? 0)) /
+        (supBuff?.defPct ?? 0) +
+        equipSetEval.bonuses.defPct +
+        (samgongEval?.armyBonuses.defPct ?? 0)) /
         100) *
     (fBonus?.defMult ?? 1);
   const hpMult =
@@ -7179,7 +7322,9 @@ export function calculateHeroCoreAndDerived(
         passiveBonuses.hpPct +
         fwBonuses.hpPct +
         (rationMods?.hpPct ?? 0) +
-        (unionBonuses?.hpPct ?? 0)) /
+        (unionBonuses?.hpPct ?? 0) +
+        equipSetEval.bonuses.hpPct +
+        (samgongEval?.armyBonuses.hpPct ?? 0)) /
         100);
 
   const rawCrit =
@@ -7241,7 +7386,9 @@ export function calculateHeroCoreAndDerived(
       (fBonus?.magDefBonus ?? 0) +
       (tbBuff?.magDefBonus ?? 0) +
       (supBuff?.magDefBonus ?? 0) +
-      techTacInsightLv * 8
+      techTacInsightLv * 8 +
+      equipSetEval.bonuses.magDef +
+      (samgongEval?.armyBonuses.magDef ?? 0)
   );
   const dmgReductionPct = Math.min(
     48,
@@ -7256,7 +7403,9 @@ export function calculateHeroCoreAndDerived(
         (fBonus?.dmgRedBonus ?? 0) +
         (tbBuff?.dmgRedBonus ?? 0) +
         (supBuff?.dmgRedBonus ?? 0) +
-        techDebuffRoutLv * 1.5) *
+        techDebuffRoutLv * 1.5 +
+        equipSetEval.bonuses.dmgReductionPct +
+        (samgongEval?.armyBonuses.dmgReductionPct ?? 0)) *
         10
     ) / 10
   );
@@ -7267,7 +7416,8 @@ export function calculateHeroCoreAndDerived(
       (unionBonuses?.critDmgPct ?? 0) +
       (fBonus?.critDmgBonus ?? 0) +
       (tbBuff?.critDmgBonus ?? 0) +
-      techMilPierceLv * 6
+      techMilPierceLv * 6 +
+      equipSetEval.bonuses.critDmgPct
   );
   const stunAccuracyPct = Math.round(
     (rpgTotals.stunAccuracyPct +
@@ -7275,7 +7425,8 @@ export function calculateHeroCoreAndDerived(
       (fBonus?.stunAccBonus ?? 0) +
       (tbBuff?.stunAccBonus ?? 0) +
       (supBuff?.stunAccBonus ?? 0) +
-      techTacInsightLv * 4) *
+      techTacInsightLv * 4 +
+      equipSetEval.bonuses.stunAccuracyPct) *
       10
   ) / 10;
   const stunResistPct = Math.min(
@@ -7288,7 +7439,8 @@ export function calculateHeroCoreAndDerived(
         (fBonus?.stunResBonus ?? 0) +
         (tbBuff?.stunResBonus ?? 0) +
         (supBuff?.stunResBonus ?? 0) +
-        techDebuffStunLv * 8) *
+        techDebuffStunLv * 8 +
+        equipSetEval.bonuses.stunResistPct) *
         10
     ) / 10
   );
@@ -7299,7 +7451,7 @@ export function calculateHeroCoreAndDerived(
     atk: Math.round((core.str * 3.1 + bonusAtk) * atkMult),
     mag: Math.round((core.int * 3.2 + bonusMag) * magMult),
     def: Math.round((core.ldr * 1.85 + core.str * 0.35 + bonusDef) * defMult),
-    spd: Math.round(core.agi * 1.8 + hero.level + fwBonuses.speedBonus + gongsunBonuses.guojiaSpdBonus),
+    spd: Math.round(core.agi * 1.8 + hero.level + fwBonuses.speedBonus + gongsunBonuses.guojiaSpdBonus + equipSetEval.bonuses.spdBonus),
     critRate: Math.min(critProfile.critCap, Number((critProfile.critRate + gongsunBonuses.guojiaCritBonus).toFixed(1))),
     rawCritRate: critProfile.rawCritRate,
     critCap: critProfile.critCap,
@@ -7323,8 +7475,17 @@ export function calculateHeroCoreAndDerived(
     stunAccuracyPct,
     stunResistPct,
     masterEmblemWoundedReturnPct: gongsunBonuses.woundedReturnPctBonus,
-    defPiercePct: Math.round((emblemTotals.defPiercePct ?? 0) + (talismanTotals?.defPiercePct ?? 0)),
-    counterDmgPct: Math.round((emblemTotals.counterDmgPct ?? 0) + (talismanTotals?.counterDmgPct ?? 0)),
+    defPiercePct: Math.round(
+      (emblemTotals.defPiercePct ?? 0) +
+        (talismanTotals?.defPiercePct ?? 0) +
+        equipSetEval.bonuses.defPiercePct +
+        (samgongEval?.armyBonuses.defPiercePct ?? 0)
+    ),
+    counterDmgPct: Math.round(
+      (emblemTotals.counterDmgPct ?? 0) +
+        (talismanTotals?.counterDmgPct ?? 0) +
+        equipSetEval.bonuses.counterDmgPct
+    ),
   };
 
   return { core, derived, castleBuffs, rivalSynergy };
@@ -10746,11 +10907,12 @@ export function getItemSalvageYield(
 }
 
 export interface CommanderTacticDef {
-  id: 'CMD_WAR_DRUM' | 'CMD_IRON_WALL' | 'CMD_CHAIN_FIRE' | 'CMD_AMBUSH_CHAOS';
+  id: CommanderTacticId;
   name: string;
   hanja: string;
   cpCost: number;
   targetMode: 'INSTANT' | 'TILE_3X3';
+  targetTeam?: 'ALLY' | 'ENEMY';
   summary: string;
   accentColor: string;
 }
@@ -10762,6 +10924,7 @@ export const COMMANDER_TACTICS: CommanderTacticDef[] = [
     hanja: '鼓吹',
     cpCost: 30,
     targetMode: 'INSTANT',
+    targetTeam: 'ALLY',
     summary: '생존 전 아군 기력 +20 · 공격력 증가(2턴)',
     accentColor: '#E5BC66',
   },
@@ -10771,8 +10934,29 @@ export const COMMANDER_TACTICS: CommanderTacticDef[] = [
     hanja: '鐵壁',
     cpCost: 35,
     targetMode: 'INSTANT',
+    targetTeam: 'ALLY',
     summary: '전 아군 보호막·방어 강화(2턴) + 병력 14% 회복',
     accentColor: '#6BB5F5',
+  },
+  {
+    id: 'CMD_SWIFT_MARCH',
+    name: '신속 행군령',
+    hanja: '疾行',
+    cpCost: 30,
+    targetMode: 'INSTANT',
+    targetTeam: 'ALLY',
+    summary: '전 아군 기력 +15 · 공격 강화(1턴) · 기동 태세 재정비(이동 초기화)',
+    accentColor: '#5ED39B',
+  },
+  {
+    id: 'CMD_TACTICAL_RAIN',
+    name: '감우 기우령',
+    hanja: '甘雨',
+    cpCost: 35,
+    targetMode: 'TILE_3X3',
+    targetTeam: 'ALLY',
+    summary: '지정 3×3 아군 해독·병력 20% 회복·기력 +12 + 초토 지형 진화',
+    accentColor: '#48C4E8',
   },
   {
     id: 'CMD_CHAIN_FIRE',
@@ -10780,6 +10964,7 @@ export const COMMANDER_TACTICS: CommanderTacticDef[] = [
     hanja: '火攻',
     cpCost: 45,
     targetMode: 'TILE_3X3',
+    targetTeam: 'ENEMY',
     summary: '지정 3×3 지대에 화염 계략 타격 + 화상(2턴) + 초토화',
     accentColor: '#E05A47',
   },
@@ -10789,8 +10974,29 @@ export const COMMANDER_TACTICS: CommanderTacticDef[] = [
     hanja: '混亂',
     cpCost: 40,
     targetMode: 'TILE_3X3',
+    targetTeam: 'ENEMY',
     summary: '지정 3×3 적 사기저하·둔화(2턴) · 중심 적 1턴 혼란',
     accentColor: '#B277E0',
+  },
+  {
+    id: 'CMD_THUNDER_STRIKE',
+    name: '구천 낙뢰진',
+    hanja: '落雷',
+    cpCost: 50,
+    targetMode: 'TILE_3X3',
+    targetTeam: 'ENEMY',
+    summary: '지정 3×3 적 고위력 뇌전 계략(방무) · 중심 적 1턴 기절',
+    accentColor: '#F3D25B',
+  },
+  {
+    id: 'CMD_MORALE_SHATTER',
+    name: '사면초가 공성계',
+    hanja: '楚歌',
+    cpCost: 45,
+    targetMode: 'TILE_3X3',
+    targetTeam: 'ENEMY',
+    summary: '지정 3×3 적 사기저하·와해(2턴) + 기력 -25 붕괴',
+    accentColor: '#E48264',
   },
 ];
 
@@ -15109,6 +15315,548 @@ export function advanceDiplomacyOnNewDay(
     expiredNames,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Equipment Set Resonance System (장비 세트 공명)
+// ---------------------------------------------------------------------------
+export const EQUIPMENT_SET_DEFS: EquipmentSetDef[] = [
+  {
+    id: 'set_oath_peach',
+    name: '도원결의 세트',
+    hanja: '桃園',
+    subtitle: '유비·관우·장비 의형제의 신물 — 돌격 물리·치명·기력 공명',
+    accentColor: '#E59F52',
+    itemIds: [
+      'wpn_twin_swords',
+      'wpn_qinglong_guandao',
+      'wpn_dragon_spear',
+      'gnt_qinglong_bracer',
+      'hrs_dilu_white',
+      'trp_flag_azure_dragon',
+    ],
+    tiers: [
+      { piecesRequired: 2, label: '2세트 · 결의의 시작', bonuses: { atkPct: 8, hpPct: 6, critBonus: 4 } },
+      { piecesRequired: 3, label: '3세트 · 형제의 창칼', bonuses: { atkPct: 12, startSp: 8, defPiercePct: 6 } },
+      { piecesRequired: 4, label: '4세트 · 천하삼분 결의', bonuses: { atkPct: 16, critDmgPct: 22, hpPct: 10, counterDmgPct: 12 } },
+    ],
+  },
+  {
+    id: 'set_celestial_strategist',
+    name: '와룡봉추 세트',
+    hanja: '臥龍',
+    subtitle: '제갈량·방통·군사의 신기 — 책략 위력·마법방어·기력 가속',
+    accentColor: '#66C3E8',
+    itemIds: [
+      'wpn_feather_fan',
+      'wpn_taigong_tome',
+      'wpn_zhuge_crossbow',
+      'arm_bagua_robe',
+      'bk_taiping_yao',
+      'bk_sunzi_bingfa',
+      'trp_flag_wulong_bagua',
+      'wpn_mythic_kunlun_fan',
+      'bk_mythic_hetu_luoshu',
+    ],
+    tiers: [
+      { piecesRequired: 2, label: '2세트 · 병법의 혜안', bonuses: { magPct: 9, magDef: 14, startSp: 8 } },
+      { piecesRequired: 3, label: '3세트 · 팔진 기문둔갑', bonuses: { magPct: 14, stunAccuracyPct: 8, critBonus: 5 } },
+      { piecesRequired: 4, label: '4세트 · 신산귀모 공명', bonuses: { magPct: 20, critDmgPct: 24, startSp: 14, magDef: 22 } },
+    ],
+  },
+  {
+    id: 'set_unrivaled_vanguard',
+    name: '비장무쌍 세트',
+    hanja: '無雙',
+    subtitle: '여포와 천하 맹장의 무구 — 극강 치명·관통·속도 압살',
+    accentColor: '#E45C68',
+    itemIds: [
+      'wpn_fangtian_halberd',
+      'wpn_kaishan_axe',
+      'hlm_fengchi_crown',
+      'gnt_bawang_gauntlet',
+      'hrs_chitu_redhare',
+      'trp_flag_crimson_halberd',
+      'wpn_mythic_xuanyuan',
+      'gnt_mythic_qilin_gauntlet',
+      'hrs_mythic_celestial_dragon',
+    ],
+    tiers: [
+      { piecesRequired: 2, label: '2세트 · 패왕의 위압', bonuses: { atkPct: 10, critBonus: 6, spdBonus: 4 } },
+      { piecesRequired: 3, label: '3세트 · 일기당천', bonuses: { atkPct: 15, critDmgPct: 20, defPiercePct: 10 } },
+      { piecesRequired: 4, label: '4세트 · 귀신무쌍 극의', bonuses: { atkPct: 22, critBonus: 10, critDmgPct: 30, spdBonus: 8 } },
+    ],
+  },
+  {
+    id: 'set_xuanwu_bastion',
+    name: '현무철옹 세트',
+    hanja: '玄武',
+    subtitle: '중장갑과 철벽 영기 — 피해감소·반격·기절저항 철통 방어',
+    accentColor: '#7FA9D6',
+    itemIds: [
+      'arm_myeonggwang_plate',
+      'arm_xuanhuang_sacred_plate',
+      'arm_rattan_bulwark',
+      'hlm_tigerskull_helm',
+      'flg_iron_command',
+      'trp_flag_xuanwu_iron',
+      'arm_mythic_xuanwu_mail',
+      'hlm_mythic_dragon_crown',
+    ],
+    tiers: [
+      { piecesRequired: 2, label: '2세트 · 부동의 방패', bonuses: { defPct: 10, hpPct: 8, dmgReductionPct: 3 } },
+      { piecesRequired: 3, label: '3세트 · 강철 반격진', bonuses: { defPct: 14, counterDmgPct: 18, stunResistPct: 10 } },
+      { piecesRequired: 4, label: '4세트 · 현무 불락성채', bonuses: { defPct: 20, hpPct: 14, dmgReductionPct: 7, stunResistPct: 16 } },
+    ],
+  },
+  {
+    id: 'set_jiangdong_phoenix',
+    name: '강동주작 세트',
+    hanja: '朱雀',
+    subtitle: '손오의 궁기·누선·수군 비보 — 회피·치명·원거리 연격',
+    accentColor: '#EA7D4C',
+    itemIds: [
+      'wpn_yeonju_wonsa_bow',
+      'wpn_seondeung_sinno',
+      'gnt_archer_bracer',
+      'shp_louchuan_flagship',
+      'shp_mengchong_ram',
+      'arm_qingluan_cloud_cloak',
+      'trp_flag_jade_phoenix',
+      'shp_mythic_azure_ark',
+    ],
+    tiers: [
+      { piecesRequired: 2, label: '2세트 · 장강의 순풍', bonuses: { atkPct: 7, magPct: 7, evadeBonus: 6, spdBonus: 3 } },
+      { piecesRequired: 3, label: '3세트 · 적벽 화공진', bonuses: { critBonus: 7, critDmgPct: 18, evadeBonus: 8 } },
+      { piecesRequired: 4, label: '4세트 · 주작 비천강림', bonuses: { atkPct: 14, magPct: 14, startSp: 12, spdBonus: 7 } },
+    ],
+  },
+  {
+    id: 'set_imperial_mandate',
+    name: '천명옥새 세트',
+    hanja: '天命',
+    subtitle: '옥새와 제왕의 조서·기치 — 전 능력 균형·군단 공명 극대화',
+    accentColor: '#E9C46A',
+    itemIds: [
+      'wpn_yitian_sword',
+      'rng_jade_seal_ring',
+      'rng_qilin_signet',
+      'rng_imperial_dragon_ring',
+      'flg_han_imperial_banner',
+      'flg_dragon_standard',
+      'rng_mythic_taiji',
+      'flg_mythic_sky_banner',
+    ],
+    tiers: [
+      { piecesRequired: 2, label: '2세트 · 제왕의 품격', bonuses: { atkPct: 6, magPct: 6, defPct: 6, hpPct: 6 } },
+      { piecesRequired: 3, label: '3세트 · 구주 칙령', bonuses: { startSp: 10, magDef: 16, dmgReductionPct: 4, critBonus: 5 } },
+      { piecesRequired: 4, label: '4세트 · 수명우천 영생', bonuses: { atkPct: 12, magPct: 12, defPct: 12, hpPct: 12, defPiercePct: 8 } },
+    ],
+  },
+];
+
+export function evaluateEquipmentSetResonance(
+  hero: HeroInstance,
+  inventory: InventoryItem[]
+): EquipmentSetEvaluation {
+  const equippedTemplateIds = new Set<string>();
+  const slots: ItemSlot[] = [
+    'TROOP',
+    'WEAPON',
+    'ARMOR',
+    'HELMET',
+    'GAUNTLET',
+    'BOOK',
+    'SHIP',
+    'HORSE',
+    'RING',
+    'FLAG',
+  ];
+  for (const slot of slots) {
+    const instId = hero.equippedItems?.[slot];
+    if (!instId) continue;
+    const item = inventory.find((i) => i.instanceId === instId);
+    if (item?.templateId) equippedTemplateIds.add(item.templateId);
+  }
+
+  const bonuses: Required<EquipmentSetBonus> = {
+    atkPct: 0,
+    magPct: 0,
+    defPct: 0,
+    hpPct: 0,
+    critBonus: 0,
+    critDmgPct: 0,
+    evadeBonus: 0,
+    spdBonus: 0,
+    magDef: 0,
+    dmgReductionPct: 0,
+    defPiercePct: 0,
+    counterDmgPct: 0,
+    stunAccuracyPct: 0,
+    stunResistPct: 0,
+    startSp: 0,
+  };
+
+  let totalActivePieces = 0;
+  let maxActiveTierPieces = 0;
+  const entries: EquipmentSetActiveEntry[] = EQUIPMENT_SET_DEFS.map((def) => {
+    const equippedItemIds = def.itemIds.filter((id) => equippedTemplateIds.has(id));
+    const equippedCount = equippedItemIds.length;
+    const activeTiers = def.tiers.filter((t) => equippedCount >= t.piecesRequired);
+    const nextTier = def.tiers.find((t) => equippedCount < t.piecesRequired) ?? null;
+
+    if (activeTiers.length > 0) {
+      totalActivePieces += equippedCount;
+      const highestReq = activeTiers[activeTiers.length - 1].piecesRequired;
+      if (highestReq > maxActiveTierPieces) maxActiveTierPieces = highestReq;
+      for (const tier of activeTiers) {
+        bonuses.atkPct += tier.bonuses.atkPct ?? 0;
+        bonuses.magPct += tier.bonuses.magPct ?? 0;
+        bonuses.defPct += tier.bonuses.defPct ?? 0;
+        bonuses.hpPct += tier.bonuses.hpPct ?? 0;
+        bonuses.critBonus += tier.bonuses.critBonus ?? 0;
+        bonuses.critDmgPct += tier.bonuses.critDmgPct ?? 0;
+        bonuses.evadeBonus += tier.bonuses.evadeBonus ?? 0;
+        bonuses.spdBonus += tier.bonuses.spdBonus ?? 0;
+        bonuses.magDef += tier.bonuses.magDef ?? 0;
+        bonuses.dmgReductionPct += tier.bonuses.dmgReductionPct ?? 0;
+        bonuses.defPiercePct += tier.bonuses.defPiercePct ?? 0;
+        bonuses.counterDmgPct += tier.bonuses.counterDmgPct ?? 0;
+        bonuses.stunAccuracyPct += tier.bonuses.stunAccuracyPct ?? 0;
+        bonuses.stunResistPct += tier.bonuses.stunResistPct ?? 0;
+        bonuses.startSp += tier.bonuses.startSp ?? 0;
+      }
+    }
+
+    return {
+      def,
+      equippedItemIds,
+      equippedCount,
+      activeTiers,
+      nextTier,
+    };
+  });
+
+  return {
+    entries,
+    activeSets: entries.filter((e) => e.activeTiers.length > 0),
+    totalActivePieces,
+    maxActiveTierPieces,
+    bonuses,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Three Excellencies Cabinet (조정 삼공 내각: 태위 · 사도 · 사공)
+// ---------------------------------------------------------------------------
+export const MAX_SAMGONG_RANK = 5;
+
+export const THREE_EXCELLENCY_DEFS: ThreeExcellencySeatDef[] = [
+  {
+    id: 'TAIWEI',
+    title: '태위 (太尉)',
+    hanja: '太尉',
+    subtitle: '천하 병권과 군령을 총괄하는 무관 최고위',
+    primaryStat: 'str',
+    secondaryStat: 'ldr',
+    accentColor: '#E56B6F',
+    armySummary: '전 아군 물리공격 · 방어력 · 치명타율 · 방어관통 강화',
+    civicSummary: '무력·통솔 비례 출정군 전투력 극대화',
+  },
+  {
+    id: 'SITU',
+    title: '사도 (司徒)',
+    hanja: '司徒',
+    subtitle: '민정·교화·재정과 인심을 다스리는 문관 수장',
+    primaryStat: 'int',
+    secondaryStat: 'ldr',
+    accentColor: '#5EBCE8',
+    armySummary: '전 아군 책략 위력 · 최대병력 · 책략방어 강화',
+    civicSummary: '일일 금화·자원 산출 증가 & 교류 호감도 보너스',
+  },
+  {
+    id: 'SIKONG',
+    title: '사공 (司空)',
+    hanja: '司空',
+    subtitle: '토목·축성·군수 보급을 총괄하는 공병 수장',
+    primaryStat: 'ldr',
+    secondaryStat: 'int',
+    accentColor: '#E5B95C',
+    armySummary: '전 아군 방어력 · 최대병력 · 피해감소 강화',
+    civicSummary: '성채 건설 비용 절감 & 일일 군수 자원 증산',
+  },
+];
+
+export function createDefaultThreeExcellencies(): ThreeExcellenciesState {
+  return {
+    seats: {
+      TAIWEI: { seatId: 'TAIWEI', heroId: null, rank: 1 },
+      SITU: { seatId: 'SITU', heroId: null, rank: 1 },
+      SIKONG: { seatId: 'SIKONG', heroId: null, rank: 1 },
+    },
+  };
+}
+
+export function normalizeThreeExcellencies(
+  raw?: ThreeExcellenciesState | null
+): ThreeExcellenciesState {
+  const defaults = createDefaultThreeExcellencies();
+  const usedHeroes = new Set<string>();
+  const out: Record<ThreeExcellencySeatId, ThreeExcellencySeatState> = {
+    TAIWEI: { ...defaults.seats.TAIWEI },
+    SITU: { ...defaults.seats.SITU },
+    SIKONG: { ...defaults.seats.SIKONG },
+  };
+  for (const seatId of ['TAIWEI', 'SITU', 'SIKONG'] as ThreeExcellencySeatId[]) {
+    const src = raw?.seats?.[seatId];
+    const rank = Math.max(1, Math.min(MAX_SAMGONG_RANK, Math.round(src?.rank ?? 1)));
+    let heroId = typeof src?.heroId === 'string' && src.heroId.trim() ? src.heroId : null;
+    if (heroId) {
+      if (usedHeroes.has(heroId)) {
+        heroId = null;
+      } else {
+        usedHeroes.add(heroId);
+      }
+    }
+    out[seatId] = { seatId, heroId, rank };
+  }
+  return { seats: out };
+}
+
+export function getSamgongPromotionCost(currentRank: number): {
+  gold: number;
+  fame: number;
+} | null {
+  if (currentRank >= MAX_SAMGONG_RANK) return null;
+  const rank = Math.max(1, Math.min(MAX_SAMGONG_RANK - 1, Math.round(currentRank)));
+  const goldTable = [0, 600, 1200, 2000, 3200];
+  const fameTable = [0, 80, 160, 280, 450];
+  return {
+    gold: goldTable[rank] ?? 3200,
+    fame: fameTable[rank] ?? 450,
+  };
+}
+
+export function appointThreeExcellency(
+  state: ThreeExcellenciesState | undefined,
+  seatId: ThreeExcellencySeatId,
+  heroId: string | null,
+  roster: Record<string, HeroInstance>
+): ThreeExcellenciesState {
+  const cur = normalizeThreeExcellencies(state);
+  if (heroId !== null && !roster[heroId]) return cur;
+  const nextSeats = { ...cur.seats };
+  if (heroId) {
+    for (const sid of ['TAIWEI', 'SITU', 'SIKONG'] as ThreeExcellencySeatId[]) {
+      if (sid !== seatId && nextSeats[sid].heroId === heroId) {
+        nextSeats[sid] = { ...nextSeats[sid], heroId: null };
+      }
+    }
+  }
+  nextSeats[seatId] = {
+    ...nextSeats[seatId],
+    heroId: heroId ?? null,
+  };
+  return { seats: nextSeats };
+}
+
+export function promoteThreeExcellencyRank(
+  state: ThreeExcellenciesState | undefined,
+  seatId: ThreeExcellencySeatId,
+  gold: number,
+  fame: number
+):
+  | {
+      ok: true;
+      nextState: ThreeExcellenciesState;
+      goldCost: number;
+      fameCost: number;
+      newRank: number;
+    }
+  | { ok: false; error: string } {
+  const cur = normalizeThreeExcellencies(state);
+  const seat = cur.seats[seatId];
+  if (!seat.heroId) {
+    return { ok: false, error: '임명된 무장이 없는 관직은 품계를 승급할 수 없습니다.' };
+  }
+  const cost = getSamgongPromotionCost(seat.rank);
+  if (!cost) {
+    return { ok: false, error: '이미 최고 품계(5품)에 도달했습니다.' };
+  }
+  if (gold < cost.gold || fame < cost.fame) {
+    return {
+      ok: false,
+      error: `승급 자원이 부족합니다. (필요: 금화 ${cost.gold.toLocaleString()} · 명성 ${cost.fame.toLocaleString()})`,
+    };
+  }
+  const newRank = seat.rank + 1;
+  return {
+    ok: true,
+    nextState: {
+      seats: {
+        ...cur.seats,
+        [seatId]: {
+          ...seat,
+          rank: newRank,
+        },
+      },
+    },
+    goldCost: cost.gold,
+    fameCost: cost.fame,
+    newRank,
+  };
+}
+
+export interface ThreeExcellenciesEvaluation {
+  state: ThreeExcellenciesState;
+  appointedCount: number;
+  totalRank: number;
+  seatReports: Record<
+    ThreeExcellencySeatId,
+    {
+      def: ThreeExcellencySeatDef;
+      seat: ThreeExcellencySeatState;
+      hero: HeroInstance | null;
+      statScore: number;
+      bonusSummary: string;
+    }
+  >;
+  armyBonuses: {
+    atkPct: number;
+    magPct: number;
+    defPct: number;
+    hpPct: number;
+    critBonus: number;
+    magDef: number;
+    dmgReductionPct: number;
+    defPiercePct: number;
+  };
+  civicBonuses: {
+    dailyGoldPct: number;
+    dailyResourcePct: number;
+    buildingDiscountPct: number;
+    affectionGainBonusPct: number;
+  };
+}
+
+export function evaluateThreeExcellencies(
+  rawState?: ThreeExcellenciesState | null,
+  roster?: Record<string, HeroInstance>
+): ThreeExcellenciesEvaluation {
+  const state = normalizeThreeExcellencies(rawState);
+  const safeRoster = roster ?? {};
+
+  const armyBonuses = {
+    atkPct: 0,
+    magPct: 0,
+    defPct: 0,
+    hpPct: 0,
+    critBonus: 0,
+    magDef: 0,
+    dmgReductionPct: 0,
+    defPiercePct: 0,
+  };
+  const civicBonuses = {
+    dailyGoldPct: 0,
+    dailyResourcePct: 0,
+    buildingDiscountPct: 0,
+    affectionGainBonusPct: 0,
+  };
+
+  let appointedCount = 0;
+  let totalRank = 0;
+  const seatReports = {} as ThreeExcellenciesEvaluation['seatReports'];
+
+  for (const def of THREE_EXCELLENCY_DEFS) {
+    const seat = state.seats[def.id];
+    const hero = seat.heroId ? safeRoster[seat.heroId] ?? null : null;
+    if (!hero) {
+      seatReports[def.id] = {
+        def,
+        seat,
+        hero: null,
+        statScore: 0,
+        bonusSummary: '공석 — 장수를 임명하면 전군 및 치소 효과가 발동합니다.',
+      };
+      continue;
+    }
+
+    appointedCount += 1;
+    totalRank += seat.rank;
+    const { capped } = getHeroBaseTrainedStats(hero, hero.troopClass);
+    const pVal = capped[def.primaryStat] ?? 10;
+    const sVal = capped[def.secondaryStat] ?? 10;
+    const statScore = Math.round(
+      pVal * 0.6 + sVal * 0.4 + hero.level * 1.2 + (hero.promotionTier ?? 0) * 6
+    );
+    const rank = seat.rank;
+
+    if (def.id === 'TAIWEI') {
+      const atkPct = Math.round(3 + rank * 2.5 + statScore * 0.22);
+      const defPct = Math.round(2 + rank * 1.5 + statScore * 0.14);
+      const critBonus = Math.min(10, Math.round(1 + rank + statScore * 0.06));
+      const defPiercePct = Math.min(14, Math.round(2 + rank * 1.5 + statScore * 0.08));
+      armyBonuses.atkPct += atkPct;
+      armyBonuses.defPct += defPct;
+      armyBonuses.critBonus += critBonus;
+      armyBonuses.defPiercePct += defPiercePct;
+      seatReports[def.id] = {
+        def,
+        seat,
+        hero,
+        statScore,
+        bonusSummary: `공격 +${atkPct}% · 방어 +${defPct}% · 치명 +${critBonus}% · 방관 +${defPiercePct}%`,
+      };
+    } else if (def.id === 'SITU') {
+      const magPct = Math.round(3 + rank * 2.5 + statScore * 0.22);
+      const hpPct = Math.round(2 + rank * 1.5 + statScore * 0.14);
+      const magDef = Math.round(8 + rank * 5 + statScore * 0.35);
+      const dailyGoldPct = Math.round(5 + rank * 4 + statScore * 0.25);
+      const dailyResourcePct = Math.round(4 + rank * 3 + statScore * 0.18);
+      const affectionGainBonusPct = Math.min(60, Math.round(8 + rank * 6 + statScore * 0.25));
+      armyBonuses.magPct += magPct;
+      armyBonuses.hpPct += hpPct;
+      armyBonuses.magDef += magDef;
+      civicBonuses.dailyGoldPct += dailyGoldPct;
+      civicBonuses.dailyResourcePct += dailyResourcePct;
+      civicBonuses.affectionGainBonusPct += affectionGainBonusPct;
+      seatReports[def.id] = {
+        def,
+        seat,
+        hero,
+        statScore,
+        bonusSummary: `책략 +${magPct}% · 병력 +${hpPct}% · 마방 +${magDef} · 일일 금화 +${dailyGoldPct}% · 호감도 +${affectionGainBonusPct}%`,
+      };
+    } else {
+      const defPct = Math.round(3 + rank * 2 + statScore * 0.18);
+      const hpPct = Math.round(3 + rank * 2 + statScore * 0.18);
+      const dmgReductionPct = Number(Math.min(12, 1.5 + rank * 1.1 + statScore * 0.06).toFixed(1));
+      const buildingDiscountPct = Math.min(20, Math.round(3 + rank * 2.2 + statScore * 0.14));
+      const dailyResourcePct = Math.round(5 + rank * 3.5 + statScore * 0.22);
+      armyBonuses.defPct += defPct;
+      armyBonuses.hpPct += hpPct;
+      armyBonuses.dmgReductionPct = Number((armyBonuses.dmgReductionPct + dmgReductionPct).toFixed(1));
+      civicBonuses.buildingDiscountPct += buildingDiscountPct;
+      civicBonuses.dailyResourcePct += dailyResourcePct;
+      seatReports[def.id] = {
+        def,
+        seat,
+        hero,
+        statScore,
+        bonusSummary: `방어 +${defPct}% · 병력 +${hpPct}% · 피해감소 +${dmgReductionPct}% · 건설할인 ${buildingDiscountPct}% · 자원 +${dailyResourcePct}%`,
+      };
+    }
+  }
+
+  return {
+    state,
+    appointedCount,
+    totalRank,
+    seatReports,
+    armyBonuses,
+    civicBonuses,
+  };
+}
+
 
 
 

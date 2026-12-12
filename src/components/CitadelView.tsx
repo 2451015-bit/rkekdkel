@@ -119,7 +119,10 @@ import {
   SpecialRegimentState,
   StrategicFlagState,
   TaehakCurriculumId,
+  ThreeExcellenciesState,
+  ThreeExcellencySeatId,
   WarArtState,
+  WarChronicleEntry,
   WeaponCraftMaterialId,
 } from '../types/game';
 import { formatRewardBundleLabel } from '../data/progressionData';
@@ -146,10 +149,13 @@ import {
   MAX_HOOF_LEVEL,
   MAX_HORSE_LEVEL,
   MAX_MASTER_TREASURE_ENHANCE,
+  MAX_SAMGONG_RANK,
+  THREE_EXCELLENCY_DEFS,
   canCraftWorkshopRecipe,
   computeCitadelStratagemOpBonus,
   computeMasterTreasureForgeStats,
   evaluateCitadelMasterForge,
+  evaluateThreeExcellencies,
   getArmyFormationWeaponBonuses,
   getBuildingOfficerSynergy,
   getBuildingUpgradeCost,
@@ -163,6 +169,7 @@ import {
   getCouncilStrategistBonus,
   getDailyWorkshopMaterialYields,
   getFormationWeaponUpgradeCost,
+  getHeroBaseTrainedStats,
   getHeroHorseBonuses,
   getHorseRequiredExp,
   getHorseTackUpgradeCost,
@@ -171,6 +178,7 @@ import {
   getMasterTreasureEnhanceCost,
   getMasterTreasureSublimateInfo,
   getMaxStableCapacity,
+  getSamgongPromotionCost,
   getUnlockedWorkshopMaterials,
   normalizeOrbBag,
   resolveHeroPortraitUrl,
@@ -381,6 +389,10 @@ interface CitadelViewProps {
   onUpgradeHorseTack?: (horseId: string, slot: 'SADDLE' | 'BARDING' | 'STIRRUP') => string;
   onAscendHorse?: (horseId: string) => string;
   onRetireHorse?: (horseId: string) => string;
+  threeExcellencies?: ThreeExcellenciesState;
+  warChronicle?: WarChronicleEntry[];
+  onAppointSamgong?: (seatId: ThreeExcellencySeatId, heroId: string | null) => string;
+  onPromoteSamgongRank?: (seatId: ThreeExcellencySeatId) => string;
   compact?: boolean;
   compactLandscape?: boolean;
 }
@@ -576,6 +588,10 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   onUpgradeHorseTack,
   onAscendHorse,
   onRetireHorse,
+  threeExcellencies,
+  warChronicle = [],
+  onAppointSamgong,
+  onPromoteSamgongRank,
   compact = false,
   compactLandscape = false,
 }) => {
@@ -662,6 +678,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
       strategyTechLevels,
       conqueredProvinceIds,
       readinessStanceId: citadelReadinessStance,
+      threeExcellencies,
     }),
     [
       citadelAssignments,
@@ -674,7 +691,13 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
       strategyTechLevels,
       conqueredProvinceIds,
       citadelReadinessStance,
+      threeExcellencies,
     ]
+  );
+
+  const samgongEval = useMemo(
+    () => evaluateThreeExcellencies(threeExcellencies, roster),
+    [threeExcellencies, roster]
   );
 
   const buffs = useMemo(() => getCastleGlobalBuffs(buildings, govOptions), [buildings, govOptions]);
@@ -764,8 +787,10 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
       getBuildingUpgradeCost(selectedBuilding.id, selectedLv, {
         buildings,
         policyId: citadelPolicy,
+        threeExcellencies,
+        roster,
       }),
-    [selectedBuilding.id, selectedLv, buildings, citadelPolicy]
+    [selectedBuilding.id, selectedLv, buildings, citadelPolicy, threeExcellencies, roster]
   );
   const selectedCanAfford =
     !selectedIsMax &&
@@ -2158,7 +2183,12 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                   const synergy = getBuildingOfficerSynergy(b.id, assignedHero);
                   const canUpgradeNow = (() => {
                     if (lv >= b.maxLevel) return false;
-                    const c = getBuildingUpgradeCost(b.id, lv, { buildings, policyId: citadelPolicy });
+                    const c = getBuildingUpgradeCost(b.id, lv, {
+                      buildings,
+                      policyId: citadelPolicy,
+                      threeExcellencies,
+                      roster,
+                    });
                     return gold >= c.gold && wood >= c.wood && iron >= c.iron && stone >= c.stone;
                   })();
                   return (
@@ -2887,6 +2917,166 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             </div>
           </div>
 
+          {/* 2A-2. 조정 삼공 내각 (태위 · 사도 · 사공) */}
+          <div
+            data-testid="citadel-samgong-section"
+            className="rounded-xl bg-gradient-to-b from-[#261D13] to-[#17110B] border-2 border-[#7E5D35] p-4 space-y-3 shadow-md"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#5A442A]">
+              <div>
+                <h2 className="text-sm font-extrabold text-[#FFE9B8] flex items-center gap-1.5">
+                  <Crown className="w-4 h-4 text-[#F5CF6E]" />
+                  <span>조정 삼공 내각 (태위 · 사도 · 사공)</span>
+                  <span className="text-[11px] font-mono-num px-2 py-0.5 rounded bg-[#3A2814] border border-[#8E6B3B] text-[#F7DC94]">
+                    임명 {samgongEval.appointedCount}/3 · 총 품계 {samgongEval.totalRank}품
+                  </span>
+                </h2>
+                <p className="text-[11px] text-[#CEBA93] mt-0.5">
+                  휘하 장수를 태위·사도·사공에 임명하고 품계(1~5품)를 높여 전군 전투력과 치소 내정 효율을 극대화합니다.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1.5 text-[10px] font-mono-num">
+                <span className="px-2 py-0.5 rounded bg-[#2C1816] border border-[#7C3B34] text-[#FCA5A5]">
+                  전군 공+{samgongEval.armyBonuses.atkPct}% · 책+{samgongEval.armyBonuses.magPct}% · 방+{samgongEval.armyBonuses.defPct}% · 병+{samgongEval.armyBonuses.hpPct}%
+                </span>
+                <span className="px-2 py-0.5 rounded bg-[#18262E] border border-[#386178] text-[#93C5FD]">
+                  일일 금화+{samgongEval.civicBonuses.dailyGoldPct}% · 자원+{samgongEval.civicBonuses.dailyResourcePct}% · 축성비-{samgongEval.civicBonuses.buildingDiscountPct}% · 친화+{samgongEval.civicBonuses.affectionGainBonusPct}%
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 @xl:grid-cols-3 gap-3">
+              {THREE_EXCELLENCY_DEFS.map((def) => {
+                const report = samgongEval.seatReports[def.id];
+                const seat = report.seat;
+                const hero = report.hero;
+                const tpl = hero ? HERO_TEMPLATES[hero.id] : undefined;
+                const cost = hero ? getSamgongPromotionCost(seat.rank) : null;
+                const canPromote = Boolean(
+                  hero &&
+                    cost &&
+                    onPromoteSamgongRank &&
+                    gold >= cost.gold &&
+                    fame >= cost.fame
+                );
+                const sortedCandidates = [...heroList].sort((a, b) => {
+                  const capA = getHeroBaseTrainedStats(a, a.troopClass).capped;
+                  const capB = getHeroBaseTrainedStats(b, b.troopClass).capped;
+                  const scoreA =
+                    (capA[def.primaryStat] ?? 10) +
+                    (capA[def.secondaryStat] ?? 10) * 0.6;
+                  const scoreB =
+                    (capB[def.primaryStat] ?? 10) +
+                    (capB[def.secondaryStat] ?? 10) * 0.6;
+                  return scoreB - scoreA;
+                });
+
+                return (
+                  <div
+                    key={def.id}
+                    className="rounded-lg bg-[#1A130C] border border-[#5D462C] p-3 flex flex-col justify-between gap-2.5"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className="text-xs font-extrabold"
+                              style={{ color: def.accentColor }}
+                            >
+                              {def.title}
+                            </span>
+                            <span className="text-[10px] font-mono-num px-1.5 py-0.5 rounded bg-[#2B2014] border border-[#6E5332] text-[#F3D89A]">
+                              {seat.rank}품 / {MAX_SAMGONG_RANK}품
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-[#BDA982] mt-0.5">{def.subtitle}</p>
+                        </div>
+                        {hero && tpl ? (
+                          <div className="w-10 h-10 rounded-lg overflow-hidden border border-[#8D6C3E] shrink-0">
+                            <HeroPortrait
+                              src={resolveHeroPortraitUrl(hero)}
+                              name={tpl.name}
+                              element={tpl.element}
+                              promotionTier={hero.promotionTier}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                        ) : (
+                          <div className="w-10 h-10 rounded-lg border border-dashed border-[#5B472E] bg-[#140F0A] flex items-center justify-center text-[10px] text-[#7D6C52] shrink-0">
+                            공석
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="rounded bg-[#130E09] border border-[#3E301F] px-2.5 py-1.5 space-y-0.5">
+                        <div className="text-[11px] font-bold text-[#FBE5B0]">
+                          {hero && tpl
+                            ? `${tpl.name} (Lv.${hero.level} · 공헌지수 ${report.statScore})`
+                            : '미임명 상태'}
+                        </div>
+                        <div className="text-[10px] text-[#9DD9A8] leading-snug">
+                          {report.bonusSummary}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5 pt-1 border-t border-[#3B2D1D]">
+                      <select
+                        aria-label={`${def.title} 임명 장수`}
+                        value={seat.heroId ?? ''}
+                        onChange={(e) => {
+                          if (!onAppointSamgong) return;
+                          const val = e.target.value || null;
+                          setAffairFeedback(onAppointSamgong(def.id, val));
+                        }}
+                        className="w-full px-2 py-1.5 rounded bg-[#140F0A] border border-[#6C5232] text-[11px] text-[#FFF0CE] cursor-pointer"
+                      >
+                        <option value="">관직 해임 (공석)</option>
+                        {sortedCandidates.map((h) => {
+                          const capH = getHeroBaseTrainedStats(h, h.troopClass).capped;
+                          const pVal = capH[def.primaryStat] ?? 10;
+                          const sVal = capH[def.secondaryStat] ?? 10;
+                          const pLabel = CRAFT_STAT_LABEL_KO[def.primaryStat] ?? def.primaryStat;
+                          const sLabel = CRAFT_STAT_LABEL_KO[def.secondaryStat] ?? def.secondaryStat;
+                          return (
+                            <option key={h.id} value={h.id}>
+                              {HERO_TEMPLATES[h.id]?.name ?? h.id} ({pLabel} {pVal} · {sLabel} {sVal})
+                            </option>
+                          );
+                        })}
+                      </select>
+
+                      <button
+                        type="button"
+                        disabled={!hero || !cost || !canPromote}
+                        onClick={() => {
+                          if (!onPromoteSamgongRank) return;
+                          setAffairFeedback(onPromoteSamgongRank(def.id));
+                        }}
+                        className={`w-full py-1.5 px-2.5 rounded text-[11px] font-bold transition-colors ${
+                          !hero
+                            ? 'bg-[#221D17] text-[#6F6352] cursor-not-allowed'
+                            : !cost
+                            ? 'bg-[#253122] text-[#A8D89A] border border-[#4E7A44] cursor-default'
+                            : canPromote
+                            ? 'bg-gradient-to-r from-[#D4A853] to-[#B78432] hover:brightness-110 text-[#120E09] cursor-pointer'
+                            : 'bg-[#251E16] text-[#8E7B5F] border border-[#4A3B28] cursor-not-allowed'
+                        }`}
+                      >
+                        {!hero
+                          ? '장수 임명 후 품계 승급 가능'
+                          : !cost
+                          ? '최고 품계 도달 (5품)'
+                          : `${seat.rank + 1}품 승급 · 금화 ${cost.gold.toLocaleString()} · 명성 ${cost.fame}`}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
           {/* 2B. 금일 치소 내정 집무 (3종) */}
           <div className="rounded-xl bg-gradient-to-b from-[#231A12] to-[#16100B] border-2 border-[#6B5030] p-4 space-y-3 shadow-md">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#5A442A]">
@@ -3455,6 +3645,65 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
               });
               })()}
             </div>
+          </div>
+
+          {/* 2H. 천하 전쟁 연대기 최근 사초 */}
+          <div className="rounded-xl bg-gradient-to-b from-[#231A12] to-[#16100B] border-2 border-[#6B5030] p-4 space-y-2.5 shadow-md">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#5A442A]">
+              <div>
+                <h2 className="text-sm font-extrabold text-[#FFE9B8] flex items-center gap-1.5">
+                  <ScrollText className="w-4 h-4 text-[#E5B85C]" />
+                  <span>천하 전쟁 연대기 · 사초 기록</span>
+                  <span className="text-[11px] font-mono-num text-[#DFCAA2]">
+                    ({warChronicle.length}건)
+                  </span>
+                </h2>
+                <p className="text-[11px] text-[#CEBA93] mt-0.5">
+                  거병부터 영웅 등용, 주 점령, 비무탑 등정, 조정 삼공 확립까지 패업의 역사가 자동 편찬됩니다.
+                </p>
+              </div>
+              {onOpenLedger && (
+                <button
+                  type="button"
+                  onClick={onOpenLedger}
+                  className="px-3 py-1.5 rounded-lg bg-[#3B2A15] hover:bg-[#4F391D] border border-[#9E7840] text-xs font-bold text-[#FFE8B3] cursor-pointer"
+                >
+                  군정록 연대기 전체 보기 →
+                </button>
+              )}
+            </div>
+
+            {warChronicle.length === 0 ? (
+              <div className="text-xs text-[#9C8B6E] py-3 text-center">
+                아직 기록된 주요 사초가 없습니다. 전투와 내정을 이어가며 대업의 기록을 남겨 보세요.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 @lg:grid-cols-2 gap-2">
+                {warChronicle.slice(0, 4).map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="rounded-lg bg-[#150F0A] border border-[#4E3C27] px-3 py-2 flex items-start justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[10px] font-mono-num px-1.5 py-0.5 rounded bg-[#2D2216] text-[#E5C17B] border border-[#6E5433]">
+                          제{entry.day}일
+                        </span>
+                        {entry.eraBadge && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#3A1E1A] text-[#FCA5A5] border border-[#7F3D34]">
+                            {entry.eraBadge}
+                          </span>
+                        )}
+                        <span className="text-xs font-bold text-[#FFF0CE] truncate">
+                          {entry.title}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#BDA984] mt-1 line-clamp-2">{entry.detail}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}

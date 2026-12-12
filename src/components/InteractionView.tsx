@@ -201,6 +201,26 @@ const CODEX_SQUAD_SYNERGIES = [
     members: ['liuxue', 'lyujun', 'liubei'],
     effect: '유설과 여준/유비 중 2인 이상 동시 출정 — 전 아군 병력 +8% · 공 +8% · 방 +6% · 기력 +8',
   },
+  {
+    name: '촉한 사상의 명맥',
+    members: ['zhugeliang', 'jiangwan', 'feiyi'],
+    effect: '제갈량·장완·비의 중 2인 이상 출정 — 전 아군 책략 +9% · 방어 +6% · 병력 +6% · 기력 +8',
+  },
+  {
+    name: '청룡의 후예 · 관씨 호위대',
+    members: ['guanyu', 'guanping', 'zhoucang'],
+    effect: '관우와 관평/주창 동시 출정 — 전 아군 공격 +8% · 방어 +6% · 병력 +6% · 치명 +5%',
+  },
+  {
+    name: '조위 오자양장 진군',
+    members: ['zhangliao', 'xuhuang', 'zhanghe', 'yuejin', 'yujin'],
+    effect: '장료·서황·장합·악진·우금 중 3인 이상 출정 — 전 아군 공격 +9% · 방어 +8% · 병력 +6% · 치명 +6%',
+  },
+  {
+    name: '강동 노장 백전군단',
+    members: ['zhouyu', 'chengpu', 'dingfeng', 'xusheng'],
+    effect: '주유·정보·정봉·서성 중 2인 이상 출정 — 전 아군 공/책 +7% · 방어 +5% · 치명 +5%',
+  },
 ];
 
 const ALL_HERO_TEMPLATES_LIST = Object.values(HERO_TEMPLATES);

@@ -166,6 +166,7 @@ import {
   SpecialTalismanState,
   StrategicFlagState,
   TaehakCurriculumId,
+  ThreeExcellencySeatId,
   TrainingBattlefieldId,
   TrainingSkillChoiceOption,
   TrainingSkillGachaResult,
@@ -174,6 +175,7 @@ import {
   TroopClassId,
   UnionSectorId,
   WarArtState,
+  WarChronicleEntry,
   WeaponCraftMaterialId,
   BattleHistoryRecord,
   DailyQuestId,
@@ -224,6 +226,9 @@ import {
   pickNextImperialEventId,
   resolveCitadelDispatchesOnAdvanceDay,
   resolveImperialEventChoice,
+  appendWarChronicleEntry,
+  createWarChronicleEntry,
+  syncWarChronicleMilestones,
   validateImportedSaveJson,
   CITADEL_DISPATCH_DEFS,
 } from './utils/progressionLogic';
@@ -360,6 +365,12 @@ import {
   rollFormationGacha,
   signDiplomacyTreaty,
   unlockOrToggleFormationGrade,
+  THREE_EXCELLENCY_DEFS,
+  appointThreeExcellency,
+  createDefaultThreeExcellencies,
+  evaluateThreeExcellencies,
+  normalizeThreeExcellencies,
+  promoteThreeExcellencyRank,
 } from './utils/combatMath';
 import { playSfx, setSoundMuted } from './utils/sound';
 import { CitadelTab, CitadelView } from './components/CitadelView';
@@ -692,6 +703,9 @@ function createEmptySave(): GameSaveState {
     duelClearedStages: [],
     duelDailyWinsToday: 0,
     duelTotalWins: 0,
+    threeExcellencies: createDefaultThreeExcellencies(),
+    warChronicle: [],
+    commanderTacticUsageCount: 0,
     soundMuted: false,
     missionsSeed: 1,
   };
@@ -1427,9 +1441,21 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
         typeof parsed.duelTotalWins === 'number' && Number.isFinite(parsed.duelTotalWins)
           ? Math.max(0, Math.floor(parsed.duelTotalWins))
           : 0,
+      threeExcellencies: normalizeThreeExcellencies(parsed.threeExcellencies),
+      commanderTacticUsageCount:
+        typeof parsed.commanderTacticUsageCount === 'number' &&
+        Number.isFinite(parsed.commanderTacticUsageCount)
+          ? Math.max(0, Math.floor(parsed.commanderTacticUsageCount))
+          : 0,
+      warChronicle: Array.isArray(parsed.warChronicle) ? parsed.warChronicle.slice(0, 80) : [],
     };
 
-  return syncDailySupplyState(merged);
+  const withChronicle: GameSaveState = {
+    ...merged,
+    warChronicle: syncWarChronicleMilestones(merged),
+  };
+
+  return syncDailySupplyState(withChronicle);
 }
 
 function mergedBaseFormationId(fid: FormationId | undefined): FormationId {
@@ -1633,13 +1659,19 @@ export default function App() {
 
     const slots = buildAutoFormationSlots(roster, heroIds);
 
-    setSave((prev) => ({
-      ...prev,
-      started: true,
-      roster,
-      formationSlots: slots,
-      deployedIds: slots.map((s) => s.heroId),
-    }));
+    setSave((prev) => {
+      const next: GameSaveState = {
+        ...prev,
+        started: true,
+        roster,
+        formationSlots: slots,
+        deployedIds: slots.map((s) => s.heroId),
+      };
+      return {
+        ...next,
+        warChronicle: syncWarChronicleMilestones(next),
+      };
+    });
   };
 
   // Gacha Pull Handler (1x or 5x — every newly pulled normal ally starts at D등급; 명장 drops strictly from configured master heroes)
@@ -1774,19 +1806,43 @@ export default function App() {
 
     playSfx(results.some((r) => r.isMaster || r.isNew) ? 'levelup' : 'skill');
 
-    setSave((prev) => ({
-      ...prev,
-      gold: currency === 'GOLD' ? prev.gold - goldCost : prev.gold,
-      recruitTickets: currency === 'TICKET' ? prev.recruitTickets - ticketCost : prev.recruitTickets,
-      promotionSeals: prev.promotionSeals + bonusSeals,
-      gachaPityCount: pityCount,
-      gachaHighPityCount: highPityCount,
-      gachaHistory: [...newHistoryEntries, ...(prev.gachaHistory ?? [])].slice(0, 50),
-      roster: nextRoster,
-      heroMaterials: nextMaterials,
-      formationSlots: nextSlots,
-      deployedIds: nextSlots.map((s) => s.heroId),
-    }));
+    setSave((prev) => {
+      let nextChronicle: WarChronicleEntry[] = prev.warChronicle ?? [];
+      for (const r of results) {
+        if (r.isNew && (r.isMaster || r.baseGrade === 'S')) {
+          const tpl = HERO_TEMPLATES[r.heroId];
+          nextChronicle = appendWarChronicleEntry(
+            nextChronicle,
+            createWarChronicleEntry({
+              day: prev.day,
+              category: 'RECRUIT',
+              title: `${tpl?.name ?? r.heroId} 등용`,
+              detail: `${r.isMaster ? '천하 명장' : 'S급 명장'} ${tpl?.name ?? r.heroId} 장수가 막하에 합류했습니다.`,
+              eraBadge: r.isMaster ? '명장 등용' : '호걸 귀순',
+              milestoneKey: `recruit_${r.heroId}`,
+            })
+          );
+        }
+      }
+      const nextSave: GameSaveState = {
+        ...prev,
+        gold: currency === 'GOLD' ? prev.gold - goldCost : prev.gold,
+        recruitTickets: currency === 'TICKET' ? prev.recruitTickets - ticketCost : prev.recruitTickets,
+        promotionSeals: prev.promotionSeals + bonusSeals,
+        gachaPityCount: pityCount,
+        gachaHighPityCount: highPityCount,
+        gachaHistory: [...newHistoryEntries, ...(prev.gachaHistory ?? [])].slice(0, 50),
+        roster: nextRoster,
+        heroMaterials: nextMaterials,
+        formationSlots: nextSlots,
+        deployedIds: nextSlots.map((s) => s.heroId),
+        warChronicle: nextChronicle,
+      };
+      return {
+        ...nextSave,
+        warChronicle: syncWarChronicleMilestones(nextSave),
+      };
+    });
 
     return results;
   };
@@ -1849,6 +1905,21 @@ export default function App() {
       const payWithSeals = useSeals || !canUseMat;
 
       playSfx('combo');
+      let nextChronicle = prev.warChronicle ?? [];
+      if (cost.nextTier >= 3) {
+        const gradeLabel = getPromotionLabel(cost.nextTier);
+        nextChronicle = appendWarChronicleEntry(
+          nextChronicle,
+          createWarChronicleEntry({
+            day: prev.day,
+            category: 'PROMOTE',
+            title: `${tpl.name} ${gradeLabel} 승급`,
+            detail: `${tpl.name} 장수가 ${gradeLabel} 경지에 올라 막하의 중핵으로 거듭났습니다.`,
+            eraBadge: `${gradeLabel} 각성`,
+            milestoneKey: `promote_${heroId}_${cost.nextTier}`,
+          })
+        );
+      }
       return {
         ...prev,
         gold: prev.gold - cost.goldCost,
@@ -1867,6 +1938,7 @@ export default function App() {
             promotionTier: cost.nextTier,
           }),
         },
+        warChronicle: nextChronicle,
       };
     });
   };
@@ -2070,6 +2142,8 @@ export default function App() {
       const cost = getBuildingUpgradeCost(id, lv, {
         buildings: prev.buildings,
         policyId: prev.citadelPolicy ?? 'BALANCED',
+        threeExcellencies: prev.threeExcellencies,
+        roster: prev.roster,
       });
       if (
         prev.gold < cost.gold ||
@@ -2103,6 +2177,109 @@ export default function App() {
     });
   };
 
+  const handleAppointSamgong = (seatId: ThreeExcellencySeatId, heroId: string | null): string => {
+    const def = THREE_EXCELLENCY_DEFS.find((d) => d.id === seatId);
+    if (!def) return '삼공 관직 정보를 찾을 수 없습니다.';
+    if (heroId && !save.roster[heroId]) return '보유 중인 장수만 삼공에 임명할 수 있습니다.';
+    playSfx('select');
+    const heroName = heroId ? HERO_TEMPLATES[heroId]?.name ?? heroId : null;
+    setSave((prev) => {
+      const nextSamgong = appointThreeExcellency(prev.threeExcellencies, seatId, heroId, prev.roster);
+      let nextChronicle = prev.warChronicle ?? [];
+      if (heroId && heroName) {
+        nextChronicle = appendWarChronicleEntry(
+          nextChronicle,
+          createWarChronicleEntry({
+            day: prev.day,
+            category: 'GOVERNANCE',
+            title: `${heroName}, ${def.title} 배수`,
+            detail: `${heroName} 장수를 조정 삼공의 하나인 ${def.title} 직위에 임명했습니다.`,
+            eraBadge: def.hanja,
+          })
+        );
+      }
+      const nextSave: GameSaveState = {
+        ...prev,
+        threeExcellencies: nextSamgong,
+        citadelChronicle: appendCitadelChronicle(
+          prev.citadelChronicle,
+          prev.day,
+          heroName ? `${def.title} 임명 · ${heroName}` : `${def.title} 해임`,
+          heroName
+            ? `${heroName} 장수가 ${def.title} 관직을 맡아 ${def.armySummary} 효과가 발동합니다.`
+            : `${def.title} 자리가 공석으로 변경되었습니다.`,
+          heroName ? 'GOOD' : 'INFO'
+        ),
+        warChronicle: nextChronicle,
+      };
+      return {
+        ...nextSave,
+        warChronicle: syncWarChronicleMilestones(nextSave),
+      };
+    });
+    return heroName
+      ? `${heroName} 장수를 ${def.title} 관직에 임명했습니다.`
+      : `${def.title} 관직을 공석으로 전환했습니다.`;
+  };
+
+  const handlePromoteSamgongRank = (seatId: ThreeExcellencySeatId): string => {
+    const def = THREE_EXCELLENCY_DEFS.find((d) => d.id === seatId);
+    if (!def) return '삼공 관직 정보를 찾을 수 없습니다.';
+    const res = promoteThreeExcellencyRank(
+      save.threeExcellencies,
+      seatId,
+      save.gold,
+      save.fame
+    );
+    if (!res.ok) return res.error;
+    const seatHeroId = res.nextState.seats[seatId].heroId;
+    const heroName = seatHeroId ? HERO_TEMPLATES[seatHeroId]?.name ?? seatHeroId : '관직';
+    playSfx('combo');
+    setSave((prev) => {
+      const inner = promoteThreeExcellencyRank(
+        prev.threeExcellencies,
+        seatId,
+        prev.gold,
+        prev.fame
+      );
+      if (!inner.ok) return prev;
+      let nextChronicle = prev.warChronicle ?? [];
+      if (inner.newRank >= 5) {
+        nextChronicle = appendWarChronicleEntry(
+          nextChronicle,
+          createWarChronicleEntry({
+            day: prev.day,
+            category: 'GOVERNANCE',
+            title: `${def.title} 5품 극품 승급`,
+            detail: `${heroName} 장수가 ${def.title} 최고 품계(5품)에 올라 조정을 반석 위에 세웠습니다.`,
+            eraBadge: `${def.hanja} 5품`,
+            milestoneKey: `samgong_max_${seatId}`,
+          })
+        );
+      }
+      const nextSave: GameSaveState = {
+        ...prev,
+        gold: prev.gold - inner.goldCost,
+        fame: prev.fame - inner.fameCost,
+        threeExcellencies: inner.nextState,
+        dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_citadel'),
+        citadelChronicle: appendCitadelChronicle(
+          prev.citadelChronicle,
+          prev.day,
+          `${def.title} ${inner.newRank}품 승급`,
+          `${heroName}(${def.title})의 관직 품계가 ${inner.newRank}품으로 승급되었습니다.`,
+          'GOOD'
+        ),
+        warChronicle: nextChronicle,
+      };
+      return {
+        ...nextSave,
+        warChronicle: syncWarChronicleMilestones(nextSave),
+      };
+    });
+    return `${heroName}(${def.title}) 품계를 ${res.newRank}품으로 승급했습니다!`;
+  };
+
   // Daily supply claimable 1x/real calendar day; accumulates unclaimed days automatically
   const handleCollectDailySupply = () => {
     setSave((prev) => {
@@ -2120,6 +2297,7 @@ export default function App() {
         policyId: synced.citadelPolicy ?? 'BALANCED',
         strategyTechLevels: synced.strategyTechLevels,
         conqueredProvinceIds: synced.conqueredProvinceIds,
+        threeExcellencies: synced.threeExcellencies,
       });
       const today = getTodayDateKey();
       const prevBooks = synced.droppedMilitaryBooks ?? { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 };
@@ -4577,9 +4755,12 @@ export default function App() {
     const tpl = HERO_TEMPLATES[heroId];
     if (!h || !tpl) return '장수를 찾을 수 없습니다.';
     const cap = getHeroAffectionCap(heroId);
+    const situAffPct = evaluateThreeExcellencies(save.threeExcellencies, save.roster).civicBonuses
+      .affectionGainBonusPct;
 
     if (kind === 'TALK') {
       if (save.gold < 100) return '은화가 부족합니다. (은화 100 필요)';
+      const talkGain = Math.round(18 * (1 + situAffPct / 100));
       playSfx('select');
       setSave((prev) => {
         const target = prev.roster[heroId];
@@ -4592,15 +4773,16 @@ export default function App() {
           ...prev.roster,
           [heroId]: {
             ...target,
-            affection: Math.min(cap, (target.affection ?? 0) + 18),
+            affection: Math.min(cap, (target.affection ?? 0) + talkGain),
           },
         },
       };
     });
-    return `${tpl.name}와(과) 천하 대세와 군략을 논하며 깊은 신뢰를 쌓았습니다. (친화 +18 · 최대 ${cap})`;
+    return `${tpl.name}와(과) 천하 대세와 군략을 논하며 깊은 신뢰를 쌓았습니다. (친화 +${talkGain} · 최대 ${cap})`;
   }
 
   if (save.giftWine < 1) return '두강주(선물)가 부족합니다.';
+  const giftGain = Math.round(35 * (1 + situAffPct / 100));
   playSfx('heal');
   setSave((prev) => {
     const target = prev.roster[heroId];
@@ -4613,12 +4795,12 @@ export default function App() {
         ...prev.roster,
         [heroId]: {
           ...target,
-          affection: Math.min(cap, (target.affection ?? 0) + 35),
+          affection: Math.min(cap, (target.affection ?? 0) + giftGain),
         },
       },
     };
   });
-  return `${tpl.name}에게 귀한 두강주를 올렸습니다! 진심 어린 충의를 다짐합니다. (친화 +35 · 최대 ${cap})`;
+  return `${tpl.name}에게 귀한 두강주를 올렸습니다! 진심 어린 충의를 다짐합니다. (친화 +${giftGain} · 최대 ${cap})`;
 };
 
   const handleUpgradeInventoryItem = (instanceId: string): { ok: boolean; message: string } => {
@@ -5327,12 +5509,29 @@ export default function App() {
     });
     if (!res.ok) return { ok: false, message: res.message };
     playSfx('combo');
-    setSave((prev) => ({
-      ...prev,
-      diplomacy: res.nextDiplomacy,
-      gold: res.nextGold,
-      fame: res.nextFame,
-    }));
+    setSave((prev) => {
+      let nextChronicle = prev.warChronicle ?? [];
+      if (treatyType === 'MILITARY_ALLIANCE') {
+        nextChronicle = appendWarChronicleEntry(
+          nextChronicle,
+          createWarChronicleEntry({
+            day: prev.day,
+            category: 'DIPLOMACY',
+            title: `${factionId} 세력과 동맹 결의`,
+            detail: `${factionId} 군벌과 혈맹을 맺고 전선 지원과 교역의 길을 열었습니다.`,
+            eraBadge: '외교 동맹',
+            milestoneKey: `ally_${factionId}_${prev.day}`,
+          })
+        );
+      }
+      return {
+        ...prev,
+        diplomacy: res.nextDiplomacy,
+        gold: res.nextGold,
+        fame: res.nextFame,
+        warChronicle: nextChronicle,
+      };
+    });
     return { ok: true, message: res.message };
   };
 
@@ -6567,6 +6766,7 @@ export default function App() {
       policyId,
       strategyTechLevels: prev.strategyTechLevels,
       conqueredProvinceIds: prev.conqueredProvinceIds,
+      threeExcellencies: prev.threeExcellencies,
     });
     const prevBooks = prev.droppedMilitaryBooks ?? { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 };
     const keepHero = prev.citadelAssignments?.grand_citadel
@@ -6744,6 +6944,9 @@ export default function App() {
   const handleFinishBattle = (result: BattleResultSummary, advanceDayNow = false) => {
     setSave((prev) => {
       const nextRoster = { ...prev.roster };
+      const situAffPct = evaluateThreeExcellencies(prev.threeExcellencies, prev.roster).civicBonuses
+        .affectionGainBonusPct;
+      const battleAffGain = Math.round((result.victory ? 8 : 3) * (1 + situAffPct / 100));
       let battleKills = 0;
       let mvpHeroId: string | undefined;
       let mvpKills = -1;
@@ -6761,7 +6964,7 @@ export default function App() {
             battlesWon: h.battlesWon + (result.victory ? 1 : 0),
             affection: Math.min(
               getHeroAffectionCap(g.heroId),
-              (h.affection ?? 0) + (result.victory ? 8 : 3)
+              (h.affection ?? 0) + battleAffGain
             ),
           };
         }
@@ -6878,6 +7081,8 @@ export default function App() {
         totalBattles: (prev.totalBattles ?? 0) + 1,
         totalVictories: (prev.totalVictories ?? 0) + (result.victory ? 1 : 0),
         totalKills: (prev.totalKills ?? 0) + battleKills,
+        commanderTacticUsageCount:
+          (prev.commanderTacticUsageCount ?? 0) + (result.commanderTacticsUsed ?? 0),
         highestDifficultyCleared: result.victory
           ? Math.max(prev.highestDifficultyCleared ?? 0, result.mission.difficulty)
           : prev.highestDifficultyCleared ?? 0,
@@ -6888,6 +7093,25 @@ export default function App() {
           : prev.dailyQuests,
         missionsSeed: prev.missionsSeed + 1,
       };
+
+      let nextChronicle = afterBattle.warChronicle ?? [];
+      if (
+        result.victory &&
+        result.mission.difficulty >= 10 &&
+        (prev.highestDifficultyCleared ?? 0) < 10
+      ) {
+        nextChronicle = appendWarChronicleEntry(
+          nextChronicle,
+          createWarChronicleEntry({
+            day: prev.day,
+            category: 'MILESTONE',
+            title: '극한 전장(난이도 10+) 첫 제패',
+            detail: `${result.mission.title}에서 천하 최강의 적진을 격파하고 위명을 천하에 떨쳤습니다.`,
+            eraBadge: `난이도 ${result.mission.difficulty}`,
+            milestoneKey: 'ms_diff_10',
+          })
+        );
+      }
 
       if (result.victory && towerFloor) {
         nextTowerHighest = Math.max(prevTowerHighest, towerFloor);
@@ -6912,6 +7136,17 @@ export default function App() {
           const prov = PROVINCE_DEFS.find((p) => p.id === provId);
           if (prov) {
             afterBattle = applyProgressionReward(afterBattle, prov.captureReward);
+            nextChronicle = appendWarChronicleEntry(
+              nextChronicle,
+              createWarChronicleEntry({
+                day: prev.day,
+                category: 'CONQUEST',
+                title: `${prov.name} 점령`,
+                detail: `${prov.name}의 수비군을 격파하고 영토를 편입하여 일일 조공 기반을 넓혔습니다.`,
+                eraBadge: '영토 점령',
+                milestoneKey: `prov_${provId}`,
+              })
+            );
           }
           afterBattle = {
             ...afterBattle,
@@ -6926,6 +7161,20 @@ export default function App() {
         const gainedPoints = result.victory
           ? tierWeight + battleKills * 15
           : 40 + battleKills * 12;
+        if (result.victory) {
+          nextChronicle = appendWarChronicleEntry(
+            nextChronicle,
+            createWarChronicleEntry({
+              day: prev.day,
+              category: 'BOSS',
+              title: `${result.mission.title} 토벌 성공`,
+              detail: `천하 거악 토벌전에서 승리를 거두고 토벌 점수 ${gainedPoints}점을 획득했습니다.`,
+              eraBadge: '거악 토벌',
+              milestoneKey:
+                (afterBattle.worldBossWins ?? 0) === 0 ? 'ms_first_boss_win' : undefined,
+            })
+          );
+        }
         afterBattle = {
           ...afterBattle,
           worldBossAttemptsToday: (afterBattle.worldBossAttemptsToday ?? 0) + 1,
@@ -6955,6 +7204,14 @@ export default function App() {
           ),
         };
       }
+
+      afterBattle = {
+        ...afterBattle,
+        warChronicle: syncWarChronicleMilestones({
+          ...afterBattle,
+          warChronicle: nextChronicle,
+        }),
+      };
 
       return advanceDayNow ? applyAdvanceDayState(afterBattle) : afterBattle;
     });
@@ -7299,6 +7556,7 @@ export default function App() {
       strategyTechLevels: save.strategyTechLevels,
       conqueredProvinceIds: save.conqueredProvinceIds,
       readinessStanceId: save.citadelReadinessStance ?? 'NORMAL_GARRISON',
+      threeExcellencies: save.threeExcellencies,
     }),
     [
       save.citadelAssignments,
@@ -7311,6 +7569,7 @@ export default function App() {
       save.strategyTechLevels,
       save.conqueredProvinceIds,
       save.citadelReadinessStance,
+      save.threeExcellencies,
     ]
   );
 
@@ -7693,6 +7952,7 @@ export default function App() {
               expeditionRationMode={save.expeditionRationMode ?? 'STANDARD'}
               food={save.food ?? 0}
               citadelGovernance={citadelGovernance}
+              threeExcellencies={save.threeExcellencies}
               compact={isPhoneViewport}
               forcedLandscape={forcedLandscape}
               onToggleForcedLandscape={() => setForcedLandscape((v) => !v)}
@@ -7851,6 +8111,10 @@ export default function App() {
                   onUseStoredSkillBook={handleUseStoredSkillBook}
                   onDismantleSkillBook={handleDismantleSkillBook}
                   onConvertSkillFragments={handleConvertSkillFragments}
+                  threeExcellencies={save.threeExcellencies}
+                  warChronicle={save.warChronicle ?? []}
+                  onAppointSamgong={handleAppointSamgong}
+                  onPromoteSamgongRank={handlePromoteSamgongRank}
                 />
               )}
 
@@ -7916,6 +8180,7 @@ export default function App() {
                   heroStatShopLevels={save.heroStatShopLevels}
                   familyUnionBonuses={familyUnionEval.bonuses}
                   citadelGovernance={citadelGovernance}
+                  threeExcellencies={save.threeExcellencies}
                   compact={isPhoneViewport}
                   onChangeOrPromoteClass={handleChangeOrPromoteClass}
                   onPromoteHero={handlePromoteHeroGrade}

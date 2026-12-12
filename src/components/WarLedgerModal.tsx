@@ -22,7 +22,7 @@ import {
 import { WAR_ARTS } from '../data/warArts';
 import { COMMAND_SEALS } from '../data/commandSeals';
 import { MAX_TOWER_FLOORS } from '../data/progressionData';
-import { ElementType, GameSaveState, TroopFamily } from '../types/game';
+import { ElementType, GameSaveState, TroopFamily, WarChronicleCategory } from '../types/game';
 import {
   evaluateLegionResonance,
   getCommandSealState,
@@ -65,7 +65,8 @@ export const WarLedgerModal: React.FC<WarLedgerModalProps> = ({
   onImportSaveJson,
   onClose,
 }) => {
-  const [tab, setTab] = useState<'LEDGER' | 'BACKUP'>('LEDGER');
+  const [tab, setTab] = useState<'LEDGER' | 'CHRONICLE' | 'BACKUP'>('LEDGER');
+  const [chronicleFilter, setChronicleFilter] = useState<'ALL' | 'BATTLE' | 'GROWTH' | 'GOV'>('ALL');
   const [importText, setImportText] = useState('');
   const [copied, setCopied] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
@@ -282,7 +283,7 @@ export const WarLedgerModal: React.FC<WarLedgerModalProps> = ({
         </div>
 
         {/* Sub Tabs */}
-        <div className="shrink-0 flex items-center gap-2 px-4 py-2 border-b border-[#34271B] bg-[#130F0B]">
+        <div className="shrink-0 flex items-center gap-2 px-4 py-2 border-b border-[#34271B] bg-[#130F0B] overflow-x-auto no-scrollbar">
           <button
             type="button"
             onClick={() => setTab('LEDGER')}
@@ -294,6 +295,19 @@ export const WarLedgerModal: React.FC<WarLedgerModalProps> = ({
           >
             <History className="w-3.5 h-3.5 text-[#D4A853]" />
             <span>군단 전적 · 공훈</span>
+          </button>
+          <button
+            type="button"
+            data-testid="war-ledger-chronicle-tab"
+            onClick={() => setTab('CHRONICLE')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+              tab === 'CHRONICLE'
+                ? 'bg-[#2C2014] border-[#D4A853] text-[#FFF2D6]'
+                : 'bg-[#17130F] border-[#3B2E20] text-[#9F9280] hover:text-[#EAE0D0]'
+            }`}
+          >
+            <Award className="w-3.5 h-3.5 text-[#F5B041]" />
+            <span>천하 연대기 ({(save.warChronicle ?? []).length})</span>
           </button>
           <button
             type="button"
@@ -666,6 +680,111 @@ export const WarLedgerModal: React.FC<WarLedgerModalProps> = ({
               </div>
             </div>
           )}
+
+          {tab === 'CHRONICLE' && (() => {
+            const entries = save.warChronicle ?? [];
+            const filtered = entries.filter((entry) => {
+              if (chronicleFilter === 'ALL') return true;
+              if (chronicleFilter === 'BATTLE') {
+                return entry.category === 'CONQUEST' || entry.category === 'TOWER' || entry.category === 'BOSS';
+              }
+              if (chronicleFilter === 'GROWTH') {
+                return entry.category === 'RECRUIT' || entry.category === 'PROMOTE';
+              }
+              return entry.category === 'GOVERNANCE' || entry.category === 'DIPLOMACY' || entry.category === 'MILESTONE';
+            });
+            const CAT_COLOR: Record<WarChronicleCategory, string> = {
+              RECRUIT: '#5ED098',
+              PROMOTE: '#BA85E8',
+              CONQUEST: '#E05A47',
+              TOWER: '#6BB5F5',
+              BOSS: '#F59E0B',
+              GOVERNANCE: '#E5BC66',
+              DIPLOMACY: '#48C4E8',
+              MILESTONE: '#F5D689',
+            };
+            return (
+              <div className="space-y-3" data-testid="war-chronicle-panel">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-[#F5E6C8]">
+                      천하 전쟁 연대기 ({entries.length}편)
+                    </h3>
+                    <p className="text-[11px] text-[#B7A68F]">
+                      거병부터 무장 등용, 삼공 취임, 주현 평정과 비무탑 정복까지 대업의 발자취가 자동 기록됩니다.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    {(
+                      [
+                        { id: 'ALL', label: '전체' },
+                        { id: 'BATTLE', label: '전투·정벌' },
+                        { id: 'GROWTH', label: '등용·승급' },
+                        { id: 'GOV', label: '치소·외교' },
+                      ] as const
+                    ).map((btn) => (
+                      <button
+                        key={btn.id}
+                        type="button"
+                        onClick={() => setChronicleFilter(btn.id)}
+                        className={`px-2.5 py-1 rounded text-[11px] font-bold border cursor-pointer ${
+                          chronicleFilter === btn.id
+                            ? 'bg-[#36281A] border-[#D4A853] text-[#FFF3D1]'
+                            : 'bg-[#14100C] border-[#382B1E] text-[#9E8E78] hover:text-[#EAE0D0]'
+                        }`}
+                      >
+                        {btn.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {filtered.length === 0 ? (
+                  <div className="rounded-xl border border-[#3B2E20] bg-[#14100C] p-6 text-center text-xs text-[#9E8E78]">
+                    해당 분류에 기록된 연대기 사초가 아직 없습니다.
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {filtered.map((entry) => {
+                      const cColor = CAT_COLOR[entry.category] ?? '#D4A853';
+                      return (
+                        <div
+                          key={entry.id}
+                          className="rounded-lg border border-[#3E2F20] bg-[#14100C] px-3.5 py-2.5 flex flex-col @md:flex-row @md:items-center justify-between gap-2"
+                        >
+                          <div className="space-y-0.5 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-mono-num text-[11px] font-bold px-1.5 py-0.5 rounded bg-[#221911] border border-[#5B452C] text-[#F5D689]">
+                                제 {entry.day}일
+                              </span>
+                              {entry.eraBadge && (
+                                <span
+                                  className="text-[10px] font-bold px-1.5 py-0.5 rounded border"
+                                  style={{
+                                    borderColor: `${cColor}88`,
+                                    color: cColor,
+                                    backgroundColor: `${cColor}18`,
+                                  }}
+                                >
+                                  {entry.eraBadge}
+                                </span>
+                              )}
+                              <span className="text-xs font-extrabold text-[#FAF0DC]">
+                                {entry.title}
+                              </span>
+                            </div>
+                            <p className="text-[11.5px] text-[#C5B49C] leading-snug">
+                              {entry.detail}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       </div>
     </div>
