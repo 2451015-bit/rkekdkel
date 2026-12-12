@@ -65,6 +65,12 @@ import { enrichSkillsRecord } from './skillTaxonomy';
 
 export const BACKDROP_WAR_MAP = '/src/assets/images/battlefield_terrain_realistic_1795613840970.jpg';
 export const BACKDROP_CITADEL = '/src/assets/images/backdrop_citadel_1794960463660.jpg';
+export const BACKDROP_TRAINING_COURTYARD = '/src/assets/images/backdrop_training_courtyard_1797048136225.jpg';
+export const BACKDROP_BANQUET_HALL = '/src/assets/images/backdrop_banquet_hall_1797048137392.jpg';
+export const BACKDROP_DUEL_ARENA = '/src/assets/images/backdrop_duel_arena_1797048136456.jpg';
+export const BACKDROP_BARRACKS_ARMORY = '/src/assets/images/backdrop_barracks_armory_1797048137063.jpg';
+export const BACKDROP_HERO_HALL = '/src/assets/images/backdrop_hero_hall_1797048137232.jpg';
+export const BACKDROP_IMPERIAL_SCROLL = '/src/assets/images/backdrop_imperial_scroll_1797048137950.jpg';
 
 export const DEFAULT_HERO_PORTRAIT = '/src/assets/images/default_hero_skin_1795750221761.jpg';
 export const GUOJIA_REJUVENATED_PORTRAIT_URL = '/src/assets/images/hero_guojia_young_1797000110891.jpg';

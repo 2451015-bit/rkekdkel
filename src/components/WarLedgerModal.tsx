@@ -12,7 +12,13 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { ELEMENT_INFO, HERO_TEMPLATES, TROOP_CLASSES, TROOP_FAMILY_NAMES } from '../data/gameData';
+import {
+  BACKDROP_DUEL_ARENA,
+  ELEMENT_INFO,
+  HERO_TEMPLATES,
+  TROOP_CLASSES,
+  TROOP_FAMILY_NAMES,
+} from '../data/gameData';
 import { WAR_ARTS } from '../data/warArts';
 import { COMMAND_SEALS } from '../data/commandSeals';
 import { MAX_TOWER_FLOORS } from '../data/progressionData';
@@ -31,6 +37,7 @@ import {
 } from '../utils/combatMath';
 import { calculateHeroCombatPower } from '../utils/progressionLogic';
 import { HeroPortrait } from './HeroPortrait';
+import { SmartImg } from './SmartImg';
 
 interface WarLedgerModalProps {
   save: GameSaveState;
@@ -242,20 +249,32 @@ export const WarLedgerModal: React.FC<WarLedgerModalProps> = ({
         className="w-full max-w-4xl max-h-[92vh] flex flex-col rounded-xl bg-[#18130E] border-2 border-[#8D6C3E] shadow-2xl overflow-hidden"
       >
         {/* Header */}
-        <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-3 border-b border-[#4C3926] bg-gradient-to-r from-[#241A12] via-[#322418] to-[#241A12]">
-          <div className="min-w-0">
-            <h2 className="text-base @xl:text-lg font-bold text-[#F8EBD2] flex items-center gap-2 truncate">
-              <Trophy className="w-4 h-4 text-[#F2C15A] shrink-0" />
-              <span>군부 전적실 · 장수 공훈 · 세이브 관리</span>
-            </h2>
-            <p className="text-xs text-[#BDA98B] mt-0.5 truncate">
-              출정 전력 평가, 일등공신 랭킹 및 JSON 백업/복원을 관리합니다.
-            </p>
+        <div className="relative overflow-hidden shrink-0 flex items-center justify-between gap-3 px-4 py-3 border-b border-[#4C3926] bg-[#1D140D]">
+          <SmartImg
+            src={BACKDROP_DUEL_ARENA}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-30"
+          />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1A120B]/92 via-[#241A12]/80 to-[#1A120B]/92" />
+          <div className="relative z-10 flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-lg bg-[#140F0A]/90 border-2 border-[#D4A853]/80 flex items-center justify-center font-display text-base font-black text-[#F5D689] shadow shrink-0">
+              戰
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-base @xl:text-lg font-bold text-[#F8EBD2] flex items-center gap-2 truncate">
+                <Trophy className="w-4 h-4 text-[#F2C15A] shrink-0" />
+                <span>군부 전적실 · 장수 공훈 · 세이브 관리</span>
+              </h2>
+              <p className="text-xs text-[#BDA98B] mt-0.5 truncate">
+                출정 전력 평가, 일등공신 랭킹 및 JSON 백업/복원을 관리합니다.
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-[#B7A68F] hover:text-white hover:bg-[#2A2017] cursor-pointer shrink-0"
+            className="relative z-10 p-1.5 rounded-lg text-[#B7A68F] hover:text-white hover:bg-[#2A2017] cursor-pointer shrink-0"
             aria-label="닫기"
           >
             <X className="w-5 h-5" />
@@ -296,43 +315,63 @@ export const WarLedgerModal: React.FC<WarLedgerModalProps> = ({
             <>
               {/* Top KPI Summary Grid */}
               <div className="grid grid-cols-2 @xl:grid-cols-4 gap-2.5">
-                <div className="rounded-xl border border-[#473625] bg-[#14100C] p-3">
-                  <div className="text-[11px] text-[#B7A68F]">출정 편성 전투력</div>
-                  <div className="text-lg font-bold font-mono-num text-[#F2C15A] mt-0.5">
-                    {deployedTotalPower.toLocaleString()}
+                <div className="rounded-xl border border-[#7E5D36] bg-gradient-to-b from-[#231911] to-[#140F0B] p-3 flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-[11px] text-[#B7A68F]">출정 편성 전투력</div>
+                    <div className="text-lg font-bold font-mono-num text-[#F2C15A] mt-0.5">
+                      {deployedTotalPower.toLocaleString()}
+                    </div>
+                    <div className="text-[11px] text-[#8F806C] mt-0.5">
+                      편성 {save.formationSlots.length}/20명 · 보유 {heroRankings.length}명
+                    </div>
                   </div>
-                  <div className="text-[11px] text-[#8F806C] mt-0.5">
-                    편성 {save.formationSlots.length}/20명 · 보유 {heroRankings.length}명
-                  </div>
-                </div>
-
-                <div className="rounded-xl border border-[#473625] bg-[#14100C] p-3">
-                  <div className="text-[11px] text-[#B7A68F]">전투 승전 기록</div>
-                  <div className="text-lg font-bold font-mono-num text-[#5ED098] mt-0.5">
-                    {totalVictories}승 / {totalBattles}전
-                  </div>
-                  <div className="text-[11px] font-mono-num text-[#8F806C] mt-0.5">
-                    승률 {winRate}% · 누적 {totalKills.toLocaleString()}격파
+                  <div className="w-8 h-8 rounded-lg bg-[#140F0A] border border-[#D4A853]/60 flex items-center justify-center font-display text-xs font-black text-[#F2C15A] shrink-0">
+                    力
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-[#473625] bg-[#14100C] p-3">
-                  <div className="text-[11px] text-[#B7A68F]">천하비무탑 최고</div>
-                  <div className="text-lg font-bold font-mono-num text-[#6BB5F5] mt-0.5">
-                    {highestTower}층 / {MAX_TOWER_FLOORS}층
+                <div className="rounded-xl border border-[#3F7A5B] bg-gradient-to-b from-[#17251C] to-[#121611] p-3 flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-[11px] text-[#B7A68F]">전투 승전 기록</div>
+                    <div className="text-lg font-bold font-mono-num text-[#5ED098] mt-0.5">
+                      {totalVictories}승 / {totalBattles}전
+                    </div>
+                    <div className="text-[11px] font-mono-num text-[#8F806C] mt-0.5">
+                      승률 {winRate}% · 누적 {totalKills.toLocaleString()}격파
+                    </div>
                   </div>
-                  <div className="text-[11px] text-[#8F806C] mt-0.5">
-                    {highestTower >= MAX_TOWER_FLOORS ? '정상 제패 완료' : '단계별 시련 도전'}
+                  <div className="w-8 h-8 rounded-lg bg-[#111A14] border border-[#5ED098]/60 flex items-center justify-center font-display text-xs font-black text-[#5ED098] shrink-0">
+                    勝
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-[#473625] bg-[#14100C] p-3">
-                  <div className="text-[11px] text-[#B7A68F]">정복 최고 난이도</div>
-                  <div className="text-lg font-bold font-mono-num text-[#FB7185] mt-0.5">
-                    {highestDiff > 0 ? DIFF_LABEL[highestDiff] ?? `${highestDiff}단계` : '미정복'}
+                <div className="rounded-xl border border-[#3B5F86] bg-gradient-to-b from-[#16202B] to-[#11151B] p-3 flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-[11px] text-[#B7A68F]">천하비무탑 최고</div>
+                    <div className="text-lg font-bold font-mono-num text-[#6BB5F5] mt-0.5">
+                      {highestTower}층 / {MAX_TOWER_FLOORS}층
+                    </div>
+                    <div className="text-[11px] text-[#8F806C] mt-0.5">
+                      {highestTower >= MAX_TOWER_FLOORS ? '정상 제패 완료' : '단계별 시련 도전'}
+                    </div>
                   </div>
-                  <div className="text-[11px] text-[#8F806C] mt-0.5">
-                    위명 {save.fame.toLocaleString()} · 제 {save.day}일차
+                  <div className="w-8 h-8 rounded-lg bg-[#11161E] border border-[#6BB5F5]/60 flex items-center justify-center font-display text-xs font-black text-[#6BB5F5] shrink-0">
+                    塔
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#7D3A46] bg-gradient-to-b from-[#291619] to-[#160F10] p-3 flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-[11px] text-[#B7A68F]">정복 최고 난이도</div>
+                    <div className="text-lg font-bold font-mono-num text-[#FB7185] mt-0.5">
+                      {highestDiff > 0 ? DIFF_LABEL[highestDiff] ?? `${highestDiff}단계` : '미정복'}
+                    </div>
+                    <div className="text-[11px] text-[#8F806C] mt-0.5">
+                      위명 {save.fame.toLocaleString()} · 제 {save.day}일차
+                    </div>
+                  </div>
+                  <div className="w-8 h-8 rounded-lg bg-[#1D1113] border border-[#FB7185]/60 flex items-center justify-center font-display text-xs font-black text-[#FB7185] shrink-0">
+                    霸
                   </div>
                 </div>
               </div>

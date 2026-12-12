@@ -20,9 +20,16 @@ import {
   Store,
   RotateCcw,
   Hammer,
+  Award,
+  HeartPulse,
+  Shield,
+  Target,
+  Zap,
 } from 'lucide-react';
 import {
-  BACKDROP_WAR_MAP,
+  BACKDROP_BARRACKS_ARMORY,
+  BACKDROP_IMPERIAL_SCROLL,
+  BACKDROP_TRAINING_COURTYARD,
   ENEMY_TEMPLATES,
   FORMATIONS,
   FORMATION_CRAFT_FRAGMENT_COST,
@@ -390,20 +397,20 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
       data-testid="training-ground-view"
       className={compact ? 'space-y-3' : 'space-y-4'}
     >
-      {/* Panoramic 연무장 Command Courtyard (IMG_8740 레퍼런스 기반) */}
-      <div className="relative overflow-hidden rounded-2xl border-2 border-[#7C5A34] bg-[#1D150F] shadow-2xl">
+      {/* Panoramic 연무장 Command Courtyard */}
+      <div className="relative overflow-hidden rounded-2xl border-2 border-[#9B7542] bg-[#1D150F] shadow-2xl">
         <SmartImg
-          src={BACKDROP_WAR_MAP}
+          src={BACKDROP_TRAINING_COURTYARD}
           alt="연무장 전경"
           loading="eager"
-          className="absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none"
+          className="absolute inset-0 w-full h-full object-cover opacity-60 pointer-events-none"
         />
         <div
           aria-hidden="true"
           className="absolute inset-0 pointer-events-none"
           style={{
             background:
-              'linear-gradient(180deg, rgba(24,16,11,0.78) 0%, rgba(30,20,13,0.62) 55%, rgba(20,14,10,0.92) 100%)',
+              'linear-gradient(180deg, rgba(20,14,10,0.72) 0%, rgba(28,18,11,0.52) 48%, rgba(16,11,8,0.92) 100%)',
           }}
         />
 
@@ -479,37 +486,46 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
           </div>
 
           {/* Center Courtyard Callouts (편대 방안 / 육성 방안 / 화수분 보상 & 보유 재화) */}
-          <div className="grid grid-cols-1 @md:grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 @md:grid-cols-3 gap-2.5">
             <button
               type="button"
               onClick={() => setSubTab('FORMATIONS')}
-              className={`${compact ? 'p-2' : 'p-2.5'} rounded-xl bg-[#20160F]/88 hover:bg-[#2E2015]/95 border border-[#8E6A3D]/80 text-left flex items-center justify-between gap-2 cursor-pointer transition-colors`}
+              className={`${compact ? 'p-2' : 'p-2.5'} rounded-xl bg-gradient-to-r from-[#22170F]/92 to-[#17100B]/92 hover:border-[#E5B85C] border border-[#8E6A3D]/85 text-left flex items-center gap-2.5 cursor-pointer transition-all shadow-lg`}
             >
-              <div className="min-w-0">
+              <div className="w-10 h-10 rounded-lg overflow-hidden border border-[#C89B4F]/80 bg-[#120D09] shrink-0 shadow">
+                <SmartImg src={SUPPLY_ART.flagHeavyCav} alt="진형 연마" className="w-full h-full object-cover" />
+              </div>
+              <div className="min-w-0 flex-1">
                 <div className="text-xs font-extrabold text-[#FFE5A8] truncate">편대 방안 · 진형 연마</div>
                 <div className="text-[11px] text-[#CEB896] truncate">
-                  해금 진형 {unlockedFormations.length}종 · 진형 강화·도해
+                  해금 진형 {unlockedFormations.length}종 · 도해·극살
                 </div>
               </div>
-              <Compass className="w-4 h-4 sm:w-5 sm:h-5 text-[#F2C15A] shrink-0" />
+              <Compass className="w-4 h-4 text-[#F2C15A] shrink-0" />
             </button>
 
             <button
               type="button"
               onClick={() => setSubTab('RPG_TRAITS')}
-              className={`${compact ? 'p-2' : 'p-2.5'} rounded-xl bg-[#20160F]/88 hover:bg-[#2E2015]/95 border border-[#8E6A3D]/80 text-left flex items-center justify-between gap-2 cursor-pointer transition-colors`}
+              className={`${compact ? 'p-2' : 'p-2.5'} rounded-xl bg-gradient-to-r from-[#22170F]/92 to-[#17100B]/92 hover:border-[#7BE3B0] border border-[#8E6A3D]/85 text-left flex items-center gap-2.5 cursor-pointer transition-all shadow-lg`}
             >
-              <div className="min-w-0">
+              <div className="w-10 h-10 rounded-lg overflow-hidden border border-[#5ED098]/70 bg-[#120D09] shrink-0 shadow">
+                <SmartImg src={SUPPLY_ART.scroll} alt="특성 강화" className="w-full h-full object-cover" />
+              </div>
+              <div className="min-w-0 flex-1">
                 <div className="text-xs font-extrabold text-[#FFE5A8] truncate">육성 방안 · 특성 강화</div>
                 <div className="text-[11px] text-[#CEB896] truncate">
-                  보유 장수 {ownedHeroes.length}명 · 연무 특성 영구 성장
+                  장수 {ownedHeroes.length}명 · 연무 영구 특성
                 </div>
               </div>
-              <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5 text-[#7BE3B0] shrink-0" />
+              <ShieldCheck className="w-4 h-4 text-[#7BE3B0] shrink-0" />
             </button>
 
-            <div className={`${compact ? 'p-2' : 'p-2.5'} rounded-xl bg-[#1A130D]/90 border border-[#6E5436] flex items-center justify-between gap-2 text-xs font-mono-num`}>
-              <div>
+            <div className={`${compact ? 'p-2' : 'p-2.5'} rounded-xl bg-gradient-to-r from-[#1A211B]/92 to-[#14110D]/92 border border-[#5E8D6F]/80 flex items-center gap-2.5 text-xs font-mono-num shadow-lg`}>
+              <div className="w-10 h-10 rounded-lg overflow-hidden border border-[#5ED098]/75 bg-[#101812] shrink-0 shadow">
+                <SmartImg src={SUPPLY_ART.jadeSeal} alt="연무 증표" className="w-full h-full object-cover" />
+              </div>
+              <div className="min-w-0 flex-1">
                 <div className="text-[11px] font-bold text-[#9BE8BA]">화수분 · 연무 증표</div>
                 <div
                   data-testid="training-tokens-badge"
@@ -518,9 +534,9 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                   {trainingTokens.toLocaleString()} 증표
                 </div>
               </div>
-              <div className="text-right text-[11px] text-[#D7C3A3] tabular-nums">
-                <div>보주 {totalOrbsOwned}개</div>
-                <div>비서 {totalStoredTrainingBooks}권</div>
+              <div className="text-right text-[11px] text-[#D7C3A3] tabular-nums shrink-0">
+                <div>보주 {totalOrbsOwned}</div>
+                <div>비서 {totalStoredTrainingBooks}</div>
               </div>
             </div>
           </div>
@@ -575,20 +591,24 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
       {/* TAB 1: TRAINING BATTLEFIELDS & EXCLUSIVE SUPPLIES */}
       {subTab === 'BATTLEFIELD' && (
         <div className="space-y-4">
-          {/* Training Supplies Strip */}
+          {/* Training Supplies Strip — Military Market Style Cards */}
           <div
             data-testid="training-supplies-panel"
-            className="rounded-xl bg-[#1A120D] border border-[#6E5333] p-4 space-y-3"
+            className="rounded-xl bg-gradient-to-b from-[#21160F] to-[#16100B] border-2 border-[#7E5D36] p-4 space-y-3 shadow-xl"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
-                  <Package className="w-4 h-4 text-[#F5B041]" />
-                  <span>연무장 전용 보급품 (출정 전 1종 장착)</span>
-                </h2>
-                <p className="text-[11px] text-[#CBB89A] mt-0.5">
-                  연무장 전장에서만 발동하는 전용 군수품입니다. 전투 종료 시 소모되며 다음 출정에 유리한 버프나 연무 증표 추가 획득을 부여합니다.
-                </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4D3A26] pb-2.5">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-lg overflow-hidden border border-[#D4A853]/80 bg-[#120D09] shrink-0">
+                  <SmartImg src={SUPPLY_ART.supply} alt="연무 보급품" className="w-full h-full object-cover" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
+                    <span>연무장 전용 보급품 (출정 전 1종 장착)</span>
+                  </h2>
+                  <p className="text-[11px] text-[#CBB89A]">
+                    연무 전장 전용 군수품 · 전투 후 소모되어 출정 버프·연무 증표 추가 획득 부여
+                  </p>
+                </div>
               </div>
               {activeTrainingSupplyId && (
                 <button
@@ -601,34 +621,73 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
               )}
             </div>
 
-            <div className="grid grid-cols-1 @md:grid-cols-2 @2xl:grid-cols-4 gap-2.5">
+            <div className="grid grid-cols-1 @md:grid-cols-2 @2xl:grid-cols-4 gap-3">
               {TRAINING_SUPPLY_IDS.map((sid) => {
                 const sup = TRAINING_SUPPLIES[sid];
                 const qty = trainingSupplies[sid] ?? 0;
                 const isEquipped = activeTrainingSupplyId === sid;
                 const canBuy = gold >= sup.goldCost && trainingTokens >= sup.tokenCost;
+                const statSummary = [
+                  sup.atkPct > 0 ? `공+${sup.atkPct}%` : null,
+                  sup.magPct > 0 ? `책+${sup.magPct}%` : null,
+                  sup.defPct > 0 ? `방+${sup.defPct}%` : null,
+                  sup.critBonus > 0 ? `치명+${sup.critBonus}%` : null,
+                  sup.evadeBonus > 0 ? `회피+${sup.evadeBonus}%` : null,
+                  sup.magDefBonus > 0 ? `마방+${sup.magDefBonus}` : null,
+                  sup.dmgRedBonus > 0 ? `경감+${sup.dmgRedBonus}%` : null,
+                  sup.stunAccBonus > 0 ? `스턴+${sup.stunAccBonus}%` : null,
+                  sup.stunResBonus > 0 ? `저항+${sup.stunResBonus}%` : null,
+                  sup.tokenYieldBonusPct > 0 ? `증표+${sup.tokenYieldBonusPct}%` : null,
+                  sup.startSpBonus ? `기력+${sup.startSpBonus}` : null,
+                ]
+                  .filter(Boolean)
+                  .slice(0, 3)
+                  .join(' · ');
                 return (
                   <div
                     key={sid}
                     data-testid={`supply-card-${sid}`}
-                    className={`rounded-lg border p-3 flex flex-col justify-between gap-2 ${
+                    className={`rounded-xl border-2 overflow-hidden flex flex-col justify-between shadow-lg transition-all ${
                       isEquipped
-                        ? 'bg-[#172B1F] border-[#5ED098]'
-                        : 'bg-[#120D0A] border-[#4A3825]'
+                        ? 'bg-[#17281E] border-[#5ED098]'
+                        : 'bg-[#18110C] border-[#785936]'
                     }`}
                   >
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-xs font-extrabold text-[#FAF0DC] truncate">
-                          {sup.name}
+                    {/* Military-Market Rarity Header Strip */}
+                    <div
+                      className="px-2.5 py-1.5 flex items-center justify-between gap-1.5 border-b border-black/35"
+                      style={{
+                        background: isEquipped
+                          ? 'linear-gradient(135deg, #1E5A3A 0%, #103522 100%)'
+                          : 'linear-gradient(135deg, #6E4F27 0%, #443017 100%)',
+                      }}
+                    >
+                      <span className="text-xs font-extrabold text-[#FFF6DE] truncate flex items-center gap-1">
+                        <span className="text-[10px] font-display px-1 py-0.5 rounded bg-black/35 text-[#F7D788] shrink-0">
+                          {sup.hanja}
                         </span>
-                        <span className="text-[10.5px] font-mono-num text-[#F5D689] shrink-0">
-                          보유 {qty}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-[#C8B598] leading-snug">{sup.description}</p>
+                        <span className="truncate">{sup.name}</span>
+                      </span>
+                      <span className="text-[10.5px] font-mono-num font-black px-1.5 py-0.5 rounded bg-black/45 text-[#FFE59E] shrink-0 tabular-nums">
+                        보유 {qty}
+                      </span>
                     </div>
-                    <div className="flex items-center gap-1.5 pt-1">
+
+                    <div className="p-2.5 flex items-center gap-2.5 flex-1">
+                      <div className="w-14 h-14 rounded-lg overflow-hidden border-2 border-[#C89B4F]/75 bg-[#0F0B08] shrink-0 shadow">
+                        <SmartImg src={sup.imageUrl} alt={sup.name} className="w-full h-full object-cover" />
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="text-[11px] font-bold text-[#F5D689] truncate">
+                          {sup.subtitle}
+                        </div>
+                        <div className="text-[11px] font-mono-num font-bold text-[#95EBBF] leading-snug">
+                          {statSummary || sup.description}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="px-2.5 pb-2.5 flex items-center gap-1.5">
                       <button
                         type="button"
                         disabled={!canBuy}
@@ -636,10 +695,10 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                           const res = onBuyTrainingSupply(sid);
                           setFeedback(res.message);
                         }}
-                        className={`flex-1 py-1.5 rounded text-[11px] font-bold whitespace-nowrap ${
+                        className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap ${
                           canBuy
-                            ? 'bg-[#2E2216] hover:bg-[#3F2E1E] border border-[#8F7043] text-[#F5D689] cursor-pointer'
-                            : 'bg-[#1B1510] text-[#6D5D4C] cursor-not-allowed'
+                            ? 'bg-gradient-to-b from-[#49341F] to-[#2F2114] hover:brightness-115 border border-[#A47E49] text-[#FFE8B3] cursor-pointer'
+                            : 'bg-[#1D1610] border border-[#32271D] text-[#6D5D4C] cursor-not-allowed'
                         }`}
                       >
                         구매 ({sup.goldCost}은{sup.tokenCost > 0 ? ` · 증표 ${sup.tokenCost}` : ''})
@@ -648,12 +707,12 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                         type="button"
                         disabled={qty <= 0 && !isEquipped}
                         onClick={() => onSelectTrainingSupply(isEquipped ? null : sid)}
-                        className={`px-2.5 py-1.5 rounded text-[11px] font-bold whitespace-nowrap ${
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap ${
                           isEquipped
-                            ? 'bg-[#246141] text-[#D7FFE9] cursor-pointer'
+                            ? 'bg-[#246141] border border-[#5ED098] text-[#D7FFE9] cursor-pointer'
                             : qty > 0
-                            ? 'bg-[#28486B] hover:bg-[#335C8A] text-white cursor-pointer'
-                            : 'bg-[#1B1510] text-[#6D5D4C] cursor-not-allowed'
+                            ? 'bg-gradient-to-b from-[#335C8A] to-[#234164] hover:brightness-110 border border-[#6FB7F6]/60 text-white cursor-pointer'
+                            : 'bg-[#1D1610] border border-[#32271D] text-[#6D5D4C] cursor-not-allowed'
                         }`}
                       >
                         {isEquipped ? '적용 중' : '장착'}
@@ -882,23 +941,33 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
       {/* TAB 2: RPG TRAITS (EXCLUSIVELY UPGRADABLE WITH TRAINING TOKENS) */}
       {subTab === 'RPG_TRAITS' && (
         <div className="grid grid-cols-1 @xl:grid-cols-12 gap-4">
-          <div className="@xl:col-span-8 rounded-xl bg-[#1A120D] border border-[#5C4429] p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4D3A27] pb-2.5">
-              <div>
-                <h2 className="text-sm font-extrabold text-[#FFF1D6] flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-[#5ED098]" />
-                  <span>전군 특성강화 연마 (전용 재화: 연무 증표 전용)</span>
-                </h2>
-                <p className="text-[11px] text-[#C8B598] mt-0.5">
-                  회피·치명타·마법방어력·피해 리덕션·스턴 저항·스턴 적중·전투 흡혈 등 전투 특성강화는 오직 연무장 전장에서 얻는 [연무 증표]로만 올릴 수 있습니다.
-                </p>
+          <div className="@xl:col-span-8 rounded-xl bg-gradient-to-b from-[#1F160F] to-[#150F0B] border-2 border-[#6E5333] overflow-hidden shadow-xl">
+            <div className="relative p-4 border-b border-[#4D3A27] flex flex-wrap items-center justify-between gap-2">
+              <SmartImg
+                src={BACKDROP_TRAINING_COURTYARD}
+                alt="전군 특성강화"
+                className="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none"
+              />
+              <div className="relative z-10 flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-lg overflow-hidden border border-[#5ED098]/75 bg-[#111D16] shrink-0 shadow">
+                  <SmartImg src={SUPPLY_ART.scroll} alt="특성 비전" className="w-full h-full object-cover" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-extrabold text-[#FFF1D6] flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4 text-[#5ED098]" />
+                    <span>전군 특성강화 연마 (연무 증표 전용)</span>
+                  </h2>
+                  <p className="text-[11px] text-[#C8B598] mt-0.5">
+                    회피·치명·마방·피해 경감·스턴·흡혈 등 영구 전투 특성 연마
+                  </p>
+                </div>
               </div>
-              <div className="rounded-lg bg-[#11241A] border border-[#5ED098]/70 px-3 py-1.5 text-xs font-mono-num">
+              <div className="relative z-10 rounded-lg bg-[#11241A]/95 border border-[#5ED098]/70 px-3 py-1.5 text-xs font-mono-num">
                 보유 증표 <strong className="text-[#5ED098] tabular-nums">{trainingTokens}</strong>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 @md:grid-cols-2 gap-2.5">
+            <div className="p-4 grid grid-cols-1 @md:grid-cols-2 gap-3">
               {RPG_TRAIT_DEFS.map((def) => {
                 const tid = def.id;
                 const lv = rpgTraitLevels[tid] ?? 0;
@@ -906,59 +975,90 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                 const tokenCost = getRpgTraitUpgradeCost(tid, lv);
                 const canUp = tokenCost !== null && trainingTokens >= tokenCost;
                 const curVal = Math.round(lv * def.perLevelBonus * 10) / 10;
+                const TraitIcon =
+                  tid.includes('CRIT_DMG') || tid.includes('CRIT')
+                    ? Flame
+                    : tid.includes('EVADE')
+                    ? Zap
+                    : tid.includes('MAG')
+                    ? Sparkles
+                    : tid.includes('STUN_ACC')
+                    ? Target
+                    : tid.includes('LIFESTEAL')
+                    ? HeartPulse
+                    : Shield;
 
                 return (
                   <div
                     key={tid}
                     data-testid={`rpg-trait-${tid}`}
-                    className="rounded-lg bg-[#120D0A] border border-[#4D3B28] p-3 flex flex-col justify-between gap-2"
+                    className="rounded-xl bg-[#140E0A] border-2 border-[#59412A] overflow-hidden flex flex-col justify-between shadow-md"
                   >
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-extrabold text-[#FFF1D6]">
-                          {def.name}
-                        </span>
-                        <span className="text-[11px] font-mono-num font-bold text-[#5ED098] tabular-nums">
-                          Lv.{lv}/{def.maxLevel} (+{curVal}
-                          {def.unitSuffix})
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-[#B9A486]">{def.description}</p>
-                      <div className="w-full h-1.5 rounded-full bg-[#241A12] overflow-hidden">
-                        <div
-                          className="h-full bg-gradient-to-r from-[#34D399] to-[#F5B041]"
-                          style={{ width: `${Math.min(100, (lv / def.maxLevel) * 100)}%` }}
-                        />
-                      </div>
+                    <div
+                      className="px-3 py-1.5 flex items-center justify-between gap-2 border-b border-black/35"
+                      style={{
+                        background: maxed
+                          ? 'linear-gradient(135deg, #215739 0%, #123320 100%)'
+                          : 'linear-gradient(135deg, #4E3720 0%, #2C1E12 100%)',
+                      }}
+                    >
+                      <span className="text-xs font-extrabold text-[#FFF6DE] truncate flex items-center gap-1.5">
+                        <TraitIcon className="w-3.5 h-3.5 text-[#F5C469] shrink-0" />
+                        <span className="truncate">{def.name}</span>
+                      </span>
+                      <span className="text-[11px] font-mono-num font-black text-[#7BE3B0] tabular-nums shrink-0">
+                        Lv.{lv}/{def.maxLevel}
+                      </span>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 pt-1">
-                      <span className="text-[10.5px] font-mono-num text-[#DFC8AA]">
-                        단계당 +{def.perLevelBonus}
-                        {def.unitSuffix}
-                      </span>
-                      {maxed ? (
-                        <span className="px-2.5 py-1 rounded bg-[#23392D] text-[11px] font-bold text-[#86EFAC]">
-                          MAX 달성
+                    <div className="p-3 space-y-2 flex-1 flex flex-col justify-between">
+                      <div className="flex items-start gap-2.5">
+                        <div className="w-10 h-10 rounded-lg border border-[#8E6A3D]/80 bg-gradient-to-b from-[#2A1D12] to-[#17100A] flex flex-col items-center justify-center shrink-0">
+                          <TraitIcon className="w-4 h-4 text-[#F5C469]" />
+                          <span className="text-[9px] font-mono-num font-black text-[#5ED098] tabular-nums">
+                            +{curVal}{def.unitSuffix}
+                          </span>
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="text-[11px] font-semibold text-[#E5D3B3] leading-snug line-clamp-2">
+                            {def.description}
+                          </div>
+                          <div className="w-full h-1.5 rounded-full bg-[#241A12] overflow-hidden">
+                            <div
+                              className="h-full bg-gradient-to-r from-[#34D399] to-[#F5B041]"
+                              style={{ width: `${Math.min(100, (lv / def.maxLevel) * 100)}%` }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#2E2217]">
+                        <span className="text-[10.5px] font-mono-num text-[#DFC8AA]">
+                          단계당 +{def.perLevelBonus}{def.unitSuffix}
                         </span>
-                      ) : (
-                        <button
-                          type="button"
-                          data-testid={`upgrade-rpg-trait-${tid}`}
-                          disabled={!canUp}
-                          onClick={() => {
-                            const res = onUpgradeRpgTrait(tid);
-                            setFeedback(res.message);
-                          }}
-                          className={`px-3 py-1 rounded text-[11px] font-bold whitespace-nowrap cursor-pointer ${
-                            canUp
-                              ? 'bg-[#216141] hover:bg-[#2B7B53] border border-[#5ED098]/70 text-[#E6FFF1]'
-                              : 'bg-[#1D1611] text-[#6B5D4D] cursor-not-allowed'
-                          }`}
-                        >
-                          강화 (증표 {tokenCost})
-                        </button>
-                      )}
+                        {maxed ? (
+                          <span className="px-2.5 py-1 rounded bg-[#23392D] text-[11px] font-bold text-[#86EFAC]">
+                            MAX 달성
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            data-testid={`upgrade-rpg-trait-${tid}`}
+                            disabled={!canUp}
+                            onClick={() => {
+                              const res = onUpgradeRpgTrait(tid);
+                              setFeedback(res.message);
+                            }}
+                            className={`px-3 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap cursor-pointer ${
+                              canUp
+                                ? 'bg-gradient-to-b from-[#2C7B53] to-[#1B5336] hover:brightness-110 border border-[#5ED098]/70 text-[#E6FFF1] shadow'
+                                : 'bg-[#1D1611] text-[#6B5D4D] cursor-not-allowed'
+                            }`}
+                          >
+                            강화 (증표 {tokenCost})
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 );
@@ -967,13 +1067,16 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
           </div>
 
           {/* Live Hero RPG Stat Preview */}
-          <div className="@xl:col-span-4 rounded-xl bg-[#1A120D] border border-[#5C4429] p-4 space-y-3">
-            <div className="text-xs font-extrabold text-[#F5D689] flex items-center justify-between">
-              <span>실전 특성 적용 미리보기</span>
+          <div className="@xl:col-span-4 rounded-xl bg-gradient-to-b from-[#211710] to-[#150F0B] border-2 border-[#6E5333] p-4 space-y-3 shadow-xl">
+            <div className="text-xs font-extrabold text-[#F5D689] flex items-center justify-between border-b border-[#4D3A27] pb-2">
+              <span className="flex items-center gap-1.5">
+                <Award className="w-4 h-4 text-[#F5B041]" />
+                <span>실전 특성 적용 현황</span>
+              </span>
               <select
                 value={activeHero?.id ?? ''}
                 onChange={(e) => setSelectedHeroId(e.target.value)}
-                className="rounded bg-[#120D0A] border border-[#5C4429] px-2 py-1 text-[11px] text-[#FAF0DC]"
+                className="rounded bg-[#120D0A] border border-[#7E5D36] px-2 py-1 text-[11px] text-[#FAF0DC]"
               >
                 {ownedHeroes.map((h) => (
                   <option key={h.id} value={h.id}>
@@ -984,66 +1087,66 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
             </div>
 
             {activeHero && previewHeroDerived && (
-              <div className="space-y-2 text-xs font-mono-num">
-                <div className="flex items-center gap-2.5 p-2 rounded-lg bg-[#120D0A] border border-[#423222]">
+              <div className="space-y-2.5 text-xs font-mono-num">
+                <div className="relative overflow-hidden flex items-center gap-3 p-2.5 rounded-xl bg-[#120D0A] border border-[#7E5D36]/80">
                   <HeroPortrait
                     src={HERO_TEMPLATES[activeHero.id]?.portraitUrl ?? ''}
                     name={HERO_TEMPLATES[activeHero.id]?.name ?? activeHero.id}
                     promotionTier={activeHero.promotionTier}
-                    size="xs"
+                    size="sm"
                   />
                   <div>
-                    <div className="font-bold text-[#FFF1D6]">
+                    <div className="font-extrabold text-sm text-[#FFF1D6]">
                       {HERO_TEMPLATES[activeHero.id]?.name}
                     </div>
-                    <div className="text-[10.5px] text-[#A99579]">
+                    <div className="text-[11px] text-[#DFC8AA] mt-0.5 tabular-nums">
                       공 {previewHeroDerived.derived.atk} · 책 {previewHeroDerived.derived.mag} · 방 {previewHeroDerived.derived.def}
                     </div>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-1.5 text-[11px] tabular-nums">
-                  <div className="p-2 rounded bg-[#120D0A] border border-[#3C2D1F]">
+                <div className="grid grid-cols-2 gap-2 text-[11px] tabular-nums">
+                  <div className="p-2.5 rounded-lg bg-[#120D0A] border border-[#4D3B28]">
                     <div className="text-[#A89477]">회피율</div>
-                    <div className="font-bold text-[#7DD3FC]">
+                    <div className="font-black text-sm text-[#7DD3FC]">
                       {previewHeroDerived.derived.evadeRate}%
                     </div>
                   </div>
-                  <div className="p-2 rounded bg-[#120D0A] border border-[#3C2D1F]">
+                  <div className="p-2.5 rounded-lg bg-[#120D0A] border border-[#4D3B28]">
                     <div className="text-[#A89477]">치명 확률 / 피해</div>
-                    <div className="font-bold text-[#F5C469]">
+                    <div className="font-black text-sm text-[#F5C469]">
                       {previewHeroDerived.derived.critRate}% / {previewHeroDerived.derived.critDmgPct}%
                     </div>
                   </div>
-                  <div className="p-2 rounded bg-[#120D0A] border border-[#3C2D1F]">
+                  <div className="p-2.5 rounded-lg bg-[#120D0A] border border-[#4D3B28]">
                     <div className="text-[#A89477]">마법 방어력</div>
-                    <div className="font-bold text-[#C794F0]">
+                    <div className="font-black text-sm text-[#C794F0]">
                       {previewHeroDerived.derived.magDef}
                     </div>
                   </div>
-                  <div className="p-2 rounded bg-[#120D0A] border border-[#3C2D1F]">
+                  <div className="p-2.5 rounded-lg bg-[#120D0A] border border-[#4D3B28]">
                     <div className="text-[#A89477]">피해 리덕션</div>
-                    <div className="font-bold text-[#5ED098]">
+                    <div className="font-black text-sm text-[#5ED098]">
                       {previewHeroDerived.derived.dmgReductionPct}%
                     </div>
                   </div>
-                  <div className="p-2 rounded bg-[#120D0A] border border-[#3C2D1F]">
+                  <div className="p-2.5 rounded-lg bg-[#120D0A] border border-[#4D3B28]">
                     <div className="text-[#A89477]">스턴 적중</div>
-                    <div className="font-bold text-[#FFA598]">
+                    <div className="font-black text-sm text-[#FFA598]">
                       +{previewHeroDerived.derived.stunAccuracyPct}%
                     </div>
                   </div>
-                  <div className="p-2 rounded bg-[#120D0A] border border-[#3C2D1F]">
+                  <div className="p-2.5 rounded-lg bg-[#120D0A] border border-[#4D3B28]">
                     <div className="text-[#A89477]">스턴 저항</div>
-                    <div className="font-bold text-[#86EFAC]">
+                    <div className="font-black text-sm text-[#86EFAC]">
                       {previewHeroDerived.derived.stunResistPct}%
                     </div>
                   </div>
                 </div>
 
-                <div className="p-2 rounded bg-[#14231B] border border-[#447D5B] text-[11px] flex items-center justify-between">
-                  <span className="text-[#B8EAD0]">전투 피해 흡혈</span>
-                  <strong className="text-[#5ED098]">+{rpgTotals.lifeStealPct}%</strong>
+                <div className="p-2.5 rounded-lg bg-[#14231B] border border-[#447D5B] text-[11px] flex items-center justify-between">
+                  <span className="text-[#B8EAD0] font-bold">전투 피해 흡혈</span>
+                  <strong className="text-[#5ED098] text-xs">+{rpgTotals.lifeStealPct}%</strong>
                 </div>
               </div>
             )}
@@ -1055,27 +1158,38 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
       {subTab === 'FORMATIONS' && (
         <div
           data-testid="training-formations-panel"
-          className="rounded-xl bg-[#1A120D] border border-[#5C4429] p-4 space-y-4"
+          className="rounded-xl bg-gradient-to-b from-[#1F160F] to-[#140E0A] border-2 border-[#7E5D36] overflow-hidden shadow-xl"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4D3A27] pb-2.5">
-            <div>
-              <h2 className="text-sm font-extrabold text-[#FFF1D6] flex items-center gap-1.5">
-                <Compass className="w-4 h-4 text-[#F5B041]" />
-                <span>진형 진(眞)·극(極) 등급 전환 · 조각 제작 · Lv 연마</span>
-              </h2>
-              <p className="text-[11px] text-[#C8B598] mt-0.5">
-                뽑기에서 얻은 진형 조각으로 미해금 진형을 제작하고, 극(極) 등급 개방 시 기존 진(眞) 진형보다 소폭(+2.5%·치명+1) 강화됩니다.
-              </p>
+          <div className="relative p-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#4D3A27]">
+            <SmartImg
+              src={BACKDROP_BARRACKS_ARMORY}
+              alt="진형 연마 공방"
+              className="absolute inset-0 w-full h-full object-cover opacity-30 pointer-events-none"
+            />
+            <div className="relative z-10 flex items-center gap-2.5">
+              <div className="w-10 h-10 rounded-lg overflow-hidden border border-[#D4A853]/80 bg-[#120D09] shrink-0 shadow">
+                <SmartImg src={SUPPLY_ART.flagHeavyCav} alt="진형 군기" className="w-full h-full object-cover" />
+              </div>
+              <div>
+                <h2 className="text-sm font-extrabold text-[#FFF1D6] flex items-center gap-1.5">
+                  <Compass className="w-4 h-4 text-[#F5B041]" />
+                  <span>진형 진(眞)·극(極) 등급 · 조각 제작 · Lv 연마</span>
+                </h2>
+                <p className="text-[11px] text-[#C8B598] mt-0.5">
+                  조각으로 미해금 진형 제작 · 극(極) 개방 시 전 능력치 추가 상승
+                </p>
+              </div>
             </div>
-            <div className="text-xs font-mono-num text-[#DFC8AA]">
-              은화 <strong className="text-[#F5C469]">{gold.toLocaleString()}</strong> · 목재{' '}
-              <strong className="text-[#9BE8BA]">{wood}</strong> · 석재{' '}
+            <div className="relative z-10 text-xs font-mono-num text-[#DFC8AA] rounded-lg bg-[#120C08]/85 border border-[#5E462B] px-3 py-1.5">
+              은화 <strong className="text-[#F5C469]">{gold.toLocaleString()}</strong> · 목{' '}
+              <strong className="text-[#9BE8BA]">{wood}</strong> · 석{' '}
               <strong className="text-[#B3D7FF]">{stone}</strong> · 증표{' '}
-              <strong className="text-[#5ED098]">{trainingTokens}</strong> · 진형 조각{' '}
-              <strong data-testid="training-formation-fragments" className="text-[#FDE047]">{formationFragments}</strong>개
+              <strong className="text-[#5ED098]">{trainingTokens}</strong> · 조각{' '}
+              <strong data-testid="training-formation-fragments" className="text-[#FDE047]">{formationFragments}</strong>
             </div>
           </div>
 
+          <div className="p-4 space-y-4">
           <div className="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 gap-3">
             {ALL_FORMATION_IDS.map((fid) => {
               const f = FORMATIONS[fid];
@@ -1115,58 +1229,56 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                 <div
                   key={fid}
                   data-testid={`training-formation-${fid}`}
-                  className={`rounded-xl border p-3.5 flex flex-col justify-between gap-2.5 ${
+                  className={`rounded-xl border-2 overflow-hidden flex flex-col justify-between shadow-lg ${
                     isUnlocked
                       ? gradeTier === 'GEUK'
-                        ? 'bg-[#17120C] border-[#D4A853]'
-                        : 'bg-[#120D0A] border-[#5E4730]'
-                      : 'bg-[#171215] border-[#5B4578]/75'
+                        ? 'bg-[#19130C] border-[#D4A853]'
+                        : 'bg-[#140F0B] border-[#6E5333]'
+                      : 'bg-[#18121B] border-[#664B8A]'
                   }`}
                 >
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <FormationShapeIcon formationId={fid} active={gradeTier === 'GEUK'} className="w-7 h-7 shrink-0" />
-                        <div className="min-w-0">
-                          <div className="text-xs font-extrabold text-[#FFF1D6] flex items-center gap-1.5 flex-wrap">
-                            <span className="truncate">{f.name}</span>
-                            {isUnlocked ? (
-                              <>
-                                <span
-                                  className="text-[10.5px] font-mono-num font-black"
-                                  style={{ color: fGrade.color }}
-                                >
-                                  {fGrade.grade} (Lv.{fLv})
-                                </span>
-                                <span
-                                  className={`text-[10px] font-black px-1.5 py-0.5 rounded border ${
-                                    gradeTier === 'GEUK'
-                                      ? 'bg-[#362510] border-[#F5C469] text-[#FFE08A]'
-                                      : 'bg-[#1A1612] border-[#6E5333] text-[#DFC8AA]'
-                                  }`}
-                                >
-                                  {gradeTier === 'GEUK' ? '극(極)' : '진(眞)'}
-                                </span>
-                              </>
-                            ) : (
-                              <span className="text-[10px] font-bold text-[#D8B4FE] inline-flex items-center gap-0.5">
-                                <Lock className="w-3 h-3" /> 미해금
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[10.5px] text-[#E0B96B]">{f.roleTag}</div>
+                  <div
+                    className="px-3 py-1.5 flex items-center justify-between gap-2 border-b border-black/40"
+                    style={{
+                      background: !isUnlocked
+                        ? 'linear-gradient(135deg, #4B2A73 0%, #2B1745 100%)'
+                        : gradeTier === 'GEUK'
+                        ? 'linear-gradient(135deg, #B47B17 0%, #6D4408 100%)'
+                        : 'linear-gradient(135deg, #5A4125 0%, #372614 100%)',
+                    }}
+                  >
+                    <span className="text-xs font-extrabold text-[#FFF7E2] truncate">
+                      {f.name}
+                    </span>
+                    {isUnlocked ? (
+                      <span className="text-[10.5px] font-mono-num font-black text-[#FFE89E] shrink-0">
+                        {fGrade.grade} Lv.{fLv} · {gradeTier === 'GEUK' ? '극(極)' : '진(眞)'}
+                      </span>
+                    ) : (
+                      <span className="text-[10.5px] font-bold text-[#E9D5FF] inline-flex items-center gap-0.5 shrink-0">
+                        <Lock className="w-3 h-3" /> 미해금
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="p-3 space-y-2 flex-1">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-12 h-12 rounded-xl border border-[#8E6A3D]/80 bg-gradient-to-b from-[#281C12] to-[#140E09] flex items-center justify-center shrink-0 shadow">
+                        <FormationShapeIcon formationId={fid} active={gradeTier === 'GEUK'} className="w-8 h-8" />
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="text-[11px] font-bold text-[#E0B96B] truncate">{f.roleTag}</div>
+                        <div className="text-[10.5px] text-[#86EFAC] truncate">
+                          우위: {f.beatsList.map((id) => FORMATIONS[id].name.split(' ')[0]).join(' · ')}
+                        </div>
+                        <div className="text-[10.5px] text-[#A8C9F0] truncate">
+                          {f.frontBonusLabel} / {f.backBonusLabel}
                         </div>
                       </div>
                     </div>
-
-                    <p className="text-[11px] text-[#CBB89A] leading-snug">{f.description}</p>
-                    <div className="text-[10.5px] text-[#86EFAC]">
-                      상성 우위: {f.beatsList.map((id) => FORMATIONS[id].name).join(' · ')}
-                    </div>
-                    <div className="text-[10.5px] text-[#A8C9F0]">
-                      {f.frontBonusLabel} / {f.backBonusLabel}
-                    </div>
+                    <p className="text-[11px] text-[#CBB89A] leading-snug line-clamp-2">{f.description}</p>
                   </div>
+                  <div className="px-3 pb-3">
 
                   {!isUnlocked ? (
                     <div className="space-y-1.5">
@@ -1276,6 +1388,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                       )}
                     </div>
                   )}
+                  </div>
                 </div>
               );
             })}
@@ -1356,52 +1469,66 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                       <div
                         key={w.id}
                         data-testid={`geuksal-weapon-${w.id}`}
-                        className={`rounded-lg border p-3 flex flex-col justify-between gap-2 ${
+                        className={`rounded-xl border-2 overflow-hidden flex flex-col justify-between shadow-lg ${
                           isConverted
                             ? 'bg-gradient-to-b from-[#2A1715] to-[#1A100F] border-[#E86D52]'
-                            : 'bg-[#19130E] border-[#4A3828]'
+                            : 'bg-[#19130E] border-[#5D432B]'
                         }`}
                       >
-                        <div className="space-y-1">
-                          <div className="flex items-center justify-between gap-1.5">
-                            <span className="text-xs font-extrabold text-[#FFF3D6] truncate">
-                              {isConverted ? `극살 · ${w.name}` : w.name}
-                            </span>
-                            <span
-                              className={`text-[10px] font-mono-num font-bold px-1.5 py-0.5 rounded shrink-0 ${
-                                isConverted
-                                  ? 'bg-[#4E1E17] text-[#FFA896]'
-                                  : 'bg-[#120D09] text-[#A89780]'
-                              }`}
-                            >
-                              {isConverted ? `극살 Lv.${wLv}` : `일반 Lv.${wLv}`}
-                            </span>
-                          </div>
-                          <div className="text-[10.5px] text-[#E5BC66]">공명 진형: {matchedLabels}</div>
-                          <p className="text-[10.5px] text-[#C8B598] leading-snug">{w.description}</p>
+                        <div
+                          className="px-2.5 py-1.5 flex items-center justify-between gap-1.5 border-b border-black/40"
+                          style={{
+                            background: isConverted
+                              ? 'linear-gradient(135deg, #B93224 0%, #681810 100%)'
+                              : 'linear-gradient(135deg, #564028 0%, #342617 100%)',
+                          }}
+                        >
+                          <span className="text-xs font-extrabold text-[#FFF5E2] truncate">
+                            {isConverted ? `극살 · ${w.name}` : w.name}
+                          </span>
+                          <span className="text-[10px] font-mono-num font-black px-1.5 py-0.5 rounded bg-black/40 text-[#FFE2BD] shrink-0">
+                            {isConverted ? `극살 Lv.${wLv}` : `일반 Lv.${wLv}`}
+                          </span>
                         </div>
 
-                        <button
-                          type="button"
-                          data-testid={`convert-geuksal-${w.id}`}
-                          disabled={!canConvert}
-                          onClick={() => {
-                            if (!onConvertFormationWeaponGeuksal) return;
-                            const res = onConvertFormationWeaponGeuksal(w.id);
-                            setFeedback(res.message);
-                          }}
-                          className={`w-full py-1.5 px-2 rounded-lg text-[11px] font-bold border whitespace-nowrap ${
-                            isConverted
-                              ? 'bg-[#2B1B18] border-[#E86D52]/70 text-[#FFB8A8] cursor-default'
-                              : canConvert
-                              ? 'bg-[#8F2B1E] hover:bg-[#B03526] border-[#FCA5A5]/70 text-white cursor-pointer'
-                              : 'bg-[#171210] border-[#382C26] text-[#7D6C58] cursor-not-allowed'
-                          }`}
-                        >
-                          {isConverted
-                            ? '극살류 형태 적용 중'
-                            : `극살류 변환 (조각 ${GEUKSAL_WEAPON_FRAGMENT_COST} · ${GEUKSAL_WEAPON_GOLD_COST.toLocaleString()}은)`}
-                        </button>
+                        <div className="p-2.5 flex items-start gap-2.5 flex-1">
+                          <ItemArt
+                            name={w.name}
+                            slot="WEAPON"
+                            rarity={isConverted ? 'MYTHIC' : 'EPIC'}
+                            size="xs"
+                          />
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="text-[10.5px] font-bold text-[#E5BC66] truncate">
+                              공명: {matchedLabels}
+                            </div>
+                            <p className="text-[10.5px] text-[#C8B598] leading-snug line-clamp-2">{w.description}</p>
+                          </div>
+                        </div>
+
+                        <div className="px-2.5 pb-2.5">
+                          <button
+                            type="button"
+                            data-testid={`convert-geuksal-${w.id}`}
+                            disabled={!canConvert}
+                            onClick={() => {
+                              if (!onConvertFormationWeaponGeuksal) return;
+                              const res = onConvertFormationWeaponGeuksal(w.id);
+                              setFeedback(res.message);
+                            }}
+                            className={`w-full py-1.5 px-2 rounded-lg text-[11px] font-bold border whitespace-nowrap ${
+                              isConverted
+                                ? 'bg-[#2B1B18] border-[#E86D52]/70 text-[#FFB8A8] cursor-default'
+                                : canConvert
+                                ? 'bg-[#8F2B1E] hover:bg-[#B03526] border-[#FCA5A5]/70 text-white cursor-pointer'
+                                : 'bg-[#171210] border-[#382C26] text-[#7D6C58] cursor-not-allowed'
+                            }`}
+                          >
+                            {isConverted
+                              ? '극살류 형태 적용 중'
+                              : `극살류 변환 (조각 ${GEUKSAL_WEAPON_FRAGMENT_COST} · ${GEUKSAL_WEAPON_GOLD_COST.toLocaleString()}은)`}
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
@@ -1409,6 +1536,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
               </div>
             );
           })()}
+          </div>
         </div>
       )}
 
@@ -1418,29 +1546,38 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
           {/* Orb Engraving Panel */}
           <div
             data-testid="training-orb-panel"
-            className="@xl:col-span-6 rounded-xl bg-[#1A1524] border border-[#6E4D99] p-4 space-y-3"
+            className="@xl:col-span-6 relative overflow-hidden rounded-xl bg-gradient-to-b from-[#21182E] to-[#150F1E] border-2 border-[#7E57B5] p-4 space-y-3 shadow-xl"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4B366B] pb-2.5">
-              <div>
-                <h2 className="text-sm font-extrabold text-[#F3E8FF] flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4 text-[#C084FC]" />
-                  <span>성혼보주 각인 (장수 능력치 영구 강화)</span>
-                </h2>
-                <p className="text-[11px] text-[#C8B4E3] mt-0.5">
-                  보유한 성혼보주를 장수에게 각인해 무력·지력·통솔·민첩을 영구 강화합니다.
-                </p>
+            <SmartImg
+              src={BACKDROP_IMPERIAL_SCROLL}
+              alt="성혼보주 제단"
+              className="absolute inset-0 w-full h-full object-cover opacity-15 pointer-events-none"
+            />
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-[#4B366B] pb-2.5">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-lg border border-[#C084FC]/70 bg-[#1B1228] flex items-center justify-center shrink-0">
+                  <OrbArt grade="MYTHIC" size="xs" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-extrabold text-[#F3E8FF] flex items-center gap-1.5">
+                    <span>성혼보주 각인 (영구 능력치 승화)</span>
+                  </h2>
+                  <p className="text-[11px] text-[#C8B4E3] mt-0.5">
+                    성혼보주를 각인해 무력·지력·통솔·민첩을 영구 강화
+                  </p>
+                </div>
               </div>
-              <span className="text-xs font-mono-num font-bold text-[#E9D5FF]">
+              <span className="text-xs font-mono-num font-black px-2.5 py-1 rounded bg-[#140E1C] border border-[#6E4D99] text-[#E9D5FF]">
                 보유 {totalOrbsOwned}개
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="relative z-10 flex flex-wrap items-center gap-2">
               <span className="text-xs font-bold text-[#D8B4FE]">각인 대상:</span>
               <select
                 value={activeHero?.id ?? ''}
                 onChange={(e) => setSelectedHeroId(e.target.value)}
-                className="flex-1 rounded-lg bg-[#120E1A] border border-[#5B4578] px-2.5 py-1.5 text-xs font-bold text-[#FAF5FF]"
+                className="flex-1 rounded-lg bg-[#120E1A] border border-[#6E4D99] px-2.5 py-1.5 text-xs font-bold text-[#FAF5FF]"
               >
                 {ownedHeroes.map((h) => (
                   <option key={h.id} value={h.id}>
@@ -1454,7 +1591,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
               const orbBonus = getHeroOrbBonusStats(activeHero);
               const tpl = HERO_TEMPLATES[activeHero.id];
               return (
-                <div className="space-y-3">
+                <div className="relative z-10 space-y-3">
                   <div className="grid grid-cols-2 @sm:grid-cols-4 gap-1.5">
                     {(
                       [
@@ -1473,7 +1610,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                           onClick={() => setSelectedOrbStat(st.key)}
                           className={`py-2 px-2 rounded-lg border text-xs font-bold cursor-pointer whitespace-nowrap ${
                             active
-                              ? 'bg-[#4C2C7A] border-[#C084FC] text-white'
+                              ? 'bg-gradient-to-b from-[#61389A] to-[#42236E] border-[#D8B4FE] text-white shadow'
                               : 'bg-[#120E1A] border-[#3F2E59] text-[#C4B5DC]'
                           }`}
                         >
@@ -1509,17 +1646,17 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                               setFeedback(res.reason ?? '보주를 사용할 수 없습니다.');
                             }
                           }}
-                          className={`p-2 rounded-lg border flex flex-col items-center text-center gap-1 ${
+                          className={`p-2 rounded-xl border-2 flex flex-col items-center text-center gap-1.5 transition-all ${
                             canUse
-                              ? 'bg-[#261B38] hover:bg-[#362750] border-[#A855F7]/75 cursor-pointer'
+                              ? 'bg-gradient-to-b from-[#2C1F42] to-[#1A1328] hover:brightness-115 border-[#B574F8]/85 cursor-pointer shadow'
                               : 'bg-[#14101D] border-[#2C243B] opacity-50 cursor-not-allowed'
                           }`}
                         >
-                          <OrbArt grade={grade} size="xs" />
-                          <span className="text-[10.5px] font-bold text-[#F3E8FF] leading-tight">
+                          <OrbArt grade={grade} size="sm" />
+                          <span className="text-[10.5px] font-extrabold text-[#F3E8FF] leading-tight">
                             {def.name.replace(' 성혼보주', '')} +{def.statGain}
                           </span>
-                          <span className="text-[10px] font-mono-num text-[#FDE047]">
+                          <span className="text-[10px] font-mono-num font-bold text-[#FDE047] px-1.5 py-0.5 rounded bg-black/40">
                             {qty}개
                           </span>
                         </button>
@@ -1531,28 +1668,32 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
             })()}
           </div>
 
-          {/* Permanent Hero Stat Enhancement Shop */}
+          {/* Permanent Hero Stat Enhancement Shop — Military Market Style */}
           <div
             data-testid="training-stat-shop-panel"
-            className="@xl:col-span-6 rounded-xl bg-[#1A120D] border border-[#6E5333] p-4 space-y-3"
+            className="@xl:col-span-6 rounded-xl bg-gradient-to-b from-[#21160F] to-[#150F0B] border-2 border-[#7E5D36] p-4 space-y-3 shadow-xl"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4D3A27] pb-2.5">
-              <div>
-                <h2 className="text-sm font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
-                  <ShoppingBag className="w-4 h-4 text-[#F5B041]" />
-                  <span>장수 능력 영구 강화 상점</span>
-                </h2>
-                <p className="text-[11px] text-[#C8B598] mt-0.5">
-                  아군 모든 장수의 기본·전투 능력치를 영구적으로 끌어올리는 군부 비전 교본입니다.
-                </p>
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-lg overflow-hidden border border-[#D4A853]/80 bg-[#120D09] shrink-0">
+                  <SmartImg src={SUPPLY_ART.book} alt="군부 교본" className="w-full h-full object-cover" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
+                    <span>장수 능력 영구 강화 상점</span>
+                  </h2>
+                  <p className="text-[11px] text-[#C8B598]">
+                    전 장수 기본·전투 능력치 영구 상승 군부 비전 교본
+                  </p>
+                </div>
               </div>
-              <span className="text-xs font-mono-num text-[#F5C469]">
+              <span className="text-xs font-mono-num text-[#F5C469] rounded-lg bg-[#120C08] border border-[#5E462B] px-2.5 py-1">
                 은화 {gold.toLocaleString()} · 위명 {fame.toLocaleString()}
               </span>
             </div>
 
             <div className="grid grid-cols-1 @sm:grid-cols-2 gap-2.5">
-              {HERO_STAT_SHOP_ITEMS.map((item) => {
+              {HERO_STAT_SHOP_ITEMS.map((item, idx) => {
                 const lv = heroStatShopLevels[item.key] ?? 0;
                 const cost = getHeroStatShopCost(item.key, lv);
                 const maxed = cost === null;
@@ -1560,47 +1701,64 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                   cost !== null &&
                   gold >= cost.gold &&
                   fame >= cost.fame;
+                const thumbSrc = [SUPPLY_ART.book, SUPPLY_ART.scroll, SUPPLY_ART.jadeSeal, SUPPLY_ART.supply][idx % 4];
                 return (
                   <div
                     key={item.key}
                     data-testid={`stat-shop-${item.key}`}
-                    className="rounded-lg bg-[#120D0A] border border-[#4D3B28] p-3 flex flex-col justify-between gap-2"
+                    className="rounded-xl bg-[#140E0A] border-2 border-[#684C2C] overflow-hidden flex flex-col justify-between shadow"
                   >
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-xs font-extrabold text-[#FFF1D6]">
-                          {item.name}
-                        </span>
-                        <span className="text-[10.5px] font-mono-num font-bold text-[#F5D689]">
-                          Lv.{lv}/{item.maxLevel}
-                        </span>
-                      </div>
-                      <div className="text-[10.5px] font-bold text-[#75D488]">
-                        {item.perLevelLabel} (누적 +{lv * item.perLevelAmount})
-                      </div>
-                      <p className="text-[11px] text-[#B9A486]">{item.description}</p>
+                    <div
+                      className="px-2.5 py-1.5 flex items-center justify-between gap-1 border-b border-black/40"
+                      style={{
+                        background: maxed
+                          ? 'linear-gradient(135deg, #215739 0%, #123320 100%)'
+                          : 'linear-gradient(135deg, #6A4C24 0%, #3E2C14 100%)',
+                      }}
+                    >
+                      <span className="text-xs font-extrabold text-[#FFF6DE] truncate">
+                        {item.name}
+                      </span>
+                      <span className="text-[10.5px] font-mono-num font-black text-[#FFE29A] shrink-0">
+                        Lv.{lv}/{item.maxLevel}
+                      </span>
                     </div>
-                    {maxed ? (
-                      <div className="py-1 text-center rounded bg-[#23392D] text-[11px] font-bold text-[#86EFAC]">
-                        최대 강화 완료
+
+                    <div className="p-2.5 flex items-center gap-2.5 flex-1">
+                      <div className="w-11 h-11 rounded-lg overflow-hidden border border-[#C89B4F]/75 bg-[#0F0B08] shrink-0 shadow">
+                        <SmartImg src={thumbSrc} alt={item.name} className="w-full h-full object-cover" />
                       </div>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={!canBuy}
-                        onClick={() => {
-                          const res = onBuyHeroStatShopItem(item.key);
-                          setFeedback(res.message);
-                        }}
-                        className={`w-full py-1.5 rounded text-[11px] font-bold whitespace-nowrap ${
-                          canBuy
-                            ? 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] text-[#17110A] cursor-pointer'
-                            : 'bg-[#1D1611] text-[#6B5D4D] cursor-not-allowed'
-                        }`}
-                      >
-                        구매 ({cost.gold}은 · 위명 {cost.fame})
-                      </button>
-                    )}
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="text-[11px] font-bold text-[#75D488] truncate">
+                          {item.perLevelLabel} (누적 +{lv * item.perLevelAmount})
+                        </div>
+                        <p className="text-[10.5px] text-[#B9A486] line-clamp-2">{item.description}</p>
+                      </div>
+                    </div>
+
+                    <div className="px-2.5 pb-2.5">
+                      {maxed ? (
+                        <div className="py-1.5 text-center rounded-lg bg-[#23392D] text-[11px] font-bold text-[#86EFAC]">
+                          최대 강화 완료
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={!canBuy}
+                          onClick={() => {
+                            const res = onBuyHeroStatShopItem(item.key);
+                            setFeedback(res.message);
+                          }}
+                          className={`w-full py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap ${
+                            canBuy
+                              ? 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] hover:brightness-110 text-[#17110A] cursor-pointer shadow'
+                              : 'bg-[#1D1611] text-[#6B5D4D] cursor-not-allowed'
+                          }`}
+                        >
+                          구매 ({cost.gold}은 · 위명 {cost.fame})
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -1612,22 +1770,33 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
       {/* TAB 5: TRAINING GROUND SKILL 3-PICK-1 & LOADOUT */}
       {subTab === 'SKILLS' && (
         <div className="space-y-4">
-          <div className="rounded-xl bg-[#1D130E] border border-[#7A5934] p-4 space-y-3">
+          <div className="relative overflow-hidden rounded-xl bg-gradient-to-b from-[#21160F] to-[#150E0A] border-2 border-[#8A673B] p-4 space-y-3 shadow-xl">
+            <SmartImg
+              src={BACKDROP_IMPERIAL_SCROLL}
+              alt="연무 비전 수련"
+              className="absolute inset-0 w-full h-full object-cover opacity-20 pointer-events-none"
+            />
+            <div className="relative z-10 space-y-3">
             {onDrawTrainingSkillChoices ? (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="text-sm font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
-                      <Sparkles className="w-4 h-4 text-[#F5B041]" />
-                      연무장 실전 비전 수련 ({trainingSkillCatalog.length}종 · 누적 {trainingGachaPullCount}회)
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-11 h-11 rounded-lg overflow-hidden border border-[#D4A853]/85 bg-[#120D09] shrink-0 shadow">
+                      <SmartImg src={SUPPLY_ART.book} alt="비전 병서" className="w-full h-full object-cover" />
                     </div>
-                    <p className="text-[11px] text-[#D2BEA0]">
-                      은화 {TRAINING_SKILL_DRAW_COST.gold.toLocaleString()} + 연무 증표 {TRAINING_SKILL_DRAW_COST.trainingTokens}개를 소모해 선택 장수가 미보유한 연무장 스킬 3종을 제시받고 1종을 직접 선택해 습득합니다. (최대 {MAX_TRAINING_SKILLS}슬롯 장착)
-                    </p>
+                    <div className="space-y-0.5">
+                      <div className="text-sm font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
+                        <Sparkles className="w-4 h-4 text-[#F5B041]" />
+                        연무장 실전 비전 수련 ({trainingSkillCatalog.length}종 · 누적 {trainingGachaPullCount}회)
+                      </div>
+                      <p className="text-[11px] text-[#D2BEA0]">
+                        은화 {TRAINING_SKILL_DRAW_COST.gold.toLocaleString()} + 증표 {TRAINING_SKILL_DRAW_COST.trainingTokens}개로 미보유 비전 3종 중 1종 습득 (최대 {MAX_TRAINING_SKILLS}슬롯)
+                      </p>
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <div className="rounded-lg bg-[#120D0A] border border-[#5A422B] px-2.5 py-1.5 text-[11px] font-mono-num text-[#DFCAA2]">
+                    <div className="rounded-lg bg-[#120D0A]/90 border border-[#5A422B] px-2.5 py-1.5 text-[11px] font-mono-num text-[#DFCAA2]">
                       은화 <strong className={gold >= TRAINING_SKILL_DRAW_COST.gold ? 'text-[#F5C469]' : 'text-[#FF8A80]'}>{gold.toLocaleString()}</strong>/{TRAINING_SKILL_DRAW_COST.gold} · 증표{' '}
                       <strong className={trainingTokens >= TRAINING_SKILL_DRAW_COST.trainingTokens ? 'text-[#5ED098]' : 'text-[#FF8A80]'}>{trainingTokens}</strong>/{TRAINING_SKILL_DRAW_COST.trainingTokens}
                     </div>
@@ -1676,10 +1845,10 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                         {HERO_TEMPLATES[pendingSkillChoices.heroId]?.name ?? pendingSkillChoices.heroId} 전수 후보 ({pendingSkillChoices.choices.length}종 중 1개 선택)
                       </div>
                       <span className="text-[11px] text-[#B9A486]">
-                        선택 즉시 습득 · 빈 연무 슬롯이 있으면 자동 장착됩니다
+                        선택 즉시 습득 · 빈 슬롯 자동 장착
                       </span>
                     </div>
-                    <div className="grid grid-cols-1 @lg:grid-cols-3 gap-2.5">
+                    <div className="grid grid-cols-1 @lg:grid-cols-3 gap-3">
                       {pendingSkillChoices.choices.map((choice) => {
                         const sk = SKILLS[choice.skillId];
                         if (!sk) return null;
@@ -1689,26 +1858,39 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                           <div
                             key={choice.skillId}
                             data-testid={`training-choice-card-${choice.skillId}`}
-                            className="rounded-xl bg-[#140E0A] border p-3 flex flex-col justify-between gap-2.5 shadow"
-                            style={{ borderColor: `${gradeColor}99` }}
+                            className="rounded-xl bg-[#140E0A] border-2 overflow-hidden flex flex-col justify-between shadow-lg"
+                            style={{ borderColor: `${gradeColor}BB` }}
                           >
-                            <div className="space-y-1.5">
-                              <div className="flex items-center justify-between gap-1.5">
-                                <span
-                                  className="text-[10.5px] font-mono-num font-black"
-                                  style={{ color: gradeColor }}
-                                >
-                                  {getSkillBookGradeLabel(choice.grade)} · {getSkillGradeBadgeLabel(choice.initialLevel)}
-                                </span>
-                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#261C14] border border-[#5C4429] text-[#E6D6BC]">
-                                  {details.familyLabel}
-                                </span>
-                              </div>
-                              <div className="text-sm font-extrabold text-[#FFF3DD]">
-                                {sk.name}
-                              </div>
-                              <div className="text-[10.5px] font-mono-num text-[#B7C9D9]">
-                                {details.damageTypeLabel} · 사거리 {sk.range === 0 ? '자신/전군' : sk.range} · 범위 {sk.aoeRadius === 0 ? '단일' : `주위 ${sk.aoeRadius}칸`}
+                            <div
+                              className="px-3 py-1.5 flex items-center justify-between gap-1.5 border-b border-black/40"
+                              style={{
+                                background: `linear-gradient(135deg, ${gradeColor}44 0%, #1F150E 100%)`,
+                              }}
+                            >
+                              <span
+                                className="text-[10.5px] font-mono-num font-black"
+                                style={{ color: gradeColor }}
+                              >
+                                {getSkillBookGradeLabel(choice.grade)} · {getSkillGradeBadgeLabel(choice.initialLevel)}
+                              </span>
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-black/45 border border-[#5C4429] text-[#E6D6BC]">
+                                {details.familyLabel}
+                              </span>
+                            </div>
+
+                            <div className="p-3 space-y-2 flex-1">
+                              <div className="flex items-center gap-2.5">
+                                <div className="w-11 h-11 rounded-lg overflow-hidden border border-[#C89B4F]/75 bg-[#0F0B08] shrink-0 shadow">
+                                  <SmartImg src={SUPPLY_ART.book} alt={sk.name} className="w-full h-full object-cover" />
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <div className="text-sm font-extrabold text-[#FFF3DD] truncate">
+                                    {sk.name}
+                                  </div>
+                                  <div className="text-[10.5px] font-mono-num text-[#B7C9D9]">
+                                    {details.damageTypeLabel} · 사거리 {sk.range === 0 ? '자신/전군' : sk.range} · 범위 {sk.aoeRadius === 0 ? '단일' : `주위 ${sk.aoeRadius}칸`}
+                                  </div>
+                                </div>
                               </div>
                               <p className="text-[11px] text-[#D4C3A8] leading-snug">
                                 {sk.description}
@@ -1729,14 +1911,16 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                               )}
                             </div>
 
-                            <button
-                              type="button"
-                              data-testid={`training-pick-choice-${choice.skillId}`}
-                              onClick={() => handlePickTrainingChoice(choice)}
-                              className="w-full py-2 rounded-lg bg-gradient-to-b from-[#3E8F64] to-[#21593A] hover:brightness-110 border border-[#7CE2AC]/70 text-xs font-extrabold text-white cursor-pointer"
-                            >
-                              이 스킬 습득
-                            </button>
+                            <div className="px-3 pb-3">
+                              <button
+                                type="button"
+                                data-testid={`training-pick-choice-${choice.skillId}`}
+                                onClick={() => handlePickTrainingChoice(choice)}
+                                className="w-full py-2 rounded-lg bg-gradient-to-b from-[#3E8F64] to-[#21593A] hover:brightness-110 border border-[#7CE2AC]/70 text-xs font-extrabold text-white cursor-pointer shadow"
+                              >
+                                이 스킬 습득
+                              </button>
+                            </div>
                           </div>
                         );
                       })}
@@ -1815,6 +1999,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                 )}
               </>
             )}
+            </div>
           </div>
 
           <div className="grid grid-cols-1 @xl:grid-cols-12 gap-4">

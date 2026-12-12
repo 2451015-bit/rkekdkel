@@ -31,6 +31,7 @@ import {
   Wheat,
 } from 'lucide-react';
 import {
+  BACKDROP_IMPERIAL_SCROLL,
   CASTLE_BUILDINGS,
   CITADEL_AFFAIRS,
   CITADEL_COUNCIL_ORDERS,
@@ -376,6 +377,7 @@ import { QuestsAchievementsModal } from './components/QuestsAchievementsModal';
 import { WarLedgerModal } from './components/WarLedgerModal';
 import { StrategyTechModal } from './components/StrategyTechModal';
 import { ImperialEventModal } from './components/ImperialEventModal';
+import { SmartImg } from './components/SmartImg';
 import { shouldFlushSaveImmediately, writeSaveToStorage } from './utils/savePersistence';
 
 type NavTab =
@@ -7334,14 +7336,14 @@ export default function App() {
       >
         {/* Top Bar: Clean Brand + Desktop Nav + Primary Action (hidden during compact landscape battle to maximize tactical map area) */}
         {!(activeBattle && isCompactLandscape) && (
-          <header className="border-b border-[#4B3926] bg-gradient-to-r from-[#17120E] via-[#1E1711] to-[#17120E] backdrop-blur shrink-0 z-30">
+          <header className="border-b-2 border-[#6B4F2E] bg-gradient-to-r from-[#16100B] via-[#241A12] to-[#16100B] shadow-[0_6px_20px_rgba(0,0,0,0.6)] shrink-0 z-30">
             <div
               className={`max-w-[1360px] mx-auto flex items-center justify-between ${
                 isCompactLandscape
                   ? 'px-2.5 py-1 gap-2'
                   : isPhoneViewport
                   ? 'px-3 py-1.5 gap-2'
-                  : 'px-6 py-2.5 gap-6'
+                  : 'px-5 py-2 gap-4'
               }`}
             >
               {/* Zone 1: Single-line Brand Wordmark */}
@@ -7355,8 +7357,8 @@ export default function App() {
               >
                 <span
                   aria-hidden="true"
-                  className={`inline-flex items-center justify-center rounded border border-[#E7B764]/80 bg-gradient-to-b from-[#A82A24] to-[#6E1713] font-display font-black text-[#FFF1D0] shadow-inner ${
-                    isPhoneViewport ? 'w-5 h-5 text-[10px]' : 'w-6 h-6 text-xs'
+                  className={`inline-flex items-center justify-center rounded border-2 border-[#E7B764]/90 bg-gradient-to-b from-[#B22D25] to-[#6E1713] font-display font-black text-[#FFF1D0] shadow-[0_2px_8px_rgba(0,0,0,0.65)] ${
+                    isPhoneViewport ? 'w-6 h-6 text-[10px]' : 'w-7 h-7 text-xs'
                   }`}
                 >
                   漢
@@ -7364,11 +7366,11 @@ export default function App() {
                 <span>군웅전</span>
               </button>
 
-              {/* Zone 2: Horizontal Desktop/Tablet Nav Links (Moved to Bottom Tab Bar on <768px portrait mobile) */}
+              {/* Zone 2: Horizontal Desktop/Tablet Framed Game Nav Medallions (Bottom Tab Bar on <768px portrait mobile) */}
               {!isNarrowMobile ? (
                 <nav
-                  className={`flex items-center font-medium overflow-x-auto no-scrollbar min-w-0 py-0.5 ${
-                    isPhoneViewport ? 'gap-2.5 text-xs' : 'gap-6 text-sm'
+                  className={`flex items-center font-semibold overflow-x-auto no-scrollbar min-w-0 py-0.5 ${
+                    isPhoneViewport ? 'gap-1 text-[11px]' : 'gap-1.5 text-xs'
                   }`}
                 >
                   {NAV_ITEMS.map((item) => {
@@ -7381,18 +7383,23 @@ export default function App() {
                           if (item.id === 'EXPEDITION') setExpeditionViewMode(undefined);
                           setActiveTab(item.id);
                         }}
-                        className={`pb-0.5 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                        className={`inline-flex items-center gap-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 ${
+                          isPhoneViewport ? 'px-2 py-1' : 'px-2.5 py-1.5'
+                        } ${
                           active
-                            ? 'border-[#D4A853] text-[#FAF0DC]'
+                            ? 'border-[#E7B963] bg-gradient-to-b from-[#543D23] via-[#3B2A18] to-[#271B0F] text-[#FFF3D2] shadow-[0_3px_10px_rgba(212,168,83,0.28)] font-extrabold'
                             : activeBattle
-                            ? 'border-transparent text-[#5D5143] cursor-not-allowed'
-                            : 'border-transparent text-[#B4A38C] hover:text-[#FAF0DC] cursor-pointer'
+                            ? 'border-[#2B2118] bg-[#18120D] text-[#5D5143] cursor-not-allowed'
+                            : 'border-[#4D3B26]/80 bg-gradient-to-b from-[#2A1F16] to-[#1A130D] text-[#CBBAA0] hover:border-[#A68148] hover:text-[#FFF1D2] cursor-pointer'
                         }`}
                       >
-                        {isPhoneViewport ? item.compactLabel : item.label}
+                        <span className={active ? 'text-[#F5CF6E]' : 'text-[#A68C69]'}>
+                          {item.icon}
+                        </span>
+                        <span>{isPhoneViewport ? item.compactLabel : item.label}</span>
                         {item.id === 'CITADEL' && save.accumulatedSupplyDays > 0 && (
-                          <span className="ml-0.5 text-[10px] font-mono-num text-[#5ED098]">
-                            ({save.accumulatedSupplyDays})
+                          <span className="font-mono-num text-[10px] text-[#66E3A6] font-extrabold">
+                            +{save.accumulatedSupplyDays}
                           </span>
                         )}
                       </button>
@@ -7419,7 +7426,7 @@ export default function App() {
                   } ${
                     forcedLandscape
                       ? 'bg-[#1D352B] border-[#4CA97E]/80 text-[#9CF0C4]'
-                      : 'bg-[#221C16] border-[#4B3926] text-[#B8A890] hover:text-[#FAF0DC]'
+                      : 'bg-[#221912] border-[#5D472E] text-[#CBB89C] hover:text-[#FAF0DC]'
                   }`}
                 >
                   <RotateCw className="w-3.5 h-3.5" />
@@ -7428,12 +7435,12 @@ export default function App() {
                 <button
                   disabled={Boolean(activeBattle)}
                   onClick={() => setShowRecruit(true)}
-                  className={`inline-flex items-center rounded-lg font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    isPhoneViewport ? 'gap-1 px-3 py-1.5 text-xs' : 'gap-1.5 px-4 py-1.5 text-xs'
+                  className={`inline-flex items-center rounded-lg font-extrabold transition-all whitespace-nowrap shrink-0 ${
+                    isPhoneViewport ? 'gap-1 px-3 py-1.5 text-xs' : 'gap-1.5 px-3.5 py-1.5 text-xs'
                   } ${
                     activeBattle
                       ? 'bg-[#28211A] text-[#6E604F] cursor-not-allowed'
-                      : 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] hover:brightness-110 text-[#17110A] border border-[#F5D68E]/60 cursor-pointer shadow'
+                      : 'bg-gradient-to-b from-[#E5B85C] to-[#AD7E2B] hover:brightness-110 text-[#17110A] border border-[#FFE199]/75 cursor-pointer shadow-[0_3px_12px_rgba(212,168,83,0.3)]'
                   }`}
                 >
                   <UserPlus className="w-3.5 h-3.5" />
@@ -7444,68 +7451,70 @@ export default function App() {
           </header>
         )}
 
-      {/* Clean Economy & Utility Sub-bar (Wrap-safe on mobile portrait so NO buttons clip off screen!) */}
+      {/* Clean Economy & Utility Sub-bar (Framed Game Resource Medallions & Council Buttons) */}
       {!activeBattle && (
-        <div className="border-b border-[#34281B] bg-[#120F0C] shrink-0">
+        <div className="border-b border-[#463421] bg-gradient-to-r from-[#130E0A] via-[#1B140E] to-[#130E0A] shrink-0">
           <div
             className={`max-w-[1360px] mx-auto flex ${
               isNarrowMobile
                 ? 'flex-col items-stretch px-3 py-1.5 gap-1 text-xs'
                 : isCompactLandscape
-                ? 'items-center justify-between overflow-x-auto no-scrollbar px-2.5 py-1 gap-2.5 text-[11px]'
-                : 'items-center justify-between overflow-x-auto no-scrollbar px-6 py-1.5 gap-3 text-xs'
+                ? 'items-center justify-between overflow-x-auto no-scrollbar px-2.5 py-1 gap-2 text-[11px]'
+                : 'items-center justify-between overflow-x-auto no-scrollbar px-5 py-1.5 gap-2.5 text-xs'
             }`}
           >
             <div
-              className={`flex flex-wrap items-center font-mono-num text-[#B7A68E] ${
+              className={`flex flex-wrap items-center font-mono-num text-[#CBB99F] ${
                 isNarrowMobile
-                  ? 'gap-x-3 gap-y-1'
+                  ? 'gap-1.5'
                   : isPhoneViewport
-                  ? 'gap-x-2.5 whitespace-nowrap shrink-0'
-                  : 'gap-x-3.5 whitespace-nowrap shrink-0'
+                  ? 'gap-1.5 whitespace-nowrap shrink-0'
+                  : 'gap-1.5 whitespace-nowrap shrink-0'
               }`}
             >
               {!isNarrowMobile && (
-                <span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#211810] border border-[#4E3B25]">
                   {!isPhoneViewport && (
-                    <span className="text-[#C9A86A] font-sans font-semibold mr-1.5">
+                    <span className="text-[#D4A853] font-sans font-bold">
                       {formatThreeKingdomsCalendar(save.day)} ·
                     </span>
                   )}
-                  {isPhoneViewport ? '' : '제 '}
-                  <strong className="text-[#FAF0DC]">{save.day}</strong>일차 ·{' '}
-                  <span className="text-[#D4A853]">{formationSummaryLabel}</span>
+                  <span>
+                    {isPhoneViewport ? '' : '제 '}
+                    <strong className="text-[#FAF0DC]">{save.day}</strong>일 ·{' '}
+                    <span className="text-[#E7BC66] font-sans font-semibold">{formationSummaryLabel}</span>
+                  </span>
                 </span>
               )}
-              <span className="inline-flex items-center gap-0.5">
-                <Coins className="w-3.5 h-3.5 text-[#D4A853]" />
-                <strong className="text-[#D4A853]">{save.gold.toLocaleString()}</strong>
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#1E160F] border border-[#493722]">
+                <Coins className="w-3.5 h-3.5 text-[#E5B85C]" />
+                <strong className="text-[#F5CF6E]">{save.gold.toLocaleString()}</strong>
               </span>
-              <span className="inline-flex items-center gap-0.5">
-                <Ticket className="w-3.5 h-3.5 text-[#4F94D4]" />
-                <strong className="text-[#4F94D4]">{save.recruitTickets}</strong>
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#181B22] border border-[#34445B]">
+                <Ticket className="w-3.5 h-3.5 text-[#69AEEB]" />
+                <strong className="text-[#8AC4FF]">{save.recruitTickets}</strong>
               </span>
-              <span className="inline-flex items-center gap-0.5">
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#211810] border border-[#594022]">
                 <Medal className="w-3.5 h-3.5 text-[#F5B041]" />
-                <strong className="text-[#F5B041]">{save.promotionSeals}</strong>
+                <strong className="text-[#FFD078]">{save.promotionSeals}</strong>
               </span>
-              <span className="inline-flex items-center gap-0.5">
-                <Award className="w-3.5 h-3.5 text-[#4CA97E]" />
-                <strong className="text-[#4CA97E]">{save.fame.toLocaleString()}</strong>
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#14201A] border border-[#2C4E3C]">
+                <Award className="w-3.5 h-3.5 text-[#5ED098]" />
+                <strong className="text-[#7CE2AC]">{save.fame.toLocaleString()}</strong>
               </span>
-              <span className="inline-flex items-center gap-0.5">
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#181510] border border-[#3E3224]">
                 <Trees className="w-3.5 h-3.5 text-[#58B385]" />
                 <strong className="text-[#EAE2D6]">{save.wood.toLocaleString()}</strong>
               </span>
-              <span className="inline-flex items-center gap-0.5">
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#151821] border border-[#323B50]">
                 <Pickaxe className="w-3.5 h-3.5 text-[#8DA2FB]" />
                 <strong className="text-[#EAE2D6]">{save.iron.toLocaleString()}</strong>
               </span>
-              <span className="inline-flex items-center gap-0.5">
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#1B1611] border border-[#443525]">
                 <Mountain className="w-3.5 h-3.5 text-[#C6A278]" />
                 <strong className="text-[#EAE2D6]">{save.stone.toLocaleString()}</strong>
               </span>
-              <span className="inline-flex items-center gap-0.5" title="둔전 군량(식량)">
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#1E1A11] border border-[#4D4023]" title="둔전 군량(식량)">
                 <Wheat className="w-3.5 h-3.5 text-[#E5B85C]" />
                 <strong className="text-[#E5B85C]">{(save.food ?? 0).toLocaleString()}</strong>
               </span>
@@ -7514,14 +7523,14 @@ export default function App() {
             <div
               className={`flex items-center ${
                 isNarrowMobile
-                  ? 'overflow-x-auto no-scrollbar gap-3 py-0.5'
-                  : `shrink-0 ${isCompactLandscape ? 'gap-2' : isPhoneViewport ? 'gap-2.5' : 'gap-3'}`
+                  ? 'overflow-x-auto no-scrollbar gap-1.5 py-0.5'
+                  : `shrink-0 ${isCompactLandscape ? 'gap-1' : isPhoneViewport ? 'gap-1.5' : 'gap-1.5'}`
               }`}
             >
               {save.canAdvanceDay && (
                 <button
                   onClick={handleAdvanceDay}
-                  className="inline-flex items-center gap-1 rounded-md bg-[#4CA97E]/20 border border-[#4CA97E] text-[#7BE3B0] hover:bg-[#4CA97E]/30 font-semibold whitespace-nowrap shrink-0 cursor-pointer px-2.5 py-1 text-xs"
+                  className="inline-flex items-center gap-1 rounded-md bg-gradient-to-b from-[#2A5E45] to-[#1A3D2C] border border-[#5ED098] text-[#B7F7D6] hover:brightness-110 font-bold whitespace-nowrap shrink-0 cursor-pointer px-2.5 py-1 text-xs shadow-sm"
                 >
                   <SunMedium className="w-3.5 h-3.5" />
                   <span>{isPhoneViewport ? '하루' : '하루 보내기'}</span>
@@ -7532,7 +7541,7 @@ export default function App() {
                 <button
                   onClick={() => setShowEventModal(true)}
                   data-testid="open-event-btn"
-                  className="inline-flex items-center gap-1 rounded-md bg-[#A68148]/25 border border-[#D4A853] text-[#FFE4A0] hover:bg-[#A68148]/40 font-semibold whitespace-nowrap shrink-0 cursor-pointer px-2.5 py-1 text-xs"
+                  className="inline-flex items-center gap-1 rounded-md bg-gradient-to-b from-[#7C4C1D] to-[#4F2D0F] border border-[#E7BC66] text-[#FFE9B8] hover:brightness-110 font-bold whitespace-nowrap shrink-0 cursor-pointer px-2.5 py-1 text-xs shadow-sm"
                 >
                   <ScrollText className="w-3.5 h-3.5" />
                   <span>{isPhoneViewport ? '칙령' : '군주 결단'}</span>
@@ -7542,11 +7551,11 @@ export default function App() {
               <button
                 onClick={() => setShowTechModal(true)}
                 data-testid="open-tech-btn"
-                className="inline-flex items-center gap-1 text-[#F2C15A] hover:text-[#FFE39A] transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#5E472A] bg-[#241B12] hover:border-[#D4A853] text-[#F5CB70] hover:text-[#FFE7A6] transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold"
               >
                 <Compass className="w-3.5 h-3.5" />
                 <span>{isPhoneViewport ? '연구' : '패도 연구'}</span>
-                <span className="font-mono-num text-[11px] text-[#DFCAA2]">
+                <span className="font-mono-num text-[10.5px] text-[#DFCAA2]">
                   ({Object.values(save.strategyTechLevels ?? {}).reduce((s, lv) => s + (lv ?? 0), 0)}/{TOTAL_STRATEGY_TECH_MAX_LEVELS})
                 </span>
               </button>
@@ -7554,13 +7563,13 @@ export default function App() {
               <button
                 onClick={() => setShowQuestsModal(true)}
                 data-testid="open-quests-btn"
-                className="inline-flex items-center gap-1 text-[#F5DFAD] hover:text-[#FFF5DC] transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#5E472A] bg-[#241B12] hover:border-[#D4A853] text-[#F5DFAD] hover:text-[#FFF5DC] transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold"
               >
                 <ScrollText className="w-3.5 h-3.5 text-[#F2C15A]" />
                 <span>{isPhoneViewport ? '군무' : '군공·업적'}</span>
                 {claimableRewards.total > 0 && (
-                  <span className="font-mono-num text-[11px] font-bold text-[#5ED098]">
-                    ({claimableRewards.total})
+                  <span className="font-mono-num text-[10.5px] font-extrabold text-[#66E3A6]">
+                    +{claimableRewards.total}
                   </span>
                 )}
               </button>
@@ -7568,7 +7577,7 @@ export default function App() {
               <button
                 onClick={() => setShowLedgerModal(true)}
                 data-testid="open-ledger-btn"
-                className="inline-flex items-center gap-1 text-[#99D6FF] hover:text-[#D5EEFF] transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#3B526E] bg-[#18202B] hover:border-[#78B5EE] text-[#99D6FF] hover:text-[#D5EEFF] transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold"
               >
                 <Trophy className="w-3.5 h-3.5" />
                 <span>{isPhoneViewport ? '전적' : '군부 전적'}</span>
@@ -7576,15 +7585,15 @@ export default function App() {
 
               <button
                 onClick={() => setCodexTab('WEAKNESS')}
-                className="inline-flex items-center gap-1 text-[#7BE3B0] hover:text-[#B9F6D6] transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#2F5943] bg-[#14231B] hover:border-[#5ED098] text-[#7BE3B0] hover:text-[#B9F6D6] transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold"
               >
                 <ShieldAlert className="w-3.5 h-3.5" />
-                <span>{isPhoneViewport ? '설명' : '약점·전술 설명'}</span>
+                <span>{isPhoneViewport ? '설명' : '약점·전술'}</span>
               </button>
 
               <button
                 onClick={() => setCodexTab('SKILLS')}
-                className="inline-flex items-center gap-1 text-[#F5B041] hover:text-[#FFE094] transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#5D4325] bg-[#241A10] hover:border-[#F5B041] text-[#F5B041] hover:text-[#FFE094] transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold"
               >
                 <Zap className="w-3.5 h-3.5" />
                 <span>{isPhoneViewport ? '스킬' : '스킬 도감'}</span>
@@ -7592,15 +7601,15 @@ export default function App() {
 
               <button
                 onClick={() => setCodexTab('COLLECTION')}
-                className="inline-flex items-center gap-1 text-[#C6CBD4] hover:text-[#D4A853] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#4F3E2A] bg-[#1E1710] hover:border-[#D4A853] text-[#DFCAA2] hover:text-[#FFF0CE] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <BookOpen className="w-3.5 h-3.5" />
-                <span>{isPhoneViewport ? '도감' : '컬렉션·도감'}</span>
+                <span>{isPhoneViewport ? '도감' : '도감'}</span>
               </button>
 
               <button
                 onClick={() => setSave((p) => ({ ...p, soundMuted: !p.soundMuted }))}
-                className="inline-flex items-center gap-1 text-[#9EA4B0] hover:text-[#EAE6DF] whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#3E3327] bg-[#18130E] text-[#B8A890] hover:text-[#FAF0DC] whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {save.soundMuted ? (
                   <VolumeX className="w-3.5 h-3.5" />
@@ -7612,7 +7621,7 @@ export default function App() {
 
               <button
                 onClick={handleResetGame}
-                className="inline-flex items-center gap-1 text-[#8E96A4] hover:text-[#E05A47] whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#4A2E2A] bg-[#1D1311] text-[#C89C94] hover:text-[#FF8A7A] whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>{isPhoneViewport ? '새로시작' : '새로 시작'}</span>
@@ -8242,32 +8251,44 @@ export default function App() {
       )}
 
       {codexTab && (
-        <div className={`fixed inset-0 z-50 flex items-center justify-center bg-black/80 ${isPhoneViewport ? 'p-1.5' : 'p-2 @xl:p-4'}`}>
-          <div className="w-full max-w-6xl max-h-[94%] flex flex-col rounded-xl bg-[#19140F] border-2 border-[#7A5E39] shadow-2xl">
+        <div className={`fixed inset-0 z-50 flex items-center justify-center bg-black/82 backdrop-blur-xs ${isPhoneViewport ? 'p-1.5' : 'p-2 @xl:p-4'}`}>
+          <div className="w-full max-w-6xl max-h-[94%] flex flex-col rounded-xl bg-[#16100B] border-2 border-[#8F6E3E] shadow-[0_24px_60px_rgba(0,0,0,0.85)] overflow-hidden">
             <div
-              className={`flex items-center justify-between border-b border-[#493725] bg-gradient-to-r from-[#241A12] via-[#312418] to-[#241A12] shrink-0 rounded-t-xl ${
-                isPhoneViewport ? 'px-3 py-2' : 'px-4 @xl:px-5 py-2.5 @xl:py-3'
+              className={`relative overflow-hidden flex items-center justify-between border-b-2 border-[#6B4E2B] shrink-0 ${
+                isPhoneViewport ? 'px-3 py-2' : 'px-4 @xl:px-5 py-3'
               }`}
             >
-              <div className="min-w-0">
-                <h2 className={`${isPhoneViewport ? 'text-sm' : 'text-base @xl:text-xl'} font-bold text-[#F5E6C8] truncate`}>
-                  천하 병법 · 컬렉션 · 스킬 · 진형 · 오행 도감
-                </h2>
-                {!isPhoneViewport && (
-                  <p className="text-xs text-[#BDA98B] mt-0.5">
-                    전체 스킬(삼국지 기본 스킬 포함), 컬렉션 전집 달성 현황, 치명타 상한 규칙 및 상성을 확인하세요.
-                  </p>
-                )}
+              <SmartImg
+                src={BACKDROP_IMPERIAL_SCROLL}
+                alt="황실 병법 서고"
+                loading="eager"
+                className="absolute inset-0 w-full h-full object-cover opacity-40 pointer-events-none"
+              />
+              <div className="absolute inset-0 bg-gradient-to-r from-[#1A120B]/92 via-[#241910]/82 to-[#140E09]/92 pointer-events-none" />
+              <div className="relative z-10 flex items-center gap-2.5 min-w-0">
+                <span className="w-8 h-8 rounded-lg bg-gradient-to-b from-[#9E2B20] to-[#631710] border border-[#E7B963] flex items-center justify-center font-display font-black text-sm text-[#FFF2CF] shadow shrink-0">
+                  典
+                </span>
+                <div className="min-w-0">
+                  <h2 className={`${isPhoneViewport ? 'text-sm' : 'text-base @xl:text-lg'} font-extrabold text-[#FFF0CE] font-display truncate`}>
+                    천하 병법 · 컬렉션 · 스킬 · 진형 · 오행 도감
+                  </h2>
+                  {!isPhoneViewport && (
+                    <p className="text-[11px] text-[#DFCAA2] mt-0.5 truncate">
+                      전체 스킬 · 컬렉션 전집 달성 현황 · 치명타 상한 · 병종 상성
+                    </p>
+                  )}
+                </div>
               </div>
               <button
                 onClick={() => setCodexTab(null)}
-                className="p-1.5 @xl:p-2 rounded-lg text-[#9EA4B0] hover:text-white hover:bg-[#222731] transition-colors cursor-pointer shrink-0"
+                className="relative z-10 p-1.5 rounded-lg border border-[#6E5331] bg-[#241A11]/90 text-[#DFCAA2] hover:text-white hover:border-[#D4A853] transition-colors cursor-pointer shrink-0"
                 aria-label="닫기"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
-            <div className={`${isPhoneViewport ? 'p-2.5' : 'p-3 @xl:p-6'} overflow-y-auto overscroll-contain`}>
+            <div className={`${isPhoneViewport ? 'p-2.5' : 'p-3 @xl:p-5'} overflow-y-auto overscroll-contain bg-gradient-to-b from-[#17110B] to-[#110D08]`}>
               <CodexView
                 key={codexTab}
                 roster={save.roster}

@@ -10,9 +10,11 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  BACKDROP_DUEL_ARENA,
   ELEMENT_INFO,
   ENEMY_TEMPLATES,
   FORMATIONS,
+  SUPPLY_ART,
   TROOP_CLASSES,
   WEATHER_INFO,
 } from '../data/gameData';
@@ -29,6 +31,7 @@ import {
   evaluateExpeditionMatchup,
 } from '../utils/progressionLogic';
 import { HeroPortrait } from './HeroPortrait';
+import { SmartImg } from './SmartImg';
 
 interface TowerArenaPanelProps {
   save: GameSaveState;
@@ -89,24 +92,31 @@ export const TowerArenaPanel: React.FC<TowerArenaPanelProps> = ({
       {/* Left 7 Cols: 30-Floor Conquest Ladder */}
       <div className="shrink-0 max-h-[320px] sm:max-h-[360px] @xl:max-h-none @xl:col-span-7 flex flex-col min-h-0 border-b @xl:border-b-0 @xl:border-r border-[#57422B] bg-gradient-to-b from-[#130E0B] via-[#17120E] to-[#110D0A]">
         <div
-          className={`shrink-0 flex items-center justify-between gap-2 border-b border-[#433222] bg-[#19130D] ${
-            compact ? 'px-2.5 py-1.5' : 'px-4 py-2.5'
+          className={`relative overflow-hidden shrink-0 flex items-center justify-between gap-2 border-b border-[#5D4329] bg-[#19130D] ${
+            compact ? 'px-2.5 py-1.5' : 'px-4 py-3'
           }`}
         >
-          <div className="flex items-center gap-2 min-w-0">
-            <Crown className="w-4 h-4 text-[#F2C15A] shrink-0" />
+          <SmartImg
+            src={BACKDROP_DUEL_ARENA}
+            alt="천하비무탑"
+            className="absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none"
+          />
+          <div className="relative z-10 flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg border border-[#D4A853]/85 bg-gradient-to-b from-[#493218] to-[#24170A] flex items-center justify-center shrink-0 shadow">
+              <Crown className="w-4 h-4 text-[#F2C15A]" />
+            </div>
             <div className="min-w-0">
-              <div className="text-xs @xl:text-sm font-bold text-[#F6E8CC] truncate">
+              <div className="text-xs @xl:text-sm font-extrabold text-[#FFF0CE] truncate">
                 천하비무탑 · 30층 단계별 시련
               </div>
               {!compact && (
-                <div className="text-[11px] text-[#A89780] truncate">
-                  매 5층마다 수호 보스 출현 · 최초 돌파 시 등용패·명장비결·전설 병서 지급
+                <div className="text-[11px] text-[#CEB896] truncate">
+                  매 5층 수호 보스 · 등용패·명장비결·전설 병서
                 </div>
               )}
             </div>
           </div>
-          <div className="text-xs font-mono-num text-[#DFCAA2] shrink-0">
+          <div className="relative z-10 text-xs font-mono-num text-[#DFCAA2] rounded-lg bg-[#120D09]/85 border border-[#6E5333] px-2.5 py-1 shrink-0">
             돌파 <strong className="text-[#5ED098]">{highestCleared}</strong>/{MAX_TOWER_FLOORS}층
           </div>
         </div>
@@ -239,31 +249,47 @@ export const TowerArenaPanel: React.FC<TowerArenaPanelProps> = ({
             </div>
           </div>
 
-          {/* Boss & Squad Preview */}
+          {/* Boss & Squad Preview with Arena Backdrop */}
           {bossTpl && bossClass && bossElem && (
-            <div className="rounded-lg border border-[#5C432B] bg-[#18120D] p-3 space-y-2">
-              <div className="flex items-center gap-2.5">
+            <div className="relative overflow-hidden rounded-xl border-2 border-[#7E5A34] bg-[#18120D] p-3.5 space-y-2 shadow-lg">
+              <SmartImg
+                src={BACKDROP_DUEL_ARENA}
+                alt="수호 총수 결전장"
+                className="absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 pointer-events-none"
+                style={{
+                  background:
+                    'linear-gradient(90deg, rgba(18,13,9,0.88) 0%, rgba(24,16,12,0.72) 60%, rgba(16,11,8,0.92) 100%)',
+                }}
+              />
+              <div className="relative z-10 flex items-center gap-3">
                 <HeroPortrait
                   src={bossTpl.portraitUrl}
                   name={bossTpl.name}
                   element={bossTpl.element}
-                  size="sm"
-                  className="border-[#F2C15A] shrink-0"
+                  size={compact ? 'sm' : 'md'}
+                  className="border-[#F2C15A] shrink-0 shadow-lg"
                 />
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-bold text-[#FFF2D6] truncate">
-                    ★ 수호 총수 · {bossTpl.name} ({bossTpl.title})
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="text-[11px] font-extrabold text-[#F5C469] truncate">
+                    ★ 수호 총수 · {bossTpl.title}
                   </div>
-                  <div className="text-[11px] text-[#B7A68F] truncate mt-0.5">
+                  <div className="text-sm font-black text-[#FFF4DC] truncate">
+                    {bossTpl.name}
+                  </div>
+                  <div className="text-[11px] text-[#D7C4A5] truncate">
                     {bossClass.name} ·{' '}
                     <span style={{ color: bossElem.color }}>
                       {bossElem.name}({bossElem.hanja})
                     </span>{' '}
-                    · 적 총 {selectedMission.enemies.length}부대
+                    · 적 {selectedMission.enemies.length}부대
                   </div>
                 </div>
               </div>
-              <p className="text-[11px] text-[#C8B89A] italic">“{bossTpl.quote}”</p>
+              <p className="relative z-10 text-[11px] text-[#E6D6BC] italic">“{bossTpl.quote}”</p>
             </div>
           )}
 
@@ -313,24 +339,34 @@ export const TowerArenaPanel: React.FC<TowerArenaPanelProps> = ({
           </div>
 
           {/* First-Clear & Repeat Rewards */}
-          <div className="rounded-lg border border-[#56412B] bg-[#16110C] p-3 space-y-1.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-bold text-[#F5DFAD] flex items-center gap-1.5">
+          <div className="rounded-xl border-2 border-[#7E5D36] bg-[#16110C] overflow-hidden shadow">
+            <div
+              className="px-3 py-1.5 flex items-center justify-between text-xs border-b border-black/40"
+              style={{ background: 'linear-gradient(135deg, #684A23 0%, #3C2A13 100%)' }}
+            >
+              <span className="font-extrabold text-[#FFF5DD] flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-[#F2C15A]" />
                 <span>최초 제패 특별 보상</span>
               </span>
               {isFirstClearClaimed ? (
-                <span className="text-[11px] font-bold text-[#5ED098]">수령 완료</span>
+                <span className="text-[11px] font-bold text-[#7BE3B0]">수령 완료</span>
               ) : (
-                <span className="text-[11px] font-bold text-[#F2C15A]">미수령 · 1회 한정</span>
+                <span className="text-[11px] font-bold text-[#FFE29A]">미수령 · 1회 한정</span>
               )}
             </div>
-            <div className="text-xs font-semibold text-[#F6E8CC]">
-              {formatRewardBundleLabel(selectedSpec.firstClearReward)}
-            </div>
-            <div className="text-[11px] text-[#9E8E78] pt-1 border-t border-[#2E2419]">
-              반복/소탕 기본 보상: 은화 +{selectedMission.rewardsPreview.gold} · 위명 +
-              {selectedMission.rewardsPreview.fame} · 제련석 +{selectedMission.rewardsPreview.stones}
+            <div className="p-3 flex items-center gap-2.5">
+              <div className="w-11 h-11 rounded-lg overflow-hidden border border-[#D4A853]/80 bg-[#0F0B08] shrink-0 shadow">
+                <SmartImg src={SUPPLY_ART.jadeSeal} alt="비무탑 보상" className="w-full h-full object-cover" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="text-xs font-extrabold text-[#FFEBC4] truncate">
+                  {formatRewardBundleLabel(selectedSpec.firstClearReward)}
+                </div>
+                <div className="text-[11px] text-[#B7A68F] truncate">
+                  반복/소탕: 은 +{selectedMission.rewardsPreview.gold} · 위명 +
+                  {selectedMission.rewardsPreview.fame} · 석 +{selectedMission.rewardsPreview.stones}
+                </div>
+              </div>
             </div>
           </div>
 

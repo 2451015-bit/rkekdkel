@@ -22,11 +22,12 @@ import {
   pickAutoDuelStance,
   resolveDuelTurnExchange,
 } from '../data/duelArenaData';
-import { ELEMENT_INFO, TROOP_CLASSES } from '../data/gameData';
+import { BACKDROP_DUEL_ARENA, ELEMENT_INFO, TROOP_CLASSES } from '../data/gameData';
 import { formatRewardBundleLabel } from '../data/progressionData';
 import { DuelRewardPayload, DuelStanceId, GameSaveState } from '../types/game';
 import { getElementMultiplier } from '../utils/combatMath';
 import { HeroPortrait } from './HeroPortrait';
+import { SmartImg } from './SmartImg';
 
 interface DuelArenaPanelProps {
   save: GameSaveState;
@@ -261,24 +262,31 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
       {/* Left 7 Cols: Prestige Header + 10-Stage Duel Ladder */}
       <div className="shrink-0 max-h-[320px] sm:max-h-[360px] @xl:max-h-none @xl:col-span-7 flex flex-col min-h-0 border-b @xl:border-b-0 @xl:border-r border-[#57422B] bg-gradient-to-b from-[#130E0B] via-[#17120E] to-[#110D0A]">
         <div
-          className={`shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-[#433222] bg-[#19130D] ${
-            compact ? 'px-2.5 py-1.5' : 'px-4 py-2.5'
+          className={`relative overflow-hidden shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-[#5D4329] bg-[#19130D] ${
+            compact ? 'px-2.5 py-1.5' : 'px-4 py-3'
           }`}
         >
-          <div className="flex items-center gap-2 min-w-0">
-            <Swords className="w-4 h-4 text-[#F2C15A] shrink-0" />
+          <SmartImg
+            src={BACKDROP_DUEL_ARENA}
+            alt="천하 일기토 결투장"
+            className="absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none"
+          />
+          <div className="relative z-10 flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg border border-[#C882F5] bg-[#281838] flex items-center justify-center shrink-0 shadow">
+              <Swords className="w-4 h-4 text-[#E4B8FF]" />
+            </div>
             <div className="min-w-0">
-              <div className="text-xs @xl:text-sm font-bold text-[#F6E8CC] truncate">
+              <div className="text-xs @xl:text-sm font-extrabold text-[#FFF0CE] truncate">
                 천하 일기토 결투장 · {prestige.title} ({prestige.hanja})
               </div>
               {!compact && (
-                <div className="text-[11px] text-[#A89780] truncate">
+                <div className="text-[11px] text-[#CEB896] truncate">
                   {prestige.bonusDesc} · 일일 반복 상금 {dailyRemaining}/{MAX_DAILY_DUEL_WINS}회 남음
                 </div>
               )}
             </div>
           </div>
-          <div className="text-xs font-mono-num text-[#DFCAA2] shrink-0">
+          <div className="relative z-10 text-xs font-mono-num text-[#DFCAA2] rounded-lg bg-[#120D09]/85 border border-[#6E5333] px-2.5 py-1 shrink-0">
             제패 <strong className="text-[#5ED098]">{clearedCount}</strong>/{DUEL_STAGES.length}관문
           </div>
         </div>
@@ -468,67 +476,86 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
               </div>
             </div>
 
-            {/* Face-off Comparison */}
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="rounded-lg border border-[#2D553D] bg-[#131F18] p-2.5 space-y-1.5">
-                <div className="flex items-center gap-2">
-                  <HeroPortrait
-                    src={activeCandidate.profile.portraitUrl}
-                    name={activeCandidate.profile.name}
-                    element={activeCandidate.profile.element}
-                    promotionTier={activeCandidate.hero.promotionTier ?? 0}
-                    size="xs"
-                  />
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-[#E6FFF2] truncate">
-                      {activeCandidate.profile.name}
+            {/* Face-off Comparison inside Painted Duel Ring */}
+            <div className="relative overflow-hidden rounded-xl border-2 border-[#7E5D36] bg-[#130E0A] p-3 shadow-xl">
+              <SmartImg
+                src={BACKDROP_DUEL_ARENA}
+                alt="일기토 격전장"
+                className="absolute inset-0 w-full h-full object-cover opacity-40 pointer-events-none"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 pointer-events-none"
+                style={{
+                  background:
+                    'radial-gradient(circle at 50% 45%, rgba(20,14,10,0.45) 0%, rgba(12,9,7,0.88) 100%)',
+                }}
+              />
+              <div className="relative z-10 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                <div className="rounded-xl border border-[#3E7E58] bg-[#101C15]/90 p-2.5 space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <HeroPortrait
+                      src={activeCandidate.profile.portraitUrl}
+                      name={activeCandidate.profile.name}
+                      element={activeCandidate.profile.element}
+                      promotionTier={activeCandidate.hero.promotionTier ?? 0}
+                      size={compact ? 'xs' : 'sm'}
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold text-[#E6FFF2] truncate">
+                        {activeCandidate.profile.name}
+                      </div>
+                      <div className="text-[10px] font-mono-num text-[#8CDCB2]">
+                        Lv.{activeCandidate.profile.level} · {playerElem?.name}
+                      </div>
                     </div>
-                    <div className="text-[10px] font-mono-num text-[#8CDCB2]">
-                      Lv.{activeCandidate.profile.level} · {playerElem?.name}
+                  </div>
+                  <div className="text-[11px] font-mono-num text-[#CFEAD9] space-y-0.5">
+                    <div>체력 {activeCandidate.profile.maxHp.toLocaleString()}</div>
+                    <div>
+                      공 {activeCandidate.profile.atk} · 책 {activeCandidate.profile.mag}
+                    </div>
+                    <div>
+                      방 {activeCandidate.profile.def} · 속 {activeCandidate.profile.spd}
+                    </div>
+                    <div className="text-[#F5D689] font-bold">
+                      전력 {activeCandidate.profile.power.toLocaleString()}
                     </div>
                   </div>
                 </div>
-                <div className="text-[11px] font-mono-num text-[#CFEAD9] space-y-0.5">
-                  <div>체력 {activeCandidate.profile.maxHp.toLocaleString()}</div>
-                  <div>
-                    공 {activeCandidate.profile.atk} · 책 {activeCandidate.profile.mag}
-                  </div>
-                  <div>
-                    방 {activeCandidate.profile.def} · 속 {activeCandidate.profile.spd}
-                  </div>
-                  <div className="text-[#F5D689]">
-                    전력 {activeCandidate.profile.power.toLocaleString()}
-                  </div>
-                </div>
-              </div>
 
-              <div className="rounded-lg border border-[#5D2923] bg-[#211311] p-2.5 space-y-1.5">
-                <div className="flex items-center gap-2">
-                  <HeroPortrait
-                    src={enemyProfile.portraitUrl}
-                    name={enemyProfile.name}
-                    element={enemyProfile.element}
-                    size="xs"
-                  />
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-[#FFE8E3] truncate">
-                      {enemyProfile.name}
-                    </div>
-                    <div className="text-[10px] font-mono-num text-[#F2A699]">
-                      Lv.{enemyProfile.level} · {enemyElem.name}
-                    </div>
-                  </div>
+                <div className="w-8 h-8 rounded-full border-2 border-[#F2C15A] bg-gradient-to-b from-[#78221A] to-[#3B0F0B] flex items-center justify-center text-[10px] font-black text-[#FFE9B3] shadow-lg shrink-0">
+                  VS
                 </div>
-                <div className="text-[11px] font-mono-num text-[#F4D0C9] space-y-0.5">
-                  <div>체력 {enemyProfile.maxHp.toLocaleString()}</div>
-                  <div>
-                    공 {enemyProfile.atk} · 책 {enemyProfile.mag}
+
+                <div className="rounded-xl border border-[#8A3B31] bg-[#1E100E]/90 p-2.5 space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <HeroPortrait
+                      src={enemyProfile.portraitUrl}
+                      name={enemyProfile.name}
+                      element={enemyProfile.element}
+                      size={compact ? 'xs' : 'sm'}
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold text-[#FFE8E3] truncate">
+                        {enemyProfile.name}
+                      </div>
+                      <div className="text-[10px] font-mono-num text-[#F2A699]">
+                        Lv.{enemyProfile.level} · {enemyElem.name}
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    방 {enemyProfile.def} · 속 {enemyProfile.spd}
-                  </div>
-                  <div className="text-[#FF9E8E]">
-                    전력 {enemyProfile.power.toLocaleString()}
+                  <div className="text-[11px] font-mono-num text-[#F4D0C9] space-y-0.5">
+                    <div>체력 {enemyProfile.maxHp.toLocaleString()}</div>
+                    <div>
+                      공 {enemyProfile.atk} · 책 {enemyProfile.mag}
+                    </div>
+                    <div>
+                      방 {enemyProfile.def} · 속 {enemyProfile.spd}
+                    </div>
+                    <div className="text-[#FF9E8E] font-bold">
+                      전력 {enemyProfile.power.toLocaleString()}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -560,106 +587,113 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
         {/* Active / Finished Duel Ring */}
         {duelState && activeCandidate && (
           <div className="flex-1 min-h-0 flex flex-col gap-2">
-            {/* Combatant HP & SP Bars */}
-            <div className="grid grid-cols-2 gap-2.5">
-              {/* Player Bar */}
-              <div className="rounded-lg bg-[#142019] border border-[#34644A] p-2.5 space-y-1.5">
-                <div className="flex items-center gap-2">
-                  <HeroPortrait
-                    src={activeCandidate.profile.portraitUrl}
-                    name={activeCandidate.profile.name}
-                    element={activeCandidate.profile.element}
-                    size="xs"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-xs font-bold text-[#E6FFF2] truncate">
-                      {activeCandidate.profile.name}
-                    </div>
-                    <div className="text-[10px] font-mono-num text-[#9ADCB9]">
-                      제 {duelState.turn}합 진행
-                    </div>
-                  </div>
-                </div>
-                <div>
-                  <div className="flex justify-between text-[10px] font-mono-num text-[#D2F5E1]">
-                    <span>HP</span>
-                    <span>
-                      {duelState.playerHp} / {duelState.playerMaxHp}
-                    </span>
-                  </div>
-                  <div className="h-2 rounded bg-[#0C140F] border border-[#284D38] overflow-hidden">
-                    <div
-                      className="h-full bg-[#4CD98B] transition-all"
-                      style={{
-                        width: `${Math.max(
-                          0,
-                          Math.round((duelState.playerHp / duelState.playerMaxHp) * 100)
-                        )}%`,
-                      }}
+            {/* Combatant HP & SP Bars inside Painted Arena Ring */}
+            <div className="relative overflow-hidden rounded-xl border-2 border-[#7E5D36] bg-[#120D0A] p-2.5 shadow-lg">
+              <SmartImg
+                src={BACKDROP_DUEL_ARENA}
+                alt="일기토 실전"
+                className="absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none"
+              />
+              <div className="relative z-10 grid grid-cols-2 gap-2.5">
+                {/* Player Bar */}
+                <div className="rounded-lg bg-[#101C15]/92 border border-[#3E7E58] p-2.5 space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <HeroPortrait
+                      src={activeCandidate.profile.portraitUrl}
+                      name={activeCandidate.profile.name}
+                      element={activeCandidate.profile.element}
+                      size="xs"
                     />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-bold text-[#E6FFF2] truncate">
+                        {activeCandidate.profile.name}
+                      </div>
+                      <div className="text-[10px] font-mono-num text-[#9ADCB9]">
+                        제 {duelState.turn}합 진행
+                      </div>
+                    </div>
+                  </div>
+                  <div>
+                    <div className="flex justify-between text-[10px] font-mono-num text-[#D2F5E1]">
+                      <span>HP</span>
+                      <span>
+                        {duelState.playerHp} / {duelState.playerMaxHp}
+                      </span>
+                    </div>
+                    <div className="h-2 rounded bg-[#0C140F] border border-[#284D38] overflow-hidden">
+                      <div
+                        className="h-full bg-[#4CD98B] transition-all"
+                        style={{
+                          width: `${Math.max(
+                            0,
+                            Math.round((duelState.playerHp / duelState.playerMaxHp) * 100)
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <div className="flex justify-between text-[10px] font-mono-num text-[#F6D78A]">
+                      <span>기력 SP</span>
+                      <span>{duelState.playerSp} / 100</span>
+                    </div>
+                    <div className="h-1.5 rounded bg-[#18140C] border border-[#5B4523] overflow-hidden">
+                      <div
+                        className="h-full bg-[#F2C15A] transition-all"
+                        style={{ width: `${Math.min(100, duelState.playerSp)}%` }}
+                      />
+                    </div>
                   </div>
                 </div>
-                <div>
-                  <div className="flex justify-between text-[10px] font-mono-num text-[#F6D78A]">
-                    <span>기력 SP</span>
-                    <span>{duelState.playerSp} / 100</span>
-                  </div>
-                  <div className="h-1.5 rounded bg-[#18140C] border border-[#5B4523] overflow-hidden">
-                    <div
-                      className="h-full bg-[#F2C15A] transition-all"
-                      style={{ width: `${Math.min(100, duelState.playerSp)}%` }}
-                    />
-                  </div>
-                </div>
-              </div>
 
-              {/* Enemy Bar */}
-              <div className="rounded-lg bg-[#231412] border border-[#6E3028] p-2.5 space-y-1.5">
-                <div className="flex items-center gap-2">
-                  <HeroPortrait
-                    src={enemyProfile.portraitUrl}
-                    name={enemyProfile.name}
-                    element={enemyProfile.element}
-                    size="xs"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-xs font-bold text-[#FFE8E3] truncate">
-                      {enemyProfile.name}
-                    </div>
-                    <div className="text-[10px] font-mono-num text-[#F2ADA1]">
-                      Lv.{enemyProfile.level}
-                    </div>
-                  </div>
-                </div>
-                <div>
-                  <div className="flex justify-between text-[10px] font-mono-num text-[#FFDCD6]">
-                    <span>HP</span>
-                    <span>
-                      {duelState.enemyHp} / {duelState.enemyMaxHp}
-                    </span>
-                  </div>
-                  <div className="h-2 rounded bg-[#150B0A] border border-[#5C2922] overflow-hidden">
-                    <div
-                      className="h-full bg-[#E05A47] transition-all"
-                      style={{
-                        width: `${Math.max(
-                          0,
-                          Math.round((duelState.enemyHp / duelState.enemyMaxHp) * 100)
-                        )}%`,
-                      }}
+                {/* Enemy Bar */}
+                <div className="rounded-lg bg-[#20110F]/92 border border-[#8A3B31] p-2.5 space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <HeroPortrait
+                      src={enemyProfile.portraitUrl}
+                      name={enemyProfile.name}
+                      element={enemyProfile.element}
+                      size="xs"
                     />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-bold text-[#FFE8E3] truncate">
+                        {enemyProfile.name}
+                      </div>
+                      <div className="text-[10px] font-mono-num text-[#F2ADA1]">
+                        Lv.{enemyProfile.level}
+                      </div>
+                    </div>
                   </div>
-                </div>
-                <div>
-                  <div className="flex justify-between text-[10px] font-mono-num text-[#F7B99E]">
-                    <span>기력 SP</span>
-                    <span>{duelState.enemySp} / 100</span>
+                  <div>
+                    <div className="flex justify-between text-[10px] font-mono-num text-[#FFDCD6]">
+                      <span>HP</span>
+                      <span>
+                        {duelState.enemyHp} / {duelState.enemyMaxHp}
+                      </span>
+                    </div>
+                    <div className="h-2 rounded bg-[#150B0A] border border-[#5C2922] overflow-hidden">
+                      <div
+                        className="h-full bg-[#E05A47] transition-all"
+                        style={{
+                          width: `${Math.max(
+                            0,
+                            Math.round((duelState.enemyHp / duelState.enemyMaxHp) * 100)
+                          )}%`,
+                        }}
+                      />
+                    </div>
                   </div>
-                  <div className="h-1.5 rounded bg-[#18100C] border border-[#5C3122] overflow-hidden">
-                    <div
-                      className="h-full bg-[#F06A59] transition-all"
-                      style={{ width: `${Math.min(100, duelState.enemySp)}%` }}
-                    />
+                  <div>
+                    <div className="flex justify-between text-[10px] font-mono-num text-[#F7B99E]">
+                      <span>기력 SP</span>
+                      <span>{duelState.enemySp} / 100</span>
+                    </div>
+                    <div className="h-1.5 rounded bg-[#18100C] border border-[#5C3122] overflow-hidden">
+                      <div
+                        className="h-full bg-[#F06A59] transition-all"
+                        style={{ width: `${Math.min(100, duelState.enemySp)}%` }}
+                      />
+                    </div>
                   </div>
                 </div>
               </div>

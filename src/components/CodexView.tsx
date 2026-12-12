@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Compass, Search, ShieldAlert, Sparkles, Zap } from 'lucide-react';
 import {
+  BACKDROP_IMPERIAL_SCROLL,
   COMBO_SKILLS,
   ELEMENT_INFO,
   FORMATIONS,
@@ -10,6 +11,7 @@ import {
   MASTER_TREASURE_PREVIEWS,
   MILITARY_BOOK_DROPS,
   SKILLS,
+  SUPPLY_ART,
   TERRAIN_INFO,
   TRAITS,
   TROOP_CLASSES,
@@ -43,7 +45,10 @@ import {
   getSkillLevelSystem,
   resolveSkillEffectFamily,
 } from '../utils/combatMath';
+import { FormationShapeIcon } from './BattleFormationSprite';
 import { ItemArt } from './ItemArt';
+import { SmartImg } from './SmartImg';
+import { TROOP_ART_BY_CLASS } from './TroopArt';
 import { TreasureDetailModal, TreasureSkillModal } from './TreasureModals';
 
 export type CodexSectionTab = 'COLLECTION' | 'TREASURES' | 'RELICS' | 'SKILLS' | 'WEAKNESS' | 'TACTICS' | 'TROOPS' | 'BONDS';
@@ -265,8 +270,15 @@ export const CodexView: React.FC<CodexViewProps> = ({
   return (
     <div className={compact ? 'space-y-4' : 'space-y-6'}>
       {/* Sub Navigation */}
-      <div className={`flex flex-wrap items-center justify-between gap-2.5 border-b border-[#262C37] ${compact ? 'pb-2' : 'pb-3'}`}>
-        <div className="flex items-center gap-1 p-1 bg-[#0F1217] rounded-lg overflow-x-auto no-scrollbar flex-nowrap max-w-full">
+      <div className={`relative overflow-hidden flex flex-wrap items-center justify-between gap-2.5 rounded-xl bg-[#1A120B] border-2 border-[#7E613B] ${compact ? 'p-2.5' : 'p-3'} shadow-lg`}>
+        <SmartImg
+          src={BACKDROP_IMPERIAL_SCROLL}
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-25"
+        />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1A120B]/92 via-[#20160F]/82 to-[#1A120B]/92" />
+        <div className="relative z-10 flex items-center gap-1 p-1 bg-[#140F0B]/90 border border-[#5B4532] rounded-lg overflow-x-auto no-scrollbar flex-nowrap max-w-full">
           {(
             [
               { id: 'COLLECTION', label: `컬렉션 전집 (${colEval.completedCount}/${colEval.totalCount})` },
@@ -282,8 +294,10 @@ export const CodexView: React.FC<CodexViewProps> = ({
             <button
               key={t.id}
               onClick={() => setSectionTab(t.id)}
-              className={`${compact ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1.5 text-xs'} rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                sectionTab === t.id ? 'bg-[#D4A853] text-[#111317]' : 'text-[#9EA4B0] hover:text-[#EAE6DF]'
+              className={`${compact ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1.5 text-xs'} rounded font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                sectionTab === t.id
+                  ? 'bg-gradient-to-b from-[#DFB45C] to-[#A67B31] text-[#17110A] shadow'
+                  : 'text-[#CBBAA0] hover:text-[#FFF3D6]'
               }`}
             >
               {t.label}
@@ -291,7 +305,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
           ))}
         </div>
 
-        <div className={`${compact ? 'text-[11px]' : 'text-xs'} font-mono-num text-[#4CA97E]`}>
+        <div className={`relative z-10 px-2.5 py-1 rounded bg-[#140F0B]/90 border border-[#4E3B29] ${compact ? 'text-[11px]' : 'text-xs'} font-mono-num text-[#65D16E]`}>
           적용 중인 컬렉션 버프: 공 +{colEval.bonuses.atkPct}% · 책 +{colEval.bonuses.magPct}% · 방 +
           {colEval.bonuses.defPct}% · 병력 +{colEval.bonuses.hpPct}% · 치명 +{colEval.bonuses.critBonus}%
         </div>
@@ -300,24 +314,24 @@ export const CodexView: React.FC<CodexViewProps> = ({
       {/* Section: War Arts, Command Seals, Legion Resonance, Constellation & Inscriptions */}
       {sectionTab === 'RELICS' && (
         <div data-testid="codex-relics-section" className="space-y-4">
-          <div className="rounded-xl bg-[#181C24] border border-[#D4A853]/45 p-4 space-y-2.5">
-            <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8] flex items-center gap-2">
+          <div className="rounded-xl bg-gradient-to-b from-[#231911] to-[#17110C] border-2 border-[#7E613B] p-4 space-y-2.5">
+            <h2 className="text-base @2xl:text-lg font-bold text-[#F7E6C4] flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-[#D4A853]" />
               사대신기 천명 공명 · 성좌 잠재 각성 · 장비 명문 각인
             </h2>
-            <p className="text-xs text-[#9EA4B0]">
+            <p className="text-xs text-[#C5B49C]">
               장수에게 특수 병종 · 전장 군기 · 전술 서책 · 군령 도작 4종을 조합해 장착하면 사대신기 공명 세트 효과가 개방됩니다.
             </p>
             <div className="grid grid-cols-1 @md:grid-cols-3 gap-2.5 text-xs">
-              <div className="rounded-lg border border-[#3B4657] bg-[#13171E] p-3 space-y-1">
+              <div className="rounded-lg border border-[#4D6357] bg-[#141D18] p-3 space-y-1">
                 <div className="font-bold text-[#8FE0B5]">2세트 · 쌍신기 호응</div>
-                <div className="font-mono-num text-[#D7E0EC]">공/책 +5% · 방/병력 +5% · 개전 SP +6</div>
+                <div className="font-mono-num text-[#D7E8DF]">공/책 +5% · 방/병력 +5% · 개전 SP +6</div>
               </div>
-              <div className="rounded-lg border border-[#4D5E78] bg-[#141A24] p-3 space-y-1">
+              <div className="rounded-lg border border-[#4D6384] bg-[#141A24] p-3 space-y-1">
                 <div className="font-bold text-[#74BAFF]">3세트 · 삼위일체 진세</div>
                 <div className="font-mono-num text-[#D7E0EC]">공/책 +10% · 방/병력 +10% · 치명 +4% · 경감 -4% · 개전 SP +12</div>
               </div>
-              <div className="rounded-lg border border-[#D4A853]/65 bg-[#1E1A12] p-3 space-y-1">
+              <div className="rounded-lg border border-[#D4A853]/75 bg-[#221A10] p-3 space-y-1">
                 <div className="font-bold text-[#F5D689]">4세트 · 사대신기 천명 공명</div>
                 <div className="font-mono-num text-[#FFF2D4]">공/책 +16% · 방/병력 +16% · 치명 +8% · 경감 -8% · 개전 SP +18</div>
               </div>
@@ -325,63 +339,81 @@ export const CodexView: React.FC<CodexViewProps> = ({
           </div>
 
           {/* 명장 전용 보물 3종 · 치소 독점 제작 도감 */}
-          <div className="rounded-xl bg-[#181512] border border-[#D4A853]/45 p-4 space-y-2.5">
+          <div className="rounded-xl bg-[#1C140E] border border-[#7E613B] p-4 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-[#F5D689]">
                 명장 전용 보물 3종 (명검 · 깃발 · 보무) — 치소 독점 공방 제작
               </h3>
-              <span className="text-[11px] font-mono-num text-[#B8A58B]">
+              <span className="text-[11px] font-mono-num text-[#C5B49C]">
                 고난이도 재료: {Object.values(MASTER_TREASURE_MATERIALS).map((m) => m.name).join(' · ')}
               </span>
             </div>
-            <p className="text-xs text-[#9EA4B0]">
+            <p className="text-xs text-[#C2B097]">
               패업 정벌 5★ 이상 · 무한 비무탑 10층 이상 · 천하 거수(월드보스)에서 희귀 재료를 획득해 치소 군기공방에서 제작합니다. 치소 시설과 공방 투자에 비례해 품질이 강화되며 2종·3종 장착 시 명장 공명 효과가 발동합니다.
             </p>
             <div className="grid grid-cols-1 @md:grid-cols-3 gap-2.5">
-              {MASTER_TREASURE_PREVIEWS.map((slotDef) => (
-                <div key={slotDef.id} className="rounded-lg border border-[#443526] bg-[#130F0B] p-3 space-y-1">
-                  <div className="text-xs font-bold text-[#F5E6C8]">
-                    {slotDef.name} ({slotDef.hanja}) · <span className="text-[#D4A853]">{slotDef.categoryLabel}</span>
+              {MASTER_TREASURE_PREVIEWS.map((slotDef, idx) => (
+                <div key={slotDef.id} className="rounded-lg border border-[#5B4532] bg-[#140F0B] p-3 flex items-start gap-2.5">
+                  <ItemArt
+                    src={idx === 0 ? SUPPLY_ART.jadeSeal : idx === 1 ? SUPPLY_ART.flagHeavyCav : SUPPLY_ART.scroll}
+                    name={slotDef.name}
+                    rarity="LEGENDARY"
+                    size="xs"
+                  />
+                  <div className="min-w-0 space-y-1">
+                    <div className="text-xs font-bold text-[#F5E6C8]">
+                      {slotDef.name} ({slotDef.hanja}) · <span className="text-[#D4A853]">{slotDef.categoryLabel}</span>
+                    </div>
+                    <div className="text-[11px] text-[#B8A890]">{slotDef.description}</div>
+                    <div className="text-[10.5px] text-[#7CE4AF]">{slotDef.plannedRole}</div>
                   </div>
-                  <div className="text-[11px] text-[#B8A890]">{slotDef.description}</div>
-                  <div className="text-[10.5px] text-[#7CE4AF]">{slotDef.plannedRole}</div>
                 </div>
               ))}
             </div>
           </div>
 
           <div className="grid grid-cols-1 @xl:grid-cols-2 gap-4">
-            <div className="rounded-xl bg-[#16191E] border border-[#2A303B] p-4 space-y-2.5">
+            <div className="rounded-xl bg-[#1D150F] border border-[#6E5333] p-4 space-y-2.5">
               <h3 className="text-sm font-bold text-[#8AE8B8]">전술 서책 9종 (서책 UI)</h3>
               <div className="space-y-2">
                 {WAR_ARTS.map((art) => (
-                  <div key={art.id} className="rounded-lg border border-[#2B3340] bg-[#12151A] p-2.5 space-y-1">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-bold" style={{ color: art.rarityColor }}>
-                        {art.name} ({art.hanja})
-                      </span>
-                      <span className="text-[10.5px] text-[#9EA4B0]">{art.rarityLabel} · {art.commanderHint}</span>
+                  <div key={art.id} className="rounded-lg border border-[#4B392A] bg-[#140F0B] p-2.5 flex items-start gap-2.5">
+                    <div className="w-11 h-11 rounded-lg overflow-hidden border border-[#7E613B] bg-[#0F0B08] shrink-0">
+                      <SmartImg src={art.imageUrl} alt={art.name} className="w-full h-full object-cover" />
                     </div>
-                    <div className="text-[11px] text-[#4CA97E]">{art.bonusSummary}</div>
-                    <div className="text-[10.5px] text-[#9EA4B0]">{art.heirloomFeatureDesc}</div>
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-bold" style={{ color: art.rarityColor }}>
+                          {art.name} ({art.hanja})
+                        </span>
+                        <span className="text-[10.5px] text-[#C2B097]">{art.rarityLabel} · {art.commanderHint}</span>
+                      </div>
+                      <div className="text-[11px] text-[#4CA97E]">{art.bonusSummary}</div>
+                      <div className="text-[10.5px] text-[#B7A68F]">{art.heirloomFeatureDesc}</div>
+                    </div>
                   </div>
                 ))}
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#16191E] border border-[#2A303B] p-4 space-y-2.5">
+            <div className="rounded-xl bg-[#1D150F] border border-[#6E5333] p-4 space-y-2.5">
               <h3 className="text-sm font-bold text-[#F5D689]">군령 도작 9종 (도작 UI)</h3>
               <div className="space-y-2">
                 {COMMAND_SEALS.map((seal) => (
-                  <div key={seal.id} className="rounded-lg border border-[#2B3340] bg-[#12151A] p-2.5 space-y-1">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-bold" style={{ color: seal.rarityColor }}>
-                        {seal.name} ({seal.hanja})
-                      </span>
-                      <span className="text-[10.5px] text-[#9EA4B0]">{seal.rarityLabel} · {seal.commanderHint}</span>
+                  <div key={seal.id} className="rounded-lg border border-[#4B392A] bg-[#140F0B] p-2.5 flex items-start gap-2.5">
+                    <div className="w-11 h-11 rounded-lg overflow-hidden border border-[#7E613B] bg-[#0F0B08] shrink-0">
+                      <SmartImg src={seal.imageUrl} alt={seal.name} className="w-full h-full object-cover" />
                     </div>
-                    <div className="text-[11px] text-[#E5BC66]">{seal.bonusSummary}</div>
-                    <div className="text-[10.5px] text-[#9EA4B0]">{seal.heirloomFeatureDesc}</div>
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-bold" style={{ color: seal.rarityColor }}>
+                          {seal.name} ({seal.hanja})
+                        </span>
+                        <span className="text-[10.5px] text-[#C2B097]">{seal.rarityLabel} · {seal.commanderHint}</span>
+                      </div>
+                      <div className="text-[11px] text-[#E5BC66]">{seal.bonusSummary}</div>
+                      <div className="text-[10.5px] text-[#B7A68F]">{seal.heirloomFeatureDesc}</div>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -389,30 +421,44 @@ export const CodexView: React.FC<CodexViewProps> = ({
           </div>
 
           <div className="grid grid-cols-1 @xl:grid-cols-2 gap-4">
-            <div className="rounded-xl bg-[#16191E] border border-[#2A303B] p-4 space-y-2">
+            <div className="rounded-xl bg-[#1D150F] border border-[#6E5333] p-4 space-y-2">
               <h3 className="text-sm font-bold text-[#F5D689]">장수 성좌 잠재 각성 (1~5성)</h3>
               <div className="space-y-1.5 text-xs">
                 {Object.values(CONSTELLATION_PATH_DEFS).map((c) => (
-                  <div key={c.id} className="rounded border border-[#2B3340] bg-[#12151A] p-2">
-                    <div className="font-bold" style={{ color: c.accentColor }}>
-                      {c.name} ({c.hanja}) · {c.roleLabel}
+                  <div key={c.id} className="rounded border border-[#4B392A] bg-[#140F0B] p-2.5 flex items-start gap-2.5">
+                    <div
+                      className="w-8 h-8 rounded-lg bg-[#1A130D] border flex items-center justify-center font-display text-xs font-black shrink-0"
+                      style={{ borderColor: c.accentColor, color: c.accentColor }}
+                    >
+                      {c.hanja.slice(0, 1)}
                     </div>
-                    <div className="text-[11px] text-[#9EA4B0] mt-0.5">{c.summary}</div>
+                    <div className="min-w-0">
+                      <div className="font-bold" style={{ color: c.accentColor }}>
+                        {c.name} ({c.hanja}) · {c.roleLabel}
+                      </div>
+                      <div className="text-[11px] text-[#C2B097] mt-0.5">{c.summary}</div>
+                    </div>
                   </div>
                 ))}
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#16191E] border border-[#2A303B] p-4 space-y-2">
+            <div className="rounded-xl bg-[#1D150F] border border-[#6E5333] p-4 space-y-2">
               <h3 className="text-sm font-bold text-[#8AE8B8]">장비 명문 각인 5종 (창고 제련)</h3>
               <div className="space-y-1.5 text-xs">
                 {Object.values(ITEM_INSCRIPTION_DEFS).map((ins) => (
-                  <div key={ins.id} className="rounded border border-[#2B3340] bg-[#12151A] p-2 flex items-center justify-between gap-2">
-                    <div>
-                      <span className="font-bold text-[#F3EFE8]" style={{ color: ins.color }}>
+                  <div key={ins.id} className="rounded border border-[#4B392A] bg-[#140F0B] p-2.5 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <div
+                        className="w-7 h-7 rounded bg-[#1A130D] border flex items-center justify-center font-display text-xs font-black shrink-0"
+                        style={{ borderColor: ins.color, color: ins.color }}
+                      >
+                        {ins.hanja.slice(0, 1)}
+                      </div>
+                      <span className="font-bold text-[#FAF0DC]" style={{ color: ins.color }}>
                         {ins.label}
                       </span>
-                      <span className="text-[11px] text-[#9EA4B0] ml-2">{ins.hanja}</span>
+                      <span className="text-[11px] text-[#C2B097]">{ins.hanja}</span>
                     </div>
                     <span className="font-mono-num text-[11px] text-[#6AD19E] shrink-0">{ins.summary}</span>
                   </div>
@@ -426,30 +472,30 @@ export const CodexView: React.FC<CodexViewProps> = ({
       {/* Section: Treasures & Troop Flags Directory */}
       {sectionTab === 'TREASURES' && (
         <div className="space-y-4">
-          <div className="rounded-xl bg-[#181C24] border border-[#3B3325] p-4 space-y-3">
+          <div className="rounded-xl bg-[#1C140E] border-2 border-[#6E5333] p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8] flex items-center gap-2">
+                <h2 className="text-base @2xl:text-lg font-bold text-[#F7E6C4] flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-[#D4A853]" />
                   명품 보물 · 군기 통합 도감 ({allItemsList.length}종)
                 </h2>
-                <p className="text-xs text-[#9EA4B0] mt-0.5">
+                <p className="text-xs text-[#C5B49C] mt-0.5">
                   무기 12종·방어구 5종·서적 3종·투구 3종·장갑 3종·배 3종·전마 4종과 정예·전설 군기 8종의 능력치 및 고유 스킬을 확인할 수 있습니다.
                 </p>
               </div>
               <div className="relative w-full @lg:w-64">
-                <Search className="w-3.5 h-3.5 text-[#8E96A4] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <Search className="w-3.5 h-3.5 text-[#B7A68F] absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={treasureQuery}
                   onChange={(e) => setTreasureQuery(e.target.value)}
                   placeholder="보물명, 효과, 스킬 검색..."
-                  className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#11141A] border border-[#2C3340] text-xs text-[#F3EFE8] placeholder:text-[#6E7685] focus:outline-none focus:border-[#D4A853]"
+                  className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#120D09] border border-[#5B4532] text-xs text-[#FAF0DC] placeholder:text-[#7D6C58] focus:outline-none focus:border-[#D4A853]"
                 />
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#11141A]">
+            <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#140F0B] border border-[#4E3B29]">
               {(
                 [
                   { id: 'ALL', label: `전체 (${allItemsList.length})` },
@@ -468,7 +514,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                   className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                     treasureSlotFilter === tab.id
                       ? 'bg-[#D4A853] text-[#111317] font-bold'
-                      : 'text-[#9EA4B0] hover:text-[#EAE6DF]'
+                      : 'text-[#C2B097] hover:text-[#FFF3D6]'
                   }`}
                 >
                   {tab.label}
@@ -481,103 +527,109 @@ export const CodexView: React.FC<CodexViewProps> = ({
             {filteredItems.map((tpl) => {
               const owned = ownedTemplateCounts[tpl.id] ?? 0;
               const stats = getItemStatsWithUpgrade(tpl.id);
+              const rColor = RARITY_COLOR[tpl.rarity] ?? '#D4A853';
               return (
                 <div
                   key={tpl.id}
-                  className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 ${
-                    owned > 0
-                      ? 'bg-[#1A2029] border-[#D4A853]/65'
-                      : 'bg-[#16191E] border-[#2A303B]'
-                  }`}
+                  className="rounded-xl bg-[#16100C] border-2 flex flex-col justify-between overflow-hidden shadow-md"
+                  style={{ borderColor: owned > 0 ? '#E5BC66' : `${rColor}77` }}
                 >
-                  <div className="flex items-start gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setDetailTemplate(tpl)}
-                      className="shrink-0 cursor-pointer hover:scale-[1.04] transition-transform"
-                      title={`${tpl.name} 상세 보기`}
-                    >
-                      <ItemArt
-                        src={tpl.imageUrl}
-                        slot={tpl.slot}
-                        weaponType={tpl.weaponType}
-                        isFlag={tpl.slot === 'FLAG' || tpl.slot === 'TROOP'}
-                        name={tpl.name}
-                        rarity={tpl.rarity}
-                        size="sm"
-                      />
-                    </button>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
+                  <div
+                    className="px-3 py-1.5 border-b border-black/45 flex items-center justify-between gap-2 text-[11px]"
+                    style={{ background: `linear-gradient(135deg, ${rColor}29 0%, #1B130D 100%)` }}
+                  >
+                    <span className="font-extrabold" style={{ color: rColor }}>
+                      {RARITY_LABEL[tpl.rarity]} · {SLOT_LABEL[tpl.slot]}
+                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {tpl.rouletteOnly && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#3A2714] border border-[#E6B85C]/50 text-[9.5px] font-bold text-[#F7D78C]">
+                          룰렛 한정
+                        </span>
+                      )}
+                      {owned > 0 && (
+                        <span className="text-[10.5px] font-bold text-[#65D16E]">보유 {owned}</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="p-3.5 flex flex-col justify-between gap-2.5 flex-1">
+                    <div className="flex items-start gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setDetailTemplate(tpl)}
+                        className="shrink-0 cursor-pointer hover:scale-[1.04] transition-transform"
+                        title={`${tpl.name} 상세 보기`}
+                      >
+                        <ItemArt
+                          src={tpl.imageUrl}
+                          slot={tpl.slot}
+                          weaponType={tpl.weaponType}
+                          isFlag={tpl.slot === 'FLAG' || tpl.slot === 'TROOP'}
+                          name={tpl.name}
+                          rarity={tpl.rarity}
+                          size="sm"
+                        />
+                      </button>
+                      <div className="min-w-0 flex-1">
                         <button
                           type="button"
                           onClick={() => setDetailTemplate(tpl)}
-                          className="text-sm font-bold truncate hover:underline cursor-pointer text-left"
-                          style={{ color: RARITY_COLOR[tpl.rarity] }}
+                          className="text-sm font-bold truncate hover:underline cursor-pointer text-left block w-full"
+                          style={{ color: rColor }}
                         >
                           {tpl.name}
                         </button>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {tpl.rouletteOnly && (
-                            <span className="px-1.5 py-0.5 rounded bg-[#3A2714] border border-[#E6B85C]/50 text-[10.5px] font-bold text-[#F7D78C]">
-                              룰렛 한정
+                        <div className="text-[11px] font-mono-num text-[#F2E6D2] mt-1 flex flex-wrap gap-2">
+                          {Object.entries(stats).map(([k, v]) => (
+                            <span key={k}>
+                              {k.toUpperCase()} +{v}
                             </span>
-                          )}
-                          <span className="text-[11px] text-[#8E96A4]">
-                            {SLOT_LABEL[tpl.slot]} · {RARITY_LABEL[tpl.rarity]}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="text-[11px] font-mono-num text-[#EAE6DF] mt-1 flex flex-wrap gap-2">
-                        {Object.entries(stats).map(([k, v]) => (
-                          <span key={k}>
-                            {k.toUpperCase()} +{v}
-                          </span>
-                        ))}
-                      </div>
-                      {tpl.treasureSkills && tpl.treasureSkills.length > 0 ? (
-                        <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                          {tpl.treasureSkills.map((sk) => (
-                            <button
-                              key={sk.id}
-                              type="button"
-                              onClick={() => setSkillModalState({ template: tpl, skillId: sk.id })}
-                              className="px-2 py-0.5 rounded text-[10.5px] font-extrabold text-[#F5FFF7] border border-[#4FA872] hover:brightness-110 cursor-pointer"
-                              style={{
-                                background: 'linear-gradient(180deg, #277346 0%, #194F30 100%)',
-                              }}
-                            >
-                              {sk.name}
-                            </button>
                           ))}
                         </div>
-                      ) : (
-                        tpl.specialEffect && (
-                          <div className="text-[11px] text-[#4CA97E] mt-1">{tpl.specialEffect}</div>
-                        )
-                      )}
-                      <p className="text-[11px] text-[#9EA4B0] mt-1 line-clamp-2">{tpl.description}</p>
+                        {tpl.treasureSkills && tpl.treasureSkills.length > 0 ? (
+                          <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                            {tpl.treasureSkills.map((sk) => (
+                              <button
+                                key={sk.id}
+                                type="button"
+                                onClick={() => setSkillModalState({ template: tpl, skillId: sk.id })}
+                                className="px-2 py-0.5 rounded text-[10.5px] font-extrabold text-[#F5FFF7] border border-[#4FA872] hover:brightness-110 cursor-pointer"
+                                style={{
+                                  background: 'linear-gradient(180deg, #277346 0%, #194F30 100%)',
+                                }}
+                              >
+                                {sk.name}
+                              </button>
+                            ))}
+                          </div>
+                        ) : (
+                          tpl.specialEffect && (
+                            <div className="text-[11px] text-[#4CA97E] mt-1">{tpl.specialEffect}</div>
+                          )
+                        )}
+                        <p className="text-[11px] text-[#B7A68F] mt-1 line-clamp-2">{tpl.description}</p>
+                      </div>
                     </div>
-                  </div>
-                  <div className="pt-2 border-t border-[#262C36] flex items-center justify-between gap-2 text-[11px]">
-                    <span className={owned > 0 ? 'text-[#4CA97E] font-bold' : 'text-[#7F8794]'}>
-                      {owned > 0
-                        ? `보유 중 (${owned}점)`
-                        : tpl.rouletteOnly
-                        ? '획득: 상점 랜덤 룰렛'
-                        : tpl.craftOnly
-                        ? '획득: 치소 공방 제작'
-                        : tpl.slot === 'TROOP'
-                        ? '획득: 출정 전리품'
-                        : `상점가 ${tpl.price.toLocaleString()} 금`}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setDetailTemplate(tpl)}
-                      className="px-2.5 py-1 rounded text-[11px] font-bold bg-[#262B35] hover:bg-[#313845] border border-[#4B5568] text-[#E6DFD2] cursor-pointer"
-                    >
-                      상세 보기
-                    </button>
+                    <div className="pt-2 border-t border-[#2E251B] flex items-center justify-between gap-2 text-[11px]">
+                      <span className={owned > 0 ? 'text-[#65D16E] font-bold' : 'text-[#A2937E]'}>
+                        {owned > 0
+                          ? `보유 중 (${owned}점)`
+                          : tpl.rouletteOnly
+                          ? '획득: 상점 랜덤 룰렛'
+                          : tpl.craftOnly
+                          ? '획득: 치소 공방 제작'
+                          : tpl.slot === 'TROOP'
+                          ? '획득: 출정 전리품'
+                          : `상점가 ${tpl.price.toLocaleString()} 금`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setDetailTemplate(tpl)}
+                        className="px-2.5 py-1 rounded text-[11px] font-bold bg-[#261D14] hover:bg-[#33271B] border border-[#6E5333] text-[#F5E6C8] cursor-pointer"
+                      >
+                        상세 보기
+                      </button>
+                    </div>
                   </div>
                 </div>
               );
@@ -589,23 +641,35 @@ export const CodexView: React.FC<CodexViewProps> = ({
       {/* Section 1: Collections Audit & Lu Bu AoE Unlock */}
       {sectionTab === 'COLLECTION' && (
         <div className={compact ? 'space-y-3.5' : 'space-y-5'}>
-          <div className={`rounded-xl bg-[#181C24] border border-[#D4A853]/45 ${compact ? 'p-3' : 'p-3.5 @2xl:p-5'} flex flex-col @lg:flex-row @lg:items-center justify-between gap-3 @2xl:gap-4`}>
-            <div className="space-y-1">
-              <div className="text-xs font-bold text-[#D4A853] flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" /> 여포 무쌍 전집 특별 효과 (모든 여포 컬렉션 달성 보상)
+          <div className={`relative overflow-hidden rounded-xl bg-[#1D150E] border-2 border-[#D4A853]/65 ${compact ? 'p-3' : 'p-3.5 @2xl:p-5'} flex flex-col @lg:flex-row @lg:items-center justify-between gap-3 @2xl:gap-4 shadow-lg`}>
+            <SmartImg
+              src={BACKDROP_IMPERIAL_SCROLL}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-25"
+            />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1B130C]/92 via-[#241A12]/80 to-[#1B130C]/92" />
+            <div className="relative z-10 flex items-center gap-3 min-w-0">
+              <div className="w-11 h-11 rounded-lg bg-[#140F0A]/90 border-2 border-[#D4A853]/80 flex items-center justify-center font-display text-sm font-black text-[#F5D689] shrink-0 shadow">
+                無雙
               </div>
-              <div className="text-sm @2xl:text-base font-bold text-[#F3EFE8]">
-                여포 공격 시 주변 광역딜(여파 35% 피해) 영구 해금
+              <div className="space-y-1 min-w-0">
+                <div className="text-xs font-bold text-[#F5D689] flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5" /> 여포 무쌍 전집 특별 효과 (모든 여포 컬렉션 달성 보상)
+                </div>
+                <div className="text-sm @2xl:text-base font-bold text-[#FAF0DC]">
+                  여포 공격 시 주변 광역딜(여파 35% 피해) 영구 해금
+                </div>
+                <p className="text-xs text-[#C5B49C]">
+                  「봉의정 연환계 전집(여포·초선·동탁·왕윤)」과 「인중여포 무쌍군기(여포·무쌍 비장군기)」를 모두 달성하면 전장에서 여포가 공격·스킬 발동 시 주변 적군에게 광역 피해를 줍니다.
+                </p>
               </div>
-              <p className="text-xs text-[#9EA4B0]">
-                「봉의정 연환계 전집(여포·초선·동탁·왕윤)」과 「인중여포 무쌍군기(여포·무쌍 비장군기)」를 모두 달성하면 전장에서 여포가 공격·스킬 발동 시 주변 적군에게 광역 피해를 줍니다.
-              </p>
             </div>
             <div
-              className={`px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 border ${
+              className={`relative z-10 px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 border ${
                 colEval.hasLubuMasterAoe
                   ? 'bg-[#1D2D24] border-[#4CA97E] text-[#4CA97E]'
-                  : 'bg-[#16191E] border-[#2C333F] text-[#9EA4B0]'
+                  : 'bg-[#140F0B]/90 border-[#5B4532] text-[#C2B097]'
               }`}
             >
               {colEval.hasLubuMasterAoe ? '광역딜 해금 완료!' : '여포 필수 컬렉션 진행 중'}
@@ -620,37 +684,37 @@ export const CodexView: React.FC<CodexViewProps> = ({
                   key={def.id}
                   className={`${compact ? 'p-3' : 'p-5'} rounded-xl border space-y-2.5 ${
                     completed
-                      ? 'bg-[#1A2420] border-[#4CA97E]/70'
+                      ? 'bg-gradient-to-b from-[#1B2B22] to-[#131D17] border-[#4CA97E]/75'
                       : def.category === 'LUBU_MASTER'
-                      ? 'bg-[#1C1B17] border-[#D4A853]/45'
-                      : 'bg-[#1C2026] border-[#2A303B]'
+                      ? 'bg-gradient-to-b from-[#261D12] to-[#17110C] border-[#D4A853]/65'
+                      : 'bg-[#18120D] border-[#4B392A]'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="text-sm font-bold text-[#F3EFE8] flex items-center gap-2">
+                      <div className="text-sm font-bold text-[#FAF0DC] flex items-center gap-2">
                         {def.title}
                         {completed && <Check className="w-4 h-4 text-[#4CA97E]" />}
                       </div>
-                      <p className="text-xs text-[#9EA4B0] mt-1 leading-relaxed">{def.description}</p>
+                      <p className="text-xs text-[#C2B097] mt-1 leading-relaxed">{def.description}</p>
                     </div>
                     <span className="text-xs font-mono-num font-bold text-[#D4A853] shrink-0">
                       {currentStep} / {targetStep}
                     </span>
                   </div>
 
-                  <div className="h-1.5 w-full rounded-full bg-[#12151A] overflow-hidden">
+                  <div className="h-1.5 w-full rounded-full bg-[#0F0B08] overflow-hidden">
                     <div
                       className={`h-full transition-all ${completed ? 'bg-[#4CA97E]' : 'bg-[#D4A853]'}`}
                       style={{ width: `${pct}%` }}
                     />
                   </div>
 
-                  <div className="text-xs text-[#4CA97E] font-medium">{def.rewardLabel}</div>
+                  <div className="text-xs text-[#65D16E] font-medium">{def.rewardLabel}</div>
 
                   {!completed && missingLabels.length > 0 && (
-                    <div className="text-[11px] text-[#9EA4B0] pt-1 border-t border-[#262C36]">
-                      미달성 조건: <span className="text-[#EAE6DF]">{missingLabels.join(' · ')}</span>
+                    <div className="text-[11px] text-[#B7A68F] pt-1 border-t border-[#34271B]">
+                      미달성 조건: <span className="text-[#F5E6C8]">{missingLabels.join(' · ')}</span>
                     </div>
                   )}
                 </div>
@@ -663,31 +727,31 @@ export const CodexView: React.FC<CodexViewProps> = ({
       {/* Section 2: Comprehensive Skill Directory */}
       {sectionTab === 'SKILLS' && (
         <div className="space-y-4">
-          <div className="rounded-xl bg-[#181C24] border border-[#2F3746] p-4 space-y-3">
+          <div className="rounded-xl bg-[#1C140E] border-2 border-[#6E5333] p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8] flex items-center gap-2">
+                <h2 className="text-base @2xl:text-lg font-bold text-[#F7E6C4] flex items-center gap-2">
                   <Zap className="w-4 h-4 text-[#F5B041]" />
                   전체 스킬 도감 ({allSkillsList.length + COMBO_SKILLS.length}종 · 공통 효과 {sharedEffectGroups.size}군)
                 </h2>
-                <p className="text-xs text-[#9EA4B0] mt-0.5">
+                <p className="text-xs text-[#C5B49C] mt-0.5">
                   피해 유형(물리·책략·치유·지원), 21종 효과군, 상태이상·지속시간, 획득 경로, 성장 배율 및 유사 효과 템플릿을 한눈에 비교·검색할 수 있습니다.
                 </p>
               </div>
               <div className="relative w-full @lg:w-64">
-                <Search className="w-3.5 h-3.5 text-[#8E96A4] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <Search className="w-3.5 h-3.5 text-[#B7A68F] absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={skillQuery}
                   onChange={(e) => setSkillQuery(e.target.value)}
                   placeholder="스킬명, 효과군, 상태이상, 획득처..."
-                  className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#11141A] border border-[#2C3340] text-xs text-[#F3EFE8] placeholder:text-[#6E7685] focus:outline-none focus:border-[#D4A853]"
+                  className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#120D09] border border-[#5B4532] text-xs text-[#FAF0DC] placeholder:text-[#7D6C58] focus:outline-none focus:border-[#D4A853]"
                 />
               </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#11141A]">
+              <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#140F0B] border border-[#4E3B29]">
                 {(
                   [
                     { id: 'ALL', label: `전체 (${allSkillsList.length + COMBO_SKILLS.length})` },
@@ -726,7 +790,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                     className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                       skillCategory === cat.id
                         ? 'bg-[#D4A853] text-[#111317] font-bold'
-                        : 'text-[#9EA4B0] hover:text-[#EAE6DF]'
+                        : 'text-[#C2B097] hover:text-[#FFF3D6]'
                     }`}
                   >
                     {cat.label}
@@ -734,12 +798,12 @@ export const CodexView: React.FC<CodexViewProps> = ({
                 ))}
               </div>
 
-              <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#11141A]">
+              <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#140F0B] border border-[#4E3B29]">
                 <button
                   type="button"
                   onClick={() => setSkillElementFilter('ALL')}
                   className={`px-2 py-1 rounded text-[11px] font-semibold cursor-pointer ${
-                    skillElementFilter === 'ALL' ? 'bg-[#2C3442] text-[#F3EFE8]' : 'text-[#8E96A4]'
+                    skillElementFilter === 'ALL' ? 'bg-[#332619] text-[#F5E6C8]' : 'text-[#A2937E]'
                   }`}
                 >
                   전속성
@@ -750,7 +814,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                     type="button"
                     onClick={() => setSkillElementFilter(el)}
                     className={`px-2 py-1 rounded text-[11px] font-bold cursor-pointer ${
-                      skillElementFilter === el ? 'bg-[#2C3442]' : 'opacity-70 hover:opacity-100'
+                      skillElementFilter === el ? 'bg-[#332619]' : 'opacity-70 hover:opacity-100'
                     }`}
                     style={{ color: (ELEMENT_INFO[el] ?? ELEMENT_INFO.FIRE).color }}
                   >
@@ -761,7 +825,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
             </div>
 
             {/* 21-category Effect Family Filter */}
-            <div className="flex flex-wrap items-center gap-1 p-1.5 rounded-lg bg-[#0E1117] border border-[#242B37]">
+            <div className="flex flex-wrap items-center gap-1 p-1.5 rounded-lg bg-[#140F0B] border border-[#443325]">
               <button
                 type="button"
                 data-testid="codex-family-ALL"
@@ -769,7 +833,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                 className={`px-2 py-0.5 rounded text-[10.5px] font-semibold cursor-pointer ${
                   skillFamilyFilter === 'ALL'
                     ? 'bg-[#4CA97E] text-[#0E1411] font-bold'
-                    : 'text-[#9EA4B0] hover:text-[#EAE6DF]'
+                    : 'text-[#C2B097] hover:text-[#FFF3D6]'
                 }`}
               >
                 전 효과군 ({allSkillsList.length})
@@ -786,7 +850,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                     className={`px-2 py-0.5 rounded text-[10.5px] font-semibold whitespace-nowrap cursor-pointer ${
                       skillFamilyFilter === fam
                         ? 'bg-[#4CA97E] text-[#0E1411] font-bold'
-                        : 'text-[#9EA4B0] hover:text-[#EAE6DF]'
+                        : 'text-[#C2B097] hover:text-[#FFF3D6]'
                     }`}
                   >
                     {SKILL_EFFECT_FAMILY_LABELS[fam]} ({cnt})
@@ -828,22 +892,30 @@ export const CodexView: React.FC<CodexViewProps> = ({
                 return (
                   <div
                     key={sk.id}
-                    className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 ${
+                    className={`rounded-xl border flex flex-col justify-between overflow-hidden ${
                       sk.isNewSkill
-                        ? 'bg-gradient-to-b from-[#251E14] to-[#17191F] border-[#D4A853]/80'
+                        ? 'bg-[#1D150D] border-[#D4A853]/80'
                         : sk.isAwakenedUltimate
-                        ? 'bg-gradient-to-b from-[#23192D] to-[#16181E] border-[#B277E0]/60'
-                        : 'bg-[#181B22] border-[#2A303B]'
+                        ? 'bg-[#1B1422] border-[#B277E0]/65'
+                        : 'bg-[#16100C] border-[#4B392A]'
                     }`}
                   >
-                    <div className="space-y-1.5">
-                      <div className="flex items-start justify-between gap-2">
+                    <div
+                      className="px-3.5 py-1.5 border-b border-black/45 flex items-center justify-between gap-2 text-[11px]"
+                      style={{ background: `linear-gradient(135deg, ${elem.color}24 0%, #1B130D 100%)` }}
+                    >
+                      <span className="font-bold flex items-center gap-1.5" style={{ color: elem.color }}>
+                        <span>{elem.hanja}</span>
+                        <span>· {details.damageTypeLabel || SKILL_TYPE_LABEL[sk.type]}</span>
+                      </span>
+                      <span className="font-mono-num font-bold" style={{ color: gradeColor }}>
+                        {gradeText}
+                      </span>
+                    </div>
+                    <div className="p-3.5 flex flex-col justify-between gap-2.5 flex-1">
+                      <div className="space-y-1.5">
                         <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                          <span
-                            className="w-2.5 h-2.5 rounded-full shrink-0"
-                            style={{ backgroundColor: elem.color }}
-                          />
-                          <span className="text-sm font-bold text-[#F5EFE4]">
+                          <span className="text-sm font-bold text-[#FAF0DC]">
                             {getSkillDisplayName(sk, 1)}
                           </span>
                           {sk.isNewSkill && (
@@ -862,83 +934,68 @@ export const CodexView: React.FC<CodexViewProps> = ({
                             </span>
                           )}
                         </div>
-                        <span
-                          className="text-xs font-mono-num font-bold shrink-0"
-                          style={{ color: gradeColor }}
-                        >
-                          {gradeText}
-                        </span>
-                      </div>
 
-                      <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono-num">
-                        <span
-                          className="px-1.5 py-0.5 rounded bg-black/35 font-semibold"
-                          style={{ color: elem.color }}
-                        >
-                          {elem.name}({elem.hanja})
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded bg-black/35 text-[#F5D689] font-semibold">
-                          {details.damageTypeLabel || SKILL_TYPE_LABEL[sk.type]}
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded bg-[#1B2C24] text-[#8CE6B4]">
-                          {details.familyLabel}
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded bg-black/35 text-[#7CC3F7]">
-                          {sk.consumesAllSp ? `SP 전체 소모(최소${sk.spCost})` : `SP ${sk.spCost}`}
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded bg-black/35 text-[#C6CBD4]">
-                          쿨 {sk.cooldown}턴 · 사거리 {sk.range}
-                          {sk.aoeRadius > 0 ? ` · 범위 ${sk.aoeRadius}` : ' · 단일'}
-                        </span>
-                      </div>
-
-                      <p className="text-xs text-[#C6CBD4] leading-relaxed">{sk.description}</p>
-
-                      {(details.statuses.length > 0 || details.extraNotes.length > 0) && (
-                        <div className="flex flex-wrap items-center gap-1">
-                          {details.statuses.map((st) => (
-                            <span
-                              key={st.key}
-                              className="px-1.5 py-0.5 rounded bg-[#231B15] border border-[#6E5333]/70 text-[10px] font-semibold text-[#F6D68B]"
-                            >
-                              {st.target === 'SELF' ? '자신 ' : st.target === 'ALLY' ? '아군 ' : ''}
-                              {st.label}
-                              {st.turns ? ` ${st.turns}턴` : ''}
-                              {st.chancePct ? ` (${st.chancePct}%)` : ''}
-                            </span>
-                          ))}
-                          {details.extraNotes.map((note, idx) => (
-                            <span
-                              key={idx}
-                              className="px-1.5 py-0.5 rounded bg-[#16232D] border border-[#3E6385]/60 text-[10px] text-[#9ED2FF]"
-                            >
-                              {note}
-                            </span>
-                          ))}
+                        <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono-num">
+                          <span className="px-1.5 py-0.5 rounded bg-[#1B2C24] text-[#8CE6B4]">
+                            {details.familyLabel}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-black/35 text-[#7CC3F7]">
+                            {sk.consumesAllSp ? `SP 전체 소모(최소${sk.spCost})` : `SP ${sk.spCost}`}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-black/35 text-[#DFD1BC]">
+                            쿨 {sk.cooldown}턴 · 사거리 {sk.range}
+                            {sk.aoeRadius > 0 ? ` · 범위 ${sk.aoeRadius}` : ' · 단일'}
+                          </span>
                         </div>
-                      )}
 
-                      <div className="text-[11px] text-[#6AD19E] leading-snug">{sk.scalingDetail}</div>
-                    </div>
+                        <p className="text-xs text-[#DFD1BC] leading-relaxed">{sk.description}</p>
 
-                    <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[#9EA4B0]">
-                      <span>
-                        획득: <strong className="text-[#EAE6DF]">{details.acquisitionLabel}</strong> · 대상: {learnScope}
-                      </span>
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        {sharedCount > 1 && (
-                          <span
-                            className="px-1.5 py-0.5 rounded bg-[#222834] text-[#B7C7DF] text-[10px] shrink-0"
-                            title={`공통 효과군: ${details.sharedTemplateId}`}
-                          >
-                            유사 {sharedCount}종
-                          </span>
+                        {(details.statuses.length > 0 || details.extraNotes.length > 0) && (
+                          <div className="flex flex-wrap items-center gap-1">
+                            {details.statuses.map((st) => (
+                              <span
+                                key={st.key}
+                                className="px-1.5 py-0.5 rounded bg-[#231B15] border border-[#6E5333]/70 text-[10px] font-semibold text-[#F6D68B]"
+                              >
+                                {st.target === 'SELF' ? '자신 ' : st.target === 'ALLY' ? '아군 ' : ''}
+                                {st.label}
+                                {st.turns ? ` ${st.turns}턴` : ''}
+                                {st.chancePct ? ` (${st.chancePct}%)` : ''}
+                              </span>
+                            ))}
+                            {details.extraNotes.map((note, idx) => (
+                              <span
+                                key={idx}
+                                className="px-1.5 py-0.5 rounded bg-[#16232D] border border-[#3E6385]/60 text-[10px] text-[#9ED2FF]"
+                              >
+                                {note}
+                              </span>
+                            ))}
+                          </div>
                         )}
-                        {ownerHeroes.length > 0 && (
-                          <span className="text-[#D4A853] truncate max-w-[140px]" title={ownerHeroes.join(', ')}>
-                            보유: {ownerHeroes.join('·')}
-                          </span>
-                        )}
+
+                        <div className="text-[11px] text-[#6AD19E] leading-snug">{sk.scalingDetail}</div>
+                      </div>
+
+                      <div className="pt-2 border-t border-[#2E251B] flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[#B7A68F]">
+                        <span>
+                          획득: <strong className="text-[#F5E6C8]">{details.acquisitionLabel}</strong> · 대상: {learnScope}
+                        </span>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          {sharedCount > 1 && (
+                            <span
+                              className="px-1.5 py-0.5 rounded bg-[#241B13] border border-[#4E3B29] text-[#DFCAA2] text-[10px] shrink-0"
+                              title={`공통 효과군: ${details.sharedTemplateId}`}
+                            >
+                              유사 {sharedCount}종
+                            </span>
+                          )}
+                          {ownerHeroes.length > 0 && (
+                            <span className="text-[#D4A853] truncate max-w-[140px]" title={ownerHeroes.join(', ')}>
+                              보유: {ownerHeroes.join('·')}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -956,7 +1013,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                   return (
                     <div
                       key={c.id}
-                      className="p-3.5 rounded-xl bg-gradient-to-b from-[#2A2013] to-[#17191F] border border-[#D4A853]/65 space-y-1.5"
+                      className="p-3.5 rounded-xl bg-gradient-to-b from-[#2A2013] to-[#17110C] border border-[#D4A853]/65 space-y-1.5"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-sm font-bold text-[#F5D68E]">{c.name}</span>
@@ -971,11 +1028,11 @@ export const CodexView: React.FC<CodexViewProps> = ({
                         <span className="px-1.5 py-0.5 rounded bg-black/35 text-[#7CC3F7]">
                           SP {c.spCost} · 인연 Lv.{c.requiredBondLevel}+
                         </span>
-                        <span className="px-1.5 py-0.5 rounded bg-black/35 text-[#C6CBD4]">
+                        <span className="px-1.5 py-0.5 rounded bg-black/35 text-[#DFD1BC]">
                           배율 ×{c.powerRatio} · 범위 {c.aoeRadius}
                         </span>
                       </div>
-                      <p className="text-xs text-[#C6CBD4] leading-relaxed">{c.description}</p>
+                      <p className="text-xs text-[#DFD1BC] leading-relaxed">{c.description}</p>
                     </div>
                   );
                 })}
@@ -984,7 +1041,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
           )}
 
           {filteredSkills.length === 0 && filteredCombos.length === 0 && (
-            <div className="py-12 text-center text-xs text-[#8E96A4] rounded-xl bg-[#16191E] border border-[#282E39]">
+            <div className="py-12 text-center text-xs text-[#A2937E] rounded-xl bg-[#16100C] border border-[#443325]">
               조건에 일치하는 스킬이 없습니다.
             </div>
           )}
@@ -995,48 +1052,48 @@ export const CodexView: React.FC<CodexViewProps> = ({
       {sectionTab === 'WEAKNESS' && (
         <div className="space-y-6">
           {/* 1. Weakness Management & Counterplay Matrix */}
-          <div className="rounded-xl bg-[#1C2026] border border-[#E05A47]/45 p-4 @2xl:p-6 space-y-4">
+          <div className="rounded-xl bg-[#1C140E] border-2 border-[#E05A47]/55 p-4 @2xl:p-6 space-y-4">
             <div>
-              <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8] flex items-center gap-2">
+              <h2 className="text-base @2xl:text-lg font-bold text-[#F7E6C4] flex items-center gap-2">
                 <ShieldAlert className="w-4 h-4 text-[#E87664]" />
                 약점 관리와 전장 대응법
               </h2>
-              <p className="text-xs text-[#9EA4B0] mt-1">
+              <p className="text-xs text-[#C5B49C] mt-1">
                 10대 정규 병종 상성, 기상 역전, 진법 열세, 장수 개별 능력치 편차(예: 여포의 낮은 지력·친화 한계)를 보완하는 실전 지침입니다.
               </p>
             </div>
 
             <div className="grid grid-cols-1 @lg:grid-cols-2 gap-3 text-xs">
-              <div className="p-4 rounded-lg bg-[#16191E] border border-[#2C333F] space-y-1.5">
+              <div className="p-4 rounded-lg bg-[#140F0B] border border-[#4E3B29] space-y-1.5">
                 <div className="font-bold text-[#F5B041]">1. 방패병·중기병의 책략 약점 & 화공 대응</div>
-                <p className="text-[#C6CBD4] leading-relaxed">
+                <p className="text-[#DFD1BC] leading-relaxed">
                   「방패병」과 「도보병」은 물리·원거리 방어가 뛰어나지만 책략(책사·공성병) 공격에 취약합니다. 적에 주유·육손·제갈량 등 화계 책사가 있을 때는{' '}
                   <strong className="text-[#7CC4FA]">우천(비) 기상</strong> 출정이나 수계 아군 엄호,{' '}
                   <strong className="text-[#65D16E]">방원진</strong> 후열 배치로 화공 피해를 상쇄하세요.
                 </p>
               </div>
 
-              <div className="p-4 rounded-lg bg-[#16191E] border border-[#2C333F] space-y-1.5">
+              <div className="p-4 rounded-lg bg-[#140F0B] border border-[#4E3B29] space-y-1.5">
                 <div className="font-bold text-[#F5B041]">2. 노병·공성병 화력 지원 & 전열 엄호</div>
-                <p className="text-[#C6CBD4] leading-relaxed">
+                <p className="text-[#DFD1BC] leading-relaxed">
                   「노병(사거리 3 관통)」과 「공성병(원거리 포격·성벽 붕괴)」은 원거리에서 막강한 화력을 발휘하지만 기병의 기습 접근에 약합니다.{' '}
                   전열에 <strong className="text-[#65D16E]">창병·극병</strong> 엄호망을 세워 기병 돌파를 막고,{' '}
                   원거리 「제사」와 책략 연계를 집중시켜 전선을 돌파하세요.
                 </p>
               </div>
 
-              <div className="p-4 rounded-lg bg-[#16191E] border border-[#2C333F] space-y-1.5">
+              <div className="p-4 rounded-lg bg-[#140F0B] border border-[#4E3B29] space-y-1.5">
                 <div className="font-bold text-[#F5B041]">3. 무력 특화 맹장(여포 등)의 지력·책략 약점 보완</div>
-                <p className="text-[#C6CBD4] leading-relaxed">
+                <p className="text-[#DFD1BC] leading-relaxed">
                   여포처럼 <strong className="text-[#E87664]">초기 지력(4)·지력 성장(0)·친화 한계(45)</strong>가 낮은 맹장은 적 책략과 기절에 취약합니다.{' '}
                   <strong className="text-[#7CC4FA]">병서 EXP 수련(장수 육성·창고)</strong>으로 지력/통솔 상한을 채우고,{' '}
                   <strong className="text-[#65D16E]">초선·여준·여린</strong> 가족 시너지 및 책사(제갈량/진정/철벽)로 보완하세요.
                 </p>
               </div>
 
-              <div className="p-4 rounded-lg bg-[#16191E] border border-[#2C333F] space-y-1.5">
+              <div className="p-4 rounded-lg bg-[#140F0B] border border-[#4E3B29] space-y-1.5">
                 <div className="font-bold text-[#F5B041]">4. 팔진 8대 진법 & 오행 상극 열세 역전</div>
-                <p className="text-[#C6CBD4] leading-relaxed">
+                <p className="text-[#DFD1BC] leading-relaxed">
                   적 장수의 진법(우위 +24% vs 불리 -20%)과 오행(우위 +30% vs 불리 -20%)을 전투 전 출정 브리핑에서 확인하고, 장수별 개별 진형을 변경해 역상성을 맞히세요.
                 </p>
               </div>
@@ -1044,64 +1101,67 @@ export const CodexView: React.FC<CodexViewProps> = ({
           </div>
 
           {/* 2. Terrain & Weather Features */}
-          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-6 space-y-4">
-            <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8] flex items-center gap-2">
+          <div className="rounded-xl bg-[#1C140E] border border-[#6E5333] p-4 @2xl:p-6 space-y-4">
+            <h2 className="text-base @2xl:text-lg font-bold text-[#F7E6C4] flex items-center gap-2">
               <Compass className="w-4 h-4 text-[#4CA97E]" />
               지형 · 기상 특징 및 병종 활용법
             </h2>
             <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-3 gap-3 text-xs">
               {Object.entries(TERRAIN_INFO).map(([k, t]) => (
-                <div key={k} className="p-3.5 rounded-lg bg-[#16191E] border border-[#282E39] space-y-1">
+                <div key={k} className="p-3.5 rounded-lg bg-[#140F0B] border border-[#4B392A] space-y-1">
                   <div className="flex items-center justify-between font-bold">
                     <span className="text-[#4CA97E]">{t.name}</span>
                     <span className="font-mono-num text-[#D4A853]">
                       이동 {t.moveCost} · 회피+{t.evadeBonus}% · 방+{t.defBonus}%
                     </span>
                   </div>
-                  <p className="text-[#C6CBD4] leading-relaxed">{t.desc}</p>
+                  <p className="text-[#DFD1BC] leading-relaxed">{t.desc}</p>
                 </div>
               ))}
             </div>
 
-            <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-4 gap-3 text-xs pt-2 border-t border-[#262C37]">
+            <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-4 gap-3 text-xs pt-2 border-t border-[#3E3022]">
               {Object.entries(WEATHER_INFO).map(([k, w]) => (
-                <div key={k} className="p-3.5 rounded-lg bg-[#16191E] border border-[#282E39] space-y-1">
+                <div key={k} className="p-3.5 rounded-lg bg-[#140F0B] border border-[#4B392A] space-y-1">
                   <div className="font-bold text-[#D4A853]">{w.name}</div>
-                  <p className="text-[#C6CBD4] leading-relaxed">{w.effectDesc}</p>
+                  <p className="text-[#DFD1BC] leading-relaxed">{w.effectDesc}</p>
                 </div>
               ))}
             </div>
           </div>
 
           {/* 3. Book EXP Training & Attribute Caps + Traits Summary */}
-          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-6 space-y-4">
-            <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">
+          <div className="rounded-xl bg-[#1C140E] border border-[#6E5333] p-4 @2xl:p-6 space-y-4">
+            <h2 className="text-base @2xl:text-lg font-bold text-[#F7E6C4]">
               병서 EXP 전용 속성 육성({BOOK_EXP_PER_GAIN.toLocaleString()} EXP) · 속성 상한 · 명장(8인) · 특징 정리
             </h2>
             <div className="grid grid-cols-2 @xl:grid-cols-4 gap-2.5 text-xs">
               {(['LOW', 'MID', 'HIGH', 'LEGEND'] as MilitaryBookGrade[]).map((g) => {
                 const b = MILITARY_BOOK_DROPS[g];
                 return (
-                  <div key={g} className="p-3 rounded-lg bg-[#16191E] border border-[#2C333F] space-y-1">
-                    <div className="font-bold" style={{ color: b.color }}>
-                      {b.name}
+                  <div key={g} className="p-3 rounded-lg bg-[#140F0B] border border-[#4B392A] flex items-start gap-2.5">
+                    <ItemArt src={SUPPLY_ART.book} name={b.name} rarity={b.rarity} size="xs" />
+                    <div className="min-w-0 space-y-1">
+                      <div className="font-bold" style={{ color: b.color }}>
+                        {b.name}
+                      </div>
+                      <div className="font-mono-num text-[#65D16E]">+{b.expGain.toLocaleString()} EXP</div>
+                      <div className="text-[11px] text-[#C2B097]">{b.description}</div>
                     </div>
-                    <div className="font-mono-num text-[#65D16E]">+{b.expGain.toLocaleString()} EXP</div>
-                    <div className="text-[11px] text-[#9EA4B0]">{b.description}</div>
                   </div>
                 );
               })}
             </div>
-            <p className="text-xs text-[#C6CBD4] leading-relaxed">
+            <p className="text-xs text-[#DFD1BC] leading-relaxed">
               • <strong className="text-[#D4A853]">병서 경험치 전용 속성 성장</strong>: 전장에서는 경험치가 오르지 않으며, 전투 승리로 획득한{' '}
               <strong>병서</strong>를 사용해 <strong>10,000 EXP</strong>를 채울 때마다 상한에 도달하지 않은 속성(통솔·무력·지력·민첩) 중 1종이 랜덤으로 <strong>+1~2 상승</strong>합니다.
               <br />• <strong className="text-[#4CA97E]">직업·등급별 속성 최고치 & 명장 전용 대상</strong>: 명장 5등급·20기능은 <strong>조운·여포·공손찬·관우·제갈량·조조·주유·손상향</strong> 8인 전용이며, 승급할수록 속성 상한이 +8씩 열립니다.
               <br />• <strong className="text-[#7CC4FA]">10대 정규 병종 군기 & 기본 스킬 비서</strong>: 장수 육성의 [장비] 창이나 [병종] 탭에서 삼국지 10대 정규 병종 깃발을 교체하고, 상점 [비서 뽑기]로 기본 전술 비서를 획득해 장착·승급할 수 있습니다.
             </p>
-            <div className="grid grid-cols-2 @3xl:grid-cols-3 gap-2.5 text-xs pt-2 border-t border-[#262C37]">
+            <div className="grid grid-cols-2 @3xl:grid-cols-3 gap-2.5 text-xs pt-2 border-t border-[#3E3022]">
               {Object.values(TRAITS).map((tr) => (
-                <div key={tr.id} className="p-3 rounded-lg bg-[#16191E] border border-[#282E39]">
-                  <div className="font-bold text-[#F3EFE8]">{tr.name}</div>
+                <div key={tr.id} className="p-3 rounded-lg bg-[#140F0B] border border-[#4B392A]">
+                  <div className="font-bold text-[#FAF0DC]">{tr.name}</div>
                   <div className="text-[11px] text-[#4CA97E] mt-0.5">{tr.combatEffectLabel}</div>
                 </div>
               ))}
@@ -1113,28 +1173,28 @@ export const CodexView: React.FC<CodexViewProps> = ({
       {/* Section 2: Formations + Crit Cap Rules + Five Elements */}
       {sectionTab === 'TACTICS' && (
         <div className="space-y-6">
-          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-6 space-y-4">
+          <div className="rounded-xl bg-[#1C140E] border border-[#6E5333] p-4 @2xl:p-6 space-y-4">
             <div>
-              <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">치명타 확률 기본 상한(40%) 및 특수 돌파 규칙</h2>
-              <p className="text-xs text-[#9EA4B0] mt-1 leading-relaxed">
-                치명타 확률은 <strong className="text-[#EAE6DF]">민첩 · 아이템 · 병종 · 언월진</strong>으로 높일 수 있으며 기본적으로{' '}
+              <h2 className="text-base @2xl:text-lg font-bold text-[#F7E6C4]">치명타 확률 기본 상한(40%) 및 특수 돌파 규칙</h2>
+              <p className="text-xs text-[#C5B49C] mt-1 leading-relaxed">
+                치명타 확률은 <strong className="text-[#FAF0DC]">민첩 · 아이템 · 병종 · 언월진</strong>으로 높일 수 있으며 기본적으로{' '}
                 <strong className="text-[#D4A853]">최대 40%</strong>까지만 적용됩니다. 단, 아래의 특수 조건을 달성하면 고유 명칭 효과와 함께 상한을 돌파합니다.
               </p>
             </div>
             <div className="grid grid-cols-2 @3xl:grid-cols-4 gap-3 text-xs">
-              <div className="p-3.5 rounded-lg bg-[#16191E] border border-[#282E39] space-y-1">
-                <div className="font-bold text-[#9EA4B0]">기본 치명타 상한 (40%)</div>
-                <div className="text-[#C6CBD4]">일반 조건에서의 치명타 발동 확률 최대치 40% 제한.</div>
+              <div className="p-3.5 rounded-lg bg-[#140F0B] border border-[#4B392A] space-y-1">
+                <div className="font-bold text-[#C2B097]">기본 치명타 상한 (40%)</div>
+                <div className="text-[#DFD1BC]">일반 조건에서의 치명타 발동 확률 최대치 40% 제한.</div>
               </div>
-              <div className="p-3.5 rounded-lg bg-[#16191E] border border-[#4F94D4]/50 space-y-1">
+              <div className="p-3.5 rounded-lg bg-[#141A24] border border-[#4F94D4]/55 space-y-1">
                 <div className="font-bold text-[#4F94D4]">파죽지세 · 월영쇄 (상한 55%)</div>
-                <div className="text-[#C6CBD4]">언월진 진형에서 S등급 또는 2차 정예 병종(극병·중기병·노병·도보병·공성병) 운용 시 상한 55% 확장.</div>
+                <div className="text-[#DFD1BC]">언월진 진형에서 S등급 또는 2차 정예 병종(극병·중기병·노병·도보병·공성병) 운용 시 상한 55% 확장.</div>
               </div>
-              <div className="p-3.5 rounded-lg bg-[#16191E] border border-[#E05A47]/50 space-y-1">
+              <div className="p-3.5 rounded-lg bg-[#231413] border border-[#E05A47]/55 space-y-1">
                 <div className="font-bold text-[#E05A47]">사생결단 · 배수진 (상한 60%)</div>
-                <div className="text-[#C6CBD4]">「불굴의 투지」 보유 장수가 체력 50% 이하일 때 치명 +25% & 상한 60%.</div>
+                <div className="text-[#DFD1BC]">「불굴의 투지」 보유 장수가 체력 50% 이하일 때 치명 +25% & 상한 60%.</div>
               </div>
-              <div className="p-3.5 rounded-lg bg-[#221A12] border border-[#D4A853] space-y-1">
+              <div className="p-3.5 rounded-lg bg-[#241A10] border border-[#D4A853] space-y-1">
                 <div className="font-bold text-[#D4A853]">천하무쌍 · 월아천충 (80% 고정)</div>
                 <div className="text-[#F5E6C8]">
                   여포가 <strong>2차 정예 병종(도보병 등)</strong>으로 <strong>언월진</strong> 사용 시 치명타 확률 <strong>80% 고정</strong>!
@@ -1143,32 +1203,37 @@ export const CodexView: React.FC<CodexViewProps> = ({
             </div>
           </div>
 
-          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-6 space-y-4">
+          <div className="rounded-xl bg-[#1C140E] border border-[#6E5333] p-4 @2xl:p-6 space-y-4">
             <div>
-              <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">장수 육성 · 진형 등급제(C→SS) · 스킬 6슬롯 · 숙적 시너지</h2>
-              <p className="text-xs text-[#9EA4B0] mt-1 leading-relaxed">
-                모든 일반 아군 영웅은 <strong className="text-[#EAE6DF]">무조건 D등급</strong>부터 출발해{' '}
+              <h2 className="text-base @2xl:text-lg font-bold text-[#F7E6C4]">장수 육성 · 진형 등급제(C→SS) · 스킬 6슬롯 · 숙적 시너지</h2>
+              <p className="text-xs text-[#C5B49C] mt-1 leading-relaxed">
+                모든 일반 아군 영웅은 <strong className="text-[#FAF0DC]">무조건 D등급</strong>부터 출발해{' '}
                 <strong className="text-[#D4A853]">D → C → B → A → S</strong>까지 승급하며,
-                장수 육성의 <strong className="text-[#EAE6DF]">[스킬] 창에서 최대 6개</strong>의 뽑기 스킬을 장착하고{' '}
+                장수 육성의 <strong className="text-[#FAF0DC]">[스킬] 창에서 최대 6개</strong>의 뽑기 스킬을 장착하고{' '}
                 <strong className="text-[#66A6E3]">[진형] 창에서 등급제(C→SS)</strong>로 진형을 강화합니다.
               </p>
             </div>
             <div>
-              <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">팔진 8대 진법 및 상호 상성 체계 (우위 +24%·치명 +8%·방어관통 10% / 불리 -20%·치명 -5%)</h2>
-              <p className="text-xs text-[#9EA4B0] mt-0.5">
+              <h2 className="text-base @2xl:text-lg font-bold text-[#F7E6C4]">팔진 8대 진법 및 상호 상성 체계 (우위 +24%·치명 +8%·방어관통 10% / 불리 -20%·치명 -5%)</h2>
+              <p className="text-xs text-[#C5B49C] mt-0.5">
                 각 장수별로 8대 진법을 자유롭게 선택할 수 있으며, 모든 진법은 각각 3종 진법에 우위, 3종 진법에 열세를 갖는 대칭 상성망을 이룹니다.
               </p>
             </div>
             <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-4 gap-3.5">
               {Object.values(FORMATIONS).map((f) => (
-                <div key={f.id} className="p-4 rounded-lg bg-[#16191E] border border-[#282E39] space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-bold text-[#F3EFE8]">{f.name}</span>
-                    <span className="text-[11px] font-semibold text-[#D4A853]">{f.roleTag}</span>
+                <div key={f.id} className="p-4 rounded-lg bg-[#140F0B] border border-[#4E3B29] space-y-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-10 h-10 rounded-lg bg-[#0F161D] border border-[#4A759E]/70 flex items-center justify-center shrink-0">
+                      <FormationShapeIcon formationId={f.id} active className="w-6 h-6" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-[#FAF0DC] truncate">{f.name}</div>
+                      <div className="text-[11px] font-semibold text-[#D4A853]">{f.roleTag}</div>
+                    </div>
                   </div>
                   <div className="text-xs text-[#C8B89A]">{f.subtitle}</div>
-                  <p className="text-xs text-[#9EA4B0] leading-relaxed">{f.detailedDescription}</p>
-                  <div className="pt-2 border-t border-[#262C36] space-y-1 text-[11px]">
+                  <p className="text-xs text-[#B7A68F] leading-relaxed">{f.detailedDescription}</p>
+                  <div className="pt-2 border-t border-[#2E251B] space-y-1 text-[11px]">
                     <div className="text-[#4CA97E]">{f.frontBonusLabel}</div>
                     <div className="text-[#4F94D4]">{f.backBonusLabel}</div>
                     <div className="text-[#7BE38D]">
@@ -1183,10 +1248,10 @@ export const CodexView: React.FC<CodexViewProps> = ({
             </div>
           </div>
 
-          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-6 space-y-4">
+          <div className="rounded-xl bg-[#1C140E] border border-[#6E5333] p-4 @2xl:p-6 space-y-4">
             <div>
-              <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">오행 속성 상극 및 기상 시너지</h2>
-              <p className="text-xs text-[#9EA4B0] mt-0.5">
+              <h2 className="text-base @2xl:text-lg font-bold text-[#F7E6C4]">오행 속성 상극 및 기상 시너지</h2>
+              <p className="text-xs text-[#C5B49C] mt-0.5">
                 상극 우위 공격 시 피해 +30%, 열세 시 -20% 적용됩니다. (화 → 금 → 목 → 토 → 수 → 화)
               </p>
             </div>
@@ -1196,40 +1261,48 @@ export const CodexView: React.FC<CodexViewProps> = ({
                 const beats = ELEMENT_INFO[info.beats];
                 const weak = ELEMENT_INFO[info.weakTo];
                 return (
-                  <div key={el} className="p-3.5 rounded-lg bg-[#16191E] border border-[#282E39]">
-                    <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
-                      <span className="text-sm font-bold" style={{ color: info.color }}>
-                        {info.name}({info.hanja})
-                      </span>
-                      <div className="font-mono-num text-[#C6CBD4]">
-                        우위: <span style={{ color: beats.color }}>{beats.name}({beats.hanja})</span>
-                        <span className="mx-2 text-[#5C6473]">·</span>
-                        약점: <span style={{ color: weak.color }}>{weak.name}({weak.hanja})</span>
-                      </div>
+                  <div key={el} className="p-3.5 rounded-lg bg-[#140F0B] border border-[#4B392A] flex items-start gap-3">
+                    <div
+                      className="w-9 h-9 rounded-lg bg-[#1A130D] border flex items-center justify-center font-display text-sm font-black shrink-0"
+                      style={{ borderColor: info.color, color: info.color }}
+                    >
+                      {info.hanja}
                     </div>
-                    <p className="text-xs text-[#9EA4B0] mt-1">{info.desc}</p>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
+                        <span className="text-sm font-bold" style={{ color: info.color }}>
+                          {info.name}({info.hanja})
+                        </span>
+                        <div className="font-mono-num text-[#DFD1BC]">
+                          우위: <span style={{ color: beats.color }}>{beats.name}({beats.hanja})</span>
+                          <span className="mx-2 text-[#6E5D4A]">·</span>
+                          약점: <span style={{ color: weak.color }}>{weak.name}({weak.hanja})</span>
+                        </div>
+                      </div>
+                      <p className="text-xs text-[#B7A68F] mt-1">{info.desc}</p>
+                    </div>
                   </div>
                 );
               })}
             </div>
 
-            <div className="border-t border-[#2A303B] pt-4">
-              <h3 className="text-sm font-bold text-[#F3EFE8] mb-2">전장 지형 및 기상 효과</h3>
+            <div className="border-t border-[#3E3022] pt-4">
+              <h3 className="text-sm font-bold text-[#F7E6C4] mb-2">전장 지형 및 기상 효과</h3>
               <div className="grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-3 gap-2.5 text-xs mb-3">
                 {Object.entries(TERRAIN_INFO).map(([k, t]) => (
-                  <div key={k} className="p-3 rounded-lg bg-[#16191E] border border-[#282E39]">
+                  <div key={k} className="p-3 rounded-lg bg-[#140F0B] border border-[#4B392A]">
                     <div className="font-semibold text-[#4CA97E]">
                       {t.name} (이동소모 {t.moveCost} · 회피 +{t.evadeBonus}% · 방어 +{t.defBonus}%)
                     </div>
-                    <div className="text-[#9EA4B0] mt-0.5">{t.desc}</div>
+                    <div className="text-[#C2B097] mt-0.5">{t.desc}</div>
                   </div>
                 ))}
               </div>
               <div className="grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-4 gap-2.5 text-xs">
                 {Object.entries(WEATHER_INFO).map(([k, w]) => (
-                  <div key={k} className="p-3 rounded-lg bg-[#16191E] border border-[#282E39]">
+                  <div key={k} className="p-3 rounded-lg bg-[#140F0B] border border-[#4B392A]">
                     <div className="font-semibold text-[#D4A853]">{w.name}</div>
-                    <div className="text-[#9EA4B0] mt-0.5">{w.effectDesc}</div>
+                    <div className="text-[#C2B097] mt-0.5">{w.effectDesc}</div>
                   </div>
                 ))}
               </div>
@@ -1241,12 +1314,12 @@ export const CodexView: React.FC<CodexViewProps> = ({
       {/* Section 3: 10 Authentic Troop Classes & Military Books */}
       {sectionTab === 'TROOPS' && (
         <div className="space-y-6">
-          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-6 space-y-4">
+          <div className="rounded-xl bg-[#1C140E] border border-[#6E5333] p-4 @2xl:p-6 space-y-4">
             <div>
-              <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">
+              <h2 className="text-base @2xl:text-lg font-bold text-[#F7E6C4]">
                 삼국지 10대 정규 병종 · 깃발(군기) 장비 체계
               </h2>
-              <p className="text-xs text-[#9EA4B0] mt-0.5">
+              <p className="text-xs text-[#C5B49C] mt-0.5">
                 창병·극병·경기병·중기병·궁병·노병·방패병·도보병·책사·공성병 10대 정규 병종은 장수 육성 [병종] 탭에서 상시 전직할 수 있으며, [출정] 전투 전리품으로 정예 2차 군기 3종과 전설 사신수 군기 5종(총 8종)을 획득해 [장비] 탭에서 장착할 수 있습니다.
               </p>
             </div>
@@ -1254,35 +1327,44 @@ export const CodexView: React.FC<CodexViewProps> = ({
               {Object.values(TROOP_CLASSES).map((c) => (
                 <div
                   key={c.id}
-                  className={`p-3.5 rounded-lg border space-y-1.5 ${
+                  className={`p-3.5 rounded-lg border flex items-start gap-3 ${
                     c.tier === 2
-                      ? 'bg-[#1D1B16] border-[#D4A853]/55'
-                      : 'bg-[#16191E] border-[#282E39]'
+                      ? 'bg-[#221A11] border-[#D4A853]/65'
+                      : 'bg-[#140F0B] border-[#4B392A]'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-4">
-                    <div className="text-sm font-bold text-[#F3EFE8]">
-                      {c.name} <span className="text-xs font-normal text-[#BDA884]">({c.hanja})</span>{' '}
-                      <span className="text-xs font-normal text-[#8E96A4]">
-                        · {c.tier === 2 ? '2차 정예 병종' : '1차 기본 병종'} ·{' '}
-                        {c.recommendedRow === 'FRONT' ? '전열' : '후열'}
-                      </span>
-                    </div>
-                    <div className="text-xs font-mono-num text-[#D4A853] shrink-0">
-                      이동 {c.moveRange} · 사거리 {c.attackRange} · 치명 +{c.statBonuses.critBonus ?? 0}%
-                    </div>
+                  <div className="w-12 h-14 rounded-lg overflow-hidden border border-[#8F7043] bg-[#0F0B08] shrink-0 shadow">
+                    <SmartImg
+                      src={TROOP_ART_BY_CLASS[c.id]}
+                      alt={c.name}
+                      className="w-full h-full object-cover"
+                    />
                   </div>
-                  <div className="text-xs text-[#4CA97E]">{c.uniqueMechanic}</div>
-                  <p className="text-[11px] text-[#9EA4B0]">{c.description}</p>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="text-sm font-bold text-[#FAF0DC]">
+                        {c.name} <span className="text-xs font-normal text-[#BDA884]">({c.hanja})</span>{' '}
+                        <span className="text-xs font-normal text-[#A2937E]">
+                          · {c.tier === 2 ? '2차 정예' : '1차 기본'} ·{' '}
+                          {c.recommendedRow === 'FRONT' ? '전열' : '후열'}
+                        </span>
+                      </div>
+                      <div className="text-xs font-mono-num text-[#D4A853] shrink-0">
+                        이동 {c.moveRange} · 사거리 {c.attackRange} · 치명 +{c.statBonuses.critBonus ?? 0}%
+                      </div>
+                    </div>
+                    <div className="text-xs text-[#4CA97E]">{c.uniqueMechanic}</div>
+                    <p className="text-[11px] text-[#C2B097]">{c.description}</p>
+                  </div>
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-6 space-y-4">
+          <div className="rounded-xl bg-[#1C140E] border border-[#6E5333] p-4 @2xl:p-6 space-y-4">
             <div>
-              <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">경험치 병서 4등급 (속성 수련 전용)</h2>
-              <p className="text-xs text-[#9EA4B0] mt-0.5">
+              <h2 className="text-base @2xl:text-lg font-bold text-[#F7E6C4]">경험치 병서 4등급 (속성 수련 전용)</h2>
+              <p className="text-xs text-[#C5B49C] mt-0.5">
                 전투로 획득한 경험치 병서를 창고나 장수 육성 [병서] 탭에서 수련해 통솔·무력·지력·민첩을 성장시킵니다.
               </p>
             </div>
@@ -1290,13 +1372,16 @@ export const CodexView: React.FC<CodexViewProps> = ({
               {(['LOW', 'MID', 'HIGH', 'LEGEND'] as MilitaryBookGrade[]).map((g) => {
                 const bk = MILITARY_BOOK_DROPS[g];
                 return (
-                  <div key={bk.grade} className="p-3.5 rounded-lg bg-[#16191E] border border-[#D4A853]/35 space-y-1">
-                    <div className="flex items-center justify-between text-sm font-bold" style={{ color: bk.color }}>
-                      <span>병서 · {bk.name}</span>
-                      <span className="text-[11px] font-mono-num text-[#65D16E]">+{bk.expGain.toLocaleString()} EXP</span>
+                  <div key={bk.grade} className="p-3.5 rounded-lg bg-[#140F0B] border border-[#D4A853]/45 flex items-start gap-3">
+                    <ItemArt src={SUPPLY_ART.book} name={bk.name} rarity={bk.rarity} size="sm" />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center justify-between text-sm font-bold" style={{ color: bk.color }}>
+                        <span>병서 · {bk.name}</span>
+                        <span className="text-[11px] font-mono-num text-[#65D16E]">+{bk.expGain.toLocaleString()} EXP</span>
+                      </div>
+                      <div className="text-xs text-[#F2E6D2]">10,000 EXP 달성 시 랜덤 속성 +1~2 성장</div>
+                      <div className="text-[11px] text-[#C2B097]">{bk.description}</div>
                     </div>
-                    <div className="text-xs text-[#EAE6DF]">10,000 EXP 달성 시 랜덤 속성 +1~2 성장</div>
-                    <div className="text-[11px] text-[#9EA4B0]">{bk.description}</div>
                   </div>
                 );
               })}
@@ -1308,34 +1393,37 @@ export const CodexView: React.FC<CodexViewProps> = ({
       {/* Section 4: Combo Ultimates & Traits */}
       {sectionTab === 'BONDS' && (
         <div className="grid grid-cols-1 @3xl:grid-cols-2 gap-4 @2xl:gap-6">
-          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-6 space-y-3">
-            <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">장수 인연 합동기 목록</h2>
-            <p className="text-xs text-[#9EA4B0]">
+          <div className="rounded-xl bg-[#1C140E] border border-[#6E5333] p-4 @2xl:p-6 space-y-3">
+            <h2 className="text-base @2xl:text-lg font-bold text-[#F7E6C4]">장수 인연 합동기 목록</h2>
+            <p className="text-xs text-[#C5B49C]">
               해당 두 장수가 인연 Lv.2 이상이고 전장에서 2칸 이내에 인접해 있을 때 발동할 수 있습니다.
             </p>
             <div className="space-y-2.5 pt-1">
               {COMBO_SKILLS.map((c) => (
-                <div key={c.id} className="p-3.5 rounded-lg bg-[#16191E] border border-[#282E39]">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-sm font-bold text-[#D4A853]">{c.name}</span>
-                    <span className="text-[#4CA97E]">
-                      {HERO_TEMPLATES[c.heroPair[0]]?.name} + {HERO_TEMPLATES[c.heroPair[1]]?.name}
-                    </span>
+                <div key={c.id} className="p-3.5 rounded-lg bg-[#140F0B] border border-[#4B392A] flex items-start gap-2.5">
+                  <ItemArt src={SUPPLY_ART.scroll} name={c.name} rarity="LEGENDARY" size="xs" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between text-xs gap-2">
+                      <span className="text-sm font-bold text-[#D4A853]">{c.name}</span>
+                      <span className="text-[#4CA97E] shrink-0">
+                        {HERO_TEMPLATES[c.heroPair[0]]?.name} + {HERO_TEMPLATES[c.heroPair[1]]?.name}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#DFD1BC] mt-1">{c.description}</p>
                   </div>
-                  <p className="text-xs text-[#AEB5C0] mt-1">{c.description}</p>
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="rounded-xl bg-[#1C2026] border border-[#2A303B] p-4 @2xl:p-6 space-y-3">
-            <h2 className="text-base @2xl:text-lg font-bold text-[#F3EFE8]">장수 고유 특징 도감</h2>
+          <div className="rounded-xl bg-[#1C140E] border border-[#6E5333] p-4 @2xl:p-6 space-y-3">
+            <h2 className="text-base @2xl:text-lg font-bold text-[#F7E6C4]">장수 고유 특징 도감</h2>
             <div className="grid grid-cols-1 @sm:grid-cols-2 gap-2.5 pt-1">
               {Object.values(TRAITS).map((tr) => (
-                <div key={tr.id} className="p-3 rounded-lg bg-[#16191E] border border-[#282E39]">
-                  <div className="text-xs font-bold text-[#F3EFE8]">{tr.name}</div>
+                <div key={tr.id} className="p-3 rounded-lg bg-[#140F0B] border border-[#4B392A]">
+                  <div className="text-xs font-bold text-[#FAF0DC]">{tr.name}</div>
                   <div className="text-[11px] text-[#4CA97E] mt-0.5">{tr.combatEffectLabel}</div>
-                  <p className="text-[11px] text-[#9EA4B0] mt-1 leading-relaxed">{tr.description}</p>
+                  <p className="text-[11px] text-[#C2B097] mt-1 leading-relaxed">{tr.description}</p>
                 </div>
               ))}
             </div>

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Award, CheckCircle2, Gift, ScrollText, Swords, X } from 'lucide-react';
+import { BACKDROP_IMPERIAL_SCROLL, SUPPLY_ART } from '../data/gameData';
 import {
   ACHIEVEMENT_DEFS,
   DAILY_QUEST_DEFS,
@@ -11,6 +12,7 @@ import {
   getClaimableRewardsCount,
   normalizeDailyQuestState,
 } from '../utils/progressionLogic';
+import { SmartImg } from './SmartImg';
 
 interface QuestsAchievementsModalProps {
   save: GameSaveState;
@@ -84,17 +86,29 @@ export const QuestsAchievementsModal: React.FC<QuestsAchievementsModalProps> = (
         className="w-full max-w-4xl max-h-[92vh] flex flex-col rounded-xl bg-[#18130E] border-2 border-[#8D6C3E] shadow-2xl overflow-hidden"
       >
         {/* Header */}
-        <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-3 border-b border-[#4C3926] bg-gradient-to-r from-[#241A12] via-[#322418] to-[#241A12]">
-          <div className="min-w-0">
-            <h2 className="text-base @xl:text-lg font-bold text-[#F8EBD2] flex items-center gap-2 truncate">
-              <ScrollText className="w-4 h-4 text-[#F2C15A] shrink-0" />
-              <span>군공 일일 군무 · 천하 업적</span>
-            </h2>
-            <p className="text-xs text-[#BDA98B] mt-0.5 truncate">
-              제 {save.day}일차 군무 현황 (하루 보내기 시 일일 군무 초기화) · 업적 누적 보상
-            </p>
+        <div className="relative overflow-hidden shrink-0 flex items-center justify-between gap-3 px-4 py-3 border-b border-[#4C3926] bg-[#1D140D]">
+          <SmartImg
+            src={BACKDROP_IMPERIAL_SCROLL}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-30"
+          />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1A120B]/92 via-[#241A12]/80 to-[#1A120B]/92" />
+          <div className="relative z-10 flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-lg bg-[#140F0A]/90 border-2 border-[#D4A853]/80 flex items-center justify-center font-display text-base font-black text-[#F5D689] shadow shrink-0">
+              功
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-base @xl:text-lg font-bold text-[#F8EBD2] flex items-center gap-2 truncate">
+                <ScrollText className="w-4 h-4 text-[#F2C15A] shrink-0" />
+                <span>군공 일일 군무 · 천하 업적</span>
+              </h2>
+              <p className="text-xs text-[#BDA98B] mt-0.5 truncate">
+                제 {save.day}일차 군무 현황 (하루 보내기 시 일일 군무 초기화) · 업적 누적 보상
+              </p>
+            </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="relative z-10 flex items-center gap-2 shrink-0">
             {claimCounts.total > 0 && (
               <button
                 type="button"
@@ -192,34 +206,43 @@ export const QuestsAchievementsModal: React.FC<QuestsAchievementsModalProps> = (
                       claimed
                         ? 'bg-[#12100D] border-[#2D241B] opacity-75'
                         : ready
-                        ? 'bg-[#211B11] border-[#D4A853]'
+                        ? 'bg-gradient-to-r from-[#261D11] to-[#1A140C] border-[#D4A853]'
                         : isFinal
-                        ? 'bg-[#1B1612] border-[#6E5333]'
+                        ? 'bg-gradient-to-r from-[#211912] to-[#16110D] border-[#7E613B]'
                         : 'bg-[#16120E] border-[#3F3122]'
                     }`}
                   >
-                    <div className="min-w-0 flex-1 space-y-1.5">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-bold text-[#FAF0DC]">
-                          {isFinal ? '★ ' : ''}
-                          {q.title}
-                        </span>
-                        <span className="text-xs font-mono-num text-[#DFCAA2]">
-                          {cur} / {q.target}
-                        </span>
-                      </div>
-                      <p className="text-xs text-[#B7A68F]">{q.description}</p>
-                      <div className="w-full h-1.5 rounded-full bg-[#0D0B09] overflow-hidden">
-                        <div
-                          className="h-full rounded-full transition-all duration-200"
-                          style={{
-                            width: `${pct}%`,
-                            backgroundColor: claimed ? '#4CA97E' : ready ? '#F2C15A' : '#5897D4',
-                          }}
+                    <div className="min-w-0 flex-1 flex items-start gap-3">
+                      <div className={`w-11 h-11 rounded-lg overflow-hidden border-2 shrink-0 bg-[#120D09] ${ready || isFinal ? 'border-[#D4A853]' : 'border-[#4D3B28]'}`}>
+                        <SmartImg
+                          src={isFinal || ready ? SUPPLY_ART.jadeSeal : SUPPLY_ART.scroll}
+                          alt={q.title}
+                          className="w-full h-full object-cover"
                         />
                       </div>
-                      <div className="text-xs font-medium text-[#E5BC66]">
-                        보상: {formatRewardBundleLabel(q.reward)}
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-bold text-[#FAF0DC]">
+                            {isFinal ? '★ ' : ''}
+                            {q.title}
+                          </span>
+                          <span className="text-xs font-mono-num text-[#DFCAA2]">
+                            {cur} / {q.target}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#B7A68F]">{q.description}</p>
+                        <div className="w-full h-1.5 rounded-full bg-[#0D0B09] overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all duration-200"
+                            style={{
+                              width: `${pct}%`,
+                              backgroundColor: claimed ? '#4CA97E' : ready ? '#F2C15A' : '#5897D4',
+                            }}
+                          />
+                        </div>
+                        <div className="text-xs font-medium text-[#E5BC66]">
+                          보상: {formatRewardBundleLabel(q.reward)}
+                        </div>
                       </div>
                     </div>
 
@@ -287,28 +310,37 @@ export const QuestsAchievementsModal: React.FC<QuestsAchievementsModalProps> = (
                         claimed
                           ? 'bg-[#12100D] border-[#2C241B] opacity-75'
                           : ready
-                          ? 'bg-[#221B11] border-[#D4A853]'
+                          ? 'bg-gradient-to-b from-[#251D12] to-[#1A140C] border-[#D4A853]'
                           : 'bg-[#16120E] border-[#3C2F21]'
                       }`}
                     >
-                      <div className="space-y-1.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-bold text-[#FAF0DC] truncate">
-                            {ach.title}
-                          </span>
-                          <span className="text-xs font-mono-num text-[#DFCAA2] shrink-0">
-                            {cur} / {ach.target}
-                          </span>
-                        </div>
-                        <p className="text-xs text-[#B7A68F]">{ach.description}</p>
-                        <div className="w-full h-1.5 rounded-full bg-[#0D0B09] overflow-hidden">
-                          <div
-                            className="h-full rounded-full transition-all duration-200"
-                            style={{
-                              width: `${pct}%`,
-                              backgroundColor: claimed ? '#4CA97E' : ready ? '#F2C15A' : '#BA85E8',
-                            }}
+                      <div className="flex items-start gap-2.5">
+                        <div className={`w-10 h-10 rounded-lg overflow-hidden border shrink-0 bg-[#120D09] ${ready ? 'border-[#D4A853]' : 'border-[#4D3B28]'}`}>
+                          <SmartImg
+                            src={ach.category === 'COMBAT' ? SUPPLY_ART.jadeSeal : SUPPLY_ART.book}
+                            alt={ach.title}
+                            className="w-full h-full object-cover"
                           />
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-sm font-bold text-[#FAF0DC] truncate">
+                              {ach.title}
+                            </span>
+                            <span className="text-xs font-mono-num text-[#DFCAA2] shrink-0">
+                              {cur} / {ach.target}
+                            </span>
+                          </div>
+                          <p className="text-xs text-[#B7A68F]">{ach.description}</p>
+                          <div className="w-full h-1.5 rounded-full bg-[#0D0B09] overflow-hidden">
+                            <div
+                              className="h-full rounded-full transition-all duration-200"
+                              style={{
+                                width: `${pct}%`,
+                                backgroundColor: claimed ? '#4CA97E' : ready ? '#F2C15A' : '#BA85E8',
+                              }}
+                            />
+                          </div>
                         </div>
                       </div>
 

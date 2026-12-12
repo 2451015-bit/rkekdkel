@@ -1,9 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Flame, Gift, ShieldAlert, Skull, Swords } from 'lucide-react';
 import {
+  BACKDROP_DUEL_ARENA,
   ELEMENT_INFO,
   ENEMY_TEMPLATES,
   FORMATIONS,
+  SUPPLY_ART,
   TROOP_CLASSES,
   WEATHER_INFO,
 } from '../data/gameData';
@@ -21,6 +23,7 @@ import {
   getTodayWorldBoss,
 } from '../utils/progressionLogic';
 import { HeroPortrait } from './HeroPortrait';
+import { SmartImg } from './SmartImg';
 
 interface WorldBossPanelProps {
   save: GameSaveState;
@@ -69,67 +72,97 @@ export const WorldBossPanel: React.FC<WorldBossPanelProps> = ({
       {/* Left 7 Cols: Rotating Boss Spotlight & 5 Cumulative Milestones */}
       <div className="@xl:col-span-7 flex flex-col @xl:min-h-0 border-b @xl:border-b-0 @xl:border-r border-[#57422B] bg-gradient-to-b from-[#1A1010] via-[#17110E] to-[#110D0A]">
         <div
-          className={`shrink-0 flex items-center justify-between gap-2 border-b border-[#4C2B26] bg-[#211312] ${
-            compact ? 'px-2.5 py-1.5' : 'px-4 py-2.5'
+          className={`relative overflow-hidden shrink-0 flex items-center justify-between gap-2 border-b border-[#6E362E] bg-[#211312] ${
+            compact ? 'px-2.5 py-1.5' : 'px-4 py-3'
           }`}
         >
-          <div className="flex items-center gap-2 min-w-0">
-            <Skull className="w-4 h-4 text-[#F06A59] shrink-0" />
+          <SmartImg
+            src={BACKDROP_DUEL_ARENA}
+            alt="패왕 토벌전"
+            className="absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none"
+          />
+          <div className="relative z-10 flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg border border-[#E05A47] bg-[#3B1715] flex items-center justify-center shrink-0 shadow">
+              <Skull className="w-4 h-4 text-[#FF8C7A]" />
+            </div>
             <div className="min-w-0">
-              <div className="text-xs @xl:text-sm font-bold text-[#FBE8DF] truncate">
+              <div className="text-xs @xl:text-sm font-extrabold text-[#FBE8DF] truncate">
                 일일 패왕 토벌전 · 제 {save.day}일차 현상 수배
               </div>
               {!compact && (
-                <div className="text-[11px] text-[#C89F96] truncate">
-                  하루 최대 {MAX_WORLD_BOSS_ATTEMPTS_PER_DAY}회 출격 · 승패와 무관하게 누적 토벌 전공 점수 획득
+                <div className="text-[11px] text-[#DCAFA6] truncate">
+                  하루 최대 {MAX_WORLD_BOSS_ATTEMPTS_PER_DAY}회 출격 · 누적 토벌 전공 점수 획득
                 </div>
               )}
             </div>
           </div>
-          <div className="text-xs font-mono-num text-[#DFCAA2] shrink-0">
+          <div className="relative z-10 text-xs font-mono-num text-[#DFCAA2] rounded-lg bg-[#140B0A]/85 border border-[#72382F] px-2.5 py-1 shrink-0">
             잔여 도전 <strong className="text-[#F2C15A]">{attemptsLeft}</strong>/{MAX_WORLD_BOSS_ATTEMPTS_PER_DAY}
           </div>
         </div>
 
         <div className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${compact ? 'p-2.5 space-y-2.5' : 'p-4 space-y-4'}`}>
-          {/* Today's Boss Card */}
+          {/* Today's Boss Wanted-Poster Showcase */}
           {bossTpl && bossClass && bossElem && (
-            <div className="rounded-xl border border-[#72382F] bg-gradient-to-r from-[#281412] via-[#1F1411] to-[#17120E] p-3.5 flex flex-col @sm:flex-row items-start @sm:items-center gap-3.5">
+            <div className="relative overflow-hidden rounded-xl border-2 border-[#A64236] bg-[#1F1411] p-4 flex flex-col @sm:flex-row items-start @sm:items-center gap-3.5 shadow-xl">
+              <SmartImg
+                src={BACKDROP_DUEL_ARENA}
+                alt={todayBoss.name}
+                className="absolute inset-0 w-full h-full object-cover opacity-45 pointer-events-none"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 pointer-events-none"
+                style={{
+                  background:
+                    'linear-gradient(90deg, rgba(24,11,10,0.88) 0%, rgba(36,16,14,0.72) 55%, rgba(16,10,9,0.92) 100%)',
+                }}
+              />
               <HeroPortrait
                 src={bossTpl.portraitUrl}
                 name={bossTpl.name}
                 element={bossTpl.element}
                 size={compact ? 'sm' : 'md'}
-                className="border-[#E05A47] shrink-0"
+                className="relative z-10 border-[#F2C15A] shrink-0 shadow-2xl"
               />
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="text-[11px] font-semibold text-[#F08C7E]">
-                  금일 토벌 대상 · {todayBoss.title}
+              <div className="relative z-10 min-w-0 flex-1 space-y-1">
+                <div className="text-[11px] font-extrabold text-[#FF9B8C]">
+                  금일 토벌 수배 · {todayBoss.title}
                 </div>
-                <div className="text-base font-bold text-[#FFF2E4] truncate">
+                <div className="text-base sm:text-lg font-black text-[#FFF2E4] truncate">
                   {todayBoss.name}
                 </div>
-                <p className="text-xs text-[#CBB89A]">{todayBoss.description}</p>
-                <p className="text-[11px] text-[#E5BC66] italic">“{todayBoss.loreQuote}”</p>
+                <p className="text-xs text-[#E2CFBA]">{todayBoss.description}</p>
+                <p className="text-[11px] text-[#F5C469] italic">“{todayBoss.loreQuote}”</p>
               </div>
             </div>
           )}
 
-          {/* Boss Rotation Preview */}
-          <div className="grid grid-cols-2 @sm:grid-cols-4 gap-1.5">
+          {/* Boss Rotation Portrait Preview */}
+          <div className="grid grid-cols-2 @sm:grid-cols-4 gap-2">
             {WORLD_BOSS_DEFS.map((b) => {
               const isToday = b.id === todayBoss.id;
+              const rotTpl = ENEMY_TEMPLATES[b.bossTemplateId];
               return (
                 <div
                   key={b.id}
-                  className={`rounded-lg border p-2 text-center ${
+                  className={`rounded-xl border-2 p-2 flex flex-col items-center text-center gap-1.5 ${
                     isToday
-                      ? 'bg-[#2C1815] border-[#E05A47] text-[#FFE8E0]'
-                      : 'bg-[#14100D] border-[#2E241C] text-[#8F806C]'
+                      ? 'bg-gradient-to-b from-[#331915] to-[#1F110F] border-[#E05A47] text-[#FFE8E0] shadow-md'
+                      : 'bg-[#14100D] border-[#382B1F] text-[#9E8E78] opacity-80'
                   }`}
                 >
-                  <div className="text-[11px] font-bold truncate">{b.name}</div>
-                  <div className="text-[10px] mt-0.5">
+                  {rotTpl && (
+                    <HeroPortrait
+                      src={rotTpl.portraitUrl}
+                      name={rotTpl.name}
+                      element={rotTpl.element}
+                      size="xs"
+                      className={isToday ? 'border-[#F2C15A]' : 'border-[#4A3828]'}
+                    />
+                  )}
+                  <div className="text-[11px] font-extrabold truncate w-full">{b.name}</div>
+                  <div className={`text-[10px] font-bold ${isToday ? 'text-[#FF9E8E]' : 'text-[#8F806C]'}`}>
                     {isToday ? '금일 출현' : '순환 대기'}
                   </div>
                 </div>
@@ -160,14 +193,17 @@ export const WorldBossPanel: React.FC<WorldBossPanelProps> = ({
                 return (
                   <div
                     key={ms.id}
-                    className={`rounded-xl border p-3 flex items-center justify-between gap-3 ${
+                    className={`rounded-xl border-2 p-3 flex items-center justify-between gap-3 shadow ${
                       claimed
                         ? 'bg-[#12100D] border-[#2B241C] opacity-75'
                         : ready
-                        ? 'bg-[#241B11] border-[#D4A853]'
-                        : 'bg-[#16120E] border-[#3A2D20]'
+                        ? 'bg-gradient-to-r from-[#2B1F12] to-[#1D150D] border-[#D4A853]'
+                        : 'bg-[#16120E] border-[#4A3828]'
                     }`}
                   >
+                    <div className="w-10 h-10 rounded-lg overflow-hidden border border-[#C89B4F]/75 bg-[#0F0B08] shrink-0 shadow">
+                      <SmartImg src={SUPPLY_ART.jadeSeal} alt={ms.label} className="w-full h-full object-cover" />
+                    </div>
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="font-bold text-[#FAF0DC]">{ms.label}</span>

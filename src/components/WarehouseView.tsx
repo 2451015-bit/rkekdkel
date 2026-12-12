@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  BACKDROP_BARRACKS_ARMORY,
   ELEMENT_INFO,
   HERO_TEMPLATES,
   ITEM_TEMPLATES,
@@ -498,28 +499,35 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
       data-testid="warehouse-view"
       className="rounded-xl bg-[#19140F] border-2 border-[#6B5338] shadow-2xl overflow-hidden flex flex-col"
     >
-      {/* Clean Top Window Title Bar */}
+      {/* Illustrated Top Window Title Bar */}
       <div
-        className={`flex items-center justify-between border-b border-[#4D3B28] bg-gradient-to-r from-[#261B12] via-[#342518] to-[#261B12] ${
+        className={`relative overflow-hidden flex items-center justify-between border-b-2 border-[#6B4E2D] bg-[#18100A] ${
           compact ? 'px-3 py-2' : 'px-5 py-3'
         }`}
       >
-        <div className="flex items-center gap-2">
-          <Package className="w-4 h-4 @sm:w-5 @sm:h-5 text-[#E5BC66]" />
-          <h1 className={`${compact ? 'text-sm' : 'text-base @sm:text-lg'} font-extrabold text-[#F6EBDA]`}>
-            창고
+        <img
+          src={BACKDROP_BARRACKS_ARMORY}
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-35"
+        />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1A120B]/95 via-[#281B10]/80 to-[#1A120B]/95" />
+        <div className="relative z-10 flex items-center gap-2.5">
+          <div className="w-7 h-7 rounded-md border border-[#C89B4F]/80 bg-gradient-to-b from-[#4B3219] to-[#23160A] flex items-center justify-center shadow">
+            <span className="font-display text-xs font-black text-[#F5D689]">庫</span>
+          </div>
+          <h1 className={`${compact ? 'text-sm' : 'text-base @sm:text-lg'} font-extrabold text-[#FFF1D2] drop-shadow`}>
+            군수 창고
           </h1>
         </div>
-        <div className="flex items-center gap-3 text-[11px] @sm:text-xs font-mono-num text-[#D5C2A3]">
-          <span>
+        <div className="relative z-10 flex items-center gap-2 text-[11px] @sm:text-xs font-mono-num tabular-nums text-[#E8D7BC]">
+          <span className="px-2 py-0.5 rounded bg-[#140E09]/85 border border-[#5D4428]">
             은화 <strong className="text-[#E5BC66]">{gold.toLocaleString()}</strong>
           </span>
-          <span aria-hidden="true">·</span>
-          <span>
+          <span className="px-2 py-0.5 rounded bg-[#140E09]/85 border border-[#5D4428]">
             등용패 <strong className="text-[#6EB5FF]">{recruitTickets}</strong>
           </span>
-          <span aria-hidden="true">·</span>
-          <span>
+          <span className="px-2 py-0.5 rounded bg-[#140E09]/85 border border-[#5D4428]">
             공훈 인장 <strong className="text-[#F5B041]">{promotionSeals}</strong>
           </span>
         </div>
@@ -741,8 +749,9 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                 )}
 
                 {unrecruitedShards.length > 0 && (
-                  <div className="pt-2 border-t border-[#3A2D1F] space-y-2">
-                    <div className="text-xs font-bold text-[#CBB89A]">
+                  <div className="pt-3 border-t border-[#4A3826] space-y-2.5">
+                    <div className="text-xs font-extrabold text-[#E8D2AA] flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-[#D4A853]" />
                       미보유 장수 조각 ({unrecruitedShards.length}명)
                     </div>
                     <div className="grid grid-cols-2 @sm:grid-cols-4 @2xl:grid-cols-6 gap-2">
@@ -752,12 +761,22 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                         return (
                           <div
                             key={hid}
-                            className="px-2.5 py-1.5 rounded-md bg-[#14100C] border border-[#3B2E20] flex items-center justify-between text-xs"
+                            className="p-2 rounded-lg bg-gradient-to-b from-[#1B140E] to-[#120D09] border border-[#5B452C] flex items-center gap-2 text-xs shadow-sm"
                           >
-                            <span className="text-[#DED2BE] truncate">{tpl.name}</span>
-                            <span className="font-mono-num font-bold text-[#E5BC66] shrink-0">
-                              {cnt}개
-                            </span>
+                            <div className="relative opacity-70 grayscale-[40%] shrink-0">
+                              <HeroPortrait
+                                src={tpl.portraitUrl}
+                                name={tpl.name}
+                                element={tpl.element}
+                                size="xs"
+                              />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="text-[11.5px] font-bold text-[#EFE4D0] truncate">{tpl.name}</div>
+                              <div className="font-mono-num text-[11px] font-black text-[#E5BC66] tabular-nums">
+                                조각 {cnt}개
+                              </div>
+                            </div>
                           </div>
                         );
                       })}
@@ -788,35 +807,52 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
 
                 {(supplyFilter === 'ALL' || supplyFilter === 'RESOURCES') && (
                   <div className="space-y-2.5">
-                    <h2 className="text-sm font-extrabold text-[#F5EAD6] pb-1.5 border-b border-[#4A3826]">
+                    <h2 className="text-sm font-extrabold text-[#F5EAD6] pb-1.5 border-b border-[#4A3826] flex items-center gap-1.5">
+                      <Package className="w-4 h-4 text-[#E5BC66]" />
                       보급 자원 · 등용 · 승급 재료
                     </h2>
-                    <div className="grid grid-cols-2 @sm:grid-cols-4 @2xl:grid-cols-6 gap-2.5 text-xs">
+                    <div className="grid grid-cols-2 @sm:grid-cols-4 @2xl:grid-cols-5 gap-2.5 text-xs">
                       {[
-                        { label: '은화', val: gold.toLocaleString(), icon: <Coins className="w-4 h-4 text-[#E5BC66]" />, color: '#E5BC66' },
-                        { label: '등용패', val: `${recruitTickets}장`, icon: <Ticket className="w-4 h-4 text-[#6EB5FF]" />, color: '#6EB5FF' },
-                        { label: '공훈 인장', val: `${promotionSeals}개`, icon: <Medal className="w-4 h-4 text-[#F5B041]" />, color: '#F5B041' },
-                        { label: '명장비결', val: `${masterBooks.toLocaleString()}권`, icon: <BookOpen className="w-4 h-4 text-[#F5D689]" />, color: '#F5D689' },
-                        { label: '동일 진영(군)', val: `${warlordFactionTokens}개`, icon: <Flag className="w-4 h-4 text-[#FF7A59]" />, color: '#FF7A59' },
-                        { label: '연무 증표', val: `${trainingTokens}개`, icon: <Medal className="w-4 h-4 text-[#5ED098]" />, color: '#5ED098' },
-                        { label: '수련석', val: `${stones}개`, icon: <Sparkles className="w-4 h-4 text-[#4F94D4]" />, color: '#4F94D4' },
-                        { label: '병종 교본', val: `${classManuals}권`, icon: <BookOpen className="w-4 h-4 text-[#5ED098]" />, color: '#5ED098' },
-                        { label: '두강주', val: `${giftWine}병`, icon: <Wine className="w-4 h-4 text-[#BA85E8]" />, color: '#BA85E8' },
-                        { label: '목재', val: `${wood}`, icon: <Shield className="w-4 h-4 text-[#75D488]" />, color: '#75D488' },
-                        { label: '철광', val: `${iron}`, icon: <Shield className="w-4 h-4 text-[#B8C2D1]" />, color: '#B8C2D1' },
-                        { label: '석재', val: `${stone}`, icon: <Compass className="w-4 h-4 text-[#C6A278]" />, color: '#C6A278' },
-                        { label: SKILL_FRAGMENT_NAME, val: `${dismantledSkillFragments}개`, icon: <Dices className="w-4 h-4 text-[#BA85E8]" />, color: '#BA85E8' },
+                        { label: '은화', hanja: '銀', val: gold.toLocaleString(), art: SUPPLY_ART.jadeSeal, color: '#E5BC66', ribbon: 'from-[#4A3416] to-[#261A0A]' },
+                        { label: '등용패', hanja: '召', val: `${recruitTickets}장`, art: SUPPLY_ART.scroll, color: '#6EB5FF', ribbon: 'from-[#1B334E] to-[#101C2B]' },
+                        { label: '공훈 인장', hanja: '勳', val: `${promotionSeals}개`, art: SUPPLY_ART.jadeSeal, color: '#F5B041', ribbon: 'from-[#4D2E14] to-[#26160A]' },
+                        { label: '명장비결', hanja: '秘', val: `${masterBooks.toLocaleString()}권`, art: SUPPLY_ART.book, color: '#F5D689', ribbon: 'from-[#523916] to-[#291C0B]' },
+                        { label: '동일 진영(군)', hanja: '軍', val: `${warlordFactionTokens}개`, art: SUPPLY_ART.flagBlade, color: '#FF7A59', ribbon: 'from-[#4A2018] to-[#25100C]' },
+                        { label: '연무 증표', hanja: '武', val: `${trainingTokens}개`, art: SUPPLY_ART.jadeSeal, color: '#5ED098', ribbon: 'from-[#1A3E2D] to-[#0E2219]' },
+                        { label: '수련석', hanja: '石', val: `${stones}개`, art: SUPPLY_ART.supply, color: '#4F94D4', ribbon: 'from-[#1A2F47] to-[#0E1926]' },
+                        { label: '병종 교본', hanja: '兵', val: `${classManuals}권`, art: SUPPLY_ART.book, color: '#5ED098', ribbon: 'from-[#193A2B] to-[#0D1E17]' },
+                        { label: '두강주', hanja: '酒', val: `${giftWine}병`, art: SUPPLY_ART.supply, color: '#BA85E8', ribbon: 'from-[#35204D] to-[#1B1028]' },
+                        { label: '목재', hanja: '木', val: `${wood}`, art: SUPPLY_ART.supply, color: '#75D488', ribbon: 'from-[#1B3723] to-[#0E1E13]' },
+                        { label: '철광', hanja: '鐵', val: `${iron}`, art: SUPPLY_ART.supply, color: '#B8C2D1', ribbon: 'from-[#2A313D] to-[#161A21]' },
+                        { label: '석재', hanja: '巖', val: `${stone}`, art: SUPPLY_ART.supply, color: '#C6A278', ribbon: 'from-[#3B2E20] to-[#1E1710]' },
+                        { label: SKILL_FRAGMENT_NAME, hanja: '片', val: `${dismantledSkillFragments}개`, art: SUPPLY_ART.scroll, color: '#BA85E8', ribbon: 'from-[#35204D] to-[#1B1028]' },
                       ].map((item) => (
                         <div
                           key={item.label}
-                          className="p-3 rounded-lg bg-[#14100C] border border-[#3E3021] space-y-1.5"
+                          className="rounded-lg border-2 bg-[#140F0B] overflow-hidden shadow-md flex flex-col"
+                          style={{ borderColor: `${item.color}66` }}
                         >
-                          <div className="flex items-center gap-1.5 text-[11px] text-[#B8A68B]">
-                            {item.icon}
-                            <span>{item.label}</span>
+                          <div className={`px-2.5 py-1 bg-gradient-to-r ${item.ribbon} border-b border-black/40 flex items-center justify-between gap-1`}>
+                            <span className="text-[10.5px] font-extrabold text-[#F5ECD9] truncate">{item.label}</span>
+                            <span
+                              className="font-display text-[10px] font-black px-1 rounded bg-black/45 border border-white/15 shrink-0"
+                              style={{ color: item.color }}
+                            >
+                              {item.hanja}
+                            </span>
                           </div>
-                          <div className="font-mono-num text-sm font-black" style={{ color: item.color }}>
-                            {item.val}
+                          <div className="p-2 flex items-center gap-2">
+                            <div
+                              className="w-9 h-9 rounded-md border bg-[#0D0906] overflow-hidden shrink-0"
+                              style={{ borderColor: `${item.color}88` }}
+                            >
+                              <SmartImg src={item.art} alt={item.label} className="w-full h-full object-cover" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="font-mono-num text-sm font-black tabular-nums truncate" style={{ color: item.color }}>
+                                {item.val}
+                              </div>
+                            </div>
                           </div>
                         </div>
                       ))}
@@ -827,7 +863,8 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                 {(supplyFilter === 'ALL' || supplyFilter === 'EXP_BOOKS') && (
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between pb-1.5 border-b border-[#4A3826]">
-                      <h2 className="text-sm font-extrabold text-[#F5EAD6]">
+                      <h2 className="text-sm font-extrabold text-[#F5EAD6] flex items-center gap-1.5">
+                        <BookOpen className="w-4 h-4 text-[#E5BC66]" />
                         경험치 병서 ({totalBooks}권)
                       </h2>
                       <span className="text-[11px] text-[#9D8B72]">병서 클릭 시 대상 장수에게 수련 적용</span>
@@ -836,30 +873,54 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                       {(['LOW', 'MID', 'HIGH', 'LEGEND'] as MilitaryBookGrade[]).map((grade) => {
                         const def = MILITARY_BOOK_DROPS[grade];
                         const count = droppedMilitaryBooks[grade] ?? 0;
+                        const bookRarity =
+                          grade === 'LEGEND'
+                            ? 'LEGENDARY'
+                            : grade === 'HIGH'
+                            ? 'EPIC'
+                            : grade === 'MID'
+                            ? 'RARE'
+                            : 'COMMON';
                         return (
                           <button
                             key={grade}
                             type="button"
                             disabled={count <= 0 || heroList.length === 0}
                             onClick={() => setBookTargetModal(grade)}
-                            className={`p-3 rounded-lg border text-left transition-all flex flex-col justify-between gap-2 ${
+                            className={`rounded-lg border-2 text-left transition-all flex flex-col justify-between overflow-hidden ${
                               count > 0
-                                ? 'bg-[#14100C] border-[#7E613E] hover:border-[#E5BC66] cursor-pointer'
-                                : 'bg-[#120E0B] border-[#2C231A] opacity-55 cursor-not-allowed'
+                                ? 'bg-[#17110C] hover:brightness-110 cursor-pointer shadow-md'
+                                : 'bg-[#120E0B] opacity-55 cursor-not-allowed'
                             }`}
+                            style={{ borderColor: count > 0 ? `${def.color}88` : '#2C231A' }}
                           >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-sm font-extrabold" style={{ color: def.color }}>
+                            <div
+                              className="w-full px-2.5 py-1.5 border-b border-black/45 flex items-center justify-between gap-2"
+                              style={{
+                                background: `linear-gradient(135deg, ${def.color}2A 0%, #1C140E 100%)`,
+                              }}
+                            >
+                              <span className="text-xs font-extrabold truncate" style={{ color: def.color }}>
                                 {def.name}
                               </span>
-                              <span className="text-xs font-mono-num font-bold text-[#F3EFE8]">
+                              <span className="text-xs font-mono-num font-black text-[#FFF1D0] tabular-nums shrink-0">
                                 x{count}
                               </span>
                             </div>
-                            <div className="text-xs font-mono-num text-[#65D16E]">
-                              +{def.expGain.toLocaleString()} EXP
+                            <div className="p-2.5 flex items-start gap-2.5">
+                              <ItemArt
+                                src={SUPPLY_ART.book}
+                                name={def.name}
+                                rarity={bookRarity}
+                                size="xs"
+                              />
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="text-xs font-mono-num font-extrabold text-[#65D16E] tabular-nums">
+                                  +{def.expGain.toLocaleString()} EXP
+                                </div>
+                                <p className="text-[10.5px] text-[#B8A68B] line-clamp-2 leading-snug">{def.description}</p>
+                              </div>
                             </div>
-                            <p className="text-[11px] text-[#A8967E] line-clamp-2">{def.description}</p>
                           </button>
                         );
                       })}
@@ -918,45 +979,54 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                           return (
                             <div
                               key={key}
-                              className="p-3 rounded-lg bg-[#14100C] border flex flex-col justify-between gap-2"
-                              style={{ borderColor: `${gradeColor}77` }}
+                              className="rounded-lg bg-[#16100C] border-2 flex flex-col justify-between overflow-hidden shadow-md"
+                              style={{ borderColor: `${gradeColor}88` }}
                             >
-                              <div className="flex items-start gap-2.5">
-                                <ItemArt
-                                  src={SUPPLY_ART.scroll}
-                                  name={sk.name}
-                                  rarity={isLegend ? 'LEGENDARY' : grade === 'S' ? 'EPIC' : 'RARE'}
-                                  size="xs"
-                                />
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className="text-sm font-bold text-[#F5EFE4] truncate">{sk.name}</span>
-                                    <span className="text-xs font-mono-num font-bold text-[#F5D689]">x{count}</span>
-                                  </div>
-                                  <div className="text-[10.5px] font-mono-num mt-0.5" style={{ color: gradeColor }}>
-                                    {getSkillBookGradeLabel(grade)} · {(ELEMENT_INFO[sk.element] ?? ELEMENT_INFO.FIRE).name}
-                                  </div>
-                                  <p className="text-[11px] text-[#9E927F] mt-1 line-clamp-2">{sk.description}</p>
-                                </div>
+                              <div
+                                className="px-3 py-1.5 border-b border-black/45 flex items-center justify-between gap-2"
+                                style={{
+                                  background: `linear-gradient(135deg, ${gradeColor}2B 0%, #1C140E 100%)`,
+                                }}
+                              >
+                                <span className="text-xs font-extrabold truncate" style={{ color: gradeColor }}>
+                                  {getSkillBookGradeLabel(grade)} · {(ELEMENT_INFO[sk.element] ?? ELEMENT_INFO.FIRE).name}
+                                </span>
+                                <span className="text-xs font-mono-num font-black text-[#F5D689] tabular-nums shrink-0">
+                                  x{count}
+                                </span>
                               </div>
-                              <div className="pt-2 border-t border-[#2E251B] flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  disabled={heroList.length === 0}
-                                  onClick={() => setSkillBookTargetModal({ skillId, grade })}
-                                  className="flex-1 py-1.5 px-2 rounded bg-[#2E8B6E] hover:bg-[#38A381] text-white text-xs font-bold cursor-pointer whitespace-nowrap"
-                                >
-                                  장수 전수
-                                </button>
-                                {!isLegend && (
+                              <div className="p-2.5 space-y-2 flex-1 flex flex-col justify-between">
+                                <div className="flex items-start gap-2.5">
+                                  <ItemArt
+                                    src={SUPPLY_ART.scroll}
+                                    name={sk.name}
+                                    rarity={isLegend ? 'LEGENDARY' : grade === 'S' ? 'EPIC' : 'RARE'}
+                                    size="xs"
+                                  />
+                                  <div className="min-w-0 flex-1">
+                                    <div className="text-sm font-extrabold text-[#FFF1D6] truncate">{sk.name}</div>
+                                    <p className="text-[11px] text-[#A89A84] mt-0.5 line-clamp-2">{sk.description}</p>
+                                  </div>
+                                </div>
+                                <div className="pt-2 border-t border-[#2E251B] flex items-center gap-1.5">
                                   <button
                                     type="button"
-                                    onClick={() => setSupplyFeedback(onDismantleSkillBook(skillId, grade, 1))}
-                                    className="px-2.5 py-1.5 rounded bg-[#29201B] hover:bg-[#3D2525] text-[11px] font-bold text-[#E8C5C0] cursor-pointer whitespace-nowrap"
+                                    disabled={heroList.length === 0}
+                                    onClick={() => setSkillBookTargetModal({ skillId, grade })}
+                                    className="flex-1 py-1.5 px-2 rounded bg-[#2E8B6E] hover:bg-[#38A381] text-white text-xs font-bold cursor-pointer whitespace-nowrap"
                                   >
-                                    분해 (+{dismantleYield})
+                                    장수 전수
                                   </button>
-                                )}
+                                  {!isLegend && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setSupplyFeedback(onDismantleSkillBook(skillId, grade, 1))}
+                                      className="px-2.5 py-1.5 rounded bg-[#29201B] hover:bg-[#3D2525] text-[11px] font-bold text-[#E8C5C0] cursor-pointer whitespace-nowrap"
+                                    >
+                                      분해 (+{dismantleYield})
+                                    </button>
+                                  )}
+                                </div>
                               </div>
                             </div>
                           );
@@ -1008,14 +1078,38 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                       const canSalvage = Boolean(
                         onSalvageItem && !ownerId && tpl.slot !== 'TROOP' && tpl.rarity !== 'MYTHIC'
                       );
+                      const rarityColor = RARITY_COLORS[tpl.rarity] ?? '#D4A853';
                       return (
                         <div
                           key={item.instanceId}
-                          className="p-3 rounded-lg bg-[#14100C] border flex flex-col justify-between gap-2.5"
+                          className="rounded-lg bg-[#16100C] border-2 flex flex-col justify-between overflow-hidden shadow-md"
                           style={{
-                            borderColor: ownerId ? '#E5BC66' : `${RARITY_COLORS[tpl.rarity]}66`,
+                            borderColor: ownerId ? '#E5BC66' : `${rarityColor}88`,
                           }}
                         >
+                          <div
+                            className="px-3 py-1.5 border-b border-black/45 flex items-center justify-between gap-2"
+                            style={{
+                              background: `linear-gradient(135deg, ${rarityColor}2C 0%, #1C140E 100%)`,
+                            }}
+                          >
+                            <span className="text-[11px] font-extrabold" style={{ color: rarityColor }}>
+                              {RARITY_KO[tpl.rarity]} · {SLOT_KO[tpl.slot]}
+                            </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {tpl.rouletteOnly && (
+                                <span className="px-1.5 py-0.5 rounded bg-[#3A2714] border border-[#E6B85C]/50 text-[9.5px] font-bold text-[#F7D78C]">
+                                  룰렛 한정
+                                </span>
+                              )}
+                              {ownerName && (
+                                <span className="text-[10.5px] font-bold text-[#F5D689]">
+                                  {ownerName}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <div className="p-3 flex flex-col justify-between gap-2.5 flex-1">
                           <div className="flex items-start gap-3">
                             <button
                               type="button"
@@ -1043,20 +1137,10 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                                   type="button"
                                   onClick={() => setDetailTemplate(tpl)}
                                   className="text-sm font-extrabold truncate hover:underline cursor-pointer text-left"
-                                  style={{ color: RARITY_COLORS[tpl.rarity] }}
+                                  style={{ color: rarityColor }}
                                 >
                                   {tpl.name}{upLv > 0 ? ` +${upLv}` : ''}
                                 </button>
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                  {tpl.rouletteOnly && (
-                                    <span className="px-1.5 py-0.5 rounded bg-[#3A2714] border border-[#E6B85C]/50 text-[9.5px] font-bold text-[#F7D78C]">
-                                      룰렛 한정
-                                    </span>
-                                  )}
-                                  <span className="text-[10.5px] text-[#9D8B72]">
-                                    {SLOT_KO[tpl.slot]} · {RARITY_KO[tpl.rarity]}
-                                  </span>
-                                </div>
                               </div>
                               <div className="text-[11px] font-mono-num text-[#E8DFD1] mt-1 flex flex-wrap gap-2">
                                 {Object.entries(stats).map(([k, v]) => (
@@ -1199,6 +1283,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                                 {ownerName ? '변경/해제' : '장착'}
                               </button>
                             </div>
+                          </div>
                           </div>
                         </div>
                       );

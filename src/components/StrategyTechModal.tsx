@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Award, CheckCircle2, Compass, Crown, Shield, Swords, X } from 'lucide-react';
+import { BACKDROP_IMPERIAL_SCROLL } from '../data/gameData';
 import { SmartImg } from './SmartImg';
 import { STRATEGY_TECH_DEFS } from '../data/strategyExpansionData';
 import { GameSaveState, StrategyTechBranch } from '../types/game';
@@ -89,20 +90,32 @@ export const StrategyTechModal: React.FC<StrategyTechModalProps> = ({
         className="w-full max-w-4xl max-h-[92vh] flex flex-col rounded-xl bg-[#18130E] border-2 border-[#8D6C3E] shadow-2xl overflow-hidden"
       >
         {/* Header */}
-        <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-3 border-b border-[#4C3926] bg-gradient-to-r from-[#241A12] via-[#322418] to-[#241A12]">
-          <div className="min-w-0">
-            <h2 className="text-base @xl:text-lg font-bold text-[#F8EBD2] flex items-center gap-2 truncate">
-              <Compass className="w-4 h-4 text-[#F2C15A] shrink-0" />
-              <span>군주의 길 · 패도 연구 · 군주 작위</span>
-            </h2>
-            <p className="text-xs text-[#BDA98B] mt-0.5 truncate">
-              전장에서 모은 위명과 은화를 투자해 전군 영구 패시브와 치소 내정 효율을 끌어올리세요.
-            </p>
+        <div className="relative overflow-hidden shrink-0 flex items-center justify-between gap-3 px-4 py-3 border-b border-[#4C3926] bg-[#1D140D]">
+          <SmartImg
+            src={BACKDROP_IMPERIAL_SCROLL}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-30"
+          />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1A120B]/92 via-[#241A12]/80 to-[#1A120B]/92" />
+          <div className="relative z-10 flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-lg bg-[#140F0A]/90 border-2 border-[#D4A853]/80 flex items-center justify-center font-display text-base font-black text-[#F5D689] shadow shrink-0">
+              策
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-base @xl:text-lg font-bold text-[#F8EBD2] flex items-center gap-2 truncate">
+                <Compass className="w-4 h-4 text-[#F2C15A] shrink-0" />
+                <span>군주의 길 · 패도 연구 · 군주 작위</span>
+              </h2>
+              <p className="text-xs text-[#BDA98B] mt-0.5 truncate">
+                전장에서 모은 위명과 은화를 투자해 전군 영구 패시브와 치소 내정 효율을 끌어올리세요.
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-[#B7A68F] hover:text-white hover:bg-[#2A2017] cursor-pointer shrink-0"
+            className="relative z-10 p-1.5 rounded-lg text-[#B7A68F] hover:text-white hover:bg-[#2A2017] cursor-pointer shrink-0"
             aria-label="닫기"
           >
             <X className="w-5 h-5" />
@@ -202,11 +215,12 @@ export const StrategyTechModal: React.FC<StrategyTechModalProps> = ({
             const isMax = curLv >= tech.maxLevel;
             const check = canResearchTech(save, tech.id);
             const { fameCost, goldCost } = getTechUpgradeCost(tech, curLv);
+            const branchAccent = BRANCH_META.find((b) => b.id === tech.branch)?.accent ?? '#D4A853';
 
             return (
               <div
                 key={tech.id}
-                className={`rounded-xl border p-3.5 flex flex-col @sm:flex-row @sm:items-center justify-between gap-3 ${
+                className={`rounded-xl border overflow-hidden ${
                   isMax
                     ? 'bg-[#15221B] border-[#3C7B5C]'
                     : check.ok
@@ -214,39 +228,47 @@ export const StrategyTechModal: React.FC<StrategyTechModalProps> = ({
                     : 'bg-[#16120E] border-[#382C20]'
                 }`}
               >
-                <div className="min-w-0 flex-1 flex items-center gap-3">
-                  {tech.portraitUrl && (
-                    <div className="w-12 h-12 rounded-lg overflow-hidden border border-[#8D6C3E] bg-[#120D09] shrink-0">
-                      <SmartImg
-                        src={tech.portraitUrl}
-                        alt={tech.title}
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                  )}
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[11px] font-mono-num font-bold text-[#BDA98B]">
-                        {tech.tier}단계
-                      </span>
-                      <span className="text-sm font-bold text-[#FAF0DC]">
-                        {tech.title} ({tech.hanja})
-                      </span>
-                      {tech.statAttribute && (
-                        <span className="px-1.5 py-0.5 rounded bg-[#2A2016] border border-[#5B452B] text-[10px] font-bold text-[#E8C57B]">
-                          {tech.statAttribute}
+                <div
+                  className="px-3.5 py-1.5 border-b border-black/45 flex items-center justify-between gap-2 text-[11px]"
+                  style={{
+                    background: `linear-gradient(135deg, ${branchAccent}24 0%, #19120C 100%)`,
+                  }}
+                >
+                  <span className="font-bold" style={{ color: branchAccent }}>
+                    {tech.tier}단계 · {tech.hanja}
+                  </span>
+                  <span className="font-mono-num font-bold text-[#F2C15A]">
+                    Lv.{curLv} / {tech.maxLevel}
+                  </span>
+                </div>
+                <div className="p-3.5 flex flex-col @sm:flex-row @sm:items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1 flex items-center gap-3">
+                    {tech.portraitUrl && (
+                      <div className="w-14 h-14 rounded-lg overflow-hidden border-2 border-[#8D6C3E] bg-[#120D09] shrink-0 shadow">
+                        <SmartImg
+                          src={tech.portraitUrl}
+                          alt={tech.title}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-[#FAF0DC]">
+                          {tech.title}
                         </span>
-                      )}
-                      <span className="text-xs font-mono-num font-bold text-[#F2C15A]">
-                        Lv.{curLv} / {tech.maxLevel}
-                      </span>
-                    </div>
-                    <p className="text-xs text-[#B7A68F]">{tech.description}</p>
-                    <div className="text-xs font-semibold text-[#5ED098]">
-                      단계당 효과: {tech.effectPerLevelLabel}
+                        {tech.statAttribute && (
+                          <span className="px-1.5 py-0.5 rounded bg-[#2A2016] border border-[#5B452B] text-[10px] font-bold text-[#E8C57B]">
+                            {tech.statAttribute}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[#B7A68F]">{tech.description}</p>
+                      <div className="text-xs font-semibold text-[#5ED098]">
+                        단계당 효과: {tech.effectPerLevelLabel}
+                      </div>
                     </div>
                   </div>
-                </div>
 
                 <div className="shrink-0 flex flex-col @sm:items-end gap-1.5">
                   {isMax ? (
@@ -274,6 +296,7 @@ export const StrategyTechModal: React.FC<StrategyTechModalProps> = ({
                       </button>
                     </>
                   )}
+                </div>
                 </div>
               </div>
             );

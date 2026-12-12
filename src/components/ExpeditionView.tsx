@@ -463,11 +463,11 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
   return (
     <div
       data-testid="expedition-difficulty-hub"
-      className="flex-1 min-h-0 h-full @xl:max-h-[750px] flex flex-col rounded-xl bg-[#16181E] border-2 border-[#7A5F3A]/85 shadow-2xl overflow-hidden"
+      className="flex-1 min-h-0 h-full @xl:max-h-[750px] flex flex-col rounded-xl bg-[#18120D] border-2 border-[#8E6A3D]/90 shadow-2xl overflow-hidden"
     >
       {/* Top Theater Bar (Wrap-safe on portrait mobile so Unification/WorldBoss never clip) */}
       <div
-        className={`shrink-0 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-[#1A1410] via-[#281E16] to-[#1A1410] border-b border-[#6E5434] ${
+        className={`shrink-0 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-[#24180F] via-[#342316] to-[#24180F] border-b-2 border-[#7E5D36] ${
           compact ? 'px-2.5 py-1.5' : 'px-4 py-2.5'
         }`}
       >

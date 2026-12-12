@@ -44,6 +44,9 @@ import {
   Unlock,
 } from 'lucide-react';
 import {
+  BACKDROP_BARRACKS_ARMORY,
+  BACKDROP_HERO_HALL,
+  BACKDROP_IMPERIAL_SCROLL,
   ELEMENT_INFO,
   FORMATIONS,
   GONGSUNZAN_BASE_MASTER_TRAIT,
@@ -58,6 +61,7 @@ import {
   MASTER_TREASURE_SLOT_DEFS,
   MILITARY_BOOK_DROPS,
   SKILLS,
+  SUPPLY_ART,
   TRAITS,
   TROOP_CLASSES,
   TROOP_FAMILY_NAMES,
@@ -200,6 +204,7 @@ import { PromotionTierBadge } from './PromotionTierBadge';
 import { SmartImg } from './SmartImg';
 import { TreasureDetailModal, TreasureSkillModal } from './TreasureModals';
 import { HeroCompareModal } from './HeroCompareModal';
+import { FormationShapeIcon } from './BattleFormationSprite';
 
 interface HeroRosterViewProps {
   roster: Record<string, HeroInstance>;
@@ -1093,31 +1098,43 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
     <div className="w-full flex-1 min-h-0 h-full @xl:max-h-[750px] flex flex-col">
       {/* Unified Framed "무장 정보" Window (휘하 무장 목록 통합 + 큰 공백 없는 초상화 + 우측 육성 작업창) */}
       <div className="flex-1 min-h-0 h-full rounded-lg bg-gradient-to-b from-[#33261C] via-[#281E16] to-[#1F1711] border-2 border-[#8F7043] shadow-2xl overflow-hidden flex flex-col">
-        {/* Top Window Header Bar */}
+        {/* Illustrated Top Window Header Bar */}
         <div
-          className={`shrink-0 bg-gradient-to-r from-[#241A13] via-[#3E2E20] to-[#241A13] border-b border-[#8F7043]/80 flex items-center justify-between gap-2 ${
+          className={`relative overflow-hidden shrink-0 bg-[#1B130C] border-b-2 border-[#8F7043]/85 flex items-center justify-between gap-2 ${
             compact ? 'px-3 py-1' : 'px-4 py-2 @2xl:py-2'
           }`}
         >
-          <span className="text-[11px] @sm:text-xs font-mono-num text-[#B7A68F]">
+          <img
+            src={BACKDROP_HERO_HALL}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-35"
+          />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1A120B]/95 via-[#2C1E12]/78 to-[#1A120B]/95" />
+          <span className="relative z-10 text-[11px] @sm:text-xs font-mono-num text-[#D6C3A5]">
             휘하 {heroes.length}명
           </span>
-          <h1 className={`${compact ? 'text-xs' : 'text-sm @2xl:text-base'} font-bold text-[#F3DFB1] tracking-[0.18em]`}>
-            무장 정보
-          </h1>
-          <div className="flex items-center gap-2">
+          <div className="relative z-10 flex items-center gap-2">
+            <span className="w-5 h-5 rounded border border-[#C89B4F]/80 bg-[#2C1D0E] flex items-center justify-center font-display text-[10px] font-black text-[#F5D689]">
+              將
+            </span>
+            <h1 className={`${compact ? 'text-xs' : 'text-sm @2xl:text-base'} font-bold text-[#FFF1D2] tracking-[0.18em]`}>
+              무장 정보
+            </h1>
+          </div>
+          <div className="relative z-10 flex items-center gap-2">
             {heroes.length >= 2 && (
               <button
                 type="button"
                 data-testid="open-hero-compare-btn"
                 onClick={() => setShowCompareModal(true)}
-                className="inline-flex items-center gap-1 rounded border border-[#A68148] bg-[#2D2116] hover:bg-[#3D2D1E] px-2 py-0.5 text-[11px] font-bold text-[#F5D689] cursor-pointer"
+                className="inline-flex items-center gap-1 rounded border border-[#A68148] bg-[#2D2116]/90 hover:bg-[#3D2D1E] px-2 py-0.5 text-[11px] font-bold text-[#F5D689] cursor-pointer"
               >
                 <Swords className="w-3 h-3" />
                 <span>전력 비교</span>
               </button>
             )}
-            <span className="text-[11px] @sm:text-xs font-mono-num text-[#DFB658]">
+            <span className="text-[11px] @sm:text-xs font-mono-num text-[#DFB658] tabular-nums">
               {currentIndex + 1} / {heroes.length}
             </span>
           </div>
@@ -1214,6 +1231,12 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                 : 'w-full h-[270px] sm:h-[310px] @xl:h-auto @xl:w-[37%] @xl:min-w-[250px] @xl:max-w-[400px] p-2 @2xl:p-2.5 gap-1.5'
             } shrink-0 flex flex-col justify-between border-b @xl:border-b-0 @xl:border-r border-[#4B392A] bg-gradient-to-b from-[#2B2017] via-[#211811] to-[#17110C] min-h-0 relative overflow-hidden`}
           >
+            <img
+              src={BACKDROP_HERO_HALL}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-20"
+            />
             {(() => {
               const masterBorder = !masterEligible
                 ? 'border-[#7A6140]/85 shadow-[0_10px_28px_rgba(0,0,0,0.55)]'
@@ -1923,17 +1946,25 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         <Sparkles className="w-3.5 h-3.5 text-[#D4A853]" />
                         <span>활성 고유 특징 ({hero.activeTraits.length}개)</span>
                       </div>
-                      <div className="grid grid-cols-1 @sm:grid-cols-2 gap-1.5">
+                      <div className="grid grid-cols-1 @sm:grid-cols-2 gap-2">
                         {hero.activeTraits.map((tid) => {
                           const tr = TRAITS[tid];
                           if (!tr) return null;
                           return (
-                            <div key={tid} className="p-2 rounded border border-[#5B4532] bg-[#221912]">
-                              <div className="flex items-center justify-between gap-1 text-xs">
-                                <span className="font-bold text-[#E8C987]">{tr.name}</span>
-                                <span className="text-[10px] text-[#6ED484]">{tr.combatEffectLabel}</span>
+                            <div
+                              key={tid}
+                              className="p-2 rounded-lg border-2 border-[#6B5130] bg-gradient-to-b from-[#251B12] to-[#18110B] flex items-start gap-2.5 shadow-sm"
+                            >
+                              <div className="w-8 h-8 rounded-md border border-[#C89B4F]/80 bg-[#140E09] flex items-center justify-center shrink-0">
+                                <Sparkles className="w-4 h-4 text-[#F5D689]" />
                               </div>
-                              <p className="text-[10.5px] text-[#C5B6A2] mt-0.5">{tr.description}</p>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-1 text-xs">
+                                  <span className="font-extrabold text-[#F6E2B0] truncate">{tr.name}</span>
+                                  <span className="text-[10px] font-bold text-[#6ED484] shrink-0">{tr.combatEffectLabel}</span>
+                                </div>
+                                <p className="text-[10.5px] text-[#C5B6A2] mt-0.5 leading-snug">{tr.description}</p>
+                              </div>
                             </div>
                           );
                         })}
@@ -2706,21 +2737,28 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                             }`}
                           >
                             <div className="space-y-1">
-                              <div className="flex items-center justify-between gap-1.5">
-                                <div className="flex items-center gap-1.5 min-w-0">
-                                  <span className="text-xs font-bold text-[#F5ECD9] truncate">
-                                    {FORMATION_SHORT_NAME[fid].glyph} {f.name}
-                                  </span>
-                                  <span
-                                    className="px-1.5 py-0.5 rounded bg-[#120D09] border text-[10px] font-mono-num font-bold shrink-0"
-                                    style={{ color: gradeDef.color, borderColor: `${gradeDef.color}88` }}
-                                  >
-                                    {gradeDef.grade} · {gradeTier === 'GEUK' ? '극' : '진'}
-                                  </span>
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <div className="w-8 h-8 rounded-md border border-[#8F7043] bg-[#120D09] flex items-center justify-center shrink-0">
+                                    <FormationShapeIcon formationId={fid} active={isSelected || gradeTier === 'GEUK'} className="w-6 h-6" />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-extrabold text-[#FFF1D6] truncate">
+                                      {FORMATION_SHORT_NAME[fid].glyph} {f.name}
+                                    </div>
+                                    <div className="flex items-center gap-1 mt-0.5">
+                                      <span
+                                        className="px-1.5 py-0.5 rounded bg-[#120D09] border text-[9.5px] font-mono-num font-bold shrink-0"
+                                        style={{ color: gradeDef.color, borderColor: `${gradeDef.color}88` }}
+                                      >
+                                        {gradeDef.grade} · {gradeTier === 'GEUK' ? '극' : '진'}
+                                      </span>
+                                      <span className="text-[10px] text-[#D4A853] truncate">
+                                        {isPursuit ? '전 장수 기본' : isAssignedExtra ? '추가 장착' : f.roleTag}
+                                      </span>
+                                    </div>
+                                  </div>
                                 </div>
-                                <span className="text-[10px] text-[#D4A853] shrink-0">
-                                  {isPursuit ? '전 장수 기본' : isAssignedExtra ? '추가 장착' : f.roleTag}
-                                </span>
                               </div>
                               <div className="text-[10px] text-[#B7A68F]">{f.subtitle}</div>
                               <div className="text-[10px] font-mono-num text-[#75D488]">
@@ -2946,19 +2984,26 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                   data-testid="hero-treasure-board"
                   className={`flex-1 min-h-0 flex flex-col justify-between ${compact ? 'gap-1.5' : 'gap-2'} overflow-hidden`}
                 >
-                  {/* Header with Convenience Actions */}
-                  <div className="shrink-0 px-2.5 py-1.5 bg-gradient-to-r from-[#433325] via-[#31241A] to-transparent border-b border-[#5C4532] flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                  {/* Illustrated Armory Header */}
+                  <div className="relative overflow-hidden shrink-0 px-2.5 py-2 rounded-md bg-[#1B130C] border border-[#7E5D36] flex flex-wrap items-center justify-between gap-2">
+                    <img
+                      src={BACKDROP_BARRACKS_ARMORY}
+                      alt=""
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-30"
+                    />
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1E150E]/90 via-[#281B11]/75 to-[#1E150E]/90" />
+                    <div className="relative z-10 flex items-center gap-2">
                       <Swords className="w-3.5 h-3.5 text-[#D4A853]" />
-                      <span className="text-xs @sm:text-[13px] font-extrabold text-[#EFE2C6] tracking-wide">
+                      <span className="text-xs @sm:text-[13px] font-extrabold text-[#FFF0CE] tracking-wide">
                         보물 · 신기 무기고 ({equippedCount}/{ALL_TREASURE_SLOT_METAS.length})
                       </span>
-                      <span className="px-1.5 py-0.5 rounded bg-[#1B130D] border border-[#5B4532] text-[10px] font-mono-num font-bold text-[#9CF2C1]">
+                      <span className="px-1.5 py-0.5 rounded bg-[#1B130D]/90 border border-[#5B4532] text-[10px] font-mono-num font-bold text-[#9CF2C1]">
                         사대신기 {legionResonance.equippedCount}/4 · {legionResonance.tierLabel}
                       </span>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="relative z-10 flex flex-wrap items-center gap-1.5">
                       {onAutoEquipHeroGear && (
                         <button
                           type="button"
@@ -3936,18 +3981,24 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
             {/* TAB 4: 병서 EXP 수련 UI (경험치 전용) */}
             {resolvedActiveTab === 'BOOK' && (
               <div data-testid="hero-book-ui-panel" className="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
-                <div className="shrink-0 space-y-1.5">
-                  <div className="px-2 py-1 bg-gradient-to-r from-[#453425] via-[#35281C] to-transparent border-b border-[#5C4532] flex items-center justify-between gap-2 text-xs font-bold text-[#E6CE9E]">
+                <div className="relative overflow-hidden shrink-0 rounded-lg border border-[#7E5D36] bg-[#1A130C] p-2.5 space-y-1.5">
+                  <img
+                    src={BACKDROP_IMPERIAL_SCROLL}
+                    alt=""
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-25"
+                  />
+                  <div className="relative z-10 flex items-center justify-between gap-2 text-xs font-bold text-[#F5E0B5]">
                     <span className="flex items-center gap-1.5">
                       <Scroll className="w-3.5 h-3.5 text-[#D4A853]" />
                       병서 경험치 수련 (속성 전용 성장)
                     </span>
-                    <span className="font-mono-num text-[#75D488]">
+                    <span className="font-mono-num text-[#75D488] tabular-nums">
                       {bookExpCur.toLocaleString()} / {BOOK_EXP_PER_GAIN.toLocaleString()} EXP
                     </span>
                   </div>
 
-                  <div className="px-1 text-[11px] font-mono-num font-bold text-[#E6BF6B] flex flex-wrap gap-x-3 gap-y-0.5">
+                  <div className="relative z-10 text-[11px] font-mono-num font-bold text-[#E6BF6B] flex flex-wrap gap-x-3 gap-y-0.5">
                     <span>통솔 {core.ldr} ({trained.capped.ldr}/{trained.caps.ldr})</span>
                     <span>무력 {core.str} ({trained.capped.str}/{trained.caps.str})</span>
                     <span>지력 {core.int} ({trained.capped.int}/{trained.caps.int})</span>
@@ -3959,7 +4010,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
 
                 <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-2 px-1 text-[11px] leading-relaxed text-[#E3DAC8]">
                   {/* 전장 드랍 병서 10,000 EXP 수련 UI */}
-                  <div className="p-2.5 rounded border border-[#9E7C48]/75 bg-gradient-to-br from-[#281E14] via-[#1F1710] to-[#17110C] space-y-1.5">
+                  <div className="p-2.5 rounded-lg border-2 border-[#9E7C48]/75 bg-gradient-to-br from-[#281E14] via-[#1F1710] to-[#17110C] space-y-2">
                     {bookFeedback && (
                       <div className="px-2 py-1 rounded border border-[#D4A853]/60 bg-[#231B12] text-[10.5px] font-semibold text-[#F6E4BA]">
                         {bookFeedback}
@@ -3974,7 +4025,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         {bookExpCur.toLocaleString()} / {BOOK_EXP_PER_GAIN.toLocaleString()} EXP
                       </span>
                     </div>
-                    <div className="h-1.5 w-full rounded bg-[#110C08] border border-[#4E3B29] overflow-hidden">
+                    <div className="h-2 w-full rounded bg-[#110C08] border border-[#4E3B29] overflow-hidden">
                       <div
                         className="h-full bg-gradient-to-r from-[#C99C4A] via-[#E5BC66] to-[#65D16E] transition-all duration-300"
                         style={{
@@ -3985,47 +4036,71 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                     <div className="text-[10px] text-[#CBBAA0] font-mono-num">
                       병서 누적 상승: 무력+{hero.bookBonusStats?.str ?? 0} · 지력+{hero.bookBonusStats?.int ?? 0} · 통솔+{hero.bookBonusStats?.ldr ?? 0} · 민첩+{hero.bookBonusStats?.agi ?? 0}
                     </div>
-                    <div className="grid grid-cols-2 @xl:grid-cols-4 gap-1.5 pt-0.5">
+                    <div className="grid grid-cols-2 @xl:grid-cols-4 gap-2 pt-0.5">
                       {(['LOW', 'MID', 'HIGH', 'LEGEND'] as MilitaryBookGrade[]).map((grade) => {
                         const def = MILITARY_BOOK_DROPS[grade];
                         const count = droppedMilitaryBooks[grade] ?? 0;
                         const canUse = count > 0 && Boolean(onConsumeMilitaryBook);
+                        const bookRarity =
+                          grade === 'LEGEND'
+                            ? 'LEGENDARY'
+                            : grade === 'HIGH'
+                            ? 'EPIC'
+                            : grade === 'MID'
+                            ? 'RARE'
+                            : 'COMMON';
                         return (
                           <div
                             key={grade}
-                            className={`p-1.5 rounded border flex flex-col justify-between gap-1 ${
+                            className={`rounded-lg border-2 flex flex-col justify-between overflow-hidden ${
                               count > 0
-                                ? 'bg-[#251C14] border-[#8F7043]/80'
-                                : 'bg-[#17110C] border-[#3B2C20] opacity-70'
+                                ? 'bg-[#1D150F]'
+                                : 'bg-[#15100C] opacity-70'
                             }`}
+                            style={{ borderColor: count > 0 ? `${def.color}88` : '#3B2C20' }}
                           >
-                            <div className="flex items-center justify-between gap-1 text-[10.5px]">
-                              <span className="font-bold truncate" style={{ color: def.color }}>
+                            <div
+                              className="px-2 py-1 border-b border-black/45 flex items-center justify-between gap-1 text-[10.5px]"
+                              style={{
+                                background: `linear-gradient(135deg, ${def.color}2A 0%, #1C140E 100%)`,
+                              }}
+                            >
+                              <span className="font-extrabold truncate" style={{ color: def.color }}>
                                 {def.name}
                               </span>
-                              <span className="font-mono-num font-bold text-[#F3E5C8] shrink-0">
+                              <span className="font-mono-num font-black text-[#FFF1D0] shrink-0">
                                 {count}권
                               </span>
                             </div>
-                            <div className="text-[10px] font-mono-num text-[#75D488]">
-                              +{def.expGain.toLocaleString()} EXP
+                            <div className="p-2 space-y-1.5">
+                              <div className="flex items-center gap-2">
+                                <ItemArt
+                                  src={SUPPLY_ART.book}
+                                  name={def.name}
+                                  rarity={bookRarity}
+                                  size="xs"
+                                />
+                                <div className="text-[11px] font-mono-num font-extrabold text-[#75D488] tabular-nums">
+                                  +{def.expGain.toLocaleString()} EXP
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={!canUse}
+                                onClick={() => {
+                                  if (!onConsumeMilitaryBook) return;
+                                  const msg = onConsumeMilitaryBook(hero.id, grade);
+                                  setBookFeedback(msg);
+                                }}
+                                className={`w-full py-1 rounded text-[10.5px] font-bold transition-colors ${
+                                  canUse
+                                    ? 'bg-[#C99C4A] hover:bg-[#E0B35E] text-[#1A120A] cursor-pointer'
+                                    : 'bg-[#261D15] text-[#6E5C4B] cursor-not-allowed'
+                                }`}
+                              >
+                                수련 사용
+                              </button>
                             </div>
-                            <button
-                              type="button"
-                              disabled={!canUse}
-                              onClick={() => {
-                                if (!onConsumeMilitaryBook) return;
-                                const msg = onConsumeMilitaryBook(hero.id, grade);
-                                setBookFeedback(msg);
-                              }}
-                              className={`w-full py-0.5 rounded text-[10px] font-bold transition-colors ${
-                                canUse
-                                  ? 'bg-[#C99C4A] hover:bg-[#E0B35E] text-[#1A120A] cursor-pointer'
-                                  : 'bg-[#261D15] text-[#6E5C4B] cursor-not-allowed'
-                              }`}
-                            >
-                              수련 사용
-                            </button>
                           </div>
                         );
                       })}

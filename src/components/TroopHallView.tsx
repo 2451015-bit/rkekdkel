@@ -16,11 +16,13 @@ import {
   UserX,
 } from 'lucide-react';
 import {
+  BACKDROP_BARRACKS_ARMORY,
   GUOJIA_REJUVENATED_PORTRAIT_URL,
   GUOJIA_REJUVENATION_ITEM_ID,
   HERO_TEMPLATES,
   ITEM_TEMPLATES,
   SKILLS,
+  SUPPLY_ART,
   TROOP_CLASSES,
 } from '../data/gameData';
 import {
@@ -1100,12 +1102,19 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
       data-testid="special-troop-camp-hall"
       className={`rounded-xl border-2 border-[#7A5B32] bg-gradient-to-b from-[#23160C] via-[#170F08] to-[#110B06] ${compact ? 'p-2.5 space-y-2.5' : 'p-3 @xl:p-4 space-y-3'} shadow-[0_20px_50px_rgba(0,0,0,0.8)]`}
     >
-      {/* Top 4-Mode Hall Switcher: [병종 UI | 깃발 UI | 서책 UI | 도작 UI] */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#5B4227]">
+      {/* Top 4-Mode Hall Switcher with Armory Backdrop */}
+      <div className="relative overflow-hidden rounded-lg border border-[#6E512B]/85 bg-[#170F08] p-2.5 flex flex-wrap items-center justify-between gap-2">
+        <img
+          src={BACKDROP_BARRACKS_ARMORY}
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-35"
+        />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1A1109]/92 via-[#24170C]/80 to-[#1A1109]/92" />
         <div
           role="tablist"
           aria-label="병종·깃발·서책·도작 전환"
-          className="inline-flex flex-wrap items-center gap-1.5 p-1 rounded-lg border border-[#6E512B] bg-[#120B06]"
+          className="relative z-10 inline-flex flex-wrap items-center gap-1.5 p-1 rounded-lg border border-[#6E512B] bg-[#120B06]/90"
         >
           <button
             type="button"
@@ -1184,14 +1193,14 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono-num text-[#C8B79E]">
-          <span>
+        <div className="relative z-10 flex flex-wrap items-center gap-3 text-[11px] font-mono-num text-[#E4D4BA]">
+          <span className="px-2 py-0.5 rounded bg-[#140D07]/85 border border-[#5B4227]">
             은화 <strong className="text-[#F0C562] tabular-nums">{gold.toLocaleString()}</strong>
           </span>
-          <span>
+          <span className="px-2 py-0.5 rounded bg-[#140D07]/85 border border-[#5B4227]">
             병종 교본 <strong className="text-[#5ED098] tabular-nums">{classManuals}</strong>
           </span>
-          <span className="hidden @md:inline text-[#A69276]">
+          <span className="hidden @md:inline text-[#C9B698]">
             · 병종·군기·서책·도작 4종 장착 시 사대신기 천명 공명 발동
           </span>
         </div>
@@ -4236,7 +4245,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 @md:grid-cols-3 @xl:grid-cols-6 gap-2">
+                <div className="grid grid-cols-2 @md:grid-cols-3 @xl:grid-cols-6 gap-2.5">
                   {MASTER_EMBLEMS.map((em) => {
                     const st = normEmblems[em.id] ?? { unlocked: false, level: 1 };
                     const isSelected = selectedEmblemDef.id === em.id;
@@ -4250,43 +4259,59 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                           setSelectedEmblemId(em.id);
                           setEmblemFeedback(null);
                         }}
-                        className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer flex flex-col justify-between gap-1.5 ${
+                        className={`rounded-lg border-2 text-left transition-all cursor-pointer flex flex-col justify-between overflow-hidden ${
                           isSelected
-                            ? 'border-2 border-[#F5C451] bg-[#2C1F0E] shadow-[0_0_14px_rgba(245,196,81,0.28)]'
+                            ? 'border-[#F5C451] bg-[#2C1F0E] shadow-[0_0_14px_rgba(245,196,81,0.3)]'
                             : st.unlocked
                             ? 'border-[#6B512B] bg-[#1D140B] hover:border-[#C2974B]'
-                            : 'border-[#45331E] bg-[#140E08] opacity-80 hover:border-[#8C6834]'
+                            : 'border-[#45331E] bg-[#140E08] opacity-85 hover:border-[#8C6834]'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-1">
-                          <span
-                            className="text-[10.5px] px-1.5 py-0.5 rounded font-bold border"
-                            style={{
-                              borderColor: em.accentColor,
-                              color: em.accentColor,
-                              backgroundColor: '#130D07',
-                            }}
-                          >
+                        <div
+                          className="w-full px-2 py-1 border-b border-black/45 flex items-center justify-between gap-1"
+                          style={{
+                            background: `linear-gradient(135deg, ${em.accentColor}2E 0%, #1C130A 100%)`,
+                          }}
+                        >
+                          <span className="text-[10px] font-extrabold truncate" style={{ color: em.accentColor }}>
                             {em.rarityLabel}
                           </span>
-                          <span className="font-mono-num text-[11px] font-bold text-[#F5DC93]">
+                          <span className="font-mono-num text-[10.5px] font-black text-[#F5DC93] tabular-nums shrink-0">
                             {st.unlocked ? `Lv.${st.level}/${em.maxLevel}` : '미해금'}
                           </span>
                         </div>
-                        <div>
-                          <div className="text-[13px] font-extrabold text-[#FFF1C7] truncate">
-                            {em.name}
+                        <div className="p-2.5 flex flex-col items-center text-center gap-1.5">
+                          <div
+                            className="w-11 h-11 rounded-lg border-2 bg-[#120B06] overflow-hidden shadow-inner relative"
+                            style={{ borderColor: em.accentColor }}
+                          >
+                            <SmartImg
+                              src={SUPPLY_ART.jadeSeal}
+                              alt={em.name}
+                              className={`w-full h-full object-cover ${st.unlocked ? '' : 'grayscale opacity-65'}`}
+                            />
+                            <span
+                              className="absolute bottom-0 right-0 px-1 rounded-tl bg-black/80 font-display text-[9px] font-black"
+                              style={{ color: em.accentColor }}
+                            >
+                              {em.hanja}
+                            </span>
                           </div>
-                          <div className="text-[11px] text-[#BBA684] truncate">{em.roleTag}</div>
-                        </div>
-                        <div className="text-[11px] font-bold truncate">
-                          {holder ? (
-                            <span className="text-[#8AE8B8]">★ {holder} 장착</span>
-                          ) : st.unlocked ? (
-                            <span className="text-[#C8B290]">장착 대기</span>
-                          ) : (
-                            <span className="text-[#9E886B]">은화 {em.unlockGold} · 교본 {em.unlockManuals}</span>
-                          )}
+                          <div className="w-full min-w-0">
+                            <div className="text-[12.5px] font-extrabold text-[#FFF1C7] truncate">
+                              {em.name}
+                            </div>
+                            <div className="text-[10px] text-[#BBA684] truncate">{em.roleTag}</div>
+                          </div>
+                          <div className="text-[10.5px] font-bold truncate w-full pt-1 border-t border-white/10">
+                            {holder ? (
+                              <span className="text-[#8AE8B8]">★ {holder} 장착</span>
+                            ) : st.unlocked ? (
+                              <span className="text-[#D4A853]">장착 대기</span>
+                            ) : (
+                              <span className="text-[#9E886B] font-mono-num">은화 {em.unlockGold} · 교본 {em.unlockManuals}</span>
+                            )}
+                          </div>
                         </div>
                       </button>
                     );

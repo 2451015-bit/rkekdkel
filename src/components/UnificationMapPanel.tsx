@@ -5,6 +5,7 @@ import {
   ELEMENT_INFO,
   ENEMY_TEMPLATES,
   FORMATIONS,
+  SUPPLY_ART,
   TROOP_CLASSES,
   WEATHER_INFO,
 } from '../data/gameData';
@@ -274,20 +275,28 @@ export const UnificationMapPanel: React.FC<UnificationMapPanelProps> = ({
 
           {/* Governor Boss Preview */}
           {bossTpl && bossClass && bossElem && (
-            <div className="rounded-lg border border-[#5C432B] bg-[#18120D] p-3 space-y-2">
-              <div className="flex items-center gap-2.5">
+            <div className="relative overflow-hidden rounded-xl border-2 border-[#7E5A34] bg-[#18120D] p-3.5 space-y-2 shadow-lg">
+              <SmartImg
+                src={BACKDROP_WAR_MAP}
+                alt={selectedProv.name}
+                className="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none"
+              />
+              <div className="relative z-10 flex items-center gap-3">
                 <HeroPortrait
                   src={bossTpl.portraitUrl}
                   name={bossTpl.name}
                   element={bossTpl.element}
-                  size="sm"
-                  className="border-[#F2C15A] shrink-0"
+                  size={compact ? 'sm' : 'md'}
+                  className="border-[#F2C15A] shrink-0 shadow"
                 />
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-bold text-[#FFF2D6] truncate">
-                    수비 총수 · {bossTpl.name} ({bossTpl.title})
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="text-[11px] font-extrabold text-[#F5C469] truncate">
+                    수비 총수 · {bossTpl.title}
                   </div>
-                  <div className="text-[11px] text-[#B7A68F] truncate mt-0.5">
+                  <div className="text-sm font-black text-[#FFF4DC] truncate">
+                    {bossTpl.name}
+                  </div>
+                  <div className="text-[11px] text-[#D7C4A5] truncate">
                     {bossClass.name} ·{' '}
                     <span style={{ color: bossElem.color }}>
                       {bossElem.name}({bossElem.hanja})
@@ -296,7 +305,7 @@ export const UnificationMapPanel: React.FC<UnificationMapPanelProps> = ({
                   </div>
                 </div>
               </div>
-              <p className="text-[11px] text-[#C8B89A] italic">“{bossTpl.quote}”</p>
+              <p className="relative z-10 text-[11px] text-[#E5D5BC] italic">“{bossTpl.quote}”</p>
             </div>
           )}
 
@@ -346,28 +355,33 @@ export const UnificationMapPanel: React.FC<UnificationMapPanelProps> = ({
           </div>
 
           {/* Territory Benefits */}
-          <div className="rounded-lg border border-[#56412B] bg-[#16110C] p-3 space-y-2 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="font-bold text-[#5ED098] flex items-center gap-1.5">
-                <Shield className="w-3.5 h-3.5" />
+          <div className="rounded-xl border-2 border-[#6E5333] bg-[#16110C] overflow-hidden text-xs shadow">
+            <div
+              className="px-3 py-1.5 flex items-center justify-between border-b border-black/40"
+              style={{ background: 'linear-gradient(135deg, #215739 0%, #123320 100%)' }}
+            >
+              <span className="font-extrabold text-[#D7FFE9] flex items-center gap-1.5">
+                <Shield className="w-3.5 h-3.5 text-[#7BE3B0]" />
                 <span>영지 일일 조공 특전</span>
               </span>
               {isConquered && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#5ED098]">
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#7BE3B0]">
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   조공 중
                 </span>
               )}
             </div>
-            <div className="text-xs font-semibold text-[#FAF0DC]">
-              {selectedProv.dailyTributeLabel}
-            </div>
-            <div className="pt-1.5 border-t border-[#2E2419] space-y-0.5">
-              <div className="text-[11px] text-[#BDA98B]">
-                최초 점령 특전 ({isConquered ? '수령 완료' : '미수령'}):
+            <div className="p-3 flex items-center gap-2.5">
+              <div className="w-10 h-10 rounded-lg overflow-hidden border border-[#5ED098]/70 bg-[#0F0B08] shrink-0 shadow">
+                <SmartImg src={SUPPLY_ART.scroll} alt="영지 조공" className="w-full h-full object-cover" />
               </div>
-              <div className="text-[11.5px] font-semibold text-[#E5BC66]">
-                {formatRewardBundleLabel(selectedProv.captureReward)}
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="text-xs font-bold text-[#FAF0DC] truncate">
+                  {selectedProv.dailyTributeLabel}
+                </div>
+                <div className="text-[11px] font-semibold text-[#E5BC66] truncate">
+                  최초 점령 ({isConquered ? '완료' : '미수령'}): {formatRewardBundleLabel(selectedProv.captureReward)}
+                </div>
               </div>
             </div>
           </div>
