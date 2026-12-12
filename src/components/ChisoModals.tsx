@@ -907,7 +907,7 @@ export const ChisoNationalRelicModal: React.FC<ChisoNationalRelicModalProps> = (
                 : 'bg-[#19130E]/85 border-[#413224] opacity-75'
             }`}
           >
-            {/* RPG 관련 초상화 프레임 */}
+            {/* RPG 관련 사물 · 보물 아이콘 프레임 */}
             <button
               type="button"
               onClick={(e) => {
@@ -934,8 +934,7 @@ export const ChisoNationalRelicModal: React.FC<ChisoNationalRelicModalProps> = (
                 <SmartImg
                   src={def.portraitUrl}
                   alt={def.title}
-                  className="w-full h-full object-cover"
-                  style={getPortraitImgStyle(def.portraitUrl, 'square')}
+                  className="w-full h-full object-cover object-center"
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center">
@@ -1333,8 +1332,7 @@ export const ChisoNationalRelicModal: React.FC<ChisoNationalRelicModalProps> = (
                         <SmartImg
                           src={selectedTech.portraitUrl}
                           alt={selectedTech.title}
-                          style={getPortraitImgStyle(selectedTech.portraitUrl, 'square')}
-                          className="w-full h-full object-cover"
+                          className="w-full h-full object-cover object-center"
                         />
                       </button>
                     )}

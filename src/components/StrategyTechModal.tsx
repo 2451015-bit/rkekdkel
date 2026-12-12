@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import { Award, CheckCircle2, Compass, Crown, Shield, Swords, X } from 'lucide-react';
 import { BACKDROP_IMPERIAL_SCROLL } from '../data/gameData';
 import { SmartImg } from './SmartImg';
-import { getPortraitImgStyle } from './HeroPortrait';
 import { useDetailInspect } from '../context/DetailInspectContext';
 import { STRATEGY_TECH_DEFS } from '../data/strategyExpansionData';
 import { GameSaveState, StrategyTechBranch } from '../types/game';
@@ -273,8 +272,7 @@ export const StrategyTechModal: React.FC<StrategyTechModalProps> = ({
                         <SmartImg
                           src={tech.portraitUrl}
                           alt={tech.title}
-                          style={getPortraitImgStyle(tech.portraitUrl, 'square')}
-                          className="w-full h-full object-cover"
+                          className="w-full h-full object-cover object-center"
                         />
                       </button>
                     )}
