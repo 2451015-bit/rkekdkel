@@ -1,11 +1,14 @@
-import React, { useMemo, useState } from 'react';
-import { Check, Compass, Search, ShieldAlert, Sparkles, Zap } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { BookOpen, Check, Compass, Scroll, Search, ShieldAlert, Sparkles, Swords, Users, Zap } from 'lucide-react';
 import {
   BACKDROP_IMPERIAL_SCROLL,
   COMBO_SKILLS,
   ELEMENT_INFO,
+  ENEMY_TEMPLATES,
   FORMATIONS,
+  HERO_PRIMARY_RIVAL,
   HERO_TEMPLATES,
+  HISTORICAL_BONDS,
   ITEM_TEMPLATES,
   MASTER_TREASURE_MATERIALS,
   MASTER_TREASURE_PREVIEWS,
@@ -16,9 +19,17 @@ import {
   TRAITS,
   TROOP_CLASSES,
   WEATHER_INFO,
+  getMasterBaseTrait,
+  getMasterSkillMeta,
+  isMasterEligibleHero,
 } from '../data/gameData';
 import {
+  CharacterHistoricalCategory,
+  getCharacterChronicle,
+} from '../data/heroBiographies';
+import {
   ElementType,
+  Faction,
   HeroInstance,
   InventoryItem,
   ItemSlot,
@@ -27,6 +38,7 @@ import {
   Rarity,
   SkillDef,
   SkillEffectFamily,
+  TroopFamily,
 } from '../types/game';
 import { WAR_ARTS } from '../data/warArts';
 import { COMMAND_SEALS } from '../data/commandSeals';
@@ -48,13 +60,22 @@ import {
 } from '../utils/combatMath';
 import { useDetailInspect } from '../context/DetailInspectContext';
 import { FormationShapeIcon } from './BattleFormationSprite';
-import { getPortraitImgStyle } from './HeroPortrait';
+import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
 import { SmartImg } from './SmartImg';
 import { TROOP_ART_BY_CLASS } from './TroopArt';
 import { TreasureDetailModal, TreasureSkillModal } from './TreasureModals';
 
-export type CodexSectionTab = 'COLLECTION' | 'TREASURES' | 'RELICS' | 'SKILLS' | 'WEAKNESS' | 'TACTICS' | 'TROOPS' | 'BONDS';
+export type CodexSectionTab =
+  | 'HEROES'
+  | 'COLLECTION'
+  | 'TREASURES'
+  | 'RELICS'
+  | 'SKILLS'
+  | 'WEAKNESS'
+  | 'TACTICS'
+  | 'TROOPS'
+  | 'BONDS';
 
 interface CodexViewProps {
   roster?: Record<string, HeroInstance>;
@@ -146,13 +167,56 @@ const SKILL_OWNER_HERO_NAMES_MAP: Map<string, string[]> = (() => {
   return map;
 })();
 
+type HeroScopeFilter = 'ALL' | 'ALLY' | 'ENEMY';
+type HeroCategoryFilter = 'ALL' | CharacterHistoricalCategory;
+type HeroFactionFilter = 'ALL' | Faction | 'ENEMY_3K' | 'ANCIENT_LEGEND';
+
+const FACTION_META: Record<Faction, { label: string; color: string }> = {
+  SHU: { label: '촉한', color: '#4CA97E' },
+  WEI: { label: '조위', color: '#4E82C6' },
+  WU: { label: '동오', color: '#C94A38' },
+  WARLORD: { label: '군웅', color: '#D4A853' },
+};
+
+const HISTORICAL_CAT_STYLE: Record<
+  CharacterHistoricalCategory,
+  { badge: string; border: string; bg: string; text: string }
+> = {
+  HISTORICAL: {
+    badge: '정사 · 연의 실존',
+    border: '#C89B4F',
+    bg: '#2A2013',
+    text: '#F5DFAD',
+  },
+  ROMANCE: {
+    badge: '삼국지 연의 주요 인물',
+    border: '#7E57C2',
+    bg: '#21192D',
+    text: '#DEC8FF',
+  },
+  ORIGINAL: {
+    badge: '군웅전 창작 명장',
+    border: '#4CA97E',
+    bg: '#15251D',
+    text: '#9CF2C1',
+  },
+  ANCIENT: {
+    badge: '고대 역사 전설',
+    border: '#D96B43',
+    bg: '#291712',
+    text: '#FFCBB8',
+  },
+};
+
 export const CodexView: React.FC<CodexViewProps> = ({
   roster = {},
   inventory = [],
-  initialTab = 'COLLECTION',
+  initialTab = 'HEROES',
   compact = false,
 }) => {
   const {
+    inspectHero,
+    inspectEnemy,
     inspectSkill,
     inspectComboSkill,
     inspectFormation,
@@ -163,6 +227,16 @@ export const CodexView: React.FC<CodexViewProps> = ({
   } = useDetailInspect();
   const elementOrder: ElementType[] = ['FIRE', 'METAL', 'WOOD', 'EARTH', 'WATER'];
   const [sectionTab, setSectionTab] = useState<CodexSectionTab>(initialTab);
+  useEffect(() => {
+    setSectionTab(initialTab);
+  }, [initialTab]);
+
+  const [heroScopeFilter, setHeroScopeFilter] = useState<HeroScopeFilter>('ALL');
+  const [heroCategoryFilter, setHeroCategoryFilter] = useState<HeroCategoryFilter>('ALL');
+  const [heroFactionFilter, setHeroFactionFilter] = useState<HeroFactionFilter>('ALL');
+  const [heroQuery, setHeroQuery] = useState('');
+  const [selectedEncyclopediaId, setSelectedEncyclopediaId] = useState<string>('liubei');
+
   const [skillCategory, setSkillCategory] = useState<SkillCategoryFilter>('ALL');
   const [skillFamilyFilter, setSkillFamilyFilter] = useState<SkillEffectFamily | 'ALL'>('ALL');
   const [skillElementFilter, setSkillElementFilter] = useState<ElementType | 'ALL'>('ALL');
@@ -174,6 +248,90 @@ export const CodexView: React.FC<CodexViewProps> = ({
     template: ItemTemplate;
     skillId?: string;
   } | null>(null);
+
+  const encyclopediaEntries = useMemo(() => {
+    const allies = Object.values(HERO_TEMPLATES).map((h) => ({
+      kind: 'HERO' as const,
+      id: h.id,
+      name: h.name,
+      courtesyName: h.courtesyName,
+      title: h.title,
+      portraitUrl: h.portraitUrl,
+      element: h.element,
+      defaultClass: h.defaultClass,
+      factionKey: h.faction as HeroFactionFilter,
+      factionLabel: FACTION_META[h.faction]?.label ?? '군웅',
+      factionColor: FACTION_META[h.faction]?.color ?? '#D4A853',
+      gradeLabel: `${h.baseGrade}급`,
+      quote: h.quote,
+      bioFallback: h.bio,
+      traits: [...h.innateTraits, ...h.awakenableTraits],
+      innateTraits: h.innateTraits,
+      awakenableTraits: h.awakenableTraits,
+      skillIds: [h.signatureSkillId, h.awakenedSkillId, ...h.startingSkills],
+      heroTpl: h,
+      enemyTpl: undefined,
+      chronicle: getCharacterChronicle(h.id),
+    }));
+    const enemies = Object.values(ENEMY_TEMPLATES)
+      .filter((e) => !HERO_TEMPLATES[e.id])
+      .map((e) => ({
+        kind: 'ENEMY' as const,
+        id: e.id,
+        name: e.name,
+        courtesyName: e.courtesyName,
+        title: e.title,
+        portraitUrl: e.portraitUrl,
+        element: e.element,
+        defaultClass: e.defaultClass,
+        factionKey: (e.era === 'ANCIENT_LEGEND' ? 'ANCIENT_LEGEND' : 'ENEMY_3K') as HeroFactionFilter,
+        factionLabel: e.factionLabel,
+        factionColor: e.era === 'ANCIENT_LEGEND' ? '#E05A47' : '#B9785C',
+        gradeLabel: e.era === 'ANCIENT_LEGEND' ? '고대전설' : '적군명장',
+        quote: e.quote,
+        bioFallback: `${e.factionLabel} 소속의 강적 ${e.name}.`,
+        traits: e.innateTraits,
+        innateTraits: e.innateTraits,
+        awakenableTraits: [] as string[],
+        skillIds: [e.signatureSkillId, ...(e.equippedSkillIds ?? [])],
+        heroTpl: undefined,
+        enemyTpl: e,
+        chronicle: getCharacterChronicle(e.id),
+      }));
+    return [...allies, ...enemies];
+  }, []);
+
+  const filteredEncyclopediaEntries = useMemo(() => {
+    const q = heroQuery.trim().toLowerCase();
+    return encyclopediaEntries.filter((entry) => {
+      if (heroScopeFilter === 'ALLY' && entry.kind !== 'HERO') return false;
+      if (heroScopeFilter === 'ENEMY' && entry.kind !== 'ENEMY') return false;
+      const cat = entry.chronicle?.historicalCategory ?? 'HISTORICAL';
+      if (heroCategoryFilter !== 'ALL' && cat !== heroCategoryFilter) return false;
+      if (heroFactionFilter !== 'ALL' && entry.factionKey !== heroFactionFilter) return false;
+      if (q) {
+        const chr = entry.chronicle;
+        const skillNames = entry.skillIds.map((sid) => SKILLS[sid]?.name ?? '').join(' ');
+        const anecdotesText = chr?.anecdotes.map((a) => `${a.title} ${a.summary}`).join(' ') ?? '';
+        const hay = `${entry.name} ${entry.courtesyName} ${entry.title} ${entry.factionLabel} ${entry.quote} ${entry.bioFallback} ${
+          chr?.origin ?? ''
+        } ${chr?.eraSpan ?? ''} ${chr?.summaryLead ?? ''} ${chr?.paragraphs.join(' ') ?? ''} ${anecdotesText} ${
+          chr?.historicalEval ?? ''
+        } ${skillNames}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [encyclopediaEntries, heroScopeFilter, heroCategoryFilter, heroFactionFilter, heroQuery]);
+
+  const activeCharacterEntry = useMemo(() => {
+    return (
+      filteredEncyclopediaEntries.find((e) => e.id === selectedEncyclopediaId) ??
+      encyclopediaEntries.find((e) => e.id === selectedEncyclopediaId) ??
+      filteredEncyclopediaEntries[0] ??
+      encyclopediaEntries[0]
+    );
+  }, [filteredEncyclopediaEntries, encyclopediaEntries, selectedEncyclopediaId]);
 
   const colEval = useMemo(() => evaluateCollections(roster, inventory), [roster, inventory]);
 
@@ -293,6 +451,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
         <div className="relative z-10 flex items-center gap-1 p-1 bg-[#140F0B]/90 border border-[#5B4532] rounded-lg overflow-x-auto no-scrollbar flex-nowrap max-w-full">
           {(
             [
+              { id: 'HEROES', label: `인물 열전 · 백과 (${encyclopediaEntries.length})` },
               { id: 'COLLECTION', label: `컬렉션 전집 (${colEval.completedCount}/${colEval.totalCount})` },
               { id: 'TREASURES', label: `보물 · 군기 (${allItemsList.length})` },
               { id: 'RELICS', label: `서책 · 도작 · 사대신기 (${WAR_ARTS.length + COMMAND_SEALS.length})` },
@@ -322,6 +481,570 @@ export const CodexView: React.FC<CodexViewProps> = ({
           {colEval.bonuses.defPct}% · 병력 +{colEval.bonuses.hpPct}% · 치명 +{colEval.bonuses.critBonus}%
         </div>
       </div>
+
+      {/* Section 0: Character Encyclopedia & Historical Biographies */}
+      {sectionTab === 'HEROES' && (
+        <div data-testid="codex-heroes-section" className="space-y-4">
+          <div className="rounded-xl bg-[#1C140E] border-2 border-[#7E613B] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base @2xl:text-lg font-bold text-[#F7E6C4] flex items-center gap-2">
+                  <Scroll className="w-4 h-4 text-[#D4A853]" />
+                  군웅전 인물 백과 · 정사 · 연의 · 창작 명장 열전 ({encyclopediaEntries.length}인)
+                </h2>
+                <p className="text-xs text-[#C5B49C] mt-0.5">
+                  실존 영웅의 정사 기록과 삼국지 연의의 명장면, 군웅전 오리지널 인물과 고대 전설 무장들의 전기·일화·사서 평전을 한눈에 열람할 수 있습니다.
+                </p>
+              </div>
+              <div className="relative w-full @lg:w-72">
+                <Search className="w-3.5 h-3.5 text-[#B7A68F] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={heroQuery}
+                  onChange={(e) => setHeroQuery(e.target.value)}
+                  placeholder="인물명, 자(字), 별호, 일화, 스킬 검색..."
+                  className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#120D09] border border-[#5B4532] text-xs text-[#FAF0DC] placeholder:text-[#7D6C58] focus:outline-none focus:border-[#D4A853]"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#140F0B] border border-[#4E3B29]">
+                {(
+                  [
+                    { id: 'ALL', label: `전체 (${encyclopediaEntries.length})` },
+                    { id: 'ALLY', label: `아군 명장 (${encyclopediaEntries.filter((e) => e.kind === 'HERO').length})` },
+                    { id: 'ENEMY', label: `적장 · 고대영웅 (${encyclopediaEntries.filter((e) => e.kind === 'ENEMY').length})` },
+                  ] as { id: HeroScopeFilter; label: string }[]
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setHeroScopeFilter(tab.id)}
+                    className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                      heroScopeFilter === tab.id
+                        ? 'bg-[#D4A853] text-[#111317] font-bold'
+                        : 'text-[#C2B097] hover:text-[#FFF3D6]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#140F0B] border border-[#4E3B29]">
+                {(
+                  [
+                    { id: 'ALL', label: '전체 사료' },
+                    { id: 'HISTORICAL', label: '정사·연의 실존' },
+                    { id: 'ROMANCE', label: '연의 인물' },
+                    { id: 'ORIGINAL', label: '창작(가상) 인물' },
+                    { id: 'ANCIENT', label: '고대 전설' },
+                  ] as { id: HeroCategoryFilter; label: string }[]
+                ).map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setHeroCategoryFilter(cat.id)}
+                    className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                      heroCategoryFilter === cat.id
+                        ? 'bg-[#4CA97E] text-[#0D1912] font-bold'
+                        : 'text-[#C2B097] hover:text-[#FFF3D6]'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#140F0B] border border-[#4E3B29]">
+                {(
+                  [
+                    { id: 'ALL', label: '전 세력' },
+                    { id: 'SHU', label: '촉한' },
+                    { id: 'WEI', label: '조위' },
+                    { id: 'WU', label: '동오' },
+                    { id: 'WARLORD', label: '군웅' },
+                    { id: 'ENEMY_3K', label: '삼국 적군' },
+                    { id: 'ANCIENT_LEGEND', label: '고대 명장' },
+                  ] as { id: HeroFactionFilter; label: string }[]
+                ).map((fac) => (
+                  <button
+                    key={fac.id}
+                    type="button"
+                    onClick={() => setHeroFactionFilter(fac.id)}
+                    className={`px-2 py-1 rounded text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                      heroFactionFilter === fac.id
+                        ? 'bg-[#6A4C2B] text-[#FFF3D6] font-bold border border-[#D4A853]/70'
+                        : 'text-[#C2B097] hover:text-[#FFF3D6]'
+                    }`}
+                  >
+                    {fac.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 @3xl:grid-cols-12 gap-4 items-start">
+            {/* Left Character Index */}
+            <div className="@3xl:col-span-5 rounded-xl bg-[#18110C] border border-[#6E5333] p-3 space-y-2.5">
+              <div className="flex items-center justify-between text-xs px-1">
+                <span className="font-bold text-[#F5DFAD] flex items-center gap-1.5">
+                  <Users className="w-3.5 h-3.5 text-[#D4A853]" />
+                  인물 색인 ({filteredEncyclopediaEntries.length}명)
+                </span>
+                <span className="text-[11px] text-[#B8A68C]">클릭 시 열전 열람</span>
+              </div>
+
+              {filteredEncyclopediaEntries.length === 0 ? (
+                <div className="p-6 rounded-lg bg-[#120D09] border border-[#4B392A] text-center text-xs text-[#B7A68F]">
+                  조건에 맞는 인물이 없습니다. 검색어나 필터를 조정해 보세요.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-1 gap-2 max-h-[680px] overflow-y-auto pr-1">
+                  {filteredEncyclopediaEntries.map((entry) => {
+                    const isSelected = activeCharacterEntry?.id === entry.id;
+                    const isOwned = entry.kind === 'HERO' && Boolean(roster[entry.id]);
+                    const cat = entry.chronicle?.historicalCategory ?? 'HISTORICAL';
+                    const catStyle = HISTORICAL_CAT_STYLE[cat];
+                    const elem = ELEMENT_INFO[entry.element];
+
+                    return (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        onClick={() => setSelectedEncyclopediaId(entry.id)}
+                        className={`w-full text-left p-2.5 rounded-lg border transition-all flex items-center gap-3 cursor-pointer ${
+                          isSelected
+                            ? 'bg-gradient-to-r from-[#2D2014] to-[#1D150E] border-[#E5BC66] shadow-[0_0_0_1px_rgba(229,188,102,0.35)]'
+                            : 'bg-[#120D09] hover:bg-[#1E1610] border-[#443324] hover:border-[#8F7043]'
+                        }`}
+                      >
+                        <HeroPortrait
+                          src={entry.portraitUrl}
+                          name={entry.name}
+                          element={entry.element}
+                          size="sm"
+                        />
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex items-center justify-between gap-1.5">
+                            <div className="font-bold text-xs text-[#FAF0DC] truncate">
+                              {entry.name}{' '}
+                              <span className="text-[10.5px] font-normal text-[#C8B89A]">
+                                ({entry.courtesyName})
+                              </span>
+                            </div>
+                            <span
+                              className="text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0"
+                              style={{
+                                backgroundColor: `${entry.factionColor}22`,
+                                color: entry.factionColor,
+                                border: `1px solid ${entry.factionColor}66`,
+                              }}
+                            >
+                              {entry.factionLabel}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-[#D8C7A8] truncate">{entry.title}</div>
+                          <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                            <span
+                              className="px-1.5 py-0.5 rounded border font-semibold"
+                              style={{
+                                borderColor: `${catStyle.border}88`,
+                                backgroundColor: catStyle.bg,
+                                color: catStyle.text,
+                              }}
+                            >
+                              {catStyle.badge}
+                            </span>
+                            <span style={{ color: elem.color }} className="font-bold">
+                              {elem.name}({elem.hanja})
+                            </span>
+                            {isOwned && (
+                              <span className="text-[#65D16E] font-bold">· 휘하 보유</span>
+                            )}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Right Detailed Dossier */}
+            <div className="@3xl:col-span-7">
+              {activeCharacterEntry && (() => {
+                const entry = activeCharacterEntry;
+                const chr = entry.chronicle;
+                const cat = chr?.historicalCategory ?? 'HISTORICAL';
+                const catStyle = HISTORICAL_CAT_STYLE[cat];
+                const elem = ELEMENT_INFO[entry.element];
+                const troopDef = TROOP_CLASSES[entry.defaultClass] ?? TROOP_CLASSES.spearman;
+                const isOwned = entry.kind === 'HERO' && Boolean(roster[entry.id]);
+                const uniqueSkills = Array.from(new Set(entry.skillIds))
+                  .map((sid) => SKILLS[sid])
+                  .filter(Boolean);
+                const combosForHero =
+                  entry.kind === 'HERO'
+                    ? COMBO_SKILLS.filter(
+                        (c) => c.heroPair[0] === entry.id || c.heroPair[1] === entry.id
+                      )
+                    : [];
+                const bondsForHero =
+                  entry.kind === 'HERO'
+                    ? Object.entries(HISTORICAL_BONDS)
+                        .filter(([pairKey]) => pairKey.split('::').includes(entry.id))
+                        .map(([pairKey, meta]) => {
+                          const [a, b] = pairKey.split('::');
+                          const partnerId = a === entry.id ? b : a;
+                          return { pairKey, partnerId, ...meta };
+                        })
+                    : [];
+                const rivalMeta = entry.kind === 'HERO' ? HERO_PRIMARY_RIVAL[entry.id] : undefined;
+                const masterEligible = entry.kind === 'HERO' && isMasterEligibleHero(entry.id);
+
+                return (
+                  <div className="rounded-xl bg-gradient-to-b from-[#21170F] to-[#150F0A] border-2 border-[#8F6E3E] p-4 @2xl:p-5 space-y-4 shadow-xl">
+                    {/* Top Dossier Header */}
+                    <div className="flex flex-col @sm:flex-row gap-4 items-start">
+                      <div className="w-24 @sm:w-28 aspect-[3/4] rounded-xl overflow-hidden border-2 border-[#D4A853] bg-[#0F0B08] shrink-0 shadow-lg">
+                        <SmartImg
+                          src={entry.portraitUrl}
+                          alt={entry.name}
+                          style={getPortraitImgStyle(entry.portraitUrl, 'tall')}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+
+                      <div className="min-w-0 flex-1 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div className="text-lg @2xl:text-xl font-extrabold text-[#FFF1D2] font-display">
+                              {entry.name}{' '}
+                              <span className="text-sm font-semibold text-[#D4A853]">
+                                ({entry.courtesyName})
+                              </span>
+                            </div>
+                            <div className="text-xs text-[#DFCAA2] mt-0.5">{entry.title}</div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (entry.kind === 'HERO') {
+                                inspectHero(entry.id);
+                              } else {
+                                inspectEnemy({
+                                  enemyId: entry.id,
+                                  level: 15,
+                                  difficulty: 3,
+                                  isBoss: true,
+                                });
+                              }
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-b from-[#DFB45C] to-[#A67B31] hover:brightness-110 text-[#17110A] text-xs font-extrabold shadow cursor-pointer shrink-0"
+                          >
+                            <BookOpen className="w-3.5 h-3.5" />
+                            능력치 · 스킬 상세 보기
+                          </button>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span
+                            className="px-2 py-0.5 rounded border font-bold"
+                            style={{
+                              borderColor: catStyle.border,
+                              backgroundColor: catStyle.bg,
+                              color: catStyle.text,
+                            }}
+                          >
+                            {chr?.historicalBadgeLabel ?? catStyle.badge}
+                          </span>
+                          <span
+                            className="px-2 py-0.5 rounded border font-bold"
+                            style={{
+                              borderColor: `${entry.factionColor}88`,
+                              backgroundColor: `${entry.factionColor}22`,
+                              color: '#FAF0DC',
+                            }}
+                          >
+                            {entry.factionLabel} · {entry.gradeLabel}
+                          </span>
+                          <span
+                            className="px-2 py-0.5 rounded border font-bold"
+                            style={{
+                              borderColor: `${elem.color}88`,
+                              backgroundColor: `${elem.color}22`,
+                              color: elem.color,
+                            }}
+                          >
+                            {elem.name}({elem.hanja})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              inspectTroopClass(
+                                troopDef.id,
+                                entry.kind === 'HERO' ? entry.id : undefined
+                              )
+                            }
+                            className="px-2 py-0.5 rounded border border-[#5B4532] bg-[#140F0B] hover:border-[#D4A853] text-[#9CF2C1] font-semibold cursor-pointer"
+                          >
+                            병종: {troopDef.name} ({FAMILY_KO[troopDef.family]})
+                          </button>
+                          {isOwned && (
+                            <span className="px-2 py-0.5 rounded bg-[#193A27] border border-[#4CA97E] text-[#8CE6B4] font-bold">
+                              휘하 보유 (Lv.{roster[entry.id].level})
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="p-2.5 rounded-lg bg-[#140F0B] border border-[#4E3B29] italic text-xs text-[#F5DFAD]">
+                          “{entry.quote}”
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Historical Origin & Era Grid */}
+                    {chr && (
+                      <div className="grid grid-cols-1 @sm:grid-cols-2 gap-2.5 text-xs">
+                        <div className="p-2.5 rounded-lg bg-[#140F0B] border border-[#4B392A]">
+                          <div className="text-[10.5px] font-bold text-[#D4A853]">출신 · 가문</div>
+                          <div className="text-[#FAF0DC] mt-0.5">{chr.origin}</div>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-[#140F0B] border border-[#4B392A]">
+                          <div className="text-[10.5px] font-bold text-[#D4A853]">활동 시기 · 대표 관직</div>
+                          <div className="text-[#FAF0DC] mt-0.5">{chr.eraSpan}</div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Narrative Biography */}
+                    <div className="rounded-lg bg-[#16100B] border border-[#56412B] p-3.5 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-sm font-extrabold text-[#F5D689] flex items-center gap-1.5">
+                          <Scroll className="w-4 h-4 text-[#D4A853]" />
+                          인물 열전 · 생애 기록
+                        </h3>
+                        {chr && (
+                          <span className="text-[11px] font-semibold text-[#C8B89A]">
+                            {chr.summaryLead}
+                          </span>
+                        )}
+                      </div>
+                      <div className="space-y-2 text-[12.5px] text-[#E9DEC9] leading-relaxed">
+                        {chr ? (
+                          chr.paragraphs.map((p, idx) => <p key={idx}>{p}</p>)
+                        ) : (
+                          <p>{entry.bioFallback}</p>
+                        )}
+                      </div>
+
+                      {masterEligible && (() => {
+                        const baseTrait = getMasterBaseTrait(entry.id);
+                        const skillMeta = getMasterSkillMeta(entry.id);
+                        return (
+                          <div className="mt-2 pt-2.5 border-t border-[#4B392A] space-y-1">
+                            <div className="text-xs font-black text-[#FFE08A]">
+                              특별 명장 비전 · {baseTrait.title} / {skillMeta.name}
+                            </div>
+                            <p className="text-xs text-[#DFCAA2] leading-relaxed">
+                              {baseTrait.description}
+                            </p>
+                          </div>
+                        );
+                      })()}
+                    </div>
+
+                    {/* Anecdotes */}
+                    {chr && chr.anecdotes.length > 0 && (
+                      <div className="rounded-lg bg-[#16100B] border border-[#56412B] p-3.5 space-y-2.5">
+                        <h3 className="text-sm font-extrabold text-[#8CE6B4] flex items-center gap-1.5">
+                          <Sparkles className="w-4 h-4 text-[#4CA97E]" />
+                          주요 일화 · 명장면 ({chr.anecdotes.length})
+                        </h3>
+                        <div className="grid grid-cols-1 gap-2">
+                          {chr.anecdotes.map((anec, idx) => (
+                            <div
+                              key={idx}
+                              className="p-2.5 rounded-lg bg-[#110C08] border border-[#443425] space-y-1"
+                            >
+                              <div className="text-xs font-bold text-[#F5D689]">
+                                {idx + 1}. {anec.title}
+                              </div>
+                              <p className="text-xs text-[#D7C8B0] leading-relaxed">{anec.summary}</p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Historical Eval & Tactical Role */}
+                    {chr && (
+                      <div className="grid grid-cols-1 @md:grid-cols-2 gap-3 text-xs">
+                        <div className="p-3 rounded-lg bg-[#1A130D] border border-[#6E5333] space-y-1">
+                          <div className="font-bold text-[#F5D689]">사서 · 병가 평전</div>
+                          <p className="text-[#E6D6BC] leading-relaxed">{chr.historicalEval}</p>
+                        </div>
+                        <div className="p-3 rounded-lg bg-[#121C16] border border-[#355A44] space-y-1">
+                          <div className="font-bold text-[#8CE6B4] flex items-center gap-1.5">
+                            <Swords className="w-3.5 h-3.5" />
+                            전장 운용 포인트
+                          </div>
+                          <p className="text-[#D2E8DA] leading-relaxed">{chr.tacticalRoleNote}</p>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Traits & Skills */}
+                    <div className="rounded-lg bg-[#16100B] border border-[#4E3B29] p-3 space-y-2.5">
+                      <div className="text-xs font-bold text-[#F5D689]">
+                        보유 특성 및 대표 무예 · 책략
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {entry.innateTraits.map((tid) => {
+                          const tr = TRAITS[tid];
+                          return (
+                            <button
+                              key={`in-${tid}`}
+                              type="button"
+                              onClick={() =>
+                                tr &&
+                                inspectGeneric({
+                                  title: tr.name,
+                                  badge: '고유 특성',
+                                  accentColor: '#F5D689',
+                                  summary: tr.description,
+                                  details: [`전투 효과: ${tr.combatEffectLabel}`, `보유 인물: ${entry.name}`],
+                                })
+                              }
+                              className="px-2 py-1 rounded bg-[#2A1E13] hover:bg-[#3A291A] border border-[#8A693A] text-[11px] font-semibold text-[#F5DFAD] cursor-pointer"
+                            >
+                              고유 · {tr ? `${tr.name} (${tr.combatEffectLabel})` : tid}
+                            </button>
+                          );
+                        })}
+                        {entry.awakenableTraits.map((tid) => {
+                          const tr = TRAITS[tid];
+                          return (
+                            <button
+                              key={`aw-${tid}`}
+                              type="button"
+                              onClick={() =>
+                                tr &&
+                                inspectGeneric({
+                                  title: tr.name,
+                                  badge: '각성 특성',
+                                  accentColor: '#DFC4FF',
+                                  summary: tr.description,
+                                  details: [`전투 효과: ${tr.combatEffectLabel}`, `해금 조건: B등급 승급 또는 Lv.4`],
+                                })
+                              }
+                              className="px-2 py-1 rounded bg-[#1E162B] hover:bg-[#2B203D] border border-[#7E57C2] text-[11px] font-semibold text-[#DFC4FF] cursor-pointer"
+                            >
+                              각성 · {tr ? `${tr.name} (${tr.combatEffectLabel})` : tid}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="grid grid-cols-1 @sm:grid-cols-2 gap-1.5">
+                        {uniqueSkills.map((sk) => (
+                          <button
+                            key={sk.id}
+                            type="button"
+                            onClick={() =>
+                              inspectSkill(
+                                sk.id,
+                                1,
+                                entry.kind === 'HERO' ? entry.id : undefined
+                              )
+                            }
+                            className="text-left p-2 rounded-lg bg-[#110C08] hover:bg-[#221912] border border-[#4B392A] hover:border-[#D4A853] transition-colors cursor-pointer"
+                          >
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <span className="font-bold text-[#FAF0DC] truncate">{sk.name}</span>
+                              <span className="text-[10.5px] font-mono-num text-[#78C2FF] shrink-0">
+                                SP {sk.spCost}
+                              </span>
+                            </div>
+                            <p className="text-[10.5px] text-[#B7A68F] line-clamp-1 mt-0.5">
+                              {sk.description}
+                            </p>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Historical Bonds, Combos & Rivals (if any) */}
+                    {(bondsForHero.length > 0 || combosForHero.length > 0 || rivalMeta) && (
+                      <div className="rounded-lg bg-[#16100B] border border-[#4E3B29] p-3 space-y-2">
+                        <div className="text-xs font-bold text-[#F472B6]">
+                          역사 인연 · 합동기 · 숙적 관계
+                        </div>
+                        <div className="grid grid-cols-1 @sm:grid-cols-2 gap-2">
+                          {combosForHero.map((c) => {
+                            const partnerId = c.heroPair[0] === entry.id ? c.heroPair[1] : c.heroPair[0];
+                            const partnerTpl = HERO_TEMPLATES[partnerId];
+                            return (
+                              <button
+                                key={c.id}
+                                type="button"
+                                onClick={() => inspectComboSkill(c.id)}
+                                className="text-left p-2 rounded bg-[#120D09] hover:bg-[#231912] border border-[#6E495A] cursor-pointer"
+                              >
+                                <div className="text-xs font-bold text-[#FDE047]">
+                                  합동기 · {c.name}
+                                </div>
+                                <div className="text-[11px] text-[#DFCAA2]">
+                                  파트너: {partnerTpl?.name ?? partnerId} (인연 Lv.{c.requiredBondLevel})
+                                </div>
+                              </button>
+                            );
+                          })}
+                          {bondsForHero.map((b) => {
+                            const partnerTpl = HERO_TEMPLATES[b.partnerId];
+                            return (
+                              <button
+                                key={b.pairKey}
+                                type="button"
+                                onClick={() => setSelectedEncyclopediaId(b.partnerId)}
+                                className="text-left p-2 rounded bg-[#120D09] hover:bg-[#231912] border border-[#443324] cursor-pointer"
+                              >
+                                <div className="text-xs font-bold text-[#FAF0DC]">
+                                  {b.title} ({partnerTpl?.name ?? b.partnerId})
+                                </div>
+                                <div className="text-[10.5px] text-[#86EFAC]">{b.bonusLabel}</div>
+                              </button>
+                            );
+                          })}
+                          {rivalMeta && (() => {
+                            const rTpl = HERO_TEMPLATES[rivalMeta.rivalId];
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedEncyclopediaId(rivalMeta.rivalId)}
+                                className="text-left p-2 rounded bg-[#1E1212] hover:bg-[#2A1818] border border-[#6E3530] cursor-pointer @sm:col-span-2"
+                              >
+                                <div className="text-xs font-bold text-[#FCA5A5]">
+                                  숙적 · {rivalMeta.title} ({rTpl?.name ?? rivalMeta.rivalId})
+                                </div>
+                                <div className="text-[11px] text-[#D8B8B4]">{rivalMeta.offFieldFlavor}</div>
+                              </button>
+                            );
+                          })()}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Section: War Arts, Command Seals, Legion Resonance, Constellation & Inscriptions */}
       {sectionTab === 'RELICS' && (

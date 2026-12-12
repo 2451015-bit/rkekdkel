@@ -208,6 +208,7 @@ import { TreasureDetailModal, TreasureSkillModal } from './TreasureModals';
 import { HeroCompareModal } from './HeroCompareModal';
 import { FormationShapeIcon } from './BattleFormationSprite';
 import { useDetailInspect } from '../context/DetailInspectContext';
+import { getCharacterChronicle } from '../data/heroBiographies';
 
 interface HeroRosterViewProps {
   roster: Record<string, HeroInstance>;
@@ -5079,112 +5080,190 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
       )}
 
       {/* Modal 3: '전기' Biography, Bonds & Synergies Modal */}
-      {showBioModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 @xl:p-4">
-          <div className="w-full max-w-lg max-h-[92%] flex flex-col rounded-lg bg-[#271D15] border-2 border-[#8F7043] shadow-2xl overflow-hidden">
-            <div className="shrink-0 px-4 py-2.5 bg-[#36281C] border-b border-[#6E5333] flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#F3DFB1] flex items-center gap-1.5">
-                <Scroll className="w-4 h-4 text-[#D4A853]" />
-                {tpl.name} · 전기 및 인연 ({tpl.title} · 자 {tpl.courtesyName})
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowBioModal(false)}
-                className="text-[#C8B18B] hover:text-white cursor-pointer"
-                aria-label="닫기"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="flex-1 min-h-0 p-3 @xl:p-4 space-y-3 overflow-y-auto text-xs overscroll-contain">
-              <div className="p-3 rounded border border-[#5B4532] bg-[#1C140F] italic text-[#E6D6B8]">
-                “{tpl.quote}”
+      {showBioModal && (() => {
+        const chronicle = getCharacterChronicle(hero.id);
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 @xl:p-4">
+            <div className="w-full max-w-2xl max-h-[92%] flex flex-col rounded-lg bg-[#271D15] border-2 border-[#8F7043] shadow-2xl overflow-hidden">
+              <div className="shrink-0 px-4 py-2.5 bg-[#36281C] border-b border-[#6E5333] flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-[#F3DFB1] flex items-center gap-1.5 truncate">
+                  <Scroll className="w-4 h-4 text-[#D4A853] shrink-0" />
+                  <span className="truncate">
+                    {tpl.name} · 전기 및 인연 ({tpl.title} · 자 {tpl.courtesyName})
+                  </span>
+                </h3>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowBioModal(false);
+                      inspectHero(hero.id);
+                    }}
+                    className="px-2.5 py-1 rounded bg-[#4A3622] hover:bg-[#5E452C] border border-[#C89B4F] text-[11px] font-bold text-[#FFF3D4] cursor-pointer"
+                  >
+                    백과 상세 보기
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowBioModal(false)}
+                    className="text-[#C8B18B] hover:text-white cursor-pointer"
+                    aria-label="닫기"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
-              <p className="text-[#D8CBB8] leading-relaxed">{tpl.bio}</p>
-              {masterEligible && (() => {
-                const bio = getMasterBiography(hero.id);
-                return (
-                  <div className="p-3 rounded border border-[#8F7043]/80 bg-[#231910] space-y-1.5">
-                    <div className="font-bold text-[#F5D689]">{bio.title}</div>
-                    <div className="text-[11px] text-[#C8B8A0]">{bio.era}</div>
-                    {bio.paragraphs.map((p, idx) => (
-                      <p key={idx} className="text-[#E3DAC8] leading-relaxed">
+
+              <div className="flex-1 min-h-0 p-3 @xl:p-4 space-y-3 overflow-y-auto text-xs overscroll-contain">
+                <div className="p-3 rounded border border-[#5B4532] bg-[#1C140F] space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="italic text-[#F3DFB1]">“{tpl.quote}”</span>
+                    {chronicle && (
+                      <span className="px-2 py-0.5 rounded bg-[#2B2014] border border-[#C89B4F]/80 text-[10.5px] font-bold text-[#F5DFAD]">
+                        {chronicle.historicalBadgeLabel}
+                      </span>
+                    )}
+                  </div>
+                  {chronicle && (
+                    <div className="grid grid-cols-1 @sm:grid-cols-2 gap-2 pt-1 border-t border-[#3F2F21] text-[11px]">
+                      <div>
+                        <span className="text-[#D4A853] font-bold">출신 · 가문: </span>
+                        <span className="text-[#E6D6BC]">{chronicle.origin}</span>
+                      </div>
+                      <div>
+                        <span className="text-[#D4A853] font-bold">활동 시기: </span>
+                        <span className="text-[#E6D6BC]">{chronicle.eraSpan}</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {chronicle ? (
+                  <div className="p-3 rounded border border-[#5B4532] bg-[#1E150F] space-y-2">
+                    <div className="font-bold text-[#F5D689]">{chronicle.summaryLead}</div>
+                    {chronicle.paragraphs.map((p, idx) => (
+                      <p key={idx} className="text-[#E4D8C3] leading-relaxed">
                         {p}
                       </p>
                     ))}
                   </div>
-                );
-              })()}
-
-              {primaryRivalMeta && primaryRivalTpl && (
-                <button
-                  type="button"
-                  onClick={() => inspectHero(primaryRivalTpl.id)}
-                  className="w-full text-left p-3 rounded border border-[#E05A47]/50 hover:border-[#E05A47] bg-[#231814] space-y-1 cursor-pointer transition-colors"
-                >
-                  <div className="flex items-center justify-between font-bold text-[#E8C987]">
-                    <span>지정 숙적: {primaryRivalTpl.name} ({primaryRivalMeta.title})</span>
-                    <span className={roster[primaryRivalTpl.id] ? 'text-[#65D16E]' : 'text-[#8E7C68]'}>
-                      {roster[primaryRivalTpl.id] ? '미출정 상시 발동' : '미보유'}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-[#C5B6A2]">{primaryRivalMeta.offFieldFlavor}</p>
-                </button>
-              )}
-
-              <div className="space-y-2">
-                <div className="font-bold text-[#EBD39D]">활성 인연 관계 ({heroBonds.length})</div>
-                {heroBonds.length === 0 ? (
-                  <p className="text-[#A89680]">
-                    아직 아군과 깊은 인연이 형성되지 않았습니다. 인연 교류 탭에서 친밀도를 쌓아보세요.
-                  </p>
                 ) : (
-                  <div className="grid grid-cols-1 @lg:grid-cols-2 gap-2">
-                    {heroBonds.map((b) => {
-                      const otherId = b.heroes[0] === hero.id ? b.heroes[1] : b.heroes[0];
-                      const other = HERO_TEMPLATES[otherId];
-                      if (!other) return null;
-                      return (
-                        <button
-                          key={b.pairKey}
-                          type="button"
-                          onClick={() => inspectHero(other.id)}
-                          className="text-left p-2.5 rounded border border-[#4B392A] hover:border-[#D4A853] bg-[#211812] cursor-pointer transition-colors"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="font-bold text-[#F5E8CE]">
-                              {other.name} · {b.title}
-                            </span>
-                            <span className="font-mono-num text-[#E5BC66]">Lv.{b.level}</span>
+                  <p className="text-[#D8CBB8] leading-relaxed">{tpl.bio}</p>
+                )}
+
+                {chronicle && chronicle.anecdotes.length > 0 && (
+                  <div className="p-3 rounded border border-[#4E3B29] bg-[#19120D] space-y-2">
+                    <div className="font-bold text-[#8CE6B4]">주요 일화 · 명장면 ({chronicle.anecdotes.length})</div>
+                    <div className="space-y-1.5">
+                      {chronicle.anecdotes.map((anec, idx) => (
+                        <div key={idx} className="p-2 rounded bg-[#120D09] border border-[#3F3022] space-y-0.5">
+                          <div className="font-bold text-[#F5D689] text-[11.5px]">
+                            {idx + 1}. {anec.title}
                           </div>
-                          <p className="text-[11px] text-[#B7A68F] mt-1">{b.bonusLabel}</p>
-                        </button>
-                      );
-                    })}
+                          <p className="text-[11px] text-[#D7C8B0] leading-relaxed">{anec.summary}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {chronicle && (
+                  <div className="grid grid-cols-1 @sm:grid-cols-2 gap-2">
+                    <div className="p-2.5 rounded border border-[#6E5333] bg-[#21170F] space-y-1">
+                      <div className="font-bold text-[#F5D689] text-[11px]">사서 · 병가 평전</div>
+                      <p className="text-[11px] text-[#E6D6BC] leading-relaxed">{chronicle.historicalEval}</p>
+                    </div>
+                    <div className="p-2.5 rounded border border-[#355A44] bg-[#131D17] space-y-1">
+                      <div className="font-bold text-[#8CE6B4] text-[11px]">전장 운용 포인트</div>
+                      <p className="text-[11px] text-[#D2E8DA] leading-relaxed">{chronicle.tacticalRoleNote}</p>
+                    </div>
+                  </div>
+                )}
+
+                {masterEligible && (() => {
+                  const bio = getMasterBiography(hero.id);
+                  return (
+                    <div className="p-3 rounded border border-[#8F7043]/80 bg-[#231910] space-y-1.5">
+                      <div className="font-bold text-[#F5D689]">{bio.title}</div>
+                      <div className="text-[11px] text-[#C8B8A0]">{bio.era}</div>
+                      {bio.paragraphs.map((p, idx) => (
+                        <p key={idx} className="text-[#E3DAC8] leading-relaxed">
+                          {p}
+                        </p>
+                      ))}
+                    </div>
+                  );
+                })()}
+
+                {primaryRivalMeta && primaryRivalTpl && (
+                  <button
+                    type="button"
+                    onClick={() => inspectHero(primaryRivalTpl.id)}
+                    className="w-full text-left p-3 rounded border border-[#E05A47]/50 hover:border-[#E05A47] bg-[#231814] space-y-1 cursor-pointer transition-colors"
+                  >
+                    <div className="flex items-center justify-between font-bold text-[#E8C987]">
+                      <span>지정 숙적: {primaryRivalTpl.name} ({primaryRivalMeta.title})</span>
+                      <span className={roster[primaryRivalTpl.id] ? 'text-[#65D16E]' : 'text-[#8E7C68]'}>
+                        {roster[primaryRivalTpl.id] ? '미출정 상시 발동' : '미보유'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#C5B6A2]">{primaryRivalMeta.offFieldFlavor}</p>
+                  </button>
+                )}
+
+                <div className="space-y-2">
+                  <div className="font-bold text-[#EBD39D]">활성 인연 관계 ({heroBonds.length})</div>
+                  {heroBonds.length === 0 ? (
+                    <p className="text-[#A89680]">
+                      아직 아군과 깊은 인연이 형성되지 않았습니다. 인연 교류 탭에서 친밀도를 쌓아보세요.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 @lg:grid-cols-2 gap-2">
+                      {heroBonds.map((b) => {
+                        const otherId = b.heroes[0] === hero.id ? b.heroes[1] : b.heroes[0];
+                        const other = HERO_TEMPLATES[otherId];
+                        if (!other) return null;
+                        return (
+                          <button
+                            key={b.pairKey}
+                            type="button"
+                            onClick={() => inspectHero(other.id)}
+                            className="text-left p-2.5 rounded border border-[#4B392A] hover:border-[#D4A853] bg-[#211812] cursor-pointer transition-colors"
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="font-bold text-[#F5E8CE]">
+                                {other.name} · {b.title}
+                              </span>
+                              <span className="font-mono-num text-[#E5BC66]">Lv.{b.level}</span>
+                            </div>
+                            <p className="text-[11px] text-[#B7A68F] mt-1">{b.bonusLabel}</p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {activeSynergies.length > 0 && (
+                  <div className="space-y-2 pt-2 border-t border-[#4B392A]">
+                    <div className="font-bold text-[#75D488]">
+                      출정 편성 시너지 ({activeSynergies.length}개)
+                    </div>
+                    <div className="space-y-1.5">
+                      {activeSynergies.map((syn) => (
+                        <div key={syn.id} className="p-2 rounded border border-[#3E5840] bg-[#1B261C]">
+                          <div className="font-bold text-[#E8F5E9]">{syn.name}</div>
+                          <div className="text-[11px] text-[#A8C9AC]">{syn.desc}</div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
-
-              {activeSynergies.length > 0 && (
-                <div className="space-y-2 pt-2 border-t border-[#4B392A]">
-                  <div className="font-bold text-[#75D488]">
-                    출정 편성 시너지 ({activeSynergies.length}개)
-                  </div>
-                  <div className="space-y-1.5">
-                    {activeSynergies.map((syn) => (
-                      <div key={syn.id} className="p-2 rounded border border-[#3E5840] bg-[#1B261C]">
-                        <div className="font-bold text-[#E8F5E9]">{syn.name}</div>
-                        <div className="text-[11px] text-[#A8C9AC]">{syn.desc}</div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {equippingSlot && (() => {
         const slotMeta = ALL_TREASURE_SLOT_METAS.find((m) => m.slot === equippingSlot);

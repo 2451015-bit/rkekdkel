@@ -14,8 +14,6 @@ import {
   Ticket,
   Medal,
   SunMedium,
-  Zap,
-  ShieldAlert,
   ScrollText,
   Trophy,
   Compass,
@@ -409,7 +407,8 @@ type NavTab =
   | 'INTERACTION'
   | 'TROOP_HALL'
   | 'TRAINING_GROUND'
-  | 'ARMORY';
+  | 'ARMORY'
+  | 'ENCYCLOPEDIA';
 
 const STORAGE_KEY = 'gunwoongjeon_save_v1';
 
@@ -422,6 +421,7 @@ const NAV_ITEMS: { id: NavTab; label: string; compactLabel: string; icon: React.
   { id: 'TROOP_HALL', label: '병종·신기', compactLabel: '신기', icon: <Shield className="w-4 h-4" /> },
   { id: 'TRAINING_GROUND', label: '연무장', compactLabel: '연무', icon: <Target className="w-4 h-4" /> },
   { id: 'ARMORY', label: '상점', compactLabel: '상점', icon: <Store className="w-4 h-4" /> },
+  { id: 'ENCYCLOPEDIA', label: '백과사전', compactLabel: '백과', icon: <BookOpen className="w-4 h-4" /> },
 ];
 
 const TOTAL_STRATEGY_TECH_MAX_LEVELS = STRATEGY_TECH_DEFS.reduce((s, t) => s + t.maxLevel, 0);
@@ -8080,30 +8080,6 @@ export default function App() {
               </button>
 
               <button
-                onClick={() => setCodexTab('WEAKNESS')}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#2F5943] bg-[#14231B] hover:border-[#5ED098] text-[#7BE3B0] hover:text-[#B9F6D6] transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold"
-              >
-                <ShieldAlert className="w-3.5 h-3.5" />
-                <span>{isPhoneViewport ? '설명' : '약점·전술'}</span>
-              </button>
-
-              <button
-                onClick={() => setCodexTab('SKILLS')}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#5D4325] bg-[#241A10] hover:border-[#F5B041] text-[#F5B041] hover:text-[#FFE094] transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold"
-              >
-                <Zap className="w-3.5 h-3.5" />
-                <span>{isPhoneViewport ? '스킬' : '스킬 도감'}</span>
-              </button>
-
-              <button
-                onClick={() => setCodexTab('COLLECTION')}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#4F3E2A] bg-[#1E1710] hover:border-[#D4A853] text-[#DFCAA2] hover:text-[#FFF0CE] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <BookOpen className="w-3.5 h-3.5" />
-                <span>{isPhoneViewport ? '도감' : '도감'}</span>
-              </button>
-
-              <button
                 onClick={() => setSave((p) => ({ ...p, soundMuted: !p.soundMuted }))}
                 className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#3E3327] bg-[#18130E] text-[#B8A890] hover:text-[#FAF0DC] whitespace-nowrap shrink-0 cursor-pointer"
               >
@@ -8699,6 +8675,38 @@ export default function App() {
                   onOpenTrainingGround={() => setActiveTab('TRAINING_GROUND')}
                 />
               )}
+
+              {activeTab === 'ENCYCLOPEDIA' && (
+                <div className="space-y-4">
+                  <div className="relative overflow-hidden rounded-xl border-2 border-[#7E613B] bg-[#17110B] px-4 py-3 shadow-lg flex items-center justify-between gap-3">
+                    <SmartImg
+                      src={BACKDROP_IMPERIAL_SCROLL}
+                      alt="군웅전 백과사전"
+                      className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-30"
+                    />
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#17110B]/95 via-[#21170E]/85 to-[#17110B]/95" />
+                    <div className="relative z-10 flex items-center gap-3 min-w-0">
+                      <span className="w-9 h-9 rounded-lg bg-gradient-to-b from-[#9E2B20] to-[#631710] border border-[#E7B963] flex items-center justify-center font-display font-black text-base text-[#FFF2CF] shadow shrink-0">
+                        典
+                      </span>
+                      <div className="min-w-0">
+                        <h1 className="text-base @xl:text-lg font-extrabold text-[#FFF0CE] font-display truncate">
+                          군웅전 백과사전 · 인물 열전 · 스킬 · 전술 통합 서고
+                        </h1>
+                        <p className="text-xs text-[#DFCAA2] truncate">
+                          역사 실존 및 창작 명장의 전기·일화·사서 평전부터 컬렉션, 보물·신기, 전체 스킬, 약점·전술·병종 도감까지 한곳에서 열람합니다.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                  <CodexView
+                    roster={save.roster}
+                    inventory={save.inventory}
+                    initialTab="HEROES"
+                    compact={isPhoneViewport}
+                  />
+                </div>
+              )}
             </>
           )}
         </div>
@@ -8708,7 +8716,7 @@ export default function App() {
       {isNarrowMobile && save.started && !activeBattle && (
         <nav
           data-testid="mobile-bottom-nav"
-          className="shrink-0 grid grid-cols-8 border-t border-[#4B3926] bg-[#14100C] z-30 pb-[env(safe-area-inset-bottom)]"
+          className="shrink-0 grid grid-cols-9 border-t border-[#4B3926] bg-[#14100C] z-30 pb-[env(safe-area-inset-bottom)]"
         >
           {NAV_ITEMS.map((item) => {
             const active = activeTab === item.id;

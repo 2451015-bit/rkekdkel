@@ -30,6 +30,7 @@ import {
   SKILLS,
   SUPPLY_ART,
   TERRAIN_INFO,
+  TRAITS,
   TROOP_CLASSES,
   WEATHER_INFO,
   getMasterBaseTrait,
@@ -37,6 +38,7 @@ import {
   getMasterSkillMeta,
   isMasterEligibleHero,
 } from '../data/gameData';
+import { getCharacterChronicle } from '../data/heroBiographies';
 import { MASTER_EMBLEM_MAP } from '../data/masterEmblems';
 import { SPECIAL_REGIMENT_MAP } from '../data/specialRegiments';
 import { SPECIAL_TALISMAN_MAP } from '../data/specialTalismans';
@@ -700,22 +702,54 @@ export const GlobalDetailModal: React.FC = () => {
                         ))}
                       </div>
                       <div className="flex flex-wrap gap-1.5 pt-1">
-                        {tpl.innateTraits.map((tr) => (
-                          <span
-                            key={tr}
-                            className="px-2 py-0.5 rounded bg-[#2B1F14] border border-[#8A693A] text-[10.5px] text-[#F5DFAD]"
-                          >
-                            고유특성: {tr}
-                          </span>
-                        ))}
-                        {tpl.awakenableTraits.map((tr) => (
-                          <span
-                            key={tr}
-                            className="px-2 py-0.5 rounded bg-[#1F172B] border border-[#7E57C2] text-[10.5px] text-[#DFC4FF]"
-                          >
-                            각성특성: {tr}
-                          </span>
-                        ))}
+                        {tpl.innateTraits.map((tr) => {
+                          const trDef = TRAITS[tr];
+                          return (
+                            <button
+                              key={tr}
+                              type="button"
+                              onClick={() =>
+                                trDef &&
+                                inspectTarget({
+                                  kind: 'GENERIC',
+                                  title: trDef.name,
+                                  badge: '고유 특성',
+                                  accentColor: '#F5D689',
+                                  summary: trDef.description,
+                                  details: [`전투 효과: ${trDef.combatEffectLabel}`, `보유 장수: ${tpl.name}`],
+                                })
+                              }
+                              title={trDef ? `${trDef.combatEffectLabel} — ${trDef.description}` : tr}
+                              className="px-2 py-0.5 rounded bg-[#2B1F14] hover:bg-[#3A2A1B] border border-[#8A693A] text-[10.5px] text-[#F5DFAD] cursor-pointer transition-colors"
+                            >
+                              고유특성: {trDef ? `${trDef.name} (${trDef.combatEffectLabel})` : tr}
+                            </button>
+                          );
+                        })}
+                        {tpl.awakenableTraits.map((tr) => {
+                          const trDef = TRAITS[tr];
+                          return (
+                            <button
+                              key={tr}
+                              type="button"
+                              onClick={() =>
+                                trDef &&
+                                inspectTarget({
+                                  kind: 'GENERIC',
+                                  title: trDef.name,
+                                  badge: '각성 가능 특성',
+                                  accentColor: '#DFC4FF',
+                                  summary: trDef.description,
+                                  details: [`전투 효과: ${trDef.combatEffectLabel}`, '해금 조건: B등급 승급 또는 Lv.4 달성'],
+                                })
+                              }
+                              title={trDef ? `${trDef.combatEffectLabel} — ${trDef.description}` : tr}
+                              className="px-2 py-0.5 rounded bg-[#1F172B] hover:bg-[#2B203D] border border-[#7E57C2] text-[10.5px] text-[#DFC4FF] cursor-pointer transition-colors"
+                            >
+                              각성특성: {trDef ? `${trDef.name} (${trDef.combatEffectLabel})` : tr}
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
 
@@ -922,11 +956,45 @@ export const GlobalDetailModal: React.FC = () => {
                   </div>
                 )}
 
-                {heroTab === 'BIO' && (
+                {heroTab === 'BIO' && (() => {
+                  const chronicle = getCharacterChronicle(tpl.id);
+                  return (
                   <div className="space-y-2.5">
-                    <div className="rounded-lg border border-[#453425] bg-[#1D150F] p-3 space-y-1.5">
-                      <div className="font-bold text-[#F5D689]">인물 열전</div>
-                      <p className="text-[11.5px] text-[#E6D6BC] leading-relaxed">{tpl.bio}</p>
+                    <div className="rounded-lg border border-[#453425] bg-[#1D150F] p-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <div className="font-bold text-[#F5D689]">인물 열전</div>
+                        {chronicle && (
+                          <span className="px-2 py-0.5 rounded bg-[#2B2014] border border-[#C89B4F]/80 text-[10px] font-bold text-[#F5DFAD]">
+                            {chronicle.historicalBadgeLabel}
+                          </span>
+                        )}
+                      </div>
+                      {chronicle && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 p-2 rounded bg-[#140F0B] border border-[#3E2F22] text-[10.5px]">
+                          <div>
+                            <span className="text-[#D4A853] font-bold">출신 · 가문: </span>
+                            <span className="text-[#E6D6BC]">{chronicle.origin}</span>
+                          </div>
+                          <div>
+                            <span className="text-[#D4A853] font-bold">활동 시기: </span>
+                            <span className="text-[#E6D6BC]">{chronicle.eraSpan}</span>
+                          </div>
+                        </div>
+                      )}
+                      {chronicle ? (
+                        <div className="space-y-2">
+                          <div className="text-[11.5px] font-bold text-[#FAF0DC]">
+                            {chronicle.summaryLead}
+                          </div>
+                          {chronicle.paragraphs.map((p, idx) => (
+                            <p key={idx} className="text-[11.5px] text-[#E6D6BC] leading-relaxed">
+                              {p}
+                            </p>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-[11.5px] text-[#E6D6BC] leading-relaxed">{tpl.bio}</p>
+                      )}
                       {masterEligible && (() => {
                         const bio = getMasterBiography(tpl.id);
                         const baseTrait = getMasterBaseTrait(tpl.id);
@@ -942,6 +1010,44 @@ export const GlobalDetailModal: React.FC = () => {
                         );
                       })()}
                     </div>
+
+                    {chronicle && chronicle.anecdotes.length > 0 && (
+                      <div className="rounded-lg border border-[#453425] bg-[#1A130D] p-3 space-y-2">
+                        <div className="font-bold text-[#8CE6B4]">주요 일화 · 명장면 ({chronicle.anecdotes.length})</div>
+                        <div className="space-y-1.5">
+                          {chronicle.anecdotes.map((anec, idx) => (
+                            <div
+                              key={idx}
+                              className="p-2 rounded bg-[#120D09] border border-[#3E2E22] space-y-0.5"
+                            >
+                              <div className="text-[11px] font-bold text-[#F5D689]">
+                                {idx + 1}. {anec.title}
+                              </div>
+                              <p className="text-[11px] text-[#D7C8B0] leading-relaxed">
+                                {anec.summary}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {chronicle && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div className="rounded-lg border border-[#6E5333] bg-[#1F160F] p-2.5 space-y-1">
+                          <div className="text-[11px] font-bold text-[#F5D689]">사서 · 병가 평전</div>
+                          <p className="text-[11px] text-[#E6D6BC] leading-relaxed">
+                            {chronicle.historicalEval}
+                          </p>
+                        </div>
+                        <div className="rounded-lg border border-[#355A44] bg-[#121C16] p-2.5 space-y-1">
+                          <div className="text-[11px] font-bold text-[#8CE6B4]">전장 운용 포인트</div>
+                          <p className="text-[11px] text-[#D2E8DA] leading-relaxed">
+                            {chronicle.tacticalRoleNote}
+                          </p>
+                        </div>
+                      </div>
+                    )}
 
                     {/* Bonds & Combo Skills */}
                     {(bondsForHero.length > 0 || comboList.length > 0 || rivalEntry) && (
@@ -1031,7 +1137,8 @@ export const GlobalDetailModal: React.FC = () => {
                       </div>
                     )}
                   </div>
-                )}
+                  );
+                })()}
               </div>
             );
           })()}
@@ -1107,14 +1214,30 @@ export const GlobalDetailModal: React.FC = () => {
                     </button>
 
                     <div className="flex flex-wrap gap-1 pt-0.5">
-                      {tpl.innateTraits.map((tr) => (
-                        <span
-                          key={tr}
-                          className="px-2 py-0.5 rounded bg-[#2B1917] border border-[#7A443B] text-[10px] text-[#FFD7CF]"
-                        >
-                          특성: {tr}
-                        </span>
-                      ))}
+                      {tpl.innateTraits.map((tr) => {
+                        const trDef = TRAITS[tr];
+                        return (
+                          <button
+                            key={tr}
+                            type="button"
+                            onClick={() =>
+                              trDef &&
+                              inspectTarget({
+                                kind: 'GENERIC',
+                                title: trDef.name,
+                                badge: '적장 보유 특성',
+                                accentColor: '#FCA5A5',
+                                summary: trDef.description,
+                                details: [`전투 효과: ${trDef.combatEffectLabel}`, `보유 무장: ${tpl.name}`],
+                              })
+                            }
+                            title={trDef ? `${trDef.combatEffectLabel} — ${trDef.description}` : tr}
+                            className="px-2 py-0.5 rounded bg-[#2B1917] hover:bg-[#3A211E] border border-[#7A443B] text-[10px] text-[#FFD7CF] cursor-pointer transition-colors"
+                          >
+                            특성: {trDef ? `${trDef.name} (${trDef.combatEffectLabel})` : tr}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
@@ -1191,6 +1314,79 @@ export const GlobalDetailModal: React.FC = () => {
                     ))}
                   </div>
                 </div>
+
+                {(() => {
+                  const chronicle = getCharacterChronicle(tpl.id);
+                  if (!chronicle) return null;
+                  return (
+                    <div className="rounded-lg border border-[#54322B] bg-[#18100E] p-3 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <div className="font-bold text-[#F5D689]">인물 열전 · 역사 일화</div>
+                        <span className="px-2 py-0.5 rounded bg-[#2B2014] border border-[#C89B4F]/80 text-[10px] font-bold text-[#F5DFAD]">
+                          {chronicle.historicalBadgeLabel}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 p-2 rounded bg-[#120B0A] border border-[#3B2420] text-[10.5px]">
+                        <div>
+                          <span className="text-[#D4A853] font-bold">출신 · 세력: </span>
+                          <span className="text-[#E6D6BC]">{chronicle.origin}</span>
+                        </div>
+                        <div>
+                          <span className="text-[#D4A853] font-bold">활동 시기: </span>
+                          <span className="text-[#E6D6BC]">{chronicle.eraSpan}</span>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="text-[11.5px] font-bold text-[#FAF0DC]">
+                          {chronicle.summaryLead}
+                        </div>
+                        {chronicle.paragraphs.map((p, idx) => (
+                          <p key={idx} className="text-[11px] text-[#E6D6BC] leading-relaxed">
+                            {p}
+                          </p>
+                        ))}
+                      </div>
+
+                      {chronicle.anecdotes.length > 0 && (
+                        <div className="space-y-1.5 pt-1 border-t border-[#3B2420]">
+                          <div className="text-[11px] font-bold text-[#8CE6B4]">
+                            주요 일화 · 명장면
+                          </div>
+                          {chronicle.anecdotes.map((anec, idx) => (
+                            <div
+                              key={idx}
+                              className="p-2 rounded bg-[#110B0A] border border-[#3B2420] space-y-0.5"
+                            >
+                              <div className="text-[11px] font-bold text-[#F5D689]">
+                                {idx + 1}. {anec.title}
+                              </div>
+                              <p className="text-[10.5px] text-[#D7C8B0] leading-relaxed">
+                                {anec.summary}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                        <div className="p-2 rounded bg-[#1B130D] border border-[#5B4229] space-y-0.5">
+                          <div className="text-[10.5px] font-bold text-[#F5D689]">사서 · 병가 평전</div>
+                          <p className="text-[10.5px] text-[#E6D6BC] leading-relaxed">
+                            {chronicle.historicalEval}
+                          </p>
+                        </div>
+                        <div className="p-2 rounded bg-[#121B15] border border-[#355A44] space-y-0.5">
+                          <div className="text-[10.5px] font-bold text-[#8CE6B4]">상대 전술 유의점</div>
+                          <p className="text-[10.5px] text-[#D2E8DA] leading-relaxed">
+                            {chronicle.tacticalRoleNote}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             );
           })()}
