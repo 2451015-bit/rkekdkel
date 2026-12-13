@@ -121,6 +121,11 @@ import {
   TRAINING_SUPPLIES,
 } from '../data/trainingOverhaulData';
 import {
+  getFormationDoctrineComputed,
+  getHeroAttrKeywordBonusStats,
+  getRankOnlyMasterBonuses,
+} from '../data/heroGrowthData';
+import {
   BOSS_SKILL_MECHANICS,
   BossSkillMechanicDef,
   SPECIAL_ENEMY_ARCHETYPES,
@@ -181,6 +186,7 @@ import {
   EquipmentSetTierDef,
   ExpeditionRationMode,
   FamilyChildState,
+  FormationDoctrineProgress,
   FormationGachaPullEntry,
   FormationGachaResult,
   FormationGradeTier,
@@ -7038,6 +7044,7 @@ export function calculateHeroCoreAndDerived(
     masterEmblems?: Record<string, MasterEmblemState>;
     specialTalismans?: Record<string, SpecialTalismanState>;
     threeExcellencies?: ThreeExcellenciesState;
+    formationDoctrineStates?: Partial<Record<FormationId, FormationDoctrineProgress>>;
   }
 ): {
   core: CoreStats;
@@ -7146,10 +7153,17 @@ export function calculateHeroCoreAndDerived(
         options?.roster ?? options?.citadelGovernance?.roster
       )
     : null;
+  const attrKeywordBonus = getHeroAttrKeywordBonusStats(hero);
+  const rankOnlyBonuses = getRankOnlyMasterBonuses(hero);
+  const docBonus =
+    options?.formationId && options?.formationDoctrineStates
+      ? getFormationDoctrineComputed(options.formationId, options.formationDoctrineStates)
+      : null;
 
   const core: CoreStats = {
     str:
       trainedWithOrbs.str +
+      attrKeywordBonus.str +
       (cls.statBonuses.str ?? 0) +
       castleBuffs.str +
       rivalSynergy.coreBonus +
@@ -7165,6 +7179,7 @@ export function calculateHeroCoreAndDerived(
       getShopAmt('STR'),
     int:
       trainedWithOrbs.int +
+      attrKeywordBonus.int +
       (cls.statBonuses.int ?? 0) +
       castleBuffs.int +
       rivalSynergy.coreBonus +
@@ -7180,6 +7195,7 @@ export function calculateHeroCoreAndDerived(
       getShopAmt('INT'),
     ldr:
       trainedWithOrbs.ldr +
+      attrKeywordBonus.ldr +
       (cls.statBonuses.ldr ?? 0) +
       castleBuffs.ldr +
       rivalSynergy.coreBonus +
@@ -7195,6 +7211,7 @@ export function calculateHeroCoreAndDerived(
       getShopAmt('LDR'),
     agi:
       trainedWithOrbs.agi +
+      attrKeywordBonus.agi +
       (cls.statBonuses.agi ?? 0) +
       castleBuffs.agi +
       rivalSynergy.coreBonus +
@@ -7213,12 +7230,16 @@ export function calculateHeroCoreAndDerived(
   let bonusAtk =
     gongsunBonuses.archerAtkBonus +
     gongsunBonuses.suyeonhwaAtkBonus +
+    (cls.family === 'ARCHER' ? rankOnlyBonuses.bowAtkBonus : rankOnlyBonuses.meleeAtkBonus) +
+    (docBonus ? (cls.family === 'ARCHER' ? docBonus.bowAtkBonus : docBonus.atkBonus) : 0) +
     (mtStats?.atk ?? 0) +
     getShopAmt('ATK');
   let bonusMag = gongsunBonuses.strategistMagBonus + (mtStats?.mag ?? 0) + getShopAmt('MAG');
   let bonusDef =
     gongsunBonuses.archerDefBonus +
     gongsunBonuses.suyeonhwaDefBonus +
+    (cls.family === 'ARCHER' ? rankOnlyBonuses.bowDefBonus : rankOnlyBonuses.defBonus) +
+    (docBonus ? (cls.family === 'ARCHER' ? docBonus.bowDefBonus : docBonus.defBonus) : 0) +
     (mtStats?.def ?? 0) +
     getShopAmt('DEF');
   let bonusHp =
@@ -7230,6 +7251,7 @@ export function calculateHeroCoreAndDerived(
   let bonusCrit =
     (cls.statBonuses.critBonus ?? 0) +
     promoCrit +
+    rankOnlyBonuses.critBonus +
     rivalSynergy.critBonus +
     castleBuffs.critBonus +
     edictCritBonus +
@@ -7302,11 +7324,15 @@ export function calculateHeroCoreAndDerived(
   }
 
   // 장착한 깃발(TROOP/FLAG), 무기(WEAPON), 방어구(ARMOR), 서적(BOOK), 투구(HELMET), 장갑(GAUNTLET), 배(SHIP), 전마(HORSE), 반지(RING) 반영
+  const inventoryById = new Map<string, InventoryItem>();
+  for (const invIt of inventory) {
+    inventoryById.set(invIt.instanceId, invIt);
+  }
   let armorMagDefBonus = 0;
   for (const eqSlot of ['TROOP', 'WEAPON', 'ARMOR', 'HELMET', 'GAUNTLET', 'BOOK', 'SHIP', 'HORSE', 'RING', 'FLAG'] as const) {
     const eqInstId = hero.equippedItems?.[eqSlot];
     if (!eqInstId) continue;
-    const item = inventory.find((i) => i.instanceId === eqInstId);
+    const item = inventoryById.get(eqInstId);
     if (!item) continue;
     if (eqSlot === 'WEAPON') equippedWeaponId = item.templateId;
     const st = getItemStatsWithUpgrade(item.templateId, item.upgradeLevel ?? 0);
@@ -7480,10 +7506,16 @@ export function calculateHeroCoreAndDerived(
         (samgongEval?.armyBonuses.hpPct ?? 0)) /
         100);
 
+  const critTraitRateBonus = hero.critTraits
+    ? cls.family === 'ARCHER'
+      ? hero.critTraits.rangedCritPct ?? 0
+      : hero.critTraits.normalCritPct ?? 0
+    : 0;
   const rawCrit =
     5 +
     core.agi * 0.4 +
     bonusCrit +
+    critTraitRateBonus +
     (hero.activeTraits.includes('unstoppable_might') ? 14 : 0) +
     (fBonus?.critBonus ?? 0) +
     (colBonuses?.critBonus ?? 0) +
@@ -7547,6 +7579,7 @@ export function calculateHeroCoreAndDerived(
     48,
     Math.round(
       (rpgTotals.dmgReductionPct +
+        rankOnlyBonuses.dmgRedBonus +
         fwBonuses.dmgReductionPct +
         (emblemTotals.dmgTakenReductionPct ?? 0) +
         (talismanTotals?.dmgTakenReductionPct ?? 0) +
@@ -7566,6 +7599,7 @@ export function calculateHeroCoreAndDerived(
   const critDmgPct = Math.round(
     155 +
       rpgTotals.critDmgPct +
+      rankOnlyBonuses.critDmgBonus +
       (talismanTotals?.critDmgPct ?? 0) +
       (unionBonuses?.critDmgPct ?? 0) +
       (fBonus?.critDmgBonus ?? 0) +
@@ -7600,7 +7634,10 @@ export function calculateHeroCoreAndDerived(
   );
 
   const derived: DerivedStats = {
-    maxHp: Math.round((150 + core.ldr * 11 + hero.level * 18 + bonusHp) * hpMult) + gongsunBonuses.hpCapBonus,
+    maxHp:
+      Math.round((150 + core.ldr * 11 + hero.level * 18 + bonusHp) * hpMult) +
+      gongsunBonuses.hpCapBonus +
+      rankOnlyBonuses.hpCapBonus,
     maxSp,
     atk: Math.round((core.str * 3.1 + bonusAtk) * atkMult),
     mag: Math.round((core.int * 3.2 + bonusMag) * magMult),

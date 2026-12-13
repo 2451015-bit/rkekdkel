@@ -294,6 +294,7 @@ interface BattleViewProps {
   expeditionRationMode?: ExpeditionRationMode;
   food?: number;
   threeExcellencies?: ThreeExcellenciesState;
+  formationDoctrineStates?: Partial<Record<FormationId, import('../types/game').FormationDoctrineProgress>>;
   compact?: boolean;
   forcedLandscape?: boolean;
   onToggleForcedLandscape?: () => void;
@@ -908,6 +909,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   expeditionRationMode = 'STANDARD',
   food = 999,
   threeExcellencies,
+  formationDoctrineStates,
   compact = false,
   forcedLandscape = true,
   onToggleForcedLandscape,
@@ -1075,6 +1077,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           expeditionRationMode,
           food,
           threeExcellencies,
+          formationDoctrineStates,
         });
 
         const masterEligible = isMasterEligibleHero(slot.heroId);
@@ -7527,11 +7530,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
           expeditionRationMode,
           food,
           threeExcellencies,
+          formationDoctrineStates,
         }),
       };
     }
     return null;
-  }, [infoUnit, roster, formationSlots, formationId, inventory, buildings, colEval.bonuses, bonds, activeHeroIds, activeCitadelEdicts, specialRegiments, strategicFlags, masterEmblems, specialTalismans, citadelReadinessStance, horses, citadelGovernance, formationWeaponLevels, expeditionRationMode, food, threeExcellencies]);
+  }, [infoUnit, roster, formationSlots, formationId, inventory, buildings, colEval.bonuses, bonds, activeHeroIds, activeCitadelEdicts, specialRegiments, strategicFlags, masterEmblems, specialTalismans, citadelReadinessStance, horses, citadelGovernance, formationWeaponLevels, expeditionRationMode, food, threeExcellencies, formationDoctrineStates]);
 
   const infoUnitAvgAffinity = useMemo(() => {
     if (!infoUnit) return 0;

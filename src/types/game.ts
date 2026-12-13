@@ -188,6 +188,64 @@ export interface FormationDef {
   unlockCostGold?: number;
 }
 
+export type HeroMasterCategory = 'NONE' | 'RANK_ONLY' | 'SKILL_AND_RANK';
+
+export interface HeroCritTraitsState {
+  normalCritPct?: number;
+  rangedCritPct?: number;
+  skillCritPct?: number;
+  critHealTroopsChance?: number;
+  critHealTroopsAmt?: number;
+  critHealHpChance?: number;
+  critHealHpAmt?: number;
+}
+
+export interface HeroAttrKeywordEntry {
+  id: string;
+  label: string;
+  statKey: 'ldr' | 'str' | 'int' | 'agi';
+  bonus: number;
+}
+
+export interface FormationDoctrineProgress {
+  level: number;
+  exp: number;
+  variant?: 0 | 1;
+}
+
+export interface FormationDoctrineDef {
+  formationId: FormationId;
+  name: string;
+  atkBase: number;
+  atkPerTier: number;
+  bowAtkBase: number;
+  bowAtkPerTier: number;
+  defBase: number;
+  defPerTier: number;
+  bowDefBase: number;
+  bowDefPerTier: number;
+  defenseTypeLabel: string;
+  defenseTierStep: number;
+  baseEffectPct: number;
+  perLvEffectPct: number;
+  lv3ScaleMult: number;
+  primaryDesc: (pct: number, lv3Pct: number) => string;
+  altDesc: (pct: number, lv3Pct: number) => string;
+  combatTag:
+    | 'BOW_RANGE_EXTRA'
+    | 'CHARGE_ESCALATE'
+    | 'FLANK_SURROUND'
+    | 'WEDGE_PIERCE'
+    | 'SHIELD_PHALANX'
+    | 'CRESCENT_AMBUSH'
+    | 'VIPER_DODGE'
+    | 'PURSUIT_CHAIN'
+    | 'BAGUA_WARD'
+    | 'BAISHUI_FURY'
+    | 'HEXAGRAM_BALANCE'
+    | 'IRON_BASTION';
+}
+
 export interface FormationSlot {
   heroId: string;
   row: 'FRONT' | 'BACK';
@@ -817,6 +875,12 @@ export interface HeroInstance {
   bookBonusStats?: CoreStats; // 병서 경험치 10,000 달성으로 얻은 영구 속성
   orbBonusStats?: CoreStats; // 성혼보주 각인으로 얻은 영구 속성
   constellation?: HeroConstellationState; // 성좌 잠재 각성 (파군·천기·무곡)
+  masterRankOnlyLevel?: number; // 무스킬 명장(보라 등급 S/EX 장수) 승급 단계 (0..6)
+  attrKeywords?: HeroAttrKeywordEntry[]; // 장재·속성 키워드 습득 내역
+  attrKeywordSpendGold?: number; // 장재·속성 습득에 소비한 은화(초기화 환급용)
+  critTraits?: HeroCritTraitsState; // 군쟁·치명타 습득 효과
+  critSpendGold?: number; // 군쟁·치명타 습득에 소비한 은화(초기화 환급용)
+  formationAcquisitionSlots?: [FormationId, FormationId, FormationId]; // 진형 습득 3슬롯
 }
 
 export type BondCategory = 'OATH' | 'TRUST' | 'MENTOR' | 'RIVAL' | 'COMRADE';
@@ -2108,6 +2172,8 @@ export interface GameSaveState {
   threeExcellencies?: ThreeExcellenciesState;
   warChronicle?: WarChronicleEntry[];
   commanderTacticUsageCount?: number;
+  formationDoctrineBooks?: number; // 진법 학습용 진법서
+  formationDoctrineStates?: Partial<Record<FormationId, FormationDoctrineProgress>>; // 진형별 진법 학습 레벨/경험치
   soundMuted: boolean;
   missionsSeed: number;
 }

@@ -1110,4 +1110,24 @@
   }
 }
 
+/* Hero Growth UI: Mobile Portrait & Landscape Optimization + Smooth Touch Scrolling */
+.hero-growth-root,
+.hero-growth-root .overflow-y-auto,
+.hero-growth-root .overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
+}
 
+@media (max-height: 540px) and (orientation: landscape) {
+  .hero-growth-root {
+    font-size: 12px;
+  }
+  .hero-growth-root h1 {
+    font-size: 0.85rem;
+  }
+}
+
+@media (max-width: 480px) and (orientation: portrait) {
+  .hero-growth-root {
+    font-size: 13px;
+  }
+}

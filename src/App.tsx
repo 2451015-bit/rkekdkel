@@ -136,6 +136,7 @@ import {
   ExpeditionRationMode,
   FamilyChildState,
   FamilyChronicleState,
+  FormationDoctrineProgress,
   FormationGachaResult,
   FormationGradeTier,
   FormationId,
@@ -238,6 +239,24 @@ import {
   validateImportedSaveJson,
   CITADEL_DISPATCH_DEFS,
 } from './utils/progressionLogic';
+import {
+  ATTR_KEYWORD_COST_ONE,
+  ATTR_KEYWORD_COST_TEN,
+  CRIT_TRAIT_COST_ONE,
+  CRIT_TRAIT_COST_TEN,
+  DOCTRINE_EXP_PER_BOOK,
+  FORMATION_DOCTRINE_DEFS,
+  MAX_FORMATION_DOCTRINE_LEVEL,
+  areCritTraitsMaxed,
+  getDoctrineNextLevelExp,
+  getFormationDoctrineProgress,
+  getHeroMasterCategory,
+  getNextRankOnlyMasterRankDef,
+  getRankOnlyMasterLevel,
+  getRankOnlyMasterSpentTotals,
+  rollHeroAttrKeywords,
+  rollHeroCritTraits,
+} from './data/heroGrowthData';
 import {
   CONSTELLATION_PATH_DEFS,
   HORSE_ITEM_DEFS,
@@ -511,6 +530,12 @@ function createHeroInstance(heroId: string): HeroInstance {
     promotionTier: STARTING_PROMOTION_TIER,
     gongsunMasterRank: isMasterEligibleHero(heroId) ? 0 : undefined,
     gongsunMasterSkillLevel: isMasterEligibleHero(heroId) ? 1 : undefined,
+    masterRankOnlyLevel: getHeroMasterCategory(heroId) === 'RANK_ONLY' ? 0 : undefined,
+    attrKeywords: [],
+    attrKeywordSpendGold: 0,
+    critTraits: {},
+    critSpendGold: 0,
+    formationAcquisitionSlots: ['PURSUIT', 'PURSUIT', 'PURSUIT'],
     elementLevel: 1,
     affection: 0,
     legendAwakened: false,
@@ -628,6 +653,8 @@ function createEmptySave(): GameSaveState {
     buildings: { ...DEFAULT_BUILDINGS },
     citadelPolicy: 'BALANCED',
     formationLevels: { ...DEFAULT_FORMATION_LEVELS },
+    formationDoctrineBooks: 60,
+    formationDoctrineStates: {},
     roster: {},
     deployedIds: [],
     formationId: 'PURSUIT',
@@ -845,6 +872,33 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
           promotionTier: safeTier,
           gongsunMasterRank,
           gongsunMasterSkillLevel,
+          masterRankOnlyLevel:
+            getHeroMasterCategory(hid) === 'RANK_ONLY'
+              ? getRankOnlyMasterLevel({ id: hid, masterRankOnlyLevel: h.masterRankOnlyLevel })
+              : undefined,
+          attrKeywords: Array.isArray(h.attrKeywords) ? h.attrKeywords.slice(0, 6) : [],
+          attrKeywordSpendGold:
+            typeof h.attrKeywordSpendGold === 'number' && Number.isFinite(h.attrKeywordSpendGold)
+              ? Math.max(0, Math.floor(h.attrKeywordSpendGold))
+              : 0,
+          critTraits: h.critTraits && typeof h.critTraits === 'object' ? { ...h.critTraits } : {},
+          critSpendGold:
+            typeof h.critSpendGold === 'number' && Number.isFinite(h.critSpendGold)
+              ? Math.max(0, Math.floor(h.critSpendGold))
+              : 0,
+          formationAcquisitionSlots:
+            Array.isArray(h.formationAcquisitionSlots) && h.formationAcquisitionSlots.length === 3
+              ? (h.formationAcquisitionSlots.map((fid) =>
+                  fid && fid in FORMATIONS ? fid : 'PURSUIT'
+                ) as [FormationId, FormationId, FormationId])
+              : [
+                  resolveHeroEffectiveFormation({
+                    formationId: h.formationId,
+                    extraFormationId: h.extraFormationId,
+                  }),
+                  h.extraFormationId && h.extraFormationId in FORMATIONS ? h.extraFormationId : 'PURSUIT',
+                  'PURSUIT',
+                ],
           elementLevel: typeof h.elementLevel === 'number' ? Math.max(1, Math.min(5, h.elementLevel)) : 1,
           affection:
             typeof h.affection === 'number'
@@ -1474,6 +1528,24 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
           ? Math.max(0, Math.floor(parsed.commanderTacticUsageCount))
           : 0,
       warChronicle: Array.isArray(parsed.warChronicle) ? parsed.warChronicle.slice(0, 80) : [],
+      formationDoctrineBooks:
+        typeof parsed.formationDoctrineBooks === 'number' &&
+        Number.isFinite(parsed.formationDoctrineBooks)
+          ? Math.max(0, Math.floor(parsed.formationDoctrineBooks))
+          : (base.formationDoctrineBooks ?? 60),
+      formationDoctrineStates: (() => {
+        const out: Partial<Record<FormationId, FormationDoctrineProgress>> = {};
+        const raw = parsed.formationDoctrineStates;
+        if (raw && typeof raw === 'object') {
+          for (const [k, v] of Object.entries(raw)) {
+            if (k in FORMATIONS && v && typeof v === 'object') {
+              const fid = k as FormationId;
+              out[fid] = getFormationDoctrineProgress(fid, { [fid]: v as FormationDoctrineProgress });
+            }
+          }
+        }
+        return out;
+      })(),
     };
 
   const withChronicle: GameSaveState = {
@@ -1526,20 +1598,23 @@ export default function App() {
   }));
 
   useEffect(() => {
+    let rafId = 0;
     const updateSize = () => {
-      const nextW = Math.round(window.visualViewport?.width ?? window.innerWidth);
-      const nextH = Math.round(window.visualViewport?.height ?? window.innerHeight);
-      setViewportSize((prev) => (prev.w === nextW && prev.h === nextH ? prev : { w: nextW, h: nextH }));
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        const nextW = Math.round(window.visualViewport?.width ?? window.innerWidth);
+        const nextH = Math.round(window.visualViewport?.height ?? window.innerHeight);
+        setViewportSize((prev) => (prev.w === nextW && prev.h === nextH ? prev : { w: nextW, h: nextH }));
+      });
     };
     window.addEventListener('resize', updateSize);
     window.addEventListener('orientationchange', updateSize);
     window.visualViewport?.addEventListener('resize', updateSize);
-    window.visualViewport?.addEventListener('scroll', updateSize);
     return () => {
+      if (rafId) cancelAnimationFrame(rafId);
       window.removeEventListener('resize', updateSize);
       window.removeEventListener('orientationchange', updateSize);
       window.visualViewport?.removeEventListener('resize', updateSize);
-      window.visualViewport?.removeEventListener('scroll', updateSize);
     };
   }, []);
 
@@ -6154,6 +6229,366 @@ export default function App() {
     return `${hName} 명장 초기화 완료! 명장비결 +${totals.booksSpent} · ${hName} 조각 +${totals.shardsSpent} · 동일 진영(군) +${totals.factionTokensSpent} 반환`;
   };
 
+  const handleAcquireAttrKeywords = (heroId: string, count: 1 | 10): string => {
+    const hero = save.roster[heroId];
+    if (!hero) return '장수를 찾을 수 없습니다.';
+    const cost = count === 10 ? ATTR_KEYWORD_COST_TEN : ATTR_KEYWORD_COST_ONE;
+    if (save.gold < cost) {
+      return `금화가 부족합니다. (필요 ${cost} · 보유 ${save.gold})`;
+    }
+    const preview = rollHeroAttrKeywords(hero, count, Date.now());
+    if (preview.gainedText.includes('최고치')) {
+      return preview.gainedText;
+    }
+    playSfx(count === 10 ? 'combo' : 'levelup');
+    setSave((prev) => {
+      const curHero = prev.roster[heroId];
+      if (!curHero || prev.gold < cost) return prev;
+      const rolled = rollHeroAttrKeywords(curHero, count, Date.now() + prev.day);
+      return {
+        ...prev,
+        gold: prev.gold - cost,
+        roster: {
+          ...prev.roster,
+          [heroId]: {
+            ...curHero,
+            attrKeywords: rolled.nextKeywords,
+            attrKeywordSpendGold: (curHero.attrKeywordSpendGold ?? 0) + cost,
+          },
+        },
+      };
+    });
+    return preview.gainedText;
+  };
+
+  const handleResetAttrKeywords = (heroId: string): string => {
+    const hero = save.roster[heroId];
+    if (!hero) return '장수를 찾을 수 없습니다.';
+    const spent = hero.attrKeywordSpendGold ?? 0;
+    if (spent === 0 && (hero.attrKeywords?.length ?? 0) === 0) {
+      return '초기화할 속성 키워드가 없습니다.';
+    }
+    playSfx('select');
+    setSave((prev) => {
+      const curHero = prev.roster[heroId];
+      if (!curHero) return prev;
+      const refund = curHero.attrKeywordSpendGold ?? 0;
+      return {
+        ...prev,
+        gold: prev.gold + refund,
+        roster: {
+          ...prev.roster,
+          [heroId]: {
+            ...curHero,
+            attrKeywords: [],
+            attrKeywordSpendGold: 0,
+          },
+        },
+      };
+    });
+    return `${HERO_TEMPLATES[heroId]?.name ?? heroId} 속성 키워드 초기화 완료! (금화 +${spent} 반환)`;
+  };
+
+  const handleAcquireCritTraits = (heroId: string, count: 1 | 10): string => {
+    const hero = save.roster[heroId];
+    if (!hero) return '장수를 찾을 수 없습니다.';
+    if (areCritTraitsMaxed(hero.critTraits)) {
+      return '모든 군쟁·치명타 효과가 이미 최대치(만)에 도달했습니다.';
+    }
+    const cost = count === 10 ? CRIT_TRAIT_COST_TEN : CRIT_TRAIT_COST_ONE;
+    if (save.gold < cost) {
+      return `금화가 부족합니다. (필요 ${cost} · 보유 ${save.gold})`;
+    }
+    const rolledPreview = rollHeroCritTraits(hero.critTraits, count, Date.now());
+    if (rolledPreview.gainedCount <= 0) {
+      return '모든 군쟁·치명타 효과가 이미 최대치입니다.';
+    }
+    playSfx(count === 10 ? 'combo' : 'levelup');
+    setSave((prev) => {
+      const curHero = prev.roster[heroId];
+      if (!curHero || prev.gold < cost) return prev;
+      const rolled = rollHeroCritTraits(curHero.critTraits, count, Date.now() + prev.day);
+      if (rolled.gainedCount <= 0) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - cost,
+        roster: {
+          ...prev.roster,
+          [heroId]: {
+            ...curHero,
+            critTraits: rolled.nextCrit,
+            critSpendGold: (curHero.critSpendGold ?? 0) + cost,
+          },
+        },
+      };
+    });
+    return `군쟁·치명타 ${count}회 습득 완료!`;
+  };
+
+  const handleResetCritTraits = (heroId: string): string => {
+    const hero = save.roster[heroId];
+    if (!hero) return '장수를 찾을 수 없습니다.';
+    const spent = hero.critSpendGold ?? 0;
+    const hasCrit = Boolean(
+      hero.critTraits &&
+        ((hero.critTraits.normalCritPct ?? 0) > 0 ||
+          (hero.critTraits.rangedCritPct ?? 0) > 0 ||
+          (hero.critTraits.skillCritPct ?? 0) > 0 ||
+          (hero.critTraits.critHealTroopsChance ?? 0) > 0 ||
+          (hero.critTraits.critHealHpChance ?? 0) > 0)
+    );
+    if (spent === 0 && !hasCrit) {
+      return '초기화할 군쟁·치명타 효과가 없습니다.';
+    }
+    playSfx('select');
+    setSave((prev) => {
+      const curHero = prev.roster[heroId];
+      if (!curHero) return prev;
+      const refund = curHero.critSpendGold ?? 0;
+      return {
+        ...prev,
+        gold: prev.gold + refund,
+        roster: {
+          ...prev.roster,
+          [heroId]: {
+            ...curHero,
+            critTraits: {},
+            critSpendGold: 0,
+          },
+        },
+      };
+    });
+    return `${HERO_TEMPLATES[heroId]?.name ?? heroId} 치명타 초기화 완료! (금화 +${spent} 반환)`;
+  };
+
+  const handlePromoteRankOnlyMaster = (heroId: string): string => {
+    if (getHeroMasterCategory(heroId) !== 'RANK_ONLY') {
+      return '일반 명장 등급 장수만 승급할 수 있습니다.';
+    }
+    const hero = save.roster[heroId];
+    const hName = HERO_TEMPLATES[heroId]?.name ?? heroId;
+    if (!hero) return `${hName}을(를) 아직 등용하지 않았습니다.`;
+    const curRank = getRankOnlyMasterLevel(hero);
+    const nextDef = getNextRankOnlyMasterRankDef(curRank);
+    if (!nextDef) return `${hName} 등급이 이미 최고 단계(극)에 도달했습니다.`;
+    if (save.gold < nextDef.goldCost) {
+      return `금화가 부족합니다. (필요 ${nextDef.goldCost} · 보유 ${save.gold})`;
+    }
+    if (nextDef.costType === 'SHARD') {
+      const shards = save.heroMaterials[heroId] ?? 0;
+      if (shards < nextDef.costCount) {
+        return `${hName} 조각이 부족합니다. (필요 ${nextDef.costCount}개 · 보유 ${shards}개)`;
+      }
+    } else {
+      const tokens = save.warlordFactionTokens ?? 0;
+      if (tokens < nextDef.costCount) {
+        return `진영 인장이 부족합니다. (필요 ${nextDef.costCount}개 · 보유 ${tokens}개)`;
+      }
+    }
+    playSfx('combo');
+    setSave((prev) => {
+      const curHero = prev.roster[heroId];
+      if (!curHero) return prev;
+      const r = getRankOnlyMasterLevel(curHero);
+      const nDef = getNextRankOnlyMasterRankDef(r);
+      if (!nDef || prev.gold < nDef.goldCost) return prev;
+      if (nDef.costType === 'SHARD') {
+        const shards = prev.heroMaterials[heroId] ?? 0;
+        if (shards < nDef.costCount) return prev;
+        return {
+          ...prev,
+          gold: prev.gold - nDef.goldCost,
+          heroMaterials: {
+            ...prev.heroMaterials,
+            [heroId]: shards - nDef.costCount,
+          },
+          roster: {
+            ...prev.roster,
+            [heroId]: {
+              ...curHero,
+              masterRankOnlyLevel: nDef.rank,
+            },
+          },
+        };
+      }
+      const tokens = prev.warlordFactionTokens ?? 0;
+      if (tokens < nDef.costCount) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - nDef.goldCost,
+        warlordFactionTokens: tokens - nDef.costCount,
+        roster: {
+          ...prev.roster,
+          [heroId]: {
+            ...curHero,
+            masterRankOnlyLevel: nDef.rank,
+          },
+        },
+      };
+    });
+    return `${hName} 명장 등급 승급 완료! (${nextDef.titleSuffix})`;
+  };
+
+  const handleResetRankOnlyMaster = (heroId: string): string => {
+    if (getHeroMasterCategory(heroId) !== 'RANK_ONLY') {
+      return '일반 명장 등급 장수만 초기화할 수 있습니다.';
+    }
+    const hero = save.roster[heroId];
+    const hName = HERO_TEMPLATES[heroId]?.name ?? heroId;
+    if (!hero) return `${hName}을(를) 아직 등용하지 않았습니다.`;
+    const totals = getRankOnlyMasterSpentTotals(hero);
+    if (totals.shardsSpent === 0 && totals.factionTokensSpent === 0 && totals.goldSpent === 0) {
+      return `초기화할 ${hName} 명장 등급 내역이 없습니다.`;
+    }
+    playSfx('select');
+    setSave((prev) => {
+      const curHero = prev.roster[heroId];
+      if (!curHero) return prev;
+      const refund = getRankOnlyMasterSpentTotals(curHero);
+      return {
+        ...prev,
+        gold: prev.gold + refund.goldSpent,
+        warlordFactionTokens: (prev.warlordFactionTokens ?? 0) + refund.factionTokensSpent,
+        heroMaterials: {
+          ...prev.heroMaterials,
+          [heroId]: (prev.heroMaterials[heroId] ?? 0) + refund.shardsSpent,
+        },
+        roster: {
+          ...prev.roster,
+          [heroId]: {
+            ...curHero,
+            masterRankOnlyLevel: 0,
+          },
+        },
+      };
+    });
+    return `${hName} 등급 초기화 완료! (금화 +${totals.goldSpent} · 조각 +${totals.shardsSpent} · 인장 +${totals.factionTokensSpent})`;
+  };
+
+  const handleTrainFormationDoctrine = (formationId: FormationId, booksCount: 1 | 5): string => {
+    const owned = save.formationDoctrineBooks ?? 0;
+    if (owned <= 0) {
+      return '진법서가 부족합니다. 전투에서 승리하면 진법서를 획득할 수 있습니다.';
+    }
+    const curProg = getFormationDoctrineProgress(formationId, save.formationDoctrineStates);
+    if (curProg.level >= MAX_FORMATION_DOCTRINE_LEVEL) {
+      return `${FORMATION_DOCTRINE_DEFS[formationId]?.name ?? formationId} 진법이 이미 최고 레벨(Lv.${MAX_FORMATION_DOCTRINE_LEVEL})입니다.`;
+    }
+    const useCount = Math.min(booksCount, owned);
+    let nextLv = curProg.level;
+    let nextExp = curProg.exp + useCount * DOCTRINE_EXP_PER_BOOK;
+    while (nextLv < MAX_FORMATION_DOCTRINE_LEVEL) {
+      const req = getDoctrineNextLevelExp(nextLv);
+      if (nextExp < req) break;
+      nextExp -= req;
+      nextLv += 1;
+    }
+    if (nextLv >= MAX_FORMATION_DOCTRINE_LEVEL) {
+      nextExp = 0;
+    }
+    playSfx(nextLv > curProg.level ? 'combo' : 'levelup');
+    setSave((prev) => {
+      const prevOwned = prev.formationDoctrineBooks ?? 0;
+      if (prevOwned <= 0) return prev;
+      const actualUse = Math.min(booksCount, prevOwned);
+      const p = getFormationDoctrineProgress(formationId, prev.formationDoctrineStates);
+      if (p.level >= MAX_FORMATION_DOCTRINE_LEVEL) return prev;
+      let lv = p.level;
+      let exp = p.exp + actualUse * DOCTRINE_EXP_PER_BOOK;
+      while (lv < MAX_FORMATION_DOCTRINE_LEVEL) {
+        const req = getDoctrineNextLevelExp(lv);
+        if (exp < req) break;
+        exp -= req;
+        lv += 1;
+      }
+      if (lv >= MAX_FORMATION_DOCTRINE_LEVEL) exp = 0;
+      return {
+        ...prev,
+        formationDoctrineBooks: prevOwned - actualUse,
+        formationDoctrineStates: {
+          ...(prev.formationDoctrineStates ?? {}),
+          [formationId]: {
+            level: lv,
+            exp,
+            variant: p.variant ?? 0,
+          },
+        },
+      };
+    });
+    const fName = FORMATION_DOCTRINE_DEFS[formationId]?.name ?? formationId;
+    return nextLv > curProg.level
+      ? `${fName} 진법 레벨 상승! (Lv.${curProg.level} → Lv.${nextLv})`
+      : `${fName} 진법 학습 +${useCount * DOCTRINE_EXP_PER_BOOK} EXP`;
+  };
+
+  const handleCycleFormationDoctrineVariant = (formationId: FormationId): string => {
+    const curProg = getFormationDoctrineProgress(formationId, save.formationDoctrineStates);
+    const nextVariant = curProg.variant === 1 ? 0 : 1;
+    playSfx('select');
+    setSave((prev) => {
+      const p = getFormationDoctrineProgress(formationId, prev.formationDoctrineStates);
+      return {
+        ...prev,
+        formationDoctrineStates: {
+          ...(prev.formationDoctrineStates ?? {}),
+          [formationId]: {
+            ...p,
+            variant: p.variant === 1 ? 0 : 1,
+          },
+        },
+      };
+    });
+    return `${FORMATION_DOCTRINE_DEFS[formationId]?.name ?? formationId} 진법 효과를 [${nextVariant === 1 ? '변형 진법' : '정석 진법'}]으로 전환했습니다.`;
+  };
+
+  const handleSetFormationAcquisitionSlot = (
+    heroId: string,
+    slotIdx: 0 | 1 | 2,
+    fId: FormationId
+  ): { ok: boolean; message: string } => {
+    const hero = save.roster[heroId];
+    if (!hero) return { ok: false, message: '장수를 찾을 수 없습니다.' };
+    const unlocked = save.unlockedFormations ?? STARTER_UNLOCKED_FORMATIONS;
+    if (!unlocked.includes(fId)) {
+      return { ok: false, message: `${FORMATIONS[fId]?.name ?? fId} 진형을 아직 해방하지 않았습니다.` };
+    }
+    playSfx('select');
+    setSave((prev) => {
+      const curHero = prev.roster[heroId];
+      if (!curHero) return prev;
+      const curSlots: [FormationId, FormationId, FormationId] =
+        curHero.formationAcquisitionSlots && curHero.formationAcquisitionSlots.length === 3
+          ? [...curHero.formationAcquisitionSlots]
+          : [
+              resolveHeroEffectiveFormation(curHero),
+              curHero.extraFormationId ?? 'PURSUIT',
+              'PURSUIT',
+            ];
+      curSlots[slotIdx] = fId;
+      const nextPrimary = slotIdx === 0 ? fId : curHero.formationId;
+      const nextExtra = slotIdx === 1 ? (fId === 'PURSUIT' ? undefined : fId) : curHero.extraFormationId;
+      return {
+        ...prev,
+        roster: {
+          ...prev.roster,
+          [heroId]: {
+            ...curHero,
+            formationAcquisitionSlots: curSlots,
+            formationId: resolveHeroEffectiveFormation({
+              formationId: nextPrimary,
+              extraFormationId: nextExtra,
+            }),
+            extraFormationId: nextExtra,
+          },
+        },
+      };
+    });
+    return {
+      ok: true,
+      message: `${HERO_TEMPLATES[heroId]?.name ?? heroId} 슬롯${slotIdx + 1}에 [${FORMATIONS[fId]?.name ?? fId}]을(를) 배치했습니다.`,
+    };
+  };
+
   const handlePerformInteraction = (
     heroA: string,
     heroB: string,
@@ -7292,6 +7727,9 @@ export default function App() {
         recruitTickets: prev.recruitTickets + (result.ticketsEarned ?? 0),
         promotionSeals: prev.promotionSeals + (result.sealsEarned ?? 0),
         masterBooks: (prev.masterBooks ?? 0) + finalMasterBooksEarned,
+        formationDoctrineBooks:
+          (prev.formationDoctrineBooks ?? 0) +
+          (result.victory ? 3 + Math.min(7, Math.floor((result.mission.difficulty ?? 1) * 1.1)) : 1),
         trainingTokens: (prev.trainingTokens ?? 0) + trainingTokensEarned,
         trainingSupplies: nextTrainingSupplies,
         activeTrainingSupplyId: null,
@@ -8166,6 +8604,7 @@ export default function App() {
               food={save.food ?? 0}
               citadelGovernance={citadelGovernance}
               threeExcellencies={save.threeExcellencies}
+              formationDoctrineStates={save.formationDoctrineStates}
               compact={isPhoneViewport}
               forcedLandscape={forcedLandscape}
               onToggleForcedLandscape={() => setForcedLandscape((v) => !v)}
@@ -8475,6 +8914,17 @@ export default function App() {
                     setActiveTab('ARMORY');
                   }}
                   onOpenTrainingGround={() => setActiveTab('TRAINING_GROUND')}
+                  formationDoctrineBooks={save.formationDoctrineBooks ?? 0}
+                  formationDoctrineStates={save.formationDoctrineStates ?? {}}
+                  onAcquireAttrKeywords={handleAcquireAttrKeywords}
+                  onResetAttrKeywords={handleResetAttrKeywords}
+                  onAcquireCritTraits={handleAcquireCritTraits}
+                  onResetCritTraits={handleResetCritTraits}
+                  onPromoteRankOnlyMaster={handlePromoteRankOnlyMaster}
+                  onResetRankOnlyMaster={handleResetRankOnlyMaster}
+                  onTrainFormationDoctrine={handleTrainFormationDoctrine}
+                  onCycleFormationDoctrineVariant={handleCycleFormationDoctrineVariant}
+                  onSetFormationAcquisitionSlot={handleSetFormationAcquisitionSlot}
                 />
               )}
 
