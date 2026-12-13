@@ -52,60 +52,35 @@ function makeTestHero(id: string, overrides: Partial<HeroInstance> = {}): HeroIn
   };
 }
 
-test('3-tier master categorization strictly preserves isMasterEligibleHero invariant', () => {
+test('Master categorization strictly gates 명장 exclusively to the 4 configured Master heroes', () => {
   const eligibleIds = ['gongsunzan', 'zhangliang', 'guojia', 'suyeonhwa'];
   for (const id of Object.keys(HERO_TEMPLATES)) {
-    const tpl = HERO_TEMPLATES[id];
     const cat = getHeroMasterCategory(id);
     if (eligibleIds.includes(id)) {
       assert.equal(isMasterEligibleHero(id), true);
       assert.equal(cat, 'SKILL_AND_RANK');
-    } else if (tpl.baseGrade === 'S' || tpl.baseGrade === 'EX') {
-      assert.equal(isMasterEligibleHero(id), false);
-      assert.equal(cat, 'RANK_ONLY');
     } else {
       assert.equal(isMasterEligibleHero(id), false);
-      assert.equal(cat, 'NONE');
+      assert.equal(cat, 'NONE', `${id} must stay NONE so 명장 UI never appears arbitrarily`);
     }
   }
   assert.equal(getHeroMasterCategory('unknown_hero_id'), 'NONE');
 });
 
-test('RANK_ONLY_MASTER_RANKS and bonus/spent calculations behave deterministically', () => {
+test('Non-master heroes return 0 rank-only master level and bonuses even with legacy masterRankOnlyLevel', () => {
   assert.equal(RANK_ONLY_MASTER_RANKS.length, MAX_RANK_ONLY_MASTER_LEVEL);
   assert.equal(getRankOnlyMasterRankDef(0), null);
   assert.equal(getNextRankOnlyMasterRankDef(0)?.rank, 1);
   assert.equal(getNextRankOnlyMasterRankDef(MAX_RANK_ONLY_MASTER_LEVEL), null);
 
-  // NONE hero gets zero rank-only master level & bonuses even if field is populated
-  const standardHero = makeTestHero('liubei', { masterRankOnlyLevel: 4 });
-  if (getHeroMasterCategory('liubei') === 'NONE') {
-    assert.equal(getRankOnlyMasterLevel(standardHero), 0);
-    assert.equal(getRankOnlyMasterBonuses(standardHero).meleeAtkBonus, 0);
+  for (const hid of ['liubei', 'guanyu', 'zhaoyun', 'lvbu']) {
+    const h = makeTestHero(hid, { masterRankOnlyLevel: 4 });
+    assert.equal(getHeroMasterCategory(hid), 'NONE');
+    assert.equal(getRankOnlyMasterLevel(h), 0);
+    assert.equal(getRankOnlyMasterBonuses(h).meleeAtkBonus, 0);
+    assert.equal(getRankOnlyMasterBonuses(h).bowAtkBonus, 0);
+    assert.equal(getRankOnlyMasterSpentTotals(h).goldSpent, 0);
   }
-
-  // Pick a guaranteed RANK_ONLY hero (S/EX outside eligible 4)
-  const rankOnlyId = Object.keys(HERO_TEMPLATES).find(
-    (id) => getHeroMasterCategory(id) === 'RANK_ONLY'
-  );
-  assert.ok(rankOnlyId, 'Expected at least one RANK_ONLY S/EX hero');
-
-  const rankHero = makeTestHero(rankOnlyId!, {
-    masterRankOnlyLevel: 3,
-    bookBonusStats: { str: 3, int: 3, ldr: 0, agi: 0 }, // 6 extra stats -> floor(6/3) * 180 = 360
-  });
-  const bonuses = getRankOnlyMasterBonuses(rankHero);
-  assert.equal(bonuses.rank, 3);
-  assert.equal(bonuses.meleeAtkBonus, RANK_ONLY_MASTER_RANKS[2].meleeAtkBonus);
-  assert.equal(bonuses.bowAtkBonus, RANK_ONLY_MASTER_RANKS[2].bowAtkBonus);
-  assert.equal(bonuses.critBonus, RANK_ONLY_MASTER_RANKS[2].critBonus);
-  assert.equal(bonuses.dmgRedBonus, 4);
-  assert.equal(bonuses.hpCapBonus, 360);
-
-  const spent = getRankOnlyMasterSpentTotals(rankHero);
-  assert.equal(spent.goldSpent, 300 + 500 + 800);
-  assert.equal(spent.shardsSpent, 1 + 2);
-  assert.equal(spent.factionTokensSpent, 1);
 });
 
 test('All 12 FORMATION_DOCTRINE_DEFS exist, produce unique effectText, and scale with level & variant', () => {
@@ -142,13 +117,9 @@ test('All 12 FORMATION_DOCTRINE_DEFS exist, produce unique effectText, and scale
   assert.equal(maxedDoc.level, MAX_FORMATION_DOCTRINE_LEVEL);
 });
 
-test('getCommanderStrengthSummary aggregates doctrine and rank bonuses', () => {
-  const rankOnlyId = Object.keys(HERO_TEMPLATES).find(
-    (id) => getHeroMasterCategory(id) === 'RANK_ONLY'
-  )!;
-  const hero = makeTestHero(rankOnlyId, {
+test('getCommanderStrengthSummary aggregates formation doctrine bonuses accurately', () => {
+  const hero = makeTestHero('guanyu', {
     formationId: 'SQUARE',
-    masterRankOnlyLevel: 2,
   });
 
   const baseSummary = getCommanderStrengthSummary(hero, {}, { SQUARE: 1 }, 'SQUARE');
@@ -159,7 +130,7 @@ test('getCommanderStrengthSummary aggregates doctrine and rank bonuses', () => {
     'SQUARE'
   );
 
-  assert.ok(baseSummary.atkBonus >= RANK_ONLY_MASTER_RANKS[1].meleeAtkBonus);
+  assert.equal(getRankOnlyMasterLevel(hero), 0);
   assert.ok(upgradedSummary.defBonus >= baseSummary.defBonus);
   assert.ok(upgradedSummary.bowDefBonus >= baseSummary.bowDefBonus);
 });
@@ -186,21 +157,18 @@ test('rollHeroAttrKeywords, rollHeroCritTraits, and formatCritTraitLines work wi
   assert.equal(areCritTraitsMaxed(critMax.nextCrit), true);
 });
 
-test('calculateHeroCoreAndDerived integrates attrKeywords, rank-only bonuses, critTraits, and formationDoctrineStates', () => {
-  const rankOnlyId = Object.keys(HERO_TEMPLATES).find(
-    (id) => getHeroMasterCategory(id) === 'RANK_ONLY'
-  )!;
+test('calculateHeroCoreAndDerived integrates attrKeywords, critTraits, and formationDoctrineStates', () => {
+  const heroId = 'zhaoyun';
 
-  const baseHero = makeTestHero(rankOnlyId, {
+  const baseHero = makeTestHero(heroId, {
     formationId: 'PURSUIT',
     masterRankOnlyLevel: 0,
     attrKeywords: [],
     critTraits: undefined,
   });
 
-  const boostedHero = makeTestHero(rankOnlyId, {
+  const boostedHero = makeTestHero(heroId, {
     formationId: 'PURSUIT',
-    masterRankOnlyLevel: 5,
     attrKeywords: [{ id: 'kw_muryeok', label: '백전무용', statKey: 'str', bonus: 10 }],
     critTraits: { normalCritPct: 8.5, skillCritPct: 6.0 },
   });
@@ -217,9 +185,9 @@ test('calculateHeroCoreAndDerived integrates attrKeywords, rank-only bonuses, cr
 
   assert.equal(boostedStats.core.str, baseStats.core.str + 10);
   assert.ok(boostedStats.derived.atk > baseStats.derived.atk);
-  assert.ok(boostedStats.derived.def > baseStats.derived.def);
+  assert.ok(boostedStats.derived.def >= baseStats.derived.def);
   assert.ok(boostedStats.derived.critRate > baseStats.derived.critRate);
-  assert.ok(boostedStats.derived.maxHp > baseStats.derived.maxHp);
+  assert.ok(boostedStats.derived.maxHp >= baseStats.derived.maxHp);
 });
 
 test('getHeroFormationSlotsDisplay resolves valid 3-slot display safely', () => {

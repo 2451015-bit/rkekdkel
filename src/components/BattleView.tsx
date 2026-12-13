@@ -63,6 +63,7 @@ import { getHeroMasterEmblemsSummary } from '../data/masterEmblems';
 import { getArmySpecialTalismanTotals } from '../data/specialTalismans';
 import {
   getArmyRpgTraitTotals,
+  getHeroActiveTrainingSkillIdsForScope,
   TRAINING_BATTLEFIELD_BUFFS,
   TRAINING_SUPPLIES,
 } from '../data/trainingOverhaulData';
@@ -111,6 +112,7 @@ import {
   StrategicFlagState,
   TerrainType,
   ThreeExcellenciesState,
+  TrainingGlobalUnlocks,
   TrainingSupplyId,
   TroopFamily,
   WarArtState,
@@ -226,6 +228,7 @@ import {
   isRearSupportAllyUnit,
   isSimgongCampUnit,
   manhattanDist,
+  normalizeHeroBaseSkills,
   previewAttackDamage,
   resolveBattleSpawnPositions,
   resolveHeroEffectiveFormation,
@@ -295,6 +298,8 @@ interface BattleViewProps {
   food?: number;
   threeExcellencies?: ThreeExcellenciesState;
   formationDoctrineStates?: Partial<Record<FormationId, import('../types/game').FormationDoctrineProgress>>;
+  trainingGlobalUnlocks?: TrainingGlobalUnlocks;
+  unlockedFormations?: FormationId[];
   compact?: boolean;
   forcedLandscape?: boolean;
   onToggleForcedLandscape?: () => void;
@@ -910,6 +915,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
   food = 999,
   threeExcellencies,
   formationDoctrineStates,
+  trainingGlobalUnlocks,
+  unlockedFormations,
   compact = false,
   forcedLandscape = true,
   onToggleForcedLandscape,
@@ -917,7 +924,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
   onRetreat,
 }) => {
   const { inspectHero, inspectEnemy, inspectItem, inspectGeneric } = useDetailInspect();
-  const rpgTraitTotals = useMemo(() => getArmyRpgTraitTotals(rpgTraitLevels), [rpgTraitLevels]);
+  const battleScope: 'TRAINING' | 'GLOBAL' = mission.isTrainingBattlefield ? 'TRAINING' : 'GLOBAL';
+  const allowRpgTraits =
+    battleScope === 'TRAINING' || Boolean(trainingGlobalUnlocks?.rpgTraitsGlobal);
+  const rpgTraitTotals = useMemo(
+    () => getArmyRpgTraitTotals(allowRpgTraits ? rpgTraitLevels : undefined),
+    [allowRpgTraits, rpgTraitLevels]
+  );
   const activeTrainingBuff = mission.trainingBattlefieldBuffId
     ? TRAINING_BATTLEFIELD_BUFFS[mission.trainingBattlefieldBuffId]
     : null;
@@ -1078,6 +1091,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
           food,
           threeExcellencies,
           formationDoctrineStates,
+          battleScope,
+          trainingGlobalUnlocks,
+          unlockedFormations,
+          formationLevels,
         });
 
         const masterEligible = isMasterEligibleHero(slot.heroId);
@@ -1243,11 +1260,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
           equippedFlagTemplateId,
           equippedTemplateIds,
         });
-        const nurtureGrantedSkills = hero.equippedNurtureSkillIds ?? [];
-        const trainingGrantedSkills = hero.equippedTrainingSkillIds ?? [];
+        const baseGrantedSkills = normalizeHeroBaseSkills(hero);
+        const trainingGrantedSkills = getHeroActiveTrainingSkillIdsForScope(hero, battleScope);
         const mergedEquippedSkills = [
           ...new Set([
-            ...nurtureGrantedSkills,
+            ...baseGrantedSkills,
             ...hero.equippedSkillIds,
             ...trainingGrantedSkills,
             ...(masterEligible ? [masterSkillId] : []),
@@ -1261,7 +1278,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           heroSkillLevels[masterSkillId] = 1;
         }
         for (const rsid of [
-          ...nurtureGrantedSkills,
+          ...baseGrantedSkills,
           ...trainingGrantedSkills,
           ...regGrantedSkills,
           ...flagGrantedSkills,
@@ -1321,7 +1338,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           cooldowns: {},
           statuses: initialStatuses,
           equippedSkillIds: mergedEquippedSkills,
-          equippedNurtureSkillIds: [...nurtureGrantedSkills],
+          equippedNurtureSkillIds: [],
           equippedTrainingSkillIds: [...trainingGrantedSkills],
           signatureSkillId: tpl.signatureSkillId,
           skillLevels: heroSkillLevels,
@@ -7531,11 +7548,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
           food,
           threeExcellencies,
           formationDoctrineStates,
+          battleScope,
+          trainingGlobalUnlocks,
+          unlockedFormations,
+          formationLevels,
         }),
       };
     }
     return null;
-  }, [infoUnit, roster, formationSlots, formationId, inventory, buildings, colEval.bonuses, bonds, activeHeroIds, activeCitadelEdicts, specialRegiments, strategicFlags, masterEmblems, specialTalismans, citadelReadinessStance, horses, citadelGovernance, formationWeaponLevels, expeditionRationMode, food, threeExcellencies, formationDoctrineStates]);
+  }, [infoUnit, roster, formationSlots, formationId, inventory, buildings, colEval.bonuses, bonds, activeHeroIds, activeCitadelEdicts, specialRegiments, strategicFlags, masterEmblems, specialTalismans, citadelReadinessStance, horses, citadelGovernance, formationWeaponLevels, expeditionRationMode, food, threeExcellencies, formationDoctrineStates, battleScope, trainingGlobalUnlocks, unlockedFormations, formationLevels]);
 
   const infoUnitAvgAffinity = useMemo(() => {
     if (!infoUnit) return 0;

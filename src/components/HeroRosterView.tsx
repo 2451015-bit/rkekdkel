@@ -33,14 +33,8 @@ import {
   getMasterRanksForHero,
   getMasterSkillLevelDef,
   getMasterSkillMeta,
-  isMasterEligibleHero,
 } from '../data/gameData';
-import {
-  MAX_RANK_ONLY_MASTER_LEVEL,
-  RANK_ONLY_MASTER_RANKS,
-  getHeroMasterCategory,
-  getRankOnlyMasterLevel,
-} from '../data/heroGrowthData';
+import { getHeroMasterCategory } from '../data/heroGrowthData';
 import { SPECIAL_REGIMENTS } from '../data/specialRegiments';
 import { STRATEGIC_FLAGS } from '../data/strategicFlags';
 import { WAR_ARTS } from '../data/warArts';
@@ -70,11 +64,14 @@ import {
   MasterTreasureSlotId,
   MilitaryBookGrade,
   RpgTraitId,
+  SkillBookGrade,
   SkillDef,
+  SkillGradeTier,
   SpecialRegimentState,
   SpecialTalismanState,
   StrategicFlagState,
   ThreeExcellenciesState,
+  TrainingGlobalUnlocks,
   TroopClassId,
   WarArtState,
 } from '../types/game';
@@ -99,7 +96,6 @@ import {
   getHeroAssignedWarArt,
   getHeroBaseTrainedStats,
   getHeroEquippedTreasure,
-  getHeroNurtureSkillIds,
   getHeroOrbBonusStats,
   getHeroSpecialRegimentSkillIds,
   getItemStatsWithUpgrade,
@@ -120,6 +116,7 @@ import {
   getStrategicFlagState,
   getWarArtState,
   hasSkillLevelSystem,
+  normalizeHeroBaseSkills,
   resolveHeroEffectiveFormation,
   resolveHeroPortraitUrl,
 } from '../utils/combatMath';
@@ -177,8 +174,11 @@ export interface HeroRosterViewProps {
   onLoadFormationPreset?: (slotIdx: 0 | 1 | 2) => string;
   onTrainElement: (heroId: string) => void;
   onToggleSkill: (heroId: string, skillId: string) => void;
-  onToggleNurtureSkill?: (heroId: string, skillId: string) => void;
-  onUnlockNurtureSkillEarly?: (heroId: string, skillId: string) => { ok: boolean; message: string };
+  storedSkillBooks?: Record<string, number>;
+  gradeSlotItems?: Partial<Record<SkillGradeTier, number>>;
+  onUseStoredSkillBook?: (skillId: string, grade: SkillBookGrade, targetHeroId: string) => string;
+  onExpandGradeSlot?: (heroId: string, tier: SkillGradeTier) => string;
+  onResetHeroGradeSkills?: (heroId: string) => string;
   onToggleTrainingSkill?: (heroId: string, skillId: string) => void;
   onUpgradeSkill: (heroId: string, skillId: string) => void;
   onAwakenTrait: (heroId: string, traitId: string) => void;
@@ -192,6 +192,7 @@ export interface HeroRosterViewProps {
   formationGrades?: Partial<Record<FormationId, FormationGradeTier>>;
   rpgTraitLevels?: Partial<Record<RpgTraitId, number>>;
   heroStatShopLevels?: Partial<Record<HeroStatShopKey, number>>;
+  trainingGlobalUnlocks?: TrainingGlobalUnlocks;
   familyUnionBonuses?: FamilyUnionBonuses;
   onAutoEquipHeroGear?: (heroId: string) => string;
   onUnequipAllHeroGear?: (heroId: string) => void;
@@ -231,8 +232,6 @@ export interface HeroRosterViewProps {
   onResetAttrKeywords?: (heroId: string) => string;
   onAcquireCritTraits?: (heroId: string, count: 1 | 10) => string;
   onResetCritTraits?: (heroId: string) => string;
-  onPromoteRankOnlyMaster?: (heroId: string) => string;
-  onResetRankOnlyMaster?: (heroId: string) => string;
   onTrainFormationDoctrine?: (formationId: FormationId, booksCount: 1 | 5) => string;
   onCycleFormationDoctrineVariant?: (formationId: FormationId) => string;
   onSetFormationAcquisitionSlot?: (
@@ -312,8 +311,11 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   onLoadFormationPreset,
   onTrainElement,
   onToggleSkill,
-  onToggleNurtureSkill,
-  onUnlockNurtureSkillEarly,
+  storedSkillBooks = {},
+  gradeSlotItems = {},
+  onUseStoredSkillBook,
+  onExpandGradeSlot,
+  onResetHeroGradeSkills,
   onToggleTrainingSkill,
   onUpgradeSkill,
   onAwakenTrait,
@@ -325,6 +327,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   formationGrades = {},
   rpgTraitLevels,
   heroStatShopLevels,
+  trainingGlobalUnlocks,
   familyUnionBonuses,
   onAutoEquipHeroGear,
   onUnequipAllHeroGear,
@@ -362,8 +365,6 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   onResetAttrKeywords,
   onAcquireCritTraits,
   onResetCritTraits,
-  onPromoteRankOnlyMaster,
-  onResetRankOnlyMaster,
   onTrainFormationDoctrine,
   onCycleFormationDoctrineVariant,
   onSetFormationAcquisitionSlot,
@@ -395,7 +396,6 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   const [showSkillPreviewModal, setShowSkillPreviewModal] = useState(false);
   const [skillPreviewPage, setSkillPreviewPage] = useState(1);
   const [showRankPreviewModal, setShowRankPreviewModal] = useState(false);
-  const [showRankOnlyPreviewModal, setShowRankOnlyPreviewModal] = useState(false);
   const [skillModalId, setSkillModalId] = useState<string | null>(null);
   const [equippingSlot, setEquippingSlot] = useState<ItemSlot | null>(null);
   const [showTroopManageModal, setShowTroopManageModal] = useState(false);
@@ -488,6 +488,10 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
         rpgTraitLevels,
         heroStatShopLevels,
         familyUnionBonuses,
+        battleScope: 'GLOBAL',
+        trainingGlobalUnlocks,
+        unlockedFormations,
+        formationLevels,
       }),
     [
       hero,
@@ -516,6 +520,9 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
       threeExcellencies,
       rpgTraitLevels,
       heroStatShopLevels,
+      trainingGlobalUnlocks,
+      unlockedFormations,
+      formationLevels,
       familyUnionBonuses,
     ]
   );
@@ -674,39 +681,36 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   }, [hero, inventory]);
 
   const allItemSkillIds = useMemo(() => allItemSkillEntries.map((e) => e.skillId), [allItemSkillEntries]);
-  const nurtureSkillIds = useMemo(() => getHeroNurtureSkillIds(hero.id), [hero.id]);
-  const equippedNurtureIds = hero.equippedNurtureSkillIds ?? [];
+  const baseSkillIds = useMemo(() => normalizeHeroBaseSkills(hero), [hero]);
   const learnedTrainingIds = hero.learnedTrainingSkillIds ?? [];
   const equippedTrainingIds = hero.equippedTrainingSkillIds ?? [];
 
   const tacticalSkillIds = useMemo(
     () =>
       [
-        tpl.signatureSkillId,
+        ...baseSkillIds,
         ...(masterEligible ? [masterMeta.id] : []),
         ...regimentSkillIds,
         ...hero.learnedSkillIds,
       ].filter((id, idx, arr) => Boolean(SKILLS[id]) && arr.indexOf(id) === idx),
-    [tpl.signatureSkillId, masterEligible, masterMeta.id, regimentSkillIds, hero.learnedSkillIds]
+    [baseSkillIds, masterEligible, masterMeta.id, regimentSkillIds, hero.learnedSkillIds]
   );
 
   const heroSkillIds = useMemo(
     () =>
       [
-        tpl.signatureSkillId,
+        ...baseSkillIds,
         ...(masterEligible ? [masterMeta.id] : []),
         ...regimentSkillIds,
-        ...equippedNurtureIds,
         ...hero.equippedSkillIds,
         ...equippedTrainingIds,
         ...allItemSkillIds,
       ].filter((id, idx, arr) => Boolean(SKILLS[id]) && arr.indexOf(id) === idx),
     [
-      tpl.signatureSkillId,
+      baseSkillIds,
       masterEligible,
       masterMeta.id,
       regimentSkillIds,
-      equippedNurtureIds,
       hero.equippedSkillIds,
       equippedTrainingIds,
       allItemSkillIds,
@@ -872,7 +876,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
         {showHelpPopover && (
           <div className="shrink-0 px-4 py-2 bg-[#1D150F] border-b border-[#6E5333] flex items-center justify-between gap-2 text-xs text-[#E3D6BE]">
             <span>
-              장수 등급에 따라 일반 장수(4탭) · 일반 명장(등급 승급) · 특수 명장(전용 스킬/보물/무기)으로 육성 경로가 구분되며, 각 진형마다 고유 진법 보너스를 학습할 수 있습니다.
+              장수 등급에 따라 일반 장수(4탭) · 명장(전용 스킬/보물/무기)으로 육성 경로가 구분되며, 각 진형마다 고유 진법 보너스를 학습할 수 있습니다.
             </span>
             <button
               type="button"
@@ -904,8 +908,6 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       ? 'border-[#F0C869] bg-[#3E2B19] text-[#FFF4DA]'
                       : hCat === 'SKILL_AND_RANK'
                       ? 'border-[#96582D] bg-[#251811] text-[#F5C69A] hover:border-[#D4A853]'
-                      : hCat === 'RANK_ONLY'
-                      ? 'border-[#774596] bg-[#201529] text-[#E6C7FF] hover:border-[#C185E6]'
                       : 'border-[#4D3A28] bg-[#1F1711] text-[#D7C7B2] hover:border-[#8F7043]'
                   }`}
                 >
@@ -1035,8 +1037,6 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                   onUpgradeGongsunSkill={onUpgradeGongsunSkill}
                   onPromoteGongsunRank={onPromoteGongsunRank}
                   onResetGongsunMaster={onResetGongsunMaster}
-                  onPromoteRankOnlyMaster={onPromoteRankOnlyMaster}
-                  onResetRankOnlyMaster={onResetRankOnlyMaster}
                   onEquipMasterTreasure={onEquipMasterTreasure}
                   onAutoEquipMasterTreasures={onAutoEquipMasterTreasures}
                   onEquipItem={onEquipItem}
@@ -1048,7 +1048,6 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                     setShowSkillPreviewModal(true);
                   }}
                   onOpenRankPreview={() => setShowRankPreviewModal(true)}
-                  onOpenRankOnlyPreview={() => setShowRankOnlyPreviewModal(true)}
                   onOpenTreasureDetail={(t) => setTreasureDetailTpl(t)}
                   onOpenTreasureSkill={(t, skillId) => setTreasureSkillState({ template: t, skillId })}
                 />
@@ -1083,14 +1082,17 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                   regimentSkillIds={regimentSkillIds}
                   gold={gold}
                   stones={stones}
+                  storedSkillBooks={storedSkillBooks}
+                  gradeSlotItems={gradeSlotItems}
                   nurtureFeedback={nurtureFeedback}
                   onSetNurtureFeedback={setNurtureFeedback}
                   onOpenSkillModal={(sid) => setSkillModalId(sid)}
                   onToggleSkill={onToggleSkill}
-                  onToggleNurtureSkill={onToggleNurtureSkill}
-                  onUnlockNurtureSkillEarly={onUnlockNurtureSkillEarly}
                   onToggleTrainingSkill={onToggleTrainingSkill}
                   onUpgradeSkill={onUpgradeSkill}
+                  onUseStoredSkillBook={onUseStoredSkillBook}
+                  onExpandGradeSlot={onExpandGradeSlot}
+                  onResetHeroGradeSkills={onResetHeroGradeSkills}
                   onOpenSkillGacha={onOpenSkillGacha}
                   onOpenSkillCodex={onOpenSkillCodex}
                   onOpenTreasureShop={onOpenTreasureShop}
@@ -1213,15 +1215,13 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
               );
               const promoCost = !isMasterSkill && hasLvSys ? getSkillPromoteCost(lv, inspectedSkill) : null;
               const canPromo = promoCost !== null && gold >= promoCost.gold && stones >= promoCost.books;
-              const isNurtureSk = nurtureSkillIds.includes(inspectedSkill.id);
+              const isBaseSk = baseSkillIds.includes(inspectedSkill.id);
               const isTrainingSk = learnedTrainingIds.includes(inspectedSkill.id);
               const isItemSk = allItemSkillIds.includes(inspectedSkill.id);
               const isRegimentSk = regimentSkillIds.includes(inspectedSkill.id);
-              const equipped = isNurtureSk
-                ? equippedNurtureIds.includes(inspectedSkill.id)
-                : isTrainingSk
+              const equipped = isTrainingSk
                 ? equippedTrainingIds.includes(inspectedSkill.id)
-                : isItemSk || isSig || isMasterSkill || isRegimentSk || hero.equippedSkillIds.includes(inspectedSkill.id);
+                : isBaseSk || isItemSk || isSig || isMasterSkill || isRegimentSk || hero.equippedSkillIds.includes(inspectedSkill.id);
               const compatible =
                 inspectedSkill.learnableFamilies === 'ALL' ||
                 inspectedSkill.learnableFamilies.includes(cls.family);
@@ -1273,13 +1273,12 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       </div>
                     )}
                     <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#4B392A]">
-                      {!isItemSk && !isSig && !isMasterSkill && !isRegimentSk && (
+                      {!isItemSk && !isBaseSk && !isSig && !isMasterSkill && !isRegimentSk && (
                         <button
                           type="button"
                           disabled={!compatible && !equipped}
                           onClick={() => {
-                            if (isNurtureSk) onToggleNurtureSkill?.(hero.id, inspectedSkill.id);
-                            else if (isTrainingSk) onToggleTrainingSkill?.(hero.id, inspectedSkill.id);
+                            if (isTrainingSk) onToggleTrainingSkill?.(hero.id, inspectedSkill.id);
                             else onToggleSkill(hero.id, inspectedSkill.id);
                           }}
                           className={`px-3 py-1.5 rounded text-xs font-bold ${
@@ -1876,38 +1875,6 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                   <span className="font-mono-num text-[#4BE07A] shrink-0">LV.{rk.nextSkillCap}</span>
                 </div>
               ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Rank-Only Preview Modal (RANK_ONLY 1..6) */}
-      {showRankOnlyPreviewModal && masterCategory === 'RANK_ONLY' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 @xl:p-4">
-          <div className="w-full max-w-2xl max-h-[90%] flex flex-col rounded-lg bg-[#241A12] border-2 border-[#A774CC] shadow-2xl overflow-hidden">
-            <div className="shrink-0 px-4 py-2.5 bg-[#2A1A36] border-b border-[#7D529E] flex items-center justify-between">
-              <span className="text-sm font-bold text-[#F0D5FF]">{tpl.name} · 명장 등급 승급 미리보기 ({getRankOnlyMasterLevel(hero)}/{MAX_RANK_ONLY_MASTER_LEVEL})</span>
-              <button type="button" onClick={() => setShowRankOnlyPreviewModal(false)} className="text-[#D4B8E8] cursor-pointer"><X className="w-4 h-4" /></button>
-            </div>
-            <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-[#3D2B4C] px-3">
-              {RANK_ONLY_MASTER_RANKS.map((rk) => {
-                const unlocked = getRankOnlyMasterLevel(hero) >= rk.rank;
-                return (
-                  <div key={rk.rank} className={`py-2.5 flex items-start justify-between gap-3 text-xs ${unlocked ? 'bg-[#281936]/55' : ''}`}>
-                    <div className="shrink-0 w-20 text-center">
-                      <div className="font-extrabold text-[#E5B8FF]">등급 {rk.rank} ({rk.titleSuffix})</div>
-                      <div className="text-[10px] text-[#C8B2DB]">{rk.costType === 'SHARD' ? `조각 ${rk.costCount}` : `인장 ${rk.costCount}`} · {rk.goldCost}은</div>
-                    </div>
-                    <div className="flex-1 space-y-0.5">
-                      <div className="text-[#F5E8FF]">{rk.previewText}</div>
-                      <div className="text-[11px] text-[#7BE38D]">{rk.traitText}</div>
-                    </div>
-                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${unlocked ? 'bg-[#1A2F20] text-[#5BE07A]' : 'bg-[#1D1624] text-[#9E8EB0]'}`}>
-                      {unlocked ? '해금' : '미해금'}
-                    </span>
-                  </div>
-                );
-              })}
             </div>
           </div>
         </div>

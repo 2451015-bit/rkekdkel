@@ -79,20 +79,38 @@ import {
   normalizeSpecialTalismansState,
 } from './data/specialTalismans';
 import {
+  FORMATION_GRID_ORDER,
   HERO_STAT_SHOP_ITEMS,
+  MAX_TRAINING_ATTR_RAISE_COUNT,
+  MAX_TRAINING_FORMATION_LEVEL,
   RPG_TRAIT_DEFS,
+  TRAINING_ATTR_BOOK_DEFS,
+  TRAINING_ATTR_BOOK_ORDER,
   TRAINING_BATTLEFIELDS,
   TRAINING_DAILY_DRILLS,
+  TRAINING_FORMATION_NURTURE_GOLD_COST,
+  TRAINING_FORMATION_SCROLL_SHOP_COST,
   TRAINING_MASTERY_RANKS,
   TRAINING_SUPPLIES,
   buildTrainingBattlefieldMission,
+  createDefaultTrainingNurtureInventory,
+  createDefaultTrainingSeasonState,
   createEmptyDailyTrainingDrills,
+  deduplicateSkillIdsPreservingOrder,
   evaluateTrainingMasteryRank,
   getDailyTrainingDrillProgress,
   getHeroStatShopCost,
   getRpgTraitUpgradeCost,
+  getSyncedHeroBookAttrRaises,
+  getTrainingArmySystemGlobalUnlockCost,
+  getTrainingAttrGlobalUnlockCost,
   getTrainingBattlefieldMastery,
+  getTrainingFormationGlobalUnlockCost,
+  getTrainingSkillDirectCost,
+  getTrainingSkillGlobalUnlockCost,
   normalizeDailyTrainingDrills,
+  normalizeTrainingNurtureInventory,
+  normalizeTrainingSeasonState,
 } from './data/trainingOverhaulData';
 import {
   CHILD_STAGE_NAMES,
@@ -104,8 +122,10 @@ import {
   evaluateFamilyUnion,
 } from './data/familyUnionData';
 import {
+  MAX_TRAINING_SKILLS,
   ROULETTE_EXCLUSIVE_ITEM_IDS,
   TRAINING_GROUND_SKILL_IDS,
+  TRAINING_GROUND_SKILLS,
 } from './data/skillExpansionData';
 import {
   migrateSkillIdArray,
@@ -167,14 +187,22 @@ import {
   RouletteSpinResult,
   RpgTraitId,
   SkillBookGrade,
+  SkillGradeTier,
   SpecialRegimentState,
   SpecialTalismanId,
   SpecialTalismanState,
   StrategicFlagState,
   TaehakCurriculumId,
   ThreeExcellencySeatId,
+  TrainingAttrBookId,
+  TrainingAttrStatKey,
+  TrainingAttrUnlockKey,
   TrainingBattlefieldId,
   TrainingDrillId,
+  TrainingGlobalUnlocks,
+  TrainingNurtureInventory,
+  TrainingNurturePlanHeroConfig,
+  TrainingSeasonState,
   TrainingSkillChoiceOption,
   TrainingSkillGachaResult,
   TrainingSupplyId,
@@ -250,10 +278,6 @@ import {
   areCritTraitsMaxed,
   getDoctrineNextLevelExp,
   getFormationDoctrineProgress,
-  getHeroMasterCategory,
-  getNextRankOnlyMasterRankDef,
-  getRankOnlyMasterLevel,
-  getRankOnlyMasterSpentTotals,
   rollHeroAttrKeywords,
   rollHeroCritTraits,
 } from './data/heroGrowthData';
@@ -353,16 +377,25 @@ import {
   applyStoredTrainingBookToHero,
   confirmTrainingSkillChoice,
   drawTrainingSkillChoices,
+  makeSkillBookKey,
   parseSkillBookKey,
+  GRADE_SLOT_ITEM_LABELS,
+  INITIAL_GRADE_SKILL_SLOTS,
+  SKILL_GRADE_TIER_LABELS,
+  expandHeroGradeSkillSlot,
+  generateHeroBaseSkills,
+  getSkillGradeTier,
+  normalizeGradeSlotItems,
+  normalizeHeroBaseSkills,
+  normalizeHeroGradeSkillSlots,
   pickRouletteFeaturedItems,
+  resetHeroGradeSkills,
   rollRandomRoulette,
   rollTrainingGachaToWarehouse,
   sanitizeHeroSkillIsolation,
   syncAutoUnlockedNurtureSkills,
   toggleHeroGeneralSkillEquip,
-  toggleHeroNurtureSkillEquip,
   toggleHeroTrainingSkillEquip,
-  unlockNurtureSkillEarly,
   upgradeHorseHoof,
   ascendHorseGrade,
   craftWeaponMaterial,
@@ -521,6 +554,7 @@ const DEFAULT_FORMATION_LEVELS: Record<FormationId, number> = {
 
 function createHeroInstance(heroId: string): HeroInstance {
   const tpl = HERO_TEMPLATES[heroId];
+  const baseSkillIds = generateHeroBaseSkills(heroId, tpl.defaultClass);
   return syncAutoUnlockedNurtureSkills({
     id: heroId,
     level: 1,
@@ -530,7 +564,7 @@ function createHeroInstance(heroId: string): HeroInstance {
     promotionTier: STARTING_PROMOTION_TIER,
     gongsunMasterRank: isMasterEligibleHero(heroId) ? 0 : undefined,
     gongsunMasterSkillLevel: isMasterEligibleHero(heroId) ? 1 : undefined,
-    masterRankOnlyLevel: getHeroMasterCategory(heroId) === 'RANK_ONLY' ? 0 : undefined,
+    masterRankOnlyLevel: undefined,
     attrKeywords: [],
     attrKeywordSpendGold: 0,
     critTraits: {},
@@ -542,12 +576,11 @@ function createHeroInstance(heroId: string): HeroInstance {
     troopClass: tpl.defaultClass,
     unlockedClasses: [tpl.defaultClass],
     equippedItems: {},
-    equippedSkillIds: [...tpl.startingSkills].slice(0, MAX_EQUIPPED_SKILLS),
-    learnedSkillIds: [...tpl.startingSkills],
-    skillLevels: {
-      [tpl.signatureSkillId]: 1,
-      ...Object.fromEntries(tpl.startingSkills.map((s) => [s, 1])),
-    },
+    baseSkillIds,
+    gradeSkillSlots: { ...INITIAL_GRADE_SKILL_SLOTS },
+    equippedSkillIds: [],
+    learnedSkillIds: [],
+    skillLevels: Object.fromEntries(baseSkillIds.map((s) => [s, 1])),
     activeTraits: [...tpl.innateTraits],
     awakenedTraitUnlocked: false,
     battlesWon: 0,
@@ -663,6 +696,7 @@ function createEmptySave(): GameSaveState {
     bonds: createInitialBonds(),
     unlockedSkillBooks: [],
     storedSkillBooks: {},
+    gradeSlotItems: { COMMON: 0, ADVANCED: 0, RARE: 0 },
     storedTrainingSkillBooks: {},
     rouletteFeaturedItemIds: pickRouletteFeaturedItems(),
     trainingGachaPullCount: 0,
@@ -722,6 +756,9 @@ function createEmptySave(): GameSaveState {
     trainingMasteryClaims: [],
     dailyTrainingDrills: createEmptyDailyTrainingDrills(),
     trainingDummyRecords: { totalHits: 0, bestSingleHit: 0, totalKnockdowns: 0 },
+    trainingSeasonState: createDefaultTrainingSeasonState({}, []),
+    trainingNurtureInventory: createDefaultTrainingNurtureInventory(),
+    trainingGlobalUnlocks: { rpgTraitsGlobal: false, statShopGlobal: false },
     rpgTraitLevels: {},
     heroStatShopLevels: {},
     unlockedFormations: [...STARTER_UNLOCKED_FORMATIONS],
@@ -832,11 +869,26 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
             gongsunMasterSkillLevel: h.gongsunMasterSkillLevel,
           })
         : undefined;
-      const nextLearned = migrateSkillIdArray(h.learnedSkillIds, SKILLS, tpl.startingSkills);
-      const nextEquipped = migrateSkillIdArray(h.equippedSkillIds, SKILLS, []).slice(
-        0,
-        MAX_EQUIPPED_SKILLS
-      );
+      const baseSkillIds = normalizeHeroBaseSkills({
+        id: hid,
+        troopClass: safeTroopClass,
+        baseSkillIds: h.baseSkillIds,
+      });
+      const nextGradeSkillSlots = normalizeHeroGradeSkillSlots(h.gradeSkillSlots);
+      const hasMigratedBase = Array.isArray(h.baseSkillIds) && h.baseSkillIds.length > 0;
+      const startingSet = new Set(tpl.startingSkills ?? []);
+      const baseSet = new Set(baseSkillIds);
+      const rawLearned = migrateSkillIdArray(h.learnedSkillIds, SKILLS, []);
+      const rawEquipped = migrateSkillIdArray(h.equippedSkillIds, SKILLS, []);
+      const nextLearned = rawLearned.filter((sid) => {
+        if (baseSet.has(sid)) return false;
+        if (!getSkillGradeTier(sid)) return false;
+        if (!hasMigratedBase && startingSet.has(sid)) return false;
+        return true;
+      });
+      const nextEquipped = rawEquipped
+        .filter((sid) => nextLearned.includes(sid))
+        .slice(0, MAX_EQUIPPED_SKILLS);
       const nextSkillLevels = migrateSkillLevelRecord(h.skillLevels, SKILLS);
 
       const {
@@ -866,16 +918,15 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
           troopClass: safeTroopClass,
           unlockedClasses: safeUnlockedClasses,
           unspentPoints: 0,
+          baseSkillIds,
+          gradeSkillSlots: nextGradeSkillSlots,
           learnedSkillIds: nextLearned,
           equippedSkillIds: nextEquipped,
           skillLevels: nextSkillLevels,
           promotionTier: safeTier,
           gongsunMasterRank,
           gongsunMasterSkillLevel,
-          masterRankOnlyLevel:
-            getHeroMasterCategory(hid) === 'RANK_ONLY'
-              ? getRankOnlyMasterLevel({ id: hid, masterRankOnlyLevel: h.masterRankOnlyLevel })
-              : undefined,
+          masterRankOnlyLevel: undefined,
           attrKeywords: Array.isArray(h.attrKeywords) ? h.attrKeywords.slice(0, 6) : [],
           attrKeywordSpendGold:
             typeof h.attrKeywordSpendGold === 'number' && Number.isFinite(h.attrKeywordSpendGold)
@@ -937,6 +988,81 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
                 },
               }
             : {}),
+          trainingGlobalUnlockedSkillIds: Array.isArray(h.trainingGlobalUnlockedSkillIds)
+            ? Array.from(
+                new Set(
+                  h.trainingGlobalUnlockedSkillIds.filter(
+                    (sid): sid is string => typeof sid === 'string' && TRAINING_GROUND_SKILL_IDS.includes(sid)
+                  )
+                )
+              )
+            : [],
+          trainingFormationLevels: (() => {
+            const out: Partial<Record<FormationId, number>> = {};
+            const rawMap = h.trainingFormationLevels;
+            if (rawMap && typeof rawMap === 'object') {
+              for (const fid of FORMATION_GRID_ORDER) {
+                const lv = Number(rawMap[fid] ?? 0);
+                if (Number.isFinite(lv) && lv > 0) {
+                  out[fid] = Math.min(MAX_TRAINING_FORMATION_LEVEL, Math.floor(lv));
+                }
+              }
+            }
+            return out;
+          })(),
+          trainingGlobalUnlockedFormations: Array.isArray(h.trainingGlobalUnlockedFormations)
+            ? Array.from(
+                new Set(
+                  h.trainingGlobalUnlockedFormations.filter(
+                    (fid): fid is FormationId => typeof fid === 'string' && fid in FORMATIONS
+                  )
+                )
+              )
+            : [],
+          trainingAttrCounts: (() => {
+            const out: Partial<Record<TrainingAttrStatKey, number>> = {};
+            const raw = h.trainingAttrCounts;
+            if (raw && typeof raw === 'object') {
+              for (const k of ['ldr', 'str', 'int', 'agi', 'aff'] as const) {
+                const v = Number(raw[k] ?? 0);
+                if (Number.isFinite(v) && v > 0) {
+                  out[k] = Math.min(MAX_TRAINING_ATTR_RAISE_COUNT, Math.floor(v));
+                }
+              }
+            }
+            return out;
+          })(),
+          trainingAttrBonusStats: (() => {
+            const raw = h.trainingAttrBonusStats;
+            if (!raw || typeof raw !== 'object') return {};
+            const out: Partial<CoreStats> & { aff?: number } = {};
+            for (const k of ['ldr', 'str', 'int', 'agi', 'aff'] as const) {
+              const v = Number(raw[k] ?? 0);
+              if (Number.isFinite(v) && v > 0) out[k] = Math.floor(v);
+            }
+            return out;
+          })(),
+          trainingAttrGlobalUnlocked: (() => {
+            const raw = h.trainingAttrGlobalUnlocked;
+            if (!raw || typeof raw !== 'object') return {};
+            const out: Partial<Record<TrainingAttrUnlockKey, boolean>> = {};
+            for (const k of ['ldr', 'str', 'int', 'agi', 'aff', 'fame', 'exp'] as const) {
+              if (raw[k]) out[k] = true;
+            }
+            return out;
+          })(),
+          trainingFameLevel:
+            typeof h.trainingFameLevel === 'number' && Number.isFinite(h.trainingFameLevel)
+              ? Math.max(1, Math.floor(h.trainingFameLevel))
+              : 1,
+          trainingFameExp:
+            typeof h.trainingFameExp === 'number' && Number.isFinite(h.trainingFameExp)
+              ? Math.max(0, Math.floor(h.trainingFameExp))
+              : 0,
+          trainingExpBonus:
+            typeof h.trainingExpBonus === 'number' && Number.isFinite(h.trainingExpBonus)
+              ? Math.max(0, Math.floor(h.trainingExpBonus))
+              : 0,
         }),
         nextInventory
       );
@@ -1168,6 +1294,7 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
         : null,
       citadelDiplomacyUsedToday: Boolean(parsed.citadelDiplomacyUsedToday),
       storedSkillBooks: migrateStoredSkillBooksRecord(parsed.storedSkillBooks, SKILLS),
+      gradeSlotItems: normalizeGradeSlotItems(parsed.gradeSlotItems),
       storedTrainingSkillBooks: (() => {
         const out: Record<string, number> = {};
         const validSet = new Set(TRAINING_GROUND_SKILL_IDS);
@@ -1546,6 +1673,16 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
         }
         return out;
       })(),
+      trainingSeasonState: normalizeTrainingSeasonState(
+        parsed.trainingSeasonState,
+        hydratedRoster,
+        formationSlots.map((s) => s.heroId)
+      ),
+      trainingNurtureInventory: normalizeTrainingNurtureInventory(parsed.trainingNurtureInventory),
+      trainingGlobalUnlocks: {
+        rpgTraitsGlobal: Boolean(parsed.trainingGlobalUnlocks?.rpgTraitsGlobal),
+        statShopGlobal: Boolean(parsed.trainingGlobalUnlocks?.statShopGlobal),
+      },
     };
 
   const withChronicle: GameSaveState = {
@@ -4765,51 +4902,65 @@ export default function App() {
     });
   };
 
-  const handleToggleNurtureSkill = (heroId: string, skillId: string) => {
-    playSfx('select');
-    setSave((prev) => {
-      const h = prev.roster[heroId];
-      if (!h) return prev;
-      return {
-        ...prev,
-        roster: {
-          ...prev.roster,
-          [heroId]: toggleHeroNurtureSkillEquip(h, skillId),
-        },
-      };
-    });
-  };
-
-  const handleUnlockNurtureSkillEarly = (
-    heroId: string,
-    skillId: string
-  ): { ok: boolean; message: string } => {
+  const handleExpandGradeSkillSlot = (heroId: string, tier: SkillGradeTier): string => {
     const h = save.roster[heroId];
-    if (!h) return { ok: false, message: '장수를 찾을 수 없습니다.' };
-    const preview = unlockNurtureSkillEarly({ hero: h, skillId, gold: save.gold });
-    if (!preview.ok) {
-      return { ok: false, message: preview.reason ?? '개방할 수 없습니다.' };
-    }
+    if (!h) return '장수를 찾을 수 없습니다.';
+    const preview = expandHeroGradeSkillSlot({
+      hero: h,
+      tier,
+      gradeSlotItems: save.gradeSlotItems,
+    });
+    if (!preview.ok) return preview.reason ?? '슬롯을 확장할 수 없습니다.';
     playSfx('levelup');
     setSave((prev) => {
       const cur = prev.roster[heroId];
       if (!cur) return prev;
-      const latest = unlockNurtureSkillEarly({ hero: cur, skillId, gold: prev.gold });
+      const latest = expandHeroGradeSkillSlot({
+        hero: cur,
+        tier,
+        gradeSlotItems: prev.gradeSlotItems,
+      });
       if (!latest.ok) return prev;
       return {
         ...prev,
-        gold: latest.nextGold,
+        gradeSlotItems: latest.nextGradeSlotItems,
         roster: {
           ...prev.roster,
           [heroId]: latest.nextHero,
         },
       };
     });
-    const skName = SKILLS[skillId]?.name ?? skillId;
-    return {
-      ok: true,
-      message: `[${skName}] 조기 개방 완료! (${preview.cost.toLocaleString()}은 소모)`,
-    };
+    const newSlots = preview.nextHero.gradeSkillSlots?.[tier] ?? 2;
+    return `${HERO_TEMPLATES[heroId]?.name ?? heroId} ${SKILL_GRADE_TIER_LABELS[tier]} 슬롯 확장 완료! (${newSlots}슬롯 · ${GRADE_SLOT_ITEM_LABELS[tier]} 1개 소모)`;
+  };
+
+  const handleResetHeroGradeSkills = (heroId: string): string => {
+    const h = save.roster[heroId];
+    if (!h) return '장수를 찾을 수 없습니다.';
+    const preview = resetHeroGradeSkills({
+      hero: h,
+      storedSkillBooks: save.storedSkillBooks ?? {},
+    });
+    if (!preview.ok) return preview.reason ?? '초기화할 등급 스킬이 없습니다.';
+    playSfx('select');
+    setSave((prev) => {
+      const cur = prev.roster[heroId];
+      if (!cur) return prev;
+      const latest = resetHeroGradeSkills({
+        hero: cur,
+        storedSkillBooks: prev.storedSkillBooks ?? {},
+      });
+      if (!latest.ok) return prev;
+      return {
+        ...prev,
+        storedSkillBooks: latest.nextStoredSkillBooks,
+        roster: {
+          ...prev.roster,
+          [heroId]: latest.nextHero,
+        },
+      };
+    });
+    return `${HERO_TEMPLATES[heroId]?.name ?? heroId} 등급 스킬 ${preview.refundedCount}개 초기화 완료! (비서로 창고 반환)`;
   };
 
   const handleToggleTrainingSkill = (heroId: string, skillId: string) => {
@@ -5758,6 +5909,764 @@ export default function App() {
     };
   };
 
+  const handleUpdateTrainingSeasonUi = (patch: Partial<TrainingSeasonState>) => {
+    setSave((prev) => {
+      const cur = normalizeTrainingSeasonState(prev.trainingSeasonState, prev.roster, prev.deployedIds);
+      return {
+        ...prev,
+        trainingSeasonState: {
+          ...cur,
+          ...patch,
+        },
+      };
+    });
+  };
+
+  const handleToggleTrainingSquadHero = (squadIdx: 1 | 2 | 3 | 4, heroId: string): { ok: boolean; message: string } => {
+    const hero = save.roster[heroId];
+    const hName = HERO_TEMPLATES[heroId]?.name ?? heroId;
+    if (!hero) return { ok: false, message: '장수를 찾을 수 없습니다.' };
+    const curSeason = normalizeTrainingSeasonState(save.trainingSeasonState, save.roster, save.deployedIds);
+    const curList = curSeason.squads[squadIdx] ?? [];
+    const exists = curList.includes(heroId);
+    if (!exists && curList.length >= 5) {
+      return { ok: false, message: `제${squadIdx}편대는 최대 5명까지 편성할 수 있습니다.` };
+    }
+    playSfx('select');
+    setSave((prev) => {
+      const s = normalizeTrainingSeasonState(prev.trainingSeasonState, prev.roster, prev.deployedIds);
+      const list = s.squads[squadIdx] ?? [];
+      const nextList = list.includes(heroId)
+        ? list.filter((id) => id !== heroId)
+        : list.length < 5
+        ? [...list, heroId]
+        : list;
+      return {
+        ...prev,
+        trainingSeasonState: {
+          ...s,
+          squads: {
+            ...s.squads,
+            [squadIdx]: nextList,
+          },
+        },
+      };
+    });
+    return {
+      ok: true,
+      message: exists
+        ? `[${hName}] 장수를 ${squadIdx}편대에서 제외했습니다.`
+        : `[${hName}] 장수를 ${squadIdx}편대에 편성했습니다.`,
+    };
+  };
+
+  const handleClaimTrainingTreasury = (): { ok: boolean; message: string } => {
+    const cur = normalizeTrainingSeasonState(save.trainingSeasonState, save.roster, save.deployedIds);
+    if (cur.treasuryClaimCount <= 0) {
+      return { ok: false, message: '현재 수령 가능한 화수분 보상이 없습니다. (리셋 또는 전장 승리로 충전)' };
+    }
+    const rewardGold = 450 + cur.weekIndex * 50;
+    const rewardTokens = 20 + cur.weekIndex * 4;
+    playSfx('victory');
+    setSave((prev) => {
+      const s = normalizeTrainingSeasonState(prev.trainingSeasonState, prev.roster, prev.deployedIds);
+      if (s.treasuryClaimCount <= 0) return prev;
+      const inv = normalizeTrainingNurtureInventory(prev.trainingNurtureInventory);
+      const scrollFid = FORMATION_GRID_ORDER[(prev.day + s.weekIndex) % FORMATION_GRID_ORDER.length];
+      return {
+        ...prev,
+        gold: prev.gold + rewardGold,
+        trainingTokens: (prev.trainingTokens ?? 0) + rewardTokens,
+        trainingNurtureInventory: {
+          ...inv,
+          formationScrolls: {
+            ...inv.formationScrolls,
+            [scrollFid]: (inv.formationScrolls[scrollFid] ?? 0) + 1,
+          },
+          attrBooks: {
+            ...inv.attrBooks,
+            attr_ldr_low: (inv.attrBooks.attr_ldr_low ?? 0) + 1,
+            attr_fame_low: (inv.attrBooks.attr_fame_low ?? 0) + 1,
+          },
+        },
+        trainingSeasonState: {
+          ...s,
+          treasuryClaimCount: Math.max(0, s.treasuryClaimCount - 1),
+        },
+      };
+    });
+    return {
+      ok: true,
+      message: `화수분 보상 수령! (은화 +${rewardGold.toLocaleString()} · 연무 증표 +${rewardTokens} · 진형서·속성서 각 +1)`,
+    };
+  };
+
+  const handleResetTrainingSeason = (): { ok: boolean; message: string } => {
+    playSfx('combo');
+    setSave((prev) => {
+      const s = normalizeTrainingSeasonState(prev.trainingSeasonState, prev.roster, prev.deployedIds);
+      const inv = normalizeTrainingNurtureInventory(prev.trainingNurtureInventory);
+      return {
+        ...prev,
+        trainingSeasonState: {
+          ...s,
+          weekIndex: s.weekIndex + 1,
+          lastResetDay: prev.day,
+          treasuryClaimCount: Math.min(s.treasuryCap, s.treasuryClaimCount + 1),
+        },
+        trainingNurtureInventory: {
+          ...inv,
+          attrBooks: {
+            ...inv.attrBooks,
+            attr_exp_low: (inv.attrBooks.attr_exp_low ?? 0) + 1,
+          },
+        },
+      };
+    });
+    return {
+      ok: true,
+      message: '연무장 시즌 회차 갱신! 화수분 보상 충전 및 초급 경험서 +1 지급 완료.',
+    };
+  };
+
+  const handleLearnOrUpgradeTrainingSkillDirect = (
+    heroId: string,
+    skillId: string,
+    mode: 'BOOK' | 'BUY' = 'BOOK'
+  ): { ok: boolean; message: string } => {
+    const hero = save.roster[heroId];
+    const tpl = HERO_TEMPLATES[heroId];
+    const sk = SKILLS[skillId] ?? TRAINING_GROUND_SKILLS[skillId];
+    if (!hero || !tpl || !sk) {
+      return { ok: false, message: '대상 장수 또는 연무장 스킬을 찾을 수 없습니다.' };
+    }
+    const stored = save.storedTrainingSkillBooks ?? {};
+    const gradeOrder: SkillBookGrade[] = ['LEGEND', 'S', 'A', 'B', 'C'];
+    const ownedGrade = gradeOrder.find((g) => (stored[makeSkillBookKey(skillId, g)] ?? 0) > 0);
+    if (mode === 'BOOK' && ownedGrade) {
+      const msg = handleUseStoredTrainingBook(skillId, ownedGrade, heroId);
+      return { ok: true, message: msg };
+    }
+    const directCost = getTrainingSkillDirectCost(skillId);
+    if (save.gold < directCost.gold || (save.trainingTokens ?? 0) < directCost.tokens) {
+      return {
+        ok: false,
+        message: `[${sk.name}] 직접 연마 비용이 부족합니다. (필요: 은화 ${directCost.gold} · 증표 ${directCost.tokens})`,
+      };
+    }
+    const learned = hero.learnedTrainingSkillIds ?? [];
+    const equipped = hero.equippedTrainingSkillIds ?? [];
+    const alreadyLearned = learned.includes(skillId);
+    const curLv = hero.skillLevels?.[skillId] ?? 1;
+    const maxLv = getSkillMaxLevel(sk);
+    if (alreadyLearned && curLv >= maxLv) {
+      return { ok: false, message: `[${sk.name}] 스킬은 이미 최대 등급(LV.${maxLv})입니다.` };
+    }
+    playSfx(alreadyLearned ? 'levelup' : 'combo');
+    setSave((prev) => {
+      const h = prev.roster[heroId];
+      if (!h || prev.gold < directCost.gold || (prev.trainingTokens ?? 0) < directCost.tokens) return prev;
+      const nextLearned = deduplicateSkillIdsPreservingOrder([...(h.learnedTrainingSkillIds ?? []), skillId]);
+      const prevEq = h.equippedTrainingSkillIds ?? [];
+      const nextEquipped = prevEq.includes(skillId)
+        ? prevEq
+        : prevEq.length < MAX_TRAINING_SKILLS
+        ? deduplicateSkillIdsPreservingOrder([...prevEq, skillId])
+        : prevEq;
+      const prevLv = h.skillLevels?.[skillId] ?? 0;
+      const nextLv = alreadyLearned ? Math.min(maxLv, Math.max(1, prevLv) + 1) : Math.max(1, prevLv);
+      const curDrills = normalizeDailyTrainingDrills(prev.dailyTrainingDrills);
+      return {
+        ...prev,
+        gold: prev.gold - directCost.gold,
+        trainingTokens: (prev.trainingTokens ?? 0) - directCost.tokens,
+        dailyTrainingDrills: {
+          ...curDrills,
+          upgradesDone: curDrills.upgradesDone + 1,
+        },
+        roster: {
+          ...prev.roster,
+          [heroId]: {
+            ...h,
+            learnedTrainingSkillIds: nextLearned,
+            equippedTrainingSkillIds: nextEquipped,
+            skillLevels: {
+              ...(h.skillLevels ?? {}),
+              [skillId]: nextLv,
+            },
+          },
+        },
+      };
+    });
+    return {
+      ok: true,
+      message: alreadyLearned
+        ? `${tpl.name}의 연무 스킬 [${sk.name}] 강화 완료! (연무장 전용)`
+        : `${tpl.name}에게 연무 스킬 [${sk.name}] 배양 완료! (연무장 전용)`,
+    };
+  };
+
+  const handleSaveCustomSkillCategory = (
+    categoryId: string,
+    name: string,
+    skillIds: string[]
+  ): { ok: boolean; message: string } => {
+    const cleanName = name.trim() || '커스텀 분류';
+    const cleanIds = Array.from(new Set(skillIds)).filter((id) => TRAINING_GROUND_SKILL_IDS.includes(id));
+    playSfx('select');
+    setSave((prev) => {
+      const cur = normalizeTrainingSeasonState(prev.trainingSeasonState, prev.roster, prev.deployedIds);
+      const exists = cur.customSkillCategories.some((c) => c.id === categoryId);
+      const nextCats = exists
+        ? cur.customSkillCategories.map((c) =>
+            c.id === categoryId ? { ...c, name: cleanName, skillIds: cleanIds } : c
+          )
+        : [...cur.customSkillCategories, { id: categoryId, name: cleanName, skillIds: cleanIds }];
+      return {
+        ...prev,
+        trainingSeasonState: {
+          ...cur,
+          customSkillCategories: nextCats,
+        },
+      };
+    });
+    return { ok: true, message: `[${cleanName}] 분류 저장 완료 (${cleanIds.length}종)` };
+  };
+
+  const handleAddCustomSkillCategory = (name?: string): { ok: boolean; categoryId: string; message: string } => {
+    const cur = normalizeTrainingSeasonState(save.trainingSeasonState, save.roster, save.deployedIds);
+    const nextIdx = cur.customSkillCategories.length + 1;
+    const nextId = `custom_${Date.now().toString(36)}_${nextIdx}`;
+    const nextName = (name?.trim() || `커스텀 분류${nextIdx}`);
+    playSfx('select');
+    setSave((prev) => {
+      const s = normalizeTrainingSeasonState(prev.trainingSeasonState, prev.roster, prev.deployedIds);
+      return {
+        ...prev,
+        trainingSeasonState: {
+          ...s,
+          customSkillCategories: [
+            ...s.customSkillCategories,
+            { id: nextId, name: nextName, skillIds: [] },
+          ],
+        },
+      };
+    });
+    return { ok: true, categoryId: nextId, message: `[${nextName}] 분류를 추가했습니다.` };
+  };
+
+  const handleNurtureTrainingFormation = (
+    heroId: string,
+    fid: FormationId,
+    mode: 'SCROLL' | 'BUY' = 'SCROLL'
+  ): { ok: boolean; message: string } => {
+    const hero = save.roster[heroId];
+    const tpl = HERO_TEMPLATES[heroId];
+    const fDef = FORMATIONS[fid];
+    if (!hero || !tpl || !fDef) {
+      return { ok: false, message: '대상 장수 또는 진형을 찾을 수 없습니다.' };
+    }
+    const curLv = Math.max(0, Math.floor(hero.trainingFormationLevels?.[fid] ?? 0));
+    if (curLv >= MAX_TRAINING_FORMATION_LEVEL) {
+      return { ok: false, message: `[${fDef.name}]은(는) 이미 연무장 최고 등급(Lv.${MAX_TRAINING_FORMATION_LEVEL})입니다.` };
+    }
+    const inv = normalizeTrainingNurtureInventory(save.trainingNurtureInventory);
+    const scrollQty = inv.formationScrolls[fid] ?? 0;
+    const useScroll = mode === 'SCROLL' && scrollQty > 0;
+    const goldCost = useScroll ? TRAINING_FORMATION_NURTURE_GOLD_COST : TRAINING_FORMATION_SCROLL_SHOP_COST.gold;
+    const tokenCost = useScroll ? 0 : TRAINING_FORMATION_SCROLL_SHOP_COST.tokens;
+    if (save.gold < goldCost || (save.trainingTokens ?? 0) < tokenCost) {
+      return {
+        ok: false,
+        message: `[${fDef.name}] 배양·강화 비용이 부족합니다. (은화 ${goldCost}${tokenCost > 0 ? ` · 증표 ${tokenCost}` : ''})`,
+      };
+    }
+    playSfx('levelup');
+    setSave((prev) => {
+      const h = prev.roster[heroId];
+      if (!h) return prev;
+      const curInv = normalizeTrainingNurtureInventory(prev.trainingNurtureInventory);
+      const curQty = curInv.formationScrolls[fid] ?? 0;
+      const reallyUseScroll = mode === 'SCROLL' && curQty > 0;
+      const gReq = reallyUseScroll ? TRAINING_FORMATION_NURTURE_GOLD_COST : TRAINING_FORMATION_SCROLL_SHOP_COST.gold;
+      const tReq = reallyUseScroll ? 0 : TRAINING_FORMATION_SCROLL_SHOP_COST.tokens;
+      if (prev.gold < gReq || (prev.trainingTokens ?? 0) < tReq) return prev;
+      const hLv = Math.max(0, Math.floor(h.trainingFormationLevels?.[fid] ?? 0));
+      if (hLv >= MAX_TRAINING_FORMATION_LEVEL) return prev;
+      const nextScrolls = { ...curInv.formationScrolls };
+      if (reallyUseScroll) {
+        nextScrolls[fid] = Math.max(0, curQty - 1);
+      }
+      const curDrills = normalizeDailyTrainingDrills(prev.dailyTrainingDrills);
+      return {
+        ...prev,
+        gold: prev.gold - gReq,
+        trainingTokens: (prev.trainingTokens ?? 0) - tReq,
+        trainingNurtureInventory: {
+          ...curInv,
+          formationScrolls: nextScrolls,
+        },
+        dailyTrainingDrills: {
+          ...curDrills,
+          upgradesDone: curDrills.upgradesDone + 1,
+        },
+        roster: {
+          ...prev.roster,
+          [heroId]: {
+            ...h,
+            trainingFormationLevels: {
+              ...(h.trainingFormationLevels ?? {}),
+              [fid]: hLv + 1,
+            },
+          },
+        },
+      };
+    });
+    const nextLv = curLv + 1;
+    return {
+      ok: true,
+      message: `${tpl.name}의 [${fDef.name}] ${curLv === 0 ? '배양' : '강화'} 완료! (연무 Lv.${nextLv}/${MAX_TRAINING_FORMATION_LEVEL} · 연무장 전용)`,
+    };
+  };
+
+  const handleUseTrainingAttrBook = (
+    heroId: string,
+    bookId: TrainingAttrBookId,
+    mode: 'OWNED' | 'BUY' = 'OWNED'
+  ): { ok: boolean; message: string } => {
+    const hero = save.roster[heroId];
+    const tpl = HERO_TEMPLATES[heroId];
+    const def = TRAINING_ATTR_BOOK_DEFS[bookId];
+    if (!hero || !tpl || !def) {
+      return { ok: false, message: '대상 장수 또는 속성서를 찾을 수 없습니다.' };
+    }
+    if (def.statKey !== 'fame' && def.statKey !== 'exp') {
+      const raiseInfo = getSyncedHeroBookAttrRaises(hero, def.statKey);
+      if (raiseInfo.remainingRaises <= 0) {
+        return {
+          ok: false,
+          message: `해당 속성은 이미 최대 ${MAX_TRAINING_ATTR_RAISE_COUNT}회까지 배양했습니다. (병서 육성 ${raiseInfo.syncedBookRaises}회 + 연무장 ${raiseInfo.trainingRaises}회)`,
+        };
+      }
+    }
+    const inv = normalizeTrainingNurtureInventory(save.trainingNurtureInventory);
+    const ownedQty = inv.attrBooks[bookId] ?? 0;
+    const useOwned = mode === 'OWNED' && ownedQty > 0;
+    const goldCost = useOwned ? 0 : def.goldCost;
+    const tokenCost = useOwned ? 0 : def.tokenCost;
+    if (save.gold < goldCost || (save.trainingTokens ?? 0) < tokenCost) {
+      return {
+        ok: false,
+        message: `[${def.name}] 구매 비용이 부족합니다. (은화 ${goldCost} · 증표 ${tokenCost})`,
+      };
+    }
+
+    playSfx('levelup');
+    setSave((prev) => {
+      const h = prev.roster[heroId];
+      if (!h) return prev;
+      const curInv = normalizeTrainingNurtureInventory(prev.trainingNurtureInventory);
+      const qtyNow = curInv.attrBooks[bookId] ?? 0;
+      const reallyUseOwned = mode === 'OWNED' && qtyNow > 0;
+      const gReq = reallyUseOwned ? 0 : def.goldCost;
+      const tReq = reallyUseOwned ? 0 : def.tokenCost;
+      if (prev.gold < gReq || (prev.trainingTokens ?? 0) < tReq) return prev;
+
+      const nextAttrBooks = { ...curInv.attrBooks };
+      if (reallyUseOwned) {
+        nextAttrBooks[bookId] = Math.max(0, qtyNow - 1);
+      }
+
+      let nextHero: HeroInstance = { ...h };
+      if (def.statKey === 'fame') {
+        let totalFameExp = (h.trainingFameExp ?? 0) + def.gainAmount;
+        let fameLv = h.trainingFameLevel ?? 1;
+        while (totalFameExp >= 100) {
+          totalFameExp -= 100;
+          fameLv += 1;
+        }
+        nextHero = {
+          ...nextHero,
+          trainingFameLevel: fameLv,
+          trainingFameExp: totalFameExp,
+        };
+      } else if (def.statKey === 'exp') {
+        const nextExpBonus = (h.trainingExpBonus ?? 0) + def.gainAmount;
+        nextHero = {
+          ...nextHero,
+          trainingExpBonus: nextExpBonus,
+        };
+      } else {
+        const info = getSyncedHeroBookAttrRaises(h, def.statKey);
+        if (info.remainingRaises <= 0) return prev;
+        nextHero = {
+          ...nextHero,
+          trainingAttrCounts: {
+            ...(h.trainingAttrCounts ?? {}),
+            [def.statKey]: (h.trainingAttrCounts?.[def.statKey] ?? 0) + 1,
+          },
+          trainingAttrBonusStats: {
+            ...(h.trainingAttrBonusStats ?? {}),
+            [def.statKey]: (h.trainingAttrBonusStats?.[def.statKey] ?? 0) + def.gainAmount,
+          },
+        };
+      }
+
+      const curDrills = normalizeDailyTrainingDrills(prev.dailyTrainingDrills);
+      return {
+        ...prev,
+        gold: prev.gold - gReq,
+        trainingTokens: (prev.trainingTokens ?? 0) - tReq,
+        trainingNurtureInventory: {
+          ...curInv,
+          attrBooks: nextAttrBooks,
+        },
+        dailyTrainingDrills: {
+          ...curDrills,
+          upgradesDone: curDrills.upgradesDone + 1,
+        },
+        roster: {
+          ...prev.roster,
+          [heroId]: nextHero,
+        },
+      };
+    });
+
+    return {
+      ok: true,
+      message: `${tpl.name}에게 [${def.name}] 적용 완료! (${def.statKey === 'fame' ? `명성 경험 +${def.gainAmount}` : def.statKey === 'exp' ? `연무 경험 +${def.gainAmount}` : `+${def.gainAmount} 배양`} · 연무장 전용)`,
+    };
+  };
+
+  const handleQuickNurtureTrainingAttrs = (heroId: string): { ok: boolean; message: string } => {
+    const hero = save.roster[heroId];
+    const tpl = HERO_TEMPLATES[heroId];
+    if (!hero || !tpl) return { ok: false, message: '대상 장수를 찾을 수 없습니다.' };
+
+    const inv = normalizeTrainingNurtureInventory(save.trainingNurtureInventory);
+    const nextAttrBooks = { ...inv.attrBooks };
+    let workingHero: HeroInstance = {
+      ...hero,
+      trainingAttrCounts: { ...(hero.trainingAttrCounts ?? {}) },
+      trainingAttrBonusStats: { ...(hero.trainingAttrBonusStats ?? {}) },
+    };
+    let appliedCount = 0;
+
+    // Prefer highest-tier owned core attribute books up to remaining 3-raise cap
+    const sortedBooks = [...TRAINING_ATTR_BOOK_ORDER].sort((a, b) => {
+      const defA = TRAINING_ATTR_BOOK_DEFS[a];
+      const defB = TRAINING_ATTR_BOOK_DEFS[b];
+      const tierRank = { HIGH: 3, MID: 2, LOW: 1 };
+      return tierRank[defB.tier] - tierRank[defA.tier];
+    });
+
+    for (const bid of sortedBooks) {
+      const def = TRAINING_ATTR_BOOK_DEFS[bid];
+      if (def.statKey === 'fame' || def.statKey === 'exp') continue;
+      while ((nextAttrBooks[bid] ?? 0) > 0) {
+        const info = getSyncedHeroBookAttrRaises(workingHero, def.statKey);
+        if (info.remainingRaises <= 0) break;
+        nextAttrBooks[bid] = (nextAttrBooks[bid] ?? 0) - 1;
+        workingHero = {
+          ...workingHero,
+          trainingAttrCounts: {
+            ...(workingHero.trainingAttrCounts ?? {}),
+            [def.statKey]: (workingHero.trainingAttrCounts?.[def.statKey] ?? 0) + 1,
+          },
+          trainingAttrBonusStats: {
+            ...(workingHero.trainingAttrBonusStats ?? {}),
+            [def.statKey]: (workingHero.trainingAttrBonusStats?.[def.statKey] ?? 0) + def.gainAmount,
+          },
+        };
+        appliedCount += 1;
+      }
+    }
+
+    if (appliedCount === 0) {
+      return { ok: false, message: '보유 중인 속성서로 추가 배양할 수 있는 속성이 없습니다.' };
+    }
+
+    playSfx('combo');
+    setSave((prev) => {
+      const curDrills = normalizeDailyTrainingDrills(prev.dailyTrainingDrills);
+      return {
+        ...prev,
+        trainingNurtureInventory: {
+          ...normalizeTrainingNurtureInventory(prev.trainingNurtureInventory),
+          attrBooks: nextAttrBooks,
+        },
+        dailyTrainingDrills: {
+          ...curDrills,
+          upgradesDone: curDrills.upgradesDone + appliedCount,
+        },
+        roster: {
+          ...prev.roster,
+          [heroId]: workingHero,
+        },
+      };
+    });
+    return {
+      ok: true,
+      message: `${tpl.name} 단축 육성 완료! 보유 속성서 ${appliedCount}권 일괄 반영 (연무장 전용)`,
+    };
+  };
+
+  const handleUnlockTrainingSkillGlobal = (
+    heroId: string,
+    skillId: string
+  ): { ok: boolean; message: string } => {
+    const hero = save.roster[heroId];
+    const tpl = HERO_TEMPLATES[heroId];
+    const sk = SKILLS[skillId] ?? TRAINING_GROUND_SKILLS[skillId];
+    if (!hero || !tpl || !sk) return { ok: false, message: '대상 장수 또는 스킬을 찾을 수 없습니다.' };
+    if (hero.trainingGlobalUnlockedSkillIds?.includes(skillId)) {
+      return { ok: false, message: `[${sk.name}]은(는) 이미 전장·시나리오 전체 해금 상태입니다.` };
+    }
+    const cost = getTrainingSkillGlobalUnlockCost(skillId, hero.skillLevels?.[skillId] ?? 1);
+    if (save.gold < cost.gold || (save.trainingTokens ?? 0) < cost.tokens) {
+      return {
+        ok: false,
+        message: `전장·시나리오 해금 비용 부족 (필요: 은화 ${cost.gold.toLocaleString()} · 연무 증표 ${cost.tokens})`,
+      };
+    }
+    playSfx('combo');
+    setSave((prev) => {
+      const h = prev.roster[heroId];
+      if (!h || h.trainingGlobalUnlockedSkillIds?.includes(skillId)) return prev;
+      if (prev.gold < cost.gold || (prev.trainingTokens ?? 0) < cost.tokens) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - cost.gold,
+        trainingTokens: (prev.trainingTokens ?? 0) - cost.tokens,
+        roster: {
+          ...prev.roster,
+          [heroId]: {
+            ...h,
+            trainingGlobalUnlockedSkillIds: [...(h.trainingGlobalUnlockedSkillIds ?? []), skillId],
+          },
+        },
+      };
+    });
+    return {
+      ok: true,
+      message: `${tpl.name}의 [${sk.name}] 전장·시나리오 해금 완료! (모든 전장/시나리오 적용)`,
+    };
+  };
+
+  const handleUnlockTrainingFormationGlobal = (
+    heroId: string,
+    fid: FormationId
+  ): { ok: boolean; message: string } => {
+    const hero = save.roster[heroId];
+    const tpl = HERO_TEMPLATES[heroId];
+    const fDef = FORMATIONS[fid];
+    if (!hero || !tpl || !fDef) return { ok: false, message: '대상 장수 또는 진형을 찾을 수 없습니다.' };
+    const tgLv = hero.trainingFormationLevels?.[fid] ?? 0;
+    if (tgLv <= 0) {
+      return { ok: false, message: `먼저 연무장에서 [${fDef.name}]을(를) 배양하세요.` };
+    }
+    if (hero.trainingGlobalUnlockedFormations?.includes(fid)) {
+      return { ok: false, message: `[${fDef.name}]은(는) 이미 전장·시나리오 전체 해금 상태입니다.` };
+    }
+    const cost = getTrainingFormationGlobalUnlockCost(fid, tgLv);
+    if (save.gold < cost.gold || (save.trainingTokens ?? 0) < cost.tokens) {
+      return {
+        ok: false,
+        message: `진형 전장 해금 비용 부족 (필요: 은화 ${cost.gold.toLocaleString()} · 연무 증표 ${cost.tokens})`,
+      };
+    }
+    playSfx('combo');
+    setSave((prev) => {
+      const h = prev.roster[heroId];
+      if (!h || h.trainingGlobalUnlockedFormations?.includes(fid)) return prev;
+      if (prev.gold < cost.gold || (prev.trainingTokens ?? 0) < cost.tokens) return prev;
+      const curUnlocked = prev.unlockedFormations ?? STARTER_UNLOCKED_FORMATIONS;
+      return {
+        ...prev,
+        gold: prev.gold - cost.gold,
+        trainingTokens: (prev.trainingTokens ?? 0) - cost.tokens,
+        unlockedFormations: curUnlocked.includes(fid) ? curUnlocked : [...curUnlocked, fid],
+        roster: {
+          ...prev.roster,
+          [heroId]: {
+            ...h,
+            trainingGlobalUnlockedFormations: [...(h.trainingGlobalUnlockedFormations ?? []), fid],
+          },
+        },
+      };
+    });
+    return {
+      ok: true,
+      message: `${tpl.name}의 [${fDef.name}] 전장·시나리오 해금 완료! (모든 전장/시나리오 적용)`,
+    };
+  };
+
+  const handleUnlockTrainingAttrGlobal = (
+    heroId: string,
+    key: TrainingAttrUnlockKey
+  ): { ok: boolean; message: string } => {
+    const hero = save.roster[heroId];
+    const tpl = HERO_TEMPLATES[heroId];
+    if (!hero || !tpl) return { ok: false, message: '대상 장수를 찾을 수 없습니다.' };
+    if (hero.trainingAttrGlobalUnlocked?.[key]) {
+      return { ok: false, message: '이미 전장·시나리오 전체 해금 완료된 항목입니다.' };
+    }
+    const curAmount =
+      key === 'fame'
+        ? Math.max(0, (hero.trainingFameLevel ?? 1) - 1)
+        : key === 'exp'
+        ? Math.floor((hero.trainingExpBonus ?? 0) / 600)
+        : hero.trainingAttrBonusStats?.[key] ?? 0;
+    if (curAmount <= 0) {
+      return { ok: false, message: '먼저 연무장에서 해당 속성을 1회 이상 배양하세요.' };
+    }
+    const cost = getTrainingAttrGlobalUnlockCost(key, curAmount);
+    if (save.gold < cost.gold || (save.trainingTokens ?? 0) < cost.tokens) {
+      return {
+        ok: false,
+        message: `속성 전장 해금 비용 부족 (필요: 은화 ${cost.gold.toLocaleString()} · 연무 증표 ${cost.tokens})`,
+      };
+    }
+    playSfx('combo');
+    setSave((prev) => {
+      const h = prev.roster[heroId];
+      if (!h || h.trainingAttrGlobalUnlocked?.[key]) return prev;
+      if (prev.gold < cost.gold || (prev.trainingTokens ?? 0) < cost.tokens) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - cost.gold,
+        trainingTokens: (prev.trainingTokens ?? 0) - cost.tokens,
+        roster: {
+          ...prev.roster,
+          [heroId]: {
+            ...h,
+            trainingAttrGlobalUnlocked: {
+              ...(h.trainingAttrGlobalUnlocked ?? {}),
+              [key]: true,
+            },
+          },
+        },
+      };
+    });
+    return {
+      ok: true,
+      message: `${tpl.name}의 연무 속성 전장·시나리오 해금 완료!`,
+    };
+  };
+
+  const handleUnlockTrainingArmySystemGlobal = (
+    system: 'RPG_TRAITS' | 'STAT_SHOP'
+  ): { ok: boolean; message: string } => {
+    const curFlags: TrainingGlobalUnlocks = save.trainingGlobalUnlocks ?? {};
+    const already = system === 'RPG_TRAITS' ? curFlags.rpgTraitsGlobal : curFlags.statShopGlobal;
+    if (already) {
+      return { ok: false, message: '이미 모든 전장·시나리오에 해금 적용 중입니다.' };
+    }
+    const levelsMap = system === 'RPG_TRAITS' ? save.rpgTraitLevels : save.heroStatShopLevels;
+    const cost = getTrainingArmySystemGlobalUnlockCost(system, levelsMap as Record<string, number>);
+    if (save.gold < cost.gold || (save.trainingTokens ?? 0) < cost.tokens) {
+      return {
+        ok: false,
+        message: `전군 해금 비용 부족 (필요: 은화 ${cost.gold.toLocaleString()} · 연무 증표 ${cost.tokens})`,
+      };
+    }
+    playSfx('combo');
+    setSave((prev) => {
+      const flags = prev.trainingGlobalUnlocks ?? {};
+      const isDone = system === 'RPG_TRAITS' ? flags.rpgTraitsGlobal : flags.statShopGlobal;
+      if (isDone || prev.gold < cost.gold || (prev.trainingTokens ?? 0) < cost.tokens) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - cost.gold,
+        trainingTokens: (prev.trainingTokens ?? 0) - cost.tokens,
+        trainingGlobalUnlocks: {
+          ...flags,
+          ...(system === 'RPG_TRAITS' ? { rpgTraitsGlobal: true } : { statShopGlobal: true }),
+        },
+      };
+    });
+    return {
+      ok: true,
+      message:
+        system === 'RPG_TRAITS'
+          ? '전군 특성강화 전장·시나리오 전체 해금 완료! (모든 전장/시나리오 적용)'
+          : '능력 상점 강화 수치 전장·시나리오 전체 해금 완료! (모든 전장/시나리오 적용)',
+    };
+  };
+
+  const handleSaveTrainingPlan = (planName?: string): { ok: boolean; message: string } => {
+    const curSeason = normalizeTrainingSeasonState(save.trainingSeasonState, save.roster, save.deployedIds);
+    const activeIds = curSeason.squads[curSeason.activeSquadTab] ?? [];
+    const heroConfigs: Record<string, TrainingNurturePlanHeroConfig> = {};
+    for (const hid of activeIds) {
+      const h = save.roster[hid];
+      if (!h) continue;
+      heroConfigs[hid] = {
+        equippedTrainingSkillIds: [...(h.equippedTrainingSkillIds ?? [])],
+        formationId: h.formationId,
+      };
+    }
+    const idx = curSeason.savedPlans.length + 1;
+    const finalName = (planName?.trim() || `${curSeason.activeSquadTab}편대 육성 방안 ${idx}`);
+    const newPlan = {
+      id: `plan_${Date.now().toString(36)}_${idx}`,
+      name: finalName,
+      createdDay: save.day,
+      squadHeroIds: [...activeIds],
+      heroConfigs,
+    };
+    playSfx('select');
+    setSave((prev) => {
+      const s = normalizeTrainingSeasonState(prev.trainingSeasonState, prev.roster, prev.deployedIds);
+      return {
+        ...prev,
+        trainingSeasonState: {
+          ...s,
+          savedPlans: [newPlan, ...s.savedPlans].slice(0, 6),
+        },
+      };
+    });
+    return { ok: true, message: `[${finalName}] 편대·육성 방안 저장 완료!` };
+  };
+
+  const handleLoadTrainingPlan = (planId: string): { ok: boolean; message: string } => {
+    const curSeason = normalizeTrainingSeasonState(save.trainingSeasonState, save.roster, save.deployedIds);
+    const plan = curSeason.savedPlans.find((p) => p.id === planId);
+    if (!plan) return { ok: false, message: '저장된 방안을 찾을 수 없습니다.' };
+    playSfx('levelup');
+    setSave((prev) => {
+      const s = normalizeTrainingSeasonState(prev.trainingSeasonState, prev.roster, prev.deployedIds);
+      const nextRoster = { ...prev.roster };
+      for (const [hid, cfg] of Object.entries(plan.heroConfigs)) {
+        const h = nextRoster[hid];
+        if (!h) continue;
+        const learnedSet = new Set(h.learnedTrainingSkillIds ?? []);
+        const validEq = cfg.equippedTrainingSkillIds
+          .filter((sid) => learnedSet.has(sid))
+          .slice(0, MAX_TRAINING_SKILLS);
+        nextRoster[hid] = {
+          ...h,
+          equippedTrainingSkillIds: validEq,
+          ...(cfg.formationId && cfg.formationId in FORMATIONS ? { formationId: cfg.formationId } : {}),
+        };
+      }
+      const sourceIds = plan.squadHeroIds ?? Object.keys(plan.heroConfigs);
+      const validSquad = sourceIds.filter((id: string) => Boolean(nextRoster[id])).slice(0, 5);
+      return {
+        ...prev,
+        roster: nextRoster,
+        trainingSeasonState: {
+          ...s,
+          squads: {
+            ...s.squads,
+            [s.activeSquadTab]: validSquad.length > 0 ? validSquad : s.squads[s.activeSquadTab],
+          },
+        },
+      };
+    });
+    return { ok: true, message: `[${plan.name}] 육성 방안 불러오기 완료!` };
+  };
+
   const handleDiplomacyNegotiate = (
     factionId: DiplomacyFactionId,
     actionId: DiplomacyActionId
@@ -6361,110 +7270,6 @@ export default function App() {
     return `${HERO_TEMPLATES[heroId]?.name ?? heroId} 치명타 초기화 완료! (금화 +${spent} 반환)`;
   };
 
-  const handlePromoteRankOnlyMaster = (heroId: string): string => {
-    if (getHeroMasterCategory(heroId) !== 'RANK_ONLY') {
-      return '일반 명장 등급 장수만 승급할 수 있습니다.';
-    }
-    const hero = save.roster[heroId];
-    const hName = HERO_TEMPLATES[heroId]?.name ?? heroId;
-    if (!hero) return `${hName}을(를) 아직 등용하지 않았습니다.`;
-    const curRank = getRankOnlyMasterLevel(hero);
-    const nextDef = getNextRankOnlyMasterRankDef(curRank);
-    if (!nextDef) return `${hName} 등급이 이미 최고 단계(극)에 도달했습니다.`;
-    if (save.gold < nextDef.goldCost) {
-      return `금화가 부족합니다. (필요 ${nextDef.goldCost} · 보유 ${save.gold})`;
-    }
-    if (nextDef.costType === 'SHARD') {
-      const shards = save.heroMaterials[heroId] ?? 0;
-      if (shards < nextDef.costCount) {
-        return `${hName} 조각이 부족합니다. (필요 ${nextDef.costCount}개 · 보유 ${shards}개)`;
-      }
-    } else {
-      const tokens = save.warlordFactionTokens ?? 0;
-      if (tokens < nextDef.costCount) {
-        return `진영 인장이 부족합니다. (필요 ${nextDef.costCount}개 · 보유 ${tokens}개)`;
-      }
-    }
-    playSfx('combo');
-    setSave((prev) => {
-      const curHero = prev.roster[heroId];
-      if (!curHero) return prev;
-      const r = getRankOnlyMasterLevel(curHero);
-      const nDef = getNextRankOnlyMasterRankDef(r);
-      if (!nDef || prev.gold < nDef.goldCost) return prev;
-      if (nDef.costType === 'SHARD') {
-        const shards = prev.heroMaterials[heroId] ?? 0;
-        if (shards < nDef.costCount) return prev;
-        return {
-          ...prev,
-          gold: prev.gold - nDef.goldCost,
-          heroMaterials: {
-            ...prev.heroMaterials,
-            [heroId]: shards - nDef.costCount,
-          },
-          roster: {
-            ...prev.roster,
-            [heroId]: {
-              ...curHero,
-              masterRankOnlyLevel: nDef.rank,
-            },
-          },
-        };
-      }
-      const tokens = prev.warlordFactionTokens ?? 0;
-      if (tokens < nDef.costCount) return prev;
-      return {
-        ...prev,
-        gold: prev.gold - nDef.goldCost,
-        warlordFactionTokens: tokens - nDef.costCount,
-        roster: {
-          ...prev.roster,
-          [heroId]: {
-            ...curHero,
-            masterRankOnlyLevel: nDef.rank,
-          },
-        },
-      };
-    });
-    return `${hName} 명장 등급 승급 완료! (${nextDef.titleSuffix})`;
-  };
-
-  const handleResetRankOnlyMaster = (heroId: string): string => {
-    if (getHeroMasterCategory(heroId) !== 'RANK_ONLY') {
-      return '일반 명장 등급 장수만 초기화할 수 있습니다.';
-    }
-    const hero = save.roster[heroId];
-    const hName = HERO_TEMPLATES[heroId]?.name ?? heroId;
-    if (!hero) return `${hName}을(를) 아직 등용하지 않았습니다.`;
-    const totals = getRankOnlyMasterSpentTotals(hero);
-    if (totals.shardsSpent === 0 && totals.factionTokensSpent === 0 && totals.goldSpent === 0) {
-      return `초기화할 ${hName} 명장 등급 내역이 없습니다.`;
-    }
-    playSfx('select');
-    setSave((prev) => {
-      const curHero = prev.roster[heroId];
-      if (!curHero) return prev;
-      const refund = getRankOnlyMasterSpentTotals(curHero);
-      return {
-        ...prev,
-        gold: prev.gold + refund.goldSpent,
-        warlordFactionTokens: (prev.warlordFactionTokens ?? 0) + refund.factionTokensSpent,
-        heroMaterials: {
-          ...prev.heroMaterials,
-          [heroId]: (prev.heroMaterials[heroId] ?? 0) + refund.shardsSpent,
-        },
-        roster: {
-          ...prev.roster,
-          [heroId]: {
-            ...curHero,
-            masterRankOnlyLevel: 0,
-          },
-        },
-      };
-    });
-    return `${hName} 등급 초기화 완료! (금화 +${totals.goldSpent} · 조각 +${totals.shardsSpent} · 인장 +${totals.factionTokensSpent})`;
-  };
-
   const handleTrainFormationDoctrine = (formationId: FormationId, booksCount: 1 | 5): string => {
     const owned = save.formationDoctrineBooks ?? 0;
     if (owned <= 0) {
@@ -6952,6 +7757,7 @@ export default function App() {
       rouletteFeaturedItemIds: save.rouletteFeaturedItemIds,
       inventory: save.inventory,
       storedSkillBooks: save.storedSkillBooks ?? {},
+      gradeSlotItems: save.gradeSlotItems,
       orbBag: save.orbBag,
       droppedMilitaryBooks: save.droppedMilitaryBooks,
     });
@@ -6973,6 +7779,7 @@ export default function App() {
       if (prev.gold < price) return prev;
       const nextInv = [...prev.inventory];
       const nextBooks = { ...(prev.storedSkillBooks ?? {}) };
+      const nextGradeSlotItems = normalizeGradeSlotItems(prev.gradeSlotItems);
       const nextBag = normalizeOrbBag(prev.orbBag);
       const nextMbs = {
         LOW: prev.droppedMilitaryBooks?.LOW ?? 0,
@@ -6992,6 +7799,8 @@ export default function App() {
         } else if (res.kind === 'SKILL_BOOK' && res.skillId && res.skillGrade) {
           const bk = `${res.skillId}__${res.skillGrade}`;
           nextBooks[bk] = (nextBooks[bk] ?? 0) + 1;
+        } else if (res.kind === 'GRADE_SLOT_ITEM' && res.slotTier) {
+          nextGradeSlotItems[res.slotTier] = (nextGradeSlotItems[res.slotTier] ?? 0) + 1;
         } else if (res.kind === 'ORB' && res.orbGrade) {
           nextBag[res.orbGrade] = (nextBag[res.orbGrade] ?? 0) + 1;
         } else if (res.kind === 'MILITARY_BOOK' && res.militaryBookGrade) {
@@ -7004,6 +7813,7 @@ export default function App() {
         gold: prev.gold - price,
         inventory: nextInv,
         storedSkillBooks: nextBooks,
+        gradeSlotItems: nextGradeSlotItems,
         orbBag: nextBag,
         droppedMilitaryBooks: nextMbs,
         rouletteFeaturedItemIds: preview.nextRouletteFeaturedItemIds,
@@ -8605,6 +9415,8 @@ export default function App() {
               citadelGovernance={citadelGovernance}
               threeExcellencies={save.threeExcellencies}
               formationDoctrineStates={save.formationDoctrineStates}
+              trainingGlobalUnlocks={save.trainingGlobalUnlocks}
+              unlockedFormations={save.unlockedFormations ?? STARTER_UNLOCKED_FORMATIONS}
               compact={isPhoneViewport}
               forcedLandscape={forcedLandscape}
               onToggleForcedLandscape={() => setForcedLandscape((v) => !v)}
@@ -8833,6 +9645,7 @@ export default function App() {
                   familyUnionBonuses={familyUnionEval.bonuses}
                   citadelGovernance={citadelGovernance}
                   threeExcellencies={save.threeExcellencies}
+                  trainingGlobalUnlocks={save.trainingGlobalUnlocks}
                   compact={isPhoneViewport}
                   onChangeOrPromoteClass={handleChangeOrPromoteClass}
                   onPromoteHero={handlePromoteHeroGrade}
@@ -8844,8 +9657,11 @@ export default function App() {
                   onLoadFormationPreset={handleLoadFormationPreset}
                   onTrainElement={handleTrainElement}
                   onToggleSkill={handleToggleSkill}
-                  onToggleNurtureSkill={handleToggleNurtureSkill}
-                  onUnlockNurtureSkillEarly={handleUnlockNurtureSkillEarly}
+                  storedSkillBooks={save.storedSkillBooks ?? {}}
+                  gradeSlotItems={normalizeGradeSlotItems(save.gradeSlotItems)}
+                  onUseStoredSkillBook={handleUseStoredSkillBook}
+                  onExpandGradeSlot={handleExpandGradeSkillSlot}
+                  onResetHeroGradeSkills={handleResetHeroGradeSkills}
                   onToggleTrainingSkill={handleToggleTrainingSkill}
                   onUpgradeSkill={handleUpgradeSkill}
                   onAwakenTrait={handleAwakenTrait}
@@ -8920,8 +9736,6 @@ export default function App() {
                   onResetAttrKeywords={handleResetAttrKeywords}
                   onAcquireCritTraits={handleAcquireCritTraits}
                   onResetCritTraits={handleResetCritTraits}
-                  onPromoteRankOnlyMaster={handlePromoteRankOnlyMaster}
-                  onResetRankOnlyMaster={handleResetRankOnlyMaster}
                   onTrainFormationDoctrine={handleTrainFormationDoctrine}
                   onCycleFormationDoctrineVariant={handleCycleFormationDoctrineVariant}
                   onSetFormationAcquisitionSlot={handleSetFormationAcquisitionSlot}
@@ -8949,6 +9763,7 @@ export default function App() {
                     save.droppedMilitaryBooks ?? { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 }
                   }
                   storedSkillBooks={save.storedSkillBooks ?? {}}
+                  gradeSlotItems={normalizeGradeSlotItems(save.gradeSlotItems)}
                   dismantledSkillFragments={save.dismantledSkillFragments ?? 0}
                   specialRegiments={save.specialRegiments}
                   strategicFlags={save.strategicFlags}
@@ -9064,6 +9879,13 @@ export default function App() {
                   trainingMasteryClaims={save.trainingMasteryClaims ?? []}
                   dailyTrainingDrills={normalizeDailyTrainingDrills(save.dailyTrainingDrills)}
                   trainingDummyRecords={save.trainingDummyRecords}
+                  trainingSeasonState={normalizeTrainingSeasonState(
+                    save.trainingSeasonState,
+                    save.roster,
+                    save.deployedIds
+                  )}
+                  trainingNurtureInventory={normalizeTrainingNurtureInventory(save.trainingNurtureInventory)}
+                  trainingGlobalUnlocks={save.trainingGlobalUnlocks ?? { rpgTraitsGlobal: false, statShopGlobal: false }}
                   saveSnapshot={save}
                   compact={isPhoneViewport}
                   onLaunchTrainingBattle={handleLaunchTrainingBattle}
@@ -9088,6 +9910,22 @@ export default function App() {
                   onRecordDummyStrike={handleRecordDummyStrike}
                   onRecordSimRun={handleRecordSimRun}
                   onClaimDailyTrainingDrill={handleClaimDailyTrainingDrill}
+                  onUpdateTrainingSeasonUi={handleUpdateTrainingSeasonUi}
+                  onToggleTrainingSquadHero={handleToggleTrainingSquadHero}
+                  onClaimTrainingTreasury={handleClaimTrainingTreasury}
+                  onResetTrainingSeason={handleResetTrainingSeason}
+                  onLearnOrUpgradeTrainingSkillDirect={handleLearnOrUpgradeTrainingSkillDirect}
+                  onSaveCustomSkillCategory={handleSaveCustomSkillCategory}
+                  onAddCustomSkillCategory={handleAddCustomSkillCategory}
+                  onNurtureTrainingFormation={handleNurtureTrainingFormation}
+                  onUseTrainingAttrBook={handleUseTrainingAttrBook}
+                  onQuickNurtureTrainingAttrs={handleQuickNurtureTrainingAttrs}
+                  onUnlockTrainingSkillGlobal={handleUnlockTrainingSkillGlobal}
+                  onUnlockTrainingFormationGlobal={handleUnlockTrainingFormationGlobal}
+                  onUnlockTrainingAttrGlobal={handleUnlockTrainingAttrGlobal}
+                  onUnlockTrainingArmySystemGlobal={handleUnlockTrainingArmySystemGlobal}
+                  onSaveTrainingPlan={handleSaveTrainingPlan}
+                  onLoadTrainingPlan={handleLoadTrainingPlan}
                   onBackToCitadel={() => setActiveTab('CITADEL')}
                   onOpenHeroRoster={() => setActiveTab('ROSTER')}
                   onOpenMarket={() => setActiveTab('ARMORY')}
@@ -9102,6 +9940,7 @@ export default function App() {
                   fame={save.fame}
                   inventory={save.inventory}
                   storedSkillBooks={save.storedSkillBooks ?? {}}
+                  gradeSlotItems={normalizeGradeSlotItems(save.gradeSlotItems)}
                   horseItems={save.horseItems ?? normalizeHorseItems(undefined)}
                   orbBag={save.orbBag ?? normalizeOrbBag()}
                   rouletteFeaturedItemIds={save.rouletteFeaturedItemIds}

@@ -15,6 +15,7 @@ import {
 } from '../data/gameData';
 import {
   getArmyRpgTraitTotals,
+  getHeroActiveTrainingSkillIdsForScope,
   TRAINING_BATTLEFIELD_BUFFS,
 } from '../data/trainingOverhaulData';
 import {
@@ -53,6 +54,7 @@ import {
   SpecialTalismanState,
   StrategicFlagState,
   TerrainType,
+  TrainingGlobalUnlocks,
   TrainingSupplyId,
   TroopClassId,
   WarArtState,
@@ -116,6 +118,7 @@ import {
   getSkillPowerMultiplier,
   getSkillStageDamagePct,
   getSpecialRegimentBonusesForLevel,
+  normalizeHeroBaseSkills,
   getSquadSynergySummary,
   getStrategicFlagBonusesForLevel,
   getStrategyDebuffMitigation,
@@ -192,10 +195,15 @@ function makeSimHero(
 ): HeroInstance {
   const tpl = HERO_TEMPLATES[id];
   const cls = opts.troopClass ?? tpl.defaultClass;
-  const skillIds = [...new Set([...tpl.startingSkills, ...(opts.extraSkills ?? [])])].slice(0, MAX_EQUIPPED_SKILLS);
+  const baseSkillIds = normalizeHeroBaseSkills({ id, troopClass: cls });
+  const baseSet = new Set(baseSkillIds);
+  const gradeSkillIds = [...new Set(opts.extraSkills ?? [])]
+    .filter((sid) => !baseSet.has(sid))
+    .slice(0, MAX_EQUIPPED_SKILLS);
   const skLv = opts.skillLv ?? 1;
   const skillLevels: Record<string, number> = { [tpl.signatureSkillId]: skLv };
-  for (const s of skillIds) skillLevels[s] = skLv;
+  for (const s of baseSkillIds) skillLevels[s] = skLv;
+  for (const s of gradeSkillIds) skillLevels[s] = skLv;
   const b = opts.bookEach ?? 0;
 
   return {
@@ -214,8 +222,9 @@ function makeSimHero(
     troopClass: cls,
     unlockedClasses: [tpl.defaultClass, cls],
     equippedItems: {},
-    equippedSkillIds: skillIds,
-    learnedSkillIds: skillIds,
+    baseSkillIds,
+    equippedSkillIds: gradeSkillIds,
+    learnedSkillIds: gradeSkillIds,
     skillLevels,
     activeTraits: [
       ...tpl.innateTraits,
@@ -269,6 +278,8 @@ export interface SimPartyPreset {
   masterEmblems?: Record<string, MasterEmblemState>;
   specialTalismans?: Record<string, SpecialTalismanState>;
   citadelGovernance?: CitadelGovernanceOptions;
+  trainingGlobalUnlocks?: TrainingGlobalUnlocks;
+  unlockedFormations?: FormationId[];
   bondLevel: 0 | 1 | 2 | 3;
 }
 
@@ -616,7 +627,10 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     HEXAGRAM: preset.formationLevel,
     IRON_BUCKET: preset.formationLevel,
   };
-  const rpgTotals = getArmyRpgTraitTotals(preset.rpgTraitLevels);
+  const battleScope: 'TRAINING' | 'GLOBAL' = mission.isTrainingBattlefield ? 'TRAINING' : 'GLOBAL';
+  const allowRpgTraits =
+    battleScope === 'TRAINING' || Boolean(preset.trainingGlobalUnlocks?.rpgTraitsGlobal);
+  const rpgTotals = getArmyRpgTraitTotals(allowRpgTraits ? preset.rpgTraitLevels : undefined);
   const tbBuff = mission.trainingBattlefieldBuffId
     ? TRAINING_BATTLEFIELD_BUFFS[mission.trainingBattlefieldBuffId]
     : undefined;
@@ -702,6 +716,10 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       masterEmblems: preset.masterEmblems,
       specialTalismans: preset.specialTalismans,
       citadelGovernance: preset.citadelGovernance,
+      battleScope,
+      trainingGlobalUnlocks: preset.trainingGlobalUnlocks,
+      unlockedFormations: preset.unlockedFormations,
+      formationLevels,
     });
     const masterEligible = isMasterEligibleHero(slot.heroId);
     const masterSkillId = masterEligible ? getMasterSkillMeta(slot.heroId).id : '';
@@ -846,11 +864,11 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       equippedFlagTemplateId,
       equippedTemplateIds,
     });
-    const nurtureGrantedSkills = hero.equippedNurtureSkillIds ?? [];
-    const trainingGrantedSkills = hero.equippedTrainingSkillIds ?? [];
+    const baseGrantedSkills = normalizeHeroBaseSkills(hero);
+    const trainingGrantedSkills = getHeroActiveTrainingSkillIdsForScope(hero, battleScope);
     const mergedEquippedSkills = [
       ...new Set([
-        ...nurtureGrantedSkills,
+        ...baseGrantedSkills,
         ...hero.equippedSkillIds,
         ...trainingGrantedSkills,
         ...(masterEligible && masterSkillId ? [masterSkillId] : []),
@@ -862,7 +880,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     const heroSkillLevels = { ...hero.skillLevels };
     if (masterEligible && masterSkillId) heroSkillLevels[masterSkillId] = 1;
     for (const rsid of [
-      ...nurtureGrantedSkills,
+      ...baseGrantedSkills,
       ...trainingGrantedSkills,
       ...regGrantedSkills,
       ...flagGrantedSkills,
@@ -921,7 +939,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       cooldowns: {},
       statuses: initialStatuses,
       equippedSkillIds: mergedEquippedSkills,
-      equippedNurtureSkillIds: [...nurtureGrantedSkills],
+      equippedNurtureSkillIds: [],
       equippedTrainingSkillIds: [...trainingGrantedSkills],
       signatureSkillId: tpl.signatureSkillId,
       skillLevels: heroSkillLevels,

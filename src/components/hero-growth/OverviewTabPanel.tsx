@@ -25,9 +25,6 @@ import {
   FORMATION_GRID_ORDER,
   getCommanderStrengthSummary,
   getHeroMasterCategory,
-  getRankOnlyMasterBonuses,
-  getRankOnlyMasterLevel,
-  getRankOnlyMasterRankDef,
 } from '../../data/heroGrowthData';
 import { useDetailInspect } from '../../context/DetailInspectContext';
 import {
@@ -167,10 +164,6 @@ export const OverviewTabPanel: React.FC<OverviewTabPanelProps> = React.memo(
     const masterBaseTrait = getMasterBaseTrait(hero.id);
     const gongsunSkillLv = masterEligible ? getGongsunMasterSkillLevel(hero) : 1;
     const gongsunSkillDef = masterEligible ? getMasterSkillLevelDef(hero.id, gongsunSkillLv) : null;
-
-    const rankOnlyLv = masterCat === 'RANK_ONLY' ? getRankOnlyMasterLevel(hero) : 0;
-    const rankOnlyDef = getRankOnlyMasterRankDef(rankOnlyLv);
-    const rankOnlyBonuses = getRankOnlyMasterBonuses(hero);
 
     const cmdStrength = getCommanderStrengthSummary(
       hero,
@@ -550,22 +543,6 @@ export const OverviewTabPanel: React.FC<OverviewTabPanelProps> = React.memo(
                     <div>
                       <span className="font-bold text-[#F5D689]">[명장 특성]</span>
                       <span>{masterBaseTrait.description}</span>
-                    </div>
-                  </div>
-                )}
-
-                {masterCat === 'RANK_ONLY' && (
-                  <div className="flex items-start gap-1.5">
-                    <span className="text-[#C794F0] shrink-0">◇</span>
-                    <div>
-                      <span className="font-bold text-[#D9A7FF]">
-                        [명장 특성 {rankOnlyDef ? `· ${rankOnlyDef.titleSuffix}` : ''}]
-                      </span>{' '}
-                      <span>
-                        {rankOnlyDef
-                          ? `${rankOnlyDef.traitText} (보유 병력 상한 +${rankOnlyBonuses.hpCapBonus.toLocaleString()})`
-                          : '추가 속성 3 포인트당 보유 병력 상한이 100 증가합니다.'}
-                      </span>
                     </div>
                   </div>
                 )}

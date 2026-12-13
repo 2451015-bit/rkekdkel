@@ -61,6 +61,19 @@ export function shouldFlushSaveImmediately(
     }
   }
   if (
+    prev.trainingGlobalUnlocks?.rpgTraitsGlobal !== next.trainingGlobalUnlocks?.rpgTraitsGlobal ||
+    prev.trainingGlobalUnlocks?.statShopGlobal !== next.trainingGlobalUnlocks?.statShopGlobal
+  ) {
+    return true;
+  }
+  if (
+    (prev.trainingSeasonState?.treasuryClaimCount ?? 0) !== (next.trainingSeasonState?.treasuryClaimCount ?? 0) ||
+    (prev.trainingSeasonState?.weekIndex ?? 1) !== (next.trainingSeasonState?.weekIndex ?? 1) ||
+    (prev.trainingSeasonState?.savedPlans?.length ?? 0) !== (next.trainingSeasonState?.savedPlans?.length ?? 0)
+  ) {
+    return true;
+  }
+  if (
     prev.roster !== next.roster &&
     Object.keys(prev.roster).length !== Object.keys(next.roster).length
   ) {

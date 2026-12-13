@@ -1,14 +1,13 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   Crown,
   Dices,
-  Lock,
   Plus,
   RotateCcw,
   Sparkles,
   Target,
-  Unlock,
+  X,
 } from 'lucide-react';
 import {
   HERO_TEMPLATES,
@@ -17,27 +16,31 @@ import {
   getMasterSkillMeta,
   isMasterEligibleHero,
 } from '../../data/gameData';
+import { MAX_TRAINING_SKILLS } from '../../data/skillExpansionData';
+import { HeroInstance, SkillBookGrade, SkillGradeTier } from '../../types/game';
 import {
-  HERO_NURTURE_SKILL_SETS,
-  MAX_NURTURE_SKILLS,
-  MAX_TRAINING_SKILLS,
-} from '../../data/skillExpansionData';
-import { HeroInstance, HeroPromotionTier } from '../../types/game';
-import {
+  GRADE_SLOT_ITEM_LABELS,
   MAX_EQUIPPED_SKILLS,
+  MAX_GRADE_SKILLS_TOTAL,
+  MAX_GRADE_TIER_SLOTS,
+  SKILL_BOOK_GRADE_ORDER,
+  SKILL_GRADE_TIER_LABELS,
+  SKILL_GRADE_TIER_ORDER,
   getGongsunMasterSkillLevel,
+  getGradeSkillSlotUsage,
   getHeroActiveTroopClass,
-  getHeroSpecialRegimentSkillIds,
-  getNurtureSkillUnlockRequirement,
-  getPromotionLabel,
+  getSkillBookGradeColor,
+  getSkillBookGradeLabel,
   getSkillDisplayName,
-  getSkillGrade,
   getSkillGradeBadgeLabel,
-  getSkillGradeColor,
+  getSkillGradeTier,
   getSkillLevelBadgeText,
   getSkillLevelSystem,
   getSkillPromoteCost,
   hasSkillLevelSystem,
+  normalizeGradeSlotItems,
+  normalizeHeroBaseSkills,
+  parseSkillBookKey,
 } from '../../utils/combatMath';
 
 interface SkillsTabPanelProps {
@@ -50,12 +53,15 @@ interface SkillsTabPanelProps {
   regimentSkillIds: string[];
   gold: number;
   stones: number;
+  storedSkillBooks?: Record<string, number>;
+  gradeSlotItems?: Partial<Record<SkillGradeTier, number>>;
   nurtureFeedback: string | null;
   onSetNurtureFeedback: (msg: string | null) => void;
   onOpenSkillModal: (skillId: string) => void;
   onToggleSkill: (heroId: string, skillId: string) => void;
-  onToggleNurtureSkill?: (heroId: string, skillId: string) => void;
-  onUnlockNurtureSkillEarly?: (heroId: string, skillId: string) => { ok: boolean; message: string };
+  onUseStoredSkillBook?: (skillId: string, grade: SkillBookGrade, targetHeroId: string) => string;
+  onExpandGradeSlot?: (heroId: string, tier: SkillGradeTier) => string;
+  onResetHeroGradeSkills?: (heroId: string) => string;
   onToggleTrainingSkill?: (heroId: string, skillId: string) => void;
   onUpgradeSkill: (heroId: string, skillId: string) => void;
   onOpenSkillGacha?: () => void;
@@ -65,23 +71,54 @@ interface SkillsTabPanelProps {
   onJumpToMasterSkill?: () => void;
 }
 
+const TIER_STYLES: Record<
+  SkillGradeTier,
+  {
+    titleClass: string;
+    slotClass: string;
+    pillClass: string;
+    badgeColor: string;
+  }
+> = {
+  COMMON: {
+    titleClass: 'text-[#BFE9FF]',
+    slotClass: 'border-[#336B7E] bg-[#163442] text-[#B9EAFF]',
+    pillClass: 'border-[#3E7E94] bg-[#122833] text-[#9EE2FF]',
+    badgeColor: '#60A5FA',
+  },
+  ADVANCED: {
+    titleClass: 'text-[#DEBFFF]',
+    slotClass: 'border-[#734F99] bg-[#2D1F3E] text-[#E6CEFF]',
+    pillClass: 'border-[#845BB0] bg-[#231732] text-[#E4C9FF]',
+    badgeColor: '#C084FC',
+  },
+  RARE: {
+    titleClass: 'text-[#F5D689]',
+    slotClass: 'border-[#967332] bg-[#3B2E17] text-[#F5D689]',
+    pillClass: 'border-[#B0893E] bg-[#2B200F] text-[#F7DF9E]',
+    badgeColor: '#F59E0B',
+  },
+};
+
 export const SkillsTabPanel: React.FC<SkillsTabPanelProps> = React.memo(
   ({
     hero,
     heroSkillIds,
     tacticalSkillIds,
     allItemSkillEntries,
-    allItemSkillIds,
     assignedRegimentName,
     regimentSkillIds,
     gold,
     stones,
+    storedSkillBooks = {},
+    gradeSlotItems,
     nurtureFeedback,
     onSetNurtureFeedback,
     onOpenSkillModal,
     onToggleSkill,
-    onToggleNurtureSkill,
-    onUnlockNurtureSkillEarly,
+    onUseStoredSkillBook,
+    onExpandGradeSlot,
+    onResetHeroGradeSkills,
     onToggleTrainingSkill,
     onUpgradeSkill,
     onOpenSkillGacha,
@@ -96,73 +133,37 @@ export const SkillsTabPanel: React.FC<SkillsTabPanelProps> = React.memo(
     const masterMeta = getMasterSkillMeta(hero.id);
     const gongsunSkillLv = masterEligible ? getGongsunMasterSkillLevel(hero) : 1;
 
-    const nurtureList = HERO_NURTURE_SKILL_SETS[hero.id] ?? [];
-    const unlockedNurtureIds = hero.unlockedNurtureSkillIds ?? [];
-    const equippedNurtureIds = hero.equippedNurtureSkillIds ?? [];
+    const [bookPickerTier, setBookPickerTier] = useState<SkillGradeTier | null>(null);
+    useEffect(() => {
+      setBookPickerTier(null);
+    }, [hero.id]);
+
+    const baseSkillIds = useMemo(() => normalizeHeroBaseSkills(hero), [hero]);
+    const usage = useMemo(() => getGradeSkillSlotUsage(hero), [hero]);
+    const slotBag = useMemo(() => normalizeGradeSlotItems(gradeSlotItems), [gradeSlotItems]);
     const learnedTrainingIds = hero.learnedTrainingSkillIds ?? [];
     const equippedTrainingIds = hero.equippedTrainingSkillIds ?? [];
 
-    // Group active equipped skills into 3 visual acquisition slots matching IMG_8788:
-    // 일반 스킬 (learned tactical), 고급 스킬 (nurture), 희귀 스킬 (training/signature high tier)
-    const normalSlotSkillId = hero.equippedSkillIds[0];
-    const advancedSlotSkillId = equippedNurtureIds[0];
-    const rareSlotSkillId = equippedTrainingIds[0] ?? tpl.signatureSkillId;
-
-    const renderSlotChip = (sid: string | undefined, tone: 'NORMAL' | 'ADV' | 'RARE') => {
-      const sk = sid ? SKILLS[sid] : undefined;
-      const borderBg =
-        tone === 'RARE'
-          ? 'border-[#967332] bg-[#3B2E17] text-[#F5D689]'
-          : tone === 'ADV'
-          ? 'border-[#734F99] bg-[#2D1F3E] text-[#E6CEFF]'
-          : 'border-[#336B7E] bg-[#163442] text-[#B9EAFF]';
-
-      if (!sk) {
-        return (
-          <button
-            type="button"
-            onClick={() => onOpenSkillGacha?.()}
-            className={`h-8 min-w-[76px] px-2.5 rounded-sm border flex items-center justify-center ${borderBg} hover:brightness-115 cursor-pointer`}
-            title="스킬 뽑기·습득"
-          >
-            <Plus className="w-4 h-4" />
-          </button>
-        );
+    const pickerBooks = useMemo(() => {
+      if (!bookPickerTier) return [];
+      const list: { key: string; skillId: string; grade: SkillBookGrade; count: number }[] = [];
+      for (const [key, count] of Object.entries(storedSkillBooks)) {
+        if (!count || count <= 0) continue;
+        const parsed = parseSkillBookKey(key);
+        if (!parsed || !SKILLS[parsed.skillId]) continue;
+        if (getSkillGradeTier(parsed.skillId) !== bookPickerTier) continue;
+        list.push({ key, skillId: parsed.skillId, grade: parsed.grade, count });
       }
-      return (
-        <button
-          type="button"
-          onClick={() => onOpenSkillModal(sk.id)}
-          className={`h-8 min-w-[76px] px-2.5 rounded-sm border font-extrabold text-xs ${borderBg} hover:brightness-115 cursor-pointer whitespace-nowrap`}
-        >
-          {sk.name}
-        </button>
-      );
-    };
-
-    const renderChestButton = (tone: 'NORMAL' | 'ADV' | 'RARE') => {
-      const clsStyle =
-        tone === 'RARE'
-          ? 'border-[#967332] bg-[#3B2E17] text-[#F5D689]'
-          : tone === 'ADV'
-          ? 'border-[#734F99] bg-[#2D1F3E] text-[#E6CEFF]'
-          : 'border-[#336B7E] bg-[#163442] text-[#B9EAFF]';
-      return (
-        <button
-          type="button"
-          onClick={() => (tone === 'RARE' ? onOpenTrainingGround?.() : onOpenSkillGacha?.())}
-          className={`h-8 min-w-[68px] px-2.5 rounded-sm border flex items-center justify-center gap-1 text-[11px] font-bold ${clsStyle} hover:brightness-115 cursor-pointer`}
-          title={tone === 'RARE' ? '연무장 비전 스킬 습득' : '스킬 룰렛/도감'}
-        >
-          <BookOpen className="w-3.5 h-3.5" />
-          <span>도감</span>
-        </button>
-      );
-    };
+      return list.sort((a, b) => {
+        const ga = SKILL_BOOK_GRADE_ORDER.indexOf(b.grade) - SKILL_BOOK_GRADE_ORDER.indexOf(a.grade);
+        if (ga !== 0) return ga;
+        return (SKILLS[a.skillId]?.name ?? '').localeCompare(SKILLS[b.skillId]?.name ?? '');
+      });
+    }, [bookPickerTier, storedSkillBooks]);
 
     return (
       <div data-testid="hero-skill-tab" className="flex-1 min-h-0 flex flex-col overflow-hidden">
-        {/* Top Header: [스킬] ... [↻ 초기화] (Matches IMG_8788) */}
+        {/* Top Header: [스킬] ... [↻ 초기화] */}
         <div className="shrink-0 flex items-center justify-between gap-2 pb-2 border-b border-[#5C4532]/85">
           <div className="flex items-center gap-1.5">
             <button
@@ -171,15 +172,18 @@ export const SkillsTabPanel: React.FC<SkillsTabPanelProps> = React.memo(
             >
               스킬
             </button>
+            <span className="text-[11px] font-mono-num text-[#DFCCA9]">
+              기본 {baseSkillIds.length} · 등급 {usage.totalUsed}/{usage.totalMax}
+            </span>
           </div>
 
           <button
             type="button"
-            disabled={hero.equippedSkillIds.length === 0}
+            data-testid="reset-grade-skills-btn"
+            disabled={usage.learnedIds.length === 0 || !onResetHeroGradeSkills}
             onClick={() => {
-              for (const sid of [...hero.equippedSkillIds]) {
-                onToggleSkill(hero.id, sid);
-              }
+              if (!onResetHeroGradeSkills) return;
+              onSetNurtureFeedback(onResetHeroGradeSkills(hero.id));
             }}
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm border border-[#685037] bg-[#271D15] hover:bg-[#37291E] disabled:opacity-45 text-[11px] font-bold text-[#DFCCA9] cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
           >
@@ -190,10 +194,26 @@ export const SkillsTabPanel: React.FC<SkillsTabPanelProps> = React.memo(
 
         {/* Main Scroll Area */}
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pt-2.5 pr-1 space-y-3">
-          {/* 1. 현재 스킬 (Matches IMG_8788) */}
-          <section className="space-y-1.5">
-            <div className="px-2.5 py-1 bg-gradient-to-r from-[#453425]/85 via-[#32241A]/60 to-transparent border-b border-[#5B4431]">
+          {nurtureFeedback && (
+            <div className="px-2.5 py-1.5 rounded bg-[#182B21] border border-[#5ED098]/70 text-[11px] font-semibold text-[#DDFEEE] flex items-center justify-between gap-2">
+              <span>{nurtureFeedback}</span>
+              <button
+                type="button"
+                onClick={() => onSetNurtureFeedback(null)}
+                className="text-[#9CF0C4] hover:text-white cursor-pointer shrink-0"
+              >
+                닫기
+              </button>
+            </div>
+          )}
+
+          {/* 1. 현재 스킬 (기본 6개 + 장착 등급 스킬 + 명장/보물/연무장) */}
+          <section data-testid="hero-current-skills-section" className="space-y-1.5">
+            <div className="px-2.5 py-1 bg-gradient-to-r from-[#453425]/85 via-[#32241A]/60 to-transparent border-b border-[#5B4431] flex items-center justify-between">
               <span className="text-xs font-extrabold text-[#E8CF9C]">현재 스킬</span>
+              <span className="text-[10.5px] font-mono-num text-[#CBB594]">
+                기본 {baseSkillIds.length} + 등급 장착 {hero.equippedSkillIds.length}
+              </span>
             </div>
             <div className="flex flex-wrap gap-1.5 px-1">
               {heroSkillIds.map((sid) => {
@@ -227,150 +247,126 @@ export const SkillsTabPanel: React.FC<SkillsTabPanelProps> = React.memo(
             </div>
           </section>
 
-          {/* 2. 스킬 습득 (일반 스킬 / 고급 스킬 / 희귀 스킬 rows matching IMG_8788) */}
-          <section className="space-y-2">
-            <div className="px-2.5 py-1 bg-gradient-to-r from-[#453425]/85 via-[#32241A]/60 to-transparent border-b border-[#5B4431]">
-              <span className="text-xs font-extrabold text-[#E8CF9C]">스킬 습득</span>
+          {/* 2. 스킬 습득 (일반 / 고급 / 희귀 — 등급 통합 총 6개 제한, 슬롯 확장권 + 비서 필요) */}
+          <section data-testid="hero-grade-skills-section" className="space-y-2">
+            <div className="px-2.5 py-1 bg-gradient-to-r from-[#453425]/85 via-[#32241A]/60 to-transparent border-b border-[#5B4431] flex items-center justify-between gap-2">
+              <span className="text-xs font-extrabold text-[#E8CF9C]">
+                스킬 습득 (총 {usage.totalUsed}/{usage.totalMax}슬롯)
+              </span>
+              <span className="text-[10px] text-[#CBB594]">상점 뽑기 전용</span>
             </div>
             <div className="space-y-2.5 px-2">
-              <div className="space-y-1">
-                <div className="text-xs font-bold text-[#BFE9FF]">일반 스킬</div>
-                <div className="flex items-center gap-2">
-                  {renderSlotChip(normalSlotSkillId, 'NORMAL')}
-                  {renderChestButton('NORMAL')}
-                </div>
-              </div>
-              <div className="space-y-1">
-                <div className="text-xs font-bold text-[#DEBFFF]">고급 스킬</div>
-                <div className="flex items-center gap-2">
-                  {renderSlotChip(advancedSlotSkillId, 'ADV')}
-                  {renderChestButton('ADV')}
-                </div>
-              </div>
-              <div className="space-y-1">
-                <div className="text-xs font-bold text-[#F5D689]">희귀 스킬</div>
-                <div className="flex items-center gap-2">
-                  {renderSlotChip(rareSlotSkillId, 'RARE')}
-                  {renderChestButton('RARE')}
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* Detailed 4-Source Skill Editors (Preserved & Styled Cohesively) */}
-          {/* Source 1: 영웅 육성 스킬 */}
-          <div data-testid="hero-nurture-skills-section" className="rounded border border-[#4CA97E]/65 bg-[#121D17] p-2.5 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs font-extrabold text-[#9CF0C4] flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-[#5ED098]" />
-                <span>① 영웅 육성 스킬 · {tpl.name} 전용 ({equippedNurtureIds.length}/{MAX_NURTURE_SKILLS})</span>
-              </div>
-              <span className="text-[10.5px] font-mono-num font-bold px-2 py-0.5 rounded bg-[#0D1511] border border-[#2F6349] text-[#7CE4AF]">
-                개방 {unlockedNurtureIds.length}/{nurtureList.length}
-              </span>
-            </div>
-
-            {nurtureFeedback && (
-              <div className="px-2.5 py-1.5 rounded bg-[#182B21] border border-[#5ED098]/70 text-[11px] font-semibold text-[#DDFEEE] flex items-center justify-between gap-2">
-                <span>{nurtureFeedback}</span>
-                <button
-                  type="button"
-                  onClick={() => onSetNurtureFeedback(null)}
-                  className="text-[#9CF0C4] hover:text-white cursor-pointer"
-                >
-                  닫기
-                </button>
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 @xl:grid-cols-2 gap-1.5">
-              {nurtureList.map((sk, idx) => {
-                const unlocked = unlockedNurtureIds.includes(sk.id);
-                const equipped = equippedNurtureIds.includes(sk.id);
-                const req = getNurtureSkillUnlockRequirement(idx);
-                const lv = hero.skillLevels[sk.id] ?? 1;
-                const grade = getSkillGrade(lv);
-                const promoCost = unlocked ? getSkillPromoteCost(lv, sk) : null;
-                const canPromo = promoCost !== null && gold >= promoCost.gold && stones >= promoCost.books;
-                const canEarlyUnlock = !unlocked && Boolean(onUnlockNurtureSkillEarly) && gold >= req.earlyGoldCost;
-                const unlockLabel =
-                  req.promotionTier <= 0
-                    ? '초기 개방'
-                    : `${getPromotionLabel(req.promotionTier as HeroPromotionTier)} 또는 Lv.${req.level}`;
+              {SKILL_GRADE_TIER_ORDER.map((tier) => {
+                const tierUsage = usage.byTier[tier];
+                const style = TIER_STYLES[tier];
+                const ticketCount = slotBag[tier] ?? 0;
+                const canExpand =
+                  tierUsage.unlocked < MAX_GRADE_TIER_SLOTS &&
+                  ticketCount > 0 &&
+                  Boolean(onExpandGradeSlot);
+                const emptySlotCount = Math.max(0, tierUsage.unlocked - tierUsage.skillIds.length);
 
                 return (
-                  <div
-                    key={sk.id}
-                    data-testid={`nurture-skill-${sk.id}`}
-                    className={`p-2 rounded border flex flex-col justify-between gap-1.5 ${
-                      !unlocked
-                        ? 'bg-[#101412] border-[#2C3A33] opacity-90'
-                        : equipped
-                        ? 'bg-[#172820] border-[#5ED098]/85'
-                        : 'bg-[#131C18] border-[#334B3E]'
-                    }`}
-                  >
-                    <div className="space-y-0.5">
-                      <div className="flex items-center justify-between gap-1.5 text-xs">
-                        <button
-                          type="button"
-                          onClick={() => onOpenSkillModal(sk.id)}
-                          className="font-bold text-[#EBFFF4] hover:text-[#9CF0C4] truncate text-left cursor-pointer"
-                        >
-                          {idx + 1}. {getSkillDisplayName(sk, lv)}
-                        </button>
-                        {unlocked ? (
-                          <span className="font-mono-num text-[10.5px] font-bold" style={{ color: getSkillGradeColor(grade) }}>
-                            {getSkillGradeBadgeLabel(lv)}
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-0.5 text-[10px] text-[#C8B297]">
-                            <Lock className="w-2.5 h-2.5" />
-                            {unlockLabel}
-                          </span>
-                        )}
+                  <div key={tier} data-testid={`grade-tier-row-${tier}`} className="space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <div className="flex items-center gap-2">
+                        <span className={`text-xs font-bold ${style.titleClass}`}>
+                          {SKILL_GRADE_TIER_LABELS[tier]}
+                        </span>
+                        <span className="text-[10.5px] font-mono-num text-[#D6C3A4]">
+                          ({tierUsage.used}/{tierUsage.unlocked}슬롯)
+                        </span>
                       </div>
-                      <p className="text-[10.5px] text-[#B8D0C3] line-clamp-2">{sk.description}</p>
-                    </div>
-                    <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-[#26382F]">
-                      {unlocked ? (
-                        <>
+
+                      <div className="flex items-center gap-1.5">
+                        <span className={`px-1.5 py-0.5 rounded border text-[10px] font-mono-num ${style.pillClass}`}>
+                          확장권 {ticketCount}개
+                        </span>
+                        {tierUsage.unlocked < MAX_GRADE_TIER_SLOTS ? (
                           <button
                             type="button"
-                            onClick={() => onToggleNurtureSkill?.(hero.id, sk.id)}
-                            className={`px-2 py-0.5 rounded text-[10.5px] font-bold cursor-pointer ${
-                              equipped
-                                ? 'bg-[#2E7D46] hover:bg-[#C93B3B] text-white'
-                                : 'bg-[#5ED098] hover:brightness-110 text-[#0D1E15]'
+                            data-testid={`expand-slot-${tier}`}
+                            disabled={!canExpand}
+                            onClick={() => {
+                              if (!onExpandGradeSlot) return;
+                              onSetNurtureFeedback(onExpandGradeSlot(hero.id, tier));
+                            }}
+                            className={`px-2 py-0.5 rounded border text-[10px] font-bold transition-colors whitespace-nowrap ${
+                              canExpand
+                                ? 'border-[#E6BE68] bg-[#3E2D1A] hover:bg-[#523C22] text-[#FFF2CF] cursor-pointer'
+                                : 'border-[#3E3228] bg-[#19130E] text-[#786858] cursor-not-allowed'
                             }`}
+                            title={
+                              ticketCount <= 0
+                                ? `상점 뽑기에서 ${GRADE_SLOT_ITEM_LABELS[tier]}을(를) 획득해야 확장할 수 있습니다.`
+                                : `${GRADE_SLOT_ITEM_LABELS[tier]} 1개 사용하여 슬롯 +1 확장`
+                            }
                           >
-                            {equipped ? '장착 중 (해제)' : '장착'}
+                            + 슬롯 확장
                           </button>
-                          {promoCost ? (
-                            <button
-                              type="button"
-                              disabled={!canPromo}
-                              onClick={() => onUpgradeSkill(hero.id, sk.id)}
-                              className="px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap bg-[#243D30] border border-[#5ED098]/70 text-[#DDFEEE] disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed"
-                            >
-                              {getSkillGradeBadgeLabel(lv + 1)} 승급 ({promoCost.gold}은)
-                            </button>
-                          ) : (
-                            <span className="text-[10px] font-bold text-[#F5D689]">전설 Lv.5</span>
-                          )}
-                        </>
-                      ) : (
+                        ) : (
+                          <span className="text-[10px] font-bold text-[#9CE2AE]">최대 {MAX_GRADE_TIER_SLOTS}칸</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {tierUsage.skillIds.map((sid) => {
+                        const sk = SKILLS[sid];
+                        if (!sk) return null;
+                        const lv = hero.skillLevels[sid] ?? 1;
+                        return (
+                          <button
+                            key={sid}
+                            type="button"
+                            onClick={() => onOpenSkillModal(sk.id)}
+                            className={`h-8 min-w-[76px] px-2.5 rounded-sm border font-extrabold text-xs ${style.slotClass} hover:brightness-115 cursor-pointer whitespace-nowrap`}
+                          >
+                            {sk.name} ({getSkillGradeBadgeLabel(lv)})
+                          </button>
+                        );
+                      })}
+
+                      {Array.from({ length: emptySlotCount }).map((_, idx) => (
+                        <button
+                          key={`empty_${tier}_${idx}`}
+                          type="button"
+                          data-testid={`add-grade-skill-${tier}-${idx}`}
+                          onClick={() => {
+                            if (usage.totalUsed >= MAX_GRADE_SKILLS_TOTAL) {
+                              onSetNurtureFeedback(
+                                `등급 스킬 총 ${MAX_GRADE_SKILLS_TOTAL}슬롯이 모두 사용 중입니다. [초기화] 후 재배치할 수 있습니다.`
+                              );
+                              return;
+                            }
+                            setBookPickerTier(tier);
+                          }}
+                          className={`h-8 min-w-[76px] px-2.5 rounded-sm border flex items-center justify-center ${style.slotClass} hover:brightness-115 cursor-pointer`}
+                          title={`${SKILL_GRADE_TIER_LABELS[tier]} 비서 습득`}
+                        >
+                          <Plus className="w-4 h-4" />
+                        </button>
+                      ))}
+
+                      <button
+                        type="button"
+                        onClick={() => (onOpenSkillCodex ? onOpenSkillCodex() : onOpenSkillGacha?.())}
+                        className={`h-8 min-w-[64px] px-2.5 rounded-sm border flex items-center justify-center gap-1 text-[11px] font-bold ${style.slotClass} hover:brightness-115 cursor-pointer`}
+                        title="스킬 백과사전 보기"
+                      >
+                        <BookOpen className="w-3.5 h-3.5" />
+                        <span>도감</span>
+                      </button>
+
+                      {onOpenSkillGacha && (
                         <button
                           type="button"
-                          disabled={!canEarlyUnlock}
-                          onClick={() => {
-                            if (!onUnlockNurtureSkillEarly) return;
-                            onSetNurtureFeedback(onUnlockNurtureSkillEarly(hero.id, sk.id).message);
-                          }}
-                          className="w-full inline-flex items-center justify-center gap-1 px-2 py-1 rounded text-[10.5px] font-bold bg-[#294A39] border border-[#5ED098]/80 text-[#E7FFF2] disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed"
+                          onClick={onOpenSkillGacha}
+                          className="h-8 px-2.5 rounded-sm border border-[#A68148] bg-[#2D2014] hover:bg-[#3F2D1C] flex items-center justify-center gap-1 text-[11px] font-bold text-[#F5D689] cursor-pointer whitespace-nowrap"
+                          title="상점 뽑기에서 등급 비서·슬롯 확장권 획득"
                         >
-                          <Unlock className="w-3 h-3" />
-                          은화 조기 개방 ({req.earlyGoldCost}은)
+                          <Dices className="w-3.5 h-3.5" />
+                          <span>뽑기</span>
                         </button>
                       )}
                     </div>
@@ -378,14 +374,14 @@ export const SkillsTabPanel: React.FC<SkillsTabPanelProps> = React.memo(
                 );
               })}
             </div>
-          </div>
+          </section>
 
           {/* Source 2: 보물 장착 스킬 */}
           <div data-testid="hero-item-skills-section" className="rounded border border-[#C6933E]/65 bg-[#1D160F] p-2.5 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs font-extrabold text-[#F5D689] flex items-center gap-1.5">
                 <Crown className="w-3.5 h-3.5 text-[#E5B85C]" />
-                <span>② 보물 장착 스킬 ({allItemSkillEntries.length}개 활성)</span>
+                <span>① 보물 장착 스킬 ({allItemSkillEntries.length}개 활성)</span>
               </div>
               {onOpenTreasureShop && (
                 <button
@@ -423,11 +419,14 @@ export const SkillsTabPanel: React.FC<SkillsTabPanelProps> = React.memo(
             )}
           </div>
 
-          {/* Source 3: 룰렛 전술 스킬 */}
+          {/* Source 3: 기본 6스킬 & 습득 등급 스킬 관리 */}
           <div className="rounded border border-[#6E5333] bg-[#1A130E] p-2.5 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs font-extrabold text-[#F5D689]">
-                ③ 룰렛 전술 스킬 ({hero.equippedSkillIds.length}/{MAX_EQUIPPED_SKILLS}슬롯)
+              <div className="text-xs font-extrabold text-[#F5D689] flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-[#E5B85C]" />
+                <span>
+                  ② 기본 6스킬 · 등급 전술 ({hero.equippedSkillIds.length}/{MAX_EQUIPPED_SKILLS} 장착)
+                </span>
               </div>
               <div className="flex items-center gap-1.5">
                 {onOpenSkillGacha && (
@@ -437,7 +436,7 @@ export const SkillsTabPanel: React.FC<SkillsTabPanelProps> = React.memo(
                     className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-gradient-to-b from-[#E3B860] to-[#C29237] text-[#14100A] text-[10.5px] font-bold cursor-pointer"
                   >
                     <Dices className="w-3 h-3" />
-                    <span>랜덤 룰렛</span>
+                    <span>상점 뽑기</span>
                   </button>
                 )}
                 {onOpenSkillCodex && (
@@ -456,16 +455,18 @@ export const SkillsTabPanel: React.FC<SkillsTabPanelProps> = React.memo(
               {tacticalSkillIds.map((sid) => {
                 const sk = SKILLS[sid];
                 if (!sk) return null;
+                const isBase = baseSkillIds.includes(sid);
                 const isSig = sid === tpl.signatureSkillId;
                 const isMasterSk = masterEligible && sid === masterMeta.id;
                 const isRegSk = regimentSkillIds.includes(sid);
                 const lv = isMasterSk ? 5 : hero.skillLevels[sid] ?? 1;
                 const levelMode = getSkillLevelSystem(sk);
                 const hasLvSys = hasSkillLevelSystem(sk);
-                const equipped = isSig || isMasterSk || isRegSk || hero.equippedSkillIds.includes(sid);
+                const equipped = isBase || isSig || isMasterSk || isRegSk || hero.equippedSkillIds.includes(sid);
                 const compatible = sk.learnableFamilies === 'ALL' || sk.learnableFamilies.includes(cls.family);
                 const promoCost = !isMasterSk && !isRegSk ? getSkillPromoteCost(lv, sk) : null;
                 const canPromo = promoCost !== null && gold >= promoCost.gold && stones >= promoCost.books;
+                const gradeTier = !isBase && !isMasterSk && !isRegSk ? getSkillGradeTier(sk) : null;
 
                 return (
                   <div
@@ -483,6 +484,7 @@ export const SkillsTabPanel: React.FC<SkillsTabPanelProps> = React.memo(
                         {getSkillDisplayName(sk, lv)}
                       </button>
                       <span className="text-[10px] font-mono-num text-[#E5BC66] shrink-0">
+                        {gradeTier ? `${SKILL_GRADE_TIER_LABELS[gradeTier].replace(' 스킬', '')} · ` : ''}
                         {getSkillLevelBadgeText(sk, lv, {
                           gongsunSkillLv: masterEligible ? gongsunSkillLv : undefined,
                         }) ?? sk.gradeLabel ?? '고정'}
@@ -490,13 +492,15 @@ export const SkillsTabPanel: React.FC<SkillsTabPanelProps> = React.memo(
                     </div>
                     <p className="text-[10.5px] text-[#C5B6A2] line-clamp-2">{sk.description}</p>
                     <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-[#3B2C20]">
-                      {isSig || isMasterSk || isRegSk ? (
+                      {isBase || isSig || isMasterSk || isRegSk ? (
                         <span className="text-[10px] font-bold text-[#E5BC66]">
                           {isMasterSk
                             ? '명장 전용'
                             : isRegSk
                             ? `${assignedRegimentName ?? '병종'} 습득`
-                            : '고유 상시'}
+                            : isSig
+                            ? '고유 필수'
+                            : '기본 상시'}
                         </span>
                       ) : (
                         <button
@@ -530,7 +534,7 @@ export const SkillsTabPanel: React.FC<SkillsTabPanelProps> = React.memo(
                           onClick={() => onUpgradeSkill(hero.id, sid)}
                           className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#36291D] border border-[#8F7043] text-[#F3DFB1] disabled:opacity-45 cursor-pointer"
                         >
-                          {levelMode === 'STAGE' ? '연마' : '승급'} ({promoCost.gold}은)
+                          {levelMode === 'STAGE' ? '연마' : '승급'} ({promoCost.gold}은 · {promoCost.books}비서)
                         </button>
                       ) : null}
                     </div>
@@ -545,7 +549,7 @@ export const SkillsTabPanel: React.FC<SkillsTabPanelProps> = React.memo(
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs font-extrabold text-[#9ED2FF] flex items-center gap-1.5">
                 <Target className="w-3.5 h-3.5 text-[#6EB4F2]" />
-                <span>④ 연무장 비전 스킬 ({equippedTrainingIds.length}/{MAX_TRAINING_SKILLS})</span>
+                <span>③ 연무장 비전 스킬 ({equippedTrainingIds.length}/{MAX_TRAINING_SKILLS})</span>
               </div>
               {onOpenTrainingGround && (
                 <button
@@ -598,6 +602,103 @@ export const SkillsTabPanel: React.FC<SkillsTabPanelProps> = React.memo(
             )}
           </div>
         </div>
+
+        {/* Grade Skill Book Picker Modal */}
+        {bookPickerTier && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3">
+            <div className="w-full max-w-md max-h-[85vh] flex flex-col rounded-xl bg-[#221912] border-2 border-[#A68148] shadow-2xl overflow-hidden">
+              <div className="shrink-0 px-4 py-2.5 bg-[#312318] border-b border-[#6E5333] flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-extrabold text-[#F5D689]">
+                    {tpl.name} · {SKILL_GRADE_TIER_LABELS[bookPickerTier]} 습득
+                  </h3>
+                  <p className="text-[11px] text-[#CBB594]">
+                    보유 {SKILL_GRADE_TIER_LABELS[bookPickerTier]} 슬롯 {usage.byTier[bookPickerTier].used}/
+                    {usage.byTier[bookPickerTier].unlocked} · 전체 {usage.totalUsed}/{usage.totalMax}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setBookPickerTier(null)}
+                  className="text-[#C8B18B] hover:text-white cursor-pointer"
+                  aria-label="닫기"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2 overscroll-contain">
+                {pickerBooks.length === 0 ? (
+                  <div className="py-6 px-3 rounded-lg border border-dashed border-[#5B4431] bg-[#16100B] text-center space-y-2.5">
+                    <p className="text-xs text-[#CBB594]">
+                      창고에 보유 중인 {SKILL_GRADE_TIER_LABELS[bookPickerTier]} 비서가 없습니다.
+                    </p>
+                    <p className="text-[11px] text-[#9E8B74]">
+                      상점 뽑기에서 스킬 비서와 {GRADE_SLOT_ITEM_LABELS[bookPickerTier]}을(를) 획득할 수 있습니다.
+                    </p>
+                    {onOpenSkillGacha && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBookPickerTier(null);
+                          onOpenSkillGacha();
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-gradient-to-b from-[#E3B860] to-[#C29237] text-[#14100A] text-xs font-extrabold cursor-pointer"
+                      >
+                        <Dices className="w-3.5 h-3.5" />
+                        <span>상점 뽑기 이동</span>
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  pickerBooks.map(({ key, skillId, grade, count }) => {
+                    const sk = SKILLS[skillId];
+                    if (!sk) return null;
+                    const alreadyBase = baseSkillIds.includes(skillId);
+                    const alreadyLearned = hero.learnedSkillIds.includes(skillId);
+                    const gradeColor = getSkillBookGradeColor(grade);
+                    return (
+                      <div
+                        key={key}
+                        className="p-2.5 rounded-lg bg-[#17110C] border border-[#5B4431] flex items-center justify-between gap-2.5"
+                      >
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className="px-1.5 py-0.5 rounded text-[10px] font-black bg-black/45"
+                              style={{ color: gradeColor }}
+                            >
+                              {getSkillBookGradeLabel(grade)}
+                            </span>
+                            <span className="text-xs font-extrabold text-[#FFF1D4] truncate">
+                              {sk.name}
+                            </span>
+                            <span className="text-[10.5px] font-mono-num text-[#F5D689]">x{count}</span>
+                          </div>
+                          <p className="text-[10.5px] text-[#B8A68C] line-clamp-2">{sk.description}</p>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={alreadyBase || !onUseStoredSkillBook}
+                          onClick={() => {
+                            if (!onUseStoredSkillBook) return;
+                            const msg = onUseStoredSkillBook(skillId, grade, hero.id);
+                            onSetNurtureFeedback(msg);
+                            if (!alreadyLearned) setBookPickerTier(null);
+                          }}
+                          className="shrink-0 px-3 py-1.5 rounded bg-[#2E8B6E] hover:bg-[#38A381] disabled:bg-[#241B14] disabled:text-[#6E5C4A] text-white text-xs font-bold cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
+                        >
+                          {alreadyBase ? '기본 보유' : alreadyLearned ? '중복 승급' : '전수 습득'}
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }

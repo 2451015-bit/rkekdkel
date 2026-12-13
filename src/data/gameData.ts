@@ -19,6 +19,7 @@ import {
   ElementType,
   EnemyTemplate,
   ExpeditionRationMode,
+  Faction,
   FormationDef,
   FormationId,
   FormationWeaponDef,
@@ -71,6 +72,13 @@ export const BACKDROP_DUEL_ARENA = '/src/assets/images/backdrop_duel_arena_17970
 export const BACKDROP_BARRACKS_ARMORY = '/src/assets/images/backdrop_barracks_armory_1797048137063.jpg';
 export const BACKDROP_HERO_HALL = '/src/assets/images/backdrop_hero_hall_1797048137232.jpg';
 export const BACKDROP_IMPERIAL_SCROLL = '/src/assets/images/backdrop_imperial_scroll_1797048137950.jpg';
+
+export const FACTION_INFO: Record<Faction, { name: string; color: string }> = {
+  SHU: { name: '촉한', color: '#54B974' },
+  WEI: { name: '조위', color: '#569BE8' },
+  WU: { name: '손오', color: '#DF6458' },
+  WARLORD: { name: '군웅', color: '#DFB658' },
+};
 
 export const DEFAULT_HERO_PORTRAIT = '/src/assets/images/default_hero_skin_1795750221761.jpg';
 export const GUOJIA_REJUVENATED_PORTRAIT_URL = '/src/assets/images/hero_guojia_young_1797000110891.jpg';
@@ -3204,11 +3212,12 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     learnableFamilies: ['STRATEGIST', 'GUARDIAN'],
   },
 
-  // === 삼국지 기본 전술 스킬 (룰렛 비서 뽑기 18종) ===
+  // === 등급 전술 스킬 (상점 뽑기 16종 · 일반 6 / 고급 5 / 희귀 5) ===
   tac_fire_ploy: {
     id: 'tac_fire_ploy',
     name: '불길 공격',
     baseGrade: 'C',
+    skillGradeTier: 'COMMON',
     type: 'STRATAGEM',
     element: 'FIRE',
     spCost: 22,
@@ -3226,6 +3235,7 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     id: 'tac_water_flood',
     name: '물줄기 쏟아붓기',
     baseGrade: 'C',
+    skillGradeTier: 'COMMON',
     type: 'STRATAGEM',
     element: 'WATER',
     spCost: 20,
@@ -3243,6 +3253,7 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     id: 'tac_rockfall',
     name: '바위 굴리기',
     baseGrade: 'B',
+    skillGradeTier: 'ADVANCED',
     type: 'STRATAGEM',
     element: 'EARTH',
     spCost: 24,
@@ -3260,6 +3271,7 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     id: 'tac_wind_ploy',
     name: '거센 돌풍',
     baseGrade: 'B',
+    skillGradeTier: 'ADVANCED',
     type: 'STRATAGEM',
     element: 'WOOD',
     spCost: 20,
@@ -3277,6 +3289,7 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     id: 'tac_confusion_ploy',
     name: '혼란 걸기',
     baseGrade: 'A',
+    skillGradeTier: 'RARE',
     type: 'STRATAGEM',
     element: 'WATER',
     spCost: 24,
@@ -3290,27 +3303,11 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     scalingDetail: '단일 책략 = 책략(MAG) × 배율(기본 1.38배) + 1턴 혼란(행동·반격 불능)',
     learnableFamilies: 'ALL',
   },
-  tac_weaken_ploy: {
-    id: 'tac_weaken_ploy',
-    name: '거짓 정보 혼동',
-    baseGrade: 'B',
-    type: 'STRATAGEM',
-    element: 'METAL',
-    spCost: 18,
-    cooldown: 2,
-    range: 3,
-    aoeRadius: 1,
-    powerRatio: 1.32,
-    statusEffect: 'MORALE_DOWN',
-    statusDuration: 2,
-    description: '적은 기력으로 허위 정보를 흘려 범위 내 적에게 책략 피해를 주고 2턴간 공·방 약화(사기저하)를 부여합니다.',
-    scalingDetail: '저코스트 광역 책략 = 책략(MAG) × 배율(기본 1.32배) + 2턴 사기저하(공·방 -20%)',
-    learnableFamilies: 'ALL',
-  },
   tac_battle_medic: {
     id: 'tac_battle_medic',
     name: '병력 응급 치료',
     baseGrade: 'C',
+    skillGradeTier: 'COMMON',
     type: 'HEAL',
     element: 'WOOD',
     spCost: 18,
@@ -3322,25 +3319,11 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     scalingDetail: '저코스트 속공 회복 = 책략(MAG) × 배율(기본 1.36배) × 0.9 + 45 (2턴 쿨타임)',
     learnableFamilies: 'ALL',
   },
-  tac_aid_heal: {
-    id: 'tac_aid_heal',
-    name: '아군 전체 치료',
-    baseGrade: 'B',
-    type: 'HEAL',
-    element: 'WATER',
-    spCost: 23,
-    cooldown: 2,
-    range: 2,
-    aoeRadius: 1,
-    powerRatio: 1.22,
-    description: '십자 범위 내 아군 부대들을 동시에 보급·치료하여 전선을 유지합니다.',
-    scalingDetail: '광역 회복 = 책략(MAG) × 배율(기본 1.22배) × 0.9 + 45 · 등급 승급 시 +15% 증가',
-    learnableFamilies: 'ALL',
-  },
   tac_calm: {
     id: 'tac_calm',
     name: '치료 및 상태 정화',
     baseGrade: 'B',
+    skillGradeTier: 'ADVANCED',
     type: 'HEAL',
     element: 'WOOD',
     spCost: 20,
@@ -3356,6 +3339,7 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     id: 'tac_war_drum',
     name: '공격력 북돋우기',
     baseGrade: 'C',
+    skillGradeTier: 'COMMON',
     type: 'SUPPORT',
     element: 'FIRE',
     spCost: 20,
@@ -3373,6 +3357,7 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     id: 'tac_spear_wall',
     name: '방패 진형 굳히기',
     baseGrade: 'C',
+    skillGradeTier: 'COMMON',
     type: 'SUPPORT',
     element: 'EARTH',
     spCost: 19,
@@ -3390,6 +3375,7 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     id: 'tac_iron_aegis',
     name: '철통 보호막',
     baseGrade: 'A',
+    skillGradeTier: 'RARE',
     type: 'SUPPORT',
     element: 'EARTH',
     spCost: 28,
@@ -3407,6 +3393,7 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     id: 'tac_cavalry_charge',
     name: '정면 돌격',
     baseGrade: 'C',
+    skillGradeTier: 'COMMON',
     type: 'PHYSICAL',
     element: 'METAL',
     spCost: 19,
@@ -3422,6 +3409,7 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     id: 'tac_iron_breaker',
     name: '강타 기절 일격',
     baseGrade: 'B',
+    skillGradeTier: 'ADVANCED',
     type: 'PHYSICAL',
     element: 'METAL',
     spCost: 22,
@@ -3439,6 +3427,7 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     id: 'tac_crit_focus',
     name: '급소 필살기',
     baseGrade: 'A',
+    skillGradeTier: 'RARE',
     type: 'PHYSICAL',
     element: 'METAL',
     spCost: 20,
@@ -3454,6 +3443,7 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     id: 'tac_rain_arrows',
     name: '화살 비 쏟아붓기',
     baseGrade: 'B',
+    skillGradeTier: 'ADVANCED',
     type: 'PHYSICAL',
     element: 'WOOD',
     spCost: 21,
@@ -3469,6 +3459,7 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     id: 'tac_rout_charge',
     name: '주변 휩쓸기',
     baseGrade: 'A',
+    skillGradeTier: 'RARE',
     type: 'PHYSICAL',
     element: 'FIRE',
     spCost: 21,
@@ -3486,6 +3477,7 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     id: 'tac_ambush',
     name: '기습 매복 공격',
     baseGrade: 'A',
+    skillGradeTier: 'RARE',
     type: 'PHYSICAL',
     element: 'WOOD',
     spCost: 22,
@@ -4906,6 +4898,7 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     baseGrade: 'S',
     gradeLabel: '병종 패시브',
     isPassive: true,
+    passiveStatBonuses: { str: 6, atkPct: 8 },
     type: 'SUPPORT',
     element: 'EARTH',
     spCost: 0,
@@ -4963,6 +4956,7 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     baseGrade: 'S',
     gradeLabel: '병종 패시브',
     isPassive: true,
+    passiveStatBonuses: { defPct: 10, hpPct: 8 },
     type: 'SUPPORT',
     element: 'WATER',
     spCost: 0,
@@ -5020,6 +5014,7 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     baseGrade: 'S',
     gradeLabel: '병종 패시브',
     isPassive: true,
+    passiveStatBonuses: { ldr: 8, dmgReductionPct: 8 },
     type: 'SUPPORT',
     element: 'EARTH',
     spCost: 0,
@@ -7363,6 +7358,7 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     baseGrade: 'S',
     gradeLabel: '병종 패시브',
     isPassive: true,
+    passiveStatBonuses: { int: 6, agi: 6, critBonus: 6 },
     type: 'SUPPORT',
     element: 'WATER',
     spCost: 0,
@@ -7419,6 +7415,7 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     baseGrade: 'S',
     gradeLabel: '병종 패시브',
     isPassive: true,
+    passiveStatBonuses: { int: 8, magPct: 8 },
     type: 'SUPPORT',
     element: 'EARTH',
     spCost: 0,
@@ -8107,7 +8104,6 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     scalingDetail: 'ATK × 2.12 (반경 2칸) + 지형 연소 + [궤주] + 자가 HP 16%·[공격↑]',
     learnableFamilies: 'ALL',
   },
-  ...HERO_NURTURE_SKILLS_FLAT,
   ...TRAINING_GROUND_SKILLS,
   ...ROULETTE_ITEM_SKILLS,
 });
@@ -12037,7 +12033,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     awakenableTraits: ['phantom_step', 'iron_bulwark'],
     signatureSkillId: 'sig_zero_flaw_scheme',
     awakenedSkillId: 'awk_wancheng_phantom',
-    startingSkills: ['tac_weaken_ploy', 'tac_confusion_ploy'],
+    startingSkills: ['tac_wind_ploy', 'tac_confusion_ploy'],
     recruitCostGold: 520,
     recruitRequiredFame: 80,
     quote: '계책은 빈틈이 없어야 하고, 적은 자멸의 길로 스스로 걸어 들어오게 해야 하오.',
@@ -12087,7 +12083,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     awakenableTraits: ['fire_master', 'loyal_guardian'],
     signatureSkillId: 'sig_dingjun_counter',
     awakenedSkillId: 'awk_perfect_retribution',
-    startingSkills: ['tac_rockfall', 'tac_weaken_ploy'],
+    startingSkills: ['tac_rockfall', 'tac_wind_ploy'],
     recruitCostGold: 500,
     recruitRequiredFame: 75,
     quote: '은혜도 원한도 열 배로 돌려주는 것이 군사의 도리요.',
@@ -12138,7 +12134,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     awakenableTraits: ['iron_bulwark', 'phantom_step'],
     signatureSkillId: 'sig_qiao_water_elegy',
     awakenedSkillId: 'awk_twin_qiao_lotus',
-    startingSkills: ['tac_calm', 'tac_aid_heal'],
+    startingSkills: ['tac_calm', 'tac_battle_medic'],
     recruitCostGold: 410,
     recruitRequiredFame: 55,
     quote: '동생 소교와 함께 강동의 물결을 잔잔히 수호하겠습니다.',
@@ -12413,7 +12409,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     awakenableTraits: ['sharp_eye', 'iron_bulwark'],
     signatureSkillId: 'sig_guojia_ten_victories',
     awakenedSkillId: 'awk_guojia_heavenly_foresight',
-    startingSkills: ['tac_water_flood', 'tac_weaken_ploy', 'tac_calm'],
+    startingSkills: ['tac_water_flood', 'tac_wind_ploy', 'tac_calm'],
     recruitCostGold: 520,
     recruitRequiredFame: 80,
     quote: '원소에게 열 가지 패인이 있고 주공께 열 가지 승산이 있으니, 허점이 드러난 순간 천기를 끊어내겠습니다.',
@@ -12564,7 +12560,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     awakenableTraits: ['divine_stratagem', 'iron_bulwark'],
     signatureSkillId: 'sig_jiangwan_quiet_rule',
     awakenedSkillId: 'awk_jiangwan_grand_steward',
-    startingSkills: ['tac_aid_heal', 'tac_iron_aegis'],
+    startingSkills: ['tac_calm', 'tac_iron_aegis'],
     recruitCostGold: 360,
     recruitRequiredFame: 45,
     quote: '천하의 안위는 하루아침에 이루어지지 않소. 흔들리지 않는 보급과 민심이 곧 승리의 뿌리요.',
@@ -15535,7 +15531,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
         skills.add('tac_iron_aegis');
         skills.add('tac_spear_wall');
       } else if (roleSlot === 'BACK') {
-        skills.add(fam === 'STRATEGIST' ? 'tac_calm' : 'tac_weaken_ploy');
+        skills.add(fam === 'STRATEGIST' ? 'tac_calm' : 'tac_wind_ploy');
         if (diff >= 7 && fam === 'STRATEGIST') skills.add('tac_rockfall');
       } else {
         skills.add('tac_ambush');
@@ -15963,7 +15959,7 @@ export function scaleMissionToDifficulty(
         addSkill('tac_crit_focus');
         if (targetDifficulty >= 7) addSkill('tac_confusion_ploy');
       } else if (e.x >= 7 || fam === 'STRATEGIST') {
-        addSkill(fam === 'STRATEGIST' ? 'tac_calm' : 'tac_weaken_ploy');
+        addSkill(fam === 'STRATEGIST' ? 'tac_calm' : 'tac_wind_ploy');
         if (targetDifficulty >= 7 && fam === 'STRATEGIST') addSkill('tac_rockfall');
       } else if (eIdx <= 3) {
         addSkill('tac_iron_aegis');
@@ -16101,7 +16097,6 @@ export const DECISIVE_SKILL_DIALOGUES: Record<string, string> = {
   tac_rockfall: '산의 바위가 무너져 내린다! 낙석으로 적들의 퇴로를 끊어라!',
   tac_wind_ploy: '거센 돌풍이 적진을 휩쓴다! 흔들리는 적군의 사기를 꺾어라!',
   tac_confusion_ploy: '허점을 찔러 적의 지휘를 무너뜨린다! 혼란 속에서 자멸할 뿐!',
-  tac_weaken_ploy: '허보로 적의 예봉을 꺾는다! 흔들린 대열을 일제히 압박하라!',
   tac_iron_aegis: '금탕 같은 철벽진을 펼쳐라! 어떤 화살과 칼날도 우리의 방패를 뚫지 못하리라!',
   tac_crit_focus: '단 한 번의 빈틈도 놓치지 않는다! 필살의 일격을 꽂아넣어라!',
   tac_rout_charge: '적 진열이 흔들린다! 틈을 타 전속력으로 돌격해 적군을 궤주시켜라!',

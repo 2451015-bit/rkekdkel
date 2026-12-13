@@ -1,17 +1,34 @@
-import { ENEMY_TEMPLATES } from './gameData';
+import { ENEMY_TEMPLATES, HERO_TEMPLATES, ITEM_TEMPLATES, SKILLS, isMasterEligibleHero } from './gameData';
 import {
+  FORMATION_GRID_ORDER,
+  getFormationDoctrineComputed,
+  getHeroMasterCategory,
+} from './heroGrowthData';
+export { FORMATION_GRID_ORDER };
+import { TRAINING_GROUND_SKILL_IDS, TRAINING_GROUND_SKILLS } from './skillExpansionData';
+import {
+  CoreStats,
   DailyTrainingDrillState,
   ElementType,
+  FormationId,
   GameSaveState,
+  HeroInstance,
   HeroStatShopKey,
+  InventoryItem,
   MissionDef,
   MissionDifficulty,
   OrbGrade,
   RpgTraitId,
   TerrainType,
+  TrainingAttrBookId,
+  TrainingAttrStatKey,
+  TrainingAttrUnlockKey,
   TrainingBattlefieldBuffId,
   TrainingDrillId,
   TrainingDummyTierId,
+  TrainingNurtureInventory,
+  TrainingSeasonState,
+  TrainingSkillCategoryTag,
   TrainingSupplyId,
   TroopClassId,
   WeatherType,
@@ -1350,4 +1367,809 @@ export function getDailyTrainingDrillProgress(
       return drills.upgradesDone;
   }
 }
+
+// ---------------------------------------------------------------------------
+// 연무장 통합 육성 시스템 (스킬 육성 · 진형 육성 · 속성 육성 · 군장 · 화수분 · 해금)
+// ---------------------------------------------------------------------------
+
+export const MAX_TRAINING_FORMATION_LEVEL = 3;
+export const MAX_TRAINING_ATTR_RAISE_COUNT = 3;
+export const TRAINING_TREASURY_CAP_BASE = 6;
+export const TRAINING_FORMATION_SCROLL_SHOP_COST = { gold: 320, tokens: 12 } as const;
+export const TRAINING_FORMATION_NURTURE_GOLD_COST = 160;
+
+export const TRAINING_SKILL_CATEGORY_LABELS: Record<Exclude<TrainingSkillCategoryTag, 'ALL'>, string> = {
+  ATTACK_BUFF: '공격·증익류',
+  STRATAGEM_CONTROL: '책략·제어류',
+  DEFENSE_AID: '방어·보조류',
+};
+
+export const TRAINING_SKILL_CATEGORY_MAP: Record<string, Exclude<TrainingSkillCategoryTag, 'ALL'>> = {
+  tg_rapid_slash: 'ATTACK_BUFF',
+  tg_shield_crush: 'ATTACK_BUFF',
+  tg_piercing_volley: 'ATTACK_BUFF',
+  tg_whirlwind_sweep: 'ATTACK_BUFF',
+  tg_ambush_snipe: 'ATTACK_BUFF',
+  tg_battle_cry: 'ATTACK_BUFF',
+  tg_passive_vanguard: 'ATTACK_BUFF',
+  tg_blaze_column: 'STRATAGEM_CONTROL',
+  tg_ice_prison: 'STRATAGEM_CONTROL',
+  tg_thunder_strike: 'STRATAGEM_CONTROL',
+  tg_wind_disrupt: 'STRATAGEM_CONTROL',
+  tg_passive_strategist: 'STRATAGEM_CONTROL',
+  tg_field_surgery: 'DEFENSE_AID',
+  tg_cleanse_rain: 'DEFENSE_AID',
+  tg_iron_fortress: 'DEFENSE_AID',
+  tg_sp_supply: 'DEFENSE_AID',
+  tg_passive_ironwall: 'DEFENSE_AID',
+  tg_passive_swiftness: 'DEFENSE_AID',
+};
+
+export function getTrainingSkillCategory(skillId: string): Exclude<TrainingSkillCategoryTag, 'ALL'> {
+  return TRAINING_SKILL_CATEGORY_MAP[skillId] ?? 'ATTACK_BUFF';
+}
+
+export function getTrainingSkillDirectCost(skillId: string): { gold: number; tokens: number } {
+  const sk = TRAINING_GROUND_SKILLS[skillId] ?? SKILLS[skillId];
+  const grade = sk?.baseGrade ?? 'B';
+  if (grade === 'S' || grade === 'SS') return { gold: 420, tokens: 20 };
+  if (grade === 'A') return { gold: 280, tokens: 12 };
+  return { gold: 180, tokens: 8 };
+}
+
+export function getTrainingSkillGlobalUnlockCost(
+  skillId: string,
+  skillLevel = 1
+): { gold: number; tokens: number } {
+  const sk = TRAINING_GROUND_SKILLS[skillId] ?? SKILLS[skillId];
+  const gradeMult = sk?.baseGrade === 'S' || sk?.baseGrade === 'SS' ? 1.35 : sk?.baseGrade === 'A' ? 1.15 : 1;
+  const lv = Math.max(1, skillLevel);
+  return {
+    gold: Math.round((650 + (lv - 1) * 160) * gradeMult),
+    tokens: Math.round((24 + (lv - 1) * 7) * gradeMult),
+  };
+}
+
+export function getTrainingFormationGlobalUnlockCost(
+  _fid: FormationId,
+  trainingLevel = 1
+): { gold: number; tokens: number } {
+  const lv = Math.max(1, trainingLevel);
+  return {
+    gold: 850 + lv * 380,
+    tokens: 28 + lv * 14,
+  };
+}
+
+export function getTrainingAttrGlobalUnlockCost(
+  key: TrainingAttrUnlockKey,
+  currentBonusAmount = 0
+): { gold: number; tokens: number } {
+  if (key === 'fame' || key === 'exp') {
+    return {
+      gold: 750 + Math.max(0, Math.floor(currentBonusAmount / 2)) * 120,
+      tokens: 26 + Math.max(0, Math.floor(currentBonusAmount / 2)) * 5,
+    };
+  }
+  const amt = Math.max(1, currentBonusAmount);
+  return {
+    gold: 520 + amt * 85,
+    tokens: 18 + amt * 4,
+  };
+}
+
+export function getTrainingArmySystemGlobalUnlockCost(
+  system: 'RPG_TRAITS' | 'STAT_SHOP',
+  levelsMap?: Record<string, number>
+): { gold: number; tokens: number } {
+  const totalLv = Object.values(levelsMap ?? {}).reduce((s, n) => s + Math.max(0, n || 0), 0);
+  if (system === 'RPG_TRAITS') {
+    return {
+      gold: 1200 + totalLv * 110,
+      tokens: 40 + totalLv * 6,
+    };
+  }
+  return {
+    gold: 1100 + totalLv * 95,
+    tokens: 36 + totalLv * 5,
+  };
+}
+
+export interface TrainingAttrBookDef {
+  id: TrainingAttrBookId;
+  name: string;
+  statKey: TrainingAttrUnlockKey;
+  tier: 'LOW' | 'MID' | 'HIGH';
+  gainAmount: number;
+  tagLabel?: string;
+  goldCost: number;
+  tokenCost: number;
+  accentColor: string;
+  description: string;
+}
+
+export const TRAINING_ATTR_BOOK_DEFS: Record<TrainingAttrBookId, TrainingAttrBookDef> = {
+  attr_ldr_low: {
+    id: 'attr_ldr_low',
+    name: '초급 통솔',
+    statKey: 'ldr',
+    tier: 'LOW',
+    gainAmount: 2,
+    goldCost: 160,
+    tokenCost: 6,
+    accentColor: '#7BE3B0',
+    description: '무장의 통솔 속성을 +2 배양합니다. (연무장 전용, 전장 해금 시 전군 반영)',
+  },
+  attr_ldr_mid: {
+    id: 'attr_ldr_mid',
+    name: '중급 통솔',
+    statKey: 'ldr',
+    tier: 'MID',
+    gainAmount: 4,
+    goldCost: 290,
+    tokenCost: 12,
+    accentColor: '#60A5FA',
+    description: '무장의 통솔 속성을 +4 배양합니다.',
+  },
+  attr_ldr_high: {
+    id: 'attr_ldr_high',
+    name: '고급 통솔',
+    statKey: 'ldr',
+    tier: 'HIGH',
+    gainAmount: 6,
+    goldCost: 460,
+    tokenCost: 20,
+    accentColor: '#C084FC',
+    description: '무장의 통솔 속성을 +6 대폭 배양합니다.',
+  },
+  attr_str_low: {
+    id: 'attr_str_low',
+    name: '초급 무력',
+    statKey: 'str',
+    tier: 'LOW',
+    gainAmount: 2,
+    goldCost: 160,
+    tokenCost: 6,
+    accentColor: '#7BE3B0',
+    description: '무장의 무력 속성을 +2 배양합니다.',
+  },
+  attr_str_mid: {
+    id: 'attr_str_mid',
+    name: '중급 무력',
+    statKey: 'str',
+    tier: 'MID',
+    gainAmount: 4,
+    tagLabel: '국기',
+    goldCost: 300,
+    tokenCost: 12,
+    accentColor: '#60A5FA',
+    description: '무장의 무력 속성을 +4 배양합니다.',
+  },
+  attr_str_high: {
+    id: 'attr_str_high',
+    name: '고급 무력',
+    statKey: 'str',
+    tier: 'HIGH',
+    gainAmount: 6,
+    goldCost: 480,
+    tokenCost: 20,
+    accentColor: '#C084FC',
+    description: '무장의 무력 속성을 +6 대폭 배양합니다.',
+  },
+  attr_int_low: {
+    id: 'attr_int_low',
+    name: '초급 지력',
+    statKey: 'int',
+    tier: 'LOW',
+    gainAmount: 2,
+    goldCost: 160,
+    tokenCost: 6,
+    accentColor: '#7BE3B0',
+    description: '무장의 지력 속성을 +2 배양합니다.',
+  },
+  attr_int_mid: {
+    id: 'attr_int_mid',
+    name: '중급 지력',
+    statKey: 'int',
+    tier: 'MID',
+    gainAmount: 4,
+    goldCost: 290,
+    tokenCost: 12,
+    accentColor: '#60A5FA',
+    description: '무장의 지력 속성을 +4 배양합니다.',
+  },
+  attr_int_high: {
+    id: 'attr_int_high',
+    name: '고급 지력',
+    statKey: 'int',
+    tier: 'HIGH',
+    gainAmount: 6,
+    goldCost: 460,
+    tokenCost: 20,
+    accentColor: '#C084FC',
+    description: '무장의 지력 속성을 +6 대폭 배양합니다.',
+  },
+  attr_agi_low: {
+    id: 'attr_agi_low',
+    name: '초급 정치·민첩',
+    statKey: 'agi',
+    tier: 'LOW',
+    gainAmount: 2,
+    goldCost: 160,
+    tokenCost: 6,
+    accentColor: '#7BE3B0',
+    description: '무장의 민첩(정치) 속성을 +2 배양합니다.',
+  },
+  attr_agi_mid: {
+    id: 'attr_agi_mid',
+    name: '중급 정치·민첩',
+    statKey: 'agi',
+    tier: 'MID',
+    gainAmount: 4,
+    goldCost: 290,
+    tokenCost: 12,
+    accentColor: '#60A5FA',
+    description: '무장의 민첩(정치) 속성을 +4 배양합니다.',
+  },
+  attr_agi_high: {
+    id: 'attr_agi_high',
+    name: '고급 정치·민첩',
+    statKey: 'agi',
+    tier: 'HIGH',
+    gainAmount: 6,
+    goldCost: 460,
+    tokenCost: 20,
+    accentColor: '#C084FC',
+    description: '무장의 민첩(정치) 속성을 +6 대폭 배양합니다.',
+  },
+  attr_aff_low: {
+    id: 'attr_aff_low',
+    name: '초급 친화',
+    statKey: 'aff',
+    tier: 'LOW',
+    gainAmount: 10,
+    goldCost: 140,
+    tokenCost: 5,
+    accentColor: '#7BE3B0',
+    description: '무장의 친화도를 +10 배양합니다.',
+  },
+  attr_aff_mid: {
+    id: 'attr_aff_mid',
+    name: '중급 친화',
+    statKey: 'aff',
+    tier: 'MID',
+    gainAmount: 20,
+    goldCost: 250,
+    tokenCost: 10,
+    accentColor: '#60A5FA',
+    description: '무장의 친화도를 +20 배양합니다.',
+  },
+  attr_aff_high: {
+    id: 'attr_aff_high',
+    name: '고급 친화',
+    statKey: 'aff',
+    tier: 'HIGH',
+    gainAmount: 35,
+    goldCost: 390,
+    tokenCost: 16,
+    accentColor: '#C084FC',
+    description: '무장의 친화도를 +35 대폭 배양합니다.',
+  },
+  attr_fame_low: {
+    id: 'attr_fame_low',
+    name: '초급 명성서',
+    statKey: 'fame',
+    tier: 'LOW',
+    gainAmount: 90,
+    goldCost: 180,
+    tokenCost: 6,
+    accentColor: '#FBBF24',
+    description: '무장의 연무장 명성 경험치를 +90 올립니다. (횟수 제한 없음)',
+  },
+  attr_fame_high: {
+    id: 'attr_fame_high',
+    name: '고급 명성서',
+    statKey: 'fame',
+    tier: 'HIGH',
+    gainAmount: 240,
+    goldCost: 360,
+    tokenCost: 14,
+    accentColor: '#F59E0B',
+    description: '무장의 연무장 명성 경험치를 +240 올립니다. (횟수 제한 없음)',
+  },
+  attr_exp_low: {
+    id: 'attr_exp_low',
+    name: '초급 경험서',
+    statKey: 'exp',
+    tier: 'LOW',
+    gainAmount: 650,
+    goldCost: 150,
+    tokenCost: 5,
+    accentColor: '#34D399',
+    description: '무장의 경험치를 +650 올립니다. (횟수 제한 없음)',
+  },
+  attr_exp_high: {
+    id: 'attr_exp_high',
+    name: '고급 경험서',
+    statKey: 'exp',
+    tier: 'HIGH',
+    gainAmount: 1800,
+    goldCost: 320,
+    tokenCost: 12,
+    accentColor: '#10B981',
+    description: '무장의 경험치를 +1,800 올립니다. (횟수 제한 없음)',
+  },
+};
+
+export const TRAINING_ATTR_BOOK_ORDER: TrainingAttrBookId[] = [
+  'attr_str_mid',
+  'attr_ldr_low',
+  'attr_int_mid',
+  'attr_int_high',
+  'attr_agi_mid',
+  'attr_aff_low',
+  'attr_aff_high',
+  'attr_ldr_mid',
+  'attr_ldr_high',
+  'attr_str_low',
+  'attr_str_high',
+  'attr_agi_low',
+  'attr_agi_high',
+  'attr_aff_mid',
+  'attr_fame_low',
+  'attr_fame_high',
+  'attr_exp_low',
+  'attr_exp_high',
+];
+
+/**
+ * 병서 육성 속성(장수육성 bookBonusStats + attrKeywords)과 동기화되어 이미 육성한 횟수를 계산합니다.
+ * 무장의 각 핵심 속성(통솔·무력·지력·정치/민첩)은 합산 최대 3회까지 키울 수 있습니다.
+ */
+export function getSyncedHeroBookAttrRaises(
+  hero: Pick<HeroInstance, 'bookBonusStats' | 'attrKeywords' | 'trainingAttrCounts'>,
+  stat: TrainingAttrStatKey
+): {
+  syncedBookRaises: number;
+  trainingRaises: number;
+  totalRaises: number;
+  remainingRaises: number;
+  maxRaises: number;
+} {
+  const maxRaises = MAX_TRAINING_ATTR_RAISE_COUNT;
+  if (stat === 'aff') {
+    const trainingRaises = Math.max(0, Math.floor(hero.trainingAttrCounts?.aff ?? 0));
+    const totalRaises = Math.min(maxRaises, trainingRaises);
+    return {
+      syncedBookRaises: 0,
+      trainingRaises,
+      totalRaises,
+      remainingRaises: Math.max(0, maxRaises - totalRaises),
+      maxRaises,
+    };
+  }
+
+  const bookStatVal = Math.max(0, hero.bookBonusStats?.[stat] ?? 0);
+  const kwStatVal = (hero.attrKeywords ?? [])
+    .filter((k) => k.statKey === stat)
+    .reduce((sum, k) => sum + Math.max(0, k.bonus), 0);
+  const totalBookStat = bookStatVal + kwStatVal;
+  const syncedBookRaises = totalBookStat <= 0 ? 0 : Math.min(maxRaises, Math.ceil(totalBookStat / 4));
+  const trainingRaises = Math.max(0, Math.floor(hero.trainingAttrCounts?.[stat] ?? 0));
+  const totalRaises = Math.min(maxRaises, syncedBookRaises + trainingRaises);
+
+  return {
+    syncedBookRaises,
+    trainingRaises,
+    totalRaises,
+    remainingRaises: Math.max(0, maxRaises - totalRaises),
+    maxRaises,
+  };
+}
+
+export function getHeroTrainingAttrBonusForScope(
+  hero: Pick<
+    HeroInstance,
+    'trainingAttrBonusStats' | 'trainingAttrGlobalUnlocked' | 'trainingFameLevel' | 'trainingExpBonus'
+  >,
+  scope: 'TRAINING' | 'GLOBAL' = 'TRAINING'
+): CoreStats & { aff: number; fameLevelBonus: number; expPowerPct: number } {
+  const bonus = hero.trainingAttrBonusStats ?? {};
+  const unlocked = hero.trainingAttrGlobalUnlocked ?? {};
+  const allow = (k: TrainingAttrUnlockKey) => scope === 'TRAINING' || Boolean(unlocked[k]);
+  const fameLv = allow('fame') ? Math.max(0, Math.floor(hero.trainingFameLevel ?? 0)) : 0;
+  const expCount = allow('exp') ? Math.max(0, Math.floor(hero.trainingExpBonus ?? 0)) : 0;
+
+  return {
+    str: allow('str') ? Math.max(0, bonus.str ?? 0) : 0,
+    int: allow('int') ? Math.max(0, bonus.int ?? 0) : 0,
+    ldr: allow('ldr') ? Math.max(0, bonus.ldr ?? 0) : 0,
+    agi: allow('agi') ? Math.max(0, bonus.agi ?? 0) : 0,
+    aff: allow('aff') ? Math.max(0, bonus.aff ?? 0) : 0,
+    fameLevelBonus: fameLv,
+    expPowerPct: Math.min(25, Math.floor(expCount / 600) * 1.5),
+  };
+}
+
+export function getEffectiveHeroFormationTierForScope(
+  hero: Pick<HeroInstance, 'trainingFormationLevels' | 'trainingGlobalUnlockedFormations'>,
+  fid: FormationId,
+  unlockedFormations: FormationId[],
+  globalFormationLevels: Partial<Record<FormationId, number>>,
+  scope: 'TRAINING' | 'GLOBAL' = 'TRAINING'
+): number {
+  const baseLv = unlockedFormations.includes(fid) ? Math.max(1, globalFormationLevels[fid] ?? 1) : 0;
+  const tgLv = Math.max(0, Math.floor(hero.trainingFormationLevels?.[fid] ?? 0));
+  if (scope === 'GLOBAL') {
+    const isGlobalUnlocked = Boolean(hero.trainingGlobalUnlockedFormations?.includes(fid));
+    return isGlobalUnlocked ? Math.max(baseLv, tgLv) : baseLv;
+  }
+  return Math.max(baseLv, tgLv);
+}
+
+export function getHeroActiveTrainingSkillIdsForScope(
+  hero: Pick<HeroInstance, 'equippedTrainingSkillIds' | 'trainingGlobalUnlockedSkillIds'>,
+  scope: 'TRAINING' | 'GLOBAL' = 'TRAINING'
+): string[] {
+  const equipped = hero.equippedTrainingSkillIds ?? [];
+  if (scope === 'TRAINING') return [...equipped];
+  const unlocked = new Set(hero.trainingGlobalUnlockedSkillIds ?? []);
+  return equipped.filter((sid) => unlocked.has(sid));
+}
+
+export function deduplicateSkillIdsPreservingOrder(skillIds: string[]): string[] {
+  const seenIds = new Set<string>();
+  const seenTemplates = new Set<string>();
+  const result: string[] = [];
+  for (const sid of skillIds) {
+    if (!sid || seenIds.has(sid)) continue;
+    const tplId = SKILLS[sid]?.sharedEffectTemplateId;
+    if (tplId && seenTemplates.has(tplId)) continue;
+    seenIds.add(sid);
+    if (tplId) seenTemplates.add(tplId);
+    result.push(sid);
+  }
+  return result;
+}
+
+export function createDefaultTrainingNurtureInventory(): TrainingNurtureInventory {
+  return {
+    formationScrolls: {
+      SQUARE: 1,
+      CRANE: 2,
+      HEXAGRAM: 1,
+      SNAKE: 2,
+      ARROW: 1,
+    },
+    attrBooks: {
+      attr_str_mid: 1,
+      attr_ldr_low: 6,
+      attr_int_mid: 1,
+      attr_int_high: 1,
+      attr_agi_mid: 1,
+      attr_aff_low: 5,
+      attr_aff_high: 2,
+      attr_fame_low: 2,
+      attr_exp_low: 3,
+    },
+  };
+}
+
+export function normalizeTrainingNurtureInventory(
+  raw?: Partial<TrainingNurtureInventory> | null
+): TrainingNurtureInventory {
+  if (!raw || typeof raw !== 'object') {
+    return createDefaultTrainingNurtureInventory();
+  }
+  const formationScrolls: Partial<Record<FormationId, number>> = {};
+  for (const fid of FORMATION_GRID_ORDER) {
+    const val = Number(raw.formationScrolls?.[fid] ?? 0);
+    if (Number.isFinite(val) && val > 0) {
+      formationScrolls[fid] = Math.floor(val);
+    }
+  }
+  const attrBooks: Partial<Record<TrainingAttrBookId, number>> = {};
+  for (const bid of Object.keys(TRAINING_ATTR_BOOK_DEFS) as TrainingAttrBookId[]) {
+    const val = Number(raw.attrBooks?.[bid] ?? 0);
+    if (Number.isFinite(val) && val > 0) {
+      attrBooks[bid] = Math.floor(val);
+    }
+  }
+  return { formationScrolls, attrBooks };
+}
+
+export function createDefaultTrainingSeasonState(
+  roster: Record<string, HeroInstance> = {},
+  deployedIds: string[] = []
+): TrainingSeasonState {
+  const rosterKeys = Object.keys(roster);
+  const firstSquad = deployedIds.filter((id) => Boolean(roster[id])).slice(0, 5);
+  const fallbackSquad = firstSquad.length > 0 ? firstSquad : rosterKeys.slice(0, 5);
+  return {
+    weekIndex: 1,
+    activeWeekTab: 'CURRENT',
+    activeSquadTab: 1,
+    squads: {
+      1: fallbackSquad,
+      2: rosterKeys.slice(0, 5),
+      3: rosterKeys.slice(0, 4),
+      4: rosterKeys.slice(0, 4),
+    },
+    seasonBuffIds: [
+      'BUFF_BLITZ_VANGUARD',
+      'BUFF_ARCANE_CONDUIT',
+      'BUFF_IRON_CITADEL',
+      'BUFF_THUNDER_STRIKE',
+    ],
+    lastResetDay: 1,
+    treasuryClaimCount: 1,
+    treasuryCap: TRAINING_TREASURY_CAP_BASE,
+    customSkillCategories: [
+      { id: 'custom_1', name: '커스텀 분류1', skillIds: [] },
+    ],
+    savedPlans: [],
+  };
+}
+
+export function normalizeTrainingSeasonState(
+  raw: Partial<TrainingSeasonState> | undefined | null,
+  roster: Record<string, HeroInstance> = {},
+  deployedIds: string[] = []
+): TrainingSeasonState {
+  const def = createDefaultTrainingSeasonState(roster, deployedIds);
+  if (!raw || typeof raw !== 'object') return def;
+
+  const normalizeSquadList = (arr: unknown, fb: string[]) => {
+    if (!Array.isArray(arr)) return fb;
+    const filtered = arr.filter((id): id is string => typeof id === 'string' && Boolean(roster[id]));
+    return filtered.length > 0 ? filtered.slice(0, 5) : fb;
+  };
+
+  return {
+    weekIndex: typeof raw.weekIndex === 'number' && raw.weekIndex >= 1 ? Math.floor(raw.weekIndex) : 1,
+    activeWeekTab: raw.activeWeekTab === 'LAST' ? 'LAST' : 'CURRENT',
+    activeSquadTab:
+      raw.activeSquadTab === 2 || raw.activeSquadTab === 3 || raw.activeSquadTab === 4
+        ? raw.activeSquadTab
+        : 1,
+    squads: {
+      1: normalizeSquadList(raw.squads?.[1], def.squads[1]),
+      2: normalizeSquadList(raw.squads?.[2], def.squads[2]),
+      3: normalizeSquadList(raw.squads?.[3], def.squads[3]),
+      4: normalizeSquadList(raw.squads?.[4], def.squads[4]),
+    },
+    seasonBuffIds:
+      Array.isArray(raw.seasonBuffIds) && raw.seasonBuffIds.length > 0
+        ? raw.seasonBuffIds.slice(0, 4)
+        : def.seasonBuffIds,
+    lastResetDay:
+      typeof raw.lastResetDay === 'number' && raw.lastResetDay >= 1
+        ? Math.floor(raw.lastResetDay)
+        : 1,
+    treasuryClaimCount:
+      typeof raw.treasuryClaimCount === 'number' && raw.treasuryClaimCount >= 0
+        ? Math.floor(raw.treasuryClaimCount)
+        : 1,
+    treasuryCap:
+      typeof raw.treasuryCap === 'number' && raw.treasuryCap >= 1
+        ? Math.floor(raw.treasuryCap)
+        : TRAINING_TREASURY_CAP_BASE,
+    customSkillCategories:
+      Array.isArray(raw.customSkillCategories) && raw.customSkillCategories.length > 0
+        ? raw.customSkillCategories.map((c, idx) => ({
+            id: typeof c.id === 'string' && c.id ? c.id : `custom_${idx + 1}`,
+            name: typeof c.name === 'string' && c.name ? c.name : `커스텀 분류${idx + 1}`,
+            skillIds: Array.isArray(c.skillIds)
+              ? c.skillIds.filter((sid): sid is string => typeof sid === 'string' && TRAINING_GROUND_SKILL_IDS.includes(sid))
+              : [],
+          }))
+        : def.customSkillCategories,
+    savedPlans: Array.isArray(raw.savedPlans) ? raw.savedPlans.slice(0, 8) : [],
+  };
+}
+
+export interface MilitaryCommandBreakdownRow {
+  source: string;
+  atkBonus: number;
+  bowAtkBonus: number;
+  defBonus: number;
+  bowDefBonus: number;
+}
+
+/**
+ * IMG_8764 [군장 획득] 모달 표 데이터 산출 (병부, 진형, 레벨, 명장, 전선, 전마, 지휘 스킬, 전장 스킬)
+ */
+export function getMilitaryCommandBreakdown(
+  hero: HeroInstance,
+  save: Pick<
+    GameSaveState,
+    | 'inventory'
+    | 'unlockedFormations'
+    | 'formationLevels'
+    | 'formationDoctrineStates'
+  >,
+  scope: 'TRAINING' | 'GLOBAL' = 'TRAINING'
+): {
+  rows: MilitaryCommandBreakdownRow[];
+  totals: { atkBonus: number; bowAtkBonus: number; defBonus: number; bowDefBonus: number };
+} {
+  const tpl = HERO_TEMPLATES[hero.id];
+  const invById = new Map<string, InventoryItem>();
+  for (const it of save.inventory ?? []) invById.set(it.instanceId, it);
+
+  const getSlotBonuses = (slotKey: keyof HeroInstance['equippedItems']) => {
+    const instId = hero.equippedItems?.[slotKey];
+    if (!instId) return { atk: 0, bowAtk: 0, def: 0, bowDef: 0 };
+    const item = invById.get(instId);
+    const itemTpl = item ? ITEM_TEMPLATES[item.templateId] : undefined;
+    if (!itemTpl) return { atk: 0, bowAtk: 0, def: 0, bowDef: 0 };
+    const lvScale = 1 + (item?.upgradeLevel ?? 0) * 0.1;
+    const baseAtk = Math.round((itemTpl.baseStats.atk ?? 0) * lvScale);
+    const baseDef = Math.round((itemTpl.baseStats.def ?? 0) * lvScale);
+    const isBow = itemTpl.weaponType === 'BOW' || itemTpl.weaponType === 'CROSSBOW' || itemTpl.grantsTroopClass === 'archer' || itemTpl.grantsTroopClass === 'crossbowman';
+    return {
+      atk: isBow ? Math.round(baseAtk * 0.2) : Math.round(baseAtk * 0.45),
+      bowAtk: isBow ? Math.round(baseAtk * 0.5) : Math.round((itemTpl.baseStats.agi ?? 0) * 0.8),
+      def: Math.round(baseDef * 0.45),
+      bowDef: isBow ? Math.round(baseDef * 0.5) : Math.round(baseDef * 0.35),
+    };
+  };
+
+  // 1. 병부 (TROOP + WEAPON)
+  const troopSlot = getSlotBonuses('TROOP');
+  const wpnSlot = getSlotBonuses('WEAPON');
+  const byeongbuRow: MilitaryCommandBreakdownRow = {
+    source: '병부',
+    atkBonus: troopSlot.atk + wpnSlot.atk + (hero.troopClass === 'archer' || hero.troopClass === 'crossbowman' ? 0 : 12),
+    bowAtkBonus: troopSlot.bowAtk + wpnSlot.bowAtk + (hero.troopClass === 'archer' || hero.troopClass === 'crossbowman' ? 30 : 0),
+    defBonus: troopSlot.def + wpnSlot.def + (hero.troopClass === 'shield_infantry' ? 18 : 6),
+    bowDefBonus: troopSlot.bowDef + wpnSlot.bowDef + (hero.troopClass === 'archer' || hero.troopClass === 'crossbowman' ? 30 : 10),
+  };
+
+  // 2. 진형
+  const fid = hero.formationId ?? 'PURSUIT';
+  const effFormLv = getEffectiveHeroFormationTierForScope(
+    hero,
+    fid,
+    save.unlockedFormations ?? ['PURSUIT'],
+    save.formationLevels ?? {},
+    scope
+  );
+  const doc = getFormationDoctrineComputed(
+    fid,
+    save.formationDoctrineStates,
+    { ...(save.formationLevels ?? {}), [fid]: Math.max(1, effFormLv) }
+  );
+  const formScale = Math.max(1, effFormLv);
+  const formationRow: MilitaryCommandBreakdownRow = {
+    source: '진형',
+    atkBonus: doc.atkBonus + formScale * 2,
+    bowAtkBonus: doc.bowAtkBonus + formScale * 2,
+    defBonus: doc.defBonus + formScale * 2,
+    bowDefBonus: doc.bowDefBonus + formScale * 2,
+  };
+
+  // 3. 레벨 (+ 연무장 명성/경험 육성 반영)
+  const trainingAttr = getHeroTrainingAttrBonusForScope(hero, scope);
+  const effectiveLv = hero.level + trainingAttr.fameLevelBonus;
+  const levelRow: MilitaryCommandBreakdownRow = {
+    source: '레벨',
+    atkBonus: Math.floor(effectiveLv / 2),
+    bowAtkBonus: Math.floor(effectiveLv / 2),
+    defBonus: Math.floor(effectiveLv / 3),
+    bowDefBonus: Math.floor(effectiveLv / 3),
+  };
+
+  // 4. 명장
+  const cat = getHeroMasterCategory(hero.id);
+  const gongsunRank = cat === 'SKILL_AND_RANK' && isMasterEligibleHero(hero.id) ? Math.max(0, hero.gongsunMasterRank ?? 0) : 0;
+  const masterRow: MilitaryCommandBreakdownRow = {
+    source: '명장',
+    atkBonus: gongsunRank * 4,
+    bowAtkBonus: gongsunRank >= 5 ? 20 : gongsunRank * 3,
+    defBonus: gongsunRank * 3,
+    bowDefBonus: gongsunRank * 3,
+  };
+
+  // 5. 전선 (SHIP)
+  const shipSlot = getSlotBonuses('SHIP');
+  const shipRow: MilitaryCommandBreakdownRow = {
+    source: '전선',
+    atkBonus: shipSlot.atk,
+    bowAtkBonus: shipSlot.bowAtk,
+    defBonus: shipSlot.def,
+    bowDefBonus: shipSlot.bowDef,
+  };
+
+  // 6. 전마 (HORSE)
+  const horseSlot = getSlotBonuses('HORSE');
+  const horseRow: MilitaryCommandBreakdownRow = {
+    source: '전마',
+    atkBonus: horseSlot.atk,
+    bowAtkBonus: horseSlot.bowAtk,
+    defBonus: horseSlot.def,
+    bowDefBonus: horseSlot.bowDef,
+  };
+
+  // 7. 지휘 스킬 (Passive + Support/Heal skills)
+  const activeTrainingIds = getHeroActiveTrainingSkillIdsForScope(hero, scope);
+  const fallbackBase = tpl ? [tpl.signatureSkillId, ...(tpl.awakenedSkillId ? [tpl.awakenedSkillId] : [])] : [];
+  const allActiveSkills = deduplicateSkillIdsPreservingOrder([
+    ...(hero.baseSkillIds && hero.baseSkillIds.length > 0 ? hero.baseSkillIds : fallbackBase),
+    ...(hero.equippedSkillIds ?? []),
+    ...activeTrainingIds,
+  ]);
+
+  let cmdAtk = 0;
+  let cmdBowAtk = 0;
+  let cmdDef = 0;
+  let cmdBowDef = 0;
+  let battleAtk = 0;
+  let battleBowAtk = 0;
+  let battleDef = 0;
+  let battleBowDef = 0;
+
+  for (const sid of allActiveSkills) {
+    const sk = SKILLS[sid] ?? TRAINING_GROUND_SKILLS[sid];
+    if (!sk) continue;
+    const lv = Math.max(1, hero.skillLevels?.[sid] ?? 1);
+    if (sk.isPassive || sk.type === 'SUPPORT' || sk.type === 'HEAL') {
+      cmdAtk += (sk.passiveStatBonuses?.atkPct ? 2 : 1) + Math.floor(lv / 2);
+      cmdDef += (sk.passiveStatBonuses?.defPct ? 2 : 1) + Math.floor(lv / 2);
+      if (sk.passiveStatBonuses?.evadeBonus || sk.passiveStatBonuses?.critBonus) {
+        cmdBowAtk += 2;
+        cmdBowDef += 2;
+      }
+    } else {
+      const isBowSkill = sk.isRangedAttackSkill || sk.range >= 3;
+      if (isBowSkill) {
+        battleBowAtk += 3 + Math.floor(lv / 2);
+      } else {
+        battleAtk += 3 + Math.floor(lv / 2);
+      }
+      battleDef += Math.floor(lv / 3);
+      battleBowDef += Math.floor(lv / 3);
+    }
+  }
+
+  const commandSkillRow: MilitaryCommandBreakdownRow = {
+    source: '지휘 스킬',
+    atkBonus: cmdAtk,
+    bowAtkBonus: cmdBowAtk,
+    defBonus: cmdDef,
+    bowDefBonus: cmdBowDef,
+  };
+
+  const battlefieldSkillRow: MilitaryCommandBreakdownRow = {
+    source: '전장 스킬',
+    atkBonus: battleAtk,
+    bowAtkBonus: battleBowAtk,
+    defBonus: battleDef,
+    bowDefBonus: battleBowDef,
+  };
+
+  const rows = [
+    byeongbuRow,
+    formationRow,
+    levelRow,
+    masterRow,
+    shipRow,
+    horseRow,
+    commandSkillRow,
+    battlefieldSkillRow,
+  ];
+
+  const totals = rows.reduce(
+    (acc, r) => ({
+      atkBonus: acc.atkBonus + r.atkBonus,
+      bowAtkBonus: acc.bowAtkBonus + r.bowAtkBonus,
+      defBonus: acc.defBonus + r.defBonus,
+      bowDefBonus: acc.bowDefBonus + r.bowDefBonus,
+    }),
+    { atkBonus: 0, bowAtkBonus: 0, defBonus: 0, bowDefBonus: 0 }
+  );
+
+  return { rows, totals };
+}
+
 

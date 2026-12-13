@@ -16,8 +16,6 @@ import {
 } from '../../data/gameData';
 import {
   getHeroMasterCategory,
-  getRankOnlyMasterLevel,
-  getRankOnlyMasterRankDef,
 } from '../../data/heroGrowthData';
 import { Faction, HeroInstance, HeroPromotionTier } from '../../types/game';
 import {
@@ -88,8 +86,6 @@ export const HeroShowcasePane: React.FC<HeroShowcasePaneProps> = React.memo(
 
     const masterCategory = getHeroMasterCategory(hero.id);
     const gongsunRank = masterCategory === 'SKILL_AND_RANK' ? getGongsunMasterRank(hero) : 0;
-    const rankOnlyLevel = masterCategory === 'RANK_ONLY' ? getRankOnlyMasterLevel(hero) : 0;
-    const rankOnlyDef = getRankOnlyMasterRankDef(rankOnlyLevel);
 
     const nextMasterDef =
       masterCategory === 'SKILL_AND_RANK'
@@ -101,12 +97,10 @@ export const HeroShowcasePane: React.FC<HeroShowcasePaneProps> = React.memo(
         ? heroMaterialsCount >= nextMasterDef.costCount
         : warlordFactionTokens >= nextMasterDef.costCount);
 
-    // Unified nameplate gradient matching screenshots (IMG_8780 orange, IMG_8785 purple, IMG_8786 brown)
+    // Unified nameplate gradient (Master 4 heroes = orange, all other heroes = standard bronze)
     const nameplateClass =
       masterCategory === 'SKILL_AND_RANK'
         ? 'from-[#8E4722] via-[#A9572B] to-[#6E3417] border-[#D99457]/80 shadow-[0_2px_10px_rgba(169,87,43,0.45)]'
-        : masterCategory === 'RANK_ONLY'
-        ? 'from-[#6A3583] via-[#8343A1] to-[#4E2364] border-[#C185E6]/80 shadow-[0_2px_10px_rgba(131,67,161,0.45)]'
         : 'from-[#5D4334] via-[#71513F] to-[#463125] border-[#A8866B]/65 shadow-[0_2px_8px_rgba(0,0,0,0.4)]';
 
     const displayStars =
@@ -120,8 +114,6 @@ export const HeroShowcasePane: React.FC<HeroShowcasePaneProps> = React.memo(
             ? 1
             : 2
           : 0
-        : masterCategory === 'RANK_ONLY'
-        ? rankOnlyDef?.starCount ?? 0
         : 0;
 
     // Medallion border ring based on tier (uniform large circular size for ALL generals!)
@@ -130,8 +122,6 @@ export const HeroShowcasePane: React.FC<HeroShowcasePaneProps> = React.memo(
         ? gongsunRank >= 6
           ? 'border-[#F2B84B] shadow-[0_0_26px_rgba(242,184,75,0.35)]'
           : 'border-[#C98B4B] shadow-[0_0_22px_rgba(201,139,75,0.28)]'
-        : masterCategory === 'RANK_ONLY'
-        ? 'border-[#A774CC] shadow-[0_0_22px_rgba(167,116,204,0.28)]'
         : 'border-[#8D6E48] shadow-[0_0_18px_rgba(0,0,0,0.5)]';
 
     const bookExpPct = Math.min(
@@ -184,11 +174,6 @@ export const HeroShowcasePane: React.FC<HeroShowcasePaneProps> = React.memo(
               >
                 {tpl.name}
               </span>
-              {rankOnlyDef && (
-                <span className="text-[10px] font-bold text-[#F5D6FF] whitespace-nowrap">
-                  {rankOnlyDef.titleSuffix}
-                </span>
-              )}
             </div>
 
             <PromotionTierBadge

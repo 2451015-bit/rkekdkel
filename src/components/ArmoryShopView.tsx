@@ -42,13 +42,16 @@ import {
   OrbBag,
   Rarity,
   RouletteSpinResult,
+  SkillGradeTier,
   WeaponType,
 } from '../types/game';
 import {
+  GRADE_SLOT_ITEM_LABELS,
   HORSE_ITEM_DEFS,
   ROULETTE_CATEGORY_WEIGHTS,
   ROULETTE_PRICES,
   getSkillGradeColor,
+  normalizeGradeSlotItems,
   normalizeOrbBag,
   pickRouletteFeaturedItems,
 } from '../utils/combatMath';
@@ -64,6 +67,7 @@ interface ArmoryShopViewProps {
   fame?: number;
   inventory?: InventoryItem[];
   storedSkillBooks?: Record<string, number>;
+  gradeSlotItems?: Partial<Record<SkillGradeTier, number>>;
   horseItems?: HorseItemBag;
   orbBag?: OrbBag;
   rouletteFeaturedItemIds?: [string, string];
@@ -222,6 +226,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   fame = 0,
   inventory = [],
   storedSkillBooks = {},
+  gradeSlotItems,
   horseItems = { feed: 0, hoof: 0, summonTicket: 0, retrainScroll: 0 },
   orbBag,
   rouletteFeaturedItemIds,
@@ -289,6 +294,13 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
     () => Object.values(storedSkillBooks).reduce((acc, n) => acc + (n || 0), 0),
     [storedSkillBooks]
   );
+
+  const normalizedSlotItems = useMemo(
+    () => normalizeGradeSlotItems(gradeSlotItems),
+    [gradeSlotItems]
+  );
+  const totalSlotItemsOwned =
+    normalizedSlotItems.COMMON + normalizedSlotItems.ADVANCED + normalizedSlotItems.RARE;
 
   const activeFeaturedIds = useMemo<[string, string]>(() => {
     if (
@@ -1324,9 +1336,15 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                               능력 병서{' '}
                               <strong className="text-[#7CE4AF] font-mono-num">{totalMilitaryBooksOwned}권</strong>
                             </span>
+                            <span>
+                              슬롯 확장권{' '}
+                              <strong className="text-[#38BDF8] font-mono-num">
+                                {totalSlotItemsOwned}개 (일{normalizedSlotItems.COMMON}·고{normalizedSlotItems.ADVANCED}·희{normalizedSlotItems.RARE})
+                              </strong>
+                            </span>
                           </div>
                           <div className="text-[11px] text-[#F5D689]">
-                            10연 회전 시 한정 보물 · 전설/S 비서 · 상급+ 보주 · 고급+ 병서 중 최소 1개 확정!
+                            10연 회전 시 한정 보물 · 전설/S 비서 · 슬롯 확장권 · 상급+ 보주 · 고급+ 병서 중 최소 1개 확정!
                           </div>
                         </div>
 
@@ -1399,6 +1417,9 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                         <span className="text-[#7CE4AF] font-bold">
                           능력 병서 {ROULETTE_CATEGORY_WEIGHTS.MILITARY_BOOK}%
                         </span>
+                        <span className="text-[#38BDF8] font-bold">
+                          슬롯 확장권 {ROULETTE_CATEGORY_WEIGHTS.GRADE_SLOT_ITEM}%
+                        </span>
                       </div>
                     </div>
 
@@ -1438,6 +1459,8 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                                 ? { tag: '전용 보물', border: '#F5C469', text: '#FFE8A3', bg: '#2C1B0D' }
                                 : res.kind === 'SKILL_BOOK'
                                 ? { tag: '전술 비서', border: '#6EB4F2', text: '#CFE9FF', bg: '#111D2B' }
+                                : res.kind === 'GRADE_SLOT_ITEM'
+                                ? { tag: GRADE_SLOT_ITEM_LABELS[res.slotTier ?? 'COMMON'], border: '#38BDF8', text: '#E0F2FE', bg: '#0E1F2D' }
                                 : res.kind === 'ORB'
                                 ? { tag: '성혼보주', border: '#C084FC', text: '#F0DBFF', bg: '#1D1229' }
                                 : { tag: '능력 병서', border: '#5ED098', text: '#D4FFE8', bg: '#10241A' };

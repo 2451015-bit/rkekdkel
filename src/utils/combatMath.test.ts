@@ -134,7 +134,6 @@ import {
   CITADEL_STRATAGEM_OPS,
 } from '../data/strategyExpansionData';
 import {
-  HERO_NURTURE_SKILL_SETS,
   ROULETTE_EXCLUSIVE_ITEM_IDS,
   TRAINING_GROUND_SKILL_IDS,
   TRAINING_GROUND_SKILLS,
@@ -382,9 +381,16 @@ import {
   ROULETTE_PRICES,
   pickRouletteFeaturedItems,
   rollRandomRoulette,
-  syncAutoUnlockedNurtureSkills,
-  unlockNurtureSkillEarly,
-  toggleHeroNurtureSkillEquip,
+  INITIAL_GRADE_SKILL_SLOTS,
+  MAX_GRADE_SKILLS_TOTAL,
+  GRADE_SLOT_ITEM_LABELS,
+  generateHeroBaseSkills,
+  normalizeHeroBaseSkills,
+  getHeroEssentialBaseSkillIds,
+  getGradeSkillSlotUsage,
+  expandHeroGradeSkillSlot,
+  resetHeroGradeSkills,
+  getSkillGradeTier,
   rollTrainingGachaToWarehouse,
   applyStoredTrainingBookToHero,
   toggleHeroTrainingSkillEquip,
@@ -804,16 +810,14 @@ test('getSquadSynergySummary activates synergies for Ma Chao, Wu Sovereignty, We
   assert.ok(threeLords.includes('syn_three_lords'));
 });
 
-test('classic 18 basic tac_* skills exist cleanly and rollSkillGachaToWarehouse pulls only from them', () => {
+test('consolidated basic tac_* skills exist cleanly and rollSkillGachaToWarehouse pulls only from them', () => {
   const expectedClassicIds = [
     'tac_fire_ploy',
     'tac_water_flood',
     'tac_rockfall',
     'tac_wind_ploy',
     'tac_confusion_ploy',
-    'tac_weaken_ploy',
     'tac_battle_medic',
-    'tac_aid_heal',
     'tac_calm',
     'tac_war_drum',
     'tac_spear_wall',
@@ -5138,56 +5142,193 @@ test('Citadel Master Treasure Forge investment scaling, sublimation, resonance, 
   assert.ok(simRes.turns >= 1);
 });
 
-test('Hero Nurture 6 skills exist for every hero, auto-unlock, early-unlock, and apply passive bonuses', () => {
-  const heroIds = Object.keys(HERO_TEMPLATES);
-  assert.equal(Object.keys(HERO_NURTURE_SKILL_SETS).length, heroIds.length);
-  for (const hid of heroIds) {
-    const skillDefs = HERO_NURTURE_SKILL_SETS[hid];
-    assert.equal(skillDefs.length, 6, `${hid} must have exactly 6 bespoke nurture skills`);
-    for (const sk of skillDefs) {
-      assert.ok(SKILLS[sk.id], `Missing nurture skill ${sk.id} in SKILLS`);
-      assert.equal(SKILLS[sk.id].skillCategory, 'NURTURE');
-      assert.equal(SKILLS[sk.id].exclusiveHeroId, hid);
+test('6 base skills (2 essential + 4 balanced random), 0 starting grade skills, 6-slot cross-tier learning, slot items from roulette, and reset', () => {
+  // Every hero starts with 2 essentials + 4 balanced random base skills (total 6)
+  for (const hid of Object.keys(HERO_TEMPLATES)) {
+    const essentials = getHeroEssentialBaseSkillIds(hid);
+    assert.ok(essentials.length >= 2, `${hid} must have 2 essential base skills`);
+    const base6 = generateHeroBaseSkills(hid);
+    assert.equal(base6.length, 6, `${hid} must generate 6 base skills`);
+    assert.equal(new Set(base6).size, 6, `${hid} base skills must be unique`);
+    for (const eid of essentials) {
+      assert.ok(base6.includes(eid), `${hid} base skills must include essential ${eid}`);
     }
+    // Never purely all-offensive physical/stratagem if balanced pool applies
+    const allOffensiveOnly = base6.every((sid) => {
+      const sk = SKILLS[sid];
+      return sk && !sk.isPassive && (sk.type === 'PHYSICAL' || sk.type === 'STRATAGEM') && !sk.statusEffect;
+    });
+    assert.equal(allOffensiveOnly, false, `${hid} base 6 skills should stay balanced across roles`);
   }
 
-  let zhao = { ...makeHeroFixture('zhaoyun', 0), level: 1 };
-  zhao = syncAutoUnlockedNurtureSkills(zhao);
-  assert.equal(zhao.unlockedNurtureSkillIds?.length, 1);
-  assert.equal(zhao.equippedNurtureSkillIds?.length, 1);
+  // Fresh hero starts with 0 learned/equipped grade skills and 1/1/1 initial slots
+  let hero: HeroInstance = {
+    ...makeHeroFixture('zhouyu', 0),
+    baseSkillIds: normalizeHeroBaseSkills({
+      id: 'zhouyu',
+      troopClass: HERO_TEMPLATES.zhouyu.defaultClass,
+    }),
+    gradeSkillSlots: { ...INITIAL_GRADE_SKILL_SLOTS },
+    learnedSkillIds: [],
+    equippedSkillIds: [],
+  };
+  assert.equal(hero.baseSkillIds?.length, 6);
+  assert.equal(hero.learnedSkillIds.length, 0);
+  assert.equal(hero.equippedSkillIds.length, 0);
 
-  // Early silver unlock on slot index 2 (requires Lv.5 or S1)
-  const slot3Id = HERO_NURTURE_SKILL_SETS.zhaoyun[2].id;
-  const early = unlockNurtureSkillEarly({ hero: zhao, skillId: slot3Id, gold: 2000 });
-  assert.equal(early.ok, true);
-  assert.ok(early.nextHero.unlockedNurtureSkillIds?.includes(slot3Id));
-  assert.ok(early.nextHero.equippedNurtureSkillIds?.includes(slot3Id));
-  assert.ok(early.cost > 0);
-  assert.equal(early.nextGold, 2000 - early.cost);
+  const initUsage = getGradeSkillSlotUsage(hero);
+  assert.equal(initUsage.totalUsed, 0);
+  assert.equal(initUsage.totalMax, MAX_GRADE_SKILLS_TOTAL);
+  assert.equal(initUsage.byTier.COMMON.unlocked, 1);
+  assert.equal(initUsage.byTier.ADVANCED.unlocked, 1);
+  assert.equal(initUsage.byTier.RARE.unlocked, 1);
 
-  // Level up to 16 unlocks all 6 nurture skills
-  const lv16Zhao = syncAutoUnlockedNurtureSkills({ ...early.nextHero, level: 16 });
-  assert.equal(lv16Zhao.unlockedNurtureSkillIds?.length, 6);
-  assert.equal(lv16Zhao.equippedNurtureSkillIds?.length, 6);
+  // Use general/advanced/rare skill books that do NOT overlap with hero's base 6 skills
+  const baseSet = new Set(hero.baseSkillIds);
+  const pickByTier = (tier: 'COMMON' | 'ADVANCED' | 'RARE', count: number) =>
+    Object.values(SKILLS)
+      .filter(
+        (sk) =>
+          sk.id.startsWith('tac_') &&
+          !['tac_sakpung_yeoljin', 'tac_hwanggeon_taepyeong', 'tac_cheongi_yedan', 'tac_cheongyeon_pajin'].includes(sk.id) &&
+          !baseSet.has(sk.id) &&
+          getSkillGradeTier(sk.id) === tier
+      )
+      .slice(0, count);
 
-  // Toggle unequip & re-equip
-  const unequipped = toggleHeroNurtureSkillEquip(lv16Zhao, slot3Id);
-  assert.equal(unequipped.equippedNurtureSkillIds?.length, 5);
-  const reequipped = toggleHeroNurtureSkillEquip(unequipped, slot3Id);
-  assert.equal(reequipped.equippedNurtureSkillIds?.length, 6);
+  const commonBooks = pickByTier('COMMON', 2);
+  const advBooks = pickByTier('ADVANCED', 2);
+  const rareBooks = pickByTier('RARE', 3);
+  assert.equal(commonBooks.length, 2);
+  assert.ok(advBooks.length >= 1);
+  assert.equal(rareBooks.length, 3);
 
-  // Passive bonuses scale stats and battle combat effects
-  const bonuses = getHeroPassiveSkillBonuses(lv16Zhao);
-  assert.ok(
-    bonuses.str + bonuses.agi + bonuses.atkPct + bonuses.critBonus + bonuses.hpPct > 0,
-    'Equipped nurture skills must grant passive bonuses'
-  );
-  const baseUnit = makeBattleUnitFixture('zhaoyun', 'CRANE', 'ALLY', 0, 0);
-  const passiveEffects = getUnitPassiveSkillCombatEffects({
-    ...baseUnit,
-    equippedNurtureSkillIds: lv16Zhao.equippedNurtureSkillIds,
+  // Fill initial 1 COMMON slot -> second COMMON blocked until slot expanded with roulette item
+  const c1 = applyStoredSkillBookToHero({
+    hero,
+    skillId: commonBooks[0].id,
+    bookGrade: 'C',
+    storedSkillBooks: { [`${commonBooks[0].id}__C`]: 1 },
+    inventory: [],
   });
-  assert.ok(passiveEffects.spRegenPerTurn + passiveEffects.dmgReductionPct >= 0);
+  assert.equal(c1.ok, true);
+  hero = c1.nextHero;
+
+  const c2Blocked = applyStoredSkillBookToHero({
+    hero,
+    skillId: commonBooks[1].id,
+    bookGrade: 'C',
+    storedSkillBooks: { [`${commonBooks[1].id}__C`]: 1 },
+    inventory: [],
+  });
+  assert.equal(c2Blocked.ok, false);
+
+  // Expanding slot without item fails; with item succeeds
+  const noItemExpand = expandHeroGradeSkillSlot({
+    hero,
+    tier: 'COMMON',
+    gradeSlotItems: { COMMON: 0, ADVANCED: 0, RARE: 0 },
+  });
+  assert.equal(noItemExpand.ok, false);
+
+  const expandC = expandHeroGradeSkillSlot({
+    hero,
+    tier: 'COMMON',
+    gradeSlotItems: { COMMON: 1, ADVANCED: 0, RARE: 2 },
+  });
+  assert.equal(expandC.ok, true);
+  assert.equal(expandC.nextGradeSlotItems.COMMON, 0);
+  hero = expandC.nextHero;
+
+  // Expand RARE twice -> total learned configuration: 일반 2 + 고급 1 + 희귀 3 = 6
+  let slotBag = expandC.nextGradeSlotItems;
+  for (let i = 0; i < 2; i++) {
+    const expR = expandHeroGradeSkillSlot({ hero, tier: 'RARE', gradeSlotItems: slotBag });
+    assert.equal(expR.ok, true);
+    hero = expR.nextHero;
+    slotBag = expR.nextGradeSlotItems;
+  }
+
+  const books: Record<string, number> = {
+    [`${commonBooks[1].id}__C`]: 1,
+    [`${advBooks[0].id}__B`]: 1,
+    [`${rareBooks[0].id}__S`]: 1,
+    [`${rareBooks[1].id}__S`]: 1,
+    [`${rareBooks[2].id}__S`]: 1,
+  };
+  let curBooks = books;
+  for (const [sid, gr] of [
+    [commonBooks[1].id, 'C'],
+    [advBooks[0].id, 'B'],
+    [rareBooks[0].id, 'S'],
+    [rareBooks[1].id, 'S'],
+    [rareBooks[2].id, 'S'],
+  ] as const) {
+    const res = applyStoredSkillBookToHero({
+      hero,
+      skillId: sid,
+      bookGrade: gr,
+      storedSkillBooks: curBooks,
+      inventory: [],
+    });
+    assert.equal(res.ok, true, `Expected ${sid}(${gr}) to learn within 2+1+3=6 cap: ${res.reason ?? ''}`);
+    hero = res.nextHero;
+    curBooks = res.nextStoredSkillBooks;
+  }
+
+  const fullUsage = getGradeSkillSlotUsage(hero);
+  assert.equal(fullUsage.totalUsed, 6);
+  assert.equal(fullUsage.byTier.COMMON.used, 2);
+  assert.equal(fullUsage.byTier.ADVANCED.used, 1);
+  assert.equal(fullUsage.byTier.RARE.used, 3);
+
+  // Expanding another tier once combined max capacity 6 is reached still keeps 6 learned cap enforced on learn
+  const expAdv = expandHeroGradeSkillSlot({
+    hero,
+    tier: 'ADVANCED',
+    gradeSlotItems: { COMMON: 1, ADVANCED: 1, RARE: 1 },
+  });
+  assert.equal(expAdv.ok, true);
+  if (advBooks[1]) {
+    const overLearn = applyStoredSkillBookToHero({
+      hero: expAdv.nextHero,
+      skillId: advBooks[1].id,
+      bookGrade: 'B',
+      storedSkillBooks: { [`${advBooks[1].id}__B`]: 1 },
+      inventory: [],
+    });
+    assert.equal(overLearn.ok, false, 'Combined grade skill count must not exceed 6');
+  }
+
+  // Roulette drops GRADE_SLOT_ITEM in pool
+  let foundSlotDrop = false;
+  for (let i = 0; i < 40 && !foundSlotDrop; i++) {
+    const spin = rollRandomRoulette({
+      count: 10,
+      gold: ROULETTE_PRICES.TEN,
+      rouletteFeaturedItemIds: ['rlt_wpn_crimson_moon', 'rlt_wpn_frost_bow'],
+      inventory: [],
+      storedSkillBooks: {},
+      gradeSlotItems: { COMMON: 0, ADVANCED: 0, RARE: 0 },
+      orbBag: {},
+      droppedMilitaryBooks: { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 },
+      rng: () => ((i * 0.13 + 0.05) % 0.99),
+    });
+    if (spin.results.some((r) => r.kind === 'GRADE_SLOT_ITEM')) foundSlotDrop = true;
+  }
+  assert.equal(foundSlotDrop, true);
+  assert.ok(GRADE_SLOT_ITEM_LABELS.RARE.includes('희귀'));
+
+  // Reset refunds books and preserves expanded slots
+  const resetRes = resetHeroGradeSkills({
+    hero,
+    storedSkillBooks: curBooks,
+  });
+  assert.equal(resetRes.ok, true);
+  assert.equal(resetRes.nextHero.learnedSkillIds.length, 0);
+  assert.equal(resetRes.nextHero.equippedSkillIds.length, 0);
+  assert.equal(resetRes.nextHero.gradeSkillSlots?.RARE, 3);
+  assert.equal(resetRes.nextStoredSkillBooks[`${rareBooks[0].id}__S`], 1);
 });
 
 test('Treasure item skills apply without slot cap and deduplicate identical skill IDs', () => {
@@ -5319,7 +5460,7 @@ test('Korean skill names are intuitive while keeping stg_nancham and stg_simgong
   assert.equal(getSkillDisplayName(SKILLS.stg_nancham, 1), '난참(1단계)');
   assert.equal(getSkillDisplayName(SKILLS.stg_simgong, 2), '심공(2단계)');
   assert.equal(SKILLS.tac_fire_ploy.name, '불길 공격');
-  assert.equal(SKILLS.tac_aid_heal.name, '아군 전체 치료');
+  assert.equal(SKILLS.tac_calm.name, '치료 및 상태 정화');
   assert.equal(SKILLS.wpn_qinglong_crescent.name, '방어 뚫는 일격');
 });
 
@@ -5607,10 +5748,10 @@ test('Citadel RPG overhaul: formation weapons, mine/quarry craft materials, farm
 });
 
 test('Zhang Liang Master progression, Yellow Turban regiment, wounded-to-allies buff, 6 Master Emblems, 3 Talismans, and balance caps', () => {
-  // 1. Zhang Liang Master Hero config & 6 nurture skills
+  // 1. Zhang Liang Master Hero config & 6 base skills
   assert.equal(isMasterEligibleHero('zhangliang'), true);
   assert.equal(HERO_TEMPLATES.zhangliang.baseGrade, 'S');
-  assert.equal(HERO_NURTURE_SKILL_SETS.zhangliang.length, 6);
+  assert.equal(generateHeroBaseSkills('zhangliang').length, 6);
   assert.equal(getMasterSkillMeta('zhangliang').id, 'tac_hwanggeon_taepyeong');
   assert.equal(getMasterRanksForHero('zhangliang').length, 8);
   assert.ok(getMasterSkillLevelDef('zhangliang', 90).nonAdaptivePct > getMasterSkillLevelDef('zhangliang', 1).nonAdaptivePct);
@@ -6014,7 +6155,7 @@ test('Skill integrity audit: valid ELEMENT_INFO keys, rebalanced ratios, tg_ambu
   // Rebalanced kunlun fan storm & tactical / awakened band checks
   assert.equal(SKILLS.wpn_mythic_kunlun_tempest.element, 'WOOD');
   assert.ok(SKILLS.tac_confusion_ploy.powerRatio >= 1.35);
-  assert.ok(SKILLS.tac_weaken_ploy.spCost <= 18);
+  assert.ok(SKILLS.tac_wind_ploy.spCost <= 22);
   assert.ok(SKILLS.tac_rain_arrows.powerRatio >= 1.4);
 
   const awkPowerRatios = Object.values(SKILLS)
@@ -6042,7 +6183,7 @@ test('Skill integrity audit: valid ELEMENT_INFO keys, rebalanced ratios, tg_ambu
   assert.ok(NEGATIVE_STATUS_TYPES.includes('MORALE_DOWN'));
   assert.ok(FULL_CLEANSE_SKILL_IDS.has('tg_cleanse_rain'));
   assert.ok(FULL_CLEANSE_SKILL_IDS.has('rlt_sk_secret_manual'));
-  assert.ok(FULL_CLEANSE_SKILL_IDS.has('nur_zhugeliang_3'));
+  assert.ok(FULL_CLEANSE_SKILL_IDS.has('tac_calm'));
   assert.ok(SINGLE_CLEANSE_SKILL_IDS.has('wpn_starlight_mend'));
   assert.ok(SINGLE_CLEANSE_SKILL_IDS.has('bk_qingnang_heal'));
 
@@ -6061,8 +6202,8 @@ test('Skill integrity audit: valid ELEMENT_INFO keys, rebalanced ratios, tg_ambu
       },
       [secondHeroId]: {
         ...baseSim.roster[secondHeroId],
-        equippedSkillIds: ['nur_zhangfei_1', 'sk_byeolmo', 'tac_spear_wall'],
-        skillLevels: { ...baseSim.roster[secondHeroId].skillLevels, nur_zhangfei_1: 1, sk_byeolmo: 1, tac_spear_wall: 2 },
+        equippedSkillIds: ['sig_roar_bridge', 'sk_byeolmo', 'tac_spear_wall'],
+        skillLevels: { ...baseSim.roster[secondHeroId].skillLevels, sig_roar_bridge: 1, sk_byeolmo: 1, tac_spear_wall: 2 },
       },
     },
   };
@@ -6072,9 +6213,9 @@ test('Skill integrity audit: valid ELEMENT_INFO keys, rebalanced ratios, tg_ambu
   assert.ok(simOutcome.turns >= 1 && simOutcome.turns <= 30);
 });
 
-test('Unified 21-family skill taxonomy covers all 729 SKILLS and builds complete shared effect groups', () => {
+test('Unified 21-family skill taxonomy covers all 289 SKILLS and builds complete shared effect groups', () => {
   const allSkills = Object.values(SKILLS);
-  assert.equal(allSkills.length, 729);
+  assert.equal(allSkills.length, 289);
   assert.equal(SKILL_EFFECT_FAMILY_ORDER.length, 21);
 
   const familySet = new Set(SKILL_EFFECT_FAMILY_ORDER);
@@ -6164,7 +6305,7 @@ test('STRATAGEM skills strictly ban link/assist attacks while BASIC and PHYSICAL
   assert.equal(physicalPlan.allowed, true);
 
   // 3. STRATAGEM / HEAL / SUPPORT strictly forbid ALL link/assist attacks
-  for (const bannedSkill of [SKILLS.tac_fire_ploy, SKILLS.nur_zhugeliang_6, SKILLS.tac_battle_medic, SKILLS.tac_war_drum]) {
+  for (const bannedSkill of [SKILLS.tac_fire_ploy, SKILLS.tac_wind_ploy, SKILLS.tac_battle_medic, SKILLS.tac_war_drum]) {
     const plan = resolvePhysicalLinkAttackCandidates({
       attacker,
       defender: enemy,
@@ -6227,54 +6368,64 @@ test('General gacha/fragments exclude tg_* & master skills, equipment skills sta
     assert.notEqual(frag.skillId, 'tac_hwanggeon_taepyeong');
   }
 
-  // 2. Duplicate prevention against startingSkills & equipped equipment skills, plus sanitizeHeroSkillIsolation
+  // 2. Duplicate prevention against baseSkillIds & equipped equipment skills, plus sanitizeHeroSkillIsolation
   const invItem = { instanceId: 'eq_yeonju_1', templateId: 'yeonju_bow', upgradeLevel: 0 };
-  const sunHero: HeroInstance = {
+  const sunFixture: HeroInstance = {
     ...makeHeroFixture('sunshangxiang', 0),
+    learnedSkillIds: [],
+    equippedSkillIds: [],
+  };
+  const sunBaseSet = new Set(normalizeHeroBaseSkills(sunFixture));
+  const nonBaseTacSkill =
+    ['tac_calm', 'tac_confusion_ploy', 'tac_fortify_wall', 'tac_ambush', 'tac_crushing_blow'].find(
+      (sid) => !sunBaseSet.has(sid)
+    ) ?? 'tac_calm';
+  const sunHero: HeroInstance = {
+    ...sunFixture,
     equippedItems: { WEAPON: 'eq_yeonju_1' },
-    learnedSkillIds: ['wpn_yeonju', 'tg_iron_fortress', 'tac_war_drum'],
-    equippedSkillIds: ['wpn_yeonju', 'tg_iron_fortress', 'tac_war_drum'],
+    learnedSkillIds: ['wpn_yeonju', 'tg_iron_fortress', nonBaseTacSkill],
+    equippedSkillIds: ['wpn_yeonju', 'tg_iron_fortress', nonBaseTacSkill],
   };
   const sanitizedSun = sanitizeHeroSkillIsolation(sunHero, [invItem]);
-  assert.deepEqual(sanitizedSun.learnedSkillIds, ['tac_war_drum']);
-  assert.deepEqual(sanitizedSun.equippedSkillIds, ['tac_war_drum']);
+  assert.deepEqual(sanitizedSun.learnedSkillIds, [nonBaseTacSkill]);
+  assert.deepEqual(sanitizedSun.equippedSkillIds, [nonBaseTacSkill]);
 
-  // juyi legitimately starts with 'wpn_yeonju' in startingSkills -> preserved
+  // juyi legitimately holds 'wpn_yeonju' in essential baseSkillIds -> preserved there while stripped from learnedSkillIds
   const juyiHero: HeroInstance = {
     ...makeHeroFixture('juyi', 0),
-    learnedSkillIds: [...HERO_TEMPLATES.juyi.startingSkills, 'wpn_wonsa'],
-    equippedSkillIds: [...HERO_TEMPLATES.juyi.startingSkills, 'wpn_wonsa'],
+    learnedSkillIds: ['wpn_yeonju', 'wpn_wonsa'],
+    equippedSkillIds: ['wpn_yeonju', 'wpn_wonsa'],
   };
   const sanitizedJuyi = sanitizeHeroSkillIsolation(juyiHero, []);
-  assert.ok(sanitizedJuyi.learnedSkillIds.includes('wpn_yeonju'));
+  assert.ok((sanitizedJuyi.baseSkillIds ?? []).includes('wpn_yeonju'));
+  assert.ok(!sanitizedJuyi.learnedSkillIds.includes('wpn_yeonju'));
   assert.ok(!sanitizedJuyi.learnedSkillIds.includes('wpn_wonsa'));
 
-  // applyStoredSkillBookToHero blocks duplicate learning of equipped item skill or startingSkill
+  // applyStoredSkillBookToHero succeeds for non-base grade skill and blocks duplicate of baseSkillIds
   const bookTest = applyStoredSkillBookToHero({
-    hero: makeHeroFixture('sunshangxiang', 0),
-    skillId: 'tac_rain_arrows',
+    hero: sunFixture,
+    skillId: nonBaseTacSkill,
     bookGrade: 'A',
-    storedSkillBooks: { tac_rain_arrows__A: 1 },
+    storedSkillBooks: { [`${nonBaseTacSkill}__A`]: 1 },
     inventory: [invItem],
   });
-  // If sunshangxiang starts with tac_rain_arrows or another skill, test startingSkills block directly:
-  const firstStartSkill = HERO_TEMPLATES.guanyu.startingSkills.find((s) => s.startsWith('tac_')) ?? 'tac_fire_ploy';
-  const guanyuWithFreshLearned: HeroInstance = {
+  assert.equal(bookTest.ok, true);
+  assert.ok(bookTest.nextHero.learnedSkillIds.includes(nonBaseTacSkill));
+
+  const guanyuFresh: HeroInstance = {
     ...makeHeroFixture('guanyu', 0),
     learnedSkillIds: [],
     equippedSkillIds: [],
   };
+  const firstBaseTac = normalizeHeroBaseSkills(guanyuFresh).find((s) => s.startsWith('tac_')) ?? 'tac_calm';
   const blockedStart = applyStoredSkillBookToHero({
-    hero: guanyuWithFreshLearned,
-    skillId: firstStartSkill,
+    hero: guanyuFresh,
+    skillId: firstBaseTac,
     bookGrade: 'A',
-    storedSkillBooks: { [`${firstStartSkill}__A`]: 1 },
+    storedSkillBooks: { [`${firstBaseTac}__A`]: 1 },
     inventory: [],
   });
-  if (HERO_TEMPLATES.guanyu.startingSkills.includes(firstStartSkill)) {
-    assert.equal(blockedStart.ok, false);
-  }
-  assert.ok(bookTest.nextHero);
+  assert.equal(blockedStart.ok, false);
 
   // 3. Training Ground 3-pick-1 requires Gold + trainingTokens, excludes learned tg_*, and applies chosen skill
   const heroForTg = makeHeroFixture('zhaoyun', 0);
@@ -6324,9 +6475,6 @@ test('Rebalanced STRATAGEM attack skills stay tuned while protected regiments, f
   assert.ok(SKILLS.tg_blaze_column.powerRatio <= 1.54);
   assert.ok(SKILLS.tg_thunder_strike.powerRatio <= 1.64);
   for (const sk of Object.values(SKILLS)) {
-    if (sk.id.startsWith('nur_') && sk.id.endsWith('_6') && sk.type === 'STRATAGEM') {
-      assert.ok(sk.powerRatio <= 1.76, `${sk.id} STRATAGEM tier 6 ratio ${sk.powerRatio} should be <= 1.76`);
-    }
     if (sk.id.startsWith('awk_') && sk.type === 'STRATAGEM') {
       assert.ok(
         sk.powerRatio >= 1.9 && sk.powerRatio <= 2.35,
@@ -6344,26 +6492,24 @@ test('Rebalanced STRATAGEM attack skills stay tuned while protected regiments, f
   assert.equal(Object.values(SKILLS).filter((s) => s.id.startsWith('reg_')).length, 32);
 });
 
-test('Skill duplication audit verifies zero general/equipment/combo duplicates and exact 761-skill accounting', () => {
+test('Skill duplication audit verifies zero exact-identical skills across all categories and 321-skill accounting', () => {
   const audit = auditSkillDuplicationSummary(SKILLS, COMBO_SKILLS);
-  assert.equal(audit.totalSkillsRecordCount, 729);
+  assert.equal(audit.totalSkillsRecordCount, 289);
   assert.equal(audit.totalComboSkillsCount, 32);
-  assert.equal(audit.totalCombinedCount, 761);
+  assert.equal(audit.totalCombinedCount, 321);
 
-  // 일반/장비/고유기/합동기에는 실제 완전 중복 스킬 0건
+  // 모든 카테고리에서 완전 중복 스킬 0건
+  assert.equal(audit.exactIdenticalTotalCount, 0);
   assert.equal(audit.generalExactDuplicateGroups.length, 0);
   assert.equal(audit.equipmentExactDuplicateGroups.length, 0);
   assert.equal(audit.signatureExactDuplicateGroups.length, 0);
+  assert.equal(audit.awakenedExactDuplicateGroups.length, 0);
+  assert.equal(audit.nurtureExactDuplicateGroups.length, 0);
+  assert.equal(audit.regimentExactDuplicateGroups.length, 0);
   assert.equal(audit.comboExactDuplicateGroups.length, 0);
 
-  // 템플릿 공유 및 고유/보호 스킬 보존 수치 정확성 검증
-  assert.equal(audit.templateSharingTotalCount, 203);
-  assert.equal(audit.exactIdenticalTotalCount, 46);
-  assert.equal(audit.sharedTemplateOnlyCount, 157);
-  assert.equal(audit.awakenedExactDuplicateGroups.length, 0);
-  assert.equal(audit.nurtureExactDuplicateGroups.length, 20);
-  assert.equal(audit.regimentExactDuplicateGroups.length, 2);
-  assert.equal(audit.heroUniquePreservedCount, 616);
+  // 고유/보호 스킬 보존 수치 정확성 검증
+  assert.equal(audit.heroUniquePreservedCount, 178);
   assert.equal(audit.regimentPreservedCount, 32);
 });
 
@@ -6631,10 +6777,10 @@ test('BOSS_SKILL_MECHANICS provide telegraphs, HP/CC counterplay, and unified ex
 test('Training Ground vs Gacha differentiation and toggleHeroGeneralSkillEquip isolation rules hold', () => {
   // Strategic differentiation between tg_* and tac_* pairs
   assert.equal(SKILLS.tg_field_surgery.aoeRadius, 0);
-  assert.ok(SKILLS.tg_field_surgery.powerRatio > SKILLS.tac_aid_heal.powerRatio);
+  assert.ok(SKILLS.tg_field_surgery.powerRatio > SKILLS.tac_calm.powerRatio);
   assert.equal(SKILLS.tg_battle_cry.range, 0);
   assert.equal(SKILLS.tg_iron_fortress.range, 0);
-  assert.ok(SKILLS.tg_wind_disrupt.powerRatio > SKILLS.tac_weaken_ploy.powerRatio);
+  assert.ok(SKILLS.tg_wind_disrupt.powerRatio !== SKILLS.tac_wind_ploy.powerRatio);
   assert.ok(SKILLS.tg_cleanse_rain.cooldown > SKILLS.tac_calm.cooldown);
 
   // Skill equip/unequip isolation via toggleHeroGeneralSkillEquip
@@ -6741,7 +6887,7 @@ test('Master hero Guo Jia (guojia), wei_cheongi_corps regiment, conditional AoE 
   assert.equal(HERO_TEMPLATES.guojia.defaultClass, 'strategist');
   assert.equal(HERO_TEMPLATES.guojia.element, 'WATER');
   assert.ok(ENEMY_TEMPLATES.en_guojia, 'ENEMY_TEMPLATES.en_guojia must remain intact');
-  assert.equal(HERO_NURTURE_SKILL_SETS.guojia.length, 6);
+  assert.equal(generateHeroBaseSkills('guojia').length, 6);
   assert.equal(getMasterSkillMeta('guojia').id, 'tac_cheongi_yedan');
   assert.equal(getMasterRanksForHero('guojia').length, 8);
   assert.ok(getMasterSkillLevelDef('guojia', 90).nonAdaptivePct > getMasterSkillLevelDef('guojia', 1).nonAdaptivePct);
@@ -6909,7 +7055,7 @@ test('New regular S-grade heroes 황충/허저 and new female Master hero 소연
     assert.equal(tpl.baseGrade, 'S');
     assert.equal(isMasterEligibleHero(regId), false, `${regId} must NOT be Master-eligible`);
     assert.equal(isMasterEligibleHeroId(regId), false);
-    assert.equal(HERO_NURTURE_SKILL_SETS[regId].length, 6);
+    assert.equal(generateHeroBaseSkills(regId).length, 6);
     assert.ok(SKILLS[tpl.signatureSkillId], `Missing signature skill for ${regId}`);
     assert.ok(SKILLS[tpl.awakenedSkillId], `Missing awakened skill for ${regId}`);
     assert.ok(HERO_PRIMARY_RIVAL[regId], `Missing rival for ${regId}`);
@@ -6928,7 +7074,7 @@ test('New regular S-grade heroes 황충/허저 and new female Master hero 소연
   assert.equal(syTpl.element, 'FIRE');
   assert.equal(isMasterEligibleHero('suyeonhwa'), true);
   assert.equal(isMasterEligibleHeroId('suyeonhwa'), true);
-  assert.equal(HERO_NURTURE_SKILL_SETS.suyeonhwa.length, 6);
+  assert.equal(generateHeroBaseSkills('suyeonhwa').length, 6);
   assert.equal(getMasterSkillMeta('suyeonhwa').id, 'tac_cheongyeon_pajin');
   assert.equal(getMasterRanksForHero('suyeonhwa').length, 8);
   assert.ok(

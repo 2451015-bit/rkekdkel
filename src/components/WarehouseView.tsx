@@ -41,12 +41,14 @@ import {
   MilitaryBookGrade,
   Rarity,
   SkillBookGrade,
+  SkillGradeTier,
   SpecialRegimentState,
   StrategicFlagState,
   WarArtState,
 } from '../types/game';
 import {
   BOOK_EXP_PER_GAIN,
+  GRADE_SLOT_ITEM_LABELS,
   ITEM_INSCRIPTION_DEFS,
   MAX_ITEM_UPGRADE_LEVEL,
   MAX_SKILL_LEVEL,
@@ -70,6 +72,7 @@ import {
   getSkillBookInitialLevel,
   getSkillDismantleYield,
   getSkillGradeBadgeLabel,
+  normalizeGradeSlotItems,
   parseSkillBookKey,
   resolveHeroPortraitUrl,
 } from '../utils/combatMath';
@@ -98,6 +101,7 @@ interface WarehouseViewProps {
   heroMaterials: Record<string, number>;
   droppedMilitaryBooks: Record<MilitaryBookGrade, number>;
   storedSkillBooks: Record<string, number>;
+  gradeSlotItems?: Partial<Record<SkillGradeTier, number>>;
   dismantledSkillFragments: number;
   initialSubTab?: 'EQUIPMENT' | 'SKILL_BOOKS';
   onEquipItem: (heroId: string, slot: ItemSlot, instanceId: string | undefined) => void;
@@ -193,6 +197,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
   heroMaterials,
   droppedMilitaryBooks,
   storedSkillBooks,
+  gradeSlotItems,
   dismantledSkillFragments,
   initialSubTab = 'EQUIPMENT',
   onEquipItem,
@@ -311,6 +316,11 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
         .filter((e) => e.grade !== 'LEGEND')
         .reduce((sum, e) => sum + e.count, 0),
     [storedSkillBookEntries]
+  );
+
+  const normalizedSlotItems = useMemo(
+    () => normalizeGradeSlotItems(gradeSlotItems),
+    [gradeSlotItems]
   );
 
   const totalBooks =
@@ -1013,6 +1023,24 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                           전설 미만 일괄 분해 ({nonLegendSkillBooksCount})
                         </button>
                       </div>
+                    </div>
+
+                    <div className="rounded-lg border border-[#32526B] bg-[#0E1822]/90 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <span className="font-bold text-[#78C2FF]">등급 슬롯 확장권 (상점 뽑기 획득)</span>
+                        <span className="font-mono-num text-[#CFE9FF]">
+                          {GRADE_SLOT_ITEM_LABELS.COMMON} <strong>{normalizedSlotItems.COMMON}</strong>개
+                        </span>
+                        <span className="font-mono-num text-[#D8B4FE]">
+                          {GRADE_SLOT_ITEM_LABELS.ADVANCED} <strong>{normalizedSlotItems.ADVANCED}</strong>개
+                        </span>
+                        <span className="font-mono-num text-[#F5D689]">
+                          {GRADE_SLOT_ITEM_LABELS.RARE} <strong>{normalizedSlotItems.RARE}</strong>개
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-[#9BB4C9]">
+                        장수 육성 → 스킬 탭에서 등급 슬롯(최대 총 6칸) 확장에 사용
+                      </span>
                     </div>
 
                     {storedSkillBookEntries.length === 0 ? (

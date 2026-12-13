@@ -514,6 +514,10 @@ export interface TraitDef {
 
 export type SkillLevelSystemMode = 'NONE' | 'GRADE' | 'STAGE';
 
+export type SkillGradeTier = 'COMMON' | 'ADVANCED' | 'RARE';
+
+export type GradeSkillSlots = Record<SkillGradeTier, number>;
+
 export type SkillCategory =
   | 'NURTURE'
   | 'GACHA'
@@ -664,6 +668,7 @@ export interface SkillDef {
   id: string;
   name: string;
   baseGrade: SkillGrade;
+  skillGradeTier?: SkillGradeTier;
   gradeLabel?: string;
   levelSystem?: SkillLevelSystemMode;
   maxStage?: number;
@@ -858,12 +863,23 @@ export interface HeroInstance {
   troopClass: TroopClassId;
   unlockedClasses: TroopClassId[];
   equippedItems: Partial<Record<ItemSlot, string>>; // instanceId (군기 깃발)
-  equippedSkillIds: string[]; // up to 6 gacha/roulette tactical skills
+  baseSkillIds?: string[]; // 장수 기본 스킬 6개 (장수 필수 2개 + 균형 랜덤 4개)
+  gradeSkillSlots?: GradeSkillSlots; // 등급별 습득 슬롯 (초기 일반1/고급1/희귀1, 총합 최대 6)
+  equippedSkillIds: string[]; // up to 6 gacha/roulette grade skills
   learnedSkillIds: string[];
-  unlockedNurtureSkillIds?: string[]; // hero-specific nurture skills unlocked (up to 6)
-  equippedNurtureSkillIds?: string[]; // up to 6 hero-specific nurture skills equipped
-  learnedTrainingSkillIds?: string[]; // training ground skills learned from training gacha
+  unlockedNurtureSkillIds?: string[]; // deprecated
+  equippedNurtureSkillIds?: string[]; // deprecated
+  learnedTrainingSkillIds?: string[]; // training ground skills learned from training gacha/books
   equippedTrainingSkillIds?: string[]; // up to 6 training ground skills equipped
+  trainingGlobalUnlockedSkillIds?: string[]; // 연무장 스킬 중 추가 비용을 내어 모든 전장·시나리오에서 사용 가능하게 해금한 목록
+  trainingFormationLevels?: Partial<Record<FormationId, number>>; // 연무장 전용 진형 육성 단계 (1..3)
+  trainingGlobalUnlockedFormations?: FormationId[]; // 연무장 진형 중 추가 비용으로 전장·시나리오 전체 해금된 목록
+  trainingAttrCounts?: Partial<Record<'ldr' | 'str' | 'int' | 'agi' | 'aff', number>>; // 연무장 속성 육성 횟수 (병서 육성 횟수와 합산 최대 3)
+  trainingAttrBonusStats?: Partial<CoreStats> & { aff?: number; pol?: number }; // 연무장 속성 육성 누적 보너스
+  trainingAttrGlobalUnlocked?: Partial<Record<'ldr' | 'str' | 'int' | 'agi' | 'aff' | 'fame' | 'exp', boolean>>; // 연무장 속성·명성·경험 전장 전체 해금 여부
+  trainingFameLevel?: number; // 연무장 명성 육성 레벨 (제한 없음)
+  trainingFameExp?: number; // 연무장 명성 경험치
+  trainingExpBonus?: number; // 연무장 경험 서적 누적 경험치 (제한 없음)
   skillLevels: Record<string, number>; // skillId -> 1..9 (C, B, A, S, 전설 Lv.1~5)
   activeTraits: string[];
   awakenedTraitUnlocked: boolean;
@@ -2093,6 +2109,7 @@ export interface GameSaveState {
   bonds: Record<string, BondState>;
   unlockedSkillBooks: string[];
   storedSkillBooks?: Record<string, number>; // `${skillId}__${SkillBookGrade}` -> count
+  gradeSlotItems?: Record<SkillGradeTier, number>; // 등급 슬롯 확장권 (일반/고급/희귀, 상점 뽑기 획득)
   storedTrainingSkillBooks?: Record<string, number>; // 연무장 전용 스킬 비서 보관소
   dismantledSkillFragments?: number; // 분해된 서적 [병서 잔편] (10개로 랜덤 스킬 비서 1개 변환)
   rouletteFeaturedItemIds?: [string, string]; // 상점 랜덤 룰렛 전용 2개 아이템 (돌릴 때마다 변경)
@@ -2174,11 +2191,87 @@ export interface GameSaveState {
   commanderTacticUsageCount?: number;
   formationDoctrineBooks?: number; // 진법 학습용 진법서
   formationDoctrineStates?: Partial<Record<FormationId, FormationDoctrineProgress>>; // 진형별 진법 학습 레벨/경험치
+  trainingSeasonState?: TrainingSeasonState; // 연무장 주간 시즌·군비 편대·화수분·커스텀 분류·방안 저장 상태
+  trainingNurtureInventory?: TrainingNurtureInventory; // 연무장 진형서·속성/명성/경험 서적 보유고
+  trainingGlobalUnlocks?: TrainingGlobalUnlocks; // 연무장 전역 특성·능력 상점의 전장·시나리오 해금 상태
   soundMuted: boolean;
   missionsSeed: number;
 }
 
-export type RouletteRewardKind = 'EXCLUSIVE_ITEM' | 'SKILL_BOOK' | 'ORB' | 'MILITARY_BOOK';
+export type TrainingAttrStatKey = 'ldr' | 'str' | 'int' | 'agi' | 'aff';
+export type TrainingAttrUnlockKey = TrainingAttrStatKey | 'fame' | 'exp';
+export type TrainingAttrBookId =
+  | 'attr_ldr_low'
+  | 'attr_ldr_mid'
+  | 'attr_ldr_high'
+  | 'attr_str_low'
+  | 'attr_str_mid'
+  | 'attr_str_high'
+  | 'attr_int_low'
+  | 'attr_int_mid'
+  | 'attr_int_high'
+  | 'attr_agi_low'
+  | 'attr_agi_mid'
+  | 'attr_agi_high'
+  | 'attr_aff_low'
+  | 'attr_aff_mid'
+  | 'attr_aff_high'
+  | 'attr_fame_low'
+  | 'attr_fame_high'
+  | 'attr_exp_low'
+  | 'attr_exp_high';
+
+export type TrainingSkillCategoryTag = 'ALL' | 'ATTACK_BUFF' | 'STRATAGEM_CONTROL' | 'DEFENSE_AID';
+
+export interface TrainingCustomSkillCategory {
+  id: string;
+  name: string;
+  skillIds: string[];
+}
+
+export interface TrainingNurturePlanHeroConfig {
+  equippedTrainingSkillIds: string[];
+  formationId?: FormationId;
+  trainingFormationLevels?: Partial<Record<FormationId, number>>;
+}
+
+export interface TrainingNurturePlan {
+  id: string;
+  name: string;
+  createdDay: number;
+  squadHeroIds?: string[];
+  heroConfigs: Record<string, TrainingNurturePlanHeroConfig>;
+}
+
+export interface TrainingNurtureInventory {
+  formationScrolls: Partial<Record<FormationId, number>>;
+  attrBooks: Partial<Record<TrainingAttrBookId, number>>;
+}
+
+export interface TrainingSeasonState {
+  weekIndex: number;
+  activeWeekTab: 'CURRENT' | 'LAST';
+  activeSquadTab: 1 | 2 | 3 | 4;
+  squads: Record<1 | 2 | 3 | 4, string[]>;
+  seasonBuffIds: TrainingBattlefieldBuffId[];
+  lastResetDay: number;
+  treasuryClaimCount: number;
+  treasuryCap: number;
+  customSkillCategories: TrainingCustomSkillCategory[];
+  savedPlans: TrainingNurturePlan[];
+}
+
+export interface TrainingGlobalUnlocks {
+  rpgTraitsGlobal?: boolean;
+  statShopGlobal?: boolean;
+}
+
+export type RouletteRewardKind =
+  | 'EXCLUSIVE_ITEM'
+  | 'SKILL_BOOK'
+  | 'GRADE_SLOT_ITEM'
+  | 'ORB'
+  | 'MILITARY_BOOK';
 
 export interface RouletteSpinResult {
   kind: RouletteRewardKind;
@@ -2190,6 +2283,7 @@ export interface RouletteSpinResult {
   itemTemplateId?: string;
   skillId?: string;
   skillGrade?: SkillBookGrade;
+  slotTier?: SkillGradeTier;
   orbGrade?: OrbGrade;
   militaryBookGrade?: MilitaryBookGrade;
 }

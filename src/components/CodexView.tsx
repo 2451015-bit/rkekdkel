@@ -87,7 +87,6 @@ interface CodexViewProps {
 type SkillCategoryFilter =
   | 'ALL'
   | 'NEW'
-  | 'NURTURE'
   | 'TRAINING'
   | 'TACTICAL'
   | 'SIGNATURE'
@@ -155,7 +154,7 @@ const SKILL_OWNER_HERO_NAMES_MAP: Map<string, string[]> = (() => {
     add(h.signatureSkillId, h.name);
     add(h.awakenedSkillId, h.name);
     for (const sId of h.startingSkills) {
-      add(sId, h.name);
+      if (!sId.startsWith('tac_')) add(sId, h.name);
     }
   }
   for (const sk of Object.values(SKILLS)) {
@@ -268,7 +267,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
       traits: [...h.innateTraits, ...h.awakenableTraits],
       innateTraits: h.innateTraits,
       awakenableTraits: h.awakenableTraits,
-      skillIds: [h.signatureSkillId, h.awakenedSkillId, ...h.startingSkills],
+      skillIds: [h.signatureSkillId, h.awakenedSkillId, ...h.startingSkills.filter((s) => !s.startsWith('tac_'))],
       heroTpl: h,
       enemyTpl: undefined,
       chronicle: getCharacterChronicle(h.id),
@@ -398,8 +397,6 @@ export const CodexView: React.FC<CodexViewProps> = ({
     const q = skillQuery.trim().toLowerCase();
     return allSkillsList.filter((sk) => {
       if (skillCategory === 'NEW' && !sk.isNewSkill) return false;
-      if (skillCategory === 'NURTURE' && sk.skillCategory !== 'NURTURE' && !sk.id.startsWith('nur_'))
-        return false;
       if (skillCategory === 'TRAINING' && sk.skillCategory !== 'TRAINING' && !sk.id.startsWith('tg_'))
         return false;
       if (skillCategory === 'TACTICAL' && !sk.id.startsWith('tac_')) return false;
@@ -1580,10 +1577,6 @@ export const CodexView: React.FC<CodexViewProps> = ({
                     { id: 'ALL', label: `전체 (${allSkillsList.length + COMBO_SKILLS.length})` },
                     { id: 'NEW', label: `신규 (${newSkillCount})` },
                     {
-                      id: 'NURTURE',
-                      label: `영웅 육성 (${allSkillsList.filter((s) => s.skillCategory === 'NURTURE' || s.id.startsWith('nur_')).length})`,
-                    },
-                    {
                       id: 'TRAINING',
                       label: `연무장 비전 (${allSkillsList.filter((s) => s.skillCategory === 'TRAINING' || s.id.startsWith('tg_')).length})`,
                     },
@@ -1960,7 +1953,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
           {/* 3. Book EXP Training & Attribute Caps + Traits Summary */}
           <div className="rounded-xl bg-[#1C140E] border border-[#6E5333] p-4 @2xl:p-6 space-y-4">
             <h2 className="text-base @2xl:text-lg font-bold text-[#F7E6C4]">
-              병서 EXP 전용 속성 육성({BOOK_EXP_PER_GAIN.toLocaleString()} EXP) · 속성 상한 · 명장(8인) · 특징 정리
+              병서 EXP 전용 속성 육성({BOOK_EXP_PER_GAIN.toLocaleString()} EXP) · 속성 상한 · 명장(4인) · 특징 정리
             </h2>
             <div className="grid grid-cols-2 @xl:grid-cols-4 gap-2.5 text-xs">
               {(['LOW', 'MID', 'HIGH', 'LEGEND'] as MilitaryBookGrade[]).map((g) => {
@@ -1982,8 +1975,8 @@ export const CodexView: React.FC<CodexViewProps> = ({
             <p className="text-xs text-[#DFD1BC] leading-relaxed">
               • <strong className="text-[#D4A853]">병서 경험치 전용 속성 성장</strong>: 전장에서는 경험치가 오르지 않으며, 전투 승리로 획득한{' '}
               <strong>병서</strong>를 사용해 <strong>10,000 EXP</strong>를 채울 때마다 상한에 도달하지 않은 속성(통솔·무력·지력·민첩) 중 1종이 랜덤으로 <strong>+1~2 상승</strong>합니다.
-              <br />• <strong className="text-[#4CA97E]">직업·등급별 속성 최고치 & 명장 전용 대상</strong>: 명장 5등급·20기능은 <strong>조운·여포·공손찬·관우·제갈량·조조·주유·손상향</strong> 8인 전용이며, 승급할수록 속성 상한이 +8씩 열립니다.
-              <br />• <strong className="text-[#7CC4FA]">10대 정규 병종 군기 & 기본 스킬 비서</strong>: 장수 육성의 [장비] 창이나 [병종] 탭에서 삼국지 10대 정규 병종 깃발을 교체하고, 상점 [비서 뽑기]로 기본 전술 비서를 획득해 장착·승급할 수 있습니다.
+              <br />• <strong className="text-[#4CA97E]">직업·등급별 속성 최고치 & 명장 전용 대상</strong>: 명장 시스템은 설정된 <strong>공손찬·장량·곽가·소연화</strong> 4인 전용이며, 승급할수록 속성 상한이 +8씩 열립니다.
+              <br />• <strong className="text-[#7CC4FA]">10대 정규 병종 군기 & 등급 스킬 시스템</strong>: 모든 장수는 6개의 기본 스킬을 보유하며, 상점 랜덤 룰렛에서 전술 비서와 등급 슬롯 확장권을 획득해 총 6칸까지 등급 스킬을 학습·장착할 수 있습니다.
             </p>
             <div className="grid grid-cols-2 @3xl:grid-cols-3 gap-2.5 text-xs pt-2 border-t border-[#3E3022]">
               {Object.values(TRAITS).map((tr) => (

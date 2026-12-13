@@ -70,7 +70,6 @@ import {
   resolveHeroPortraitUrl,
   sanitizeHeroSkillIsolation,
   selectBestComboActionForUnit,
-  syncAutoUnlockedNurtureSkills,
   syncPostHardCcImmunityOnStatusClear,
   tickUnitCcStateOnTurnEnd,
   toggleHeroGeneralSkillEquip,
@@ -797,11 +796,12 @@ test('9. Unified Combo AI evaluates all 32 COMBO_SKILLS consistently between Bat
 test('10. Legacy save import, equipment-skill isolation, and protected data invariants remain intact', () => {
   // Protected counts check
   const audit = auditSkillDuplicationSummary(SKILLS, COMBO_SKILLS);
-  assert.equal(audit.totalSkillsRecordCount, 729);
+  assert.equal(audit.totalSkillsRecordCount, 289);
   assert.equal(audit.totalComboSkillsCount, 32);
-  assert.equal(audit.totalCombinedCount, 761);
-  assert.equal(audit.heroUniquePreservedCount, 616);
+  assert.equal(audit.totalCombinedCount, 321);
+  assert.equal(audit.heroUniquePreservedCount, 178);
   assert.equal(audit.regimentPreservedCount, 32);
+  assert.equal(audit.exactIdenticalTotalCount, 0);
   assert.equal(audit.generalExactDuplicateGroups.length, 0);
   assert.equal(audit.equipmentExactDuplicateGroups.length, 0);
   assert.equal(Object.keys(TROOP_CLASSES).length, 10);
@@ -841,8 +841,7 @@ test('10. Legacy save import, equipment-skill isolation, and protected data inva
   assert.equal(sanitized.learnedSkillIds.includes('arm_mythic_xuanwu_aegis'), false);
   assert.equal(sanitized.equippedSkillIds.includes('wpn_azure_wave'), false);
 
-  const synced = syncAutoUnlockedNurtureSkills(sanitized);
-  const equipAttempt = toggleHeroGeneralSkillEquip(synced, 'wpn_azure_wave');
+  const equipAttempt = toggleHeroGeneralSkillEquip(sanitized, 'wpn_azure_wave');
   assert.equal(equipAttempt.equippedSkillIds.includes('wpn_azure_wave'), false);
 
   // Legacy skill migration

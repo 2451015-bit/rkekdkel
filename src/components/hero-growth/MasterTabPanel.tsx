@@ -23,12 +23,7 @@ import {
   getMasterSkillMeta,
 } from '../../data/gameData';
 import {
-  MAX_RANK_ONLY_MASTER_LEVEL,
-  RANK_ONLY_MASTER_RANKS,
   getHeroMasterCategory,
-  getNextRankOnlyMasterRankDef,
-  getRankOnlyMasterBonuses,
-  getRankOnlyMasterLevel,
 } from '../../data/heroGrowthData';
 import {
   MAX_MASTER_EMBLEMS_PER_HERO,
@@ -115,8 +110,6 @@ interface MasterTabPanelProps {
   onUpgradeGongsunSkill?: (mode: 'ONE' | 'FAST', heroId?: string) => string;
   onPromoteGongsunRank?: (heroId?: string) => string;
   onResetGongsunMaster?: (heroId?: string) => string;
-  onPromoteRankOnlyMaster?: (heroId: string) => string;
-  onResetRankOnlyMaster?: (heroId: string) => string;
   onEquipMasterTreasure?: (slotId: MasterTreasureSlotId, treasureId: string | undefined) => string;
   onAutoEquipMasterTreasures?: () => string;
   onEquipItem: (heroId: string, slot: ItemSlot, instanceId: string | undefined) => void;
@@ -125,7 +118,6 @@ interface MasterTabPanelProps {
   onOpenSpecialTroopHall?: () => void;
   onOpenSkillPreview: (page: number) => void;
   onOpenRankPreview: () => void;
-  onOpenRankOnlyPreview: () => void;
   onOpenTreasureDetail: (tpl: ItemTemplate) => void;
   onOpenTreasureSkill: (tpl: ItemTemplate, skillId: string) => void;
 }
@@ -157,8 +149,6 @@ export const MasterTabPanel: React.FC<MasterTabPanelProps> = React.memo(
     onUpgradeGongsunSkill,
     onPromoteGongsunRank,
     onResetGongsunMaster,
-    onPromoteRankOnlyMaster,
-    onResetRankOnlyMaster,
     onEquipMasterTreasure,
     onAutoEquipMasterTreasures,
     onEquipItem,
@@ -167,7 +157,6 @@ export const MasterTabPanel: React.FC<MasterTabPanelProps> = React.memo(
     onOpenSpecialTroopHall,
     onOpenSkillPreview,
     onOpenRankPreview,
-    onOpenRankOnlyPreview,
     onOpenTreasureDetail,
     onOpenTreasureSkill,
   }) => {
@@ -175,183 +164,10 @@ export const MasterTabPanel: React.FC<MasterTabPanelProps> = React.memo(
     const tpl = HERO_TEMPLATES[hero.id];
     const promoTier: HeroPromotionTier = hero.promotionTier ?? 0;
     const category = getHeroMasterCategory(hero.id);
+    if (category !== 'SKILL_AND_RANK') return null;
 
     // =========================================================================
-    // CASE A: RANK_ONLY (일반 명장 - e.g. 장각 IMG_8785 -> ONLY [등급] tab!)
-    // =========================================================================
-    if (category === 'RANK_ONLY') {
-      const rankLv = getRankOnlyMasterLevel(hero);
-      const nextRankDef = getNextRankOnlyMasterRankDef(rankLv);
-      const rankBonuses = getRankOnlyMasterBonuses(hero);
-      const canPromote =
-        nextRankDef !== null &&
-        gold >= nextRankDef.goldCost &&
-        (nextRankDef.costType === 'SHARD'
-          ? mats >= nextRankDef.costCount
-          : warlordFactionTokens >= nextRankDef.costCount);
-
-      return (
-        <div data-testid="master-ui-panel" className="flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden">
-          {/* Top Bar: ONLY [등급] tab + [↻ 초기화] (Matches IMG_8785) */}
-          <div className="shrink-0 flex items-center justify-between gap-2 pb-1.5 border-b border-[#5C4532]">
-            <div className="flex items-center gap-1 p-0.5 rounded bg-[#18120D] border border-[#4B392A]">
-              <button
-                type="button"
-                data-testid="master-subtab-RANK"
-                className="px-4 py-1 rounded text-xs font-extrabold border border-[#D4A853] bg-gradient-to-b from-[#6B502C] to-[#49351C] text-[#FAF0DC] whitespace-nowrap"
-              >
-                등급
-              </button>
-            </div>
-
-            <button
-              type="button"
-              disabled={rankLv === 0 || !onResetRankOnlyMaster}
-              onClick={() => {
-                if (!onResetRankOnlyMaster) return;
-                onSetMasterFeedback(onResetRankOnlyMaster(hero.id));
-              }}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded border text-xs font-bold whitespace-nowrap transition-colors ${
-                rankLv > 0 && onResetRankOnlyMaster
-                  ? 'border-[#8F7043] bg-[#2D2218] hover:bg-[#3F2F20] text-[#F3DFB1] cursor-pointer'
-                  : 'border-[#3A2D21] bg-[#19120D] text-[#6E5C4A] cursor-not-allowed'
-              }`}
-            >
-              <RotateCcw className="w-3 h-3" />
-              <span>초기화</span>
-            </button>
-          </div>
-
-          {masterFeedback && (
-            <div className="shrink-0 px-3 py-1.5 rounded border border-[#C185E6]/65 bg-[#261930] text-xs font-semibold text-[#F4DFFF]">
-              {masterFeedback}
-            </div>
-          )}
-
-          <div
-            data-testid="rank-only-master-panel"
-            className="flex-1 min-h-0 flex flex-col justify-between gap-2 overflow-y-auto pr-1"
-          >
-            <div className="space-y-3">
-              {/* 승급 미리보기 */}
-              <section className="space-y-2">
-                <div className="px-2.5 py-1 bg-gradient-to-r from-[#453425]/85 via-[#32241A]/60 to-transparent border-b border-[#5B4431] flex items-center justify-between">
-                  <span className="text-xs font-extrabold text-[#E8CF9C]">승급 미리보기</span>
-                  <span className="text-[11px] font-mono-num text-[#DFB8FF]">
-                    명장 등급 {rankLv}/{MAX_RANK_ONLY_MASTER_LEVEL}
-                  </span>
-                </div>
-
-                {nextRankDef ? (
-                  <div className="p-3 rounded border border-[#5B4532] bg-[#18120D] flex items-center justify-between gap-3">
-                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                      <Scroll className="w-4 h-4 text-[#C9A66B] shrink-0 mt-0.5" />
-                      <div className="text-xs leading-relaxed text-[#EDE1CB]">
-                        <span className="font-bold text-[#F5D689]">새로운 특성: </span>
-                        {nextRankDef.previewText}
-                      </div>
-                    </div>
-
-                    <div className="shrink-0 px-2.5 py-1.5 rounded border border-[#7C5F3B] bg-[#221912] text-center space-y-0.5 font-mono-num">
-                      <div className="text-[10px] font-bold text-[#E6CE9E]">
-                        {nextRankDef.costType === 'SHARD' ? `${tpl.name} 조각` : '군웅 인장'}
-                      </div>
-                      <div
-                        className={`text-xs font-extrabold ${
-                          (nextRankDef.costType === 'SHARD' ? mats : warlordFactionTokens) >=
-                          nextRankDef.costCount
-                            ? 'text-[#5BE07A]'
-                            : 'text-[#FF8577]'
-                        }`}
-                      >
-                        {nextRankDef.costType === 'SHARD' ? mats : warlordFactionTokens} /{' '}
-                        {nextRankDef.costCount}
-                      </div>
-                      <div
-                        className={`text-[10px] ${
-                          gold >= nextRankDef.goldCost ? 'text-[#F5D689]' : 'text-[#FF8577]'
-                        }`}
-                      >
-                        {nextRankDef.goldCost}은
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="p-3 rounded border border-[#C185E6]/70 bg-[#241630] text-center text-xs font-bold text-[#F2DBFF]">
-                    {tpl.name} 최고 등급 ({MAX_RANK_ONLY_MASTER_LEVEL}/{MAX_RANK_ONLY_MASTER_LEVEL})에 도달했습니다.
-                  </div>
-                )}
-              </section>
-
-              {/* 명장 특성 */}
-              <section className="space-y-2">
-                <div className="px-2.5 py-1 bg-gradient-to-r from-[#453425]/85 via-[#32241A]/60 to-transparent border-b border-[#5B4431]">
-                  <span className="text-xs font-extrabold text-[#E8CF9C]">명장 특성</span>
-                </div>
-
-                <div className="p-3 rounded border border-[#4E3C2B] bg-[#18120D] flex items-start gap-2.5 text-xs text-[#EDE1CB] leading-relaxed">
-                  <Scroll className="w-4 h-4 text-[#C9A66B] shrink-0 mt-0.5" />
-                  <div className="space-y-1">
-                    <div>
-                      추가 속성 <span className="font-mono-num font-bold text-[#5BE07A]">3</span> 포인트당
-                      보유 병력 상한이{' '}
-                      <span className="font-mono-num font-bold text-[#5BE07A]">
-                        {RANK_ONLY_MASTER_RANKS[Math.max(0, rankLv - 1)]?.troopPer3ExtraStat ?? 100}
-                      </span>{' '}
-                      증가합니다.
-                    </div>
-                    {rankLv > 0 && (
-                      <div className="text-[11px] font-mono-num text-[#DFB8FF]">
-                        현재 적용 중: 근공+{rankBonuses.meleeAtkBonus} · 활공+{rankBonuses.bowAtkBonus} ·
-                        방어+{rankBonuses.defBonus} · 활방+{rankBonuses.bowDefBonus} · 치명+{rankBonuses.critBonus}%
-                        · 병력상한+{rankBonuses.hpCapBonus.toLocaleString()}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </section>
-            </div>
-
-            {/* Bottom Buttons: [🔍 미리보기] and [승급] */}
-            <div className="shrink-0 pt-2 border-t border-[#4B392A] flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={onOpenRankOnlyPreview}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#7E633B] bg-[#241B14] hover:bg-[#34261B] text-xs font-bold text-[#EDE0C8] cursor-pointer whitespace-nowrap"
-              >
-                <Search className="w-3.5 h-3.5 text-[#D4A853]" />
-                <span>미리보기</span>
-              </button>
-
-              {nextRankDef ? (
-                <button
-                  type="button"
-                  disabled={!canPromote || !onPromoteRankOnlyMaster}
-                  onClick={() => {
-                    if (!onPromoteRankOnlyMaster) return;
-                    onSetMasterFeedback(onPromoteRankOnlyMaster(hero.id));
-                  }}
-                  className={`px-8 py-1.5 rounded border text-xs font-extrabold whitespace-nowrap transition-colors ${
-                    canPromote && onPromoteRankOnlyMaster
-                      ? 'border-[#E2B75B] bg-gradient-to-b from-[#9E6E28] to-[#6E4815] hover:brightness-110 text-[#FFF5DC] cursor-pointer shadow'
-                      : 'border-[#3E3024] bg-[#211912] text-[#6E5C4A] cursor-not-allowed'
-                  }`}
-                >
-                  승급
-                </button>
-              ) : (
-                <span className="px-3 py-1 rounded border border-[#C185E6] bg-[#2B1B38] text-xs font-bold text-[#F2DBFF]">
-                  최고 등급 완료
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    // =========================================================================
-    // CASE B: SKILL_AND_RANK (특수 명장 - 공손찬, 장량, 곽가, 소연화)
+    // SKILL_AND_RANK (특수 명장 - 공손찬, 장량, 곽가, 소연화)
     // =========================================================================
     const masterMeta = getMasterSkillMeta(hero.id);
     const masterBaseTrait = getMasterBaseTrait(hero.id);

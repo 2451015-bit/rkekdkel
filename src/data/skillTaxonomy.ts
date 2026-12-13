@@ -71,13 +71,6 @@ export const FULL_CLEANSE_IDS_LIST: string[] = [
   'bk_mythic_hetu_oracle',
   'tg_cleanse_rain',
   'rlt_sk_secret_manual',
-  'nur_zhugeliang_3',
-  'nur_diaochan_4',
-  'nur_wangyun_4',
-  'nur_luxun_4',
-  'nur_xunyu_1',
-  'nur_daqiao_3',
-  'nur_zhenji_3',
 ];
 
 export const SINGLE_CLEANSE_IDS_LIST: string[] = [
@@ -236,9 +229,6 @@ export const EXTRA_EFFECTS_BY_SKILL_ID: Record<string, SkillExtraEffect[]> = {
     { kind: 'ALLY_STATUS', status: 'SHIELD', turns: 2, targetScope: 'AFFECTED' },
     { kind: 'ALLY_SP', amount: 12, targetScope: 'AFFECTED' },
   ],
-  nur_xunyu_6: [{ kind: 'ALLY_STATUS', status: 'DEF_UP', turns: 3, targetScope: 'AFFECTED' }],
-  nur_wangyun_6: [{ kind: 'ALLY_STATUS', status: 'SHIELD', turns: 3, targetScope: 'AFFECTED' }],
-  nur_caocao_6: [{ kind: 'ALLY_STATUS', status: 'ATK_UP', turns: 2, targetScope: 'AFFECTED' }],
   hlm_tiger_guard: [{ kind: 'ALLY_STATUS', status: 'SHIELD', turns: 2, targetScope: 'AFFECTED' }],
   hrs_dilu_leap_skill: [
     { kind: 'ALLY_STATUS', status: 'SHIELD', turns: 2, targetScope: 'AFFECTED' },
@@ -489,9 +479,6 @@ export const EXTRA_EFFECTS_BY_SKILL_ID: Record<string, SkillExtraEffect[]> = {
     { kind: 'SELF_HEAL_PCT', pct: 0.16, minAmt: 16, popupLabel: '주작 재생' },
     { kind: 'SELF_STATUS', status: 'ATK_UP', turns: 2, popupLabel: '화신 각성' },
   ],
-  nur_baekli_4: [
-    { kind: 'CLEANSE_ALLY', mode: 'ONE' },
-  ],
 };
 
 const EQUIPMENT_PREFIXES = [
@@ -686,7 +673,9 @@ export const LEGACY_SKILL_ID_MIGRATION: Record<string, string> = {
   tac_barrier: 'tac_spear_wall',
   tac_insight: 'tac_calm',
   tac_assist: 'tac_war_drum',
-  tac_fame: 'tac_weaken_ploy',
+  tac_fame: 'tac_wind_ploy',
+  tac_weaken_ploy: 'tac_wind_ploy',
+  tac_aid_heal: 'tac_calm',
   tac_healing: 'tac_battle_medic',
   tac_purify_array: 'tac_calm',
   tac_armor_pierce: 'tac_iron_breaker',
@@ -699,7 +688,7 @@ export const LEGACY_SKILL_ID_MIGRATION: Record<string, string> = {
   tac_tactical_tempo: 'tac_war_drum',
   tac_barrage: 'tac_rain_arrows',
   tac_coop_strike: 'tac_rout_charge',
-  tac_mind_absorb: 'tac_weaken_ploy',
+  tac_mind_absorb: 'tac_wind_ploy',
   tac_snipe: 'tac_rain_arrows',
   tac_charge: 'tac_cavalry_charge',
   tac_eight_trigrams: 'tac_wind_ploy',
@@ -709,6 +698,7 @@ export function resolveCanonicalSkillId(
   skillId: string,
   validSkills?: Record<string, unknown>
 ): string | null {
+  if (skillId.startsWith('nur_')) return null;
   let curr = skillId;
   const seen = new Set<string>();
   while (LEGACY_SKILL_ID_MIGRATION[curr] && !seen.has(curr)) {

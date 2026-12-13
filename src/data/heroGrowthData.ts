@@ -20,8 +20,6 @@ export const DOCTRINE_EXP_PER_BOOK = 55;
 
 export function getHeroMasterCategory(heroId: string): HeroMasterCategory {
   if (isMasterEligibleHero(heroId)) return 'SKILL_AND_RANK';
-  const tpl = HERO_TEMPLATES[heroId];
-  if (tpl && (tpl.baseGrade === 'S' || tpl.baseGrade === 'EX')) return 'RANK_ONLY';
   return 'NONE';
 }
 

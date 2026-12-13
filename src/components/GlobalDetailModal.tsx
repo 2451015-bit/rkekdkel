@@ -71,6 +71,7 @@ import {
   EQUIPMENT_SET_DEFS,
   HORSE_GRADE_META,
   HORSE_SKILL_MAP,
+  INITIAL_GRADE_SKILL_SLOTS,
   calculateEnemyDerived,
   calculateHeroCoreAndDerived,
   evaluateEquipmentSetResonance,
@@ -89,6 +90,7 @@ import {
   getMasterTreasureEffectiveStats,
   getSkillDisplayName,
   getSkillEffectDetails,
+  normalizeHeroBaseSkills,
   resolveHeroEffectiveFormation,
   resolveHeroPortraitUrl,
 } from '../utils/combatMath';
@@ -191,6 +193,11 @@ const MASTER_TREASURE_SLOT_ART: Record<MasterTreasureSlotId, string> = {
 
 function makePreviewHeroInstance(heroId: string): HeroInstance {
   const tpl = HERO_TEMPLATES[heroId] ?? Object.values(HERO_TEMPLATES)[0];
+  const baseSkillIds = normalizeHeroBaseSkills({
+    id: tpl.id,
+    troopClass: tpl.defaultClass,
+    baseSkillIds: undefined,
+  });
   return {
     id: tpl.id,
     level: 1,
@@ -204,9 +211,11 @@ function makePreviewHeroInstance(heroId: string): HeroInstance {
     troopClass: tpl.defaultClass,
     unlockedClasses: [tpl.defaultClass],
     equippedItems: {},
-    equippedSkillIds: [...tpl.startingSkills],
-    learnedSkillIds: [...tpl.startingSkills],
-    skillLevels: {},
+    baseSkillIds,
+    gradeSkillSlots: { ...INITIAL_GRADE_SKILL_SLOTS },
+    equippedSkillIds: [],
+    learnedSkillIds: [],
+    skillLevels: Object.fromEntries(baseSkillIds.map((s) => [s, 1])),
     activeTraits: [...tpl.innateTraits],
     awakenedTraitUnlocked: false,
     battlesWon: 0,
@@ -487,10 +496,8 @@ export const GlobalDetailModal: React.FC = () => {
             const ownedSkillLevels = previewHero.skillLevels ?? {};
             const skillEntries = Array.from(
               new Set([
-                tpl.signatureSkillId,
-                tpl.awakenedSkillId,
+                ...normalizeHeroBaseSkills(previewHero),
                 ...previewHero.equippedSkillIds,
-                ...(previewHero.equippedNurtureSkillIds ?? []),
                 ...(previewHero.equippedTrainingSkillIds ?? []),
               ])
             )
