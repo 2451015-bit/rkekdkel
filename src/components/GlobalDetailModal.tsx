@@ -94,6 +94,13 @@ import {
   resolveHeroEffectiveFormation,
   resolveHeroPortraitUrl,
 } from '../utils/combatMath';
+import {
+  SUPPRESSION_TIER_META,
+  ensureThreeSuppressionAffixes,
+  getTranscendentTierLabel,
+} from '../utils/debuffSuppressionAffixes';
+import { getHeroDomesticStats, getHeroLoyalty } from '../systems/rpg/heroGrowthSystem';
+import { HERO_JOB_DEFS, normalizeHeroDomesticProfile } from '../systems/rpg/heroJobSystem';
 import { FormationShapeIcon } from './BattleFormationSprite';
 import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
@@ -682,6 +689,25 @@ export const GlobalDetailModal: React.FC = () => {
                         <span>피해감소 {evalRes.derived.dmgReductionPct ?? 0}%</span>
                         <span>치명피해 {evalRes.derived.critDmgPct ?? 150}%</span>
                       </div>
+                      {isOwned && (() => {
+                        const dom = getHeroDomesticStats(previewHero);
+                        const prof = normalizeHeroDomesticProfile(previewHero.domesticProfile);
+                        const jobDef = prof.jobId ? HERO_JOB_DEFS[prof.jobId] : null;
+                        const tTier = previewHero.transcendentAwakening?.tier ?? 0;
+                        return (
+                          <div className="pt-1.5 border-t border-[#3B2C1F] flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[#DFCAA2]">
+                            <span>
+                              정치 {dom.pol} · 매력 {dom.chr} · 충성 {getHeroLoyalty(previewHero)} · 직무{' '}
+                              <strong className="text-[#9CF2C1]">{jobDef ? `${jobDef.name} Lv.${prof.jobLevel}` : '미배치'}</strong>
+                            </span>
+                            {tTier > 0 && (
+                              <span className="px-1.5 py-0.5 rounded bg-[#3A2811] border border-[#F59E0B] text-[#FFE08A] font-bold">
+                                ★ {getTranscendentTierLabel(tTier)}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     {/* Troop Aptitude */}
@@ -2279,6 +2305,13 @@ export const GlobalDetailModal: React.FC = () => {
             const flag = STRATEGIC_FLAG_MAP[active.flagId];
             if (!flag) return <p>깃발 정보를 찾을 수 없습니다.</p>;
             const st = save?.strategicFlags?.[flag.id];
+            const affixes = ensureThreeSuppressionAffixes(
+              'FLAG',
+              st?.randomAffixes,
+              st?.level ?? 1,
+              Boolean(st?.extremeAwakened),
+              flag.id
+            );
             return (
               <div className="space-y-3">
                 <div className="flex gap-3 items-start rounded-lg border border-[#7A5E39] bg-[#1D150D] p-3">
@@ -2286,10 +2319,23 @@ export const GlobalDetailModal: React.FC = () => {
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="font-bold" style={{ color: flag.rarityColor }}>
                       {flag.rarityLabel} · {st?.unlocked ? `해금 (Lv.${st.level})` : '미해금'}
+                      {st?.extremeAwakened ? ' · ★극의 각성' : ''}
                     </div>
                     <p className="text-[11.5px] text-[#EDE1CB]">{flag.description}</p>
                     <div className="text-[11px] text-[#9CF2C1]">{flag.auraSummary}</div>
                   </div>
+                </div>
+                <div className="rounded-lg border border-[#5A442C] bg-[#17110C] p-2.5 space-y-1.5">
+                  <div className="font-bold text-[#FFE08A]">적 디버프 억제·역제 3대 옵션</div>
+                  {affixes.map((af) => (
+                    <div key={af.id} className="text-[10.5px] rounded bg-[#120D08] border border-[#3E2E1F] p-1.5">
+                      <span className="font-bold" style={{ color: SUPPRESSION_TIER_META[af.tier].color }}>
+                        {af.title}
+                      </span>{' '}
+                      <span className="text-[#9CF2C1]">(억제 {af.suppressionPct}% · 역제 {af.reversalPowerPct}%)</span>
+                      <div className="text-[#C8B79E] mt-0.5">{af.description}</div>
+                    </div>
+                  ))}
                 </div>
                 {flag.heirloomHeroIds.length > 0 && (
                   <div className="rounded-lg border border-[#5A442C] bg-[#17110C] p-2.5 space-y-1">
@@ -2337,6 +2383,13 @@ export const GlobalDetailModal: React.FC = () => {
             const seal = COMMAND_SEALS.find((s) => s.id === active.sealId);
             if (!seal) return <p>인장 정보를 찾을 수 없습니다.</p>;
             const st = save?.commandSeals?.[seal.id];
+            const affixes = ensureThreeSuppressionAffixes(
+              'SEAL',
+              st?.randomAffixes,
+              st?.level ?? 1,
+              Boolean(st?.extremeAwakened),
+              seal.id
+            );
             return (
               <div className="space-y-3">
                 <div className="flex gap-3 items-start rounded-lg border border-[#7A5E39] bg-[#1E160F] p-3">
@@ -2344,10 +2397,23 @@ export const GlobalDetailModal: React.FC = () => {
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="font-bold" style={{ color: seal.rarityColor }}>
                       {seal.rarityLabel} · {st?.unlocked ? `해금 (Lv.${st.level})` : '미해금'}
+                      {st?.extremeAwakened ? ' · ★극의 각성' : ''}
                     </div>
                     <p className="text-[11.5px] text-[#EDE1CB]">{seal.description}</p>
                     <div className="text-[11px] text-[#F5DFAD]">{seal.commandAuraSummary}</div>
                   </div>
+                </div>
+                <div className="rounded-lg border border-[#5A442C] bg-[#17110C] p-2.5 space-y-1.5">
+                  <div className="font-bold text-[#FFE08A]">적 디버프 억제·역제 3대 옵션</div>
+                  {affixes.map((af) => (
+                    <div key={af.id} className="text-[10.5px] rounded bg-[#120D08] border border-[#3E2E1F] p-1.5">
+                      <span className="font-bold" style={{ color: SUPPRESSION_TIER_META[af.tier].color }}>
+                        {af.title}
+                      </span>{' '}
+                      <span className="text-[#9CF2C1]">(억제 {af.suppressionPct}% · 역제 {af.reversalPowerPct}%)</span>
+                      <div className="text-[#C8B79E] mt-0.5">{af.description}</div>
+                    </div>
+                  ))}
                 </div>
               </div>
             );

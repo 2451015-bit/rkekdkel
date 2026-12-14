@@ -215,7 +215,42 @@ import {
   WeaponCraftMaterialId,
   BattleHistoryRecord,
   DailyQuestId,
+  HeroJobId,
+  NationalPolicyId,
+  NationalTaxRateTier,
+  ProvinceControlState,
 } from './types/game';
+import {
+  ensureThreeSuppressionAffixes,
+  evaluateFlagOrSealExtremeAwakening,
+  evaluateHeroTranscendentEligibility,
+  getSuppressionAffixRerollCost,
+  getTranscendentTierLabel,
+  rollThreeSuppressionAffixes,
+  scaleAffixesToCurrentState,
+} from './utils/debuffSuppressionAffixes';
+import {
+  assignHeroDomesticJob,
+  createDefaultHeroDomesticProfile,
+  HERO_JOB_DEFS,
+  normalizeHeroDomesticProfile,
+} from './systems/rpg/heroJobSystem';
+import {
+  appointNationalHighOffice,
+} from './systems/governance/officerSystem';
+import { enactNationalPolicyOnSave, NATIONAL_POLICY_MAP } from './systems/governance/policySystem';
+import { TAX_RATE_DEFS } from './systems/domestic/taxationSystem';
+import {
+  conscriptNationalTroopsOnSave,
+  drillNationalTroopsOnSave,
+  normalizeNationalMilitary,
+} from './systems/military/militarySystem';
+import {
+  appointProvinceGovernor,
+  normalizeExtendedProvinceStates,
+  upgradeProvinceSector,
+} from './systems/territory/territorySystem';
+import { applyIntegratedGovernanceTurnStep } from './systems/simulation/dailyTurnSystem';
 import {
   ACHIEVEMENT_DEFS,
   DAILY_QUEST_DEFS,
@@ -591,6 +626,8 @@ function createHeroInstance(heroId: string): HeroInstance {
     battlesWon: 0,
     kills: 0,
     formationId: 'PURSUIT',
+    loyalty: 75,
+    domesticProfile: createDefaultHeroDomesticProfile(),
   });
 }
 
@@ -792,6 +829,24 @@ function createEmptySave(): GameSaveState {
     commanderTacticUsageCount: 0,
     soundMuted: false,
     missionsSeed: 1,
+    saveSchemaVersion: 2,
+    nationalPolicyId: 'ENCOURAGE_FARMING',
+    nationalPolicyCooldownDays: 0,
+    nationalPolicyEnactedDay: 1,
+    taxRateTier: 'NORMAL',
+    monarchHeroId: null,
+    chancellorHeroId: null,
+    nationalPopulation: 18000,
+    nationalMilitary: normalizeNationalMilitary({
+      buildings: { ...DEFAULT_BUILDINGS },
+      conqueredProvinceIds: [],
+      provinceStates: {},
+      rebelliousProvinceIds: [],
+      roster: {},
+      nationalPolicyId: 'ENCOURAGE_FARMING',
+      food: 240,
+    }),
+    transcendentTrialsCleared: [],
   };
 }
 
@@ -1070,6 +1125,33 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
             typeof h.trainingExpBonus === 'number' && Number.isFinite(h.trainingExpBonus)
               ? Math.max(0, Math.floor(h.trainingExpBonus))
               : 0,
+          ...(h.transcendentAwakening?.awakened
+            ? {
+                transcendentAwakening: {
+                  awakened: true,
+                  tier: Math.max(1, Math.min(3, Math.floor(h.transcendentAwakening.tier ?? 1))) as 1 | 2 | 3,
+                  pathLabel:
+                    typeof h.transcendentAwakening.pathLabel === 'string' && h.transcendentAwakening.pathLabel
+                      ? h.transcendentAwakening.pathLabel
+                      : getTranscendentTierLabel(
+                          Math.max(1, Math.min(3, Math.floor(h.transcendentAwakening.tier ?? 1))) as 1 | 2 | 3
+                        ),
+                  unlockedDay:
+                    typeof h.transcendentAwakening.unlockedDay === 'number'
+                      ? h.transcendentAwakening.unlockedDay
+                      : 1,
+                  resolvedTrialIds: Array.isArray(h.transcendentAwakening.resolvedTrialIds)
+                    ? h.transcendentAwakening.resolvedTrialIds.filter((s): s is string => typeof s === 'string')
+                    : [],
+                },
+              }
+            : {}),
+          loyalty:
+            typeof h.loyalty === 'number' && Number.isFinite(h.loyalty)
+              ? Math.max(0, Math.min(100, Math.round(h.loyalty)))
+              : 75,
+          domesticProfile: normalizeHeroDomesticProfile(h.domesticProfile),
+          ...(h.officialOfficeId ? { officialOfficeId: h.officialOfficeId } : {}),
         }),
         nextInventory
       );
@@ -1391,14 +1473,15 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
             )
           )
         : [],
-      provinceStates: normalizeProvinceStates(
+      provinceStates: normalizeExtendedProvinceStates(
         Array.isArray(parsed.conqueredProvinceIds)
           ? parsed.conqueredProvinceIds.filter(
               (id): id is string =>
                 typeof id === 'string' && PROVINCE_DEFS.some((p) => p.id === id)
             )
           : [],
-        parsed.provinceStates
+        parsed.provinceStates,
+        hydratedRoster
       ),
       rebelliousProvinceIds: Array.isArray(parsed.rebelliousProvinceIds)
         ? Array.from(
@@ -1711,7 +1794,47 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
         rpgTraitsGlobal: Boolean(parsed.trainingGlobalUnlocks?.rpgTraitsGlobal),
         statShopGlobal: Boolean(parsed.trainingGlobalUnlocks?.statShopGlobal),
       },
+      saveSchemaVersion: 2,
+      nationalPolicyId:
+        parsed.nationalPolicyId && parsed.nationalPolicyId in NATIONAL_POLICY_MAP
+          ? parsed.nationalPolicyId
+          : 'ENCOURAGE_FARMING',
+      nationalPolicyCooldownDays:
+        typeof parsed.nationalPolicyCooldownDays === 'number' && Number.isFinite(parsed.nationalPolicyCooldownDays)
+          ? Math.max(0, Math.floor(parsed.nationalPolicyCooldownDays))
+          : 0,
+      nationalPolicyEnactedDay:
+        typeof parsed.nationalPolicyEnactedDay === 'number' && Number.isFinite(parsed.nationalPolicyEnactedDay)
+          ? Math.max(1, Math.floor(parsed.nationalPolicyEnactedDay))
+          : 1,
+      taxRateTier:
+        parsed.taxRateTier && parsed.taxRateTier in TAX_RATE_DEFS
+          ? parsed.taxRateTier
+          : 'NORMAL',
+      monarchHeroId:
+        parsed.monarchHeroId && hydratedRoster[parsed.monarchHeroId] ? parsed.monarchHeroId : null,
+      chancellorHeroId:
+        parsed.chancellorHeroId && hydratedRoster[parsed.chancellorHeroId] ? parsed.chancellorHeroId : null,
+      nationalPopulation:
+        typeof parsed.nationalPopulation === 'number' && Number.isFinite(parsed.nationalPopulation)
+          ? Math.max(10000, Math.round(parsed.nationalPopulation))
+          : 18000,
+      transcendentTrialsCleared: Array.isArray(parsed.transcendentTrialsCleared)
+        ? parsed.transcendentTrialsCleared.filter((s): s is string => typeof s === 'string')
+        : [],
+      lastDailyLedger: parsed.lastDailyLedger,
     };
+
+    merged.nationalMilitary = normalizeNationalMilitary({
+      nationalMilitary: parsed.nationalMilitary,
+      buildings: merged.buildings,
+      conqueredProvinceIds: merged.conqueredProvinceIds,
+      provinceStates: merged.provinceStates,
+      rebelliousProvinceIds: merged.rebelliousProvinceIds,
+      roster: merged.roster,
+      nationalPolicyId: merged.nationalPolicyId,
+      food: merged.food,
+    });
 
   const withChronicle: GameSaveState = {
     ...merged,
@@ -3950,15 +4073,29 @@ export default function App() {
             ? Math.min(100, rawNext)
             : 0
           : rawNext % 100;
+      const baseAffixes = ensureThreeSuppressionAffixes(
+        'FLAG',
+        cur.randomAffixes,
+        nextLevel,
+        Boolean(cur.extremeAwakened),
+        flagId
+      );
       return {
         ...prev,
         gold: prev.gold - totalGold,
         strategicFlags: normalizeStrategicFlags({
           ...(prev.strategicFlags ?? {}),
           [flagId]: {
+            ...cur,
             unlocked: true,
             level: nextLevel,
             progress: nextProgress,
+            randomAffixes: scaleAffixesToCurrentState(
+              'FLAG',
+              baseAffixes,
+              nextLevel,
+              Boolean(cur.extremeAwakened)
+            ),
             ...(cur.assignedHeroId ? { assignedHeroId: cur.assignedHeroId } : {}),
           },
         }),
@@ -4201,15 +4338,29 @@ export default function App() {
             ? Math.min(100, rawNext)
             : 0
           : rawNext % 100;
+      const baseAffixes = ensureThreeSuppressionAffixes(
+        'SEAL',
+        cur.randomAffixes,
+        nextLevel,
+        Boolean(cur.extremeAwakened),
+        sealId
+      );
       return {
         ...prev,
         gold: prev.gold - totalGold,
         commandSeals: normalizeCommandSeals({
           ...(prev.commandSeals ?? {}),
           [sealId]: {
+            ...cur,
             unlocked: true,
             level: nextLevel,
             progress: nextProgress,
+            randomAffixes: scaleAffixesToCurrentState(
+              'SEAL',
+              baseAffixes,
+              nextLevel,
+              Boolean(cur.extremeAwakened)
+            ),
             ...(cur.assignedHeroId ? { assignedHeroId: cur.assignedHeroId } : {}),
           },
         }),
@@ -4276,6 +4427,446 @@ export default function App() {
       };
     });
     return { ok: true };
+  };
+
+  // ============================================================
+  // 깃발·도작 3대 디버프 역제 옵션 재연마 · 최상위 난이도 초월 각성
+  // ============================================================
+  const handleRerollFlagAffixes = (flagId: string): { ok: boolean; message: string } => {
+    const cur = getStrategicFlagState(flagId, save.strategicFlags);
+    if (!cur.unlocked) {
+      return { ok: false, message: '해금된 깃발만 역제 옵션을 재연마할 수 있습니다.' };
+    }
+    const cost = getSuppressionAffixRerollCost(cur.affixRerollCount ?? 0);
+    if (save.gold < cost.gold || save.refinementStones < cost.refinementStones) {
+      return { ok: false, message: `은화 ${cost.gold} · 제련석 ${cost.refinementStones}개가 필요합니다.` };
+    }
+    const rolled = rollThreeSuppressionAffixes('FLAG', cur.level, Boolean(cur.extremeAwakened));
+    playSfx('select');
+    setSave((prev) => {
+      const latest = getStrategicFlagState(flagId, prev.strategicFlags);
+      if (!latest.unlocked) return prev;
+      const latestCost = getSuppressionAffixRerollCost(latest.affixRerollCount ?? 0);
+      if (prev.gold < latestCost.gold || prev.refinementStones < latestCost.refinementStones) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - latestCost.gold,
+        refinementStones: prev.refinementStones - latestCost.refinementStones,
+        strategicFlags: normalizeStrategicFlags({
+          ...(prev.strategicFlags ?? {}),
+          [flagId]: {
+            ...latest,
+            randomAffixes: rolled,
+            affixRerollCount: (latest.affixRerollCount ?? 0) + 1,
+          },
+        }),
+      };
+    });
+    const defName = STRATEGIC_FLAG_MAP[flagId]?.name ?? flagId;
+    return { ok: true, message: `[${defName}] 적 디버프 역제 3종 옵션이 새롭게 재연마되었습니다.` };
+  };
+
+  const handleRerollCommandSealAffixes = (sealId: string): { ok: boolean; message: string } => {
+    const cur = getCommandSealState(sealId, save.commandSeals);
+    if (!cur.unlocked) {
+      return { ok: false, message: '해금된 도작만 역제 옵션을 재연마할 수 있습니다.' };
+    }
+    const cost = getSuppressionAffixRerollCost(cur.affixRerollCount ?? 0);
+    if (save.gold < cost.gold || save.refinementStones < cost.refinementStones) {
+      return { ok: false, message: `은화 ${cost.gold} · 제련석 ${cost.refinementStones}개가 필요합니다.` };
+    }
+    const rolled = rollThreeSuppressionAffixes('SEAL', cur.level, Boolean(cur.extremeAwakened));
+    playSfx('select');
+    setSave((prev) => {
+      const latest = getCommandSealState(sealId, prev.commandSeals);
+      if (!latest.unlocked) return prev;
+      const latestCost = getSuppressionAffixRerollCost(latest.affixRerollCount ?? 0);
+      if (prev.gold < latestCost.gold || prev.refinementStones < latestCost.refinementStones) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - latestCost.gold,
+        refinementStones: prev.refinementStones - latestCost.refinementStones,
+        commandSeals: normalizeCommandSeals({
+          ...(prev.commandSeals ?? {}),
+          [sealId]: {
+            ...latest,
+            randomAffixes: rolled,
+            affixRerollCount: (latest.affixRerollCount ?? 0) + 1,
+          },
+        }),
+      };
+    });
+    const defName = COMMAND_SEAL_MAP[sealId]?.name ?? sealId;
+    return { ok: true, message: `[${defName}] 적 디버프 역제 3종 옵션이 새롭게 재연마되었습니다.` };
+  };
+
+  const handleAwakenExtremeFlag = (flagId: string): { ok: boolean; message: string } => {
+    const cur = getStrategicFlagState(flagId, save.strategicFlags);
+    const evalRes = evaluateFlagOrSealExtremeAwakening({
+      kind: 'FLAG',
+      itemState: cur,
+      highestDifficultyCleared: save.highestDifficultyCleared,
+      clearedDifficulties: save.clearedDifficulties,
+      highestTowerFloor: save.highestTowerFloor,
+    });
+    if (evalRes.alreadyAwakened) return { ok: false, message: '이미 천명 극의 각성을 완료한 깃발입니다.' };
+    if (!evalRes.eligible) return { ok: false, message: '최상위 난이도 조건 및 Lv.10 만렙 조건이 충족되지 않았습니다.' };
+    if (save.gold < evalRes.goldCost || save.refinementStones < evalRes.stoneCost || save.classManuals < evalRes.manualCost) {
+      return { ok: false, message: `은화 ${evalRes.goldCost} · 제련석 ${evalRes.stoneCost} · 병종교본 ${evalRes.manualCost}이 필요합니다.` };
+    }
+    playSfx('levelup');
+    setSave((prev) => {
+      const latest = getStrategicFlagState(flagId, prev.strategicFlags);
+      const check = evaluateFlagOrSealExtremeAwakening({
+        kind: 'FLAG',
+        itemState: latest,
+        highestDifficultyCleared: prev.highestDifficultyCleared,
+        clearedDifficulties: prev.clearedDifficulties,
+        highestTowerFloor: prev.highestTowerFloor,
+      });
+      if (!check.eligible) return prev;
+      if (prev.gold < check.goldCost || prev.refinementStones < check.stoneCost || prev.classManuals < check.manualCost) return prev;
+      const baseAffixes = ensureThreeSuppressionAffixes('FLAG', latest.randomAffixes, latest.level, true, flagId);
+      return {
+        ...prev,
+        gold: prev.gold - check.goldCost,
+        refinementStones: prev.refinementStones - check.stoneCost,
+        classManuals: prev.classManuals - check.manualCost,
+        strategicFlags: normalizeStrategicFlags({
+          ...(prev.strategicFlags ?? {}),
+          [flagId]: {
+            ...latest,
+            extremeAwakened: true,
+            randomAffixes: scaleAffixesToCurrentState('FLAG', baseAffixes, latest.level, true),
+          },
+        }),
+      };
+    });
+    const defName = STRATEGIC_FLAG_MAP[flagId]?.name ?? flagId;
+    return { ok: true, message: `[${defName}] 최상위 난이도 시련을 돌파하여 천명 극의 각성(+45% 역제 증폭)을 달성했습니다!` };
+  };
+
+  const handleAwakenExtremeCommandSeal = (sealId: string): { ok: boolean; message: string } => {
+    const cur = getCommandSealState(sealId, save.commandSeals);
+    const evalRes = evaluateFlagOrSealExtremeAwakening({
+      kind: 'SEAL',
+      itemState: cur,
+      highestDifficultyCleared: save.highestDifficultyCleared,
+      clearedDifficulties: save.clearedDifficulties,
+      highestTowerFloor: save.highestTowerFloor,
+    });
+    if (evalRes.alreadyAwakened) return { ok: false, message: '이미 천명 극의 각성을 완료한 도작입니다.' };
+    if (!evalRes.eligible) return { ok: false, message: '최상위 난이도 조건 및 Lv.10 만렙 조건이 충족되지 않았습니다.' };
+    if (save.gold < evalRes.goldCost || save.refinementStones < evalRes.stoneCost || save.classManuals < evalRes.manualCost) {
+      return { ok: false, message: `은화 ${evalRes.goldCost} · 제련석 ${evalRes.stoneCost} · 병종교본 ${evalRes.manualCost}이 필요합니다.` };
+    }
+    playSfx('levelup');
+    setSave((prev) => {
+      const latest = getCommandSealState(sealId, prev.commandSeals);
+      const check = evaluateFlagOrSealExtremeAwakening({
+        kind: 'SEAL',
+        itemState: latest,
+        highestDifficultyCleared: prev.highestDifficultyCleared,
+        clearedDifficulties: prev.clearedDifficulties,
+        highestTowerFloor: prev.highestTowerFloor,
+      });
+      if (!check.eligible) return prev;
+      if (prev.gold < check.goldCost || prev.refinementStones < check.stoneCost || prev.classManuals < check.manualCost) return prev;
+      const baseAffixes = ensureThreeSuppressionAffixes('SEAL', latest.randomAffixes, latest.level, true, sealId);
+      return {
+        ...prev,
+        gold: prev.gold - check.goldCost,
+        refinementStones: prev.refinementStones - check.stoneCost,
+        classManuals: prev.classManuals - check.manualCost,
+        commandSeals: normalizeCommandSeals({
+          ...(prev.commandSeals ?? {}),
+          [sealId]: {
+            ...latest,
+            extremeAwakened: true,
+            randomAffixes: scaleAffixesToCurrentState('SEAL', baseAffixes, latest.level, true),
+          },
+        }),
+      };
+    });
+    const defName = COMMAND_SEAL_MAP[sealId]?.name ?? sealId;
+    return { ok: true, message: `[${defName}] 최상위 난이도 시련을 돌파하여 천명 극의 각성(+45% 역제 증폭)을 달성했습니다!` };
+  };
+
+  const handleTranscendAwakenHero = (heroId: string): { ok: boolean; message: string } => {
+    const hero = save.roster[heroId];
+    if (!hero) return { ok: false, message: '보유하지 않은 장수입니다.' };
+    const evalRes = evaluateHeroTranscendentEligibility({
+      hero,
+      highestDifficultyCleared: save.highestDifficultyCleared,
+      clearedDifficulties: save.clearedDifficulties,
+      highestTowerFloor: save.highestTowerFloor,
+      strategicFlags: save.strategicFlags,
+      commandSeals: save.commandSeals,
+      strategyTechLevels: save.strategyTechLevels,
+    });
+    if (!evalRes.nextTier) return { ok: false, message: '이미 최고 단계(천명 지존 명장) 각성을 완료했습니다.' };
+    if (!evalRes.canAwakenNext) return { ok: false, message: '최상위 난이도 시련 및 깃발·도작 조건을 먼저 충족해야 합니다.' };
+    if (
+      save.gold < evalRes.goldCost ||
+      save.promotionSeals < evalRes.sealCost ||
+      (save.masterBooks ?? 0) < evalRes.masterBookCost
+    ) {
+      return {
+        ok: false,
+        message: `은화 ${evalRes.goldCost} · 공훈인장 ${evalRes.sealCost} · 명장비결 ${evalRes.masterBookCost}이 필요합니다.`,
+      };
+    }
+    playSfx('levelup');
+    const heroName = HERO_TEMPLATES[heroId]?.name ?? heroId;
+    const tierLabel = getTranscendentTierLabel(evalRes.nextTier);
+    setSave((prev) => {
+      const h = prev.roster[heroId];
+      if (!h) return prev;
+      const check = evaluateHeroTranscendentEligibility({
+        hero: h,
+        highestDifficultyCleared: prev.highestDifficultyCleared,
+        clearedDifficulties: prev.clearedDifficulties,
+        highestTowerFloor: prev.highestTowerFloor,
+        strategicFlags: prev.strategicFlags,
+        commandSeals: prev.commandSeals,
+        strategyTechLevels: prev.strategyTechLevels,
+      });
+      if (!check.canAwakenNext || !check.nextTier) return prev;
+      if (
+        prev.gold < check.goldCost ||
+        prev.promotionSeals < check.sealCost ||
+        (prev.masterBooks ?? 0) < check.masterBookCost
+      ) {
+        return prev;
+      }
+      const resolvedTrialIds = Array.from(
+        new Set([...(h.transcendentAwakening?.resolvedTrialIds ?? []), `tier_${check.nextTier}`])
+      );
+      const nextChronicle = appendWarChronicleEntry(
+        prev.warChronicle ?? [],
+        createWarChronicleEntry({
+          day: prev.day,
+          category: 'PROMOTE',
+          title: `${heroName} ${tierLabel} 각성`,
+          detail: `${heroName} 장수가 최상위 난이도 조건과 깃발·도작 역제 시련을 돌파해 [${tierLabel}] 경지에 도달했습니다.`,
+          eraBadge: `초월 ${check.nextTier}단`,
+          milestoneKey: `transcend_${heroId}_${check.nextTier}`,
+        })
+      );
+      return {
+        ...prev,
+        gold: prev.gold - check.goldCost,
+        promotionSeals: prev.promotionSeals - check.sealCost,
+        masterBooks: Math.max(0, (prev.masterBooks ?? 0) - check.masterBookCost),
+        transcendentTrialsCleared: Array.from(
+          new Set([...(prev.transcendentTrialsCleared ?? []), `${heroId}_t${check.nextTier}`])
+        ),
+        roster: {
+          ...prev.roster,
+          [heroId]: {
+            ...h,
+            transcendentAwakening: {
+              awakened: true,
+              tier: check.nextTier,
+              pathLabel: getTranscendentTierLabel(check.nextTier),
+              unlockedDay: prev.day,
+              resolvedTrialIds,
+            },
+          },
+        },
+        warChronicle: nextChronicle,
+      };
+    });
+    return { ok: true, message: `${heroName} 장수가 [${tierLabel}] 경지로 각성했습니다!` };
+  };
+
+  // ============================================================
+  // 삼국지 11~14 통합 내정·관직·정책·세율·군정·영토 핸들러
+  // ============================================================
+  const handleAssignHeroDomesticJob = (
+    heroId: string,
+    jobId: HeroJobId | null
+  ): { ok: boolean; message: string } => {
+    const res = assignHeroDomesticJob(save.roster, heroId, jobId, save.day);
+    if (!res.ok) return { ok: false, message: res.message };
+    playSfx('select');
+    setSave((prev) => {
+      const inner = assignHeroDomesticJob(prev.roster, heroId, jobId, prev.day);
+      if (!inner.ok) return prev;
+      return {
+        ...prev,
+        roster: inner.nextRoster,
+        citadelChronicle: jobId
+          ? appendCitadelChronicle(
+              prev.citadelChronicle,
+              prev.day,
+              `내정 직무 임명 · ${HERO_JOB_DEFS[jobId].name}`,
+              inner.message,
+              'INFO'
+            )
+          : prev.citadelChronicle,
+      };
+    });
+    return { ok: true, message: res.message };
+  };
+
+  const handleAppointHighOffice = (
+    role: 'MONARCH' | 'CHANCELLOR',
+    heroId: string | null
+  ): { ok: boolean; message: string } => {
+    const res = appointNationalHighOffice(save, role, heroId);
+    if (!res.ok) return { ok: false, message: res.message };
+    playSfx('select');
+    setSave((prev) => {
+      const inner = appointNationalHighOffice(prev, role, heroId);
+      if (!inner.ok) return prev;
+      return {
+        ...inner.nextSave,
+        citadelChronicle: appendCitadelChronicle(
+          prev.citadelChronicle,
+          prev.day,
+          role === 'MONARCH' ? '군주 추대' : '승상 임명',
+          inner.message,
+          'GOOD'
+        ),
+      };
+    });
+    return { ok: true, message: res.message };
+  };
+
+  const handleEnactNationalPolicy = (
+    policyId: NationalPolicyId
+  ): { ok: boolean; message: string } => {
+    const res = enactNationalPolicyOnSave(save, policyId);
+    if (!res.ok) return { ok: false, message: res.message };
+    playSfx('combo');
+    setSave((prev) => {
+      const inner = enactNationalPolicyOnSave(prev, policyId);
+      if (!inner.ok) return prev;
+      return {
+        ...inner.nextSave,
+        dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_citadel'),
+        citadelChronicle: appendCitadelChronicle(
+          prev.citadelChronicle,
+          prev.day,
+          `국가 정책 반포 · ${NATIONAL_POLICY_MAP[policyId].name}`,
+          inner.message,
+          'GOOD'
+        ),
+      };
+    });
+    return { ok: true, message: res.message };
+  };
+
+  const handleChangeTaxRateTier = (tier: NationalTaxRateTier): { ok: boolean; message: string } => {
+    if (!(tier in TAX_RATE_DEFS)) return { ok: false, message: '올바르지 않은 세율 단계입니다.' };
+    const def = TAX_RATE_DEFS[tier];
+    playSfx('select');
+    setSave((prev) => ({
+      ...prev,
+      taxRateTier: tier,
+      citadelChronicle: appendCitadelChronicle(
+        prev.citadelChronicle,
+        prev.day,
+        `세율 조정 · ${def.name}`,
+        `국가 세율을 [${def.name}](${def.summary})로 조정했습니다.`,
+        tier === 'HEAVY' ? 'WARN' : 'INFO'
+      ),
+    }));
+    return { ok: true, message: `국가 세율을 [${def.name}] 단계로 변경했습니다.` };
+  };
+
+  const handleConscriptTroops = (batchSize = 500): { ok: boolean; message: string } => {
+    const res = conscriptNationalTroopsOnSave(save, batchSize);
+    if (!res.ok) return { ok: false, message: res.message };
+    playSfx('skill');
+    setSave((prev) => {
+      const inner = conscriptNationalTroopsOnSave(prev, batchSize);
+      if (!inner.ok) return prev;
+      return {
+        ...inner.nextSave,
+        dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_citadel'),
+        citadelChronicle: appendCitadelChronicle(
+          prev.citadelChronicle,
+          prev.day,
+          '삼군 징병 실행',
+          inner.message,
+          'INFO'
+        ),
+      };
+    });
+    return { ok: true, message: res.message };
+  };
+
+  const handleDrillTroops = (): { ok: boolean; message: string } => {
+    const res = drillNationalTroopsOnSave(save);
+    if (!res.ok) return { ok: false, message: res.message };
+    playSfx('levelup');
+    setSave((prev) => {
+      const inner = drillNationalTroopsOnSave(prev);
+      if (!inner.ok) return prev;
+      return {
+        ...inner.nextSave,
+        dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_citadel'),
+        citadelChronicle: appendCitadelChronicle(
+          prev.citadelChronicle,
+          prev.day,
+          '삼군 합동 훈련',
+          inner.message,
+          'GOOD'
+        ),
+      };
+    });
+    return { ok: true, message: res.message };
+  };
+
+  const handleAppointProvinceGovernor = (
+    provinceId: string,
+    heroId: string | null
+  ): { ok: boolean; message: string } => {
+    const res = appointProvinceGovernor(save, provinceId, heroId);
+    if (!res.ok) return { ok: false, message: res.message };
+    playSfx('select');
+    setSave((prev) => {
+      const inner = appointProvinceGovernor(prev, provinceId, heroId);
+      if (!inner.ok) return prev;
+      return {
+        ...inner.nextSave,
+        citadelChronicle: appendCitadelChronicle(
+          prev.citadelChronicle,
+          prev.day,
+          '지역 태수 임면',
+          inner.message,
+          'GOOD'
+        ),
+      };
+    });
+    return { ok: true, message: res.message };
+  };
+
+  const handleUpgradeProvinceSector = (
+    provinceId: string,
+    sector: 'AGRICULTURE' | 'COMMERCE'
+  ): { ok: boolean; message: string } => {
+    const res = upgradeProvinceSector(save, provinceId, sector);
+    if (!res.ok) return { ok: false, message: res.message };
+    playSfx('levelup');
+    setSave((prev) => {
+      const inner = upgradeProvinceSector(prev, provinceId, sector);
+      if (!inner.ok) return prev;
+      return {
+        ...inner.nextSave,
+        dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_citadel'),
+        citadelChronicle: appendCitadelChronicle(
+          prev.citadelChronicle,
+          prev.day,
+          sector === 'AGRICULTURE' ? '영토 농업 개발' : '영토 상업 진흥',
+          inner.message,
+          'GOOD'
+        ),
+      };
+    });
+    return { ok: true, message: res.message };
   };
 
   // ============================================================
@@ -8315,9 +8906,22 @@ export default function App() {
       citadelOrderBonus: prev.strategyTechLevels?.tech_gov_peace ?? 0,
       seedDay: nextDay,
     });
+    const mergedProvinceStatesRaw: Record<string, ProvinceControlState> = {};
+    for (const [pid, st] of Object.entries(provinceTurn.nextStates)) {
+      const oldSt = prev.provinceStates?.[pid];
+      mergedProvinceStatesRaw[pid] = {
+        ...(oldSt ?? {}),
+        ...st,
+      };
+    }
+    const normalizedExtendedProvinces = normalizeExtendedProvinceStates(
+      provinceTurn.nextConqueredIds,
+      mergedProvinceStatesRaw,
+      prev.roster
+    );
     const tribute = getTotalDailyTribute(
       provinceTurn.nextConqueredIds,
-      provinceTurn.nextStates,
+      normalizedExtendedProvinces,
       provinceTurn.nextRebelliousIds
     );
     const dailyWorkshop = getDailyWorkshopMaterialYields(prev.buildings);
@@ -8401,7 +9005,7 @@ export default function App() {
       citadelPublicOrder: nextOrder,
       citadelPopularSupport: nextSupport,
       conqueredProvinceIds: provinceTurn.nextConqueredIds,
-      provinceStates: provinceTurn.nextStates,
+      provinceStates: normalizedExtendedProvinces,
       rebelliousProvinceIds: provinceTurn.nextRebelliousIds,
       familyChronicle: nextFamilyChronicle,
       diplomacy: dipAdvance.nextDiplomacy,
@@ -8443,6 +9047,40 @@ export default function App() {
           `군현 파견 회군 결산 (${dispatchOutcome.summaryLines.length}건)`,
           dispatchOutcome.summaryLines.join(' | '),
           'GOOD'
+        ),
+      };
+    }
+
+    const integratedTurn = applyIntegratedGovernanceTurnStep({
+      save: finalNextSave,
+      nextDay,
+      alreadyPaidCitadelGold: buffs.dailyGold + tribute.gold + dipAdvance.tributeGold - stanceDef.dailyGoldCost,
+      alreadyPaidCitadelFood: (buffs.dailyFood ?? 0) + dipAdvance.tributeFood,
+      alreadyPaidWood: buffs.dailyWood + tribute.wood + dipAdvance.tributeWood,
+      alreadyPaidIron: buffs.dailyIron + tribute.iron,
+      alreadyPaidStone: buffs.dailyStone + tribute.stoneMat,
+      alreadyPaidHerbs: buffs.dailyHerbs ?? 0,
+      rebelledProvinceNames: provinceTurn.rebelledProvinceNames,
+    });
+    finalNextSave = integratedTurn.nextSave;
+    const ledger = integratedTurn.ledger;
+    if (ledger.jobGrowthEvents.length > 0 || ledger.shortageWarnings.length > 0) {
+      const growthMsg =
+        ledger.jobGrowthEvents.length > 0
+          ? `직무 성장: ${ledger.jobGrowthEvents.slice(0, 3).join(' / ')}`
+          : '';
+      const warnMsg =
+        ledger.shortageWarnings.length > 0
+          ? `경고: ${ledger.shortageWarnings[0]}`
+          : '';
+      finalNextSave = {
+        ...finalNextSave,
+        citadelChronicle: appendCitadelChronicle(
+          finalNextSave.citadelChronicle,
+          nextDay,
+          `국가 수지 · 내정 결산 (순은화 ${ledger.netGold >= 0 ? '+' : ''}${ledger.netGold}, 순군량 ${ledger.netFood >= 0 ? '+' : ''}${ledger.netFood})`,
+          [growthMsg, warnMsg].filter(Boolean).join(' | ') || '국가 경제와 군정 보급이 정상 결산되었습니다.',
+          ledger.shortageWarnings.length > 0 ? 'WARN' : 'GOOD'
         ),
       };
     }
@@ -8663,11 +9301,13 @@ export default function App() {
         const prevConquered = afterBattle.conqueredProvinceIds ?? [];
         const prevRebellious = afterBattle.rebelliousProvinceIds ?? [];
         const wasRebellious = prevRebellious.includes(provId);
-        const nextProvStates = normalizeProvinceStates(
+        const nextProvStates = normalizeExtendedProvinceStates(
           prevConquered.includes(provId) ? prevConquered : [...prevConquered, provId],
-          afterBattle.provinceStates
+          afterBattle.provinceStates,
+          nextRoster
         );
         nextProvStates[provId] = {
+          ...(nextProvStates[provId] ?? { domesticLv: 1 }),
           order: 82,
           domesticLv: nextProvStates[provId]?.domesticLv ?? 1,
         };
@@ -9054,14 +9694,14 @@ export default function App() {
     }
     const cfg = getProvinceDomesticConfig(prov);
     const patrolOrderGain = 18;
-    const curState = normalizeProvinceStates(save.conqueredProvinceIds, save.provinceStates)[provinceId];
+    const curState = normalizeExtendedProvinceStates(save.conqueredProvinceIds, save.provinceStates, save.roster)[provinceId];
     if (curState.order >= 100) return `${prov.name}의 치안은 이미 최고(100) 상태입니다.`;
     if (save.gold < cfg.patrolCost.gold || (save.food ?? 0) < cfg.patrolCost.food) {
       return `은화 ${cfg.patrolCost.gold} 및 군량 ${cfg.patrolCost.food}가 필요합니다.`;
     }
     playSfx('select');
     setSave((prev) => {
-      const states = normalizeProvinceStates(prev.conqueredProvinceIds, prev.provinceStates);
+      const states = normalizeExtendedProvinceStates(prev.conqueredProvinceIds, prev.provinceStates, prev.roster);
       const target = states[provinceId];
       if (!target || target.order >= 100) return prev;
       if (prev.gold < cfg.patrolCost.gold || (prev.food ?? 0) < cfg.patrolCost.food) return prev;
@@ -9092,7 +9732,7 @@ export default function App() {
     }
     const cfg = getProvinceDomesticConfig(prov);
     const pacifyOrderGain = 25;
-    const curState = normalizeProvinceStates(save.conqueredProvinceIds, save.provinceStates)[provinceId];
+    const curState = normalizeExtendedProvinceStates(save.conqueredProvinceIds, save.provinceStates, save.roster)[provinceId];
     if (curState.order >= 100) return `${prov.name}의 치안·민심은 이미 최고(100) 상태입니다.`;
     if (
       save.gold < cfg.pacifyCost.gold ||
@@ -9103,7 +9743,7 @@ export default function App() {
     }
     playSfx('heal');
     setSave((prev) => {
-      const states = normalizeProvinceStates(prev.conqueredProvinceIds, prev.provinceStates);
+      const states = normalizeExtendedProvinceStates(prev.conqueredProvinceIds, prev.provinceStates, prev.roster);
       const target = states[provinceId];
       if (!target || target.order >= 100) return prev;
       if (
@@ -9141,7 +9781,7 @@ export default function App() {
     }
     const cfg = getProvinceDomesticConfig(prov);
     const maxDomesticLv = 5;
-    const curState = normalizeProvinceStates(save.conqueredProvinceIds, save.provinceStates)[provinceId];
+    const curState = normalizeExtendedProvinceStates(save.conqueredProvinceIds, save.provinceStates, save.roster)[provinceId];
     if (curState.domesticLv >= maxDomesticLv) {
       return `${prov.name}의 내정은 이미 최대 단계(Lv.${maxDomesticLv})입니다.`;
     }
@@ -9155,7 +9795,7 @@ export default function App() {
     }
     playSfx('levelup');
     setSave((prev) => {
-      const states = normalizeProvinceStates(prev.conqueredProvinceIds, prev.provinceStates);
+      const states = normalizeExtendedProvinceStates(prev.conqueredProvinceIds, prev.provinceStates, prev.roster);
       const target = states[provinceId];
       if (!target || target.domesticLv >= maxDomesticLv) return prev;
       if (
@@ -9660,6 +10300,8 @@ export default function App() {
               formationDoctrineStates={save.formationDoctrineStates}
               trainingGlobalUnlocks={save.trainingGlobalUnlocks}
               unlockedFormations={save.unlockedFormations ?? STARTER_UNLOCKED_FORMATIONS}
+              nationalPolicyId={save.nationalPolicyId}
+              nationalMilitary={save.nationalMilitary}
               compact={isPhoneViewport}
               compactLandscape={isCompactLandscape}
               forcedLandscape={forcedLandscape}
@@ -9823,6 +10465,23 @@ export default function App() {
                   warChronicle={save.warChronicle ?? []}
                   onAppointSamgong={handleAppointSamgong}
                   onPromoteSamgongRank={handlePromoteSamgongRank}
+                  provinceStates={save.provinceStates}
+                  rebelliousProvinceIds={save.rebelliousProvinceIds}
+                  nationalPolicyId={save.nationalPolicyId}
+                  nationalPolicyCooldownDays={save.nationalPolicyCooldownDays}
+                  taxRateTier={save.taxRateTier}
+                  monarchHeroId={save.monarchHeroId}
+                  chancellorHeroId={save.chancellorHeroId}
+                  nationalMilitary={save.nationalMilitary}
+                  lastDailyLedger={save.lastDailyLedger}
+                  onAssignHeroDomesticJob={handleAssignHeroDomesticJob}
+                  onAppointHighOffice={handleAppointHighOffice}
+                  onEnactNationalPolicy={handleEnactNationalPolicy}
+                  onChangeTaxRateTier={handleChangeTaxRateTier}
+                  onConscriptTroops={handleConscriptTroops}
+                  onDrillTroops={handleDrillTroops}
+                  onAppointProvinceGovernor={handleAppointProvinceGovernor}
+                  onUpgradeProvinceSector={handleUpgradeProvinceSector}
                 />
               )}
 
@@ -9986,6 +10645,11 @@ export default function App() {
                   onTrainFormationDoctrine={handleTrainFormationDoctrine}
                   onCycleFormationDoctrineVariant={handleCycleFormationDoctrineVariant}
                   onSetFormationAcquisitionSlot={handleSetFormationAcquisitionSlot}
+                  highestDifficultyCleared={save.highestDifficultyCleared}
+                  clearedDifficulties={save.clearedDifficulties}
+                  highestTowerFloor={save.highestTowerFloor}
+                  strategyTechLevels={save.strategyTechLevels}
+                  onTranscendAwakenHero={handleTranscendAwakenHero}
                 />
               )}
 
@@ -10096,6 +10760,14 @@ export default function App() {
                   onAssignMasterEmblem={handleAssignMasterEmblem}
                   onUnlockSpecialTalisman={handleUnlockSpecialTalisman}
                   onUpgradeSpecialTalisman={handleUpgradeSpecialTalisman}
+                  refinementStones={save.refinementStones}
+                  highestDifficultyCleared={save.highestDifficultyCleared}
+                  clearedDifficulties={save.clearedDifficulties}
+                  highestTowerFloor={save.highestTowerFloor}
+                  onRerollFlagAffixes={handleRerollFlagAffixes}
+                  onRerollCommandSealAffixes={handleRerollCommandSealAffixes}
+                  onAwakenExtremeFlag={handleAwakenExtremeFlag}
+                  onAwakenExtremeCommandSeal={handleAwakenExtremeCommandSeal}
                 />
               )}
 

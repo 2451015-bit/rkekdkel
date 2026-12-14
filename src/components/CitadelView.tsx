@@ -35,6 +35,7 @@ import {
   Package,
   Bell,
   Layers,
+  Landmark,
 } from 'lucide-react';
 import {
   BACKDROP_BANQUET_HALL,
@@ -100,7 +101,9 @@ import {
   FamilyChronicleState,
   FormationId,
   FormationWeaponId,
+  GameSaveState,
   HeroInstance,
+  HeroJobId,
   HorseInstance,
   HorseItemBag,
   HorseItemType,
@@ -112,8 +115,13 @@ import {
   MasterTreasureSlotId,
   MilitaryBookGrade,
   MissionDef,
+  NationalDailyLedger,
+  NationalMilitaryState,
+  NationalPolicyId,
+  NationalTaxRateTier,
   OrbBag,
   OrbGrade,
+  ProvinceControlState,
   Rarity,
   SkillBookGrade,
   SpecialRegimentState,
@@ -125,6 +133,8 @@ import {
   WarChronicleEntry,
   WeaponCraftMaterialId,
 } from '../types/game';
+import { computeNationalOverview } from '../systems/simulation/dailyTurnSystem';
+import { CitadelGovernancePanel } from './CitadelGovernancePanel';
 import { formatRewardBundleLabel } from '../data/progressionData';
 import {
   CITADEL_DIPLOMACY_ACTIONS,
@@ -394,11 +404,28 @@ interface CitadelViewProps {
   warChronicle?: WarChronicleEntry[];
   onAppointSamgong?: (seatId: ThreeExcellencySeatId, heroId: string | null) => string;
   onPromoteSamgongRank?: (seatId: ThreeExcellencySeatId) => string;
+  provinceStates?: Record<string, ProvinceControlState>;
+  rebelliousProvinceIds?: string[];
+  nationalPolicyId?: NationalPolicyId;
+  nationalPolicyCooldownDays?: number;
+  taxRateTier?: NationalTaxRateTier;
+  monarchHeroId?: string | null;
+  chancellorHeroId?: string | null;
+  nationalMilitary?: NationalMilitaryState;
+  lastDailyLedger?: NationalDailyLedger | null;
+  onAssignHeroDomesticJob?: (heroId: string, jobId: HeroJobId | null) => { ok: boolean; message: string };
+  onAppointHighOffice?: (role: 'MONARCH' | 'CHANCELLOR', heroId: string | null) => { ok: boolean; message: string };
+  onEnactNationalPolicy?: (policyId: NationalPolicyId) => { ok: boolean; message: string };
+  onChangeTaxRateTier?: (tier: NationalTaxRateTier) => { ok: boolean; message: string };
+  onConscriptTroops?: (batchSize?: number) => { ok: boolean; message: string };
+  onDrillTroops?: () => { ok: boolean; message: string };
+  onAppointProvinceGovernor?: (provinceId: string, heroId: string | null) => { ok: boolean; message: string };
+  onUpgradeProvinceSector?: (provinceId: string, sector: 'AGRICULTURE' | 'COMMERCE') => { ok: boolean; message: string };
   compact?: boolean;
   compactLandscape?: boolean;
 }
 
-export type CitadelTab = 'MAP' | 'COUNCIL' | 'STRATEGY' | 'CRAFT' | 'STABLE';
+export type CitadelTab = 'MAP' | 'GOVERNANCE' | 'COUNCIL' | 'STRATEGY' | 'CRAFT' | 'STABLE';
 type BuildingCategoryFilter = 'ALL' | 'CIV' | 'MILITARY' | 'SUPPLY';
 
 const BUILDING_ICONS: Record<BuildingId, React.ReactNode> = {
@@ -593,6 +620,23 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   warChronicle = [],
   onAppointSamgong,
   onPromoteSamgongRank,
+  provinceStates,
+  rebelliousProvinceIds = [],
+  nationalPolicyId = 'ENCOURAGE_FARMING',
+  nationalPolicyCooldownDays = 0,
+  taxRateTier = 'NORMAL',
+  monarchHeroId,
+  chancellorHeroId,
+  nationalMilitary,
+  lastDailyLedger,
+  onAssignHeroDomesticJob,
+  onAppointHighOffice,
+  onEnactNationalPolicy,
+  onChangeTaxRateTier,
+  onConscriptTroops,
+  onDrillTroops,
+  onAppointProvinceGovernor,
+  onUpgradeProvinceSector,
   compact = false,
   compactLandscape = false,
 }) => {
@@ -715,6 +759,57 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   const govMetrics = useMemo(() => getCitadelGovernanceMetrics(buildings, govOptions), [buildings, govOptions]);
   const imperialRankInfo = useMemo(() => getImperialRank(conqueredProvinceIds), [conqueredProvinceIds]);
   const dailyTribute = useMemo(() => getTotalDailyTribute(conqueredProvinceIds), [conqueredProvinceIds]);
+  const nationalOverview = useMemo(
+    () =>
+      computeNationalOverview(
+        {
+          day,
+          gold,
+          wood,
+          food,
+          buildings,
+          roster,
+          strategyTechLevels,
+          conqueredProvinceIds,
+          provinceStates,
+          rebelliousProvinceIds,
+          nationalPolicyId,
+          nationalPolicyCooldownDays,
+          taxRateTier,
+          monarchHeroId,
+          chancellorHeroId,
+          citadelCouncilStrategistId,
+          citadelPublicOrder,
+          citadelPopularSupport,
+          nationalMilitary,
+        } as GameSaveState,
+        buffs,
+        dailyTribute
+      ),
+    [
+      day,
+      gold,
+      wood,
+      food,
+      buildings,
+      roster,
+      strategyTechLevels,
+      conqueredProvinceIds,
+      provinceStates,
+      rebelliousProvinceIds,
+      nationalPolicyId,
+      nationalPolicyCooldownDays,
+      taxRateTier,
+      monarchHeroId,
+      chancellorHeroId,
+      citadelCouncilStrategistId,
+      citadelPublicOrder,
+      citadelPopularSupport,
+      nationalMilitary,
+      buffs,
+      dailyTribute,
+    ]
+  );
   const totalTechLevel = useMemo(
     () => Object.values(strategyTechLevels).reduce((s, lv) => s + (lv ?? 0), 0),
     [strategyTechLevels]
@@ -1685,6 +1780,12 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                     icon: <Package className="w-3.5 h-3.5 text-[#7BE3B0]" />,
                     onClick: () => setActiveChisoModal('WAREHOUSE'),
                   },
+                  {
+                    id: 'governance',
+                    label: '통합국정',
+                    icon: <Landmark className="w-3.5 h-3.5 text-[#F5D689]" />,
+                    onClick: () => jumpToDetailTab('GOVERNANCE'),
+                  },
                 ].map((btn) => (
                   <button
                     key={btn.id}
@@ -2036,10 +2137,50 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                 );
               })()}
           </div>
+          {/* 7th Strip: 국가 종합 현황판 (인구·병력·순수입·정책·결핍 경고) */}
+          <div
+            data-testid="citadel-national-status-board"
+            className="pt-2.5 border-t border-[#D4A853]/20 space-y-1.5 text-[11px]"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 font-mono-num">
+              <div className="flex flex-wrap items-center gap-2 text-[#DFCAA2]">
+                <span className="font-bold text-[#FFE08A]">
+                  정책: {nationalOverview.policyName} · {nationalOverview.taxRateName}
+                </span>
+                <span>인구 {nationalOverview.population.toLocaleString()}</span>
+                <span>
+                  병력 {nationalOverview.activeTroops.toLocaleString()}/{nationalOverview.maxTroopCapacity.toLocaleString()}
+                  (숙련 {nationalOverview.troopProficiency}% · 사기 {nationalOverview.morale})
+                </span>
+                <span>
+                  일일 순수지{' '}
+                  <strong className={nationalOverview.netGold >= 0 ? 'text-[#75E29C]' : 'text-[#FCA5A5]'}>
+                    {nationalOverview.netGold >= 0 ? `+${nationalOverview.netGold}` : nationalOverview.netGold}은
+                  </strong>{' '}
+                  /{' '}
+                  <strong className={nationalOverview.netFood >= 0 ? 'text-[#75E29C]' : 'text-[#FCA5A5]'}>
+                    {nationalOverview.netFood >= 0 ? `+${nationalOverview.netFood}` : nationalOverview.netFood}식
+                  </strong>
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('GOVERNANCE')}
+                className="px-2 py-0.5 rounded bg-[#2D2011] hover:bg-[#3F2D18] border border-[#C89B4F] text-[#FFE08A] font-sans font-bold cursor-pointer whitespace-nowrap"
+              >
+                통합 국정 관리 →
+              </button>
+            </div>
+            {nationalOverview.shortageWarnings.length > 0 && (
+              <div className="text-[10.5px] text-[#FCA5A5] font-semibold">
+                ⚠ {nationalOverview.shortageWarnings[0]}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* 2. 5 Castle District Tabs (Framed Bronze District Plaques) */}
+      {/* 2. 6 Castle District Tabs (Framed Bronze District Plaques) */}
       <div className="flex items-center gap-1.5 p-1.5 rounded-xl bg-gradient-to-r from-[#1A130D] via-[#221911] to-[#1A130D] border-2 border-[#6B5030] overflow-x-auto no-scrollbar shadow-md">
         {(
           [
@@ -2047,6 +2188,11 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
               id: 'MAP',
               label: `치소 구획 · 문명 시설 (${govMetrics.assignedCount}/${govMetrics.totalFacilities})`,
               icon: <MapPin className="w-3.5 h-3.5" />,
+            },
+            {
+              id: 'GOVERNANCE',
+              label: `통합 국정 · 내정/군정 (${nationalOverview.assignedJobCount}명 직무)`,
+              icon: <Landmark className="w-3.5 h-3.5" />,
             },
             {
               id: 'COUNCIL',
@@ -5909,6 +6055,39 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
           )}
         </div>
         </div>
+      )}
+      {activeTab === 'GOVERNANCE' && (
+        <CitadelGovernancePanel
+          day={day}
+          gold={gold}
+          wood={wood}
+          food={food}
+          buildings={buildings}
+          roster={roster}
+          strategyTechLevels={strategyTechLevels}
+          conqueredProvinceIds={conqueredProvinceIds}
+          provinceStates={provinceStates}
+          rebelliousProvinceIds={rebelliousProvinceIds}
+          nationalPolicyId={nationalPolicyId}
+          nationalPolicyCooldownDays={nationalPolicyCooldownDays}
+          taxRateTier={taxRateTier}
+          monarchHeroId={monarchHeroId}
+          chancellorHeroId={chancellorHeroId}
+          citadelCouncilStrategistId={citadelCouncilStrategistId}
+          citadelPublicOrder={citadelPublicOrder}
+          citadelPopularSupport={citadelPopularSupport}
+          nationalMilitary={nationalMilitary}
+          lastDailyLedger={lastDailyLedger}
+          overview={nationalOverview}
+          onAssignHeroDomesticJob={onAssignHeroDomesticJob}
+          onAppointHighOffice={onAppointHighOffice}
+          onEnactNationalPolicy={onEnactNationalPolicy}
+          onChangeTaxRateTier={onChangeTaxRateTier}
+          onConscriptTroops={onConscriptTroops}
+          onDrillTroops={onDrillTroops}
+          onAppointProvinceGovernor={onAppointProvinceGovernor}
+          onUpgradeProvinceSector={onUpgradeProvinceSector}
+        />
       )}
         </div>
       )}

@@ -114,6 +114,13 @@ import {
   isWarArtHeirloomHero,
   resolveHeroPortraitUrl,
 } from '../utils/combatMath';
+import {
+  SUPPRESSION_TIER_META,
+  ensureThreeSuppressionAffixes,
+  evaluateFlagOrSealExtremeAwakening,
+  getSuppressionAffixRerollCost,
+  summarizeSuppressionAffixes,
+} from '../utils/debuffSuppressionAffixes';
 import { SmartImg } from './SmartImg';
 import { useDetailInspect } from '../context/DetailInspectContext';
 import { getPortraitImgStyle } from './HeroPortrait';
@@ -154,6 +161,14 @@ export interface TroopHallViewProps {
   specialTalismans?: Record<string, SpecialTalismanState>;
   onUnlockSpecialTalisman?: (talismanId: string) => { ok: boolean; message: string };
   onUpgradeSpecialTalisman?: (talismanId: string) => { ok: boolean; message: string };
+  refinementStones?: number;
+  highestDifficultyCleared?: number;
+  clearedDifficulties?: number[];
+  highestTowerFloor?: number;
+  onRerollFlagAffixes?: (flagId: string) => { ok: boolean; message: string };
+  onRerollCommandSealAffixes?: (sealId: string) => { ok: boolean; message: string };
+  onAwakenExtremeFlag?: (flagId: string) => { ok: boolean; message: string };
+  onAwakenExtremeCommandSeal?: (sealId: string) => { ok: boolean; message: string };
   compact?: boolean;
 }
 
@@ -248,6 +263,14 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
   specialTalismans,
   onUnlockSpecialTalisman,
   onUpgradeSpecialTalisman,
+  refinementStones = 0,
+  highestDifficultyCleared = 1,
+  clearedDifficulties = [],
+  highestTowerFloor = 0,
+  onRerollFlagAffixes,
+  onRerollCommandSealAffixes,
+  onAwakenExtremeFlag,
+  onAwakenExtremeCommandSeal,
   compact = false,
 }) => {
   const {
@@ -630,6 +653,34 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
     [nextFlagLevelBonuses, currentFlagBonuses.totals]
   );
 
+  const selectedFlagAffixes = useMemo(
+    () =>
+      ensureThreeSuppressionAffixes(
+        'FLAG',
+        selectedFlagState.randomAffixes,
+        selectedFlagState.level,
+        Boolean(selectedFlagState.extremeAwakened),
+        selectedFlag.id
+      ),
+    [selectedFlagState.randomAffixes, selectedFlagState.level, selectedFlagState.extremeAwakened, selectedFlag.id]
+  );
+  const selectedFlagAffixSummary = useMemo(
+    () => summarizeSuppressionAffixes(selectedFlagAffixes, Boolean(selectedFlagState.extremeAwakened)),
+    [selectedFlagAffixes, selectedFlagState.extremeAwakened]
+  );
+  const selectedFlagRerollCost = getSuppressionAffixRerollCost(selectedFlagState.affixRerollCount ?? 0);
+  const selectedFlagExtremeEval = useMemo(
+    () =>
+      evaluateFlagOrSealExtremeAwakening({
+        kind: 'FLAG',
+        itemState: selectedFlagState,
+        highestDifficultyCleared,
+        clearedDifficulties,
+        highestTowerFloor,
+      }),
+    [selectedFlagState, highestDifficultyCleared, clearedDifficulties, highestTowerFloor]
+  );
+
   const quickAssignFlagHeirloomHero = useMemo(() => {
     if (!selectedFlagState.unlocked || isFlagHeirloomActive) return null;
     for (const hid of selectedFlag.heirloomHeroIds) {
@@ -985,6 +1036,34 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
           )
         : [],
     [nextSealLevelBonuses, currentSealBonuses.totals]
+  );
+
+  const selectedSealAffixes = useMemo(
+    () =>
+      ensureThreeSuppressionAffixes(
+        'SEAL',
+        selectedSealState.randomAffixes,
+        selectedSealState.level,
+        Boolean(selectedSealState.extremeAwakened),
+        selectedSeal.id
+      ),
+    [selectedSealState.randomAffixes, selectedSealState.level, selectedSealState.extremeAwakened, selectedSeal.id]
+  );
+  const selectedSealAffixSummary = useMemo(
+    () => summarizeSuppressionAffixes(selectedSealAffixes, Boolean(selectedSealState.extremeAwakened)),
+    [selectedSealAffixes, selectedSealState.extremeAwakened]
+  );
+  const selectedSealRerollCost = getSuppressionAffixRerollCost(selectedSealState.affixRerollCount ?? 0);
+  const selectedSealExtremeEval = useMemo(
+    () =>
+      evaluateFlagOrSealExtremeAwakening({
+        kind: 'SEAL',
+        itemState: selectedSealState,
+        highestDifficultyCleared,
+        clearedDifficulties,
+        highestTowerFloor,
+      }),
+    [selectedSealState, highestDifficultyCleared, clearedDifficulties, highestTowerFloor]
   );
 
   const quickAssignSealHeirloomHero = useMemo(() => {
@@ -2571,6 +2650,93 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                     )}
                   </div>
 
+                  {/* 도작 적 디버프 억제·역제 3대 랜덤 옵션 + 최상위 난이도 극의 각성 */}
+                  <div
+                    data-testid="seal-suppression-affix-panel"
+                    className="rounded border border-[#6E4F28] bg-[#1A120A] p-2.5 space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-bold text-[#FFE08A] flex items-center gap-1.5">
+                        <Shield className="w-3.5 h-3.5 text-[#7AE0AC]" />
+                        <span>도작 고유 적 디버프 억제·역제 (3대 무작위 옵션)</span>
+                      </span>
+                      <span className="font-mono-num text-[10.5px] font-bold text-[#7AE0AC]">
+                        역제 {selectedSealAffixSummary.enemyDebuffReversalChance}% · 반전 +{selectedSealAffixSummary.reversalSpGain}SP
+                        {selectedSealState.extremeAwakened ? ' · ★극의 각성(+45%)' : ''}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      {selectedSealAffixes.map((af) => {
+                        const tierMeta = SUPPRESSION_TIER_META[af.tier];
+                        return (
+                          <div
+                            key={af.id}
+                            className="px-2 py-1.5 rounded border border-[#493620] bg-[#130C06] space-y-0.5"
+                          >
+                            <div className="flex items-center justify-between gap-2 text-[11px]">
+                              <span className="font-bold" style={{ color: tierMeta.color }}>
+                                {af.title}
+                              </span>
+                              <span className="font-mono-num text-[10px] text-[#E6CF96]">
+                                억제 {af.suppressionPct}% · 역제력 {af.reversalPowerPct}%
+                              </span>
+                            </div>
+                            <p className="text-[10.5px] text-[#CAB99E] leading-snug">{af.description}</p>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#3E2D1B] text-[11px]">
+                      <div className="text-[#C8B290]">
+                        {selectedSealState.extremeAwakened ? (
+                          <span className="font-bold text-[#7AE0AC]">★ 천명 극의 각성 완료 (모든 역제 효율 +45%)</span>
+                        ) : (
+                          <span>
+                            극의 각성 조건: Lv.{MAX_COMMAND_SEAL_LEVEL} 만렙 · 난이도 13★(또는 탑 25층) 클리어
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {onRerollCommandSealAffixes && selectedSealState.unlocked && (
+                          <button
+                            type="button"
+                            data-testid="reroll-seal-affixes-btn"
+                            onClick={() => {
+                              const res = onRerollCommandSealAffixes(selectedSeal.id);
+                              setSealFeedback({ text: res.message, tone: res.ok ? 'INFO' : 'WARN' });
+                            }}
+                            disabled={
+                              gold < selectedSealRerollCost.gold ||
+                              refinementStones < selectedSealRerollCost.refinementStones
+                            }
+                            className="px-2.5 py-1 rounded border border-[#8E6D3B] bg-[#2D1F10] hover:border-[#F3CA67] disabled:opacity-45 text-[10.5px] font-bold text-[#F7DC94] cursor-pointer whitespace-nowrap"
+                          >
+                            옵션 재연마 (은 {selectedSealRerollCost.gold}·정련석 {selectedSealRerollCost.refinementStones})
+                          </button>
+                        )}
+                        {onAwakenExtremeCommandSeal && selectedSealState.unlocked && !selectedSealState.extremeAwakened && (
+                          <button
+                            type="button"
+                            data-testid="awaken-extreme-seal-btn"
+                            onClick={() => {
+                              const res = onAwakenExtremeCommandSeal(selectedSeal.id);
+                              setSealFeedback({ text: res.message, tone: res.ok ? 'INFO' : 'WARN' });
+                            }}
+                            className={`px-2.5 py-1 rounded text-[10.5px] font-bold whitespace-nowrap cursor-pointer ${
+                              selectedSealExtremeEval.eligible
+                                ? 'bg-gradient-to-b from-[#E3B860] to-[#B07E24] text-[#140E07] hover:brightness-110'
+                                : 'border border-[#5A4227] bg-[#20160E] text-[#C8B290]'
+                            }`}
+                          >
+                            극의 각성 (은 {selectedSealExtremeEval.goldCost}·정련석 {selectedSealExtremeEval.stoneCost})
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
                   <div className="rounded border border-[#543D24] bg-[#1E140B] p-2.5 space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-bold text-[#F3CA67] flex items-center gap-1.5">
@@ -3395,6 +3561,93 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                         </div>
                       </div>
                     )}
+                  </div>
+
+                  {/* 깃발 적 디버프 억제·역제 3대 랜덤 옵션 + 최상위 난이도 극의 각성 */}
+                  <div
+                    data-testid="flag-suppression-affix-panel"
+                    className="rounded border border-[#6E4F28] bg-[#1A120A] p-2.5 space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-bold text-[#FFE08A] flex items-center gap-1.5">
+                        <Shield className="w-3.5 h-3.5 text-[#7AE0AC]" />
+                        <span>군기 고유 적 디버프 억제·역제 (3대 무작위 옵션)</span>
+                      </span>
+                      <span className="font-mono-num text-[10.5px] font-bold text-[#7AE0AC]">
+                        역제 {selectedFlagAffixSummary.enemyDebuffReversalChance}% · 반전 +{selectedFlagAffixSummary.reversalSpGain}SP
+                        {selectedFlagState.extremeAwakened ? ' · ★극의 각성(+45%)' : ''}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      {selectedFlagAffixes.map((af) => {
+                        const tierMeta = SUPPRESSION_TIER_META[af.tier];
+                        return (
+                          <div
+                            key={af.id}
+                            className="px-2 py-1.5 rounded border border-[#493620] bg-[#130C06] space-y-0.5"
+                          >
+                            <div className="flex items-center justify-between gap-2 text-[11px]">
+                              <span className="font-bold" style={{ color: tierMeta.color }}>
+                                {af.title}
+                              </span>
+                              <span className="font-mono-num text-[10px] text-[#E6CF96]">
+                                억제 {af.suppressionPct}% · 역제력 {af.reversalPowerPct}%
+                              </span>
+                            </div>
+                            <p className="text-[10.5px] text-[#CAB99E] leading-snug">{af.description}</p>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#3E2D1B] text-[11px]">
+                      <div className="text-[#C8B290]">
+                        {selectedFlagState.extremeAwakened ? (
+                          <span className="font-bold text-[#7AE0AC]">★ 천명 극의 각성 완료 (모든 역제 효율 +45%)</span>
+                        ) : (
+                          <span>
+                            극의 각성 조건: Lv.{MAX_FLAG_LEVEL} 만렙 · 난이도 13★(또는 탑 25층) 클리어
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {onRerollFlagAffixes && selectedFlagState.unlocked && (
+                          <button
+                            type="button"
+                            data-testid="reroll-flag-affixes-btn"
+                            onClick={() => {
+                              const res = onRerollFlagAffixes(selectedFlag.id);
+                              setFlagFeedback({ text: res.message, tone: res.ok ? 'INFO' : 'WARN' });
+                            }}
+                            disabled={
+                              gold < selectedFlagRerollCost.gold ||
+                              refinementStones < selectedFlagRerollCost.refinementStones
+                            }
+                            className="px-2.5 py-1 rounded border border-[#8E6D3B] bg-[#2D1F10] hover:border-[#F3CA67] disabled:opacity-45 text-[10.5px] font-bold text-[#F7DC94] cursor-pointer whitespace-nowrap"
+                          >
+                            옵션 재연마 (은 {selectedFlagRerollCost.gold}·정련석 {selectedFlagRerollCost.refinementStones})
+                          </button>
+                        )}
+                        {onAwakenExtremeFlag && selectedFlagState.unlocked && !selectedFlagState.extremeAwakened && (
+                          <button
+                            type="button"
+                            data-testid="awaken-extreme-flag-btn"
+                            onClick={() => {
+                              const res = onAwakenExtremeFlag(selectedFlag.id);
+                              setFlagFeedback({ text: res.message, tone: res.ok ? 'INFO' : 'WARN' });
+                            }}
+                            className={`px-2.5 py-1 rounded text-[10.5px] font-bold whitespace-nowrap cursor-pointer ${
+                              selectedFlagExtremeEval.eligible
+                                ? 'bg-gradient-to-b from-[#E3B860] to-[#B07E24] text-[#140E07] hover:brightness-110'
+                                : 'border border-[#5A4227] bg-[#20160E] text-[#C8B290]'
+                            }`}
+                          >
+                            극의 각성 (은 {selectedFlagExtremeEval.goldCost}·정련석 {selectedFlagExtremeEval.stoneCost})
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </div>
 
                   <div className="rounded border border-[#543D24] bg-[#1E140B] p-2.5 space-y-1.5">

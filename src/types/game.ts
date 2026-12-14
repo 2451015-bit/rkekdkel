@@ -897,6 +897,10 @@ export interface HeroInstance {
   critTraits?: HeroCritTraitsState; // 군쟁·치명타 습득 효과
   critSpendGold?: number; // 군쟁·치명타 습득에 소비한 은화(초기화 환급용)
   formationAcquisitionSlots?: [FormationId, FormationId, FormationId]; // 진형 습득 3슬롯
+  transcendentAwakening?: HeroTranscendentAwakeningState; // 최상위 난이도 조건부 해금 명장 이상 초월 각성
+  domesticProfile?: HeroDomesticProfile; // 삼국지 내정 직무·숙련도·정치/매력 성장 프로필
+  loyalty?: number; // 장수 충성도 (0..100)
+  officialOfficeId?: NationalOfficerRoleId | null; // 국가 관직
 }
 
 export type BondCategory = 'OATH' | 'TRUST' | 'MENTOR' | 'RIVAL' | 'COMRADE';
@@ -1134,6 +1138,10 @@ export interface StrategyDebuffMitigation {
   turnCleanseChance: number;
   turnCleanseHealRatio: number;
   isActive: boolean;
+  enemyDebuffReversalChance?: number;
+  reversalSpGain?: number;
+  reversalBuffType?: 'ATK_UP' | 'DEF_UP' | 'SHIELD';
+  suppressionSourceLabels?: string[];
 }
 
 export type TrainingSupplyId =
@@ -1397,6 +1405,7 @@ export interface BattleUnit {
     specialSkillPct: number;
     resonanceTier: 0 | 2 | 3;
   };
+  transcendentTier?: 0 | 1 | 2 | 3;
 }
 
 export interface CombatLogEntry {
@@ -1615,6 +1624,9 @@ export interface StrategicFlagState {
   level: number;
   progress: number;
   assignedHeroId?: string;
+  randomAffixes?: DebuffSuppressionAffix[];
+  affixRerollCount?: number;
+  extremeAwakened?: boolean;
 }
 
 export type WarArtId =
@@ -1737,6 +1749,9 @@ export interface CommandSealState {
   level: number;
   progress: number;
   assignedHeroId?: string;
+  randomAffixes?: DebuffSuppressionAffix[];
+  affixRerollCount?: number;
+  extremeAwakened?: boolean;
 }
 
 export type HeroConstellationPath = 'POJUN' | 'TIANJI' | 'WUQU';
@@ -2197,6 +2212,18 @@ export interface GameSaveState {
   trainingSeasonState?: TrainingSeasonState; // 연무장 주간 시즌·군비 편대·화수분·커스텀 분류·방안 저장 상태
   trainingNurtureInventory?: TrainingNurtureInventory; // 연무장 진형서·속성/명성/경험 서적 보유고
   trainingGlobalUnlocks?: TrainingGlobalUnlocks; // 연무장 전역 특성·능력 상점의 전장·시나리오 해금 상태
+  // 삼국지 11~14 국가경영 + RPG 통합 + 최상위 각성 확장 상태
+  saveSchemaVersion?: number;
+  nationalPolicyId?: NationalPolicyId;
+  nationalPolicyCooldownDays?: number;
+  nationalPolicyEnactedDay?: number;
+  taxRateTier?: NationalTaxRateTier;
+  nationalMilitary?: NationalMilitaryState;
+  monarchHeroId?: string | null;
+  chancellorHeroId?: string | null;
+  nationalPopulation?: number;
+  transcendentTrialsCleared?: string[];
+  lastDailyLedger?: NationalDailyLedger;
   soundMuted: boolean;
   missionsSeed: number;
 }
@@ -2675,5 +2702,135 @@ export interface ProvinceControlState {
   patrolledToday?: boolean;
   pacifiedToday?: boolean;
   developedToday?: boolean;
+  population?: number; // 지역 인구
+  agricultureLv?: number; // 1..10 지역 농업 개발도
+  commerceLv?: number; // 1..10 지역 상업 개발도
+  popularSupport?: number; // 0..100 지역 민심
+  regionalFood?: number; // 지역 비축 군량
+  garrisonTroops?: number; // 지역 주둔 병력
+  governorHeroId?: string | null; // 임명 태수
+  specialtyType?: ProvinceSpecialtyType;
+  subDistricts?: ProvinceSubDistrict[];
 }
+
+export type DebuffSuppressionAffixType =
+  | 'BURN_WARD'
+  | 'CC_SUPPRESS'
+  | 'ROUT_MORALE_WARD'
+  | 'SLOW_PURGE'
+  | 'AURA_WEATHER_WARD'
+  | 'STATUS_REVERSAL';
+
+export type DebuffSuppressionTier = 'COMMON' | 'RARE' | 'EPIC' | 'MYTHIC';
+
+export interface DebuffSuppressionAffix {
+  id: string;
+  source: 'FLAG' | 'SEAL';
+  type: DebuffSuppressionAffixType;
+  tier: DebuffSuppressionTier;
+  title: string;
+  description: string;
+  suppressionPct: number;
+  reversalPowerPct: number;
+}
+
+export interface HeroTranscendentAwakeningState {
+  awakened: boolean;
+  tier: 1 | 2 | 3;
+  pathLabel: string;
+  unlockedDay?: number;
+  resolvedTrialIds: string[];
+}
+
+export interface HeroDomesticStats {
+  str: number;
+  int: number;
+  ldr: number;
+  agi: number;
+  pol: number;
+  chr: number;
+}
+
+export type HeroJobId =
+  | 'FARMING'
+  | 'COMMERCE'
+  | 'MILITARY'
+  | 'ADMIN'
+  | 'SCHOLAR'
+  | 'DIPLOMACY'
+  | 'CONSTRUCTION'
+  | 'LOGISTICS';
+
+export interface HeroDomesticProfile {
+  jobId?: HeroJobId | null;
+  jobExp: number;
+  jobLevel: number;
+  proficiency: number; // 0..100
+  tenureDays: number;
+  unlockedDomesticTraits: string[];
+  totalDomesticContribution: number;
+  polBonus: number;
+  chrBonus: number;
+  assignedDay?: number;
+}
+
+export type NationalOfficerRoleId =
+  | 'MONARCH'
+  | 'CHANCELLOR'
+  | 'GRAND_COMMANDANT'
+  | 'MINISTER_FINANCE'
+  | 'MINISTER_WORKS'
+  | 'GOVERNOR'
+  | 'FACILITY_OFFICER';
+
+export type NationalTaxRateTier = 'LOW' | 'NORMAL' | 'HIGH' | 'HEAVY';
+
+export type NationalPolicyId =
+  | 'ENCOURAGE_FARMING'
+  | 'PROMOTE_COMMERCE'
+  | 'AGRI_FIRST'
+  | 'MILITARY_FIRST'
+  | 'TALENT_PATRONAGE'
+  | 'PEOPLE_STABILITY'
+  | 'NATIONAL_DEFENSE'
+  | 'TECH_FOCUS'
+  | 'FRUGAL_TREASURY'
+  | 'ACTIVE_CONSCRIPTION';
+
+export interface NationalMilitaryState {
+  manpowerPool: number; // 가용 장정(인구 기반 징병 가능 풀)
+  activeTroops: number; // 현역 총 병력
+  maxTroopCapacity: number; // 병력 수용량
+  troopProficiency: number; // 0..100 병력 훈련 숙련도
+  morale: number; // 0..100 전군 사기
+  supplyReadinessPct: number; // 0..120 보급 충족률 (%)
+  conscriptedToday?: boolean;
+  trainedToday?: boolean;
+}
+
+export type ProvinceSpecialtyType = 'GRAIN' | 'SILK' | 'IRON' | 'TIMBER' | 'HERBS' | 'HORSES';
+
+export interface ProvinceSubDistrict {
+  commanderyName: string; // 군(郡)
+  countyNames: string[]; // 현(縣)
+  developmentLv: number;
+}
+
+export interface NationalDailyLedger {
+  day: number;
+  goldIncome: number;
+  goldExpense: number;
+  netGold: number;
+  foodProduced: number;
+  foodConsumed: number;
+  netFood: number;
+  woodProduced: number;
+  ironProduced: number;
+  stoneProduced: number;
+  herbsProduced: number;
+  shortageWarnings: string[];
+  rebelledProvinces: string[];
+  jobGrowthEvents: string[];
+}
+
 

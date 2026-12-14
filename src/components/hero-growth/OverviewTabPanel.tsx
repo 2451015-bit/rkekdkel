@@ -37,6 +37,7 @@ import {
 } from '../../data/heroGrowthData';
 import { useDetailInspect } from '../../context/DetailInspectContext';
 import {
+  CommandSealState,
   CoreStats,
   FormationDoctrineProgress,
   FormationGradeTier,
@@ -44,6 +45,7 @@ import {
   HeroConstellationPath,
   HeroInstance,
   HeroPromotionTier,
+  StrategicFlagState,
 } from '../../types/game';
 import {
   CONSTELLATION_PATH_DEFS,
@@ -58,6 +60,13 @@ import {
   getNextPromotionCost,
   getPromotionLabel,
 } from '../../utils/combatMath';
+import {
+  evaluateHeroTranscendentEligibility,
+  getTranscendentAwakeningBonuses,
+  getTranscendentTierLabel,
+} from '../../utils/debuffSuppressionAffixes';
+import { getHeroDomesticStats, getHeroLoyalty } from '../../systems/rpg/heroGrowthSystem';
+import { HERO_JOB_DEFS, normalizeHeroDomesticProfile } from '../../systems/rpg/heroJobSystem';
 import { PromotionTierBadge } from '../PromotionTierBadge';
 
 const TIER_COLORS: Record<HeroPromotionTier, string> = {
@@ -117,6 +126,13 @@ interface OverviewTabPanelProps {
   constellationFeedback: string | null;
   onSetConstellationFeedback: (msg: string | null) => void;
   onResetOverview?: () => void;
+  strategicFlags?: Record<string, StrategicFlagState>;
+  commandSeals?: Record<string, CommandSealState>;
+  highestDifficultyCleared?: number;
+  clearedDifficulties?: number[];
+  highestTowerFloor?: number;
+  strategyTechLevels?: Record<string, number>;
+  onTranscendAwakenHero?: (heroId: string) => { ok: boolean; message: string };
 }
 
 export const OverviewTabPanel: React.FC<OverviewTabPanelProps> = React.memo(
@@ -152,7 +168,15 @@ export const OverviewTabPanel: React.FC<OverviewTabPanelProps> = React.memo(
     constellationFeedback,
     onSetConstellationFeedback,
     onResetOverview,
+    strategicFlags,
+    commandSeals,
+    highestDifficultyCleared = 1,
+    clearedDifficulties = [],
+    highestTowerFloor = 0,
+    strategyTechLevels = {},
+    onTranscendAwakenHero,
   }) => {
+    const [transcendFeedback, setTranscendFeedback] = React.useState<{ text: string; ok: boolean } | null>(null);
     const { inspectHero, inspectGeneric } = useDetailInspect();
     const tpl = HERO_TEMPLATES[hero.id];
     const promoTier: HeroPromotionTier = hero.promotionTier ?? 0;
@@ -191,6 +215,22 @@ export const OverviewTabPanel: React.FC<OverviewTabPanelProps> = React.memo(
 
     const primaryRivalMeta = HERO_PRIMARY_RIVAL[hero.id];
     const primaryRivalTpl = primaryRivalMeta ? HERO_TEMPLATES[primaryRivalMeta.rivalId] : undefined;
+
+    const domesticStats = getHeroDomesticStats(hero);
+    const loyalty = getHeroLoyalty(hero);
+    const domesticProfile = normalizeHeroDomesticProfile(hero.domesticProfile);
+    const activeJobDef = domesticProfile.jobId ? HERO_JOB_DEFS[domesticProfile.jobId] : null;
+    const transcendEval = evaluateHeroTranscendentEligibility({
+      hero,
+      highestDifficultyCleared,
+      clearedDifficulties,
+      highestTowerFloor,
+      strategicFlags,
+      commandSeals,
+      strategyTechLevels,
+    });
+    const currentTransTier = hero.transcendentAwakening?.tier ?? 0;
+    const currentTransBonuses = getTranscendentAwakeningBonuses(hero.transcendentAwakening);
 
     const isStatMaxed = (val: number) => val >= 100;
 
@@ -290,25 +330,8 @@ export const OverviewTabPanel: React.FC<OverviewTabPanelProps> = React.memo(
 
                 <div className="flex items-center gap-1.5">
                   <span className="text-[#C8B8A2] font-semibold shrink-0">정치</span>
-                  {(() => {
-                    const polScore = Math.min(100, Math.round(core.int * 0.55 + core.ldr * 0.4));
-                    return (
-                      <>
-                        <span className="font-mono-num font-extrabold text-[#5BE07A]">{polScore}</span>
-                        {polScore >= 85 && (
-                          <span className="px-1 py-[1px] rounded-xs border border-[#C64B42] bg-[#401513] text-[9.5px] font-black text-[#FF8C7E] leading-none">
-                            만
-                          </span>
-                        )}
-                      </>
-                    );
-                  })()}
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[#C8B8A2] font-semibold shrink-0">친화</span>
-                  <span className="font-mono-num font-extrabold text-[#5BE07A]">{core.agi}</span>
-                  {isStatMaxed(core.agi) && (
+                  <span className="font-mono-num font-extrabold text-[#5BE07A]">{domesticStats.pol}</span>
+                  {isStatMaxed(domesticStats.pol) && (
                     <span className="px-1 py-[1px] rounded-xs border border-[#C64B42] bg-[#401513] text-[9.5px] font-black text-[#FF8C7E] leading-none">
                       만
                     </span>
@@ -316,9 +339,19 @@ export const OverviewTabPanel: React.FC<OverviewTabPanelProps> = React.memo(
                 </div>
 
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[#C8B8A2] font-semibold shrink-0">경험</span>
+                  <span className="text-[#C8B8A2] font-semibold shrink-0">매력</span>
+                  <span className="font-mono-num font-extrabold text-[#5BE07A]">{domesticStats.chr}</span>
+                  {isStatMaxed(domesticStats.chr) && (
+                    <span className="px-1 py-[1px] rounded-xs border border-[#C64B42] bg-[#401513] text-[9.5px] font-black text-[#FF8C7E] leading-none">
+                      만
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[#C8B8A2] font-semibold shrink-0">민첩·충성</span>
                   <span className="font-mono-num font-extrabold text-[#5BE07A]">
-                    {(hero.bookExp ?? 0).toLocaleString()}
+                    {core.agi} / {loyalty}
                   </span>
                 </div>
               </div>
@@ -815,6 +848,106 @@ export const OverviewTabPanel: React.FC<OverviewTabPanelProps> = React.memo(
                   <span className="font-bold text-[#7AE0AC]">★ 성좌 5성 완성</span>
                 )}
               </div>
+            </div>
+
+            {/* 내정 직무 및 비전투 숙련 성장 현황 */}
+            <div
+              data-testid="hero-domestic-job-summary"
+              className="p-2.5 rounded border border-[#5B442A] bg-[#19120C] space-y-1.5 text-[11px]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-[#F5D689]">
+                  내정 직무 · 비전투 육성 ({activeJobDef ? `${activeJobDef.name} Lv.${domesticProfile.jobLevel}` : '미배치'})
+                </span>
+                <span className="font-mono-num text-[#7AE0AC]">
+                  정치 {domesticStats.pol} · 매력 {domesticStats.chr} · 충성 {loyalty}
+                </span>
+              </div>
+              <div className="text-[#CAB99E]">
+                {activeJobDef
+                  ? `${activeJobDef.summary} (근속 ${domesticProfile.tenureDays}일 · 공헌도 ${domesticProfile.totalDomesticContribution})`
+                  : '치소 → 통합 국정에서 내정 직무(농업관·상업관 등)를 부여하면 비전투로도 레벨·능력치가 성장합니다.'}
+              </div>
+              {domesticProfile.unlockedDomesticTraits.length > 0 && (
+                <div className="flex flex-wrap gap-1 pt-0.5">
+                  {domesticProfile.unlockedDomesticTraits.map((tr) => (
+                    <span
+                      key={tr}
+                      className="px-1.5 py-0.5 rounded bg-[#15281C] border border-[#49855D] text-[10px] font-bold text-[#9CF2C1]"
+                    >
+                      내정특성: {tr}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* 최상위 난이도 · 조건부 명장 이상 초월 각성 */}
+            <div
+              data-testid="hero-transcendent-awakening-panel"
+              className="p-2.5 rounded border border-[#8A693A] bg-gradient-to-b from-[#231910] to-[#17110B] space-y-2 text-[11px]"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-[#FFE08A] flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-[#F3CA67]" />
+                  <span>
+                    명장 이상 초월 각성 · {getTranscendentTierLabel(currentTransTier)}
+                  </span>
+                </span>
+                {currentTransTier > 0 && (
+                  <span className="font-mono-num font-bold text-[#7AE0AC]">
+                    공/책 +{currentTransBonuses.atkPct}% · 방 +{currentTransBonuses.defPct}% · 제어저항 +{currentTransBonuses.stunResistPct}% · 개전 +{currentTransBonuses.startSp}SP
+                  </span>
+                )}
+              </div>
+
+              {transcendEval.nextTier !== null ? (
+                <>
+                  <div className="grid grid-cols-1 @sm:grid-cols-2 gap-1">
+                    {transcendEval.conditions.map((item) => (
+                      <div
+                        key={item.id}
+                        className={`px-2 py-1 rounded border flex items-center justify-between gap-1 text-[10.5px] ${
+                          item.met
+                            ? 'border-[#4D855E] bg-[#132319] text-[#9CF2C1]'
+                            : 'border-[#453425] bg-[#130D08] text-[#B7A489]'
+                        }`}
+                      >
+                        <span className="truncate">{item.met ? '✓ ' : '• '}{item.label}</span>
+                        <span className="font-mono-num shrink-0">{item.progressText}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#3E2E20]">
+                    <span className="text-[#C8B290]">
+                      {transcendFeedback
+                        ? transcendFeedback.text
+                        : `다음 단계: ${getTranscendentTierLabel(transcendEval.nextTier)} (역제·전투 전능력 초월 강화)`}
+                    </span>
+                    {onTranscendAwakenHero && (
+                      <button
+                        type="button"
+                        data-testid="transcend-awaken-hero-btn"
+                        onClick={() => {
+                          const res = onTranscendAwakenHero(hero.id);
+                          setTranscendFeedback({ text: res.message, ok: res.ok });
+                        }}
+                        className={`px-3 py-1 rounded font-bold whitespace-nowrap cursor-pointer ${
+                          transcendEval.canAwakenNext && gold >= transcendEval.goldCost && promotionSeals >= transcendEval.sealCost
+                            ? 'bg-gradient-to-b from-[#E3B860] to-[#B07E24] text-[#140E07] hover:brightness-110'
+                            : 'border border-[#5A4227] bg-[#20160E] text-[#C8B290]'
+                        }`}
+                      >
+                        {getTranscendentTierLabel(transcendEval.nextTier)} 도전 (은 {transcendEval.goldCost}·인장 {transcendEval.sealCost}·비결 {transcendEval.masterBookCost})
+                      </button>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <div className="text-[#7AE0AC] font-bold">
+                  ★ 천명 지존 명장(3단 초월) 최종 각성 완료! 적의 모든 디버프를 역제하는 절대 명장에 도달했습니다.
+                </div>
+              )}
             </div>
 
             {/* 숙적 시너지 */}

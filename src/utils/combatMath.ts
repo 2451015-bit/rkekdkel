@@ -268,7 +268,17 @@ import {
   WarArtState,
   WeaponCraftMaterialId,
   WeatherType,
+  NationalMilitaryState,
+  NationalPolicyId,
 } from '../types/game';
+import {
+  ensureThreeSuppressionAffixes,
+  getTranscendentAwakeningBonuses,
+  mergeUnitDebuffMitigation,
+  summarizeSuppressionAffixes,
+} from './debuffSuppressionAffixes';
+import { getNationalMilitaryCombatModifiers } from '../systems/military/militarySystem';
+import { getHeroDomesticStats } from '../systems/rpg/heroGrowthSystem';
 
 export {
   EXTRA_EFFECTS_BY_SKILL_ID,
@@ -5512,6 +5522,9 @@ export function getStrategicFlagState(
     level: Math.max(1, Math.min(MAX_FLAG_LEVEL, Math.round(saved.level || defaultLevel))),
     progress: Math.max(0, Math.min(100, Math.round(saved.progress || 0))),
     assignedHeroId: saved.assignedHeroId,
+    ...(saved.randomAffixes ? { randomAffixes: saved.randomAffixes } : {}),
+    ...(typeof saved.affixRerollCount === 'number' ? { affixRerollCount: saved.affixRerollCount } : {}),
+    ...(saved.extremeAwakened ? { extremeAwakened: true } : {}),
   };
 }
 
@@ -5675,11 +5688,23 @@ export function normalizeStrategicFlags(
     } else {
       seenHeroIds.add(assigned);
     }
+    const randomAffixes = st.unlocked
+      ? ensureThreeSuppressionAffixes(
+          'FLAG',
+          st.randomAffixes,
+          st.level,
+          Boolean(st.extremeAwakened),
+          flag.id
+        )
+      : st.randomAffixes;
     out[flag.id] = {
       unlocked: st.unlocked,
       level: st.level,
       progress: st.progress,
       ...(assigned ? { assignedHeroId: assigned } : {}),
+      ...(randomAffixes ? { randomAffixes } : {}),
+      ...(typeof st.affixRerollCount === 'number' ? { affixRerollCount: st.affixRerollCount } : {}),
+      ...(st.extremeAwakened ? { extremeAwakened: true } : {}),
     };
   }
   return out;
@@ -5736,15 +5761,12 @@ export function assignStrategicFlagToHero(params: {
   }
 
   if (!heroId) {
+    const { assignedHeroId: _drop, ...restCur } = curState;
     return {
       ok: true,
       nextStrategicFlags: {
         ...normalized,
-        [flagId]: {
-          unlocked: curState.unlocked,
-          level: curState.level,
-          progress: curState.progress,
-        },
+        [flagId]: { ...restCur },
       },
     };
   }
@@ -5762,18 +5784,13 @@ export function assignStrategicFlagToHero(params: {
           nextStrategicFlags: normalized,
         };
       }
-      nextMap[otherFlag.id] = {
-        unlocked: otherSt.unlocked,
-        level: otherSt.level,
-        progress: otherSt.progress,
-      };
+      const { assignedHeroId: _dropOther, ...restOther } = otherSt;
+      nextMap[otherFlag.id] = { ...restOther };
     }
   }
 
   nextMap[flagId] = {
-    unlocked: curState.unlocked,
-    level: curState.level,
-    progress: curState.progress,
+    ...curState,
     assignedHeroId: heroId,
   };
 
@@ -6108,6 +6125,9 @@ export function getCommandSealState(
     level: Math.max(1, Math.min(MAX_COMMAND_SEAL_LEVEL, Math.round(saved.level || defaultLevel))),
     progress: Math.max(0, Math.min(100, Math.round(saved.progress || 0))),
     assignedHeroId: saved.assignedHeroId,
+    ...(saved.randomAffixes ? { randomAffixes: saved.randomAffixes } : {}),
+    ...(typeof saved.affixRerollCount === 'number' ? { affixRerollCount: saved.affixRerollCount } : {}),
+    ...(saved.extremeAwakened ? { extremeAwakened: true } : {}),
   };
 }
 
@@ -6245,11 +6265,23 @@ export function normalizeCommandSeals(
     } else {
       seenHeroIds.add(assigned);
     }
+    const randomAffixes = st.unlocked
+      ? ensureThreeSuppressionAffixes(
+          'SEAL',
+          st.randomAffixes,
+          st.level,
+          Boolean(st.extremeAwakened),
+          seal.id
+        )
+      : st.randomAffixes;
     out[seal.id] = {
       unlocked: st.unlocked,
       level: st.level,
       progress: st.progress,
       ...(assigned ? { assignedHeroId: assigned } : {}),
+      ...(randomAffixes ? { randomAffixes } : {}),
+      ...(typeof st.affixRerollCount === 'number' ? { affixRerollCount: st.affixRerollCount } : {}),
+      ...(st.extremeAwakened ? { extremeAwakened: true } : {}),
     };
   }
   return out;
@@ -6306,15 +6338,12 @@ export function assignCommandSealToHero(params: {
   }
 
   if (!heroId) {
+    const { assignedHeroId: _drop, ...restCur } = curState;
     return {
       ok: true,
       nextCommandSeals: {
         ...normalized,
-        [sealId]: {
-          unlocked: curState.unlocked,
-          level: curState.level,
-          progress: curState.progress,
-        },
+        [sealId]: { ...restCur },
       },
     };
   }
@@ -6332,18 +6361,13 @@ export function assignCommandSealToHero(params: {
           nextCommandSeals: normalized,
         };
       }
-      nextMap[otherSeal.id] = {
-        unlocked: otherSt.unlocked,
-        level: otherSt.level,
-        progress: otherSt.progress,
-      };
+      const { assignedHeroId: _dropOther, ...restOther } = otherSt;
+      nextMap[otherSeal.id] = { ...restOther };
     }
   }
 
   nextMap[sealId] = {
-    unlocked: curState.unlocked,
-    level: curState.level,
-    progress: curState.progress,
+    ...curState,
     assignedHeroId: heroId,
   };
 
@@ -7313,6 +7337,8 @@ export function calculateHeroCoreAndDerived(
     trainingGlobalUnlocks?: TrainingGlobalUnlocks;
     unlockedFormations?: FormationId[];
     formationLevels?: Partial<Record<FormationId, number>>;
+    nationalPolicyId?: NationalPolicyId;
+    nationalMilitary?: NationalMilitaryState;
   }
 ): {
   core: CoreStats;
@@ -7337,10 +7363,48 @@ export function calculateHeroCoreAndDerived(
   const regTotals = assignedReg?.bonuses.totals ?? {};
   const assignedFlag = getHeroAssignedStrategicFlag(hero.id, options?.strategicFlags);
   const flagTotals = assignedFlag?.bonuses.totals ?? {};
+  const flagAffixSummary = assignedFlag?.state.unlocked
+    ? summarizeSuppressionAffixes(
+        assignedFlag.state.randomAffixes ?? [],
+        Boolean(assignedFlag.state.extremeAwakened)
+      )
+    : null;
   const assignedWarArt = getHeroAssignedWarArt(hero.id, options?.warArts);
   const artTotals = assignedWarArt?.bonuses.totals ?? {};
   const assignedSeal = getHeroAssignedCommandSeal(hero.id, options?.commandSeals);
   const sealTotals = assignedSeal?.bonuses.totals ?? {};
+  const sealAffixSummary = assignedSeal?.state.unlocked
+    ? summarizeSuppressionAffixes(
+        assignedSeal.state.randomAffixes ?? [],
+        Boolean(assignedSeal.state.extremeAwakened)
+      )
+    : null;
+  const transBonuses = getTranscendentAwakeningBonuses(hero.transcendentAwakening);
+  const domesticGrowthActive = Boolean(
+    hero.domesticProfile &&
+      ((hero.domesticProfile.polBonus ?? 0) > 0 ||
+        (hero.domesticProfile.chrBonus ?? 0) > 0 ||
+        (hero.domesticProfile.jobLevel ?? 1) > 1 ||
+        Boolean(hero.domesticProfile.jobId))
+  );
+  const domesticStats = domesticGrowthActive ? getHeroDomesticStats(hero) : null;
+  const domesticAtkMagPct = domesticGrowthActive
+    ? Math.min(12, Math.floor(((hero.domesticProfile?.jobLevel ?? 1) - 1) * 1.5) + Math.floor((hero.domesticProfile?.polBonus ?? 0) / 4))
+    : 0;
+  const domesticMagDefBonus = domesticStats
+    ? Math.min(24, Math.floor(Math.max(0, domesticStats.pol - 50) / 5) + (hero.domesticProfile?.polBonus ?? 0))
+    : 0;
+  const domesticCritBonus = domesticGrowthActive
+    ? Math.min(6, Math.floor((hero.domesticProfile?.chrBonus ?? 0) / 3))
+    : 0;
+  const nationalMilMods =
+    options?.nationalMilitary || options?.nationalPolicyId
+      ? getNationalMilitaryCombatModifiers({
+          nationalMilitary: options?.nationalMilitary,
+          nationalPolicyId: options?.nationalPolicyId,
+          food: options?.food,
+        })
+      : null;
   const legionResonance = evaluateLegionResonance({
     heroId: hero.id,
     specialRegiments: options?.specialRegiments,
@@ -7470,6 +7534,7 @@ export function calculateHeroCoreAndDerived(
       horseBonuses.coreStr +
       (mtStats?.str ?? 0) +
       passiveBonuses.str +
+      transBonuses.coreAll +
       getShopAmt('STR'),
     int:
       trainedWithOrbs.int +
@@ -7486,6 +7551,7 @@ export function calculateHeroCoreAndDerived(
       horseBonuses.coreInt +
       (mtStats?.int ?? 0) +
       passiveBonuses.int +
+      transBonuses.coreAll +
       getShopAmt('INT'),
     ldr:
       trainedWithOrbs.ldr +
@@ -7502,6 +7568,7 @@ export function calculateHeroCoreAndDerived(
       horseBonuses.coreLdr +
       (mtStats?.ldr ?? 0) +
       passiveBonuses.ldr +
+      transBonuses.coreAll +
       getShopAmt('LDR'),
     agi:
       trainedWithOrbs.agi +
@@ -7518,6 +7585,7 @@ export function calculateHeroCoreAndDerived(
       horseBonuses.coreAgi +
       (mtStats?.agi ?? 0) +
       passiveBonuses.agi +
+      transBonuses.coreAll +
       getShopAmt('AGI'),
   };
 
@@ -7575,7 +7643,9 @@ export function calculateHeroCoreAndDerived(
     (supBuff?.critBonus ?? 0) +
     (guojiaRejuv.active ? 8 : 0) +
     equipSetEval.bonuses.critBonus +
-    (samgongEval?.armyBonuses.critBonus ?? 0);
+    (samgongEval?.armyBonuses.critBonus ?? 0) +
+    transBonuses.critBonus +
+    domesticCritBonus;
   let bonusMove =
     edictMove +
     (regTotals.moveBonus ?? 0) +
@@ -7613,7 +7683,9 @@ export function calculateHeroCoreAndDerived(
     (tbBuff?.evadeBonus ?? 0) +
     (supBuff?.evadeBonus ?? 0) +
     gongsunBonuses.suyeonhwaEvadeBonus +
-    equipSetEval.bonuses.evadeBonus;
+    equipSetEval.bonuses.evadeBonus +
+    (flagAffixSummary?.statBonuses.evadeBonus ?? 0) +
+    (sealAffixSummary?.statBonuses.evadeBonus ?? 0);
   if (techMobilityLv >= 2) {
     bonusMove += 1;
   }
@@ -7716,7 +7788,12 @@ export function calculateHeroCoreAndDerived(
         (supBuff?.atkPct ?? 0) +
         trainingAttrBonus.expPowerPct +
         equipSetEval.bonuses.atkPct +
-        (samgongEval?.armyBonuses.atkPct ?? 0)) /
+        (samgongEval?.armyBonuses.atkPct ?? 0) +
+        (flagAffixSummary?.statBonuses.atkPct ?? 0) +
+        (sealAffixSummary?.statBonuses.atkPct ?? 0) +
+        transBonuses.atkPct +
+        domesticAtkMagPct +
+        (nationalMilMods?.atkPct ?? 0)) /
         100) *
     (fBonus?.atkMult ?? 1);
   const magMult =
@@ -7749,7 +7826,12 @@ export function calculateHeroCoreAndDerived(
         trainingAttrBonus.expPowerPct +
         (guojiaRejuv.active ? 15 : 0) +
         equipSetEval.bonuses.magPct +
-        (samgongEval?.armyBonuses.magPct ?? 0)) /
+        (samgongEval?.armyBonuses.magPct ?? 0) +
+        (flagAffixSummary?.statBonuses.magPct ?? 0) +
+        (sealAffixSummary?.statBonuses.magPct ?? 0) +
+        transBonuses.magPct +
+        domesticAtkMagPct +
+        (nationalMilMods?.magPct ?? 0)) /
         100) *
     (fBonus?.magMult ?? 1);
   const defMult =
@@ -7780,7 +7862,11 @@ export function calculateHeroCoreAndDerived(
         (tbBuff?.defPct ?? 0) +
         (supBuff?.defPct ?? 0) +
         equipSetEval.bonuses.defPct +
-        (samgongEval?.armyBonuses.defPct ?? 0)) /
+        (samgongEval?.armyBonuses.defPct ?? 0) +
+        (flagAffixSummary?.statBonuses.defPct ?? 0) +
+        (sealAffixSummary?.statBonuses.defPct ?? 0) +
+        transBonuses.defPct +
+        (nationalMilMods?.defPct ?? 0)) /
         100) *
     (fBonus?.defMult ?? 1);
   const hpMult =
@@ -7806,7 +7892,11 @@ export function calculateHeroCoreAndDerived(
         (rationMods?.hpPct ?? 0) +
         (unionBonuses?.hpPct ?? 0) +
         equipSetEval.bonuses.hpPct +
-        (samgongEval?.armyBonuses.hpPct ?? 0)) /
+        (samgongEval?.armyBonuses.hpPct ?? 0) +
+        (flagAffixSummary?.statBonuses.hpPct ?? 0) +
+        (sealAffixSummary?.statBonuses.hpPct ?? 0) +
+        transBonuses.hpPct +
+        (nationalMilMods?.hpPct ?? 0)) /
         100);
 
   const critTraitRateBonus = hero.critTraits
@@ -7878,10 +7968,12 @@ export function calculateHeroCoreAndDerived(
       (supBuff?.magDefBonus ?? 0) +
       techTacInsightLv * 8 +
       equipSetEval.bonuses.magDef +
-      (samgongEval?.armyBonuses.magDef ?? 0)
+      (samgongEval?.armyBonuses.magDef ?? 0) +
+      domesticMagDefBonus
   );
+  const dmgRedCap = transBonuses.tier > 0 ? 58 : 48;
   const dmgReductionPct = Math.min(
-    48,
+    dmgRedCap,
     Math.round(
       (rpgTotals.dmgReductionPct +
         rankOnlyBonuses.dmgRedBonus +
@@ -7897,7 +7989,10 @@ export function calculateHeroCoreAndDerived(
         (supBuff?.dmgRedBonus ?? 0) +
         techDebuffRoutLv * 1.5 +
         equipSetEval.bonuses.dmgReductionPct +
-        (samgongEval?.armyBonuses.dmgReductionPct ?? 0)) *
+        (samgongEval?.armyBonuses.dmgReductionPct ?? 0) +
+        (flagAffixSummary?.statBonuses.dmgTakenReductionPct ?? 0) +
+        (sealAffixSummary?.statBonuses.dmgTakenReductionPct ?? 0) +
+        transBonuses.dmgReductionPct) *
         10
     ) / 10
   );
@@ -7922,8 +8017,9 @@ export function calculateHeroCoreAndDerived(
       equipSetEval.bonuses.stunAccuracyPct) *
       10
   ) / 10;
+  const stunResCap = transBonuses.tier > 0 ? 85 : 75;
   const stunResistPct = Math.min(
-    75,
+    stunResCap,
     Math.round(
       (promotionTier * 3 +
         rpgTotals.stunResistPct +
@@ -7933,7 +8029,10 @@ export function calculateHeroCoreAndDerived(
         (tbBuff?.stunResBonus ?? 0) +
         (supBuff?.stunResBonus ?? 0) +
         techDebuffStunLv * 8 +
-        equipSetEval.bonuses.stunResistPct) *
+        equipSetEval.bonuses.stunResistPct +
+        (flagAffixSummary?.statBonuses.stunResistPct ?? 0) +
+        (sealAffixSummary?.statBonuses.stunResistPct ?? 0) +
+        transBonuses.stunResistPct) *
         10
     ) / 10
   );
@@ -7987,7 +8086,8 @@ export function calculateHeroCoreAndDerived(
       (emblemTotals.defPiercePct ?? 0) +
         (talismanTotals?.defPiercePct ?? 0) +
         equipSetEval.bonuses.defPiercePct +
-        (samgongEval?.armyBonuses.defPiercePct ?? 0)
+        (samgongEval?.armyBonuses.defPiercePct ?? 0) +
+        transBonuses.defPiercePct
     ),
     counterDmgPct: Math.round(
       (emblemTotals.counterDmgPct ?? 0) +
@@ -14857,6 +14957,9 @@ export function evaluateAndApplyUnitStatus(params: {
   effectiveTurns: number;
   reason?: 'DEAD' | 'CC_IMMUNE' | 'CC_DR_BLOCKED' | 'TREASURE_RESIST' | 'RESISTED';
   popupText?: string;
+  reversed?: boolean;
+  reversalSpGain?: number;
+  reversalBuffType?: 'ATK_UP' | 'DEF_UP' | 'SHIELD';
 } {
   const {
     unit,
@@ -14881,44 +14984,55 @@ export function evaluateAndApplyUnitStatus(params: {
     return { applied: true, effectiveTurns };
   }
 
+  const triggerDebuffReversalIfEligible = (
+    reason: 'CC_IMMUNE' | 'CC_DR_BLOCKED' | 'TREASURE_RESIST' | 'RESISTED',
+    defaultPopup: string
+  ) => {
+    const revChance = unit.debuffMitigation?.enemyDebuffReversalChance ?? 0;
+    if (unit.team === 'ALLY' && revChance > 0 && rng() < revChance) {
+      const spGain = Math.max(4, unit.debuffMitigation?.reversalSpGain ?? 8);
+      const buffType = unit.debuffMitigation?.reversalBuffType ?? 'ATK_UP';
+      unit.sp = Math.min(unit.stats.maxSp, unit.sp + spGain);
+      unit.statuses = [
+        ...unit.statuses.filter((s) => s.type !== buffType),
+        { type: buffType, turns: 2 },
+      ];
+      return {
+        applied: false,
+        effectiveTurns: 0,
+        reason,
+        popupText: `디버프 역제! +${spGain}SP`,
+        reversed: true,
+        reversalSpGain: spGain,
+        reversalBuffType: buffType,
+      };
+    }
+    return {
+      applied: false,
+      effectiveTurns: 0,
+      reason,
+      popupText: defaultPopup,
+    };
+  };
+
   const hardCc = isHardCcStatus(statusType);
   const chain = Math.max(0, unit.hardCcChainCount ?? 0);
 
   if (hardCc) {
     if ((unit.hardCcImmunityTurns ?? 0) > 0) {
-      return {
-        applied: false,
-        effectiveTurns: 0,
-        reason: 'CC_IMMUNE',
-        popupText: '제어 면역!',
-      };
+      return triggerDebuffReversalIfEligible('CC_IMMUNE', '제어 면역!');
     }
     if (chain >= 2) {
       unit.hardCcImmunityTurns = Math.max(unit.hardCcImmunityTurns ?? 0, unit.isBoss ? 2 : 1);
-      return {
-        applied: false,
-        effectiveTurns: 0,
-        reason: 'CC_DR_BLOCKED',
-        popupText: '제어 내성!',
-      };
+      return triggerDebuffReversalIfEligible('CC_DR_BLOCKED', '제어 내성!');
     }
   }
 
   if (unitHasTreasure(unit, 'hlm_mythic_dragon_crown') && rng() < 0.48) {
-    return {
-      applied: false,
-      effectiveTurns: 0,
-      reason: 'TREASURE_RESIST',
-      popupText: '진룡 저항!',
-    };
+    return triggerDebuffReversalIfEligible('TREASURE_RESIST', '진룡 저항!');
   }
   if (unitHasTreasure(unit, 'hlm_fengchi_crown') && rng() < 0.4) {
-    return {
-      applied: false,
-      effectiveTurns: 0,
-      reason: 'TREASURE_RESIST',
-      popupText: '자금 저항!',
-    };
+    return triggerDebuffReversalIfEligible('TREASURE_RESIST', '자금 저항!');
   }
 
   let effChance = computeEffectiveStatusChance(baseChance, attacker, unit, statusType, allUnits);
@@ -14933,12 +15047,7 @@ export function evaluateAndApplyUnitStatus(params: {
   }
 
   if (effChance < 1 && rng() >= effChance) {
-    return {
-      applied: false,
-      effectiveTurns: 0,
-      reason: 'RESISTED',
-      popupText: '상태 저항!',
-    };
+    return triggerDebuffReversalIfEligible('RESISTED', '상태 저항!');
   }
 
   if (

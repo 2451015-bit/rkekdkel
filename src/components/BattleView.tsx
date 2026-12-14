@@ -119,7 +119,14 @@ import {
   TroopFamily,
   WarArtState,
   WeatherType,
+  NationalMilitaryState,
+  NationalPolicyId,
 } from '../types/game';
+import {
+  getTranscendentAwakeningBonuses,
+  mergeUnitDebuffMitigation,
+} from '../utils/debuffSuppressionAffixes';
+import { getNationalMilitaryCombatModifiers } from '../systems/military/militarySystem';
 import {
   BattleCoopForecast,
   COMMANDER_TACTICS,
@@ -304,6 +311,8 @@ interface BattleViewProps {
   formationDoctrineStates?: Partial<Record<FormationId, import('../types/game').FormationDoctrineProgress>>;
   trainingGlobalUnlocks?: TrainingGlobalUnlocks;
   unlockedFormations?: FormationId[];
+  nationalPolicyId?: NationalPolicyId;
+  nationalMilitary?: NationalMilitaryState;
   compact?: boolean;
   compactLandscape?: boolean;
   forcedLandscape?: boolean;
@@ -944,6 +953,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
   formationDoctrineStates,
   trainingGlobalUnlocks,
   unlockedFormations,
+  nationalPolicyId,
+  nationalMilitary,
   compact = false,
   compactLandscape = false,
   forcedLandscape = true,
@@ -1123,6 +1134,23 @@ export const BattleView: React.FC<BattleViewProps> = ({
           trainingGlobalUnlocks,
           unlockedFormations,
           formationLevels,
+          nationalPolicyId,
+          nationalMilitary,
+        });
+        const transAwakening = getTranscendentAwakeningBonuses(hero.transcendentAwakening);
+        const natMilMods =
+          nationalMilitary || nationalPolicyId
+            ? getNationalMilitaryCombatModifiers({
+                nationalMilitary,
+                nationalPolicyId,
+                food,
+              })
+            : null;
+        const unitDebuffMitigation = mergeUnitDebuffMitigation({
+          base: strategyDebuffMitigation,
+          flagState: assignedFlag?.state,
+          sealState: assignedSeal?.state,
+          transcendentTier: transAwakening.tier,
         });
 
         const masterEligible = isMasterEligibleHero(slot.heroId);
@@ -1228,7 +1256,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
             (edictSet.has('SWIFT_MARCH') ? 25 : 0) +
             (slot.heroId === 'guojia' && gongsunRank >= 2 ? 15 : 0) +
             (slot.heroId === 'suyeonhwa' && gongsunRank >= 2 ? 15 : 0) +
-            (guojiaRejuv.active ? 12 : 0)
+            (guojiaRejuv.active ? 12 : 0) +
+            transAwakening.startSp +
+            (natMilMods?.startSp ?? 0)
         );
 
         const initialStatuses: BattleUnit['statuses'] = [];
@@ -1394,7 +1424,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
           horseHoofLevel: assignedHorse?.hoofLevel,
           horseSkillIds: assignedHorse?.skillIds,
           castleArmorPiercePct: castleBuffs.armorPiercePct ?? 0,
-          debuffMitigation: strategyDebuffMitigation,
+          debuffMitigation: unitDebuffMitigation,
+          transcendentTier: transAwakening.tier,
           masterEmblemIds: emblemSummary?.equippedIds ?? [],
           masterEmblemLevels: emblemSummary?.levels ?? {},
           ...(mtEval && mtEval.equippedCount > 0
@@ -2732,7 +2763,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
     });
     if (!res.applied) {
       if (res.popupText) {
-        spawnPopup(unitRef.x, unitRef.y, res.popupText, 'INFO');
+        spawnPopup(unitRef.x, unitRef.y, res.popupText, res.reversed ? 'HEAL' : 'INFO');
+      }
+      if (res.reversed) {
+        addLog(
+          `[적 디버프 역제 발동] ${unitRef.name}이(가) 깃발·도작의 역제 권능으로 상태이상을 무력화하고 기력 +${res.reversalSpGain ?? 8} 및 전술 버프를 획득했습니다!`,
+          'SYNERGY'
+        );
       }
       return false;
     }

@@ -240,6 +240,11 @@ export interface HeroRosterViewProps {
     slotIdx: 0 | 1 | 2,
     fId: FormationId
   ) => { ok: boolean; message: string };
+  highestDifficultyCleared?: number;
+  clearedDifficulties?: number[];
+  highestTowerFloor?: number;
+  strategyTechLevels?: Record<string, number>;
+  onTranscendAwakenHero?: (heroId: string) => { ok: boolean; message: string };
 }
 
 type RailTab = 'OVERVIEW' | 'MASTER' | 'ATTR' | 'SKILL' | 'FORMATION' | 'TREASURE';
@@ -370,6 +375,11 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   onTrainFormationDoctrine,
   onCycleFormationDoctrineVariant,
   onSetFormationAcquisitionSlot,
+  highestDifficultyCleared = 1,
+  clearedDifficulties = [],
+  highestTowerFloor = 0,
+  strategyTechLevels = {},
+  onTranscendAwakenHero,
 }) => {
   const {
     inspectHero,
@@ -1028,6 +1038,13 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                   constellationFeedback={constellationFeedback}
                   onSetConstellationFeedback={setConstellationFeedback}
                   onResetOverview={() => onChangeHeroFormation(hero.id, 'PURSUIT')}
+                  strategicFlags={strategicFlags}
+                  commandSeals={commandSeals}
+                  highestDifficultyCleared={highestDifficultyCleared}
+                  clearedDifficulties={clearedDifficulties}
+                  highestTowerFloor={highestTowerFloor}
+                  strategyTechLevels={strategyTechLevels}
+                  onTranscendAwakenHero={onTranscendAwakenHero}
                 />
               )}
 

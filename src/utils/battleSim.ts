@@ -60,7 +60,14 @@ import {
   TroopClassId,
   WarArtState,
   WeatherType,
+  NationalMilitaryState,
+  NationalPolicyId,
 } from '../types/game';
+import {
+  getTranscendentAwakeningBonuses,
+  mergeUnitDebuffMitigation,
+} from './debuffSuppressionAffixes';
+import { getNationalMilitaryCombatModifiers } from '../systems/military/militarySystem';
 import {
   CitadelGovernanceOptions,
   FULL_CLEANSE_SKILL_IDS,
@@ -284,6 +291,9 @@ export interface SimPartyPreset {
   trainingGlobalUnlocks?: TrainingGlobalUnlocks;
   unlockedFormations?: FormationId[];
   bondLevel: 0 | 1 | 2 | 3;
+  nationalPolicyId?: NationalPolicyId;
+  nationalMilitary?: NationalMilitaryState;
+  food?: number;
 }
 
 export type SimTier =
@@ -723,6 +733,24 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       trainingGlobalUnlocks: preset.trainingGlobalUnlocks,
       unlockedFormations: preset.unlockedFormations,
       formationLevels,
+      nationalPolicyId: preset.nationalPolicyId,
+      nationalMilitary: preset.nationalMilitary,
+      food: preset.food,
+    });
+    const transAwakening = getTranscendentAwakeningBonuses(hero.transcendentAwakening);
+    const natMilMods =
+      preset.nationalMilitary || preset.nationalPolicyId
+        ? getNationalMilitaryCombatModifiers({
+            nationalMilitary: preset.nationalMilitary,
+            nationalPolicyId: preset.nationalPolicyId,
+            food: preset.food,
+          })
+        : null;
+    const unitDebuffMitigation = mergeUnitDebuffMitigation({
+      base: strategyDebuffMitigation,
+      flagState: assignedFlag?.state,
+      sealState: assignedSeal?.state,
+      transcendentTier: transAwakening.tier,
     });
     const masterEligible = isMasterEligibleHero(slot.heroId);
     const masterSkillId = masterEligible ? getMasterSkillMeta(slot.heroId).id : '';
@@ -828,7 +856,9 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         (preset.activeTrainingSupplyId === 'SUP_WAR_RATIONS' ? 15 : 0) +
         (slot.heroId === 'guojia' && getGongsunMasterRank(hero) >= 2 ? 15 : 0) +
         (slot.heroId === 'suyeonhwa' && getGongsunMasterRank(hero) >= 2 ? 15 : 0) +
-        (guojiaRejuv.active ? 12 : 0)
+        (guojiaRejuv.active ? 12 : 0) +
+        transAwakening.startSp +
+        (natMilMods?.startSp ?? 0)
     );
     const initialStatuses: BattleUnit['statuses'] = [];
     const pushSimStatus = (type: BattleUnit['statuses'][number]['type'], turns: number) => {
@@ -967,7 +997,8 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       horseHoofLevel: assignedHorse?.hoofLevel,
       horseSkillIds: assignedHorse?.skillIds,
       castleArmorPiercePct: castleBuffs.armorPiercePct ?? 0,
-      debuffMitigation: strategyDebuffMitigation,
+      debuffMitigation: unitDebuffMitigation,
+      transcendentTier: transAwakening.tier,
       ...(emblemSummary && emblemSummary.equippedDefs.length > 0
         ? {
             masterEmblemIds: emblemSummary.equippedDefs.map((e) => e.def.id),
