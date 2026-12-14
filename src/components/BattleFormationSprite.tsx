@@ -291,31 +291,32 @@ export const BattleFormationSprite: React.FC<BattleFormationSpriteProps> = React
 
   return (
     <svg
-      viewBox="0 0 92 78"
+      viewBox="12 14 68 54"
+      preserveAspectRatio="xMidYMid meet"
       data-testid="battle-formation-sprite"
       data-formation={formationId}
       data-has-banner={showBanner ? 'true' : 'false'}
       className={`w-full h-full select-none pointer-events-none transition-transform duration-150 ${
-        isSelected ? 'scale-[1.05]' : ''
+        isSelected ? 'scale-[1.06]' : ''
       } ${hasActed ? 'opacity-80' : ''}`}
       aria-hidden="true"
     >
       {/* Ground tactical formation depth shadow + selection ring */}
       <ellipse
         cx="46"
-        cy="49"
-        rx="36"
-        ry="21.5"
-        fill="rgba(0, 0, 0, 0.34)"
+        cy="45"
+        rx="32"
+        ry="21"
+        fill="rgba(0, 0, 0, 0.36)"
       />
       <ellipse
         cx="46"
-        cy="47"
-        rx="34"
-        ry="20.5"
-        fill={team === 'ALLY' ? 'rgba(37, 99, 235, 0.18)' : 'rgba(200, 50, 45, 0.18)'}
-        stroke={isSelected ? '#FFE08A' : 'rgba(255,255,255,0.12)'}
-        strokeWidth={isSelected ? '1.5' : '0.8'}
+        cy="43"
+        rx="30"
+        ry="20"
+        fill={team === 'ALLY' ? 'rgba(37, 99, 235, 0.25)' : 'rgba(200, 50, 45, 0.25)'}
+        stroke={isSelected ? '#FFE08A' : 'rgba(255,255,255,0.2)'}
+        strokeWidth={isSelected ? '1.8' : '0.9'}
       />
 
       {/* Soldier cluster positioned by formation geometry */}
@@ -323,72 +324,72 @@ export const BattleFormationSprite: React.FC<BattleFormationSpriteProps> = React
         {cluster.soldiers
           .slice(0, compact ? 7 : cluster.soldiers.length)
           .map((pt, idx) => {
-            const scale = 0.88 + (pt.y / 80) * 0.2;
+            const scale = 1.18 + (pt.y / 80) * 0.24;
             return (
               <g
                 key={idx}
-                transform={`translate(${pt.x}, ${pt.y}) scale(${scale})`}
+                transform={`translate(${pt.x}, ${pt.y - 2}) scale(${scale})`}
               >
                 {/* Realistic cast ground shadow */}
-                <ellipse cx="0.6" cy="6.5" rx="4.7" ry="2.0" fill="rgba(0,0,0,0.58)" />
+                <ellipse cx="0.6" cy="6.6" rx="5.2" ry="2.2" fill="rgba(0,0,0,0.68)" />
 
                 {/* Cavalry horse base if mounted */}
                 {troopFamily === 'CAVALRY' && (
                   <path
-                    d="M-5.5 3.5 C-5 0.5, -1 -0.5, 3.5 0.5 L6.2 -1.2 L5.5 2.5 L4.5 5.2 L2.5 5.2 L2 3.2 L-3 3.2 L-3.6 5.2 L-5.2 5.2 Z"
+                    d="M-6.2 3.9 C-5.4 0.5, -1 -0.6, 3.8 0.5 L6.9 -1.5 L6.1 2.9 L5 5.6 L2.7 5.6 L2.2 3.3 L-3.2 3.3 L-3.9 5.6 L-5.7 5.6 Z"
                     fill={team === 'ALLY' ? '#92400E' : '#451A03'}
-                    stroke="#1C1917"
-                    strokeWidth="0.6"
+                    stroke="#0F172A"
+                    strokeWidth="0.8"
                   />
                 )}
 
                 {/* Weapon silhouette */}
                 {troopFamily === 'ARCHER' ? (
                   <path
-                    d="M3.2 -5 Q6.5 0 3.2 4.5"
+                    d="M3.5 -5.6 Q7.6 0 3.5 5.0"
                     fill="none"
                     stroke="#FDE68A"
-                    strokeWidth="1.2"
+                    strokeWidth="1.5"
                   />
                 ) : troopFamily === 'STRATEGIST' ? (
-                  <line x1="3.4" y1="3" x2="5.2" y2="-7.5" stroke="#E2E8F0" strokeWidth="1.1" />
+                  <line x1="3.6" y1="3.2" x2="5.8" y2="-8.4" stroke="#E2E8F0" strokeWidth="1.35" />
                 ) : (
                   <>
-                    <line x1="3.2" y1="4" x2="5.6" y2="-10.5" stroke="#CBD5E1" strokeWidth="1.1" />
-                    <polygon points="5.6,-12.5 4.3,-9.2 6.8,-9.2" fill="#F8FAFC" />
+                    <line x1="3.4" y1="4.2" x2="6.2" y2="-11.6" stroke="#E2E8F0" strokeWidth="1.35" />
+                    <polygon points="6.2,-13.8 4.6,-9.8 7.7,-9.8" fill="#FFFFFF" />
                   </>
                 )}
 
                 {/* Armored Soldier Body */}
                 <path
-                  d="M-3.5 4.8 L-2.6 -1.5 L2.6 -1.5 L3.5 4.8 Z"
+                  d="M-4.2 5.4 L-3.1 -1.8 L3.1 -1.8 L4.2 5.4 Z"
                   fill={bodyPrimary}
                   stroke={bodySecondary}
-                  strokeWidth="0.8"
+                  strokeWidth="1"
                 />
 
                 {/* Guardian / Front Shield */}
                 {troopFamily === 'GUARDIAN' && (
                   <rect
                     x="1.2"
-                    y="-2.2"
-                    width="3.6"
-                    height="5.6"
-                    rx="1"
+                    y="-2.5"
+                    width="4.3"
+                    height="6.4"
+                    rx="1.1"
                     fill={shieldAccent}
                     stroke="#0F172A"
-                    strokeWidth="0.7"
+                    strokeWidth="0.8"
                   />
                 )}
 
                 {/* Helmet / Head */}
                 <circle
                   cx="0"
-                  cy="-3.6"
-                  r="2.4"
+                  cy="-4.0"
+                  r="2.95"
                   fill={helmetColor}
                   stroke={bodySecondary}
-                  strokeWidth="0.8"
+                  strokeWidth="0.95"
                 />
               </g>
             );
@@ -397,25 +398,25 @@ export const BattleFormationSprite: React.FC<BattleFormationSpriteProps> = React
 
       {/* Conditional War Banner / Pennant — ONLY rendered when special regiment / troop / flag is equipped */}
       {showBanner && (
-        <g data-testid="unit-regiment-banner" transform={team === 'ALLY' ? 'translate(42, 4)' : 'translate(34, 4)'}>
+        <g data-testid="unit-regiment-banner" transform={team === 'ALLY' ? 'translate(41, 8)' : 'translate(33, 8)'}>
           {/* Flagpole */}
-          <line x1="4" y1="42" x2="4" y2="2" stroke="#F8FAFC" strokeWidth="1.8" strokeLinecap="round" />
-          <circle cx="4" cy="2" r="1.8" fill="#FDE047" />
+          <line x1="4" y1="40" x2="4" y2="2" stroke="#F8FAFC" strokeWidth="2" strokeLinecap="round" />
+          <circle cx="4" cy="2" r="2" fill="#FDE047" />
           {/* Vertical Flowing Banner */}
           <path
-            d="M5 3 L23 3 L23 23 L14 27 L5 23 Z"
+            d="M5 3 L24 3 L24 23 L14.5 27.5 L5 23 Z"
             fill={bannerFill}
             stroke={bannerBorder}
-            strokeWidth="1.1"
+            strokeWidth="1.2"
           />
-          <line x1="8" y1="5.5" x2="20" y2="5.5" stroke={bannerBorder} strokeWidth="0.7" opacity="0.8" />
+          <line x1="8" y1="5.8" x2="21" y2="5.8" stroke={bannerBorder} strokeWidth="0.8" opacity="0.85" />
           {bannerLabel && (
             <text
-              x="14"
-              y="17.5"
+              x="14.5"
+              y="18"
               textAnchor="middle"
               fill="#FFFDF5"
-              fontSize="8.2"
+              fontSize="8.8"
               fontWeight="900"
               fontFamily="sans-serif"
             >

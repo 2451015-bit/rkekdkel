@@ -49,6 +49,7 @@ interface HeroShowcasePaneProps {
   guojiaRejuvActive: boolean;
   justPromoted: boolean;
   compact: boolean;
+  compactLandscape?: boolean;
   onOpenBio: () => void;
   onOpenExpInfo: () => void;
   onGoToMaster: () => void;
@@ -71,6 +72,7 @@ export const HeroShowcasePane: React.FC<HeroShowcasePaneProps> = React.memo(
     guojiaRejuvActive,
     justPromoted,
     compact,
+    compactLandscape = false,
     onOpenBio,
     onOpenExpInfo,
     onGoToMaster,
@@ -137,7 +139,9 @@ export const HeroShowcasePane: React.FC<HeroShowcasePaneProps> = React.memo(
       <div
         data-testid="hero-portrait-showcase"
         className={`relative shrink-0 flex flex-col items-center justify-between overflow-hidden select-none ${
-          compact
+          compactLandscape
+            ? 'w-[31%] min-w-[168px] max-w-[230px] h-full px-1.5 py-1 gap-0.5'
+            : compact
             ? 'w-full px-2 py-1.5 gap-1 @md:w-[39%] @md:h-full'
             : 'w-full px-3 py-2 gap-1.5 @xl:w-[40%] @xl:min-w-[270px] @xl:max-w-[430px] @xl:h-full'
         }`}
@@ -221,7 +225,9 @@ export const HeroShowcasePane: React.FC<HeroShowcasePaneProps> = React.memo(
             }}
             title={`${tpl.name} 상세 정보 보기`}
             className={`group/medallion relative rounded-full cursor-pointer transition-transform duration-300 hover:scale-[1.02] flex items-center justify-center ${
-              compact
+              compactLandscape
+                ? 'w-[96px] h-[96px] sm:w-[112px] sm:h-[112px]'
+                : compact
                 ? 'w-[148px] h-[148px] sm:w-[168px] sm:h-[168px]'
                 : 'w-[172px] h-[172px] sm:w-[205px] sm:h-[205px] @xl:w-[235px] @xl:h-[235px] @2xl:w-[265px] @2xl:h-[265px]'
             }`}

@@ -127,6 +127,8 @@ interface FormationTabPanelProps {
   commandSeals?: Record<string, any>;
   horses?: any[];
   compact: boolean;
+  compactLandscape?: boolean;
+  lockedTreasureMode?: boolean;
   feedback: string | null;
   onSetFeedback: (msg: string | null) => void;
   onChangeHeroFormation: (heroId: string, fId: FormationId) => void;
@@ -143,6 +145,7 @@ interface FormationTabPanelProps {
   onUnequipAllHeroGear?: (heroId: string) => void;
   onOpenTreasureShop?: () => void;
   onOpenTroopHall?: () => void;
+  onOpenMasterTreasure?: () => void;
   onOpenTroopManage: () => void;
   onOpenFlagManage: () => void;
   onOpenWarArtManage: () => void;
@@ -169,6 +172,8 @@ export const FormationTabPanel: React.FC<FormationTabPanelProps> = React.memo(
     commandSeals,
     horses = [],
     compact,
+    compactLandscape = false,
+    lockedTreasureMode = false,
     feedback,
     onSetFeedback,
     onChangeHeroFormation,
@@ -181,6 +186,7 @@ export const FormationTabPanel: React.FC<FormationTabPanelProps> = React.memo(
     onUnequipAllHeroGear,
     onOpenTreasureShop,
     onOpenTroopHall,
+    onOpenMasterTreasure,
     onOpenTroopManage,
     onOpenFlagManage,
     onOpenWarArtManage,
@@ -269,7 +275,11 @@ export const FormationTabPanel: React.FC<FormationTabPanelProps> = React.memo(
         >
           <div
             className={`relative ${
-              compact ? 'w-[54px] h-[54px]' : 'w-[62px] h-[62px]'
+              compactLandscape
+                ? 'w-[46px] h-[46px]'
+                : compact
+                ? 'w-[54px] h-[54px]'
+                : 'w-[62px] h-[62px]'
             } rounded-sm flex items-center justify-center overflow-hidden ${
               eqTpl
                 ? 'bg-[#1F150E]'
@@ -324,46 +334,48 @@ export const FormationTabPanel: React.FC<FormationTabPanelProps> = React.memo(
     };
 
     return (
-      <div data-testid="hero-formation-tab" className="flex-1 min-h-0 flex flex-col overflow-hidden">
-        {/* Top Sub-tabs: [진형] [진법] [외관] ... [↻ 초기화] (Matches IMG_8792 & IMG_8793) */}
-        <div className="shrink-0 flex items-center justify-between gap-2 pb-2 border-b border-[#5C4532]/85">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {(
-              [
-                { id: 'FORMATION', label: '진형', icon: Flag },
-                { id: 'DOCTRINE', label: '진법', icon: Scroll },
-                { id: 'APPEARANCE', label: '외관', icon: Sparkles },
-              ] as const
-            ).map((t) => {
-              const Icon = t.icon;
-              const active = subTab === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => onChangeSubTab(t.id)}
-                  className={`inline-flex items-center gap-1 px-3 py-1 rounded-sm text-xs font-extrabold whitespace-nowrap cursor-pointer border ${
-                    active
-                      ? 'border-[#E6BE68] bg-gradient-to-b from-[#96733A] via-[#7A5B2A] to-[#573E1A] text-[#FFF4DA]'
-                      : 'border-[#5B4533] bg-[#2D2118] text-[#CAB79B] hover:text-[#FFF0CF]'
-                  }`}
-                >
-                  <Icon className="w-3 h-3" />
-                  <span>{t.label}</span>
-                </button>
-              );
-            })}
-          </div>
+      <div data-testid={lockedTreasureMode ? 'hero-treasure-tab' : 'hero-formation-tab'} className="flex-1 min-h-0 flex flex-col overflow-hidden">
+        {/* Top Sub-tabs: [진형] [진법] [외관] ... [↻ 초기화] (Hidden when opened via direct 보물 rail tab) */}
+        {!lockedTreasureMode && (
+          <div className="shrink-0 flex items-center justify-between gap-2 pb-2 border-b border-[#5C4532]/85">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {(
+                [
+                  { id: 'FORMATION', label: '진형', icon: Flag },
+                  { id: 'DOCTRINE', label: '진법', icon: Scroll },
+                  { id: 'APPEARANCE', label: '외관', icon: Sparkles },
+                ] as const
+              ).map((t) => {
+                const Icon = t.icon;
+                const active = subTab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => onChangeSubTab(t.id)}
+                    className={`inline-flex items-center gap-1 px-3 py-1 rounded-sm text-xs font-extrabold whitespace-nowrap cursor-pointer border ${
+                      active
+                        ? 'border-[#E6BE68] bg-gradient-to-b from-[#96733A] via-[#7A5B2A] to-[#573E1A] text-[#FFF4DA]'
+                        : 'border-[#5B4533] bg-[#2D2118] text-[#CAB79B] hover:text-[#FFF0CF]'
+                    }`}
+                  >
+                    <Icon className="w-3 h-3" />
+                    <span>{t.label}</span>
+                  </button>
+                );
+              })}
+            </div>
 
-          <button
-            type="button"
-            onClick={() => onChangeHeroFormation(hero.id, 'PURSUIT')}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm border border-[#685037] bg-[#271D15] hover:bg-[#37291E] text-[11px] font-bold text-[#DFCCA9] cursor-pointer whitespace-nowrap"
-          >
-            <RotateCcw className="w-3 h-3" />
-            <span>초기화</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => onChangeHeroFormation(hero.id, 'PURSUIT')}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm border border-[#685037] bg-[#271D15] hover:bg-[#37291E] text-[11px] font-bold text-[#DFCCA9] cursor-pointer whitespace-nowrap"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>초기화</span>
+            </button>
+          </div>
+        )}
 
         {feedback && (
           <div className="mt-2 shrink-0 px-3 py-1.5 rounded border border-[#D4A853]/65 bg-[#241B12] text-xs font-semibold text-[#F6E4BA]">
@@ -673,10 +685,15 @@ export const FormationTabPanel: React.FC<FormationTabPanelProps> = React.memo(
           </div>
         )}
 
-        {/* SubTab 3: [외관] -> 보물 · 신기 장착 보드 (Preserving hero-treasure-board & testids) */}
+        {/* SubTab 3: [외관] / [보물] -> 보물 · 신기 장착 보드 (Preserving hero-treasure-board & testids) */}
         {subTab === 'APPEARANCE' && (
-          <div data-testid="hero-treasure-board" className="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden pt-2">
-            <div className="relative overflow-hidden shrink-0 px-2.5 py-2 rounded-md bg-[#1B130C] border border-[#7E5D36] flex flex-wrap items-center justify-between gap-2">
+          <div
+            data-testid="hero-treasure-board"
+            className={`flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto overscroll-contain pr-0.5 ${
+              lockedTreasureMode ? 'pt-0.5' : 'pt-2'
+            }`}
+          >
+            <div className="relative overflow-hidden shrink-0 px-2.5 py-1.5 rounded-md bg-[#1B130C] border border-[#7E5D36] flex flex-wrap items-center justify-between gap-1.5">
               <img
                 src={BACKDROP_BARRACKS_ARMORY}
                 alt=""
@@ -691,6 +708,17 @@ export const FormationTabPanel: React.FC<FormationTabPanelProps> = React.memo(
               </div>
 
               <div className="relative z-10 flex flex-wrap items-center gap-1.5">
+                {onOpenMasterTreasure && (
+                  <button
+                    type="button"
+                    data-testid="jump-to-master-treasure-btn"
+                    onClick={onOpenMasterTreasure}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#E5BC66]/80 bg-[#3B2610] text-[10.5px] font-bold text-[#FFE8B3] cursor-pointer whitespace-nowrap"
+                  >
+                    <Crown className="w-3 h-3 text-[#F5D689]" />
+                    <span>명장 보물</span>
+                  </button>
+                )}
                 {onAutoEquipHeroGear && (
                   <button
                     type="button"
@@ -724,7 +752,7 @@ export const FormationTabPanel: React.FC<FormationTabPanelProps> = React.memo(
               </div>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain grid grid-cols-1 @lg:grid-cols-2 gap-2 pr-0.5">
+            <div className="grid grid-cols-1 @sm:grid-cols-2 gap-2">
               <div data-testid="treasure-cat-equipment" className="rounded-lg border border-[#574230] bg-[#1C140F] p-2 space-y-2">
                 <div className="text-[11px] font-extrabold text-[#F5D689] border-b border-[#3D2E21] pb-1">
                   장비 (투구 · 무기 · 장갑 · 방어구)

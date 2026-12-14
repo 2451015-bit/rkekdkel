@@ -166,6 +166,7 @@ export interface HeroRosterViewProps {
   threeExcellencies?: ThreeExcellenciesState;
   formationPresets?: Record<number, FormationPreset>;
   compact?: boolean;
+  compactLandscape?: boolean;
   onChangeOrPromoteClass: (heroId: string, classId: TroopClassId) => void;
   onPromoteHero: (heroId: string, useSeals?: boolean) => void;
   onEquipItem: (heroId: string, slot: ItemSlot, instanceId: string | undefined) => void;
@@ -241,7 +242,7 @@ export interface HeroRosterViewProps {
   ) => { ok: boolean; message: string };
 }
 
-type RailTab = 'OVERVIEW' | 'MASTER' | 'ATTR' | 'SKILL' | 'FORMATION';
+type RailTab = 'OVERVIEW' | 'MASTER' | 'ATTR' | 'SKILL' | 'FORMATION' | 'TREASURE';
 
 const RARITY_COLORS: Record<string, string> = {
   COMMON: '#B8B0A2',
@@ -303,6 +304,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   threeExcellencies,
   formationPresets,
   compact = false,
+  compactLandscape = false,
   onChangeOrPromoteClass,
   onPromoteHero,
   onEquipItem,
@@ -772,6 +774,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
     { id: 'ATTR', label: '속성', short: '속성' },
     { id: 'SKILL', label: '스킬', short: '스킬' },
     { id: 'FORMATION', label: '진형', short: '진형' },
+    { id: 'TREASURE', label: '보물', short: '보물' },
   ];
 
   // Dynamic context-aware top currency indicators matching screenshots
@@ -920,7 +923,11 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
         )}
 
         {/* Main Content: [HeroShowcasePane] + [Active Card + Right Vertical Rail] */}
-        <div className="flex-1 min-h-0 flex flex-col @md:flex-row overflow-hidden">
+        <div
+          className={`flex-1 min-h-0 flex overflow-hidden ${
+            compactLandscape ? 'flex-row' : 'flex-col @md:flex-row'
+          }`}
+        >
           <HeroShowcasePane
             hero={hero}
             heroPortraitSrc={heroPortraitSrc}
@@ -935,6 +942,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
             guojiaRejuvActive={guojiaRejuv.active}
             justPromoted={justPromotedHeroId === hero.id}
             compact={compact}
+            compactLandscape={compactLandscape}
             onOpenBio={() => setShowBioModal(true)}
             onOpenExpInfo={() => setShowRadarModal(true)}
             onGoToMaster={() => {
@@ -945,14 +953,19 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
             showRosterDrawer={showRosterDrawer}
           />
 
-          {/* Narrow Portrait Horizontal Rail (hidden on @md+) */}
-          <nav className="shrink-0 flex @md:hidden items-center gap-1 px-2 py-1 border-y border-[#5C4532] bg-[#1A120D] overflow-x-auto no-scrollbar">
+          {/* Narrow Portrait Horizontal Rail (hidden on @md+ and compact landscape) */}
+          <nav
+            className={`shrink-0 ${
+              compactLandscape ? 'hidden' : 'flex @md:hidden'
+            } items-center gap-1 px-2 py-1 border-y border-[#5C4532] bg-[#1A120D] overflow-x-auto no-scrollbar`}
+          >
             {railTabs.map((t) => {
               const active = resolvedRailTab === t.id;
               return (
                 <button
                   key={t.id}
                   type="button"
+                  data-testid={`roster-rail-mobile-${t.id.toLowerCase()}`}
                   onClick={() => setRailTab(t.id)}
                   className={`px-3 py-1 rounded-sm border text-xs font-extrabold whitespace-nowrap shrink-0 cursor-pointer ${
                     active
@@ -966,10 +979,18 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
             })}
           </nav>
 
-          {/* Right Pane: Main Bronze Card + Vertical Rail (@md+) */}
-          <div className="flex-1 min-h-0 flex gap-2 p-2 @xl:p-3 overflow-hidden">
+          {/* Right Pane: Main Bronze Card + Vertical Rail (@md+ or Compact Landscape) */}
+          <div
+            className={`flex-1 min-h-0 flex ${
+              compactLandscape ? 'gap-1.5 p-1.5' : 'gap-2 p-2 @xl:p-3'
+            } overflow-hidden`}
+          >
             {/* Active Tab Card */}
-            <div className="flex-1 min-w-0 min-h-0 rounded-sm border border-[#7E603A]/85 bg-gradient-to-b from-[#2A1F18]/92 via-[#231912]/95 to-[#1B130D]/95 p-2.5 @xl:p-3.5 flex flex-col overflow-hidden shadow-inner">
+            <div
+              className={`flex-1 min-w-0 min-h-0 rounded-sm border border-[#7E603A]/85 bg-gradient-to-b from-[#2A1F18]/92 via-[#231912]/95 to-[#1B130D]/95 ${
+                compactLandscape ? 'p-1.5' : 'p-2.5 @xl:p-3.5'
+              } flex flex-col overflow-hidden shadow-inner`}
+            >
               {resolvedRailTab === 'OVERVIEW' && (
                 <OverviewTabPanel
                   hero={hero}
@@ -1108,10 +1129,11 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                 />
               )}
 
-              {resolvedRailTab === 'FORMATION' && (
+              {(resolvedRailTab === 'FORMATION' || resolvedRailTab === 'TREASURE') && (
                 <FormationTabPanel
                   hero={hero}
-                  subTab={formationSubTab}
+                  subTab={resolvedRailTab === 'TREASURE' ? 'APPEARANCE' : formationSubTab}
+                  lockedTreasureMode={resolvedRailTab === 'TREASURE'}
                   onChangeSubTab={setFormationSubTab}
                   heroFormId={heroFormId}
                   unlockedFormations={unlockedFormations}
@@ -1128,6 +1150,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                   commandSeals={commandSeals}
                   horses={horses}
                   compact={compact}
+                  compactLandscape={compactLandscape}
                   feedback={formationFeedback}
                   onSetFeedback={setFormationFeedback}
                   onChangeHeroFormation={onChangeHeroFormation}
@@ -1140,6 +1163,14 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                   onUnequipAllHeroGear={onUnequipAllHeroGear}
                   onOpenTreasureShop={onOpenTreasureShop}
                   onOpenTroopHall={onOpenTroopHall}
+                  onOpenMasterTreasure={
+                    masterEligible
+                      ? () => {
+                          setMasterSubView('TREASURE');
+                          setRailTab('MASTER');
+                        }
+                      : undefined
+                  }
                   onOpenTroopManage={() => setShowTroopManageModal(true)}
                   onOpenFlagManage={() => setShowFlagManageModal(true)}
                   onOpenWarArtManage={() => setShowWarArtManageModal(true)}
@@ -1150,15 +1181,26 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
             </div>
 
             {/* Right Vertical Rail (@md+ / Landscape) */}
-            <aside className="hidden @md:flex flex-col gap-1.5 w-[54px] @xl:w-[62px] shrink-0">
+            <aside
+              className={`${
+                compactLandscape
+                  ? 'flex flex-col gap-1 w-[44px]'
+                  : 'hidden @md:flex flex-col gap-1.5 w-[54px] @xl:w-[62px]'
+              } shrink-0 min-h-0`}
+            >
               {railTabs.map((t) => {
                 const active = resolvedRailTab === t.id;
                 return (
                   <button
                     key={t.id}
                     type="button"
+                    data-testid={`roster-rail-${t.id.toLowerCase()}`}
                     onClick={() => setRailTab(t.id)}
-                    className={`flex-1 min-h-[54px] px-1 rounded-xs border flex items-center justify-center text-center text-[11.5px] @xl:text-xs font-extrabold leading-tight whitespace-pre-line cursor-pointer transition-all ${
+                    className={`flex-1 ${
+                      compactLandscape
+                        ? 'min-h-0 py-0.5 text-[10.5px]'
+                        : 'min-h-[42px] @xl:min-h-[54px] text-[11.5px] @xl:text-xs'
+                    } px-1 rounded-xs border flex items-center justify-center text-center font-extrabold leading-tight whitespace-pre-line cursor-pointer transition-all ${
                       active
                         ? 'border-[#F0CF7B] bg-gradient-to-b from-[#C49A3E] via-[#A9822D] to-[#7B5D1C] text-[#FFF7DA] shadow-[0_0_10px_rgba(218,176,78,0.45)]'
                         : 'border-[#6A523B] bg-gradient-to-b from-[#3A2B20] to-[#291E16] text-[#C8B8A0] hover:text-[#FFF0CF] hover:border-[#A68148]'

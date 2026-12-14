@@ -606,7 +606,7 @@ export const SkillsTabPanel: React.FC<SkillsTabPanelProps> = React.memo(
         {/* Grade Skill Book Picker Modal */}
         {bookPickerTier && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3">
-            <div className="w-full max-w-md max-h-[85vh] flex flex-col rounded-xl bg-[#221912] border-2 border-[#A68148] shadow-2xl overflow-hidden">
+            <div className="w-full max-w-md max-h-[92%] flex flex-col rounded-xl bg-[#221912] border-2 border-[#A68148] shadow-2xl overflow-hidden">
               <div className="shrink-0 px-4 py-2.5 bg-[#312318] border-b border-[#6E5333] flex items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-extrabold text-[#F5D689]">

@@ -880,7 +880,8 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                   const displayHeroes =
                     squadHeroes.length > 0 ? squadHeroes : ownedHeroes.slice(0, 5);
                   return (
-                    <div className="grid grid-cols-2 sm:grid-cols-3 @xl:grid-cols-5 gap-2">
+                    <div className="@container">
+                    <div className="grid grid-cols-1 @sm:grid-cols-2 @xl:grid-cols-3 @3xl:grid-cols-5 gap-2">
                       {displayHeroes.map((h) => {
                         const tpl = HERO_TEMPLATES[h.id];
                         if (!tpl) return null;
@@ -948,6 +949,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                           </div>
                         );
                       })}
+                    </div>
                     </div>
                   );
                 })()}
@@ -3524,7 +3526,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg max-h-[90dvh] flex flex-col rounded-xl bg-[#1C140E] border-2 border-[#C89B4F] p-4 space-y-3 shadow-2xl"
+            className="w-full max-w-lg max-h-[92%] flex flex-col rounded-xl bg-[#1C140E] border-2 border-[#C89B4F] p-4 space-y-3 shadow-2xl"
           >
             <div className="flex items-center justify-between border-b border-[#4D3A27] pb-2 shrink-0">
               <h3

@@ -85,6 +85,7 @@ interface ExpeditionViewProps {
   saveState?: GameSaveState;
   initialViewMode?: 'THEATER' | 'TOWER' | 'UNIFICATION' | 'WORLD_BOSS' | 'DUEL';
   compact?: boolean;
+  compactLandscape?: boolean;
   onRefreshMissions: () => void;
   onStartBattle: (mission: MissionDef) => void;
   onSweepMission?: (mission: MissionDef) => string;
@@ -327,6 +328,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
   saveState,
   initialViewMode,
   compact = false,
+  compactLandscape = false,
   onRefreshMissions,
   onStartBattle,
   onSweepMission,
@@ -467,13 +469,17 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
       data-testid="expedition-difficulty-hub"
       className="flex-1 min-h-0 h-full @xl:max-h-[750px] flex flex-col rounded-xl bg-[#18120D] border-2 border-[#8E6A3D]/90 shadow-2xl overflow-hidden"
     >
-      {/* Top Theater Bar (Wrap-safe on portrait mobile so Unification/WorldBoss never clip) */}
+      {/* Top Theater Bar (Wrap-safe on portrait mobile, single scrollable strip on compact landscape) */}
       <div
-        className={`shrink-0 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-[#24180F] via-[#342316] to-[#24180F] border-b-2 border-[#7E5D36] ${
-          compact ? 'px-2.5 py-1.5' : 'px-4 py-2.5'
+        className={`shrink-0 flex items-center justify-between gap-1.5 bg-gradient-to-r from-[#24180F] via-[#342316] to-[#24180F] border-b-2 border-[#7E5D36] ${
+          compactLandscape
+            ? 'px-2 py-1 overflow-x-auto no-scrollbar'
+            : compact
+            ? 'flex-wrap px-2.5 py-1.5 gap-2'
+            : 'flex-wrap px-4 py-2.5 gap-2'
         }`}
       >
-        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+        <div className={`flex items-center gap-1.5 min-w-0 ${compactLandscape ? 'flex-nowrap shrink-0' : 'flex-wrap'}`}>
           {THEATERS.map((theater) => {
             const active = viewMode === 'THEATER' && theater.id === selectedCategory;
             return (
@@ -625,31 +631,39 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
 
       {/* Main Campaign Stage: Tower / Unification / World Boss OR War Map Table */}
       {viewMode === 'TOWER' && saveState && onSweepMission ? (
-        <TowerArenaPanel
-          save={saveState}
-          compact={compact}
-          onStartBattle={onStartBattle}
-          onSweepMission={onSweepMission}
-        />
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col">
+          <TowerArenaPanel
+            save={saveState}
+            compact={compact}
+            onStartBattle={onStartBattle}
+            onSweepMission={onSweepMission}
+          />
+        </div>
       ) : viewMode === 'UNIFICATION' && saveState ? (
-        <UnificationMapPanel
-          save={saveState}
-          compact={compact}
-          onStartBattle={onStartBattle}
-        />
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col">
+          <UnificationMapPanel
+            save={saveState}
+            compact={compact}
+            onStartBattle={onStartBattle}
+          />
+        </div>
       ) : viewMode === 'WORLD_BOSS' && saveState && onClaimWorldBossMilestone ? (
-        <WorldBossPanel
-          save={saveState}
-          compact={compact}
-          onStartBattle={onStartBattle}
-          onClaimMilestone={onClaimWorldBossMilestone}
-        />
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col">
+          <WorldBossPanel
+            save={saveState}
+            compact={compact}
+            onStartBattle={onStartBattle}
+            onClaimMilestone={onClaimWorldBossMilestone}
+          />
+        </div>
       ) : viewMode === 'DUEL' && saveState && onRecordDuelResult ? (
-        <DuelArenaPanel
-          save={saveState}
-          compact={compact}
-          onRecordDuelResult={onRecordDuelResult}
-        />
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col">
+          <DuelArenaPanel
+            save={saveState}
+            compact={compact}
+            onRecordDuelResult={onRecordDuelResult}
+          />
+        </div>
       ) : (
       <div className="flex-1 min-h-0 flex flex-col overflow-y-auto overscroll-contain @xl:grid @xl:grid-cols-12 @xl:overflow-hidden">
         {/* Left War Map Canvas */}
@@ -1438,7 +1452,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
           <div
             data-testid="expedition-recon-modal"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-5xl max-h-[92vh] flex flex-col rounded-xl bg-[#1A140F] border-2 border-[#8D6C3E] shadow-2xl overflow-hidden"
+            className="w-full max-w-5xl max-h-[92%] flex flex-col rounded-xl bg-[#1A140F] border-2 border-[#8D6C3E] shadow-2xl overflow-hidden"
           >
             {/* Modal Header */}
             <div className="shrink-0 flex items-center justify-between px-4 py-2.5 border-b border-[#523E29] bg-gradient-to-r from-[#281D14] via-[#3A2B1D] to-[#281D14]">

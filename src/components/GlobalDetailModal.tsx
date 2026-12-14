@@ -388,7 +388,7 @@ export const GlobalDetailModal: React.FC = () => {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-[540px] max-h-[88vh] flex flex-col rounded-xl border-2 bg-[#16110C] shadow-[0_24px_64px_rgba(0,0,0,0.92)] overflow-hidden"
+        className="relative w-full max-w-[540px] max-h-[92%] flex flex-col rounded-xl border-2 bg-[#16110C] shadow-[0_24px_64px_rgba(0,0,0,0.92)] overflow-hidden"
         style={{ borderColor: accentColor }}
       >
         {/* Modal Header */}
@@ -530,8 +530,8 @@ export const GlobalDetailModal: React.FC = () => {
             return (
               <div className="space-y-3">
                 {/* Top Identity Row */}
-                <div className="flex gap-3 items-start rounded-lg border border-[#5A442C] bg-[#1F1711] p-3">
-                  <div className="w-24 sm:w-28 aspect-[3/4] rounded-lg overflow-hidden border-2 border-[#C89B4F] bg-[#100C09] shrink-0 shadow-lg">
+                <div className="flex gap-2.5 sm:gap-3 items-start rounded-lg border border-[#5A442C] bg-[#1F1711] p-2.5 sm:p-3">
+                  <div className="w-16 sm:w-24 aspect-[3/4] rounded-lg overflow-hidden border-2 border-[#C89B4F] bg-[#100C09] shrink-0 shadow-lg">
                     <SmartImg
                       src={portraitUrl}
                       alt={tpl.name}

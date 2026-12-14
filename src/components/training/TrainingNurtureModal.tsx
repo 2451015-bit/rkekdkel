@@ -197,7 +197,7 @@ export const TrainingNurtureModal: React.FC<TrainingNurtureModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-4xl max-h-[92vh] flex items-stretch gap-2"
+        className="relative w-full max-w-4xl max-h-[92%] flex items-stretch gap-2"
       >
         <div className="flex-1 rounded-xl border-2 border-[#B38B4D] bg-gradient-to-b from-[#2E2218] to-[#1B130D] shadow-2xl flex flex-col overflow-hidden">
           {/* Header */}

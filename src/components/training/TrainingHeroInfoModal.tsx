@@ -224,7 +224,7 @@ export const TrainingHeroInfoModal: React.FC<TrainingHeroInfoModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl max-h-[92vh] rounded-xl border-2 border-[#B38B4D] bg-gradient-to-b from-[#2B2017] to-[#1A130D] shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-4xl max-h-[92%] rounded-xl border-2 border-[#B38B4D] bg-gradient-to-b from-[#2B2017] to-[#1A130D] shadow-2xl flex flex-col overflow-hidden"
       >
         {/* Top Title Header */}
         <div className="px-4 py-2.5 border-b border-[#6C5030] bg-gradient-to-r from-[#382719] via-[#46311F] to-[#382719] flex items-center justify-between">

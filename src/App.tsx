@@ -1790,6 +1790,7 @@ export default function App() {
 
   const isNarrowMobile = logicalW < 768;
   const isCompactLandscape = logicalH < 520;
+  const isPortraitPhone = isNarrowMobile && !isCompactLandscape;
   const isPhoneViewport = logicalW < 960 || logicalH < 520;
 
   const latestSaveRef = useRef<GameSaveState>(save);
@@ -9060,7 +9061,7 @@ export default function App() {
 
   const isFixedViewportContent = Boolean(
     activeBattle ||
-      (!isNarrowMobile && save.started && (activeTab === 'ROSTER' || activeTab === 'EXPEDITION'))
+      (!isPortraitPhone && save.started && (activeTab === 'ROSTER' || activeTab === 'EXPEDITION'))
   );
 
   return (
@@ -9075,6 +9076,7 @@ export default function App() {
         data-testid="app-landscape-shell"
         data-forced-landscape={forcedLandscape ? 'true' : 'false'}
         data-rotated={shouldRotateLandscape ? 'true' : 'false'}
+        data-compact-landscape={isCompactLandscape ? 'true' : 'false'}
         style={stageStyle}
         className="@container overflow-hidden bg-[#100D0A] text-[#EAE2D6] flex flex-col"
       >
@@ -9110,11 +9112,15 @@ export default function App() {
                 <span>군웅전</span>
               </button>
 
-              {/* Zone 2: Horizontal Desktop/Tablet Framed Game Nav Medallions (Bottom Tab Bar on <768px portrait mobile) */}
-              {!isNarrowMobile ? (
+              {/* Zone 2: Horizontal Desktop/Tablet/Landscape Framed Game Nav Medallions (Bottom Tab Bar only on portrait phones) */}
+              {!isPortraitPhone ? (
                 <nav
                   className={`flex items-center font-semibold overflow-x-auto no-scrollbar min-w-0 py-0.5 ${
-                    isPhoneViewport ? 'gap-1 text-[11px]' : 'gap-1.5 text-xs'
+                    isCompactLandscape
+                      ? 'gap-1 text-[10.5px]'
+                      : isPhoneViewport
+                      ? 'gap-1 text-[11px]'
+                      : 'gap-1.5 text-xs'
                   }`}
                 >
                   {NAV_ITEMS.map((item) => {
@@ -9127,8 +9133,12 @@ export default function App() {
                           if (item.id === 'EXPEDITION') setExpeditionViewMode(undefined);
                           setActiveTab(item.id);
                         }}
-                        className={`inline-flex items-center gap-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 ${
-                          isPhoneViewport ? 'px-2 py-1' : 'px-2.5 py-1.5'
+                        className={`inline-flex items-center gap-1 rounded-lg border transition-all whitespace-nowrap shrink-0 ${
+                          isCompactLandscape
+                            ? 'px-1.5 py-0.5'
+                            : isPhoneViewport
+                            ? 'px-2 py-1'
+                            : 'px-2.5 py-1.5 gap-1.5'
                         } ${
                           active
                             ? 'border-[#E7B963] bg-gradient-to-b from-[#543D23] via-[#3B2A18] to-[#271B0F] text-[#FFF3D2] shadow-[0_3px_10px_rgba(212,168,83,0.28)] font-extrabold'
@@ -9166,7 +9176,9 @@ export default function App() {
                   onClick={() => setForcedLandscape((v) => !v)}
                   title="화면 비율이 세로일 때도 강제 가로모드로 전환합니다"
                   className={`inline-flex items-center gap-1 rounded-lg border font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                    isPhoneViewport ? 'px-2.5 py-1.5 text-xs' : 'px-2.5 py-1.5 text-xs'
+                    isCompactLandscape
+                      ? 'px-2 py-1 text-[11px]'
+                      : 'px-2.5 py-1.5 text-xs'
                   } ${
                     forcedLandscape
                       ? 'bg-[#1D352B] border-[#4CA97E]/80 text-[#9CF0C4]'
@@ -9180,7 +9192,11 @@ export default function App() {
                   disabled={Boolean(activeBattle)}
                   onClick={() => setShowRecruit(true)}
                   className={`inline-flex items-center rounded-lg font-extrabold transition-all whitespace-nowrap shrink-0 ${
-                    isPhoneViewport ? 'gap-1 px-3 py-1.5 text-xs' : 'gap-1.5 px-3.5 py-1.5 text-xs'
+                    isCompactLandscape
+                      ? 'gap-1 px-2 py-1 text-[11px]'
+                      : isPhoneViewport
+                      ? 'gap-1 px-3 py-1.5 text-xs'
+                      : 'gap-1.5 px-3.5 py-1.5 text-xs'
                   } ${
                     activeBattle
                       ? 'bg-[#28211A] text-[#6E604F] cursor-not-allowed'
@@ -9188,7 +9204,7 @@ export default function App() {
                   }`}
                 >
                   <UserPlus className="w-3.5 h-3.5" />
-                  명장 등용
+                  {isCompactLandscape ? '등용' : '명장 등용'}
                 </button>
               </div>
             </div>
@@ -9200,24 +9216,22 @@ export default function App() {
         <div className="border-b border-[#463421] bg-gradient-to-r from-[#130E0A] via-[#1B140E] to-[#130E0A] shrink-0">
           <div
             className={`max-w-[1360px] mx-auto flex ${
-              isNarrowMobile
+              isPortraitPhone
                 ? 'flex-col items-stretch px-3 py-1.5 gap-1 text-xs'
                 : isCompactLandscape
-                ? 'items-center justify-between overflow-x-auto no-scrollbar px-2.5 py-1 gap-2 text-[11px]'
+                ? 'items-center justify-between overflow-x-auto no-scrollbar px-2 py-0.5 gap-1.5 text-[10.5px]'
                 : 'items-center justify-between overflow-x-auto no-scrollbar px-5 py-1.5 gap-2.5 text-xs'
             }`}
           >
             <div
-              className={`flex flex-wrap items-center font-mono-num text-[#CBB99F] ${
-                isNarrowMobile
-                  ? 'gap-1.5'
-                  : isPhoneViewport
-                  ? 'gap-1.5 whitespace-nowrap shrink-0'
-                  : 'gap-1.5 whitespace-nowrap shrink-0'
+              className={`flex items-center font-mono-num text-[#CBB99F] ${
+                isPortraitPhone
+                  ? 'flex-wrap gap-1.5'
+                  : 'gap-1 whitespace-nowrap shrink-0'
               }`}
             >
-              {!isNarrowMobile && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#211810] border border-[#4E3B25]">
+              {!isPortraitPhone && (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#211810] border border-[#4E3B25]">
                   {!isPhoneViewport && (
                     <span className="text-[#D4A853] font-sans font-bold">
                       {formatThreeKingdomsCalendar(save.day)} ·
@@ -9266,9 +9280,9 @@ export default function App() {
 
             <div
               className={`flex items-center ${
-                isNarrowMobile
+                isPortraitPhone
                   ? 'overflow-x-auto no-scrollbar gap-1.5 py-0.5'
-                  : `shrink-0 ${isCompactLandscape ? 'gap-1' : isPhoneViewport ? 'gap-1.5' : 'gap-1.5'}`
+                  : `shrink-0 ${isCompactLandscape ? 'gap-1' : 'gap-1.5'}`
               }`}
             >
               {save.canAdvanceDay && (
@@ -9418,6 +9432,7 @@ export default function App() {
               trainingGlobalUnlocks={save.trainingGlobalUnlocks}
               unlockedFormations={save.unlockedFormations ?? STARTER_UNLOCKED_FORMATIONS}
               compact={isPhoneViewport}
+              compactLandscape={isCompactLandscape}
               forcedLandscape={forcedLandscape}
               onToggleForcedLandscape={() => setForcedLandscape((v) => !v)}
               onFinishBattle={handleFinishBattle}
@@ -9590,6 +9605,7 @@ export default function App() {
                   saveState={save}
                   initialViewMode={expeditionViewMode}
                   compact={isPhoneViewport}
+                  compactLandscape={isCompactLandscape}
                   onChangeRationMode={handleChangeRationMode}
                   onRefreshMissions={() => {
                     playSfx('select');
@@ -9647,6 +9663,7 @@ export default function App() {
                   threeExcellencies={save.threeExcellencies}
                   trainingGlobalUnlocks={save.trainingGlobalUnlocks}
                   compact={isPhoneViewport}
+                  compactLandscape={isCompactLandscape}
                   onChangeOrPromoteClass={handleChangeOrPromoteClass}
                   onPromoteHero={handlePromoteHeroGrade}
                   onEquipItem={handleEquipItem}
@@ -10001,8 +10018,8 @@ export default function App() {
         </div>
       </main>
 
-      {/* Portrait Mobile Sticky Bottom Navigation Bar */}
-      {isNarrowMobile && save.started && !activeBattle && (
+      {/* Portrait Mobile Sticky Bottom Navigation Bar (never in compact landscape) */}
+      {isPortraitPhone && save.started && !activeBattle && (
         <nav
           data-testid="mobile-bottom-nav"
           className="shrink-0 grid grid-cols-9 border-t border-[#4B3926] bg-[#14100C] z-30 pb-[env(safe-area-inset-bottom)]"
@@ -10147,9 +10164,9 @@ export default function App() {
           onClose={() => setShowEventModal(false)}
         />
       )}
+      <GlobalDetailModal />
       </div>
     </div>
-    <GlobalDetailModal />
     </DetailInspectProvider>
   );
 }

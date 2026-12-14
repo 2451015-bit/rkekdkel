@@ -249,7 +249,7 @@ export const WarLedgerModal: React.FC<WarLedgerModalProps> = ({
       <div
         data-testid="war-ledger-modal"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl max-h-[92vh] flex flex-col rounded-xl bg-[#18130E] border-2 border-[#8D6C3E] shadow-2xl overflow-hidden"
+        className="w-full max-w-4xl max-h-[92%] flex flex-col rounded-xl bg-[#18130E] border-2 border-[#8D6C3E] shadow-2xl overflow-hidden"
       >
         {/* Header */}
         <div className="relative overflow-hidden shrink-0 flex items-center justify-between gap-3 px-4 py-3 border-b border-[#4C3926] bg-[#1D140D]">

@@ -125,7 +125,7 @@ export const TreasureSkillModal: React.FC<TreasureSkillModalProps> = ({
     >
       <div
         data-testid="treasure-skill-modal"
-        className="relative w-full max-w-[680px] max-h-[88vh] flex flex-col rounded-md overflow-hidden border-2"
+        className="relative w-full max-w-[680px] max-h-[92%] flex flex-col rounded-md overflow-hidden border-2"
         style={{
           borderColor: rarityStyle.border,
           boxShadow: rarityStyle.glow,
@@ -325,7 +325,7 @@ export const TreasureDetailModal: React.FC<TreasureDetailModalProps> = ({
     >
       <div
         data-testid="treasure-detail-modal"
-        className="relative w-full max-w-[440px] max-h-[88vh] flex flex-col rounded-md overflow-hidden border-2"
+        className="relative w-full max-w-[440px] max-h-[92%] flex flex-col rounded-md overflow-hidden border-2"
         style={{
           borderColor: rarityMeta.border,
           boxShadow: rarityMeta.glow,

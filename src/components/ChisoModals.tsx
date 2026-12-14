@@ -408,7 +408,7 @@ export const ChisoMarketModal: React.FC<ChisoMarketModalProps> = ({
       <div
         data-testid="chiso-market-modal"
         onClick={(e) => e.stopPropagation()}
-        className="@container w-full max-w-4xl max-h-[94dvh] flex flex-col rounded-xl bg-gradient-to-b from-[#2E2218] via-[#261C14] to-[#1D150F] border-2 border-[#8D6E45] shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden text-[#F4E6CE]"
+        className="@container w-full max-w-4xl max-h-[92%] flex flex-col rounded-xl bg-gradient-to-b from-[#2E2218] via-[#261C14] to-[#1D150F] border-2 border-[#8D6E45] shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden text-[#F4E6CE]"
       >
         {/* Header Bar */}
         <div className="shrink-0 relative flex items-center justify-between px-3 py-2 sm:px-4 sm:py-2.5 bg-gradient-to-r from-[#2A1E15] via-[#3A2B1E] to-[#2A1E15] border-b border-[#7B5D38]">
@@ -1035,7 +1035,7 @@ export const ChisoNationalRelicModal: React.FC<ChisoNationalRelicModalProps> = (
       <div
         data-testid="chiso-gukgi-modal"
         onClick={(e) => e.stopPropagation()}
-        className="@container w-full max-w-5xl max-h-[94dvh] flex flex-col rounded-xl bg-gradient-to-b from-[#2E2218] via-[#261C14] to-[#1D150F] border-2 border-[#8D6E45] shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden text-[#F4E6CE]"
+        className="@container w-full max-w-5xl max-h-[92%] flex flex-col rounded-xl bg-gradient-to-b from-[#2E2218] via-[#261C14] to-[#1D150F] border-2 border-[#8D6E45] shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden text-[#F4E6CE]"
       >
         {/* Header */}
         <div className="shrink-0 flex items-center justify-between px-3 py-2 sm:px-4 sm:py-2.5 bg-gradient-to-r from-[#2A1E15] via-[#3A2B1E] to-[#2A1E15] border-b border-[#7B5D38]">
@@ -1680,7 +1680,7 @@ export const ChisoWarehouseModal: React.FC<ChisoWarehouseModalProps> = ({
       <div
         data-testid="chiso-warehouse-modal"
         onClick={(e) => e.stopPropagation()}
-        className="@container w-full max-w-4xl max-h-[94dvh] flex flex-col rounded-xl bg-gradient-to-b from-[#2E2218] via-[#261C14] to-[#1D150F] border-2 border-[#8D6E45] shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden text-[#F4E6CE]"
+        className="@container w-full max-w-4xl max-h-[92%] flex flex-col rounded-xl bg-gradient-to-b from-[#2E2218] via-[#261C14] to-[#1D150F] border-2 border-[#8D6E45] shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden text-[#F4E6CE]"
       >
         {/* Title Bar */}
         <div className="shrink-0 flex items-center justify-between px-3 py-2 sm:px-4 sm:py-2.5 bg-gradient-to-r from-[#2A1E15] via-[#3A2B1E] to-[#2A1E15] border-b border-[#7B5D38]">
@@ -2099,7 +2099,7 @@ export const ChisoGijingakModal: React.FC<ChisoGijingakModalProps> = ({
       <div
         data-testid="chiso-gijingak-modal"
         onClick={(e) => e.stopPropagation()}
-        className="@container w-full max-w-4xl max-h-[94dvh] flex flex-col rounded-xl bg-gradient-to-b from-[#2E2218] via-[#261C14] to-[#1D150F] border-2 border-[#8D6E45] shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden text-[#F4E6CE]"
+        className="@container w-full max-w-4xl max-h-[92%] flex flex-col rounded-xl bg-gradient-to-b from-[#2E2218] via-[#261C14] to-[#1D150F] border-2 border-[#8D6E45] shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden text-[#F4E6CE]"
       >
         <div className="shrink-0 flex items-center justify-between px-3 py-2 sm:px-4 sm:py-2.5 bg-gradient-to-r from-[#2A1E15] via-[#3A2B1E] to-[#2A1E15] border-b border-[#7B5D38]">
           <div className="flex items-center gap-2 min-w-0">
@@ -2666,7 +2666,7 @@ export const ChisoSeonoModal: React.FC<ChisoSeonoModalProps> = ({
       <div
         data-testid="chiso-seono-modal"
         onClick={(e) => e.stopPropagation()}
-        className="@container w-full max-w-4xl max-h-[94dvh] flex flex-col rounded-xl bg-gradient-to-b from-[#2E2218] via-[#261C14] to-[#1D150F] border-2 border-[#8D6E45] shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden text-[#F4E6CE]"
+        className="@container w-full max-w-4xl max-h-[92%] flex flex-col rounded-xl bg-gradient-to-b from-[#2E2218] via-[#261C14] to-[#1D150F] border-2 border-[#8D6E45] shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden text-[#F4E6CE]"
       >
         <div className="shrink-0 flex items-center justify-between px-3 py-2 sm:px-4 sm:py-2.5 bg-gradient-to-r from-[#2A1E15] via-[#3A2B1E] to-[#2A1E15] border-b border-[#7B5D38]">
           <div className="flex items-center gap-2 min-w-0">
