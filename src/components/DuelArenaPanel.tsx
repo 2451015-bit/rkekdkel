@@ -182,16 +182,19 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
       const isFirstClear = res.victory && !clearedSet.has(selectedStage.id);
       const canClaimDaily = res.victory && dailyRemaining > 0;
       const earnedBundle = !res.victory
-        ? { gold: Math.round((selectedStage.dailyRepeatReward.gold ?? 300) * 0.35), fame: 20 }
+        ? { gold: Math.round((selectedStage.dailyRepeatReward.gold ?? 300) * 0.35), fame: 20, trainingTokens: 3 }
         : isFirstClear
         ? selectedStage.firstClearReward
         : canClaimDaily
         ? selectedStage.dailyRepeatReward
-        : { fame: 25 };
+        : { fame: 25, trainingTokens: 4 };
 
-      rewardSummaryLabel = formatRewardBundleLabel(earnedBundle);
+      const heroExpGain = res.victory ? 65 + selectedStage.order * 18 : 25;
+      const bookExpGain = res.victory ? 40 + selectedStage.order * 10 : 12;
+
+      rewardSummaryLabel = `${formatRewardBundleLabel(earnedBundle)} · 장수EXP +${heroExpGain} · 병서EXP +${bookExpGain}`;
       if (res.victory && !isFirstClear && !canClaimDaily) {
-        rewardSummaryLabel = '일일 상금 횟수 소진 · 명예 위명 +25';
+        rewardSummaryLabel = `일일 상금 소진 · 위명 +25 · 연무 증표 +4 · 장수EXP +${heroExpGain} · 병서EXP +${bookExpGain}`;
       }
 
       onRecordDuelResult({
@@ -202,8 +205,8 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
         isFirstClear,
         turnsTaken: duelState.turn,
         reward: earnedBundle,
-        heroExp: res.victory ? 65 + selectedStage.order * 18 : 25,
-        bookExp: res.victory ? 40 + selectedStage.order * 10 : 12,
+        heroExp: heroExpGain,
+        bookExp: bookExpGain,
       });
     }
 
@@ -260,10 +263,10 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
   return (
     <div
       data-testid="duel-arena-panel"
-      className="flex-1 min-h-0 flex flex-col overflow-y-auto overscroll-contain @xl:grid @xl:grid-cols-12 @xl:overflow-hidden"
+      className="flex-1 min-h-0 flex flex-col @xl:grid @xl:grid-cols-12 @xl:h-[78vh] @xl:min-h-[600px] @xl:max-h-[840px] @xl:overflow-hidden rounded-xl border-2 border-[#7E5D36] bg-[#16110D] shadow-xl"
     >
       {/* Left 7 Cols: Prestige Header + 10-Stage Duel Ladder */}
-      <div className="shrink-0 max-h-[320px] sm:max-h-[360px] @xl:max-h-none @xl:col-span-7 flex flex-col min-h-0 border-b @xl:border-b-0 @xl:border-r border-[#57422B] bg-gradient-to-b from-[#130E0B] via-[#17120E] to-[#110D0A]">
+      <div className="shrink-0 max-h-[300px] sm:max-h-[340px] @xl:max-h-none @xl:col-span-7 flex flex-col min-h-0 border-b @xl:border-b-0 @xl:border-r border-[#57422B] bg-gradient-to-b from-[#130E0B] via-[#17120E] to-[#110D0A]">
         <div
           className={`relative overflow-hidden shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-[#5D4329] bg-[#19130D] ${
             compact ? 'px-2.5 py-1.5' : 'px-4 py-3'
@@ -403,12 +406,12 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
 
       {/* Right 5 Cols: Hero Selection & Live 1:1 Duel Ring */}
       <div
-        className={`@xl:col-span-5 flex flex-col justify-between @xl:min-h-0 @xl:overflow-y-auto overscroll-contain bg-gradient-to-b from-[#231B14] via-[#1C1610] to-[#15110C] ${
-          compact ? 'p-2.5 gap-2' : 'p-4 @2xl:p-5 gap-3'
+        className={`@xl:col-span-5 flex flex-col min-h-0 overflow-hidden bg-gradient-to-b from-[#231B14] via-[#1C1610] to-[#15110C] ${
+          compact ? 'p-2.5 gap-2' : 'p-4 @2xl:p-5 gap-2.5'
         }`}
       >
         {/* Stage Header */}
-        <div className="border-b border-[#4A3828] pb-2 space-y-1">
+        <div className="shrink-0 border-b border-[#4A3828] pb-2 space-y-1">
           <div className="flex items-center justify-between gap-2 text-[11px]">
             <span className="font-bold text-[#F2C15A]">
               제 {selectedStage.order}관문 · {selectedStage.subtitle}
@@ -449,7 +452,7 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
 
         {/* Hero Selector (when duel not running) */}
         {!duelState && activeCandidate && (
-          <div className="space-y-2.5 flex-1 min-h-0 flex flex-col">
+          <div className="space-y-2.5 flex-1 min-h-0 overflow-y-auto overscroll-contain pr-0.5">
             <div className="rounded-lg border border-[#54402D] bg-[#16110C] p-2.5 space-y-2">
               <div className="flex items-center justify-between text-[11px]">
                 <span className="font-bold text-[#F3D792]">출전 장수 선택</span>
@@ -618,6 +621,7 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
                 {stageCleared
                   ? formatRewardBundleLabel(selectedStage.dailyRepeatReward)
                   : formatRewardBundleLabel(selectedStage.firstClearReward)}
+                {' · '}장수EXP +{65 + selectedStage.order * 18} · 병서EXP +{40 + selectedStage.order * 10}
               </div>
               <div className="text-[10.5px] text-[#9F8F78]">
                 상성: 맹공 강타 ▶ 책략 파쇄 ▶ 철벽 반격 ▶ 맹공 강타 · 기력 100 도달 시 필살기 발동
@@ -628,7 +632,7 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
 
         {/* Active / Finished Duel Ring */}
         {duelState && activeCandidate && (
-          <div className="flex-1 min-h-0 flex flex-col gap-2">
+          <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
             {/* Combatant HP & SP Bars inside Painted Arena Ring */}
             <div className="relative overflow-hidden rounded-xl border-2 border-[#7E5D36] bg-[#120D0A] p-2.5 shadow-lg">
               <SmartImg
@@ -760,7 +764,7 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
             </div>
 
             {/* Turn-by-turn Combat Log */}
-            <div className="flex-1 min-h-[110px] max-h-[210px] rounded-lg bg-[#110D09] border border-[#3B2D1F] p-2.5 overflow-y-auto overscroll-contain space-y-1 text-[11px] text-[#E6D7BA]">
+            <div className="flex-1 min-h-[96px] rounded-lg bg-[#110D09] border border-[#3B2D1F] p-2.5 overflow-y-auto overscroll-contain space-y-1 text-[11px] text-[#E6D7BA]">
               {duelState.logs.map((line, idx) => (
                 <div
                   key={idx}
@@ -781,7 +785,7 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
 
             {/* Stance Controls or Outcome Banner */}
             {!duelState.finished ? (
-              <div className="space-y-1.5">
+              <div className="shrink-0 space-y-1.5">
                 <div className="grid grid-cols-3 gap-1.5">
                   <button
                     type="button"
@@ -911,7 +915,7 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
 
         {/* Pre-duel Start Buttons */}
         {!duelState && (
-          <div className="pt-2 border-t border-[#423222]">
+          <div className="shrink-0 pt-2 border-t border-[#423222] bg-[#16110D]/80">
             {stageUnlocked ? (
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -919,9 +923,9 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
                   data-testid="duel-arena-start-btn"
                   disabled={!activeCandidate}
                   onClick={() => startDuel(false)}
-                  className="py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] hover:brightness-110 text-[#17110A] font-black text-xs @xl:text-sm flex items-center justify-center gap-1.5 shadow-lg cursor-pointer"
+                  className="py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] hover:brightness-110 text-[#17110A] font-black text-xs @xl:text-sm flex items-center justify-center gap-1.5 shadow-lg cursor-pointer whitespace-nowrap"
                 >
-                  <Swords className="w-4 h-4" />
+                  <Swords className="w-4 h-4 shrink-0" />
                   <span>수동 일기토 개시</span>
                 </button>
                 <button
@@ -929,9 +933,9 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
                   data-testid="duel-arena-auto-btn"
                   disabled={!activeCandidate}
                   onClick={() => startDuel(true)}
-                  className="py-2.5 px-3 rounded-xl border border-[#8D6C3E] bg-[#261D14] hover:bg-[#35281C] text-[#F5DFB0] font-bold text-xs @xl:text-sm flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="py-2.5 px-3 rounded-xl border border-[#8D6C3E] bg-[#261D14] hover:bg-[#35281C] text-[#F5DFB0] font-bold text-xs @xl:text-sm flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
-                  <Play className="w-4 h-4 text-[#F2C15A]" />
+                  <Play className="w-4 h-4 text-[#F2C15A] shrink-0" />
                   <span>자동 일기토</span>
                 </button>
               </div>

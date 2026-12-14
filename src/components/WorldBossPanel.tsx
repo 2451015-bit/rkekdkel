@@ -7,7 +7,6 @@ import {
   FORMATIONS,
   SUPPLY_ART,
   TROOP_CLASSES,
-  WEATHER_INFO,
 } from '../data/gameData';
 import { formatRewardBundleLabel } from '../data/progressionData';
 import {
@@ -69,7 +68,7 @@ export const WorldBossPanel: React.FC<WorldBossPanelProps> = ({
   return (
     <div
       data-testid="world-boss-panel"
-      className="flex-1 min-h-0 flex flex-col overflow-y-auto overscroll-contain @xl:grid @xl:grid-cols-12 @xl:overflow-hidden"
+      className="flex-1 min-h-0 flex flex-col overflow-y-auto overscroll-contain @xl:grid @xl:grid-cols-12 @xl:h-[78vh] @xl:min-h-[600px] @xl:max-h-[840px] @xl:overflow-hidden rounded-xl border-2 border-[#7E5D36] bg-[#16110D] shadow-xl"
     >
       {/* Left 7 Cols: Rotating Boss Spotlight & 5 Cumulative Milestones */}
       <div className="@xl:col-span-7 flex flex-col @xl:min-h-0 border-b @xl:border-b-0 @xl:border-r border-[#57422B] bg-gradient-to-b from-[#1A1010] via-[#17110E] to-[#110D0A]">
@@ -309,7 +308,7 @@ export const WorldBossPanel: React.FC<WorldBossPanelProps> = ({
             <div className="flex items-center justify-between text-[11px]">
               <span className="font-bold text-[#F06A59]">패왕 토벌 작전실</span>
               <span className="font-mono-num text-[#E5BC66]">
-                기상 {WEATHER_INFO[todayBoss.weather].name} · {enemyFormName}
+                적 진형 {enemyFormName}
               </span>
             </div>
             <h2 className={`${compact ? 'text-sm' : 'text-lg'} font-bold text-[#F8EBD2] truncate`}>

@@ -9,6 +9,15 @@ import {
   Wand2,
 } from 'lucide-react';
 import {
+  PolarAngleAxis,
+  PolarGrid,
+  PolarRadiusAxis,
+  Radar,
+  RadarChart,
+  ResponsiveContainer,
+  Tooltip,
+} from 'recharts';
+import {
   ELEMENT_INFO,
   FORMATIONS,
   HERO_PRIMARY_RIVAL,
@@ -313,6 +322,65 @@ export const OverviewTabPanel: React.FC<OverviewTabPanelProps> = React.memo(
                   </span>
                 </div>
               </div>
+
+              {/* Recharts Dynamic Stat Radar Chart (STR / INT / LDR / AGI) */}
+              {(() => {
+                const maxStatDomain = Math.max(100, core.str, core.int, core.ldr, core.agi);
+                const radarData = [
+                  { stat: '무력(STR)', value: core.str, fullMark: maxStatDomain },
+                  { stat: '지력(INT)', value: core.int, fullMark: maxStatDomain },
+                  { stat: '통솔(LDR)', value: core.ldr, fullMark: maxStatDomain },
+                  { stat: '민첩(AGI)', value: core.agi, fullMark: maxStatDomain },
+                ];
+                return (
+                  <div
+                    data-testid="hero-stats-recharts"
+                    className="rounded border border-[#4D3A29] bg-[#16100B]/90 px-2 pt-1.5 pb-1"
+                  >
+                    <div className="flex items-center justify-between text-[10px] text-[#C8B18B] px-1">
+                      <span className="font-bold text-[#E8CF9C]">장수 능력치 분포 (무력·지력·통솔·민첩)</span>
+                      <span className="font-mono-num text-[#6ED484]">
+                        합계 {(core.str + core.int + core.ldr + core.agi).toLocaleString()}
+                      </span>
+                    </div>
+                    <div className={compact ? 'h-36 w-full' : 'h-44 w-full'}>
+                      <ResponsiveContainer width="100%" height="100%">
+                        <RadarChart cx="50%" cy="50%" outerRadius="68%" data={radarData}>
+                          <PolarGrid stroke="#4E3B29" />
+                          <PolarAngleAxis
+                            dataKey="stat"
+                            tick={{ fill: '#E8CF9C', fontSize: 10.5, fontWeight: 700 }}
+                          />
+                          <PolarRadiusAxis
+                            angle={90}
+                            domain={[0, maxStatDomain]}
+                            tick={false}
+                            axisLine={false}
+                          />
+                          <Radar
+                            name={tpl.name}
+                            dataKey="value"
+                            stroke="#E6BE68"
+                            strokeWidth={2}
+                            fill="#5BE07A"
+                            fillOpacity={0.32}
+                            isAnimationActive={false}
+                          />
+                          <Tooltip
+                            contentStyle={{
+                              backgroundColor: '#19120C',
+                              border: '1px solid #8A6B3F',
+                              borderRadius: '6px',
+                              fontSize: '11px',
+                              color: '#FFF4DA',
+                            }}
+                          />
+                        </RadarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
+                );
+              })()}
             </section>
 
             {/* Section 2: 스킬 (compact crimson/gold badge chips matching IMG_8782) */}

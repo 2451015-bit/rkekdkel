@@ -8426,6 +8426,12 @@ export function getElementMultiplier(
   return { mult, relation };
 }
 
+export function getWeatherHealMultiplier(weather: WeatherType): number {
+  if (weather === 'RAIN') return 1.1;
+  if (weather === 'SNOW') return 0.9;
+  return 1.0;
+}
+
 export function manhattanDist(ax: number, ay: number, bx: number, by: number): number {
   return Math.abs(ax - bx) + Math.abs(ay - by);
 }
@@ -9189,7 +9195,7 @@ export function previewAttackDamage(params: {
   const hasRivalryBonus = Boolean(pairBond?.isHistoricalRival);
   if (hasRivalryBonus) atkBonusMult += 0.15;
 
-  // Weather fog & adverse-weather mitigation (명사수 특성 · 백우선·곤륜태청선 · 국기3 천기순응)
+  // Weather fog/wind/rain/snow & adverse-weather mitigation (명사수 특성 · 백우선·곤륜태청선 · 국기3 천기순응)
   const hasFeatherFan =
     unitHasWeapon(attacker, 'wpn_feather_fan') ||
     unitHasWeapon(attacker, 'wpn_mythic_kunlun_fan');
@@ -9201,6 +9207,19 @@ export function previewAttackDamage(params: {
     !hasFeatherFan
   ) {
     atkBonusMult *= 0.9 + 0.1 * weatherReductionRatio;
+  }
+  if (weather === 'WIND' && isMagic) {
+    atkBonusMult += 0.05;
+  }
+  if (weather === 'RAIN') {
+    if (isMagic) {
+      atkBonusMult += 0.08;
+    } else if (atkCls.family === 'CAVALRY' && !hasFeatherFan) {
+      atkBonusMult *= 0.9 + 0.1 * weatherReductionRatio;
+    }
+  }
+  if (weather === 'SNOW' && !isMagic && !hasFeatherFan) {
+    atkBonusMult *= 0.92 + 0.08 * weatherReductionRatio;
   }
 
   const troopCheck = getTroopMultiplier(attacker.troopClass, defender.troopClass);
@@ -9534,6 +9553,7 @@ export function previewAttackDamage(params: {
       if (sup > hohyoCritSuppress) hohyoCritSuppress = sup;
     }
   }
+  const windCritBonus = weather === 'WIND' ? 3 : 0;
   const adjustedCritRate =
     liveCrit.critRate === 100 || liveCrit.critRate === 80 || liveCrit.critRate === 0
       ? liveCrit.critRate
@@ -9541,7 +9561,7 @@ export function previewAttackDamage(params: {
           0,
           Math.min(
             regSkillCapBoost,
-            liveCrit.critRate + formMatchup.critMod + hopyogiCritMod + pajinCritMod - hohyoCritSuppress
+            liveCrit.critRate + windCritBonus + formMatchup.critMod + hopyogiCritMod + pajinCritMod - hohyoCritSuppress
           )
         );
 
@@ -9586,8 +9606,9 @@ export function getReachableTiles(params: {
   cols: number;
   rows: number;
   budgetOverride?: number;
+  weather?: WeatherType;
 }): Set<string> {
-  const { unit, units, tiles, cols, rows, budgetOverride } = params;
+  const { unit, units, tiles, cols, rows, budgetOverride, weather } = params;
   const set = new Set<string>();
   if (unit.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) return set;
 
@@ -9616,10 +9637,19 @@ export function getReachableTiles(params: {
     unitHasTreasure(unit, 'shp_mengchong_ram') ||
     unitHasTreasure(unit, 'shp_zouge_skiff');
 
+  const snowPenalty =
+    weather === 'SNOW' &&
+    !isBaekmaFreeMove &&
+    !isHorseRoughIgnore &&
+    !hasRoughTreasureMove &&
+    !unit.debuffMitigation?.slowPenaltyIgnore
+      ? 1
+      : 0;
+
   const budget =
     typeof budgetOverride === 'number'
       ? Math.max(0, budgetOverride)
-      : Math.max(1, unit.stats.moveRange + xiliangPlainBonus - slowPenalty);
+      : Math.max(1, unit.stats.moveRange + xiliangPlainBonus - slowPenalty - snowPenalty);
 
   if (budget <= 0) return set;
 
@@ -10158,14 +10188,15 @@ export function getUnitThreatEnvelope(params: {
   tiles: TerrainType[][];
   cols: number;
   rows: number;
+  weather?: WeatherType;
 }): UnitThreatEnvelope {
-  const { unit, units, tiles, cols, rows } = params;
+  const { unit, units, tiles, cols, rows, weather } = params;
   const curTerrain = tiles[unit.y]?.[unit.x] ?? 'PLAIN';
   const maxBasicRange = getEffectiveAttackRange(unit, curTerrain);
   const isIncapacitated = unit.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION');
   const moveTiles = isIncapacitated
     ? new Set<string>()
-    : getReachableTiles({ unit, units, tiles, cols, rows });
+    : getReachableTiles({ unit, units, tiles, cols, rows, weather });
 
   const skillIds = [
     ...(isMasterEligibleHero(unit.heroId) ? [getMasterSkillMeta(unit.heroId).id] : []),
@@ -10244,18 +10275,19 @@ export function getAllEnemyThreatTiles(params: {
   tiles: TerrainType[][];
   cols: number;
   rows: number;
+  weather?: WeatherType;
 }): {
   attackThreat: Set<string>;
   skillThreat: Set<string>;
 } {
-  const { units, tiles, cols, rows } = params;
+  const { units, tiles, cols, rows, weather } = params;
   const attackThreat = new Set<string>();
   const skillThreat = new Set<string>();
 
   for (const u of units) {
     if (u.team !== 'ENEMY' || u.hp <= 0) continue;
     if (u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) continue;
-    const env = getUnitThreatEnvelope({ unit: u, units, tiles, cols, rows });
+    const env = getUnitThreatEnvelope({ unit: u, units, tiles, cols, rows, weather });
     for (const k of env.moveAttackTiles) attackThreat.add(k);
     for (const k of env.moveSkillTiles) skillThreat.add(k);
   }
@@ -10345,18 +10377,25 @@ export function getUnitTerrainModifiers(
     notes.push('숲 지형 엄폐 · 단 화계 피격 시 화상 취약(+25%)');
   }
 
-  const hasFeatherFan = unitHasWeapon(unit, 'wpn_feather_fan');
-  if (weather === 'WIND' && fam === 'ARCHER') {
-    notes.push('강풍 기상: 궁병 공격 +10%');
+  const hasFeatherFan = unitHasWeapon(unit, 'wpn_feather_fan') || unitHasWeapon(unit, 'wpn_mythic_kunlun_fan');
+  if (weather === 'WIND') {
+    if (fam === 'ARCHER') notes.push('강풍 기상: 궁병 공격 +10% · 치명 +3%');
+    else notes.push('강풍 기상: 화계 +30% · 책략 +5% · 치명 +3%');
   } else if (weather === 'FOG' && fam === 'ARCHER' && !unit.traits.includes('sharp_eye')) {
     notes.push(
       hasFeatherFan
         ? '안개 기상: 백우선 [기책]으로 원거리 패널티 완화'
         : '안개 기상: 원거리 공격 -10%'
     );
-  }
-  if (weather === 'RAIN' && unit.element === 'FIRE' && hasFeatherFan) {
-    notes.push('우천 기상: 백우선 [기책]으로 화계 약화 완화');
+  } else if (weather === 'RAIN') {
+    if (fam === 'CAVALRY' && !hasFeatherFan) {
+      notes.push('우천 기상: 기병 물리 -10% · 수계 +25% · 치유 +10%');
+    } else {
+      notes.push('우천 기상: 수계 +25% · 책략 +8% · 치유 +10% · 화계 -30%');
+    }
+  } else if (weather === 'SNOW') {
+    evadeBonusPct = Math.max(0, evadeBonusPct - 5);
+    notes.push('폭설 기상: 이동력 -1(최소 1) · 물리 -8% · 회피 -5% · 치유 -10%');
   }
 
   if (defBonusPct !== 0) {

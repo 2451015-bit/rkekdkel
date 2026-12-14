@@ -1940,7 +1940,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
               ))}
             </div>
 
-            <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-4 gap-3 text-xs pt-2 border-t border-[#3E3022]">
+            <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-5 gap-3 text-xs pt-2 border-t border-[#3E3022]">
               {Object.entries(WEATHER_INFO).map(([k, w]) => (
                 <div key={k} className="p-3.5 rounded-lg bg-[#140F0B] border border-[#4B392A] space-y-1">
                   <div className="font-bold text-[#D4A853]">{w.name}</div>
@@ -2123,7 +2123,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                   </div>
                 ))}
               </div>
-              <div className="grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-4 gap-2.5 text-xs">
+              <div className="grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-5 gap-2.5 text-xs">
                 {Object.entries(WEATHER_INFO).map(([k, w]) => (
                   <div key={k} className="p-3 rounded-lg bg-[#140F0B] border border-[#4B392A]">
                     <div className="font-semibold text-[#D4A853]">{w.name}</div>

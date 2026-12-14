@@ -14,7 +14,7 @@ export type TroopClassId =
   | 'strategist'
   | 'siege';
 
-export type WeatherType = 'CLEAR' | 'WIND' | 'RAIN' | 'FOG';
+export type WeatherType = 'CLEAR' | 'WIND' | 'RAIN' | 'SNOW' | 'FOG';
 
 export type TerrainType = 'PLAIN' | 'FOREST' | 'MOUNTAIN' | 'RIVER' | 'FORTRESS' | 'SCORCHED';
 
@@ -1893,6 +1893,7 @@ export interface ProgressionRewardBundle {
   wood?: number;
   iron?: number;
   stoneMat?: number;
+  trainingTokens?: number;
   masterTreasureMaterials?: Partial<Record<MasterTreasureMaterialId, number>>;
 }
 
@@ -2140,6 +2141,8 @@ export interface GameSaveState {
   claimedAchievementIds?: string[];
   strategyTechLevels?: Record<string, number>;
   conqueredProvinceIds?: string[];
+  provinceStates?: Record<string, ProvinceControlState>;
+  rebelliousProvinceIds?: string[];
   worldBossPoints?: number;
   worldBossWins?: number;
   claimedWorldBossMilestones?: string[];
@@ -2666,4 +2669,11 @@ export interface WarChronicleEntry {
   milestoneKey?: string;
 }
 
+export interface ProvinceControlState {
+  order: number; // 0..100 치안/민심 안정도
+  domesticLv: number; // 1..5 내정 등급
+  patrolledToday?: boolean;
+  pacifiedToday?: boolean;
+  developedToday?: boolean;
+}
 

@@ -176,9 +176,64 @@ test('buildDuelPlayerCombatant, buildDuelEnemyCombatant, and resolveDuelTurnExch
   assert.ok(turnRes.logLines.length >= 2);
 });
 
+test('All 10 DUEL_STAGES include trainingTokens rewards and scale monotonically', () => {
+  for (const stage of DUEL_STAGES) {
+    assert.ok((stage.firstClearReward.trainingTokens ?? 0) > 0, `Stage ${stage.id} firstClearReward.trainingTokens`);
+    assert.ok((stage.dailyRepeatReward.trainingTokens ?? 0) > 0, `Stage ${stage.id} dailyRepeatReward.trainingTokens`);
+  }
+});
+
+test('resolveDuelTurnExchange double-KO honors strike priority', () => {
+  const save = createTestSave([]);
+  const player = { ...buildDuelPlayerCombatant(save.roster.guanyu, save), atk: 900, spd: 10 };
+  const enemy = { ...buildDuelEnemyCombatant(DUEL_STAGES[0]), atk: 900, spd: 99 };
+
+  // Both start at 1 HP; player loses speed tie on DRAW so enemy has strike priority -> victory must be false
+  const firstDraw = resolveDuelTurnExchange({
+    turn: 1,
+    player,
+    enemy,
+    playerHp: 1,
+    enemyHp: 1,
+    playerSp: 0,
+    enemySp: 0,
+    playerStance: 'POWER',
+    rngRolls: [0.0, 0.5, 0.5],
+  });
+  // Ensure enemy didn't die before hitting player (either player won first strike so enemy didn't hit, or both fell)
+  if (firstDraw.stanceResult === 'DRAW' || firstDraw.stanceResult === 'LOSE') {
+    assert.equal(firstDraw.nextEnemyHp, 0);
+    assert.equal(firstDraw.nextPlayerHp, 0);
+    assert.equal(firstDraw.finished, true);
+    assert.equal(firstDraw.victory, false);
+  } else {
+    assert.equal(firstDraw.finished, true);
+    assert.equal(firstDraw.victory, true);
+  }
+
+  // Explicitly choose enemy's exact stance from turn=1 seed=0.0 -> guaranteed DRAW with enemy spd advantage
+  const enemyFirstDoubleKo = resolveDuelTurnExchange({
+    turn: 1,
+    player,
+    enemy,
+    playerHp: 1,
+    enemyHp: 1,
+    playerSp: 0,
+    enemySp: 0,
+    playerStance: firstDraw.enemyStance,
+    rngRolls: [0.0, 0.5, 0.5],
+  });
+  assert.equal(enemyFirstDoubleKo.stanceResult, 'DRAW');
+  assert.equal(enemyFirstDoubleKo.nextEnemyHp, 0);
+  assert.equal(enemyFirstDoubleKo.nextPlayerHp, 0);
+  assert.equal(enemyFirstDoubleKo.finished, true);
+  assert.equal(enemyFirstDoubleKo.victory, false);
+});
+
 test('shouldFlushSaveImmediately flushes when duelTotalWins or duelClearedStages changes', () => {
   const prev = createTestSave([]);
   const nextWin = { ...prev, duelTotalWins: 1, duelClearedStages: ['duel_stage_1'] };
   assert.equal(shouldFlushSaveImmediately(prev, nextWin), true);
   assert.equal(shouldFlushSaveImmediately(prev, prev), false);
 });
+

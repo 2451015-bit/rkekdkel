@@ -64,6 +64,7 @@ import {
   getMasterSkillMeta,
   isMasterEligibleHero,
   makePairKey,
+  randomizeMissionTerrainOnEntry,
 } from './data/gameData';
 import {
   MASTER_EMBLEM_MAP,
@@ -255,12 +256,15 @@ import {
   createEmptyDailyQuestState,
   executeCitadelCivicAction,
   getClaimableRewardsCount,
+  getProvinceDomesticConfig,
   getTotalDailyTribute,
   incrementDailyQuest,
   normalizeDailyQuestState,
+  normalizeProvinceStates,
   pickNextImperialEventId,
   resolveCitadelDispatchesOnAdvanceDay,
   resolveImperialEventChoice,
+  resolveProvinceDailyTurn,
   appendWarChronicleEntry,
   createWarChronicleEntry,
   syncWarChronicleMilestones,
@@ -354,6 +358,7 @@ import {
   getNextGongsunMasterRankDef,
   getNextPromotionCost,
   getPromotionLabel,
+  getRequiredExpForNextLevel,
   getSkillBookGradeLabel,
   getSkillGradeBadgeLabel,
   getSkillMaxLevel,
@@ -734,6 +739,8 @@ function createEmptySave(): GameSaveState {
     claimedAchievementIds: [],
     strategyTechLevels: {},
     conqueredProvinceIds: [],
+    provinceStates: {},
+    rebelliousProvinceIds: [],
     worldBossPoints: 0,
     worldBossWins: 0,
     claimedWorldBossMilestones: [],
@@ -1384,6 +1391,27 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
             )
           )
         : [],
+      provinceStates: normalizeProvinceStates(
+        Array.isArray(parsed.conqueredProvinceIds)
+          ? parsed.conqueredProvinceIds.filter(
+              (id): id is string =>
+                typeof id === 'string' && PROVINCE_DEFS.some((p) => p.id === id)
+            )
+          : [],
+        parsed.provinceStates
+      ),
+      rebelliousProvinceIds: Array.isArray(parsed.rebelliousProvinceIds)
+        ? Array.from(
+            new Set(
+              parsed.rebelliousProvinceIds.filter(
+                (id): id is string =>
+                  typeof id === 'string' &&
+                  Array.isArray(parsed.conqueredProvinceIds) &&
+                  parsed.conqueredProvinceIds.includes(id)
+              )
+            )
+          )
+        : [],
       worldBossPoints:
         typeof parsed.worldBossPoints === 'number' ? Math.max(0, Math.floor(parsed.worldBossPoints)) : 0,
       worldBossWins:
@@ -1712,7 +1740,7 @@ function loadSave(): GameSaveState {
 export default function App() {
   const [save, setSave] = useState<GameSaveState>(loadSave);
   const [activeTab, setActiveTab] = useState<NavTab>('EXPEDITION');
-  const [expeditionViewMode, setExpeditionViewMode] = useState<'THEATER' | 'TOWER' | 'UNIFICATION' | 'WORLD_BOSS' | 'DUEL' | undefined>(undefined);
+  const [expeditionViewMode, setExpeditionViewMode] = useState<'THEATER' | 'TOWER' | 'UNIFICATION' | undefined>(undefined);
   const [warehouseTab, setWarehouseTab] = useState<'EQUIPMENT' | 'SKILL_BOOKS'>('EQUIPMENT');
   const [activeBattle, setActiveBattle] = useState<MissionDef | null>(null);
   const [showRecruit, setShowRecruit] = useState(false);
@@ -2367,7 +2395,7 @@ export default function App() {
   const handleStartCitadelDefense = (mission: MissionDef) => {
     if (save.citadelDefenseDoneToday || save.formationSlots.length === 0) return;
     playSfx('skill');
-    setActiveBattle(mission);
+    setActiveBattle(randomizeMissionTerrainOnEntry(mission));
   };
 
   const handleChangeCitadelPolicy = (policyId: CitadelPolicyId) => {
@@ -5508,7 +5536,9 @@ export default function App() {
       ...prev,
       food: Math.max(0, (prev.food ?? 0) - (rationDef?.foodCostPerBattle ?? 0)),
     }));
-    const mission = buildTrainingBattlefieldMission(def.id, avgLv, overrideDifficulty);
+    const mission = randomizeMissionTerrainOnEntry(
+      buildTrainingBattlefieldMission(def.id, avgLv, overrideDifficulty)
+    );
     playSfx('skill');
     setActiveBattle(mission);
   };
@@ -8278,7 +8308,18 @@ export default function App() {
       )
     );
     const conqueredIds = prev.conqueredProvinceIds ?? [];
-    const tribute = getTotalDailyTribute(conqueredIds);
+    const provinceTurn = resolveProvinceDailyTurn({
+      conqueredProvinceIds: conqueredIds,
+      provinceStates: prev.provinceStates,
+      rebelliousProvinceIds: prev.rebelliousProvinceIds,
+      citadelOrderBonus: prev.strategyTechLevels?.tech_gov_peace ?? 0,
+      seedDay: nextDay,
+    });
+    const tribute = getTotalDailyTribute(
+      provinceTurn.nextConqueredIds,
+      provinceTurn.nextStates,
+      provinceTurn.nextRebelliousIds
+    );
     const dailyWorkshop = getDailyWorkshopMaterialYields(prev.buildings);
     const nextWorkshopMats: Partial<Record<CitadelWorkshopMaterialId, number>> = {
       ...(prev.citadelWorkshopMaterials ?? {}),
@@ -8359,6 +8400,9 @@ export default function App() {
       dailyTrainingDrills: createEmptyDailyTrainingDrills(),
       citadelPublicOrder: nextOrder,
       citadelPopularSupport: nextSupport,
+      conqueredProvinceIds: provinceTurn.nextConqueredIds,
+      provinceStates: provinceTurn.nextStates,
+      rebelliousProvinceIds: provinceTurn.nextRebelliousIds,
       familyChronicle: nextFamilyChronicle,
       diplomacy: dipAdvance.nextDiplomacy,
       citadelChronicle: appendCitadelChronicle(
@@ -8370,13 +8414,17 @@ export default function App() {
         }${
           conqueredIds.length > 0 ? ` 영토 ${conqueredIds.length}주 조공(은화 +${tribute.gold}) 수납` : ''
         }${
+          provinceTurn.rebelledProvinceNames.length > 0
+            ? ` · [경고] 반란 발생(${provinceTurn.rebelledProvinceNames.join(', ')})`
+            : ''
+        }${
           dipAdvance.tributeGold > 0
             ? ` · 외교 조약 지원(은화 +${dipAdvance.tributeGold}, 군량 +${dipAdvance.tributeFood})`
             : ''
         }${
           workshopParts.length > 0 ? ` · 치소 공방 수급: ${workshopParts.join(', ')}` : ''
         }`,
-        'INFO'
+        provinceTurn.rebelledProvinceNames.length > 0 ? 'WARN' : 'INFO'
       ),
       droppedMilitaryBooks: {
         ...prevBooks,
@@ -8611,9 +8659,19 @@ export default function App() {
 
       if (result.victory && result.mission.provinceId) {
         const provId = result.mission.provinceId;
+        const prov = PROVINCE_DEFS.find((p) => p.id === provId);
         const prevConquered = afterBattle.conqueredProvinceIds ?? [];
+        const prevRebellious = afterBattle.rebelliousProvinceIds ?? [];
+        const wasRebellious = prevRebellious.includes(provId);
+        const nextProvStates = normalizeProvinceStates(
+          prevConquered.includes(provId) ? prevConquered : [...prevConquered, provId],
+          afterBattle.provinceStates
+        );
+        nextProvStates[provId] = {
+          order: 82,
+          domesticLv: nextProvStates[provId]?.domesticLv ?? 1,
+        };
         if (!prevConquered.includes(provId)) {
-          const prov = PROVINCE_DEFS.find((p) => p.id === provId);
           if (prov) {
             afterBattle = applyProgressionReward(afterBattle, prov.captureReward);
             nextChronicle = appendWarChronicleEntry(
@@ -8631,6 +8689,26 @@ export default function App() {
           afterBattle = {
             ...afterBattle,
             conqueredProvinceIds: [...prevConquered, provId],
+            provinceStates: nextProvStates,
+            rebelliousProvinceIds: prevRebellious.filter((id) => id !== provId),
+          };
+        } else {
+          if (wasRebellious && prov) {
+            nextChronicle = appendWarChronicleEntry(
+              nextChronicle,
+              createWarChronicleEntry({
+                day: prev.day,
+                category: 'CONQUEST',
+                title: `${prov.name} 반란 진압`,
+                detail: `${prov.name}의 반란군을 평정하고 치안과 일일 조공을 정상화했습니다.`,
+                eraBadge: '반란 진압',
+              })
+            );
+          }
+          afterBattle = {
+            ...afterBattle,
+            provinceStates: nextProvStates,
+            rebelliousProvinceIds: prevRebellious.filter((id) => id !== provId),
           };
         }
       }
@@ -8717,16 +8795,25 @@ export default function App() {
 
       const hero = next.roster[payload.heroId];
       if (hero) {
-        const updatedHero: HeroInstance = {
+        let nextLevel = hero.level;
+        let nextExp = (hero.exp ?? 0) + (payload.heroExp ?? 0);
+        while (nextLevel < 60 && nextExp >= getRequiredExpForNextLevel(nextLevel)) {
+          nextExp -= getRequiredExpForNextLevel(nextLevel);
+          nextLevel += 1;
+        }
+        const heroPreBook: HeroInstance = {
           ...hero,
+          level: nextLevel,
+          exp: nextExp,
           battlesWon: (hero.battlesWon ?? 0) + (payload.victory ? 1 : 0),
           kills: (hero.kills ?? 0) + (payload.victory ? 1 : 0),
-          bookExp: (hero.bookExp ?? 0) + payload.bookExp,
           affection: Math.min(
             getHeroAffectionCap(payload.heroId),
             (hero.affection ?? 0) + (payload.victory ? 6 : 2)
           ),
         };
+        const activeCls = getHeroActiveTroopClass(heroPreBook, next.inventory);
+        const updatedHero = applyBookExpGain(heroPreBook, payload.bookExp ?? 0, activeCls).nextHero;
         next = {
           ...next,
           roster: {
@@ -8955,6 +9042,148 @@ export default function App() {
       };
     });
     return `[${ms.label}] 토벌 전공 보상을 수령했습니다!`;
+  };
+
+  const handlePatrolProvince = (provinceId: string): string => {
+    const prov = PROVINCE_DEFS.find((p) => p.id === provinceId);
+    if (!prov || !(save.conqueredProvinceIds ?? []).includes(provinceId)) {
+      return '점령한 영지만 치안 순찰을 실행할 수 있습니다.';
+    }
+    if ((save.rebelliousProvinceIds ?? []).includes(provinceId)) {
+      return '반란 발생 중인 영지는 먼저 무력 진압해야 합니다.';
+    }
+    const cfg = getProvinceDomesticConfig(prov);
+    const patrolOrderGain = 18;
+    const curState = normalizeProvinceStates(save.conqueredProvinceIds, save.provinceStates)[provinceId];
+    if (curState.order >= 100) return `${prov.name}의 치안은 이미 최고(100) 상태입니다.`;
+    if (save.gold < cfg.patrolCost.gold || (save.food ?? 0) < cfg.patrolCost.food) {
+      return `은화 ${cfg.patrolCost.gold} 및 군량 ${cfg.patrolCost.food}가 필요합니다.`;
+    }
+    playSfx('select');
+    setSave((prev) => {
+      const states = normalizeProvinceStates(prev.conqueredProvinceIds, prev.provinceStates);
+      const target = states[provinceId];
+      if (!target || target.order >= 100) return prev;
+      if (prev.gold < cfg.patrolCost.gold || (prev.food ?? 0) < cfg.patrolCost.food) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - cfg.patrolCost.gold,
+        food: Math.max(0, (prev.food ?? 0) - cfg.patrolCost.food),
+        provinceStates: {
+          ...states,
+          [provinceId]: {
+            ...target,
+            order: Math.min(100, target.order + patrolOrderGain),
+            patrolledToday: true,
+          },
+        },
+      };
+    });
+    return `[${prov.name}] 치안 순찰 완료! 치안 +${patrolOrderGain} (은화 -${cfg.patrolCost.gold} · 군량 -${cfg.patrolCost.food})`;
+  };
+
+  const handlePacifyProvince = (provinceId: string): string => {
+    const prov = PROVINCE_DEFS.find((p) => p.id === provinceId);
+    if (!prov || !(save.conqueredProvinceIds ?? []).includes(provinceId)) {
+      return '점령한 영지만 민심 안무를 실행할 수 있습니다.';
+    }
+    if ((save.rebelliousProvinceIds ?? []).includes(provinceId)) {
+      return '반란 발생 중인 영지는 먼저 무력 진압해야 합니다.';
+    }
+    const cfg = getProvinceDomesticConfig(prov);
+    const pacifyOrderGain = 25;
+    const curState = normalizeProvinceStates(save.conqueredProvinceIds, save.provinceStates)[provinceId];
+    if (curState.order >= 100) return `${prov.name}의 치안·민심은 이미 최고(100) 상태입니다.`;
+    if (
+      save.gold < cfg.pacifyCost.gold ||
+      save.giftWine < cfg.pacifyCost.giftWine ||
+      (save.herbs ?? 0) < cfg.pacifyCost.herbs
+    ) {
+      return `은화 ${cfg.pacifyCost.gold}, 두강주 ${cfg.pacifyCost.giftWine}병, 약초 ${cfg.pacifyCost.herbs}개가 필요합니다.`;
+    }
+    playSfx('heal');
+    setSave((prev) => {
+      const states = normalizeProvinceStates(prev.conqueredProvinceIds, prev.provinceStates);
+      const target = states[provinceId];
+      if (!target || target.order >= 100) return prev;
+      if (
+        prev.gold < cfg.pacifyCost.gold ||
+        prev.giftWine < cfg.pacifyCost.giftWine ||
+        (prev.herbs ?? 0) < cfg.pacifyCost.herbs
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        gold: prev.gold - cfg.pacifyCost.gold,
+        giftWine: prev.giftWine - cfg.pacifyCost.giftWine,
+        herbs: Math.max(0, (prev.herbs ?? 0) - cfg.pacifyCost.herbs),
+        provinceStates: {
+          ...states,
+          [provinceId]: {
+            ...target,
+            order: Math.min(100, target.order + pacifyOrderGain),
+            pacifiedToday: true,
+          },
+        },
+      };
+    });
+    return `[${prov.name}] 민심 안무 완료! 치안 +${pacifyOrderGain} (은화 -${cfg.pacifyCost.gold} · 두강주 -${cfg.pacifyCost.giftWine} · 약초 -${cfg.pacifyCost.herbs})`;
+  };
+
+  const handleDevelopProvince = (provinceId: string): string => {
+    const prov = PROVINCE_DEFS.find((p) => p.id === provinceId);
+    if (!prov || !(save.conqueredProvinceIds ?? []).includes(provinceId)) {
+      return '점령한 영지만 내정 개발을 진행할 수 있습니다.';
+    }
+    if ((save.rebelliousProvinceIds ?? []).includes(provinceId)) {
+      return '반란 발생 중인 영지는 먼저 무력 진압해야 합니다.';
+    }
+    const cfg = getProvinceDomesticConfig(prov);
+    const maxDomesticLv = 5;
+    const curState = normalizeProvinceStates(save.conqueredProvinceIds, save.provinceStates)[provinceId];
+    if (curState.domesticLv >= maxDomesticLv) {
+      return `${prov.name}의 내정은 이미 최대 단계(Lv.${maxDomesticLv})입니다.`;
+    }
+    if (
+      save.gold < cfg.developCost.gold ||
+      save.wood < cfg.developCost.wood ||
+      save.iron < cfg.developCost.iron ||
+      save.stone < cfg.developCost.stoneMat
+    ) {
+      return `은화 ${cfg.developCost.gold}, 목재 ${cfg.developCost.wood}, 철광 ${cfg.developCost.iron}, 석재 ${cfg.developCost.stoneMat}가 필요합니다.`;
+    }
+    playSfx('levelup');
+    setSave((prev) => {
+      const states = normalizeProvinceStates(prev.conqueredProvinceIds, prev.provinceStates);
+      const target = states[provinceId];
+      if (!target || target.domesticLv >= maxDomesticLv) return prev;
+      if (
+        prev.gold < cfg.developCost.gold ||
+        prev.wood < cfg.developCost.wood ||
+        prev.iron < cfg.developCost.iron ||
+        prev.stone < cfg.developCost.stoneMat
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        gold: prev.gold - cfg.developCost.gold,
+        wood: prev.wood - cfg.developCost.wood,
+        iron: prev.iron - cfg.developCost.iron,
+        stone: prev.stone - cfg.developCost.stoneMat,
+        provinceStates: {
+          ...states,
+          [provinceId]: {
+            ...target,
+            domesticLv: Math.min(maxDomesticLv, target.domesticLv + 1),
+            order: Math.min(100, target.order + 4),
+            developedToday: true,
+          },
+        },
+      };
+    });
+    return `[${prov.name}] 내정 Lv.${curState.domesticLv + 1} 개발 완료! 일일 조공·전리품 배율 상승`;
   };
 
   const handleResolveImperialEvent = (
@@ -9211,13 +9440,13 @@ export default function App() {
           </header>
         )}
 
-      {/* Clean Economy & Utility Sub-bar (Framed Game Resource Medallions & Council Buttons) */}
-      {!activeBattle && (
+      {/* Clean Economy & Utility Sub-bar (Shown only on 치소/상점 as requested) */}
+      {!activeBattle && (activeTab === 'CITADEL' || activeTab === 'ARMORY') && (
         <div className="border-b border-[#463421] bg-gradient-to-r from-[#130E0A] via-[#1B140E] to-[#130E0A] shrink-0">
           <div
             className={`max-w-[1360px] mx-auto flex ${
               isPortraitPhone
-                ? 'flex-col items-stretch px-3 py-1.5 gap-1 text-xs'
+                ? 'flex-col items-stretch px-2.5 py-1 gap-1 text-[11px]'
                 : isCompactLandscape
                 ? 'items-center justify-between overflow-x-auto no-scrollbar px-2 py-0.5 gap-1.5 text-[10.5px]'
                 : 'items-center justify-between overflow-x-auto no-scrollbar px-5 py-1.5 gap-2.5 text-xs'
@@ -9618,11 +9847,12 @@ export default function App() {
                       food: Math.max(0, (prev.food ?? 0) - (rationDef?.foodCostPerBattle ?? 0)),
                     }));
                     playSfx('skill');
-                    setActiveBattle(m);
+                    setActiveBattle(randomizeMissionTerrainOnEntry(m));
                   }}
                   onSweepMission={handleSweepMission}
-                  onClaimWorldBossMilestone={handleClaimWorldBossMilestone}
-                  onRecordDuelResult={handleRecordDuelResult}
+                  onPatrolProvince={handlePatrolProvince}
+                  onPacifyProvince={handlePacifyProvince}
+                  onDevelopProvince={handleDevelopProvince}
                 />
               )}
 
@@ -9943,6 +10173,17 @@ export default function App() {
                   onUnlockTrainingArmySystemGlobal={handleUnlockTrainingArmySystemGlobal}
                   onSaveTrainingPlan={handleSaveTrainingPlan}
                   onLoadTrainingPlan={handleLoadTrainingPlan}
+                  onLaunchWorldBossMission={(m) => {
+                    const rationDef = EXPEDITION_RATION_MODES[save.expeditionRationMode ?? 'STANDARD'];
+                    setSave((prev) => ({
+                      ...prev,
+                      food: Math.max(0, (prev.food ?? 0) - (rationDef?.foodCostPerBattle ?? 0)),
+                    }));
+                    playSfx('skill');
+                    setActiveBattle(randomizeMissionTerrainOnEntry(m));
+                  }}
+                  onClaimWorldBossMilestone={handleClaimWorldBossMilestone}
+                  onRecordDuelResult={handleRecordDuelResult}
                   onBackToCitadel={() => setActiveTab('CITADEL')}
                   onOpenHeroRoster={() => setActiveTab('ROSTER')}
                   onOpenMarket={() => setActiveTab('ARMORY')}
@@ -10034,7 +10275,7 @@ export default function App() {
                   if (item.id === 'EXPEDITION') setExpeditionViewMode(undefined);
                   setActiveTab(item.id);
                 }}
-                className={`relative flex flex-col items-center justify-center min-h-[50px] py-1.5 px-0.5 text-[11px] font-bold transition-colors cursor-pointer ${
+                className={`relative flex flex-col items-center justify-center min-h-[48px] py-1 px-0.5 text-[10px] font-bold transition-colors cursor-pointer ${
                   active ? 'text-[#F5D689] bg-[#241B12]' : 'text-[#A89882] hover:text-[#EAE2D6]'
                 }`}
               >

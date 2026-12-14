@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Swords,
   Dices,
@@ -32,6 +32,7 @@ import {
   HelpCircle,
   Clock,
   Plus,
+  Skull,
   X,
 } from 'lucide-react';
 import {
@@ -85,12 +86,14 @@ import {
 import {
   CoreStats,
   DailyTrainingDrillState,
+  DuelRewardPayload,
   FormationGradeTier,
   FormationId,
   FormationWeaponId,
   GameSaveState,
   HeroInstance,
   HeroStatShopKey,
+  MissionDef,
   MissionDifficulty,
   OrbBag,
   OrbGrade,
@@ -142,6 +145,8 @@ import { OrbArt } from './OrbArt';
 import { FormationShapeIcon } from './BattleFormationSprite';
 import { SmartImg } from './SmartImg';
 import { TrainingSparringArena } from './TrainingSparringArena';
+import { WorldBossPanel } from './WorldBossPanel';
+import { DuelArenaPanel } from './DuelArenaPanel';
 import { HeroInfoTabId, TrainingHeroInfoModal } from './training/TrainingHeroInfoModal';
 import { NurtureTabId, TrainingNurtureModal } from './training/TrainingNurtureModal';
 
@@ -261,14 +266,21 @@ interface TrainingGroundViewProps {
   onUnlockTrainingArmySystemGlobal?: (system: 'RPG_TRAITS' | 'STAT_SHOP') => { ok: boolean; message: string };
   onSaveTrainingPlan?: (planName?: string) => { ok: boolean; message: string };
   onLoadTrainingPlan?: (planId: string) => { ok: boolean; message: string };
+  initialSubTab?: TrainingSubTab;
+  subTabNonce?: number;
+  onLaunchWorldBossMission?: (mission: MissionDef) => void;
+  onClaimWorldBossMilestone?: (milestoneId: string) => string;
+  onRecordDuelResult?: (payload: DuelRewardPayload) => void;
   onBackToCitadel?: () => void;
   onOpenHeroRoster?: () => void;
   onOpenMarket?: () => void;
   onOpenExpedition?: () => void;
 }
 
-type TrainingSubTab =
+export type TrainingSubTab =
   | 'BATTLEFIELD'
+  | 'WORLD_BOSS'
+  | 'DUEL'
   | 'SPARRING'
   | 'RPG_TRAITS'
   | 'FORMATIONS'
@@ -354,6 +366,11 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
   onUnlockTrainingArmySystemGlobal,
   onSaveTrainingPlan,
   onLoadTrainingPlan,
+  initialSubTab,
+  subTabNonce,
+  onLaunchWorldBossMission,
+  onClaimWorldBossMilestone,
+  onRecordDuelResult,
   onBackToCitadel,
   onOpenHeroRoster,
   onOpenMarket,
@@ -373,7 +390,12 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
     inspectGeneric,
   } = useDetailInspect();
   const ownedHeroes = useMemo(() => Object.values(roster), [roster]);
-  const [subTab, setSubTab] = useState<TrainingSubTab>('BATTLEFIELD');
+  const [subTab, setSubTab] = useState<TrainingSubTab>(initialSubTab ?? 'BATTLEFIELD');
+  useEffect(() => {
+    if (initialSubTab) {
+      setSubTab(initialSubTab);
+    }
+  }, [initialSubTab, subTabNonce]);
   const [eraFilter, setEraFilter] = useState<'ALL' | 'THREE_KINGDOMS' | 'GOGURYEO' | 'WORLD_HISTORY'>('ALL');
   const [bfSpecialFilter, setBfSpecialFilter] = useState<'ALL' | 'CLAIMABLE' | 'UNCLEARED'>('ALL');
   const [bfDiffOverride, setBfDiffOverride] = useState<Record<string, MissionDifficulty>>({});
@@ -1218,6 +1240,16 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                   label: unclaimedBfMilestoneCount > 0 ? `연무 전장 (${unclaimedBfMilestoneCount})` : '연무 전장 · 보급품',
                   icon: Flame,
                 },
+                {
+                  id: 'WORLD_BOSS',
+                  label: `패왕 토벌전 (${Math.max(0, 3 - (saveSnapshot.worldBossAttemptsToday ?? 0))}/3)`,
+                  icon: Skull,
+                },
+                {
+                  id: 'DUEL',
+                  label: `천하 일기토 (${(saveSnapshot.duelClearedStages ?? []).length}/10)`,
+                  icon: Swords,
+                },
                 { id: 'SPARRING', label: '실전 목인장 · 모의전', icon: Crosshair },
                 { id: 'RPG_TRAITS', label: '특성강화 (연마)', icon: ShieldCheck },
                 { id: 'FORMATIONS', label: '진형 연마 · 해금', icon: Compass },
@@ -1807,6 +1839,33 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
               })}
             </div>
           </div>
+        </div>
+      )}
+
+      {/* TAB 1.2: WORLD BOSS RAID (패왕 토벌전) */}
+      {subTab === 'WORLD_BOSS' && (
+        <div data-testid="training-world-boss-panel">
+          <WorldBossPanel
+            save={saveSnapshot}
+            compact={compact}
+            onStartBattle={(m) => onLaunchWorldBossMission?.(m)}
+            onClaimMilestone={(msId) =>
+              onClaimWorldBossMilestone
+                ? onClaimWorldBossMilestone(msId)
+                : '토벌전 보상 핸들러가 연결되지 않았습니다.'
+            }
+          />
+        </div>
+      )}
+
+      {/* TAB 1.3: DUEL ARENA (천하 일기토) */}
+      {subTab === 'DUEL' && (
+        <div data-testid="training-duel-panel">
+          <DuelArenaPanel
+            save={saveSnapshot}
+            compact={compact}
+            onRecordDuelResult={(payload) => onRecordDuelResult?.(payload)}
+          />
         </div>
       )}
 

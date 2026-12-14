@@ -839,6 +839,7 @@ export function formatRewardBundleLabel(reward: ProgressionRewardBundle): string
   if (reward.horseFeed) parts.push(`사료 +${reward.horseFeed}`);
   if (reward.fragments) parts.push(`병서잔편 +${reward.fragments}`);
   if (reward.fame) parts.push(`위명 +${reward.fame}`);
+  if (reward.trainingTokens) parts.push(`연무 증표 +${reward.trainingTokens}`);
   if (reward.wood) parts.push(`목재 +${reward.wood}`);
   if (reward.iron) parts.push(`철광 +${reward.iron}`);
   if (reward.stoneMat) parts.push(`석재 +${reward.stoneMat}`);

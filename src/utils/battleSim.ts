@@ -8,6 +8,7 @@ import {
   SKILLS,
   TERRAIN_INFO,
   TROOP_CLASSES,
+  WEATHER_INFO,
   ZHANGLIANG_MASTER_SKILL_META,
   createInitialBonds,
   getMasterSkillMeta,
@@ -58,6 +59,7 @@ import {
   TrainingSupplyId,
   TroopClassId,
   WarArtState,
+  WeatherType,
 } from '../types/game';
 import {
   CitadelGovernanceOptions,
@@ -129,6 +131,7 @@ import {
   getWangYuanjiCheonroeAoeDamage,
   getWarArtBonusesForLevel,
   getWeaponHealBonusMult,
+  getWeatherHealMultiplier,
   getWonsaMaxAssistsPerTurn,
   getYeonjuArrowCount,
   isCheonsimRegimentUnit,
@@ -1304,9 +1307,10 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       const scaleMult = getSkillPowerMultiplier(skillLv, skill);
       const weaponHealMult = getWeaponHealBonusMult(caster);
       const castleHealMult = caster.team === 'ALLY' ? 1 + (castleBuffs.healBonusPct ?? 0) / 100 : 1;
+      const weatherHealMult = getWeatherHealMultiplier(currentWeather);
       const healAllies = affected.filter((u) => u.team === caster.team);
       for (const ally of healAllies) {
-        const healAmt = Math.round((caster.stats.mag * skill.powerRatio * scaleMult * 0.9 + 45) * weaponHealMult * castleHealMult);
+        const healAmt = Math.round((caster.stats.mag * skill.powerRatio * scaleMult * 0.9 + 45) * weaponHealMult * castleHealMult * weatherHealMult);
         ally.hp = Math.min(ally.stats.maxHp, ally.hp + healAmt);
       }
       applySkillHealExtraEffects({
@@ -1452,7 +1456,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
           defender: targetEnemy,
           allUnits: units,
           bonds,
-          weather: mission.weather,
+          weather: currentWeather,
           targetTerrain: tiles[targetEnemy.y][targetEnemy.x],
           attackerTerrain: casterTerrain,
           skill,
@@ -1500,7 +1504,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         defender: enemy,
         allUnits: units,
         bonds,
-        weather: mission.weather,
+        weather: currentWeather,
         targetTerrain: tiles[enemy.y][enemy.x],
         attackerTerrain: casterTerrain,
         skill,
@@ -1869,7 +1873,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
             defender: sw,
             allUnits: units,
             bonds,
-            weather: mission.weather,
+            weather: currentWeather,
             targetTerrain: tiles[sw.y][sw.x],
             attackerTerrain: casterTerrain,
             skill,
@@ -1903,7 +1907,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
             defender: sw,
             allUnits: units,
             bonds,
-            weather: mission.weather,
+            weather: currentWeather,
             targetTerrain: tiles[sw.y][sw.x],
             attackerTerrain: casterTerrain,
             skill,
@@ -1936,7 +1940,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       defender,
       allUnits: units,
       bonds,
-      weather: mission.weather,
+      weather: currentWeather,
       targetTerrain,
       attackerTerrain,
       formationId: attForm,
@@ -1949,7 +1953,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     const evadeChance =
       defender.stats.evadeRate +
       TERRAIN_INFO[targetTerrain].evadeBonus +
-      (mission.weather === 'FOG' ? 10 : 0) +
+      (currentWeather === 'FOG' ? 10 : currentWeather === 'SNOW' ? -5 : 0) +
       (defender.traits.includes('phantom_step') && targetTerrain === 'FOREST' ? 15 : 0);
 
     let dmg = preview.estimatedDamage;
@@ -2150,7 +2154,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
           defender: attacker,
           allUnits: units,
           bonds,
-          weather: mission.weather,
+          weather: currentWeather,
           targetTerrain: attackerTerrain,
           attackerTerrain: targetTerrain,
           formationId: defForm,
@@ -2183,10 +2187,16 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
   };
 
   let turn = 1;
+  let currentWeather: WeatherType = mission.weather;
+  const simWeathers = Object.keys(WEATHER_INFO) as WeatherType[];
   const MAX_TURNS = 30;
   let winner: 'ALLY' | 'ENEMY' | 'DRAW' = 'DRAW';
 
   while (turn <= MAX_TURNS) {
+    if (turn > 1 && rng() >= 0.42) {
+      const others = simWeathers.filter((w) => w !== currentWeather);
+      currentWeather = others[Math.floor(rng() * others.length)] ?? currentWeather;
+    }
     wonsaTurnUses = 0;
     nanchamUsedUids.clear();
 
@@ -2360,7 +2370,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       if (curDist > curEffRange && !ally.hasMoved) {
         let bestPos = { x: ally.x, y: ally.y };
         let bestD = curDist;
-        const reach = getReachableTiles({ unit: ally, units, tiles, cols, rows });
+        const reach = getReachableTiles({ unit: ally, units, tiles, cols, rows, weather: currentWeather });
         for (const key of reach) {
           const [x, y] = key.split(',').map(Number);
           const dToEnemy = manhattanDist(x, y, bestTarget.x, bestTarget.y);
@@ -2386,7 +2396,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         allUnits: units,
         tiles,
         bonds,
-        weather: mission.weather,
+        weather: currentWeather,
         formationId,
         formationLevels,
         formationLevel: preset.formationLevel,
@@ -2418,7 +2428,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
           ty: chosenCombo.ty,
           allUnits: units,
           tiles,
-          weather: mission.weather,
+          weather: currentWeather,
           formationId,
           formationDocLv: preset.formationLevel,
           applyStatus,
@@ -2526,7 +2536,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       for (const a of aliveAllies) {
         const d = manhattanDist(enemy.x, enemy.y, a.x, a.y);
         const troopMult = getTroopMultiplier(enemy.troopClass, a.troopClass).mult;
-        const elemMult = getElementMultiplier(enemy.element, a.element, mission.weather, tiles[a.y][a.x]).mult;
+        const elemMult = getElementMultiplier(enemy.element, a.element, currentWeather, tiles[a.y][a.x]).mult;
         const targetFam = TROOP_CLASSES[a.troopClass].family;
         const fragileBonus = targetFam === 'ARCHER' || targetFam === 'STRATEGIST' ? 18 : 0;
         const finishBonus = a.hp <= a.stats.maxHp * 0.4 ? 42 : (1 - a.hp / a.stats.maxHp) * 32;
@@ -2572,7 +2582,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         };
         let bestPos = { x: enemy.x, y: enemy.y };
         let bestPosScore = scorePos(enemy.x, enemy.y);
-        const reach = getReachableTiles({ unit: enemy, units, tiles, cols, rows });
+        const reach = getReachableTiles({ unit: enemy, units, tiles, cols, rows, weather: currentWeather });
         for (const key of reach) {
           const [x, y] = key.split(',').map(Number);
           const sc = scorePos(x, y);
@@ -2598,7 +2608,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
           defender: bestAlly,
           allUnits: units,
           bonds,
-          weather: mission.weather,
+          weather: currentWeather,
           targetTerrain: tiles[bestAlly.y][bestAlly.x],
           attackerTerrain: tiles[enemy.y][enemy.x],
           formationId: enemyFormationId,
@@ -2641,7 +2651,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
             defender: enemy,
             allUnits: units,
             bonds,
-            weather: mission.weather,
+            weather: currentWeather,
             targetTerrain: tiles[enemy.y][enemy.x],
             attackerTerrain: tiles[bestAlly.y][bestAlly.x],
             formationId,
@@ -2703,7 +2713,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         hp = Math.max(0, hp - Math.round(u.stats.maxHp * 0.07 * scorchScale));
       }
       if (u.statuses.some((s) => s.type === 'BURN')) {
-        const burnMult = mission.weather === 'WIND' ? 1.25 : mission.weather === 'RAIN' ? 0.65 : 1.0;
+        const burnMult = currentWeather === 'WIND' ? 1.25 : currentWeather === 'RAIN' ? 0.65 : currentWeather === 'SNOW' ? 0.8 : 1.0;
         const techBurnScale = u.team === 'ALLY' ? (u.debuffMitigation?.burnDmgMult ?? 1) : 1;
         hp = Math.max(0, hp - Math.round(u.stats.maxHp * 0.08 * burnMult * techBurnScale));
       }

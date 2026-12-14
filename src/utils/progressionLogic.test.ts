@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ENEMY_TEMPLATES, HERO_TEMPLATES, generateSandboxMissions } from '../data/gameData';
+import {
+  ENEMY_TEMPLATES,
+  HERO_TEMPLATES,
+  WEATHER_INFO,
+  generateSandboxMissions,
+  pickBattleStartWeather,
+  randomizeMissionTerrainOnEntry,
+  rollNextTurnWeather,
+} from '../data/gameData';
 import {
   ACHIEVEMENT_DEFS,
   DAILY_QUEST_DEFS,
@@ -45,6 +53,7 @@ import {
   isProvinceAttackable,
   resolveCitadelDispatchesOnAdvanceDay,
   resolveImperialEventChoice,
+  resolveProvinceDailyTurn,
   runSparringAnalysis,
   validateImportedSaveJson,
 } from './progressionLogic';
@@ -585,7 +594,38 @@ test('Citadel hero dispatches resolve yields & bookExp on advance day and Sparri
   const analysis = runSparringAnalysis(dispatchSave, SPARRING_SCENARIOS[0].id);
   assert.equal(analysis.scenario.id, SPARRING_SCENARIOS[0].id);
   assert.ok(analysis.result.turns >= 1);
-  assert.ok(analysis.result.winner === 'ALLY' || analysis.result.winner === 'ENEMY');
+  assert.equal(analysis.result.winner === 'ALLY' || analysis.result.winner === 'ENEMY', true);
   assert.ok(analysis.matchupLabel.length > 0);
   assert.ok(Array.isArray(analysis.readinessWarnings));
+});
+
+test('Dynamic weather (including SNOW), entry terrain randomization, trainingTokens rewards, and province daily rebellion state work properly', () => {
+  assert.ok(WEATHER_INFO.SNOW);
+  const startWeather = pickBattleStartWeather(() => 0.99);
+  assert.ok(['CLEAR', 'WIND', 'RAIN', 'FOG', 'SNOW'].includes(startWeather));
+  const shifted = rollNextTurnWeather('RAIN', () => 0.1);
+  assert.ok(['CLEAR', 'WIND', 'RAIN', 'FOG', 'SNOW'].includes(shifted.weather));
+
+  const baseMission = generateSandboxMissions(3, 1)[0];
+  const randomized = randomizeMissionTerrainOnEntry(baseMission, () => 0.2);
+  assert.equal(randomized.tiles.length, 5);
+  assert.ok(randomized.tiles.every((row) => row.length === 8));
+
+  const save = makeTestSave({ trainingTokens: 10 });
+  const rewarded = applyProgressionReward(save, { trainingTokens: 25 });
+  assert.equal(rewarded.trainingTokens, 35);
+
+  const provinceRes = resolveProvinceDailyTurn({
+    conqueredProvinceIds: ['youzhou', 'yizhou'],
+    provinceStates: {
+      youzhou: { order: 30, domesticLv: 1, patrolledToday: false, pacifiedToday: false, developedToday: false },
+      yizhou: { order: 25, domesticLv: 1, patrolledToday: false, pacifiedToday: false, developedToday: false },
+    },
+    rebelliousProvinceIds: ['yizhou'],
+    seedDay: 5,
+  });
+  assert.deepEqual(provinceRes.nextConqueredIds, ['youzhou', 'yizhou']);
+  assert.ok(provinceRes.nextStates.youzhou);
+  assert.ok(provinceRes.nextStates.yizhou);
+  assert.ok(provinceRes.nextRebelliousIds.includes('yizhou'));
 });

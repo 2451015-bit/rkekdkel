@@ -32,8 +32,8 @@ export const DUEL_STAGES: DuelStageDef[] = [
     isBoss: false,
     difficultyWeight: 2,
     loreQuote: '술이 식기 전에 돌아오리다! 관동 제후들의 목을 내어놓아라!',
-    firstClearReward: { gold: 900, fame: 120, stones: 3, seals: 3, tickets: 1 },
-    dailyRepeatReward: { gold: 450, fame: 55, stones: 1, seals: 1 },
+    firstClearReward: { gold: 900, fame: 120, stones: 3, seals: 3, tickets: 1, trainingTokens: 18 },
+    dailyRepeatReward: { gold: 450, fame: 55, stones: 1, seals: 1, trainingTokens: 8 },
   },
   {
     id: 'duel_stage_2',
@@ -45,8 +45,8 @@ export const DUEL_STAGES: DuelStageDef[] = [
     isBoss: false,
     difficultyWeight: 3,
     loreQuote: '원가의 깃발 아래 나의 칼을 막을 자 누구냐!',
-    firstClearReward: { gold: 1300, fame: 180, stones: 4, seals: 4, midBooks: 2 },
-    dailyRepeatReward: { gold: 600, fame: 75, stones: 2, seals: 1 },
+    firstClearReward: { gold: 1300, fame: 180, stones: 4, seals: 4, midBooks: 2, trainingTokens: 24 },
+    dailyRepeatReward: { gold: 600, fame: 75, stones: 2, seals: 1, trainingTokens: 10 },
   },
   {
     id: 'duel_stage_3',
@@ -58,8 +58,8 @@ export const DUEL_STAGES: DuelStageDef[] = [
     isBoss: false,
     difficultyWeight: 4,
     loreQuote: '안량의 몫까지 내가 이 일기토에서 되갚아주겠다!',
-    firstClearReward: { gold: 1750, fame: 240, stones: 5, seals: 5, tickets: 1, horseFeed: 4 },
-    dailyRepeatReward: { gold: 780, fame: 95, stones: 2, seals: 2 },
+    firstClearReward: { gold: 1750, fame: 240, stones: 5, seals: 5, tickets: 1, horseFeed: 4, trainingTokens: 30 },
+    dailyRepeatReward: { gold: 780, fame: 95, stones: 2, seals: 2, trainingTokens: 12 },
   },
   {
     id: 'duel_stage_4',
@@ -71,8 +71,8 @@ export const DUEL_STAGES: DuelStageDef[] = [
     isBoss: true,
     difficultyWeight: 5,
     loreQuote: '대장부가 태어나 삼척의 칼과 활로 천하 영웅을 겨룰 뿐!',
-    firstClearReward: { gold: 2300, fame: 320, stones: 6, seals: 6, highBooks: 1, masterBooks: 60 },
-    dailyRepeatReward: { gold: 950, fame: 120, stones: 3, seals: 2 },
+    firstClearReward: { gold: 2300, fame: 320, stones: 6, seals: 6, highBooks: 1, masterBooks: 60, trainingTokens: 36 },
+    dailyRepeatReward: { gold: 950, fame: 120, stones: 3, seals: 2, trainingTokens: 14 },
   },
   {
     id: 'duel_stage_5',
@@ -84,8 +84,8 @@ export const DUEL_STAGES: DuelStageDef[] = [
     isBoss: true,
     difficultyWeight: 6,
     loreQuote: '방울 소리가 들리면 이미 내 칼이 목 앞에 닿았을 것이다!',
-    firstClearReward: { gold: 2900, fame: 400, stones: 7, seals: 8, tickets: 2, horseSummon: 1 },
-    dailyRepeatReward: { gold: 1150, fame: 145, stones: 3, seals: 2 },
+    firstClearReward: { gold: 2900, fame: 400, stones: 7, seals: 8, tickets: 2, horseSummon: 1, trainingTokens: 44 },
+    dailyRepeatReward: { gold: 1150, fame: 145, stones: 3, seals: 2, trainingTokens: 16 },
   },
   {
     id: 'duel_stage_6',
@@ -97,8 +97,8 @@ export const DUEL_STAGES: DuelStageDef[] = [
     isBoss: true,
     difficultyWeight: 8,
     loreQuote: '갑옷 따윈 벗어던져라! 호후 허저가 진검으로 상대해주마!',
-    firstClearReward: { gold: 3600, fame: 520, stones: 8, seals: 10, highBooks: 2, masterBooks: 100 },
-    dailyRepeatReward: { gold: 1380, fame: 170, stones: 4, seals: 3 },
+    firstClearReward: { gold: 3600, fame: 520, stones: 8, seals: 10, highBooks: 2, masterBooks: 100, trainingTokens: 52 },
+    dailyRepeatReward: { gold: 1380, fame: 170, stones: 4, seals: 3, trainingTokens: 18 },
   },
   {
     id: 'duel_stage_7',
@@ -110,8 +110,8 @@ export const DUEL_STAGES: DuelStageDef[] = [
     isBoss: true,
     difficultyWeight: 9,
     loreQuote: '내 쌍극이 부러질 때까지 한 걸음도 물러서지 않는다!',
-    firstClearReward: { gold: 4400, fame: 650, stones: 10, seals: 12, tickets: 2, fragments: 10 },
-    dailyRepeatReward: { gold: 1620, fame: 200, stones: 4, seals: 3 },
+    firstClearReward: { gold: 4400, fame: 650, stones: 10, seals: 12, tickets: 2, fragments: 10, trainingTokens: 60 },
+    dailyRepeatReward: { gold: 1620, fame: 200, stones: 4, seals: 3, trainingTokens: 20 },
   },
   {
     id: 'duel_stage_8',
@@ -123,8 +123,8 @@ export const DUEL_STAGES: DuelStageDef[] = [
     isBoss: true,
     difficultyWeight: 11,
     loreQuote: '관을 짜서 가져왔으니 오늘 이 자리에서 반드시 결판을 내리라!',
-    firstClearReward: { gold: 5400, fame: 800, stones: 12, seals: 14, legendBooks: 1, masterBooks: 160 },
-    dailyRepeatReward: { gold: 1900, fame: 240, stones: 5, seals: 4 },
+    firstClearReward: { gold: 5400, fame: 800, stones: 12, seals: 14, legendBooks: 1, masterBooks: 160, trainingTokens: 70 },
+    dailyRepeatReward: { gold: 1900, fame: 240, stones: 5, seals: 4, trainingTokens: 22 },
   },
   {
     id: 'duel_stage_9',
@@ -143,8 +143,9 @@ export const DUEL_STAGES: DuelStageDef[] = [
       seals: 16,
       tickets: 3,
       masterBooks: 220,
+      trainingTokens: 82,
     },
-    dailyRepeatReward: { gold: 2250, fame: 280, stones: 6, seals: 4 },
+    dailyRepeatReward: { gold: 2250, fame: 280, stones: 6, seals: 4, trainingTokens: 26 },
   },
   {
     id: 'duel_stage_10',
@@ -164,9 +165,10 @@ export const DUEL_STAGES: DuelStageDef[] = [
       tickets: 4,
       legendBooks: 2,
       masterBooks: 320,
+      trainingTokens: 100,
       masterTreasureMaterials: { crimson_cloud_silk: 2, master_forge_jade: 2 },
     },
-    dailyRepeatReward: { gold: 2800, fame: 360, stones: 8, seals: 5, masterBooks: 50 },
+    dailyRepeatReward: { gold: 2800, fame: 360, stones: 8, seals: 5, masterBooks: 50, trainingTokens: 32 },
   },
 ];
 
@@ -626,7 +628,7 @@ export function resolveDuelTurnExchange(params: {
   }
 
   const finished = nextEnemyHp <= 0 || nextPlayerHp <= 0;
-  const victory = nextEnemyHp <= 0 && nextPlayerHp >= 0;
+  const victory = nextEnemyHp <= 0 && (nextPlayerHp > 0 || playerStrikesFirst);
 
   return {
     playerStance: chosenPlayerStance,

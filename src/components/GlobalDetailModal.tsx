@@ -1783,7 +1783,6 @@ export const GlobalDetailModal: React.FC = () => {
             const diff = active.difficulty ?? bf.difficulty;
             const bossTpl = ENEMY_TEMPLATES[bf.bossId];
             const terrain = TERRAIN_INFO[bf.terrainFocus];
-            const weather = WEATHER_INFO[bf.weather];
 
             return (
               <div className="space-y-3">
@@ -1821,7 +1820,7 @@ export const GlobalDetailModal: React.FC = () => {
                   </div>
                   <p className="text-[11px] text-[#F5ECD9]">{buff.summary}</p>
                   <p className="text-[10.5px] text-[#C8B89A]">
-                    지형: {terrain.name} ({terrain.desc}) · 기상: {weather.name} ({weather.effectDesc})
+                    지형: {terrain.name} ({terrain.desc}) · 기상: 전장 돌입 시 무작위 결정 (매 턴 변동)
                   </p>
                 </div>
 

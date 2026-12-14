@@ -2587,6 +2587,8 @@ export const ELEMENT_INFO: Record<
   },
 };
 
+export const ALL_WEATHERS: WeatherType[] = ['CLEAR', 'WIND', 'RAIN', 'SNOW', 'FOG'];
+
 export const WEATHER_INFO: Record<
   WeatherType,
   { name: string; effectDesc: string; fireMod: number; waterMod: number; archerRangePenalty: number }
@@ -2600,16 +2602,23 @@ export const WEATHER_INFO: Record<
   },
   WIND: {
     name: '강풍',
-    effectDesc: '화공·화(火) 책략 피해 +30%, 화상 지속 피해 증가, 원거리 공격 위력 +10%',
+    effectDesc: '화공·화(火) +30%, 화상 피해 +25%, 원거리 +10%, 책략 +5%, 치명타 +3% 적용됩니다.',
     fireMod: 1.3,
     waterMod: 1,
     archerRangePenalty: 0,
   },
   RAIN: {
     name: '비',
-    effectDesc: '화공·화(火) 피해 -30% 감소(화상 약화), 수(水)·책략 피해 +25%, 등갑군 화염 약점 상쇄',
+    effectDesc: '화공 -30%(화상 약화), 수(水) +25%, 책략 +8%, 치유 +10%, 기병 물리 -10% 적용됩니다.',
     fireMod: 0.7,
     waterMod: 1.25,
+    archerRangePenalty: 0,
+  },
+  SNOW: {
+    name: '폭설',
+    effectDesc: '전 부대 이동력 -1(최소 1), 물리 공격 -8%, 회피 -5%, 치유 -10%, 수(水) +15%, 화공 -15% 적용됩니다.',
+    fireMod: 0.85,
+    waterMod: 1.15,
     archerRangePenalty: 0,
   },
   FOG: {
@@ -2620,6 +2629,36 @@ export const WEATHER_INFO: Record<
     archerRangePenalty: 1,
   },
 };
+
+export function pickBattleStartWeather(rng: () => number = Math.random): WeatherType {
+  const weights: { weather: WeatherType; weight: number }[] = [
+    { weather: 'CLEAR', weight: 28 },
+    { weather: 'WIND', weight: 20 },
+    { weather: 'RAIN', weight: 22 },
+    { weather: 'SNOW', weight: 15 },
+    { weather: 'FOG', weight: 15 },
+  ];
+  const total = weights.reduce((sum, item) => sum + item.weight, 0);
+  let roll = rng() * total;
+  for (const item of weights) {
+    roll -= item.weight;
+    if (roll <= 0) return item.weather;
+  }
+  return 'CLEAR';
+}
+
+export function rollNextTurnWeather(
+  current: WeatherType,
+  rng: () => number = Math.random
+): { weather: WeatherType; changed: boolean } {
+  // 42% chance to persist (e.g., rain can continue to the next turn), 58% chance to unpredictably shift
+  if (rng() < 0.42) {
+    return { weather: current, changed: false };
+  }
+  const others = ALL_WEATHERS.filter((w) => w !== current);
+  const picked = others[Math.floor(rng() * others.length)] ?? 'CLEAR';
+  return { weather: picked, changed: picked !== current };
+}
 
 export const TERRAIN_INFO: Record<
   TerrainType,
@@ -16006,6 +16045,54 @@ export function scaleMissionToDifficulty(
       type: mission.type,
       terrainFocus: mission.terrainFocus,
     }),
+  };
+}
+
+/**
+ * 전장에 돌입할 때마다 해당 전장의 5x8 지형을 무작위로 재구성합니다 (전투 중 매 턴 바뀌지 않고 입장 시 1회 확정).
+ */
+export function randomizeMissionTerrainOnEntry(
+  mission: MissionDef,
+  rng: () => number = Math.random
+): MissionDef {
+  const rows = mission.tiles?.length || 5;
+  const cols = mission.tiles?.[0]?.length || 8;
+  const focusPool: TerrainType[] = ['PLAIN', 'FOREST', 'MOUNTAIN', 'RIVER', 'FORTRESS'];
+  const randomFocus = focusPool[Math.floor(rng() * focusPool.length)] ?? mission.terrainFocus ?? 'PLAIN';
+  const occupiedEnemies = new Set((mission.enemies ?? []).map((e) => `${e.x},${e.y}`));
+
+  const tiles: TerrainType[][] = Array.from({ length: rows }, (_, y) =>
+    Array.from({ length: cols }, (_, x) => {
+      if (mission.isCitadelDefense && x <= 1) {
+        return 'FORTRESS';
+      }
+      if (x <= 1) {
+        const rStart = rng();
+        if (rStart < 0.68) return 'PLAIN';
+        if (rStart < 0.88) return 'FOREST';
+        return 'FORTRESS';
+      }
+      if (occupiedEnemies.has(`${x},${y}`)) {
+        const rEn = rng();
+        if (rEn < 0.45) return 'PLAIN';
+        if (rEn < 0.7) return 'FORTRESS';
+        return 'FOREST';
+      }
+      const r = rng();
+      if (r < 0.36) return 'PLAIN';
+      if (r < 0.56) return randomFocus;
+      if (r < 0.72) return 'FOREST';
+      if (r < 0.84) return 'MOUNTAIN';
+      if (r < 0.93) return 'RIVER';
+      if (r < 0.98) return 'FORTRESS';
+      return 'SCORCHED';
+    })
+  );
+
+  return {
+    ...mission,
+    terrainFocus: randomFocus,
+    tiles,
   };
 }
 

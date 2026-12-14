@@ -10,7 +10,6 @@ import {
   Gem,
   Sparkles,
   MapPin,
-  CloudSun,
   Skull,
   Eye,
   X,
@@ -30,19 +29,16 @@ import {
   ENEMY_TEMPLATES,
   FORMATIONS,
   SKILLS,
-  HERO_TEMPLATES,
   MASTER_TREASURE_MATERIALS,
   TERRAIN_INFO,
   TRAITS,
   TROOP_CLASSES,
   TROOP_FAMILY_NAMES,
-  WEATHER_INFO,
   EXPEDITION_RATION_MODES,
   scaleMissionToDifficulty,
 } from '../data/gameData';
 import {
   CitadelEdictId,
-  DuelRewardPayload,
   ExpeditionRationMode,
   FormationId,
   FormationSlot,
@@ -62,8 +58,6 @@ import {
   getSkillLevelBadgeText,
   getSkillLevelSystem,
 } from '../utils/combatMath';
-import { MAX_WORLD_BOSS_ATTEMPTS_PER_DAY } from '../data/strategyExpansionData';
-import { DUEL_STAGES } from '../data/duelArenaData';
 import {
   SPECIAL_ENEMY_ARCHETYPES,
   resolveBossMechanicForMission,
@@ -75,23 +69,22 @@ import { SmartImg } from './SmartImg';
 import { TacticalGuideModal } from './TacticalGuideModal';
 import { TowerArenaPanel } from './TowerArenaPanel';
 import { UnificationMapPanel } from './UnificationMapPanel';
-import { WorldBossPanel } from './WorldBossPanel';
-import { DuelArenaPanel } from './DuelArenaPanel';
 
 interface ExpeditionViewProps {
   missions: MissionDef[];
   formationSlots: FormationSlot[];
   activeCitadelEdicts?: CitadelEdictId[];
   saveState?: GameSaveState;
-  initialViewMode?: 'THEATER' | 'TOWER' | 'UNIFICATION' | 'WORLD_BOSS' | 'DUEL';
+  initialViewMode?: 'THEATER' | 'TOWER' | 'UNIFICATION';
   compact?: boolean;
   compactLandscape?: boolean;
   onRefreshMissions: () => void;
   onStartBattle: (mission: MissionDef) => void;
   onSweepMission?: (mission: MissionDef) => string;
-  onClaimWorldBossMilestone?: (milestoneId: string) => string;
   onChangeRationMode?: (mode: ExpeditionRationMode) => void;
-  onRecordDuelResult?: (payload: DuelRewardPayload) => void;
+  onPatrolProvince?: (provinceId: string) => string;
+  onPacifyProvince?: (provinceId: string) => string;
+  onDevelopProvince?: (provinceId: string) => string;
 }
 
 const NORMAL_DIFFICULTIES: MissionDifficulty[] = [1, 2, 3, 4, 5];
@@ -103,121 +96,121 @@ const DIFFICULTY_META: Record<
   { roman: string; pinRoman: string; label: string; color: string; pinBg: string; ringColor: string }
 > = {
   1: {
-    roman: 'Ⅰ',
-    pinRoman: 'Ⅰ',
+    roman: '',
+    pinRoman: '초급',
     label: '초급',
     color: '#5ED098',
     pinBg: 'from-[#1B3A2C] to-[#12241C]',
     ringColor: 'rgba(94, 208, 152, 0.5)',
   },
   2: {
-    roman: 'Ⅱ',
-    pinRoman: 'Ⅱ',
+    roman: '',
+    pinRoman: '중급',
     label: '중급',
     color: '#6BB5F5',
     pinBg: 'from-[#182E49] to-[#101E30]',
     ringColor: 'rgba(107, 181, 245, 0.5)',
   },
   3: {
-    roman: 'Ⅲ',
-    pinRoman: 'Ⅲ',
+    roman: '',
+    pinRoman: '고급',
     label: '고급',
     color: '#F2C15A',
     pinBg: 'from-[#3B2A14] to-[#23180B]',
     ringColor: 'rgba(242, 193, 90, 0.55)',
   },
   4: {
-    roman: 'Ⅳ',
-    pinRoman: 'Ⅳ',
+    roman: '',
+    pinRoman: '패왕',
     label: '패왕',
     color: '#F06A59',
     pinBg: 'from-[#421B18] to-[#27100E]',
     ringColor: 'rgba(240, 106, 89, 0.6)',
   },
   5: {
-    roman: 'Ⅴ',
-    pinRoman: 'Ⅴ',
+    roman: '',
+    pinRoman: '폐업',
     label: '폐업',
     color: '#E879F9',
     pinBg: 'from-[#3D1236] to-[#210A1E]',
     ringColor: 'rgba(232, 121, 249, 0.6)',
   },
   6: {
-    roman: 'Ⅵ',
-    pinRoman: '악Ⅰ',
-    label: '악몽Ⅰ',
+    roman: '',
+    pinRoman: '악1',
+    label: '악몽 1',
     color: '#FB7185',
     pinBg: 'from-[#48121D] to-[#260910]',
     ringColor: 'rgba(251, 113, 133, 0.65)',
   },
   7: {
-    roman: 'Ⅶ',
-    pinRoman: '악Ⅱ',
-    label: '악몽Ⅱ',
+    roman: '',
+    pinRoman: '악2',
+    label: '악몽 2',
     color: '#F43F5E',
     pinBg: 'from-[#511120] to-[#2B0811]',
     ringColor: 'rgba(244, 63, 94, 0.68)',
   },
   8: {
-    roman: 'Ⅷ',
-    pinRoman: '악Ⅲ',
-    label: '악몽Ⅲ',
+    roman: '',
+    pinRoman: '악3',
+    label: '악몽 3',
     color: '#EF4444',
     pinBg: 'from-[#5A1116] to-[#2F080A]',
     ringColor: 'rgba(239, 68, 68, 0.72)',
   },
   9: {
-    roman: 'Ⅸ',
-    pinRoman: '악Ⅳ',
-    label: '악몽Ⅳ',
+    roman: '',
+    pinRoman: '악4',
+    label: '악몽 4',
     color: '#F97316',
     pinBg: 'from-[#551D0F] to-[#2C0E06]',
     ringColor: 'rgba(249, 115, 22, 0.75)',
   },
   10: {
-    roman: 'Ⅹ',
-    pinRoman: '악Ⅴ',
-    label: '악몽Ⅴ',
+    roman: '',
+    pinRoman: '악5',
+    label: '악몽 5',
     color: '#FF4D6D',
     pinBg: 'from-[#640D22] to-[#30040E]',
     ringColor: 'rgba(255, 77, 109, 0.85)',
   },
   11: {
-    roman: 'Ⅺ',
-    pinRoman: '신Ⅰ',
-    label: '신화Ⅰ',
+    roman: '',
+    pinRoman: '신1',
+    label: '신화 1',
     color: '#A78BFA',
     pinBg: 'from-[#3B1E66] to-[#1D0F36]',
     ringColor: 'rgba(167, 139, 250, 0.85)',
   },
   12: {
-    roman: 'Ⅻ',
-    pinRoman: '신Ⅱ',
-    label: '신화Ⅱ',
+    roman: '',
+    pinRoman: '신2',
+    label: '신화 2',
     color: '#C084FC',
     pinBg: 'from-[#4C1D7A] to-[#260D40]',
     ringColor: 'rgba(192, 132, 252, 0.85)',
   },
   13: {
-    roman: 'ⅩⅢ',
-    pinRoman: '신Ⅲ',
-    label: '신화Ⅲ',
+    roman: '',
+    pinRoman: '신3',
+    label: '신화 3',
     color: '#E879F9',
     pinBg: 'from-[#5D1A75] to-[#2D0B3B]',
     ringColor: 'rgba(232, 121, 249, 0.85)',
   },
   14: {
-    roman: 'ⅩⅣ',
-    pinRoman: '초Ⅳ',
-    label: '초월Ⅳ',
+    roman: '',
+    pinRoman: '초월',
+    label: '초월',
     color: '#FACC15',
     pinBg: 'from-[#5C3D0E] to-[#2E1E04]',
     ringColor: 'rgba(250, 204, 21, 0.88)',
   },
   15: {
-    roman: 'ⅩⅤ',
-    pinRoman: '극Ⅴ',
-    label: '절대극한Ⅴ',
+    roman: '',
+    pinRoman: '극한',
+    label: '극한',
     color: '#FF6B4A',
     pinBg: 'from-[#7A180D] to-[#3A0904]',
     ringColor: 'rgba(255, 107, 74, 0.92)',
@@ -259,12 +252,12 @@ const THEATERS: {
     tabActive: 'border-[#5ED098] bg-[#192B23] text-[#E6FFF2]',
     routeStroke: '#5ED098',
     coords: [
-      { x: 11, y: 66 },
-      { x: 27, y: 34 },
-      { x: 43, y: 65 },
-      { x: 59, y: 31 },
-      { x: 75, y: 62 },
-      { x: 90, y: 36 },
+      { x: 13, y: 66 },
+      { x: 28, y: 27 },
+      { x: 43, y: 66 },
+      { x: 58, y: 27 },
+      { x: 73, y: 66 },
+      { x: 87, y: 29 },
     ],
     icon: <Shield className="w-4 h-4" />,
   },
@@ -276,12 +269,12 @@ const THEATERS: {
     tabActive: 'border-[#F2C15A] bg-[#2D2212] text-[#FFF4DC]',
     routeStroke: '#F2C15A',
     coords: [
-      { x: 11, y: 32 },
-      { x: 27, y: 65 },
-      { x: 43, y: 31 },
-      { x: 59, y: 64 },
-      { x: 75, y: 30 },
-      { x: 90, y: 58 },
+      { x: 13, y: 29 },
+      { x: 28, y: 66 },
+      { x: 43, y: 27 },
+      { x: 58, y: 66 },
+      { x: 73, y: 27 },
+      { x: 87, y: 64 },
     ],
     icon: <Flame className="w-4 h-4" />,
   },
@@ -293,12 +286,12 @@ const THEATERS: {
     tabActive: 'border-[#6BB5F5] bg-[#162538] text-[#E8F4FF]',
     routeStroke: '#6BB5F5',
     coords: [
-      { x: 11, y: 52 },
-      { x: 27, y: 26 },
-      { x: 43, y: 68 },
-      { x: 59, y: 34 },
-      { x: 75, y: 64 },
-      { x: 90, y: 32 },
+      { x: 13, y: 56 },
+      { x: 28, y: 26 },
+      { x: 43, y: 67 },
+      { x: 58, y: 27 },
+      { x: 73, y: 66 },
+      { x: 87, y: 29 },
     ],
     icon: <Users className="w-4 h-4" />,
   },
@@ -310,12 +303,12 @@ const THEATERS: {
     tabActive: 'border-[#FB7185] bg-[#31131B] text-[#FFE8ED]',
     routeStroke: '#FB7185',
     coords: [
-      { x: 11, y: 64 },
-      { x: 27, y: 32 },
-      { x: 43, y: 62 },
-      { x: 59, y: 29 },
-      { x: 75, y: 63 },
-      { x: 90, y: 34 },
+      { x: 13, y: 65 },
+      { x: 28, y: 27 },
+      { x: 43, y: 66 },
+      { x: 58, y: 27 },
+      { x: 73, y: 65 },
+      { x: 87, y: 29 },
     ],
     icon: <Skull className="w-4 h-4" />,
   },
@@ -332,12 +325,13 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
   onRefreshMissions,
   onStartBattle,
   onSweepMission,
-  onClaimWorldBossMilestone,
   onChangeRationMode,
-  onRecordDuelResult,
+  onPatrolProvince,
+  onPacifyProvince,
+  onDevelopProvince,
 }) => {
   const { inspectEnemy, inspectSkill, inspectGeneric } = useDetailInspect();
-  const [viewMode, setViewMode] = useState<'THEATER' | 'TOWER' | 'UNIFICATION' | 'WORLD_BOSS' | 'DUEL'>(
+  const [viewMode, setViewMode] = useState<'THEATER' | 'TOWER' | 'UNIFICATION'>(
     initialViewMode ?? 'THEATER'
   );
   useEffect(() => {
@@ -353,6 +347,8 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
   const [reconTile, setReconTile] = useState<{ x: number; y: number } | null>(null);
   const [showTacticalGuide, setShowTacticalGuide] = useState<boolean>(false);
   const [sweepFeedback, setSweepFeedback] = useState<string | null>(null);
+  const [diffTierGroup, setDiffTierGroup] = useState<'NORMAL' | 'NIGHTMARE' | 'MYTHIC'>('NORMAL');
+  const isCompactMode = compact || compactLandscape;
 
   const groupedMissions = useMemo(() => {
     const map: Record<MissionCategory, MissionDef[]> = {
@@ -390,6 +386,12 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
   const chosenDifficulty = (baseMission
     ? difficultyOverride[baseMission.id] ?? baseMission.difficulty
     : 1) as MissionDifficulty;
+
+  useEffect(() => {
+    if (chosenDifficulty >= 11) setDiffTierGroup('MYTHIC');
+    else if (chosenDifficulty >= 6) setDiffTierGroup('NIGHTMARE');
+    else setDiffTierGroup('NORMAL');
+  }, [chosenDifficulty]);
 
   const selectedMission = useMemo(() => {
     if (!baseMission) return null;
@@ -438,14 +440,6 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
   const enemyFormationDef = FORMATIONS[enemyFormationId];
   const enemyFormName = enemyFormationDef.name.split(' ')[0];
 
-  const terrainSummary = (['FOREST', 'MOUNTAIN', 'RIVER', 'FORTRESS', 'SCORCHED'] as TerrainType[])
-    .map((t) => ({
-      type: t,
-      name: TERRAIN_INFO[t].name,
-      count: selectedMission.tiles.flat().filter((cell) => cell === t).length,
-    }))
-    .filter((entry) => entry.count > 0);
-
   const handleSelectTheater = (cat: MissionCategory) => {
     setViewMode('THEATER');
     setSelectedCategory(cat);
@@ -467,7 +461,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
   return (
     <div
       data-testid="expedition-difficulty-hub"
-      className="flex-1 min-h-0 h-full @xl:max-h-[750px] flex flex-col rounded-xl bg-[#18120D] border-2 border-[#8E6A3D]/90 shadow-2xl overflow-hidden"
+      className="flex-1 min-h-0 h-full @xl:max-h-[860px] flex flex-col rounded-xl bg-[#18120D] border-2 border-[#8E6A3D]/90 shadow-2xl overflow-hidden"
     >
       {/* Top Theater Bar (Wrap-safe on portrait mobile, single scrollable strip on compact landscape) */}
       <div
@@ -545,52 +539,6 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                   ({(saveState.conqueredProvinceIds ?? []).length}/12)
                 </span>
               </button>
-
-              <button
-                type="button"
-                data-testid="expedition-worldboss-tab"
-                onClick={() => {
-                  setViewMode('WORLD_BOSS');
-                  setSweepFeedback(null);
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-lg border font-bold transition-all cursor-pointer whitespace-nowrap ${
-                  compact ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-1.5 text-xs @2xl:text-sm'
-                } ${
-                  viewMode === 'WORLD_BOSS'
-                    ? 'border-[#F06A59] bg-[#321513] text-[#FFE8E3]'
-                    : 'border-[#5A2D28] bg-[#1E1312]/90 text-[#E8A79D] hover:text-[#FFE8E3] hover:border-[#F06A59]'
-                }`}
-              >
-                <Skull className="w-4 h-4 text-[#F06A59]" />
-                <span>패왕 토벌전</span>
-                <span className="font-mono-num text-[11px] text-[#F06A59]">
-                  ({Math.max(0, MAX_WORLD_BOSS_ATTEMPTS_PER_DAY - (saveState.worldBossAttemptsToday ?? 0))}/{MAX_WORLD_BOSS_ATTEMPTS_PER_DAY})
-                </span>
-              </button>
-
-              {onRecordDuelResult && (
-                <button
-                  type="button"
-                  data-testid="expedition-duel-tab"
-                  onClick={() => {
-                    setViewMode('DUEL');
-                    setSweepFeedback(null);
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border font-bold transition-all cursor-pointer whitespace-nowrap ${
-                    compact ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-1.5 text-xs @2xl:text-sm'
-                  } ${
-                    viewMode === 'DUEL'
-                      ? 'border-[#C882F5] bg-[#281838] text-[#F7EBFF]'
-                      : 'border-[#4D3666] bg-[#1A1324]/90 text-[#D6B8F2] hover:text-[#F7EBFF] hover:border-[#C882F5]'
-                  }`}
-                >
-                  <Swords className="w-4 h-4 text-[#C882F5]" />
-                  <span>천하 일기토</span>
-                  <span className="font-mono-num text-[11px] text-[#C882F5]">
-                    ({(saveState.duelClearedStages ?? []).length}/{DUEL_STAGES.length})
-                  </span>
-                </button>
-              )}
             </>
           )}
         </div>
@@ -629,12 +577,13 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
         </div>
       </div>
 
-      {/* Main Campaign Stage: Tower / Unification / World Boss OR War Map Table */}
+      {/* Main Campaign Stage: Tower / Unification OR War Map Table */}
       {viewMode === 'TOWER' && saveState && onSweepMission ? (
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col">
           <TowerArenaPanel
             save={saveState}
             compact={compact}
+            compactLandscape={compactLandscape}
             onStartBattle={onStartBattle}
             onSweepMission={onSweepMission}
           />
@@ -644,64 +593,58 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
           <UnificationMapPanel
             save={saveState}
             compact={compact}
+            compactLandscape={compactLandscape}
             onStartBattle={onStartBattle}
-          />
-        </div>
-      ) : viewMode === 'WORLD_BOSS' && saveState && onClaimWorldBossMilestone ? (
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col">
-          <WorldBossPanel
-            save={saveState}
-            compact={compact}
-            onStartBattle={onStartBattle}
-            onClaimMilestone={onClaimWorldBossMilestone}
-          />
-        </div>
-      ) : viewMode === 'DUEL' && saveState && onRecordDuelResult ? (
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col">
-          <DuelArenaPanel
-            save={saveState}
-            compact={compact}
-            onRecordDuelResult={onRecordDuelResult}
+            onPatrolProvince={onPatrolProvince}
+            onPacifyProvince={onPacifyProvince}
+            onDevelopProvince={onDevelopProvince}
           />
         </div>
       ) : (
       <div className="flex-1 min-h-0 flex flex-col overflow-y-auto overscroll-contain @xl:grid @xl:grid-cols-12 @xl:overflow-hidden">
-        {/* Left War Map Canvas */}
+        {/* Left War Map Canvas + Compact Single-Row Difficulty Bar */}
         <div
           data-testid={`battlefield-column-${selectedCategory}`}
-          className="shrink-0 h-[270px] sm:h-[320px] @xl:h-full @xl:col-span-7 relative min-h-0 overflow-hidden border-b @xl:border-b-0 @xl:border-r border-[#57422B] bg-[#120F0C]"
+          className="shrink-0 @xl:h-full @xl:col-span-7 flex flex-col min-h-0 border-b @xl:border-b-0 @xl:border-r border-[#57422B] bg-[#120F0C]"
         >
-          <SmartImg
-            src={BACKDROP_WAR_MAP}
-            alt="삼국 전략 전장 지도"
-            loading="eager"
-            className="absolute inset-0 w-full h-full object-cover opacity-80"
-          />
+          <div
+            className={`relative flex-1 overflow-hidden ${
+              compactLandscape ? 'min-h-[195px]' : compact ? 'min-h-[230px]' : 'min-h-[260px]'
+            } @xl:min-h-0`}
+          >
+            <SmartImg
+              src={BACKDROP_WAR_MAP}
+              alt="삼국 전략 전장 지도"
+              loading="eager"
+              className="absolute inset-0 w-full h-full object-cover opacity-80"
+            />
           <div
             className="pointer-events-none absolute inset-0"
             style={{
               background:
-                'radial-gradient(circle at 50% 48%, rgba(16,13,10,0.18) 25%, rgba(12,10,8,0.78) 100%)',
+                'radial-gradient(circle at 50% 48%, rgba(16,13,10,0.16) 25%, rgba(12,10,8,0.78) 100%)',
             }}
           />
 
-          {/* Top-left Map Theater Plaque */}
-          <div className={`relative z-10 flex items-center justify-between ${compact ? 'p-2' : 'p-3.5'}`}>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded border border-[#7A5E3B]/85 bg-[#17120D]/90 backdrop-blur-sm shadow">
-              <MapPin className="w-3.5 h-3.5 shrink-0" style={{ color: activeTheater.accent }} />
-              <span className={`${compact ? 'text-[11px]' : 'text-xs'} font-bold text-[#F3E6CC]`}>
-                {activeTheater.title}
-              </span>
+          {/* Top-left Map Theater Plaque (hidden in compact landscape so top nodes never collide) */}
+          {!compactLandscape && (
+            <div className={`relative z-10 flex items-center justify-between ${compact ? 'p-2' : 'p-3.5'}`}>
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded border border-[#7A5E3B]/85 bg-[#17120D]/90 backdrop-blur-sm shadow">
+                <MapPin className="w-3.5 h-3.5 shrink-0" style={{ color: activeTheater.accent }} />
+                <span className={`${compact ? 'text-[10.5px]' : 'text-xs'} font-bold text-[#F3E6CC]`}>
+                  {activeTheater.title}
+                </span>
+                {!compact && (
+                  <span className="text-[11px] text-[#A89780]">· {activeTheater.tagline}</span>
+                )}
+              </div>
               {!compact && (
-                <span className="text-[11px] text-[#A89780]">· {activeTheater.tagline}</span>
+                <span className="text-[10.5px] font-display tracking-widest text-[#DFCAA2]/80 px-2.5 py-0.5 rounded bg-[#14100C]/80 border border-[#57422B]/70">
+                  중원 전략도 · 沙盤
+                </span>
               )}
             </div>
-            {!compact && (
-              <span className="text-[10.5px] font-display tracking-widest text-[#DFCAA2]/80 px-2.5 py-0.5 rounded bg-[#14100C]/80 border border-[#57422B]/70">
-                중원 전략도 · 沙盤
-              </span>
-            )}
-          </div>
+          )}
 
           {/* Subtle Cartography Corner Accents */}
           <div className="pointer-events-none absolute top-2 right-2 w-4 h-4 border-t border-r border-[#D4A853]/35 z-10" />
@@ -740,9 +683,9 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
             />
           </svg>
 
-          {/* 6 Selectable Stage Pins on Map (초급~폐업 + 악몽 단계) */}
+          {/* 6 Selectable Stage Pins on Map (Zero-Overlap, Clean Tier Labels) */}
           {theaterList.map((m, idx) => {
-            const pt = activeTheater.coords[idx] ?? { x: 11 + idx * 15, y: 50 };
+            const pt = activeTheater.coords[idx] ?? { x: 13 + idx * 14, y: 50 };
             const active = m.id === baseMission.id;
             const nodeDiff = (difficultyOverride[m.id] ?? m.difficulty) as MissionDifficulty;
             const dMeta = DIFFICULTY_META[nodeDiff] ?? DIFFICULTY_META[1];
@@ -759,12 +702,14 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                 onClick={() => setSelectedMissionId(m.id)}
                 aria-pressed={active}
                 style={{ left: `${pt.x}%`, top: `${pt.y}%` }}
-                className="group absolute -translate-x-1/2 -translate-y-1/2 z-20 flex flex-col items-center cursor-pointer focus:outline-none"
+                className={`group absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center cursor-pointer focus:outline-none ${
+                  active ? 'z-30' : 'z-20'
+                }`}
               >
                 {/* Node Emblem Pin */}
                 <div
                   className={`relative rounded-full flex items-center justify-center border-2 bg-gradient-to-b ${dMeta.pinBg} transition-transform duration-150 ${
-                    compact ? 'w-8 h-8' : 'w-11 h-11 @2xl:w-12 @2xl:h-12'
+                    isCompactMode ? 'w-7 h-7' : 'w-10 h-10 @2xl:w-11 @2xl:h-11'
                   } ${
                     active
                       ? 'scale-110 border-[#F7D788]'
@@ -772,26 +717,20 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                   }`}
                   style={{
                     boxShadow: active
-                      ? `0 0 0 4px ${dMeta.ringColor}, 0 8px 18px rgba(0,0,0,0.75)`
-                      : '0 6px 14px rgba(0,0,0,0.65)',
+                      ? `0 0 0 3px ${dMeta.ringColor}, 0 6px 14px rgba(0,0,0,0.75)`
+                      : '0 4px 10px rgba(0,0,0,0.65)',
                   }}
                 >
                   <span
                     className={`${
-                      nodeDiff >= 6
-                        ? compact
-                          ? 'text-[9.5px]'
-                          : 'text-[11px] @2xl:text-xs'
-                        : compact
-                        ? 'text-xs'
-                        : 'text-sm @2xl:text-base'
+                      isCompactMode ? 'text-[9.5px]' : 'text-[11px] @2xl:text-xs'
                     } font-black font-display tracking-tight`}
                     style={{ color: dMeta.color }}
                   >
                     {dMeta.pinRoman}
                   </span>
                   {active && (
-                    <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[#C93B3B] border border-[#F8D78A] flex items-center justify-center shadow">
+                    <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#C93B3B] border border-[#F8D78A] flex items-center justify-center shadow">
                       <Swords className="w-2.5 h-2.5 text-[#FFF7E2]" />
                     </span>
                   )}
@@ -799,32 +738,32 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
 
                 {/* Compact Battlefield Banner Plate */}
                 <div
-                  className={`mt-1.5 rounded border text-center backdrop-blur-sm transition-colors shadow-lg ${
-                    compact ? 'px-2 py-0.5 max-w-[122px]' : 'px-2.5 py-1 max-w-[158px]'
+                  className={`mt-1 rounded border text-center backdrop-blur-sm transition-colors shadow-md ${
+                    isCompactMode ? 'px-1.5 py-0.5 max-w-[92px]' : 'px-2 py-0.5 max-w-[138px]'
                   } ${
                     active
-                      ? 'bg-[#211710]/95 border-[#E5BC66]'
-                      : 'bg-[#14110E]/90 border-[#54412D] group-hover:border-[#9E7C48]'
+                      ? 'bg-[#211710]/96 border-[#E5BC66]'
+                      : 'bg-[#14110E]/92 border-[#54412D] group-hover:border-[#9E7C48]'
                   }`}
                 >
                   <div className="flex items-center justify-center gap-1 leading-none">
                     <span
-                      className="text-[10.5px] font-bold"
+                      className="text-[9.5px] font-bold"
                       style={{ color: dMeta.color }}
                     >
                       {dMeta.label}
                     </span>
-                    <span className="text-[10.5px] font-mono-num text-[#DFCAA2]">
+                    <span className="text-[9.5px] font-mono-num text-[#DFCAA2]">
                       Lv.{displayNodeMission.recommendedLevel}
                     </span>
                   </div>
                   <div
-                    className={`${compact ? 'text-[11px]' : 'text-xs'} font-bold text-[#F5ECD9] truncate mt-0.5`}
+                    className={`${isCompactMode ? 'text-[10px]' : 'text-[11px]'} font-bold text-[#F5ECD9] truncate mt-0.5`}
                   >
                     {m.title}
                   </div>
-                  {!compact && nodeBossTpl && (
-                    <div className="text-[10.5px] text-[#B7A68F] truncate">
+                  {!isCompactMode && nodeBossTpl && (
+                    <div className="text-[10px] text-[#B7A68F] truncate">
                       {m.region} · {nodeEnemy?.name ?? nodeBossTpl.name}
                     </div>
                   )}
@@ -832,201 +771,170 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
               </button>
             );
           })}
+          </div>
+
+          {/* Left-Bottom Clean Single-Row Difficulty Selector (초급·중급·고급·패왕·폐업 + Tier Tabs) */}
+          <div className={`shrink-0 border-t border-[#4B3826] bg-[#140F0B]/95 ${isCompactMode ? 'px-2 py-1' : 'px-3 py-1.5'} space-y-1`}>
+            <div className="flex items-center justify-between gap-2 text-[10.5px] text-[#D8C5A6]">
+              <div className="flex items-center gap-1">
+                <span className="font-bold text-[#F2C15A] mr-1">난이도</span>
+                {(
+                  [
+                    { id: 'NORMAL', label: '기본', activeCls: 'border-[#5ED098] bg-[#172C21] text-[#D7FFE9]' },
+                    { id: 'NIGHTMARE', label: '악몽', activeCls: 'border-[#FB7185] bg-[#31131B] text-[#FFE4EA]' },
+                    { id: 'MYTHIC', label: '신화·초월', activeCls: 'border-[#C084FC] bg-[#25133A] text-[#F3E8FF]' },
+                  ] as const
+                ).map((g) => (
+                  <button
+                    key={g.id}
+                    type="button"
+                    onClick={() => setDiffTierGroup(g.id)}
+                    className={`px-2 py-0.5 rounded border text-[10px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                      diffTierGroup === g.id
+                        ? g.activeCls
+                        : 'border-[#3A2D20] bg-[#19130E] text-[#9E8E78] hover:text-[#EAE0D0]'
+                    }`}
+                  >
+                    {g.label}
+                  </button>
+                ))}
+              </div>
+              <span className="font-bold truncate" style={{ color: diffMeta.color }}>
+                {diffMeta.label} · 권장 Lv.{selectedMission.recommendedLevel}
+              </span>
+            </div>
+
+            <div
+              data-testid="battlefield-difficulty-selector"
+              className="grid grid-cols-5 gap-1 rounded-lg bg-[#0E0B08] p-1 border border-[#493725]"
+            >
+              {(diffTierGroup === 'NORMAL'
+                ? NORMAL_DIFFICULTIES
+                : diffTierGroup === 'NIGHTMARE'
+                ? NIGHTMARE_DIFFICULTIES
+                : MYTHIC_DIFFICULTIES
+              ).map((d) => {
+                const meta = DIFFICULTY_META[d];
+                const isSel = chosenDifficulty === d;
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() =>
+                      setDifficultyOverride((prev) => ({
+                        ...prev,
+                        [baseMission.id]: d,
+                      }))
+                    }
+                    className={`rounded font-bold transition-all cursor-pointer whitespace-nowrap text-center ${
+                      isCompactMode ? 'py-1 px-0.5 text-[10.5px]' : 'py-1.5 px-1 text-[11px]'
+                    } ${
+                      isSel
+                        ? diffTierGroup === 'NIGHTMARE'
+                          ? 'bg-[#361019] border shadow-sm'
+                          : diffTierGroup === 'MYTHIC'
+                          ? 'bg-[#28153B] border shadow-sm'
+                          : 'bg-[#2C2014] border shadow-sm'
+                        : 'border border-transparent text-[#9E8E78] hover:text-[#EAE0D0]'
+                    }`}
+                    style={isSel ? { color: meta.color, borderColor: meta.color } : undefined}
+                  >
+                    {meta.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
-        {/* Right Compact Tactical Dossier (Only essentials, zero wall of text) */}
+        {/* Right Compact Tactical Dossier (ALL visible on ONE screen without scrolling) */}
         <div
           className={`@xl:col-span-5 flex flex-col justify-between @xl:min-h-0 @xl:overflow-y-auto overscroll-contain bg-gradient-to-b from-[#231B14] via-[#1C1610] to-[#15110C] ${
-            compact ? 'p-3 gap-2' : 'p-4 @2xl:p-5 gap-3.5'
+            isCompactMode ? 'p-2 gap-1' : 'p-3 @2xl:p-4 gap-2'
           }`}
         >
-          <div className={compact ? 'space-y-1.5' : 'space-y-3.5'}>
-            {/* Mission Header */}
-            <div className={`border-b border-[#4A3828] ${compact ? 'space-y-1 pb-1.5' : 'space-y-1 pb-2.5'}`}>
-              <div className="flex items-center justify-between gap-2">
-                <span
-                  className="rounded border font-bold px-2 py-0.5 text-[11px]"
-                  style={{
-                    color: diffMeta.color,
-                    borderColor: `${diffMeta.color}66`,
-                    backgroundColor: 'rgba(18,14,10,0.85)',
-                  }}
-                >
-                  {activeTheater.title} · {diffMeta.label} {diffMeta.roman}
-                </span>
-                <span className="text-xs font-mono-num font-bold text-[#E5BC66]">
-                  권장 Lv.{selectedMission.recommendedLevel}
-                </span>
-              </div>
-
-              <h2 className={`${compact ? 'text-sm leading-tight' : 'text-lg @2xl:text-xl'} font-bold text-[#F8EBD2] tracking-tight truncate`}>
-                {selectedMission.title}
-              </h2>
-
-              <div className={`flex flex-wrap items-center gap-1.5 text-[#C4B49C] ${compact ? 'text-[11px]' : 'text-xs gap-2'}`}>
-                <span className="inline-flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-[#D4A853]" />
-                  {selectedMission.region}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className="inline-flex items-center gap-1">
-                  <CloudSun className="w-3.5 h-3.5 text-[#6BB5F5]" />
-                  기상 {WEATHER_INFO[selectedMission.weather].name}
-                </span>
-              </div>
-
-              {/* Per-Battlefield 15-Tier Difficulty Selector (일반 5 + 악몽 5 + 신화·초월·절대극한 5) */}
-              <div className={`${compact ? 'pt-1' : 'pt-1.5'} space-y-1`}>
-                <div className="flex items-center justify-between text-[11px] text-[#C8B89A]">
-                  <span className="font-bold">전장 난이도 선택 (최대 15단계)</span>
-                  {selectedMission.difficulty >= 11 ? (
-                    <span className="font-bold text-[#FACC15]">
-                      {diffMeta.label} ({selectedMission.difficulty}단계) · 신화·초월 극한 보상
+          <div className={isCompactMode ? 'space-y-1' : 'space-y-2'}>
+            {/* Mission Header (Single concise bar, no pre-battle weather) */}
+            <div className={`border-b border-[#4A3828] ${isCompactMode ? 'pb-1' : 'pb-1.5 space-y-1'}`}>
+              {isCompactMode ? (
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="min-w-0 flex items-center gap-1.5">
+                    <span
+                      className="rounded border font-bold px-1.5 py-0.5 text-[9.5px] shrink-0"
+                      style={{
+                        color: diffMeta.color,
+                        borderColor: `${diffMeta.color}66`,
+                        backgroundColor: 'rgba(18,14,10,0.85)',
+                      }}
+                    >
+                      {diffMeta.label}
                     </span>
-                  ) : selectedMission.difficulty >= 6 ? (
-                    <span className="font-bold text-[#FB7185]">
-                      악몽 {selectedMission.difficulty - 5}단계 · 초고난도 보상 배율
+                    <h2 className="text-xs font-bold text-[#F8EBD2] tracking-tight truncate">
+                      {selectedMission.title}
+                    </h2>
+                  </div>
+                  <span className="text-[10px] font-mono-num font-bold text-[#E5BC66] shrink-0">
+                    {selectedMission.region} · Lv.{selectedMission.recommendedLevel}
+                  </span>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className="rounded border font-bold px-2 py-0.5 text-[10.5px]"
+                      style={{
+                        color: diffMeta.color,
+                        borderColor: `${diffMeta.color}66`,
+                        backgroundColor: 'rgba(18,14,10,0.85)',
+                      }}
+                    >
+                      {activeTheater.title} · {diffMeta.label}
                     </span>
-                  ) : selectedMission.difficulty === 5 ? (
-                    <span className="font-bold text-[#E879F9]">폐업 난이도 · 최상위 일반 보상</span>
-                  ) : null}
-                </div>
-                <div
-                  data-testid="battlefield-difficulty-selector"
-                  className="space-y-1 rounded-lg bg-[#120E0A] p-1 border border-[#493725]"
-                >
-                  <div className="grid grid-cols-5 gap-1">
-                    {NORMAL_DIFFICULTIES.map((d) => {
-                      const meta = DIFFICULTY_META[d];
-                      const isSel = chosenDifficulty === d;
-                      return (
-                        <button
-                          key={d}
-                          type="button"
-                          onClick={() =>
-                            setDifficultyOverride((prev) => ({
-                              ...prev,
-                              [baseMission.id]: d,
-                            }))
-                          }
-                          className={`rounded font-bold transition-all cursor-pointer whitespace-nowrap text-center ${
-                            compact ? 'py-0.5 px-0.5 text-[9px]' : 'py-1 px-1 text-[10px]'
-                          } ${
-                            isSel
-                              ? 'bg-[#2C2014] border shadow-sm'
-                              : 'border border-transparent text-[#8F806C] hover:text-[#EAE0D0]'
-                          }`}
-                          style={
-                            isSel
-                              ? {
-                                  color: meta.color,
-                                  borderColor: meta.color,
-                                }
-                              : undefined
-                          }
-                        >
-                          {meta.roman} {meta.label}
-                        </button>
-                      );
-                    })}
+                    <span className="text-[11px] font-mono-num font-bold text-[#E5BC66]">
+                      권장 Lv.{selectedMission.recommendedLevel}
+                    </span>
                   </div>
-                  <div className="grid grid-cols-5 gap-1 pt-0.5 border-t border-[#2E1E16]">
-                    {NIGHTMARE_DIFFICULTIES.map((d) => {
-                      const meta = DIFFICULTY_META[d];
-                      const isSel = chosenDifficulty === d;
-                      return (
-                        <button
-                          key={d}
-                          type="button"
-                          onClick={() =>
-                            setDifficultyOverride((prev) => ({
-                              ...prev,
-                              [baseMission.id]: d,
-                            }))
-                          }
-                          className={`rounded font-bold transition-all cursor-pointer whitespace-nowrap text-center ${
-                            compact ? 'py-0.5 px-0.5 text-[9px]' : 'py-1 px-1 text-[10px]'
-                          } ${
-                            isSel
-                              ? 'bg-[#361019] border shadow-sm'
-                              : 'border border-[#3A1B22]/60 bg-[#1B0D11]/70 text-[#B87C88] hover:text-[#FFD6DE]'
-                          }`}
-                          style={
-                            isSel
-                              ? {
-                                  color: meta.color,
-                                  borderColor: meta.color,
-                                }
-                              : undefined
-                          }
-                        >
-                          {meta.label}
-                        </button>
-                      );
-                    })}
+
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h2 className="text-base @2xl:text-lg font-bold text-[#F8EBD2] tracking-tight truncate">
+                      {selectedMission.title}
+                    </h2>
+                    <span className="inline-flex items-center gap-1 text-[10.5px] text-[#C4B49C] shrink-0">
+                      <MapPin className="w-3 h-3 text-[#D4A853]" />
+                      {selectedMission.region}
+                    </span>
                   </div>
-                  <div className="grid grid-cols-5 gap-1 pt-0.5 border-t border-[#2E1E16]">
-                    {MYTHIC_DIFFICULTIES.map((d) => {
-                      const meta = DIFFICULTY_META[d];
-                      const isSel = chosenDifficulty === d;
-                      return (
-                        <button
-                          key={d}
-                          type="button"
-                          onClick={() =>
-                            setDifficultyOverride((prev) => ({
-                              ...prev,
-                              [baseMission.id]: d,
-                            }))
-                          }
-                          className={`rounded font-bold transition-all cursor-pointer whitespace-nowrap text-center ${
-                            compact ? 'py-0.5 px-0.5 text-[9px]' : 'py-1 px-1 text-[10px]'
-                          } ${
-                            isSel
-                              ? 'bg-[#28153B] border shadow-sm'
-                              : 'border border-[#3E2459]/70 bg-[#180E24]/70 text-[#C4A8E8] hover:text-[#F5E8FF]'
-                          }`}
-                          style={
-                            isSel
-                              ? {
-                                  color: meta.color,
-                                  borderColor: meta.color,
-                                }
-                              : undefined
-                          }
-                        >
-                          {meta.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
+                </>
+              )}
             </div>
 
             {/* Enemy Commander & Tactical Reconnaissance Card */}
             {inspectedEnemy && inspectedTpl && inspectedDerived && (
-              <div className={`rounded-lg border border-[#5C432B] bg-[#18120D]/92 ${compact ? 'p-1.5 space-y-1.5' : 'p-2.5 space-y-2'}`}>
-                <div className={`flex items-center justify-between gap-1 ${compact ? 'text-[10px]' : 'text-[10.5px]'}`}>
+              <div className={`rounded-lg border border-[#5C432B] bg-[#18120D]/92 ${isCompactMode ? 'p-1.5 space-y-1' : 'p-2 space-y-1.5'}`}>
+                <div className={`flex items-center justify-between gap-1 ${isCompactMode ? 'text-[9.5px]' : 'text-[10.5px]'}`}>
                   <div className="min-w-0 flex items-center gap-1.5">
-                    <span className="font-bold text-[#E88272] tracking-wide shrink-0">적진 편제</span>
-                    <span className="font-mono-num text-[#B7A68F] truncate">
-                      {selectedMission.enemies.length}부대 · {enemyFormName}
+                    <span className="font-bold text-[#E88272] shrink-0">
+                      적진 {selectedMission.enemies.length}부대 · {enemyFormName}
                     </span>
+                    {enemyFormationDef.weakToList.length > 0 && (
+                      <span className="text-[#5ED098] truncate">
+                        (추천 {enemyFormationDef.weakToList.slice(0, 2).map((f) => FORMATIONS[f].name.replace('진', '')).join('·')})
+                      </span>
+                    )}
                   </div>
                   <button
                     type="button"
                     data-testid="open-recon-modal-btn"
                     onClick={() => setShowReconModal(true)}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#9E7842] bg-[#2D2014] hover:bg-[#3E2C1B] text-[10px] font-bold text-[#F5DFAD] whitespace-nowrap shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[#9E7842] bg-[#2D2014] hover:bg-[#3E2C1B] text-[9.5px] font-bold text-[#F5DFAD] whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    <Eye className="w-3 h-3 text-[#F2C15A]" />
-                    <span>상세 정찰 · 지형도</span>
+                    <Eye className="w-2.5 h-2.5 text-[#F2C15A]" />
+                    <span>{isCompactMode ? '상세 정찰' : '상세 정찰 · 지형도'}</span>
                   </button>
                 </div>
 
                 {/* Clickable Enemy Roster Selector */}
-                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5">
+                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
                   {selectedMission.enemies.map((en, eIdx) => {
                     const enTpl = ENEMY_TEMPLATES[en.enemyTemplateId];
                     const isActive = eIdx === safeEnemyIdx;
@@ -1063,9 +971,9 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                             });
                           }}
                           title={`${en.name} 상세정보`}
-                          className={`!w-5 !h-5 ${en.isBoss ? 'border-[#F2C15A]' : 'border-[#7A443B]'}`}
+                          className={`!w-4 !h-4 ${en.isBoss ? 'border-[#F2C15A]' : 'border-[#7A443B]'}`}
                         />
-                        <span className="text-[10px] font-bold whitespace-nowrap">
+                        <span className="text-[9.5px] font-bold whitespace-nowrap">
                           {en.isBoss ? '★' : ''}
                           {en.name}
                         </span>
@@ -1074,13 +982,13 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                   })}
                 </div>
 
-                {/* Inspected Enemy Vital Stats & Skills */}
-                <div className="flex items-start gap-2.5 pt-1 border-t border-[#342619]">
+                {/* Inspected Enemy Vital Stats */}
+                <div className="flex items-center gap-2 pt-0.5 border-t border-[#342619]">
                   <HeroPortrait
                     src={inspectedTpl.portraitUrl}
                     name={inspectedEnemy.name}
                     element={inspectedTpl.element}
-                    size={compact ? 'xs' : 'sm'}
+                    size={isCompactMode ? 'xs' : 'sm'}
                     isEnemy
                     onClick={() =>
                       inspectEnemy({
@@ -1096,20 +1004,20 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                       })
                     }
                     title={`${inspectedEnemy.name} 상세정보`}
-                    className="border-[#A65143] shrink-0"
+                    className={`border-[#A65143] shrink-0 ${isCompactMode ? '!w-8 !h-8' : ''}`}
                   />
-                  <div className="min-w-0 flex-1 space-y-1">
+                  <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="flex items-center justify-between gap-1 leading-tight">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className={`${compact ? 'text-[11.5px]' : 'text-[13px]'} font-bold text-[#FFF0DB] truncate`}>
+                      <div className="flex items-center gap-1 min-w-0">
+                        <span className={`${isCompactMode ? 'text-[11px]' : 'text-[13px]'} font-bold text-[#FFF0DB] truncate`}>
                           {inspectedEnemy.isBoss ? '★ ' : ''}
                           {inspectedEnemy.name}
                         </span>
-                        <span className="text-[10px] font-mono-num text-[#E5BC66] shrink-0">
+                        <span className="text-[9.5px] font-mono-num text-[#E5BC66] shrink-0">
                           Lv.{inspectedEnemy.level}
                         </span>
                       </div>
-                      <span className="text-[10px] text-[#C8B89A] truncate">
+                      <span className="text-[9.5px] text-[#C8B89A] truncate">
                         {inspectedClass?.name} ·{' '}
                         <span style={{ color: inspectedElem?.color }}>
                           {inspectedElem?.name}({inspectedElem?.hanja})
@@ -1118,13 +1026,13 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                     </div>
 
                     {/* Exact Enemy Combat Metrics (tabular-nums) */}
-                    <div className="grid grid-cols-4 gap-1 rounded bg-[#120E0A] border border-[#3B2C1E] px-1.5 py-1 text-[10px] font-mono-num">
+                    <div className="grid grid-cols-4 gap-1 rounded bg-[#120E0A] border border-[#3B2C1E] px-1.5 py-0.5 text-[9.5px] font-mono-num">
                       <div>
-                        <span className="text-[#9E8E78] mr-1">병</span>
+                        <span className="text-[#9E8E78] mr-0.5">병</span>
                         <strong className="text-[#FAF0DC]">{inspectedDerived.maxHp}</strong>
                       </div>
                       <div>
-                        <span className="text-[#9E8E78] mr-1">
+                        <span className="text-[#9E8E78] mr-0.5">
                           {inspectedClass?.family === 'STRATEGIST' ? '책' : '공'}
                         </span>
                         <strong className="text-[#FF8C7A]">
@@ -1132,18 +1040,18 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                         </strong>
                       </div>
                       <div>
-                        <span className="text-[#9E8E78] mr-1">방</span>
+                        <span className="text-[#9E8E78] mr-0.5">방</span>
                         <strong className="text-[#DFCAA2]">{inspectedDerived.def}</strong>
                       </div>
                       <div>
-                        <span className="text-[#9E8E78] mr-1">사</span>
+                        <span className="text-[#9E8E78] mr-0.5">사</span>
                         <strong className="text-[#6BB5F5]">
                           {inspectedDerived.moveRange}/{inspectedDerived.attackRange}
                         </strong>
                       </div>
                     </div>
 
-                    {!compact && (
+                    {!isCompactMode && (
                       <div className="text-[10px] text-[#B7A68F] truncate">
                         스킬: {inspectedSkills.map((sk) => `${sk.name}(사${sk.range})`).join(' · ')}
                       </div>
@@ -1151,63 +1059,29 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                   </div>
                 </div>
 
-                {/* Compact Terrain & Weather Preview Strip */}
-                <button
-                  type="button"
-                  onClick={() => setShowReconModal(true)}
-                  className="w-full flex items-center justify-between gap-2 rounded bg-[#130F0B] hover:bg-[#1E1711] border border-[#3E3022] px-2 py-1 text-left transition-colors cursor-pointer"
-                >
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <div className="text-[10px] text-[#DFCAA2] truncate">
-                      기상 <strong className="text-[#6BB5F5]">{WEATHER_INFO[selectedMission.weather].name}</strong> ·{' '}
-                      적진 <strong className="text-[#F06A59]">{enemyFormName}</strong>
-                      {enemyFormationDef.weakToList.length > 0 && (
-                        <span className="text-[#5ED098]">
-                          {' '}
-                          (상성 유리: {enemyFormationDef.weakToList.slice(0, 2).map((f) => FORMATIONS[f].name.replace('진', '')).join('·')})
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[9.5px] text-[#9E8E78] truncate">
-                      지형:{' '}
-                      {terrainSummary.length > 0
-                        ? terrainSummary.map((t) => `${t.name} ${t.count}`).join(' · ')
-                        : '전역 평지'}
-                    </div>
-                  </div>
-                  {/* Mini 8x5 Terrain Thumbnail */}
-                  <div className="shrink-0 grid grid-cols-8 gap-[1px] p-0.5 rounded bg-[#0C0907] border border-[#4E3B28]">
-                    {selectedMission.tiles.map((row, y) =>
-                      row.map((t, x) => {
-                        const hasEnemy = selectedMission.enemies.some((e) => e.x === x && e.y === y);
-                        const color = hasEnemy
-                          ? '#E05A47'
-                          : t === 'FOREST'
-                          ? '#2E7D52'
-                          : t === 'MOUNTAIN'
-                          ? '#8A6E4E'
-                          : t === 'RIVER'
-                          ? '#3B82C4'
-                          : t === 'FORTRESS'
-                          ? '#D4A853'
-                          : t === 'SCORCHED'
-                          ? '#B84028'
-                          : '#2E2820';
-                        return (
-                          <span
-                            key={`${x}_${y}`}
-                            className="w-1.5 h-1.5 rounded-[1px]"
-                            style={{ backgroundColor: color }}
-                          />
-                        );
-                      })
-                    )}
-                  </div>
-                </button>
-
+                {/* Boss Mechanic Notice (compact 1-line button in compactMode, detailed card on desktop) */}
                 {(() => {
                   const bossMech = resolveBossMechanicForMission(selectedMission);
                   if (!bossMech) return null;
+                  if (isCompactMode) {
+                    return (
+                      <button
+                        type="button"
+                        data-testid="expedition-boss-mechanic-box"
+                        onClick={() => setShowReconModal(true)}
+                        className="w-full flex items-center justify-between gap-2 rounded border px-2 py-0.5 text-[9.5px] text-left cursor-pointer"
+                        style={{
+                          borderColor: `${bossMech.accentColor}66`,
+                          backgroundColor: 'rgba(28, 16, 15, 0.92)',
+                        }}
+                      >
+                        <span className="font-bold truncate" style={{ color: bossMech.accentColor }}>
+                          ★ 특수기: {bossMech.name} · {bossMech.effectSummary}
+                        </span>
+                        <span className="text-[#5ED098] shrink-0 font-semibold">상세</span>
+                      </button>
+                    );
+                  }
                   const eliteTags = Object.values(SPECIAL_ENEMY_ARCHETYPES)
                     .map((a) => a.label)
                     .join(' · ');
@@ -1227,157 +1101,168 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                         <span className="text-[#CBB89A] truncate">{bossMech.triggerLabel}</span>
                       </div>
                       <div className="text-[#E7D8C0] leading-snug">{bossMech.effectSummary}</div>
-                      {!compact && (
-                        <div className="text-[#9E8E78] flex flex-wrap items-center justify-between gap-1 pt-0.5">
-                          <span>정예 특화: {eliteTags}</span>
-                          <span className="text-[#5ED098]">{bossMech.counterTip}</span>
-                        </div>
-                      )}
+                      <div className="text-[#9E8E78] flex flex-wrap items-center justify-between gap-1 pt-0.5">
+                        <span>정예 특화: {eliteTags}</span>
+                        <span className="text-[#5ED098]">{bossMech.counterTip}</span>
+                      </div>
                     </div>
                   );
                 })()}
               </div>
             )}
 
-            {/* Essential Rewards Grid */}
-            <div className={compact ? 'space-y-1' : 'space-y-1.5'}>
-              <div className={`${compact ? 'text-[10px] leading-none' : 'text-[11px]'} font-bold text-[#D9BE8A]`}>
-                예상 승전 보상
-              </div>
-              <div className={`grid grid-cols-2 ${compact ? 'gap-1' : 'gap-1.5'}`}>
-                <div className={`${compact ? 'px-2 py-0.5 text-[10.5px]' : 'px-2.5 py-1.5 text-xs'} rounded border border-[#453526] bg-[#16110C] flex items-center justify-between`}>
-                  <span className="inline-flex items-center gap-1 text-[#B7A68F]">
-                    <Coins className="w-3 h-3 text-[#D4A853]" />
+            {/* Essential Rewards Grid (Single 4-col row in compactMode so rewards + CTA fit on ONE screen) */}
+            <div className={isCompactMode ? 'space-y-1' : 'space-y-1.5'}>
+              <div className={`grid ${isCompactMode ? 'grid-cols-4 gap-1' : 'grid-cols-2 gap-1.5'}`}>
+                <div className={`${isCompactMode ? 'px-1.5 py-0.5 text-[10px]' : 'px-2.5 py-1.5 text-xs'} rounded border border-[#453526] bg-[#16110C] flex items-center justify-between gap-1`}>
+                  <span className="inline-flex items-center gap-0.5 text-[#B7A68F] truncate">
+                    <Coins className="w-3 h-3 text-[#D4A853] shrink-0" />
                     은화
                   </span>
-                  <span className="font-mono-num font-bold text-[#F2C15A]">
+                  <span className="font-mono-num font-bold text-[#F2C15A] shrink-0">
                     +{selectedMission.rewardsPreview.gold}
                   </span>
                 </div>
-                <div className={`${compact ? 'px-2 py-0.5 text-[10.5px]' : 'px-2.5 py-1.5 text-xs'} rounded border border-[#453526] bg-[#16110C] flex items-center justify-between`}>
-                  <span className="inline-flex items-center gap-1 text-[#B7A68F]">
-                    <Award className="w-3 h-3 text-[#5ED098]" />
+                <div className={`${isCompactMode ? 'px-1.5 py-0.5 text-[10px]' : 'px-2.5 py-1.5 text-xs'} rounded border border-[#453526] bg-[#16110C] flex items-center justify-between gap-1`}>
+                  <span className="inline-flex items-center gap-0.5 text-[#B7A68F] truncate">
+                    <Award className="w-3 h-3 text-[#5ED098] shrink-0" />
                     위명
                   </span>
-                  <span className="font-mono-num font-bold text-[#5ED098]">
+                  <span className="font-mono-num font-bold text-[#5ED098] shrink-0">
                     +{selectedMission.rewardsPreview.fame}
                   </span>
                 </div>
-                <div className={`${compact ? 'px-2 py-0.5 text-[10.5px]' : 'px-2.5 py-1.5 text-xs'} rounded border border-[#453526] bg-[#16110C] flex items-center justify-between`}>
-                  <span className="inline-flex items-center gap-1 text-[#B7A68F]">
-                    <Gem className="w-3 h-3 text-[#6BB5F5]" />
-                    제련석
+                <div className={`${isCompactMode ? 'px-1.5 py-0.5 text-[10px]' : 'px-2.5 py-1.5 text-xs'} rounded border border-[#453526] bg-[#16110C] flex items-center justify-between gap-1`}>
+                  <span className="inline-flex items-center gap-0.5 text-[#B7A68F] truncate">
+                    <Gem className="w-3 h-3 text-[#6BB5F5] shrink-0" />
+                    제련
                   </span>
-                  <span className="font-mono-num font-bold text-[#6BB5F5]">
+                  <span className="font-mono-num font-bold text-[#6BB5F5] shrink-0">
                     +{selectedMission.rewardsPreview.stones}
                   </span>
                 </div>
-                <div className={`${compact ? 'px-2 py-0.5 text-[10.5px]' : 'px-2.5 py-1.5 text-xs'} rounded border border-[#453526] bg-[#16110C] flex items-center justify-between`}>
-                  <span className="inline-flex items-center gap-1 text-[#B7A68F]">
-                    <Sparkles className="w-3 h-3 text-[#BA85E8]" />
+                <div className={`${isCompactMode ? 'px-1.5 py-0.5 text-[10px]' : 'px-2.5 py-1.5 text-xs'} rounded border border-[#453526] bg-[#16110C] flex items-center justify-between gap-1`}>
+                  <span className="inline-flex items-center gap-0.5 text-[#B7A68F] truncate">
+                    <Sparkles className="w-3 h-3 text-[#BA85E8] shrink-0" />
                     전리품
                   </span>
-                  <span className="font-bold" style={{ color: rarityMeta.color }}>
+                  <span className="font-bold shrink-0" style={{ color: rarityMeta.color }}>
                     {rarityMeta.label}
                   </span>
                 </div>
               </div>
-              {selectedMission.bonusDropHint && (
-                <div className="px-2 py-1 rounded border border-[#56333D] bg-[#211116] text-[10px] font-semibold text-[#F9B4C2] truncate">
-                  특화 드랍: {selectedMission.bonusDropHint}
-                </div>
-              )}
-              {(() => {
-                const masterDrop = getMissionMasterTreasureDropInfo(selectedMission);
-                if (!masterDrop.eligible) return null;
-                const matNames = masterDrop.materialIds
-                  .map((id) => MASTER_TREASURE_MATERIALS[id]?.name ?? id)
-                  .join(' · ');
-                return (
-                  <button
-                    type="button"
-                    data-testid="expedition-master-material-drop"
-                    onClick={() =>
-                      inspectGeneric({
-                        title: '명장 보물 희귀 재료',
-                        subtitle: `${selectedMission.title} · 고난이도 드랍`,
-                        badge: masterDrop.jadeEligible ? '선옥+ 제작 재료' : '명장 보물 재료',
-                        accentColor: '#F5D689',
-                        summary: `출현 재료: ${matNames}`,
-                        details: masterDrop.materialIds.map((id) => {
-                          const mat = MASTER_TREASURE_MATERIALS[id];
-                          return `${mat?.name ?? id}: ${mat?.description ?? '치소 군기공방에서 명장 보물 제작에 사용'}`;
-                        }),
-                        sourceText: masterDrop.label,
-                      })
-                    }
-                    className="w-full text-left px-2 py-1 rounded border border-[#9B7238] bg-[#21180D] hover:bg-[#2E2112] text-[10px] font-semibold text-[#F5D689] truncate cursor-pointer"
-                    title={masterDrop.label}
-                  >
-                    {masterDrop.jadeEligible ? '고난이도(선옥+) ' : '고난이도 '}보물 재료: {matNames}
-                  </button>
-                );
-              })()}
 
-              {matchupReport && !compact && (
-                <div className="rounded border border-[#443525] bg-[#130F0B] px-2.5 py-1.5 space-y-0.5 text-[10.5px]">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono-num text-[#B7A68F]">
-                      아군 <strong className="text-[#5ED098]">{matchupReport.allyPower.toLocaleString()}</strong> vs 적군{' '}
-                      <strong className="text-[#F06A59]">{matchupReport.enemyPower.toLocaleString()}</strong>
+              {(matchupReport || selectedMission.bonusDropHint) && isCompactMode ? (
+                <div className="flex items-center justify-between gap-2 text-[9.5px] px-1">
+                  {matchupReport && (
+                    <span className="font-mono-num text-[#B7A68F] truncate">
+                      전력 <strong className="text-[#5ED098]">{matchupReport.allyPower.toLocaleString()}</strong> vs{' '}
+                      <strong className="text-[#F06A59]">{matchupReport.enemyPower.toLocaleString()}</strong>{' '}
+                      <strong style={{ color: matchupReport.verdictColor }}>({matchupReport.verdictLabel})</strong>
                     </span>
-                    <span className="font-bold" style={{ color: matchupReport.verdictColor }}>
-                      {matchupReport.verdictLabel}
+                  )}
+                  {selectedMission.bonusDropHint && (
+                    <span className="text-[#F9B4C2] font-semibold truncate text-right">
+                      드랍: {selectedMission.bonusDropHint}
                     </span>
-                  </div>
-                  <div className="text-[10px] text-[#9E8E78] truncate">
-                    {matchupReport.formationTip} · {matchupReport.troopTip}
-                  </div>
+                  )}
                 </div>
+              ) : (
+                <>
+                  {selectedMission.bonusDropHint && (
+                    <div className="px-2 py-1 rounded border border-[#56333D] bg-[#211116] text-[10px] font-semibold text-[#F9B4C2] truncate">
+                      특화 드랍: {selectedMission.bonusDropHint}
+                    </div>
+                  )}
+                  {(() => {
+                    const masterDrop = getMissionMasterTreasureDropInfo(selectedMission);
+                    if (!masterDrop.eligible) return null;
+                    const matNames = masterDrop.materialIds
+                      .map((id) => MASTER_TREASURE_MATERIALS[id]?.name ?? id)
+                      .join(' · ');
+                    return (
+                      <button
+                        type="button"
+                        data-testid="expedition-master-material-drop"
+                        onClick={() =>
+                          inspectGeneric({
+                            title: '명장 보물 희귀 재료',
+                            subtitle: `${selectedMission.title} · 고난이도 드랍`,
+                            badge: masterDrop.jadeEligible ? '선옥+ 제작 재료' : '명장 보물 재료',
+                            accentColor: '#F5D689',
+                            summary: `출현 재료: ${matNames}`,
+                            details: masterDrop.materialIds.map((id) => {
+                              const mat = MASTER_TREASURE_MATERIALS[id];
+                              return `${mat?.name ?? id}: ${mat?.description ?? '치소 군기공방에서 명장 보물 제작에 사용'}`;
+                            }),
+                            sourceText: masterDrop.label,
+                          })
+                        }
+                        className="w-full text-left px-2 py-1 rounded border border-[#9B7238] bg-[#21180D] hover:bg-[#2E2112] text-[10px] font-semibold text-[#F5D689] truncate cursor-pointer"
+                        title={masterDrop.label}
+                      >
+                        {masterDrop.jadeEligible ? '고난이도(선옥+) ' : '고난이도 '}보물 재료: {matNames}
+                      </button>
+                    );
+                  })()}
+
+                  {matchupReport && (
+                    <div className="rounded border border-[#443525] bg-[#130F0B] px-2.5 py-1.5 space-y-0.5 text-[10.5px]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono-num text-[#B7A68F]">
+                          아군 <strong className="text-[#5ED098]">{matchupReport.allyPower.toLocaleString()}</strong> vs 적군{' '}
+                          <strong className="text-[#F06A59]">{matchupReport.enemyPower.toLocaleString()}</strong>
+                        </span>
+                        <span className="font-bold" style={{ color: matchupReport.verdictColor }}>
+                          {matchupReport.verdictLabel}
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-[#9E8E78] truncate">
+                        {matchupReport.formationTip} · {matchupReport.troopTip}
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
 
               {sweepFeedback && (
-                <div className="rounded border border-[#4CA97E]/70 bg-[#14251D] px-2.5 py-1.5 text-[10.5px] font-semibold text-[#89E8BA]">
+                <div className="rounded border border-[#4CA97E]/70 bg-[#14251D] px-2 py-1 text-[10px] font-semibold text-[#89E8BA] truncate">
                   {sweepFeedback}
                 </div>
               )}
             </div>
           </div>
 
-          {/* Sortie Launch CTA & Expedition Food Rations */}
-          <div className={`shrink-0 border-t border-[#4A3828] ${compact ? 'pt-1.5 space-y-1' : 'pt-2 space-y-1.5'}`}>
+          {/* Sortie Launch CTA & Compact Expedition Food Rations */}
+          <div className={`shrink-0 border-t border-[#4A3828] ${isCompactMode ? 'pt-1 space-y-1' : 'pt-2 space-y-1.5'}`}>
             {saveState && (() => {
               const curFood = saveState.food ?? 0;
               const activeMode = saveState.expeditionRationMode ?? 'STANDARD';
               const activeRationDef = EXPEDITION_RATION_MODES[activeMode];
               const enough = curFood >= activeRationDef.foodCostPerBattle;
               return (
-                <div className="rounded border border-[#443525] bg-[#14100B] px-2 py-1.5 space-y-1 text-[10px]">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-[#E5B85C]">
-                      출정 군량 보급 (보유 식량 <span className={enough ? 'text-[#86EFAC]' : 'text-[#F06A59]'}>{curFood.toLocaleString()}</span>)
-                    </span>
-                    <span className="font-mono-num text-[#B7A68F]">
-                      {enough ? `출정 소모 ${activeRationDef.foodCostPerBattle}` : '군량 부족 (전투력 -8%)'}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-1">
+                <div className={`rounded border border-[#443525] bg-[#14100B] ${isCompactMode ? 'px-1.5 py-1 flex items-center justify-between gap-1.5' : 'px-2 py-1.5 space-y-1'} text-[10px]`}>
+                  <span className="font-bold text-[#E5B85C] whitespace-nowrap shrink-0">
+                    군량 <span className={enough ? 'text-[#86EFAC]' : 'text-[#F06A59]'}>{curFood.toLocaleString()}</span>
+                  </span>
+                  <div className={`grid grid-cols-3 gap-1 ${isCompactMode ? 'flex-1 min-w-0' : ''}`}>
                     {(['FRUGAL', 'STANDARD', 'ABUNDANT'] as ExpeditionRationMode[]).map((mode) => {
                       const rd = EXPEDITION_RATION_MODES[mode];
                       const isSel = activeMode === mode;
+                      const shortName = rd.name.split(' ')[0];
                       return (
                         <button
                           key={mode}
                           type="button"
                           onClick={() => onChangeRationMode?.(mode)}
-                          className={`px-1.5 py-1 rounded text-[9.5px] font-bold transition-colors cursor-pointer whitespace-nowrap text-center ${
+                          className={`px-1 py-0.5 rounded text-[9.5px] font-bold transition-colors cursor-pointer whitespace-nowrap text-center truncate ${
                             isSel
                               ? 'bg-[#2C2014] border border-[#E5B85C] text-[#F5D689]'
                               : 'bg-[#1A140E] border border-[#36291D] text-[#A8967E] hover:text-white'
                           }`}
                           title={rd.effectLabel}
                         >
-                          {rd.name} (-{rd.foodCostPerBattle})
+                          {isCompactMode ? `${shortName}(-${rd.foodCostPerBattle})` : `${rd.name} (-${rd.foodCostPerBattle})`}
                         </button>
                       );
                     })}
@@ -1385,7 +1270,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                 </div>
               );
             })()}
-            {activeCitadelEdicts.length > 0 && (
+            {!isCompactMode && activeCitadelEdicts.length > 0 && (
               <div className="text-[10.5px] text-[#F2C15A] font-medium truncate text-center">
                 발동 군령:{' '}
                 {activeCitadelEdicts
@@ -1395,7 +1280,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
               </div>
             )}
             {formationSlots.length === 0 && (
-              <div className="text-[10.5px] text-[#F06A59] text-center">
+              <div className="text-[10px] text-[#F06A59] text-center">
                 장수 육성 → 배치에서 최소 1명의 장수를 편성하세요.
               </div>
             )}
@@ -1404,8 +1289,8 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                 type="button"
                 disabled={formationSlots.length === 0}
                 onClick={() => onStartBattle(selectedMission)}
-                className={`${onSweepMission && sweepStatus ? 'col-span-8' : 'w-full'} inline-flex items-center justify-center gap-2 rounded-lg font-bold tracking-wide transition-all ${
-                  compact ? 'py-1.5 text-xs' : 'py-3 text-sm @2xl:text-base'
+                className={`${onSweepMission && sweepStatus ? 'col-span-8' : 'w-full'} inline-flex items-center justify-center gap-1.5 rounded-lg font-bold tracking-wide transition-all ${
+                  isCompactMode ? 'py-1.5 text-xs' : 'py-3 text-sm @2xl:text-base'
                 } ${
                   formationSlots.length > 0
                     ? 'bg-gradient-to-r from-[#B83232] via-[#D64242] to-[#B83232] hover:brightness-110 border border-[#E8A559]/75 text-[#FFF7E8] shadow-[0_6px_20px_rgba(201,59,59,0.45)] cursor-pointer'
@@ -1426,7 +1311,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                     setSweepFeedback(msg);
                   }}
                   className={`col-span-4 inline-flex items-center justify-center gap-1 rounded-lg font-bold transition-all whitespace-nowrap ${
-                    compact ? 'py-1.5 px-1.5 text-[11px]' : 'py-3 px-2 text-xs'
+                    isCompactMode ? 'py-1.5 px-1.5 text-[11px]' : 'py-3 px-2 text-xs'
                   } ${
                     sweepStatus.ok
                       ? 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] hover:brightness-110 text-[#17110A] cursor-pointer shadow'
@@ -1459,7 +1344,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
               <div className="min-w-0 flex items-center gap-2">
                 <Eye className="w-4 h-4 text-[#F2C15A] shrink-0" />
                 <h3 className="text-sm @xl:text-base font-bold text-[#F8EBD2] truncate">
-                  {selectedMission.title} · {diffMeta.label} {diffMeta.roman} — 적진 및 전장 정찰 보고
+                  {selectedMission.title} · {diffMeta.roman ? `${diffMeta.label} ${diffMeta.roman}` : diffMeta.label} — 적진 및 전장 정찰 보고
                 </h3>
               </div>
               <button
@@ -1601,17 +1486,15 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                   })()}
                 </div>
 
-                {/* Weather & Enemy Formation Info */}
+                {/* Weather & Enemy Formation Info (No predetermined weather leak) */}
                 <div className="rounded-lg border border-[#5A442C] bg-[#120E0A] p-2.5 space-y-2 text-xs">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <span className="font-bold text-[#6BB5F5]">
-                        기상 · {WEATHER_INFO[selectedMission.weather].name}
-                      </span>
-                      <p className="text-[11px] text-[#C8B89A] mt-0.5">
-                        {WEATHER_INFO[selectedMission.weather].effectDesc}
-                      </p>
-                    </div>
+                  <div>
+                    <span className="font-bold text-[#6BB5F5]">
+                      전장 지형 · 기상 규칙
+                    </span>
+                    <p className="text-[11px] text-[#C8B89A] mt-0.5">
+                      전장 지형은 돌입할 때마다 무작위로 생성되며, 기상(맑음·강풍·폭우·폭설·안개)은 전장 개전 후 매 턴 유동적으로 변화합니다.
+                    </p>
                   </div>
                   <div className="pt-2 border-t border-[#342619] space-y-1">
                     <div className="flex items-center justify-between gap-2">

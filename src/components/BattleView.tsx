@@ -58,6 +58,8 @@ import {
   getMasterSkillMeta,
   isMasterEligibleHero,
   makePairKey,
+  pickBattleStartWeather,
+  rollNextTurnWeather,
 } from '../data/gameData';
 import { getHeroMasterEmblemsSummary } from '../data/masterEmblems';
 import { getArmySpecialTalismanTotals } from '../data/specialTalismans';
@@ -116,6 +118,7 @@ import {
   TrainingSupplyId,
   TroopFamily,
   WarArtState,
+  WeatherType,
 } from '../types/game';
 import {
   BattleCoopForecast,
@@ -218,6 +221,7 @@ import {
   getUnitThreatEnvelope,
   getWangYuanjiCheonroeAoeDamage,
   getWeaponHealBonusMult,
+  getWeatherHealMultiplier,
   getWonsaMaxAssistsPerTurn,
   getYeonjuArrowCount,
   isCheonsimRegimentUnit,
@@ -631,9 +635,10 @@ const FACTION_BADGE: Record<Faction | 'ENEMY', { label: string; bg: string; bord
 
 const AMBIENT_EMBER_INDICES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 const AMBIENT_RAIN_INDICES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+const AMBIENT_SNOW_INDICES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
 const AMBIENT_WIND_INDICES = [0, 1, 2, 3, 4, 5, 6, 7];
 
-const BattleAmbientOverlay: React.FC<{ weather: MissionDef['weather'] }> = React.memo(({ weather }) => (
+const BattleAmbientOverlay: React.FC<{ weather: WeatherType }> = React.memo(({ weather }) => (
   <div className="pointer-events-none absolute inset-0 z-[15] overflow-hidden rounded-lg">
     {AMBIENT_EMBER_INDICES.map((idx) => (
       <span
@@ -663,6 +668,27 @@ const BattleAmbientOverlay: React.FC<{ weather: MissionDef['weather'] }> = React
               left: `${(idx * 13 + 3) % 98}%`,
               top: `${(idx * 17) % 35}%`,
               animationDelay: `${(idx * 120) % 900}ms`,
+            }}
+          />
+        ))}
+      </>
+    )}
+
+    {weather === 'SNOW' && (
+      <>
+        <div className="absolute inset-0 bg-[#E0F2FE]/10" />
+        {AMBIENT_SNOW_INDICES.map((idx) => (
+          <span
+            key={`snow_${idx}`}
+            className="anim-battle-snow absolute rounded-full bg-[#F8FAFC]/85"
+            style={{
+              width: idx % 3 === 0 ? '5px' : '3.5px',
+              height: idx % 3 === 0 ? '5px' : '3.5px',
+              left: `${(idx * 17 + 4) % 96}%`,
+              top: `${(idx * 11) % 30}%`,
+              boxShadow: '0 0 6px rgba(224,242,254,0.8)',
+              animationDelay: `${(idx * 230) % 2400}ms`,
+              animationDuration: `${2800 + (idx % 4) * 450}ms`,
             }}
           />
         ))}
@@ -1503,6 +1529,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
   });
 
   const [turn, setTurn] = useState(1);
+  const [currentWeather, setCurrentWeather] = useState<WeatherType>(() => pickBattleStartWeather());
+  const currentWeatherRef = useRef<WeatherType>(currentWeather);
+  currentWeatherRef.current = currentWeather;
   const [phase, setPhase] = useState<'ALLY' | 'ENEMY' | 'ENDED'>('ALLY');
   const [selectedUid, setSelectedUid] = useState<string | null>(() =>
     activeHeroIds[0] ? `ally_${activeHeroIds[0]}` : null
@@ -1571,7 +1600,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const [battleLogs, setBattleLogs] = useState<
     { id: string; text: string; tone: string; turn: number }[]
   >(() => {
-    const opening: { id: string; text: string; tone: string; turn: number }[] = [];
+    const opening: { id: string; text: string; tone: string; turn: number }[] = [
+      {
+        id: 'init_weather_log',
+        text: `[전장 기상] 개전 기상: ${WEATHER_INFO[currentWeather].name} — ${WEATHER_INFO[currentWeather].effectDesc}`,
+        tone: 'INFO',
+        turn: 1,
+      },
+    ];
     if (citadelReadinessStance !== 'NORMAL_GARRISON') {
       opening.push({
         id: 'init_stance_log',
@@ -1760,7 +1796,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           : mission.difficulty >= 6
           ? '악몽 전장 개전!'
           : '전군 개전!',
-      subtitle: `${mission.title}${mission.tacticalDoctrine ? ` · ${mission.tacticalDoctrine}` : ''}`,
+      subtitle: `${mission.title} · 기상 ${WEATHER_INFO[currentWeather].name}${mission.tacticalDoctrine ? ` · ${mission.tacticalDoctrine}` : ''}`,
       accent: mission.difficulty >= 6 ? '#FB7185' : '#D4A853',
     });
     scheduleTimeout(() => {
@@ -2120,9 +2156,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
       tiles,
       cols,
       rows,
+      weather: currentWeather,
       budgetOverride: cantoMode ? cantoBudget : undefined,
     });
-  }, [selectedUnit, phase, actionMode, units, tiles, cantoUnitUid, cols, rows]);
+  }, [selectedUnit, phase, actionMode, units, tiles, cantoUnitUid, cols, rows, currentWeather]);
 
   // Combo Skill Options & Available Combo Skills for currently selected unit
   const comboOptionsForSelected = useMemo(
@@ -3022,7 +3059,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       defender,
       allUnits: snapshotUnits,
       bonds,
-      weather: mission.weather,
+      weather: currentWeatherRef.current,
       targetTerrain,
       attackerTerrain,
       formationId: attFormation,
@@ -3036,7 +3073,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     const evadeChance =
       defender.stats.evadeRate +
       TERRAIN_INFO[targetTerrain].evadeBonus +
-      (mission.weather === 'FOG' ? 10 : 0) +
+      (currentWeatherRef.current === 'FOG' ? 10 : currentWeatherRef.current === 'SNOW' ? -5 : 0) +
       (defender.traits.includes('phantom_step') && targetTerrain === 'FOREST' ? 15 : 0);
 
     const liveCrit = getUnitLiveCritProfile(attacker, attacker.team === 'ALLY' ? attFormation : undefined);
@@ -3613,7 +3650,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           defender: attRef,
           allUnits: nextUnits,
           bonds,
-          weather: mission.weather,
+          weather: currentWeatherRef.current,
           targetTerrain: tiles[attRef.y][attRef.x],
           attackerTerrain: tiles[defRef.y][defRef.x],
           formationId: defFormation,
@@ -3804,6 +3841,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       let cleansedCount = 0;
       const healBonusMult =
         getWeaponHealBonusMult(casterRef) *
+        getWeatherHealMultiplier(currentWeatherRef.current) *
         (casterRef.team === 'ALLY' ? 1 + (castleBuffs.healBonusPct ?? 0) / 100 : 1);
       allies.forEach((ally) => {
         const healAmt = Math.round((casterRef.stats.mag * skill.powerRatio * scaleMult * 0.9 + 45) * healBonusMult);
@@ -4107,7 +4145,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           defender: targetUnit,
           allUnits: nextUnits,
           bonds,
-          weather: mission.weather,
+          weather: currentWeatherRef.current,
           targetTerrain,
           attackerTerrain: casterTerrain,
           skill: nansaSkill,
@@ -4230,7 +4268,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             defender: targetEnemy,
             allUnits: nextUnits,
             bonds,
-            weather: mission.weather,
+            weather: currentWeatherRef.current,
             targetTerrain,
             attackerTerrain: casterTerrain,
             skill,
@@ -4318,7 +4356,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           defender: enemy,
           allUnits: nextUnits,
           bonds,
-          weather: mission.weather,
+          weather: currentWeatherRef.current,
           targetTerrain,
           attackerTerrain: casterTerrain,
           skill,
@@ -4894,7 +4932,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
               defender: wt,
               allUnits: nextUnits,
               bonds,
-              weather: mission.weather,
+              weather: currentWeatherRef.current,
               targetTerrain: nextTiles[wt.y][wt.x],
               attackerTerrain: casterTerrain,
               skill,
@@ -4997,7 +5035,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 defender: sw,
                 allUnits: nextUnits,
                 bonds,
-                weather: mission.weather,
+                weather: currentWeatherRef.current,
                 targetTerrain: nextTiles[sw.y][sw.x],
                 attackerTerrain: casterTerrain,
                 skill,
@@ -5049,7 +5087,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 defender: sw,
                 allUnits: nextUnits,
                 bonds,
-                weather: mission.weather,
+                weather: currentWeatherRef.current,
                 targetTerrain: nextTiles[sw.y][sw.x],
                 attackerTerrain: casterTerrain,
                 skill,
@@ -5137,7 +5175,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
               defender: casterRef,
               allUnits: nextUnits,
               bonds,
-              weather: mission.weather,
+              weather: currentWeatherRef.current,
               targetTerrain: casterTerrain,
               attackerTerrain: nextTiles[survivingPrimary.y][survivingPrimary.x],
               formationId: enemyFormationId,
@@ -5525,7 +5563,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       ty,
       allUnits: nextUnits,
       tiles: snapshotTiles,
-      weather: mission.weather,
+      weather: currentWeatherRef.current,
       formationId,
       formationDocLv: getDocLv(casterRef.formationId ?? formationId),
       applyStatus: (target, st, turns, src, baseChance = 1) =>
@@ -5744,7 +5782,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           Math.abs(u.y - targetY) <= 1
         ) {
           hitCount += 1;
-          const rawDmg = Math.round((110 + avgInt * 1.45) * (mission.weather === 'WIND' ? 1.2 : 1));
+          const rawDmg = Math.round((110 + avgInt * 1.45) * (currentWeatherRef.current === 'WIND' ? 1.2 : 1));
           const dmg = Math.max(45, rawDmg - Math.round(u.stats.def * 0.2));
           u.hp = Math.max(0, u.hp - dmg);
           triggerHitFlash(u.uid, true);
@@ -5806,7 +5844,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           Math.abs(u.y - targetY) <= 1
         ) {
           hitCount += 1;
-          const rawDmg = Math.round((135 + avgInt * 1.65) * (mission.weather === 'RAIN' ? 1.2 : 1));
+          const rawDmg = Math.round((135 + avgInt * 1.65) * (currentWeatherRef.current === 'RAIN' ? 1.2 : 1));
           const dmg = Math.max(60, rawDmg - Math.round((u.stats.magDef ?? 20) * 0.15));
           u.hp = Math.max(0, u.hp - dmg);
           triggerHitFlash(u.uid, true);
@@ -6054,7 +6092,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
           if (u.statuses.some((s) => s.type === 'BURN')) {
             const burnMult =
-              mission.weather === 'WIND' ? 1.25 : mission.weather === 'RAIN' ? 0.65 : 1.0;
+              currentWeatherRef.current === 'WIND'
+                ? 1.25
+                : currentWeatherRef.current === 'RAIN'
+                ? 0.65
+                : currentWeatherRef.current === 'SNOW'
+                ? 0.8
+                : 1.0;
             const deunggapBurnScale = isDeunggapHeirloom ? 0.5 : 1.0;
             const techBurnScale = u.team === 'ALLY' ? (u.debuffMitigation?.burnDmgMult ?? 1) : 1;
             hp = Math.max(
@@ -6393,6 +6437,29 @@ export const BattleView: React.FC<BattleViewProps> = ({
         setTurn(nextTurn);
 
         if (!endedRef.current && !checkBattleEnd(workingUnits, workingKills, nextTurn)) {
+          const rolledWeather = rollNextTurnWeather(currentWeatherRef.current);
+          currentWeatherRef.current = rolledWeather.weather;
+          setCurrentWeather(rolledWeather.weather);
+          const wInfo = WEATHER_INFO[rolledWeather.weather];
+          if (rolledWeather.changed) {
+            triggerImpactBanner(
+              `기상 급변 · ${wInfo.name}`,
+              wInfo.effectDesc,
+              rolledWeather.weather === 'SNOW'
+                ? '#7DD3FC'
+                : rolledWeather.weather === 'RAIN'
+                ? '#60A5FA'
+                : rolledWeather.weather === 'WIND'
+                ? '#F59E0B'
+                : rolledWeather.weather === 'FOG'
+                ? '#CBD5E1'
+                : '#E2B75B'
+            );
+            addLog(`[기상 급변] 전장 기상이 ${wInfo.name}(으)로 바뀌었습니다! (${wInfo.effectDesc})`, 'WARN', nextTurn);
+          } else if (rolledWeather.weather !== 'CLEAR') {
+            addLog(`[기상 지속] ${wInfo.name} 기상이 이어집니다. (${wInfo.effectDesc})`, 'INFO', nextTurn);
+          }
+
           wonsaTurnUsesRef.current = 0;
           setWonsaTurnUses(0);
           nanchamUsedUnitUidsRef.current.clear();
@@ -6598,7 +6665,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       for (const a of allies) {
         const d = manhattanDist(enemy.x, enemy.y, a.x, a.y);
         const troopMult = getTroopMultiplier(enemy.troopClass, a.troopClass).mult;
-        const elemMult = getElementMultiplier(enemy.element, a.element, mission.weather, workingTiles[a.y][a.x]).mult;
+        const elemMult = getElementMultiplier(enemy.element, a.element, currentWeatherRef.current, workingTiles[a.y][a.x]).mult;
         const targetFam = TROOP_CLASSES[a.troopClass].family;
         const fragileBonus = targetFam === 'ARCHER' || targetFam === 'STRATEGIST' ? 18 : 0;
         const finishBonus = a.hp <= a.stats.maxHp * 0.4 ? 42 : (1 - a.hp / a.stats.maxHp) * 32;
@@ -6662,6 +6729,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           tiles: workingTiles,
           cols,
           rows,
+          weather: currentWeatherRef.current,
         });
         for (const key of enemyReach) {
           const [x, y] = key.split(',').map(Number);
@@ -6712,7 +6780,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             defender: enemy,
             allUnits: workingUnits,
             bonds,
-            weather: mission.weather,
+            weather: currentWeatherRef.current,
             targetTerrain: workingTiles[enemy.y][enemy.x],
             attackerTerrain: workingTiles[bestAlly.y][bestAlly.x],
             formationId: bestAllyForm,
@@ -6743,7 +6811,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             defender: bestAlly,
             allUnits: workingUnits,
             bonds,
-            weather: mission.weather,
+            weather: currentWeatherRef.current,
             targetTerrain: workingTiles[bestAlly.y][bestAlly.x],
             attackerTerrain: workingTiles[enemy.y][enemy.x],
             formationId: enemyFormationId,
@@ -6901,7 +6969,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
               defender: enemy,
               allUnits: workingUnits,
               bonds,
-              weather: mission.weather,
+              weather: currentWeatherRef.current,
               targetTerrain: workingTiles[enemy.y][enemy.x],
               attackerTerrain: workingTiles[bestAlly.y][bestAlly.x],
               formationId: bestAllyForm,
@@ -7183,6 +7251,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           tiles: simTiles,
           cols,
           rows,
+          weather: currentWeatherRef.current,
         });
         for (const key of allyReach) {
           const [x, y] = key.split(',').map(Number);
@@ -7227,7 +7296,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         allUnits: simUnits,
         tiles: simTiles,
         bonds,
-        weather: mission.weather,
+        weather: currentWeatherRef.current,
         formationId,
         formationLevels,
         formationLevel,
@@ -7442,11 +7511,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
     for (const u of units) {
       if (u.hp > 0) {
         const t = tiles[u.y]?.[u.x] ?? 'PLAIN';
-        map.set(u.uid, getUnitTerrainModifiers(u, t, mission.weather));
+        map.set(u.uid, getUnitTerrainModifiers(u, t, currentWeather));
       }
     }
     return map;
-  }, [units, tiles, mission.weather]);
+  }, [units, tiles, currentWeather]);
 
   const cellVfxByCoord = useMemo(() => {
     const map = new Map<string, CellVfx[]>();
@@ -7595,7 +7664,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       defender: target,
       allUnits: units,
       bonds,
-      weather: mission.weather,
+      weather: currentWeather,
       targetTerrain: tiles[target.y][target.x],
       attackerTerrain: tiles[selectedUnit.y][selectedUnit.x],
       formationId: attForm,
@@ -7611,7 +7680,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       allUnits: units,
       tiles,
       bonds,
-      weather: mission.weather,
+      weather: currentWeather,
       formationId: attForm,
       enemyFormationId,
       formationLevel: getDocLv(attForm),
@@ -7652,7 +7721,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     tiles,
     formationId,
     bonds,
-    mission.weather,
+    currentWeather,
     enemyFormationId,
     formationLevels,
     turn,
@@ -7692,7 +7761,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       let totalDmg = 0;
       let lethalCount = 0;
       targets.forEach((enemy) => {
-        const elemMult = getElementMultiplier(combo.element, enemy.element, mission.weather, tiles[enemy.y][enemy.x]).mult;
+        const elemMult = getElementMultiplier(combo.element, enemy.element, currentWeather, tiles[enemy.y][enemy.x]).mult;
         const d = Math.max(40, Math.round((combinedPower * combo.powerRatio * 0.72 - enemy.stats.def * 0.45) * elemMult));
         totalDmg += d;
         if (d >= enemy.hp) lethalCount += 1;
@@ -7747,8 +7816,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
       const scaleMult = getSkillPowerMultiplier(skLv, sk);
       const weaponHealMult = getWeaponHealBonusMult(selectedUnit);
       const castleHealMult = 1 + (castleBuffs.healBonusPct ?? 0) / 100;
+      const weatherHealMult = getWeatherHealMultiplier(currentWeather);
       const totalHeal = alliesHit.reduce((acc, _ally) => {
-        const h = Math.round((selectedUnit.stats.mag * sk.powerRatio * scaleMult * 0.9 + 45) * weaponHealMult * castleHealMult);
+        const h = Math.round((selectedUnit.stats.mag * sk.powerRatio * scaleMult * 0.9 + 45) * weaponHealMult * castleHealMult * weatherHealMult);
         return acc + h;
       }, 0);
       return {
@@ -7796,7 +7866,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         defender: enemy,
         allUnits: units,
         bonds,
-        weather: mission.weather,
+        weather: currentWeather,
         targetTerrain: tiles[enemy.y][enemy.x],
         attackerTerrain,
         skill: sk,
@@ -7840,7 +7910,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     tiles,
     formationId,
     bonds,
-    mission.weather,
+    currentWeather,
     enemyFormationId,
     formationLevels,
     castleBuffs.skillDmgPct,
@@ -7860,13 +7930,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
       tiles,
       cols,
       rows,
+      weather: currentWeather,
     });
-  }, [inspectedEnemy, units, tiles, cols, rows]);
+  }, [inspectedEnemy, units, tiles, cols, rows, currentWeather]);
 
   const allEnemyThreat = useMemo(() => {
     if (!showAllEnemyThreat) return null;
-    return getAllEnemyThreatTiles({ units, tiles, cols, rows });
-  }, [showAllEnemyThreat, units, tiles, cols, rows]);
+    return getAllEnemyThreatTiles({ units, tiles, cols, rows, weather: currentWeather });
+  }, [showAllEnemyThreat, units, tiles, cols, rows, currentWeather]);
 
   const formationMatchup = useMemo(
     () => getFormationMatchup(selectedUnit?.formationId ?? formationId, enemyFormationId),
@@ -7940,14 +8011,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
       allUnits: units,
       tiles,
       bonds,
-      weather: mission.weather,
+      weather: currentWeather,
       formationId: attForm,
       enemyFormationId,
       formationLevel: getDocLv(attForm),
       formationLevels,
       wonsaUsedThisTurn: wonsaTurnUses,
     });
-  }, [selectedUnit, units, tiles, bonds, mission.weather, formationId, enemyFormationId, formationLevels, turn, wonsaTurnUses]);
+  }, [selectedUnit, units, tiles, bonds, currentWeather, formationId, enemyFormationId, formationLevels, turn, wonsaTurnUses]);
 
   // Spatial map of allied cooperation badges shown directly on grid cards
   const coopGridBadgeMap = useMemo(() => {
@@ -8010,15 +8081,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const displayUnitTerrainMod = useMemo<UnitTerrainModifiers | null>(() => {
     if (!displayUnit) return null;
     const t = tiles[displayUnit.y]?.[displayUnit.x] ?? 'PLAIN';
-    return getUnitTerrainModifiers(displayUnit, t, mission.weather);
-  }, [displayUnit, tiles, mission.weather]);
+    return getUnitTerrainModifiers(displayUnit, t, currentWeather);
+  }, [displayUnit, tiles, currentWeather]);
 
   const hoveredMoveTerrainMod = useMemo<UnitTerrainModifiers | null>(() => {
     if (!hoveredCell || !selectedUnit) return null;
     if (hoveredCell.x === selectedUnit.x && hoveredCell.y === selectedUnit.y) return null;
     const t = tiles[hoveredCell.y]?.[hoveredCell.x] ?? 'PLAIN';
-    return getUnitTerrainModifiers(selectedUnit, t, mission.weather);
-  }, [hoveredCell, selectedUnit, tiles, mission.weather]);
+    return getUnitTerrainModifiers(selectedUnit, t, currentWeather);
+  }, [hoveredCell, selectedUnit, tiles, currentWeather]);
 
   const renderTacticalInspector = () => {
     const unit = displayUnit;
@@ -8050,7 +8121,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
               </span>
             </div>
             <span className="px-1.5 py-0.5 rounded bg-[#241B13] border border-[#6C5133] text-[10px] font-semibold text-[#F5D689] shrink-0">
-              {WEATHER_INFO[mission.weather].name}
+              {WEATHER_INFO[currentWeather].name}
             </span>
           </div>
 
@@ -8151,7 +8222,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           )}
 
           <p className="text-[11px] text-[#A8967B] leading-snug">
-            기상: {WEATHER_INFO[mission.weather].effectDesc}
+            기상: {WEATHER_INFO[currentWeather].effectDesc} (매 턴 기상 유지·변동 가능)
           </p>
         </div>
 
@@ -8794,7 +8865,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   <strong className="font-mono-num text-[#FAF0DC]">{totalEnemyHp.toLocaleString()}</strong>
                   <span className="text-[#FF8C7A] font-mono-num font-bold">({enemyUnits.length})</span>
                   <span className="hidden @3xl:inline text-[#F5D689] font-semibold">
-                    · {WEATHER_INFO[mission.weather].name}
+                    · {WEATHER_INFO[currentWeather].name}
                   </span>
                 </div>
               </div>
@@ -9616,7 +9687,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           <BoardTrajectoryOverlay trajectories={trajectories} />
 
           {/* AMBIENT WAR EMBERS & WEATHER ATMOSPHERE OVERLAYS */}
-          <BattleAmbientOverlay weather={mission.weather} />
+          <BattleAmbientOverlay weather={currentWeather} />
 
           {/* SCREEN-EDGE COMBAT IMPACT VIGNETTE FLASH */}
           {screenFlash && (
@@ -11755,11 +11826,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
               {/* Weather Effects */}
               <div className="space-y-1.5">
-                <div className="font-bold text-[#F5D689]">기상 효과 (현재: {WEATHER_INFO[mission.weather].name})</div>
+                <div className="font-bold text-[#F5D689]">기상 효과 (현재: {WEATHER_INFO[currentWeather].name} · 매 턴 변동 가능)</div>
                 <div className="grid grid-cols-1 @xl:grid-cols-2 gap-2">
                   {(Object.keys(WEATHER_INFO) as (keyof typeof WEATHER_INFO)[]).map((wKey) => {
                     const w = WEATHER_INFO[wKey];
-                    const isNow = mission.weather === wKey;
+                    const isNow = currentWeather === wKey;
                     return (
                       <div
                         key={wKey}

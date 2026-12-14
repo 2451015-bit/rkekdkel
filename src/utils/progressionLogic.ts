@@ -15,6 +15,7 @@ import {
   IMPERIAL_EVENT_DEFS,
   IMPERIAL_RANKS,
   PROVINCE_DEFS,
+  PROVINCE_TIER_DOMESTIC_CONFIG,
   STRATEGY_TECH_DEFS,
   WORLD_BOSS_DEFS,
 } from '../data/strategyExpansionData';
@@ -36,6 +37,8 @@ import {
   MilitaryBookGrade,
   MissionDef,
   MissionDifficulty,
+  ProvinceControlState,
+  ProvinceDef,
   ProgressionRewardBundle,
   StrategyTechDef,
   TerrainType,
@@ -130,6 +133,7 @@ export function applyProgressionReward(
     recruitTickets: save.recruitTickets + (reward.tickets ?? 0),
     promotionSeals: save.promotionSeals + (reward.seals ?? 0),
     masterBooks: (save.masterBooks ?? 0) + (reward.masterBooks ?? 0),
+    trainingTokens: (save.trainingTokens ?? 0) + (reward.trainingTokens ?? 0),
     giftWine: save.giftWine + (reward.giftWine ?? 0),
     classManuals: save.classManuals + (reward.classManuals ?? 0),
     wood: save.wood + (reward.wood ?? 0),
@@ -570,7 +574,109 @@ export function getImperialRank(conqueredProvinceIds: string[] = []): {
   return { current, next, conqueredCount: count };
 }
 
-export function getTotalDailyTribute(conqueredProvinceIds: string[] = []): {
+export function getProvinceDomesticConfig(prov: Pick<ProvinceDef, 'tier'>) {
+  return PROVINCE_TIER_DOMESTIC_CONFIG[prov.tier] ?? PROVINCE_TIER_DOMESTIC_CONFIG[1];
+}
+
+export function normalizeProvinceStates(
+  conqueredProvinceIds: string[] = [],
+  rawStates?: Record<string, ProvinceControlState>
+): Record<string, ProvinceControlState> {
+  const out: Record<string, ProvinceControlState> = {};
+  for (const id of conqueredProvinceIds) {
+    const existing = rawStates?.[id];
+    out[id] = {
+      order:
+        typeof existing?.order === 'number' && Number.isFinite(existing.order)
+          ? Math.max(0, Math.min(100, Math.round(existing.order)))
+          : 78,
+      domesticLv:
+        typeof existing?.domesticLv === 'number' && Number.isFinite(existing.domesticLv)
+          ? Math.max(1, Math.min(5, Math.round(existing.domesticLv)))
+          : 1,
+      patrolledToday: Boolean(existing?.patrolledToday),
+      pacifiedToday: Boolean(existing?.pacifiedToday),
+      developedToday: Boolean(existing?.developedToday),
+    };
+  }
+  return out;
+}
+
+export function computeProvinceRebellionChancePct(
+  prov: Pick<ProvinceDef, 'tier'>,
+  state?: ProvinceControlState
+): number {
+  const cfg = getProvinceDomesticConfig(prov);
+  const order = state?.order ?? 78;
+  const domesticLv = state?.domesticLv ?? 1;
+  if (order >= cfg.rebellionThreshold + 20) return 0;
+  if (order >= cfg.rebellionThreshold) {
+    return Math.max(2, Math.round(cfg.rebellionBasePct * 0.25) - (domesticLv - 1));
+  }
+  const deficitRatio = (cfg.rebellionThreshold - order) / Math.max(1, cfg.rebellionThreshold);
+  const rawPct = cfg.rebellionBasePct + deficitRatio * (26 + prov.tier * 10) - (domesticLv - 1) * 2;
+  return Math.max(2, Math.min(85, Math.round(rawPct)));
+}
+
+export function resolveProvinceDailyTurn(params: {
+  conqueredProvinceIds: string[];
+  provinceStates?: Record<string, ProvinceControlState>;
+  rebelliousProvinceIds?: string[];
+  citadelOrderBonus?: number;
+  seedDay: number;
+}): {
+  nextConqueredIds: string[];
+  nextStates: Record<string, ProvinceControlState>;
+  nextRebelliousIds: string[];
+  rebelledProvinceNames: string[];
+} {
+  const normalized = normalizeProvinceStates(params.conqueredProvinceIds, params.provinceStates);
+  const rebSet = new Set(params.rebelliousProvinceIds ?? []);
+  const nextConqueredIds: string[] = [];
+  const nextStates: Record<string, ProvinceControlState> = {};
+  const rebelledProvinceNames: string[] = [];
+  const citadelBonus = params.citadelOrderBonus ?? 0;
+
+  params.conqueredProvinceIds.forEach((id, idx) => {
+    const prov = PROVINCE_DEFS.find((p) => p.id === id);
+    if (!prov) return;
+    const cfg = getProvinceDomesticConfig(prov);
+    const cur = normalized[id];
+    const nextOrder = Math.max(
+      10,
+      Math.min(100, cur.order - cfg.dailyOrderDecay + Math.floor(cur.domesticLv / 2) + citadelBonus)
+    );
+    const updatedState: ProvinceControlState = {
+      order: nextOrder,
+      domesticLv: cur.domesticLv,
+      patrolledToday: false,
+      pacifiedToday: false,
+      developedToday: false,
+    };
+    const rebChance = computeProvinceRebellionChancePct(prov, updatedState);
+    // Deterministic-friendly pseudo-roll mixed with day & index so testability & fairness hold
+    const roll = ((params.seedDay * 37 + idx * 53 + prov.difficulty * 19 + nextOrder * 7) % 100);
+    if (rebChance > 0 && nextOrder < cfg.rebellionThreshold && roll < rebChance) {
+      rebSet.add(prov.id);
+      rebelledProvinceNames.push(prov.name);
+    }
+    nextConqueredIds.push(prov.id);
+    nextStates[prov.id] = updatedState;
+  });
+
+  return {
+    nextConqueredIds,
+    nextStates,
+    nextRebelliousIds: Array.from(rebSet),
+    rebelledProvinceNames,
+  };
+}
+
+export function getTotalDailyTribute(
+  conqueredProvinceIds: string[] = [],
+  provinceStates?: Record<string, ProvinceControlState>,
+  rebelliousProvinceIds: string[] = []
+): {
   gold: number;
   wood: number;
   iron: number;
@@ -579,8 +685,10 @@ export function getTotalDailyTribute(conqueredProvinceIds: string[] = []): {
   seals: number;
   masterBooks: number;
 } {
-  const conqueredSet = new Set(conqueredProvinceIds);
-  const rank = getImperialRank(conqueredProvinceIds).current;
+  const rebSet = new Set(rebelliousProvinceIds);
+  const activeConquered = conqueredProvinceIds.filter((id) => !rebSet.has(id));
+  const conqueredSet = new Set(activeConquered);
+  const rank = getImperialRank(activeConquered).current;
   const totals = {
     gold: rank.dailyGoldBonus,
     wood: 0,
@@ -592,13 +700,20 @@ export function getTotalDailyTribute(conqueredProvinceIds: string[] = []): {
   };
   for (const p of PROVINCE_DEFS) {
     if (!conqueredSet.has(p.id)) continue;
-    totals.gold += p.dailyTribute.gold ?? 0;
-    totals.wood += p.dailyTribute.wood ?? 0;
-    totals.iron += p.dailyTribute.iron ?? 0;
-    totals.stoneMat += p.dailyTribute.stoneMat ?? 0;
-    totals.fame += p.dailyTribute.fame ?? 0;
-    totals.seals += p.dailyTribute.seals ?? 0;
-    totals.masterBooks += p.dailyTribute.masterBooks ?? 0;
+    const st = provinceStates?.[p.id];
+    const domesticLv = Math.max(1, Math.min(5, st?.domesticLv ?? 1));
+    const order = st?.order ?? 78;
+    const tierDomesticStep = p.tier === 3 ? 0.3 : p.tier === 2 ? 0.25 : 0.2;
+    const orderFactor = order >= 80 ? 1.1 : order < 40 ? 0.75 : 1.0;
+    const mult = (1 + (domesticLv - 1) * tierDomesticStep) * orderFactor;
+
+    totals.gold += Math.round((p.dailyTribute.gold ?? 0) * mult);
+    totals.wood += Math.round((p.dailyTribute.wood ?? 0) * mult);
+    totals.iron += Math.round((p.dailyTribute.iron ?? 0) * mult);
+    totals.stoneMat += Math.round((p.dailyTribute.stoneMat ?? 0) * mult);
+    totals.fame += Math.round((p.dailyTribute.fame ?? 0) * mult);
+    totals.seals += p.dailyTribute.seals ? Math.max(1, Math.round(p.dailyTribute.seals * (1 + (domesticLv >= 4 ? 1 : 0)))) : 0;
+    totals.masterBooks += Math.round((p.dailyTribute.masterBooks ?? 0) * mult);
   }
   return totals;
 }
