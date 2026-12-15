@@ -135,6 +135,26 @@ import {
 } from './data/skillTaxonomy';
 import { DUEL_STAGES, MAX_DAILY_DUEL_WINS } from './data/duelArenaData';
 import {
+  claimBattleLootOnSave,
+  rollBattleLootDrops,
+  rollDuelVictoryLootDrops,
+} from './systems/items/itemDropSystem';
+import {
+  buyChisoExclusiveItem,
+  buyFromRegionalMarket,
+  buyoutAuctionListing,
+  cancelAuctionListing,
+  listItemOnAuction,
+  placeAuctionBid,
+  sellToRegionalMarket,
+} from './systems/items/itemEconomySystem';
+import { executeCraftingRecipe } from './systems/items/itemCraftingSystem';
+import {
+  createDefaultItemEconomyState,
+  normalizeItemEconomyState,
+  useCatalogItemOnHeroOrArmy,
+} from './systems/items/itemInventorySystem';
+import {
   BattleResultSummary,
   BuildingId,
   CitadelAffairId,
@@ -829,7 +849,7 @@ function createEmptySave(): GameSaveState {
     commanderTacticUsageCount: 0,
     soundMuted: false,
     missionsSeed: 1,
-    saveSchemaVersion: 2,
+    saveSchemaVersion: 3,
     nationalPolicyId: 'ENCOURAGE_FARMING',
     nationalPolicyCooldownDays: 0,
     nationalPolicyEnactedDay: 1,
@@ -847,6 +867,7 @@ function createEmptySave(): GameSaveState {
       food: 240,
     }),
     transcendentTrialsCleared: [],
+    itemEconomy: createDefaultItemEconomyState(1),
   };
 }
 
@@ -1794,7 +1815,13 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
         rpgTraitsGlobal: Boolean(parsed.trainingGlobalUnlocks?.rpgTraitsGlobal),
         statShopGlobal: Boolean(parsed.trainingGlobalUnlocks?.statShopGlobal),
       },
-      saveSchemaVersion: 2,
+      saveSchemaVersion: 3,
+      itemEconomy: normalizeItemEconomyState(
+        parsed.itemEconomy,
+        typeof parsed.day === 'number' && Number.isFinite(parsed.day)
+          ? Math.max(1, Math.floor(parsed.day))
+          : 1
+      ),
       nationalPolicyId:
         parsed.nationalPolicyId && parsed.nationalPolicyId in NATIONAL_POLICY_MAP
           ? parsed.nationalPolicyId
@@ -3025,6 +3052,116 @@ export default function App() {
     setSave((prev) => {
       const res = executeMerchantTrade(prev, offerId);
       return res.ok ? res.nextSave : prev;
+    });
+    return preview.message;
+  };
+
+  // ============================================================
+  // 통합 경제 · 치소 상점 · 생활 생산 · 12주 교역 · 경매 · 물품 사용
+  // ============================================================
+  const handleBuyChisoItem = (itemId: string, quantity: number): string => {
+    const preview = buyChisoExclusiveItem(save, { itemId, quantity });
+    if (!preview.ok) return preview.message;
+    playSfx('select');
+    setSave((prev) => {
+      const res = buyChisoExclusiveItem(prev, { itemId, quantity });
+      return res.ok ? { ...res.save, dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_citadel') } : prev;
+    });
+    return preview.message;
+  };
+
+  const handleCraftLifeItem = (recipeId: string, crafterHeroId: string | null): string => {
+    const fixedRoll = Math.random();
+    const preview = executeCraftingRecipe(save, { recipeId, crafterHeroId, rng: () => fixedRoll });
+    if (!preview.ok) return preview.message;
+    playSfx(preview.quality === 'MASTERWORK' ? 'combo' : 'levelup');
+    setSave((prev) => {
+      const res = executeCraftingRecipe(prev, { recipeId, crafterHeroId, rng: () => fixedRoll });
+      return res.ok ? { ...res.save, dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_citadel') } : prev;
+    });
+    return preview.message;
+  };
+
+  const handleBuyRegionalItem = (provinceId: string, itemId: string, quantity: number): string => {
+    const preview = buyFromRegionalMarket(save, { provinceId, itemId, quantity });
+    if (!preview.ok) return preview.message;
+    playSfx('select');
+    setSave((prev) => {
+      const res = buyFromRegionalMarket(prev, { provinceId, itemId, quantity });
+      return res.ok ? res.save : prev;
+    });
+    return preview.message;
+  };
+
+  const handleSellRegionalItem = (provinceId: string, itemId: string, quantity: number): string => {
+    const preview = sellToRegionalMarket(save, { provinceId, itemId, quantity });
+    if (!preview.ok) return preview.message;
+    playSfx('combo');
+    setSave((prev) => {
+      const res = sellToRegionalMarket(prev, { provinceId, itemId, quantity });
+      return res.ok ? res.save : prev;
+    });
+    return preview.message;
+  };
+
+  const handleListAuctionItem = (params: {
+    itemId: string;
+    quantity: number;
+    startingBid: number;
+    buyoutPrice: number;
+    durationDays: number;
+    regionId: string;
+  }): string => {
+    const preview = listItemOnAuction(save, params);
+    if (!preview.ok) return preview.message;
+    playSfx('select');
+    setSave((prev) => {
+      const res = listItemOnAuction(prev, params);
+      return res.ok ? res.save : prev;
+    });
+    return preview.message;
+  };
+
+  const handleBidAuctionItem = (listingId: string, bidAmount: number): string => {
+    const preview = placeAuctionBid(save, { listingId, bidAmount });
+    if (!preview.ok) return preview.message;
+    playSfx('select');
+    setSave((prev) => {
+      const res = placeAuctionBid(prev, { listingId, bidAmount });
+      return res.ok ? res.save : prev;
+    });
+    return preview.message;
+  };
+
+  const handleBuyoutAuctionItem = (listingId: string): string => {
+    const preview = buyoutAuctionListing(save, { listingId });
+    if (!preview.ok) return preview.message;
+    playSfx('levelup');
+    setSave((prev) => {
+      const res = buyoutAuctionListing(prev, { listingId });
+      return res.ok ? res.save : prev;
+    });
+    return preview.message;
+  };
+
+  const handleCancelAuctionListing = (listingId: string): string => {
+    const preview = cancelAuctionListing(save, { listingId });
+    if (!preview.ok) return preview.message;
+    playSfx('select');
+    setSave((prev) => {
+      const res = cancelAuctionListing(prev, { listingId });
+      return res.ok ? res.save : prev;
+    });
+    return preview.message;
+  };
+
+  const handleUseBagItem = (itemId: string, targetHeroId?: string): string => {
+    const preview = useCatalogItemOnHeroOrArmy(save, { itemId, targetHeroId });
+    if (!preview.ok) return preview.message;
+    playSfx('heal');
+    setSave((prev) => {
+      const res = useCatalogItemOnHeroOrArmy(prev, { itemId, targetHeroId });
+      return res.ok ? { ...res.save, dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_growth') } : prev;
     });
     return preview.message;
   };
@@ -9403,6 +9540,16 @@ export default function App() {
         };
       }
 
+      if (result.victory && result.battleLootRewards && result.battleLootRewards.length > 0) {
+        const runId =
+          result.battleRunId ??
+          `battle_${result.mission.id}_${prev.day}_${prev.totalBattles ?? 0}`;
+        afterBattle = claimBattleLootOnSave(afterBattle, {
+          battleRunId: runId,
+          drops: result.battleLootRewards,
+        }).save;
+      }
+
       afterBattle = {
         ...afterBattle,
         warChronicle: syncWarChronicleMilestones({
@@ -9463,7 +9610,7 @@ export default function App() {
         };
       }
 
-      return {
+      let duelNext: GameSaveState = {
         ...next,
         duelClearedStages: nextCleared,
         duelDailyWinsToday: shouldIncrementDaily ? prevDailyWins + 1 : prevDailyWins,
@@ -9482,6 +9629,22 @@ export default function App() {
             )
           : next.citadelChronicle,
       };
+      if (payload.victory) {
+        const duelRunId = `duel_${payload.stageId}_${prev.day}_${prev.duelTotalWins ?? 0}`;
+        const duelDrops = rollDuelVictoryLootDrops({
+          victory: true,
+          stageTitle: payload.stageTitle,
+          day: prev.day,
+          turnsTaken: payload.turnsTaken,
+          battleRunId: duelRunId,
+          isFirstClear: payload.isFirstClear,
+        });
+        duelNext = claimBattleLootOnSave(duelNext, {
+          battleRunId: duelRunId,
+          drops: duelDrops,
+        }).save;
+      }
+      return duelNext;
     });
   };
 
@@ -9528,7 +9691,19 @@ export default function App() {
         goldEarned: out.gold,
         towerFloor: mission.towerFloor,
       };
-      return {
+      const sweepRunId = `sweep_${mission.id}_${prev.day}_${prev.dailySweepsUsed ?? 0}_${prev.totalBattles ?? 0}`;
+      const sweepLoot = rollBattleLootDrops({
+        victory: true,
+        mission,
+        day: prev.day,
+        turnsTaken: 5,
+        defeatedEnemyIds: [],
+        lootBonusPct: buffs.lootBonusPct,
+        battleRunId: sweepRunId,
+        save: prev,
+        isSweep: true,
+      });
+      const sweptBase: GameSaveState = {
         ...prev,
         canAdvanceDay: true,
         dailySweepsUsed: (prev.dailySweepsUsed ?? 0) + 1,
@@ -9554,6 +9729,10 @@ export default function App() {
         battleHistory: [historyEntry, ...(prev.battleHistory ?? [])].slice(0, 25),
         dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_battle'),
       };
+      return claimBattleLootOnSave(sweptBase, {
+        battleRunId: sweepRunId,
+        drops: sweepLoot,
+      }).save;
     });
     const bkName = MILITARY_BOOK_DROPS[out.bookGrade]?.name ?? '병서';
     const matLabel = out.masterTreasureMaterials
@@ -10482,6 +10661,16 @@ export default function App() {
                   onDrillTroops={handleDrillTroops}
                   onAppointProvinceGovernor={handleAppointProvinceGovernor}
                   onUpgradeProvinceSector={handleUpgradeProvinceSector}
+                  fullSave={save}
+                  onBuyChisoItem={handleBuyChisoItem}
+                  onCraftLifeItem={handleCraftLifeItem}
+                  onBuyRegionalItem={handleBuyRegionalItem}
+                  onSellRegionalItem={handleSellRegionalItem}
+                  onListAuctionItem={handleListAuctionItem}
+                  onBidAuctionItem={handleBidAuctionItem}
+                  onBuyoutAuctionItem={handleBuyoutAuctionItem}
+                  onCancelAuctionListing={handleCancelAuctionListing}
+                  onUseBagItem={handleUseBagItem}
                 />
               )}
 
@@ -10693,6 +10882,8 @@ export default function App() {
                   onEtchInscription={handleEtchItemInscription}
                   onSalvageItem={handleSalvageInventoryItem}
                   onSalvageBulkRare={handleSalvageBulkNormalRare}
+                  fullSave={save}
+                  onUseBagItem={handleUseBagItem}
                 />
               )}
 
@@ -10921,6 +11112,7 @@ export default function App() {
                   <CodexView
                     roster={save.roster}
                     inventory={save.inventory}
+                    itemEconomy={save.itemEconomy}
                     initialTab="HEROES"
                     compact={isPhoneViewport}
                   />
@@ -11031,6 +11223,7 @@ export default function App() {
                 key={codexTab}
                 roster={save.roster}
                 inventory={save.inventory}
+                itemEconomy={save.itemEconomy}
                 initialTab={codexTab}
                 compact={isPhoneViewport}
               />

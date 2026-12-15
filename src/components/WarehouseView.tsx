@@ -32,6 +32,7 @@ import {
 import {
   CommandSealState,
   Faction,
+  GameSaveState,
   HeroInstance,
   HeroPromotionTier,
   InventoryItem,
@@ -46,6 +47,13 @@ import {
   StrategicFlagState,
   WarArtState,
 } from '../types/game';
+import {
+  ACQUISITION_PATH_LABELS,
+  CATALOG_CATEGORY_LABELS,
+  LOOT_GRADE_LABELS,
+} from '../systems/items/itemCatalog';
+import { getUnifiedBagEntries } from '../systems/items/itemInventorySystem';
+import { AcquisitionPath, CatalogItemCategory } from '../systems/items/itemTypes';
 import {
   BOOK_EXP_PER_GAIN,
   GRADE_SLOT_ITEM_LABELS,
@@ -127,10 +135,12 @@ interface WarehouseViewProps {
   strategicFlags?: Record<string, StrategicFlagState>;
   warArts?: Record<string, WarArtState>;
   commandSeals?: Record<string, CommandSealState>;
+  fullSave?: GameSaveState;
+  onUseBagItem?: (itemId: string, targetHeroId?: string) => string;
   compact?: boolean;
 }
 
-type LeftCategory = 'SUPPLIES' | 'GENERALS' | 'TREASURE';
+type LeftCategory = 'SUPPLIES' | 'GENERALS' | 'TREASURE' | 'LIFE_GOODS';
 type GeneralFilter = 'ALL' | 'MASTER' | 'NORMAL';
 type SupplyFilter = 'ALL' | 'RESOURCES' | 'EXP_BOOKS' | 'SKILL_BOOKS';
 type TreasureFilter = 'ALL' | 'EQUIPMENT' | 'ACCESSORY' | 'MOUNT' | 'RELIC';
@@ -215,6 +225,8 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
   strategicFlags,
   warArts,
   commandSeals,
+  fullSave,
+  onUseBagItem,
   compact = false,
 }) => {
   const { inspectHero, inspectSkill, inspectGeneric } = useDetailInspect();
@@ -227,6 +239,11 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
     initialSubTab === 'SKILL_BOOKS' ? 'SKILL_BOOKS' : 'ALL'
   );
   const [treasureFilter, setTreasureFilter] = useState<TreasureFilter>('ALL');
+  const [bagCategoryFilter, setBagCategoryFilter] = useState<CatalogItemCategory | 'ALL'>('ALL');
+  const [bagPathFilter, setBagPathFilter] = useState<AcquisitionPath | 'ALL'>('ALL');
+  const [bagSearch, setBagSearch] = useState('');
+  const [bagTargetHeroId, setBagTargetHeroId] = useState<string>(() => Object.keys(roster)[0] ?? '');
+  const [bagFeedback, setBagFeedback] = useState<string | null>(null);
 
   const [inspectHeroId, setInspectHeroId] = useState<string | null>(null);
   const [promoFeedback, setPromoFeedback] = useState<string | null>(null);
@@ -252,6 +269,22 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
       setSupplyFilter('SKILL_BOOKS');
     }
   }, [initialSubTab]);
+
+  const unifiedBagEntries = useMemo(() => {
+    if (!fullSave) return [];
+    const list = getUnifiedBagEntries(fullSave, bagCategoryFilter);
+    return list.filter((entry) => {
+      if (bagPathFilter !== 'ALL' && entry.origin?.acquisitionPath !== bagPathFilter) return false;
+      if (bagSearch.trim()) {
+        const q = bagSearch.trim().toLowerCase();
+        return (
+          entry.def.name.toLowerCase().includes(q) ||
+          (entry.origin?.sourceLabel ?? '').toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [fullSave, bagCategoryFilter, bagPathFilter, bagSearch]);
 
   const masterHeroes = useMemo(
     () =>
@@ -559,6 +592,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
               { id: 'SUPPLIES', label: '보급품', icon: Package },
               { id: 'GENERALS', label: '장수', icon: UserCheck },
               { id: 'TREASURE', label: '보물', icon: Sparkles },
+              { id: 'LIFE_GOODS', label: '전리품·특산', icon: Coins },
             ] as const
           ).map((nav) => {
             const Icon = nav.icon;
@@ -696,6 +730,61 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                   )}
                 </div>
               </>
+            )}
+            {leftTab === 'LIFE_GOODS' && (
+              <div className="flex flex-wrap items-center gap-2 w-full justify-between text-xs">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <select
+                    value={bagCategoryFilter}
+                    onChange={(e) => setBagCategoryFilter(e.target.value as CatalogItemCategory | 'ALL')}
+                    className="bg-[#211A13] border border-[#433322] rounded px-2 py-1 text-xs text-[#F5EFE6]"
+                  >
+                    <option value="ALL">전체 분류</option>
+                    {(['BATTLE_LOOT', 'RARE_RELIC', 'SPECIALTY', 'FOOD', 'LIQUOR', 'CLOTHING', 'FURNITURE', 'CRAFT_ART', 'MILITARY_SUPPLY', 'INGREDIENT', 'MATERIAL'] as CatalogItemCategory[]).map(
+                      (cat) => (
+                        <option key={cat} value={cat}>
+                          {CATALOG_CATEGORY_LABELS[cat]}
+                        </option>
+                      )
+                    )}
+                  </select>
+                  <select
+                    value={bagPathFilter}
+                    onChange={(e) => setBagPathFilter(e.target.value as AcquisitionPath | 'ALL')}
+                    className="bg-[#211A13] border border-[#433322] rounded px-2 py-1 text-xs text-[#F5EFE6]"
+                  >
+                    <option value="ALL">전체 획득 경로</option>
+                    {(['BATTLE_DROP', 'CHISO_EXCLUSIVE', 'CRAFTED', 'TRADE_PURCHASE', 'AUCTION_PURCHASE'] as AcquisitionPath[]).map(
+                      (p) => (
+                        <option key={p} value={p}>
+                          {ACQUISITION_PATH_LABELS[p].label}
+                        </option>
+                      )
+                    )}
+                  </select>
+                  <input
+                    type="text"
+                    value={bagSearch}
+                    onChange={(e) => setBagSearch(e.target.value)}
+                    placeholder="품목명 · 출처 검색..."
+                    className="bg-[#211A13] border border-[#433322] rounded px-2.5 py-1 text-xs text-[#F5EFE6] w-36"
+                  />
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[#9E8B74]">대상 장수:</span>
+                  <select
+                    value={bagTargetHeroId}
+                    onChange={(e) => setBagTargetHeroId(e.target.value)}
+                    className="bg-[#211A13] border border-[#433322] rounded px-2 py-1 text-xs text-[#F5EFE6]"
+                  >
+                    {heroList.map((h) => (
+                      <option key={h.id} value={h.id}>
+                        {HERO_TEMPLATES[h.id]?.name ?? h.id} (Lv.{h.level})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
             )}
           </div>
 
@@ -1369,6 +1458,95 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                               </button>
                             </div>
                           </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {leftTab === 'LIFE_GOODS' && (
+              <div className="space-y-3">
+                {bagFeedback && (
+                  <div className="px-3 py-2 rounded-lg bg-[#16271F] border border-[#2E8B6E] text-xs text-[#8CE6BD]">
+                    {bagFeedback}
+                  </div>
+                )}
+                {unifiedBagEntries.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-[#9E8B74] rounded-xl bg-[#15100B] border border-[#322619]">
+                    보유 중인 전리품 · 지역 특산품 · 치소 물품 · 생활 제작품이 없습니다. 전투 승리나 치소 [상점·생산·교역·경매] 탭에서 획득할 수 있습니다.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    {unifiedBagEntries.map((entry) => {
+                      const pathMeta = ACQUISITION_PATH_LABELS[entry.origin?.acquisitionPath ?? entry.def.primaryPath];
+                      const gradeMeta = entry.def.lootGrade ? LOOT_GRADE_LABELS[entry.def.lootGrade] : null;
+                      const canUse = Boolean(
+                        onUseBagItem &&
+                          entry.def.useEffect &&
+                          entry.def.useEffect.kind !== 'PASSIVE_MATERIAL'
+                      );
+                      return (
+                        <div
+                          key={entry.itemId}
+                          className="p-3 rounded-xl bg-[#17120D] border border-[#453523] flex flex-col justify-between gap-2"
+                        >
+                          <div className="flex items-start gap-2.5">
+                            <img
+                              src={entry.def.imageUrl}
+                              alt={entry.def.name}
+                              className="w-11 h-11 rounded-lg object-cover border border-[#5B452A] shrink-0"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span
+                                  className="font-bold text-sm truncate"
+                                  style={{ color: RARITY_COLORS[entry.def.rarity] ?? '#F5EFE6' }}
+                                >
+                                  {entry.def.name}
+                                </span>
+                                <span className="text-xs font-mono-num font-bold text-[#F5D689]">
+                                  ×{entry.quantity}
+                                </span>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] mt-0.5">
+                                <span style={{ color: pathMeta.color }}>{pathMeta.label}</span>
+                                <span className="text-[#9E8B74]">· {CATALOG_CATEGORY_LABELS[entry.def.category]}</span>
+                                {gradeMeta && (
+                                  <span style={{ color: gradeMeta.color }}>· [{gradeMeta.label}]</span>
+                                )}
+                              </div>
+                              <div className="text-[10.5px] text-[#A8967D] mt-1">
+                                출처: {entry.origin?.sourceLabel ?? entry.def.sourceLabel}
+                                {entry.origin?.acquiredDay ? ` (${entry.origin.acquiredDay}일차)` : ''}
+                                {entry.origin?.defeatedEnemyName ? ` · 적장 ${entry.origin.defeatedEnemyName}` : ''}
+                                {entry.origin?.crafterName ? ` · 장인 ${entry.origin.crafterName}` : ''}
+                              </div>
+                              <p className="text-[11px] text-[#D7C7B2] mt-1">
+                                {entry.def.useEffect?.summary ?? entry.def.description}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#2E2317] text-[11px]">
+                            <span className="text-[#9E8B74] font-mono-num">
+                              기준시세 {entry.def.basePrice.toLocaleString()}냥 ·{' '}
+                              {entry.def.auctionable ? '경매 가능' : '경매 불가'}
+                            </span>
+                            {canUse && (
+                              <button
+                                type="button"
+                                onClick={() => setBagFeedback(onUseBagItem!(entry.itemId, bagTargetHeroId))}
+                                className="px-2.5 py-1 rounded bg-[#D4A853] hover:brightness-110 text-[#17110A] font-bold cursor-pointer"
+                              >
+                                {entry.def.useEffect?.kind === 'EQUIP_CLOTHING'
+                                  ? '의복 착용'
+                                  : entry.def.useEffect?.kind === 'EQUIP_FURNISHING'
+                                  ? '거처 배치'
+                                  : '사용'}
+                              </button>
+                            )}
                           </div>
                         </div>
                       );

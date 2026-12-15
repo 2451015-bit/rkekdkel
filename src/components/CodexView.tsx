@@ -64,12 +64,20 @@ import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
 import { SmartImg } from './SmartImg';
 import { TROOP_ART_BY_CLASS } from './TroopArt';
+import {
+  ACQUISITION_PATH_LABELS,
+  CATALOG_CATEGORY_LABELS,
+  EXPANSION_ITEM_LIST,
+  LOOT_GRADE_LABELS,
+} from '../systems/items/itemCatalog';
+import { AcquisitionPath, ItemEconomySaveState } from '../systems/items/itemTypes';
 import { TreasureDetailModal, TreasureSkillModal } from './TreasureModals';
 
 export type CodexSectionTab =
   | 'HEROES'
   | 'COLLECTION'
   | 'TREASURES'
+  | 'LOOT_CODEX'
   | 'RELICS'
   | 'SKILLS'
   | 'WEAKNESS'
@@ -80,6 +88,7 @@ export type CodexSectionTab =
 interface CodexViewProps {
   roster?: Record<string, HeroInstance>;
   inventory?: InventoryItem[];
+  itemEconomy?: ItemEconomySaveState;
   initialTab?: CodexSectionTab;
   compact?: boolean;
 }
@@ -210,6 +219,7 @@ const HISTORICAL_CAT_STYLE: Record<
 export const CodexView: React.FC<CodexViewProps> = ({
   roster = {},
   inventory = [],
+  itemEconomy,
   initialTab = 'HEROES',
   compact = false,
 }) => {
@@ -226,6 +236,8 @@ export const CodexView: React.FC<CodexViewProps> = ({
   } = useDetailInspect();
   const elementOrder: ElementType[] = ['FIRE', 'METAL', 'WOOD', 'EARTH', 'WATER'];
   const [sectionTab, setSectionTab] = useState<CodexSectionTab>(initialTab);
+  const [lootPathFilter, setLootPathFilter] = useState<AcquisitionPath | 'ALL'>('ALL');
+  const [lootQuery, setLootQuery] = useState('');
   useEffect(() => {
     setSectionTab(initialTab);
   }, [initialTab]);
@@ -451,6 +463,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
               { id: 'HEROES', label: `인물 열전 · 백과 (${encyclopediaEntries.length})` },
               { id: 'COLLECTION', label: `컬렉션 전집 (${colEval.completedCount}/${colEval.totalCount})` },
               { id: 'TREASURES', label: `보물 · 군기 (${allItemsList.length})` },
+              { id: 'LOOT_CODEX', label: `전리품 · 특산 · 생활 도감 (${EXPANSION_ITEM_LIST.length})` },
               { id: 'RELICS', label: `서책 · 도작 · 사대신기 (${WAR_ARTS.length + COMMAND_SEALS.length})` },
               { id: 'SKILLS', label: `전체 스킬 (${allSkillsList.length + COMBO_SKILLS.length})` },
               { id: 'WEAKNESS', label: '약점 · 지형 · 특징 설명' },
@@ -1224,6 +1237,115 @@ export const CodexView: React.FC<CodexViewProps> = ({
                   </div>
                 ))}
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Section: Battle Loot, Regional Specialties & Life Production Codex */}
+      {sectionTab === 'LOOT_CODEX' && (
+        <div className="space-y-4">
+          <div className="rounded-xl bg-[#1C140E] border-2 border-[#6E5333] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base @2xl:text-lg font-bold text-[#F7E6C4]">
+                  전리품 · 치소 전용 · 지역 특산 · 생활 제작 통합 도감 ({EXPANSION_ITEM_LIST.length}종)
+                </h2>
+                <p className="text-xs text-[#C5B49C] mt-0.5">
+                  전투 전용 전리품, 12주 지역 특산품, 치소 시설 해금 배급품, 의·식·주·술·공예·군수 제작품의 정식 획득 경로와 효과를 확인할 수 있습니다.
+                </p>
+              </div>
+              <input
+                type="text"
+                value={lootQuery}
+                onChange={(e) => setLootQuery(e.target.value)}
+                placeholder="품목명 · 획득처 검색..."
+                className="px-3 py-1.5 rounded-lg bg-[#120D09] border border-[#5B4532] text-xs text-[#FAF0DC] w-48"
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-1.5 text-xs">
+              {(['ALL', 'BATTLE_DROP', 'CHISO_EXCLUSIVE', 'TRADE_PURCHASE', 'CRAFTED'] as const).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setLootPathFilter(p)}
+                  className={`px-2.5 py-1 rounded border font-bold cursor-pointer ${
+                    lootPathFilter === p
+                      ? 'bg-[#D4A853] border-[#F6D889] text-[#17110A]'
+                      : 'bg-[#140F0B] border-[#433322] text-[#CBBAA0]'
+                  }`}
+                >
+                  {p === 'ALL' ? '전체 경로' : ACQUISITION_PATH_LABELS[p].label}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 @2xl:grid-cols-3 gap-2.5">
+              {EXPANSION_ITEM_LIST.filter((item) => {
+                if (lootPathFilter !== 'ALL' && item.primaryPath !== lootPathFilter) return false;
+                if (lootQuery.trim()) {
+                  const q = lootQuery.trim().toLowerCase();
+                  return (
+                    item.name.toLowerCase().includes(q) ||
+                    item.sourceLabel.toLowerCase().includes(q) ||
+                    item.description.toLowerCase().includes(q)
+                  );
+                }
+                return true;
+              }).map((item) => {
+                const pathMeta = ACQUISITION_PATH_LABELS[item.primaryPath];
+                const gradeMeta = item.lootGrade ? LOOT_GRADE_LABELS[item.lootGrade] : null;
+                const discovered = Boolean(
+                  (itemEconomy?.bag?.[item.id] ?? 0) > 0 || itemEconomy?.latestOrigins?.[item.id]
+                );
+                return (
+                  <div
+                    key={item.id}
+                    className={`p-3 rounded-xl border flex flex-col justify-between gap-2 ${
+                      discovered
+                        ? 'bg-[#1B150E] border-[#785C37]'
+                        : 'bg-[#14100B] border-[#362A1D]'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <img
+                        src={item.imageUrl}
+                        alt={item.name}
+                        className="w-11 h-11 rounded-lg object-cover border border-[#5B452A] shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span
+                            className="font-bold text-xs @sm:text-sm truncate"
+                            style={{ color: RARITY_COLOR[item.rarity] ?? '#F5EFE6' }}
+                          >
+                            {item.name}
+                          </span>
+                          {discovered && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#183325] text-[#7BE3B5] text-[10px] font-bold shrink-0">
+                              획득함
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap gap-1 text-[10px] mt-0.5">
+                          <span style={{ color: pathMeta.color }}>{pathMeta.label}</span>
+                          <span className="text-[#9E8B74]">· {CATALOG_CATEGORY_LABELS[item.category]}</span>
+                          {gradeMeta && <span style={{ color: gradeMeta.color }}>· [{gradeMeta.label}]</span>}
+                        </div>
+                        <div className="text-[10.5px] text-[#D4A853] mt-1">{item.sourceLabel}</div>
+                        <p className="text-[11px] text-[#C5B49C] mt-1">{item.useEffect?.summary ?? item.description}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between text-[10px] text-[#9E8B74] pt-1.5 border-t border-[#2E2317] font-mono-num">
+                      <span>기준가 {item.basePrice.toLocaleString()}냥</span>
+                      <span>
+                        {item.tradable ? '교역가능' : '교역불가'} · {item.auctionable ? '경매가능' : '경매불가'}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>

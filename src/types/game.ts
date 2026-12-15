@@ -1,3 +1,9 @@
+import type {
+  BattleLootDropEntry,
+  ItemEconomySaveState,
+  ItemOriginMeta,
+} from '../systems/items/itemTypes';
+
 export type ElementType = 'FIRE' | 'WATER' | 'WOOD' | 'METAL' | 'EARTH';
 
 export type TroopFamily = 'SPEAR' | 'CAVALRY' | 'ARCHER' | 'STRATEGIST' | 'GUARDIAN';
@@ -802,6 +808,7 @@ export interface InventoryItem {
   templateId: string;
   upgradeLevel: number;
   inscription?: ItemInscriptionId;
+  origin?: ItemOriginMeta;
 }
 
 export interface HeroTemplate {
@@ -901,6 +908,16 @@ export interface HeroInstance {
   domesticProfile?: HeroDomesticProfile; // 삼국지 내정 직무·숙련도·정치/매력 성장 프로필
   loyalty?: number; // 장수 충성도 (0..100)
   officialOfficeId?: NationalOfficerRoleId | null; // 국가 관직
+  equippedClothingId?: string; // 생활 의복 착용 ID
+  equippedFurnishingId?: string; // 거처 가구 배치 ID
+  lifestyleBuff?: {
+    label: string;
+    atkPct?: number;
+    defPct?: number;
+    hpPct?: number;
+    magPct?: number;
+    expiresDay: number;
+  };
 }
 
 export type BondCategory = 'OATH' | 'TRUST' | 'MENTOR' | 'RIVAL' | 'COMRADE';
@@ -1454,6 +1471,9 @@ export interface BattleResultSummary {
     kills: number;
   }[];
   commanderTacticsUsed?: number;
+  battleRunId?: string;
+  defeatedEnemyIds?: string[];
+  battleLootRewards?: BattleLootDropEntry[];
 }
 
 export interface CollectionDef {
@@ -2224,6 +2244,7 @@ export interface GameSaveState {
   nationalPopulation?: number;
   transcendentTrialsCleared?: string[];
   lastDailyLedger?: NationalDailyLedger;
+  itemEconomy?: ItemEconomySaveState;
   soundMuted: boolean;
   missionsSeed: number;
 }

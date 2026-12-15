@@ -74,6 +74,17 @@ export function shouldFlushSaveImmediately(
     return true;
   }
   if (
+    (prev.itemEconomy?.claimedBattleRunIds?.length ?? 0) !==
+      (next.itemEconomy?.claimedBattleRunIds?.length ?? 0) ||
+    (prev.itemEconomy?.craftingState?.totalCraftedCount ?? 0) !==
+      (next.itemEconomy?.craftingState?.totalCraftedCount ?? 0) ||
+    (prev.itemEconomy?.tradeHistory?.length ?? 0) !== (next.itemEconomy?.tradeHistory?.length ?? 0) ||
+    (prev.itemEconomy?.auctionState?.listings?.length ?? 0) !==
+      (next.itemEconomy?.auctionState?.listings?.length ?? 0)
+  ) {
+    return true;
+  }
+  if (
     prev.roster !== next.roster &&
     Object.keys(prev.roster).length !== Object.keys(next.roster).length
   ) {

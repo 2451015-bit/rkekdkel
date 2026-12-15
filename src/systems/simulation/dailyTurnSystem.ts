@@ -11,6 +11,7 @@ import { evaluateNationalOfficers } from '../governance/officerSystem';
 import { getActiveNationalPolicy } from '../governance/policySystem';
 import { computeMaxTroopCapacity, normalizeNationalMilitary } from '../military/militarySystem';
 import { advanceHeroDomesticJobsOnDay } from '../rpg/heroProficiencySystem';
+import { advanceItemEconomyOnDay } from '../items/itemEconomySystem';
 import { normalizeExtendedProvinceStates } from '../territory/territorySystem';
 
 export interface NationalOverviewSummary {
@@ -228,14 +229,15 @@ export function applyIntegratedGovernanceTurnStep(params: {
     jobGrowthEvents: jobAdvance.events.slice(0, 8),
   };
 
-  const nextSave: GameSaveState = {
+  const nextSaveBeforeEconomy: GameSaveState = {
     ...save,
-    saveSchemaVersion: 2,
+    saveSchemaVersion: 3,
     gold: nextGold,
     food: nextFood,
     wood: save.wood + constWoodGain + econ.loggingWoodProd - constWoodGain,
     iron: save.iron + constIronGain + econ.miningIronProd - constIronGain,
     stone: save.stone + constStoneGain,
+    herbs: (save.herbs ?? 0) + econ.herbsProd,
     fame: save.fame + jobAdvance.fameEarned,
     roster: jobAdvance.nextRoster,
     provinceStates: updatedStates,
@@ -247,7 +249,18 @@ export function applyIntegratedGovernanceTurnStep(params: {
     lastDailyLedger: ledger,
   };
 
+  const economyTurn = advanceItemEconomyOnDay(nextSaveBeforeEconomy, nextDay);
+
   // suppress unused warning for helper
   void jobConstWood;
-  return { nextSave, ledger };
+  return {
+    nextSave: economyTurn.nextSave,
+    ledger:
+      economyTurn.notices.length > 0
+        ? {
+            ...ledger,
+            jobGrowthEvents: [...ledger.jobGrowthEvents, ...economyTurn.notices].slice(0, 10),
+          }
+        : ledger,
+  };
 }

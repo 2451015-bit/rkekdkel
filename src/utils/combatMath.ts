@@ -279,6 +279,7 @@ import {
 } from './debuffSuppressionAffixes';
 import { getNationalMilitaryCombatModifiers } from '../systems/military/militarySystem';
 import { getHeroDomesticStats } from '../systems/rpg/heroGrowthSystem';
+import { getCatalogItem } from '../systems/items/itemCatalog';
 
 export {
   EXTRA_EFFECTS_BY_SKILL_ID,
@@ -7589,6 +7590,29 @@ export function calculateHeroCoreAndDerived(
       getShopAmt('AGI'),
   };
 
+  // 생활 의복 · 거처 가구 · 일시적 생활 요리/약주 버프 반영
+  const clothDef = hero.equippedClothingId ? getCatalogItem(hero.equippedClothingId) : undefined;
+  const furnDef = hero.equippedFurnishingId ? getCatalogItem(hero.equippedFurnishingId) : undefined;
+  if (clothDef?.statBonuses) {
+    core.str += clothDef.statBonuses.str ?? 0;
+    core.int += clothDef.statBonuses.int ?? 0;
+    core.ldr += clothDef.statBonuses.ldr ?? 0;
+    core.agi += clothDef.statBonuses.agi ?? 0;
+  }
+  if (furnDef?.statBonuses) {
+    core.str += furnDef.statBonuses.str ?? 0;
+    core.int += furnDef.statBonuses.int ?? 0;
+    core.ldr += furnDef.statBonuses.ldr ?? 0;
+    core.agi += furnDef.statBonuses.agi ?? 0;
+  }
+  const activeDay = options?.citadelGovernance?.day ?? 1;
+  const lifestyleBuffActive =
+    hero.lifestyleBuff && activeDay <= hero.lifestyleBuff.expiresDay ? hero.lifestyleBuff : null;
+  const lifeAtkPct = (clothDef?.useEffect?.atkPctBuff ?? 0) + (lifestyleBuffActive?.atkPct ?? 0);
+  const lifeMagPct = (clothDef?.useEffect?.magPctBuff ?? 0) + (lifestyleBuffActive?.magPct ?? 0);
+  const lifeDefPct = lifestyleBuffActive?.defPct ?? 0;
+  const lifeHpPct = lifestyleBuffActive?.hpPct ?? 0;
+
   let bonusAtk =
     gongsunBonuses.archerAtkBonus +
     gongsunBonuses.suyeonhwaAtkBonus +
@@ -7793,6 +7817,7 @@ export function calculateHeroCoreAndDerived(
         (sealAffixSummary?.statBonuses.atkPct ?? 0) +
         transBonuses.atkPct +
         domesticAtkMagPct +
+        lifeAtkPct +
         (nationalMilMods?.atkPct ?? 0)) /
         100) *
     (fBonus?.atkMult ?? 1);
@@ -7831,6 +7856,7 @@ export function calculateHeroCoreAndDerived(
         (sealAffixSummary?.statBonuses.magPct ?? 0) +
         transBonuses.magPct +
         domesticAtkMagPct +
+        lifeMagPct +
         (nationalMilMods?.magPct ?? 0)) /
         100) *
     (fBonus?.magMult ?? 1);
@@ -7866,6 +7892,7 @@ export function calculateHeroCoreAndDerived(
         (flagAffixSummary?.statBonuses.defPct ?? 0) +
         (sealAffixSummary?.statBonuses.defPct ?? 0) +
         transBonuses.defPct +
+        lifeDefPct +
         (nationalMilMods?.defPct ?? 0)) /
         100) *
     (fBonus?.defMult ?? 1);
@@ -7896,6 +7923,7 @@ export function calculateHeroCoreAndDerived(
         (flagAffixSummary?.statBonuses.hpPct ?? 0) +
         (sealAffixSummary?.statBonuses.hpPct ?? 0) +
         transBonuses.hpPct +
+        lifeHpPct +
         (nationalMilMods?.hpPct ?? 0)) /
         100);
 

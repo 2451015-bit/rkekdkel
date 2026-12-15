@@ -135,6 +135,7 @@ import {
 } from '../types/game';
 import { computeNationalOverview } from '../systems/simulation/dailyTurnSystem';
 import { CitadelGovernancePanel } from './CitadelGovernancePanel';
+import { CitadelEconomyPanel } from './CitadelEconomyPanel';
 import { formatRewardBundleLabel } from '../data/progressionData';
 import {
   CITADEL_DIPLOMACY_ACTIONS,
@@ -421,11 +422,28 @@ interface CitadelViewProps {
   onDrillTroops?: () => { ok: boolean; message: string };
   onAppointProvinceGovernor?: (provinceId: string, heroId: string | null) => { ok: boolean; message: string };
   onUpgradeProvinceSector?: (provinceId: string, sector: 'AGRICULTURE' | 'COMMERCE') => { ok: boolean; message: string };
+  fullSave?: GameSaveState;
+  onBuyChisoItem?: (itemId: string, quantity: number) => string;
+  onCraftLifeItem?: (recipeId: string, crafterHeroId: string | null) => string;
+  onBuyRegionalItem?: (provinceId: string, itemId: string, quantity: number) => string;
+  onSellRegionalItem?: (provinceId: string, itemId: string, quantity: number) => string;
+  onListAuctionItem?: (params: {
+    itemId: string;
+    quantity: number;
+    startingBid: number;
+    buyoutPrice: number;
+    durationDays: number;
+    regionId: string;
+  }) => string;
+  onBidAuctionItem?: (listingId: string, bidAmount: number) => string;
+  onBuyoutAuctionItem?: (listingId: string) => string;
+  onCancelAuctionListing?: (listingId: string) => string;
+  onUseBagItem?: (itemId: string, targetHeroId?: string) => string;
   compact?: boolean;
   compactLandscape?: boolean;
 }
 
-export type CitadelTab = 'MAP' | 'GOVERNANCE' | 'COUNCIL' | 'STRATEGY' | 'CRAFT' | 'STABLE';
+export type CitadelTab = 'MAP' | 'GOVERNANCE' | 'ECONOMY' | 'COUNCIL' | 'STRATEGY' | 'CRAFT' | 'STABLE';
 type BuildingCategoryFilter = 'ALL' | 'CIV' | 'MILITARY' | 'SUPPLY';
 
 const BUILDING_ICONS: Record<BuildingId, React.ReactNode> = {
@@ -637,6 +655,16 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   onDrillTroops,
   onAppointProvinceGovernor,
   onUpgradeProvinceSector,
+  fullSave,
+  onBuyChisoItem,
+  onCraftLifeItem,
+  onBuyRegionalItem,
+  onSellRegionalItem,
+  onListAuctionItem,
+  onBidAuctionItem,
+  onBuyoutAuctionItem,
+  onCancelAuctionListing,
+  onUseBagItem,
   compact = false,
   compactLandscape = false,
 }) => {
@@ -2193,6 +2221,11 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
               id: 'GOVERNANCE',
               label: `통합 국정 · 내정/군정 (${nationalOverview.assignedJobCount}명 직무)`,
               icon: <Landmark className="w-3.5 h-3.5" />,
+            },
+            {
+              id: 'ECONOMY',
+              label: `치소상점 · 생산 · 12주 교역 · 경매`,
+              icon: <Store className="w-3.5 h-3.5" />,
             },
             {
               id: 'COUNCIL',
@@ -6087,6 +6120,20 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
           onDrillTroops={onDrillTroops}
           onAppointProvinceGovernor={onAppointProvinceGovernor}
           onUpgradeProvinceSector={onUpgradeProvinceSector}
+        />
+      )}
+      {activeTab === 'ECONOMY' && fullSave && onBuyChisoItem && onCraftLifeItem && onBuyRegionalItem && onSellRegionalItem && onListAuctionItem && onBidAuctionItem && onBuyoutAuctionItem && onCancelAuctionListing && (
+        <CitadelEconomyPanel
+          save={fullSave}
+          onBuyChisoItem={onBuyChisoItem}
+          onCraftLifeItem={onCraftLifeItem}
+          onBuyRegionalItem={onBuyRegionalItem}
+          onSellRegionalItem={onSellRegionalItem}
+          onListAuctionItem={onListAuctionItem}
+          onBidAuctionItem={onBidAuctionItem}
+          onBuyoutAuctionItem={onBuyoutAuctionItem}
+          onCancelAuctionListing={onCancelAuctionListing}
+          onUseBagItem={onUseBagItem}
         />
       )}
         </div>

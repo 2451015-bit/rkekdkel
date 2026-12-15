@@ -258,6 +258,12 @@ import {
   getFormationTerrainLabel,
 } from '../utils/combatMath';
 import { playSfx } from '../utils/sound';
+import {
+  ACQUISITION_PATH_LABELS,
+  LOOT_GRADE_LABELS,
+  getCatalogItem,
+} from '../systems/items/itemCatalog';
+import { rollBattleLootDrops } from '../systems/items/itemDropSystem';
 import { useDetailInspect } from '../context/DetailInspectContext';
 import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
@@ -2410,6 +2416,26 @@ export const BattleView: React.FC<BattleViewProps> = ({
         }))
         .sort((a, b) => b.damageDealt - a.damageDealt || b.kills - a.kills);
 
+      const battleRunId = `${mission.id}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+      const defeatedEnemyIds = Array.from(
+        new Set(
+          nextUnits
+            .filter((u) => u.team === 'ENEMY' && u.hp <= 0)
+            .map((u) => u.heroId)
+        )
+      );
+      const battleLootRewards = victory
+        ? rollBattleLootDrops({
+            victory: true,
+            mission,
+            day: citadelGovernance?.day ?? 1,
+            turnsTaken: currentTurn,
+            defeatedEnemyIds,
+            lootBonusPct: lootBonusTotal,
+            battleRunId,
+          })
+        : [];
+
       const builtSummary: BattleResultSummary = {
         victory,
         mission,
@@ -2432,6 +2458,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
         masterTreasureMaterials,
         heroDamageStats,
         commanderTacticsUsed: commanderTacticsUsedRef.current,
+        battleRunId,
+        defeatedEnemyIds,
+        battleLootRewards,
       };
 
       setSummary(builtSummary);
@@ -11546,6 +11575,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             {/* Bond Gains, Book Drops & Loot */}
             {(summary.bondGains.length > 0 ||
               summary.droppedItems.length > 0 ||
+              (summary.battleLootRewards && summary.battleLootRewards.length > 0) ||
               summary.droppedBookGrade ||
               (summary.masterTreasureMaterials &&
                 Object.values(summary.masterTreasureMaterials).some((v) => (v ?? 0) > 0))) && (
@@ -11651,6 +11681,54 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     </div>
                   );
                 })}
+                {summary.battleLootRewards && summary.battleLootRewards.length > 0 && (
+                  <div className="p-2.5 rounded-lg bg-[#16110B] border border-[#D4A853]/55 space-y-1.5">
+                    <div className="font-bold text-[#F5D689] text-[11px]">
+                      전투 전리품 · 지역/시나리오 노획물
+                    </div>
+                    <div className="grid grid-cols-1 @lg:grid-cols-2 gap-1.5">
+                      {summary.battleLootRewards.map((drop) => {
+                        const def = getCatalogItem(drop.itemId);
+                        if (!def) return null;
+                        const gradeMeta = LOOT_GRADE_LABELS[drop.lootGrade];
+                        const pathMeta = ACQUISITION_PATH_LABELS[drop.origin.acquisitionPath];
+                        return (
+                          <button
+                            key={drop.itemId}
+                            type="button"
+                            onClick={() =>
+                              inspectGeneric({
+                                title: `${def.name} ×${drop.quantity}`,
+                                subtitle: `${gradeMeta.label} 등급 · ${pathMeta.label}`,
+                                badge: gradeMeta.label,
+                                accentColor: gradeMeta.color,
+                                summary: def.description,
+                                sourceText: drop.origin.sourceLabel,
+                              })
+                            }
+                            className="text-left flex items-center gap-2.5 p-2 rounded bg-[#1D160F] hover:bg-[#281E14] border border-[#4E3B25] hover:border-[#D4A853] cursor-pointer transition-colors"
+                          >
+                            <img
+                              src={def.imageUrl}
+                              alt={def.name}
+                              className="w-8 h-8 rounded object-cover border border-[#5D472B] shrink-0"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 text-[11px] font-semibold truncate">
+                                <span style={{ color: gradeMeta.color }}>[{gradeMeta.label}]</span>
+                                <span className="text-[#F5EFE6] truncate">{def.name}</span>
+                                <span className="text-[#D4A853] font-mono-num">×{drop.quantity}</span>
+                              </div>
+                              <div className="text-[10px] text-[#9E8B74] truncate">
+                                {drop.origin.sourceLabel}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
