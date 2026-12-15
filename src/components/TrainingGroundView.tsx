@@ -63,12 +63,16 @@ import {
 } from '../data/skillExpansionData';
 import {
   HERO_STAT_SHOP_ITEMS,
+  MAX_TRAINING_CONSCRIPT_COUNT,
   RPG_TRAIT_DEFS,
   TRAINING_BATTLEFIELDS,
   TRAINING_BATTLEFIELD_BUFFS,
   TRAINING_DAILY_DRILLS,
   TRAINING_MASTERY_RANKS,
   TRAINING_SUPPLIES,
+  TrainingMarketBoxId,
+  TrainingMarketExchangeId,
+  TrainingMarketPurchaseOutcome,
   createDefaultTrainingNurtureInventory,
   createDefaultTrainingSeasonState,
   evaluateBattlefieldReadiness,
@@ -149,6 +153,7 @@ import { WorldBossPanel } from './WorldBossPanel';
 import { DuelArenaPanel } from './DuelArenaPanel';
 import { HeroInfoTabId, TrainingHeroInfoModal } from './training/TrainingHeroInfoModal';
 import { NurtureTabId, TrainingNurtureModal } from './training/TrainingNurtureModal';
+import { TrainingMilitaryMarketModal } from './training/TrainingMilitaryMarketModal';
 
 interface TrainingGroundViewProps {
   roster: Record<string, HeroInstance>;
@@ -271,6 +276,13 @@ interface TrainingGroundViewProps {
   onLaunchWorldBossMission?: (mission: MissionDef) => void;
   onClaimWorldBossMilestone?: (milestoneId: string) => string;
   onRecordDuelResult?: (payload: DuelRewardPayload) => void;
+  onBuyTrainingMarketBox?: (
+    boxId: TrainingMarketBoxId,
+    targetHeroId?: string
+  ) => TrainingMarketPurchaseOutcome;
+  onExchangeTrainingMarketCurrency?: (
+    exchangeId: TrainingMarketExchangeId
+  ) => { ok: boolean; message: string };
   onBackToCitadel?: () => void;
   onOpenHeroRoster?: () => void;
   onOpenMarket?: () => void;
@@ -371,9 +383,10 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
   onLaunchWorldBossMission,
   onClaimWorldBossMilestone,
   onRecordDuelResult,
+  onBuyTrainingMarketBox,
+  onExchangeTrainingMarketCurrency,
   onBackToCitadel,
   onOpenHeroRoster,
-  onOpenMarket,
   onOpenExpedition,
 }) => {
   const {
@@ -426,6 +439,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
   const [nurtureModal, setNurtureModal] = useState<{ heroId: string; tab?: NurtureTabId } | null>(null);
   const [showSquadPickerModal, setShowSquadPickerModal] = useState(false);
   const [showTrainingHelpModal, setShowTrainingHelpModal] = useState(false);
+  const [showMilitaryMarketModal, setShowMilitaryMarketModal] = useState(false);
 
   const normalizedSeason = useMemo(
     () =>
@@ -659,145 +673,167 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
       data-testid="training-ground-view"
       className={compact ? 'space-y-3' : 'space-y-4'}
     >
-      {/* Panoramic 연무장 Command Courtyard */}
+      {/* Panoramic 연무장 Command Courtyard (IMG_8846 레퍼런스 기반) */}
       <div className="relative overflow-hidden rounded-2xl border-2 border-[#9B7542] bg-[#1D150F] shadow-2xl">
         <SmartImg
           src={BACKDROP_TRAINING_COURTYARD}
           alt="연무장 전경"
           loading="eager"
-          className="absolute inset-0 w-full h-full object-cover opacity-60 pointer-events-none"
+          className="absolute inset-0 w-full h-full object-cover object-center opacity-95 pointer-events-none"
         />
         <div
           aria-hidden="true"
           className="absolute inset-0 pointer-events-none"
           style={{
             background:
-              'linear-gradient(180deg, rgba(20,14,10,0.72) 0%, rgba(28,18,11,0.52) 48%, rgba(16,11,8,0.92) 100%)',
+              'linear-gradient(180deg, rgba(18,12,8,0.68) 0%, rgba(20,14,10,0.22) 45%, rgba(14,10,7,0.88) 100%)',
           }}
         />
 
-        <div className={`relative z-10 ${compact ? 'p-3 space-y-2.5' : 'p-3.5 @xl:p-4 space-y-3'}`}>
-          {/* Top Bar: 연무장 ? + 육성 리셋 카운트다운 + 이번 시즌 효과 4아이콘 + 우측 액션 */}
-          <div className="flex flex-col @lg:flex-row @lg:items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-3 min-w-0">
-              <div className="flex items-center gap-1.5 text-sm sm:text-base font-extrabold text-[#FFE6B0]">
+        <div className={`relative z-10 flex flex-col justify-between ${compact ? 'p-3 space-y-2.5 min-h-[340px]' : 'p-3.5 @xl:p-5 space-y-4 min-h-[420px]'}`}>
+          {/* Top Bar: Left Hanging Season Plaque + Right Wooden Action Icons */}
+          <div className="flex flex-col @lg:flex-row items-stretch @lg:items-start justify-between gap-2.5">
+            {/* Top-Left: 연무장 ? + Hanging Season Reset & Effects Banner */}
+            <div className="flex flex-col gap-1.5 max-w-full @lg:max-w-[260px]">
+              <div className="flex items-center gap-1.5 text-sm sm:text-base font-extrabold text-[#FFE6B0] drop-shadow">
                 <Swords className="w-4 h-4 text-[#F5B041] shrink-0" />
                 <span>연무장</span>
                 <button
                   type="button"
                   data-testid="training-help-btn"
                   onClick={() => setShowTrainingHelpModal(true)}
-                  className="p-0.5 rounded-full text-[#DFCAA2] hover:text-white cursor-pointer"
+                  className="p-0.5 rounded-full bg-[#241A12]/80 border border-[#8C6A3D] text-[#DFCAA2] hover:text-white cursor-pointer"
                   title="연무장 통합 시스템 안내"
                 >
                   <HelpCircle className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="flex items-center gap-1.5 rounded-lg bg-[#16100B]/85 border border-[#6E5333] px-2.5 py-1 text-[11px]">
-                <Clock className="w-3.5 h-3.5 text-[#7BE3B0]" />
-                <span className="text-[#C8B28E]">육성 리셋:</span>
-                <span className="font-mono-num font-bold text-[#5ED098] tabular-nums">
-                  제{normalizedSeason.weekIndex}주차 (일차 {saveSnapshot.day})
-                </span>
-                {onResetTrainingSeason && (
-                  <button
-                    type="button"
-                    data-testid="training-season-reset-btn"
-                    onClick={() => setFeedback(onResetTrainingSeason().message)}
-                    className="ml-1 px-1.5 py-0.5 rounded bg-[#362411] hover:bg-[#4F361C] border border-[#D4A853]/70 text-[10px] font-bold text-[#FFE099] cursor-pointer"
-                  >
-                    리셋·충전
-                  </button>
-                )}
-              </div>
-
-              {/* 이번 시즌 효과 4 Circular Icons (IMG_8758) */}
-              <div className="flex items-center gap-1.5">
-                <span className="text-[11px] font-bold text-[#DFCAA2] mr-0.5">이번 시즌 효과</span>
-                {normalizedSeason.seasonBuffIds.map((buffId) => {
-                  const buff = TRAINING_BATTLEFIELD_BUFFS[buffId];
-                  if (!buff) return null;
-                  return (
+              {/* Hanging Wooden/Bronze Banner (IMG_8846 top-left) */}
+              <div className="rounded-b-xl rounded-tr-xl bg-gradient-to-b from-[#3A291C]/95 via-[#2C1E14]/95 to-[#1F150E]/95 border border-[#A6804A] px-3 py-2 shadow-xl space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="font-bold text-[#E6CFA5] inline-flex items-center gap-1">
+                    <Clock className="w-3 h-3 text-[#7BE3B0]" />
+                    <span>육성 리셋 카운트다운</span>
+                  </span>
+                  {onResetTrainingSeason && (
                     <button
-                      key={buffId}
                       type="button"
-                      onClick={() =>
-                        inspectGeneric({
-                          title: `이번 시즌 효과 · ${buff.name}`,
-                          subtitle: '연무장 시즌 전군 효과',
-                          badge: '시즌 효과',
-                          imageUrl: SUPPLY_ART.scroll,
-                          summary: buff.summary,
-                          details: [
-                            `회피 +${rpgTotals.evadePct}% · 치명 +${rpgTotals.critRatePct}% · 경감 +${rpgTotals.dmgReductionPct}%`,
-                          ],
-                        })
-                      }
-                      title={`${buff.name}: ${buff.summary}`}
-                      className="w-7 h-7 rounded-full border border-[#C89B4F] bg-[#22170F] hover:ring-2 hover:ring-[#FFE099] flex items-center justify-center text-[10px] font-black text-[#FFE099] cursor-pointer"
+                      data-testid="training-season-reset-btn"
+                      onClick={() => setFeedback(onResetTrainingSeason().message)}
+                      className="px-1.5 py-0.5 rounded bg-[#4A331C] hover:bg-[#614426] border border-[#D4A853]/70 text-[10px] font-bold text-[#FFE099] cursor-pointer"
                     >
-                      {buff.name.slice(0, 1)}
+                      리셋·충전
                     </button>
-                  );
-                })}
+                  )}
+                </div>
+                <div className="font-mono-num text-xs font-black text-[#5ED098] tabular-nums">
+                  제{normalizedSeason.weekIndex}주차 · {saveSnapshot.day}일차
+                </div>
+                <div className="pt-1 border-t border-[#5A4228]/70 space-y-1">
+                  <div className="text-[10.5px] font-bold text-[#DFCAA2]">이번 시즌 효과</div>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {normalizedSeason.seasonBuffIds.map((buffId) => {
+                      const buff = TRAINING_BATTLEFIELD_BUFFS[buffId];
+                      if (!buff) return null;
+                      return (
+                        <button
+                          key={buffId}
+                          type="button"
+                          onClick={() =>
+                            inspectGeneric({
+                              title: `이번 시즌 효과 · ${buff.name}`,
+                              subtitle: '연무장 시즌 전군 효과',
+                              badge: '시즌 효과',
+                              imageUrl: SUPPLY_ART.scroll,
+                              summary: buff.summary,
+                              details: [
+                                `회피 +${rpgTotals.evadePct}% · 치명 +${rpgTotals.critRatePct}% · 경감 +${rpgTotals.dmgReductionPct}%`,
+                              ],
+                            })
+                          }
+                          title={`${buff.name}: ${buff.summary}`}
+                          className="w-7 h-7 rounded-full border-2 border-[#C89B4F] bg-gradient-to-b from-[#49321C] to-[#22170F] hover:ring-2 hover:ring-[#FFE099] flex items-center justify-center text-[10px] font-black text-[#FFE099] shadow cursor-pointer"
+                        >
+                          {buff.name.slice(0, 1)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 text-xs overflow-x-auto no-scrollbar shrink-0">
+            {/* Top-Right Action Icons: 회수 / 군사시장 / 단위·교련 / 치소로 */}
+            <div className="flex items-center justify-end gap-1.5 text-xs overflow-x-auto no-scrollbar shrink-0">
               <button
                 type="button"
                 onClick={() => {
                   onSelectTrainingSupply(null);
                   setFeedback('장착된 연무 보급품을 회수했습니다.');
                 }}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#2B1F15]/90 hover:bg-[#3F2E1F] border border-[#7C5E37] text-[#F5D689] font-bold whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex flex-col items-center justify-center min-w-[54px] px-2.5 py-1.5 rounded-xl bg-[#261B12]/92 hover:bg-[#3F2E1F] border border-[#8C6A3D] text-[#F5D689] font-bold whitespace-nowrap shrink-0 cursor-pointer shadow"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>회수</span>
+                <RotateCcw className="w-4 h-4 mb-0.5 text-[#F5D689]" />
+                <span className="text-[11px]">회수</span>
               </button>
               <button
                 type="button"
-                onClick={() => (onOpenMarket ? onOpenMarket() : setSubTab('ORB_SHOP'))}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#2B1F15]/90 hover:bg-[#3F2E1F] border border-[#7C5E37] text-[#FFE4A0] font-bold whitespace-nowrap shrink-0 cursor-pointer"
+                data-testid="training-top-military-market"
+                onClick={() => setShowMilitaryMarketModal(true)}
+                className="inline-flex flex-col items-center justify-center min-w-[58px] px-2.5 py-1.5 rounded-xl bg-[#261B12]/92 hover:bg-[#3F2E1F] border border-[#D4A853] text-[#FFE4A0] font-extrabold whitespace-nowrap shrink-0 cursor-pointer shadow"
               >
-                <Store className="w-3.5 h-3.5" />
-                <span>상점</span>
+                <Store className="w-4 h-4 mb-0.5 text-[#FFE099]" />
+                <span className="text-[11px]">군사시장</span>
               </button>
-              {onOpenHeroRoster && (
-                <button
-                  type="button"
-                  onClick={onOpenHeroRoster}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#2B1F15]/90 hover:bg-[#3F2E1F] border border-[#7C5E37] text-[#99D6FF] font-bold whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Users className="w-3.5 h-3.5" />
-                  <span>점장대</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => setShowMasteryDrawer((prev) => !prev)}
+                className={`relative inline-flex flex-col items-center justify-center min-w-[60px] px-2.5 py-1.5 rounded-xl border font-bold whitespace-nowrap shrink-0 cursor-pointer shadow ${
+                  unclaimedRankCount + unclaimedDrillCount > 0
+                    ? 'bg-[#1B3A28]/95 border-[#7CE2AC] text-[#D1FAE5]'
+                    : 'bg-[#261B12]/92 hover:bg-[#3F2E1F] border-[#8C6A3D] text-[#FFE6B0]'
+                }`}
+              >
+                <Trophy className="w-4 h-4 mb-0.5 text-[#F5C469]" />
+                <span className="text-[11px]">
+                  단위·교련
+                  {unclaimedRankCount + unclaimedDrillCount > 0
+                    ? `(${unclaimedRankCount + unclaimedDrillCount})`
+                    : ''}
+                </span>
+              </button>
               {onBackToCitadel && (
                 <button
                   type="button"
                   data-testid="training-back-to-chiso"
                   onClick={onBackToCitadel}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gradient-to-b from-[#6E502A] to-[#4A351B] hover:brightness-110 border border-[#DFB468] text-[#FFF1CF] font-extrabold whitespace-nowrap shrink-0 cursor-pointer shadow"
+                  className="inline-flex flex-col items-center justify-center min-w-[54px] px-2.5 py-1.5 rounded-xl bg-gradient-to-b from-[#6E502A] to-[#4A351B] hover:brightness-110 border border-[#DFB468] text-[#FFF1CF] font-extrabold whitespace-nowrap shrink-0 cursor-pointer shadow"
                 >
-                  <Castle className="w-3.5 h-3.5" />
-                  <span>치소로</span>
+                  <Castle className="w-4 h-4 mb-0.5" />
+                  <span className="text-[11px]">치소로</span>
                 </button>
               )}
             </div>
           </div>
 
-          {/* Unified IMG_8758 Stage: Left Week/Squad Rail + Center 군비 편대 + Bottom 화수분 & 출정 */}
-          <div className="rounded-xl bg-[#16100B]/88 border-2 border-[#7E5D36] p-3 space-y-3 shadow-xl">
-            <div className="grid grid-cols-1 @lg:grid-cols-12 gap-3 items-stretch">
-              {/* Left Rail: 현재 / 지난 주 + 일/이/삼/사 */}
-              <div className="@lg:col-span-2 flex @lg:flex-col gap-1.5 overflow-x-auto no-scrollbar">
-                <div className="flex @lg:grid grid-cols-2 gap-1 shrink-0">
+          {/* Center Courtyard Parade Ground Plaques: 편대 방안 N/4 + Deployed Squad + 육성 방안 N/6 */}
+          <div className="space-y-2.5 pt-1">
+            {/* Upper Courtyard Plaque: 편대 방안 N/4 */}
+            <div className="flex flex-col items-center gap-2">
+              <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#3B2B1B]/95 to-[#241910]/95 border-2 border-[#B38B4D] px-3.5 py-1.5 shadow-xl">
+                <span className="text-xs sm:text-sm font-black text-[#FFE9B8] inline-flex items-center gap-1.5">
+                  <Users className="w-4 h-4 text-[#F5C469]" />
+                  <span>편대 방안</span>
+                  <span className="font-mono-num text-[#7BE3B0]">
+                    {normalizedSeason.activeSquadTab}/4
+                  </span>
+                </span>
+                <div className="flex items-center gap-1">
                   {(
                     [
                       { id: 'CURRENT', label: '현재' },
-                      { id: 'LAST', label: '지난 주' },
+                      { id: 'LAST', label: '지난주' },
                     ] as const
                   ).map((wk) => {
                     const active = normalizedSeason.activeWeekTab === wk.id;
@@ -806,9 +842,9 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                         key={wk.id}
                         type="button"
                         onClick={() => onUpdateTrainingSeasonUi?.({ activeWeekTab: wk.id })}
-                        className={`px-2 py-1.5 rounded border text-[11px] font-extrabold whitespace-nowrap cursor-pointer ${
+                        className={`px-2 py-0.5 rounded border text-[10.5px] font-extrabold cursor-pointer ${
                           active
-                            ? 'bg-gradient-to-b from-[#6D552A] to-[#4A3819] border-[#F2C96B] text-[#FFF4D6]'
+                            ? 'bg-[#6D552A] border-[#F2C96B] text-[#FFF4D6]'
                             : 'bg-[#1D150F] border-[#4A3724] text-[#9E8B70]'
                         }`}
                       >
@@ -817,7 +853,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                     );
                   })}
                 </div>
-                <div className="flex @lg:grid grid-cols-2 gap-1 shrink-0">
+                <div className="flex items-center gap-1">
                   {(
                     [
                       { idx: 1, label: '일' },
@@ -833,9 +869,9 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                         type="button"
                         data-testid={`training-squad-tab-${sq.idx}`}
                         onClick={() => onUpdateTrainingSeasonUi?.({ activeSquadTab: sq.idx })}
-                        className={`px-2.5 py-2 rounded border text-xs font-black cursor-pointer ${
+                        className={`w-6 h-6 rounded border text-[11px] font-black cursor-pointer ${
                           active
-                            ? 'bg-gradient-to-b from-[#6F5823] to-[#473714] border-[#F6D365] text-[#FFF8DC] shadow'
+                            ? 'bg-gradient-to-b from-[#7E6229] to-[#4F3B15] border-[#F6D365] text-[#FFF8DC]'
                             : 'bg-[#19120D] border-[#493724] text-[#C8B28E] hover:border-[#8E6A3D]'
                         }`}
                       >
@@ -844,65 +880,27 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                     );
                   })}
                 </div>
+                <button
+                  type="button"
+                  data-testid="edit-training-squad-btn"
+                  onClick={() => setShowSquadPickerModal(true)}
+                  className="px-2 py-0.5 rounded bg-[#2C2014] hover:bg-[#46331F] border border-[#D4A853] text-[10.5px] font-bold text-[#F5D689] cursor-pointer inline-flex items-center gap-1"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>편성</span>
+                </button>
               </div>
 
-              {/* Center 군비 편대 Stage */}
-              <div className="@lg:col-span-10 rounded-xl bg-[#201710]/90 border border-[#6C5030] p-3 flex flex-col justify-between gap-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4A3622] pb-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs sm:text-sm font-extrabold text-[#FFE6B0]">
-                      군비 편대 ({normalizedSeason.activeSquadTab}편대 · {normalizedSeason.activeWeekTab === 'CURRENT' ? '금주' : '지난주 참고'})
-                    </span>
-                    <button
-                      type="button"
-                      data-testid="edit-training-squad-btn"
-                      onClick={() => setShowSquadPickerModal(true)}
-                      className="px-2 py-0.5 rounded bg-[#2C2014] hover:bg-[#3F2E1C] border border-[#8E6A3D] text-[10.5px] font-bold text-[#F5D689] cursor-pointer inline-flex items-center gap-1"
-                    >
-                      <Plus className="w-3 h-3" />
-                      <span>편대 편성</span>
-                    </button>
-                  </div>
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <button
-                      type="button"
-                      data-testid="courtyard-open-hero-info"
-                      onClick={() => {
-                        const target =
-                          roster[normalizedSeason.squads[normalizedSeason.activeSquadTab]?.[0] ?? ''] ??
-                          activeHero;
-                        if (target) setHeroInfoModal({ heroId: target.id, tab: 'ABILITY' });
-                      }}
-                      className="px-2.5 py-1 rounded border border-[#D4A853] bg-[#3A281A] hover:brightness-110 text-[11px] font-extrabold text-[#FFE6B0] cursor-pointer"
-                    >
-                      무장 정보
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="courtyard-open-nurture"
-                      onClick={() => {
-                        const target =
-                          roster[normalizedSeason.squads[normalizedSeason.activeSquadTab]?.[0] ?? ''] ??
-                          activeHero;
-                        if (target) setNurtureModal({ heroId: target.id, tab: 'SKILLS' });
-                      }}
-                      className="px-2.5 py-1 rounded border border-[#5ED098] bg-[#1E3B2B] hover:brightness-110 text-[11px] font-extrabold text-[#D1FAE5] cursor-pointer"
-                    >
-                      스킬·진형·속성 육성
-                    </button>
-                  </div>
-                </div>
-
-                {/* Squad Heroes Row */}
-                {(() => {
-                  const squadIds = normalizedSeason.squads[normalizedSeason.activeSquadTab] ?? [];
-                  const squadHeroes = squadIds
-                    .map((id) => roster[id])
-                    .filter((h): h is HeroInstance => Boolean(h));
-                  const displayHeroes =
-                    squadHeroes.length > 0 ? squadHeroes : ownedHeroes.slice(0, 5);
-                  return (
-                    <div className="@container">
+              {/* Deployed Squad Parade Cards */}
+              {(() => {
+                const squadIds = normalizedSeason.squads[normalizedSeason.activeSquadTab] ?? [];
+                const squadHeroes = squadIds
+                  .map((id) => roster[id])
+                  .filter((h): h is HeroInstance => Boolean(h));
+                const displayHeroes =
+                  squadHeroes.length > 0 ? squadHeroes : ownedHeroes.slice(0, 5);
+                return (
+                  <div className="w-full @container">
                     <div className="grid grid-cols-1 @sm:grid-cols-2 @xl:grid-cols-3 @3xl:grid-cols-5 gap-2">
                       {displayHeroes.map((h) => {
                         const tpl = HERO_TEMPLATES[h.id];
@@ -913,6 +911,10 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                         const tgFormCnt = Object.values(h.trainingFormationLevels ?? {}).filter(
                           (lv) => (lv ?? 0) > 0
                         ).length;
+                        const conscriptCnt = Math.min(
+                          MAX_TRAINING_CONSCRIPT_COUNT,
+                          Math.max(0, Math.floor(h.trainingTroopBoostCount ?? 0))
+                        );
                         return (
                           <div
                             key={h.id}
@@ -921,7 +923,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                               setSelectedHeroId(h.id);
                               setHeroInfoModal({ heroId: h.id, tab: 'ABILITY' });
                             }}
-                            className="rounded-xl bg-[#16100B] hover:bg-[#231912] border border-[#6E5333] hover:border-[#E5B85C] p-2 flex flex-col gap-1.5 cursor-pointer transition-all shadow"
+                            className="rounded-xl bg-[#1A130D]/90 hover:bg-[#271D14]/95 border border-[#8D6E45] hover:border-[#F5C469] p-2 flex flex-col gap-1.5 cursor-pointer transition-all shadow-lg backdrop-blur-[1px]"
                           >
                             <div className="flex items-center gap-2">
                               <HeroPortrait
@@ -947,8 +949,11 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                                     {tpl.name}
                                   </span>
                                 </div>
-                                <div className="text-[10px] text-[#B8A280] truncate">
+                                <div className="text-[10px] text-[#C8B28E] truncate">
                                   {troopCls?.name ?? '병사'} · LV.{h.level}
+                                  {conscriptCnt > 0 && (
+                                    <span className="text-[#7BE3B0] font-bold"> · 징집{conscriptCnt}</span>
+                                  )}
                                 </div>
                               </div>
                             </div>
@@ -972,68 +977,148 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                         );
                       })}
                     </div>
-                    </div>
-                  );
-                })()}
-              </div>
+                  </div>
+                );
+              })()}
             </div>
 
-            {/* Bottom Strip: 화수분 보상 (Left) + 연무 자원 + 원형 출정 (Right) */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-[#4B3723]">
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  data-testid="claim-training-treasury"
-                  onClick={() => {
-                    if (!onClaimTrainingTreasury) return;
-                    setFeedback(onClaimTrainingTreasury().message);
-                  }}
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border transition-all cursor-pointer ${
-                    normalizedSeason.treasuryClaimCount > 0
-                      ? 'bg-gradient-to-r from-[#282113] to-[#1A150C] border-[#F5C469] hover:brightness-110 shadow'
-                      : 'bg-[#15100C] border-[#4B3A26] opacity-80'
-                  }`}
-                >
-                  <div className="w-9 h-9 rounded-lg overflow-hidden border border-[#C89B4F] bg-[#101812] shrink-0">
-                    <SmartImg src={SUPPLY_ART.jadeSeal} alt="화수분 보상" className="w-full h-full object-cover" />
-                  </div>
-                  <div className="text-left">
-                    <div className="text-xs font-extrabold text-[#FFE6B0]">
-                      화수분 보상: {normalizedSeason.treasuryClaimCount}/{normalizedSeason.treasuryCap}
-                    </div>
-                    <div className="text-[10.5px] text-[#7BE3B0] font-bold">
-                      {normalizedSeason.treasuryClaimCount > 0 ? '클릭하여 은화·증표·진형서 수령' : '전투/리셋 시 충전'}
-                    </div>
-                  </div>
-                </button>
-
-                <div
-                  data-testid="training-tokens-badge"
-                  className="px-3 py-2 rounded-xl bg-[#111A14] border border-[#5E8D6F]/80 text-xs font-mono-num flex items-center gap-3 tabular-nums"
-                >
-                  <span className="font-black text-[#5ED098]">증표 {trainingTokens.toLocaleString()}</span>
-                  <span className="text-[#D7C3A3]">보주 {totalOrbsOwned}</span>
-                  <span className="text-[#D7C3A3]">비서 {totalStoredTrainingBooks}</span>
-                </div>
-              </div>
-
+            {/* Lower Courtyard Plaque: 육성 방안 N/6 */}
+            <div className="flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
-                data-testid="courtyard-launch-battle"
+                data-testid="courtyard-open-nurture"
                 onClick={() => {
-                  const targetBf =
-                    TRAINING_BATTLEFIELDS.find((b) => b.id === selectedBattlefieldId) ??
-                    TRAINING_BATTLEFIELDS[0];
-                  if (targetBf) {
-                    onLaunchTrainingBattle(targetBf.id, bfDiffOverride[targetBf.id]);
-                  }
+                  const target =
+                    roster[normalizedSeason.squads[normalizedSeason.activeSquadTab]?.[0] ?? ''] ??
+                    activeHero;
+                  if (target) setNurtureModal({ heroId: target.id, tab: 'SKILLS' });
                 }}
-                className="w-16 h-16 rounded-full bg-gradient-to-b from-[#3E8F64] to-[#194A2E] hover:brightness-110 border-2 border-[#C8F7DC] shadow-xl flex flex-col items-center justify-center text-white cursor-pointer shrink-0"
+                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-b from-[#3B2B1B]/95 to-[#241910]/95 hover:brightness-110 border-2 border-[#B38B4D] hover:border-[#FFE18C] px-4 py-1.5 shadow-xl cursor-pointer transition-all"
               >
-                <Play className="w-4 h-4 fill-current" />
-                <span className="text-xs font-black mt-0.5">출정</span>
+                <Sparkles className="w-4 h-4 text-[#7BE3B0]" />
+                <span className="text-xs sm:text-sm font-black text-[#FFE9B8]">육성 방안</span>
+                <span className="font-mono-num text-xs font-extrabold text-[#7BE3B0]">
+                  {Math.min(6, Math.max(1, normalizedSeason.savedPlans.length))}/6
+                </span>
+              </button>
+              <button
+                type="button"
+                data-testid="courtyard-open-hero-info"
+                onClick={() => {
+                  const target =
+                    roster[normalizedSeason.squads[normalizedSeason.activeSquadTab]?.[0] ?? ''] ??
+                    activeHero;
+                  if (target) setHeroInfoModal({ heroId: target.id, tab: 'ABILITY' });
+                }}
+                className="px-3 py-1.5 rounded-xl bg-[#241910]/92 hover:bg-[#38271A] border border-[#9E7B48] text-xs font-extrabold text-[#FFE6B0] cursor-pointer shadow"
+              >
+                장수 능력 · 징집 확인
               </button>
             </div>
+          </div>
+
+          {/* Bottom Courtyard Bar (IMG_8846: 화수분 좌측 / 무장·육성·군사시장·보물창고 중앙 / 원형 출정 우측) */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-[#6E5333]/70">
+            {/* Bottom-Left: 화수분 보상 + 증표/보주/비서 */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="claim-training-treasury"
+                onClick={() => {
+                  if (!onClaimTrainingTreasury) return;
+                  setFeedback(onClaimTrainingTreasury().message);
+                }}
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border transition-all cursor-pointer ${
+                  normalizedSeason.treasuryClaimCount > 0
+                    ? 'bg-gradient-to-r from-[#2E2414]/95 to-[#1B140C]/95 border-[#F5C469] hover:brightness-110 shadow-lg'
+                    : 'bg-[#15100C]/90 border-[#4B3A26] opacity-85'
+                }`}
+              >
+                <div className="w-9 h-9 rounded-lg overflow-hidden border border-[#C89B4F] bg-[#101812] shrink-0">
+                  <SmartImg src={SUPPLY_ART.jadeSeal} alt="화수분 보상" className="w-full h-full object-cover" />
+                </div>
+                <div className="text-left">
+                  <div className="text-xs font-extrabold text-[#FFE6B0]">
+                    화수분 보상: {normalizedSeason.treasuryClaimCount}/{normalizedSeason.treasuryCap}
+                  </div>
+                  <div className="text-[10px] text-[#7BE3B0] font-bold">
+                    {normalizedSeason.treasuryClaimCount > 0 ? '은화·증표·진형서 수령' : '전투/리셋 시 충전'}
+                  </div>
+                </div>
+              </button>
+
+              <div
+                data-testid="training-tokens-badge"
+                className="px-2.5 py-1.5 rounded-xl bg-[#111A14]/90 border border-[#5E8D6F]/80 text-xs font-mono-num flex items-center gap-2.5 tabular-nums"
+              >
+                <span className="font-black text-[#5ED098]">증표 {trainingTokens.toLocaleString()}</span>
+                <span className="text-[#D7C3A3]">보주 {totalOrbsOwned}</span>
+                <span className="text-[#D7C3A3]">비서 {totalStoredTrainingBooks}</span>
+              </div>
+            </div>
+
+            {/* Bottom-Center Dock Plates (IMG_8846) */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeHero) {
+                    setHeroInfoModal({ heroId: activeHero.id, tab: 'ABILITY' });
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-gradient-to-b from-[#453322] to-[#2B1F14] hover:brightness-110 border border-[#9E7B48] text-xs font-extrabold text-[#FFF0CE] whitespace-nowrap cursor-pointer shadow"
+              >
+                <Users className="w-3.5 h-3.5 text-[#99D6FF]" />
+                <span>무장</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeHero) {
+                    setNurtureModal({ heroId: activeHero.id, tab: 'SKILLS' });
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-gradient-to-b from-[#453322] to-[#2B1F14] hover:brightness-110 border border-[#9E7B48] text-xs font-extrabold text-[#FFF0CE] whitespace-nowrap cursor-pointer shadow"
+              >
+                <ArrowUpCircle className="w-3.5 h-3.5 text-[#7BE3B0]" />
+                <span>육성</span>
+              </button>
+              <button
+                type="button"
+                data-testid="courtyard-open-military-market"
+                onClick={() => setShowMilitaryMarketModal(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-gradient-to-b from-[#594127] to-[#362514] hover:brightness-110 border border-[#DFB468] text-xs font-extrabold text-[#FFE9B8] whitespace-nowrap cursor-pointer shadow"
+              >
+                <ShoppingBag className="w-3.5 h-3.5 text-[#F5C469]" />
+                <span>군사시장</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubTab('ORB_SHOP')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-gradient-to-b from-[#453322] to-[#2B1F14] hover:brightness-110 border border-[#9E7B48] text-xs font-extrabold text-[#FFF0CE] whitespace-nowrap cursor-pointer shadow"
+              >
+                <Package className="w-3.5 h-3.5 text-[#F5B041]" />
+                <span>연무 보물</span>
+              </button>
+            </div>
+
+            {/* Bottom-Right Green Circular 출정 Medallion (IMG_8846) */}
+            <button
+              type="button"
+              data-testid="courtyard-launch-battle"
+              onClick={() => {
+                const targetBf =
+                  TRAINING_BATTLEFIELDS.find((b) => b.id === selectedBattlefieldId) ??
+                  TRAINING_BATTLEFIELDS[0];
+                if (targetBf) {
+                  onLaunchTrainingBattle(targetBf.id, bfDiffOverride[targetBf.id]);
+                }
+              }}
+              className="w-16 h-16 rounded-full bg-gradient-to-b from-[#3E8F64] to-[#194A2E] hover:brightness-110 border-2 border-[#C8F7DC] shadow-xl flex flex-col items-center justify-center text-white cursor-pointer shrink-0"
+            >
+              <Play className="w-4 h-4 fill-current" />
+              <span className="text-xs font-black mt-0.5">출정</span>
+            </button>
           </div>
 
           {/* Mastery Rank & Daily Drills Command Strip */}
@@ -3708,7 +3793,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => (onOpenMarket ? onOpenMarket() : setSubTab('ORB_SHOP'))}
+            onClick={() => setShowMilitaryMarketModal(true)}
             className="inline-flex items-center gap-1.5 px-3 min-h-[40px] py-2 rounded-lg bg-gradient-to-b from-[#453322] to-[#2B1F14] hover:brightness-110 border border-[#9E7B48] text-xs font-extrabold text-[#FFF0CE] whitespace-nowrap shrink-0 cursor-pointer"
           >
             <ShoppingBag className="w-3.5 h-3.5 text-[#F2C15A]" />
@@ -3945,6 +4030,33 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
             <p>3. <strong className="text-[#93C5FD]">전장·시나리오 공용 해금:</strong> 연무장에서 배운 스킬·진형·속성·특성은 추가 비용(은화 + 연무 증표)을 지불해 해금하면 모든 전장과 시나리오에서도 사용 가능합니다.</p>
           </div>
         </div>
+      )}
+
+      {/* 연무장 군사 시장 모달 (IMG_8847) */}
+      {showMilitaryMarketModal && (
+        <TrainingMilitaryMarketModal
+          roster={roster}
+          selectedHeroId={selectedHeroId}
+          gold={gold}
+          fame={fame}
+          trainingTokens={trainingTokens}
+          formationFragments={formationFragments}
+          rpgTraitLevels={rpgTraitLevels}
+          heroStatShopLevels={heroStatShopLevels}
+          trainingSupplies={trainingSupplies}
+          activeTrainingSupplyId={activeTrainingSupplyId}
+          trainingGlobalUnlocks={resolvedGlobalUnlocks}
+          onSelectHero={(hid) => setSelectedHeroId(hid)}
+          onBuyMarketBox={onBuyTrainingMarketBox}
+          onExchangeCurrency={onExchangeTrainingMarketCurrency}
+          onUpgradeRpgTrait={onUpgradeRpgTrait}
+          onBuyHeroStatShopItem={onBuyHeroStatShopItem}
+          onBuyTrainingSupply={onBuyTrainingSupply}
+          onSelectTrainingSupply={onSelectTrainingSupply}
+          onJumpToSubTab={(st) => setSubTab(st)}
+          onFeedback={setFeedback}
+          onClose={() => setShowMilitaryMarketModal(false)}
+        />
       )}
     </div>
   );

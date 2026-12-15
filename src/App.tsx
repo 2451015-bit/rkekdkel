@@ -91,8 +91,12 @@ import {
   TRAINING_DAILY_DRILLS,
   TRAINING_FORMATION_NURTURE_GOLD_COST,
   TRAINING_FORMATION_SCROLL_SHOP_COST,
+  TRAINING_MARKET_EXCHANGES,
   TRAINING_MASTERY_RANKS,
   TRAINING_SUPPLIES,
+  TrainingMarketBoxId,
+  TrainingMarketExchangeId,
+  TrainingMarketPurchaseOutcome,
   buildTrainingBattlefieldMission,
   createDefaultTrainingNurtureInventory,
   createDefaultTrainingSeasonState,
@@ -112,6 +116,7 @@ import {
   normalizeDailyTrainingDrills,
   normalizeTrainingNurtureInventory,
   normalizeTrainingSeasonState,
+  resolveTrainingMarketBoxRoll,
 } from './data/trainingOverhaulData';
 import {
   CHILD_STAGE_NAMES,
@@ -6392,6 +6397,117 @@ export default function App() {
     };
   };
 
+  const handleBuyTrainingMarketBox = (
+    boxId: TrainingMarketBoxId,
+    targetHeroId?: string
+  ): TrainingMarketPurchaseOutcome => {
+    const targetHero = targetHeroId ? save.roster[targetHeroId] : undefined;
+    const outcome = resolveTrainingMarketBoxRoll({
+      boxId,
+      trainingTokens: save.trainingTokens ?? 0,
+      targetHero,
+    });
+    if (!outcome.ok) return outcome;
+
+    playSfx(
+      outcome.grantedSkillGrade === 'LEGEND' ||
+        outcome.grantedSkillGrade === 'S' ||
+        Boolean(outcome.conscriptHeroId)
+        ? 'combo'
+        : 'levelup'
+    );
+
+    setSave((prev) => {
+      if ((prev.trainingTokens ?? 0) < outcome.costTokens) return prev;
+      const curInv = normalizeTrainingNurtureInventory(prev.trainingNurtureInventory);
+      const nextAttrBooks = { ...curInv.attrBooks };
+      const nextFormationScrolls = { ...curInv.formationScrolls };
+      const nextStoredSkillBooks = { ...(prev.storedTrainingSkillBooks ?? {}) };
+      let nextRoster = prev.roster;
+      let nextFame = prev.fame;
+
+      if (outcome.grantedAttrBookId) {
+        nextAttrBooks[outcome.grantedAttrBookId] =
+          (nextAttrBooks[outcome.grantedAttrBookId] ?? 0) + 1;
+      }
+      if (outcome.grantedFormationId) {
+        nextFormationScrolls[outcome.grantedFormationId] =
+          (nextFormationScrolls[outcome.grantedFormationId] ?? 0) + 1;
+      }
+      if (outcome.grantedSkillId && outcome.grantedSkillGrade) {
+        const key = makeSkillBookKey(outcome.grantedSkillId, outcome.grantedSkillGrade);
+        nextStoredSkillBooks[key] = (nextStoredSkillBooks[key] ?? 0) + 1;
+      }
+      if (outcome.grantedFame) {
+        nextFame += outcome.grantedFame;
+      }
+      if (outcome.conscriptHeroId && outcome.conscriptNewCount) {
+        const prevHero = prev.roster[outcome.conscriptHeroId];
+        if (!prevHero) return prev;
+        const curBoost = Math.max(0, Math.floor(prevHero.trainingTroopBoostCount ?? 0));
+        if (curBoost >= 6) return prev;
+        nextRoster = {
+          ...prev.roster,
+          [prevHero.id]: {
+            ...prevHero,
+            trainingTroopBoostCount: curBoost + 1,
+          },
+        };
+      }
+
+      const curDrills = normalizeDailyTrainingDrills(prev.dailyTrainingDrills);
+      return {
+        ...prev,
+        trainingTokens: (prev.trainingTokens ?? 0) - outcome.costTokens,
+        fame: nextFame,
+        roster: nextRoster,
+        trainingNurtureInventory: {
+          formationScrolls: nextFormationScrolls,
+          attrBooks: nextAttrBooks,
+        },
+        storedTrainingSkillBooks: nextStoredSkillBooks,
+        dailyTrainingDrills: {
+          ...curDrills,
+          upgradesDone: curDrills.upgradesDone + 1,
+        },
+      };
+    });
+
+    return outcome;
+  };
+
+  const handleExchangeTrainingMarketCurrency = (
+    exchangeId: TrainingMarketExchangeId
+  ): { ok: boolean; message: string } => {
+    const def = TRAINING_MARKET_EXCHANGES.find((e) => e.id === exchangeId);
+    if (!def) return { ok: false, message: '유효하지 않은 교환 항목입니다.' };
+    if (def.goldCost && save.gold < def.goldCost) {
+      return { ok: false, message: `은화 ${def.goldCost.toLocaleString()}이 필요합니다.` };
+    }
+    if (def.fameCost && save.fame < def.fameCost) {
+      return { ok: false, message: `위명 ${def.fameCost.toLocaleString()}이 필요합니다.` };
+    }
+    if (def.tokenCost && (save.trainingTokens ?? 0) < def.tokenCost) {
+      return { ok: false, message: `연무 증표 ${def.tokenCost}개가 필요합니다.` };
+    }
+
+    playSfx('select');
+    setSave((prev) => {
+      if (def.goldCost && prev.gold < def.goldCost) return prev;
+      if (def.fameCost && prev.fame < def.fameCost) return prev;
+      if (def.tokenCost && (prev.trainingTokens ?? 0) < def.tokenCost) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - (def.goldCost ?? 0),
+        fame: prev.fame - (def.fameCost ?? 0),
+        trainingTokens:
+          (prev.trainingTokens ?? 0) - (def.tokenCost ?? 0) + (def.tokenGain ?? 0),
+        formationFragments: (prev.formationFragments ?? 0) + (def.fragmentGain ?? 0),
+      };
+    });
+    return { ok: true, message: `[${def.title}] 완료! (${def.getLabel})` };
+  };
+
   const handleUnlockFormation = (fid: FormationId): { ok: boolean; message: string } => {
     const fDef = FORMATIONS[fid];
     if (!fDef) return { ok: false, message: '알 수 없는 진형입니다.' };
@@ -11047,9 +11163,10 @@ export default function App() {
                   }}
                   onClaimWorldBossMilestone={handleClaimWorldBossMilestone}
                   onRecordDuelResult={handleRecordDuelResult}
+                  onBuyTrainingMarketBox={handleBuyTrainingMarketBox}
+                  onExchangeTrainingMarketCurrency={handleExchangeTrainingMarketCurrency}
                   onBackToCitadel={() => setActiveTab('CITADEL')}
                   onOpenHeroRoster={() => setActiveTab('ROSTER')}
-                  onOpenMarket={() => setActiveTab('ARMORY')}
                   onOpenExpedition={() => setActiveTab('EXPEDITION')}
                 />
               )}

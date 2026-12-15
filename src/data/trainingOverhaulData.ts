@@ -1,4 +1,4 @@
-import { ENEMY_TEMPLATES, HERO_TEMPLATES, ITEM_TEMPLATES, SKILLS, isMasterEligibleHero } from './gameData';
+import { ENEMY_TEMPLATES, FORMATIONS, HERO_TEMPLATES, ITEM_TEMPLATES, SKILLS, isMasterEligibleHero } from './gameData';
 import {
   FORMATION_GRID_ORDER,
   getFormationDoctrineComputed,
@@ -2170,6 +2170,354 @@ export function getMilitaryCommandBreakdown(
   );
 
   return { rows, totals };
+}
+
+// ---------------------------------------------------------------------------
+// 연무장 군사 시장 (보물상자 · 징집령 · 증원령 · 증표 교환)
+// ---------------------------------------------------------------------------
+
+export type TrainingMarketBoxId =
+  | 'box_exp'
+  | 'box_exp_high'
+  | 'box_formation'
+  | 'box_attr'
+  | 'box_attr_high'
+  | 'box_skill'
+  | 'box_skill_high'
+  | 'order_conscript'
+  | 'order_reinforce';
+
+export interface TrainingMarketBoxDef {
+  id: TrainingMarketBoxId;
+  name: string;
+  costTokens: number;
+  summary: string;
+  detailHint: string;
+  tier: 'NORMAL' | 'HIGH' | 'ORDER';
+  requiresHero?: boolean;
+  artType: 'BLUE_CHEST' | 'RED_CHEST' | 'CONSCRIPT' | 'REINFORCE';
+}
+
+export const MAX_TRAINING_CONSCRIPT_COUNT = 6;
+export const TRAINING_CONSCRIPT_HP_PER_USE = 1000;
+
+export const TRAINING_MARKET_BOXES: TrainingMarketBoxDef[] = [
+  {
+    id: 'box_exp',
+    name: '경험치 상자',
+    costTokens: 50,
+    summary: '사용 시 육성 가능한 하급 또는 고급 경험서 1개 획득. 구매 후 자동 개봉.',
+    detailHint: '초급 경험서(70%) 또는 고급 경험서(30%) 지급',
+    tier: 'NORMAL',
+    artType: 'BLUE_CHEST',
+  },
+  {
+    id: 'box_exp_high',
+    name: '고급 경험치 상자',
+    costTokens: 200,
+    summary: '사용 시 육성 가능한 고급 경험서 1개 확정 획득. 구매 후 자동 개봉.',
+    detailHint: '고급 경험서(+1,800) 1권 확정 지급',
+    tier: 'HIGH',
+    artType: 'RED_CHEST',
+  },
+  {
+    id: 'box_formation',
+    name: '진형 상자',
+    costTokens: 150,
+    summary: '사용 시 육성 가능한 진형서 1개 획득. 구매 후 자동 개봉.',
+    detailHint: '팔진~추행진 중 무작위 진형서 1권 지급',
+    tier: 'HIGH',
+    artType: 'RED_CHEST',
+  },
+  {
+    id: 'box_attr',
+    name: '능력치 상자',
+    costTokens: 150,
+    summary: '사용 시 육성 가능한 하급 또는 중급 능력치서 1개 획득. 구매 후 자동 개봉.',
+    detailHint: '무력·지력·통솔·민첩·친화 하급/중급 서적 1권 지급',
+    tier: 'HIGH',
+    artType: 'RED_CHEST',
+  },
+  {
+    id: 'box_attr_high',
+    name: '고급 능력치 상자',
+    costTokens: 500,
+    summary: '사용 시 육성 가능한 고급 능력치서 1개 확정 획득. 구매 후 자동 개봉.',
+    detailHint: '무력·지력·통솔·민첩·친화 고급(+6/+35) 서적 1권 확정',
+    tier: 'HIGH',
+    artType: 'RED_CHEST',
+  },
+  {
+    id: 'box_skill',
+    name: '스킬 상자',
+    costTokens: 100,
+    summary: '사용 시 무작위로 연무장 스킬 비서 1개 획득. 구매 후 자동 개봉.',
+    detailHint: '연무장 비전 스킬 C~A 등급 비서 1권 지급',
+    tier: 'HIGH',
+    artType: 'RED_CHEST',
+  },
+  {
+    id: 'box_skill_high',
+    name: '고급 스킬 상자',
+    costTokens: 300,
+    summary: '사용 시 고위 연무장 비전 스킬(A~전설 등급) 1개 획득. 구매 후 자동 개봉.',
+    detailHint: '연무장 비전 스킬 A(60%) · S(30%) · 전설(10%) 1권 지급',
+    tier: 'HIGH',
+    artType: 'RED_CHEST',
+  },
+  {
+    id: 'order_conscript',
+    name: '징집령',
+    costTokens: 250,
+    summary: '특정 장수의 최대 병력 +1,000 상승, 장수당 최대 6회 상승 가능.',
+    detailHint: '선택 장수 사병 최대 병력 +1,000 (최대 6회)',
+    tier: 'ORDER',
+    requiresHero: true,
+    artType: 'CONSCRIPT',
+  },
+  {
+    id: 'order_reinforce',
+    name: '증원령',
+    costTokens: 150,
+    summary: '사용 시 위명 +60 및 고급 명성서 1개 획득. 구매 후 자동 개봉.',
+    detailHint: '위명 +60 + 고급 명성서(+240) 1권 지급',
+    tier: 'ORDER',
+    artType: 'REINFORCE',
+  },
+];
+
+export type TrainingMarketExchangeId = 'gold_to_tokens' | 'fame_to_tokens' | 'tokens_to_fragments';
+
+export interface TrainingMarketExchangeDef {
+  id: TrainingMarketExchangeId;
+  title: string;
+  giveLabel: string;
+  getLabel: string;
+  goldCost?: number;
+  fameCost?: number;
+  tokenCost?: number;
+  tokenGain?: number;
+  fragmentGain?: number;
+}
+
+export const TRAINING_MARKET_EXCHANGES: TrainingMarketExchangeDef[] = [
+  {
+    id: 'gold_to_tokens',
+    title: '군자금 연무 증표 조달',
+    giveLabel: '은화 1,000',
+    getLabel: '연무 증표 +80',
+    goldCost: 1000,
+    tokenGain: 80,
+  },
+  {
+    id: 'fame_to_tokens',
+    title: '위명 휘장 증표 교환',
+    giveLabel: '위명 100',
+    getLabel: '연무 증표 +60',
+    fameCost: 100,
+    tokenGain: 60,
+  },
+  {
+    id: 'tokens_to_fragments',
+    title: '연무 증표 진형 조각 환전',
+    giveLabel: '연무 증표 100',
+    getLabel: '진형 조각 +25',
+    tokenCost: 100,
+    fragmentGain: 25,
+  },
+];
+
+export function getHeroTrainingTroopBoostHp(hero?: Pick<HeroInstance, 'trainingTroopBoostCount'> | null): number {
+  if (!hero) return 0;
+  return Math.min(MAX_TRAINING_CONSCRIPT_COUNT, Math.max(0, Math.floor(hero.trainingTroopBoostCount ?? 0))) * TRAINING_CONSCRIPT_HP_PER_USE;
+}
+
+const LOW_MID_ATTR_BOOK_IDS: TrainingAttrBookId[] = [
+  'attr_ldr_low',
+  'attr_ldr_mid',
+  'attr_str_low',
+  'attr_str_mid',
+  'attr_int_low',
+  'attr_int_mid',
+  'attr_agi_low',
+  'attr_agi_mid',
+  'attr_aff_low',
+  'attr_aff_mid',
+];
+
+const HIGH_ATTR_BOOK_IDS: TrainingAttrBookId[] = [
+  'attr_ldr_high',
+  'attr_str_high',
+  'attr_int_high',
+  'attr_agi_high',
+  'attr_aff_high',
+];
+
+export interface TrainingMarketPurchaseOutcome {
+  ok: boolean;
+  message: string;
+  rewardTitle?: string;
+  rewardDetail?: string;
+  costTokens: number;
+  grantedAttrBookId?: TrainingAttrBookId;
+  grantedFormationId?: FormationId;
+  grantedSkillId?: string;
+  grantedSkillGrade?: 'C' | 'B' | 'A' | 'S' | 'LEGEND';
+  grantedFame?: number;
+  conscriptHeroId?: string;
+  conscriptNewCount?: number;
+}
+
+export function resolveTrainingMarketBoxRoll(params: {
+  boxId: TrainingMarketBoxId;
+  trainingTokens: number;
+  targetHero?: HeroInstance | null;
+  rng?: () => number;
+}): TrainingMarketPurchaseOutcome {
+  const def = TRAINING_MARKET_BOXES.find((b) => b.id === params.boxId);
+  if (!def) {
+    return { ok: false, costTokens: 0, message: '유효하지 않은 군사 시장 품목입니다.' };
+  }
+  if (params.trainingTokens < def.costTokens) {
+    return {
+      ok: false,
+      costTokens: def.costTokens,
+      message: `연무 증표가 부족합니다. (필요 ${def.costTokens} / 보유 ${params.trainingTokens})`,
+    };
+  }
+  const rng = params.rng ?? Math.random;
+  const pick = <T,>(arr: readonly T[]): T => arr[Math.min(arr.length - 1, Math.floor(rng() * arr.length))];
+
+  switch (def.id) {
+    case 'box_exp': {
+      const bid: TrainingAttrBookId = rng() < 0.7 ? 'attr_exp_low' : 'attr_exp_high';
+      const bDef = TRAINING_ATTR_BOOK_DEFS[bid];
+      return {
+        ok: true,
+        costTokens: def.costTokens,
+        grantedAttrBookId: bid,
+        rewardTitle: `${bDef.name} ×1`,
+        rewardDetail: '연무 육성 서고에 지급되었습니다.',
+        message: `[${def.name}] 개봉! [${bDef.name}] 1개를 획득했습니다.`,
+      };
+    }
+    case 'box_exp_high': {
+      const bid: TrainingAttrBookId = 'attr_exp_high';
+      const bDef = TRAINING_ATTR_BOOK_DEFS[bid];
+      return {
+        ok: true,
+        costTokens: def.costTokens,
+        grantedAttrBookId: bid,
+        rewardTitle: `${bDef.name} ×1`,
+        rewardDetail: '연무 육성 서고에 지급되었습니다.',
+        message: `[${def.name}] 개봉! [${bDef.name}] 1개를 획득했습니다.`,
+      };
+    }
+    case 'box_formation': {
+      const fid = pick(FORMATION_GRID_ORDER);
+      const fname = FORMATIONS[fid]?.name ?? fid;
+      return {
+        ok: true,
+        costTokens: def.costTokens,
+        grantedFormationId: fid,
+        rewardTitle: `${fname} 진형서 ×1`,
+        rewardDetail: '육성 → 진형 탭에서 장수에게 즉시 배양할 수 있습니다.',
+        message: `[${def.name}] 개봉! [${fname}] 진형서 1개를 획득했습니다.`,
+      };
+    }
+    case 'box_attr': {
+      const bid = pick(LOW_MID_ATTR_BOOK_IDS);
+      const bDef = TRAINING_ATTR_BOOK_DEFS[bid];
+      return {
+        ok: true,
+        costTokens: def.costTokens,
+        grantedAttrBookId: bid,
+        rewardTitle: `${bDef.name} ×1`,
+        rewardDetail: '육성 → 속성 탭에서 장수에게 적용할 수 있습니다.',
+        message: `[${def.name}] 개봉! [${bDef.name}] 1개를 획득했습니다.`,
+      };
+    }
+    case 'box_attr_high': {
+      const bid = pick(HIGH_ATTR_BOOK_IDS);
+      const bDef = TRAINING_ATTR_BOOK_DEFS[bid];
+      return {
+        ok: true,
+        costTokens: def.costTokens,
+        grantedAttrBookId: bid,
+        rewardTitle: `${bDef.name} ×1`,
+        rewardDetail: '육성 → 속성 탭에서 장수에게 적용할 수 있습니다.',
+        message: `[${def.name}] 개봉! [${bDef.name}] 1개를 획득했습니다.`,
+      };
+    }
+    case 'box_skill': {
+      const sid = pick(TRAINING_GROUND_SKILL_IDS);
+      const r = rng();
+      const grade: 'C' | 'B' | 'A' = r < 0.55 ? 'C' : r < 0.88 ? 'B' : 'A';
+      const sName = SKILLS[sid]?.name ?? sid;
+      return {
+        ok: true,
+        costTokens: def.costTokens,
+        grantedSkillId: sid,
+        grantedSkillGrade: grade,
+        rewardTitle: `[${grade}] ${sName} 비서 ×1`,
+        rewardDetail: '연무장 비전 서고에 보관되었습니다.',
+        message: `[${def.name}] 개봉! [${grade}] ${sName} 비서 1권을 획득했습니다.`,
+      };
+    }
+    case 'box_skill_high': {
+      const sid = pick(TRAINING_GROUND_SKILL_IDS);
+      const r = rng();
+      const grade: 'A' | 'S' | 'LEGEND' = r < 0.6 ? 'A' : r < 0.9 ? 'S' : 'LEGEND';
+      const gradeLabel = grade === 'LEGEND' ? '전설' : grade;
+      const sName = SKILLS[sid]?.name ?? sid;
+      return {
+        ok: true,
+        costTokens: def.costTokens,
+        grantedSkillId: sid,
+        grantedSkillGrade: grade,
+        rewardTitle: `[${gradeLabel}] ${sName} 비서 ×1`,
+        rewardDetail: '연무장 비전 서고에 보관되었습니다.',
+        message: `[${def.name}] 개봉! [${gradeLabel}] ${sName} 비서 1권을 획득했습니다.`,
+      };
+    }
+    case 'order_conscript': {
+      const hero = params.targetHero;
+      if (!hero) {
+        return { ok: false, costTokens: def.costTokens, message: '징집령을 적용할 장수를 먼저 선택하세요.' };
+      }
+      const curCount = Math.max(0, Math.floor(hero.trainingTroopBoostCount ?? 0));
+      if (curCount >= MAX_TRAINING_CONSCRIPT_COUNT) {
+        const hName = HERO_TEMPLATES[hero.id]?.name ?? hero.id;
+        return {
+          ok: false,
+          costTokens: def.costTokens,
+          message: `${hName}은(는) 이미 징집령 최대 ${MAX_TRAINING_CONSCRIPT_COUNT}회에 도달했습니다.`,
+        };
+      }
+      const nextCount = curCount + 1;
+      const hName = HERO_TEMPLATES[hero.id]?.name ?? hero.id;
+      return {
+        ok: true,
+        costTokens: def.costTokens,
+        conscriptHeroId: hero.id,
+        conscriptNewCount: nextCount,
+        rewardTitle: `${hName} 최대 병력 +${TRAINING_CONSCRIPT_HP_PER_USE.toLocaleString()}`,
+        rewardDetail: `징집령 누적 ${nextCount}/${MAX_TRAINING_CONSCRIPT_COUNT}회 (총 +${(nextCount * TRAINING_CONSCRIPT_HP_PER_USE).toLocaleString()})`,
+        message: `[징집령] 적용! ${hName}의 연무장 최대 병력이 +${TRAINING_CONSCRIPT_HP_PER_USE.toLocaleString()} 상승했습니다. (${nextCount}/${MAX_TRAINING_CONSCRIPT_COUNT})`,
+      };
+    }
+    case 'order_reinforce': {
+      return {
+        ok: true,
+        costTokens: def.costTokens,
+        grantedFame: 60,
+        grantedAttrBookId: 'attr_fame_high',
+        rewardTitle: '위명 +60 & 고급 명성서 ×1',
+        rewardDetail: '위명과 연무 육성 서고에 즉시 지급되었습니다.',
+        message: '[증원령] 발동! 위명 +60과 고급 명성서 1권을 획득했습니다.',
+      };
+    }
+  }
 }
 
 

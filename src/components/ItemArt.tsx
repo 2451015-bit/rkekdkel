@@ -467,6 +467,62 @@ const EquipmentFallbackArt: React.FC<{
         </g>
       )}
 
+      {resolvedType === 'BOW' && (
+        <g>
+          <path d="M24 12 C42 20 42 44 24 52" fill="none" stroke={`url(#eq-gold-${uid})`} strokeWidth="3.2" strokeLinecap="round" />
+          <line x1="24" y1="12" x2="24" y2="52" stroke="#E2E8F0" strokeWidth="1.2" />
+          <line x1="15" y1="32" x2="47" y2="32" stroke="#F8FAFC" strokeWidth="2" strokeLinecap="round" />
+          <polygon points="50,32 43,28.5 43,35.5" fill={`url(#eq-steel-${uid})`} stroke="#FFFFFF" strokeWidth="0.8" />
+        </g>
+      )}
+
+      {resolvedType === 'FAN' && (
+        <g>
+          <path
+            d="M32 40 L12 24 C17 12 28 9 36 11 C45 12 52 20 52 29 Z"
+            fill="#F8FAFC"
+            stroke={`url(#eq-gold-${uid})`}
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <path d="M19 20 C25 14 35 14 45 21" fill="none" stroke={`url(#eq-jade-${uid})`} strokeWidth="2" strokeLinecap="round" />
+          <path d="M32 40 L18 18 M32 40 L27 13 M32 40 L37 13 M32 40 L46 21" stroke="#CBD5E1" strokeWidth="1.1" />
+          <line x1="32" y1="40" x2="32" y2="53" stroke={`url(#eq-gold-${uid})`} strokeWidth="3" strokeLinecap="round" />
+          <circle cx="32" cy="40" r="3" fill={`url(#eq-jade-${uid})`} stroke={`url(#eq-gold-${uid})`} strokeWidth="1.3" />
+          <path d="M32 53 Q27 56 24 54" fill="none" stroke="#F59E0B" strokeWidth="1.8" strokeLinecap="round" />
+        </g>
+      )}
+
+      {resolvedType === 'GUANDAO' && (
+        <g>
+          <line x1="13" y1="53" x2="40" y2="26" stroke="#78350F" strokeWidth="3.4" strokeLinecap="round" />
+          <path
+            d="M36 28 L52 10 C55 18 49 29 41 33 Z"
+            fill={`url(#eq-steel-${uid})`}
+            stroke="#FFFFFF"
+            strokeWidth="1.1"
+            strokeLinejoin="round"
+          />
+          <path d="M34 25 L41 32" stroke={`url(#eq-gold-${uid})`} strokeWidth="2.8" strokeLinecap="round" />
+          <circle cx="13" cy="53" r="2.4" fill={`url(#eq-gold-${uid})`} />
+        </g>
+      )}
+
+      {resolvedType === 'TWIN_SWORD' && (
+        <g>
+          <g transform="rotate(-14 32 32)">
+            <polygon points="36,10 39,12 25,40 22,38" fill={`url(#eq-steel-${uid})`} stroke="#FFFFFF" strokeWidth="0.9" />
+            <path d="M18 35 L27 42" stroke={`url(#eq-gold-${uid})`} strokeWidth="2.4" strokeLinecap="round" />
+            <line x1="22" y1="40" x2="17" y2="49" stroke="#7C2D12" strokeWidth="3.2" strokeLinecap="round" />
+          </g>
+          <g transform="rotate(24 32 32)">
+            <polygon points="39,12 42,14 28,42 25,40" fill={`url(#eq-steel-${uid})`} stroke="#FFFFFF" strokeWidth="0.9" />
+            <path d="M21 37 L30 44" stroke={`url(#eq-gold-${uid})`} strokeWidth="2.4" strokeLinecap="round" />
+            <line x1="25" y1="42" x2="20" y2="51" stroke="#7C2D12" strokeWidth="3.2" strokeLinecap="round" />
+          </g>
+        </g>
+      )}
+
       {(resolvedType === 'TOME' || resolvedType === 'BOOK_RELIC') && (
         <g>
           <rect

@@ -27,6 +27,10 @@ export const SmartImg: React.FC<SmartImgProps> = ({
 
   const activeSrc = useFallback ? src : optimized;
 
+  if (!activeSrc) {
+    return null;
+  }
+
   return (
     <img
       {...rest}

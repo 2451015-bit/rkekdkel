@@ -396,8 +396,13 @@ export const TrainingHeroInfoModal: React.FC<TrainingHeroInfoModalProps> = ({
                   <div className="grid grid-cols-3 gap-x-4 gap-y-2 rounded-xl bg-[#201710]/85 border border-[#5A4228] px-3.5 py-2.5 text-xs">
                     <div className="flex items-center justify-between border-b border-[#3D2E1D] pb-1">
                       <span className="text-[#C7B08A]">사병</span>
-                      <span className="font-mono-num font-bold text-[#FFF3DC] tabular-nums">
-                        {derivedTraining.derived.maxHp.toLocaleString()}
+                      <span className="font-mono-num font-bold text-[#FFF3DC] tabular-nums inline-flex items-center gap-1">
+                        <span>{derivedTraining.derived.maxHp.toLocaleString()}</span>
+                        {(hero.trainingTroopBoostCount ?? 0) > 0 && (
+                          <span className="text-[10px] font-bold text-[#7BE3B0]">
+                            (징집 {Math.min(6, hero.trainingTroopBoostCount ?? 0)}/6)
+                          </span>
+                        )}
                       </span>
                     </div>
                     <div className="flex items-center justify-between border-b border-[#3D2E1D] pb-1">

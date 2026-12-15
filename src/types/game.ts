@@ -887,6 +887,7 @@ export interface HeroInstance {
   trainingFameLevel?: number; // 연무장 명성 육성 레벨 (제한 없음)
   trainingFameExp?: number; // 연무장 명성 경험치
   trainingExpBonus?: number; // 연무장 경험 서적 누적 경험치 (제한 없음)
+  trainingTroopBoostCount?: number; // 연무장 군사시장 징집령 사용 횟수 (장수당 최대 6회, 회당 +1000 병력)
   skillLevels: Record<string, number>; // skillId -> 1..9 (C, B, A, S, 전설 Lv.1~5)
   activeTraits: string[];
   awakenedTraitUnlocked: boolean;

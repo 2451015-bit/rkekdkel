@@ -4,6 +4,8 @@ import { FORMATIONS, HERO_TEMPLATES, SKILLS } from '../data/gameData';
 import {
   FORMATION_GRID_ORDER,
   MAX_TRAINING_ATTR_RAISE_COUNT,
+  MAX_TRAINING_CONSCRIPT_COUNT,
+  TRAINING_CONSCRIPT_HP_PER_USE,
   createDefaultTrainingNurtureInventory,
   createDefaultTrainingSeasonState,
   deduplicateSkillIdsPreservingOrder,
@@ -18,6 +20,7 @@ import {
   getTrainingSkillGlobalUnlockCost,
   normalizeTrainingNurtureInventory,
   normalizeTrainingSeasonState,
+  resolveTrainingMarketBoxRoll,
 } from '../data/trainingOverhaulData';
 import { FormationId, HeroInstance, TrainingGlobalUnlocks } from '../types/game';
 import { calculateHeroCoreAndDerived, getHeroPassiveSkillBonuses } from './combatMath';
@@ -274,3 +277,100 @@ test('군장 획득 8개 항목 표와 연무장 시즌/인벤토리 정규화�
   assert.equal(normInv.attrBooks.attr_str_mid, undefined);
   assert.equal(FORMATION_GRID_ORDER.every((fid) => Boolean(FORMATIONS[fid])), true);
 });
+
+test('군사 시장 상자/징집령/증원령 판정 및 연무장 전용 병력(+1,000 × 최대 6회) 적용을 검증한다', () => {
+  const heroBase = makeTestHero('liubei', { trainingTroopBoostCount: 0 });
+  const heroConscripted = makeTestHero('liubei', { trainingTroopBoostCount: 3 });
+
+  // 1) 증표 부족 시 실패
+  const failTokens = resolveTrainingMarketBoxRoll({
+    boxId: 'box_exp',
+    trainingTokens: 10,
+  });
+  assert.equal(failTokens.ok, false);
+
+  // 2) 경험치/진형/고급 능력치/고급 스킬 상자 & 증원령 판정
+  const expRoll = resolveTrainingMarketBoxRoll({
+    boxId: 'box_exp',
+    trainingTokens: 100,
+    rng: () => 0.1,
+  });
+  assert.equal(expRoll.ok, true);
+  assert.equal(expRoll.grantedAttrBookId, 'attr_exp_low');
+
+  const formRoll = resolveTrainingMarketBoxRoll({
+    boxId: 'box_formation',
+    trainingTokens: 200,
+    rng: () => 0.0,
+  });
+  assert.equal(formRoll.ok, true);
+  assert.ok(formRoll.grantedFormationId);
+
+  const skillHighRoll = resolveTrainingMarketBoxRoll({
+    boxId: 'box_skill_high',
+    trainingTokens: 300,
+    rng: () => 0.95,
+  });
+  assert.equal(skillHighRoll.ok, true);
+  assert.equal(skillHighRoll.grantedSkillGrade, 'LEGEND');
+
+  const reinforceRoll = resolveTrainingMarketBoxRoll({
+    boxId: 'order_reinforce',
+    trainingTokens: 200,
+  });
+  assert.equal(reinforceRoll.ok, true);
+  assert.equal(reinforceRoll.grantedFame, 60);
+  assert.equal(reinforceRoll.grantedAttrBookId, 'attr_fame_high');
+
+  // 3) 징집령: 6회 미만 성공, 6회 도달 시 7회 차단
+  const conscriptOk = resolveTrainingMarketBoxRoll({
+    boxId: 'order_conscript',
+    trainingTokens: 500,
+    targetHero: heroConscripted,
+  });
+  assert.equal(conscriptOk.ok, true);
+  assert.equal(conscriptOk.conscriptNewCount, 4);
+
+  const heroMaxed = makeTestHero('liubei', {
+    trainingTroopBoostCount: MAX_TRAINING_CONSCRIPT_COUNT,
+  });
+  const conscriptBlocked = resolveTrainingMarketBoxRoll({
+    boxId: 'order_conscript',
+    trainingTokens: 500,
+    targetHero: heroMaxed,
+  });
+  assert.equal(conscriptBlocked.ok, false);
+
+  // 4) 징집령 maxHp +1,000 보너스는 TRAINING 스코프에서만 적용되고 GLOBAL은 영향 없음
+  const globalBase = calculateHeroCoreAndDerived(heroBase, [], {}, {
+    battleScope: 'GLOBAL',
+    formationId: 'PURSUIT',
+    formationLevel: 1,
+    unlockedFormations: ['PURSUIT'],
+  });
+  const globalConscripted = calculateHeroCoreAndDerived(heroConscripted, [], {}, {
+    battleScope: 'GLOBAL',
+    formationId: 'PURSUIT',
+    formationLevel: 1,
+    unlockedFormations: ['PURSUIT'],
+  });
+  assert.equal(globalConscripted.derived.maxHp, globalBase.derived.maxHp);
+
+  const trainingBase = calculateHeroCoreAndDerived(heroBase, [], {}, {
+    battleScope: 'TRAINING',
+    formationId: 'PURSUIT',
+    formationLevel: 1,
+    unlockedFormations: ['PURSUIT'],
+  });
+  const trainingConscripted = calculateHeroCoreAndDerived(heroConscripted, [], {}, {
+    battleScope: 'TRAINING',
+    formationId: 'PURSUIT',
+    formationLevel: 1,
+    unlockedFormations: ['PURSUIT'],
+  });
+  assert.equal(
+    trainingConscripted.derived.maxHp - trainingBase.derived.maxHp,
+    3 * TRAINING_CONSCRIPT_HP_PER_USE
+  );
+});
+

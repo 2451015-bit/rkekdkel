@@ -10,7 +10,11 @@ import {
   Flame,
   Hammer,
   HelpCircle,
+  Landmark,
+  Minus,
   Package,
+  Plus,
+  Search,
   Shield,
   Sparkles,
   Swords,
@@ -27,6 +31,7 @@ import {
   CITADEL_POLICIES,
   CITADEL_RPG_INCIDENTS,
   CITADEL_WORKSHOP_MATERIALS,
+  CITADEL_WORKSHOP_RECIPES,
   EXPEDITION_RATION_MODES,
   FORMATION_WEAPON_DEFS,
   HERO_TEMPLATES,
@@ -64,7 +69,9 @@ import {
   ExpeditionRationMode,
   FamilyChronicleState,
   FormationWeaponId,
+  GameSaveState,
   HeroInstance,
+  HeroJobId,
   HorseInstance,
   HorseItemBag,
   HorseItemType,
@@ -75,8 +82,13 @@ import {
   MasterTreasureSlotId,
   MilitaryBookGrade,
   MissionDef,
+  NationalDailyLedger,
+  NationalMilitaryState,
+  NationalPolicyId,
+  NationalTaxRateTier,
   OrbBag,
   OrbGrade,
+  ProvinceControlState,
   Rarity,
   SkillBookGrade,
   SpecialRegimentState,
@@ -84,6 +96,7 @@ import {
   TaehakCurriculumId,
   WarArtState,
   WeaponCraftMaterialId,
+  WeaponType,
 } from '../types/game';
 import {
   CITADEL_DISPATCH_DEFS,
@@ -96,6 +109,7 @@ import {
   MAX_CITADEL_MASTER_FORGE_INVESTMENT,
   SKILL_FRAGMENTS_PER_RANDOM_BOOK,
   SKILL_FRAGMENT_NAME,
+  canCraftWorkshopRecipe,
   evaluateCitadelMasterForge,
   getBuildingUpgradeCost,
   getCitadelAffairYields,
@@ -109,6 +123,17 @@ import {
   normalizeOrbBag,
   parseSkillBookKey,
 } from '../utils/combatMath';
+import {
+  CRAFTING_RECIPES,
+  CRAFT_FIELD_META,
+  RESOURCE_KEY_LABELS,
+  evaluateRecipeAvailability,
+  getCrafterModifiers,
+} from '../systems/items/itemCraftingSystem';
+import { getCatalogItem } from '../systems/items/itemCatalog';
+import { ensureItemEconomy } from '../systems/items/itemInventorySystem';
+import { NationalOverviewSummary } from '../systems/simulation/dailyTurnSystem';
+import { CitadelGovernancePanel } from './CitadelGovernancePanel';
 import { ItemArt } from './ItemArt';
 import { OrbArt } from './OrbArt';
 import { getPortraitImgStyle } from './HeroPortrait';
@@ -2000,17 +2025,22 @@ export const ChisoWarehouseModal: React.FC<ChisoWarehouseModalProps> = ({
 };
 
 /* ============================================================================
- * 4. 기진각 (보물창고 · 군기공방 · 치소 정청 집무) 중첩 메뉴 모달
+ * 4. 제작 공방 모달 (리니지W 스타일 제작 시스템: 카테고리 · 도안 리스트 · 재료 슬롯 · 제작하기)
  * ========================================================================== */
+type CraftModalCategory = 'ALL' | 'MYTHIC' | 'MASTER' | 'LIFE' | 'FORGE';
+
 interface ChisoGijingakModalProps {
-  initialSection: 'TREASURE' | 'WORKSHOP' | 'COUNCIL';
+  initialSection: 'TREASURE' | 'WORKSHOP' | 'COUNCIL' | 'MYTHIC' | 'LIFE' | 'FORGE';
   gold: number;
   wood: number;
   iron: number;
   stone: number;
+  food?: number;
+  herbs?: number;
   refinementStones: number;
   buildings: Record<BuildingId, number>;
   roster: Record<string, HeroInstance>;
+  citadelWorkshopMaterials?: Partial<Record<CitadelWorkshopMaterialId, number>>;
   citadelMasterForgeInvestment: number;
   masterTreasureMaterials: Partial<Record<MasterTreasureMaterialId, number>>;
   masterTreasures: MasterTreasureInstance[];
@@ -2018,15 +2048,9 @@ interface ChisoGijingakModalProps {
   weaponCraftMaterials: Partial<Record<WeaponCraftMaterialId, number>>;
   formationWeaponLevels: Partial<Record<FormationWeaponId, number>>;
   orbBag: OrbBag;
-  citadelAffairsUsed: Partial<Record<CitadelAffairId, boolean>>;
-  citadelTaxLevyUsedToday: boolean;
-  citadelReliefUsedToday: boolean;
-  citadelDefenseDoneToday: boolean;
-  citadelActiveIncidentId: string | null;
-  citadelIncidentResolvedToday: boolean;
-  citadelDefenseMission: MissionDef;
-  citadelPublicOrder: number;
-  citadelPopularSupport: number;
+  fullSave?: GameSaveState;
+  onCraftWorkshopRecipe?: (recipeId: string) => string;
+  onCraftLifeItem?: (recipeId: string, crafterHeroId: string | null) => string;
   onInvestMasterForge?: () => string;
   onCraftMasterTreasure?: (slotId: MasterTreasureSlotId) => string;
   onEnhanceMasterTreasure?: (treasureId: string) => string;
@@ -2034,12 +2058,23 @@ interface ChisoGijingakModalProps {
   onProduceOrbs?: (count: 1 | 5) => { ok: boolean; rolledGrades: OrbGrade[]; reason?: string };
   onCraftWeaponMaterial?: (materialId: WeaponCraftMaterialId, qty?: number) => string;
   onUpgradeFormationWeapon?: (weaponId: FormationWeaponId) => string;
-  onPerformCitadelAffair?: (affairId: CitadelAffairId) => string;
-  onPerformCitadelCivicAction?: (actionId: CitadelCivicActionId) => string;
-  onResolveCitadelIncident?: (choice: 'A' | 'B') => string;
-  onStartCitadelDefense?: (mission: MissionDef) => void;
-  onJumpToCitadelTab: (tab: 'COUNCIL' | 'CRAFT') => void;
+  onJumpToCitadelTab: (tab: 'COUNCIL' | 'CRAFT' | 'ECONOMY') => void;
   onClose: () => void;
+}
+
+interface UnifiedCraftRecipeRow {
+  uid: string;
+  category: Exclude<CraftModalCategory, 'ALL'>;
+  name: string;
+  subtitle: string;
+  rarity: Rarity;
+  canCraft: boolean;
+  reason?: string;
+  imageUrl?: string;
+  slot?: ItemSlot;
+  weaponType?: WeaponType;
+  craftKind: 'WORKSHOP' | 'MASTER' | 'LIFE' | 'WEAPON_MAT' | 'FORMATION_WPN' | 'ORB';
+  refId: string;
 }
 
 export const ChisoGijingakModal: React.FC<ChisoGijingakModalProps> = ({
@@ -2048,8 +2083,12 @@ export const ChisoGijingakModal: React.FC<ChisoGijingakModalProps> = ({
   wood,
   iron,
   stone,
+  food = 0,
+  herbs = 0,
   refinementStones,
   buildings,
+  roster,
+  citadelWorkshopMaterials = {},
   citadelMasterForgeInvestment,
   masterTreasureMaterials,
   masterTreasures,
@@ -2057,15 +2096,9 @@ export const ChisoGijingakModal: React.FC<ChisoGijingakModalProps> = ({
   weaponCraftMaterials,
   formationWeaponLevels,
   orbBag,
-  citadelAffairsUsed,
-  citadelTaxLevyUsedToday,
-  citadelReliefUsedToday,
-  citadelDefenseDoneToday,
-  citadelActiveIncidentId,
-  citadelIncidentResolvedToday,
-  citadelDefenseMission,
-  citadelPublicOrder,
-  citadelPopularSupport,
+  fullSave,
+  onCraftWorkshopRecipe,
+  onCraftLifeItem,
   onInvestMasterForge,
   onCraftMasterTreasure,
   onEnhanceMasterTreasure,
@@ -2073,16 +2106,27 @@ export const ChisoGijingakModal: React.FC<ChisoGijingakModalProps> = ({
   onProduceOrbs,
   onCraftWeaponMaterial,
   onUpgradeFormationWeapon,
-  onPerformCitadelAffair,
-  onPerformCitadelCivicAction,
-  onResolveCitadelIncident,
-  onStartCitadelDefense,
   onJumpToCitadelTab,
   onClose,
 }) => {
-  const { inspectMasterTreasure, inspectOrb, inspectFormationWeapon, inspectGeneric } = useDetailInspect();
-  const [section, setSection] = useState<'TREASURE' | 'WORKSHOP' | 'COUNCIL'>(initialSection);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const { inspectItem, inspectMasterTreasure, inspectOrb, inspectFormationWeapon, inspectGeneric } = useDetailInspect();
+  const initialCat: CraftModalCategory =
+    initialSection === 'TREASURE'
+      ? 'MASTER'
+      : initialSection === 'MYTHIC'
+      ? 'MYTHIC'
+      : initialSection === 'LIFE'
+      ? 'LIFE'
+      : initialSection === 'FORGE'
+      ? 'FORGE'
+      : 'ALL';
+  const [category, setCategory] = useState<CraftModalCategory>(initialCat);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [onlyCraftable, setOnlyCraftable] = useState(false);
+  const heroList = useMemo(() => Object.values(roster), [roster]);
+  const [crafterHeroId, setCrafterHeroId] = useState<string>(() => heroList[0]?.id ?? '');
+  const [batchQty, setBatchQty] = useState<number>(1);
+  const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   const forgeEval = useMemo(
     () => evaluateCitadelMasterForge(buildings, citadelMasterForgeInvestment),
@@ -2090,52 +2134,464 @@ export const ChisoGijingakModal: React.FC<ChisoGijingakModalProps> = ({
   );
   const normOrbs = useMemo(() => normalizeOrbBag(orbBag), [orbBag]);
   const totalLv = useMemo(() => getCitadelTotalLevel(buildings), [buildings]);
+  const ecoSnapshot = useMemo(
+    () => (fullSave ? ensureItemEconomy(fullSave) : null),
+    [fullSave]
+  );
+
+  const allRecipes = useMemo<UnifiedCraftRecipeRow[]>(() => {
+    const rows: UnifiedCraftRecipeRow[] = [];
+
+    // 1) 신화 장비 & 전용 정제 재료 (MYTHIC)
+    for (const r of CITADEL_WORKSHOP_RECIPES) {
+      const check = canCraftWorkshopRecipe(
+        {
+          buildings,
+          gold,
+          wood,
+          iron,
+          stone,
+          refinementStones,
+          citadelWorkshopMaterials,
+        },
+        r.id
+      );
+      const outTpl = r.outputItemTemplateId ? ITEM_TEMPLATES[r.outputItemTemplateId] : undefined;
+      rows.push({
+        uid: `ws_${r.id}`,
+        category: 'MYTHIC',
+        name: outTpl ? outTpl.name : r.title,
+        subtitle: r.kind === 'EQUIPMENT' ? '신화 장비 · 단조' : '신화 재료 정제',
+        rarity: outTpl?.rarity ?? 'MYTHIC',
+        canCraft: check.ok && Boolean(onCraftWorkshopRecipe),
+        reason: check.reason,
+        imageUrl: outTpl?.imageUrl || (r.kind === 'EQUIPMENT' ? undefined : SUPPLY_ART.jadeSeal),
+        slot: outTpl?.slot,
+        weaponType: outTpl?.weaponType,
+        craftKind: 'WORKSHOP',
+        refId: r.id,
+      });
+    }
+
+    // 2) 명장 보물 (MASTER)
+    for (const slotId of ['myeonggeom', 'gitteol', 'bomu'] as MasterTreasureSlotId[]) {
+      const def = MASTER_TREASURE_SLOT_DEFS[slotId];
+      const cost = getMasterTreasureCraftCost(slotId, buildings, citadelMasterForgeInvestment);
+      const hasMats = (Object.entries(cost.materials) as [MasterTreasureMaterialId, number][]).every(
+        ([mid, req]) => (masterTreasureMaterials[mid] ?? 0) >= req
+      );
+      const canCraft = gold >= cost.gold && hasMats && Boolean(onCraftMasterTreasure);
+      rows.push({
+        uid: `master_${slotId}`,
+        category: 'MASTER',
+        name: `명장 보물 · ${def.name}`,
+        subtitle: `${def.hanja} · 품질 [${forgeEval.qualityLabel}]`,
+        rarity: 'LEGENDARY',
+        canCraft,
+        reason: canCraft ? undefined : `은화 ${cost.gold.toLocaleString()} 및 보물 재료 필요`,
+        imageUrl: SUPPLY_ART.jadeSeal,
+        craftKind: 'MASTER',
+        refId: slotId,
+      });
+    }
+
+    // 3) 생활 제작 (식/의/주/술/공예/군수 - LIFE)
+    if (fullSave) {
+      for (const lr of CRAFTING_RECIPES) {
+        const avail = evaluateRecipeAvailability(fullSave, lr, crafterHeroId || null);
+        const outItem = getCatalogItem(lr.outputItemId);
+        const rarityMap: Record<string, Rarity> = {
+          COMMON: 'COMMON',
+          RARE: 'RARE',
+          EPIC: 'EPIC',
+          LEGENDARY: 'LEGENDARY',
+          MYTHIC: 'MYTHIC',
+        };
+        rows.push({
+          uid: `life_${lr.id}`,
+          category: 'LIFE',
+          name: outItem?.name ?? lr.name,
+          subtitle: `${CRAFT_FIELD_META[lr.field].label.split(' · ')[0]} · 숙련 Lv.${lr.requiredSkillLevel}`,
+          rarity: rarityMap[outItem?.rarity ?? 'RARE'] ?? 'RARE',
+          canCraft: avail.canCraft && Boolean(onCraftLifeItem),
+          reason: avail.reasons[0],
+          imageUrl: outItem?.imageUrl || SUPPLY_ART.supply,
+          craftKind: 'LIFE',
+          refId: lr.id,
+        });
+      }
+    }
+
+    // 4) 병기·보옥 (FORGE)
+    rows.push({
+      uid: 'orb_craft_1',
+      category: 'FORGE',
+      name: '성혼보주 연성',
+      subtitle: '영웅~신화 성혼보주 확률 연성',
+      rarity: 'EPIC',
+      canCraft:
+        gold >= ORB_CITADEL_CRAFT_COST.gold &&
+        wood >= ORB_CITADEL_CRAFT_COST.wood &&
+        iron >= ORB_CITADEL_CRAFT_COST.iron &&
+        stone >= ORB_CITADEL_CRAFT_COST.stone &&
+        Boolean(onProduceOrbs),
+      reason: '은화 및 목·철·석 필요',
+      imageUrl: SUPPLY_ART.jadeSeal,
+      craftKind: 'ORB',
+      refId: 'orb_craft_1',
+    });
+
+    for (const mid of WEAPON_CRAFT_MATERIAL_IDS) {
+      const def = WEAPON_CRAFT_MATERIALS[mid];
+      const cost = def.craftCost;
+      const canCraft =
+        gold >= (cost.gold ?? 0) &&
+        wood >= (cost.wood ?? 0) &&
+        iron >= (cost.iron ?? 0) &&
+        stone >= (cost.stone ?? 0) &&
+        Boolean(onCraftWeaponMaterial);
+      rows.push({
+        uid: `wmat_${mid}`,
+        category: 'FORGE',
+        name: `병기 자재 · ${def.name}`,
+        subtitle: `${def.hanja} · 보유 ${weaponCraftMaterials[mid] ?? 0}개`,
+        rarity: 'RARE',
+        canCraft,
+        reason: '은화 또는 자재 부족',
+        imageUrl: SUPPLY_ART.jadeSeal,
+        craftKind: 'WEAPON_MAT',
+        refId: mid,
+      });
+    }
+
+    for (const fw of FORMATION_WEAPON_DEFS) {
+      const curLv = formationWeaponLevels[fw.id] ?? 0;
+      const cost = getFormationWeaponUpgradeCost(fw.id, curLv);
+      const isMax = curLv >= fw.maxLevel;
+      const hasPrimary = (weaponCraftMaterials[cost.primaryMatId] ?? 0) >= cost.primaryQty;
+      const hasSecondary = (weaponCraftMaterials[cost.secondaryMatId] ?? 0) >= cost.secondaryQty;
+      const canCraft =
+        !isMax &&
+        gold >= cost.gold &&
+        hasPrimary &&
+        hasSecondary &&
+        Boolean(onUpgradeFormationWeapon);
+      rows.push({
+        uid: `fw_${fw.id}`,
+        category: 'FORGE',
+        name: `${fw.name} 강화`,
+        subtitle: `Lv.${curLv}/${fw.maxLevel} · ${fw.categoryLabel}`,
+        rarity: 'LEGENDARY',
+        canCraft,
+        reason: isMax ? '최고 단계 달성' : '은화·병기 자재 필요',
+        imageUrl: SUPPLY_ART.scroll,
+        craftKind: 'FORMATION_WPN',
+        refId: fw.id,
+      });
+    }
+
+    return rows;
+  }, [
+    buildings,
+    gold,
+    wood,
+    iron,
+    stone,
+    refinementStones,
+    citadelWorkshopMaterials,
+    citadelMasterForgeInvestment,
+    masterTreasureMaterials,
+    forgeEval.qualityLabel,
+    fullSave,
+    crafterHeroId,
+    weaponCraftMaterials,
+    formationWeaponLevels,
+    onCraftWorkshopRecipe,
+    onCraftMasterTreasure,
+    onCraftLifeItem,
+    onProduceOrbs,
+    onCraftWeaponMaterial,
+    onUpgradeFormationWeapon,
+  ]);
+
+  const filteredRecipes = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return allRecipes.filter((row) => {
+      if (category !== 'ALL' && row.category !== category) return false;
+      if (onlyCraftable && !row.canCraft) return false;
+      if (q && !row.name.toLowerCase().includes(q) && !row.subtitle.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [allRecipes, category, onlyCraftable, searchQuery]);
+
+  const [selectedUid, setSelectedUid] = useState<string>(() => filteredRecipes[0]?.uid ?? 'ws_craft_wpn_seondeung_sinno');
+
+  const activeRow = useMemo(
+    () => filteredRecipes.find((r) => r.uid === selectedUid) ?? filteredRecipes[0] ?? null,
+    [filteredRecipes, selectedUid]
+  );
+
+  const selectedMaterialSlots = useMemo<Array<{ label: string; have: number; need: number }>>(() => {
+    if (!activeRow) return [];
+    const mult = activeRow.craftKind === 'WEAPON_MAT' || activeRow.craftKind === 'ORB' ? batchQty : 1;
+
+    if (activeRow.craftKind === 'WORKSHOP') {
+      const r = CITADEL_WORKSHOP_RECIPES.find((x) => x.id === activeRow.refId);
+      if (!r) return [];
+      const slots: Array<{ label: string; have: number; need: number }> = [
+        { label: '은화', have: gold, need: r.goldCost },
+      ];
+      if ((r.woodCost ?? 0) > 0) slots.push({ label: '목재', have: wood, need: r.woodCost! });
+      if ((r.ironCost ?? 0) > 0) slots.push({ label: '철광', have: iron, need: r.ironCost! });
+      if ((r.stoneCost ?? 0) > 0) slots.push({ label: '석재', have: stone, need: r.stoneCost! });
+      if ((r.refinementStonesCost ?? 0) > 0)
+        slots.push({ label: '제련석', have: refinementStones, need: r.refinementStonesCost! });
+      for (const [mid, req] of Object.entries(r.requiredWorkshopMaterials ?? {})) {
+        const mDef = CITADEL_WORKSHOP_MATERIALS.find((m) => m.id === mid);
+        slots.push({
+          label: mDef?.name ?? mid,
+          have: citadelWorkshopMaterials[mid as CitadelWorkshopMaterialId] ?? 0,
+          need: req ?? 0,
+        });
+      }
+      return slots;
+    }
+
+    if (activeRow.craftKind === 'MASTER') {
+      const slotId = activeRow.refId as MasterTreasureSlotId;
+      const cost = getMasterTreasureCraftCost(slotId, buildings, citadelMasterForgeInvestment);
+      const slots: Array<{ label: string; have: number; need: number }> = [
+        { label: '은화', have: gold, need: cost.gold },
+      ];
+      for (const [mid, req] of Object.entries(cost.materials)) {
+        slots.push({
+          label: MASTER_TREASURE_MATERIALS[mid as MasterTreasureMaterialId]?.name ?? mid,
+          have: masterTreasureMaterials[mid as MasterTreasureMaterialId] ?? 0,
+          need: req,
+        });
+      }
+      return slots;
+    }
+
+    if (activeRow.craftKind === 'LIFE' && fullSave) {
+      const lr = CRAFTING_RECIPES.find((x) => x.id === activeRow.refId);
+      if (!lr) return [];
+      const avail = evaluateRecipeAvailability(fullSave, lr, crafterHeroId || null);
+      const slots: Array<{ label: string; have: number; need: number }> = [
+        { label: '은화', have: gold, need: avail.finalGoldCost },
+      ];
+      for (const [k, req] of Object.entries(lr.materials)) {
+        let have = 0;
+        let label = k;
+        if (k === 'res_food') {
+          have = food;
+          label = RESOURCE_KEY_LABELS[k];
+        } else if (k === 'res_wood') {
+          have = wood;
+          label = RESOURCE_KEY_LABELS[k];
+        } else if (k === 'res_iron') {
+          have = iron;
+          label = RESOURCE_KEY_LABELS[k];
+        } else if (k === 'res_stone') {
+          have = stone;
+          label = RESOURCE_KEY_LABELS[k];
+        } else if (k === 'res_herbs') {
+          have = herbs;
+          label = RESOURCE_KEY_LABELS[k];
+        } else {
+          have = ecoSnapshot?.bag[k] ?? 0;
+          label = getCatalogItem(k)?.name ?? k;
+        }
+        slots.push({ label, have, need: req });
+      }
+      return slots;
+    }
+
+    if (activeRow.craftKind === 'ORB') {
+      return [
+        { label: '은화', have: gold, need: ORB_CITADEL_CRAFT_COST.gold * mult },
+        { label: '목재', have: wood, need: ORB_CITADEL_CRAFT_COST.wood * mult },
+        { label: '철광', have: iron, need: ORB_CITADEL_CRAFT_COST.iron * mult },
+        { label: '석재', have: stone, need: ORB_CITADEL_CRAFT_COST.stone * mult },
+      ];
+    }
+
+    if (activeRow.craftKind === 'WEAPON_MAT') {
+      const def = WEAPON_CRAFT_MATERIALS[activeRow.refId as WeaponCraftMaterialId];
+      if (!def) return [];
+      const slots: Array<{ label: string; have: number; need: number }> = [];
+      if (def.craftCost.gold) slots.push({ label: '은화', have: gold, need: def.craftCost.gold * mult });
+      if (def.craftCost.wood) slots.push({ label: '목재', have: wood, need: def.craftCost.wood * mult });
+      if (def.craftCost.iron) slots.push({ label: '철광', have: iron, need: def.craftCost.iron * mult });
+      if (def.craftCost.stone) slots.push({ label: '석재', have: stone, need: def.craftCost.stone * mult });
+      return slots;
+    }
+
+    if (activeRow.craftKind === 'FORMATION_WPN') {
+      const fwId = activeRow.refId as FormationWeaponId;
+      const curLv = formationWeaponLevels[fwId] ?? 0;
+      const cost = getFormationWeaponUpgradeCost(fwId, curLv);
+      return [
+        { label: '은화', have: gold, need: cost.gold },
+        {
+          label: WEAPON_CRAFT_MATERIALS[cost.primaryMatId]?.name ?? cost.primaryMatId,
+          have: weaponCraftMaterials[cost.primaryMatId] ?? 0,
+          need: cost.primaryQty,
+        },
+        {
+          label: WEAPON_CRAFT_MATERIALS[cost.secondaryMatId]?.name ?? cost.secondaryMatId,
+          have: weaponCraftMaterials[cost.secondaryMatId] ?? 0,
+          need: cost.secondaryQty,
+        },
+      ];
+    }
+
+    return [];
+  }, [
+    activeRow,
+    batchQty,
+    gold,
+    wood,
+    iron,
+    stone,
+    food,
+    herbs,
+    refinementStones,
+    citadelWorkshopMaterials,
+    buildings,
+    citadelMasterForgeInvestment,
+    masterTreasureMaterials,
+    fullSave,
+    crafterHeroId,
+    ecoSnapshot,
+    formationWeaponLevels,
+    weaponCraftMaterials,
+  ]);
+
+  const executeActiveCraft = () => {
+    if (!activeRow) return;
+    if (activeRow.craftKind === 'WORKSHOP' && onCraftWorkshopRecipe) {
+      const msg = onCraftWorkshopRecipe(activeRow.refId);
+      setFeedback({ ok: !msg.includes('부족') && !msg.includes('필요'), text: msg });
+      return;
+    }
+    if (activeRow.craftKind === 'MASTER' && onCraftMasterTreasure) {
+      const msg = onCraftMasterTreasure(activeRow.refId as MasterTreasureSlotId);
+      setFeedback({ ok: !msg.includes('부족') && !msg.includes('필요'), text: msg });
+      return;
+    }
+    if (activeRow.craftKind === 'LIFE' && onCraftLifeItem) {
+      const msg = onCraftLifeItem(activeRow.refId, crafterHeroId || null);
+      setFeedback({ ok: !msg.includes('부족') && !msg.includes('필요') && !msg.includes('실패'), text: msg });
+      return;
+    }
+    if (activeRow.craftKind === 'ORB' && onProduceOrbs) {
+      const count: 1 | 5 = batchQty >= 5 ? 5 : 1;
+      const res = onProduceOrbs(count);
+      setFeedback({
+        ok: res.ok,
+        text: res.ok
+          ? `성혼보주 ${res.rolledGrades.map((g) => ORB_DEFS[g]?.name ?? g).join(', ')} 연성 완료!`
+          : res.reason ?? '자원이 부족합니다.',
+      });
+      return;
+    }
+    if (activeRow.craftKind === 'WEAPON_MAT' && onCraftWeaponMaterial) {
+      const msg = onCraftWeaponMaterial(activeRow.refId as WeaponCraftMaterialId, batchQty);
+      setFeedback({ ok: !msg.includes('부족'), text: msg });
+      return;
+    }
+    if (activeRow.craftKind === 'FORMATION_WPN' && onUpgradeFormationWeapon) {
+      const msg = onUpgradeFormationWeapon(activeRow.refId as FormationWeaponId);
+      setFeedback({ ok: !msg.includes('부족') && !msg.includes('필요'), text: msg });
+    }
+  };
+
+  const activeLifeRecipe =
+    activeRow?.craftKind === 'LIFE'
+      ? CRAFTING_RECIPES.find((x) => x.id === activeRow.refId) ?? null
+      : null;
+  const activeLifeMods =
+    activeLifeRecipe && fullSave
+      ? getCrafterModifiers(fullSave, crafterHeroId || null, activeLifeRecipe)
+      : null;
+  const activeWsRecipe =
+    activeRow?.craftKind === 'WORKSHOP'
+      ? CITADEL_WORKSHOP_RECIPES.find((x) => x.id === activeRow.refId) ?? null
+      : null;
 
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-1.5 sm:p-3 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-1.5 sm:p-3 backdrop-blur-[2px]"
     >
       <div
         data-testid="chiso-gijingak-modal"
         onClick={(e) => e.stopPropagation()}
-        className="@container w-full max-w-4xl max-h-[92%] flex flex-col rounded-xl bg-gradient-to-b from-[#2E2218] via-[#261C14] to-[#1D150F] border-2 border-[#8D6E45] shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden text-[#F4E6CE]"
+        className="@container w-full max-w-5xl max-h-[92%] flex flex-col rounded-xl bg-gradient-to-b from-[#201812] via-[#19120D] to-[#110C09] border-2 border-[#A47E49] shadow-[0_28px_72px_rgba(0,0,0,0.92)] overflow-hidden text-[#F4E6CE]"
       >
-        <div className="shrink-0 flex items-center justify-between px-3 py-2 sm:px-4 sm:py-2.5 bg-gradient-to-r from-[#2A1E15] via-[#3A2B1E] to-[#2A1E15] border-b border-[#7B5D38]">
+        {/* Top Lineage-W Style Header */}
+        <div className="shrink-0 flex items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-2.5 bg-gradient-to-r from-[#261B12] via-[#3B2A1A] to-[#261B12] border-b border-[#866439]">
           <div className="flex items-center gap-2 min-w-0">
-            <Hammer className="w-4 h-4 text-[#F2C15A] shrink-0" />
-            <h2 className="text-sm sm:text-lg font-extrabold text-[#FFE9BE] font-display truncate">
-              기진각 · 보물창고 · 치소 정청
-            </h2>
+            <div className="w-7 h-7 rounded bg-gradient-to-b from-[#8A612D] to-[#4E3515] border border-[#E7C070] flex items-center justify-center shrink-0">
+              <Hammer className="w-4 h-4 text-[#FFF1C9]" />
+            </div>
+            <div>
+              <h2 className="text-sm sm:text-base font-black tracking-wide text-[#FFE9BE] font-display">
+                제작
+              </h2>
+              <p className="text-[10.5px] text-[#C8B290] hidden sm:block">
+                도안 선택 · 재료 투입 · 명품/신화 단조 공방 (총 치소 Lv.{totalLv})
+              </p>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="닫기"
-            className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-[#D1B890] hover:text-white hover:bg-[#423123] cursor-pointer shrink-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
+
+          <div className="flex items-center gap-2 sm:gap-3 text-[11px] font-mono-num tabular-nums">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#15100B] border border-[#5B452C] text-[#F5D689]">
+              <Coins className="w-3 h-3 text-[#E8B84B]" />
+              {gold.toLocaleString()}
+            </span>
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#15100B] border border-[#5B452C] text-[#99D6FF]">
+              <Sparkles className="w-3 h-3 text-[#66B8F2]" />
+              {refinementStones}
+            </span>
+            <span className="hidden md:inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#15100B] border border-[#5B452C] text-[#D7C3A3]">
+              목{wood} · 철{iron} · 석{stone}
+            </span>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="닫기"
+              className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-[#D1B890] hover:text-white hover:bg-[#423123] cursor-pointer shrink-0"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
-        {/* Nested sub-menu tabs */}
-        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-2.5 border-b border-[#554028] bg-[#211811]">
+        {/* Category Tabs + Search Filter */}
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[#4D3A26] bg-[#18120D]">
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full">
             {(
               [
-                { id: 'TREASURE', label: '보물창고 · 명장보물' },
-                { id: 'WORKSHOP', label: '군기공방 · 보옥·병기' },
-                { id: 'COUNCIL', label: '치소 정청 · 집무·방어전' },
+                { id: 'ALL', label: '전체 도안' },
+                { id: 'MYTHIC', label: '신화 장비·재료' },
+                { id: 'MASTER', label: '명장 보물' },
+                { id: 'LIFE', label: '생활 제작(식·의·주·술·공예·군수)' },
+                { id: 'FORGE', label: '병기·보옥' },
               ] as const
             ).map((t) => (
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setSection(t.id)}
-                className={`px-3.5 py-1.5 rounded text-xs font-bold whitespace-nowrap cursor-pointer ${
-                  section === t.id
-                    ? 'bg-gradient-to-b from-[#6B502F] to-[#4A361E] border border-[#DFB468] text-[#FFF0CA]'
-                    : 'bg-[#2C2118] border border-[#5D472E] text-[#BEA581] hover:text-[#FFE9C2]'
+                data-testid={`craft-cat-${t.id.toLowerCase()}`}
+                onClick={() => setCategory(t.id)}
+                className={`px-3 py-1.5 rounded text-xs font-extrabold whitespace-nowrap cursor-pointer transition-all ${
+                  category === t.id
+                    ? 'bg-gradient-to-b from-[#7B592F] to-[#4F381B] border border-[#E6BF6E] text-[#FFF3D4] shadow'
+                    : 'bg-[#241B13] border border-[#4E3B27] text-[#B8A27E] hover:text-[#FFE9C2]'
                 }`}
               >
                 {t.label}
@@ -2143,456 +2599,415 @@ export const ChisoGijingakModal: React.FC<ChisoGijingakModalProps> = ({
             ))}
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              onJumpToCitadelTab(section === 'COUNCIL' ? 'COUNCIL' : 'CRAFT');
-            }}
-            className="px-3 py-1 rounded bg-[#3B2B1C] hover:bg-[#523B26] border border-[#9E7843] text-xs font-bold text-[#F5D689] cursor-pointer whitespace-nowrap"
-          >
-            정청 상세 탭에서 보기 →
-          </button>
+          <div className="flex items-center gap-2">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-[#9E8B70] absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="제작품 검색..."
+                className="pl-7 pr-2.5 py-1 rounded bg-[#120D09] border border-[#5B452C] text-xs text-[#FFF0CE] placeholder:text-[#7D6B53] w-32 sm:w-44"
+              />
+            </div>
+            <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#DFCAA2] cursor-pointer select-none whitespace-nowrap">
+              <input
+                type="checkbox"
+                checked={onlyCraftable}
+                onChange={(e) => setOnlyCraftable(e.target.checked)}
+                className="accent-[#DFB468]"
+              />
+              <span>제작 가능만</span>
+            </label>
+          </div>
         </div>
 
         {feedback && (
-          <div className="shrink-0 px-4 py-2 bg-[#2B2014] border-b border-[#8C6A3C] text-xs font-semibold text-[#FFE7AC]">
-            {feedback}
+          <div
+            className={`shrink-0 px-4 py-1.5 border-b text-xs font-bold flex items-center justify-between gap-2 ${
+              feedback.ok
+                ? 'bg-[#172B20] border-[#4CA97E] text-[#C8FFE1]'
+                : 'bg-[#361A18] border-[#C74B3E] text-[#FFD8D2]'
+            }`}
+          >
+            <span>{feedback.text}</span>
+            <button
+              type="button"
+              onClick={() => setFeedback(null)}
+              className="text-[11px] opacity-80 hover:opacity-100 cursor-pointer"
+            >
+              닫기
+            </button>
           </div>
         )}
 
-        <div className="flex-1 min-h-0 overflow-y-auto p-3.5 @xl:p-4 space-y-3">
-          <div className="rounded-lg bg-gradient-to-r from-[#3D1614] via-[#2A1414] to-[#1E1312] border border-[#EF4444]/65 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="text-[#FFE4DC]">
-              <strong className="text-[#FF8566]">신화(MYTHIC) 보물 제작 전용 안내:</strong> 신화 등급 장비는 치소 공방 탭에서 치소 전용 재료로 직접 단조합니다.
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onJumpToCitadelTab('CRAFT');
-              }}
-              className="px-2.5 py-1 rounded bg-[#991B1B] hover:bg-[#B91C1C] border border-[#FCA5A5]/70 text-[11px] font-extrabold text-[#FFF1EE] cursor-pointer whitespace-nowrap"
-            >
-              치소 신화 공방 열기 →
-            </button>
-          </div>
-          {section === 'TREASURE' && (
-            <div className="space-y-3">
-              <div className="rounded-lg bg-[#231A12] border border-[#6E5436] p-3 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <div className="text-xs font-extrabold text-[#FFE5A8]">
-                    치소 명장 공방 수준: [{forgeEval.qualityLabel}] (투자 {citadelMasterForgeInvestment}/{MAX_CITADEL_MASTER_FORGE_INVESTMENT})
-                  </div>
-                  <div className="text-[11px] text-[#C8B290]">
-                    보유 보물 재료: 천외운철 {masterTreasureMaterials.celestial_meteor_iron ?? 0} · 적운비단{' '}
-                    {masterTreasureMaterials.crimson_cloud_silk ?? 0} · 태극내단{' '}
-                    {masterTreasureMaterials.taiji_spirit_core ?? 0} · 명장선옥{' '}
-                    {masterTreasureMaterials.master_forge_jade ?? 0}
-                  </div>
-                </div>
-                {onInvestMasterForge && (
+        {/* 2-Column Lineage W Workbench: Left Recipe Scroll List + Right Forging Stage */}
+        <div className="flex-1 min-h-0 grid grid-cols-1 @lg:grid-cols-12 overflow-hidden">
+          {/* Left Recipe List */}
+          <div className="@lg:col-span-5 border-b @lg:border-b-0 @lg:border-r border-[#4B3824] bg-[#150F0B] overflow-y-auto p-2.5 space-y-1.5 max-h-[240px] @lg:max-h-none">
+            {filteredRecipes.length === 0 ? (
+              <div className="p-6 text-center text-xs text-[#9E8B70]">
+                조건에 맞는 제작 도안이 없습니다.
+              </div>
+            ) : (
+              filteredRecipes.map((row) => {
+                const selected = activeRow?.uid === row.uid;
+                const badge = RARITY_BADGE[row.rarity];
+                return (
                   <button
+                    key={row.uid}
                     type="button"
-                    onClick={() => setFeedback(onInvestMasterForge())}
-                    className="px-3 py-1.5 rounded bg-[#8C652D] hover:bg-[#A67936] border border-[#DFB468] text-xs font-bold text-[#FFF3D6] cursor-pointer whitespace-nowrap"
+                    data-testid={`craft-recipe-${row.refId}`}
+                    onClick={() => {
+                      setSelectedUid(row.uid);
+                      setBatchQty(1);
+                    }}
+                    className={`w-full p-2 rounded-lg border text-left flex items-center gap-2.5 transition-all cursor-pointer ${
+                      selected
+                        ? 'bg-gradient-to-r from-[#3D2B19] to-[#261B11] border-[#F0C66E] shadow-[0_0_16px_rgba(240,198,110,0.18)]'
+                        : 'bg-[#1D150F] border-[#3F3020] hover:border-[#8C6A3D]'
+                    }`}
                   >
-                    공방 투자 강화
-                  </button>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 @md:grid-cols-3 gap-2.5">
-                {(['myeonggeom', 'gitteol', 'bomu'] as MasterTreasureSlotId[]).map((slotId) => {
-                  const def = MASTER_TREASURE_SLOT_DEFS[slotId];
-                  const craftCost = getMasterTreasureCraftCost(
-                    slotId,
-                    buildings,
-                    citadelMasterForgeInvestment
-                  );
-                  const ownedSlot = masterTreasures.filter((mt) => mt.slotId === slotId);
-                  const equippedId = equippedMasterTreasures[slotId];
-                  return (
-                    <div
-                      key={slotId}
-                      className="rounded-lg bg-[#2A1F16] border border-[#664E33] p-3 flex flex-col justify-between gap-2.5"
-                    >
-                      <div>
-                        <button
-                          type="button"
-                          onClick={() => inspectMasterTreasure(undefined, slotId)}
-                          className="w-full flex items-center justify-between cursor-pointer hover:opacity-90"
+                    <ItemArt
+                      src={row.imageUrl || undefined}
+                      name={row.name}
+                      rarity={row.rarity}
+                      slot={row.slot}
+                      weaponType={row.weaponType}
+                      size="xs"
+                      className="!w-10 !h-10"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className="text-[9.5px] font-black px-1 py-0.2 rounded shrink-0"
+                          style={{ backgroundColor: badge.bg, color: badge.color }}
                         >
-                          <span className="text-xs font-extrabold underline decoration-dotted" style={{ color: def.accentColor }}>
-                            {def.name} ({def.hanja})
-                          </span>
-                          <span className="text-[10.5px] font-mono-num text-[#DFCAA2]">
-                            보유 {ownedSlot.length}점
-                          </span>
-                        </button>
-                        <p className="text-[11px] text-[#BFA885] mt-1">{def.roleSummary}</p>
-                        {ownedSlot.slice(0, 2).map((mt) => {
-                          const isEq = equippedId === mt.instanceId;
-                          const st = getMasterTreasureEffectiveStats(mt);
-                          const enhCost = getMasterTreasureEnhanceCost(mt);
-                          return (
-                            <div
-                              key={mt.instanceId}
-                              className="mt-2 p-2 rounded bg-[#1B130C] border border-[#4D3B28] space-y-1"
-                            >
-                              <button
-                                type="button"
-                                onClick={() => inspectMasterTreasure(mt, slotId)}
-                                className="w-full flex items-center justify-between text-[11px] text-left cursor-pointer hover:underline"
-                              >
-                                <span className="font-bold text-[#FFF0CE] truncate">
-                                  {mt.name} +{mt.enhancementLevel}
-                                </span>
-                                <span className="text-[#7BE3B0] font-mono-num">
-                                  {isEq ? '장착 중' : '보관'}
-                                </span>
-                              </button>
-                              <div className="text-[10px] text-[#C8B290]">
-                                공+{st.atk} · 방+{st.def} · 병력+{st.hp}
-                              </div>
-                              <div className="flex items-center gap-1.5 pt-1">
-                                {onEquipMasterTreasure && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setFeedback(
-                                        onEquipMasterTreasure(slotId, isEq ? undefined : mt.instanceId)
-                                      )
-                                    }
-                                    className="px-2 py-0.5 rounded bg-[#3A2B1D] hover:bg-[#523B26] border border-[#9E7843] text-[10.5px] font-bold text-[#F5D689] cursor-pointer"
-                                  >
-                                    {isEq ? '해제' : '장착'}
-                                  </button>
-                                )}
-                                {onEnhanceMasterTreasure && enhCost && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setFeedback(onEnhanceMasterTreasure(mt.instanceId))}
-                                    className="px-2 py-0.5 rounded bg-[#274A36] hover:bg-[#326146] text-[10.5px] font-bold text-[#D9FFE8] cursor-pointer"
-                                  >
-                                    연마 (은{enhCost.gold})
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
+                          {badge.label}
+                        </span>
+                        <span className="text-xs font-extrabold text-[#FFF1D6] truncate">
+                          {row.name}
+                        </span>
                       </div>
-                      {onCraftMasterTreasure && (
-                        <button
-                          type="button"
-                          onClick={() => setFeedback(onCraftMasterTreasure(slotId))}
-                          className="w-full py-1.5 px-2 rounded bg-[#7C5A2D] hover:bg-[#997039] border border-[#DFB468] text-xs font-bold text-[#FFF2D4] cursor-pointer"
-                        >
-                          {def.name} 단조 (은화 {craftCost.gold})
-                        </button>
-                      )}
+                      <div className="text-[10.5px] text-[#B8A27E] truncate mt-0.5">{row.subtitle}</div>
                     </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {section === 'WORKSHOP' && (
-            <div className="space-y-3">
-              {/* 성혼보주 생산 */}
-              <div className="rounded-lg bg-[#231A12] border border-[#6E5436] p-3 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="space-y-1">
-                    <div className="text-xs font-extrabold text-[#D8B4FE]">
-                      치소 성혼보주 연성 (보유 총 {ORB_GRADES.reduce((s, g) => s + normOrbs[g], 0)}개)
-                    </div>
-                    <div className="text-[11px] font-mono-num text-[#C8B290]">
-                      1회 비용: 은화 {ORB_CITADEL_CRAFT_COST.gold} · 목{ORB_CITADEL_CRAFT_COST.wood} · 철
-                      {ORB_CITADEL_CRAFT_COST.iron} · 석{ORB_CITADEL_CRAFT_COST.stone}
-                    </div>
-                  </div>
-                  {onProduceOrbs && (
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const res = onProduceOrbs(1);
-                          setFeedback(
-                            res.ok
-                              ? `성혼보주 [${ORB_DEFS[res.rolledGrades[0]]?.name}] 1개 연성 완료!`
-                              : res.reason ?? '자원이 부족합니다.'
-                          );
-                        }}
-                        className="px-3 py-1.5 rounded bg-[#4A2E66] hover:bg-[#613C87] border border-[#A875D9] text-xs font-bold text-[#F3E2FF] cursor-pointer"
-                      >
-                        1회 연성
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const res = onProduceOrbs(5);
-                          setFeedback(
-                            res.ok
-                              ? `성혼보주 ${res.rolledGrades.length}개 일괄 연성 완료!`
-                              : res.reason ?? '자원이 부족합니다.'
-                          );
-                        }}
-                        className="px-3 py-1.5 rounded bg-[#6E4499] hover:bg-[#8554B8] border border-[#C596F5] text-xs font-bold text-white cursor-pointer"
-                      >
-                        5회 연성
-                      </button>
-                    </div>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[#4B3A29]">
-                  {ORB_GRADES.map((g) => (
-                    <button
-                      key={g}
-                      type="button"
-                      onClick={() => inspectOrb(g)}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#18111E] border border-[#4E3566] hover:border-[#C084FC] text-[10.5px] font-bold text-[#E9D5FF] cursor-pointer"
-                    >
-                      <OrbArt grade={g} size="xs" />
-                      <span>{normOrbs[g]}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* 진형 무기 제작 */}
-              <div className="grid grid-cols-2 @md:grid-cols-4 gap-2">
-                {WEAPON_CRAFT_MATERIAL_IDS.map((mid) => {
-                  const def = WEAPON_CRAFT_MATERIALS[mid];
-                  const qty = weaponCraftMaterials[mid] ?? 0;
-                  return (
-                    <div
-                      key={mid}
-                      className="rounded-lg bg-[#2A1F16] border border-[#5D452B] p-2.5 flex flex-col justify-between gap-2"
-                    >
-                      <button
-                        type="button"
-                        onClick={() =>
-                          inspectGeneric({
-                            title: def.name,
-                            hanja: def.hanja,
-                            subtitle: `단조 자재 · 보유 ${qty}개`,
-                            accentColor: '#FFE5A8',
-                            imageUrl: SUPPLY_ART.jadeSeal,
-                            summary: def.description,
-                            sourceText: '치소 병기감 제작 · 전역 드롭',
-                          })
-                        }
-                        className="text-left cursor-pointer hover:opacity-90"
-                      >
-                        <div className="text-xs font-bold text-[#FFE5A8] flex items-center justify-between">
-                          <span className="hover:underline">{def.name}</span>
-                          <span className="font-mono-num text-[#7BE3B0]">x{qty}</span>
-                        </div>
-                        <div className="text-[10.5px] text-[#BEA581] mt-0.5">{def.hanja}</div>
-                      </button>
-                      {onCraftWeaponMaterial && (
-                        <button
-                          type="button"
-                          onClick={() => setFeedback(onCraftWeaponMaterial(mid, 1))}
-                          className="w-full py-1 rounded bg-[#3B2B1C] hover:bg-[#523B26] border border-[#9E7843] text-[11px] font-bold text-[#F5D689] cursor-pointer"
-                        >
-                          1개 제작
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="grid grid-cols-1 @md:grid-cols-2 gap-2">
-                {FORMATION_WEAPON_DEFS.slice(0, 6).map((fw) => {
-                  const curLv = formationWeaponLevels[fw.id] ?? 0;
-                  const cost = getFormationWeaponUpgradeCost(fw.id, curLv);
-                  return (
-                    <div
-                      key={fw.id}
-                      className="rounded-lg bg-[#231A12] border border-[#5D452B] p-2.5 flex items-center justify-between gap-2"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => inspectFormationWeapon(fw.id)}
-                        className="min-w-0 text-left cursor-pointer hover:opacity-90"
-                      >
-                        <div className="text-xs font-bold text-[#F8E7C2] truncate hover:underline">
-                          {fw.name} <span className="font-mono-num text-[#F2C15A]">Lv.{curLv}/{fw.maxLevel}</span>
-                        </div>
-                        <div className="text-[10.5px] text-[#7BE3B0] truncate">{fw.categoryLabel}</div>
-                      </button>
-                      {onUpgradeFormationWeapon && curLv < fw.maxLevel && (
-                        <button
-                          type="button"
-                          onClick={() => setFeedback(onUpgradeFormationWeapon(fw.id))}
-                          className="px-2.5 py-1 rounded bg-[#7C5A2D] hover:bg-[#997039] text-[11px] font-bold text-[#FFF2D4] whitespace-nowrap cursor-pointer shrink-0"
-                        >
-                          강화 (은{cost.gold})
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {section === 'COUNCIL' && (
-            <div className="space-y-3">
-              {/* 일일 내정 집무 */}
-              <div className="grid grid-cols-1 @md:grid-cols-3 gap-2.5">
-                {CITADEL_AFFAIRS.map((aff) => {
-                  const done = Boolean(citadelAffairsUsed[aff.id]);
-                  const y = getCitadelAffairYields(buildings, aff.id, {});
-                  return (
-                    <div
-                      key={aff.id}
-                      className="rounded-lg bg-[#2A1F16] border border-[#664E33] p-3 flex flex-col justify-between gap-2"
-                    >
-                      <div>
-                        <div className="text-xs font-extrabold text-[#FFE5A8]">{aff.name}</div>
-                        <p className="text-[11px] text-[#C8B290] mt-0.5">{aff.description}</p>
-                        <div className="text-[10.5px] font-mono-num text-[#7BE3B0] mt-1">
-                          총 치소 Lv.{totalLv} 기준 산출 · 비용 은화 {y.goldCost}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={done || gold < y.goldCost || !onPerformCitadelAffair}
-                        onClick={() =>
-                          onPerformCitadelAffair && setFeedback(onPerformCitadelAffair(aff.id))
-                        }
-                        className={`w-full py-1.5 rounded text-xs font-bold ${
-                          done
-                            ? 'bg-[#221A13] text-[#7D6C56] cursor-not-allowed'
-                            : gold >= y.goldCost && onPerformCitadelAffair
-                            ? 'bg-[#8C652D] hover:bg-[#A67936] text-[#FFF3D6] cursor-pointer'
-                            : 'bg-[#282018] text-[#7D6C56] cursor-not-allowed'
-                        }`}
-                      >
-                        {done ? '금일 집무 완료' : '집무 실행'}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* 비상 정무 + 방어전 */}
-              <div className="grid grid-cols-1 @md:grid-cols-2 gap-2.5">
-                <div className="rounded-lg bg-[#231A12] border border-[#664E33] p-3 space-y-2">
-                  <div className="flex items-center justify-between text-xs font-bold text-[#FFE5A8]">
-                    <span>민생 비상 정무</span>
-                    <span className="font-mono-num text-[#7BE3B0]">
-                      치안 {citadelPublicOrder} · 민심 {citadelPopularSupport}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {onPerformCitadelCivicAction && (
-                      <>
-                        <button
-                          type="button"
-                          disabled={citadelTaxLevyUsedToday}
-                          onClick={() => setFeedback(onPerformCitadelCivicAction('TAX_LEVY'))}
-                          className={`flex-1 py-1.5 rounded text-xs font-bold ${
-                            citadelTaxLevyUsedToday
-                              ? 'bg-[#221A13] text-[#7D6C56]'
-                              : 'bg-[#7A3528] hover:bg-[#944233] text-[#FFE8DF] cursor-pointer'
-                          }`}
-                        >
-                          {citadelTaxLevyUsedToday ? '징수 완료' : '군자금 징수'}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={citadelReliefUsedToday || wood < 35 || gold < 120}
-                          onClick={() => setFeedback(onPerformCitadelCivicAction('GRAIN_RELIEF'))}
-                          className={`flex-1 py-1.5 rounded text-xs font-bold ${
-                            citadelReliefUsedToday || wood < 35 || gold < 120
-                              ? 'bg-[#221A13] text-[#7D6C56]'
-                              : 'bg-[#2E7D5B] hover:bg-[#38966E] text-white cursor-pointer'
-                          }`}
-                        >
-                          {citadelReliefUsedToday ? '진휼 완료' : '개창 민심 진휼'}
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                <div className="rounded-lg bg-[#2B1815] border border-[#7D3A30] p-3 flex flex-col justify-between gap-2">
-                  <div className="text-xs font-extrabold text-[#FFE3DB]">
-                    {citadelDefenseMission.title}
-                  </div>
-                  {onStartCitadelDefense && (
-                    <button
-                      type="button"
-                      disabled={citadelDefenseDoneToday}
-                      onClick={() => {
-                        onClose();
-                        onStartCitadelDefense(citadelDefenseMission);
-                      }}
-                      className={`w-full py-1.5 rounded text-xs font-bold ${
-                        citadelDefenseDoneToday
-                          ? 'bg-[#221A13] text-[#7D6C56]'
-                          : 'bg-gradient-to-r from-[#B83B28] to-[#8C2418] hover:brightness-110 text-white cursor-pointer'
+                    <span
+                      className={`text-[10px] font-black px-1.5 py-0.5 rounded shrink-0 ${
+                        row.canCraft
+                          ? 'bg-[#193B28] border border-[#5ED098]/60 text-[#86EFAC]'
+                          : 'bg-[#241B14] text-[#7D6C56]'
                       }`}
                     >
-                      {citadelDefenseDoneToday ? '금일 치소 방어전 완료' : '치소 성벽 방어전 출격'}
+                      {row.canCraft ? '가능' : '부족'}
+                    </span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          {/* Right Crafting Anvil Detail */}
+          <div className="@lg:col-span-7 overflow-y-auto p-3.5 sm:p-4 flex flex-col justify-between gap-3 bg-[#1B140E]">
+            {activeRow ? (
+              <div className="space-y-3">
+                {/* Output Result Header */}
+                <div className="rounded-xl bg-gradient-to-r from-[#2A1E14] via-[#221810] to-[#1A130D] border border-[#7E5D36] p-3 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (activeRow.craftKind === 'WORKSHOP' && activeWsRecipe?.outputItemTemplateId) {
+                          inspectItem(activeWsRecipe.outputItemTemplateId);
+                        } else if (activeRow.craftKind === 'MASTER') {
+                          inspectMasterTreasure(undefined, activeRow.refId as MasterTreasureSlotId);
+                        } else if (activeRow.craftKind === 'FORMATION_WPN') {
+                          inspectFormationWeapon(activeRow.refId as FormationWeaponId);
+                        } else if (activeRow.craftKind === 'ORB') {
+                          inspectOrb('LEGENDARY');
+                        } else {
+                          inspectGeneric({
+                            title: activeRow.name,
+                            subtitle: activeRow.subtitle,
+                            imageUrl: activeRow.imageUrl,
+                            summary: activeLifeRecipe?.description ?? activeWsRecipe?.subtitle ?? activeRow.subtitle,
+                          });
+                        }
+                      }}
+                      title="제작품 상세 보기"
+                      className="shrink-0 cursor-pointer hover:scale-105 transition-transform rounded-lg"
+                    >
+                      <ItemArt
+                        src={activeRow.imageUrl || undefined}
+                        name={activeRow.name}
+                        rarity={activeRow.rarity}
+                        slot={activeRow.slot}
+                        weaponType={activeRow.weaponType}
+                        size="md"
+                      />
+                    </button>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span
+                          className="px-1.5 py-0.5 rounded text-[10px] font-black border"
+                          style={{
+                            color: RARITY_BADGE[activeRow.rarity].color,
+                            backgroundColor: RARITY_BADGE[activeRow.rarity].bg,
+                            borderColor: RARITY_BADGE[activeRow.rarity].border,
+                          }}
+                        >
+                          {RARITY_BADGE[activeRow.rarity].label}
+                        </span>
+                        <h3 className="text-sm sm:text-base font-black text-[#FFE9BE] truncate">
+                          {activeRow.name}
+                        </h3>
+                      </div>
+                      <p className="text-[11px] text-[#CEB894] mt-0.5">
+                        {activeLifeRecipe?.description ?? activeWsRecipe?.subtitle ?? activeRow.subtitle}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Success / Great-Success Probabilities Bar (Lineage W Style) */}
+                <div className="rounded-lg bg-[#140F0A] border border-[#513D27] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <div className="flex items-center gap-3 font-mono-num">
+                    <span className="text-[#86EFAC] font-bold">
+                      제작 성공률: 100%
+                    </span>
+                    {activeLifeMods ? (
+                      <>
+                        <span className="text-[#F5D689] font-bold">
+                          대성공(명품 +1개): {activeLifeMods.masterworkChancePct}%
+                        </span>
+                        <span className="text-[#93C5FD] font-bold">
+                          상등품: {activeLifeMods.fineChancePct}%
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-[#DFCAA2]">
+                        확정 단조 · 실패 없음
+                      </span>
+                    )}
+                  </div>
+                  {activeRow.craftKind === 'MASTER' && onInvestMasterForge && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const msg = onInvestMasterForge();
+                        setFeedback({ ok: !msg.includes('부족') && !msg.includes('최대'), text: msg });
+                      }}
+                      className="px-2.5 py-1 rounded bg-[#6E4F27] hover:bg-[#8A6332] border border-[#DFB468] text-[10.5px] font-bold text-[#FFF2D4] cursor-pointer"
+                    >
+                      명장 공방 투자 ({citadelMasterForgeInvestment}/{MAX_CITADEL_MASTER_FORGE_INVESTMENT})
                     </button>
                   )}
                 </div>
-              </div>
 
-              {citadelActiveIncidentId && !citadelIncidentResolvedToday && onResolveCitadelIncident && (
-                (() => {
-                  const inc =
-                    CITADEL_RPG_INCIDENTS.find((i) => i.id === citadelActiveIncidentId) ??
-                    CITADEL_RPG_INCIDENTS[0];
-                  return (
-                    <div className="rounded-lg bg-[#241A12] border border-[#D4A853]/70 p-3 flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <div className="text-xs font-bold text-[#FFE5A8]">
-                          [금일 돌발 사건] {inc.title}
+                {/* Crafter Selector for Life Recipes */}
+                {activeRow.craftKind === 'LIFE' && heroList.length > 0 && (
+                  <div className="rounded-lg bg-[#140F0A] border border-[#513D27] p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-[#DFCAA2]">담당 제작 장수 (대성공 확률 보너스)</span>
+                    <select
+                      value={crafterHeroId}
+                      onChange={(e) => setCrafterHeroId(e.target.value)}
+                      className="px-2.5 py-1 rounded bg-[#231A12] border border-[#6E5436] text-xs text-[#FFF0CE]"
+                    >
+                      {heroList.map((h) => (
+                        <option key={h.id} value={h.id}>
+                          {HERO_TEMPLATES[h.id]?.name ?? h.id} (Lv.{h.level})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {/* Material Slots Grid */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs font-extrabold text-[#FFE4A0]">
+                    <span>필요 재료 슬롯 (보유 / 필요)</span>
+                    {(activeRow.craftKind === 'WEAPON_MAT' || activeRow.craftKind === 'ORB') && (
+                      <div className="flex items-center gap-1 font-mono-num">
+                        <button
+                          type="button"
+                          onClick={() => setBatchQty(1)}
+                          className={`px-2 py-0.5 rounded border text-[11px] cursor-pointer ${
+                            batchQty === 1 ? 'bg-[#6E4F27] border-[#DFB468] text-white' : 'bg-[#17110B] border-[#4A3825] text-[#B8A27E]'
+                          }`}
+                        >
+                          ×1
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setBatchQty(5)}
+                          className={`px-2 py-0.5 rounded border text-[11px] cursor-pointer ${
+                            batchQty === 5 ? 'bg-[#6E4F27] border-[#DFB468] text-white' : 'bg-[#17110B] border-[#4A3825] text-[#B8A27E]'
+                          }`}
+                        >
+                          ×5
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {selectedMaterialSlots.map((slot) => {
+                      const ok = slot.have >= slot.need;
+                      return (
+                        <div
+                          key={slot.label}
+                          className={`rounded-lg border p-2 flex items-center justify-between gap-2 ${
+                            ok
+                              ? 'bg-[#132018] border-[#3F7356]'
+                              : 'bg-[#241414] border-[#783630]'
+                          }`}
+                        >
+                          <span className="text-[11px] font-bold text-[#F5E6CA] truncate">
+                            {slot.label}
+                          </span>
+                          <span
+                            className={`text-[11px] font-mono-num font-black tabular-nums shrink-0 ${
+                              ok ? 'text-[#7BE3B0]' : 'text-[#FCA5A5]'
+                            }`}
+                          >
+                            {slot.have.toLocaleString()}/{slot.need.toLocaleString()}
+                          </span>
                         </div>
-                        <div className="text-[11px] text-[#C8B290]">{inc.description}</div>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setFeedback(onResolveCitadelIncident('A'))}
-                          className="px-2.5 py-1 rounded bg-[#7C5A2D] hover:bg-[#997039] text-xs font-bold text-[#FFF2D4] cursor-pointer"
-                        >
-                          {inc.optionA.label}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setFeedback(onResolveCitadelIncident('B'))}
-                          className="px-2.5 py-1 rounded bg-[#27405A] hover:bg-[#325478] text-xs font-bold text-[#D9ECFF] cursor-pointer"
-                        >
-                          {inc.optionB.label}
-                        </button>
-                      </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Owned Master Treasures Quick Enhance/Equip (when MASTER selected) */}
+                {activeRow.craftKind === 'MASTER' && masterTreasures.length > 0 && (
+                  <div className="rounded-lg bg-[#140F0A] border border-[#513D27] p-2.5 space-y-1.5">
+                    <div className="text-[11px] font-extrabold text-[#F5D689]">
+                      보유 명장 보물 장착 · 연마 ({masterTreasures.length}점)
                     </div>
-                  );
-                })()
-              )}
-            </div>
-          )}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-32 overflow-y-auto pr-1">
+                      {masterTreasures.map((mt) => {
+                        const isEq = equippedMasterTreasures[mt.slotId] === mt.instanceId;
+                        const enhCost = getMasterTreasureEnhanceCost(mt);
+                        const st = getMasterTreasureEffectiveStats(mt);
+                        return (
+                          <div
+                            key={mt.instanceId}
+                            className="p-2 rounded bg-[#1E1610] border border-[#4D3B28] flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-[11px] font-bold text-[#FFF0CE] truncate">
+                                {mt.name} +{mt.enhancementLevel}
+                              </div>
+                              <div className="text-[10px] text-[#9BE8BA]">
+                                공+{st.atk} 방+{st.def} 병력+{st.hp}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              {onEquipMasterTreasure && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const msg = onEquipMasterTreasure(mt.slotId, isEq ? undefined : mt.instanceId);
+                                    setFeedback({ ok: true, text: msg });
+                                  }}
+                                  className="px-2 py-0.5 rounded bg-[#4A3620] hover:bg-[#61472A] text-[10px] font-bold text-[#FFE4A0] cursor-pointer"
+                                >
+                                  {isEq ? '해제' : '장착'}
+                                </button>
+                              )}
+                              {onEnhanceMasterTreasure && enhCost && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const msg = onEnhanceMasterTreasure(mt.instanceId);
+                                    setFeedback({ ok: !msg.includes('부족'), text: msg });
+                                  }}
+                                  className="px-2 py-0.5 rounded bg-[#244A34] hover:bg-[#2F6144] text-[10px] font-bold text-[#D1FAE5] cursor-pointer"
+                                >
+                                  연마
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Existing Orbs Overview when ORB selected */}
+                {activeRow.craftKind === 'ORB' && (
+                  <div className="flex flex-wrap items-center gap-1.5 rounded-lg bg-[#140F0A] border border-[#513D27] p-2">
+                    {ORB_GRADES.map((g) => (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => inspectOrb(g)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#1E1426] border border-[#5B3D78] text-[10.5px] font-bold text-[#E9D5FF] cursor-pointer"
+                      >
+                        <OrbArt grade={g} size="xs" />
+                        <span>{normOrbs[g]}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="py-12 text-center text-xs text-[#9E8B70]">
+                좌측 목록에서 제작할 도안을 선택하세요.
+              </div>
+            )}
+
+            {/* Bottom Lineage W Craft Action Bar */}
+            {activeRow && (
+              <div className="pt-3 border-t border-[#4B3824] flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[11px] text-[#C8B290]">
+                  {activeRow.canCraft
+                    ? '모든 제작 재료가 준비되었습니다.'
+                    : activeRow.reason ?? '제작 재료 또는 치소 조건을 확인하세요.'}
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onJumpToCitadelTab(activeRow.craftKind === 'LIFE' ? 'ECONOMY' : 'CRAFT');
+                    }}
+                    className="px-3 py-2 rounded-lg bg-[#2B2016] hover:bg-[#3A2B1D] border border-[#725737] text-xs font-bold text-[#DFCAA2] cursor-pointer"
+                  >
+                    상세 공방 보기
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="craft-execute-btn"
+                    disabled={!activeRow.canCraft}
+                    onClick={executeActiveCraft}
+                    className={`px-6 py-2.5 rounded-lg text-xs sm:text-sm font-black tracking-wide transition-all whitespace-nowrap ${
+                      activeRow.canCraft
+                        ? 'bg-gradient-to-b from-[#E5B85C] via-[#C69032] to-[#98681B] hover:brightness-110 border border-[#FFF0C4] text-[#17110A] shadow-[0_6px_18px_rgba(229,184,92,0.35)] cursor-pointer'
+                        : 'bg-[#2A2018] border border-[#493827] text-[#786853] cursor-not-allowed'
+                    }`}
+                  >
+                    제작하기
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>
   );
 };
 
+export const ChisoCraftModal = ChisoGijingakModal;
+
 /* ============================================================================
- * 5. 선오 (선오 · 태학 · 군현 파견 · 지휘 군령 · 마구) 중첩 메뉴 모달
+ * 5. 생활 (선오 + 통합국정 병합: 통합국정 · 가문 태학 · 군현 파견 · 지휘 군령 · 마구)
  * ========================================================================== */
 interface ChisoSeonoModalProps {
-  initialSection: 'TAEHAK' | 'DISPATCH' | 'COMMAND' | 'STABLE';
+  initialSection: 'GOVERNANCE' | 'TAEHAK' | 'DISPATCH' | 'COMMAND' | 'STABLE';
+  day?: number;
   gold: number;
+  wood?: number;
   food: number;
   buildings: Record<BuildingId, number>;
   roster: Record<string, HeroInstance>;
@@ -2604,6 +3019,29 @@ interface ChisoSeonoModalProps {
   citadelPolicy: CitadelPolicyId;
   citadelReadinessStance: CitadelReadinessStanceId;
   activeCitadelStratagemOp: CitadelStratagemOpId | null;
+  strategyTechLevels?: Record<string, number>;
+  conqueredProvinceIds?: string[];
+  provinceStates?: Record<string, ProvinceControlState>;
+  rebelliousProvinceIds?: string[];
+  nationalPolicyId?: NationalPolicyId;
+  nationalPolicyCooldownDays?: number;
+  taxRateTier?: NationalTaxRateTier;
+  monarchHeroId?: string | null;
+  chancellorHeroId?: string | null;
+  citadelCouncilStrategistId?: string;
+  citadelPublicOrder?: number;
+  citadelPopularSupport?: number;
+  nationalMilitary?: NationalMilitaryState;
+  lastDailyLedger?: NationalDailyLedger | null;
+  nationalOverview?: NationalOverviewSummary;
+  onAssignHeroDomesticJob?: (heroId: string, jobId: HeroJobId | null) => { ok: boolean; message: string };
+  onAppointHighOffice?: (role: 'MONARCH' | 'CHANCELLOR', heroId: string | null) => { ok: boolean; message: string };
+  onEnactNationalPolicy?: (policyId: NationalPolicyId) => { ok: boolean; message: string };
+  onChangeTaxRateTier?: (tier: NationalTaxRateTier) => { ok: boolean; message: string };
+  onConscriptTroops?: (batchSize?: number) => { ok: boolean; message: string };
+  onDrillTroops?: () => { ok: boolean; message: string };
+  onAppointProvinceGovernor?: (provinceId: string, heroId: string | null) => { ok: boolean; message: string };
+  onUpgradeProvinceSector?: (provinceId: string, sector: 'AGRICULTURE' | 'COMMERCE') => { ok: boolean; message: string };
   onEducateChildAtTaehak?: (lineageId: string, curriculumId?: TaehakCurriculumId) => string;
   onAssignCitadelDispatch?: (missionId: CitadelDispatchMissionId, heroId: string) => string;
   onCancelCitadelDispatch?: (heroId: string) => string;
@@ -2615,13 +3053,15 @@ interface ChisoSeonoModalProps {
   onFeedHorse?: (horseId: string) => void;
   onFeedHorseWithFood?: (horseId: string) => string;
   onOpenInteraction?: () => void;
-  onJumpToCitadelTab: (tab: 'MAP' | 'COUNCIL' | 'STRATEGY' | 'STABLE') => void;
+  onJumpToCitadelTab: (tab: 'MAP' | 'COUNCIL' | 'STRATEGY' | 'STABLE' | 'GOVERNANCE' | 'ECONOMY') => void;
   onClose: () => void;
 }
 
 export const ChisoSeonoModal: React.FC<ChisoSeonoModalProps> = ({
   initialSection,
+  day = 1,
   gold,
+  wood = 0,
   food,
   buildings,
   roster,
@@ -2633,6 +3073,29 @@ export const ChisoSeonoModal: React.FC<ChisoSeonoModalProps> = ({
   citadelPolicy,
   citadelReadinessStance,
   activeCitadelStratagemOp,
+  strategyTechLevels = {},
+  conqueredProvinceIds = [],
+  provinceStates,
+  rebelliousProvinceIds = [],
+  nationalPolicyId = 'ENCOURAGE_FARMING',
+  nationalPolicyCooldownDays = 0,
+  taxRateTier = 'NORMAL',
+  monarchHeroId,
+  chancellorHeroId,
+  citadelCouncilStrategistId,
+  citadelPublicOrder = 75,
+  citadelPopularSupport = 75,
+  nationalMilitary,
+  lastDailyLedger,
+  nationalOverview,
+  onAssignHeroDomesticJob,
+  onAppointHighOffice,
+  onEnactNationalPolicy,
+  onChangeTaxRateTier,
+  onConscriptTroops,
+  onDrillTroops,
+  onAppointProvinceGovernor,
+  onUpgradeProvinceSector,
   onEducateChildAtTaehak,
   onAssignCitadelDispatch,
   onCancelCitadelDispatch,
@@ -2648,7 +3111,7 @@ export const ChisoSeonoModal: React.FC<ChisoSeonoModalProps> = ({
   onClose,
 }) => {
   const { inspectHorse } = useDetailInspect();
-  const [section, setSection] = useState<'TAEHAK' | 'DISPATCH' | 'COMMAND' | 'STABLE'>(
+  const [section, setSection] = useState<'GOVERNANCE' | 'TAEHAK' | 'DISPATCH' | 'COMMAND' | 'STABLE'>(
     initialSection
   );
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -2666,13 +3129,13 @@ export const ChisoSeonoModal: React.FC<ChisoSeonoModalProps> = ({
       <div
         data-testid="chiso-seono-modal"
         onClick={(e) => e.stopPropagation()}
-        className="@container w-full max-w-4xl max-h-[92%] flex flex-col rounded-xl bg-gradient-to-b from-[#2E2218] via-[#261C14] to-[#1D150F] border-2 border-[#8D6E45] shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden text-[#F4E6CE]"
+        className="@container w-full max-w-5xl max-h-[92%] flex flex-col rounded-xl bg-gradient-to-b from-[#2E2218] via-[#261C14] to-[#1D150F] border-2 border-[#8D6E45] shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden text-[#F4E6CE]"
       >
         <div className="shrink-0 flex items-center justify-between px-3 py-2 sm:px-4 sm:py-2.5 bg-gradient-to-r from-[#2A1E15] via-[#3A2B1E] to-[#2A1E15] border-b border-[#7B5D38]">
           <div className="flex items-center gap-2 min-w-0">
-            <BookOpen className="w-4 h-4 text-[#F2C15A] shrink-0" />
+            <Landmark className="w-4 h-4 text-[#F2C15A] shrink-0" />
             <h2 className="text-sm sm:text-lg font-extrabold text-[#FFE9BE] font-display truncate">
-              선오 · 가문 태학 · 지휘 군령 · 마구간
+              생활 · 통합국정 · 가문 태학 · 지휘 · 마구
             </h2>
           </div>
           <button
@@ -2689,15 +3152,17 @@ export const ChisoSeonoModal: React.FC<ChisoSeonoModalProps> = ({
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full">
             {(
               [
-                { id: 'TAEHAK', label: '선오 · 가문 태학' },
+                { id: 'GOVERNANCE', label: '통합국정 (인사·내정·군정·영토)' },
+                { id: 'TAEHAK', label: '생활 · 가문 태학' },
                 { id: 'DISPATCH', label: '군현 파견 · 군량 배급' },
-                { id: 'COMMAND', label: '지휘 스킬 · 군령·정책' },
+                { id: 'COMMAND', label: '지휘 스킬 · 군령 · 정책' },
                 { id: 'STABLE', label: `마구 · 군마 (${horses.length}필)` },
               ] as const
             ).map((t) => (
               <button
                 key={t.id}
                 type="button"
+                data-testid={`seono-tab-${t.id.toLowerCase()}`}
                 onClick={() => setSection(t.id)}
                 className={`px-3 py-1.5 rounded text-xs font-bold whitespace-nowrap cursor-pointer ${
                   section === t.id
@@ -2715,18 +3180,20 @@ export const ChisoSeonoModal: React.FC<ChisoSeonoModalProps> = ({
             onClick={() => {
               onClose();
               onJumpToCitadelTab(
-                section === 'COMMAND'
+                section === 'GOVERNANCE'
+                  ? 'GOVERNANCE'
+                  : section === 'COMMAND'
                   ? 'STRATEGY'
                   : section === 'STABLE'
                   ? 'STABLE'
                   : section === 'DISPATCH'
                   ? 'COUNCIL'
-                  : 'MAP'
+                  : 'ECONOMY'
               );
             }}
             className="px-3 py-1 rounded bg-[#3B2B1C] hover:bg-[#523B26] border border-[#9E7843] text-xs font-bold text-[#F5D689] cursor-pointer whitespace-nowrap"
           >
-            상세 탭으로 이동 →
+            정청 상세 탭에서 보기 →
           </button>
         </div>
 
@@ -2737,6 +3204,40 @@ export const ChisoSeonoModal: React.FC<ChisoSeonoModalProps> = ({
         )}
 
         <div className="flex-1 min-h-0 overflow-y-auto p-3.5 @xl:p-4 space-y-3">
+          {section === 'GOVERNANCE' && nationalOverview && (
+            <CitadelGovernancePanel
+              day={day}
+              gold={gold}
+              wood={wood}
+              food={food}
+              buildings={buildings}
+              roster={roster}
+              strategyTechLevels={strategyTechLevels}
+              conqueredProvinceIds={conqueredProvinceIds}
+              provinceStates={provinceStates}
+              rebelliousProvinceIds={rebelliousProvinceIds}
+              nationalPolicyId={nationalPolicyId}
+              nationalPolicyCooldownDays={nationalPolicyCooldownDays}
+              taxRateTier={taxRateTier}
+              monarchHeroId={monarchHeroId}
+              chancellorHeroId={chancellorHeroId}
+              citadelCouncilStrategistId={citadelCouncilStrategistId}
+              citadelPublicOrder={citadelPublicOrder}
+              citadelPopularSupport={citadelPopularSupport}
+              nationalMilitary={nationalMilitary}
+              lastDailyLedger={lastDailyLedger}
+              overview={nationalOverview}
+              onAssignHeroDomesticJob={onAssignHeroDomesticJob}
+              onAppointHighOffice={onAppointHighOffice}
+              onEnactNationalPolicy={onEnactNationalPolicy}
+              onChangeTaxRateTier={onChangeTaxRateTier}
+              onConscriptTroops={onConscriptTroops}
+              onDrillTroops={onDrillTroops}
+              onAppointProvinceGovernor={onAppointProvinceGovernor}
+              onUpgradeProvinceSector={onUpgradeProvinceSector}
+            />
+          )}
+
           {section === 'TAEHAK' && (
             <div className="space-y-3">
               <div className="rounded-lg bg-[#231A12] border border-[#6E5436] p-3 flex flex-wrap items-center justify-between gap-2">

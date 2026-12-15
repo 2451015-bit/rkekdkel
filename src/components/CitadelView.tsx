@@ -201,10 +201,8 @@ import { OrbArt } from './OrbArt';
 import { TreasureDetailModal, TreasureSkillModal } from './TreasureModals';
 import {
   ChisoGijingakModal,
-  ChisoMarketModal,
   ChisoNationalRelicModal,
   ChisoSeonoModal,
-  ChisoWarehouseModal,
 } from './ChisoModals';
 import { useDetailInspect } from '../context/DetailInspectContext';
 
@@ -682,14 +680,14 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
     tabNonce > 0 && initialTab ? 'DETAIL' : 'PANORAMA'
   );
   const [activeChisoModal, setActiveChisoModal] = useState<
-    null | 'MARKET' | 'GUKGI' | 'WAREHOUSE' | 'GIJINGAK' | 'SEONO'
+    null | 'GUKGI' | 'GIJINGAK' | 'SEONO'
   >(null);
   const [gijingakInitialSection, setGijingakInitialSection] = useState<
-    'TREASURE' | 'WORKSHOP' | 'COUNCIL'
+    'TREASURE' | 'WORKSHOP' | 'COUNCIL' | 'MYTHIC' | 'LIFE' | 'FORGE'
   >('WORKSHOP');
   const [seonoInitialSection, setSeonoInitialSection] = useState<
-    'TAEHAK' | 'DISPATCH' | 'COMMAND' | 'STABLE'
-  >('TAEHAK');
+    'GOVERNANCE' | 'TAEHAK' | 'DISPATCH' | 'COMMAND' | 'STABLE'
+  >('GOVERNANCE');
   const [showSettingsMenu, setShowSettingsMenu] = useState(false);
   const [showBenefitMenu, setShowBenefitMenu] = useState(false);
   const [promoSlide, setPromoSlide] = useState(0);
@@ -1008,11 +1006,14 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
       onClick: () => setActiveChisoModal('GUKGI'),
     },
     {
-      title: '군사시장 특가',
-      subtitle: '교본·두강주·제련석·명장 보급',
-      badge: `위명 ${fame}`,
-      actionLabel: '시장 열기',
-      onClick: () => setActiveChisoModal('MARKET'),
+      title: '생활·통합국정',
+      subtitle: `직무 ${nationalOverview.assignedJobCount}명 · ${nationalOverview.policyName}`,
+      badge: `민심 ${govMetrics.popularSupport}`,
+      actionLabel: '생활 열기',
+      onClick: () => {
+        setSeonoInitialSection('GOVERNANCE');
+        setActiveChisoModal('SEONO');
+      },
     },
   ];
   const activePromo = promoSlides[promoSlide % promoSlides.length];
@@ -1024,26 +1025,6 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
 
   const renderChisoModals = () => (
     <>
-      {activeChisoModal === 'MARKET' && (
-        <ChisoMarketModal
-          day={day}
-          gold={gold}
-          fame={fame}
-          refinementStones={refinementStones}
-          classManuals={classManuals}
-          giftWine={giftWine}
-          horseItems={horseItems}
-          buildings={buildings}
-          onBuyItem={onBuyItem}
-          onBuySupply={onBuySupply}
-          onBuyHorseItem={onBuyHorseItem}
-          onBuyHonorBundle={onBuyHonorBundle}
-          onExecuteMerchantTrade={onExecuteMerchantTrade}
-          onOpenArmory={() => onOpenTab?.('ARMORY')}
-          onClose={() => setActiveChisoModal(null)}
-        />
-      )}
-
       {activeChisoModal === 'GUKGI' && (
         <ChisoNationalRelicModal
           gold={gold}
@@ -1061,46 +1042,6 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
           onResearchTech={onResearchTech}
           onUpgradeBuilding={onUpgradeBuilding}
           onOpenTechModal={onOpenTechModal}
-          onOpenTroopHall={() => onOpenTab?.('TROOP_HALL')}
-          onClose={() => setActiveChisoModal(null)}
-        />
-      )}
-
-      {activeChisoModal === 'WAREHOUSE' && (
-        <ChisoWarehouseModal
-          gold={gold}
-          wood={wood}
-          iron={iron}
-          stone={stone}
-          food={food}
-          herbs={herbs}
-          refinementStones={refinementStones}
-          promotionSeals={promotionSeals}
-          classManuals={classManuals}
-          giftWine={giftWine}
-          recruitTickets={recruitTickets}
-          masterBooks={masterBooks}
-          warlordFactionTokens={warlordFactionTokens}
-          trainingTokens={trainingTokens}
-          inventory={inventory}
-          roster={roster}
-          heroMaterials={heroMaterials}
-          citadelWorkshopMaterials={citadelWorkshopMaterials}
-          weaponCraftMaterials={weaponCraftMaterials}
-          masterTreasureMaterials={masterTreasureMaterials}
-          orbBag={normalizedOrbBag}
-          horseItems={horseItems}
-          droppedMilitaryBooks={droppedMilitaryBooks}
-          storedSkillBooks={storedSkillBooks}
-          dismantledSkillFragments={dismantledSkillFragments}
-          onEquipItem={onEquipItem}
-          onConsumeMilitaryBook={onConsumeMilitaryBook}
-          onUseStoredSkillBook={onUseStoredSkillBook}
-          onDismantleSkillBook={onDismantleSkillBook}
-          onConvertSkillFragments={onConvertSkillFragments}
-          onOpenWarehouse={(sub) =>
-            onOpenWarehouse ? onOpenWarehouse(sub) : onOpenTab?.('WAREHOUSE')
-          }
           onClose={() => setActiveChisoModal(null)}
         />
       )}
@@ -1112,9 +1053,12 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
           wood={wood}
           iron={iron}
           stone={stone}
+          food={food}
+          herbs={herbs}
           refinementStones={refinementStones}
           buildings={buildings}
           roster={roster}
+          citadelWorkshopMaterials={citadelWorkshopMaterials}
           citadelMasterForgeInvestment={citadelMasterForgeInvestment}
           masterTreasureMaterials={masterTreasureMaterials}
           masterTreasures={masterTreasures}
@@ -1122,15 +1066,9 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
           weaponCraftMaterials={weaponCraftMaterials}
           formationWeaponLevels={formationWeaponLevels}
           orbBag={normalizedOrbBag}
-          citadelAffairsUsed={citadelAffairsUsed}
-          citadelTaxLevyUsedToday={citadelTaxLevyUsedToday}
-          citadelReliefUsedToday={citadelReliefUsedToday}
-          citadelDefenseDoneToday={citadelDefenseDoneToday}
-          citadelActiveIncidentId={citadelActiveIncidentId}
-          citadelIncidentResolvedToday={citadelIncidentResolvedToday}
-          citadelDefenseMission={citadelDefenseMission}
-          citadelPublicOrder={govMetrics.publicOrder}
-          citadelPopularSupport={govMetrics.popularSupport}
+          fullSave={fullSave}
+          onCraftWorkshopRecipe={onCraftWorkshopRecipe}
+          onCraftLifeItem={onCraftLifeItem}
           onInvestMasterForge={onInvestMasterForge}
           onCraftMasterTreasure={onCraftMasterTreasure}
           onEnhanceMasterTreasure={onEnhanceMasterTreasure}
@@ -1138,10 +1076,6 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
           onProduceOrbs={onProduceOrbs}
           onCraftWeaponMaterial={onCraftWeaponMaterial}
           onUpgradeFormationWeapon={onUpgradeFormationWeapon}
-          onPerformCitadelAffair={onPerformCitadelAffair}
-          onPerformCitadelCivicAction={onPerformCitadelCivicAction}
-          onResolveCitadelIncident={onResolveCitadelIncident}
-          onStartCitadelDefense={onStartCitadelDefense}
           onJumpToCitadelTab={(tab) => jumpToDetailTab(tab)}
           onClose={() => setActiveChisoModal(null)}
         />
@@ -1150,7 +1084,9 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
       {activeChisoModal === 'SEONO' && (
         <ChisoSeonoModal
           initialSection={seonoInitialSection}
+          day={day}
           gold={gold}
+          wood={wood}
           food={food}
           buildings={buildings}
           roster={roster}
@@ -1162,6 +1098,29 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
           citadelPolicy={citadelPolicy}
           citadelReadinessStance={citadelReadinessStance}
           activeCitadelStratagemOp={activeCitadelStratagemOp}
+          strategyTechLevels={strategyTechLevels}
+          conqueredProvinceIds={conqueredProvinceIds}
+          provinceStates={provinceStates}
+          rebelliousProvinceIds={rebelliousProvinceIds}
+          nationalPolicyId={nationalPolicyId}
+          nationalPolicyCooldownDays={nationalPolicyCooldownDays}
+          taxRateTier={taxRateTier}
+          monarchHeroId={monarchHeroId}
+          chancellorHeroId={chancellorHeroId}
+          citadelCouncilStrategistId={citadelCouncilStrategistId}
+          citadelPublicOrder={citadelPublicOrder}
+          citadelPopularSupport={citadelPopularSupport}
+          nationalMilitary={nationalMilitary}
+          lastDailyLedger={lastDailyLedger}
+          nationalOverview={nationalOverview}
+          onAssignHeroDomesticJob={onAssignHeroDomesticJob}
+          onAppointHighOffice={onAppointHighOffice}
+          onEnactNationalPolicy={onEnactNationalPolicy}
+          onChangeTaxRateTier={onChangeTaxRateTier}
+          onConscriptTroops={onConscriptTroops}
+          onDrillTroops={onDrillTroops}
+          onAppointProvinceGovernor={onAppointProvinceGovernor}
+          onUpgradeProvinceSector={onUpgradeProvinceSector}
           onEducateChildAtTaehak={onEducateChildAtTaehak}
           onAssignCitadelDispatch={onAssignCitadelDispatch}
           onCancelCitadelDispatch={onCancelCitadelDispatch}
@@ -1382,10 +1341,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                   <button
                     type="button"
                     data-testid="chiso-quick-council"
-                    onClick={() => {
-                      setGijingakInitialSection('COUNCIL');
-                      setActiveChisoModal('GIJINGAK');
-                    }}
+                    onClick={() => jumpToDetailTab('COUNCIL')}
                     className="px-2 @xl:px-2.5 py-1 rounded bg-[#2B2016]/92 hover:bg-[#3F2E1F] border border-[#8C6A3D] text-[11px] font-bold text-[#FFE7B3] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer shadow"
                   >
                     <Castle className="w-3 h-3 text-[#F2C15A]" />
@@ -1426,13 +1382,19 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                     label: '은화',
                     val: gold,
                     icon: <Coins className="w-3 h-3 @xl:w-3.5 @xl:h-3.5 text-[#F2C15A]" />,
-                    plus: () => setActiveChisoModal('MARKET'),
+                    plus: () => {
+                      setSeonoInitialSection('GOVERNANCE');
+                      setActiveChisoModal('SEONO');
+                    },
                   },
                   {
                     label: '제련석',
                     val: refinementStones,
                     icon: <Sparkles className="w-3 h-3 @xl:w-3.5 @xl:h-3.5 text-[#7BE3B0]" />,
-                    plus: () => setActiveChisoModal('MARKET'),
+                    plus: () => {
+                      setGijingakInitialSection('MYTHIC');
+                      setActiveChisoModal('GIJINGAK');
+                    },
                   },
                   {
                     label: '등용패',
@@ -1444,7 +1406,10 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                     label: '군량',
                     val: food,
                     icon: <Wheat className="w-3 h-3 @xl:w-3.5 @xl:h-3.5 text-[#E5B85C]" />,
-                    plus: () => setActiveChisoModal('GIJINGAK'),
+                    plus: () => {
+                      setGijingakInitialSection('LIFE');
+                      setActiveChisoModal('GIJINGAK');
+                    },
                   },
                 ].map((res) => (
                   <button
@@ -1465,7 +1430,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                 ))}
               </div>
 
-              {/* 6 Action Icons (서황편 / 혜택 / 전령 / 임무 / 이벤트 / 상점) */}
+              {/* 5 Action Icons (서황편 / 혜택 / 전령 / 임무 / 이벤트) */}
               <div className="relative flex items-center justify-between @lg:justify-end gap-1 @xl:gap-1.5 overflow-x-auto no-scrollbar">
                 {[
                   {
@@ -1496,8 +1461,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                       if (pendingImperialEventId && onOpenEventModal) {
                         onOpenEventModal();
                       } else {
-                        setGijingakInitialSection('COUNCIL');
-                        setActiveChisoModal('GIJINGAK');
+                        jumpToDetailTab('COUNCIL');
                       }
                     },
                   },
@@ -1513,12 +1477,6 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                     icon: <Flag className="w-3.5 h-3.5 @xl:w-4 @xl:h-4 text-[#F5B041]" />,
                     onClick: () =>
                       onOpenUnification ? onOpenUnification() : onOpenTab?.('EXPEDITION'),
-                  },
-                  {
-                    id: 'shop',
-                    label: '상점',
-                    icon: <Store className="w-3.5 h-3.5 @xl:w-4 @xl:h-4 text-[#FFE4A0]" />,
-                    onClick: () => setActiveChisoModal('MARKET'),
                   },
                 ].map((btn) => (
                   <button
@@ -1668,35 +1626,29 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             {[
               {
                 id: 'treasure_vault',
-                label: '보물창고',
-                posClass: compactLandscape ? 'left-[8%] top-[44%]' : 'left-[8%] top-[44%]',
+                label: '명장보물',
+                posClass: compactLandscape ? 'left-[10%] top-[44%]' : 'left-[10%] top-[44%]',
                 onClick: () => {
                   setGijingakInitialSection('TREASURE');
                   setActiveChisoModal('GIJINGAK');
                 },
               },
               {
-                id: 'market',
-                label: '군사시장',
-                posClass: compactLandscape ? 'left-[21%] top-[30%]' : 'left-[22%] top-[30%]',
-                onClick: () => setActiveChisoModal('MARKET'),
-              },
-              {
                 id: 'training',
                 label: '연무장',
-                posClass: compactLandscape ? 'left-[35%] top-[58%]' : 'left-[35%] top-[20%]',
+                posClass: compactLandscape ? 'left-[28%] top-[54%]' : 'left-[28%] top-[24%]',
                 onClick: () => onOpenTab?.('TRAINING_GROUND'),
               },
               {
                 id: 'gukgi',
                 label: '국기',
-                posClass: compactLandscape ? 'left-[48%] top-[32%]' : 'left-[49%] top-[48%]',
+                posClass: compactLandscape ? 'left-[46%] top-[32%]' : 'left-[46%] top-[46%]',
                 onClick: () => setActiveChisoModal('GUKGI'),
               },
               {
                 id: 'gijingak',
-                label: '기진각',
-                posClass: compactLandscape ? 'left-[62%] top-[56%]' : 'left-[63%] top-[24%]',
+                label: '제작',
+                posClass: compactLandscape ? 'left-[63%] top-[56%]' : 'left-[63%] top-[24%]',
                 onClick: () => {
                   setGijingakInitialSection('WORKSHOP');
                   setActiveChisoModal('GIJINGAK');
@@ -1704,17 +1656,17 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
               },
               {
                 id: 'seono',
-                label: '선오',
-                posClass: compactLandscape ? 'left-[75%] top-[44%]' : 'left-[77%] top-[44%]',
+                label: '생활',
+                posClass: compactLandscape ? 'left-[77%] top-[42%]' : 'left-[77%] top-[44%]',
                 onClick: () => {
-                  setSeonoInitialSection('TAEHAK');
+                  setSeonoInitialSection('GOVERNANCE');
                   setActiveChisoModal('SEONO');
                 },
               },
               {
                 id: 'recruit',
                 label: '모집',
-                posClass: compactLandscape ? 'left-[89%] top-[62%]' : 'left-[90%] top-[54%]',
+                posClass: compactLandscape ? 'left-[90%] top-[60%]' : 'left-[90%] top-[54%]',
                 onClick: () => onOpenRecruit?.(),
               },
             ].map((b) => (
@@ -1739,7 +1691,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             ))}
           </div>
 
-          {/* Bottom Control Dock (좌측 정청·극본 메달리온 / 중앙 5대 메뉴 / 우측 녹색 출정 메달리온) */}
+          {/* Bottom Control Dock (좌측 정청·극본 메달리온 / 중앙 주요 메뉴 / 우측 녹색 출정 메달리온) */}
           <div
             className={`relative z-20 flex items-end justify-between gap-2 ${
               compactLandscape ? 'px-2.5 pb-2 pt-1' : 'px-2.5 @xl:px-5 pb-3 pt-2'
@@ -1762,7 +1714,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
               </span>
             </button>
 
-            {/* Bottom-Center 5 Bronze Plates */}
+            {/* Bottom-Center Bronze Plates (생활·국정 / 제작 / 지휘 스킬 / 마구 / 정청 집무) */}
             <div className="min-w-0 flex-1 flex justify-center">
               <div
                 className={`max-w-full flex items-center justify-start @lg:justify-center overflow-x-auto no-scrollbar rounded-xl bg-[#1E160F]/92 border border-[#725737] shadow-xl ${
@@ -1770,6 +1722,24 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                 }`}
               >
                 {[
+                  {
+                    id: 'life',
+                    label: '생활·국정',
+                    icon: <Landmark className="w-3.5 h-3.5 text-[#F5D689]" />,
+                    onClick: () => {
+                      setSeonoInitialSection('GOVERNANCE');
+                      setActiveChisoModal('SEONO');
+                    },
+                  },
+                  {
+                    id: 'craft',
+                    label: '제작',
+                    icon: <Hammer className="w-3.5 h-3.5 text-[#7BE3B0]" />,
+                    onClick: () => {
+                      setGijingakInitialSection('WORKSHOP');
+                      setActiveChisoModal('GIJINGAK');
+                    },
+                  },
                   {
                     id: 'command',
                     label: '지휘 스킬',
@@ -1789,30 +1759,10 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                     },
                   },
                   {
-                    id: 'troophall',
-                    label: '병영',
-                    icon: <Swords className="w-3.5 h-3.5 text-[#FF8A70]" />,
-                    onClick: () =>
-                      onOpenTab ? onOpenTab('TROOP_HALL') : setActiveChisoModal('GUKGI'),
-                  },
-                  {
-                    id: 'roster',
-                    label: '점장대',
-                    icon: <Users className="w-3.5 h-3.5 text-[#99D6FF]" />,
-                    onClick: () =>
-                      onOpenTab ? onOpenTab('ROSTER') : jumpToDetailTab('COUNCIL'),
-                  },
-                  {
-                    id: 'warehouse',
-                    label: '창고',
-                    icon: <Package className="w-3.5 h-3.5 text-[#7BE3B0]" />,
-                    onClick: () => setActiveChisoModal('WAREHOUSE'),
-                  },
-                  {
-                    id: 'governance',
-                    label: '통합국정',
-                    icon: <Landmark className="w-3.5 h-3.5 text-[#F5D689]" />,
-                    onClick: () => jumpToDetailTab('GOVERNANCE'),
+                    id: 'council',
+                    label: '정청 집무',
+                    icon: <Briefcase className="w-3.5 h-3.5 text-[#99D6FF]" />,
+                    onClick: () => jumpToDetailTab('COUNCIL'),
                   },
                 ].map((btn) => (
                   <button

@@ -8065,11 +8065,17 @@ export function calculateHeroCoreAndDerived(
     ) / 10
   );
 
+  const trainingTroopHpBonus =
+    battleScope === 'TRAINING'
+      ? Math.min(6, Math.max(0, Math.floor(hero.trainingTroopBoostCount ?? 0))) * 1000
+      : 0;
+
   const derived: DerivedStats = {
     maxHp:
       Math.round((150 + core.ldr * 11 + hero.level * 18 + bonusHp) * hpMult) +
       gongsunBonuses.hpCapBonus +
-      rankOnlyBonuses.hpCapBonus,
+      rankOnlyBonuses.hpCapBonus +
+      trainingTroopHpBonus,
     maxSp,
     atk: Math.round((core.str * 3.1 + bonusAtk) * atkMult),
     mag: Math.round((core.int * 3.2 + bonusMag) * magMult),
