@@ -1293,10 +1293,10 @@ export const ChisoNationalRelicModal: React.FC<ChisoNationalRelicModalProps> = (
 
           {/* Inspector & Research Action Footer */}
           {relicTab !== 'SINGI' && (
-            <div className="rounded-lg bg-[#1D150E] border border-[#725634] p-3 flex flex-col @xl:flex-row @xl:items-center justify-between gap-3">
+            <div className="rounded-lg bg-[#1D150E] border border-[#725634] p-3 flex flex-wrap items-center justify-between gap-3">
               {selectedBuilding && selectedBuildingCost ? (
                 <>
-                  <div className="space-y-0.5 min-w-0">
+                  <div className="space-y-0.5 flex-1 min-w-[180px]">
                     <div className="text-xs font-extrabold text-[#FFE6B0]">
                       [{selectedBuilding.name}] Lv.{selectedBuildingLv}/{selectedBuilding.maxLevel}
                     </div>
@@ -1903,8 +1903,8 @@ export const ChisoWarehouseModal: React.FC<ChisoWarehouseModalProps> = ({
 
         {/* Item Inspector & Action Bar */}
         {selectedTile && (
-          <div className="shrink-0 px-4 py-2.5 bg-[#1B130C] border-t border-[#59442C] flex flex-col @xl:flex-row @xl:items-center justify-between gap-2.5">
-            <div className="min-w-0 space-y-0.5">
+          <div className="shrink-0 px-4 py-2.5 bg-[#1B130C] border-t border-[#59442C] flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex-1 min-w-[180px] space-y-0.5">
               <div className="text-xs font-extrabold text-[#FFE5A8]">
                 {selectedTile.name}{' '}
                 <span className="font-mono-num text-[#BFA885]">(보유 {selectedTile.qty.toLocaleString()})</span>

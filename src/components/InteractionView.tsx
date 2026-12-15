@@ -229,8 +229,23 @@ const CODEX_SQUAD_SYNERGIES = [
   },
   {
     name: '강동 노장 백전군단',
-    members: ['zhouyu', 'chengpu', 'dingfeng', 'xusheng'],
-    effect: '주유·정보·정봉·서성 중 2인 이상 출정 — 전 아군 공/책 +7% · 방어 +5% · 치명 +5%',
+    members: ['zhouyu', 'chengpu', 'dingfeng', 'xusheng', 'huanggai', 'lingtong'],
+    effect: '주유·정보·정봉·서성·황개·능통 중 2인 이상 출정 — 전 아군 공/책 +7% · 방어 +5% · 치명 +5%',
+  },
+  {
+    name: '합비 소요진 · 조위 삼걸',
+    members: ['zhangliao', 'lidian', 'yuejin'],
+    effect: '장료·이전·악진 중 2인 이상 출정 — 전 아군 공격 +8% · 방어 +7% · 기력 +7 · 치명 +5%',
+  },
+  {
+    name: '한중 수성과 무당비군',
+    members: ['wangping', 'zhugeliang', 'jiangwei', 'machao'],
+    effect: '왕평과 제갈량·강유·마초 동시 출정 — 전 아군 방어 +8% · 병력 +7% · 공격 +6% · 기력 +6',
+  },
+  {
+    name: '백문루 · 함진영 돌격대',
+    members: ['gaoshun', 'lubu', 'chengong'],
+    effect: '고순과 여포/진궁 동시 출정 — 전 아군 공격 +9% · 방어 +6% · 치명 +6% · 기력 +7',
   },
 ];
 
@@ -392,11 +407,11 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
   const affinityPct = bond ? Math.min(100, Math.round((bond.affinity / 300) * 100)) : 0;
 
   return (
-    <div className={compact ? 'space-y-3' : 'space-y-4 @3xl:space-y-5'}>
+    <div className={`flex-1 min-h-0 h-full flex flex-col overflow-hidden ${compact ? 'gap-2' : 'gap-2.5'}`}>
       {/* War-Camp Brass & Mahogany Header */}
       <div
-        className={`relative overflow-hidden flex flex-col @xl:flex-row @xl:items-center justify-between gap-2.5 rounded-xl bg-[#1A120B] border-2 border-[#7E613B] ${
-          compact ? 'p-2.5' : 'p-3 @2xl:p-4'
+        className={`shrink-0 relative overflow-hidden flex flex-wrap @xl:flex-nowrap items-center justify-between gap-2 rounded-xl bg-[#1A120B] border-2 border-[#7E613B] ${
+          compact ? 'p-2' : 'p-2.5 @2xl:p-3'
         } shadow-lg`}
       >
         <SmartImg
@@ -476,6 +491,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
         </div>
       </div>
 
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-0.5 flex flex-col">
       {subTab === 'CAMP' && (
         <>
           {recruitedIds.length < 2 || !tplA || !tplB ? (
@@ -483,11 +499,11 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
               <p className="text-sm text-[#DFD1BC]">장수 간 교류를 진행하려면 최소 2명의 영웅이 필요합니다.</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 @xl:grid-cols-12 gap-3 @2xl:gap-5 items-start">
+            <div className="flex-1 min-h-0 grid grid-cols-1 @xl:grid-cols-12 gap-3 @2xl:gap-4 items-stretch">
               {/* Left: Dual-Commander Roster Selector */}
               <div
-                className={`@xl:col-span-5 rounded-xl bg-gradient-to-b from-[#251C14] to-[#1A130D] border-2 border-[#7A5E39] ${
-                  compact ? 'p-2.5 space-y-2.5' : 'p-3 @2xl:p-4 space-y-3'
+                className={`@xl:col-span-5 @xl:min-h-0 @xl:overflow-y-auto overscroll-contain rounded-xl bg-gradient-to-b from-[#251C14] to-[#1A130D] border-2 border-[#7A5E39] ${
+                  compact ? 'p-2.5 space-y-2.5' : 'p-3 @2xl:p-3.5 space-y-2.5'
                 } shadow-lg`}
               >
                 <div className="border-b border-[#4E3B29] pb-2">
@@ -614,15 +630,15 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
 
               {/* Right: Game-Styled Three Kingdoms Encounter Arena & Banquet Stage */}
               <div
-                className={`@xl:col-span-7 rounded-xl bg-gradient-to-b from-[#2A1F16] via-[#201710] to-[#17110B] border-2 border-[#8F7043] ${
-                  compact ? 'p-2.5 space-y-3' : 'p-3 @2xl:p-5 space-y-4'
+                className={`@xl:col-span-7 @xl:min-h-0 @xl:overflow-y-auto overscroll-contain rounded-xl bg-gradient-to-b from-[#2A1F16] via-[#201710] to-[#17110B] border-2 border-[#8F7043] ${
+                  compact ? 'p-2.5 space-y-2.5' : 'p-3 @2xl:p-4 space-y-3'
                 } shadow-2xl`}
               >
                 {/* Opposing Hero Duel / Banquet Banner + Central Bond Seal */}
                 <div
                   className={`relative overflow-hidden rounded-lg border-2 border-[#A6844E]/80 bg-[#18110B] ${
                     compact ? 'p-2.5 gap-2.5' : 'p-3 @2xl:p-4 gap-3'
-                  } flex flex-col @sm:flex-row items-center justify-between shadow-lg`}
+                  } flex flex-wrap @sm:flex-nowrap items-center justify-between shadow-lg`}
                 >
                   <SmartImg
                     src={BACKDROP_BANQUET_HALL}
@@ -1101,8 +1117,8 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
         <div className={compact ? 'space-y-4' : 'space-y-6'}>
           {/* Squad / Faction Synergies in Codex */}
           <div className={`rounded-xl bg-[#1F1711] border border-[#6E5333] ${compact ? 'p-2.5 space-y-2.5' : 'p-3.5 @2xl:p-5 space-y-3 @2xl:space-y-4'}`}>
-            <div className="flex flex-col @lg:flex-row @lg:items-center justify-between gap-2 border-b border-[#4E3B29] pb-2.5">
-              <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4E3B29] pb-2.5">
+              <div className="flex-1 min-w-[200px]">
                 <h2 className="text-sm @2xl:text-lg font-bold text-[#F7E6C4]">팔진 세력 · 진영 시너지 도감</h2>
                 <p className="text-[11px] @xl:text-xs text-[#C5B49C] mt-0.5">
                   8인 진형에 아래 조합을 함께 편성하면 전 아군에게 강력한 군단 버프가 적용됩니다.
@@ -1258,7 +1274,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
 
           {/* Historical Pair Bonds & Combo Ultimates Encyclopedia */}
           <div className={`rounded-xl bg-[#1F1711] border border-[#6E5333] overflow-hidden`}>
-            <div className={`relative overflow-hidden flex flex-col @xl:flex-row @xl:items-center justify-between gap-2.5 border-b border-[#4E3B29] ${compact ? 'p-2.5' : 'p-3.5 @2xl:p-5'}`}>
+            <div className={`relative overflow-hidden flex flex-wrap items-center justify-between gap-2.5 border-b border-[#4E3B29] ${compact ? 'p-2.5' : 'p-3.5 @2xl:p-5'}`}>
               <SmartImg
                 src={BACKDROP_IMPERIAL_SCROLL}
                 alt=""
@@ -1266,7 +1282,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                 className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-25"
               />
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1F1711]/92 via-[#241A12]/80 to-[#1F1711]/92" />
-              <div className="relative z-10 flex items-center gap-2.5">
+              <div className="relative z-10 flex items-center gap-2.5 flex-1 min-w-[200px]">
                 <div className="w-9 h-9 rounded-lg bg-[#140F0A]/90 border border-[#D4A853]/70 flex items-center justify-center font-display text-sm font-black text-[#F5D689] shrink-0">
                   緣
                 </div>
@@ -2180,6 +2196,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
           </div>
         );
       })()}
+      </div>
     </div>
   );
 };

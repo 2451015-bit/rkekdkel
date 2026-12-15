@@ -108,6 +108,11 @@ export const PORTRAIT_FOCUS_MAP: Record<string, React.CSSProperties> = {
   '/src/assets/images/hero_huangzhong_1797068787571.jpg': { objectPosition: '50% 18%' },
   '/src/assets/images/hero_xuchu_1797068787365.jpg': { objectPosition: '50% 20%' },
   '/src/assets/images/hero_suyeonhwa_1797068786731.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_wangping_portrait_1797337633707.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_lidian_portrait_1797337633525.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_lingtong_portrait_1797337635050.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_huanggai_portrait_1797337635896.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_gaoshun_portrait_1797337636295.jpg': { objectPosition: '50% 18%' },
 
   // Celestial Mandate (EX) Generals
   '/src/assets/images/hero_cheonmyeong_baekli_1797088487392.jpg': { objectPosition: '50% 18%' },

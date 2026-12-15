@@ -243,8 +243,8 @@ export const StrategyTechModal: React.FC<StrategyTechModalProps> = ({
                     Lv.{curLv} / {tech.maxLevel}
                   </span>
                 </div>
-                <div className="p-3.5 flex flex-col @sm:flex-row @sm:items-center justify-between gap-3">
-                  <div className="min-w-0 flex-1 flex items-center gap-3">
+                <div className="p-3.5 flex flex-wrap @sm:flex-nowrap items-center justify-between gap-3">
+                  <div className="min-w-[180px] flex-1 flex items-center gap-3">
                     {tech.portraitUrl && (
                       <button
                         type="button"

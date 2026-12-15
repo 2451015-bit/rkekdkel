@@ -11454,8 +11454,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
       {summary && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 @xl:p-4">
           <div className={`w-full max-w-2xl max-h-[94%] overflow-y-auto overscroll-contain rounded-xl bg-gradient-to-b from-[#211912] to-[#15100C] border-2 border-[#8D6C3E] ${compact ? 'p-3 space-y-3' : 'p-3.5 @xl:p-6 space-y-3.5 @xl:space-y-5'} shadow-2xl`}>
-            <div className="border-b border-[#493725] pb-3 flex flex-col @sm:flex-row @sm:items-center justify-between gap-2.5 @sm:gap-3">
-              <div className="flex items-center gap-3 min-w-0">
+            <div className="border-b border-[#493725] pb-3 flex flex-wrap items-center justify-between gap-2.5 @sm:gap-3">
+              <div className="flex items-center gap-3 flex-1 min-w-[180px]">
                 <div
                   className={`shrink-0 ${compact ? 'w-10 h-10 text-xs' : 'w-11 h-11 text-sm'} rounded-lg border-2 flex items-center justify-center font-display font-black shadow-inner ${
                     summary.victory

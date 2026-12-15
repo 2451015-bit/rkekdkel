@@ -3446,18 +3446,63 @@ export function getSquadSynergySummary(heroIds: string[]): SquadSynergyBonus[] {
     });
   }
 
-  const wuVeteransCount = ['zhouyu', 'chengpu', 'dingfeng', 'xusheng'].filter((id) => set.has(id)).length;
+  const wuVeteransCount = ['zhouyu', 'chengpu', 'dingfeng', 'xusheng', 'huanggai', 'lingtong'].filter((id) =>
+    set.has(id)
+  ).length;
   if (wuVeteransCount >= 2) {
     active.push({
       id: 'syn_wu_veterans',
       name: '강동 노장 백전군단',
-      desc: '주유·정보·정봉·서성 중 2인 이상 출정 — 전 아군 공·책 +7% · 방 +5% · 병력 +5% · 기력 +6 · 치명 +5%',
+      desc: '주유·정보·정봉·서성·황개·능통 중 2인 이상 출정 — 전 아군 공·책 +7% · 방 +5% · 병력 +5% · 기력 +6 · 치명 +5%',
       atkPct: 7,
       magPct: 7,
       defPct: 5,
       hpPct: 5,
       startSp: 6,
       critBonus: 5,
+    });
+  }
+
+  const xiaoyaoTrioCount = ['zhangliao', 'lidian', 'yuejin'].filter((id) => set.has(id)).length;
+  if (xiaoyaoTrioCount >= 2) {
+    active.push({
+      id: 'syn_wei_xiaoyao_hefei',
+      name: '합비 소요진 · 조위 삼걸',
+      desc: '장료·이전·악진 중 2인 이상 출정 — 전 아군 공격 +8% · 방어 +7% · 개전 기력 +7 · 치명타 +5%',
+      atkPct: 8,
+      magPct: 4,
+      defPct: 7,
+      hpPct: 5,
+      startSp: 7,
+      critBonus: 5,
+    });
+  }
+
+  if (set.has('wangping') && (set.has('zhugeliang') || set.has('jiangwei') || set.has('machao'))) {
+    active.push({
+      id: 'syn_hanzhong_wudang',
+      name: '한중 수성과 무당비군',
+      desc: '왕평과 제갈량/강유/마초 동시 출정 — 전 아군 방어 +8% · 최대병력 +7% · 공격 +6% · 기력 +6',
+      atkPct: 6,
+      magPct: 4,
+      defPct: 8,
+      hpPct: 7,
+      startSp: 6,
+      critBonus: 3,
+    });
+  }
+
+  if (set.has('gaoshun') && (set.has('lubu') || set.has('chengong'))) {
+    active.push({
+      id: 'syn_xiapi_camp_breakers',
+      name: '백문루 · 함진영 돌격대',
+      desc: '고순과 여포/진궁 동시 출정 — 전 아군 물리공격 +9% · 방어 +6% · 치명타 +6% · 개전 기력 +7',
+      atkPct: 9,
+      magPct: 3,
+      defPct: 6,
+      hpPct: 5,
+      startSp: 7,
+      critBonus: 6,
     });
   }
 

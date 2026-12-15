@@ -10224,8 +10224,7 @@ export default function App() {
   );
 
   const isFixedViewportContent = Boolean(
-    activeBattle ||
-      (!isPortraitPhone && save.started && (activeTab === 'ROSTER' || activeTab === 'EXPEDITION'))
+    activeBattle || (!isPortraitPhone && save.started)
   );
 
   return (
@@ -10250,7 +10249,7 @@ export default function App() {
             <div
               className={`max-w-[1360px] mx-auto flex items-center justify-between ${
                 isCompactLandscape
-                  ? 'px-2.5 py-1 gap-2'
+                  ? 'px-1.5 py-0.5 gap-1'
                   : isPhoneViewport
                   ? 'px-3 py-1.5 gap-2'
                   : 'px-5 py-2 gap-4'
@@ -10261,27 +10260,33 @@ export default function App() {
                 onClick={() => {
                   if (!activeBattle) setActiveTab('CITADEL');
                 }}
-                className={`inline-flex items-center gap-2 ${
-                  isPhoneViewport ? 'text-base' : 'text-xl'
+                className={`inline-flex items-center ${
+                  isCompactLandscape
+                    ? 'gap-1 text-sm'
+                    : isPhoneViewport
+                    ? 'gap-1.5 text-base'
+                    : 'gap-2 text-xl'
                 } font-bold tracking-tight text-[#F6E8CC] font-display whitespace-nowrap shrink-0 cursor-pointer`}
               >
                 <span
                   aria-hidden="true"
                   className={`inline-flex items-center justify-center rounded border-2 border-[#E7B764]/90 bg-gradient-to-b from-[#B22D25] to-[#6E1713] font-display font-black text-[#FFF1D0] shadow-[0_2px_8px_rgba(0,0,0,0.65)] ${
-                    isPhoneViewport ? 'w-6 h-6 text-[10px]' : 'w-7 h-7 text-xs'
+                    isPhoneViewport ? 'w-5 h-5 text-[10px]' : 'w-7 h-7 text-xs'
                   }`}
                 >
                   漢
                 </span>
-                <span>군웅전</span>
+                <span className={isCompactLandscape && logicalW < 820 ? 'hidden' : 'inline'}>
+                  군웅전
+                </span>
               </button>
 
               {/* Zone 2: Horizontal Desktop/Tablet/Landscape Framed Game Nav Medallions (Bottom Tab Bar only on portrait phones) */}
               {!isPortraitPhone ? (
                 <nav
-                  className={`flex items-center font-semibold overflow-x-auto no-scrollbar min-w-0 py-0.5 ${
+                  className={`flex-1 min-w-0 flex items-center justify-start @2xl:justify-center font-semibold overflow-x-auto no-scrollbar py-0.5 ${
                     isCompactLandscape
-                      ? 'gap-1 text-[10.5px]'
+                      ? 'gap-0.5 text-[10px]'
                       : isPhoneViewport
                       ? 'gap-1 text-[11px]'
                       : 'gap-1.5 text-xs'
@@ -10297,11 +10302,11 @@ export default function App() {
                           if (item.id === 'EXPEDITION') setExpeditionViewMode(undefined);
                           setActiveTab(item.id);
                         }}
-                        className={`inline-flex items-center gap-1 rounded-lg border transition-all whitespace-nowrap shrink-0 ${
+                        className={`inline-flex items-center rounded-lg border transition-all whitespace-nowrap shrink-0 ${
                           isCompactLandscape
-                            ? 'px-1.5 py-0.5'
+                            ? 'px-1.5 py-0.5 gap-0.5'
                             : isPhoneViewport
-                            ? 'px-2 py-1'
+                            ? 'px-2 py-1 gap-1'
                             : 'px-2.5 py-1.5 gap-1.5'
                         } ${
                           active
@@ -10311,12 +10316,16 @@ export default function App() {
                             : 'border-[#4D3B26]/80 bg-gradient-to-b from-[#2A1F16] to-[#1A130D] text-[#CBBAA0] hover:border-[#A68148] hover:text-[#FFF1D2] cursor-pointer'
                         }`}
                       >
-                        <span className={active ? 'text-[#F5CF6E]' : 'text-[#A68C69]'}>
+                        <span
+                          className={`${
+                            isCompactLandscape && logicalW < 820 ? 'hidden' : 'inline-flex'
+                          } ${active ? 'text-[#F5CF6E]' : 'text-[#A68C69]'}`}
+                        >
                           {item.icon}
                         </span>
                         <span>{isPhoneViewport ? item.compactLabel : item.label}</span>
                         {item.id === 'CITADEL' && save.accumulatedSupplyDays > 0 && (
-                          <span className="font-mono-num text-[10px] text-[#66E3A6] font-extrabold">
+                          <span className="font-mono-num text-[9.5px] text-[#66E3A6] font-extrabold">
                             +{save.accumulatedSupplyDays}
                           </span>
                         )}
@@ -10333,7 +10342,7 @@ export default function App() {
               )}
 
               {/* Zone 3: Forced Landscape Toggle + Primary Action */}
-              <div className="shrink-0 flex items-center gap-1.5">
+              <div className={`shrink-0 flex items-center ${isCompactLandscape ? 'gap-1' : 'gap-1.5'}`}>
                 <button
                   type="button"
                   data-testid="toggle-forced-landscape"
@@ -10341,7 +10350,7 @@ export default function App() {
                   title="화면 비율이 세로일 때도 강제 가로모드로 전환합니다"
                   className={`inline-flex items-center gap-1 rounded-lg border font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                     isCompactLandscape
-                      ? 'px-2 py-1 text-[11px]'
+                      ? 'px-1.5 py-0.5 text-[10px]'
                       : 'px-2.5 py-1.5 text-xs'
                   } ${
                     forcedLandscape
@@ -10349,7 +10358,7 @@ export default function App() {
                       : 'bg-[#221912] border-[#5D472E] text-[#CBB89C] hover:text-[#FAF0DC]'
                   }`}
                 >
-                  <RotateCw className="w-3.5 h-3.5" />
+                  <RotateCw className={isCompactLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
                   <span>{forcedLandscape ? '가로고정' : '자동화면'}</span>
                 </button>
                 <button
@@ -10357,7 +10366,7 @@ export default function App() {
                   onClick={() => setShowRecruit(true)}
                   className={`inline-flex items-center rounded-lg font-extrabold transition-all whitespace-nowrap shrink-0 ${
                     isCompactLandscape
-                      ? 'gap-1 px-2 py-1 text-[11px]'
+                      ? 'gap-0.5 px-1.5 py-0.5 text-[10px]'
                       : isPhoneViewport
                       ? 'gap-1 px-3 py-1.5 text-xs'
                       : 'gap-1.5 px-3.5 py-1.5 text-xs'
@@ -10367,7 +10376,7 @@ export default function App() {
                       : 'bg-gradient-to-b from-[#E5B85C] to-[#AD7E2B] hover:brightness-110 text-[#17110A] border border-[#FFE199]/75 cursor-pointer shadow-[0_3px_12px_rgba(212,168,83,0.3)]'
                   }`}
                 >
-                  <UserPlus className="w-3.5 h-3.5" />
+                  <UserPlus className={isCompactLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
                   {isCompactLandscape ? '등용' : '명장 등용'}
                 </button>
               </div>
@@ -10375,7 +10384,7 @@ export default function App() {
           </header>
         )}
 
-      {/* Clean Economy & Utility Sub-bar (Shown only on 치소/상점 as requested) */}
+      {/* Clean Economy & Utility Sub-bar (Shown only on 치소/상점; wraps cleanly in compact landscape so zero buttons clip) */}
       {!activeBattle && (activeTab === 'CITADEL' || activeTab === 'ARMORY') && (
         <div className="border-b border-[#463421] bg-gradient-to-r from-[#130E0A] via-[#1B140E] to-[#130E0A] shrink-0">
           <div
@@ -10383,19 +10392,21 @@ export default function App() {
               isPortraitPhone
                 ? 'flex-col items-stretch px-2.5 py-1 gap-1 text-[11px]'
                 : isCompactLandscape
-                ? 'items-center justify-between overflow-x-auto no-scrollbar px-2 py-0.5 gap-1.5 text-[10.5px]'
-                : 'items-center justify-between overflow-x-auto no-scrollbar px-5 py-1.5 gap-2.5 text-xs'
+                ? 'flex-wrap items-center justify-between px-2 py-0.5 gap-x-2 gap-y-0.5 text-[10px]'
+                : 'flex-wrap items-center justify-between px-5 py-1.5 gap-2 text-xs'
             }`}
           >
             <div
-              className={`flex items-center font-mono-num text-[#CBB99F] ${
+              className={`flex flex-wrap items-center font-mono-num text-[#CBB99F] ${
                 isPortraitPhone
-                  ? 'flex-wrap gap-1.5'
-                  : 'gap-1 whitespace-nowrap shrink-0'
+                  ? 'gap-1.5'
+                  : isCompactLandscape
+                  ? 'gap-1'
+                  : 'gap-1.5'
               }`}
             >
               {!isPortraitPhone && (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#211810] border border-[#4E3B25]">
+                <span className={`inline-flex items-center gap-1 rounded bg-[#211810] border border-[#4E3B25] ${isCompactLandscape ? 'px-1 py-0' : 'px-1.5 py-0.5'}`}>
                   {!isPhoneViewport && (
                     <span className="text-[#D4A853] font-sans font-bold">
                       {formatThreeKingdomsCalendar(save.day)} ·
@@ -10408,53 +10419,57 @@ export default function App() {
                   </span>
                 </span>
               )}
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#1E160F] border border-[#493722]">
-                <Coins className="w-3.5 h-3.5 text-[#E5B85C]" />
+              <span className={`inline-flex items-center gap-0.5 rounded bg-[#1E160F] border border-[#493722] ${isCompactLandscape ? 'px-1 py-0' : 'px-1.5 py-0.5 gap-1'}`}>
+                <Coins className={isCompactLandscape ? 'w-3 h-3 text-[#E5B85C]' : 'w-3.5 h-3.5 text-[#E5B85C]'} />
                 <strong className="text-[#F5CF6E]">{save.gold.toLocaleString()}</strong>
               </span>
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#181B22] border border-[#34445B]">
-                <Ticket className="w-3.5 h-3.5 text-[#69AEEB]" />
+              <span className={`inline-flex items-center gap-0.5 rounded bg-[#181B22] border border-[#34445B] ${isCompactLandscape ? 'px-1 py-0' : 'px-1.5 py-0.5 gap-1'}`}>
+                <Ticket className={isCompactLandscape ? 'w-3 h-3 text-[#69AEEB]' : 'w-3.5 h-3.5 text-[#69AEEB]'} />
                 <strong className="text-[#8AC4FF]">{save.recruitTickets}</strong>
               </span>
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#211810] border border-[#594022]">
-                <Medal className="w-3.5 h-3.5 text-[#F5B041]" />
+              <span className={`inline-flex items-center gap-0.5 rounded bg-[#211810] border border-[#594022] ${isCompactLandscape ? 'px-1 py-0' : 'px-1.5 py-0.5 gap-1'}`}>
+                <Medal className={isCompactLandscape ? 'w-3 h-3 text-[#F5B041]' : 'w-3.5 h-3.5 text-[#F5B041]'} />
                 <strong className="text-[#FFD078]">{save.promotionSeals}</strong>
               </span>
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#14201A] border border-[#2C4E3C]">
-                <Award className="w-3.5 h-3.5 text-[#5ED098]" />
+              <span className={`inline-flex items-center gap-0.5 rounded bg-[#14201A] border border-[#2C4E3C] ${isCompactLandscape ? 'px-1 py-0' : 'px-1.5 py-0.5 gap-1'}`}>
+                <Award className={isCompactLandscape ? 'w-3 h-3 text-[#5ED098]' : 'w-3.5 h-3.5 text-[#5ED098]'} />
                 <strong className="text-[#7CE2AC]">{save.fame.toLocaleString()}</strong>
               </span>
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#181510] border border-[#3E3224]">
-                <Trees className="w-3.5 h-3.5 text-[#58B385]" />
+              <span className={`inline-flex items-center gap-0.5 rounded bg-[#181510] border border-[#3E3224] ${isCompactLandscape ? 'px-1 py-0' : 'px-1.5 py-0.5 gap-1'}`}>
+                <Trees className={isCompactLandscape ? 'w-3 h-3 text-[#58B385]' : 'w-3.5 h-3.5 text-[#58B385]'} />
                 <strong className="text-[#EAE2D6]">{save.wood.toLocaleString()}</strong>
               </span>
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#151821] border border-[#323B50]">
-                <Pickaxe className="w-3.5 h-3.5 text-[#8DA2FB]" />
+              <span className={`inline-flex items-center gap-0.5 rounded bg-[#151821] border border-[#323B50] ${isCompactLandscape ? 'px-1 py-0' : 'px-1.5 py-0.5 gap-1'}`}>
+                <Pickaxe className={isCompactLandscape ? 'w-3 h-3 text-[#8DA2FB]' : 'w-3.5 h-3.5 text-[#8DA2FB]'} />
                 <strong className="text-[#EAE2D6]">{save.iron.toLocaleString()}</strong>
               </span>
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#1B1611] border border-[#443525]">
-                <Mountain className="w-3.5 h-3.5 text-[#C6A278]" />
+              <span className={`inline-flex items-center gap-0.5 rounded bg-[#1B1611] border border-[#443525] ${isCompactLandscape ? 'px-1 py-0' : 'px-1.5 py-0.5 gap-1'}`}>
+                <Mountain className={isCompactLandscape ? 'w-3 h-3 text-[#C6A278]' : 'w-3.5 h-3.5 text-[#C6A278]'} />
                 <strong className="text-[#EAE2D6]">{save.stone.toLocaleString()}</strong>
               </span>
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#1E1A11] border border-[#4D4023]" title="둔전 군량(식량)">
-                <Wheat className="w-3.5 h-3.5 text-[#E5B85C]" />
+              <span className={`inline-flex items-center gap-0.5 rounded bg-[#1E1A11] border border-[#4D4023] ${isCompactLandscape ? 'px-1 py-0' : 'px-1.5 py-0.5 gap-1'}`} title="둔전 군량(식량)">
+                <Wheat className={isCompactLandscape ? 'w-3 h-3 text-[#E5B85C]' : 'w-3.5 h-3.5 text-[#E5B85C]'} />
                 <strong className="text-[#E5B85C]">{(save.food ?? 0).toLocaleString()}</strong>
               </span>
             </div>
 
             <div
-              className={`flex items-center ${
+              className={`flex flex-wrap items-center ${
                 isPortraitPhone
-                  ? 'overflow-x-auto no-scrollbar gap-1.5 py-0.5'
-                  : `shrink-0 ${isCompactLandscape ? 'gap-1' : 'gap-1.5'}`
+                  ? 'gap-1.5 py-0.5'
+                  : isCompactLandscape
+                  ? 'gap-1'
+                  : 'gap-1.5'
               }`}
             >
               {save.canAdvanceDay && (
                 <button
                   onClick={handleAdvanceDay}
-                  className="inline-flex items-center gap-1 rounded-md bg-gradient-to-b from-[#2A5E45] to-[#1A3D2C] border border-[#5ED098] text-[#B7F7D6] hover:brightness-110 font-bold whitespace-nowrap shrink-0 cursor-pointer px-2.5 py-1 text-xs shadow-sm"
+                  className={`inline-flex items-center gap-1 rounded-md bg-gradient-to-b from-[#2A5E45] to-[#1A3D2C] border border-[#5ED098] text-[#B7F7D6] hover:brightness-110 font-bold whitespace-nowrap shrink-0 cursor-pointer shadow-sm ${
+                    isCompactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2.5 py-1 text-xs'
+                  }`}
                 >
-                  <SunMedium className="w-3.5 h-3.5" />
+                  <SunMedium className={isCompactLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
                   <span>{isPhoneViewport ? '하루' : '하루 보내기'}</span>
                 </button>
               )}
@@ -10463,9 +10478,11 @@ export default function App() {
                 <button
                   onClick={() => setShowEventModal(true)}
                   data-testid="open-event-btn"
-                  className="inline-flex items-center gap-1 rounded-md bg-gradient-to-b from-[#7C4C1D] to-[#4F2D0F] border border-[#E7BC66] text-[#FFE9B8] hover:brightness-110 font-bold whitespace-nowrap shrink-0 cursor-pointer px-2.5 py-1 text-xs shadow-sm"
+                  className={`inline-flex items-center gap-1 rounded-md bg-gradient-to-b from-[#7C4C1D] to-[#4F2D0F] border border-[#E7BC66] text-[#FFE9B8] hover:brightness-110 font-bold whitespace-nowrap shrink-0 cursor-pointer shadow-sm ${
+                    isCompactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2.5 py-1 text-xs'
+                  }`}
                 >
-                  <ScrollText className="w-3.5 h-3.5" />
+                  <ScrollText className={isCompactLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
                   <span>{isPhoneViewport ? '칙령' : '군주 결단'}</span>
                 </button>
               )}
@@ -10473,11 +10490,13 @@ export default function App() {
               <button
                 onClick={() => setShowTechModal(true)}
                 data-testid="open-tech-btn"
-                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#5E472A] bg-[#241B12] hover:border-[#D4A853] text-[#F5CB70] hover:text-[#FFE7A6] transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold"
+                className={`inline-flex items-center gap-1 rounded border border-[#5E472A] bg-[#241B12] hover:border-[#D4A853] text-[#F5CB70] hover:text-[#FFE7A6] transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold ${
+                  isCompactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1'
+                }`}
               >
-                <Compass className="w-3.5 h-3.5" />
+                <Compass className={isCompactLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
                 <span>{isPhoneViewport ? '연구' : '패도 연구'}</span>
-                <span className="font-mono-num text-[10.5px] text-[#DFCAA2]">
+                <span className="font-mono-num text-[10px] text-[#DFCAA2]">
                   ({Object.values(save.strategyTechLevels ?? {}).reduce((s, lv) => s + (lv ?? 0), 0)}/{TOTAL_STRATEGY_TECH_MAX_LEVELS})
                 </span>
               </button>
@@ -10485,12 +10504,14 @@ export default function App() {
               <button
                 onClick={() => setShowQuestsModal(true)}
                 data-testid="open-quests-btn"
-                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#5E472A] bg-[#241B12] hover:border-[#D4A853] text-[#F5DFAD] hover:text-[#FFF5DC] transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold"
+                className={`inline-flex items-center gap-1 rounded border border-[#5E472A] bg-[#241B12] hover:border-[#D4A853] text-[#F5DFAD] hover:text-[#FFF5DC] transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold ${
+                  isCompactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1'
+                }`}
               >
-                <ScrollText className="w-3.5 h-3.5 text-[#F2C15A]" />
+                <ScrollText className={`${isCompactLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-[#F2C15A]`} />
                 <span>{isPhoneViewport ? '군무' : '군공·업적'}</span>
                 {claimableRewards.total > 0 && (
-                  <span className="font-mono-num text-[10.5px] font-extrabold text-[#66E3A6]">
+                  <span className="font-mono-num text-[10px] font-extrabold text-[#66E3A6]">
                     +{claimableRewards.total}
                   </span>
                 )}
@@ -10499,29 +10520,35 @@ export default function App() {
               <button
                 onClick={() => setShowLedgerModal(true)}
                 data-testid="open-ledger-btn"
-                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#3B526E] bg-[#18202B] hover:border-[#78B5EE] text-[#99D6FF] hover:text-[#D5EEFF] transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold"
+                className={`inline-flex items-center gap-1 rounded border border-[#3B526E] bg-[#18202B] hover:border-[#78B5EE] text-[#99D6FF] hover:text-[#D5EEFF] transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold ${
+                  isCompactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1'
+                }`}
               >
-                <Trophy className="w-3.5 h-3.5" />
+                <Trophy className={isCompactLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
                 <span>{isPhoneViewport ? '전적' : '군부 전적'}</span>
               </button>
 
               <button
                 onClick={() => setSave((p) => ({ ...p, soundMuted: !p.soundMuted }))}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#3E3327] bg-[#18130E] text-[#B8A890] hover:text-[#FAF0DC] whitespace-nowrap shrink-0 cursor-pointer"
+                className={`inline-flex items-center gap-1 rounded border border-[#3E3327] bg-[#18130E] text-[#B8A890] hover:text-[#FAF0DC] whitespace-nowrap shrink-0 cursor-pointer ${
+                  isCompactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1'
+                }`}
               >
                 {save.soundMuted ? (
-                  <VolumeX className="w-3.5 h-3.5" />
+                  <VolumeX className={isCompactLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
                 ) : (
-                  <Volume2 className="w-3.5 h-3.5" />
+                  <Volume2 className={isCompactLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
                 )}
                 <span>{save.soundMuted ? '음소거' : '효과음'}</span>
               </button>
 
               <button
                 onClick={handleResetGame}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#4A2E2A] bg-[#1D1311] text-[#C89C94] hover:text-[#FF8A7A] whitespace-nowrap shrink-0 cursor-pointer"
+                className={`inline-flex items-center gap-1 rounded border border-[#4A2E2A] bg-[#1D1311] text-[#C89C94] hover:text-[#FF8A7A] whitespace-nowrap shrink-0 cursor-pointer ${
+                  isCompactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1'
+                }`}
               >
-                <RotateCcw className="w-3.5 h-3.5" />
+                <RotateCcw className={isCompactLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
                 <span>{isPhoneViewport ? '새로시작' : '새로 시작'}</span>
               </button>
             </div>
@@ -10529,7 +10556,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Main Content: Fixed full-bleed for Battle/Roster, internally scrollable for other tabs */}
+      {/* Main Content: Fixed single-screen shell for all tabs on desktop/landscape; scrollable on portrait phone */}
       <main
         className={`flex-1 min-h-0 w-full ${
           isFixedViewportContent
@@ -10541,9 +10568,13 @@ export default function App() {
           className={
             activeBattle
               ? `flex-1 min-h-0 w-full flex flex-col ${isPhoneViewport ? 'px-1.5 py-1' : 'px-2 py-1.5'}`
-              : save.started && (activeTab === 'ROSTER' || activeTab === 'EXPEDITION')
-              ? `flex-1 min-h-0 w-full max-w-[1360px] mx-auto flex flex-col ${
-                  isPhoneViewport ? 'px-1.5 py-1' : 'px-4 @3xl:px-6 py-3 @3xl:py-4'
+              : save.started && !isPortraitPhone
+              ? `flex-1 min-h-0 h-full w-full max-w-[1360px] mx-auto flex flex-col overflow-hidden ${
+                  isCompactLandscape
+                    ? 'px-1.5 py-1'
+                    : isPhoneViewport
+                    ? 'px-2.5 py-1.5'
+                    : 'px-4 @3xl:px-6 py-2.5 @3xl:py-3'
                 }`
               : `w-full max-w-[1360px] mx-auto ${
                   isCompactLandscape
@@ -10986,7 +11017,7 @@ export default function App() {
                   warArts={save.warArts}
                   commandSeals={save.commandSeals}
                   initialSubTab={warehouseTab}
-                  compact={isPhoneViewport}
+                  compact={isPhoneViewport || isCompactLandscape}
                   onEquipItem={handleEquipItem}
                   onConsumeMilitaryBook={handleConsumeMilitaryBook}
                   onUseStoredSkillBook={handleUseStoredSkillBook}
@@ -11017,7 +11048,7 @@ export default function App() {
                   claimedAffectionRewardKeys={save.claimedAffectionRewardKeys ?? []}
                   saveSnapshot={save}
                   familyChronicle={save.familyChronicle}
-                  compact={isPhoneViewport}
+                  compact={isPhoneViewport || isCompactLandscape}
                   onPerformInteraction={handlePerformInteraction}
                   onTalkOrGiftHero={handleTalkOrGiftHero}
                   onClaimAffectionReward={handleClaimAffectionReward}
@@ -11048,7 +11079,7 @@ export default function App() {
                   hallModeNonce={troopHallModeNonce}
                   initialTroopScope={troopHallInitialScope}
                   troopScopeNonce={troopHallScopeNonce}
-                  compact={isPhoneViewport}
+                  compact={isPhoneViewport || isCompactLandscape}
                   onUnlockRegiment={handleUnlockSpecialRegiment}
                   onTrainRegiment={handleTrainSpecialRegiment}
                   onAssignRegiment={handleAssignSpecialRegiment}
@@ -11113,7 +11144,7 @@ export default function App() {
                   trainingNurtureInventory={normalizeTrainingNurtureInventory(save.trainingNurtureInventory)}
                   trainingGlobalUnlocks={save.trainingGlobalUnlocks ?? { rpgTraitsGlobal: false, statShopGlobal: false }}
                   saveSnapshot={save}
-                  compact={isPhoneViewport}
+                  compact={isPhoneViewport || isCompactLandscape}
                   onLaunchTrainingBattle={handleLaunchTrainingBattle}
                   onBuyTrainingSupply={handleBuyTrainingSupply}
                   onSelectTrainingSupply={handleSelectTrainingSupply}
@@ -11187,7 +11218,7 @@ export default function App() {
                   formationFragments={save.formationFragments ?? 0}
                   openSkillGachaNonce={armorySkillGachaNonce}
                   openTreasureShopNonce={armoryTreasureShopNonce}
-                  compact={isPhoneViewport}
+                  compact={isPhoneViewport || isCompactLandscape}
                   onBuyItem={handleBuyItem}
                   onBuySupply={handleBuySupply}
                   onBuyHorseItem={handleBuyHorseItem}
@@ -11204,25 +11235,29 @@ export default function App() {
               )}
 
               {activeTab === 'ENCYCLOPEDIA' && (
-                <div className="space-y-4">
-                  <div className="relative overflow-hidden rounded-xl border-2 border-[#7E613B] bg-[#17110B] px-4 py-3 shadow-lg flex items-center justify-between gap-3">
+                <div className={isPortraitPhone ? 'space-y-3' : 'flex-1 min-h-0 h-full flex flex-col gap-2 overflow-hidden'}>
+                  <div className={`relative overflow-hidden rounded-xl border-2 border-[#7E613B] bg-[#17110B] shadow-lg flex items-center justify-between gap-2 shrink-0 ${
+                    isCompactLandscape ? 'px-3 py-1.5' : 'px-4 py-2'
+                  }`}>
                     <SmartImg
                       src={BACKDROP_IMPERIAL_SCROLL}
                       alt="군웅전 백과사전"
                       className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-30"
                     />
                     <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#17110B]/95 via-[#21170E]/85 to-[#17110B]/95" />
-                    <div className="relative z-10 flex items-center gap-3 min-w-0">
-                      <span className="w-9 h-9 rounded-lg bg-gradient-to-b from-[#9E2B20] to-[#631710] border border-[#E7B963] flex items-center justify-center font-display font-black text-base text-[#FFF2CF] shadow shrink-0">
+                    <div className="relative z-10 flex items-center gap-2.5 min-w-0 flex-1">
+                      <span className={`${isCompactLandscape ? 'w-7 h-7 text-sm' : 'w-8 h-8 text-base'} rounded-lg bg-gradient-to-b from-[#9E2B20] to-[#631710] border border-[#E7B963] flex items-center justify-center font-display font-black text-[#FFF2CF] shadow shrink-0`}>
                         典
                       </span>
-                      <div className="min-w-0">
-                        <h1 className="text-base @xl:text-lg font-extrabold text-[#FFF0CE] font-display truncate">
+                      <div className="min-w-0 flex-1">
+                        <h1 className={`${isCompactLandscape ? 'text-xs @xl:text-sm' : 'text-sm @xl:text-base'} font-extrabold text-[#FFF0CE] font-display truncate`}>
                           군웅전 백과사전 · 인물 열전 · 스킬 · 전술 통합 서고
                         </h1>
-                        <p className="text-xs text-[#DFCAA2] truncate">
-                          역사 실존 및 창작 명장의 전기·일화·사서 평전부터 컬렉션, 보물·신기, 전체 스킬, 약점·전술·병종 도감까지 한곳에서 열람합니다.
-                        </p>
+                        {!isCompactLandscape && (
+                          <p className="text-[11px] text-[#DFCAA2] truncate">
+                            역사 실존 및 창작 명장의 전기·일화·사서 평전부터 컬렉션, 보물·신기, 전체 스킬, 약점·전술·병종 도감까지 한곳에서 열람합니다.
+                          </p>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -11231,7 +11266,7 @@ export default function App() {
                     inventory={save.inventory}
                     itemEconomy={save.itemEconomy}
                     initialTab="HEROES"
-                    compact={isPhoneViewport}
+                    compact={isPhoneViewport || isCompactLandscape}
                   />
                 </div>
               )}

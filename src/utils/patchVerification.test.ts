@@ -10,6 +10,7 @@ import {
   GUOJIA_REJUVENATION_ITEM_ID,
   GUOJIA_REJUVENATION_SKILL_ID,
   COLLECTIONS,
+  HERO_BATTLE_DIALOGUES,
   HERO_PRIMARY_RIVAL,
   HERO_TEMPLATES,
   HISTORICAL_BONDS,
@@ -22,6 +23,8 @@ import {
   isMasterEligibleHero,
   makePairKey,
 } from '../data/gameData';
+import { CHARACTER_CHRONICLES } from '../data/heroBiographies';
+import { resolveOptimizedAssetUrl } from './assetUrl';
 import { ACHIEVEMENT_DEFS } from '../data/progressionData';
 import { SPECIAL_REGIMENTS } from '../data/specialRegiments';
 import { STRATEGIC_FLAGS } from '../data/strategicFlags';
@@ -796,10 +799,10 @@ test('9. Unified Combo AI evaluates all 32 COMBO_SKILLS consistently between Bat
 test('10. Legacy save import, equipment-skill isolation, and protected data invariants remain intact', () => {
   // Protected counts check
   const audit = auditSkillDuplicationSummary(SKILLS, COMBO_SKILLS);
-  assert.equal(audit.totalSkillsRecordCount, 289);
+  assert.equal(audit.totalSkillsRecordCount, 299);
   assert.equal(audit.totalComboSkillsCount, 32);
-  assert.equal(audit.totalCombinedCount, 321);
-  assert.equal(audit.heroUniquePreservedCount, 178);
+  assert.equal(audit.totalCombinedCount, 331);
+  assert.equal(audit.heroUniquePreservedCount, 188);
   assert.equal(audit.regimentPreservedCount, 32);
   assert.equal(audit.exactIdenticalTotalCount, 0);
   assert.equal(audit.generalExactDuplicateGroups.length, 0);
@@ -1461,5 +1464,33 @@ test('23. New generals huangzhong/xuchu (non-Master S) and female Master suyeonh
   assert.equal(isMasterEligibleHero('suyeonhwa'), true);
   assert.equal(resolveSkillAcquisitionSource(SKILLS.tac_cheongyeon_pajin), 'MASTER');
 });
+
+test('24. Five new regular historical generals (wangping, lidian, lingtong, huanggai, gaoshun) integrate cleanly with skills, bonds, biographies, synergies & portrait URLs', () => {
+  const newIds = ['wangping', 'lidian', 'lingtong', 'huanggai', 'gaoshun'] as const;
+  for (const id of newIds) {
+    const tpl = HERO_TEMPLATES[id];
+    assert.ok(tpl, `Missing HERO_TEMPLATES.${id}`);
+    assert.equal(tpl.baseGrade, 'A');
+    assert.equal(isMasterEligibleHero(id), false);
+    assert.ok(SKILLS[tpl.signatureSkillId], `Missing signature skill for ${id}`);
+    assert.ok(SKILLS[tpl.awakenedSkillId], `Missing awakened skill for ${id}`);
+    assert.ok(CHARACTER_CHRONICLES[id], `Missing biography for ${id}`);
+    assert.ok(HERO_PRIMARY_RIVAL[id], `Missing primary rival for ${id}`);
+    assert.ok(HERO_BATTLE_DIALOGUES[id], `Missing battle dialogue for ${id}`);
+    assert.equal(
+      resolveOptimizedAssetUrl(tpl.portraitUrl),
+      tpl.portraitUrl,
+      `JPEG portrait ${tpl.portraitUrl} must bypass .webp rewrite`
+    );
+    const diskPath = path.join(process.cwd(), tpl.portraitUrl.replace(/^\//, ''));
+    assert.ok(fs.existsSync(diskPath), `Portrait file missing on disk: ${diskPath}`);
+  }
+
+  assert.ok(getSquadSynergySummary(['zhangliao', 'lidian']).some((s) => s.id === 'syn_wei_xiaoyao_hefei'));
+  assert.ok(getSquadSynergySummary(['wangping', 'zhugeliang']).some((s) => s.id === 'syn_hanzhong_wudang'));
+  assert.ok(getSquadSynergySummary(['gaoshun', 'lubu']).some((s) => s.id === 'syn_xiapi_camp_breakers'));
+  assert.ok(getSquadSynergySummary(['huanggai', 'lingtong']).some((s) => s.id === 'syn_wu_veterans'));
+});
+
 
 

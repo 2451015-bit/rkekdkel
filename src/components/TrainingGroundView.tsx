@@ -671,9 +671,69 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
   return (
     <div
       data-testid="training-ground-view"
-      className={compact ? 'space-y-3' : 'space-y-4'}
+      className="flex-1 min-h-0 h-full flex flex-col gap-1.5 overflow-hidden"
     >
+      {/* Pinned Top Sub-tabs Strip for Immediate One-Screen Navigation */}
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-1.5 rounded-xl bg-[#1A130D] border-2 border-[#7E5D36] px-2.5 py-1.5 shadow-md">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full flex-1 min-w-[200px]">
+          {(
+            [
+              {
+                id: 'BATTLEFIELD',
+                label: unclaimedBfMilestoneCount > 0 ? `연무 전장 (${unclaimedBfMilestoneCount})` : '연무 전장 · 보급',
+                icon: Flame,
+              },
+              {
+                id: 'WORLD_BOSS',
+                label: `패왕 토벌 (${Math.max(0, 3 - (saveSnapshot.worldBossAttemptsToday ?? 0))}/3)`,
+                icon: Skull,
+              },
+              {
+                id: 'DUEL',
+                label: `천하 일기토 (${(saveSnapshot.duelClearedStages ?? []).length}/10)`,
+                icon: Swords,
+              },
+              { id: 'SPARRING', label: '목인장', icon: Crosshair },
+              { id: 'RPG_TRAITS', label: '특성강화', icon: ShieldCheck },
+              { id: 'FORMATIONS', label: '진형 연마', icon: Compass },
+              { id: 'ORB_SHOP', label: '보주 · 상점', icon: Sparkles },
+              { id: 'SKILLS', label: '비전 스킬', icon: Dices },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = subTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                data-testid={`training-tab-${tab.id.toLowerCase()}`}
+                onClick={() => setSubTab(tab.id)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                  active
+                    ? 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] text-[#17110A] shadow'
+                    : 'bg-[#19120D] border border-[#4E3A26] text-[#D7C4A5] hover:border-[#A47D44]'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0 font-mono-num text-[11px]">
+          <span className="px-2 py-0.5 rounded bg-[#111A14] border border-[#5E8D6F]/70 text-[#5ED098] font-bold">
+            증표 {trainingTokens.toLocaleString()}
+          </span>
+          <span className="px-2 py-0.5 rounded bg-[#15100C] border border-[#5A4228] text-[#D7C3A3]">
+            보주 {totalOrbsOwned}
+          </span>
+        </div>
+      </div>
+
+      {/* Scrollable Training Body (Courtyard + Active Sub-tab) */}
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-0.5 space-y-3">
       {/* Panoramic 연무장 Command Courtyard (IMG_8846 레퍼런스 기반) */}
+      {subTab === 'BATTLEFIELD' && (
       <div className="relative overflow-hidden rounded-2xl border-2 border-[#9B7542] bg-[#1D150F] shadow-2xl">
         <SmartImg
           src={BACKDROP_TRAINING_COURTYARD}
@@ -690,11 +750,11 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
           }}
         />
 
-        <div className={`relative z-10 flex flex-col justify-between ${compact ? 'p-3 space-y-2.5 min-h-[340px]' : 'p-3.5 @xl:p-5 space-y-4 min-h-[420px]'}`}>
+        <div className={`relative z-10 flex flex-col justify-between ${compact ? 'p-2.5 space-y-2' : 'p-3 @xl:p-3.5 space-y-2.5'}`}>
           {/* Top Bar: Left Hanging Season Plaque + Right Wooden Action Icons */}
-          <div className="flex flex-col @lg:flex-row items-stretch @lg:items-start justify-between gap-2.5">
+          <div className="flex flex-wrap @lg:flex-nowrap items-start justify-between gap-2">
             {/* Top-Left: 연무장 ? + Hanging Season Reset & Effects Banner */}
-            <div className="flex flex-col gap-1.5 max-w-full @lg:max-w-[260px]">
+            <div className="flex flex-col gap-1.5 flex-1 min-w-[200px] @lg:max-w-[260px]">
               <div className="flex items-center gap-1.5 text-sm sm:text-base font-extrabold text-[#FFE6B0] drop-shadow">
                 <Swords className="w-4 h-4 text-[#F5B041] shrink-0" />
                 <span>연무장</span>
@@ -1315,55 +1375,9 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
               </div>
             )}
           </div>
-
-          {/* Sub-tabs */}
-          <div className="flex items-center gap-1.5 sm:gap-2 pt-2 border-t border-[#5A3F27] overflow-x-auto no-scrollbar">
-            {(
-              [
-                {
-                  id: 'BATTLEFIELD',
-                  label: unclaimedBfMilestoneCount > 0 ? `연무 전장 (${unclaimedBfMilestoneCount})` : '연무 전장 · 보급품',
-                  icon: Flame,
-                },
-                {
-                  id: 'WORLD_BOSS',
-                  label: `패왕 토벌전 (${Math.max(0, 3 - (saveSnapshot.worldBossAttemptsToday ?? 0))}/3)`,
-                  icon: Skull,
-                },
-                {
-                  id: 'DUEL',
-                  label: `천하 일기토 (${(saveSnapshot.duelClearedStages ?? []).length}/10)`,
-                  icon: Swords,
-                },
-                { id: 'SPARRING', label: '실전 목인장 · 모의전', icon: Crosshair },
-                { id: 'RPG_TRAITS', label: '특성강화 (연마)', icon: ShieldCheck },
-                { id: 'FORMATIONS', label: '진형 연마 · 해금', icon: Compass },
-                { id: 'ORB_SHOP', label: '보주 각인 · 능력 상점', icon: Sparkles },
-                { id: 'SKILLS', label: '비전 스킬 뽑기 · 편성', icon: Dices },
-              ] as const
-            ).map((tab) => {
-              const Icon = tab.icon;
-              const active = subTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  data-testid={`training-tab-${tab.id.toLowerCase()}`}
-                  onClick={() => setSubTab(tab.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                    active
-                      ? 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] text-[#17110A] shadow'
-                      : 'bg-[#19120D] border border-[#4E3A26] text-[#D7C4A5] hover:border-[#A47D44]'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
         </div>
       </div>
+      )}
 
       {feedback && (
         <div className="rounded-lg border border-[#D4A853]/70 bg-[#251B12] px-3.5 py-2 text-xs text-[#FFE8B3] flex items-center justify-between gap-2">
@@ -1534,8 +1548,8 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
 
           {/* Training Ground Battlefields with Portrait-First Cards, Mastery Stars, Readiness & World History Eras */}
           <div className="space-y-3">
-            <div className="flex flex-col @lg:flex-row @lg:items-center justify-between gap-2">
-              <h2 className="text-sm font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-extrabold text-[#FFEBC4] flex items-center gap-1.5 flex-1 min-w-[200px]">
                 <Flame className="w-4 h-4 text-[#F5B041] shrink-0" />
                 <span>연무장 특수 전장 · 삼국지 · 고구려 & 세계사 명전투 (연무 증표 유일 수급처)</span>
               </h2>
@@ -4004,6 +4018,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
           </div>
         </div>
       )}
+      </div>
 
       {/* 연무장 통합 도움말 모달 */}
       {showTrainingHelpModal && (

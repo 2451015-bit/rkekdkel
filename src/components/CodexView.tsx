@@ -447,9 +447,9 @@ export const CodexView: React.FC<CodexViewProps> = ({
   }, [sectionTab, skillCategory, skillElementFilter, skillQuery]);
 
   return (
-    <div className={compact ? 'space-y-4' : 'space-y-6'}>
+    <div className={`flex-1 min-h-0 h-full flex flex-col overflow-hidden ${compact ? 'gap-2' : 'gap-2.5'}`}>
       {/* Sub Navigation */}
-      <div className={`relative overflow-hidden flex flex-wrap items-center justify-between gap-2.5 rounded-xl bg-[#1A120B] border-2 border-[#7E613B] ${compact ? 'p-2.5' : 'p-3'} shadow-lg`}>
+      <div className={`shrink-0 relative overflow-hidden flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#1A120B] border-2 border-[#7E613B] ${compact ? 'p-2' : 'p-2.5'} shadow-lg`}>
         <SmartImg
           src={BACKDROP_IMPERIAL_SCROLL}
           alt=""
@@ -492,6 +492,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
         </div>
       </div>
 
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-0.5 space-y-4">
       {/* Section 0: Character Encyclopedia & Historical Biographies */}
       {sectionTab === 'HEROES' && (
         <div data-testid="codex-heroes-section" className="space-y-4">
@@ -1583,7 +1584,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
       {/* Section 1: Collections Audit & Lu Bu AoE Unlock */}
       {sectionTab === 'COLLECTION' && (
         <div className={compact ? 'space-y-3.5' : 'space-y-5'}>
-          <div className={`relative overflow-hidden rounded-xl bg-[#1D150E] border-2 border-[#D4A853]/65 ${compact ? 'p-3' : 'p-3.5 @2xl:p-5'} flex flex-col @lg:flex-row @lg:items-center justify-between gap-3 @2xl:gap-4 shadow-lg`}>
+          <div className={`relative overflow-hidden rounded-xl bg-[#1D150E] border-2 border-[#D4A853]/65 ${compact ? 'p-3' : 'p-3.5 @2xl:p-5'} flex flex-wrap items-center justify-between gap-3 @2xl:gap-4 shadow-lg`}>
             <SmartImg
               src={BACKDROP_IMPERIAL_SCROLL}
               alt=""
@@ -1591,7 +1592,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
               className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-25"
             />
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1B130C]/92 via-[#241A12]/80 to-[#1B130C]/92" />
-            <div className="relative z-10 flex items-center gap-3 min-w-0">
+            <div className="relative z-10 flex items-center gap-3 flex-1 min-w-[200px]">
               <div className="w-11 h-11 rounded-lg bg-[#140F0A]/90 border-2 border-[#D4A853]/80 flex items-center justify-center font-display text-sm font-black text-[#F5D689] shrink-0 shadow">
                 無雙
               </div>
@@ -2399,6 +2400,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
           </div>
         </div>
       )}
+      </div>
 
       {detailTemplate && (
         <TreasureDetailModal

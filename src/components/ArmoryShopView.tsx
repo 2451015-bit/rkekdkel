@@ -546,19 +546,19 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   };
 
   return (
-    <div className={compact ? 'space-y-2.5' : 'space-y-4'}>
-      <div className={`flex flex-col @xl:flex-row @xl:items-center justify-between ${compact ? 'gap-2 p-2.5' : 'gap-3 p-3'} rounded-xl bg-gradient-to-r from-[#2A1310] via-[#1C191F] to-[#1A1311] border border-[#6E492D]`}>
-        <div className="flex items-center gap-2">
-          <div className={`inline-flex items-center gap-1.5 ${compact ? 'px-3 py-1 text-[11px]' : 'px-4 py-1.5 text-xs'} rounded-md font-bold bg-gradient-to-b from-[#E5B85C] to-[#BC882E] text-[#1C1108] shadow`}>
+    <div className={`flex-1 min-h-0 h-full flex flex-col overflow-hidden ${compact ? 'gap-1.5' : 'gap-2.5'}`}>
+      <div className={`shrink-0 flex flex-wrap @xl:flex-nowrap items-center justify-between ${compact ? 'gap-1.5 px-2.5 py-1.5' : 'gap-2.5 px-3 py-2'} rounded-xl bg-gradient-to-r from-[#2A1310] via-[#1C191F] to-[#1A1311] border border-[#6E492D]`}>
+        <div className="flex items-center gap-2 flex-1 min-w-[200px]">
+          <div className={`inline-flex items-center gap-1.5 ${compact ? 'px-2.5 py-0.5 text-[11px]' : 'px-3.5 py-1 text-xs'} rounded-md font-bold bg-gradient-to-b from-[#E5B85C] to-[#BC882E] text-[#1C1108] shadow whitespace-nowrap`}>
             <ShoppingBag className="w-3.5 h-3.5" />
             군웅 상점 · 보물 · 랜덤 룰렛
           </div>
-          <span className="text-[11px] text-[#D7BFA0] hidden @lg:inline">
+          <span className="text-[11px] text-[#D7BFA0] hidden @lg:inline truncate">
             보물 장착품과 보급품, 그리고 전용 보물·비서·성혼보주·능력 병서가 등장하는 랜덤 룰렛을 이용하세요.
           </span>
         </div>
 
-        <div className={`flex flex-wrap items-center ${compact ? 'gap-1.5 text-[11px]' : 'gap-3 text-xs'} font-mono-num text-[#DFD1BA]`}>
+        <div className={`flex flex-wrap items-center ${compact ? 'gap-1.5 text-[11px]' : 'gap-2 text-xs'} font-mono-num text-[#DFD1BA] shrink-0`}>
           <span className="px-2 py-0.5 rounded bg-[#140E0C] border border-[#4E3824]">
             창고 비서 <strong className="text-[#FFF2D6]">{totalStoredSkillBooks}권</strong>
           </span>
@@ -576,15 +576,15 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
 
       <div
         data-testid="armory-shop-portal-hub"
-        className={`relative rounded-2xl overflow-hidden border-2 border-[#7A522C] ${compact ? 'p-2' : 'p-3 @2xl:p-5'} shadow-[0_18px_48px_rgba(0,0,0,0.75)]`}
+        className={`flex-1 min-h-0 flex flex-col relative rounded-2xl overflow-hidden border-2 border-[#7A522C] ${compact ? 'p-1.5' : 'p-2.5 @2xl:p-3.5'} shadow-[0_18px_48px_rgba(0,0,0,0.75)]`}
         style={{
           background:
             'radial-gradient(circle at 20% 10%, rgba(189,75,44,0.28), transparent 45%), radial-gradient(circle at 85% 20%, rgba(229,184,92,0.18), transparent 42%), linear-gradient(180deg, #27131A 0%, #190F14 55%, #120B0D 100%)',
         }}
       >
-        <div className="relative mx-auto max-w-[1160px]">
+        <div className="relative flex-1 min-h-0 flex flex-col w-full mx-auto max-w-[1160px] overflow-hidden">
           <div
-            className={`relative rounded-t-xl border-x-2 border-t-4 border-[#5E4124] ${compact ? 'px-2.5 py-2 gap-2' : 'px-4 py-3 gap-3'} flex flex-wrap items-center justify-between`}
+            className={`shrink-0 relative rounded-t-xl border-x-2 border-t-4 border-[#5E4124] ${compact ? 'px-2.5 py-1.5 gap-2' : 'px-4 py-2 gap-3'} flex flex-wrap items-center justify-between`}
             style={{
               background: 'linear-gradient(180deg, #3D2618 0%, #26150E 100%)',
               boxShadow: 'inset 0 2px 0 rgba(255,222,155,0.22)',
@@ -622,9 +622,9 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-12 rounded-b-xl overflow-hidden border-2 border-t-0 border-[#5E4124] shadow-2xl">
+          <div className="flex-1 min-h-0 grid grid-cols-12 grid-rows-[auto_1fr] @xl:grid-rows-1 rounded-b-xl overflow-hidden border-2 border-t-0 border-[#5E4124] shadow-2xl">
             <aside
-              className="col-span-12 @xl:col-span-3 p-2.5 @xl:p-3 flex @xl:flex-col justify-between gap-2 overflow-x-auto @xl:overflow-visible border-b @xl:border-b-0 @xl:border-r border-[#5C3A22]"
+              className="col-span-12 @xl:col-span-3 @xl:min-h-0 @xl:overflow-y-auto overscroll-contain p-2 @xl:p-3 flex @xl:flex-col justify-between gap-2 overflow-x-auto border-b @xl:border-b-0 @xl:border-r border-[#5C3A22]"
               style={{
                 background: 'linear-gradient(180deg, #2B1211 0%, #1C0B0C 100%)',
               }}
@@ -685,7 +685,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
             </aside>
 
             <div
-              className={`col-span-12 @xl:col-span-9 relative ${compact ? 'p-2.5' : 'p-3.5 @2xl:p-5'}`}
+              className={`col-span-12 @xl:col-span-9 min-h-0 overflow-y-auto overscroll-contain relative ${compact ? 'p-2.5' : 'p-3.5 @2xl:p-5'}`}
               style={{
                 background:
                   'linear-gradient(180deg, #5A1916 0%, #411110 45%, #2D0B0A 100%)',

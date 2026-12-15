@@ -542,12 +542,12 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
   return (
     <div
       data-testid="warehouse-view"
-      className="rounded-xl bg-[#19140F] border-2 border-[#6B5338] shadow-2xl overflow-hidden flex flex-col"
+      className="flex-1 min-h-0 h-full rounded-xl bg-[#19140F] border-2 border-[#6B5338] shadow-2xl overflow-hidden flex flex-col"
     >
       {/* Illustrated Top Window Title Bar */}
       <div
-        className={`relative overflow-hidden flex items-center justify-between border-b-2 border-[#6B4E2D] bg-[#18100A] ${
-          compact ? 'px-3 py-2' : 'px-5 py-3'
+        className={`shrink-0 relative overflow-hidden flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#6B4E2D] bg-[#18100A] ${
+          compact ? 'px-3 py-1.5' : 'px-5 py-2.5'
         }`}
       >
         <img
@@ -561,11 +561,11 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
           <div className="w-7 h-7 rounded-md border border-[#C89B4F]/80 bg-gradient-to-b from-[#4B3219] to-[#23160A] flex items-center justify-center shadow">
             <span className="font-display text-xs font-black text-[#F5D689]">庫</span>
           </div>
-          <h1 className={`${compact ? 'text-sm' : 'text-base @sm:text-lg'} font-extrabold text-[#FFF1D2] drop-shadow`}>
+          <h1 className={`${compact ? 'text-sm' : 'text-base @sm:text-lg'} font-extrabold text-[#FFF1D2] drop-shadow whitespace-nowrap`}>
             군수 창고
           </h1>
         </div>
-        <div className="relative z-10 flex items-center gap-2 text-[11px] @sm:text-xs font-mono-num tabular-nums text-[#E8D7BC]">
+        <div className="relative z-10 flex flex-wrap items-center gap-2 text-[11px] @sm:text-xs font-mono-num tabular-nums text-[#E8D7BC]">
           <span className="px-2 py-0.5 rounded bg-[#140E09]/85 border border-[#5D4428]">
             은화 <strong className="text-[#E5BC66]">{gold.toLocaleString()}</strong>
           </span>
@@ -579,13 +579,13 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
       </div>
 
       {/* Two-Pane Body Matching Sketch Image 1: Left (보급품 / 장수 / 보물) + Right Filtered Content */}
-      <div className={`flex flex-1 ${compact ? 'min-h-[250px]' : 'min-h-[480px]'}`}>
+      <div className="flex flex-1 min-h-0 overflow-hidden">
         {/* Left Vertical Sidebar */}
         <aside
           aria-label="창고 분류"
           className={`${
             compact ? 'w-20' : 'w-28 @sm:w-36'
-          } shrink-0 border-r border-[#4D3B28] bg-[#14100C] flex flex-col py-3 gap-1.5 px-2`}
+          } shrink-0 border-r border-[#4D3B28] bg-[#14100C] flex flex-col py-3 gap-1.5 px-2 overflow-y-auto overscroll-contain`}
         >
           {(
             [
@@ -617,7 +617,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
         </aside>
 
         {/* Right Main Content */}
-        <section className="flex-1 min-w-0 flex flex-col bg-[#1A140F]">
+        <section className="flex-1 min-w-0 min-h-0 overflow-hidden flex flex-col bg-[#1A140F]">
           {/* Top Filter Bar matching Sketch Image 1 */}
           <div className="border-b border-[#4D3B28] bg-[#16110D] px-3 @sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
             {leftTab === 'GENERALS' && (
@@ -789,7 +789,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
           </div>
 
           {/* Right Pane Content Body */}
-          <div className={`flex-1 overflow-y-auto overscroll-contain ${compact ? 'p-3 space-y-4' : 'p-4 @sm:p-5 space-y-5'}`}>
+          <div className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${compact ? 'p-3 space-y-4' : 'p-4 @sm:p-5 space-y-5'}`}>
             {/* === TAB 1: 장수 (Images 1, 2, 3) === */}
             {leftTab === 'GENERALS' && (
               <>

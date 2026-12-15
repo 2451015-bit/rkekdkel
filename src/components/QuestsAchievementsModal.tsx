@@ -204,7 +204,7 @@ export const QuestsAchievementsModal: React.FC<QuestsAchievementsModalProps> = (
                 return (
                   <div
                     key={q.id}
-                    className={`rounded-xl border p-3.5 flex flex-col @sm:flex-row @sm:items-center justify-between gap-3 transition-colors ${
+                    className={`rounded-xl border p-3.5 flex flex-wrap @sm:flex-nowrap items-center justify-between gap-3 transition-colors ${
                       claimed
                         ? 'bg-[#12100D] border-[#2D241B] opacity-75'
                         : ready
@@ -214,7 +214,7 @@ export const QuestsAchievementsModal: React.FC<QuestsAchievementsModalProps> = (
                         : 'bg-[#16120E] border-[#3F3122]'
                     }`}
                   >
-                    <div className="min-w-0 flex-1 flex items-start gap-3">
+                    <div className="min-w-[180px] flex-1 flex items-start gap-3">
                       <button
                         type="button"
                         onClick={() =>

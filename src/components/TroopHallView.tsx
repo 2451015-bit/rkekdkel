@@ -1204,10 +1204,10 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
   return (
     <div
       data-testid="special-troop-camp-hall"
-      className={`rounded-xl border-2 border-[#7A5B32] bg-gradient-to-b from-[#23160C] via-[#170F08] to-[#110B06] ${compact ? 'p-2.5 space-y-2.5' : 'p-3 @xl:p-4 space-y-3'} shadow-[0_20px_50px_rgba(0,0,0,0.8)]`}
+      className={`flex-1 min-h-0 h-full flex flex-col overflow-hidden rounded-xl border-2 border-[#7A5B32] bg-gradient-to-b from-[#23160C] via-[#170F08] to-[#110B06] ${compact ? 'p-2 gap-2' : 'p-2.5 @xl:p-3.5 gap-2.5'} shadow-[0_20px_50px_rgba(0,0,0,0.8)]`}
     >
       {/* Top 4-Mode Hall Switcher with Armory Backdrop */}
-      <div className="relative overflow-hidden rounded-lg border border-[#6E512B]/85 bg-[#170F08] p-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div className="shrink-0 relative overflow-hidden rounded-lg border border-[#6E512B]/85 bg-[#170F08] p-2 flex flex-wrap items-center justify-between gap-2">
         <img
           src={BACKDROP_BARRACKS_ARMORY}
           alt=""
@@ -1310,6 +1310,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
         </div>
       </div>
 
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-0.5 space-y-3">
       {hallMode === 'BOOK' ? (
         <div data-testid="war-art-camp-hall" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#47331E] text-xs">
@@ -6821,6 +6822,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
       )}
         </>
       )}
+      </div>
     </div>
   );
 };
