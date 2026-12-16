@@ -1376,10 +1376,16 @@ export interface BattleUnit {
   baekmaTempRangeBonus?: boolean;
   horseId?: string;
   horseName?: string;
+  horseTier?: HorseTier;
   horseGrade?: HorseGrade;
   horseLevel?: number;
   horseHoofLevel?: number;
   horseSkillIds?: string[];
+  horseExclusiveHeroId?: string;
+  horseShinhaeng?: number;
+  horseGwanhaeng?: number;
+  horseUnlockedSkillIds?: string[];
+  horseCombatSkillIds?: string[];
   affection?: number;
   str?: number;
   int?: number;
@@ -1841,9 +1847,18 @@ export interface CitadelDiplomacyActionDef {
   rewardSummary: string;
 }
 
-export type HorseGrade = 'NORMAL' | 'FINE' | 'RARE' | 'LEGENDARY';
+export type HorseTier = 'ILMA' | 'MYEONGMA' | 'CHEONMA';
 
-export type HorseItemType = 'HORSE_SUMMON' | 'HORSE_FEED' | 'HORSE_HOOF' | 'HORSE_RETRAIN';
+export type HorseGrade = 'NORMAL' | 'FINE' | 'RARE' | 'HEROIC' | 'LEGENDARY';
+
+export type HorseItemType =
+  | 'HORSE_SUMMON'
+  | 'HORSE_FEED'
+  | 'HORSE_HOOF'
+  | 'HORSE_RETRAIN'
+  | 'HORSE_SEONCHO'
+  | 'HORSE_CARROT'
+  | 'HORSE_DAEBAK_COIN';
 
 export interface HorseSkillDef {
   id: string;
@@ -1880,14 +1895,25 @@ export interface HorseInstance {
   id: string;
   name: string;
   breedName: string;
+  tier?: HorseTier;
+  templateId?: string;
+  exclusiveHeroId?: string;
   grade: HorseGrade;
   level: number; // 1..10
   exp: number;
   hoofLevel: number; // 0..5 (말굽/편자 강화)
-  skillIds: string[]; // 4 skills randomly chosen from 10
+  skillIds: string[]; // 기본 4스킬
+  unlockedSkillIds?: string[]; // 특훈/진화로 추가 해금된 마필 스킬 (비연·질행·돌위·답파·치사·강궁·분사 등)
+  unlockedCombatSkillIds?: string[]; // 천마·전용말 사용/호감도 보상으로 개방된 장수 전투 스킬
   assignedHeroId?: string;
   stamina?: number; // 0..100
   mood?: number; // 0..100
+  affinity?: number; // 호감도 (특훈·진화·호감도 보상 게이지)
+  evolutionStage?: number; // 특훈 진화 단계 (0..4)
+  shinhaeng?: number; // 신행(迅行) 특훈 수치
+  gwanhaeng?: number; // 관행(貫行) 특훈 수치
+  battleUses?: number; // 전용 장수 기승 전투 사용 횟수
+  claimedAffinityRewards?: string[]; // 수령 완료한 호감도 보상 ID 목록
   drillBonuses?: { atk?: number; def?: number; spd?: number };
   tack?: {
     saddleLv: number; // 안장 (공격·명중)
@@ -1901,6 +1927,9 @@ export interface HorseItemBag {
   hoof: number;
   summonTicket: number;
   retrainScroll: number;
+  seoncho?: number;
+  carrot?: number;
+  daebakCoin?: number;
 }
 
 export type DailyQuestId = 'daily_battle' | 'daily_citadel' | 'daily_growth' | 'daily_bond' | 'daily_all';

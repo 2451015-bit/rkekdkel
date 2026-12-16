@@ -29,6 +29,7 @@ import {
   HERO_PRIMARY_RIVAL,
   HERO_TEMPLATES,
   HISTORICAL_BONDS,
+  HORSE_COMBAT_SKILLS,
   HORSE_TACK_DEFS,
   ITEM_TEMPLATES,
   MASTER_ELIGIBLE_HERO_IDS,
@@ -243,7 +244,11 @@ import {
   getPromotionCritBonus,
   getPromotionLabel,
   getPromotionStatMult,
+  HORSE_AFFINITY_REWARD_TIERS,
+  HORSE_EVOLUTION_SKILLS,
+  HORSE_GRADE_META,
   HORSE_SKILLS,
+  HORSE_TIER_META,
   MAX_HOOF_LEVEL,
   MAX_HORSE_LEVEL,
   MAX_SKILL_LEVEL,
@@ -257,9 +262,19 @@ import {
   canTriggerHeroDuel,
   canUnlockSpecialRegiment,
   canUnlockStrategicFlag,
+  claimHorseAffinityReward,
   computeCitadelStratagemOpBonus,
   convertFragmentsToRandomSkillBook,
+  createFirstCheonmaHorse,
+  createOktokkiHorse,
   createRandomBasicHorse,
+  evolveHorseSpecialTraining,
+  feedHorseSpecialSnack,
+  getHeroHorseGrantedSkillIds,
+  getHorseEvolutionPreview,
+  recordHorseBattleParticipation,
+  resolveHorseTier,
+  summonHorseFromStable,
   getMasterTreasureCraftCost,
   getMasterTreasureEffectiveStats,
   getMasterTreasureEnhanceCost,
@@ -7280,6 +7295,143 @@ test('Suyeonhwa lotus regiment, craft-only master UI exclusive weapons, 7 regula
   };
   const simRes = simulateBattle(exPreset, scaleMissionToDifficulty(generateSandboxMissions(8, 2)[0], 3), 314);
   assert.ok(['ALLY', 'ENEMY', 'DRAW'].includes(simRes.winner));
+});
+
+test('3-tier horse system (일마/명마/천마), 옥토끼 특훈 진화 (일반→영웅→천마), 호감도 보상, 및 국의 전용 천마 스킬 보상', () => {
+  assert.equal(HORSE_EVOLUTION_SKILLS.length, 8);
+  assert.equal(HORSE_GRADE_META.HEROIC.label, '영웅');
+  assert.equal(HORSE_TIER_META.ILMA.label, '일마');
+  assert.equal(HORSE_TIER_META.MYEONGMA.label, '명마');
+  assert.equal(HORSE_TIER_META.CHEONMA.label, '천마');
+
+  // 1. Improved summon produces 일마(고급/희귀) & 명마(옥토끼) readily
+  const summonedMyeongma = summonHorseFromStable(5, () => 0.05);
+  assert.equal(resolveHorseTier(summonedMyeongma), 'MYEONGMA');
+  assert.equal(summonedMyeongma.name, '옥토끼');
+  const summonedRareIlma = summonHorseFromStable(3, () => 0.35);
+  assert.equal(resolveHorseTier(summonedRareIlma), 'ILMA');
+  assert.equal(summonedRareIlma.grade, 'RARE');
+
+  // 2. ILMA caps evolution at HEROIC
+  let ilma = createRandomBasicHorse({ id: 'h_ilma_evo', tier: 'ILMA', grade: 'RARE' });
+  ilma = feedHorseSpecialSnack(ilma, 'CARROT').nextHorse;
+  assert.equal(ilma.affinity, 32);
+  for (let i = 0; i < 3; i++) {
+    ilma = feedHorseSpecialSnack(ilma, 'CARROT').nextHorse;
+  }
+  const ilmaToHeroic = evolveHorseSpecialTraining(ilma, { daebakCoin: 300, gold: 0 });
+  assert.equal(ilmaToHeroic.ok, true);
+  assert.equal(ilmaToHeroic.nextHorse.grade, 'HEROIC');
+  const ilmaMaxPreview = getHorseEvolutionPreview(ilmaToHeroic.nextHorse);
+  assert.equal(ilmaMaxPreview.isMaxForTier, true);
+  assert.equal(ilmaMaxPreview.canEvolve, false);
+
+  // 3. 옥토끼 (MYEONGMA) prefers carrot (+30) over seoncho (+15), evolves NORMAL -> FINE -> RARE -> HEROIC -> CHEONMA
+  let oktokki = createOktokkiHorse({ id: 'h_oktokki_test' });
+  assert.equal(resolveHorseTier(oktokki), 'MYEONGMA');
+  assert.equal(oktokki.grade, 'NORMAL');
+  assert.equal(oktokki.shinhaeng, 0);
+  assert.equal(oktokki.gwanhaeng, 0);
+
+  const carrotFeed = feedHorseSpecialSnack(oktokki, 'CARROT');
+  const seonchoFeed = feedHorseSpecialSnack(oktokki, 'SEONCHO');
+  assert.equal(carrotFeed.affinityGain, 30);
+  assert.equal(seonchoFeed.affinityGain, 15);
+  oktokki = carrotFeed.nextHorse; // affinity = 50
+
+  const step1 = evolveHorseSpecialTraining(oktokki, { daebakCoin: 100 });
+  assert.equal(step1.ok, true);
+  assert.equal(step1.nextHorse.grade, 'FINE');
+  assert.equal(step1.nextHorse.shinhaeng, 2);
+  assert.equal(step1.nextHorse.gwanhaeng, 1);
+
+  const step2 = evolveHorseSpecialTraining(step1.nextHorse, { daebakCoin: 200 });
+  assert.equal(step2.ok, true);
+  assert.equal(step2.nextHorse.grade, 'RARE');
+  assert.equal(step2.nextHorse.shinhaeng, 4);
+  assert.equal(step2.nextHorse.gwanhaeng, 2);
+
+  const oktokkiPreHeroic = feedHorseSpecialSnack(step2.nextHorse, 'CARROT').nextHorse; // 50 -> 80
+  const step3 = evolveHorseSpecialTraining(oktokkiPreHeroic, { daebakCoin: 300 });
+  assert.equal(step3.ok, true);
+  assert.equal(step3.nextHorse.grade, 'HEROIC');
+  assert.equal(step3.nextHorse.shinhaeng, 6);
+  assert.equal(step3.nextHorse.gwanhaeng, 4);
+  assert.equal(step3.nextHorse.unlockedSkillIds?.length, 7);
+
+  const oktokkiPreAscend = feedHorseSpecialSnack(
+    feedHorseSpecialSnack(step3.nextHorse, 'CARROT').nextHorse,
+    'CARROT'
+  ).nextHorse; // 80 -> 140
+  const step4 = evolveHorseSpecialTraining(oktokkiPreAscend, { daebakCoin: 500 });
+  assert.equal(step4.ok, true);
+  assert.equal(step4.transformsToCheonma, true);
+  assert.equal(step4.nextHorse.tier, 'CHEONMA');
+  assert.equal(step4.nextHorse.exclusiveHeroId, 'juyi');
+
+  // 4. Affinity milestone reward claims
+  const affClaim1 = claimHorseAffinityReward(step4.nextHorse, 'aff_30');
+  assert.equal(affClaim1.ok, true);
+  assert.equal(affClaim1.rewardTier?.rewards.daebakCoin, 80);
+  assert.equal(claimHorseAffinityReward(affClaim1.nextHorse, 'aff_30').ok, false);
+
+  // 5. First Cheonma (옥토천마) & Ju Yi (국의) exclusive mount skills, battle participation & combat math
+  const cheonma = createFirstCheonmaHorse({ id: 'h_cheonma_1', assignedHeroId: 'juyi' });
+  assert.equal(resolveHorseTier(cheonma), 'CHEONMA');
+  assert.equal(cheonma.exclusiveHeroId, 'juyi');
+  assert.deepEqual(getHeroHorseGrantedSkillIds(cheonma, 'caocao'), []);
+  assert.ok(getHeroHorseGrantedSkillIds(cheonma, 'juyi').includes('hrs_cheonma_ganggung'));
+  assert.ok(HORSE_COMBAT_SKILLS.hrs_cheonma_ganggung && HORSE_COMBAT_SKILLS.hrs_cheonma_bunsa);
+
+  const part1 = recordHorseBattleParticipation([cheonma], ['juyi'], true);
+  assert.ok(part1.earnedDaebakCoins >= 35);
+  assert.equal(part1.nextHorses[0].battleUses, 1);
+  const part2 = recordHorseBattleParticipation(part1.nextHorses, ['juyi'], true);
+  assert.equal(part2.nextHorses[0].battleUses, 2);
+  assert.ok(getHeroHorseGrantedSkillIds(part2.nextHorses[0], 'juyi').includes('hrs_cheonma_bunsa'));
+
+  const juyiHero = makeHeroFixture('juyi', 3);
+  const juyiBaseCalc = calculateHeroCoreAndDerived(juyiHero, [], DEFAULT_BUILDINGS);
+  const juyiCheonmaCalc = calculateHeroCoreAndDerived(juyiHero, [], DEFAULT_BUILDINGS, {
+    horses: part2.nextHorses,
+  });
+  assert.ok(juyiCheonmaCalc.derived.atk > juyiBaseCalc.derived.atk);
+  assert.ok(juyiCheonmaCalc.derived.rawCritRate > juyiBaseCalc.derived.rawCritRate);
+  assert.ok(juyiCheonmaCalc.derived.moveRange > juyiBaseCalc.derived.moveRange);
+
+  const juyiUnitBase = makeBattleUnitFixture('juyi', 'CRANE', 'ALLY', 0, 0);
+  const juyiUnitMounted: BattleUnit = {
+    ...juyiUnitBase,
+    horseTier: 'CHEONMA',
+    horseExclusiveHeroId: 'juyi',
+    horseCombatSkillIds: getHeroHorseGrantedSkillIds(part2.nextHorses[0], 'juyi'),
+    equippedSkillIds: [...juyiUnitBase.equippedSkillIds, ...getHeroHorseGrantedSkillIds(part2.nextHorses[0], 'juyi')],
+  };
+  assert.equal(
+    getEffectiveAttackRange(juyiUnitMounted, 'PLAIN'),
+    Math.min(4, getEffectiveAttackRange(juyiUnitBase, 'PLAIN') + 1)
+  );
+  assert.equal(
+    getYeonjuArrowCount(40, { unit: juyiUnitMounted }),
+    getYeonjuArrowCount(40, { unit: juyiUnitBase }) + 1
+  );
+
+  // Full battle simulation with Ju Yi mounted on Cheonma
+  const basePreset = buildSimPreset('MID_LATE');
+  const simRes2 = simulateBattle(
+    {
+      ...basePreset,
+      roster: {
+        ...basePreset.roster,
+        juyi: { ...makeHeroFixture('juyi', 4), level: 20 },
+      },
+      slots: [{ heroId: 'juyi', row: 'BACK' as const, lane: 0 }, ...basePreset.slots.slice(1)],
+      horses: part2.nextHorses,
+    },
+    scaleMissionToDifficulty(generateSandboxMissions(6, 2)[0], 2),
+    4242
+  );
+  assert.ok(['ALLY', 'ENEMY', 'DRAW'].includes(simRes2.winner));
 });
 
 

@@ -96,6 +96,8 @@ export const RANGED_ATTACK_SKILL_IDS = new Set<string>([
   'awk_taishici_storm_arrow_rain',
   'sig_seolcheonga_frost_arrow',
   'awk_seolcheonga_aurora_volley',
+  'hrs_cheonma_ganggung',
+  'hrs_cheonma_bunsa',
 ]);
 
 export const SKILL_CRIT_BONUS_MAP: Record<string, number> = {
@@ -110,6 +112,8 @@ export const SKILL_CRIT_BONUS_MAP: Record<string, number> = {
   sig_seolcheonga_frost_arrow: 16,
   awk_seolcheonga_aurora_volley: 20,
   awk_hwaryeonhui_vermilion_rebirth: 18,
+  hrs_cheonma_ganggung: 18,
+  hrs_cheonma_bunsa: 16,
 };
 
 export const EXTRA_EFFECTS_BY_SKILL_ID: Record<string, SkillExtraEffect[]> = {
@@ -289,6 +293,13 @@ export const EXTRA_EFFECTS_BY_SKILL_ID: Record<string, SkillExtraEffect[]> = {
   wpn_yeonju: [{ kind: 'MULTI_HIT', useYeonjuFormula: true, shotLabel: '연주' }],
   wpn_seondeung_mythic_volley: [
     { kind: 'MULTI_HIT', useYeonjuFormula: true, shotLabel: '만연주', postStatus: 'BURN', postStatusTurns: 2 },
+  ],
+  hrs_cheonma_ganggung: [
+    { kind: 'SELF_STATUS', status: 'ATK_UP', turns: 2, popupLabel: '천마 강궁↑' },
+    { kind: 'SELF_SP', amount: 8, popupLabel: '천마 SP+8' },
+  ],
+  hrs_cheonma_bunsa: [
+    { kind: 'MULTI_HIT', useYeonjuFormula: true, shotLabel: '천마분사', postStatus: 'ROUT', postStatusTurns: 2 },
   ],
   awk_dongfeng_cataclysm: [{ kind: 'SCORCH_TILE', preserveProtected: true }],
   awk_xuexu_dragon_formation: [

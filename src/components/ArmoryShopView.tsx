@@ -1122,8 +1122,11 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                         <div className="grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-4 gap-2.5 @2xl:gap-3">
                           {(
                             [
-                              { type: 'HORSE_SUMMON' as const, rarity: 'EPIC' as Rarity, chips: ['랜덤 4스킬', '마구간 소환'] },
-                              { type: 'HORSE_FEED' as const, rarity: 'COMMON' as Rarity, chips: ['EXP +60', 'Lv.1~10 육성'] },
+                              { type: 'HORSE_SUMMON' as const, rarity: 'EPIC' as Rarity, chips: ['일마·명마 소환', '마구간 소환'] },
+                              { type: 'HORSE_FEED' as const, rarity: 'COMMON' as Rarity, chips: ['EXP +60', '호감도 +6'] },
+                              { type: 'HORSE_SEONCHO' as const, rarity: 'RARE' as Rarity, chips: ['호감도 +15', 'EXP +50'] },
+                              { type: 'HORSE_CARROT' as const, rarity: 'EPIC' as Rarity, chips: ['명마·옥토 +30', 'EXP +65'] },
+                              { type: 'HORSE_DAEBAK_COIN' as const, rarity: 'LEGENDARY' as Rarity, chips: ['특훈 진화 주화', '등급 승급'] },
                               { type: 'HORSE_HOOF' as const, rarity: 'RARE' as Rarity, chips: ['편자 +1강', '회피·방어·이동'] },
                               { type: 'HORSE_RETRAIN' as const, rarity: 'LEGENDARY' as Rarity, chips: ['10종 스킬풀', '4스킬 재부여'] },
                             ]

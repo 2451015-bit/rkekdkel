@@ -4,6 +4,7 @@ import {
   GUOJIA_MASTER_SKILL_META,
   SUYEONHWA_MASTER_SKILL_META,
   HERO_TEMPLATES,
+  HORSE_COMBAT_SKILLS,
   ITEM_TEMPLATES,
   SKILLS,
   TERRAIN_INFO,
@@ -119,6 +120,7 @@ import {
   getHeroAssignedWarArt,
   getHeroConstellationBonuses,
   getHeroHorseBonuses,
+  getHeroHorseGrantedSkillIds,
   getHeroSpecialRegimentSkillIds,
   getHeroStrategicFlagSkillIds,
   getHyeonmuRearGuardForUnit,
@@ -698,7 +700,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     });
     const constBonuses = getHeroConstellationBonuses(hero);
     const assignedHorse = getHeroAssignedHorse(slot.heroId, preset.horses);
-    const horseBonuses = getHeroHorseBonuses(assignedHorse);
+    const horseBonuses = getHeroHorseBonuses(assignedHorse, 0, slot.heroId);
     const { core, derived } = calculateHeroCoreAndDerived(hero, preset.inventory, preset.buildings, {
       formationId,
       formationLevel: preset.formationLevel,
@@ -899,6 +901,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     });
     const baseGrantedSkills = normalizeHeroBaseSkills(hero);
     const trainingGrantedSkills = getHeroActiveTrainingSkillIdsForScope(hero, battleScope);
+    const horseGrantedSkills = getHeroHorseGrantedSkillIds(assignedHorse, slot.heroId);
     const mergedEquippedSkills = [
       ...new Set([
         ...baseGrantedSkills,
@@ -908,6 +911,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         ...regGrantedSkills,
         ...flagGrantedSkills,
         ...treasureGrantedSkills,
+        ...horseGrantedSkills,
       ]),
     ];
     const heroSkillLevels = { ...hero.skillLevels };
@@ -918,6 +922,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       ...regGrantedSkills,
       ...flagGrantedSkills,
       ...treasureGrantedSkills,
+      ...horseGrantedSkills,
     ]) {
       if (!heroSkillLevels[rsid]) heroSkillLevels[rsid] = 1;
     }
@@ -992,10 +997,16 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       readinessStanceId,
       horseId: assignedHorse?.id,
       horseName: assignedHorse?.name,
+      horseTier: assignedHorse?.tier,
       horseGrade: assignedHorse?.grade,
       horseLevel: assignedHorse?.level,
       horseHoofLevel: assignedHorse?.hoofLevel,
       horseSkillIds: assignedHorse?.skillIds,
+      horseExclusiveHeroId: assignedHorse?.exclusiveHeroId,
+      horseShinhaeng: assignedHorse?.shinhaeng,
+      horseGwanhaeng: assignedHorse?.gwanhaeng,
+      horseUnlockedSkillIds: assignedHorse?.unlockedSkillIds,
+      horseCombatSkillIds: horseGrantedSkills,
       castleArmorPiercePct: castleBuffs.armorPiercePct ?? 0,
       debuffMitigation: unitDebuffMitigation,
       transcendentTier: transAwakening.tier,
@@ -2103,13 +2114,18 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         }
       }
     }
-    if (attacker.team === 'ALLY' && attacker.horseSkillIds?.length) {
+    if (attacker.team === 'ALLY' && (attacker.horseSkillIds?.length || attacker.horseUnlockedSkillIds?.length)) {
       const hb = getHeroHorseBonuses({
         grade: attacker.horseGrade ?? 'NORMAL',
+        tier: attacker.horseTier,
+        exclusiveHeroId: attacker.horseExclusiveHeroId,
         level: attacker.horseLevel ?? 1,
         hoofLevel: attacker.horseHoofLevel ?? 0,
-        skillIds: attacker.horseSkillIds,
-      });
+        skillIds: attacker.horseSkillIds ?? [],
+        unlockedSkillIds: attacker.horseUnlockedSkillIds,
+        shinhaeng: attacker.horseShinhaeng,
+        gwanhaeng: attacker.horseGwanhaeng,
+      }, 0, attacker.heroId);
       if (hb.lifestealPct > 0) {
         attacker.hp = Math.min(attacker.stats.maxHp, attacker.hp + Math.round(attacker.stats.maxHp * (hb.lifestealPct / 100)));
       }
@@ -2334,7 +2350,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       ];
 
       const healSk = allyAllSkillIds
-        .map((sid) => SKILLS[sid])
+        .map((sid) => SKILLS[sid] ?? HORSE_COMBAT_SKILLS[sid])
         .find((sk): sk is SkillDef => {
           if (!sk || sk.isPassive || sk.type !== 'HEAL') return false;
           const lv = ally.skillLevels[sk.id] ?? 1;
@@ -2359,7 +2375,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       }
 
       const armorSupportSk = allyAllSkillIds
-        .map((sid) => SKILLS[sid])
+        .map((sid) => SKILLS[sid] ?? HORSE_COMBAT_SKILLS[sid])
         .find((sk): sk is SkillDef => {
           if (!sk || sk.isPassive || sk.type !== 'SUPPORT') return false;
           const lv = ally.skillLevels[sk.id] ?? 1;
@@ -2436,7 +2452,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       });
 
       const allySkills = allyAllSkillIds
-        .map((sid) => SKILLS[sid])
+        .map((sid) => SKILLS[sid] ?? HORSE_COMBAT_SKILLS[sid])
         .filter((sk): sk is SkillDef => {
           if (!sk || sk.isPassive || (sk.type !== 'PHYSICAL' && sk.type !== 'STRATAGEM')) return false;
           const lv = ally.skillLevels[sk.id] ?? 1;
@@ -2788,13 +2804,18 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
             )
           : 0;
       const horseSpRegen =
-        u.team === 'ALLY' && u.horseSkillIds?.length
+        u.team === 'ALLY' && (u.horseSkillIds?.length || u.horseUnlockedSkillIds?.length)
           ? getHeroHorseBonuses({
               grade: u.horseGrade ?? 'NORMAL',
+              tier: u.horseTier,
+              exclusiveHeroId: u.horseExclusiveHeroId,
               level: u.horseLevel ?? 1,
               hoofLevel: u.horseHoofLevel ?? 0,
-              skillIds: u.horseSkillIds,
-            }).spPerTurn
+              skillIds: u.horseSkillIds ?? [],
+              unlockedSkillIds: u.horseUnlockedSkillIds,
+              shinhaeng: u.horseShinhaeng,
+              gwanhaeng: u.horseGwanhaeng,
+            }, 0, u.heroId).spPerTurn
           : 0;
       const weaponArmorSp =
         u.team === 'ALLY'

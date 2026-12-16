@@ -17692,7 +17692,51 @@ export const MASTER_TREASURE_SLOT_DEFS: Record<MasterTreasureSlotId, MasterTreas
   },
 };
 
+export const HORSE_COMBAT_SKILLS: Record<string, SkillDef> = {
+  hrs_cheonma_ganggung: {
+    id: 'hrs_cheonma_ganggung',
+    name: '천마 강궁 · 파갑시',
+    baseGrade: 'MYTHIC' as unknown as SkillDef['baseGrade'],
+    gradeLabel: '천마 전용 스킬 보상',
+    levelSystem: 'NONE',
+    type: 'PHYSICAL',
+    element: 'METAL',
+    spCost: 22,
+    cooldown: 2,
+    range: 4,
+    aoeRadius: 0,
+    powerRatio: 1.92,
+    statusEffect: 'MORALE_DOWN',
+    statusDuration: 2,
+    isNewSkill: true,
+    description:
+      '[천마 · 옥토천마]를 국의(선등도독)가 기승·사용 시 개방되는 천마 강궁 스킬. 사거리 4칸의 적에게 방어 26% 관통 강시를 쏘아 2턴 [사기 저하]를 입히고 자신에게 [공격 상승]·SP +8을 부여합니다.',
+    scalingDetail: 'ATK × 1.92 (사거리 4) · 치명 +18% · 방어 26% 관통 · SP +8 회수',
+    learnableFamilies: 'ALL',
+  },
+  hrs_cheonma_bunsa: {
+    id: 'hrs_cheonma_bunsa',
+    name: '천마 분사 · 만노천우',
+    baseGrade: 'MYTHIC' as unknown as SkillDef['baseGrade'],
+    gradeLabel: '천마 극의 스킬 보상',
+    levelSystem: 'NONE',
+    type: 'PHYSICAL',
+    element: 'METAL',
+    spCost: 30,
+    cooldown: 2,
+    range: 4,
+    aoeRadius: 1,
+    powerRatio: 0.45,
+    statusEffect: 'ROUT',
+    statusDuration: 2,
+    isNewSkill: true,
+    description:
+      '[천마 · 옥토천마] 숙련·호감도 달성에 따른 극의 스킬 보상. 천마 위에서 무력 비례 연사 화살을 쏟아부어 각 발마다 치명타를 판정하고 2턴 [궤주]를 부여합니다.',
+    scalingDetail: '연사 화살당 ATK × 0.45 (사거리 4 · 반경 1) · 치명 +16% · 2턴 [궤주]',
+    learnableFamilies: 'ALL',
+  },
+};
 
-
-
-
+export function getCombatSkillDef(skillId: string): SkillDef | undefined {
+  return SKILLS[skillId] ?? HORSE_COMBAT_SKILLS[skillId];
+}

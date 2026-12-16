@@ -106,6 +106,7 @@ import {
 import {
   HORSE_GRADE_META,
   HORSE_ITEM_DEFS,
+  HORSE_TIER_META,
   MAX_CITADEL_MASTER_FORGE_INVESTMENT,
   SKILL_FRAGMENTS_PER_RANDOM_BOOK,
   SKILL_FRAGMENT_NAME,
@@ -122,6 +123,7 @@ import {
   getSkillBookGradeLabel,
   normalizeOrbBag,
   parseSkillBookKey,
+  resolveHorseTier,
 } from '../utils/combatMath';
 import {
   CRAFTING_RECIPES,
@@ -419,6 +421,57 @@ export const ChisoMarketModal: React.FC<ChisoMarketModalProps> = ({
         onBuyHorseItem?.('HORSE_RETRAIN');
         incrementLimit('horse_retrain');
         setFeedback('명마 스킬 각인석 1개를 구매했습니다.');
+      },
+    },
+    {
+      id: 'horse_seoncho',
+      name: '선초 (호감도 +15)',
+      qty: 1,
+      cap: 15,
+      period: '주간 한정',
+      price: HORSE_ITEM_DEFS.HORSE_SEONCHO.price,
+      currency: 'GOLD' as const,
+      img: SUPPLY_ART.supply,
+      owned: horseItems.seoncho ?? 0,
+      canBuy: gold >= HORSE_ITEM_DEFS.HORSE_SEONCHO.price && Boolean(onBuyHorseItem),
+      action: () => {
+        onBuyHorseItem?.('HORSE_SEONCHO');
+        incrementLimit('horse_seoncho');
+        setFeedback('선초 1개를 구매했습니다.');
+      },
+    },
+    {
+      id: 'horse_carrot',
+      name: '황금 당근 (옥토 특식)',
+      qty: 1,
+      cap: 15,
+      period: '주간 한정',
+      price: HORSE_ITEM_DEFS.HORSE_CARROT.price,
+      currency: 'GOLD' as const,
+      img: SUPPLY_ART.supply,
+      owned: horseItems.carrot ?? 0,
+      canBuy: gold >= HORSE_ITEM_DEFS.HORSE_CARROT.price && Boolean(onBuyHorseItem),
+      action: () => {
+        onBuyHorseItem?.('HORSE_CARROT');
+        incrementLimit('horse_carrot');
+        setFeedback('황금 당근 1개를 구매했습니다.');
+      },
+    },
+    {
+      id: 'horse_daebak_coin',
+      name: '대박 동전 (+50주화)',
+      qty: 50,
+      cap: 10,
+      period: '주간 한정',
+      price: HORSE_ITEM_DEFS.HORSE_DAEBAK_COIN.price,
+      currency: 'GOLD' as const,
+      img: SUPPLY_ART.jadeSeal,
+      owned: horseItems.daebakCoin ?? 0,
+      canBuy: gold >= HORSE_ITEM_DEFS.HORSE_DAEBAK_COIN.price && Boolean(onBuyHorseItem),
+      action: () => {
+        onBuyHorseItem?.('HORSE_DAEBAK_COIN');
+        incrementLimit('horse_daebak_coin');
+        setFeedback('대박 동전 50개를 구매했습니다.');
       },
     },
   ];
@@ -3050,8 +3103,11 @@ interface ChisoSeonoModalProps {
   onChangeCitadelReadinessStance?: (stanceId: CitadelReadinessStanceId) => string;
   onLaunchCitadelStratagemOp?: (opId: CitadelStratagemOpId) => string;
   onSummonHorse?: () => void;
+  onRecruitOktokki?: () => string;
+  onCreateFirstCheonma?: () => string;
   onFeedHorse?: (horseId: string) => void;
   onFeedHorseWithFood?: (horseId: string) => string;
+  onFeedHorseSnack?: (horseId: string, snackType: 'SEONCHO' | 'CARROT') => string;
   onOpenInteraction?: () => void;
   onJumpToCitadelTab: (tab: 'MAP' | 'COUNCIL' | 'STRATEGY' | 'STABLE' | 'GOVERNANCE' | 'ECONOMY') => void;
   onClose: () => void;
@@ -3104,8 +3160,11 @@ export const ChisoSeonoModal: React.FC<ChisoSeonoModalProps> = ({
   onChangeCitadelReadinessStance,
   onLaunchCitadelStratagemOp,
   onSummonHorse,
+  onRecruitOktokki,
+  onCreateFirstCheonma,
   onFeedHorse,
   onFeedHorseWithFood,
+  onFeedHorseSnack,
   onOpenInteraction,
   onJumpToCitadelTab,
   onClose,
@@ -3525,56 +3584,121 @@ export const ChisoSeonoModal: React.FC<ChisoSeonoModalProps> = ({
             <div className="space-y-3">
               <div className="rounded-lg bg-[#231A12] border border-[#6E5436] p-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs font-bold text-[#FFE5A8]">
-                  치소 마구간 수용: {horses.length}/{getMaxStableCapacity(buildings)}필 · 건초 {horseItems.feed} · 마패{' '}
-                  {horseItems.summonTicket}
+                  치소 마구간 수용: {horses.length}/{getMaxStableCapacity(buildings)}필 · 건초 {horseItems.feed} · 선초 {horseItems.seoncho ?? 0} · 당근 {horseItems.carrot ?? 0} · 동전 {horseItems.daebakCoin ?? 0} · 마패 {horseItems.summonTicket}
                 </div>
-                {onSummonHorse && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {onSummonHorse && (
+                    <button
+                      type="button"
+                      disabled={horses.length >= getMaxStableCapacity(buildings)}
+                      onClick={() => {
+                        onSummonHorse();
+                        setFeedback('마구간에 일마·명마를 소환했습니다.');
+                      }}
+                      className={`px-2.5 py-1.5 rounded text-xs font-bold cursor-pointer ${
+                        horses.length < getMaxStableCapacity(buildings)
+                          ? 'bg-[#8C652D] hover:bg-[#A67936] text-[#FFF3D6]'
+                          : 'bg-[#282018] text-[#7D6C56] cursor-not-allowed'
+                      }`}
+                    >
+                      일마·명마 소환 ({horseItems.summonTicket > 0 ? '마패 1' : '은화 320'})
+                    </button>
+                  )}
+                  {onRecruitOktokki && !horses.some((h) => h.templateId === 'horse_oktokki') && (
+                    <button
+                      type="button"
+                      disabled={horses.length >= getMaxStableCapacity(buildings)}
+                      onClick={() => setFeedback(onRecruitOktokki())}
+                      className="px-2.5 py-1.5 rounded text-xs font-bold bg-[#6D3B94] hover:bg-[#8247B0] text-[#FAF0FF] cursor-pointer"
+                    >
+                      옥토끼 영입
+                    </button>
+                  )}
+                  {onCreateFirstCheonma && !horses.some((h) => h.tier === 'CHEONMA') && (
+                    <button
+                      type="button"
+                      disabled={horses.length >= getMaxStableCapacity(buildings)}
+                      onClick={() => setFeedback(onCreateFirstCheonma())}
+                      className="px-2.5 py-1.5 rounded text-xs font-bold bg-[#B45309] hover:bg-[#D97706] text-[#FFFBEB] cursor-pointer"
+                    >
+                      첫 천마 생성
+                    </button>
+                  )}
                   <button
                     type="button"
-                    disabled={horses.length >= getMaxStableCapacity(buildings)}
-                    onClick={() => {
-                      onSummonHorse();
-                      setFeedback('마구간에 새 군마를 소환했습니다.');
-                    }}
-                    className={`px-3 py-1.5 rounded text-xs font-bold cursor-pointer ${
-                      horses.length < getMaxStableCapacity(buildings)
-                        ? 'bg-[#8C652D] hover:bg-[#A67936] text-[#FFF3D6]'
-                        : 'bg-[#282018] text-[#7D6C56] cursor-not-allowed'
-                    }`}
+                    onClick={() => onJumpToCitadelTab('STABLE')}
+                    className="px-2.5 py-1.5 rounded text-xs font-bold bg-[#1F3527] hover:bg-[#294835] text-[#A7F3D0] cursor-pointer"
                   >
-                    군마 소환 ({horseItems.summonTicket > 0 ? '마패 1' : '은화 320'})
+                    특훈 진화실 →
                   </button>
-                )}
+                </div>
               </div>
 
               {horses.length === 0 ? (
                 <div className="rounded-lg bg-[#1E160F] border border-[#4D3B28] p-5 text-center text-xs text-[#BEA581]">
-                  보유한 군마가 없습니다. 상단 버튼으로 첫 군마를 소환하세요.
+                  보유한 군마가 없습니다. 상단 버튼으로 일마·명마를 소환하거나 옥토끼/천마를 영입하세요.
                 </div>
               ) : (
                 <div className="grid grid-cols-1 @md:grid-cols-2 gap-2.5">
                   {horses.map((h) => {
                     const gm = HORSE_GRADE_META[h.grade];
+                    const tm = HORSE_TIER_META[resolveHorseTier(h)];
                     const riderName = h.assignedHeroId ? HERO_TEMPLATES[h.assignedHeroId]?.name : null;
                     return (
                       <div
                         key={h.id}
                         className="rounded-lg bg-[#2A1F16] border border-[#664E33] p-3 flex flex-col justify-between gap-2"
                       >
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between gap-2">
                           <button
                             type="button"
                             onClick={() => inspectHorse(h)}
-                            className="text-left cursor-pointer hover:opacity-90"
+                            className="text-left cursor-pointer hover:opacity-90 min-w-0"
                           >
-                            <div className="text-xs font-extrabold hover:underline" style={{ color: gm.color }}>
-                              {h.name} ({gm.label} Lv.{h.level})
+                            <div className="flex items-center gap-1.5 text-xs font-extrabold">
+                              <span
+                                className="px-1.5 py-0.5 rounded text-[10px] border shrink-0"
+                                style={{ color: tm.color, backgroundColor: tm.badgeBg, borderColor: tm.borderColor }}
+                              >
+                                {tm.label}
+                              </span>
+                              <span className="hover:underline truncate" style={{ color: gm.color }}>
+                                {h.name} ({gm.label} Lv.{h.level})
+                              </span>
                             </div>
-                            <div className="text-[11px] text-[#C8B290]">
-                              {riderName ? `탑승 장수: ${riderName}` : '미배치 군마'}
+                            <div className="text-[11px] text-[#C8B290] mt-0.5">
+                              {riderName ? `탑승: ${riderName}` : '미배치'} · 신행+{h.shinhaeng ?? 0} · 관행+{h.gwanhaeng ?? 0} · 호감도 {h.affinity ?? 0}
                             </div>
                           </button>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1 shrink-0">
+                            {onFeedHorseSnack && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={(horseItems.seoncho ?? 0) <= 0}
+                                  onClick={() => setFeedback(onFeedHorseSnack(h.id, 'SEONCHO'))}
+                                  className={`px-2 py-1 rounded text-[10.5px] font-bold ${
+                                    (horseItems.seoncho ?? 0) > 0
+                                      ? 'bg-[#286646] hover:bg-[#327F57] text-white cursor-pointer'
+                                      : 'bg-[#221A13] text-[#7D6C56]'
+                                  }`}
+                                >
+                                  선초
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={(horseItems.carrot ?? 0) <= 0}
+                                  onClick={() => setFeedback(onFeedHorseSnack(h.id, 'CARROT'))}
+                                  className={`px-2 py-1 rounded text-[10.5px] font-bold ${
+                                    (horseItems.carrot ?? 0) > 0
+                                      ? 'bg-[#A14D17] hover:bg-[#BE5D1E] text-[#FFF3DB] cursor-pointer'
+                                      : 'bg-[#221A13] text-[#7D6C56]'
+                                  }`}
+                                >
+                                  당근
+                                </button>
+                              </>
+                            )}
                             {onFeedHorse && (
                               <button
                                 type="button"
@@ -3583,13 +3707,13 @@ export const ChisoSeonoModal: React.FC<ChisoSeonoModalProps> = ({
                                   onFeedHorse(h.id);
                                   setFeedback(`${h.name}에게 특제 건초를 급여했습니다.`);
                                 }}
-                                className={`px-2 py-1 rounded text-[11px] font-bold ${
+                                className={`px-2 py-1 rounded text-[10.5px] font-bold ${
                                   horseItems.feed > 0
                                     ? 'bg-[#2E7D5B] hover:bg-[#38966E] text-white cursor-pointer'
                                     : 'bg-[#221A13] text-[#7D6C56]'
                                 }`}
                               >
-                                건초 급여
+                                건초
                               </button>
                             )}
                             {onFeedHorseWithFood && (
@@ -3597,13 +3721,13 @@ export const ChisoSeonoModal: React.FC<ChisoSeonoModalProps> = ({
                                 type="button"
                                 disabled={food < 25}
                                 onClick={() => setFeedback(onFeedHorseWithFood(h.id))}
-                                className={`px-2 py-1 rounded text-[11px] font-bold ${
+                                className={`px-2 py-1 rounded text-[10.5px] font-bold ${
                                   food >= 25
                                     ? 'bg-[#7C5A2D] hover:bg-[#997039] text-[#FFF2D4] cursor-pointer'
                                     : 'bg-[#221A13] text-[#7D6C56]'
                                 }`}
                               >
-                                식량 25
+                                식량
                               </button>
                             )}
                           </div>

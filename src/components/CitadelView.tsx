@@ -58,6 +58,7 @@ import {
   FORMATIONS,
   FORMATION_WEAPON_DEFS,
   HERO_TEMPLATES,
+  HORSE_COMBAT_SKILLS,
   HORSE_TACK_DEFS,
   ITEM_TEMPLATES,
   MASTER_TREASURE_MATERIALS,
@@ -68,6 +69,7 @@ import {
   ORB_CITADEL_CRAFT_COST,
   ORB_DEFS,
   ORB_GRADES,
+  SKILLS,
   SUPPLY_ART,
   TAEHAK_CURRICULA,
   WEAPON_CRAFT_MATERIAL_IDS,
@@ -153,9 +155,12 @@ import {
   getTotalDailyTribute,
 } from '../utils/progressionLogic';
 import {
+  HORSE_AFFINITY_REWARD_TIERS,
+  HORSE_EVOLUTION_SKILLS,
   HORSE_GRADE_META,
   HORSE_SKILL_MAP,
   HORSE_SKILLS,
+  HORSE_TIER_META,
   MAX_CITADEL_MASTER_FORGE_INVESTMENT,
   MAX_HOOF_LEVEL,
   MAX_HORSE_LEVEL,
@@ -182,6 +187,8 @@ import {
   getFormationWeaponUpgradeCost,
   getHeroBaseTrainedStats,
   getHeroHorseBonuses,
+  getHeroHorseGrantedSkillIds,
+  getHorseEvolutionPreview,
   getHorseRequiredExp,
   getHorseTackUpgradeCost,
   getMasterTreasureCraftCost,
@@ -193,6 +200,7 @@ import {
   getUnlockedWorkshopMaterials,
   normalizeOrbBag,
   resolveHeroPortraitUrl,
+  resolveHorseTier,
 } from '../utils/combatMath';
 import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
@@ -304,7 +312,12 @@ interface CitadelViewProps {
   onSynthesizeMilitaryBook?: (fromGrade: 'LOW' | 'MID' | 'HIGH') => void;
   onToggleCitadelEdict?: (edictId: CitadelEdictId) => void;
   onSummonHorse?: () => void;
+  onRecruitOktokki?: () => string;
+  onCreateFirstCheonma?: () => string;
   onFeedHorse?: (horseId: string) => void;
+  onFeedHorseSnack?: (horseId: string, snackType: 'SEONCHO' | 'CARROT') => string;
+  onEvolveHorse?: (horseId: string) => string;
+  onClaimHorseAffinityReward?: (horseId: string, tierId: string) => string;
   onUpgradeHorseHoof?: (horseId: string) => void;
   onRetrainHorseSkills?: (horseId: string) => void;
   onAssignHorse?: (horseId: string, heroId: string | undefined) => void;
@@ -547,7 +560,12 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   onSynthesizeMilitaryBook,
   onToggleCitadelEdict,
   onSummonHorse,
+  onRecruitOktokki,
+  onCreateFirstCheonma,
   onFeedHorse,
+  onFeedHorseSnack,
+  onEvolveHorse,
+  onClaimHorseAffinityReward,
   onUpgradeHorseHoof,
   onRetrainHorseSkills,
   onAssignHorse,
@@ -1130,8 +1148,11 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
           onChangeCitadelReadinessStance={onChangeCitadelReadinessStance}
           onLaunchCitadelStratagemOp={onLaunchCitadelStratagemOp}
           onSummonHorse={onSummonHorse}
+          onRecruitOktokki={onRecruitOktokki}
+          onCreateFirstCheonma={onCreateFirstCheonma}
           onFeedHorse={onFeedHorse}
           onFeedHorseWithFood={onFeedHorseWithFood}
+          onFeedHorseSnack={onFeedHorseSnack}
           onOpenInteraction={() => onOpenTab?.('INTERACTION')}
           onJumpToCitadelTab={(tab) => jumpToDetailTab(tab)}
           onClose={() => setActiveChisoModal(null)}
@@ -5728,49 +5749,86 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                     </h2>
                   </div>
                   <p className="text-xs text-[#DFCAA2] mt-0.5">
-                    둔전 식량 급여 · 3대 집중 조련 · 전용 마구 · 혈통 승급
+                    일마(逸馬)·명마(名馬)·천마(天馬) 3계통 · 옥토끼 특훈 진화 · 국의 전용 천마 보상
                   </p>
                 </div>
               </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex flex-wrap items-center gap-2 text-xs font-mono-num tabular-nums px-2.5 py-1 rounded bg-[#14171D] border border-[#2C333F]">
-                <span className="text-[#E5B85C]">식량 {food}</span>
-                <span>·</span>
-                <span className="text-[#66A6E3]">소환령 {horseItems.summonTicket}</span>
-                <span>·</span>
-                <span className="text-[#4CA97E]">건초 {horseItems.feed}</span>
-                <span>·</span>
-                <span className="text-[#8DA2FB]">편자 {horseItems.hoof}</span>
-                <span>·</span>
-                <span className="text-[#BA85E8]">각인석 {horseItems.retrainScroll}</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-mono-num tabular-nums px-2.5 py-1 rounded bg-[#14171D] border border-[#2C333F]">
+                  <span className="text-[#E5B85C]">식량 {food}</span>
+                  <span>·</span>
+                  <span className="text-[#66A6E3]">소환령 {horseItems.summonTicket}</span>
+                  <span>·</span>
+                  <span className="text-[#4CA97E]">건초 {horseItems.feed}</span>
+                  <span>·</span>
+                  <span className="text-[#6EE7B7]">선초 {horseItems.seoncho ?? 0}</span>
+                  <span>·</span>
+                  <span className="text-[#FB923C]">당근 {horseItems.carrot ?? 0}</span>
+                  <span>·</span>
+                  <span className="text-[#FBBF24]">대박동전 {horseItems.daebakCoin ?? 0}</span>
+                  <span>·</span>
+                  <span className="text-[#8DA2FB]">편자 {horseItems.hoof}</span>
+                  <span>·</span>
+                  <span className="text-[#BA85E8]">각인석 {horseItems.retrainScroll}</span>
+                </div>
+                <button
+                  type="button"
+                  disabled={
+                    !onSummonHorse ||
+                    horseItems.summonTicket <= 0 ||
+                    horses.length >= getMaxStableCapacity(buildings)
+                  }
+                  onClick={() => {
+                    onSummonHorse?.();
+                    setStableFeedback('일마·명마 소환을 진행했습니다.');
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap ${
+                    onSummonHorse &&
+                    horseItems.summonTicket > 0 &&
+                    horses.length < getMaxStableCapacity(buildings)
+                      ? 'bg-gradient-to-r from-[#C99C4A] to-[#E2B75B] hover:brightness-110 text-[#1A120A] cursor-pointer shadow'
+                      : 'bg-[#232833] text-[#666F7E] cursor-not-allowed'
+                  }`}
+                >
+                  {horses.length >= getMaxStableCapacity(buildings) ? '마구간 포화' : '일마·명마 소환 (소환령 1)'}
+                </button>
+                {onRecruitOktokki && !horses.some((h) => h.templateId === 'horse_oktokki') && (
+                  <button
+                    type="button"
+                    disabled={horses.length >= getMaxStableCapacity(buildings)}
+                    onClick={() => setStableFeedback(onRecruitOktokki())}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap ${
+                      horses.length < getMaxStableCapacity(buildings)
+                        ? 'bg-gradient-to-r from-[#7E3AF2] to-[#A855F7] hover:brightness-110 text-white cursor-pointer shadow'
+                        : 'bg-[#232833] text-[#666F7E] cursor-not-allowed'
+                    }`}
+                  >
+                    명마·옥토끼 영입
+                  </button>
+                )}
+                {onCreateFirstCheonma && !horses.some((h) => resolveHorseTier(h) === 'CHEONMA') && (
+                  <button
+                    type="button"
+                    disabled={horses.length >= getMaxStableCapacity(buildings)}
+                    onClick={() => setStableFeedback(onCreateFirstCheonma())}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap ${
+                      horses.length < getMaxStableCapacity(buildings)
+                        ? 'bg-gradient-to-r from-[#D97706] to-[#F59E0B] hover:brightness-110 text-[#1B1004] cursor-pointer shadow'
+                        : 'bg-[#232833] text-[#666F7E] cursor-not-allowed'
+                    }`}
+                  >
+                    첫 천마·옥토천마 생성
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowHorseCodex((v) => !v)}
+                  className="px-3 py-1.5 rounded-lg border border-[#4D3D2A] bg-[#14171D] hover:border-[#D4A853] text-xs font-semibold text-[#E8D5B3] whitespace-nowrap cursor-pointer"
+                >
+                  {showHorseCodex ? '명마 스킬 도감 닫기' : '명마·특훈 스킬 도감'}
+                </button>
               </div>
-              <button
-                type="button"
-                disabled={
-                  !onSummonHorse ||
-                  horseItems.summonTicket <= 0 ||
-                  horses.length >= getMaxStableCapacity(buildings)
-                }
-                onClick={() => onSummonHorse?.()}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap ${
-                  onSummonHorse &&
-                  horseItems.summonTicket > 0 &&
-                  horses.length < getMaxStableCapacity(buildings)
-                    ? 'bg-gradient-to-r from-[#C99C4A] to-[#E2B75B] hover:brightness-110 text-[#1A120A] cursor-pointer shadow'
-                    : 'bg-[#232833] text-[#666F7E] cursor-not-allowed'
-                }`}
-              >
-                {horses.length >= getMaxStableCapacity(buildings) ? '마구간 포화' : '명마 소환 (소환령 1)'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowHorseCodex((v) => !v)}
-                className="px-3 py-1.5 rounded-lg border border-[#4D3D2A] bg-[#14171D] hover:border-[#D4A853] text-xs font-semibold text-[#E8D5B3] whitespace-nowrap cursor-pointer"
-              >
-                {showHorseCodex ? '명마 스킬 도감 닫기' : '10대 명마 스킬 도감'}
-              </button>
             </div>
-          </div>
           </div>
           <div className={`${compact ? 'p-3' : 'p-4'} space-y-3`}>
 
@@ -5781,40 +5839,74 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
           )}
 
           {showHorseCodex && (
-            <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-5 gap-2 p-2.5 rounded-lg bg-[#14171D] border border-[#323947]">
-              {HORSE_SKILLS.map((hs) => (
-                <button
-                  key={hs.id}
-                  type="button"
-                  onClick={() =>
-                    inspectGeneric({
-                      title: hs.name,
-                      hanja: hs.hanja,
-                      badge: `명마 고유 스킬 (${hs.originHorse})`,
-                      accentColor: '#F5D689',
-                      summary: hs.summary,
-                    })
-                  }
-                  className="text-left p-2 rounded bg-[#1A1F28] border border-[#2C3442] hover:border-[#D4A853] space-y-1 cursor-pointer transition-colors"
-                >
-                  <div className="flex items-center justify-between text-xs font-bold">
-                    <span className="text-[#F5D689]">{hs.name}</span>
-                    <span className="text-[10px] text-[#75D488]">{hs.originHorse}</span>
-                  </div>
-                  <p className="text-[10.5px] text-[#9EA4B0] leading-snug">{hs.summary}</p>
-                </button>
-              ))}
+            <div className="space-y-2.5 p-2.5 rounded-lg bg-[#14171D] border border-[#323947]">
+              <div className="text-xs font-bold text-[#F5D689]">10대 명마 고유 스킬</div>
+              <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-5 gap-2">
+                {HORSE_SKILLS.map((hs) => (
+                  <button
+                    key={hs.id}
+                    type="button"
+                    onClick={() =>
+                      inspectGeneric({
+                        title: hs.name,
+                        hanja: hs.hanja,
+                        badge: `명마 고유 스킬 (${hs.originHorse})`,
+                        accentColor: '#F5D689',
+                        summary: hs.summary,
+                      })
+                    }
+                    className="text-left p-2 rounded bg-[#1A1F28] border border-[#2C3442] hover:border-[#D4A853] space-y-1 cursor-pointer transition-colors"
+                  >
+                    <div className="flex items-center justify-between text-xs font-bold">
+                      <span className="text-[#F5D689]">{hs.name}</span>
+                      <span className="text-[10px] text-[#75D488]">{hs.originHorse}</span>
+                    </div>
+                    <p className="text-[10.5px] text-[#9EA4B0] leading-snug">{hs.summary}</p>
+                  </button>
+                ))}
+              </div>
+              <div className="text-xs font-bold text-[#C084FC] pt-1 border-t border-[#262E3B]">
+                특훈 진화 · 천마 비전 스킬 (비연·질행·돌위·답파·치사·강궁·분사·천마비상)
+              </div>
+              <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-4 gap-2">
+                {HORSE_EVOLUTION_SKILLS.map((hs) => (
+                  <button
+                    key={hs.id}
+                    type="button"
+                    onClick={() =>
+                      inspectGeneric({
+                        title: hs.name,
+                        hanja: hs.hanja,
+                        badge: hs.originHorse,
+                        accentColor: '#C084FC',
+                        summary: hs.summary,
+                      })
+                    }
+                    className="text-left p-2 rounded bg-[#18212A] border border-[#3B3054] hover:border-[#A855F7] space-y-1 cursor-pointer transition-colors"
+                  >
+                    <div className="flex items-center justify-between text-xs font-bold">
+                      <span className="text-[#E9D5FF]">{hs.name} ({hs.hanja})</span>
+                      <span className="text-[10px] text-[#6EE7B7]">특훈</span>
+                    </div>
+                    <p className="text-[10.5px] text-[#A8B2C2] leading-snug">{hs.summary}</p>
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 
           {horses.length === 0 ? (
-            <div className="p-4 rounded-lg bg-[#14171D] border border-dashed border-[#363E4D] text-center text-xs text-[#8E96A4]">
-              보유 중인 명마가 없습니다. [상점 → 보급품 상점]에서 백마 소환령을 구매해 소환하거나, [보물 상점 → 전마]에서 적토마 등 명마 보물을 구입해 장착하세요.
+            <div className="p-4 rounded-lg bg-[#14171D] border border-dashed border-[#363E4D] text-center text-xs text-[#8E96A4] space-y-2">
+              <p>
+                보유 중인 군마가 없습니다. 상단 [일마·명마 소환]으로 소환하거나 [명마·옥토끼 영입] / [첫 천마·옥토천마 생성]으로 명마·천마를 즉시 들이세요.
+              </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 @xl:grid-cols-[260px_1fr] gap-3">
-              <div className="space-y-1.5 max-h-[380px] overflow-y-auto pr-1">
+            <div className="grid grid-cols-1 @xl:grid-cols-[270px_1fr] gap-3">
+              <div className="space-y-1.5 max-h-[620px] overflow-y-auto pr-1">
                 {horses.map((horse) => {
+                  const tier = resolveHorseTier(horse);
+                  const tierMeta = HORSE_TIER_META[tier];
                   const gMeta = HORSE_GRADE_META[horse.grade];
                   const ownerName = horse.assignedHeroId ? HERO_TEMPLATES[horse.assignedHeroId]?.name : null;
                   const isSel = selectedHorse?.id === horse.id;
@@ -5829,18 +5921,28 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                           : 'bg-[#14171D] border-[#2C333F] hover:border-[#4F5B70]'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-bold truncate" style={{ color: gMeta.color }}>
-                          {horse.name}
-                        </span>
+                      <div className="flex items-center justify-between gap-1.5 text-xs">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span
+                            className="px-1.5 py-0.5 rounded text-[9.5px] font-bold border shrink-0"
+                            style={{ color: tierMeta.color, backgroundColor: tierMeta.badgeBg, borderColor: tierMeta.borderColor }}
+                          >
+                            {tierMeta.label}
+                          </span>
+                          <span className="font-bold truncate" style={{ color: gMeta.color }}>
+                            {horse.name}
+                          </span>
+                        </div>
                         <span className="font-mono-num text-[10.5px] text-[#D4A853] shrink-0">
-                          Lv.{horse.level} · 발굽+{horse.hoofLevel}
+                          Lv.{horse.level} · +{horse.hoofLevel}
                         </span>
                       </div>
-                      <div className="flex items-center justify-between text-[10.5px] text-[#9EA4B0] mt-0.5">
-                        <span>{gMeta.label} · 체력 {horse.stamina ?? 100}%</span>
+                      <div className="flex items-center justify-between text-[10.5px] text-[#9EA4B0] mt-1">
+                        <span>
+                          {gMeta.label} · 신행+{horse.shinhaeng ?? 0}/관행+{horse.gwanhaeng ?? 0} · ♥{horse.affinity ?? 0}
+                        </span>
                         <span className={ownerName ? 'text-[#65D16E] font-semibold' : ''}>
-                          {ownerName ? `${ownerName} 탑승` : '미배치'}
+                          {ownerName ? `${ownerName}` : '미배치'}
                         </span>
                       </div>
                     </button>
@@ -5850,18 +5952,51 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
 
               {selectedHorse &&
                 (() => {
+                  const tier = resolveHorseTier(selectedHorse);
+                  const tierMeta = HORSE_TIER_META[tier];
                   const gMeta = HORSE_GRADE_META[selectedHorse.grade];
-                  const hb = getHeroHorseBonuses(selectedHorse);
+                  const hb = getHeroHorseBonuses(selectedHorse, 0, selectedHorse.assignedHeroId);
                   const reqExp = getHorseRequiredExp(selectedHorse.level);
                   const curStamina = selectedHorse.stamina ?? 100;
                   const curMood = selectedHorse.mood ?? 80;
                   const drills = selectedHorse.drillBonuses ?? { atk: 0, def: 0, spd: 0 };
                   const tack = selectedHorse.tack ?? { saddleLv: 0, bardingLv: 0, stirrupLv: 0 };
+                  const evoPreview = getHorseEvolutionPreview(selectedHorse);
+                  const nextGradeMeta = evoPreview.nextGrade ? HORSE_GRADE_META[evoPreview.nextGrade] : null;
+                  const horseThumb =
+                    tier === 'CHEONMA' || tier === 'MYEONGMA' || selectedHorse.grade === 'HEROIC' || selectedHorse.grade === 'LEGENDARY'
+                      ? '/src/assets/images/tr_horse_feidian_1796004458018.jpg'
+                      : '/src/assets/images/troop_unit_white_cavalry_1795879317343.jpg';
+                  const evoTargetThumb =
+                    evoPreview.transformsToCheonma || evoPreview.nextGrade === 'HEROIC' || evoPreview.nextGrade === 'LEGENDARY'
+                      ? '/src/assets/images/tr_horse_feidian_1796004458018.jpg'
+                      : horseThumb;
+                  const affinityRatio =
+                    evoPreview.requiredAffinity > 0
+                      ? Math.min(100, Math.round((evoPreview.currentAffinity / evoPreview.requiredAffinity) * 100))
+                      : 100;
+                  const daebakOwned = horseItems.daebakCoin ?? 0;
+                  const hasCoinForEvo = daebakOwned >= evoPreview.daebakCoinCost;
+                  const hasGoldForEvo = gold >= evoPreview.goldFallbackCost;
+                  const canAffordEvo = evoPreview.canEvolve && (hasCoinForEvo || hasGoldForEvo);
+                  const juyiExists = Boolean(roster['juyi']);
+                  const exclusiveHeroTpl = selectedHorse.exclusiveHeroId ? HERO_TEMPLATES[selectedHorse.exclusiveHeroId] : null;
+                  const combatGrantedIds = getHeroHorseGrantedSkillIds(
+                    selectedHorse,
+                    selectedHorse.exclusiveHeroId ?? selectedHorse.assignedHeroId
+                  );
+
                   return (
                     <div className="p-3.5 rounded-lg bg-[#14171D] border border-[#343C4A] space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                          <div className="flex items-center gap-2 text-sm font-bold">
+                          <div className="flex flex-wrap items-center gap-2 text-sm font-bold">
+                            <span
+                              className="px-2 py-0.5 rounded text-[11px] border"
+                              style={{ color: tierMeta.color, backgroundColor: tierMeta.badgeBg, borderColor: tierMeta.borderColor }}
+                            >
+                              {tierMeta.label}({tierMeta.hanja})
+                            </span>
                             <button
                               type="button"
                               onClick={() => inspectHorse(selectedHorse)}
@@ -5879,15 +6014,363 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                           </div>
                           <div className="text-[11px] font-mono-num text-[#65D16E] mt-1">
                             공격 +{hb.atkPct}% · 방어 +{hb.defPct}% · 병력 +{hb.hpPct}% · 이동 +{hb.moveBonus} · 치명 +
-                            {hb.critBonus}% · 관통 +{hb.defPiercePct}%
+                            {hb.critBonus}% · 관통 +{hb.defPiercePct}% · 신행 +{selectedHorse.shinhaeng ?? 0} · 관행 +
+                            {selectedHorse.gwanhaeng ?? 0}
                           </div>
                         </div>
 
                         <div className="text-[11px] font-mono-num text-[#9EA4B0] text-right">
-                          <div>EXP {selectedHorse.exp} / {reqExp}</div>
+                          <div>EXP {selectedHorse.exp} / {reqExp} · 출전 {selectedHorse.battleUses ?? 0}회</div>
                           <div className="text-[#8AC4FF]">
-                            체력 {curStamina}/100 · 컨디션 {curMood}/100
+                            체력 {curStamina}/100 · 컨디션 {curMood}/100 · ♥호감도 {selectedHorse.affinity ?? 0}
                           </div>
+                        </div>
+                      </div>
+
+                      {/* 특훈 진화 (옥토끼 · 일마/명마 진화 패널) */}
+                      <div
+                        data-testid="horse-special-training-panel"
+                        className="p-3 rounded-lg bg-gradient-to-b from-[#2A1D16] to-[#1B1410] border border-[#8F683D]/80 space-y-2.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-extrabold text-[#FFE5A8]">
+                              {selectedHorse.name} 특훈 진화
+                            </span>
+                            <span className="text-[10.5px] px-2 py-0.5 rounded bg-[#14100C] border border-[#5B442A] text-[#DFCAA2]">
+                              {tier === 'ILMA'
+                                ? '일마 계통: 일반 → 고급 → 희귀 → 영웅'
+                                : tier === 'MYEONGMA'
+                                ? '명마 계통: 일반 → 고급 → 희귀 → 영웅 → 전설(천마 승천)'
+                                : '천마 계통: 최상위 신수 · 국의 전용 공명'}
+                            </span>
+                          </div>
+                          <span className="text-[11px] font-mono-num text-[#FBBF24]">
+                            ♥ 호감도 {evoPreview.currentAffinity}
+                            {evoPreview.requiredAffinity > 0 ? ` / ${evoPreview.requiredAffinity}` : ' (최고 단계)'}
+                          </span>
+                        </div>
+
+                        {!evoPreview.isMaxForTier && nextGradeMeta ? (
+                          <>
+                            <div className="grid grid-cols-1 @md:grid-cols-[1fr_auto_1fr] items-center gap-2.5">
+                              {/* 현재 상태 카드 */}
+                              <div className="p-2.5 rounded-lg bg-[#18120E] border border-[#4D3A28] space-y-2 text-center">
+                                <div className="text-[10.5px] font-bold text-[#C8B290]">현재 ({gMeta.label})</div>
+                                <div className="mx-auto w-16 h-16 rounded-lg overflow-hidden border-2" style={{ borderColor: gMeta.color }}>
+                                  <SmartImg src={horseThumb} alt={selectedHorse.name} className="w-full h-full object-cover" />
+                                </div>
+                                <div className="text-xs font-extrabold" style={{ color: gMeta.color }}>
+                                  {selectedHorse.name}
+                                </div>
+                                <div className="flex justify-center gap-1.5 text-[10.5px] font-bold">
+                                  <span className="px-2 py-0.5 rounded bg-[#2A1D12] border border-[#8E5B2D] text-[#FDBA74]">
+                                    신행 +{evoPreview.currentShinhaeng}
+                                  </span>
+                                  <span className="px-2 py-0.5 rounded bg-[#2A1D12] border border-[#8E5B2D] text-[#FDE68A]">
+                                    관행 +{evoPreview.currentGwanhaeng}
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap justify-center gap-1">
+                                  {evoPreview.currentSkills.map((sid) => {
+                                    const sk = HORSE_SKILL_MAP[sid];
+                                    if (!sk) return null;
+                                    return (
+                                      <span
+                                        key={sid}
+                                        className="px-2 py-0.5 rounded bg-[#163122] border border-[#3B8F63] text-[10.5px] font-bold text-[#86EFAC]"
+                                      >
+                                        {sk.name}
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+
+                              <div className="text-center text-xl font-extrabold text-[#65D16E]">→</div>
+
+                              {/* 진화 후 미리보기 카드 */}
+                              <div className="p-2.5 rounded-lg bg-[#1C1410] border-2 space-y-2 text-center" style={{ borderColor: nextGradeMeta.color }}>
+                                <div className="text-[10.5px] font-bold" style={{ color: nextGradeMeta.color }}>
+                                  진화 후 ({evoPreview.transformsToCheonma ? '전설 · 천마 각성' : nextGradeMeta.label})
+                                </div>
+                                <div className="mx-auto w-16 h-16 rounded-lg overflow-hidden border-2" style={{ borderColor: nextGradeMeta.color }}>
+                                  <SmartImg src={evoTargetThumb} alt="진화 후" className="w-full h-full object-cover" />
+                                </div>
+                                <div className="text-xs font-extrabold" style={{ color: nextGradeMeta.color }}>
+                                  {evoPreview.transformsToCheonma ? '옥토천마(玉兎天馬)' : selectedHorse.name}
+                                </div>
+                                <div className="flex justify-center gap-1.5 text-[10.5px] font-bold">
+                                  <span className="px-2 py-0.5 rounded bg-[#3A2210] border border-[#D97706] text-[#FDBA74]">
+                                    신행 +{evoPreview.nextShinhaeng}
+                                  </span>
+                                  <span className="px-2 py-0.5 rounded bg-[#3A2210] border border-[#D97706] text-[#FDE68A]">
+                                    관행 +{evoPreview.nextGwanhaeng}
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap justify-center gap-1">
+                                  {evoPreview.nextSkills.map((sid) => {
+                                    const sk = HORSE_SKILL_MAP[sid];
+                                    if (!sk) return null;
+                                    const isNew = evoPreview.newlyUnlockedSkills.includes(sid);
+                                    return (
+                                      <span
+                                        key={sid}
+                                        className={`px-2 py-0.5 rounded border text-[10.5px] font-bold ${
+                                          isNew
+                                            ? 'bg-[#214B33] border-[#4ADE80] text-[#ECFDF5]'
+                                            : 'bg-[#163122] border-[#3B8F63] text-[#86EFAC]'
+                                        }`}
+                                      >
+                                        {isNew ? `+${sk.name}` : sk.name}
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* 호감도 게이지 & 특식 급여 / 진화 실행 */}
+                            <div className="space-y-2">
+                              <div className="space-y-1">
+                                <div className="flex justify-between text-[10.5px] text-[#DFCAA2]">
+                                  <span>진화 호감도 조건</span>
+                                  <span className="font-mono-num text-[#F5D689]">
+                                    ♥ {evoPreview.currentAffinity} / {evoPreview.requiredAffinity}
+                                  </span>
+                                </div>
+                                <div className="h-2 rounded-full bg-[#130E0A] border border-[#4A3826] overflow-hidden">
+                                  <div
+                                    className="h-full bg-gradient-to-r from-[#D97706] to-[#F59E0B] transition-all"
+                                    style={{ width: `${affinityRatio}%` }}
+                                  />
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    disabled={!onFeedHorseSnack || (horseItems.seoncho ?? 0) <= 0}
+                                    onClick={() =>
+                                      onFeedHorseSnack &&
+                                      setStableFeedback(onFeedHorseSnack(selectedHorse.id, 'SEONCHO'))
+                                    }
+                                    className={`px-2.5 py-1.5 rounded text-xs font-bold ${
+                                      onFeedHorseSnack && (horseItems.seoncho ?? 0) > 0
+                                        ? 'bg-[#295B3E] hover:bg-[#34734E] text-[#ECFDF5] cursor-pointer'
+                                        : 'bg-[#211B16] text-[#6B645D] cursor-not-allowed'
+                                    }`}
+                                  >
+                                    선초 먹이기 x1 (보유 {horseItems.seoncho ?? 0})
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={!onFeedHorseSnack || (horseItems.carrot ?? 0) <= 0}
+                                    onClick={() =>
+                                      onFeedHorseSnack &&
+                                      setStableFeedback(onFeedHorseSnack(selectedHorse.id, 'CARROT'))
+                                    }
+                                    className={`px-2.5 py-1.5 rounded text-xs font-bold ${
+                                      onFeedHorseSnack && (horseItems.carrot ?? 0) > 0
+                                        ? 'bg-[#9A4B16] hover:bg-[#B85A1B] text-[#FFF7ED] cursor-pointer'
+                                        : 'bg-[#211B16] text-[#6B645D] cursor-not-allowed'
+                                    }`}
+                                  >
+                                    당근 먹이기 x1 (보유 {horseItems.carrot ?? 0})
+                                  </button>
+                                  <span className="text-[10px] text-[#C8B290]">
+                                    *옥토끼·명마는 선초보다 당근을 더 좋아합니다 (호감도 +30)
+                                  </span>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  data-testid="horse-evolve-button"
+                                  disabled={!onEvolveHorse || !canAffordEvo}
+                                  onClick={() =>
+                                    onEvolveHorse && setStableFeedback(onEvolveHorse(selectedHorse.id))
+                                  }
+                                  className={`px-4 py-1.5 rounded-lg text-xs font-extrabold whitespace-nowrap ${
+                                    onEvolveHorse && canAffordEvo
+                                      ? 'bg-gradient-to-r from-[#D4A853] to-[#F59E0B] hover:brightness-110 text-[#1A1107] cursor-pointer shadow'
+                                      : 'bg-[#272320] text-[#7D756D] cursor-not-allowed'
+                                  }`}
+                                >
+                                  {evoPreview.transformsToCheonma ? '천마 승천 특훈' : '특훈 진화'} (
+                                  {hasCoinForEvo
+                                    ? `대박동전 ${evoPreview.daebakCoinCost}`
+                                    : `대박동전 ${evoPreview.daebakCoinCost} / 은화 ${evoPreview.goldFallbackCost}`}
+                                  )
+                                </button>
+                              </div>
+                            </div>
+                          </>
+                        ) : (
+                          <div className="p-2.5 rounded bg-[#18120E] border border-[#5B442A] flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <div>
+                              <span className="font-bold text-[#FBBF24]">
+                                {evoPreview.reason ?? '최고 특훈 단계 도달'}
+                              </span>
+                              <div className="flex flex-wrap gap-1 mt-1.5">
+                                {evoPreview.currentSkills.map((sid) => {
+                                  const sk = HORSE_SKILL_MAP[sid];
+                                  if (!sk) return null;
+                                  return (
+                                    <span
+                                      key={sid}
+                                      className="px-2 py-0.5 rounded bg-[#163122] border border-[#3B8F63] text-[10.5px] font-bold text-[#86EFAC]"
+                                    >
+                                      {sk.name}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              {onFeedHorseSnack && (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={(horseItems.seoncho ?? 0) <= 0}
+                                    onClick={() => setStableFeedback(onFeedHorseSnack(selectedHorse.id, 'SEONCHO'))}
+                                    className="px-2.5 py-1 rounded text-[11px] font-bold bg-[#295B3E] disabled:bg-[#211B16] disabled:text-[#6B645D] text-white cursor-pointer"
+                                  >
+                                    선초 ({horseItems.seoncho ?? 0})
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={(horseItems.carrot ?? 0) <= 0}
+                                    onClick={() => setStableFeedback(onFeedHorseSnack(selectedHorse.id, 'CARROT'))}
+                                    className="px-2.5 py-1 rounded text-[11px] font-bold bg-[#9A4B16] disabled:bg-[#211B16] disabled:text-[#6B645D] text-white cursor-pointer"
+                                  >
+                                    당근 ({horseItems.carrot ?? 0})
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* 호감도 보상 & 첫 천마(국의) 전용 스킬 보상 */}
+                      <div className="grid grid-cols-1 @lg:grid-cols-2 gap-2.5">
+                        <div className="p-2.5 rounded bg-[#181D26] border border-[#2C3545] space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-[#F5D689]">호감도 마일스톤 보상</span>
+                            <span className="text-[10.5px] text-[#9EA4B0]">
+                              현재 ♥{selectedHorse.affinity ?? 0} · 출전 {selectedHorse.battleUses ?? 0}회
+                            </span>
+                          </div>
+                          <div className="space-y-1.5">
+                            {HORSE_AFFINITY_REWARD_TIERS.map((rt) => {
+                              const claimed = (selectedHorse.claimedAffinityRewards ?? []).includes(rt.id);
+                              const ready =
+                                !claimed &&
+                                ((selectedHorse.affinity ?? 0) >= rt.requiredAffinity ||
+                                  (typeof rt.requiredBattleUses === 'number' &&
+                                    (selectedHorse.battleUses ?? 0) >= rt.requiredBattleUses));
+                              return (
+                                <div
+                                  key={rt.id}
+                                  className="p-2 rounded bg-[#13171F] border border-[#283140] flex items-center justify-between gap-2"
+                                >
+                                  <div className="min-w-0">
+                                    <div className="text-[11px] font-bold text-[#FAF0DC]">{rt.title}</div>
+                                    <div className="text-[10px] text-[#9EA4B0] truncate">{rt.summary}</div>
+                                  </div>
+                                  {claimed ? (
+                                    <span className="px-2 py-0.5 rounded bg-[#163122] text-[#86EFAC] text-[10px] font-bold shrink-0">
+                                      수령 완료
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={!onClaimHorseAffinityReward || !ready}
+                                      onClick={() =>
+                                        onClaimHorseAffinityReward &&
+                                        setStableFeedback(onClaimHorseAffinityReward(selectedHorse.id, rt.id))
+                                      }
+                                      className={`px-2 py-1 rounded text-[10.5px] font-bold shrink-0 ${
+                                        onClaimHorseAffinityReward && ready
+                                          ? 'bg-[#D97706] hover:bg-[#F59E0B] text-[#1A1005] cursor-pointer'
+                                          : 'bg-[#1F242E] text-[#6B7280] cursor-not-allowed'
+                                      }`}
+                                    >
+                                      {ready ? '보상 수령' : `♥${rt.requiredAffinity}`}
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* 천마 · 국의 전용 스킬 보상 패널 */}
+                        <div className="p-2.5 rounded bg-[#1D1610] border border-[#785328] space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-[#FBBF24]">
+                              천마(天馬) · 국의(선등도독) 전용 스킬 보상
+                            </span>
+                            {tier === 'CHEONMA' && juyiExists && selectedHorse.assignedHeroId !== 'juyi' && onAssignHorse && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onAssignHorse(selectedHorse.id, 'juyi');
+                                  setStableFeedback('최초의 천마 [옥토천마]를 국의에게 즉시 기승시켰습니다!');
+                                }}
+                                className="px-2 py-0.5 rounded bg-[#B45309] hover:bg-[#D97706] text-[10.5px] font-bold text-[#FFFBEB] cursor-pointer"
+                              >
+                                국의 즉시 기승
+                              </button>
+                            )}
+                          </div>
+                          {tier === 'CHEONMA' ? (
+                            <div className="space-y-1.5">
+                              <div className="text-[11px] text-[#E6CFA8]">
+                                전용 장수: <strong className="text-[#FDE68A]">{exclusiveHeroTpl?.name ?? '국의'}</strong> ·{' '}
+                                {selectedHorse.assignedHeroId === 'juyi'
+                                  ? '공명 발동 중 (사거리 +1 · 연주화살 +1)'
+                                  : '국의에게 기승 시 전용 궁병/노병 천마 공명 및 스킬 부여'}
+                              </div>
+                              {(['hrs_cheonma_ganggung', 'hrs_cheonma_bunsa'] as const).map((sid, idx) => {
+                                const sk = HORSE_COMBAT_SKILLS[sid] ?? SKILLS[sid];
+                                const unlocked = combatGrantedIds.includes(sid);
+                                return (
+                                  <div
+                                    key={sid}
+                                    className={`p-2 rounded border ${
+                                      unlocked
+                                        ? 'bg-[#291D10] border-[#D97706]/80'
+                                        : 'bg-[#171310] border-[#382F26]'
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between text-[11px] font-bold">
+                                      <span className={unlocked ? 'text-[#FDE68A]' : 'text-[#8D857B]'}>
+                                        {sk?.name ?? sid}
+                                      </span>
+                                      <span className={unlocked ? 'text-[#86EFAC]' : 'text-[#9EA4B0]'}>
+                                        {unlocked ? '개방됨 (전투 사용 가능)' : idx === 0 ? '국의 기승 즉시 개방' : '출전 2회 또는 호감도 80 해금'}
+                                      </span>
+                                    </div>
+                                    <p className="text-[10px] text-[#C8B290] mt-0.5">{sk?.description}</p>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <div className="space-y-2 text-[11px] text-[#C8B290]">
+                              <p>
+                                첫 천마 <strong className="text-[#FBBF24]">[옥토천마(玉兎天馬)]</strong>는 기존 장수{' '}
+                                <strong className="text-[#FFE5A8]">국의(선등도독)</strong>의 전용 신수로 설계되었습니다.
+                                기승 후 전투에 출전할수록 전용 원거리 비전(<span className="text-[#FDE68A]">천마 강궁·파갑시</span>,{' '}
+                                <span className="text-[#FDE68A]">천마 분사·만노천우</span>)과 대박 동전 보상이 해금됩니다.
+                              </p>
+                              <p className="text-[10.5px] text-[#9EA4B0]">
+                                명마(옥토끼)를 영웅 → 전설 등급으로 특훈 승천시키거나 상단 [첫 천마·옥토천마 생성]으로 즉시 영입할 수 있습니다.
+                              </p>
+                            </div>
+                          )}
                         </div>
                       </div>
 

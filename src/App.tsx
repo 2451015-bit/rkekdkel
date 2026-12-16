@@ -347,6 +347,7 @@ import {
 } from './data/heroGrowthData';
 import {
   CONSTELLATION_PATH_DEFS,
+  HORSE_GRADE_META,
   HORSE_ITEM_DEFS,
   ITEM_INSCRIPTION_DEFS,
   MAX_CITADEL_MASTER_FORGE_INVESTMENT,
@@ -376,13 +377,20 @@ import {
   canUnlockSpecialRegiment,
   canUnlockStrategicFlag,
   canUnlockWarArt,
+  claimHorseAffinityReward,
   computeMasterTreasureForgeStats,
   convertFragmentsToRandomSkillBook,
+  createFirstCheonmaHorse,
+  createOktokkiHorse,
   createRandomBasicHorse,
   dismantleAllNonLegendSkillBooks,
   dismantleStoredSkillBook,
   evaluateCitadelMasterForge,
+  evolveHorseSpecialTraining,
   feedHorse,
+  feedHorseSpecialSnack,
+  recordHorseBattleParticipation,
+  summonHorseFromStable,
   canCraftWorkshopRecipe,
   getAffairWorkshopMaterialYields,
   getBuildingOfficerSynergy,
@@ -8436,7 +8444,7 @@ export default function App() {
       const goldCost = 320;
       if (!useTicket && prev.gold < goldCost) return prev;
       playSfx('levelup');
-      const newHorse = createRandomBasicHorse();
+      const newHorse = summonHorseFromStable(prev.buildings?.royal_stable ?? 0);
       return {
         ...prev,
         gold: useTicket ? prev.gold : prev.gold - goldCost,
@@ -8617,6 +8625,167 @@ export default function App() {
       horses: (prev.horses ?? []).filter((h) => h.id !== horseId),
     }));
     return `[${target.name}] 명예 은퇴! 은화 +${goldBonus} · 식량 +40 환급`;
+  };
+
+  const handleRecruitOktokki = (): string => {
+    const cap = getMaxStableCapacity(save.buildings);
+    if ((save.horses ?? []).length >= cap) {
+      return `마구간 수용량(${cap}필)이 가득 찼습니다. 마정감을 증축하거나 군마를 정리하세요.`;
+    }
+    const bag = normalizeHorseItems(save.horseItems);
+    const useTicket = bag.summonTicket >= 1;
+    const goldCost = 360;
+    if (!useTicket && save.gold < goldCost) {
+      return `명마 [옥토끼] 영입에는 마패 1장 또는 은화 ${goldCost}이 필요합니다.`;
+    }
+    playSfx('levelup');
+    const oktokki = createOktokkiHorse({ grade: 'NORMAL' });
+    setSave((prev) => {
+      const c = getMaxStableCapacity(prev.buildings);
+      if ((prev.horses ?? []).length >= c) return prev;
+      const b = normalizeHorseItems(prev.horseItems);
+      const t = b.summonTicket >= 1;
+      if (!t && prev.gold < goldCost) return prev;
+      return {
+        ...prev,
+        gold: t ? prev.gold : prev.gold - goldCost,
+        horseItems: t ? { ...b, summonTicket: b.summonTicket - 1 } : b,
+        horses: [...(prev.horses ?? []), oktokki],
+      };
+    });
+    return `월궁 명마 [옥토끼 (일반 등급)]를 마굿관에 영입했습니다! 당근·선초를 먹여 영웅 등급까지 특훈 진화시키세요.`;
+  };
+
+  const handleCreateFirstCheonma = (): string => {
+    const cap = getMaxStableCapacity(save.buildings);
+    if ((save.horses ?? []).length >= cap) {
+      return `마구간 수용량(${cap}필)이 가득 찼습니다. 마정감을 증축하거나 군마를 정리하세요.`;
+    }
+    const alreadyHasCheonma = (save.horses ?? []).some((h) => h.tier === 'CHEONMA');
+    if (alreadyHasCheonma) {
+      return '최초의 천마 [옥토천마]는 이미 마굿관에 보유 중입니다.';
+    }
+    const goldCost = 750;
+    if (save.gold < goldCost) {
+      return `첫 천마 [옥토천마] 생성 의식에는 은화 ${goldCost}이 필요합니다.`;
+    }
+    const hasJuyi = Boolean(save.roster?.juyi);
+    const juyiBusy = (save.horses ?? []).some((h) => h.assignedHeroId === 'juyi');
+    playSfx('levelup');
+    const cheonma = createFirstCheonmaHorse({
+      assignedHeroId: hasJuyi && !juyiBusy ? 'juyi' : undefined,
+    });
+    setSave((prev) => {
+      if (prev.gold < goldCost) return prev;
+      if ((prev.horses ?? []).some((h) => h.tier === 'CHEONMA')) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - goldCost,
+        horses: [...(prev.horses ?? []), cheonma],
+      };
+    });
+    return hasJuyi && !juyiBusy
+      ? '최초의 천마 [옥토천마(玉兎天馬)] 탄생! 국의(선등도독)에게 자동 기승되어 천마 전용 강궁 스킬이 개방되었습니다.'
+      : '최초의 천마 [옥토천마(玉兎天馬)] 탄생! 장수 [국의]에게 기승시키면 전용 천마 강궁·분사 스킬이 개방됩니다.';
+  };
+
+  const handleFeedHorseSnack = (horseId: string, snackType: 'SEONCHO' | 'CARROT'): string => {
+    const bag = normalizeHorseItems(save.horseItems);
+    const bagKey = snackType === 'CARROT' ? 'carrot' : 'seoncho';
+    const label = snackType === 'CARROT' ? '황금 당근' : '선초';
+    const target = (save.horses ?? []).find((h) => h.id === horseId);
+    if (!target) return '대상 군마를 찾을 수 없습니다.';
+    const have = bag[bagKey] ?? 0;
+    if (have <= 0) {
+      return `${label}이(가) 부족합니다. 상점이나 호감도 보상에서 획득할 수 있습니다.`;
+    }
+    const preview = feedHorseSpecialSnack(target, snackType);
+    playSfx('heal');
+    setSave((prev) => {
+      const b = normalizeHorseItems(prev.horseItems);
+      if ((b[bagKey] ?? 0) <= 0) return prev;
+      return {
+        ...prev,
+        horseItems: {
+          ...b,
+          [bagKey]: (b[bagKey] ?? 0) - 1,
+        },
+        horses: (prev.horses ?? []).map((h) =>
+          h.id === horseId ? feedHorseSpecialSnack(h, snackType).nextHorse : h
+        ),
+      };
+    });
+    return `[${target.name}] ${label} 급여 완료! 호감도 +${preview.affinityGain} · 경험치 +${preview.expGain}`;
+  };
+
+  const handleEvolveHorse = (horseId: string): string => {
+    const target = (save.horses ?? []).find((h) => h.id === horseId);
+    if (!target) return '대상 군마를 찾을 수 없습니다.';
+    const bag = normalizeHorseItems(save.horseItems);
+    const preview = evolveHorseSpecialTraining(target, {
+      daebakCoin: bag.daebakCoin ?? 0,
+      gold: save.gold,
+    });
+    if (!preview.ok) return preview.reason ?? '특훈 진화에 실패했습니다.';
+    playSfx('levelup');
+    setSave((prev) => {
+      const b = normalizeHorseItems(prev.horseItems);
+      const cur = (prev.horses ?? []).find((h) => h.id === horseId);
+      if (!cur) return prev;
+      const res = evolveHorseSpecialTraining(cur, {
+        daebakCoin: b.daebakCoin ?? 0,
+        gold: prev.gold,
+      });
+      if (!res.ok) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - res.goldSpent,
+        horseItems: {
+          ...b,
+          daebakCoin: Math.max(0, (b.daebakCoin ?? 0) - res.daebakCoinSpent),
+        },
+        horses: (prev.horses ?? []).map((h) => (h.id === horseId ? res.nextHorse : h)),
+      };
+    });
+    const gradeLabel = HORSE_GRADE_META[preview.nextHorse.grade]?.label ?? preview.nextHorse.grade;
+    if (preview.transformsToCheonma) {
+      return `특훈 승천 대성공! [${target.name}]이(가) 최초의 천마 [옥토천마]로 각성했습니다!`;
+    }
+    return `[${target.name}] 특훈 진화 성공! [${gradeLabel}] 등급 달성 (신행 +${preview.nextHorse.shinhaeng ?? 0} · 관행 +${preview.nextHorse.gwanhaeng ?? 0})`;
+  };
+
+  const handleClaimHorseAffinityReward = (horseId: string, tierId: string): string => {
+    const target = (save.horses ?? []).find((h) => h.id === horseId);
+    if (!target) return '대상 군마를 찾을 수 없습니다.';
+    const preview = claimHorseAffinityReward(target, tierId);
+    if (!preview.ok || !preview.rewardTier) {
+      return preview.reason ?? '보상을 수령할 수 없습니다.';
+    }
+    playSfx('levelup');
+    setSave((prev) => {
+      const cur = (prev.horses ?? []).find((h) => h.id === horseId);
+      if (!cur) return prev;
+      const res = claimHorseAffinityReward(cur, tierId);
+      if (!res.ok || !res.rewardTier) return prev;
+      const rw = res.rewardTier.rewards;
+      const b = normalizeHorseItems(prev.horseItems);
+      return {
+        ...prev,
+        gold: prev.gold + (rw.gold ?? 0),
+        horseItems: {
+          ...b,
+          daebakCoin: (b.daebakCoin ?? 0) + (rw.daebakCoin ?? 0),
+          seoncho: (b.seoncho ?? 0) + (rw.seoncho ?? 0),
+          carrot: (b.carrot ?? 0) + (rw.carrot ?? 0),
+          feed: (b.feed ?? 0) + (rw.feed ?? 0),
+          hoof: (b.hoof ?? 0) + (rw.hoof ?? 0),
+          retrainScroll: (b.retrainScroll ?? 0) + (rw.retrainScroll ?? 0),
+          summonTicket: (b.summonTicket ?? 0) + (rw.summonTicket ?? 0),
+        },
+        horses: (prev.horses ?? []).map((h) => (h.id === horseId ? res.nextHorse : h)),
+      };
+    });
+    return `[${target.name}] ${preview.rewardTier.title} 보상 수령 완료! (${preview.rewardTier.summary})`;
   };
 
   const handleSpinRoulette = (count: 1 | 10): {
@@ -9465,6 +9634,13 @@ export default function App() {
       let nextTowerHighest = prevTowerHighest;
       let nextTowerClaimed = prevTowerClaimed;
 
+      const horseBattleRes = recordHorseBattleParticipation(
+        prev.horses ?? [],
+        result.heroExpGains.map((g) => g.heroId),
+        result.victory
+      );
+      const curHorseBag = normalizeHorseItems(prev.horseItems);
+
       let afterBattle: GameSaveState = {
         ...prev,
         canAdvanceDay: true,
@@ -9496,6 +9672,14 @@ export default function App() {
         activeCitadelStratagemOp: null,
         roster: nextRoster,
         bonds: nextBonds,
+        horses: horseBattleRes.nextHorses,
+        horseItems:
+          horseBattleRes.earnedDaebakCoins > 0
+            ? {
+                ...curHorseBag,
+                daebakCoin: (curHorseBag.daebakCoin ?? 0) + horseBattleRes.earnedDaebakCoins,
+              }
+            : curHorseBag,
         inventory: [...prev.inventory, ...result.droppedItems],
         totalBattles: (prev.totalBattles ?? 0) + 1,
         totalVictories: (prev.totalVictories ?? 0) + (result.victory ? 1 : 0),
@@ -10751,6 +10935,11 @@ export default function App() {
                   onUpgradeHorseTack={handleUpgradeHorseTack}
                   onAscendHorse={handleAscendHorse}
                   onRetireHorse={handleRetireHorse}
+                  onRecruitOktokki={handleRecruitOktokki}
+                  onCreateFirstCheonma={handleCreateFirstCheonma}
+                  onFeedHorseSnack={handleFeedHorseSnack}
+                  onEvolveHorse={handleEvolveHorse}
+                  onClaimHorseAffinityReward={handleClaimHorseAffinityReward}
                   fame={save.fame}
                   recruitTickets={save.recruitTickets}
                   classManuals={save.classManuals}

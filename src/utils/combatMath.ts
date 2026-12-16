@@ -32,6 +32,7 @@ import {
   HERO_PRIMARY_RIVAL,
   HERO_TEMPLATES,
   HISTORICAL_BONDS,
+  HORSE_COMBAT_SKILLS,
   HORSE_TACK_DEFS,
   ITEM_TEMPLATES,
   MASTER_TREASURE_MATERIALS,
@@ -210,6 +211,7 @@ import {
   HorseItemBag,
   HorseItemType,
   HorseSkillDef,
+  HorseTier,
   InventoryItem,
   ItemInscriptionId,
   ItemSlot,
@@ -4906,6 +4908,7 @@ export function getYeonjuArrowCount(
       | 'equippedWeaponTemplateId'
       | 'equippedSkillIds'
       | 'equippedTemplateIds'
+      | 'horseTier'
     >;
   }
 ): number {
@@ -4930,7 +4933,10 @@ export function getYeonjuArrowCount(
   if (unit.heroId === 'juyi' && ((unit.level ?? 1) >= 8 || (unit.promotionTier ?? 0) >= 3)) {
     bonusHits += 1;
   }
-  return Math.min(9, hits + bonusHits);
+  if (unit.heroId === 'juyi' && unit.horseTier === 'CHEONMA') {
+    bonusHits += 1;
+  }
+  return Math.min(10, hits + bonusHits);
 }
 
 /**
@@ -6841,19 +6847,55 @@ export function computeCitadelStratagemOpBonus(params: {
 export const MAX_HORSE_LEVEL = 10;
 export const MAX_HOOF_LEVEL = 5;
 
-export const HORSE_GRADE_META: Record<HorseGrade, { label: string; color: string; statScale: number }> = {
-  NORMAL: { label: '기본 군마', color: '#A8B2C2', statScale: 1.0 },
-  FINE: { label: '양마', color: '#4F94D4', statScale: 1.15 },
-  RARE: { label: '명마', color: '#B277E0', statScale: 1.3 },
-  LEGENDARY: { label: '천하명마', color: '#F5B041', statScale: 1.5 },
+export const HORSE_TIER_META: Record<
+  HorseTier,
+  { label: string; hanja: string; color: string; badgeBg: string; borderColor: string; summary: string }
+> = {
+  ILMA: {
+    label: '일마',
+    hanja: '逸馬',
+    color: '#60A5FA',
+    badgeBg: '#172536',
+    borderColor: '#3B82F6',
+    summary: '전장 기동과 돌격을 맡는 준마 계열. 일반에서 영웅 등급까지 특훈 진화가 가능합니다.',
+  },
+  MYEONGMA: {
+    label: '명마',
+    hanja: '名馬',
+    color: '#C084FC',
+    badgeBg: '#271A3A',
+    borderColor: '#A855F7',
+    summary: '옥토끼 등 이름난 명마 계열. 일반 등급에서 영웅 등급(최대 전설)까지 특훈 진화하며 비전 마술을 개방합니다.',
+  },
+  CHEONMA: {
+    label: '천마',
+    hanja: '天馬',
+    color: '#FBBF24',
+    badgeBg: '#34220B',
+    borderColor: '#F59E0B',
+    summary: '하늘의 영기를 품은 신수 천마. 전용 장수 기승 공명과 전투 사용·호감도 스킬 보상을 제공합니다.',
+  },
 };
 
-export const HORSE_BREED_TEMPLATES: { breedName: string; defaultNames: string[]; grade: HorseGrade }[] = [
-  { breedName: '서량 준마', defaultNames: ['한혈총', '적풍', '질뢰총'], grade: 'NORMAL' },
-  { breedName: '유주 백마', defaultNames: ['백설', '은풍', '설비총'], grade: 'NORMAL' },
-  { breedName: '오환 천리마', defaultNames: ['천리풍', '삭풍', '현운'], grade: 'NORMAL' },
-  { breedName: '강동 철제마', defaultNames: ['청류총', '화풍', '창해'], grade: 'NORMAL' },
-  { breedName: '완성 준총', defaultNames: ['비전총', '적염', '철제'], grade: 'NORMAL' },
+export const HORSE_GRADE_META: Record<HorseGrade, { label: string; color: string; statScale: number }> = {
+  NORMAL: { label: '일반', color: '#A8B2C2', statScale: 1.0 },
+  FINE: { label: '고급', color: '#4F94D4', statScale: 1.15 },
+  RARE: { label: '희귀', color: '#2DD4BF', statScale: 1.3 },
+  HEROIC: { label: '영웅', color: '#B277E0', statScale: 1.44 },
+  LEGENDARY: { label: '전설', color: '#F5B041', statScale: 1.55 },
+};
+
+export const HORSE_BREED_TEMPLATES: {
+  breedName: string;
+  defaultNames: string[];
+  grade: HorseGrade;
+  tier: HorseTier;
+}[] = [
+  { breedName: '서량 일마', defaultNames: ['한혈총', '적풍', '질뢰총'], grade: 'NORMAL', tier: 'ILMA' },
+  { breedName: '유주 백마', defaultNames: ['백설', '은풍', '설비총'], grade: 'FINE', tier: 'ILMA' },
+  { breedName: '오환 천리마', defaultNames: ['천리풍', '삭풍', '현운'], grade: 'FINE', tier: 'ILMA' },
+  { breedName: '강동 철제마', defaultNames: ['청류총', '화풍', '창해'], grade: 'RARE', tier: 'ILMA' },
+  { breedName: '월궁 명마', defaultNames: ['옥토끼', '은월옥토'], grade: 'NORMAL', tier: 'MYEONGMA' },
 ];
 
 export const HORSE_ITEM_DEFS: Record<
@@ -6872,16 +6914,16 @@ export const HORSE_ITEM_DEFS: Record<
     name: '군마 소환패 (마패)',
     price: 300,
     bagKey: 'summonTicket',
-    summary: '마구간에서 기본 군마 1필 소환 (랜덤 4스킬)',
-    detail: '역참의 마패를 사용해 10종의 명마 스킬 중 4종을 랜덤으로 지닌 기본 군마 1필을 마구간에 들입니다.',
+    summary: '마구간에서 일마·명마 소환 (마정감 Lv에 따라 확률↑)',
+    detail: '역참의 마패를 사용해 일마(일반~희귀) 또는 명마(옥토끼 등)를 마구간에 들입니다.',
   },
   HORSE_FEED: {
     type: 'HORSE_FEED',
     name: '특제 건초 · 말 먹이',
     price: 75,
     bagKey: 'feed',
-    summary: '마구간에서 말 경험치 +60 (Lv.1~10 육성)',
-    detail: '마구간에서 선택된 군마에게 먹이를 주면 경험치 +60을 획득해 레벨과 장수 지원 스탯이 성장합니다.',
+    summary: '마구간에서 말 경험치 +60 · 호감도 +6',
+    detail: '마구간에서 선택된 군마에게 먹이를 주면 경험치 +60과 호감도를 획득합니다.',
   },
   HORSE_HOOF: {
     type: 'HORSE_HOOF',
@@ -6896,8 +6938,32 @@ export const HORSE_ITEM_DEFS: Record<
     name: '백락 조교서',
     price: 180,
     bagKey: 'retrainScroll',
-    summary: '마구간에서 말의 4개 스킬을 랜덤 재부여',
+    summary: '마구간에서 말의 4개 기본 스킬을 랜덤 재부여',
     detail: '10종의 삼국지 명마 스킬 풀에서 4개의 고유 스킬을 새롭게 랜덤 추첨하여 말에 부여합니다.',
+  },
+  HORSE_SEONCHO: {
+    type: 'HORSE_SEONCHO',
+    name: '선초(仙草) · 명마 영약',
+    price: 110,
+    bagKey: 'seoncho',
+    summary: '호감도 +15 · 경험치 +50 · 체력 +35',
+    detail: '옥토끼·명마·천마의 기력을 북돋워 호감도를 크게 올리는 약초 먹이입니다.',
+  },
+  HORSE_CARROT: {
+    type: 'HORSE_CARROT',
+    name: '황금 당근 · 옥토 특식',
+    price: 140,
+    bagKey: 'carrot',
+    summary: '호감도 +22(명마·옥토끼 +30) · 경험치 +65',
+    detail: '옥토끼와 천마가 선초보다 더욱 좋아하는 특식! 특훈 진화에 필요한 호감도를 빠르게 채웁니다.',
+  },
+  HORSE_DAEBAK_COIN: {
+    type: 'HORSE_DAEBAK_COIN',
+    name: '대박 동전 · 특훈 주화',
+    price: 240,
+    bagKey: 'daebakCoin',
+    summary: '마굿관 명마·천마 특훈 진화 전용 주화',
+    detail: '호감도를 채운 명마·일마를 상위 등급(일반→고급→희귀→영웅→전설)으로 특훈 진화할 때 사용합니다.',
   },
 };
 
@@ -6994,9 +7060,229 @@ export const HORSE_SKILLS: HorseSkillDef[] = [
   },
 ];
 
+export const HORSE_EVOLUTION_SKILLS: HorseSkillDef[] = [
+  {
+    id: 'hs_evo_biyeon',
+    name: '비연',
+    hanja: '飛燕',
+    originHorse: '명마 특훈 비전',
+    category: 'MOBILITY',
+    summary: '회피율 +8%, 민첩(AGI) +3, 이동력 +1',
+    bonuses: { evadeBonus: 8, coreAgi: 3, moveBonus: 1 },
+  },
+  {
+    id: 'hs_evo_jilhaeng',
+    name: '질행',
+    hanja: '疾行',
+    originHorse: '명마 특훈 비전',
+    category: 'MOBILITY',
+    summary: '개전 기력(SP) +10, 이동력 +1, 치명타 +5%',
+    bonuses: { startSp: 10, moveBonus: 1, critBonus: 5 },
+  },
+  {
+    id: 'hs_evo_dolwi',
+    name: '돌위',
+    hanja: '突圍',
+    originHorse: '명마 특훈 비전',
+    category: 'DEFENSE',
+    summary: '공격력 +9%, 방어 관통 +12%, 피격 피해 -4%',
+    bonuses: { atkPct: 9, defPiercePct: 12, dmgTakenReductionPct: 4 },
+  },
+  {
+    id: 'hs_evo_dappa',
+    name: '답파',
+    hanja: '踏破',
+    originHorse: '명마 특훈 비전',
+    category: 'MOBILITY',
+    summary: '모든 험지 이동 비용 1 고정, 평지 피해 +10%, 회피 +5%',
+    bonuses: { ignoreRoughTerrainMove: true, plainAtkPct: 10, evadeBonus: 5 },
+  },
+  {
+    id: 'hs_evo_chisa',
+    name: '치사',
+    hanja: '致死',
+    originHorse: '명마 특훈 비전',
+    category: 'OFFENSE',
+    summary: '치명타 확률 +9%, 치명타 피해 +18%, 무력(STR) +2',
+    bonuses: { critBonus: 9, critDmgPct: 18, coreStr: 2 },
+  },
+  {
+    id: 'hs_evo_ganggung',
+    name: '강궁',
+    hanja: '強弓',
+    originHorse: '옥토·천마 명궁 특훈',
+    category: 'OFFENSE',
+    summary: '장수 공격력 +10%, 방어 관통 +10%, 치명타 피해 +12%',
+    bonuses: { atkPct: 10, defPiercePct: 10, critDmgPct: 12 },
+  },
+  {
+    id: 'hs_evo_bunsa',
+    name: '분사',
+    hanja: '噴射',
+    originHorse: '옥토·천마 연사 특훈',
+    category: 'TACTIC',
+    summary: '매 턴 기력(SP) +5, 공격력 +8%, 치명타 +6%',
+    bonuses: { spPerTurn: 5, atkPct: 8, critBonus: 6 },
+  },
+  {
+    id: 'hs_evo_cheonma_soar',
+    name: '천마비상',
+    hanja: '天馬飛翔',
+    originHorse: '최초의 천마 · 옥토천마',
+    category: 'TACTIC',
+    summary: '무·지·통·민 +4, 공·책·방·병 +12%, 개전 기력 +18, 험지 돌파',
+    bonuses: {
+      coreStr: 4,
+      coreInt: 4,
+      coreLdr: 4,
+      coreAgi: 4,
+      atkPct: 12,
+      magPct: 12,
+      defPct: 12,
+      hpPct: 12,
+      startSp: 18,
+      ignoreRoughTerrainMove: true,
+    },
+  },
+];
+
+export const HORSE_ALL_SKILLS: HorseSkillDef[] = [...HORSE_SKILLS, ...HORSE_EVOLUTION_SKILLS];
+
 export const HORSE_SKILL_MAP: Record<string, HorseSkillDef> = Object.fromEntries(
-  HORSE_SKILLS.map((s) => [s.id, s])
+  HORSE_ALL_SKILLS.map((s) => [s.id, s])
 );
+
+export interface HorseEvolutionStepSpec {
+  fromGrade: HorseGrade;
+  toGrade: HorseGrade;
+  requiredAffinity: number;
+  daebakCoinCost: number;
+  goldFallbackCost: number;
+  nextShinhaeng: number;
+  nextGwanhaeng: number;
+  grantSkillIds: string[];
+  label: string;
+}
+
+export const HORSE_EVOLUTION_STEP_SPECS: HorseEvolutionStepSpec[] = [
+  {
+    fromGrade: 'NORMAL',
+    toGrade: 'FINE',
+    requiredAffinity: 30,
+    daebakCoinCost: 60,
+    goldFallbackCost: 200,
+    nextShinhaeng: 2,
+    nextGwanhaeng: 1,
+    grantSkillIds: ['hs_evo_biyeon', 'hs_evo_jilhaeng', 'hs_evo_dolwi'],
+    label: '일반 → 고급 특훈',
+  },
+  {
+    fromGrade: 'FINE',
+    toGrade: 'RARE',
+    requiredAffinity: 50,
+    daebakCoinCost: 140,
+    goldFallbackCost: 380,
+    nextShinhaeng: 4,
+    nextGwanhaeng: 2,
+    grantSkillIds: ['hs_evo_biyeon', 'hs_evo_jilhaeng', 'hs_evo_dolwi', 'hs_evo_dappa', 'hs_evo_chisa'],
+    label: '고급 → 희귀 특훈',
+  },
+  {
+    fromGrade: 'RARE',
+    toGrade: 'HEROIC',
+    requiredAffinity: 80,
+    daebakCoinCost: 260,
+    goldFallbackCost: 640,
+    nextShinhaeng: 6,
+    nextGwanhaeng: 4,
+    grantSkillIds: [
+      'hs_evo_biyeon',
+      'hs_evo_jilhaeng',
+      'hs_evo_dolwi',
+      'hs_evo_dappa',
+      'hs_evo_chisa',
+      'hs_evo_ganggung',
+      'hs_evo_bunsa',
+    ],
+    label: '희귀 → 영웅 각성 특훈',
+  },
+  {
+    fromGrade: 'HEROIC',
+    toGrade: 'LEGENDARY',
+    requiredAffinity: 120,
+    daebakCoinCost: 420,
+    goldFallbackCost: 1100,
+    nextShinhaeng: 8,
+    nextGwanhaeng: 6,
+    grantSkillIds: [
+      'hs_evo_biyeon',
+      'hs_evo_jilhaeng',
+      'hs_evo_dolwi',
+      'hs_evo_dappa',
+      'hs_evo_chisa',
+      'hs_evo_ganggung',
+      'hs_evo_bunsa',
+      'hs_evo_cheonma_soar',
+    ],
+    label: '영웅 → 전설(천마 승천)',
+  },
+];
+
+export interface HorseAffinityRewardTier {
+  id: string;
+  requiredAffinity: number;
+  requiredBattleUses?: number;
+  title: string;
+  summary: string;
+  rewards: {
+    daebakCoin?: number;
+    seoncho?: number;
+    carrot?: number;
+    feed?: number;
+    hoof?: number;
+    retrainScroll?: number;
+    summonTicket?: number;
+    gold?: number;
+  };
+  unlocksCombatSkillId?: string;
+}
+
+export const HORSE_AFFINITY_REWARD_TIERS: HorseAffinityRewardTier[] = [
+  {
+    id: 'aff_30',
+    requiredAffinity: 30,
+    requiredBattleUses: 1,
+    title: '호감도 30 · 첫 교감',
+    summary: '대박 동전 +80 · 특제 건초 +2 (천마 시 국의 전용 [천마 강궁·파갑시] 개방)',
+    rewards: { daebakCoin: 80, feed: 2 },
+    unlocksCombatSkillId: 'hrs_cheonma_ganggung',
+  },
+  {
+    id: 'aff_60',
+    requiredAffinity: 60,
+    requiredBattleUses: 2,
+    title: '호감도 60 · 혈통 각성',
+    summary: '대박 동전 +140 · 선초 +3 · 황금 당근 +3 · 강철 편자 +2',
+    rewards: { daebakCoin: 140, seoncho: 3, carrot: 3, hoof: 2 },
+  },
+  {
+    id: 'aff_100',
+    requiredAffinity: 100,
+    requiredBattleUses: 3,
+    title: '호감도 100 · 인마일체',
+    summary: '대박 동전 +200 · 명마 소환패 +1 · 각인석 +2 (천마 시 [천마 분사·만노천우] 보상 해금)',
+    rewards: { daebakCoin: 200, summonTicket: 1, retrainScroll: 2 },
+    unlocksCombatSkillId: 'hrs_cheonma_bunsa',
+  },
+  {
+    id: 'aff_150',
+    requiredAffinity: 150,
+    requiredBattleUses: 5,
+    title: '호감도 150 · 천하제일 명마',
+    summary: '대박 동전 +320 · 황금 당근 +5 · 강철 편자 +3 · 은화 +500',
+    rewards: { daebakCoin: 320, carrot: 5, hoof: 3, gold: 500 },
+  },
+];
 
 export function getHorseRequiredExp(level: number): number {
   const lv = Math.max(1, Math.min(MAX_HORSE_LEVEL, Math.round(level || 1)));
@@ -7012,28 +7298,538 @@ export function rollRandomHorseSkillIds(count = 4, rng: () => number = Math.rand
   return pool.slice(0, Math.min(count, pool.length));
 }
 
-export function createRandomBasicHorse(opts?: {
+export function resolveHorseTier(
+  horse?: Partial<Pick<HorseInstance, 'tier' | 'grade' | 'templateId' | 'exclusiveHeroId'>> | null
+): HorseTier {
+  if (!horse) return 'ILMA';
+  if (horse.tier === 'ILMA' || horse.tier === 'MYEONGMA' || horse.tier === 'CHEONMA') {
+    return horse.tier;
+  }
+  if (horse.templateId === 'horse_cheonma_juyi' || horse.exclusiveHeroId) return 'CHEONMA';
+  if (horse.templateId === 'horse_oktokki' || horse.grade === 'LEGENDARY') return 'MYEONGMA';
+  return 'ILMA';
+}
+
+export function createOktokkiHorse(opts?: {
   id?: string;
-  name?: string;
-  breedName?: string;
   grade?: HorseGrade;
   assignedHeroId?: string;
   rng?: () => number;
 }): HorseInstance {
   const rng = opts?.rng ?? Math.random;
-  const tpl = HORSE_BREED_TEMPLATES[Math.floor(rng() * HORSE_BREED_TEMPLATES.length)] ?? HORSE_BREED_TEMPLATES[0];
+  return {
+    id: opts?.id ?? `horse_oktokki_${Date.now()}_${Math.floor(rng() * 10000)}`,
+    name: '옥토끼',
+    breedName: '월궁 명마',
+    tier: 'MYEONGMA',
+    templateId: 'horse_oktokki',
+    grade: opts?.grade ?? 'NORMAL',
+    level: 1,
+    exp: 0,
+    hoofLevel: 0,
+    skillIds: ['hs_jueying_phantom', 'hs_dilu_leap', 'hs_feidian_flash', 'hs_bailong_mane'],
+    unlockedSkillIds: ['hs_evo_biyeon', 'hs_evo_jilhaeng'],
+    affinity: 20,
+    evolutionStage: 0,
+    shinhaeng: 0,
+    gwanhaeng: 0,
+    stamina: 100,
+    mood: 90,
+    ...(opts?.assignedHeroId ? { assignedHeroId: opts.assignedHeroId } : {}),
+  };
+}
+
+export function createFirstCheonmaHorse(opts?: {
+  id?: string;
+  assignedHeroId?: string;
+  affinity?: number;
+  battleUses?: number;
+  rng?: () => number;
+}): HorseInstance {
+  const rng = opts?.rng ?? Math.random;
+  const affinity = opts?.affinity ?? 50;
+  const battleUses = opts?.battleUses ?? 0;
+  const unlockedCombatSkillIds = ['hrs_cheonma_ganggung'];
+  if (affinity >= 100 || battleUses >= 3) {
+    unlockedCombatSkillIds.push('hrs_cheonma_bunsa');
+  }
+  return {
+    id: opts?.id ?? `horse_cheonma_juyi_${Date.now()}_${Math.floor(rng() * 10000)}`,
+    name: '옥토천마(玉兎天馬)',
+    breedName: '최초의 천마 · 선등신구',
+    tier: 'CHEONMA',
+    templateId: 'horse_cheonma_juyi',
+    exclusiveHeroId: 'juyi',
+    grade: 'LEGENDARY',
+    level: 1,
+    exp: 0,
+    hoofLevel: 0,
+    skillIds: ['hs_chitu_charge', 'hs_bailong_mane', 'hs_feidian_flash', 'hs_wuzhui_cry'],
+    unlockedSkillIds: [
+      'hs_evo_biyeon',
+      'hs_evo_jilhaeng',
+      'hs_evo_dolwi',
+      'hs_evo_dappa',
+      'hs_evo_chisa',
+      'hs_evo_ganggung',
+      'hs_evo_bunsa',
+      'hs_evo_cheonma_soar',
+    ],
+    unlockedCombatSkillIds,
+    affinity,
+    evolutionStage: 4,
+    shinhaeng: 6,
+    gwanhaeng: 4,
+    battleUses,
+    claimedAffinityRewards: [],
+    stamina: 100,
+    mood: 100,
+    ...(opts?.assignedHeroId ? { assignedHeroId: opts.assignedHeroId } : {}),
+  };
+}
+
+export function createRandomBasicHorse(opts?: {
+  id?: string;
+  name?: string;
+  breedName?: string;
+  tier?: HorseTier;
+  grade?: HorseGrade;
+  assignedHeroId?: string;
+  rng?: () => number;
+}): HorseInstance {
+  const rng = opts?.rng ?? Math.random;
+  const ilmaTemplates = HORSE_BREED_TEMPLATES.filter((t) => t.tier === 'ILMA');
+  const tpl = ilmaTemplates[Math.floor(rng() * ilmaTemplates.length)] ?? HORSE_BREED_TEMPLATES[0];
   const pickName = tpl.defaultNames[Math.floor(rng() * tpl.defaultNames.length)] ?? '서량 준마';
   return {
     id: opts?.id ?? `horse_${Date.now()}_${Math.floor(rng() * 100000)}`,
     name: opts?.name ?? pickName,
     breedName: opts?.breedName ?? tpl.breedName,
+    tier: opts?.tier ?? 'ILMA',
     grade: opts?.grade ?? 'NORMAL',
     level: 1,
     exp: 0,
     hoofLevel: 0,
     skillIds: rollRandomHorseSkillIds(4, rng),
+    unlockedSkillIds: ['hs_evo_biyeon', 'hs_evo_jilhaeng'],
+    affinity: 10,
+    evolutionStage: 0,
+    shinhaeng: 0,
+    gwanhaeng: 0,
     ...(opts?.assignedHeroId ? { assignedHeroId: opts.assignedHeroId } : {}),
   };
+}
+
+/**
+ * 개선된 마굿관 소환:
+ * 기존처럼 일반 군마만 나오지 않고, 일마(고급~희귀)와 명마(옥토끼 등)까지 마정감 레벨에 비례해 쉽게 획득 가능
+ */
+export function summonHorseFromStable(
+  royalStableLevel = 0,
+  rng: () => number = Math.random
+): HorseInstance {
+  const lv = Math.max(0, Math.round(royalStableLevel));
+  const myeongmaChance = Math.min(0.32, 0.14 + lv * 0.04);
+  const rareIlmaChance = Math.min(0.35, 0.2 + lv * 0.03);
+  const fineIlmaChance = 0.38;
+  const roll = rng();
+
+  if (roll < myeongmaChance) {
+    // 명마 옥토끼는 일반~고급 등급으로 소환되어 영웅 등급까지 특훈 진화 가능
+    const startGrade: HorseGrade = rng() < 0.35 ? 'FINE' : 'NORMAL';
+    return createOktokkiHorse({ grade: startGrade, rng });
+  }
+  if (roll < myeongmaChance + rareIlmaChance) {
+    return createRandomBasicHorse({ tier: 'ILMA', grade: 'RARE', rng });
+  }
+  if (roll < myeongmaChance + rareIlmaChance + fineIlmaChance) {
+    return createRandomBasicHorse({ tier: 'ILMA', grade: 'FINE', rng });
+  }
+  return createRandomBasicHorse({ tier: 'ILMA', grade: 'NORMAL', rng });
+}
+
+export function getHorseEvolutionPreview(horse: HorseInstance): {
+  canEvolve: boolean;
+  isMaxForTier: boolean;
+  reason?: string;
+  tier: HorseTier;
+  currentGrade: HorseGrade;
+  nextGrade: HorseGrade | null;
+  currentShinhaeng: number;
+  nextShinhaeng: number;
+  currentGwanhaeng: number;
+  nextGwanhaeng: number;
+  currentSkills: string[];
+  nextSkills: string[];
+  newlyUnlockedSkills: string[];
+  currentAffinity: number;
+  requiredAffinity: number;
+  daebakCoinCost: number;
+  goldFallbackCost: number;
+  transformsToCheonma: boolean;
+} {
+  const tier = resolveHorseTier(horse);
+  const currentShinhaeng = horse.shinhaeng ?? 0;
+  const currentGwanhaeng = horse.gwanhaeng ?? 0;
+  const currentAffinity = horse.affinity ?? 0;
+  const currentSkills = Array.from(
+    new Set(
+      (horse.unlockedSkillIds && horse.unlockedSkillIds.length > 0
+        ? horse.unlockedSkillIds
+        : ['hs_evo_biyeon', 'hs_evo_jilhaeng']
+      ).filter((id) => Boolean(HORSE_SKILL_MAP[id]))
+    )
+  );
+
+  // 일마는 일반 -> 고급 -> 희귀 -> 영웅까지 진화 가능
+  // 명마(옥토끼 등)는 일반 -> 고급 -> 희귀 -> 영웅 -> 전설(천마 승천)까지 진화 가능
+  if (tier === 'CHEONMA' || horse.grade === 'LEGENDARY') {
+    return {
+      canEvolve: false,
+      isMaxForTier: true,
+      reason: '최고 경지(전설 · 천마)에 도달했습니다.',
+      tier,
+      currentGrade: horse.grade,
+      nextGrade: null,
+      currentShinhaeng,
+      nextShinhaeng: currentShinhaeng,
+      currentGwanhaeng,
+      nextGwanhaeng: currentGwanhaeng,
+      currentSkills,
+      nextSkills: currentSkills,
+      newlyUnlockedSkills: [],
+      currentAffinity,
+      requiredAffinity: 0,
+      daebakCoinCost: 0,
+      goldFallbackCost: 0,
+      transformsToCheonma: false,
+    };
+  }
+  if (tier === 'ILMA' && horse.grade === 'HEROIC') {
+    return {
+      canEvolve: false,
+      isMaxForTier: true,
+      reason: '일마 계통 최고 등급(영웅)에 도달했습니다.',
+      tier,
+      currentGrade: horse.grade,
+      nextGrade: null,
+      currentShinhaeng,
+      nextShinhaeng: currentShinhaeng,
+      currentGwanhaeng,
+      nextGwanhaeng: currentGwanhaeng,
+      currentSkills,
+      nextSkills: currentSkills,
+      newlyUnlockedSkills: [],
+      currentAffinity,
+      requiredAffinity: 0,
+      daebakCoinCost: 0,
+      goldFallbackCost: 0,
+      transformsToCheonma: false,
+    };
+  }
+
+  const spec = HORSE_EVOLUTION_STEP_SPECS.find((s) => s.fromGrade === horse.grade);
+  if (!spec) {
+    return {
+      canEvolve: false,
+      isMaxForTier: true,
+      reason: '더 이상 진화할 수 없습니다.',
+      tier,
+      currentGrade: horse.grade,
+      nextGrade: null,
+      currentShinhaeng,
+      nextShinhaeng: currentShinhaeng,
+      currentGwanhaeng,
+      nextGwanhaeng: currentGwanhaeng,
+      currentSkills,
+      nextSkills: currentSkills,
+      newlyUnlockedSkills: [],
+      currentAffinity,
+      requiredAffinity: 0,
+      daebakCoinCost: 0,
+      goldFallbackCost: 0,
+      transformsToCheonma: false,
+    };
+  }
+
+  const nextSkills = Array.from(new Set([...currentSkills, ...spec.grantSkillIds]));
+  const newlyUnlockedSkills = nextSkills.filter((id) => !currentSkills.includes(id));
+  const transformsToCheonma = tier === 'MYEONGMA' && spec.toGrade === 'LEGENDARY';
+
+  return {
+    canEvolve: currentAffinity >= spec.requiredAffinity,
+    isMaxForTier: false,
+    ...(currentAffinity < spec.requiredAffinity
+      ? { reason: `호감도가 ${spec.requiredAffinity} 이상 필요합니다. (현재 ${currentAffinity})` }
+      : {}),
+    tier,
+    currentGrade: horse.grade,
+    nextGrade: spec.toGrade,
+    currentShinhaeng,
+    nextShinhaeng: Math.max(currentShinhaeng, spec.nextShinhaeng),
+    currentGwanhaeng,
+    nextGwanhaeng: Math.max(currentGwanhaeng, spec.nextGwanhaeng),
+    currentSkills,
+    nextSkills,
+    newlyUnlockedSkills,
+    currentAffinity,
+    requiredAffinity: spec.requiredAffinity,
+    daebakCoinCost: spec.daebakCoinCost,
+    goldFallbackCost: spec.goldFallbackCost,
+    transformsToCheonma,
+  };
+}
+
+export function evolveHorseSpecialTraining(
+  horse: HorseInstance,
+  options?: {
+    daebakCoin?: number;
+    gold?: number;
+  }
+): {
+  ok: boolean;
+  reason?: string;
+  nextHorse: HorseInstance;
+  daebakCoinSpent: number;
+  goldSpent: number;
+  transformsToCheonma: boolean;
+} {
+  const preview = getHorseEvolutionPreview(horse);
+  if (!preview.nextGrade || preview.isMaxForTier) {
+    return {
+      ok: false,
+      reason: preview.reason ?? '더 이상 진화할 수 없습니다.',
+      nextHorse: horse,
+      daebakCoinSpent: 0,
+      goldSpent: 0,
+      transformsToCheonma: false,
+    };
+  }
+  if (!preview.canEvolve) {
+    return {
+      ok: false,
+      reason: preview.reason,
+      nextHorse: horse,
+      daebakCoinSpent: 0,
+      goldSpent: 0,
+      transformsToCheonma: false,
+    };
+  }
+  const coinHave = options?.daebakCoin ?? 0;
+  const goldHave = options?.gold ?? 0;
+  let daebakCoinSpent = 0;
+  let goldSpent = 0;
+  if (coinHave >= preview.daebakCoinCost) {
+    daebakCoinSpent = preview.daebakCoinCost;
+  } else if (goldHave >= preview.goldFallbackCost) {
+    goldSpent = preview.goldFallbackCost;
+  } else {
+    return {
+      ok: false,
+      reason: `대박 동전 ${preview.daebakCoinCost}개(또는 은화 ${preview.goldFallbackCost})가 필요합니다.`,
+      nextHorse: horse,
+      daebakCoinSpent: 0,
+      goldSpent: 0,
+      transformsToCheonma: false,
+    };
+  }
+
+  const transformsToCheonma = preview.transformsToCheonma;
+  const nextHorse: HorseInstance = {
+    ...horse,
+    tier: transformsToCheonma ? 'CHEONMA' : preview.tier,
+    ...(transformsToCheonma
+      ? {
+          name: '옥토천마(玉兎天馬)',
+          breedName: '최초의 천마 · 선등신구',
+          templateId: 'horse_cheonma_juyi',
+          exclusiveHeroId: 'juyi',
+          unlockedCombatSkillIds: Array.from(
+            new Set([...(horse.unlockedCombatSkillIds ?? []), 'hrs_cheonma_ganggung', 'hrs_cheonma_bunsa'])
+          ),
+        }
+      : {}),
+    grade: preview.nextGrade,
+    evolutionStage: Math.max((horse.evolutionStage ?? 0) + 1, 1),
+    shinhaeng: preview.nextShinhaeng,
+    gwanhaeng: preview.nextGwanhaeng,
+    unlockedSkillIds: preview.nextSkills,
+    mood: 100,
+    stamina: 100,
+  };
+
+  return {
+    ok: true,
+    nextHorse,
+    daebakCoinSpent,
+    goldSpent,
+    transformsToCheonma,
+  };
+}
+
+export function feedHorseSpecialSnack(
+  horse: HorseInstance,
+  snackType: 'SEONCHO' | 'CARROT'
+): { nextHorse: HorseInstance; affinityGain: number; expGain: number } {
+  const tier = resolveHorseTier(horse);
+  const isOktokkiOrCheonma =
+    horse.templateId === 'horse_oktokki' ||
+    horse.templateId === 'horse_cheonma_juyi' ||
+    horse.name.includes('옥토') ||
+    tier === 'MYEONGMA' ||
+    tier === 'CHEONMA';
+  const affinityGain =
+    snackType === 'CARROT' ? (isOktokkiOrCheonma ? 30 : 22) : 15;
+  const expGain = snackType === 'CARROT' ? 65 : 50;
+  const fed = feedHorse(horse, expGain);
+  return {
+    nextHorse: {
+      ...fed,
+      affinity: Math.min(300, (horse.affinity ?? 0) + affinityGain),
+      stamina: Math.min(100, (horse.stamina ?? 100) + (snackType === 'CARROT' ? 45 : 35)),
+      mood: Math.min(100, (horse.mood ?? 80) + (snackType === 'CARROT' ? 20 : 15)),
+    },
+    affinityGain,
+    expGain,
+  };
+}
+
+export function claimHorseAffinityReward(
+  horse: HorseInstance,
+  tierId: string
+): {
+  ok: boolean;
+  reason?: string;
+  nextHorse: HorseInstance;
+  rewardTier?: HorseAffinityRewardTier;
+} {
+  const spec = HORSE_AFFINITY_REWARD_TIERS.find((t) => t.id === tierId);
+  if (!spec) {
+    return { ok: false, reason: '존재하지 않는 호감도 보상 단계입니다.', nextHorse: horse };
+  }
+  const claimed = horse.claimedAffinityRewards ?? [];
+  if (claimed.includes(tierId)) {
+    return { ok: false, reason: '이미 수령한 호감도 보상입니다.', nextHorse: horse };
+  }
+  const curAff = horse.affinity ?? 0;
+  const curUses = horse.battleUses ?? 0;
+  const condMet =
+    curAff >= spec.requiredAffinity ||
+    (typeof spec.requiredBattleUses === 'number' && curUses >= spec.requiredBattleUses);
+  if (!condMet) {
+    return {
+      ok: false,
+      reason: `호감도 ${spec.requiredAffinity}${
+        spec.requiredBattleUses ? ` 또는 출전 ${spec.requiredBattleUses}회` : ''
+      } 달성이 필요합니다.`,
+      nextHorse: horse,
+    };
+  }
+  const horseTier = resolveHorseTier(horse);
+  const nextCombatSkills =
+    spec.unlocksCombatSkillId && horseTier === 'CHEONMA'
+      ? Array.from(new Set([...(horse.unlockedCombatSkillIds ?? []), spec.unlocksCombatSkillId]))
+      : horse.unlockedCombatSkillIds ?? [];
+
+  return {
+    ok: true,
+    nextHorse: {
+      ...horse,
+      claimedAffinityRewards: [...claimed, tierId],
+      ...(nextCombatSkills.length > 0 ? { unlockedCombatSkillIds: nextCombatSkills } : {}),
+    },
+    rewardTier: spec,
+  };
+}
+
+/**
+ * 전투 종료 시 출전 장수가 기승한 군마의 경험치·호감도·천마 사용 횟수 및 전용 스킬 보상 갱신
+ */
+export function recordHorseBattleParticipation(
+  horses: HorseInstance[],
+  deployedHeroIds: string[],
+  victory: boolean
+): {
+  nextHorses: HorseInstance[];
+  newlyUnlockedCombatSkills: { horseName: string; heroId: string; skillId: string }[];
+  earnedDaebakCoins: number;
+} {
+  if (!Array.isArray(horses) || horses.length === 0 || deployedHeroIds.length === 0) {
+    return { nextHorses: horses ?? [], newlyUnlockedCombatSkills: [], earnedDaebakCoins: 0 };
+  }
+  const heroSet = new Set(deployedHeroIds);
+  const newlyUnlockedCombatSkills: { horseName: string; heroId: string; skillId: string }[] = [];
+  let earnedDaebakCoins = 0;
+
+  const nextHorses = horses.map((h) => {
+    if (!h.assignedHeroId || !heroSet.has(h.assignedHeroId)) return h;
+    const tier = resolveHorseTier(h);
+    const expGain = victory ? 30 : 12;
+    const affGain = victory ? 14 : 6;
+    const fed = feedHorse(h, expGain);
+    const nextUses = (h.battleUses ?? 0) + 1;
+    const nextAffinity = Math.min(300, (h.affinity ?? 0) + affGain);
+
+    if (victory) {
+      earnedDaebakCoins += tier === 'CHEONMA' ? 35 : tier === 'MYEONGMA' ? 22 : 12;
+    }
+
+    const prevCombat = new Set(h.unlockedCombatSkillIds ?? []);
+    if (tier === 'CHEONMA' && (!h.exclusiveHeroId || h.assignedHeroId === h.exclusiveHeroId)) {
+      if (!prevCombat.has('hrs_cheonma_ganggung')) {
+        prevCombat.add('hrs_cheonma_ganggung');
+        newlyUnlockedCombatSkills.push({
+          horseName: h.name,
+          heroId: h.assignedHeroId,
+          skillId: 'hrs_cheonma_ganggung',
+        });
+      }
+      if ((nextUses >= 2 || nextAffinity >= 80) && !prevCombat.has('hrs_cheonma_bunsa')) {
+        prevCombat.add('hrs_cheonma_bunsa');
+        newlyUnlockedCombatSkills.push({
+          horseName: h.name,
+          heroId: h.assignedHeroId,
+          skillId: 'hrs_cheonma_bunsa',
+        });
+      }
+    }
+
+    return {
+      ...fed,
+      affinity: nextAffinity,
+      battleUses: nextUses,
+      ...(prevCombat.size > 0 ? { unlockedCombatSkillIds: Array.from(prevCombat) } : {}),
+    };
+  });
+
+  return { nextHorses, newlyUnlockedCombatSkills, earnedDaebakCoins };
+}
+
+/**
+ * 천마/전용말 기승 시 장수에게 즉시 부여되는 전투 액티브 스킬 목록 반환
+ */
+export function getHeroHorseGrantedSkillIds(
+  horse?: Pick<
+    HorseInstance,
+    'tier' | 'templateId' | 'exclusiveHeroId' | 'unlockedCombatSkillIds' | 'battleUses' | 'affinity'
+  > | null,
+  heroId?: string
+): string[] {
+  if (!horse) return [];
+  const tier = resolveHorseTier(horse);
+  if (tier !== 'CHEONMA') return [];
+  if (horse.exclusiveHeroId && heroId && horse.exclusiveHeroId !== heroId) {
+    return [];
+  }
+  const out = new Set<string>(horse.unlockedCombatSkillIds ?? []);
+  // 국의(juyi)가 천마 옥토천마에 기승 시 1차 전용 스킬은 즉시 사용 가능
+  if (!horse.exclusiveHeroId || horse.exclusiveHeroId === heroId) {
+    out.add('hrs_cheonma_ganggung');
+    if ((horse.battleUses ?? 0) >= 2 || (horse.affinity ?? 0) >= 80) {
+      out.add('hrs_cheonma_bunsa');
+    }
+  }
+  return Array.from(out);
 }
 
 export function normalizeHorseItems(bag?: Partial<HorseItemBag> | null): HorseItemBag {
@@ -7042,6 +7838,9 @@ export function normalizeHorseItems(bag?: Partial<HorseItemBag> | null): HorseIt
     hoof: Math.max(0, Math.round(bag?.hoof ?? 1)),
     summonTicket: Math.max(0, Math.round(bag?.summonTicket ?? 1)),
     retrainScroll: Math.max(0, Math.round(bag?.retrainScroll ?? 1)),
+    seoncho: Math.max(0, Math.round(bag?.seoncho ?? 3)),
+    carrot: Math.max(0, Math.round(bag?.carrot ?? 3)),
+    daebakCoin: Math.max(0, Math.round(bag?.daebakCoin ?? 120)),
   };
 }
 
@@ -7070,6 +7869,10 @@ export function normalizeHorses(
       validSkills.push(nextPool[0].id);
     }
 
+    const validUnlockedSkills = Array.isArray(h.unlockedSkillIds)
+      ? Array.from(new Set(h.unlockedSkillIds.filter((sid) => Boolean(HORSE_SKILL_MAP[sid]))))
+      : ['hs_evo_biyeon', 'hs_evo_jilhaeng'];
+
     let assigned =
       typeof h.assignedHeroId === 'string' && h.assignedHeroId.trim().length > 0
         ? h.assignedHeroId.trim()
@@ -7084,18 +7887,50 @@ export function normalizeHorses(
 
     const grade: HorseGrade =
       h.grade && HORSE_GRADE_META[h.grade] ? h.grade : 'NORMAL';
+    const tier = resolveHorseTier({
+      tier: h.tier,
+      grade,
+      templateId: h.templateId,
+      exclusiveHeroId: h.exclusiveHeroId,
+    });
 
     out.push({
       id,
       name: typeof h.name === 'string' && h.name.trim() ? h.name.trim() : '준마',
-      breedName: typeof h.breedName === 'string' && h.breedName.trim() ? h.breedName.trim() : '서량 준마',
+      breedName: typeof h.breedName === 'string' && h.breedName.trim() ? h.breedName.trim() : '서량 일마',
+      tier,
+      ...(h.templateId ? { templateId: h.templateId } : {}),
+      ...(h.exclusiveHeroId ? { exclusiveHeroId: h.exclusiveHeroId } : {}),
       grade,
       level: Math.max(1, Math.min(MAX_HORSE_LEVEL, Math.round(h.level || 1))),
       exp: Math.max(0, Math.round(h.exp || 0)),
       hoofLevel: Math.max(0, Math.min(MAX_HOOF_LEVEL, Math.round(h.hoofLevel || 0))),
       skillIds: validSkills.slice(0, 4),
+      unlockedSkillIds: validUnlockedSkills,
+      ...(Array.isArray(h.unlockedCombatSkillIds) && h.unlockedCombatSkillIds.length > 0
+        ? { unlockedCombatSkillIds: Array.from(new Set(h.unlockedCombatSkillIds)) }
+        : tier === 'CHEONMA'
+        ? { unlockedCombatSkillIds: ['hrs_cheonma_ganggung'] }
+        : {}),
       stamina: typeof h.stamina === 'number' ? Math.max(0, Math.min(100, Math.round(h.stamina))) : 100,
       mood: typeof h.mood === 'number' ? Math.max(0, Math.min(100, Math.round(h.mood))) : 80,
+      affinity: typeof h.affinity === 'number' ? Math.max(0, Math.min(300, Math.round(h.affinity))) : 10,
+      evolutionStage:
+        typeof h.evolutionStage === 'number'
+          ? Math.max(0, Math.min(4, Math.round(h.evolutionStage)))
+          : grade === 'LEGENDARY'
+          ? 4
+          : grade === 'HEROIC'
+          ? 3
+          : grade === 'RARE'
+          ? 2
+          : grade === 'FINE'
+          ? 1
+          : 0,
+      shinhaeng: typeof h.shinhaeng === 'number' ? Math.max(0, Math.round(h.shinhaeng)) : 0,
+      gwanhaeng: typeof h.gwanhaeng === 'number' ? Math.max(0, Math.round(h.gwanhaeng)) : 0,
+      battleUses: typeof h.battleUses === 'number' ? Math.max(0, Math.round(h.battleUses)) : 0,
+      ...(Array.isArray(h.claimedAffinityRewards) ? { claimedAffinityRewards: h.claimedAffinityRewards } : {}),
       drillBonuses: {
         atk: Math.max(0, Math.min(10, Math.round(h.drillBonuses?.atk ?? 0))),
         def: Math.max(0, Math.min(10, Math.round(h.drillBonuses?.def ?? 0))),
@@ -7123,9 +7958,22 @@ export function getHeroAssignedHorse(
 export function getHeroHorseBonuses(
   horse?: Pick<
     HorseInstance,
-    'grade' | 'level' | 'hoofLevel' | 'skillIds' | 'drillBonuses' | 'tack' | 'mood' | 'stamina'
+    | 'grade'
+    | 'tier'
+    | 'exclusiveHeroId'
+    | 'level'
+    | 'hoofLevel'
+    | 'skillIds'
+    | 'unlockedSkillIds'
+    | 'shinhaeng'
+    | 'gwanhaeng'
+    | 'drillBonuses'
+    | 'tack'
+    | 'mood'
+    | 'stamina'
   > | null,
-  horsePowerBonusPct = 0
+  horsePowerBonusPct = 0,
+  riderHeroId?: string
 ): {
   coreStr: number;
   coreInt: number;
@@ -7195,6 +8043,20 @@ export function getHeroHorseBonuses(
     if (hoofLv >= 5) out.moveBonus += 1;
   }
 
+  // 특훈 신행 / 관행 보너스
+  const shinhaeng = horse.shinhaeng ?? 0;
+  const gwanhaeng = horse.gwanhaeng ?? 0;
+  if (shinhaeng > 0) {
+    out.evadeBonus += shinhaeng * 1.5;
+    out.coreAgi += Math.floor(shinhaeng / 2);
+    if (shinhaeng >= 4) out.moveBonus += 1;
+  }
+  if (gwanhaeng > 0) {
+    out.defPiercePct += gwanhaeng * 2.5;
+    out.atkPct += gwanhaeng * 2;
+    out.critBonus += gwanhaeng;
+  }
+
   // 집중 조련(공격/방어/민첩) & 3종 마구(안장/마갑/등자)
   const drills = horse.drillBonuses;
   if (drills) {
@@ -7217,8 +8079,9 @@ export function getHeroHorseBonuses(
     out.defPct += 2;
   }
 
-  // 4개 명마 스킬 보너스 합산
-  for (const sid of horse.skillIds ?? []) {
+  // 기본 4개 + 특훈 진화로 개방된 마필 스킬 보너스 합산
+  const allSkillIds = Array.from(new Set([...(horse.skillIds ?? []), ...(horse.unlockedSkillIds ?? [])]));
+  for (const sid of allSkillIds) {
     const def = HORSE_SKILL_MAP[sid];
     if (!def) continue;
     const b = def.bonuses;
@@ -7242,6 +8105,20 @@ export function getHeroHorseBonuses(
     out.startSp += b.startSp ?? 0;
     out.moveBonus += b.moveBonus ?? 0;
     if (b.ignoreRoughTerrainMove) out.ignoreRoughTerrainMove = true;
+  }
+
+  // 천마 · 전용 장수(국의 juyi) 기승 전용 공명 보너스
+  if (
+    horse.tier === 'CHEONMA' &&
+    riderHeroId &&
+    (!horse.exclusiveHeroId || horse.exclusiveHeroId === riderHeroId)
+  ) {
+    out.atkPct += 15;
+    out.defPiercePct += 12;
+    out.critBonus += 8;
+    out.critDmgPct += 15;
+    out.moveBonus += 1;
+    out.startSp += 12;
   }
 
   if (horsePowerBonusPct > 0) {
@@ -7274,6 +8151,7 @@ export function feedHorse(horse: HorseInstance, expGain = 60): HorseInstance {
     ...horse,
     level: lv,
     exp,
+    affinity: Math.min(300, (horse.affinity ?? 0) + 6),
   };
 }
 
@@ -7465,7 +8343,7 @@ export function calculateHeroCoreAndDerived(
     options?.readinessStanceId ?? options?.citadelGovernance?.readinessStanceId
   );
   const assignedHorse = getHeroAssignedHorse(hero.id, options?.horses);
-  const horseBonuses = getHeroHorseBonuses(assignedHorse, castleBuffs.horsePowerPct ?? 0);
+  const horseBonuses = getHeroHorseBonuses(assignedHorse, castleBuffs.horsePowerPct ?? 0, hero.id);
   const fwBonuses = getArmyFormationWeaponBonuses(
     options?.formationWeaponLevels,
     options?.formationId,
@@ -8546,6 +9424,9 @@ export function getEffectiveAttackRange(unit: BattleUnit, terrain: TerrainType):
   } else if (unitHasWeapon(unit, 'wpn_shadow_knives')) {
     range = Math.max(2, range);
   }
+  if (unit.heroId === 'juyi' && unit.horseTier === 'CHEONMA') {
+    range = Math.min(4, range + 1);
+  }
   return range;
 }
 
@@ -8883,22 +9764,42 @@ export function previewAttackDamage(params: {
         Boolean(defender.commandSealHeirloomActive)
       ).totals
     : null;
-  const atkHorseBonuses = attacker.horseSkillIds?.length
-    ? getHeroHorseBonuses({
-        grade: attacker.horseGrade ?? 'NORMAL',
-        level: attacker.horseLevel ?? 1,
-        hoofLevel: attacker.horseHoofLevel ?? 0,
-        skillIds: attacker.horseSkillIds,
-      })
-    : null;
-  const defHorseBonuses = defender.horseSkillIds?.length
-    ? getHeroHorseBonuses({
-        grade: defender.horseGrade ?? 'NORMAL',
-        level: defender.horseLevel ?? 1,
-        hoofLevel: defender.horseHoofLevel ?? 0,
-        skillIds: defender.horseSkillIds,
-      })
-    : null;
+  const atkHorseBonuses =
+    attacker.horseSkillIds?.length || attacker.horseUnlockedSkillIds?.length || attacker.horseTier === 'CHEONMA'
+      ? getHeroHorseBonuses(
+          {
+            grade: attacker.horseGrade ?? 'NORMAL',
+            tier: attacker.horseTier,
+            exclusiveHeroId: attacker.horseExclusiveHeroId,
+            level: attacker.horseLevel ?? 1,
+            hoofLevel: attacker.horseHoofLevel ?? 0,
+            skillIds: attacker.horseSkillIds ?? [],
+            unlockedSkillIds: attacker.horseUnlockedSkillIds,
+            shinhaeng: attacker.horseShinhaeng,
+            gwanhaeng: attacker.horseGwanhaeng,
+          },
+          0,
+          attacker.heroId
+        )
+      : null;
+  const defHorseBonuses =
+    defender.horseSkillIds?.length || defender.horseUnlockedSkillIds?.length || defender.horseTier === 'CHEONMA'
+      ? getHeroHorseBonuses(
+          {
+            grade: defender.horseGrade ?? 'NORMAL',
+            tier: defender.horseTier,
+            exclusiveHeroId: defender.horseExclusiveHeroId,
+            level: defender.horseLevel ?? 1,
+            hoofLevel: defender.horseHoofLevel ?? 0,
+            skillIds: defender.horseSkillIds ?? [],
+            unlockedSkillIds: defender.horseUnlockedSkillIds,
+            shinhaeng: defender.horseShinhaeng,
+            gwanhaeng: defender.horseGwanhaeng,
+          },
+          0,
+          defender.heroId
+        )
+      : null;
 
   const isMagic = skill ? skill.type === 'STRATAGEM' : atkCls.family === 'STRATEGIST';
   const attackElement = skill ? skill.element : attacker.element;
@@ -9775,6 +10676,8 @@ export function getReachableTiles(params: {
     | 'specialRegimentId'
     | 'specialRegimentHeirloomActive'
     | 'horseSkillIds'
+    | 'horseUnlockedSkillIds'
+    | 'horseTier'
     | 'equippedShipTemplateId'
     | 'equippedHorseTemplateId'
     | 'equippedTemplateIds'
@@ -9803,7 +10706,9 @@ export function getReachableTiles(params: {
   const isBaekmaFreeMove =
     unit.specialRegimentId === 'baekma' && Boolean(unit.specialRegimentHeirloomActive);
   const isHorseRoughIgnore = Boolean(
-    unit.horseSkillIds?.some((id) => HORSE_SKILL_MAP[id]?.bonuses.ignoreRoughTerrainMove)
+    unit.horseTier === 'CHEONMA' ||
+      unit.horseSkillIds?.some((id) => HORSE_SKILL_MAP[id]?.bonuses.ignoreRoughTerrainMove) ||
+      unit.horseUnlockedSkillIds?.some((id) => HORSE_SKILL_MAP[id]?.bonuses.ignoreRoughTerrainMove)
   );
   const hasRoughTreasureMove =
     unitHasTreasure(unit, 'hrs_mythic_celestial_dragon') ||
@@ -10298,6 +11203,7 @@ export function unitHasSkill(
     | 'equippedFlagTemplateId'
     | 'equippedTemplateIds'
     | 'specialRegimentId'
+    | 'horseCombatSkillIds'
   >,
   skillId: string
 ): boolean {
@@ -10306,6 +11212,7 @@ export function unitHasSkill(
     unit.equippedSkillIds.includes(skillId) ||
     unit.equippedNurtureSkillIds?.includes(skillId) ||
     unit.equippedTrainingSkillIds?.includes(skillId) ||
+    unit.horseCombatSkillIds?.includes(skillId) ||
     (isMasterEligibleHero(unit.heroId) && skillId === getMasterSkillMeta(unit.heroId).id) ||
     getHeroSpecialRegimentSkillIds(unit.specialRegimentId, unit.heroId).includes(skillId) ||
     getUnitAllTreasureSkillIds(unit).includes(skillId)
@@ -10385,7 +11292,7 @@ export function getUnitThreatEnvelope(params: {
     ...getUnitAllTreasureSkillIds(unit),
   ];
   const readyOffensiveSkills = [...new Set(skillIds)]
-    .map((id) => SKILLS[id])
+    .map((id) => SKILLS[id] ?? HORSE_COMBAT_SKILLS[id])
     .filter((sk): sk is SkillDef => {
       if (!sk || sk.isPassive) return false;
       if (sk.type !== 'PHYSICAL' && sk.type !== 'STRATAGEM') return false;
@@ -12624,15 +13531,51 @@ export function ascendHorseGrade(
   const idx = horses.findIndex((h) => h.id === targetHorseId);
   if (idx < 0) return { ok: false, reason: '대상 군마를 찾을 수 없습니다.', nextHorses: horses };
   const target = horses[idx];
-  const order: HorseGrade[] = ['NORMAL', 'FINE', 'RARE', 'LEGENDARY'];
+  const tier = resolveHorseTier(target);
+  const order: HorseGrade[] =
+    tier === 'ILMA'
+      ? ['NORMAL', 'FINE', 'RARE', 'HEROIC']
+      : ['NORMAL', 'FINE', 'RARE', 'HEROIC', 'LEGENDARY'];
   const gradeIdx = order.indexOf(target.grade);
   if (gradeIdx < 0 || gradeIdx >= order.length - 1) {
-    return { ok: false, reason: '이미 최고 혈통(천하명마) 등급입니다.', nextHorses: horses };
+    return {
+      ok: false,
+      reason:
+        tier === 'ILMA'
+          ? '일마 최고 등급(영웅)에 도달했습니다.'
+          : '이미 최고 혈통(전설 · 천하명마) 등급입니다.',
+      nextHorses: horses,
+    };
   }
   const nextGrade = order[gradeIdx + 1];
+  const spec = HORSE_EVOLUTION_STEP_SPECS.find((s) => s.fromGrade === target.grade);
+  const nextUnlocked = spec
+    ? Array.from(new Set([...(target.unlockedSkillIds ?? []), ...spec.grantSkillIds]))
+    : target.unlockedSkillIds;
+  const transformsToCheonma = tier === 'MYEONGMA' && nextGrade === 'LEGENDARY';
   const updated: HorseInstance = {
     ...target,
     grade: nextGrade,
+    tier: transformsToCheonma ? 'CHEONMA' : tier,
+    ...(transformsToCheonma
+      ? {
+          name: '옥토천마(玉兎天馬)',
+          breedName: '최초의 천마 · 선등신구',
+          templateId: 'horse_cheonma_juyi',
+          exclusiveHeroId: 'juyi',
+          unlockedCombatSkillIds: Array.from(
+            new Set([...(target.unlockedCombatSkillIds ?? []), 'hrs_cheonma_ganggung', 'hrs_cheonma_bunsa'])
+          ),
+        }
+      : {}),
+    evolutionStage: Math.max((target.evolutionStage ?? 0) + 1, gradeIdx + 1),
+    ...(spec
+      ? {
+          shinhaeng: Math.max(target.shinhaeng ?? 0, spec.nextShinhaeng),
+          gwanhaeng: Math.max(target.gwanhaeng ?? 0, spec.nextGwanhaeng),
+        }
+      : {}),
+    ...(nextUnlocked ? { unlockedSkillIds: nextUnlocked } : {}),
     mood: 100,
     stamina: 100,
   };

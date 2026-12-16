@@ -41,6 +41,7 @@ import {
   GUOJIA_MASTER_SKILL_META,
   SUYEONHWA_MASTER_SKILL_META,
   HERO_TEMPLATES,
+  HORSE_COMBAT_SKILLS,
   ITEM_TEMPLATES,
   MASTER_TREASURE_MATERIALS,
   MILITARY_BOOK_DROPS,
@@ -194,6 +195,7 @@ import {
   getHeroAssignedStrategicFlag,
   getHeroAssignedWarArt,
   getHeroHorseBonuses,
+  getHeroHorseGrantedSkillIds,
   getHeroSpecialRegimentSkillIds,
   getHeroStrategicFlagSkillIds,
   getHyeonmuRearGuardForUnit,
@@ -1096,7 +1098,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           commandSeals,
         });
         const assignedHorse = getHeroAssignedHorse(slot.heroId, horses);
-        const horseBonuses = getHeroHorseBonuses(assignedHorse);
+        const horseBonuses = getHeroHorseBonuses(assignedHorse, 0, slot.heroId);
 
         const { core, derived } = calculateHeroCoreAndDerived(hero, inventory, buildings, {
           formationId: unitFormId,
@@ -1326,6 +1328,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         });
         const baseGrantedSkills = normalizeHeroBaseSkills(hero);
         const trainingGrantedSkills = getHeroActiveTrainingSkillIdsForScope(hero, battleScope);
+        const horseGrantedSkills = getHeroHorseGrantedSkillIds(assignedHorse, slot.heroId);
         const mergedEquippedSkills = [
           ...new Set([
             ...baseGrantedSkills,
@@ -1335,6 +1338,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             ...regGrantedSkills,
             ...flagGrantedSkills,
             ...treasureGrantedSkills,
+            ...horseGrantedSkills,
           ]),
         ];
         const heroSkillLevels = { ...hero.skillLevels };
@@ -1347,6 +1351,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           ...regGrantedSkills,
           ...flagGrantedSkills,
           ...treasureGrantedSkills,
+          ...horseGrantedSkills,
         ]) {
           if (!heroSkillLevels[rsid]) heroSkillLevels[rsid] = 1;
         }
@@ -1425,10 +1430,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
           baekmaTempRangeBonus: false,
           horseId: assignedHorse?.id,
           horseName: assignedHorse?.name,
+          horseTier: assignedHorse?.tier,
           horseGrade: assignedHorse?.grade,
           horseLevel: assignedHorse?.level,
           horseHoofLevel: assignedHorse?.hoofLevel,
           horseSkillIds: assignedHorse?.skillIds,
+          horseExclusiveHeroId: assignedHorse?.exclusiveHeroId,
+          horseShinhaeng: assignedHorse?.shinhaeng,
+          horseGwanhaeng: assignedHorse?.gwanhaeng,
+          horseUnlockedSkillIds: assignedHorse?.unlockedSkillIds,
+          horseCombatSkillIds: horseGrantedSkills,
           castleArmorPiercePct: castleBuffs.armorPiercePct ?? 0,
           debuffMitigation: unitDebuffMitigation,
           transcendentTier: transAwakening.tier,
@@ -3462,13 +3473,18 @@ export const BattleView: React.FC<BattleViewProps> = ({
         addLog(`[청룡비수완갑 · 반격흡혼] ${attRef.name} 병력 ${bracerHeal} 흡혈!`, 'HEAL');
       }
     }
-    if (attRef.team === 'ALLY' && attRef.hp > 0 && attRef.horseSkillIds?.length) {
+    if (attRef.team === 'ALLY' && attRef.hp > 0 && (attRef.horseSkillIds?.length || attRef.horseUnlockedSkillIds?.length)) {
       const hBonuses = getHeroHorseBonuses({
         grade: attRef.horseGrade ?? 'NORMAL',
+        tier: attRef.horseTier,
+        exclusiveHeroId: attRef.horseExclusiveHeroId,
         level: attRef.horseLevel ?? 1,
         hoofLevel: attRef.horseHoofLevel ?? 0,
-        skillIds: attRef.horseSkillIds,
-      });
+        skillIds: attRef.horseSkillIds ?? [],
+        unlockedSkillIds: attRef.horseUnlockedSkillIds,
+        shinhaeng: attRef.horseShinhaeng,
+        gwanhaeng: attRef.horseGwanhaeng,
+      }, 0, attRef.heroId);
       if (hBonuses.lifestealPct > 0) {
         const healAmt = Math.max(6, Math.round(attRef.stats.maxHp * (hBonuses.lifestealPct / 100)));
         attRef.hp = Math.min(attRef.stats.maxHp, attRef.hp + healAmt);
@@ -6295,13 +6311,18 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 ).totals.spPerTurn ?? 0
               : 0;
           const horseSpRegen =
-            u.team === 'ALLY' && u.horseSkillIds?.length
+            u.team === 'ALLY' && (u.horseSkillIds?.length || u.horseUnlockedSkillIds?.length)
               ? getHeroHorseBonuses({
                   grade: u.horseGrade ?? 'NORMAL',
+                  tier: u.horseTier,
+                  exclusiveHeroId: u.horseExclusiveHeroId,
                   level: u.horseLevel ?? 1,
                   hoofLevel: u.horseHoofLevel ?? 0,
-                  skillIds: u.horseSkillIds,
-                }).spPerTurn
+                  skillIds: u.horseSkillIds ?? [],
+                  unlockedSkillIds: u.horseUnlockedSkillIds,
+                  shinhaeng: u.horseShinhaeng,
+                  gwanhaeng: u.horseGwanhaeng,
+                }, 0, u.heroId).spPerTurn
               : 0;
           const weaponSpRegen =
             u.team === 'ALLY'
@@ -7057,13 +7078,18 @@ export const BattleView: React.FC<BattleViewProps> = ({
               ? getSpecialRegimentBonusesForLevel(bestAlly.specialRegimentId, bestAlly.specialRegimentLevel ?? 1).totals
               : {};
             const allyHorseCounterPct =
-              bestAlly.horseSkillIds?.length
+              bestAlly.horseSkillIds?.length || bestAlly.horseUnlockedSkillIds?.length
                 ? getHeroHorseBonuses({
                     grade: bestAlly.horseGrade ?? 'NORMAL',
+                    tier: bestAlly.horseTier,
+                    exclusiveHeroId: bestAlly.horseExclusiveHeroId,
                     level: bestAlly.horseLevel ?? 1,
                     hoofLevel: bestAlly.horseHoofLevel ?? 0,
-                    skillIds: bestAlly.horseSkillIds,
-                  }).counterDmgPct
+                    skillIds: bestAlly.horseSkillIds ?? [],
+                    unlockedSkillIds: bestAlly.horseUnlockedSkillIds,
+                    shinhaeng: bestAlly.horseShinhaeng,
+                    gwanhaeng: bestAlly.horseGwanhaeng,
+                  }, 0, bestAlly.heroId).counterDmgPct
                 : 0;
             const isAkraeHeirloom =
               bestAlly.specialRegimentId === 'akrae_ssanggeuk' && Boolean(bestAlly.specialRegimentHeirloomActive);
@@ -7224,7 +7250,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
       // Check heal skill first if hurt or debuffed ally is nearby
       const healSk = allyAllSkillIds
-        .map((sid) => SKILLS[sid])
+        .map((sid) => SKILLS[sid] ?? HORSE_COMBAT_SKILLS[sid])
         .find((sk): sk is SkillDef => {
           if (!sk || sk.isPassive || sk.type !== 'HEAL') return false;
           const lv = ally.skillLevels[sk.id] ?? 1;
@@ -7256,7 +7282,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       }
 
       const supportSk = allyAllSkillIds
-        .map((sid) => SKILLS[sid])
+        .map((sid) => SKILLS[sid] ?? HORSE_COMBAT_SKILLS[sid])
         .find((sk): sk is SkillDef => {
           if (!sk || sk.isPassive || sk.type !== 'SUPPORT') return false;
           const lv = ally.skillLevels[sk.id] ?? 1;
@@ -7341,7 +7367,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
       const distAfterMove = manhattanDist(ally.x, ally.y, bestTarget.x, bestTarget.y);
       const allySkills = allyAllSkillIds
-        .map((sid) => SKILLS[sid])
+        .map((sid) => SKILLS[sid] ?? HORSE_COMBAT_SKILLS[sid])
         .filter((sk): sk is SkillDef => {
           if (!sk || sk.isPassive || (sk.type !== 'PHYSICAL' && sk.type !== 'STRATAGEM')) return false;
           const lv = ally.skillLevels[sk.id] ?? 1;
@@ -7547,7 +7573,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       ...getUnitAllTreasureSkillIds(ringUnit),
     ];
     return [...new Set(ids)]
-      .map((id) => SKILLS[id])
+      .map((id) => SKILLS[id] ?? HORSE_COMBAT_SKILLS[id])
       .filter((sk): sk is SkillDef => Boolean(sk) && !sk.isPassive);
   }, [ringUnit]);
 
@@ -7561,7 +7587,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       ...getHeroStrategicFlagSkillIds(infoUnit.strategicFlagId),
       ...getUnitAllTreasureSkillIds(infoUnit),
     ];
-    return [...new Set(ids)].map((id) => SKILLS[id]).filter(Boolean);
+    return [...new Set(ids)].map((id) => SKILLS[id] ?? HORSE_COMBAT_SKILLS[id]).filter(Boolean);
   }, [infoUnit]);
 
   const aliveUnitByCoord = useMemo(() => {
@@ -8043,7 +8069,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       ...getHeroStrategicFlagSkillIds(displayUnit.strategicFlagId),
       ...getUnitAllTreasureSkillIds(displayUnit),
     ];
-    return [...new Set(ids)].map((id) => SKILLS[id]).filter(Boolean);
+    return [...new Set(ids)].map((id) => SKILLS[id] ?? HORSE_COMBAT_SKILLS[id]).filter(Boolean);
   }, [displayUnit]);
 
   const guojiaAllyUnit = useMemo(
@@ -11269,23 +11295,26 @@ export const BattleView: React.FC<BattleViewProps> = ({
                               );
                             })}
                           </div>
-                          {selectedInfoSkillId && SKILLS[selectedInfoSkillId] && (
-                            <div className="rounded bg-[#1D150E] border border-[#56402A] px-2 py-1 text-[10.5px] text-[#E6D6B8]">
-                              <strong className="text-[#F5D68E] mr-1">
-                                {getSkillDisplayName(
-                                  SKILLS[selectedInfoSkillId],
-                                  infoUnit.skillLevels[selectedInfoSkillId] ?? 1
-                                )}:
-                              </strong>
-                              {SKILLS[selectedInfoSkillId].description}{' '}
-                              {SKILLS[selectedInfoSkillId].isPassive
-                                ? '(고정 지원 패시브)'
-                                : `(SP ${getSkillEffectiveSpCost(
-                                    SKILLS[selectedInfoSkillId],
+                          {selectedInfoSkillId && (SKILLS[selectedInfoSkillId] ?? HORSE_COMBAT_SKILLS[selectedInfoSkillId]) && (() => {
+                            const selSk = SKILLS[selectedInfoSkillId] ?? HORSE_COMBAT_SKILLS[selectedInfoSkillId];
+                            return (
+                              <div className="rounded bg-[#1D150E] border border-[#56402A] px-2 py-1 text-[10.5px] text-[#E6D6B8]">
+                                <strong className="text-[#F5D68E] mr-1">
+                                  {getSkillDisplayName(
+                                    selSk,
                                     infoUnit.skillLevels[selectedInfoSkillId] ?? 1
-                                  )}·사거리 ${SKILLS[selectedInfoSkillId].range})`}
-                            </div>
-                          )}
+                                  )}:
+                                </strong>
+                                {selSk.description}{' '}
+                                {selSk.isPassive
+                                  ? '(고정 지원 패시브)'
+                                  : `(SP ${getSkillEffectiveSpCost(
+                                      selSk,
+                                      infoUnit.skillLevels[selectedInfoSkillId] ?? 1
+                                    )}·사거리 ${selSk.range})`}
+                              </div>
+                            );
+                          })()}
                         </div>
 
                         {/* 등급 & 경험 Progress Bars */}

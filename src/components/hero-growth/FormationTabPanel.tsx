@@ -39,6 +39,8 @@ import {
   ItemTemplate,
 } from '../../types/game';
 import {
+  HORSE_GRADE_META,
+  HORSE_TIER_META,
   evaluateEquipmentSetResonance,
   evaluateLegionResonance,
   getHeroActiveTroopClass,
@@ -51,6 +53,7 @@ import {
   getItemStatsWithUpgrade,
   getSpecialRegimentState,
   getStrategicFlagState,
+  resolveHorseTier,
 } from '../../utils/combatMath';
 import { ItemArt } from '../ItemArt';
 import { SmartImg } from '../SmartImg';
@@ -225,7 +228,7 @@ export const FormationTabPanel: React.FC<FormationTabPanelProps> = React.memo(
     });
     const equipSetEval = evaluateEquipmentSetResonance(hero, inventory);
     const assignedHorse = getHeroAssignedHorse(hero.id, horses);
-    const assignedHorseBonuses = getHeroHorseBonuses(assignedHorse);
+    const assignedHorseBonuses = getHeroHorseBonuses(assignedHorse, 0, hero.id);
 
     const equippedSummaryEntries = ALL_SLOTS.map((meta) => {
       const instId = hero.equippedItems[meta.slot];
@@ -782,12 +785,12 @@ export const FormationTabPanel: React.FC<FormationTabPanelProps> = React.memo(
                   <button
                     type="button"
                     onClick={() => inspectHorse(assignedHorse)}
-                    className="w-full rounded bg-[#140E0A] border border-[#3C2D20] px-2 py-1 text-[10px] flex items-center justify-between cursor-pointer"
+                    className="w-full rounded bg-[#140E0A] border border-[#3C2D20] px-2 py-1 text-[10px] flex items-center justify-between gap-1.5 cursor-pointer"
                   >
                     <span className="font-bold text-[#F5D37E] truncate">
-                      {assignedHorse.name} Lv.{assignedHorse.level}
+                      [{HORSE_TIER_META[resolveHorseTier(assignedHorse)].label}·{HORSE_GRADE_META[assignedHorse.grade].label}] {assignedHorse.name} Lv.{assignedHorse.level}
                     </span>
-                    <span className="text-[#86EFAC]">
+                    <span className="text-[#86EFAC] shrink-0">
                       공+{assignedHorseBonuses.atkPct}% 방+{assignedHorseBonuses.defPct}%
                     </span>
                   </button>

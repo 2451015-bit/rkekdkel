@@ -25,6 +25,7 @@ import {
   FORMATION_WEAPON_DEFS,
   HERO_TEMPLATES,
   HISTORICAL_BONDS,
+  HORSE_COMBAT_SKILLS,
   ITEM_TEMPLATES,
   ORB_DEFS,
   SKILLS,
@@ -71,6 +72,7 @@ import {
   EQUIPMENT_SET_DEFS,
   HORSE_GRADE_META,
   HORSE_SKILL_MAP,
+  HORSE_TIER_META,
   INITIAL_GRADE_SKILL_SLOTS,
   calculateEnemyDerived,
   calculateHeroCoreAndDerived,
@@ -84,7 +86,9 @@ import {
   getHeroAssignedStrategicFlag,
   getHeroAssignedWarArt,
   getHeroHorseBonuses,
+  getHeroHorseGrantedSkillIds,
   getHeroOwnedSkillMap,
+  resolveHorseTier,
   getHeroRivalSynergies,
   getItemUpgradeCost,
   getMasterTreasureEffectiveStats,
@@ -368,9 +372,10 @@ export const GlobalDetailModal: React.FC = () => {
     headerSub = tal?.subtitle ?? '';
     accentColor = tal?.accentColor ?? '#67E8F9';
   } else if (active.kind === 'HORSE') {
+    const hTier = resolveHorseTier(active.horse);
     headerTitle = active.horse.name;
-    headerSub = `${active.horse.breedName} · ${HORSE_GRADE_META[active.horse.grade].label}`;
-    accentColor = HORSE_GRADE_META[active.horse.grade].color;
+    headerSub = `${HORSE_TIER_META[hTier].label} · ${active.horse.breedName} · ${HORSE_GRADE_META[active.horse.grade].label}`;
+    accentColor = hTier === 'CHEONMA' ? HORSE_TIER_META.CHEONMA.color : HORSE_GRADE_META[active.horse.grade].color;
   } else if (active.kind === 'MASTER_TREASURE') {
     const slotId = active.treasure?.slotId ?? active.slotId ?? 'myeonggeom';
     headerTitle = active.treasure?.name ?? `${slotId} 명장 보물`;
@@ -960,16 +965,16 @@ export const GlobalDetailModal: React.FC = () => {
                           >
                             <SmartImg
                               src={
-                                assignedHorse.grade === 'LEGENDARY'
-                                  ? '/src/assets/images/tr_horse_chitu_1795968394128.jpg'
-                                  : '/src/assets/images/tr_horse_feidian_1796004458018.jpg'
+                                assignedHorse.grade === 'LEGENDARY' || assignedHorse.tier === 'CHEONMA'
+                                  ? '/src/assets/images/tr_horse_feidian_1796004458018.jpg'
+                                  : '/src/assets/images/troop_unit_white_cavalry_1795879317343.jpg'
                               }
                               alt={assignedHorse.name}
                               className="w-9 h-9 rounded object-cover shrink-0"
                             />
                             <div className="min-w-0">
                               <div className="text-[9.5px] text-[#FDBA74]">
-                                전마 · Lv.{assignedHorse.level}
+                                {HORSE_TIER_META[resolveHorseTier(assignedHorse)].label} · {HORSE_GRADE_META[assignedHorse.grade].label} · Lv.{assignedHorse.level}
                               </div>
                               <div className="font-bold truncate">{assignedHorse.name}</div>
                             </div>
@@ -2480,24 +2485,44 @@ export const GlobalDetailModal: React.FC = () => {
 
           {active.kind === 'HORSE' && (() => {
             const h = active.horse;
+            const tier = resolveHorseTier(h);
+            const tierMeta = HORSE_TIER_META[tier];
             const meta = HORSE_GRADE_META[h.grade];
-            const bonuses = getHeroHorseBonuses(h);
+            const bonuses = getHeroHorseBonuses(h, 0, h.assignedHeroId);
             const owner = h.assignedHeroId ? HERO_TEMPLATES[h.assignedHeroId] : undefined;
+            const exclusiveHero = h.exclusiveHeroId ? HERO_TEMPLATES[h.exclusiveHeroId] : undefined;
+            const grantedCombatIds = getHeroHorseGrantedSkillIds(h, h.exclusiveHeroId ?? h.assignedHeroId);
             const artUrl =
-              h.grade === 'LEGENDARY'
-                ? '/src/assets/images/tr_horse_chitu_1795968394128.jpg'
-                : '/src/assets/images/tr_horse_feidian_1796004458018.jpg';
+              tier === 'CHEONMA' || tier === 'MYEONGMA' || h.grade === 'HEROIC' || h.grade === 'LEGENDARY'
+                ? '/src/assets/images/tr_horse_feidian_1796004458018.jpg'
+                : '/src/assets/images/troop_unit_white_cavalry_1795879317343.jpg';
             return (
               <div className="space-y-3">
                 <div className="flex gap-3 items-start rounded-lg border border-[#7A5238] bg-[#1E140E] p-3">
                   <SmartImg src={artUrl} alt={h.name} className="w-20 h-20 rounded-xl object-cover border-2 border-[#FDBA74] shrink-0" />
                   <div className="min-w-0 flex-1 space-y-1">
-                    <div className="font-bold" style={{ color: meta.color }}>
-                      {meta.label} · {h.breedName} · Lv.{h.level} (편자 +{h.hoofLevel})
+                    <div className="flex flex-wrap items-center gap-1.5 font-bold" style={{ color: meta.color }}>
+                      <span
+                        className="px-1.5 py-0.5 rounded text-[10px] border"
+                        style={{ color: tierMeta.color, backgroundColor: tierMeta.badgeBg, borderColor: tierMeta.borderColor }}
+                      >
+                        {tierMeta.label}({tierMeta.hanja})
+                      </span>
+                      <span>
+                        {meta.label} · {h.breedName} · Lv.{h.level} (편자 +{h.hoofLevel})
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-[#F5D689]">
+                      신행 +{h.shinhaeng ?? 0} · 관행 +{h.gwanhaeng ?? 0} · 호감도 {h.affinity ?? 0} · 출전 {h.battleUses ?? 0}회
                     </div>
                     <div className="text-[11px] text-[#DFCAA2]">
                       기분 {h.mood ?? 100} · 체력 {h.stamina ?? 100} · 안장+{h.tack?.saddleLv ?? 0} / 마갑+{h.tack?.bardingLv ?? 0} / 등자+{h.tack?.stirrupLv ?? 0}
                     </div>
+                    {exclusiveHero && (
+                      <div className="text-[11px] font-bold text-[#FBBF24]">
+                        천마 전용 공명 장수: {exclusiveHero.name} ({exclusiveHero.title})
+                      </div>
+                    )}
                     {owner && (
                       <button
                         type="button"
@@ -2510,8 +2535,8 @@ export const GlobalDetailModal: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="rounded-lg border border-[#453425] bg-[#17110C] p-2.5 space-y-1.5">
-                  <div className="font-bold text-[#F5D689]">전마 보유 스킬 & 능력 보정</div>
+                <div className="rounded-lg border border-[#453425] bg-[#17110C] p-2.5 space-y-2">
+                  <div className="font-bold text-[#F5D689]">전마 보유 스킬 & 특훈 비전</div>
                   <div className="flex flex-wrap gap-1.5">
                     {h.skillIds.map((sid) => {
                       const hs = HORSE_SKILL_MAP[sid];
@@ -2522,7 +2547,32 @@ export const GlobalDetailModal: React.FC = () => {
                         </span>
                       );
                     })}
+                    {(h.unlockedSkillIds ?? []).map((sid) => {
+                      const hs = HORSE_SKILL_MAP[sid];
+                      if (!hs) return null;
+                      return (
+                        <span key={`evo_${sid}`} className="px-2 py-0.5 rounded bg-[#182920] border border-[#3B8F63] text-[10.5px] text-[#9CF2C1]">
+                          [특훈] {hs.name}: {hs.summary}
+                        </span>
+                      );
+                    })}
                   </div>
+                  {grantedCombatIds.length > 0 && (
+                    <div className="pt-1 border-t border-[#32261C] space-y-1">
+                      <div className="text-[11px] font-bold text-[#FBBF24]">천마 전용 전투 스킬 보상</div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {grantedCombatIds.map((sid) => {
+                          const sk = SKILLS[sid] ?? HORSE_COMBAT_SKILLS[sid];
+                          if (!sk) return null;
+                          return (
+                            <span key={sid} className="px-2 py-0.5 rounded bg-[#2E200E] border border-[#D97706] text-[10.5px] text-[#FDE68A]">
+                              {sk.name}: {sk.description}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                   <div className="flex flex-wrap gap-1 pt-1">
                     {formatBonusPairs(bonuses as unknown as Record<string, unknown>).map((b) => (
                       <span key={b.label} className="px-2 py-0.5 rounded bg-[#132018] text-[10.5px] text-[#9CF2C1]">
