@@ -471,13 +471,17 @@ const TerrainTileArt: React.FC<{ terrain: TerrainType }> = React.memo(({ terrain
         className="pointer-events-none absolute inset-0 overflow-hidden"
         style={{
           background:
-            'radial-gradient(ellipse at 35% 30%, rgba(168, 152, 102, 0.12) 0%, rgba(74, 66, 40, 0.08) 65%, rgba(16, 14, 10, 0.18) 100%)',
+            'radial-gradient(ellipse at 35% 28%, rgba(190, 174, 114, 0.22) 0%, rgba(92, 86, 48, 0.14) 60%, rgba(18, 16, 10, 0.24) 100%)',
         }}
       >
-        <svg viewBox="0 0 80 60" preserveAspectRatio="none" className="w-full h-full opacity-25">
-          <path d="M8 46 Q12 40 16 47 M13 47 Q17 42 21 48" fill="none" stroke="#8C9A63" strokeWidth="0.9" strokeLinecap="round" />
-          <path d="M56 22 Q60 17 64 23 M61 23 Q65 18 69 24" fill="none" stroke="#9B8D63" strokeWidth="0.8" strokeLinecap="round" />
-          <ellipse cx="42" cy="50" rx="18" ry="3.5" fill="#2A2417" opacity="0.28" />
+        <svg viewBox="0 0 80 60" preserveAspectRatio="none" className="w-full h-full opacity-45">
+          {/* Marching Dirt Trail */}
+          <path d="M0 44 Q28 36 52 45 T80 39" fill="none" stroke="#9B8254" strokeWidth="4.5" opacity="0.22" strokeLinecap="round" />
+          {/* Sunlit Grass Tufts */}
+          <path d="M8 46 Q12 39 16 47 M13 47 Q17 41 21 48" fill="none" stroke="#A6B96E" strokeWidth="1.0" strokeLinecap="round" />
+          <path d="M55 21 Q59 15 63 22 M60 22 Q64 17 68 23" fill="none" stroke="#B6A86E" strokeWidth="0.9" strokeLinecap="round" />
+          <path d="M36 52 Q40 47 44 53" fill="none" stroke="#8FA35D" strokeWidth="0.85" strokeLinecap="round" />
+          <ellipse cx="42" cy="50" rx="18" ry="3.2" fill="#2A2417" opacity="0.26" />
         </svg>
       </div>
     );
@@ -489,21 +493,27 @@ const TerrainTileArt: React.FC<{ terrain: TerrainType }> = React.memo(({ terrain
         className="pointer-events-none absolute inset-0 overflow-hidden"
         style={{
           background:
-            'radial-gradient(circle at 28% 76%, rgba(44, 128, 76, 0.34) 0%, rgba(18, 56, 33, 0.22) 55%, rgba(8, 22, 14, 0.28) 100%)',
+            'radial-gradient(circle at 30% 72%, rgba(44, 134, 78, 0.42) 0%, rgba(16, 62, 34, 0.30) 58%, rgba(7, 22, 13, 0.38) 100%)',
         }}
       >
         <svg
           viewBox="0 0 80 60"
           preserveAspectRatio="none"
-          className="w-full h-full opacity-60"
+          className="w-full h-full opacity-75"
         >
-          <ellipse cx="18" cy="56" rx="15" ry="4" fill="#091B10" opacity="0.55" />
-          <ellipse cx="64" cy="56" rx="12" ry="3.5" fill="#091B10" opacity="0.5" />
-          <path d="M4 57 L12 36 L20 57 Z" fill="#144329" />
-          <path d="M12 57 L21 30 L30 57 Z" fill="#1E603B" />
-          <path d="M15 44 L21 30 L27 44 Z" fill="#2F8354" opacity="0.7" />
-          <path d="M53 57 L61 36 L69 57 Z" fill="#15472B" />
-          <path d="M60 57 L68 39 L76 57 Z" fill="#226841" />
+          {/* Forest Floor Canopy Shade */}
+          <ellipse cx="18" cy="56" rx="16" ry="4" fill="#07190E" opacity="0.62" />
+          <ellipse cx="64" cy="56" rx="14" ry="3.8" fill="#07190E" opacity="0.58" />
+          {/* Layered Pine & Cypress Clusters */}
+          <path d="M3 57 L12 33 L21 57 Z" fill="#103D23" />
+          <path d="M6 48 L12 33 L18 48 Z" fill="#226840" opacity="0.7" />
+          <path d="M12 57 L22 26 L32 57 Z" fill="#165432" />
+          <path d="M15 41 L22 26 L29 41 Z" fill="#34945D" opacity="0.72" />
+          <path d="M51 57 L60 32 L69 57 Z" fill="#124729" />
+          <path d="M59 57 L69 34 L77 57 Z" fill="#1E663E" />
+          <path d="M63 45 L69 34 L75 45 Z" fill="#3BA469" opacity="0.65" />
+          {/* Subtle Sunbeam */}
+          <polygon points="22,12 42,12 33,54 15,54" fill="#A7F3D0" opacity="0.06" />
         </svg>
       </div>
     );
@@ -515,20 +525,26 @@ const TerrainTileArt: React.FC<{ terrain: TerrainType }> = React.memo(({ terrain
         className="pointer-events-none absolute inset-0 overflow-hidden"
         style={{
           background:
-            'linear-gradient(155deg, rgba(176, 146, 106, 0.20) 0%, rgba(82, 64, 44, 0.34) 60%, rgba(28, 22, 16, 0.42) 100%)',
+            'linear-gradient(155deg, rgba(190, 156, 110, 0.26) 0%, rgba(84, 65, 44, 0.40) 58%, rgba(24, 19, 14, 0.50) 100%)',
         }}
       >
         <svg
           viewBox="0 0 80 60"
           preserveAspectRatio="none"
-          className="w-full h-full opacity-58"
+          className="w-full h-full opacity-72"
         >
-          <polygon points="3,58 24,24 44,58" fill="#5D4934" opacity="0.7" />
-          <polygon points="24,24 31,37 22,42 15,38" fill="#B6956B" opacity="0.45" />
-          <polygon points="31,58 54,18 77,58" fill="#463626" opacity="0.82" />
-          <polygon points="54,18 64,36 53,40 45,35" fill="#DFC092" opacity="0.45" />
-          <path d="M4 58 L24 24 L43 58" fill="none" stroke="#C6A67B" strokeWidth="1.1" />
-          <path d="M31 58 L54 18 L76 58" fill="none" stroke="#E5C89B" strokeWidth="1.2" />
+          {/* Distant Mist Contour */}
+          <path d="M0 38 Q24 30 48 36 T80 34 L80 60 L0 60 Z" fill="#2D2319" opacity="0.32" />
+          {/* Left Sunlit Crag */}
+          <polygon points="2,58 24,22 45,58" fill="#5A4530" opacity="0.82" />
+          <polygon points="24,22 24,58 45,58" fill="#3A2C1E" opacity="0.72" />
+          <polygon points="24,22 31,36 22,41 14,37" fill="#D4B281" opacity="0.52" />
+          {/* Main Peak */}
+          <polygon points="30,58 54,15 78,58" fill="#4E3B29" opacity="0.90" />
+          <polygon points="54,15 54,58 78,58" fill="#2E2217" opacity="0.78" />
+          <polygon points="54,15 64,34 53,39 44,33" fill="#EDD09E" opacity="0.55" />
+          <path d="M3 58 L24 22 L44 58" fill="none" stroke="#CFAF82" strokeWidth="1.2" />
+          <path d="M30 58 L54 15 L77 58" fill="none" stroke="#F0D4A6" strokeWidth="1.35" />
         </svg>
       </div>
     );
@@ -540,18 +556,23 @@ const TerrainTileArt: React.FC<{ terrain: TerrainType }> = React.memo(({ terrain
         className="pointer-events-none absolute inset-0 overflow-hidden"
         style={{
           background:
-            'linear-gradient(180deg, rgba(34, 102, 148, 0.28) 0%, rgba(18, 66, 104, 0.42) 60%, rgba(12, 42, 70, 0.46) 100%)',
+            'linear-gradient(180deg, rgba(42, 118, 168, 0.36) 0%, rgba(16, 72, 114, 0.52) 60%, rgba(10, 44, 76, 0.54) 100%)',
         }}
       >
         <svg
           viewBox="0 0 80 60"
           preserveAspectRatio="none"
-          className="w-full h-full opacity-62"
+          className="w-full h-full opacity-75"
         >
-          <path d="M0 16 Q20 11, 40 16 T80 16" fill="none" stroke="#BAE6FD" strokeWidth="0.9" opacity="0.45" />
-          <path d="M0 29 Q20 23, 40 29 T80 29" fill="none" stroke="#7CC3F7" strokeWidth="1.4" />
-          <path d="M3 43 Q24 37, 46 43 T80 43" fill="none" stroke="#93C5FD" strokeWidth="1.1" opacity="0.8" />
-          <path d="M10 53 Q32 49, 55 53 T78 52" fill="none" stroke="#38BDF8" strokeWidth="0.8" opacity="0.6" />
+          {/* Riverbank Shallows & Stones */}
+          <path d="M0 10 Q24 6 52 11 T80 8 L80 0 L0 0 Z" fill="#576A4E" opacity="0.32" />
+          <ellipse cx="14" cy="49" rx="5" ry="2.2" fill="#475569" opacity="0.55" />
+          <ellipse cx="66" cy="21" rx="4.5" ry="1.8" fill="#475569" opacity="0.5" />
+          {/* Layered Shimmering Currents */}
+          <path d="M0 17 Q20 11, 40 17 T80 17" fill="none" stroke="#BAE6FD" strokeWidth="1.05" opacity="0.55" />
+          <path d="M0 29 Q20 23, 40 29 T80 29" fill="none" stroke="#7DD3FC" strokeWidth="1.55" />
+          <path d="M2 42 Q24 36, 46 42 T80 42" fill="none" stroke="#93C5FD" strokeWidth="1.2" opacity="0.85" />
+          <path d="M10 53 Q32 49, 55 53 T78 52" fill="none" stroke="#38BDF8" strokeWidth="0.95" opacity="0.7" />
         </svg>
       </div>
     );
@@ -563,25 +584,35 @@ const TerrainTileArt: React.FC<{ terrain: TerrainType }> = React.memo(({ terrain
         className="pointer-events-none absolute inset-0 overflow-hidden"
         style={{
           background:
-            'radial-gradient(circle at 50% 58%, rgba(222, 174, 86, 0.20) 0%, rgba(74, 54, 30, 0.34) 75%, rgba(24, 17, 10, 0.44) 100%)',
+            'radial-gradient(circle at 50% 54%, rgba(226, 178, 86, 0.28) 0%, rgba(78, 56, 30, 0.42) 72%, rgba(22, 16, 9, 0.54) 100%)',
         }}
       >
         <svg
           viewBox="0 0 80 60"
           preserveAspectRatio="none"
-          className="w-full h-full opacity-60"
+          className="w-full h-full opacity-76"
         >
+          {/* Side Watchtowers */}
+          <rect x="6" y="25" width="11" height="33" fill="#3D2D1B" stroke="#C59B52" strokeWidth="0.9" />
+          <polygon points="4,26 11.5,18 19,26" fill="#6F231B" stroke="#DFB45C" strokeWidth="0.8" />
+          <rect x="63" y="25" width="11" height="33" fill="#3D2D1B" stroke="#C59B52" strokeWidth="0.9" />
+          <polygon points="61,26 68.5,18 76,26" fill="#6F231B" stroke="#DFB45C" strokeWidth="0.8" />
+          {/* Crenellated Rampart Wall */}
           <path
-            d="M7 58 V33 H16 V39 H25 V33 H34 V39 H46 V33 H55 V39 H64 V33 H73 V58 Z"
-            fill="#4B3822"
-            fillOpacity="0.68"
-            stroke="#DFB45C"
+            d="M15 58 V33 H23 V39 H31 V33 H39 V39 H41 V33 H49 V39 H57 V33 H65 V58 Z"
+            fill="#4F3B24"
+            fillOpacity="0.82"
+            stroke="#E2B963"
             strokeWidth="1.2"
           />
-          <line x1="8" y1="45" x2="72" y2="45" stroke="#8C6B42" strokeWidth="0.7" opacity="0.6" />
-          <path d="M34 58 V46 A6 6 0 0 1 46 46 V58 Z" fill="#18100A" stroke="#A67C46" strokeWidth="0.8" />
-          <circle cx="29" cy="44" r="2.2" fill="#FBBF24" opacity="0.65" />
-          <circle cx="51" cy="44" r="2.2" fill="#FBBF24" opacity="0.65" />
+          <line x1="16" y1="45" x2="64" y2="45" stroke="#9B774B" strokeWidth="0.8" opacity="0.7" />
+          {/* Iron-bound Gatehouse */}
+          <path d="M33 58 V45 A7 7 0 0 1 47 45 V58 Z" fill="#17100A" stroke="#BA8D50" strokeWidth="0.95" />
+          {/* Glowing Braziers */}
+          <circle cx="27" cy="43" r="2.6" fill="#F59E0B" opacity="0.78" />
+          <circle cx="27" cy="43" r="1.3" fill="#FEF08A" />
+          <circle cx="53" cy="43" r="2.6" fill="#F59E0B" opacity="0.78" />
+          <circle cx="53" cy="43" r="1.3" fill="#FEF08A" />
         </svg>
       </div>
     );
@@ -592,18 +623,21 @@ const TerrainTileArt: React.FC<{ terrain: TerrainType }> = React.memo(({ terrain
       className="pointer-events-none absolute inset-0 overflow-hidden"
       style={{
         background:
-          'radial-gradient(circle at 50% 70%, rgba(239, 68, 68, 0.30) 0%, rgba(69, 20, 14, 0.42) 72%, rgba(20, 8, 6, 0.5) 100%)',
+          'radial-gradient(circle at 50% 68%, rgba(239, 68, 68, 0.36) 0%, rgba(74, 21, 14, 0.48) 72%, rgba(20, 8, 6, 0.58) 100%)',
       }}
     >
       <svg
         viewBox="0 0 80 60"
         preserveAspectRatio="none"
-        className="w-full h-full opacity-65"
+        className="w-full h-full opacity-75"
       >
-        <path d="M12 56 L26 41 L21 26 L31 20" fill="none" stroke="#FB923C" strokeWidth="1.4" />
-        <path d="M46 57 L57 38 L69 47" fill="none" stroke="#F87171" strokeWidth="1.5" />
-        <circle cx="26" cy="41" r="2" fill="#FDE047" opacity="0.7" />
-        <circle cx="57" cy="38" r="1.8" fill="#FB923C" opacity="0.75" />
+        <path d="M12 56 L26 41 L21 26 L31 20" fill="none" stroke="#F97316" strokeWidth="1.7" />
+        <path d="M12 56 L26 41 L21 26 L31 20" fill="none" stroke="#FEF08A" strokeWidth="0.55" opacity="0.85" />
+        <path d="M46 57 L57 38 L69 47" fill="none" stroke="#EF4444" strokeWidth="1.7" />
+        <path d="M46 57 L57 38 L69 47" fill="none" stroke="#FDBA74" strokeWidth="0.55" opacity="0.85" />
+        <circle cx="26" cy="41" r="2.2" fill="#FDE047" opacity="0.85" />
+        <circle cx="57" cy="38" r="2.0" fill="#FB923C" opacity="0.85" />
+        <circle cx="40" cy="26" r="1.2" fill="#FDBA74" opacity="0.7" />
       </svg>
     </div>
   );
@@ -7694,20 +7728,37 @@ export const BattleView: React.FC<BattleViewProps> = ({
         calc: calculateHeroCoreAndDerived(hero, inventory, buildings, {
           formationId: uForm,
           formationLevel: getDocLv(uForm),
+          formationGrades,
           row: slotRow,
           collectionBonuses: colEval.bonuses,
+          squadCritBonus: squadSynergyTotals.crit,
+          squadAtkPct: squadSynergyTotals.atkPct,
+          squadMagPct: squadSynergyTotals.magPct,
+          squadDefPct: squadSynergyTotals.defPct,
+          squadHpPct: squadSynergyTotals.hpPct,
           roster,
           bonds,
           deployedIds: activeHeroIds,
           activeCitadelEdicts,
           specialRegiments,
           strategicFlags,
+          warArts,
+          commandSeals,
+          masterTreasures,
+          equippedMasterTreasures,
           masterEmblems,
           specialTalismans,
           readinessStanceId: citadelReadinessStance,
           horses,
           citadelGovernance,
+          rpgTraitLevels,
+          heroStatShopLevels,
+          familyUnionBonuses,
+          trainingBattlefieldBuffId: mission.trainingBattlefieldBuffId,
+          activeTrainingSupplyId: activeTrainingSupplyId ?? undefined,
           formationWeaponLevels,
+          formationWeaponGeuksal,
+          diplomacyBonuses,
           expeditionRationMode,
           food,
           threeExcellencies,
@@ -7716,11 +7767,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
           trainingGlobalUnlocks,
           unlockedFormations,
           formationLevels,
+          nationalPolicyId,
+          nationalMilitary,
         }),
       };
     }
     return null;
-  }, [infoUnit, roster, formationSlots, formationId, inventory, buildings, colEval.bonuses, bonds, activeHeroIds, activeCitadelEdicts, specialRegiments, strategicFlags, masterEmblems, specialTalismans, citadelReadinessStance, horses, citadelGovernance, formationWeaponLevels, expeditionRationMode, food, threeExcellencies, formationDoctrineStates, battleScope, trainingGlobalUnlocks, unlockedFormations, formationLevels]);
+  }, [infoUnit, roster, formationSlots, formationId, formationGrades, inventory, buildings, colEval.bonuses, squadSynergyTotals, bonds, activeHeroIds, activeCitadelEdicts, specialRegiments, strategicFlags, warArts, commandSeals, masterTreasures, equippedMasterTreasures, masterEmblems, specialTalismans, citadelReadinessStance, horses, citadelGovernance, rpgTraitLevels, heroStatShopLevels, familyUnionBonuses, mission.trainingBattlefieldBuffId, activeTrainingSupplyId, formationWeaponLevels, formationWeaponGeuksal, diplomacyBonuses, expeditionRationMode, food, threeExcellencies, formationDoctrineStates, battleScope, trainingGlobalUnlocks, unlockedFormations, formationLevels, nationalPolicyId, nationalMilitary]);
 
   const infoUnitAvgAffinity = useMemo(() => {
     if (!infoUnit) return 0;
@@ -8943,19 +8996,19 @@ export const BattleView: React.FC<BattleViewProps> = ({
             <div className="flex items-center gap-1.5 min-w-0">
               <div className="shrink-0 flex items-center gap-1 rounded-md bg-[#16110C]/94 border border-[#7A5E39]/85 px-1.5 py-0.5 shadow text-[10px]">
                 <div className="flex items-center gap-1 pr-1.5 border-r border-[#3B2D1F]">
-                  <span className="px-1 py-[1px] rounded bg-[#7C2118] border border-[#E07A5F]/70 text-[#FFE8D6] font-black text-[9.5px]">
+                  <span className="px-1 py-[1px] rounded bg-[#163D6E] border border-[#60A5FA]/80 text-[#E0F2FE] font-black text-[9.5px]">
                     아군
                   </span>
                   <strong className="font-mono-num text-[#FAF0DC]">{totalAllyHp.toLocaleString()}</strong>
-                  <span className="text-[#6FE3A8] font-mono-num font-bold">({allyUnits.length})</span>
-                  <span className="hidden @3xl:inline text-[#7CC3F7] font-mono-num">기{avgAllySp}</span>
+                  <span className="text-[#7DD3FC] font-mono-num font-bold">({allyUnits.length})</span>
+                  <span className="hidden @3xl:inline text-[#93C5FD] font-mono-num">기{avgAllySp}</span>
                 </div>
                 <div className="flex items-center gap-1">
-                  <span className="px-1 py-[1px] rounded bg-[#18385C] border border-[#60A5FA]/70 text-[#E0F2FE] font-black text-[9.5px]">
+                  <span className="px-1 py-[1px] rounded bg-[#7C1D18] border border-[#F87171]/80 text-[#FFE8E4] font-black text-[9.5px]">
                     적군
                   </span>
                   <strong className="font-mono-num text-[#FAF0DC]">{totalEnemyHp.toLocaleString()}</strong>
-                  <span className="text-[#FF8C7A] font-mono-num font-bold">({enemyUnits.length})</span>
+                  <span className="text-[#FCA5A5] font-mono-num font-bold">({enemyUnits.length})</span>
                   <span className="hidden @3xl:inline text-[#F5D689] font-semibold">
                     · {WEATHER_INFO[currentWeather].name}
                   </span>
@@ -9009,13 +9062,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         }}
                         className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
                           isFocus || isSel
-                            ? 'bg-[#1D4E39] border-[#6FE3A8] text-[#EEFFF6]'
+                            ? 'bg-[#163A64] border-[#60A5FA] text-[#EFF6FF] shadow-[0_0_8px_rgba(56,189,248,0.35)]'
                             : au.hasActed
-                            ? 'bg-[#161310]/85 border-[#32281E] text-[#7D7568]'
-                            : 'bg-[#171E19]/90 border-[#385E4B] text-[#C8E8D6]'
+                            ? 'bg-[#14171D]/85 border-[#2C3545] text-[#7D8BA1]'
+                            : 'bg-[#111D2D]/90 border-[#2D5587] text-[#BFDBFE]'
                         }`}
                       >
-                        {au.name}
+                        아·{au.name}
                       </button>
                     );
                   })}
@@ -9264,12 +9317,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
           </div>
         </div>
 
-        {/* Main Battlefield Row: 8x5 Grid (Left) + Live Tactical Inspector Panel (Right on >=xl) */}
+        {/* Main Battlefield Row: 8x5 Tactical Sandtable Grid (Left) + Live Tactical Inspector Panel (Right on >=xl) */}
         <div className="relative z-10 flex-1 min-h-0 flex gap-2">
-          {/* 8x5 Tactical Grid */}
+          {/* Beveled Hanmal-Style Tactical Map Sandtable Frame */}
           <div
-            className={`relative grid grid-cols-8 grid-rows-5 ${
-              compact ? 'gap-0.5' : 'gap-1 @2xl:gap-1.5'
+            className={`relative grid grid-cols-8 grid-rows-5 rounded-xl border-2 border-[#7E603B] bg-[#130E09]/48 shadow-[inset_0_0_24px_rgba(0,0,0,0.72),0_12px_32px_rgba(0,0,0,0.65)] ${
+              compact ? 'gap-0.5 p-0.5' : 'gap-1 @2xl:gap-1.5 p-1 sm:p-1.5'
             } flex-1 min-w-0 min-h-0 ${
               boardShake === 'ULTIMATE'
                 ? 'anim-battle-board-ultimate-shake'
@@ -9475,14 +9528,38 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     setHoveredCell((prev) => (prev === null ? prev : null));
                   }}
                   style={{ backgroundColor: cellBg }}
-                  className={`relative border flex flex-col justify-between text-left transition-all duration-150 cursor-pointer min-h-0 overflow-hidden shadow-[inset_0_1px_0_rgba(255,244,214,0.16),inset_0_-3px_7px_rgba(0,0,0,0.52)] hover:border-[#D4A853]/80 ${
+                  className={`relative border flex flex-col justify-between text-left transition-all duration-150 cursor-pointer min-h-0 overflow-hidden shadow-[inset_0_1px_0_rgba(255,244,214,0.18),inset_0_-4px_8px_rgba(0,0,0,0.58)] hover:border-[#D4A853]/90 ${
                     compact ? 'rounded-md p-0.5' : 'rounded-lg p-0.5 @xl:p-1'
                   } ${borderClass} ${
+                    unit
+                      ? unit.team === 'ALLY'
+                        ? 'border-l-[3px] border-l-[#38BDF8]'
+                        : unit.isBoss
+                        ? 'border-r-[3px] border-r-[#FACC15]'
+                        : 'border-r-[3px] border-r-[#EF4444]'
+                      : ''
+                  } ${
                     isFlashing ? 'brightness-150 scale-[1.03]' : ''
                   } ${isCriticalLow ? 'shadow-[inset_0_0_12px_rgba(224,90,71,0.45)]' : ''}`}
                 >
                   {/* Terrain Atmospheric Feature Overlay */}
                   <TerrainTileArt terrain={terrain} />
+
+                  {/* Unmistakable Ground Team Tint for Ally (Royal Azure) vs Enemy (Crimson) / Boss (Gold-Crimson) */}
+                  {unit && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 z-[1]"
+                      style={{
+                        background:
+                          unit.team === 'ALLY'
+                            ? 'radial-gradient(circle at 50% 62%, rgba(37, 99, 235, 0.24) 0%, rgba(15, 23, 42, 0.04) 75%)'
+                            : unit.isBoss
+                            ? 'radial-gradient(circle at 50% 62%, rgba(245, 158, 11, 0.28) 0%, rgba(153, 27, 27, 0.14) 75%)'
+                            : 'radial-gradient(circle at 50% 62%, rgba(220, 38, 38, 0.24) 0%, rgba(40, 10, 10, 0.04) 75%)',
+                      }}
+                    />
+                  )}
 
                   {/* Standing Terrain Emphasis Glow for Selected Ally / Inspected Enemy */}
                   {(isSelected || isInspectedEnemyTile) && (
@@ -9490,8 +9567,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
                       aria-hidden="true"
                       className={`pointer-events-none absolute inset-0 z-[1] ${
                         isSelected
-                          ? 'ring-2 ring-inset ring-[#F5D689]/80 bg-[#D4A853]/12'
-                          : 'ring-2 ring-inset ring-[#FF7664]/80 bg-[#E05A47]/12'
+                          ? 'ring-2 ring-inset ring-[#F5D689]/85 bg-[#D4A853]/14'
+                          : 'ring-2 ring-inset ring-[#FF7664]/85 bg-[#E05A47]/14'
                       }`}
                     />
                   )}
@@ -9622,42 +9699,70 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         </div>
                       )}
 
-                      {/* Bottom Unit Name & HP Label */}
+                      {/* Bottom Unit Name, Affiliation Badge & HP Label */}
                       <div className="relative z-[4] w-full min-w-0 flex flex-col items-center leading-none">
-                        {isUnitFocused ? (
-                          <div
-                            data-testid="clicked-unit-name-badge"
-                            className={`px-1.5 py-[1px] rounded border shadow-md font-black truncate max-w-full ${
-                              compact || compactLandscape ? 'text-[9px]' : 'text-[10px] @2xl:text-xs'
-                            } ${
-                              unit.team === 'ALLY'
-                                ? 'bg-[#0F2C4C]/95 border-[#78D7FF] text-[#F0F9FF]'
-                                : 'bg-[#5E1410]/95 border-[#FFE08A] text-[#FFF3D1]'
-                            }`}
-                          >
-                            {unit.isBoss ? '★' : ''}
-                            {unit.name}
-                          </div>
-                        ) : (
+                        <div className="w-full min-w-0 flex items-center justify-center gap-0.5">
                           <span
-                            className={`${compact || compactLandscape ? 'text-[9px]' : 'text-[10px] @2xl:text-[11px]'} font-bold truncate max-w-full drop-shadow-[0_1px_2px_rgba(0,0,0,1)] ${
+                            className={`shrink-0 px-1 py-[0.5px] rounded text-[7.5px] @2xl:text-[8.5px] font-black leading-none border ${
                               unit.team === 'ALLY'
-                                ? 'text-[#93C5FD]'
-                                : unit.isBoss || unit.era === 'ANCIENT_LEGEND'
-                                ? 'text-[#FDE68A]'
-                                : 'text-[#FCA5A5]'
+                                ? 'bg-[#1D4ED8] border-[#93C5FD] text-[#EFF6FF]'
+                                : unit.isBoss
+                                ? 'bg-[#B45309] border-[#FDE047] text-[#FEF9C3]'
+                                : 'bg-[#B91C1C] border-[#FCA5A5] text-[#FEF2F2]'
                             }`}
                           >
-                            {unit.isBoss ? '★' : ''}
-                            {unit.name}
+                            {unit.team === 'ALLY' ? '아' : unit.isBoss ? '★보스' : '적'}
                           </span>
-                        )}
+                          {isUnitFocused ? (
+                            <div
+                              data-testid="clicked-unit-name-badge"
+                              className={`px-1.5 py-[1px] rounded border shadow-md font-black truncate min-w-0 ${
+                                compact || compactLandscape ? 'text-[9px]' : 'text-[10px] @2xl:text-xs'
+                              } ${
+                                unit.team === 'ALLY'
+                                  ? 'bg-[#0F2C4C]/95 border-[#78D7FF] text-[#F0F9FF]'
+                                  : 'bg-[#5E1410]/95 border-[#FFE08A] text-[#FFF3D1]'
+                              }`}
+                            >
+                              {unit.name}
+                            </div>
+                          ) : (
+                            <span
+                              className={`${compact || compactLandscape ? 'text-[9px]' : 'text-[10px] @2xl:text-[11px]'} font-bold truncate min-w-0 drop-shadow-[0_1px_2px_rgba(0,0,0,1)] ${
+                                unit.team === 'ALLY'
+                                  ? 'text-[#DBEAFE]'
+                                  : unit.isBoss || unit.era === 'ANCIENT_LEGEND'
+                                  ? 'text-[#FEF08A]'
+                                  : 'text-[#FECACA]'
+                              }`}
+                            >
+                              {unit.name}
+                            </span>
+                          )}
+                          {unit.team === 'ALLY' && unit.hasActed && cantoUnitUid !== unit.uid && (
+                            <span className="shrink-0 px-0.5 py-[0.5px] rounded bg-[#1E293B]/90 border border-[#64748B] text-[7px] font-bold text-[#CBD5E1] leading-none">
+                              완
+                            </span>
+                          )}
+                        </div>
 
                         <div className={`w-full min-w-0 flex items-center mt-[1px] ${compact || compactLandscape ? 'gap-0.5 px-0.5' : 'gap-1 px-0.5'}`}>
-                          <div className="flex-1 min-w-[6px] h-1 rounded-[2px] bg-[#0B0D11]/90 border border-white/10 overflow-hidden">
+                          <div
+                            className={`flex-1 min-w-[6px] h-1.5 rounded-[2px] bg-[#0B0D11]/95 border overflow-hidden ${
+                              unit.team === 'ALLY'
+                                ? 'border-[#60A5FA]/50'
+                                : unit.isBoss
+                                ? 'border-[#FACC15]/60'
+                                : 'border-[#F87171]/50'
+                            }`}
+                          >
                             <div
                               className={`h-full transition-all duration-200 ${
-                                unit.team === 'ALLY' ? 'bg-[#38A883]' : 'bg-[#D94646]'
+                                unit.team === 'ALLY'
+                                  ? 'bg-gradient-to-r from-[#2563EB] to-[#38BDF8]'
+                                  : unit.isBoss
+                                  ? 'bg-gradient-to-r from-[#DC2626] to-[#F59E0B]'
+                                  : 'bg-gradient-to-r from-[#B91C1C] to-[#F87171]'
                               }`}
                               style={{ width: `${Math.max(2, Math.round((unit.hp / unit.stats.maxHp) * 100))}%` }}
                             />

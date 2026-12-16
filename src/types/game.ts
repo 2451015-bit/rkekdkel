@@ -2205,6 +2205,7 @@ export interface GameSaveState {
   dailyQuests?: DailyQuestState;
   claimedAchievementIds?: string[];
   strategyTechLevels?: Record<string, number>;
+  strategyTechOfficers?: [string | null, string | null];
   conqueredProvinceIds?: string[];
   provinceStates?: Record<string, ProvinceControlState>;
   rebelliousProvinceIds?: string[];

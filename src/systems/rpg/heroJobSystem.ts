@@ -239,11 +239,18 @@ export function evaluateHeroJobEfficiency(params: {
   if (nationalPolicyId === 'TALENT_PATRONAGE') policyBonusPct += 10;
   if (nationalPolicyId === 'TECH_FOCUS' && jobId === 'SCHOLAR') policyBonusPct += 22;
 
-  const techLv =
-    (strategyTechLevels.tech_gov_harvest ?? 0) +
-    (strategyTechLevels.tech_gov_craft ?? 0) +
-    (strategyTechLevels.tech_gov_peace ?? 0);
-  const techBonusPct = Math.min(24, techLv * 2);
+  const govTechScore =
+    (strategyTechLevels.tech_gov_peace ?? 0) +
+    (jobId === 'FARMING'
+      ? (strategyTechLevels.tech_gov_farming ?? 0) + (strategyTechLevels.tech_gov_granary ?? 0)
+      : jobId === 'COMMERCE'
+      ? (strategyTechLevels.tech_gov_commerce ?? 0) + (strategyTechLevels.tech_gov_imperial_tax ?? 0)
+      : jobId === 'CONSTRUCTION'
+      ? (strategyTechLevels.tech_gov_farming ?? 0) + (strategyTechLevels.tech_gov_forge ?? 0)
+      : jobId === 'SCHOLAR'
+      ? (strategyTechLevels.tech_gov_academy ?? 0) + (strategyTechLevels.tech_gov_imperial_tax ?? 0)
+      : (strategyTechLevels.tech_gov_commerce ?? 0) + (strategyTechLevels.tech_gov_academy ?? 0));
+  const techBonusPct = Math.min(24, govTechScore * 2);
 
   const mult =
     statScore *

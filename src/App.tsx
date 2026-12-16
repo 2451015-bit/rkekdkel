@@ -307,6 +307,7 @@ import {
 import {
   applyProgressionReward,
   applyResearchTech,
+  assignStrategyTechOfficer,
   autoAssignBestCitadelOfficers,
   buildQuickSweepOutcome,
   canResearchTech,
@@ -808,6 +809,7 @@ function createEmptySave(): GameSaveState {
     dailyQuests: createEmptyDailyQuestState(),
     claimedAchievementIds: [],
     strategyTechLevels: {},
+    strategyTechOfficers: [null, null],
     conqueredProvinceIds: [],
     provinceStates: {},
     rebelliousProvinceIds: [],
@@ -1497,6 +1499,13 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
               )
             )
           : {},
+      strategyTechOfficers: (() => {
+        const raw = Array.isArray(parsed.strategyTechOfficers) ? parsed.strategyTechOfficers : [null, null];
+        const first = typeof raw[0] === 'string' && hydratedRoster[raw[0]] ? raw[0] : null;
+        const secondRaw = typeof raw[1] === 'string' && hydratedRoster[raw[1]] ? raw[1] : null;
+        const second = secondRaw && secondRaw !== first ? secondRaw : null;
+        return [first, second] as [string | null, string | null];
+      })(),
       conqueredProvinceIds: Array.isArray(parsed.conqueredProvinceIds)
         ? Array.from(
             new Set(
@@ -10141,6 +10150,14 @@ export default function App() {
     return `[${def?.title ?? techId}] Lv.${check.currentLevel + 1} 연구를 완료했습니다! (${def?.effectPerLevelLabel ?? ''})`;
   };
 
+  const handleAssignTechOfficer = (slotIndex: 0 | 1, heroId: string | null): string => {
+    const res = assignStrategyTechOfficer(save, slotIndex, heroId);
+    if (!res.ok) return res.message;
+    playSfx('select');
+    setSave((prev) => assignStrategyTechOfficer(prev, slotIndex, heroId).nextSave);
+    return res.message;
+  };
+
   const handleClaimWorldBossMilestone = (milestoneId: string): string => {
     const ms = WORLD_BOSS_MILESTONES.find((m) => m.id === milestoneId);
     if (!ms) return '유효하지 않은 토벌 전공 보상입니다.';
@@ -10966,6 +10983,8 @@ export default function App() {
                   onOpenQuests={() => setShowQuestsModal(true)}
                   onOpenLedger={() => setShowLedgerModal(true)}
                   onOpenCodex={(tab) => setCodexTab(tab)}
+                  strategyTechOfficers={save.strategyTechOfficers ?? [null, null]}
+                  onAssignTechOfficer={handleAssignTechOfficer}
                   onResearchTech={handleResearchTech}
                   onBuyItem={handleBuyItem}
                   onBuySupply={handleBuySupply}
@@ -11597,6 +11616,7 @@ export default function App() {
           save={save}
           compact={isPhoneViewport}
           onResearchTech={handleResearchTech}
+          onAssignTechOfficer={handleAssignTechOfficer}
           onClose={() => setShowTechModal(false)}
         />
       )}

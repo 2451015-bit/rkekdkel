@@ -376,6 +376,8 @@ interface CitadelViewProps {
   onOpenQuests?: () => void;
   onOpenLedger?: () => void;
   onOpenCodex?: (tab: 'COLLECTION' | 'SKILLS' | 'WEAKNESS') => void;
+  strategyTechOfficers?: [string | null, string | null];
+  onAssignTechOfficer?: (slotIndex: 0 | 1, heroId: string | null) => string;
   onResearchTech?: (techId: string) => string;
   onBuyItem?: (templateId: string) => void;
   onBuySupply?: (type: 'MANUAL' | 'WINE' | 'STONES') => void;
@@ -614,6 +616,8 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   onOpenQuests,
   onOpenLedger,
   onOpenCodex,
+  strategyTechOfficers = [null, null],
+  onAssignTechOfficer,
   onResearchTech,
   onBuyItem,
   onBuySupply,
@@ -803,7 +807,10 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   const buffs = useMemo(() => getCastleGlobalBuffs(buildings, govOptions), [buildings, govOptions]);
   const govMetrics = useMemo(() => getCitadelGovernanceMetrics(buildings, govOptions), [buildings, govOptions]);
   const imperialRankInfo = useMemo(() => getImperialRank(conqueredProvinceIds), [conqueredProvinceIds]);
-  const dailyTribute = useMemo(() => getTotalDailyTribute(conqueredProvinceIds), [conqueredProvinceIds]);
+  const dailyTribute = useMemo(
+    () => getTotalDailyTribute(conqueredProvinceIds, provinceStates, rebelliousProvinceIds),
+    [conqueredProvinceIds, provinceStates, rebelliousProvinceIds]
+  );
   const nationalOverview = useMemo(
     () =>
       computeNationalOverview(
@@ -1053,14 +1060,23 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
           stone={stone}
           buildings={buildings}
           strategyTechLevels={strategyTechLevels}
+          strategyTechOfficers={strategyTechOfficers}
+          roster={roster}
+          nationalPolicyId={nationalPolicyId}
+          monarchHeroId={monarchHeroId}
+          chancellorHeroId={chancellorHeroId}
+          citadelCouncilStrategistId={citadelCouncilStrategistId}
           specialRegiments={specialRegiments}
           strategicFlags={strategicFlags}
           warArts={warArts}
           commandSeals={commandSeals}
           masterTreasures={masterTreasures}
+          compact={compact}
           onResearchTech={onResearchTech}
+          onAssignTechOfficer={onAssignTechOfficer}
           onUpgradeBuilding={onUpgradeBuilding}
           onOpenTechModal={onOpenTechModal}
+          onOpenTroopHall={onOpenTab ? () => onOpenTab('TROOP_HALL') : undefined}
           onClose={() => setActiveChisoModal(null)}
         />
       )}

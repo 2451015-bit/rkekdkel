@@ -68,6 +68,9 @@ import {
   normalizeStrategicFlags,
   normalizeWarArts,
 } from './combatMath';
+import { evaluateNationalOfficers } from '../systems/governance/officerSystem';
+import { getActiveNationalPolicy } from '../systems/governance/policySystem';
+import { getHeroDomesticStats } from '../systems/rpg/heroGrowthSystem';
 import { evaluateFamilyUnion } from '../data/familyUnionData';
 import { SimPartyPreset, SimResult, simulateBattle } from './battleSim';
 
@@ -727,14 +730,149 @@ export function isProvinceAttackable(provinceId: string, conqueredProvinceIds: s
   return prov.neighbors.some((n) => conqueredSet.has(n));
 }
 
-export function getTechUpgradeCost(def: StrategyTechDef, currentLevel: number): {
+export function evaluateTechResearchDiscount(
+  save?: Partial<
+    Pick<
+      GameSaveState,
+      | 'nationalPolicyId'
+      | 'monarchHeroId'
+      | 'chancellorHeroId'
+      | 'citadelCouncilStrategistId'
+      | 'roster'
+      | 'buildings'
+      | 'strategyTechLevels'
+      | 'strategyTechOfficers'
+    >
+  >
+): {
+  policyDiscountPct: number;
+  officerDiscountPct: number;
+  researcherDiscountPct: number;
+  totalDiscountPct: number;
+  researcherNames: string[];
+  combinedResearcherScore: number;
+} {
+  if (!save) {
+    return {
+      policyDiscountPct: 0,
+      officerDiscountPct: 0,
+      researcherDiscountPct: 0,
+      totalDiscountPct: 0,
+      researcherNames: [],
+      combinedResearcherScore: 0,
+    };
+  }
+  const policyDiscountPct = Math.max(
+    0,
+    getActiveNationalPolicy(save.nationalPolicyId).modifiers.researchDiscountPct ?? 0
+  );
+  const roster = save.roster ?? {};
+  const officersEval = evaluateNationalOfficers({
+    monarchHeroId: save.monarchHeroId,
+    chancellorHeroId: save.chancellorHeroId,
+    citadelCouncilStrategistId: save.citadelCouncilStrategistId,
+    roster,
+    buildings: save.buildings ?? ({} as GameSaveState['buildings']),
+    nationalPolicyId: save.nationalPolicyId,
+    strategyTechLevels: save.strategyTechLevels,
+  } as GameSaveState);
+  const officerDiscountPct = officersEval.researchCostDiscountPct;
+
+  const assigned = save.strategyTechOfficers ?? [null, null];
+  const uniqueIds = Array.from(
+    new Set(assigned.filter((hid): hid is string => Boolean(hid && roster[hid])))
+  );
+  let combinedResearcherScore = 0;
+  const researcherNames: string[] = [];
+  for (const hid of uniqueIds) {
+    const hero = roster[hid];
+    if (!hero) continue;
+    const dom = getHeroDomesticStats(hero);
+    const tplInt = (HERO_TEMPLATES[hid]?.baseStats.int ?? 50) + (hero.allocatedStats?.int ?? 0);
+    const heroInt = Math.max(tplInt, dom.int);
+    combinedResearcherScore += Math.round((heroInt + dom.pol) * 0.5);
+    researcherNames.push(HERO_TEMPLATES[hid]?.name ?? hid);
+  }
+  // 2명의 지력·정치 합산 평균 기준 최대 30% 연구비 추가 절감
+  const researcherDiscountPct = Math.min(30, Math.round(combinedResearcherScore * 0.15));
+  const totalDiscountPct = Math.min(55, policyDiscountPct + officerDiscountPct + researcherDiscountPct);
+
+  return {
+    policyDiscountPct,
+    officerDiscountPct,
+    researcherDiscountPct,
+    totalDiscountPct,
+    researcherNames,
+    combinedResearcherScore,
+  };
+}
+
+export function assignStrategyTechOfficer(
+  save: GameSaveState,
+  slotIndex: 0 | 1,
+  heroId: string | null
+): { ok: boolean; message: string; nextSave: GameSaveState } {
+  if (heroId && !save.roster[heroId]) {
+    return { ok: false, message: '보유하지 않은 장수입니다.', nextSave: save };
+  }
+  const cur: [string | null, string | null] = [
+    save.strategyTechOfficers?.[0] ?? null,
+    save.strategyTechOfficers?.[1] ?? null,
+  ];
+  const otherIndex: 0 | 1 = slotIndex === 0 ? 1 : 0;
+  if (heroId && cur[otherIndex] === heroId) {
+    // Move hero cleanly between slots without leaving a duplicate
+    cur[otherIndex] = cur[slotIndex];
+  }
+  cur[slotIndex] = heroId;
+  const heroName = heroId ? HERO_TEMPLATES[heroId]?.name ?? heroId : null;
+  const disc = evaluateTechResearchDiscount({ ...save, strategyTechOfficers: cur });
+  return {
+    ok: true,
+    message: heroName
+      ? `${heroName} 장수를 국기·기술 연구원 ${slotIndex + 1}번 슬롯에 배속했습니다. (총 연구 절감 ${disc.totalDiscountPct}%)`
+      : `연구원 ${slotIndex + 1}번 슬롯 배속을 해제했습니다.`,
+    nextSave: {
+      ...save,
+      strategyTechOfficers: cur,
+    },
+  };
+}
+
+export function getTechUpgradeCost(
+  def: StrategyTechDef,
+  currentLevel: number,
+  save?: Partial<
+    Pick<
+      GameSaveState,
+      | 'nationalPolicyId'
+      | 'monarchHeroId'
+      | 'chancellorHeroId'
+      | 'citadelCouncilStrategistId'
+      | 'roster'
+      | 'buildings'
+      | 'strategyTechLevels'
+      | 'strategyTechOfficers'
+    >
+  >
+): {
   fameCost: number;
   goldCost: number;
+  baseFameCost: number;
+  baseGoldCost: number;
+  discountPct: number;
 } {
   const mult = currentLevel + 1;
+  const baseFameCost = Math.round(def.fameCostBase * mult);
+  const baseGoldCost = Math.round(def.goldCostBase * mult);
+  const discountPct = save ? evaluateTechResearchDiscount(save).totalDiscountPct : 0;
+  const factor = Math.max(0.45, 1 - discountPct / 100);
   return {
-    fameCost: Math.round(def.fameCostBase * mult),
-    goldCost: Math.round(def.goldCostBase * mult),
+    fameCost: Math.max(1, Math.round(baseFameCost * factor)),
+    goldCost: Math.max(1, Math.round(baseGoldCost * factor)),
+    baseFameCost,
+    baseGoldCost,
+    discountPct,
   };
 }
 
@@ -759,7 +897,7 @@ export function canResearchTech(
       currentLevel: cur,
     };
   }
-  const { fameCost, goldCost } = getTechUpgradeCost(def, cur);
+  const { fameCost, goldCost } = getTechUpgradeCost(def, cur, save);
   if (save.fame < fameCost) {
     return { ok: false, reason: `위명 ${fameCost} 필요 (현재 ${save.fame})`, fameCost, goldCost, currentLevel: cur };
   }

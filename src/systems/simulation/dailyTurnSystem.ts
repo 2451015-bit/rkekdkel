@@ -112,10 +112,6 @@ export function applyIntegratedGovernanceTurnStep(params: {
     econ.taxGoldIncome + econ.commerceGoldProd + econ.regionalGoldProd - econ.troopGoldUpkeep;
   // region/job food = econ.totalFoodProd (base 치소 둔전+농업관+영토) - troopFoodUpkeep
   const netIntegratedFood = econ.totalFoodProd - econ.troopFoodUpkeep;
-  const jobConstWood = Math.round(officers.jobTotals.CONSTRUCTION.totalEfficiency * 5) + econ.loggingWoodProd - econ.loggingWoodProd;
-  const constWoodGain = Math.round(officers.jobTotals.CONSTRUCTION.totalEfficiency * 5);
-  const constIronGain = Math.round(officers.jobTotals.CONSTRUCTION.totalEfficiency * 4);
-  const constStoneGain = Math.round(officers.jobTotals.CONSTRUCTION.totalEfficiency * 4);
 
   // Step 5~6: 장수 직무 경험치·숙련도·비전투 RPG 성장
   const jobAdvance = advanceHeroDomesticJobsOnDay({
@@ -217,9 +213,9 @@ export function applyIntegratedGovernanceTurnStep(params: {
     foodProduced: econ.totalFoodProd + params.alreadyPaidCitadelFood,
     foodConsumed: econ.troopFoodUpkeep,
     netFood: netIntegratedFood + params.alreadyPaidCitadelFood,
-    woodProduced: constWoodGain + econ.loggingWoodProd - constWoodGain + params.alreadyPaidWood,
-    ironProduced: constIronGain + econ.miningIronProd - constIronGain + params.alreadyPaidIron,
-    stoneProduced: constStoneGain + params.alreadyPaidStone,
+    woodProduced: econ.loggingWoodProd + params.alreadyPaidWood,
+    ironProduced: econ.miningIronProd + params.alreadyPaidIron,
+    stoneProduced: econ.quarryStoneProd + params.alreadyPaidStone,
     herbsProduced: econ.herbsProd + params.alreadyPaidHerbs,
     shortageWarnings: [
       ...(isFoodStarved ? ['군량이 바닥나 전군 사기(-8)·치안(-5)이 하락했습니다!'] : []),
@@ -234,9 +230,9 @@ export function applyIntegratedGovernanceTurnStep(params: {
     saveSchemaVersion: 3,
     gold: nextGold,
     food: nextFood,
-    wood: save.wood + constWoodGain + econ.loggingWoodProd - constWoodGain,
-    iron: save.iron + constIronGain + econ.miningIronProd - constIronGain,
-    stone: save.stone + constStoneGain,
+    wood: save.wood + econ.loggingWoodProd,
+    iron: save.iron + econ.miningIronProd,
+    stone: save.stone + econ.quarryStoneProd,
     herbs: (save.herbs ?? 0) + econ.herbsProd,
     fame: save.fame + jobAdvance.fameEarned,
     roster: jobAdvance.nextRoster,
@@ -250,9 +246,6 @@ export function applyIntegratedGovernanceTurnStep(params: {
   };
 
   const economyTurn = advanceItemEconomyOnDay(nextSaveBeforeEconomy, nextDay);
-
-  // suppress unused warning for helper
-  void jobConstWood;
   return {
     nextSave: economyTurn.nextSave,
     ledger:

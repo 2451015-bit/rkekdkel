@@ -59,13 +59,17 @@ export function appointNationalHighOffice(
     return { ok: false, message: '보유하지 않은 장수입니다.', nextSave: save };
   }
   const heroName = heroId ? HERO_TEMPLATES[heroId]?.name ?? heroId : '공석';
-  const curMonarch = resolveEffectiveMonarchId(save);
-  const curChancellor = resolveEffectiveChancellorId(save, curMonarch);
+  const explicitMonarch =
+    save.monarchHeroId && save.roster[save.monarchHeroId] ? save.monarchHeroId : null;
+  const explicitChancellor =
+    save.chancellorHeroId && save.roster[save.chancellorHeroId] ? save.chancellorHeroId : null;
 
   if (role === 'MONARCH') {
-    if (heroId && heroId === curChancellor) {
+    if (heroId && explicitChancellor && heroId === explicitChancellor) {
       return { ok: false, message: '승상과 군주는 동일 인물이 겸임할 수 없습니다.', nextSave: save };
     }
+    // If heroId was implicitly serving as fallback strategist while chancellorHeroId was null,
+    // promoting them to MONARCH automatically lets resolveEffectiveChancellorId pick the next eligible strategist.
     return {
       ok: true,
       message: heroId ? `${heroName} 장수를 국가 군주(君主)로 추대했습니다.` : '군주 직위를 해제했습니다.',
@@ -76,14 +80,28 @@ export function appointNationalHighOffice(
     };
   }
 
-  if (heroId && heroId === curMonarch) {
+  const effectiveMonarch = explicitMonarch ?? resolveEffectiveMonarchId(save);
+  if (heroId && explicitMonarch && heroId === explicitMonarch) {
     return { ok: false, message: '군주와 승상은 동일 인물이 겸임할 수 없습니다.', nextSave: save };
+  }
+  if (heroId && !explicitMonarch && heroId === effectiveMonarch && Object.keys(save.roster).length <= 1) {
+    return { ok: false, message: '군주와 승상은 동일 인물이 겸임할 수 없습니다.', nextSave: save };
+  }
+  // If an unassigned fallback monarch (e.g. liubei when monarchHeroId is null) is explicitly appointed CHANCELLOR,
+  // auto-assign another eligible monarch so the effective monarch & chancellor never overlap.
+  let nextMonarchHeroId = save.monarchHeroId;
+  if (heroId && !explicitMonarch && heroId === effectiveMonarch) {
+    const altMonarch = Object.values(save.roster)
+      .filter((h) => h.id !== heroId)
+      .sort((a, b) => getHeroDomesticStats(b).chr - getHeroDomesticStats(a).chr)[0];
+    nextMonarchHeroId = altMonarch?.id ?? null;
   }
   return {
     ok: true,
     message: heroId ? `${heroName} 장수를 대승상(大丞相)으로 임명했습니다.` : '승상 직위를 해제했습니다.',
     nextSave: {
       ...save,
+      monarchHeroId: nextMonarchHeroId,
       chancellorHeroId: heroId,
     },
   };
