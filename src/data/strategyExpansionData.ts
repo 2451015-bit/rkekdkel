@@ -831,7 +831,7 @@ export const WORLD_BOSS_DEFS: WorldBossDef[] = [
     name: '천공장군 장각',
     title: '태평도 창천 강림',
     bossTemplateId: 'en_zhangjiao',
-    escortIds: ['en_guojia', 'en_pangtong', 'en_huaxiong', 'en_gaoshun'],
+    escortIds: ['en_guojia', 'en_pangtong', 'en_dianwei', 'en_gaoshun'],
     weather: 'FOG',
     terrainFocus: 'FOREST',
     enemyFormationId: 'ANHANG',
@@ -1136,7 +1136,7 @@ export function buildWorldBossMission(bossId: string, tier: 1 | 2 | 3): MissionD
   const boss = WORLD_BOSS_DEFS.find((b) => b.id === bossId) ?? WORLD_BOSS_DEFS[0];
   const bossTpl = ENEMY_TEMPLATES[boss.bossTemplateId] ?? Object.values(ENEMY_TEMPLATES)[0];
   const diffMap: Record<1 | 2 | 3, MissionDifficulty> = { 1: 4, 2: 7, 3: 10 };
-  const lvMap: Record<1 | 2 | 3, number> = { 1: 10, 2: 20, 3: 30 };
+  const lvMap: Record<1 | 2 | 3, number> = { 1: 11, 2: 21, 3: 33 };
   const tierLabel = tier === 1 ? '정예 토벌' : tier === 2 ? '패왕 토벌' : '무신 극한';
   const difficulty = diffMap[tier];
   const recLevel = lvMap[tier];
@@ -1157,8 +1157,10 @@ export function buildWorldBossMission(bossId: string, tier: 1 | 2 | 3): MissionD
     { x: 6, y: 3 },
     { x: 7, y: 1 },
     { x: 7, y: 3 },
+    { x: 7, y: 2 },
   ];
-  const enemyIds = [boss.bossTemplateId, ...boss.escortIds].slice(0, 5);
+  const baseEnemyIds = [boss.bossTemplateId, ...boss.escortIds].slice(0, 5);
+  const enemyIds = tier === 3 ? [...baseEnemyIds, boss.escortIds[0]] : baseEnemyIds;
   const enemies = enemyIds.map((tid, idx) => {
     const tpl = ENEMY_TEMPLATES[tid] ?? bossTpl;
     const isBoss = idx === 0;

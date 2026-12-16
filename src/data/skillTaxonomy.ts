@@ -112,8 +112,8 @@ export const SKILL_CRIT_BONUS_MAP: Record<string, number> = {
   sig_seolcheonga_frost_arrow: 16,
   awk_seolcheonga_aurora_volley: 20,
   awk_hwaryeonhui_vermilion_rebirth: 18,
-  hrs_cheonma_ganggung: 18,
-  hrs_cheonma_bunsa: 16,
+  hrs_cheonma_ganggung: 16,
+  hrs_cheonma_bunsa: 15,
 };
 
 export const EXTRA_EFFECTS_BY_SKILL_ID: Record<string, SkillExtraEffect[]> = {

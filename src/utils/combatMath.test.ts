@@ -7434,19 +7434,60 @@ test('3-tier horse system (일마/명마/천마), 옥토끼 특훈 진화 (일�
   assert.ok(['ALLY', 'ENEMY', 'DRAW'].includes(simRes2.winner));
 });
 
+test('Overall balance pass enforces horse bonus caps, strict item rarity ordering, skill efficiency bounds, and troop class tuning', () => {
+  // 1. Horse bonus caps prevent movement/pierce/crit explosion on maxed Oktokki & Cheonma
+  const maxOktokki = {
+    ...createOktokkiHorse({ id: 'bal_okt', grade: 'HEROIC' }),
+    level: 10,
+    hoofLevel: 5,
+    shinhaeng: 6,
+    gwanhaeng: 4,
+    unlockedSkillIds: HORSE_EVOLUTION_SKILLS.slice(0, 7).map((s) => s.id),
+  };
+  const oktBonus = getHeroHorseBonuses(maxOktokki, 0, 'juyi');
+  assert.ok(oktBonus.moveBonus <= 2, `Non-Cheonma moveBonus should cap at 2, got ${oktBonus.moveBonus}`);
+  assert.ok(oktBonus.defPiercePct <= 28, `Non-Cheonma defPiercePct should cap at 28, got ${oktBonus.defPiercePct}`);
+  assert.ok(oktBonus.critBonus <= 22, `Non-Cheonma critBonus should cap at 22, got ${oktBonus.critBonus}`);
 
+  const maxCheonma = {
+    ...createFirstCheonmaHorse({ id: 'bal_ch', assignedHeroId: 'juyi' }),
+    level: 10,
+    hoofLevel: 5,
+  };
+  const chJuyi = getHeroHorseBonuses(maxCheonma, 0, 'juyi');
+  const chOther = getHeroHorseBonuses(maxCheonma, 0, 'zhaoyun');
+  assert.ok(chJuyi.moveBonus <= 3, `Cheonma moveBonus should cap at 3, got ${chJuyi.moveBonus}`);
+  assert.ok(chJuyi.defPiercePct <= 35, `Cheonma defPiercePct should cap at 35, got ${chJuyi.defPiercePct}`);
+  assert.ok(chJuyi.atkPct > chOther.atkPct, 'Cheonma exclusive Ju Yi resonance should still outperform non-exclusive rider');
 
+  // 2. Item rarity ordering holds without EPIC > LEGENDARY or RARE > EPIC inversions
+  const scoreItem = (id: string) => {
+    const st = ITEM_TEMPLATES[id].baseStats;
+    return (
+      (st.atk ?? 0) * 2 +
+      (st.mag ?? 0) * 2 +
+      (st.def ?? 0) * 1.5 +
+      (st.hp ?? 0) * 0.2 +
+      (st.str ?? 0) * 4 +
+      (st.int ?? 0) * 4 +
+      (st.ldr ?? 0) * 4 +
+      (st.agi ?? 0) * 4 +
+      (st.crit ?? 0) * 3 +
+      (st.move ?? 0) * 25
+    );
+  };
+  assert.ok(scoreItem('arm_xuanhuang_sacred_plate') > scoreItem('arm_qingluan_cloud_cloak'));
+  assert.ok(scoreItem('arm_myeonggwang_plate') > scoreItem('arm_qingluan_cloud_cloak'));
+  assert.ok(scoreItem('bk_taiping_yao') > scoreItem('bk_guojia_hwanhon_book'));
+  assert.ok(scoreItem('hrs_jueying_shadow') > scoreItem('hrs_fergana_steed'));
 
+  // 3. Rebalanced heal & burst skills stay within healthy bands
+  assert.ok(SKILLS.sig_benevolence.powerRatio >= 1.3 && SKILLS.sig_benevolence.spCost <= 26);
+  assert.equal(SKILLS.awk_twin_qiao_lotus.cooldown, 3);
+  assert.ok(HORSE_COMBAT_SKILLS.hrs_cheonma_ganggung.spCost >= 26);
+  assert.ok(HORSE_COMBAT_SKILLS.hrs_cheonma_bunsa.cooldown >= 3);
 
-
-
-
-
-
-
-
-
-
-
-
-
+  // 4. Archer & Spearman class baseline uplift
+  assert.ok((TROOP_CLASSES.archer.statBonuses.atkMult ?? 1) >= 1.14);
+  assert.ok((TROOP_CLASSES.spearman.statBonuses.atkMult ?? 1) >= 1.05);
+});

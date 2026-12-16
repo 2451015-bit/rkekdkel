@@ -7067,8 +7067,8 @@ export const HORSE_EVOLUTION_SKILLS: HorseSkillDef[] = [
     hanja: '飛燕',
     originHorse: '명마 특훈 비전',
     category: 'MOBILITY',
-    summary: '회피율 +8%, 민첩(AGI) +3, 이동력 +1',
-    bonuses: { evadeBonus: 8, coreAgi: 3, moveBonus: 1 },
+    summary: '회피율 +4%, 민첩(AGI) +2',
+    bonuses: { evadeBonus: 4, coreAgi: 2 },
   },
   {
     id: 'hs_evo_jilhaeng',
@@ -7076,8 +7076,8 @@ export const HORSE_EVOLUTION_SKILLS: HorseSkillDef[] = [
     hanja: '疾行',
     originHorse: '명마 특훈 비전',
     category: 'MOBILITY',
-    summary: '개전 기력(SP) +10, 이동력 +1, 치명타 +5%',
-    bonuses: { startSp: 10, moveBonus: 1, critBonus: 5 },
+    summary: '개전 기력(SP) +8, 이동력 +1, 치명타 +3%',
+    bonuses: { startSp: 8, moveBonus: 1, critBonus: 3 },
   },
   {
     id: 'hs_evo_dolwi',
@@ -7085,8 +7085,8 @@ export const HORSE_EVOLUTION_SKILLS: HorseSkillDef[] = [
     hanja: '突圍',
     originHorse: '명마 특훈 비전',
     category: 'DEFENSE',
-    summary: '공격력 +9%, 방어 관통 +12%, 피격 피해 -4%',
-    bonuses: { atkPct: 9, defPiercePct: 12, dmgTakenReductionPct: 4 },
+    summary: '공격력 +5%, 방어 관통 +6%, 피격 피해 -3%',
+    bonuses: { atkPct: 5, defPiercePct: 6, dmgTakenReductionPct: 3 },
   },
   {
     id: 'hs_evo_dappa',
@@ -7094,8 +7094,8 @@ export const HORSE_EVOLUTION_SKILLS: HorseSkillDef[] = [
     hanja: '踏破',
     originHorse: '명마 특훈 비전',
     category: 'MOBILITY',
-    summary: '모든 험지 이동 비용 1 고정, 평지 피해 +10%, 회피 +5%',
-    bonuses: { ignoreRoughTerrainMove: true, plainAtkPct: 10, evadeBonus: 5 },
+    summary: '모든 험지 이동 비용 1 고정, 평지 피해 +6%, 회피 +3%',
+    bonuses: { ignoreRoughTerrainMove: true, plainAtkPct: 6, evadeBonus: 3 },
   },
   {
     id: 'hs_evo_chisa',
@@ -7103,8 +7103,8 @@ export const HORSE_EVOLUTION_SKILLS: HorseSkillDef[] = [
     hanja: '致死',
     originHorse: '명마 특훈 비전',
     category: 'OFFENSE',
-    summary: '치명타 확률 +9%, 치명타 피해 +18%, 무력(STR) +2',
-    bonuses: { critBonus: 9, critDmgPct: 18, coreStr: 2 },
+    summary: '치명타 확률 +5%, 치명타 피해 +10%, 무력(STR) +2',
+    bonuses: { critBonus: 5, critDmgPct: 10, coreStr: 2 },
   },
   {
     id: 'hs_evo_ganggung',
@@ -7112,8 +7112,8 @@ export const HORSE_EVOLUTION_SKILLS: HorseSkillDef[] = [
     hanja: '強弓',
     originHorse: '옥토·천마 명궁 특훈',
     category: 'OFFENSE',
-    summary: '장수 공격력 +10%, 방어 관통 +10%, 치명타 피해 +12%',
-    bonuses: { atkPct: 10, defPiercePct: 10, critDmgPct: 12 },
+    summary: '장수 공격력 +6%, 방어 관통 +6%, 치명타 피해 +8%',
+    bonuses: { atkPct: 6, defPiercePct: 6, critDmgPct: 8 },
   },
   {
     id: 'hs_evo_bunsa',
@@ -7121,8 +7121,8 @@ export const HORSE_EVOLUTION_SKILLS: HorseSkillDef[] = [
     hanja: '噴射',
     originHorse: '옥토·천마 연사 특훈',
     category: 'TACTIC',
-    summary: '매 턴 기력(SP) +5, 공격력 +8%, 치명타 +6%',
-    bonuses: { spPerTurn: 5, atkPct: 8, critBonus: 6 },
+    summary: '매 턴 기력(SP) +3, 공격력 +4%, 치명타 +3%',
+    bonuses: { spPerTurn: 3, atkPct: 4, critBonus: 3 },
   },
   {
     id: 'hs_evo_cheonma_soar',
@@ -7130,17 +7130,17 @@ export const HORSE_EVOLUTION_SKILLS: HorseSkillDef[] = [
     hanja: '天馬飛翔',
     originHorse: '최초의 천마 · 옥토천마',
     category: 'TACTIC',
-    summary: '무·지·통·민 +4, 공·책·방·병 +12%, 개전 기력 +18, 험지 돌파',
+    summary: '무·지·통·민 +2, 공·책·방·병 +6%, 개전 기력 +10, 험지 돌파',
     bonuses: {
-      coreStr: 4,
-      coreInt: 4,
-      coreLdr: 4,
-      coreAgi: 4,
-      atkPct: 12,
-      magPct: 12,
-      defPct: 12,
-      hpPct: 12,
-      startSp: 18,
+      coreStr: 2,
+      coreInt: 2,
+      coreLdr: 2,
+      coreAgi: 2,
+      atkPct: 6,
+      magPct: 6,
+      defPct: 6,
+      hpPct: 6,
+      startSp: 10,
       ignoreRoughTerrainMove: true,
     },
   },
@@ -8043,18 +8043,18 @@ export function getHeroHorseBonuses(
     if (hoofLv >= 5) out.moveBonus += 1;
   }
 
-  // 특훈 신행 / 관행 보너스
+  // 특훈 신행 / 관행 보너스 (밸런스 상한 적용)
   const shinhaeng = horse.shinhaeng ?? 0;
   const gwanhaeng = horse.gwanhaeng ?? 0;
   if (shinhaeng > 0) {
-    out.evadeBonus += shinhaeng * 1.5;
+    out.evadeBonus += shinhaeng;
     out.coreAgi += Math.floor(shinhaeng / 2);
-    if (shinhaeng >= 4) out.moveBonus += 1;
+    if (shinhaeng >= 6) out.moveBonus += 1;
   }
   if (gwanhaeng > 0) {
-    out.defPiercePct += gwanhaeng * 2.5;
-    out.atkPct += gwanhaeng * 2;
-    out.critBonus += gwanhaeng;
+    out.defPiercePct += Number((gwanhaeng * 1.5).toFixed(1));
+    out.atkPct += Math.round(gwanhaeng * 1.5);
+    out.critBonus += Math.floor(gwanhaeng * 0.75);
   }
 
   // 집중 조련(공격/방어/민첩) & 3종 마구(안장/마갑/등자)
@@ -8108,18 +8108,26 @@ export function getHeroHorseBonuses(
   }
 
   // 천마 · 전용 장수(국의 juyi) 기승 전용 공명 보너스
+  const isCheonma = horse.tier === 'CHEONMA';
   if (
-    horse.tier === 'CHEONMA' &&
+    isCheonma &&
     riderHeroId &&
     (!horse.exclusiveHeroId || horse.exclusiveHeroId === riderHeroId)
   ) {
-    out.atkPct += 15;
-    out.defPiercePct += 12;
-    out.critBonus += 8;
-    out.critDmgPct += 15;
+    out.atkPct += 10;
+    out.defPiercePct += 8;
+    out.critBonus += 5;
+    out.critDmgPct += 10;
     out.moveBonus += 1;
-    out.startSp += 12;
+    out.startSp += 8;
   }
+
+  // 마필 보너스 과도 누적 방지 상한 (일마·명마 vs 천마 계급 격차 유지)
+  out.moveBonus = Math.min(isCheonma ? 3 : 2, out.moveBonus);
+  out.defPiercePct = Math.min(isCheonma ? 35 : 28, Math.round(out.defPiercePct));
+  out.critBonus = Math.min(isCheonma ? 28 : 22, Number(out.critBonus.toFixed(1)));
+  out.evadeBonus = Math.min(isCheonma ? 28 : 24, Math.round(out.evadeBonus));
+  out.critDmgPct = Math.min(isCheonma ? 32 : 24, out.critDmgPct);
 
   if (horsePowerBonusPct > 0) {
     const scale = 1 + horsePowerBonusPct / 100;
