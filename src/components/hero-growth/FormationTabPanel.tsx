@@ -15,6 +15,9 @@ import {
 import {
   BACKDROP_BARRACKS_ARMORY,
   FORMATIONS,
+  FORMATION_CRAFT_FRAGMENT_COST,
+  GEUK_GRADE_UNLOCK_FRAGMENTS,
+  GEUK_GRADE_UNLOCK_GOLD,
   ITEM_TEMPLATES,
 } from '../../data/gameData';
 import {
@@ -54,6 +57,9 @@ import {
   getSpecialRegimentState,
   getStrategicFlagState,
   resolveHorseTier,
+  getFormationUpgradeCost,
+  MAX_FORMATION_LEVEL,
+  getFormationGradeDef,
 } from '../../utils/combatMath';
 import { ItemArt } from '../ItemArt';
 import { SmartImg } from '../SmartImg';
@@ -142,6 +148,16 @@ interface FormationTabPanelProps {
   ) => { ok: boolean; message: string };
   onTrainFormationDoctrine?: (formationId: FormationId, booksCount: 1 | 5) => string;
   onCycleFormationDoctrineVariant?: (formationId: FormationId) => string;
+  gold?: number;
+  wood?: number;
+  stone?: number;
+  trainingTokens?: number;
+  formationFragments?: number;
+  geukUnlockedFormations?: FormationId[];
+  onUnlockFormation?: (fid: FormationId) => { ok: boolean; message: string };
+  onCraftFormationWithFragments?: (fid: FormationId) => { ok: boolean; message: string };
+  onUpgradeFormationDoctrine?: (fid: FormationId) => void;
+  onSetFormationGradeTier?: (fid: FormationId, grade: FormationGradeTier) => { ok: boolean; message: string };
   onOpenSquadModal: () => void;
   onOpenEquipSlot: (slot: ItemSlot) => void;
   onAutoEquipHeroGear?: (heroId: string) => string;
@@ -164,6 +180,7 @@ export const FormationTabPanel: React.FC<FormationTabPanelProps> = React.memo(
     heroFormId,
     unlockedFormations,
     formationLevels,
+    formationGrades,
     formationDoctrineBooks,
     formationDoctrineStates,
     inventory,
@@ -174,6 +191,12 @@ export const FormationTabPanel: React.FC<FormationTabPanelProps> = React.memo(
     warArts,
     commandSeals,
     horses = [],
+    gold = 0,
+    wood = 0,
+    stone = 0,
+    trainingTokens = 0,
+    formationFragments = 0,
+    geukUnlockedFormations = [],
     compact,
     compactLandscape = false,
     lockedTreasureMode = false,
@@ -183,6 +206,10 @@ export const FormationTabPanel: React.FC<FormationTabPanelProps> = React.memo(
     onSetFormationAcquisitionSlot,
     onTrainFormationDoctrine,
     onCycleFormationDoctrineVariant,
+    onUnlockFormation,
+    onCraftFormationWithFragments,
+    onUpgradeFormationDoctrine,
+    onSetFormationGradeTier,
     onOpenSquadModal,
     onOpenEquipSlot,
     onAutoEquipHeroGear,
@@ -198,6 +225,7 @@ export const FormationTabPanel: React.FC<FormationTabPanelProps> = React.memo(
   }) => {
     const { inspectGeneric, inspectHorse } = useDetailInspect();
     const [pickingSlotIdx, setPickingSlotIdx] = useState<0 | 1 | 2 | null>(null);
+    const [inspectedFormationId, setInspectedFormationId] = useState<FormationId>(heroFormId);
     const [doctrineTargetFid, setDoctrineTargetFid] = useState<FormationId>(heroFormId);
     const [showDoctrineMaxModal, setShowDoctrineMaxModal] = useState(false);
 
@@ -391,8 +419,13 @@ export const FormationTabPanel: React.FC<FormationTabPanelProps> = React.memo(
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pt-2.5 pr-1 space-y-3">
             {/* 보유 진형 */}
             <section className="space-y-1.5">
-              <div className="px-2.5 py-1 bg-gradient-to-r from-[#453425]/85 via-[#32241A]/60 to-transparent border-b border-[#5B4431] flex items-center justify-between">
-                <span className="text-xs font-extrabold text-[#E8CF9C]">보유 진형</span>
+              <div className="px-2.5 py-1 bg-gradient-to-r from-[#453425]/85 via-[#32241A]/60 to-transparent border-b border-[#5B4431] flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-extrabold text-[#E8CF9C]">보유 · 해금 진형 ({unlockedFormations.length}/12)</span>
+                  <span className="text-[10.5px] font-mono-num text-[#C8B294]">
+                    조각 {formationFragments} · 연무증표 {trainingTokens}
+                  </span>
+                </div>
                 <button
                   type="button"
                   onClick={onOpenSquadModal}
@@ -408,31 +441,194 @@ export const FormationTabPanel: React.FC<FormationTabPanelProps> = React.memo(
                   const meta = FORMATION_GRID_LABEL[fid];
                   const isUnlocked = fid === 'PURSUIT' || unlockedFormations.includes(fid);
                   const isActive = heroFormId === fid;
+                  const isInspected = inspectedFormationId === fid;
 
                   return (
                     <button
                       key={fid}
                       type="button"
-                      disabled={!isUnlocked}
+                      data-testid={`growth-formation-btn-${fid}`}
                       onClick={() => {
-                        onChangeHeroFormation(hero.id, fid);
-                        setDoctrineTargetFid(fid);
+                        setInspectedFormationId(fid);
+                        if (isUnlocked) {
+                          onChangeHeroFormation(hero.id, fid);
+                          setDoctrineTargetFid(fid);
+                        }
                       }}
-                      title={`${f.name} · ${f.roleTag}`}
-                      className={`px-1.5 py-1.5 rounded-sm border flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap transition-all ${
+                      title={`${f.name} · ${f.roleTag}${isUnlocked ? '' : ' (클릭하여 해금·제작)'}`}
+                      className={`px-1.5 py-1.5 rounded-sm border flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer ${
                         isActive
-                          ? 'bg-gradient-to-b from-[#697B23] to-[#4A5815] border-[#C9E35E] text-[#FFF7D1] shadow-[0_0_8px_rgba(180,215,65,0.35)] cursor-pointer'
+                          ? 'bg-gradient-to-b from-[#697B23] to-[#4A5815] border-[#C9E35E] text-[#FFF7D1] shadow-[0_0_8px_rgba(180,215,65,0.35)]'
                           : isUnlocked
-                          ? 'bg-gradient-to-b from-[#1778B8] to-[#0E4F7D] border-[#5BB8F5] text-white hover:brightness-110 cursor-pointer'
-                          : 'bg-gradient-to-b from-[#233240] to-[#17212A] border-[#384B5E] text-[#7E94A8] opacity-75 cursor-not-allowed'
+                          ? 'bg-gradient-to-b from-[#1778B8] to-[#0E4F7D] border-[#5BB8F5] text-white hover:brightness-110'
+                          : isInspected
+                          ? 'bg-gradient-to-b from-[#40301E] to-[#291E12] border-[#F5C469] text-[#F5D689]'
+                          : 'bg-gradient-to-b from-[#233240] to-[#17212A] border-[#384B5E] text-[#9EB2C5] hover:border-[#D4A853]/70'
                       }`}
                     >
                       <span className="text-[10px]">{meta.glyph}</span>
                       <span>{meta.short}</span>
+                      {!isUnlocked && <span className="text-[9px] text-[#F5C469]">🔒</span>}
                     </button>
                   );
                 })}
               </div>
+
+              {(() => {
+                const targetFid = FORMATION_GRID_ORDER.includes(inspectedFormationId) ? inspectedFormationId : heroFormId;
+                const fDef = FORMATIONS[targetFid];
+                const isTargetUnlocked = targetFid === 'PURSUIT' || unlockedFormations.includes(targetFid);
+                const curLv = formationLevels[targetFid] ?? 1;
+                const curGrade: FormationGradeTier = formationGrades?.[targetFid] ?? 'JIN';
+                const gradeDef = getFormationGradeDef(curLv);
+                const hasGeuk = geukUnlockedFormations.includes(targetFid);
+                const upgCost = getFormationUpgradeCost(curLv);
+                const isArcane =
+                  targetFid === 'BAGUA' ||
+                  targetFid === 'BAISHUI' ||
+                  targetFid === 'HEXAGRAM' ||
+                  targetFid === 'IRON_BUCKET';
+                const fragCost = isArcane
+                  ? FORMATION_CRAFT_FRAGMENT_COST + 10
+                  : FORMATION_CRAFT_FRAGMENT_COST;
+                const goldUnlockCost = fDef.unlockCostGold ?? 2400;
+                const tokenUnlockCost = fDef.unlockCostTokens ?? 120;
+
+                if (!isTargetUnlocked) {
+                  const canCraftFrag = Boolean(onCraftFormationWithFragments) && formationFragments >= fragCost;
+                  const canUnlockToken =
+                    Boolean(onUnlockFormation) && gold >= goldUnlockCost && trainingTokens >= tokenUnlockCost;
+                  return (
+                    <div
+                      data-testid={`growth-formation-unlock-card-${targetFid}`}
+                      className="mx-1 p-2.5 rounded border border-[#D4A853]/75 bg-[#221911] space-y-2 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="font-extrabold text-[#FFE6A3]">
+                            미해금 진형: {fDef.name} ({fDef.subtitle}) · {fDef.roleTag}
+                          </div>
+                          <div className="text-[11px] text-[#D7C4A3]">
+                            전열 {fDef.frontBonusLabel} · 후열 {fDef.backBonusLabel}
+                          </div>
+                        </div>
+                        <span className="px-2 py-0.5 rounded bg-[#15100B] border border-[#6E5333] text-[10.5px] font-bold text-[#F5D689]">
+                          조각 제작 또는 연무 증표 해금
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {onCraftFormationWithFragments && (
+                          <button
+                            type="button"
+                            disabled={!canCraftFrag}
+                            onClick={() => onSetFeedback(onCraftFormationWithFragments(targetFid).message)}
+                            className={`px-3 py-1.5 rounded text-xs font-extrabold whitespace-nowrap border ${
+                              canCraftFrag
+                                ? 'bg-gradient-to-b from-[#2B6E48] to-[#1A4A2F] border-[#6EE7B7] text-[#E9FFF3] cursor-pointer hover:brightness-110'
+                                : 'bg-[#1A140E] border-[#3C3024] text-[#7D6C58] cursor-not-allowed'
+                            }`}
+                          >
+                            조각 제작 (조각 {fragCost}개 · 보유 {formationFragments})
+                          </button>
+                        )}
+                        {onUnlockFormation && (
+                          <button
+                            type="button"
+                            disabled={!canUnlockToken}
+                            onClick={() => onSetFeedback(onUnlockFormation(targetFid).message)}
+                            className={`px-3 py-1.5 rounded text-xs font-extrabold whitespace-nowrap border ${
+                              canUnlockToken
+                                ? 'bg-gradient-to-b from-[#A87A30] to-[#74511B] border-[#F5D27D] text-[#FFF5DC] cursor-pointer hover:brightness-110'
+                                : 'bg-[#1A140E] border-[#3C3024] text-[#7D6C58] cursor-not-allowed'
+                            }`}
+                          >
+                            증표 해금 ({goldUnlockCost.toLocaleString()}은 · 증표 {tokenUnlockCost})
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                }
+
+                const canLevelUp =
+                  Boolean(onUpgradeFormationDoctrine) &&
+                  upgCost !== null &&
+                  curLv < MAX_FORMATION_LEVEL &&
+                  gold >= upgCost.gold &&
+                  wood >= upgCost.wood &&
+                  stone >= upgCost.stone;
+                const canUnlockGeuk =
+                  !hasGeuk &&
+                  Boolean(onSetFormationGradeTier) &&
+                  gold >= GEUK_GRADE_UNLOCK_GOLD &&
+                  formationFragments >= GEUK_GRADE_UNLOCK_FRAGMENTS;
+
+                return (
+                  <div className="mx-1 px-2.5 py-2 rounded border border-[#4E3C29] bg-[#18120C] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-extrabold text-[#FFE6A3]">
+                        {fDef.name} Lv.{curLv}/{MAX_FORMATION_LEVEL}
+                      </span>
+                      <span
+                        className="px-1.5 py-0.5 rounded font-bold border text-[10px]"
+                        style={{
+                          color: gradeDef.color,
+                          borderColor: `${gradeDef.color}88`,
+                          backgroundColor: '#120D09',
+                        }}
+                      >
+                        {gradeDef.label} · {curGrade === 'GEUK' ? '극(極)' : '진(眞)'}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {onUpgradeFormationDoctrine && upgCost && curLv < MAX_FORMATION_LEVEL && (
+                        <button
+                          type="button"
+                          disabled={!canLevelUp}
+                          onClick={() => {
+                            onUpgradeFormationDoctrine(targetFid);
+                            onSetFeedback(`${fDef.name} 진형 연마를 진행했습니다.`);
+                          }}
+                          className={`px-2.5 py-1 rounded text-[10.5px] font-bold border whitespace-nowrap ${
+                            canLevelUp
+                              ? 'bg-[#1D422E] border-[#5ED098] text-[#D4FFE8] cursor-pointer hover:brightness-110'
+                              : 'bg-[#1B1510] border-[#3C3024] text-[#7A6B5A] cursor-not-allowed'
+                          }`}
+                        >
+                          연마 +1 ({upgCost.gold}은 · 목{upgCost.wood} · 석{upgCost.stone})
+                        </button>
+                      )}
+                      {onSetFormationGradeTier && !hasGeuk && (
+                        <button
+                          type="button"
+                          disabled={!canUnlockGeuk}
+                          onClick={() => onSetFeedback(onSetFormationGradeTier(targetFid, 'GEUK').message)}
+                          className={`px-2.5 py-1 rounded text-[10.5px] font-bold border whitespace-nowrap ${
+                            canUnlockGeuk
+                              ? 'bg-[#451E2E] border-[#F472B6] text-[#FCE7F3] cursor-pointer hover:brightness-110'
+                              : 'bg-[#1B1510] border-[#3C3024] text-[#7A6B5A] cursor-not-allowed'
+                          }`}
+                        >
+                          극(極) 개방 ({GEUK_GRADE_UNLOCK_GOLD}은 · 조각 {GEUK_GRADE_UNLOCK_FRAGMENTS})
+                        </button>
+                      )}
+                      {onSetFormationGradeTier && hasGeuk && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onSetFeedback(
+                              onSetFormationGradeTier(targetFid, curGrade === 'GEUK' ? 'JIN' : 'GEUK').message
+                            )
+                          }
+                          className="px-2.5 py-1 rounded text-[10.5px] font-bold border border-[#D4A853] bg-[#2B2014] text-[#F5D689] cursor-pointer whitespace-nowrap"
+                        >
+                          {curGrade === 'GEUK' ? '진(眞) 전환' : '극(極) 전환'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
             </section>
 
             {/* 진형 습득 (슬롯1 / 슬롯2 / 슬롯3 matching IMG_8792) */}

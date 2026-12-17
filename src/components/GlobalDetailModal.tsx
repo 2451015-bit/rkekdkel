@@ -965,9 +965,15 @@ export const GlobalDetailModal: React.FC = () => {
                           >
                             <SmartImg
                               src={
-                                assignedHorse.grade === 'LEGENDARY' || assignedHorse.tier === 'CHEONMA'
-                                  ? '/src/assets/images/tr_horse_feidian_1796004458018.jpg'
-                                  : '/src/assets/images/troop_unit_white_cavalry_1795879317343.jpg'
+                                resolveHorseTier(assignedHorse) === 'CHEONMA'
+                                  ? '/src/assets/images/tr_horse_celestial_dragon_1797428629541.jpg'
+                                  : resolveHorseTier(assignedHorse) === 'MYEONGMA' || assignedHorse.grade === 'LEGENDARY'
+                                    ? '/src/assets/images/tr_horse_feidian_1796004458018.jpg'
+                                    : assignedHorse.grade === 'HEROIC'
+                                      ? '/src/assets/images/tr_horse_dilu_1797428630539.jpg'
+                                      : assignedHorse.grade === 'RARE'
+                                        ? '/src/assets/images/tr_horse_fergana_1797428630164.jpg'
+                                        : '/src/assets/images/tr_horse_ilma_steed_1797428633086.jpg'
                               }
                               alt={assignedHorse.name}
                               className="w-9 h-9 rounded object-cover shrink-0"
@@ -2493,9 +2499,15 @@ export const GlobalDetailModal: React.FC = () => {
             const exclusiveHero = h.exclusiveHeroId ? HERO_TEMPLATES[h.exclusiveHeroId] : undefined;
             const grantedCombatIds = getHeroHorseGrantedSkillIds(h, h.exclusiveHeroId ?? h.assignedHeroId);
             const artUrl =
-              tier === 'CHEONMA' || tier === 'MYEONGMA' || h.grade === 'HEROIC' || h.grade === 'LEGENDARY'
-                ? '/src/assets/images/tr_horse_feidian_1796004458018.jpg'
-                : '/src/assets/images/troop_unit_white_cavalry_1795879317343.jpg';
+              tier === 'CHEONMA'
+                ? '/src/assets/images/tr_horse_celestial_dragon_1797428629541.jpg'
+                : tier === 'MYEONGMA' || h.grade === 'LEGENDARY'
+                  ? '/src/assets/images/tr_horse_feidian_1796004458018.jpg'
+                  : h.grade === 'HEROIC'
+                    ? '/src/assets/images/tr_horse_dilu_1797428630539.jpg'
+                    : h.grade === 'RARE'
+                      ? '/src/assets/images/tr_horse_fergana_1797428630164.jpg'
+                      : '/src/assets/images/tr_horse_ilma_steed_1797428633086.jpg';
             return (
               <div className="space-y-3">
                 <div className="flex gap-3 items-start rounded-lg border border-[#7A5238] bg-[#1E140E] p-3">

@@ -21,7 +21,7 @@ const IMG = {
   taiping: '/src/assets/images/tr_book_taiping_1795968392591.jpg',
   helm: '/src/assets/images/tr_helm_fengchi_1795968393229.jpg',
   gauntlet: '/src/assets/images/tr_gauntlet_bawang_1795968393594.jpg',
-  horseRed: '/src/assets/images/tr_horse_chitu_1795968394128.jpg',
+  horseRed: '/src/assets/images/tr_horse_chitu_full_1797428629669.jpg',
   horseYellow: '/src/assets/images/tr_horse_feidian_1796004458018.jpg',
   ship: '/src/assets/images/tr_ship_lou_chuan_1795968393869.jpg',
   sealBronze: '/src/assets/images/seal_bronze_tiger_1796795027236.jpg',

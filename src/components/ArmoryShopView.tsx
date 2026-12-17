@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ShoppingBag,
   Sparkles,
-  ArrowRight,
   Package,
   Dices,
   Coins,
@@ -12,29 +11,18 @@ import {
   BookOpen,
   Target,
   User,
-  Compass,
-  Layers,
 } from 'lucide-react';
 import {
-  FORMATIONS,
-  FORMATION_GACHA_POOL,
-  FORMATION_GACHA_SINGLE_COST,
-  FORMATION_GACHA_TEN_COST,
   ITEM_TEMPLATES,
   MILITARY_BOOK_DROPS,
   ORB_DEFS,
   ORB_GRADES,
   SKILLS,
-  STARTER_UNLOCKED_FORMATIONS,
   SUPPLY_ART,
 } from '../data/gameData';
 import { ROULETTE_EXCLUSIVE_ITEM_IDS } from '../data/skillExpansionData';
 import {
   EquipmentCategory,
-  FormationGachaResult,
-  FormationId,
-  HorseItemBag,
-  HorseItemType,
   InventoryItem,
   ItemSlot,
   ItemTemplate,
@@ -47,7 +35,6 @@ import {
 } from '../types/game';
 import {
   GRADE_SLOT_ITEM_LABELS,
-  HORSE_ITEM_DEFS,
   ROULETTE_CATEGORY_WEIGHTS,
   ROULETTE_PRICES,
   getSkillGradeColor,
@@ -55,7 +42,6 @@ import {
   normalizeOrbBag,
   pickRouletteFeaturedItems,
 } from '../utils/combatMath';
-import { FormationShapeIcon } from './BattleFormationSprite';
 import { ItemArt } from './ItemArt';
 import { OrbArt } from './OrbArt';
 import { TreasureDetailModal, TreasureSkillModal } from './TreasureModals';
@@ -68,17 +54,12 @@ interface ArmoryShopViewProps {
   inventory?: InventoryItem[];
   storedSkillBooks?: Record<string, number>;
   gradeSlotItems?: Partial<Record<SkillGradeTier, number>>;
-  horseItems?: HorseItemBag;
   orbBag?: OrbBag;
   rouletteFeaturedItemIds?: [string, string];
   droppedMilitaryBooks?: Partial<Record<MilitaryBookGrade, number>>;
-  unlockedFormations?: FormationId[];
-  formationFragments?: number;
   openSkillGachaNonce?: number;
   openTreasureShopNonce?: number;
   onBuyItem?: (templateId: string) => void;
-  onBuySupply: (type: 'MANUAL' | 'WINE' | 'STONES') => void;
-  onBuyHorseItem?: (type: HorseItemType) => void;
   onBuyHonorBundle?: (bundleId: string) => { ok: boolean; message: string };
   onSpinRoulette?: (count: 1 | 10) => {
     ok: boolean;
@@ -87,15 +68,14 @@ interface ArmoryShopViewProps {
     usedFeaturedItemIds: [string, string];
     nextRouletteFeaturedItemIds: [string, string];
   };
-  onPullFormationGacha?: (count: 1 | 10) => FormationGachaResult;
   onOpenWarehouseSkillBooks?: () => void;
   onOpenHeroRoster?: () => void;
   onOpenTrainingGround?: () => void;
   compact?: boolean;
 }
 
-type ShopPortalId = 'WEAPONS' | 'SUPPLIES' | 'ROULETTE' | 'FORMATION_GACHA' | 'HONOR';
-type WeaponRarityFilter = 'ALL' | 'MYTHIC' | 'LEGENDARY' | 'EPIC' | 'RARE';
+type ShopPortalId = 'WEAPONS' | 'ROULETTE' | 'HONOR';
+type WeaponRarityFilter = 'ALL' | 'LEGENDARY' | 'EPIC' | 'RARE';
 type GearCategoryFilter = 'ALL' | Exclude<EquipmentCategory, 'FLAG'>;
 
 const EQUIPMENT_CATEGORY_KO: Record<GearCategoryFilter, string> = {
@@ -227,26 +207,20 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   inventory = [],
   storedSkillBooks = {},
   gradeSlotItems,
-  horseItems = { feed: 0, hoof: 0, summonTicket: 0, retrainScroll: 0 },
   orbBag,
   rouletteFeaturedItemIds,
   droppedMilitaryBooks = {},
-  unlockedFormations = STARTER_UNLOCKED_FORMATIONS,
-  formationFragments = 0,
   openSkillGachaNonce = 0,
   openTreasureShopNonce = 0,
   onBuyItem,
-  onBuySupply,
-  onBuyHorseItem,
   onBuyHonorBundle,
   onSpinRoulette,
-  onPullFormationGacha,
   onOpenWarehouseSkillBooks,
   onOpenHeroRoster,
   onOpenTrainingGround,
   compact = false,
 }) => {
-  const { inspectItem, inspectSkill, inspectOrb, inspectFormation, inspectGeneric } = useDetailInspect();
+  const { inspectItem, inspectSkill, inspectOrb, inspectGeneric } = useDetailInspect();
   const [shopPortal, setShopPortal] = useState<ShopPortalId>(() =>
     openSkillGachaNonce > 0 ? 'ROULETTE' : 'WEAPONS'
   );
@@ -254,8 +228,6 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   const [gearCategoryFilter, setGearCategoryFilter] = useState<GearCategoryFilter>('ALL');
   const [rouletteResults, setRouletteResults] = useState<RouletteSpinResult[]>([]);
   const [rouletteFeedback, setRouletteFeedback] = useState<string | null>(null);
-  const [formationGachaResult, setFormationGachaResult] = useState<FormationGachaResult | null>(null);
-  const [formationGachaFeedback, setFormationGachaFeedback] = useState<string | null>(null);
   const [honorFeedback, setHonorFeedback] = useState<string | null>(null);
   const [detailTemplate, setDetailTemplate] = useState<ItemTemplate | null>(null);
   const [skillModalState, setSkillModalState] = useState<{
@@ -317,7 +289,11 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   const treasureTemplates = useMemo(
     () =>
       Object.values(ITEM_TEMPLATES).filter(
-        (tpl) => tpl.slot !== 'TROOP' && tpl.slot !== 'FLAG' && !tpl.rouletteOnly
+        (tpl) =>
+          tpl.slot !== 'TROOP' &&
+          tpl.slot !== 'FLAG' &&
+          !tpl.rouletteOnly &&
+          tpl.rarity !== 'MYTHIC'
       ),
     []
   );
@@ -374,16 +350,10 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
     sub: string;
   }[] = [
     { id: 'WEAPONS', label: '보물 상점', sub: `상시 보물 ${treasureTemplates.length}종` },
-    { id: 'SUPPLIES', label: '보급품 상점', sub: '교본 · 명주 · 수련석 · 마구간 물품' },
     {
       id: 'ROULETTE',
       label: '랜덤 룰렛',
       sub: `한정 보물 2종 · 전술 비서 · 성혼보주 · 병서`,
-    },
-    {
-      id: 'FORMATION_GACHA',
-      label: '진형 뽑기',
-      sub: `해금 ${unlockedFormations.length}/12 · 조각 ${formationFragments}개`,
     },
     { id: 'HONOR', label: '위명 공훈 교환소', sub: `보유 위명 ${fame.toLocaleString()} 교환` },
   ];
@@ -554,7 +524,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
             군웅 상점 · 보물 · 랜덤 룰렛
           </div>
           <span className="text-[11px] text-[#D7BFA0] hidden @lg:inline truncate">
-            보물 장착품과 보급품, 그리고 전용 보물·비서·성혼보주·능력 병서가 등장하는 랜덤 룰렛을 이용하세요.
+            보물 장착품과 한정 보물·비서·성혼보주·능력 병서가 등장하는 랜덤 룰렛을 이용하세요. (신화 보물·보급품·마구간 물품은 [치소 → 제작]에서 획득)
           </span>
         </div>
 
@@ -592,7 +562,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
           >
             <div className="hidden @xl:flex items-center gap-2 text-[11px] font-semibold text-[#E8CFA1]">
               <Sparkles className="w-3.5 h-3.5 text-[#F5C469]" />
-              <span>보물 상점 · 보급 · 랜덤 룰렛</span>
+              <span>보물 상점 · 공훈 · 랜덤 룰렛</span>
             </div>
 
             <div className="flex items-center gap-1.5 mx-auto @xl:mx-0">
@@ -720,7 +690,6 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                           {(
                             [
                               { id: 'ALL', label: '전체', activeBg: '#6F2A22', border: '#F2C96B', text: '#FFF3D6' },
-                              { id: 'MYTHIC', label: '신화', activeBg: '#8E1919', border: '#FF6B4A', text: '#FFE2DC' },
                               { id: 'LEGENDARY', label: '전설', activeBg: '#8F530B', border: '#FBBF24', text: '#FEF3C7' },
                               { id: 'EPIC', label: '영웅', activeBg: '#5C1F94', border: '#C084FC', text: '#F3E8FF' },
                               { id: 'RARE', label: '희귀', activeBg: '#1D4D8C', border: '#60A5FA', text: '#DBEAFE' },
@@ -1016,169 +985,6 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                         );
                       })}
                     </div>
-                  </div>
-                )}
-
-                {shopPortal === 'SUPPLIES' && (
-                  <div className="space-y-5">
-                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#7D3A2A]/60">
-                      <div>
-                        <h3 className="text-sm @xl:text-base font-extrabold text-[#FFEBC4]">
-                          전술 보급품 · 군수 상점
-                        </h3>
-                        <p className="text-[11px] text-[#E6C7A3]">
-                          병종 훈련 교본, 두강주 명주, 백련 수련석 및 마구간 군마 물품을 상시 보급합니다.
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 @sm:grid-cols-3 gap-2.5 @2xl:gap-3.5">
-                      {renderEventShopCard({
-                        key: 'supply_manual',
-                        title: '병종 훈련 교본',
-                        rarity: 'RARE',
-                        imageUrl: SUPPLY_ART.scroll,
-                        badgeCountText: '1권',
-                        statsChips: ['병종 해금', '정예 편성'],
-                        description: '장수의 상위 병종(극병·중기병·노병·도보병·공성병) 해금에 사용합니다.',
-                        price: 220,
-                        canBuy: gold >= 220,
-                        onBuy: () => onBuySupply('MANUAL'),
-                        onInspectArt: () =>
-                          inspectGeneric({
-                            title: '병종 훈련 교본',
-                            hanja: '兵',
-                            subtitle: '군수 보급품 · 은화 220',
-                            badge: '상위 병종 해금',
-                            accentColor: '#60A5FA',
-                            imageUrl: SUPPLY_ART.scroll,
-                            summary: '장수의 상위 병종(극병·중기병·노병·도보병·공성병) 전직 및 특수 병종 해금에 사용합니다.',
-                            sourceText: '보물·군수 상점, 치소 시장, 공훈 교환소',
-                          }),
-                      })}
-
-                      {renderEventShopCard({
-                        key: 'supply_wine',
-                        title: '두강주 명주',
-                        rarity: 'EPIC',
-                        imageUrl: SUPPLY_ART.supply,
-                        badgeCountText: '1병',
-                        statsChips: ['주연 개방', '친밀도 대폭↑'],
-                        description: '인연 교류 화면에서 장수 간 주연을 열어 친밀도를 높입니다.',
-                        price: 180,
-                        canBuy: gold >= 180,
-                        onBuy: () => onBuySupply('WINE'),
-                        onInspectArt: () =>
-                          inspectGeneric({
-                            title: '두강주 명주',
-                            hanja: '酒',
-                            subtitle: '군수 보급품 · 은화 180',
-                            badge: '친밀도·인연↑',
-                            accentColor: '#C084FC',
-                            imageUrl: SUPPLY_ART.supply,
-                            summary: '인연 교류 화면에서 장수에게 헌주해 친화도와 인연 결속을 크게 높이는 명주입니다.',
-                            sourceText: '보물·군수 상점, 치소 시장, 공훈 교환소',
-                          }),
-                      })}
-
-                      {renderEventShopCard({
-                        key: 'supply_stones',
-                        title: '백련 수련석',
-                        rarity: 'LEGENDARY',
-                        imageUrl: SUPPLY_ART.jadeSeal,
-                        badgeCountText: '3개',
-                        statsChips: ['오행 단련', '스킬 승급'],
-                        description: '오행 단련과 S/SS 전술 스킬 승급에 사용하는 핵심 수련 재화입니다.',
-                        price: 240,
-                        canBuy: gold >= 240,
-                        onBuy: () => onBuySupply('STONES'),
-                        onInspectArt: () =>
-                          inspectGeneric({
-                            title: '백련 수련석',
-                            hanja: '石',
-                            subtitle: '군수 보급품 · 은화 240 (3개)',
-                            badge: '제련·승급 재화',
-                            accentColor: '#F5B041',
-                            imageUrl: SUPPLY_ART.jadeSeal,
-                            summary: '장비 제련 강화, 오행 단련, 전술 스킬 승급 및 2세 훈육에 두루 사용되는 핵심 수련 재화입니다.',
-                            sourceText: '보물·군수 상점, 치소 시장, 전역 노획',
-                          }),
-                      })}
-                    </div>
-
-                    {onBuyHorseItem && (
-                      <div className="space-y-3 pt-2 border-t border-[#7D3A2A]/60">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div>
-                            <h4 className="text-xs @xl:text-sm font-extrabold text-[#FFEBC4]">
-                              치소 마구간 물품 · 먹이 · 발굽(편자) · 마패
-                            </h4>
-                            <p className="text-[11px] text-[#E6C7A3]">
-                              구입한 물품은 [치소 경영 → 마구간]에서 군마 소환·레벨업·말굽 단련·스킬 재부여에 사용합니다.
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-4 gap-2.5 @2xl:gap-3">
-                          {(
-                            [
-                              { type: 'HORSE_SUMMON' as const, rarity: 'EPIC' as Rarity, chips: ['일마·명마 소환', '마구간 소환'] },
-                              { type: 'HORSE_FEED' as const, rarity: 'COMMON' as Rarity, chips: ['EXP +60', '호감도 +6'] },
-                              { type: 'HORSE_SEONCHO' as const, rarity: 'RARE' as Rarity, chips: ['호감도 +15', 'EXP +50'] },
-                              { type: 'HORSE_CARROT' as const, rarity: 'EPIC' as Rarity, chips: ['명마·옥토 +30', 'EXP +65'] },
-                              { type: 'HORSE_DAEBAK_COIN' as const, rarity: 'LEGENDARY' as Rarity, chips: ['특훈 진화 주화', '등급 승급'] },
-                              { type: 'HORSE_HOOF' as const, rarity: 'RARE' as Rarity, chips: ['편자 +1강', '회피·방어·이동'] },
-                              { type: 'HORSE_RETRAIN' as const, rarity: 'LEGENDARY' as Rarity, chips: ['10종 스킬풀', '4스킬 재부여'] },
-                            ]
-                          ).map(({ type, rarity, chips }) => {
-                            const def = HORSE_ITEM_DEFS[type];
-                            const owned = horseItems[def.bagKey] ?? 0;
-                            return renderEventShopCard({
-                              key: `horse_${type}`,
-                              title: def.name,
-                              rarity,
-                              badgeCountText: `보유 ${owned}`,
-                              statsChips: chips,
-                              description: def.summary,
-                              price: def.price,
-                              canBuy: gold >= def.price,
-                              onBuy: () => onBuyHorseItem(type),
-                              onInspectArt: () =>
-                                inspectGeneric({
-                                  title: def.name,
-                                  hanja: '馬',
-                                  subtitle: `치소 마구간 물품 · 보유 ${owned}개 · 은화 ${def.price}`,
-                                  badge: chips[0],
-                                  accentColor: '#F5C469',
-                                  imageUrl: SUPPLY_ART.supply,
-                                  summary: def.summary,
-                                  details: chips,
-                                  sourceText: '보물·군수 상점, 치소 시장',
-                                }),
-                            });
-                          })}
-                        </div>
-                      </div>
-                    )}
-                    {onOpenTrainingGround && (
-                      <div className="rounded-xl border border-[#7E5A2F] bg-[#1E150F]/95 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
-                        <div className="min-w-0">
-                          <div className="text-xs font-extrabold text-[#F6D78A]">
-                            연무장 전용 보급품 · 능력 강화 상점 · 특성강화
-                          </div>
-                          <div className="text-[11px] text-[#C8B89A]">
-                            출정용 연무 보급품, 전군 스탯 상점 및 연무 증표 기반 회피·치명·마방·리덕션 특성은 연무장에서 이용할 수 있습니다.
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={onOpenTrainingGround}
-                          className="px-3 py-1.5 rounded-lg bg-[#8A2B20] hover:bg-[#A43427] border border-[#E5BC66]/70 text-xs font-bold text-[#FFF3D8] whitespace-nowrap shrink-0 cursor-pointer"
-                        >
-                          연무장으로 이동
-                        </button>
-                      </div>
-                    )}
                   </div>
                 )}
 
@@ -1677,188 +1483,6 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                                   </span>
                                 </div>
                                 <p className="text-[11px] text-[#4E3C2A] mt-0.5 line-clamp-2">{sk.description}</p>
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {shopPortal === 'FORMATION_GACHA' && (
-                  <div data-testid="formation-gacha-panel" className={compact ? 'space-y-2.5' : 'space-y-4'}>
-                    <div className="rounded-xl bg-gradient-to-r from-[#231B13] via-[#1B140E] to-[#231B13] border-2 border-[#8F7043] p-4 space-y-3 shadow-lg">
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4A3826] pb-2.5">
-                        <div>
-                          <h2 className="text-sm @2xl:text-base font-extrabold text-[#FFF3D6] flex items-center gap-2">
-                            <Compass className="w-4 h-4 text-[#F5C469]" />
-                            <span>진형 소환 · 진형 조각 획득</span>
-                          </h2>
-                          <p className="text-[11px] text-[#CBB89A] mt-0.5">
-                            모든 장수는 기본적으로 추행진(錐行陣)을 사용합니다. 뽑기로 해금한 진형은 장수당 최대 1개까지 추가 장착 가능하며, 확률적으로 진형 조각을 획득해 연무장에서 진형 제작 및 극살류 무기 변환에 사용합니다.
-                          </p>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2 text-xs font-mono-num">
-                          <span className="px-2.5 py-1 rounded bg-[#140F0B] border border-[#6E5333] text-[#F5D689]">
-                            진형 조각 <strong data-testid="formation-fragment-count">{formationFragments}</strong>개
-                          </span>
-                          <span className="px-2.5 py-1 rounded bg-[#140F0B] border border-[#4F94D4]/60 text-[#93C5FD]">
-                            해금 진형 <strong>{unlockedFormations.length}/12</strong>종
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 @sm:grid-cols-2 gap-2.5">
-                        <button
-                          type="button"
-                          data-testid="formation-gacha-1"
-                          disabled={!onPullFormationGacha || gold < FORMATION_GACHA_SINGLE_COST}
-                          onClick={() => {
-                            if (!onPullFormationGacha) return;
-                            const res = onPullFormationGacha(1);
-                            setFormationGachaResult(res);
-                            setFormationGachaFeedback(res.message);
-                          }}
-                          className={`min-h-[46px] px-4 py-2.5 rounded-lg border font-extrabold text-xs flex items-center justify-between transition-all ${
-                            onPullFormationGacha && gold >= FORMATION_GACHA_SINGLE_COST
-                              ? 'bg-gradient-to-b from-[#3B2A1A] to-[#261B10] hover:brightness-110 border-[#D4A853] text-[#FFF3D6] cursor-pointer shadow'
-                              : 'bg-[#17120E] border-[#382C20] text-[#7D6C58] cursor-not-allowed'
-                          }`}
-                        >
-                          <span className="inline-flex items-center gap-1.5">
-                            <Dices className="w-4 h-4 text-[#F5C469]" />
-                            <span>1회 진형 뽑기</span>
-                          </span>
-                          <span className="font-mono-num text-[#F5D689]">
-                            은화 {FORMATION_GACHA_SINGLE_COST.toLocaleString()}
-                          </span>
-                        </button>
-
-                        <button
-                          type="button"
-                          data-testid="formation-gacha-10"
-                          disabled={!onPullFormationGacha || gold < FORMATION_GACHA_TEN_COST}
-                          onClick={() => {
-                            if (!onPullFormationGacha) return;
-                            const res = onPullFormationGacha(10);
-                            setFormationGachaResult(res);
-                            setFormationGachaFeedback(res.message);
-                          }}
-                          className={`min-h-[46px] px-4 py-2.5 rounded-lg border font-extrabold text-xs flex items-center justify-between transition-all ${
-                            onPullFormationGacha && gold >= FORMATION_GACHA_TEN_COST
-                              ? 'bg-gradient-to-b from-[#C99C4A] to-[#8F6B32] hover:brightness-110 border-[#FFE08A] text-[#1A120A] cursor-pointer shadow'
-                              : 'bg-[#17120E] border-[#382C20] text-[#7D6C58] cursor-not-allowed'
-                          }`}
-                        >
-                          <span className="inline-flex items-center gap-1.5">
-                            <Sparkles className="w-4 h-4" />
-                            <span>10연 진형 뽑기 (10% 할인 · 조각 보정)</span>
-                          </span>
-                          <span className="font-mono-num">
-                            은화 {FORMATION_GACHA_TEN_COST.toLocaleString()}
-                          </span>
-                        </button>
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#DFC8AA]">
-                        <span>
-                          배출 확률: 정예 7대 진형 76% · 비전 4대 진형 24% · 60% 확률 진형 조각(2~5개) 드롭 · 중복 시 조각 전환
-                        </span>
-                        {onOpenTrainingGround && (
-                          <button
-                            type="button"
-                            onClick={onOpenTrainingGround}
-                            className="px-2.5 py-1 rounded bg-[#272019] hover:bg-[#382E23] border border-[#8F7043] text-[#F5D689] font-bold cursor-pointer inline-flex items-center gap-1"
-                          >
-                            <Layers className="w-3.5 h-3.5" />
-                            연무장 진형·극살 제작소 이동
-                          </button>
-                        )}
-                      </div>
-
-                      {formationGachaFeedback && (
-                        <div
-                          data-testid="formation-gacha-feedback"
-                          className="rounded-lg bg-[#1A261C] border border-[#5ED098]/70 px-3 py-2 text-xs font-bold text-[#B8F7D0]"
-                        >
-                          {formationGachaFeedback}
-                        </div>
-                      )}
-                    </div>
-
-                    {formationGachaResult && formationGachaResult.entries.length > 0 && (
-                      <div className="rounded-xl bg-[#18120D] border border-[#6E5333] p-3.5 space-y-2.5">
-                        <div className="text-xs font-bold text-[#F5D689]">
-                          소환 결과 ({formationGachaResult.pullCount}회 · 획득 조각 +{formationGachaResult.totalFragmentsGained})
-                        </div>
-                        <div className="grid grid-cols-2 @sm:grid-cols-5 gap-2">
-                          {formationGachaResult.entries.map((entry) => {
-                            const totalFrags = entry.fragmentsGained + entry.bonusFragments;
-                            return (
-                              <button
-                                key={`${entry.index}-${entry.formationId}`}
-                                type="button"
-                                onClick={() => inspectFormation(entry.formationId)}
-                                className={`rounded-lg border p-2 flex flex-col gap-1 text-left cursor-pointer hover:border-[#F5D689] transition-colors ${
-                                  entry.isNewUnlock
-                                    ? 'bg-[#251E10] border-[#F5C469]'
-                                    : 'bg-[#120E0A] border-[#453424]'
-                                }`}
-                              >
-                                <div className="flex items-center justify-between gap-1 w-full">
-                                  <FormationShapeIcon formationId={entry.formationId} active={entry.isNewUnlock} className="w-4 h-4 shrink-0" />
-                                  <span
-                                    className={`text-[10px] font-bold ${
-                                      entry.isNewUnlock ? 'text-[#F5D689]' : 'text-[#A89780]'
-                                    }`}
-                                  >
-                                    {entry.isNewUnlock ? '신규 해금' : entry.rarityLabel}
-                                  </span>
-                                </div>
-                                <div className="text-xs font-extrabold text-[#FFF3D6] truncate w-full">
-                                  {entry.formationName}
-                                </div>
-                                {totalFrags > 0 && (
-                                  <div className="text-[10.5px] font-mono-num text-[#86EFAC]">
-                                    조각 +{totalFrags}
-                                  </div>
-                                )}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="rounded-xl bg-[#16110C] border border-[#4E3B29] p-3.5 space-y-2">
-                      <div className="text-xs font-bold text-[#E6CE9E]">
-                        소환 진형 풀 ({FORMATION_GACHA_POOL.length}종 · 추행진은 전 장수 기본 보유)
-                      </div>
-                      <div className="grid grid-cols-2 @sm:grid-cols-3 @2xl:grid-cols-4 gap-2">
-                        {FORMATION_GACHA_POOL.map((fid) => {
-                          const f = FORMATIONS[fid];
-                          const unlocked = unlockedFormations.includes(fid);
-                          return (
-                            <button
-                              key={fid}
-                              type="button"
-                              onClick={() => inspectFormation(fid)}
-                              className={`rounded-lg border p-2.5 flex items-start gap-2 text-left cursor-pointer hover:border-[#E5BC66] transition-colors ${
-                                unlocked
-                                  ? 'bg-[#16221A] border-[#4D8F63]'
-                                  : 'bg-[#120E0B] border-[#3B2E22] opacity-85'
-                              }`}
-                            >
-                              <FormationShapeIcon formationId={fid} active={unlocked} className="w-5 h-5 shrink-0 mt-0.5" />
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center justify-between gap-1">
-                                  <span className="text-xs font-bold text-[#FFF3D6] truncate">{f.name}</span>
-                                  <span className={`text-[10px] font-bold shrink-0 ${unlocked ? 'text-[#6FE3A8]' : 'text-[#A0907A]'}`}>
-                                    {unlocked ? '보유' : '미보유'}
-                                  </span>
-                                </div>
-                                <div className="text-[10px] text-[#C8B598] truncate">{f.roleTag}</div>
                               </div>
                             </button>
                           );

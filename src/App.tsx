@@ -183,7 +183,6 @@ import {
   FamilyChildState,
   FamilyChronicleState,
   FormationDoctrineProgress,
-  FormationGachaResult,
   FormationGradeTier,
   FormationId,
   FormationPreset,
@@ -494,7 +493,6 @@ import {
   normalizeDiplomacyState,
   performDiplomacyNegotiation,
   resolveHeroEffectiveFormation,
-  rollFormationGacha,
   signDiplomacyTreaty,
   unlockOrToggleFormationGrade,
   THREE_EXCELLENCY_DEFS,
@@ -512,7 +510,8 @@ import { WarehouseView } from './components/WarehouseView';
 import { InteractionView } from './components/InteractionView';
 import { TroopHallView } from './components/TroopHallView';
 import { ArmoryShopView } from './components/ArmoryShopView';
-import { TrainingGroundView } from './components/TrainingGroundView';
+import { TrainingGroundView, TrainingSubTab } from './components/TrainingGroundView';
+import { ScenarioSubTab, ScenarioView } from './components/ScenarioView';
 import { CodexSectionTab, CodexView } from './components/CodexView';
 import { BattleView } from './components/BattleView';
 import { GachaPullResult, RecruitModal, StarterCampModal } from './components/RecruitModal';
@@ -528,6 +527,7 @@ import { shouldFlushSaveImmediately, writeSaveToStorage } from './utils/savePers
 type NavTab =
   | 'CITADEL'
   | 'EXPEDITION'
+  | 'SCENARIO'
   | 'ROSTER'
   | 'WAREHOUSE'
   | 'INTERACTION'
@@ -541,6 +541,7 @@ const STORAGE_KEY = 'gunwoongjeon_save_v1';
 const NAV_ITEMS: { id: NavTab; label: string; compactLabel: string; icon: React.ReactNode }[] = [
   { id: 'CITADEL', label: '치소 경영', compactLabel: '치소', icon: <Castle className="w-4 h-4" /> },
   { id: 'EXPEDITION', label: '출정 작전', compactLabel: '출정', icon: <Swords className="w-4 h-4" /> },
+  { id: 'SCENARIO', label: '시나리오', compactLabel: '시나리오', icon: <Compass className="w-4 h-4" /> },
   { id: 'ROSTER', label: '장수 육성', compactLabel: '장수', icon: <Users className="w-4 h-4" /> },
   { id: 'WAREHOUSE', label: '창고', compactLabel: '창고', icon: <Package className="w-4 h-4" /> },
   { id: 'INTERACTION', label: '인연 교류', compactLabel: '인연', icon: <HeartHandshake className="w-4 h-4" /> },
@@ -1921,8 +1922,11 @@ export default function App() {
   const [showTechModal, setShowTechModal] = useState(false);
   const [showEventModal, setShowEventModal] = useState(false);
   const [codexTab, setCodexTab] = useState<CodexSectionTab | null>(null);
-  const [armorySkillGachaNonce, setArmorySkillGachaNonce] = useState(0);
   const [armoryTreasureShopNonce, setArmoryTreasureShopNonce] = useState(0);
+  const [scenarioInitialSubTab, setScenarioInitialSubTab] = useState<ScenarioSubTab>('SPECIAL_BATTLEFIELD');
+  const [scenarioSubTabNonce, setScenarioSubTabNonce] = useState(0);
+  const [trainingInitialSubTab, setTrainingInitialSubTab] = useState<TrainingSubTab>('COURTYARD');
+  const [trainingSubTabNonce, setTrainingSubTabNonce] = useState(0);
   const [troopHallInitialMode, setTroopHallInitialMode] = useState<'TROOP' | 'FLAG' | 'BOOK' | 'SEAL'>('TROOP');
   const [troopHallModeNonce, setTroopHallModeNonce] = useState(0);
   const [troopHallInitialScope, setTroopHallInitialScope] = useState<'NORMAL' | 'SPECIAL'>('NORMAL');
@@ -3298,117 +3302,166 @@ export default function App() {
       | 'CRAFT_BOOK_LOW'
       | 'CRAFT_SEALS'
       | 'CRAFT_MASTER_BOOKS'
-      | 'CRAFT_WARLORD_TOKEN'
+      | 'CRAFT_WARLORD_TOKEN',
+    qty = 1
   ) => {
+    const safeQty = Math.max(1, Math.min(200, Math.floor(qty)));
     setSave((prev) => {
-      if (kind === 'CRAFT_STONE' && prev.iron >= 25 && prev.stone >= 20) {
+      if (kind === 'CRAFT_STONE' && prev.iron >= 25 * safeQty && prev.stone >= 20 * safeQty) {
         playSfx('select');
         return {
           ...prev,
-          iron: prev.iron - 25,
-          stone: prev.stone - 20,
-          refinementStones: prev.refinementStones + 2,
+          iron: prev.iron - 25 * safeQty,
+          stone: prev.stone - 20 * safeQty,
+          refinementStones: prev.refinementStones + 2 * safeQty,
         };
       }
-      if (kind === 'CRAFT_MANUAL' && prev.wood >= 35 && prev.gold >= 80) {
+      if (kind === 'CRAFT_MANUAL' && prev.wood >= 35 * safeQty && prev.gold >= 80 * safeQty) {
         playSfx('select');
         return {
           ...prev,
-          wood: prev.wood - 35,
-          gold: prev.gold - 80,
-          classManuals: prev.classManuals + 1,
+          wood: prev.wood - 35 * safeQty,
+          gold: prev.gold - 80 * safeQty,
+          classManuals: prev.classManuals + safeQty,
         };
       }
-      if (kind === 'CRAFT_SEALS' && prev.iron >= 30 && prev.stone >= 30 && prev.gold >= 140) {
+      if (
+        kind === 'CRAFT_SEALS' &&
+        prev.iron >= 30 * safeQty &&
+        prev.stone >= 30 * safeQty &&
+        prev.gold >= 140 * safeQty
+      ) {
         playSfx('select');
         return {
           ...prev,
-          iron: prev.iron - 30,
-          stone: prev.stone - 30,
-          gold: prev.gold - 140,
-          promotionSeals: prev.promotionSeals + 2,
+          iron: prev.iron - 30 * safeQty,
+          stone: prev.stone - 30 * safeQty,
+          gold: prev.gold - 140 * safeQty,
+          promotionSeals: prev.promotionSeals + 2 * safeQty,
         };
       }
-      if (kind === 'CRAFT_BOOK_LOW' && prev.wood >= 40 && prev.gold >= 120) {
+      if (kind === 'CRAFT_BOOK_LOW' && prev.wood >= 40 * safeQty && prev.gold >= 120 * safeQty) {
         playSfx('select');
         const prevBooks = prev.droppedMilitaryBooks ?? { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 };
         return {
           ...prev,
-          wood: prev.wood - 40,
-          gold: prev.gold - 120,
+          wood: prev.wood - 40 * safeQty,
+          gold: prev.gold - 120 * safeQty,
           droppedMilitaryBooks: {
             ...prevBooks,
-            LOW: (prevBooks.LOW ?? 0) + 1,
+            LOW: (prevBooks.LOW ?? 0) + safeQty,
           },
         };
       }
-      if (kind === 'CRAFT_MASTER_BOOKS' && prev.gold >= 160 && prev.wood >= 20 && prev.stone >= 20) {
+      if (
+        kind === 'CRAFT_MASTER_BOOKS' &&
+        prev.gold >= 160 * safeQty &&
+        prev.wood >= 20 * safeQty &&
+        prev.stone >= 20 * safeQty
+      ) {
         playSfx('levelup');
         return {
           ...prev,
-          gold: prev.gold - 160,
-          wood: prev.wood - 20,
-          stone: prev.stone - 20,
-          masterBooks: (prev.masterBooks ?? 0) + 320,
+          gold: prev.gold - 160 * safeQty,
+          wood: prev.wood - 20 * safeQty,
+          stone: prev.stone - 20 * safeQty,
+          masterBooks: (prev.masterBooks ?? 0) + 320 * safeQty,
         };
       }
-      if (kind === 'CRAFT_WARLORD_TOKEN' && prev.gold >= 300 && prev.promotionSeals >= 4) {
+      if (
+        kind === 'CRAFT_WARLORD_TOKEN' &&
+        prev.gold >= 300 * safeQty &&
+        prev.promotionSeals >= 4 * safeQty
+      ) {
         playSfx('levelup');
         return {
           ...prev,
-          gold: prev.gold - 300,
-          promotionSeals: prev.promotionSeals - 4,
-          warlordFactionTokens: (prev.warlordFactionTokens ?? 0) + 1,
+          gold: prev.gold - 300 * safeQty,
+          promotionSeals: prev.promotionSeals - 4 * safeQty,
+          warlordFactionTokens: (prev.warlordFactionTokens ?? 0) + safeQty,
         };
       }
-      if (kind === 'SELL_BUNDLE' && prev.wood >= 20 && prev.iron >= 15 && prev.stone >= 15) {
+      if (
+        kind === 'SELL_BUNDLE' &&
+        prev.wood >= 20 * safeQty &&
+        prev.iron >= 15 * safeQty &&
+        prev.stone >= 15 * safeQty
+      ) {
         playSfx('select');
         return {
           ...prev,
-          wood: prev.wood - 20,
-          iron: prev.iron - 15,
-          stone: prev.stone - 15,
-          gold: prev.gold + 180,
+          wood: prev.wood - 20 * safeQty,
+          iron: prev.iron - 15 * safeQty,
+          stone: prev.stone - 15 * safeQty,
+          gold: prev.gold + 180 * safeQty,
         };
       }
       return prev;
     });
   };
 
-  const handleCraftWorkshopRecipe = (recipeId: string): string => {
+  const handleCraftWorkshopRecipe = (recipeId: string, qty = 1): string => {
+    const safeQty = Math.max(1, Math.min(200, Math.floor(qty)));
     const check = canCraftWorkshopRecipe(save, recipeId);
     if (!check.ok || !check.recipe) {
       return check.reason ?? '제작 조건을 충족하지 못했습니다.';
     }
     const recipe = check.recipe;
+    if (
+      save.gold < recipe.goldCost * safeQty ||
+      save.wood < (recipe.woodCost ?? 0) * safeQty ||
+      save.iron < (recipe.ironCost ?? 0) * safeQty ||
+      save.stone < (recipe.stoneCost ?? 0) * safeQty ||
+      save.refinementStones < (recipe.refinementStonesCost ?? 0) * safeQty
+    ) {
+      return `${safeQty}회 제작에 필요한 자원이 부족합니다.`;
+    }
+    for (const [matId, needPer] of Object.entries(recipe.requiredWorkshopMaterials ?? {}) as [
+      CitadelWorkshopMaterialId,
+      number
+    ][]) {
+      if ((save.citadelWorkshopMaterials?.[matId] ?? 0) < needPer * safeQty) {
+        return `${safeQty}회 제작에 필요한 전용 재료가 부족합니다.`;
+      }
+    }
     playSfx('levelup');
     setSave((prev) => {
       const recheck = canCraftWorkshopRecipe(prev, recipeId);
       if (!recheck.ok || !recheck.recipe) return prev;
+      if (
+        prev.gold < recipe.goldCost * safeQty ||
+        prev.wood < (recipe.woodCost ?? 0) * safeQty ||
+        prev.iron < (recipe.ironCost ?? 0) * safeQty ||
+        prev.stone < (recipe.stoneCost ?? 0) * safeQty ||
+        prev.refinementStones < (recipe.refinementStonesCost ?? 0) * safeQty
+      ) {
+        return prev;
+      }
       const nextMats: Partial<Record<CitadelWorkshopMaterialId, number>> = {
         ...(prev.citadelWorkshopMaterials ?? {}),
       };
-      for (const [matId, qty] of Object.entries(recipe.requiredWorkshopMaterials ?? {}) as [
+      for (const [matId, needPer] of Object.entries(recipe.requiredWorkshopMaterials ?? {}) as [
         CitadelWorkshopMaterialId,
         number
       ][]) {
-        nextMats[matId] = Math.max(0, (nextMats[matId] ?? 0) - qty);
+        const have = nextMats[matId] ?? 0;
+        if (have < needPer * safeQty) return prev;
+        nextMats[matId] = Math.max(0, have - needPer * safeQty);
       }
       if (recipe.kind === 'MATERIAL' && recipe.outputMaterialId) {
         nextMats[recipe.outputMaterialId] =
-          (nextMats[recipe.outputMaterialId] ?? 0) + (recipe.outputMaterialCount ?? 1);
+          (nextMats[recipe.outputMaterialId] ?? 0) + (recipe.outputMaterialCount ?? 1) * safeQty;
       }
-      const nextInventory =
-        recipe.kind === 'EQUIPMENT' && recipe.outputItemTemplateId
-          ? [
-              ...prev.inventory,
-              {
-                instanceId: `workshop_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-                templateId: recipe.outputItemTemplateId,
-                upgradeLevel: 0,
-              },
-            ]
-          : prev.inventory;
+      const nextInventory = [...prev.inventory];
+      if (recipe.kind === 'EQUIPMENT' && recipe.outputItemTemplateId) {
+        for (let i = 0; i < safeQty; i++) {
+          nextInventory.push({
+            instanceId: `workshop_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+            templateId: recipe.outputItemTemplateId,
+            upgradeLevel: 0,
+          });
+        }
+      }
 
       const outputLabel =
         recipe.kind === 'EQUIPMENT' && recipe.outputItemTemplateId
@@ -3417,11 +3470,11 @@ export default function App() {
 
       return {
         ...prev,
-        gold: prev.gold - recipe.goldCost,
-        wood: prev.wood - (recipe.woodCost ?? 0),
-        iron: prev.iron - (recipe.ironCost ?? 0),
-        stone: prev.stone - (recipe.stoneCost ?? 0),
-        refinementStones: prev.refinementStones - (recipe.refinementStonesCost ?? 0),
+        gold: prev.gold - recipe.goldCost * safeQty,
+        wood: prev.wood - (recipe.woodCost ?? 0) * safeQty,
+        iron: prev.iron - (recipe.ironCost ?? 0) * safeQty,
+        stone: prev.stone - (recipe.stoneCost ?? 0) * safeQty,
+        refinementStones: prev.refinementStones - (recipe.refinementStonesCost ?? 0) * safeQty,
         citadelWorkshopMaterials: nextMats,
         inventory: nextInventory,
         citadelChronicle: appendCitadelChronicle(
@@ -3429,20 +3482,21 @@ export default function App() {
           prev.day,
           recipe.kind === 'EQUIPMENT' ? `신화 병기 단조 · ${outputLabel}` : `공방 재료 정제 · ${outputLabel}`,
           recipe.kind === 'EQUIPMENT'
-            ? `치소 공방에서 [${outputLabel}]을(를) 단조해 보물 창고에 보관했습니다.`
-            : `치소 전용 재료 [${outputLabel}]을(를) 정제했습니다.`,
+            ? `치소 공방에서 [${outputLabel}] ${safeQty}점을 단조해 보물 창고에 보관했습니다.`
+            : `치소 전용 재료 [${outputLabel}] ${safeQty}회 정제를 완료했습니다.`,
           'GOOD'
         ),
       };
     });
     if (recipe.kind === 'EQUIPMENT' && recipe.outputItemTemplateId) {
       const itemName = ITEM_TEMPLATES[recipe.outputItemTemplateId]?.name ?? recipe.title;
-      return `신화 무기 [${itemName}] 단조 성공! 보물 창고에 지급되었습니다.`;
+      return `신화 무기 [${itemName}] ${safeQty}점 단조 성공! 보물 창고에 지급되었습니다.`;
     }
-    return `[${recipe.title}] 완료!`;
+    return `[${recipe.title}] ×${safeQty} 완료!`;
   };
 
-  const handleSynthesizeMilitaryBook = (fromGrade: 'LOW' | 'MID' | 'HIGH') => {
+  const handleSynthesizeMilitaryBook = (fromGrade: 'LOW' | 'MID' | 'HIGH', qty = 1) => {
+    const safeQty = Math.max(1, Math.min(100, Math.floor(qty)));
     const recipeMap = {
       LOW: { toGrade: 'MID' as const, goldCost: 120 },
       MID: { toGrade: 'HIGH' as const, goldCost: 240 },
@@ -3451,15 +3505,15 @@ export default function App() {
     const recipe = recipeMap[fromGrade];
     setSave((prev) => {
       const books = prev.droppedMilitaryBooks ?? { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 };
-      if ((books[fromGrade] ?? 0) < 3 || prev.gold < recipe.goldCost) return prev;
+      if ((books[fromGrade] ?? 0) < 3 * safeQty || prev.gold < recipe.goldCost * safeQty) return prev;
       playSfx('levelup');
       return {
         ...prev,
-        gold: prev.gold - recipe.goldCost,
+        gold: prev.gold - recipe.goldCost * safeQty,
         droppedMilitaryBooks: {
           ...books,
-          [fromGrade]: (books[fromGrade] ?? 0) - 3,
-          [recipe.toGrade]: (books[recipe.toGrade] ?? 0) + 1,
+          [fromGrade]: (books[fromGrade] ?? 0) - 3 * safeQty,
+          [recipe.toGrade]: (books[recipe.toGrade] ?? 0) + safeQty,
         },
       };
     });
@@ -6560,24 +6614,6 @@ export default function App() {
     return { ok: true, message: `신규 진형 [${fDef.name}] 해금 완료! 장수 육성에서 선택할 수 있습니다.` };
   };
 
-  const handlePullFormationGacha = (pullCount: 1 | 10): FormationGachaResult => {
-    const previewRes = rollFormationGacha({
-      pullCount,
-      gold: save.gold,
-      unlockedFormations: save.unlockedFormations ?? STARTER_UNLOCKED_FORMATIONS,
-      formationFragments: save.formationFragments ?? 0,
-    });
-    if (!previewRes.ok) return previewRes;
-    playSfx('combo');
-    setSave((prev) => ({
-      ...prev,
-      gold: previewRes.nextGold,
-      unlockedFormations: previewRes.nextUnlockedFormations,
-      formationFragments: previewRes.nextFormationFragments,
-    }));
-    return previewRes;
-  };
-
   const handleCraftFormationWithFragments = (
     fid: FormationId
   ): { ok: boolean; message: string } => {
@@ -8408,37 +8444,47 @@ export default function App() {
     });
   };
 
-  const handleBuySupply = (type: 'MANUAL' | 'WINE' | 'STONES') => {
+  const handleBuySupply = (type: 'MANUAL' | 'WINE' | 'STONES', qty = 1) => {
+    const safeQty = Math.max(1, Math.min(200, Math.floor(qty)));
     setSave((prev) => {
-      if (type === 'MANUAL' && prev.gold >= 220) {
+      if (type === 'MANUAL' && prev.gold >= 220 * safeQty) {
         playSfx('select');
-        return { ...prev, gold: prev.gold - 220, classManuals: prev.classManuals + 1 };
+        return {
+          ...prev,
+          gold: prev.gold - 220 * safeQty,
+          classManuals: prev.classManuals + safeQty,
+        };
       }
-      if (type === 'WINE' && prev.gold >= 180) {
+      if (type === 'WINE' && prev.gold >= 180 * safeQty) {
         playSfx('select');
-        return { ...prev, gold: prev.gold - 180, giftWine: prev.giftWine + 1 };
+        return { ...prev, gold: prev.gold - 180 * safeQty, giftWine: prev.giftWine + safeQty };
       }
-      if (type === 'STONES' && prev.gold >= 240) {
+      if (type === 'STONES' && prev.gold >= 240 * safeQty) {
         playSfx('select');
-        return { ...prev, gold: prev.gold - 240, refinementStones: prev.refinementStones + 3 };
+        return {
+          ...prev,
+          gold: prev.gold - 240 * safeQty,
+          refinementStones: prev.refinementStones + 3 * safeQty,
+        };
       }
       return prev;
     });
   };
 
-  const handleBuyHorseItem = (type: HorseItemType) => {
+  const handleBuyHorseItem = (type: HorseItemType, qty = 1) => {
     const def = HORSE_ITEM_DEFS[type];
     if (!def) return;
+    const safeQty = Math.max(1, Math.min(200, Math.floor(qty)));
     setSave((prev) => {
-      if (prev.gold < def.price) return prev;
+      if (prev.gold < def.price * safeQty) return prev;
       playSfx('select');
       const bag = normalizeHorseItems(prev.horseItems);
       return {
         ...prev,
-        gold: prev.gold - def.price,
+        gold: prev.gold - def.price * safeQty,
         horseItems: {
           ...bag,
-          [def.bagKey]: (bag[def.bagKey] ?? 0) + 1,
+          [def.bagKey]: (bag[def.bagKey] ?? 0) + safeQty,
         },
       };
     });
@@ -9035,10 +9081,11 @@ export default function App() {
   };
 
   const handleProduceCitadelOrbs = (
-    count: 1 | 5
+    count: number
   ): { ok: boolean; rolledGrades: OrbGrade[]; reason?: string } => {
+    const safeCount = Math.max(1, Math.min(999, Math.floor(count)));
     const res = produceCitadelOrbs({
-      count,
+      count: safeCount,
       gold: save.gold,
       wood: save.wood,
       iron: save.iron,
@@ -9054,11 +9101,11 @@ export default function App() {
     );
     playSfx(hasHigh ? 'levelup' : 'skill');
 
-    const needGold = ORB_CITADEL_CRAFT_COST.gold * count;
-    const needWood = ORB_CITADEL_CRAFT_COST.wood * count;
-    const needIron = ORB_CITADEL_CRAFT_COST.iron * count;
-    const needStone = ORB_CITADEL_CRAFT_COST.stone * count;
-    const summaryText = res.rolledGrades.map((g) => ORB_DEFS[g].name).join(', ');
+    const needGold = ORB_CITADEL_CRAFT_COST.gold * safeCount;
+    const needWood = ORB_CITADEL_CRAFT_COST.wood * safeCount;
+    const needIron = ORB_CITADEL_CRAFT_COST.iron * safeCount;
+    const needStone = ORB_CITADEL_CRAFT_COST.stone * safeCount;
+    const summaryText = res.rolledGrades.slice(0, 5).map((g) => ORB_DEFS[g].name).join(', ');
 
     setSave((prev) => {
       if (
@@ -9084,8 +9131,8 @@ export default function App() {
         citadelChronicle: appendCitadelChronicle(
           prev.citadelChronicle,
           prev.day,
-          `성혼보주 연성 (${count}회)`,
-          `연성단에서 [${summaryText}] 보주를 획득했습니다.`,
+          `성혼보주 연성 (${safeCount}회)`,
+          `연성단에서 [${summaryText}${res.rolledGrades.length > 5 ? ` 외 ${res.rolledGrades.length - 5}개` : ''}] 보주를 획득했습니다.`,
           hasHigh ? 'GOOD' : 'INFO'
         ),
       };
@@ -11059,6 +11106,42 @@ export default function App() {
                 />
               )}
 
+              {activeTab === 'SCENARIO' && (
+                <ScenarioView
+                  roster={save.roster}
+                  gold={save.gold}
+                  trainingTokens={save.trainingTokens ?? 0}
+                  trainingSupplies={save.trainingSupplies ?? {}}
+                  activeTrainingSupplyId={save.activeTrainingSupplyId ?? null}
+                  trainingBattlefieldClears={save.trainingBattlefieldClears ?? {}}
+                  trainingMasteryClaims={save.trainingMasteryClaims ?? []}
+                  saveSnapshot={save}
+                  compact={isPhoneViewport || isCompactLandscape}
+                  initialSubTab={scenarioInitialSubTab}
+                  subTabNonce={scenarioSubTabNonce}
+                  onLaunchTrainingBattle={handleLaunchTrainingBattle}
+                  onBuyTrainingSupply={handleBuyTrainingSupply}
+                  onSelectTrainingSupply={handleSelectTrainingSupply}
+                  onClaimBattlefieldMilestone={handleClaimBattlefieldMilestone}
+                  onLaunchWorldBossMission={(m) => {
+                    const rationDef = EXPEDITION_RATION_MODES[save.expeditionRationMode ?? 'STANDARD'];
+                    setSave((prev) => ({
+                      ...prev,
+                      food: Math.max(0, (prev.food ?? 0) - (rationDef?.foodCostPerBattle ?? 0)),
+                    }));
+                    playSfx('skill');
+                    setActiveBattle(randomizeMissionTerrainOnEntry(m));
+                  }}
+                  onClaimWorldBossMilestone={handleClaimWorldBossMilestone}
+                  onRecordDuelResult={handleRecordDuelResult}
+                  onOpenTrainingGround={(sub) => {
+                    setTrainingInitialSubTab(sub === 'SPARRING' ? 'SPARRING' : 'COURTYARD');
+                    setTrainingSubTabNonce((n) => n + 1);
+                    setActiveTab('TRAINING_GROUND');
+                  }}
+                />
+              )}
+
               {activeTab === 'ROSTER' && (
                 <HeroRosterView
                   roster={save.roster}
@@ -11172,14 +11255,22 @@ export default function App() {
                   onUpgradeConstellation={handleUpgradeHeroConstellation}
                   onOpenSkillCodex={() => setCodexTab('SKILLS')}
                   onOpenSkillGacha={() => {
-                    setArmorySkillGachaNonce((n) => n + 1);
-                    setActiveTab('ARMORY');
+                    setTrainingInitialSubTab('COURTYARD');
+                    setTrainingSubTabNonce((n) => n + 1);
+                    setActiveTab('TRAINING_GROUND');
                   }}
                   onOpenTreasureShop={() => {
                     setArmoryTreasureShopNonce((n) => n + 1);
                     setActiveTab('ARMORY');
                   }}
                   onOpenTrainingGround={() => setActiveTab('TRAINING_GROUND')}
+                  trainingTokens={save.trainingTokens ?? 0}
+                  formationFragments={save.formationFragments ?? 0}
+                  geukUnlockedFormations={save.geukUnlockedFormations ?? []}
+                  onUnlockFormation={handleUnlockFormation}
+                  onCraftFormationWithFragments={handleCraftFormationWithFragments}
+                  onUpgradeFormationDoctrine={handleUpgradeFormationDoctrine}
+                  onSetFormationGradeTier={handleSetFormationGradeTier}
                   formationDoctrineBooks={save.formationDoctrineBooks ?? 0}
                   formationDoctrineStates={save.formationDoctrineStates ?? {}}
                   onAcquireAttrKeywords={handleAcquireAttrKeywords}
@@ -11404,9 +11495,16 @@ export default function App() {
                   onRecordDuelResult={handleRecordDuelResult}
                   onBuyTrainingMarketBox={handleBuyTrainingMarketBox}
                   onExchangeTrainingMarketCurrency={handleExchangeTrainingMarketCurrency}
+                  initialSubTab={trainingInitialSubTab}
+                  subTabNonce={trainingSubTabNonce}
                   onBackToCitadel={() => setActiveTab('CITADEL')}
                   onOpenHeroRoster={() => setActiveTab('ROSTER')}
                   onOpenExpedition={() => setActiveTab('EXPEDITION')}
+                  onOpenScenario={(sub) => {
+                    setScenarioInitialSubTab(sub ?? 'SPECIAL_BATTLEFIELD');
+                    setScenarioSubTabNonce((n) => n + 1);
+                    setActiveTab('SCENARIO');
+                  }}
                 />
               )}
 
@@ -11418,21 +11516,14 @@ export default function App() {
                   inventory={save.inventory}
                   storedSkillBooks={save.storedSkillBooks ?? {}}
                   gradeSlotItems={normalizeGradeSlotItems(save.gradeSlotItems)}
-                  horseItems={save.horseItems ?? normalizeHorseItems(undefined)}
                   orbBag={save.orbBag ?? normalizeOrbBag()}
                   rouletteFeaturedItemIds={save.rouletteFeaturedItemIds}
                   droppedMilitaryBooks={save.droppedMilitaryBooks}
-                  unlockedFormations={save.unlockedFormations ?? STARTER_UNLOCKED_FORMATIONS}
-                  formationFragments={save.formationFragments ?? 0}
-                  openSkillGachaNonce={armorySkillGachaNonce}
                   openTreasureShopNonce={armoryTreasureShopNonce}
                   compact={isPhoneViewport || isCompactLandscape}
                   onBuyItem={handleBuyItem}
-                  onBuySupply={handleBuySupply}
-                  onBuyHorseItem={handleBuyHorseItem}
                   onBuyHonorBundle={handleBuyHonorBundle}
                   onSpinRoulette={handleSpinRoulette}
-                  onPullFormationGacha={handlePullFormationGacha}
                   onOpenWarehouseSkillBooks={() => {
                     setWarehouseTab('SKILL_BOOKS');
                     setActiveTab('WAREHOUSE');
@@ -11487,7 +11578,7 @@ export default function App() {
       {isPortraitPhone && save.started && !activeBattle && (
         <nav
           data-testid="mobile-bottom-nav"
-          className="shrink-0 grid grid-cols-9 border-t border-[#4B3926] bg-[#14100C] z-30 pb-[env(safe-area-inset-bottom)]"
+          className="shrink-0 grid grid-cols-5 border-t border-[#4B3926] bg-[#14100C] z-30 pb-[env(safe-area-inset-bottom)]"
         >
           {NAV_ITEMS.map((item) => {
             const active = activeTab === item.id;

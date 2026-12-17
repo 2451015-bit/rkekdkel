@@ -263,7 +263,7 @@ export const STRATEGY_TECH_DEFS: StrategyTechDef[] = [
     tier: 6,
     title: '신속 행군',
     hanja: '迅速行軍',
-    portraitUrl: '/src/assets/images/tr_horse_chitu_1795968394128.jpg',
+    portraitUrl: '/src/assets/images/tr_horse_chitu_full_1797428629669.jpg',
     statAttribute: '회피 · 기동',
     description: '기동 진군과 회피 기동 훈련으로 적의 공격을 흘려보냅니다.',
     effectPerLevelLabel: '전군 회피 +4% (Lv.2 이상 시 이동력 +1)',

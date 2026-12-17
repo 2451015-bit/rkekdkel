@@ -12014,7 +12014,7 @@ function pickWeightedOrbGrade(
 }
 
 export function produceCitadelOrbs(params: {
-  count: 1 | 5;
+  count: number;
   gold: number;
   wood: number;
   iron: number;
@@ -12033,10 +12033,11 @@ export function produceCitadelOrbs(params: {
   nextOrbBag: OrbBag;
 } {
   const { count, gold, wood, iron, stone, buildings, orbBag, rng = Math.random } = params;
-  const needGold = ORB_CITADEL_CRAFT_COST.gold * count;
-  const needWood = ORB_CITADEL_CRAFT_COST.wood * count;
-  const needIron = ORB_CITADEL_CRAFT_COST.iron * count;
-  const needStone = ORB_CITADEL_CRAFT_COST.stone * count;
+  const safeCount = Math.max(1, Math.min(999, Math.floor(count)));
+  const needGold = ORB_CITADEL_CRAFT_COST.gold * safeCount;
+  const needWood = ORB_CITADEL_CRAFT_COST.wood * safeCount;
+  const needIron = ORB_CITADEL_CRAFT_COST.iron * safeCount;
+  const needStone = ORB_CITADEL_CRAFT_COST.stone * safeCount;
 
   if (gold < needGold || wood < needWood || iron < needIron || stone < needStone) {
     return {
@@ -12062,7 +12063,7 @@ export function produceCitadelOrbs(params: {
 
   const nextBag = normalizeOrbBag(orbBag);
   const rolledGrades: OrbGrade[] = [];
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < safeCount; i++) {
     const grade = pickWeightedOrbGrade(weightMap, rng);
     rolledGrades.push(grade);
     nextBag[grade] += 1;

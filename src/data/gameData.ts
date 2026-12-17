@@ -10599,7 +10599,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     weaponType: 'HORSE',
     equipmentCategory: 'HORSE',
     rarity: 'LEGENDARY',
-    imageUrl: '/src/assets/images/tr_horse_chitu_1795968394128.jpg',
+    imageUrl: '/src/assets/images/tr_horse_chitu_full_1797428629669.jpg',
     elementAffinity: 'FIRE',
     grantedSkillIds: ['hrs_chitu_charge_skill'],
     treasureSkills: [
@@ -10683,7 +10683,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     weaponType: 'HORSE',
     equipmentCategory: 'HORSE',
     rarity: 'EPIC',
-    imageUrl: '',
+    imageUrl: '/src/assets/images/tr_horse_dilu_1797428630539.jpg',
     elementAffinity: 'WATER',
     grantedSkillIds: ['hrs_dilu_leap_skill'],
     treasureSkills: [
@@ -10725,7 +10725,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     weaponType: 'HORSE',
     equipmentCategory: 'HORSE',
     rarity: 'EPIC',
-    imageUrl: '',
+    imageUrl: '/src/assets/images/tr_horse_jueying_1797428631420.jpg',
     elementAffinity: 'METAL',
     grantedSkillIds: ['hrs_jueying_dash'],
     treasureSkills: [
@@ -10767,7 +10767,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     weaponType: 'HORSE',
     equipmentCategory: 'HORSE',
     rarity: 'RARE',
-    imageUrl: '',
+    imageUrl: '/src/assets/images/tr_horse_fergana_1797428630164.jpg',
     elementAffinity: 'EARTH',
     grantedSkillIds: ['hrs_fergana_trample'],
     treasureSkills: [
@@ -11361,7 +11361,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     equipmentCategory: 'HORSE',
     rarity: 'MYTHIC',
     craftOnly: true,
-    imageUrl: '',
+    imageUrl: '/src/assets/images/tr_horse_celestial_dragon_1797428629541.jpg',
     elementAffinity: 'METAL',
     grantedSkillIds: ['hrs_mythic_celestial_rush'],
     treasureSkills: [

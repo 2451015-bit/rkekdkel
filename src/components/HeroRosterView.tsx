@@ -244,6 +244,13 @@ export interface HeroRosterViewProps {
   clearedDifficulties?: number[];
   highestTowerFloor?: number;
   strategyTechLevels?: Record<string, number>;
+  trainingTokens?: number;
+  formationFragments?: number;
+  geukUnlockedFormations?: FormationId[];
+  onUnlockFormation?: (fid: FormationId) => { ok: boolean; message: string };
+  onCraftFormationWithFragments?: (fid: FormationId) => { ok: boolean; message: string };
+  onUpgradeFormationDoctrine?: (fid: FormationId) => void;
+  onSetFormationGradeTier?: (fid: FormationId, grade: FormationGradeTier) => { ok: boolean; message: string };
   onTranscendAwakenHero?: (heroId: string) => { ok: boolean; message: string };
 }
 
@@ -292,7 +299,9 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   formationSlots,
   formationLevels,
   gold,
+  wood,
   iron = 0,
+  stone,
   stones,
   classManuals = 0,
   promotionSeals,
@@ -379,6 +388,13 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   clearedDifficulties = [],
   highestTowerFloor = 0,
   strategyTechLevels = {},
+  trainingTokens = 0,
+  formationFragments = 0,
+  geukUnlockedFormations = [],
+  onUnlockFormation,
+  onCraftFormationWithFragments,
+  onUpgradeFormationDoctrine,
+  onSetFormationGradeTier,
   onTranscendAwakenHero,
 }) => {
   const {
@@ -1166,6 +1182,12 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                   warArts={warArts}
                   commandSeals={commandSeals}
                   horses={horses}
+                  gold={gold}
+                  wood={wood}
+                  stone={stone}
+                  trainingTokens={trainingTokens}
+                  formationFragments={formationFragments}
+                  geukUnlockedFormations={geukUnlockedFormations}
                   compact={compact}
                   compactLandscape={compactLandscape}
                   feedback={formationFeedback}
@@ -1174,6 +1196,10 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                   onSetFormationAcquisitionSlot={onSetFormationAcquisitionSlot}
                   onTrainFormationDoctrine={onTrainFormationDoctrine}
                   onCycleFormationDoctrineVariant={onCycleFormationDoctrineVariant}
+                  onUnlockFormation={onUnlockFormation}
+                  onCraftFormationWithFragments={onCraftFormationWithFragments}
+                  onUpgradeFormationDoctrine={onUpgradeFormationDoctrine}
+                  onSetFormationGradeTier={onSetFormationGradeTier}
                   onOpenSquadModal={() => setShowSquadModal(true)}
                   onOpenEquipSlot={(slot) => setEquippingSlot(slot)}
                   onAutoEquipHeroGear={onAutoEquipHeroGear}
