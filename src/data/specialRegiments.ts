@@ -23,7 +23,7 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
         name: '청주군',
         hanja: '靑州軍',
         commanderHint: '조조 직속 정예 보병',
-        imageUrl: '/src/assets/images/troop_unit_spear_guard_1795879317662.jpg',
+        imageUrl: '/src/assets/images/cheongju_manhwa_portrait_1797473556064.jpg',
         suitability: '적합: 의병 · 반격 유파',
         troopFamilyLabel: '전열 창방진',
         systemRole: '전선 유지 · 아군 엄호 · 반격 제압',

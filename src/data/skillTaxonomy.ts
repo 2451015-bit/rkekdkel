@@ -114,6 +114,8 @@ export const SKILL_CRIT_BONUS_MAP: Record<string, number> = {
   awk_hwaryeonhui_vermilion_rebirth: 18,
   hrs_cheonma_ganggung: 16,
   hrs_cheonma_bunsa: 15,
+  awk_xuchu_paladin_crusade_judgment: 15,
+  wpn_paladin_oath_smite: 14,
 };
 
 export const EXTRA_EFFECTS_BY_SKILL_ID: Record<string, SkillExtraEffect[]> = {
@@ -489,6 +491,25 @@ export const EXTRA_EFFECTS_BY_SKILL_ID: Record<string, SkillExtraEffect[]> = {
     { kind: 'SCORCH_TILE', preserveProtected: true },
     { kind: 'SELF_HEAL_PCT', pct: 0.16, minAmt: 16, popupLabel: '주작 재생' },
     { kind: 'SELF_STATUS', status: 'ATK_UP', turns: 2, popupLabel: '화신 각성' },
+  ],
+  sig_xuchu_paladin_oath_hammer: [
+    { kind: 'DISPEL_ENEMY_BUFFS' },
+    { kind: 'SELF_STATUS', status: 'SHIELD', turns: 2, popupLabel: '강철 서약' },
+    { kind: 'ALLY_HEAL_PCT', pct: 0.1, minAmt: 12, radius: 1, targetScope: 'AROUND_CASTER', popupLabel: '전열 결속' },
+  ],
+  awk_xuchu_paladin_crusade_judgment: [
+    { kind: 'ENEMY_STATUS', status: 'MORALE_DOWN', turns: 2 },
+    { kind: 'SELF_STATUS', status: 'DEF_UP', turns: 2, popupLabel: '판금 철벽' },
+    { kind: 'ALLY_STATUS', status: 'SHIELD', turns: 2, radius: 1, targetScope: 'AROUND_CASTER', popupLabel: '서약 방패' },
+    { kind: 'SELF_HEAL_PCT', pct: 0.18, minAmt: 18, popupLabel: '성약 투지' },
+  ],
+  wpn_paladin_oath_smite: [
+    { kind: 'SELF_HEAL_PCT', pct: 0.08, minAmt: 10, popupLabel: '전추 쇄격' },
+  ],
+  arm_paladin_crusade_aegis: [
+    { kind: 'ALLY_STATUS', status: 'DEF_UP', turns: 2, targetScope: 'AFFECTED' },
+    { kind: 'SELF_STATUS', status: 'SHIELD', turns: 2, popupLabel: '판금 방벽' },
+    { kind: 'CLEANSE_ALLY', mode: 'ONE' },
   ],
 };
 

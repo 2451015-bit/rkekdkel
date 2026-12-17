@@ -63,6 +63,7 @@ import {
   WeatherType,
   NationalMilitaryState,
   NationalPolicyId,
+  PaladinSanctuaryState,
 } from '../types/game';
 import {
   getTranscendentAwakeningBonuses,
@@ -123,6 +124,7 @@ import {
   getHeroHorseGrantedSkillIds,
   getHeroSpecialRegimentSkillIds,
   getHeroStrategicFlagSkillIds,
+  getPaladinSanctuaryBonuses,
   getHyeonmuRearGuardForUnit,
   getReachableTiles,
   getSkillEffectiveSpCost,
@@ -296,6 +298,7 @@ export interface SimPartyPreset {
   nationalPolicyId?: NationalPolicyId;
   nationalMilitary?: NationalMilitaryState;
   food?: number;
+  paladinSanctuary?: PaladinSanctuaryState;
 }
 
 export type SimTier =
@@ -738,7 +741,9 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       nationalPolicyId: preset.nationalPolicyId,
       nationalMilitary: preset.nationalMilitary,
       food: preset.food,
+      paladinSanctuary: preset.paladinSanctuary,
     });
+    const paladinBonuses = getPaladinSanctuaryBonuses(preset.paladinSanctuary, slot.heroId);
     const transAwakening = getTranscendentAwakeningBonuses(hero.transcendentAwakening);
     const natMilMods =
       preset.nationalMilitary || preset.nationalPolicyId
@@ -860,6 +865,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         (slot.heroId === 'suyeonhwa' && getGongsunMasterRank(hero) >= 2 ? 15 : 0) +
         (guojiaRejuv.active ? 12 : 0) +
         transAwakening.startSp +
+        paladinBonuses.startSp +
         (natMilMods?.startSp ?? 0)
     );
     const initialStatuses: BattleUnit['statuses'] = [];
@@ -876,6 +882,11 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       equippedArmorTemplateId === 'arm_xuanhuang_sacred_plate'
     ) {
       pushSimStatus('DEF_UP', 2);
+    }
+    if (paladinBonuses.active) {
+      if (paladinBonuses.vowId === 'OATH_GUARDIAN') pushSimStatus('SHIELD', 2);
+      else if (paladinBonuses.vowId === 'OATH_RETRIBUTION') pushSimStatus('ATK_UP', 2);
+      else if (paladinBonuses.vowId === 'OATH_BULWARK') pushSimStatus('DEF_UP', 2);
     }
     if (readinessStanceId === 'IRON_PHALANX') {
       pushSimStatus('DEF_UP', 2);
@@ -1010,6 +1021,12 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       castleArmorPiercePct: castleBuffs.armorPiercePct ?? 0,
       debuffMitigation: unitDebuffMitigation,
       transcendentTier: transAwakening.tier,
+      ...(paladinBonuses.active
+        ? {
+            paladinVowId: paladinBonuses.vowId,
+            paladinSanctuaryLevel: paladinBonuses.consecrationLevel,
+          }
+        : {}),
       ...(emblemSummary && emblemSummary.equippedDefs.length > 0
         ? {
             masterEmblemIds: emblemSummary.equippedDefs.map((e) => e.def.id),

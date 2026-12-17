@@ -65,6 +65,8 @@ import {
   isMasterEligibleHero,
   makePairKey,
   randomizeMissionTerrainOnEntry,
+  PALADIN_SANCTUARY_MAX_LEVEL,
+  PALADIN_SANCTUARY_VOWS,
 } from './data/gameData';
 import {
   MASTER_EMBLEM_MAP,
@@ -243,6 +245,8 @@ import {
   NationalPolicyId,
   NationalTaxRateTier,
   ProvinceControlState,
+  PaladinSanctuaryState,
+  PaladinVowId,
 } from './types/game';
 import {
   ensureThreeSuppressionAffixes,
@@ -501,6 +505,10 @@ import {
   evaluateThreeExcellencies,
   normalizeThreeExcellencies,
   promoteThreeExcellencyRank,
+  createDefaultPaladinSanctuaryState,
+  normalizePaladinSanctuaryState,
+  getPaladinSanctuaryUpgradeCost,
+  getPaladinSanctuaryVowDef,
 } from './utils/combatMath';
 import { playSfx, setSoundMuted } from './utils/sound';
 import { CitadelTab, CitadelView } from './components/CitadelView';
@@ -545,7 +553,7 @@ const NAV_ITEMS: { id: NavTab; label: string; compactLabel: string; icon: React.
   { id: 'ROSTER', label: '장수 육성', compactLabel: '장수', icon: <Users className="w-4 h-4" /> },
   { id: 'WAREHOUSE', label: '창고', compactLabel: '창고', icon: <Package className="w-4 h-4" /> },
   { id: 'INTERACTION', label: '인연 교류', compactLabel: '인연', icon: <HeartHandshake className="w-4 h-4" /> },
-  { id: 'TROOP_HALL', label: '병종·신기', compactLabel: '신기', icon: <Shield className="w-4 h-4" /> },
+  { id: 'TROOP_HALL', label: '병영', compactLabel: '병영', icon: <Shield className="w-4 h-4" /> },
   { id: 'TRAINING_GROUND', label: '연무장', compactLabel: '연무', icon: <Target className="w-4 h-4" /> },
   { id: 'ARMORY', label: '상점', compactLabel: '상점', icon: <Store className="w-4 h-4" /> },
   { id: 'ENCYCLOPEDIA', label: '백과사전', compactLabel: '백과', icon: <BookOpen className="w-4 h-4" /> },
@@ -785,6 +793,7 @@ function createEmptySave(): GameSaveState {
     commandSeals: normalizeCommandSeals({}),
     masterEmblems: normalizeMasterEmblemsState(undefined),
     specialTalismans: normalizeSpecialTalismansState(undefined),
+    paladinSanctuary: createDefaultPaladinSanctuaryState(),
     horses: [
       createRandomBasicHorse({
         id: 'horse_starter_1',
@@ -1873,6 +1882,7 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
         ? parsed.transcendentTrialsCleared.filter((s): s is string => typeof s === 'string')
         : [],
       lastDailyLedger: parsed.lastDailyLedger,
+      paladinSanctuary: normalizePaladinSanctuaryState(parsed.paladinSanctuary),
     };
 
     merged.nationalMilitary = normalizeNationalMilitary({
@@ -4012,6 +4022,179 @@ export default function App() {
       };
     });
     return result;
+  };
+
+  // ============================================================
+  // 성약 신기 제단 · 이계 성기사 허저 전용 신기 핸들러
+  // ============================================================
+  const handleUnlockPaladinSanctuary = (): { ok: boolean; message: string } => {
+    const cur = normalizePaladinSanctuaryState(save.paladinSanctuary);
+    if (cur.unlocked) {
+      return { ok: false, message: '성약 신기 제단은 이미 봉헌 개방되었습니다.' };
+    }
+    if (!save.roster.xuchu_paladin) {
+      return { ok: false, message: '이계 특별장수 [허저(팔라딘)]을 먼저 등용해야 성약 신기를 개방할 수 있습니다.' };
+    }
+    const goldCost = 600;
+    const stoneCost = 10;
+    const ironCost = 20;
+    if (save.gold < goldCost || save.refinementStones < stoneCost || save.iron < ironCost) {
+      return {
+        ok: false,
+        message: `제단 봉헌에는 은화 ${goldCost} · 연마석 ${stoneCost} · 철광석 ${ironCost}이 필요합니다.`,
+      };
+    }
+    playSfx('levelup');
+    setSave((prev) => {
+      const latest = normalizePaladinSanctuaryState(prev.paladinSanctuary);
+      if (latest.unlocked || !prev.roster.xuchu_paladin) return prev;
+      if (prev.gold < goldCost || prev.refinementStones < stoneCost || prev.iron < ironCost) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - goldCost,
+        refinementStones: prev.refinementStones - stoneCost,
+        iron: prev.iron - ironCost,
+        paladinSanctuary: {
+          ...latest,
+          unlocked: true,
+          consecrationLevel: 1,
+          activeVowId: latest.activeVowId ?? PALADIN_SANCTUARY_VOWS[0].id,
+        },
+      };
+    });
+    return {
+      ok: true,
+      message: '성약 신기 제단 봉헌 완료! 허저(팔라딘)의 현실 기사도 맹세와 신기 성유물 단조가 개방되었습니다.',
+    };
+  };
+
+  const handleUpgradePaladinSanctuary = (): { ok: boolean; message: string } => {
+    const cur = normalizePaladinSanctuaryState(save.paladinSanctuary);
+    if (!cur.unlocked) {
+      return { ok: false, message: '먼저 성약 신기 제단을 봉헌 개방해 주세요.' };
+    }
+    if (cur.consecrationLevel >= PALADIN_SANCTUARY_MAX_LEVEL) {
+      return { ok: false, message: `이미 최고 성약 단계(Lv.${PALADIN_SANCTUARY_MAX_LEVEL})에 도달했습니다.` };
+    }
+    const cost = getPaladinSanctuaryUpgradeCost(cur.consecrationLevel);
+    if (save.gold < cost.gold || save.refinementStones < cost.stones || save.iron < cost.iron) {
+      return {
+        ok: false,
+        message: `승급에는 은화 ${cost.gold} · 연마석 ${cost.stones} · 철광석 ${cost.iron}이 필요합니다.`,
+      };
+    }
+    const nextLv = cur.consecrationLevel + 1;
+    playSfx('combo');
+    setSave((prev) => {
+      const latest = normalizePaladinSanctuaryState(prev.paladinSanctuary);
+      if (!latest.unlocked || latest.consecrationLevel >= PALADIN_SANCTUARY_MAX_LEVEL) return prev;
+      const need = getPaladinSanctuaryUpgradeCost(latest.consecrationLevel);
+      if (prev.gold < need.gold || prev.refinementStones < need.stones || prev.iron < need.iron) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - need.gold,
+        refinementStones: prev.refinementStones - need.stones,
+        iron: prev.iron - need.iron,
+        paladinSanctuary: {
+          ...latest,
+          consecrationLevel: latest.consecrationLevel + 1,
+          oathExp: (latest.oathExp ?? 0) + 100,
+        },
+      };
+    });
+    return {
+      ok: true,
+      message: `성약 신기 축성 Lv.${nextLv} 달성! 허저(팔라딘)의 맹세 위력과 장비 단조 권한이 강화되었습니다.`,
+    };
+  };
+
+  const handleSelectPaladinVow = (vowId: PaladinVowId): { ok: boolean; message: string } => {
+    const cur = normalizePaladinSanctuaryState(save.paladinSanctuary);
+    if (!cur.unlocked) {
+      return { ok: false, message: '먼저 성약 신기 제단을 봉헌 개방해 주세요.' };
+    }
+    const vowDef = getPaladinSanctuaryVowDef(vowId);
+    playSfx('select');
+    setSave((prev) => {
+      const latest = normalizePaladinSanctuaryState(prev.paladinSanctuary);
+      if (!latest.unlocked) return prev;
+      return {
+        ...prev,
+        paladinSanctuary: {
+          ...latest,
+          activeVowId: vowDef.id,
+        },
+      };
+    });
+    return {
+      ok: true,
+      message: `[${vowDef.name}] 태세로 전환했습니다. (${vowDef.subtitle})`,
+    };
+  };
+
+  const handleForgePaladinRelic = (templateId: string): { ok: boolean; message: string } => {
+    const cur = normalizePaladinSanctuaryState(save.paladinSanctuary);
+    if (!cur.unlocked) {
+      return { ok: false, message: '먼저 성약 신기 제단을 봉헌 개방해 주세요.' };
+    }
+    const tpl = ITEM_TEMPLATES[templateId];
+    if (!tpl || (templateId !== 'wpn_paladin_oath_hammer' && templateId !== 'arm_paladin_crusade_plate')) {
+      return { ok: false, message: '단조할 수 없는 성약 장비입니다.' };
+    }
+    const reqLv = templateId === 'wpn_paladin_oath_hammer' ? 2 : 3;
+    if (cur.consecrationLevel < reqLv) {
+      return {
+        ok: false,
+        message: `${tpl.name} 단조에는 성약 축성 Lv.${reqLv} 이상이 필요합니다.`,
+      };
+    }
+    const alreadyOwned =
+      cur.forgedRelicIds.includes(templateId) ||
+      save.inventory.some((it) => it.templateId === templateId);
+    if (alreadyOwned) {
+      return { ok: false, message: `${tpl.name}은(는) 이미 단조하여 보유 중입니다.` };
+    }
+    const goldCost = templateId === 'wpn_paladin_oath_hammer' ? 1200 : 1400;
+    const ironCost = templateId === 'wpn_paladin_oath_hammer' ? 40 : 50;
+    const stoneCost = templateId === 'wpn_paladin_oath_hammer' ? 12 : 16;
+    if (save.gold < goldCost || save.iron < ironCost || save.refinementStones < stoneCost) {
+      return {
+        ok: false,
+        message: `단조에는 은화 ${goldCost} · 철광석 ${ironCost} · 연마석 ${stoneCost}이 필요합니다.`,
+      };
+    }
+    playSfx('combo');
+    setSave((prev) => {
+      const latest = normalizePaladinSanctuaryState(prev.paladinSanctuary);
+      if (!latest.unlocked || latest.consecrationLevel < reqLv) return prev;
+      if (
+        latest.forgedRelicIds.includes(templateId) ||
+        prev.inventory.some((it) => it.templateId === templateId)
+      ) {
+        return prev;
+      }
+      if (prev.gold < goldCost || prev.iron < ironCost || prev.refinementStones < stoneCost) return prev;
+      const nextItem: InventoryItem = {
+        instanceId: `paladin_${templateId}_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+        templateId,
+        upgradeLevel: 0,
+      };
+      return {
+        ...prev,
+        gold: prev.gold - goldCost,
+        iron: prev.iron - ironCost,
+        refinementStones: prev.refinementStones - stoneCost,
+        inventory: [...prev.inventory, nextItem],
+        paladinSanctuary: {
+          ...latest,
+          forgedRelicIds: Array.from(new Set([...latest.forgedRelicIds, templateId])),
+        },
+      };
+    });
+    return {
+      ok: true,
+      message: `영웅 등급 신기 [${tpl.name}] 단조 완료! 창고 또는 장수 육성에서 허저(팔라딘)에게 장착할 수 있습니다.`,
+    };
   };
 
   const handleUnlockMasterEmblem = (emblemId: string): { ok: boolean; message: string } => {
@@ -10876,6 +11059,7 @@ export default function App() {
               unlockedFormations={save.unlockedFormations ?? STARTER_UNLOCKED_FORMATIONS}
               nationalPolicyId={save.nationalPolicyId}
               nationalMilitary={save.nationalMilitary}
+              paladinSanctuary={save.paladinSanctuary}
               compact={isPhoneViewport}
               compactLandscape={isCompactLandscape}
               forcedLandscape={forcedLandscape}
@@ -11285,6 +11469,7 @@ export default function App() {
                   highestTowerFloor={save.highestTowerFloor}
                   strategyTechLevels={save.strategyTechLevels}
                   onTranscendAwakenHero={handleTranscendAwakenHero}
+                  paladinSanctuary={save.paladinSanctuary}
                 />
               )}
 
@@ -11405,6 +11590,12 @@ export default function App() {
                   onRerollCommandSealAffixes={handleRerollCommandSealAffixes}
                   onAwakenExtremeFlag={handleAwakenExtremeFlag}
                   onAwakenExtremeCommandSeal={handleAwakenExtremeCommandSeal}
+                  iron={save.iron}
+                  paladinSanctuary={save.paladinSanctuary}
+                  onUnlockPaladinSanctuary={handleUnlockPaladinSanctuary}
+                  onUpgradePaladinSanctuary={handleUpgradePaladinSanctuary}
+                  onSelectPaladinVow={handleSelectPaladinVow}
+                  onForgePaladinRelic={handleForgePaladinRelic}
                 />
               )}
 

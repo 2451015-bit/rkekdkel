@@ -36,6 +36,7 @@ import {
   Bell,
   Layers,
   Landmark,
+  Utensils,
 } from 'lucide-react';
 import {
   BACKDROP_BANQUET_HALL,
@@ -137,8 +138,9 @@ import {
 } from '../types/game';
 import { computeNationalOverview } from '../systems/simulation/dailyTurnSystem';
 import { CitadelGovernancePanel } from './CitadelGovernancePanel';
-import { CitadelEconomyPanel } from './CitadelEconomyPanel';
+import { CitadelEconomyPanel, EconomySubTab } from './CitadelEconomyPanel';
 import { CitadelCraftPanel } from './CitadelCraftPanel';
+import { CraftFieldId } from '../systems/items/itemTypes';
 import { formatRewardBundleLabel } from '../data/progressionData';
 import {
   CITADEL_DIPLOMACY_ACTIONS,
@@ -733,6 +735,9 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
     template: ItemTemplate;
     skillId?: string;
   } | null>(null);
+  const [economyInitialSubTab, setEconomyInitialSubTab] = useState<EconomySubTab>('CHISO_SHOP');
+  const [economyInitialCraftField, setEconomyInitialCraftField] = useState<CraftFieldId>('FOOD');
+  const [economyJumpNonce, setEconomyJumpNonce] = useState(0);
 
   const ownedTemplateCounts = useMemo(() => {
     const map: Record<string, number> = {};
@@ -1039,6 +1044,14 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   const jumpToDetailTab = (tab: CitadelTab) => {
     setChisoViewMode('DETAIL');
     setActiveTab(tab);
+  };
+
+  const jumpToEconomy = (subTab: EconomySubTab, craftField: CraftFieldId = 'FOOD') => {
+    setEconomyInitialSubTab(subTab);
+    setEconomyInitialCraftField(craftField);
+    setEconomyJumpNonce((n) => n + 1);
+    setChisoViewMode('DETAIL');
+    setActiveTab('ECONOMY');
   };
 
   const renderChisoModals = () => (
@@ -1401,6 +1414,15 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                   >
                     <BookOpen className="w-3 h-3 text-[#5ED098]" />
                     <span>도감</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="chiso-quick-kitchen"
+                    onClick={() => jumpToEconomy('LIFE_CRAFT', 'FOOD')}
+                    className="px-2 @xl:px-2.5 py-1 rounded bg-[#2B2016]/92 hover:bg-[#3F2E1F] border border-[#8C6A3D] text-[11px] font-bold text-[#F5D689] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer shadow"
+                  >
+                    <Utensils className="w-3 h-3 text-[#E5B85C]" />
+                    <span>요리·연회</span>
                   </button>
                 </div>
               </div>
@@ -1901,11 +1923,27 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                     {castleRankInfo.current.subtitle} · {govMetrics.seasonInfo.edictName}:{' '}
                     <span className="text-[#FFE08C] font-semibold">{govMetrics.seasonInfo.bonusLabel}</span>
                   </span>
+                  {fullSave?.itemEconomy && day <= fullSave.itemEconomy.banquetBuffUntilDay && (
+                    <span className="px-2 py-0.5 rounded bg-[#183324] border border-[#3E8B63] text-[10.5px] font-bold text-[#8FEBC0] whitespace-nowrap">
+                      연회 사기 +{fullSave.itemEconomy.banquetMoraleBonus}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              {fullSave && onCraftLifeItem && (
+                <button
+                  type="button"
+                  data-testid="citadel-kitchen-shortcut"
+                  onClick={() => jumpToEconomy('LIFE_CRAFT', 'FOOD')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] @xl:text-xs font-extrabold transition-all whitespace-nowrap shrink-0 bg-[#2C2014] hover:bg-[#3D2C1B] text-[#F5D689] border border-[#8C6A3D] cursor-pointer shadow"
+                >
+                  <Utensils className="w-3.5 h-3.5 text-[#E5B85C]" />
+                  <span>요리·생활공방</span>
+                </button>
+              )}
               {onOperateAllCitadelFacilities && (
                 <button
                   type="button"
@@ -5216,6 +5254,9 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
       {activeTab === 'ECONOMY' && fullSave && onBuyChisoItem && onCraftLifeItem && onBuyRegionalItem && onSellRegionalItem && onListAuctionItem && onBidAuctionItem && onBuyoutAuctionItem && onCancelAuctionListing && (
         <CitadelEconomyPanel
           save={fullSave}
+          initialSubTab={economyInitialSubTab}
+          initialCraftField={economyInitialCraftField}
+          jumpNonce={economyJumpNonce}
           onBuyChisoItem={onBuyChisoItem}
           onCraftLifeItem={onCraftLifeItem}
           onBuyRegionalItem={onBuyRegionalItem}

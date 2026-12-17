@@ -16,6 +16,9 @@ import {
   HISTORICAL_BONDS,
   ITEM_TEMPLATES,
   MASTER_ELIGIBLE_HERO_IDS,
+  PALADIN_SANCTUARY_IMAGE,
+  PALADIN_SANCTUARY_MAX_LEVEL,
+  PALADIN_SANCTUARY_VOWS,
   SKILLS,
   TROOP_CLASSES,
   createInitialBonds,
@@ -50,6 +53,7 @@ import {
   THREE_EXCELLENCY_DEFS,
   appointThreeExcellency,
   calculateHeroCoreAndDerived,
+  createDefaultPaladinSanctuaryState,
   createDefaultThreeExcellencies,
   evaluateAndApplyUnitStatus,
   evaluateEquipmentSetResonance,
@@ -63,9 +67,13 @@ import {
   getBuildingUpgradeCost,
   getCastleGlobalBuffs,
   getHeroPassiveSkillBonuses,
+  getPaladinSanctuaryBonuses,
+  getPaladinSanctuaryUpgradeCost,
+  getPaladinSanctuaryVowDef,
   getReachableTiles,
   getSquadSynergySummary,
   isHpAtOrBelowPct,
+  normalizePaladinSanctuaryState,
   normalizeThreeExcellencies,
   previewAttackDamage,
   promoteThreeExcellencyRank,
@@ -799,10 +807,10 @@ test('9. Unified Combo AI evaluates all 32 COMBO_SKILLS consistently between Bat
 test('10. Legacy save import, equipment-skill isolation, and protected data invariants remain intact', () => {
   // Protected counts check
   const audit = auditSkillDuplicationSummary(SKILLS, COMBO_SKILLS);
-  assert.equal(audit.totalSkillsRecordCount, 299);
+  assert.equal(audit.totalSkillsRecordCount, 303);
   assert.equal(audit.totalComboSkillsCount, 32);
-  assert.equal(audit.totalCombinedCount, 331);
-  assert.equal(audit.heroUniquePreservedCount, 188);
+  assert.equal(audit.totalCombinedCount, 335);
+  assert.equal(audit.heroUniquePreservedCount, 190);
   assert.equal(audit.regimentPreservedCount, 32);
   assert.equal(audit.exactIdenticalTotalCount, 0);
   assert.equal(audit.generalExactDuplicateGroups.length, 0);
@@ -813,7 +821,7 @@ test('10. Legacy save import, equipment-skill isolation, and protected data inva
   assert.equal(WAR_ARTS.length, 9);
   assert.equal(COMMAND_SEALS.length, 9);
   const equipSkillCount = Object.values(SKILLS).filter((s) => s.acquisitionSource === 'EQUIPMENT').length;
-  assert.equal(equipSkillCount, 70);
+  assert.equal(equipSkillCount, 72);
 
   // Legacy <= 8 save payload validation & skill migration
   const legacySavePayload = JSON.stringify({
@@ -1491,6 +1499,75 @@ test('24. Five new regular historical generals (wangping, lidian, lingtong, huan
   assert.ok(getSquadSynergySummary(['gaoshun', 'lubu']).some((s) => s.id === 'syn_xiapi_camp_breakers'));
   assert.ok(getSquadSynergySummary(['huanggai', 'lingtong']).some((s) => s.id === 'syn_wu_veterans'));
 });
+
+test('25. Otherworldly Paladin Xu Chu (xuchu_paladin), EPIC gear, Shingi Paladin Sanctuary, Cheongju manhwa portrait, and disjoint portraits work cleanly', () => {
+  const paladin = HERO_TEMPLATES.xuchu_paladin;
+  const weiXuchu = HERO_TEMPLATES.xuchu;
+  assert.ok(paladin && weiXuchu);
+  assert.notEqual(paladin.id, weiXuchu.id);
+  assert.equal(paladin.baseGrade, 'EX');
+  assert.ok(paladin.bio.includes('15살'));
+  assert.ok(CHARACTER_CHRONICLES.xuchu_paladin);
+  assert.ok(HERO_BATTLE_DIALOGUES.xuchu_paladin);
+  assert.ok(HERO_PRIMARY_RIVAL.xuchu_paladin);
+  assert.ok(SKILLS[paladin.signatureSkillId]);
+  assert.ok(SKILLS[paladin.awakenedSkillId]);
+
+  const hammer = ITEM_TEMPLATES.wpn_paladin_oath_hammer;
+  const plate = ITEM_TEMPLATES.arm_paladin_crusade_plate;
+  assert.ok(hammer && plate);
+  assert.equal(hammer.rarity, 'EPIC');
+  assert.equal(plate.rarity, 'EPIC');
+  assert.equal(hammer.exclusiveHeroId, 'xuchu_paladin');
+  assert.equal(plate.exclusiveHeroId, 'xuchu_paladin');
+  assert.ok(SKILLS.wpn_paladin_oath_smite && SKILLS.arm_paladin_crusade_aegis);
+
+  // Paladin Sanctuary mechanics & combat stats boost ONLY for xuchu_paladin
+  const defSanct = createDefaultPaladinSanctuaryState();
+  assert.equal(defSanct.unlocked, false);
+  const normSanct = normalizePaladinSanctuaryState({
+    unlocked: true,
+    consecrationLevel: 99,
+    activeVowId: 'OATH_RETRIBUTION',
+    forgedRelicIds: ['wpn_paladin_oath_hammer'],
+  });
+  assert.equal(normSanct.consecrationLevel, PALADIN_SANCTUARY_MAX_LEVEL);
+  assert.equal(getPaladinSanctuaryVowDef(normSanct.activeVowId).id, 'OATH_RETRIBUTION');
+  assert.ok(getPaladinSanctuaryUpgradeCost(1).gold > 0);
+  assert.ok(fs.existsSync(PALADIN_SANCTUARY_IMAGE.replace(/^\//, '')));
+
+  const paladinBonusActive = getPaladinSanctuaryBonuses(normSanct, 'xuchu_paladin');
+  const weiXuchuBonus = getPaladinSanctuaryBonuses(normSanct, 'xuchu');
+  assert.equal(paladinBonusActive.active, true);
+  assert.equal(weiXuchuBonus.active, false);
+  assert.ok(paladinBonusActive.atkPct > 0 && paladinBonusActive.startSp > 0);
+
+  const paladinHero = makeHero('xuchu_paladin', 20);
+  const statsNoSanct = calculateHeroCoreAndDerived(paladinHero, []);
+  const statsWithSanct = calculateHeroCoreAndDerived(paladinHero, [], undefined, {
+    paladinSanctuary: normSanct,
+  });
+  assert.ok(statsWithSanct.derived.atk > statsNoSanct.derived.atk);
+  assert.ok(statsWithSanct.derived.maxHp > statsNoSanct.derived.maxHp);
+
+  // Cheongju manhwa portrait & disjoint hero/enemy portraits
+  const cheongju = SPECIAL_REGIMENTS.find((r) => r.id === 'cheongju');
+  assert.ok(cheongju);
+  assert.ok(cheongju.imageUrl.includes('cheongju_manhwa_portrait'));
+  assert.ok(fs.existsSync(cheongju.imageUrl.replace(/^\//, '')));
+
+  const allyPortraits = new Set(Object.values(HERO_TEMPLATES).map((h) => h.portraitUrl));
+  assert.equal(allyPortraits.size, Object.keys(HERO_TEMPLATES).length);
+  for (const enemy of Object.values(ENEMY_TEMPLATES)) {
+    assert.equal(
+      allyPortraits.has(enemy.portraitUrl),
+      false,
+      `Enemy ${enemy.id} must not share portraitUrl with any recruitable hero`
+    );
+  }
+  assert.equal(PALADIN_SANCTUARY_VOWS.length, 3);
+});
+
 
 
 

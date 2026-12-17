@@ -320,6 +320,7 @@ export function calculateHeroCombatPower(
     heroStatShopLevels: save.heroStatShopLevels,
     familyUnionBonuses,
     threeExcellencies: save.threeExcellencies,
+    paladinSanctuary: save.paladinSanctuary,
     citadelGovernance: {
       assignments: save.citadelAssignments,
       roster: save.roster,
@@ -397,6 +398,7 @@ export function evaluateExpeditionMatchup(
       trainingBattlefieldBuffId: mission.trainingBattlefieldBuffId,
       activeTrainingSupplyId: save.activeTrainingSupplyId,
       threeExcellencies: save.threeExcellencies,
+      paladinSanctuary: save.paladinSanctuary,
       citadelGovernance: {
         assignments: save.citadelAssignments,
         roster: save.roster,

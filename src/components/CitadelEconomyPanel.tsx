@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Coins,
   Gavel,
@@ -14,6 +14,7 @@ import {
 import { HERO_TEMPLATES } from '../data/gameData';
 import { PROVINCE_DEFS } from '../data/strategyExpansionData';
 import { GameSaveState } from '../types/game';
+import { useDetailInspect } from '../context/DetailInspectContext';
 import {
   ACQUISITION_PATH_LABELS,
   CATALOG_CATEGORY_LABELS,
@@ -34,12 +35,15 @@ import {
   getRegionalItemPriceQuote,
 } from '../systems/items/itemEconomySystem';
 import { ensureItemEconomy, getUnifiedBagEntries } from '../systems/items/itemInventorySystem';
-import { CraftFieldId } from '../systems/items/itemTypes';
+import { CatalogItemDef, CraftFieldId } from '../systems/items/itemTypes';
 
-type EconomySubTab = 'CHISO_SHOP' | 'LIFE_CRAFT' | 'REGIONAL_MARKET' | 'AUCTION_HOUSE';
+export type EconomySubTab = 'CHISO_SHOP' | 'LIFE_CRAFT' | 'REGIONAL_MARKET' | 'AUCTION_HOUSE';
 
 export interface CitadelEconomyPanelProps {
   save: GameSaveState;
+  initialSubTab?: EconomySubTab;
+  initialCraftField?: CraftFieldId;
+  jumpNonce?: number;
   onBuyChisoItem: (itemId: string, quantity: number) => string;
   onCraftLifeItem: (recipeId: string, crafterHeroId: string | null) => string;
   onBuyRegionalItem: (provinceId: string, itemId: string, quantity: number) => string;
@@ -69,6 +73,9 @@ const RARITY_COLOR: Record<string, string> = {
 export const CitadelEconomyPanel: React.FC<CitadelEconomyPanelProps> = React.memo(
   ({
     save,
+    initialSubTab,
+    initialCraftField,
+    jumpNonce = 0,
     onBuyChisoItem,
     onCraftLifeItem,
     onBuyRegionalItem,
@@ -79,9 +86,39 @@ export const CitadelEconomyPanel: React.FC<CitadelEconomyPanelProps> = React.mem
     onCancelAuctionListing,
     onUseBagItem,
   }) => {
-    const [subTab, setSubTab] = useState<EconomySubTab>('CHISO_SHOP');
+    const { inspectGeneric } = useDetailInspect();
+    const [subTab, setSubTab] = useState<EconomySubTab>(initialSubTab ?? 'CHISO_SHOP');
     const [notice, setNotice] = useState<{ tone: 'OK' | 'ERR'; text: string } | null>(null);
-    const [craftField, setCraftField] = useState<CraftFieldId>('FOOD');
+    const [craftField, setCraftField] = useState<CraftFieldId>(initialCraftField ?? 'FOOD');
+
+    useEffect(() => {
+      if (jumpNonce > 0) {
+        if (initialSubTab) setSubTab(initialSubTab);
+        if (initialCraftField) setCraftField(initialCraftField);
+      }
+    }, [jumpNonce, initialSubTab, initialCraftField]);
+
+    const inspectCatalogItem = (def: CatalogItemDef) => {
+      const pathMeta = ACQUISITION_PATH_LABELS[def.primaryPath];
+      const regions = def.obtainableRegions
+        .map((rid) => PROVINCE_DEFS.find((p) => p.id === rid)?.name ?? rid)
+        .join(' · ');
+      const details: string[] = [
+        `획득 경로: ${pathMeta.label} (${def.sourceLabel})`,
+        `분류: ${CATALOG_CATEGORY_LABELS[def.category]} · 기준가 ${def.basePrice.toLocaleString()} 은화`,
+      ];
+      if (regions) details.push(`산지·유통 주(州): ${regions}`);
+      if (def.useEffect?.summary) details.push(`효과: ${def.useEffect.summary}`);
+      inspectGeneric({
+        title: def.name,
+        subtitle: `${CATALOG_CATEGORY_LABELS[def.category]} · ${pathMeta.label}`,
+        badge: pathMeta.label,
+        accentColor: RARITY_COLOR[def.rarity] ?? '#D4A853',
+        imageUrl: def.imageUrl,
+        summary: def.description,
+        details,
+      });
+    };
     const [crafterHeroId, setCrafterHeroId] = useState<string>(
       () => save.deployedIds[0] ?? Object.keys(save.roster)[0] ?? ''
     );
@@ -209,15 +246,44 @@ export const CitadelEconomyPanel: React.FC<CitadelEconomyPanelProps> = React.mem
             </div>
           </div>
           <div>
-            <div className="text-[#9E8B74]">보유 군량 · 약초 · 연회</div>
-            <div className="text-sm font-semibold text-[#F5EFE6] font-mono-num">
-              군량 {(save.food ?? 0).toLocaleString()} · 약초 {(save.herbs ?? 0).toLocaleString()}
+            <div className="text-[#9E8B74]">보유 자원 · 연회 사기</div>
+            <div className="text-xs font-semibold text-[#F5EFE6] font-mono-num">
+              군량 {(save.food ?? 0).toLocaleString()} · 약초 {(save.herbs ?? 0).toLocaleString()} · 목재 {save.wood.toLocaleString()} · 철 {save.iron.toLocaleString()}
               {save.day <= eco.banquetBuffUntilDay && eco.banquetMoraleBonus > 0
-                ? ` · 연회(+${eco.banquetMoraleBonus})`
+                ? ` · 연회(+${eco.banquetMoraleBonus}, D-${eco.banquetBuffUntilDay - save.day + 1})`
                 : ''}
             </div>
           </div>
         </div>
+
+        {/* 요리·생활 버프 활성 장수 현황 */}
+        {(() => {
+          const buffedHeroes = Object.values(save.roster).filter(
+            (h) => h.lifestyleBuff && save.day <= h.lifestyleBuff.expiresDay
+          );
+          if (buffedHeroes.length === 0 && !(save.day <= eco.banquetBuffUntilDay && eco.banquetMoraleBonus > 0)) {
+            return null;
+          }
+          return (
+            <div className="p-2.5 rounded-xl bg-[#131F18] border border-[#2F6A4F] flex flex-wrap items-center gap-2 text-[11px]">
+              <span className="font-bold text-[#7BE3B5]">활성 요리·생활 가호:</span>
+              {save.day <= eco.banquetBuffUntilDay && eco.banquetMoraleBonus > 0 && (
+                <span className="px-2 py-0.5 rounded bg-[#1B3325] border border-[#3E8863] text-[#9BF0C7] font-mono-num">
+                  치소 연회 사기 +{eco.banquetMoraleBonus} ({eco.banquetBuffUntilDay - save.day + 1}일 남음)
+                </span>
+              )}
+              {buffedHeroes.map((h) => (
+                <span
+                  key={h.id}
+                  className="px-2 py-0.5 rounded bg-[#182920] border border-[#356C50] text-[#D7F5E6]"
+                >
+                  {HERO_TEMPLATES[h.id]?.name ?? h.id}: {h.lifestyleBuff!.label} (
+                  {h.lifestyleBuff!.expiresDay - save.day + 1}일 남음)
+                </span>
+              ))}
+            </div>
+          );
+        })()}
 
         {/* 서브 탭 */}
         <div className="flex flex-wrap gap-2">
@@ -279,19 +345,28 @@ export const CitadelEconomyPanel: React.FC<CitadelEconomyPanelProps> = React.mem
                     }`}
                   >
                     <div className="flex items-start gap-3">
-                      <img
-                        src={item.def.imageUrl}
-                        alt={item.def.name}
-                        className="w-12 h-12 rounded-lg object-cover border border-[#5C462A] shrink-0"
-                      />
+                      <button
+                        type="button"
+                        onClick={() => inspectCatalogItem(item.def)}
+                        title={`${item.def.name} 경로 · 효과 보기`}
+                        className="shrink-0 cursor-pointer hover:scale-105 transition-transform"
+                      >
+                        <img
+                          src={item.def.imageUrl}
+                          alt={item.def.name}
+                          className="w-12 h-12 rounded-lg object-cover border border-[#5C462A] shrink-0"
+                        />
+                      </button>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span
-                            className="font-bold text-sm truncate"
+                          <button
+                            type="button"
+                            onClick={() => inspectCatalogItem(item.def)}
+                            className="font-bold text-sm truncate hover:underline text-left cursor-pointer"
                             style={{ color: RARITY_COLOR[item.def.rarity] ?? '#F5EFE6' }}
                           >
                             {item.def.name}
-                          </span>
+                          </button>
                           <span className="text-[11px] font-mono-num text-[#D4A853] shrink-0">
                             보유 {owned}개
                           </span>
@@ -394,19 +469,28 @@ export const CitadelEconomyPanel: React.FC<CitadelEconomyPanelProps> = React.mem
                     className="p-3.5 rounded-xl bg-[#1B150E] border border-[#4D3B24] flex flex-col justify-between gap-2.5"
                   >
                     <div className="flex items-start gap-3">
-                      <img
-                        src={outDef.imageUrl}
-                        alt={outDef.name}
-                        className="w-12 h-12 rounded-lg object-cover border border-[#5C462A] shrink-0"
-                      />
+                      <button
+                        type="button"
+                        onClick={() => inspectCatalogItem(outDef)}
+                        title={`${outDef.name} 획득 경로 · 효과 보기`}
+                        className="shrink-0 cursor-pointer hover:scale-105 transition-transform"
+                      >
+                        <img
+                          src={outDef.imageUrl}
+                          alt={outDef.name}
+                          className="w-12 h-12 rounded-lg object-cover border border-[#5C462A] shrink-0"
+                        />
+                      </button>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span
-                            className="font-bold text-sm truncate"
+                          <button
+                            type="button"
+                            onClick={() => inspectCatalogItem(outDef)}
+                            className="font-bold text-sm truncate hover:underline text-left cursor-pointer"
                             style={{ color: RARITY_COLOR[outDef.rarity] ?? '#F5EFE6' }}
                           >
                             {outDef.name}
-                          </span>
+                          </button>
                           <span className="text-[11px] font-mono-num text-[#D4A853] shrink-0">
                             보유 {ownedOut}개
                           </span>
@@ -572,19 +656,28 @@ export const CitadelEconomyPanel: React.FC<CitadelEconomyPanelProps> = React.mem
                     className="p-3 rounded-xl bg-[#1B150E] border border-[#4D3B24] space-y-2"
                   >
                     <div className="flex items-start gap-3">
-                      <img
-                        src={def.imageUrl}
-                        alt={def.name}
-                        className="w-11 h-11 rounded-lg object-cover border border-[#5C462A] shrink-0"
-                      />
+                      <button
+                        type="button"
+                        onClick={() => inspectCatalogItem(def)}
+                        title={`${def.name} 산지 · 유통 정보`}
+                        className="shrink-0 cursor-pointer hover:scale-105 transition-transform"
+                      >
+                        <img
+                          src={def.imageUrl}
+                          alt={def.name}
+                          className="w-11 h-11 rounded-lg object-cover border border-[#5C462A] shrink-0"
+                        />
+                      </button>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span
-                            className="font-bold text-sm truncate"
+                          <button
+                            type="button"
+                            onClick={() => inspectCatalogItem(def)}
+                            className="font-bold text-sm truncate hover:underline text-left cursor-pointer"
                             style={{ color: RARITY_COLOR[def.rarity] ?? '#F5EFE6' }}
                           >
                             {def.name}
-                          </span>
+                          </button>
                           <span className="text-[11px] font-mono-num text-[#9E8B74]">
                             시장재고 {stock} · 보유 <strong className="text-[#F5D689]">{owned}</strong>
                           </span>
@@ -736,19 +829,28 @@ export const CitadelEconomyPanel: React.FC<CitadelEconomyPanelProps> = React.mem
                     className="p-3 rounded-xl bg-[#1B150E] border border-[#4D3B24] space-y-2"
                   >
                     <div className="flex items-start gap-3">
-                      <img
-                        src={def.imageUrl}
-                        alt={def.name}
-                        className="w-11 h-11 rounded-lg object-cover border border-[#5C462A] shrink-0"
-                      />
+                      <button
+                        type="button"
+                        onClick={() => inspectCatalogItem(def)}
+                        title={`${def.name} 정보 보기`}
+                        className="shrink-0 cursor-pointer hover:scale-105 transition-transform"
+                      >
+                        <img
+                          src={def.imageUrl}
+                          alt={def.name}
+                          className="w-11 h-11 rounded-lg object-cover border border-[#5C462A] shrink-0"
+                        />
+                      </button>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span
-                            className="font-bold text-sm truncate"
+                          <button
+                            type="button"
+                            onClick={() => inspectCatalogItem(def)}
+                            className="font-bold text-sm truncate hover:underline text-left cursor-pointer"
                             style={{ color: RARITY_COLOR[def.rarity] ?? '#F5EFE6' }}
                           >
                             {def.name} ×{listing.quantity}
-                          </span>
+                          </button>
                           <span className="text-[11px] font-mono-num text-[#D4A853]">
                             남은 {remainDays}일
                           </span>

@@ -71,6 +71,8 @@ import {
   getMasterSkillMeta,
   isMasterEligibleHero,
   makePairKey,
+  PALADIN_SANCTUARY_MAX_LEVEL,
+  PALADIN_SANCTUARY_VOWS,
 } from '../data/gameData';
 import {
   MAX_TRAINING_SKILLS,
@@ -227,6 +229,9 @@ import {
   MissionDifficulty,
   OrbBag,
   OrbGrade,
+  PaladinSanctuaryState,
+  PaladinVowDef,
+  PaladinVowId,
   Rarity,
   RouletteSpinResult,
   RpgTraitId,
@@ -8271,6 +8276,7 @@ export function calculateHeroCoreAndDerived(
     formationLevels?: Partial<Record<FormationId, number>>;
     nationalPolicyId?: NationalPolicyId;
     nationalMilitary?: NationalMilitaryState;
+    paladinSanctuary?: PaladinSanctuaryState;
   }
 ): {
   core: CoreStats;
@@ -8346,6 +8352,7 @@ export function calculateHeroCoreAndDerived(
   });
   const resBonuses = legionResonance.bonuses;
   const constellationBonuses = getHeroConstellationBonuses(hero);
+  const paladinBonuses = getPaladinSanctuaryBonuses(options?.paladinSanctuary, hero.id);
 
   const stanceDef = getCitadelReadinessStanceDef(
     options?.readinessStanceId ?? options?.citadelGovernance?.readinessStanceId
@@ -8467,6 +8474,7 @@ export function calculateHeroCoreAndDerived(
       (mtStats?.str ?? 0) +
       passiveBonuses.str +
       transBonuses.coreAll +
+      paladinBonuses.coreStr +
       getShopAmt('STR'),
     int:
       trainedWithOrbs.int +
@@ -8501,6 +8509,7 @@ export function calculateHeroCoreAndDerived(
       (mtStats?.ldr ?? 0) +
       passiveBonuses.ldr +
       transBonuses.coreAll +
+      paladinBonuses.coreLdr +
       getShopAmt('LDR'),
     agi:
       trainedWithOrbs.agi +
@@ -8600,7 +8609,8 @@ export function calculateHeroCoreAndDerived(
     equipSetEval.bonuses.critBonus +
     (samgongEval?.armyBonuses.critBonus ?? 0) +
     transBonuses.critBonus +
-    domesticCritBonus;
+    domesticCritBonus +
+    paladinBonuses.critBonus;
   let bonusMove =
     edictMove +
     (regTotals.moveBonus ?? 0) +
@@ -8749,6 +8759,7 @@ export function calculateHeroCoreAndDerived(
         transBonuses.atkPct +
         domesticAtkMagPct +
         lifeAtkPct +
+        paladinBonuses.atkPct +
         (nationalMilMods?.atkPct ?? 0)) /
         100) *
     (fBonus?.atkMult ?? 1);
@@ -8824,6 +8835,7 @@ export function calculateHeroCoreAndDerived(
         (sealAffixSummary?.statBonuses.defPct ?? 0) +
         transBonuses.defPct +
         lifeDefPct +
+        paladinBonuses.defPct +
         (nationalMilMods?.defPct ?? 0)) /
         100) *
     (fBonus?.defMult ?? 1);
@@ -8855,6 +8867,7 @@ export function calculateHeroCoreAndDerived(
         (sealAffixSummary?.statBonuses.hpPct ?? 0) +
         transBonuses.hpPct +
         lifeHpPct +
+        paladinBonuses.hpPct +
         (nationalMilMods?.hpPct ?? 0)) /
         100);
 
@@ -8951,7 +8964,8 @@ export function calculateHeroCoreAndDerived(
         (samgongEval?.armyBonuses.dmgReductionPct ?? 0) +
         (flagAffixSummary?.statBonuses.dmgTakenReductionPct ?? 0) +
         (sealAffixSummary?.statBonuses.dmgTakenReductionPct ?? 0) +
-        transBonuses.dmgReductionPct) *
+        transBonuses.dmgReductionPct +
+        paladinBonuses.dmgReductionPct) *
         10
     ) / 10
   );
@@ -9052,12 +9066,14 @@ export function calculateHeroCoreAndDerived(
         (talismanTotals?.defPiercePct ?? 0) +
         equipSetEval.bonuses.defPiercePct +
         (samgongEval?.armyBonuses.defPiercePct ?? 0) +
-        transBonuses.defPiercePct
+        transBonuses.defPiercePct +
+        paladinBonuses.defPiercePct
     ),
     counterDmgPct: Math.round(
       (emblemTotals.counterDmgPct ?? 0) +
         (talismanTotals?.counterDmgPct ?? 0) +
-        equipSetEval.bonuses.counterDmgPct
+        equipSetEval.bonuses.counterDmgPct +
+        paladinBonuses.counterDmgPct
     ),
   };
 
@@ -17624,6 +17640,124 @@ export function evaluateThreeExcellencies(
     civicBonuses,
   };
 }
+
+// ============================================================
+// 성약 신기 제단 · 이계 성기사 허저 전용 신기 헬퍼
+// ============================================================
+export function createDefaultPaladinSanctuaryState(): PaladinSanctuaryState {
+  return {
+    unlocked: false,
+    consecrationLevel: 1,
+    activeVowId: 'OATH_GUARDIAN',
+    forgedRelicIds: [],
+    oathExp: 0,
+  };
+}
+
+export function normalizePaladinSanctuaryState(
+  raw?: Partial<PaladinSanctuaryState> | null
+): PaladinSanctuaryState {
+  const validVowIds = new Set<PaladinVowId>(PALADIN_SANCTUARY_VOWS.map((v) => v.id));
+  const rawLevel =
+    typeof raw?.consecrationLevel === 'number' && Number.isFinite(raw.consecrationLevel)
+      ? Math.floor(raw.consecrationLevel)
+      : 1;
+  const consecrationLevel = Math.max(1, Math.min(PALADIN_SANCTUARY_MAX_LEVEL, rawLevel));
+  const activeVowId: PaladinVowId =
+    raw?.activeVowId && validVowIds.has(raw.activeVowId) ? raw.activeVowId : 'OATH_GUARDIAN';
+  const allowedRelics = new Set(['wpn_paladin_oath_hammer', 'arm_paladin_crusade_plate']);
+  const forgedRelicIds = Array.isArray(raw?.forgedRelicIds)
+    ? Array.from(new Set(raw.forgedRelicIds.filter((id) => allowedRelics.has(id))))
+    : [];
+  const oathExp =
+    typeof raw?.oathExp === 'number' && Number.isFinite(raw.oathExp)
+      ? Math.max(0, Math.floor(raw.oathExp))
+      : 0;
+  return {
+    unlocked: Boolean(raw?.unlocked),
+    consecrationLevel,
+    activeVowId,
+    forgedRelicIds,
+    oathExp,
+  };
+}
+
+export function getPaladinSanctuaryVowDef(vowId: PaladinVowId): PaladinVowDef {
+  return (
+    PALADIN_SANCTUARY_VOWS.find((v) => v.id === vowId) ??
+    PALADIN_SANCTUARY_VOWS[0]
+  );
+}
+
+export function getPaladinSanctuaryUpgradeCost(currentLevel: number): {
+  gold: number;
+  stones: number;
+  iron: number;
+} {
+  const lv = Math.max(1, Math.min(PALADIN_SANCTUARY_MAX_LEVEL, Math.floor(currentLevel || 1)));
+  return {
+    gold: 650 + (lv - 1) * 450,
+    stones: 8 + (lv - 1) * 6,
+    iron: 25 + (lv - 1) * 20,
+  };
+}
+
+export function getPaladinSanctuaryBonuses(
+  sanctuary?: Partial<PaladinSanctuaryState> | null,
+  heroId?: string
+): {
+  active: boolean;
+  consecrationLevel: number;
+  vowId: PaladinVowId;
+  coreStr: number;
+  coreLdr: number;
+  atkPct: number;
+  defPct: number;
+  hpPct: number;
+  critBonus: number;
+  dmgReductionPct: number;
+  counterDmgPct: number;
+  defPiercePct: number;
+  startSp: number;
+} {
+  const norm = normalizePaladinSanctuaryState(sanctuary);
+  if (!norm.unlocked || heroId !== 'xuchu_paladin') {
+    return {
+      active: false,
+      consecrationLevel: norm.consecrationLevel,
+      vowId: norm.activeVowId,
+      coreStr: 0,
+      coreLdr: 0,
+      atkPct: 0,
+      defPct: 0,
+      hpPct: 0,
+      critBonus: 0,
+      dmgReductionPct: 0,
+      counterDmgPct: 0,
+      defPiercePct: 0,
+      startSp: 0,
+    };
+  }
+  const vow = getPaladinSanctuaryVowDef(norm.activeVowId);
+  const lv = norm.consecrationLevel;
+  const lvScale = 1 + (lv - 1) * 0.25;
+  return {
+    active: true,
+    consecrationLevel: lv,
+    vowId: vow.id,
+    coreStr: 6 + lv * 3,
+    coreLdr: 6 + lv * 3,
+    atkPct: Math.round(vow.atkPct * lvScale),
+    defPct: Math.round(vow.defPct * lvScale),
+    hpPct: Math.round(vow.hpPct * lvScale),
+    critBonus: Math.round(vow.critBonus * (1 + (lv - 1) * 0.15)),
+    dmgReductionPct: Number((vow.dmgReductionPct * (1 + (lv - 1) * 0.12)).toFixed(1)),
+    counterDmgPct: Math.round(vow.counterDmgPct * lvScale),
+    defPiercePct: Math.round(vow.defPiercePct * lvScale),
+    startSp: vow.startSp + (lv - 1) * 3,
+  };
+}
+
 
 
 

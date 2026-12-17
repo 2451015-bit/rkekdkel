@@ -74,6 +74,7 @@ import {
   TrainingGlobalUnlocks,
   TroopClassId,
   WarArtState,
+  PaladinSanctuaryState,
 } from '../types/game';
 import {
   CitadelGovernanceOptions,
@@ -252,6 +253,7 @@ export interface HeroRosterViewProps {
   onUpgradeFormationDoctrine?: (fid: FormationId) => void;
   onSetFormationGradeTier?: (fid: FormationId, grade: FormationGradeTier) => { ok: boolean; message: string };
   onTranscendAwakenHero?: (heroId: string) => { ok: boolean; message: string };
+  paladinSanctuary?: PaladinSanctuaryState;
 }
 
 type RailTab = 'OVERVIEW' | 'MASTER' | 'ATTR' | 'SKILL' | 'FORMATION' | 'TREASURE';
@@ -396,6 +398,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   onUpgradeFormationDoctrine,
   onSetFormationGradeTier,
   onTranscendAwakenHero,
+  paladinSanctuary,
 }) => {
   const {
     inspectHero,
@@ -520,6 +523,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
         trainingGlobalUnlocks,
         unlockedFormations,
         formationLevels,
+        paladinSanctuary,
       }),
     [
       hero,
@@ -552,6 +556,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
       unlockedFormations,
       formationLevels,
       familyUnionBonuses,
+      paladinSanctuary,
     ]
   );
 

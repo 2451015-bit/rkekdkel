@@ -5689,6 +5689,49 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     scalingDetail: '자신 [방어 상승] 2턴 + 최대 병력 12% 회복',
     learnableFamilies: 'ALL',
   },
+  wpn_paladin_oath_smite: {
+    id: 'wpn_paladin_oath_smite',
+    name: '성약 철퇴 파쇄격',
+    baseGrade: 'S',
+    gradeLabel: '영웅 전추 전용 스킬',
+    acquisitionSource: 'EQUIPMENT',
+    exclusiveHeroId: 'xuchu_paladin',
+    type: 'PHYSICAL',
+    element: 'EARTH',
+    spCost: 20,
+    cooldown: 2,
+    range: 1,
+    aoeRadius: 0,
+    powerRatio: 1.66,
+    statusEffect: 'MORALE_DOWN',
+    statusDuration: 2,
+    critRateBonus: 14,
+    description:
+      '[성약의 강철 전추] 장착 시 개방되는 현실 성기사 전추 타격기. 묵직한 강철 날개 머리로 적의 투구와 갑주를 내려찍어 2턴 [사기 저하]를 걸고 자신 최대 병력의 8%를 수습 회복합니다.',
+    scalingDetail: 'ATK × 1.66 · 치명 +14% · 적 2턴 [사기 저하] · 자신 HP 8% 회복',
+    learnableFamilies: 'ALL',
+  },
+  arm_paladin_crusade_aegis: {
+    id: 'arm_paladin_crusade_aegis',
+    name: '판금 방벽 규율진',
+    baseGrade: 'S',
+    gradeLabel: '영웅 판금갑 전용 스킬',
+    acquisitionSource: 'EQUIPMENT',
+    exclusiveHeroId: 'xuchu_paladin',
+    type: 'SUPPORT',
+    element: 'METAL',
+    spCost: 18,
+    cooldown: 2,
+    range: 0,
+    aoeRadius: 1,
+    powerRatio: 0,
+    statusEffect: 'DEF_UP',
+    statusDuration: 2,
+    description:
+      '[성전 기사 판금갑주] 장착 시 개방되는 기사단 수호 규율. 자신과 인접 아군에게 2턴 [방어 상승], 해로운 상태이상 1개 정화를 부여하고 자신에게 2턴 [보호막]을 전개합니다.',
+    scalingDetail: '반경 1칸 2턴 [방어 상승] · 상태이상 1개 정화 · 자신 2턴 [보호막]',
+    learnableFamilies: 'ALL',
+  },
   arm_xuanhuang_bastion: {
     id: 'arm_xuanhuang_bastion',
     name: '현황 금강수호진',
@@ -8381,6 +8424,48 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     scalingDetail: 'ATK × 2.12 (반경 2칸) + 지형 연소 + [궤주] + 자가 HP 16%·[공격↑]',
     learnableFamilies: 'ALL',
   },
+  sig_xuchu_paladin_oath_hammer: {
+    id: 'sig_xuchu_paladin_oath_hammer',
+    name: '강철 성약 · 파갑의 일격',
+    baseGrade: 'SS',
+    isNewSkill: true,
+    exclusiveHeroId: 'xuchu_paladin',
+    type: 'PHYSICAL',
+    element: 'EARTH',
+    spCost: 23,
+    cooldown: 2,
+    range: 1,
+    aoeRadius: 0,
+    powerRatio: 1.96,
+    statusEffect: 'STUN',
+    statusDuration: 1,
+    description:
+      '허저(팔라딘) 고유기. 현실 중갑 성기사의 플랜지드 워해머로 정면 적의 강화 효과를 모조리 꺾어 부수고 1턴 [기절]시키며, 자신에게 2턴 [보호막]과 인접 아군 HP 10% 전열 수습을 발동합니다.',
+    scalingDetail: 'ATK × 1.96 + 적 버프 해제 + [기절] 1턴 + 자가 [보호막] + 인접 아군 HP 10%',
+    learnableFamilies: 'ALL',
+  },
+  awk_xuchu_paladin_crusade_judgment: {
+    id: 'awk_xuchu_paladin_crusade_judgment',
+    name: '서약 단죄 · 불멸의 판금진',
+    baseGrade: 'SS',
+    isAwakenedUltimate: true,
+    isNewSkill: true,
+    exclusiveHeroId: 'xuchu_paladin',
+    type: 'PHYSICAL',
+    element: 'METAL',
+    spCost: 34,
+    cooldown: 3,
+    range: 1,
+    aoeRadius: 1,
+    powerRatio: 2.24,
+    statusEffect: 'STUN',
+    statusDuration: 1,
+    critRateBonus: 15,
+    description:
+      '허저(팔라딘) 각성기. 대방패로 적진을 밀어젖힌 뒤 반경 1칸 적에게 강철 전추를 내리꽂아 [기절] 1턴·[사기 저하] 2턴을 가하고, 인접 아군 2턴 [보호막]과 자신 [방어 상승]·HP 18% 회복을 전개합니다.',
+    scalingDetail: 'ATK × 2.24 (반경 1칸) + [기절]·[사기저하] + 아군 [보호막] + 자가 [방어↑]·HP 18%',
+    learnableFamilies: 'ALL',
+  },
   ...TRAINING_GROUND_SKILLS,
   ...ROULETTE_ITEM_SKILLS,
 });
@@ -9669,6 +9754,49 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     description:
       '북두칠성의 정기를 담은 비취 옥장입니다. 다친 장병을 치유하고 혼란과 화상을 씻어내는 영험한 기운을 지녔습니다.',
   },
+  wpn_paladin_oath_hammer: {
+    id: 'wpn_paladin_oath_hammer',
+    name: '성약의 강철 전추',
+    slot: 'WEAPON',
+    weaponType: 'AXE',
+    equipmentCategory: 'MELEE',
+    rarity: 'EPIC',
+    imageUrl: '/src/assets/images/paladin_oath_warhammer_1797473556421.jpg',
+    elementAffinity: 'EARTH',
+    exclusiveHeroId: 'xuchu_paladin',
+    grantedSkillIds: ['wpn_paladin_oath_smite'],
+    treasureSkills: [
+      {
+        id: 'ts_paladin_oath_smite',
+        name: '성약 철퇴 파쇄격',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'wpn_paladin_oath_smite',
+        description:
+          '[허저(팔라딘) 영웅 무기] 강철 전추로 적의 방패와 투구를 뭉개 ATK × 1.66 피해·2턴 [사기 저하]를 가하고 자신 HP 8%를 회복합니다.',
+        maxPreviewDescription:
+          '강화된 중갑 적을 상대로도 치명 +14%와 사기 저하를 안정적으로 꽂아 넣는 현실 성기사의 실전 병기입니다.',
+      },
+      {
+        id: 'ts_paladin_flanged_pierce',
+        name: '중장갑 파쇄 날개',
+        typeLabel: '특수 조건',
+        kind: 'PASSIVE',
+        description:
+          '허저(팔라딘) 장착 시 무력·통솔 보정과 함께 전열 근접 교전에서 방어 관통과 묵직한 타격 안정성을 제공합니다.',
+        maxPreviewDescription:
+          '화려한 장식 대신 단조 강철 날개로 판금과 방패를 부수는 실용적 전투 보너스를 부여합니다.',
+      },
+    ],
+    baseStats: { str: 9, ldr: 6, atk: 28, def: 12, crit: 9 },
+    price: 1260,
+    weaponFeatureTitle: '성약 전추 파쇄격 · 영웅 전용 병기',
+    weaponFeatureDesc:
+      '[성약 철퇴 파쇄격] ATK×1.66 + 사기 저하 2턴 + 자가 HP 8% · 허저(팔라딘) 전용 영웅 등급 전추',
+    specialEffect: '영웅 무기 · 허저(팔라딘) 전용 · [성약 철퇴 파쇄격] 개방 · 무력 +9 · 통솔 +6',
+    description:
+      '15살의 열병 이후 이계의 기사단에서 익힌 양손 강철 플랜지드 워해머입니다. 마법의 불꽃은 없으나 철갑과 뼈를 함께 꺾는 냉혹한 질량을 품었습니다.',
+  },
 
   // === 상점 방어구 무기고: 중갑 · 경갑 · 도포 · 방패갑 5종 (ARMOR 슬롯) ===
   arm_myeonggwang_plate: {
@@ -10006,6 +10134,49 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     specialEffect: '방어구 영웅 · 아이템 전용 3스킬 · 이동 +1 · 책략 피격 -20%',
     description:
       '청란새의 깃털과 비단 운문을 수놓은 영험한 학창의입니다. 이 도포를 두른 자만이 세 가지 선풍 비술을 모두 전개할 수 있습니다.',
+  },
+  arm_paladin_crusade_plate: {
+    id: 'arm_paladin_crusade_plate',
+    name: '성전 기사 판금갑주',
+    slot: 'ARMOR',
+    weaponType: 'HEAVY_ARMOR',
+    equipmentCategory: 'ARMOR',
+    rarity: 'EPIC',
+    imageUrl: '/src/assets/images/paladin_oath_plate_1797473556042.jpg',
+    elementAffinity: 'METAL',
+    exclusiveHeroId: 'xuchu_paladin',
+    grantedSkillIds: ['arm_paladin_crusade_aegis'],
+    treasureSkills: [
+      {
+        id: 'ts_paladin_crusade_aegis',
+        name: '판금 방벽 규율진',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'arm_paladin_crusade_aegis',
+        description:
+          '[허저(팔라딘) 영웅 갑주] 자신과 인접 아군에게 2턴 [방어 상승] 및 해로운 상태이상 1개 정화를 부여하고 자신에게 2턴 [보호막]을 전개합니다.',
+        maxPreviewDescription:
+          '아군 전선의 상태이상을 다잡고 단단한 판금 대열을 형성해 장기 수성전을 이끄는 현실 성기사단 중갑입니다.',
+      },
+      {
+        id: 'ts_paladin_riveted_steel',
+        name: '리벳 경사 판금 구조',
+        typeLabel: '특수 조건',
+        kind: 'PASSIVE',
+        description:
+          '허저(팔라딘) 장착 시 통솔·무력을 크게 끌어올려 적의 화살과 창격을 비스듬히 흘려보냅니다.',
+        maxPreviewDescription:
+          '판타지 마법 결계가 아닌 정교한 경사 리벳 강판 설계로 최전방 생존력을 극대화합니다.',
+      },
+    ],
+    baseStats: { ldr: 10, str: 5, def: 32, hp: 190 },
+    price: 1240,
+    weaponFeatureTitle: '판금 방벽 규율진 · 영웅 전용 중갑',
+    weaponFeatureDesc:
+      '[판금 방벽 규율진] 반경 1칸 방어↑·정화 + 자신 보호막 2턴 · 허저(팔라딘) 전용 영웅 등급 판금갑주',
+    specialEffect: '영웅 방어구 · 허저(팔라딘) 전용 · [판금 방벽 규율진] 개방 · 방어 +32 · 병력 +190',
+    description:
+      '두꺼운 강철 판금을 가죽 끈과 리벳으로 맞물려 짠 현실 중세 성기사의 실전 갑주입니다. 전장의 진흙과 피가 튀어도 동료 앞을 지키는 서약의 무게가 깃들어 있습니다.',
   },
 
   // === 신규 보물 5개 분야: 서적(4) · 투구(3) · 장갑(3) · 배(3) · 전마(4) ===
@@ -13151,7 +13322,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     title: '조위 대사마 · 천인불발의 철벽',
     faction: 'WEI',
     baseGrade: 'S',
-    portraitUrl: '/src/assets/images/en_caoren_1796747247218.webp',
+    portraitUrl: '/src/assets/images/hero_caoren_unique_1797473994614.jpg',
     element: 'EARTH',
     defaultClass: 'shield_infantry',
     aptitude: { GUARDIAN: 'S', SPEAR: 'S', CAVALRY: 'A', ARCHER: 'B', STRATEGIST: 'A' },
@@ -13176,7 +13347,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     title: '고지악래 · 80근 쌍철극의 수호신',
     faction: 'WEI',
     baseGrade: 'S',
-    portraitUrl: '/src/assets/images/en_dianwei_1796747247580.webp',
+    portraitUrl: '/src/assets/images/hero_dianwei_unique_1797473993885.jpg',
     element: 'METAL',
     defaultClass: 'blade_infantry',
     aptitude: { GUARDIAN: 'S', SPEAR: 'S', CAVALRY: 'A', ARCHER: 'B', STRATEGIST: 'B' },
@@ -13201,7 +13372,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     title: '신정의 명궁 · 강동 신의의 호걸',
     faction: 'WU',
     baseGrade: 'S',
-    portraitUrl: '/src/assets/images/en_taishici_1796747248670.webp',
+    portraitUrl: '/src/assets/images/hero_taishici_unique_1797473994121.jpg',
     element: 'WOOD',
     defaultClass: 'archer',
     aptitude: { ARCHER: 'S', CAVALRY: 'S', SPEAR: 'A', GUARDIAN: 'A', STRATEGIST: 'B' },
@@ -13226,7 +13397,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     title: '금범적 · 백기 유수구 야습의 명장',
     faction: 'WU',
     baseGrade: 'S',
-    portraitUrl: '/src/assets/images/en_ganning_1796747246879.webp',
+    portraitUrl: '/src/assets/images/hero_ganning_unique_1797473994545.jpg',
     element: 'WATER',
     defaultClass: 'light_cavalry',
     aptitude: { CAVALRY: 'S', SPEAR: 'A', GUARDIAN: 'S', ARCHER: 'A', STRATEGIST: 'B' },
@@ -13251,7 +13422,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     title: '백마 장군 · 여관 출정의 결사 맹장',
     faction: 'WEI',
     baseGrade: 'A',
-    portraitUrl: '/src/assets/images/en_pangde_1796747250061.webp',
+    portraitUrl: '/src/assets/images/hero_pangde_unique_1797473994445.jpg',
     element: 'METAL',
     defaultClass: 'heavy_cavalry',
     aptitude: { CAVALRY: 'S', SPEAR: 'S', GUARDIAN: 'A', ARCHER: 'A', STRATEGIST: 'B' },
@@ -13276,7 +13447,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     title: '어린 기린 · 와룡의 북벌 계승자',
     faction: 'SHU',
     baseGrade: 'S',
-    portraitUrl: '/src/assets/images/en_jiangwei_1796747252469.webp',
+    portraitUrl: '/src/assets/images/jiangwei_unique_portrait_1797473557851.jpg',
     element: 'WOOD',
     defaultClass: 'halberdier',
     aptitude: { SPEAR: 'S', STRATEGIST: 'S', CAVALRY: 'A', ARCHER: 'A', GUARDIAN: 'A' },
@@ -13301,7 +13472,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     title: '봉추 선생 · 와룡과 나란히 선 천재 모사',
     faction: 'SHU',
     baseGrade: 'S',
-    portraitUrl: '/src/assets/images/en_pangtong_1796747251251.webp',
+    portraitUrl: '/src/assets/images/hero_pangtong_unique_1797473994641.jpg',
     element: 'FIRE',
     defaultClass: 'strategist',
     aptitude: { STRATEGIST: 'S', ARCHER: 'A', GUARDIAN: 'B', SPEAR: 'B', CAVALRY: 'B' },
@@ -13545,6 +13716,31 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     recruitRequiredFame: 115,
     quote: '주작의 불꽃 속에서 나는 몇 번이고 다시 피어난다! 이 화려한 화염무가 너희의 최후가 되리라!',
     bio: '천명(EX) 등급의 여성 선봉 여장군. 불사조의 화염 창무로 전장을 잿더미로 만들고, 불타는 전장 위에서 매번 체력과 투지를 되살립니다.',
+  },
+  xuchu_paladin: {
+    id: 'xuchu_paladin',
+    name: '허저(팔라딘)',
+    courtesyName: '성약',
+    title: '이계 천명 · 강철 성약 팔라딘',
+    faction: 'WARLORD',
+    baseGrade: 'EX',
+    portraitUrl: '/src/assets/images/heojeo_paladin_portrait_1797473554533.jpg',
+    element: 'EARTH',
+    defaultClass: 'shield_infantry',
+    aptitude: { GUARDIAN: 'S', SPEAR: 'S', CAVALRY: 'A', ARCHER: 'B', STRATEGIST: 'A' },
+    baseStats: { str: 27, int: 14, ldr: 28, agi: 18 },
+    growthPerLevel: { str: 5, int: 2, ldr: 5, agi: 3 },
+    affectionCap: 100,
+    statCapBonus: { str: 22, ldr: 26, agi: 10 },
+    innateTraits: ['iron_bulwark', 'loyal_guardian'],
+    awakenableTraits: ['one_vs_thousand', 'unstoppable_might'],
+    signatureSkillId: 'sig_xuchu_paladin_oath_hammer',
+    awakenedSkillId: 'awk_xuchu_paladin_crusade_judgment',
+    startingSkills: ['tac_iron_aegis', 'tac_iron_breaker'],
+    recruitCostGold: 820,
+    recruitRequiredFame: 120,
+    quote: '날개나 빛의 마법 따윈 없다. 15살의 열병 너머에서 배운 강철 갑주와 전추, 그리고 동료 앞을 지키는 서약만으로 난 선다.',
+    bio: '현존 위나라 호치 허저와는 전혀 다른 계보의 특별 천명(EX) 장수입니다. 15살 때 잘못된 음식을 먹고 사경을 헤맨 뒤 이계의 성기사단 전장을 겪고 각성했으며, 천사·마법이 아닌 두꺼운 플루트 판금 갑옷과 카이트 실드, 플랜지드 워해머로 전선을 사수하는 현실적인 성기사(팔라딘)입니다.',
   },
 };
 
@@ -15248,6 +15444,7 @@ export const HERO_PRIMARY_RIVAL: Record<
   lingtong: { rivalId: 'ganning', title: '원한을 넘은 영웅의 자존심', offFieldFlavor: '금범적 감녕과 자웅을 겨루는 경쟁심이 젊은 효장의 돌파력과 민첩을 끌어올립니다.' },
   huanggai: { rivalId: 'caocao', title: '적벽 화선 · 백만 대군을 태운 맹세', offFieldFlavor: '조조의 남하 선단을 불태웠던 적벽의 결의를 되새기며 화염 위력과 방어를 높입니다.' },
   gaoshun: { rivalId: 'caocao', title: '백문루의 절개 · 함진영의 군율', offFieldFlavor: '조조 대군 앞에서도 무릎 꿇지 않았던 함진영의 기강으로 방어와 돌격력을 상시 벼립니다.' },
+  xuchu_paladin: { rivalId: 'xuchu', title: '호치와 성기사 · 두 세계의 철갑', offFieldFlavor: '15세 열병 너머에서 깨달은 현실 기사도 규율로 위나라의 호치 허저와 다른 강철의 방어선을 단련합니다.' },
 };
 
 export const COLLECTIONS: CollectionDef[] = [
@@ -15560,6 +15757,15 @@ export const COLLECTIONS: CollectionDef[] = [
     rewardLabel: '전 아군 방어 +9% · 물리공격 +7% · 최대병력 +6% · 개전 기력 +6',
     requiredHeroIds: ['wangping', 'gaoshun', 'jiangwei', 'chengong'],
     bonuses: { defPct: 9, atkPct: 7, hpPct: 6, startSp: 6 },
+  },
+  {
+    id: 'col_otherworld_paladin_oath',
+    title: '성약의 방패 · 이계 성기사와 호치 전집',
+    category: 'HERO_SET',
+    description: '상한 음식을 먹고 생사의 경계 너머 다른 세계의 기사 규율에 눈뜬 허저(팔라딘)와 본래의 허저·조조를 함께 등용해 두 세계의 철벽 수호를 완성합니다.',
+    rewardLabel: '전 아군 방어 +8% · 물리공격 +7% · 최대병력 +7% · 개전 기력 +6',
+    requiredHeroIds: ['xuchu_paladin', 'xuchu', 'caocao'],
+    bonuses: { defPct: 8, atkPct: 7, hpPct: 7, startSp: 6 },
   },
 ];
 
@@ -16743,6 +16949,10 @@ export const DECISIVE_SKILL_DIALOGUES: Record<string, string> = {
   awk_huanggai_chibi_fire_fleet: '동남풍이 불어온다! 화선 전군 돌입, 적진을 잿더미로 만들어라!',
   sig_gaoshun_formation_breaker: '함진영, 전진! 어설픈 진형은 칠백 정예 앞에서 종잇장처럼 찢어질 뿐이다!',
   awk_gaoshun_seven_hundred_crusade: '닿는 곳마다 함락시킨다! 함진영 칠백 파진, 앞을 막는 자를 모조리 부숴라!',
+  sig_xuchu_paladin_oath_hammer: '열병 너머에서 맹세한 강철의 규율이다! 내 전추로 네 갑주와 오만을 부수마!',
+  awk_xuchu_paladin_crusade_judgment: '서약의 방패를 세우고 전우의 뒤를 지켜라! 성약의 판금진, 전진!',
+  wpn_paladin_oath_smite: '단조 강철 전추의 무게를 버텨보아라! 갑옷째 부숴주마!',
+  arm_paladin_crusade_aegis: '판금 대오 정렬! 동료의 상처를 거두고 전열을 굳힌다!',
 };
 
 export function getDecisiveSkillDialogue(params: {
@@ -17075,6 +17285,10 @@ export const HERO_BATTLE_DIALOGUES: Record<string, { start: string; victory: str
   gaoshun: {
     start: '대오를 흐트러뜨리지 마라. 함진영의 침묵과 강철 같은 군율로 적을 꺾는다.',
     victory: '임무를 완수했소. 다음 명령이 내려올 때까지 무기와 갑주를 정돈하겠소.',
+  },
+  xuchu_paladin: {
+    start: '열다섯의 그날 이후 내 안의 기사도 규율은 흔들리지 않았다. 플루티드 갑주와 강철 전추로 전열을 수호한다!',
+    victory: '기적이나 마법이 아닌, 꺾이지 않는 규율과 강철의 무게로 거둔 승리다. 모두 무사한가.',
   },
 };
 
@@ -17740,3 +17954,61 @@ export const HORSE_COMBAT_SKILLS: Record<string, SkillDef> = {
 export function getCombatSkillDef(skillId: string): SkillDef | undefined {
   return SKILLS[skillId] ?? HORSE_COMBAT_SKILLS[skillId];
 }
+
+// === 성약 신기 제단 · 허저(팔라딘) 전용 신기 시스템 상수 ===
+export const PALADIN_SANCTUARY_MAX_LEVEL = 5;
+export const PALADIN_SANCTUARY_IMAGE = '/src/assets/images/paladin_shingi_sanctuary_1797473556642.jpg';
+
+export const PALADIN_SANCTUARY_VOWS = [
+  {
+    id: 'OATH_GUARDIAN' as const,
+    name: '수호의 맹세',
+    hanja: '守護誓約',
+    subtitle: '방패 벽 · 아군 엄호 규율',
+    doctrineSummary: '현실 성기사단의 최우선 철칙. 대형 카이트 실드와 경사 판금으로 전열 아군을 끝까지 지킵니다.',
+    battlePassiveNote: '전투 개시 시 2턴 [보호막] · 근접 피격 시 아군 전열 생존력 극대화',
+    accentColor: '#5EC4E8',
+    atkPct: 6,
+    defPct: 16,
+    hpPct: 14,
+    critBonus: 4,
+    dmgReductionPct: 9,
+    counterDmgPct: 12,
+    defPiercePct: 6,
+    startSp: 10,
+  },
+  {
+    id: 'OATH_RETRIBUTION' as const,
+    name: '징벌의 맹세',
+    hanja: '懲罰誓約',
+    subtitle: '플랜지드 워해머 · 파갑 돌파',
+    doctrineSummary: '적의 두꺼운 철갑과 방패를 강철 전추로 찌그러뜨려 진형을 붕괴시키는 실전 돌격 태세입니다.',
+    battlePassiveNote: '전투 개시 시 2턴 [공격 상승] · 높은 방어 관통 & 치명타 돌파',
+    accentColor: '#E5A93C',
+    atkPct: 16,
+    defPct: 8,
+    hpPct: 8,
+    critBonus: 12,
+    dmgReductionPct: 4,
+    counterDmgPct: 14,
+    defPiercePct: 18,
+    startSp: 14,
+  },
+  {
+    id: 'OATH_BULWARK' as const,
+    name: '철벽의 서약',
+    hanja: '鐵壁誓約',
+    subtitle: '반격 반탄 · 불굴의 장기전',
+    doctrineSummary: '15세 식중독의 열병조차 이겨낸 강인한 체력으로 적의 공세를 모두 받아낸 뒤 무겁게 되돌려줍니다.',
+    battlePassiveNote: '전투 개시 시 2턴 [방어 상승] · 최상위 피해 경감 및 반격 위력 증폭',
+    accentColor: '#7BE0A8',
+    atkPct: 8,
+    defPct: 14,
+    hpPct: 18,
+    critBonus: 6,
+    dmgReductionPct: 12,
+    counterDmgPct: 24,
+    defPiercePct: 8,
+    startSp: 12,
+  },
+];

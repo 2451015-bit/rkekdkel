@@ -122,6 +122,7 @@ import {
   WeatherType,
   NationalMilitaryState,
   NationalPolicyId,
+  PaladinSanctuaryState,
 } from '../types/game';
 import {
   getTranscendentAwakeningBonuses,
@@ -199,6 +200,7 @@ import {
   getHeroSpecialRegimentSkillIds,
   getHeroStrategicFlagSkillIds,
   getHyeonmuRearGuardForUnit,
+  getPaladinSanctuaryBonuses,
   getInitialCommanderPoints,
   getMilitaryBookDropCount,
   getNansaArrowCount,
@@ -321,6 +323,7 @@ interface BattleViewProps {
   unlockedFormations?: FormationId[];
   nationalPolicyId?: NationalPolicyId;
   nationalMilitary?: NationalMilitaryState;
+  paladinSanctuary?: PaladinSanctuaryState;
   compact?: boolean;
   compactLandscape?: boolean;
   forcedLandscape?: boolean;
@@ -997,6 +1000,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   unlockedFormations,
   nationalPolicyId,
   nationalMilitary,
+  paladinSanctuary,
   compact = false,
   compactLandscape = false,
   forcedLandscape = true,
@@ -1178,7 +1182,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
           formationLevels,
           nationalPolicyId,
           nationalMilitary,
+          paladinSanctuary,
         });
+        const paladinBonuses = getPaladinSanctuaryBonuses(paladinSanctuary, slot.heroId);
         const transAwakening = getTranscendentAwakeningBonuses(hero.transcendentAwakening);
         const natMilMods =
           nationalMilitary || nationalPolicyId
@@ -1300,6 +1306,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             (slot.heroId === 'suyeonhwa' && gongsunRank >= 2 ? 15 : 0) +
             (guojiaRejuv.active ? 12 : 0) +
             transAwakening.startSp +
+            paladinBonuses.startSp +
             (natMilMods?.startSp ?? 0)
         );
 
@@ -1324,6 +1331,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
           equippedArmorTemplateId === 'arm_xuanhuang_sacred_plate'
         ) {
           pushInitStatus('DEF_UP', 2);
+        }
+        if (paladinBonuses.active) {
+          if (paladinBonuses.vowId === 'OATH_GUARDIAN') pushInitStatus('SHIELD', 2);
+          else if (paladinBonuses.vowId === 'OATH_RETRIBUTION') pushInitStatus('ATK_UP', 2);
+          else if (paladinBonuses.vowId === 'OATH_BULWARK') pushInitStatus('DEF_UP', 2);
         }
         if (citadelReadinessStance === 'IRON_PHALANX') {
           pushInitStatus('DEF_UP', 2);
@@ -1477,6 +1489,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
           castleArmorPiercePct: castleBuffs.armorPiercePct ?? 0,
           debuffMitigation: unitDebuffMitigation,
           transcendentTier: transAwakening.tier,
+          ...(paladinBonuses.active
+            ? {
+                paladinVowId: paladinBonuses.vowId,
+                paladinSanctuaryLevel: paladinBonuses.consecrationLevel,
+              }
+            : {}),
           masterEmblemIds: emblemSummary?.equippedIds ?? [],
           masterEmblemLevels: emblemSummary?.levels ?? {},
           ...(mtEval && mtEval.equippedCount > 0

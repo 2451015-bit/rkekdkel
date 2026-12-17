@@ -119,6 +119,15 @@ export const PORTRAIT_FOCUS_MAP: Record<string, React.CSSProperties> = {
   '/src/assets/images/hero_cheonmyeong_seolcheonga_1797088487608.jpg': { objectPosition: '50% 20%' },
   '/src/assets/images/hero_cheonmyeong_wimugeuk_1797088489421.jpg': { objectPosition: '50% 18%' },
   '/src/assets/images/hero_cheonmyeong_yeohwa_1797088489096.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/heojeo_paladin_portrait_1797473554533.jpg': { objectPosition: '50% 16%' },
+  '/src/assets/images/cheongju_manhwa_portrait_1797473556064.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/jiangwei_unique_portrait_1797473557851.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_caoren_unique_1797473994614.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_dianwei_unique_1797473993885.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_taishici_unique_1797473994121.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_ganning_unique_1797473994545.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_pangde_unique_1797473994445.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_pangtong_unique_1797473994641.jpg': { objectPosition: '50% 18%' },
 
   // Enemy Bosses & Generals
   '/src/assets/images/enemy_zhangjiao_1795868625447.jpg': { objectPosition: '50% 20%' },
@@ -185,11 +194,22 @@ const HeroPortraitInner: React.FC<HeroPortraitProps> = ({
   const masterHighlighted =
     isMaster ||
     (!isEnemy && (gRank >= 1 || name === '공손찬' || name === '장량' || name === '곽가' || name === '소연화'));
+  const isOtherworldPaladin = !isEnemy && (name.includes('팔라딘') || src?.includes('heojeo_paladin_portrait'));
 
-  const borderStyle: React.CSSProperties = masterHighlighted
+  const borderStyle: React.CSSProperties = isEnemy
+    ? {
+        border: '2px solid #C84B3C',
+        boxShadow: '0 0 0 1px rgba(224,90,71,0.34), 0 4px 12px rgba(155,32,24,0.42)',
+      }
+    : masterHighlighted
     ? {
         border: '2px solid #E5BC66',
         boxShadow: '0 0 0 1px rgba(255,240,185,0.42), 0 4px 14px rgba(229,188,102,0.38)',
+      }
+    : isOtherworldPaladin
+    ? {
+        border: '2px solid #5EC4E8',
+        boxShadow: '0 0 0 1px rgba(140,224,255,0.42), 0 4px 14px rgba(48,156,204,0.38)',
       }
     : tierMeta
     ? {
@@ -276,16 +296,28 @@ const HeroPortraitInner: React.FC<HeroPortraitProps> = ({
         }}
       />
 
-      {masterHighlighted && size !== 'xs' && (
+      {isEnemy && size !== 'xs' && (
+        <div className="absolute top-1 left-1 px-1.5 py-[2px] rounded text-[10px] font-bold tracking-tight leading-none backdrop-blur-md border bg-[#631814]/90 border-[#E06C5A]/80 text-[#FFE5DF]">
+          적장
+        </div>
+      )}
+
+      {!isEnemy && masterHighlighted && size !== 'xs' && (
         <div className="absolute top-1 left-1 px-1.5 py-[2px] rounded text-[10px] font-bold tracking-tight leading-none backdrop-blur-md border bg-[#6E4916]/90 border-[#E5BC66]/85 text-[#FFF5DD]">
           {gRank >= 1 ? `명장 ${gRank}성` : '명장'}
+        </div>
+      )}
+
+      {!isEnemy && !masterHighlighted && isOtherworldPaladin && size !== 'xs' && (
+        <div className="absolute top-1 left-1 px-1.5 py-[2px] rounded text-[10px] font-bold tracking-tight leading-none backdrop-blur-md border bg-[#14394E]/90 border-[#7AD8F6]/80 text-[#E6FAFF]">
+          이계
         </div>
       )}
 
       {tierMeta && size !== 'xs' && (
         <div
           className="absolute bottom-1 right-1 px-1.5 py-[2px] bg-[#0D0B09]/85 backdrop-blur-md border border-white/15 rounded text-[10px] font-bold font-mono-num leading-none shadow-sm"
-          style={{ color: masterHighlighted ? '#F5D689' : tierMeta.color }}
+          style={{ color: masterHighlighted ? '#F5D689' : isOtherworldPaladin ? '#7AD8F6' : tierMeta.color }}
         >
           {tierMeta.text}
         </div>

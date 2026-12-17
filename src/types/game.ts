@@ -1430,6 +1430,8 @@ export interface BattleUnit {
     resonanceTier: 0 | 2 | 3;
   };
   transcendentTier?: 0 | 1 | 2 | 3;
+  paladinVowId?: PaladinVowId;
+  paladinSanctuaryLevel?: number;
 }
 
 export interface CombatLogEntry {
@@ -2276,8 +2278,37 @@ export interface GameSaveState {
   transcendentTrialsCleared?: string[];
   lastDailyLedger?: NationalDailyLedger;
   itemEconomy?: ItemEconomySaveState;
+  paladinSanctuary?: PaladinSanctuaryState;
   soundMuted: boolean;
   missionsSeed: number;
+}
+
+export type PaladinVowId = 'OATH_GUARDIAN' | 'OATH_RETRIBUTION' | 'OATH_BULWARK';
+
+export interface PaladinVowDef {
+  id: PaladinVowId;
+  name: string;
+  hanja: string;
+  subtitle: string;
+  doctrineSummary: string;
+  battlePassiveNote: string;
+  accentColor: string;
+  atkPct: number;
+  defPct: number;
+  hpPct: number;
+  critBonus: number;
+  dmgReductionPct: number;
+  counterDmgPct: number;
+  defPiercePct: number;
+  startSp: number;
+}
+
+export interface PaladinSanctuaryState {
+  unlocked: boolean;
+  consecrationLevel: number; // 1..5
+  activeVowId: PaladinVowId;
+  forgedRelicIds: string[]; // e.g. 'wpn_paladin_oath_hammer', 'arm_paladin_crusade_plate'
+  oathExp: number;
 }
 
 export type TrainingAttrStatKey = 'ldr' | 'str' | 'int' | 'agi' | 'aff';

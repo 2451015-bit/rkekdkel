@@ -201,7 +201,7 @@ test('1. Unified Item Catalog integrity, zero duplicate IDs, and strict acquisit
   assert.equal(integrity.ok, true);
   assert.deepEqual(CATALOG_DUPLICATE_IDS, []);
   assert.equal(integrity.legacyCount, Object.keys(ITEM_TEMPLATES).length);
-  assert.equal(integrity.legacyCount, 72);
+  assert.equal(integrity.legacyCount, 74);
   assert.equal(integrity.expansionCount, EXPANSION_ITEM_LIST.length);
   assert.equal(ITEM_CATALOG_LIST.length, integrity.legacyCount + integrity.expansionCount);
 

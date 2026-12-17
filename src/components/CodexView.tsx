@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { BookOpen, Check, Compass, Scroll, Search, ShieldAlert, Sparkles, Swords, Users, Zap } from 'lucide-react';
 import {
   BACKDROP_IMPERIAL_SCROLL,
+  CITADEL_WORKSHOP_MATERIALS,
+  CITADEL_WORKSHOP_RECIPES,
   COMBO_SKILLS,
   ELEMENT_INFO,
   ENEMY_TEMPLATES,
@@ -23,6 +25,7 @@ import {
   getMasterSkillMeta,
   isMasterEligibleHero,
 } from '../data/gameData';
+import { PROVINCE_DEFS } from '../data/strategyExpansionData';
 import {
   CharacterHistoricalCategory,
   getCharacterChronicle,
@@ -69,8 +72,19 @@ import {
   CATALOG_CATEGORY_LABELS,
   EXPANSION_ITEM_LIST,
   LOOT_GRADE_LABELS,
+  getCatalogItem,
 } from '../systems/items/itemCatalog';
-import { AcquisitionPath, ItemEconomySaveState } from '../systems/items/itemTypes';
+import {
+  CRAFTING_RECIPES,
+  CRAFT_FIELD_META,
+  RESOURCE_KEY_LABELS,
+} from '../systems/items/itemCraftingSystem';
+import {
+  AcquisitionPath,
+  CatalogItemDef,
+  CraftFieldId,
+  ItemEconomySaveState,
+} from '../systems/items/itemTypes';
 import { TreasureDetailModal, TreasureSkillModal } from './TreasureModals';
 
 export type CodexSectionTab =
@@ -78,6 +92,7 @@ export type CodexSectionTab =
   | 'COLLECTION'
   | 'TREASURES'
   | 'LOOT_CODEX'
+  | 'CRAFT_LIFE'
   | 'RELICS'
   | 'SKILLS'
   | 'WEAKNESS'
@@ -238,9 +253,56 @@ export const CodexView: React.FC<CodexViewProps> = ({
   const [sectionTab, setSectionTab] = useState<CodexSectionTab>(initialTab);
   const [lootPathFilter, setLootPathFilter] = useState<AcquisitionPath | 'ALL'>('ALL');
   const [lootQuery, setLootQuery] = useState('');
+  const [craftFieldFilter, setCraftFieldFilter] = useState<CraftFieldId | 'ALL'>('ALL');
+  const [craftQuery, setCraftQuery] = useState('');
   useEffect(() => {
     setSectionTab(initialTab);
   }, [initialTab]);
+
+  const inspectExpansionItem = (item: CatalogItemDef) => {
+    const pathMeta = ACQUISITION_PATH_LABELS[item.primaryPath];
+    const allowedPathNames = item.allowedPaths
+      .map((p) => ACQUISITION_PATH_LABELS[p]?.label ?? p)
+      .join(' · ');
+    const regionNames = item.obtainableRegions
+      .map((rid) => PROVINCE_DEFS.find((p) => p.id === rid)?.name ?? rid)
+      .join(' · ');
+    const linkedRecipe = CRAFTING_RECIPES.find((r) => r.outputItemId === item.id);
+    const details: string[] = [
+      `주요 획득 경로: ${pathMeta.label} (${item.sourceLabel})`,
+      `전체 획득 가능 경로: ${allowedPathNames}`,
+      `분류: ${CATALOG_CATEGORY_LABELS[item.category]} · 기준 가격 ${item.basePrice.toLocaleString()} 은화`,
+      `유통: ${item.tradable ? '지역 교역 가능' : '교역 불가'} · ${item.auctionable ? '천하 경매 출품 가능' : '경매 불가'}`,
+    ];
+    if (regionNames) {
+      details.push(`산지·출현 주(州): ${regionNames}`);
+    }
+    if (item.useEffect) {
+      details.push(`사용 효과: ${item.useEffect.summary}`);
+    }
+    if (linkedRecipe) {
+      const matText = Object.entries(linkedRecipe.materials)
+        .map(([k, v]) => {
+          const name = k.startsWith('res_')
+            ? RESOURCE_KEY_LABELS[k] ?? k
+            : getCatalogItem(k)?.name ?? k;
+          return `${name} ×${v}`;
+        })
+        .join(', ');
+      details.push(
+        `생활 제작 (${CRAFT_FIELD_META[linkedRecipe.field].label} Lv.${linkedRecipe.requiredSkillLevel}+): ${matText} + ${linkedRecipe.goldCost} 은화`
+      );
+    }
+    inspectGeneric({
+      title: item.name,
+      subtitle: `${CATALOG_CATEGORY_LABELS[item.category]} · ${pathMeta.label}`,
+      badge: item.lootGrade ? LOOT_GRADE_LABELS[item.lootGrade].label : pathMeta.label,
+      accentColor: RARITY_COLOR[item.rarity] ?? '#D4A853',
+      imageUrl: item.imageUrl,
+      summary: item.description,
+      details,
+    });
+  };
 
   const [heroScopeFilter, setHeroScopeFilter] = useState<HeroScopeFilter>('ALL');
   const [heroCategoryFilter, setHeroCategoryFilter] = useState<HeroCategoryFilter>('ALL');
@@ -464,6 +526,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
               { id: 'COLLECTION', label: `컬렉션 전집 (${colEval.completedCount}/${colEval.totalCount})` },
               { id: 'TREASURES', label: `보물 · 군기 (${allItemsList.length})` },
               { id: 'LOOT_CODEX', label: `전리품 · 특산 · 생활 도감 (${EXPANSION_ITEM_LIST.length})` },
+              { id: 'CRAFT_LIFE', label: `요리 · 생활생산 (${CRAFTING_RECIPES.length + CITADEL_WORKSHOP_RECIPES.length})` },
               { id: 'RELICS', label: `서책 · 도작 · 사대신기 (${WAR_ARTS.length + COMMAND_SEALS.length})` },
               { id: 'SKILLS', label: `전체 스킬 (${allSkillsList.length + COMBO_SKILLS.length})` },
               { id: 'WEAKNESS', label: '약점 · 지형 · 특징 설명' },
@@ -632,12 +695,51 @@ export const CodexView: React.FC<CodexViewProps> = ({
                             : 'bg-[#120D09] hover:bg-[#1E1610] border-[#443324] hover:border-[#8F7043]'
                         }`}
                       >
-                        <HeroPortrait
-                          src={entry.portraitUrl}
-                          name={entry.name}
-                          element={entry.element}
-                          size="sm"
-                        />
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          title={`${entry.name} 상세 정보 보기`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedEncyclopediaId(entry.id);
+                            if (entry.kind === 'HERO') {
+                              inspectHero(entry.id);
+                            } else {
+                              inspectEnemy({
+                                enemyId: entry.id,
+                                level: 15,
+                                difficulty: 3,
+                                isBoss: true,
+                              });
+                            }
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setSelectedEncyclopediaId(entry.id);
+                              if (entry.kind === 'HERO') {
+                                inspectHero(entry.id);
+                              } else {
+                                inspectEnemy({
+                                  enemyId: entry.id,
+                                  level: 15,
+                                  difficulty: 3,
+                                  isBoss: true,
+                                });
+                              }
+                            }
+                          }}
+                          className="shrink-0 rounded-lg hover:ring-2 hover:ring-[#F5D689] transition-all cursor-pointer"
+                        >
+                          <HeroPortrait
+                            src={entry.portraitUrl}
+                            name={entry.name}
+                            element={entry.element}
+                            isEnemy={entry.kind === 'ENEMY'}
+                            size="sm"
+                          />
+                        </span>
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-center justify-between gap-1.5">
                             <div className="font-bold text-xs text-[#FAF0DC] truncate">
@@ -720,14 +822,30 @@ export const CodexView: React.FC<CodexViewProps> = ({
                   <div className="rounded-xl bg-gradient-to-b from-[#21170F] to-[#150F0A] border-2 border-[#8F6E3E] p-4 @2xl:p-5 space-y-4 shadow-xl">
                     {/* Top Dossier Header */}
                     <div className="flex flex-col @sm:flex-row gap-4 items-start">
-                      <div className="w-24 @sm:w-28 aspect-[3/4] rounded-xl overflow-hidden border-2 border-[#D4A853] bg-[#0F0B08] shrink-0 shadow-lg">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (entry.kind === 'HERO') {
+                            inspectHero(entry.id);
+                          } else {
+                            inspectEnemy({
+                              enemyId: entry.id,
+                              level: 15,
+                              difficulty: 3,
+                              isBoss: true,
+                            });
+                          }
+                        }}
+                        title={`${entry.name} 초상화 · 능력치 상세 보기`}
+                        className="w-24 @sm:w-28 aspect-[3/4] rounded-xl overflow-hidden border-2 border-[#D4A853] hover:border-[#FFE5A0] hover:scale-[1.03] transition-transform bg-[#0F0B08] shrink-0 shadow-lg cursor-pointer"
+                      >
                         <SmartImg
                           src={entry.portraitUrl}
                           alt={entry.name}
                           style={getPortraitImgStyle(entry.portraitUrl, 'tall')}
                           className="w-full h-full object-cover"
                         />
-                      </div>
+                      </button>
 
                       <div className="min-w-0 flex-1 space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1199,7 +1317,21 @@ export const CodexView: React.FC<CodexViewProps> = ({
               <h3 className="text-sm font-bold text-[#F5D689]">장수 성좌 잠재 각성 (1~5성)</h3>
               <div className="space-y-1.5 text-xs">
                 {Object.values(CONSTELLATION_PATH_DEFS).map((c) => (
-                  <div key={c.id} className="rounded border border-[#4B392A] bg-[#140F0B] p-2.5 flex items-start gap-2.5">
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() =>
+                      inspectGeneric({
+                        title: `성좌 각성 · ${c.name} (${c.hanja})`,
+                        subtitle: c.roleLabel,
+                        badge: '성좌 잠재 각성',
+                        accentColor: c.accentColor,
+                        summary: c.summary,
+                        details: ['성좌 1~5성 단계에 따라 장수 핵심 역할 능력치와 전용 파생 보너스가 강화됩니다.'],
+                      })
+                    }
+                    className="w-full text-left rounded border border-[#4B392A] hover:border-[#D4A853] bg-[#140F0B] p-2.5 flex items-start gap-2.5 cursor-pointer transition-colors"
+                  >
                     <div
                       className="w-8 h-8 rounded-lg bg-[#1A130D] border flex items-center justify-center font-display text-xs font-black shrink-0"
                       style={{ borderColor: c.accentColor, color: c.accentColor }}
@@ -1212,7 +1344,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                       </div>
                       <div className="text-[11px] text-[#C2B097] mt-0.5">{c.summary}</div>
                     </div>
-                  </div>
+                  </button>
                 ))}
               </div>
             </div>
@@ -1221,7 +1353,21 @@ export const CodexView: React.FC<CodexViewProps> = ({
               <h3 className="text-sm font-bold text-[#8AE8B8]">장비 명문 각인 5종 (창고 제련)</h3>
               <div className="space-y-1.5 text-xs">
                 {Object.values(ITEM_INSCRIPTION_DEFS).map((ins) => (
-                  <div key={ins.id} className="rounded border border-[#4B392A] bg-[#140F0B] p-2.5 flex items-center justify-between gap-2">
+                  <button
+                    key={ins.id}
+                    type="button"
+                    onClick={() =>
+                      inspectGeneric({
+                        title: `명문 각인 · ${ins.label} (${ins.hanja})`,
+                        subtitle: '장비 창고 제련 각인',
+                        badge: '장비 각인',
+                        accentColor: ins.color,
+                        summary: ins.summary,
+                        details: ['창고 제련소에서 보유 장비에 명문 각인을 부여해 전투 추가 효과를 발동시킬 수 있습니다.'],
+                      })
+                    }
+                    className="w-full text-left rounded border border-[#4B392A] hover:border-[#8AE8B8] bg-[#140F0B] p-2.5 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                  >
                     <div className="flex items-center gap-2">
                       <div
                         className="w-7 h-7 rounded bg-[#1A130D] border flex items-center justify-center font-display text-xs font-black shrink-0"
@@ -1235,7 +1381,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                       <span className="text-[11px] text-[#C2B097]">{ins.hanja}</span>
                     </div>
                     <span className="font-mono-num text-[11px] text-[#6AD19E] shrink-0">{ins.summary}</span>
-                  </div>
+                  </button>
                 ))}
               </div>
             </div>
@@ -1301,15 +1447,18 @@ export const CodexView: React.FC<CodexViewProps> = ({
                   (itemEconomy?.bag?.[item.id] ?? 0) > 0 || itemEconomy?.latestOrigins?.[item.id]
                 );
                 return (
-                  <div
+                  <button
                     key={item.id}
-                    className={`p-3 rounded-xl border flex flex-col justify-between gap-2 ${
+                    type="button"
+                    onClick={() => inspectExpansionItem(item)}
+                    title={`${item.name} 획득 경로 · 제작법 상세 보기`}
+                    className={`text-left p-3 rounded-xl border flex flex-col justify-between gap-2 cursor-pointer hover:border-[#E5BC66] transition-colors ${
                       discovered
                         ? 'bg-[#1B150E] border-[#785C37]'
                         : 'bg-[#14100B] border-[#362A1D]'
                     }`}
                   >
-                    <div className="flex items-start gap-2.5">
+                    <div className="flex items-start gap-2.5 w-full">
                       <img
                         src={item.imageUrl}
                         alt={item.name}
@@ -1338,13 +1487,214 @@ export const CodexView: React.FC<CodexViewProps> = ({
                         <p className="text-[11px] text-[#C5B49C] mt-1">{item.useEffect?.summary ?? item.description}</p>
                       </div>
                     </div>
-                    <div className="flex items-center justify-between text-[10px] text-[#9E8B74] pt-1.5 border-t border-[#2E2317] font-mono-num">
+                    <div className="w-full flex items-center justify-between text-[10px] text-[#9E8B74] pt-1.5 border-t border-[#2E2317] font-mono-num">
                       <span>기준가 {item.basePrice.toLocaleString()}냥</span>
+                      <span className="text-[#DFCAA2]">클릭해 획득 경로 상세 보기</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Section: Cooking, Life Crafting & Citadel Workshop Recipes */}
+      {sectionTab === 'CRAFT_LIFE' && (
+        <div data-testid="codex-craft-life-section" className="space-y-4">
+          <div className="rounded-xl bg-[#1C140E] border-2 border-[#6E5333] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base @2xl:text-lg font-bold text-[#F7E6C4]">
+                  요리 · 의·식·주·술·공예·군수 생활생산 도감 ({CRAFTING_RECIPES.length}종)
+                </h2>
+                <p className="text-xs text-[#C5B49C] mt-0.5">
+                  치소 [생활 생산·제작 공방]에서 제작하는 6대 분야 레시피와 재료·숙련도 보너스·전투/내정 효과를 확인할 수 있습니다. 품목을 클릭하면 획득 경로까지 상세 조회됩니다.
+                </p>
+              </div>
+              <input
+                type="text"
+                value={craftQuery}
+                onChange={(e) => setCraftQuery(e.target.value)}
+                placeholder="요리 · 레시피 · 재료 검색..."
+                className="px-3 py-1.5 rounded-lg bg-[#120D09] border border-[#5B4532] text-xs text-[#FAF0DC] w-52"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 @sm:grid-cols-2 @2xl:grid-cols-3 gap-2 text-xs">
+              {(Object.keys(CRAFT_FIELD_META) as CraftFieldId[]).map((fid) => {
+                const meta = CRAFT_FIELD_META[fid];
+                const cnt = CRAFTING_RECIPES.filter((r) => r.field === fid).length;
+                const active = craftFieldFilter === fid;
+                return (
+                  <button
+                    key={fid}
+                    type="button"
+                    onClick={() => setCraftFieldFilter(active ? 'ALL' : fid)}
+                    className={`p-2.5 rounded-lg border text-left transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#2A1E13] border-[#E5BC66]'
+                        : 'bg-[#140F0B] border-[#433322] hover:border-[#8F7043]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1 font-bold text-[#F5D689]">
+                      <span>{meta.label}</span>
+                      <span className="font-mono-num text-[11px] text-[#7BE3B5]">{cnt}종</span>
+                    </div>
+                    <div className="text-[11px] text-[#DFD1BA] mt-0.5">{meta.subtitle}</div>
+                    <div className="text-[10.5px] text-[#9E8B74] mt-0.5">{meta.statHint}</div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="grid grid-cols-1 @md:grid-cols-2 @2xl:grid-cols-3 gap-2.5">
+              {CRAFTING_RECIPES.filter((r) => {
+                if (craftFieldFilter !== 'ALL' && r.field !== craftFieldFilter) return false;
+                if (craftQuery.trim()) {
+                  const q = craftQuery.trim().toLowerCase();
+                  const out = getCatalogItem(r.outputItemId);
+                  const matNames = Object.keys(r.materials)
+                    .map((k) => (k.startsWith('res_') ? RESOURCE_KEY_LABELS[k] ?? k : getCatalogItem(k)?.name ?? k))
+                    .join(' ');
+                  return (
+                    (out?.name ?? '').toLowerCase().includes(q) ||
+                    r.description.toLowerCase().includes(q) ||
+                    matNames.toLowerCase().includes(q)
+                  );
+                }
+                return true;
+              }).map((recipe) => {
+                const outDef = getCatalogItem(recipe.outputItemId);
+                if (!outDef) return null;
+                const ownedOut = itemEconomy?.bag?.[recipe.outputItemId] ?? 0;
+                return (
+                  <button
+                    key={recipe.id}
+                    type="button"
+                    onClick={() => inspectExpansionItem(outDef)}
+                    title={`${outDef.name} 제작법 및 획득 경로 상세 보기`}
+                    className="text-left p-3 rounded-xl bg-[#16100B] hover:bg-[#1E160F] border border-[#4D3B24] hover:border-[#D4A853] flex flex-col justify-between gap-2 cursor-pointer transition-colors"
+                  >
+                    <div className="flex items-start gap-2.5 w-full">
+                      <img
+                        src={outDef.imageUrl}
+                        alt={outDef.name}
+                        className="w-11 h-11 rounded-lg object-cover border border-[#5B452A] shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span
+                            className="font-bold text-xs @sm:text-sm truncate"
+                            style={{ color: RARITY_COLOR[outDef.rarity] ?? '#F5EFE6' }}
+                          >
+                            {outDef.name}
+                          </span>
+                          <span className="text-[10.5px] font-mono-num text-[#D4A853] shrink-0">
+                            {CRAFT_FIELD_META[recipe.field].label} · Lv.{recipe.requiredSkillLevel}+
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#C5B49C] mt-1">
+                          {outDef.useEffect?.summary ?? recipe.description}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1 text-[10px]">
+                      {Object.entries(recipe.materials).map(([matKey, need]) => {
+                        const label = matKey.startsWith('res_')
+                          ? RESOURCE_KEY_LABELS[matKey] ?? matKey
+                          : getCatalogItem(matKey)?.name ?? matKey;
+                        return (
+                          <span
+                            key={matKey}
+                            className="px-1.5 py-0.5 rounded bg-[#1D150E] border border-[#4B392A] text-[#DFCAA2] font-mono-num"
+                          >
+                            {label} ×{need}
+                          </span>
+                        );
+                      })}
+                    </div>
+
+                    <div className="w-full flex items-center justify-between text-[10px] text-[#9E8B74] pt-1.5 border-t border-[#2E2317] font-mono-num">
                       <span>
-                        {item.tradable ? '교역가능' : '교역불가'} · {item.auctionable ? '경매가능' : '경매불가'}
+                        비용 {recipe.goldCost}냥 · 숙련EXP +{recipe.craftExpReward}
+                      </span>
+                      <span className={ownedOut > 0 ? 'text-[#7BE3B5] font-bold' : 'text-[#DFCAA2]'}>
+                        {ownedOut > 0 ? `보유 ${ownedOut}개` : '상세 보기'}
                       </span>
                     </div>
-                  </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-[#1C140E] border border-[#6E5333] p-4 space-y-3">
+            <div>
+              <h3 className="text-sm @2xl:text-base font-bold text-[#F5D689]">
+                치소 병기공방 전속 제작 · 군수품 도감 ({CITADEL_WORKSHOP_RECIPES.length}종)
+              </h3>
+              <p className="text-xs text-[#C5B49C] mt-0.5">
+                치소 광산·농장·장인공방에서 수급한 특산 자재를 바탕으로 단조하는 보물·군수품 레시피입니다.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-3 gap-2.5">
+              {CITADEL_WORKSHOP_RECIPES.map((wr) => {
+                const tpl = wr.outputItemTemplateId
+                  ? ITEM_TEMPLATES[wr.outputItemTemplateId]
+                  : undefined;
+                const reqMats = Object.entries(wr.requiredWorkshopMaterials ?? {}).map(
+                  ([mid, qty]) => {
+                    const mat = CITADEL_WORKSHOP_MATERIALS.find((m) => m.id === mid);
+                    return `${mat?.name ?? mid} ×${qty}`;
+                  }
+                );
+                const costParts = [
+                  `은화 ${wr.goldCost.toLocaleString()}`,
+                  ...(wr.ironCost ? [`철 ${wr.ironCost}`] : []),
+                  ...(wr.woodCost ? [`목재 ${wr.woodCost}`] : []),
+                  ...(wr.stoneCost ? [`석재 ${wr.stoneCost}`] : []),
+                  ...(wr.refinementStonesCost ? [`제련석 ${wr.refinementStonesCost}`] : []),
+                ].join(' · ');
+                const matSummary = reqMats.length > 0 ? reqMats.join(' · ') : costParts;
+                return (
+                  <button
+                    key={wr.id}
+                    type="button"
+                    onClick={() => {
+                      if (tpl) {
+                        setDetailTemplate(tpl);
+                      } else {
+                        inspectGeneric({
+                          title: wr.title,
+                          subtitle: `치소 군기공방 · ${wr.kind === 'EQUIPMENT' ? '신화 장비' : '특수 자재'} (치소 Lv.${wr.requiredCitadelLevel}+)`,
+                          badge: '치소 생산',
+                          accentColor: '#F5D689',
+                          summary: wr.subtitle,
+                          details: [
+                            ...(reqMats.length > 0 ? [`필요 공방 자재: ${reqMats.join(' · ')}`] : []),
+                            `제작 비용: ${costParts}`,
+                          ],
+                        });
+                      }
+                    }}
+                    className="text-left p-3 rounded-xl bg-[#140F0B] hover:bg-[#1D150E] border border-[#4B392A] hover:border-[#D4A853] flex items-start gap-2.5 cursor-pointer transition-colors"
+                  >
+                    <ItemArt
+                      src={tpl?.imageUrl ?? SUPPLY_ART.scroll}
+                      slot={tpl?.slot}
+                      weaponType={tpl?.weaponType}
+                      name={wr.title}
+                      rarity={tpl?.rarity ?? 'EPIC'}
+                      size="xs"
+                    />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="text-xs font-bold text-[#FAF0DC] truncate">{wr.title}</div>
+                      <div className="text-[10.5px] text-[#7BE3B5]">{wr.subtitle}</div>
+                      <div className="text-[10px] text-[#D4A853] font-mono-num">{matSummary}</div>
+                    </div>
+                  </button>
                 );
               })}
             </div>
@@ -2082,7 +2432,21 @@ export const CodexView: React.FC<CodexViewProps> = ({
               {(['LOW', 'MID', 'HIGH', 'LEGEND'] as MilitaryBookGrade[]).map((g) => {
                 const b = MILITARY_BOOK_DROPS[g];
                 return (
-                  <div key={g} className="p-3 rounded-lg bg-[#140F0B] border border-[#4B392A] flex items-start gap-2.5">
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() =>
+                      inspectGeneric({
+                        title: `병서 · ${b.name}`,
+                        subtitle: `경험치 병서 · +${b.expGain.toLocaleString()} EXP`,
+                        badge: '육성 병서',
+                        imageUrl: SUPPLY_ART.book,
+                        summary: b.description,
+                        details: ['전투 승리로 획득하며, 창고 또는 장수 육성 [병서] 탭에서 사용해 통솔·무력·지력·민첩을 성장시킵니다.'],
+                      })
+                    }
+                    className="text-left p-3 rounded-lg bg-[#140F0B] hover:bg-[#1E160F] border border-[#4B392A] hover:border-[#D4A853] flex items-start gap-2.5 cursor-pointer transition-colors"
+                  >
                     <ItemArt src={SUPPLY_ART.book} name={b.name} rarity={b.rarity} size="xs" />
                     <div className="min-w-0 space-y-1">
                       <div className="font-bold" style={{ color: b.color }}>
@@ -2091,7 +2455,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                       <div className="font-mono-num text-[#65D16E]">+{b.expGain.toLocaleString()} EXP</div>
                       <div className="text-[11px] text-[#C2B097]">{b.description}</div>
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -2103,10 +2467,24 @@ export const CodexView: React.FC<CodexViewProps> = ({
             </p>
             <div className="grid grid-cols-2 @3xl:grid-cols-3 gap-2.5 text-xs pt-2 border-t border-[#3E3022]">
               {Object.values(TRAITS).map((tr) => (
-                <div key={tr.id} className="p-3 rounded-lg bg-[#140F0B] border border-[#4B392A]">
+                <button
+                  key={tr.id}
+                  type="button"
+                  onClick={() =>
+                    inspectGeneric({
+                      title: tr.name,
+                      subtitle: tr.combatEffectLabel,
+                      badge: '장수 특성',
+                      accentColor: '#4CA97E',
+                      summary: tr.description,
+                      details: [`전투 효과: ${tr.combatEffectLabel}`],
+                    })
+                  }
+                  className="text-left p-3 rounded-lg bg-[#140F0B] hover:bg-[#1E160F] border border-[#4B392A] hover:border-[#4CA97E] cursor-pointer transition-colors"
+                >
                   <div className="font-bold text-[#FAF0DC]">{tr.name}</div>
                   <div className="text-[11px] text-[#4CA97E] mt-0.5">{tr.combatEffectLabel}</div>
-                </div>
+                </button>
               ))}
             </div>
           </div>
@@ -2390,11 +2768,25 @@ export const CodexView: React.FC<CodexViewProps> = ({
             <h2 className="text-base @2xl:text-lg font-bold text-[#F7E6C4]">장수 고유 특징 도감</h2>
             <div className="grid grid-cols-1 @sm:grid-cols-2 gap-2.5 pt-1">
               {Object.values(TRAITS).map((tr) => (
-                <div key={tr.id} className="p-3 rounded-lg bg-[#140F0B] border border-[#4B392A]">
+                <button
+                  key={tr.id}
+                  type="button"
+                  onClick={() =>
+                    inspectGeneric({
+                      title: tr.name,
+                      subtitle: tr.combatEffectLabel,
+                      badge: '장수 고유 특징',
+                      accentColor: '#4CA97E',
+                      summary: tr.description,
+                      details: [`전투 효과: ${tr.combatEffectLabel}`],
+                    })
+                  }
+                  className="text-left p-3 rounded-lg bg-[#140F0B] hover:bg-[#1E160F] border border-[#4B392A] hover:border-[#4CA97E] cursor-pointer transition-colors"
+                >
                   <div className="text-xs font-bold text-[#FAF0DC]">{tr.name}</div>
                   <div className="text-[11px] text-[#4CA97E] mt-0.5">{tr.combatEffectLabel}</div>
                   <p className="text-[11px] text-[#C2B097] mt-1 leading-relaxed">{tr.description}</p>
-                </div>
+                </button>
               ))}
             </div>
           </div>
