@@ -473,6 +473,50 @@ export const CRAFTING_RECIPES: CraftingRecipeDef[] = [
     craftExpReward: 80,
     specialtyProvinceIds: ['yongzhou'],
   },
+  {
+    id: 'rec_mat_imperial_granary_essence',
+    field: 'FOOD',
+    name: '태평 둔전 비약정 정제',
+    description: '묵은 군량쌀과 만년산삼, 형주 운무차를 쪄서 치소 특수 진형과 극살 무기 연성에 쓰이는 고농축 비약정을 빚어냅니다.',
+    outputItemId: 'craft_mat_imperial_granary_essence',
+    outputQuantity: 1,
+    materials: {
+      res_food: 160,
+      res_herbs: 65,
+      chiso_granary_aged_rice: 2,
+      chiso_apothecary_ginseng: 1,
+      spec_jingzhou_cloud_tea: 1,
+    },
+    goldCost: 340,
+    requiredSkillLevel: 6,
+    requiredBuildingId: 'granary_mill',
+    requiredBuildingLevel: 5,
+    baseCraftMinutes: 45,
+    craftExpReward: 95,
+    specialtyProvinceIds: ['jingzhou'],
+  },
+  {
+    id: 'rec_mat_geuksal_tempered_silk',
+    field: 'CRAFTING',
+    name: '천공 백련 강철사 단조',
+    description: '서량 정강과 강남 비단실, 정련강을 백 번 두드려 감아 극살류 병기와 태극진 개방에 쓰이는 신기 공예사를 완성합니다.',
+    outputItemId: 'craft_mat_geuksal_tempered_silk',
+    outputQuantity: 1,
+    materials: {
+      res_iron: 90,
+      res_wood: 40,
+      chiso_forge_fine_steel: 2,
+      spec_yongzhou_xiliang_iron: 1,
+      spec_yangzhou_jiangnan_tea_silk: 1,
+    },
+    goldCost: 420,
+    requiredSkillLevel: 6,
+    requiredBuildingId: 'imperial_forge',
+    requiredBuildingLevel: 5,
+    baseCraftMinutes: 50,
+    craftExpReward: 105,
+    specialtyProvinceIds: ['yongzhou', 'yangzhou'],
+  },
 ];
 
 export function getCraftNextLevelExp(level: number): number {
@@ -525,8 +569,9 @@ export function getCrafterModifiers(
   const specialtyBonusActive = Boolean(
     recipe.specialtyProvinceIds?.some((pid) => (save.conqueredProvinceIds ?? []).includes(pid))
   );
+  const composureDiscount = (save.strategyTechLevels?.tech_gov_composure ?? 0) * 4;
   const adminDiscount = Math.min(18, Math.round(officers.jobTotals.ADMIN.totalEfficiency * 1.1));
-  const goldDiscountPct = Math.min(28, adminDiscount + (specialtyBonusActive ? 8 : 0));
+  const goldDiscountPct = Math.min(40, adminDiscount + composureDiscount + (specialtyBonusActive ? 8 : 0));
 
   const masterworkChancePct = Math.min(
     45,
@@ -692,7 +737,8 @@ export function executeCraftingRecipe(
   const prevDailyCount = sameDay ? eco.craftingState.dailyCraftCount : 0;
   const rawExp = prevDailyCount < DAILY_FULL_EXP_CRAFT_LIMIT ? recipe.craftExpReward : 0;
   const qualityMult = quality === 'MASTERWORK' ? 1.4 : quality === 'FINE' ? 1.15 : 1.0;
-  const expGained = Math.round(rawExp * qualityMult);
+  const irrigationExpMult = 1 + (save.strategyTechLevels?.tech_gov_irrigation ?? 0) * 0.12;
+  const expGained = Math.round(rawExp * qualityMult * irrigationExpMult);
 
   let nextLv = eco.craftingState.masteryLevel;
   let nextExp = eco.craftingState.masteryExp + expGained;

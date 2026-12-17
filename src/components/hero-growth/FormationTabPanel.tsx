@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import {
   BACKDROP_BARRACKS_ARMORY,
+  CITADEL_SPECIAL_FORMATIONS,
   FORMATIONS,
   FORMATION_CRAFT_FRAGMENT_COST,
   GEUK_GRADE_UNLOCK_FRAGMENTS,
@@ -483,16 +484,37 @@ export const FormationTabPanel: React.FC<FormationTabPanelProps> = React.memo(
                 const gradeDef = getFormationGradeDef(curLv);
                 const hasGeuk = geukUnlockedFormations.includes(targetFid);
                 const upgCost = getFormationUpgradeCost(curLv);
-                const isArcane =
-                  targetFid === 'BAGUA' ||
-                  targetFid === 'BAISHUI' ||
-                  targetFid === 'HEXAGRAM' ||
-                  targetFid === 'IRON_BUCKET';
+                const isCitadelSpecial = CITADEL_SPECIAL_FORMATIONS.includes(targetFid);
+                const isArcane = targetFid === 'BAISHUI';
                 const fragCost = isArcane
                   ? FORMATION_CRAFT_FRAGMENT_COST + 10
                   : FORMATION_CRAFT_FRAGMENT_COST;
                 const goldUnlockCost = fDef.unlockCostGold ?? 2400;
                 const tokenUnlockCost = fDef.unlockCostTokens ?? 120;
+
+                if (!isTargetUnlocked && isCitadelSpecial) {
+                  return (
+                    <div
+                      data-testid={`growth-formation-unlock-card-${targetFid}`}
+                      className="mx-1 p-2.5 rounded border border-[#D4A853]/75 bg-[#221911] space-y-1.5 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="font-extrabold text-[#FFE6A3]">
+                          특수 진형: {fDef.name} ({fDef.subtitle}) · {fDef.roleTag}
+                        </div>
+                        <span className="px-2 py-0.5 rounded bg-[#2D1F12] border border-[#D4A853] text-[10.5px] font-bold text-[#F5D689]">
+                          치소 전당 해금 전용
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[#D7C4A3]">
+                        전열 {fDef.frontBonusLabel} · 후열 {fDef.backBonusLabel}
+                      </div>
+                      <div className="text-[11px] text-[#FCA5A5]">
+                        육화·팔괘·철통·화룡·삼재·태극진은 연무장 조각·증표로 해금할 수 없으며, [치소 경영 &gt; 공방 &gt; 치소 특수 진형 전당]에서 치소 조건 달성 후 해금합니다.
+                      </div>
+                    </div>
+                  );
+                }
 
                 if (!isTargetUnlocked) {
                   const canCraftFrag = Boolean(onCraftFormationWithFragments) && formationFragments >= fragCost;

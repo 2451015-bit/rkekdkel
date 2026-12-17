@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Swords,
   BookOpen,
@@ -17,6 +17,10 @@ import {
   ShieldCheck,
   AlertTriangle,
   Coins,
+  Search,
+  Bookmark,
+  BookmarkCheck,
+  ArrowLeftRight,
 } from 'lucide-react';
 import {
   BACKDROP_BANQUET_HALL,
@@ -267,6 +271,34 @@ const RIVAL_HERO_PAIRS = ALL_HERO_TEMPLATES_LIST.flatMap((h) => {
   return pr && rivalTpl ? [{ h, pr, rivalTpl }] : [];
 });
 
+const BOOKMARK_STORAGE_KEY = 'gunwoong_interaction_bookmarks_v1';
+
+interface InteractionBookmarks {
+  heroes: string[];
+  pairs: string[];
+}
+
+function loadInteractionBookmarks(): InteractionBookmarks {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return { heroes: [], pairs: [] };
+    }
+    const raw = window.localStorage.getItem(BOOKMARK_STORAGE_KEY);
+    if (!raw) return { heroes: [], pairs: [] };
+    const parsed = JSON.parse(raw) as Partial<InteractionBookmarks>;
+    return {
+      heroes: Array.isArray(parsed.heroes)
+        ? parsed.heroes.filter((x): x is string => typeof x === 'string')
+        : [],
+      pairs: Array.isArray(parsed.pairs)
+        ? parsed.pairs.filter((x): x is string => typeof x === 'string')
+        : [],
+    };
+  } catch {
+    return { heroes: [], pairs: [] };
+  }
+}
+
 export const InteractionView: React.FC<InteractionViewProps> = ({
   roster,
   bonds,
@@ -296,9 +328,16 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
   const { inspectHero, inspectComboSkill, inspectGeneric } = useDetailInspect();
   const recruitedIds = useMemo(() => Object.keys(roster), [roster]);
   const [subTab, setSubTab] = useState<'CAMP' | 'CODEX' | 'FAMILY' | 'DIPLOMACY'>('CAMP');
+  const [bookmarks, setBookmarks] = useState<InteractionBookmarks>(() => loadInteractionBookmarks());
+  const [campSearch, setCampSearch] = useState('');
+  const [campFilter, setCampFilter] = useState<'ALL' | 'BOOKMARKED' | 'BOND_LINKED' | 'AFF_OPEN'>('ALL');
+  const [codexSearch, setCodexSearch] = useState('');
+  const [codexSection, setCodexSection] = useState<'BONDS' | 'SQUAD' | 'RIVAL' | 'ALL'>('BONDS');
+  const [codexOwnedOnly, setCodexOwnedOnly] = useState<'ALL' | 'OWNED_BOTH' | 'BOOKMARKED'>('ALL');
   const [codexHeroFilter, setCodexHeroFilter] = useState<string>('ALL');
   const [codexCatFilter, setCodexCatFilter] = useState<'ALL' | 'OATH_TRUST' | 'RIVAL' | 'COMBO'>('ALL');
   const [rivalFilter, setRivalFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
+  const [familyMemberSearch, setFamilyMemberSearch] = useState('');
   const [selectedUnionSector, setSelectedUnionSector] = useState<UnionSectorId>('ATK');
   const [familyFeedback, setFamilyFeedback] = useState<string | null>(null);
   const [diplomacyFeedback, setDiplomacyFeedback] = useState<string | null>(null);
@@ -306,6 +345,39 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
   const [heroA, setHeroA] = useState<string>(recruitedIds[0] ?? '');
   const [heroB, setHeroB] = useState<string>(recruitedIds[1] ?? recruitedIds[0] ?? '');
   const [lastDialogue, setLastDialogue] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(BOOKMARK_STORAGE_KEY, JSON.stringify(bookmarks));
+      }
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [bookmarks]);
+
+  const bookmarkedHeroSet = useMemo(() => new Set(bookmarks.heroes), [bookmarks.heroes]);
+  const bookmarkedPairSet = useMemo(() => new Set(bookmarks.pairs), [bookmarks.pairs]);
+
+  const toggleBookmarkHero = (heroId: string) => {
+    setBookmarks((prev) => {
+      const exists = prev.heroes.includes(heroId);
+      return {
+        ...prev,
+        heroes: exists ? prev.heroes.filter((id) => id !== heroId) : [heroId, ...prev.heroes],
+      };
+    });
+  };
+
+  const toggleBookmarkPair = (pairKey: string) => {
+    setBookmarks((prev) => {
+      const exists = prev.pairs.includes(pairKey);
+      return {
+        ...prev,
+        pairs: exists ? prev.pairs.filter((k) => k !== pairKey) : [pairKey, ...prev.pairs],
+      };
+    });
+  };
 
   const liveChronicle = useMemo(
     () => familyChronicle ?? saveSnapshot?.familyChronicle ?? createInitialFamilyChronicle(),
@@ -334,11 +406,93 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
   const tplB = validB ? HERO_TEMPLATES[validB] : null;
 
   const bond = validA && validB && validA !== validB ? bonds[makePairKey(validA, validB)] : undefined;
+  const currentPairKey = validA && validB && validA !== validB ? makePairKey(validA, validB) : '';
   const combo = COMBO_SKILLS.find(
     (c) =>
       (c.heroPair[0] === validA && c.heroPair[1] === validB) ||
       (c.heroPair[1] === validA && c.heroPair[0] === validB)
   );
+
+  const normalizedCampSearch = campSearch.trim().toLowerCase();
+
+  const filteredHeroAList = useMemo(() => {
+    const list = recruitedIds.filter((id) => {
+      const tpl = HERO_TEMPLATES[id];
+      if (!tpl) return false;
+      if (normalizedCampSearch) {
+        const troopName = TROOP_CLASSES[roster[id].troopClass]?.name ?? '';
+        const match =
+          tpl.name.toLowerCase().includes(normalizedCampSearch) ||
+          troopName.toLowerCase().includes(normalizedCampSearch) ||
+          tpl.title.toLowerCase().includes(normalizedCampSearch);
+        if (!match) return false;
+      }
+      if (campFilter === 'BOOKMARKED' && !bookmarkedHeroSet.has(id)) return false;
+      if (campFilter === 'AFF_OPEN') {
+        const cap = getHeroAffectionCap(id);
+        if ((roster[id].affection ?? 0) >= cap) return false;
+      }
+      if (campFilter === 'BOND_LINKED') {
+        const hasAnyHistorical = HISTORICAL_BOND_ENTRIES.some(
+          (e) => (e.idA === id && Boolean(roster[e.idB])) || (e.idB === id && Boolean(roster[e.idA]))
+        );
+        if (!hasAnyHistorical) return false;
+      }
+      return true;
+    });
+    return list.sort((a, b) => {
+      const bmA = bookmarkedHeroSet.has(a) ? 1 : 0;
+      const bmB = bookmarkedHeroSet.has(b) ? 1 : 0;
+      if (bmA !== bmB) return bmB - bmA;
+      return (roster[b].level ?? 1) - (roster[a].level ?? 1);
+    });
+  }, [recruitedIds, roster, normalizedCampSearch, campFilter, bookmarkedHeroSet]);
+
+  const filteredHeroBList = useMemo(() => {
+    const list = recruitedIds
+      .filter((id) => id !== validA)
+      .filter((id) => {
+        const tpl = HERO_TEMPLATES[id];
+        if (!tpl) return false;
+        if (normalizedCampSearch) {
+          const troopName = TROOP_CLASSES[roster[id].troopClass]?.name ?? '';
+          const match =
+            tpl.name.toLowerCase().includes(normalizedCampSearch) ||
+            troopName.toLowerCase().includes(normalizedCampSearch) ||
+            tpl.title.toLowerCase().includes(normalizedCampSearch);
+          if (!match) return false;
+        }
+        if (campFilter === 'BOOKMARKED') {
+          const pk = validA ? makePairKey(validA, id) : '';
+          if (!bookmarkedHeroSet.has(id) && !(pk && bookmarkedPairSet.has(pk))) return false;
+        }
+        if (campFilter === 'AFF_OPEN') {
+          const cap = getHeroAffectionCap(id);
+          if ((roster[id].affection ?? 0) >= cap) return false;
+        }
+        if (campFilter === 'BOND_LINKED' && validA) {
+          const pk = makePairKey(validA, id);
+          if (!HISTORICAL_BONDS[pk]) return false;
+        }
+        return true;
+      });
+    return list.sort((a, b) => {
+      const pkA = validA ? makePairKey(validA, a) : '';
+      const pkB = validA ? makePairKey(validA, b) : '';
+      const pairBmA = pkA && bookmarkedPairSet.has(pkA) ? 1 : 0;
+      const pairBmB = pkB && bookmarkedPairSet.has(pkB) ? 1 : 0;
+      if (pairBmA !== pairBmB) return pairBmB - pairBmA;
+      const bmA = bookmarkedHeroSet.has(a) ? 1 : 0;
+      const bmB = bookmarkedHeroSet.has(b) ? 1 : 0;
+      if (bmA !== bmB) return bmB - bmA;
+      const histA = pkA && HISTORICAL_BONDS[pkA] ? 1 : 0;
+      const histB = pkB && HISTORICAL_BONDS[pkB] ? 1 : 0;
+      if (histA !== histB) return histB - histA;
+      return (bonds[pkB]?.affinity ?? 0) - (bonds[pkA]?.affinity ?? 0);
+    });
+  }, [recruitedIds, validA, roster, normalizedCampSearch, campFilter, bookmarkedHeroSet, bookmarkedPairSet, bonds]);
+
+  const normalizedCodexSearch = codexSearch.trim().toLowerCase();
 
   const codexEntries = useMemo(() => {
     if (subTab !== 'CODEX') return [];
@@ -357,6 +511,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
           recruitedBoth: recruitedA && recruitedB,
           recruitedA,
           recruitedB,
+          bookmarked: bookmarkedPairSet.has(pairKey),
         };
       })
       .filter((entry) => {
@@ -368,9 +523,53 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
           return false;
         }
         if (codexCatFilter === 'COMBO' && !entry.linkedCombo) return false;
+        if (codexOwnedOnly === 'OWNED_BOTH' && !entry.recruitedBoth) return false;
+        if (codexOwnedOnly === 'BOOKMARKED' && !entry.bookmarked) return false;
+        if (normalizedCodexSearch) {
+          const nameA = HERO_TEMPLATES[entry.idA]?.name ?? '';
+          const nameB = HERO_TEMPLATES[entry.idB]?.name ?? '';
+          const hit =
+            nameA.toLowerCase().includes(normalizedCodexSearch) ||
+            nameB.toLowerCase().includes(normalizedCodexSearch) ||
+            entry.meta.title.toLowerCase().includes(normalizedCodexSearch) ||
+            entry.meta.bonusLabel.toLowerCase().includes(normalizedCodexSearch) ||
+            (entry.linkedCombo?.name.toLowerCase().includes(normalizedCodexSearch) ?? false);
+          if (!hit) return false;
+        }
         return true;
+      })
+      .sort((a, b) => {
+        if (a.bookmarked !== b.bookmarked) return a.bookmarked ? -1 : 1;
+        if (a.recruitedBoth !== b.recruitedBoth) return a.recruitedBoth ? -1 : 1;
+        return (b.live?.affinity ?? 0) - (a.live?.affinity ?? 0);
       });
-  }, [subTab, bonds, roster, codexHeroFilter, codexCatFilter]);
+  }, [subTab, bonds, roster, codexHeroFilter, codexCatFilter, codexOwnedOnly, normalizedCodexSearch, bookmarkedPairSet]);
+
+  const filteredSquadSynergies = useMemo(() => {
+    if (subTab !== 'CODEX') return [];
+    return CODEX_SQUAD_SYNERGIES.filter((syn) => {
+      if (codexOwnedOnly === 'OWNED_BOTH' && !syn.members.every((id) => Boolean(roster[id]))) {
+        return false;
+      }
+      if (
+        codexOwnedOnly === 'BOOKMARKED' &&
+        !syn.members.some((id) => bookmarkedHeroSet.has(id))
+      ) {
+        return false;
+      }
+      if (codexHeroFilter !== 'ALL' && !syn.members.includes(codexHeroFilter)) {
+        return false;
+      }
+      if (normalizedCodexSearch) {
+        const hit =
+          syn.name.toLowerCase().includes(normalizedCodexSearch) ||
+          syn.effect.toLowerCase().includes(normalizedCodexSearch) ||
+          syn.members.some((id) => (HERO_TEMPLATES[id]?.name ?? '').toLowerCase().includes(normalizedCodexSearch));
+        if (!hit) return false;
+      }
+      return true;
+    });
+  }, [subTab, codexOwnedOnly, codexHeroFilter, normalizedCodexSearch, roster, bookmarkedHeroSet]);
 
   const filteredRivalPairs = useMemo(() => {
     if (subTab !== 'CODEX') return [];
@@ -380,13 +579,33 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
         pr,
         rivalTpl,
         active: Boolean(roster[h.id] && roster[rivalTpl.id]),
+        pairKey: makePairKey(h.id, rivalTpl.id),
       }))
       .filter((x) => {
-        if (rivalFilter === 'ACTIVE') return x.active;
-        if (rivalFilter === 'INACTIVE') return !x.active;
+        if (rivalFilter === 'ACTIVE' && !x.active) return false;
+        if (rivalFilter === 'INACTIVE' && x.active) return false;
+        if (codexOwnedOnly === 'OWNED_BOTH' && !x.active) return false;
+        if (
+          codexOwnedOnly === 'BOOKMARKED' &&
+          !bookmarkedHeroSet.has(x.h.id) &&
+          !bookmarkedHeroSet.has(x.rivalTpl.id) &&
+          !bookmarkedPairSet.has(x.pairKey)
+        ) {
+          return false;
+        }
+        if (codexHeroFilter !== 'ALL' && x.h.id !== codexHeroFilter && x.rivalTpl.id !== codexHeroFilter) {
+          return false;
+        }
+        if (normalizedCodexSearch) {
+          const hit =
+            x.h.name.toLowerCase().includes(normalizedCodexSearch) ||
+            x.rivalTpl.name.toLowerCase().includes(normalizedCodexSearch) ||
+            x.pr.title.toLowerCase().includes(normalizedCodexSearch);
+          if (!hit) return false;
+        }
         return true;
       });
-  }, [subTab, roster, rivalFilter]);
+  }, [subTab, roster, rivalFilter, codexOwnedOnly, codexHeroFilter, normalizedCodexSearch, bookmarkedHeroSet, bookmarkedPairSet]);
 
   const discoveredCount = useMemo(
     () =>
@@ -491,6 +710,123 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
         </div>
       </div>
 
+      {/* Pinned Registration (등록/비등록) Quick-Jump Strip */}
+      {(subTab === 'CAMP' || subTab === 'CODEX') && (
+        <div
+          data-testid="interaction-bookmarks-bar"
+          className="shrink-0 rounded-xl bg-[#18120C] border border-[#6E5333] px-2.5 py-2 flex flex-wrap items-center gap-1.5"
+        >
+          <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#F5D689] whitespace-nowrap shrink-0 mr-1">
+            <BookmarkCheck className="w-3.5 h-3.5 text-[#F5D689]" />
+            <span>등록 즐겨찾기 ({bookmarks.heroes.length + bookmarks.pairs.length})</span>
+          </span>
+
+          {bookmarks.heroes.length === 0 && bookmarks.pairs.length === 0 ? (
+            <span className="text-[11px] text-[#A8967B]">
+              장수 카드나 인연 도감에서 [등록]을 누르면 이곳에 고정되어 원클릭으로 교류 대상을 전환할 수 있습니다.
+            </span>
+          ) : (
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full flex-1">
+              {bookmarks.pairs.map((pk) => {
+                const [id1, id2] = pk.split('::');
+                const t1 = HERO_TEMPLATES[id1];
+                const t2 = HERO_TEMPLATES[id2];
+                if (!t1 || !t2) return null;
+                const bothOwned = Boolean(roster[id1] && roster[id2]);
+                const activePair =
+                  (validA === id1 && validB === id2) || (validA === id2 && validB === id1);
+                return (
+                  <div
+                    key={pk}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] whitespace-nowrap shrink-0 ${
+                      activePair
+                        ? 'bg-[#2E2213] border-[#F5D689] text-[#FFF3D6]'
+                        : 'bg-[#1D160F] border-[#5B4532] text-[#DFD1BC]'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (bothOwned) {
+                          setHeroA(id1);
+                          setHeroB(id2);
+                          setSubTab('CAMP');
+                          setLastDialogue(null);
+                        } else {
+                          setCodexSearch(t1.name);
+                          setSubTab('CODEX');
+                        }
+                      }}
+                      className="font-bold hover:text-[#FFE39A] cursor-pointer whitespace-nowrap"
+                      title={bothOwned ? '이 인연 조합으로 바로 교류' : '도감에서 확인'}
+                    >
+                      {t1.name}·{t2.name}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleBookmarkPair(pk)}
+                      className="text-[#B8A488] hover:text-[#FCA5A5] cursor-pointer ml-0.5"
+                      title="비등록"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                );
+              })}
+              {bookmarks.heroes.map((hid) => {
+                const tpl = HERO_TEMPLATES[hid];
+                if (!tpl) return null;
+                const owned = Boolean(roster[hid]);
+                const isMain = validA === hid;
+                const isSub = validB === hid;
+                return (
+                  <div
+                    key={hid}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] whitespace-nowrap shrink-0 ${
+                      isMain
+                        ? 'bg-[#3A2B15] border-[#F2CE74] text-[#FFF3D6]'
+                        : isSub
+                        ? 'bg-[#193022] border-[#65D16E] text-[#E7FFF0]'
+                        : 'bg-[#16110C] border-[#4A3826] text-[#D7C4A5]'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!owned) {
+                          setCodexHeroFilter(hid);
+                          setSubTab('CODEX');
+                          return;
+                        }
+                        if (hid === validB && validA) {
+                          setHeroB(validA);
+                        }
+                        setHeroA(hid);
+                        setSubTab('CAMP');
+                        setLastDialogue(null);
+                      }}
+                      className="font-bold hover:text-[#FFE39A] cursor-pointer whitespace-nowrap"
+                      title={owned ? `${tpl.name} 주(主) 장수로 선택` : `${tpl.name} 도감에서 보기`}
+                    >
+                      {tpl.name}
+                      {isMain ? '(主)' : isSub ? '(客)' : ''}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleBookmarkHero(hid)}
+                      className="text-[#B8A488] hover:text-[#FCA5A5] cursor-pointer ml-0.5"
+                      title="비등록"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-0.5 flex flex-col">
       {subTab === 'CAMP' && (
         <>
@@ -500,101 +836,244 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
             </div>
           ) : (
             <div className="flex-1 min-h-0 grid grid-cols-1 @xl:grid-cols-12 gap-3 @2xl:gap-4 items-stretch">
-              {/* Left: Dual-Commander Roster Selector */}
+              {/* Left: Searchable Dual-Commander Roster Selector */}
               <div
                 className={`@xl:col-span-5 @xl:min-h-0 @xl:overflow-y-auto overscroll-contain rounded-xl bg-gradient-to-b from-[#251C14] to-[#1A130D] border-2 border-[#7A5E39] ${
                   compact ? 'p-2.5 space-y-2.5' : 'p-3 @2xl:p-3.5 space-y-2.5'
                 } shadow-lg`}
               >
-                <div className="border-b border-[#4E3B29] pb-2">
-                  <h2 className="text-sm @2xl:text-base font-bold text-[#F7E6C4] flex items-center gap-1.5">
-                    <Sparkles className="w-4 h-4 text-[#E5BC66]" />
-                    장수 대면 편성
-                  </h2>
-                  <p className="text-[11px] text-[#C2B097] mt-0.5">
-                    주인공 장수와 상대 장수를 선택해 대련·병법 토론·주연·결의를 거행하세요.
-                  </p>
+                <div className="border-b border-[#4E3B29] pb-2 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-sm @2xl:text-base font-bold text-[#F7E6C4] flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-[#E5BC66]" />
+                      장수 빠른 검색 · 편성
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!validA || !validB || validA === validB) return;
+                        setHeroA(validB);
+                        setHeroB(validA);
+                        setLastDialogue(null);
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#2D2114] hover:bg-[#3D2D1B] border border-[#9E7C48] text-[10.5px] font-bold text-[#F5D689] whitespace-nowrap cursor-pointer"
+                      title="주(主) 장수와 객(客) 장수 맞바꾸기"
+                    >
+                      <ArrowLeftRight className="w-3 h-3" />
+                      주↔객 교체
+                    </button>
+                  </div>
+
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-[#A8947A] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={campSearch}
+                      onChange={(e) => setCampSearch(e.target.value)}
+                      placeholder="장수명 · 병종 검색 (예: 관우, 여포, 궁기병)"
+                      className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-[#140F0B] border border-[#5B4532] focus:border-[#D4A853] outline-none text-xs text-[#FFF3D6] placeholder:text-[#7D6C58]"
+                    />
+                    {campSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setCampSearch('')}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[#A8947A] hover:text-white cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+                    {(
+                      [
+                        { id: 'ALL', label: `전체 (${recruitedIds.length})` },
+                        { id: 'BOOKMARKED', label: `등록됨 (${bookmarks.heroes.length})` },
+                        { id: 'BOND_LINKED', label: '인연 페어' },
+                        { id: 'AFF_OPEN', label: '호감 미완료' },
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setCampFilter(f.id)}
+                        className={`px-2 py-1 rounded text-[10.5px] font-bold whitespace-nowrap shrink-0 cursor-pointer ${
+                          campFilter === f.id
+                            ? 'bg-[#D4A853] text-[#17110A]'
+                            : 'bg-[#140F0B] border border-[#443325] text-[#CBBAA0] hover:text-[#FFF3D6]'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div>
-                  <div className="text-[11px] font-bold text-[#F5D689] mb-1.5 tracking-wide">
-                    주(主) 장수 선택
+                  <div className="flex items-center justify-between text-[11px] font-bold text-[#F5D689] mb-1.5 tracking-wide">
+                    <span>주(主) 장수 선택 ({filteredHeroAList.length})</span>
+                    {validA && (
+                      <button
+                        type="button"
+                        onClick={() => toggleBookmarkHero(validA)}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-bold cursor-pointer whitespace-nowrap ${
+                          bookmarkedHeroSet.has(validA)
+                            ? 'bg-[#3A2B15] border-[#F2CE74] text-[#FFF3D6]'
+                            : 'bg-[#140F0B] border-[#5B4532] text-[#DFCAA2] hover:border-[#F2CE74]'
+                        }`}
+                      >
+                        {bookmarkedHeroSet.has(validA) ? (
+                          <BookmarkCheck className="w-3 h-3 text-[#F2CE74]" />
+                        ) : (
+                          <Bookmark className="w-3 h-3" />
+                        )}
+                        {tplA.name} {bookmarkedHeroSet.has(validA) ? '비등록' : '등록'}
+                      </button>
+                    )}
                   </div>
-                  <div className={`grid grid-cols-2 gap-1.5 ${compact ? 'max-h-[160px]' : 'max-h-[210px]'} overflow-y-auto pr-1`}>
-                    {recruitedIds.map((id) => {
-                      const t = HERO_TEMPLATES[id];
-                      const cap = getHeroAffectionCap(id);
-                      const aff = Math.min(cap, roster[id].affection ?? 0);
-                      const selected = id === validA;
-                      return (
-                        <button
-                          key={id}
-                          onClick={() => {
-                            setHeroA(id);
-                            if (id === validB) {
-                              const alt = recruitedIds.find((x) => x !== id);
-                              if (alt) setHeroB(alt);
-                            }
-                            setLastDialogue(null);
-                          }}
-                          className={`flex items-center gap-2 ${compact ? 'p-1.5' : 'p-2'} rounded border text-left transition-all cursor-pointer ${
-                            selected
-                              ? 'bg-gradient-to-r from-[#3D2D1B] to-[#2B1F14] border-[#F2CE74] ring-1 ring-[#F2CE74]/40'
-                              : 'bg-[#17110C] border-[#443325] hover:border-[#8F7043]'
-                          }`}
-                        >
-                          <HeroPortrait
-                            src={resolveHeroPortraitUrl(roster[id] ?? id, {
-                              inventory: saveSnapshot?.inventory,
-                              specialRegiments: saveSnapshot?.specialRegiments,
-                              fallbackUrl: t.portraitUrl,
-                            })}
-                            name={t.name}
-                            element={t.element}
-                            promotionTier={roster[id]?.promotionTier ?? 0}
-                            gongsunMasterRank={roster[id]?.gongsunMasterRank}
-                            size="xs"
-                            title={`${t.name} 상세 보기`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              inspectHero(id);
+                  <div className={`grid grid-cols-2 gap-1.5 ${compact ? 'max-h-[160px]' : 'max-h-[205px]'} overflow-y-auto pr-1`}>
+                    {filteredHeroAList.length === 0 ? (
+                      <div className="col-span-2 py-4 text-center text-[11px] text-[#8E7D67]">
+                        조건에 맞는 보유 장수가 없습니다.
+                      </div>
+                    ) : (
+                      filteredHeroAList.map((id) => {
+                        const t = HERO_TEMPLATES[id];
+                        const cap = getHeroAffectionCap(id);
+                        const aff = Math.min(cap, roster[id].affection ?? 0);
+                        const selected = id === validA;
+                        const registered = bookmarkedHeroSet.has(id);
+                        return (
+                          <div
+                            key={id}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => {
+                              setHeroA(id);
+                              if (id === validB) {
+                                const alt = recruitedIds.find((x) => x !== id);
+                                if (alt) setHeroB(alt);
+                              }
+                              setLastDialogue(null);
                             }}
-                          />
-                          <div className="min-w-0">
-                            <div className="text-xs font-bold text-[#FFF3D6] truncate">{t.name}</div>
-                            <div className="text-[10px] font-mono-num text-[#C5B49C] truncate">
-                              Lv.{roster[id].level} · 호감 {aff}/{cap}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                setHeroA(id);
+                              }
+                            }}
+                            className={`flex items-center gap-1.5 ${compact ? 'p-1.5' : 'p-2'} rounded border text-left transition-all cursor-pointer ${
+                              selected
+                                ? 'bg-gradient-to-r from-[#3D2D1B] to-[#2B1F14] border-[#F2CE74] ring-1 ring-[#F2CE74]/40'
+                                : registered
+                                ? 'bg-[#211910] border-[#9E7C48] hover:border-[#F2CE74]'
+                                : 'bg-[#17110C] border-[#443325] hover:border-[#8F7043]'
+                            }`}
+                          >
+                            <HeroPortrait
+                              src={resolveHeroPortraitUrl(roster[id] ?? id, {
+                                inventory: saveSnapshot?.inventory,
+                                specialRegiments: saveSnapshot?.specialRegiments,
+                                fallbackUrl: t.portraitUrl,
+                              })}
+                              name={t.name}
+                              element={t.element}
+                              promotionTier={roster[id]?.promotionTier ?? 0}
+                              gongsunMasterRank={roster[id]?.gongsunMasterRank}
+                              size="xs"
+                              title={`${t.name} 상세 보기`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                inspectHero(id);
+                              }}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="text-xs font-bold text-[#FFF3D6] truncate">{t.name}</span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleBookmarkHero(id);
+                                  }}
+                                  className={`px-1 py-0.5 rounded text-[9.5px] font-bold shrink-0 whitespace-nowrap cursor-pointer ${
+                                    registered
+                                      ? 'bg-[#3D2D1B] text-[#F5D689] border border-[#D4A853]/70'
+                                      : 'bg-[#140F0B] text-[#8E7D67] border border-[#3B2E21] hover:text-[#DFD1BC]'
+                                  }`}
+                                  title={registered ? '등록 해제 (비등록)' : '즐겨찾기 등록'}
+                                >
+                                  {registered ? '비등록' : '등록'}
+                                </button>
+                              </div>
+                              <div className="text-[10px] font-mono-num text-[#C5B49C] truncate">
+                                Lv.{roster[id].level} · 호감 {aff}/{cap}
+                              </div>
                             </div>
                           </div>
-                        </button>
-                      );
-                    })}
+                        );
+                      })
+                    )}
                   </div>
                 </div>
 
                 <div className="border-t border-[#4E3B29] pt-2.5">
-                  <div className="text-[11px] font-bold text-[#75D488] mb-1.5 tracking-wide">
-                    객(客) 상대 장수
+                  <div className="flex items-center justify-between text-[11px] font-bold text-[#75D488] mb-1.5 tracking-wide">
+                    <span>객(客) 상대 장수 ({filteredHeroBList.length} · 인연 우선순)</span>
+                    {currentPairKey && (
+                      <button
+                        type="button"
+                        onClick={() => toggleBookmarkPair(currentPairKey)}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-bold cursor-pointer whitespace-nowrap ${
+                          bookmarkedPairSet.has(currentPairKey)
+                            ? 'bg-[#1F3526] border-[#65D16E] text-[#E7FFF0]'
+                            : 'bg-[#140F0B] border-[#5B4532] text-[#DFCAA2] hover:border-[#65D16E]'
+                        }`}
+                      >
+                        {bookmarkedPairSet.has(currentPairKey) ? (
+                          <BookmarkCheck className="w-3 h-3 text-[#65D16E]" />
+                        ) : (
+                          <Bookmark className="w-3 h-3" />
+                        )}
+                        조합 {bookmarkedPairSet.has(currentPairKey) ? '비등록' : '등록'}
+                      </button>
+                    )}
                   </div>
-                  <div className={`grid grid-cols-2 gap-1.5 ${compact ? 'max-h-[160px]' : 'max-h-[210px]'} overflow-y-auto pr-1`}>
-                    {recruitedIds
-                      .filter((id) => id !== validA)
-                      .map((id) => {
+                  <div className={`grid grid-cols-2 gap-1.5 ${compact ? 'max-h-[160px]' : 'max-h-[205px]'} overflow-y-auto pr-1`}>
+                    {filteredHeroBList.length === 0 ? (
+                      <div className="col-span-2 py-4 text-center text-[11px] text-[#8E7D67]">
+                        조건에 맞는 상대 장수가 없습니다.
+                      </div>
+                    ) : (
+                      filteredHeroBList.map((id) => {
                         const t = HERO_TEMPLATES[id];
                         const selected = id === validB;
-                        const b = bonds[makePairKey(validA, id)];
+                        const pk = makePairKey(validA, id);
+                        const b = bonds[pk];
+                        const hist = HISTORICAL_BONDS[pk];
                         const cap = getHeroAffectionCap(id);
                         const aff = Math.min(cap, roster[id].affection ?? 0);
+                        const registered = bookmarkedHeroSet.has(id);
                         return (
-                          <button
+                          <div
                             key={id}
+                            role="button"
+                            tabIndex={0}
                             onClick={() => {
                               setHeroB(id);
                               setLastDialogue(null);
                             }}
-                            className={`flex items-center gap-2 ${compact ? 'p-1.5' : 'p-2'} rounded border text-left transition-all cursor-pointer ${
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                setHeroB(id);
+                              }
+                            }}
+                            className={`flex items-center gap-1.5 ${compact ? 'p-1.5' : 'p-2'} rounded border text-left transition-all cursor-pointer ${
                               selected
                                 ? 'bg-gradient-to-r from-[#1D3226] to-[#16221B] border-[#65D16E] ring-1 ring-[#65D16E]/40'
+                                : hist
+                                ? 'bg-[#1F1810] border-[#8E6F42] hover:border-[#65D16E]/70'
                                 : 'bg-[#17110C] border-[#443325] hover:border-[#65D16E]/60'
                             }`}
                           >
@@ -616,14 +1095,35 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                               }}
                             />
                             <div className="min-w-0 flex-1">
-                              <div className="text-xs font-bold text-[#FFF3D6] truncate">{t.name}</div>
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="text-xs font-bold text-[#FFF3D6] truncate">
+                                  {t.name}
+                                  {hist ? ' ★' : ''}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleBookmarkHero(id);
+                                  }}
+                                  className={`px-1 py-0.5 rounded text-[9.5px] font-bold shrink-0 whitespace-nowrap cursor-pointer ${
+                                    registered
+                                      ? 'bg-[#3D2D1B] text-[#F5D689] border border-[#D4A853]/70'
+                                      : 'bg-[#140F0B] text-[#8E7D67] border border-[#3B2E21] hover:text-[#DFD1BC]'
+                                  }`}
+                                  title={registered ? '등록 해제 (비등록)' : '즐겨찾기 등록'}
+                                >
+                                  {registered ? '비등록' : '등록'}
+                                </button>
+                              </div>
                               <div className="text-[10px] font-mono-num text-[#C5B49C] truncate">
                                 인연 Lv.{b?.level ?? 0} · 호감 {aff}/{cap}
                               </div>
                             </div>
-                          </button>
+                          </div>
                         );
-                      })}
+                      })
+                    )}
                   </div>
                 </div>
               </div>
@@ -1114,8 +1614,96 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
       )}
 
       {subTab === 'CODEX' && (
-        <div className={compact ? 'space-y-4' : 'space-y-6'}>
+        <div className={compact ? 'space-y-3' : 'space-y-4'}>
+          {/* Unified Codex Search & Section Switcher */}
+          <div className="rounded-xl bg-[#1A130D] border-2 border-[#7E613B] p-3 space-y-2.5 shadow-md">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1 p-1 bg-[#140F0B] border border-[#4E3B29] rounded-lg overflow-x-auto no-scrollbar max-w-full">
+                {(
+                  [
+                    { id: 'BONDS', label: `인연 · 합동기 (${codexEntries.length})` },
+                    { id: 'SQUAD', label: `세력 시너지 (${filteredSquadSynergies.length})` },
+                    { id: 'RIVAL', label: `숙적 시너지 (${filteredRivalPairs.length})` },
+                    { id: 'ALL', label: '모두 보기' },
+                  ] as const
+                ).map((sec) => (
+                  <button
+                    key={sec.id}
+                    type="button"
+                    onClick={() => setCodexSection(sec.id)}
+                    className={`px-2.5 py-1 rounded text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer ${
+                      codexSection === sec.id
+                        ? 'bg-[#D4A853] text-[#17110A]'
+                        : 'text-[#C2B097] hover:text-[#FFF3D6]'
+                    }`}
+                  >
+                    {sec.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: 'ALL', label: '전체' },
+                    { id: 'OWNED_BOTH', label: '교류 가능(보유)' },
+                    { id: 'BOOKMARKED', label: `등록됨 (${bookmarks.pairs.length + bookmarks.heroes.length})` },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setCodexOwnedOnly(f.id)}
+                    className={`px-2.5 py-1 rounded text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer border ${
+                      codexOwnedOnly === f.id
+                        ? 'bg-[#2C2014] border-[#F5D689] text-[#FFE4A0]'
+                        : 'bg-[#140F0B] border-[#443325] text-[#C2B097] hover:text-[#FFF3D6]'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[200px]">
+                <Search className="w-3.5 h-3.5 text-[#A8947A] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={codexSearch}
+                  onChange={(e) => setCodexSearch(e.target.value)}
+                  placeholder="도감 검색: 장수명 · 인연명 · 합동기명 · 효과 검색..."
+                  className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-[#140F0B] border border-[#5B4532] focus:border-[#D4A853] outline-none text-xs text-[#FFF3D6] placeholder:text-[#7D6C58]"
+                />
+                {codexSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setCodexSearch('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[#A8947A] hover:text-white cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <select
+                value={codexHeroFilter}
+                onChange={(e) => setCodexHeroFilter(e.target.value)}
+                className="bg-[#140F0B] border border-[#5B4532] rounded-lg px-2.5 py-1.5 text-xs text-[#F7E6C4]"
+              >
+                <option value="ALL">전체 영웅 ({TOTAL_HERO_TEMPLATE_COUNT}명)</option>
+                {ALL_HERO_TEMPLATES_LIST.map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.name} ({roster[h.id] ? '보유' : '미등용'})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
           {/* Squad / Faction Synergies in Codex */}
+          {(codexSection === 'SQUAD' || codexSection === 'ALL') && (
           <div className={`rounded-xl bg-[#1F1711] border border-[#6E5333] ${compact ? 'p-2.5 space-y-2.5' : 'p-3.5 @2xl:p-5 space-y-3 @2xl:space-y-4'}`}>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4E3B29] pb-2.5">
               <div className="flex-1 min-w-[200px]">
@@ -1126,7 +1714,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
               </div>
             </div>
             <div className="grid grid-cols-1 @md:grid-cols-2 gap-2.5 @2xl:gap-3.5">
-              {CODEX_SQUAD_SYNERGIES.map((syn) => {
+              {filteredSquadSynergies.map((syn) => {
                 const allOwned = syn.members.every((id) => Boolean(roster[id]));
                 return (
                   <div
@@ -1177,8 +1765,10 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
               })}
             </div>
           </div>
+          )}
 
           {/* Designated Primary Rivals (Simplified Quick-Scan Synergy Panel) */}
+          {(codexSection === 'RIVAL' || codexSection === 'ALL') && (
           <div className={`rounded-xl bg-[#1F1711] border border-[#6E5333] ${compact ? 'p-2.5 space-y-2' : 'p-3.5 @2xl:p-5 space-y-3'}`}>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4E3B29] pb-2">
               <div>
@@ -1213,7 +1803,9 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
               </div>
             </div>
             <div className="grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-3 gap-2">
-              {filteredRivalPairs.map(({ h, pr, rivalTpl, active }) => (
+              {filteredRivalPairs.map(({ h, pr, rivalTpl, active, pairKey }) => {
+                const pairBookmarked = bookmarkedPairSet.has(pairKey);
+                return (
                   <div
                     key={h.id}
                     className={`px-2.5 py-2 rounded-lg border flex items-center justify-between gap-2 ${
@@ -1258,22 +1850,38 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                         <div className="text-[10.5px] text-[#D4A853] truncate">{pr.title}</div>
                       </div>
                     </div>
-                    <span
-                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded whitespace-nowrap shrink-0 ${
-                        active
-                          ? 'bg-[#1B3A29] text-[#6EE7B7] border border-[#4CA97E]/50'
-                          : 'bg-[#1D150E] text-[#A2937E] border border-[#4B392A]'
-                      }`}
-                    >
-                      {active ? '상시 발동' : roster[h.id] ? `${rivalTpl.name} 필요` : '미등용'}
-                    </span>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => toggleBookmarkPair(pairKey)}
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap cursor-pointer ${
+                          pairBookmarked
+                            ? 'bg-[#3D2D1B] border border-[#F5D689] text-[#F5D689]'
+                            : 'bg-[#140F0B] border border-[#443325] text-[#9D8B72] hover:text-[#FFF3D6]'
+                        }`}
+                      >
+                        {pairBookmarked ? '비등록' : '등록'}
+                      </button>
+                      <span
+                        className={`text-[10px] font-bold px-1.5 py-0.5 rounded whitespace-nowrap ${
+                          active
+                            ? 'bg-[#1B3A29] text-[#6EE7B7] border border-[#4CA97E]/50'
+                            : 'bg-[#1D150E] text-[#A2937E] border border-[#4B392A]'
+                        }`}
+                      >
+                        {active ? '상시 발동' : roster[h.id] ? `${rivalTpl.name} 필요` : '미등용'}
+                      </span>
+                    </div>
                   </div>
-                ))}
+                );
+              })}
             </div>
           </div>
+          )}
 
           {/* Historical Pair Bonds & Combo Ultimates Encyclopedia */}
-          <div className={`rounded-xl bg-[#1F1711] border border-[#6E5333] overflow-hidden`}>
+          {(codexSection === 'BONDS' || codexSection === 'ALL') && (
+          <div className="rounded-xl bg-[#1F1711] border border-[#6E5333] overflow-hidden">
             <div className={`relative overflow-hidden flex flex-wrap items-center justify-between gap-2.5 border-b border-[#4E3B29] ${compact ? 'p-2.5' : 'p-3.5 @2xl:p-5'}`}>
               <SmartImg
                 src={BACKDROP_IMPERIAL_SCROLL}
@@ -1290,52 +1898,42 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                   <h2 className="text-base @2xl:text-lg font-bold text-[#F7E6C4]">영웅 인연 · 합동기 도감</h2>
                   <p className="text-xs text-[#C5B49C] mt-0.5">
                     등용된 명장 {recruitedIds.length}명 · 활성 인연 페어 {discoveredCount}쌍 / 총{' '}
-                    {TOTAL_HISTORICAL_BOND_COUNT}쌍
+                    {TOTAL_HISTORICAL_BOND_COUNT}쌍 (검색결과 {codexEntries.length}건)
                   </p>
                 </div>
               </div>
 
-              <div className="relative z-10 flex flex-wrap items-center gap-2">
-                <select
-                  value={codexHeroFilter}
-                  onChange={(e) => setCodexHeroFilter(e.target.value)}
-                  className="bg-[#140F0B] border border-[#5B4532] rounded-md px-2.5 py-1.5 text-xs text-[#F7E6C4]"
-                >
-                  <option value="ALL">전체 영웅 ({TOTAL_HERO_TEMPLATE_COUNT}명)</option>
-                  {ALL_HERO_TEMPLATES_LIST.map((h) => (
-                    <option key={h.id} value={h.id}>
-                      {h.name} ({roster[h.id] ? '보유' : '미등용'})
-                    </option>
-                  ))}
-                </select>
-
-                <div className="flex items-center gap-1 p-1 bg-[#140F0B] border border-[#4E3B29] rounded-lg overflow-x-auto no-scrollbar max-w-full">
-                  {(
-                    [
-                      { id: 'ALL', label: '전체' },
-                      { id: 'OATH_TRUST', label: '결의·신뢰' },
-                      { id: 'RIVAL', label: '숙적' },
-                      { id: 'COMBO', label: '합동기' },
-                    ] as const
-                  ).map((cat) => (
-                    <button
-                      key={cat.id}
-                      onClick={() => setCodexCatFilter(cat.id)}
-                      className={`px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
-                        codexCatFilter === cat.id
-                          ? 'bg-[#D4A853] text-[#17110A] font-bold'
-                          : 'text-[#C2B097] hover:text-[#FFF3D6]'
-                      }`}
-                    >
-                      {cat.label}
-                    </button>
-                  ))}
-                </div>
+              <div className="relative z-10 flex items-center gap-1 p-1 bg-[#140F0B] border border-[#4E3B29] rounded-lg overflow-x-auto no-scrollbar max-w-full">
+                {(
+                  [
+                    { id: 'ALL', label: '전체' },
+                    { id: 'OATH_TRUST', label: '결의·신뢰' },
+                    { id: 'RIVAL', label: '숙적' },
+                    { id: 'COMBO', label: '합동기' },
+                  ] as const
+                ).map((cat) => (
+                  <button
+                    key={cat.id}
+                    onClick={() => setCodexCatFilter(cat.id)}
+                    className={`px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
+                      codexCatFilter === cat.id
+                        ? 'bg-[#D4A853] text-[#17110A] font-bold'
+                        : 'text-[#C2B097] hover:text-[#FFF3D6]'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
               </div>
             </div>
 
             <div className={`grid grid-cols-1 @md:grid-cols-2 gap-2.5 @2xl:gap-4 ${compact ? 'p-2.5' : 'p-3.5 @2xl:p-5'}`}>
-              {codexEntries.map(({ pairKey, idA, idB, meta, live, linkedCombo, recruitedBoth, recruitedA, recruitedB }) => {
+              {codexEntries.length === 0 ? (
+                <div className="col-span-2 py-8 text-center text-xs text-[#9D8B72]">
+                  검색 및 필터 조건에 맞는 인연 페어가 없습니다.
+                </div>
+              ) : (
+              codexEntries.map(({ pairKey, idA, idB, meta, live, linkedCombo, recruitedBoth, recruitedA, recruitedB, bookmarked }) => {
                 const hA = HERO_TEMPLATES[idA];
                 const hB = HERO_TEMPLATES[idB];
                 const currentLv = live?.level ?? 0;
@@ -1344,7 +1942,9 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                   <div
                     key={pairKey}
                     className={`${compact ? 'p-3 space-y-2' : 'p-4 space-y-3'} rounded-lg border ${
-                      recruitedBoth
+                      bookmarked
+                        ? 'bg-[#231B11] border-[#F5D689]'
+                        : recruitedBoth
                         ? 'bg-[#1D150E] border-[#7E613B]'
                         : 'bg-[#16100C] border-[#3E3022] opacity-85'
                     }`}
@@ -1415,6 +2015,23 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                     )}
 
                     <div className="pt-2 border-t border-[#3E3022] flex items-center justify-between gap-2 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => toggleBookmarkPair(pairKey)}
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-bold whitespace-nowrap cursor-pointer ${
+                          bookmarked
+                            ? 'bg-[#3D2D1B] border-[#F5D689] text-[#F5D689]'
+                            : 'bg-[#140F0B] border-[#4B392A] text-[#C2B097] hover:text-[#FFF3D6]'
+                        }`}
+                      >
+                        {bookmarked ? (
+                          <BookmarkCheck className="w-3 h-3" />
+                        ) : (
+                          <Bookmark className="w-3 h-3" />
+                        )}
+                        {bookmarked ? '비등록' : '등록'}
+                      </button>
+
                       {recruitedBoth ? (
                         <button
                           onClick={() => {
@@ -1422,12 +2039,12 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                             setHeroB(idB);
                             setSubTab('CAMP');
                           }}
-                          className="text-xs font-semibold text-[#65D16E] hover:underline cursor-pointer"
+                          className="text-xs font-semibold text-[#65D16E] hover:underline cursor-pointer whitespace-nowrap"
                         >
                           막사 교류로 바로 이동 →
                         </button>
                       ) : (
-                        <>
+                        <div className="flex items-center gap-2">
                           <span className="text-[11px] text-[#A2937E]">
                             미보유: {!recruitedA && hA.name}
                             {!recruitedA && !recruitedB && ', '}
@@ -1435,19 +2052,21 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                           </span>
                           <button
                             onClick={onOpenRecruit}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] text-[11px] font-semibold cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] text-[11px] font-semibold cursor-pointer whitespace-nowrap"
                           >
                             <UserPlus className="w-3 h-3" />
                             명장 등용소
                           </button>
-                        </>
+                        </div>
                       )}
                     </div>
                   </div>
                 );
-              })}
+              })
+              )}
             </div>
           </div>
+          )}
         </div>
       )}
 
@@ -1610,8 +2229,33 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                     </span>
                   </div>
 
+                  <div className="relative">
+                    <Search className="w-3 h-3 text-[#A8947A] absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={familyMemberSearch}
+                      onChange={(e) => setFamilyMemberSearch(e.target.value)}
+                      placeholder="배치할 장수·2세 이름 검색..."
+                      className="w-full pl-6 pr-6 py-1 rounded bg-[#18120C] border border-[#443325] text-[11px] text-[#FFF3D6] placeholder:text-[#7D6C58] outline-none focus:border-[#D4A853]"
+                    />
+                    {familyMemberSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setFamilyMemberSearch('')}
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[#A8947A] hover:text-white cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+
                   <div className="max-h-[190px] overflow-y-auto space-y-1 pr-1">
-                    {unlockedChildrenList.map((ch) => {
+                    {unlockedChildrenList
+                      .filter((ch) =>
+                        !familyMemberSearch.trim() ||
+                        ch.name.toLowerCase().includes(familyMemberSearch.trim().toLowerCase())
+                      )
+                      .map((ch) => {
                       const mid = `child_${ch.lineageId}`;
                       const curSec = assignedByMember.get(mid);
                       const inThis = curSec === selectedUnionSector;
@@ -1655,7 +2299,13 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                       );
                     })}
 
-                    {recruitedIds.map((hid) => {
+                    {recruitedIds
+                      .filter((hid) => {
+                        if (!familyMemberSearch.trim()) return true;
+                        const tpl = HERO_TEMPLATES[hid];
+                        return tpl ? tpl.name.toLowerCase().includes(familyMemberSearch.trim().toLowerCase()) : false;
+                      })
+                      .map((hid) => {
                       const h = roster[hid];
                       const tpl = HERO_TEMPLATES[hid];
                       if (!h || !tpl) return null;

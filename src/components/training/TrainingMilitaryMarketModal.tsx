@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  CITADEL_SPECIAL_FORMATIONS,
   FORMATIONS,
   FORMATION_CRAFT_FRAGMENT_COST,
   GEUK_GRADE_UNLOCK_FRAGMENTS,
@@ -109,6 +110,9 @@ export type MarketRightTab =
   | 'SKILLS';
 
 const ALL_FORMATION_IDS = Object.keys(FORMATIONS) as FormationId[];
+const MARKET_FORMATION_IDS = ALL_FORMATION_IDS.filter(
+  (fid) => !CITADEL_SPECIAL_FORMATIONS.includes(fid)
+);
 
 const SKILL_TYPE_KO: Record<SkillDef['type'], string> = {
   PHYSICAL: '물리',
@@ -585,7 +589,7 @@ export const TrainingMilitaryMarketModal: React.FC<TrainingMilitaryMarketModalPr
               • <strong className="text-[#7BE3B0]">진형 연마 · 보주 각인 · 비전 스킬:</strong> 우측 카테고리에서 진형 조각 제작·진/극 전환·연마, 성혼보주 영구 각인, 연무 비전 3종 선택/서고 전수를 한곳에서 모두 처리할 수 있습니다.
             </p>
             <p>
-              • <strong className="text-[#93C5FD]">극살류 공방:</strong> 진형 극살류 무기 변환은 연무장 상단의 전용 [극살류 공방] 탭에서 이용할 수 있습니다.
+              • <strong className="text-[#93C5FD]">치소 군정·공방 연계:</strong> 진형 극살류 무기 변환, 전군 특성강화, 특수 진형(육화·팔괘·철통·화룡·삼재·태극진) 해금은 [치소 경영 &gt; 공방]에서 진행합니다.
             </p>
           </div>
         )}
@@ -773,59 +777,16 @@ export const TrainingMilitaryMarketModal: React.FC<TrainingMilitaryMarketModalPr
 
             {rightTab === 'STATS_TRAITS' && (
               <div className="space-y-4">
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs font-extrabold text-[#FFE6B0]">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Swords className="w-3.5 h-3.5 text-[#7BE3B0]" />
-                      <span>전군 연무 특성 강화 (연무 증표 구매)</span>
-                    </span>
-                    <span className="text-[11px] font-mono-num text-[#7BE3B0]">
-                      보유 증표 {trainingTokens.toLocaleString()}
+                <div className="rounded-xl bg-[#1A241E] border border-[#4E8B67]/80 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2 text-[#D5F9E4]">
+                    <Swords className="w-4 h-4 text-[#7BE3B0] shrink-0" />
+                    <span>
+                      <strong>전군 특성강화</strong>는 <strong>[치소 경영 &gt; 공방 &gt; 치소 군정 특성강화]</strong>로 통합 이전되었습니다.
                     </span>
                   </div>
-                  <div className="grid grid-cols-1 @md:grid-cols-2 gap-2">
-                    {RPG_TRAIT_DEFS.map((trait) => {
-                      const curLv = rpgTraitLevels[trait.id] ?? 0;
-                      const nextCost = getRpgTraitUpgradeCost(trait.id, curLv);
-                      const isMax = nextCost === null;
-                      const canBuy = !isMax && trainingTokens >= nextCost;
-                      return (
-                        <div
-                          key={trait.id}
-                          className="rounded-lg bg-[#221810] border border-[#6E5333] p-2.5 flex items-center justify-between gap-2"
-                        >
-                          <div className="min-w-0">
-                            <div className="text-xs font-extrabold text-[#FFF3DC] flex items-center gap-1.5">
-                              <span>{trait.name}</span>
-                              <span className="text-[10px] font-mono-num text-[#7BE3B0]">
-                                Lv.{curLv}/{trait.maxLevel}
-                              </span>
-                            </div>
-                            <div className="text-[10.5px] text-[#C8B28E] truncate">
-                              레벨당 +{trait.perLevelBonus}{trait.unitSuffix} · {trait.description}
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            disabled={!canBuy}
-                            onClick={() => {
-                              const res = onUpgradeRpgTrait(trait.id);
-                              pushFeedback(res.ok, res.message);
-                            }}
-                            className={`px-2.5 py-1.5 rounded text-[11px] font-extrabold whitespace-nowrap shrink-0 ${
-                              isMax
-                                ? 'bg-[#1D3425] text-[#86EFAC] cursor-default'
-                                : canBuy
-                                ? 'bg-gradient-to-b from-[#DFB45C] to-[#AE7E2B] text-[#181108] hover:brightness-110 cursor-pointer'
-                                : 'bg-[#2C2117] text-[#7D6C56] cursor-not-allowed'
-                            }`}
-                          >
-                            {isMax ? 'MAX' : `증표 ${nextCost}`}
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
+                  <span className="font-mono-num text-[11px] font-bold text-[#7BE3B0]">
+                    보유 증표 {trainingTokens.toLocaleString()}
+                  </span>
                 </div>
 
                 <div className="space-y-2">
@@ -1010,12 +971,22 @@ export const TrainingMilitaryMarketModal: React.FC<TrainingMilitaryMarketModalPr
                   </div>
                 </div>
 
+                <div className="rounded-lg bg-[#1F1711] border border-[#7E5D36]/80 px-3 py-2 text-[11px] text-[#E6CE9E]">
+                  특수 진형 6종(육화진·팔괘진·철통진·화룡진·삼재진·태극진)은 연무장 시장/제작에서 제외되며 <strong>[치소 경영 &gt; 공방 &gt; 치소 특수 진형 전당]</strong>에서 조건 달성 후 해금합니다.
+                </div>
+
                 <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                   {(
                     [
-                      { id: 'ALL', label: `전체 (${ALL_FORMATION_IDS.length})` },
-                      { id: 'UNLOCKED', label: `해금 (${unlockedFormations.length})` },
-                      { id: 'LOCKED', label: `미해금 (${ALL_FORMATION_IDS.length - unlockedFormations.length})` },
+                      { id: 'ALL', label: `연무장 진형 (${MARKET_FORMATION_IDS.length})` },
+                      {
+                        id: 'UNLOCKED',
+                        label: `해금 (${MARKET_FORMATION_IDS.filter((id) => unlockedFormations.includes(id)).length})`,
+                      },
+                      {
+                        id: 'LOCKED',
+                        label: `미해금 (${MARKET_FORMATION_IDS.filter((id) => !unlockedFormations.includes(id)).length})`,
+                      },
                     ] as const
                   ).map((ff) => (
                     <button
@@ -1034,7 +1005,7 @@ export const TrainingMilitaryMarketModal: React.FC<TrainingMilitaryMarketModalPr
                 </div>
 
                 <div className="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 gap-2.5">
-                  {ALL_FORMATION_IDS.filter((fid) => {
+                  {MARKET_FORMATION_IDS.filter((fid) => {
                     const isUnl = unlockedFormations.includes(fid);
                     if (formationFilter === 'UNLOCKED') return isUnl;
                     if (formationFilter === 'LOCKED') return !isUnl;
@@ -1046,11 +1017,7 @@ export const TrainingMilitaryMarketModal: React.FC<TrainingMilitaryMarketModalPr
                     const fGrade = getFormationGradeDef(fLv);
                     const gradeTier: FormationGradeTier = formationGrades[fid] ?? 'JIN';
                     const isGeukUnlocked = geukUnlockedFormations.includes(fid);
-                    const isArcane =
-                      fid === 'BAGUA' ||
-                      fid === 'BAISHUI' ||
-                      fid === 'HEXAGRAM' ||
-                      fid === 'IRON_BUCKET';
+                    const isArcane = fid === 'BAISHUI';
                     const craftFragCost = isArcane
                       ? FORMATION_CRAFT_FRAGMENT_COST + 10
                       : FORMATION_CRAFT_FRAGMENT_COST;

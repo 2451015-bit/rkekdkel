@@ -2,40 +2,27 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Swords,
   Sparkles,
-  ShieldCheck,
   ArrowUpCircle,
   Users,
-  Flame,
   Package,
   ShoppingBag,
   Play,
   Castle,
   Store,
   RotateCcw,
-  Hammer,
-  Award,
-  HeartPulse,
-  Shield,
-  Target,
-  Zap,
-  Crosshair,
   Trophy,
   ChevronDown,
   ChevronUp,
   HelpCircle,
   Clock,
   Plus,
+  Crosshair,
   Map as MapIcon,
   X,
 } from 'lucide-react';
 import {
-  BACKDROP_BARRACKS_ARMORY,
   BACKDROP_TRAINING_COURTYARD,
   FACTION_INFO,
-  FORMATIONS,
-  FORMATION_WEAPON_DEFS,
-  GEUKSAL_WEAPON_FRAGMENT_COST,
-  GEUKSAL_WEAPON_GOLD_COST,
   HERO_TEMPLATES,
   ORB_GRADES,
   SUPPLY_ART,
@@ -43,7 +30,6 @@ import {
 } from '../data/gameData';
 import {
   MAX_TRAINING_CONSCRIPT_COUNT,
-  RPG_TRAIT_DEFS,
   TRAINING_BATTLEFIELDS,
   TRAINING_BATTLEFIELD_BUFFS,
   TRAINING_DAILY_DRILLS,
@@ -56,8 +42,6 @@ import {
   evaluateTrainingMasteryRank,
   getArmyRpgTraitTotals,
   getDailyTrainingDrillProgress,
-  getRpgTraitUpgradeCost,
-  getTrainingArmySystemGlobalUnlockCost,
   normalizeDailyTrainingDrills,
   normalizeTrainingNurtureInventory,
   normalizeTrainingSeasonState,
@@ -92,7 +76,6 @@ import {
 } from '../types/game';
 import {
   calculateHeroCoreAndDerived,
-  getArmyFormationWeaponBonuses,
   getHeroActiveTroopClass,
   normalizeOrbBag,
   resolveHeroPortraitUrl,
@@ -100,9 +83,10 @@ import {
 import { evaluateFamilyUnion } from '../data/familyUnionData';
 import { useDetailInspect } from '../context/DetailInspectContext';
 import { HeroPortrait } from './HeroPortrait';
-import { ItemArt } from './ItemArt';
 import { SmartImg } from './SmartImg';
 import { TrainingSparringArena } from './TrainingSparringArena';
+import { ScenarioSubTab, ScenarioView } from './ScenarioView';
+import { CitadelCraftSubTab } from './CitadelView';
 import { HeroInfoTabId, TrainingHeroInfoModal } from './training/TrainingHeroInfoModal';
 import { NurtureTabId, TrainingNurtureModal } from './training/TrainingNurtureModal';
 import {
@@ -228,6 +212,8 @@ interface TrainingGroundViewProps {
   onLoadTrainingPlan?: (planId: string) => { ok: boolean; message: string };
   initialSubTab?: TrainingSubTab;
   subTabNonce?: number;
+  scenarioInitialSubTab?: ScenarioSubTab;
+  scenarioSubTabNonce?: number;
   onLaunchWorldBossMission?: (mission: MissionDef) => void;
   onClaimWorldBossMilestone?: (milestoneId: string) => string;
   onRecordDuelResult?: (payload: DuelRewardPayload) => void;
@@ -239,17 +225,14 @@ interface TrainingGroundViewProps {
     exchangeId: TrainingMarketExchangeId
   ) => { ok: boolean; message: string };
   onBackToCitadel?: () => void;
+  onOpenCitadelCraft?: (subTab?: CitadelCraftSubTab) => void;
   onOpenHeroRoster?: () => void;
   onOpenMarket?: () => void;
   onOpenExpedition?: () => void;
   onOpenScenario?: (subTab?: 'SPECIAL_BATTLEFIELD' | 'WORLD_BOSS' | 'DUEL') => void;
 }
 
-export type TrainingSubTab =
-  | 'COURTYARD'
-  | 'GEUKSAL_WORKSHOP'
-  | 'SPARRING'
-  | 'RPG_TRAITS';
+export type TrainingSubTab = 'COURTYARD' | 'SPARRING' | 'SCENARIO';
 
 const TRAINING_DEFAULT_BF_ID = TRAINING_BATTLEFIELDS[0]?.id ?? 'tb_baekma_blitz';
 
@@ -293,7 +276,6 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
   onUpgradeFormationDoctrine,
   onCraftFormationWithFragments,
   onSetFormationGradeTier,
-  onConvertFormationWeaponGeuksal,
   onUseOrbOnHero,
   onPullTrainingGacha,
   onDrawTrainingSkillChoices,
@@ -319,25 +301,23 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
   onUnlockTrainingSkillGlobal,
   onUnlockTrainingFormationGlobal,
   onUnlockTrainingAttrGlobal,
-  onUnlockTrainingArmySystemGlobal,
   onSaveTrainingPlan,
   onLoadTrainingPlan,
   initialSubTab,
   subTabNonce,
+  scenarioInitialSubTab,
+  scenarioSubTabNonce,
   onLaunchWorldBossMission,
   onClaimWorldBossMilestone,
   onRecordDuelResult,
   onBuyTrainingMarketBox,
   onExchangeTrainingMarketCurrency,
   onBackToCitadel,
+  onOpenCitadelCraft,
   onOpenHeroRoster,
   onOpenExpedition,
-  onOpenScenario,
 }) => {
   const {
-    inspectHero,
-    inspectFormationWeapon,
-    inspectRpgTrait,
     inspectGeneric,
   } = useDetailInspect();
   const ownedHeroes = useMemo(() => Object.values(roster), [roster]);
@@ -348,8 +328,6 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
     }
   }, [initialSubTab, subTabNonce]);
   const [showMasteryDrawer, setShowMasteryDrawer] = useState(false);
-  const [traitCategoryFilter, setTraitCategoryFilter] = useState<'ALL' | 'OFFENSE' | 'DEFENSE' | 'CONTROL'>('ALL');
-  const [geuksalFilter, setGeuksalFilter] = useState<'ALL' | 'CONVERTED' | 'PENDING'>('ALL');
   const [selectedHeroId, setSelectedHeroId] = useState<string>(
     () => ownedHeroes[0]?.id ?? ''
   );
@@ -500,16 +478,6 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
     [storedTrainingSkillBooks]
   );
 
-  const weaponBonusSummary = useMemo(
-    () =>
-      getArmyFormationWeaponBonuses(
-        formationWeaponLevels,
-        saveSnapshot.formationId,
-        formationWeaponGeuksal
-      ),
-    [formationWeaponLevels, saveSnapshot.formationId, formationWeaponGeuksal]
-  );
-
   return (
     <div
       data-testid="training-ground-view"
@@ -521,13 +489,8 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
           {(
             [
               { id: 'COURTYARD', label: '연무장 본영', icon: Swords },
-              {
-                id: 'GEUKSAL_WORKSHOP',
-                label: `극살류 무기 공방 (${weaponBonusSummary.geuksalCount}/${FORMATION_WEAPON_DEFS.length})`,
-                icon: Hammer,
-              },
+              { id: 'SCENARIO', label: '시나리오 · 특수전장', icon: MapIcon },
               { id: 'SPARRING', label: '목인장', icon: Crosshair },
-              { id: 'RPG_TRAITS', label: '특성강화', icon: ShieldCheck },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
@@ -558,15 +521,15 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
             <Store className="w-3.5 h-3.5 text-[#F5C469]" />
             <span>군사시장 (진형·보주·스킬)</span>
           </button>
-          {onOpenScenario && (
+          {onOpenCitadelCraft && (
             <button
               type="button"
-              data-testid="training-open-scenario-btn"
-              onClick={() => onOpenScenario('SPECIAL_BATTLEFIELD')}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 bg-[#1B3325] border border-[#5ED098]/70 text-[#A7F3D0] hover:brightness-110 cursor-pointer"
+              data-testid="training-open-citadel-craft-btn"
+              onClick={() => onOpenCitadelCraft('SPECIAL_FORMATIONS')}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 bg-[#2A1715] border border-[#C95C46]/70 text-[#FFD5C8] hover:brightness-110 cursor-pointer"
             >
-              <MapIcon className="w-3.5 h-3.5 text-[#5ED098]" />
-              <span>시나리오 · 특수전장 →</span>
+              <Castle className="w-3.5 h-3.5 text-[#FF8C5A]" />
+              <span>치소 특수진형·극살·특성 →</span>
             </button>
           )}
         </div>
@@ -1004,12 +967,12 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
               </button>
               <button
                 type="button"
-                data-testid="courtyard-open-geuksal"
-                onClick={() => setSubTab('GEUKSAL_WORKSHOP')}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-gradient-to-b from-[#5A2922] to-[#361712] hover:brightness-110 border border-[#E86D52] text-xs font-extrabold text-[#FFD7CD] whitespace-nowrap cursor-pointer shadow"
+                data-testid="courtyard-open-scenario"
+                onClick={() => setSubTab('SCENARIO')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-gradient-to-b from-[#214B33] to-[#13301F] hover:brightness-110 border border-[#5ED098]/80 text-xs font-extrabold text-[#D1FAE5] whitespace-nowrap cursor-pointer shadow"
               >
-                <Hammer className="w-3.5 h-3.5 text-[#FF8C5A]" />
-                <span>극살류 공방</span>
+                <MapIcon className="w-3.5 h-3.5 text-[#5ED098]" />
+                <span>시나리오</span>
               </button>
               <button
                 type="button"
@@ -1025,13 +988,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
             <button
               type="button"
               data-testid="courtyard-launch-battle"
-              onClick={() => {
-                if (onOpenScenario) {
-                  onOpenScenario('SPECIAL_BATTLEFIELD');
-                } else {
-                  onLaunchTrainingBattle(TRAINING_DEFAULT_BF_ID);
-                }
-              }}
+              onClick={() => setSubTab('SCENARIO')}
               className="w-16 h-16 rounded-full bg-gradient-to-b from-[#3E8F64] to-[#194A2E] hover:brightness-110 border-2 border-[#C8F7DC] shadow-xl flex flex-col items-center justify-center text-white cursor-pointer shrink-0"
             >
               <Play className="w-4 h-4 fill-current" />
@@ -1268,521 +1225,36 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
         </div>
       )}
 
-      {/* TAB: 진형 극살류(極殺流) 무기 변환 공방 (전용 연무장 UI) */}
-      {subTab === 'GEUKSAL_WORKSHOP' && (
-        <div
-          data-testid="training-geuksal-weapons"
-          className="rounded-xl bg-gradient-to-b from-[#241412] via-[#170E0D] to-[#110B0A] border-2 border-[#9B4938] overflow-hidden shadow-2xl"
-        >
-          {/* Workshop Header */}
-          <div className="relative p-4 sm:p-5 border-b border-[#5B2F27] flex flex-wrap items-center justify-between gap-3">
-            <SmartImg
-              src={BACKDROP_BARRACKS_ARMORY}
-              alt="극살류 무기 변환 공방"
-              className="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none"
-            />
-            <div className="relative z-10 flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl overflow-hidden border-2 border-[#FF8C5A]/80 bg-[#1B0E0C] flex items-center justify-center shrink-0 shadow-lg">
-                <Hammer className="w-6 h-6 text-[#FF8C5A]" />
-              </div>
-              <div>
-                <h2 className="text-base sm:text-lg font-extrabold text-[#FFE8DF] flex items-center gap-2">
-                  <span>진형 극살류(極殺流) 무기 변환 공방</span>
-                  <span className="px-2 py-0.5 rounded bg-[#4A1C16] border border-[#FF8C5A]/70 text-[11px] font-mono-num text-[#FFB8A8]">
-                    {weaponBonusSummary.geuksalCount}/{FORMATION_WEAPON_DEFS.length}종 변환
-                  </span>
-                </h2>
-                <p className="text-xs text-[#DFBEB4] mt-0.5">
-                  진형 무기를 극살류로 재련해 공명 위력을 1.28배 증폭하고 치명타 확률(+1.0%)·방어 관통(+1.5%)을 영구 부여합니다.
-                </p>
-              </div>
-            </div>
-
-            <div className="relative z-10 flex flex-wrap items-center gap-2 font-mono-num text-xs">
-              <span className="px-2.5 py-1.5 rounded-lg bg-[#160E0C]/90 border border-[#6E4438] text-[#FDE047] font-bold">
-                진형 조각 {formationFragments.toLocaleString()}
-              </span>
-              <span className="px-2.5 py-1.5 rounded-lg bg-[#160E0C]/90 border border-[#6E4438] text-[#F5C469] font-bold">
-                은화 {gold.toLocaleString()}
-              </span>
-            </div>
-          </div>
-
-          <div className="p-4 space-y-4">
-            {(() => {
-              const remainingGeuksal = FORMATION_WEAPON_DEFS.filter(
-                (w) => !formationWeaponGeuksal[w.id]
-              );
-              const allFragCost =
-                remainingGeuksal.length * Math.max(10, GEUKSAL_WEAPON_FRAGMENT_COST - 3);
-              const allGoldCost =
-                remainingGeuksal.length * Math.max(750, GEUKSAL_WEAPON_GOLD_COST - 200);
-              const canConvertAll =
-                Boolean(onConvertFormationWeaponGeuksal) &&
-                remainingGeuksal.length > 0 &&
-                formationFragments >= allFragCost &&
-                gold >= allGoldCost;
-
-              return (
-                <>
-                  <div className="rounded-xl bg-[#1A100F] border border-[#6A382E] p-3 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-3 text-xs font-mono-num">
-                      <span className="px-2.5 py-1 rounded bg-[#2A1715] border border-[#E86D52]/50 text-[#FFB8A8] font-bold">
-                        공명 위력 ×{weaponBonusSummary.geuksalCount > 0 ? '1.28' : '1.00'}
-                      </span>
-                      <span className="text-[#F5C469] font-bold">
-                        무기 치명 +{weaponBonusSummary.critBonus.toFixed(1)}%
-                      </span>
-                      <span className="text-[#7BE3B0] font-bold">
-                        무기 방관 +{weaponBonusSummary.armorPiercePct.toFixed(1)}%
-                      </span>
-                      <span className="text-[#A8C9F0]">
-                        무기 공명 공+{weaponBonusSummary.atkPct.toFixed(1)}% · 책+{weaponBonusSummary.magPct.toFixed(1)}%
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      data-testid="convert-geuksal-all"
-                      disabled={!canConvertAll}
-                      onClick={() => {
-                        if (!onConvertFormationWeaponGeuksal) return;
-                        const res = onConvertFormationWeaponGeuksal('ALL');
-                        setFeedback(res.message);
-                      }}
-                      className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-extrabold whitespace-nowrap border ${
-                        remainingGeuksal.length === 0
-                          ? 'bg-[#251E12] border-[#E5BC66]/70 text-[#F5D689] cursor-default'
-                          : canConvertAll
-                          ? 'bg-gradient-to-b from-[#B93C2C] to-[#7A2016] hover:brightness-110 border-[#FCA5A5] text-[#FFF3EC] cursor-pointer shadow'
-                          : 'bg-[#1D1514] border-[#3F2B28] text-[#7D6662] cursor-not-allowed'
-                      }`}
-                    >
-                      {remainingGeuksal.length === 0
-                        ? '전 진형 무기 극살류 변환 완료'
-                        : `전 종 일괄 극살 변환 (조각 ${allFragCost} · ${allGoldCost.toLocaleString()}은)`}
-                    </button>
-                  </div>
-
-                  {/* Filter Bar */}
-                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                    {(
-                      [
-                        { id: 'ALL', label: `전체 (${FORMATION_WEAPON_DEFS.length}종)` },
-                        { id: 'CONVERTED', label: `극살류 완료 (${weaponBonusSummary.geuksalCount})` },
-                        { id: 'PENDING', label: `미변환 (${remainingGeuksal.length})` },
-                      ] as const
-                    ).map((gf) => (
-                      <button
-                        key={gf.id}
-                        type="button"
-                        onClick={() => setGeuksalFilter(gf.id)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer ${
-                          geuksalFilter === gf.id
-                            ? 'bg-[#C94836] text-white shadow'
-                            : 'bg-[#160F0E] border border-[#4D302A] text-[#CBB0A8] hover:border-[#A85B4C]'
-                        }`}
-                      >
-                        {gf.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* 8 Formation Weapons Grid */}
-                  <div className="grid grid-cols-1 @sm:grid-cols-2 @2xl:grid-cols-4 gap-3">
-                    {FORMATION_WEAPON_DEFS.filter((w) => {
-                      const isConv = Boolean(formationWeaponGeuksal[w.id]);
-                      if (geuksalFilter === 'CONVERTED') return isConv;
-                      if (geuksalFilter === 'PENDING') return !isConv;
-                      return true;
-                    }).map((w) => {
-                      const isConverted = Boolean(formationWeaponGeuksal[w.id]);
-                      const wLv = formationWeaponLevels[w.id] ?? 0;
-                      const canConvert =
-                        Boolean(onConvertFormationWeaponGeuksal) &&
-                        !isConverted &&
-                        formationFragments >= GEUKSAL_WEAPON_FRAGMENT_COST &&
-                        gold >= GEUKSAL_WEAPON_GOLD_COST;
-                      const matchedLabels = w.matchedFormations
-                        .map((fid) => FORMATIONS[fid]?.name.split(' ')[0] ?? fid)
-                        .join(' · ');
-
-                      return (
-                        <div
-                          key={w.id}
-                          data-testid={`geuksal-weapon-${w.id}`}
-                          className={`rounded-xl border-2 overflow-hidden flex flex-col justify-between shadow-lg ${
-                            isConverted
-                              ? 'bg-gradient-to-b from-[#2F1815] to-[#1A100F] border-[#E86D52]'
-                              : 'bg-[#19130E] border-[#5D432B]'
-                          }`}
-                        >
-                          <div
-                            onClick={() => inspectFormationWeapon(w.id)}
-                            title={`${w.name} 상세정보 보기`}
-                            className="px-3 py-2 flex items-center justify-between gap-1.5 border-b border-black/40 cursor-pointer hover:brightness-110"
-                            style={{
-                              background: isConverted
-                                ? 'linear-gradient(135deg, #B93224 0%, #681810 100%)'
-                                : 'linear-gradient(135deg, #564028 0%, #342617 100%)',
-                            }}
-                          >
-                            <span className="text-xs font-extrabold text-[#FFF5E2] truncate">
-                              {isConverted ? `극살 · ${w.name}` : w.name}
-                            </span>
-                            <span className="text-[10.5px] font-mono-num font-black px-1.5 py-0.5 rounded bg-black/40 text-[#FFE2BD] shrink-0">
-                              {isConverted ? `극살 Lv.${wLv}` : `일반 Lv.${wLv}`}
-                            </span>
-                          </div>
-
-                          <div
-                            onClick={() => inspectFormationWeapon(w.id)}
-                            title={`${w.name} 상세정보 보기`}
-                            className="p-3 flex items-start gap-2.5 flex-1 cursor-pointer hover:bg-white/[0.02] transition-colors"
-                          >
-                            <ItemArt
-                              name={w.name}
-                              slot="WEAPON"
-                              rarity={isConverted ? 'MYTHIC' : 'EPIC'}
-                              size="sm"
-                            />
-                            <div className="min-w-0 flex-1 space-y-1">
-                              <div className="text-[11px] font-bold text-[#E5BC66] truncate">
-                                공명 진형: {matchedLabels}
-                              </div>
-                              <p className="text-[11px] text-[#C8B598] leading-snug line-clamp-2">
-                                {w.description}
-                              </p>
-                              <div className="text-[10px] font-mono-num text-[#FFB8A8]">
-                                {isConverted
-                                  ? '공명 ×1.28 · 치명 +1.0% · 방관 +1.5% 활성'
-                                  : '변환 시 공명 ×1.28 · 치명 +1.0% · 방관 +1.5%'}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="px-3 pb-3">
-                            <button
-                              type="button"
-                              data-testid={`convert-geuksal-${w.id}`}
-                              disabled={!canConvert}
-                              onClick={() => {
-                                if (!onConvertFormationWeaponGeuksal) return;
-                                const res = onConvertFormationWeaponGeuksal(w.id);
-                                setFeedback(res.message);
-                              }}
-                              className={`w-full py-2 px-2 rounded-lg text-xs font-bold border whitespace-nowrap ${
-                                isConverted
-                                  ? 'bg-[#2B1B18] border-[#E86D52]/70 text-[#FFB8A8] cursor-default'
-                                  : canConvert
-                                  ? 'bg-[#8F2B1E] hover:bg-[#B03526] border-[#FCA5A5]/70 text-white cursor-pointer shadow'
-                                  : 'bg-[#171210] border-[#382C26] text-[#7D6C58] cursor-not-allowed'
-                              }`}
-                            >
-                              {isConverted
-                                ? '극살류 형태 적용 중'
-                                : `극살류 변환 (조각 ${GEUKSAL_WEAPON_FRAGMENT_COST} · ${GEUKSAL_WEAPON_GOLD_COST.toLocaleString()}은)`}
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </>
-              );
-            })()}
-          </div>
+      {/* TAB: SCENARIO (시나리오 · 특수전장 · 월드보스 · 일기토 — 연무장 통합) */}
+      {subTab === 'SCENARIO' && (
+        <div data-testid="training-scenario-panel">
+          <ScenarioView
+            roster={roster}
+            gold={gold}
+            trainingTokens={trainingTokens}
+            trainingSupplies={trainingSupplies}
+            activeTrainingSupplyId={activeTrainingSupplyId}
+            trainingBattlefieldClears={trainingBattlefieldClears}
+            trainingMasteryClaims={trainingMasteryClaims}
+            saveSnapshot={saveSnapshot}
+            compact={compact}
+            initialSubTab={scenarioInitialSubTab}
+            subTabNonce={scenarioSubTabNonce}
+            onLaunchTrainingBattle={onLaunchTrainingBattle}
+            onBuyTrainingSupply={onBuyTrainingSupply}
+            onSelectTrainingSupply={onSelectTrainingSupply}
+            onClaimBattlefieldMilestone={onClaimBattlefieldMilestone}
+            onLaunchWorldBossMission={onLaunchWorldBossMission}
+            onClaimWorldBossMilestone={onClaimWorldBossMilestone}
+            onRecordDuelResult={onRecordDuelResult}
+            onOpenTrainingGround={(sub) =>
+              setSubTab(sub === 'SPARRING' ? 'SPARRING' : 'COURTYARD')
+            }
+          />
         </div>
       )}
 
-      {/* TAB 2: RPG TRAITS (EXCLUSIVELY UPGRADABLE WITH TRAINING TOKENS) */}
-      {subTab === 'RPG_TRAITS' && (
-        <div className="grid grid-cols-1 @xl:grid-cols-12 gap-4">
-          <div className="@xl:col-span-8 rounded-xl bg-gradient-to-b from-[#1F160F] to-[#150F0B] border-2 border-[#6E5333] overflow-hidden shadow-xl">
-            <div className="relative p-4 border-b border-[#4D3A27] flex flex-wrap items-center justify-between gap-2">
-              <SmartImg
-                src={BACKDROP_TRAINING_COURTYARD}
-                alt="전군 특성강화"
-                className="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none"
-              />
-              <div className="relative z-10 flex items-center gap-2.5">
-                <div
-                  onClick={() =>
-                    inspectGeneric({
-                      title: '전군 특성강화 연마 비전',
-                      subtitle: '연무 증표 전용 영구 전투 패시브',
-                      badge: '특성강화 안내',
-                      imageUrl: SUPPLY_ART.scroll,
-                      summary: '개별 특성 카드를 클릭하면 단계별 수치 상승폭과 소모 증표 상세 정보를 볼 수 있습니다.',
-                    })
-                  }
-                  title="클릭하여 특성강화 상세 안내 보기"
-                  className="w-10 h-10 rounded-lg overflow-hidden border border-[#5ED098]/75 bg-[#111D16] shrink-0 shadow cursor-pointer hover:ring-2 hover:ring-[#7BE3B0]"
-                >
-                  <SmartImg src={SUPPLY_ART.scroll} alt="특성 비전" className="w-full h-full object-cover" />
-                </div>
-                <div>
-                  <h2 className="text-sm font-extrabold text-[#FFF1D6] flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-[#5ED098]" />
-                    <span>전군 특성강화 연마 (연무 증표 전용)</span>
-                  </h2>
-                  <p className="text-[11px] text-[#C8B598] mt-0.5">
-                    회피·치명·마방·피해 경감·스턴·흡혈 등 영구 전투 특성 연마
-                  </p>
-                </div>
-              </div>
-              <div className="relative z-10 flex items-center gap-2 flex-wrap">
-                <div className="rounded-lg bg-[#11241A]/95 border border-[#5ED098]/70 px-3 py-1.5 text-xs font-mono-num">
-                  보유 증표 <strong className="text-[#5ED098] tabular-nums">{trainingTokens}</strong>
-                </div>
-                {onUnlockTrainingArmySystemGlobal && (() => {
-                  const cost = getTrainingArmySystemGlobalUnlockCost('RPG_TRAITS', rpgTraitLevels as Record<string, number>);
-                  return resolvedGlobalUnlocks.rpgTraitsGlobal ? (
-                    <span className="px-2.5 py-1.5 rounded-lg bg-[#1A3B29] border border-[#5ED098] text-[11px] font-bold text-[#86EFAC]">
-                      전장·시나리오 해금 완료
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      data-testid="unlock-rpg-traits-global"
-                      onClick={() => setFeedback(onUnlockTrainingArmySystemGlobal('RPG_TRAITS').message)}
-                      className="px-3 py-1.5 rounded-lg bg-[#3A2713] hover:bg-[#52381C] border border-[#E5B85C] text-[11px] font-extrabold text-[#FFE099] cursor-pointer shadow"
-                    >
-                      전장·시나리오 전체 해금 ({cost.gold.toLocaleString()}은 · 증표 {cost.tokens})
-                    </button>
-                  );
-                })()}
-              </div>
-            </div>
-
-            <div className="px-4 pt-3 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              {(
-                [
-                  { id: 'ALL', label: `전체 (${RPG_TRAIT_DEFS.length})` },
-                  { id: 'OFFENSE', label: '공격 · 치명 · 흡혈' },
-                  { id: 'DEFENSE', label: '방어 · 회피 · 경감' },
-                  { id: 'CONTROL', label: '제어 · 스턴 저항' },
-                ] as const
-              ).map((cf) => (
-                <button
-                  key={cf.id}
-                  type="button"
-                  onClick={() => setTraitCategoryFilter(cf.id)}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer ${
-                    traitCategoryFilter === cf.id
-                      ? 'bg-[#5ED098] text-[#0D1E15]'
-                      : 'bg-[#140E0A] border border-[#4D3A27] text-[#CBB89A] hover:border-[#8E6A3D]'
-                  }`}
-                >
-                  {cf.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="p-4 grid grid-cols-1 @md:grid-cols-2 gap-3">
-              {RPG_TRAIT_DEFS.filter(
-                (def) => traitCategoryFilter === 'ALL' || def.category === traitCategoryFilter
-              ).map((def) => {
-                const tid = def.id;
-                const lv = rpgTraitLevels[tid] ?? 0;
-                const maxed = lv >= def.maxLevel;
-                const tokenCost = getRpgTraitUpgradeCost(tid, lv);
-                const canUp = tokenCost !== null && trainingTokens >= tokenCost;
-                const curVal = Math.round(lv * def.perLevelBonus * 10) / 10;
-                const TraitIcon =
-                  tid.includes('CRIT_DMG') || tid.includes('CRIT')
-                    ? Flame
-                    : tid.includes('EVADE')
-                    ? Zap
-                    : tid.includes('MAG')
-                    ? Sparkles
-                    : tid.includes('STUN_ACC')
-                    ? Target
-                    : tid.includes('LIFESTEAL')
-                    ? HeartPulse
-                    : Shield;
-
-                return (
-                  <div
-                    key={tid}
-                    data-testid={`rpg-trait-${tid}`}
-                    className="rounded-xl bg-[#140E0A] border-2 border-[#59412A] overflow-hidden flex flex-col justify-between shadow-md"
-                  >
-                    <div
-                      onClick={() => inspectRpgTrait(tid)}
-                      title={`${def.name} 상세정보 보기`}
-                      className="px-3 py-1.5 flex items-center justify-between gap-2 border-b border-black/35 cursor-pointer hover:brightness-110"
-                      style={{
-                        background: maxed
-                          ? 'linear-gradient(135deg, #215739 0%, #123320 100%)'
-                          : 'linear-gradient(135deg, #4E3720 0%, #2C1E12 100%)',
-                      }}
-                    >
-                      <span className="text-xs font-extrabold text-[#FFF6DE] truncate flex items-center gap-1.5">
-                        <TraitIcon className="w-3.5 h-3.5 text-[#F5C469] shrink-0" />
-                        <span className="truncate">{def.name}</span>
-                      </span>
-                      <span className="text-[11px] font-mono-num font-black text-[#7BE3B0] tabular-nums shrink-0">
-                        Lv.{lv}/{def.maxLevel}
-                      </span>
-                    </div>
-
-                    <div className="p-3 space-y-2 flex-1 flex flex-col justify-between">
-                      <div
-                        onClick={() => inspectRpgTrait(tid)}
-                        title={`${def.name} 상세정보 보기`}
-                        className="flex items-start gap-2.5 cursor-pointer hover:bg-white/[0.02] rounded-lg transition-colors"
-                      >
-                        <div className="w-10 h-10 rounded-lg border border-[#8E6A3D]/80 hover:border-[#F5C469] bg-gradient-to-b from-[#2A1D12] to-[#17100A] flex flex-col items-center justify-center shrink-0">
-                          <TraitIcon className="w-4 h-4 text-[#F5C469]" />
-                          <span className="text-[9px] font-mono-num font-black text-[#5ED098] tabular-nums">
-                            +{curVal}{def.unitSuffix}
-                          </span>
-                        </div>
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <div className="text-[11px] font-semibold text-[#E5D3B3] leading-snug line-clamp-2">
-                            {def.description}
-                          </div>
-                          <div className="w-full h-1.5 rounded-full bg-[#241A12] overflow-hidden">
-                            <div
-                              className="h-full bg-gradient-to-r from-[#34D399] to-[#F5B041]"
-                              style={{ width: `${Math.min(100, (lv / def.maxLevel) * 100)}%` }}
-                            />
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#2E2217]">
-                        <span className="text-[10.5px] font-mono-num text-[#DFC8AA]">
-                          단계당 +{def.perLevelBonus}{def.unitSuffix}
-                        </span>
-                        {maxed ? (
-                          <span className="px-2.5 py-1 rounded bg-[#23392D] text-[11px] font-bold text-[#86EFAC]">
-                            MAX 달성
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            data-testid={`upgrade-rpg-trait-${tid}`}
-                            disabled={!canUp}
-                            onClick={() => {
-                              const res = onUpgradeRpgTrait(tid);
-                              setFeedback(res.message);
-                            }}
-                            className={`px-3 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap cursor-pointer ${
-                              canUp
-                                ? 'bg-gradient-to-b from-[#2C7B53] to-[#1B5336] hover:brightness-110 border border-[#5ED098]/70 text-[#E6FFF1] shadow'
-                                : 'bg-[#1D1611] text-[#6B5D4D] cursor-not-allowed'
-                            }`}
-                          >
-                            강화 (증표 {tokenCost})
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Live Hero RPG Stat Preview */}
-          <div className="@xl:col-span-4 rounded-xl bg-gradient-to-b from-[#211710] to-[#150F0B] border-2 border-[#6E5333] p-4 space-y-3 shadow-xl">
-            <div className="text-xs font-extrabold text-[#F5D689] flex items-center justify-between border-b border-[#4D3A27] pb-2">
-              <span className="flex items-center gap-1.5">
-                <Award className="w-4 h-4 text-[#F5B041]" />
-                <span>실전 특성 적용 현황</span>
-              </span>
-              <select
-                value={activeHero?.id ?? ''}
-                onChange={(e) => setSelectedHeroId(e.target.value)}
-                className="rounded bg-[#120D0A] border border-[#7E5D36] px-2 py-1 text-[11px] text-[#FAF0DC]"
-              >
-                {ownedHeroes.map((h) => (
-                  <option key={h.id} value={h.id}>
-                    {HERO_TEMPLATES[h.id]?.name ?? h.id}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {activeHero && previewHeroDerived && (
-              <div className="space-y-2.5 text-xs font-mono-num">
-                <div
-                  onClick={() => inspectHero(activeHero.id)}
-                  title={`${HERO_TEMPLATES[activeHero.id]?.name ?? activeHero.id} 상세정보 보기`}
-                  className="relative overflow-hidden flex items-center gap-3 p-2.5 rounded-xl bg-[#120D0A] border border-[#7E5D36]/80 hover:border-[#E5B85C] cursor-pointer transition-colors"
-                >
-                  <HeroPortrait
-                    src={resolveHeroPortraitUrl(activeHero, {
-                      inventory: saveSnapshot.inventory,
-                      specialRegiments: saveSnapshot.specialRegiments,
-                      fallbackUrl: HERO_TEMPLATES[activeHero.id]?.portraitUrl ?? '',
-                    })}
-                    name={HERO_TEMPLATES[activeHero.id]?.name ?? activeHero.id}
-                    promotionTier={activeHero.promotionTier}
-                    size="sm"
-                  />
-                  <div>
-                    <div className="font-extrabold text-sm text-[#FFF1D6]">
-                      {HERO_TEMPLATES[activeHero.id]?.name}
-                    </div>
-                    <div className="text-[11px] text-[#DFC8AA] mt-0.5 tabular-nums">
-                      공 {previewHeroDerived.derived.atk} · 책 {previewHeroDerived.derived.mag} · 방 {previewHeroDerived.derived.def}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 text-[11px] tabular-nums">
-                  <div className="p-2.5 rounded-lg bg-[#120D0A] border border-[#4D3B28]">
-                    <div className="text-[#A89477]">회피율</div>
-                    <div className="font-black text-sm text-[#7DD3FC]">
-                      {previewHeroDerived.derived.evadeRate}%
-                    </div>
-                  </div>
-                  <div className="p-2.5 rounded-lg bg-[#120D0A] border border-[#4D3B28]">
-                    <div className="text-[#A89477]">치명 확률 / 피해</div>
-                    <div className="font-black text-sm text-[#F5C469]">
-                      {previewHeroDerived.derived.critRate}% / {previewHeroDerived.derived.critDmgPct}%
-                    </div>
-                  </div>
-                  <div className="p-2.5 rounded-lg bg-[#120D0A] border border-[#4D3B28]">
-                    <div className="text-[#A89477]">마법 방어력</div>
-                    <div className="font-black text-sm text-[#C794F0]">
-                      {previewHeroDerived.derived.magDef}
-                    </div>
-                  </div>
-                  <div className="p-2.5 rounded-lg bg-[#120D0A] border border-[#4D3B28]">
-                    <div className="text-[#A89477]">피해 리덕션</div>
-                    <div className="font-black text-sm text-[#5ED098]">
-                      {previewHeroDerived.derived.dmgReductionPct}%
-                    </div>
-                  </div>
-                  <div className="p-2.5 rounded-lg bg-[#120D0A] border border-[#4D3B28]">
-                    <div className="text-[#A89477]">스턴 적중</div>
-                    <div className="font-black text-sm text-[#FFA598]">
-                      +{previewHeroDerived.derived.stunAccuracyPct}%
-                    </div>
-                  </div>
-                  <div className="p-2.5 rounded-lg bg-[#120D0A] border border-[#4D3B28]">
-                    <div className="text-[#A89477]">스턴 저항</div>
-                    <div className="font-black text-sm text-[#86EFAC]">
-                      {previewHeroDerived.derived.stunResistPct}%
-                    </div>
-                  </div>
-                </div>
-
-                <div className="p-2.5 rounded-lg bg-[#14231B] border border-[#447D5B] text-[11px] flex items-center justify-between">
-                  <span className="text-[#B8EAD0] font-bold">전투 피해 흡혈</span>
-                  <strong className="text-[#5ED098] text-xs">+{rpgTotals.lifeStealPct}%</strong>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Bottom 연무장 Action Dock (무장 / 육성 / 군사시장 / 극살류 공방 / 목인장 / 출정) */}
+      {/* Bottom 연무장 Action Dock */}
       <div className="flex items-center justify-between gap-2 px-2.5 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-[#1A130D] border border-[#6E5436] shadow-lg">
         <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar min-w-0">
           <button
@@ -1807,7 +1279,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
               if (activeHero) {
                 setNurtureModal({ heroId: activeHero.id, tab: 'SKILLS' });
               } else {
-                setSubTab('RPG_TRAITS');
+                openMarketTab('BOXES');
               }
             }}
             className="inline-flex items-center gap-1.5 px-3 min-h-[40px] py-2 rounded-lg bg-gradient-to-b from-[#453322] to-[#2B1F14] hover:brightness-110 border border-[#9E7B48] text-xs font-extrabold text-[#FFF0CE] whitespace-nowrap shrink-0 cursor-pointer"
@@ -1823,14 +1295,16 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
             <ShoppingBag className="w-3.5 h-3.5 text-[#F2C15A]" />
             <span>군사시장</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('GEUKSAL_WORKSHOP')}
-            className="inline-flex items-center gap-1.5 px-3 min-h-[40px] py-2 rounded-lg bg-gradient-to-b from-[#5A2922] to-[#361712] hover:brightness-110 border border-[#E86D52] text-xs font-extrabold text-[#FFD7CD] whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Hammer className="w-3.5 h-3.5 text-[#FF8C5A]" />
-            <span>극살류 공방</span>
-          </button>
+          {onOpenCitadelCraft && (
+            <button
+              type="button"
+              onClick={() => onOpenCitadelCraft('GEUKSAL')}
+              className="inline-flex items-center gap-1.5 px-3 min-h-[40px] py-2 rounded-lg bg-gradient-to-b from-[#5A2922] to-[#361712] hover:brightness-110 border border-[#E86D52] text-xs font-extrabold text-[#FFD7CD] whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Castle className="w-3.5 h-3.5 text-[#FF8C5A]" />
+              <span>치소 공방·극살</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setSubTab('SPARRING')}
@@ -1843,13 +1317,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
 
         <button
           type="button"
-          onClick={() => {
-            if (onOpenScenario) {
-              onOpenScenario('SPECIAL_BATTLEFIELD');
-            } else {
-              onLaunchTrainingBattle(TRAINING_DEFAULT_BF_ID);
-            }
-          }}
+          onClick={() => setSubTab('SCENARIO')}
           className="inline-flex items-center gap-1.5 px-4 sm:px-5 min-h-[40px] py-2 rounded-full bg-gradient-to-b from-[#3E8F64] to-[#1D5234] hover:brightness-110 border-2 border-[#7CE2AC] text-xs font-black text-white shadow whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Play className="w-3.5 h-3.5 fill-current" />
@@ -2051,9 +1519,9 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p>1. <strong className="text-[#FFE099]">연무장 전용 육성:</strong> 스킬 육성, 진형 육성, 속성 육성 및 특성강화는 연무장에서만 배양·강화할 수 있으며 기본적으로 연무장 전투에만 적용됩니다.</p>
-            <p>2. <strong className="text-[#7BE3B0]">장수육성 동기화:</strong> 장수육성에서 키운 병서·장재·명장·장비·진법은 연무장에서도 동일하게 적용되며, 병서로 올린 속성은 속성 3회 제한 횟수를 공유합니다.</p>
-            <p>3. <strong className="text-[#93C5FD]">전장·시나리오 공용 해금:</strong> 연무장에서 배운 스킬·진형·속성·특성은 추가 비용(은화 + 연무 증표)을 지불해 해금하면 모든 전장과 시나리오에서도 사용 가능합니다.</p>
+            <p>1. <strong className="text-[#FFE099]">연무장 전용 육성:</strong> 스킬 육성, 일반 진형 육성, 속성 육성은 연무장에서 배양·강화할 수 있으며 기본적으로 연무장 전투에만 적용됩니다.</p>
+            <p>2. <strong className="text-[#7BE3B0]">치소 이관 콘텐츠:</strong> 극살 무기 변환 공방, 특성강화, 특수 진형(육화·팔괘·철통·화룡·삼재·태극)은 치소 내정·생활 투자 및 전용 공방에서 해금·강화합니다.</p>
+            <p>3. <strong className="text-[#93C5FD]">전장·시나리오 통합:</strong> 시나리오 특수전장·월드보스·일기토가 연무장 상단 탭에 통합되었으며, 연무 육성 공용 해금 시 모든 전장에서 사용 가능합니다.</p>
           </div>
         </div>
       )}

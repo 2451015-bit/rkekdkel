@@ -535,10 +535,10 @@ function makeBattleUnitFixture(heroId: string, formationId: FormationId, team: '
   };
 }
 
-test('12 formations exist (8 base + 4 unlockable) with a mutually symmetric beats / weakTo counter web', () => {
-  assert.equal(Object.keys(FORMATIONS).length, 12);
+test('15 formations exist (8 base + 7 unlockable including 6 Citadel specials) with a mutually symmetric beats / weakTo counter web', () => {
+  assert.equal(Object.keys(FORMATIONS).length, 15);
   assert.equal(DEFAULT_UNLOCKED_FORMATIONS.length, 8);
-  assert.equal(UNLOCKABLE_FORMATIONS.length, 4);
+  assert.equal(UNLOCKABLE_FORMATIONS.length, 7);
 
   for (const id of ALL_FORMATIONS) {
     const f = FORMATIONS[id];
@@ -613,6 +613,12 @@ test('getFormationRowBonus returns non-zero tactical bonuses for all 8 formation
   assert.ok(getFormationRowBonus('SNAKE', 'FRONT', 1).moveBonus >= 1);
   assert.ok(getFormationRowBonus('ANHANG', 'BACK', 1).magMult > 1.1);
   assert.ok(getFormationRowBonus('PURSUIT', 'FRONT', 1).critBonus > 0);
+  assert.ok(getFormationRowBonus('HWARYONG', 'FRONT', 1).atkMult > 1.08);
+  assert.ok(getFormationRowBonus('SAMJAE', 'BACK', 1).spPerTurn >= 5);
+  assert.ok(
+    getFormationRowBonus('TAEGEUK', 'FRONT', 1).defMult > 1.1 &&
+      (getFormationRowBonus('TAEGEUK', 'FRONT', 1).dmgRedBonus ?? 0) >= 8
+  );
 });
 
 test('previewAttackDamage reflects 8-formation counter advantage vs disadvantage damage and crit', () => {
@@ -5721,6 +5727,7 @@ test('Citadel RPG overhaul: formation weapons, mine/quarry craft materials, farm
     formationLevels: {
       FISH: 1, ARROW: 1, CRANE: 1, SQUARE: 1, CRESCENT: 1, SNAKE: 1,
       ANHANG: 1, PURSUIT: 1, BAGUA: 1, BAISHUI: 1, HEXAGRAM: 1, IRON_BUCKET: 1,
+      HWARYONG: 1, SAMJAE: 1, TAEGEUK: 1,
     },
     roster: { zhaoyun },
     deployedIds: ['zhaoyun'],

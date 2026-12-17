@@ -83,10 +83,10 @@ test('Non-master heroes return 0 rank-only master level and bonuses even with le
   }
 });
 
-test('All 12 FORMATION_DOCTRINE_DEFS exist, produce unique effectText, and scale with level & variant', () => {
+test('All 15 FORMATION_DOCTRINE_DEFS exist, produce unique effectText, and scale with level & variant', () => {
   const allFormationIds = Object.keys(FORMATIONS) as FormationId[];
-  assert.equal(allFormationIds.length, 12);
-  assert.equal(FORMATION_GRID_ORDER.length, 12);
+  assert.equal(allFormationIds.length, 15);
+  assert.equal(FORMATION_GRID_ORDER.length, 15);
 
   const seenPrimaryTexts = new Set<string>();
   const seenAltTexts = new Set<string>();
@@ -108,8 +108,8 @@ test('All 12 FORMATION_DOCTRINE_DEFS exist, produce unique effectText, and scale
     seenAltTexts.add(lv1Alt.effectText);
   }
 
-  assert.equal(seenPrimaryTexts.size, 12);
-  assert.equal(seenAltTexts.size, 12);
+  assert.equal(seenPrimaryTexts.size, 15);
+  assert.equal(seenAltTexts.size, 15);
 
   const maxedDoc = getFormationDoctrineComputed('PURSUIT', {
     PURSUIT: { level: MAX_FORMATION_DOCTRINE_LEVEL + 5, exp: 0, variant: 0 },

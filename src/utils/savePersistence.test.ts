@@ -88,6 +88,9 @@ function makeTestSave(overrides: Partial<GameSaveState> = {}): GameSaveState {
       BAISHUI: 1,
       HEXAGRAM: 1,
       IRON_BUCKET: 1,
+      HWARYONG: 1,
+      SAMJAE: 1,
+      TAEGEUK: 1,
     },
     roster: {
       liubei,

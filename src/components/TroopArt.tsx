@@ -31,8 +31,8 @@ export const TROOP_ART_BY_CLASS: Record<TroopClassId, string> = {
   spearman: '/src/assets/images/troop_unit_spear_guard_1795879317662.jpg',
   halberdier: '/src/assets/images/troop_unit_heavy_shock_1795879318812.jpg',
   light_cavalry: '/src/assets/images/troop_unit_white_cavalry_1795879317343.jpg',
-  heavy_cavalry: '/src/assets/images/troop_xiliang_iron_cavalry_1795868625399.jpg',
-  archer: '/src/assets/images/troop_gongyaoji_guard_1795868624269.jpg',
+  heavy_cavalry: '/src/assets/images/troop_xiliang_manhwa_1797515409865.jpg',
+  archer: '/src/assets/images/troop_gongyaoji_manhwa_1797515409840.jpg',
   crossbowman: '/src/assets/images/troop_wudang_flying_army_1795868625052.jpg',
   shield_infantry: '/src/assets/images/troop_shield_infantry_rtk_1795745202160.jpg',
   blade_infantry: '/src/assets/images/regiment_raider_vanguard_1795879316042.jpg',
@@ -154,14 +154,14 @@ const TroopCardArtInner: React.FC<TroopCardArtProps> = ({
     <div
       onClick={onClick}
       title={title ?? (onClick ? `${name} 병종 상세정보 보기` : undefined)}
-      className={`relative flex flex-col justify-between overflow-hidden rounded-lg border-2 border-[#9B7B42] bg-[#16120D] shadow-[0_10px_28px_rgba(0,0,0,0.7)] select-none ${
-        onClick ? 'cursor-pointer hover:brightness-110 hover:ring-2 hover:ring-[#E5BC66]/80 transition-all' : ''
+      className={`group relative flex flex-col justify-between overflow-hidden rounded-lg border-[2.5px] border-[#1A120A] bg-[#140E08] shadow-[0_12px_28px_rgba(0,0,0,0.82)] select-none ${
+        onClick ? 'cursor-pointer hover:brightness-110 hover:ring-2 hover:ring-[#E5BC66]/85 transition-all' : ''
       } ${className}`}
       style={{
         boxShadow:
           rarity === 'LEGENDARY'
-            ? '0 0 0 1px rgba(245,196,105,0.45), 0 10px 28px rgba(0,0,0,0.75)'
-            : 'inset 0 0 0 1px rgba(245,222,168,0.22), 0 10px 24px rgba(0,0,0,0.7)',
+            ? 'inset 0 0 0 1.5px #E7C269, 0 0 16px rgba(245,196,105,0.28), 0 10px 26px rgba(0,0,0,0.82)'
+            : 'inset 0 0 0 1.5px rgba(212,168,83,0.72), 0 10px 24px rgba(0,0,0,0.78)',
       }}
     >
       {hasRealArt ? (
@@ -170,13 +170,23 @@ const TroopCardArtInner: React.FC<TroopCardArtProps> = ({
             src={artSrc}
             alt=""
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-40 scale-110"
+            className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-35 scale-110"
           />
           <SmartImg
             src={artSrc}
             alt={`${name} 병종 일러스트`}
             onError={() => setFailedSrc(artSrc)}
-            className="relative z-0 w-full h-full object-contain block"
+            className="relative z-0 w-full h-full object-cover object-top contrast-[1.09] saturate-[1.14] brightness-[1.02] transition-transform duration-300 ease-out group-hover:scale-[1.03] block"
+          />
+          {/* Cheongju-style Manhwa Ink & Warm Cel Halftone Rim */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-10"
+            style={{
+              background:
+                'radial-gradient(circle at 50% 30%, rgba(255,232,175,0.08) 0%, transparent 56%, rgba(12,8,4,0.45) 100%)',
+              boxShadow: 'inset 0 0 0 2px rgba(18,12,7,0.85), inset 0 0 0 3.5px rgba(226,184,96,0.45)',
+            }}
           />
         </>
       ) : (
@@ -208,38 +218,35 @@ const TroopCardArtInner: React.FC<TroopCardArtProps> = ({
         </svg>
       )}
 
-      {/* Top Subtle Readability Vignette + Golden Title Plaque */}
-      <div className="pointer-events-none absolute top-0 inset-x-0 h-16 bg-gradient-to-b from-black/70 via-black/25 to-transparent" />
-      <div className="pointer-events-none absolute top-2 inset-x-3 flex items-center justify-center">
-        <div
-          className="px-3.5 py-1 rounded border border-[#E7C269] shadow-[0_2px_10px_rgba(0,0,0,0.85)] text-center"
-          style={{
-            background: 'linear-gradient(180deg, #6E5327 0%, #3E2C15 55%, #271B0D 100%)',
-          }}
-        >
-          <span className="text-xs font-extrabold tracking-wide text-[#FFF1CC] drop-shadow">
-            {name}
-          </span>
-        </div>
+      {/* Top Crisp Comic Ink Header Plaque */}
+      <div className="pointer-events-none relative z-20 mx-1.5 mt-1.5 py-1 px-2.5 rounded border-[1.5px] border-[#1A120A] shadow-[0_3px_0_rgba(12,8,4,0.9)] text-center"
+        style={{
+          background: 'linear-gradient(180deg, #563218 0%, #341B0C 60%, #1F0F06 100%)',
+          boxShadow: 'inset 0 0 0 1px rgba(243,202,103,0.75), 0 3px 8px rgba(0,0,0,0.82)',
+        }}
+      >
+        <span className="font-display text-xs font-black tracking-widest text-[#FFF1CC] drop-shadow">
+          {name}
+        </span>
       </div>
 
-      {/* Top-Left Vertical Swallowtail War Banner */}
-      <div className="pointer-events-none absolute top-9 left-2 flex flex-col items-center">
+      {/* Top-Left Vertical Swallowtail War Banner (Clean corner without obscuring center face) */}
+      <div className="pointer-events-none absolute top-9 left-2 z-20 flex flex-col items-center">
         <div
-          className="w-8 pt-1.5 pb-3.5 flex flex-col items-center justify-center border border-[#F2D27B] shadow-md"
+          className="w-7 pt-1 pb-3 flex flex-col items-center justify-center border border-[#191108] shadow-[0_2px_6px_rgba(0,0,0,0.85)]"
           style={{
-            background: `linear-gradient(180deg, ${theme.pennant} 0%, #8A7426 100%)`,
+            background: `linear-gradient(180deg, ${theme.pennant} 0%, #8A6F22 100%)`,
             clipPath: 'polygon(0 0, 100% 0, 100% 82%, 50% 100%, 0 82%)',
           }}
         >
           <span
-            className="font-display text-[13px] font-black leading-tight"
+            className="font-display text-[12px] font-black leading-tight"
             style={{ color: theme.pennantText }}
           >
             {hanjaTop}
           </span>
           <span
-            className="font-display text-[13px] font-black leading-tight"
+            className="font-display text-[12px] font-black leading-tight"
             style={{ color: theme.pennantText }}
           >
             {hanjaBottom}
@@ -247,32 +254,32 @@ const TroopCardArtInner: React.FC<TroopCardArtProps> = ({
         </div>
       </div>
 
-      {/* Top-Right Circular Tier/Rank Badge */}
+      {/* Top-Right Circular Rank Seal */}
       <div
-        className="pointer-events-none absolute top-9 right-2.5 w-8 h-8 rounded-full border-2 border-[#E6B85C] flex items-center justify-center shadow-[0_2px_8px_rgba(0,0,0,0.85)]"
+        className="pointer-events-none absolute top-9 right-2 z-20 w-7 h-7 rounded-full border-2 border-[#E6B85C] flex items-center justify-center shadow-[0_2px_8px_rgba(0,0,0,0.9)]"
         style={{
-          background: 'radial-gradient(circle at 35% 30%, #7C2B1E, #38100A 75%)',
+          background: 'radial-gradient(circle at 35% 30%, #7C2B1E, #2C0C07 80%)',
         }}
       >
-        <span className="font-mono-num text-xs font-black text-[#FFECC0] leading-none">
+        <span className="font-mono-num text-xs font-black text-[#FFECC0] leading-none tabular-nums">
           {level}
         </span>
       </div>
 
-      {/* Bottom Hexagonal Emblem + Suitability Bar */}
-      <div className="pointer-events-none absolute bottom-0 inset-x-0 px-2 pb-2 pt-6 bg-gradient-to-t from-[#100B07] via-[#100B07]/90 to-transparent flex flex-col items-center gap-1.5">
+      {/* Bottom Compact Inked Suitability Ribbon */}
+      <div className="pointer-events-none relative z-20 mt-auto px-2 pb-1.5 pt-8 bg-gradient-to-t from-[#0E0905] via-[#150E08]/88 to-transparent flex flex-col items-center gap-1">
         <div
-          className="w-9 h-9 flex items-center justify-center border-2 border-[#D4A853] shadow-lg"
+          className="w-7 h-7 flex items-center justify-center border-[1.5px] border-[#E5BC66] shadow-lg"
           style={{
-            background: 'linear-gradient(180deg, #433219 0%, #1F160A 100%)',
+            background: 'linear-gradient(180deg, #433219 0%, #1C1308 100%)',
             clipPath: 'polygon(50% 0%, 95% 25%, 95% 75%, 50% 100%, 5% 75%, 5% 25%)',
           }}
         >
-          <span className="font-display text-xs font-black text-[#FFE39A]">{hanjaTop}</span>
+          <span className="font-display text-[11px] font-black text-[#FFE39A]">{hanjaTop}</span>
         </div>
 
-        <div className="w-full py-1 px-2 rounded bg-[#18120C]/90 border border-[#6C522F]/80 text-center">
-          <span className="text-[11px] font-bold text-[#E6CE9D] truncate block">
+        <div className="w-full py-0.5 px-2 rounded bg-[#18110A]/95 border border-[#8E6C36]/85 text-center shadow-sm">
+          <span className="text-[11px] font-bold text-[#F1DCAC] truncate block">
             적합: {suitabilityLabel}
           </span>
         </div>

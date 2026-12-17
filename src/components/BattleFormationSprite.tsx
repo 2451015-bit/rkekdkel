@@ -164,6 +164,46 @@ const FORMATION_CLUSTERS: Record<FormationId, FormationCoords> = {
       { x: 34, y: 42 },
     ],
   },
+  // 화룡진: soaring blazing dragon S-coil spearhead
+  HWARYONG: {
+    soldiers: [
+      { x: 69, y: 38 },
+      { x: 59, y: 24 },
+      { x: 58, y: 51 },
+      { x: 47, y: 34 },
+      { x: 37, y: 48 },
+      { x: 26, y: 29 },
+      { x: 26, y: 56 },
+      { x: 18, y: 42 },
+    ],
+  },
+  // 삼재진: heaven-earth-man three-tier triad triangle
+  SAMJAE: {
+    soldiers: [
+      { x: 65, y: 42 },
+      { x: 50, y: 24 },
+      { x: 50, y: 42 },
+      { x: 50, y: 60 },
+      { x: 34, y: 32 },
+      { x: 34, y: 52 },
+      { x: 22, y: 23 },
+      { x: 22, y: 42 },
+      { x: 22, y: 61 },
+    ],
+  },
+  // 태극진: yin-yang dual swirl formation
+  TAEGEUK: {
+    soldiers: [
+      { x: 44, y: 21 },
+      { x: 62, y: 31 },
+      { x: 62, y: 53 },
+      { x: 44, y: 63 },
+      { x: 26, y: 53 },
+      { x: 26, y: 31 },
+      { x: 48, y: 36 },
+      { x: 40, y: 48 },
+    ],
+  },
 };
 
 export const FormationShapeIcon: React.FC<{
@@ -218,6 +258,23 @@ export const FormationShapeIcon: React.FC<{
         <>
           <circle cx="12" cy="12" r="8.5" fill="none" stroke={stroke} strokeWidth="2.1" />
           <circle cx="12" cy="12" r="3.5" fill={fill} />
+        </>
+      )}
+      {formationId === 'HWARYONG' && (
+        <path d="M5 17 C8 12, 7 7, 13 4 C12 9, 17 9, 18 14 C19 18, 13 20, 9 19" fill={fill} stroke={stroke} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      )}
+      {formationId === 'SAMJAE' && (
+        <>
+          <circle cx="12" cy="6" r="2.3" fill={fill} stroke={stroke} strokeWidth="1.3" />
+          <circle cx="6.5" cy="16.5" r="2.3" fill={fill} stroke={stroke} strokeWidth="1.3" />
+          <circle cx="17.5" cy="16.5" r="2.3" fill={fill} stroke={stroke} strokeWidth="1.3" />
+          <polygon points="12,6 17.5,16.5 6.5,16.5" fill="none" stroke={stroke} strokeWidth="1.2" />
+        </>
+      )}
+      {formationId === 'TAEGEUK' && (
+        <>
+          <circle cx="12" cy="12" r="8.5" fill="none" stroke={stroke} strokeWidth="1.8" />
+          <path d="M12 3.5 A4.25 4.25 0 0 1 12 12 A4.25 4.25 0 0 0 12 20.5 A8.5 8.5 0 0 1 12 3.5 Z" fill={fill} />
         </>
       )}
     </svg>

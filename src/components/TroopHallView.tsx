@@ -71,6 +71,8 @@ import {
   normalizeSpecialTalismansState,
 } from '../data/specialTalismans';
 import {
+  BuildingId,
+  CitadelWorkshopMaterialId,
   CommandSealCampDef,
   CommandSealDef,
   CommandSealState,
@@ -94,6 +96,7 @@ import {
   WarArtState,
 } from '../types/game';
 import {
+  PALADIN_SANCTUARY_UNLOCK_REQUIREMENTS,
   calculateHeroCoreAndDerived,
   canUnlockCommandSeal,
   canUnlockSpecialRegiment,
@@ -101,6 +104,7 @@ import {
   canUnlockWarArt,
   evaluateGuojiaRegimentRejuvenation,
   evaluateLegionResonance,
+  evaluatePaladinSanctuaryUnlock,
   getCommandSealBonusesForLevel,
   getCommandSealState,
   getHeroActiveTroopClass,
@@ -181,6 +185,9 @@ export interface TroopHallViewProps {
   onAwakenExtremeFlag?: (flagId: string) => { ok: boolean; message: string };
   onAwakenExtremeCommandSeal?: (sealId: string) => { ok: boolean; message: string };
   iron?: number;
+  buildings?: Partial<Record<BuildingId, number>>;
+  conqueredProvinceIds?: string[];
+  citadelWorkshopMaterials?: Partial<Record<CitadelWorkshopMaterialId, number>>;
   paladinSanctuary?: PaladinSanctuaryState;
   onUnlockPaladinSanctuary?: () => { ok: boolean; message: string };
   onUpgradePaladinSanctuary?: () => { ok: boolean; message: string };
@@ -289,6 +296,9 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
   onAwakenExtremeFlag,
   onAwakenExtremeCommandSeal,
   iron = 0,
+  buildings = {},
+  conqueredProvinceIds = [],
+  citadelWorkshopMaterials = {},
   paladinSanctuary,
   onUnlockPaladinSanctuary,
   onUpgradePaladinSanctuary,
@@ -1478,21 +1488,38 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    {!paladinState.unlocked ? (
-                      <button
-                        type="button"
-                        data-testid="unlock-paladin-sanctuary"
-                        onClick={() => {
-                          const res = onUnlockPaladinSanctuary?.();
-                          if (res) {
-                            setPaladinFeedback({ text: res.message, tone: res.ok ? 'INFO' : 'WARN' });
-                          }
-                        }}
-                        className="px-3.5 py-2 rounded-lg bg-gradient-to-b from-[#6BD0F2] to-[#2B7899] hover:brightness-110 text-[#07131A] text-xs font-extrabold shadow cursor-pointer"
-                      >
-                        제단 봉헌 개방 (은화 600 · 연마석 10 · 철광석 20)
-                      </button>
-                    ) : paladinState.consecrationLevel < PALADIN_SANCTUARY_MAX_LEVEL ? (
+                    {!paladinState.unlocked ? (() => {
+                      const unlockEval = evaluatePaladinSanctuaryUnlock({
+                        roster,
+                        buildings,
+                        conqueredProvinceIds,
+                        highestDifficultyCleared,
+                        gold,
+                        refinementStones,
+                        iron,
+                        citadelWorkshopMaterials,
+                      });
+                      const req = PALADIN_SANCTUARY_UNLOCK_REQUIREMENTS;
+                      return (
+                        <button
+                          type="button"
+                          data-testid="unlock-paladin-sanctuary"
+                          onClick={() => {
+                            const res = onUnlockPaladinSanctuary?.();
+                            if (res) {
+                              setPaladinFeedback({ text: res.message, tone: res.ok ? 'INFO' : 'WARN' });
+                            }
+                          }}
+                          className={`px-3.5 py-2 rounded-lg text-xs font-extrabold shadow whitespace-nowrap cursor-pointer ${
+                            unlockEval.canUnlock
+                              ? 'bg-gradient-to-b from-[#6BD0F2] to-[#2B7899] hover:brightness-110 text-[#07131A]'
+                              : 'bg-[#1D2B36] border border-[#567488] text-[#B8D4E6] hover:border-[#6BD0F2]'
+                          }`}
+                        >
+                          제단 봉헌 개방 (은화 {req.goldCost.toLocaleString()} · 연마석 {req.stonesCost} · 철광 {req.ironCost} · 현철괴 {req.workshopMaterials.heavenly_iron_ingot ?? 4})
+                        </button>
+                      );
+                    })() : paladinState.consecrationLevel < PALADIN_SANCTUARY_MAX_LEVEL ? (
                       <button
                         type="button"
                         data-testid="upgrade-paladin-sanctuary"
@@ -1502,12 +1529,12 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                             setPaladinFeedback({ text: res.message, tone: res.ok ? 'INFO' : 'WARN' });
                           }
                         }}
-                        className="px-3.5 py-2 rounded-lg bg-gradient-to-b from-[#6BD0F2] to-[#2B7899] hover:brightness-110 text-[#07131A] text-xs font-extrabold shadow cursor-pointer"
+                        className="px-3.5 py-2 rounded-lg bg-gradient-to-b from-[#6BD0F2] to-[#2B7899] hover:brightness-110 text-[#07131A] text-xs font-extrabold shadow whitespace-nowrap cursor-pointer"
                       >
-                        축성 Lv.{paladinState.consecrationLevel + 1} 승급 (은화 {paladinUpgradeCost.gold} · 연마석 {paladinUpgradeCost.stones} · 철광석 {paladinUpgradeCost.iron})
+                        축성 Lv.{paladinState.consecrationLevel + 1} 승급 (은화 {paladinUpgradeCost.gold.toLocaleString()} · 연마석 {paladinUpgradeCost.stones} · 철광 {paladinUpgradeCost.iron})
                       </button>
                     ) : (
-                      <span className="px-3 py-1.5 rounded-lg bg-[#15342B] border border-[#58C496] text-xs font-bold text-[#8FEBC0]">
+                      <span className="px-3 py-1.5 rounded-lg bg-[#15342B] border border-[#58C496] text-xs font-bold text-[#8FEBC0] whitespace-nowrap">
                         최고 축성 Lv.{PALADIN_SANCTUARY_MAX_LEVEL} 완성
                       </span>
                     )}
@@ -1523,14 +1550,54 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                   >
                     허저(팔라딘)
                   </button>
-                  만을 위한 성약 제단입니다. 기존의 10단계 병종 훈련과는 달리 3대 기사도 맹세 태세 전환과 영웅급 신기 성유물 단조를 수행합니다.
+                  만을 위한 성약 제단입니다. 극한 전장 정복과 치소 중건, 그리고 충분한 신기 재료를 모두 갖춘 군주만 봉헌할 수 있습니다.
                 </p>
 
-                {!paladinHeroInst && (
-                  <div className="rounded border border-[#7A5934] bg-[#24190E]/90 px-3 py-1.5 text-[11px] text-[#F5D689]">
-                    ※ 이계 특별장수 [허저(팔라딘)] 등용 후 제단 봉헌 개방 및 전투 성약 효과를 적용할 수 있습니다. (특별 장수 등용에서 획득 가능)
-                  </div>
-                )}
+                {!paladinState.unlocked && (() => {
+                  const unlockEval = evaluatePaladinSanctuaryUnlock({
+                    roster,
+                    buildings,
+                    conqueredProvinceIds,
+                    highestDifficultyCleared,
+                    gold,
+                    refinementStones,
+                    iron,
+                    citadelWorkshopMaterials,
+                  });
+                  return (
+                    <div
+                      data-testid="paladin-unlock-checklist"
+                      className="rounded-lg border border-[#3B627A] bg-[#0B1721]/92 p-3 space-y-2"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-extrabold text-[#9CE7FF]">
+                          성약 신기 제단 개방 선행 조건 ({unlockEval.checks.filter((c) => c.met).length}/{unlockEval.checks.length})
+                        </span>
+                        <span className="text-[10.5px] text-[#95B2C6]">
+                          초반 해금 불가 · 중후반 영토·치소·허저 육성 달성 시 개방
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 @sm:grid-cols-2 @xl:grid-cols-3 gap-1.5">
+                        {unlockEval.checks.map((chk) => (
+                          <div
+                            key={chk.id}
+                            className={`px-2 py-1 rounded border text-[11px] flex items-center justify-between gap-2 font-mono-num tabular-nums ${
+                              chk.met
+                                ? 'bg-[#102920] border-[#3C8B69]/70 text-[#9CF2C4]'
+                                : 'bg-[#181312] border-[#66413C]/70 text-[#E5B8B0]'
+                            }`}
+                          >
+                            <span className="truncate font-sans font-bold">
+                              {chk.met ? '✓ ' : '· '}
+                              {chk.label}
+                            </span>
+                            <span className="shrink-0 text-[10px] opacity-90">{chk.detail}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {paladinFeedback && (
                   <div
@@ -6284,13 +6351,13 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                   setSelectedCardId(reg.id);
                   setFeedback(null);
                 }}
-                className={`group relative flex flex-col justify-between overflow-hidden text-left transition-all duration-150 cursor-pointer ${compact ? 'min-h-[225px]' : 'min-h-[265px] sm:min-h-[300px]'} @xl:min-h-[380px] bg-[#130D07] ${
+                className={`group relative flex flex-col justify-between overflow-hidden rounded-lg text-left transition-all duration-150 cursor-pointer ${compact ? 'min-h-[225px]' : 'min-h-[265px] sm:min-h-[300px]'} @xl:min-h-[380px] bg-[#130D07] ${
                   isSelected
-                    ? 'border-2 border-[#F3CA67] shadow-[0_0_20px_rgba(243,202,103,0.28)]'
-                    : 'border-2 border-[#6B512B] hover:border-[#A88249]'
+                    ? 'border-[2.5px] border-[#F3CA67] shadow-[0_0_20px_rgba(243,202,103,0.34)]'
+                    : 'border-[2.5px] border-[#1B1209] shadow-[inset_0_0_0_1.5px_rgba(212,168,83,0.58),0_10px_24px_rgba(0,0,0,0.82)] hover:border-[#C89E4C]'
                 }`}
               >
-                {/* Background Illustration */}
+                {/* Background Illustration (Cheongju Manhwa Cel-Contrast Style) */}
                 <div className="absolute inset-0 overflow-hidden bg-[#140E08]">
                   {!imgFailed ? (
                     <>
@@ -6298,14 +6365,16 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                         src={reg.imageUrl}
                         alt=""
                         aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-40 scale-110 @xl:hidden"
+                        className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-35 scale-110 @xl:hidden"
                       />
                       <SmartImg
                         src={reg.imageUrl}
                         alt={`${reg.name} 병종 일러스트`}
                         onError={() => setFailedImages((p) => ({ ...p, [reg.id]: true }))}
-                        className={`relative z-0 w-full h-full object-contain @xl:object-cover @xl:object-top transition-transform duration-300 ease-out group-hover:scale-[1.03] ${
-                          isLocked ? 'brightness-[0.72] saturate-[0.9]' : 'brightness-100'
+                        className={`relative z-0 w-full h-full object-cover object-top transition-transform duration-300 ease-out group-hover:scale-[1.03] ${
+                          isLocked
+                            ? 'brightness-[0.74] contrast-[1.06] saturate-[0.95]'
+                            : 'brightness-[1.02] contrast-[1.09] saturate-[1.14]'
                         }`}
                       />
                     </>
@@ -6322,21 +6391,27 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                   )}
                 </div>
 
-                {/* Inner Ornamental Frame Hairline */}
+                {/* Cheongju-Style Comic Ink & Gold Rim Hairline */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-1.5 border border-[#B58C4C]/30 z-10"
-                />
-
-                {/* Top Header Plaque */}
-                <div
-                  className="relative z-20 mx-1 mt-1 py-1.5 px-3 border-b border-[#8C6834] text-center shadow-[0_4px_12px_rgba(0,0,0,0.75)]"
+                  className="pointer-events-none absolute inset-0 z-10 rounded-lg"
                   style={{
                     background:
-                      'linear-gradient(180deg, #4B2213 0%, #31150B 55%, #1E0B05 100%)',
+                      'radial-gradient(circle at 50% 32%, rgba(255,232,175,0.06) 0%, transparent 56%, rgba(12,8,4,0.44) 100%)',
+                    boxShadow: 'inset 0 0 0 2px rgba(18,12,7,0.85), inset 0 0 0 3.5px rgba(212,168,83,0.42)',
+                  }}
+                />
+
+                {/* Top Comic Ink Header Plaque */}
+                <div
+                  className="relative z-20 mx-1.5 mt-1.5 py-1.5 px-3 rounded border border-[#1A120A] text-center shadow-[0_4px_12px_rgba(0,0,0,0.82)]"
+                  style={{
+                    background:
+                      'linear-gradient(180deg, #563218 0%, #341B0C 60%, #1F0F06 100%)',
+                    boxShadow: 'inset 0 0 0 1px rgba(243,202,103,0.65), 0 4px 10px rgba(0,0,0,0.8)',
                   }}
                 >
-                  <span className="font-display text-sm @xl:text-base font-bold tracking-widest text-[#F5DA92] drop-shadow">
+                  <span className="font-display text-sm @xl:text-base font-black tracking-widest text-[#FFF1CC] drop-shadow">
                     {reg.name}
                   </span>
                 </div>
@@ -6345,12 +6420,12 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                 {!isLocked && (
                   <div
                     data-testid={`regiment-level-${reg.id}`}
-                    className="absolute top-12 left-3 z-20 w-9 h-9 rounded-full border-2 border-[#C89E4C] flex items-center justify-center shadow-[0_3px_10px_rgba(0,0,0,0.85)]"
+                    className="absolute top-12 left-3 z-20 w-8 h-8 rounded-full border-2 border-[#E6B85C] flex items-center justify-center shadow-[0_3px_10px_rgba(0,0,0,0.9)]"
                     style={{
-                      background: 'radial-gradient(circle at 35% 30%, #3A2A18, #16100A 80%)',
+                      background: 'radial-gradient(circle at 35% 30%, #7C2B1E, #2C0C07 80%)',
                     }}
                   >
-                    <span className="font-display font-bold text-sm text-[#F7E09E] tabular-nums leading-none">
+                    <span className="font-mono-num font-black text-sm text-[#FFECC0] tabular-nums leading-none">
                       {st.level}
                     </span>
                   </div>

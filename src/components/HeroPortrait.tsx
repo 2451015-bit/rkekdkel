@@ -71,6 +71,7 @@ export const PORTRAIT_FOCUS_MAP: Record<string, React.CSSProperties> = {
   '/src/assets/images/hero_zhangliao_1796747154652.jpg': { objectPosition: '50% 22%' },
   '/src/assets/images/hero_lyujun_1796747145905.jpg': { objectPosition: '50% 20%' },
   '/src/assets/images/hero_lyulin_1796747145476.jpg': { objectPosition: '50% 22%' },
+  '/src/assets/images/hero_lyulin_distinct_1797515409211.jpg': { objectPosition: '50% 18%' },
   '/src/assets/images/hero_luxun_1796747146927.jpg': { objectPosition: '50% 20%' },
   '/src/assets/images/hero_lumeng_1796747148491.jpg': { objectPosition: '50% 20%' },
   '/src/assets/images/hero_lusu_1796747147332.jpg': { objectPosition: '50% 20%' },
@@ -83,8 +84,10 @@ export const PORTRAIT_FOCUS_MAP: Record<string, React.CSSProperties> = {
   '/src/assets/images/hero_xiaoqiao_1796747189470.jpg': { objectPosition: '50% 20%' },
   '/src/assets/images/hero_daqiao_1796747190116.jpg': { objectPosition: '50% 20%' },
   '/src/assets/images/hero_zhenji_1796747190720.jpg': { objectPosition: '50% 24%' },
+  '/src/assets/images/hero_zhenji_distinct_1797515410512.jpg': { objectPosition: '50% 18%' },
   '/src/assets/images/hero_huangyueying_1796747189827.jpg': { objectPosition: '50% 20%' },
   '/src/assets/images/hero_lvlingqi_1796747191323.jpg': { objectPosition: '50% 22%' },
+  '/src/assets/images/hero_lvlingqi_distinct_1797515407907.jpg': { objectPosition: '50% 18%' },
   '/src/assets/images/hero_juyi_1796004456806.jpg': { objectPosition: '50% 20%' },
 
   // Goguryeo & Seol Lineage Heroes
@@ -93,6 +96,7 @@ export const PORTRAIT_FOCUS_MAP: Record<string, React.CSSProperties> = {
   '/src/assets/images/hero_xuexu_1796915559606.jpg': { objectPosition: '50% 26%' },
   '/src/assets/images/hero_xueying_1796915559758.jpg': { objectPosition: '50% 24%' },
   '/src/assets/images/hero_xuesolan_1796915559419.jpg': { objectPosition: '50% 24%' },
+  '/src/assets/images/hero_xuesolan_distinct_1797515408761.jpg': { objectPosition: '50% 18%' },
 
   // Newly Added Regular Generals (Full-Body / Tall Plumes / Mounted)
   '/src/assets/images/hero_jiangwan_portrait_1797055331424.jpg': { objectPosition: '50% 22%' },
@@ -296,21 +300,9 @@ const HeroPortraitInner: React.FC<HeroPortraitProps> = ({
         }}
       />
 
-      {isEnemy && size !== 'xs' && (
-        <div className="absolute top-1 left-1 px-1.5 py-[2px] rounded text-[10px] font-bold tracking-tight leading-none backdrop-blur-md border bg-[#631814]/90 border-[#E06C5A]/80 text-[#FFE5DF]">
-          적장
-        </div>
-      )}
-
       {!isEnemy && masterHighlighted && size !== 'xs' && (
         <div className="absolute top-1 left-1 px-1.5 py-[2px] rounded text-[10px] font-bold tracking-tight leading-none backdrop-blur-md border bg-[#6E4916]/90 border-[#E5BC66]/85 text-[#FFF5DD]">
           {gRank >= 1 ? `명장 ${gRank}성` : '명장'}
-        </div>
-      )}
-
-      {!isEnemy && !masterHighlighted && isOtherworldPaladin && size !== 'xs' && (
-        <div className="absolute top-1 left-1 px-1.5 py-[2px] rounded text-[10px] font-bold tracking-tight leading-none backdrop-blur-md border bg-[#14394E]/90 border-[#7AD8F6]/80 text-[#E6FAFF]">
-          이계
         </div>
       )}
 

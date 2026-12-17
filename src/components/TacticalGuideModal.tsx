@@ -49,6 +49,9 @@ const FORMATION_LIST: FormationId[] = [
   'BAISHUI',
   'HEXAGRAM',
   'IRON_BUCKET',
+  'HWARYONG',
+  'SAMJAE',
+  'TAEGEUK',
 ];
 
 const ELEMENT_CYCLE: ElementType[] = ['FIRE', 'METAL', 'WOOD', 'EARTH', 'WATER'];

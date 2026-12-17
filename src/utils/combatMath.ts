@@ -16,6 +16,7 @@ import {
   ELEMENT_INFO,
   ENEMY_TEMPLATES,
   EXPEDITION_RATION_MODES,
+  CITADEL_SPECIAL_FORMATIONS,
   FORMATIONS,
   FORMATION_CRAFT_FRAGMENT_COST,
   FORMATION_GACHA_POOL,
@@ -287,6 +288,8 @@ import {
 import { getNationalMilitaryCombatModifiers } from '../systems/military/militarySystem';
 import { getHeroDomesticStats } from '../systems/rpg/heroGrowthSystem';
 import { getCatalogItem } from '../systems/items/itemCatalog';
+import { consumeBagItem, ensureItemEconomy } from '../systems/items/itemInventorySystem';
+import type { ItemEconomySaveState } from '../systems/items/itemTypes';
 
 export {
   EXTRA_EFFECTS_BY_SKILL_ID,
@@ -2867,6 +2870,43 @@ export function getFormationRowBonus(
         base.spPerTurn = 5 + (docLv - 1);
       }
       break;
+    case 'HWARYONG':
+      if (row === 'FRONT') {
+        base.atkMult = 1.16 * docScale;
+        base.critBonus = 8 + (docLv - 1) * 2;
+        base.spPerTurn = 3;
+      } else {
+        base.magMult = 1.2 * docScale;
+        base.skillMult = 1.15 * docScale;
+        base.critDmgBonus = 18 + (docLv - 1) * 3;
+      }
+      break;
+    case 'SAMJAE':
+      if (row === 'FRONT') {
+        base.atkMult = 1.12 * docScale;
+        base.defMult = 1.12 * docScale;
+        base.hpMult = 1.08 * (1 + (docLv - 1) * 0.02);
+        base.spPerTurn = 3 + (docLv - 1);
+      } else {
+        base.magMult = 1.14 * docScale;
+        base.skillMult = 1.12 * docScale;
+        base.spPerTurn = 5 + (docLv - 1);
+      }
+      break;
+    case 'TAEGEUK':
+      if (row === 'FRONT') {
+        base.defMult = 1.16 * docScale;
+        base.hpMult = 1.12 * (1 + (docLv - 1) * 0.02);
+        base.dmgRedBonus = 8 + (docLv - 1) * 1.5;
+        base.stunResBonus = 14 + (docLv - 1) * 2;
+      } else {
+        base.atkMult = 1.15 * docScale;
+        base.magMult = 1.15 * docScale;
+        base.skillMult = 1.12 * docScale;
+        base.critBonus = 8 + (docLv - 1) * 2;
+        base.spPerTurn = 5 + (docLv - 1);
+      }
+      break;
     default:
       break;
   }
@@ -4059,6 +4099,7 @@ export function getCastleGlobalBuffs(
   const techForgeLv = tech.tech_gov_forge ?? 0;
   const techPosthorseLv = tech.tech_gov_posthorse ?? 0;
   const techImperialTaxLv = tech.tech_gov_imperial_tax ?? 0;
+  const techIrrigationLv = tech.tech_gov_irrigation ?? 0;
   const techMilPierceLv = tech.tech_mil_pierce ?? 0;
 
   return {
@@ -4143,12 +4184,16 @@ export function getCastleGlobalBuffs(
       rawFood *
         techFarmMult *
         techGranaryFoodMult *
+        (1 + techIrrigationLv * 0.15) *
         (1 +
           (options.threeExcellencies
             ? evaluateThreeExcellencies(options.threeExcellencies, options.roster).civicBonuses.dailyResourcePct / 100
             : 0))
     ),
-    dailyHerbs: 3 + Math.round(apothecaryLv * 4 * (1 + apothecaryEff * 0.5)) + techHerbsLv * 3,
+    dailyHerbs: Math.round(
+      (3 + Math.round(apothecaryLv * 4 * (1 + apothecaryEff * 0.5)) + techHerbsLv * 3) *
+        (1 + techIrrigationLv * 0.15)
+    ),
     horsePowerPct: horsePowerPct + Math.round(stableLv * 3 * stableEff) + techPosthorseLv * 4,
     shopDiscountPct: Math.min(35, shopDiscountPct + techImperialTaxLv * 2),
     armorPiercePct: Number(
@@ -4197,18 +4242,19 @@ export function getStrategyDebuffMitigation(
   const terrainLv = t.tech_debuff_terrain_tread ?? 0;
   const bossLv = t.tech_debuff_boss_seal ?? 0;
   const panaceaLv = t.tech_debuff_panacea ?? 0;
+  const composureLv = t.tech_gov_composure ?? 0;
 
   return {
     burnDmgMult: Math.max(0.25, 1 - burnLv * 0.1),
     scorchedDmgMult: Math.max(0.2, 1 - burnLv * 0.12),
-    burnApplyReduction: Math.min(0.6, burnLv * 0.05),
+    burnApplyReduction: Math.min(0.65, burnLv * 0.05 + composureLv * 0.03),
     stunEarlyClearChance: Math.min(0.85, stunLv * 0.1),
-    confusionResistPct: confLv * 9,
+    confusionResistPct: confLv * 9 + composureLv * 3,
     debuffDurationReduceChance: Math.min(0.75, confLv * 0.12),
-    routResistPct: routLv * 8,
+    routResistPct: routLv * 8 + composureLv * 3,
     routDmgMult: Math.max(0.25, 1 - routLv * 0.12),
     routDmgReductionBonusPct: routLv * 1.5,
-    slowApplyReduction: Math.min(0.7, slowLv * 0.1),
+    slowApplyReduction: Math.min(0.75, slowLv * 0.1 + composureLv * 0.03),
     slowPenaltyIgnore: slowLv >= 3,
     moraleApplyReduction: Math.min(0.75, moraleLv * 0.1),
     moralePenaltyReductionRatio: Math.min(0.9, moraleLv * 0.15),
@@ -4229,7 +4275,8 @@ export function getStrategyDebuffMitigation(
         weatherLv +
         terrainLv +
         bossLv +
-        panaceaLv >
+        panaceaLv +
+        composureLv >
       0,
   };
 }
@@ -12561,10 +12608,12 @@ export function getFormationTerrainLabel(formationId: FormationId): string {
     case 'CRANE':
     case 'SQUARE':
     case 'HEXAGRAM':
+    case 'SAMJAE':
       return '평지형';
     case 'FISH':
     case 'ARROW':
     case 'BAISHUI':
+    case 'HWARYONG':
       return '돌격형';
     case 'SNAKE':
     case 'ANHANG':
@@ -12573,6 +12622,7 @@ export function getFormationTerrainLabel(formationId: FormationId): string {
     case 'BAGUA':
       return '기습형';
     case 'IRON_BUCKET':
+    case 'TAEGEUK':
       return '수성형';
     default:
       return '평지형';
@@ -16392,10 +16442,13 @@ export function assignHeroExtraFormation(
       nextHero: { ...hero, formationId: 'PURSUIT' },
     };
   }
+  const CITADEL_SPECIAL_SET = new Set<FormationId>(CITADEL_SPECIAL_FORMATIONS);
   if (!unlockedFormations.includes(targetFormationId)) {
     return {
       ok: false,
-      message: `${FORMATIONS[targetFormationId]?.name ?? targetFormationId} 진형은 군수상점 진형 뽑기 또는 연무장 제작으로 먼저 해금해야 합니다.`,
+      message: CITADEL_SPECIAL_SET.has(targetFormationId)
+        ? `${FORMATIONS[targetFormationId]?.name ?? targetFormationId} 진형은 [치소 > 특수 진형 전당]에서 조건 달성 후 먼저 해금해야 합니다.`
+        : `${FORMATIONS[targetFormationId]?.name ?? targetFormationId} 진형은 군수상점 진형 뽑기 또는 연무장 제작으로 먼저 해금해야 합니다.`,
       nextHero: hero,
     };
   }
@@ -16415,10 +16468,11 @@ export function assignHeroExtraFormation(
 }
 
 // =====================================================================
-// 2. 군수상점 진형 뽑기 · 진형 조각 제작 · 진/극 등급 · 극살류 무기 변환
+// 2. 군수상점 진형 뽑기 · 진형 조각 제작 · 치소 특수 진형 해금 · 극살류 무기 변환
 // =====================================================================
 
-const ARCANE_FORMATION_SET = new Set<FormationId>(['BAGUA', 'BAISHUI', 'HEXAGRAM', 'IRON_BUCKET']);
+const CITADEL_SPECIAL_FORMATION_SET = new Set<FormationId>(CITADEL_SPECIAL_FORMATIONS);
+const ARCANE_FORMATION_SET = new Set<FormationId>(['BAISHUI']);
 
 export function rollFormationGacha(params: {
   pullCount: 1 | 10;
@@ -16552,6 +16606,14 @@ export function craftFormationWithFragments(params: {
       nextFormationFragments: formationFragments,
     };
   }
+  if (CITADEL_SPECIAL_FORMATION_SET.has(formationId)) {
+    return {
+      ok: false,
+      message: `[${fDef.name}]은(는) 치소 특수 진형으로 연무장에서 제작할 수 없습니다. [치소 > 특수 진형 전당]에서 조건 달성 후 해금하세요.`,
+      nextUnlockedFormations: unlockedFormations,
+      nextFormationFragments: formationFragments,
+    };
+  }
   const cost = ARCANE_FORMATION_SET.has(formationId)
     ? FORMATION_CRAFT_FRAGMENT_COST + 10
     : FORMATION_CRAFT_FRAGMENT_COST;
@@ -16568,6 +16630,411 @@ export function craftFormationWithFragments(params: {
     message: `진형 조각 ${cost}개로 [${fDef.name}] 제작 완료! 장수의 추가 진형 슬롯에 장착할 수 있습니다.`,
     nextUnlockedFormations: Array.from(new Set([...unlockedFormations, formationId])),
     nextFormationFragments: formationFragments - cost,
+  };
+}
+
+export interface CitadelSpecialFormationCriteriaDef {
+  formationId: (typeof CITADEL_SPECIAL_FORMATIONS)[number];
+  title: string;
+  requiredBuildings: Partial<Record<BuildingId, number>>;
+  minConqueredProvinces: number;
+  requiredTechs?: Partial<Record<string, number>>;
+  goldCost: number;
+  fragmentCost: number;
+  ironCost: number;
+  stoneCost: number;
+  workshopMaterials: Partial<Record<CitadelWorkshopMaterialId, number>>;
+  bagItems: Record<string, number>;
+  summary: string;
+}
+
+export const CITADEL_SPECIAL_FORMATION_CRITERIA: Partial<
+  Record<FormationId, CitadelSpecialFormationCriteriaDef>
+> = {
+  HEXAGRAM: {
+    formationId: 'HEXAGRAM',
+    title: '육화 영지 전수',
+    requiredBuildings: { grand_citadel: 4, war_academy: 3 },
+    minConqueredProvinces: 2,
+    goldCost: 3200,
+    fragmentCost: 25,
+    ironCost: 45,
+    stoneCost: 30,
+    workshopMaterials: {},
+    bagItems: {},
+    summary: '대치소 Lv.4 · 병법서원 Lv.3 · 2개 주 이상 평정',
+  },
+  BAGUA: {
+    formationId: 'BAGUA',
+    title: '팔괘 비전 강론',
+    requiredBuildings: { war_academy: 5, book_hall: 4 },
+    minConqueredProvinces: 3,
+    goldCost: 3600,
+    fragmentCost: 30,
+    ironCost: 40,
+    stoneCost: 40,
+    workshopMaterials: { imperial_jade_core: 1 },
+    bagItems: {},
+    summary: '병법서원 Lv.5 · 장서각 Lv.4 · 3개 주 이상 평정 · 옥핵 1',
+  },
+  IRON_BUCKET: {
+    formationId: 'IRON_BUCKET',
+    title: '철통 성벽 요새화',
+    requiredBuildings: { grand_citadel: 6, imperial_forge: 5 },
+    minConqueredProvinces: 4,
+    goldCost: 3800,
+    fragmentCost: 35,
+    ironCost: 90,
+    stoneCost: 90,
+    workshopMaterials: { heavenly_iron_ingot: 1 },
+    bagItems: {},
+    summary: '대치소 Lv.6 · 천공병기감 Lv.5 · 4개 주 이상 평정 · 현철괴 1',
+  },
+  HWARYONG: {
+    formationId: 'HWARYONG',
+    title: '화룡 화공 병법',
+    requiredBuildings: { imperial_forge: 6, war_academy: 6 },
+    minConqueredProvinces: 5,
+    requiredTechs: { tech_mil_atk: 3 },
+    goldCost: 4400,
+    fragmentCost: 40,
+    ironCost: 110,
+    stoneCost: 50,
+    workshopMaterials: { heavenly_iron_ingot: 2 },
+    bagItems: { craft_mat_geuksal_tempered_silk: 1 },
+    summary: '천공병기감 Lv.6 · 병법서원 Lv.6 · 맹장 무예 Lv.3 · 5개 주 이상 · 백련 강철사 1',
+  },
+  SAMJAE: {
+    formationId: 'SAMJAE',
+    title: '삼재 천지인 조화',
+    requiredBuildings: { grand_citadel: 7, granary_mill: 5 },
+    minConqueredProvinces: 6,
+    requiredTechs: { tech_gov_irrigation: 2 },
+    goldCost: 4600,
+    fragmentCost: 42,
+    ironCost: 80,
+    stoneCost: 80,
+    workshopMaterials: { imperial_jade_core: 2 },
+    bagItems: { craft_mat_imperial_granary_essence: 1 },
+    summary: '대치소 Lv.7 · 둔전 대농장 Lv.5 · 농정 수리 Lv.2 · 6개 주 이상 · 둔전 비약정 1',
+  },
+  TAEGEUK: {
+    formationId: 'TAEGEUK',
+    title: '태극 음양 순환 오의',
+    requiredBuildings: { grand_citadel: 8, cathedral: 5 },
+    minConqueredProvinces: 8,
+    requiredTechs: { tech_gov_composure: 2 },
+    goldCost: 5200,
+    fragmentCost: 50,
+    ironCost: 120,
+    stoneCost: 120,
+    workshopMaterials: { heavenly_iron_ingot: 2, imperial_jade_core: 2 },
+    bagItems: {
+      craft_mat_imperial_granary_essence: 1,
+      craft_mat_geuksal_tempered_silk: 1,
+    },
+    summary: '대치소 Lv.8 · 만신전 Lv.5 · 경세 냉정 Lv.2 · 8개 주 이상 · 생활 특수재료 각 1',
+  },
+};
+
+export interface CitadelSpecialUnlockEvaluation {
+  canUnlock: boolean;
+  alreadyUnlocked: boolean;
+  checks: Array<{ id: string; label: string; met: boolean; detail: string }>;
+  reasons: string[];
+}
+
+export function evaluateCitadelSpecialFormationUnlock(
+  formationId: FormationId,
+  saveLike: {
+    unlockedFormations?: FormationId[];
+    buildings?: Partial<Record<BuildingId, number>>;
+    conqueredProvinceIds?: string[];
+    strategyTechLevels?: Record<string, number>;
+    gold: number;
+    formationFragments: number;
+    iron: number;
+    stone: number;
+    citadelWorkshopMaterials?: Partial<Record<CitadelWorkshopMaterialId, number>>;
+    itemEconomy?: GameSaveState['itemEconomy'];
+  }
+): CitadelSpecialUnlockEvaluation {
+  if (!CITADEL_SPECIAL_FORMATION_SET.has(formationId)) {
+    return {
+      canUnlock: false,
+      alreadyUnlocked: false,
+      checks: [],
+      reasons: ['치소 특수 진형이 아닙니다.'],
+    };
+  }
+  const criteria = CITADEL_SPECIAL_FORMATION_CRITERIA[formationId];
+  if (!criteria) {
+    return {
+      canUnlock: false,
+      alreadyUnlocked: false,
+      checks: [],
+      reasons: ['특수 진형 기준이 정의되지 않았습니다.'],
+    };
+  }
+  const alreadyUnlocked = Boolean(saveLike.unlockedFormations?.includes(formationId));
+  const checks: Array<{ id: string; label: string; met: boolean; detail: string }> = [];
+  const reasons: string[] = [];
+
+  for (const [bid, reqLv] of Object.entries(criteria.requiredBuildings) as [BuildingId, number][]) {
+    const curLv = saveLike.buildings?.[bid] ?? 0;
+    const bName = CASTLE_BUILDINGS[bid]?.name ?? bid;
+    const met = curLv >= reqLv;
+    checks.push({
+      id: `bld_${bid}`,
+      label: `${bName} Lv.${reqLv}+`,
+      met,
+      detail: `현재 Lv.${curLv}`,
+    });
+    if (!met) reasons.push(`${bName} Lv.${reqLv} 이상 필요 (현재 Lv.${curLv})`);
+  }
+
+  const provCount = saveLike.conqueredProvinceIds?.length ?? 0;
+  const provMet = provCount >= criteria.minConqueredProvinces;
+  checks.push({
+    id: 'provinces',
+    label: `천하 영토 ${criteria.minConqueredProvinces}개 주+ 평정`,
+    met: provMet,
+    detail: `현재 ${provCount}주`,
+  });
+  if (!provMet) reasons.push(`영토 ${criteria.minConqueredProvinces}개 주 이상 평정 필요`);
+
+  for (const [tid, reqLv] of Object.entries(criteria.requiredTechs ?? {})) {
+    const minLv = reqLv ?? 0;
+    const curLv = saveLike.strategyTechLevels?.[tid] ?? 0;
+    const met = curLv >= minLv;
+    const labelMap: Record<string, string> = {
+      tech_mil_atk: '국기 · 맹장 무예',
+      tech_gov_irrigation: '국기 · 농정 수리',
+      tech_gov_composure: '국기 · 경세 냉정',
+    };
+    const tName = labelMap[tid] ?? tid;
+    checks.push({
+      id: `tech_${tid}`,
+      label: `${tName} Lv.${reqLv}+`,
+      met,
+      detail: `현재 Lv.${curLv}`,
+    });
+    if (!met) reasons.push(`${tName} Lv.${reqLv} 이상 필요`);
+  }
+
+  const goldMet = saveLike.gold >= criteria.goldCost;
+  checks.push({
+    id: 'gold',
+    label: `은화 ${criteria.goldCost.toLocaleString()}량`,
+    met: goldMet,
+    detail: `보유 ${saveLike.gold.toLocaleString()}`,
+  });
+  if (!goldMet) reasons.push(`은화 ${criteria.goldCost.toLocaleString()}량 필요`);
+
+  const fragMet = saveLike.formationFragments >= criteria.fragmentCost;
+  checks.push({
+    id: 'frags',
+    label: `진형 조각 ${criteria.fragmentCost}개`,
+    met: fragMet,
+    detail: `보유 ${saveLike.formationFragments}개`,
+  });
+  if (!fragMet) reasons.push(`진형 조각 ${criteria.fragmentCost}개 필요`);
+
+  if (criteria.ironCost > 0) {
+    const met = saveLike.iron >= criteria.ironCost;
+    checks.push({
+      id: 'iron',
+      label: `철광 ${criteria.ironCost}`,
+      met,
+      detail: `보유 ${saveLike.iron}`,
+    });
+    if (!met) reasons.push(`철광 ${criteria.ironCost} 필요`);
+  }
+  if (criteria.stoneCost > 0) {
+    const met = saveLike.stone >= criteria.stoneCost;
+    checks.push({
+      id: 'stone',
+      label: `석재 ${criteria.stoneCost}`,
+      met,
+      detail: `보유 ${saveLike.stone}`,
+    });
+    if (!met) reasons.push(`석재 ${criteria.stoneCost} 필요`);
+  }
+
+  const wsBag = saveLike.citadelWorkshopMaterials ?? {};
+  for (const [mid, need] of Object.entries(criteria.workshopMaterials) as [
+    CitadelWorkshopMaterialId,
+    number
+  ][]) {
+    const have = wsBag[mid] ?? 0;
+    const matName = CITADEL_WORKSHOP_MATERIALS.find((m) => m.id === mid)?.name ?? mid;
+    const met = have >= need;
+    checks.push({
+      id: `ws_${mid}`,
+      label: `${matName} ${need}개`,
+      met,
+      detail: `보유 ${have}개`,
+    });
+    if (!met) reasons.push(`치소 재료 [${matName}] ${need}개 필요`);
+  }
+
+  const bag = saveLike.itemEconomy?.bag ?? {};
+  for (const [iid, need] of Object.entries(criteria.bagItems)) {
+    const have = bag[iid] ?? 0;
+    const itemName = getCatalogItem(iid)?.name ?? iid;
+    const met = have >= need;
+    checks.push({
+      id: `bag_${iid}`,
+      label: `${itemName} ${need}개`,
+      met,
+      detail: `보유 ${have}개`,
+    });
+    if (!met) reasons.push(`생활 제작품 [${itemName}] ${need}개 필요`);
+  }
+
+  return {
+    canUnlock: !alreadyUnlocked && reasons.length === 0,
+    alreadyUnlocked,
+    checks,
+    reasons,
+  };
+}
+
+export function unlockCitadelSpecialFormation(params: {
+  formationId: FormationId;
+  unlockedFormations: FormationId[];
+  buildings?: Partial<Record<BuildingId, number>>;
+  conqueredProvinceIds?: string[];
+  strategyTechLevels?: Record<string, number>;
+  gold: number;
+  formationFragments: number;
+  iron: number;
+  stone: number;
+  citadelWorkshopMaterials?: Partial<Record<CitadelWorkshopMaterialId, number>>;
+  itemEconomy?: ItemEconomySaveState;
+  day?: number;
+}): {
+  ok: boolean;
+  message: string;
+  nextUnlockedFormations: FormationId[];
+  nextGold: number;
+  nextFormationFragments: number;
+  nextIron: number;
+  nextStone: number;
+  nextCitadelWorkshopMaterials: Partial<Record<CitadelWorkshopMaterialId, number>>;
+  nextItemEconomy?: ItemEconomySaveState;
+} {
+  const {
+    formationId,
+    unlockedFormations,
+    buildings,
+    conqueredProvinceIds,
+    strategyTechLevels,
+    gold,
+    formationFragments,
+    iron,
+    stone,
+    citadelWorkshopMaterials = {},
+    itemEconomy,
+    day = 1,
+  } = params;
+
+  const evalRes = evaluateCitadelSpecialFormationUnlock(formationId, {
+    unlockedFormations,
+    buildings,
+    conqueredProvinceIds,
+    strategyTechLevels,
+    gold,
+    formationFragments,
+    iron,
+    stone,
+    citadelWorkshopMaterials,
+    itemEconomy,
+  });
+
+  const fDef = FORMATIONS[formationId];
+  if (evalRes.alreadyUnlocked) {
+    return {
+      ok: false,
+      message: `[${fDef?.name ?? formationId}]은(는) 이미 치소 전당에서 해금되어 있습니다.`,
+      nextUnlockedFormations: unlockedFormations,
+      nextGold: gold,
+      nextFormationFragments: formationFragments,
+      nextIron: iron,
+      nextStone: stone,
+      nextCitadelWorkshopMaterials: citadelWorkshopMaterials,
+      nextItemEconomy: itemEconomy,
+    };
+  }
+  if (!evalRes.canUnlock) {
+    return {
+      ok: false,
+      message: evalRes.reasons[0] ?? '치소 특수 진형 해금 조건이 부족합니다.',
+      nextUnlockedFormations: unlockedFormations,
+      nextGold: gold,
+      nextFormationFragments: formationFragments,
+      nextIron: iron,
+      nextStone: stone,
+      nextCitadelWorkshopMaterials: citadelWorkshopMaterials,
+      nextItemEconomy: itemEconomy,
+    };
+  }
+
+  const criteria = CITADEL_SPECIAL_FORMATION_CRITERIA[formationId];
+  if (!criteria) {
+    return {
+      ok: false,
+      message: '특수 진형 기준이 정의되지 않았습니다.',
+      nextUnlockedFormations: unlockedFormations,
+      nextGold: gold,
+      nextFormationFragments: formationFragments,
+      nextIron: iron,
+      nextStone: stone,
+      nextCitadelWorkshopMaterials: citadelWorkshopMaterials,
+      nextItemEconomy: itemEconomy,
+    };
+  }
+  const nextWs: Partial<Record<CitadelWorkshopMaterialId, number>> = { ...citadelWorkshopMaterials };
+  for (const [mid, need] of Object.entries(criteria.workshopMaterials) as [
+    CitadelWorkshopMaterialId,
+    number
+  ][]) {
+    nextWs[mid] = Math.max(0, (nextWs[mid] ?? 0) - need);
+  }
+
+  let nextEco: ItemEconomySaveState | undefined = itemEconomy;
+  if (Object.keys(criteria.bagItems).length > 0) {
+    let working = ensureItemEconomy({ day, itemEconomy } as unknown as GameSaveState);
+    for (const [iid, need] of Object.entries(criteria.bagItems)) {
+      const consumed = consumeBagItem(working, iid, need);
+      if (!consumed) {
+        return {
+          ok: false,
+          message: '생활 제작 특수 재료가 부족합니다.',
+          nextUnlockedFormations: unlockedFormations,
+          nextGold: gold,
+          nextFormationFragments: formationFragments,
+          nextIron: iron,
+          nextStone: stone,
+          nextCitadelWorkshopMaterials: citadelWorkshopMaterials,
+          nextItemEconomy: itemEconomy,
+        };
+      }
+      working = consumed;
+    }
+    nextEco = working;
+  }
+
+  return {
+    ok: true,
+    message: `[치소 특수 진형 전당]에서 [${fDef?.name ?? formationId}]을(를) 해금했습니다!`,
+    nextUnlockedFormations: Array.from(new Set([...unlockedFormations, formationId])),
+    nextGold: gold - criteria.goldCost,
+    nextFormationFragments: formationFragments - criteria.fragmentCost,
+    nextIron: iron - criteria.ironCost,
+    nextStone: stone - criteria.stoneCost,
+    nextCitadelWorkshopMaterials: nextWs,
+    nextItemEconomy: nextEco,
   };
 }
 
@@ -16650,45 +17117,182 @@ export function unlockOrToggleFormationGrade(params: {
   };
 }
 
+export const GEUKSAL_CONVERSION_REQUIREMENTS = {
+  requiredBuildings: {
+    imperial_forge: 6,
+    granary_mill: 5,
+    apothecary_hall: 4,
+  } as Partial<Record<BuildingId, number>>,
+  ironPerWeapon: 60,
+  stonesPerWeapon: 10,
+  heavenlyIronPerWeapon: 2,
+  granaryEssencePerWeapon: 1,
+  temperedSilkPerWeapon: 1,
+} as const;
+
+export function evaluateGeuksalWorkshopPrerequisites(saveLike: {
+  buildings?: Partial<Record<BuildingId, number>>;
+  iron?: number;
+  refinementStones?: number;
+  citadelWorkshopMaterials?: Partial<Record<CitadelWorkshopMaterialId, number>>;
+  itemEconomy?: GameSaveState['itemEconomy'];
+}): {
+  buildingsMet: boolean;
+  checks: Array<{ id: string; label: string; met: boolean; detail: string }>;
+  reasons: string[];
+} {
+  const checks: Array<{ id: string; label: string; met: boolean; detail: string }> = [];
+  const reasons: string[] = [];
+  let buildingsMet = true;
+
+  for (const [bid, reqLv] of Object.entries(GEUKSAL_CONVERSION_REQUIREMENTS.requiredBuildings) as [
+    BuildingId,
+    number
+  ][]) {
+    const curLv = saveLike.buildings?.[bid] ?? 0;
+    const bName = CASTLE_BUILDINGS[bid]?.name ?? bid;
+    const met = curLv >= reqLv;
+    if (!met) {
+      buildingsMet = false;
+      reasons.push(`${bName} Lv.${reqLv} 필요 (현재 Lv.${curLv})`);
+    }
+    checks.push({
+      id: `bld_${bid}`,
+      label: `${bName} Lv.${reqLv}+`,
+      met,
+      detail: `Lv.${curLv}`,
+    });
+  }
+
+  const haveHeavenly = saveLike.citadelWorkshopMaterials?.heavenly_iron_ingot ?? 0;
+  checks.push({
+    id: 'ws_heavenly',
+    label: `현철괴 ${GEUKSAL_CONVERSION_REQUIREMENTS.heavenlyIronPerWeapon}+`,
+    met: haveHeavenly >= GEUKSAL_CONVERSION_REQUIREMENTS.heavenlyIronPerWeapon,
+    detail: `보유 ${haveHeavenly}`,
+  });
+
+  const bag = saveLike.itemEconomy?.bag ?? {};
+  const haveEssence = bag.craft_mat_imperial_granary_essence ?? 0;
+  const haveSilk = bag.craft_mat_geuksal_tempered_silk ?? 0;
+  checks.push({
+    id: 'bag_essence',
+    label: `태평 둔전 비약정 ${GEUKSAL_CONVERSION_REQUIREMENTS.granaryEssencePerWeapon}+`,
+    met: haveEssence >= GEUKSAL_CONVERSION_REQUIREMENTS.granaryEssencePerWeapon,
+    detail: `보유 ${haveEssence}`,
+  });
+  checks.push({
+    id: 'bag_silk',
+    label: `천공 백련 강철사 ${GEUKSAL_CONVERSION_REQUIREMENTS.temperedSilkPerWeapon}+`,
+    met: haveSilk >= GEUKSAL_CONVERSION_REQUIREMENTS.temperedSilkPerWeapon,
+    detail: `보유 ${haveSilk}`,
+  });
+
+  return { buildingsMet, checks, reasons };
+}
+
 export function convertFormationWeaponToGeuksal(params: {
   weaponId: FormationWeaponId | 'ALL';
   gold: number;
   formationFragments: number;
   formationWeaponGeuksal: Partial<Record<FormationWeaponId, boolean>>;
+  buildings?: Partial<Record<BuildingId, number>>;
+  iron?: number;
+  refinementStones?: number;
+  citadelWorkshopMaterials?: Partial<Record<CitadelWorkshopMaterialId, number>>;
+  itemEconomy?: ItemEconomySaveState;
+  day?: number;
 }): {
   ok: boolean;
   message: string;
   nextGold: number;
   nextFormationFragments: number;
+  nextIron: number;
+  nextRefinementStones: number;
+  nextCitadelWorkshopMaterials: Partial<Record<CitadelWorkshopMaterialId, number>>;
+  nextItemEconomy?: ItemEconomySaveState;
   nextFormationWeaponGeuksal: Partial<Record<FormationWeaponId, boolean>>;
   convertedCount: number;
 } {
-  const { weaponId, gold, formationFragments, formationWeaponGeuksal } = params;
+  const {
+    weaponId,
+    gold,
+    formationFragments,
+    formationWeaponGeuksal,
+    buildings,
+    iron = 0,
+    refinementStones = 0,
+    citadelWorkshopMaterials = {},
+    itemEconomy,
+    day = 1,
+  } = params;
+
+  const prereq = evaluateGeuksalWorkshopPrerequisites({
+    buildings,
+    iron,
+    refinementStones,
+    citadelWorkshopMaterials,
+    itemEconomy,
+  });
+
+  const fail = (message: string) => ({
+    ok: false,
+    message,
+    nextGold: gold,
+    nextFormationFragments: formationFragments,
+    nextIron: iron,
+    nextRefinementStones: refinementStones,
+    nextCitadelWorkshopMaterials: citadelWorkshopMaterials,
+    nextItemEconomy: itemEconomy,
+    nextFormationWeaponGeuksal: formationWeaponGeuksal,
+    convertedCount: 0,
+  });
+
+  if (!prereq.buildingsMet) {
+    return fail(`치소 천공 극살 제련방 미개방: ${prereq.reasons[0]}`);
+  }
+
+  const bag = itemEconomy?.bag ?? {};
+  const haveHeavenly = citadelWorkshopMaterials.heavenly_iron_ingot ?? 0;
+  const haveEssence = bag.craft_mat_imperial_granary_essence ?? 0;
+  const haveSilk = bag.craft_mat_geuksal_tempered_silk ?? 0;
 
   if (weaponId === 'ALL') {
     const remaining = FORMATION_WEAPON_DEFS.filter((w) => !formationWeaponGeuksal[w.id]);
     if (remaining.length === 0) {
-      return {
-        ok: false,
-        message: '모든 진형 무기가 이미 극살(極殺) 형태로 변환되어 있습니다.',
-        nextGold: gold,
-        nextFormationFragments: formationFragments,
-        nextFormationWeaponGeuksal: formationWeaponGeuksal,
-        convertedCount: 0,
-      };
+      return fail('모든 진형 무기가 이미 극살(極殺) 형태로 변환되어 있습니다.');
     }
-    const fragCost = remaining.length * Math.max(10, GEUKSAL_WEAPON_FRAGMENT_COST - 3);
-    const goldCost = remaining.length * Math.max(750, GEUKSAL_WEAPON_GOLD_COST - 200);
-    if (formationFragments < fragCost || gold < goldCost) {
-      return {
-        ok: false,
-        message: `전체 극살류 변환에는 진형 조각 ${fragCost}개 · 은화 ${goldCost.toLocaleString()}량이 필요합니다.`,
-        nextGold: gold,
-        nextFormationFragments: formationFragments,
-        nextFormationWeaponGeuksal: formationWeaponGeuksal,
-        convertedCount: 0,
-      };
+    const cnt = remaining.length;
+    const fragCost = cnt * Math.max(15, GEUKSAL_WEAPON_FRAGMENT_COST - 4);
+    const goldCost = cnt * Math.max(3800, GEUKSAL_WEAPON_GOLD_COST - 500);
+    const ironCost = cnt * GEUKSAL_CONVERSION_REQUIREMENTS.ironPerWeapon;
+    const stonesCost = cnt * GEUKSAL_CONVERSION_REQUIREMENTS.stonesPerWeapon;
+    const heavenlyCost = cnt * GEUKSAL_CONVERSION_REQUIREMENTS.heavenlyIronPerWeapon;
+    const essenceCost = cnt * GEUKSAL_CONVERSION_REQUIREMENTS.granaryEssencePerWeapon;
+    const silkCost = cnt * GEUKSAL_CONVERSION_REQUIREMENTS.temperedSilkPerWeapon;
+
+    if (
+      formationFragments < fragCost ||
+      gold < goldCost ||
+      iron < ironCost ||
+      refinementStones < stonesCost ||
+      haveHeavenly < heavenlyCost ||
+      haveEssence < essenceCost ||
+      haveSilk < silkCost
+    ) {
+      return fail(
+        `전체 극살류 변환(${cnt}종) 필요 자원: 진형 조각 ${fragCost} · 은화 ${goldCost.toLocaleString()} · 철광 ${ironCost} · 제련석 ${stonesCost} · 현철괴 ${heavenlyCost} · 태평 둔전 비약정 ${essenceCost} · 천공 백련 강철사 ${silkCost}`
+      );
     }
+
+    let working = ensureItemEconomy({ day, itemEconomy } as unknown as GameSaveState);
+    const afterEss = consumeBagItem(working, 'craft_mat_imperial_granary_essence', essenceCost);
+    if (!afterEss) return fail('태평 둔전 비약정이 부족합니다.');
+    working = afterEss;
+    const afterSilk = consumeBagItem(working, 'craft_mat_geuksal_tempered_silk', silkCost);
+    if (!afterSilk) return fail('천공 백련 강철사가 부족합니다.');
+    working = afterSilk;
+
     const nextMap: Partial<Record<FormationWeaponId, boolean>> = { ...formationWeaponGeuksal };
     for (const w of remaining) {
       nextMap[w.id] = true;
@@ -16698,6 +17302,13 @@ export function convertFormationWeaponToGeuksal(params: {
       message: `진형 무기 ${remaining.length}종을 모두 극살류(極殺流) 형태로 변환했습니다!`,
       nextGold: gold - goldCost,
       nextFormationFragments: formationFragments - fragCost,
+      nextIron: iron - ironCost,
+      nextRefinementStones: refinementStones - stonesCost,
+      nextCitadelWorkshopMaterials: {
+        ...citadelWorkshopMaterials,
+        heavenly_iron_ingot: Math.max(0, haveHeavenly - heavenlyCost),
+      },
+      nextItemEconomy: working,
       nextFormationWeaponGeuksal: nextMap,
       convertedCount: remaining.length,
     };
@@ -16705,40 +17316,52 @@ export function convertFormationWeaponToGeuksal(params: {
 
   const def = FORMATION_WEAPON_DEFS.find((w) => w.id === weaponId);
   if (!def) {
-    return {
-      ok: false,
-      message: '알 수 없는 진형 무기입니다.',
-      nextGold: gold,
-      nextFormationFragments: formationFragments,
-      nextFormationWeaponGeuksal: formationWeaponGeuksal,
-      convertedCount: 0,
-    };
+    return fail('알 수 없는 진형 무기입니다.');
   }
   if (formationWeaponGeuksal[weaponId]) {
-    return {
-      ok: false,
-      message: `극살 · ${def.name}은(는) 이미 변환 완료되었습니다.`,
-      nextGold: gold,
-      nextFormationFragments: formationFragments,
-      nextFormationWeaponGeuksal: formationWeaponGeuksal,
-      convertedCount: 0,
-    };
+    return fail(`극살 · ${def.name}은(는) 이미 변환 완료되었습니다.`);
   }
-  if (formationFragments < GEUKSAL_WEAPON_FRAGMENT_COST || gold < GEUKSAL_WEAPON_GOLD_COST) {
-    return {
-      ok: false,
-      message: `극살류 변환에는 진형 조각 ${GEUKSAL_WEAPON_FRAGMENT_COST}개 · 은화 ${GEUKSAL_WEAPON_GOLD_COST.toLocaleString()}량이 필요합니다.`,
-      nextGold: gold,
-      nextFormationFragments: formationFragments,
-      nextFormationWeaponGeuksal: formationWeaponGeuksal,
-      convertedCount: 0,
-    };
+
+  const ironCost = GEUKSAL_CONVERSION_REQUIREMENTS.ironPerWeapon;
+  const stonesCost = GEUKSAL_CONVERSION_REQUIREMENTS.stonesPerWeapon;
+  const heavenlyCost = GEUKSAL_CONVERSION_REQUIREMENTS.heavenlyIronPerWeapon;
+  const essenceCost = GEUKSAL_CONVERSION_REQUIREMENTS.granaryEssencePerWeapon;
+  const silkCost = GEUKSAL_CONVERSION_REQUIREMENTS.temperedSilkPerWeapon;
+
+  if (
+    formationFragments < GEUKSAL_WEAPON_FRAGMENT_COST ||
+    gold < GEUKSAL_WEAPON_GOLD_COST ||
+    iron < ironCost ||
+    refinementStones < stonesCost ||
+    haveHeavenly < heavenlyCost ||
+    haveEssence < essenceCost ||
+    haveSilk < silkCost
+  ) {
+    return fail(
+      `극살류 변환 필요: 조각 ${GEUKSAL_WEAPON_FRAGMENT_COST} · 은화 ${GEUKSAL_WEAPON_GOLD_COST.toLocaleString()} · 철광 ${ironCost} · 제련석 ${stonesCost} · 현철괴 ${heavenlyCost} · 둔전 비약정 ${essenceCost} · 백련 강철사 ${silkCost}`
+    );
   }
+
+  let working = ensureItemEconomy({ day, itemEconomy } as unknown as GameSaveState);
+  const afterEss = consumeBagItem(working, 'craft_mat_imperial_granary_essence', essenceCost);
+  if (!afterEss) return fail('태평 둔전 비약정이 부족합니다.');
+  working = afterEss;
+  const afterSilk = consumeBagItem(working, 'craft_mat_geuksal_tempered_silk', silkCost);
+  if (!afterSilk) return fail('천공 백련 강철사가 부족합니다.');
+  working = afterSilk;
+
   return {
     ok: true,
     message: `[극살 · ${def.name}] 극살류 형태로 변환 완료! (공명·관통·치명타 대폭 강화)`,
     nextGold: gold - GEUKSAL_WEAPON_GOLD_COST,
     nextFormationFragments: formationFragments - GEUKSAL_WEAPON_FRAGMENT_COST,
+    nextIron: iron - ironCost,
+    nextRefinementStones: refinementStones - stonesCost,
+    nextCitadelWorkshopMaterials: {
+      ...citadelWorkshopMaterials,
+      heavenly_iron_ingot: Math.max(0, haveHeavenly - heavenlyCost),
+    },
+    nextItemEconomy: working,
     nextFormationWeaponGeuksal: { ...formationWeaponGeuksal, [weaponId]: true },
     convertedCount: 1,
   };
@@ -17689,6 +18312,140 @@ export function getPaladinSanctuaryVowDef(vowId: PaladinVowId): PaladinVowDef {
   );
 }
 
+export const PALADIN_SANCTUARY_UNLOCK_REQUIREMENTS = {
+  minLevel: 25,
+  minPromotionTier: 3, // A등급 이상
+  minProvinces: 6,
+  minDifficultyCleared: 5,
+  requiredBuildings: {
+    grand_citadel: 6,
+    cathedral: 4,
+  } as Partial<Record<BuildingId, number>>,
+  goldCost: 8000,
+  stonesCost: 60,
+  ironCost: 250,
+  workshopMaterials: {
+    heavenly_iron_ingot: 4,
+  } as Partial<Record<CitadelWorkshopMaterialId, number>>,
+} as const;
+
+export function evaluatePaladinSanctuaryUnlock(saveLike: {
+  roster?: Record<string, HeroInstance>;
+  buildings?: Partial<Record<BuildingId, number>>;
+  conqueredProvinceIds?: string[];
+  highestDifficultyCleared?: number;
+  gold: number;
+  refinementStones: number;
+  iron: number;
+  citadelWorkshopMaterials?: Partial<Record<CitadelWorkshopMaterialId, number>>;
+}): {
+  canUnlock: boolean;
+  checks: Array<{ id: string; label: string; met: boolean; detail: string }>;
+  reasons: string[];
+} {
+  const paladin = saveLike.roster?.xuchu_paladin;
+  const req = PALADIN_SANCTUARY_UNLOCK_REQUIREMENTS;
+  const checks: Array<{ id: string; label: string; met: boolean; detail: string }> = [];
+  const reasons: string[] = [];
+
+  const heroOwned = Boolean(paladin);
+  checks.push({
+    id: 'hero_owned',
+    label: '성기사 허저 보유',
+    met: heroOwned,
+    detail: heroOwned ? '영입 완료' : '미보유',
+  });
+  if (!heroOwned) reasons.push('성기사 허저 장수를 먼저 영입해야 합니다.');
+
+  const heroLv = paladin?.level ?? 0;
+  const lvMet = heroLv >= req.minLevel;
+  checks.push({
+    id: 'hero_level',
+    label: `허저(팔라딘) Lv.${req.minLevel}+`,
+    met: lvMet,
+    detail: `Lv.${heroLv}`,
+  });
+  if (!lvMet) reasons.push(`허저(팔라딘) Lv.${req.minLevel} 달성 필요 (현재 Lv.${heroLv})`);
+
+  const promoTier = paladin?.promotionTier ?? 0;
+  const promoMet = promoTier >= req.minPromotionTier;
+  checks.push({
+    id: 'hero_promo',
+    label: '허저(팔라딘) 승급 A등급 이상',
+    met: promoMet,
+    detail: promoMet ? '충족' : '승급 부족',
+  });
+  if (!promoMet) reasons.push('허저(팔라딘) A등급(3단계) 이상 승급 필요');
+
+  const provCount = saveLike.conqueredProvinceIds?.length ?? 0;
+  const diffCleared = saveLike.highestDifficultyCleared ?? 0;
+  const progressMet = provCount >= req.minProvinces || diffCleared >= req.minDifficultyCleared;
+  checks.push({
+    id: 'campaign_progress',
+    label: `${req.minProvinces}개 주 평정 또는 난이도 ${req.minDifficultyCleared}+ 클리어`,
+    met: progressMet,
+    detail: `${provCount}주 / 난이도 ${diffCleared}`,
+  });
+  if (!progressMet) reasons.push(`${req.minProvinces}개 주 평정 또는 난이도 ${req.minDifficultyCleared} 이상 돌파 필요`);
+
+  for (const [bid, reqLv] of Object.entries(req.requiredBuildings) as [BuildingId, number][]) {
+    const curLv = saveLike.buildings?.[bid] ?? 0;
+    const bName = CASTLE_BUILDINGS[bid]?.name ?? bid;
+    const met = curLv >= reqLv;
+    checks.push({
+      id: `bld_${bid}`,
+      label: `치소 ${bName} Lv.${reqLv}+`,
+      met,
+      detail: `Lv.${curLv}`,
+    });
+    if (!met) reasons.push(`치소 ${bName} Lv.${reqLv} 이상 필요 (현재 Lv.${curLv})`);
+  }
+
+  const goldMet = saveLike.gold >= req.goldCost;
+  checks.push({
+    id: 'gold',
+    label: `은화 ${req.goldCost.toLocaleString()}량`,
+    met: goldMet,
+    detail: `${saveLike.gold.toLocaleString()}`,
+  });
+  if (!goldMet) reasons.push(`은화 ${req.goldCost.toLocaleString()}량 필요`);
+
+  const stoneMet = saveLike.refinementStones >= req.stonesCost;
+  checks.push({
+    id: 'stones',
+    label: `수련 제련석 ${req.stonesCost}개`,
+    met: stoneMet,
+    detail: `${saveLike.refinementStones}`,
+  });
+  if (!stoneMet) reasons.push(`수련 제련석 ${req.stonesCost}개 필요`);
+
+  const ironMet = saveLike.iron >= req.ironCost;
+  checks.push({
+    id: 'iron',
+    label: `철광 ${req.ironCost}`,
+    met: ironMet,
+    detail: `${saveLike.iron}`,
+  });
+  if (!ironMet) reasons.push(`철광 ${req.ironCost} 필요`);
+
+  const haveHeavenly = saveLike.citadelWorkshopMaterials?.heavenly_iron_ingot ?? 0;
+  const needHeavenly = req.workshopMaterials.heavenly_iron_ingot ?? 0;
+  const heavenlyMet = haveHeavenly >= needHeavenly;
+  checks.push({
+    id: 'ws_heavenly',
+    label: `치소 현철괴 ${needHeavenly}개`,
+    met: heavenlyMet,
+    detail: `${haveHeavenly}`,
+  });
+  if (!heavenlyMet) reasons.push(`치소 현철괴 ${needHeavenly}개 필요`);
+
+  return {
+    canUnlock: reasons.length === 0,
+    checks,
+    reasons,
+  };
+}
+
 export function getPaladinSanctuaryUpgradeCost(currentLevel: number): {
   gold: number;
   stones: number;
@@ -17696,9 +18453,9 @@ export function getPaladinSanctuaryUpgradeCost(currentLevel: number): {
 } {
   const lv = Math.max(1, Math.min(PALADIN_SANCTUARY_MAX_LEVEL, Math.floor(currentLevel || 1)));
   return {
-    gold: 650 + (lv - 1) * 450,
-    stones: 8 + (lv - 1) * 6,
-    iron: 25 + (lv - 1) * 20,
+    gold: 3500 + (lv - 1) * 2800,
+    stones: 25 + (lv - 1) * 18,
+    iron: 120 + (lv - 1) * 80,
   };
 }
 

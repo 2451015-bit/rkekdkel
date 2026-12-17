@@ -171,13 +171,16 @@ export type FormationId =
   | 'BAGUA'
   | 'BAISHUI'
   | 'HEXAGRAM'
-  | 'IRON_BUCKET';
+  | 'IRON_BUCKET'
+  | 'HWARYONG'
+  | 'SAMJAE'
+  | 'TAEGEUK';
 
 export interface FormationDef {
   id: FormationId;
   name: string;
   subtitle: string;
-  roleTag: '공격형' | '돌파형' | '방어형' | '기습형' | '돌격형' | '기동형' | '견제형' | '추격형' | '변칙형' | '결사형' | '균형형' | '철옹형';
+  roleTag: '공격형' | '돌파형' | '방어형' | '기습형' | '돌격형' | '기동형' | '견제형' | '추격형' | '변칙형' | '결사형' | '균형형' | '철옹형' | '화공형' | '연계형' | '순환형';
   beats?: FormationId;
   weakTo?: FormationId;
   beatsList: FormationId[];
@@ -249,7 +252,10 @@ export interface FormationDoctrineDef {
     | 'BAGUA_WARD'
     | 'BAISHUI_FURY'
     | 'HEXAGRAM_BALANCE'
-    | 'IRON_BASTION';
+    | 'IRON_BASTION'
+    | 'HWARYONG_INFERNO'
+    | 'SAMJAE_HARMONY'
+    | 'TAEGEUK_CYCLE';
 }
 
 export interface FormationSlot {

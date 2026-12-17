@@ -644,6 +644,9 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     BAISHUI: preset.formationLevel,
     HEXAGRAM: preset.formationLevel,
     IRON_BUCKET: preset.formationLevel,
+    HWARYONG: preset.formationLevel,
+    SAMJAE: preset.formationLevel,
+    TAEGEUK: preset.formationLevel,
   };
   const battleScope: 'TRAINING' | 'GLOBAL' = mission.isTrainingBattlefield ? 'TRAINING' : 'GLOBAL';
   const allowRpgTraits =

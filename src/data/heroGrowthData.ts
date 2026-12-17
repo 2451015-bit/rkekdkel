@@ -485,6 +485,72 @@ export const FORMATION_DOCTRINE_DEFS: Record<FormationId, FormationDoctrineDef> 
     altDesc: (pct, lv3Pct) =>
       `철통진 반격벽: 피격 시 ${pct.toFixed(1)}%의 고정 방어 반격을 가합니다(3레벨 진형 시 ${lv3Pct.toFixed(1)}%로 증가).`,
   },
+  HWARYONG: {
+    formationId: 'HWARYONG',
+    name: '화룡진',
+    atkBase: 2,
+    atkPerTier: 0.45,
+    bowAtkBase: 2,
+    bowAtkPerTier: 0.4,
+    defBase: 0,
+    defPerTier: 0.2,
+    bowDefBase: 0,
+    bowDefPerTier: 0.2,
+    defenseTypeLabel: '화공 돌파',
+    defenseTierStep: 8,
+    baseEffectPct: 16.0,
+    perLvEffectPct: 0.75,
+    lv3ScaleMult: 1.5,
+    combatTag: 'HWARYONG_INFERNO',
+    primaryDesc: (pct, lv3Pct) =>
+      `화룡진 사용 시, 공격 및 화염·스킬 적중마다 맹화가 퍼져 ${pct.toFixed(1)}%의 추가 화공 피해를 입힙니다(3레벨 진형 시 ${lv3Pct.toFixed(1)}%로 증가).`,
+    altDesc: (pct, lv3Pct) =>
+      `화룡진 업화: 치명타 발생 시 적 방어력을 ${pct.toFixed(1)}% 연소 관통합니다(3레벨 진형 시 ${lv3Pct.toFixed(1)}%로 증가).`,
+  },
+  SAMJAE: {
+    formationId: 'SAMJAE',
+    name: '삼재진',
+    atkBase: 1,
+    atkPerTier: 0.35,
+    bowAtkBase: 1,
+    bowAtkPerTier: 0.35,
+    defBase: 1,
+    defPerTier: 0.35,
+    bowDefBase: 1,
+    bowDefPerTier: 0.35,
+    defenseTypeLabel: '삼재 균형',
+    defenseTierStep: 7,
+    baseEffectPct: 14.0,
+    perLvEffectPct: 0.65,
+    lv3ScaleMult: 1.5,
+    combatTag: 'SAMJAE_HARMONY',
+    primaryDesc: (pct, lv3Pct) =>
+      `삼재진 사용 시, 천·지·인 삼재 호응으로 인접 아군의 공격·방어·책략 위력이 ${pct.toFixed(1)}% 상승합니다(3레벨 진형 시 ${lv3Pct.toFixed(1)}%로 증가).`,
+    altDesc: (pct, lv3Pct) =>
+      `삼재진 연환기: 턴 개시마다 아군 기력이 추가 회복되고 합동기 피해가 ${pct.toFixed(1)}% 강화됩니다(3레벨 진형 시 ${lv3Pct.toFixed(1)}%로 증가).`,
+  },
+  TAEGEUK: {
+    formationId: 'TAEGEUK',
+    name: '태극진',
+    atkBase: 1,
+    atkPerTier: 0.3,
+    bowAtkBase: 2,
+    bowAtkPerTier: 0.4,
+    defBase: 2,
+    defPerTier: 0.45,
+    bowDefBase: 2,
+    bowDefPerTier: 0.45,
+    defenseTypeLabel: '음양 순환',
+    defenseTierStep: 6,
+    baseEffectPct: 15.0,
+    perLvEffectPct: 0.65,
+    lv3ScaleMult: 1.5,
+    combatTag: 'TAEGEUK_CYCLE',
+    primaryDesc: (pct, lv3Pct) =>
+      `태극진 사용 시, 음양 순환으로 피격 피해 ${pct.toFixed(1)}%를 흡수·반사하고 상태이상 저항이 크게 오릅니다(3레벨 진형 시 ${lv3Pct.toFixed(1)}%로 증가).`,
+    altDesc: (pct, lv3Pct) =>
+      `태극진 만화경: 매 턴 아군 약화 효과를 1종 정화하고 책략 위력이 ${pct.toFixed(1)}% 상승합니다(3레벨 진형 시 ${lv3Pct.toFixed(1)}%로 증가).`,
+  },
 };
 
 export function getDoctrineNextLevelExp(level: number): number {
@@ -801,6 +867,9 @@ export const FORMATION_GRID_ORDER: FormationId[] = [
   'CRESCENT',
   'BAGUA',
   'IRON_BUCKET',
+  'HWARYONG',
+  'SAMJAE',
+  'TAEGEUK',
 ];
 
 export const FORMATION_GRID_LABEL: Record<FormationId, { short: string; glyph: string }> = {
@@ -816,6 +885,9 @@ export const FORMATION_GRID_LABEL: Record<FormationId, { short: string; glyph: s
   CRESCENT: { short: '언월', glyph: '☽' },
   BAGUA: { short: '팔괘', glyph: '☯' },
   IRON_BUCKET: { short: '철통', glyph: '⛨' },
+  HWARYONG: { short: '화룡', glyph: '炎' },
+  SAMJAE: { short: '삼재', glyph: '三' },
+  TAEGEUK: { short: '태극', glyph: '太' },
 };
 
 export function getHeroFormationSlotsDisplay(hero: HeroInstance): [FormationId, FormationId, FormationId] {

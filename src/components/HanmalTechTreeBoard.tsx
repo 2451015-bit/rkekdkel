@@ -119,7 +119,9 @@ const TECH_TREE_COORDS: Record<string, TechNodeCoord> = {
   tech_gov_posthorse: { x: 39, y: 84 },
   tech_gov_academy: { x: 63, y: 38 },
   tech_gov_imperial_tax: { x: 63, y: 61 },
+  tech_gov_irrigation: { x: 63, y: 84 },
   tech_gov_forge: { x: 86, y: 38 },
+  tech_gov_composure: { x: 86, y: 61 },
 
   // 국기 2 : 병법·군사 (Cobalt Theme)
   tech_mil_hp: { x: 15, y: 15 },
@@ -161,7 +163,9 @@ const TAB_VISUAL_EDGES: Record<HanmalRelicTabId, TreeEdge[]> = {
     { from: 'tech_gov_farming', to: 'tech_gov_academy', dashed: true },
     { from: 'tech_gov_farming', to: 'tech_gov_forge', dashed: true },
     { from: 'tech_gov_granary', to: 'tech_gov_herbs', dashed: true },
+    { from: 'tech_gov_granary', to: 'tech_gov_irrigation', dashed: true },
     { from: 'tech_gov_herbs', to: 'tech_gov_posthorse', dashed: true },
+    { from: 'tech_gov_peace', to: 'tech_gov_composure', dashed: true },
     { from: 'tech_gov_academy', to: 'tech_gov_imperial_tax', dashed: true },
   ],
   GUKGI2: [

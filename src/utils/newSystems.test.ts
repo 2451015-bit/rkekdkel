@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  CITADEL_SPECIAL_FORMATIONS,
   DIPLOMACY_FACTIONS,
   FORMATION_CRAFT_FRAGMENT_COST,
   FORMATION_GACHA_POOL,
@@ -31,6 +32,8 @@ import {
 } from '../data/trainingOverhaulData';
 import { BuildingId, HeroInstance } from '../types/game';
 import {
+  GEUKSAL_CONVERSION_REQUIREMENTS,
+  PALADIN_SANCTUARY_UNLOCK_REQUIREMENTS,
   advanceDiplomacyOnNewDay,
   applyOrbToHero,
   assignHeroExtraFormation,
@@ -39,6 +42,8 @@ import {
   convertFormationWeaponToGeuksal,
   craftFormationWithFragments,
   createInitialDiplomacyState,
+  evaluateCitadelSpecialFormationUnlock,
+  evaluatePaladinSanctuaryUnlock,
   getArmyFormationWeaponBonuses,
   getDiplomacyActiveBonuses,
   getFormationRowBonus,
@@ -48,8 +53,10 @@ import {
   resolveHeroEffectiveFormation,
   rollFormationGacha,
   signDiplomacyTreaty,
+  unlockCitadelSpecialFormation,
   unlockOrToggleFormationGrade,
 } from './combatMath';
+import { createDefaultItemEconomyState } from '../systems/items/itemInventorySystem';
 
 const DEFAULT_TEST_BUILDINGS: Record<BuildingId, number> = {
   granary_mill: 1,
@@ -226,13 +233,44 @@ test('fragment crafting unlocks formations and GEUK grade gives only a slight ed
   assert.equal(backToGeuk.nextFormationGrades.PURSUIT, 'GEUK');
 });
 
-test('all 8 formation weapons can convert to Geuksal form and boost formation weapon bonuses', () => {
+test('all 8 formation weapons require Citadel buildings & lifestyle materials to convert to Geuksal form', () => {
   const firstId = FORMATION_WEAPON_DEFS[0].id;
+  // Early-game state must be rejected
+  const earlyReject = convertFormationWeaponToGeuksal({
+    weaponId: firstId,
+    gold: GEUKSAL_WEAPON_GOLD_COST,
+    formationFragments: GEUKSAL_WEAPON_FRAGMENT_COST,
+    formationWeaponGeuksal: {},
+    buildings: DEFAULT_TEST_BUILDINGS,
+  });
+  assert.equal(earlyReject.ok, false);
+
+  const endgameBuildings = {
+    ...DEFAULT_TEST_BUILDINGS,
+    imperial_forge: 6,
+    granary_mill: 5,
+    apothecary_hall: 4,
+  };
+  const baseEconomy = createDefaultItemEconomyState(1);
+  const bagWithLifestyleMats = {
+    ...baseEconomy,
+    bag: {
+      ...baseEconomy.bag,
+      craft_mat_imperial_granary_essence: 20,
+      craft_mat_geuksal_tempered_silk: 20,
+    },
+  };
+
   const singleConv = convertFormationWeaponToGeuksal({
     weaponId: firstId,
     gold: GEUKSAL_WEAPON_GOLD_COST,
     formationFragments: GEUKSAL_WEAPON_FRAGMENT_COST,
     formationWeaponGeuksal: {},
+    buildings: endgameBuildings,
+    iron: GEUKSAL_CONVERSION_REQUIREMENTS.ironPerWeapon * 10,
+    refinementStones: GEUKSAL_CONVERSION_REQUIREMENTS.stonesPerWeapon * 10,
+    citadelWorkshopMaterials: { heavenly_iron_ingot: 30 },
+    itemEconomy: bagWithLifestyleMats,
   });
   assert.equal(singleConv.ok, true);
   assert.equal(singleConv.convertedCount, 1);
@@ -240,9 +278,14 @@ test('all 8 formation weapons can convert to Geuksal form and boost formation we
 
   const allConv = convertFormationWeaponToGeuksal({
     weaponId: 'ALL',
-    gold: 50000,
+    gold: 80000,
     formationFragments: 500,
     formationWeaponGeuksal: singleConv.nextFormationWeaponGeuksal,
+    buildings: endgameBuildings,
+    iron: singleConv.nextIron,
+    refinementStones: singleConv.nextRefinementStones,
+    citadelWorkshopMaterials: singleConv.nextCitadelWorkshopMaterials,
+    itemEconomy: singleConv.nextItemEconomy,
   });
   assert.equal(allConv.ok, true);
   assert.equal(allConv.convertedCount, FORMATION_WEAPON_DEFS.length - 1);
@@ -258,6 +301,84 @@ test('all 8 formation weapons can convert to Geuksal form and boost formation we
   assert.ok(geuksalBonuses.critBonus > baseBonuses.critBonus);
   assert.ok(geuksalBonuses.armorPiercePct > baseBonuses.armorPiercePct);
   assert.ok(geuksalBonuses.activeSynergyWeapons.some((label) => label.startsWith('극살·')));
+});
+
+test('Citadel special formations are excluded from gacha/fragment craft and unlock via Citadel endgame gates', () => {
+  assert.equal(CITADEL_SPECIAL_FORMATIONS.length, 6);
+  for (const sf of CITADEL_SPECIAL_FORMATIONS) {
+    assert.equal(FORMATION_GACHA_POOL.includes(sf), false, `${sf} must not appear in Training gacha pool`);
+    const craftRes = craftFormationWithFragments({
+      formationId: sf,
+      unlockedFormations: [...STARTER_UNLOCKED_FORMATIONS],
+      formationFragments: 999,
+    });
+    assert.equal(craftRes.ok, false, `${sf} must not be craftable in Training fragment shop`);
+  }
+
+  const earlyEval = evaluateCitadelSpecialFormationUnlock('HEXAGRAM', {
+    unlockedFormations: [...STARTER_UNLOCKED_FORMATIONS],
+    buildings: DEFAULT_TEST_BUILDINGS,
+    gold: 10000,
+    formationFragments: 100,
+    iron: 500,
+    stone: 500,
+  });
+  assert.equal(earlyEval.canUnlock, false);
+
+  const unlockRes = unlockCitadelSpecialFormation({
+    formationId: 'TAEGEUK',
+    unlockedFormations: [...STARTER_UNLOCKED_FORMATIONS],
+    buildings: { ...DEFAULT_TEST_BUILDINGS, grand_citadel: 8, cathedral: 5 },
+    conqueredProvinceIds: ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'],
+    strategyTechLevels: { tech_gov_composure: 2 },
+    gold: 10000,
+    formationFragments: 100,
+    iron: 500,
+    stone: 500,
+    citadelWorkshopMaterials: { heavenly_iron_ingot: 5, imperial_jade_core: 5 },
+    itemEconomy: {
+      ...createDefaultItemEconomyState(1),
+      bag: {
+        craft_mat_imperial_granary_essence: 3,
+        craft_mat_geuksal_tempered_silk: 3,
+      },
+    },
+  });
+  assert.equal(unlockRes.ok, true);
+  assert.ok(unlockRes.nextUnlockedFormations.includes('TAEGEUK'));
+});
+
+test('Paladin Sanctuary unlock gates reject early game saves and pass when all endgame criteria are met', () => {
+  const earlyCheck = evaluatePaladinSanctuaryUnlock({
+    roster: {},
+    buildings: DEFAULT_TEST_BUILDINGS,
+    conqueredProvinceIds: [],
+    highestDifficultyCleared: 1,
+    gold: 1000,
+    refinementStones: 5,
+    iron: 20,
+    citadelWorkshopMaterials: {},
+  });
+  assert.equal(earlyCheck.canUnlock, false);
+  assert.ok(earlyCheck.reasons.length >= 4);
+
+  const req = PALADIN_SANCTUARY_UNLOCK_REQUIREMENTS;
+  const endgamePaladin: HeroInstance = {
+    ...makeTestHero('xuchu_paladin'),
+    level: req.minLevel,
+    promotionTier: req.minPromotionTier,
+  };
+  const endgameCheck = evaluatePaladinSanctuaryUnlock({
+    roster: { xuchu_paladin: endgamePaladin },
+    buildings: { ...DEFAULT_TEST_BUILDINGS, ...req.requiredBuildings },
+    conqueredProvinceIds: ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'],
+    highestDifficultyCleared: req.minDifficultyCleared,
+    gold: req.goldCost,
+    refinementStones: req.stonesCost,
+    iron: req.ironCost,
+    citadelWorkshopMaterials: { heavenly_iron_ingot: 4 },
+  });
+  assert.equal(endgameCheck.canUnlock, true);
 });
 
 test('daily diplomacy negotiations, treaty signing, day rollover tribute, and combat bonus work together', () => {

@@ -18,7 +18,7 @@ export const MAX_WORLD_BOSS_ATTEMPTS_PER_DAY = 3;
 
 export const STRATEGY_TECH_DEFS: StrategyTechDef[] = [
   // ============================================================================
-  // 국기 1 : 내정 · 치세 (GOVERNANCE, 10개)
+  // 국기 1 : 농업 · 내정 · 치세 (GOVERNANCE, 12개)
   // ============================================================================
   {
     id: 'tech_gov_farming',
@@ -32,8 +32,8 @@ export const STRATEGY_TECH_DEFS: StrategyTechDef[] = [
     description: '군사와 백성이 함께 황무지를 일구어 매일 산출되는 치소 자재를 늘립니다.',
     effectPerLevelLabel: '일일 목재·철광·석재 +15%',
     maxLevel: 6,
-    fameCostBase: 40,
-    goldCostBase: 200,
+    fameCostBase: 35,
+    goldCostBase: 190,
   },
   {
     id: 'tech_gov_commerce',
@@ -47,8 +47,8 @@ export const STRATEGY_TECH_DEFS: StrategyTechDef[] = [
     description: '관문 통행과 시장을 활성화해 세수 및 전장·소탕 은화 획득량을 늘립니다.',
     effectPerLevelLabel: '일일 세수 및 전투·소탕 은화 +10%',
     maxLevel: 6,
-    fameCostBase: 65,
-    goldCostBase: 340,
+    fameCostBase: 60,
+    goldCostBase: 320,
     prerequisiteId: 'tech_gov_farming',
   },
   {
@@ -63,8 +63,8 @@ export const STRATEGY_TECH_DEFS: StrategyTechDef[] = [
     description: '선비와 백성에게 덕정을 베풀어 전투·소탕 시 위명 획득량이 크게 상승합니다.',
     effectPerLevelLabel: '전투·소탕 위명 획득 +15%',
     maxLevel: 5,
-    fameCostBase: 90,
-    goldCostBase: 480,
+    fameCostBase: 85,
+    goldCostBase: 460,
     prerequisiteId: 'tech_gov_commerce',
   },
   {
@@ -79,8 +79,8 @@ export const STRATEGY_TECH_DEFS: StrategyTechDef[] = [
     description: '성내 치안·민심을 매일 안정시키고 일일 빠른 소탕 가능 횟수를 확장합니다.',
     effectPerLevelLabel: '매일 치안·민심 +2 · Lv.1/2/4당 일일 소탕 +1회 (최대 +3)',
     maxLevel: 5,
-    fameCostBase: 120,
-    goldCostBase: 700,
+    fameCostBase: 115,
+    goldCostBase: 660,
     prerequisiteId: 'tech_gov_fame',
   },
   {
@@ -127,7 +127,7 @@ export const STRATEGY_TECH_DEFS: StrategyTechDef[] = [
     effectPerLevelLabel: '일일 약초 +3 · 치유 효과 +4% · 턴당 회복 +0.4%',
     maxLevel: 5,
     fameCostBase: 85,
-    goldCostBase: 440,
+    goldCostBase: 450,
   },
   {
     id: 'tech_gov_forge',
@@ -141,8 +141,8 @@ export const STRATEGY_TECH_DEFS: StrategyTechDef[] = [
     description: '정밀 야금과 기관 기술을 도입해 전군 방어관통과 일일 철광 산출을 보강합니다.',
     effectPerLevelLabel: '전군 방어관통 +1.5% · 일일 철광 +6%',
     maxLevel: 7,
-    fameCostBase: 95,
-    goldCostBase: 520,
+    fameCostBase: 100,
+    goldCostBase: 540,
   },
   {
     id: 'tech_gov_posthorse',
@@ -157,7 +157,7 @@ export const STRATEGY_TECH_DEFS: StrategyTechDef[] = [
     effectPerLevelLabel: '전마 위력 +4% · 전군 민첩 +1',
     maxLevel: 4,
     fameCostBase: 105,
-    goldCostBase: 560,
+    goldCostBase: 580,
   },
   {
     id: 'tech_gov_imperial_tax',
@@ -171,8 +171,40 @@ export const STRATEGY_TECH_DEFS: StrategyTechDef[] = [
     description: '천하 경세의 법도를 세워 장수 통솔력을 높이고 상단 교역 할인과 세수를 확충합니다.',
     effectPerLevelLabel: '전군 통솔 +1 · 상점 할인 +2% · 일일 세수 +6%',
     maxLevel: 8,
-    fameCostBase: 115,
-    goldCostBase: 640,
+    fameCostBase: 120,
+    goldCostBase: 660,
+  },
+  {
+    id: 'tech_gov_irrigation',
+    branch: 'GOVERNANCE',
+    gukgiGroup: 'GUKGI1',
+    tier: 11,
+    title: '농정 수리',
+    hanja: '農政水利',
+    portraitUrl: '/src/assets/images/tech_granary_rice_1797094328747.jpg',
+    statAttribute: '수리 · 생활숙련',
+    description: '치소 전역에 관개 수로를 정비해 군량·약초 수확량을 늘리고 생활 제작 숙련 획득을 크게 높입니다.',
+    effectPerLevelLabel: '일일 군량·약초 +15% · 생활 제작 숙련 EXP +12%',
+    maxLevel: 5,
+    fameCostBase: 95,
+    goldCostBase: 520,
+    prerequisiteId: 'tech_gov_granary',
+  },
+  {
+    id: 'tech_gov_composure',
+    branch: 'GOVERNANCE',
+    gukgiGroup: 'GUKGI1',
+    tier: 12,
+    title: '경세 냉정',
+    hanja: '經世冷靜',
+    portraitUrl: '/src/assets/images/seal_imperial_jade_1796795028011.jpg',
+    statAttribute: '냉정 · 치안 · 제작절감',
+    description: '어떠한 전황과 재해 앞에서도 흔들리지 않는 경세의 냉정함으로 민심을 다스리고 생활 제작비와 상태이상 피해를 줄입니다.',
+    effectPerLevelLabel: '매일 치안·민심 추가 +2 · 생활 제작 은화 -4% · 상태이상 저항 +3%',
+    maxLevel: 5,
+    fameCostBase: 145,
+    goldCostBase: 840,
+    prerequisiteId: 'tech_gov_peace',
   },
 
   // ============================================================================
@@ -222,7 +254,7 @@ export const STRATEGY_TECH_DEFS: StrategyTechDef[] = [
     effectPerLevelLabel: '전군 방어력 +5%',
     maxLevel: 6,
     fameCostBase: 90,
-    goldCostBase: 520,
+    goldCostBase: 510,
     prerequisiteId: 'tech_mil_atk',
   },
   {
@@ -237,8 +269,8 @@ export const STRATEGY_TECH_DEFS: StrategyTechDef[] = [
     description: '개전과 동시에 사기를 끌어올려 초기 기력과 치명타 확률을 강화합니다.',
     effectPerLevelLabel: '전투 시작 기력 +10 · 치명타 +3%',
     maxLevel: 5,
-    fameCostBase: 130,
-    goldCostBase: 760,
+    fameCostBase: 125,
+    goldCostBase: 720,
     prerequisiteId: 'tech_mil_def',
   },
   {
@@ -254,7 +286,7 @@ export const STRATEGY_TECH_DEFS: StrategyTechDef[] = [
     effectPerLevelLabel: '전군 치명타 피해 +6% · 방어관통 +2%',
     maxLevel: 6,
     fameCostBase: 110,
-    goldCostBase: 640,
+    goldCostBase: 620,
   },
   {
     id: 'tech_tac_mobility',
@@ -300,7 +332,7 @@ export const STRATEGY_TECH_DEFS: StrategyTechDef[] = [
     effectPerLevelLabel: '전군 스킬 피해 위력 +8%',
     maxLevel: 7,
     fameCostBase: 100,
-    goldCostBase: 580,
+    goldCostBase: 560,
     prerequisiteId: 'tech_tac_spoils',
   },
   {
@@ -315,8 +347,8 @@ export const STRATEGY_TECH_DEFS: StrategyTechDef[] = [
     description: '천하를 호령하는 군주의 기백으로 모든 아군 장수의 핵심 능력을 끌어올립니다.',
     effectPerLevelLabel: '전군 무력·지력·통솔·민첩 +2',
     maxLevel: 5,
-    fameCostBase: 145,
-    goldCostBase: 860,
+    fameCostBase: 140,
+    goldCostBase: 820,
     prerequisiteId: 'tech_tac_skill',
   },
   {
@@ -332,7 +364,7 @@ export const STRATEGY_TECH_DEFS: StrategyTechDef[] = [
     effectPerLevelLabel: '상태이상 적중 +4% · 마법방어 +8',
     maxLevel: 6,
     fameCostBase: 115,
-    goldCostBase: 660,
+    goldCostBase: 640,
   },
 
   // ============================================================================
@@ -383,8 +415,8 @@ export const STRATEGY_TECH_DEFS: StrategyTechDef[] = [
     description: '연환계·호통·도술로 인한 혼란(CONFUSION)을 막아내고 군진 통제를 보존합니다.',
     effectPerLevelLabel: '혼란 저항 +9% · 정신 디버프 턴 단축 확률 +12%',
     maxLevel: 5,
-    fameCostBase: 60,
-    goldCostBase: 320,
+    fameCostBase: 65,
+    goldCostBase: 340,
   },
   {
     id: 'tech_debuff_rout_anchor',
@@ -399,8 +431,8 @@ export const STRATEGY_TECH_DEFS: StrategyTechDef[] = [
     description: '돌격과 포위로 발생하는 궤주(ROUT) 이탈과 출혈 피해를 군율로 틀어막습니다.',
     effectPerLevelLabel: '궤주 저항 +8% · 궤주 지속 피해 -12% · 피해 경감 +1.5%',
     maxLevel: 6,
-    fameCostBase: 65,
-    goldCostBase: 350,
+    fameCostBase: 70,
+    goldCostBase: 370,
   },
   {
     id: 'tech_debuff_slow_march',
@@ -415,8 +447,8 @@ export const STRATEGY_TECH_DEFS: StrategyTechDef[] = [
     description: '빙결·늪지·속박으로 인한 둔화(SLOW) 이동력 저하를 파훼합니다.',
     effectPerLevelLabel: '둔화 피격 -10% · Lv.3 이상 시 둔화 이동감소 완전 무효',
     maxLevel: 5,
-    fameCostBase: 70,
-    goldCostBase: 380,
+    fameCostBase: 75,
+    goldCostBase: 400,
   },
   {
     id: 'tech_debuff_morale_rally',
@@ -431,8 +463,8 @@ export const STRATEGY_TECH_DEFS: StrategyTechDef[] = [
     description: '위압과 군량차단으로 걸리는 사기 저하(MORALE_DOWN) 약화를 경감하고 기력을 끌어올립니다.',
     effectPerLevelLabel: '사기저하 피격 -10% · 사기저하 페널티 -15% · 턴당 SP +1(격단계)',
     maxLevel: 6,
-    fameCostBase: 75,
-    goldCostBase: 410,
+    fameCostBase: 80,
+    goldCostBase: 430,
   },
   {
     id: 'tech_debuff_weather_adapt',
@@ -447,8 +479,8 @@ export const STRATEGY_TECH_DEFS: StrategyTechDef[] = [
     description: '강우·강풍·안개 등 시나리오 악천후가 아군 화력·명중·기동에 주는 역보정을 해소합니다.',
     effectPerLevelLabel: '악천후 원소·원거리 약화 페널티 18% 완화 (최대 90%)',
     maxLevel: 5,
-    fameCostBase: 80,
-    goldCostBase: 450,
+    fameCostBase: 85,
+    goldCostBase: 460,
   },
   {
     id: 'tech_debuff_terrain_tread',
@@ -463,8 +495,8 @@ export const STRATEGY_TECH_DEFS: StrategyTechDef[] = [
     description: '산악·강·수풀 시나리오의 이동력 소모 증가와 기병/중갑 지형 감속 페널티를 극복합니다.',
     effectPerLevelLabel: '전군 지형 방어 +3% · Lv.3 험지이동 경감 · Lv.5 험지 추가소모 무시',
     maxLevel: 5,
-    fameCostBase: 90,
-    goldCostBase: 500,
+    fameCostBase: 95,
+    goldCostBase: 520,
   },
   {
     id: 'tech_debuff_boss_seal',
@@ -479,8 +511,8 @@ export const STRATEGY_TECH_DEFS: StrategyTechDef[] = [
     description: '시나리오 보스의 업화·천벌·혈흡·빙결 등 특수 패턴 피해와 기력 강탈을 대폭 감쇄합니다.',
     effectPerLevelLabel: '보스 고유 패턴 피해·SP 강탈 11% 경감 (최대 77%)',
     maxLevel: 7,
-    fameCostBase: 105,
-    goldCostBase: 590,
+    fameCostBase: 110,
+    goldCostBase: 610,
   },
   {
     id: 'tech_debuff_panacea',
@@ -495,8 +527,8 @@ export const STRATEGY_TECH_DEFS: StrategyTechDef[] = [
     description: '매 턴 개시 시 아군 전체에 걸린 모든 부정적 디버프를 자동 정화하고 병력을 회복합니다.',
     effectPerLevelLabel: '턴 개시 디버프 1종 정화 확률 +8% · 정화 시 HP +1% 회복',
     maxLevel: 8,
-    fameCostBase: 120,
-    goldCostBase: 720,
+    fameCostBase: 125,
+    goldCostBase: 740,
   },
 ];
 

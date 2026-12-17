@@ -138,6 +138,9 @@ function makeTestSave(overrides: Partial<GameSaveState> = {}): GameSaveState {
       BAISHUI: 1,
       HEXAGRAM: 1,
       IRON_BUCKET: 1,
+      HWARYONG: 1,
+      SAMJAE: 1,
+      TAEGEUK: 1,
     },
     roster: {
       liubei,
@@ -399,8 +402,8 @@ test('isProvinceAttackable, getImperialRank, and getTotalDailyTribute scale clea
 });
 
 test('Strategy tech research, sweep scaling, imperial events, and citadel buffs work as expected', () => {
-  assert.equal(STRATEGY_TECH_DEFS.length, 30);
-  assert.equal(STRATEGY_TECH_DEFS.filter((t) => t.gukgiGroup === 'GUKGI1').length, 10);
+  assert.equal(STRATEGY_TECH_DEFS.length, 32);
+  assert.equal(STRATEGY_TECH_DEFS.filter((t) => t.gukgiGroup === 'GUKGI1').length, 12);
   assert.equal(STRATEGY_TECH_DEFS.filter((t) => t.gukgiGroup === 'GUKGI2').length, 10);
   assert.equal(STRATEGY_TECH_DEFS.filter((t) => t.gukgiGroup === 'GUKGI3').length, 10);
   assert.ok(STRATEGY_TECH_DEFS.every((t) => t.maxLevel >= 4 && Boolean(t.portraitUrl) && Boolean(t.statAttribute)));

@@ -54,10 +54,15 @@ import {
   CITADEL_RPG_INCIDENTS,
   CITADEL_WORKSHOP_MATERIALS,
   CITADEL_WORKSHOP_RECIPES,
+  CITADEL_SPECIAL_FORMATIONS,
   DEFAULT_HERO_PORTRAIT,
   EXPEDITION_RATION_MODES,
   FORMATIONS,
   FORMATION_WEAPON_DEFS,
+  GEUK_GRADE_UNLOCK_FRAGMENTS,
+  GEUK_GRADE_UNLOCK_GOLD,
+  GEUKSAL_WEAPON_FRAGMENT_COST,
+  GEUKSAL_WEAPON_GOLD_COST,
   HERO_TEMPLATES,
   HORSE_COMBAT_SKILLS,
   HORSE_TACK_DEFS,
@@ -76,6 +81,12 @@ import {
   WEAPON_CRAFT_MATERIAL_IDS,
   WEAPON_CRAFT_MATERIALS,
 } from '../data/gameData';
+import {
+  RPG_TRAIT_DEFS,
+  getArmyRpgTraitTotals,
+  getRpgTraitUpgradeCost,
+  getTrainingArmySystemGlobalUnlockCost,
+} from '../data/trainingOverhaulData';
 import { FAMILY_LINEAGES } from '../data/familyUnionData';
 import {
   Wand2,
@@ -83,6 +94,11 @@ import {
   Gift,
   Coins as CoinsIcon,
   HeartHandshake,
+  Lock,
+  ShieldCheck,
+  Target,
+  Zap,
+  HeartPulse,
 } from 'lucide-react';
 import {
   BuildingId,
@@ -102,6 +118,7 @@ import {
   CoreStats,
   ExpeditionRationMode,
   FamilyChronicleState,
+  FormationGradeTier,
   FormationId,
   FormationWeaponId,
   GameSaveState,
@@ -126,12 +143,14 @@ import {
   OrbGrade,
   ProvinceControlState,
   Rarity,
+  RpgTraitId,
   SkillBookGrade,
   SpecialRegimentState,
   StrategicFlagState,
   TaehakCurriculumId,
   ThreeExcellenciesState,
   ThreeExcellencySeatId,
+  TrainingGlobalUnlocks,
   WarArtState,
   WarChronicleEntry,
   WeaponCraftMaterialId,
@@ -158,6 +177,8 @@ import {
   getTotalDailyTribute,
 } from '../utils/progressionLogic';
 import {
+  CITADEL_SPECIAL_FORMATION_CRITERIA,
+  GEUKSAL_CONVERSION_REQUIREMENTS,
   HORSE_AFFINITY_REWARD_TIERS,
   HORSE_EVOLUTION_SKILLS,
   HORSE_GRADE_META,
@@ -165,6 +186,7 @@ import {
   HORSE_SKILLS,
   HORSE_TIER_META,
   MAX_CITADEL_MASTER_FORGE_INVESTMENT,
+  MAX_FORMATION_LEVEL,
   MAX_HOOF_LEVEL,
   MAX_HORSE_LEVEL,
   MAX_MASTER_TREASURE_ENHANCE,
@@ -174,6 +196,8 @@ import {
   computeCitadelStratagemOpBonus,
   computeMasterTreasureForgeStats,
   evaluateCitadelMasterForge,
+  evaluateCitadelSpecialFormationUnlock,
+  evaluateGeuksalWorkshopPrerequisites,
   evaluateThreeExcellencies,
   getArmyFormationWeaponBonuses,
   getBuildingOfficerSynergy,
@@ -187,6 +211,7 @@ import {
   getCitadelTotalLevel,
   getCouncilStrategistBonus,
   getDailyWorkshopMaterialYields,
+  getFormationUpgradeCost,
   getFormationWeaponUpgradeCost,
   getHeroBaseTrainedStats,
   getHeroHorseBonuses,
@@ -205,6 +230,7 @@ import {
   resolveHeroPortraitUrl,
   resolveHorseTier,
 } from '../utils/combatMath';
+import { FormationShapeIcon } from './BattleFormationSprite';
 import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
 import { SmartImg } from './SmartImg';
@@ -456,11 +482,35 @@ interface CitadelViewProps {
   onBuyoutAuctionItem?: (listingId: string) => string;
   onCancelAuctionListing?: (listingId: string) => string;
   onUseBagItem?: (itemId: string, targetHeroId?: string) => string;
+  // 치소 특수 진형 전당 · 극살 제련방 · 군정 특성강화 연동
+  unlockedFormations?: FormationId[];
+  formationLevels?: Partial<Record<FormationId, number>>;
+  formationFragments?: number;
+  formationGrades?: Partial<Record<FormationId, FormationGradeTier>>;
+  geukUnlockedFormations?: FormationId[];
+  rpgTraitLevels?: Partial<Record<RpgTraitId, number>>;
+  trainingGlobalUnlocks?: TrainingGlobalUnlocks;
+  initialCraftSubTab?: CitadelCraftSubTab;
+  craftSubTabNonce?: number;
+  onUnlockCitadelSpecialFormation?: (formationId: FormationId) => { ok: boolean; message: string };
+  onUpgradeFormationDoctrine?: (formationId: FormationId) => { ok: boolean; message: string };
+  onSetFormationGradeTier?: (
+    formationId: FormationId,
+    targetGrade: FormationGradeTier
+  ) => { ok: boolean; message: string };
+  onConvertFormationWeaponGeuksal?: (
+    weaponId: FormationWeaponId | 'ALL'
+  ) => { ok: boolean; message: string };
+  onUpgradeRpgTrait?: (traitId: RpgTraitId) => { ok: boolean; message: string };
+  onUnlockTrainingArmySystemGlobal?: (
+    system: 'RPG_TRAITS' | 'STAT_SHOP'
+  ) => { ok: boolean; message: string };
   compact?: boolean;
   compactLandscape?: boolean;
 }
 
 export type CitadelTab = 'MAP' | 'GOVERNANCE' | 'ECONOMY' | 'COUNCIL' | 'STRATEGY' | 'CRAFT' | 'STABLE';
+export type CitadelCraftSubTab = 'WORKSHOP' | 'SPECIAL_FORMATIONS' | 'GEUKSAL' | 'RPG_TRAITS';
 type BuildingCategoryFilter = 'ALL' | 'CIV' | 'MILITARY' | 'SUPPLY';
 
 const BUILDING_ICONS: Record<BuildingId, React.ReactNode> = {
@@ -689,6 +739,21 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   onBuyoutAuctionItem,
   onCancelAuctionListing,
   onUseBagItem,
+  unlockedFormations = [],
+  formationLevels = {},
+  formationFragments = 0,
+  formationGrades = {},
+  geukUnlockedFormations = [],
+  rpgTraitLevels = {},
+  trainingGlobalUnlocks,
+  initialCraftSubTab = 'WORKSHOP',
+  craftSubTabNonce = 0,
+  onUnlockCitadelSpecialFormation,
+  onUpgradeFormationDoctrine,
+  onSetFormationGradeTier,
+  onConvertFormationWeaponGeuksal,
+  onUpgradeRpgTrait,
+  onUnlockTrainingArmySystemGlobal,
   compact = false,
   compactLandscape = false,
 }) => {
@@ -738,6 +803,10 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   const [economyInitialSubTab, setEconomyInitialSubTab] = useState<EconomySubTab>('CHISO_SHOP');
   const [economyInitialCraftField, setEconomyInitialCraftField] = useState<CraftFieldId>('FOOD');
   const [economyJumpNonce, setEconomyJumpNonce] = useState(0);
+  const [craftSubTab, setCraftSubTab] = useState<CitadelCraftSubTab>(initialCraftSubTab);
+  const [craftSectionFeedback, setCraftSectionFeedback] = useState<string | null>(null);
+  const [geuksalFilter, setGeuksalFilter] = useState<'ALL' | 'CONVERTED' | 'PENDING'>('ALL');
+  const [traitCategoryFilter, setTraitCategoryFilter] = useState<'ALL' | 'OFFENSE' | 'DEFENSE' | 'CONTROL'>('ALL');
 
   const ownedTemplateCounts = useMemo(() => {
     const map: Record<string, number> = {};
@@ -753,6 +822,14 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
       setActiveTab(initialTab);
     }
   }, [tabNonce, initialTab]);
+
+  useEffect(() => {
+    if (craftSubTabNonce > 0 && initialCraftSubTab) {
+      setCraftSubTab(initialCraftSubTab);
+      setChisoViewMode('DETAIL');
+      setActiveTab('CRAFT');
+    }
+  }, [craftSubTabNonce, initialCraftSubTab]);
 
   const citadelTotalLevel = useMemo(() => getCitadelTotalLevel(buildings), [buildings]);
   const masterForgeEval = useMemo(
@@ -1815,6 +1892,15 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                     onClick: () => {
                       setSeonoInitialSection('STABLE');
                       setActiveChisoModal('SEONO');
+                    },
+                  },
+                  {
+                    id: 'special_hall',
+                    label: '특수진형·극살',
+                    icon: <Sparkles className="w-3.5 h-3.5 text-[#FF9B7A]" />,
+                    onClick: () => {
+                      setCraftSubTab('SPECIAL_FORMATIONS');
+                      jumpToDetailTab('CRAFT');
                     },
                   },
                   {
@@ -4045,49 +4131,769 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
       )}
 
       {/* ===================================================================== */}
-      {/* DISTRICT 3: 치소 제작 · 공방 (신화 · 명장 · 병기 · 보주 · 군수 통합)  */}
+      {/* DISTRICT 3: 치소 제작 · 공방 (공방 / 특수 진형 전당 / 극살 제련 / 특성강화) */}
       {/* ===================================================================== */}
       {activeTab === 'CRAFT' && (
-        <CitadelCraftPanel
-          gold={gold}
-          wood={wood}
-          iron={iron}
-          stone={stone}
-          promotionSeals={promotionSeals}
-          masterBooks={masterBooks}
-          warlordFactionTokens={warlordFactionTokens}
-          refinementStones={refinementStones}
-          classManuals={classManuals}
-          giftWine={giftWine}
-          buildings={buildings}
-          inventory={inventory}
-          citadelWorkshopMaterials={citadelWorkshopMaterials}
-          weaponCraftMaterials={weaponCraftMaterials}
-          formationWeaponLevels={formationWeaponLevels}
-          formationWeaponGeuksal={formationWeaponGeuksal}
-          formationId={formationId}
-          orbBag={orbBag}
-          droppedMilitaryBooks={droppedMilitaryBooks}
-          horseItems={horseItems}
-          citadelMasterForgeInvestment={citadelMasterForgeInvestment}
-          masterTreasureMaterials={masterTreasureMaterials}
-          masterTreasures={masterTreasures}
-          equippedMasterTreasures={equippedMasterTreasures}
-          onCraftWorkshopRecipe={onCraftWorkshopRecipe}
-          onCraftWeaponMaterial={onCraftWeaponMaterial}
-          onUpgradeFormationWeapon={onUpgradeFormationWeapon}
-          onProduceOrbs={onProduceOrbs}
-          onExchangeMaterial={onExchangeMaterial}
-          onSynthesizeMilitaryBook={onSynthesizeMilitaryBook}
-          onBuySupply={onBuySupply}
-          onBuyHorseItem={onBuyHorseItem}
-          onInvestMasterForge={onInvestMasterForge}
-          onCraftMasterTreasure={onCraftMasterTreasure}
-          onEnhanceMasterTreasure={onEnhanceMasterTreasure}
-          onSublimateMasterTreasure={onSublimateMasterTreasure}
-          onEquipMasterTreasure={onEquipMasterTreasure}
-          onInspectTemplate={(tpl) => setCraftDetailTemplate(tpl)}
-        />
+        <div className="space-y-3">
+          {/* Sub-navigation inside Citadel Arsenal */}
+          <div className="flex flex-wrap items-center justify-between gap-2 p-1.5 rounded-xl bg-[#18120D] border border-[#684E2E]">
+            <div className="flex flex-wrap items-center gap-1">
+              {(
+                [
+                  { id: 'WORKSHOP', label: `군기·명장·보주 공방 (${masterTreasures.length})` },
+                  {
+                    id: 'SPECIAL_FORMATIONS',
+                    label: `치소 특수 진형 전당 (${CITADEL_SPECIAL_FORMATIONS.filter((f) => unlockedFormations.includes(f)).length}/${CITADEL_SPECIAL_FORMATIONS.length})`,
+                  },
+                  {
+                    id: 'GEUKSAL',
+                    label: `천공 극살 제련방 (${FORMATION_WEAPON_DEFS.filter((w) => formationWeaponGeuksal[w.id]).length}/${FORMATION_WEAPON_DEFS.length})`,
+                  },
+                  {
+                    id: 'RPG_TRAITS',
+                    label: `치소 군정 특성강화 (${Object.values(rpgTraitLevels).reduce((s, v) => s + (v ?? 0), 0)})`,
+                  },
+                ] as const
+              ).map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  data-testid={`citadel-craft-subtab-${st.id}`}
+                  onClick={() => setCraftSubTab(st.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-extrabold whitespace-nowrap cursor-pointer transition-all border ${
+                    craftSubTab === st.id
+                      ? 'bg-gradient-to-b from-[#5E4221] to-[#362410] border-[#E7BC66] text-[#FFF3D4] shadow'
+                      : 'bg-[#1D1611] border-[#382C1E] text-[#BBA88C] hover:text-[#FFE9C2] hover:border-[#6C5232]'
+                  }`}
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-2 text-[11px] font-mono-num tabular-nums text-[#E5CFA8] px-2">
+              <span>진형 조각 {formationFragments.toLocaleString()}</span>
+              <span>·</span>
+              <span>연무 증표 {trainingTokens.toLocaleString()}</span>
+            </div>
+          </div>
+
+          {craftSectionFeedback && (
+            <div className="px-3.5 py-2 rounded-lg border border-[#D4A853]/75 bg-[#2A1E11] flex items-center justify-between gap-2 text-xs font-semibold text-[#FFE8BA]">
+              <span>{craftSectionFeedback}</span>
+              <button
+                type="button"
+                onClick={() => setCraftSectionFeedback(null)}
+                className="text-[11px] text-[#DFC8AA] hover:text-white cursor-pointer"
+              >
+                닫기
+              </button>
+            </div>
+          )}
+
+          {craftSubTab === 'WORKSHOP' && (
+            <CitadelCraftPanel
+              gold={gold}
+              wood={wood}
+              iron={iron}
+              stone={stone}
+              promotionSeals={promotionSeals}
+              masterBooks={masterBooks}
+              warlordFactionTokens={warlordFactionTokens}
+              refinementStones={refinementStones}
+              classManuals={classManuals}
+              giftWine={giftWine}
+              buildings={buildings}
+              inventory={inventory}
+              citadelWorkshopMaterials={citadelWorkshopMaterials}
+              weaponCraftMaterials={weaponCraftMaterials}
+              formationWeaponLevels={formationWeaponLevels}
+              formationWeaponGeuksal={formationWeaponGeuksal}
+              formationId={formationId}
+              orbBag={orbBag}
+              droppedMilitaryBooks={droppedMilitaryBooks}
+              horseItems={horseItems}
+              citadelMasterForgeInvestment={citadelMasterForgeInvestment}
+              masterTreasureMaterials={masterTreasureMaterials}
+              masterTreasures={masterTreasures}
+              equippedMasterTreasures={equippedMasterTreasures}
+              onCraftWorkshopRecipe={onCraftWorkshopRecipe}
+              onCraftWeaponMaterial={onCraftWeaponMaterial}
+              onUpgradeFormationWeapon={onUpgradeFormationWeapon}
+              onProduceOrbs={onProduceOrbs}
+              onExchangeMaterial={onExchangeMaterial}
+              onSynthesizeMilitaryBook={onSynthesizeMilitaryBook}
+              onBuySupply={onBuySupply}
+              onBuyHorseItem={onBuyHorseItem}
+              onInvestMasterForge={onInvestMasterForge}
+              onCraftMasterTreasure={onCraftMasterTreasure}
+              onEnhanceMasterTreasure={onEnhanceMasterTreasure}
+              onSublimateMasterTreasure={onSublimateMasterTreasure}
+              onEquipMasterTreasure={onEquipMasterTreasure}
+              onInspectTemplate={(tpl) => setCraftDetailTemplate(tpl)}
+            />
+          )}
+
+          {craftSubTab === 'SPECIAL_FORMATIONS' && (
+            <div
+              data-testid="citadel-special-formations-hall"
+              className="rounded-xl bg-gradient-to-b from-[#201610] to-[#130D09] border-2 border-[#7E5E36] p-4 space-y-4 shadow-xl"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4A3823] pb-3">
+                <div>
+                  <h2 className="text-sm @lg:text-base font-extrabold text-[#FFE9B8] flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-[#E5B85C]" />
+                    <span>치소 특수 진형 전당 (육화·팔괘·철통 + 신규 3대 진형)</span>
+                  </h2>
+                  <p className="text-xs text-[#C7B396] mt-0.5">
+                    특수 진형은 연무장에서 획득할 수 없으며, 치소 시설 증축·천하 영토 평정·국기 연구·생활 공방 비약을 갖추어 이곳에서 직접 해금 및 업그레이드해야 합니다.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-xs font-mono-num tabular-nums">
+                  <span className="px-2.5 py-1 rounded bg-[#271C12] border border-[#735733] text-[#F5D689]">
+                    진형 조각 {formationFragments.toLocaleString()}
+                  </span>
+                  <span className="px-2.5 py-1 rounded bg-[#271C12] border border-[#735733] text-[#FFE8B3]">
+                    평정 영토 {conqueredProvinceIds.length}주
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 @lg:grid-cols-2 gap-3.5">
+                {CITADEL_SPECIAL_FORMATIONS.map((fid) => {
+                  const def = FORMATIONS[fid];
+                  const criteria = CITADEL_SPECIAL_FORMATION_CRITERIA[fid];
+                  const isUnlocked = unlockedFormations.includes(fid);
+                  const fLv = formationLevels[fid] ?? 1;
+                  const fGrade: FormationGradeTier = formationGrades[fid] ?? 'JIN';
+                  const hasGeuk = geukUnlockedFormations.includes(fid);
+                  const evalRes = evaluateCitadelSpecialFormationUnlock(fid, {
+                    unlockedFormations,
+                    buildings,
+                    conqueredProvinceIds,
+                    strategyTechLevels,
+                    gold,
+                    formationFragments,
+                    iron,
+                    stone,
+                    citadelWorkshopMaterials,
+                    itemEconomy: fullSave?.itemEconomy,
+                  });
+                  const upgCost = getFormationUpgradeCost(fLv);
+
+                  return (
+                    <div
+                      key={fid}
+                      data-testid={`citadel-special-formation-${fid}`}
+                      className={`rounded-xl border-2 p-3.5 space-y-2.5 flex flex-col justify-between ${
+                        isUnlocked
+                          ? 'bg-gradient-to-b from-[#1D2820] to-[#121914] border-[#54946B]'
+                          : 'bg-[#17120E] border-[#5E482D]'
+                      }`}
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-start justify-between gap-2.5">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-10 h-10 rounded-lg border border-[#8E6A3D]/80 bg-[#110D0A] flex items-center justify-center shrink-0">
+                              <FormationShapeIcon formationId={fid} active={fGrade === 'GEUK'} className="w-7 h-7" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-sm font-extrabold text-[#FFF2D4] truncate">
+                                  {def.name}
+                                </span>
+                                <span className="px-1.5 py-0.5 rounded bg-[#2B2014] border border-[#7D5E38] text-[10px] font-bold text-[#F5D689]">
+                                  {def.roleTag}
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-[#C8B598] mt-0.5">
+                                {criteria?.title ?? '특수 진형'} · {def.subtitle}
+                              </div>
+                            </div>
+                          </div>
+
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10.5px] font-mono-num font-bold shrink-0 ${
+                              isUnlocked
+                                ? 'bg-[#163624] border border-[#58C496] text-[#8FEBC0]'
+                                : 'bg-[#2A1B16] border border-[#885244] text-[#F5B09E]'
+                            }`}
+                          >
+                            {isUnlocked
+                              ? `해금 Lv.${fLv} · ${fGrade === 'GEUK' ? '극(極)' : '진(眞)'}`
+                              : '미해금'}
+                          </span>
+                        </div>
+
+                        <p className="text-[11.5px] text-[#DDD0BA] leading-relaxed">
+                          {def.description}
+                        </p>
+
+                        <div className="text-[10.5px] font-mono-num text-[#9EE8BF] bg-[#101613]/85 border border-[#2D4738] rounded px-2.5 py-1.5">
+                          전열: {def.frontBonusLabel} · 후열: {def.backBonusLabel}
+                        </div>
+
+                        {!isUnlocked && (
+                          <div className="rounded-lg bg-[#120E0B] border border-[#473623] p-2.5 space-y-1.5">
+                            <div className="text-[10.5px] font-extrabold text-[#F5D689]">
+                              치소 해금 선행 조건 ({evalRes.checks.filter((c) => c.met).length}/{evalRes.checks.length})
+                            </div>
+                            <div className="grid grid-cols-1 @sm:grid-cols-2 gap-1">
+                              {evalRes.checks.map((chk) => (
+                                <div
+                                  key={chk.id}
+                                  className={`px-2 py-1 rounded text-[10.5px] flex items-center justify-between gap-1 font-mono-num tabular-nums border ${
+                                    chk.met
+                                      ? 'bg-[#13291E] border-[#3C865D]/70 text-[#9CF2C4]'
+                                      : 'bg-[#1C1211] border-[#663E38]/70 text-[#E5B8B0]'
+                                  }`}
+                                >
+                                  <span className="truncate font-sans font-bold">
+                                    {chk.met ? '✓ ' : '· '}
+                                    {chk.label}
+                                  </span>
+                                  <span className="shrink-0 text-[10px]">{chk.detail}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#3A2D1E]">
+                        {!isUnlocked ? (
+                          <button
+                            type="button"
+                            data-testid={`unlock-citadel-special-formation-${fid}`}
+                            disabled={!onUnlockCitadelSpecialFormation || !evalRes.canUnlock}
+                            onClick={() => {
+                              if (!onUnlockCitadelSpecialFormation) return;
+                              setCraftSectionFeedback(onUnlockCitadelSpecialFormation(fid).message);
+                            }}
+                            className={`w-full py-2 px-3 rounded-lg text-xs font-extrabold whitespace-nowrap border ${
+                              evalRes.canUnlock
+                                ? 'bg-gradient-to-b from-[#B88635] to-[#7B551A] hover:brightness-110 border-[#FFE199] text-[#FFF8E6] cursor-pointer shadow'
+                                : 'bg-[#1B1612] border-[#3D3124] text-[#80705E] cursor-not-allowed'
+                            }`}
+                          >
+                            {evalRes.canUnlock
+                              ? `치소 전당 해금 (은화 ${(criteria?.goldCost ?? 0).toLocaleString()} · 조각 ${criteria?.fragmentCost ?? 0})`
+                              : evalRes.reasons[0] ?? '선행 조건 미달'}
+                          </button>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              data-testid={`upgrade-citadel-special-formation-${fid}`}
+                              disabled={
+                                !onUpgradeFormationDoctrine ||
+                                !upgCost ||
+                                fLv >= MAX_FORMATION_LEVEL ||
+                                gold < upgCost.gold ||
+                                wood < upgCost.wood ||
+                                stone < upgCost.stone
+                              }
+                              onClick={() => {
+                                if (!onUpgradeFormationDoctrine) return;
+                                setCraftSectionFeedback(onUpgradeFormationDoctrine(fid).message);
+                              }}
+                              className={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-bold border whitespace-nowrap ${
+                                !upgCost || fLv >= MAX_FORMATION_LEVEL
+                                  ? 'bg-[#163322] border-[#54946B] text-[#9CF2C1] cursor-default'
+                                  : gold >= upgCost.gold && wood >= upgCost.wood && stone >= upgCost.stone
+                                  ? 'bg-[#2C4B72] hover:brightness-110 border-[#7AB8F5] text-white cursor-pointer'
+                                  : 'bg-[#1A1612] border-[#3D3226] text-[#7D6E5C] cursor-not-allowed'
+                              }`}
+                            >
+                              {!upgCost || fLv >= MAX_FORMATION_LEVEL
+                                ? `진형 Lv.${MAX_FORMATION_LEVEL} MAX`
+                                : `진형 승급 Lv.${fLv + 1} (${upgCost.gold.toLocaleString()}은 · 목${upgCost.wood} · 석${upgCost.stone})`}
+                            </button>
+
+                            <button
+                              type="button"
+                              data-testid={`toggle-geuk-citadel-special-${fid}`}
+                              disabled={!onSetFormationGradeTier}
+                              onClick={() => {
+                                if (!onSetFormationGradeTier) return;
+                                const nextTier: FormationGradeTier = fGrade === 'GEUK' ? 'JIN' : 'GEUK';
+                                setCraftSectionFeedback(onSetFormationGradeTier(fid, nextTier).message);
+                              }}
+                              className={`py-1.5 px-2.5 rounded-lg text-[11px] font-extrabold border whitespace-nowrap cursor-pointer ${
+                                fGrade === 'GEUK'
+                                  ? 'bg-[#461E18] border-[#E87A62] text-[#FFD0C4]'
+                                  : hasGeuk
+                                  ? 'bg-[#352614] border-[#D4A853] text-[#F5D689]'
+                                  : 'bg-[#2D1F12] border-[#D4A853]/80 text-[#FFE5A3]'
+                              }`}
+                            >
+                              {fGrade === 'GEUK'
+                                ? '진(眞) 등급 전환'
+                                : hasGeuk
+                                ? '극(極) 등급 적용'
+                                : `극(極) 개방 (${GEUK_GRADE_UNLOCK_GOLD.toLocaleString()}은 · 조각 ${GEUK_GRADE_UNLOCK_FRAGMENTS})`}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {craftSubTab === 'GEUKSAL' && (() => {
+            const prereq = evaluateGeuksalWorkshopPrerequisites({
+              buildings,
+              iron,
+              refinementStones,
+              citadelWorkshopMaterials,
+              itemEconomy: fullSave?.itemEconomy,
+            });
+            const remainingGeuksal = FORMATION_WEAPON_DEFS.filter(
+              (w) => !formationWeaponGeuksal[w.id]
+            );
+            const cnt = remainingGeuksal.length;
+            const allFragCost = cnt * Math.max(15, GEUKSAL_WEAPON_FRAGMENT_COST - 4);
+            const allGoldCost = cnt * Math.max(3800, GEUKSAL_WEAPON_GOLD_COST - 500);
+            const allIronCost = cnt * GEUKSAL_CONVERSION_REQUIREMENTS.ironPerWeapon;
+            const allStonesCost = cnt * GEUKSAL_CONVERSION_REQUIREMENTS.stonesPerWeapon;
+            const allHeavenlyCost = cnt * GEUKSAL_CONVERSION_REQUIREMENTS.heavenlyIronPerWeapon;
+            const allEssenceCost = cnt * GEUKSAL_CONVERSION_REQUIREMENTS.granaryEssencePerWeapon;
+            const allSilkCost = cnt * GEUKSAL_CONVERSION_REQUIREMENTS.temperedSilkPerWeapon;
+            const bag = fullSave?.itemEconomy?.bag ?? {};
+            const haveHeavenly = citadelWorkshopMaterials.heavenly_iron_ingot ?? 0;
+            const haveEssence = bag.craft_mat_imperial_granary_essence ?? 0;
+            const haveSilk = bag.craft_mat_geuksal_tempered_silk ?? 0;
+            const canConvertAll =
+              Boolean(onConvertFormationWeaponGeuksal) &&
+              prereq.buildingsMet &&
+              cnt > 0 &&
+              formationFragments >= allFragCost &&
+              gold >= allGoldCost &&
+              iron >= allIronCost &&
+              refinementStones >= allStonesCost &&
+              haveHeavenly >= allHeavenlyCost &&
+              haveEssence >= allEssenceCost &&
+              haveSilk >= allSilkCost;
+            const weaponBonusSummary = getArmyFormationWeaponBonuses(
+              formationWeaponLevels,
+              formationId,
+              formationWeaponGeuksal
+            );
+
+            return (
+              <div
+                data-testid="citadel-geuksal-workshop"
+                className="rounded-xl bg-gradient-to-b from-[#231412] to-[#130C0B] border-2 border-[#7E4335] p-4 space-y-4 shadow-xl"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#522D24] pb-3">
+                  <div>
+                    <h2 className="text-sm @lg:text-base font-extrabold text-[#FFDCD2] flex items-center gap-2">
+                      <Flame className="w-4 h-4 text-[#FF8C5A]" />
+                      <span>치소 천공 극살(極殺流) 무기 제련방</span>
+                    </h2>
+                    <p className="text-xs text-[#DFBEB4] mt-0.5">
+                      고레벨 치소 공방과 생활 공예(태평 둔전 비약정 · 천공 백련 강철사) 투자가 선행되어야 개방되는 최상위 진형 병기 변환 공방입니다.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-mono-num tabular-nums">
+                    <span className="px-2.5 py-1 rounded bg-[#1A100E] border border-[#6E4438] text-[#FDE047]">
+                      조각 {formationFragments.toLocaleString()}
+                    </span>
+                    <span className="px-2.5 py-1 rounded bg-[#1A100E] border border-[#6E4438] text-[#9EE8BF]">
+                      둔전 비약정 {haveEssence} · 백련 강철사 {haveSilk}
+                    </span>
+                    <span className="px-2.5 py-1 rounded bg-[#1A100E] border border-[#6E4438] text-[#A8C9F0]">
+                      현철괴 {haveHeavenly}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Endgame Building & Lifestyle Prerequisites Strip */}
+                <div className="rounded-lg bg-[#160E0D] border border-[#5C3229] p-3 space-y-2">
+                  <div className="text-[11px] font-extrabold text-[#FFB8A8]">
+                    극살 제련방 선행 시설 및 1종당 필요 특수 재료 (생활·경제 투자 연동)
+                  </div>
+                  <div className="grid grid-cols-1 @sm:grid-cols-2 @xl:grid-cols-3 gap-1.5">
+                    {prereq.checks.map((chk) => (
+                      <div
+                        key={chk.id}
+                        className={`px-2 py-1 rounded border text-[11px] flex items-center justify-between gap-2 font-mono-num tabular-nums ${
+                          chk.met
+                            ? 'bg-[#12281D] border-[#3C8B69]/70 text-[#9CF2C4]'
+                            : 'bg-[#211312] border-[#6E3D36]/70 text-[#E5B8B0]'
+                        }`}
+                      >
+                        <span className="truncate font-sans font-bold">
+                          {chk.met ? '✓ ' : '· '}
+                          {chk.label}
+                        </span>
+                        <span className="shrink-0 text-[10px]">{chk.detail}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-[#1A100F] border border-[#6A382E] p-3 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-3 text-xs font-mono-num">
+                    <span className="px-2.5 py-1 rounded bg-[#2A1715] border border-[#E86D52]/50 text-[#FFB8A8] font-bold">
+                      공명 위력 ×{weaponBonusSummary.geuksalCount > 0 ? '1.28' : '1.00'}
+                    </span>
+                    <span className="text-[#F5C469] font-bold">
+                      무기 치명 +{weaponBonusSummary.critBonus.toFixed(1)}%
+                    </span>
+                    <span className="text-[#7BE3B0] font-bold">
+                      무기 방관 +{weaponBonusSummary.armorPiercePct.toFixed(1)}%
+                    </span>
+                    <span className="text-[#A8C9F0]">
+                      공+{weaponBonusSummary.atkPct.toFixed(1)}% · 책+{weaponBonusSummary.magPct.toFixed(1)}%
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    data-testid="convert-geuksal-all"
+                    disabled={!canConvertAll}
+                    onClick={() => {
+                      if (!onConvertFormationWeaponGeuksal) return;
+                      setCraftSectionFeedback(onConvertFormationWeaponGeuksal('ALL').message);
+                    }}
+                    className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-extrabold whitespace-nowrap border ${
+                      cnt === 0
+                        ? 'bg-[#251E12] border-[#E5BC66]/70 text-[#F5D689] cursor-default'
+                        : canConvertAll
+                        ? 'bg-gradient-to-b from-[#B93C2C] to-[#7A2016] hover:brightness-110 border-[#FCA5A5] text-[#FFF3EC] cursor-pointer shadow'
+                        : 'bg-[#1D1514] border-[#3F2B28] text-[#7D6662] cursor-not-allowed'
+                    }`}
+                  >
+                    {cnt === 0
+                      ? '전 진형 무기 극살류 변환 완료'
+                      : `전 종 일괄 변환 (조각 ${allFragCost} · ${allGoldCost.toLocaleString()}은 · 비약정/강철사 각 ${allEssenceCost})`}
+                  </button>
+                </div>
+
+                {/* Filter Bar */}
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                  {(
+                    [
+                      { id: 'ALL', label: `전체 (${FORMATION_WEAPON_DEFS.length}종)` },
+                      { id: 'CONVERTED', label: `극살류 완료 (${weaponBonusSummary.geuksalCount})` },
+                      { id: 'PENDING', label: `미변환 (${cnt})` },
+                    ] as const
+                  ).map((gf) => (
+                    <button
+                      key={gf.id}
+                      type="button"
+                      onClick={() => setGeuksalFilter(gf.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer ${
+                        geuksalFilter === gf.id
+                          ? 'bg-[#C94836] text-white shadow'
+                          : 'bg-[#160F0E] border border-[#4D302A] text-[#CBB0A8] hover:border-[#A85B4C]'
+                      }`}
+                    >
+                      {gf.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-1 @sm:grid-cols-2 @2xl:grid-cols-4 gap-3">
+                  {FORMATION_WEAPON_DEFS.filter((w) => {
+                    const isConv = Boolean(formationWeaponGeuksal[w.id]);
+                    if (geuksalFilter === 'CONVERTED') return isConv;
+                    if (geuksalFilter === 'PENDING') return !isConv;
+                    return true;
+                  }).map((w) => {
+                    const isConverted = Boolean(formationWeaponGeuksal[w.id]);
+                    const wLv = formationWeaponLevels[w.id] ?? 0;
+                    const canConvert =
+                      Boolean(onConvertFormationWeaponGeuksal) &&
+                      prereq.buildingsMet &&
+                      !isConverted &&
+                      formationFragments >= GEUKSAL_WEAPON_FRAGMENT_COST &&
+                      gold >= GEUKSAL_WEAPON_GOLD_COST &&
+                      iron >= GEUKSAL_CONVERSION_REQUIREMENTS.ironPerWeapon &&
+                      refinementStones >= GEUKSAL_CONVERSION_REQUIREMENTS.stonesPerWeapon &&
+                      haveHeavenly >= GEUKSAL_CONVERSION_REQUIREMENTS.heavenlyIronPerWeapon &&
+                      haveEssence >= GEUKSAL_CONVERSION_REQUIREMENTS.granaryEssencePerWeapon &&
+                      haveSilk >= GEUKSAL_CONVERSION_REQUIREMENTS.temperedSilkPerWeapon;
+                    const matchedLabels = w.matchedFormations
+                      .map((fid) => FORMATIONS[fid]?.name.split(' ')[0] ?? fid)
+                      .join(' · ');
+
+                    return (
+                      <div
+                        key={w.id}
+                        data-testid={`geuksal-weapon-${w.id}`}
+                        className={`rounded-xl border-2 overflow-hidden flex flex-col justify-between shadow-lg ${
+                          isConverted
+                            ? 'bg-gradient-to-b from-[#2F1815] to-[#1A100F] border-[#E86D52]'
+                            : 'bg-[#19130E] border-[#5D432B]'
+                        }`}
+                      >
+                        <div
+                          onClick={() => inspectFormationWeapon(w.id)}
+                          className="px-3 py-2 flex items-center justify-between gap-1.5 border-b border-black/40 cursor-pointer hover:brightness-110"
+                          style={{
+                            background: isConverted
+                              ? 'linear-gradient(135deg, #B93224 0%, #681810 100%)'
+                              : 'linear-gradient(135deg, #564028 0%, #342617 100%)',
+                          }}
+                        >
+                          <span className="text-xs font-extrabold text-[#FFF5E2] truncate">
+                            {isConverted ? `극살 · ${w.name}` : w.name}
+                          </span>
+                          <span className="text-[10.5px] font-mono-num font-black px-1.5 py-0.5 rounded bg-black/40 text-[#FFE2BD] shrink-0">
+                            {isConverted ? `극살 Lv.${wLv}` : `일반 Lv.${wLv}`}
+                          </span>
+                        </div>
+
+                        <div
+                          onClick={() => inspectFormationWeapon(w.id)}
+                          className="p-3 flex items-start gap-2.5 flex-1 cursor-pointer hover:bg-white/[0.02]"
+                        >
+                          <ItemArt
+                            name={w.name}
+                            slot="WEAPON"
+                            rarity={isConverted ? 'MYTHIC' : 'EPIC'}
+                            size="sm"
+                          />
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="text-[11px] font-bold text-[#E5BC66] truncate">
+                              공명: {matchedLabels}
+                            </div>
+                            <p className="text-[11px] text-[#C8B598] leading-snug line-clamp-2">
+                              {w.description}
+                            </p>
+                            <div className="text-[10px] font-mono-num text-[#FFB8A8]">
+                              {isConverted
+                                ? '공명 ×1.28 · 치명 +1.0% · 방관 +1.5%'
+                                : `필요: 조각${GEUKSAL_WEAPON_FRAGMENT_COST} · ${GEUKSAL_WEAPON_GOLD_COST.toLocaleString()}은 · 철${GEUKSAL_CONVERSION_REQUIREMENTS.ironPerWeapon} · 제련${GEUKSAL_CONVERSION_REQUIREMENTS.stonesPerWeapon} · 현철괴${GEUKSAL_CONVERSION_REQUIREMENTS.heavenlyIronPerWeapon} · 생활특수2종`}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="px-3 pb-3">
+                          <button
+                            type="button"
+                            data-testid={`convert-geuksal-${w.id}`}
+                            disabled={!canConvert}
+                            onClick={() => {
+                              if (!onConvertFormationWeaponGeuksal) return;
+                              setCraftSectionFeedback(onConvertFormationWeaponGeuksal(w.id).message);
+                            }}
+                            className={`w-full py-2 px-2 rounded-lg text-xs font-bold border whitespace-nowrap ${
+                              isConverted
+                                ? 'bg-[#2B1B18] border-[#E86D52]/70 text-[#FFB8A8] cursor-default'
+                                : canConvert
+                                ? 'bg-[#8F2B1E] hover:bg-[#B03526] border-[#FCA5A5]/70 text-white cursor-pointer shadow'
+                                : 'bg-[#171210] border-[#382C26] text-[#7D6C58] cursor-not-allowed'
+                            }`}
+                          >
+                            {isConverted
+                              ? '극살류 형태 적용 중'
+                              : prereq.buildingsMet
+                              ? `극살류 변환 (${GEUKSAL_WEAPON_GOLD_COST.toLocaleString()}은)`
+                              : '치소 선행 시설 미달'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
+          {craftSubTab === 'RPG_TRAITS' && (() => {
+            const armyTraitTotals = getArmyRpgTraitTotals(rpgTraitLevels);
+            const globalCost = getTrainingArmySystemGlobalUnlockCost(
+              'RPG_TRAITS',
+              rpgTraitLevels as Record<string, number>
+            );
+            const isGlobalUnlocked = Boolean(trainingGlobalUnlocks?.rpgTraitsGlobal);
+            return (
+              <div
+                data-testid="citadel-rpg-traits-panel"
+                className="rounded-xl bg-gradient-to-b from-[#1F160F] to-[#150F0B] border-2 border-[#6E5333] overflow-hidden shadow-xl"
+              >
+                <div className="relative p-4 border-b border-[#4D3A27] flex flex-wrap items-center justify-between gap-2">
+                  <div className="relative z-10 flex items-center gap-2.5">
+                    <div className="w-10 h-10 rounded-lg overflow-hidden border border-[#5ED098]/75 bg-[#111D16] shrink-0 shadow flex items-center justify-center">
+                      <ShieldCheck className="w-5 h-5 text-[#5ED098]" />
+                    </div>
+                    <div>
+                      <h2 className="text-sm font-extrabold text-[#FFF1D6]">
+                        치소 군정 특성강화 연마
+                      </h2>
+                      <p className="text-[11px] text-[#C8B598] mt-0.5">
+                        회피·치명·마방·피해 경감·스턴·흡혈 등 영구 전투 특성을 치소 군정에서 직접 연마합니다.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="relative z-10 flex items-center gap-2 flex-wrap">
+                    <div className="rounded-lg bg-[#11241A]/95 border border-[#5ED098]/70 px-3 py-1.5 text-xs font-mono-num">
+                      보유 증표 <strong className="text-[#5ED098] tabular-nums">{trainingTokens}</strong>
+                    </div>
+                    {onUnlockTrainingArmySystemGlobal &&
+                      (isGlobalUnlocked ? (
+                        <span className="px-2.5 py-1.5 rounded-lg bg-[#1A3B29] border border-[#5ED098] text-[11px] font-bold text-[#86EFAC] whitespace-nowrap">
+                          전장·시나리오 해금 완료
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          data-testid="unlock-rpg-traits-global"
+                          onClick={() =>
+                            setCraftSectionFeedback(
+                              onUnlockTrainingArmySystemGlobal('RPG_TRAITS').message
+                            )
+                          }
+                          className="px-3 py-1.5 rounded-lg bg-[#3A2713] hover:bg-[#52381C] border border-[#E5B85C] text-[11px] font-extrabold text-[#FFE099] whitespace-nowrap cursor-pointer shadow"
+                        >
+                          전장·시나리오 전체 해금 ({globalCost.gold.toLocaleString()}은 · 증표 {globalCost.tokens})
+                        </button>
+                      ))}
+                  </div>
+                </div>
+
+                {/* Live Army Trait Summary Bar */}
+                <div className="px-4 py-2 bg-[#120D0A] border-b border-[#3A2C1E] flex flex-wrap items-center gap-3 text-[11px] font-mono-num tabular-nums text-[#8EE6B4]">
+                  <span>회피 +{armyTraitTotals.evadePct}%</span>
+                  <span>치명 +{armyTraitTotals.critRatePct}%</span>
+                  <span>치피 +{armyTraitTotals.critDmgPct}%</span>
+                  <span>피해경감 +{armyTraitTotals.dmgReductionPct}%</span>
+                  <span>마법방어 +{armyTraitTotals.magDef}</span>
+                  <span>흡혈 +{armyTraitTotals.lifeStealPct}%</span>
+                </div>
+
+                <div className="px-4 pt-3 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                  {(
+                    [
+                      { id: 'ALL', label: `전체 (${RPG_TRAIT_DEFS.length})` },
+                      { id: 'OFFENSE', label: '공격 · 치명 · 흡혈' },
+                      { id: 'DEFENSE', label: '방어 · 회피 · 경감' },
+                      { id: 'CONTROL', label: '제어 · 스턴 저항' },
+                    ] as const
+                  ).map((cf) => (
+                    <button
+                      key={cf.id}
+                      type="button"
+                      onClick={() => setTraitCategoryFilter(cf.id)}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer ${
+                        traitCategoryFilter === cf.id
+                          ? 'bg-[#5ED098] text-[#0D1E15]'
+                          : 'bg-[#140E0A] border border-[#4D3A27] text-[#CBB89A] hover:border-[#8E6A3D]'
+                      }`}
+                    >
+                      {cf.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="p-4 grid grid-cols-1 @md:grid-cols-2 @2xl:grid-cols-3 gap-3">
+                  {RPG_TRAIT_DEFS.filter(
+                    (def) => traitCategoryFilter === 'ALL' || def.category === traitCategoryFilter
+                  ).map((def) => {
+                    const tid = def.id;
+                    const lv = rpgTraitLevels[tid] ?? 0;
+                    const maxed = lv >= def.maxLevel;
+                    const tokenCost = getRpgTraitUpgradeCost(tid, lv);
+                    const canUp = Boolean(onUpgradeRpgTrait) && tokenCost !== null && trainingTokens >= tokenCost;
+                    const curVal = Math.round(lv * def.perLevelBonus * 10) / 10;
+                    const TraitIcon =
+                      tid.includes('CRIT')
+                        ? Flame
+                        : tid.includes('EVADE')
+                        ? Zap
+                        : tid.includes('MAG')
+                        ? Sparkles
+                        : tid.includes('STUN_ACC')
+                        ? Target
+                        : tid.includes('LIFESTEAL')
+                        ? HeartPulse
+                        : Shield;
+
+                    return (
+                      <div
+                        key={tid}
+                        data-testid={`rpg-trait-${tid}`}
+                        className="rounded-xl bg-[#140E0A] border-2 border-[#59412A] overflow-hidden flex flex-col justify-between shadow-md"
+                      >
+                        <div
+                          className="px-3 py-1.5 flex items-center justify-between gap-2 border-b border-black/35"
+                          style={{
+                            background: maxed
+                              ? 'linear-gradient(135deg, #215739 0%, #123320 100%)'
+                              : 'linear-gradient(135deg, #4E3720 0%, #2C1E12 100%)',
+                          }}
+                        >
+                          <span className="text-xs font-extrabold text-[#FFF6DE] truncate flex items-center gap-1.5">
+                            <TraitIcon className="w-3.5 h-3.5 text-[#F5C469] shrink-0" />
+                            <span className="truncate">{def.name}</span>
+                          </span>
+                          <span className="text-[11px] font-mono-num font-black text-[#7BE3B0] tabular-nums shrink-0">
+                            Lv.{lv}/{def.maxLevel}
+                          </span>
+                        </div>
+
+                        <div className="p-3 space-y-2 flex-1 flex flex-col justify-between">
+                          <div className="flex items-start gap-2.5">
+                            <div className="w-10 h-10 rounded-lg border border-[#8E6A3D]/80 bg-gradient-to-b from-[#2A1D12] to-[#17100A] flex flex-col items-center justify-center shrink-0">
+                              <TraitIcon className="w-4 h-4 text-[#F5C469]" />
+                              <span className="text-[9px] font-mono-num font-black text-[#5ED098] tabular-nums">
+                                +{curVal}{def.unitSuffix}
+                              </span>
+                            </div>
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="text-[11px] font-semibold text-[#E5D3B3] leading-snug line-clamp-2">
+                                {def.description}
+                              </div>
+                              <div className="w-full h-1.5 rounded-full bg-[#241A12] overflow-hidden">
+                                <div
+                                  className="h-full bg-gradient-to-r from-[#34D399] to-[#F5B041]"
+                                  style={{ width: `${Math.min(100, (lv / def.maxLevel) * 100)}%` }}
+                                />
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#2E2217]">
+                            <span className="text-[10.5px] font-mono-num text-[#DFC8AA]">
+                              단계당 +{def.perLevelBonus}{def.unitSuffix}
+                            </span>
+                            {maxed ? (
+                              <span className="px-2.5 py-1 rounded bg-[#23392D] text-[11px] font-bold text-[#86EFAC]">
+                                MAX 달성
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                data-testid={`upgrade-rpg-trait-${tid}`}
+                                disabled={!canUp}
+                                onClick={() => {
+                                  if (!onUpgradeRpgTrait) return;
+                                  setCraftSectionFeedback(onUpgradeRpgTrait(tid).message);
+                                }}
+                                className={`px-3 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap cursor-pointer ${
+                                  canUp
+                                    ? 'bg-gradient-to-b from-[#2C7B53] to-[#1B5336] hover:brightness-110 border border-[#5ED098]/70 text-[#E6FFF1] shadow'
+                                    : 'bg-[#1D1611] text-[#6B5D4D] cursor-not-allowed'
+                                }`}
+                              >
+                                강화 (증표 {tokenCost})
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+        </div>
       )}
 
       {/* ===================================================================== */}

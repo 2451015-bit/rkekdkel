@@ -65,6 +65,7 @@ import {
   isMasterEligibleHero,
   makePairKey,
   randomizeMissionTerrainOnEntry,
+  CITADEL_SPECIAL_FORMATIONS,
   PALADIN_SANCTUARY_MAX_LEVEL,
   PALADIN_SANCTUARY_VOWS,
 } from './data/gameData';
@@ -509,9 +510,12 @@ import {
   normalizePaladinSanctuaryState,
   getPaladinSanctuaryUpgradeCost,
   getPaladinSanctuaryVowDef,
+  PALADIN_SANCTUARY_UNLOCK_REQUIREMENTS,
+  evaluatePaladinSanctuaryUnlock,
+  unlockCitadelSpecialFormation,
 } from './utils/combatMath';
 import { playSfx, setSoundMuted } from './utils/sound';
-import { CitadelTab, CitadelView } from './components/CitadelView';
+import { CitadelCraftSubTab, CitadelTab, CitadelView } from './components/CitadelView';
 import { ExpeditionView } from './components/ExpeditionView';
 import { HeroRosterView } from './components/HeroRosterView';
 import { WarehouseView } from './components/WarehouseView';
@@ -519,7 +523,7 @@ import { InteractionView } from './components/InteractionView';
 import { TroopHallView } from './components/TroopHallView';
 import { ArmoryShopView } from './components/ArmoryShopView';
 import { TrainingGroundView, TrainingSubTab } from './components/TrainingGroundView';
-import { ScenarioSubTab, ScenarioView } from './components/ScenarioView';
+import { ScenarioSubTab } from './components/ScenarioView';
 import { CodexSectionTab, CodexView } from './components/CodexView';
 import { BattleView } from './components/BattleView';
 import { GachaPullResult, RecruitModal, StarterCampModal } from './components/RecruitModal';
@@ -535,7 +539,6 @@ import { shouldFlushSaveImmediately, writeSaveToStorage } from './utils/savePers
 type NavTab =
   | 'CITADEL'
   | 'EXPEDITION'
-  | 'SCENARIO'
   | 'ROSTER'
   | 'WAREHOUSE'
   | 'INTERACTION'
@@ -549,7 +552,6 @@ const STORAGE_KEY = 'gunwoongjeon_save_v1';
 const NAV_ITEMS: { id: NavTab; label: string; compactLabel: string; icon: React.ReactNode }[] = [
   { id: 'CITADEL', label: '치소 경영', compactLabel: '치소', icon: <Castle className="w-4 h-4" /> },
   { id: 'EXPEDITION', label: '출정 작전', compactLabel: '출정', icon: <Swords className="w-4 h-4" /> },
-  { id: 'SCENARIO', label: '시나리오', compactLabel: '시나리오', icon: <Compass className="w-4 h-4" /> },
   { id: 'ROSTER', label: '장수 육성', compactLabel: '장수', icon: <Users className="w-4 h-4" /> },
   { id: 'WAREHOUSE', label: '창고', compactLabel: '창고', icon: <Package className="w-4 h-4" /> },
   { id: 'INTERACTION', label: '인연 교류', compactLabel: '인연', icon: <HeartHandshake className="w-4 h-4" /> },
@@ -633,6 +635,9 @@ const DEFAULT_FORMATION_LEVELS: Record<FormationId, number> = {
   BAISHUI: 1,
   HEXAGRAM: 1,
   IRON_BUCKET: 1,
+  HWARYONG: 1,
+  SAMJAE: 1,
+  TAEGEUK: 1,
 };
 
 function createHeroInstance(heroId: string): HeroInstance {
@@ -1943,6 +1948,8 @@ export default function App() {
   const [troopHallScopeNonce, setTroopHallScopeNonce] = useState(0);
   const [citadelInitialTab, setCitadelInitialTab] = useState<CitadelTab>('MAP');
   const [citadelTabNonce, setCitadelTabNonce] = useState(0);
+  const [citadelCraftSubTab, setCitadelCraftSubTab] = useState<CitadelCraftSubTab>('WORKSHOP');
+  const [citadelCraftSubTabNonce, setCitadelCraftSubTabNonce] = useState(0);
   const [viewportSize, setViewportSize] = useState(() => ({
     w: typeof window !== 'undefined' ? Math.round(window.visualViewport?.width ?? window.innerWidth) : 1280,
     h: typeof window !== 'undefined' ? Math.round(window.visualViewport?.height ?? window.innerHeight) : 720,
@@ -3759,22 +3766,46 @@ export default function App() {
     return { ok: true, message: res.message };
   };
 
-  const handleUpgradeFormationDoctrine = (formationId: FormationId) => {
+  const handleUpgradeFormationDoctrine = (
+    formationId: FormationId
+  ): { ok: boolean; message: string } => {
+    const fName = FORMATIONS[formationId]?.name ?? formationId;
+    const curLv = save.formationLevels?.[formationId] ?? 1;
+    if (curLv >= MAX_FORMATION_LEVEL) {
+      return { ok: false, message: `[${fName}] 진형은 이미 최고 단계(Lv.${MAX_FORMATION_LEVEL})입니다.` };
+    }
+    const cost = getFormationUpgradeCost(curLv);
+    if (!cost) {
+      return { ok: false, message: '더 이상 진형을 승급할 수 없습니다.' };
+    }
+    if (save.gold < cost.gold || save.wood < cost.wood || save.stone < cost.stone) {
+      return {
+        ok: false,
+        message: `[${fName}] 승급에는 은화 ${cost.gold.toLocaleString()} · 목재 ${cost.wood} · 석재 ${cost.stone}이 필요합니다.`,
+      };
+    }
+    playSfx('levelup');
     setSave((prev) => {
-      const curLv = prev.formationLevels?.[formationId] ?? 1;
-      if (curLv >= MAX_FORMATION_LEVEL) return prev;
-      const cost = getFormationUpgradeCost(curLv);
-      if (!cost || prev.gold < cost.gold || prev.wood < cost.wood || prev.stone < cost.stone) return prev;
-      playSfx('levelup');
+      const latestLv = prev.formationLevels?.[formationId] ?? 1;
+      if (latestLv >= MAX_FORMATION_LEVEL) return prev;
+      const latestCost = getFormationUpgradeCost(latestLv);
+      if (
+        !latestCost ||
+        prev.gold < latestCost.gold ||
+        prev.wood < latestCost.wood ||
+        prev.stone < latestCost.stone
+      ) {
+        return prev;
+      }
       const curDrills = normalizeDailyTrainingDrills(prev.dailyTrainingDrills);
       return {
         ...prev,
-        gold: prev.gold - cost.gold,
-        wood: prev.wood - cost.wood,
-        stone: prev.stone - cost.stone,
+        gold: prev.gold - latestCost.gold,
+        wood: prev.wood - latestCost.wood,
+        stone: prev.stone - latestCost.stone,
         formationLevels: {
           ...prev.formationLevels,
-          [formationId]: curLv + 1,
+          [formationId]: latestLv + 1,
         },
         dailyTrainingDrills: {
           ...curDrills,
@@ -3782,6 +3813,10 @@ export default function App() {
         },
       };
     });
+    return {
+      ok: true,
+      message: `[${fName}] 진형을 Lv.${curLv + 1}(으)로 승급했습니다!`,
+    };
   };
 
   const handleTrainElement = (heroId: string) => {
@@ -4032,28 +4067,51 @@ export default function App() {
     if (cur.unlocked) {
       return { ok: false, message: '성약 신기 제단은 이미 봉헌 개방되었습니다.' };
     }
-    if (!save.roster.xuchu_paladin) {
-      return { ok: false, message: '이계 특별장수 [허저(팔라딘)]을 먼저 등용해야 성약 신기를 개방할 수 있습니다.' };
-    }
-    const goldCost = 600;
-    const stoneCost = 10;
-    const ironCost = 20;
-    if (save.gold < goldCost || save.refinementStones < stoneCost || save.iron < ironCost) {
+    const gate = evaluatePaladinSanctuaryUnlock({
+      roster: save.roster,
+      buildings: save.buildings,
+      conqueredProvinceIds: save.conqueredProvinceIds,
+      highestDifficultyCleared: save.highestDifficultyCleared,
+      gold: save.gold,
+      refinementStones: save.refinementStones,
+      iron: save.iron,
+      citadelWorkshopMaterials: save.citadelWorkshopMaterials,
+    });
+    if (!gate.canUnlock) {
       return {
         ok: false,
-        message: `제단 봉헌에는 은화 ${goldCost} · 연마석 ${stoneCost} · 철광석 ${ironCost}이 필요합니다.`,
+        message: gate.reasons[0] ?? '성약 신기 제단 봉헌 선행 조건을 아직 충족하지 못했습니다.',
       };
     }
+    const req = PALADIN_SANCTUARY_UNLOCK_REQUIREMENTS;
+    const heavenlyCost = req.workshopMaterials.heavenly_iron_ingot ?? 4;
     playSfx('levelup');
     setSave((prev) => {
       const latest = normalizePaladinSanctuaryState(prev.paladinSanctuary);
-      if (latest.unlocked || !prev.roster.xuchu_paladin) return prev;
-      if (prev.gold < goldCost || prev.refinementStones < stoneCost || prev.iron < ironCost) return prev;
+      if (latest.unlocked) return prev;
+      const recheck = evaluatePaladinSanctuaryUnlock({
+        roster: prev.roster,
+        buildings: prev.buildings,
+        conqueredProvinceIds: prev.conqueredProvinceIds,
+        highestDifficultyCleared: prev.highestDifficultyCleared,
+        gold: prev.gold,
+        refinementStones: prev.refinementStones,
+        iron: prev.iron,
+        citadelWorkshopMaterials: prev.citadelWorkshopMaterials,
+      });
+      if (!recheck.canUnlock) return prev;
       return {
         ...prev,
-        gold: prev.gold - goldCost,
-        refinementStones: prev.refinementStones - stoneCost,
-        iron: prev.iron - ironCost,
+        gold: prev.gold - req.goldCost,
+        refinementStones: prev.refinementStones - req.stonesCost,
+        iron: prev.iron - req.ironCost,
+        citadelWorkshopMaterials: {
+          ...(prev.citadelWorkshopMaterials ?? {}),
+          heavenly_iron_ingot: Math.max(
+            0,
+            (prev.citadelWorkshopMaterials?.heavenly_iron_ingot ?? 0) - heavenlyCost
+          ),
+        },
         paladinSanctuary: {
           ...latest,
           unlocked: true,
@@ -6765,6 +6823,12 @@ export default function App() {
   const handleUnlockFormation = (fid: FormationId): { ok: boolean; message: string } => {
     const fDef = FORMATIONS[fid];
     if (!fDef) return { ok: false, message: '알 수 없는 진형입니다.' };
+    if (CITADEL_SPECIAL_FORMATIONS.includes(fid)) {
+      return {
+        ok: false,
+        message: `[${fDef.name}]은(는) 치소 특수 진형입니다. 치소 > 특수 진형 전당에서 조건 달성 후 해금하세요.`,
+      };
+    }
     const curUnlocked = save.unlockedFormations ?? STARTER_UNLOCKED_FORMATIONS;
     if (curUnlocked.includes(fid)) {
       return { ok: false, message: `[${fDef.name}]은(는) 이미 해금되었습니다.` };
@@ -6819,6 +6883,42 @@ export default function App() {
     return { ok: true, message: res.message };
   };
 
+  const handleUnlockCitadelSpecialFormation = (
+    fid: FormationId
+  ): { ok: boolean; message: string } => {
+    const res = unlockCitadelSpecialFormation({
+      formationId: fid,
+      unlockedFormations: save.unlockedFormations ?? STARTER_UNLOCKED_FORMATIONS,
+      buildings: save.buildings,
+      conqueredProvinceIds: save.conqueredProvinceIds,
+      strategyTechLevels: save.strategyTechLevels,
+      gold: save.gold,
+      formationFragments: save.formationFragments ?? 0,
+      iron: save.iron,
+      stone: save.stone,
+      citadelWorkshopMaterials: save.citadelWorkshopMaterials ?? {},
+      itemEconomy: save.itemEconomy,
+      day: save.day,
+    });
+    if (!res.ok) return { ok: false, message: res.message };
+    playSfx('combo');
+    setSave((prev) => ({
+      ...prev,
+      unlockedFormations: res.nextUnlockedFormations,
+      formationLevels: {
+        ...prev.formationLevels,
+        [fid]: Math.max(1, prev.formationLevels?.[fid] ?? 1),
+      },
+      gold: res.nextGold,
+      formationFragments: res.nextFormationFragments,
+      iron: res.nextIron,
+      stone: res.nextStone,
+      citadelWorkshopMaterials: res.nextCitadelWorkshopMaterials,
+      ...(res.nextItemEconomy ? { itemEconomy: res.nextItemEconomy } : {}),
+    }));
+    return { ok: true, message: res.message };
+  };
+
   const handleSetFormationGradeTier = (
     fid: FormationId,
     targetGrade: FormationGradeTier
@@ -6851,6 +6951,12 @@ export default function App() {
       gold: save.gold,
       formationFragments: save.formationFragments ?? 0,
       formationWeaponGeuksal: save.formationWeaponGeuksal ?? {},
+      buildings: save.buildings,
+      iron: save.iron,
+      refinementStones: save.refinementStones,
+      citadelWorkshopMaterials: save.citadelWorkshopMaterials ?? {},
+      itemEconomy: save.itemEconomy,
+      day: save.day,
     });
     if (!res.ok) return { ok: false, message: res.message };
     playSfx('combo');
@@ -6858,6 +6964,10 @@ export default function App() {
       ...prev,
       gold: res.nextGold,
       formationFragments: res.nextFormationFragments,
+      iron: res.nextIron,
+      refinementStones: res.nextRefinementStones,
+      citadelWorkshopMaterials: res.nextCitadelWorkshopMaterials,
+      ...(res.nextItemEconomy ? { itemEconomy: res.nextItemEconomy } : {}),
       formationWeaponGeuksal: res.nextFormationWeaponGeuksal,
     }));
     return { ok: true, message: res.message };
@@ -9528,7 +9638,10 @@ export default function App() {
     const cathedralBonus = Math.floor((prev.buildings.cathedral ?? 0) / 2);
     const granarySupportBonus = Math.floor((prev.buildings.granary_mill ?? 0) / 3);
     const policyStabilityDelta = policyId === 'DEVOTION' ? 3 : policyId === 'BALANCED' ? 1 : policyId === 'INDUSTRIAL' ? -1 : 0;
-    const peaceStabilityBonus = (prev.strategyTechLevels?.tech_gov_peace ?? 0) * 2;
+    const peaceStabilityBonus =
+      ((prev.strategyTechLevels?.tech_gov_peace ?? 0) +
+        (prev.strategyTechLevels?.tech_gov_composure ?? 0)) *
+      2;
     const seasonInfo = getCitadelSeason(nextDay);
     const springSupportBonus = seasonInfo.season === 'SPRING' ? 2 : 0;
     const winterOrderBonus = seasonInfo.season === 'WINTER' ? 2 : 0;
@@ -9564,7 +9677,9 @@ export default function App() {
       conqueredProvinceIds: conqueredIds,
       provinceStates: prev.provinceStates,
       rebelliousProvinceIds: prev.rebelliousProvinceIds,
-      citadelOrderBonus: prev.strategyTechLevels?.tech_gov_peace ?? 0,
+      citadelOrderBonus:
+        (prev.strategyTechLevels?.tech_gov_peace ?? 0) +
+        (prev.strategyTechLevels?.tech_gov_composure ?? 0),
       seedDay: nextDay,
     });
     const mergedProvinceStatesRaw: Record<string, ProvinceControlState> = {};
@@ -11257,6 +11372,21 @@ export default function App() {
                   onBuyoutAuctionItem={handleBuyoutAuctionItem}
                   onCancelAuctionListing={handleCancelAuctionListing}
                   onUseBagItem={handleUseBagItem}
+                  unlockedFormations={save.unlockedFormations ?? STARTER_UNLOCKED_FORMATIONS}
+                  formationLevels={save.formationLevels}
+                  formationFragments={save.formationFragments ?? 0}
+                  formationGrades={save.formationGrades ?? {}}
+                  geukUnlockedFormations={save.geukUnlockedFormations ?? []}
+                  rpgTraitLevels={save.rpgTraitLevels ?? {}}
+                  trainingGlobalUnlocks={save.trainingGlobalUnlocks ?? { rpgTraitsGlobal: false, statShopGlobal: false }}
+                  initialCraftSubTab={citadelCraftSubTab}
+                  craftSubTabNonce={citadelCraftSubTabNonce}
+                  onUnlockCitadelSpecialFormation={handleUnlockCitadelSpecialFormation}
+                  onUpgradeFormationDoctrine={handleUpgradeFormationDoctrine}
+                  onSetFormationGradeTier={handleSetFormationGradeTier}
+                  onConvertFormationWeaponGeuksal={handleConvertFormationWeaponGeuksal}
+                  onUpgradeRpgTrait={handleUpgradeRpgTrait}
+                  onUnlockTrainingArmySystemGlobal={handleUnlockTrainingArmySystemGlobal}
                 />
               )}
 
@@ -11287,42 +11417,6 @@ export default function App() {
                   onPatrolProvince={handlePatrolProvince}
                   onPacifyProvince={handlePacifyProvince}
                   onDevelopProvince={handleDevelopProvince}
-                />
-              )}
-
-              {activeTab === 'SCENARIO' && (
-                <ScenarioView
-                  roster={save.roster}
-                  gold={save.gold}
-                  trainingTokens={save.trainingTokens ?? 0}
-                  trainingSupplies={save.trainingSupplies ?? {}}
-                  activeTrainingSupplyId={save.activeTrainingSupplyId ?? null}
-                  trainingBattlefieldClears={save.trainingBattlefieldClears ?? {}}
-                  trainingMasteryClaims={save.trainingMasteryClaims ?? []}
-                  saveSnapshot={save}
-                  compact={isPhoneViewport || isCompactLandscape}
-                  initialSubTab={scenarioInitialSubTab}
-                  subTabNonce={scenarioSubTabNonce}
-                  onLaunchTrainingBattle={handleLaunchTrainingBattle}
-                  onBuyTrainingSupply={handleBuyTrainingSupply}
-                  onSelectTrainingSupply={handleSelectTrainingSupply}
-                  onClaimBattlefieldMilestone={handleClaimBattlefieldMilestone}
-                  onLaunchWorldBossMission={(m) => {
-                    const rationDef = EXPEDITION_RATION_MODES[save.expeditionRationMode ?? 'STANDARD'];
-                    setSave((prev) => ({
-                      ...prev,
-                      food: Math.max(0, (prev.food ?? 0) - (rationDef?.foodCostPerBattle ?? 0)),
-                    }));
-                    playSfx('skill');
-                    setActiveBattle(randomizeMissionTerrainOnEntry(m));
-                  }}
-                  onClaimWorldBossMilestone={handleClaimWorldBossMilestone}
-                  onRecordDuelResult={handleRecordDuelResult}
-                  onOpenTrainingGround={(sub) => {
-                    setTrainingInitialSubTab(sub === 'SPARRING' ? 'SPARRING' : 'COURTYARD');
-                    setTrainingSubTabNonce((n) => n + 1);
-                    setActiveTab('TRAINING_GROUND');
-                  }}
                 />
               )}
 
@@ -11591,6 +11685,9 @@ export default function App() {
                   onAwakenExtremeFlag={handleAwakenExtremeFlag}
                   onAwakenExtremeCommandSeal={handleAwakenExtremeCommandSeal}
                   iron={save.iron}
+                  buildings={save.buildings}
+                  conqueredProvinceIds={save.conqueredProvinceIds}
+                  citadelWorkshopMaterials={save.citadelWorkshopMaterials}
                   paladinSanctuary={save.paladinSanctuary}
                   onUnlockPaladinSanctuary={handleUnlockPaladinSanctuary}
                   onUpgradePaladinSanctuary={handleUpgradePaladinSanctuary}
@@ -11688,13 +11785,24 @@ export default function App() {
                   onExchangeTrainingMarketCurrency={handleExchangeTrainingMarketCurrency}
                   initialSubTab={trainingInitialSubTab}
                   subTabNonce={trainingSubTabNonce}
+                  scenarioInitialSubTab={scenarioInitialSubTab}
+                  scenarioSubTabNonce={scenarioSubTabNonce}
                   onBackToCitadel={() => setActiveTab('CITADEL')}
+                  onOpenCitadelCraft={(sub) => {
+                    setCitadelInitialTab('CRAFT');
+                    setCitadelTabNonce((n) => n + 1);
+                    setCitadelCraftSubTab(sub ?? 'WORKSHOP');
+                    setCitadelCraftSubTabNonce((n) => n + 1);
+                    setActiveTab('CITADEL');
+                  }}
                   onOpenHeroRoster={() => setActiveTab('ROSTER')}
                   onOpenExpedition={() => setActiveTab('EXPEDITION')}
                   onOpenScenario={(sub) => {
                     setScenarioInitialSubTab(sub ?? 'SPECIAL_BATTLEFIELD');
                     setScenarioSubTabNonce((n) => n + 1);
-                    setActiveTab('SCENARIO');
+                    setTrainingInitialSubTab('SCENARIO');
+                    setTrainingSubTabNonce((n) => n + 1);
+                    setActiveTab('TRAINING_GROUND');
                   }}
                 />
               )}
