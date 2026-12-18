@@ -66,6 +66,10 @@ import {
   getMasterTreasureEffectiveStats,
   getMasterTreasureEnhanceCost,
   getMasterTreasureSublimateInfo,
+  getMythicSpecialEnhanceBonuses,
+  getMythicSpecialEnhanceConfig,
+  isMythicSpecialEnhanceEligible,
+  MAX_MYTHIC_SPECIAL_ENHANCE,
   normalizeOrbBag,
 } from '../utils/combatMath';
 import { ItemArt } from './ItemArt';
@@ -78,6 +82,7 @@ const FAVORITES_STORAGE_KEY = 'gunwoong_citadel_craft_favorites_v1';
 type TopCraftTab =
   | 'ALL'
   | 'MYTHIC'
+  | 'MYTHIC_ENHANCE'
   | 'MASTER'
   | 'FORMATION_WEAPON'
   | 'ORB_BOOK'
@@ -184,6 +189,7 @@ const STAT_LABEL_KO: Record<string, string> = {
 const TOP_TABS: { id: TopCraftTab; label: string }[] = [
   { id: 'ALL', label: '전체' },
   { id: 'MYTHIC', label: '신화 보물' },
+  { id: 'MYTHIC_ENHANCE', label: '신화 강화' },
   { id: 'MASTER', label: '명장 보물' },
   { id: 'FORMATION_WEAPON', label: '진형·병기' },
   { id: 'ORB_BOOK', label: '보주·병서' },
@@ -288,6 +294,7 @@ export interface CitadelCraftPanelProps {
   jinhaeNamMokCount?: number;
   jinhaeChangryongUpgraded?: boolean;
   onUpgradeJinhaeChangryong?: () => string;
+  onMythicEnhanceItem?: (instanceId: string) => { ok: boolean; success: boolean; message: string };
   onInspectTemplate: (template: ItemTemplate) => void;
 }
 
@@ -332,6 +339,7 @@ export const CitadelCraftPanel: React.FC<CitadelCraftPanelProps> = ({
   jinhaeNamMokCount = 0,
   jinhaeChangryongUpgraded = false,
   onUpgradeJinhaeChangryong,
+  onMythicEnhanceItem,
   onInspectTemplate,
 }) => {
   const { inspectOrb, inspectFormationWeapon, inspectMasterTreasure, inspectGeneric } =
@@ -358,9 +366,26 @@ export const CitadelCraftPanel: React.FC<CitadelCraftPanelProps> = ({
     return {};
   });
   const [selectedRecipeId, setSelectedRecipeId] = useState<string>('craft_wpn_seondeung_sinno');
+  const [selectedMythicInstanceId, setSelectedMythicInstanceId] = useState<string>('');
   const [qtyInput, setQtyInput] = useState<number>(1);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [showMasterVault, setShowMasterVault] = useState(false);
+
+  const eligibleMythicItems = useMemo(
+    () =>
+      inventory
+        .filter((it) => isMythicSpecialEnhanceEligible(it.templateId))
+        .sort((a, b) => (b.mythicEnhanceLevel ?? 0) - (a.mythicEnhanceLevel ?? 0)),
+    [inventory]
+  );
+
+  const selectedMythicItem = useMemo(
+    () =>
+      eligibleMythicItems.find((i) => i.instanceId === selectedMythicInstanceId) ??
+      eligibleMythicItems[0] ??
+      null,
+    [eligibleMythicItems, selectedMythicInstanceId]
+  );
 
   const citadelTotalLevel = useMemo(() => getCitadelTotalLevel(buildings), [buildings]);
   const dailyWorkshopYields = useMemo(() => getDailyWorkshopMaterialYields(buildings), [buildings]);
@@ -540,6 +565,8 @@ export const CitadelCraftPanel: React.FC<CitadelCraftPanelProps> = ({
             ? SUPPLY_ART.jadeSeal
             : slotDef.slotId === 'gitteol'
             ? SUPPLY_ART.flagLightCav
+            : slotDef.slotId === 'mokgeori'
+            ? SUPPLY_ART.jadeSeal
             : SUPPLY_ART.scroll,
         masterSlotId: slotDef.slotId,
         badgeIconText: slotDef.hanja.slice(0, 1),
@@ -547,11 +574,13 @@ export const CitadelCraftPanel: React.FC<CitadelCraftPanelProps> = ({
         requirements: reqs,
         gateOk: Boolean(onCraftMasterTreasure),
         statChips: [
-          `공격 +${s.atk}`,
-          `책략 +${s.mag}`,
-          `방어 +${s.def}`,
-          `병력 +${s.hp}`,
+          ...(s.atk > 0 ? [`공격 +${s.atk}`] : []),
+          ...(s.mag > 0 ? [`책략 +${s.mag}`] : []),
+          ...(s.def > 0 ? [`방어 +${s.def}`] : []),
+          ...((s.magDef ?? 0) > 0 ? [`마방 +${s.magDef}`] : []),
+          ...(s.hp > 0 ? [`병력 +${s.hp}`] : []),
           `치명 +${s.crit}%`,
+          ...((s.critDmgPct ?? 0) > 0 ? [`치피 +${s.critDmgPct}%`] : []),
           `비전 +${s.specialSkillPct}%`,
         ],
         actionLabel: '보물 단조',
@@ -1361,8 +1390,226 @@ export const CitadelCraftPanel: React.FC<CitadelCraftPanelProps> = ({
         </div>
       )}
 
-      {/* Main 3-Zone Workbench (Left Tree | Middle Recipe List | Center Mandala + Right Materials + Bottom Stepper) */}
-      <div className="grid grid-cols-1 lg:grid-cols-[170px_275px_1fr] min-h-[540px]">
+      {/* Main Workbench: Mythic Special Enhancement OR Standard 3-Zone Crafting */}
+      {topTab === 'MYTHIC_ENHANCE' ? (
+        <div
+          data-testid="citadel-mythic-enhance-workbench"
+          className="p-4 bg-[radial-gradient(ellipse_at_top,_#281414_0%,_#14100E_68%,_#100D0B_100%)] space-y-4 min-h-[500px]"
+        >
+          <div className="rounded-xl border border-[#B91C1C]/60 bg-[#251212]/90 p-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="space-y-0.5">
+              <div className="text-sm font-black text-[#FCA5A5] flex items-center gap-1.5">
+                <Flame className="w-4 h-4 text-[#F87171]" />
+                <span>치소 신화 장비 극한 강화 (파괴 없음 · 다량 재료 · 저확률)</span>
+              </div>
+              <p className="text-[11px] text-[#E5C6C3]">
+                적용 대상: <strong>원거리·지력 신화 무기</strong> 및 <strong>신화 갑옷·투구·장갑</strong> (근접 무기 및 반지·서적·전선·군기 제외) · 강화 실패 시 장비 파괴나 단계 하락이 없습니다.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono-num">
+              {CITADEL_WORKSHOP_MATERIALS.map((m) => (
+                <span key={m.id} className="px-2 py-0.5 rounded bg-[#140E0D] border border-[#5A3A3A] text-[#F5DFAD]">
+                  {m.name} <strong>{citadelWorkshopMaterials[m.id] ?? 0}</strong>
+                </span>
+              ))}
+            </div>
+          </div>
+
+          {eligibleMythicItems.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-[#6E443B] bg-[#181210] p-10 text-center space-y-2">
+              <div className="text-sm font-bold text-[#F5D689]">강화 가능한 신화 장비가 없습니다.</div>
+              <p className="text-xs text-[#BDA992]">
+                [신화 보물] 탭에서 원거리·지력 신화 무기(선등사신노·곤륜태청선) 또는 신화 방어구(현무진갑·황제투구·기린건틀릿)를 제작한 뒤 이곳에서 극한 강화를 시도할 수 있습니다.
+              </p>
+              <button
+                type="button"
+                onClick={() => setTopTab('MYTHIC')}
+                className="px-3.5 py-1.5 rounded border border-[#D4A853] bg-[#3B2A15] text-xs font-bold text-[#FFF1CF] cursor-pointer"
+              >
+                신화 보물 제작하러 가기 →
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-[290px_1fr] gap-4">
+              <div className="rounded-xl border border-[#4A322C] bg-[#14100E] p-2.5 space-y-1.5 max-h-[460px] overflow-y-auto">
+                <div className="text-[11px] font-bold text-[#E6CE9E] px-1 pb-1 border-b border-[#33241F]">
+                  강화 가능 신화 장비 ({eligibleMythicItems.length}점)
+                </div>
+                {eligibleMythicItems.map((inst) => {
+                  const tpl = ITEM_TEMPLATES[inst.templateId];
+                  if (!tpl) return null;
+                  const mLv = inst.mythicEnhanceLevel ?? 0;
+                  const isSel = selectedMythicItem?.instanceId === inst.instanceId;
+                  return (
+                    <button
+                      key={inst.instanceId}
+                      type="button"
+                      data-testid={`mythic-enhance-item-${inst.instanceId}`}
+                      onClick={() => setSelectedMythicInstanceId(inst.instanceId)}
+                      className={`w-full p-2 rounded-lg border flex items-center gap-2.5 text-left cursor-pointer transition-all ${
+                        isSel
+                          ? 'bg-gradient-to-r from-[#3B1918] to-[#221412] border-[#F87171] shadow-[0_0_14px_rgba(248,113,113,0.22)]'
+                          : 'bg-[#191412] border-[#382A24] hover:border-[#7B5248]'
+                      }`}
+                    >
+                      <ItemArt
+                        src={tpl.imageUrl}
+                        name={tpl.name}
+                        rarity={tpl.rarity}
+                        slot={tpl.slot}
+                        weaponType={tpl.weaponType}
+                        size="sm"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-extrabold text-[#FCA5A5] truncate">
+                          {tpl.name} {mLv > 0 ? `[극한 +${mLv}]` : ''}
+                        </div>
+                        <div className="text-[10px] font-mono-num text-[#BFA995] flex items-center justify-between">
+                          <span>제련 +{inst.upgradeLevel ?? 0}</span>
+                          <span>극한 +{mLv}/{MAX_MYTHIC_SPECIAL_ENHANCE}</span>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selectedMythicItem &&
+                (() => {
+                  const tpl = ITEM_TEMPLATES[selectedMythicItem.templateId];
+                  if (!tpl) return null;
+                  const mLv = selectedMythicItem.mythicEnhanceLevel ?? 0;
+                  const fails = selectedMythicItem.mythicEnhanceFails ?? 0;
+                  const cfg = getMythicSpecialEnhanceConfig(tpl.id, mLv);
+                  const curBonus = getMythicSpecialEnhanceBonuses(tpl.id, mLv);
+                  const nextBonus = cfg ? getMythicSpecialEnhanceBonuses(tpl.id, mLv + 1) : null;
+                  const canAfford = Boolean(
+                    cfg &&
+                      onMythicEnhanceItem &&
+                      gold >= cfg.goldCost &&
+                      refinementStones >= cfg.stonesCost &&
+                      iron >= cfg.ironCost &&
+                      (Object.entries(cfg.workshopMaterials) as [CitadelWorkshopMaterialId, number][]).every(
+                        ([mid, qty]) => (citadelWorkshopMaterials[mid] ?? 0) >= qty
+                      )
+                  );
+                  return (
+                    <div className="rounded-xl border border-[#5A3933] bg-[#161110] p-4 flex flex-col justify-between gap-4">
+                      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#3A2823] pb-3">
+                        <div className="flex items-center gap-3">
+                          <ItemArt
+                            src={tpl.imageUrl}
+                            name={tpl.name}
+                            rarity={tpl.rarity}
+                            slot={tpl.slot}
+                            weaponType={tpl.weaponType}
+                            size="lg"
+                          />
+                          <div className="space-y-1">
+                            <div className="text-base font-black text-[#FCA5A5]">
+                              {tpl.name} · 극한 +{mLv}
+                            </div>
+                            <div className="text-[11px] text-[#D7C4B0]">
+                              {tpl.slot === 'WEAPON'
+                                ? `${tpl.equipmentCategory === 'RANGED' ? '원거리' : '지력'} 신화 무기 · 방관·치피·사격/책략 특화`
+                                : '신화 방어구(갑옷·투구·장갑) · 마법방어·피해감소·스턴저항 특화'}
+                            </div>
+                            <div className="flex flex-wrap gap-1.5 text-[10.5px] font-mono-num">
+                              <span className="px-2 py-0.5 rounded bg-[#14291E] border border-[#3B8258] text-[#86EFAC]">
+                                파괴 없음 · 실패 시 단계 보존
+                              </span>
+                              <span className="px-2 py-0.5 rounded bg-[#271C19] border border-[#6E493E] text-[#F5CFA0]">
+                                누적 실패 {fails}회
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                        {cfg && (
+                          <div className="px-3.5 py-2 rounded-lg border border-[#F59E0B]/60 bg-[#261A0E] text-center">
+                            <div className="text-[10px] text-[#DFC592]">다음 단계 성공 확률</div>
+                            <div className="text-xl font-black font-mono-num text-[#FCD34D]">
+                              {cfg.successRatePct}%
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                        <div className="rounded-lg border border-[#3D2D27] bg-[#120E0D] p-3 space-y-1.5">
+                          <div className="font-bold text-[#F5D689]">현재 극한 +{mLv} 누적 보너스</div>
+                          <div className="font-mono-num text-[11px] text-[#9CF2C1] space-y-0.5">
+                            <div>통솔/무력/지력/민첩: +{curBonus.ldr}/+{curBonus.str}/+{curBonus.int}/+{curBonus.agi}</div>
+                            <div>공격 +{curBonus.atk} · 책략 +{curBonus.mag} · 방어 +{curBonus.def} · 병력 +{curBonus.hp}</div>
+                            <div>마법방어 +{curBonus.magDef} · 치명 +{curBonus.crit}% · 치피 +{curBonus.critDmgPct}%</div>
+                            <div>방어관통 +{curBonus.defPiercePct}% · 피해감소 +{curBonus.dmgReductionPct}% · 스턴저항 +{curBonus.stunResistPct}%</div>
+                          </div>
+                        </div>
+                        {nextBonus && cfg ? (
+                          <div className="rounded-lg border border-[#7F1D1D] bg-[#1D1212] p-3 space-y-1.5">
+                            <div className="font-bold text-[#FCA5A5]">성공 시 극한 +{mLv + 1} 강화 효과</div>
+                            <div className="font-mono-num text-[11px] text-[#FDE68A] space-y-0.5">
+                              <div>통솔/무력/지력/민첩: +{nextBonus.ldr}/+{nextBonus.str}/+{nextBonus.int}/+{nextBonus.agi}</div>
+                              <div>공격 +{nextBonus.atk} · 책략 +{nextBonus.mag} · 방어 +{nextBonus.def} · 병력 +{nextBonus.hp}</div>
+                              <div>마법방어 +{nextBonus.magDef} · 치명 +{nextBonus.crit}% · 치피 +{nextBonus.critDmgPct}%</div>
+                              <div>방어관통 +{nextBonus.defPiercePct}% · 피해감소 +{nextBonus.dmgReductionPct}% · 스턴저항 +{nextBonus.stunResistPct}%</div>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="rounded-lg border border-[#D4A853] bg-[#241B10] p-3 flex items-center justify-center font-black text-[#F5D689]">
+                            치소 신화 극한 강화 최고 단계(+{MAX_MYTHIC_SPECIAL_ENHANCE}) 도달!
+                          </div>
+                        )}
+                      </div>
+
+                      {cfg && (
+                        <div className="space-y-3">
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono-num">
+                            <div className={`p-2 rounded border ${gold >= cfg.goldCost ? 'border-[#3E6E52] bg-[#121E16] text-[#9EE8BF]' : 'border-[#7F1D1D] bg-[#221212] text-[#FCA5A5]'}`}>
+                              은화: {gold.toLocaleString()}/{cfg.goldCost.toLocaleString()}
+                            </div>
+                            <div className={`p-2 rounded border ${refinementStones >= cfg.stonesCost ? 'border-[#3E6E52] bg-[#121E16] text-[#9EE8BF]' : 'border-[#7F1D1D] bg-[#221212] text-[#FCA5A5]'}`}>
+                              제련석: {refinementStones}/{cfg.stonesCost}
+                            </div>
+                            <div className={`p-2 rounded border ${iron >= cfg.ironCost ? 'border-[#3E6E52] bg-[#121E16] text-[#9EE8BF]' : 'border-[#7F1D1D] bg-[#221212] text-[#FCA5A5]'}`}>
+                              철광: {iron}/{cfg.ironCost}
+                            </div>
+                            {(Object.entries(cfg.workshopMaterials) as [CitadelWorkshopMaterialId, number][]).map(([mid, qty]) => {
+                              const mDef = CITADEL_WORKSHOP_MATERIALS.find((m) => m.id === mid);
+                              const have = citadelWorkshopMaterials[mid] ?? 0;
+                              return (
+                                <div key={mid} className={`p-2 rounded border ${have >= qty ? 'border-[#3E6E52] bg-[#121E16] text-[#9EE8BF]' : 'border-[#7F1D1D] bg-[#221212] text-[#FCA5A5]'}`}>
+                                  {mDef?.name ?? mid}: {have}/{qty}
+                                </div>
+                              );
+                            })}
+                          </div>
+                          <button
+                            type="button"
+                            data-testid="citadel-mythic-enhance-execute-btn"
+                            disabled={!canAfford}
+                            onClick={() => {
+                              if (!onMythicEnhanceItem) return;
+                              const res = onMythicEnhanceItem(selectedMythicItem.instanceId);
+                              setFeedback(res.message);
+                            }}
+                            className={`w-full py-2.5 px-4 rounded-lg border text-sm font-black transition-all ${
+                              canAfford
+                                ? 'bg-gradient-to-b from-[#B91C1C] to-[#7F1D1D] hover:brightness-110 border-[#FCA5A5] text-[#FFF1F2] shadow-lg cursor-pointer'
+                                : 'bg-[#251E1C] border-[#443531] text-[#8A756E] cursor-not-allowed'
+                            }`}
+                          >
+                            극한 +{mLv} → +{mLv + 1} 신화 강화 도전 (성공 {cfg.successRatePct}% · 파괴 없음)
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-[170px_275px_1fr] min-h-[540px]">
         {/* Left Vertical Accordion Tree */}
         <aside className="bg-[#11100E] border-b lg:border-b-0 lg:border-r border-[#332A1F] p-2 space-y-1 overflow-y-auto max-h-[260px] lg:max-h-[600px]">
           <button
@@ -1739,7 +1986,7 @@ export const CitadelCraftPanel: React.FC<CitadelCraftPanelProps> = ({
                                         {isEq ? ' (장착중)' : ''}
                                       </div>
                                       <div className="text-[10px] font-mono-num text-[#8EE6B4]">
-                                        공+{effStats.atk} 책+{effStats.mag} 방+{effStats.def} 병력+{effStats.hp}
+                                        공+{effStats.atk} 책+{effStats.mag} 방+{effStats.def} 마방+{effStats.magDef ?? 0} 병력+{effStats.hp} 치피+{effStats.critDmgPct ?? 0}%
                                       </div>
                                     </div>
                                     <div className="flex flex-wrap items-center gap-1">
@@ -1989,6 +2236,7 @@ export const CitadelCraftPanel: React.FC<CitadelCraftPanelProps> = ({
           )}
         </section>
       </div>
+      )}
     </div>
   );
 };

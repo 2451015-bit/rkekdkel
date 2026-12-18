@@ -21,6 +21,11 @@ import {
   Bookmark,
   BookmarkCheck,
   ArrowLeftRight,
+  RotateCw,
+  Crown,
+  Layers,
+  ShoppingBag,
+  Wand2,
 } from 'lucide-react';
 import {
   BACKDROP_BANQUET_HALL,
@@ -41,11 +46,24 @@ import {
 import {
   CHILD_STAGE_NAMES,
   FAMILY_LINEAGES,
-  UNION_SECTORS,
+  UNION_ARTIFACT_STAT_DEFS,
+  UNION_COIN_SHOP_ITEMS,
+  UNION_GRID_COLS,
+  UNION_GRID_ROWS,
+  UNION_RAIDER_GRADE_COLORS,
+  UNION_ZONE_META,
+  canPlaceUnionBlock,
   checkLineageFirstGenRequirements,
   computeChildInheritedStats,
-  createInitialFamilyChronicle,
   evaluateFamilyUnion,
+  getArtifactCrystalUpgradeCost,
+  getChampionBadgeUpgradeCost,
+  getGridZoneAtCell,
+  getPlacementAbsoluteCells,
+  getUnionMemberBlockInfo,
+  isGridZoneUnlocked,
+  normalizeFamilyChronicle,
+  rotateBlockCells,
 } from '../data/familyUnionData';
 import {
   BondState,
@@ -56,6 +74,7 @@ import {
   GameSaveState,
   HeroInstance,
   TreatyType,
+  UnionGridZoneId,
   UnionSectorId,
 } from '../types/game';
 import {
@@ -96,6 +115,22 @@ interface InteractionViewProps {
   onUnlockFamilyChild?: (lineageId: string) => { ok: boolean; message: string };
   onTrainFamilyChild?: (lineageId: string) => { ok: boolean; message: string };
   onAssignUnionMember?: (memberId: string, sectorId: UnionSectorId | null) => { ok: boolean; message: string };
+  onClaimUnionRaidCoins?: () => { ok: boolean; message: string };
+  onBuyUnionShopItem?: (shopItemId: string) => { ok: boolean; message: string };
+  onAutoFillUnionGrid?: () => { ok: boolean; message: string };
+  onPlaceUnionMemberOnGrid?: (
+    memberId: string,
+    row: number,
+    col: number,
+    rotation: 0 | 1 | 2 | 3
+  ) => { ok: boolean; message: string };
+  onRemoveUnionGridMember?: (memberId: string) => { ok: boolean; message: string };
+  onSwapUnionInnerSectors?: (idxA: number, idxB: number) => { ok: boolean; message: string };
+  onSwitchUnionPreset?: (presetId: string) => { ok: boolean; message: string };
+  onPromoteUnionRank?: () => { ok: boolean; message: string };
+  onUpgradeUnionArtifactCrystal?: (crystalId: string) => { ok: boolean; message: string };
+  onAssignUnionChampion?: (slotIndex: number, heroId: string | null) => { ok: boolean; message: string };
+  onUpgradeUnionChampionBadge?: (slotIndex: number) => { ok: boolean; message: string };
   onDiplomacyNegotiate?: (
     factionId: DiplomacyFactionId,
     actionId: DiplomacyActionId
@@ -319,7 +354,17 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
   onJointTraining,
   onUnlockFamilyChild,
   onTrainFamilyChild,
-  onAssignUnionMember,
+  onClaimUnionRaidCoins,
+  onBuyUnionShopItem,
+  onAutoFillUnionGrid,
+  onPlaceUnionMemberOnGrid,
+  onRemoveUnionGridMember,
+  onSwapUnionInnerSectors,
+  onSwitchUnionPreset,
+  onPromoteUnionRank,
+  onUpgradeUnionArtifactCrystal,
+  onAssignUnionChampion,
+  onUpgradeUnionChampionBadge,
   onDiplomacyNegotiate,
   onDiplomacySignTreaty,
   onDiplomacyBreakTreaty,
@@ -338,7 +383,11 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
   const [codexCatFilter, setCodexCatFilter] = useState<'ALL' | 'OATH_TRUST' | 'RIVAL' | 'COMBO'>('ALL');
   const [rivalFilter, setRivalFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
   const [familyMemberSearch, setFamilyMemberSearch] = useState('');
-  const [selectedUnionSector, setSelectedUnionSector] = useState<UnionSectorId>('ATK');
+  const [unionSubTab, setUnionSubTab] = useState<'BOARD' | 'ARTIFACT' | 'CHAMPION' | 'SHOP' | 'LINEAGE'>('BOARD');
+  const [selectedUnionMemberId, setSelectedUnionMemberId] = useState<string | null>(null);
+  const [unionBlockRotation, setUnionBlockRotation] = useState<0 | 1 | 2 | 3>(0);
+  const [hoveredGridCell, setHoveredGridCell] = useState<[number, number] | null>(null);
+  const [swapQuadrantIdx, setSwapQuadrantIdx] = useState<number | null>(null);
   const [familyFeedback, setFamilyFeedback] = useState<string | null>(null);
   const [diplomacyFeedback, setDiplomacyFeedback] = useState<string | null>(null);
 
@@ -380,7 +429,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
   };
 
   const liveChronicle = useMemo(
-    () => familyChronicle ?? saveSnapshot?.familyChronicle ?? createInitialFamilyChronicle(),
+    () => normalizeFamilyChronicle(familyChronicle ?? saveSnapshot?.familyChronicle),
     [familyChronicle, saveSnapshot?.familyChronicle]
   );
   const unionEval = useMemo(
@@ -2071,19 +2120,84 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
       )}
 
       {subTab === 'FAMILY' && (() => {
-        const currentSectorDef =
-          UNION_SECTORS.find((s) => s.id === selectedUnionSector) ?? UNION_SECTORS[0];
-        const assignedByMember = new Map<string, UnionSectorId>();
-        for (const sec of UNION_SECTORS) {
-          for (const mid of liveChronicle.unionBoardAssignments?.[sec.id] ?? []) {
-            assignedByMember.set(mid, sec.id);
-          }
-        }
+        const activePreset = unionEval.activePreset;
         const unlockedChildrenList = Object.values(liveChronicle.children ?? {}).filter(
           (c) => c.unlocked
         );
         const stones = saveSnapshot?.refinementStones ?? 0;
-        const fame = saveSnapshot?.fame ?? 0;
+        const fameAmt = saveSnapshot?.fame ?? fame ?? 0;
+
+        const allMemberIds: string[] = [
+          ...unlockedChildrenList.map((ch) => `child_${ch.lineageId}`),
+          ...recruitedIds,
+        ];
+        const allMemberInfos = allMemberIds
+          .map((id) => getUnionMemberBlockInfo(id, roster, liveChronicle.children))
+          .filter((v): v is NonNullable<typeof v> => Boolean(v));
+
+        const placedMemberMap = new Map(activePreset.placements.map((p) => [p.memberId, p]));
+        const cellOccupantMap = new Map<string, { memberId: string; name: string; color: string }>();
+        for (const placement of activePreset.placements) {
+          const info = getUnionMemberBlockInfo(placement.memberId, roster, liveChronicle.children);
+          if (!info) continue;
+          const color = UNION_RAIDER_GRADE_COLORS[info.grade];
+          for (const [r, c] of getPlacementAbsoluteCells(placement, roster, liveChronicle.children)) {
+            cellOccupantMap.set(`${r},${c}`, { memberId: placement.memberId, name: info.name, color });
+          }
+        }
+
+        const previewCheck =
+          selectedUnionMemberId && hoveredGridCell
+            ? canPlaceUnionBlock(
+                {
+                  memberId: selectedUnionMemberId,
+                  row: hoveredGridCell[0],
+                  col: hoveredGridCell[1],
+                  rotation: unionBlockRotation,
+                },
+                activePreset.placements,
+                roster,
+                liveChronicle.children,
+                activePreset.innerOrder,
+                unionEval.currentRank.unlockedOuterTier
+              )
+            : null;
+        const previewCellSet = new Set(
+          (previewCheck?.cells ?? []).map(([r, c]) => `${r},${c}`)
+        );
+
+        const selectedMemberInfo = selectedUnionMemberId
+          ? getUnionMemberBlockInfo(selectedUnionMemberId, roster, liveChronicle.children)
+          : null;
+
+        const ALL_ZONE_IDS: UnionGridZoneId[] = [
+          'ATK',
+          'MAG',
+          'DEF',
+          'HP',
+          'CRIT_RATE',
+          'CRIT_DMG',
+          'DEF_PIERCE',
+          'BOSS_DMG',
+          'EVADE',
+          'MAG_DEF',
+          'DMG_RED',
+          'EXP_GOLD',
+        ];
+
+        const filteredMembers = allMemberInfos.filter((info) => {
+          const q = familyMemberSearch.trim().toLowerCase();
+          if (!q) return true;
+          return (
+            info.name.toLowerCase().includes(q) ||
+            info.cardEffectLabel.toLowerCase().includes(q) ||
+            info.grade.toLowerCase() === q
+          );
+        });
+
+        const pendingRaid = liveChronicle.pendingRaidCoins ?? 0;
+        const unionCoins = liveChronicle.unionCoins ?? 0;
+        const presetIds = ['preset_1', 'preset_2', 'preset_3'] as const;
 
         return (
           <div data-testid="family-chronicle-panel" className={compact ? 'space-y-3' : 'space-y-4'}>
@@ -2100,9 +2214,9 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
               </div>
             )}
 
-            {/* Maple-Union Style Clan Mastery Board */}
-            <div className="rounded-xl bg-gradient-to-b from-[#241B13] to-[#17110C] border-2 border-[#7E613B] p-3.5 @2xl:p-4 space-y-3.5">
-              <div className="relative overflow-hidden rounded-lg border border-[#5B4532] p-3 flex flex-wrap items-center justify-between gap-2 bg-[#16100B]">
+            {/* 2026 Maple Union Header Banner */}
+            <div className="rounded-xl bg-gradient-to-b from-[#241B13] to-[#17110C] border-2 border-[#7E613B] p-3.5 @2xl:p-4 space-y-3">
+              <div className="relative overflow-hidden rounded-lg border border-[#5B4532] p-3 flex flex-wrap items-center justify-between gap-3 bg-[#16100B]">
                 <SmartImg
                   src={BACKDROP_BANQUET_HALL}
                   alt=""
@@ -2110,12 +2224,12 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                   className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-25"
                 />
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#16100B]/92 via-[#1E150E]/82 to-[#16100B]/92" />
-                <div className="relative z-10 flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-lg bg-[#140F0A]/90 border border-[#D4A853]/70 flex items-center justify-center font-display text-sm font-black text-[#F5D689] shrink-0">
+                <div className="relative z-10 flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-lg bg-[#140F0A]/90 border border-[#D4A853]/70 flex items-center justify-center font-display text-sm font-black text-[#F5D689] shrink-0">
                     家
                   </div>
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span
                         className="text-sm @2xl:text-base font-black"
                         style={{ color: unionEval.currentRank.color }}
@@ -2125,32 +2239,64 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                       <span className="px-2 py-0.5 rounded bg-[#140F0A] border border-[#5B4532] text-[11px] font-mono-num font-bold text-[#F5D689]">
                         총 유니온 Lv.{unionEval.totalUnionLevel}
                       </span>
+                      <span className="px-2 py-0.5 rounded bg-[#140F0A] border border-[#5B4532] text-[11px] font-mono-num font-bold text-[#93C5FD]">
+                        공격대 전투력 {unionEval.raiderPower.toLocaleString()}
+                      </span>
                     </div>
                     <p className="text-[11px] text-[#C5B49C] mt-0.5">
                       1세대 합산 Lv.{unionEval.heroUnionLevel} + 2세 후계 합산 Lv.{unionEval.childUnionLevel}
-                      {unionEval.nextRank
-                        ? ` · 다음 등급 [${unionEval.nextRank.title}]까지 ${Math.max(
-                            0,
-                            unionEval.nextRank.requiredUnionLevel - unionEval.totalUnionLevel
-                          )} Lv 남음`
-                        : ' · 최고 슈프림 등급 달성'}
+                      {' · '}일일 레이드 코인 +{unionEval.dailyRaidCoins}
+                      {' · '}챔피언 슬롯 {unionEval.currentRank.championSlots}/6
                     </p>
                   </div>
                 </div>
-                <div className="relative z-10 text-xs font-mono-num text-[#DFD1BC] flex items-center gap-2">
-                  <span className="px-2.5 py-1 rounded bg-[#140F0A]/90 border border-[#5B4532]">
-                    유니온 슬롯{' '}
+
+                <div className="relative z-10 flex flex-wrap items-center gap-2 text-xs font-mono-num">
+                  <div className="px-2.5 py-1 rounded bg-[#140F0A]/90 border border-[#5B4532] text-[#DFD1BC]">
+                    배치{' '}
                     <strong className="text-[#65D16E]">
                       {unionEval.totalAssignedCount}/{unionEval.maxBoardSlots}
                     </strong>
-                  </span>
-                  <span className="px-2.5 py-1 rounded bg-[#140F0A]/90 border border-[#5B4532]">
-                    전투 은화 <strong className="text-[#F5D689]">+{unionEval.bonuses.goldBonusPct}%</strong>
-                  </span>
+                  </div>
+                  <div className="px-2.5 py-1 rounded bg-[#140F0A]/90 border border-[#5B4532] text-[#F5D689]">
+                    유니온 코인 <strong>{unionCoins.toLocaleString()}</strong>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!onClaimUnionRaidCoins || pendingRaid <= 0}
+                    onClick={() => {
+                      if (!onClaimUnionRaidCoins) return;
+                      setFamilyFeedback(onClaimUnionRaidCoins().message);
+                    }}
+                    className={`px-2.5 py-1 rounded border text-[11px] font-bold transition-colors ${
+                      pendingRaid > 0 && onClaimUnionRaidCoins
+                        ? 'bg-[#213B27] border-[#54B974] text-[#86EFAC] hover:bg-[#294B31] cursor-pointer'
+                        : 'bg-[#17120D] border-[#3B2E21] text-[#7D6C58] cursor-not-allowed'
+                    }`}
+                  >
+                    코인 정산 (+{pendingRaid})
+                  </button>
+                  {unionEval.nextRank && (
+                    <button
+                      type="button"
+                      disabled={!onPromoteUnionRank || unionCoins < unionEval.nextRank.promoteCoinCost}
+                      onClick={() => {
+                        if (!onPromoteUnionRank) return;
+                        setFamilyFeedback(onPromoteUnionRank().message);
+                      }}
+                      className={`px-2.5 py-1 rounded border text-[11px] font-bold transition-colors ${
+                        unionCoins >= unionEval.nextRank.promoteCoinCost && onPromoteUnionRank
+                          ? 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] border-[#F5D689] text-[#17110A] cursor-pointer shadow'
+                          : 'bg-[#1A140F] border-[#4B392A] text-[#A2937E] cursor-not-allowed'
+                      }`}
+                    >
+                      승급 ({unionEval.nextRank.title} · {unionEval.nextRank.promoteCoinCost}코인)
+                    </button>
+                  )}
                 </div>
               </div>
 
-              {/* Active Union Global Stat Bar */}
+              {/* Aggregated Union Bonuses Bar */}
               <div className="grid grid-cols-2 @sm:grid-cols-4 @2xl:grid-cols-6 gap-1.5 text-[11px] font-mono-num">
                 <div className="px-2.5 py-1.5 rounded bg-[#130E0A] border border-[#3E2F21]">
                   공·책·방·병력{' '}
@@ -2165,376 +2311,784 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                   </strong>
                 </div>
                 <div className="px-2.5 py-1.5 rounded bg-[#130E0A] border border-[#3E2F21]">
-                  회피·스턴적중{' '}
-                  <strong className="text-[#38BDF8]">
-                    +{unionEval.bonuses.evadePct}% / +{unionEval.bonuses.stunAccuracyPct}%
+                  방무·보공{' '}
+                  <strong className="text-[#FB923C]">
+                    +{unionEval.bonuses.defPiercePct ?? 0}% / +{unionEval.bonuses.bossDmgPct ?? 0}%
                   </strong>
                 </div>
                 <div className="px-2.5 py-1.5 rounded bg-[#130E0A] border border-[#3E2F21]">
-                  마법방어 <strong className="text-[#C084FC]">+{unionEval.bonuses.magDef}</strong>
+                  회피·마방{' '}
+                  <strong className="text-[#38BDF8]">
+                    +{unionEval.bonuses.evadePct}% / +{unionEval.bonuses.magDef}
+                  </strong>
                 </div>
                 <div className="px-2.5 py-1.5 rounded bg-[#130E0A] border border-[#3E2F21]">
-                  스턴저항 <strong className="text-[#A78BFA]">+{unionEval.bonuses.stunResistPct}%</strong>
+                  피해감소 <strong className="text-[#34D399]">+{unionEval.bonuses.dmgReductionPct}%</strong>
                 </div>
                 <div className="px-2.5 py-1.5 rounded bg-[#130E0A] border border-[#3E2F21]">
-                  피해 리덕션 <strong className="text-[#34D399]">+{unionEval.bonuses.dmgReductionPct}%</strong>
+                  은화·경험치{' '}
+                  <strong className="text-[#FACC15]">
+                    +{unionEval.bonuses.goldBonusPct}% / +{unionEval.bonuses.expBonusPct ?? 0}%
+                  </strong>
                 </div>
               </div>
 
-              {/* 8 Union Sectors Grid + Member Assignment */}
-              <div className="grid grid-cols-1 @xl:grid-cols-12 gap-3">
-                <div className="@xl:col-span-7 grid grid-cols-2 @sm:grid-cols-4 gap-2">
-                  {UNION_SECTORS.map((sec) => {
-                    const isSel = sec.id === selectedUnionSector;
-                    const assignedIds = liveChronicle.unionBoardAssignments?.[sec.id] ?? [];
-                    const pwr = unionEval.sectorPower[sec.id] ?? 0;
-                    return (
-                      <button
-                        key={sec.id}
-                        type="button"
-                        onClick={() => setSelectedUnionSector(sec.id)}
-                        className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer space-y-1 ${
-                          isSel
-                            ? 'bg-[#2C2014] border-[#F5D689] shadow'
-                            : 'bg-[#140F0B] border-[#3F3122] hover:border-[#8F7043]'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="text-xs font-extrabold" style={{ color: sec.accentColor }}>
-                            [{sec.hanja}] {sec.name.replace(' 구역', '')}
-                          </span>
-                          <span className="text-[10px] font-mono-num text-[#DFCAA2]">
-                            점령 {pwr}
-                          </span>
-                        </div>
-                        <div className="text-[10px] text-[#B8A68B] truncate">{sec.perPowerUnitLabel}</div>
-                        <div className="text-[10px] font-mono-num text-[#65D16E]">
-                          배치 {assignedIds.length}명
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="@xl:col-span-5 rounded-lg bg-[#130E0A] border border-[#4B392A] p-3 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <div className="text-xs font-extrabold" style={{ color: currentSectorDef.accentColor }}>
-                        {currentSectorDef.name} 배치 관리
-                      </div>
-                      <div className="text-[10.5px] text-[#B8A68B]">{currentSectorDef.perPowerUnitLabel}</div>
-                    </div>
-                    <span className="text-[10.5px] font-mono-num text-[#F5D689]">
-                      슬롯 {unionEval.totalAssignedCount}/{unionEval.maxBoardSlots}
-                    </span>
-                  </div>
-
-                  <div className="relative">
-                    <Search className="w-3 h-3 text-[#A8947A] absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={familyMemberSearch}
-                      onChange={(e) => setFamilyMemberSearch(e.target.value)}
-                      placeholder="배치할 장수·2세 이름 검색..."
-                      className="w-full pl-6 pr-6 py-1 rounded bg-[#18120C] border border-[#443325] text-[11px] text-[#FFF3D6] placeholder:text-[#7D6C58] outline-none focus:border-[#D4A853]"
-                    />
-                    {familyMemberSearch && (
-                      <button
-                        type="button"
-                        onClick={() => setFamilyMemberSearch('')}
-                        className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[#A8947A] hover:text-white cursor-pointer"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="max-h-[190px] overflow-y-auto space-y-1 pr-1">
-                    {unlockedChildrenList
-                      .filter((ch) =>
-                        !familyMemberSearch.trim() ||
-                        ch.name.toLowerCase().includes(familyMemberSearch.trim().toLowerCase())
-                      )
-                      .map((ch) => {
-                      const mid = `child_${ch.lineageId}`;
-                      const curSec = assignedByMember.get(mid);
-                      const inThis = curSec === selectedUnionSector;
-                      return (
-                        <div
-                          key={mid}
-                          className="flex items-center justify-between gap-2 px-2 py-1.5 rounded bg-[#1B150E] border border-[#4B3A28] text-xs"
-                        >
-                          <div className="min-w-0">
-                            <span className="font-bold text-[#F5D689]">[2세] {ch.name}</span>
-                            <span className="text-[10.5px] font-mono-num text-[#B8A68B] ml-1.5">
-                              Lv.{ch.level} · {CHILD_STAGE_NAMES[ch.stage].split(' ')[0]}
-                            </span>
-                          </div>
-                          {inThis ? (
-                            <button
-                              type="button"
-                              disabled={!onAssignUnionMember}
-                              onClick={() => {
-                                if (!onAssignUnionMember) return;
-                                setFamilyFeedback(onAssignUnionMember(mid, null).message);
-                              }}
-                              className="px-2 py-0.5 rounded bg-[#3A1E1B] border border-[#E05A47]/60 text-[10.5px] font-bold text-[#FFB4A8] cursor-pointer whitespace-nowrap shrink-0"
-                            >
-                              배치 해제
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={!onAssignUnionMember}
-                              onClick={() => {
-                                if (!onAssignUnionMember) return;
-                                setFamilyFeedback(onAssignUnionMember(mid, selectedUnionSector).message);
-                              }}
-                              className="px-2 py-0.5 rounded bg-[#223829] border border-[#54B974]/60 text-[10.5px] font-bold text-[#93F5B3] cursor-pointer whitespace-nowrap shrink-0"
-                            >
-                              {curSec ? '이 구역으로 이동' : '구역 배치'}
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
-
-                    {recruitedIds
-                      .filter((hid) => {
-                        if (!familyMemberSearch.trim()) return true;
-                        const tpl = HERO_TEMPLATES[hid];
-                        return tpl ? tpl.name.toLowerCase().includes(familyMemberSearch.trim().toLowerCase()) : false;
-                      })
-                      .map((hid) => {
-                      const h = roster[hid];
-                      const tpl = HERO_TEMPLATES[hid];
-                      if (!h || !tpl) return null;
-                      const curSec = assignedByMember.get(hid);
-                      const inThis = curSec === selectedUnionSector;
-                      return (
-                        <div
-                          key={hid}
-                          className="flex items-center justify-between gap-2 px-2 py-1.5 rounded bg-[#17120D] border border-[#3B2E21] text-xs"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => inspectHero(hid)}
-                            className="min-w-0 text-left hover:underline cursor-pointer"
-                          >
-                            <span className="font-bold text-[#F3E7D2]">{tpl.name}</span>
-                            <span className="text-[10.5px] font-mono-num text-[#9D8B72] ml-1.5">
-                              Lv.{h.level} · {getPromotionLabel(h.promotionTier ?? 0)}
-                            </span>
-                          </button>
-                          {inThis ? (
-                            <button
-                              type="button"
-                              disabled={!onAssignUnionMember}
-                              onClick={() => {
-                                if (!onAssignUnionMember) return;
-                                setFamilyFeedback(onAssignUnionMember(hid, null).message);
-                              }}
-                              className="px-2 py-0.5 rounded bg-[#3A1E1B] border border-[#E05A47]/60 text-[10.5px] font-bold text-[#FFB4A8] cursor-pointer whitespace-nowrap shrink-0"
-                            >
-                              배치 해제
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={!onAssignUnionMember}
-                              onClick={() => {
-                                if (!onAssignUnionMember) return;
-                                setFamilyFeedback(onAssignUnionMember(hid, selectedUnionSector).message);
-                              }}
-                              className="px-2 py-0.5 rounded bg-[#243242] border border-[#60A5FA]/60 text-[10.5px] font-bold text-[#BAE0FF] cursor-pointer whitespace-nowrap shrink-0"
-                            >
-                              {curSec ? '이 구역으로 이동' : '구역 배치'}
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* 1st-Gen Mandatory Lineage & 2nd-Gen Child Raising */}
-            <div className="rounded-xl bg-[#1C1610] border border-[#6E5333] p-3.5 @2xl:p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4E3B29] pb-2">
-                <div>
-                  <h2 className="text-sm @2xl:text-base font-bold text-[#F7E6C4]">
-                    가문 연대기 · 2세 아이 육성 (1세대 필수 육성 조건)
-                  </h2>
-                  <p className="text-[11px] text-[#C5B49C] mt-0.5">
-                    각 가문의 1세대 부모 장수를 지정 레벨·등급·친화도까지 성장시켜야만 2세 후계를 해금하고 유니온 전력을 키울 수 있습니다.
-                  </p>
-                </div>
-                <span className="text-[11px] font-mono-num text-[#DFCAA2]">
-                  은화 {gold.toLocaleString()} · 수련석 {stones} · 위명 {fame}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 @lg:grid-cols-2 gap-3">
-                {FAMILY_LINEAGES.map((lin) => {
-                  const req = checkLineageFirstGenRequirements(lin, { roster });
-                  const child = liveChronicle.children?.[lin.id];
-                  const portraitTpl = HERO_TEMPLATES[lin.portraitHeroId];
-                  const inherited = computeChildInheritedStats(
-                    lin,
-                    { roster },
-                    child?.level ?? 1,
-                    child?.stage ?? 0
-                  );
-                  const trainGoldCost = 250 + (child?.level ?? 1) * 60;
-                  const trainStoneCost = 2 + Math.floor((child?.level ?? 1) / 4);
-
+              {/* Union Sub-Tabs */}
+              <div className="flex flex-wrap items-center gap-1.5 border-b border-[#4B392A] pb-2">
+                {[
+                  { id: 'BOARD', label: '점령전 보드 (10×12)', icon: Layers },
+                  { id: 'ARTIFACT', label: `아티팩트 Lv.${unionEval.artifactEval.level}`, icon: Sparkles },
+                  { id: 'CHAMPION', label: `유니온 챔피언 (${unionEval.currentRank.championSlots}/6)`, icon: Crown },
+                  { id: 'SHOP', label: '유니온 코인 상점', icon: ShoppingBag },
+                  { id: 'LINEAGE', label: '가문 · 2세 육성', icon: Users },
+                ].map((tab) => {
+                  const Icon = tab.icon;
+                  const active = unionSubTab === tab.id;
                   return (
-                    <div
-                      key={lin.id}
-                      className={`p-3 rounded-xl border space-y-2.5 ${
-                        child?.unlocked
-                          ? 'bg-[#1D241C] border-[#54B974]/60'
-                          : req.metAll
-                          ? 'bg-[#261D13] border-[#E5BC66]'
-                          : 'bg-[#15110C] border-[#3F3122]'
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setUnionSubTab(tab.id as typeof unionSubTab)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-[#3A2B18] border-[#F5D689] text-[#FFF3D6]'
+                          : 'bg-[#140F0B] border-[#3F3122] text-[#B8A68B] hover:text-[#FFF3D6]'
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-2.5">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          {portraitTpl && (
-                            <HeroPortrait
-                              src={resolveHeroPortraitUrl(roster[portraitTpl.id] ?? portraitTpl.id, {
-                                inventory: saveSnapshot?.inventory,
-                                specialRegiments: saveSnapshot?.specialRegiments,
-                                fallbackUrl: portraitTpl.portraitUrl,
-                              })}
-                              name={lin.childDefaultName}
-                              element={portraitTpl.element}
-                              size="sm"
-                              title={`${portraitTpl.name} 상세 보기`}
-                              onClick={() => inspectHero(portraitTpl.id)}
-                            />
-                          )}
-                          <div className="min-w-0">
-                            <div className="text-xs font-black text-[#F7E6C4] truncate">
-                              [{lin.hanja}] {lin.houseName}
-                            </div>
-                            <div className="text-xs font-bold text-[#E5BC66] mt-0.5">
-                              후계: {child?.name ?? lin.childDefaultName} · {lin.specialtyLabel}
-                            </div>
-                            <div className="text-[10.5px] text-[#B8A68B] mt-0.5">{lin.unionBonusNote}</div>
-                          </div>
-                        </div>
-
-                        {child?.unlocked ? (
-                          <div className="flex flex-col items-end gap-1 shrink-0">
-                            <span className="px-2 py-0.5 rounded bg-[#183524] border border-[#4CA97E] text-[10.5px] font-mono-num font-bold text-[#86EFAC] whitespace-nowrap">
-                              Lv.{child.level} · {CHILD_STAGE_NAMES[child.stage]}
-                            </span>
-                            <span className="px-1.5 py-0.5 rounded bg-[#152033] border border-[#4F94D4]/60 text-[10.5px] font-bold text-[#93C5FD] whitespace-nowrap">
-                              태학 {TAEHAK_CURRICULA[child.curriculumId ?? 'MARTIAL_DRILL']?.name ?? '무예 실전반'} · {child.scholarRank ?? 0}품
-                            </span>
-                          </div>
-                        ) : req.metAll ? (
-                          <span className="px-2 py-0.5 rounded bg-[#3A2B14] border border-[#E5BC66] text-[10.5px] font-bold text-[#F5D689] whitespace-nowrap shrink-0">
-                            해금 가능
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#1F1914] border border-[#4D3D2D] text-[10.5px] font-bold text-[#A6957E] whitespace-nowrap shrink-0">
-                            <Lock className="w-3 h-3" />
-                            1세대 조건 필요
-                          </span>
-                        )}
-                      </div>
-
-                      {/* 1st-Gen Mandatory Checkboxes */}
-                      <div className="grid grid-cols-1 @sm:grid-cols-2 gap-1.5">
-                        {req.checks.map((chk) => (
-                          <button
-                            key={chk.heroId}
-                            type="button"
-                            onClick={() => inspectHero(chk.heroId)}
-                            className={`px-2 py-1.5 rounded border text-[10.5px] flex items-center justify-between gap-1 text-left cursor-pointer hover:border-[#D4A853] transition-colors ${
-                              chk.passed
-                                ? 'bg-[#15251B] border-[#3F8E62] text-[#86EFAC]'
-                                : 'bg-[#14100B] border-[#3A2D20] text-[#CBB89A]'
-                            }`}
-                          >
-                            <span className="font-bold truncate flex items-center gap-1">
-                              {chk.passed && <CheckCircle2 className="w-3 h-3 shrink-0" />}
-                              {chk.heroName}
-                            </span>
-                            <span className="font-mono-num shrink-0">
-                              {!chk.owned
-                                ? '미등용'
-                                : `Lv.${chk.level}/${lin.requiredParentLevel} · ${getPromotionLabel(
-                                    chk.tier
-                                  )} · 호감 ${chk.affection}/${lin.requiredAffection}`}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-
-                      {/* Unlock or Child Training Action */}
-                      {child?.unlocked ? (
-                        <div className="pt-2 border-t border-[#3E3022] flex flex-wrap items-center justify-between gap-2">
-                          <div className="text-[11px] font-mono-num text-[#DFCAA2]">
-                            계승 스탯: 무 {inherited.str} · 지 {inherited.int} · 통 {inherited.ldr} · 민{' '}
-                            {inherited.agi}
-                          </div>
-                          <button
-                            type="button"
-                            disabled={
-                              !onTrainFamilyChild ||
-                              child.level >= 30 ||
-                              gold < trainGoldCost ||
-                              stones < trainStoneCost
-                            }
-                            onClick={() => {
-                              if (!onTrainFamilyChild) return;
-                              setFamilyFeedback(onTrainFamilyChild(lin.id).message);
-                            }}
-                            className={`px-3 py-1.5 rounded text-xs font-bold whitespace-nowrap shrink-0 ${
-                              child.level >= 30
-                                ? 'bg-[#193324] border border-[#4CA97E] text-[#86EFAC] cursor-default'
-                                : gold >= trainGoldCost && stones >= trainStoneCost && onTrainFamilyChild
-                                ? 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] text-[#17110A] cursor-pointer shadow'
-                                : 'bg-[#17120D] border border-[#3B2E21] text-[#7D6C58] cursor-not-allowed'
-                            }`}
-                          >
-                            {child.level >= 30
-                              ? '성인 전승 완성 (Lv.30)'
-                              : `아이 훈육 +1Lv (은화 ${trainGoldCost} · 수련석 ${trainStoneCost})`}
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="pt-2 border-t border-[#3E3022] flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-[10.5px] text-[#9E8E78]">
-                            필수: Lv.{lin.requiredParentLevel} · {getPromotionLabel(lin.requiredParentTier)} 이상 · 친화{' '}
-                            {lin.requiredAffection}
-                          </span>
-                          <button
-                            type="button"
-                            disabled={!req.metAll || !onUnlockFamilyChild || gold < 500}
-                            onClick={() => {
-                              if (!onUnlockFamilyChild) return;
-                              setFamilyFeedback(onUnlockFamilyChild(lin.id).message);
-                            }}
-                            className={`px-3 py-1.5 rounded text-xs font-bold whitespace-nowrap shrink-0 ${
-                              req.metAll && gold >= 500 && onUnlockFamilyChild
-                                ? 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] text-[#17110A] cursor-pointer shadow'
-                                : 'bg-[#17120D] border border-[#3B2E21] text-[#7D6C58] cursor-not-allowed'
-                            }`}
-                          >
-                            2세 해금 (은화 500)
-                          </button>
-                        </div>
-                      )}
-                    </div>
+                      <Icon className="w-3.5 h-3.5" />
+                      {tab.label}
+                    </button>
                   );
                 })}
               </div>
+
+              {/* SUB-TAB 1: 10x12 CONQUEST GRID BOARD */}
+              {unionSubTab === 'BOARD' && (
+                <div className="space-y-3">
+                  {/* Preset + Auto-Fill + Inner Quadrant Swap + Rotation Controls */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-[#130E0A] border border-[#3E2F21]">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {presetIds.map((pid, idx) => {
+                        const preset = liveChronicle.presets?.[pid];
+                        const active = (liveChronicle.activePresetId ?? 'preset_1') === pid;
+                        return (
+                          <button
+                            key={pid}
+                            type="button"
+                            onClick={() => {
+                              if (!onSwitchUnionPreset) return;
+                              setFamilyFeedback(onSwitchUnionPreset(pid).message);
+                            }}
+                            className={`px-2.5 py-1 rounded border text-[11px] font-bold cursor-pointer ${
+                              active
+                                ? 'bg-[#382917] border-[#F5D689] text-[#F5D689]'
+                                : 'bg-[#1B150E] border-[#3F3122] text-[#B8A68B] hover:text-white'
+                            }`}
+                          >
+                            프리셋 {idx + 1} ({preset?.placements.length ?? 0})
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        disabled={!onAutoFillUnionGrid}
+                        onClick={() => {
+                          if (!onAutoFillUnionGrid) return;
+                          setFamilyFeedback(onAutoFillUnionGrid().message);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#213B27] border border-[#54B974] text-[11px] font-bold text-[#86EFAC] hover:bg-[#294B31] cursor-pointer"
+                      >
+                        <Wand2 className="w-3 h-3" />
+                        원클릭 자동 배치
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] text-[#C5B49C]">내부 구역 교체:</span>
+                      {activePreset.innerOrder.map((statId, qIdx) => {
+                        const meta = UNION_ZONE_META[statId];
+                        const isSwapPick = swapQuadrantIdx === qIdx;
+                        return (
+                          <button
+                            key={`${qIdx}-${statId}`}
+                            type="button"
+                            onClick={() => {
+                              if (swapQuadrantIdx === null) {
+                                setSwapQuadrantIdx(qIdx);
+                                return;
+                              }
+                              if (swapQuadrantIdx === qIdx) {
+                                setSwapQuadrantIdx(null);
+                                return;
+                              }
+                              if (onSwapUnionInnerSectors) {
+                                setFamilyFeedback(onSwapUnionInnerSectors(swapQuadrantIdx, qIdx).message);
+                              }
+                              setSwapQuadrantIdx(null);
+                            }}
+                            className={`px-2 py-0.5 rounded border text-[10.5px] font-bold cursor-pointer ${
+                              isSwapPick
+                                ? 'bg-[#3D2D1B] border-[#F5D689] text-[#F5D689]'
+                                : 'bg-[#1B150E] border-[#4B392A] text-[#DFCAA2]'
+                            }`}
+                            title="클릭 후 다른 내부 구역을 클릭하면 위치가 교체됩니다"
+                          >
+                            {meta.shortLabel}
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => setUnionBlockRotation((prev) => ((prev + 1) % 4) as 0 | 1 | 2 | 3)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#1E293B] border border-[#60A5FA]/60 text-[10.5px] font-bold text-[#BAE0FF] cursor-pointer"
+                      >
+                        <RotateCw className="w-3 h-3" />
+                        회전 {unionBlockRotation * 90}°
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Interactive 10x12 Grid + Raider Roster */}
+                  <div className="grid grid-cols-1 @xl:grid-cols-12 gap-3">
+                    <div className="@xl:col-span-7 space-y-2">
+                      {selectedMemberInfo && (
+                        <div className="px-2.5 py-1.5 rounded bg-[#1E2430] border border-[#60A5FA]/60 text-[11px] text-[#DCEBFF] flex items-center justify-between gap-2">
+                          <span>
+                            선택됨: <strong>[{selectedMemberInfo.grade}] {selectedMemberInfo.name}</strong> ({selectedMemberInfo.shape.length}칸 · 보드 빈 칸 클릭 시 배치)
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedUnionMemberId(null)}
+                            className="text-[10.5px] px-1.5 py-0.5 rounded bg-[#131822] border border-[#475569] cursor-pointer"
+                          >
+                            선택 해제
+                          </button>
+                        </div>
+                      )}
+
+                      <div
+                        className="p-2 rounded-lg bg-[#0F0B08] border border-[#4B392A]"
+                        onMouseLeave={() => setHoveredGridCell(null)}
+                      >
+                        <div className="grid grid-cols-12 gap-0.5">
+                          {Array.from({ length: UNION_GRID_ROWS }).map((_, r) =>
+                            Array.from({ length: UNION_GRID_COLS }).map((__, c) => {
+                              const zone = getGridZoneAtCell(r, c, activePreset.innerOrder);
+                              const meta = UNION_ZONE_META[zone];
+                              const unlocked = isGridZoneUnlocked(
+                                zone,
+                                unionEval.currentRank.unlockedOuterTier
+                              );
+                              const occupant = cellOccupantMap.get(`${r},${c}`);
+                              const isPreview = previewCellSet.has(`${r},${c}`);
+                              const isInner = r >= 2 && r <= 7 && c >= 3 && c <= 8;
+
+                              return (
+                                <button
+                                  key={`${r}-${c}`}
+                                  type="button"
+                                  onMouseEnter={() => setHoveredGridCell([r, c])}
+                                  onClick={() => {
+                                    if (selectedUnionMemberId && onPlaceUnionMemberOnGrid) {
+                                      const res = onPlaceUnionMemberOnGrid(
+                                        selectedUnionMemberId,
+                                        r,
+                                        c,
+                                        unionBlockRotation
+                                      );
+                                      setFamilyFeedback(res.message);
+                                      if (res.ok) setSelectedUnionMemberId(null);
+                                      return;
+                                    }
+                                    if (occupant && onRemoveUnionGridMember) {
+                                      setFamilyFeedback(onRemoveUnionGridMember(occupant.memberId).message);
+                                    }
+                                  }}
+                                  title={`${meta.name} (${meta.perCellLabel})${occupant ? ` · 배치됨: ${occupant.name} (클릭 시 해제)` : unlocked ? '' : ' · 미개방'}`}
+                                  className={`aspect-square rounded-[2px] border text-[8.5px] font-bold flex items-center justify-center transition-all cursor-pointer select-none ${
+                                    isInner ? 'ring-1 ring-inset ring-white/10' : ''
+                                  } ${
+                                    !unlocked
+                                      ? 'opacity-35 bg-[#120E0B] border-[#2A2017]'
+                                      : occupant
+                                      ? 'text-[#0E0A07] border-white/50 shadow-sm'
+                                      : isPreview
+                                      ? previewCheck?.ok
+                                        ? 'bg-[#22C55E]/60 border-[#86EFAC]'
+                                        : 'bg-[#EF4444]/60 border-[#FCA5A5]'
+                                      : 'hover:brightness-125 border-[#3A2D21]'
+                                  }`}
+                                  style={
+                                    occupant
+                                      ? { backgroundColor: occupant.color }
+                                      : unlocked && !isPreview
+                                      ? { backgroundColor: `${meta.accentColor}1E` }
+                                      : undefined
+                                  }
+                                >
+                                  {occupant ? occupant.name.slice(0, 1) : !unlocked ? '·' : ''}
+                                </button>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Zone Occupancy Chips */}
+                      <div className="grid grid-cols-3 @sm:grid-cols-4 gap-1.5">
+                        {ALL_ZONE_IDS.map((zid) => {
+                          const meta = UNION_ZONE_META[zid];
+                          const count = unionEval.zoneCellCounts[zid] ?? 0;
+                          const unlocked = isGridZoneUnlocked(zid, unionEval.currentRank.unlockedOuterTier);
+                          return (
+                            <div
+                              key={zid}
+                              className={`px-2 py-1 rounded border text-[10px] flex items-center justify-between gap-1 ${
+                                unlocked
+                                  ? 'bg-[#140F0B] border-[#3F3122]'
+                                  : 'bg-[#100C09] border-[#292018] opacity-55'
+                              }`}
+                            >
+                              <span className="font-bold truncate" style={{ color: meta.accentColor }}>
+                                {meta.shortLabel}
+                              </span>
+                              <span className="font-mono-num text-[#DFCAA2]">
+                                {unlocked ? `${count}칸` : '잠금'}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Raider Roster & Card Passives */}
+                    <div className="@xl:col-span-5 rounded-lg bg-[#130E0A] border border-[#4B392A] p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-extrabold text-[#F5D689]">공격대원 · 블록 & 카드 효과</div>
+                          <div className="text-[10.5px] text-[#B8A68B]">
+                            대원 선택 후 10×12 보드에 직접 배치하거나 자동 배치를 사용하세요.
+                          </div>
+                        </div>
+                        <span className="text-[10.5px] font-mono-num text-[#F5D689] shrink-0">
+                          {unionEval.totalAssignedCount}/{unionEval.maxBoardSlots}
+                        </span>
+                      </div>
+
+                      <div className="relative">
+                        <Search className="w-3 h-3 text-[#A8947A] absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="text"
+                          value={familyMemberSearch}
+                          onChange={(e) => setFamilyMemberSearch(e.target.value)}
+                          placeholder="장수·2세·등급(SSS)·효과 검색..."
+                          className="w-full pl-6 pr-6 py-1 rounded bg-[#18120C] border border-[#443325] text-[11px] text-[#FFF3D6] placeholder:text-[#7D6C58] outline-none focus:border-[#D4A853]"
+                        />
+                        {familyMemberSearch && (
+                          <button
+                            type="button"
+                            onClick={() => setFamilyMemberSearch('')}
+                            className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[#A8947A] hover:text-white cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="max-h-[320px] overflow-y-auto space-y-1.5 pr-1">
+                        {filteredMembers.map((info) => {
+                          const isPlaced = placedMemberMap.has(info.memberId);
+                          const isSelected = selectedUnionMemberId === info.memberId;
+                          const gradeColor = UNION_RAIDER_GRADE_COLORS[info.grade];
+                          const rotShape = rotateBlockCells(info.shape, isSelected ? unionBlockRotation : 0);
+                          const maxR = Math.max(...rotShape.map(([r]) => r), 0);
+                          const maxC = Math.max(...rotShape.map(([, c]) => c), 0);
+                          const cellSet = new Set(rotShape.map(([r, c]) => `${r},${c}`));
+
+                          return (
+                            <div
+                              key={info.memberId}
+                              className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded border text-xs transition-colors ${
+                                isSelected
+                                  ? 'bg-[#2B2014] border-[#F5D689]'
+                                  : isPlaced
+                                  ? 'bg-[#19231B] border-[#4CA97E]/60'
+                                  : 'bg-[#17120D] border-[#3B2E21]'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                {/* Mini Tetromino Preview */}
+                                <div className="w-7 h-7 rounded bg-[#0E0A07] border border-[#3E3022] flex items-center justify-center shrink-0">
+                                  <div
+                                    className="grid gap-[1px]"
+                                    style={{ gridTemplateColumns: `repeat(${maxC + 1}, 5px)` }}
+                                  >
+                                    {Array.from({ length: maxR + 1 }).map((_, r) =>
+                                      Array.from({ length: maxC + 1 }).map((__, c) => (
+                                        <span
+                                          key={`${r}-${c}`}
+                                          className="w-[5px] h-[5px] rounded-[1px]"
+                                          style={{
+                                            backgroundColor: cellSet.has(`${r},${c}`)
+                                              ? gradeColor
+                                              : 'transparent',
+                                          }}
+                                        />
+                                      ))
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <span
+                                      className="px-1 rounded text-[9.5px] font-black text-[#0F0B08]"
+                                      style={{ backgroundColor: gradeColor }}
+                                    >
+                                      {info.grade}
+                                    </span>
+                                    <span className="font-bold text-[#F3E7D2] truncate">
+                                      {info.isChild ? `[2세] ${info.name}` : info.name}
+                                    </span>
+                                  </div>
+                                  <div className="text-[10px] text-[#B8A68B] truncate">{info.cardEffectLabel}</div>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setSelectedUnionMemberId((prev) =>
+                                      prev === info.memberId ? null : info.memberId
+                                    )
+                                  }
+                                  className={`px-2 py-0.5 rounded border text-[10.5px] font-bold cursor-pointer ${
+                                    isSelected
+                                      ? 'bg-[#D4A853] border-[#F5D689] text-[#140E08]'
+                                      : 'bg-[#243242] border-[#60A5FA]/60 text-[#BAE0FF]'
+                                  }`}
+                                >
+                                  {isSelected ? '배치중' : isPlaced ? '이동' : '배치'}
+                                </button>
+                                {isPlaced && (
+                                  <button
+                                    type="button"
+                                    disabled={!onRemoveUnionGridMember}
+                                    onClick={() => {
+                                      if (!onRemoveUnionGridMember) return;
+                                      setFamilyFeedback(onRemoveUnionGridMember(info.memberId).message);
+                                    }}
+                                    className="px-1.5 py-0.5 rounded bg-[#3A1E1B] border border-[#E05A47]/60 text-[10.5px] font-bold text-[#FFB4A8] cursor-pointer"
+                                  >
+                                    해제
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* SUB-TAB 2: UNION ARTIFACT */}
+              {unionSubTab === 'ARTIFACT' && (
+                <div className="space-y-3">
+                  <div className="p-3 rounded-lg bg-[#130E0A] border border-[#4B392A] flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-black text-[#F5D689]">
+                        유니온 아티팩트 Lv.{unionEval.artifactEval.level}
+                      </div>
+                      <div className="text-[11px] text-[#C5B49C]">
+                        사방신 수정 4종을 유니온 코인으로 성장시켜 공/책·치피·방무·보공 등 핵심 전력을 누적 획득합니다.
+                      </div>
+                    </div>
+                    <div className="text-xs font-mono-num text-[#93C5FD]">
+                      아티팩트 EXP {unionEval.artifactEval.exp} / {unionEval.artifactEval.nextLevelExp}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 @md:grid-cols-2 gap-3">
+                    {unionEval.artifactEval.crystals.map((crys) => {
+                      const cost = getArtifactCrystalUpgradeCost(crys.level);
+                      return (
+                        <div
+                          key={crys.id}
+                          className="p-3 rounded-xl bg-[#140F0B] border border-[#5B4532] space-y-2.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-black text-[#F7E6C4]">{crys.name}</span>
+                            <span className="px-2 py-0.5 rounded bg-[#1E293B] border border-[#60A5FA]/60 text-[11px] font-mono-num font-bold text-[#93C5FD]">
+                              Lv.{crys.level} / 5
+                            </span>
+                          </div>
+                          <div className="space-y-1">
+                            {crys.stats.map((st) => {
+                              const def = UNION_ARTIFACT_STAT_DEFS[st];
+                              return (
+                                <div
+                                  key={st}
+                                  className="px-2 py-1 rounded bg-[#1B150E] border border-[#3E2F21] text-[11px] flex items-center justify-between"
+                                >
+                                  <span className="text-[#DFCAA2]">{def.label}</span>
+                                  <span className="font-mono-num text-[#86EFAC]">{def.perPointLabel}</span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                          <button
+                            type="button"
+                            disabled={!onUpgradeUnionArtifactCrystal || cost === null || unionCoins < cost}
+                            onClick={() => {
+                              if (!onUpgradeUnionArtifactCrystal) return;
+                              setFamilyFeedback(onUpgradeUnionArtifactCrystal(crys.id).message);
+                            }}
+                            className={`w-full py-1.5 rounded text-xs font-bold ${
+                              cost === null
+                                ? 'bg-[#193324] border border-[#4CA97E] text-[#86EFAC] cursor-default'
+                                : unionCoins >= cost && onUpgradeUnionArtifactCrystal
+                                ? 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] text-[#17110A] cursor-pointer shadow'
+                                : 'bg-[#17120D] border border-[#3B2E21] text-[#7D6C58] cursor-not-allowed'
+                            }`}
+                          >
+                            {cost === null ? '수정 최고 단계 (Lv.5)' : `수정 강화 (유니온 코인 ${cost})`}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* SUB-TAB 3: UNION CHAMPIONS */}
+              {unionSubTab === 'CHAMPION' && (
+                <div className="space-y-3">
+                  <div className="p-3 rounded-lg bg-[#130E0A] border border-[#4B392A] flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-black text-[#F5D689]">
+                        유니온 챔피언 & 휘장 (개방 {unionEval.currentRank.championSlots}/6 슬롯)
+                      </div>
+                      <div className="text-[11px] text-[#C5B49C]">
+                        정예 장수를 챔피언으로 임명하고 챔피언 휘장을 강화하면 전군 보공·방무·치피가 대폭 상승합니다.
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 @md:grid-cols-2 @xl:grid-cols-3 gap-3">
+                    {unionEval.championEval.slots.map((slot) => {
+                      const badgeCost = getChampionBadgeUpgradeCost(slot.badgeLevel);
+                      const gradeColor = slot.grade ? UNION_RAIDER_GRADE_COLORS[slot.grade] : '#64748B';
+                      return (
+                        <div
+                          key={slot.slotIndex}
+                          className={`p-3 rounded-xl border space-y-2.5 ${
+                            slot.unlocked
+                              ? 'bg-[#15110C] border-[#6E5333]'
+                              : 'bg-[#100D0A] border-[#2E241A] opacity-65'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-black text-[#F5D689]">
+                              챔피언 슬롯 #{slot.slotIndex + 1}
+                            </span>
+                            {slot.grade ? (
+                              <span
+                                className="px-2 py-0.5 rounded text-[10.5px] font-black text-[#0F0B08]"
+                                style={{ backgroundColor: gradeColor }}
+                              >
+                                {slot.grade} · 휘장 Lv.{slot.badgeLevel}
+                              </span>
+                            ) : (
+                              <span className="text-[10.5px] text-[#9D8B72]">
+                                {slot.unlocked ? '미지정' : '잠금'}
+                              </span>
+                            )}
+                          </div>
+
+                          {slot.unlocked ? (
+                            <>
+                              <select
+                                value={slot.heroId ?? ''}
+                                disabled={!onAssignUnionChampion}
+                                onChange={(e) => {
+                                  if (!onAssignUnionChampion) return;
+                                  setFamilyFeedback(
+                                    onAssignUnionChampion(slot.slotIndex, e.target.value || null).message
+                                  );
+                                }}
+                                className="w-full px-2 py-1.5 rounded bg-[#1B150E] border border-[#4B392A] text-xs text-[#FFF3D6] outline-none focus:border-[#D4A853]"
+                              >
+                                <option value="">-- 챔피언 장수 선택 --</option>
+                                {recruitedIds.map((hid) => {
+                                  const tpl = HERO_TEMPLATES[hid];
+                                  const h = roster[hid];
+                                  if (!tpl || !h) return null;
+                                  return (
+                                    <option key={hid} value={hid}>
+                                      {tpl.name} (Lv.{h.level})
+                                    </option>
+                                  );
+                                })}
+                              </select>
+                              <div className="text-[11px] text-[#DFCAA2]">{slot.insigniaLabel}</div>
+                              <button
+                                type="button"
+                                disabled={
+                                  !onUpgradeUnionChampionBadge ||
+                                  !slot.heroId ||
+                                  badgeCost === null ||
+                                  unionCoins < badgeCost
+                                }
+                                onClick={() => {
+                                  if (!onUpgradeUnionChampionBadge) return;
+                                  setFamilyFeedback(onUpgradeUnionChampionBadge(slot.slotIndex).message);
+                                }}
+                                className={`w-full py-1.5 rounded text-xs font-bold ${
+                                  badgeCost === null
+                                    ? 'bg-[#193324] border border-[#4CA97E] text-[#86EFAC] cursor-default'
+                                    : slot.heroId && unionCoins >= badgeCost && onUpgradeUnionChampionBadge
+                                    ? 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] text-[#17110A] cursor-pointer shadow'
+                                    : 'bg-[#17120D] border border-[#3B2E21] text-[#7D6C58] cursor-not-allowed'
+                                }`}
+                              >
+                                {badgeCost === null
+                                  ? '최고 휘장 단계 (Lv.5)'
+                                  : `휘장 강화 Lv.${slot.badgeLevel}→${slot.badgeLevel + 1} (${badgeCost}코인)`}
+                              </button>
+                            </>
+                          ) : (
+                            <div className="text-[11px] text-[#9D8B72] py-3">
+                              유니온 등급 승급 시 개방됩니다.
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* SUB-TAB 4: UNION COIN SHOP */}
+              {unionSubTab === 'SHOP' && (
+                <div className="grid grid-cols-1 @md:grid-cols-2 @xl:grid-cols-3 gap-3">
+                  {UNION_COIN_SHOP_ITEMS.map((item) => {
+                    const boughtCount = liveChronicle.unionShopPurchases?.[item.id] ?? 0;
+                    const canBuy = unionCoins >= item.coinCost && Boolean(onBuyUnionShopItem);
+                    return (
+                      <div
+                        key={item.id}
+                        className="p-3 rounded-xl bg-[#140F0B] border border-[#5B4532] flex flex-col justify-between gap-2.5"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-black text-[#F7E6C4]">{item.name}</span>
+                            <span className="text-[10.5px] font-mono-num text-[#B8A68B]">
+                              누적 {boughtCount}회
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[#DFCAA2] mt-1">{item.subtitle}</p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!canBuy}
+                          onClick={() => {
+                            if (!onBuyUnionShopItem) return;
+                            setFamilyFeedback(onBuyUnionShopItem(item.id).message);
+                          }}
+                          className={`w-full py-1.5 rounded text-xs font-bold ${
+                            canBuy
+                              ? 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] text-[#17110A] cursor-pointer shadow'
+                              : 'bg-[#17120D] border border-[#3B2E21] text-[#7D6C58] cursor-not-allowed'
+                          }`}
+                        >
+                          교환하기 ({item.coinCost} 유니온 코인)
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* SUB-TAB 5: 1ST-GEN LINEAGE & 2ND-GEN CHILD RAISING */}
+              {unionSubTab === 'LINEAGE' && (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4E3B29] pb-2">
+                    <div>
+                      <h2 className="text-sm @2xl:text-base font-bold text-[#F7E6C4]">
+                        가문 연대기 · 2세 아이 육성 (1세대 필수 육성 조건)
+                      </h2>
+                      <p className="text-[11px] text-[#C5B49C] mt-0.5">
+                        각 가문의 1세대 부모 장수를 지정 레벨·등급·친화도까지 성장시켜야만 2세 후계를 해금하고 유니온 전력을 키울 수 있습니다.
+                      </p>
+                    </div>
+                    <span className="text-[11px] font-mono-num text-[#DFCAA2]">
+                      은화 {gold.toLocaleString()} · 수련석 {stones} · 위명 {fameAmt}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 @lg:grid-cols-2 gap-3">
+                    {FAMILY_LINEAGES.map((lin) => {
+                      const req = checkLineageFirstGenRequirements(lin, { roster });
+                      const child = liveChronicle.children?.[lin.id];
+                      const portraitTpl = HERO_TEMPLATES[lin.portraitHeroId];
+                      const inherited = computeChildInheritedStats(
+                        lin,
+                        { roster },
+                        child?.level ?? 1,
+                        child?.stage ?? 0
+                      );
+                      const trainGoldCost = 250 + (child?.level ?? 1) * 60;
+                      const trainStoneCost = 2 + Math.floor((child?.level ?? 1) / 4);
+
+                      return (
+                        <div
+                          key={lin.id}
+                          className={`p-3 rounded-xl border space-y-2.5 ${
+                            child?.unlocked
+                              ? 'bg-[#1D241C] border-[#54B974]/60'
+                              : req.metAll
+                              ? 'bg-[#261D13] border-[#E5BC66]'
+                              : 'bg-[#15110C] border-[#3F3122]'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2.5">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              {portraitTpl && (
+                                <HeroPortrait
+                                  src={resolveHeroPortraitUrl(roster[portraitTpl.id] ?? portraitTpl.id, {
+                                    inventory: saveSnapshot?.inventory,
+                                    specialRegiments: saveSnapshot?.specialRegiments,
+                                    fallbackUrl: portraitTpl.portraitUrl,
+                                  })}
+                                  name={lin.childDefaultName}
+                                  element={portraitTpl.element}
+                                  size="sm"
+                                  title={`${portraitTpl.name} 상세 보기`}
+                                  onClick={() => inspectHero(portraitTpl.id)}
+                                />
+                              )}
+                              <div className="min-w-0">
+                                <div className="text-xs font-black text-[#F7E6C4] truncate">
+                                  [{lin.hanja}] {lin.houseName}
+                                </div>
+                                <div className="text-xs font-bold text-[#E5BC66] mt-0.5">
+                                  후계: {child?.name ?? lin.childDefaultName} · {lin.specialtyLabel}
+                                </div>
+                                <div className="text-[10.5px] text-[#B8A68B] mt-0.5">{lin.unionBonusNote}</div>
+                              </div>
+                            </div>
+
+                            {child?.unlocked ? (
+                              <div className="flex flex-col items-end gap-1 shrink-0">
+                                <span className="px-2 py-0.5 rounded bg-[#183524] border border-[#4CA97E] text-[10.5px] font-mono-num font-bold text-[#86EFAC] whitespace-nowrap">
+                                  Lv.{child.level} · {CHILD_STAGE_NAMES[child.stage]}
+                                </span>
+                                <span className="px-1.5 py-0.5 rounded bg-[#152033] border border-[#4F94D4]/60 text-[10.5px] font-bold text-[#93C5FD] whitespace-nowrap">
+                                  태학 {TAEHAK_CURRICULA[child.curriculumId ?? 'MARTIAL_DRILL']?.name ?? '무예 실전반'} · {child.scholarRank ?? 0}품
+                                </span>
+                              </div>
+                            ) : req.metAll ? (
+                              <span className="px-2 py-0.5 rounded bg-[#3A2B14] border border-[#E5BC66] text-[10.5px] font-bold text-[#F5D689] whitespace-nowrap shrink-0">
+                                해금 가능
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#1F1914] border border-[#4D3D2D] text-[10.5px] font-bold text-[#A6957E] whitespace-nowrap shrink-0">
+                                <Lock className="w-3 h-3" />
+                                1세대 조건 필요
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="grid grid-cols-1 @sm:grid-cols-2 gap-1.5">
+                            {req.checks.map((chk) => (
+                              <button
+                                key={chk.heroId}
+                                type="button"
+                                onClick={() => inspectHero(chk.heroId)}
+                                className={`px-2 py-1.5 rounded border text-[10.5px] flex items-center justify-between gap-1 text-left cursor-pointer hover:border-[#D4A853] transition-colors ${
+                                  chk.passed
+                                    ? 'bg-[#15251B] border-[#3F8E62] text-[#86EFAC]'
+                                    : 'bg-[#14100B] border-[#3A2D20] text-[#CBB89A]'
+                                }`}
+                              >
+                                <span className="font-bold truncate flex items-center gap-1">
+                                  {chk.passed && <CheckCircle2 className="w-3 h-3 shrink-0" />}
+                                  {chk.heroName}
+                                </span>
+                                <span className="font-mono-num shrink-0">
+                                  {!chk.owned
+                                    ? '미등용'
+                                    : `Lv.${chk.level}/${lin.requiredParentLevel} · ${getPromotionLabel(
+                                        chk.tier
+                                      )} · 호감 ${chk.affection}/${lin.requiredAffection}`}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+
+                          {child?.unlocked ? (
+                            <div className="pt-2 border-t border-[#3E3022] flex flex-wrap items-center justify-between gap-2">
+                              <div className="text-[11px] font-mono-num text-[#DFCAA2]">
+                                계승 스탯: 무 {inherited.str} · 지 {inherited.int} · 통 {inherited.ldr} · 민{' '}
+                                {inherited.agi}
+                              </div>
+                              <button
+                                type="button"
+                                disabled={
+                                  !onTrainFamilyChild ||
+                                  child.level >= 30 ||
+                                  gold < trainGoldCost ||
+                                  stones < trainStoneCost
+                                }
+                                onClick={() => {
+                                  if (!onTrainFamilyChild) return;
+                                  setFamilyFeedback(onTrainFamilyChild(lin.id).message);
+                                }}
+                                className={`px-3 py-1.5 rounded text-xs font-bold whitespace-nowrap shrink-0 ${
+                                  child.level >= 30
+                                    ? 'bg-[#193324] border border-[#4CA97E] text-[#86EFAC] cursor-default'
+                                    : gold >= trainGoldCost && stones >= trainStoneCost && onTrainFamilyChild
+                                    ? 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] text-[#17110A] cursor-pointer shadow'
+                                    : 'bg-[#17120D] border border-[#3B2E21] text-[#7D6C58] cursor-not-allowed'
+                                }`}
+                              >
+                                {child.level >= 30
+                                  ? '성인 전승 완성 (Lv.30)'
+                                  : `아이 훈육 +1Lv (은화 ${trainGoldCost} · 수련석 ${trainStoneCost})`}
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="pt-2 border-t border-[#3E3022] flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[10.5px] text-[#9E8E78]">
+                                필수: Lv.{lin.requiredParentLevel} · {getPromotionLabel(lin.requiredParentTier)} 이상 · 친화{' '}
+                                {lin.requiredAffection}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={!req.metAll || !onUnlockFamilyChild || gold < 500}
+                                onClick={() => {
+                                  if (!onUnlockFamilyChild) return;
+                                  setFamilyFeedback(onUnlockFamilyChild(lin.id).message);
+                                }}
+                                className={`px-3 py-1.5 rounded text-xs font-bold whitespace-nowrap shrink-0 ${
+                                  req.metAll && gold >= 500 && onUnlockFamilyChild
+                                    ? 'bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] text-[#17110A] cursor-pointer shadow'
+                                    : 'bg-[#17120D] border border-[#3B2E21] text-[#7D6C58] cursor-not-allowed'
+                                }`}
+                              >
+                                2세 해금 (은화 500)
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         );

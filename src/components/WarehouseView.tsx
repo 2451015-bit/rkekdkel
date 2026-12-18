@@ -1304,6 +1304,11 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                                   +{upLv}
                                 </span>
                               )}
+                              {(item.mythicEnhanceLevel ?? 0) > 0 && (
+                                <span className="absolute -bottom-1 -right-1 px-1 py-0.5 rounded bg-[#581C87] border border-[#F9A8D4] text-[9px] font-mono-num font-black text-[#FCE7F3] leading-none shadow">
+                                  극{item.mythicEnhanceLevel}
+                                </span>
+                              )}
                             </button>
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center justify-between gap-2">

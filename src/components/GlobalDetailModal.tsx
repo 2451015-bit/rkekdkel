@@ -173,8 +173,10 @@ const STAT_LABEL_KO: Record<string, string> = {
   atk: '물리공격',
   mag: '책략위력',
   def: '방어력',
+  magDef: '마법방어',
   hp: '병력',
   crit: '치명타',
+  critDmgPct: '치명타피해',
   evade: '회피',
   move: '이동',
   startSp: '개전 SP',
@@ -200,6 +202,7 @@ const MASTER_TREASURE_SLOT_ART: Record<MasterTreasureSlotId, string> = {
   myeonggeom: '/src/assets/images/wpn_twin_swords_1795913693188.jpg',
   gitteol: SUPPLY_ART.flagHeavyCav,
   bomu: '/src/assets/images/arm_xuanhuang_sacred_plate_1797000110729.jpg',
+  mokgeori: SUPPLY_ART.jadeSeal,
 };
 
 function makePreviewHeroInstance(heroId: string): HeroInstance {
@@ -869,6 +872,7 @@ export const GlobalDetailModal: React.FC = () => {
                                 >
                                   {itemTpl.name}
                                   {(inst.upgradeLevel ?? 0) > 0 ? ` +${inst.upgradeLevel}` : ''}
+                                  {(inst.mythicEnhanceLevel ?? 0) > 0 ? ` [극한+${inst.mythicEnhanceLevel}]` : ''}
                                 </div>
                               </div>
                             </button>
@@ -1484,6 +1488,11 @@ export const GlobalDetailModal: React.FC = () => {
                       {upgradeLv > 0 && (
                         <span className="px-2 py-0.5 rounded bg-[#4A3316] border border-[#E5BC66] text-[10.5px] font-black text-[#FFE08A]">
                           +{upgradeLv} 제련
+                        </span>
+                      )}
+                      {(inst?.mythicEnhanceLevel ?? 0) > 0 && (
+                        <span className="px-2 py-0.5 rounded bg-[#5C1A16] border border-[#FCA5A5] text-[10.5px] font-black text-[#FECACA]">
+                          극한 +{inst?.mythicEnhanceLevel}
                         </span>
                       )}
                       {tpl.craftOnly && (

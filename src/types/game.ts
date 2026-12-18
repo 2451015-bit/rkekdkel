@@ -157,6 +157,7 @@ export interface DerivedStats {
   masterEmblemWoundedReturnPct?: number; // 명장 증표 부상 환원 보정 (%)
   defPiercePct?: number; // 탈리스만·명장 증표 방어 관통 (%)
   counterDmgPct?: number; // 탈리스만·명장 증표 반격 피해 (%)
+  bossDmgPct?: number; // 유니온 보스 몬스터 피해 증가 (%)
 }
 
 export type FormationId =
@@ -345,7 +346,7 @@ export interface OrbDef {
 
 export type OrbBag = Record<OrbGrade, number>;
 
-export type MasterTreasureSlotId = 'myeonggeom' | 'gitteol' | 'bomu';
+export type MasterTreasureSlotId = 'myeonggeom' | 'gitteol' | 'bomu' | 'mokgeori';
 
 export type MasterTreasureMaterialId =
   | 'celestial_meteor_iron'
@@ -382,6 +383,8 @@ export interface MasterTreasureStats {
   counterDmgPct: number;
   lifestealPct: number;
   specialSkillPct: number;
+  magDef: number;
+  critDmgPct: number;
 }
 
 export interface MasterTreasureInstance {
@@ -813,6 +816,8 @@ export interface InventoryItem {
   instanceId: string;
   templateId: string;
   upgradeLevel: number;
+  mythicEnhanceLevel?: number; // 0..10 치소 신화 극한 강화 (파괴 없음)
+  mythicEnhanceFails?: number;
   inscription?: ItemInscriptionId;
   origin?: ItemOriginMeta;
 }
@@ -1254,6 +1259,65 @@ export type TrainingBattlefieldId =
   | 'tb_hegemon_thunder'
   | string;
 
+export type UnionRaiderGrade = 'B' | 'A' | 'S' | 'SS' | 'SSS';
+
+export type UnionInnerStatId = 'ATK' | 'MAG' | 'DEF' | 'HP';
+
+export type UnionOuterSectorId =
+  | 'CRIT_RATE'
+  | 'CRIT_DMG'
+  | 'DEF_PIERCE'
+  | 'BOSS_DMG'
+  | 'EVADE'
+  | 'MAG_DEF'
+  | 'DMG_RED'
+  | 'EXP_GOLD';
+
+export type UnionGridZoneId = UnionInnerStatId | UnionOuterSectorId;
+
+export interface UnionGridPlacement {
+  memberId: string;
+  row: number;
+  col: number;
+  rotation: 0 | 1 | 2 | 3;
+}
+
+export interface UnionPresetState {
+  id: string;
+  name: string;
+  innerOrder: [UnionInnerStatId, UnionInnerStatId, UnionInnerStatId, UnionInnerStatId];
+  placements: UnionGridPlacement[];
+}
+
+export type UnionArtifactStatId =
+  | 'ATK_MAG_PCT'
+  | 'CRIT_RATE'
+  | 'CRIT_DMG'
+  | 'DEF_PIERCE'
+  | 'BOSS_DMG'
+  | 'MAG_DEF'
+  | 'DMG_RED'
+  | 'GOLD_EXP';
+
+export interface UnionArtifactCrystalState {
+  id: string;
+  name: string;
+  level: number; // 1..5
+  stats: [UnionArtifactStatId, UnionArtifactStatId, UnionArtifactStatId];
+}
+
+export interface UnionArtifactState {
+  level: number;
+  exp: number;
+  crystals: UnionArtifactCrystalState[];
+}
+
+export interface UnionChampionSlotState {
+  slotIndex: number; // 0..5
+  heroId: string | null;
+  badgeLevel: number; // 0..5
+}
+
 export interface FamilyUnionBonuses {
   atkPct: number;
   magPct: number;
@@ -1267,6 +1331,9 @@ export interface FamilyUnionBonuses {
   stunAccuracyPct: number;
   stunResistPct: number;
   goldBonusPct: number;
+  defPiercePct: number;
+  bossDmgPct: number;
+  expBonusPct: number;
 }
 
 export interface FamilyChronicleState {
@@ -1274,6 +1341,14 @@ export interface FamilyChronicleState {
   unionBoardAssignments: Partial<Record<UnionSectorId, string[]>>;
   unionCoins: number;
   lastUnionSettleDay?: number;
+  activePresetId?: string;
+  presets?: Record<string, UnionPresetState>;
+  pendingRaidCoins?: number;
+  totalRaidCoinsClaimed?: number;
+  promotedRank?: number;
+  artifact?: UnionArtifactState;
+  champions?: UnionChampionSlotState[];
+  unionShopPurchases?: Record<string, number>;
 }
 
 export interface MissionDef {
@@ -1435,7 +1510,7 @@ export interface BattleUnit {
     counterDmgPct: number;
     lifestealPct: number;
     specialSkillPct: number;
-    resonanceTier: 0 | 2 | 3;
+    resonanceTier: 0 | 2 | 3 | 4;
   };
   transcendentTier?: 0 | 1 | 2 | 3;
   paladinVowId?: PaladinVowId;

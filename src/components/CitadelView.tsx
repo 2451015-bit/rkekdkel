@@ -508,6 +508,7 @@ interface CitadelViewProps {
   jinhaeNamMokCount?: number;
   jinhaeChangryongUpgraded?: boolean;
   onUpgradeJinhaeChangryong?: () => string;
+  onMythicEnhanceItem?: (instanceId: string) => { ok: boolean; success: boolean; message: string };
   onOpenPetModal?: () => void;
   compact?: boolean;
   compactLandscape?: boolean;
@@ -761,6 +762,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   jinhaeNamMokCount = 0,
   jinhaeChangryongUpgraded = false,
   onUpgradeJinhaeChangryong,
+  onMythicEnhanceItem,
   onOpenPetModal,
   compact = false,
   compactLandscape = false,
@@ -4240,6 +4242,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
               jinhaeNamMokCount={jinhaeNamMokCount}
               jinhaeChangryongUpgraded={jinhaeChangryongUpgraded}
               onUpgradeJinhaeChangryong={onUpgradeJinhaeChangryong}
+              onMythicEnhanceItem={onMythicEnhanceItem}
               onInspectTemplate={(tpl) => setCraftDetailTemplate(tpl)}
             />
           )}

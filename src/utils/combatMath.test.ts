@@ -98,10 +98,15 @@ import {
 import {
   FAMILY_LINEAGES,
   UNION_SECTORS,
+  autoFillUnionGrid,
+  canPlaceUnionBlock,
   checkLineageFirstGenRequirements,
   computeChildInheritedStats,
   createInitialFamilyChronicle,
   evaluateFamilyUnion,
+  evaluateUnionArtifact,
+  evaluateUnionChampions,
+  getUnionMemberBlockInfo,
 } from '../data/familyUnionData';
 import {
   ALL_SPECIAL_REGIMENTS,
@@ -279,8 +284,12 @@ import {
   getMasterTreasureEffectiveStats,
   getMasterTreasureEnhanceCost,
   getMasterTreasureSublimateInfo,
+  getMythicSpecialEnhanceBonuses,
+  getMythicSpecialEnhanceConfig,
   getSweepMasterTreasureDrops,
   isHighDifficultyMasterDropEligible,
+  isMythicSpecialEnhanceEligible,
+  MAX_MYTHIC_SPECIAL_ENHANCE,
   mergeMasterTreasureMaterials,
   rollMasterTreasureBattleDrops,
   dismantleAllNonLegendSkillBooks,
@@ -4552,7 +4561,7 @@ test('Citadel orb production, Shop orb gacha, hero orb stat boost, and Master tr
   // 5. Master UI treasure previews: 명검, 깃발, 보무 implemented via Citadel Master Forge
   assert.deepEqual(
     MASTER_TREASURE_PREVIEWS.map((t) => t.name),
-    ['명검', '깃발', '보무']
+    ['명검', '깃발', '보무', '목걸이']
   );
   for (const t of MASTER_TREASURE_PREVIEWS) {
     assert.equal(t.status, 'IMPLEMENTED');
@@ -4962,7 +4971,7 @@ test('Citadel Master Treasure Forge investment scaling, sublimation, resonance, 
   assert.equal(Object.keys(MASTER_TREASURE_MATERIALS).length, 4);
   assert.deepEqual(
     Object.values(MASTER_TREASURE_SLOT_DEFS).map((s) => s.slotId),
-    ['myeonggeom', 'gitteol', 'bomu']
+    ['myeonggeom', 'gitteol', 'bomu', 'mokgeori']
   );
 
   // 1. Citadel investment + building scaling improves quality & crafted stats
@@ -7505,4 +7514,162 @@ test('Overall balance pass enforces horse bonus caps, strict item rarity orderin
   // 4. Archer & Spearman class baseline uplift
   assert.ok((TROOP_CLASSES.archer.statBonuses.atkMult ?? 1) >= 1.14);
   assert.ok((TROOP_CLASSES.spearman.statBonuses.atkMult ?? 1) >= 1.05);
+});
+
+test('Master Treasure Necklace (mokgeori), Mythic Special Enhancement (ranged/intellect/armor-helmet-gauntlet), and 2026 Maple Union overhaul', () => {
+  // 1. Master Treasure Necklace ('mokgeori'): 마법방어 + 치명타 확률/피해 + 4부위 공명
+  const highBuildings: Record<BuildingId, number> = {
+    ...DEFAULT_BUILDINGS,
+    grand_citadel: 5,
+    imperial_forge: 5,
+    war_academy: 5,
+    book_hall: 5,
+    merchant_guild: 5,
+    war_shrine: 5,
+  };
+  const necklaceCraft = computeMasterTreasureForgeStats('mokgeori', highBuildings, 15);
+  assert.ok((necklaceCraft.stats.magDef ?? 0) >= 18);
+  assert.ok(necklaceCraft.stats.crit >= 6);
+  assert.ok((necklaceCraft.stats.critDmgPct ?? 0) >= 10);
+
+  const neckItem: MasterTreasureInstance = {
+    instanceId: 'mt_neck_1',
+    slotId: 'mokgeori',
+    name: necklaceCraft.name,
+    qualityTier: 5,
+    qualityLabel: '신화명품',
+    craftScore: 95,
+    enhancementLevel: 5,
+    craftedAtCitadelLevel: 30,
+    craftedForgeInvestment: 15,
+    stats: necklaceCraft.stats,
+  };
+  const neckEff = getMasterTreasureEffectiveStats(neckItem);
+  assert.ok((neckEff.magDef ?? 0) > (necklaceCraft.stats.magDef ?? 0));
+  assert.ok((neckEff.critDmgPct ?? 0) > (necklaceCraft.stats.critDmgPct ?? 0));
+
+  const swordItem: MasterTreasureInstance = {
+    ...neckItem,
+    instanceId: 'mt_sword_4pc',
+    slotId: 'myeonggeom',
+    stats: computeMasterTreasureForgeStats('myeonggeom', highBuildings, 15).stats,
+  };
+  const flagItem: MasterTreasureInstance = {
+    ...neckItem,
+    instanceId: 'mt_flag_4pc',
+    slotId: 'gitteol',
+    stats: computeMasterTreasureForgeStats('gitteol', highBuildings, 15).stats,
+  };
+  const sealItem: MasterTreasureInstance = {
+    ...neckItem,
+    instanceId: 'mt_seal_4pc',
+    slotId: 'bomu',
+    stats: computeMasterTreasureForgeStats('bomu', highBuildings, 15).stats,
+  };
+  const fullLoadout = evaluateMasterTreasureLoadout(
+    [swordItem, flagItem, sealItem, neckItem],
+    {
+      myeonggeom: swordItem.instanceId,
+      gitteol: flagItem.instanceId,
+      bomu: sealItem.instanceId,
+      mokgeori: neckItem.instanceId,
+    }
+  );
+  assert.equal(fullLoadout.equippedCount, 4);
+  assert.equal(fullLoadout.resonanceTier, 4);
+  assert.ok((fullLoadout.totals.magDef ?? 0) > 0);
+  assert.ok((fullLoadout.totals.critDmgPct ?? 0) > 0);
+
+  // 2. Mythic Special Enhancement: weapon limited to RANGED/INTELLECT; armor limited to ARMOR/HELMET/GAUNTLET
+  assert.equal(isMythicSpecialEnhanceEligible('wpn_seondeung_sinno'), true);
+  assert.equal(isMythicSpecialEnhanceEligible('wpn_mythic_kunlun_fan'), true);
+  assert.equal(isMythicSpecialEnhanceEligible('arm_mythic_xuanwu_mail'), true);
+  assert.equal(isMythicSpecialEnhanceEligible('hlm_mythic_dragon_crown'), true);
+  assert.equal(isMythicSpecialEnhanceEligible('gnt_mythic_qilin_gauntlet'), true);
+  assert.equal(isMythicSpecialEnhanceEligible('wpn_mythic_xuanyuan'), false); // MELEE excluded
+  assert.equal(isMythicSpecialEnhanceEligible('bk_mythic_xuanyuan_book'), false); // BOOK excluded
+  assert.equal(isMythicSpecialEnhanceEligible('arm_myeonggwang_plate'), false); // non-MYTHIC excluded
+
+  const cfg0 = getMythicSpecialEnhanceConfig('wpn_seondeung_sinno', 0);
+  const cfg9 = getMythicSpecialEnhanceConfig('wpn_seondeung_sinno', 9);
+  assert.ok(cfg0 && cfg9);
+  assert.equal(cfg0.noDestruction, true);
+  assert.ok(cfg0.successRatePct <= 45 && cfg9.successRatePct <= 10);
+  assert.ok(cfg9.goldCost > cfg0.goldCost && cfg9.stonesCost > cfg0.stonesCost);
+  assert.equal(getMythicSpecialEnhanceConfig('wpn_seondeung_sinno', MAX_MYTHIC_SPECIAL_ENHANCE), null);
+
+  const bow0: InventoryItem = {
+    instanceId: 'inv_bow_0',
+    templateId: 'wpn_seondeung_sinno',
+    upgradeLevel: 0,
+    mythicEnhanceLevel: 0,
+  };
+  const bow5: InventoryItem = {
+    instanceId: 'inv_bow_5',
+    templateId: 'wpn_seondeung_sinno',
+    upgradeLevel: 0,
+    mythicEnhanceLevel: 5,
+  };
+  const bonusBow5 = getMythicSpecialEnhanceBonuses(bow5.templateId, bow5.mythicEnhanceLevel);
+  assert.ok(bonusBow5.atk > 0 && bonusBow5.critDmgPct > 0);
+
+  const heroBase = makeHeroFixture('sunshangxiang', 4);
+  const calc0 = calculateHeroCoreAndDerived(
+    { ...heroBase, equippedItems: { ...heroBase.equippedItems, WEAPON: bow0.instanceId } },
+    [bow0]
+  );
+  const calc5 = calculateHeroCoreAndDerived(
+    { ...heroBase, equippedItems: { ...heroBase.equippedItems, WEAPON: bow5.instanceId } },
+    [bow5]
+  );
+  assert.ok(calc5.derived.atk > calc0.derived.atk);
+  assert.ok((calc5.derived.critDmgPct ?? 0) > (calc0.derived.critDmgPct ?? 0));
+
+  // 3. 2026 MapleStory Union System
+  const unionRoster: Record<string, HeroInstance> = {
+    lubu: { ...makeHeroFixture('lubu', 3), level: 30, legendAwakened: true },
+    zhugeliang: { ...makeHeroFixture('zhugeliang', 2), level: 22 },
+    zhaoyun: { ...makeHeroFixture('zhaoyun', 2), level: 20 },
+    sunshangxiang: { ...makeHeroFixture('sunshangxiang', 1), level: 12 },
+    liubei: { ...makeHeroFixture('liubei', 1), level: 10 },
+  };
+  const lubuBlock = getUnionMemberBlockInfo('lubu', unionRoster, {});
+  assert.ok(lubuBlock);
+  assert.equal(lubuBlock.grade, 'SSS');
+  assert.equal(lubuBlock.shape.length, 5);
+
+  const chronicle26 = createInitialFamilyChronicle();
+  chronicle26.promotedRank = 4;
+  chronicle26.presets!.preset_1.placements = autoFillUnionGrid(
+    unionRoster,
+    chronicle26.children,
+    12,
+    chronicle26.presets!.preset_1.innerOrder,
+    2
+  );
+  assert.ok(chronicle26.presets!.preset_1.placements.length >= 4);
+
+  const placedSecond = chronicle26.presets!.preset_1.placements[0];
+  const overlapCheck = canPlaceUnionBlock(
+    { memberId: 'liubei', row: placedSecond.row, col: placedSecond.col, rotation: 0 },
+    chronicle26.presets!.preset_1.placements,
+    unionRoster,
+    chronicle26.children,
+    chronicle26.presets!.preset_1.innerOrder,
+    2
+  );
+  assert.equal(overlapCheck.ok, false);
+
+  chronicle26.artifact!.crystals[0].level = 4;
+  chronicle26.champions![0] = { slotIndex: 0, heroId: 'lubu', badgeLevel: 3 };
+
+  const artEval = evaluateUnionArtifact(chronicle26.artifact);
+  assert.ok((artEval.bonuses.bossDmgPct ?? 0) > 0);
+  const champEval = evaluateUnionChampions(chronicle26.champions, unionRoster, 2);
+  assert.ok((champEval.totalBonuses.bossDmgPct ?? 0) > 0);
+
+  const unionEval26 = evaluateFamilyUnion({ roster: unionRoster, familyChronicle: chronicle26 });
+  assert.ok((unionEval26.bonuses.bossDmgPct ?? 0) > 0);
+  assert.ok((unionEval26.bonuses.defPiercePct ?? 0) > 0);
+  assert.ok(unionEval26.raiderPower > 0);
 });

@@ -1685,7 +1685,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                       <ItemArt src={eqTpl.imageUrl} slot={equippingSlot} weaponType={eqTpl.weaponType} name={eqTpl.name} rarity={eqTpl.rarity} size="sm" />
                       <div className="min-w-0">
                         <div className="text-xs font-extrabold truncate" style={{ color: RARITY_COLORS[eqTpl.rarity] }}>
-                          {eqTpl.name}{eqUpLv > 0 ? ` +${eqUpLv}` : ''}
+                          {eqTpl.name}{eqUpLv > 0 ? ` +${eqUpLv}` : ''}{(eqInst.mythicEnhanceLevel ?? 0) > 0 ? ` [극한+${eqInst.mythicEnhanceLevel}]` : ''}
                         </div>
                         <div className="flex flex-wrap gap-1 text-[10px] font-mono-num text-[#EFE2C6]">
                           {Object.entries(eqStats).map(([k, v]) => (

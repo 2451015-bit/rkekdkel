@@ -290,6 +290,9 @@ export interface SimPartyPreset {
     dmgReductionPct: number;
     stunAccuracyPct: number;
     stunResistPct: number;
+    defPiercePct?: number;
+    bossDmgPct?: number;
+    expBonusPct?: number;
   };
   activeTrainingSupplyId?: TrainingSupplyId | null;
   masterEmblems?: Record<string, MasterEmblemState>;

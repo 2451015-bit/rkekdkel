@@ -4576,6 +4576,191 @@ export function getItemStatsWithUpgrade(templateId: string, upgradeLevel = 0) {
   return result;
 }
 
+export const MAX_MYTHIC_SPECIAL_ENHANCE = 10;
+
+export function isMythicSpecialEnhanceEligible(templateId: string): boolean {
+  const tpl = ITEM_TEMPLATES[templateId];
+  if (!tpl || tpl.rarity !== 'MYTHIC') return false;
+  if (tpl.slot === 'WEAPON') {
+    return tpl.equipmentCategory === 'RANGED' || tpl.equipmentCategory === 'INTELLECT';
+  }
+  return tpl.slot === 'ARMOR' || tpl.slot === 'HELMET' || tpl.slot === 'GAUNTLET';
+}
+
+export interface MythicSpecialEnhanceConfig {
+  currentLevel: number;
+  nextLevel: number;
+  maxLevel: number;
+  successRatePct: number;
+  noDestruction: true;
+  goldCost: number;
+  stonesCost: number;
+  ironCost: number;
+  workshopMaterials: Partial<Record<'heavenly_iron_ingot' | 'mythic_bow_wood' | 'dragon_sinew' | 'imperial_jade_core', number>>;
+  categoryLabel: string;
+}
+
+const MYTHIC_SPECIAL_SUCCESS_RATES = [42, 36, 30, 25, 20, 16, 13, 10, 8, 5];
+
+export function getMythicSpecialEnhanceConfig(
+  templateId: string,
+  currentLevel = 0
+): MythicSpecialEnhanceConfig | null {
+  if (!isMythicSpecialEnhanceEligible(templateId)) return null;
+  const curLv = Math.max(0, Math.floor(currentLevel || 0));
+  if (curLv >= MAX_MYTHIC_SPECIAL_ENHANCE) return null;
+  const tpl = ITEM_TEMPLATES[templateId]!;
+  const nextLevel = curLv + 1;
+  const successRatePct =
+    MYTHIC_SPECIAL_SUCCESS_RATES[nextLevel - 1] ?? 5;
+
+  const workshopMaterials: Partial<
+    Record<'heavenly_iron_ingot' | 'mythic_bow_wood' | 'dragon_sinew' | 'imperial_jade_core', number>
+  > = {};
+
+  let categoryLabel = '신화 방어구';
+  if (tpl.slot === 'WEAPON' && tpl.equipmentCategory === 'RANGED') {
+    categoryLabel = '신화 원거리 무기';
+    workshopMaterials.mythic_bow_wood = 4 + nextLevel * 2;
+    workshopMaterials.dragon_sinew = 4 + nextLevel * 2;
+    if (nextLevel >= 6) {
+      workshopMaterials.imperial_jade_core = nextLevel - 4;
+    }
+  } else if (tpl.slot === 'WEAPON' && tpl.equipmentCategory === 'INTELLECT') {
+    categoryLabel = '신화 지력 무기';
+    workshopMaterials.imperial_jade_core = 4 + nextLevel * 2;
+    workshopMaterials.dragon_sinew = 3 + nextLevel * 2;
+    if (nextLevel >= 6) {
+      workshopMaterials.heavenly_iron_ingot = nextLevel - 4;
+    }
+  } else {
+    categoryLabel =
+      tpl.slot === 'ARMOR'
+        ? '신화 갑옷'
+        : tpl.slot === 'HELMET'
+        ? '신화 투구'
+        : '신화 장갑';
+    workshopMaterials.heavenly_iron_ingot = 4 + nextLevel * 2;
+    workshopMaterials.dragon_sinew = 3 + nextLevel * 2;
+    if (nextLevel >= 6) {
+      workshopMaterials.imperial_jade_core = nextLevel - 4;
+    }
+  }
+
+  return {
+    currentLevel: curLv,
+    nextLevel,
+    maxLevel: MAX_MYTHIC_SPECIAL_ENHANCE,
+    successRatePct,
+    noDestruction: true,
+    goldCost: 2200 + nextLevel * 1200,
+    stonesCost: 18 + nextLevel * 10,
+    ironCost: 160 + nextLevel * 75,
+    workshopMaterials,
+    categoryLabel,
+  };
+}
+
+export interface MythicSpecialEnhanceBonuses {
+  atk: number;
+  mag: number;
+  def: number;
+  hp: number;
+  str: number;
+  int: number;
+  ldr: number;
+  agi: number;
+  crit: number;
+  critDmgPct: number;
+  magDef: number;
+  defPiercePct: number;
+  dmgReductionPct: number;
+  stunResistPct: number;
+}
+
+export function getMythicSpecialEnhanceBonuses(
+  templateId: string,
+  mythicEnhanceLevel = 0
+): MythicSpecialEnhanceBonuses {
+  const zero: MythicSpecialEnhanceBonuses = {
+    atk: 0,
+    mag: 0,
+    def: 0,
+    hp: 0,
+    str: 0,
+    int: 0,
+    ldr: 0,
+    agi: 0,
+    crit: 0,
+    critDmgPct: 0,
+    magDef: 0,
+    defPiercePct: 0,
+    dmgReductionPct: 0,
+    stunResistPct: 0,
+  };
+  if (!isMythicSpecialEnhanceEligible(templateId)) return zero;
+  const lv = Math.max(0, Math.min(MAX_MYTHIC_SPECIAL_ENHANCE, Math.floor(mythicEnhanceLevel || 0)));
+  if (lv <= 0) return zero;
+  const tpl = ITEM_TEMPLATES[templateId]!;
+
+  if (tpl.slot === 'WEAPON' && tpl.equipmentCategory === 'RANGED') {
+    return {
+      ...zero,
+      atk: lv * 18,
+      agi: lv * 2,
+      crit: Number((lv * 1.5).toFixed(1)),
+      critDmgPct: lv * 5,
+      defPiercePct: lv * 2,
+    };
+  }
+  if (tpl.slot === 'WEAPON' && tpl.equipmentCategory === 'INTELLECT') {
+    return {
+      ...zero,
+      mag: lv * 18,
+      int: lv * 2,
+      crit: Number((lv * 1.2).toFixed(1)),
+      critDmgPct: lv * 4,
+      defPiercePct: lv * 2,
+      magDef: lv * 6,
+    };
+  }
+  if (tpl.slot === 'ARMOR') {
+    return {
+      ...zero,
+      hp: lv * 95,
+      def: lv * 14,
+      ldr: lv * 2,
+      magDef: lv * 12,
+      dmgReductionPct: Number((lv * 1.2).toFixed(1)),
+      stunResistPct: lv * 2,
+    };
+  }
+  if (tpl.slot === 'HELMET') {
+    return {
+      ...zero,
+      hp: lv * 75,
+      def: lv * 10,
+      ldr: lv * 1,
+      int: lv * 1,
+      magDef: lv * 14,
+      critDmgPct: Number((lv * 2.5).toFixed(1)),
+      dmgReductionPct: Number((lv * 0.8).toFixed(1)),
+      stunResistPct: lv * 3,
+    };
+  }
+  // GAUNTLET
+  return {
+    ...zero,
+    atk: lv * 13,
+    def: lv * 8,
+    str: lv * 2,
+    crit: Number((lv * 1.5).toFixed(1)),
+    critDmgPct: lv * 4,
+    defPiercePct: Number((lv * 1.5).toFixed(1)),
+    magDef: lv * 6,
+  };
+}
+
 export function getHeroActiveTroopClass(hero: HeroInstance, inventory: InventoryItem[]): TroopClassId {
   const troopInstId = hero.equippedItems?.TROOP;
   if (troopInstId) {
@@ -8303,6 +8488,9 @@ export function calculateHeroCoreAndDerived(
       dmgReductionPct: number;
       stunAccuracyPct: number;
       stunResistPct: number;
+      defPiercePct?: number;
+      bossDmgPct?: number;
+      expBonusPct?: number;
     };
     trainingBattlefieldBuffId?: TrainingBattlefieldBuffId;
     activeTrainingSupplyId?: TrainingSupplyId | null;
@@ -8725,6 +8913,10 @@ export function calculateHeroCoreAndDerived(
     inventoryById.set(invIt.instanceId, invIt);
   }
   let armorMagDefBonus = 0;
+  let mythicCritDmgPct = 0;
+  let mythicDefPiercePct = 0;
+  let mythicDmgReductionPct = 0;
+  let mythicStunResistPct = 0;
   for (const eqSlot of ['TROOP', 'WEAPON', 'ARMOR', 'HELMET', 'GAUNTLET', 'BOOK', 'SHIP', 'HORSE', 'RING', 'FLAG'] as const) {
     const eqInstId = hero.equippedItems?.[eqSlot];
     if (!eqInstId) continue;
@@ -8733,17 +8925,23 @@ export function calculateHeroCoreAndDerived(
     if (eqSlot === 'WEAPON') equippedWeaponId = item.templateId;
     const st = getItemStatsWithUpgrade(item.templateId, item.upgradeLevel ?? 0);
     const insc = getItemInscriptionBonuses(item.inscription);
-    core.str += (st.str ?? 0) + insc.str;
-    core.int += (st.int ?? 0) + insc.int;
-    core.ldr += (st.ldr ?? 0) + insc.ldr;
-    core.agi += (st.agi ?? 0) + insc.agi;
-    bonusAtk += (st.atk ?? 0) + insc.atk;
-    bonusMag += (st.mag ?? 0) + insc.mag;
-    bonusDef += (st.def ?? 0) + insc.def;
-    bonusHp += (st.hp ?? 0) + insc.hp;
-    bonusCrit += (st.crit ?? 0) + insc.crit;
+    const mb = getMythicSpecialEnhanceBonuses(item.templateId, item.mythicEnhanceLevel ?? 0);
+    core.str += (st.str ?? 0) + insc.str + mb.str;
+    core.int += (st.int ?? 0) + insc.int + mb.int;
+    core.ldr += (st.ldr ?? 0) + insc.ldr + mb.ldr;
+    core.agi += (st.agi ?? 0) + insc.agi + mb.agi;
+    bonusAtk += (st.atk ?? 0) + insc.atk + mb.atk;
+    bonusMag += (st.mag ?? 0) + insc.mag + mb.mag;
+    bonusDef += (st.def ?? 0) + insc.def + mb.def;
+    bonusHp += (st.hp ?? 0) + insc.hp + mb.hp;
+    bonusCrit += (st.crit ?? 0) + insc.crit + mb.crit;
     bonusMove += st.move ?? 0;
     bonusEvade += insc.evade;
+    armorMagDefBonus += mb.magDef;
+    mythicCritDmgPct += mb.critDmgPct;
+    mythicDefPiercePct += mb.defPiercePct;
+    mythicDmgReductionPct += mb.dmgReductionPct;
+    mythicStunResistPct += mb.stunResistPct;
     if (eqSlot === 'ARMOR' || eqSlot === 'BOOK' || eqSlot === 'RING') {
       armorMagDefBonus += Math.round(((st.def ?? 0) + (st.mag ?? 0)) * 0.18);
     }
@@ -9006,6 +9204,7 @@ export function calculateHeroCoreAndDerived(
       (cls.family === 'STRATEGIST' ? 18 : 0) +
       rpgTotals.magDef +
       gongsunBonuses.guojiaMagDefBonus +
+      (mtStats?.magDef ?? 0) +
       (talismanTotals?.magDef ?? 0) +
       (unionBonuses?.magDef ?? 0) +
       (fBonus?.magDefBonus ?? 0) +
@@ -9040,6 +9239,7 @@ export function calculateHeroCoreAndDerived(
         (sealAffixSummary?.statBonuses.dmgTakenReductionPct ?? 0) +
         transBonuses.dmgReductionPct +
         paladinBonuses.dmgReductionPct +
+        mythicDmgReductionPct +
         (options?.petBonuses?.dmgReductionPct ?? 0)) *
         10
     ) / 10
@@ -9048,12 +9248,14 @@ export function calculateHeroCoreAndDerived(
     155 +
       rpgTotals.critDmgPct +
       rankOnlyBonuses.critDmgBonus +
+      (mtStats?.critDmgPct ?? 0) +
       (talismanTotals?.critDmgPct ?? 0) +
       (unionBonuses?.critDmgPct ?? 0) +
       (fBonus?.critDmgBonus ?? 0) +
       (tbBuff?.critDmgBonus ?? 0) +
       techMilPierceLv * 6 +
       equipSetEval.bonuses.critDmgPct +
+      mythicCritDmgPct +
       (options?.petBonuses?.critDmgPct ?? 0)
   );
   const stunAccuracyPct = Math.round(
@@ -9081,6 +9283,7 @@ export function calculateHeroCoreAndDerived(
         equipSetEval.bonuses.stunResistPct +
         (flagAffixSummary?.statBonuses.stunResistPct ?? 0) +
         (sealAffixSummary?.statBonuses.stunResistPct ?? 0) +
+        mythicStunResistPct +
         transBonuses.stunResistPct) *
         10
     ) / 10
@@ -9144,8 +9347,11 @@ export function calculateHeroCoreAndDerived(
         equipSetEval.bonuses.defPiercePct +
         (samgongEval?.armyBonuses.defPiercePct ?? 0) +
         transBonuses.defPiercePct +
-        paladinBonuses.defPiercePct
+        paladinBonuses.defPiercePct +
+        mythicDefPiercePct +
+        (unionBonuses?.defPiercePct ?? 0)
     ),
+    bossDmgPct: Math.round((unionBonuses?.bossDmgPct ?? 0) * 10) / 10,
     counterDmgPct: Math.round(
       (emblemTotals.counterDmgPct ?? 0) +
         (talismanTotals?.counterDmgPct ?? 0) +
@@ -10439,10 +10645,13 @@ export function previewAttackDamage(params: {
     }
   }
 
-  // Rivalry clash
+  // Rivalry clash & Maple Union boss damage bonus
   const pairBond = bonds[makePairKey(attacker.heroId, defender.heroId)];
   const hasRivalryBonus = Boolean(pairBond?.isHistoricalRival);
   if (hasRivalryBonus) atkBonusMult += 0.15;
+  if (defender.isBoss && (attacker.stats.bossDmgPct ?? 0) > 0) {
+    atkBonusMult += (attacker.stats.bossDmgPct ?? 0) / 100;
+  }
 
   // Weather fog/wind/rain/snow & adverse-weather mitigation (명사수 특성 · 백우선·곤륜태청선 · 국기3 천기순응)
   const hasFeatherFan =
@@ -13079,6 +13288,8 @@ export function computeMasterTreasureForgeStats(
     counterDmgPct: scaleInt(b.counterDmgPct, true),
     lifestealPct: scaleInt(b.lifestealPct, true),
     specialSkillPct: scaleInt(b.specialSkillPct, true),
+    magDef: scaleInt(b.magDef ?? 0, true),
+    critDmgPct: scaleInt(b.critDmgPct ?? 0, true),
   };
 
   return {
@@ -13111,6 +13322,8 @@ export function getMasterTreasureEffectiveStats(treasure: MasterTreasureInstance
     counterDmgPct: s.counterDmgPct + Math.round((p.counterDmgPct ?? 0) * enh),
     lifestealPct: s.lifestealPct + Math.round((p.lifestealPct ?? 0) * enh),
     specialSkillPct: s.specialSkillPct + Math.round((p.specialSkillPct ?? 0) * enh),
+    magDef: (s.magDef ?? 0) + Math.round((p.magDef ?? 0) * enh),
+    critDmgPct: (s.critDmgPct ?? 0) + Math.round((p.critDmgPct ?? 0) * enh),
   };
 }
 
@@ -13139,6 +13352,13 @@ export function getMasterTreasureCraftCost(
       ? {
           crimson_cloud_silk: 2 + (t >= 3 ? 1 : 0),
           taiji_spirit_core: 1,
+          ...(jadeNeed > 0 ? { master_forge_jade: jadeNeed } : {}),
+        }
+      : slotId === 'mokgeori'
+      ? {
+          taiji_spirit_core: 2 + (t >= 3 ? 1 : 0),
+          crimson_cloud_silk: 1,
+          celestial_meteor_iron: 1,
           ...(jadeNeed > 0 ? { master_forge_jade: jadeNeed } : {}),
         }
       : {
@@ -13173,7 +13393,11 @@ export function getMasterTreasureEnhanceCost(treasure: MasterTreasureInstance): 
       ? 'crimson_cloud_silk'
       : 'taiji_spirit_core';
   const secondaryMat: MasterTreasureMaterialId =
-    treasure.slotId === 'bomu' ? 'celestial_meteor_iron' : 'taiji_spirit_core';
+    treasure.slotId === 'bomu'
+      ? 'celestial_meteor_iron'
+      : treasure.slotId === 'mokgeori'
+      ? 'crimson_cloud_silk'
+      : 'taiji_spirit_core';
 
   const materials: Partial<Record<MasterTreasureMaterialId, number>> = {
     [primaryMat]: 1 + Math.floor(step / 4),
@@ -13229,8 +13453,8 @@ export function getMasterTreasureSublimateInfo(
 
 export interface MasterTreasureLoadoutEvaluation {
   equippedBySlot: Partial<Record<MasterTreasureSlotId, MasterTreasureInstance>>;
-  equippedCount: 0 | 1 | 2 | 3;
-  resonanceTier: 0 | 2 | 3;
+  equippedCount: 0 | 1 | 2 | 3 | 4;
+  resonanceTier: 0 | 2 | 3 | 4;
   resonanceLabel: string;
   resonanceSummary: string;
   totals: MasterTreasureStats;
@@ -13240,6 +13464,8 @@ export interface MasterTreasureLoadoutEvaluation {
     defPct: number;
     hpPct: number;
     critBonus: number;
+    critDmgPct: number;
+    magDef: number;
     defPiercePct: number;
     dmgTakenReductionPct: number;
     startSp: number;
@@ -13271,9 +13497,11 @@ export function evaluateMasterTreasureLoadout(
     counterDmgPct: 0,
     lifestealPct: 0,
     specialSkillPct: 0,
+    magDef: 0,
+    critDmgPct: 0,
   };
 
-  for (const slotId of ['myeonggeom', 'gitteol', 'bomu'] as MasterTreasureSlotId[]) {
+  for (const slotId of ['myeonggeom', 'gitteol', 'bomu', 'mokgeori'] as MasterTreasureSlotId[]) {
     const instId = equippedMasterTreasures[slotId];
     if (!instId) continue;
     const item = byId.get(instId);
@@ -13297,18 +13525,37 @@ export function evaluateMasterTreasureLoadout(
     totals.counterDmgPct += eff.counterDmgPct;
     totals.lifestealPct += eff.lifestealPct;
     totals.specialSkillPct += eff.specialSkillPct;
+    totals.magDef += eff.magDef;
+    totals.critDmgPct += eff.critDmgPct;
   }
 
-  const equippedCount = Object.keys(equippedBySlot).length as 0 | 1 | 2 | 3;
-  const resonanceTier: 0 | 2 | 3 = equippedCount >= 3 ? 3 : equippedCount === 2 ? 2 : 0;
+  const equippedCount = Object.keys(equippedBySlot).length as 0 | 1 | 2 | 3 | 4;
+  const resonanceTier: 0 | 2 | 3 | 4 =
+    equippedCount >= 4 ? 4 : equippedCount === 3 ? 3 : equippedCount === 2 ? 2 : 0;
   const resonanceBonuses =
-    resonanceTier === 3
+    resonanceTier === 4
+      ? {
+          atkPct: 26,
+          magPct: 26,
+          defPct: 22,
+          hpPct: 24,
+          critBonus: 12,
+          critDmgPct: 24,
+          magDef: 32,
+          defPiercePct: 12,
+          dmgTakenReductionPct: 9,
+          startSp: 22,
+          specialSkillPct: 28,
+        }
+      : resonanceTier === 3
       ? {
           atkPct: 18,
           magPct: 18,
           defPct: 15,
           hpPct: 16,
           critBonus: 8,
+          critDmgPct: 10,
+          magDef: 14,
           defPiercePct: 8,
           dmgTakenReductionPct: 6,
           startSp: 16,
@@ -13321,6 +13568,8 @@ export function evaluateMasterTreasureLoadout(
           defPct: 8,
           hpPct: 8,
           critBonus: 4,
+          critDmgPct: 0,
+          magDef: 0,
           defPiercePct: 0,
           dmgTakenReductionPct: 0,
           startSp: 8,
@@ -13332,6 +13581,8 @@ export function evaluateMasterTreasureLoadout(
           defPct: 0,
           hpPct: 0,
           critBonus: 0,
+          critDmgPct: 0,
+          magDef: 0,
           defPiercePct: 0,
           dmgTakenReductionPct: 0,
           startSp: 0,
@@ -13342,22 +13593,28 @@ export function evaluateMasterTreasureLoadout(
   totals.defPiercePct += resonanceBonuses.defPiercePct;
   totals.dmgTakenReductionPct += resonanceBonuses.dmgTakenReductionPct;
   totals.specialSkillPct += resonanceBonuses.specialSkillPct;
+  totals.magDef += resonanceBonuses.magDef;
+  totals.critDmgPct += resonanceBonuses.critDmgPct;
 
   const resonanceLabel =
-    resonanceTier === 3
-      ? '명장 삼보 천명 공명 (3/3)'
+    resonanceTier === 4
+      ? '명장 사보 천명 극공명 (4/4)'
+      : resonanceTier === 3
+      ? '명장 삼보 천명 공명 (3/4)'
       : resonanceTier === 2
-      ? '명장 쌍보 공명 (2/3)'
+      ? '명장 쌍보 공명 (2/4)'
       : equippedCount === 1
       ? '단일 보물 장착 (2종부터 공명)'
       : '명장 보물 미장착';
 
   const resonanceSummary =
-    resonanceTier === 3
-      ? '공·책 +18% · 방 +15% · 병력 +16% · 치명 +8% · 관통 +8% · 피격 -6% · 개전 SP +16 · 명장 비전 +20%'
+    resonanceTier === 4
+      ? '공·책 +26% · 방 +22% · 병력 +24% · 치명 +12% · 치피 +24% · 마방 +32 · 관통 +12% · 피격 -9% · 개전 SP +22 · 비전 +28%'
+      : resonanceTier === 3
+      ? '공·책 +18% · 방 +15% · 병력 +16% · 치명 +8% · 치피 +10% · 마방 +14 · 관통 +8% · 피격 -6% · 개전 SP +16 · 비전 +20%'
       : resonanceTier === 2
       ? '공·책·방·병력 +8% · 치명 +4% · 개전 SP +8 · 명장 비전 +8%'
-      : '명검·깃발·보무 중 2종 이상 장착 시 명장 공명이 발동합니다.';
+      : '명검·깃발·보무·목걸이 중 2종 이상 장착 시 명장 공명이 발동합니다.';
 
   return {
     equippedBySlot,

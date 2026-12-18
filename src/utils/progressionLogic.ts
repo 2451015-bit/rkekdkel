@@ -198,9 +198,12 @@ export function computeAchievementProgress(save: GameSaveState): Record<string, 
   }
   const chronicleCount = (save.warChronicle ?? []).length;
   const cmdTacticUses = save.commanderTacticUsageCount ?? 0;
-  const unionAssignedCount = Object.values(save.familyChronicle?.unionBoardAssignments ?? {}).filter(
+  const activePresetPlacements =
+    save.familyChronicle?.presets?.[save.familyChronicle?.activePresetId ?? 'preset_1']?.placements?.length ?? 0;
+  const legacyUnionCount = Object.values(save.familyChronicle?.unionBoardAssignments ?? {}).filter(
     (v) => Array.isArray(v) && v.length > 0
   ).length;
+  const unionAssignedCount = Math.max(activePresetPlacements, legacyUnionCount);
   const unlockedWarArtCount = Object.values(normalizeWarArts(save.warArts)).filter((w) => w.unlocked).length;
 
   return {

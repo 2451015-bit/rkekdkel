@@ -9,6 +9,7 @@ import {
   Scroll,
   Search,
   Shield,
+  Sparkles,
   Swords,
 } from 'lucide-react';
 import {
@@ -667,13 +668,13 @@ export const MasterTabPanel: React.FC<MasterTabPanelProps> = React.memo(
                 <div className="text-xs font-bold text-[#F5D689] flex items-center gap-1.5">
                   <Gem className="w-3.5 h-3.5 text-[#D4A853] shrink-0" />
                   <span>
-                    명장 전용 보물 ({masterLoadout.equippedCount}/3 장착 · {masterLoadout.resonanceLabel})
+                    명장 전용 보물 ({masterLoadout.equippedCount}/4 장착 · {masterLoadout.resonanceLabel})
                   </span>
                 </div>
                 <div className="text-[11px] font-mono-num text-[#9ADCB6] mt-0.5">
                   합산: 공 +{masterLoadout.totals.atk} · 책 +{masterLoadout.totals.mag} · 방 +
-                  {masterLoadout.totals.def} · 병력 +{masterLoadout.totals.hp} · 치명 +
-                  {masterLoadout.totals.crit + masterLoadout.resonanceBonuses.critBonus}%
+                  {masterLoadout.totals.def} · 마방 +{masterLoadout.totals.magDef ?? 0} · 병력 +{masterLoadout.totals.hp} · 치명 +
+                  {masterLoadout.totals.crit + masterLoadout.resonanceBonuses.critBonus}% · 치피 +{masterLoadout.totals.critDmgPct ?? 0}%
                 </div>
               </div>
               <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
@@ -742,7 +743,7 @@ export const MasterTabPanel: React.FC<MasterTabPanelProps> = React.memo(
               </div>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto grid grid-cols-1 sm:grid-cols-3 gap-2.5 pr-0.5 content-start">
+            <div className="flex-1 min-h-0 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pr-0.5 content-start">
               {Object.values(MASTER_TREASURE_SLOT_DEFS).map((slotDef) => {
                 const previewInfo = MASTER_TREASURE_PREVIEWS.find((p) => p.id === slotDef.slotId);
                 const iconNode =
@@ -750,6 +751,8 @@ export const MasterTabPanel: React.FC<MasterTabPanelProps> = React.memo(
                     <Swords className="w-6 h-6 text-[#F5A87E]" />
                   ) : slotDef.slotId === 'gitteol' ? (
                     <Feather className="w-6 h-6 text-[#7CC4FA]" />
+                  ) : slotDef.slotId === 'mokgeori' ? (
+                    <Sparkles className="w-6 h-6 text-[#34D399]" />
                   ) : (
                     <Gem className="w-6 h-6 text-[#C49BFF]" />
                   );
@@ -785,7 +788,7 @@ export const MasterTabPanel: React.FC<MasterTabPanelProps> = React.memo(
                         <div className="p-2 rounded border border-[#5D8C6A]/65 bg-[#122017] text-[10.5px] font-mono-num text-[#8CF0B8]">
                           <div className="font-bold text-[#FAF0DC]">장착: {equippedItem.name}</div>
                           <div>
-                            공+{equippedStats.atk} 책+{equippedStats.mag} 방+{equippedStats.def} 병력+{equippedStats.hp}
+                            공+{equippedStats.atk} 책+{equippedStats.mag} 방+{equippedStats.def} 마방+{equippedStats.magDef ?? 0} 병력+{equippedStats.hp} 치명+{equippedStats.crit}% 치피+{equippedStats.critDmgPct ?? 0}%
                           </div>
                         </div>
                       ) : null}

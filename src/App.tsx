@@ -125,11 +125,17 @@ import {
 import {
   CHILD_STAGE_NAMES,
   FAMILY_LINEAGES,
+  UNION_COIN_SHOP_ITEMS,
   UNION_SECTORS,
+  autoFillUnionGrid,
+  canPlaceUnionBlock,
   checkLineageFirstGenRequirements,
   computeChildInheritedStats,
   createInitialFamilyChronicle,
   evaluateFamilyUnion,
+  getArtifactCrystalUpgradeCost,
+  getChampionBadgeUpgradeCost,
+  normalizeFamilyChronicle,
 } from './data/familyUnionData';
 import {
   MAX_TRAINING_SKILLS,
@@ -238,6 +244,8 @@ import {
   TrainingSupplyId,
   TreatyType,
   TroopClassId,
+  UnionGridPlacement,
+  UnionInnerStatId,
   UnionSectorId,
   WarArtState,
   WarChronicleEntry,
@@ -426,6 +434,9 @@ import {
   getItemSalvageYield,
   getItemStatsWithUpgrade,
   getItemUpgradeCost,
+  getMythicSpecialEnhanceConfig,
+  isMythicSpecialEnhanceEligible,
+  MAX_MYTHIC_SPECIAL_ENHANCE,
   getMasterTreasureCraftCost,
   getMasterTreasureEffectiveStats,
   getMasterTreasureEnhanceCost,
@@ -956,6 +967,17 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
           typeof it.upgradeLevel === 'number' && Number.isFinite(it.upgradeLevel)
             ? Math.max(0, Math.min(MAX_ITEM_UPGRADE_LEVEL, Math.floor(it.upgradeLevel)))
             : 0,
+        ...(typeof it.mythicEnhanceLevel === 'number' && Number.isFinite(it.mythicEnhanceLevel)
+          ? {
+              mythicEnhanceLevel: Math.max(
+                0,
+                Math.min(MAX_MYTHIC_SPECIAL_ENHANCE, Math.floor(it.mythicEnhanceLevel))
+              ),
+            }
+          : {}),
+        ...(typeof it.mythicEnhanceFails === 'number' && Number.isFinite(it.mythicEnhanceFails)
+          ? { mythicEnhanceFails: Math.max(0, Math.floor(it.mythicEnhanceFails)) }
+          : {}),
         ...(it.inscription && it.inscription in ITEM_INSCRIPTION_DEFS
           ? { inscription: it.inscription }
           : {}),
@@ -1361,7 +1383,7 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
         return out;
       })(),
       masterTreasures: (() => {
-        const validSlots = new Set<MasterTreasureSlotId>(['myeonggeom', 'gitteol', 'bomu']);
+        const validSlots = new Set<MasterTreasureSlotId>(['myeonggeom', 'gitteol', 'bomu', 'mokgeori']);
         const rawList = Array.isArray(parsed.masterTreasures) ? parsed.masterTreasures : [];
         const out: MasterTreasureInstance[] = [];
         for (const t of rawList) {
@@ -1398,12 +1420,14 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
               atk: Number(rawStats.atk ?? 0) || 0,
               mag: Number(rawStats.mag ?? 0) || 0,
               def: Number(rawStats.def ?? 0) || 0,
+              magDef: Number(rawStats.magDef ?? 0) || 0,
               hp: Number(rawStats.hp ?? 0) || 0,
               str: Number(rawStats.str ?? 0) || 0,
               int: Number(rawStats.int ?? 0) || 0,
               ldr: Number(rawStats.ldr ?? 0) || 0,
               agi: Number(rawStats.agi ?? 0) || 0,
               crit: Number(rawStats.crit ?? 0) || 0,
+              critDmgPct: Number(rawStats.critDmgPct ?? 0) || 0,
               evade: Number(rawStats.evade ?? 0) || 0,
               move: Number(rawStats.move ?? 0) || 0,
               startSp: Number(rawStats.startSp ?? 0) || 0,
@@ -1421,7 +1445,7 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
         const out: Partial<Record<MasterTreasureSlotId, string>> = {};
         const rawEq = parsed.equippedMasterTreasures;
         if (!rawEq || typeof rawEq !== 'object') return out;
-        const validSlots: MasterTreasureSlotId[] = ['myeonggeom', 'gitteol', 'bomu'];
+        const validSlots: MasterTreasureSlotId[] = ['myeonggeom', 'gitteol', 'bomu', 'mokgeori'];
         const list = Array.isArray(parsed.masterTreasures) ? parsed.masterTreasures : [];
         for (const sid of validSlots) {
           const tid = (rawEq as Partial<Record<MasterTreasureSlotId, string>>)[sid];
@@ -1748,25 +1772,11 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
         return out;
       })(),
       diplomacy: normalizeDiplomacyState(parsed.diplomacy, parsed.day ?? 1),
-      familyChronicle:
+      familyChronicle: normalizeFamilyChronicle(
         parsed.familyChronicle && typeof parsed.familyChronicle === 'object'
-          ? {
-              children:
-                parsed.familyChronicle.children && typeof parsed.familyChronicle.children === 'object'
-                  ? { ...parsed.familyChronicle.children }
-                  : {},
-              unionBoardAssignments:
-                parsed.familyChronicle.unionBoardAssignments &&
-                typeof parsed.familyChronicle.unionBoardAssignments === 'object'
-                  ? { ...parsed.familyChronicle.unionBoardAssignments }
-                  : {},
-              unionCoins:
-                typeof parsed.familyChronicle.unionCoins === 'number'
-                  ? Math.max(0, Math.floor(parsed.familyChronicle.unionCoins))
-                  : 0,
-              lastUnionSettleDay: parsed.familyChronicle.lastUnionSettleDay,
-            }
-          : createInitialFamilyChronicle(),
+          ? parsed.familyChronicle
+          : undefined
+      ),
       food:
         typeof parsed.food === 'number' && Number.isFinite(parsed.food)
           ? Math.max(0, Math.floor(parsed.food))
@@ -5650,9 +5660,11 @@ export default function App() {
         s.atk +
         s.mag +
         s.def +
+        (s.magDef ?? 0) * 2 +
         s.hp * 0.25 +
         (s.str + s.int + s.ldr + s.agi) * 3 +
         s.crit * 8 +
+        (s.critDmgPct ?? 0) * 3 +
         s.defPiercePct * 4 +
         s.dmgTakenReductionPct * 5 +
         s.startSp * 3 +
@@ -5661,7 +5673,7 @@ export default function App() {
     };
     const nextEq: Partial<Record<MasterTreasureSlotId, string>> = {};
     let equippedCount = 0;
-    for (const slotId of ['myeonggeom', 'gitteol', 'bomu'] as MasterTreasureSlotId[]) {
+    for (const slotId of ['myeonggeom', 'gitteol', 'bomu', 'mokgeori'] as MasterTreasureSlotId[]) {
       const candidates = owned.filter((t) => t.slotId === slotId);
       if (candidates.length > 0) {
         candidates.sort((a, b) => scoreItem(b) - scoreItem(a));
@@ -6233,6 +6245,104 @@ export default function App() {
       };
     });
     return { ok: true, message: `${tpl.name} 제련 +${curLv + 1} 강화 성공!` };
+  };
+
+  const handleMythicEnhanceInventoryItem = (instanceId: string): { ok: boolean; success: boolean; message: string } => {
+    const item = save.inventory.find((i) => i.instanceId === instanceId);
+    if (!item) return { ok: false, success: false, message: '대상 신화 장비를 찾을 수 없습니다.' };
+    const tpl = ITEM_TEMPLATES[item.templateId];
+    if (!tpl) return { ok: false, success: false, message: '장비 도감 정보를 찾을 수 없습니다.' };
+    if (!isMythicSpecialEnhanceEligible(item.templateId)) {
+      return {
+        ok: false,
+        success: false,
+        message: '치소 신화 강화는 원거리·지력 신화 무기 및 신화 갑옷·투구·장갑만 가능합니다.',
+      };
+    }
+    const curLv = item.mythicEnhanceLevel ?? 0;
+    const cfg = getMythicSpecialEnhanceConfig(item.templateId, curLv);
+    if (!cfg) {
+      return {
+        ok: false,
+        success: false,
+        message: `${tpl.name}은(는) 이미 치소 신화 극한 강화 최고 단계(+${MAX_MYTHIC_SPECIAL_ENHANCE})입니다.`,
+      };
+    }
+    const curWorkshopMats = save.citadelWorkshopMaterials ?? {};
+    const missingWorkshop = (Object.entries(cfg.workshopMaterials) as [CitadelWorkshopMaterialId, number][])
+      .filter(([mid, qty]) => (curWorkshopMats[mid] ?? 0) < qty);
+    if (
+      save.gold < cfg.goldCost ||
+      save.refinementStones < cfg.stonesCost ||
+      save.iron < cfg.ironCost ||
+      missingWorkshop.length > 0
+    ) {
+      const wsLabel = (Object.entries(cfg.workshopMaterials) as [CitadelWorkshopMaterialId, number][])
+        .map(([mid, qty]) => `${CITADEL_WORKSHOP_MATERIALS.find((m) => m.id === mid)?.name ?? mid} ${qty}`)
+        .join(' · ');
+      return {
+        ok: false,
+        success: false,
+        message: `신화 강화 재료 부족 (은화 ${cfg.goldCost} · 제련석 ${cfg.stonesCost} · 철광 ${cfg.ironCost} · ${wsLabel} 필요)`,
+      };
+    }
+
+    const rolled = Math.random() * 100 < cfg.successRatePct;
+    playSfx(rolled ? 'levelup' : 'select');
+    setSave((prev) => {
+      const idx = prev.inventory.findIndex((i) => i.instanceId === instanceId);
+      if (idx === -1) return prev;
+      const target = prev.inventory[idx];
+      const targetCfg = getMythicSpecialEnhanceConfig(target.templateId, target.mythicEnhanceLevel ?? 0);
+      if (!targetCfg) return prev;
+      const prevWs = prev.citadelWorkshopMaterials ?? {};
+      const lackWs = (Object.entries(targetCfg.workshopMaterials) as [CitadelWorkshopMaterialId, number][])
+        .some(([mid, qty]) => (prevWs[mid] ?? 0) < qty);
+      if (
+        prev.gold < targetCfg.goldCost ||
+        prev.refinementStones < targetCfg.stonesCost ||
+        prev.iron < targetCfg.ironCost ||
+        lackWs
+      ) {
+        return prev;
+      }
+      const nextWs: Partial<Record<CitadelWorkshopMaterialId, number>> = { ...prevWs };
+      for (const [mid, qty] of Object.entries(targetCfg.workshopMaterials) as [CitadelWorkshopMaterialId, number][]) {
+        nextWs[mid] = Math.max(0, (nextWs[mid] ?? 0) - qty);
+      }
+      const nextInv = [...prev.inventory];
+      nextInv[idx] = rolled
+        ? {
+            ...target,
+            mythicEnhanceLevel: Math.min(MAX_MYTHIC_SPECIAL_ENHANCE, (target.mythicEnhanceLevel ?? 0) + 1),
+          }
+        : {
+            ...target,
+            mythicEnhanceFails: (target.mythicEnhanceFails ?? 0) + 1,
+          };
+      return {
+        ...prev,
+        gold: prev.gold - targetCfg.goldCost,
+        refinementStones: prev.refinementStones - targetCfg.stonesCost,
+        iron: prev.iron - targetCfg.ironCost,
+        citadelWorkshopMaterials: nextWs,
+        inventory: nextInv,
+        dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_growth'),
+      };
+    });
+
+    if (rolled) {
+      return {
+        ok: true,
+        success: true,
+        message: `[성공!] ${tpl.name} 치소 신화 극한 강화 +${curLv + 1} 달성! (확률 ${cfg.successRatePct}%)`,
+      };
+    }
+    return {
+      ok: true,
+      success: false,
+      message: `[강화 실패] ${tpl.name} 신화 강화에 실패했으나 파괴·하락 없이 +${curLv} 단계가 보존되었습니다. (성공확률 ${cfg.successRatePct}%)`,
+    };
   };
 
   const handleSalvageInventoryItem = (instanceId: string): { ok: boolean; message: string } => {
@@ -8171,6 +8281,383 @@ export default function App() {
     };
   };
 
+  const handleClaimUnionRaidCoins = (): { ok: boolean; message: string } => {
+    const fc = normalizeFamilyChronicle(save.familyChronicle);
+    const pending = fc.pendingRaidCoins ?? 0;
+    if (pending <= 0) {
+      return { ok: false, message: '정산할 유니온 레이드 코인이 없습니다. 일자를 진행하거나 전투에서 승리하세요.' };
+    }
+    playSfx('select');
+    setSave((prev) => {
+      const curFc = normalizeFamilyChronicle(prev.familyChronicle);
+      const gain = curFc.pendingRaidCoins ?? 0;
+      if (gain <= 0) return prev;
+      return {
+        ...prev,
+        familyChronicle: {
+          ...curFc,
+          unionCoins: (curFc.unionCoins ?? 0) + gain,
+          pendingRaidCoins: 0,
+          totalRaidCoinsClaimed: (curFc.totalRaidCoinsClaimed ?? 0) + gain,
+        },
+      };
+    });
+    return { ok: true, message: `유니온 레이드 코인 ${pending}개를 정산 수령했습니다!` };
+  };
+
+  const handleBuyUnionShopItem = (shopItemId: string): { ok: boolean; message: string } => {
+    const item = UNION_COIN_SHOP_ITEMS.find((i) => i.id === shopItemId);
+    if (!item) return { ok: false, message: '유니온 상점 상품을 찾을 수 없습니다.' };
+    const fc = normalizeFamilyChronicle(save.familyChronicle);
+    if ((fc.unionCoins ?? 0) < item.coinCost) {
+      return { ok: false, message: `유니온 코인이 부족합니다. (${item.coinCost} 코인 필요)` };
+    }
+    playSfx('select');
+    setSave((prev) => {
+      const curFc = normalizeFamilyChronicle(prev.familyChronicle);
+      if ((curFc.unionCoins ?? 0) < item.coinCost) return prev;
+      const curArtifact = curFc.artifact!;
+      const nextArtifact = item.reward.artifactExp
+        ? {
+            ...curArtifact,
+            exp: (curArtifact.exp ?? 0) + item.reward.artifactExp,
+            level: (curArtifact.level ?? 1) + Math.floor(((curArtifact.exp ?? 0) + item.reward.artifactExp) / 150),
+          }
+        : curArtifact;
+      return {
+        ...prev,
+        gold: prev.gold + (item.reward.gold ?? 0),
+        refinementStones: prev.refinementStones + (item.reward.refinementStones ?? 0),
+        promotionSeals: prev.promotionSeals + (item.reward.promotionSeals ?? 0),
+        masterBooks: (prev.masterBooks ?? 0) + (item.reward.masterBooks ?? 0),
+        classManuals: prev.classManuals + (item.reward.classManuals ?? 0),
+        trainingTokens: (prev.trainingTokens ?? 0) + (item.reward.trainingTokens ?? 0),
+        familyChronicle: {
+          ...curFc,
+          unionCoins: curFc.unionCoins - item.coinCost,
+          artifact: nextArtifact,
+          unionShopPurchases: {
+            ...(curFc.unionShopPurchases ?? {}),
+            [shopItemId]: ((curFc.unionShopPurchases ?? {})[shopItemId] ?? 0) + 1,
+          },
+        },
+      };
+    });
+    return { ok: true, message: `[${item.name}] 구매 완료! (${item.subtitle})` };
+  };
+
+  const handleAutoFillUnionGrid = (): { ok: boolean; message: string } => {
+    const evalNow = evaluateFamilyUnion(save);
+    const fc = normalizeFamilyChronicle(save.familyChronicle);
+    const activeId = fc.activePresetId ?? 'preset_1';
+    const preset = fc.presets?.[activeId] ?? evalNow.activePreset;
+    const placements = autoFillUnionGrid(
+      save.roster,
+      fc.children,
+      evalNow.maxBoardSlots,
+      preset.innerOrder,
+      evalNow.currentRank.unlockedOuterTier
+    );
+    playSfx('combo');
+    setSave((prev) => {
+      const curFc = normalizeFamilyChronicle(prev.familyChronicle);
+      const pid = curFc.activePresetId ?? 'preset_1';
+      const curPreset = curFc.presets?.[pid] ?? evalNow.activePreset;
+      return {
+        ...prev,
+        familyChronicle: {
+          ...curFc,
+          presets: {
+            ...(curFc.presets ?? {}),
+            [pid]: {
+              ...curPreset,
+              placements,
+            },
+          },
+        },
+      };
+    });
+    return {
+      ok: true,
+      message: `공격대원 ${placements.length}명을 [${preset.name}] 보드에 자동 최적 배치했습니다!`,
+    };
+  };
+
+  const handlePlaceUnionMemberOnGrid = (
+    memberId: string,
+    row: number,
+    col: number,
+    rotation: 0 | 1 | 2 | 3
+  ): { ok: boolean; message: string } => {
+    const evalNow = evaluateFamilyUnion(save);
+    const fc = normalizeFamilyChronicle(save.familyChronicle);
+    const pid = fc.activePresetId ?? 'preset_1';
+    const preset = fc.presets?.[pid] ?? evalNow.activePreset;
+    const alreadyOnBoard = preset.placements.some((p) => p.memberId === memberId);
+    if (!alreadyOnBoard && preset.placements.length >= evalNow.maxBoardSlots) {
+      return {
+        ok: false,
+        message: `최대 배치 가능 인원(${evalNow.maxBoardSlots}명)에 도달했습니다. 유니온 등급을 승급하세요.`,
+      };
+    }
+    const candidate: UnionGridPlacement = { memberId, row, col, rotation };
+    const check = canPlaceUnionBlock(
+      candidate,
+      preset.placements,
+      save.roster,
+      fc.children,
+      preset.innerOrder,
+      evalNow.currentRank.unlockedOuterTier
+    );
+    if (!check.ok) {
+      return { ok: false, message: check.reason ?? '해당 위치에 블록을 배치할 수 없습니다.' };
+    }
+    playSfx('select');
+    setSave((prev) => {
+      const curFc = normalizeFamilyChronicle(prev.familyChronicle);
+      const activeId = curFc.activePresetId ?? 'preset_1';
+      const curPreset = curFc.presets?.[activeId] ?? evalNow.activePreset;
+      const nextPlacements = [
+        ...curPreset.placements.filter((p) => p.memberId !== memberId),
+        candidate,
+      ];
+      return {
+        ...prev,
+        familyChronicle: {
+          ...curFc,
+          presets: {
+            ...(curFc.presets ?? {}),
+            [activeId]: {
+              ...curPreset,
+              placements: nextPlacements,
+            },
+          },
+        },
+      };
+    });
+    return { ok: true, message: `유니온 보드 (${row + 1}행 ${col + 1}열)에 공격대원을 배치했습니다.` };
+  };
+
+  const handleRemoveUnionGridMember = (memberId: string): { ok: boolean; message: string } => {
+    playSfx('select');
+    setSave((prev) => {
+      const curFc = normalizeFamilyChronicle(prev.familyChronicle);
+      const pid = curFc.activePresetId ?? 'preset_1';
+      const curPreset = curFc.presets?.[pid];
+      if (!curPreset) return prev;
+      return {
+        ...prev,
+        familyChronicle: {
+          ...curFc,
+          presets: {
+            ...(curFc.presets ?? {}),
+            [pid]: {
+              ...curPreset,
+              placements: curPreset.placements.filter((p) => p.memberId !== memberId),
+            },
+          },
+        },
+      };
+    });
+    return { ok: true, message: '선택한 공격대원을 보드에서 회수했습니다.' };
+  };
+
+  const handleSwapUnionInnerSectors = (idxA: number, idxB: number): { ok: boolean; message: string } => {
+    if (idxA === idxB || idxA < 0 || idxA > 3 || idxB < 0 || idxB > 3) {
+      return { ok: false, message: '교체할 내부 구역을 선택하세요.' };
+    }
+    playSfx('select');
+    setSave((prev) => {
+      const curFc = normalizeFamilyChronicle(prev.familyChronicle);
+      const pid = curFc.activePresetId ?? 'preset_1';
+      const curPreset = curFc.presets?.[pid];
+      if (!curPreset) return prev;
+      const nextOrder: [UnionInnerStatId, UnionInnerStatId, UnionInnerStatId, UnionInnerStatId] = [
+        ...curPreset.innerOrder,
+      ] as [UnionInnerStatId, UnionInnerStatId, UnionInnerStatId, UnionInnerStatId];
+      const tmp = nextOrder[idxA];
+      nextOrder[idxA] = nextOrder[idxB];
+      nextOrder[idxB] = tmp;
+      return {
+        ...prev,
+        familyChronicle: {
+          ...curFc,
+          presets: {
+            ...(curFc.presets ?? {}),
+            [pid]: {
+              ...curPreset,
+              innerOrder: nextOrder,
+            },
+          },
+        },
+      };
+    });
+    return { ok: true, message: '유니온 중앙 내부 능력치 구역 배치를 교체했습니다.' };
+  };
+
+  const handleSwitchUnionPreset = (presetId: string): { ok: boolean; message: string } => {
+    const fc = normalizeFamilyChronicle(save.familyChronicle);
+    const target = fc.presets?.[presetId];
+    if (!target) return { ok: false, message: '프리셋을 찾을 수 없습니다.' };
+    playSfx('select');
+    setSave((prev) => {
+      const curFc = normalizeFamilyChronicle(prev.familyChronicle);
+      return {
+        ...prev,
+        familyChronicle: {
+          ...curFc,
+          activePresetId: presetId,
+        },
+      };
+    });
+    return { ok: true, message: `[${target.name}] 프리셋을 적용했습니다.` };
+  };
+
+  const handlePromoteUnionRank = (): { ok: boolean; message: string } => {
+    const evalNow = evaluateFamilyUnion(save);
+    if (!evalNow.nextRank) {
+      return { ok: false, message: '이미 최고 유니온 등급(슈프림 유니온)입니다.' };
+    }
+    const fc = normalizeFamilyChronicle(save.familyChronicle);
+    const cost = evalNow.nextRank.promoteCoinCost;
+    if ((fc.unionCoins ?? 0) < cost) {
+      return { ok: false, message: `유니온 승급에 코인 ${cost}개가 필요합니다.` };
+    }
+    playSfx('levelup');
+    setSave((prev) => {
+      const curFc = normalizeFamilyChronicle(prev.familyChronicle);
+      const nextEval = evaluateFamilyUnion(prev);
+      if (!nextEval.nextRank || (curFc.unionCoins ?? 0) < nextEval.nextRank.promoteCoinCost) {
+        return prev;
+      }
+      return {
+        ...prev,
+        familyChronicle: {
+          ...curFc,
+          unionCoins: curFc.unionCoins - nextEval.nextRank.promoteCoinCost,
+          promotedRank: nextEval.nextRank.rank,
+        },
+      };
+    });
+    return {
+      ok: true,
+      message: `[${evalNow.nextRank.title}] 승급 완료! 최대 배치 ${evalNow.nextRank.maxBoardSlots}명 · 챔피언 슬롯 ${evalNow.nextRank.championSlots}칸 개방!`,
+    };
+  };
+
+  const handleUpgradeUnionArtifactCrystal = (crystalId: string): { ok: boolean; message: string } => {
+    const fc = normalizeFamilyChronicle(save.familyChronicle);
+    const art = fc.artifact!;
+    const crys = art.crystals.find((c) => c.id === crystalId);
+    if (!crys) return { ok: false, message: '아티팩트 수정을 찾을 수 없습니다.' };
+    const cost = getArtifactCrystalUpgradeCost(crys.level);
+    if (cost === null) return { ok: false, message: `[${crys.name}]은(는) 이미 최고 Lv.5입니다.` };
+    if ((fc.unionCoins ?? 0) < cost) {
+      return { ok: false, message: `아티팩트 성장에 유니온 코인 ${cost}개가 필요합니다.` };
+    }
+    playSfx('levelup');
+    setSave((prev) => {
+      const curFc = normalizeFamilyChronicle(prev.familyChronicle);
+      const curArt = curFc.artifact!;
+      const target = curArt.crystals.find((c) => c.id === crystalId);
+      if (!target) return prev;
+      const cCost = getArtifactCrystalUpgradeCost(target.level);
+      if (cCost === null || (curFc.unionCoins ?? 0) < cCost) return prev;
+      const nextCrystals = curArt.crystals.map((c) =>
+        c.id === crystalId ? { ...c, level: Math.min(5, c.level + 1) } : c
+      );
+      return {
+        ...prev,
+        familyChronicle: {
+          ...curFc,
+          unionCoins: curFc.unionCoins - cCost,
+          artifact: {
+            ...curArt,
+            level: curArt.level + 1,
+            exp: curArt.exp + 100,
+            crystals: nextCrystals,
+          },
+        },
+      };
+    });
+    return { ok: true, message: `[${crys.name}] Lv.${crys.level + 1} 성장 완료!` };
+  };
+
+  const handleAssignUnionChampion = (
+    slotIndex: number,
+    heroId: string | null
+  ): { ok: boolean; message: string } => {
+    const evalNow = evaluateFamilyUnion(save);
+    if (slotIndex < 0 || slotIndex >= evalNow.currentRank.championSlots) {
+      return { ok: false, message: '유니온 등급 승급 후 개방되는 챔피언 슬롯입니다.' };
+    }
+    if (heroId && !save.roster[heroId]) {
+      return { ok: false, message: '보유 중인 장수만 유니온 챔피언으로 지정할 수 있습니다.' };
+    }
+    playSfx('select');
+    setSave((prev) => {
+      const curFc = normalizeFamilyChronicle(prev.familyChronicle);
+      const nextChamps = (curFc.champions ?? []).map((c) => {
+        if (heroId && c.heroId === heroId && c.slotIndex !== slotIndex) {
+          return { ...c, heroId: null };
+        }
+        if (c.slotIndex === slotIndex) {
+          return { ...c, heroId };
+        }
+        return c;
+      });
+      return {
+        ...prev,
+        familyChronicle: {
+          ...curFc,
+          champions: nextChamps,
+        },
+      };
+    });
+    return {
+      ok: true,
+      message: heroId
+        ? `${HERO_TEMPLATES[heroId]?.name ?? heroId}을(를) 유니온 챔피언 슬롯 ${slotIndex + 1}에 등록했습니다.`
+        : `챔피언 슬롯 ${slotIndex + 1} 배치를 해제했습니다.`,
+    };
+  };
+
+  const handleUpgradeUnionChampionBadge = (slotIndex: number): { ok: boolean; message: string } => {
+    const fc = normalizeFamilyChronicle(save.familyChronicle);
+    const slot = fc.champions?.[slotIndex];
+    if (!slot || !slot.heroId) {
+      return { ok: false, message: '먼저 해당 슬롯에 유니온 챔피언 장수를 배치하세요.' };
+    }
+    const cost = getChampionBadgeUpgradeCost(slot.badgeLevel);
+    if (cost === null) return { ok: false, message: '이미 최고 휘장 단계(Lv.5)입니다.' };
+    if ((fc.unionCoins ?? 0) < cost) {
+      return { ok: false, message: `휘장 강화에 유니온 코인 ${cost}개가 필요합니다.` };
+    }
+    playSfx('levelup');
+    setSave((prev) => {
+      const curFc = normalizeFamilyChronicle(prev.familyChronicle);
+      const curSlot = curFc.champions?.[slotIndex];
+      if (!curSlot || !curSlot.heroId) return prev;
+      const cCost = getChampionBadgeUpgradeCost(curSlot.badgeLevel);
+      if (cCost === null || (curFc.unionCoins ?? 0) < cCost) return prev;
+      const nextChamps = (curFc.champions ?? []).map((c) =>
+        c.slotIndex === slotIndex ? { ...c, badgeLevel: Math.min(5, c.badgeLevel + 1) } : c
+      );
+      return {
+        ...prev,
+        familyChronicle: {
+          ...curFc,
+          unionCoins: curFc.unionCoins - cCost,
+          champions: nextChamps,
+        },
+      };
+    });
+    return {
+      ok: true,
+      message: `챔피언 슬롯 ${slotIndex + 1} 휘장을 Lv.${slot.badgeLevel + 1}로 강화했습니다!`,
+    };
+  };
+
   const handleConsumeMilitaryBook = (heroId: string, grade: MilitaryBookGrade): string => {
     const h = save.roster[heroId];
     const tpl = HERO_TEMPLATES[heroId];
@@ -10026,12 +10513,13 @@ export default function App() {
       prev.gold + buffs.dailyGold + tribute.gold + dipAdvance.tributeGold - stanceDef.dailyGoldCost
     );
     const academyLv = prev.buildings.war_academy ?? 0;
+    const unionEvalForDay = evaluateFamilyUnion(prev);
     const nextFamilyChronicle = (() => {
-      if (!prev.familyChronicle || academyLv <= 0) return prev.familyChronicle;
-      const passiveExp = 20 * academyLv;
+      const curFc = normalizeFamilyChronicle(prev.familyChronicle);
+      const passiveExp = academyLv > 0 ? 20 * academyLv : 0;
       const updatedChildren: Record<string, FamilyChildState> = {};
-      for (const [cid, ch] of Object.entries(prev.familyChronicle.children ?? {})) {
-        if (!ch.unlocked) {
+      for (const [cid, ch] of Object.entries(curFc.children ?? {})) {
+        if (!ch.unlocked || passiveExp <= 0) {
           updatedChildren[cid] = ch;
           continue;
         }
@@ -10051,8 +10539,10 @@ export default function App() {
         };
       }
       return {
-        ...prev.familyChronicle,
+        ...curFc,
         children: updatedChildren,
+        pendingRaidCoins: (curFc.pendingRaidCoins ?? 0) + unionEvalForDay.dailyRaidCoins,
+        lastUnionSettleDay: nextDay,
       };
     })();
 
@@ -10241,10 +10731,25 @@ export default function App() {
       const academyLvTech = techLevels.tech_gov_academy ?? 0;
       const fameLv = techLevels.tech_gov_fame ?? 0;
       const spoilsLv = techLevels.tech_tac_spoils ?? 0;
-      const unionGoldPct = evaluateFamilyUnion(prev).bonuses.goldBonusPct ?? 0;
+      const unionEvalBattle = evaluateFamilyUnion(prev);
+      const unionGoldPct = unionEvalBattle.bonuses.goldBonusPct ?? 0;
+      const unionExpPct = unionEvalBattle.bonuses.expBonusPct ?? 0;
       const finalGoldEarned = Math.round(
         result.goldEarned * (1 + commerceLv * 0.1 + imperialTaxLv * 0.06 + unionGoldPct / 100)
       );
+      const battleUnionCoins = result.victory ? 5 + Math.floor((result.mission.difficulty ?? 1) / 2) : 1;
+      const battleArtifactExp = Math.round((result.victory ? 30 + (result.mission.difficulty ?? 1) * 8 : 8) * (1 + unionExpPct / 100));
+      const curFcBattle = normalizeFamilyChronicle(prev.familyChronicle);
+      const nextFcAfterBattle: FamilyChronicleState = {
+        ...curFcBattle,
+        unionCoins: (curFcBattle.unionCoins ?? 0) + battleUnionCoins,
+        artifact: curFcBattle.artifact
+          ? {
+              ...curFcBattle.artifact,
+              exp: (curFcBattle.artifact.exp ?? 0) + battleArtifactExp,
+            }
+          : curFcBattle.artifact,
+      };
       const finalFameEarned = Math.round(result.fameEarned * (1 + fameLv * 0.15));
       const finalMasterBooksEarned = Math.round(
         (result.masterBooksEarned ?? 0) * (1 + academyLvTech * 0.08)
@@ -10347,6 +10852,7 @@ export default function App() {
               }
             : curHorseBag,
         inventory: [...prev.inventory, ...result.droppedItems],
+        familyChronicle: nextFcAfterBattle,
         totalBattles: (prev.totalBattles ?? 0) + 1,
         totalVictories: (prev.totalVictories ?? 0) + (result.victory ? 1 : 0),
         totalKills: (prev.totalKills ?? 0) + battleKills,
@@ -11587,6 +12093,7 @@ export default function App() {
                   onEnhanceMasterTreasure={handleEnhanceMasterTreasure}
                   onSublimateMasterTreasure={handleSublimateMasterTreasure}
                   onEquipMasterTreasure={handleEquipMasterTreasure}
+                  onMythicEnhanceItem={handleMythicEnhanceInventoryItem}
                   onToggleCitadelEdict={handleToggleCitadelEdict}
                   onChangeCitadelReadinessStance={handleChangeCitadelReadinessStance}
                   onLaunchCitadelStratagemOp={handleLaunchCitadelStratagemOp}
@@ -11967,6 +12474,17 @@ export default function App() {
                   onUnlockFamilyChild={handleUnlockFamilyChild}
                   onTrainFamilyChild={handleTrainFamilyChild}
                   onAssignUnionMember={handleAssignUnionMember}
+                  onClaimUnionRaidCoins={handleClaimUnionRaidCoins}
+                  onBuyUnionShopItem={handleBuyUnionShopItem}
+                  onAutoFillUnionGrid={handleAutoFillUnionGrid}
+                  onPlaceUnionMemberOnGrid={handlePlaceUnionMemberOnGrid}
+                  onRemoveUnionGridMember={handleRemoveUnionGridMember}
+                  onSwapUnionInnerSectors={handleSwapUnionInnerSectors}
+                  onSwitchUnionPreset={handleSwitchUnionPreset}
+                  onPromoteUnionRank={handlePromoteUnionRank}
+                  onUpgradeUnionArtifactCrystal={handleUpgradeUnionArtifactCrystal}
+                  onAssignUnionChampion={handleAssignUnionChampion}
+                  onUpgradeUnionChampionBadge={handleUpgradeUnionChampionBadge}
                   onDiplomacyNegotiate={handleDiplomacyNegotiate}
                   onDiplomacySignTreaty={handleDiplomacySignTreaty}
                   onDiplomacyBreakTreaty={handleDiplomacyBreakTreaty}
