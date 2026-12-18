@@ -177,15 +177,15 @@ test('All 30 TOWER_FLOOR_SPECS and buildTowerFloorMission(1..30) reference valid
     const mission = buildTowerFloorMission(floor);
     assert.equal(mission.id, `tower_floor_${floor}`);
     assert.equal(mission.towerFloor, floor);
-    assert.equal(mission.tiles.length, 5);
-    assert.ok(mission.tiles.every((row) => row.length === 8));
+    assert.equal(mission.tiles.length, 6);
+    assert.ok(mission.tiles.every((row) => row.length === 10));
     assert.ok(mission.enemies.length >= 3);
     assert.ok(mission.enemies.some((e) => e.isBoss));
 
     for (const en of mission.enemies) {
       assert.ok(ENEMY_TEMPLATES[en.enemyTemplateId]);
-      assert.ok(en.x >= 0 && en.x <= 7, `Floor ${floor} enemy x=${en.x} out of bounds`);
-      assert.ok(en.y >= 0 && en.y <= 4, `Floor ${floor} enemy y=${en.y} out of bounds`);
+      assert.ok(en.x >= 0 && en.x <= 9, `Floor ${floor} enemy x=${en.x} out of bounds`);
+      assert.ok(en.y >= 0 && en.y <= 5, `Floor ${floor} enemy y=${en.y} out of bounds`);
     }
 
     const label = formatRewardBundleLabel(spec.firstClearReward);
@@ -345,13 +345,13 @@ test('All 12 PROVINCE_DEFS and buildProvinceSiegeMission reference valid enemies
     }
     const mission = buildProvinceSiegeMission(prov.id);
     assert.equal(mission.provinceId, prov.id);
-    assert.equal(mission.tiles.length, 5);
-    assert.ok(mission.tiles.every((r) => r.length === 8));
+    assert.equal(mission.tiles.length, 6);
+    assert.ok(mission.tiles.every((r) => r.length === 10));
     assert.ok(mission.enemies.some((e) => e.isBoss));
     for (const en of mission.enemies) {
       assert.ok(ENEMY_TEMPLATES[en.enemyTemplateId]);
-      assert.ok(en.x >= 0 && en.x <= 7);
-      assert.ok(en.y >= 0 && en.y <= 4);
+      assert.ok(en.x >= 0 && en.x <= 9);
+      assert.ok(en.y >= 0 && en.y <= 5);
     }
   }
 });
@@ -367,13 +367,13 @@ test('All 4 WORLD_BOSS_DEFS and buildWorldBossMission(tier 1..3) reference valid
     for (const tier of [1, 2, 3] as const) {
       const mission = buildWorldBossMission(wb.id, tier);
       assert.equal(mission.raidBossId, wb.id);
-      assert.equal(mission.tiles.length, 5);
-      assert.ok(mission.tiles.every((r) => r.length === 8));
+      assert.equal(mission.tiles.length, 6);
+      assert.ok(mission.tiles.every((r) => r.length === 10));
       assert.ok(mission.enemies.some((e) => e.isBoss));
       for (const en of mission.enemies) {
         assert.ok(ENEMY_TEMPLATES[en.enemyTemplateId]);
-        assert.ok(en.x >= 0 && en.x <= 7);
-        assert.ok(en.y >= 0 && en.y <= 4);
+        assert.ok(en.x >= 0 && en.x <= 9);
+        assert.ok(en.y >= 0 && en.y <= 5);
       }
     }
   }
@@ -543,13 +543,13 @@ test('executeCitadelCivicAction enforces daily limits and resource checks for TA
   assert.equal(executeCitadelCivicAction(reliefRes.nextSave, 'GRAIN_RELIEF').ok, false);
 });
 
-test('buildCitadelDefenseMission creates valid 5x8 FORTRESS defense stage and valid ENEMY_TEMPLATES', () => {
+test('buildCitadelDefenseMission creates valid 6x10 FORTRESS defense stage and valid ENEMY_TEMPLATES', () => {
   const mission = buildCitadelDefenseMission(5, 18);
   assert.equal(mission.isCitadelDefense, true);
   assert.equal(mission.type, 'SIEGE');
-  assert.equal(mission.tiles.length, 5);
-  assert.ok(mission.tiles.every((row) => row.length === 8));
-  for (let y = 0; y < 5; y++) {
+  assert.equal(mission.tiles.length, 6);
+  assert.ok(mission.tiles.every((row) => row.length === 10));
+  for (let y = 0; y < 6; y++) {
     assert.equal(mission.tiles[y][0], 'FORTRESS');
     assert.equal(mission.tiles[y][1], 'FORTRESS');
   }
@@ -557,8 +557,8 @@ test('buildCitadelDefenseMission creates valid 5x8 FORTRESS defense stage and va
   assert.ok(mission.enemies.some((en) => en.isBoss));
   for (const en of mission.enemies) {
     assert.ok(ENEMY_TEMPLATES[en.enemyTemplateId]);
-    assert.ok(en.x >= 0 && en.x <= 7);
-    assert.ok(en.y >= 0 && en.y <= 4);
+    assert.ok(en.x >= 0 && en.x <= 9);
+    assert.ok(en.y >= 0 && en.y <= 5);
   }
 });
 
@@ -611,8 +611,8 @@ test('Dynamic weather (including SNOW), entry terrain randomization, trainingTok
 
   const baseMission = generateSandboxMissions(3, 1)[0];
   const randomized = randomizeMissionTerrainOnEntry(baseMission, () => 0.2);
-  assert.equal(randomized.tiles.length, 5);
-  assert.ok(randomized.tiles.every((row) => row.length === 8));
+  assert.equal(randomized.tiles.length, baseMission.tiles.length);
+  assert.ok(randomized.tiles.every((row) => row.length === baseMission.tiles[0].length));
 
   const save = makeTestSave({ trainingTokens: 10 });
   const rewarded = applyProgressionReward(save, { trainingTokens: 25 });

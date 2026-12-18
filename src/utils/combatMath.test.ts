@@ -2680,7 +2680,8 @@ test('armory weapons (13), 연주 3~6 arrow scaling, and 원사 max-3 turn react
     assert.ok(
       wpn.imageUrl === '' ||
         wpn.imageUrl.includes('/src/assets/images/wpn_') ||
-        wpn.imageUrl.includes('/src/assets/images/paladin_'),
+        wpn.imageUrl.includes('/src/assets/images/paladin_') ||
+        wpn.imageUrl.includes('/src/assets/images/shingi_'),
       `${wpn.id} uses bespoke weapon art or SVG fallback`
     );
     assert.ok((wpn.grantedSkillIds?.length ?? 0) >= 1, `${wpn.id} grants active skill`);
@@ -2736,9 +2737,9 @@ test('6th camp jinsu (yeonin_hohyo, danyang, hyeonmu_cheolong) & xusheng/haozhao
   // Bespoke art paths for new heroes & 3 jinsu regiments
   assert.equal(HERO_TEMPLATES.xusheng.portraitUrl, '/src/assets/images/hero_xusheng_1795921288912.jpg');
   assert.equal(HERO_TEMPLATES.haozhao.portraitUrl, '/src/assets/images/hero_haozhao_1795921288159.jpg');
-  assert.equal(SPECIAL_REGIMENT_MAP.yeonin_hohyo.imageUrl, '/src/assets/images/troop_yeonin_hohyo_1795921289912.jpg');
-  assert.equal(SPECIAL_REGIMENT_MAP.danyang.imageUrl, '/src/assets/images/troop_danyang_1795921289934.jpg');
-  assert.equal(SPECIAL_REGIMENT_MAP.hyeonmu_cheolong.imageUrl, '/src/assets/images/troop_hyeonmu_cheolong_1795921291927.jpg');
+  assert.equal(SPECIAL_REGIMENT_MAP.yeonin_hohyo.imageUrl, '/src/assets/images/reg_yeonin_hohyo_manhwa_1797595526866.jpg');
+  assert.equal(SPECIAL_REGIMENT_MAP.danyang.imageUrl, '/src/assets/images/reg_danyang_manhwa_1797595524140.jpg');
+  assert.equal(SPECIAL_REGIMENT_MAP.hyeonmu_cheolong.imageUrl, '/src/assets/images/reg_hyeonmu_cheolong_manhwa_1797595526900.jpg');
 
   // Granted Bingbu skills exist and attach automatically
   for (const regId of ['yeonin_hohyo', 'danyang', 'hyeonmu_cheolong']) {

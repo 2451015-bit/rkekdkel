@@ -14,7 +14,7 @@ export const STRATEGIC_FLAGS: StrategicFlagDef[] = [
     rarityLabel: '희귀',
     rarityColor: '#69B5FF',
     commanderHint: '공손찬 · 조운',
-    imageUrl: '/src/assets/images/flag_baekma_banner_1796743150594.jpg',
+    imageUrl: '/src/assets/images/flag_baekma_manhwa_1797595615409.jpg',
     suitability: '기동 선봉·돌격·원거리 기마 지휘',
     flagRoleLabel: '기동 돌파 군기',
     description:
@@ -112,7 +112,7 @@ export const STRATEGIC_FLAGS: StrategicFlagDef[] = [
     rarityLabel: '영웅',
     rarityColor: '#C184FF',
     commanderHint: '조조 · 장료 · 허저',
-    imageUrl: '/src/assets/images/flag_hopyo_banner_1796743150026.jpg',
+    imageUrl: '/src/assets/images/flag_hopyo_manhwa_1797595618090.jpg',
     suitability: '중장 돌격·방진 파쇄·강행 돌파 지휘',
     flagRoleLabel: '돌격 파쇄 군기',
     description:
@@ -212,7 +212,7 @@ export const STRATEGIC_FLAGS: StrategicFlagDef[] = [
     rarityLabel: '전설',
     rarityColor: '#E5B85C',
     commanderHint: '마초 · 여령기 · 위연',
-    imageUrl: '/src/assets/images/flag_xiliang_wolf_banner_1796747192536.jpg',
+    imageUrl: '/src/assets/images/flag_xiliang_wolf_manhwa_1797595617264.jpg',
     suitability: '고속 기습·장거리 우회·전선 붕괴 지휘',
     flagRoleLabel: '천랑 섬멸 군기',
     description:
@@ -317,7 +317,7 @@ export const STRATEGIC_FLAGS: StrategicFlagDef[] = [
     rarityLabel: '희귀',
     rarityColor: '#69B5FF',
     commanderHint: '법정 · 순욱 · 노숙',
-    imageUrl: '/src/assets/images/flag_qingfeng_strategy_banner_1796747193482.jpg',
+    imageUrl: '/src/assets/images/flag_qingfeng_manhwa_1797595619060.jpg',
     suitability: '책략 회전·기력 보급·산악/지형 진법 지휘',
     flagRoleLabel: '기문 책략 군기',
     description:
@@ -414,7 +414,7 @@ export const STRATEGIC_FLAGS: StrategicFlagDef[] = [
     rarityLabel: '영웅',
     rarityColor: '#FF7B54',
     commanderHint: '주유 · 육손 · 손상향',
-    imageUrl: '/src/assets/images/flag_chibi_fire_banner_1796743150580.jpg',
+    imageUrl: '/src/assets/images/flag_chibi_fire_manhwa_1797595616690.jpg',
     suitability: '화공 책략·기력 폭주·강동 수화전 지휘',
     flagRoleLabel: '화공 책략 군기',
     description:
@@ -513,7 +513,7 @@ export const STRATEGIC_FLAGS: StrategicFlagDef[] = [
     rarityLabel: '전설',
     rarityColor: '#56D6A7',
     commanderHint: '제갈량 · 사마의 · 황월영',
-    imageUrl: '/src/assets/images/flag_eight_trigrams_banner_1796743150663.jpg',
+    imageUrl: '/src/assets/images/flag_eight_trigrams_manhwa_1797595616392.jpg',
     suitability: '방진 수비·책략 회전·기력 순환 지휘',
     flagRoleLabel: '팔진 방어 군기',
     description:
@@ -617,7 +617,7 @@ export const STRATEGIC_FLAGS: StrategicFlagDef[] = [
     rarityLabel: '희귀',
     rarityColor: '#69B5FF',
     commanderHint: '서성 · 학소 · 주태',
-    imageUrl: '/src/assets/images/flag_imperial_guard_banner_1796747193750.jpg',
+    imageUrl: '/src/assets/images/flag_imperial_guard_manhwa_1797595617150.jpg',
     suitability: '전열 수성·피해 경감·반격 결속 지휘',
     flagRoleLabel: '금위 수호 군기',
     description:
@@ -713,7 +713,7 @@ export const STRATEGIC_FLAGS: StrategicFlagDef[] = [
     rarityLabel: '전설',
     rarityColor: '#E5B85C',
     commanderHint: '유비 · 관우 · 장비',
-    imageUrl: '/src/assets/images/flag_han_imperial_banner_1796743152292.jpg',
+    imageUrl: '/src/assets/images/flag_han_imperial_manhwa_1797595619657.jpg',
     suitability: '아군 결속·광역 보호막·전군 회복 지휘',
     flagRoleLabel: '황실 결속 군기',
     description:
@@ -813,7 +813,7 @@ export const STRATEGIC_FLAGS: StrategicFlagDef[] = [
     rarityLabel: '전설',
     rarityColor: '#E5B85C',
     commanderHint: '여포 · 손권 · 여준',
-    imageUrl: '/src/assets/images/flag_mythic_dragon_banner_1796743151415.jpg',
+    imageUrl: '/src/assets/images/flag_mythic_dragon_manhwa_1797595620921.jpg',
     suitability: '최고위 총사령·광역 오라·패왕 결전 지휘',
     flagRoleLabel: '총사령 천명 군기',
     description:

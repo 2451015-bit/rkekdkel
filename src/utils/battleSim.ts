@@ -1070,7 +1070,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     const spawnPos = spawnPositions.enemyCoords[idx] ?? {
       x: e.x,
       y: e.y,
-      row: (e.x <= 6 ? 'FRONT' : 'BACK') as 'FRONT' | 'BACK',
+      row: (e.x <= Math.floor(cols / 2) + 2 ? 'FRONT' : 'BACK') as 'FRONT' | 'BACK',
     };
     const baseDerivedRaw = calculateEnemyDerived(tpl.id, e.troopClass, e.level, e.isBoss, mission.difficulty, {
       formationId: enemyFormationId,
@@ -1554,7 +1554,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     }
 
     const castForm: FormationId = caster.team === 'ALLY' ? formationId : enemyFormationId;
-    const casterTerrain = tiles[caster.y][caster.x];
+    const casterTerrain = tiles[caster.y]?.[caster.x] ?? 'PLAIN';
     const targets = affected.filter((u) => u.team !== caster.team);
 
     if (
@@ -1577,7 +1577,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
           allUnits: units,
           bonds,
           weather: currentWeather,
-          targetTerrain: tiles[targetEnemy.y][targetEnemy.x],
+          targetTerrain: tiles[targetEnemy.y]?.[targetEnemy.x] ?? 'PLAIN',
           attackerTerrain: casterTerrain,
           skill,
           formationId: castForm,
@@ -1625,7 +1625,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         allUnits: units,
         bonds,
         weather: currentWeather,
-        targetTerrain: tiles[enemy.y][enemy.x],
+        targetTerrain: tiles[enemy.y]?.[enemy.x] ?? 'PLAIN',
         attackerTerrain: casterTerrain,
         skill,
         formationId: castForm,
@@ -1994,7 +1994,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
             allUnits: units,
             bonds,
             weather: currentWeather,
-            targetTerrain: tiles[sw.y][sw.x],
+            targetTerrain: tiles[sw.y]?.[sw.x] ?? 'PLAIN',
             attackerTerrain: casterTerrain,
             skill,
             formationId: castForm,
@@ -2028,7 +2028,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
             allUnits: units,
             bonds,
             weather: currentWeather,
-            targetTerrain: tiles[sw.y][sw.x],
+            targetTerrain: tiles[sw.y]?.[sw.x] ?? 'PLAIN',
             attackerTerrain: casterTerrain,
             skill,
             formationId: castForm,
@@ -2053,8 +2053,8 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
   const runBasicAttack = (attacker: BattleUnit, defender: BattleUnit) => {
     const attForm: FormationId = attacker.team === 'ALLY' ? formationId : enemyFormationId;
     const defForm: FormationId = defender.team === 'ALLY' ? formationId : enemyFormationId;
-    const targetTerrain = tiles[defender.y][defender.x];
-    const attackerTerrain = tiles[attacker.y][attacker.x];
+    const targetTerrain = tiles[defender.y]?.[defender.x] ?? 'PLAIN';
+    const attackerTerrain = tiles[attacker.y]?.[attacker.x] ?? 'PLAIN';
     const preview = previewAttackDamage({
       attacker,
       defender,
@@ -2301,7 +2301,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       }
     }
 
-    const defEffRange = getEffectiveAttackRange(defender, tiles[defender.y][defender.x]);
+    const defEffRange = getEffectiveAttackRange(defender, tiles[defender.y]?.[defender.x] ?? 'PLAIN');
     if (
       defender.hp > 0 &&
       !attacker.traits.includes('phantom_step') &&
@@ -2529,7 +2529,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         }
       }
 
-      const curEffRange = getEffectiveAttackRange(ally, tiles[ally.y][ally.x]);
+      const curEffRange = getEffectiveAttackRange(ally, tiles[ally.y]?.[ally.x] ?? 'PLAIN');
       const curDist = manhattanDist(ally.x, ally.y, bestTarget.x, bestTarget.y);
       if (curDist > curEffRange && !ally.hasMoved) {
         let bestPos = { x: ally.x, y: ally.y };
@@ -2582,7 +2582,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
           return distAfterMove <= sk.range;
         });
 
-      const newEffRange = getEffectiveAttackRange(ally, tiles[ally.y][ally.x]);
+      const newEffRange = getEffectiveAttackRange(ally, tiles[ally.y]?.[ally.x] ?? 'PLAIN');
       if (chosenCombo) {
         executeUnifiedComboSkill({
           caster: ally,
@@ -2738,13 +2738,13 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       const aliveAllies = units.filter((u) => u.team === 'ALLY' && u.hp > 0);
       if (aliveAllies.length === 0) break;
 
-      const enemyBaseEffRange = getEffectiveAttackRange(enemy, tiles[enemy.y][enemy.x]);
+      const enemyBaseEffRange = getEffectiveAttackRange(enemy, tiles[enemy.y]?.[enemy.x] ?? 'PLAIN');
       let bestAlly = aliveAllies[0];
       let bestScore = -99999;
       for (const a of aliveAllies) {
         const d = manhattanDist(enemy.x, enemy.y, a.x, a.y);
         const troopMult = getTroopMultiplier(enemy.troopClass, a.troopClass).mult;
-        const elemMult = getElementMultiplier(enemy.element, a.element, currentWeather, tiles[a.y][a.x]).mult;
+        const elemMult = getElementMultiplier(enemy.element, a.element, currentWeather, tiles[a.y]?.[a.x] ?? 'PLAIN').mult;
         const targetFam = TROOP_CLASSES[a.troopClass].family;
         const fragileBonus = targetFam === 'ARCHER' || targetFam === 'STRATEGIST' ? 18 : 0;
         const finishBonus = a.hp <= a.stats.maxHp * 0.4 ? 42 : (1 - a.hp / a.stats.maxHp) * 32;
@@ -2782,11 +2782,11 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
             const canHit = dToTarget <= desiredRange && dToTarget >= 1 ? 80 : 0;
             const optBonus = dToTarget === enemyBaseEffRange ? 26 : dToTarget >= 2 && dToTarget <= desiredRange ? 18 : 0;
             const safeDist = minThreat >= 2 ? 32 : -22;
-            return canHit + optBonus + safeDist - Math.abs(dToTarget - enemyBaseEffRange) * 8 + terrainCoverScore(tiles[py][px]);
+            return canHit + optBonus + safeDist - Math.abs(dToTarget - enemyBaseEffRange) * 8 + terrainCoverScore(tiles[py]?.[px] ?? 'PLAIN');
           }
           const inHitRange = dToTarget <= enemyBaseEffRange ? 90 : 0;
           const cavBonus = TROOP_CLASSES[enemy.troopClass].family === 'CAVALRY' ? Math.min(20, manhattanDist(enemy.x, enemy.y, px, py) * 5) : 0;
-          return inHitRange - dToTarget * 22 + cavBonus + terrainCoverScore(tiles[py][px]);
+          return inHitRange - dToTarget * 22 + cavBonus + terrainCoverScore(tiles[py]?.[px] ?? 'PLAIN');
         };
         let bestPos = { x: enemy.x, y: enemy.y };
         let bestPosScore = scorePos(enemy.x, enemy.y);
@@ -2810,15 +2810,15 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       const castableOffSkill = offSkills.filter((sk) => newDist <= sk.range).sort((a, b) => b.powerRatio - a.powerRatio)[0];
       if (castableOffSkill) {
         runSkill(enemy, castableOffSkill, bestAlly.x, bestAlly.y);
-      } else if (newDist <= getEffectiveAttackRange(enemy, tiles[enemy.y][enemy.x])) {
+      } else if (newDist <= getEffectiveAttackRange(enemy, tiles[enemy.y]?.[enemy.x] ?? 'PLAIN')) {
         const forecast = previewAttackDamage({
           attacker: enemy,
           defender: bestAlly,
           allUnits: units,
           bonds,
           weather: currentWeather,
-          targetTerrain: tiles[bestAlly.y][bestAlly.x],
-          attackerTerrain: tiles[enemy.y][enemy.x],
+          targetTerrain: tiles[bestAlly.y]?.[bestAlly.x] ?? 'PLAIN',
+          attackerTerrain: tiles[enemy.y]?.[enemy.x] ?? 'PLAIN',
           formationId: enemyFormationId,
           attackerFormationId: enemyFormationId,
           defenderFormationId: formationId,
@@ -2846,7 +2846,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
           }
         }
 
-        const allyEffRange = getEffectiveAttackRange(bestAlly, tiles[bestAlly.y][bestAlly.x]);
+        const allyEffRange = getEffectiveAttackRange(bestAlly, tiles[bestAlly.y]?.[bestAlly.x] ?? 'PLAIN');
         if (
           enemy.hp > 0 &&
           bestAlly.hp > 0 &&
@@ -2860,8 +2860,8 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
             allUnits: units,
             bonds,
             weather: currentWeather,
-            targetTerrain: tiles[enemy.y][enemy.x],
-            attackerTerrain: tiles[bestAlly.y][bestAlly.x],
+            targetTerrain: tiles[enemy.y]?.[enemy.x] ?? 'PLAIN',
+            attackerTerrain: tiles[bestAlly.y]?.[bestAlly.x] ?? 'PLAIN',
             formationId,
             attackerFormationId: formationId,
             defenderFormationId: enemyFormationId,
@@ -2914,7 +2914,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     units = units.map((u) => {
       if (u.hp <= 0) return u;
       let hp = u.hp;
-      const tile = tiles[u.y][u.x];
+      const tile = tiles[u.y]?.[u.x] ?? 'PLAIN';
       if (tile === 'FORTRESS') hp = Math.min(u.stats.maxHp, hp + Math.round(u.stats.maxHp * 0.06));
       else if (tile === 'SCORCHED') {
         const scorchScale = u.team === 'ALLY' ? (u.debuffMitigation?.scorchedDmgMult ?? 1) : 1;

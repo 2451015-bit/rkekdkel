@@ -729,26 +729,26 @@ export function buildTowerFloorMission(floor: number): MissionDef {
   const spec = TOWER_FLOOR_SPECS[safeFloor - 1];
   const bossTpl = ENEMY_TEMPLATES[spec.bossId] ?? Object.values(ENEMY_TEMPLATES)[0];
 
-  const tiles: TerrainType[][] = Array.from({ length: 5 }, (_, y) =>
-    Array.from({ length: 8 }, (_, x) => {
+  const tiles: TerrainType[][] = Array.from({ length: 6 }, (_, y) =>
+    Array.from({ length: 10 }, (_, x) => {
       if (x <= 1) return (safeFloor + y) % 4 === 0 ? 'FOREST' : 'PLAIN';
-      if (spec.terrainFocus === 'FORTRESS' && x >= 5 && (y === 1 || y === 3)) return 'FORTRESS';
-      if (spec.terrainFocus === 'RIVER' && (x === 3 || x === 4) && y >= 1 && y <= 3) return 'RIVER';
-      if (spec.terrainFocus === 'MOUNTAIN' && (x === 4 || x === 5) && (y === 0 || y === 4)) return 'MOUNTAIN';
+      if (spec.terrainFocus === 'FORTRESS' && x >= 7 && (y === 1 || y === 4)) return 'FORTRESS';
+      if (spec.terrainFocus === 'RIVER' && (x === 4 || x === 5) && y >= 1 && y <= 4) return 'RIVER';
+      if (spec.terrainFocus === 'MOUNTAIN' && (x === 5 || x === 6) && (y === 0 || y === 5)) return 'MOUNTAIN';
       if (spec.terrainFocus === 'FOREST' && (x + y + safeFloor) % 4 === 0) return 'FOREST';
       return (x * 3 + y * 5 + safeFloor) % 9 === 0 ? spec.terrainFocus : 'PLAIN';
     })
   );
 
   const coords = [
-    { x: 6, y: 2 },
-    { x: 6, y: 1 },
-    { x: 6, y: 3 },
-    { x: 7, y: 2 },
+    { x: 8, y: 2 },
+    { x: 8, y: 1 },
+    { x: 8, y: 4 },
+    { x: 9, y: 2 },
+    { x: 9, y: 0 },
+    { x: 9, y: 5 },
     { x: 7, y: 0 },
-    { x: 7, y: 4 },
-    { x: 5, y: 0 },
-    { x: 5, y: 4 },
+    { x: 7, y: 5 },
   ];
 
   const allEnemyTplIds = [spec.bossId, ...spec.escortIds].slice(0, 7);
@@ -757,7 +757,7 @@ export function buildTowerFloorMission(floor: number): MissionDef {
   const enemies = allEnemyTplIds.map((tid, idx) => {
     const tpl = ENEMY_TEMPLATES[tid] ?? bossTpl;
     const isBoss = idx === 0;
-    const coord = coords[idx] ?? { x: 6, y: idx % 5 };
+    const coord = coords[idx] ?? { x: 8, y: idx % 6 };
     const cls: TroopClassId = tpl.defaultClass;
     const fam = TROOP_CLASSES[cls].family;
     const roleTag: '선봉' | '돌격' | '궁수' | '책사' | '총수' = isBoss

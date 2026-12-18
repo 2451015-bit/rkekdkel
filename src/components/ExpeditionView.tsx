@@ -428,10 +428,16 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
       )
     : null;
   const enemySkillLv = inspectedEnemy
-    ? Math.min(5, Math.max(1, Math.ceil(selectedMission.difficulty / 2) + (inspectedEnemy.isBoss ? 1 : 0)))
+    ? (inspectedEnemy.skillGradeLevel ??
+        (selectedMission.difficulty >= 5 ? 5 : inspectedEnemy.isBoss ? 3 : 2))
     : 1;
   const inspectedSkills: SkillDef[] = inspectedTpl
-    ? [...new Set([inspectedTpl.signatureSkillId, ...inspectedTpl.equippedSkillIds])]
+    ? [
+        ...new Set([
+          inspectedTpl.signatureSkillId,
+          ...(inspectedEnemy?.equippedSkillIds ?? inspectedTpl.equippedSkillIds),
+        ]),
+      ]
         .map((id) => SKILLS[id])
         .filter((sk): sk is SkillDef => Boolean(sk))
     : [];

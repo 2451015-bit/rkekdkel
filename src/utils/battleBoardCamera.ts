@@ -1,6 +1,6 @@
-export const DEFAULT_BATTLE_ZOOM = 0.6;
-export const MIN_BATTLE_ZOOM = 0.6;
-export const MAX_BATTLE_ZOOM = 1.6;
+export const DEFAULT_BATTLE_ZOOM = 0.45;
+export const MIN_BATTLE_ZOOM = 0.45;
+export const MAX_BATTLE_ZOOM = 1.65;
 export const BATTLE_ZOOM_STEP = 0.15;
 
 export interface BattleBoardLayoutInput {
@@ -60,8 +60,8 @@ export function computeBattleBoardLayout(input: BattleBoardLayoutInput): BattleB
     };
   }
 
-  const minCellW = input.compact ? 68 : 80;
-  const minCellH = input.compact ? 50 : 62;
+  const minCellW = input.compact ? 38 : 52;
+  const minCellH = input.compact ? 27 : 40;
   const zoomFactor = safeZoom / DEFAULT_BATTLE_ZOOM;
 
   const targetW = vpW * zoomFactor;

@@ -9890,7 +9890,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     weaponType: 'AXE',
     equipmentCategory: 'MELEE',
     rarity: 'EPIC',
-    imageUrl: '/src/assets/images/paladin_oath_warhammer_1797473556421.jpg',
+    imageUrl: '/src/assets/images/shingi_oath_hammer_manhwa_1797595701578.jpg',
     elementAffinity: 'EARTH',
     exclusiveHeroId: 'xuchu_paladin',
     grantedSkillIds: ['wpn_paladin_oath_smite'],
@@ -10271,7 +10271,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     weaponType: 'HEAVY_ARMOR',
     equipmentCategory: 'ARMOR',
     rarity: 'EPIC',
-    imageUrl: '/src/assets/images/paladin_oath_plate_1797473556042.jpg',
+    imageUrl: '/src/assets/images/shingi_oath_plate_manhwa_1797595705292.jpg',
     elementAffinity: 'METAL',
     exclusiveHeroId: 'xuchu_paladin',
     grantedSkillIds: ['arm_paladin_crusade_aegis'],
@@ -16533,7 +16533,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
     });
 
     const frontCoords: { x: number; y: number }[] = [];
-    for (const x of [cols - 2, cols - 3, cols - 4]) {
+    for (const x of [cols - 4, cols - 3, cols - 5]) {
       if (x < 3) continue;
       for (const y of yOrder) {
         frontCoords.push({ x, y });
@@ -16541,7 +16541,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
     }
 
     const backCoords: { x: number; y: number }[] = [];
-    for (const x of [cols - 1, cols - 2]) {
+    for (const x of [cols - 1, cols - 2, cols - 3]) {
       if (x < 4) continue;
       for (const y of yOrder) {
         backCoords.push({ x, y });
@@ -16549,7 +16549,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
     }
 
     const flankCoords: { x: number; y: number }[] = [];
-    for (const x of [cols - 3, cols - 4, cols - 5]) {
+    for (const x of [cols - 5, cols - 4, cols - 6]) {
       if (x < 3) continue;
       for (const y of edgeYOrder) {
         flankCoords.push({ x, y });
@@ -16564,8 +16564,8 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
     const targetLv = Math.max(1, cappedAvgLv + cfg.lvOffset);
     const region = REGIONS[(seed + idx) % REGIONS.length];
 
-    const gridCols = cfg.diff >= 5 ? 14 : cfg.diff === 4 ? 12 : cfg.diff === 3 ? 10 : 8;
-    const gridRows = cfg.diff >= 5 ? 8 : cfg.diff === 4 ? 7 : cfg.diff === 3 ? 6 : 5;
+    const gridCols = cfg.diff >= 5 ? 16 : cfg.diff === 4 ? 14 : cfg.diff === 3 ? 12 : 10;
+    const gridRows = cfg.diff >= 5 ? 9 : cfg.diff === 4 ? 8 : cfg.diff === 3 ? 7 : 6;
 
     // Pick strategic doctrine suited to stage terrain/type and seed
     let doctrine = DOCTRINES[(seed + idx) % DOCTRINES.length];
@@ -16672,7 +16672,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
 
     const pushSlot = (role: 'FRONT' | 'FLANK' | 'BACK', isBossSlot: boolean) => {
       const pool = role === 'FRONT' ? frontCoords : role === 'FLANK' ? flankCoords : backCoords;
-      const minX = role === 'BACK' ? Math.max(4, gridCols - 2) : 3;
+      const minX = role === 'BACK' ? Math.max(4, gridCols - 3) : 3;
       const maxX = role === 'FRONT' ? gridCols - 2 : gridCols - 1;
       const coord = pickFreeCoord(pool, minX, maxX);
       if (coord) slotPlan.push({ role, coord, isBossSlot });
@@ -16899,15 +16899,26 @@ export function scaleMissionToDifficulty(
   const lvShift = (DIFF_LV_ANCHOR[targetDifficulty] ?? 0) - (DIFF_LV_ANCHOR[mission.difficulty] ?? 0);
   const newRecommendedLv = Math.max(1, mission.recommendedLevel + lvShift);
 
+  const missionRows = Math.max(5, mission.tiles.length || 6);
+  const missionCols = Math.max(8, mission.tiles[0]?.length ?? 10);
+  const frontLineMaxX = Math.max(6, Math.floor(missionCols / 2) + 2);
+  const frontColX = Math.min(missionCols - 1, Math.max(4, frontLineMaxX - 1));
+  const flankColX = Math.min(missionCols - 1, Math.max(4, Math.floor(missionCols / 2)));
+  const backColX = Math.max(frontColX + 1, missionCols - 2);
+  const farBackColX = missionCols - 1;
+  const midY = Math.floor(missionRows / 2);
+  const upperY = Math.max(0, midY - 1);
+  const lowerY = Math.min(missionRows - 1, midY + 1);
+
   const extraSlots: { x: number; y: number; role: 'FRONT' | 'FLANK' | 'BACK'; cls: TroopClassId }[] = [
-    { x: 6, y: 2, role: 'FRONT', cls: 'halberdier' },
-    { x: 6, y: 1, role: 'FRONT', cls: 'spearman' },
-    { x: 6, y: 3, role: 'FRONT', cls: 'shield_infantry' },
-    { x: 7, y: 2, role: 'BACK', cls: 'strategist' },
-    { x: 7, y: 0, role: 'BACK', cls: 'crossbowman' },
-    { x: 5, y: 0, role: 'FLANK', cls: 'heavy_cavalry' },
-    { x: 5, y: 4, role: 'FLANK', cls: 'light_cavalry' },
-    { x: 7, y: 4, role: 'BACK', cls: 'siege' },
+    { x: frontColX, y: midY, role: 'FRONT', cls: 'halberdier' },
+    { x: frontColX, y: upperY, role: 'FRONT', cls: 'spearman' },
+    { x: frontColX, y: lowerY, role: 'FRONT', cls: 'shield_infantry' },
+    { x: backColX, y: midY, role: 'BACK', cls: 'strategist' },
+    { x: farBackColX, y: 0, role: 'BACK', cls: 'crossbowman' },
+    { x: flankColX, y: 0, role: 'FLANK', cls: 'heavy_cavalry' },
+    { x: flankColX, y: missionRows - 1, role: 'FLANK', cls: 'light_cavalry' },
+    { x: farBackColX, y: missionRows - 1, role: 'BACK', cls: 'siege' },
   ];
   const desiredCount =
     targetDifficulty >= 6
@@ -16928,9 +16939,25 @@ export function scaleMissionToDifficulty(
   } else if (desiredCount > baseEnemies.length && baseEnemies.length > 0) {
     const allEnemies = Object.values(ENEMY_TEMPLATES);
     const usedCoords = new Set(baseEnemies.map((e) => `${e.x},${e.y}`));
+    const minEnemyX = Math.max(4, Math.floor(missionCols / 2));
     for (let i = baseEnemies.length; i < desiredCount; i++) {
       const tpl = allEnemies[(i * 5 + targetDifficulty) % allEnemies.length];
-      const freeSlot = extraSlots.find((s) => !usedCoords.has(`${s.x},${s.y}`)) ?? extraSlots[i % extraSlots.length];
+      let freeSlot = extraSlots.find((s) => !usedCoords.has(`${s.x},${s.y}`));
+      if (!freeSlot) {
+        const templateSlot = extraSlots[i % extraSlots.length];
+        let fallbackCoord: { x: number; y: number } | null = null;
+        for (let x = minEnemyX; x < missionCols && !fallbackCoord; x++) {
+          for (let y = 0; y < missionRows; y++) {
+            if (!usedCoords.has(`${x},${y}`)) {
+              fallbackCoord = { x, y };
+              break;
+            }
+          }
+        }
+        freeSlot = fallbackCoord
+          ? { ...templateSlot, x: fallbackCoord.x, y: fallbackCoord.y }
+          : templateSlot;
+      }
       usedCoords.add(`${freeSlot.x},${freeSlot.y}`);
       const fam = TROOP_CLASSES[freeSlot.cls].family;
       baseEnemies.push({
@@ -16987,7 +17014,7 @@ export function scaleMissionToDifficulty(
     const addSkill = (sid: string) => {
       if (!nextSkills.includes(sid)) nextSkills.push(sid);
     };
-    if (targetDifficulty >= 3 && e.x <= 6 && (fam === 'SPEAR' || fam === 'GUARDIAN')) {
+    if (targetDifficulty >= 3 && e.x <= frontLineMaxX && (fam === 'SPEAR' || fam === 'GUARDIAN')) {
       addSkill('tac_iron_aegis');
     }
     if (targetDifficulty >= 4 && e.isBoss) {
@@ -16999,7 +17026,7 @@ export function scaleMissionToDifficulty(
         addSkill('tac_iron_aegis');
         addSkill('tac_crit_focus');
         if (targetDifficulty >= 7) addSkill('tac_confusion_ploy');
-      } else if (e.x >= 7 || fam === 'STRATEGIST') {
+      } else if (e.x > frontLineMaxX || fam === 'STRATEGIST') {
         addSkill(fam === 'STRATEGIST' ? 'tac_calm' : 'tac_wind_ploy');
         if (targetDifficulty >= 7 && fam === 'STRATEGIST') addSkill('tac_rockfall');
       } else if (eIdx <= 3) {

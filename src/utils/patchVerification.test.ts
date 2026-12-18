@@ -25,10 +25,11 @@ import {
   generateSandboxMissions,
   isMasterEligibleHero,
   makePairKey,
+  scaleMissionToDifficulty,
 } from '../data/gameData';
 import { CHARACTER_CHRONICLES } from '../data/heroBiographies';
 import { resolveOptimizedAssetUrl } from './assetUrl';
-import { ACHIEVEMENT_DEFS } from '../data/progressionData';
+import { ACHIEVEMENT_DEFS, buildTowerFloorMission } from '../data/progressionData';
 import { SPECIAL_REGIMENTS } from '../data/specialRegiments';
 import { STRATEGIC_FLAGS } from '../data/strategicFlags';
 import { WAR_ARTS } from '../data/warArts';
@@ -1567,6 +1568,100 @@ test('25. Otherworldly Paladin Xu Chu (xuchu_paladin), EPIC gear, Shingi Paladin
   }
   assert.equal(PALADIN_SANCTUARY_VOWS.length, 3);
 });
+
+test('scaleMissionToDifficulty respects wide 16x9 grid frontline/backline classification and avoids overlapping enemy spawns', () => {
+  const baseMission = generateSandboxMissions(10, 1)[0];
+  const wideTiles: TerrainType[][] = Array.from({ length: 9 }, () =>
+    Array.from({ length: 16 }, () => 'PLAIN')
+  );
+  const wideMission: MissionDef = {
+    ...baseMission,
+    difficulty: 2,
+    tiles: wideTiles,
+    enemies: [
+      {
+        enemyTemplateId: 'en_huaxiong',
+        name: '화웅 본진',
+        troopClass: 'heavy_cavalry',
+        element: 'FIRE',
+        level: 10,
+        x: 14,
+        y: 4,
+        isBoss: true,
+        equippedSkillIds: [],
+      },
+      {
+        enemyTemplateId: 'en_gaoshun',
+        name: '전열 창병',
+        troopClass: 'spearman',
+        element: 'EARTH',
+        level: 9,
+        x: 9,
+        y: 4,
+        isBoss: false,
+        equippedSkillIds: [],
+      },
+      {
+        enemyTemplateId: 'en_huangzhong',
+        name: '후열 노병',
+        troopClass: 'crossbowman',
+        element: 'METAL',
+        level: 9,
+        x: 14,
+        y: 2,
+        isBoss: false,
+        equippedSkillIds: [],
+      },
+    ],
+  };
+
+  const scaled = scaleMissionToDifficulty(wideMission, 7);
+  assert.equal(scaled.enemies.length, 8);
+  const coordSet = new Set(scaled.enemies.map((e) => `${e.x},${e.y}`));
+  assert.equal(coordSet.size, scaled.enemies.length, 'Scaled enemies must never share coordinates');
+  for (const e of scaled.enemies) {
+    assert.ok(e.x >= 8 && e.x < 16, `Enemy ${e.name} spawned at x=${e.x} outside 16-col enemy half`);
+    assert.ok(e.y >= 0 && e.y < 9, `Enemy ${e.name} spawned at y=${e.y} outside 9-row height`);
+  }
+
+  const frontSpearman = scaled.enemies.find((e) => e.name === '전열 창병');
+  assert.ok(frontSpearman);
+  assert.ok(
+    frontSpearman.equippedSkillIds?.includes('tac_iron_aegis'),
+    'Frontline spearman at x=9 on 16-col map must receive frontline skill tac_iron_aegis'
+  );
+
+  const backArcher = scaled.enemies.find((e) => e.name === '후열 노병');
+  assert.ok(backArcher);
+  assert.ok(
+    backArcher.equippedSkillIds?.includes('tac_wind_ploy'),
+    'Backline archer at x=14 on 16-col map must receive backline skill tac_wind_ploy'
+  );
+});
+
+test('buildTowerFloorMission produces unique in-bounds enemy coordinates across all 30 tower floors', () => {
+  for (let floor = 1; floor <= 30; floor++) {
+    const mission = buildTowerFloorMission(floor);
+    const rows = mission.tiles.length;
+    const cols = mission.tiles[0]?.length ?? 0;
+    assert.ok(rows >= 6 && cols >= 10, `Tower floor ${floor} expected at least 6x10 board, got ${rows}x${cols}`);
+    const resolved = resolveBattleSpawnPositions({
+      allySlots: [
+        { heroId: 'liubei', row: 'FRONT', lane: 0 },
+        { heroId: 'guanyu', row: 'FRONT', lane: 1 },
+      ],
+      enemies: mission.enemies,
+      cols,
+      rows,
+    });
+    const enemyKeys = new Set(resolved.enemyCoords.map((c) => `${c.x},${c.y}`));
+    assert.equal(enemyKeys.size, mission.enemies.length, `Tower floor ${floor} has overlapping enemy coords`);
+    for (const c of resolved.enemyCoords) {
+      assert.ok(c.x >= 0 && c.x < cols && c.y >= 0 && c.y < rows);
+    }
+  }
+});
+
 
 
 

@@ -85,12 +85,41 @@ export const TowerArenaPanel: React.FC<TowerArenaPanelProps> = ({
     const pool = TOWER_FORMATION_POOL_BY_TIER[tierKey];
     const hash = Math.abs(selectedFloor * 31 + randomSeed * 17);
     const chosenForm = pool[hash % pool.length] ?? baseMission.enemyFormationId ?? 'SQUARE';
+    const rows = Math.max(5, baseMission.tiles.length || 6);
+    const cols = Math.max(8, baseMission.tiles[0]?.length ?? 10);
+    const minEnemyX = Math.max(4, Math.floor(cols / 2));
+    const maxEnemyX = cols - 1;
+    const usedCoords = new Set<string>();
+    const boss = baseMission.enemies[0];
+    if (boss) {
+      usedCoords.add(`${boss.x},${boss.y}`);
+    }
+
     const shiftedEnemies = baseMission.enemies.map((e, idx) => {
       if (idx === 0) return e;
       const colShift = ((hash + idx) % 2 === 0 ? 1 : -1) * (idx % 2);
-      const nextX = Math.max(4, Math.min(7, e.x + colShift));
-      const nextY = (e.y + ((hash + idx) % 3)) % 5;
-      return { ...e, x: nextX, y: nextY };
+      const prefX = Math.max(minEnemyX, Math.min(maxEnemyX, e.x + colShift));
+      const prefY = (e.y + ((hash + idx) % Math.max(1, rows - 1))) % rows;
+      if (!usedCoords.has(`${prefX},${prefY}`)) {
+        usedCoords.add(`${prefX},${prefY}`);
+        return { ...e, x: prefX, y: prefY };
+      }
+      // Find nearest unoccupied coordinate on the enemy side
+      let bestCoord: { x: number; y: number } | null = null;
+      let bestDist = Infinity;
+      for (let y = 0; y < rows; y++) {
+        for (let x = minEnemyX; x <= maxEnemyX; x++) {
+          if (usedCoords.has(`${x},${y}`)) continue;
+          const dist = Math.abs(x - prefX) + Math.abs(y - prefY);
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestCoord = { x, y };
+          }
+        }
+      }
+      const resolved = bestCoord ?? { x: e.x, y: e.y };
+      usedCoords.add(`${resolved.x},${resolved.y}`);
+      return { ...e, x: resolved.x, y: resolved.y };
     });
     return {
       ...baseMission,

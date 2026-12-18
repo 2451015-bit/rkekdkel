@@ -14,7 +14,7 @@ export const WAR_ARTS: WarArtDef[] = [
     rarityLabel: '희귀',
     rarityColor: '#69B5FF',
     commanderHint: '장료 · 서황 · 장합',
-    imageUrl: '/src/assets/images/war_art_vanguard_scroll_1796795026326.jpg',
+    imageUrl: '/src/assets/images/art_wuzi_manhwa_1797595644680.jpg',
     suitability: '정예 보병·균형 전열·반격 제압 지휘',
     artRoleLabel: '기율 패도 서책',
     description:
@@ -196,7 +196,7 @@ export const WAR_ARTS: WarArtDef[] = [
     rarityLabel: '전설',
     rarityColor: '#E5B85C',
     commanderHint: '여포 · 관우 · 여령기',
-    imageUrl: '/src/assets/images/wpn_taigong_tome_1795964720957.jpg',
+    imageUrl: '/src/assets/images/art_weiliao_fury_manhwa_1797595644576.jpg',
     suitability: '결사 돌파·방어 관통·무쌍 일격 지휘',
     artRoleLabel: '무쌍 결사 서책',
     description:
@@ -292,7 +292,7 @@ export const WAR_ARTS: WarArtDef[] = [
     rarityLabel: '희귀',
     rarityColor: '#69B5FF',
     commanderHint: '순욱 · 법정 · 가후',
-    imageUrl: '/src/assets/images/war_art_scheme_scroll_1796795027124.jpg',
+    imageUrl: '/src/assets/images/art_sunzi_deception_manhwa_1797595649175.jpg',
     suitability: '책략·지력·기력 순환·회피 기만 지휘',
     artRoleLabel: '만고 책략 서책',
     description:
@@ -381,7 +381,7 @@ export const WAR_ARTS: WarArtDef[] = [
     rarityLabel: '영웅',
     rarityColor: '#56D6A7',
     commanderHint: '노숙 · 육손 · 왕원희',
-    imageUrl: '/src/assets/images/navy_strategist_manhwa_1797569244748.jpg',
+    imageUrl: '/src/assets/images/art_huangshi_manhwa_1797595647850.jpg',
     suitability: '화공·수비 책략·아군 지원·기력 순환 지휘',
     artRoleLabel: '상중하 삼략 서책',
     description:
@@ -474,7 +474,7 @@ export const WAR_ARTS: WarArtDef[] = [
     rarityLabel: '전설',
     rarityColor: '#E5B85C',
     commanderHint: '제갈량 · 주유 · 사마의',
-    imageUrl: '/src/assets/images/tr_book_taiping_1795968392591.jpg',
+    imageUrl: '/src/assets/images/art_dunjia_heaven_manhwa_1797595649750.jpg',
     suitability: '천기 책략·광역 화공·선제 궁극기 회전 지휘',
     artRoleLabel: '천명 비전 서책',
     description:
@@ -571,7 +571,7 @@ export const WAR_ARTS: WarArtDef[] = [
     rarityLabel: '희귀',
     rarityColor: '#69B5FF',
     commanderHint: '유비 · 손권 · 조조',
-    imageUrl: '/src/assets/images/war_art_royal_scroll_1796795027845.jpg',
+    imageUrl: '/src/assets/images/art_sima_benevolence_manhwa_1797595649118.jpg',
     suitability: '군주 통솔·전군 내구·피해 경감·공방 균형 지휘',
     artRoleLabel: '왕도 통솔 서책',
     description:
@@ -661,7 +661,7 @@ export const WAR_ARTS: WarArtDef[] = [
     rarityLabel: '영웅',
     rarityColor: '#C184FF',
     commanderHint: '황월영 · 주태 · 서성',
-    imageUrl: '/src/assets/images/tr_guojia_young_scroll_1797000112191.jpg',
+    imageUrl: '/src/assets/images/art_zhuge_arrays_manhwa_1797595649892.jpg',
     suitability: '방진 수비·장수 통솔·공방 만능 지휘',
     artRoleLabel: '만능 장수 병서',
     description:
@@ -756,7 +756,7 @@ export const WAR_ARTS: WarArtDef[] = [
     rarityLabel: '전설',
     rarityColor: '#E5B85C',
     commanderHint: '유비 · 조조 · 손권 · 여포',
-    imageUrl: '/src/assets/images/war_scroll_manhwa_1797569243700.jpg',
+    imageUrl: '/src/assets/images/art_tianxia_unification_manhwa_1797595653557.jpg',
     suitability: '총사령·전 스탯 극한 증폭·천하 패권 지휘',
     artRoleLabel: '천명 일통 서책',
     description:

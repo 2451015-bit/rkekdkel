@@ -559,11 +559,11 @@ export function buildTrainingBattlefieldMission(
   const scaleMult = diff > def.difficulty ? 1 + (diff - def.difficulty) * 0.14 : 1;
 
   const coords = [
-    { x: 6, y: 2 },
-    { x: 6, y: 1 },
-    { x: 6, y: 3 },
+    { x: 8, y: 2 },
     { x: 7, y: 1 },
-    { x: 7, y: 3 },
+    { x: 7, y: 4 },
+    { x: 9, y: 1 },
+    { x: 9, y: 4 },
   ];
 
   const enemies: MissionDef['enemies'] = [
@@ -610,14 +610,14 @@ export function buildTrainingBattlefieldMission(
     }),
   ];
 
-  const tiles: TerrainType[][] = Array.from({ length: 5 }, (_, y) =>
-    Array.from({ length: 8 }, (_, x) => {
-      if (def.terrainFocus === 'FORTRESS' && (x === 2 || x === 5) && (y === 1 || y === 3)) {
+  const tiles: TerrainType[][] = Array.from({ length: 6 }, (_, y) =>
+    Array.from({ length: 10 }, (_, x) => {
+      if (def.terrainFocus === 'FORTRESS' && (x === 3 || x === 7) && (y === 1 || y === 4)) {
         return 'FORTRESS';
       }
       if (def.terrainFocus === 'FOREST' && (x + y) % 3 === 0) return 'FOREST';
-      if (def.terrainFocus === 'MOUNTAIN' && (x === 3 || x === 4) && y % 2 === 0) return 'MOUNTAIN';
-      if (def.terrainFocus === 'RIVER' && x === 3 && y !== 2) return 'RIVER';
+      if (def.terrainFocus === 'MOUNTAIN' && (x === 4 || x === 5) && y % 2 === 0) return 'MOUNTAIN';
+      if (def.terrainFocus === 'RIVER' && x === 4 && y !== 2 && y !== 3) return 'RIVER';
       return 'PLAIN';
     })
   );
