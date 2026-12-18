@@ -807,9 +807,9 @@ test('9. Unified Combo AI evaluates all 32 COMBO_SKILLS consistently between Bat
 test('10. Legacy save import, equipment-skill isolation, and protected data invariants remain intact', () => {
   // Protected counts check
   const audit = auditSkillDuplicationSummary(SKILLS, COMBO_SKILLS);
-  assert.equal(audit.totalSkillsRecordCount, 303);
+  assert.equal(audit.totalSkillsRecordCount, 306);
   assert.equal(audit.totalComboSkillsCount, 32);
-  assert.equal(audit.totalCombinedCount, 335);
+  assert.equal(audit.totalCombinedCount, 338);
   assert.equal(audit.heroUniquePreservedCount, 190);
   assert.equal(audit.regimentPreservedCount, 32);
   assert.equal(audit.exactIdenticalTotalCount, 0);
@@ -821,7 +821,7 @@ test('10. Legacy save import, equipment-skill isolation, and protected data inva
   assert.equal(WAR_ARTS.length, 9);
   assert.equal(COMMAND_SEALS.length, 9);
   const equipSkillCount = Object.values(SKILLS).filter((s) => s.acquisitionSource === 'EQUIPMENT').length;
-  assert.equal(equipSkillCount, 72);
+  assert.equal(equipSkillCount, 75);
 
   // Legacy <= 8 save payload validation & skill migration
   const legacySavePayload = JSON.stringify({

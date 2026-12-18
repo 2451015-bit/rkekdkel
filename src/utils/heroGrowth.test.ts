@@ -190,10 +190,12 @@ test('calculateHeroCoreAndDerived integrates attrKeywords, critTraits, and forma
   assert.ok(boostedStats.derived.maxHp >= baseStats.derived.maxHp);
 });
 
-test('getHeroFormationSlotsDisplay resolves valid 3-slot display safely', () => {
-  const h = makeTestHero('liubei', {
-    formationId: 'ANHANG',
-    extraFormationId: 'ARROW',
+test('getHeroFormationSlotsDisplay resolves valid 3-slot display safely and defaults to empty slots', () => {
+  const emptyHero = makeTestHero('liubei');
+  assert.deepEqual(getHeroFormationSlotsDisplay(emptyHero), [null, null, null]);
+
+  const partialHero = makeTestHero('liubei', {
+    formationAcquisitionSlots: ['ANHANG', null, 'ARROW'],
   });
-  assert.deepEqual(getHeroFormationSlotsDisplay(h), ['ANHANG', 'ARROW', 'PURSUIT']);
+  assert.deepEqual(getHeroFormationSlotsDisplay(partialHero), ['ANHANG', null, 'ARROW']);
 });

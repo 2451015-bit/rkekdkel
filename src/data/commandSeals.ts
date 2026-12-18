@@ -104,7 +104,7 @@ export const COMMAND_SEALS: CommandSealDef[] = [
     rarityLabel: '영웅',
     rarityColor: '#C184FF',
     commanderHint: '관우 · 조운 · 장료',
-    imageUrl: '/src/assets/images/seal_bronze_tiger_1796795027236.jpg',
+    imageUrl: '/src/assets/images/sacred_shingi_manhwa_1797569244698.jpg',
     suitability: '대장군 총지휘·돌파 관통·치명 화력 지휘',
     sealRoleLabel: '대장군 순금 도작',
     description:
@@ -196,7 +196,7 @@ export const COMMAND_SEALS: CommandSealDef[] = [
     rarityLabel: '전설',
     rarityColor: '#E5B85C',
     commanderHint: '여포 · 마초 · 관은평',
-    imageUrl: '/src/assets/images/seal_bronze_tiger_1796795027236.jpg',
+    imageUrl: '/src/assets/images/seal_mythic_azure_1796795027386.jpg',
     suitability: '패왕 무쌍·치명 섬멸·공성/대기병 돌파 지휘',
     sealRoleLabel: '쌍수 신기 도작',
     description:
@@ -382,7 +382,7 @@ export const COMMAND_SEALS: CommandSealDef[] = [
     rarityLabel: '영웅',
     rarityColor: '#C184FF',
     commanderHint: '유비 · 손권 · 법정',
-    imageUrl: '/src/assets/images/seal_imperial_jade_1796795028011.jpg',
+    imageUrl: '/src/assets/images/sacred_shingi_manhwa_1797569244698.jpg',
     suitability: '왕도 공방·전군 내구·대형 결전 지휘',
     sealRoleLabel: '왕작 결속 인장',
     description:
@@ -476,7 +476,7 @@ export const COMMAND_SEALS: CommandSealDef[] = [
     rarityLabel: '전설',
     rarityColor: '#E5B85C',
     commanderHint: '유비 · 조조 · 손권 · 사마의',
-    imageUrl: '/src/assets/images/seal_imperial_jade_1796795028011.jpg',
+    imageUrl: '/src/assets/images/talisman_taiping_1796836303355.jpg',
     suitability: '수명어천·전 스탯 극한·최고위 통치 지휘',
     sealRoleLabel: '천명 전국옥새',
     description:
@@ -670,7 +670,7 @@ export const COMMAND_SEALS: CommandSealDef[] = [
     rarityLabel: '영웅',
     rarityColor: '#FF7B54',
     commanderHint: '주유 · 손상향 · 육손 · 초선',
-    imageUrl: '/src/assets/images/seal_mythic_azure_1796795027386.jpg',
+    imageUrl: '/src/assets/images/talisman_qinglong_1796836305188.jpg',
     suitability: '남방 주작·화공 폭증·책략/원거리 치명 지휘',
     sealRoleLabel: '주작 화염 성부',
     description:
@@ -763,7 +763,7 @@ export const COMMAND_SEALS: CommandSealDef[] = [
     rarityLabel: '전설',
     rarityColor: '#E5B85C',
     commanderHint: '제갈량 · 유비 · 황월영 · 견희',
-    imageUrl: '/src/assets/images/seal_mythic_azure_1796795027386.jpg',
+    imageUrl: '/src/assets/images/talisman_xuanwu_1796836304101.jpg',
     suitability: '북방 현무·철벽 수호·책략/통솔 극한 지휘',
     sealRoleLabel: '태을 성수 신기인',
     description:

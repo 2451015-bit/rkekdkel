@@ -9,15 +9,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import {
-  PolarAngleAxis,
-  PolarGrid,
-  PolarRadiusAxis,
-  Radar,
-  RadarChart,
-  ResponsiveContainer,
-  Tooltip,
-} from 'recharts';
-import {
+  CITADEL_SPECIAL_FORMATIONS,
   ELEMENT_INFO,
   FORMATIONS,
   HERO_PRIMARY_RIVAL,
@@ -39,6 +31,7 @@ import { useDetailInspect } from '../../context/DetailInspectContext';
 import {
   CommandSealState,
   CoreStats,
+  DerivedStats,
   FormationDoctrineProgress,
   FormationGradeTier,
   FormationId,
@@ -55,6 +48,7 @@ import {
   getElementMasteryBonusPct,
   getElementTrainCost,
   getFormationGradeDef,
+  getFormationRowBonus,
   getGongsunMasterSkillLevel,
   getHeroConstellationBonuses,
   getNextPromotionCost,
@@ -81,17 +75,11 @@ const TIER_COLORS: Record<HeroPromotionTier, string> = {
 interface OverviewTabPanelProps {
   hero: HeroInstance;
   roster: Record<string, HeroInstance>;
-  subTab: 'BASIC' | 'TRAIT';
-  onChangeSubTab: (t: 'BASIC' | 'TRAIT') => void;
+  subTab: 'BASIC' | 'DETAIL' | 'TRAIT';
+  onChangeSubTab: (t: 'BASIC' | 'DETAIL' | 'TRAIT') => void;
   core: CoreStats;
-  derived: {
-    atk: number;
-    mag: number;
-    def: number;
-    maxHp: number;
-    critRate: number;
-    evadeRate: number;
-  };
+  derived: DerivedStats;
+  heroRow?: 'FRONT' | 'BACK';
   rivalSynergy: {
     coreBonus: number;
     atkPct: number;
@@ -142,6 +130,8 @@ export const OverviewTabPanel: React.FC<OverviewTabPanelProps> = React.memo(
     subTab,
     onChangeSubTab,
     core,
+    derived,
+    heroRow = 'FRONT',
     rivalSynergy,
     heroSkillIds,
     heroFormId,
@@ -236,12 +226,13 @@ export const OverviewTabPanel: React.FC<OverviewTabPanelProps> = React.memo(
 
     return (
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-        {/* Top Sub-Tab Header: [기본] [특성] ... [레이더] [초기화] */}
+        {/* Top Sub-Tab Header: [기본] [상세정보] [특성] ... [전투 레이더] [초기화] */}
         <div className="shrink-0 flex items-center justify-between gap-2 pb-2 border-b border-[#5C4532]/85">
           <div className="flex items-center gap-1.5">
             {(
               [
                 { id: 'BASIC', label: '기본' },
+                { id: 'DETAIL', label: '상세정보' },
                 { id: 'TRAIT', label: '특성' },
               ] as const
             ).map((t) => {
@@ -250,8 +241,9 @@ export const OverviewTabPanel: React.FC<OverviewTabPanelProps> = React.memo(
                 <button
                   key={t.id}
                   type="button"
+                  data-testid={`overview-subtab-${t.id.toLowerCase()}`}
                   onClick={() => onChangeSubTab(t.id)}
-                  className={`px-4 py-1 rounded-sm text-xs font-extrabold whitespace-nowrap cursor-pointer transition-all border ${
+                  className={`px-3.5 py-1 rounded-sm text-xs font-extrabold whitespace-nowrap cursor-pointer transition-all border ${
                     active
                       ? 'border-[#E6BE68] bg-gradient-to-b from-[#96733A] via-[#7A5B2A] to-[#573E1A] text-[#FFF4DA] shadow-[inset_0_1px_0_rgba(255,244,200,0.3)]'
                       : 'border-[#5B4533] bg-[#2D2118] text-[#CAB79B] hover:text-[#FFF0CF] hover:border-[#8D6F47]'
@@ -355,65 +347,6 @@ export const OverviewTabPanel: React.FC<OverviewTabPanelProps> = React.memo(
                   </span>
                 </div>
               </div>
-
-              {/* Recharts Dynamic Stat Radar Chart (STR / INT / LDR / AGI) */}
-              {(() => {
-                const maxStatDomain = Math.max(100, core.str, core.int, core.ldr, core.agi);
-                const radarData = [
-                  { stat: '무력(STR)', value: core.str, fullMark: maxStatDomain },
-                  { stat: '지력(INT)', value: core.int, fullMark: maxStatDomain },
-                  { stat: '통솔(LDR)', value: core.ldr, fullMark: maxStatDomain },
-                  { stat: '민첩(AGI)', value: core.agi, fullMark: maxStatDomain },
-                ];
-                return (
-                  <div
-                    data-testid="hero-stats-recharts"
-                    className="rounded border border-[#4D3A29] bg-[#16100B]/90 px-2 pt-1.5 pb-1"
-                  >
-                    <div className="flex items-center justify-between text-[10px] text-[#C8B18B] px-1">
-                      <span className="font-bold text-[#E8CF9C]">장수 능력치 분포 (무력·지력·통솔·민첩)</span>
-                      <span className="font-mono-num text-[#6ED484]">
-                        합계 {(core.str + core.int + core.ldr + core.agi).toLocaleString()}
-                      </span>
-                    </div>
-                    <div className={compact ? 'h-36 w-full' : 'h-44 w-full'}>
-                      <ResponsiveContainer width="100%" height="100%">
-                        <RadarChart cx="50%" cy="50%" outerRadius="68%" data={radarData}>
-                          <PolarGrid stroke="#4E3B29" />
-                          <PolarAngleAxis
-                            dataKey="stat"
-                            tick={{ fill: '#E8CF9C', fontSize: 10.5, fontWeight: 700 }}
-                          />
-                          <PolarRadiusAxis
-                            angle={90}
-                            domain={[0, maxStatDomain]}
-                            tick={false}
-                            axisLine={false}
-                          />
-                          <Radar
-                            name={tpl.name}
-                            dataKey="value"
-                            stroke="#E6BE68"
-                            strokeWidth={2}
-                            fill="#5BE07A"
-                            fillOpacity={0.32}
-                            isAnimationActive={false}
-                          />
-                          <Tooltip
-                            contentStyle={{
-                              backgroundColor: '#19120C',
-                              border: '1px solid #8A6B3F',
-                              borderRadius: '6px',
-                              fontSize: '11px',
-                              color: '#FFF4DA',
-                            }}
-                          />
-                        </RadarChart>
-                      </ResponsiveContainer>
-                    </div>
-                  </div>
-                );
-              })()}
             </section>
 
             {/* Section 2: 스킬 (compact crimson/gold badge chips matching IMG_8782) */}
@@ -480,7 +413,9 @@ export const OverviewTabPanel: React.FC<OverviewTabPanelProps> = React.memo(
               </div>
 
               <div className="grid grid-cols-4 @sm:grid-cols-6 gap-1.5 px-1">
-                {FORMATION_GRID_ORDER.map((fid) => {
+                {FORMATION_GRID_ORDER.filter(
+                  (fid) => !CITADEL_SPECIAL_FORMATIONS.includes(fid) || unlockedFormations.includes(fid)
+                ).map((fid) => {
                   const f = FORMATIONS[fid];
                   const meta = FORMATION_GRID_LABEL[fid];
                   const isUnlocked = fid === 'PURSUIT' || unlockedFormations.includes(fid);
@@ -570,7 +505,152 @@ export const OverviewTabPanel: React.FC<OverviewTabPanelProps> = React.memo(
           </div>
         )}
 
-        {/* Sub-Tab 2: 특성 (군장 강도 + 명장 스킬 + 능력 + 오행/고유특징/성좌) matching IMG_8780 & IMG_8783 */}
+        {/* Sub-Tab 2: 상세정보 (모든 전투/숨김 능력치 종합 뷰) */}
+        {subTab === 'DETAIL' && (() => {
+          const activeFormDef = FORMATIONS[heroFormId];
+          const formLv = formationLevels[heroFormId] ?? 1;
+          const formGrade = formationGrades[heroFormId] ?? 'JIN';
+          const activeRowBonus = getFormationRowBonus(heroFormId, heroRow, formLv, formGrade);
+          const statCards = [
+            { label: '최대 병력 (HP)', value: derived.maxHp.toLocaleString(), color: '#65D16E' },
+            { label: '최대 기력 (SP)', value: `${derived.maxSp}`, color: '#7DD3FC' },
+            { label: '물리 공격력', value: derived.atk.toLocaleString(), color: '#F5B041' },
+            { label: '책략 공격력', value: derived.mag.toLocaleString(), color: '#C084FC' },
+            { label: '물리 방어력', value: derived.def.toLocaleString(), color: '#93C5FD' },
+            { label: '책략 방어력 (마방)', value: `${derived.magDef ?? 0}`, color: '#D8B4FE' },
+            { label: '행동 속도 (SPD)', value: `${derived.spd}`, color: '#FDE047' },
+            { label: '이동력 / 사거리', value: `${derived.moveRange}칸 / ${derived.attackRange}칸`, color: '#E2E8F0' },
+          ];
+          const hiddenCombatCards = [
+            {
+              label: '치명타 확률 (원시/상한)',
+              value: `${derived.critRate}%`,
+              sub: `원시 ${derived.rawCritRate}% · 상한 ${derived.critCap}%`,
+              color: '#F5C469',
+            },
+            {
+              label: '치명타 피해 배율',
+              value: `${derived.critDmgPct ?? 155}%`,
+              sub: derived.critRuleName,
+              color: '#FB923C',
+            },
+            {
+              label: '회피율',
+              value: `${derived.evadeRate}%`,
+              sub: '적 공격·평사 회피',
+              color: '#7DD3FC',
+            },
+            {
+              label: '피해 리덕션 (감쇄)',
+              value: `${derived.dmgReductionPct ?? 0}%`,
+              sub: '받는 피해 비율 감소',
+              color: '#5ED098',
+            },
+            {
+              label: '방어 관통률',
+              value: `${derived.defPiercePct ?? 0}%`,
+              sub: '적 방어력 무시 비율',
+              color: '#F87171',
+            },
+            {
+              label: '반격 피해 보정',
+              value: `+${derived.counterDmgPct ?? 0}%`,
+              sub: '피격 반격 위력 증폭',
+              color: '#FBBF24',
+            },
+            {
+              label: '상태이상 적중 보정',
+              value: `+${derived.stunAccuracyPct ?? 0}%`,
+              sub: '혼란·기절·화상·패주 명중',
+              color: '#34D399',
+            },
+            {
+              label: '상태이상 저항 보정',
+              value: `${derived.stunResistPct ?? 0}%`,
+              sub: '제어·디버프 내성',
+              color: '#60A5FA',
+            },
+            {
+              label: '명장 부상병 환원',
+              value: `+${derived.masterEmblemWoundedReturnPct ?? 0}%`,
+              sub: '교전 후 병력 환원 보정',
+              color: '#F472B6',
+            },
+            {
+              label: '오행 속성 숙련',
+              value: `${elem.name}(${elem.hanja}) +${elemBonusPct}%`,
+              sub: `Lv.${elemLv}/${MAX_ELEMENT_LEVEL} · 공/책/방 증폭`,
+              color: elem.color,
+            },
+          ];
+
+          return (
+            <div data-testid="hero-detail-stats-panel" className="flex-1 min-h-0 overflow-y-auto overscroll-contain pt-2.5 pr-1 space-y-3">
+              <section className="space-y-1.5">
+                <div className="px-2.5 py-1 bg-gradient-to-r from-[#453425]/85 via-[#32241A]/60 to-transparent border-b border-[#5B4431] flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-[#E8CF9C]">전투 기본 능력치</span>
+                  <span className="text-[10.5px] font-mono-num text-[#B5A082]">
+                    {tpl.name} · {heroRow === 'FRONT' ? '전열 배치' : '후열 배치'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 @sm:grid-cols-4 gap-1.5 px-1">
+                  {statCards.map((c) => (
+                    <div key={c.label} className="p-2 rounded border border-[#493726] bg-[#18110C] flex flex-col gap-0.5">
+                      <span className="text-[10px] text-[#B8A68E]">{c.label}</span>
+                      <strong className="font-mono-num text-sm font-extrabold" style={{ color: c.color }}>
+                        {c.value}
+                      </strong>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              <section className="space-y-1.5">
+                <div className="px-2.5 py-1 bg-gradient-to-r from-[#453425]/85 via-[#32241A]/60 to-transparent border-b border-[#5B4431] flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-[#E8CF9C]">특수·숨김 전투 능력치</span>
+                  <span className="text-[10.5px] text-[#9CF2C1]">장비·진법·병영·특성·펫 합산</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 px-1">
+                  {hiddenCombatCards.map((c) => (
+                    <div key={c.label} className="px-2.5 py-2 rounded border border-[#4B392A] bg-[#1B130D] flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-bold text-[#EFE0C5] truncate">{c.label}</div>
+                        <div className="text-[9.5px] text-[#9E8B74] truncate">{c.sub}</div>
+                      </div>
+                      <strong className="font-mono-num text-xs font-black shrink-0" style={{ color: c.color }}>
+                        {c.value}
+                      </strong>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              <section className="space-y-1.5">
+                <div className="px-2.5 py-1 bg-gradient-to-r from-[#453425]/85 via-[#32241A]/60 to-transparent border-b border-[#5B4431] flex items-center justify-between">
+                  <span className="text-xs font-extrabold text-[#E8CF9C]">
+                    적용 진형 ({activeFormDef.name} Lv.{formLv} · {formGrade === 'GEUK' ? '극' : '진'})
+                  </span>
+                  <span className="text-[10.5px] font-bold text-[#F5D689]">
+                    현재 {heroRow === 'FRONT' ? '전열' : '후열'} 보너스 활성
+                  </span>
+                </div>
+                <div className="mx-1 p-2.5 rounded border border-[#5B4431] bg-[#19120C] space-y-1 text-[11px]">
+                  <div className={heroRow === 'FRONT' ? 'text-[#75D488] font-bold' : 'text-[#9E8B74]'}>
+                    {heroRow === 'FRONT' ? '▶ ' : ''}{activeFormDef.frontBonusLabel}
+                  </div>
+                  <div className={heroRow === 'BACK' ? 'text-[#7CC4FA] font-bold' : 'text-[#9E8B74]'}>
+                    {heroRow === 'BACK' ? '▶ ' : ''}{activeFormDef.backBonusLabel}
+                  </div>
+                  <div className="text-[10px] text-[#C8B294] pt-1 border-t border-[#38291C] font-mono-num">
+                    실적용 배율: 공 ×{activeRowBonus.atkMult.toFixed(2)} · 책 ×{activeRowBonus.magMult.toFixed(2)} · 방 ×{activeRowBonus.defMult.toFixed(2)} · 스킬 ×{activeRowBonus.skillMult.toFixed(2)} · 기력 +{activeRowBonus.spPerTurn}/턴
+                  </div>
+                </div>
+              </section>
+            </div>
+          );
+        })()}
+
+        {/* Sub-Tab 3: 특성 (군장 강도 + 명장 스킬 + 능력 + 오행/고유특징/성좌) matching IMG_8780 & IMG_8783 */}
         {subTab === 'TRAIT' && (
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pt-2.5 pr-1 space-y-3">
             {/* Section 1: 군장 강도 */}

@@ -110,7 +110,7 @@ export const GUOJIA_ORACLE_REGIMENT: SpecialRegimentDef = {
   name: '봉효 천기군',
   hanja: '奉孝天機軍',
   commanderHint: '곽가 전승 지휘 · 십승십패 전장 분석·방진 와해',
-  imageUrl: '/src/assets/images/troop_strategist_rtk_1795745202785.jpg',
+  imageUrl: '/src/assets/images/war_scroll_manhwa_1797569243700.jpg',
   suitability: '적합: 책략 지휘 · 진형 와해 · 조건부 광역 책략',
   troopFamilyLabel: '특수 조위 기모 책사단',
   systemRole: '적진 허점 분석 · 방어 관통 · 기력 순환 · 전열 붕괴 추격',

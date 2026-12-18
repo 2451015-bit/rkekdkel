@@ -335,6 +335,17 @@ export const EXTRA_EFFECTS_BY_SKILL_ID: Record<string, SkillExtraEffect[]> = {
     { kind: 'ENEMY_STATUS', status: 'MORALE_DOWN', turns: 2 },
     { kind: 'SELF_STATUS', status: 'SHIELD', turns: 2 },
   ],
+  shp_jinhae_cataclysm: [
+    { kind: 'ENEMY_STATUS', status: 'MORALE_DOWN', turns: 2 },
+    { kind: 'ENEMY_STATUS', status: 'SLOW', turns: 2 },
+    { kind: 'SELF_STATUS', status: 'SHIELD', turns: 2 },
+  ],
+  shp_fire_barge_ram: [
+    { kind: 'ENEMY_STATUS', status: 'BURN', turns: 2 },
+  ],
+  shp_flying_dragon_strike: [
+    { kind: 'ENEMY_STATUS', status: 'MORALE_DOWN', turns: 2 },
+  ],
   shp_dragon_ram: [{ kind: 'SELF_STATUS', status: 'SHIELD', turns: 2 }],
   awk_xuezong_mandate_scroll: [
     { kind: 'ALLY_STATUS', status: 'ATK_UP', turns: 2, radius: 2, targetScope: 'AROUND_CASTER', popupLabel: '공방↑' },

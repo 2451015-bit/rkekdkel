@@ -632,14 +632,16 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
   );
 });
 
-export const BoardTrajectoryOverlay: React.FC<{ trajectories: BoardTrajectory[] }> = React.memo(({
-  trajectories,
-}) => {
+export const BoardTrajectoryOverlay: React.FC<{
+  trajectories: BoardTrajectory[];
+  cols?: number;
+  rows?: number;
+}> = React.memo(({ trajectories, cols = 8, rows = 5 }) => {
   if (trajectories.length === 0) return null;
 
   return (
     <svg
-      viewBox="0 0 800 500"
+      viewBox={`0 0 ${cols * 100} ${rows * 100}`}
       preserveAspectRatio="none"
       className="pointer-events-none absolute inset-0 z-[26] w-full h-full overflow-visible"
       aria-hidden="true"

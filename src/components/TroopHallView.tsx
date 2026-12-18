@@ -1445,7 +1445,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
             <SmartImg
               src={PALADIN_SANCTUARY_IMAGE}
               alt="성약 신기 제단"
-              className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-30"
+              className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-40 contrast-[1.08] saturate-[1.12]"
             />
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0A131A]/95 via-[#0F1B25]/85 to-[#0A131A]/92" />
             <div className="relative z-10 flex flex-col @lg:flex-row items-start gap-4">
@@ -2016,7 +2016,9 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                             alt={`${art.name} 전술 서책 일러스트`}
                             onError={() => setFailedImages((p) => ({ ...p, [art.id]: true }))}
                             className={`relative z-0 w-full h-full object-contain @xl:object-cover @xl:object-top transition-transform duration-300 ease-out group-hover:scale-[1.03] ${
-                              isLocked ? 'brightness-[0.72] saturate-[0.9]' : 'brightness-100'
+                              isLocked
+                                ? 'brightness-[0.72] contrast-[1.06] saturate-[0.92]'
+                                : 'brightness-[1.02] contrast-[1.1] saturate-[1.14]'
                             }`}
                           />
                         </>
@@ -2846,7 +2848,9 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                             alt={`${seal.name} 군령 도작 일러스트`}
                             onError={() => setFailedImages((p) => ({ ...p, [seal.id]: true }))}
                             className={`relative z-0 w-full h-full object-contain @xl:object-cover @xl:object-top transition-transform duration-300 ease-out group-hover:scale-[1.03] ${
-                              isLocked ? 'brightness-[0.72] saturate-[0.9]' : 'brightness-100'
+                              isLocked
+                                ? 'brightness-[0.72] contrast-[1.06] saturate-[0.92]'
+                                : 'brightness-[1.02] contrast-[1.1] saturate-[1.14]'
                             }`}
                           />
                         </>
@@ -3760,7 +3764,9 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                             alt={`${flag.name} 전장 군기 일러스트`}
                             onError={() => setFailedImages((p) => ({ ...p, [flag.id]: true }))}
                             className={`relative z-0 w-full h-full object-contain @xl:object-cover @xl:object-top transition-transform duration-300 ease-out group-hover:scale-[1.03] ${
-                              isLocked ? 'brightness-[0.72] saturate-[0.9]' : 'brightness-100'
+                              isLocked
+                                ? 'brightness-[0.72] contrast-[1.06] saturate-[0.92]'
+                                : 'brightness-[1.02] contrast-[1.1] saturate-[1.14]'
                             }`}
                           />
                         </>

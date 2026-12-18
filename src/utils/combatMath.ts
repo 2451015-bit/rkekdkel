@@ -2768,8 +2768,7 @@ export function getFormationRowBonus(
       if (row === 'FRONT') {
         base.atkMult = 1.14 * docScale;
       } else {
-        base.atkMult = docScale;
-        base.magMult = docScale;
+        base.skillMult = 1.08 * docScale;
       }
       break;
     case 'SQUARE':
@@ -8324,6 +8323,18 @@ export function calculateHeroCoreAndDerived(
     nationalPolicyId?: NationalPolicyId;
     nationalMilitary?: NationalMilitaryState;
     paladinSanctuary?: PaladinSanctuaryState;
+    petBonuses?: {
+      atkPct?: number;
+      magPct?: number;
+      defPct?: number;
+      hpPct?: number;
+      critBonus?: number;
+      critDmgPct?: number;
+      evadeBonus?: number;
+      magDef?: number;
+      dmgReductionPct?: number;
+    };
+    jinhaeChangryongUpgraded?: boolean;
   }
 ): {
   core: CoreStats;
@@ -8738,8 +8749,18 @@ export function calculateHeroCoreAndDerived(
     }
     if (item.templateId === 'arm_baekeun_scale') {
       bonusEvade += 8;
+    } else if (item.templateId === 'shp_jinhae_changryong') {
+      bonusEvade += 12;
+      if (eqSlot === 'SHIP' && options?.jinhaeChangryongUpgraded) {
+        // 치소 선착장 진해 남목 승급: 병장+10
+        bonusAtk += 10;
+        bonusDef += 10;
+        core.ldr += 6;
+      }
     } else if (item.templateId === 'shp_zouge_skiff') {
       bonusEvade += 6;
+    } else if (item.templateId === 'shp_flying_dragon_cutter') {
+      bonusEvade += 10;
     } else if (item.templateId === 'hrs_dilu_white') {
       bonusEvade += 9;
     } else if (item.templateId === 'hrs_jueying_shadow') {
@@ -8807,6 +8828,7 @@ export function calculateHeroCoreAndDerived(
         domesticAtkMagPct +
         lifeAtkPct +
         paladinBonuses.atkPct +
+        (options?.petBonuses?.atkPct ?? 0) +
         (nationalMilMods?.atkPct ?? 0)) /
         100) *
     (fBonus?.atkMult ?? 1);
@@ -8846,6 +8868,7 @@ export function calculateHeroCoreAndDerived(
         transBonuses.magPct +
         domesticAtkMagPct +
         lifeMagPct +
+        (options?.petBonuses?.magPct ?? 0) +
         (nationalMilMods?.magPct ?? 0)) /
         100) *
     (fBonus?.magMult ?? 1);
@@ -8883,6 +8906,7 @@ export function calculateHeroCoreAndDerived(
         transBonuses.defPct +
         lifeDefPct +
         paladinBonuses.defPct +
+        (options?.petBonuses?.defPct ?? 0) +
         (nationalMilMods?.defPct ?? 0)) /
         100) *
     (fBonus?.defMult ?? 1);
@@ -8915,6 +8939,7 @@ export function calculateHeroCoreAndDerived(
         transBonuses.hpPct +
         lifeHpPct +
         paladinBonuses.hpPct +
+        (options?.petBonuses?.hpPct ?? 0) +
         (nationalMilMods?.hpPct ?? 0)) /
         100);
 
@@ -8932,6 +8957,7 @@ export function calculateHeroCoreAndDerived(
     (fBonus?.critBonus ?? 0) +
     (colBonuses?.critBonus ?? 0) +
     (options?.squadCritBonus ?? 0) +
+    (options?.petBonuses?.critBonus ?? 0) +
     passiveBonuses.critBonus;
 
   const critProfile = resolveHeroCritProfile({
@@ -8988,6 +9014,7 @@ export function calculateHeroCoreAndDerived(
       techTacInsightLv * 8 +
       equipSetEval.bonuses.magDef +
       (samgongEval?.armyBonuses.magDef ?? 0) +
+      (options?.petBonuses?.magDef ?? 0) +
       domesticMagDefBonus
   );
   const dmgRedCap = transBonuses.tier > 0 ? 58 : 48;
@@ -9012,7 +9039,8 @@ export function calculateHeroCoreAndDerived(
         (flagAffixSummary?.statBonuses.dmgTakenReductionPct ?? 0) +
         (sealAffixSummary?.statBonuses.dmgTakenReductionPct ?? 0) +
         transBonuses.dmgReductionPct +
-        paladinBonuses.dmgReductionPct) *
+        paladinBonuses.dmgReductionPct +
+        (options?.petBonuses?.dmgReductionPct ?? 0)) *
         10
     ) / 10
   );
@@ -9025,7 +9053,8 @@ export function calculateHeroCoreAndDerived(
       (fBonus?.critDmgBonus ?? 0) +
       (tbBuff?.critDmgBonus ?? 0) +
       techMilPierceLv * 6 +
-      equipSetEval.bonuses.critDmgPct
+      equipSetEval.bonuses.critDmgPct +
+      (options?.petBonuses?.critDmgPct ?? 0)
   );
   const stunAccuracyPct = Math.round(
     (rpgTotals.stunAccuracyPct +
@@ -9097,7 +9126,8 @@ export function calculateHeroCoreAndDerived(
           (regTotals.evadeBonus ?? 0) +
           horseBonuses.evadeBonus +
           bonusEvade +
-          (fBonus?.evadeBonus ?? 0)
+          (fBonus?.evadeBonus ?? 0) +
+          (options?.petBonuses?.evadeBonus ?? 0)
       )
     ),
     moveRange: cls.moveRange + bonusMove + (fBonus?.moveBonus ?? 0),
@@ -9301,12 +9331,26 @@ export function calculateEnemyDerived(
   troopClass: TroopClassId,
   level: number,
   isBoss?: boolean,
-  difficulty = 1
+  difficulty = 1,
+  options?: {
+    formationId?: FormationId;
+    row?: 'FRONT' | 'BACK';
+    formationLevel?: number;
+    formationGrade?: FormationGradeTier;
+  }
 ): DerivedStats {
   const tpl = ENEMY_TEMPLATES[enemyTemplateId] ?? Object.values(ENEMY_TEMPLATES)[0];
   const cls = TROOP_CLASSES[troopClass] ?? TROOP_CLASSES.spearman;
   const d = Math.max(1, Math.min(15, Math.floor(difficulty || 1)));
   const cal = getEnemyRoleCalibration(enemyTemplateId, troopClass, Boolean(isBoss), d);
+  const fBonus = options?.formationId
+    ? getFormationRowBonus(
+        options.formationId,
+        options.row ?? cls.recommendedRow,
+        options.formationLevel ?? Math.max(1, Math.min(5, Math.ceil(d / 3))),
+        options.formationGrade ?? 'JIN'
+      )
+    : null;
 
   const rawLvDelta = Math.max(0, level - 1);
   const effGrowthLv = rawLvDelta <= 15 ? rawLvDelta : 15 + (rawLvDelta - 15) * 0.48;
@@ -9322,6 +9366,7 @@ export function calculateEnemyDerived(
         agi * 0.38 +
         (cls.statBonuses.critBonus ?? 0) * 0.7 +
         cal.critBonus +
+        (fBonus?.critBonus ?? 0) +
         (d >= 4 ? (d - 3) * 3.5 : 0)
     )
   );
@@ -9344,7 +9389,8 @@ export function calculateEnemyDerived(
         cal.hpRoleMult *
         cal.eraHpMult *
         cal.bossHpScale *
-        cal.diffHpMult
+        cal.diffHpMult *
+        (fBonus?.hpMult ?? 1)
     ),
     maxSp: 90 + Math.round(int * 1.45) + cal.spBonus + (d >= 4 ? (d - 3) * 8 : 0),
     atk: Math.round(
@@ -9354,7 +9400,8 @@ export function calculateEnemyDerived(
         cal.offRoleMult *
         cal.eraOffMult *
         cal.bossOffScale *
-        cal.diffOffMult
+        cal.diffOffMult *
+        (fBonus?.atkMult ?? 1)
     ),
     mag: Math.round(
       int *
@@ -9363,7 +9410,8 @@ export function calculateEnemyDerived(
         cal.offRoleMult *
         cal.eraOffMult *
         cal.bossOffScale *
-        cal.diffOffMult
+        cal.diffOffMult *
+        (fBonus?.magMult ?? 1)
     ),
     def: Math.round(
       (ldr * 1.75 + str * 0.35) *
@@ -9371,7 +9419,8 @@ export function calculateEnemyDerived(
         cal.defRoleMult *
         cal.eraDefMult *
         cal.bossDefScale *
-        cal.diffDefMult
+        cal.diffDefMult *
+        (fBonus?.defMult ?? 1)
     ),
     spd: Math.max(8, Math.round(agi * 1.7 + level + cal.spdBonus + (d >= 5 ? d - 3 : 0))),
     critRate: Math.min(critCap, rawCrit),
@@ -9387,17 +9436,26 @@ export function calculateEnemyDerived(
         : isBoss
         ? `적장 위압 · ${cal.roleLabel} (상한 ${critCap}%)`
         : `${cal.roleLabel} (상한 ${critCap}%)`,
-    evadeRate: Math.max(2, Math.min(48, Math.round(4 + agi * 0.34 + cal.evadeBonus + (d >= 5 ? (d - 4) * 2 : 0)))),
-    moveRange: cls.moveRange + (d >= 7 && isBoss ? 1 : 0),
+    evadeRate: Math.max(
+      2,
+      Math.min(48, Math.round(4 + agi * 0.34 + cal.evadeBonus + (fBonus?.evadeBonus ?? 0) + (d >= 5 ? (d - 4) * 2 : 0)))
+    ),
+    moveRange: cls.moveRange + (d >= 7 && isBoss ? 1 : 0) + (fBonus?.moveBonus ?? 0),
     attackRange: cls.attackRange,
     magDef:
-      d >= 4
+      (d >= 4
         ? Math.round(int * 0.85 + (cls.family === 'STRATEGIST' ? 16 : 4) + (isBoss ? 12 : 0) + (d - 3) * 8)
-        : 0,
-    dmgReductionPct: isBoss && d >= 5 ? Math.min(28, (d - 4) * 3) : 0,
-    critDmgPct: 155 + (d >= 5 ? (d - 4) * 6 : 0),
-    stunAccuracyPct: d >= 5 ? (d - 4) * 4 : 0,
-    stunResistPct: Math.min(65, (isBoss && d >= 4 ? 12 : 0) + (d >= 4 ? (d - 3) * 5 : 0)),
+        : 0) + (fBonus?.magDefBonus ?? 0),
+    dmgReductionPct: Math.min(
+      36,
+      (isBoss && d >= 5 ? Math.min(28, (d - 4) * 3) : 0) + (fBonus?.dmgRedBonus ?? 0)
+    ),
+    critDmgPct: 155 + (d >= 5 ? (d - 4) * 6 : 0) + (fBonus?.critDmgBonus ?? 0),
+    stunAccuracyPct: (d >= 5 ? (d - 4) * 4 : 0) + (fBonus?.stunAccBonus ?? 0),
+    stunResistPct: Math.min(
+      65,
+      (isBoss && d >= 4 ? 12 : 0) + (d >= 4 ? (d - 3) * 5 : 0) + (fBonus?.stunResBonus ?? 0)
+    ),
   };
 }
 
@@ -9497,6 +9555,14 @@ export function getEffectiveAttackRange(unit: BattleUnit, terrain: TerrainType):
   }
   if (unit.heroId === 'juyi' && unit.horseTier === 'CHEONMA') {
     range = Math.min(4, range + 1);
+  }
+  if (
+    terrain === 'RIVER' &&
+    unit.jinhaeChangryongUpgraded &&
+    unitHasTreasure(unit, 'shp_jinhae_changryong')
+  ) {
+    // [열공]: 물 위에 있을 때 사격 범위 +2 증가
+    range = Math.min(6, range + 2);
   }
   return range;
 }
@@ -9923,8 +9989,8 @@ export function previewAttackDamage(params: {
   }
 
   // Formation bonuses (supports individual per-unit formation & enemy tactical formations)
-  const resolvedAtkForm = attackerFormationId ?? (attacker.team === 'ALLY' ? attacker.formationId ?? formationId : undefined);
-  const resolvedDefForm = defenderFormationId ?? (defender.team === 'ALLY' ? defender.formationId ?? formationId : undefined);
+  const resolvedAtkForm = attackerFormationId ?? attacker.formationId ?? (attacker.team === 'ALLY' ? formationId : undefined);
+  const resolvedDefForm = defenderFormationId ?? defender.formationId ?? (defender.team === 'ALLY' ? formationId : undefined);
   const atkDocLv = resolvedAtkForm ? (formationLevels?.[resolvedAtkForm] ?? formationLevel ?? 1) : (formationLevel ?? 1);
   const defDocLv = resolvedDefForm ? (formationLevels?.[resolvedDefForm] ?? formationLevel ?? 1) : (formationLevel ?? 1);
   const atkFormGrade = resolvedAtkForm ? (formationGrades?.[resolvedAtkForm] ?? 'JIN') : 'JIN';
@@ -9934,7 +10000,7 @@ export function previewAttackDamage(params: {
     const fAtk = getFormationRowBonus(resolvedAtkForm, attacker.row, atkDocLv, atkFormGrade);
     if (skill) {
       atkBonusMult *= fAtk.skillMult;
-    } else if (attacker.team === 'ENEMY') {
+    } else if (attacker.team === 'ENEMY' && !attacker.formationRowApplied) {
       atkBonusMult *= fAtk.atkMult;
     }
   }
@@ -10182,9 +10248,41 @@ export function previewAttackDamage(params: {
     else if (unitHasTreasure(attacker, 'hrs_feidian_yellow')) atkBonusMult += 0.12;
   }
   if (attackerTerrain === 'RIVER' || targetTerrain === 'RIVER') {
-    if (unitHasTreasure(attacker, 'shp_mythic_azure_ark')) atkBonusMult += 0.24;
-    else if (unitHasTreasure(attacker, 'shp_louchuan_flagship')) atkBonusMult += 0.2;
-    else if (unitHasTreasure(attacker, 'shp_mengchong_ram')) atkBonusMult += 0.14;
+    if (unitHasTreasure(attacker, 'shp_jinhae_changryong')) {
+      atkBonusMult += 0.24;
+      const isRangedShotUnit =
+        atkCls.family === 'ARCHER' || getEffectiveAttackRange(attacker, attackerTerrain) >= 2;
+      if (isRangedShotUnit && resolvedAtkForm !== 'BAISHUI') {
+        // [천랑]: 수진(배수진)이 아닌 진형으로 물 위에서 원거리 공격 시 피해 +18%
+        atkBonusMult += 0.18;
+      }
+      if (
+        !skill &&
+        attackerTerrain === 'RIVER' &&
+        (attacker.movedDistThisTurn ?? 0) > 0 &&
+        isRangedShotUnit
+      ) {
+        // [비시]: 이동 후 물 위에서 목표 사격 시 첫 화살 피해 +50%
+        atkBonusMult += 0.5;
+      }
+      if (
+        attackerTerrain === 'RIVER' &&
+        manhattanDist(attacker.x, attacker.y, defender.x, defender.y) >= 3
+      ) {
+        // [만현]: 물 위 장거리 사격 시 거리 감쇠 무시 및 위력 보정
+        atkBonusMult += 0.1;
+      }
+    } else if (unitHasTreasure(attacker, 'shp_mythic_azure_ark')) {
+      atkBonusMult += 0.24;
+    } else if (unitHasTreasure(attacker, 'shp_ironclad_fire_barge')) {
+      atkBonusMult += isMagic ? 0.22 : 0.16;
+    } else if (unitHasTreasure(attacker, 'shp_louchuan_flagship')) {
+      atkBonusMult += 0.2;
+    } else if (unitHasTreasure(attacker, 'shp_flying_dragon_cutter')) {
+      atkBonusMult += 0.15;
+    } else if (unitHasTreasure(attacker, 'shp_mengchong_ram')) {
+      atkBonusMult += 0.14;
+    }
   }
   if (unitHasTreasure(attacker, 'bk_mythic_hetu_luoshu')) {
     atkBonusMult += 0.13;
@@ -10441,9 +10539,12 @@ export function previewAttackDamage(params: {
       ? 25
       : 0;
   if (targetTerrain === 'RIVER') {
-    if (unitHasTreasure(defender, 'shp_mythic_azure_ark')) defReduction *= 1.24;
+    if (unitHasTreasure(defender, 'shp_jinhae_changryong')) defReduction *= 1.24;
+    else if (unitHasTreasure(defender, 'shp_mythic_azure_ark')) defReduction *= 1.24;
     else if (unitHasTreasure(defender, 'shp_louchuan_flagship')) defReduction *= 1.2;
+    else if (unitHasTreasure(defender, 'shp_ironclad_fire_barge')) defReduction *= 1.18;
     else if (unitHasTreasure(defender, 'shp_mengchong_ram')) defReduction *= 1.14;
+    else if (unitHasTreasure(defender, 'shp_flying_dragon_cutter')) defReduction *= 1.12;
   }
   if (attacker.team === 'ALLY') {
     const guojiaSkillPierce =
@@ -10594,8 +10695,10 @@ export function previewAttackDamage(params: {
   } else if (unitHasTreasure(defender, 'hlm_bronze_cap')) {
     mitigationMult *= 0.94;
   }
-  if (unitHasTreasure(defender, 'shp_mythic_azure_ark')) {
-    mitigationMult *= 0.92;
+  if (unitHasTreasure(defender, 'shp_jinhae_changryong') || unitHasTreasure(defender, 'shp_mythic_azure_ark')) {
+    mitigationMult *= 0.9;
+  } else if (unitHasTreasure(defender, 'shp_ironclad_fire_barge')) {
+    mitigationMult *= 0.93;
   }
   if (unitHasTreasure(defender, 'hrs_fergana_steed')) {
     mitigationMult *= 0.93;
@@ -10787,8 +10890,11 @@ export function getReachableTiles(params: {
     unitHasTreasure(unit, 'hrs_feidian_yellow') ||
     unitHasTreasure(unit, 'hrs_dilu_white');
   const hasShipRiverMove =
+    unitHasTreasure(unit, 'shp_jinhae_changryong') ||
     unitHasTreasure(unit, 'shp_mythic_azure_ark') ||
+    unitHasTreasure(unit, 'shp_ironclad_fire_barge') ||
     unitHasTreasure(unit, 'shp_louchuan_flagship') ||
+    unitHasTreasure(unit, 'shp_flying_dragon_cutter') ||
     unitHasTreasure(unit, 'shp_mengchong_ram') ||
     unitHasTreasure(unit, 'shp_zouge_skiff');
 
@@ -16412,20 +16518,35 @@ export function selectBestComboActionForUnit(params: {
 // 1. 장수 추행진 통일 & 타 진형 최대 1개 추가 시스템
 // =====================================================================
 
-export function getHeroSelectableFormations(hero?: Pick<HeroInstance, 'extraFormationId'>): FormationId[] {
+export function getHeroSelectableFormations(
+  hero?: Pick<HeroInstance, 'extraFormationId' | 'formationAcquisitionSlots'>
+): FormationId[] {
+  const out: FormationId[] = ['PURSUIT'];
   if (hero?.extraFormationId && hero.extraFormationId !== 'PURSUIT' && hero.extraFormationId in FORMATIONS) {
-    return ['PURSUIT', hero.extraFormationId];
+    out.push(hero.extraFormationId);
   }
-  return ['PURSUIT'];
+  for (const sf of hero?.formationAcquisitionSlots ?? []) {
+    if (sf && sf in FORMATIONS && !out.includes(sf)) {
+      out.push(sf);
+    }
+  }
+  return out;
 }
 
 export function resolveHeroEffectiveFormation(
-  hero?: Pick<HeroInstance, 'formationId' | 'extraFormationId'>
+  hero?: Pick<HeroInstance, 'formationId' | 'extraFormationId' | 'formationAcquisitionSlots'>
 ): FormationId {
   if (!hero) return 'PURSUIT';
   if (hero.formationId === 'PURSUIT') return 'PURSUIT';
   if (hero.extraFormationId && hero.formationId === hero.extraFormationId && hero.extraFormationId in FORMATIONS) {
     return hero.extraFormationId;
+  }
+  if (
+    hero.formationId &&
+    hero.formationId in FORMATIONS &&
+    hero.formationAcquisitionSlots?.includes(hero.formationId)
+  ) {
+    return hero.formationId;
   }
   return 'PURSUIT';
 }

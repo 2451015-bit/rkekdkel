@@ -27,6 +27,7 @@ import {
   RotateCw,
   Target,
   Wheat,
+  Sparkles,
 } from 'lucide-react';
 import {
   BACKDROP_IMPERIAL_SCROLL,
@@ -212,6 +213,7 @@ import {
   MissionDef,
   MissionDifficulty,
   OrbGrade,
+  PetId,
   RouletteSpinResult,
   RpgTraitId,
   SkillBookGrade,
@@ -531,6 +533,15 @@ import { QuestsAchievementsModal } from './components/QuestsAchievementsModal';
 import { WarLedgerModal } from './components/WarLedgerModal';
 import { StrategyTechModal } from './components/StrategyTechModal';
 import { ImperialEventModal } from './components/ImperialEventModal';
+import { PetNurtureModal } from './components/PetNurtureModal';
+import {
+  PET_DAILY_NURTURE_LIMIT,
+  PET_DEFS,
+  PET_MILESTONE_REWARDS,
+  createInitialPetSystemState,
+  feedPetSnackOnState,
+  normalizePetSystemState,
+} from './data/petData';
 import { SmartImg } from './components/SmartImg';
 import { DetailInspectProvider } from './context/DetailInspectContext';
 import { GlobalDetailModal } from './components/GlobalDetailModal';
@@ -657,7 +668,7 @@ function createHeroInstance(heroId: string): HeroInstance {
     attrKeywordSpendGold: 0,
     critTraits: {},
     critSpendGold: 0,
-    formationAcquisitionSlots: ['PURSUIT', 'PURSUIT', 'PURSUIT'],
+    formationAcquisitionSlots: [null, null, null],
     elementLevel: 1,
     affection: 0,
     legendAwakened: false,
@@ -898,6 +909,10 @@ function createEmptySave(): GameSaveState {
     }),
     transcendentTrialsCleared: [],
     itemEconomy: createDefaultItemEconomyState(1),
+    pets: createInitialPetSystemState(),
+    jinhaeNamMokCount: 0,
+    jinhaeChangryongUpgraded: false,
+    rouletteSpinCount: 0,
   };
 }
 
@@ -1050,19 +1065,14 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
             typeof h.critSpendGold === 'number' && Number.isFinite(h.critSpendGold)
               ? Math.max(0, Math.floor(h.critSpendGold))
               : 0,
-          formationAcquisitionSlots:
-            Array.isArray(h.formationAcquisitionSlots) && h.formationAcquisitionSlots.length === 3
-              ? (h.formationAcquisitionSlots.map((fid) =>
-                  fid && fid in FORMATIONS ? fid : 'PURSUIT'
-                ) as [FormationId, FormationId, FormationId])
-              : [
-                  resolveHeroEffectiveFormation({
-                    formationId: h.formationId,
-                    extraFormationId: h.extraFormationId,
-                  }),
-                  h.extraFormationId && h.extraFormationId in FORMATIONS ? h.extraFormationId : 'PURSUIT',
-                  'PURSUIT',
-                ],
+          formationAcquisitionSlots: (() => {
+            if (Array.isArray(h.formationAcquisitionSlots) && h.formationAcquisitionSlots.length === 3) {
+              return h.formationAcquisitionSlots.map((fid) =>
+                fid && fid in FORMATIONS ? fid : null
+              ) as [FormationId | null, FormationId | null, FormationId | null];
+            }
+            return [null, null, null] as [FormationId | null, FormationId | null, FormationId | null];
+          })(),
           elementLevel: typeof h.elementLevel === 'number' ? Math.max(1, Math.min(5, h.elementLevel)) : 1,
           affection:
             typeof h.affection === 'number'
@@ -1088,6 +1098,12 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
               h.extraFormationId && h.extraFormationId !== 'PURSUIT' && h.extraFormationId in FORMATIONS
                 ? h.extraFormationId
                 : undefined,
+            formationAcquisitionSlots:
+              Array.isArray(h.formationAcquisitionSlots) && h.formationAcquisitionSlots.length === 3
+                ? (h.formationAcquisitionSlots.map((fid) =>
+                    fid && fid in FORMATIONS ? fid : null
+                  ) as [FormationId | null, FormationId | null, FormationId | null])
+                : [null, null, null],
           }),
           ...(h.constellation &&
           h.constellation.path in CONSTELLATION_PATH_DEFS
@@ -1888,6 +1904,16 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
         : [],
       lastDailyLedger: parsed.lastDailyLedger,
       paladinSanctuary: normalizePaladinSanctuaryState(parsed.paladinSanctuary),
+      pets: normalizePetSystemState(parsed.pets),
+      jinhaeNamMokCount:
+        typeof parsed.jinhaeNamMokCount === 'number' && Number.isFinite(parsed.jinhaeNamMokCount)
+          ? Math.max(0, Math.floor(parsed.jinhaeNamMokCount))
+          : 0,
+      jinhaeChangryongUpgraded: Boolean(parsed.jinhaeChangryongUpgraded),
+      rouletteSpinCount:
+        typeof parsed.rouletteSpinCount === 'number' && Number.isFinite(parsed.rouletteSpinCount)
+          ? Math.max(0, Math.floor(parsed.rouletteSpinCount))
+          : 0,
     };
 
     merged.nationalMilitary = normalizeNationalMilitary({
@@ -1936,6 +1962,7 @@ export default function App() {
   const [showLedgerModal, setShowLedgerModal] = useState(false);
   const [showTechModal, setShowTechModal] = useState(false);
   const [showEventModal, setShowEventModal] = useState(false);
+  const [showPetModal, setShowPetModal] = useState(false);
   const [codexTab, setCodexTab] = useState<CodexSectionTab | null>(null);
   const [armoryTreasureShopNonce, setArmoryTreasureShopNonce] = useState(0);
   const [scenarioInitialSubTab, setScenarioInitialSubTab] = useState<ScenarioSubTab>('SPECIAL_BATTLEFIELD');
@@ -3711,7 +3738,7 @@ export default function App() {
       for (const [hid, h] of Object.entries(prev.roster)) {
         if (id === 'PURSUIT') {
           nextRoster[hid] = { ...h, formationId: 'PURSUIT' };
-        } else if (h.extraFormationId === id) {
+        } else if (h.extraFormationId === id || h.formationAcquisitionSlots?.includes(id)) {
           nextRoster[hid] = { ...h, formationId: id };
         } else {
           nextRoster[hid] = h;
@@ -3727,6 +3754,21 @@ export default function App() {
       const h = prev.roster[heroId];
       if (!h) return prev;
       const unlocked = prev.unlockedFormations ?? STARTER_UNLOCKED_FORMATIONS;
+      if (
+        id === 'PURSUIT' ||
+        (id in FORMATIONS && unlocked.includes(id) && h.formationAcquisitionSlots?.includes(id))
+      ) {
+        return {
+          ...prev,
+          roster: {
+            ...prev.roster,
+            [heroId]: {
+              ...h,
+              formationId: id,
+            },
+          },
+        };
+      }
       const res = assignHeroExtraFormation(h, id, unlocked);
       if (!res.ok) return prev;
       return {
@@ -8567,6 +8609,75 @@ export default function App() {
     return `${FORMATION_DOCTRINE_DEFS[formationId]?.name ?? formationId} 진법 효과를 [${nextVariant === 1 ? '변형 진법' : '정석 진법'}]으로 전환했습니다.`;
   };
 
+  const handleUnlockFormationSlot = (
+    heroId: string,
+    slotIdx: 0 | 1 | 2
+  ): { ok: boolean; message: string } => {
+    const hero = save.roster[heroId];
+    if (!hero) return { ok: false, message: '장수를 찾을 수 없습니다.' };
+    const tier: SkillGradeTier = slotIdx === 0 ? 'COMMON' : slotIdx === 1 ? 'ADVANCED' : 'RARE';
+    const slotBag = normalizeGradeSlotItems(save.gradeSlotItems);
+    if ((slotBag[tier] ?? 0) <= 0) {
+      return {
+        ok: false,
+        message: `${GRADE_SLOT_ITEM_LABELS[tier]}이(가) 부족합니다. (필요 1개)`,
+      };
+    }
+    const curSlots: [FormationId | null, FormationId | null, FormationId | null] =
+      hero.formationAcquisitionSlots && hero.formationAcquisitionSlots.length === 3
+        ? [...hero.formationAcquisitionSlots]
+        : [null, null, null];
+    if (curSlots[slotIdx]) {
+      return { ok: false, message: `슬롯${slotIdx + 1}은 이미 개방되어 있습니다.` };
+    }
+    const unlocked = save.unlockedFormations ?? STARTER_UNLOCKED_FORMATIONS;
+    const basePool = Array.from(
+      new Set<FormationId>([
+        ...DEFAULT_UNLOCKED_FORMATIONS.filter((f) => f !== 'PURSUIT'),
+        ...unlocked.filter((f) => f !== 'PURSUIT' && !CITADEL_SPECIAL_FORMATIONS.includes(f)),
+      ])
+    );
+    const availablePool = basePool.filter((f) => !curSlots.includes(f));
+    const drawPool = availablePool.length > 0 ? availablePool : basePool;
+    const picked = drawPool[Math.floor(Math.random() * drawPool.length)] ?? 'CRANE';
+
+    playSfx('levelup');
+    setSave((prev) => {
+      const curHero = prev.roster[heroId];
+      if (!curHero) return prev;
+      const latestBag = normalizeGradeSlotItems(prev.gradeSlotItems);
+      if ((latestBag[tier] ?? 0) <= 0) return prev;
+      const nextSlots: [FormationId | null, FormationId | null, FormationId | null] =
+        curHero.formationAcquisitionSlots && curHero.formationAcquisitionSlots.length === 3
+          ? [...curHero.formationAcquisitionSlots]
+          : [null, null, null];
+      if (nextSlots[slotIdx]) return prev;
+      nextSlots[slotIdx] = picked;
+      const prevUnlocked = prev.unlockedFormations ?? STARTER_UNLOCKED_FORMATIONS;
+      const nextUnlocked = prevUnlocked.includes(picked) ? prevUnlocked : [...prevUnlocked, picked];
+      return {
+        ...prev,
+        unlockedFormations: nextUnlocked,
+        gradeSlotItems: {
+          ...latestBag,
+          [tier]: Math.max(0, (latestBag[tier] ?? 0) - 1),
+        },
+        roster: {
+          ...prev.roster,
+          [heroId]: {
+            ...curHero,
+            formationAcquisitionSlots: nextSlots,
+            formationId: picked,
+          },
+        },
+      };
+    });
+    return {
+      ok: true,
+      message: `${HERO_TEMPLATES[heroId]?.name ?? heroId} 슬롯${slotIdx + 1} 개방! [${FORMATIONS[picked]?.name ?? picked}]을(를) 랜덤 습득했습니다. (${GRADE_SLOT_ITEM_LABELS[tier]} 1개 소모)`,
+    };
+  };
+
   const handleSetFormationAcquisitionSlot = (
     heroId: string,
     slotIdx: 0 | 1 | 2,
@@ -8575,24 +8686,18 @@ export default function App() {
     const hero = save.roster[heroId];
     if (!hero) return { ok: false, message: '장수를 찾을 수 없습니다.' };
     const unlocked = save.unlockedFormations ?? STARTER_UNLOCKED_FORMATIONS;
-    if (!unlocked.includes(fId)) {
+    if (fId !== 'PURSUIT' && !unlocked.includes(fId)) {
       return { ok: false, message: `${FORMATIONS[fId]?.name ?? fId} 진형을 아직 해방하지 않았습니다.` };
     }
     playSfx('select');
     setSave((prev) => {
       const curHero = prev.roster[heroId];
       if (!curHero) return prev;
-      const curSlots: [FormationId, FormationId, FormationId] =
+      const curSlots: [FormationId | null, FormationId | null, FormationId | null] =
         curHero.formationAcquisitionSlots && curHero.formationAcquisitionSlots.length === 3
           ? [...curHero.formationAcquisitionSlots]
-          : [
-              resolveHeroEffectiveFormation(curHero),
-              curHero.extraFormationId ?? 'PURSUIT',
-              'PURSUIT',
-            ];
+          : [null, null, null];
       curSlots[slotIdx] = fId;
-      const nextPrimary = slotIdx === 0 ? fId : curHero.formationId;
-      const nextExtra = slotIdx === 1 ? (fId === 'PURSUIT' ? undefined : fId) : curHero.extraFormationId;
       return {
         ...prev,
         roster: {
@@ -8601,17 +8706,17 @@ export default function App() {
             ...curHero,
             formationAcquisitionSlots: curSlots,
             formationId: resolveHeroEffectiveFormation({
-              formationId: nextPrimary,
-              extraFormationId: nextExtra,
+              formationId: fId,
+              extraFormationId: curHero.extraFormationId,
+              formationAcquisitionSlots: curSlots,
             }),
-            extraFormationId: nextExtra,
           },
         },
       };
     });
     return {
       ok: true,
-      message: `${HERO_TEMPLATES[heroId]?.name ?? heroId} 슬롯${slotIdx + 1}에 [${FORMATIONS[fId]?.name ?? fId}]을(를) 배치했습니다.`,
+      message: `${HERO_TEMPLATES[heroId]?.name ?? heroId} 슬롯${slotIdx + 1}에 [${FORMATIONS[fId]?.name ?? fId}]을(를) 장착했습니다.`,
     };
   };
 
@@ -9209,6 +9314,7 @@ export default function App() {
         orbBag: nextBag,
         droppedMilitaryBooks: nextMbs,
         rouletteFeaturedItemIds: preview.nextRouletteFeaturedItemIds,
+        rouletteSpinCount: (prev.rouletteSpinCount ?? 0) + count,
       };
     });
 
@@ -9217,6 +9323,208 @@ export default function App() {
       results: preview.results,
       usedFeaturedItemIds: preview.usedFeaturedItemIds,
       nextRouletteFeaturedItemIds: preview.nextRouletteFeaturedItemIds,
+    };
+  };
+
+  const handleExchangeDaebakItem = (
+    kind: 'JINHAE_NAMMOK' | 'PET_HERB' | 'PET_TREAT'
+  ): { ok: boolean; message: string } => {
+    const cost = kind === 'JINHAE_NAMMOK' ? 2500 : kind === 'PET_HERB' ? 400 : 550;
+    if (save.gold < cost) {
+      return { ok: false, message: `은화가 부족합니다. (${cost.toLocaleString()}은 필요)` };
+    }
+    playSfx('select');
+    setSave((prev) => {
+      if (prev.gold < cost) return prev;
+      const curPets = normalizePetSystemState(prev.pets);
+      if (kind === 'JINHAE_NAMMOK') {
+        return {
+          ...prev,
+          gold: prev.gold - cost,
+          jinhaeNamMokCount: (prev.jinhaeNamMokCount ?? 0) + 1,
+        };
+      }
+      return {
+        ...prev,
+        gold: prev.gold - cost,
+        pets: {
+          ...curPets,
+          herbFeedCount: curPets.herbFeedCount + (kind === 'PET_HERB' ? 3 : 0),
+          treatFeedCount: curPets.treatFeedCount + (kind === 'PET_TREAT' ? 3 : 0),
+        },
+      };
+    });
+    if (kind === 'JINHAE_NAMMOK') {
+      return { ok: true, message: '대박 상점에서 『진해 남목 ×1』을 교환했습니다!' };
+    }
+    return {
+      ok: true,
+      message:
+        kind === 'PET_HERB'
+          ? '대박 상점에서 『영수 선초 ×3』을 교환했습니다!'
+          : '대박 상점에서 『영수 당근 ×3』을 교환했습니다!',
+    };
+  };
+
+  const handleUpgradeJinhaeChangryong = (): string => {
+    const hasShip = save.inventory.some((it) => it.templateId === 'shp_jinhae_changryong');
+    if (!hasShip) {
+      return '먼저 치소 공방에서 『진해창룡』을 제작해야 선착장 승급을 진행할 수 있습니다.';
+    }
+    if (save.jinhaeChangryongUpgraded) {
+      return '진해창룡은 이미 【열공 · 병장+10】 승급이 완료되었습니다.';
+    }
+    if ((save.jinhaeNamMokCount ?? 0) < 1) {
+      return '『진해 남목』이 부족합니다. 상점 대박 상점에서 교환할 수 있습니다.';
+    }
+    playSfx('levelup');
+    setSave((prev) => {
+      if (prev.jinhaeChangryongUpgraded || (prev.jinhaeNamMokCount ?? 0) < 1) return prev;
+      if (!prev.inventory.some((it) => it.templateId === 'shp_jinhae_changryong')) return prev;
+      return {
+        ...prev,
+        jinhaeNamMokCount: (prev.jinhaeNamMokCount ?? 0) - 1,
+        jinhaeChangryongUpgraded: true,
+      };
+    });
+    return '치소 선착장 승급 완료! 『진해창룡』이 【열공】 스킬과 【병장+10】 가호를 해금했습니다!';
+  };
+
+  const handleSelectPet = (petId: PetId) => {
+    const norm = normalizePetSystemState(save.pets);
+    if (!norm.pets[petId]?.unlocked) return;
+    playSfx('select');
+    setSave((prev) => {
+      const cur = normalizePetSystemState(prev.pets);
+      if (!cur.pets[petId]?.unlocked) return prev;
+      return {
+        ...prev,
+        pets: { ...cur, activePetId: petId },
+      };
+    });
+  };
+
+  const handleUnlockPet = (petId: PetId): { ok: boolean; message: string } => {
+    const def = PET_DEFS[petId];
+    const norm = normalizePetSystemState(save.pets);
+    if (norm.pets[petId]?.unlocked) {
+      return { ok: false, message: `${def.name}은(는) 이미 해금되어 있습니다.` };
+    }
+    if (save.gold < def.unlockCostGold) {
+      return { ok: false, message: `은화가 부족합니다. (${def.unlockCostGold.toLocaleString()}은 필요)` };
+    }
+    playSfx('levelup');
+    setSave((prev) => {
+      const cur = normalizePetSystemState(prev.pets);
+      if (cur.pets[petId]?.unlocked || prev.gold < def.unlockCostGold) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - def.unlockCostGold,
+        pets: {
+          ...cur,
+          activePetId: petId,
+          pets: {
+            ...cur.pets,
+            [petId]: {
+              ...cur.pets[petId],
+              unlocked: true,
+              level: Math.max(1, cur.pets[petId].level),
+            },
+          },
+        },
+      };
+    });
+    return { ok: true, message: `[${def.name}] 영수 소환 해금 완료! 전군 패시브 가호가 활성화되었습니다.` };
+  };
+
+  const handleFeedPet = (
+    petId: PetId,
+    feedType: 'HERB' | 'TREAT'
+  ): { ok: boolean; message: string } => {
+    const cur = normalizePetSystemState(save.pets);
+    const preview = feedPetSnackOnState(cur, petId, feedType, save.day);
+    if (!preview.ok) return { ok: false, message: preview.message };
+    playSfx(preview.leveledUp ? 'levelup' : 'heal');
+    setSave((prev) => {
+      const latest = normalizePetSystemState(prev.pets);
+      const res = feedPetSnackOnState(latest, petId, feedType, prev.day);
+      if (!res.ok) return prev;
+      return { ...prev, pets: res.nextState };
+    });
+    return { ok: true, message: preview.message };
+  };
+
+  const handleClaimPetTimedSupply = (): { ok: boolean; message: string } => {
+    const cur = normalizePetSystemState(save.pets);
+    const cooldownLeft = Math.max(0, 3 - (save.day - cur.lastSupplyClaimDay));
+    if (cooldownLeft > 0) {
+      return { ok: false, message: `정기 보급까지 ${cooldownLeft}일 남았습니다.` };
+    }
+    playSfx('heal');
+    setSave((prev) => {
+      const latest = normalizePetSystemState(prev.pets);
+      if (prev.day - latest.lastSupplyClaimDay < 3) return prev;
+      return {
+        ...prev,
+        gold: prev.gold + 150,
+        pets: {
+          ...latest,
+          herbFeedCount: latest.herbFeedCount + 2,
+          treatFeedCount: latest.treatFeedCount + 2,
+          lastSupplyClaimDay: prev.day,
+          dailyRemainingActions: PET_DAILY_NURTURE_LIMIT,
+        },
+      };
+    });
+    return { ok: true, message: '정기 영수 보급 수령! 은화 +150 · 선초 +2 · 당근 +2 · 돌봄 횟수 회복!' };
+  };
+
+  const handleClaimPetMilestone = (
+    petId: PetId,
+    tier: number
+  ): { ok: boolean; message: string } => {
+    const def = PET_DEFS[petId];
+    const rw = PET_MILESTONE_REWARDS.find((m) => m.tier === tier);
+    const cur = normalizePetSystemState(save.pets);
+    const inst = cur.pets[petId];
+    if (!rw || !inst?.unlocked) return { ok: false, message: '수령할 수 없는 보상입니다.' };
+    if (inst.affinity < rw.requiredAffinity) {
+      return { ok: false, message: `호감도 ${rw.requiredAffinity} 이상 달성 후 수령할 수 있습니다.` };
+    }
+    if (inst.claimedMilestoneTiers.includes(tier)) {
+      return { ok: false, message: '이미 수령한 호감도 보상입니다.' };
+    }
+    playSfx('levelup');
+    setSave((prev) => {
+      const latest = normalizePetSystemState(prev.pets);
+      const p = latest.pets[petId];
+      if (!p?.unlocked || p.affinity < rw.requiredAffinity || p.claimedMilestoneTiers.includes(tier)) {
+        return prev;
+      }
+      return {
+        ...prev,
+        gold: prev.gold + rw.gold,
+        refinementStones: prev.refinementStones + rw.stones,
+        jinhaeNamMokCount: (prev.jinhaeNamMokCount ?? 0) + (rw.jinhaeNamMok ?? 0),
+        pets: {
+          ...latest,
+          herbFeedCount: latest.herbFeedCount + rw.herbs,
+          treatFeedCount: latest.treatFeedCount + rw.treats,
+          pets: {
+            ...latest.pets,
+            [petId]: {
+              ...p,
+              claimedMilestoneTiers: [...p.claimedMilestoneTiers, tier],
+            },
+          },
+        },
+      };
+    });
+    return {
+      ok: true,
+      message: `[${def.name}] ${rw.title} 수령! 은화 +${rw.gold} · 제련석 +${rw.stones} · 선초 +${rw.herbs} · 당근 +${rw.treats}${
+        rw.jinhaeNamMok ? ` · 진해 남목 +${rw.jinhaeNamMok}` : ''
+      }`,
     };
   };
 
@@ -9778,6 +10086,10 @@ export default function App() {
       pendingImperialEventId: pickNextImperialEventId(nextDay),
       dailyQuests: createEmptyDailyQuestState(),
       dailyTrainingDrills: createEmptyDailyTrainingDrills(),
+      pets: {
+        ...normalizePetSystemState(prev.pets),
+        dailyRemainingActions: PET_DAILY_NURTURE_LIMIT,
+      },
       citadelPublicOrder: nextOrder,
       citadelPopularSupport: nextSupport,
       conqueredProvinceIds: provinceTurn.nextConqueredIds,
@@ -11075,6 +11387,17 @@ export default function App() {
               </button>
 
               <button
+                onClick={() => setShowPetModal(true)}
+                data-testid="open-pets-btn"
+                className={`inline-flex items-center gap-1 rounded border border-[#7C3AED] bg-[#241438] hover:border-[#C084FC] text-[#E9D5FF] hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer font-semibold ${
+                  isCompactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1'
+                }`}
+              >
+                <Sparkles className={isCompactLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                <span>{isPhoneViewport ? '펫' : '영수 펫'}</span>
+              </button>
+
+              <button
                 onClick={() => setSave((p) => ({ ...p, soundMuted: !p.soundMuted }))}
                 className={`inline-flex items-center gap-1 rounded border border-[#3E3327] bg-[#18130E] text-[#B8A890] hover:text-[#FAF0DC] whitespace-nowrap shrink-0 cursor-pointer ${
                   isCompactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1'
@@ -11175,9 +11498,12 @@ export default function App() {
               nationalPolicyId={save.nationalPolicyId}
               nationalMilitary={save.nationalMilitary}
               paladinSanctuary={save.paladinSanctuary}
+              pets={save.pets}
+              jinhaeChangryongUpgraded={Boolean(save.jinhaeChangryongUpgraded)}
               compact={isPhoneViewport}
               compactLandscape={isCompactLandscape}
               forcedLandscape={forcedLandscape}
+              isStageRotated={shouldRotateLandscape}
               onToggleForcedLandscape={() => setForcedLandscape((v) => !v)}
               onFinishBattle={handleFinishBattle}
               onRetreat={() => setActiveBattle(null)}
@@ -11387,6 +11713,10 @@ export default function App() {
                   onConvertFormationWeaponGeuksal={handleConvertFormationWeaponGeuksal}
                   onUpgradeRpgTrait={handleUpgradeRpgTrait}
                   onUnlockTrainingArmySystemGlobal={handleUnlockTrainingArmySystemGlobal}
+                  jinhaeNamMokCount={save.jinhaeNamMokCount ?? 0}
+                  jinhaeChangryongUpgraded={Boolean(save.jinhaeChangryongUpgraded)}
+                  onUpgradeJinhaeChangryong={handleUpgradeJinhaeChangryong}
+                  onOpenPetModal={() => setShowPetModal(true)}
                 />
               )}
 
@@ -11456,6 +11786,8 @@ export default function App() {
                   citadelGovernance={citadelGovernance}
                   threeExcellencies={save.threeExcellencies}
                   trainingGlobalUnlocks={save.trainingGlobalUnlocks}
+                  pets={save.pets}
+                  jinhaeChangryongUpgraded={Boolean(save.jinhaeChangryongUpgraded)}
                   compact={isPhoneViewport}
                   compactLandscape={isCompactLandscape}
                   onChangeOrPromoteClass={handleChangeOrPromoteClass}
@@ -11558,6 +11890,7 @@ export default function App() {
                   onTrainFormationDoctrine={handleTrainFormationDoctrine}
                   onCycleFormationDoctrineVariant={handleCycleFormationDoctrineVariant}
                   onSetFormationAcquisitionSlot={handleSetFormationAcquisitionSlot}
+                  onUnlockFormationSlot={handleUnlockFormationSlot}
                   highestDifficultyCleared={save.highestDifficultyCleared}
                   clearedDifficulties={save.clearedDifficulties}
                   highestTowerFloor={save.highestTowerFloor}
@@ -11817,12 +12150,17 @@ export default function App() {
                   gradeSlotItems={normalizeGradeSlotItems(save.gradeSlotItems)}
                   orbBag={save.orbBag ?? normalizeOrbBag()}
                   rouletteFeaturedItemIds={save.rouletteFeaturedItemIds}
+                  rouletteSpinCount={save.rouletteSpinCount ?? 0}
+                  jinhaeNamMokCount={save.jinhaeNamMokCount ?? 0}
+                  petHerbCount={normalizePetSystemState(save.pets).herbFeedCount}
+                  petTreatCount={normalizePetSystemState(save.pets).treatFeedCount}
                   droppedMilitaryBooks={save.droppedMilitaryBooks}
                   openTreasureShopNonce={armoryTreasureShopNonce}
                   compact={isPhoneViewport || isCompactLandscape}
                   onBuyItem={handleBuyItem}
                   onBuyHonorBundle={handleBuyHonorBundle}
                   onSpinRoulette={handleSpinRoulette}
+                  onExchangeDaebakItem={handleExchangeDaebakItem}
                   onOpenWarehouseSkillBooks={() => {
                     setWarehouseTab('SKILL_BOOKS');
                     setActiveTab('WAREHOUSE');
@@ -12019,6 +12357,24 @@ export default function App() {
           compact={isPhoneViewport}
           onResolve={handleResolveImperialEvent}
           onClose={() => setShowEventModal(false)}
+        />
+      )}
+      {showPetModal && (
+        <PetNurtureModal
+          petState={normalizePetSystemState(save.pets)}
+          currentDay={save.day}
+          gold={save.gold}
+          jinhaeNamMokCount={save.jinhaeNamMokCount ?? 0}
+          onSelectPet={handleSelectPet}
+          onUnlockPet={handleUnlockPet}
+          onFeedPet={handleFeedPet}
+          onClaimTimedSupply={handleClaimPetTimedSupply}
+          onClaimMilestoneReward={handleClaimPetMilestone}
+          onOpenDaebakShop={() => {
+            setShowPetModal(false);
+            setActiveTab('ARMORY');
+          }}
+          onClose={() => setShowPetModal(false)}
         />
       )}
       <GlobalDetailModal />

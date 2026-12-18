@@ -505,6 +505,10 @@ interface CitadelViewProps {
   onUnlockTrainingArmySystemGlobal?: (
     system: 'RPG_TRAITS' | 'STAT_SHOP'
   ) => { ok: boolean; message: string };
+  jinhaeNamMokCount?: number;
+  jinhaeChangryongUpgraded?: boolean;
+  onUpgradeJinhaeChangryong?: () => string;
+  onOpenPetModal?: () => void;
   compact?: boolean;
   compactLandscape?: boolean;
 }
@@ -754,6 +758,10 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   onConvertFormationWeaponGeuksal,
   onUpgradeRpgTrait,
   onUnlockTrainingArmySystemGlobal,
+  jinhaeNamMokCount = 0,
+  jinhaeChangryongUpgraded = false,
+  onUpgradeJinhaeChangryong,
+  onOpenPetModal,
   compact = false,
   compactLandscape = false,
 }) => {
@@ -4229,6 +4237,9 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
               onEnhanceMasterTreasure={onEnhanceMasterTreasure}
               onSublimateMasterTreasure={onSublimateMasterTreasure}
               onEquipMasterTreasure={onEquipMasterTreasure}
+              jinhaeNamMokCount={jinhaeNamMokCount}
+              jinhaeChangryongUpgraded={jinhaeChangryongUpgraded}
+              onUpgradeJinhaeChangryong={onUpgradeJinhaeChangryong}
               onInspectTemplate={(tpl) => setCraftDetailTemplate(tpl)}
             />
           )}
@@ -5218,6 +5229,15 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                     }`}
                   >
                     첫 천마·옥토천마 생성
+                  </button>
+                )}
+                {onOpenPetModal && (
+                  <button
+                    type="button"
+                    onClick={onOpenPetModal}
+                    className="px-3 py-1.5 rounded-lg border border-[#7C3AED] bg-gradient-to-b from-[#3B1E64] to-[#23113D] hover:brightness-110 text-xs font-bold text-[#F3E8FF] whitespace-nowrap cursor-pointer shadow"
+                  >
+                    영수 펫 육성 (전군 가호)
                   </button>
                 )}
                 <button

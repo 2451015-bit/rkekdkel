@@ -890,13 +890,13 @@ export const FORMATION_GRID_LABEL: Record<FormationId, { short: string; glyph: s
   TAEGEUK: { short: '태극', glyph: '太' },
 };
 
-export function getHeroFormationSlotsDisplay(hero: HeroInstance): [FormationId, FormationId, FormationId] {
+export function getHeroFormationSlotsDisplay(
+  hero: HeroInstance
+): [FormationId | null, FormationId | null, FormationId | null] {
   if (hero.formationAcquisitionSlots && hero.formationAcquisitionSlots.length === 3) {
     return hero.formationAcquisitionSlots.map((f) =>
-      f && f in FORMATIONS ? f : 'PURSUIT'
-    ) as [FormationId, FormationId, FormationId];
+      f && f in FORMATIONS ? f : null
+    ) as [FormationId | null, FormationId | null, FormationId | null];
   }
-  const active = hero.formationId && hero.formationId in FORMATIONS ? hero.formationId : 'PURSUIT';
-  const extra = hero.extraFormationId && hero.extraFormationId in FORMATIONS ? hero.extraFormationId : active;
-  return [active, extra, 'PURSUIT'];
+  return [null, null, null];
 }

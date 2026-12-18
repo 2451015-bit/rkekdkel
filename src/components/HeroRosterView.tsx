@@ -75,7 +75,9 @@ import {
   TroopClassId,
   WarArtState,
   PaladinSanctuaryState,
+  PetSystemState,
 } from '../types/game';
+import { computeActivePetBonuses } from '../data/petData';
 import {
   CitadelGovernanceOptions,
   GONGSUNZAN_MAX_SKILL_LEVEL,
@@ -241,6 +243,10 @@ export interface HeroRosterViewProps {
     slotIdx: 0 | 1 | 2,
     fId: FormationId
   ) => { ok: boolean; message: string };
+  onUnlockFormationSlot?: (
+    heroId: string,
+    slotIdx: 0 | 1 | 2
+  ) => { ok: boolean; message: string };
   highestDifficultyCleared?: number;
   clearedDifficulties?: number[];
   highestTowerFloor?: number;
@@ -254,6 +260,8 @@ export interface HeroRosterViewProps {
   onSetFormationGradeTier?: (fid: FormationId, grade: FormationGradeTier) => { ok: boolean; message: string };
   onTranscendAwakenHero?: (heroId: string) => { ok: boolean; message: string };
   paladinSanctuary?: PaladinSanctuaryState;
+  pets?: PetSystemState;
+  jinhaeChangryongUpgraded?: boolean;
 }
 
 type RailTab = 'OVERVIEW' | 'MASTER' | 'ATTR' | 'SKILL' | 'FORMATION' | 'TREASURE';
@@ -286,7 +294,7 @@ const SLOT_LABELS: Record<ItemSlot, { label: string; subtitle: string; emptyHint
   WEAPON: { label: '무기', subtitle: '근접 · 원거리 · 지력', emptyHint: '명품 병기를 장착해 주력 화력과 보물 스킬을 개방합니다.' },
   ARMOR: { label: '방어구', subtitle: '중갑 · 경갑 · 도포', emptyHint: '방어구를 착용해 피격 경감과 호신술을 얻습니다.' },
   BOOK: { label: '서적', subtitle: '병서 · 의서', emptyHint: '책략·치유 위력과 턴당 기력(SP) 회복을 강화합니다.' },
-  SHIP: { label: '배', subtitle: '전선 · 수군', emptyHint: '여울 이동 비용을 줄이고 수전 공방을 강화합니다.' },
+  SHIP: { label: '전선', subtitle: '전선 · 수군', emptyHint: '여울 이동 비용을 줄이고 수전 공방을 강화합니다.' },
   HORSE: { label: '전마', subtitle: '탈것 · 명마', emptyHint: '이동력을 높이고 험지 돌파와 돌격 위력을 강화합니다.' },
   TROOP: { label: '병종', subtitle: '특수 병종', emptyHint: '특수 병종을 장착하세요.' },
   FLAG: { label: '깃발', subtitle: '전장 군기', emptyHint: '전장 군기를 장착하세요.' },
@@ -386,6 +394,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   onTrainFormationDoctrine,
   onCycleFormationDoctrineVariant,
   onSetFormationAcquisitionSlot,
+  onUnlockFormationSlot,
   highestDifficultyCleared = 1,
   clearedDifficulties = [],
   highestTowerFloor = 0,
@@ -399,6 +408,8 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   onSetFormationGradeTier,
   onTranscendAwakenHero,
   paladinSanctuary,
+  pets,
+  jinhaeChangryongUpgraded = false,
 }) => {
   const {
     inspectHero,
@@ -413,7 +424,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   const heroes = useMemo(() => Object.values(roster), [roster]);
   const [selectedHeroId, setSelectedHeroId] = useState<string>(heroes[0]?.id ?? '');
   const [railTab, setRailTab] = useState<RailTab>('OVERVIEW');
-  const [overviewSubTab, setOverviewSubTab] = useState<'BASIC' | 'TRAIT'>('BASIC');
+  const [overviewSubTab, setOverviewSubTab] = useState<'BASIC' | 'DETAIL' | 'TRAIT'>('BASIC');
   const [masterSubView, setMasterSubView] = useState<MasterSubView>('SKILL');
   const [attrSubTab, setAttrSubTab] = useState<AttrSubTab>('ATTR');
   const [formationSubTab, setFormationSubTab] = useState<FormationSubTab>('FORMATION');
@@ -493,6 +504,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   );
   const deployedIds = useMemo(() => formationSlots.map((s) => s.heroId), [formationSlots]);
 
+  const petBonuses = useMemo(() => computeActivePetBonuses(pets), [pets]);
   const { core, derived, rivalSynergy } = useMemo(
     () =>
       calculateHeroCoreAndDerived(hero, inventory, buildings, {
@@ -524,6 +536,8 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
         unlockedFormations,
         formationLevels,
         paladinSanctuary,
+        petBonuses,
+        jinhaeChangryongUpgraded,
       }),
     [
       hero,
@@ -557,6 +571,8 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
       formationLevels,
       familyUnionBonuses,
       paladinSanctuary,
+      petBonuses,
+      jinhaeChangryongUpgraded,
     ]
   );
 
@@ -589,6 +605,8 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
         rpgTraitLevels,
         heroStatShopLevels,
         familyUnionBonuses,
+        petBonuses,
+        jinhaeChangryongUpgraded,
       },
     });
   }, [
@@ -1030,6 +1048,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                   onChangeSubTab={setOverviewSubTab}
                   core={core}
                   derived={derived}
+                  heroRow={heroSlot?.row ?? cls.recommendedRow}
                   rivalSynergy={rivalSynergy}
                   heroSkillIds={heroSkillIds}
                   heroFormId={heroFormId}
@@ -1197,8 +1216,10 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                   compactLandscape={compactLandscape}
                   feedback={formationFeedback}
                   onSetFeedback={setFormationFeedback}
+                  gradeSlotItems={gradeSlotItems}
                   onChangeHeroFormation={onChangeHeroFormation}
                   onSetFormationAcquisitionSlot={onSetFormationAcquisitionSlot}
+                  onUnlockFormationSlot={onUnlockFormationSlot}
                   onTrainFormationDoctrine={onTrainFormationDoctrine}
                   onCycleFormationDoctrineVariant={onCycleFormationDoctrineVariant}
                   onUnlockFormation={onUnlockFormation}

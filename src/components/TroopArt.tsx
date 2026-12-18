@@ -28,16 +28,16 @@ const HANJA_BY_CLASS: Record<TroopClassId, [string, string]> = {
 };
 
 export const TROOP_ART_BY_CLASS: Record<TroopClassId, string> = {
-  spearman: '/src/assets/images/troop_unit_spear_guard_1795879317662.jpg',
-  halberdier: '/src/assets/images/troop_unit_heavy_shock_1795879318812.jpg',
+  spearman: '/src/assets/images/cheongju_manhwa_portrait_1797473556064.jpg',
+  halberdier: '/src/assets/images/hobun_halberd_manhwa_1797569241519.jpg',
   light_cavalry: '/src/assets/images/troop_unit_white_cavalry_1795879317343.jpg',
-  heavy_cavalry: '/src/assets/images/troop_xiliang_manhwa_1797515409865.jpg',
+  heavy_cavalry: '/src/assets/images/xiliang_cavalry_manhwa_1797569241792.jpg',
   archer: '/src/assets/images/troop_gongyaoji_manhwa_1797515409840.jpg',
   crossbowman: '/src/assets/images/troop_wudang_flying_army_1795868625052.jpg',
-  shield_infantry: '/src/assets/images/troop_shield_infantry_rtk_1795745202160.jpg',
+  shield_infantry: '/src/assets/images/troop_danyang_1795921289934.jpg',
   blade_infantry: '/src/assets/images/regiment_raider_vanguard_1795879316042.jpg',
-  strategist: '/src/assets/images/troop_strategist_rtk_1795745202785.jpg',
-  siege: '/src/assets/images/troop_siege_rtk_1795745202019.jpg',
+  strategist: '/src/assets/images/navy_strategist_manhwa_1797569244748.jpg',
+  siege: '/src/assets/images/war_scroll_manhwa_1797569243700.jpg',
 };
 
 function getTheme(classId: TroopClassId, family: TroopFamily) {

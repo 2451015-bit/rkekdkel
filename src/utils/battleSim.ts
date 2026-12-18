@@ -21,6 +21,7 @@ import {
   TRAINING_BATTLEFIELD_BUFFS,
 } from '../data/trainingOverhaulData';
 import {
+  isBossSupremeSkillActive,
   resolveEnemyBossMechanicId,
   resolveEnemySpecialArchetype,
 } from '../data/bossMechanicsData';
@@ -64,7 +65,9 @@ import {
   NationalMilitaryState,
   NationalPolicyId,
   PaladinSanctuaryState,
+  PetSystemState,
 } from '../types/game';
+import { computeActivePetBonuses } from '../data/petData';
 import {
   getTranscendentAwakeningBonuses,
   mergeUnitDebuffMitigation,
@@ -299,6 +302,8 @@ export interface SimPartyPreset {
   nationalMilitary?: NationalMilitaryState;
   food?: number;
   paladinSanctuary?: PaladinSanctuaryState;
+  pets?: PetSystemState;
+  jinhaeChangryongUpgraded?: boolean;
 }
 
 export type SimTier =
@@ -689,6 +694,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
   const colEval = evaluateCollections(preset.roster, preset.inventory);
   const hasAuraTeam = activeSlots.some((s) => preset.roster[s.heroId]?.activeTraits.includes('benevolent_aura'));
 
+  const petBonuses = computeActivePetBonuses(preset.pets);
   const allies: BattleUnit[] = activeSlots.map((slot, allyIdx) => {
     const hero = preset.roster[slot.heroId];
     const tpl = HERO_TEMPLATES[slot.heroId];
@@ -745,6 +751,8 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       nationalMilitary: preset.nationalMilitary,
       food: preset.food,
       paladinSanctuary: preset.paladinSanctuary,
+      petBonuses,
+      jinhaeChangryongUpgraded: Boolean(preset.jinhaeChangryongUpgraded),
     });
     const paladinBonuses = getPaladinSanctuaryBonuses(preset.paladinSanctuary, slot.heroId);
     const transAwakening = getTranscendentAwakeningBonuses(hero.transcendentAwakening);
@@ -968,6 +976,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       equippedGauntletTemplateId,
       equippedBookTemplateId,
       equippedShipTemplateId,
+      jinhaeChangryongUpgraded: Boolean(preset.jinhaeChangryongUpgraded),
       equippedHorseTemplateId,
       equippedRingTemplateId,
       equippedFlagTemplateId,
@@ -1058,7 +1067,15 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
   let bossOrderCounter = 0;
   const enemies: BattleUnit[] = mission.enemies.map((e, idx) => {
     const tpl = ENEMY_TEMPLATES[e.enemyTemplateId] ?? fallbackEnemy;
-    const baseDerivedRaw = calculateEnemyDerived(tpl.id, e.troopClass, e.level, e.isBoss, mission.difficulty);
+    const spawnPos = spawnPositions.enemyCoords[idx] ?? {
+      x: e.x,
+      y: e.y,
+      row: (e.x <= 6 ? 'FRONT' : 'BACK') as 'FRONT' | 'BACK',
+    };
+    const baseDerivedRaw = calculateEnemyDerived(tpl.id, e.troopClass, e.level, e.isBoss, mission.difficulty, {
+      formationId: enemyFormationId,
+      row: spawnPos.row,
+    });
     const specialArch = e.specialEnemyArchetypeId
       ? undefined
       : resolveEnemySpecialArchetype(mission, idx, e.isBoss);
@@ -1093,11 +1110,6 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       enemySp = Math.max(0, enemySp - 25);
     }
 
-    const spawnPos = spawnPositions.enemyCoords[idx] ?? {
-      x: e.x,
-      y: e.y,
-      row: (e.x <= 6 ? 'FRONT' : 'BACK') as 'FRONT' | 'BACK',
-    };
     const bossMechId = e.isBoss ? resolveEnemyBossMechanicId(mission, e, bossOrderCounter++) : undefined;
 
     return {
@@ -1110,6 +1122,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       team: 'ENEMY',
       row: spawnPos.row,
       formationId: enemyFormationId,
+      formationRowApplied: true,
       isBoss: e.isBoss,
       specialEnemyArchetypeId: archId,
       bossSkillMechanicId: bossMechId,
@@ -1139,6 +1152,11 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
   const enragedBossUids = new Set<string>();
   let wonsaTurnUses = 0;
   const nanchamUsedUids = new Set<string>();
+  const yeolgongTurnUses = new Map<string, number>();
+  const gwanlanTurnUsedUids = new Set<string>();
+  const josaengTurnUsedUids = new Set<string>();
+
+  const bossSupremeActive = isBossSupremeSkillActive(mission);
 
   const applyStatus = (
     u: BattleUnit,
@@ -1147,6 +1165,35 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     attacker?: BattleUnit,
     baseChance = 1
   ): boolean => {
+    // 적 보스 전용 [이화]: 특수/고난이도(악몽+)·시나리오 보스전에서 의심·혼란·함락·패주 피격 시 70% 확률로 2칸 내 부하에게 전가
+    if (
+      bossSupremeActive &&
+      u.team === 'ENEMY' &&
+      u.isBoss &&
+      u.hp > 0 &&
+      (type === 'CONFUSION' || type === 'MORALE_DOWN' || type === 'STUN' || type === 'ROUT') &&
+      rng() < 0.7
+    ) {
+      const subordinate = units.find(
+        (sub) =>
+          sub.team === 'ENEMY' &&
+          !sub.isBoss &&
+          sub.uid !== u.uid &&
+          sub.hp > 0 &&
+          manhattanDist(u.x, u.y, sub.x, sub.y) <= 2
+      );
+      if (subordinate) {
+        return evaluateAndApplyUnitStatus({
+          unit: subordinate,
+          statusType: type,
+          turns,
+          attacker,
+          allUnits: units,
+          baseChance,
+          rng,
+        }).applied;
+      }
+    }
     return evaluateAndApplyUnitStatus({
       unit: u,
       statusType: type,
@@ -1352,6 +1399,17 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     }
     if (targetRef.hp > 0 && targetRef.team === 'ALLY') {
       triggerYellowTurbanPulse(targetRef, actualHit);
+    }
+    // 신화 전선 진해창룡 [조생]: 물 위에서 피격 시 부상병 100~300 회복 (매 턴 1회)
+    if (
+      targetRef.hp > 0 &&
+      tiles[targetRef.y]?.[targetRef.x] === 'RIVER' &&
+      unitHasTreasure(targetRef, 'shp_jinhae_changryong') &&
+      !josaengTurnUsedUids.has(targetRef.uid)
+    ) {
+      josaengTurnUsedUids.add(targetRef.uid);
+      const josaengHeal = 100 + Math.floor(rng() * 201);
+      targetRef.hp = Math.min(targetRef.stats.maxHp, targetRef.hp + josaengHeal);
     }
   };
 
@@ -2169,6 +2227,42 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         adj.hp = Math.max(0, adj.hp - Math.max(10, Math.round(dmg * ratio)));
       }
     }
+    // 신화 전선 진해창룡 [관란] & [열공]
+    const isRangedAttackerUnit =
+      TROOP_CLASSES[attacker.troopClass].family === 'ARCHER' ||
+      getEffectiveAttackRange(attacker, attackerTerrain) >= 2;
+    if (
+      attacker.hp > 0 &&
+      attackerTerrain === 'RIVER' &&
+      isRangedAttackerUnit &&
+      unitHasTreasure(attacker, 'shp_jinhae_changryong')
+    ) {
+      if (attacker.hp < attacker.stats.maxHp * 0.25 && !gwanlanTurnUsedUids.has(attacker.uid)) {
+        gwanlanTurnUsedUids.add(attacker.uid);
+        if (rng() < 0.8) {
+          attacker.hp = Math.min(
+            attacker.stats.maxHp,
+            attacker.hp + Math.max(5, Math.round(attacker.stats.maxHp * 0.05))
+          );
+        }
+      }
+      if (attacker.jinhaeChangryongUpgraded) {
+        const yUses = yeolgongTurnUses.get(attacker.uid) ?? 0;
+        if (yUses < 2 && rng() < 0.7) {
+          yeolgongTurnUses.set(attacker.uid, yUses + 1);
+          const splashDmg = Math.max(12, Math.round(dmg * 0.4));
+          for (const splashTarget of units) {
+            if (
+              splashTarget.team !== attacker.team &&
+              splashTarget.hp > 0 &&
+              manhattanDist(splashTarget.x, splashTarget.y, defender.x, defender.y) <= 1
+            ) {
+              splashTarget.hp = Math.max(0, splashTarget.hp - splashDmg);
+            }
+          }
+        }
+      }
+    }
     if (attacker.team === 'ALLY' && attacker.equippedWeaponTemplateId === 'wpn_dragon_spear' && !nanchamUsedUids.has(attacker.uid)) {
       nanchamUsedUids.add(attacker.uid);
       const nanchamPct = getSkillStageDamagePct('stg_nancham', attacker.skillLevels['stg_nancham'] ?? 1);
@@ -2266,6 +2360,9 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     }
     wonsaTurnUses = 0;
     nanchamUsedUids.clear();
+    yeolgongTurnUses.clear();
+    gwanlanTurnUsedUids.clear();
+    josaengTurnUsedUids.clear();
 
     for (const ytUnit of units) {
       if (ytUnit.team === 'ALLY' && ytUnit.hp > 0) {
@@ -2547,6 +2644,50 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
           tiles,
           applyStatus,
         });
+      }
+
+      // 적 보스 전용 [은위]: 특수/고난이도(악몽+)·시나리오 보스전에서 매 턴 자신 및 2칸 내 아군 병력 80% 회복 + 의심·혼란·함락·패주 해제
+      if (bossSupremeActive && enemy.isBoss && enemy.hp > 0) {
+        for (const comrade of units) {
+          if (
+            comrade.team === 'ENEMY' &&
+            comrade.hp > 0 &&
+            manhattanDist(enemy.x, enemy.y, comrade.x, comrade.y) <= 2
+          ) {
+            const healAmt = Math.max(10, Math.round(comrade.stats.maxHp * 0.8));
+            comrade.hp = Math.min(comrade.stats.maxHp, comrade.hp + healAmt);
+            comrade.statuses = comrade.statuses.filter(
+              (s) =>
+                s.type !== 'MORALE_DOWN' &&
+                s.type !== 'CONFUSION' &&
+                s.type !== 'STUN' &&
+                s.type !== 'ROUT'
+            );
+          }
+        }
+        // 적 보스 전용 5턴 특수기: 주변 5칸 무작위 최대 3명 2000 모략 피해 + 패주 부여
+        if (turn % 5 === 0) {
+          const bossInt = enemy.int ?? 85;
+          const nearbyAllies = units
+            .filter(
+              (a) =>
+                a.team === 'ALLY' &&
+                a.hp > 0 &&
+                manhattanDist(enemy.x, enemy.y, a.x, a.y) <= 5
+            )
+            .sort(() => rng() - 0.5)
+            .slice(0, 3);
+          for (const victim of nearbyAllies) {
+            const intDiff = Math.max(0, bossInt - (victim.int ?? 60));
+            const baseStacks = Math.max(1, Math.min(3, 1 + Math.floor(intDiff / 20)));
+            const isLowHp = victim.hp < victim.stats.maxHp * 0.5;
+            const routTurns = isLowHp ? baseStacks * 2 : baseStacks;
+            applyDamageWithCover(victim, 2000, false, enemy);
+            if (victim.hp > 0) {
+              applyStatus(victim, 'ROUT', routTurns, enemy, 1);
+            }
+          }
+        }
       }
 
       const readyEnemySkills = [enemy.signatureSkillId, ...enemy.equippedSkillIds]

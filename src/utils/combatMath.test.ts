@@ -1002,10 +1002,10 @@ test('strictly 10 regular RTK troop classes and 8 flag-only TROOP items exist (7
   assert.equal(gauntletItems.length, 5);
   assert.equal(ringItems.length, 4);
   assert.equal(flagItems.length, 4);
-  assert.equal(shipItems.length, 4);
+  assert.equal(shipItems.length, 7);
   assert.equal(horseItems.length, 7);
-  assert.equal(items.length, 74);
-  assert.equal(items.filter((it) => !it.rouletteOnly).length, 66);
+  assert.equal(items.length, 77);
+  assert.equal(items.filter((it) => !it.rouletteOnly).length, 69);
   assert.ok(HERO_TEMPLATES.gongsunzan.startingSkills.includes('tac_rain_arrows'));
 });
 
@@ -1387,16 +1387,17 @@ test('granular enemy calibration differentiates Tank, Shock, Ranged, Strategist 
     assert.ok(m.tacticalDoctrineDesc && m.tacticalDoctrineDesc.length > 0);
     const boss = m.enemies.find((e) => e.isBoss);
     assert.ok(boss);
-    // Backline-archetype bosses (e.g. strategist/archer) stay in x=7 behind frontline wall
+    // Backline-archetype bosses (e.g. strategist/archer) stay in rightmost column behind frontline wall
+    const mCols = m.tiles[0]?.length ?? 8;
     const bossIsBackline =
       boss.troopClass === 'archer' ||
       boss.troopClass === 'crossbowman' ||
       boss.troopClass === 'strategist' ||
       boss.troopClass === 'siege';
     if (bossIsBackline) {
-      assert.equal(boss.x, 7, `${m.title} backline boss ${boss.name} should deploy at x=7`);
+      assert.equal(boss.x, mCols - 1, `${m.title} backline boss ${boss.name} should deploy at x=${mCols - 1}`);
     } else {
-      assert.ok(boss.x <= 6, `${m.title} frontline boss ${boss.name} should deploy at x<=6`);
+      assert.ok(boss.x <= mCols - 2, `${m.title} frontline boss ${boss.name} should deploy at x<=${mCols - 2}`);
     }
   }
 
@@ -3376,7 +3377,7 @@ test('5 new treasure categories (BOOK, HELMET, GAUNTLET, SHIP, HORSE) each inclu
 
 test('all ITEM_TEMPLATES have valid skill links, asset paths, and battleSim treasure parity holds', () => {
   const allItems = Object.values(ITEM_TEMPLATES);
-  assert.equal(allItems.length, 74);
+  assert.equal(allItems.length, 77);
 
   for (const tpl of allItems) {
     assert.ok(tpl.id.length > 0);
@@ -3941,13 +3942,17 @@ test('every non-RANGED category has 1 Mythic craftable item, and RING & FLAG slo
   ] as const;
 
   const equipmentRecipes = CITADEL_WORKSHOP_RECIPES.filter((r) => r.kind === 'EQUIPMENT');
-  assert.equal(equipmentRecipes.length, 13);
+  assert.equal(equipmentRecipes.length, 14);
 
   for (const cat of nonRangedCats) {
     const mythics = Object.values(ITEM_TEMPLATES).filter(
       (it) => it.rarity === 'MYTHIC' && it.equipmentCategory === cat && !it.masterUiOnly
     );
-    assert.equal(mythics.length, 1, `Expected 1 shared MYTHIC item for category ${cat}`);
+    assert.equal(
+      mythics.length,
+      cat === 'SHIP' ? 2 : 1,
+      `Expected ${cat === 'SHIP' ? 2 : 1} shared MYTHIC item for category ${cat}`
+    );
     const m = mythics[0];
     assert.equal(m.craftOnly, true, `${m.id} must be craftOnly`);
     const recipe = equipmentRecipes.find((r) => r.outputItemTemplateId === m.id);
@@ -4391,7 +4396,7 @@ test('Rebalanced item upgrades, element mastery, SP floors, mitigation floor, du
 });
 
 test('Skill balance tuning preserves all items and skills with valid tuned values', () => {
-  assert.equal(Object.keys(ITEM_TEMPLATES).length, 74, 'All 74 ITEM_TEMPLATES must remain preserved');
+  assert.equal(Object.keys(ITEM_TEMPLATES).length, 77, 'All 77 ITEM_TEMPLATES must remain preserved');
   assert.ok(Object.keys(SKILLS).length >= 70, 'All existing skills must remain intact');
 
   for (const [skillId, sk] of Object.entries(SKILLS)) {
@@ -6238,9 +6243,9 @@ test('Skill integrity audit: valid ELEMENT_INFO keys, rebalanced ratios, tg_ambu
   assert.ok(simOutcome.turns >= 1 && simOutcome.turns <= 30);
 });
 
-test('Unified 21-family skill taxonomy covers all 303 SKILLS and builds complete shared effect groups', () => {
+test('Unified 21-family skill taxonomy covers all 306 SKILLS and builds complete shared effect groups', () => {
   const allSkills = Object.values(SKILLS);
-  assert.equal(allSkills.length, 303);
+  assert.equal(allSkills.length, 306);
   assert.equal(SKILL_EFFECT_FAMILY_ORDER.length, 21);
 
   const familySet = new Set(SKILL_EFFECT_FAMILY_ORDER);
@@ -6517,11 +6522,11 @@ test('Rebalanced STRATAGEM attack skills stay tuned while protected regiments, f
   assert.equal(Object.values(SKILLS).filter((s) => s.id.startsWith('reg_')).length, 32);
 });
 
-test('Skill duplication audit verifies zero exact-identical skills across all categories and 335-skill accounting', () => {
+test('Skill duplication audit verifies zero exact-identical skills across all categories and 338-skill accounting', () => {
   const audit = auditSkillDuplicationSummary(SKILLS, COMBO_SKILLS);
-  assert.equal(audit.totalSkillsRecordCount, 303);
+  assert.equal(audit.totalSkillsRecordCount, 306);
   assert.equal(audit.totalComboSkillsCount, 32);
-  assert.equal(audit.totalCombinedCount, 335);
+  assert.equal(audit.totalCombinedCount, 338);
 
   // 모든 카테고리에서 완전 중복 스킬 0건
   assert.equal(audit.exactIdenticalTotalCount, 0);

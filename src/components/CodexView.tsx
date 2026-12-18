@@ -143,7 +143,7 @@ const SLOT_LABEL: Record<ItemSlot, string> = {
   GAUNTLET: '장갑',
   RING: '반지',
   FLAG: '깃발',
-  SHIP: '배',
+  SHIP: '전선',
   HORSE: '전마',
   TROOP: '군기',
 };

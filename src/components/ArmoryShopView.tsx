@@ -56,6 +56,10 @@ interface ArmoryShopViewProps {
   gradeSlotItems?: Partial<Record<SkillGradeTier, number>>;
   orbBag?: OrbBag;
   rouletteFeaturedItemIds?: [string, string];
+  rouletteSpinCount?: number;
+  jinhaeNamMokCount?: number;
+  petHerbCount?: number;
+  petTreatCount?: number;
   droppedMilitaryBooks?: Partial<Record<MilitaryBookGrade, number>>;
   openSkillGachaNonce?: number;
   openTreasureShopNonce?: number;
@@ -68,6 +72,7 @@ interface ArmoryShopViewProps {
     usedFeaturedItemIds: [string, string];
     nextRouletteFeaturedItemIds: [string, string];
   };
+  onExchangeDaebakItem?: (kind: 'JINHAE_NAMMOK' | 'PET_HERB' | 'PET_TREAT') => { ok: boolean; message: string };
   onOpenWarehouseSkillBooks?: () => void;
   onOpenHeroRoster?: () => void;
   onOpenTrainingGround?: () => void;
@@ -88,7 +93,7 @@ const EQUIPMENT_CATEGORY_KO: Record<GearCategoryFilter, string> = {
   HELMET: '투구',
   GAUNTLET: '장갑',
   RING: '반지',
-  SHIP: '배',
+  SHIP: '전선',
   HORSE: '전마',
 };
 
@@ -209,12 +214,17 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   gradeSlotItems,
   orbBag,
   rouletteFeaturedItemIds,
+  rouletteSpinCount = 0,
+  jinhaeNamMokCount = 0,
+  petHerbCount = 0,
+  petTreatCount = 0,
   droppedMilitaryBooks = {},
   openSkillGachaNonce = 0,
   openTreasureShopNonce = 0,
   onBuyItem,
   onBuyHonorBundle,
   onSpinRoulette,
+  onExchangeDaebakItem,
   onOpenWarehouseSkillBooks,
   onOpenHeroRoster,
   onOpenTrainingGround,
@@ -228,6 +238,10 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   const [gearCategoryFilter, setGearCategoryFilter] = useState<GearCategoryFilter>('ALL');
   const [rouletteResults, setRouletteResults] = useState<RouletteSpinResult[]>([]);
   const [rouletteFeedback, setRouletteFeedback] = useState<string | null>(null);
+  const [wheelRotationDeg, setWheelRotationDeg] = useState<number>(0);
+  const [isWheelSpinning, setIsWheelSpinning] = useState<boolean>(false);
+  const [skipRouletteAnim, setSkipRouletteAnim] = useState<boolean>(false);
+  const [daebakFeedback, setDaebakFeedback] = useState<string | null>(null);
   const [honorFeedback, setHonorFeedback] = useState<string | null>(null);
   const [detailTemplate, setDetailTemplate] = useState<ItemTemplate | null>(null);
   const [skillModalState, setSkillModalState] = useState<{
@@ -679,7 +693,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                         <div>
                           <h3 className="text-sm @xl:text-base font-extrabold text-[#FFEBC4] flex items-center gap-1.5">
                             <Swords className="w-4 h-4 text-[#F5C469]" />
-                            보물 상점 · 무기 · 방어구 · 서적 · 투구 · 장갑 · 반지 · 배 · 전마 ({filteredWeaponTemplates.length}/{treasureTemplates.length}종)
+                            보물 상점 · 무기 · 방어구 · 서적 · 투구 · 장갑 · 반지 · 전선 · 전마 ({filteredWeaponTemplates.length}/{treasureTemplates.length}종)
                           </h3>
                           <p className="text-[11px] text-[#E6C7A3]">
                             전마를 포함한 보물 장착품을 구매할 수 있습니다(전장 군기 깃발은 [병종 → 깃발 UI]에서 해금·육성).
@@ -1127,110 +1141,336 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Roulette Control Box */}
-                    <div className="rounded-xl bg-[#240D0B]/95 border border-[#7E5233] p-4 space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="space-y-1">
-                          <div className="text-[11px] text-[#D7BFA0]">보유 자산 요약</div>
-                          <div className="flex flex-wrap items-center gap-3 text-xs font-bold text-[#FFF2D6]">
-                            <span>
-                              전술 비서{' '}
-                              <strong className="text-[#78C2FF] font-mono-num">{totalStoredSkillBooks}권</strong>
+                    {/* Interactive 12-Sector Bagua Compass Wheel (팔괘 나침반 룰렛) */}
+                    {(() => {
+                      const featuredA = ITEM_TEMPLATES[activeFeaturedIds[0]];
+                      const featuredB = ITEM_TEMPLATES[activeFeaturedIds[1]];
+                      const wheelSectors: {
+                        branch: string;
+                        label: string;
+                        short: string;
+                        qty: string;
+                        border: string;
+                        bg: string;
+                        kind: RouletteSpinResult['kind'];
+                        img?: string;
+                        orbGrade?: keyof typeof ORB_DEFS;
+                      }[] = [
+                        { branch: '子', label: featuredA?.name ?? '한정 보물 1', short: '보물1', qty: '1', border: '#F5C469', bg: '#4E2A12', kind: 'EXCLUSIVE_ITEM', img: featuredA?.imageUrl || SUPPLY_ART.jadeSeal },
+                        { branch: '亥', label: '전설 전술 비서', short: '전설비서', qty: '1', border: '#60A5FA', bg: '#162840', kind: 'SKILL_BOOK', img: SUPPLY_ART.book },
+                        { branch: '戌', label: '상급 성혼보주', short: '상급보주', qty: '1', border: '#C084FC', bg: '#2A183D', kind: 'ORB', orbGrade: 'EPIC' },
+                        { branch: '酉', label: '희귀 슬롯 확장권', short: '희귀확장', qty: '1', border: '#38BDF8', bg: '#122938', kind: 'GRADE_SLOT_ITEM', img: SUPPLY_ART.jadeSeal },
+                        { branch: '申', label: '고급 능력 병서', short: '고급병서', qty: '1', border: '#4ADE80', bg: '#143022', kind: 'MILITARY_BOOK', img: SUPPLY_ART.scroll },
+                        { branch: '未', label: '고급 전술 비서', short: '고급비서', qty: '1', border: '#93C5FD', bg: '#192638', kind: 'SKILL_BOOK', img: SUPPLY_ART.book },
+                        { branch: '午', label: featuredB?.name ?? '한정 보물 2', short: '보물2', qty: '1', border: '#F59E0B', bg: '#482610', kind: 'EXCLUSIVE_ITEM', img: featuredB?.imageUrl || SUPPLY_ART.jadeSeal },
+                        { branch: '巳', label: '중급 성혼보주', short: '중급보주', qty: '1', border: '#A855F7', bg: '#241634', kind: 'ORB', orbGrade: 'RARE' },
+                        { branch: '辰', label: '고급 슬롯 확장권', short: '고급확장', qty: '1', border: '#0EA5E9', bg: '#132533', kind: 'GRADE_SLOT_ITEM', img: SUPPLY_ART.jadeSeal },
+                        { branch: '卯', label: '전설 능력 병서', short: '전설병서', qty: '1', border: '#FBBF24', bg: '#3B2810', kind: 'MILITARY_BOOK', img: SUPPLY_ART.book },
+                        { branch: '寅', label: '일반 전술 비서', short: '비서', qty: '1', border: '#94A3B8', bg: '#1F242D', kind: 'SKILL_BOOK', img: SUPPLY_ART.scroll },
+                        { branch: '丑', label: '하급 성혼보주', short: '성혼보주', qty: '1', border: '#818CF8', bg: '#1A1B33', kind: 'ORB', orbGrade: 'COMMON' },
+                      ];
+                      const triggerWheelSpin = (count: 1 | 10) => {
+                        if (!onSpinRoulette) return;
+                        const res = onSpinRoulette(count);
+                        if (!res.ok) {
+                          setRouletteFeedback(res.reason ?? '은화가 부족합니다.');
+                          return;
+                        }
+                        const leadResult = res.results.find((r) => r.isHighlight) ?? res.results[0];
+                        let targetIdx = wheelSectors.findIndex((s) => s.kind === leadResult?.kind);
+                        if (targetIdx < 0) targetIdx = Math.floor(Math.random() * 12);
+                        const sectorAngle = targetIdx * 30;
+                        const spinRounds = skipRouletteAnim ? 0 : 1440;
+                        setWheelRotationDeg((prev) => {
+                          const baseMod = prev % 360;
+                          const delta = ((360 - sectorAngle - baseMod) % 360 + 360) % 360;
+                          return prev + spinRounds + delta;
+                        });
+                        if (!skipRouletteAnim) {
+                          setIsWheelSpinning(true);
+                          window.setTimeout(() => setIsWheelSpinning(false), 1200);
+                        }
+                        setRouletteResults(res.results);
+                        setRouletteFeedback(
+                          count === 1
+                            ? `팔괘 나침반 1회 회전 완료! (${res.results[0]?.title ?? ''}) · 다음 한정 보물 2종이 교체되었습니다.`
+                            : `팔괘 나침반 10연 회전 완료! (10개 획득 · 다음 한정 보물 2종으로 교체됨)`
+                        );
+                      };
+
+                      const milestones = [
+                        { target: 50, label: '50회', reward: '은화·보주' },
+                        { target: 100, label: '100회', reward: '진해 남목' },
+                        { target: 300, label: '300회', reward: '상급 비서' },
+                        { target: 500, label: '500회', reward: '전설 보물' },
+                      ];
+
+                      return (
+                        <div className="rounded-xl bg-gradient-to-br from-[#2B120C] via-[#1C0D0C] to-[#12090B] border-2 border-[#C89B48]/80 p-3.5 @lg:p-4 space-y-4 shadow-2xl">
+                          <div className="grid grid-cols-1 @lg:grid-cols-[150px_1fr_230px] gap-4 items-center">
+                            {/* Left Curved Cumulative Spin Track */}
+                            <div className="rounded-xl bg-[#1A0D0A]/90 border border-[#7E5B32]/80 p-2.5 space-y-2">
+                              <div className="text-[11px] font-extrabold text-[#FFE5A3] text-center border-b border-[#533A21] pb-1.5">
+                                누적 회전 <span className="font-mono-num text-[#6EE7B7]">{rouletteSpinCount}</span>회
+                              </div>
+                              <div className="grid grid-cols-2 @lg:grid-cols-1 gap-1.5">
+                                {milestones.map((m) => {
+                                  const reached = rouletteSpinCount >= m.target;
+                                  return (
+                                    <div
+                                      key={m.target}
+                                      className={`px-2 py-1.5 rounded-lg border flex items-center justify-between gap-1.5 text-[10.5px] ${
+                                        reached
+                                          ? 'bg-[#2C200F] border-[#E5B85C] text-[#FFF1C4]'
+                                          : 'bg-[#140B09] border-[#443122] text-[#A89680]'
+                                      }`}
+                                    >
+                                      <span className="font-mono-num font-black">{m.label}</span>
+                                      <span className="truncate font-bold">{m.reward}</span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+
+                            {/* Center Rotating 12-Sector Bagua Compass Wheel */}
+                            <div className="flex flex-col items-center justify-center py-1">
+                              <div className="relative w-[276px] h-[276px] @sm:w-[310px] @sm:h-[310px] rounded-full border-[6px] border-[#8B6B38] bg-gradient-to-b from-[#45341E] via-[#2B1F11] to-[#1B130B] shadow-[0_0_36px_rgba(212,168,83,0.3)] flex items-center justify-center select-none">
+                                {/* Rotating 12 sectors */}
+                                <div
+                                  className="relative w-[248px] h-[248px] @sm:w-[278px] @sm:h-[278px] rounded-full border-2 border-[#D4A853]/85 bg-[#20160E] overflow-hidden"
+                                  style={{
+                                    transform: `rotate(${wheelRotationDeg}deg)`,
+                                    transition: skipRouletteAnim
+                                      ? 'none'
+                                      : 'transform 1.2s cubic-bezier(0.16, 1, 0.3, 1)',
+                                  }}
+                                >
+                                  {wheelSectors.map((sec, sIdx) => {
+                                    const angle = sIdx * 30;
+                                    return (
+                                      <div
+                                        key={sec.branch}
+                                        className="absolute inset-0 pointer-events-none"
+                                        style={{ transform: `rotate(${angle}deg)` }}
+                                      >
+                                        <div
+                                          className="absolute top-0 left-1/2 -translate-x-1/2 w-[54px] pt-1.5 flex flex-col items-center"
+                                        >
+                                          <span className="text-[9px] font-black text-[#D4A853]/90 leading-none mb-0.5">
+                                            {sec.branch}
+                                          </span>
+                                          <div
+                                            className="w-9 h-9 @sm:w-10 @sm:h-10 rounded-lg border flex items-center justify-center overflow-hidden shadow-md"
+                                            style={{
+                                              borderColor: sec.border,
+                                              backgroundColor: sec.bg,
+                                            }}
+                                            title={sec.label}
+                                          >
+                                            {sec.orbGrade ? (
+                                              <OrbArt grade={sec.orbGrade} size="xs" className="w-full h-full border-0" />
+                                            ) : sec.img ? (
+                                              <img
+                                                src={sec.img}
+                                                alt={sec.label}
+                                                className="w-full h-full object-cover"
+                                              />
+                                            ) : (
+                                              <span className="text-[9px] font-bold text-white">
+                                                {sec.short}
+                                              </span>
+                                            )}
+                                          </div>
+                                          <span className="mt-0.5 px-1 rounded bg-black/70 text-[8.5px] font-bold text-[#FDE68A] leading-tight whitespace-nowrap">
+                                            {sec.short}
+                                          </span>
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                  {/* Radial spoke lines */}
+                                  {wheelSectors.map((sec, sIdx) => (
+                                    <div
+                                      key={`line_${sec.branch}`}
+                                      className="absolute top-0 left-1/2 w-px h-1/2 origin-bottom bg-[#C9A052]/35 pointer-events-none"
+                                      style={{ transform: `translateX(-50%) rotate(${sIdx * 30 + 15}deg)` }}
+                                    />
+                                  ))}
+                                </div>
+
+                                {/* Center Fixed Yin-Yang Pointer Hub */}
+                                <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
+                                  <div className="relative w-16 h-16 rounded-full border-2 border-[#F5D27D] bg-gradient-to-b from-[#6B5023] to-[#3A2911] shadow-[0_0_18px_rgba(0,0,0,0.85)] flex items-center justify-center">
+                                    {/* Top Golden Pointer Needle */}
+                                    <div className="absolute -top-6 left-1/2 -translate-x-1/2 w-0 h-0 border-l-[7px] border-l-transparent border-r-[7px] border-r-transparent border-b-[22px] border-b-[#F7D774] drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]" />
+                                    <span className="text-lg font-black text-[#FFE8A3] tracking-tighter">
+                                      ☯
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="mt-2 text-[10.5px] font-bold text-[#DFC496] text-center">
+                                {isWheelSpinning ? '팔괘 나침반 회전 중...' : '한정 보물 · 전술 비서 · 성혼보주 · 능력 병서 · 확장권 12방위 집결'}
+                              </div>
+                            </div>
+
+                            {/* Right Spin Action Controls & Summary */}
+                            <div className="space-y-2.5">
+                              <div className="rounded-lg bg-[#160B09]/95 border border-[#6E4F32] p-2.5 space-y-1.5 text-[11px]">
+                                <div className="font-bold text-[#D7BFA0]">보유 자산</div>
+                                <div className="grid grid-cols-2 gap-1 text-[#FFF2D6] font-bold">
+                                  <span>비서 <strong className="text-[#78C2FF] font-mono-num">{totalStoredSkillBooks}권</strong></span>
+                                  <span>보주 <strong className="text-[#D8B4FE] font-mono-num">{totalOrbsOwned}개</strong></span>
+                                  <span>병서 <strong className="text-[#7CE4AF] font-mono-num">{totalMilitaryBooksOwned}권</strong></span>
+                                  <span>확장 <strong className="text-[#38BDF8] font-mono-num">{totalSlotItemsOwned}개</strong></span>
+                                </div>
+                                <div className="text-[10px] text-[#F5D689] pt-1 border-t border-[#4B3221]">
+                                  10연 시 고급+ 이상 확정 지급
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                data-testid="roulette-spin-1"
+                                disabled={!onSpinRoulette || gold < ROULETTE_PRICES.SINGLE}
+                                onClick={() => triggerWheelSpin(1)}
+                                className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg text-xs font-extrabold transition-all whitespace-nowrap ${
+                                  onSpinRoulette && gold >= ROULETTE_PRICES.SINGLE
+                                    ? 'bg-gradient-to-b from-[#2E547A] to-[#1D354E] hover:brightness-110 border border-[#72B9F7]/80 text-[#EAF4FF] cursor-pointer shadow'
+                                    : 'bg-[#2A1D1B] border border-[#45312D] text-[#7E6B64] cursor-not-allowed'
+                                }`}
+                              >
+                                <Sparkles className="w-3.5 h-3.5 text-[#78C2FF]" />
+                                1회 돌리기 ({ROULETTE_PRICES.SINGLE}은)
+                              </button>
+
+                              <button
+                                type="button"
+                                data-testid="roulette-spin-10"
+                                disabled={!onSpinRoulette || gold < ROULETTE_PRICES.TEN}
+                                onClick={() => triggerWheelSpin(10)}
+                                className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg text-xs font-black transition-all whitespace-nowrap ${
+                                  onSpinRoulette && gold >= ROULETTE_PRICES.TEN
+                                    ? 'bg-gradient-to-b from-[#F5C663] to-[#C28624] hover:brightness-110 border border-[#FFE5A3] text-[#1C1108] cursor-pointer shadow-lg'
+                                    : 'bg-[#2A1D1B] border border-[#45312D] text-[#7E6B64] cursor-not-allowed'
+                                }`}
+                              >
+                                <Dices className="w-3.5 h-3.5" />
+                                10연 돌리기 ({ROULETTE_PRICES.TEN.toLocaleString()}은 · 확정)
+                              </button>
+
+                              <label className="flex items-center gap-2 text-[11px] font-bold text-[#DFC8AA] cursor-pointer select-none pt-0.5">
+                                <input
+                                  type="checkbox"
+                                  checked={skipRouletteAnim}
+                                  onChange={(e) => setSkipRouletteAnim(e.target.checked)}
+                                  className="accent-[#E5B85C] cursor-pointer"
+                                />
+                                <span>애니메이션 건너뛰기</span>
+                              </label>
+                            </div>
+                          </div>
+
+                          {/* 확률 안내 */}
+                          <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono-num text-[#DFC8AA] pt-2 border-t border-[#54281E]">
+                            <span>룰렛 확률:</span>
+                            <span className="text-[#F5C469] font-bold">
+                              전용 보물 2종 {ROULETTE_CATEGORY_WEIGHTS.EXCLUSIVE_ITEM}%
                             </span>
-                            <span>
-                              성혼보주{' '}
-                              <strong className="text-[#D8B4FE] font-mono-num">{totalOrbsOwned}개</strong>
+                            <span className="text-[#78C2FF] font-bold">
+                              전술 비서 {ROULETTE_CATEGORY_WEIGHTS.SKILL_BOOK}%
                             </span>
-                            <span>
-                              능력 병서{' '}
-                              <strong className="text-[#7CE4AF] font-mono-num">{totalMilitaryBooksOwned}권</strong>
+                            <span className="text-[#D8B4FE] font-bold">
+                              성혼보주 {ROULETTE_CATEGORY_WEIGHTS.ORB}%
                             </span>
-                            <span>
-                              슬롯 확장권{' '}
-                              <strong className="text-[#38BDF8] font-mono-num">
-                                {totalSlotItemsOwned}개 (일{normalizedSlotItems.COMMON}·고{normalizedSlotItems.ADVANCED}·희{normalizedSlotItems.RARE})
-                              </strong>
+                            <span className="text-[#7CE4AF] font-bold">
+                              능력 병서 {ROULETTE_CATEGORY_WEIGHTS.MILITARY_BOOK}%
+                            </span>
+                            <span className="text-[#38BDF8] font-bold">
+                              슬롯 확장권 {ROULETTE_CATEGORY_WEIGHTS.GRADE_SLOT_ITEM}%
                             </span>
                           </div>
-                          <div className="text-[11px] text-[#F5D689]">
-                            10연 회전 시 한정 보물 · 전설/S 비서 · 슬롯 확장권 · 상급+ 보주 · 고급+ 병서 중 최소 1개 확정!
+
+                          {/* 대박 상점 교환소 (진해 남목 · 영수 먹이) */}
+                          <div className="rounded-xl bg-[#1A0D0B]/95 border border-[#B78436]/75 p-3 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="text-xs font-extrabold text-[#FFE5A3]">
+                                대박 상점 · 치소 선착장 희귀 목재 &amp; 영수 특식 교환소
+                              </div>
+                              <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono-num text-[#D7F9E9]">
+                                <span>진해 남목 {jinhaeNamMokCount}개</span>
+                                <span>·</span>
+                                <span>선초 {petHerbCount}</span>
+                                <span>·</span>
+                                <span>당근 {petTreatCount}</span>
+                              </div>
+                            </div>
+                            {daebakFeedback && (
+                              <div className="px-2.5 py-1.5 rounded bg-[#271810] border border-[#E5B85C]/60 text-[11px] font-bold text-[#FFE8B3]">
+                                {daebakFeedback}
+                              </div>
+                            )}
+                            <div className="grid grid-cols-1 @lg:grid-cols-3 gap-2">
+                              <div className="rounded-lg bg-[#231410] border border-[#7E5B32] p-2.5 flex items-center justify-between gap-2">
+                                <div className="min-w-0">
+                                  <div className="text-xs font-extrabold text-[#FFDF9B]">진해 남목 ×1</div>
+                                  <div className="text-[10px] text-[#C8B294]">치소 선착장 진해창룡 「열공·병장+10」 승급 재료</div>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={!onExchangeDaebakItem || gold < 2500}
+                                  onClick={() => {
+                                    if (!onExchangeDaebakItem) return;
+                                    const r = onExchangeDaebakItem('JINHAE_NAMMOK');
+                                    setDaebakFeedback(r.message);
+                                  }}
+                                  className="shrink-0 px-2.5 py-1.5 rounded bg-gradient-to-b from-[#9E2B20] to-[#681811] disabled:opacity-45 border border-[#E7BC66] text-[11px] font-extrabold text-[#FFF3D4] cursor-pointer"
+                                >
+                                  2,500은 교환
+                                </button>
+                              </div>
+                              <div className="rounded-lg bg-[#231410] border border-[#4E6E46] p-2.5 flex items-center justify-between gap-2">
+                                <div className="min-w-0">
+                                  <div className="text-xs font-extrabold text-[#A8F0B4]">영수 선초 ×3</div>
+                                  <div className="text-[10px] text-[#C8B294]">영수 펫 호감도 육성 먹이 (기본 보너스)</div>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={!onExchangeDaebakItem || gold < 400}
+                                  onClick={() => {
+                                    if (!onExchangeDaebakItem) return;
+                                    const r = onExchangeDaebakItem('PET_HERB');
+                                    setDaebakFeedback(r.message);
+                                  }}
+                                  className="shrink-0 px-2.5 py-1.5 rounded bg-[#1E3B25] disabled:opacity-45 border border-[#68B979] text-[11px] font-extrabold text-[#D8FFE1] cursor-pointer"
+                                >
+                                  400은 교환
+                                </button>
+                              </div>
+                              <div className="rounded-lg bg-[#231410] border border-[#8E5B32] p-2.5 flex items-center justify-between gap-2">
+                                <div className="min-w-0">
+                                  <div className="text-xs font-extrabold text-[#FBBF24]">영수 당근 ×3</div>
+                                  <div className="text-[10px] text-[#C8B294]">선호 특식 먹이 (호감도 2배 · 콤보 가산)</div>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={!onExchangeDaebakItem || gold < 550}
+                                  onClick={() => {
+                                    if (!onExchangeDaebakItem) return;
+                                    const r = onExchangeDaebakItem('PET_TREAT');
+                                    setDaebakFeedback(r.message);
+                                  }}
+                                  className="shrink-0 px-2.5 py-1.5 rounded bg-[#3C2412] disabled:opacity-45 border border-[#F59E0B] text-[11px] font-extrabold text-[#FEF3C7] cursor-pointer"
+                                >
+                                  550은 교환
+                                </button>
+                              </div>
+                            </div>
                           </div>
                         </div>
-
-                        <div className="flex flex-wrap items-center gap-2 w-full @sm:w-auto">
-                          <button
-                            type="button"
-                            data-testid="roulette-spin-1"
-                            disabled={!onSpinRoulette || gold < ROULETTE_PRICES.SINGLE}
-                            onClick={() => {
-                              if (!onSpinRoulette) return;
-                              const res = onSpinRoulette(1);
-                              if (res.ok) {
-                                setRouletteResults(res.results);
-                                setRouletteFeedback(
-                                  `룰렛 1회 회전 완료! (${res.results[0]?.title ?? ''}) · 다음 한정 보물 2종이 교체되었습니다.`
-                                );
-                              } else {
-                                setRouletteFeedback(res.reason ?? '은화가 부족합니다.');
-                              }
-                            }}
-                            className={`flex-1 @sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 @sm:px-4 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
-                              onSpinRoulette && gold >= ROULETTE_PRICES.SINGLE
-                                ? 'bg-[#2A425E] hover:bg-[#355375] border border-[#6BB5F5]/70 text-[#EAF4FF] cursor-pointer'
-                                : 'bg-[#2A1D1B] text-[#7E6B64] cursor-not-allowed'
-                            }`}
-                          >
-                            <Sparkles className="w-3.5 h-3.5 text-[#78C2FF]" />
-                            1회 돌리기 ({ROULETTE_PRICES.SINGLE}은)
-                          </button>
-
-                          <button
-                            type="button"
-                            data-testid="roulette-spin-10"
-                            disabled={!onSpinRoulette || gold < ROULETTE_PRICES.TEN}
-                            onClick={() => {
-                              if (!onSpinRoulette) return;
-                              const res = onSpinRoulette(10);
-                              if (res.ok) {
-                                setRouletteResults(res.results);
-                                setRouletteFeedback(
-                                  `룰렛 10연 회전 완료! (10개 획득 · 다음 한정 보물 2종으로 교체됨)`
-                                );
-                              } else {
-                                setRouletteFeedback(res.reason ?? '은화가 부족합니다.');
-                              }
-                            }}
-                            className={`flex-1 @sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 @sm:px-4 py-2 rounded-lg text-xs font-extrabold transition-all whitespace-nowrap ${
-                              onSpinRoulette && gold >= ROULETTE_PRICES.TEN
-                                ? 'bg-gradient-to-b from-[#E5B85C] to-[#BC882E] hover:brightness-110 text-[#1C1108] cursor-pointer shadow'
-                                : 'bg-[#2A1D1B] text-[#7E6B64] cursor-not-allowed'
-                            }`}
-                          >
-                            <Dices className="w-3.5 h-3.5" />
-                            10연 돌리기 ({ROULETTE_PRICES.TEN.toLocaleString()}은 · 고급+ 확정)
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono-num text-[#DFC8AA] pt-2 border-t border-[#54281E]">
-                        <span>룰렛 확률:</span>
-                        <span className="text-[#F5C469] font-bold">
-                          전용 보물 2종 {ROULETTE_CATEGORY_WEIGHTS.EXCLUSIVE_ITEM}%
-                        </span>
-                        <span className="text-[#78C2FF] font-bold">
-                          전술 비서 {ROULETTE_CATEGORY_WEIGHTS.SKILL_BOOK}%
-                        </span>
-                        <span className="text-[#D8B4FE] font-bold">
-                          성혼보주 {ROULETTE_CATEGORY_WEIGHTS.ORB}%
-                        </span>
-                        <span className="text-[#7CE4AF] font-bold">
-                          능력 병서 {ROULETTE_CATEGORY_WEIGHTS.MILITARY_BOOK}%
-                        </span>
-                        <span className="text-[#38BDF8] font-bold">
-                          슬롯 확장권 {ROULETTE_CATEGORY_WEIGHTS.GRADE_SLOT_ITEM}%
-                        </span>
-                      </div>
-                    </div>
+                      );
+                    })()}
 
                     {rouletteFeedback && (
                       <div className="px-3.5 py-2 rounded-lg border border-[#E5B85C]/70 bg-[#251310] text-xs font-semibold text-[#FFEBC4] flex items-center justify-between gap-2">

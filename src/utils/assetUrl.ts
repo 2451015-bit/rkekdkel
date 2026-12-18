@@ -32,10 +32,14 @@ const ASSETS_WITHOUT_WEBP = new Set([
   'hero_xuexu_1796915559606.jpg',
   'hero_xueying_1796915559758.jpg',
   'hero_xuezong_1796915559651.jpg',
+  'hobun_halberd_manhwa_1797569241519.jpg',
   'jiangwei_unique_portrait_1797473557851.jpg',
+  'navy_strategist_manhwa_1797569244748.jpg',
   'paladin_oath_plate_1797473556042.jpg',
   'paladin_oath_warhammer_1797473556421.jpg',
   'paladin_shingi_sanctuary_1797473556642.jpg',
+  'pet_jade_rabbit_1797569243423.jpg',
+  'sacred_shingi_manhwa_1797569244698.jpg',
   'tech_burn_ward_vessel_1797094328538.jpg',
   'tech_commerce_coins_1797094326860.jpg',
   'tech_farming_plow_1797094325819.jpg',
@@ -52,6 +56,8 @@ const ASSETS_WITHOUT_WEBP = new Set([
   'troop_simgong_cheonsim_1796921302072.jpg',
   'troop_simgong_guixin_1796921300752.jpg',
   'troop_simgong_school_1796921299285.jpg',
+  'war_scroll_manhwa_1797569243700.jpg',
+  'xiliang_cavalry_manhwa_1797569241792.jpg',
 ]);
 
 export function resolveOptimizedAssetUrl(src?: string): string {

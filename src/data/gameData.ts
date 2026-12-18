@@ -1056,7 +1056,7 @@ export const FORMATIONS: Record<FormationId, FormationDef> = {
     detailedDescription:
       '정예 선봉을 중앙 전열에 집중해 적 진형을 단숨에 가르는 돌파형 진형입니다. [학익진·안행진·언월진]을 상대로 피해 +24%·치명 +8% 우위를 가지며, [방원진·봉시진·추행진·팔괘진·철통진·삼재진]에 약합니다.',
     frontBonusLabel: '전열: 물리 공격 +14% · 치명 +8%',
-    backBonusLabel: '후열: 치명타 +6%',
+    backBonusLabel: '후열: 스킬 위력 +8% · 치명 +6%',
     critBonusFront: 8,
     critBonusBack: 6,
     critRuleNote: '우위: 학익·안행·언월 (+24%·치명+8%) / 취약: 방원·봉시·추행·팔괘·철통·삼재',
@@ -1265,8 +1265,8 @@ export const FORMATIONS: Record<FormationId, FormationDef> = {
     description: '불길처럼 몰아치는 화룡의 기세로 적의 포위·사격·균형 진형을 불사르고 돌파하는 치소 특수 화공 진형입니다.',
     detailedDescription:
       '치소 공방·전당의 비전 병법으로 해금되는 맹화 돌파 특수 진형입니다. 전열 물리 화력과 방어 관통, 후열 책략·스킬 피해가 동시에 폭증합니다. [학익진·안행진·육화진·삼재진]에 강하며 [방원진·팔괘진·철통진·태극진]에 약합니다.',
-    frontBonusLabel: '전열: 공격 +16% · 치명 +10% · 치피 +14%',
-    backBonusLabel: '후열: 책략 +20% · 스킬 +14% · 치명 +8%',
+    frontBonusLabel: '전열: 공격 +16% · 치명 +8% · 기력 +3/턴',
+    backBonusLabel: '후열: 책략 +20% · 스킬 +15% · 치피 +18%',
     critBonusFront: 10,
     critBonusBack: 8,
     critRuleNote: '치소 특수 해금 · 우위: 학익·안행·육화·삼재 / 취약: 방원·팔괘·철통·태극',
@@ -1286,8 +1286,8 @@ export const FORMATIONS: Record<FormationId, FormationDef> = {
     description: '하늘·땅·사람 세 축이 맞물려 전열과 후열이 끊임없이 호응하며 기력을 순환시키는 치소 특수 연계 진형입니다.',
     detailedDescription:
       '천·지·인 삼재의 원리를 병법에 녹여 전·후열 전력이 고루 증폭되고 매 턴 막대한 기력을 수급하는 특수 진형입니다. [어린진·추행진·배수진·태극진]에 강하며 [봉시진·장사진·언월진·화룡진]에 약합니다.',
-    frontBonusLabel: '전열: 공·방 +14% · 병력 +10% · 치명 +6%',
-    backBonusLabel: '후열: 공·책 +14% · 스킬 +12% · 기력 +6/턴',
+    frontBonusLabel: '전열: 공·방 +12% · 병력 +8% · 기력 +3/턴',
+    backBonusLabel: '후열: 책략 +14% · 스킬 +12% · 기력 +5/턴',
     critBonusFront: 6,
     critBonusBack: 7,
     critRuleNote: '치소 특수 해금 · 우위: 어린·추행·배수·태극 / 취약: 봉시·장사·언월·화룡',
@@ -1307,8 +1307,8 @@ export const FORMATIONS: Record<FormationId, FormationDef> = {
     description: '음과 양이 서로 맞물려 적의 강공을 흡수해 반격 책략으로 되돌려주는 치소 최상위 특수 순환 진형입니다.',
     detailedDescription:
       '주역 음양의 순환 원리를 극한까지 끌어올려 피해 경감, 회피, 마법 방어, 상태 저항과 후열 기력 순환을 함께 극대화합니다. [방원진·봉시진·언월진·화룡진]을 제압하나 [장사진·팔괘진·철통진·삼재진]에 약합니다.',
-    frontBonusLabel: '전열: 방어 +16% · 마방 +22 · 리덕션 +8% · 회피 +8%',
-    backBonusLabel: '후열: 책략 +18% · 받는피해 -10% · 기력 +6/턴 · 치명 +7%',
+    frontBonusLabel: '전열: 방어 +16% · 병력 +12% · 리덕션 +8% · 스턴저항 +14%',
+    backBonusLabel: '후열: 공·책 +15% · 스킬 +12% · 치명 +8% · 기력 +5/턴',
     critBonusFront: 5,
     critBonusBack: 7,
     critRuleNote: '치소 특수 해금 · 우위: 방원·봉시·언월·화룡 / 취약: 장사·팔괘·철통·삼재',
@@ -6113,7 +6113,7 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     id: 'shp_dragon_ram',
     name: '전함 들이받기',
     baseGrade: 'LEGENDARY' as unknown as SkillDef['baseGrade'],
-    gradeLabel: '배 보물 스킬',
+    gradeLabel: '전선 보물 스킬',
     type: 'PHYSICAL',
     element: 'WATER',
     spCost: 24,
@@ -6132,7 +6132,7 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     id: 'shp_mengchong_assault',
     name: '돌격선 강습',
     baseGrade: 'S',
-    gradeLabel: '배 보물 스킬',
+    gradeLabel: '전선 보물 스킬',
     type: 'PHYSICAL',
     element: 'WATER',
     spCost: 20,
@@ -6147,11 +6147,51 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     scalingDetail: 'ATK × 1.52 (사거리 2칸) + 2턴 [사기 저하]',
     learnableFamilies: 'ALL',
   },
+  shp_fire_barge_ram: {
+    id: 'shp_fire_barge_ram',
+    name: '철갑 화선 충각',
+    baseGrade: 'S',
+    gradeLabel: '전선 보물 스킬',
+    type: 'STRATAGEM',
+    element: 'FIRE',
+    spCost: 22,
+    cooldown: 2,
+    range: 2,
+    aoeRadius: 1,
+    powerRatio: 1.58,
+    statusEffect: 'BURN',
+    statusDuration: 2,
+    isNewSkill: true,
+    description:
+      '[철갑화선] 장착 시 개방되는 화공 충각 전법. 2칸 거리 반경 1칸 적진에 불붙은 철갑선을 들이받아 책략 피해와 2턴 [화상]을 입힙니다.',
+    scalingDetail: 'MAG × 1.58 (사거리 2·반경 1) + 2턴 [화상]',
+    learnableFamilies: 'ALL',
+  },
+  shp_flying_dragon_strike: {
+    id: 'shp_flying_dragon_strike',
+    name: '비룡 쾌선 기습',
+    baseGrade: 'A',
+    gradeLabel: '전선 보물 스킬',
+    type: 'PHYSICAL',
+    element: 'WATER',
+    spCost: 18,
+    cooldown: 2,
+    range: 2,
+    aoeRadius: 0,
+    powerRatio: 1.48,
+    statusEffect: 'MORALE_DOWN',
+    statusDuration: 2,
+    isNewSkill: true,
+    description:
+      '[비룡쾌선] 장착 시 개방되는 쾌속 선단 기습술. 신속히 접현하여 적에게 피해와 2턴 [사기 저하]를 가하고 기세를 꺾습니다.',
+    scalingDetail: 'ATK × 1.48 (사거리 2칸) + 2턴 [사기 저하]',
+    learnableFamilies: 'ALL',
+  },
   shp_swift_oar: {
     id: 'shp_swift_oar',
     name: '빠른 물길 보호막',
     baseGrade: 'B',
-    gradeLabel: '배 보물 스킬',
+    gradeLabel: '전선 보물 스킬',
     type: 'SUPPORT',
     element: 'WOOD',
     spCost: 16,
@@ -6530,6 +6570,27 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     description:
       '[창룡신조대함] 장착 시 개방되는 신화 수군 진격술. 사거리 3칸 반경 1칸 적에게 파도 강타와 2턴 [둔화]·[사기 저하]를 가하고 시전자에게 [보호막]을 전개합니다.',
     scalingDetail: 'ATK × 1.82 (사거리 3·반경 1) + 2턴 [둔화]·[사기 저하] + 시전자 [보호막]',
+    learnableFamilies: 'ALL',
+  },
+  shp_jinhae_cataclysm: {
+    id: 'shp_jinhae_cataclysm',
+    name: '양범 창룡 제해포',
+    baseGrade: 'MYTHIC' as unknown as SkillDef['baseGrade'],
+    gradeLabel: '신화 전선 비기',
+    levelSystem: 'NONE',
+    type: 'PHYSICAL',
+    element: 'WATER',
+    spCost: 24,
+    cooldown: 2,
+    range: 3,
+    aoeRadius: 1,
+    powerRatio: 1.94,
+    statusEffect: 'MORALE_DOWN',
+    statusDuration: 2,
+    isNewSkill: true,
+    description:
+      '[진해창룡] 장착 시 개방되는 제해 신화 포격. 사거리 3칸 반경 1칸 적진에 노도 같은 포격 피해와 2턴 [사기 저하]·[둔화]를 퍼붓고 시전자에게 [보호막]을 부여합니다.',
+    scalingDetail: 'ATK × 1.94 (사거리 3·반경 1) + 2턴 [사기 저하]·[둔화] + 시전자 [보호막]',
     learnableFamilies: 'ALL',
   },
   hrs_mythic_celestial_rush: {
@@ -10741,7 +10802,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     weaponFeatureTitle: '전함 충각 & 수상 제패',
     weaponFeatureDesc:
       '[전함 충각] 광역 충격+둔화+보호막 · [수상 제패] 이동+1 · 여울 이동비용 1 · 여울 공방 +20%',
-    specialEffect: '배 전설 · 이동+1 · 여울 도하 1 · 여울 공방 +20%',
+    specialEffect: '전선 전설 · 이동+1 · 여울 도하 1 · 여울 공방 +20%',
     description:
       '청동 용머리를 뱃머리에 얹고 철갑으로 선체를 두른 초대형 삼층 누선 기함입니다. 장강의 거센 물결을 뚫고 수상전을 제패합니다.',
   },
@@ -10783,9 +10844,93 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     weaponFeatureTitle: '돌격 강습 & 물살 돌파',
     weaponFeatureDesc:
       '[돌격 강습] 사거리 2칸 돌격 + 사기↓ · [물살 돌파] 이동+1 · 여울 이동비용 1 · 여울 공방 +14%',
-    specialEffect: '배 영웅 · 이동+1 · 여울 도하 1 · 여울 공방 +14%',
+    specialEffect: '전선 영웅 · 이동+1 · 여울 도하 1 · 여울 공방 +14%',
     description:
       '생가죽으로 갑판을 덮어 화살과 불을 막아내는 강동 수군의 주력 돌격선 몽충입니다.',
+  },
+  shp_ironclad_fire_barge: {
+    id: 'shp_ironclad_fire_barge',
+    name: '철갑화선',
+    slot: 'SHIP',
+    weaponType: 'SHIP',
+    equipmentCategory: 'SHIP',
+    rarity: 'EPIC',
+    imageUrl: '',
+    elementAffinity: 'FIRE',
+    grantedSkillIds: ['shp_fire_barge_ram'],
+    treasureSkills: [
+      {
+        id: 'ts_fire_barge_ram',
+        name: '철갑 화선 충각',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'shp_fire_barge_ram',
+        description:
+          '전용 전법 [철갑 화선 충각]을 개방해 사거리 2칸 반경 1칸 적에게 화공 책략 피해와 2턴 [화상]을 입힙니다.',
+        maxPreviewDescription:
+          '적벽의 화공 전술을 계승해 철갑 선수로 불바다를 일으키는 중무장 화공 전선입니다.',
+      },
+      {
+        id: 'ts_fire_barge_hull',
+        name: '화염 장갑 선체',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '이동력 +1, 여울 이동 비용이 1로 고정되며 여울 교전 시 책략·공격 위력이 +16% 상승합니다.',
+        maxPreviewDescription:
+          '여울 돌파와 동시에 화공 책략 장수의 수전 화력을 크게 끌어올립니다.',
+      },
+    ],
+    baseStats: { ldr: 8, int: 6, atk: 24, mag: 22, def: 18, hp: 150, move: 1 },
+    price: 1180,
+    weaponFeatureTitle: '화선 충각 & 화염 선체',
+    weaponFeatureDesc:
+      '[화선 충각] 광역 화공+화상 2턴 · [화염 선체] 이동+1 · 여울 도하 1 · 여울 화력 +16%',
+    specialEffect: '전선 영웅 · 이동+1 · 여울 도하 1 · 여울 화력 +16%',
+    description:
+      '선체에 철판을 덧대고 뱃머리에 화유 항아리를 실어 적 함대와 강안 진지를 불사르는 영웅 등급 화공 전선입니다.',
+  },
+  shp_flying_dragon_cutter: {
+    id: 'shp_flying_dragon_cutter',
+    name: '비룡쾌선',
+    slot: 'SHIP',
+    weaponType: 'SHIP',
+    equipmentCategory: 'SHIP',
+    rarity: 'RARE',
+    imageUrl: '',
+    elementAffinity: 'WATER',
+    grantedSkillIds: ['shp_flying_dragon_strike'],
+    treasureSkills: [
+      {
+        id: 'ts_flying_dragon_strike',
+        name: '비룡 쾌선 기습',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'shp_flying_dragon_strike',
+        description:
+          '전용 기동술 [비룡 쾌선 기습]으로 사거리 2칸 적을 강습해 2턴 [방어 약화]를 부여합니다.',
+        maxPreviewDescription:
+          '날랜 선회력으로 적진 측면을 찔러 방어진을 무너뜨리는 경쾌선입니다.',
+      },
+      {
+        id: 'ts_flying_dragon_wind',
+        name: '순풍 급습',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '이동력 +1, 여울 이동 비용 1 고정 및 치명타 확률 +5%·여울 방어 +10% 효과를 얻습니다.',
+        maxPreviewDescription:
+          '기동성과 치명타를 겸비해 기병·궁병의 수상 우회 기동에 최적화된 전선입니다.',
+      },
+    ],
+    baseStats: { agi: 8, ldr: 6, atk: 16, def: 16, hp: 115, move: 1, crit: 5 },
+    price: 780,
+    weaponFeatureTitle: '쾌선 기습 & 순풍 치명',
+    weaponFeatureDesc:
+      '[쾌선 기습] 방어약화 2턴 · [순풍 급습] 이동+1 · 여울 도하 1 · 치명 +5%',
+    specialEffect: '전선 희귀 · 이동+1 · 여울 도하 1 · 치명 +5%',
+    description:
+      '쌍노와 삼각 돛을 달아 물살을 가르며 용처럼 날아가는 희귀 등급 고속 강습 전선입니다.',
   },
   shp_zouge_skiff: {
     id: 'shp_zouge_skiff',
@@ -10825,7 +10970,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     weaponFeatureTitle: '물길 보호 & 뱃길 회피',
     weaponFeatureDesc:
       '[물길 보호] 보호막+방어↑ 2턴 · [뱃길 회피] 이동+1 · 여울 이동비용 1 · 회피 +6%',
-    specialEffect: '배 희귀 · 이동+1 · 여울 도하 1 · 회피 +6%',
+    specialEffect: '전선 희귀 · 이동+1 · 여울 도하 1 · 회피 +6%',
     description:
       '노 젓는 군사들의 발빠른 기동을 위해 가볍게 깎아 만든 고속 정찰·수송 쾌선 주가(走舸)입니다.',
   },
@@ -11587,10 +11732,73 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     price: 4100,
     weaponFeatureTitle: '거대 해일 포격 & 수상 제패',
     weaponFeatureDesc:
-      '[제작 전용 신화 배] 이동 +2 · 여울 도하 1 · 여울 공방 +24% · 상시 피격 -8%',
+      '[제작 전용 신화 전선] 이동 +2 · 여울 도하 1 · 여울 공방 +24% · 상시 피격 -8%',
     specialEffect: '신화 · 제작 전용 · 이동+2 · 여울 공방 +24% · 상시 피격 -8%',
     description:
       '신목과 현철을 아낌없이 투입해 건조한 구층 신화 전함입니다. 바다와 강은 물론 바람을 타고 육상 진군까지 보좌합니다.',
+  },
+  shp_jinhae_changryong: {
+    id: 'shp_jinhae_changryong',
+    name: '진해창룡',
+    slot: 'SHIP',
+    weaponType: 'SHIP',
+    equipmentCategory: 'SHIP',
+    rarity: 'MYTHIC',
+    craftOnly: true,
+    imageUrl: '/src/assets/images/tr_ship_lou_chuan_1795968393869.jpg',
+    elementAffinity: 'WATER',
+    grantedSkillIds: ['shp_jinhae_cataclysm'],
+    treasureSkills: [
+      {
+        id: 'ts_jinhae_yangbeom',
+        name: '양범',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'shp_jinhae_cataclysm',
+        description:
+          '【양범】 돛을 올려 배순 +4 · 군장 +10 위세와 함께 사거리 3칸 반경 1칸 적에게 제해 포격과 2턴 [사기 저하]·[둔화]를 가합니다.',
+        maxPreviewDescription:
+          '진해창룡의 기본 액티브 포격으로 수상·육상 전장을 막론하고 광역 제압력을 발휘합니다.',
+      },
+      {
+        id: 'ts_jinhae_cheonrang',
+        name: '천랑 · 비시 · 만현',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '【천랑】 수진이 아닌 진형으로 물 위에서 원거리 피해 +18% · 【비시】 물 위 이동 후 첫 사격 피해 +50% · 【만현】 물 위 사격 시 거리 감쇠 무시.',
+        maxPreviewDescription:
+          '여울 교전 시 첫 화살 +50% 폭딜과 거리 감쇠 무시로 극한의 원거리 화력을 쏟아냅니다.',
+      },
+      {
+        id: 'ts_jinhae_gwanran',
+        name: '관란 · 수파 · 능파 · 답랑 · 조생',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description:
+          '【관란】 물 위 통찰 및 HP 25% 미만 사격 시 80% 확률 회복 · 【수파/능파/답랑】 여울 도하 비용 1·병종 제한 해제 · 【조생】 물 위 피격 시 부상병 100~300명 회복 (턴당 1회).',
+        maxPreviewDescription:
+          '여울 위에서의 생존력과 기동 제약을 완전히 지우는 불침 신화 전선 패키지입니다.',
+      },
+      {
+        id: 'ts_jinhae_yeolgong',
+        name: '열공 (치소 선착장 승급)',
+        typeLabel: '특수 조건',
+        kind: 'PASSIVE',
+        description:
+          '치소 선착장에서 [진해 남목]으로 승급 시 개방 + 【병장+10】! 물 위에서 사거리 +2, 직접 사격 적중 후 70% 확률로 주변 1칸 적에게 40% 확산 피해 (턴당 최대 2회).',
+        maxPreviewDescription:
+          '진해 남목 승급 후 물 위 사거리 +2와 70% 확산 화살 폭풍이 완성됩니다.',
+      },
+    ],
+    baseStats: { ldr: 14, int: 12, str: 10, atk: 34, mag: 34, def: 36, hp: 300, move: 2 },
+    price: 4600,
+    weaponFeatureTitle: '배순+4 · 군장+10 · 8대 수전 비기 & 열공',
+    weaponFeatureDesc:
+      '[치소 신화 전선] 배순+4 · 군장+10 · 양범/천랑/비시/관란/수파/능파/답랑/만현/조생 · 진해 남목 승급 시 [열공 · 병장+10]',
+    specialEffect: '신화 · 제작 전용 · 배순+4 · 군장+10 · 진해 남목 승급 [열공]',
+    description:
+      '함수는 금도금된 창룡 조형, 붉은 돛에는 금용 문양이 수놓아진 불멸의 신화 전함 진해창룡입니다. 치소 공방 건조 후 선착장에서 [진해 남목]으로 승급하면 [열공] 비기가 각성합니다.',
   },
   hrs_mythic_celestial_dragon: {
     id: 'hrs_mythic_celestial_dragon',
@@ -15917,7 +16125,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       bonusDropHint: '상급 병서 · 영웅 장비',
       desc: '정예 적장이 지휘하는 혼성 군단과 평원에서 승부를 가릅니다.',
       lvOffset: 2,
-      enemyCount: 6,
+      enemyCount: 10,
     },
     {
       category: 'STANDARD',
@@ -15929,7 +16137,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       bonusDropHint: '전설 병서 · 전설 장비',
       desc: '전설 적장이 지휘하는 철옹성을 공략해 최고급 전리품을 쟁취합니다.',
       lvOffset: 4,
-      enemyCount: 7,
+      enemyCount: 15,
       preferAncient: true,
     },
     {
@@ -15940,9 +16148,9 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       weather: ['RAIN', 'WIND', 'FOG'][(seed + 1) % 3] as WeatherType,
       terrainFocus: 'FORTRESS',
       bonusDropHint: '전설 병서 ×3 · 공훈인장',
-      desc: '극한의 폐업 난이도 전장! 고대 무신·패왕 연합 본영을 격파하고 전설 병서와 막대한 공훈을 쟁취합니다.',
+      desc: '극한의 폐업 난이도 대군단 전장! 20부대 고대 무신·패왕 연합 본영을 격파하고 막대한 공훈을 쟁취합니다.',
       lvOffset: 6,
-      enemyCount: 7,
+      enemyCount: 20,
       preferAncient: true,
     },
     {
@@ -15953,9 +16161,9 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       weather: ['WIND', 'FOG', 'RAIN'][(seed + 2) % 3] as WeatherType,
       terrainFocus: 'FORTRESS',
       bonusDropHint: '악몽 전설 병서 · 고강화 장비',
-      desc: '악몽 1단계 전장! 강인한 특성·진형·방어 스킬로 무장한 8부대 적 정예군이 버티고 있습니다.',
+      desc: '악몽 1단계 대규모 전장! 강인한 특성·진형·방어 스킬로 무장한 22부대 적 대군이 버티고 있습니다.',
       lvOffset: 8,
-      enemyCount: 8,
+      enemyCount: 22,
       preferAncient: true,
     },
 
@@ -15994,7 +16202,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       bonusDropHint: '공훈인장 · 상급 병서',
       desc: '고대 전설 영웅과 강적들이 포진한 정예 전장으로, 공훈 인장 보상이 대폭 증가합니다.',
       lvOffset: 2,
-      enemyCount: 6,
+      enemyCount: 10,
       preferAncient: true,
     },
     {
@@ -16005,9 +16213,9 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       weather: ['WIND', 'FOG', 'RAIN'][(seed + 1) % 3] as WeatherType,
       terrainFocus: 'FORTRESS',
       bonusDropHint: '전설 병서 · 공훈인장 대량',
-      desc: '초패왕 항우·백기·한신 등 최강 적장이 버티는 극한의 영웅 시련전입니다.',
+      desc: '초패왕 항우·백기·한신 등 최강 적장과 15부대 정예군이 버티는 영웅 시련전입니다.',
       lvOffset: 4,
-      enemyCount: 7,
+      enemyCount: 15,
       preferAncient: true,
     },
     {
@@ -16018,9 +16226,9 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       weather: ['FOG', 'RAIN', 'WIND'][(seed + 2) % 3] as WeatherType,
       terrainFocus: 'MOUNTAIN',
       bonusDropHint: '전설 병서 ×3 · 등용패',
-      desc: '폐업 난이도의 최정상 명장 시련! 한계 돌파한 초패왕과 백전노장들을 쓰러뜨립니다.',
+      desc: '폐업 난이도의 20부대 최정상 명장 시련! 한계 돌파한 초패왕과 백전노장들을 쓰러뜨립니다.',
       lvOffset: 6,
-      enemyCount: 7,
+      enemyCount: 20,
       preferAncient: true,
     },
     {
@@ -16031,9 +16239,9 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       weather: ['WIND', 'RAIN', 'FOG'][seed % 3] as WeatherType,
       terrainFocus: 'MOUNTAIN',
       bonusDropHint: '전설 병서 ×4 · +2 전설장비',
-      desc: '악몽 3단계 극한 시련! 철벽·혼란계·기습을 두른 고대 신장들과 정면 대결합니다.',
+      desc: '악몽 3단계 극한 시련! 철벽·혼란계·기습을 두른 22부대 고대 신장 대군과 정면 대결합니다.',
       lvOffset: 10,
-      enemyCount: 8,
+      enemyCount: 22,
       preferAncient: true,
     },
 
@@ -16072,7 +16280,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       bonusDropHint: '치소 자재 대량 · 상급 병서',
       desc: '산악 요새에 웅거한 대규모 봉기군 본진을 토벌해 군수 물자를 확보합니다.',
       lvOffset: 2,
-      enemyCount: 6,
+      enemyCount: 10,
     },
     {
       category: 'PEOPLES_REBELLION',
@@ -16082,9 +16290,9 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       weather: ['FOG', 'WIND', 'RAIN'][(seed + 2) % 3] as WeatherType,
       terrainFocus: 'FORTRESS',
       bonusDropHint: '전설 병서 · 목재/철광/석재',
-      desc: '대현량사 장각과 정예 황건·군벌 연합군이 점거한 거점을 탈환합니다.',
+      desc: '대현량사 장각과 15부대 정예 황건·군벌 연합군이 점거한 거점을 탈환합니다.',
       lvOffset: 4,
-      enemyCount: 7,
+      enemyCount: 15,
     },
     {
       category: 'PEOPLES_REBELLION',
@@ -16094,9 +16302,9 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       weather: ['RAIN', 'FOG', 'WIND'][seed % 3] as WeatherType,
       terrainFocus: 'FORTRESS',
       bonusDropHint: '전설 병서 ×3 · 대량 자재',
-      desc: '폐업 난이도의 총력 공성전! 대현량사와 정예 반란군 총본영을 무너뜨리고 막대한 전리품을 확보합니다.',
+      desc: '폐업 난이도의 20부대 총력 공성전! 대현량사와 반란군 총본영을 무너뜨리고 전리품을 확보합니다.',
       lvOffset: 6,
-      enemyCount: 7,
+      enemyCount: 20,
       preferAncient: true,
     },
     {
@@ -16107,9 +16315,9 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       weather: ['FOG', 'RAIN', 'WIND'][(seed + 1) % 3] as WeatherType,
       terrainFocus: 'FORTRESS',
       bonusDropHint: '악몽 전설 병서 · 자재 폭증',
-      desc: '악몽 2단계 내란! 치유와 방어벽으로 무장한 광신 반란군 본영을 격파합니다.',
+      desc: '악몽 2단계 내란! 치유와 방어벽으로 무장한 22부대 광신 반란군 대군을 격파합니다.',
       lvOffset: 9,
-      enemyCount: 8,
+      enemyCount: 22,
       preferAncient: true,
     },
 
@@ -16148,7 +16356,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       bonusDropHint: '상급 병서 +1권 · 책략 전리품',
       desc: '산림에 숨겨진 병법서 수송대를 습격해 장수 속성 수련용 병서를 대량 확보합니다.',
       lvOffset: 2,
-      enemyCount: 6,
+      enemyCount: 10,
     },
     {
       category: 'HUNTING_GROUND',
@@ -16158,9 +16366,9 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       weather: ['WIND', 'RAIN', 'FOG'][seed % 3] as WeatherType,
       terrainFocus: 'FORTRESS',
       bonusDropHint: '폐업 전설 병서 · 공훈인장 +등용패',
-      desc: '폐업 난이도 정예 사냥터! 각지 용장들을 꺾고 공훈 인장과 등용패, 전설 병서를 수확합니다.',
+      desc: '폐업 난이도 20부대 대군단 사냥터! 각지 용장들을 꺾고 공훈 인장과 등용패, 전설 병서를 수확합니다.',
       lvOffset: 6,
-      enemyCount: 7,
+      enemyCount: 20,
       preferAncient: true,
     },
     {
@@ -16171,9 +16379,9 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       weather: ['RAIN', 'WIND', 'FOG'][(seed + 1) % 3] as WeatherType,
       terrainFocus: 'FORTRESS',
       bonusDropHint: '전설 병서 ×4 · +3 전설장비',
-      desc: '악몽 4단계 비경 사냥터! 고강화 장비와 다수의 전설 병서가 걸린 고위험 고보상 무기고입니다.',
+      desc: '악몽 4단계 22부대 비경 사냥터! 고강화 장비와 다수의 전설 병서가 걸린 고위험 고보상 무기고입니다.',
       lvOffset: 11,
-      enemyCount: 8,
+      enemyCount: 22,
       preferAncient: true,
     },
     {
@@ -16184,9 +16392,9 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       weather: ['FOG', 'WIND', 'RAIN'][(seed + 2) % 3] as WeatherType,
       terrainFocus: 'MOUNTAIN',
       bonusDropHint: '전설 병서 ×5 · 최고급 전리품',
-      desc: '악몽 최종 5단계 종말 사냥터! 사기 저하·치명 방어·궁극기로 무장한 최악의 적진을 정복하세요.',
+      desc: '악몽 최종 5단계 종말 사냥터! 사기 저하·치명 방어·궁극기로 무장한 24부대 최악의 적진을 정복하세요.',
       lvOffset: 13,
-      enemyCount: 8,
+      enemyCount: 24,
       preferAncient: true,
     },
   ];
@@ -16311,25 +16519,53 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
     return Array.from(skills).slice(0, 6);
   };
 
-  const frontCoords = [
-    { x: 6, y: 2 },
-    { x: 6, y: 1 },
-    { x: 6, y: 3 },
-  ];
-  const flankCoords = [
-    { x: 5, y: 0 },
-    { x: 5, y: 4 },
-  ];
-  const backCoords = [
-    { x: 7, y: 2 },
-    { x: 7, y: 0 },
-    { x: 7, y: 4 },
-  ];
+  const buildRoleCoordPools = (cols: number, rows: number) => {
+    const midY = Math.floor(rows / 2);
+    const yOrder = Array.from({ length: rows }, (_, y) => y).sort((a, b) => {
+      const da = Math.abs(a - midY);
+      const db = Math.abs(b - midY);
+      return da !== db ? da - db : a - b;
+    });
+    const edgeYOrder = Array.from({ length: rows }, (_, y) => y).sort((a, b) => {
+      const ea = Math.min(a, rows - 1 - a);
+      const eb = Math.min(b, rows - 1 - b);
+      return ea !== eb ? ea - eb : a - b;
+    });
+
+    const frontCoords: { x: number; y: number }[] = [];
+    for (const x of [cols - 2, cols - 3, cols - 4]) {
+      if (x < 3) continue;
+      for (const y of yOrder) {
+        frontCoords.push({ x, y });
+      }
+    }
+
+    const backCoords: { x: number; y: number }[] = [];
+    for (const x of [cols - 1, cols - 2]) {
+      if (x < 4) continue;
+      for (const y of yOrder) {
+        backCoords.push({ x, y });
+      }
+    }
+
+    const flankCoords: { x: number; y: number }[] = [];
+    for (const x of [cols - 3, cols - 4, cols - 5]) {
+      if (x < 3) continue;
+      for (const y of edgeYOrder) {
+        flankCoords.push({ x, y });
+      }
+    }
+
+    return { frontCoords, flankCoords, backCoords };
+  };
 
   return configs.map((cfg, idx) => {
     const cappedAvgLv = Math.min(18, Math.max(1, Math.round(avgPartyLevel)));
     const targetLv = Math.max(1, cappedAvgLv + cfg.lvOffset);
     const region = REGIONS[(seed + idx) % REGIONS.length];
+
+    const gridCols = cfg.diff >= 5 ? 14 : cfg.diff === 4 ? 12 : cfg.diff === 3 ? 10 : 8;
+    const gridRows = cfg.diff >= 5 ? 8 : cfg.diff === 4 ? 7 : cfg.diff === 3 ? 6 : 5;
 
     // Pick strategic doctrine suited to stage terrain/type and seed
     let doctrine = DOCTRINES[(seed + idx) % DOCTRINES.length];
@@ -16359,16 +16595,25 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
         ? '전위 방패와 후위 사격·책략이 균형을 맞춘 정규 편제'
         : doctrine.desc;
 
-    const tiles: TerrainType[][] = Array.from({ length: 5 }, (_, y) =>
-      Array.from({ length: 8 }, (_, x) => {
+    const tiles: TerrainType[][] = Array.from({ length: gridRows }, (_, y) =>
+      Array.from({ length: gridCols }, (_, x) => {
         const hash = (seed * 7 + idx * 13 + x * 5 + y * 11) % 12;
         if (x <= 1) return hash < 3 ? 'FOREST' : 'PLAIN';
-        if (cfg.terrainFocus === 'FORTRESS' && x >= 5 && (y === 1 || y === 3)) return 'FORTRESS';
-        if (cfg.terrainFocus === 'RIVER' && (x === 3 || x === 4) && y >= 1 && y <= 3) return 'RIVER';
+        if (cfg.terrainFocus === 'FORTRESS' && x >= gridCols - 3 && (y === 1 || y === gridRows - 2)) {
+          return 'FORTRESS';
+        }
+        if (
+          cfg.terrainFocus === 'RIVER' &&
+          (x === Math.floor(gridCols / 2) - 1 || x === Math.floor(gridCols / 2)) &&
+          y >= 1 &&
+          y <= gridRows - 2
+        ) {
+          return 'RIVER';
+        }
         if (hash < 2) return 'FOREST';
         if (hash === 2 || hash === 3) return 'MOUNTAIN';
         if (hash === 4) return 'RIVER';
-        if (hash === 5 && x >= 4) return 'FORTRESS';
+        if (hash === 5 && x >= Math.floor(gridCols / 2)) return 'FORTRESS';
         return 'PLAIN';
       })
     );
@@ -16394,27 +16639,53 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
     const bossFamily = TROOP_CLASSES[bossTpl.defaultClass].family;
     const bossIsBackliner = bossFamily === 'ARCHER' || bossFamily === 'STRATEGIST';
 
-    // Build role-ordered slots up to cfg.enemyCount
+    // Build role-ordered non-overlapping slots up to cfg.enemyCount
     type SlotRole = { role: 'FRONT' | 'FLANK' | 'BACK'; coord: { x: number; y: number }; isBossSlot: boolean };
     const slotPlan: SlotRole[] = [];
+    const usedSlotKeys = new Set<string>();
+    const { frontCoords, flankCoords, backCoords } = buildRoleCoordPools(gridCols, gridRows);
+
+    const pickFreeCoord = (
+      pool: { x: number; y: number }[],
+      minX = 3,
+      maxX = gridCols - 1
+    ): { x: number; y: number } | null => {
+      for (const c of pool) {
+        if (c.x < minX || c.x > maxX) continue;
+        const k = `${c.x},${c.y}`;
+        if (!usedSlotKeys.has(k)) {
+          usedSlotKeys.add(k);
+          return c;
+        }
+      }
+      for (let x = maxX; x >= minX; x--) {
+        for (let y = 0; y < gridRows; y++) {
+          const k = `${x},${y}`;
+          if (!usedSlotKeys.has(k)) {
+            usedSlotKeys.add(k);
+            return { x, y };
+          }
+        }
+      }
+      return null;
+    };
+
+    const pushSlot = (role: 'FRONT' | 'FLANK' | 'BACK', isBossSlot: boolean) => {
+      const pool = role === 'FRONT' ? frontCoords : role === 'FLANK' ? flankCoords : backCoords;
+      const minX = role === 'BACK' ? Math.max(4, gridCols - 2) : 3;
+      const maxX = role === 'FRONT' ? gridCols - 2 : gridCols - 1;
+      const coord = pickFreeCoord(pool, minX, maxX);
+      if (coord) slotPlan.push({ role, coord, isBossSlot });
+    };
+
     if (bossIsBackliner) {
-      slotPlan.push({ role: 'BACK', coord: backCoords[0], isBossSlot: true });
-      slotPlan.push({ role: 'FRONT', coord: frontCoords[0], isBossSlot: false });
-      slotPlan.push({ role: 'FRONT', coord: frontCoords[1], isBossSlot: false });
-      slotPlan.push({ role: 'FRONT', coord: frontCoords[2], isBossSlot: false });
-      slotPlan.push({ role: 'BACK', coord: backCoords[1], isBossSlot: false });
-      slotPlan.push({ role: 'FLANK', coord: flankCoords[0], isBossSlot: false });
-      slotPlan.push({ role: 'FLANK', coord: flankCoords[1], isBossSlot: false });
-      slotPlan.push({ role: 'BACK', coord: backCoords[2], isBossSlot: false });
+      pushSlot('BACK', true);
     } else {
-      slotPlan.push({ role: 'FRONT', coord: frontCoords[0], isBossSlot: true });
-      slotPlan.push({ role: 'FRONT', coord: frontCoords[1], isBossSlot: false });
-      slotPlan.push({ role: 'FRONT', coord: frontCoords[2], isBossSlot: false });
-      slotPlan.push({ role: 'BACK', coord: backCoords[0], isBossSlot: false });
-      slotPlan.push({ role: 'BACK', coord: backCoords[1], isBossSlot: false });
-      slotPlan.push({ role: 'FLANK', coord: flankCoords[0], isBossSlot: false });
-      slotPlan.push({ role: 'FLANK', coord: flankCoords[1], isBossSlot: false });
-      slotPlan.push({ role: 'BACK', coord: backCoords[2], isBossSlot: false });
+      pushSlot('FRONT', true);
+    }
+    const roleCycle: ('FRONT' | 'BACK' | 'FLANK')[] = ['FRONT', 'FRONT', 'BACK', 'FLANK', 'FRONT', 'BACK', 'FLANK'];
+    for (let s = 1; slotPlan.length < cfg.enemyCount && s < cfg.enemyCount + 16; s++) {
+      pushSlot(roleCycle[(s - 1) % roleCycle.length], false);
     }
 
     const activePlan = slotPlan.slice(0, cfg.enemyCount);
@@ -17607,6 +17878,22 @@ export const CITADEL_WORKSHOP_RECIPES: CitadelWorkshopCraftRecipeDef[] = [
     },
   },
   {
+    id: 'craft_shp_jinhae_changryong',
+    kind: 'EQUIPMENT',
+    title: '신화 전선 [진해창룡] 선착장 건조',
+    subtitle: '치소 공방 건조 · 총 치소 Lv.22 & 전용 재료 4종 필요',
+    requiredCitadelLevel: 22,
+    outputItemTemplateId: 'shp_jinhae_changryong',
+    goldCost: 1120,
+    refinementStonesCost: 8,
+    requiredWorkshopMaterials: {
+      mythic_bow_wood: 5,
+      heavenly_iron_ingot: 3,
+      dragon_sinew: 2,
+      imperial_jade_core: 2,
+    },
+  },
+  {
     id: 'craft_hrs_mythic_celestial_dragon',
     kind: 'EQUIPMENT',
     title: '신화 전마 [천룡비운신마] 소환 각성',
@@ -18025,7 +18312,7 @@ export function getCombatSkillDef(skillId: string): SkillDef | undefined {
 
 // === 성약 신기 제단 · 허저(팔라딘) 전용 신기 시스템 상수 ===
 export const PALADIN_SANCTUARY_MAX_LEVEL = 5;
-export const PALADIN_SANCTUARY_IMAGE = '/src/assets/images/paladin_shingi_sanctuary_1797473556642.jpg';
+export const PALADIN_SANCTUARY_IMAGE = '/src/assets/images/sacred_shingi_manhwa_1797569244698.jpg';
 
 export const PALADIN_SANCTUARY_VOWS = [
   {

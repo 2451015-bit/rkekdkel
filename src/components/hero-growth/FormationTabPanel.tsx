@@ -41,6 +41,7 @@ import {
   InventoryItem,
   ItemSlot,
   ItemTemplate,
+  SkillGradeTier,
 } from '../../types/game';
 import {
   HORSE_GRADE_META,
@@ -114,7 +115,7 @@ const ACCESSORY_SLOTS: TreasureSlotMeta[] = [
 ];
 const MOUNT_SLOTS: TreasureSlotMeta[] = [
   { slot: 'HORSE', label: '전마' },
-  { slot: 'SHIP', label: '배' },
+  { slot: 'SHIP', label: '전선' },
 ];
 const ALL_SLOTS = [...EQUIPMENT_SLOTS, ...ACCESSORY_SLOTS, ...MOUNT_SLOTS];
 
@@ -142,6 +143,11 @@ interface FormationTabPanelProps {
   feedback: string | null;
   onSetFeedback: (msg: string | null) => void;
   onChangeHeroFormation: (heroId: string, fId: FormationId) => void;
+  gradeSlotItems?: Partial<Record<SkillGradeTier, number>>;
+  onUnlockFormationSlot?: (
+    heroId: string,
+    slotIdx: 0 | 1 | 2
+  ) => { ok: boolean; message: string };
   onSetFormationAcquisitionSlot?: (
     heroId: string,
     slotIdx: 0 | 1 | 2,
@@ -204,6 +210,8 @@ export const FormationTabPanel: React.FC<FormationTabPanelProps> = React.memo(
     feedback,
     onSetFeedback,
     onChangeHeroFormation,
+    gradeSlotItems = {},
+    onUnlockFormationSlot,
     onSetFormationAcquisitionSlot,
     onTrainFormationDoctrine,
     onCycleFormationDoctrineVariant,
@@ -420,60 +428,74 @@ export const FormationTabPanel: React.FC<FormationTabPanelProps> = React.memo(
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pt-2.5 pr-1 space-y-3">
             {/* 보유 진형 */}
             <section className="space-y-1.5">
-              <div className="px-2.5 py-1 bg-gradient-to-r from-[#453425]/85 via-[#32241A]/60 to-transparent border-b border-[#5B4431] flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-extrabold text-[#E8CF9C]">보유 · 해금 진형 ({unlockedFormations.length}/12)</span>
-                  <span className="text-[10.5px] font-mono-num text-[#C8B294]">
-                    조각 {formationFragments} · 연무증표 {trainingTokens}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={onOpenSquadModal}
-                  className="px-2 py-0.5 rounded-sm border border-[#7E613B] bg-[#2D2117] hover:bg-[#3E2E20] text-[10.5px] font-bold text-[#F0D395] cursor-pointer"
-                >
-                  출정 배치판
-                </button>
-              </div>
+              {(() => {
+                const visibleFormations = FORMATION_GRID_ORDER.filter(
+                  (fid) => !CITADEL_SPECIAL_FORMATIONS.includes(fid) || unlockedFormations.includes(fid)
+                );
+                const visibleUnlockedCount = visibleFormations.filter(
+                  (fid) => fid === 'PURSUIT' || unlockedFormations.includes(fid)
+                ).length;
+                return (
+                  <>
+                    <div className="px-2.5 py-1 bg-gradient-to-r from-[#453425]/85 via-[#32241A]/60 to-transparent border-b border-[#5B4431] flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-extrabold text-[#E8CF9C]">
+                          보유 · 해금 진형 ({visibleUnlockedCount}/{visibleFormations.length})
+                        </span>
+                        <span className="text-[10.5px] font-mono-num text-[#C8B294]">
+                          조각 {formationFragments} · 연무증표 {trainingTokens}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={onOpenSquadModal}
+                        className="px-2 py-0.5 rounded-sm border border-[#7E613B] bg-[#2D2117] hover:bg-[#3E2E20] text-[10.5px] font-bold text-[#F0D395] cursor-pointer"
+                      >
+                        출정 배치판
+                      </button>
+                    </div>
 
-              <div className="grid grid-cols-4 @sm:grid-cols-6 gap-1.5 px-1">
-                {FORMATION_GRID_ORDER.map((fid) => {
-                  const f = FORMATIONS[fid];
-                  const meta = FORMATION_GRID_LABEL[fid];
-                  const isUnlocked = fid === 'PURSUIT' || unlockedFormations.includes(fid);
-                  const isActive = heroFormId === fid;
-                  const isInspected = inspectedFormationId === fid;
+                    <div className="grid grid-cols-4 @sm:grid-cols-6 gap-1.5 px-1">
+                      {visibleFormations.map((fid) => {
+                        const f = FORMATIONS[fid];
+                        const meta = FORMATION_GRID_LABEL[fid];
+                        const isUnlocked = fid === 'PURSUIT' || unlockedFormations.includes(fid);
+                        const isActive = heroFormId === fid;
+                        const isInspected = inspectedFormationId === fid;
 
-                  return (
-                    <button
-                      key={fid}
-                      type="button"
-                      data-testid={`growth-formation-btn-${fid}`}
-                      onClick={() => {
-                        setInspectedFormationId(fid);
-                        if (isUnlocked) {
-                          onChangeHeroFormation(hero.id, fid);
-                          setDoctrineTargetFid(fid);
-                        }
-                      }}
-                      title={`${f.name} · ${f.roleTag}${isUnlocked ? '' : ' (클릭하여 해금·제작)'}`}
-                      className={`px-1.5 py-1.5 rounded-sm border flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer ${
-                        isActive
-                          ? 'bg-gradient-to-b from-[#697B23] to-[#4A5815] border-[#C9E35E] text-[#FFF7D1] shadow-[0_0_8px_rgba(180,215,65,0.35)]'
-                          : isUnlocked
-                          ? 'bg-gradient-to-b from-[#1778B8] to-[#0E4F7D] border-[#5BB8F5] text-white hover:brightness-110'
-                          : isInspected
-                          ? 'bg-gradient-to-b from-[#40301E] to-[#291E12] border-[#F5C469] text-[#F5D689]'
-                          : 'bg-gradient-to-b from-[#233240] to-[#17212A] border-[#384B5E] text-[#9EB2C5] hover:border-[#D4A853]/70'
-                      }`}
-                    >
-                      <span className="text-[10px]">{meta.glyph}</span>
-                      <span>{meta.short}</span>
-                      {!isUnlocked && <span className="text-[9px] text-[#F5C469]">🔒</span>}
-                    </button>
-                  );
-                })}
-              </div>
+                        return (
+                          <button
+                            key={fid}
+                            type="button"
+                            data-testid={`growth-formation-btn-${fid}`}
+                            onClick={() => {
+                              setInspectedFormationId(fid);
+                              if (isUnlocked) {
+                                onChangeHeroFormation(hero.id, fid);
+                                setDoctrineTargetFid(fid);
+                              }
+                            }}
+                            title={`${f.name} · ${f.roleTag}${isUnlocked ? '' : ' (클릭하여 해금·제작)'}`}
+                            className={`px-1.5 py-1.5 rounded-sm border flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer ${
+                              isActive
+                                ? 'bg-gradient-to-b from-[#697B23] to-[#4A5815] border-[#C9E35E] text-[#FFF7D1] shadow-[0_0_8px_rgba(180,215,65,0.35)]'
+                                : isUnlocked
+                                ? 'bg-gradient-to-b from-[#1778B8] to-[#0E4F7D] border-[#5BB8F5] text-white hover:brightness-110'
+                                : isInspected
+                                ? 'bg-gradient-to-b from-[#40301E] to-[#291E12] border-[#F5C469] text-[#F5D689]'
+                                : 'bg-gradient-to-b from-[#233240] to-[#17212A] border-[#384B5E] text-[#9EB2C5] hover:border-[#D4A853]/70'
+                            }`}
+                          >
+                            <span className="text-[10px]">{meta.glyph}</span>
+                            <span>{meta.short}</span>
+                            {!isUnlocked && <span className="text-[9px] text-[#F5C469]">🔒</span>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                );
+              })()}
 
               {(() => {
                 const targetFid = FORMATION_GRID_ORDER.includes(inspectedFormationId) ? inspectedFormationId : heroFormId;
@@ -653,33 +675,73 @@ export const FormationTabPanel: React.FC<FormationTabPanelProps> = React.memo(
               })()}
             </section>
 
-            {/* 진형 습득 (슬롯1 / 슬롯2 / 슬롯3 matching IMG_8792) */}
+            {/* 진형 습득 (슬롯1 / 슬롯2 / 슬롯3 — 초기 빈칸, 스킬 확장권과 동일한 재료로 개방 시 랜덤 진형 습득) */}
             <section className="space-y-2">
-              <div className="px-2.5 py-1 bg-gradient-to-r from-[#453425]/85 via-[#32241A]/60 to-transparent border-b border-[#5B4431]">
+              <div className="px-2.5 py-1 bg-gradient-to-r from-[#453425]/85 via-[#32241A]/60 to-transparent border-b border-[#5B4431] flex items-center justify-between gap-2">
                 <span className="text-xs font-extrabold text-[#E8CF9C]">진형 습득</span>
+                <span className="text-[10px] text-[#C8B294]">스킬 확장권으로 슬롯 개방 시 진형 랜덤 습득</span>
               </div>
 
-              <div className="grid grid-cols-3 gap-3 px-4 py-2">
+              <div className="grid grid-cols-3 gap-3 px-2 @sm:px-4 py-2">
                 {([0, 1, 2] as const).map((slotIdx) => {
                   const fid = slots3[slotIdx];
-                  const label = FORMATION_GRID_LABEL[fid];
+                  const tierMap: SkillGradeTier[] = ['COMMON', 'ADVANCED', 'RARE'];
+                  const tier = tierMap[slotIdx];
+                  const tierLabel = slotIdx === 0 ? '일반 확장권' : slotIdx === 1 ? '고급 확장권' : '희귀 확장권';
+                  const ticketCount = gradeSlotItems?.[tier] ?? 0;
+                  const label = fid ? FORMATION_GRID_LABEL[fid] : null;
                   const isPicking = pickingSlotIdx === slotIdx;
+                  const isEquipped = Boolean(fid && heroFormId === fid);
+
                   return (
                     <div key={slotIdx} className="flex flex-col items-center gap-1.5">
                       <span className="px-3 py-0.5 rounded-full border border-[#6E5333] bg-[#221912] text-[10.5px] font-bold text-[#E6CE9E]">
                         슬롯{slotIdx + 1}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => setPickingSlotIdx(isPicking ? null : slotIdx)}
-                        className={`w-full max-w-[92px] py-1.5 rounded-sm border text-xs font-extrabold cursor-pointer transition-all ${
-                          isPicking
-                            ? 'bg-[#2C7B47] border-[#96F2B2] text-white'
-                            : 'bg-gradient-to-b from-[#207246] to-[#134D2E] border-[#4AC97F] text-[#E9FFF1] hover:brightness-115'
-                        }`}
-                      >
-                        {label.short}
-                      </button>
+                      {fid && label ? (
+                        <div className="w-full max-w-[104px] flex flex-col items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onChangeHeroFormation(hero.id, fid)}
+                            className={`w-full py-1.5 rounded-sm border text-xs font-extrabold cursor-pointer transition-all ${
+                              isEquipped
+                                ? 'bg-gradient-to-b from-[#697B23] to-[#4A5815] border-[#C9E35E] text-[#FFF7D1]'
+                                : 'bg-gradient-to-b from-[#207246] to-[#134D2E] border-[#4AC97F] text-[#E9FFF1] hover:brightness-115'
+                            }`}
+                          >
+                            {label.glyph} {label.short}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPickingSlotIdx(isPicking ? null : slotIdx)}
+                            className="text-[10px] text-[#CAB595] hover:text-[#F5D689] cursor-pointer underline decoration-dotted"
+                          >
+                            교체
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          data-testid={`unlock-formation-slot-${slotIdx + 1}`}
+                          disabled={!onUnlockFormationSlot || ticketCount <= 0}
+                          onClick={() => {
+                            if (!onUnlockFormationSlot) return;
+                            const res = onUnlockFormationSlot(hero.id, slotIdx);
+                            onSetFeedback(res.message);
+                          }}
+                          className={`w-full max-w-[104px] py-1.5 px-1.5 rounded-sm border text-[11px] font-bold transition-all flex flex-col items-center leading-tight ${
+                            onUnlockFormationSlot && ticketCount > 0
+                              ? 'border-[#E6BE68] bg-[#362616] hover:bg-[#49341D] text-[#FFE8B3] cursor-pointer'
+                              : 'border-dashed border-[#5B4532] bg-[#16100C] text-[#857461] cursor-not-allowed'
+                          }`}
+                          title={`${tierLabel} 1개로 슬롯${slotIdx + 1} 개방 및 랜덤 진형 습득`}
+                        >
+                          <span>빈칸</span>
+                          <span className="text-[9.5px] font-mono-num opacity-90">
+                            {tierLabel.slice(0, 2)}권 {ticketCount}
+                          </span>
+                        </button>
+                      )}
                     </div>
                   );
                 })}
@@ -688,7 +750,7 @@ export const FormationTabPanel: React.FC<FormationTabPanelProps> = React.memo(
               {pickingSlotIdx !== null && (
                 <div className="p-2.5 rounded border border-[#7E613B] bg-[#1B130E] space-y-2">
                   <div className="flex items-center justify-between text-xs font-bold text-[#F5D689]">
-                    <span>슬롯 {pickingSlotIdx + 1} 진형 선택 (해금된 진형)</span>
+                    <span>슬롯 {pickingSlotIdx + 1} 진형 교체 (해금된 진형)</span>
                     <button
                       type="button"
                       onClick={() => setPickingSlotIdx(null)}
@@ -744,7 +806,9 @@ export const FormationTabPanel: React.FC<FormationTabPanelProps> = React.memo(
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-1 space-y-2.5">
               {/* Formation Doctrine Selector Strip (switch any unlocked formation to inspect/train!) */}
               <div className="flex flex-wrap gap-1 px-0.5">
-                {FORMATION_GRID_ORDER.map((fid) => {
+                {FORMATION_GRID_ORDER.filter(
+                  (fid) => !CITADEL_SPECIAL_FORMATIONS.includes(fid) || unlockedFormations.includes(fid)
+                ).map((fid) => {
                   const label = FORMATION_GRID_LABEL[fid];
                   const isUnlocked = fid === 'PURSUIT' || unlockedFormations.includes(fid);
                   const isTarget = activeDoctrineFid === fid;
@@ -994,7 +1058,7 @@ export const FormationTabPanel: React.FC<FormationTabPanelProps> = React.memo(
 
               <div data-testid="treasure-cat-mount" className="rounded-lg border border-[#574230] bg-[#1C140F] p-2 space-y-2">
                 <div className="text-[11px] font-extrabold text-[#7DD3FC] border-b border-[#3D2E21] pb-1">
-                  탈것 (전마 · 배)
+                  탈것 (전마 · 전선)
                 </div>
                 <div className="grid grid-cols-2 gap-2 place-items-center">
                   {MOUNT_SLOTS.map(renderSlotTile)}

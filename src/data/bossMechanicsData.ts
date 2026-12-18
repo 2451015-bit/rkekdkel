@@ -188,3 +188,20 @@ export function resolveEnemySpecialArchetype(
   const list = Object.values(SPECIAL_ENEMY_ARCHETYPES);
   return list[(mission.difficulty + enemyIndex) % list.length];
 }
+
+export function isBossSupremeSkillActive(
+  mission: Pick<
+    MissionDef,
+    'difficulty' | 'hegemonyBossMechanicId' | 'raidBossId' | 'provinceId' | 'towerFloor' | 'isCitadelDefense'
+  >
+): boolean {
+  return (
+    mission.difficulty >= 6 ||
+    Boolean(mission.hegemonyBossMechanicId) ||
+    Boolean(mission.raidBossId) ||
+    Boolean(mission.provinceId) ||
+    Boolean(mission.isCitadelDefense) ||
+    (mission.towerFloor ?? 0) >= 5
+  );
+}
+

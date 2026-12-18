@@ -220,7 +220,7 @@ const TREE_GROUPS: {
     children: [
       { id: 'RING', label: '반지' },
       { id: 'BOOK', label: '서적' },
-      { id: 'SHIP', label: '함선' },
+      { id: 'SHIP', label: '전선' },
       { id: 'MOUNT_FLAG', label: '전마·깃발' },
       { id: 'MASTER_TREASURE', label: '명장전용' },
     ],
@@ -285,6 +285,9 @@ export interface CitadelCraftPanelProps {
   onEnhanceMasterTreasure?: (treasureId: string) => string;
   onSublimateMasterTreasure?: (treasureId: string) => string;
   onEquipMasterTreasure?: (slotId: MasterTreasureSlotId, treasureId: string | undefined) => string;
+  jinhaeNamMokCount?: number;
+  jinhaeChangryongUpgraded?: boolean;
+  onUpgradeJinhaeChangryong?: () => string;
   onInspectTemplate: (template: ItemTemplate) => void;
 }
 
@@ -326,6 +329,9 @@ export const CitadelCraftPanel: React.FC<CitadelCraftPanelProps> = ({
   onEnhanceMasterTreasure,
   onSublimateMasterTreasure,
   onEquipMasterTreasure,
+  jinhaeNamMokCount = 0,
+  jinhaeChangryongUpgraded = false,
+  onUpgradeJinhaeChangryong,
   onInspectTemplate,
 }) => {
   const { inspectOrb, inspectFormationWeapon, inspectMasterTreasure, inspectGeneric } =
@@ -1775,6 +1781,56 @@ export const CitadelCraftPanel: React.FC<CitadelCraftPanelProps> = ({
                             )}
                           </div>
                         )}
+                      </div>
+                    )}
+
+                    {/* Extra contextual controls for 치소 선착장 (진해창룡 진해 남목 승급) */}
+                    {(selectedRecipe.template?.id === 'shp_jinhae_changryong' || selectedRecipe.subCategory === 'SHIP') && (
+                      <div
+                        data-testid="citadel-shipyard-jinhae-panel"
+                        className="rounded-lg bg-[#0F1B26]/95 border border-[#3B7FA8] p-2.5 space-y-2 text-left"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="text-[11px] font-bold text-[#7DD3FC]">
+                            치소 선착장 · 「진해창룡」 진해 남목 승급
+                          </div>
+                          <span className="text-[10.5px] font-mono-num text-[#BAE6FD]">
+                            보유 진해 남목: <strong>{jinhaeNamMokCount}</strong>개
+                          </span>
+                        </div>
+                        <p className="text-[10.5px] text-[#C8DCEB] leading-snug">
+                          대박 상점에서 교환한 『진해 남목』으로 승급 시 【열공】(강·하천 사거리 +2, 직접 명중 70% 확률 주변 1칸 40% 확산, 턴당 최대 2회)과 【병장+10】 효과가 영구 해금됩니다.
+                        </p>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span
+                            className={`text-[11px] font-bold ${
+                              jinhaeChangryongUpgraded ? 'text-[#86EFAC]' : 'text-[#FDE68A]'
+                            }`}
+                          >
+                            {jinhaeChangryongUpgraded
+                              ? '승급 완료 — 【열공 · 병장+10】 적용 중'
+                              : (ownedTemplateCounts['shp_jinhae_changryong'] ?? 0) > 0
+                                ? '진해창룡 보유 중 — 승급 가능'
+                                : '먼저 진해창룡을 제작한 뒤 승급할 수 있습니다.'}
+                          </span>
+                          {onUpgradeJinhaeChangryong && (
+                            <button
+                              type="button"
+                              data-testid="citadel-upgrade-jinhae-btn"
+                              disabled={
+                                jinhaeChangryongUpgraded ||
+                                jinhaeNamMokCount < 1 ||
+                                (ownedTemplateCounts['shp_jinhae_changryong'] ?? 0) < 1
+                              }
+                              onClick={() => setFeedback(onUpgradeJinhaeChangryong())}
+                              className="px-3 py-1 rounded border border-[#38BDF8] bg-[#164E63] hover:brightness-110 disabled:opacity-45 text-[11px] font-bold text-[#E0F2FE] cursor-pointer"
+                            >
+                              {jinhaeChangryongUpgraded
+                                ? '승급 완료'
+                                : '진해 남목 ×1 소모 → 【열공 · 병장+10】 승급'}
+                            </button>
+                          )}
+                        </div>
                       </div>
                     )}
                   </div>

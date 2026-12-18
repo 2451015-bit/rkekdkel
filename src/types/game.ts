@@ -910,7 +910,7 @@ export interface HeroInstance {
   attrKeywordSpendGold?: number; // 장재·속성 습득에 소비한 은화(초기화 환급용)
   critTraits?: HeroCritTraitsState; // 군쟁·치명타 습득 효과
   critSpendGold?: number; // 군쟁·치명타 습득에 소비한 은화(초기화 환급용)
-  formationAcquisitionSlots?: [FormationId, FormationId, FormationId]; // 진형 습득 3슬롯
+  formationAcquisitionSlots?: [FormationId | null, FormationId | null, FormationId | null]; // 진형 습득 3슬롯 (초기 빈칸)
   transcendentAwakening?: HeroTranscendentAwakeningState; // 최상위 난이도 조건부 해금 명장 이상 초월 각성
   domesticProfile?: HeroDomesticProfile; // 삼국지 내정 직무·숙련도·정치/매력 성장 프로필
   loyalty?: number; // 장수 충성도 (0..100)
@@ -1341,6 +1341,7 @@ export interface BattleUnit {
   team: 'ALLY' | 'ENEMY';
   row: 'FRONT' | 'BACK';
   formationId?: FormationId;
+  formationRowApplied?: boolean;
   isBoss?: boolean;
   level: number;
   promotionTier?: HeroPromotionTier;
@@ -1357,6 +1358,7 @@ export interface BattleUnit {
   equippedGauntletTemplateId?: string;
   equippedBookTemplateId?: string;
   equippedShipTemplateId?: string;
+  jinhaeChangryongUpgraded?: boolean;
   equippedHorseTemplateId?: string;
   equippedRingTemplateId?: string;
   equippedFlagTemplateId?: string;
@@ -2285,8 +2287,32 @@ export interface GameSaveState {
   lastDailyLedger?: NationalDailyLedger;
   itemEconomy?: ItemEconomySaveState;
   paladinSanctuary?: PaladinSanctuaryState;
+  pets?: PetSystemState;
+  jinhaeNamMokCount?: number;
+  jinhaeChangryongUpgraded?: boolean;
+  rouletteSpinCount?: number;
   soundMuted: boolean;
   missionsSeed: number;
+}
+
+export type PetId = 'jade_rabbit' | 'xuanwu_tortoise' | 'zhuque_phoenix' | 'qinglong_dragon';
+
+export interface PetInstanceState {
+  unlocked: boolean;
+  affinity: number;
+  level: number;
+  comboStreak: number;
+  lastNurtureDay: number;
+  claimedMilestoneTiers: number[];
+}
+
+export interface PetSystemState {
+  activePetId: PetId;
+  herbFeedCount: number;
+  treatFeedCount: number;
+  lastSupplyClaimDay: number;
+  dailyRemainingActions: number;
+  pets: Record<PetId, PetInstanceState>;
 }
 
 export type PaladinVowId = 'OATH_GUARDIAN' | 'OATH_RETRIBUTION' | 'OATH_BULWARK';

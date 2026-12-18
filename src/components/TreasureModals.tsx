@@ -85,7 +85,7 @@ const WEAPON_TYPE_KO: Record<string, string> = {
   BOOK_RELIC: '서적',
   HELMET: '투구',
   GAUNTLET: '장갑',
-  SHIP: '배',
+  SHIP: '전선',
   HORSE: '전마',
   RING: '반지',
   FLAG: '깃발',
@@ -421,7 +421,7 @@ export const TreasureDetailModal: React.FC<TreasureDetailModalProps> = ({
                   : template.slot === 'GAUNTLET'
                   ? '장갑'
                   : template.slot === 'SHIP'
-                  ? '배'
+                  ? '전선'
                   : template.slot === 'HORSE'
                   ? '전마'
                   : template.slot === 'RING'
