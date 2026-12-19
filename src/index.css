@@ -34,7 +34,13 @@
     }
   }
 
-  button {
+  button,
+  [role="button"],
+  [data-testid="battle-board-cell"],
+  [data-battle-tile="true"],
+  a,
+  select,
+  summary {
     touch-action: manipulation;
   }
 
@@ -54,6 +60,19 @@
   .no-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;
+  }
+
+  .cv-auto-sm {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 44px;
+  }
+  .cv-auto-md {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 84px;
+  }
+  .cv-auto-lg {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 136px;
   }
 }
 

@@ -576,13 +576,13 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
             src={splashFailed[activeBanner] ? banner.fallbackUrl : banner.splashUrl}
             alt=""
             aria-hidden="true"
-            loading="eager"
+            loading="lazy"
             className="absolute inset-0 w-full h-full object-cover blur-2xl opacity-45 scale-110 @md:hidden"
           />
           <SmartImg
             src={splashFailed[activeBanner] ? banner.fallbackUrl : banner.splashUrl}
             alt={banner.title}
-            loading="eager"
+            loading="lazy"
             onError={() => setSplashFailed((prev) => ({ ...prev, [activeBanner]: true }))}
             className={`relative w-full h-full opacity-95 ${
               compact ? 'object-cover object-[56%_22%]' : 'object-contain object-center @md:object-cover @md:object-[54%_24%]'

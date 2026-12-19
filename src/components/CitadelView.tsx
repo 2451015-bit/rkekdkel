@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import {
   Pickaxe,
   Mountain,
@@ -156,9 +156,17 @@ import {
   WeaponCraftMaterialId,
 } from '../types/game';
 import { computeNationalOverview } from '../systems/simulation/dailyTurnSystem';
-import { CitadelGovernancePanel } from './CitadelGovernancePanel';
-import { CitadelEconomyPanel, EconomySubTab } from './CitadelEconomyPanel';
-import { CitadelCraftPanel } from './CitadelCraftPanel';
+import type { EconomySubTab } from './CitadelEconomyPanel';
+
+const CitadelGovernancePanel = React.lazy(() =>
+  import('./CitadelGovernancePanel').then((m) => ({ default: m.CitadelGovernancePanel }))
+);
+const CitadelEconomyPanel = React.lazy(() =>
+  import('./CitadelEconomyPanel').then((m) => ({ default: m.CitadelEconomyPanel }))
+);
+const CitadelCraftPanel = React.lazy(() =>
+  import('./CitadelCraftPanel').then((m) => ({ default: m.CitadelCraftPanel }))
+);
 import { CraftFieldId } from '../systems/items/itemTypes';
 import { formatRewardBundleLabel } from '../data/progressionData';
 import {
@@ -235,7 +243,12 @@ import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
 import { SmartImg } from './SmartImg';
 import { OrbArt } from './OrbArt';
-import { TreasureDetailModal, TreasureSkillModal } from './TreasureModals';
+const TreasureDetailModal = React.lazy(() =>
+  import('./TreasureModals').then((m) => ({ default: m.TreasureDetailModal }))
+);
+const TreasureSkillModal = React.lazy(() =>
+  import('./TreasureModals').then((m) => ({ default: m.TreasureSkillModal }))
+);
 import {
   ChisoGijingakModal,
   ChisoNationalRelicModal,
@@ -4201,6 +4214,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
           )}
 
           {craftSubTab === 'WORKSHOP' && (
+            <Suspense fallback={<div className="py-10 text-center text-xs font-bold text-[#D4A853]">공방을 불러오는 중…</div>}>
             <CitadelCraftPanel
               gold={gold}
               wood={wood}
@@ -4245,6 +4259,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
               onMythicEnhanceItem={onMythicEnhanceItem}
               onInspectTemplate={(tpl) => setCraftDetailTemplate(tpl)}
             />
+            </Suspense>
           )}
 
           {craftSubTab === 'SPECIAL_FORMATIONS' && (
@@ -6047,6 +6062,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
         </div>
         </div>
       )}
+      <Suspense fallback={null}>
       {activeTab === 'GOVERNANCE' && (
         <CitadelGovernancePanel
           day={day}
@@ -6097,10 +6113,12 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
           onUseBagItem={onUseBagItem}
         />
       )}
+      </Suspense>
       </div>
         </div>
       )}
 
+      <Suspense fallback={null}>
       {craftDetailTemplate && (
         <TreasureDetailModal
           template={craftDetailTemplate}
@@ -6118,6 +6136,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
           onClose={() => setCraftSkillModalState(null)}
         />
       )}
+      </Suspense>
 
       {renderChisoModals()}
     </div>

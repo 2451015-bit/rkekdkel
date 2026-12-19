@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Volume2,
   VolumeX,
@@ -528,23 +528,35 @@ import {
   unlockCitadelSpecialFormation,
 } from './utils/combatMath';
 import { playSfx, setSoundMuted } from './utils/sound';
-import { CitadelCraftSubTab, CitadelTab, CitadelView } from './components/CitadelView';
-import { ExpeditionView } from './components/ExpeditionView';
-import { HeroRosterView } from './components/HeroRosterView';
-import { WarehouseView } from './components/WarehouseView';
-import { InteractionView } from './components/InteractionView';
-import { TroopHallView } from './components/TroopHallView';
-import { ArmoryShopView } from './components/ArmoryShopView';
-import { TrainingGroundView, TrainingSubTab } from './components/TrainingGroundView';
-import { ScenarioSubTab } from './components/ScenarioView';
-import { CodexSectionTab, CodexView } from './components/CodexView';
-import { BattleView } from './components/BattleView';
-import { GachaPullResult, RecruitModal, StarterCampModal } from './components/RecruitModal';
-import { QuestsAchievementsModal } from './components/QuestsAchievementsModal';
-import { WarLedgerModal } from './components/WarLedgerModal';
-import { StrategyTechModal } from './components/StrategyTechModal';
-import { ImperialEventModal } from './components/ImperialEventModal';
-import { PetNurtureModal } from './components/PetNurtureModal';
+import type { CitadelCraftSubTab, CitadelTab } from './components/CitadelView';
+import type { TrainingSubTab } from './components/TrainingGroundView';
+import type { ScenarioSubTab } from './components/ScenarioView';
+import type { CodexSectionTab } from './components/CodexView';
+import type { GachaPullResult } from './components/RecruitModal';
+
+const CitadelView = React.lazy(() => import('./components/CitadelView').then((m) => ({ default: m.CitadelView })));
+const ExpeditionView = React.lazy(() => import('./components/ExpeditionView').then((m) => ({ default: m.ExpeditionView })));
+const HeroRosterView = React.lazy(() => import('./components/HeroRosterView').then((m) => ({ default: m.HeroRosterView })));
+const WarehouseView = React.lazy(() => import('./components/WarehouseView').then((m) => ({ default: m.WarehouseView })));
+const InteractionView = React.lazy(() => import('./components/InteractionView').then((m) => ({ default: m.InteractionView })));
+const TroopHallView = React.lazy(() => import('./components/TroopHallView').then((m) => ({ default: m.TroopHallView })));
+const ArmoryShopView = React.lazy(() => import('./components/ArmoryShopView').then((m) => ({ default: m.ArmoryShopView })));
+const TrainingGroundView = React.lazy(() => import('./components/TrainingGroundView').then((m) => ({ default: m.TrainingGroundView })));
+const CodexView = React.lazy(() => import('./components/CodexView').then((m) => ({ default: m.CodexView })));
+const BattleView = React.lazy(() => import('./components/BattleView').then((m) => ({ default: m.BattleView })));
+const RecruitModal = React.lazy(() => import('./components/RecruitModal').then((m) => ({ default: m.RecruitModal })));
+const StarterCampModal = React.lazy(() => import('./components/RecruitModal').then((m) => ({ default: m.StarterCampModal })));
+const QuestsAchievementsModal = React.lazy(() => import('./components/QuestsAchievementsModal').then((m) => ({ default: m.QuestsAchievementsModal })));
+const WarLedgerModal = React.lazy(() => import('./components/WarLedgerModal').then((m) => ({ default: m.WarLedgerModal })));
+const StrategyTechModal = React.lazy(() => import('./components/StrategyTechModal').then((m) => ({ default: m.StrategyTechModal })));
+const ImperialEventModal = React.lazy(() => import('./components/ImperialEventModal').then((m) => ({ default: m.ImperialEventModal })));
+const PetNurtureModal = React.lazy(() => import('./components/PetNurtureModal').then((m) => ({ default: m.PetNurtureModal })));
+
+const LazyViewFallback: React.FC = () => (
+  <div className="w-full min-h-[240px] flex items-center justify-center bg-[#111317]/60 text-[#D4A853] text-xs font-bold tracking-wider">
+    화면을 불러오는 중…
+  </div>
+);
 import {
   PET_DAILY_NURTURE_LIMIT,
   PET_DEFS,
@@ -11960,6 +11972,7 @@ export default function App() {
                 }`
           }
         >
+          <Suspense fallback={<LazyViewFallback />}>
           {!save.started ? (
             <StarterCampModal onSelectStarter={handleSelectStarter} compact={isPhoneViewport} />
           ) : activeBattle ? (
@@ -12726,6 +12739,7 @@ export default function App() {
               )}
             </>
           )}
+          </Suspense>
         </div>
       </main>
 
@@ -12762,6 +12776,7 @@ export default function App() {
         </nav>
       )}
 
+      <Suspense fallback={null}>
       {showRecruit && (
         <RecruitModal
           roster={save.roster}
@@ -12797,7 +12812,7 @@ export default function App() {
               <SmartImg
                 src={BACKDROP_IMPERIAL_SCROLL}
                 alt="황실 병법 서고"
-                loading="eager"
+                loading="lazy"
                 className="absolute inset-0 w-full h-full object-cover opacity-40 pointer-events-none"
               />
               <div className="absolute inset-0 bg-gradient-to-r from-[#1A120B]/92 via-[#241910]/82 to-[#140E09]/92 pointer-events-none" />
@@ -12895,6 +12910,7 @@ export default function App() {
           onClose={() => setShowPetModal(false)}
         />
       )}
+      </Suspense>
       <GlobalDetailModal />
       </div>
     </div>

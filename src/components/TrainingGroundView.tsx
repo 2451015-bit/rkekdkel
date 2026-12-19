@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import {
   Swords,
   Sparkles,
@@ -84,11 +84,20 @@ import { evaluateFamilyUnion } from '../data/familyUnionData';
 import { useDetailInspect } from '../context/DetailInspectContext';
 import { HeroPortrait } from './HeroPortrait';
 import { SmartImg } from './SmartImg';
-import { TrainingSparringArena } from './TrainingSparringArena';
 import { ScenarioSubTab, ScenarioView } from './ScenarioView';
 import { CitadelCraftSubTab } from './CitadelView';
-import { HeroInfoTabId, TrainingHeroInfoModal } from './training/TrainingHeroInfoModal';
-import { NurtureTabId, TrainingNurtureModal } from './training/TrainingNurtureModal';
+import type { HeroInfoTabId } from './training/TrainingHeroInfoModal';
+import type { NurtureTabId } from './training/TrainingNurtureModal';
+
+const TrainingSparringArena = React.lazy(() =>
+  import('./TrainingSparringArena').then((m) => ({ default: m.TrainingSparringArena }))
+);
+const TrainingHeroInfoModal = React.lazy(() =>
+  import('./training/TrainingHeroInfoModal').then((m) => ({ default: m.TrainingHeroInfoModal }))
+);
+const TrainingNurtureModal = React.lazy(() =>
+  import('./training/TrainingNurtureModal').then((m) => ({ default: m.TrainingNurtureModal }))
+);
 import {
   MarketRightTab,
   TrainingMilitaryMarketModal,
@@ -1210,6 +1219,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
       {/* TAB: INTERACTIVE WOODEN DUMMY & SQUAD SIMULATOR */}
       {subTab === 'SPARRING' && (
         <div data-testid="training-sparring-panel">
+          <Suspense fallback={<div className="py-10 text-center text-xs font-bold text-[#D4A853]">대련장을 불러오는 중…</div>}>
           <TrainingSparringArena
             roster={roster}
             activeHero={activeHero}
@@ -1222,6 +1232,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
             onRecordSimRun={() => onRecordSimRun?.()}
             onLaunchTrainingBattle={onLaunchTrainingBattle}
           />
+          </Suspense>
         </div>
       )}
 
@@ -1326,6 +1337,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
       </div>
 
       {/* 무장 정보 모달 (IMG_8758, 8764-8769) */}
+      <Suspense fallback={null}>
       {heroInfoModal && roster[heroInfoModal.heroId] && (
         <TrainingHeroInfoModal
           hero={roster[heroInfoModal.heroId]}
@@ -1432,6 +1444,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
           onFeedback={setFeedback}
         />
       )}
+      </Suspense>
 
       {/* 군비 편대 편성 모달 */}
       {showSquadPickerModal && (

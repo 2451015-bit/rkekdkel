@@ -174,13 +174,13 @@ export const BattleDialoguePopup: React.FC<BattleDialoguePopupProps> = ({
                   src={current.portraitUrl}
                   alt=""
                   aria-hidden="true"
-                  loading="eager"
+                  loading="lazy"
                   className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-40 scale-110"
                 />
                 <SmartImg
                   src={current.portraitUrl}
                   alt={current.heroName}
-                  loading="eager"
+                  loading="lazy"
                   onError={() => setFailedSrc(current.portraitUrl)}
                   style={getPortraitImgStyle(current.portraitUrl, 'tall')}
                   className="relative z-0 w-full h-full object-contain"

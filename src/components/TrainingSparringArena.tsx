@@ -214,11 +214,17 @@ export const TrainingSparringArena: React.FC<TrainingSparringArenaProps> = ({
     }
   }, [activeHero?.id]);
 
+  const popupTimersRef = useRef<Set<number>>(new Set());
+
   useEffect(() => {
+    const popupTimers = popupTimersRef.current;
     return () => {
       if (animTimerRef.current) {
         window.clearTimeout(animTimerRef.current);
+        animTimerRef.current = null;
       }
+      popupTimers.forEach((t) => window.clearTimeout(t));
+      popupTimers.clear();
     };
   }, []);
 
@@ -249,9 +255,11 @@ export const TrainingSparringArena: React.FC<TrainingSparringArenaProps> = ({
   const pushPopup = (text: string, tone: FloatingPopup['tone']) => {
     const id = nextPopupIdRef.current++;
     setPopups((prev) => [...prev.slice(-4), { id, text, tone }]);
-    window.setTimeout(() => {
+    const tId = window.setTimeout(() => {
+      popupTimersRef.current.delete(tId);
       setPopups((prev) => prev.filter((p) => p.id !== id));
     }, 950);
+    popupTimersRef.current.add(tId);
   };
 
   const pushLog = (text: string, tone: CombatLogLine['tone']) => {

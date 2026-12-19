@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { resolveOptimizedAssetUrl } from '../utils/assetUrl';
 
 export interface SmartImgProps extends React.ImgHTMLAttributes<HTMLImageElement> {
@@ -9,6 +9,7 @@ export interface SmartImgProps extends React.ImgHTMLAttributes<HTMLImageElement>
  * Drop-in <img> wrapper that:
  * 1. Serves the optimized WebP asset when available, transparently falling back to original src on error.
  * 2. Defaults to `loading="lazy"` and `decoding="async"` to minimize offscreen decode & memory spikes.
+ * 3. Clears decoded image refs on unmount so closed modals/battles release memory promptly on mobile WebKit.
  */
 export const SmartImg: React.FC<SmartImgProps> = ({
   src,
@@ -20,10 +21,21 @@ export const SmartImg: React.FC<SmartImgProps> = ({
 }) => {
   const optimized = resolveOptimizedAssetUrl(src);
   const [useFallback, setUseFallback] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     setUseFallback(false);
   }, [src]);
+
+  useEffect(() => {
+    return () => {
+      const img = imgRef.current;
+      if (img) {
+        img.removeAttribute('src');
+        img.removeAttribute('srcset');
+      }
+    };
+  }, []);
 
   const activeSrc = useFallback ? src : optimized;
 
@@ -33,6 +45,7 @@ export const SmartImg: React.FC<SmartImgProps> = ({
 
   return (
     <img
+      ref={imgRef}
       {...rest}
       src={activeSrc}
       loading={loading}

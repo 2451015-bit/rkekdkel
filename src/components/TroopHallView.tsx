@@ -1290,6 +1290,8 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
           src={BACKDROP_BARRACKS_ARMORY}
           alt=""
           aria-hidden="true"
+          loading="lazy"
+          decoding="async"
           className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-35"
         />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1A1109]/94 via-[#24170C]/84 to-[#1A1109]/94" />

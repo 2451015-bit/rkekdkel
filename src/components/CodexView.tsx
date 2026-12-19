@@ -689,7 +689,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                         key={entry.id}
                         type="button"
                         onClick={() => setSelectedEncyclopediaId(entry.id)}
-                        className={`w-full text-left p-2.5 rounded-lg border transition-all flex items-center gap-3 cursor-pointer ${
+                        className={`cv-auto-md w-full text-left p-2.5 rounded-lg border transition-all flex items-center gap-3 cursor-pointer ${
                           isSelected
                             ? 'bg-gradient-to-r from-[#2D2014] to-[#1D150E] border-[#E5BC66] shadow-[0_0_0_1px_rgba(229,188,102,0.35)]'
                             : 'bg-[#120D09] hover:bg-[#1E1610] border-[#443324] hover:border-[#8F7043]'
@@ -1462,6 +1462,8 @@ export const CodexView: React.FC<CodexViewProps> = ({
                       <img
                         src={item.imageUrl}
                         alt={item.name}
+                        loading="lazy"
+                        decoding="async"
                         className="w-11 h-11 rounded-lg object-cover border border-[#5B452A] shrink-0"
                       />
                       <div className="min-w-0 flex-1">
@@ -1580,6 +1582,8 @@ export const CodexView: React.FC<CodexViewProps> = ({
                       <img
                         src={outDef.imageUrl}
                         alt={outDef.name}
+                        loading="lazy"
+                        decoding="async"
                         className="w-11 h-11 rounded-lg object-cover border border-[#5B452A] shrink-0"
                       />
                       <div className="min-w-0 flex-1">
@@ -1824,7 +1828,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
               return (
                 <div
                   key={tpl.id}
-                  className="rounded-xl bg-[#16100C] border-2 flex flex-col justify-between overflow-hidden shadow-md"
+                  className="cv-auto-lg rounded-xl bg-[#16100C] border-2 flex flex-col justify-between overflow-hidden shadow-md"
                   style={{ borderColor: owned > 0 ? '#E5BC66' : `${rColor}77` }}
                 >
                   <div
@@ -1975,7 +1979,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
               return (
                 <div
                   key={def.id}
-                  className={`${compact ? 'p-3' : 'p-5'} rounded-xl border space-y-2.5 ${
+                  className={`cv-auto-md ${compact ? 'p-3' : 'p-5'} rounded-xl border space-y-2.5 ${
                     completed
                       ? 'bg-gradient-to-b from-[#1B2B22] to-[#131D17] border-[#4CA97E]/75'
                       : def.category === 'LUBU_MASTER'
@@ -2183,7 +2187,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
                     key={sk.id}
                     onClick={() => inspectSkill(sk.id, 1)}
                     title={`${getSkillDisplayName(sk, 1)} 상세정보 보기`}
-                    className={`rounded-xl border flex flex-col justify-between overflow-hidden cursor-pointer hover:brightness-110 transition-all ${
+                    className={`cv-auto-md rounded-xl border flex flex-col justify-between overflow-hidden cursor-pointer hover:brightness-110 transition-all ${
                       sk.isNewSkill
                         ? 'bg-[#1D150D] border-[#D4A853]/80'
                         : sk.isAwakenedUltimate

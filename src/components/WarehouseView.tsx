@@ -554,6 +554,8 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
           src={BACKDROP_BARRACKS_ARMORY}
           alt=""
           aria-hidden="true"
+          loading="lazy"
+          decoding="async"
           className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-35"
         />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1A120B]/95 via-[#281B10]/80 to-[#1A120B]/95" />
@@ -1256,7 +1258,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                       return (
                         <div
                           key={item.instanceId}
-                          className="rounded-lg bg-[#16100C] border-2 flex flex-col justify-between overflow-hidden shadow-md"
+                          className="cv-auto-lg rounded-lg bg-[#16100C] border-2 flex flex-col justify-between overflow-hidden shadow-md"
                           style={{
                             borderColor: ownerId ? '#E5BC66' : `${rarityColor}88`,
                           }}
@@ -1502,6 +1504,8 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                             <img
                               src={entry.def.imageUrl}
                               alt={entry.def.name}
+                              loading="lazy"
+                              decoding="async"
                               className="w-11 h-11 rounded-lg object-cover border border-[#5B452A] shrink-0"
                             />
                             <div className="min-w-0 flex-1">

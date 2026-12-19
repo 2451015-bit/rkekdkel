@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Flame,
   Droplets,
@@ -808,6 +808,11 @@ const BattleLogModal: React.FC<{
   onClose: () => void;
 }> = React.memo(({ missionTitle, battleLogs, units, contributions, killTracker, onClose }) => {
   const [modalTab, setModalTab] = useState<'LOGS' | 'METER'>('LOGS');
+  const [visibleLogCount, setVisibleLogCount] = useState(25);
+  const visibleLogs = useMemo(
+    () => battleLogs.slice(0, visibleLogCount),
+    [battleLogs, visibleLogCount]
+  );
 
   const sortedAllies = useMemo(() => {
     const seenHero = new Set<string>();
@@ -896,29 +901,40 @@ const BattleLogModal: React.FC<{
             {battleLogs.length === 0 ? (
               <div className="text-center py-6 text-[#9E8E78]">아직 기록된 전황이 없습니다.</div>
             ) : (
-              battleLogs.map((entry) => (
-                <div
-                  key={entry.id}
-                  className="flex items-baseline gap-2 px-2.5 py-1.5 rounded bg-[#130F0B] border border-[#322619]"
-                >
-                  <span className="font-mono-num text-[10.5px] font-bold text-[#D4A853] shrink-0">
-                    제{entry.turn}턴
-                  </span>
-                  <span
-                    className={
-                      entry.tone === 'VICTORY' || entry.tone === 'HEAL'
-                        ? 'text-[#6FE3A8]'
-                        : entry.tone === 'WARN'
-                        ? 'text-[#FF8C7A]'
-                        : entry.tone === 'CRIT' || entry.tone === 'SYNERGY'
-                        ? 'text-[#F5D689]'
-                        : 'text-[#E3D7C3]'
-                    }
+              <>
+                {visibleLogs.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="cv-auto-sm flex items-baseline gap-2 px-2.5 py-1.5 rounded bg-[#130F0B] border border-[#322619]"
                   >
-                    {entry.text}
-                  </span>
-                </div>
-              ))
+                    <span className="font-mono-num text-[10.5px] font-bold text-[#D4A853] shrink-0">
+                      제{entry.turn}턴
+                    </span>
+                    <span
+                      className={
+                        entry.tone === 'VICTORY' || entry.tone === 'HEAL'
+                          ? 'text-[#6FE3A8]'
+                          : entry.tone === 'WARN'
+                          ? 'text-[#FF8C7A]'
+                          : entry.tone === 'CRIT' || entry.tone === 'SYNERGY'
+                          ? 'text-[#F5D689]'
+                          : 'text-[#E3D7C3]'
+                      }
+                    >
+                      {entry.text}
+                    </span>
+                  </div>
+                ))}
+                {battleLogs.length > visibleLogCount && (
+                  <button
+                    type="button"
+                    onClick={() => setVisibleLogCount((prev) => Math.min(battleLogs.length, prev + 25))}
+                    className="w-full py-1.5 rounded bg-[#1F1710] hover:bg-[#2B2016] border border-[#4A3824] text-[11px] font-bold text-[#D4A853] cursor-pointer"
+                  >
+                    이전 전황 더 보기 ({battleLogs.length - visibleLogCount}건)
+                  </button>
+                )}
+              </>
             )}
           </div>
         ) : (
@@ -975,6 +991,604 @@ const BattleLogModal: React.FC<{
     </div>
   );
 });
+
+type CoopBadgeTone = 'ARCHER' | 'ASSIST' | 'GEUK' | 'BOND' | 'COVER';
+
+interface BattleGridCellProps {
+  x: number;
+  y: number;
+  terrain: TerrainType;
+  unit: BattleUnit | undefined;
+  isSelected: boolean;
+  isReachable: boolean;
+  isSelectedCantoActive: boolean;
+  isInspectedEnemyTile: boolean;
+  isEnemyDirectRange: boolean;
+  isEnemyMoveThreat: boolean;
+  isEnemyMoveOnly: boolean;
+  isGlobalThreat: boolean;
+  isBossDangerTile: boolean;
+  isAttackable: boolean;
+  isSkillRange: boolean;
+  isAoePreview: boolean;
+  isFlashing: boolean;
+  actingKind: ActingAnimKind | undefined;
+  hitKind: HitAnimKind | undefined;
+  cellVfxList: CellVfx[] | undefined;
+  cellPopups: FloatingPopup[] | undefined;
+  coopRole: string | undefined;
+  coopTone: CoopBadgeTone | undefined;
+  hasUnitTerrainMod: boolean;
+  hoveredEmptyModShortBadge: string | undefined;
+  cellTooltip: string;
+  unitFormIdForTile: FormationId;
+  isUnitFocused: boolean;
+  unitHasActedVisual: boolean;
+  isHoveredCell: boolean;
+  compact: boolean;
+  compactLandscape: boolean;
+  forcedLandscape: boolean;
+  isDenseBoard: boolean;
+  isVeryDenseBoard: boolean;
+  onCellClick: (x: number, y: number) => void;
+  onCellHover: (x: number, y: number) => void;
+  onCellLeave: () => void;
+}
+
+function areIdArraysEqual<T extends { id: string }>(a: T[] | undefined, b: T[] | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b) return a === b;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i].id !== b[i].id) return false;
+  }
+  return true;
+}
+
+function areBattleGridCellPropsEqual(prev: BattleGridCellProps, next: BattleGridCellProps): boolean {
+  if (prev.x !== next.x || prev.y !== next.y || prev.terrain !== next.terrain) return false;
+  if (prev.unit !== next.unit) return false;
+  if (
+    prev.isSelected !== next.isSelected ||
+    prev.isReachable !== next.isReachable ||
+    prev.isSelectedCantoActive !== next.isSelectedCantoActive ||
+    prev.isInspectedEnemyTile !== next.isInspectedEnemyTile ||
+    prev.isEnemyDirectRange !== next.isEnemyDirectRange ||
+    prev.isEnemyMoveThreat !== next.isEnemyMoveThreat ||
+    prev.isEnemyMoveOnly !== next.isEnemyMoveOnly ||
+    prev.isGlobalThreat !== next.isGlobalThreat ||
+    prev.isBossDangerTile !== next.isBossDangerTile ||
+    prev.isAttackable !== next.isAttackable ||
+    prev.isSkillRange !== next.isSkillRange ||
+    prev.isAoePreview !== next.isAoePreview ||
+    prev.isFlashing !== next.isFlashing ||
+    prev.actingKind !== next.actingKind ||
+    prev.hitKind !== next.hitKind ||
+    prev.coopRole !== next.coopRole ||
+    prev.coopTone !== next.coopTone ||
+    prev.hasUnitTerrainMod !== next.hasUnitTerrainMod ||
+    prev.hoveredEmptyModShortBadge !== next.hoveredEmptyModShortBadge ||
+    prev.cellTooltip !== next.cellTooltip ||
+    prev.unitFormIdForTile !== next.unitFormIdForTile ||
+    prev.isUnitFocused !== next.isUnitFocused ||
+    prev.unitHasActedVisual !== next.unitHasActedVisual ||
+    prev.isHoveredCell !== next.isHoveredCell ||
+    prev.compact !== next.compact ||
+    prev.compactLandscape !== next.compactLandscape ||
+    prev.forcedLandscape !== next.forcedLandscape ||
+    prev.isDenseBoard !== next.isDenseBoard ||
+    prev.isVeryDenseBoard !== next.isVeryDenseBoard ||
+    prev.onCellClick !== next.onCellClick ||
+    prev.onCellHover !== next.onCellHover ||
+    prev.onCellLeave !== next.onCellLeave
+  ) {
+    return false;
+  }
+  return (
+    areIdArraysEqual(prev.cellVfxList, next.cellVfxList) &&
+    areIdArraysEqual(prev.cellPopups, next.cellPopups)
+  );
+}
+
+const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
+  x,
+  y,
+  terrain,
+  unit,
+  isSelected,
+  isReachable,
+  isSelectedCantoActive,
+  isInspectedEnemyTile,
+  isEnemyDirectRange,
+  isEnemyMoveThreat,
+  isEnemyMoveOnly,
+  isGlobalThreat,
+  isBossDangerTile,
+  isAttackable,
+  isSkillRange,
+  isAoePreview,
+  isFlashing,
+  actingKind,
+  hitKind,
+  cellVfxList,
+  cellPopups,
+  coopRole,
+  coopTone,
+  hasUnitTerrainMod,
+  hoveredEmptyModShortBadge,
+  cellTooltip,
+  unitFormIdForTile,
+  isUnitFocused,
+  unitHasActedVisual,
+  isHoveredCell,
+  compact,
+  compactLandscape,
+  forcedLandscape,
+  isDenseBoard,
+  isVeryDenseBoard,
+  onCellClick,
+  onCellHover,
+  onCellLeave,
+}) => {
+  const tInfo = TERRAIN_INFO[terrain];
+  const unitAnimClass =
+    actingKind === 'LUNGE_R'
+      ? 'anim-battle-lunge-r'
+      : actingKind === 'LUNGE_L'
+      ? 'anim-battle-lunge-l'
+      : actingKind === 'LUNGE_U'
+      ? 'anim-battle-lunge-u'
+      : actingKind === 'LUNGE_D'
+      ? 'anim-battle-lunge-d'
+      : actingKind === 'CAST'
+      ? 'anim-battle-cast'
+      : hitKind === 'CRIT'
+      ? 'anim-battle-crit-hit'
+      : hitKind === 'HIT'
+      ? 'anim-battle-hit'
+      : '';
+
+  const isCoopLinkedUnit = Boolean(unit && coopRole && coopTone);
+
+  let borderClass =
+    terrain === 'RIVER'
+      ? 'border-[#3B6D8C]/80'
+      : terrain === 'FORTRESS'
+      ? 'border-[#967749]/85'
+      : terrain === 'MOUNTAIN'
+      ? 'border-[#6E6050]/85'
+      : terrain === 'SCORCHED'
+      ? 'border-[#8A3A28]/85'
+      : 'border-[#3C352B]/75';
+  if (isSelected) borderClass = 'border-[#FFE08A] ring-2 ring-[#D4A853]';
+  else if (isInspectedEnemyTile) borderClass = 'border-[#FFE08A] ring-2 ring-[#FF5E4D]';
+  else if (isAoePreview) borderClass = 'border-[#F5B041] ring-1 ring-[#F5B041]';
+  else if (isAttackable) borderClass = 'border-[#FF6B57] ring-2 ring-[#E05A47]/85';
+  else if (coopTone) {
+    borderClass =
+      coopTone === 'ASSIST' || coopTone === 'GEUK'
+        ? 'border-[#F5B041] ring-2 ring-[#F5B041]/80'
+        : coopTone === 'ARCHER'
+        ? 'border-[#FDE047] ring-2 ring-[#FDE047]/75'
+        : 'border-[#5ED098] ring-1 ring-[#5ED098]/75';
+  } else if (isSkillRange) borderClass = 'border-[#D4A853]/85';
+  else if (isEnemyDirectRange) borderClass = 'border-[#FF5745] ring-1 ring-[#FF5745]/75';
+  else if (isEnemyMoveThreat) borderClass = 'border-dashed border-[#FB923C]/90';
+  else if (isEnemyMoveOnly) borderClass = 'border-[#F5B041]/80';
+  else if (isReachable) borderClass = 'border-[#4CA97E]';
+  else if (isGlobalThreat) borderClass = 'border-[#E05A47]/75';
+  else if (isBossDangerTile) borderClass = 'border-[#F97316]/80';
+
+  const isCriticalLow = Boolean(unit && unit.hp > 0 && unit.hp <= unit.stats.maxHp * 0.35);
+
+  const cellBg = isAoePreview
+    ? 'rgba(212, 168, 83, 0.32)'
+    : isReachable
+    ? 'rgba(46, 139, 110, 0.30)'
+    : isEnemyDirectRange
+    ? 'rgba(220, 38, 38, 0.30)'
+    : isEnemyMoveThreat
+    ? 'rgba(234, 88, 12, 0.24)'
+    : isEnemyMoveOnly
+    ? 'rgba(245, 176, 65, 0.18)'
+    : isGlobalThreat
+    ? 'rgba(201, 59, 59, 0.20)'
+    : isBossDangerTile
+    ? 'rgba(234, 88, 12, 0.14)'
+    : isSkillRange
+    ? 'rgba(212, 168, 83, 0.14)'
+    : tInfo.tileBg;
+
+  const elemColor = unit ? ELEMENT_INFO[unit.element].color : '#D4A853';
+  const troopFam = unit ? TROOP_CLASSES[unit.troopClass].family : null;
+  const troopFamChar =
+    troopFam === 'CAVALRY'
+      ? '기'
+      : troopFam === 'ARCHER'
+      ? '궁'
+      : troopFam === 'SPEAR'
+      ? '창'
+      : troopFam === 'STRATEGIST'
+      ? '책'
+      : troopFam === 'GUARDIAN'
+      ? '무'
+      : '';
+
+  const isNarrowTile = (compact && !forcedLandscape && !compactLandscape) || (compact && isDenseBoard);
+  const primaryStatus = unit && unit.statuses.length > 0 ? unit.statuses[0] : null;
+  const isPrimaryNeg = primaryStatus ? NEGATIVE_STATUS_TYPES.includes(primaryStatus.type) : false;
+  const statusBadgeLabel = unit ? formatTileStatusLabel(unit.statuses, isNarrowTile || isVeryDenseBoard) : '';
+  const statusSummaryTitle =
+    unit && unit.statuses.length > 0
+      ? unit.statuses
+          .map((st) => `${STATUS_SHORT[st.type] ?? st.type}(${st.turns}턴)`)
+          .join(', ')
+      : undefined;
+
+  return (
+    <button
+      data-battle-tile="true"
+      title={cellTooltip}
+      onClick={() => onCellClick(x, y)}
+      onMouseEnter={() => onCellHover(x, y)}
+      onMouseLeave={onCellLeave}
+      style={{ backgroundColor: cellBg }}
+      className={`relative border flex flex-col justify-between text-left transition-all duration-150 cursor-pointer touch-manipulation min-w-0 min-h-0 overflow-hidden shadow-[inset_0_1px_0_rgba(255,244,214,0.18),inset_0_-4px_8px_rgba(0,0,0,0.58)] hover:border-[#D4A853]/90 ${
+        compact || isVeryDenseBoard ? 'rounded-md p-[2px]' : 'rounded-lg p-0.5 @xl:p-1'
+      } ${borderClass} ${
+        unit
+          ? unit.team === 'ALLY'
+            ? 'border-l-[3px] border-l-[#38BDF8]'
+            : unit.isBoss
+            ? 'border-r-[3px] border-r-[#FACC15]'
+            : 'border-r-[3px] border-r-[#EF4444]'
+          : ''
+      } ${
+        isFlashing ? 'brightness-150 scale-[1.03]' : ''
+      } ${isCriticalLow ? 'shadow-[inset_0_0_12px_rgba(224,90,71,0.45)]' : ''}`}
+    >
+      {/* Terrain Atmospheric Feature Overlay */}
+      <TerrainTileArt terrain={terrain} />
+
+      {/* Unmistakable Ground Team Tint for Ally (Royal Azure) vs Enemy (Crimson) / Boss (Gold-Crimson) */}
+      {unit && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-[1]"
+          style={{
+            background:
+              unit.team === 'ALLY'
+                ? 'radial-gradient(circle at 50% 62%, rgba(37, 99, 235, 0.24) 0%, rgba(15, 23, 42, 0.04) 75%)'
+                : unit.isBoss
+                ? 'radial-gradient(circle at 50% 62%, rgba(245, 158, 11, 0.28) 0%, rgba(153, 27, 27, 0.14) 75%)'
+                : 'radial-gradient(circle at 50% 62%, rgba(220, 38, 38, 0.24) 0%, rgba(40, 10, 10, 0.04) 75%)',
+          }}
+        />
+      )}
+
+      {/* Standing Terrain Emphasis Glow for Selected Ally / Inspected Enemy */}
+      {(isSelected || isInspectedEnemyTile) && (
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 z-[1] ${
+            isSelected
+              ? 'ring-2 ring-inset ring-[#F5D689]/85 bg-[#D4A853]/14'
+              : 'ring-2 ring-inset ring-[#FF7664]/85 bg-[#E05A47]/14'
+          }`}
+        />
+      )}
+
+      {/* Top Terrain Strip */}
+      <div
+        className={`relative z-[3] flex w-full min-w-0 leading-none shrink-0 ${
+          isNarrowTile
+            ? 'flex-col items-stretch gap-[1px] text-[7px]'
+            : `items-center justify-between gap-0.5 ${
+                compact || compactLandscape || isVeryDenseBoard
+                  ? 'text-[7.5px]'
+                  : isDenseBoard
+                  ? 'text-[8.5px]'
+                  : 'text-[9.5px] @2xl:text-[10.5px]'
+              }`
+        }`}
+      >
+        <span
+          className={`inline-flex items-center min-w-0 max-w-full overflow-hidden rounded border ${
+            isNarrowTile || isVeryDenseBoard
+              ? 'gap-[1px] px-[2px] py-[0.5px] [&>svg]:w-2 [&>svg]:h-2 [&>svg]:shrink-0'
+              : 'gap-0.5 px-1 py-[1px] [&>svg]:shrink-0'
+          } ${
+            isUnitFocused && hasUnitTerrainMod
+              ? 'bg-[#261A0E]/95 border-[#D4A853] text-[#FFE8B3] font-bold shadow'
+              : 'bg-[#100C08]/72 border-[#3E3021]/75 text-[#EDE4D3] font-semibold'
+          }`}
+        >
+          {TERRAIN_ICONS[terrain]}
+          <span className="truncate">{tInfo.name}</span>
+        </span>
+
+        {unit && (
+          <div
+            className={`flex items-center min-w-0 overflow-hidden ${
+              isNarrowTile
+                ? 'w-full justify-center'
+                : 'gap-0.5 shrink-0 max-w-[56%] justify-end'
+            }`}
+          >
+            {primaryStatus ? (
+              <span
+                data-testid="tile-status-badge"
+                title={statusSummaryTitle}
+                className={`inline-block max-w-full min-w-0 truncate whitespace-nowrap rounded border font-bold leading-none ${
+                  isNarrowTile || isVeryDenseBoard
+                    ? 'px-[2px] py-[0.5px] text-[7px] tracking-tighter'
+                    : 'px-1 py-[1px] text-[8.5px] @2xl:text-[9.5px]'
+                } ${
+                  isPrimaryNeg
+                    ? 'bg-[#2A110E]/92 border-[#A84A3A]/80 text-[#FFB4A6]'
+                    : 'bg-[#140F0B]/90 border-[#6E5233]/75 text-[#F5B041]'
+                }`}
+              >
+                {statusBadgeLabel}
+              </span>
+            ) : (
+              <span
+                className={`inline-block max-w-full min-w-0 truncate whitespace-nowrap rounded bg-[#100C08]/85 border border-[#4D3A27] font-bold leading-none ${
+                  isNarrowTile || isVeryDenseBoard
+                    ? 'px-[2px] py-[0.5px] text-[7px] tracking-tighter'
+                    : 'px-1 py-[1px] text-[8.5px] @2xl:text-[9.5px]'
+                }`}
+                style={{ color: elemColor }}
+              >
+                {troopFamChar}·{ELEMENT_INFO[unit.element].hanja}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+
+      {unit ? (
+        /* Formation Troop Cluster Unit View (Expanded center sprite layer + crisp nameplate) */
+        <div
+          className={`relative z-[2] flex-1 min-h-0 w-full min-w-0 flex flex-col justify-end overflow-visible ${unitAnimClass}`}
+        >
+          {/* Formation Soldier Cluster — spans generous vertical center of tile */}
+          <div className="pointer-events-none absolute inset-x-0 -top-1 bottom-[12px] flex items-center justify-center">
+            <BattleFormationSprite
+              formationId={unitFormIdForTile}
+              team={unit.team}
+              troopFamily={TROOP_CLASSES[unit.troopClass].family}
+              showBanner={shouldShowUnitBanner(unit)}
+              bannerLabel={getUnitBannerLabel(unit)}
+              isBoss={unit.isBoss}
+              hasActed={unitHasActedVisual}
+              isSelected={isUnitFocused}
+              compact={compact && !compactLandscape && !forcedLandscape}
+            />
+          </div>
+
+          {/* Cooperation / Attackable Tag tucked cleanly to corner without blocking formation center */}
+          {isCoopLinkedUnit && coopRole && coopTone && (
+            <div
+              className={`pointer-events-none relative z-[4] self-start px-1 py-[0.5px] rounded border font-bold truncate max-w-full leading-none shadow ${
+                compact || compactLandscape ? 'text-[7.5px]' : 'text-[8.5px] @2xl:text-[9.5px]'
+              } ${
+                coopTone === 'ASSIST' || coopTone === 'GEUK'
+                  ? 'bg-[#5A2D0C]/92 border-[#F5B041] text-[#FFF4D1]'
+                  : coopTone === 'ARCHER'
+                  ? 'bg-[#42340B]/92 border-[#FDE047] text-[#FEF9C3]'
+                  : 'bg-[#123A28]/92 border-[#5ED098] text-[#DCFCE7]'
+              }`}
+            >
+              {coopRole}
+            </div>
+          )}
+
+          {isAttackable && !coopTone && (
+            <div
+              className={`pointer-events-none relative z-[4] self-end px-1 py-[0.5px] rounded bg-[#7A1D16]/92 border border-[#FF8C7A] font-bold text-[#FFE8E4] leading-none ${
+                compact || compactLandscape ? 'text-[7.5px]' : 'text-[8.5px] @2xl:text-[9.5px]'
+              }`}
+            >
+              공격
+            </div>
+          )}
+
+          {/* Bottom Unit Name & HP Label */}
+          <div className="relative z-[4] w-full min-w-0 flex flex-col items-center leading-none">
+            <div className="w-full min-w-0 flex items-center justify-center gap-0.5">
+              {isUnitFocused ? (
+                <div
+                  data-testid="clicked-unit-name-badge"
+                  className={`px-1 py-[1px] rounded border shadow-md font-black truncate min-w-0 ${
+                    compact || compactLandscape || isVeryDenseBoard
+                      ? 'text-[8px]'
+                      : isDenseBoard
+                      ? 'text-[9px]'
+                      : 'text-[10px] @2xl:text-xs'
+                  } ${
+                    unit.team === 'ALLY'
+                      ? 'bg-[#0F2C4C]/95 border-[#78D7FF] text-[#F0F9FF]'
+                      : 'bg-[#5E1410]/95 border-[#FFE08A] text-[#FFF3D1]'
+                  }`}
+                >
+                  {unit.name}
+                </div>
+              ) : (
+                <span
+                  className={`${
+                    compact || compactLandscape || isVeryDenseBoard
+                      ? 'text-[8px]'
+                      : isDenseBoard
+                      ? 'text-[9px]'
+                      : 'text-[10px] @2xl:text-[11px]'
+                  } font-bold truncate min-w-0 drop-shadow-[0_1px_2px_rgba(0,0,0,1)] ${
+                    unit.team === 'ALLY'
+                      ? 'text-[#DBEAFE]'
+                      : unit.isBoss || unit.era === 'ANCIENT_LEGEND'
+                      ? 'text-[#FEF08A]'
+                      : 'text-[#FECACA]'
+                  }`}
+                >
+                  {unit.name}
+                </span>
+              )}
+              {unitHasActedVisual && (
+                <span className="shrink-0 px-0.5 py-[0.5px] rounded bg-[#1E293B]/90 border border-[#64748B] text-[7px] font-bold text-[#CBD5E1] leading-none">
+                  완
+                </span>
+              )}
+            </div>
+
+            <div className={`w-full min-w-0 flex items-center mt-[1px] ${compact || compactLandscape || isVeryDenseBoard ? 'gap-0.5 px-0.5' : 'gap-1 px-0.5'}`}>
+              <div
+                className={`flex-1 min-w-[6px] ${isVeryDenseBoard || compact ? 'h-1' : 'h-1.5'} rounded-[2px] bg-[#0B0D11]/95 border overflow-hidden ${
+                  unit.team === 'ALLY'
+                    ? 'border-[#60A5FA]/50'
+                    : unit.isBoss
+                    ? 'border-[#FACC15]/60'
+                    : 'border-[#F87171]/50'
+                }`}
+              >
+                <div
+                  className={`h-full transition-all duration-200 ${
+                    unit.team === 'ALLY'
+                      ? 'bg-gradient-to-r from-[#2563EB] to-[#38BDF8]'
+                      : unit.isBoss
+                      ? 'bg-gradient-to-r from-[#DC2626] to-[#F59E0B]'
+                      : 'bg-gradient-to-r from-[#B91C1C] to-[#F87171]'
+                  }`}
+                  style={{ width: `${Math.max(2, Math.round((unit.hp / unit.stats.maxHp) * 100))}%` }}
+                />
+              </div>
+              <span
+                className={`font-mono-num text-[#FAF0DC] font-bold leading-none shrink-0 drop-shadow-[0_1px_1px_rgba(0,0,0,1)] ${
+                  compact || compactLandscape || isVeryDenseBoard
+                    ? 'text-[7.5px]'
+                    : isDenseBoard
+                    ? 'text-[8.5px]'
+                    : 'text-[9px] @2xl:text-[10px]'
+                }`}
+              >
+                {unit.hp}
+              </span>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div
+          className={`relative z-[2] w-full min-w-0 flex justify-end ${
+            compact ? 'text-[7.5px]' : 'text-[9.5px] @2xl:text-[10.5px]'
+          } self-end font-mono-num leading-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.95)]`}
+        >
+          {isReachable ? (
+            <span className="inline-block max-w-full truncate px-1 py-0.5 rounded bg-[#0D2E20]/88 border border-[#4CA97E]/70 font-sans font-bold text-[#7BE3B0]">
+              {isSelectedCantoActive ? '재이동' : hoveredEmptyModShortBadge ? `진격(${hoveredEmptyModShortBadge})` : '진격'}
+            </span>
+          ) : isEnemyDirectRange ? (
+            <span className="inline-block max-w-full truncate px-1 py-0.5 rounded bg-[#4A120E]/85 font-sans font-bold text-[#FFB0A6]">사거리</span>
+          ) : isEnemyMoveThreat ? (
+            <span className="inline-block max-w-full truncate px-1 py-0.5 rounded bg-[#45210A]/85 font-sans font-bold text-[#FDBA74]">위협</span>
+          ) : isEnemyMoveOnly ? (
+            <span className="inline-block max-w-full truncate px-1 py-0.5 rounded bg-[#3B2A0C]/80 font-sans font-bold text-[#FDE68A]">적이동</span>
+          ) : isGlobalThreat ? (
+            <span className="inline-block max-w-full truncate px-1 py-0.5 rounded bg-[#4A1412]/80 font-sans font-bold text-[#FCA5A5]">위험</span>
+          ) : isBossDangerTile ? (
+            <span className="inline-block max-w-full truncate px-1 py-0.5 rounded bg-[#4A210B]/80 font-sans font-bold text-[#FDBA74]">보스예고</span>
+          ) : isHoveredCell ? (
+            <span className="inline-block max-w-full truncate px-1 py-0.5 rounded bg-[#140F0A]/85 border border-[#5B452C]/70 text-[#F5D689]">
+              {TERRAIN_SHORT_BADGE[terrain]}
+            </span>
+          ) : null}
+        </div>
+      )}
+
+      {/* Troop-Specific / Skill / Arrow / Crit / Element Cell VFX Overlays */}
+      {cellVfxList && cellVfxList.length > 0 && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-20 overflow-visible">
+          {cellVfxList.map((v) => (
+            <CellVfxRenderer key={v.id} v={v} />
+          ))}
+        </div>
+      )}
+
+      {/* Floating Damage / Heal / Crit Popups */}
+      {cellPopups && cellPopups.length > 0 && (
+        <div className="pointer-events-none absolute inset-x-0 -top-1 flex flex-col items-center z-30">
+          {cellPopups.slice(-2).map((p) => {
+            const match = p.text.match(/^([^\d↓↑+-]+)\s*([↓↑+-].+)$/);
+            const isCritTone = p.tone === 'CRIT';
+            return (
+              <span
+                key={p.id}
+                className={`font-mono-num font-black whitespace-nowrap leading-none ${
+                  isCritTone
+                    ? 'text-[13px] @2xl:text-[14px] anim-battle-crit-float px-1 py-[1px] rounded bg-[#3B0D09]/85 border border-[#FACC15]/75 shadow-[0_0_10px_rgba(250,204,21,0.7)]'
+                    : 'text-[11px] anim-battle-float'
+                }`}
+                style={{
+                  textShadow: '0 1px 2px #000, 0 0 6px rgba(0,0,0,0.95)',
+                }}
+              >
+                {match ? (
+                  <>
+                    <span
+                      className="mr-0.5"
+                      style={{
+                        color:
+                          p.tone === 'HEAL'
+                            ? '#FFF6C8'
+                            : isCritTone
+                            ? '#FDE047'
+                            : '#BCEBFF',
+                        textShadow:
+                          p.tone === 'HEAL'
+                            ? '0 0 6px rgba(250,204,21,0.9), 0 1px 2px #000'
+                            : isCritTone
+                            ? '0 0 8px rgba(250,204,21,0.95), 0 1px 2px #000'
+                            : '0 0 6px rgba(56,189,248,0.95), 0 1px 2px #000',
+                      }}
+                    >
+                      {isCritTone ? `치명! ${match[1].trim()}` : match[1].trim()}
+                    </span>
+                    <span
+                      style={{
+                        color:
+                          p.tone === 'HEAL'
+                            ? '#45F257'
+                            : isCritTone
+                            ? '#FF5722'
+                            : p.tone === 'DAMAGE'
+                            ? '#FF3B2F'
+                            : '#93C5FD',
+                      }}
+                    >
+                      {match[2]}
+                    </span>
+                  </>
+                ) : (
+                  <span
+                    className={
+                      isCritTone
+                        ? 'text-[#FACC15]'
+                        : p.tone === 'HEAL'
+                        ? 'text-[#45F257]'
+                        : p.tone === 'DAMAGE'
+                        ? 'text-[#FF3B2F]'
+                        : 'text-[#93C5FD]'
+                    }
+                  >
+                    {p.text}
+                  </span>
+                )}
+              </span>
+            );
+          })}
+        </div>
+      )}
+    </button>
+  );
+}, areBattleGridCellPropsEqual);
 
 export const BattleView: React.FC<BattleViewProps> = ({
   mission,
@@ -1734,6 +2348,35 @@ export const BattleView: React.FC<BattleViewProps> = ({
     moved: boolean;
   }>({ pointerId: null, startClientX: 0, startClientY: 0, originPanX: 0, originPanY: 0, moved: false });
   const suppressCellClickRef = useRef(false);
+  const suppressClickTimerRef = useRef<number | null>(null);
+  const panRafRef = useRef<number | null>(null);
+  const zoomRafRef = useRef<number | null>(null);
+  const pendingPanRef = useRef<{ x: number; y: number } | null>(null);
+  const pendingZoomRef = useRef<number | null>(null);
+  const scheduleBoardPan = useCallback((nextPan: { x: number; y: number }) => {
+    pendingPanRef.current = nextPan;
+    if (panRafRef.current !== null) return;
+    panRafRef.current = requestAnimationFrame(() => {
+      panRafRef.current = null;
+      const latest = pendingPanRef.current;
+      pendingPanRef.current = null;
+      if (latest) {
+        setBoardPan((prev) => (prev.x === latest.x && prev.y === latest.y ? prev : latest));
+      }
+    });
+  }, []);
+  const scheduleBoardZoom = useCallback((nextZoom: number) => {
+    pendingZoomRef.current = nextZoom;
+    if (zoomRafRef.current !== null) return;
+    zoomRafRef.current = requestAnimationFrame(() => {
+      zoomRafRef.current = null;
+      const latest = pendingZoomRef.current;
+      pendingZoomRef.current = null;
+      if (latest !== null) {
+        setBoardZoom((prev) => (prev === latest ? prev : latest));
+      }
+    });
+  }, []);
 
   useEffect(() => {
     const el = boardViewportRef.current;
@@ -1917,6 +2560,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const [summary, setSummary] = useState<BattleResultSummary | null>(null);
 
   const timersRef = useRef<Set<number>>(new Set());
+  const aiRafIdsRef = useRef<Set<number>>(new Set());
+  const popupTimersRef = useRef<Map<string, number>>(new Map());
+  const cellVfxTimersRef = useRef<Map<string, number>>(new Map());
+  const trajTimersRef = useRef<Map<string, number>>(new Map());
+  const actingAnimTimersRef = useRef<Map<string, number>>(new Map());
+  const hitAnimTimersRef = useRef<Map<string, number>>(new Map());
+  const flashTimersRef = useRef<Map<string, number>>(new Map());
+  const shakeTimerRef = useRef<number | null>(null);
+  const cryTimerRef = useRef<number | null>(null);
   const scheduleTimeout = (fn: () => void, delayMs: number): number => {
     const id = window.setTimeout(() => {
       timersRef.current.delete(id);
@@ -1925,9 +2577,84 @@ export const BattleView: React.FC<BattleViewProps> = ({
     timersRef.current.add(id);
     return id;
   };
+  const yieldAiFrame = (fn: () => void) => {
+    if (typeof window.requestAnimationFrame === 'function') {
+      const rafId = window.requestAnimationFrame(() => {
+        aiRafIdsRef.current.delete(rafId);
+        scheduleTimeout(fn, 0);
+      });
+      aiRafIdsRef.current.add(rafId);
+      return;
+    }
+    scheduleTimeout(fn, 0);
+  };
+  const cancelTrackedTimeout = (timerId: number | undefined | null) => {
+    if (timerId == null) return;
+    window.clearTimeout(timerId);
+    timersRef.current.delete(timerId);
+  };
   const clearAllBattleTimers = () => {
+    aiRafIdsRef.current.forEach((rafId) => cancelAnimationFrame(rafId));
+    aiRafIdsRef.current.clear();
     timersRef.current.forEach((t) => window.clearTimeout(t));
     timersRef.current.clear();
+    popupTimersRef.current.clear();
+    cellVfxTimersRef.current.clear();
+    trajTimersRef.current.clear();
+    actingAnimTimersRef.current.clear();
+    hitAnimTimersRef.current.clear();
+    flashTimersRef.current.clear();
+    if (shakeTimerRef.current !== null) {
+      window.clearTimeout(shakeTimerRef.current);
+      shakeTimerRef.current = null;
+    }
+    if (cryTimerRef.current !== null) {
+      window.clearTimeout(cryTimerRef.current);
+      cryTimerRef.current = null;
+    }
+    if (suppressClickTimerRef.current !== null) {
+      window.clearTimeout(suppressClickTimerRef.current);
+      suppressClickTimerRef.current = null;
+    }
+    if (panRafRef.current !== null) {
+      cancelAnimationFrame(panRafRef.current);
+      panRafRef.current = null;
+    }
+    if (zoomRafRef.current !== null) {
+      cancelAnimationFrame(zoomRafRef.current);
+      zoomRafRef.current = null;
+    }
+    pendingPanRef.current = null;
+    pendingZoomRef.current = null;
+    activePointersRef.current.clear();
+  };
+  const clearTransientBattleDom = () => {
+    setFloatingPopups((prev) => (prev.length === 0 ? prev : []));
+    setCellVfx((prev) => (prev.length === 0 ? prev : []));
+    setTrajectories((prev) => (prev.length === 0 ? prev : []));
+    setActingAnims((prev) => (Object.keys(prev).length === 0 ? prev : {}));
+    setHitAnims((prev) => (Object.keys(prev).length === 0 ? prev : {}));
+    setFlashingUids((prev) => (Object.keys(prev).length === 0 ? prev : {}));
+    setBoardShake('NONE');
+    setScreenFlash(null);
+    setImpactBanner(null);
+    setActiveActorRibbon(null);
+    popupTimersRef.current.forEach((t) => cancelTrackedTimeout(t));
+    popupTimersRef.current.clear();
+    cellVfxTimersRef.current.forEach((t) => cancelTrackedTimeout(t));
+    cellVfxTimersRef.current.clear();
+    trajTimersRef.current.forEach((t) => cancelTrackedTimeout(t));
+    trajTimersRef.current.clear();
+    actingAnimTimersRef.current.forEach((t) => cancelTrackedTimeout(t));
+    actingAnimTimersRef.current.clear();
+    hitAnimTimersRef.current.forEach((t) => cancelTrackedTimeout(t));
+    hitAnimTimersRef.current.clear();
+    flashTimersRef.current.forEach((t) => cancelTrackedTimeout(t));
+    flashTimersRef.current.clear();
+    if (shakeTimerRef.current !== null) {
+      cancelTrackedTimeout(shakeTimerRef.current);
+      shakeTimerRef.current = null;
+    }
   };
   const endedRef = useRef(false);
   const bossMechanicTurnUsedRef = useRef<Set<string>>(new Set());
@@ -2048,43 +2775,81 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const spawnPopup = (x: number, y: number, text: string, tone: FloatingPopup['tone']) => {
     if (endedRef.current) return;
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    setFloatingPopups((prev) => [...prev.slice(-14), { id, x, y, text, tone }]);
-    scheduleTimeout(() => {
+    setFloatingPopups((prev) => {
+      const next = [...prev.slice(-14), { id, x, y, text, tone }];
+      const evictedCount = prev.length + 1 - next.length;
+      if (evictedCount > 0) {
+        for (let i = 0; i < evictedCount; i++) {
+          const evictedId = prev[i]?.id;
+          if (evictedId) {
+            cancelTrackedTimeout(popupTimersRef.current.get(evictedId));
+            popupTimersRef.current.delete(evictedId);
+          }
+        }
+      }
+      return next;
+    });
+    const tId = scheduleTimeout(() => {
+      popupTimersRef.current.delete(id);
       setFloatingPopups((prev) => prev.filter((p) => p.id !== id));
     }, 1050);
+    popupTimersRef.current.set(id, tId);
   };
 
   const triggerActingAnim = (uid: string, kind: ActingAnimKind) => {
     if (endedRef.current) return;
+    cancelTrackedTimeout(actingAnimTimersRef.current.get(uid));
     setActingAnims((prev) => ({ ...prev, [uid]: kind }));
-    scheduleTimeout(() => {
+    const tId = scheduleTimeout(() => {
+      actingAnimTimersRef.current.delete(uid);
       setActingAnims((prev) => {
+        if (!(uid in prev)) return prev;
         const next = { ...prev };
         delete next[uid];
         return next;
       });
     }, 420);
+    actingAnimTimersRef.current.set(uid, tId);
   };
 
   const triggerHitAnim = (uid: string, kind: HitAnimKind) => {
     if (endedRef.current) return;
+    cancelTrackedTimeout(hitAnimTimersRef.current.get(uid));
     setHitAnims((prev) => ({ ...prev, [uid]: kind }));
-    scheduleTimeout(() => {
+    const tId = scheduleTimeout(() => {
+      hitAnimTimersRef.current.delete(uid);
       setHitAnims((prev) => {
+        if (!(uid in prev)) return prev;
         const next = { ...prev };
         delete next[uid];
         return next;
       });
     }, 430);
+    hitAnimTimersRef.current.set(uid, tId);
   };
 
   const triggerCellVfx = (x: number, y: number, kind: CellVfxKind, color: string) => {
     if (endedRef.current) return;
     const id = `vfx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    setCellVfx((prev) => [...prev.slice(-19), { id, x, y, kind, color }]);
-    scheduleTimeout(() => {
+    setCellVfx((prev) => {
+      const next = [...prev.slice(-19), { id, x, y, kind, color }];
+      const evictedCount = prev.length + 1 - next.length;
+      if (evictedCount > 0) {
+        for (let i = 0; i < evictedCount; i++) {
+          const evictedId = prev[i]?.id;
+          if (evictedId) {
+            cancelTrackedTimeout(cellVfxTimersRef.current.get(evictedId));
+            cellVfxTimersRef.current.delete(evictedId);
+          }
+        }
+      }
+      return next;
+    });
+    const tId = scheduleTimeout(() => {
+      cellVfxTimersRef.current.delete(id);
       setCellVfx((prev) => prev.filter((v) => v.id !== id));
     }, 620);
+    cellVfxTimersRef.current.set(id, tId);
   };
 
   const triggerBoardTrajectory = (
@@ -2098,10 +2863,25 @@ export const BattleView: React.FC<BattleViewProps> = ({
   ) => {
     if (endedRef.current || (fromX === toX && fromY === toY)) return;
     const id = `traj_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    setTrajectories((prev) => [...prev.slice(-10), { id, fromX, fromY, toX, toY, kind, color, isCrit }]);
-    scheduleTimeout(() => {
+    setTrajectories((prev) => {
+      const next = [...prev.slice(-10), { id, fromX, fromY, toX, toY, kind, color, isCrit }];
+      const evictedCount = prev.length + 1 - next.length;
+      if (evictedCount > 0) {
+        for (let i = 0; i < evictedCount; i++) {
+          const evictedId = prev[i]?.id;
+          if (evictedId) {
+            cancelTrackedTimeout(trajTimersRef.current.get(evictedId));
+            trajTimersRef.current.delete(evictedId);
+          }
+        }
+      }
+      return next;
+    });
+    const tId = scheduleTimeout(() => {
+      trajTimersRef.current.delete(id);
       setTrajectories((prev) => prev.filter((tr) => tr.id !== id));
     }, 460);
+    trajTimersRef.current.set(id, tId);
   };
 
   const triggerBoardShake = (kindOrHeavy: boolean | Exclude<BoardShakeKind, 'NONE'> = false) => {
@@ -2116,8 +2896,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
         : shakeKind === 'SLASH_JOLT'
         ? 340
         : 380;
+    if (shakeTimerRef.current !== null) {
+      cancelTrackedTimeout(shakeTimerRef.current);
+    }
     setBoardShake(shakeKind);
-    scheduleTimeout(() => setBoardShake('NONE'), durationMs);
+    shakeTimerRef.current = scheduleTimeout(() => {
+      shakeTimerRef.current = null;
+      setBoardShake('NONE');
+    }, durationMs);
   };
 
   const triggerTroopStrikeVfx = (
@@ -2323,19 +3109,29 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
   const triggerHitFlash = (uid: string, isCrit = false) => {
     triggerHitAnim(uid, isCrit ? 'CRIT' : 'HIT');
+    cancelTrackedTimeout(flashTimersRef.current.get(uid));
     setFlashingUids((prev) => ({ ...prev, [uid]: true }));
-    scheduleTimeout(() => {
+    const tId = scheduleTimeout(() => {
+      flashTimersRef.current.delete(uid);
       setFlashingUids((prev) => {
+        if (!(uid in prev)) return prev;
         const next = { ...prev };
         delete next[uid];
         return next;
       });
     }, 280);
+    flashTimersRef.current.set(uid, tId);
   };
 
   const showCry = (text: string) => {
+    if (cryTimerRef.current !== null) {
+      cancelTrackedTimeout(cryTimerRef.current);
+    }
     setBattleCry(text);
-    scheduleTimeout(() => setBattleCry(null), 2200);
+    cryTimerRef.current = scheduleTimeout(() => {
+      cryTimerRef.current = null;
+      setBattleCry(null);
+    }, 2200);
   };
 
   const selectedUnit = useMemo(
@@ -2454,6 +3250,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
       setContinuousAuto(false);
       setCantoUnitUid(null);
       setUndoMove(null);
+      scheduleTimeout(() => {
+        clearTransientBattleDom();
+      }, 1200);
       playSfx(victory ? 'victory' : 'defeat');
 
       const lootBonusTotal =
@@ -6403,6 +7202,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     setShowRingSkills(false);
     setCantoUnitUid(null);
     setUndoMove(null);
+    clearTransientBattleDom();
     setPhase('ENEMY');
     playSfx('war_drum');
     triggerScreenFlash('ENEMY');
@@ -6831,6 +7631,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           gwanlanTurnUsedUidsRef.current.clear();
           yeolgongTurnUsesRef.current.clear();
           setCommanderPoints((cp) => Math.min(100, cp + 8));
+          clearTransientBattleDom();
           setPhase('ALLY');
           setAutoRunning(false);
           const firstReady = workingUnits.find(
@@ -6851,7 +7652,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       const enemyStub = activeEnemies[index];
       const enemy = workingUnits.find((u) => u.uid === enemyStub.uid);
       if (!enemy || enemy.hp <= 0) {
-        stepEnemy(index + 1);
+        yieldAiFrame(() => stepEnemy(index + 1));
         return;
       }
 
@@ -7122,7 +7923,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       // 3. Pick highest tactical priority Ally target
       const allies = workingUnits.filter((u) => u.team === 'ALLY' && u.hp > 0);
       if (allies.length === 0) {
-        stepEnemy(activeEnemies.length);
+        yieldAiFrame(() => stepEnemy(activeEnemies.length));
         return;
       }
 
@@ -7608,13 +8409,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
       const allyStub = readyAllies[idx];
       const ally = simUnits.find((u) => u.uid === allyStub.uid);
       if (!ally || ally.hp <= 0 || ally.hasActed) {
-        stepAlly(idx + 1);
+        yieldAiFrame(() => stepAlly(idx + 1));
         return;
       }
 
       const enemies = simUnits.filter((u) => u.team === 'ENEMY' && u.hp > 0);
       if (enemies.length === 0) {
-        stepAlly(readyAllies.length);
+        yieldAiFrame(() => stepAlly(readyAllies.length));
         return;
       }
 
@@ -7955,6 +8756,22 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
     clearBoardSelection();
   };
+
+  const handleCellClickRef = useRef(handleCellClick);
+  handleCellClickRef.current = handleCellClick;
+  const autoRunningRef = useRef(autoRunning);
+  autoRunningRef.current = autoRunning;
+  const stableCellClick = useCallback((x: number, y: number) => {
+    handleCellClickRef.current(x, y);
+  }, []);
+  const stableCellHover = useCallback((x: number, y: number) => {
+    if (!autoRunningRef.current) {
+      setHoveredCell((prev) => (prev && prev.x === x && prev.y === y ? prev : { x, y }));
+    }
+  }, []);
+  const stableCellLeave = useCallback(() => {
+    setHoveredCell((prev) => (prev === null ? prev : null));
+  }, []);
 
   const ringUnitSkills: SkillDef[] = useMemo(() => {
     if (!ringUnit) return [];
@@ -9626,7 +10443,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 const pts = Array.from(activePointersRef.current.values());
                 const dist = Math.hypot(pts[0].clientX - pts[1].clientX, pts[0].clientY - pts[1].clientY);
                 const nextZoom = clampBattleZoom(pinchRef.current.startZoom * (dist / pinchRef.current.startDist));
-                setBoardZoom(nextZoom);
+                scheduleBoardZoom(nextZoom);
                 return;
               }
               const drag = boardDragRef.current;
@@ -9649,7 +10466,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 drag.moved = true;
               }
               if (drag.moved) {
-                setBoardPan({
+                scheduleBoardPan({
                   x: Math.max(boardCameraLayout.minPanX, Math.min(boardCameraLayout.maxPanX, drag.originPanX + dx)),
                   y: Math.max(boardCameraLayout.minPanY, Math.min(boardCameraLayout.maxPanY, drag.originPanY + dy)),
                 });
@@ -9662,7 +10479,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
               }
               if (boardDragRef.current.pointerId === e.pointerId && boardDragRef.current.moved) {
                 suppressCellClickRef.current = true;
-                window.setTimeout(() => {
+                if (suppressClickTimerRef.current !== null) {
+                  window.clearTimeout(suppressClickTimerRef.current);
+                }
+                suppressClickTimerRef.current = window.setTimeout(() => {
+                  suppressClickTimerRef.current = null;
                   suppressCellClickRef.current = false;
                 }, 40);
               }
@@ -9712,19 +10533,17 @@ export const BattleView: React.FC<BattleViewProps> = ({
                       height: `${boardCameraLayout.layoutH}px`,
                       gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
                       gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
-                      transform:
-                        boardCameraLayout.panX !== 0 ||
-                        boardCameraLayout.panY !== 0 ||
-                        boardCameraLayout.renderScale !== 1
-                          ? `translate3d(${boardCameraLayout.panX}px, ${boardCameraLayout.panY}px, 0) scale(${boardCameraLayout.renderScale})`
-                          : undefined,
+                      transform: `translate3d(${boardCameraLayout.panX}px, ${boardCameraLayout.panY}px, 0) scale(${boardCameraLayout.renderScale})`,
                       transformOrigin: '0 0',
+                      willChange: 'transform',
                     }
                   : {
                       width: '100%',
                       height: '100%',
                       gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
                       gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
+                      transform: 'translate3d(0, 0, 0)',
+                      willChange: 'transform',
                     }
               }
             >
@@ -9732,7 +10551,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
               const terrain = tiles[y]?.[x] ?? 'PLAIN';
               const tInfo = TERRAIN_INFO[terrain];
               const unit = aliveUnitByCoord.get(tileKey);
-              const isSelected = unit && unit.uid === selectedUid;
+              const isSelected = Boolean(unit && unit.uid === selectedUid);
               const isReachable = !unit && reachableTiles.has(tileKey);
 
               const isInspectedEnemyTile = Boolean(inspectedEnemy && inspectedEnemy.x === x && inspectedEnemy.y === y);
@@ -9759,50 +10578,36 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     allEnemyThreat.skillThreat.has(tileKey))
               );
 
-              const isAttackable =
+              const isAttackable = Boolean(
                 actionMode.kind === 'MOVE_OR_ATTACK' &&
-                selectedUnit &&
-                !selectedUnit.hasActed &&
-                unit &&
-                unit.team === 'ENEMY' &&
-                manhattanDist(selectedUnit.x, selectedUnit.y, x, y) <= selectedUnitEffRange;
-
-              const isSkillRange =
-                actionMode.kind === 'COMMANDER_TACTIC' ||
-                ((actionMode.kind === 'SKILL' || actionMode.kind === 'COMBO') &&
                   selectedUnit &&
-                  manhattanDist(selectedUnit.x, selectedUnit.y, x, y) <= activeCastRange);
+                  !selectedUnit.hasActed &&
+                  unit &&
+                  unit.team === 'ENEMY' &&
+                  manhattanDist(selectedUnit.x, selectedUnit.y, x, y) <= selectedUnitEffRange
+              );
 
-              const isAoePreview =
+              const isSkillRange = Boolean(
+                actionMode.kind === 'COMMANDER_TACTIC' ||
+                  ((actionMode.kind === 'SKILL' || actionMode.kind === 'COMBO') &&
+                    selectedUnit &&
+                    manhattanDist(selectedUnit.x, selectedUnit.y, x, y) <= activeCastRange)
+              );
+
+              const isAoePreview = Boolean(
                 isHoverCellValidTarget &&
-                hoveredCell &&
-                (actionMode.kind === 'COMMANDER_TACTIC'
-                  ? Math.max(Math.abs(hoveredCell.x - x), Math.abs(hoveredCell.y - y)) <= 1
-                  : manhattanDist(hoveredCell.x, hoveredCell.y, x, y) <= activeAoeRadius);
+                  hoveredCell &&
+                  (actionMode.kind === 'COMMANDER_TACTIC'
+                    ? Math.max(Math.abs(hoveredCell.x - x), Math.abs(hoveredCell.y - y)) <= 1
+                    : manhattanDist(hoveredCell.x, hoveredCell.y, x, y) <= activeAoeRadius)
+              );
 
               const isFlashing = Boolean(unit && flashingUids[unit.uid]);
               const actingKind = unit ? actingAnims[unit.uid] : undefined;
               const hitKind = unit ? hitAnims[unit.uid] : undefined;
-              const unitAnimClass =
-                actingKind === 'LUNGE_R'
-                  ? 'anim-battle-lunge-r'
-                  : actingKind === 'LUNGE_L'
-                  ? 'anim-battle-lunge-l'
-                  : actingKind === 'LUNGE_U'
-                  ? 'anim-battle-lunge-u'
-                  : actingKind === 'LUNGE_D'
-                  ? 'anim-battle-lunge-d'
-                  : actingKind === 'CAST'
-                  ? 'anim-battle-cast'
-                  : hitKind === 'CRIT'
-                  ? 'anim-battle-crit-hit'
-                  : hitKind === 'HIT'
-                  ? 'anim-battle-hit'
-                  : '';
               const cellVfxList = cellVfxByCoord.get(tileKey);
               const cellPopups = popupsByCoord.get(tileKey);
 
-              const isCoopLinkedUnit = Boolean(unit && coopGridBadgeMap.has(unit.uid));
               const coopBadge = unit ? coopGridBadgeMap.get(unit.uid) : undefined;
               const unitTerrainMod = unit
                 ? unitTerrainModByUid.get(unit.uid) ?? null
@@ -9819,461 +10624,61 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 phase === 'ALLY' && (bossDangerTileKeys.has(tileKey) || hasGlobalBossTelegraph)
               );
 
-              let borderClass =
-                terrain === 'RIVER'
-                  ? 'border-[#3B6D8C]/80'
-                  : terrain === 'FORTRESS'
-                  ? 'border-[#967749]/85'
-                  : terrain === 'MOUNTAIN'
-                  ? 'border-[#6E6050]/85'
-                  : terrain === 'SCORCHED'
-                  ? 'border-[#8A3A28]/85'
-                  : 'border-[#3C352B]/75';
-              if (isSelected) borderClass = 'border-[#FFE08A] ring-2 ring-[#D4A853]';
-              else if (isInspectedEnemyTile) borderClass = 'border-[#FFE08A] ring-2 ring-[#FF5E4D]';
-              else if (isAoePreview) borderClass = 'border-[#F5B041] ring-1 ring-[#F5B041]';
-              else if (isAttackable) borderClass = 'border-[#FF6B57] ring-2 ring-[#E05A47]/85';
-              else if (coopBadge) {
-                borderClass =
-                  coopBadge.tone === 'ASSIST' || coopBadge.tone === 'GEUK'
-                    ? 'border-[#F5B041] ring-2 ring-[#F5B041]/80'
-                    : coopBadge.tone === 'ARCHER'
-                    ? 'border-[#FDE047] ring-2 ring-[#FDE047]/75'
-                    : 'border-[#5ED098] ring-1 ring-[#5ED098]/75';
-              } else if (isSkillRange) borderClass = 'border-[#D4A853]/85';
-              else if (isEnemyDirectRange) borderClass = 'border-[#FF5745] ring-1 ring-[#FF5745]/75';
-              else if (isEnemyMoveThreat) borderClass = 'border-dashed border-[#FB923C]/90';
-              else if (isEnemyMoveOnly) borderClass = 'border-[#F5B041]/80';
-              else if (isReachable) borderClass = 'border-[#4CA97E]';
-              else if (isGlobalThreat) borderClass = 'border-[#E05A47]/75';
-              else if (isBossDangerTile) borderClass = 'border-[#F97316]/80';
-
-              const isCriticalLow = Boolean(unit && unit.hp > 0 && unit.hp <= unit.stats.maxHp * 0.35);
-
-              const cellBg = isAoePreview
-                ? 'rgba(212, 168, 83, 0.32)'
-                : isReachable
-                ? 'rgba(46, 139, 110, 0.30)'
-                : isEnemyDirectRange
-                ? 'rgba(220, 38, 38, 0.30)'
-                : isEnemyMoveThreat
-                ? 'rgba(234, 88, 12, 0.24)'
-                : isEnemyMoveOnly
-                ? 'rgba(245, 176, 65, 0.18)'
-                : isGlobalThreat
-                ? 'rgba(201, 59, 59, 0.20)'
-                : isBossDangerTile
-                ? 'rgba(234, 88, 12, 0.14)'
-                : isSkillRange
-                ? 'rgba(212, 168, 83, 0.14)'
-                : tInfo.tileBg;
-
-              const elemColor = unit ? ELEMENT_INFO[unit.element].color : '#D4A853';
-              const troopFam = unit ? TROOP_CLASSES[unit.troopClass].family : null;
-              const troopFamChar =
-                troopFam === 'CAVALRY'
-                  ? '기'
-                  : troopFam === 'ARCHER'
-                  ? '궁'
-                  : troopFam === 'SPEAR'
-                  ? '창'
-                  : troopFam === 'STRATEGIST'
-                  ? '책'
-                  : troopFam === 'GUARDIAN'
-                  ? '무'
-                  : '';
               const unitFormIdForTile: FormationId = unit
                 ? unit.formationId ?? (unit.team === 'ALLY' ? formationId : enemyFormationId)
                 : formationId;
               const isUnitFocused = Boolean(
                 unit && (focusedUnitUid === unit.uid || isSelected || isInspectedEnemyTile)
               );
-
+              const unitHasActedVisual = Boolean(
+                unit && unit.team === 'ALLY' && unit.hasActed && cantoUnitUid !== unit.uid
+              );
               const isHoveredCell = hoveredCell?.x === x && hoveredCell?.y === y;
               const isDenseBoard = cols >= 12 || rows >= 7;
               const isVeryDenseBoard = cols >= 14 || rows >= 8;
+
               return (
-                <button
+                <BattleGridCell
                   key={tileKey}
-                  title={cellTooltip}
-                  onClick={() => handleCellClick(x, y)}
-                  onMouseEnter={() => {
-                    if (!autoRunning) {
-                      setHoveredCell((prev) => (prev && prev.x === x && prev.y === y ? prev : { x, y }));
-                    }
-                  }}
-                  onMouseLeave={() => {
-                    setHoveredCell((prev) => (prev === null ? prev : null));
-                  }}
-                  style={{ backgroundColor: cellBg }}
-                  className={`relative border flex flex-col justify-between text-left transition-all duration-150 cursor-pointer min-w-0 min-h-0 overflow-hidden shadow-[inset_0_1px_0_rgba(255,244,214,0.18),inset_0_-4px_8px_rgba(0,0,0,0.58)] hover:border-[#D4A853]/90 ${
-                    compact || isVeryDenseBoard ? 'rounded-md p-[2px]' : 'rounded-lg p-0.5 @xl:p-1'
-                  } ${borderClass} ${
-                    unit
-                      ? unit.team === 'ALLY'
-                        ? 'border-l-[3px] border-l-[#38BDF8]'
-                        : unit.isBoss
-                        ? 'border-r-[3px] border-r-[#FACC15]'
-                        : 'border-r-[3px] border-r-[#EF4444]'
-                      : ''
-                  } ${
-                    isFlashing ? 'brightness-150 scale-[1.03]' : ''
-                  } ${isCriticalLow ? 'shadow-[inset_0_0_12px_rgba(224,90,71,0.45)]' : ''}`}
-                >
-                  {/* Terrain Atmospheric Feature Overlay */}
-                  <TerrainTileArt terrain={terrain} />
-
-                  {/* Unmistakable Ground Team Tint for Ally (Royal Azure) vs Enemy (Crimson) / Boss (Gold-Crimson) */}
-                  {unit && (
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 z-[1]"
-                      style={{
-                        background:
-                          unit.team === 'ALLY'
-                            ? 'radial-gradient(circle at 50% 62%, rgba(37, 99, 235, 0.24) 0%, rgba(15, 23, 42, 0.04) 75%)'
-                            : unit.isBoss
-                            ? 'radial-gradient(circle at 50% 62%, rgba(245, 158, 11, 0.28) 0%, rgba(153, 27, 27, 0.14) 75%)'
-                            : 'radial-gradient(circle at 50% 62%, rgba(220, 38, 38, 0.24) 0%, rgba(40, 10, 10, 0.04) 75%)',
-                      }}
-                    />
-                  )}
-
-                  {/* Standing Terrain Emphasis Glow for Selected Ally / Inspected Enemy */}
-                  {(isSelected || isInspectedEnemyTile) && (
-                    <span
-                      aria-hidden="true"
-                      className={`pointer-events-none absolute inset-0 z-[1] ${
-                        isSelected
-                          ? 'ring-2 ring-inset ring-[#F5D689]/85 bg-[#D4A853]/14'
-                          : 'ring-2 ring-inset ring-[#FF7664]/85 bg-[#E05A47]/14'
-                      }`}
-                    />
-                  )}
-
-                  {/* Top Terrain Strip */}
-                  {(() => {
-                    const isNarrowTile = (compact && !forcedLandscape && !compactLandscape) || (compact && isDenseBoard);
-                    const primaryStatus = unit && unit.statuses.length > 0 ? unit.statuses[0] : null;
-                    const isPrimaryNeg = primaryStatus ? NEGATIVE_STATUS_TYPES.includes(primaryStatus.type) : false;
-                    const statusBadgeLabel = unit ? formatTileStatusLabel(unit.statuses, isNarrowTile || isVeryDenseBoard) : '';
-                    const statusSummaryTitle =
-                      unit && unit.statuses.length > 0
-                        ? unit.statuses
-                            .map((st) => `${STATUS_SHORT[st.type] ?? st.type}(${st.turns}턴)`)
-                            .join(', ')
-                        : undefined;
-                    return (
-                      <div
-                        className={`relative z-[3] flex w-full min-w-0 leading-none shrink-0 ${
-                          isNarrowTile
-                            ? 'flex-col items-stretch gap-[1px] text-[7px]'
-                            : `items-center justify-between gap-0.5 ${
-                                compact || compactLandscape || isVeryDenseBoard
-                                  ? 'text-[7.5px]'
-                                  : isDenseBoard
-                                  ? 'text-[8.5px]'
-                                  : 'text-[9.5px] @2xl:text-[10.5px]'
-                              }`
-                        }`}
-                      >
-                        <span
-                          className={`inline-flex items-center min-w-0 max-w-full overflow-hidden rounded border ${
-                            isNarrowTile || isVeryDenseBoard
-                              ? 'gap-[1px] px-[2px] py-[0.5px] [&>svg]:w-2 [&>svg]:h-2 [&>svg]:shrink-0'
-                              : 'gap-0.5 px-1 py-[1px] [&>svg]:shrink-0'
-                          } ${
-                            isUnitFocused && unitTerrainMod
-                              ? 'bg-[#261A0E]/95 border-[#D4A853] text-[#FFE8B3] font-bold shadow'
-                              : 'bg-[#100C08]/72 border-[#3E3021]/75 text-[#EDE4D3] font-semibold'
-                          }`}
-                        >
-                          {TERRAIN_ICONS[terrain]}
-                          <span className="truncate">{tInfo.name}</span>
-                        </span>
-
-                        {unit && (
-                          <div
-                            className={`flex items-center min-w-0 overflow-hidden ${
-                              isNarrowTile
-                                ? 'w-full justify-center'
-                                : 'gap-0.5 shrink-0 max-w-[56%] justify-end'
-                            }`}
-                          >
-                            {primaryStatus ? (
-                              <span
-                                data-testid="tile-status-badge"
-                                title={statusSummaryTitle}
-                                className={`inline-block max-w-full min-w-0 truncate whitespace-nowrap rounded border font-bold leading-none ${
-                                  isNarrowTile || isVeryDenseBoard
-                                    ? 'px-[2px] py-[0.5px] text-[7px] tracking-tighter'
-                                    : 'px-1 py-[1px] text-[8.5px] @2xl:text-[9.5px]'
-                                } ${
-                                  isPrimaryNeg
-                                    ? 'bg-[#2A110E]/92 border-[#A84A3A]/80 text-[#FFB4A6]'
-                                    : 'bg-[#140F0B]/90 border-[#6E5233]/75 text-[#F5B041]'
-                                }`}
-                              >
-                                {statusBadgeLabel}
-                              </span>
-                            ) : (
-                              <span
-                                className={`inline-block max-w-full min-w-0 truncate whitespace-nowrap rounded bg-[#100C08]/85 border border-[#4D3A27] font-bold leading-none ${
-                                  isNarrowTile || isVeryDenseBoard
-                                    ? 'px-[2px] py-[0.5px] text-[7px] tracking-tighter'
-                                    : 'px-1 py-[1px] text-[8.5px] @2xl:text-[9.5px]'
-                                }`}
-                                style={{ color: elemColor }}
-                              >
-                                {troopFamChar}·{ELEMENT_INFO[unit.element].hanja}
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()}
-
-                  {unit ? (
-                    /* Formation Troop Cluster Unit View (Expanded center sprite layer + crisp nameplate) */
-                    <div
-                      className={`relative z-[2] flex-1 min-h-0 w-full min-w-0 flex flex-col justify-end overflow-visible ${unitAnimClass}`}
-                    >
-                      {/* Formation Soldier Cluster — spans generous vertical center of tile */}
-                      <div className="pointer-events-none absolute inset-x-0 -top-1 bottom-[12px] flex items-center justify-center">
-                        <BattleFormationSprite
-                          formationId={unitFormIdForTile}
-                          team={unit.team}
-                          troopFamily={TROOP_CLASSES[unit.troopClass].family}
-                          showBanner={shouldShowUnitBanner(unit)}
-                          bannerLabel={getUnitBannerLabel(unit)}
-                          isBoss={unit.isBoss}
-                          hasActed={unit.team === 'ALLY' && unit.hasActed && cantoUnitUid !== unit.uid}
-                          isSelected={isUnitFocused}
-                          compact={compact && !compactLandscape && !forcedLandscape}
-                        />
-                      </div>
-
-                      {/* Cooperation / Attackable Tag tucked cleanly to corner without blocking formation center */}
-                      {isCoopLinkedUnit && coopBadge && (
-                        <div
-                          className={`pointer-events-none relative z-[4] self-start px-1 py-[0.5px] rounded border font-bold truncate max-w-full leading-none shadow ${
-                            compact || compactLandscape ? 'text-[7.5px]' : 'text-[8.5px] @2xl:text-[9.5px]'
-                          } ${
-                            coopBadge.tone === 'ASSIST' || coopBadge.tone === 'GEUK'
-                              ? 'bg-[#5A2D0C]/92 border-[#F5B041] text-[#FFF4D1]'
-                              : coopBadge.tone === 'ARCHER'
-                              ? 'bg-[#42340B]/92 border-[#FDE047] text-[#FEF9C3]'
-                              : 'bg-[#123A28]/92 border-[#5ED098] text-[#DCFCE7]'
-                          }`}
-                        >
-                          {coopBadge.role}
-                        </div>
-                      )}
-
-                      {isAttackable && !coopBadge && (
-                        <div
-                          className={`pointer-events-none relative z-[4] self-end px-1 py-[0.5px] rounded bg-[#7A1D16]/92 border border-[#FF8C7A] font-bold text-[#FFE8E4] leading-none ${
-                            compact || compactLandscape ? 'text-[7.5px]' : 'text-[8.5px] @2xl:text-[9.5px]'
-                          }`}
-                        >
-                          공격
-                        </div>
-                      )}
-
-                      {/* Bottom Unit Name & HP Label */}
-                      <div className="relative z-[4] w-full min-w-0 flex flex-col items-center leading-none">
-                        <div className="w-full min-w-0 flex items-center justify-center gap-0.5">
-                          {isUnitFocused ? (
-                            <div
-                              data-testid="clicked-unit-name-badge"
-                              className={`px-1 py-[1px] rounded border shadow-md font-black truncate min-w-0 ${
-                                compact || compactLandscape || isVeryDenseBoard
-                                  ? 'text-[8px]'
-                                  : isDenseBoard
-                                  ? 'text-[9px]'
-                                  : 'text-[10px] @2xl:text-xs'
-                              } ${
-                                unit.team === 'ALLY'
-                                  ? 'bg-[#0F2C4C]/95 border-[#78D7FF] text-[#F0F9FF]'
-                                  : 'bg-[#5E1410]/95 border-[#FFE08A] text-[#FFF3D1]'
-                              }`}
-                            >
-                              {unit.name}
-                            </div>
-                          ) : (
-                            <span
-                              className={`${
-                                compact || compactLandscape || isVeryDenseBoard
-                                  ? 'text-[8px]'
-                                  : isDenseBoard
-                                  ? 'text-[9px]'
-                                  : 'text-[10px] @2xl:text-[11px]'
-                              } font-bold truncate min-w-0 drop-shadow-[0_1px_2px_rgba(0,0,0,1)] ${
-                                unit.team === 'ALLY'
-                                  ? 'text-[#DBEAFE]'
-                                  : unit.isBoss || unit.era === 'ANCIENT_LEGEND'
-                                  ? 'text-[#FEF08A]'
-                                  : 'text-[#FECACA]'
-                              }`}
-                            >
-                              {unit.name}
-                            </span>
-                          )}
-                          {unit.team === 'ALLY' && unit.hasActed && cantoUnitUid !== unit.uid && (
-                            <span className="shrink-0 px-0.5 py-[0.5px] rounded bg-[#1E293B]/90 border border-[#64748B] text-[7px] font-bold text-[#CBD5E1] leading-none">
-                              완
-                            </span>
-                          )}
-                        </div>
-
-                        <div className={`w-full min-w-0 flex items-center mt-[1px] ${compact || compactLandscape || isVeryDenseBoard ? 'gap-0.5 px-0.5' : 'gap-1 px-0.5'}`}>
-                          <div
-                            className={`flex-1 min-w-[6px] ${isVeryDenseBoard || compact ? 'h-1' : 'h-1.5'} rounded-[2px] bg-[#0B0D11]/95 border overflow-hidden ${
-                              unit.team === 'ALLY'
-                                ? 'border-[#60A5FA]/50'
-                                : unit.isBoss
-                                ? 'border-[#FACC15]/60'
-                                : 'border-[#F87171]/50'
-                            }`}
-                          >
-                            <div
-                              className={`h-full transition-all duration-200 ${
-                                unit.team === 'ALLY'
-                                  ? 'bg-gradient-to-r from-[#2563EB] to-[#38BDF8]'
-                                  : unit.isBoss
-                                  ? 'bg-gradient-to-r from-[#DC2626] to-[#F59E0B]'
-                                  : 'bg-gradient-to-r from-[#B91C1C] to-[#F87171]'
-                              }`}
-                              style={{ width: `${Math.max(2, Math.round((unit.hp / unit.stats.maxHp) * 100))}%` }}
-                            />
-                          </div>
-                          <span
-                            className={`font-mono-num text-[#FAF0DC] font-bold leading-none shrink-0 drop-shadow-[0_1px_1px_rgba(0,0,0,1)] ${
-                              compact || compactLandscape || isVeryDenseBoard
-                                ? 'text-[7.5px]'
-                                : isDenseBoard
-                                ? 'text-[8.5px]'
-                                : 'text-[9px] @2xl:text-[10px]'
-                            }`}
-                          >
-                            {unit.hp}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <div
-                      className={`relative z-[2] w-full min-w-0 flex justify-end ${
-                        compact ? 'text-[7.5px]' : 'text-[9.5px] @2xl:text-[10.5px]'
-                      } self-end font-mono-num leading-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.95)]`}
-                    >
-                      {isReachable ? (
-                        <span className="inline-block max-w-full truncate px-1 py-0.5 rounded bg-[#0D2E20]/88 border border-[#4CA97E]/70 font-sans font-bold text-[#7BE3B0]">
-                          {isSelectedCantoActive ? '재이동' : hoveredEmptyMod ? `진격(${hoveredEmptyMod.shortBadge})` : '진격'}
-                        </span>
-                      ) : isEnemyDirectRange ? (
-                        <span className="inline-block max-w-full truncate px-1 py-0.5 rounded bg-[#4A120E]/85 font-sans font-bold text-[#FFB0A6]">사거리</span>
-                      ) : isEnemyMoveThreat ? (
-                        <span className="inline-block max-w-full truncate px-1 py-0.5 rounded bg-[#45210A]/85 font-sans font-bold text-[#FDBA74]">위협</span>
-                      ) : isEnemyMoveOnly ? (
-                        <span className="inline-block max-w-full truncate px-1 py-0.5 rounded bg-[#3B2A0C]/80 font-sans font-bold text-[#FDE68A]">적이동</span>
-                      ) : isGlobalThreat ? (
-                        <span className="inline-block max-w-full truncate px-1 py-0.5 rounded bg-[#4A1412]/80 font-sans font-bold text-[#FCA5A5]">위험</span>
-                      ) : isBossDangerTile ? (
-                        <span className="inline-block max-w-full truncate px-1 py-0.5 rounded bg-[#4A210B]/80 font-sans font-bold text-[#FDBA74]">보스예고</span>
-                      ) : isHoveredCell ? (
-                        <span className="inline-block max-w-full truncate px-1 py-0.5 rounded bg-[#140F0A]/85 border border-[#5B452C]/70 text-[#F5D689]">
-                          {TERRAIN_SHORT_BADGE[terrain]}
-                        </span>
-                      ) : null}
-                    </div>
-                  )}
-
-                  {/* Troop-Specific / Skill / Arrow / Crit / Element Cell VFX Overlays */}
-                  {cellVfxList && cellVfxList.length > 0 && (
-                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-20 overflow-visible">
-                      {cellVfxList.map((v) => (
-                        <CellVfxRenderer key={v.id} v={v} />
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Floating Damage / Heal / Crit Popups */}
-                  {cellPopups && cellPopups.length > 0 && (
-                    <div className="pointer-events-none absolute inset-x-0 -top-1 flex flex-col items-center z-30">
-                      {cellPopups.slice(-2).map((p) => {
-                        const match = p.text.match(/^([^\d↓↑+-]+)\s*([↓↑+-].+)$/);
-                        const isCritTone = p.tone === 'CRIT';
-                        return (
-                          <span
-                            key={p.id}
-                            className={`font-mono-num font-black whitespace-nowrap leading-none ${
-                              isCritTone
-                                ? 'text-[13px] @2xl:text-[14px] anim-battle-crit-float px-1 py-[1px] rounded bg-[#3B0D09]/85 border border-[#FACC15]/75 shadow-[0_0_10px_rgba(250,204,21,0.7)]'
-                                : 'text-[11px] anim-battle-float'
-                            }`}
-                            style={{
-                              textShadow: '0 1px 2px #000, 0 0 6px rgba(0,0,0,0.95)',
-                            }}
-                          >
-                            {match ? (
-                              <>
-                                <span
-                                  className="mr-0.5"
-                                  style={{
-                                    color:
-                                      p.tone === 'HEAL'
-                                        ? '#FFF6C8'
-                                        : isCritTone
-                                        ? '#FDE047'
-                                        : '#BCEBFF',
-                                    textShadow:
-                                      p.tone === 'HEAL'
-                                        ? '0 0 6px rgba(250,204,21,0.9), 0 1px 2px #000'
-                                        : isCritTone
-                                        ? '0 0 8px rgba(250,204,21,0.95), 0 1px 2px #000'
-                                        : '0 0 6px rgba(56,189,248,0.95), 0 1px 2px #000',
-                                  }}
-                                >
-                                  {isCritTone ? `치명! ${match[1].trim()}` : match[1].trim()}
-                                </span>
-                                <span
-                                  style={{
-                                    color:
-                                      p.tone === 'HEAL'
-                                        ? '#45F257'
-                                        : isCritTone
-                                        ? '#FF5722'
-                                        : p.tone === 'DAMAGE'
-                                        ? '#FF3B2F'
-                                        : '#93C5FD',
-                                  }}
-                                >
-                                  {match[2]}
-                                </span>
-                              </>
-                            ) : (
-                              <span
-                                className={
-                                  isCritTone
-                                    ? 'text-[#FACC15]'
-                                    : p.tone === 'HEAL'
-                                    ? 'text-[#45F257]'
-                                    : p.tone === 'DAMAGE'
-                                    ? 'text-[#FF3B2F]'
-                                    : 'text-[#93C5FD]'
-                                }
-                              >
-                                {p.text}
-                              </span>
-                            )}
-                          </span>
-                        );
-                      })}
-                    </div>
-                  )}
-                </button>
+                  x={x}
+                  y={y}
+                  terrain={terrain}
+                  unit={unit}
+                  isSelected={isSelected}
+                  isReachable={isReachable}
+                  isSelectedCantoActive={isSelectedCantoActive}
+                  isInspectedEnemyTile={isInspectedEnemyTile}
+                  isEnemyDirectRange={isEnemyDirectRange}
+                  isEnemyMoveThreat={isEnemyMoveThreat}
+                  isEnemyMoveOnly={isEnemyMoveOnly}
+                  isGlobalThreat={isGlobalThreat}
+                  isBossDangerTile={isBossDangerTile}
+                  isAttackable={isAttackable}
+                  isSkillRange={isSkillRange}
+                  isAoePreview={isAoePreview}
+                  isFlashing={isFlashing}
+                  actingKind={actingKind}
+                  hitKind={hitKind}
+                  cellVfxList={cellVfxList}
+                  cellPopups={cellPopups}
+                  coopRole={coopBadge?.role}
+                  coopTone={coopBadge?.tone}
+                  hasUnitTerrainMod={Boolean(unitTerrainMod)}
+                  hoveredEmptyModShortBadge={hoveredEmptyMod?.shortBadge}
+                  cellTooltip={cellTooltip}
+                  unitFormIdForTile={unitFormIdForTile}
+                  isUnitFocused={isUnitFocused}
+                  unitHasActedVisual={unitHasActedVisual}
+                  isHoveredCell={isHoveredCell}
+                  compact={compact}
+                  compactLandscape={compactLandscape}
+                  forcedLandscape={forcedLandscape}
+                  isDenseBoard={isDenseBoard}
+                  isVeryDenseBoard={isVeryDenseBoard}
+                  onCellClick={stableCellClick}
+                  onCellHover={stableCellHover}
+                  onCellLeave={stableCellLeave}
+                />
               );
           })}
 
@@ -11026,13 +11431,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
                               src={skillDialogueCutIn.portraitUrl}
                               alt=""
                               aria-hidden="true"
-                              loading="eager"
+                              loading="lazy"
                               className="absolute inset-0 w-full h-full object-cover blur-md opacity-40 scale-110 pointer-events-none select-none"
                             />
                             <SmartImg
                               src={skillDialogueCutIn.portraitUrl}
                               alt={skillDialogueCutIn.heroName}
-                              loading="eager"
+                              loading="lazy"
                               onError={() => setFailedCutInSrc(skillDialogueCutIn.portraitUrl)}
                               style={getPortraitImgStyle(skillDialogueCutIn.portraitUrl, 'square')}
                               className="relative z-[1] w-full h-full object-contain"
@@ -11131,13 +11536,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
                             src={skillDialogueCutIn.partnerPortraitUrl}
                             alt=""
                             aria-hidden="true"
-                            loading="eager"
+                            loading="lazy"
                             className="absolute inset-0 w-full h-full object-cover blur-md opacity-40 scale-110 pointer-events-none select-none"
                           />
                           <SmartImg
                             src={skillDialogueCutIn.partnerPortraitUrl}
                             alt={skillDialogueCutIn.partnerName ?? ''}
-                            loading="eager"
+                            loading="lazy"
                             style={getPortraitImgStyle(skillDialogueCutIn.partnerPortraitUrl, 'square')}
                             className="relative z-[1] w-full h-full object-contain"
                           />
@@ -11515,13 +11920,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
                               src={infoUnit.portraitUrl}
                               alt=""
                               aria-hidden="true"
-                              loading="eager"
+                              loading="lazy"
                               className="absolute inset-0 w-full h-full object-cover blur-md opacity-35 scale-110 pointer-events-none select-none"
                             />
                             <SmartImg
                               src={infoUnit.portraitUrl}
                               alt={infoUnit.name}
-                              loading="eager"
+                              loading="lazy"
                               onError={() => setFailedInfoSrc(infoUnit.portraitUrl)}
                               style={getPortraitImgStyle(infoUnit.portraitUrl, 'square')}
                               className="relative z-[1] w-full h-full object-contain"
@@ -12310,6 +12715,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
                             <img
                               src={def.imageUrl}
                               alt={def.name}
+                              loading="lazy"
+                              decoding="async"
                               className="w-8 h-8 rounded object-cover border border-[#5D472B] shrink-0"
                             />
                             <div className="min-w-0 flex-1">

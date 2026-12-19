@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ShoppingBag,
   Sparkles,
@@ -240,6 +240,15 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   const [rouletteFeedback, setRouletteFeedback] = useState<string | null>(null);
   const [wheelRotationDeg, setWheelRotationDeg] = useState<number>(0);
   const [isWheelSpinning, setIsWheelSpinning] = useState<boolean>(false);
+  const wheelSpinTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    return () => {
+      if (wheelSpinTimerRef.current !== null) {
+        window.clearTimeout(wheelSpinTimerRef.current);
+        wheelSpinTimerRef.current = null;
+      }
+    };
+  }, []);
   const [skipRouletteAnim, setSkipRouletteAnim] = useState<boolean>(false);
   const [daebakFeedback, setDaebakFeedback] = useState<string | null>(null);
   const [honorFeedback, setHonorFeedback] = useState<string | null>(null);
@@ -795,7 +804,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                           <div
                             key={wpn.id}
                             data-testid={`treasure-card-${wpn.id}`}
-                            className="relative rounded-[8px] overflow-hidden border-2 flex flex-col justify-between transition-transform hover:-translate-y-0.5"
+                            className="cv-auto-lg relative rounded-[8px] overflow-hidden border-2 flex flex-col justify-between transition-transform hover:-translate-y-0.5"
                             style={{
                               borderColor: theme.borderColor,
                               boxShadow: theme.glowShadow,
@@ -1187,8 +1196,14 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                           return prev + spinRounds + delta;
                         });
                         if (!skipRouletteAnim) {
+                          if (wheelSpinTimerRef.current !== null) {
+                            window.clearTimeout(wheelSpinTimerRef.current);
+                          }
                           setIsWheelSpinning(true);
-                          window.setTimeout(() => setIsWheelSpinning(false), 1200);
+                          wheelSpinTimerRef.current = window.setTimeout(() => {
+                            wheelSpinTimerRef.current = null;
+                            setIsWheelSpinning(false);
+                          }, 1200);
                         }
                         setRouletteResults(res.results);
                         setRouletteFeedback(
@@ -1274,6 +1289,8 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                                               <img
                                                 src={sec.img}
                                                 alt={sec.label}
+                                                loading="lazy"
+                                                decoding="async"
                                                 className="w-full h-full object-cover"
                                               />
                                             ) : (
@@ -1702,7 +1719,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                               key={sk.id}
                               type="button"
                               onClick={() => inspectSkill(sk.id)}
-                              className="p-2.5 rounded-lg bg-[#EBE2CC] border border-[#7A6645] hover:border-[#D4A853] flex items-start gap-2.5 text-[#2D2114] text-left cursor-pointer transition-colors"
+                              className="cv-auto-md p-2.5 rounded-lg bg-[#EBE2CC] border border-[#7A6645] hover:border-[#D4A853] flex items-start gap-2.5 text-[#2D2114] text-left cursor-pointer transition-colors"
                             >
                               <ItemArt
                                 src={SUPPLY_ART.scroll}
